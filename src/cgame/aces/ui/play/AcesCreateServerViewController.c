@@ -21,6 +21,7 @@
 
 #include "cg_local.h"
 #include "bg_flight.h"
+#include "cg_aces_menu.h"
 
 #include "AcesBotCollectionItemView.h"
 #include "AcesCreateServerViewController.h"
@@ -28,123 +29,6 @@
 
 #define _Class _AcesCreateServerViewController
 
-/**
- * @brief The time, the season and the weather that the Time, Wind and Sky boxes offer: each
- * Select's options, and the keys of the map list entry that each writes for every map and scenario
- * selected. Each Select's first option, Scenario, writes none, so that the scenario's own setting
- * holds, or the map's, or the built-in default.
- * @remarks The times are local solar time, at which the sun is due south at noon: early morning and
- * late afternoon are a low sun in winter, and evening is the golden hour in summer and dark in winter.
- * A cloud height sets the clouds' bases and tops together, so that the tops are never beneath the
- * bases, where no cloud forms. A precipitation sets the rain, the snow and the ash together, so that
- * rain over a winter scenario stops its snow. The wind blows from the point that its Select names,
- * toward the yaw that `wind_angle` keeps: 0 is east, and so from the west.
- */
-static const struct {
-  const char *select;
-  struct {
-    const char *title, *keys;
-  } options[8];
-} worldSettings[] = {
-  { "time", {
-    { "Early morning", "\ttime 07:30\n" },
-    { "Late morning", "\ttime 10:30\n" },
-    { "Early afternoon", "\ttime 13:30\n" },
-    { "Late afternoon", "\ttime 16:30\n" },
-    { "Evening", "\ttime 19:00\n" },
-    { "Night", "\ttime 23:00\n" },
-  } },
-  { "timeRate", {
-    { "Stopped", "\ttime_rate 0\n" },
-    { "Real time", "\ttime_rate 1\n" },
-    { "Twice as fast", "\ttime_rate 2\n" },
-    { "Ten times as fast", "\ttime_rate 10\n" },
-    { "An hour a minute", "\ttime_rate 60\n" },
-  } },
-  { "season", {
-    { "Spring", "\tseason spring\n" },
-    { "Summer", "\tseason summer\n" },
-    { "Autumn", "\tseason autumn\n" },
-    { "Winter", "\tseason winter\n" },
-  } },
-  { "moon", {
-    { "New", "\tmoon new\n" },
-    { "First quarter", "\tmoon first\n" },
-    { "Full", "\tmoon full\n" },
-    { "Last quarter", "\tmoon last\n" },
-  } },
-  { "windSpeed", {
-    { "Calm", "\twind_speed 0\n" },
-    { "Light", "\twind_speed 3\n" },
-    { "Moderate", "\twind_speed 6\n" },
-    { "Fresh", "\twind_speed 9\n" },
-    { "Strong", "\twind_speed 12\n" },
-  } },
-  { "windFrom", {
-    { "North", "\twind_angle 270\n" },
-    { "Northeast", "\twind_angle 225\n" },
-    { "East", "\twind_angle 180\n" },
-    { "Southeast", "\twind_angle 135\n" },
-    { "South", "\twind_angle 90\n" },
-    { "Southwest", "\twind_angle 45\n" },
-    { "West", "\twind_angle 0\n" },
-    { "Northwest", "\twind_angle 315\n" },
-  } },
-  { "windGust", {
-    { "None", "\twind_gust 0\n" },
-    { "Light", "\twind_gust 1\n" },
-    { "Moderate", "\twind_gust 2.5\n" },
-    { "Strong", "\twind_gust 4\n" },
-  } },
-  { "windTurbulence", {
-    { "None", "\twind_turbulence 0\n" },
-    { "Light", "\twind_turbulence 0.5\n" },
-    { "Moderate", "\twind_turbulence 1\n" },
-    { "Strong", "\twind_turbulence 2\n" },
-  } },
-  { "clouds", {
-    { "Clear", "\tclouds 0\n" },
-    { "Few", "\tclouds 0.2\n" },
-    { "Scattered", "\tclouds 0.4\n" },
-    { "Broken", "\tclouds 0.65\n" },
-  } },
-  { "cloudHeight", {
-    { "Low", "\tcloud_base 800\n\tcloud_top 1500\n" },
-    { "Medium", "\tcloud_base 1300\n\tcloud_top 2100\n" },
-    { "High", "\tcloud_base 2000\n\tcloud_top 2800\n" },
-    { "Towering", "\tcloud_base 1200\n\tcloud_top 3500\n" },
-  } },
-  { "overcast", {
-    { "None", "\tovercast 0\n" },
-    { "Partial", "\tovercast 0.5\n" },
-    { "Full", "\tovercast 1\n" },
-  } },
-  { "precipitation", {
-    { "None", "\train 0\n\tsnow 0\n\tash 0\n" },
-    { "Light rain", "\train 0.15\n\tsnow 0\n\tash 0\n" },
-    { "Rain", "\train 0.35\n\tsnow 0\n\tash 0\n" },
-    { "Heavy rain", "\train 0.7\n\tsnow 0\n\tash 0\n" },
-    { "Light snow", "\train 0\n\tsnow 0.15\n\tash 0\n" },
-    { "Snow", "\train 0\n\tsnow 0.3\n\tash 0\n" },
-    { "Heavy snow", "\train 0\n\tsnow 0.6\n\tash 0\n" },
-    { "Falling ash", "\train 0\n\tsnow 0\n\tash 0.35\n" },
-  } },
-};
-
-/**
- * @brief The realism that the Realism box offers: each Select, and the key of the map list entry
- * that it writes, which outranks the scenario's, as the server's `g_allow*` does. Scenario writes
- * none, so that the scenario's own holds, or the map's, or the built-in default, which allows it.
- */
-static const struct {
-  const char *select, *key;
-} realismSettings[] = {
-  { "allowChart", "allow_chart" },
-  { "allowIcons", "allow_icons" },
-  { "allowAutoLevel", "allow_auto_level" },
-  { "allowAutoMixture", "allow_auto_mixture" },
-  { "allowAutoRadiator", "allow_auto_radiator" },
-};
 
 /**
  * @brief The limits that the Game box sets, each of which defers to the level until it is set. The
@@ -400,8 +284,8 @@ static void didSelectMap(Select *select, Option *option) {
  */
 static void appendSelectedKeys(const View *view, String *entry) {
 
-  for (size_t i = 0; i < lengthof(worldSettings); i++) {
-    const Select *select = (Select *) $(view, descendantWithIdentifier, worldSettings[i].select);
+  for (size_t i = 0; i < cgameNumWorldSettings; i++) {
+    const Select *select = (Select *) $(view, descendantWithIdentifier, cgameWorldSettings[i].select);
     assert(select);
 
     const Option *option = $(select, selectedOption);
@@ -410,13 +294,13 @@ static void appendSelectedKeys(const View *view, String *entry) {
     }
   }
 
-  for (size_t i = 0; i < lengthof(realismSettings); i++) {
-    const Select *select = (Select *) $(view, descendantWithIdentifier, realismSettings[i].select);
+  for (size_t i = 0; i < cgameNumRealismSettings; i++) {
+    const Select *select = (Select *) $(view, descendantWithIdentifier, cgameRealismSettings[i].select);
     assert(select);
 
     const Option *option = $(select, selectedOption);
     if (option && option->value) {
-      $(entry, appendFormat, "\t%s %s\n", realismSettings[i].key, (const char *) option->value);
+      $(entry, appendFormat, "\t%s %s\n", cgameRealismSettings[i].key, (const char *) option->value);
     }
   }
 }
@@ -570,21 +454,21 @@ static void loadView(ViewController *self) {
   this->map->delegate.self = this;
   this->map->delegate.didSelectOption = didSelectMap;
 
-  for (size_t i = 0; i < lengthof(worldSettings); i++) {
-    Select *select = (Select *) $(self->view, descendantWithIdentifier, worldSettings[i].select);
+  for (size_t i = 0; i < cgameNumWorldSettings; i++) {
+    Select *select = (Select *) $(self->view, descendantWithIdentifier, cgameWorldSettings[i].select);
     assert(select);
 
     $(select, addOption, "Scenario", NULL);
 
-    for (size_t j = 0; j < lengthof(worldSettings[i].options) && worldSettings[i].options[j].title; j++) {
-      $(select, addOption, worldSettings[i].options[j].title, (ident) worldSettings[i].options[j].keys);
+    for (size_t j = 0; j < lengthof(cgameWorldSettings[i].options) && cgameWorldSettings[i].options[j].title; j++) {
+      $(select, addOption, cgameWorldSettings[i].options[j].title, (ident) cgameWorldSettings[i].options[j].keys);
     }
 
     $(select, selectOptionWithValue, NULL);
   }
 
-  for (size_t i = 0; i < lengthof(realismSettings); i++) {
-    Select *select = (Select *) $(self->view, descendantWithIdentifier, realismSettings[i].select);
+  for (size_t i = 0; i < cgameNumRealismSettings; i++) {
+    Select *select = (Select *) $(self->view, descendantWithIdentifier, cgameRealismSettings[i].select);
     assert(select);
 
     $(select, addOption, "Scenario", NULL);

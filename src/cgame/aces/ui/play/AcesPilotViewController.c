@@ -48,9 +48,15 @@ static void loadView(ViewController *self) {
 
   PlayerSetupViewController *this = (PlayerSetupViewController *) self;
 
-  // a pilot has no helmet, shirt or pants to color yet, nor a weapon to hold in either hand
-  $($(self->view, descendantWithIdentifier, "appearance"), setVisibility, ViewVisibilityHidden);
+  // a pilot has no weapon to hold in either hand
   $(((View *) this->hand)->superview, setVisibility, ViewVisibilityHidden);
+
+  // the shirt and pants colors are a pilot's coat and breeches
+  const Input *coat = (Input *) ((View *) this->shirtColorPicker)->superview;
+  $(coat->label->text, setText, "Coat");
+
+  const Input *breeches = (Input *) ((View *) this->pantsColorPicker)->superview;
+  $(breeches->label->text, setText, "Breeches");
 
   // there is one pilot, in one skin, until there are more
   hideWithoutChoice(this->modelSelect);

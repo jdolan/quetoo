@@ -467,6 +467,99 @@ START_TEST(check_Aces_AlbatrosD3) {
 } END_TEST
 
 /**
+ * @brief The Albatros D.I is its own aircraft with a model of its own, the first of the Albatros fighters, and
+ * climbs as Herris publishes it: to 1,000 m in 4 min, to 2,000 m in 9 min 30 s and to 3,000 m in 15 min, to within
+ * a tenth at each height. It flies its published 175 km/h, with its published mass, wing area and ceiling, a little
+ * behind the D.III that followed it: slower to every height, and no higher.
+ */
+START_TEST(check_Aces_AlbatrosD1) {
+
+  const PMoveAircraft *d1 = Test_Aircraft("albatros-d1"), *d3 = Test_Aircraft("albatros-d3");
+
+  ck_assert_str_eq(Pm_AircraftModel(d1), "albatros-d1");
+  ck_assert_str_eq(d1->title, "Albatros D.I");
+  ck_assert_int_eq(d1->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(d1->maxSpeed, 175.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(d1->wingArea, 24.9f, .01f);
+  ck_assert_float_eq_tol(d1->mass, 921.5f, .01f);
+  ck_assert_float_eq_tol(d1->ceiling, 5180.f, 1.f);
+
+  const struct { float altitude, seconds; } published[] = { { 1000.f, 240.f }, { 2000.f, 570.f }, { 3000.f, 900.f } };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(d1, published[i].altitude);
+    Test_Report("albatros-d1: climbs to %.0f m in %.1f min, published %.1f min\n", published[i].altitude,
+                seconds / 60.f, published[i].seconds / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i].seconds) < .1f * published[i].seconds, "%.0f m in %.0f s, published %.0f s",
+                  published[i].altitude, seconds, published[i].seconds);
+  }
+
+  for (float altitude = 1000.f; altitude <= 5000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(d1, altitude), d3Seconds = Test_TimeToHeight(d3, altitude);
+    Test_Report("albatros-d1: climbs to %.0f m in %.1f min, the D.III in %.1f min\n", altitude, seconds / 60.f,
+                d3Seconds / 60.f);
+    ck_assert_msg(seconds > d3Seconds, "%.0f m in %.0f s, the D.III in %.0f s", altitude, seconds, d3Seconds);
+  }
+
+  ck_assert_float_le(d1->maxSpeed, d3->maxSpeed);
+  ck_assert_float_le(d1->ceiling, d3->ceiling);
+  ck_assert_int_eq(d1->numGuns, 2);
+} END_TEST
+
+/**
+ * @brief The Albatros C.III is an armed two-seater with a model of its own: its pilot has a synchronised
+ * Spandau, and its observer a Parabellum on a ring, which covers the rear quarter and its sides above the horizon, and not the nose. It carries its
+ * published 91 kg of bombs, and flies its published loaded mass, wing area, 140 km/h and ceiling, climbing to
+ * 1,000 m in 9 min and to 2,000 m in 22 min, to within a tenth: a good deal slower than the Albatros D.I, whose
+ * engine it shares.
+ */
+START_TEST(check_Aces_AlbatrosC3) {
+
+  const PMoveAircraft *c3 = Test_Aircraft("albatros-c3"), *d1 = Test_Aircraft("albatros-d1");
+
+  ck_assert_str_eq(Pm_AircraftModel(c3), "albatros-c3");
+  ck_assert_str_eq(c3->title, "Albatros C.III");
+  ck_assert_int_eq(c3->faction, PM_FACTION_CENTRAL);
+  ck_assert_int_eq(c3->crew, 2);
+  ck_assert_float_eq_tol(c3->maxSpeed, 140.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(c3->wingArea, 36.91f, .01f);
+  ck_assert_float_eq_tol(c3->mass, 1343.f, .01f);
+  ck_assert_float_eq_tol(c3->ceiling, 3350.f, 1.f);
+  ck_assert_ptr_eq(c3->powerplant, d1->powerplant);
+
+  // the pilot's Spandau and the observer's Parabellum, which fires aft and to the sides, and up, over its own tail
+  ck_assert_int_eq(c3->numGuns, 1);
+  ck_assert_int_eq(c3->numMounts, 1);
+  ck_assert_float_ge(c3->mounts[0].bearingMin, 60.f);
+  ck_assert_float_eq(c3->mounts[0].bearingMax, 180.f);
+  ck_assert_float_lt(c3->mounts[0].elevationMin, 15.f);
+  ck_assert_float_gt(c3->mounts[0].elevationMax, 60.f);
+
+  // the observer sits behind the pilot, and the ring's muzzle is above his seat
+  ck_assert_int_eq(c3->numSeats, 2);
+  ck_assert_float_lt(c3->seats[1].origin.x, c3->seats[0].origin.x);
+  ck_assert_float_lt(fabsf(c3->mounts[0].gun.x - c3->seats[1].origin.x), .3f);
+
+  const struct { float altitude, seconds; } published[] = { { 1000.f, 540.f }, { 2000.f, 1320.f } };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(c3, published[i].altitude);
+    Test_Report("albatros-c3: climbs to %.0f m in %.1f min, published %.1f min\n", published[i].altitude,
+                seconds / 60.f, published[i].seconds / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i].seconds) < .1f * published[i].seconds, "%.0f m in %.0f s, published %.0f s",
+                  published[i].altitude, seconds, published[i].seconds);
+  }
+
+  for (float altitude = 1000.f; altitude <= 3000.f; altitude += 1000.f) {
+    const float seconds = Test_TimeToHeight(c3, altitude), d1Seconds = Test_TimeToHeight(d1, altitude);
+    Test_Report("albatros-c3: climbs to %.0f m in %.1f min, the D.I in %.1f min\n", altitude, seconds / 60.f,
+                d1Seconds / 60.f);
+    ck_assert_msg(seconds > 1.5f * d1Seconds, "%.0f m in %.0f s, the D.I in %.0f s", altitude, seconds, d1Seconds);
+  }
+
+  ck_assert_float_lt(c3->maxSpeed, d1->maxSpeed);
+  ck_assert_float_lt(c3->ceiling, d1->ceiling);
+} END_TEST
+
+/**
  * @brief The Albatros D.III and the Pfalz D.III climb with the Nieuport 17 and the SPAD VII that they
  * were flown against: to 1,000 m and to 3,000 m within a tenth of the slower one's time.
  */
@@ -529,6 +622,43 @@ START_TEST(check_Aces_BristolScout) {
                 seconds / 60.f, n11Seconds / 60.f);
     ck_assert_msg(seconds > n11Seconds, "%.0f m in %.0f s, the Nieuport 11 in %.0f s", altitude, seconds, n11Seconds);
   }
+} END_TEST
+
+/**
+ * @brief The R.A.F. B.E.12, an Entente single-seater of 1916 with a model of its own, flies its
+ * published 102 mph at sea level (Wikipedia, Bruce) at its published 2,352 lb, and climbs as its
+ * published times: to 3,000 ft in 6 min and to 6,000 ft in 14 min (historyofwar.org), and to 5,000 ft
+ * in 11 min (Wikipedia). Its service ceiling is 12,500 ft. It is slower to every height than the
+ * S.E.5a, which replaced it in the single-seat role, and its RAF 4a is geared down, 0.5 to 1.
+ */
+START_TEST(check_Aces_RafBE12) {
+
+  const PMoveAircraft *be12 = Test_Aircraft("raf-be12"), *se5a = Test_Aircraft("raf-se5a");
+
+  ck_assert_str_eq(Pm_AircraftModel(be12), "raf-be12");
+  ck_assert_str_eq(be12->title, "R.A.F. B.E.12");
+  ck_assert_int_eq(be12->faction, PM_FACTION_ENTENTE);
+  ck_assert_str_eq(be12->powerplant->title, "R.A.F. 4a");
+  ck_assert_float_eq(be12->powerplant->reduction, .5f);
+
+  ck_assert_float_eq_tol(be12->maxSpeed, 102.f * 0.44704f, .1f);
+  ck_assert_float_eq_tol(be12->mass, 2352.f * 0.45359f, 1.f);
+  ck_assert_float_eq_tol(be12->wingArea, 371.f * 0.092903f, .1f);
+  ck_assert_float_eq_tol(be12->ceiling, 12500.f * 0.3048f, 20.f);
+
+  const float to3000ft = Test_TimeToHeight(be12, 914.f), to5000ft = Test_TimeToHeight(be12, 1524.f);
+  const float to6000ft = Test_TimeToHeight(be12, 1829.f);
+  Test_Report("raf-be12: climbs to 3,000 ft in %.2f min, to 5,000 ft in %.2f min, to 6,000 ft in %.2f min\n",
+              to3000ft / 60.f, to5000ft / 60.f, to6000ft / 60.f);
+
+  ck_assert_msg(to3000ft > 330.f && to3000ft < 400.f, "3,000 ft in %.0f s", to3000ft);
+  ck_assert_msg(to5000ft > 600.f && to5000ft < 720.f, "5,000 ft in %.0f s", to5000ft);
+  ck_assert_msg(to6000ft > 780.f && to6000ft < 900.f, "6,000 ft in %.0f s", to6000ft);
+
+  for (float altitude = 1000.f; altitude <= 3000.f; altitude += 1000.f) {
+    ck_assert_float_gt(Test_TimeToHeight(be12, altitude), Test_TimeToHeight(se5a, altitude));
+  }
+  ck_assert_float_lt(be12->maxSpeed, se5a->maxSpeed);
 } END_TEST
 
 /**
@@ -886,9 +1016,126 @@ START_TEST(check_Aces_RotaryInertia) {
 } END_TEST
 
 /**
+ * @brief Held inverted at full power, each engine is starved of its fuel by the negative g: it falters
+ * after two seconds or more and stops within several, an inline's float chamber sooner than a rotary's pipe,
+ * and windmills; rolled upright, at positive g again, it catches within a couple of seconds and gives
+ * its full power again. A second and a half inverted, a roll through it, does nothing to it.
+ */
+START_TEST(check_Aces_InvertedStarves) {
+
+  float stopped[2] = { 0.f, 0.f };
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .8f * a->maxSpeed, 0.f, 3000.f);
+    t.pm.s.viewAngles.z = 180.f;
+    t.controls.throttle = 1.f;
+    t.trim = -.3f;
+
+    float briefly = 1.f, falters = 0.f, stops = 0.f;
+    for (int32_t j = 1; j <= 12 * 1000 / TEST_MSEC; j++) {
+      Test_HoldInverted(&t, 3000.f);
+      Test_Step(&t);
+
+      const float seconds = j * TEST_MSEC / 1000.f, power = t.stats[STAT_ENGINE_POWER] / 1000.f;
+      if (seconds <= 1.5f) {
+        briefly = Minf(briefly, power);
+      }
+      if (!falters && power < 1.f) {
+        falters = seconds;
+      }
+      if (!stops && power <= 0.f) {
+        stops = seconds;
+      }
+    }
+
+    const float windmilling = t.rpm;
+
+    if (!strcmp(a->name, "raf-se5a")) {
+      stopped[0] = stops;
+    } else if (!strcmp(a->name, "sopwith-camel")) {
+      stopped[1] = stops;
+    }
+
+    t.pm.s.viewAngles.z = 0.f;
+    t.pm.s.angularVelocity = Vec3_Zero();
+    t.trim = 0.f;
+
+    const float altitude = t.pm.s.origin.z;
+    float catches = 0.f, recovers = 0.f;
+    for (int32_t j = 1; j <= 6 * 1000 / TEST_MSEC && !recovers; j++) {
+      Test_HoldAltitude(&t, altitude);
+      Test_Step(&t);
+
+      const float seconds = j * TEST_MSEC / 1000.f, power = t.stats[STAT_ENGINE_POWER] / 1000.f;
+      if (!catches && power > 0.f) {
+        catches = seconds;
+      }
+      if (!recovers && power >= 1.f) {
+        recovers = seconds;
+      }
+    }
+
+    Test_Report("%s: held inverted, its engine falters in %.1f s and stops in %.1f s, windmilling at %.0f rpm of %.0f; upright again, it catches in %.1f s, its full power in %.1f s\n",
+                a->name, falters, stops, windmilling, a->rpm, catches, recovers);
+
+    ck_assert_float_eq(briefly, 1.f);
+    ck_assert_msg(falters > 1.5f && falters < stops, "%s falters in %.1f s, inverted", a->name, falters);
+    ck_assert_msg(stops > 3.f && stops < 10.f, "%s stops in %.1f s, inverted", a->name, stops);
+    ck_assert_msg(windmilling < .6f * a->rpm, "%s turns at %.0f rpm, starved", a->name, windmilling);
+    ck_assert_msg(catches > 0.f && catches < 2.f, "%s catches in %.1f s, upright", a->name, catches);
+    ck_assert_msg(recovers > 0.f && recovers < 3.f, "%s recovers in %.1f s, upright", a->name, recovers);
+  }
+
+  // the SE5a's float chamber empties sooner than the pipe to the Camel's rotary
+  ck_assert_float_lt(stopped[0], stopped[1]);
+} END_TEST
+
+/**
+ * @brief A barrel roll, the stick held back as the ailerons roll the aircraft round, through inverted
+ * and on, keeps a positive load factor the whole way, whichever way up it is, and so its engine fed:
+ * what starves an engine is negative g, not the attitude.
+ */
+START_TEST(check_Aces_BarrelRollFeeds) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    Test_Flight t;
+    Test_Launch(&t, i, .9f * a->maxSpeed, 15.f, 3000.f);
+    t.controls.throttle = 1.f;
+    t.controls.aileron = 1.f;
+    t.controls.elevator = .3f;
+
+    // its load factor from the moment that the stick, pulled, has loaded the wing, and its least power
+    float least = FLT_MAX, power = 1.f, rolled = 0.f;
+    for (int32_t j = 0; j < 15 * 1000 / TEST_MSEC && fabsf(rolled) < 720.f; j++) {
+      const Vec3 previous = t.pm.s.velocity;
+      Test_Step(&t);
+      if (j * TEST_MSEC > 500) {
+        least = Minf(least, Test_LoadFactor(&t, previous));
+      }
+      power = Minf(power, t.stats[STAT_ENGINE_POWER] / 1000.f);
+      rolled += Degrees(t.pm.s.angularVelocity.z) * TEST_MSEC / 1000.f;
+    }
+
+    Test_Report("%s: barrel rolls %.0f degrees, pulling %.1f g at least, its engine at %.2f of its power at least\n", a->name, rolled, least, power);
+
+    ck_assert_msg(fabsf(rolled) > 180.f, "%s rolls %.0f degrees, never inverted", a->name, rolled);
+    ck_assert_float_gt(least, 0.f);
+    ck_assert_float_eq(power, 1.f);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddEngineTests(TCase *tcase) {
+
+  tcase_add_test(tcase, check_Aces_InvertedStarves);
+  tcase_add_test(tcase, check_Aces_BarrelRollFeeds);
 
   tcase_add_test(tcase, check_Aces_Controls);
   tcase_add_test(tcase, check_Aces_EngineCatches);
@@ -899,8 +1146,11 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_AlbatrosD1);
+  tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
   tcase_add_test(tcase, check_Aces_BristolScout);
+  tcase_add_test(tcase, check_Aces_RafBE12);
   tcase_add_test(tcase, check_Aces_SE5aAndD7);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);

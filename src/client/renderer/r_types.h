@@ -42,6 +42,20 @@
 #define DEPTH_TEST SDL_GPU_COMPAREOP_GREATER_OR_EQUAL
 
 /**
+ * @brief The format of a view's color, which every pipeline that draws a view declares, through
+ * `R_ViewColorTarget`: half floats, for its light is HDR until the tone map. A sprite that darkens or
+ * lights the view is blended into it by the dozen, as smoke and exhaust are, and moves it only by what
+ * the format can hold. In R11G11B10_UFLOAT, with 6 bits of mantissa and 5 in blue, each such sprite
+ * moved it by a step at least, however faint: a healthy engine's exhaust drew as dark as a damaged
+ * one's smoke, and olive.
+ * @remarks Its alpha is never written, and stays at the 1 that a view is cleared to, as it was when
+ * the format had none. The menus draw a model's preview, a view, by its alpha: an opaque pass writes
+ * its texture's alpha, and an additive one adds to it, so the menu would show through the model, or
+ * the model glare over it.
+ */
+#define R_VIEW_COLOR_FORMAT SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
+
+/**
  * @brief The angular radius, in degrees, of the sun's disc in the sky: twice the real sun's, which
  * a screen's pixels would draw too small to find.
  */
@@ -546,39 +560,9 @@ typedef struct {
 } RenderBspPatch;
 
 /**
- * @brief BSP vertex structure.
+ * @brief A BSP vertex, as the file has it.
  */
-typedef struct {
-  /**
-   * @brief The position.
-   */
-  Vec3 position;
-
-  /**
-   * @brief The normal, for Phong shading.
-   */
-  Vec3 normal;
-
-  /**
-   * @brief The tangent, for per-pixel lighting.
-   */
-  Vec3 tangent;
-
-  /**
-   * @brief The bitangent, for per-pixel lighting.
-   */
-  Vec3 bitangent;
-
-  /**
-   * @brief The diffusemap texture coordinate.
-   */
-  Vec2 diffusemap;
-
-  /**
-   * @brief The color, for alpha blending and vertex lighting effects.
-   */
-  Color32 color;
-} RenderBspVertex;
+typedef BspVertex RenderBspVertex;
 
 /**
  * @brief BSP faces, which may reside on the front or back of their node.
@@ -2412,7 +2396,14 @@ typedef enum {
  */
 typedef enum {
   VIEW_FLAG_NONE = 0x0,
-  VIEW_FLAG_NO_DELTA = 0x1
+  VIEW_FLAG_NO_DELTA = 0x1,
+
+  /**
+   * @brief A player model view is lit as a model in the open air of the world is, where a world is
+   * loaded: its ambient light samples the world's sky, as the world's view does, and the whole of it,
+   * as nothing near a model in the air hides any of it from it.
+   */
+  VIEW_FLAG_WORLD_SKY = 0x2,
 } RenderViewFlags;
 
 /**
@@ -2544,6 +2535,14 @@ typedef struct RenderView {
    * @brief The target scene framebuffer.
    */
   Framebuffer *framebuffer;
+
+  /**
+   * @brief For a player model view, the framebuffer of a color attachment in `R_VIEW_COLOR_FORMAT`
+   * that its scene is exposed and tone mapped into, as the world's view's is to the display; or
+   * `NULL` to leave the scene as it is drawn. It has no depth attachment, so that it is made with
+   * one sample, as the full-screen pass that draws it is, and the size of `framebuffer`.
+   */
+  Framebuffer *postFramebuffer;
 
   /**
    * @brief The viewport, in device pixels.

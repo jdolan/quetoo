@@ -23,41 +23,47 @@
 #include "bg_pmove.h"
 
 /**
- * @brief Inspect all damage received this frame and play a pain sound if appropriate.
- * @remarks aces's pilot has no pain sounds: his hurt is reported in print, and heard in his aircraft.
- * Its media leave them unset, and an unset sound is index 0, the first the level registered, which
- * in aces is the chat sound.
+ * @brief The `G_ClientPainEffect` default: a pain sound by the client's health, at most one each
+ * 700 ms.
+ */
+static void G_ClientPainEffect_Common(GameClient *cl) {
+
+  // play an appropriate pain sound
+  if (gameLevel.time > cl->painTime) {
+    int32_t pain;
+
+    cl->painTime = gameLevel.time + 700;
+
+    if (cl->entity->health < 25) {
+      pain = 0;
+    } else if (cl->entity->health < 50) {
+      pain = 1;
+    } else if (cl->entity->health < 75) {
+      pain = 2;
+    } else {
+      pain = 3;
+    }
+
+    const Vec3 org = Vec3_Add(cl->ps.pmState.origin, cl->ps.pmState.viewOffset);
+
+    G_MulticastSound(&(const GamePlaySound) {
+      .index = gameMedia.sounds.pain[pain],
+      .entity = cl->entity,
+      .origin = &org,
+    }, MULTICAST_PHS);
+  }
+}
+
+GameClientPainEffectHook G_ClientPainEffect = G_ClientPainEffect_Common;
+
+/**
+ * @brief Inspect all damage received this frame and show the client's pain if they took any.
  */
 static void G_ClientDamage(GameClient *cl) {
 
-#if !defined(G_ACES)
   if (cl->damageHealth || cl->damageArmor) {
-    // play an appropriate pain sound
-    if (gameLevel.time > cl->painTime) {
-      int32_t pain;
-
-      cl->painTime = gameLevel.time + 700;
-
-      if (cl->entity->health < 25) {
-        pain = 0;
-      } else if (cl->entity->health < 50) {
-        pain = 1;
-      } else if (cl->entity->health < 75) {
-        pain = 2;
-      } else {
-        pain = 3;
-      }
-
-      const Vec3 org = Vec3_Add(cl->ps.pmState.origin, cl->ps.pmState.viewOffset);
-
-      G_MulticastSound(&(const GamePlaySound) {
-        .index = gameMedia.sounds.pain[pain],
-        .entity = cl->entity,
-        .origin = &org,
-      }, MULTICAST_PHS);
-    }
+    G_ClientPainEffect(cl);
   }
-#endif
 
   // clear totals
   cl->damageHealth = 0;
@@ -251,6 +257,7 @@ static void G_ClientFootsteps(GameClient *cl) {
   }
 }
 
+#if G_GAMEPLAY
 /**
  * @brief Advances the death camera, which is armed by `G_ClientDie` for deaths
  * that aren't a frag by another player's weapon. The camera drifts up and away
@@ -325,6 +332,7 @@ static void G_ClientDeathCam(GameClient *cl) {
   cl->ps.pmState.viewAngles = cl->deathCamAngles;
   cl->ps.pmState.deltaAngles = Vec3_Zero();
 }
+#endif
 
 /**
  * @brief Adds view kick in the specified direction to the specified client.
@@ -382,7 +390,7 @@ static void G_ClientKickAngles(GameClient *cl) {
  * towards the end of each frame, after our ground entity and water level have
  * been resolved.
  */
-static void G_ClientAnimation(GameClient *cl) {
+static void G_ClientAnimation_Common(GameClient *cl) {
 
   GameEntity *ent = cl->entity;
 
@@ -475,6 +483,8 @@ static void G_ClientAnimation(GameClient *cl) {
   }
 }
 
+GameClientAnimationHook G_ClientAnimation = G_ClientAnimation_Common;
+
 /**
  * @brief Called for each client at the end of the server frame.
  */
@@ -533,7 +543,9 @@ void G_ClientEndFrame(GameClient *cl) {
   G_ClientFootsteps(cl);
 
   // detach the view if we died an inglorious death
+#if G_GAMEPLAY
   G_ClientDeathCam(cl);
+#endif
 
   // update the player's animations
   G_ClientAnimation(cl);

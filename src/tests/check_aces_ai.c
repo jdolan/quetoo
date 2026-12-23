@@ -229,13 +229,16 @@ static const struct {
   { "spad-s13", "fokker-d7" },
   { "nieuport-28", "spad-s13" },
   { "nieuport-17", "albatros-d3" },
+  { "airco-dh2", "albatros-d1" },
   { "nieuport-11", "fokker-e3" },
   { "bristol-scout", "nieuport-11" },
   { "bristol-scout-d", "airco-dh2" },
   { "sopwith-triplane", "albatros-d3" },
   { "halberstadt-d3", "pfalz-d3" },
   { "albatros-d5", "raf-se5a" },
+  { "raf-be12", "nieuport-17" },
   { "caudron-g3", "caudron-g4" },
+  { "albatros-c3", "caudron-g4" },
   { "handley-page-o400", "gotha-g5" },
 };
 

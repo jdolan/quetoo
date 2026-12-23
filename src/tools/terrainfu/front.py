@@ -27,7 +27,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import smoothstep
+from toolcommon import load_rgb, open_image, smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
@@ -129,30 +129,45 @@ def draw(points, size: float, pixels: int, fade: float = 450.0, seed: int = 1916
   return (1.0 - smoothstep(0.0, 1.0, np.clip(fall, 0.0, 1.0))).reshape(pixels, pixels).astype(np.float32)
 
 
+def from_band(band, size: float, fade: float = 450.0):
+  """The mask of a front painted as a band, as a map's .xcf holds it: the shelled ground as it shows from the air.
+
+  The band's edges are where the mask is a half, which a drawn front's mask is `fade` / 2 beyond the middle of its
+  fade: the mask is 1 inside the band, falls to a half at its edges, and to nothing `fade` / 2 beyond them, as
+  `draw`'s falls, so that the front-line trenches, where it is LEVEL, lie inside the band, about a fifth of `fade`
+  from its edges. So a drawn front's mask, cut at a half and faded again, comes back as it was. `band` is booleans,
+  square, over the terrain's extent of `size` units."""
+  from scipy.ndimage import distance_transform_edt
+  band = np.asarray(band, dtype=bool)
+  if not band.any() or band.all():
+    return band.astype(np.float32)
+  texel = size / band.shape[0]
+  # each texel's distance from the band's edge, which lies half a texel from the middles of those either side of it
+  inside = distance_transform_edt(band) * texel - 0.5 * texel
+  outside = distance_transform_edt(~band) * texel - 0.5 * texel
+  across = np.where(band, -inside, outside) / fade + 0.5
+  return (1.0 - smoothstep(0.0, 1.0, np.clip(across, 0.0, 1.0))).astype(np.float32)
+
+
 def standing(mask):
   """How much of a wood the front leaves standing, from 0 to 1, where its mask is as given: none where it is
   0.8 or more, between the front-line trenches, and all of it where it is 0."""
   return np.clip(1.0 - mask * 1.25, 0.0, 1.0)
 
 
-def clear_woods(terrain, front, sites=None, size=None):
+def clear_woods(terrain, front):
   """The terrain map with its woods thinned out of the front, so that no tree is planted there: where the
   mask is 1 the green is 0, and it comes back as the mask fades. The mask is any size; it is sampled at the
-  terrain map's pixels, which lie on the same extent. The clearings and tracks of the gun `sites`, as
-  `terrainfu.sites` loads them, over the terrain's extent `size`, are cleared too."""
+  terrain map's pixels, which lie on the same extent."""
   from .ground import at_texels
   out = np.array(terrain, copy=True)
   out[..., 1] *= standing(at_texels(front, terrain.shape[0]))
-  if sites:
-    from . import sites as gunsites
-    xs, ys = gunsites.grid(size, terrain.shape[0], texels=False)
-    clearing, pits, _ = gunsites.layers(sites, xs, ys, terrain, size)
-    out[..., 1] *= 1.0 - np.maximum(clearing, pits)
   return out
 
 
-def hash01(k, salt):
-  """A number from 0 to 1 from each integer in `k` and a salt, the same on every run."""
+def hash_cells(k, salt):
+  """A number from 0 to 1 from each integer in `k` and a salt, the same on every run. It is not `detail.hash_keys`: the
+  front is painted from these numbers, and a different mix would paint it differently."""
   h = (np.asarray(k, dtype=np.int64) * 73856093) ^ (salt * 19349663 + 83492791)
   h = (h ^ (h >> 13)) * 1274126177
   return ((h ^ (h >> 16)) & 0xffffff) / float(0x1000000)
@@ -224,9 +239,9 @@ def trenches(d, u, p, texel, half=None):
   # each communication trench's place, length and sway are its cell's, looked up rather than hashed at every texel
   first = int(k.min()) - 1
   cells = np.arange(first, int(k.max()) + 2)
-  places = ((cells + 0.5 + (hash01(cells, 3) - 0.5) * 0.5) * spacing).astype(np.float32)
-  lengths = (260.0 + 220.0 * hash01(cells, 5)).astype(np.float32)
-  phases = hash01(cells, 7).astype(np.float32)
+  places = ((cells + 0.5 + (hash_cells(cells, 3) - 0.5) * 0.5) * spacing).astype(np.float32)
+  lengths = (260.0 + 220.0 * hash_cells(cells, 5)).astype(np.float32)
+  phases = hash_cells(cells, 7).astype(np.float32)
   comm = np.zeros(d.shape, dtype=np.float32)
   for dk in (-1, 0, 1):
     cell = k + (dk - first)
@@ -435,9 +450,6 @@ def add_arguments(p):
   p.add_argument("--seed", type=int, default=1916, help="the random seed (default 1916)")
   p.add_argument("--terrain", help="a terrain map, whose woods are cleared from the front so that no tree grows there")
   p.add_argument("--clear-woods", metavar="PNG", help="where to write the terrain map without the front's woods")
-  p.add_argument("--sites", metavar="FILE",
-                 help="a map's gun sites, X Y ANGLE GUNS to a line, as `terrainfu ground --sites` paints them, whose "
-                      "clearings and tracks --clear-woods clears of trees too")
 
 
 EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by, and `terrainfu chart --front` draws "
@@ -447,8 +459,6 @@ EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by, an
 
 def run(args) -> int:
   from PIL import Image
-  from .ground import load_rgb
-  from .sites import SitesError
   try:
     points = []
     for v in args.point:
@@ -458,7 +468,7 @@ def run(args) -> int:
     if bool(points) == bool(args.mask):
       raise FrontError("the front is drawn from --point, or painted and given as --mask, one or the other")
     if args.mask:
-      painted = Image.open(args.mask).convert("L")
+      painted = open_image(args.mask, FrontError, "mask").convert("L")
       front = np.asarray(painted, dtype=np.float64) / 255.0
       args.pixels = painted.width
     else:
@@ -467,14 +477,10 @@ def run(args) -> int:
       Image.fromarray(np.rint(front * 255).astype(np.uint8), "L").save(args.output, optimize=True)
     if bool(args.terrain) != bool(args.clear_woods):
       raise FrontError("--terrain and --clear-woods go together")
-    if args.sites and not args.clear_woods:
-      raise FrontError("--sites clears the trees from the gun sites in --clear-woods, which it needs")
     if args.terrain:
-      from .sites import load
-      sites = load(args.sites) if args.sites else None
-      cleared = clear_woods(load_rgb(args.terrain), front, sites, (args.size, args.size))
+      cleared = clear_woods(load_rgb(args.terrain, FrontError, dtype=np.float32), front)
       Image.fromarray(np.rint(cleared * 255).astype(np.uint8), "RGB").save(args.clear_woods, optimize=True)
-  except (FrontError, SitesError, OSError) as e:
+  except (FrontError, OSError) as e:
     print(f"terrainfu front: {e}", file=sys.stderr)
     return 1
   print(f"terrainfu front: wrote {args.output}, {args.pixels} x {args.pixels}, {(front > 0.5).mean():.1%} of it front",

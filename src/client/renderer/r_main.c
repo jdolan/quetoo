@@ -49,6 +49,7 @@ Cvar *r_antialias;
 Cvar *r_bloom;
 Cvar *r_bloomIterations;
 Cvar *r_bloomThreshold;
+Cvar *r_exposure;
 Cvar *r_caustics;
 Cvar *r_cloudShadows;
 Cvar *r_fog;
@@ -77,6 +78,7 @@ Cvar *r_shadowDirectionalDistance;
 Cvar *r_shadowDirectionalSize;
 Cvar *r_specularity;
 Cvar *r_swapInterval;
+Cvar *r_tonemap;
 Cvar *r_windowHeight;
 Cvar *r_windowWidth;
 
@@ -643,6 +645,8 @@ void R_DrawPlayerModelView(RenderView *view) {
 
   pass = release(pass);
 
+  R_DrawPlayerModelPost(view);
+
   $(framebuffer, swap);
 }
 
@@ -686,6 +690,7 @@ static void R_InitLocal(void) {
   r_bloom = Cvar_Add("r_bloom", "4", CVAR_ARCHIVE, "Controls the intensity of bloom. 0 disables bloom.");
   r_bloomIterations = Cvar_Add("r_bloomIterations", "8", CVAR_ARCHIVE, "Controls the number of bloom blur iterations. Higher values produce softer, wider bloom.");
   r_bloomThreshold = Cvar_Add("r_bloomThreshold", "1.0", CVAR_ARCHIVE, "Controls the luminance threshold above which bloom is applied.");
+  r_exposure = Cvar_Add("r_exposure", "1", CVAR_ARCHIVE, "Controls the exposure of the scene, in stops: 1 doubles its light, and -1 halves it.");
   r_caustics = Cvar_Add("r_caustics", "1", CVAR_ARCHIVE, "Controls the intensity of liquid caustic effects.");
   r_cloudShadows = Cvar_Add("r_cloudShadows", "1", CVAR_ARCHIVE, "Scales the shadows that clouds cast in the sun's and the moon's light, where a game has clouds: 1 for all of them, 0 for none, which spares drawing them.");
   r_fog = Cvar_Add("r_fog", "1", CVAR_ARCHIVE, "Scales the density of the map's fog, from 0 for none to 1 for as the map sets it.");
@@ -714,6 +719,7 @@ static void R_InitLocal(void) {
   r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of each of a directional light's shadow cascades, such as the sun's (1024-8192).");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");
   r_swapInterval = Cvar_Add("r_swapInterval", "1", CVAR_ARCHIVE, "Controls vertical refresh synchronization. 0 disables, 1 enables, -1 enables mailbox (low latency, no tearing).");
+  r_tonemap = Cvar_Add("r_tonemap", "0", CVAR_ARCHIVE, "Selects the tone mapping operator, which maps the scene's light to the display: 0 none, which clips it; 1 ACES; 2 AgX; 3 Khronos PBR Neutral.");
   r_windowHeight = Cvar_Add("r_windowHeight", "1080", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window height for windowed mode.");
   r_windowWidth = Cvar_Add("r_windowWidth", "1920", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the window width for windowed mode.");
 

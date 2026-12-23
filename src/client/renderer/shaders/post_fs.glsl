@@ -36,6 +36,8 @@ layout (location = 0) in vertexData {
 
 layout (location = 0) out vec4 outColor;
 
+#include "gamma.glsl"
+
 /**
  * @brief Per-pass locals.
  */
@@ -43,6 +45,8 @@ layout (std140, set = 3, binding = 0) uniform localsBlock {
   int postStage;
   float bloom;
   float bloomThreshold;
+  int tonemap;
+  float exposure;
 };
 
 /**
@@ -52,6 +56,14 @@ const int R_POST_BLOOM_EXTRACT = 0;
 const int R_POST_BLOOM_BLUR_X  = 1;
 const int R_POST_BLOOM_BLUR_Y  = 2;
 const int R_POST_TONEMAP       = 3;
+
+/**
+ * @brief Tone mapping operator selector, mirroring the RenderTonemap C enum.
+ */
+const int R_TONEMAP_NONE    = 0;
+const int R_TONEMAP_ACES    = 1;
+const int R_TONEMAP_AGX     = 2;
+const int R_TONEMAP_NEUTRAL = 3;
 
 /**
  * @brief Extracts bright HDR regions for the bloom passes.
@@ -88,14 +100,96 @@ void bloomBlur(void) {
 }
 
 /**
- * @brief Combines scene color and bloom and clamps the result to LDR.
+ * @brief Krzysztof Narkowicz's fit of the ACES filmic curve, from linear light to linear light.
  */
-void tonemap(void) {
+vec3 tonemapAces(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+/**
+ * @brief Troy Sobotka's AgX, in Benjamin Wrensch's polynomial fit of its default contrast, from linear light to
+ * display-encoded colour.
+ */
+vec3 tonemapAgx(vec3 x) {
+
+  const mat3 inset = mat3(
+    0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+    0.0784335999999992, 0.878468636469772, 0.0784336,
+    0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+
+  const mat3 outset = mat3(
+    1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+    -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+    -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+
+  const float minEv = -12.47393;
+  const float maxEv = 4.026069;
+
+  x = inset * x;
+  x = clamp(log2(max(x, vec3(1e-10))), minEv, maxEv);
+  x = (x - minEv) / (maxEv - minEv);
+
+  const vec3 x2 = x * x;
+  const vec3 x4 = x2 * x2;
+  x = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+
+  return clamp(outset * x, 0.0, 1.0);
+}
+
+/**
+ * @brief The Khronos PBR Neutral curve, from linear light to linear light: below its knee it changes nothing but
+ * the darkest shades, and above it it rolls highlights off toward white, keeping their hue.
+ */
+vec3 tonemapNeutral(vec3 color) {
+
+  const float startCompression = 0.8 - 0.04;
+  const float desaturation = 0.15;
+
+  const float x = min(color.r, min(color.g, color.b));
+  const float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  color -= offset;
+
+  const float peak = max(color.r, max(color.g, color.b));
+  if (peak < startCompression) {
+    return color;
+  }
+
+  const float d = 1.0 - startCompression;
+  const float newPeak = 1.0 - d * d / (peak + d - startCompression);
+  color *= newPeak / peak;
+
+  const float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+  return mix(color, vec3(newPeak), g);
+}
+
+/**
+ * @brief Combines the scene's color and its bloom, exposes it, and maps it to the display by the operator that
+ * `tonemap` selects, or with none, clamps it.
+ */
+void composite(void) {
+
   vec3 color = texture(textureColorAttachment, vertex.texcoord).rgb;
   vec3 glow  = texture(textureBloomAttachment, vertex.texcoord).rgb;
-  color = color + glow * bloom;
+  color = max(color + glow * bloom, 0.0);
 
-  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  // the exposure is in stops of linear light
+  const float scale = exp2(exposure);
+
+  if (tonemap == R_TONEMAP_NONE) {
+    color = clamp(color * pow(scale, 1.0 / GAMMA), 0.0, 1.0);
+  } else {
+    // a tone mapping curve takes linear light, and the scene is drawn gamma-encoded, as the display takes it
+    color = toLinear(color) * scale;
+
+    if (tonemap == R_TONEMAP_AGX) {
+      color = tonemapAgx(color);
+    } else {
+      color = tonemap == R_TONEMAP_NEUTRAL ? tonemapNeutral(color) : tonemapAces(color);
+      color = toGamma(clamp(color, 0.0, 1.0));
+    }
+  }
+
+  outColor = vec4(color, 1.0);
 }
 
 /**
@@ -108,6 +202,6 @@ void main(void) {
   } else if (postStage == R_POST_BLOOM_BLUR_X || postStage == R_POST_BLOOM_BLUR_Y) {
     bloomBlur();
   } else {
-    tonemap();
+    composite();
   }
 }

@@ -13,7 +13,7 @@ import tempfile
 from dataclasses import dataclass, field
 from itertools import combinations
 
-from toolcommon import open_image
+from toolcommon import is_16bit, open_image
 
 HEADER = "// Game: Quetoo\n// Format: Quake3 (Valve)\n"
 CAULK = "common/caulk"
@@ -286,7 +286,7 @@ def load_image(path: str, channel: str = None):
       raise MapError(f"channel must be R, G or B, not {channel}")
     image = image.convert("RGB").getchannel(channel)
     peak = 255.0
-  elif image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
+  elif is_16bit(image):
     peak = 65535.0
   else:
     if image.mode != "L":

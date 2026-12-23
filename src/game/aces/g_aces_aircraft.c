@@ -142,6 +142,7 @@ void G_WriteAircraftStats(GameClient *cl) {
   cl->ps.stats[STAT_ENGINE_HEALTH] = (int16_t) lroundf(s->engine * 1000.f);
   cl->ps.stats[STAT_ENGINE_RPM] = (int16_t) lroundf(s->rpm);
   cl->ps.stats[STAT_ENGINE_TEMPERATURE] = (int16_t) lroundf(Clampf(s->temperature, -999.f, 999.f) * 10.f);
+  cl->ps.stats[STAT_ENGINE_STARVED] = (int16_t) lroundf(s->starved * 1000.f);
   cl->ps.stats[STAT_ELEVATOR] = (int16_t) lroundf(s->elevator * 1000.f);
   cl->ps.stats[STAT_AILERONS] = (int16_t) lroundf(s->ailerons * 1000.f);
   cl->ps.stats[STAT_RUDDER] = (int16_t) lroundf(s->rudder * 1000.f);
@@ -167,9 +168,23 @@ void G_ClientSpawnEffect_Aces(GameClient *cl) {
 }
 
 /**
+ * @see g_aces.h
+ */
+void G_ClientDepartEffect_Aces(GameClient *cl) {
+  (void) cl;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientPainEffect_Aces(GameClient *cl) {
+  (void) cl;
+}
+
+/**
  * @brief Readies the aircraft of the state's index as a new one: its engine whole and at its working
  * temperature, running or stopped, its airframe, its control surfaces and its gunners whole, with full
- * drums, nothing burning, no harm done to it, and no stick of bombs falling from it. Its levers are as
+ * drums, nothing burning, no damage done to it, and no stick of bombs falling from it. Its levers are as
  * a mechanic leaves them, at the altitude, until the pilot's commands carry their own: the throttle
  * open and the magnetos on for an engine that runs, and the throttle closed and the magnetos off for
  * one that the pilot must start.
@@ -195,6 +210,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->elevator = s->ailerons = s->rudder = 1.f;
   s->fuelBurned = 0.f;
   s->power = running ? 1.f : 0.f;
+  s->starved = 0.f;
   s->fire = false;
 
   s->arsonist = NULL;
@@ -203,12 +219,12 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   memset(s->strain, 0, sizeof(s->strain));
   s->broken = 0;
   s->killTime = 0;
-  memset(s->harm, 0, sizeof(s->harm));
+  memset(s->damage, 0, sizeof(s->damage));
   s->blow = NULL;
 
-  // and no report of the last aircraft's hurts, which its pilot would read in this one
-  memset(s->hurt, 0, sizeof(s->hurt));
-  s->hurtTime = 0;
+  // and no report of the last aircraft's damage, which its pilot would read in this one
+  memset(s->damageReport, 0, sizeof(s->damageReport));
+  s->damageReportTime = 0;
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
     const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
@@ -342,17 +358,20 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const float dt = cmd->msec / 1000.f;
 
   G_TakeControls(s, cmd);
-  G_RunEngine(cl, s, &s->controls, s->ignition, dt);
+  G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
 
   G_FireFlarePistol(cl, s, cmd);
   G_DropBomb(cl, s);
-  G_ReportHurt(cl, s);
+  G_ReportDamage(cl, s);
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
   const PMoveControls flown = Pm_FlownControls();
   ent->s.data = Pm_PackAircraftData(&flown, s->rpm, G_LostSurfaces(s));
+
+  // where the pilot looks, for others to see their head turn
+  ent->s.AIRCRAFT_LOOK = Pm_SteadyLook(ent->s.AIRCRAFT_LOOK, Pm_Look(cl->angles, cmd->muzzle));
 
   ent->s.effects &= ~(EF_ENGINE_SMOKE | EF_ENGINE_FIRE | EF_ENGINE_STATE);
   if (s->fire) {
@@ -364,8 +383,9 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
   // its mixture, while it runs, so that every client sees a rich engine smoke and hears a misfiring
-  // one cough; in twentieths, so that it changes as the lever or the height moves it, not every frame
-  const float excess = s->power > 0.f ? Pm_MixtureExcess(a, &s->controls, ent->s.origin.z) : 0.f;
+  // one cough, as a starving one does; in twentieths, so that it changes as the lever or the height
+  // moves it, not every frame
+  const float excess = s->power > 0.f ? Pm_StarvedExcess(Pm_MixtureExcess(a, &s->controls, ent->s.origin.z), s->starved) : 0.f;
   ent->s.AIRCRAFT_MIXTURE = roundf(Clampf(excess, -1.f, 1.f) * 20.f) / 20.f;
 
   // the engine's condition is one state at a time: an engine that is out neither steams nor needs
@@ -388,7 +408,7 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     G_CollideAircraft(cl);
   }
 
-  // a crash kills its pilot, and is credited as any death is, to whoever did them the most harm; their
+  // a crash kills its pilot, and is credited as any death is, to whoever did them the most damage; their
   // wreck crashes at once, where it struck, at the speed it struck at, which the move has taken
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
     if (!Pm_Struck(&s->impact)) {
@@ -467,10 +487,13 @@ static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery
   for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
     const GameAiRoster *entry = G_Ai_RosterAt(i);
 
+    char aircraft[MAX_INFO_STRING_VALUE];
+    InfoString_Get(entry->info, "aircraft", aircraft, sizeof(aircraft));
+
     int32_t index;
     char named[MAX_QPATH];
 
-    for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, named, sizeof(named)); n++) {
+    for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, named, sizeof(named)); n++) {
       if (index >= 0 && !Str_CaseCompare(named, livery) &&
           !Str_Compare(Pm_AircraftModel(Pm_Aircraft(index)), Pm_AircraftModel(a))) {
         return true;

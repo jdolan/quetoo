@@ -67,3 +67,4 @@ Face *MergeFaces(Face *a, Face *b);
 BspFace *EmitFace(const Face *face);
 void PhongShading(const BspModel *mod);
 void TangentVectors(void);
+void EmitVertexes(void);

@@ -37,11 +37,6 @@ try:
 except ImportError:
   chart = grade = roads = streets = terrainmap = water = None
 
-try:
-  from terrainfu import sites
-except ImportError:
-  sites = None
-
 TEXTURE = "quake/city2_6"
 
 # a buildings manifest entry, as sceneryfu.load_manifest reads it
@@ -137,8 +132,12 @@ class BrushesTest(unittest.TestCase):
 
   def test_sky_box_encloses_the_terrain(self):
     entities = terrain_map(self.terrain, TEXTURE, 0.5, 1000, 32, [("message", "Hills"), ("fog_far", "4096")])
-    self.assertEqual(len(entities), 1)
+    self.assertEqual(len(entities), 2)
     world = entities[0]
+    # the info_null that quemap's flood starts from, in the air over the middle, under the ceiling
+    self.assertEqual(entities[1].keys, {"classname": "info_null",
+                                        "origin": f"0 0 {(self.terrain.bounds()[1] + 1000) // 2}"})
+    self.assertEqual(len(terrain_map(self.terrain, TEXTURE, 0.5)), 1)
     self.assertEqual(list(world.keys), ["classname", "message", "fog_far", "block_size"])
     self.assertEqual(world.keys["block_size"], "512")
     walls = world.brushes[len(self.brushes):]
@@ -199,7 +198,7 @@ class BrushesTest(unittest.TestCase):
       args = ["brushes", heightmap, "--size", "256", "256", "--cell", "64", "--z-range", "0", "64", "--texture", TEXTURE]
       self.assertEqual(terrainfu.main(args + ["--sky-box", "512", "--key", "sky", "miramar", "-o", path]), 0)
       entities = mapfile.read_map(path)
-      self.assertEqual(len(entities), 1)
+      self.assertEqual([e.classname for e in entities], ["worldspawn", "info_null"])
       self.assertEqual(entities[0].keys["sky"], "miramar")
       self.assertEqual(len(entities[0].brushes), 32 + 5)
       self.assertEqual(Path(path).read_text().count(TEXTURE), 32)
@@ -1377,6 +1376,26 @@ class FrontTest(unittest.TestCase):
     self.assertGreater(float(grass[:, :8].min()), 0.99)
     self.assertTrue(np.array_equal(mask.fields(terrain, 1), np.ones((64, 64))))
 
+  def test_a_band_fades_as_a_drawn_front_does(self):
+    drawn = front.draw([(0, 2000, 200), (0, -2000, 200)], 4000, 256)
+    again = front.from_band(drawn >= 0.5, 4000)
+    self.assertLess(float(np.abs(again - drawn).max()), 0.05)
+
+  def test_a_bands_edges_are_a_half_and_its_trenches_inside_them(self):
+    band = np.zeros((64, 64), dtype=bool)
+    band[:, 28:36] = True
+    mask = front.from_band(band, 6400)  # 100 units a pixel, so the mask is gone 225 units out
+    row = mask[32]
+    self.assertAlmostEqual(float(row[27] + row[28]), 1.0, places=5)
+    self.assertLess(float(row[27]), 0.5)
+    self.assertEqual(float(row[31]), 1.0)
+    self.assertEqual(float(row[24]), 0.0)
+    self.assertTrue(row[28] < front.LEVEL <= row[29])
+
+  def test_an_empty_or_whole_band_is_no_front_or_all_front(self):
+    self.assertEqual(float(front.from_band(np.zeros((8, 8), dtype=bool), 800).max()), 0.0)
+    self.assertEqual(float(front.from_band(np.ones((8, 8), dtype=bool), 800).min()), 1.0)
+
   def test_main_draws_a_mask_and_paints_it(self):
     with tempfile.TemporaryDirectory() as d:
       heights, terrain, out, painted = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "front.png", "ground.jpg"))
@@ -1731,7 +1750,6 @@ class RoadsTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(args), 1)
 
 
-@unittest.skipUnless(sites and ground, "terrainfu's gun sites need numpy and scipy")
 @unittest.skipUnless(Image and streets, "Pillow, numpy, scipy and scikit-image are needed")
 class StreetsTest(unittest.TestCase):
   """Roads painted thick on a 401 by 401 terrain map of a 400 unit square, a pixel to a unit."""
@@ -1825,8 +1843,10 @@ class StreetsTest(unittest.TestCase):
                                          "--size", "400"]), 1)
 
 
+@unittest.skipUnless(front, "terrainfu xcf needs numpy, scipy and Pillow")
 class XcfTest(unittest.TestCase):
   """The images made of a map's rendered layer groups. GIMP renders the groups, which no test can run."""
+  SIZE = 800  # units across the 8 pixels of the groups
 
   @staticmethod
   def groups(size=8):
@@ -1837,43 +1857,55 @@ class XcfTest(unittest.TestCase):
     groups["roads"][1, :] = (255, 0, 0, 255)
     groups["forest"][:, 2] = (0, 255, 0, 255)
     groups["water"][5, 5] = (0, 0, 255, 255)
-    groups["water"][6, 6] = (0, 0, 255, 100)  # painted faintly, which is not water
+    groups["water"][6, 6] = (0, 0, 255, 100)  # painted faintly, a faint river
+    groups["forest"][7, 0] = (0, 255, 0, 40)  # a few trees
     groups["city"][3:5, 3:5] = (255, 255, 0, 255)
-    groups["front"] = layer((200, 200, 200, 255))
+    groups["front"][:, 3:5] = (144, 94, 0, 255)
+    groups["front"][0, 7] = (144, 94, 0, 100)  # painted faintly, which is not the front
     groups["heightmap"] = layer((128, 128, 128, 255))
     groups["heightmap"][0, 0] = (255, 255, 255, 255)
     return groups
 
   def test_the_terrain_map_is_the_layers_painting(self):
     import numpy as np
-    made = terrainfu.xcf.images(self.groups(), 0, 0)
+    made = terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)
     terrain = np.asarray(made["terrain"])
     self.assertEqual(tuple(terrain[1, 0]), (255, 0, 0))
     self.assertEqual(tuple(terrain[0, 2]), (0, 255, 0))
     self.assertEqual(tuple(terrain[5, 5]), (0, 0, 255))
-    self.assertEqual(tuple(terrain[6, 6]), (0, 0, 0))
     self.assertEqual(tuple(terrain[7, 7]), (0, 0, 0))
+
+  def test_the_terrain_map_keeps_the_levels_it_is_painted_in(self):
+    import numpy as np
+    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
+    self.assertEqual(tuple(terrain[6, 6]), (0, 0, 100))
+    self.assertEqual(tuple(terrain[7, 0]), (0, 40, 0))
 
   def test_a_road_across_a_wood_is_both(self):
     import numpy as np
-    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["terrain"])
+    terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
     self.assertEqual(tuple(terrain[1, 2]), (255, 255, 0))
 
   def test_the_city_mask_is_the_city_layer(self):
     import numpy as np
-    city = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["city"])
+    city = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["city"])
     self.assertEqual(int(city.sum()) // 255, 4)
     self.assertEqual(int(city[3, 3]), 255)
     self.assertEqual(int(city[0, 0]), 0)
 
-  def test_the_front_keeps_its_levels(self):
+  def test_the_front_is_its_painted_band_faded(self):
     import numpy as np
-    front = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0)["front"])
-    self.assertEqual(int(front[2, 2]), 200)
+    made = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["front"])
+    band = np.zeros((8, 8), dtype=bool)
+    band[:, 3:5] = True
+    self.assertTrue(np.array_equal(made, np.round(front.from_band(band, self.SIZE) * 255).astype(np.uint8)))
+    self.assertTrue((made[:, 3:5] > 128).all())
+    self.assertTrue(((made[:, 2] > 0) & (made[:, 2] < 128)).all())
+    self.assertEqual(int(made[:, 0].max()), 0)
 
   def test_the_heightmap_is_sixteen_bit_and_its_blocks_a_mean(self):
     import numpy as np
-    made = terrainfu.xcf.images(self.groups(8), 4, 0)["heightmap"]
+    made = terrainfu.xcf.images(self.groups(8), 4, 0, self.SIZE)["heightmap"]
     self.assertEqual(made.mode, "I;16")
     self.assertEqual(made.size, (4, 4))
     values = np.asarray(made).astype(np.float64) / 65535.0
@@ -1889,110 +1921,195 @@ class XcfTest(unittest.TestCase):
     self.assertEqual(blurred.shape, step.shape)
     self.assertTrue(0.0 < blurred[8, 7] < blurred[8, 8] < 1.0)
 
+  def test_a_sixteen_bit_heightmap_keeps_its_bits(self):
+    import numpy as np
+    groups = self.groups(8)
+    groups["heightmap"] = np.full((8, 8, 4), 65535, np.uint16)
+    groups["heightmap"][..., :3] = 12345
+    made = np.asarray(terrainfu.xcf.images(groups, 0, 0, self.SIZE)["heightmap"])
+    self.assertEqual(int(made[2, 2]), 12345)
+
   def test_a_size_that_does_not_divide_is_refused(self):
     with self.assertRaises(SystemExit):
-      terrainfu.xcf.images(self.groups(8), 3, 0)
+      terrainfu.xcf.images(self.groups(8), 3, 0, self.SIZE)
 
 
-class SitesTest(unittest.TestCase):
-  SIZE = (2000, 2000)
+@unittest.skipUnless(front, "terrainfu pack needs numpy, scipy and Pillow")
+class PackTest(unittest.TestCase):
+  """The layers a map's images are packed into, which `terrainfu xcf` reads back. GIMP writes the file, which no test
+  can run, and renders a group of one layer as that layer."""
 
-  def layers(self, site, terrain=None, pixels=512):
-    xs, ys = sites.grid(self.SIZE, pixels, texels=True)
-    return xs, ys, sites.layers([site], xs, ys, terrain, self.SIZE)
+  @classmethod
+  def setUpClass(cls):
+    import terrainfu.pack
+    cls.pack = terrainfu.pack
+    rng = np.random.default_rng(1)
+    cls.heightmap = rng.integers(0, 65536, (32, 32)) / 65535.0
+    cls.terrain = rng.integers(0, 256, (64, 64, 3)) / 255.0
+    cls.front = front.draw([(0, 800, 200), (0, -800, 200)], 1600, 64)
+    cls.city = np.zeros((64, 64))
+    cls.city[4:8, 4:8] = 1.0
 
-  @staticmethod
-  def at(xs, ys, x, y):
-    return int(np.argmin(np.abs(ys - y))), int(np.argmin(np.abs(xs - x)))
+  def test_the_layers_are_laid_out_and_coloured_as_verduns(self):
+    layers = self.pack.layers(self.heightmap, self.terrain, self.city, self.front, 16)
+    self.assertEqual(list(layers), ["forest", "roads", "city", "water", "front", "heightmap"])
+    self.assertEqual(tuple(layers["roads"][0, 0, :3]), (65535, 0, 0))
+    self.assertEqual(tuple(layers["front"][0, 0, :3]), (144 * 257, 94 * 257, 0))
+    self.assertEqual(layers["heightmap"].dtype, np.uint16)
+    self.assertTrue((layers["heightmap"][..., 3] == 65535).all())
+    # the heightmap is repeated, two by two, to the terrain map's size
+    self.assertEqual(layers["heightmap"].shape, (64, 64, 4))
+    self.assertEqual(int(layers["heightmap"][1, 1, 0]), int(layers["heightmap"][0, 0, 0]))
 
-  def test_load_reads_a_site_to_a_line(self):
-    with tempfile.TemporaryDirectory() as d:
-      path = Path(d) / "sites.txt"
-      path.write_text("# sites\n\n100 -200 90 2  # a battery\n-5.5 7 180 1\n")
-      self.assertEqual(sites.load(str(path)), [sites.Site(100, -200, 90, 2), sites.Site(-5.5, 7, 180, 1)])
-      path.write_text("100 -200 90\n")
-      with self.assertRaises(sites.SitesError):
-        sites.load(str(path))
-      path.write_text("100 -200 90 0\n")
-      with self.assertRaises(sites.SitesError):
-        sites.load(str(path))
+  def test_xcf_reads_back_what_was_packed(self):
+    made = terrainfu.xcf.images(self.pack.layers(self.heightmap, self.terrain, self.city, self.front, 16), 32, 0, 1600)
+    self.assertTrue(np.array_equal(np.asarray(made["heightmap"]), np.round(self.heightmap * 65535).astype(np.uint16)))
+    self.assertTrue(np.array_equal(np.asarray(made["terrain"]), np.round(self.terrain * 255).astype(np.uint8)))
+    self.assertTrue(np.array_equal(np.asarray(made["city"]) > 0, self.city > 0))
+    self.assertLess(float(np.abs(np.asarray(made["front"]) / 255.0 - self.front).max()), 0.05)
 
-  def test_a_batterys_pieces_stand_across_the_way_it_faces(self):
-    east = sites.Site(0, 0, 0, 2).pieces()
-    np.testing.assert_allclose(east, [(0, -sites.SPACING / 2), (0, sites.SPACING / 2)], atol=1e-9)
-    north = sites.Site(10, 20, 90, 3).pieces()
-    np.testing.assert_allclose(north, [(10 + sites.SPACING, 20), (10, 20), (10 - sites.SPACING, 20)], atol=1e-9)
+  def test_no_city_or_front_is_an_empty_layer(self):
+    layers = self.pack.layers(self.heightmap, self.terrain, bits=8)
+    self.assertEqual(layers["city"].dtype, np.uint8)
+    self.assertEqual(int(layers["city"][..., 3].max()), 0)
+    self.assertEqual(int(layers["front"][..., 3].max()), 0)
 
-  def test_the_clearing_holds_the_pieces_in_their_pits_with_the_blast_before_them(self):
-    xs, ys, (clearing, pits, blast) = self.layers(sites.Site(0, 0, 0, 2))
-    for px, py in sites.Site(0, 0, 0, 2).pieces():
-      self.assertGreater(clearing[self.at(xs, ys, px, py)], 0.99)
-      self.assertGreater(pits[self.at(xs, ys, px + 5, py)], 0.5, "spoil rings each piece")
-      self.assertLess(pits[self.at(xs, ys, px, py)], 0.25, "but not where it stands")
-      self.assertGreater(blast[self.at(xs, ys, px + 14, py)], 0.3, "its blast fans out before it")
-      self.assertEqual(blast[self.at(xs, ys, px - 14, py)], 0.0, "and not behind it")
-    self.assertEqual(clearing[self.at(xs, ys, 0, 80)], 0.0)
-    self.assertEqual(clearing[self.at(xs, ys, 60, 0)], 0.0)
 
-  def test_a_track_runs_to_the_nearest_road_within_reach(self):
-    terrain = np.zeros((101, 101, 3))
-    terrain[:, 55, 0] = 1.0  # a road running north and south, at x 100
-    xs, ys, (clearing, _, _) = self.layers(sites.Site(0, -300, 90, 1), terrain)
-    self.assertGreater(clearing[self.at(xs, ys, 60, -300)], 0.9, "the track runs east to the road")
-    self.assertEqual(clearing[self.at(xs, ys, 60, -250)], 0.0, "and nowhere else")
-    terrain[:, 55, 0] = 0.0
-    terrain[:, 90, 0] = 1.0  # beyond its reach
-    xs, ys, (clearing, _, _) = self.layers(sites.Site(0, -300, 90, 1), terrain)
-    self.assertEqual(clearing[self.at(xs, ys, 60, -300)], 0.0)
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class DetailTest(unittest.TestCase):
+  """The finer detail laid over a map of 512 pixels over 4000 units, about Cappy's 8 units a pixel: two roads that meet
+  at a village, a river with soft banks, a wood, a city and a band of front. GIMP writes the layers, which no test can
+  run."""
 
-  def test_details_floor_the_pits_and_tread_paths_behind_them_through_their_spoil(self):
-    site = sites.Site(0, 0, 0, 2)
-    xs, ys = sites.grid(self.SIZE, 1024, texels=True)
-    floors, paths = sites.details([site], xs, ys)
-    _, pits, _ = sites.layers([site], xs, ys)
-    for px, py in site.pieces():
-      self.assertGreater(floors[self.at(xs, ys, px, py)], 0.9, "each pit has its floor")
-      self.assertGreater(paths[self.at(xs, ys, px - 8, py)], 0.5, "a path leaves its back")
-      self.assertLess(pits[self.at(xs, ys, px - 5, py)], 0.2, "through a gap in its spoil")
-      self.assertGreater(pits[self.at(xs, ys, px + 5, py)], 0.5)
-    self.assertGreater(paths[self.at(xs, ys, -sites.PATH[1], 0)], 0.5, "and a path runs along behind the pieces")
-    self.assertEqual(floors[self.at(xs, ys, 30, 30)], 0.0)
-    self.assertEqual(paths[self.at(xs, ys, 30, 30)], 0.0)
+  SIZE = 4000.0
+  SEED = 1918
 
-  def test_ground_paints_the_sites_flat_and_mask_and_front_clear_them(self):
-    preset = ground.PRESETS["farmland"]
-    terrain = np.zeros((257, 257, 3))
-    terrain[..., 1] = 1.0
-    site = [sites.Site(-200, 300, 0, 2)]
-    rgb, crops, maps = ground.ground(np.zeros((16, 16)), terrain, self.SIZE, (0, 100), 256, preset, 4, None, site)
-    xs, ys = sites.grid(self.SIZE, 256, texels=True)
-    r, c = self.at(xs, ys, -190, 300)
-    np.testing.assert_allclose(rgb[r, c], np.array(preset["site"]["earth"]) / 255, atol=0.06)
-    self.assertLess(abs(crops[r, c]), 0.05, "the clearing is flat")
-    self.assertGreater(maps[0][r, c], 0.9, "and shines as a road")
-    plain, _, _ = ground.ground(np.zeros((16, 16)), terrain, self.SIZE, (0, 100), 256, preset, 4)
-    np.testing.assert_allclose(rgb[:64], plain[:64], atol=1e-6, err_msg="the rest is as it was")
-    grass = mask.fields(terrain * [1, 0, 1], 1, None, site, self.SIZE)
-    r, c = round((1000 - 300) / 2000 * 256), round((-200 + 1000) / 2000 * 256)
-    self.assertLess(grass[r, c], 0.05)
-    self.assertGreater(grass[5, 5], 0.99)
-    cleared = front.clear_woods(terrain, np.zeros((8, 8)), site, self.SIZE)
-    self.assertLess(cleared[r, c, 1], 0.05)
-    self.assertEqual(cleared[5, 5, 1], 1.0)
+  @classmethod
+  def setUpClass(cls):
+    import terrainfu.detail
+    cls.detail = terrainfu.detail
+    n = 512
+    cls.terrain = np.zeros((n, n, 3), np.float32)
+    cls.terrain[255:257, :, 0] = 1.0  # a road from west to east
+    cls.terrain[:, 127:129, 0] = 1.0  # and one from north to south, which meets it at a village
+    cls.terrain[:, 380:384, 2] = 1.0  # a river, its banks painted softly
+    cls.terrain[:, (378, 385), 2] = 0.3
+    cls.terrain[:, (377, 386), 2] = 0.03
+    rows, cols = np.mgrid[:n, :n]
+    cls.terrain[..., 1] = (np.hypot(rows - 100, cols - 300) < 30).astype(np.float32)  # a wood
+    cls.city = np.zeros((n, n), bool)
+    cls.city[400:460, 40:100] = True
+    cls.terrain[420:440, 60:80, 1] = 1.0  # a park in the city
+    cls.front = np.zeros((n, n), np.float32)
+    cls.front[:, 460:] = 1.0
+    cls.preset = ground.PRESETS["farmland"]
+    cls.centers = cls.detail.villages(cls.terrain, cls.SIZE, 0.0)
+    cls.layers, cls.cut = cls.detail.detail(cls.terrain, cls.city, cls.front, cls.SIZE, cls.SEED, cls.preset,
+                                            centers=cls.centers)
+    cls.texel = cls.SIZE / n
 
-  def test_main_takes_sites(self):
-    with tempfile.TemporaryDirectory() as d:
-      heights, terrain, out, listed = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "ground.jpg", "sites.txt"))
-      Image.fromarray(np.zeros((8, 8), dtype=np.uint8), "L").save(heights)
-      Image.fromarray(np.zeros((8, 8, 3), dtype=np.uint8), "RGB").save(terrain)
-      Path(listed).write_text("0 0 0 2\n")
-      args = ["ground", heights, out, "--size", "2000", "2000", "--z-range", "0", "50", "--terrain", terrain, "--pixels", "64"]
-      self.assertEqual(terrainfu.main(args + ["--sites", listed]), 0)
-      grass = str(Path(d) / "grass.png")
-      self.assertEqual(terrainfu.main(["mask", terrain, grass, "--sites", listed, "--size", "2000", "2000"]), 0)
-      with contextlib.redirect_stderr(io.StringIO()):
-        self.assertEqual(terrainfu.main(["mask", terrain, grass, "--sites", listed]), 1)
-        self.assertEqual(terrainfu.main(args + ["--sites", str(Path(d) / "missing.txt")]), 1)
+  def world(self, row, col):
+    return -self.SIZE / 2 + (col + 0.5) * self.texel, self.SIZE / 2 - (row + 0.5) * self.texel
+
+  def test_the_layers_are_the_passs_and_are_laid_over_the_woods(self):
+    self.assertEqual(list(self.layers), [name for name, _ in self.detail.LAYERS])
+    self.assertTrue(all(name.startswith("forest") for name in self.layers), "terrainfu xcf reads them as woods")
+    self.assertFalse(self.cut.any(), "the woods are as painted, unless they are squared")
+
+  def test_nothing_is_laid_in_the_water_on_the_roads_in_the_city_the_front_or_the_woods(self):
+    roads, woods, water = self.terrain[..., 0], self.terrain[..., 1], self.terrain[..., 2]
+    kept = (water >= 0.05) | (roads >= 0.3) | self.city | (self.front >= 0.2) | (woods >= 0.5)
+    for name, layer in self.layers.items():
+      self.assertEqual(float(layer[kept].max()), 0.0, name)
+
+  def test_the_hedges_stand_on_the_grounds_hedges(self):
+    # the ground's fields, cut from the same seed as `terrainfu ground` cuts them, whose first draw is the parcels
+    fields = ground.Fields(np.random.default_rng(self.SEED), (self.SIZE, self.SIZE), self.preset)
+    rows, cols = np.nonzero(self.layers["forest-hedges"] > 0.2)
+    self.assertGreater(len(rows), 200)
+    x, y = self.world(rows, cols)
+    _, _, edge = fields.nearest(x.astype(np.float32), y.astype(np.float32))
+    self.assertLess(float(np.abs(edge).max()), max(3.5, self.detail.ROW_TEXELS * self.texel / 2) + self.texel / 2)
+
+  def test_a_share_of_the_fields_edges_are_hedged(self):
+    fields = ground.Fields(np.random.default_rng(self.SEED), (self.SIZE, self.SIZE), self.preset)
+    x, y = np.meshgrid(*self.world(np.arange(512), np.arange(512))[::-1])
+    x, y = self.world(*np.mgrid[:512, :512])
+    _, _, edge = fields.nearest(x.astype(np.float32), y.astype(np.float32))
+    roads, woods, water = self.terrain[..., 0], self.terrain[..., 1], self.terrain[..., 2]
+    open_edges = (np.abs(edge) < self.texel / 2) & (self.front == 0) & ~self.city & (woods == 0) & (water == 0) & \
+                 (roads == 0)
+    hedged = float((self.layers["forest-hedges"][open_edges] > 0).mean())
+    self.assertGreater(hedged, 0.1)
+    self.assertLess(hedged, 0.9)
+
+  def test_trees_line_stretches_of_the_roads_and_the_rivers_banks(self):
+    roadside = self.layers["forest-roadside"]
+    beside = roadside[:240, 129:132]  # along the road to the north, outside the village
+    self.assertLess(float((beside.max(axis=1) > 0).mean()), 0.95, "only stretches of the road")
+    banks = self.layers["forest-riverside"][:, 386:390]
+    self.assertGreater(float((banks.max(axis=1) > 0.3).mean()), 0.3)
+    # misc_vegetation plants trees where the green is a half or more, and none where it is less: each row of trees
+    # is a half or more along its middle, wherever it is laid, however narrow it is
+    for name, across in (("roadside", beside), ("riverside", banks)):
+      laid = across.max(axis=1)
+      self.assertGreaterEqual(float(laid[laid > 0.1].min()), 0.5, name)
+    self.assertGreaterEqual(float(self.layers["forest-hedges"].max()), 0.99)
+
+  def test_the_village_is_where_the_roads_meet_and_has_its_orchards(self):
+    junction = self.world(255.5, 127.5)
+    self.assertTrue(any(math.hypot(x - junction[0], y - junction[1]) < 30 for x, y in self.centers))
+    orchards = self.layers["forest-orchards"]
+    self.assertEqual(float(orchards.max()), 1.0, "as green as the woods")
+    rows, cols = np.nonzero(orchards)
+    x, y = self.world(rows, cols)
+    nearest = np.min([np.hypot(x - vx, y - vy) for vx, vy in self.centers], axis=0)
+    self.assertLess(float(nearest.max()), self.detail.VILLAGE_RADIUS + 100 + self.texel)
+    # behind the houses, their yards and the barns across them, which sceneryfu stands nowhere over a half
+    road = np.minimum(np.abs(rows - 255.5), np.abs(cols - 127.5)) * self.texel - self.texel
+    self.assertGreater(float(road.min()), self.detail.ORCHARD_BACK - self.texel)
+    # and in rows, a half of the orchard planted
+    from scipy.ndimage import binary_closing
+    period = max(2, int(round(self.detail.ORCHARD_ROWS / self.texel)))
+    plots = binary_closing(orchards > 0, np.ones((period + 1, period + 1), bool))
+    self.assertGreater(float((orchards[plots] > 0).mean()), 0.35)
+    self.assertLess(float((orchards[plots] > 0).mean()), 0.7)
+    # and the houses along its streets stand among no trees by the road
+    rows, cols = np.nonzero(self.layers["forest-roadside"])
+    x, y = self.world(rows, cols)
+    nearest = np.min([np.hypot(x - vx, y - vy) for vx, vy in self.centers], axis=0)
+    self.assertGreater(float(nearest.min()), self.detail.VILLAGE_RADIUS - self.texel)
+
+  def test_villages_given_are_the_villages(self):
+    self.assertEqual(self.detail.villages(self.terrain, self.SIZE, 0.0, [(100.0, 200.0)]), [(100.0, 200.0)])
+
+  def test_the_same_seed_lays_the_same_detail(self):
+    again, _ = self.detail.detail(self.terrain, self.city, self.front, self.SIZE, self.SEED, self.preset,
+                                  centers=self.centers)
+    for name in self.layers:
+      self.assertTrue(np.array_equal(again[name], self.layers[name]), name)
+    other, _ = self.detail.detail(self.terrain, self.city, self.front, self.SIZE, self.SEED + 1, self.preset,
+                                  centers=self.centers)
+    self.assertFalse(np.array_equal(other["forest-hedges"], self.layers["forest-hedges"]))
+
+  def test_the_layers_stack_as_gimp_stacks_them(self):
+    woods = np.array([1.0, 1.0, 0.5, 0.0], np.float32)
+    mask = np.array([1.0, 0.0, 1.0, 1.0], np.float32)
+    layers = {name: np.zeros(4, np.float32) for name, _ in self.detail.LAYERS}
+    layers["forest-hedges"] = np.array([0.0, 0.0, 0.5, 0.7], np.float32)
+    self.assertTrue(np.allclose(self.detail.stack(woods, layers, mask), [1.0, 0.0, 0.75, 0.7]))
+
+  def test_squared_woods_fill_or_clear_whole_plots_but_the_citys_parks(self):
+    layers, cut = self.detail.detail(self.terrain, self.city, self.front, self.SIZE, self.SEED, self.preset,
+                                     centers=self.centers, edge_cell=110.0)
+    woods, edges = self.terrain[..., 1], layers["forest-edges"]
+    squared = (edges + woods * (1.0 - cut) * (1.0 - edges))[50:150, 250:350]
+    self.assertTrue(cut.any() and edges.any())
+    # about as much wood as was painted, and every pixel of it wood or not
+    self.assertLess(abs(float(squared.sum()) / float(woods[50:150, 250:350].sum()) - 1.0), 0.25)
+    self.assertTrue(np.isin(squared, (0.0, 1.0)).all())
+    self.assertFalse(np.array_equal(squared, woods[50:150, 250:350]))
+    self.assertFalse(cut[self.city].any() or layers["forest-edges"][self.city].any())
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")

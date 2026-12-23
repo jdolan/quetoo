@@ -49,6 +49,46 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The HUD that `cg_hud` stands for when it is "default": an aviator's, `ui/hud/aces`.
+ */
+#define DEFAULT_HUD "aces"
+
+/**
+ * @brief The player model that a client wears by default: the pilot.
+ */
+#define DEFAULT_PLAYER_MODEL "pilot"
+
+/**
+ * @brief Aces plays its own music, in a directory that no other game's music is listed from.
+ */
+#define DEFAULT_MUSIC_DIR "music/aces"
+
+/**
+ * @brief Its players are pilots, and an AI one is marked so.
+ */
+#define DEFAULT_AI_NAME_PREFIX "^0[^1AI^0] ^7"
+
+/**
+ * @brief The HUD flashes nothing for a wound: its GogglesView keeps the wounds.
+ */
+#define DEFAULT_DAMAGE_BLEND NULL
+
+/**
+ * @name Features that Aces lacks
+ * @brief An aircraft carries no hand-held weapon, finds no item in the world, does not walk, plays
+ * no gameplay mode of Quetoo's and has no navigation graph to run its bots over. A team is a roundel
+ * or a cross rather than a uniform: its pilots keep their own colors.
+ * @{
+ */
+#define G_WEAPONS 0
+#define G_PICKUPS 0
+#define G_WALKING 0
+#define G_GAMEPLAY 0
+#define G_NAV 0
+#define G_TEAM_COLORS 0
+/** @} */
+
+/**
  * @brief The minutes a level is played for, when neither `g_timeLimit` nor the level gives its own.
  * An hour, as a sortie is long and a scenario is played through rather than to a score.
  */
@@ -126,11 +166,18 @@ typedef enum {
 #define BALLOON_WINCH termination
 
 /**
- * @brief The field of `EntityState` that an aircraft carries its engine's mixture in, which no other
- * field of an aircraft's needs: its Pm_MixtureExcess while the engine runs, in twentieths, else 0,
- * so that every client sees a rich engine's smoke, and hears a misfiring one cough.
+ * @brief The field of `EntityState` that an aircraft carries where its pilot looks in, as `Pm_Look` has
+ * it, so that every client sees them turn their head: the pitch in `x`, and the bearing in `y`. Its `z`
+ * is `AIRCRAFT_MIXTURE`.
  */
-#define AIRCRAFT_MIXTURE termination.x
+#define AIRCRAFT_LOOK termination
+
+/**
+ * @brief The field of `EntityState` that an aircraft carries its engine's mixture in: its
+ * Pm_MixtureExcess while the engine runs, in twentieths, else 0, so that every client sees a rich
+ * engine's smoke, and hears a misfiring one cough. `AIRCRAFT_LOOK` leaves it this component.
+ */
+#define AIRCRAFT_MIXTURE termination.z
 
 /**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
@@ -390,9 +437,15 @@ typedef enum {
    * command sets it; a bot engages it as it stalls.
    */
   STAT_AUTO_LEVEL,
+
+  /**
+   * @brief How far the engine is starved of fuel by negative g, in thousandths, from none to out:
+   * the pilot hears their own engine cough by it, as a lean one does.
+   */
+  STAT_ENGINE_STARVED,
 } GameStat;
 
-_Static_assert(STAT_AUTO_LEVEL < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_ENGINE_STARVED < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its
@@ -1567,30 +1620,14 @@ typedef struct {
   } GameTeam;
 
 /**
- * @brief The default player model: in aces, the pilot, seated in the aircraft they fly, which their
- * `aircraft` names.
- */
-#define DEFAULT_USER_MODEL "pilot"
-
-/**
- * @brief The default player skin
- */
-#define DEFAULT_USER_SKIN "default"
-
-/**
- * @brief The default user info string (name and skin).
- */
-#define DEFAULT_USER_INFO "\\name\\newbie\\skin\\" DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN
-
-/**
  * @brief The full length of a net name, in bytes (including non-printables).
  */
-#define MAX_NET_NAME 64
+#define MAX_NET_NAME 128
 
 /**
  * @brief The maximum printable length of a net name.
  */
-#define MAX_NET_NAME_PRINTABLE 15
+#define MAX_NET_NAME_PRINTABLE 30
 
 /**
  * @brief A client's use of one weapon over the match.

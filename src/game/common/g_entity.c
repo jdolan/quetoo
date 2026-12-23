@@ -215,10 +215,12 @@ static bool G_InitEntity_Common(GameEntity *ent) {
     return true;
   }
 
+#if G_WEAPONS
   // check the ballistics entities, which are one classname per weapon
   if (G_ballistics(ent)) {
     return true;
   }
+#endif
 
   // check normal spawn functions
   for (size_t i = 0; i < lengthof(entityClasses); i++) {
@@ -766,12 +768,7 @@ static void G_worldspawn_Music(void) {
 
     Vector *tracks = $(alloc(Vector), initWithSize, MAX_QPATH);
 
-#if defined(G_ACES)
-    // aces plays its own, in a directory that no other game's music is listed from
-    gi.EnumerateFiles("music/aces/*.ogg", G_worldspawn_EnumerateMusic, tracks);
-#else
-    gi.EnumerateFiles("music/*.ogg", G_worldspawn_EnumerateMusic, tracks);
-#endif
+    gi.EnumerateFiles(DEFAULT_MUSIC_DIR "/*.ogg", G_worldspawn_EnumerateMusic, tracks);
     $(tracks, sort, G_worldspawn_MusicShuffle);
 
     for (size_t i = 0; i < Minz(MAX_MUSICS, tracks->count); i++) {
@@ -873,7 +870,9 @@ static void G_worldspawn(GameEntity *ent) {
 
   gi.SetConfigString(CS_MESSAGE, gameLevel.message);
 
+#if G_WALKING
   gameLevel.gravity = G_LevelOption(ent, g_gravity, "gravity", 0.f, &gameLevel.requested.gravity);
+#endif
 
   // the gameplay is g_gameplay if the admin named one, else this level's
   // metadata, else its worldspawn, else deathmatch, as the movement is below
@@ -935,7 +934,9 @@ static void G_worldspawn(GameEntity *ent) {
   }
 
   gameLevel.minClients = G_LevelOption(ent, sv_minClients, "min_clients", 0.f, &gameLevel.requested.minClients);
+#if G_GAMEPLAY
   gameLevel.fragLimit = G_LevelOption(ent, g_fragLimit, "frag_limit", 30.f, &gameLevel.requested.fragLimit);
+#endif
 #if defined(G_CTF)
   gameLevel.captureLimit = G_LevelOption(ent, g_captureLimit, "capture_limit", 8.f, &gameLevel.requested.captureLimit);
 #endif

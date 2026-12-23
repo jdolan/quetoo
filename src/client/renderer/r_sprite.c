@@ -547,6 +547,15 @@ void R_DrawSprites(const RenderView *view, RenderPass *pass) {
     .sampler = module.depthSampler->sampler,
   }, 1);
 
+  // a sprite is lit as a mesh is, by the sky, the voxels and the directional lights as well as by the
+  // point lights: sprite_vs samples them at its own 0..3
+  $(pass, bindVertexSamplers, 0, (SDL_GPUTextureSamplerBinding[]) {
+    { .texture = bsp->voxels.occlusion->texture->texture, .sampler = module.sampler->sampler },
+    { .texture = bsp->sky->texture->texture, .sampler = module.sampler->sampler },
+    { .texture = R_DirectionalShadowTexture(view)->texture, .sampler = renderShadowAtlas.sampler->sampler },
+    { .texture = R_CloudShadowTexture(), .sampler = renderShadowAtlas.cloudSampler->sampler },
+  }, 4);
+
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,
     renderLights.dynamicBuffer->buffer,
@@ -573,6 +582,7 @@ static void R_InitSpritePipeline(void) {
 
   Shader *vertexShader = $(renderContext.device, loadShader, "shaders/sprite_vs", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+    .num_samplers = 4,
     .num_storage_buffers = 5,
     .num_uniform_buffers = 2,
   });
@@ -607,10 +617,7 @@ static void R_InitSpritePipeline(void) {
   info.vertex_input_state = (SDL_GPUVertexInputState) { 0 };
 
   SDL_GPUColorTargetDescription colorTargets[] = {
-    {
-      .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-      .blend_state = GPU_BlendStateAdditive,
-    },
+    R_ViewColorTarget(GPU_BlendStateAdditive),
     {
       .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
       .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
@@ -629,18 +636,18 @@ static void R_InitSpritePipeline(void) {
   info.fragment_shader = additiveFragmentShader->shader;
   module.additivePipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
-  colorTargets[0].blend_state = GPU_BlendStateMultiply;
+  colorTargets[0] = R_ViewColorTarget(GPU_BlendStateMultiply);
 
   info.fragment_shader = darkenFragmentShader->shader;
   module.darkenPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
-  colorTargets[0].blend_state = GPU_BlendStatePremultipliedAlpha;
+  colorTargets[0] = R_ViewColorTarget(GPU_BlendStatePremultipliedAlpha);
 
   info.fragment_shader = blendFragmentShader->shader;
   module.blendPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
   // the depth of what all but hides the scene, and nothing of its color
-  colorTargets[0].blend_state = (SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 };
+  colorTargets[0] = R_ViewColorTarget((SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 });
   info.depth_stencil_state.enable_depth_write = true;
 
   info.fragment_shader = blendDepthFragmentShader->shader;

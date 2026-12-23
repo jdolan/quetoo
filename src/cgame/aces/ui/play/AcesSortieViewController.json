@@ -1,0 +1,599 @@
+{
+  "identifier": "Sortie",
+  "subviews": [
+    {
+      "class": "StackView",
+      "classNames": [
+        "container"
+      ],
+      "subviews": [
+        {
+          "class": "StackView",
+          "classNames": [
+            "columns",
+            "container"
+          ],
+          "subviews": [
+            {
+              "class": "StackView",
+              "classNames": [
+                "column",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Sortie"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Map"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "map"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Fly for"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "team"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Season"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "season"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Time of day"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "time"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Weather"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "weather"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Realism"
+                          }
+                        },
+                        "control": {
+                          "class": "Select",
+                          "identifier": "realism"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Include"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Balloons"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "balloons"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Artillery"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "artillery"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Anti-aircraft"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "flak"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Machine-gun nests"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "nests"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "column-2",
+                "container"
+              ],
+              "subviews": [
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Your flights"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight A"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "friendlyACount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyAAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyAAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight B"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "friendlyBCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyBAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyBAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight C"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "friendlyCCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyCAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyCAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight D"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "friendlyDCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyDAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "friendlyDAerodrome"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "class": "Box",
+                  "label": {
+                    "text": {
+                      "text": "Enemy flights"
+                    }
+                  },
+                  "contentView": {
+                    "subviews": [
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight A"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "enemyACount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyAAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyAAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight B"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "enemyBCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyBAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyBAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight C"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "enemyCCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyCAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyCAerodrome"
+                          }
+                        ]
+                      },
+                      {
+                        "class": "StackView",
+                        "classNames": [
+                          "flightRow"
+                        ],
+                        "subviews": [
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightName"
+                            ],
+                            "text": {
+                              "text": "Flight D"
+                            }
+                          },
+                          {
+                            "class": "TextView",
+                            "identifier": "enemyDCount"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightTimes"
+                            ],
+                            "text": {
+                              "text": "x"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyDAircraft"
+                          },
+                          {
+                            "class": "Label",
+                            "classNames": [
+                              "flightFrom"
+                            ],
+                            "text": {
+                              "text": "from"
+                            }
+                          },
+                          {
+                            "class": "Select",
+                            "identifier": "enemyDAerodrome"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "accessoryView"
+          ],
+          "subviews": [
+            {
+              "class": "Button",
+              "identifier": "fly",
+              "title": {
+                "text": "Fly Now"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

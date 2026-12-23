@@ -241,8 +241,8 @@ extern CGameUpdateThirdPersonHook Cg_UpdateThirdPerson;
 
 /**
  * @brief Bobs the first person view, after the camera is placed, and sets `cgameView.bob`,
- * which the weapon bobs by. The default bobs to the player's gait, as `cg_bob` scales it.
- * Tail in cg_view.c.
+ * which the weapon bobs by. The default bobs to the player's gait, as `cg_bob` scales it, and
+ * holds the view steady in a module without `G_WALKING`. Tail in cg_view.c.
  * @details Chainable. A module whose camera holds steady, such as a cockpit's, zeroes
  * `cgameView.bob` and does not defer to previous.
  */
@@ -397,6 +397,20 @@ extern CGameLoadDecalsHook Cg_LoadDecals;
 typedef bool (*CGameOffersPlayerModelHook)(const char *model);
 
 extern CGameOffersPlayerModelHook Cg_OffersPlayerModel;
+
+typedef struct PlayerModelView PlayerModelView;
+
+/**
+ * @brief The player preview's figure is loaded: give it what goes with it, and frame the view.
+ * @param view The preview, its `client`, `legs`, `torso` and `head` set.
+ * @details Sets the view's `height` and `middle`, and gives `weapon`, `platformBase` and
+ * `platformCenter` the models that the preview draws with the figure, if any. Replace it; it does not
+ * chain, because a game's figure stands on its own terms. Defaults to Quetoo's, a marine with a rocket
+ * launcher on a podium, in PlayerModelView.c.
+ */
+typedef void (*CGamePreparePlayerModelViewHook)(PlayerModelView *view);
+
+extern CGamePreparePlayerModelViewHook Cg_PreparePlayerModelView;
 
 typedef struct MainViewController MainViewController;
 

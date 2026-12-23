@@ -105,23 +105,37 @@ static void R_LoadBspPatches(RenderBspModel *bsp) {
 }
 
 /**
+ * @return The normal of the BSP vertex @p v.
+ */
+Vec3 R_BspVertexNormal(const RenderBspVertex *v) {
+  return Vec4sv(v->normal).xyz;
+}
+
+/**
+ * @return The tangent of the BSP vertex @p v.
+ */
+Vec3 R_BspVertexTangent(const RenderBspVertex *v) {
+  return Vec4sv(v->tangent).xyz;
+}
+
+/**
+ * @return The bitangent of the BSP vertex @p v, which is `cross(normal, tangent)` times the sign
+ * in the tangent's `w`.
+ */
+Vec3 R_BspVertexBitangent(const RenderBspVertex *v) {
+  const Vec4 tangent = Vec4sv(v->tangent);
+  return Vec3_Scale(Vec3_Cross(R_BspVertexNormal(v), tangent.xyz), tangent.w);
+}
+
+/**
  * @brief Loads BSP vertex data.
  */
 static void R_LoadBspVertexes(RenderBspModel *bsp) {
 
   bsp->numVertexes = bsp->collision->file->numVertexes;
-  RenderBspVertex *out = bsp->vertexes = Mem_LinkMalloc(bsp->numVertexes * sizeof(*out), bsp);
+  bsp->vertexes = Mem_LinkMalloc(bsp->numVertexes * sizeof(*bsp->vertexes), bsp);
 
-  const BspVertex *in = bsp->collision->file->vertexes;
-  for (int32_t i = 0; i < bsp->numVertexes; i++, in++, out++) {
-
-    out->position = in->position;
-    out->normal = in->normal;
-    out->tangent = in->tangent;
-    out->bitangent = in->bitangent;
-    out->diffusemap = in->diffusemap;
-    out->color = in->color;
-  }
+  memcpy(bsp->vertexes, bsp->collision->file->vertexes, bsp->numVertexes * sizeof(*bsp->vertexes));
 }
 
 /**

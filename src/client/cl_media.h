@@ -30,5 +30,6 @@ void Cl_LoadingProgress(int32_t percent, const char *file);
 
 void Cl_RequestNextDownload(void);
 void Cl_LoadMedia(void);
+void Cl_ReloadMedia(void);
 
 #endif

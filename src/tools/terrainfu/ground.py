@@ -34,10 +34,9 @@ import sys
 
 import numpy as np
 
-from toolcommon import open_image, smoothstep
+from toolcommon import load_gray, load_rgb, smoothstep
 
 from .front import FRONT, Front
-from . import sites as gunsites
 
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
@@ -90,12 +89,6 @@ PRESETS = {
     "undulation": (0.4, 40.0),
     # the specular maps' shine, from 0 to 1, of the fields, the woods, the roads and the water
     "shine": {"fields": 0.10, "woods": 0.04, "roads": 0.22, "water": 0.85},
-    # the gun sites, as `terrainfu.sites` lays them out: the bare, trampled earth of the clearing and its track,
-    # paler than the road it leaves; the pits' spoil, the white chalk the Somme's gun pits were dug from, and the
-    # height of their parapets, in units; the ground before the muzzles, scorched dark by their blast; and, where a
-    # texel is a few units across, the pits' floors, dug dark below their parapets, and the paths trodden between them
-    "site": {"earth": (196, 186, 160), "spoil": (222, 216, 198), "blast": (88, 82, 66), "parapet": 0.8,
-             "floor": (128, 116, 92), "worn": (168, 158, 132)},
     # what a texel a few units across shows, and a coarser one shows less of or none: the grass verges either side of
     # the roads, their colour and width, in units; the reeds and mud along the rivers' banks; the balks of grass
     # between a field's strips, and their half-width; the headland about each field, where the plough turned, its
@@ -114,9 +107,9 @@ PRESETS = {
 
 SEASONS = ("summer", "autumn", "winter", "spring")
 
-# what each season changes of the farmland preset, which is summer's. A key replaces the preset's; "front", "shine",
-# "site" and "detail" change some of theirs. Only a season's own keys are here, and the preset's seed is its own for every season, so that
-# the fields, strips and hedges lie where they do in summer, and are only otherwise coloured.
+# what each season changes of the farmland preset, which is summer's. A key replaces the preset's; "front", "shine"
+# and "detail" change some of theirs. Only a season's own keys are here, and the preset's seed is its own for every
+# season, so that the fields, strips and hedges lie where they do in summer, and are only otherwise coloured.
 OVERRIDES = {
   # harvested stubble and fresh ploughland among the late crops, browner meadows, the woods turned, and the
   # earth dark and wet
@@ -144,8 +137,6 @@ OVERRIDES = {
     "hedge": ((56, 58, 28), 4.5, 3.0),
     "variation": 0.1,
     "shine": {"fields": 0.18, "woods": 0.08, "roads": 0.32, "water": 0.85},
-    "site": {"earth": (176, 162, 134), "spoil": (210, 202, 182), "blast": (76, 68, 56), "parapet": 0.8,
-             "floor": (104, 92, 72), "worn": (148, 134, 108)},
     "detail": {"verge": ((124, 118, 74), 3.0), "bank": ((88, 82, 52), 2.5), "balk": ((118, 112, 72), 0.6)},
     "front": {
       "earth": ((112, 94, 70), (84, 70, 54), (100, 94, 82), (70, 58, 44)),
@@ -181,8 +172,6 @@ OVERRIDES = {
     "ice_colour": (146, 160, 170),
     "shine": {"fields": 0.34, "woods": 0.10, "roads": 0.12, "water": 0.85, "ice": 0.6},
     # the snow trodden to slush and mud about the guns, its chalk spoil muddied, and blackened before them
-    "site": {"earth": (118, 108, 94), "spoil": (164, 158, 144), "blast": (64, 60, 56), "parapet": 0.8,
-             "floor": (78, 70, 62), "worn": (96, 88, 78)},
     # the verges, banks and balks lie under the snow, and the ruts are trodden darker into it
     "detail": {"verge": ((118, 112, 92), 3.0), "bank": ((86, 82, 70), 2.5), "balk": ((112, 108, 86), 0.6),
                "ruts": (0.26, 2.2)},
@@ -215,8 +204,6 @@ OVERRIDES = {
     "chalk": (172, 160, 134),
     "hedge": ((54, 92, 38), 4.5, 3.0),
     "shine": {"fields": 0.16, "woods": 0.06, "roads": 0.30, "water": 0.85},
-    "site": {"earth": (188, 174, 146), "spoil": (220, 212, 192), "blast": (84, 78, 62), "parapet": 0.8,
-             "floor": (120, 104, 82), "worn": (162, 148, 120)},
     "detail": {"verge": ((106, 140, 72), 3.0), "bank": ((70, 112, 58), 2.5), "balk": ((100, 146, 66), 0.6)},
     "front": {
       "earth": ((108, 90, 68), (82, 68, 52), (98, 92, 80), (70, 58, 44)),
@@ -233,7 +220,7 @@ def season_preset(preset: dict, season: str) -> dict:
   if season == "summer":
     return preset
   changes = OVERRIDES[season]
-  merged = ("shine", "front", "site", "detail")
+  merged = ("shine", "front", "detail")
   out = {**preset, **{k: v for k, v in changes.items() if k not in merged}}
   for k in merged:
     out[k] = {**preset[k], **changes.get(k, {})}
@@ -243,18 +230,6 @@ def season_preset(preset: dict, season: str) -> dict:
 
 class GroundError(ValueError):
   pass
-
-
-def load_gray(path: str):
-  image = open_image(path, GroundError)
-  if image.mode in ("I;16", "I;16L", "I;16B", "I;16N", "I"):
-    return np.asarray(image, dtype=np.float64) / 65535.0
-  return np.asarray(image.convert("L"), dtype=np.float64) / 255.0
-
-
-def load_rgb(path: str):
-  image = open_image(path, GroundError)
-  return np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
 
 
 def at_texels(image, pixels: int, order: int = 1):
@@ -349,7 +324,46 @@ def ice_sheet(seed: int, pixels: int, big: float, share: float):
   return smoothstep(-0.1, 0.2, noise(rng, pixels, big, 90.0) + 2.0 * (share - 0.5) + 0.25 * noise(rng, pixels, big, 25.0))
 
 
-class Fields:
+class Parcels:
+  """Land cut into parcels about points jittered from a grid `spacing` units apart, over a terrain `size` across.
+
+  The first thing it draws from `rng` is the points, so that the same seed cuts the same parcels for whatever draws
+  from it after: `terrainfu ground`'s fields, and `terrainfu detail`'s hedgerows along their edges."""
+
+  def __init__(self, rng, size, spacing):
+    self.spacing = spacing
+    self.lo = (int(np.floor(-size[0] / 2 / spacing)) - 2, int(np.floor(-size[1] / 2 / spacing)) - 2)
+    self.span = (int(np.ceil(size[0] / spacing)) + 5, int(np.ceil(size[1] / spacing)) + 5)
+    self.jitter = rng.uniform(0.1, 0.9, (2, self.span[1], self.span[0])).astype(np.float32)
+
+  def nearest(self, x, y):
+    """Of the parcels at each point, the nearest's and the next's grid cells and points, as (cx, cy, px, py), the
+    points in units of the spacing, and the distance to the edge between them, in units."""
+    gx, gy = x / self.spacing, y / self.spacing
+    ax, ay = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
+    inf = np.full(x.shape, np.inf, dtype=np.float32)
+    best, second = inf, inf.copy()
+    best_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
+    second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
+    for dy in (-1, 0, 1):
+      for dx in (-1, 0, 1):
+        cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
+        px, py = ax + dx + self.jitter[0, cy, cx], ay + dy + self.jitter[1, cy, cx]
+        d = (gx - px) ** 2 + (gy - py) ** 2
+        nearest, nearer = d < best, d < second
+        second = np.where(nearest, best, np.where(nearer, d, second))
+        for k, (old, new) in enumerate(zip(best_xy, (cx, cy, px, py))):
+          second_xy[k] = np.where(nearest, old, np.where(nearer, new, second_xy[k]))
+        for k, new in enumerate((cx, cy, px, py)):
+          best_xy[k] = np.where(nearest, new, best_xy[k])
+        best = np.where(nearest, d, best)
+    (cx1, cy1, px1, py1), (cx2, cy2, px2, py2) = best_xy, second_xy
+    apart = np.hypot(px2 - px1, py2 - py1)
+    edge = (second - best) / (2 * np.maximum(apart, 1e-6)) * self.spacing
+    return best_xy, second_xy, edge
+
+
+class Fields(Parcels):
   """The fields: parcels of land around jittered points, most of them farmed in strips of one crop each.
 
   Strips run with the lie of the land, which turns slowly from parcel to parcel. Each parcel grows a few
@@ -360,12 +374,9 @@ class Fields:
 
   def __init__(self, rng, size, preset):
     from scipy.ndimage import gaussian_filter
+    super().__init__(rng, size, preset["parcel"])
     self.preset = preset
-    self.spacing = preset["parcel"]
-    self.lo = (int(np.floor(-size[0] / 2 / self.spacing)) - 2, int(np.floor(-size[1] / 2 / self.spacing)) - 2)
-    self.span = (int(np.ceil(size[0] / self.spacing)) + 5, int(np.ceil(size[1] / self.spacing)) + 5)
     shape = (self.span[1], self.span[0])
-    self.jitter = rng.uniform(0.1, 0.9, (2,) + shape).astype(np.float32)
     run = gaussian_filter(rng.standard_normal(shape), 2.0, mode="wrap")
     self.angle = run / run.std() * np.pi / 2 + rng.uniform(-1, 1, shape) * preset["strip_turn"]
     self.width = rng.uniform(*preset["strip_width"], shape)
@@ -411,28 +422,7 @@ class Fields:
     RGBHR, the parcels' edges smoothed over a texel; then, of the nearest parcel, the distance to its
     edge, the point's distance across its rows, the rows' spacing and the parcel's tint, from -1 to 1;
     and the distance to the edge of its strip, in units, or 1e4 if it is not farmed in strips."""
-    gx, gy = x / self.spacing, y / self.spacing
-    ax, ay = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
-    inf = np.full(x.shape, np.inf, dtype=np.float32)
-    best, second = inf, inf.copy()
-    best_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
-    second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
-    for dy in (-1, 0, 1):
-      for dx in (-1, 0, 1):
-        cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
-        px, py = ax + dx + self.jitter[0, cy, cx], ay + dy + self.jitter[1, cy, cx]
-        d = (gx - px) ** 2 + (gy - py) ** 2
-        nearest, nearer = d < best, d < second
-        second = np.where(nearest, best, np.where(nearer, d, second))
-        for k, (old, new) in enumerate(zip(best_xy, (cx, cy, px, py))):
-          second_xy[k] = np.where(nearest, old, np.where(nearer, new, second_xy[k]))
-        for k, new in enumerate((cx, cy, px, py)):
-          best_xy[k] = np.where(nearest, new, best_xy[k])
-        best = np.where(nearest, d, best)
-    # the distance to the edge between the nearest parcel and the next, in units
-    (cx1, cy1, px1, py1), (cx2, cy2, px2, py2) = best_xy, second_xy
-    apart = np.hypot(px2 - px1, py2 - py1)
-    edge = (second - best) / (2 * np.maximum(apart, 1e-6)) * self.spacing
+    (cx1, cy1, _, _), (cx2, cy2, _, _), edge = self.nearest(x, y)
     cover = np.clip(0.5 + edge / texel, 0.5, 1.0)[..., None]
     blend = self.parcel(cx1, cy1, x, y, texel) * cover + self.parcel(cx2, cy2, x, y, texel) * (1 - cover)
     theta = self.angle[cy1, cx1]
@@ -444,7 +434,7 @@ class Fields:
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
-def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, sites=None, city=None):
+def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -452,10 +442,6 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   `front` is a mask of no man's land over the terrain's extent, as `terrainfu front` draws: wherever it is
   white the fields give way to cratered, trench-cut earth, and the crops' height to the craters', and the
   woods to stumps. The `Front` painted is then a fourth of the terrain's maps returned, for `relief`.
-
-  `sites` are gun sites, as `terrainfu.sites` loads them: each is painted over the fields, the woods and the
-  roads, a clearing of trampled earth with its track to the nearest road, its pits and its blast, and its
-  clearing returned with the roads, so that `relief` lays it flat and shines it as a road.
 
   The same seed paints the same land at any size: every random number is drawn from the world, not from the
   texels, or else from a stream of its own that nothing after it draws from. A finer texture shows what a coarser
@@ -525,7 +511,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   del vary
 
   # the finest noise, crowns and clods a few units across, where the texels can hold it, mottling the fields, the
-  # hedges, the woods and the gun sites' trodden earth
+  # hedges and the woods
   fine = None
   if shows(7.0, texel) > 0:
     fine = blobs(own(1), pixels, big, 3.5) * np.float32(shows(7.0, texel))
@@ -604,7 +590,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       colour += (white * drift[..., None] - colour) * cover_[..., None]
   del slope
 
-  if terrain is None and (front is not None or sites):
+  if terrain is None and front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)
   if terrain is None and lay_snow:
     lay_snow()
@@ -702,22 +688,6 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
                       1.15 - preset["ruts"], 1.15)
     colour += (road * worn[..., None] - colour) * track[..., None]
     del worn, road_edge
-    if sites:
-      # the gun sites, over the roads that their tracks leave, so that a road does not paint out a pit
-      clearing, pits, blast = gunsites.layers(sites, xs, ys, terrain, size)
-      site = preset["site"]
-      paint(clearing * 0.95, site["earth"])
-      paint(blast * 0.5, site["blast"])
-      paint(pits * 0.85, site["spoil"])
-      floors, paths = gunsites.details(sites, xs, ys)
-      paint(paths * 0.6, site["worn"])
-      paint(floors * 0.85, site["floor"])
-      if fine is not None:
-        colour *= (1.0 + 0.12 * clearing * fine)[..., None]
-      crops *= 1.0 - clearing
-      crops += pits * site["parapet"] - floors * 0.6
-      roads = np.maximum(roads, clearing)
-      del clearing, pits, blast, floors, paths
     wet = np.clip(0.5 - river_edge / texel, 0.0, 1.0)
     paint(wet, preset["water"])
     if preset.get("ice"):
@@ -827,9 +797,6 @@ def add_arguments(p):
   p.add_argument("--front", metavar="MASK",
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
-  p.add_argument("--sites", metavar="FILE",
-                 help="a map's gun sites, one to a line, X Y ANGLE GUNS: paint each one's clearing of trampled earth, its "
-                      "track to the nearest road of --terrain, its pits and the blast before its muzzles")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="IMAGE",
                  help="also write the mega-map's normal map: a PNG holds the relief's height in its alpha, which "
@@ -862,12 +829,11 @@ def run(args) -> int:
                         f"multiple of their {coarse}")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
-    heights = load_gray(args.heightmap)
-    terrain = load_rgb(args.terrain) if args.terrain else None
-    front = load_gray(args.front) if args.front else None
-    sites = gunsites.load(args.sites) if args.sites else None
-    city = load_gray(args.city) if getattr(args, "city", None) else None
-    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, sites, city)
+    heights = load_gray(args.heightmap, GroundError)
+    terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+    front = load_gray(args.front, GroundError) if args.front else None
+    city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
+    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:
@@ -881,7 +847,7 @@ def run(args) -> int:
           save(normal, args.normalmap, args.quality)
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
-  except (GroundError, gunsites.SitesError, OSError) as e:
+  except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
   maps = f", its normal and specular maps {coarse} x {coarse}" if (args.normalmap or args.specularmap) and coarse != args.pixels else ""

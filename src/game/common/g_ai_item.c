@@ -135,9 +135,11 @@ bool G_Ai_CanPickup(const GameClient *cl, const GameEntity *other) {
       return inventory[item->def.tag] < G_AmmoMax(cl, item);
     case ITEM_TYPE_WEAPON:
       if (inventory[item->def.tag]) {
+#if G_WEAPONS
         if (g_weaponStay->integer && other->team == NULL) {
           return false;
         }
+#endif
 
         if (item->def.ammo) {
           return inventory[item->def.ammo] < G_AmmoMax(cl, &gameItems[item->def.ammo]);

@@ -6,7 +6,11 @@ sloped top on the surface, vertical sides, and a flat bottom at a common base. N
 their edges exactly. Every face but the top is caulk.
 
 `--sky-box CEILING` encloses the terrain in sky: walls around it from the base to the ceiling, and a
-ceiling above. The map's `block_size` is chosen so that quemap splits it into few enough blocks.
+ceiling above, and an info_null in the air inside, over the middle of the terrain, halfway from its highest
+ground to the ceiling. quemap fills away every leaf that no point entity reaches, so that a map whose point
+entities all stand in brushes, as an aces map's buildings stand in their stand-ins, would be filled away whole,
+and compile to nothing; the info_null reaches the air, and the game frees it as it spawns. The map's
+`block_size` is chosen so that quemap splits it into few enough blocks.
 `Terrain.z` gives the surface's height at any point, on the same triangles as the brushes.
 
 `--water IMAGE` makes rivers and ponds where an image's blue channel is high, as a terrain map's is. Each
@@ -60,7 +64,7 @@ WATER_MARGIN = 1
 QUAD_SAMPLES = 4
 
 # quemap's limits on a map's brushes and their sides, which src/collision/cm_bsp.h sets
-MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x40000, 0x400000
+MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x80000, 0x400000
 
 # the defaults of a WaterSpec, which are here because water.py needs numpy and this module need not
 WATER_RIVER_DEPTH, WATER_POND_DEPTH, WATER_FREEBOARD = 3.0, 10.0, 1.0
@@ -1086,7 +1090,8 @@ def sky_box(terrain: Terrain, ceiling: int, wall: int = WALL) -> list:
 def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = None, wall: int = WALL,
                 keys=(), span=None, water=()) -> list:
   """The map: a worldspawn with `keys`, the terrain's brushes, the sky box if there is a ceiling, then
-  the `water` brushes, and a `block_size` for its bounds, unless `keys` gives one.
+  the `water` brushes, and a `block_size` for its bounds, unless `keys` gives one; and with the sky box, an
+  info_null in its air, for quemap's flood to start from.
 
   The water comes last so that it leaves the others as they are."""
   brushes = [brush.lines for brush in terrain_brushes(terrain, texture, scale, span)]
@@ -1104,7 +1109,10 @@ def terrain_map(terrain: Terrain, texture: str, scale: float, ceiling: int = Non
       raise TerrainError("the worldspawn's classname is not a key to set")
     worldspawn.keys[key] = value
   worldspawn.keys.setdefault("block_size", str(block_size(mins, maxs)))
-  return [worldspawn]
+  if ceiling is None:
+    return [worldspawn]
+  air = (round((x0 + x1) / 2), round((y0 + y1) / 2), (terrain.bounds()[1] + ceiling) // 2)
+  return [worldspawn, Entity({"classname": "info_null", "origin": " ".join(str(c) for c in air)})]
 
 
 EPILOG = ("The heightmap covers --size, with its top row to +Y. Each grid cell is two triangular prisms; every "

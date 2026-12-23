@@ -31,7 +31,8 @@ libtests_la_LIBADD = \
 
 TESTS = \
 	check_aces \
-	check_aces_scatter \
+	check_aces_menu \
+	check_aces_placement \
 	check_archive \
 	check_atlas \
 	check_box \
@@ -107,14 +108,27 @@ check_aces_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
 
-check_aces_scatter_SOURCES = \
-	check_aces_scatter.c \
-	$(top_srcdir)/src/cgame/aces/cg_aces_scatter.c
-check_aces_scatter_CFLAGS = \
+check_aces_menu_SOURCES = \
+	check_aces_menu.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_menu.c
+check_aces_menu_CFLAGS = \
+	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame/aces \
 	$(TESTS_CFLAGS)
-check_aces_scatter_LDADD = \
-	$(TESTS_LIBS)
+check_aces_menu_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
+
+check_aces_placement_SOURCES = \
+	check_aces_placement.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_placement.c
+check_aces_placement_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/cgame/aces \
+	$(TESTS_CFLAGS)
+check_aces_placement_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_archive_SOURCES = \
 	check_archive.c
@@ -228,8 +242,6 @@ check_g_aces_CFLAGS = \
 	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/game/aces \
 	-I$(top_srcdir)/src/game/common \
-	-DG_ACES \
-	-DG_NO_NAV \
 	-ffp-contract=off \
 	-fms-extensions \
 	-Wno-microsoft-anon-tag \

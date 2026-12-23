@@ -23,6 +23,7 @@
 #include "bsp.h"
 
 BspFile bspFile;
+MapVertex *vertexes;
 
 /**
  * @brief Dumps info about current file

@@ -68,37 +68,17 @@ extern Cvar *cg_addFlares;
 extern Cvar *cg_addLights;
 extern Cvar *cg_addSprites;
 extern Cvar *cg_addWeather;
-extern Cvar *cg_bob;
 extern Cvar *cg_drawBlend;
 extern Cvar *cg_drawBlendDamage;
 extern Cvar *cg_drawBlendLiquid;
-extern Cvar *cg_drawBlendPickup;
-extern Cvar *cg_drawBlendPowerup;
-extern Cvar *cg_drawCrosshair;
-extern Cvar *cg_drawCrosshairAlpha;
-extern Cvar *cg_drawCrosshairColor;
-extern Cvar *cg_drawCrosshairHealth;
-extern Cvar *cg_drawCrosshairPulse;
-extern Cvar *cg_drawCrosshairScale;
 extern Cvar *cg_drawDiagnostics;
 extern Cvar *cg_drawFps;
 extern Cvar *cg_drawHud;
-extern Cvar *cg_drawItemTimers;
-extern Cvar *cg_drawNav;
 extern Cvar *cg_drawPing;
 extern Cvar *cg_drawPingWarn;
 extern Cvar *cg_hud;
 extern Cvar *cg_drawTargetName;
 extern Cvar *cg_drawTime;
-extern Cvar *cg_drawWeapon;
-extern Cvar *cg_drawWeaponAlpha;
-extern Cvar *cg_drawWeaponBob;
-extern Cvar *cg_drawWeaponX;
-extern Cvar *cg_drawWeaponY;
-extern Cvar *cg_drawWeaponZ;
-extern Cvar *cg_drawVitalsPulse;
-extern Cvar *cg_entityBob;
-extern Cvar *cg_entityRotate;
 extern Cvar *cg_forceSkin;
 extern Cvar *cg_fov;
 extern Cvar *cg_fovZoomMin;
@@ -117,10 +97,33 @@ extern Cvar *cg_thirdPersonY;
 extern Cvar *cg_thirdPersonZ;
 extern Cvar *cg_thirdPersonPitch;
 extern Cvar *cg_thirdPersonYaw;
+#if G_WEAPONS
+extern Cvar *cg_drawCrosshair;
+extern Cvar *cg_drawCrosshairAlpha;
+extern Cvar *cg_drawCrosshairColor;
+extern Cvar *cg_drawCrosshairHealth;
+extern Cvar *cg_drawCrosshairPulse;
+extern Cvar *cg_drawCrosshairScale;
+#endif
+#if G_PICKUPS
+extern Cvar *cg_drawBlendPickup;
+extern Cvar *cg_drawBlendPowerup;
+extern Cvar *cg_drawItemTimers;
+extern Cvar *cg_drawVitalsPulse;
+extern Cvar *cg_entityBob;
+extern Cvar *cg_entityRotate;
+#endif
+#if G_WALKING
+extern Cvar *cg_bob;
+#endif
+#if G_NAV
+extern Cvar *cg_drawNav;
+#endif
 
+#if G_WEAPONS
 extern Cvar *cg_autoSwitch;
+#endif
 extern Cvar *cg_color;
-extern Cvar *cg_hand;
 extern Cvar *cg_helmet;
 #if defined(G_HOOK)
 extern Cvar *cg_hookStyle;

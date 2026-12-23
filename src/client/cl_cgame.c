@@ -420,6 +420,7 @@ void Cl_InitCgame(void) {
   import.CaptureLevel = S_CaptureLevel;
 
   import.CreateFramebuffer = R_CreateFramebuffer;
+  import.ResizeFramebuffer = R_ResizeFramebuffer;
   import.DestroyFramebuffer = R_DestroyFramebuffer;
 
   import.LoadSurface = Img_LoadSurface;

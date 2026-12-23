@@ -30,7 +30,8 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_flare.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_names.h" />
-    <ClInclude Include="..\src\cgame\aces\cg_aces_scatter.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_placement.h" />
+    <ClInclude Include="..\src\cgame\aces\cg_aces_menu.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces_turf.h" />
     <ClInclude Include="..\src\cgame\aces\cg_aces.h" />
     <ClInclude Include="..\src\game\aces\bg_item.h" />
@@ -38,11 +39,13 @@
     <ClInclude Include="..\src\game\common\bg_nav.h" />
     <ClInclude Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\WindView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.h" />
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesSortieViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesFlyViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesJoinViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.h" />
@@ -77,12 +80,13 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_view.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_weather.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_team.c" />
-    <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_wind.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_flare.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_names.c" />
-    <ClCompile Include="..\src\cgame\aces\cg_aces_scatter.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_placement.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_menu.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_turf.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_vegetation.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c" />
@@ -95,11 +99,13 @@
     <ClCompile Include="..\src\cgame\aces\cg_parts.c" />
     <ClCompile Include="..\src\cgame\aces\ui\controls\FlightControlsViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\WindView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesBotCollectionItemView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesCampaignViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.c" />
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesSortieViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesFlyViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesJoinViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesMapListCollectionView.c" />
@@ -156,8 +162,6 @@
            would make them ambiguous. -->
       <AdditionalIncludeDirectories>..\src\cgame\aces;..\src\cgame\aces\ui\controls;..\src\cgame\aces\ui\hud;..\src\cgame\aces\ui\main;..\src\cgame\aces\ui\play;..\src\cgame\aces\ui\respawn;..\src\cgame\aces\ui\settings;..\src\cgame\common;..\src\cgame\common\ui;..\src\cgame\common\ui\controls;..\src\cgame\common\ui\editor;..\src\cgame\common\ui\home;..\src\cgame\common\ui\hud;..\src\cgame\common\ui\main;..\src\cgame\common\ui\play;..\src\cgame\common\ui\settings;..\src\cgame\common\ui\teams;..\src\cgame\common\ui\vote;..\src\cgame;..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>%(AdditionalOptions) /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
-      <!-- G_ACES marks the common sources' aces-only paths, as it does in game-aces. -->
-      <PreprocessorDefinitions>G_ACES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <AdditionalDependencies>Objectively.lib;ObjectivelyMVC.lib;SDL3.lib;SDL3_image.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -176,6 +180,28 @@
     <ProjectReference Include="libs\libshared.vcxproj">
       <Project>{2F1C792E-6243-462B-AF0D-E2554E77D5C5}</Project>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Aces compiles the common client game, less what it never runs: its controls, play and team menus, Quetoo's HUD elements, its view weapon and muzzle flashes, and navigation debugging -->
+    <ClCompile Remove="..\src\cgame\common\cg_muzzle_flash.c" />
+    <ClCompile Remove="..\src\cgame\common\cg_nav.c" />
+    <ClCompile Remove="..\src\cgame\common\cg_weapon.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\ControlsViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairHudViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairPreviewView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\MovementCombatViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\CrosshairView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\ItemTimerView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\PickupView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\PowerupView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\StatView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\TeamBannerView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\WeaponBarView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\play\CreateServerViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\play\PlayViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\teams\TeamPlayerView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\teams\TeamView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\teams\TeamsViewController.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

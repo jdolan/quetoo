@@ -32,7 +32,9 @@ CGameButtons cgameButtons;
 #define CG_FOLLOW_NEAR 40.f
 #define CG_FOLLOW_FAR 800.f
 
+#if G_WALKING
 static Cvar *cg_run;
+#endif
 
 typedef struct {
   Vec3 prev, next, kick;
@@ -354,6 +356,7 @@ static void Cg_EncodeButtons_Common(PMoveCmd *cmd) {
     cmd->buttons |= BUTTON_HOOK;
   }
 
+#if G_WALKING
   if (cg_run->value) {
     if (cgameButtons.speed.state & BUTTON_STATE_HELD) {
       cmd->buttons |= BUTTON_WALK;
@@ -363,6 +366,7 @@ static void Cg_EncodeButtons_Common(PMoveCmd *cmd) {
       cmd->buttons |= BUTTON_WALK;
     }
   }
+#endif
 }
 
 CGameEncodeButtonsHook Cg_EncodeButtons = Cg_EncodeButtons_Common;
@@ -460,6 +464,7 @@ void Cg_ClearInput(void) {
   memset(&cgameButtons, 0, sizeof(cgameButtons));
 }
 
+#if G_WALKING
 static void Cg_Speed_down_f(void) {
   cgi.KeyDown(&cgameButtons.speed);
 }
@@ -467,6 +472,7 @@ static void Cg_Speed_down_f(void) {
 static void Cg_Speed_up_f(void) {
   cgi.KeyUp(&cgameButtons.speed);
 }
+#endif
 
 static void Cg_Attack_down_f(void) {
   cgi.KeyDown(&cgameButtons.attack);
@@ -615,7 +621,7 @@ static void Cg_BindKeys_Common(void) {
   static const struct {
     const char *key, *bind;
   } binds[] = {
-#if !defined(G_ACES) // an aircraft has no weapons to choose among, nor items to use
+#if G_WEAPONS // a game without hand-held weapons has none to choose among, nor items to use
     { "1", "use blaster" },
     { "2", "use shotgun" },
     { "3", "use super shotgun" },
@@ -638,8 +644,10 @@ static void Cg_BindKeys_Common(void) {
     { "left", "+left" },
     { "right", "+right" },
     { "home", "centerView" },
+#if G_WALKING
     { "left shift", "+speed" },
-#if !defined(G_ACES)
+#endif
+#if G_WEAPONS
     { "e", "use" },
 #endif
 
@@ -652,7 +660,7 @@ static void Cg_BindKeys_Common(void) {
     { "mouse 1", "+attack" },
     { "mouse 2", "+hook" },
     { "mouse 3", "+moveUp" },
-#if !defined(G_ACES)
+#if G_WEAPONS
     { "mouse wheel up", "cg_weaponPrevious" },
     { "mouse wheel down", "cg_weaponNext" },
 #endif
@@ -674,7 +682,7 @@ static void Cg_BindKeys_Common(void) {
     { "pad lefttrigger", "+hook" },
     { "pad a", "+moveUp" },
     { "pad b", "+moveDown" },
-#if !defined(G_ACES)
+#if G_WEAPONS
     { "pad x", "use" },
     { "pad rightshoulder", "cg_weaponNext" },
     { "pad leftshoulder", "cg_weaponPrevious" },
@@ -742,10 +750,12 @@ bool Cg_ExportAnalogAxisIsLever(int32_t analog) {
  */
 void Cg_InitInput(void) {
 
+#if G_WALKING
   cg_run = cgi.AddCvar("cg_run", "1", CVAR_ARCHIVE, NULL);
 
   cgi.AddCmd("+speed", Cg_Speed_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-speed", Cg_Speed_up_f, CMD_CGAME, NULL);
+#endif
   cgi.AddCmd("+attack", Cg_Attack_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-attack", Cg_Attack_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+hook", Cg_Hook_down_f, CMD_CGAME, NULL);

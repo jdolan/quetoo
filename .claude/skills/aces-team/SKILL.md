@@ -60,11 +60,18 @@ them breaks them.
   - **Never write licensing detail on GitHub.** Tag the issue `confirm-license`, and keep the
     detail local.
 - **Code.**
-  - Aces-only behaviour goes through an existing hook (the aces `previous` chains) or a
-    `#if defined(G_ACES)` fence. Never add a struct field or a runtime branch to common code for
-    aces alone.
+  - Common code knows nothing of Aces, with no exception. Aces-only behaviour goes through, in
+    order: a hook (the aces `previous` chains, or a new one other modules could use); an `#ifndef`
+    default in common code that aces overrides in `src/game/aces/g_types.h`, as `GAME_MENU_MUSIC`
+    is; or a feature macro named for the feature: one that `bg_game.h` defines to 1 and aces sets to
+    0, as `G_WEAPONS` is, or an opt-in one that the modules that have it define, as `G_HOOK` is.
+    Never define a macro that names a game, and never add a struct field or a runtime branch to
+    common code for aces alone.
   - No `PROTOCOL_MINOR` bumps: aces is unreleased.
-  - The two camps are **teams**, not sides.
+  - The two camps are **teams**, not sides. A thing is **damaged** and a person is **wounded**:
+    nothing is harmed or hurt. Before you name anything, search for the word that the code already
+    has for it.
+  - Before you reuse a field of `EntityState`, search `g_types.h` for its other names.
   - A new source file goes into all three build systems (see `AGENTS.md`, "Building").
   - The player owns the controls. Never engage a flight aid for them.
 - **Assets.**
@@ -118,8 +125,19 @@ them breaks them.
   (`aircraft`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
   updates its note before a session ends, and a new agent for the bucket starts by reading it.
-- **Merging.** Review an agent's branches, then merge them onto `aces` (quetoo) and `main`
-  (aces-data).
+- **Merging.** The coordinating session is the traffic cop: when an agent says a branch is ready,
+  merge it without asking Jay. Jay decided this on 2026-12-22.
+  - Give it a light review first: the commits it names, the shared code it touches, new files in
+    all three build systems, and the rules above. Send back anything that blocks, and merge when
+    nothing does.
+  - Merge only the commits the agent named as ready, onto `aces` (quetoo) and `main` (aces-data),
+    so later work on the same branch waits for its own word.
+  - Don't merge into aces-data while a game runs if the merge renames or removes files, since the
+    game reads `main` live.
+  - When data needs new code, such as a key that older code rejects, build and install the code
+    first, then merge the data. The installed game reads the data the moment it is merged. An agent
+    says so when it hands over such data, and tells the others to merge `aces` before they test.
+  - Then rebuild and install, if no game runs, and tell the agent what landed.
   - Keep its worktrees until Jay has tried the work. Removing one makes the agent unresumable.
   - Then remove the worktrees whose commits have all landed and that hold no changes.
 - **Pushing.**

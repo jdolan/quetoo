@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 28 flyable aircraft, 17 Entente and 11 Central Powers:
+There are currently 29 flyable aircraft, 18 Entente and 11 Central Powers:
 
 ### Entente
 
@@ -28,6 +28,7 @@ There are currently 28 flyable aircraft, 17 Entente and 11 Central Powers:
 | Bristol Scout D | 1916 | The Scout C refined, the last of the Bristol Scouts, here with the 100 hp Gnome Monosoupape that fifty of the RNAS's had, which gave it 104 mph. Few had the synchronised Vickers that would have made it a fighter, and the RFC sent no more to France after the summer of 1916. |
 | Nieuport 11 | 1916 | A small French sesquiplane nicknamed the Bébé. Its performance over the Fokker Eindecker helped the French win air superiority during the Battle of Verdun. |
 | Airco DH.2 | 1916 | A British single-seat pusher biplane, the first effectively armed British single-seat fighter. It helped the RFC contest the Fokker Eindecker in 1916, and James McCudden became an ace flying it. |
+| R.A.F. B.E.12 | 1916 | The B.E.2c with the 150 hp RAF 4a air-cooled V-12 and a single seat, built to fight, in service with Nos. 19 and 21 Squadrons in France from August 1916 and withdrawn in March 1917. Its synchronised Vickers sat on the port side, and it carried up to 336 lb of bombs. It was stable, and no more manoeuvrable than the B.E.2c: Lieutenant Watkins of No. 37 Squadron shot down the Zeppelin L 48 in one in June 1917. |
 | Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
 | SPAD S.VII | 1916 | A French single-seat fighter, sturdy and good in a dive. Georges Guynemer and Francesco Baracca flew it, but its single machine gun was outgunned by German fighters carrying two. |
 | Sopwith Triplane | 1916 | The first military triplane to see operational service, flown by the Royal Naval Air Service. Its climb and agility impressed German pilots, and the all-Canadian Black Flight of No. 10 Naval Squadron was among its best-known users. |
@@ -47,6 +48,8 @@ There are currently 28 flyable aircraft, 17 Entente and 11 Central Powers:
 | Albatros B.II | 1914 | An unarmed two-seat reconnaissance biplane, stable and rugged, among the most important German aircraft of the war's first year. It served on as a trainer long after. |
 | Fokker E.III | 1915 | The main variant of the Fokker Eindecker, which reached the Western Front in December 1915. It was the first German fighter to arrive in numbers, and it formed the first specialist German fighter units. |
 | Halberstadt D.III | 1916 | The Halberstadt D.II with an Argus As.II in place of its Mercedes, which reached the Jagdstaffeln in the autumn of 1916 and flew beside the first Albatros fighters. Strong, stable and easy to fly, with one gun, it was let down by its pilot's view forward. Boelcke and Richthofen both flew the Halberstadt. |
+| Albatros C.III | 1916 | An armed German reconnaissance two-seater, with a synchronised Spandau for its pilot and a Parabellum on a ring for its observer, which reached the front in December 1915 and replaced the B.II. It spotted for the artillery, photographed the lines and dropped light bombs, and was praised for its handling. It was relegated to secondary duties in mid-1917. |
+| Albatros D.I | 1916 | The first of the Albatros fighters, a German biplane with two guns and a Mercedes D.III of 160 hp, which Jasta 2 received on 16 September 1916. It outclassed the DH.2 and the Nieuport 17 until the SPAD S.VII answered, and the D.II and D.III that followed it soon replaced it. |
 | Albatros D.III | 1916 | A German sesquiplane fighter, with two guns, that reached the Jagdstaffeln in December 1916. It gave them the air in Bloody April, and the D.V that followed it offered so little more that many pilots kept it. Its single-spar lower wing could fail in a dive. |
 | Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
 | Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
@@ -107,11 +110,13 @@ one that their team does not hold before one that it does. `sv_minClients` fills
   its take-off roll, and less as its wing takes its weight. It is how an aircraft is drawn, our own and
   our view from it, and every other: it does not change how it rolls.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
-  as they fail; a burning engine hurts its pilot.
+  as they fail; a burning engine wounds its pilot.
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
-  nearly head on, destroy each other. What breaks away falls all the way to the ground.
+  nearly head on, destroy each other. What breaks away falls all the way to the ground. A god's
+  aircraft (`god`, with `g_cheats`) loses nothing in a collision, and tears free of an aircraft it
+  would have tangled with, but striking the ground still kills it.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
 - **Artillery.** Batteries of field guns and howitzers shell the trenches, and whatever flies low over
   them: their shells fly, whistle as they pass, and burst, and the guns' reports carry for kilometres.
@@ -247,6 +252,12 @@ Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place an
 all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and
 stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map's entities.
 
+A field's hangars, its `misc_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
+in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
+turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
+can not be damaged. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
+hangar's footprint. The client game draws its model.
+
 The gusts are heard: a rush of wind that swells as each comes, as hard as it blows above the mean,
 and dies away after it, with a whistle over it in the strongest, and under it a breath of a strong
 mean wind. They are heard at rest and taxiing, and fade as an aircraft takes off, from 8 m/s of
@@ -289,9 +300,10 @@ the real day does. A change takes effect at once.
 | `g_moon` | `moon` | The moon's phase: `new`, `first` (its first quarter), `full` or `last` (its last quarter), or its age in days since the new moon, up to 29.5; unset, the phase on the season's day, by the lunar calendar of 1918 |
 | | `latitude` | The latitude, in degrees north, `50` unless it is set |
 
-The season dresses the level, too, as each client loads it: its ground, its trees, its roofs and its
-grass are the season's, where the map has textures for it, which are named for it, `<texture>_<season>`
-beside summer's `<texture>`. The ground lies under snow in winter; the broadleaves turn in autumn,
+The season dresses the level, too, as each client loads it: its ground, its water, its trees, its roofs
+and its grass are the season's, where the map has textures for it, which are named for it, `<texture>-<season>`
+beside summer's `<texture>`. The ground lies under snow in winter, and the rivers and lakes under ice and
+snow, which the game still takes for water; they run browner in autumn; the broadleaves turn in autumn,
 stand bare in winter, and come out fresh in spring, some in blossom; the conifers and the roofs are
 dusted with snow in winter; and the grass dries to straw in autumn, grows fresh in spring, and grows
 none under winter's snow. A change of season takes the sun's path at once, but the level's look from
@@ -392,7 +404,7 @@ A match is played for points, which a pilot scores by kills, assists and what th
 with them; and, where the level sets them, for objectives, which score **objective points**, each pilot's
 and each team's, on a count of their own. A match ends at the time limit, at the score limit, or when a
 team reaches the objective limit, `objective_limit` in the level's worldspawn, its map list entry or its
-scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing. At
+scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing, and a level that has objectives warns the operator at load. At
 the time limit, the team ahead on objectives wins, where the level plays for them, with the points to break
 a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
 
@@ -461,6 +473,16 @@ is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in
 rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first.
 
+An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
+as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
+unless it says a `respawn`, and a crew shot down respawns at its field. The Sortie menu writes these.
+
+The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
+population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their
+field, and a bot over the line leaves, as it does when a human joins; else a server whose minimum reached its maximum
+would never fly them. Cappy's autumn 1917 flies a Gotha raid and a Breguet raid, its night 1918 the Gotha and the Handley
+Page, and its winter 1917 the Albatros C.III sortie.
+
 A flight that starts on its field holds there for a minute before its takeoff roll. In that minute a human of its
 team, dead or spectating, takes an open pilot's seat with `claim`, and flies it in the flight's aircraft; the bots
 take the seats still open at the roll, and the gunners are always AI. A human may also `claim` a plane that a bot
@@ -484,7 +506,7 @@ team's do not. When their damage reaches its `health`, 1,200 unless it says othe
 on it, or two of 112 lb, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
 spawns at it, the spawn menu does not offer it, and its marker says so, "Bertangles (closed)". Everyone is
 told, "Bertangles is bombed out by Udet, and closed for 3 minutes", and the enemy pilot who did it the most
-harm scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
+damage scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
 Repaired, it is open again, whole, and everyone is told. An aerodrome aloft can not be bombed, nor one of
 no team's.
 
@@ -520,8 +542,8 @@ A shell bursts on the ground, on water, or on another piece, and its burst reach
 there: the aircraft on the ground or low, the balloons and the other artillery about it, but not its own
 team's, as `g_friendlyFire` allows. A shell passes an aircraft in the air. Bullets and bombs damage a
 piece; destroyed, it burns, then smokes, and fires no more for the rest of the level, and scores its
-`points` for the enemy pilot who did it the most harm, 3 unless it says otherwise, and an assist for
-every other enemy who harmed it. A balloon scores the same way, by its own `points`. A pilot that the
+`points` for the enemy pilot who did it the most damage, 3 unless it says otherwise, and an assist for
+every other enemy who damaged it. A balloon scores the same way, by its own `points`. A pilot that the
 enemy's guns kill, with no enemy pilot's hand in it, scores nothing and loses nothing. A piece is solid:
 an aircraft that strikes it crashes.
 
@@ -550,7 +572,7 @@ Powers, or `func_flak` for neither, fire flak at the enemy's aircraft in the air
 a gun of a team fires at the other team's, and a gun of no team's, or any gun in a game without teams, at
 every aircraft. Each is an artillery piece, of its own role: it stands on the ground as a field piece
 does, takes damage from bullets and bombs, burns and smokes when it is destroyed, scores its `points`, 3
-unless it says otherwise, and an assist for every other enemy who harmed it, and is marked on the chart,
+unless it says otherwise, and an assist for every other enemy who damaged it, and is marked on the chart,
 by its own icon, and among the markers, as the field pieces are. The bots defend their team's.
 
 It stands for the 3-inch guns that every army had by 1916, the British 13-pounder 9 cwt, the German
@@ -588,7 +610,7 @@ one who jinks is holed now and then.
 The crew sees an aircraft by day as far as its gun reaches, through the weather and the clouds, and at night
 as far as the moon lights it, as a pilot would, some 1,200 m under a full moon, unless the aircraft burns,
 or fires its guns. It holds its fire while an aircraft of its own team's is within 400 m of the one it
-engages, or of where its round would burst, and its fragments harm its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
+engages, or of where its round would burst, and its fragments damage its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
 enemy pilot's hand in it scores nothing and loses nothing.
 
 The client game draws the gun's flash, its smoke and its report, as a field gun's, and each burst: a red
@@ -630,7 +652,7 @@ takes. At 40 m/s and 100 m off, it sweeps 23 degrees a second at its nearest, wh
 it sweeps 90, which they cannot. Their error in a burst is a gunner's, and each round's tracer
 shows them where their fire goes, so that they walk it onto the aircraft, a tenth nearer with each round.
 They follow an aircraft they have begun a burst at up to 15% past their range. They hold their fire when
-one of their own team's aircraft is in the line of fire, and their bullets harm their own team's as
+one of their own team's aircraft is in the line of fire, and their bullets damage their own team's as
 `g_friendlyFire` allows. They see by day and by night as the anti-aircraft guns' crews do.
 
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
@@ -644,7 +666,7 @@ did: a Caquot type, 28 m from nose to fins, its basket beneath it. A balloon han
 puts it above the ground beneath its origin, 1,000 m unless it says otherwise, and sways at its tether,
 heaving, rolling and wandering about it with the wind's gusts, with its nose along its `angle`, into the
 wind. It has the `health` its key gives, 250 unless it says otherwise: a bullet does 10, so that about
-twenty-five of them burn it, as a bomb does at once. An enemy pilot who harms it is remembered, for the
+twenty-five of them burn it, as a bomb does at once. An enemy pilot who damages it is remembered, for the
 credit.
 
 A balloon is in one of six states, and each leads to the next:
@@ -653,16 +675,16 @@ A balloon is in one of six states, and each leads to the next:
 |---|---|---|
 | Hanging | At its tether, swaying; it can be shot | Until its health is gone |
 | Rising | A new balloon, hauled up from its winch at 4.5 m/s, which can be shot as it rises | About three and a half minutes to a kilometre, then it hangs |
-| Burning | Alight from the top, and charring black, its tether burnt through, still where it hung; it can no longer be harmed | 3 s |
+| Burning | Alight from the top, and charring black, its tether burnt through, still where it hung; it can no longer be damaged | 3 s |
 | Falling | Fallen free, burning, turning as it comes, at up to 24 m/s | Until it strikes the ground or anything solid |
 | Wreck | A fire where it crashed, in a burst of flame, with no model of its own, fading | 25 s |
-| Down | Gone | Until two minutes after it crashed, when its winch hauls up another, whole and unburnt, with the harm done the last forgotten |
+| Down | Gone | Until two minutes after it crashed, when its winch hauls up another, whole and unburnt, with the damage done the last forgotten |
 
 Its downing is scored the moment it catches fire, and not when it crashes: the pilot who did it the most
-harm scores its `points`, 3 unless it says otherwise, and every other enemy pilot who harmed it an assist's
+damage scores its `points`, 3 unless it says otherwise, and every other enemy pilot who damaged it an assist's
 point, and the game tells everyone of it. A balloon that burns with no enemy's hand in it scores no one
 anything, and one that a pilot burns of their own team's costs them what a team kill does. Their own
-team's fire harms a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
+team's fire damages a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
 `0`, and the whole of it at `1`. A pilot who flies into a balloon burns it, and pays for it, as the next paragraph tells.
 The bots defend their team's balloons, and go after whoever threatens them, as [Overview](#overview)
 tells. An aircraft's gunners fire on an enemy balloon, hanging or rising, that their guns bear on within
@@ -700,13 +722,13 @@ maps may each have one of the same name. An entry of the map list, `maps.lst`, p
 ```
 {
 	name cappy
-	scenario summer-1916
+	scenario summer-1915
 }
 ```
 
 The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the scenario
 holds the rest. The `map` command plays a scenario too, outside the rotation, as
-`map cappy summer-1916`, and completes the scenario's name from the map's own.
+`map cappy summer-1915`, and completes the scenario's name from the map's own.
 
 Every map list entry is a candidate in the end-of-match vote, even one that names a map another does,
 and is labelled by its scenario's title, the `message` of the scenario's worldspawn. Create Server
@@ -725,7 +747,7 @@ game and the renderer all read the same entities: the aerodromes, the balloons a
 the worldspawn's sky and fog as much as its wind. The server announces the file's hash too, in
 `CS_SCENARIO_HASH`, as it does the map's in `CS_BSP_HASH`: a client whose copy differs, a stale one,
 is dropped with an error that names the file, rather than fly another scenario than the server's.
-The server browser shows the scenario beside the map, as `cappy (summer-1916)`: each server reports
+The server browser shows the scenario beside the map, as `cappy (summer-1915)`: each server reports
 it in `sv_scenario`, in the status it answers the browser with, as it reports its map in `sv_map`.
 
 The overlay is applied entity by entity, in the file's order:
@@ -751,7 +773,7 @@ list entry's key, else the worldspawn's, which is the scenario's where it sets o
 
 ### Editing a scenario
 
-The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy summer-1916`
+The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy summer-1915`
 with `editor 1`: it shows the map with the scenario overlaid, and Save writes what you change to the
 scenario, as an overlay of the map's entities, and leaves the map as it is. It writes only what differs
 from the map: the worldspawn's keys; an override of each entity changed, by its targetname, or its name
@@ -780,48 +802,36 @@ The save warns of each edit it cannot write, and of each entity that would not l
 
 ### Cappy's scenarios
 
-A scenario for each quarter of the air war on the Western Front, from the summer of 1915 to the autumn of
-1918, and a night of its last autumn. Winter is January and February. Each sets the season, the hour and the weather that fit its
-quarter, and the aircraft that its aerodromes keep. Those marked in the rotation are played by the aces
-map list, after cappy as it was built; the others are played as `map cappy <scenario>`.
+Four scenarios, one for each hour of the day, each a mission: the quarter of the air war, the season, the
+hour and the weather that fit it, and the aircraft that its aerodromes keep. Winter is January and February.
+All four are in the rotation, which plays cappy as it was built first, and are played as
+`map cappy <scenario>` as well. A mission is shot with an image of its own in `mapshots/cappy/`.
 
 | Scenario | Title | Time | Weather | Wind | Rotation |
 |---|---|---|---|---|---|
-| `summer-1915` | Balloon Bust: Summer 1915 | `09:30` | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
-| `autumn-1915` | Combat Patrol: Autumn 1915 | `11:00` | Light rain, broken cloud at 1,300 m | 5 m/s from the west-southwest, gusting 2 | |
-| `winter-1916` | Aerodrome Raid: Winter 1916 | `10:30` | Light snow, low cloud at 1,100 m | 4 m/s from the west, gusting 2 | |
-| `spring-1916` | Combat Patrol: Spring 1916 | `08:00` | Showers, broken cloud at 1,300 m | 4 m/s from the west, gusting 2 | |
-| `summer-1916` | Aerodrome Raid: Summer 1916 | `07:30`, the hour the battle began on the 1st of July | Fair | 3 m/s from the west, gusting 1 | yes |
-| `autumn-1916` | Combat Patrol: Autumn 1916 | `09:30` | Rain, heavy cloud at 1,100 m | 5 m/s from the west, gusting 2.5 | |
+| `summer-1915` | Balloon Bust: Summer 1915 | `19:45`, golden hour | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
 | `winter-1917` | War on the Western Front: Winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
-| `spring-1917` | Combat Patrol: Spring 1917 | `07:30` | Showers, broken cloud at 1,400 m | 5 m/s from the west, gusting 2.5 | |
-| `summer-1917` | Aerodrome Raid: Summer 1917 | `18:30` | Fair, a few clouds at 1,600 m | 4 m/s from the west, gusting 2 | |
 | `autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
-| `winter-1918` | Aerodrome Raid: Winter 1918 | `11:00` | Light snow, cloud at 1,200 m | 4 m/s from the west, gusting 2 | |
-| `spring-1918` | Combat Patrol: Spring 1918 | `10:30`, the morning the Red Baron died | Fair, a few clouds at 1,400 m | 5 m/s from the west, gusting 2.5 | |
-| `summer-1918` | Aerodrome Raid: Summer 1918 | `17:30` | Fair, a few clouds at 1,700 m | 4 m/s from the west, gusting 2 | |
-| `autumn-1918` | Combat Patrol: Autumn 1918 | `16:30`, a late afternoon of the Hundred Days | Fair | 6 m/s from the west-southwest, gusting 3 | yes |
 | `night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the
 cold came out of the northeast, and reversed it.
 
-Five are built out in full, which is to say that every key of the worldspawn was considered, and the
-balloons and the AI pilots chosen to suit: `summer-1915`, `summer-1916`, `winter-1917`, `autumn-1918` and
-`night-1918`. `summer-1915` and `winter-1917` also set the kite balloons, which are two each, at the height
-their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
-were hauled down at night, and names no pilot, as none of the roster flew by night. The other ten set the
-season, the hour, the weather and the aircraft, and leave the map's balloons as they are. Each names its
+Each is built out in full, which is to say that every key of the worldspawn was considered, and the
+balloons and the AI pilots chosen to suit. `summer-1915` and `winter-1917` set the kite balloons, which are
+two each, at the height their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
+were hauled down at night, and names no pilot, as none of the roster flew by night. `autumn-1917` places its own three balloons a team, so that they stand differently from mission to
+mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which
 its title names, and the brief that the respawn menu shows the pilot. Its title leads with the mission: a
 balloon bust, a combat patrol or an aerodrome raid, and a kitchen sink, War on the Western Front, where
 they all count. Each is set by a `func_objective` (see Objectives), with `objective_limit` in its worldspawn.
 
-Every scenario stands guns, each team as many as its year had at the front, which aces-data's
-`scripts/aces/cappy_guns.py` writes at the end of it, at the map's gun sites beside its roads, where the
-ground shows them from the air:
+Every scenario stands guns, each team as many as its year had at the front, which the
+scenario holds as its own entities, at the gun sites that the map's ground is painted with beside its
+roads, where the ground shows them from the air:
 
 | Year | Guns, each team's | Anti-aircraft guns | Machine gun nests |
 |---|---|---|---|
@@ -850,8 +860,16 @@ Handley Page O/400s going over the lines the other way, and the Sopwith Camels o
 Home Defence squadron that crossed to France in June 1918 to hunt the night bombers, up to meet them. Its
 fields keep the bombers alone, which take off with their loads, and its air starts the fighters, the
 Camel and the Fokker D.VII, which stands in for the few German fighters that flew at night; so that the
-bots fly both. It is in the rotation, last, after the late afternoon of `autumn-1918`, so that the
+bots fly both. It is in the rotation, last, after the afternoon of `winter-1917`, so that the
 rotation's day ends in a night.
+
+A map carries its fields and no air start: a scenario defines the places aloft that it wants, each a
+`func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin` and no brush, and the eight
+`info_aircraft_spawn`s that target it, in two ranks, flying the way they face. Cappy's scenarios each put
+them nearer the front than the fields are, a few kilometres behind it, so that a pilot spares the climb,
+and vary them from one scenario to the next. A field need not be a brush: a scenario can define one as a point, a `func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin`, and `mins` and `maxs` about it, the field's box in metres, with the `info_aircraft_spawn`s that target it, so that no map need be compiled again for it. Without `mins` and `maxs` it is a place aloft. A map may carry more aerodromes, brush entities that are compiled in, than a scenario uses, eight say, where a scenario flies two or four. An aerodrome with no `aircraft` keeps none and is idle: it is no aerodrome of the level, nor are its spawn points, and no warning is given. So a scenario brings a field into use by naming the aircraft that it keeps, which it does anyway, and leaves the rest of the map's idle. A level with no aerodrome in use, a map played without a
+scenario, is flown from two air starts that the game adds, one for each team, 8 km apart on the east-west axis and
+centered on the map: the Entente's in the west, and the Central Powers' in the east.
 
 Each scenario sets the aircraft that each aerodrome keeps, by its `aircraft` key: those of its team that
 flew on the Western Front in that quarter, as far as aces has them. The spawn menu offers what the place
@@ -866,17 +884,17 @@ bomber takes off, and climbs with its load.
 | Autumn 1915 | Entente | Bristol Scout C, Nieuport 11, Caudron G.3, Caudron G.4 | Bristol Scout C, Nieuport 11 |
 | Autumn 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Winter 1916 | Entente | Nieuport 11, Airco DH.2, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Airco DH.2, Bristol Scout C |
-| Winter 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
+| Winter 1916 | Central Powers | Fokker E.III, Albatros C.III, Albatros B.II | Fokker E.III |
 | Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C |
-| Spring 1916 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
-| Summer 1916 | Entente | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
-| Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
-| Autumn 1916 | Entente | Airco DH.2, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, Nieuport 17, SPAD S.VII |
-| Autumn 1916 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
-| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, Sopwith Triplane |
-| Winter 1917 | Central Powers | Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.III, Halberstadt D.III |
-| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2 |
-| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
+| Spring 1916 | Central Powers | Fokker E.III, Albatros C.III, Albatros B.II | Fokker E.III |
+| Summer 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
+| Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros C.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
+| Autumn 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII |
+| Autumn 1916 | Central Powers | Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.I, Halberstadt D.III |
+| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane |
+| Winter 1917 | Central Powers | Albatros D.III, Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.III, Albatros D.I, Halberstadt D.III |
+| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12 |
+| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
 | Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
 | Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Pfalz D.III |
 | Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
@@ -898,11 +916,16 @@ Nieuport 11 in the autumn of 1915 a few weeks early. The Bristol Scout C is kept
 1915, having reached the RFC in France early that year, to the summer of 1916, after which no more Scouts
 were sent to the squadrons there, and the Scout D from the spring of 1916, the first Ds having been
 delivered in February. Both are drawn as FlightGear's Scout D, which a C resembled.
-The Albatros D.III stands in for the D.I and D.II
-of the autumn of 1916 and the winter of 1917, and the D.Va for the D.V from the spring of 1917; the
+The R.A.F. B.E.12 is kept from the summer of 1916, when No. 19 Squadron took it to France, to the spring of
+1917, in which it left the front in March.
+The Albatros D.I is kept from the autumn of 1916, when Jasta 2 received it on the 16th of September, to the winter of 1917,
+and the Albatros D.III, which reached the Jagdstaffeln in December, from the winter. The D.I stands in for the D.II, and
+the D.III too from the winter, and the D.Va for the D.V from the spring of 1917; the
 Halberstadt D.III for the D.II as well as itself, from the summer of 1916, when the D.II reached the front,
-to the spring of 1917, after which the Halberstadts had left the Western Front; the
-Albatros B.II for the German two-seaters until the autumn of 1917, and the Fokker E.III for the E.I and
+to the spring of 1917, after which the Halberstadts had left the Western Front. The Albatros C.III, whose first twelve
+reached the front in December 1915, is kept from the winter of 1916 to the spring of 1917, before it was relegated to
+secondary duties; the Albatros B.II stands in for the German two-seaters beside it, and alone until the autumn of 1917,
+and the Fokker E.III for the E.I and
 E.II. The Caudron G.3 had left the front for the
 schools by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time. In
 the summer and the autumn of 1918 the Caproni Ca.3 is kept because Italian squadriglie bombed from France
@@ -914,21 +937,23 @@ and every scenario plays on it. Painting it for each is a future item.
 
 ## Map authoring
 
-A map is built from a heightmap and a terrain map, which are painted sources, and a map of hand-placed
-entities. [aces-data](https://github.com/jdolan/aces-data)'s `src/aces/maps/Makefile` runs the
-pipeline; read its comments for the numbers. Run `make` there to write the map and its ground
-texture, and `make bsp` to compile it with `quemap`. `make heightmap` and `make terrain` make the two
-painted sources again.
+A map is built from its `.xcf`, painted in GIMP: its heightmap, its terrain map, its city and its front, as layers.
+What is painted is what the map is: the build reads them as they are, and changes neither the land nor the masks.
+[aces-data](https://github.com/jdolan/aces-data)'s `src/aces/maps/Makefile` runs the pipeline; read its comments
+for each map's numbers. Run `make <map>` there to write its `.map`, its ground in each season, its chart and its
+masks, and `make bsp` to compile every map with `quemap`. A new map is a new `.xcf`, which `terrainfu pack` makes from
+images, and its settings in that Makefile.
 
 The tools are in [`src/tools`](../../tools/README.md); `make install-tools` there sets up their Python
 environment. In the order the Makefile runs them:
 
-1. `terrainfu heights` makes a heightmap from fractal noise, with the aerodrome fields levelled.
+1. `terrainfu xcf` makes the images from the `.xcf`. For a new map, `terrainfu heights` makes a heightmap from
+   fractal noise, and `terrainfu pack` packs the images into an `.xcf`.
 2. `terrainfu map` draws a terrain map for it: roads (red), woods (green) and rivers (blue).
 3. `terrainfu brushes` builds the terrain as brushwork, in a box of sky. `--water` carves the rivers
    where the terrain map's blue is, and fills them.
-4. `sceneryfu` scatters buildings over the ground, stands hangars and a windsock at each aerodrome, and
-   merges the entities map into the result.
+4. `sceneryfu` stands buildings along the roads. `standinfu` stands each in a brush of its shape, which the
+   BSP draws at any distance.
 5. `terrainfu ground` paints the ground texture, with its normal and specular maps, and
    `terrainfu mask` makes the mask of the fields that grass grows in.
 6. `grassfu` makes the grass models from a pack of grass cards.
@@ -939,15 +964,42 @@ the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds
 outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
 so `voxels 0` skips them and lighting runs without the grid.
 
-The entities map holds the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the Entente and
-`func_aerodrome_team2` for the Central Powers), each a trigger brush with a unique `name`, a
-`targetname`, and optionally the `aircraft` it keeps, by name; one whose brush bounds nothing solid is
-aloft, and its pilots start in the air. Its spawn points, `info_aircraft_spawn`, each target it; a
-spawn point that targets no aerodrome is dropped. The map also holds the sun, the kite balloons (`misc_balloon_team1`, `misc_balloon_team2`, or `misc_balloon` for neither team) and the plants:
-a `misc_vegetation` for each species of tree, scattered by the client game as the level loads from
-the terrain map beside it, and a `misc_grass`, which grows grass around the camera where the mask
-says. Its artillery, its anti-aircraft guns and its machine gun nests, if any, stand in its scenarios: see
+A map holds no entity but its worldspawn and its buildings, which stand in it, in their brushes. Everything
+else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the
+Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
+hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
+`misc_vegetation` for each species of tree, scattered by the client game as the level loads from the terrain map
+beside the map, and a `misc_grass`, which grows grass around the camera where the mask says. See [Scenarios](#scenarios),
 [Artillery](#artillery), [Anti-aircraft guns](#anti-aircraft-guns) and [Machine gun nests](#machine-gun-nests).
+
+A mask is a mask, and not a probability. A tree or a clump of grass stands where the mask's channel is at least its
+`threshold`, half unless the entity says otherwise, and nowhere else: a faint value, such as the haze that a
+painting can leave, grows nothing. A `misc_vegetation` has no count. Its `density` is the trees to each hectare
+of the ground that the mask grows on, at `cg_vegetationDensity` 1, so that the number placed follows from the map, whatever its
+size, and from how much of it is forest, and a map that paints more hedgerows, or more woods, has more trees. There is no cap: a heavy
+map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
+trees, and a lower `cg_vegetationDensity` places the first of them.
+
+A map's files are kept by kind, each kind in a directory of the map's name, as `scenarios/<map>/` and
+`mapshots/<map>/` are:
+
+| File | What it is |
+|---|---|
+| `map-<map>.pk3` | `maps/<map>.bsp`, its manifest, `maps/<map>.mf`, and the `.map` it was compiled from, `maps/<map>.map` |
+| `charts/<map>/chart.jpg` | the chart, which the chart and the spawn menu draw over `chart_bounds` |
+| `charts/<map>/terrain.png` | the terrain map: roads (red), woods (green) and rivers (blue). The trees grow in its green |
+| `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
+| `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
+| `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |
+| `docs/maps-<map>.txt` | the map's credits, which quemap writes |
+
+A `misc_vegetation` that names no `mask` grows in its level's `charts/<map>/terrain`, and a `misc_grass` in its
+`charts/<map>/grass`, tinted by its `textures/<map>/ground`, so that a scenario names neither. The `.map` is in the
+pk3, and not beside it, for a terrain's brushes make a large one: Vosges's is 127 MB, over the 100 MB that GitHub
+takes, and compresses to 13 MB.
+
+A scenario lays its fields out where it likes, but the heightmap offers it flats: patches painted level, a field's
+size or more, behind each team's lines and clear of woods, roads, rivers and villages, easing back into the land.
 
 ## Aircraft authoring
 
@@ -1045,14 +1097,54 @@ its bullets and its first load, so that with its first load aboard it flies at i
 
 ### The pilot
 
-A pilot is a Quetoo player model, `players/pilot` in aces-data: `head.obj`, `upper.obj` and
-`lower.obj`, FlightGear's ww1_pilot_old figure split at the neck and the waist, all three in one
-space with the origin at the seat, so that drawn together at a seat they make the figure seated
-there. Its skins are as any player model's, `<skin>.skin` naming the material of each of its meshes,
-`h_head`, `u_body` and `l_legs`, and `<skin>_i` is its icon. It is not animated, and has no voice:
-aces draws it at its first frame, and sends no player sounds. A client's info carries the pilot's
-skin, as Quetoo's does, and then the aircraft they fly, as `<aircraft>/<livery>`, which their wreck's
-keeps too.
+A pilot is a Quake 3 player model, `players/pilot` in aces-data: `lower.md3`, `upper.md3` and
+`head.md3`, JohnyxTR's "Pilot - World War 1" posed and animated by its own rig (aces-data's
+`scripts/aces/pilot_figure.py`). `Cg_AddCrew` draws one at each seat, its lower body at the seat, its
+upper body on the lower's `tag_torso` and its head on the upper's `tag_head`. Seated, its eyes are
+where those of the figure every seat was fitted to were, 0.15 m behind the seat and 0.77 m above it. A
+seat's `"stance": "standing"` stands its crewman instead, on a floor 0.5 m below the seat, so that a
+gunner's ring is about his chest and his hands are at his gun. Its skins are as any player model's,
+`<skin>.skin` naming the material of each of its meshes, `h_face` and `h_helmet`, `u_jacket` and
+`u_shirt`, and `l_jacket` and `l_legs`, and `<skin>_i` is its icon. It has no voice: aces sends no
+player sounds. A client's info carries the pilot's skin, as Quetoo's does, and then the aircraft they
+fly, as `<aircraft>/<livery>`, which their wreck's keeps too.
+
+A player colours his pilot in the Pilot tab, with the `helmet`, `shirt` and `pants` settings: the
+leather helmet, the flying coat and the breeches, by the tintmaps that aces-data's
+`scripts/aces/pilot_tint.json` describes. The gloves, boots, belt and face stay as painted. His crew
+wear the pilot's default colours, as do the bots, whose roster names none. His colours hold on a team
+too: the roundels and crosses tell the teams apart.
+
+Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: crouching is sitting.
+
+- **The pilot** runs the sequences the server sends, as any player does. `G_ClientAnimation_Aces`
+  sits him (`LEGS_IDLECR`) at ease (`TORSO_STAND1`). His guns shake him (`TORSO_ATTACK1`), and `wave`
+  waves (`TORSO_GESTURE`).
+- **His look.** His head turns where he looks, so that others see him check his six: as far as 70°
+  either way, his shoulders 60° more, and up or down 40°. A player's client sends where they look in
+  each command's muzzle, which also aims the flare pistol; a bot looks at an enemy close by, or else at
+  what it attacks. The server carries it on the aircraft, in `EntityState::termination`
+  (`Pm_Look`).
+- **The crew**, observers and gunners, run sequences the client game chooses, for nothing is sent
+  for them. A crewman whose seat is within 1 m of a mount's muzzle, and nearer it than any other's,
+  works that gun. He stands at the ready (`TORSO_STAND2`), its recoil shakes him as it fires
+  (`TORSO_ATTACK2`, on each `AE_GUNFIRE`), and he turns: whole if he stands, stepping about
+  (`LEGS_TURN`), or at the waist if he sits, as far as 100° either way. His head looks up or down,
+  as much as 40°.
+- **A gunner fires the way he faces.** The server turns each gunner at 120° a second, as a man swings
+  a gun of some 18 kg on its ring, and he opens fire, and fires each round, only once he has reacted
+  to his target and faces his aim within 15°. He faces what he engages; else he watches the nearest
+  enemy aircraft that his gun bears on, from 800 m, twice his range, as it closes; else the nearest
+  within 30° of his arcs' bearings, at any height, one under his tail or dead astern, that he will
+  fire on as it comes into them; and else the nose. Nothing is sent of him: the client game turns him
+  by the same rules (`Pm_GunnerWatch`, `Pm_GunnerTurn` in `bg_flight.c`). It does not know what the
+  server's gunner engages between his bursts, so it has him face the way he last fired, for four
+  seconds after his gun falls silent.
+- **The rest** sit at ease. Each crewman's idles start at a time of his own, so that a crew do not
+  breathe in step.
+- **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or
+  `BOTH_DEATH2`, which the server sets on the wreck), and so does each of his crew, a standing gunner
+  falling into his seat (`BOTH_DEATH3`).
 
 The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
 each level spawns, leaves out any aircraft whose files do not load, and publishes it in

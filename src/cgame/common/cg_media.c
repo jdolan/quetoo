@@ -44,7 +44,7 @@ void Cg_CreateFramebuffer(void) {
   cgameFramebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
     .size = MakeSize(rect.w, rect.h),
     .colorAttachments = {
-      { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = { 0.f, 0.f, 0.f, 1.f } },
+      { .format = R_VIEW_COLOR_FORMAT, .clearColor = { 0.f, 0.f, 0.f, 1.f } },
       { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
     },
     .numColorTargets = 2,
@@ -322,8 +322,10 @@ void Cg_LoadMedia(void) {
 
   cgi.LoadingProgress(-1, "hud");
 
+#if G_WEAPONS
   cg_drawCrosshair->modified = true;
   cg_drawCrosshairColor->modified = true;
+#endif
 
   Cg_LoadHudMedia();
   
@@ -371,7 +373,9 @@ void Cg_FreeMedia(void) {
 
   Cg_FreeFlares();
 
+#if G_NAV
   Cg_FreeNav();
+#endif
 
   Cg_FreeSprites();
 

@@ -85,7 +85,6 @@ static void Cg_AddEmoji(const char *path, void *data) {
   }
 }
 
-#if !defined(G_ACES)
 /**
  * @brief `FsEnumerator` registering one image with the Theme's icon atlas under its resource
  * name, e.g. `pics/game_ctf`, for Views that fetch app art by `Theme::icon`.
@@ -103,7 +102,6 @@ static void Cg_AddIcon(const char *path, void *data) {
     Cg_Warn("Failed to load %s\n", path);
   }
 }
-#endif
 
 void Cg_CacheFont(const char *path, const char *family) {
 
@@ -166,9 +164,7 @@ void Cg_InitUi(void) {
   // once per emoji; one compile covers them all
   ImageAtlas *icons = $(theme, icons);
   cgi.EnumerateFiles("pics/emoji/*", Cg_AddEmoji, icons);
-#if !defined(G_ACES) // the badges are Quetoo's games', and aces is none of them
   cgi.EnumerateFiles("pics/game_*", Cg_AddIcon, icons);
-#endif
 
   if (!$(icons, compile)) {
     Cg_Warn("Failed to compile the icon atlas\n");
@@ -413,30 +409,32 @@ void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view) {
  */
 void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size) {
 
-  if (*framebuffer && ((*framebuffer)->size.w != size.w || (*framebuffer)->size.h != size.h)) {
-    Cg_ReleasePreviewFramebuffer(framebuffer, view);
+  // the preview clears to its view's background, so that a stylesheet can match it to what stands behind the
+  // view, but for one with a `postFramebuffer`, whose background is exposed and tone mapped with its scene; a
+  // view with none clears to the dark of Quetoo's panels
+  SDL_FColor clear = { .031f, .082f, .102f, 1.f };
+
+  const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };
+  if (background.a) {
+    clear = (SDL_FColor) { background.r / 255.f, background.g / 255.f, background.b / 255.f, 1.f };
   }
 
-  if (*framebuffer == NULL) {
+  Framebuffer *made = cgi.ResizeFramebuffer(*framebuffer, &(GPU_FramebufferCreateInfo) {
+    .size = size,
+    .colorAttachments = {
+      { .format = R_VIEW_COLOR_FORMAT, .clearColor = clear },
+      { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
+    },
+    .numColorTargets = 2,
+    .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
+  });
 
-    // the preview clears to its view's background, so that a stylesheet can match it to what
-    // stands behind the view; a view with none clears to the dark of Quetoo's panels
-    SDL_FColor clear = { .031f, .082f, .102f, 1.f };
-
-    const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };
-    if (background.a) {
-      clear = (SDL_FColor) { background.r / 255.f, background.g / 255.f, background.b / 255.f, 1.f };
+  // the picture of the framebuffer that it replaces goes with it
+  if (made != *framebuffer) {
+    if (view) {
+      view->texture = release(view->texture);
     }
-
-    *framebuffer = cgi.CreateFramebuffer(&(GPU_FramebufferCreateInfo) {
-      .size = size,
-      .colorAttachments = {
-        { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .clearColor = clear },
-        { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .clearColor = { DEPTH_FAR, DEPTH_FAR, DEPTH_FAR, 1.f }, .doubleBuffered = true },
-      },
-      .numColorTargets = 2,
-      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
-    });
+    *framebuffer = made;
   }
 }
 

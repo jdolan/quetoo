@@ -509,9 +509,15 @@ void Cg_Practice_Start(const CGamePracticeEntry *entry, const char *gameplay) {
     return;
   }
 
+#if G_GAMEPLAY
   static const char *levelCvars[] = {
     "g_fragLimit", "g_timeLimit", "g_captureLimit", "g_numTeams", "g_gravity", "g_gameplay"
   };
+#else
+  static const char *levelCvars[] = {
+    "g_timeLimit", "g_captureLimit", "g_numTeams"
+  };
+#endif
 
   for (size_t i = 0; i < lengthof(levelCvars); i++) {
     cgi.SetCvarString(levelCvars[i], "default");
@@ -941,6 +947,9 @@ void Cg_Practice_Init(void) {
  * @brief Frees the ladder and the player's progress.
  */
 void Cg_Practice_Shutdown(void) {
+
+  // a match that the menu paused would stay so, for the module that loads next knows nothing of it
+  Cg_Practice_Resume();
 
   free(module.ladder);
   free(module.clears);

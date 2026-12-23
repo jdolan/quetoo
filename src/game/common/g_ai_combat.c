@@ -483,10 +483,14 @@ static float G_Ai_ProjectileSpeed(const GameItem *weapon) {
       break;
   }
 
+#if G_WEAPONS
   const char *classname = weapon->def.classname;
   const char *name = classname + (Str_HasPrefix(classname, "weapon_") ? strlen("weapon_") : 0);
 
   return G_Ballistics_Speed(name) ?: AI_PROJECTILE_SPEED;
+#else
+  return AI_PROJECTILE_SPEED;
+#endif
 }
 
 /**
@@ -806,6 +810,7 @@ static float G_Ai_SplashRadius(const GameItem *weapon) {
     return 160.f;
   }
 
+#if G_WEAPONS
   const Cvar *damage = NULL, *radius = NULL;
 
   if (weapon == &gameItems[WEAPON_ROCKET_LAUNCHER]) {
@@ -828,6 +833,9 @@ static float G_Ai_SplashRadius(const GameItem *weapon) {
   }
 
   return Maxf(0.f, Minf(damage->integer * 2.f, radius->value));
+#else
+  return 0.f;
+#endif
 }
 
 /**
@@ -923,10 +931,12 @@ static bool G_Ai_ClearToFire(const GameClient *cl, const GameEntity *enemy) {
     return false;
   }
 
+#if G_WEAPONS
   if (reach > 0.f && cl->weapon == &gameItems[WEAPON_BFG10K] &&
       G_Ai_IsTeammateNear(cl, eye, trace.end, g_balanceBfgRadius->value)) {
     return false;
   }
+#endif
 
   if (reach > 0.f && cl->weapon == &gameItems[WEAPON_QUAKE2_BFG] &&
       G_Ai_IsTeammateNear(cl, eye, trace.end, QUAKE2_BFG_LASER_RADIUS)) {
@@ -1001,8 +1011,8 @@ static void G_Ai_Weaponry_spam(GameClient *cl, PMoveCmd *cmd) {
   }
 
   const Vec3 view = cl->angles;
-  if (fabsf(G_Ai_AngleDelta(view.x, angles.x)) < AI_SPAM_AIM_DEGREES &&
-      fabsf(G_Ai_AngleDelta(view.y, angles.y)) < AI_SPAM_AIM_DEGREES &&
+  if (fabsf(AngleDelta(view.x, angles.x)) < AI_SPAM_AIM_DEGREES &&
+      fabsf(AngleDelta(view.y, angles.y)) < AI_SPAM_AIM_DEGREES &&
       G_Ai_ClearToFire(cl, NULL)) {
     cmd->buttons |= BUTTON_ATTACK;
   }
@@ -1029,11 +1039,13 @@ bool G_Ai_CanShootButton(const GameClient *cl, const GameEntity *button) {
                                         CONTENTS_MASK_CLIP_PROJECTILE);
   const float impact = Vec3_Distance(eye, trace.end);
 
+#if G_WEAPONS
   if ((cl->weapon == &gameItems[WEAPON_LIGHTNING] ||
        cl->weapon == &gameItems[WEAPON_QUAKE_THUNDERBOLT]) &&
       impact > g_balanceLightningLength->value) {
     return false;
   }
+#endif
 
   return !(cl->weapon->def.flags & WF_EXPLOSIVE) || impact >= AI_SELF_SPLASH_DISTANCE;
 }
@@ -1053,8 +1065,8 @@ static void G_Ai_Weaponry_shoot(GameClient *cl, PMoveCmd *cmd) {
   Vec3 angles;
   G_Ai_ShootViewAngles(cl, &angles);
 
-  if (fabsf(G_Ai_AngleDelta(cl->angles.x, angles.x)) < AI_SHOOT_AIM_DEGREES &&
-      fabsf(G_Ai_AngleDelta(cl->angles.y, angles.y)) < AI_SHOOT_AIM_DEGREES &&
+  if (fabsf(AngleDelta(cl->angles.x, angles.x)) < AI_SHOOT_AIM_DEGREES &&
+      fabsf(AngleDelta(cl->angles.y, angles.y)) < AI_SHOOT_AIM_DEGREES &&
       G_Ai_ClearToFire(cl, target)) {
     cmd->buttons |= BUTTON_ATTACK;
   }
@@ -1359,11 +1371,11 @@ void G_Ai_CombatAngles(GameClient *cl, const float seconds, Vec3 *angles, Vec3 *
   }
 
   for (int32_t i = 0; i < 2; i++) {
-    rate->xyz[i] = G_Ai_AngleDelta(angles->xyz[i], nextAngles.xyz[i]) / AI_AIM_RATE_SECONDS;
+    rate->xyz[i] = AngleDelta(angles->xyz[i], nextAngles.xyz[i]) / AI_AIM_RATE_SECONDS;
   }
 
   G_Ai_UpdateAimError(cl, *rate, seconds);
 
-  angles->x = Clampf(G_Ai_AngleDelta(0.f, angles->x + cl->ai->aimError.x), -90.f, 90.f);
+  angles->x = Clampf(AngleDelta(0.f, angles->x + cl->ai->aimError.x), -90.f, 90.f);
   angles->y += cl->ai->aimError.y;
 }

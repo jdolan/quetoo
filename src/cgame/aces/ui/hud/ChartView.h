@@ -35,7 +35,7 @@ typedef struct ChartView ChartView;
 typedef struct ChartViewInterface ChartViewInterface;
 
 /**
- * @brief The chart: the level's, `maps/<map>-chart.jpg`, which `terrainfu chart` draws, and on it
+ * @brief The chart: the level's, `charts/<map>/chart.jpg`, which `terrainfu chart` draws, and on it
  * the level's places, named, its aerodromes with their teams' marks, and its balloons, its artillery,
  * each piece named beneath its icon if it has a name, and its aircraft, the player's own in white and the
  * rest in the colors of friend or foe, each aircraft turned to its heading. Its labels and its icons are

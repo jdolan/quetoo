@@ -33,9 +33,9 @@ typedef struct AcesPilotViewControllerInterface AcesPilotViewControllerInterface
 
 /**
  * @brief The AcesPilotViewController type.
- * @details Quetoo's Player tab, fitted to a pilot. A pilot has no helmet, shirt or pants to color yet,
- * nor a weapon to hold in either hand: they are their name, their figure, and the color of the
- * flares they fire. The model and the skin show only where there is more than one to choose.
+ * @details Quetoo's Player tab, fitted to a pilot: their name, their figure, the colors of their
+ * helmet, coat and breeches, and of the flares they fire. A pilot holds no weapon in either hand. The
+ * model and the skin show only where there is more than one to choose.
  * @extends PlayerSetupViewController
  */
 struct AcesPilotViewController {

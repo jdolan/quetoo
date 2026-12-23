@@ -132,6 +132,19 @@
                       },
                       {
                         "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Tone mapping"
+                          }
+                        },
+                        "control": {
+                          "class": "CvarSelect",
+                          "identifier": "tonemap",
+                          "var": "r_tonemap"
+                        }
+                      },
+                      {
+                        "class": "Input",
                         "identifier": "fieldOfView",
                         "label": {
                           "text": {

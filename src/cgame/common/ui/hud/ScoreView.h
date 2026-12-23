@@ -96,6 +96,12 @@ struct ScoreView {
    * @brief The name and the ping.
    */
   Text *name, *ping;
+
+  /**
+   * @brief The name's column, which the stylesheet clips: a table row narrows it to end before the
+   * first field, so a long name is cut there instead of running under the fields.
+   */
+  View *nameColumn;
 };
 
 struct ScoreViewInterface {

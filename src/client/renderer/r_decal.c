@@ -28,9 +28,9 @@ static struct {
   GraphicsPipeline *pipeline;
 
   /**
-   * @brief The decal atlas sampler (linear, clamp).
+   * @brief The sampler (linear, clamp) of the decal atlas, the voxels and the sky.
    */
-  Sampler *diffusemapSampler;
+  Sampler *sampler;
 
 } decalPipeline;
 
@@ -343,9 +343,9 @@ static void R_ClipDecalToNode(const RenderView *view,
       continue;
     }
 
-    const Vec3 normal = face->vertexes[0].normal;
-    const Vec3 tangent = face->vertexes[0].tangent;
-    const Vec3 bitangent = face->vertexes[0].bitangent;
+    const Vec3 normal = R_BspVertexNormal(face->vertexes);
+    const Vec3 tangent = R_BspVertexTangent(face->vertexes);
+    const Vec3 bitangent = R_BspVertexBitangent(face->vertexes);
 
     const float faceDist = Vec3_Dot(Vec3_Subtract(decal->origin, face->vertexes[0].position), normal);
     if (fabsf(faceDist) > decal->radius) {
@@ -557,6 +557,12 @@ void R_DrawDecals(const RenderView *view, RenderPass *pass) {
   };
   $(pass, bindFragmentStorageBuffers, 0, storage, 4);
 
+  // a decal takes the ambient light of the surface it lies on: decal_fs samples these at 1 and 2
+  $(pass, bindFragmentSamplers, 1, (SDL_GPUTextureSamplerBinding[]) {
+    { .texture = bsp->voxels.occlusion->texture->texture, .sampler = decalPipeline.sampler->sampler },
+    { .texture = bsp->sky->texture->texture, .sampler = decalPipeline.sampler->sampler },
+  }, 2);
+
   SDL_GPUBuffer *instances[] = { module.buffer->buffer };
   $(pass, bindVertexStorageBuffers, 0, instances, 1);
 
@@ -602,7 +608,7 @@ void R_DrawDecals(const RenderView *view, RenderPass *pass) {
 
       $(pass, bindFragmentSamplers, 0, &(SDL_GPUTextureSamplerBinding) {
         .texture = decals->image->texture->texture,
-        .sampler = decalPipeline.diffusemapSampler->sampler,
+        .sampler = decalPipeline.sampler->sampler,
       }, 1);
 
       $(pass, bindVertexBuffers, 0, &(SDL_GPUBufferBinding) { .buffer = decals->vertexBuffer->buffer }, 1);
@@ -646,10 +652,7 @@ static void R_InitDecalPipeline(void) {
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = GPU_BlendStateAlpha,
-      },
+      R_ViewColorTarget(GPU_BlendStateAlpha),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
@@ -668,13 +671,13 @@ static void R_InitDecalPipeline(void) {
     },
     "shaders/decal_fs", &(SDL_GPUShaderCreateInfo) {
       .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
-      .num_samplers = 1,
+      .num_samplers = 3,
       .num_storage_buffers = 4,
       .num_uniform_buffers = 2,
     },
     &info);
 
-  decalPipeline.diffusemapSampler = $(renderContext.device, createSamplerLinearClamp);
+  decalPipeline.sampler = $(renderContext.device, createSamplerLinearClamp);
 }
 
 /**
@@ -683,7 +686,7 @@ static void R_InitDecalPipeline(void) {
 static void R_ShutdownDecalPipeline(void) {
 
   decalPipeline.pipeline = release(decalPipeline.pipeline);
-  decalPipeline.diffusemapSampler = release(decalPipeline.diffusemapSampler);
+  decalPipeline.sampler = release(decalPipeline.sampler);
 }
 
 /**

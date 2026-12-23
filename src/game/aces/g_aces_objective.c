@@ -524,6 +524,12 @@ void G_ResetObjectives(void) {
  */
 void G_InitObjectives(void) {
 
+  // a level with objectives ends on none of them, unless its scenario, its map list entry or the
+  // server sets an objective limit: tell the operator
+  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit) {
+    G_Warn("This level has objectives, and no objective limit: set g_objectiveLimit, or the scenario's objective_limit\n");
+  }
+
   for (int32_t i = 0; i < numObjectiveRefs; i++) {
     if (!G_Objective(objectiveRefs[i])) {
       G_Warn("A member counts toward the objective %s, and no func_objective names it\n", objectiveRefs[i]);

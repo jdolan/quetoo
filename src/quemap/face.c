@@ -135,7 +135,7 @@ static int32_t EmitFaceVertexes(const Face *face, const Winding *w) {
       Com_Error(ERROR_FATAL, "MAX_BSP_VERTEXES\n");
     }
 
-    BspVertex out = {
+    MapVertex out = {
       .position = points[i],
       .normal = planes[face->plane].normal
     };
@@ -146,19 +146,7 @@ static int32_t EmitFaceVertexes(const Face *face, const Winding *w) {
     out.diffusemap.x = s / (diffusemap ? diffusemap->w : 1.f);
     out.diffusemap.y = t / (diffusemap ? diffusemap->h : 1.f);
 
-    switch (brushSide->surface & SURF_MASK_BLEND) {
-      case SURF_BLEND_33:
-        out.color = MakeColor32(255, 255, 255, 255 * .33f);
-        break;
-      case SURF_BLEND_66:
-        out.color = MakeColor32(255, 255, 255, 255 * .66f);
-        break;
-      default:
-        out.color = MakeColor32(255, 255, 255, 255);
-        break;
-    }
-
-    bspFile.vertexes[bspFile.numVertexes] = out;
+    vertexes[bspFile.numVertexes] = out;
     bspFile.numVertexes++;
   }
 
@@ -238,7 +226,7 @@ BspFace *EmitFace(const Face *face) {
 
   bspFile.numFaces++;
 
-  const BspVertex *v = bspFile.vertexes + out->firstVertex;
+  const MapVertex *v = vertexes + out->firstVertex;
   for (int32_t i = 0; i < out->numVertexes; i++, v++) {
     out->bounds = Box3_Append(out->bounds, v->position);
   }
@@ -284,7 +272,7 @@ static void BuildPhongMaps(const BspModel *mod) {
     if (f->plane == -1) {
       continue;
     }
-    const BspVertex *v = &bspFile.vertexes[f->firstVertex];
+    const MapVertex *v = &vertexes[f->firstVertex];
     for (int32_t j = 0; j < f->numVertexes; j++, v++) {
       const Vec3i key = GetVertexGridPoint(v->position);
       Vector *arr = $(phongVertexFaces, get, (ident) &key);
@@ -320,7 +308,7 @@ static void FreePhongMaps(void) {
  */
 static bool FaceHasVertex(const BspFace *face, const Vec3 position) {
 
-  const BspVertex *v = bspFile.vertexes + face->firstVertex;
+  const MapVertex *v = vertexes + face->firstVertex;
   for (int32_t i = 0; i < face->numVertexes; i++, v++) {
     if (Vec3_DistanceSquared(v->position, position) <= VERTEX_EPSILON * VERTEX_EPSILON) {
       return true;
@@ -337,7 +325,7 @@ static bool FaceHasVertex(const BspFace *face, const Vec3 position) {
  * to different cells, and two that round to one cell need not be shared.
  * @return The count of faces referencing the vertex.
  */
-static size_t FacesForVertex(const BspFace *face, const BspVertex *vertex, const BspFace **faces) {
+static size_t FacesForVertex(const BspFace *face, const MapVertex *vertex, const BspFace **faces) {
 
   const Vec3i cell = GetVertexGridPoint(vertex->position);
 
@@ -385,7 +373,7 @@ static size_t FacesForVertex(const BspFace *face, const BspVertex *vertex, const
  * @brief Calculate per-vertex (instead of per-plane) normal vectors. This is done by finding all of
  * the faces which share a given vertex, and calculating a weighted average of their normals.
  */
-static void PhongVertex(const BspFace *face, BspVertex *v, float phongCosine) {
+static void PhongVertex(const BspFace *face, MapVertex *v, float phongCosine) {
   const BspFace *faces[MAX_VERTEX_FACES];
 
   const BspBrushSide *side = &bspFile.brushSides[face->brushSide];
@@ -471,13 +459,13 @@ static void PhongFace(int32_t modelFaceNum) {
     return;
   }
 
-  BspVertex *v = bspFile.vertexes + face->firstVertex;
+  MapVertex *v = vertexes + face->firstVertex;
 
   for (int32_t i = 0; i < face->numVertexes; i++) {
 
-    BspVertex *a = v + ((i + 0) % face->numVertexes);
-    BspVertex *b = v + ((i + 1) % face->numVertexes);
-    BspVertex *c = v + ((i + 2) % face->numVertexes);
+    MapVertex *a = v + ((i + 0) % face->numVertexes);
+    MapVertex *b = v + ((i + 1) % face->numVertexes);
+    MapVertex *c = v + ((i + 2) % face->numVertexes);
 
     const Vec3 ba = Vec3_Direction(b->position, a->position);
     const Vec3 cb = Vec3_Direction(c->position, b->position);
@@ -498,9 +486,9 @@ static void PhongFace(int32_t modelFaceNum) {
 
   for (int32_t i = 0; i < face->numVertexes; i++) {
 
-    BspVertex *a = v + ((i + 0) % face->numVertexes);
-    BspVertex *b = v + ((i + 1) % face->numVertexes);
-    BspVertex *c = v + ((i + 2) % face->numVertexes);
+    MapVertex *a = v + ((i + 0) % face->numVertexes);
+    MapVertex *b = v + ((i + 1) % face->numVertexes);
+    MapVertex *c = v + ((i + 2) % face->numVertexes);
 
     Vec3 ba, cb;
 
@@ -556,7 +544,6 @@ static void TangentVectors_(BspModel *model) {
   BspFace *face = bspFile.faces + model->firstFace;
   int32_t baseVertex = face->firstVertex;
 
-  BspVertex *vertexes = bspFile.vertexes + baseVertex;
   int32_t *elements = bspFile.elements + face->firstElement;
 
   int32_t numVertexes = 0, numElements = 0;
@@ -567,7 +554,7 @@ static void TangentVectors_(BspModel *model) {
 
   WindingVertex *windingVertexes = Mem_Malloc(sizeof(WindingVertex) * numVertexes);
 
-  BspVertex *v = vertexes;
+  MapVertex *v = vertexes + baseVertex;
   for (int32_t i = 0; i < numVertexes; i++, v++) {
     windingVertexes[i] = (WindingVertex) {
       .position = &v->position,
@@ -591,9 +578,9 @@ static void TangentVectors_(BspModel *model) {
   face = bspFile.faces + model->firstFace;
   for (int32_t i = 0; i < model->numFaces; i++, face++) {
 
-    BspVertex *fv = bspFile.vertexes + face->firstVertex;
+    MapVertex *fv = vertexes + face->firstVertex;
 
-    const BspVertex *donor = NULL;
+    const MapVertex *donor = NULL;
     for (int32_t j = 0; j < face->numVertexes; j++) {
       if (TangentIsValid(fv + j)) {
         donor = fv + j;
@@ -636,5 +623,32 @@ void TangentVectors(void) {
   BspModel *model = bspFile.models;
   for (int32_t i = 0; i < bspFile.numModels; i++, model++) {
     TangentVectors_(model);
+  }
+}
+
+/**
+ * @brief Packs the vertexes into the vertexes lump: the normal and the tangent in signed normalized
+ * shorts, and in the tangent's `w` the sign of the bitangent, which the renderer recovers as
+ * `cross(normal, tangent) * w`.
+ * @details `Vec3_Tangents` makes the bitangent `cross(normal, tangent)`, negated where the
+ * diffusemap is mirrored, so the sign loses nothing.
+ */
+void EmitVertexes(void) {
+
+  Bsp_AllocLump(&bspFile, BSP_LUMP_VERTEXES, bspFile.numVertexes);
+
+  const MapVertex *in = vertexes;
+  BspVertex *out = bspFile.vertexes;
+
+  for (int32_t i = 0; i < bspFile.numVertexes; i++, in++, out++) {
+
+    const float sign = Vec3_Dot(Vec3_Cross(in->normal, in->tangent), in->bitangent) < 0.f ? -1.f : 1.f;
+
+    *out = (BspVertex) {
+      .position = in->position,
+      .normal = Vec4_Snorm(Vec3_ToVec4(in->normal, 0.f)),
+      .tangent = Vec4_Snorm(Vec3_ToVec4(in->tangent, sign)),
+      .diffusemap = in->diffusemap
+    };
   }
 }

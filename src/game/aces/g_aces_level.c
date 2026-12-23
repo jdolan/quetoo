@@ -428,17 +428,6 @@ Vec3 G_WindAt(const Vec3 point) {
  */
 bool G_CheckCvars_Aces(void) {
 
-  // an aircraft on the field or in the air is as open to fire as any other: there is no spawn
-  // protection, which suits a Quetoo arena, where a player may be shot a moment after spawning
-  if (g_spawnProtection->modified) {
-    g_spawnProtection->modified = false;
-
-    if (g_spawnProtection->value) {
-      gi.SetCvarValue(g_spawnProtection->name, 0.f);
-      gi.Print("Aces has no spawn protection: g_spawnProtection stays 0\n");
-    }
-  }
-
   if (g_scoreLimit->modified) {
     g_scoreLimit->modified = false;
     gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, NULL);
@@ -532,7 +521,7 @@ bool G_CheckCvars_Aces(void) {
  trace_epsilon : The distance, in units, that traces stop short of brushes; it must be greater than 0. Unset, TRACE_EPSILON, about 3 mm where a unit is an inch. A world built a unit to a metre, as aces's are, wants 0.01, so that a resting aircraft does not sink into the ground and pop back up as it moves.
  voxels : Set to 0 to skip the voxel grid when lighting: a map lit by the sun alone, such as a large outdoor map, has no use for it, and a dense grid across such a map would not fit the voxels lump. The renderer substitutes one voxel. Unset, voxels are built.
  block_size : The size, in units, above which the BSP tree is split in half on its longest axis; unset, BSP_BLOCK_SIZE.
- chart_bounds : The rectangle of the world that the level's chart, <map>-chart.jpg beside it, covers, as four numbers, min x, min y, max x, max y, in metres (e.g. -8112 -8112 8112 8112). The map's build writes it, with the chart: do not set it by hand. The client game places the chart, the aerodromes and the landmarks by it, and the bots keep to it. Unset, the level has no chart, and the world model's bounds stand in.
+ chart_bounds : The rectangle of the world that the level's chart, charts/<map>/chart.jpg, covers, as four numbers, min x, min y, max x, max y, in metres (e.g. -8112 -8112 8112 8112). The map's build writes it, with the chart: do not set it by hand. The client game places the chart, the aerodromes and the landmarks by it, and the bots keep to it. Unset, the level has no chart, and the world model's bounds stand in.
  min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
  time_limit : The time limit in minutes; unset, 20.
@@ -582,7 +571,8 @@ static void G_misc_windsock(GameEntity *ent) {
 void G_InitMedia_Aces(void) {
 
   // what is left unset is index 0, the first sound registered, misc/chat below: common code that
-  // plays a sound aces does not register must be kept from playing it, as the pain sounds are
+  // plays a sound aces does not register must be kept from playing it, as G_ClientPainEffect_Aces
+  // keeps the pain sounds
   memset(&gameMedia, 0, sizeof(gameMedia));
 
   // the items must still be indexed, as their pickups and precaches register their own media
@@ -603,11 +593,6 @@ void G_ConfigureLevel_Aces(void) {
   gamePrevious.ConfigureLevel();
 
   gameLevel.gravity = PM_GRAVITY;
-
-  // there is no spawn protection; see G_CheckCvars_Aces
-  if (g_spawnProtection->value) {
-    gi.SetCvarValue(g_spawnProtection->name, 0.f);
-  }
 
   const char *source = "built-in";
   gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, &source);
@@ -808,6 +793,11 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "misc_windsock")) {
     G_misc_windsock(ent);
+    return true;
+  }
+
+  if (!Str_Compare(ent->classname, "misc_hangar")) {
+    G_misc_hangar(ent);
     return true;
   }
 

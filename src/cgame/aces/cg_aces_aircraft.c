@@ -798,15 +798,247 @@ void Cg_LoadCrew(void) {
 
   memset(&crewInfo, 0, sizeof(crewInfo));
 
-  Cg_LoadClient(&crewInfo, "-1\\crew\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\-1");
+  Cg_LoadClient(&crewInfo, "-1\\crew\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN "\\default\\default\\default\\-1");
 }
 
 /**
- * @brief Adds the pilot model, as the client info dresses it, seated in the aircraft: its head, its
- * upper body and its lower body, each drawn whole at the seat, at its first frame, in the aircraft's
- * pose. A pilot is not animated, and has no tints yet.
+ * @brief An aircraft's crewman, but its pilot: the sequences his torso and his legs run, which the client
+ * game chooses, as the server sends none for him.
  */
-static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat, const CGameClientInfo *ci) {
+typedef struct {
+  ClientEntityAnimation torso, legs;
+
+  /**
+   * @brief The bearing he faces, in degrees left of the nose, and when it was last turned, in client
+   * time: a standing crewman turns whole, a seated one at the waist.
+   */
+  float yaw;
+  uint32_t turned;
+
+  /**
+   * @brief How far he looks up, in degrees, or down, if negative: his head's, alone.
+   */
+  float pitch;
+} CGameCrewman;
+
+/**
+ * @brief The crew of each entity's aircraft, by seat, and those of the respawn menu's preview, whose
+ * pilot's sequences are the client game's too.
+ */
+static CGameCrewman crewmen[MAX_ENTITIES][MAX_AIRCRAFT_SEATS];
+static CGameCrewman previewCrew[MAX_AIRCRAFT_SEATS];
+
+/**
+ * @brief When each mount of each entity's aircraft last fired, in client time, and its bearing and
+ * elevation then, in degrees left of the nose and above the aircraft's horizon.
+ */
+static uint32_t mountFired[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
+static float mountBearing[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
+static float mountElevation[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
+
+/**
+ * @brief How long after a mount fires its gunner's shoulders shake with its recoil, in milliseconds.
+ */
+#define CG_CREW_RECOIL 200
+
+/**
+ * @brief How long after a mount fires its gunner faces the way it fired, in milliseconds, before he
+ * turns back to the nose.
+ */
+#define CG_CREW_AIM 4000
+
+/**
+ * @brief How far a gunner looks up or down, in degrees, with his head alone.
+ */
+#define CG_CREW_NOD 40.f
+
+/**
+ * @brief How far a standing gunner is from the way he turns to, in degrees, that he steps about.
+ */
+#define CG_CREW_STEP 10.f
+
+/**
+ * @brief How far a pilot turns their head to either side, and their shoulders with it beyond that, in
+ * degrees; and how fast they turn to look, in degrees a second.
+ */
+#define CG_PILOT_HEAD 70.f
+#define CG_PILOT_TWIST 60.f
+#define CG_PILOT_GLANCE 240.f
+
+/**
+ * @brief How near dead astern a pilot looks, in degrees, that they keep to the shoulder they look over.
+ */
+#define CG_PILOT_ASTERN 30.f
+
+/**
+ * @brief The aircraft in flight in the frame, which gunners watch, gathered once a frame.
+ */
+static struct {
+  int32_t frameNum;
+  const ClientEntity *aircraft[MAX_CLIENTS];
+  int32_t count;
+} flying = { .frameNum = -1 };
+
+/**
+ * @return The number of the aircraft's enemies in flight in the frame, each at its position in the
+ * aircraft's space, forward, to the left and up, as a mount takes it. In a game without teams, every
+ * other aircraft is an enemy.
+ */
+static int32_t Cg_CrewEnemies(const ClientEntity *ent, const RenderEntity *aircraft, Vec3 *positions) {
+
+  const int32_t frameNum = cgi.client->frame.frameNum;
+
+  if (flying.frameNum != frameNum) {
+    flying.frameNum = frameNum;
+    flying.count = 0;
+
+    for (int32_t i = 1; i < MAX_ENTITIES && flying.count < MAX_CLIENTS; i++) {
+      const ClientEntity *other = &cgi.client->entities[i];
+      if (other->frameNum == frameNum && other->current.model1 == MODEL_CLIENT &&
+          (other->current.effects & EF_CLIENT) && !(other->current.effects & EF_CORPSE)) {
+        flying.aircraft[flying.count++] = other;
+      }
+    }
+  }
+
+  const CGameTeamInfo *team = Cg_ClientInfo(ent)->team;
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < flying.count; i++) {
+    const ClientEntity *other = flying.aircraft[i];
+    if (other == ent) {
+      continue;
+    }
+
+    if (cgameState.numTeams) {
+      const CGameTeamInfo *theirs = Cg_ClientInfo(other)->team;
+      if (!team || !theirs || team == theirs) {
+        continue;
+      }
+    }
+
+    const Vec3 offset = Vec3_Subtract(other->origin, aircraft->origin);
+    positions[count++] = MakeVec3(Vec3_Dot(offset, forward), -Vec3_Dot(offset, right), Vec3_Dot(offset, up));
+  }
+
+  return count;
+}
+
+/**
+ * @brief Sets the sequence, if it is not already playing, from its start; an idle loop from a point
+ * of its own, so that a crew do not breathe in step.
+ */
+static void Cg_SetCrewAnimation(ClientEntityAnimation *a, EntityAnimation animation, uint32_t phase) {
+
+  if (a->animation == animation && a->time) {
+    return;
+  }
+
+  a->animation = animation;
+  a->time = cgi.client->unclampedTime;
+  if (animation == ANIM_TORSO_STAND1 || animation == ANIM_TORSO_STAND2 ||
+      animation == ANIM_LEGS_IDLE || animation == ANIM_LEGS_IDLECR) {
+    a->time -= phase % 4000;
+  }
+  a->frame = a->oldFrame = -1;
+  a->lerp = a->fraction = 0.f;
+  a->reverse = false;
+}
+
+/**
+ * @brief Looks the crewman's head up or down toward `look`, in degrees, at most `rate` degrees a second,
+ * for the time since he was last turned.
+ * @return That time, in seconds, which his bearing turns by.
+ */
+static float Cg_CrewmanTurn(CGameCrewman *c, float look, float rate) {
+
+  const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
+  c->turned = cgi.client->unclampedTime;
+
+  const float step = rate * seconds;
+  c->pitch += Clampf(look - c->pitch, -step, step);
+
+  return seconds;
+}
+
+/**
+ * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
+ * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
+ * stepping about if he stands, and looks up or down, to face the way his gun fires as it fires; else
+ * the enemy he watches (`Pm_GunnerWatch`), of those at their positions in the aircraft's space; else the
+ * way it last fired, a while; and else the nose. He turns as the server turns him, which he must to
+ * fire (`G_GunnerTurn`), at `PM_GUNNER_TURN`, as far as his twist allows if he sits.
+ */
+static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t seat, bool wreck, const uint32_t *fired,
+                              const float *bearing, const float *elevation, const Vec3 *enemies, int32_t numEnemies,
+                              uint32_t phase) {
+
+  const bool standing = a->seats[seat].stance == PM_STANCE_STANDING;
+
+  if (wreck) {
+    const EntityAnimation death = standing ? ANIM_BOTH_DEATH3 : (seat & 1) ? ANIM_BOTH_DEATH2 : ANIM_BOTH_DEATH1;
+    if (c->torso.animation != death && c->torso.animation != death + 1) {
+      Cg_SetCrewAnimation(&c->torso, death, 0);
+      Cg_SetCrewAnimation(&c->legs, death, 0);
+    }
+    return;
+  }
+
+  const int32_t mount = Pm_SeatMount(a, seat);
+  const uint32_t since = (mount != -1 && fired && fired[mount]) ? cgi.client->unclampedTime - fired[mount] : UINT32_MAX;
+
+  EntityAnimation torso = mount == -1 ? ANIM_TORSO_STAND1 : ANIM_TORSO_STAND2;
+  if (since < CG_CREW_RECOIL) {
+    torso = ANIM_TORSO_ATTACK2;
+  }
+
+  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Pm_GunnerWatch(a, mount, enemies, numEnemies);
+
+  // while he recoils he watches none (`watched` is -1), and holds the way it fired
+  float target = 0.f, look = 0.f;
+  if (watched != -1) {
+    const Vec3 offset = Vec3_Subtract(enemies[watched], a->mounts[mount].gun);
+    target = Pm_Bearing(offset);
+    look = Pm_Elevation(offset);
+  } else if (since < CG_CREW_AIM) {
+    target = bearing[mount];
+    look = elevation[mount];
+  }
+
+  target = Pm_GunnerFace(a, mount, target);
+  look = Clampf(look, -CG_CREW_NOD, CG_CREW_NOD);
+
+  const float seconds = Cg_CrewmanTurn(c, look, PM_GUNNER_TURN);
+
+  const float delta = AngleDelta(c->yaw, target);
+
+  c->yaw = Pm_GunnerTurn(c->yaw, target, seconds);
+
+  // standing, he steps about as he turns
+  EntityAnimation legs = ANIM_LEGS_IDLECR;
+  if (standing) {
+    legs = fabsf(delta) > CG_CREW_STEP ? ANIM_LEGS_TURN : ANIM_LEGS_IDLE;
+  }
+
+  Cg_SetCrewAnimation(&c->torso, torso, phase);
+  Cg_SetCrewAnimation(&c->legs, legs, phase * 7);
+}
+
+/**
+ * @brief Adds the pilot model, as the client info dresses it, at the seat of the aircraft, in its pose:
+ * its legs at the seat, its torso on their `tag_torso`, and its head on the torso's `tag_head`, each
+ * at the frames of its sequence, the torso's or the legs'. He faces `yaw` degrees left of the nose:
+ * standing, the whole of him, about the seat; seated, his torso, about its tag. His head looks `pitch`
+ * degrees up, about its tag. A model without sequences, or a crewman with none given, is drawn whole at
+ * its first frame, facing the nose. His head turns `headYaw` degrees left about its tag besides. He
+ * wears the client info's shirt, pants and helmet colors, or where it has none, his materials' own.
+ */
+static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat, const CGameClientInfo *ci,
+                         ClientEntityAnimation *torsoAnimation, ClientEntityAnimation *legsAnimation, float yaw,
+                         float headYaw, float pitch) {
 
   if (!IS_MESH_MODEL(ci->head) || !IS_MESH_MODEL(ci->torso) || !IS_MESH_MODEL(ci->legs)) {
     return;
@@ -815,52 +1047,105 @@ static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const P
   Vec3 forward, right, up;
   Vec3_Vectors(aircraft->angles, &forward, &right, &up);
 
-  RenderEntity e = *aircraft;
+  RenderEntity legs = *aircraft;
 
-  e.origin = Vec3_Fmaf(aircraft->origin, seat->origin.x, forward);
-  e.origin = Vec3_Fmaf(e.origin, -seat->origin.y, right);
-  e.origin = Vec3_Fmaf(e.origin, seat->origin.z, up);
+  legs.origin = Vec3_Fmaf(aircraft->origin, seat->origin.x, forward);
+  legs.origin = Vec3_Fmaf(legs.origin, -seat->origin.y, right);
+  legs.origin = Vec3_Fmaf(legs.origin, seat->origin.z, up);
 
-  e.frame = e.oldFrame = 0;
-  e.lerp = 1.f;
-  e.backLerp = 0.f;
-  e.hasSkins = true;
-  memset(e.tints, 0, sizeof(e.tints));
-
-  const struct {
-    const RenderModel *model;
-    RenderMaterial *const *skins;
-  } parts[] = {
-    { ci->head, ci->headSkins },
-    { ci->torso, ci->torsoSkins },
-    { ci->legs, ci->legsSkins },
-  };
-
-  for (size_t i = 0; i < lengthof(parts); i++) {
-    e.model = parts[i].model;
-    memcpy(e.skins, parts[i].skins, sizeof(e.skins));
-    cgi.AddEntity(view, &e);
+  const bool turn = yaw != 0.f && torsoAnimation && legsAnimation && ci->torso->mesh->numAnimations;
+  if (turn && seat->stance == PM_STANCE_STANDING) {
+    const float c = cosf(Radians(yaw)), s = sinf(Radians(yaw));
+    const Vec3 f = Vec3_Add(Vec3_Scale(forward, c), Vec3_Scale(right, -s));
+    const Vec3 r = Vec3_Add(Vec3_Scale(right, c), Vec3_Scale(forward, s));
+    legs.angles = Vec3_EulerVectors(f, r, up);
   }
+
+  legs.frame = legs.oldFrame = 0;
+  legs.lerp = 1.f;
+  legs.backLerp = 0.f;
+  legs.hasSkins = true;
+
+  const Color colors[] = { ci->shirt, ci->pants, ci->helmet };
+  for (size_t i = 0; i < lengthof(colors); i++) {
+    legs.tints[i] = colors[i].a ? colors[i].vec4 : Vec4_Zero();
+  }
+
+  RenderEntity torso = legs, head = legs;
+
+  legs.model = ci->legs;
+  legs.bounds = ci->legs->bounds;
+  memcpy(legs.skins, ci->legsSkins, sizeof(legs.skins));
+
+  torso.model = ci->torso;
+  torso.bounds = ci->torso->bounds;
+  memcpy(torso.skins, ci->torsoSkins, sizeof(torso.skins));
+
+  head.model = ci->head;
+  head.bounds = ci->head->bounds;
+  memcpy(head.skins, ci->headSkins, sizeof(head.skins));
+
+  if (!ci->torso->mesh->numAnimations || !torsoAnimation || !legsAnimation) {
+    cgi.AddEntity(view, &legs);
+    cgi.AddEntity(view, &torso);
+    cgi.AddEntity(view, &head);
+    return;
+  }
+
+  Cg_Animate(ci->torso, torsoAnimation, &torso);
+  Cg_Animate(ci->torso, legsAnimation, &legs);
+
+  const RenderEntity *legsEntity = cgi.AddEntity(view, &legs);
+  if (!legsEntity) {
+    return;
+  }
+
+  torso.parent = legsEntity;
+  torso.tag = "tag_torso";
+  torso.origin = Vec3_Zero();
+  torso.angles = Vec3_Zero();
+  if (turn && seat->stance == PM_STANCE_SEATED) {
+    torso.angles.y = yaw;
+  }
+
+  const RenderEntity *torsoEntity = cgi.AddEntity(view, &torso);
+  if (!torsoEntity) {
+    return;
+  }
+
+  head.parent = torsoEntity;
+  head.tag = "tag_head";
+  head.origin = Vec3_Zero();
+  head.angles = Vec3_Zero();
+
+  // a pitch, as a view's, is positive down
+  head.angles.x = -pitch;
+  head.angles.y = headYaw;
+
+  cgi.AddEntity(view, &head);
 }
 
 /**
  * @brief The player as the respawn menu previews them, seated in the aircraft they choose, as their
- * `skin` dresses them; and the skin they were resolved for, which they are resolved again as it
- * changes, or as the level's media do.
+ * `skin` dresses them in their colors; and the client info they were resolved from, which they are
+ * resolved again as it changes, or as the level's media do.
  */
 static CGameClientInfo previewInfo;
-static char previewSkin[MAX_QPATH];
+static char previewString[MAX_INFO_STRING_STRING];
 
 /**
  * @return The player as the respawn menu previews them.
  */
 static const CGameClientInfo *Cg_PreviewPilot(void) {
 
-  if (Str_Compare(previewSkin, cg_skin->string)) {
-    Str_Copy(previewSkin, cg_skin->string, sizeof(previewSkin));
+  const char *info = va("-1\\pilot\\%s\\%s\\%s\\%s\\-1", cg_skin->string, cg_shirt->string,
+                        cg_pants->string, cg_helmet->string);
+
+  if (Str_Compare(previewString, info)) {
+    Str_Copy(previewString, info, sizeof(previewString));
 
     memset(&previewInfo, 0, sizeof(previewInfo));
-    Cg_LoadClient(&previewInfo, va("-1\\pilot\\%s\\default\\default\\default\\-1", previewSkin));
+    Cg_LoadClient(&previewInfo, previewString);
   }
 
   return &previewInfo;
@@ -869,17 +1154,86 @@ static const CGameClientInfo *Cg_PreviewPilot(void) {
 /**
  * @see cg_aces.h
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit) {
+void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity) {
+
+  if (mount < 0 || mount >= MAX_AIRCRAFT_MOUNTS) {
+    return;
+  }
+
+  const int32_t number = ent->current.number;
+  mountFired[number][mount] = cgi.client->unclampedTime;
+
+  // the bullet's velocity is nearly all the gun's: the aircraft's own adds a few degrees at most
+  const Vec3 dir = Pm_BodyDir(ent->angles, velocity);
+  mountBearing[number][mount] = Pm_Bearing(dir);
+  mountElevation[number][mount] = Pm_Elevation(dir);
+}
+
+/**
+ * @brief Turns the pilot's head and shoulders toward where their aircraft carries that they look: they
+ * turn no farther than they can, and do not turn through their back from one shoulder to the other.
+ */
+static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
+
+  const Vec3 look = ent->current.AIRCRAFT_LOOK;
+
+  const float seconds = Cg_CrewmanTurn(c, Clampf(look.x, -CG_CREW_NOD, CG_CREW_NOD), CG_PILOT_GLANCE);
+
+  const float step = CG_PILOT_GLANCE * seconds;
+  float yaw = look.y;
+
+  // near dead astern either shoulder serves, and the bearing flips from one side to the other: they keep
+  // to the one they look over, rather than swing across the front
+  if (fabsf(yaw) > 180.f - CG_PILOT_ASTERN && c->yaw != 0.f) {
+    yaw = copysignf(yaw, c->yaw);
+  }
+
+  yaw = Clampf(yaw, -(CG_PILOT_HEAD + CG_PILOT_TWIST), CG_PILOT_HEAD + CG_PILOT_TWIST);
+  c->yaw += Clampf(yaw - c->yaw, -step, step);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
 
+  const CGameClientInfo *pilot = ent ? Cg_ClientInfo(ent) : Cg_PreviewPilot();
+  const bool cockpit = aircraft->effects & EF_SELF;
+
+  const int32_t number = ent ? ent->current.number : 0;
+  CGameCrewman *crew = ent ? crewmen[number] : previewCrew;
+  const bool wreck = ent && (ent->current.effects & EF_CORPSE);
+
+  Vec3 enemies[MAX_CLIENTS];
+  const int32_t numEnemies = (ent && !wreck && a->numMounts) ? Cg_CrewEnemies(ent, aircraft, enemies) : 0;
+
   for (int32_t i = 0; i < a->numSeats; i++) {
+    CGameCrewman *c = &crew[i];
+    const uint32_t phase = (uint32_t) (number * 977 + i * 613);
+
     if (i == 0) {
-      if (pilot && !cockpit) {
-        Cg_AddSeated(view, aircraft, &a->seats[i], pilot);
+      if (!cockpit) {
+        if (wreck) {
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f, 0.f, 0.f);
+        } else if (ent) {
+          // the pilot's sequences are the server's, as any player's, but they look where they look
+          Cg_AnimatePilot(c, ent);
+          const float head = Clampf(c->yaw, -CG_PILOT_HEAD, CG_PILOT_HEAD);
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, c->yaw - head, head,
+                       c->pitch);
+        } else {
+          Cg_SetCrewAnimation(&c->torso, ANIM_TORSO_STAND1, phase);
+          Cg_SetCrewAnimation(&c->legs, ANIM_LEGS_IDLECR, phase);
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &c->torso, &c->legs, 0.f, 0.f, 0.f);
+        }
       }
     } else {
-      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo);
+      Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], mountElevation[number],
+                        enemies, numEnemies, phase);
+      Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw, 0.f,
+                   wreck ? 0.f : c->pitch);
     }
   }
 }
@@ -910,7 +1264,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
   cgi.AddEntity(view, &e);
 
   // its pilot is the player, as their skin dresses them, and the rest of its crew the default pilot
-  Cg_AddCrew(view, index, &e, Cg_PreviewPilot(), false);
+  Cg_AddCrew(view, index, &e, NULL);
 
   const CGameParts *parts = &aircraftMedia[index].parts;
   const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
@@ -1028,7 +1382,12 @@ void Cg_ClearAircraft(void) {
 
   // and the respawn menu's pilot, whose media were the last level's
   memset(&previewInfo, 0, sizeof(previewInfo));
-  *previewSkin = '\0';
+  *previewString = '\0';
+
+  // and the crews and their guns, by the last level's entity numbers and its clock, which starts again at 0
+  memset(crewmen, 0, sizeof(crewmen));
+  memset(previewCrew, 0, sizeof(previewCrew));
+  memset(mountFired, 0, sizeof(mountFired));
 }
 
 /**

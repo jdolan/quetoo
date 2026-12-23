@@ -22,7 +22,9 @@
 /**
  * @file voxel.glsl
  * @brief Provides voxel lookup helpers for lighting, caustics, and occlusion.
- * @remarks Include after uniforms.glsl and material.glsl; define BINDING_STORAGE_VOXEL_LIGHT_INDICES to declare clustered-light buffers.
+ * @remarks Include after uniforms.glsl, and after the samplers it reads are declared: textureVoxelOcclusion, and
+ * textureVoxelCaustics if BINDING_SAMPLER_VOXEL_CAUSTICS is defined. Define BINDING_STORAGE_VOXEL_LIGHT_INDICES to declare
+ * the clustered-light buffers.
  */
 
 #if defined(BINDING_STORAGE_VOXEL_LIGHT_INDICES)
@@ -99,6 +101,7 @@ vec3 voxelHeatTint(in vec3 position, in vec3 diffuse) {
 }
 #endif
 
+#if defined(BINDING_SAMPLER_VOXEL_CAUSTICS)
 /**
  * @brief Samples the voxel caustics vector.
  */
@@ -106,6 +109,7 @@ vec3 voxelCaustics(in vec3 texcoord) {
   vec3 encoded = texture(textureVoxelCaustics, texcoord).rgb;
   return ((encoded * 2.0) - 1.0) * caustics;
 }
+#endif
 
 /**
  * @brief Samples voxel occlusion.

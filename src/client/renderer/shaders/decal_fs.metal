@@ -166,23 +166,101 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-int3 decalVoxelXyz(thread const float3& position, constant uniformsBlock& _62)
+float3 voxelUvw(thread const float3& position, constant uniformsBlock& _99)
 {
-    float3 pos = position - _62.voxels.mins.xyz;
-    int3 voxel = int3(floor(pos / float3(32.0)));
-    return clamp(voxel, int3(0), int3(_62.voxels.size.xyz) - int3(1));
+    return (position - _99.voxels.mins.xyz) / (_99.voxels.maxs.xyz - _99.voxels.mins.xyz);
 }
 
 static inline __attribute__((always_inline))
-float3 lightColor(thread const Light& l, constant uniformsBlock& _62)
+float voxelExposure(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
 {
-    float3 color = (l.color.xyz * l.color.w) * _62.modulate;
-    float luma = dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
-    return mix(float3(luma), color, float3(_62.saturation));
+    return fast::max(0.25, textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord).y);
 }
 
 static inline __attribute__((always_inline))
-float3 decalLight(thread const Light& light, thread const float3& normal, constant uniformsBlock& _62, thread float3& inModelPosition)
+float voxelOcclusion(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
+{
+    return textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord).x;
+}
+
+static inline __attribute__((always_inline))
+float3 toLinear(thread const float3& color)
+{
+    return powr(fast::max(color, float3(0.0)), float3(2.2000000476837158203125));
+}
+
+static inline __attribute__((always_inline))
+float3 lightColor(thread const float4& light, constant uniformsBlock& _99)
+{
+    float3 color = (light.xyz * light.w) * _99.modulate;
+    return mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_99.saturation));
+}
+
+static inline __attribute__((always_inline))
+float3 directionalLightColor(thread const int& i, constant uniformsBlock& _99)
+{
+    float4 param = _99.directionalLights[i].color;
+    float3 param_1 = lightColor(param, _99);
+    return toLinear(param_1);
+}
+
+static inline __attribute__((always_inline))
+float3 groundLight(constant uniformsBlock& _99)
+{
+    float3 light = float3(0.0);
+    for (int i = 0; i < _99.numDirectionalLights; i++)
+    {
+        int param = i;
+        light += (directionalLightColor(param, _99) * fast::max(_99.directionalLights[i].direction.z, 0.0));
+    }
+    return light * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375);
+}
+
+static inline __attribute__((always_inline))
+float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _99, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
+{
+    float above = 0.5 + (0.5 * up);
+    float3 param = voxel;
+    float3 param_1 = voxel;
+    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _99.ambientOcclusion));
+    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_99.ambient)) * scale;
+    float3 skyLight = toLinear(param_2);
+    float3 param_3 = float3(scale);
+    float3 ground = groundLight(_99) * toLinear(param_3);
+    return (skyLight * mix(0.5, 1.0, above)) + (ground * (1.0 - above));
+}
+
+static inline __attribute__((always_inline))
+int3 voxelXyz(thread const float3& position, constant uniformsBlock& _99)
+{
+    float3 pos = position - _99.voxels.mins.xyz;
+    int3 voxel = int3(floor((pos / float3(32.0)) + float3(0.001000000047497451305389404296875)));
+    return clamp(voxel, int3(0), int3(_99.voxels.size.xyz) - int3(1));
+}
+
+static inline __attribute__((always_inline))
+int2 voxelLightData(thread const int3& voxel, constant uniformsBlock& _99, const device voxelLightDataBlock& _169)
+{
+    int index = (((voxel.z * int(_99.voxels.size.y)) + voxel.y) * int(_99.voxels.size.x)) + voxel.x;
+    return int2(_169.voxelLightDataElements[(index * 2) + 0], _169.voxelLightDataElements[(index * 2) + 1]);
+}
+
+static inline __attribute__((always_inline))
+int voxelLightIndex(thread const int& index, const device voxelLightIndicesBlock& _188)
+{
+    return _188.voxelLightIndices[index];
+}
+
+static inline __attribute__((always_inline))
+float3 linearLightColor(thread const Light& l, thread const float& atten, constant uniformsBlock& _99)
+{
+    float4 param = l.color;
+    float3 param_1 = lightColor(param, _99) * atten;
+    return toLinear(param_1);
+}
+
+static inline __attribute__((always_inline))
+float3 decalLight(thread const Light& light, thread const float3& normal, constant uniformsBlock& _99, thread float3& inModelPosition)
 {
     float3 dir = light.origin.xyz - inModelPosition;
     float dist = length(dir);
@@ -194,7 +272,8 @@ float3 decalLight(thread const Light& light, thread const float3& normal, consta
     }
     float lambert = fast::max(0.0, dot(normal, dir / float3(dist)));
     Light param = light;
-    return (lightColor(param, _62) * atten) * lambert;
+    float param_1 = atten;
+    return linearLightColor(param, param_1, _99) * lambert;
 }
 
 static inline __attribute__((always_inline))
@@ -203,55 +282,66 @@ bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread cons
     return (mask[j >> 7][(j >> 5) & 3] & (1u << uint(j & 31))) != 0u;
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _62 [[buffer(0)]], constant decalLocalsBlock& _300 [[buffer(1)]], const device bspLightsBlock& _263 [[buffer(2)]], const device dynamicLightsBlock& _293 [[buffer(3)]], const device voxelLightDataBlock& _224 [[buffer(4)]], const device voxelLightIndicesBlock& _252 [[buffer(5)]], texture2d<float> textureDiffusemap [[texture(0)]], sampler textureDiffusemapSmplr [[sampler(0)]])
+static inline __attribute__((always_inline))
+float3 toGamma(thread const float3& color)
+{
+    return powr(fast::max(color, float3(0.0)), float3(0.4545454680919647216796875));
+}
+
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _99 [[buffer(0)]], constant decalLocalsBlock& _513 [[buffer(1)]], const device bspLightsBlock& _471 [[buffer(2)]], const device dynamicLightsBlock& _506 [[buffer(3)]], const device voxelLightDataBlock& _169 [[buffer(4)]], const device voxelLightIndicesBlock& _188 [[buffer(5)]], texture2d<float> textureDiffusemap [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], sampler textureDiffusemapSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]])
 {
     main0_out out = {};
     float4 diffuse = textureDiffusemap.sample(textureDiffusemapSmplr, in.inTexcoord);
     float3 normal = fast::normalize(in.inModelNormal);
-    float3 light = float3(_62.ambient);
     float3 param = in.inModelPosition;
-    int3 voxel = decalVoxelXyz(param, _62);
-    int voxelIndex = (((voxel.z * int(_62.voxels.size.y)) + voxel.y) * int(_62.voxels.size.x)) + voxel.x;
-    int2 data = int2(_224.voxelLightDataElements[(voxelIndex * 2) + 0], _224.voxelLightDataElements[(voxelIndex * 2) + 1]);
-    Light param_1;
+    float3 param_1 = textureSky.sample(textureSkySmplr, normal, level(6.0)).xyz;
+    float param_2 = normal.z;
+    float3 param_3 = voxelUvw(param, _99);
+    float3 light = hemisphereAmbient(param_1, param_2, param_3, _99, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
+    float3 param_4 = in.inModelPosition;
+    int3 param_5 = voxelXyz(param_4, _99);
+    int2 data = voxelLightData(param_5, _99, _169);
+    Light param_7;
     for (int i = 0; i < data.y; i++)
     {
-        int index = _252.voxelLightIndices[data.x + i];
-        param_1.origin = _263.bspLights[index].origin;
-        param_1.color = _263.bspLights[index].color;
-        param_1.tile = _263.bspLights[index].tile;
-        float3 param_2 = normal;
-        light += decalLight(param_1, param_2, _62, in.inModelPosition);
+        int param_6 = data.x + i;
+        int _477 = voxelLightIndex(param_6, _188);
+        param_7.origin = _471.bspLights[_477].origin;
+        param_7.color = _471.bspLights[_477].color;
+        param_7.tile = _471.bspLights[_477].tile;
+        float3 param_8 = normal;
+        light += decalLight(param_7, param_8, _99, in.inModelPosition);
     }
-    spvUnsafeArray<uint4, 4> param_3;
-    Light param_5;
-    for (int j = 0; j < _293.numDynamicLights; j++)
+    spvUnsafeArray<uint4, 4> param_9;
+    Light param_11;
+    for (int j = 0; j < _506.numDynamicLights; j++)
     {
-        param_3[0] = _300.activeDynamicLights[0];
-        param_3[1] = _300.activeDynamicLights[1];
-        param_3[2] = _300.activeDynamicLights[2];
-        param_3[3] = _300.activeDynamicLights[3];
-        int param_4 = j;
-        if (dynamicLightActive(param_3, param_4))
+        param_9[0] = _513.activeDynamicLights[0];
+        param_9[1] = _513.activeDynamicLights[1];
+        param_9[2] = _513.activeDynamicLights[2];
+        param_9[3] = _513.activeDynamicLights[3];
+        int param_10 = j;
+        if (dynamicLightActive(param_9, param_10))
         {
-            param_5.origin = _293.dynamicLights[j].origin;
-            param_5.color = _293.dynamicLights[j].color;
-            param_5.tile = _293.dynamicLights[j].tile;
-            float3 param_6 = normal;
-            light += decalLight(param_5, param_6, _62, in.inModelPosition);
+            param_11.origin = _506.dynamicLights[j].origin;
+            param_11.color = _506.dynamicLights[j].color;
+            param_11.tile = _506.dynamicLights[j].tile;
+            float3 param_12 = normal;
+            light += decalLight(param_11, param_12, _99, in.inModelPosition);
         }
     }
     out.outColor = diffuse * in.inColor;
-    float4 _344 = out.outColor;
-    float3 _346 = _344.xyz * light;
-    out.outColor.x = _346.x;
-    out.outColor.y = _346.y;
-    out.outColor.z = _346.z;
-    float4 _354 = out.outColor;
-    float3 _364 = mix(_354.xyz, _62.fogColor.xyz, float3(in.inFog));
-    out.outColor.x = _364.x;
-    out.outColor.y = _364.y;
-    out.outColor.z = _364.z;
+    float3 param_13 = light;
+    float4 _559 = out.outColor;
+    float3 _561 = _559.xyz * toGamma(param_13);
+    out.outColor.x = _561.x;
+    out.outColor.y = _561.y;
+    out.outColor.z = _561.z;
+    float4 _569 = out.outColor;
+    float3 _579 = mix(_569.xyz, _99.fogColor.xyz, float3(in.inFog));
+    out.outColor.x = _579.x;
+    out.outColor.y = _579.y;
+    out.outColor.z = _579.z;
     out.outColor.w *= (1.0 - in.inHorizon);
     return out;
 }

@@ -32,6 +32,7 @@ SDL_Size R_FramebufferSize(SDL_Size size);
  * @brief Creates a framebuffer from @p info using the renderer's scaled size and scene sample count.
  */
 Framebuffer *R_CreateFramebuffer(const GPU_FramebufferCreateInfo *info);
+Framebuffer *R_ResizeFramebuffer(Framebuffer *framebuffer, const GPU_FramebufferCreateInfo *info);
 void R_DestroyFramebuffer(Framebuffer *framebuffer);
 
 #if defined(__R_LOCAL_H__)

@@ -22,9 +22,9 @@ import sys
 
 import numpy as np
 
-from toolcommon import open_image
+from toolcommon import load_gray, load_rgb
 
-from .terrainmap import PRESETS, WORK, TerrainMapError, chaikin, load_heights, resample, slopes
+from .terrainmap import PRESETS, WORK, TerrainMapError, chaikin, resample, slopes
 
 # what the ground costs a road, besides its slope, as `terrainfu map` reckons it: a river and a wood; and the going
 # along an existing road, a little easier than level fields, so that a new road runs on along an old one where it
@@ -183,8 +183,8 @@ def run(args) -> int:
       roads.append(list(zip(v[0::2], v[1::2])))
     if not roads and not args.village:
       raise RoadsError("nothing to lay: give a --road or a --village")
-    heights = load_heights(args.heightmap)
-    terrain = np.asarray(open_image(args.terrain, RoadsError, "terrain map").convert("RGB"), dtype=np.float64) / 255.0
+    heights = load_gray(args.heightmap, RoadsError, "heightmap")
+    terrain = load_rgb(args.terrain, RoadsError, "terrain map")
     out, lengths = lay(heights, terrain, args.size, args.z_range, roads, args.village, PRESETS[args.preset])
     Image.fromarray(np.round(out * 255).astype(np.uint8), "RGB").save(args.output, optimize=True)
   except (TerrainMapError, OSError) as e:

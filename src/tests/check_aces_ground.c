@@ -25,7 +25,7 @@
  * @file
  * @brief Ground handling tests of the aces aircraft: starting on the field, the take-off roll, its
  * swing and the ground loop, landing and the rollout, rolling ground and slopes, and a wingtip that
- * strikes the ground or a wall.
+ * strikes the ground or a wall, and water.
  */
 
 /**
@@ -201,31 +201,6 @@ static CollisionTrace Test_TraceTurf(const Vec3 start, const Vec3 end, const Box
 }
 
 /**
- * @return The height above the turf of the lowest of the aircraft's wheels and its tail skid.
- */
-static float Test_GearHeight(const Test_Flight *t) {
-
-  const PMoveAircraft *a = t->aircraft;
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(t->pm.s.viewAngles, &forward, &right, &up);
-
-  const Vec3 contacts[] = {
-    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
-    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
-    a->skid,
-  };
-
-  float height = FLT_MAX;
-  for (size_t i = 0; i < lengthof(contacts); i++) {
-    const Vec3 offset = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, contacts[i].x), -contacts[i].y, right), contacts[i].z, up);
-    height = Minf(height, t->pm.s.origin.z + offset.z);
-  }
-
-  return height;
-}
-
-/**
  * @brief Each aircraft, standing on turf that a trace stops a centimetre short of, as on cappy, and
  * rolling across it at 5 m/s, its tail down, holds its height: its gear does not sink into that
  * centimetre by its weight a move at a time, until it starts a move in the turf and is lifted the
@@ -264,8 +239,8 @@ START_TEST(check_Aces_StandsSteady) {
       Test_StepFor(&t, j < 3 * 1000 / TEST_MSEC ? TEST_MSEC : msecs[j % lengthof(msecs)]);
 
       if (j >= 2 * 1000 / TEST_MSEC) {
-        lowest = Minf(lowest, Test_GearHeight(&t));
-        highest = Maxf(highest, Test_GearHeight(&t));
+        lowest = Minf(lowest, Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles));
+        highest = Maxf(highest, Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles));
       }
     }
 
@@ -590,6 +565,55 @@ START_TEST(check_Aces_TakeOffCentred) {
 } END_TEST
 
 /**
+ * @brief Traces a box through a ground that `solid` describes: the box is in it, and where, if so, its surface
+ * lies, by its normal. A trace steps along the segment 64 times, bisects the step that enters the ground, and
+ * stops where it was last clear; it starts solid within the ground.
+ */
+static CollisionTrace Test_TraceSolid(const Vec3 start, const Vec3 end, const Box3 bounds,
+                                      bool (*solid)(const Vec3 point, const Box3 bounds, Vec3 *normal)) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+  Vec3 normal;
+
+  if (solid(start, bounds, &normal)) {
+    trace.startSolid = true;
+    trace.allSolid = solid(end, bounds, &normal);
+    if (trace.allSolid) {
+      trace.fraction = 0.f;
+      trace.end = start;
+      trace.plane.normal = Vec3_Up();
+    }
+    return trace;
+  }
+
+  float clear = 0.f;
+  for (int32_t i = 1; i <= 64; i++) {
+    if (solid(Vec3_Mix(start, end, i / 64.f), bounds, &normal)) {
+
+      float hit = i / 64.f;
+      for (int32_t j = 0; j < 16; j++) {
+        const float mid = .5f * (clear + hit);
+        if (solid(Vec3_Mix(start, end, mid), bounds, &normal)) {
+          hit = mid;
+        } else {
+          clear = mid;
+        }
+      }
+
+      solid(Vec3_Mix(start, end, hit), bounds, &normal);
+
+      trace.fraction = clear;
+      trace.end = Vec3_Mix(start, end, clear);
+      trace.plane.normal = normal;
+      return trace;
+    }
+    clear = i / 64.f;
+  }
+
+  return trace;
+}
+
+/**
  * @brief The ground at z = 0 as far as the edge, at x = 100, and beyond it a slope that falls away at
  * the given tangent, or a cliff if it is steep.
  */
@@ -599,44 +623,13 @@ static float Test_EdgeHeight(float x) {
   return x < 100.f ? 0.f : -(x - 100.f) * testEdgeSlope;
 }
 
+static bool Test_EdgeSolid(const Vec3 point, const Box3 bounds, Vec3 *normal) {
+  *normal = Vec3_Normalize(MakeVec3(point.x < 100.f ? 0.f : testEdgeSlope, 0.f, 1.f));
+  return point.z + bounds.mins.z < Test_EdgeHeight(point.x) - .001f;
+}
+
 static CollisionTrace Test_TraceEdge(const Vec3 start, const Vec3 end, const Box3 bounds) {
-
-  CollisionTrace trace = { .fraction = 1.f, .end = end };
-
-  if (start.z + bounds.mins.z < Test_EdgeHeight(start.x) - .001f) {
-    trace.startSolid = true;
-    trace.allSolid = end.z + bounds.mins.z < Test_EdgeHeight(end.x) - .001f;
-    trace.fraction = 0.f;
-    trace.end = start;
-    trace.plane.normal = Vec3_Up();
-    return trace;
-  }
-
-  float clear = 0.f;
-  for (int32_t i = 1; i <= 64; i++) {
-    const Vec3 point = Vec3_Mix(start, end, i / 64.f);
-    if (point.z + bounds.mins.z < Test_EdgeHeight(point.x) - .001f) {
-
-      float hit = i / 64.f;
-      for (int32_t j = 0; j < 12; j++) {
-        const float mid = .5f * (clear + hit);
-        const Vec3 p = Vec3_Mix(start, end, mid);
-        if (p.z + bounds.mins.z < Test_EdgeHeight(p.x) - .001f) {
-          hit = mid;
-        } else {
-          clear = mid;
-        }
-      }
-
-      trace.fraction = clear;
-      trace.end = Vec3_Mix(start, end, clear);
-      trace.plane.normal = Vec3_Normalize(MakeVec3(trace.end.x < 100.f ? 0.f : testEdgeSlope, 0.f, 1.f));
-      return trace;
-    }
-    clear = i / 64.f;
-  }
-
-  return trace;
+  return Test_TraceSolid(start, end, bounds, Test_EdgeSolid);
 }
 
 /**
@@ -754,46 +747,7 @@ static bool Test_SeamSolid(const Vec3 point, const Box3 bounds, Vec3 *normal) {
 }
 
 static CollisionTrace Test_TraceSeams(const Vec3 start, const Vec3 end, const Box3 bounds) {
-
-  CollisionTrace trace = { .fraction = 1.f, .end = end };
-  Vec3 normal;
-
-  if (Test_SeamSolid(start, bounds, &normal)) {
-    trace.startSolid = true;
-    trace.allSolid = Test_SeamSolid(end, bounds, &normal);
-    if (trace.allSolid) {
-      trace.fraction = 0.f;
-      trace.end = start;
-      trace.plane.normal = Vec3_Up();
-    }
-    return trace;
-  }
-
-  float clear = 0.f;
-  for (int32_t i = 1; i <= 64; i++) {
-    if (Test_SeamSolid(Vec3_Mix(start, end, i / 64.f), bounds, &normal)) {
-
-      float hit = i / 64.f;
-      for (int32_t j = 0; j < 16; j++) {
-        const float mid = .5f * (clear + hit);
-        if (Test_SeamSolid(Vec3_Mix(start, end, mid), bounds, &normal)) {
-          hit = mid;
-        } else {
-          clear = mid;
-        }
-      }
-
-      Test_SeamSolid(Vec3_Mix(start, end, hit), bounds, &normal);
-
-      trace.fraction = clear;
-      trace.end = Vec3_Mix(start, end, clear);
-      trace.plane.normal = normal;
-      return trace;
-    }
-    clear = i / 64.f;
-  }
-
-  return trace;
+  return Test_TraceSolid(start, end, bounds, Test_SeamSolid);
 }
 
 /**
@@ -1152,7 +1106,9 @@ static float Test_StickTailUp(const Test_Flight *t) {
 /**
  * @brief The stick held fully forward through the take-off roll takes each aircraft's nose down past
  * level, until its propeller's blades, or a pusher's nose, meet the ground, and it is wrecked before it
- * flies; raising the tail with the stick a third forward, and then centring it, it flies off whole.
+ * flies; raising the tail with the stick a third forward, and then centring it, it flies off whole,
+ * its wing's chord never below level: a wing rigged at an incidence to the fuselage lets the fuselage
+ * ride that much flatter.
  */
 START_TEST(check_Aces_NoseOver) {
 
@@ -1171,7 +1127,7 @@ START_TEST(check_Aces_NoseOver) {
 
     ck_assert(!Test_TakeOffRoll(i, Test_StickTailUp, &flew, &raised));
     ck_assert(flew);
-    ck_assert_float_gt(raised, 0.f);
+    ck_assert_float_gt(raised + Pm_Aircraft(i)->incidence, 0.f);
   }
 } END_TEST
 
@@ -1228,7 +1184,9 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
  * @brief Each aircraft set down in a three-point landing, at its stalling speed with the stick back,
  * or in a careful wheel landing, a little faster with its nose a little up, the stick eased forward to
  * hold its tail up and back as it slows, rolls to a stop whole; set down nose low and fast, the stick
- * held forward, it goes over onto its propeller, or its nose.
+ * held forward, it goes over onto its propeller, or its nose. Its nose is measured along its wing's
+ * chord, which the stick sets, and which a wing rigged at an incidence holds that much above the
+ * fuselage.
  */
 START_TEST(check_Aces_LandingRolls) {
 
@@ -1241,11 +1199,11 @@ START_TEST(check_Aces_LandingRolls) {
 
     ck_assert_msg(!Test_SetDown(i, 1.2f * a->stallSpeed, .6f, 2.f, 0.f, -.25f, .7f, .6f, &lowest),
                   "%s crashes in a wheel landing", a->name);
-    ck_assert_float_gt(lowest, -3.f);
+    ck_assert_float_gt(lowest + a->incidence, -3.f);
 
     ck_assert_msg(Test_SetDown(i, 1.4f * a->stallSpeed, 1.f, -2.f, -.3f, -1.f, 0.f, -1.f, &lowest),
                   "%s does not nose over, set down nose low with the stick forward", a->name);
-    ck_assert_float_lt(lowest, -5.f);
+    ck_assert_float_lt(lowest + a->incidence, -5.f);
   }
 } END_TEST
 
@@ -1342,7 +1300,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
       ck_assert_float_lt(Test_Speed(&t), .5f);
       ck_assert_float_lt(moved, .5f);
       ck_assert_float_eq_tol(pitch, t.aircraft->groundPitch, 1.f);
-      ck_assert_float_lt(fabsf(Test_GearHeight(&t)), .05f);
+      ck_assert_float_lt(fabsf(Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles)), .05f);
 
       const float speed = .5f * Pm_Aircraft(i)->stallSpeed;
 
@@ -1354,7 +1312,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
       }
 
       // its nose no higher than the new one's three-point attitude, as the game sets it
-      const float gear = Test_GearHeight(&t);
+      const float gear = Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles);
       Test_Swap(&t, into[k]);
 
       Vec3 nose;
@@ -1363,7 +1321,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
         t.pm.s.viewAngles.x = -t.aircraft->groundPitch;
       }
 
-      t.pm.s.origin.z += gear - Test_GearHeight(&t);
+      t.pm.s.origin.z += gear - Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles);
 
       for (int32_t j = 0; j < 500 / TEST_MSEC; j++) {
         Test_Step(&t);
@@ -1542,6 +1500,79 @@ START_TEST(check_Aces_WingtipStrike) {
 } END_TEST
 
 /**
+ * @return How far below its middle the lowest of the aircraft reaches, wings level and its nose level:
+ * its wheels, its tail skid, an extremity, or a propeller's blades.
+ */
+static float Test_Lowest(const PMoveAircraft *a) {
+
+  float lowest = Minf(a->wheels.z, a->skid.z);
+
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    lowest = Minf(lowest, a->extremities[i].z);
+  }
+
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    lowest = Minf(lowest, a->propellers[i].hub.z - a->propellers[i].radius);
+  }
+
+  return lowest;
+}
+
+/**
+ * @brief Each aircraft that meets water is wrecked, however slowly it meets it, and struck at the
+ * velocity it met it at, as by the ground: skimming it a metre clear, it flies on; its wheels in it,
+ * or banked steeply into it, or standing in a flooded field, it is wrecked at once.
+ */
+START_TEST(check_Aces_Water) {
+
+  const float altitude = 100.f;
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const float speed = 1.5f * a->stallSpeed;
+
+    Test_Flight t;
+    Test_Launch(&t, i, speed, 0.f, altitude);
+    Test_Flood(altitude + Test_Lowest(a) - 1.f);
+
+    Test_Step(&t);
+    ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s skims the water", a->name);
+
+    Test_Launch(&t, i, speed, 0.f, altitude);
+    Test_Flood(altitude + a->wheels.z + .2f);
+
+    const Vec3 before = t.pm.s.velocity;
+    Test_Step(&t);
+
+    Vec3 struck;
+    ck_assert_msg(t.pm.s.flags & PMF_CRASHED, "%s puts its wheels in the water", a->name);
+    ck_assert(Pm_Struck(&struck));
+    ck_assert(Vec3_Equal(struck, before));
+    ck_assert(Vec3_Equal(t.pm.s.velocity, Vec3_Zero()));
+
+    // banked as the wingtip strike is, the box clear of the water
+    Test_Launch(&t, i, a->maxSpeed, 0.f, altitude);
+    Test_Flood(altitude + a->bounds.mins.z - .5f);
+    t.pm.s.viewAngles.z = 70.f;
+
+    Test_Step(&t);
+    ck_assert_msg(t.pm.s.flags & PMF_CRASHED, "%s banks into the water", a->name);
+
+    // standing on a field, it stands, until the field is flooded
+    Test_Ground(&t, i, 0.f);
+    t.controls.throttle = 0.f;
+
+    Test_Step(&t);
+    ck_assert(!(t.pm.s.flags & PMF_CRASHED));
+
+    Test_Flood(.2f);
+
+    Test_Step(&t);
+    ck_assert_msg(t.pm.s.flags & PMF_CRASHED, "%s stands in a flooded field", a->name);
+  }
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddGroundTests(TCase *tcase) {
@@ -1567,4 +1598,5 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
+  tcase_add_test(tcase, check_Aces_Water);
 }

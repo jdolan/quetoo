@@ -6,7 +6,6 @@ GAME_COMMON_DIR = $(top_srcdir)/src/game/common
 vpath %.c $(srcdir):$(CGAME_COMMON_DIR):$(GAME_DIR):$(GAME_COMMON_DIR)
 
 AM_CPPFLAGS = \
-	-DG_ACES \
 	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame \
 	-I$(CGAME_COMMON_DIR) \
@@ -71,12 +70,16 @@ cguiplaydir = \
 cguiplay_DATA = \
 	ui/play/AcesCampaignViewController.css \
 	ui/play/AcesCreateServerViewController.css \
-	ui/play/AcesCreateServerViewController.json
+	ui/play/AcesCreateServerViewController.json \
+	ui/play/AcesSortieViewController.css \
+	ui/play/AcesSortieViewController.json
 
 cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
 
 cguirespawn_DATA = \
+	ui/respawn/AircraftViewerViewController.css \
+	ui/respawn/AircraftViewerViewController.json \
 	ui/respawn/RespawnViewController.css \
 	ui/respawn/RespawnViewController.json
 
@@ -120,9 +123,11 @@ cgame_la_SOURCES = \
 	cg_aces_goggles.h \
 	cg_aces_names.c \
 	cg_aces_names.h \
-	cg_aces_scatter.c \
-	cg_aces_scatter.h \
-	cg_aces_scenery.c \
+	cg_aces_menu.c \
+	cg_aces_menu.h \
+	cg_aces_placement.c \
+	cg_aces_placement.h \
+	cg_aces_wind.c \
 	cg_aces_team.c \
 	cg_aces_turf.c \
 	cg_aces_turf.h \
@@ -152,8 +157,6 @@ cgame_la_SOURCES = \
 	cg_media.c \
 	cg_module.c \
 	cg_parts.c \
-	cg_muzzle_flash.c \
-	cg_nav.c \
 	cg_portal.c \
 	cg_practice.c \
 	cg_predict.c \
@@ -164,7 +167,6 @@ cgame_la_SOURCES = \
 	cg_ui.c \
 	cg_view.c \
 	cg_vote.c \
-	cg_weapon.c \
 	cg_weather.c \
 	ui/BindTextView.c \
 	ui/CvarToggleSwitch.c \
@@ -176,16 +178,12 @@ cgame_la_SOURCES = \
 	ui/ImageQueue.c \
 	ui/MapshotThumbnailView.c \
 	ui/controls/CommunicationCaptureViewController.c \
-	ui/controls/ControlsViewController.c \
 	ui/controls/FlightControlsViewController.c \
 	ui/controls/FlightControlsViewController.h \
-	ui/controls/CrosshairHudViewController.c \
-	ui/controls/CrosshairPreviewView.c \
 	ui/controls/HeadTrackingAxisView.c \
 	ui/controls/HeadTrackingViewController.c \
 	ui/controls/JoystickAxisView.c \
 	ui/controls/JoystickViewController.c \
-	ui/controls/MovementCombatViewController.c \
 	ui/editor/EditorViewController.c \
 	ui/editor/EntityView.c \
 	ui/editor/EntityViewController.c \
@@ -207,30 +205,23 @@ cgame_la_SOURCES = \
 	ui/hud/ConsoleText.c \
 	ui/hud/ChaseView.c \
 	ui/hud/CounterView.c \
-	ui/hud/CrosshairView.c \
 	ui/hud/DemoControlsView.c \
 	ui/hud/DiagnosticsView.c \
 	ui/hud/FpsView.c \
 	ui/hud/HudViewController.c \
 	ui/hud/IntermissionView.c \
-	ui/hud/ItemTimerView.c \
 	ui/hud/NotifyView.c \
 	ui/hud/OverlayText.c \
-	ui/hud/PickupView.c \
 	ui/hud/PingView.c \
-	ui/hud/PowerupView.c \
 	ui/hud/RespawnTimerView.c \
 	ui/hud/ScoreView.c \
 	ui/hud/ScoreboardView.c \
 	ui/hud/SpectatorView.c \
-	ui/hud/StatView.c \
 	ui/hud/TargetNameView.c \
-	ui/hud/TeamBannerView.c \
 	ui/hud/TeamScoreView.c \
 	ui/hud/TimeView.c \
 	ui/hud/VoiceView.c \
 	ui/hud/VoteView.c \
-	ui/hud/WeaponBarView.c \
 	ui/hud/AcesScoreboardView.c \
 	ui/hud/AcesScoreboardView.h \
 	ui/hud/AcesTargetNameView.c \
@@ -273,6 +264,8 @@ cgame_la_SOURCES = \
 	ui/play/AcesCampaignViewController.h \
 	ui/play/AcesCreateServerViewController.c \
 	ui/play/AcesCreateServerViewController.h \
+	ui/play/AcesSortieViewController.c \
+	ui/play/AcesSortieViewController.h \
 	ui/play/AcesFlyViewController.c \
 	ui/play/AcesFlyViewController.h \
 	ui/play/AcesJoinViewController.c \
@@ -283,12 +276,10 @@ cgame_la_SOURCES = \
 	ui/play/AcesPilotViewController.h \
 	ui/play/AiCollectionItemView.c \
 	ui/play/AiCollectionView.c \
-	ui/play/CreateServerViewController.c \
 	ui/play/JoinServerViewController.c \
 	ui/play/MapList.c \
 	ui/play/MapListCollectionItemView.c \
 	ui/play/MapListCollectionView.c \
-	ui/play/PlayViewController.c \
 	ui/play/PlayerModelView.c \
 	ui/play/PlayerSetupViewController.c \
 	ui/play/PracticeViewController.c \
@@ -297,13 +288,12 @@ cgame_la_SOURCES = \
 	ui/settings/AcesSettingsViewController.c \
 	ui/settings/AcesSettingsViewController.h \
 	ui/settings/SettingsViewController.c \
-	ui/teams/TeamPlayerView.c \
-	ui/teams/TeamView.c \
 	ui/respawn/AircraftModelView.c \
 	ui/respawn/AircraftModelView.h \
+	ui/respawn/AircraftViewerViewController.c \
+	ui/respawn/AircraftViewerViewController.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
-	ui/teams/TeamsViewController.c \
 	ui/vote/VoteViewController.c
 
 cgame_la_LDFLAGS = \

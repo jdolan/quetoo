@@ -85,7 +85,16 @@ void Cl_RequestNextDownload(void) {
     // the scenario, whose entities we overlay on the map's, as the server does
     char path[MAX_QPATH];
     if (Cm_ScenarioPath(cl.configStrings[CS_BSP], cl.configStrings[CS_SCENARIO], path, sizeof(path))) {
-      Cl_CheckOrDownloadFile(path);
+
+      // one that we have, but that is not the server's, is downloaded again: operators improve their scenarios
+      // as they run, and a player should not be turned away for having the last version
+      const char *expected = cl.configStrings[CS_SCENARIO_HASH];
+
+      char hash[MAX_QPATH];
+      const bool stale = *expected && Fs_Exists(path) && Manifest_HashFile(path, hash, sizeof(hash)) &&
+        Str_Compare(hash, expected);
+
+      Cl_DownloadFile(path, stale);
     }
   }
 
@@ -314,4 +323,18 @@ void Cl_LoadMedia(void) {
   S_EndLoading();
 
   Ui_UpdateBindings();
+}
+
+/**
+ * @brief Loads all media again for the game in progress, which a renderer or sound restart has dropped.
+ * @details The game goes on from the frame that the client holds. It can't wait for another to become active, as a
+ * new connection does, because a paused server sends none.
+ */
+void Cl_ReloadMedia(void) {
+
+  Cl_LoadMedia();
+
+  cls.state = CL_ACTIVE;
+
+  Cl_SetKeyDest(KEY_GAME);
 }

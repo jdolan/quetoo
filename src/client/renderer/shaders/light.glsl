@@ -234,19 +234,16 @@ vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in CommonFragment f) {
 #endif
 
 /**
- * @brief Computes ambient lighting from the sky cubemap and voxel data.
+ * @brief Computes ambient lighting, linear, from the sky cubemap, the ground and voxel data.
  */
 vec3 ambientLight(in CommonVertex v) {
 
-  float occlusion = voxelOcclusion(v.voxel);
-  float exposure = voxelExposure(v.voxel);
-
-  vec3 sky = textureLod(textureSky, normalize(v.modelNormal), 6).rgb;
-  return pow(vec3(2.0) + sky, vec3(2.0)) * exposure * (1.0 - occlusion * ambientOcclusion) * ambient;
+  const vec3 normal = normalize(v.modelNormal);
+  return hemisphereAmbient(textureLod(textureSky, normal, 6).rgb, normal.z, v.voxel);
 }
 
 /**
- * @brief Computes unshadowed diffuse vertex lighting from one light.
+ * @brief Computes unshadowed diffuse vertex lighting from one light, linear.
  */
 vec3 vertexLight(in CommonVertex v, in Light light) {
 
@@ -262,7 +259,7 @@ vec3 vertexLight(in CommonVertex v, in Light light) {
   lightDir = normalize(lightDir);
   float lambert = dot(v.modelNormal, lightDir);
   lambert = bool(material.surface & (SURF_MASK_BLEND | SURF_LIQUID)) ? abs(lambert) : max(0.0, lambert);
-  return lightColor(light) * atten * lambert;
+  return linearLightColor(light, atten) * lambert;
 }
 
 /**
@@ -377,7 +374,7 @@ float parallaxSelfShadow(in vec3 lightDir, in CommonVertex v, in CommonFragment 
 #endif
 
 /**
- * @brief Accumulates diffuse, specular, and shadowing from one light.
+ * @brief Accumulates diffuse, specular, and shadowing from one light, linear.
  */
 void fragmentLight(in CommonVertex v, inout CommonFragment f, in Light light) {
 
@@ -402,7 +399,7 @@ void fragmentLight(in CommonVertex v, inout CommonFragment f, in Light light) {
     return;
   }
 
-  vec3 color = lightColor(light) * atten;
+  vec3 color = linearLightColor(light, atten);
 
   float shadow = sampleShadowAtlas(light, v, f, atten);
   if (shadow <= 0.0) {
@@ -540,28 +537,8 @@ float sampleDirectionalShadow(in int index, in CommonVertex v) {
 }
 #endif
 
-#if defined(BINDING_SAMPLER_CLOUD_SHADOWS)
 /**
- * @brief Samples the map of the clouds' shadows where the line from the point toward the light that
- * it was drawn along crosses the plane of their bases, once, and with no derivatives, as the lights
- * that read it may be skipped by their neighbors.
- * @param strength How much of their shadows the clouds cast in the light.
- * @return The fraction of the light that the clouds pass to the point: what the map holds, but the
- * more of it the higher the point is within them, and all of it above them.
- */
-float sampleCloudShadow(in vec3 position, in float strength) {
-
-  const vec2 plane = position.xy + cloudShadowProjection.xy * (cloudShadowProjection.z - position.z);
-  const float lit = textureLod(textureCloudShadows, (plane - cloudShadowMap.xy) * cloudShadowMap.zw, 0.0).r;
-
-  const float beneath = clamp(1.0 - (position.z - cloudShadowProjection.z) * cloudShadowProjection.w, 0.0, 1.0);
-
-  return mix(1.0, lit, strength * beneath);
-}
-#endif
-
-/**
- * @brief Accumulates diffuse, specular, and shadowing from the directional lights.
+ * @brief Accumulates diffuse, specular, and shadowing from the directional lights, linear.
  */
 void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
 
@@ -600,9 +577,7 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
     }
 #endif
 
-    // modulated and saturated as every other light is, by lightColor, but read in place
-    vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
-    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
+    const vec3 color = directionalLightColor(i);
 
     f.diffuse += color * lambert * shadow;
     f.specular += blinnPhong(color * shadow, dir, f);
@@ -610,7 +585,8 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
 }
 
 /**
- * @brief Samples the material's normal and specular maps for the fragment.
+ * @brief Samples the material's normal and specular maps for the fragment, its specular color
+ * decoded to linear.
  */
 void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 
@@ -621,6 +597,9 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
     f.normalSample = sampleMaterialNormal(f.parallax, mat3(v.tangent, v.bitangent, v.normal));
     f.specularSample = sampleMaterialSpecular(f.parallax);
   }
+
+  // the specular color reflects linear light
+  f.specularSample.rgb = toLinear(f.specularSample.rgb);
 }
 
 /**

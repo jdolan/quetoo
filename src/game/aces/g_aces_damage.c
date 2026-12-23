@@ -23,9 +23,9 @@
 
 /**
  * @file
- * @brief What harms an aircraft: another that it meets in the air, and the bullets, the blasts and
- * the fire that strike its parts, its pilot, its gunners, its engine, its control surfaces and its
- * airframe, which breaks up.
+ * @brief The damage model: what damages an aircraft and wounds its crew. That is another aircraft that it
+ * meets in the air, and the bullets, the blasts and the fire that strike its parts, its pilot, its
+ * gunners, its engine, its control surfaces and its airframe, which breaks up.
  */
 
 /**
@@ -60,11 +60,11 @@
 #define G_COLLISION_DEATH 100
 
 /**
- * @brief The harm, in points of damage, that a collision does an aircraft that it costs anything,
+ * @brief The points of damage that a collision does an aircraft that it costs anything,
  * which credits its death, however it comes, to the other: as much as the bullets that break an
  * airframe up do.
  */
-#define G_COLLISION_HARM (1.f / G_AIRFRAME_DAMAGE)
+#define G_COLLISION_DAMAGE (1.f / G_AIRFRAME_DAMAGE)
 
 /**
  * @brief The share of two colliding aircraft's relative momentum that passes between them as what is
@@ -110,14 +110,14 @@ static uint32_t touchTimes[MAX_CLIENTS][MAX_CLIENTS];
 static uint32_t balloonTouchTimes[MAX_CLIENTS][G_MAX_BALLOONS];
 
 /**
- * @brief Remembers the harm that the attacker did the client's aircraft, which credits its death,
+ * @brief Remembers the damage that the attacker did the client's aircraft, which credits its death,
  * however it comes, to whoever did it the most: none of their own, nor of a teammate's, nor any done
  * a god.
  */
-static void G_AircraftHarm(GameClient *cl, const GameClient *attacker, float damage, bool god) {
+static void G_AircraftDamage(GameClient *cl, const GameClient *attacker, float damage, bool god) {
 
   if (attacker && attacker != cl && !G_OnSameTeam(attacker, cl) && damage > 0.f && !god) {
-    gameAircraft[cl->ps.client].harm[attacker->ps.client] += damage;
+    gameAircraft[cl->ps.client].damage[attacker->ps.client] += damage;
   }
 }
 
@@ -358,8 +358,17 @@ static void G_CollisionImpulse(GameClient *a, GameClient *b, const Vec3 normal, 
 }
 
 /**
+ * @return What the aircraft loses, as `PMoveCollisionLoss`, met in its part by the other's at the speed:
+ * nothing, if it is a god's, which a collision damages no more than a bullet does. Only the ground spares no
+ * god (`G_ClientDidMove_Aces`).
+ */
+static int32_t G_CollisionLosses(const GameClient *cl, PMoveCollisionPart part, PMoveCollisionPart other, float speed) {
+  return (cl->entity->flags & FL_GOD_MODE) ? 0 : Pm_CollisionLosses(part, other, speed);
+}
+
+/**
  * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other.
- * The harm credits the other with its death, however it comes: a killed pilot's a moment later, a
+ * The damage credits the other with its death, however it comes: a killed pilot's a moment later, a
  * broken up aircraft's pilot's as it strikes the ground, and a deadstick landing's, if it fails.
  */
 static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses, const GameClient *other) {
@@ -371,8 +380,8 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
   GameClient *cl = b->cl;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
 
-  // a collision spares no god, as a crash does not, and so its harm counts
-  G_AircraftHarm(cl, other, G_COLLISION_HARM, false);
+  // a god loses nothing (G_CollisionLosses), so this aircraft is no god's, and its damage counts
+  G_AircraftDamage(cl, other, G_COLLISION_DAMAGE, false);
 
   int32_t structures = 0;
   if (losses & PM_LOSE_STRUCTURE) {
@@ -409,16 +418,21 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 /**
  * @brief Two aircraft meet, in the parts that the contacts tell, at the speed they close at, and each
  * pays for it as `Pm_CollisionLosses` tells: destroyed, they tangle, with a burst of flame where they
- * met, and fall together; otherwise each flies on, broken up or not, with debris where it was struck.
+ * met, and fall together; otherwise each flies on, broken up or not, with debris where it was struck. A
+ * god's aircraft loses nothing, and tears free of one it would have tangled with.
  */
 static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxes *b, const GameContact *ca,
                               const GameContact *cb, const Vec3 normal) {
 
   const float speed = Vec3_Distance(a->cl->entity->velocity, b->cl->entity->velocity);
 
-  const int32_t lossA = Pm_CollisionLosses(ca->part, cb->part, speed);
-  const int32_t lossB = Pm_CollisionLosses(cb->part, ca->part, speed);
-  const PMoveCollisionContact contact = Pm_CollisionContact(ca->part, cb->part, speed);
+  const int32_t lossA = G_CollisionLosses(a->cl, ca->part, cb->part, speed);
+  const int32_t lossB = G_CollisionLosses(b->cl, cb->part, ca->part, speed);
+
+  PMoveCollisionContact contact = Pm_CollisionContact(ca->part, cb->part, speed);
+  if (contact == PM_CONTACT_TANGLE && ((a->cl->entity->flags | b->cl->entity->flags) & FL_GOD_MODE)) {
+    contact = PM_CONTACT_TEAR;
+  }
 
   char namesA[64], namesB[64];
   G_CollisionLossNames(ca, lossA, namesA, sizeof(namesA));
@@ -603,7 +617,7 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
   }
 
   const float speed = Vec3_Length(a->cl->ps.pmState.velocity);
-  const int32_t losses = Pm_CollisionLosses(c.part, PM_PART_FUSELAGE, speed);
+  const int32_t losses = G_CollisionLosses(a->cl, c.part, PM_PART_FUSELAGE, speed);
 
   G_Debug("%s, struck in its %s, flew into a balloon at %.1f m/s, and loses %d\n",
           a->cl->persistent.netName, G_ContactName(&c), speed, losses);
@@ -701,7 +715,7 @@ void G_CollideAircraft(GameClient *cl) {
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     GameBalloon *balloon = &gameBalloons[i];
 
-    if (!balloon->ent || !balloon->ent->inUse || balloon->ent->Think != G_Balloon_Think || !G_Balloon_IsFlying(balloon)) {
+    if (!G_Balloon_IsFlying(balloon)) {
       continue;
     }
 
@@ -721,32 +735,35 @@ void G_CollideAircraft(GameClient *cl) {
 /**
  * @brief How long after a burst's last hit its damage is told of, in milliseconds.
  */
-#define G_HURT_REPORT_DELAY 500
+#define G_DAMAGE_REPORT_DELAY 500
 
 /**
  * @see g_aces.h
  */
-void G_ReportHurt(GameClient *cl, GameAircraftState *s) {
+void G_ReportDamage(GameClient *cl, GameAircraftState *s) {
 
-  if (!s->hurtTime || gameLevel.time - s->hurtTime < G_HURT_REPORT_DELAY) {
+  if (!s->damageReportTime || gameLevel.time - s->damageReportTime < G_DAMAGE_REPORT_DELAY) {
     return;
   }
 
   static const char *parts[] = {
-    [G_HURT_PILOT] = "pilot",
-    [G_HURT_ENGINE] = "engine",
-    [G_HURT_AIRFRAME] = "airframe",
+    [G_DAMAGE_ENGINE] = "engine",
+    [G_DAMAGE_AIRFRAME] = "airframe",
   };
 
-  for (int32_t i = 0; i < (int32_t) lengthof(parts); i++) {
-    const int32_t damage = (int32_t) lroundf(s->hurt[i]);
+  for (int32_t i = 0; i < (int32_t) lengthof(s->damageReport); i++) {
+    const int32_t damage = (int32_t) lroundf(s->damageReport[i]);
     if (damage > 0 && !cl->ai) {
-      gi.ClientPrint(cl, PRINT_MEDIUM, "Your %s took %d damage\n", parts[i], damage);
+      if (i == G_DAMAGE_PILOT) {
+        gi.ClientPrint(cl, PRINT_MEDIUM, "You are wounded\n");
+      } else {
+        gi.ClientPrint(cl, PRINT_MEDIUM, "Your %s took %d damage\n", parts[i], damage);
+      }
     }
-    s->hurt[i] = 0.f;
+    s->damageReport[i] = 0.f;
   }
 
-  s->hurtTime = 0;
+  s->damageReportTime = 0;
 }
 
 /**
@@ -930,16 +947,16 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
 
   const bool god = (dmg->target->flags & FL_GOD_MODE) && !(dmg->flags & DMG_NO_GOD);
 
-  // the harm another does it, by bullets, fire or bombs, credits its death; a god takes none
-  G_AircraftHarm(cl, dmg->attacker ? dmg->attacker->client : NULL, dmg->damage, god);
+  // the damage another does it, by bullets, fire or bombs, credits its death; a god takes none
+  G_AircraftDamage(cl, dmg->attacker ? dmg->attacker->client : NULL, dmg->damage, god);
 
   GameAircraftState *s = &gameAircraft[cl->ps.client];
 
-  // fire, a blast or a fall harms the pilot whole, and they are told of it
+  // fire, a blast or a fall wounds the pilot, and they are told of it
   if (!(dmg->flags & DMG_BULLET)) {
     if (!god && dmg->damage > 0) {
-      s->hurt[G_HURT_PILOT] += dmg->damage;
-      s->hurtTime = gameLevel.time;
+      s->damageReport[G_DAMAGE_PILOT] += dmg->damage;
+      s->damageReportTime = gameLevel.time;
     }
     return;
   }
@@ -954,7 +971,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
-  // a god's aircraft is struck, but takes no harm in any part, and does not catch fire
+  // a god's aircraft is struck, but takes no damage in any part, and does not catch fire
   const float damage = god ? 0.f : dmg->damage;
 
   bool pilot = false;
@@ -963,7 +980,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     switch (zones[i]) {
       case PM_ZONE_PILOT:
         pilot = true;
-        s->hurt[G_HURT_PILOT] += damage;
+        s->damageReport[G_DAMAGE_PILOT] += damage;
         break;
       case PM_ZONE_GUNNER:
       case PM_ZONE_GUNNER_1:
@@ -973,7 +990,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         break;
       case PM_ZONE_ENGINE:
         s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
-        s->hurt[G_HURT_ENGINE] += damage;
+        s->damageReport[G_DAMAGE_ENGINE] += damage;
         if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
           s->fire = true;
           s->arsonist = dmg->attacker;
@@ -990,7 +1007,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         break;
       case PM_ZONE_AIRFRAME:
         s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
-        s->hurt[G_HURT_AIRFRAME] += damage;
+        s->damageReport[G_DAMAGE_AIRFRAME] += damage;
         if (!s->broken) {
           const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
           s->strain[structure] += damage;
@@ -1006,7 +1023,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
   }
 
   if (damage > 0.f) {
-    s->hurtTime = gameLevel.time;
+    s->damageReportTime = gameLevel.time;
   }
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);

@@ -482,14 +482,6 @@ static bool Cg_ClipEntity_Aces(const ClientEntity *mover, const ClientEntity *en
 }
 
 /**
- * @brief Nobody walks in aces, so no view bobs, nor does `cg_bob` do anything: not in the cockpit,
- * nor taxiing, nor from any chase or spectator camera.
- */
-static void Cg_UpdateBob_Aces(const PlayerState *ps) {
-  cgameView.bob = 0.f;
-}
-
-/**
  * @brief Predicts our aircraft from the chase camera as from the cockpit. The common client game
  * predicts only in the first person, where the view is the player's own; the chase camera only
  * places the camera.
@@ -534,8 +526,6 @@ void Cg_InstallView(void) {
 
   previous.UsePrediction = Cg_UsePrediction;
   Cg_UsePrediction = Cg_UsePrediction_Aces;
-
-  Cg_UpdateBob = Cg_UpdateBob_Aces;
 
   previous.PredictionDidComplete = Cg_PredictionDidComplete;
   Cg_PredictionDidComplete = Cg_PredictionDidComplete_Aces;

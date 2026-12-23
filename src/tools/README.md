@@ -22,6 +22,7 @@ Run any of the installed commands:
 - `brushfu`
 - `terrainfu`
 - `sceneryfu`
+- `standinfu`
 - `grassfu`
 - `matfu`
 - `unpak`
@@ -55,11 +56,13 @@ what they cannot find there.
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `heights`, `map`, `roads`, `brushes`, `ground`, `front`, `mask` and `chart`
-- `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
+- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
+- `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
+- `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
-- `toolcommon.py`: what the map tools also share: reading an image, `smoothstep`, and the engine's
+- `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
   `MAX_QPATH` and `UNITS_PER_METRE`
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -170,6 +173,8 @@ lists a subcommand's options.
 | Subcommand | Makes | From |
 |---|---|---|
 | `terrainfu xcf` | the heightmap, terrain map, city mask and front's mask, from one file | a layered GIMP `.xcf`, and GIMP 3 |
+| `terrainfu pack` | a layered GIMP `.xcf`, as `terrainfu xcf` reads one | the heightmap, terrain map, city mask and front's mask, and GIMP 3 |
+| `terrainfu detail` | the `.xcf` again, with layers of hedgerows, trees along the roads and rivers, copses and orchards | the `.xcf`, and GIMP 3 |
 | `terrainfu heights` | the heightmap, a 16 bit grayscale PNG | fractal noise |
 | `terrainfu dem` | the heightmap, cut from a survey's elevation model | a GeoTIFF or ASCII grid of metres |
 | `terrainfu map` | the terrain map, of roads (R), woods (G) and rivers (B) | the heightmap |
@@ -188,10 +193,11 @@ installed script, run it as `PYTHONPATH=src/tools python3 -m terrainfu SUBCOMMAN
 
 Makes a map's source images from its layered GIMP file, so that the `.xcf` is the one place a map is painted: its
 heightmap, its terrain map of roads (R), woods (G) and rivers (B), its city mask and the mask of its front. It writes
-`NAME-heightmap.png`, `NAME-terrain.png`, `NAME-city.png` and `NAME-front.png`, the sources that cappy's own are.
+`NAME-heightmap.png`, `NAME-terrain.png`, `NAME-city.png` and `NAME-front.png`.
 
 ```bash
-terrainfu xcf verdun.xcf . --heightmap-pixels 2048
+terrainfu xcf verdun.xcf . --size 12000
+terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
 ```
 
 - **GIMP 3 must be installed.** A layer's live filters, such as a blur or noise added to it as a filter, are stored
@@ -203,13 +209,75 @@ terrainfu xcf verdun.xcf . --heightmap-pixels 2048
   of a group are stacked as GIMP stacks them, with their blend modes, opacity and filters, so `heightmap` the noise
   and `heightmap2` the blurred rivers cut into it are one heightmap. Every group must have a layer; a layer that is
   in none is named and not used. A hidden layer is not used.
-- A road, wood or river is where its group is painted over half opaque; the colour it is painted in is no matter.
-  The city mask is the city layer, as `terrainfu ground --city` and sceneryfu's `--city` read it.
-- The heightmap is the mean of blocks of the painted pixels, `--heightmap-pixels` across (2048 by default), and is
-  blurred by `--smooth` of its pixels (1 by default): the `.xcf` holds 8 bits, a step of a metre or two where the
-  ground is steep, which the ground's normal map would show as terraces.
+- Each is painted over transparency, and the colour it is painted in is no matter. A road, wood or river is as
+  opaque as it is painted. `misc_vegetation` plants trees where the terrain map's green is a half or more, at one
+  density, and none where it is less, so a wood painted faintly has no trees at all: paint a wood as green as a wood.
+- The city is wherever its layer is painted over half opaque, as `terrainfu ground --city` and sceneryfu's `--city`
+  read its mask.
+- The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
+  is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
+  `terrainfu front` draws from points fades, so the front-line trenches, where the mask is 0.8, lie about a fifth of
+  `--fade` inside its edges, with the support and communication trenches behind them in the fade. `--size`, the
+  terrain's extent in units, sets the fade's pixels.
+- The heightmap is the mean of blocks of the painted pixels, `--heightmap-pixels` across (2048 by default). An `.xcf`
+  of 8 bits is blurred by `--smooth` of its pixels (1 by default), whose steps of a metre or two where the ground is
+  steep the ground's normal map would show as terraces; one of 16 bits is not.
 - The images are committed beside the `.xcf`, so a map builds without GIMP. Make them again, and commit them, when
   the `.xcf` changes: the timestamps of a checkout say nothing of that, so no rule of a Makefile does it itself.
+
+### terrainfu pack
+
+Packs a map's source images into one layered GIMP file, as `terrainfu xcf` reads one, so that a map made from images
+is painted in GIMP from then on. It is how `cappy.xcf` was made.
+
+```bash
+terrainfu pack cappy.xcf --heightmap cappy-heightmap.png --terrain cappy-terrain.png --front cappy-front.png
+```
+
+- The layers are laid out as Verdun's, each over transparency, top to bottom: `forest` in green, `roads` in red,
+  `city` in yellow, `water` in blue, `front` in brown, and the opaque gray `heightmap`. The terrain map's channels
+  are the layers' opacity, the city where its mask is, and the front where its mask is a half or more.
+- The file is the terrain map's size, and of 16 bits a channel when the heightmap is (`--bits`). A smaller heightmap
+  is repeated, each pixel a block, when it divides the size, so that `terrainfu xcf --heightmap-pixels` of its size
+  gives it back to its last bit.
+- `terrainfu xcf` gives back the terrain map, city mask and heightmap exactly, and the front's mask to within a few
+  levels of 255 where its edges curve.
+- `--city` and `--front` are optional: without one, its layer is there, and empty.
+
+### terrainfu detail
+
+Paints a map's finer detail into its `.xcf`, once, as layers of the woods of their own: trees in a share of the
+hedgerows between its fields, lining stretches of its roads and its rivers' banks, copses in its fields, and orchards
+behind its villages' houses. A map painted by hand has its woods and nothing between them; `misc_vegetation` plants
+trees wherever the terrain map's green is a half or more, so these are trees where country has them, each painted as
+green as the woods, and a row of trees at least a texel and a half across, so that its middle is over a half.
+
+```bash
+terrainfu detail cappy.xcf cappy.xcf --size 16224 --village-spur 300 --clear-below 8
+terrainfu detail verdun.xcf verdun.xcf --size 12000
+```
+
+- The layers are `forest-orchards`, `forest-copses`, `forest-riverside`, `forest-roadside` and `forest-hedges`, above
+  the woods, each in a colour of its own. They are the painter's from then on, to change or delete as any layer is, and
+  `terrainfu xcf` makes the terrain map from them with the woods. Run again, the pass replaces them.
+- The hedges follow the edges of the parcels that `terrainfu ground` cuts its fields from, with the same `--size`,
+  `--preset` and `--seed`, so that they stand on the hedges it paints. `--hedges` is the share of the edges hedged
+  (0.3), more about the villages and less in open country.
+- `--roadside` and `--riverside` are the shares of the roads and banks lined with trees (0.55 and 0.7), in long
+  stretches; `--copses` the copses a square kilometre (0.25); and `--orchards` the share of the land behind the
+  villages' houses that is orchard (0.55). The villages are sceneryfu's, with its `--village-spur` and `--village`.
+- None is laid in the woods, the water, the city or the front, or on a road, nor trees by the roads in a village's
+  streets, within sceneryfu's 220 units of its center. A row of trees by a road keeps sceneryfu's farms off it, which it
+  stands nowhere the green is over a half. An orchard begins 50 units behind the road, past the houses, their yards and
+  the barns across them, and is planted in rows 16 units apart, north and south or east and west, so that it is as
+  sparse as an orchard is at the woods' one density.
+- The woods are left as painted, but for a mask on their layers, which GIMP shows beside them: `--clear-below` clears
+  paint fainter than its level of 255. Cappy's woods had a green of 3 over nine tenths of the map, which no eye sees,
+  but which planted a third of its trees one by one across its fields.
+- `--edge-cell` squares the woods' edges to plots of land that many units across, filling, in `forest-edges`, the
+  plots the woods mostly fill, and clearing, by the mask, those they mostly leave; not in the city or the front.
+- `misc_vegetation`'s `density` is the trees to the hectare of green, so the trees the pass adds are the green it adds,
+  and the woods keep theirs. The pass says how much it adds.
 
 ### terrainfu heights
 
@@ -381,7 +449,7 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--base` | 64 below `MIN` | the z of every brush's flat bottom |
 | `--texture`, `--texture-scale` | required, 0.25 | texture the top, projected straight down |
 | `--texture-span WIDTH HEIGHT` | none | stretch one copy of the texture, of this size in pixels, over the whole terrain, instead of tiling it |
-| `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z |
+| `--sky-box CEILING` | none | enclose the terrain in sky, under a ceiling at this z, with an `info_null` in its air for quemap's flood (below) |
 | `--water IMAGE` | none | carve rivers and ponds into the terrain where the image's blue channel exceeds `--water-threshold`, as a terrain map's does for rivers, and fill them with water |
 | `--water-texture` | required with `--water` | the texture of every water face, a material whose `contents "water"` makes it water |
 | `--water-texture-scale` | 1 / 39.37 | the water texture's scale, so that 256 pixels span 6.5 m in a world of metres, as they do in Quetoo |
@@ -397,6 +465,11 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--shore-width` | twice `--shore` | how far either side of the painted edge the leaves halve to `--shore` |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
+
+With `--sky-box`, the map also holds an `info_null` in the air over the middle of the terrain, halfway from its
+highest ground to the ceiling. quemap fills away every leaf that no point entity reaches, and a map whose point
+entities all stand inside brushes, as an aces map's buildings stand in their stand-ins, is filled away whole and
+compiles to nothing ("Empty map"). The game frees an `info_null` as it spawns.
 
 The image covers `--size` with its top row to `+Y`, and the centers of its corner pixels on the
 terrain's corners. Each grid point takes the image's height there, sampled bilinearly and rounded
@@ -435,11 +508,12 @@ bounds, unless `--key block_size` gives one. Keep the box inside about `±8176` 
 that quemap's padded root volume still halves evenly into blocks.
 
 quemap adds three axial bevels to each prism, so each cell costs 16 of `MAX_BSP_BRUSH_SIDES`
-(0x400000): a 16 km square fits at most 362 by 362 cells, of about 45 units, before `MAX_BSP_BRUSHES` (0x40000)
-runs out too. Cappy's rivers, which run the length of its ravines, refine 748 cells four ways, which with the water's
-2,655 brushes and its 901 buildings' hulls comes to 41,493 brushes and 341,237 sides in the BSP, 63% and 65% of the
-limits, and its planes 42% of `MAX_BSP_PLANES` (0x200000). That limit was doubled for Verdun's buildings' stand-in
-brushes, which are each turned their own way and so share few planes: its BSP holds 1,060,182.
+(0x400000): a 16 km square fits at most 512 by 512 cells, of about 32 units, when `MAX_BSP_BRUSHES` (0x80000)
+runs out too. A quadtree's leaves cost as much as cells of their size. Cappy, as quadtrees with 12 unit shores and its
+874 buildings' stand-ins, comes to 77,044 brushes and 652,049 sides in the BSP, 15% and 16% of the limits, and
+231,806 planes, 11% of `MAX_BSP_PLANES` (0x200000). That limit was doubled for Verdun's buildings' stand-in brushes,
+which are each turned their own way and so share few planes, and `MAX_BSP_BRUSHES` for its terrain and stand-ins
+together: its BSP holds 263,520 brushes, 2,188,280 sides and 907,432 planes.
 
 `--texture-span` lays the texture's first texel at the terrain's north-west corner, where the
 heightmap's first pixel lies, and its last at the south-east corner, so that a texture painted from the
@@ -493,7 +567,7 @@ Each body of water, a connected region of blue, is made in three steps.
    the water's are. A column under 0.25 cubic units, a sliver at a shoreline, is dropped. The water goes in
    worldspawn after the sky box.
 
-Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x40000) and `MAX_BSP_BRUSH_SIDES`
+Water brushes and the refined cells count against `MAX_BSP_BRUSHES` (0x80000) and `MAX_BSP_BRUSH_SIDES`
 (0x400000), which is what limits `--water-refine`: each refined cell costs 2 * refine^2 brushes in place of two, and
 quemap adds an axial bevel to a brush for each axis direction it has no face toward, three for a terrain prism and
 four to six for a column of water, whose top and bottom slope. `terrainfu brushes` stops with a message if its own
@@ -560,14 +634,9 @@ holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along
 rear; and belts of darker wire in front of the front line. The trenches break at rivers, and roads cross. The
 normal map sinks the trenches and shapes the craters' bowls and rims, and the specular map shines their water.
 
-`--sites FILE` paints a map's gun sites, as a pilot found batteries from the air. The file lists them one to a
-line, `X Y ANGLE GUNS`, `#` beginning a comment: the middle of the line the pieces stand in, the way they face, in
-degrees with 0 to the east as the game's `angle` is, and how many stand there, 20 units apart across that way. Each is
-a clearing of bare, trampled earth about its pieces, paler than the road, 36 units deep and 32 across with 20 more
-for each piece past the first; a track from it to the nearest road of `--terrain` within 250 units; a ring of white
-spoil about each piece, the chalk its pit was dug from; and before each muzzle a fan of ground its blast has
-scorched. The clearing is flat in the normal map and shines as a road does. Each season paints them in its own
-colours. aces-data's `scripts/aces/gun_sites.py` writes cappy's.
+A map's gun positions, as a pilot found batteries from the air, are painted in its terrain map's roads: a clearing
+of trampled earth about the pieces, the track worn to it from the road and the spoil of their pits. So they are
+painted as roads are, and kept clear of woods and grass.
 
 A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
 video memory, and an 8192 one four times that, 1.4 GB with its mipmaps. Painting cappy's at 8192 takes about two
@@ -589,20 +658,20 @@ terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6
   as they are, and wanders a little (`--wander`). The mask is 1 within the trenches and fades to 0 over
   `--fade` (default 450) beyond, the shelling thinning out.
 - `--terrain` with `--clear-woods` writes the terrain map again with its woods cleared out of the front,
-  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there. With `--sites`, as
-  `terrainfu ground --sites` reads them, it clears the trees from the gun sites' clearings and tracks too.
+  so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
 - The mask is read by `terrainfu ground --front`, `terrainfu mask --front` and `terrainfu chart --front`, so
   draw the ground, the grass mask and the chart again whenever it changes. aces-data's
-  `scripts/aces/cappy_front.sh` does all of it for cappy.
+  `src/aces/maps/Makefile` does all of it for each map.
 - `--pixels` (default 2048) is the mask's size, that of the terrain map.
+- `--mask` takes a front painted by hand in place of the points, as `terrainfu xcf` makes its mask from a map's
+  `.xcf`, and clears its woods as it clears a drawn one's.
 
 It needs numpy, scipy and Pillow.
 
 ### terrainfu mask
 
 Makes the density mask `misc_grass` grows grass by, from a terrain map. `--front MASK` keeps grass out of no
-man's land too, and `--sites FILE` with `--size X Y` out of the gun sites' clearings and tracks, as `terrainfu
-ground --sites` reads them.
+man's land too.
 
 ```sh
 terrainfu mask cappy-terrain.png cappy-grass.png
@@ -646,46 +715,18 @@ It needs numpy, scipy, scikit-image and Pillow.
 
 ## sceneryfu
 
-Reads a `.map` (`-i`, or standard input), adds to it, and writes it (`-o`, or standard output), so
-that passes chain through pipes. Each pass merges any `--include` maps first, then makes one
-`--scatter` of a model, or stands `--buildings` along the roads.
+Reads a `.map` (`-i`, or standard input), stands `--buildings` along the roads of a `--terrain` map, and writes it
+(`-o`, or standard output), so that it chains through pipes:
 
 ```sh
 terrainfu brushes heights.png ... \
-  | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
-      --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
-      --keep-out 3600 -300 80 --seed 1 \
-  | sceneryfu --include entities.map -o cappy.map
+  | sceneryfu --buildings buildings.json --terrain terrain.png -o buildings.map
 ```
 
 The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
 worldspawn's and func_groups', and the highest top it meets is the ground. A brush whose faces are
-all tool textures (`common/`, such as sky, caulk and clip) is not ground. So scenery stands on any
+all tool textures (`common/`, such as sky, caulk and clip) is not ground. So buildings stand on any
 map's brushes, not only `terrainfu brushes`'s, and the ground's extent is that of those brushes.
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--include FILE` | none | merge a map: its worldspawn keys (which win) and brushes into worldspawn, its other entities after the map's; repeatable |
-| `--scatter MODEL` | none | place `misc_model`s of this model, a path in the game |
-| `--count` | required | how many to place |
-| `--height MIN MAX`, `--game DIR` | none | their heights in units, each scaled from the model's own height, read from the OBJ under `DIR` |
-| `--spacing` | 0 | the least distance between two `misc_model`s, these or any already in the map |
-| `--max-slope` | 90 | the steepest ground to stand on, in degrees from level |
-| `--clusters N`, `--cluster-radius MIN MAX` | 0 | clusters at random places, of random radii |
-| `--cluster-at X Y R` | none | a cluster here, besides the random ones; repeatable |
-| `--cluster-share` | 1 | the share of the models placed in clusters, in a normal spread of half the radius about each center; the rest stand anywhere |
-| `--keep-out X Y R` | none | place nothing within `R` of this point; repeatable |
-| `--margin` | 0 | place nothing within this distance of the ground's edges |
-| `--mask IMAGE`, `--channel R\|G\|B` | none, G | a density mask |
-| `--seed` | 0 | the random seed |
-
-Each model takes a random yaw, and is written with `classname`, `model`, `origin` (whole x and y, and
-z on the ground), `angles` and, with `--height`, `scale`.
-
-A mask is an image over the ground's extent, with its top row to `+Y` and the centers of its corner
-pixels on the extent's corners, as a heightmap covers `terrainfu brushes`'s `--size`. A channel's value is the
-chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
-rivers. A scatter reads the channel it is given; buildings read all three.
 
 ### Buildings
 
@@ -705,6 +746,10 @@ far their walls reach below the ground.
 - Each building fronts a road at `--setback` (default 4) from its edge, turned to face it, clear of the
   roads, the rivers, the woods and every other building by `--gap` (default 2).
 - Villages stand where a road widens into a square, as `terrainfu map`'s villages do, and where roads meet.
+  With `--village-spur LENGTH`, a dead end no longer than that, as a lane to a farm or a track to a gun's
+  position is, makes no village, where it meets a road or where it widens at its end.
+  A real map's roads meet at every crossroads, so `--village X Y`, repeatable, gives the villages' centers instead,
+  as its churches stand: given, they are the villages alone, and its squares and crossroads make none.
   Within `--village-radius` (default 220) houses line every road and square but a few: `--village-density`
   (default 0.85) is the share of the frontage built on, and a barn or a shed stands behind
   `--yard-density` (default 0.5) of them.
@@ -715,8 +760,9 @@ far their walls reach below the ground.
 - `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
   villages and farms and barns the countryside. A kind with no weight is never drawn.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
-  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply as to a
-  scatter.
+  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply to them all: the steepest ground to
+  stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
+  repeatable) to stand nothing, and the random seed (default 0).
 - A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
   ground under it, so that its walls meet the ground all round. Where the ground falls away too far for
   both, and the building would bury its origin more than 0.9 units, it does not stand: quemap finds an
@@ -739,66 +785,37 @@ far their walls reach below the ground.
 
 Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
-### Aerodrome buildings
+### Aerodromes
 
-`--aerodrome-buildings N` stands `N` buildings of the manifest's `aerodrome` kind, such as hangars, at the back
-of each aerodrome on the ground: a `func_aerodrome`, `func_aerodrome_team1` or `func_aerodrome_team2` with a
-brush. The kind is drawn nowhere else, and the manifest must have one. The map must hold the aerodromes'
-entities, so merge them first with `--include`. The other aerodrome options need this one:
+sceneryfu stands none: a map holds no aerodrome of its own, and each scenario lays its fields out where it likes,
+most often on the flat ground the map's heightmap is painted with, and stands their hangars (`misc_hangar`) and
+windsocks itself. A manifest entry of the `aerodrome` kind is passed over, without a word.
 
-```sh
-sceneryfu --include entities.map --buildings buildings.json --terrain terrain.png --aerodrome-buildings 4 -o cappy.map
-```
+## standinfu
 
-- An aerodrome aloft, an air start, whose brushes bound no ground, has none.
-- A field's back is the end behind its spawn points (`info_aircraft_spawn`, which target it), which face down
-  the field. The buildings stand on an arc about a point on the field's middle line, opening toward the field,
-  their doors toward its middle. The arc sits as far forward as the rest allows, so that as much of it as can
-  stands on the levelled field.
-- `--aerodrome-radius` is the arc's radius in units (default 180, wide enough that its ends stand beside the strip
-  the aircraft taxi along, on the field's flanks) and `--aerodrome-span` its span in degrees about the direction of
-  the field's back, from the first building to the last (default 140).
-- `--aerodrome-gap` (default 8) is the least distance between two of them, and `--aerodrome-clearance` (default 15)
-  the least from a ground spawn point and from the taxi strip, which runs from the spawn points down the field
-  across their width.
-
-### Windsocks
-
-`--aerodrome-windsocks` stands a `misc_windsock` at each aerodrome, any `func_aerodrome*` entity with a brush,
-after any buildings the same pass stands:
+Stands each of a map's buildings in a brush of its own shape, in place of the hull of clip that sceneryfu stood it in,
+so that the BSP draws the town at any distance: the client game draws a building's model only to
+`cg_buildingDistance`. It is the last pass of a map's pipe, after the passes that find the ground:
 
 ```sh
-sceneryfu --include entities.map --aerodrome-windsocks -o cappy.map
+terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
 ```
 
-- A field's take-off run is the way its spawn points (`info_aircraft_spawn`, which target it) face; a field with
-  none runs along its longer side, from its end. An aerodrome aloft, an air start, has no windsock.
-- The windsock stands `--windsock-out` (default 12) beyond the field's edge on the left of the run, and
-  `--windsock-down` (default 200) down the field from the spawn points, where a pilot waiting to take off sees
-  it ahead.
-- It keeps `--windsock-clearance` (default 25) from every `misc_model`, by its footprint in the manifest if the
-  pass has one, or a lot 30 units square, and from the strip the aircraft take off along. Where it may not stand,
-  for that or for no ground or ground steeper than `--max-slope`, it moves on down the field, and then tries the
-  field's right.
+- Each model of the manifest is fitted once, from its `.obj`: one convex brush inside its mesh, its walls 0.25 inside
+  the planes of the most wall at ground level, and its roof 0.25 below the mesh's, flat, pitched across X or Y with a
+  slope each side, or hipped, whichever holds the most room under the roof, or one of fewer sides that holds nine
+  tenths as much.
+- Each building of the map is its model's brush, turned and placed as it stands, from below the lowest ground under
+  it, as its hull was. The brushes are world brushes: they cast shadows with the terrain, and aircraft strike them.
+- Its sides map into `--atlas`, which it writes: a patch of one colour for each model's walls and one for its roof,
+  the means of its textures over them, so that one texture draws every stand-in. `--texture` is its name in the map,
+  `aces/buildings-standin` by default.
+- A ruin, which is not solid, and a mill, which stands on its post, keep a hull of clip of their own.
+- `--sheet` draws each model's side and end, its mesh in grey and its stand-in in red, to check the fits by eye.
+- `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 
-### River sounds
-
-`--river-sound` stands a `misc_sound` along the terrain map's rivers (`--terrain`, its B channel), one in each
-square of `--river-spacing` units that holds river, at the river pixel nearest the middle of the river's pixels in
-it, over the ground there, which is the water's surface. It runs after any buildings in the same pass, needs no
-manifest, and is repeatable:
-
-```sh
-sceneryfu --include entities.map --terrain terrain.png --river-sound "sound=ambient/water_2 radius=450" -o cappy.map
-```
-
-- The option takes the entity's keys, separated by spaces, with a comma standing for a space, as in `sun=-90,8`.
-  It must name a `sound=`.
-- Three keys are the pass's own, and are not keys of the entity: `spacing=` places this sound's emitters at another
-  spacing than `--river-spacing`; `shift=` moves its squares along by that share of one, so that two sounds along a
-  river do not stand together; and `lift=` is the units it stands over the water, as a sound in the water is
-  heard as from under it, muffled.
-- `--river-spacing` is the side of the squares, in units (default 300).
+It needs numpy and Pillow.
 
 ## grassfu
 

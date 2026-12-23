@@ -203,11 +203,4 @@ typedef struct {
 
 int32_t G_Ai_CompareItems(const void *a, const void *b);
 
-/**
- * @return The shortest signed rotation in degrees from `from` to `to`.
- */
-static inline float G_Ai_AngleDelta(const float from, const float to) {
-  return remainderf(to - from, 360.f);
-}
-
 #endif

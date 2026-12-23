@@ -248,17 +248,26 @@ const RenderModel *Cg_AircraftModel(int32_t index);
 
 /**
  * @brief Loads the client info that an aircraft's crew wear, its observers and gunners: the module's
- * default pilot, `CG_DEFAULT_MODEL/CG_DEFAULT_SKIN`, with the level's media.
+ * default pilot, `DEFAULT_PLAYER_MODEL/DEFAULT_PLAYER_SKIN`, with the level's media.
  */
 void Cg_LoadCrew(void);
 
 /**
- * @brief Adds the aircraft's crew to the view, the pilot model seated in each of its seats, at the
- * aircraft entity's pose: in its first, from which it is flown, the pilot, as their client info dresses
- * them, unless it is the `cockpit` the view is seen from, or there is no `pilot`; and in the rest its
- * crew, as the default pilot.
+ * @brief Adds the aircraft's crew to the view, the pilot model at each of its seats, seated or standing
+ * as the seat has them, at the aircraft entity's pose: in its first, from which it is flown, the pilot,
+ * as their client info dresses them, unless it is the cockpit the view is seen from, which the aircraft's
+ * `EF_SELF` says; and in the rest its crew, as the default pilot. The pilot runs the sequences the server
+ * sends for the entity, `ent`; the crew, and the pilot of a preview, which has no entity and is the
+ * player as they dress themselves, run those the client game chooses: at ease, at their guns, which
+ * shake them as they fire, and dead in a wreck.
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit);
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent);
+
+/**
+ * @brief Notes that the entity's aircraft fired the gun at its mount, its bullet at `velocity`: its
+ * recoil shakes its gunner, who turns to face the way it fires.
+ */
+void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity);
 
 /**
  * @return The propeller's blades, and what turns with them but its blades, as loaded for this level,
@@ -378,6 +387,18 @@ void Cg_AddFlakTrails(void);
  * crater; on the water, a column of spray; and its report.
  */
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
+
+/**
+ * @brief The opacity of water thrown up, by a shell or a crash, which covers what is behind it, as spray
+ * does, rather than adding light to it.
+ */
+#define CG_SPRAY_OPACITY .85f
+
+/**
+ * @brief The color of water thrown up, by a shell or a crash: the cloud puff's gray, about half, brought
+ * up to white, which the renderer lights by the sky and the sun, shaded by the clouds and the world.
+ */
+#define CG_SPRAY_COLOR MakeVec3(1.8f, 1.85f, 1.9f)
 
 /**
  * @brief An anti-aircraft gun's shell bursting in the air: a red flash, its fragments flung out, and a
@@ -534,14 +555,17 @@ void Cg_EngineSputter(const ClientEntity *ent, int32_t index, const Vec3 engine,
 void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, const Vec3 forward, float distance);
 
 /**
- * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height.
+ * @return Our engine's Pm_MixtureExcess, as our levers set it, at our height, and as the game tells
+ * us that negative g starves it.
  */
 float Cg_OwnMixtureExcess(const PMoveAircraft *a);
 
 /**
- * @brief Tells the pilot, once, that our engine misfires, and which way to move the mixture lever.
+ * @brief Tells the pilot, once, that our engine misfires at the excess, and which way to move the
+ * mixture lever, if the mixture it sets misfires it so on its own; or else that negative g starves it
+ * of fuel, which no lever helps.
  */
-void Cg_TellMisfire(float excess);
+void Cg_TellMisfire(const PMoveAircraft *a, float excess);
 
 /**
  * @brief Engages or releases the auto-level.
@@ -715,12 +739,15 @@ void Cg_Burst(const Vec3 origin, float scale);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
- * fuel, flung on along its way; splinters of its wood and scraps of its fabric; on the ground, a fountain
- * and clods of earth, its shock racing out along the ground, a cloud of dust, a crater, and its spilled
- * fuel burning; and black smoke. Its wreck burns on, by its engine's fire.
- * @param origin Where it struck: the ground beneath it, if near, is where its fire and earth go up.
+ * fuel, flung on along its way, and black smoke; splinters of its wood and scraps of its fabric; and on
+ * the ground, a fountain and clods of earth, its shock racing out along the ground, a cloud of dust, a
+ * crater, and its spilled fuel burning. Its wreck burns on, by its engine's fire. In water, nothing
+ * burns: it throws up a plume and a sheet of spray, droplets, foam and a mist, and its wreck sinks.
+ * @param origin Where it struck: the ground beneath it, if near, is where its fire and earth go up, and
+ * the surface of water that it is in, or that lies beneath it, is where its spray does.
+ * @return True if it came down in water.
  */
-void Cg_Crash(const Vec3 origin, const Vec3 velocity);
+bool Cg_Crash(const Vec3 origin, const Vec3 velocity);
 
 /**
  * @brief The server's word of an aircraft's crash: its fire and earth where it struck, and its wreck's
@@ -807,7 +834,7 @@ void Cg_LoadOilSprites(RenderAtlas *atlas);
 /**
  * @brief Showers the goggles of a pilot whose rotary runs with its castor oil, as its total-loss
  * lubrication throws it out: a few faint droplets every few frames, the more the faster it turns, each
- * wiped away by the wind in a moment. Seen from the cockpit alone; a hurt engine's spatters are the
+ * wiped away by the wind in a moment. Seen from the cockpit alone; a damaged engine's spatters are the
  * `GogglesView`'s.
  */
 void Cg_AddOilShower(void);
@@ -922,9 +949,10 @@ void Cg_RideAircraft(const ClientEntity *ent, const PMoveAircraft *a, Vec3 *orig
  * @param ent The aircraft that crashed, or its wreck.
  * @param origin Where it struck, and the attitude it struck at.
  * @param velocity The velocity it struck at.
+ * @param wet True if it came down in water, where none of it burns.
  * @return What it scattered, as `Cg_ScatteredFrom` takes it.
  */
-int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity);
+int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity, bool wet);
 
 /**
  * @brief Draws the aircraft without what was scattered from it, as `Cg_ScatterAircraft` gave it, without
@@ -933,7 +961,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
 void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered);
 
 /*
- * The wind and the windsocks, cg_aces_scenery.c.
+ * The wind and the windsocks, cg_aces_wind.c.
  */
 
 /**
@@ -976,6 +1004,15 @@ void Cg_LoadWindSound(void);
  * that rises with that speed. From the chase camera the slipstream is quieter.
  */
 void Cg_AddWindSound(void);
+
+/**
+ * @brief Sounds another aircraft's slipstream, at it, as its rush and its wires are heard from outside
+ * it, from the ground or from another aircraft: as loud as its airspeed, against its never-exceed
+ * speed, and its wires singing from a glide, so that one gliding in with its engine stopped is heard as
+ * it comes. Every client hears every aircraft's, from what the game tells it of each, as it hears
+ * their engines; our own is Cg_AddWindSound's, about the eye.
+ */
+void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *aircraft, const Vec3 origin);
 
 /**
  * @brief Loads the windsock's models, and finds the level's windsocks among its entities, each hung
@@ -1224,6 +1261,13 @@ const char *Cg_Season(void);
  */
 extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscVegetation;
+
+/**
+ * @brief Writes the path of one of the level's own files, `<dir>/<map>/<file>`: its chart and its masks
+ * are in `charts/<map>/`, and its ground in `textures/<map>/`.
+ * @return The path, or an empty string while no level is loaded.
+ */
+char *Cg_LevelFile(char *out, size_t size, const char *dir, const char *file);
 
 /**
  * @brief Takes the clouds from `CS_CLOUDS`, and builds their field over the world, the same as the

@@ -162,6 +162,14 @@ particular "Layout and styling are CSS-driven".
 When a view does not appear where or at the size you expect, read the stylesheets before changing
 any code.
 
+### The compiled shaders are committed, one file a variant
+
+The game loads the `.spv` and `.metal` files beside each `.glsl`, and the build never makes them. After
+any change to a `.glsl`, or to one it includes, you MUST run
+`make -C src/client/renderer/shaders shaders`, which makes every variant (`_alpha_test`, `_instanced`,
+`_blend` and the rest), and commit all that changes. A variant left out goes on drawing with the old
+code, on the surfaces that use it alone.
+
 ### An outlet identifier is a contract
 
 `MakeOutlet("serverHostname", &this->hostnameLabel)` binds to the matching `"identifier"` in the
@@ -260,7 +268,17 @@ bundle and the game it starts in, `PRODUCT_GAME`.
   capability from the product table, never the product's name. `PRODUCT_QUETOO_DATA`, for example,
   is 1 when the product installs quetoo-data. The table spells each capability as 0 or 1, so a plain
   `if (!PRODUCT_QUETOO_DATA)` compiles in every product, where an `#if` would hide one product's
-  code from the other's build. A game's rules still go through hooks or `G_ACES`.
+  code from the other's build.
+- Common code, under `src/game/common` and `src/cgame/common`, MUST NOT test which game module it is
+  built for, and no build defines a macro that says so. A module's own rules go through a
+  hook; through an `#ifndef` default in common code that the module overrides in its `g_types.h`,
+  as `GAME_MENU_MUSIC` and `DEFAULT_PLAYER_MODEL` are; or through a feature macro named for the
+  feature. A feature that every module has unless it opts out, as `G_WEAPONS`, `G_PICKUPS` and
+  `G_GAMEPLAY` are, is defined to 1 in `bg_game.h`, set to 0 in the `g_types.h` of a module without
+  it, and checked as `#if`. One that a module opts in to, as `G_HOOK`, `G_TECH` and `G_CTF` are, is
+  defined by the modules that have it, and checked as `#if defined`. Either macro, read in a file
+  that never includes the header defining it, reads as 0 or undefined without a word, and the
+  feature silently leaves every module.
 - The tree builds only in its source directory, not in a separate build directory. Build a second
   product in a second worktree, as CI does.
 

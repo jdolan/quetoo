@@ -10,9 +10,16 @@
       "classNames": ["fill"]
     },
     {
-      "class": "Text",
-      "identifier": "name",
-      "classNames": ["name"]
+      "class": "View",
+      "identifier": "nameColumn",
+      "classNames": ["nameColumn"],
+      "subviews": [
+        {
+          "class": "Text",
+          "identifier": "name",
+          "classNames": ["name"]
+        }
+      ]
     },
     {
       "class": "Text",

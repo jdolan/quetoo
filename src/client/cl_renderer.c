@@ -47,7 +47,7 @@ void Cl_R_Restart_f(void) {
   Cl_InitCgame();
 
   if (cls.state == CL_ACTIVE) {
-    Cl_LoadMedia();
+    Cl_ReloadMedia();
   }
 }
 

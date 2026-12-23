@@ -52,12 +52,14 @@ static void addRow(DiagnosticsView *self, const char *name, const char *fmt, ...
   self->numRows++;
 }
 
+#if G_NAV
 /**
  * @brief Appends a row of `Cg_DescribeNavNode`.
  */
 static void addNavRow(void *data, const char *name, const char *value) {
   addRow((DiagnosticsView *) data, name, "%s", value);
 }
+#endif
 
 /**
  * @brief Rebuilds the rows from the client, the view and the stage, or with `cg_drawNav`, from
@@ -72,11 +74,13 @@ static void refresh(DiagnosticsView *self, const ClientFrame *frame) {
 
   self->numRows = 0;
 
+#if G_NAV
   if (cg_drawNav->integer) {
     addRow(self, "view", "%.0f %.0f %.0f", view->origin.x, view->origin.y, view->origin.z);
     Cg_DescribeNavNode(view->origin, addNavRow, self);
     return;
   }
+#endif
 
   const Vec3 origin = frame->ps.pmState.origin;
   addRow(self, "origin", "%.0f %.0f %.0f", origin.x, origin.y, origin.z);
@@ -191,8 +195,13 @@ static void updateBindings(View *self, ident data) {
 
   DiagnosticsView *this = (DiagnosticsView *) self;
 
+#if G_NAV
   $(self, setVisibility,
     cg_drawDiagnostics->integer || cg_drawNav->integer ? ViewVisibilityVisible : ViewVisibilityHidden);
+#else
+  $(self, setVisibility,
+    cg_drawDiagnostics->integer ? ViewVisibilityVisible : ViewVisibilityHidden);
+#endif
 
   if (data) {
     Client *cl = cgi.client;

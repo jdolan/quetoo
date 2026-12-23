@@ -22,7 +22,9 @@
 #include "cg_aces.h"
 
 #include "AcesMainViewController.h"
+#include "AircraftViewerViewController.h"
 #include "HomeViewController.h"
+#include "PlayerModelView.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
@@ -70,13 +72,15 @@ static struct {
 static bool installed;
 
 /**
- * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; when the pilot
- * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait;
- * and whether it has been seen since it was opened, after which Escape may hide it.
+ * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the aircraft
+ * viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was
+ * opened for this wait; and whether it has been seen since it was opened, after which Escape may hide
+ * it.
  */
 static struct {
   MainViewController *mainMenu;
   RespawnViewController *respawn;
+  AircraftViewerViewController *viewer;
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
 } module;
@@ -103,6 +107,9 @@ static struct {
   { .name = "cg_fovZoomMin", .value = "30" },
   { .name = "r_shadowDirectionalCascades", .value = "6" },
   { .name = "r_shadowDirectionalDistance", .value = "2048" },
+  // the sun on the fields and the clouds runs past what the display shows, where Quetoo's lights
+  // indoors rarely do: ACES rolls it off where none would clip it
+  { .name = "r_tonemap", .value = "1" },
 };
 
 /**
@@ -125,6 +132,23 @@ static struct {
 /**
  * @see cg_aces.h
  */
+char *Cg_LevelFile(char *out, size_t size, const char *dir, const char *file) {
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), map, sizeof(map));
+
+  if (*map) {
+    Str_Format(out, size, "%s/%s/%s", dir, map, file);
+  } else {
+    *out = '\0';
+  }
+
+  return out;
+}
+
+/**
+ * @see cg_aces.h
+ */
 RespawnViewController *Cg_Respawn(void) {
 
   if (!module.respawn) {
@@ -132,6 +156,61 @@ RespawnViewController *Cg_Respawn(void) {
   }
 
   return module.respawn;
+}
+
+/**
+ * @brief Opens the aircraft viewer over the menus: `aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]`.
+ * The aircraft is the pilot's own, as their `aircraft` setting names it, if none is named. A yaw
+ * stands it at that yaw, as a drag does, and a pitch and a zoom place the camera.
+ */
+static void Cg_AircraftViewer_f(void) {
+
+  if (!module.viewer) {
+    module.viewer = (AircraftViewerViewController *) $((ViewController *) alloc(AircraftViewerViewController), init);
+  }
+
+  const char *aircraft = cgi.Argv(1);
+  $(module.viewer, setAircraft, *aircraft ? aircraft : cgi.GetCvar("aircraft")->string);
+
+  AircraftModelView *model = module.viewer->model;
+
+  if (*cgi.Argv(2)) {
+    model->turning = false;
+    model->yaw = strtof(cgi.Argv(2), NULL);
+  }
+
+  // as far as a drag pitches it, and as near and far as the mouse wheel brings it
+  if (*cgi.Argv(3)) {
+    model->pitch = Clampf(strtof(cgi.Argv(3), NULL), -AIRCRAFT_MODEL_VIEW_MAX_PITCH, AIRCRAFT_MODEL_VIEW_MAX_PITCH);
+  }
+
+  if (*cgi.Argv(4)) {
+    model->zoom = Clampf(strtof(cgi.Argv(4), NULL), AIRCRAFT_MODEL_VIEW_MIN_ZOOM, AIRCRAFT_MODEL_VIEW_MAX_ZOOM);
+  }
+
+  if (cgi.TopViewController() != (ViewController *) module.viewer) {
+    cgi.PushViewController((ViewController *) module.viewer);
+  }
+
+  cgi.SetKeyDest(KEY_UI);
+}
+
+/**
+ * @brief Updates the aircraft viewer while it shows, and closes it as the game takes the keys back: it
+ * shows over the menus, which Escape hides, and would else be left among them. The console, which a
+ * pilot tuning the picture types in, leaves it open.
+ */
+static void Cg_UpdateAircraftViewer(void) {
+
+  if (!module.viewer || cgi.TopViewController() != (ViewController *) module.viewer) {
+    return;
+  }
+
+  if (cgi.GetKeyDest() == KEY_GAME) {
+    cgi.PopViewController();
+  } else {
+    $(module.viewer, update);
+  }
 }
 
 /**
@@ -335,6 +414,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateRespawn();
 
+  Cg_UpdateAircraftViewer();
+
   Cg_UpdateFlyButton();
 
   Cg_AddOilShower();
@@ -376,6 +457,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
           return true;
         }
         Cg_Gunfire(ent, a->mounts[mount].gun, bullet, velocity);
+        Cg_CrewFired(ent, mount, velocity);
         break;
       }
 
@@ -549,6 +631,16 @@ static bool Cg_OffersPlayerModel_Aces(const char *model) {
   const char *dir = cgi.RealDir(va("players/%s", model));
 
   return dir && Cg_IsGameDir(dir, cgi.Game());
+}
+
+/**
+ * @brief The preview's figure is a pilot, drawn at the world's scale, a metre to the unit, with their
+ * origin at the seat: they stand 1.6 m tall, their feet 0.5 m below it, with no weapon and no podium.
+ */
+static void Cg_PreparePlayerModelView_Aces(PlayerModelView *view) {
+
+  view->height = 1.6f;
+  view->middle = .28f;
 }
 
 /**
@@ -777,6 +869,7 @@ void Cg_Module_Init(void) {
 
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
+  cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft as the world lights it, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
@@ -841,6 +934,7 @@ void Cg_Module_Init(void) {
 
     Cg_ClientBounds = Cg_ClientBounds_Aces;
     Cg_OffersPlayerModel = Cg_OffersPlayerModel_Aces;
+    Cg_PreparePlayerModelView = Cg_PreparePlayerModelView_Aces;
     Cg_LoadSounds = Cg_LoadSounds_Aces;
     Cg_LoadSprites = Cg_LoadSprites_Aces;
     Cg_LoadDecals = Cg_LoadDecals_Aces;
@@ -905,6 +999,7 @@ void Cg_Module_Shutdown(void) {
   module.mainMenu = NULL;
 
   module.respawn = release(module.respawn);
+  module.viewer = release(module.viewer);
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
 

@@ -296,7 +296,9 @@ static void Cg_ArtilleryWreck(ClientEntity *ent, const RenderEntity *e, bool bur
     .rotationVelocity = RandomRangef(-.3f, .3f),
     .lifetime = (burning ? 5000 : 3500) + Randomf() * 2000,
     .color = burning ? MakeVec3(.07f, .06f, .05f) : MakeVec3(.3f, .29f, .27f),
-    .lighting = 1.f,
+    .endColor = burning ? Vec3_One() : Vec3_Zero(),
+    .lighting = burning ? 0.f : 1.f,
+    .flags = burning ? SPRITE_DARKEN : 0,
   });
 }
 
@@ -634,6 +636,31 @@ void Cg_AddFlakTrails(void) {
 }
 
 /**
+ * @brief A column of spray, thrown up from the surface of water at the point by a shell bursting there, white,
+ * as the spray of a crash in water is. At a scale of 1, a 4.5 inch shell's, it rises 20 m at most.
+ */
+static void Cg_WaterSpray(const Vec3 point, float scale) {
+
+  for (int32_t i = 0; i < 24; i++) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * scale, RandomRangef(-1.f, 1.f) * scale, 0.f)),
+      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(4.f, 20.f) * scale),
+      .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
+      .size = RandomRangef(2.f, 3.5f) * scale,
+      .sizeVelocity = 1.5f,
+      .rotation = RandomRadian(),
+      .lifetime = RandomRangef(1500.f, 2600.f),
+      .color = CG_SPRAY_COLOR,
+      .endColor = CG_SPRAY_COLOR,
+      .opacity = CG_SPRAY_OPACITY,
+      .lighting = 1.f,
+      .flags = SPRITE_BLEND,
+    });
+  }
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
@@ -647,21 +674,7 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
   Cg_AddReport(point, CG_REPORT_BURST * k, 0);
 
   if (!earth) {
-    // a column of spray, and the ring of its splash
-    for (int32_t i = 0; i < 14; i++) {
-      Cg_AddSprite(&(CGameSprite) {
-        .atlasImage = cgameMedia.sprites.smoke,
-        .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * k, RandomRangef(-1.f, 1.f) * k, 0.f)),
-        .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(8.f, 20.f) * k),
-        .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
-        .size = RandomRangef(1.f, 2.2f) * k,
-        .sizeVelocity = 1.f,
-        .rotation = RandomRadian(),
-        .lifetime = RandomRangef(1500.f, 2600.f),
-        .color = MakeVec3(.86f, .9f, .92f),
-        .lighting = 1.f,
-      });
-    }
+    Cg_WaterSpray(point, k);
     return;
   }
 
@@ -695,8 +708,9 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-1.f, 1.f),
       .lifetime = RandomRangef(1600.f, 2800.f),
-      .color = MakeVec3(.2f, .16f, .12f),
-      .lighting = 1.f,
+      .color = MakeVec3(.3f, .25f, .2f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 
@@ -710,8 +724,9 @@ void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.3f, .3f),
       .lifetime = RandomRangef(3500.f, 6000.f),
-      .color = MakeVec3(.27f, .24f, .2f),
-      .lighting = 1.f,
+      .color = MakeVec3(.5f, .47f, .43f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
     });
   }
 

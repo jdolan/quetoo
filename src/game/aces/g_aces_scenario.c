@@ -31,6 +31,11 @@ GameScenario gameScenario;
 #define G_FLIGHT_RETRY_MILLIS 5000
 
 /**
+ * @brief How long before a flight takes off its crews' client slots are held back from the population's top-up.
+ */
+#define G_FLIGHT_RESERVE_MILLIS 30000
+
+/**
  * @brief How long a flight that starts on the ground holds on its field before its takeoff roll, so that
  * humans have the time to claim its seats.
  */
@@ -216,7 +221,8 @@ void G_info_flight(GameEntity *ent) {
 
   flight->count = (int32_t) Clampf(Flight_Value(ent, "count", 1.f), 1.f, (float) G_MAX_FLIGHT_CREWS);
   flight->delay = (uint32_t) (Maxf(Flight_Value(ent, "delay", 120.f), 0.f) * 1000.f);
-  flight->respawn = (int32_t) Flight_Value(ent, "respawn", 180.f);
+  flight->free = !*flight->target;
+  flight->respawn = (int32_t) Flight_Value(ent, "respawn", flight->free ? -1.f : 180.f);
 
   if (!*flight->name) {
     Str_Copy(flight->name, "the flight", sizeof(flight->name));
@@ -258,7 +264,7 @@ void G_InitFlights(void) {
 
     if (!flight->aerodrome) {
       G_Warn("The flight %s takes off from %s, which is not an aerodrome of the level\n", flight->name, flight->aerodromeName);
-    } else if (flight->route == -1) {
+    } else if (flight->route == -1 && !flight->free) {
       G_Warn("The flight %s has no route: its target is not a waypoint of the level\n", flight->name);
     }
 
@@ -266,7 +272,7 @@ void G_InitFlights(void) {
     flight->launchTime = gameLevel.time + flight->delay;
     flight->waypoint = -1;
 
-    if (!flight->aerodrome || flight->route == -1) {
+    if (!flight->aerodrome || (flight->route == -1 && !flight->free)) {
       flight->state = G_FLIGHT_DONE;
     }
   }
@@ -314,7 +320,8 @@ GameClient *G_Flight_Leader(const GameInfoFlight *flight) {
   for (int32_t i = 0; i < flight->count; i++) {
     GameClient *cl = flight->crews[i];
 
-    if (cl && cl->inUse && !flight->home[i] && cl->entity && !cl->entity->dead) {
+    // a crew flying home, wounded or damaged, leads no one
+    if (cl && cl->inUse && !flight->home[i] && cl->entity && !cl->entity->dead && !gamePilots[cl->ps.client].landing) {
       return cl;
     }
   }
@@ -642,6 +649,11 @@ static void Flight_Run(GameInfoFlight *flight) {
     return;
   }
 
+  // a free flight has no route to take on, or home to go to: its crews hunt, and fly until they leave
+  if (flight->free) {
+    return;
+  }
+
   const GameClient *leader = G_Flight_Leader(flight);
   if (!leader) {
     return;
@@ -783,13 +795,39 @@ bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn) {
 /**
  * @see g_aces.h
  */
+int32_t G_Flight_ReservedClients(void) {
+
+  int32_t reserved = 0;
+
+  for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+    const GameInfoFlight *flight = &gameScenario.flights[i];
+
+    const bool due = (flight->state == G_FLIGHT_WAITING && flight->launchTime <= gameLevel.time + G_FLIGHT_RESERVE_MILLIS) ||
+                     flight->state == G_FLIGHT_HOLDING;
+    if (!due) {
+      continue;
+    }
+
+    for (int32_t j = 0; j < flight->count; j++) {
+      reserved += Flight_Held(flight, j) ? 0 : 1;
+    }
+  }
+
+  return reserved;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_RunFlights(void) {
 
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
     if (flight->state == G_FLIGHT_WAITING && gameLevel.time >= flight->launchTime) {
-      if (flight->aerodrome->air) {
+      // a flight in the air takes off at once, and so does every flight of a practice game, which has no other
+      // human to hold its field for
+      if (flight->aerodrome->air || gameLevel.practice) {
         if (!Flight_TakeOff(flight)) {
           flight->launchTime = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
         }
@@ -841,7 +879,7 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl) {
 bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb) {
 
   const GameInfoFlight *flight = G_Flight(cl);
-  if (!flight || flight->state != G_FLIGHT_FLYING || G_Flight_Leader(flight) != cl) {
+  if (!flight || flight->free || flight->state != G_FLIGHT_FLYING || G_Flight_Leader(flight) != cl) {
     return false;
   }
 

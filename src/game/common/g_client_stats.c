@@ -139,13 +139,16 @@ void G_ClientResetStats(GameClient *cl) {
   cl->persistent.damageDealt = 0;
   cl->persistent.damageTaken = 0;
 
-#if defined(G_ACES)
-  // aces' own counts of the match, which its scoreboard shows
-  cl->persistent.assists = 0;
-  cl->persistent.flightTime = 0;
-  cl->persistent.objectives = 0;
-#endif
+  G_ClientDidResetStats(cl);
 }
+
+/**
+ * @brief The tail of the `G_ClientDidResetStats` chain: a notification, so it does nothing.
+ */
+static void G_ClientDidResetStats_Common(GameClient *cl) {
+}
+
+GameClientDidResetStatsHook G_ClientDidResetStats = G_ClientDidResetStats_Common;
 
 /**
  * @brief Counts a shot of the client's current weapon.
@@ -348,6 +351,14 @@ static void G_WriteScore_Common(const GameClient *cl, GameScore *s) {
 GameWriteScoreHook G_WriteScore = G_WriteScore_Common;
 
 /**
+ * @brief The tail of the `G_WriteTeamScore` chain: a notification, so it does nothing.
+ */
+static void G_WriteTeamScore_Common(const GameTeam *team, GameScore *s) {
+}
+
+GameWriteTeamScoreHook G_WriteTeamScore = G_WriteTeamScore_Common;
+
+/**
  * @brief The tail of the `G_WriteStats` chain: a notification, so it does nothing.
  */
 static void G_WriteStats_Common(GameClient *cl) {
@@ -422,9 +433,7 @@ static size_t G_UpdateScores(GameScore *scores) {
 #if defined(G_CTF)
       s->captures = team->captures;
 #endif
-#if defined(G_ACES)
-      s->objectives = (uint16_t) Maxi(team->objectives, 0);
-#endif
+      G_WriteTeamScore(team, s);
       s->flags = team->id | SCORE_AGGREGATE;
       s++;
     }

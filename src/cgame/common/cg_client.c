@@ -38,7 +38,7 @@
 #define MIN_CLIENT_INFO_HEIGHT 1.f
 
 // the team, the name, the skin, the shirt, the pants, the helmet and the hue
-#define DEFAULT_CLIENT_INFO "-1\\newbie\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\default"
+#define DEFAULT_CLIENT_INFO "-1\\newbie\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN "\\default\\default\\default\\default"
 
 /**
  * @brief The tail of `Cg_ClientBounds`: the player box the stock player models are built to.
@@ -462,9 +462,9 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
 
       // load the models
       if (!Cg_LoadClientModel(ci, info[2], v + 1)) {
-        if (!Cg_LoadClientModel(ci, info[2], CG_DEFAULT_SKIN)) {
-          if (!Cg_LoadClientModel(ci, CG_DEFAULT_MODEL, CG_DEFAULT_SKIN)) {
-            Cg_Error("Failed to load default client skin %s/%s\n", CG_DEFAULT_MODEL, CG_DEFAULT_SKIN);
+        if (!Cg_LoadClientModel(ci, info[2], DEFAULT_PLAYER_SKIN)) {
+          if (!Cg_LoadClientModel(ci, DEFAULT_PLAYER_MODEL, DEFAULT_PLAYER_SKIN)) {
+            Cg_Error("Failed to load default client skin %s/%s\n", DEFAULT_PLAYER_MODEL, DEFAULT_PLAYER_SKIN);
           }
         }
       }
@@ -761,24 +761,27 @@ static void Cg_AnimateClientEntity_(const RenderModel *model, ClientEntityAnimat
 }
 
 /**
+ * @brief Runs an animation sequence of the model's `animation.cfg`, which a player model's torso
+ * carries for its legs too, and sets the frames and interpolation fractions of the renderer entity.
+ */
+void Cg_Animate(const RenderModel *model, ClientEntityAnimation *a, RenderEntity *e) {
+
+  Cg_AnimateClientEntity_(model, a);
+
+  e->frame = a->frame;
+  e->oldFrame = a->oldFrame;
+  e->lerp = a->lerp;
+  e->backLerp = 1.0 - a->lerp;
+}
+
+/**
  * @brief Runs the animation sequences for the specified entity, setting the frame
  * indexes and interpolation fractions for the specified renderer entities.
  */
 static void Cg_AnimateClientEntity(ClientEntity *ent, RenderEntity *torso, RenderEntity *legs) {
 
-  Cg_AnimateClientEntity_(torso->model, &ent->animation1);
-
-  torso->frame = ent->animation1.frame;
-  torso->oldFrame = ent->animation1.oldFrame;
-  torso->lerp = ent->animation1.lerp;
-  torso->backLerp = 1.0 - ent->animation1.lerp;
-
-  Cg_AnimateClientEntity_(torso->model, &ent->animation2);
-
-  legs->frame = ent->animation2.frame;
-  legs->oldFrame = ent->animation2.oldFrame;
-  legs->lerp = ent->animation2.lerp;
-  legs->backLerp = 1.0 - ent->animation2.lerp;
+  Cg_Animate(torso->model, &ent->animation1, torso);
+  Cg_Animate(torso->model, &ent->animation2, legs);
 }
 
 /**

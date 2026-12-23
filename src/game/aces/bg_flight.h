@@ -507,11 +507,26 @@ typedef struct {
 } PMoveMount;
 
 /**
- * @brief A seat, in which one of an aircraft's crew sits: where the pilot model is seated, its origin
- * at the seat, in the aircraft's space, facing its nose.
+ * @brief How a crewman is drawn at his seat: seated, the pilot model's crouch (`ANIM_LEGS_IDLECR`),
+ * or standing, its stand (`ANIM_LEGS_IDLE`), as a gunner at a ring mount stood to his gun.
+ */
+typedef enum {
+  PM_STANCE_SEATED,
+  PM_STANCE_STANDING,
+} PMoveStance;
+
+/**
+ * @brief A seat, in which one of an aircraft's crew sits, or before which he stands: where the pilot
+ * model is drawn, its origin at the seat, in the aircraft's space, facing its nose. Standing, he stands
+ * on a floor below the seat, as the pilot model's standing frames have him.
  */
 typedef struct {
   Vec3 origin;
+
+  /**
+   * @brief Whether its crewman sits or stands, `"stance": "seated"` (the default) or `"standing"`.
+   */
+  PMoveStance stance;
 } PMoveSeat;
 
 /**
@@ -697,6 +712,15 @@ typedef struct {
    * its model: it stands on a wheel either side, half this from its centre line.
    */
   float track;
+
+  /**
+   * @brief The angle, in degrees, at which its wing is rigged to its model's fore-and-aft axis, its
+   * rigging's angle of incidence: the angle of attack its wing meets the air at, less the attitude
+   * that the air meets its fuselage at. It rests on its wheels and skid at this more than its
+   * three-point attitude, and flies with its fuselage this much flatter. 0 where the model's axis
+   * stands for its wing's, as it does for the fleet's.
+   */
+  float incidence;
 
   /**
    * @brief Its propellers, one on each of its engines. Its engines are as one: together they make
@@ -964,6 +988,14 @@ float Pm_Wingspan(const PMoveAircraft *a);
 PMoveControls Pm_FlownControls(void);
 
 /**
+ * @return The load factor, in g along the aircraft's up axis, that the last `Pm_Move` pulled: what its
+ * air, its engine and the ground under it, but not its weight, accelerated it by, through the move. It
+ * is 1 standing still or flying level, -1 flying level inverted, below zero whenever it is pushed over,
+ * whichever way up it is, and 1 for a move that flew none.
+ */
+float Pm_LoadFactor(void);
+
+/**
  * @return True if the last `Pm_Move` crashed the aircraft, which had not crashed as it began: the
  * move in which it struck the ground or the world. The game and the client game set off its crash by
  * it, where the move left it.
@@ -1142,6 +1174,34 @@ bool Pm_Ignition(const PMoveAircraft *aircraft, bool magnetos, uint8_t buttons);
  * has any efficiency at all, however little throttle it has.
  */
 bool Pm_EngineCatches(const PMoveAircraft *aircraft, const PMoveControls *controls, float altitude);
+
+/**
+ * @return How far the engine is starved of fuel, from 0, fed, to 1, out, after `dt` seconds at the
+ * load factor, in g along the aircraft's up axis. Below a little negative g the fuel in an inline's
+ * float chamber, or in the pipe from a rotary's tank, which feeds from its floor, runs to their tops,
+ * away from the jet, the faster the more negative the load, and the engine runs on what is left at it
+ * for a few seconds, inverted; above it, the fuel runs back.
+ */
+float Pm_FuelStarvation(const PMoveAircraft *aircraft, float starved, float loadFactor, float dt);
+
+/**
+ * @return The fraction of its power that the engine delivers, starved so far: all of it while the jet
+ * is wet, less as the fuel leaves it, and none once it has gone.
+ */
+float Pm_StarvedPower(float starved);
+
+/**
+ * @return True if the engine, starved so far, has the fuel to fire: one that is firing, until the
+ * fuel has gone from its jet, and one that is not, once its jet is wet again.
+ */
+bool Pm_StarvedFed(float starved, bool firing);
+
+/**
+ * @return The mixture's excess, as `Pm_MixtureExcess`, of an engine starved so far: leaned, as the
+ * fuel leaves its jet, toward the lean end, where it no longer fires, which it reaches as it runs out,
+ * so that a starving engine misfires as a lean one does.
+ */
+float Pm_StarvedExcess(float excess, float starved);
 
 /**
  * @return The fraction of its rated power that the engine delivers to the propeller, by its
@@ -1325,3 +1385,150 @@ float Pm_SlipstreamSwirl(const PMoveAircraft *aircraft, int32_t propeller, float
  * speed in revolutions per minute.
  */
 float Pm_EngineGyro(const PMoveAircraft *aircraft, float rpm);
+
+/**
+ * @brief How far, in metres, a gunner engages an aircraft or a balloon, at the most, and the least: he
+ * does not open fire on one he can hardly hit, and he does not fire at one he is nearly on.
+ */
+#define PM_GUNNER_RANGE 400.f
+#define PM_GUNNER_RANGE_MIN 20.f
+
+/**
+ * @return True if the mount's gun can fire along the direction, which is in the aircraft's space,
+ * and need not be a unit vector: within the mount's arcs, and so clear of its own aircraft.
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir);
+
+/**
+ * @return The index of the nearest of the positions, which are in the aircraft's space, that the
+ * mount's gun can bear on, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres, or -1 if none.
+ */
+int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
+
+/**
+ * @brief How far a gunner's seat may be from the muzzle of the gun he works, in metres: each is within
+ * some 0.7 m of his, where a crewman who works none, as a Caproni's second pilot, is farther.
+ */
+#define PM_GUNNER_REACH 1.f
+
+/**
+ * @brief How fast a gunner turns, about his ring or at the waist, in degrees a second: he swings a gun
+ * of some 18 kg on its mounting, standing in an aircraft that pitches and rolls under him.
+ */
+#define PM_GUNNER_TURN 120.f
+
+/**
+ * @brief How far a seated gunner twists at the waist, either way, in degrees.
+ */
+#define PM_GUNNER_TWIST 100.f
+
+/**
+ * @brief How far, in metres, a gunner watches an enemy aircraft, which he turns to face as it closes:
+ * twice his range, so that he faces it before it comes within his range.
+ */
+#define PM_GUNNER_WATCH (2.f * PM_GUNNER_RANGE)
+
+/**
+ * @brief How far beyond his gun's arcs of bearing, in degrees, a gunner watches an enemy that it does not
+ * bear on, at any elevation: one under his tail, or dead astern, that he will fire on as it comes into
+ * his arcs, and so faces already.
+ */
+#define PM_GUNNER_GLANCE 30.f
+
+/**
+ * @brief How near the bearing of his aim, in degrees, a gunner must face to fire: he fires the way he
+ * faces, as he must, his gun on its ring before him.
+ */
+#define PM_GUNNER_FACING 15.f
+
+/**
+ * @return The mount that the crewman at the seat works, the first whose muzzle is within his reach
+ * (`PM_GUNNER_REACH`) and nearer his seat than any other of the crew's, or -1 if none is, or the seat
+ * is the pilot's.
+ */
+int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
+
+/**
+ * @return The seat of the crewman who works the mount, as `Pm_SeatMount` matches them, or -1.
+ */
+int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
+
+/**
+ * @return The index of the enemy, of those at their positions in the aircraft's space, whom the gunner
+ * at the mount watches, within `PM_GUNNER_WATCH`, or -1: the nearest his gun bears on, or else the
+ * nearest within `PM_GUNNER_GLANCE` of its arcs of bearing, at any elevation.
+ */
+int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count);
+
+/**
+ * @return The bearing, in degrees left of the nose, of the direction, in the aircraft's space.
+ */
+float Pm_Bearing(const Vec3 dir);
+
+/**
+ * @return The elevation, in degrees above the horizon, of the direction, in the aircraft's space.
+ */
+float Pm_Elevation(const Vec3 dir);
+
+/**
+ * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
+ * attitude whose axes are given.
+ */
+Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @return The point in the world of a point in the space of an aircraft at the origin and angles.
+ */
+Vec3 Pm_BodyPoint(const Vec3 origin, const Vec3 angles, const Vec3 point);
+
+/**
+ * @return The direction, or the offset from its middle, in the world, in the space of an aircraft at the
+ * angles: forward in `x`, to the left in `y`, and up in `z`. It turns back what `Pm_BodyOffset` turns.
+ */
+Vec3 Pm_BodyDir(const Vec3 angles, const Vec3 dir);
+
+/**
+ * @return The way, in degrees left of the nose, that the gunner at the mount faces to look along the
+ * bearing: the bearing, but for a seated gunner, as far as his twist allows (`PM_GUNNER_TWIST`).
+ */
+float Pm_GunnerFace(const PMoveAircraft *a, int32_t mount, float bearing);
+
+/**
+ * @return The way the gunner faces, `yaw`, turned through the seconds toward `face`, the shorter way,
+ * at `PM_GUNNER_TURN`.
+ */
+float Pm_GunnerTurn(float yaw, float face, float seconds);
+
+/**
+ * @return True if the gunner who faces `yaw` faces `face` within `PM_GUNNER_FACING`, as he must to fire.
+ */
+bool Pm_GunnerIsFacing(float yaw, float face);
+
+/**
+ * @brief How far along a pilot's line of sight, in metres, the point is that their command's muzzle
+ * carries, a byte an axis, which is a third of a degree.
+ */
+#define PM_LOOK_REACH 100.f
+
+/**
+ * @return The muzzle of the command of a pilot who looks along `dir`, in the world.
+ */
+Vec3 Pm_LookPoint(const Vec3 dir);
+
+/**
+ * @return Where a pilot looks, by their command's muzzle, in an aircraft at `angles`: the pitch up from
+ * its nose in `x`, and the bearing left of it in `y`, in degrees; ahead, if the muzzle carries none.
+ */
+Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);
+
+/**
+ * @brief How far a pilot's look moves, in degrees of pitch or of bearing, before their aircraft carries
+ * the new one: each change of it is sent to every client.
+ */
+#define PM_LOOK_STEP 2.f
+
+/**
+ * @return The look that an aircraft carries, of `look` and the one it carries: `look`, once it is
+ * `PM_LOOK_STEP` from `carried`, so that the rounding of a command's muzzle does not change it.
+ */
+Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look);

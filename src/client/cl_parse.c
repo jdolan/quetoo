@@ -69,9 +69,10 @@ static char *serverCmdNames[32] = {
 #define MAX_DOWNLOAD_SIZE (128 * 1024 * 1024)
 
 /**
- * @brief If the file does not exist locally, download it from the server via HTTP.
+ * @brief If the file does not exist locally, download it from the server via HTTP. With `replace`, download it
+ * even if it does, and write over the copy that we have: a file that the server says is not the one we hold.
  */
-void Cl_CheckOrDownloadFile(const char *filename) {
+void Cl_DownloadFile(const char *filename, bool replace) {
 
   if (cls.state == CL_DISCONNECTED) {
     Com_Print("Not connected\n");
@@ -85,7 +86,7 @@ void Cl_CheckOrDownloadFile(const char *filename) {
 
   Com_Debug(DEBUG_CLIENT, "Checking for %s\n", filename);
 
-  if (Fs_Exists(filename)) {
+  if (!replace && Fs_Exists(filename)) {
     return;
   }
 
@@ -144,6 +145,18 @@ void Cl_CheckOrDownloadFile(const char *filename) {
 
   module.data = release(module.data);
 
+  // a copy of ours in the write directory that the server's replaces is kept, as .bak, where we can restore it
+  if (replace && Fs_Exists(filename) && !Str_Compare(Fs_WriteDir(), Fs_RealDir(filename))) {
+
+    char backup[MAX_OS_PATH];
+    Str_Format(backup, sizeof(backup), "%s.bak", filename);
+
+    Fs_Delete(backup);
+    if (Fs_Rename(filename, backup)) {
+      Com_Print("%s is not the server's: yours is kept as %s\n", filename, backup);
+    }
+  }
+
   if (Fs_Rename(tempname, filename)) {
     Com_Print("Downloaded %s (%zu bytes)\n", filename, downloadedLength);
 
@@ -153,6 +166,13 @@ void Cl_CheckOrDownloadFile(const char *filename) {
   } else {
     Com_Error(ERROR_DROP, "Failed to rename %s\n", tempname);
   }
+}
+
+/**
+ * @brief If the file does not exist locally, download it from the server via HTTP.
+ */
+void Cl_CheckOrDownloadFile(const char *filename) {
+  Cl_DownloadFile(filename, false);
 }
 
 /**

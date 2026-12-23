@@ -20,7 +20,7 @@
  */
 
 #include "cg_aces.h"
-#include "cg_aces_scatter.h"
+#include "cg_aces_placement.h"
 
 /**
  * @file
@@ -28,7 +28,7 @@
  * entities and the images beside it: `misc_vegetation`, a species of tree scattered over the ground as
  * the level loads, and `misc_grass`, clumps of grass grown in tiles about the camera as it moves. Both
  * are placed by the terrain's masks, tinted by its ground, and keep clear of its `misc_model`s; how they
- * are scattered, which needs no renderer, is in cg_aces_scatter.c.
+ * are scattered, which needs no renderer, is in cg_aces_placement.c.
  */
 
 /**
@@ -114,11 +114,6 @@ static byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int3
 }
 
 /**
- * @brief The most keep-out circles a `misc_vegetation` takes.
- */
-#define MAX_VEGETATION_KEEP_OUTS 16
-
-/**
  * @brief The models of a `misc_vegetation` that stand in one BSP block, drawn as the instances of
  * one buffer.
  */
@@ -154,9 +149,10 @@ typedef struct {
   float modelHeight;
 
   /**
-   * @brief How many to place at a density of 1, and how tall they stand.
+   * @brief How many to place to each hectare of the ground that its mask grows on, at a density of 1, and how tall
+   * they stand.
    */
-  int32_t count;
+  float perHectare;
   Vec2 heights;
 
   /**
@@ -175,15 +171,15 @@ typedef struct {
   int32_t maskChannel;
 
   /**
+   * @brief The value of the mask from which it grows trees, and the share of the extent that passes it, which is the
+   * forest, or 1 with no mask.
+   */
+  float threshold, forest;
+
+  /**
    * @brief The cosine of the steepest slope a model stands on.
    */
   float steepest;
-
-  /**
-   * @brief Circles, as x, y and radius, in which none stands.
-   */
-  Vec3 keepOuts[MAX_VEGETATION_KEEP_OUTS];
-  int32_t numKeepOuts;
 
   /**
    * @brief The seed of the tries.
@@ -205,7 +201,7 @@ typedef struct {
   int32_t *instancedOf;
   int32_t numPlaced, capacity;
   uint64_t state;
-  int32_t tries;
+  int64_t tries;
 
   /**
    * @brief The instanced entities, by the blocks the models stand in.
@@ -241,178 +237,63 @@ static float Cg_misc_vegetation_mask(const CGameMiscVegetation *vegetation, floa
 }
 
 /**
- * @brief The least edge of the cells that `CGameVegetationOccupants` sorts the map's models into, and the
- * most cells it makes each way, beyond which the cells grow.
+ * @brief The allocator that the grid of the map's models uses: the level's.
  */
-#define VEGETATION_OCCUPANT_CELL 32.f
-#define VEGETATION_OCCUPANT_CELLS 1024
-
-/**
- * @brief The map's models, which the vegetation keeps clear of, as their bounds in a grid of cells over
- * them, so that a try tests only the few that stand near it rather than every one: Verdun has 30,000.
- * A model is in every cell its bounds reach.
- */
-typedef struct {
-  Box3 *boxes;
-  int32_t numBoxes;
-
-  /**
-   * @brief The south-west corner of the grid, the edge of its cells, and their count each way.
-   */
-  Vec2 mins;
-  float cell;
-  int32_t width, height;
-
-  /**
-   * @brief The boxes in each cell, `indices[start[c]]` to `indices[start[c + 1]]`.
-   */
-  int32_t *start;
-  int32_t *indices;
-} CGameVegetationOccupants;
-
-/**
- * @return The cell's column or row of the coordinate, clamped to the grid.
- */
-static int32_t Cg_misc_vegetation_occupant_cell(float coordinate, float mins, float cell, int32_t count) {
-  return Mini(Maxi((int32_t) floorf((coordinate - mins) / cell), 0), count - 1);
+static void *Cg_misc_vegetation_alloc(size_t size) {
+  return cgi.Malloc(size, MEM_TAG_CGAME_LEVEL);
 }
 
 /**
- * @brief Sorts the map's models into the grid, as they stand now.
+ * @brief Sorts the map's models, and what the scenario stands in the level, into the grid, as they stand now.
  */
 static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
 
-  memset(occupants, 0, sizeof(*occupants));
+  Box3 boxes[VEGETATION_SCENARIO_BOXES];
+  int32_t count = 0;
 
-  Box3 extent = Box3_Null();
+  const CollisionBsp *bsp = cgi.Bsp();
+  if (bsp) {
+    Box3 *models = cgi.Malloc((bsp->numModels + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
+    for (int32_t i = 0; i < bsp->numModels; i++) {
+      models[i] = bsp->models[i].bounds;
+    }
+    count = Cg_VegetationScenarioBoxes(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
+                                       boxes, VEGETATION_SCENARIO_BOXES);
+    cgi.Free(models);
+  }
+
+  // the map's models, after the scenario's boxes
+  int32_t numModelBoxes = 0;
+  for (uint32_t i = 0; i < cgameEntities->count; i++) {
+    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+    if (ent->clazz == &cgameMiscModel && ((const CGameMiscModel *) ent->data)->entity.model) {
+      numModelBoxes++;
+    }
+  }
+
+  Box3 *all = cgi.Malloc((count + numModelBoxes + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
+  memcpy(all, boxes, count * sizeof(Box3));
+
+  int32_t n = count;
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel) {
       const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
       if (e->model) {
-        extent = Box3_Union(extent, e->absBounds);
-        occupants->numBoxes++;
+        all[n++] = e->absBounds;
       }
     }
   }
 
-  if (!occupants->numBoxes) {
-    return;
-  }
-
-  occupants->boxes = cgi.Malloc(occupants->numBoxes * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-  for (uint32_t i = 0, b = 0; i < cgameEntities->count; i++) {
-    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
-    if (ent->clazz == &cgameMiscModel) {
-      const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-      if (e->model) {
-        occupants->boxes[b++] = e->absBounds;
-      }
-    }
-  }
-
-  const Vec3 size = Box3_Size(extent);
-  occupants->mins = Vec3_XY(extent.mins);
-  occupants->cell = Maxf(VEGETATION_OCCUPANT_CELL, Maxf(size.x, size.y) / VEGETATION_OCCUPANT_CELLS);
-  occupants->width = (int32_t) (size.x / occupants->cell) + 1;
-  occupants->height = (int32_t) (size.y / occupants->cell) + 1;
-
-  const int32_t cells = occupants->width * occupants->height;
-  occupants->start = cgi.Malloc((cells + 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-
-  // each box's count in the cells it reaches, then their offsets, then the boxes in them
-  for (int32_t pass = 0; pass < 2; pass++) {
-    int32_t *next = NULL;
-    if (pass == 1) {
-      for (int32_t c = 0; c < cells; c++) {
-        occupants->start[c + 1] += occupants->start[c];
-      }
-      occupants->indices = cgi.Malloc(Maxi(occupants->start[cells], 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-      next = cgi.Malloc(cells * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-      memcpy(next, occupants->start, cells * sizeof(int32_t));
-    }
-
-    for (int32_t b = 0; b < occupants->numBoxes; b++) {
-      const Box3 box = occupants->boxes[b];
-      const int32_t x0 = Cg_misc_vegetation_occupant_cell(box.mins.x, occupants->mins.x, occupants->cell, occupants->width);
-      const int32_t x1 = Cg_misc_vegetation_occupant_cell(box.maxs.x, occupants->mins.x, occupants->cell, occupants->width);
-      const int32_t y0 = Cg_misc_vegetation_occupant_cell(box.mins.y, occupants->mins.y, occupants->cell, occupants->height);
-      const int32_t y1 = Cg_misc_vegetation_occupant_cell(box.maxs.y, occupants->mins.y, occupants->cell, occupants->height);
-      for (int32_t y = y0; y <= y1; y++) {
-        for (int32_t x = x0; x <= x1; x++) {
-          const int32_t c = y * occupants->width + x;
-          if (pass == 0) {
-            occupants->start[c + 1]++;
-          } else {
-            occupants->indices[next[c]++] = b;
-          }
-        }
-      }
-    }
-
-    if (next) {
-      cgi.Free(next);
-    }
-  }
+  Cg_VegetationOccupantsBuild(occupants, all, n, Cg_misc_vegetation_alloc, cgi.Free);
+  cgi.Free(all);
 }
 
 /**
  * @brief Frees the grid of the map's models.
  */
 static void Cg_misc_vegetation_occupants_free(CGameVegetationOccupants *occupants) {
-
-  if (occupants->boxes) {
-    cgi.Free(occupants->boxes);
-  }
-  if (occupants->start) {
-    cgi.Free(occupants->start);
-  }
-  if (occupants->indices) {
-    cgi.Free(occupants->indices);
-  }
-
-  memset(occupants, 0, sizeof(*occupants));
-}
-
-/**
- * @return True if a `misc_model` stands within `clearance` of the point, as a building does.
- */
-static bool Cg_misc_vegetation_occupied(const CGameVegetationOccupants *occupants, const Vec3 point, float clearance) {
-
-  if (!occupants->numBoxes) {
-    return false;
-  }
-
-  const Vec2 mins = occupants->mins;
-  const float cell = occupants->cell;
-
-  // the cells that the point's clearance reaches, of which none may be in the grid
-  const float x0 = point.x - clearance, x1 = point.x + clearance;
-  const float y0 = point.y - clearance, y1 = point.y + clearance;
-  if (x1 < mins.x || y1 < mins.y ||
-      x0 > mins.x + occupants->width * cell || y0 > mins.y + occupants->height * cell) {
-    return false;
-  }
-
-  const int32_t cx0 = Cg_misc_vegetation_occupant_cell(x0, mins.x, cell, occupants->width);
-  const int32_t cx1 = Cg_misc_vegetation_occupant_cell(x1, mins.x, cell, occupants->width);
-  const int32_t cy0 = Cg_misc_vegetation_occupant_cell(y0, mins.y, cell, occupants->height);
-  const int32_t cy1 = Cg_misc_vegetation_occupant_cell(y1, mins.y, cell, occupants->height);
-
-  for (int32_t y = cy0; y <= cy1; y++) {
-    for (int32_t x = cx0; x <= cx1; x++) {
-      const int32_t c = y * occupants->width + x;
-      for (int32_t i = occupants->start[c]; i < occupants->start[c + 1]; i++) {
-        const Box3 *box = &occupants->boxes[occupants->indices[i]];
-        if (point.x > box->mins.x - clearance && point.x < box->maxs.x + clearance &&
-            point.y > box->mins.y - clearance && point.y < box->maxs.y + clearance) {
-          return true;
-        }
-      }
-    }
-  }
-
-  return false;
+  Cg_VegetationOccupantsFree(occupants, cgi.Free);
 }
 
 /**
@@ -492,7 +373,9 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
 
   const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(vegetation->size, .5f));
 
-  const int32_t tries = 100 * count + 1000;
+  // a try finds forest by its share of the extent, and a hundred of those that do are spent on each tree, however little of the
+  // ground is forest: no map falls short of its density by having too little
+  const int64_t tries = (int64_t) ((100.0 * count + 1000.0) / Maxf(vegetation->forest, 1e-4f));
 
   // the map's models as they stand now, sorted into a grid for the tries, which are many
   CGameVegetationOccupants occupants;
@@ -504,24 +387,18 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
 
     uint64_t *state = &vegetation->state;
 
+    // the draws are the same as when a mask gave a chance, so that a map's trees stand where they did
     const float fx = Cg_misc_vegetation_random(state), fy = Cg_misc_vegetation_random(state);
-    const float chance = Cg_misc_vegetation_random(state), yaw = Cg_misc_vegetation_random(state) * 360.f;
+    Cg_misc_vegetation_random(state);
+    const float yaw = Cg_misc_vegetation_random(state) * 360.f;
     const float height = Mixf(vegetation->heights.x, vegetation->heights.y, Cg_misc_vegetation_random(state));
 
-    if (vegetation->mask && chance >= Cg_misc_vegetation_mask(vegetation, fx, fy)) {
+    // a tree stands in the forest, and nowhere else
+    if (vegetation->mask && Cg_misc_vegetation_mask(vegetation, fx, fy) < vegetation->threshold) {
       continue;
     }
 
     const Vec3 point = MakeVec3(mins.x + fx * vegetation->size.x, mins.y + fy * vegetation->size.y, self->origin.z);
-
-    bool kept = false;
-    for (int32_t k = 0; k < vegetation->numKeepOuts && !kept; k++) {
-      const Vec3 keep = vegetation->keepOuts[k];
-      kept = Vec2_Distance(Vec3_XY(point), Vec3_XY(keep)) <= keep.z;
-    }
-    if (kept) {
-      continue;
-    }
 
     // the world alone: this runs as the level loads, when the frame has no entities to trace
     const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
@@ -531,7 +408,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
       continue;
     }
 
-    if (Cg_misc_vegetation_occupied(&occupants, tr.end, 2.f)) {
+    if (Cg_VegetationOccupied(&occupants, tr.end, 2.f)) {
       continue;
     }
 
@@ -548,7 +425,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
   Cg_misc_vegetation_occupants_free(&occupants);
 
   if (vegetation->numPlaced < count) {
-    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), vegetation->numPlaced, count, vegetation->tries);
+    Cg_Warn("%s @ %s: placed only %d of %d in %" PRId64 " tries\n", self->clazz->classname, vtos(self->origin), vegetation->numPlaced, count, (int64_t) vegetation->tries);
   }
 }
 
@@ -614,7 +491,9 @@ static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
 
   vegetation->density = density;
 
-  const int32_t count = (int32_t) lroundf(vegetation->count * Maxf(density, 0.f));
+  // the trees that the forest holds at this density: so many to the hectare of it, whatever the map's size
+  const float hectares = vegetation->size.x * vegetation->size.y * vegetation->forest / 10000.f;
+  const int32_t count = (int32_t) lroundf(vegetation->perHectare * hectares * Maxf(density, 0.f));
 
   if (count > 0 && vegetation->model) {
     Cg_misc_vegetation_place(self, count);
@@ -636,7 +515,15 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
   vegetation->density = -1.f;
   vegetation->instancedModels = -1;
-  vegetation->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
+  vegetation->perHectare = cgi.EntityValue(self->def, "density")->value;
+  vegetation->forest = 1.f;
+
+  if (cgi.EntityValue(self->def, "count")->parsed & ENTITY_INTEGER) {
+    Cg_Warn("%s @ %s has a count, which a density to the hectare replaced: it is ignored\n", self->clazz->classname, vtos(self->origin));
+  }
+
+  const Entity *threshold = cgi.EntityValue(self->def, "threshold");
+  vegetation->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : CG_MASK_THRESHOLD;
 
   const Entity *size = cgi.EntityValue(self->def, "size");
   if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
@@ -666,13 +553,22 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
     vegetation->heights = MakeVec2(vegetation->modelHeight, vegetation->modelHeight);
   }
 
-  // the mask's one channel is kept with the level, to place the models again as the density changes,
-  // and shared by every vegetation that reads the same one, as each species of a wood does
+  // the trees grow in the woods of the level's terrain map, unless the entity names another mask, and
+  // anywhere if it names none, ""
   const Entity *mask = cgi.EntityValue(self->def, "mask");
   if (mask->parsed & ENTITY_STRING) {
+    Str_Copy(vegetation->maskName, mask->string, sizeof(vegetation->maskName));
+  } else {
+    Cg_LevelFile(vegetation->maskName, sizeof(vegetation->maskName), "charts", "terrain");
+  }
+
+  // the mask's one channel is kept with the level, to place the models again as the density changes,
+  // and shared by every vegetation that reads the same one, as each species of a wood does
+  bool sharedForest = false;
+
+  if (vegetation->maskName[0]) {
     const int32_t offset = Cg_MaskChannel(cgi.EntityValue(self->def, "channel"));
 
-    Str_Copy(vegetation->maskName, mask->string, sizeof(vegetation->maskName));
     vegetation->maskChannel = offset;
 
     for (uint32_t i = 0; i < cgameEntities->count && !vegetation->mask; i++) {
@@ -683,6 +579,12 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
           vegetation->mask = other->mask;
           vegetation->maskWidth = other->maskWidth;
           vegetation->maskHeight = other->maskHeight;
+
+          // and the forest it covers, if it is read as it was
+          if (other->threshold == vegetation->threshold) {
+            vegetation->forest = other->forest;
+            sharedForest = true;
+          }
         }
       }
     }
@@ -698,17 +600,12 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
     }
   }
 
+  if (vegetation->mask && !sharedForest) {
+    vegetation->forest = Cg_MaskCovered(vegetation->mask, vegetation->maskWidth, vegetation->maskHeight, vegetation->threshold);
+  }
+
   const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 90.f;
   vegetation->steepest = cosf(Radians(slope)) - 1e-6f;
-
-  const Entity *keepOut = cgi.EntityValue(self->def, "keep_out");
-  if (keepOut->parsed & ENTITY_STRING) {
-    Parser parser = Parse_Init(keepOut->string, PARSER_NO_COMMENTS);
-    while (vegetation->numKeepOuts < MAX_VEGETATION_KEEP_OUTS &&
-           Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, vegetation->keepOuts[vegetation->numKeepOuts].xyz, 3) == 3) {
-      vegetation->numKeepOuts++;
-    }
-  }
 
   vegetation->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
   vegetation->state = vegetation->seed;
@@ -868,6 +765,11 @@ typedef struct {
   byte *mask;
   int32_t maskWidth, maskHeight;
   Vec2 origin, size;
+
+  /**
+   * @brief The value of the mask from which it grows grass.
+   */
+  float threshold;
 
   /**
    * @brief The colour map over the same extent, or `NULL` for none, shared by every `misc_grass` that
@@ -1075,7 +977,10 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
         continue;
       }
 
-      chance *= Cg_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy);
+      // grass grows where the mask says it does, and not by the faint values that a painting leaves
+      if (Cg_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy) < grass->threshold) {
+        continue;
+      }
     }
 
     if (s.chance >= chance) {
@@ -1359,6 +1264,9 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
 
   grass->spacing = cgi.EntityValue(self->def, "spacing")->value ?: 2.f;
 
+  const Entity *threshold = cgi.EntityValue(self->def, "threshold");
+  grass->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : CG_MASK_THRESHOLD;
+
   const Entity *heights = cgi.EntityValue(self->def, "height");
   grass->heights = (heights->parsed & ENTITY_VEC2) ? heights->vec2 : MakeVec2(.25f, .6f);
 
@@ -1375,10 +1283,25 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   const Entity *color = cgi.EntityValue(self->def, "color");
   grass->color = (color->parsed & ENTITY_VEC3) ? color->vec3 : MakeVec3(.44f, .58f, .33f);
 
-  const Entity *mask = cgi.EntityValue(self->def, "mask");
-  const Entity *colormap = cgi.EntityValue(self->def, "colormap");
+  // the grass grows where the level's grass mask lets it, tinted by its ground, unless the entity names
+  // another mask or colour map, and is untinted, or grows anywhere, if it names none, ""
+  char maskName[MAX_QPATH];
 
-  if ((mask->parsed | colormap->parsed) & ENTITY_STRING) {
+  const Entity *mask = cgi.EntityValue(self->def, "mask");
+  if (mask->parsed & ENTITY_STRING) {
+    Str_Copy(maskName, mask->string, sizeof(maskName));
+  } else {
+    Cg_LevelFile(maskName, sizeof(maskName), "charts", "grass");
+  }
+
+  const Entity *colormap = cgi.EntityValue(self->def, "colormap");
+  if (colormap->parsed & ENTITY_STRING) {
+    Str_Copy(grass->colormapName, colormap->string, sizeof(grass->colormapName));
+  } else {
+    Cg_LevelFile(grass->colormapName, sizeof(grass->colormapName), "textures", "ground");
+  }
+
+  if (*maskName || *grass->colormapName) {
 
     const Entity *size = cgi.EntityValue(self->def, "size");
     if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
@@ -1391,21 +1314,19 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
     grass->size = size->vec2;
   }
 
-  if (mask->parsed & ENTITY_STRING) {
+  if (*maskName) {
 
-    grass->mask = Cg_LoadMask(mask->string, Cg_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
+    grass->mask = Cg_LoadMask(maskName, Cg_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
                               &grass->maskWidth, &grass->maskHeight);
     if (!grass->mask) {
-      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), mask->string);
+      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), maskName);
       grass->model = NULL;
       return;
     }
   }
 
-  // the colour map is shared by every grass that names it, as the three kinds of a meadow do
-  if (colormap->parsed & ENTITY_STRING) {
-
-    Str_Copy(grass->colormapName, colormap->string, sizeof(grass->colormapName));
+  // the colour map is shared by every grass that reads it, as the three kinds of a meadow do
+  if (*grass->colormapName) {
 
     for (uint32_t i = 0; i < cgameEntities->count && !grass->colormap; i++) {
       const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);

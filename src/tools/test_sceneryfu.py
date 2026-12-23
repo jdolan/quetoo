@@ -1,3 +1,5 @@
+import contextlib
+import io
 import math
 import tempfile
 import unittest
@@ -6,8 +8,8 @@ from pathlib import Path
 import mapfile
 import sceneryfu
 from terrainfu import brushes as terrain_brushes
-from mapfile import CAULK, HULL, SKY, Entity, box_brush, brush_planes, brush_vertices, parse_map
-from sceneryfu import Ground, Scatter, SceneryError, include, scatter
+from mapfile import CAULK, HULL, SKY, Entity, box_brush, brush_planes, brush_vertices
+from sceneryfu import Ground, SceneryError
 
 try:
   from PIL import Image
@@ -18,6 +20,7 @@ try:
   import numpy as np
   import scipy  # noqa: F401
   import skimage  # noqa: F401
+  from terrainfu.roadmap import RoadMap
 except ImportError:
   np = None
 
@@ -42,15 +45,6 @@ def flat(x0, y0, x1, y1, z=0, texture=GRASS):
 
 def world(*brushes, keys=None):
   return [Entity(dict({"classname": "worldspawn"}, **(keys or {})), list(brushes))]
-
-
-def models(entities):
-  out = []
-  for e in entities:
-    if e.classname == "misc_model":
-      x, y, z = (float(v) for v in e.keys["origin"].split())
-      out.append((x, y, z))
-  return out
 
 
 class GroundTest(unittest.TestCase):
@@ -95,121 +89,6 @@ class GroundTest(unittest.TestCase):
   def test_a_map_without_ground_is_refused(self):
     with self.assertRaises(SceneryError):
       Ground(world(box_brush((0, 0, 0), (10, 10, 10), (SKY,) * 6, 1)))
-
-
-class ScatterTest(unittest.TestCase):
-  def test_models_stand_on_the_ground_inside_the_margin(self):
-    entities = world(ramp(0, 1000, 0, 1000, 0, 100))
-    placed, _ = scatter(entities, Ground(entities), Scatter("models/tree.obj", 200, (10, 20), 2.0, margin=50))
-    self.assertEqual(len(placed), 200)
-    for e in placed:
-      x, y, z = (float(v) for v in e.keys["origin"].split())
-      self.assertTrue(50 <= x <= 950 and 50 <= y <= 950)
-      self.assertAlmostEqual(z, x / 10, places=2)
-      self.assertEqual(e.keys["model"], "models/tree.obj")
-      self.assertTrue(5.0 <= float(e.keys["scale"]) <= 10.0)
-      self.assertRegex(e.keys["angles"], r"^0 \d+ 0$")
-    self.assertEqual(list(placed[0].keys), ["classname", "model", "origin", "angles", "scale"])
-
-  def test_slopes_steeper_than_the_limit_stay_bare(self):
-    entities = world(flat(0, 0, 500, 500), ramp(500, 1000, 0, 500, 0, 500))
-    placed, _ = scatter(entities, Ground(entities), Scatter("m.obj", 300, max_slope=30))
-    self.assertTrue(all(x <= 500 for x, _, _ in models(placed)))
-    placed, _ = scatter(entities, Ground(entities), Scatter("m.obj", 300, max_slope=50))
-    self.assertTrue(any(x > 500 for x, _, _ in models(placed)))
-
-  def test_spacing_keeps_models_apart_from_each_other_and_from_the_map_s(self):
-    existing = Entity({"classname": "misc_model", "model": "m.obj", "origin": "500 500 0"})
-    entities = world(flat(0, 0, 1000, 1000)) + [existing]
-    placed, _ = scatter(entities, Ground(entities), Scatter("m.obj", 150, spacing=40, seed=3))
-    points = [(x, y) for x, y, _ in models(placed)] + [(500, 500)]
-    self.assertGreaterEqual(min(math.dist(a, b) for i, a in enumerate(points) for b in points[i + 1:]), 40)
-
-  def test_keep_outs_and_impossible_requests(self):
-    entities = world(flat(0, 0, 1000, 1000))
-    placed, _ = scatter(entities, Ground(entities), Scatter("m.obj", 300, keep_out=[(500, 500, 200)]))
-    self.assertTrue(all(math.dist((x, y), (500, 500)) > 200 for x, y, _ in models(placed)))
-    with self.assertRaises(SceneryError):
-      scatter(entities, Ground(entities), Scatter("m.obj", 100, spacing=200))
-    with self.assertRaises(SceneryError):
-      scatter(entities, Ground(entities), Scatter("m.obj", 10, margin=600))
-
-  def test_clusters_gather_their_share(self):
-    entities = world(flat(-2000, -2000, 2000, 2000))
-    s = Scatter("m.obj", 400, clusters=0, cluster_at=[(1000, 1000, 100)], cluster_share=1.0, seed=5)
-    placed, centers = scatter(entities, Ground(entities), s)
-    self.assertEqual(centers, [(1000, 1000, 100)])
-    self.assertTrue(all(math.dist((x, y), (1000, 1000)) < 300 for x, y, _ in models(placed)))
-
-    s = Scatter("m.obj", 1000, clusters=4, cluster_radius=(50, 60), cluster_share=0.5, seed=6)
-    placed, centers = scatter(entities, Ground(entities), s)
-    self.assertEqual(len(centers), 4)
-    near = sum(1 for x, y, _ in models(placed) if any(math.dist((x, y), c[:2]) < 3 * c[2] / 2 for c in centers))
-    self.assertTrue(450 < near < 600, near)
-
-  def test_the_mask_sets_the_density(self):
-    entities = world(flat(0, 0, 1000, 1000))
-    dense_east = lambda fx, fy: 1.0 if fx > 0.5 else 0.0
-    placed, _ = scatter(entities, Ground(entities), Scatter("m.obj", 300, mask=dense_east, seed=7))
-    self.assertTrue(all(x >= 500 for x, _, _ in models(placed)))
-
-  def test_include_merges_keys_brushes_and_entities(self):
-    base = world(flat(0, 0, 10, 10), keys={"message": "Base", "sky": "miramar"})
-    hand = parse_map(mapfile.format_map(world(flat(0, 0, 1, 1, 5), keys={"message": "Hand"}) +
-                                        [Entity({"classname": "info_player_start", "origin": "0 0 100"})]))
-    self.assertEqual(include(base, hand), (1, 1))
-    self.assertEqual(base[0].keys, {"classname": "worldspawn", "message": "Hand", "sky": "miramar"})
-    self.assertEqual(len(base[0].brushes), 2)
-    self.assertEqual([e.classname for e in base], ["worldspawn", "info_player_start"])
-    with self.assertRaises(SceneryError):
-      include([Entity({"classname": "light"})], hand)
-
-
-class MainTest(unittest.TestCase):
-  def test_passes_chain(self):
-    with tempfile.TemporaryDirectory() as d:
-      game = Path(d) / "game"
-      (game / "models").mkdir(parents=True)
-      (game / "models" / "tree.obj").write_text("v 0 0 0\nv 1 4 1\nf 1 2 2\n")
-      terrain, first, second = (str(Path(d) / n) for n in ("terrain.map", "first.map", "second.map"))
-      hand = str(Path(d) / "entities.map")
-      mapfile.write_map(world(ramp(0, 1000, 0, 1000, 0, 100)), terrain)
-      mapfile.write_map([Entity({"classname": "worldspawn", "fog_far": "4096"}),
-                         Entity({"classname": "info_player_start", "origin": "500 500 300", "angle": "37"})], hand)
-
-      args = ["--scatter", "models/tree.obj", "--game", str(game), "--count", "50", "--height", "8", "12"]
-      self.assertEqual(sceneryfu.main(["-i", terrain, "-o", first] + args + ["--seed", "1"]), 0)
-      self.assertEqual(sceneryfu.main(["-i", first, "-o", second, "--include", hand, "--spacing", "5"] + args[:-3]
-                                      + ["--seed", "2"]), 0)
-      entities = mapfile.read_map(second)
-      self.assertEqual(entities[0].keys["fog_far"], "4096")
-      self.assertEqual(sum(1 for e in entities if e.classname == "misc_model"), 100)
-      self.assertEqual(sum(1 for e in entities if e.classname == "info_player_start"), 1)
-      scales = [float(e.keys["scale"]) for e in entities[1:51] if "scale" in e.keys]
-      self.assertEqual(len(scales), 50)
-      self.assertTrue(all(2.0 <= s <= 3.0 for s in scales))
-
-      self.assertEqual(sceneryfu.main(["-i", terrain, "-o", first, "--scatter", "models/missing.obj", "--game",
-                                       str(game), "--count", "5", "--height", "1", "2"]), 1)
-      with self.assertRaises(SystemExit):
-        sceneryfu.parse_args(["--count", "5"])
-      with self.assertRaises(SystemExit):
-        sceneryfu.parse_args(["--scatter", "m.obj", "--count", "5", "--height", "1", "2"])
-
-  @unittest.skipUnless(Image, "Pillow is not installed")
-  def test_mask_channels_are_read_from_the_image(self):
-    with tempfile.TemporaryDirectory() as d:
-      terrain, out, mask = (str(Path(d) / n) for n in ("terrain.map", "out.map", "mask.png"))
-      mapfile.write_map(world(flat(0, 0, 1000, 1000)), terrain)
-      # trees (green) only in the west half, roads (red) only in the east
-      Image.frombytes("RGB", (2, 1), bytes([0, 255, 0, 255, 0, 0])).resize((64, 1), Image.NEAREST).save(mask)
-      self.assertEqual(sceneryfu.main(["-i", terrain, "-o", out, "--scatter", "m.obj", "--count", "100",
-                                       "--mask", mask, "--channel", "G"]), 0)
-      # the mask blends across its middle pixels, a few units either side of x = 500
-      self.assertTrue(all(x < 510 for x, _, _ in models(mapfile.read_map(out))))
-      self.assertEqual(sceneryfu.main(["-i", terrain, "-o", out, "--scatter", "m.obj", "--count", "100",
-                                       "--mask", mask, "--channel", "R"]), 0)
-      self.assertTrue(all(x > 490 for x, _, _ in models(mapfile.read_map(out))))
 
 
 MANIFEST = [
@@ -340,7 +219,7 @@ class SharedHullTest(unittest.TestCase):
     xs = -extent / 2 + np.arange(pixels) / (pixels - 1) * extent
     road = np.zeros((pixels, pixels, 3))
     road[:, np.abs(xs) <= 1.5, 0] = 1.0
-    terrain = sceneryfu.TerrainMap(road, self.ground.bounds)
+    terrain = RoadMap(road, self.ground.bounds)
     placed = [standing("models/house.obj", -6, 0, 10, 0), standing("models/house.obj", 6, 0, 10, 0)]
     self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground)), 1)
     self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground, terrain=terrain)), 2)
@@ -401,7 +280,7 @@ class BuildingsTest(unittest.TestCase):
                     for e in MANIFEST]
     cls.entities = world(flat(-1000, -1000, 1000, 1000))
     cls.ground = Ground(cls.entities)
-    cls.terrain = sceneryfu.TerrainMap(road_map(), cls.ground.bounds)
+    cls.terrain = RoadMap(road_map(), cls.ground.bounds)
     cls.placed, cls.counts = sceneryfu.build(cls.entities, cls.ground, cls.terrain,
                                              sceneryfu.Buildings(cls.manifest, farm_density=4.0, seed=3))
     cls.lots = lots(cls.placed, cls.manifest)
@@ -412,7 +291,7 @@ class BuildingsTest(unittest.TestCase):
     ground = Ground(entities)
     manifest = [sceneryfu.Building(b.name, b.model, b.category, b.depth, b.width, b.height, foundation=0.75)
                 for b in self.manifest]
-    placed, _ = sceneryfu.build(entities, ground, sceneryfu.TerrainMap(road_map(), ground.bounds),
+    placed, _ = sceneryfu.build(entities, ground, RoadMap(road_map(), ground.bounds),
                                 sceneryfu.Buildings(manifest, farm_density=4.0, seed=3))
     self.assertGreater(len(placed), 20)
     capped = 0
@@ -434,6 +313,50 @@ class BuildingsTest(unittest.TestCase):
     self.assertEqual(self.counts["villages"], 1)
     (vx, vy), = self.terrain.villages(220)
     self.assertLess(math.hypot(vx, vy), 10)
+
+  def test_a_short_dead_end_makes_no_village_with_a_spur_given(self):
+    # a lane 150 long north from the road at x 600, widening at its end as a gun's position does, and a road on
+    # through from it at x -600, both 6 wide
+    rgb = road_map()
+    half, pixels = 1000, rgb.shape[0]
+    ys = half - np.arange(pixels) / (pixels - 1) * 2 * half
+    xs = -half + np.arange(pixels) / (pixels - 1) * 2 * half
+    x, y = np.meshgrid(xs, ys)
+    rgb[..., 0] = np.maximum(rgb[..., 0], ((np.abs(x - 600) <= 3) & (y >= 0) & (y <= 150)) |
+                             (np.hypot(x - 600, y - 170) <= 30) | ((np.abs(x + 600) <= 3) & (y >= 0)))
+    bounds = (-half, -half, half, half)
+
+    def near(villages, px):
+      return [v for v in villages if math.hypot(v[0] - px, v[1]) < 30]
+
+    every = RoadMap(rgb, bounds)
+    self.assertTrue([q for q in every.squares if math.hypot(q[0] - 600, q[1] - 170) < 10])
+    every = every.villages(220)
+    self.assertTrue([v for v in every if math.hypot(v[0] - 600, v[1] - 170) < 10])
+    self.assertTrue(near(every, -600))
+    pruned = RoadMap(rgb, bounds, spur=200.0).villages(220)
+    self.assertFalse(near(pruned, 600))
+    self.assertFalse([v for v in pruned if math.hypot(v[0] - 600, v[1] - 170) < 60])
+    self.assertTrue(near(pruned, -600))
+    self.assertTrue(near(pruned, 0))
+
+  def test_villages_given_are_the_villages_alone(self):
+    # a real map knows its villages: one given at x 600, along the road, and the square in the middle is none
+    placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=0.0, villages=[(600.0, 0.0)], seed=3))
+    self.assertEqual(counts["villages"], 1)
+    found = lots(placed, self.manifest)
+    churches = [lot for lot, b in found if b.category == "church"]
+    self.assertEqual(len(churches), 1)
+    self.assertLess(math.hypot(churches[0].x - 600, churches[0].y), 110)
+    self.assertGreater(sum(1 for lot, _ in found if math.hypot(lot.x - 600, lot.y) <= 220), 10)
+    self.assertFalse([lot for lot, _ in found if math.hypot(lot.x, lot.y) <= 220])
+
+  def test_a_village_needs_buildings(self):
+    with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+      sceneryfu.parse_args(["--village", "600", "0"])
+    args = sceneryfu.parse_args(["--buildings", "b.json", "--terrain", "t.png", "--village", "600", "0", "--village", "-5", "7"])
+    self.assertEqual(args.village, [[600.0, 0.0], [-5.0, 7.0]])
 
   def test_buildings_face_the_road(self):
     self.assertGreater(len(self.lots), 30)
@@ -485,7 +408,7 @@ class BuildingsTest(unittest.TestCase):
   def build_city(self, density, with_city=True):
     entities = world(flat(-1000, -1000, 1000, 1000))
     ground = Ground(entities)
-    terrain = sceneryfu.TerrainMap(road_map(), ground.bounds, city=self.city_mask() if with_city else None)
+    terrain = RoadMap(road_map(), ground.bounds, city=self.city_mask() if with_city else None)
     placed, counts = sceneryfu.build(entities, ground, terrain,
                                      sceneryfu.Buildings(self.manifest, farm_density=0.0, city_density=density, seed=3))
     return terrain, placed, counts
@@ -603,218 +526,6 @@ class BuildingsTest(unittest.TestCase):
         sceneryfu.parse_args(["--buildings", manifest])
       with self.assertRaises(SystemExit):
         sceneryfu.parse_args(["--setback", "4"])
-      with self.assertRaises(SystemExit):
-        sceneryfu.parse_args(["--buildings", manifest, "--terrain", terrain, "--scatter", "m.obj", "--count", "1"])
-
-
-HANGAR = sceneryfu.Building("hangar", "models/hangar.obj", "aerodrome", 29.94, 22.71, 11.7, foundation=0.75)
-
-
-def aerodrome(facing=0.0, x=0.0, y=0.0):
-  """A level map with a field 737 by 369 whose eight spawn points, which target it, stand 40 from its back, 35
-  apart, facing down it at `facing` degrees; the field is rotated about (x, y) with them."""
-  c, s = math.cos(math.radians(facing)), math.sin(math.radians(facing))
-
-  def at(u, v):
-    return x + u * c - v * s, y + u * s + v * c
-
-  corners = [at(u, v) for u, v in ((-368.7, -184.3), (368.7, -184.3), (368.7, 184.3), (-368.7, 184.3))]
-  field = Entity({"classname": "func_aerodrome", "name": "Test", "targetname": "test"},
-                 [mapfile.prism_brush(corners, 0, 30, "common/trigger", 1)])
-  entities = world(flat(-2000, -2000, 2000, 2000))
-  entities.append(field)
-  for k in range(8):
-    px, py = at(-328.7, (k - 3.5) * 35)
-    entities.append(Entity({"classname": "info_aircraft_spawn", "target": "test", "origin": f"{px} {py} 10",
-                            "angles": f"0 {facing} 0"}))
-  return entities, at
-
-
-class AerodromeTest(unittest.TestCase):
-  def hangars(self, facing=0.0, **options):
-    entities, at = aerodrome(facing, 100, -50)
-    placed, reports = sceneryfu.aerodrome_hangars(entities, Ground(entities), [HANGAR],
-                                                  sceneryfu.Aerodromes(**dict({"count": 4}, **options)))
-    return entities, at, placed, reports, [lot for lot, _ in lots(placed, [HANGAR])]
-
-  def test_a_team_field_is_a_field_too(self):
-    for classname in ("func_aerodrome", "func_aerodrome_team1", "func_aerodrome_team2"):
-      entities, at = aerodrome(0, 100, -50)
-      for e in entities:
-        if e.classname == "func_aerodrome":
-          e.keys["classname"] = classname
-      placed, reports = sceneryfu.aerodrome_hangars(entities, Ground(entities), [HANGAR],
-                                                    sceneryfu.Aerodromes(count=4))
-      self.assertEqual(len(placed), 4, classname)
-      self.assertEqual(reports[0]["name"], "Test")
-
-  def test_an_aerodrome_aloft_has_no_buildings_and_its_spawn_points_are_its_own(self):
-    entities, at = aerodrome(0, 100, -50)
-    corners = [at(u, v) for u, v in ((-90, -90), (90, -90), (90, 90), (-90, 90))]
-    entities.append(Entity({"classname": "func_aerodrome_team1", "name": "Aloft", "targetname": "aloft"},
-                           [mapfile.prism_brush(corners, 1380, 1450, "common/trigger", 1)]))
-    entities.append(Entity({"classname": "info_aircraft_spawn", "target": "aloft", "origin": "100 -50 1400",
-                            "angles": "0 90 0"}))
-    ground = Ground(entities)
-    aloft = [e for e in entities if e.keys.get("name") == "Aloft"][0]
-    field = [e for e in entities if e.keys.get("name") == "Test"][0]
-    self.assertTrue(sceneryfu.aerodrome_aloft(aloft, ground))
-    self.assertFalse(sceneryfu.aerodrome_aloft(field, ground))
-    self.assertEqual(sceneryfu.aerodrome_fields(entities, ground), [field])
-    self.assertEqual(len(sceneryfu.aerodrome_spawns(field, entities)), 8)
-    self.assertEqual(len(sceneryfu.aerodrome_spawns(aloft, entities)), 1)
-    placed, reports = sceneryfu.aerodrome_hangars(entities, ground, [HANGAR], sceneryfu.Aerodromes(count=4))
-    self.assertEqual([r["name"] for r in reports], ["Test"])
-    self.assertEqual(len(placed), 4)
-
-  def test_the_arc_stands_behind_the_spawn_points_clear_of_each_other_and_of_the_strip(self):
-    for facing in (0, 90, 215):
-      entities, at, placed, reports, found = self.hangars(facing)
-      self.assertEqual(len(placed), 4)
-      self.assertEqual(reports[0]["name"], "Test")
-      for k, a in enumerate(found):
-        for b in found[k + 1:]:
-          self.assertFalse(a.overlaps(b, 8.0 - 1e-6))
-        for e in entities:
-          if e.classname == "info_aircraft_spawn":
-            x, y, _ = (float(v) for v in e.keys["origin"].split())
-            self.assertFalse(sceneryfu.Lot(x, y, 0, 0, 0).overlaps(a, 15.0 - 1e-6))
-      # in the field's frame, none stands on the strip from the spawn points down the field
-      c, s = math.cos(math.radians(facing)), math.sin(math.radians(facing))
-      for lot in found:
-        for px, py in lot.points():
-          dx, dy = px - 100, py + 50
-          u, v = dx * c + dy * s, -dx * s + dy * c
-          self.assertFalse(u > -328.7 - 15 + 1e-6 and abs(v) < 122.5 + 15 - 1e-6, (facing, u, v))
-
-  def test_the_doors_face_the_center_of_the_arc_which_opens_toward_the_field(self):
-    _, at, _, _, found = self.hangars(0.0, radius=150.0, span=120.0)
-    # every door points at one point, a radius off along it
-    centers = [(lot.x + math.cos(lot.yaw) * 150, lot.y + math.sin(lot.yaw) * 150) for lot in found]
-    for cx, cy in centers:
-      self.assertAlmostEqual(cx, centers[0][0], delta=0.5)
-      self.assertAlmostEqual(cy, centers[0][1], delta=0.5)
-    # the center is on the field's middle line, in front of every hangar, which the arc is behind
-    self.assertAlmostEqual(centers[0][1], -50, delta=0.5)
-    self.assertTrue(all(lot.x < centers[0][0] for lot in found))
-    self.assertAlmostEqual(math.cos(found[0].yaw - found[-1].yaw), math.cos(math.radians(120)), delta=0.01)
-
-  def test_the_arc_sits_as_far_forward_as_the_spawn_points_allow(self):
-    _, _, _, _, found = self.hangars(0.0)
-    _, _, _, _, tighter = self.hangars(0.0, clearance=30.0)
-    self.assertGreater(min(lot.x for lot in found), min(lot.x for lot in tighter))
-
-  def test_each_stands_on_the_ground_in_a_hull_like_the_other_buildings(self):
-    entities, _, placed, _, _ = self.hangars(0.0)
-    for e in placed:
-      self.assertEqual(e.keys["model"], HANGAR.model)
-      self.assertEqual(float(e.keys["origin"].split()[2]), 0.0)
-      self.assertEqual({p.texture for p in brush_planes(sceneryfu.hull(e, HANGAR, Ground(entities)))}, {HULL})
-
-  def test_a_field_with_no_room_or_spawn_points_is_an_error(self):
-    entities, _ = aerodrome()
-    with self.assertRaises(SceneryError):
-      sceneryfu.aerodrome_hangars(entities, Ground(entities), [HANGAR], sceneryfu.Aerodromes(40, radius=20.0))
-    with self.assertRaises(SceneryError):
-      sceneryfu.aerodrome_hangars(entities, Ground(entities), [sceneryfu.Building("a", "a.obj", "house", 5, 5, 5)],
-                                  sceneryfu.Aerodromes(4))
-    bare = [e for e in entities if e.classname != "info_aircraft_spawn"]
-    with self.assertRaises(SceneryError):
-      sceneryfu.aerodrome_hangars(bare, Ground(bare), [HANGAR], sceneryfu.Aerodromes(4))
-
-  def test_the_options_need_the_count_and_the_buildings(self):
-    args = sceneryfu.parse_args(["--buildings", "b.json", "--terrain", "t.png", "--aerodrome-buildings", "5",
-                                 "--aerodrome-radius", "200"])
-    self.assertEqual((args.aerodrome_buildings, args.aerodrome_radius, args.aerodrome_span), (5, 200.0, None))
-    with self.assertRaises(SystemExit):
-      sceneryfu.parse_args(["--buildings", "b.json", "--terrain", "t.png", "--aerodrome-radius", "200"])
-    with self.assertRaises(SystemExit):
-      sceneryfu.parse_args(["--aerodrome-buildings", "4"])
-
-
-class WindsockTest(unittest.TestCase):
-  def windsocks(self, facing=0.0, entities=None, **options):
-    if entities is None:
-      entities, _ = aerodrome(facing, 100, -50)
-    placed, reports = sceneryfu.aerodrome_windsocks(entities, Ground(entities), [HANGAR],
-                                                    sceneryfu.Windsocks(**options))
-    return entities, placed, reports
-
-  def field_frame(self, facing, x, y):
-    """(u, v) of a point in the test field's frame, about its middle at (100, -50)."""
-    c, s = math.cos(math.radians(facing)), math.sin(math.radians(facing))
-    dx, dy = x - 100, y + 50
-    return dx * c + dy * s, -dx * s + dy * c
-
-  def test_it_stands_at_the_left_edge_down_the_field_on_the_ground(self):
-    for facing in (0, 90, 215):
-      _, placed, reports = self.windsocks(facing)
-      self.assertEqual(len(placed), 1)
-      e = placed[0]
-      self.assertEqual(e.classname, "misc_windsock")
-      x, y, z = (float(v) for v in e.keys["origin"].split())
-      self.assertEqual(z, 0.0)
-      u, v = self.field_frame(facing, x, y)
-      self.assertAlmostEqual(u, -328.7 + 200, delta=0.2)
-      self.assertAlmostEqual(v, 184.3 + 12, delta=0.2)
-      self.assertAlmostEqual(float(e.keys["angle"]), facing % 360, delta=0.1)
-      self.assertEqual(reports[0]["name"], "Test")
-
-  def test_it_keeps_clear_of_the_hangars_and_moves_on_down_the_field(self):
-    entities, _ = aerodrome(0.0, 100, -50)
-    hangars, _ = sceneryfu.aerodrome_hangars(entities, Ground(entities), [HANGAR], sceneryfu.Aerodromes(4))
-    entities += hangars
-    # a hangar where the windsock would stand
-    entities.append(Entity({"classname": "misc_model", "model": HANGAR.model, "origin": "-28.7 146.3 0",
-                            "angles": "0 0 0"}))
-    _, placed, reports = self.windsocks(entities=entities)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    u, v = self.field_frame(0.0, x, y)
-    self.assertGreater(u, -328.7 + 200 + 30)
-    sock = sceneryfu.Lot(x, y, 0, sceneryfu.WINDSOCK_REACH, sceneryfu.WINDSOCK_REACH)
-    for lot, _ in lots(entities[-5:], [HANGAR]):
-      self.assertFalse(sock.overlaps(lot, 25.0 - 1e-6))
-    self.assertGreaterEqual(reports[0]["nearest"], 25.0)
-
-  def test_it_keeps_off_the_strip_and_tries_the_right(self):
-    # so far beyond the field that its left is off the ground, which its right, nearer the ground's middle, is not
-    _, placed, _ = self.windsocks(180.0, out=1800.0)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    self.assertLess(self.field_frame(180.0, x, y)[1], -184.3 - 1700)
-    # never on the strip from the spawn points down the field, nor within its clearance of it
-    with self.assertRaises(SceneryError):
-      self.windsocks(0.0, out=-150.0)
-    with self.assertRaises(SceneryError):
-      self.windsocks(0.0, out=-40.0)
-    _, placed, _ = self.windsocks(0.0, out=-30.0)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    self.assertGreater(abs(self.field_frame(0.0, x, y)[1]), 122.5 + 25 + sceneryfu.WINDSOCK_REACH - 1e-6)
-
-  def test_any_aerodrome_has_one_and_a_field_without_spawn_points_runs_along_its_length(self):
-    entities, _ = aerodrome(90.0, 100, -50)
-    for e in entities:
-      if e.classname == "func_aerodrome":
-        e.keys["classname"] = "func_aerodrome_team2"
-    bare = [e for e in entities if e.classname != "info_aircraft_spawn"]
-    _, placed, _ = self.windsocks(entities=bare)
-    x, y, _ = (float(v) for v in placed[0].keys["origin"].split())
-    # the field is 737 along y: the windsock stands beside it, 12 beyond its long side
-    self.assertAlmostEqual(abs(x - 100), 184.3 + 12, delta=0.5)
-    with self.assertRaises(SceneryError):
-      self.windsocks(entities=world(flat(-2000, -2000, 2000, 2000)))
-
-  def test_main_stands_them_and_the_options_need_the_flag(self):
-    args = sceneryfu.parse_args(["--aerodrome-windsocks", "--windsock-down", "150"])
-    self.assertEqual((args.aerodrome_windsocks, args.windsock_down, args.windsock_out), (True, 150.0, None))
-    with self.assertRaises(SystemExit):
-      sceneryfu.parse_args(["--windsock-out", "20"])
-    entities, _ = aerodrome(0.0)
-    with tempfile.TemporaryDirectory() as tmp:
-      src, out = Path(tmp) / "in.map", Path(tmp) / "out.map"
-      mapfile.write_map(entities, str(src))
-      self.assertEqual(sceneryfu.main(["-i", str(src), "-o", str(out), "--aerodrome-windsocks"]), 0)
-      socks = [e for e in mapfile.read_map(str(out)) if e.classname == "misc_windsock"]
-      self.assertEqual(len(socks), 1)
 
 
 if __name__ == "__main__":

@@ -608,71 +608,15 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 /**
  * @see g_aces_flight.h
  */
-bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
-
-  if (mount < 0 || mount >= a->numMounts) {
-    return false;
-  }
-
-  const float length = Vec3_Length(dir);
-  if (length < .001f) {
-    return false;
-  }
-
-  const PMoveMount *m = &a->mounts[mount];
-
-  // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
-  // plane of the horizon, to either side alike, and the elevation from it
-  const float flat = sqrtf(dir.x * dir.x + dir.y * dir.y);
-  const float bearing = Degrees(atan2f(fabsf(dir.y), dir.x));
-  const float elevation = Degrees(atan2f(dir.z, flat));
-
-  // to a hundredth of a degree, so that the arcs' own edges are within them
-  const float e = .01f;
-  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
-}
-
-/**
- * @see g_aces_flight.h
- */
-int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
-
-  if (mount < 0 || mount >= a->numMounts) {
-    return -1;
-  }
-
-  int32_t best = -1;
-  float nearest = range;
-
-  for (int32_t i = 0; i < count; i++) {
-    const Vec3 offset = Vec3_Subtract(positions[i], a->mounts[mount].gun);
-    const float distance = Vec3_Length(offset);
-
-    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
-      continue;
-    }
-
-    if (Pm_MountBears(a, mount, offset)) {
-      best = i;
-      nearest = distance;
-    }
-  }
-
-  return best;
-}
-
-/**
- * @see g_aces_flight.h
- */
 float Pm_GunnerSpread(float skill) {
-  return Mixf(.035f, .01f, Clampf01(skill));
+  return Mixf(.07f, .03f, Clampf01(skill));
 }
 
 /**
  * @see g_aces_flight.h
  */
 uint32_t Pm_GunnerReaction(float skill) {
-  return (uint32_t) Mixf(1500.f, 350.f, Clampf01(skill));
+  return (uint32_t) Mixf(2500.f, 900.f, Clampf01(skill));
 }
 
 /**
@@ -854,14 +798,14 @@ float Pm_BalloonClimb(uint32_t elapsed, float height) {
 /**
  * @see g_aces_flight.h
  */
-int32_t Pm_BalloonCredit(const float *harm, int32_t count) {
+int32_t Pm_BalloonCredit(const float *damage, int32_t count) {
 
   int32_t credit = -1;
   float most = 0.f;
 
   for (int32_t i = 0; i < count; i++) {
-    if (harm[i] > most) {
-      most = harm[i];
+    if (damage[i] > most) {
+      most = damage[i];
       credit = i;
     }
   }

@@ -40,7 +40,8 @@ void Cm_FreeBspFile(struct BspFile *file);
  * and the scenario's name. A scenario overlays one map's entities, so it is that map's alone, and
  * two maps may each have one of the same name.
  * @param bsp The Quake path of the map's BSP, `maps/<map>.bsp`.
- * @return True if the name is a scenario's: a plain name, with no path.
+ * @return True if the name is a scenario's: a plain name, with no path, and none that begins with an underscore,
+ * which names a part for the editor to import.
  */
 bool Cm_ScenarioPath(const char *bsp, const char *scenario, char *path, size_t size);
 

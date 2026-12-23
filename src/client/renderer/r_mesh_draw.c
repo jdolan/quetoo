@@ -103,6 +103,12 @@ static struct {
    */
   Texture *voxelCausticsFallback;
   Texture *voxelOcclusionFallback;
+
+  /**
+   * @brief The voxel of the open air, wholly exposed to the sky and occluded by nothing, for a player
+   * model view lit as a model under the world's sky.
+   */
+  Texture *voxelOpenFallback;
   Texture *skyFallback;
 
   /**
@@ -238,18 +244,15 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      {
-        .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT,
-        .blend_state = {
-          .enable_blend = true,
-          .src_color_blendfactor = s,
-          .dst_color_blendfactor = d,
-          .color_blend_op = SDL_GPU_BLENDOP_ADD,
-          .src_alpha_blendfactor = s,
-          .dst_alpha_blendfactor = d,
-          .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
-        },
-      },
+      R_ViewColorTarget((SDL_GPUColorTargetBlendState) {
+        .enable_blend = true,
+        .src_color_blendfactor = s,
+        .dst_color_blendfactor = d,
+        .color_blend_op = SDL_GPU_BLENDOP_ADD,
+        .src_alpha_blendfactor = s,
+        .dst_alpha_blendfactor = d,
+        .alpha_blend_op = SDL_GPU_BLENDOP_ADD,
+      }),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
         .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
@@ -404,17 +407,6 @@ static void R_BindMeshEntityFace(const RenderView *view, const RenderEntity *e, 
   }
 
   memcpy(&locals.activeDynamicLights, module.activeDynamicLights, sizeof(locals.activeDynamicLights));
-
-  switch (module.material->def->surface & SURF_MASK_BLEND) {
-    case SURF_BLEND_33:
-      locals.color.w *= .333f;
-      break;
-    case SURF_BLEND_66:
-      locals.color.w *= .666f;
-      break;
-    default:
-      break;
-  }
 
   if (e->instances) {
     const RenderMeshInstancedLocals instancedLocals = {
@@ -758,6 +750,13 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   Texture *occlusion = bsp ? bsp->voxels.occlusion->texture : module.voxelOcclusionFallback;
   Texture *sky = bsp ? bsp->sky->texture : module.skyFallback;
 
+  // but its sky, which is the same in every direction from anywhere, it may share, to be lit as a
+  // model in the open air beneath it is
+  if (!bsp && (view->flags & VIEW_FLAG_WORLD_SKY) && renderModels.world) {
+    sky = renderModels.world->bsp->sky->texture;
+    occlusion = module.voxelOpenFallback;
+  }
+
   $(pass, bindFragmentSamplers, R_SAMPLER_VOXEL_CAUSTICS, (SDL_GPUTextureSamplerBinding[]) {
     { .texture = caustics->texture, .sampler = module.clampSampler->sampler },
     { .texture = occlusion->texture, .sampler = module.clampSampler->sampler },
@@ -779,7 +778,7 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   }, 2);
 
   $(pass, bindFragmentSamplers, MESH_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
-    .texture = renderShadowAtlas.directional->texture,
+    .texture = R_DirectionalShadowTexture(view)->texture,
     .sampler = renderShadowAtlas.sampler->sampler,
   }, 1);
 
@@ -884,7 +883,7 @@ void R_InitMeshPipeline(void) {
   };
 
   SDL_GPUColorTargetDescription colorTargets[] = {
-    { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT, .blend_state = GPU_BlendStateOpaque },
+    R_ViewColorTarget(GPU_BlendStateOpaque),
     { .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT, .blend_state = GPU_BlendStateOpaque },
   };
 
@@ -1017,6 +1016,16 @@ void R_InitMeshPipeline(void) {
     .sample_count = SDL_GPU_SAMPLECOUNT_1,
   }, occlusionTexel);
 
+  const Uint8 openTexel[2] = { 0, 255 };
+  module.voxelOpenFallback = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
+    .type = SDL_GPU_TEXTURETYPE_3D,
+    .format = SDL_GPU_TEXTUREFORMAT_R8G8_UNORM,
+    .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
+    .width = 1, .height = 1, .layer_count_or_depth = 1,
+    .num_levels = 1,
+    .sample_count = SDL_GPU_SAMPLECOUNT_1,
+  }, openTexel);
+
   module.skyFallback = $(renderContext.device, createSolidColorTexture, SDL_GPU_TEXTURETYPE_CUBE, 6, 0x00000000);
 }
 
@@ -1034,6 +1043,7 @@ void R_ShutdownMeshPipeline(void) {
   module.clampSampler = release(module.clampSampler);
   module.voxelCausticsFallback = release(module.voxelCausticsFallback);
   module.voxelOcclusionFallback = release(module.voxelOcclusionFallback);
+  module.voxelOpenFallback = release(module.voxelOpenFallback);
   module.skyFallback = release(module.skyFallback);
 
   for (int32_t i = 0; i < module.numStagePipelines; i++) {

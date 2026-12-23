@@ -23,6 +23,12 @@
 #include "bg_pmove.h"
 
 /**
+ * @brief The default user info string (name and skin).
+ */
+#define DEFAULT_USER_INFO "\\name\\newbie\\skin\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN
+
+#if G_GAMEPLAY
+/**
  * @brief Returns true if the given means of death should detach the view and
  * play a death camera.
  *
@@ -80,6 +86,7 @@ static bool G_IsDeathCamMod(uint32_t mod) {
       return false;
   }
 }
+#endif
 
 /**
  * @brief The tail of the `G_ClientKiller` chain: the attacker that dealt the killing blow.
@@ -1046,6 +1053,7 @@ static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 ve
 
   ent->clipMask = CONTENTS_MASK_CLIP_CORPSE;
 
+#if G_GAMEPLAY
   if (g_deathCam->integer && G_IsDeathCamMod(mod)) {
 
     // capture the eye position before the corpse's view offset takes effect
@@ -1070,6 +1078,7 @@ static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 ve
   } else {
     G_ClientDamageKick(cl, cl->right, 60.0);
   }
+#endif
 }
 
 GameClientLeaveBodyHook G_ClientLeaveBody = G_ClientLeaveBody_Common;
@@ -1101,14 +1110,19 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   G_TossInvulnerability(cl);
 
   if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
+#if G_PICKUPS
     const int32_t backpackMode = G_DropBackpackMode();
     if (backpackMode) {
       G_DropBackpack(cl, backpackMode == 2);
     } else {
+#endif
       G_TossWeapon(cl);
+#if G_PICKUPS
     }
+#endif
   }
 
+#if G_WEAPONS
   uint32_t nadeHoldTime = cl->grenadeHoldTime;
 
   if (nadeHoldTime != 0) {
@@ -1127,6 +1141,7 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
         Clampf(3000 - (int32_t) (gameLevel.time - nadeHoldTime), 1, 3000) // time before explode (next think)
     );
   }
+#endif
 
   cl->grenadeHoldTime = 0;
   cl->grenadeHoldFrame = 0;
@@ -1244,6 +1259,7 @@ static void G_InitInventory_Common(GameClient *cl) {
 
 GameInitInventoryHook G_InitInventory = G_InitInventory_Common;
 
+#if G_GAMEPLAY
 /**
  * @brief Returns the distance to the nearest enemy from the given spot.
  */
@@ -1281,6 +1297,7 @@ static float G_EnemyRangeFromSpot(GameClient *cl, GameEntity *spot) {
 
   return bestDist;
 }
+#endif
 
 /**
  * @brief Checks if spawning a player in this spot would cause a telefrag.
@@ -1382,6 +1399,7 @@ static GameEntity *G_SelectRandomSpawnPointFromPool(GameEntity **spots, const ui
   return spots[RandomRangeu(0, count)];
 }
 
+#if G_GAMEPLAY
 /**
  * @brief Selects the spawn point farthest from all enemies for the given client.
  */
@@ -1433,6 +1451,7 @@ static GameEntity *G_SelectFarthestSpawnPointFromPool(GameClient *cl, GameEntity
 
   return G_SelectRandomSpawnPointFromPool(spots, count);
 }
+#endif
 
 /**
  * @brief Selects an appropriate deathmatch spawn point for the given client.
@@ -1449,9 +1468,11 @@ static GameEntity *G_SelectDeathmatchSpawnPoint(GameClient *cl) {
     count = G_CollectSpawnPoints(pool, count, &gameTeamList[t].spawnPoints);
   }
 
+#if G_GAMEPLAY
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPointFromPool(cl, pool, count);
   }
+#endif
 
   return G_SelectRandomSpawnPointFromPool(pool, count);
 }
@@ -1465,9 +1486,11 @@ static GameEntity *G_SelectTeamSpawnPoint(GameClient *cl) {
     return NULL;
   }
 
+#if G_GAMEPLAY
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPoint(cl, &cl->persistent.team->spawnPoints);
   }
+#endif
 
   return G_SelectRandomSpawnPoint(&cl->persistent.team->spawnPoints);
 }
@@ -1518,6 +1541,19 @@ static void G_ClientSpawnEffect_Common(GameClient *cl) {
 }
 
 GameClientSpawnEffectHook G_ClientSpawnEffect = G_ClientSpawnEffect_Common;
+
+/**
+ * @brief The `G_ClientDepartEffect` default: a burst of gibs where the client was.
+ */
+static void G_ClientDepartEffect_Common(GameClient *cl) {
+
+  gi.WriteByte(SV_CMD_MUZZLE_FLASH);
+  gi.WriteShort(cl->entity->s.number);
+  gi.WriteByte(MZ_LOGOUT);
+  gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+}
+
+GameClientDepartEffectHook G_ClientDepartEffect = G_ClientDepartEffect_Common;
 
 /**
  * @brief The tail of the `G_ClientWillBegin` chain: a notification, so it does nothing.
@@ -1757,7 +1793,9 @@ void G_ClientRespawn(GameClient *cl, bool voluntary) {
   }
 
   cl->respawnTime = gameLevel.time;
+#if G_GAMEPLAY
   cl->spawnProtectionTime = gameLevel.time + g_spawnProtection->value * 1000;
+#endif
 
   if (cl->ai) {
     G_Ai_Respawn(cl);
@@ -1867,7 +1905,11 @@ void G_ClientBegin(GameClient *cl) {
  * asked for one by their `team`, or when `g_autoJoin` is set.
  */
 static bool G_AutoJoin_Common(const GameClient *cl) {
+#if G_GAMEPLAY
   return cl->ai || G_RequestedTeam(cl) || g_autoJoin->integer;
+#else
+  return cl->ai || G_RequestedTeam(cl);
+#endif
 }
 
 /**
@@ -1927,9 +1969,9 @@ static void G_ClientSkin_Common(const GameClient *cl, const char *userInfo, char
     char *p;
     if (skin[0] && (p = Str_FindChar(skin, '/'))) {
       *p = '\0';
-      Str_Copy(skin, va("%s/%s", skin, DEFAULT_USER_SKIN), size);
+      Str_Copy(skin, va("%s/%s", skin, DEFAULT_PLAYER_SKIN), size);
     } else {
-      Str_Copy(skin, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), size);
+      Str_Copy(skin, va("%s/%s", DEFAULT_PLAYER_MODEL, DEFAULT_PLAYER_SKIN), size);
     }
   }
 }
@@ -2006,7 +2048,7 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   char *c = name;
   int32_t i = 0;
 
-  // trim to 15 printable chars
+  // trim to the printable chars that a name may have
   while (i < MAX_NET_NAME_PRINTABLE) {
 
     if (!*c) {
@@ -2052,19 +2094,19 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   if (Str_Length(s) && !Str_Find(s, "..")) { // something valid-ish was provided
     Str_Copy(cl->persistent.skin, s, sizeof(cl->persistent.skin));
   } else {
-    Str_Copy(cl->persistent.skin, DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN, sizeof(cl->persistent.skin));
+    Str_Copy(cl->persistent.skin, DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN, sizeof(cl->persistent.skin));
   }
 
-  // set effect color: a team's, which players must use teamSkin to change; but an aces team has no
-  // effect color, only a roundel or a cross, and each pilot's signal flares burn in their own
-#if defined(G_ACES)
-  const GameTeam *effects = NULL;
+  // the team whose colors the client wears, where the module's teams have them
+#if G_TEAM_COLORS
+  const GameTeam *colors = team;
 #else
-  const GameTeam *effects = team;
+  const GameTeam *colors = NULL;
 #endif
 
-  if (effects) {
-    cl->persistent.color = effects->color;
+  // set effect color: a team's, which players must use teamSkin to change
+  if (colors) {
+    cl->persistent.color = colors->color;
   } else {
     InfoString_Get(userInfo, "color", s, sizeof(s));
 
@@ -2085,11 +2127,11 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   cl->persistent.pants.a = 0;
   cl->persistent.helmet.a = 0;
 
-  if (team) {
+  if (colors) {
 
-    cl->persistent.shirt = team->shirt;
-    cl->persistent.pants = team->pants;
-    cl->persistent.helmet = team->helmet;
+    cl->persistent.shirt = colors->shirt;
+    cl->persistent.pants = colors->pants;
+    cl->persistent.helmet = colors->helmet;
 
   } else {
 
@@ -2249,14 +2291,9 @@ void G_ClientDisconnect(GameClient *cl) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
 
-#if !defined(G_ACES) // an aircraft that leaves doesn't teleport away in a burst of gibs
   if (G_IsMeat(cl->entity)) {
-    gi.WriteByte(SV_CMD_MUZZLE_FLASH);
-    gi.WriteShort(cl->entity->s.number);
-    gi.WriteByte(MZ_LOGOUT);
-    gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+    G_ClientDepartEffect(cl);
   }
-#endif
 
   const uint8_t client = cl->ps.client;
   gi.SetConfigString(CS_CLIENTS + client, "");
@@ -2446,7 +2483,9 @@ static void G_ClientMove(GameClient *cl, PMoveCmd *cmd) {
             damage = 1;
           }
 
+#if G_WALKING
           damage = (int32_t) (damage * g_fallDamage->value); // scale fall damage; 0 disables it (cf. Quake2 DF_NO_FALLING)
+#endif
 
           if (oldVelocity.z <= PM_SPEED_FALL_FAR) {
             event = EV_CLIENT_FALL_FAR;

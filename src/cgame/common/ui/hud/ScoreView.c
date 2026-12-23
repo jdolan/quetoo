@@ -42,6 +42,7 @@ static ScoreView *initWithScore(ScoreView *self, const GameScore *score, int32_t
       MakeOutlet("badge", &self->badge),
       MakeOutlet("fill", &self->fill),
       MakeOutlet("name", &self->name),
+      MakeOutlet("nameColumn", &self->nameColumn),
       MakeOutlet("ping", &self->ping),
       MakeOutlet("detail", &self->detail),
       MakeOutlet("aside", &self->aside)
@@ -83,7 +84,9 @@ static ScoreView *initWithScore(ScoreView *self, const GameScore *score, int32_t
       $(self->fill->style, addColorAttribute, "background-color", &fill);
     }
 
-    self->name->view.frame = MakeRect(x, 0, fw, 0);
+    self->nameColumn->frame = MakeRect(x, 0, fw, SCORES_ROW_HEIGHT);
+
+    self->name->view.frame = MakeRect(0, 0, fw, 0);
     $(self->name, setText, info->name);
 
     self->ping->view.frame = MakeRect(x, 0, fw, 0);
@@ -136,6 +139,9 @@ static void setFields(ScoreView *self, const ScoreField *fields, const char **va
     $((View *) self, addSubview, column);
     release(column);
   }
+
+  // a long name is clipped short of the first field, or of the ping where there are none
+  self->nameColumn->frame.w = Maxi(0, x - self->nameColumn->frame.x - SCORES_NAME_MARGIN);
 
   // the prose lines are gone, so the name and the ping take the middle of the row
   self->name->view.frame.y = (height - self->name->view.frame.h) / 2;

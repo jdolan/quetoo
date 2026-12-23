@@ -3,8 +3,6 @@ GAME_COMMON_DIR = $(top_srcdir)/src/game/common
 vpath %.c $(srcdir):$(GAME_COMMON_DIR)
 
 AM_CPPFLAGS = \
-	-DG_ACES \
-	-DG_NO_NAV \
 	-I$(top_srcdir)/src \
 	-I$(GAME_COMMON_DIR)
 
@@ -57,7 +55,6 @@ game_la_SOURCES = \
 	g_ai_node.c \
 	g_ai_profile.c \
 	g_ai_state.c \
-	g_ballistics.c \
 	g_client.c \
 	g_client_chase.c \
 	g_client_stats.c \

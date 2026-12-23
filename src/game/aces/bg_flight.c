@@ -565,7 +565,7 @@ bool Pm_AircraftKept(const char *kept, int32_t index) {
  * @return The angle, from -180 to 180 degrees, that a command's angle carries.
  */
 static float Pm_ControlAngle(float angle) {
-  return fmodf(angle + 540.f, 360.f) - 180.f;
+  return AngleDelta(0.f, angle);
 }
 
 /**
@@ -972,6 +972,69 @@ bool Pm_EngineCatches(const PMoveAircraft *a, const PMoveControls *controls, flo
 }
 
 /**
+ * @brief How long, in seconds, a full negative g, inverted, starves each kind of engine, and how long its
+ * fuel takes to run back to its jet once the load is above PM_STARVE_LOAD. An inline's float carburettor
+ * draws its jet from the floor of its float chamber, to which its fuel no longer falls: a float carburettor
+ * keeps working under negative g for only a few seconds, which is why the pressure carburettor was made, a
+ * generation later. A rotary's carburettor has no float chamber, but its tank, pressurised or gravity fed,
+ * feeds from its floor, so that inverted the fuel is at its top and air at its outlet, and none reaches the
+ * engine (the Great War Forum's "Inverted fuel supply", of Oliver Stewart's Camel, whose later tanks were
+ * modified for minutes of it); it runs a little longer, on what is in its pipe. Their times are estimates,
+ * set long enough that a roll through inverted, or a short push, does not cost the engine.
+ */
+#define PM_STARVE_INLINE 4.f
+#define PM_STARVE_ROTARY 6.f
+#define PM_STARVE_REFILL 2.f
+
+/**
+ * @brief The load factor, in g, below which an engine starves: the fuel still settles to the jet at a little
+ * negative g, as in a push over the top of a climb or a bunt into a dive. Below it, an engine starves the
+ * faster the more negative the load, at the full rate at -1 g.
+ */
+#define PM_STARVE_LOAD -.3f
+
+/**
+ * @brief How far starved an engine falters, losing its power, and how far it must be fed again to
+ * catch, once it has run out.
+ */
+#define PM_STARVE_FALTER .5f
+#define PM_STARVE_CATCH .5f
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_FuelStarvation(const PMoveAircraft *a, float starved, float loadFactor, float dt) {
+
+  if (loadFactor < PM_STARVE_LOAD) {
+    const float rate = Clampf01((PM_STARVE_LOAD - loadFactor) / (1.f + PM_STARVE_LOAD));
+    return Minf(1.f, starved + rate * dt / (a->engine == PM_ENGINE_INLINE ? PM_STARVE_INLINE : PM_STARVE_ROTARY));
+  }
+
+  return Maxf(0.f, starved - dt / PM_STARVE_REFILL);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_StarvedPower(float starved) {
+  return Clampf01((1.f - starved) / (1.f - PM_STARVE_FALTER));
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_StarvedFed(float starved, bool firing) {
+  return starved < (firing ? 1.f : PM_STARVE_CATCH);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_StarvedExcess(float excess, float starved) {
+  return Mixf(excess, -1.f, Clampf01(starved));
+}
+
+/**
  * @see bg_flight.h
  */
 float Pm_EngineOutput(const PMoveAircraft *a, const PMoveControls *controls, float altitude, float condition) {
@@ -1013,4 +1076,228 @@ float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float spe
   const float idle = PM_RPM_IDLE * a->rpm, standing = PM_RPM_STATIC * a->rpm;
 
   return idle + (standing - idle) * output + (a->rpm - standing) * air * air;
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return false;
+  }
+
+  const float length = Vec3_Length(dir);
+  if (length < .001f) {
+    return false;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
+  // plane of the horizon, to either side alike, and the elevation from it
+  const float bearing = fabsf(Pm_Bearing(dir));
+  const float elevation = Pm_Elevation(dir);
+
+  // to a hundredth of a degree, so that the arcs' own edges are within them
+  const float e = .01f;
+  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
+}
+
+/**
+ * @return The index of the nearest of the positions, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres of
+ * the mount's gun, that it bears on, or with a glance, whose bearing is within so many degrees of its arcs,
+ * at any elevation; or -1 if none.
+ */
+static int32_t Pm_GunnerNearest(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range, float glance) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return -1;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  int32_t best = -1;
+  float nearest = range;
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 offset = Vec3_Subtract(positions[i], m->gun);
+    const float distance = Vec3_Length(offset);
+
+    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
+      continue;
+    }
+
+    const float bearing = fabsf(Pm_Bearing(offset));
+    if (glance ? bearing >= m->bearingMin - glance && bearing <= m->bearingMax + glance : Pm_MountBears(a, mount, offset)) {
+      best = i;
+      nearest = distance;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+  return Pm_GunnerNearest(a, mount, positions, count, range, 0.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat) {
+
+  if (seat <= 0 || seat >= a->numSeats) {
+    return -1;
+  }
+
+  for (int32_t m = 0; m < a->numMounts; m++) {
+    if (Pm_MountSeat(a, m) == seat) {
+      return m;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return -1;
+  }
+
+  int32_t nearest = -1;
+  float best = PM_GUNNER_REACH * PM_GUNNER_REACH;
+
+  for (int32_t i = 1; i < a->numSeats; i++) {
+    const float d = Vec3_DistanceSquared(a->seats[i].origin, a->mounts[mount].gun);
+    if (d < best) {
+      best = d;
+      nearest = i;
+    }
+  }
+
+  return nearest;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count) {
+
+  const int32_t bears = Pm_GunnerNearest(a, mount, positions, count, PM_GUNNER_WATCH, 0.f);
+  return bears != -1 ? bears : Pm_GunnerNearest(a, mount, positions, count, PM_GUNNER_WATCH, PM_GUNNER_GLANCE);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Bearing(const Vec3 dir) {
+  return Degrees(atan2f(dir.y, dir.x));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Elevation(const Vec3 dir) {
+  return Degrees(atan2f(dir.z, sqrtf(dir.x * dir.x + dir.y * dir.y)));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up) {
+  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, point.x), -point.y, right), point.z, up);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BodyPoint(const Vec3 origin, const Vec3 angles, const Vec3 point) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  return Vec3_Add(origin, Pm_BodyOffset(point, forward, right, up));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BodyDir(const Vec3 angles, const Vec3 dir) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  return MakeVec3(Vec3_Dot(dir, forward), -Vec3_Dot(dir, right), Vec3_Dot(dir, up));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerFace(const PMoveAircraft *a, int32_t mount, float bearing) {
+
+  const int32_t seat = Pm_MountSeat(a, mount);
+  if (seat != -1 && a->seats[seat].stance == PM_STANCE_SEATED) {
+    return Clampf(bearing, -PM_GUNNER_TWIST, PM_GUNNER_TWIST);
+  }
+
+  return bearing;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerTurn(float yaw, float face, float seconds) {
+
+  const float step = PM_GUNNER_TURN * seconds;
+
+  yaw += Clampf(AngleDelta(yaw, face), -step, step);
+  return AngleDelta(0.f, yaw);
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_GunnerIsFacing(float yaw, float face) {
+  return fabsf(AngleDelta(yaw, face)) <= PM_GUNNER_FACING;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_LookPoint(const Vec3 dir) {
+  const Vec3 point = Vec3_Scale(Vec3_Normalize(dir), PM_LOOK_REACH);
+  return MakeVec3(roundf(point.x), roundf(point.y), roundf(point.z));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle) {
+
+  if (Vec3_Equal(muzzle, Vec3_Zero())) {
+    return Vec3_Zero();
+  }
+
+  const Vec3 dir = Pm_BodyDir(angles, muzzle);
+  return MakeVec3(Pm_Elevation(dir), Pm_Bearing(dir), 0.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look) {
+
+  if (fabsf(look.x - carried.x) < PM_LOOK_STEP && fabsf(AngleDelta(carried.y, look.y)) < PM_LOOK_STEP) {
+    return carried;
+  }
+
+  return look;
 }

@@ -540,18 +540,6 @@ int64_t Fs_LastModTime(const char *filename) {
 
 
 /**
- * @brief Unlinks (deletes) the specified file.
- */
-bool Fs_Unlink(const char *filename) {
-
-  if (!Str_Compare(Fs_WriteDir(), Fs_RealDir(filename))) {
-    return unlink(filename) == 0;
-  }
-
-  return false;
-}
-
-/**
  * @brief `Fs_Enumerate` context.
  */
 typedef struct {
@@ -804,6 +792,12 @@ static void Fs_AddUserSearchPath(const char *dir) {
     if (!SDL_CreateDirectory(module.writeDirOverride)) {
       Com_Warn("Failed to create %s\n", module.writeDirOverride);
       return;
+    }
+
+    // Fs_Init mounted it, and the game's directories mounted since stand above it, as PhysFS leaves
+    // a path that is mounted again where it is: so it is unmounted first, to go above them
+    if (Fs_IsMounted(module.writeDirOverride)) {
+      Fs_Unmount(module.writeDirOverride);
     }
 
     Fs_AddToSearchPath(module.writeDirOverride);

@@ -258,6 +258,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftModelView.h">
       <Filter>src\aces\ui\respawn</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.h">
+      <Filter>src\aces\ui\respawn</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\main\AcesMainViewController.h">
       <Filter>src\aces\ui\main</Filter>
     </ClInclude>
@@ -268,6 +271,9 @@
       <Filter>src\aces\ui\play</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.h">
+      <Filter>src\aces\ui\play</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\play\AcesSortieViewController.h">
       <Filter>src\aces\ui\play</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\play\AcesFlyViewController.h">
@@ -582,7 +588,10 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_names.h">
       <Filter>src\aces</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\aces\cg_aces_scatter.h">
+    <ClInclude Include="..\src\cgame\aces\cg_aces_placement.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_menu.h">
       <Filter>src\aces</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces_turf.h">
@@ -620,7 +629,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_team.c">
       <Filter>src\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c">
+    <ClCompile Include="..\src\cgame\aces\cg_aces_wind.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c">
@@ -635,7 +644,10 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_names.c">
       <Filter>src\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\cg_aces_scatter.c">
+    <ClCompile Include="..\src\cgame\aces\cg_aces_placement.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_menu.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_turf.c">
@@ -674,6 +686,9 @@
     <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftModelView.c">
       <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\AircraftViewerViewController.c">
+      <Filter>src\aces\ui\respawn</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\main\AcesMainViewController.c">
       <Filter>src\aces\ui\main</Filter>
     </ClCompile>
@@ -684,6 +699,9 @@
       <Filter>src\aces\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesCreateServerViewController.c">
+      <Filter>src\aces\ui\play</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\play\AcesSortieViewController.c">
       <Filter>src\aces\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\play\AcesFlyViewController.c">
@@ -803,12 +821,6 @@
     <ClCompile Include="..\src\cgame\common\cg_media.c">
       <Filter>src\common</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_muzzle_flash.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_nav.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_predict.c">
       <Filter>src\common</Filter>
     </ClCompile>
@@ -834,9 +846,6 @@
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_weather.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_weapon.c">
       <Filter>src\common</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\BindTextView.c">
@@ -869,15 +878,6 @@
     <ClCompile Include="..\src\cgame\common\ui\controls\CommunicationCaptureViewController.c">
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\controls\ControlsViewController.c">
-      <Filter>src\common\ui\controls</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\controls\CrosshairHudViewController.c">
-      <Filter>src\common\ui\controls</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\controls\CrosshairPreviewView.c">
-      <Filter>src\common\ui\controls</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\JoystickAxisView.c">
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
@@ -888,9 +888,6 @@
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\controls\JoystickViewController.c">
-      <Filter>src\common\ui\controls</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\controls\MovementCombatViewController.c">
       <Filter>src\common\ui\controls</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\BlendView.c">
@@ -905,28 +902,16 @@
     <ClCompile Include="..\src\cgame\common\ui\hud\CounterView.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\CrosshairView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\HudViewController.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\OverlayText.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\PickupView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\PowerupView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\RespawnTimerView.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\IntermissionView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\ItemTimerView.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\ScoreboardView.c">
@@ -938,13 +923,7 @@
     <ClCompile Include="..\src\cgame\common\ui\hud\SpectatorView.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\StatView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\TargetNameView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\TeamBannerView.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\TeamScoreView.c">
@@ -981,9 +960,6 @@
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\hud\VoteView.c">
-      <Filter>src\common\ui\hud</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\hud\WeaponBarView.c">
       <Filter>src\common\ui\hud</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\editor\EditorViewController.c">
@@ -1052,9 +1028,6 @@
     <ClCompile Include="..\src\cgame\common\ui\play\AiCollectionView.c">
       <Filter>src\common\ui\play</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\play\CreateServerViewController.c">
-      <Filter>src\common\ui\play</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\play\JoinServerViewController.c">
       <Filter>src\common\ui\play</Filter>
     </ClCompile>
@@ -1065,9 +1038,6 @@
       <Filter>src\common\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\play\MapListCollectionView.c">
-      <Filter>src\common\ui\play</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\play\PlayViewController.c">
       <Filter>src\common\ui\play</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\play\PlayerModelView.c">
@@ -1084,15 +1054,6 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\settings\SettingsViewController.c">
       <Filter>src\common\ui\settings</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\teams\TeamPlayerView.c">
-      <Filter>src\common\ui\teams</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\teams\TeamView.c">
-      <Filter>src\common\ui\teams</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\cgame\common\ui\teams\TeamsViewController.c">
-      <Filter>src\common\ui\teams</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\vote\VoteViewController.c">
       <Filter>src\common\ui\vote</Filter>

@@ -915,6 +915,11 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
 }
 
 /**
+ * @brief The stances of a seat's crewman, by `PMoveStance`.
+ */
+static const char *const stanceNames[] = { "seated", "standing" };
+
+/**
  * @see bg_aircraft.h
  */
 bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *a) {
@@ -938,8 +943,14 @@ bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *
     char where[MAX_QPATH];
     Str_Format(where, sizeof(where), "seats[%zu]", i);
 
-    Pm_ReadKeys(reader, seat, where, (const char *[]) { "origin", NULL });
-    Pm_ReadVec3(reader, seat, where, "origin", &a->seats[a->numSeats++].origin, true);
+    Pm_ReadKeys(reader, seat, where, (const char *[]) { "origin", "stance", NULL });
+
+    PMoveSeat *s = &a->seats[a->numSeats++];
+    Pm_ReadVec3(reader, seat, where, "origin", &s->origin, true);
+
+    int32_t stance = PM_STANCE_SEATED;
+    Pm_ReadEnum(reader, seat, where, "stance", stanceNames, lengthof(stanceNames), &stance, false);
+    s->stance = stance;
   }
 
   return *reader->error == '\0';
@@ -1012,7 +1023,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
     "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
     "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
-    "skid", "track", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
+    "skid", "track", "incidence", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
 
   int32_t faction = 0;
@@ -1067,6 +1078,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, true);
   Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, true);
   Pm_ReadFloat(reader, root, NULL, "track", &a->track, true);
+  Pm_ReadFloat(reader, root, NULL, "incidence", &a->incidence, false);
 
   Pm_ReadPropellers(reader, root, a);
   Pm_ReadGuns(reader, files, root, a);

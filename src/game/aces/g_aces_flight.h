@@ -225,13 +225,6 @@ Vec3 Pm_GunLead(const Vec3 origin, const Vec3 velocity, const Vec3 target, const
 Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
- * @brief How far, in metres, a gunner engages an aircraft or a balloon, at the most, and the least: he
- * does not open fire on one he can hardly hit, and he does not fire at one he is nearly on.
- */
-#define PM_GUNNER_RANGE 400.f
-#define PM_GUNNER_RANGE_MIN 20.f
-
-/**
  * @brief How many rounds a gunner's burst may be, at the fewest and the most. The rounds in their
  * drum, the time between rounds and the time a fresh drum takes are their gun's.
  */
@@ -242,18 +235,6 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
  * @brief A gunner's health, which the bullets that strike him take, ten a bullet.
  */
 #define PM_GUNNER_HEALTH 30.f
-
-/**
- * @return True if the mount's gun can fire along the direction, which is in the aircraft's space,
- * and need not be a unit vector: within the mount's arcs, and so clear of its own aircraft.
- */
-bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir);
-
-/**
- * @return The index of the nearest of the positions, which are in the aircraft's space, that the
- * mount's gun can bear on, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres, or -1 if none.
- */
-int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
 
 /**
  * @return The half angle, in radians, of the cone about the aim that a gunner of the skill, from 0
@@ -338,10 +319,10 @@ float Pm_BalloonFall(float speed, float dt);
 float Pm_BalloonClimb(uint32_t elapsed, float height);
 
 /**
- * @return The index of the greatest of the `count` harms, which is who is credited with downing the
+ * @return The index of the greatest of the `count` amounts of damage, which is who is credited with downing the
  * balloon, or destroying the artillery piece, or -1 if none is above zero. The first wins a tie.
  */
-int32_t Pm_BalloonCredit(const float *harm, int32_t count);
+int32_t Pm_BalloonCredit(const float *damage, int32_t count);
 
 /**
  * @brief The closing speeds of a collision, in metres per second, at which what it does changes.

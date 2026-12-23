@@ -26,7 +26,7 @@
 
 /**
  * @file
- * @brief What the pilot sees their flight through: the red of their wounds, and the oil that a hurt
+ * @brief What the pilot sees their flight through: the red of their wounds, and the oil that a damaged
  * engine throws onto their goggles.
  */
 
@@ -45,8 +45,8 @@ typedef struct GogglesViewInterface GogglesViewInterface;
  * @brief What the pilot sees their flight through. Their wounds redden the edges of the view, and a
  * grievous one hazes the whole of it, as deeply as the wounds have taken the stick from them, and
  * never less while they fly: the red deepens with each wound, and lifts only as they fly again. A
- * spectator sees the wounds of the pilot they chase. And our hurt engine throws oil onto our goggles,
- * which lands in spatters, oftener and thicker the worse it is hurt, and which the wind wipes away,
+ * spectator sees the wounds of the pilot they chase. And our damaged engine throws oil onto our goggles,
+ * which lands in spatters, oftener and thicker the worse it is damaged, and which the wind wipes away,
  * faster the faster we fly: in the cockpit only, where the goggles are. The curves are
  * `cg_aces_goggles.h`'s, and the spatters its paintings. Governed by `cg_drawBlend` and
  * `cg_drawBlendDamage`, as `BlendView` is, and filling the HUD, as it does.

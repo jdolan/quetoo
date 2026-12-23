@@ -367,12 +367,7 @@ Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
     angles = Cg_OwnAttitude();
   }
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-
-  Vec3 p = Vec3_Fmaf(origin, point.x, forward);
-  p = Vec3_Fmaf(p, -point.y, right);
-  return Vec3_Fmaf(p, point.z, up);
+  return Pm_BodyPoint(origin, angles, point);
 }
 
 /**
@@ -482,7 +477,7 @@ static Vec3 Cg_ScatterSpin(float k) {
 /**
  * @see cg_aces.h
  */
-int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity) {
+int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity, bool wet) {
 
   const int32_t index = Cg_AircraftIndex(ent);
   if (index < 0 || !Cg_AircraftModel(index)) {
@@ -525,7 +520,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
   Vec3_Vectors(angles, &forward, &right, &up);
   const Vec3 left = Vec3_Negate(right);
 
-  // its wings and its tail, some of them alight with its fuel
+  // its wings and its tail, some of them alight with its fuel, unless it came down in water
   for (int32_t i = 0; i < parts->numParts; i++) {
     const CGamePart *part = &parts->parts[i];
     const int32_t bit = Cg_StructureBit(part->structure);
@@ -535,7 +530,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
     }
 
     const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
-    const uint32_t burn = Randomf() < .3f + .4f * Minf(k, 1.f) ? (uint32_t) (RandomRangef(4000.f, 12000.f) * Maxf(k, .5f)) : 0;
+    const uint32_t burn = !wet && Randomf() < .3f + .4f * Minf(k, 1.f) ? (uint32_t) (RandomRangef(4000.f, 12000.f) * Maxf(k, .5f)) : 0;
 
     Cg_SeparatePiece(parts, models, i, &aircraft, livery, deflections, NULL, Cg_ScatterVelocity(velocity, origin, center, k),
                      Cg_ScatterSpin(k), burn);
@@ -1007,7 +1002,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
   // and the rest of its crew, whom they see from the cockpit too
-  Cg_AddCrew(cgi.view, index, &e, Cg_ClientInfo(ent), e.effects & EF_SELF);
+  Cg_AddCrew(cgi.view, index, &e, ent);
 
   Cg_AddSurfaces(ent, index, &e, livery);
 
@@ -1066,7 +1061,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
                        Cg_TrailDue(&misfireTimes[ent->current.number], (uint32_t) (Mixf(CG_MISFIRE_INTERVAL, CG_MISFIRE_INTERVAL_END, rough) * RandomRangef(.6f, 1.4f)));
 
   if (flying) {
-    Cg_TellMisfire(running ? excess : 0.f);
+    Cg_TellMisfire(a, running ? excess : 0.f);
   }
 
   // its trails and its dust twist in its propellers' slipstream, which spins as they turn
@@ -1129,6 +1124,11 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       Cg_EngineSound(ent, index, engine, rpm, power, firing);
       sounded = true;
     }
+  }
+
+  // and the air that passes it, but ours, or whose we watch, which is heard about the eye
+  if (ent != cgi.client->entity) {
+    Cg_AircraftWindSound(ent, a, e.origin);
   }
 
   // on the ground, it raises dust as it rolls, and as its slipstream blows the turf; ours, seen from

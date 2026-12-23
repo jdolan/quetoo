@@ -46,7 +46,9 @@ src/main/quetoo-dedicated
 src/tests/*.log
 src/tests/*.trs
 src/tests/test-home/
+src/tests/check_filesystem-root/
 src/tests/check_aces
+src/tests/check_aces_menu
 src/tests/check_archive
 src/tests/check_atlas
 src/tests/check_box
@@ -72,7 +74,7 @@ src/tests/check_r_instance
 src/tests/check_r_media
 src/tests/check_g_aces
 src/tests/check_g_race
-src/tests/check_aces_scatter
+src/tests/check_aces_placement
 src/tests/check_shared
 src/tests/check_vector
 src/tests/check_weather

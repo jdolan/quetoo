@@ -147,10 +147,18 @@ static bool readSpawnPlaces(void) {
     InfoString_Get(info, "closed", value, sizeof(value));
     place->closed = *value != '\0';
 
-    InfoString_Get(info, "entity", value, sizeof(value));
-    if (!aerodromeCenter((int32_t) strtol(value, NULL, 10), &place->center)) {
-      read = false;
-      continue;
+    // a place aloft that a scenario adds publishes its point, and the rest are brushes of the level's
+    InfoString_Get(info, "origin", value, sizeof(value));
+    if (*value) {
+      Vec3 point = Vec3_Zero();
+      sscanf(value, "%f %f %f", &point.x, &point.y, &point.z);
+      place->center = point;
+    } else {
+      InfoString_Get(info, "entity", value, sizeof(value));
+      if (!aerodromeCenter((int32_t) strtol(value, NULL, 10), &place->center)) {
+        read = false;
+        continue;
+      }
     }
 
     if (place->air) {
@@ -285,7 +293,8 @@ static int32_t optionAircraft(const Option *option) {
 }
 
 /**
- * @return The Option of the aircraft that the setting, as `<aircraft>/<livery>`, is of, or `NULL`.
+ * @return The Option of the aircraft that the setting, as `<aircraft>/<livery>`, is of, or `NULL`. A
+ * bare `<aircraft>`, which the game flies in its default livery, is of that aircraft too.
  */
 static Option *aircraftOfSetting(const Select *select, const char *setting) {
 
@@ -296,7 +305,7 @@ static Option *aircraftOfSetting(const Select *select, const char *setting) {
     const char *name = Pm_Aircraft(optionAircraft(option))->name;
     const size_t length = strlen(name);
 
-    if (!Str_CaseCompareN(setting, name, length) && setting[length] == '/') {
+    if (!Str_CaseCompareN(setting, name, length) && (setting[length] == '/' || setting[length] == '\0')) {
       return option;
     }
   }
@@ -548,6 +557,19 @@ static void didClickSpectate(Button *button) {
 }
 
 /**
+ * @brief AircraftModelViewDelegate for the preview, a click on which opens it in the aircraft viewer.
+ */
+static void didClickPreview(AircraftModelView *view) {
+
+  if (view->aircraft < 0) {
+    return;
+  }
+
+  const char *name = Pm_Aircraft(view->aircraft)->name;
+  cgi.Cbuf(va("aircraftViewer %s%s%s\n", name, *view->livery ? "/" : "", view->livery));
+}
+
+/**
  * @see ViewController::loadView(ViewController *)
  */
 static void loadView(ViewController *self) {
@@ -581,6 +603,9 @@ static void loadView(ViewController *self) {
 
   this->spectate->delegate.didClick = didClickSpectate;
   this->spectate->delegate.self = self;
+
+  this->preview->delegate.didClick = didClickPreview;
+  this->preview->delegate.self = self;
 
   $(self, setView, view);
   release(view);

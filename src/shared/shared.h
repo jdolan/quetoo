@@ -177,7 +177,7 @@ typedef struct {
   Vec3 origin;
 
   /**
-   * @brief Far end of a beam entity.
+   * @brief Far end of a beam entity, or for another entity, what the game module defines.
    */
   Vec3 termination;
 
@@ -558,7 +558,7 @@ typedef struct {
   Vec3 angles; // the final view angles for this command
   int16_t forward, right, up; // directional intentions
   uint8_t buttons; // bit mask of buttons down
-  Vec3 muzzle; // player-relative muzzle offset, sent with +attack commands
+  Vec3 muzzle; // player-relative muzzle offset, or what the game defines: whole units, sent as it changes
 } PMoveCmd;
 
 /**

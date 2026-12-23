@@ -29,15 +29,13 @@
 #define BLEND_PICKUP_TIME 600
 
 static const char *flashImages[BlendViewTotal] = {
-#if defined(G_ACES) // aces picks up nothing and holds no powerup, and its GogglesView keeps the wounds
-  [BlendViewDamage] = NULL
-#else
+#if G_PICKUPS
   "pics/pickup",
   "pics/powerup_quad",
   "pics/powerup_invisibility",
   "pics/powerup_invulnerability",
-  "pics/damage"
 #endif
+  [BlendViewDamage] = DEFAULT_DAMAGE_BLEND
 };
 
 #pragma mark - Object
@@ -71,12 +69,14 @@ static float decayingAlpha(uint32_t start, uint32_t decay, float alpha) {
   return 0.f;
 }
 
+#if G_PICKUPS
 /**
  * @brief The alpha of a powerup glow, pulsing.
  */
 static float pulsingAlpha(void) {
   return fabsf(sinf(Radians(cgi.client->unclampedTime * 0.2))) * cg_drawBlendPowerup->value;
 }
+#endif
 
 /**
  * @brief The tint of the liquid the view origin is in, or transparent.
@@ -186,10 +186,12 @@ static void updateBindings(View *self, ident data) {
   }
 
   float alphas[BlendViewTotal] = {
+#if G_PICKUPS
     [BlendViewPickup] = cg_drawBlendPickup->value ? decayingAlpha(cgameHudState.blend.pickupTime, BLEND_PICKUP_TIME, cg_drawBlendPickup->value) : 0.f,
     [BlendViewQuad] = ps->stats[STAT_QUAD_TIME] > 0 ? pulsingAlpha() : 0.f,
     [BlendViewInvisibility] = ps->stats[STAT_INVISIBILITY_TIME] > 0 ? pulsingAlpha() : 0.f,
     [BlendViewInvulnerability] = ps->stats[STAT_INVULNERABILITY_TIME] > 0 ? pulsingAlpha() : 0.f,
+#endif
     [BlendViewDamage] = cg_drawBlendDamage->value ? decayingAlpha(cgameHudState.blend.damageTime, BLEND_DAMAGE_TIME, cg_drawBlendDamage->value) : 0.f,
   };
 

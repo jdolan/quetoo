@@ -44,12 +44,6 @@
 #define CG_THROTTLE_TOLD .01f
 
 /**
- * @brief How far along the pilot's line of sight, in metres, the flare pistol's aim is sent: as far
- * as a byte an axis holds, for the finest aim.
- */
-#define CG_FLARE_AIM 100.f
-
-/**
  * @brief How many times an engine that will not catch coughs, and the milliseconds between its
  * coughs, each time the pilot tries it. A try that ends without it catching switches the magnetos
  * off again: the pilot sets the controls, and tries again.
@@ -417,7 +411,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   }
 
   for (int32_t i = 0; i < 3; i++) {
-    module.kick.xyz[i] += fmodf(cgi.client->angles.xyz[i] - angles.xyz[i] + 540.f, 360.f) - 180.f;
+    module.kick.xyz[i] += AngleDelta(angles.xyz[i], cgi.client->angles.xyz[i]);
   }
   cgi.client->angles = angles;
 
@@ -426,7 +420,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   Vec3 delta = Vec3_Zero();
   if (module.flying) {
     for (int32_t i = 0; i < 3; i++) {
-      delta.xyz[i] = fmodf(cgi.client->angles.xyz[i] - module.angles.xyz[i] + 540.f, 360.f) - 180.f;
+      delta.xyz[i] = AngleDelta(module.angles.xyz[i], cgi.client->angles.xyz[i]);
     }
 
     // a large turn is the client snapping the view to a spawn point, not the mouse
@@ -469,7 +463,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   // a stick's axes fly the aircraft, so the mouse turns the pilot's head, to look about
   if (analog->bound[ANALOG_PITCH] && analog->bound[ANALOG_ROLL]) {
     module.look.x = Clampf(module.look.x + delta.x, -CG_LOOK_PITCH, CG_LOOK_PITCH);
-    module.look.y = fmodf(module.look.y + delta.y + 540.f, 360.f) - 180.f;
+    module.look.y = AngleDelta(0.f, module.look.y + delta.y);
   } else {
     module.look = Vec3_Zero();
   }
@@ -675,18 +669,28 @@ void Cg_EngineKnock(const ClientEntity *ent, int32_t index, const Vec3 engine, c
  * @see cg_aces.h
  */
 float Cg_OwnMixtureExcess(const PMoveAircraft *a) {
-  return Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+
+  const float excess = Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+  return Pm_StarvedExcess(excess, cgi.client->frame.ps.stats[STAT_ENGINE_STARVED] / 1000.f);
 }
 
 /**
  * @see cg_aces.h
  */
-void Cg_TellMisfire(float excess) {
+void Cg_TellMisfire(const PMoveAircraft *a, float excess) {
 
   const bool misfiring = fabsf(excess) > CG_MISFIRE_FROM;
 
   if (misfiring && !module.misfiring) {
-    cgi.Print("The engine is misfiring, too %s: %s the mixture\n", excess > 0.f ? "rich" : "lean", excess > 0.f ? "lean" : "enrich");
+    // the levers are to blame if the mixture they set would misfire the engine this way on its own;
+    // else negative g is, which leans it into misfiring as it starves it, however rich it was set
+    const float mixture = Pm_MixtureExcess(a, &module.controls, cgi.client->predictedState.view.origin.z);
+
+    if (fabsf(mixture) > CG_MISFIRE_FROM && (mixture > 0.f) == (excess > 0.f)) {
+      cgi.Print("The engine is misfiring, too %s: %s the mixture\n", excess > 0.f ? "rich" : "lean", excess > 0.f ? "lean" : "enrich");
+    } else {
+      cgi.Print("The engine is misfiring, starved of fuel by negative g\n");
+    }
   }
 
   module.misfiring = misfiring;
@@ -894,8 +898,8 @@ void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
 
 /**
  * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of
- * Quetoo's walk and hook, whose bits two of them take. A press shorter than a command still fires
- * once.
+ * Quetoo's walk and hook, whose bits two of them take, and where the pilot looks. A press shorter than a
+ * command still fires once.
  */
 static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
@@ -911,13 +915,12 @@ static void Cg_EncodeButtons_Aces(PMoveCmd *cmd) {
 
   if (module.attack4.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
     cmd->buttons |= BUTTON_ATTACK4;
-
-    // the flare pistol is aimed where the pilot looks, which only we know: the muzzle carries a point
-    // CG_FLARE_AIM metres along the line of sight, a byte an axis, which is a third of a degree
-    const Vec3 aim = Vec3_Scale(cgi.view->forward, CG_FLARE_AIM);
-    cmd->muzzle = MakeVec3(roundf(aim.x), roundf(aim.y), roundf(aim.z));
   }
   module.attack4.state &= ~BUTTON_STATE_DOWN;
+
+  // where the pilot looks, which only we know: the flare pistol is aimed along it, and others see the
+  // pilot's head turn to it
+  cmd->muzzle = Pm_LookPoint(cgi.view->forward);
 }
 
 /**
