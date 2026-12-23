@@ -166,6 +166,11 @@ size_t Cg_ScenarioAerodromes(const List *entities, CGameEntityValueFunc value, C
       continue;
     }
 
+    // one that keeps no aircraft is idle, and the game leaves it out of the level
+    if (!*value(entity, "aircraft")->string) {
+      continue;
+    }
+
     CGameScenarioAerodrome *a = &aerodromes[count++];
     memset(a, 0, sizeof(*a));
 

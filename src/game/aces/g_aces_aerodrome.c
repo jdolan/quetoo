@@ -504,7 +504,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
  maxs : With `mins`, the high corner of the field's box, relative to its origin, e.g. 400 150 30.
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
- aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none it keeps none, and is idle: no aerodrome of the level, nor are the spawn points that target it. A map carries every field that a scenario might use, with no aircraft, and each scenario sets the aircraft of those it flies from.
+ aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. Or "all", for every aircraft of its team's. With none it keeps none, and is idle: no aerodrome of the level, nor are the spawn points that target it. A map carries every field that a scenario might use, with no aircraft, and each scenario sets the aircraft of those it flies from.
  health : The bombs' damage that closes its field, some six 20 lb bombs on it (default 1200).
  points : The points that closing its field scores the enemy pilot who did it the most damage, as a destruction's do: a whole number, 0 or more (default 5). Its objective points come from the objective it counts toward, by its `objective` key.
  objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
@@ -577,9 +577,14 @@ void G_func_aerodrome(GameEntity *ent) {
   const Entity *repair = gi.EntityValue(ent->def, "repair");
   aerodrome->repair = 1000 * (uint32_t) ((repair->parsed & ENTITY_FLOAT) && repair->value > 0.f ? repair->value : G_AERODROME_REPAIR);
 
-  // the aircraft it keeps: each one named that its team flew, and none of the other team's
+  // the aircraft it keeps: all of its team's, or each one named that its team flew, and none of the other team's
   char names[MAX_STRING_CHARS];
   Str_Copy(names, gi.EntityValue(ent->def, "aircraft")->string, sizeof(names));
+
+  if (!Str_CaseCompare(names, PM_AIRCRAFT_ALL)) {
+    Str_Copy(aerodrome->aircraft, PM_AIRCRAFT_ALL, sizeof(aerodrome->aircraft));
+    *names = '\0';
+  }
 
   char *save;
   for (char *token = Str_Tokenize(names, " ", &save); token; token = Str_Tokenize(NULL, " ", &save)) {
@@ -633,9 +638,7 @@ static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
     InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
   }
   InfoString_Set(info, "spawns", va("%u", aerodrome->spawnPoints.count));
-  if (*aerodrome->aircraft) {
-    InfoString_Set(info, "aircraft", aerodrome->aircraft);
-  }
+  InfoString_Set(info, "aircraft", aerodrome->aircraft);
   if (G_Aerodrome_IsClosed(aerodrome)) {
     InfoString_Set(info, "closed", va("%u", aerodrome->closedUntil));
   }
@@ -687,6 +690,7 @@ static void G_Aerodrome_InitFallback(Vector *spots[MAX_AERODROMES]) {
       .health = G_AERODROME_HEALTH,
       .points = G_AERODROME_POINTS,
       .repair = 1000 * (uint32_t) G_AERODROME_REPAIR,
+      .aircraft = PM_AIRCRAFT_ALL,
     };
     Str_Copy(aerodrome->name, t ? "East air start" : "West air start", sizeof(aerodrome->name));
 
@@ -751,7 +755,7 @@ void G_InitAerodromes(void) {
     }
 
     // what it keeps, which a scenario sets, for the admin to see
-    gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, *aerodrome->aircraft ? aerodrome->aircraft : "every aircraft of its team's");
+    gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, aerodrome->aircraft);
 
     G_Aerodrome_Publish(aerodrome);
   }

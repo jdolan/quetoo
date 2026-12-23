@@ -121,13 +121,14 @@ typedef struct {
   bool air;
 
   /**
-   * @brief The aircraft that it keeps, by name, and separated by spaces.
+   * @brief The aircraft that it keeps, by name, and separated by spaces, or `PM_AIRCRAFT_ALL`.
    */
   char aircraft[512];
 } CGameScenarioAerodrome;
 
 /**
- * @brief Reads the aerodromes of a scenario's entities, in the order they are defined.
+ * @brief Reads the aerodromes of a scenario's entities, in the order they are defined, but for those that it leaves
+ * idle, which keep no aircraft.
  * @param entities The scenario's entities, a List of `Entity *`, as the template of `CGAME_SCENARIO_TEMPLATE` loads.
  * @param value Reads an entity's key, as `Entity_Value` does, which this file, in a module, can not link.
  * @param aerodromes The aerodromes.

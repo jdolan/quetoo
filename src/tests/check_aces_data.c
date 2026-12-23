@@ -408,7 +408,7 @@ START_TEST(check_Aces_AircraftAllowed) {
 } END_TEST
 
 /**
- * @brief An aerodrome keeps the aircraft it names, each by its whole name, or every one, naming none.
+ * @brief An aerodrome keeps the aircraft it names, each by its whole name, or all, and any is kept with no aerodrome.
  */
 START_TEST(check_Aces_AircraftKept) {
 
@@ -417,6 +417,7 @@ START_TEST(check_Aces_AircraftKept) {
 
   ck_assert(Pm_AircraftKept(NULL, d7));
   ck_assert(Pm_AircraftKept("", d7));
+  ck_assert(Pm_AircraftKept(PM_AIRCRAFT_ALL, d7));
 
   ck_assert(Pm_AircraftKept("fokker-d7", d7));
   ck_assert(!Pm_AircraftKept("fokker-d7", d7f));

@@ -893,11 +893,11 @@ START_TEST(roster_flies_where_offered)
     InfoString_Set(entry.info, "aircraft", "nonesuch/default");
     ck_assert(G_Ai_RosterFlies_Aces(&entry, central));
 
-    // an aerodrome with no spawn point offers nothing, and one that keeps none by name, all its team's
+    // an aerodrome with no spawn point offers nothing, and one that keeps all, all its team's
     gameAerodromes[0].spawnPoints.count = 0;
     ck_assert(!G_AircraftOffered(entente, ours));
     gameAerodromes[0].spawnPoints.count = 1;
-    gameAerodromes[0].aircraft[0] = '\0';
+    Str_Copy(gameAerodromes[0].aircraft, PM_AIRCRAFT_ALL, sizeof(gameAerodromes[0].aircraft));
     ck_assert(G_AircraftOffered(entente, ours));
     ck_assert(!G_AircraftOffered(entente, theirs));
   }
