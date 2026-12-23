@@ -436,6 +436,12 @@ jobs:
       with:
         fetch-depth: 0
 
+    # the snapshot goes to players at once, so it must load the maps that they have
+    - name: Check that the engine loads the published maps
+      run: |
+        python3 src/tools/check_published_maps.py \
+          https://quetoo-data.s3.amazonaws.com/default https://quetoo-data.s3.amazonaws.com/ctf
+
     - name: Download Quetoo's artifacts
       uses: actions/download-artifact@v8
       with:

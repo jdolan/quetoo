@@ -57,7 +57,8 @@ EXTRA_DIST = \
 	tintfu.py \
 	toolcommon.py \
 	symbolicate_dmp.py \
-	verify_projects.py
+	verify_projects.py \
+	check_published_maps.py
 
 .PHONY: install-tools
 install-tools:

@@ -642,9 +642,7 @@ static void render(View *self, Renderer *renderer) {
 
   // the pointer's label, which the stylesheet rings: Selector's :hover is evaluated only as a label's
   // style is applied, and nothing applies it as the pointer moves, so the ring would lag the pointer
-  float mx, my;
-  SDL_GetMouseState(&mx, &my);
-  const SDL_Point pointer = MakePoint(mx, my);
+  const SDL_Point pointer = MVC_MousePosition(((View *) this)->window);
 
   for (int32_t i = 0; i < this->numSpawnPlaces; i++) {
     setClassName(this->spawnLabels[i], "hover", this->fullscreen && $(this->spawnLabels[i], containsPoint, &pointer));
@@ -781,9 +779,8 @@ static bool respondToEvent(View *self, const SDL_Event *event) {
         return true;
       case SDL_EVENT_PINCH_UPDATE:
         if (event->pinch.scale > 0.f) {
-          SDL_FPoint pointer;
-          SDL_GetMouseState(&pointer.x, &pointer.y);
-          zoomAbout(this, 1.f / event->pinch.scale, pointer);
+          const SDL_Point pointer = MVC_MousePosition(self->window);
+          zoomAbout(this, 1.f / event->pinch.scale, (SDL_FPoint) { pointer.x, pointer.y });
         }
         return true;
       default:
