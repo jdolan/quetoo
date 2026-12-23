@@ -949,6 +949,22 @@ static void Cg_SetCrewAnimation(ClientEntityAnimation *a, EntityAnimation animat
 }
 
 /**
+ * @brief Looks the crewman's head up or down toward `look`, in degrees, at most `rate` degrees a second,
+ * for the time since he was last turned.
+ * @return That time, in seconds, which his bearing turns by.
+ */
+static float Cg_CrewmanTurn(CGameCrewman *c, float look, float rate) {
+
+  const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
+  c->turned = cgi.client->unclampedTime;
+
+  const float step = rate * seconds;
+  c->pitch += Clampf(look - c->pitch, -step, step);
+
+  return seconds;
+}
+
+/**
  * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
  * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
  * stepping about if he stands, and looks up or down, to face the way his gun fires as it fires; else
@@ -995,16 +1011,12 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
   target = Pm_GunnerFace(a, mount, target);
   look = Clampf(look, -CG_CREW_NOD, CG_CREW_NOD);
 
-  const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
-  c->turned = cgi.client->unclampedTime;
+  const float seconds = Cg_CrewmanTurn(c, look, PM_GUNNER_TURN);
 
   float delta = target - c->yaw;
   delta -= 360.f * floorf((delta + 180.f) / 360.f);
 
   c->yaw = Pm_GunnerTurn(c->yaw, target, seconds);
-
-  const float step = PM_GUNNER_TURN * seconds;
-  c->pitch += Clampf(look - c->pitch, -step, step);
 
   // standing, he steps about as he turns
   EntityAnimation legs = ANIM_LEGS_IDLECR;
@@ -1169,8 +1181,7 @@ static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
 
   const Vec3 look = ent->current.AIRCRAFT_LOOK;
 
-  const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
-  c->turned = cgi.client->unclampedTime;
+  const float seconds = Cg_CrewmanTurn(c, Clampf(look.x, -CG_CREW_NOD, CG_CREW_NOD), CG_PILOT_GLANCE);
 
   const float step = CG_PILOT_GLANCE * seconds;
   float yaw = look.y;
@@ -1183,7 +1194,6 @@ static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
 
   yaw = Clampf(yaw, -(CG_PILOT_HEAD + CG_PILOT_TWIST), CG_PILOT_HEAD + CG_PILOT_TWIST);
   c->yaw += Clampf(yaw - c->yaw, -step, step);
-  c->pitch += Clampf(Clampf(look.x, -CG_CREW_NOD, CG_CREW_NOD) - c->pitch, -step, step);
 }
 
 /**
