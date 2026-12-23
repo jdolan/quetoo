@@ -2834,6 +2834,46 @@ START_TEST(bot_breaks_for_a_cloud_only_when_chased)
 END_TEST
 
 /**
+ * @brief A world with no keys, for a bot that asks the map for its bounds.
+ */
+static const Entity noKeys = { .string = "" };
+
+static const Entity *Test_NoWorldspawn(void) {
+  return &noKeys;
+}
+
+static const Entity *Test_NoKey(const Entity *entity, const char *key) {
+  return &noKeys;
+}
+
+static const CollisionBsp *Test_NoBsp(void) {
+  return NULL;
+}
+
+/**
+ * @brief A bot with an enemy on its tail looks back at it, as its pilot's head shows others.
+ */
+START_TEST(bot_looks_back_at_its_tail)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(-100.f, 10.f, 1000.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_NoKey;
+    gi.Bsp = Test_NoBsp;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    const Vec3 look = Pm_Look(clients[0].angles, cmd.muzzle);
+    ck_assert_float_gt(fabsf(look.y), 170.f);
+  }
+END_TEST
+
+/**
  * @brief A bot hunts an enemy aircraft that it sees, but leaves one that burns to burn, and hunts it again
  * if a dive blows its fire out.
  */
@@ -5476,6 +5516,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
+  tcase_add_test(tcase, bot_looks_back_at_its_tail);
   tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);

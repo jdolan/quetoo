@@ -511,6 +511,12 @@ START_TEST(check_Aces_Look) {
 
   // a command that carries none looks ahead
   ck_assert(Vec3_Equal(Pm_Look(level, Vec3_Zero()), Vec3_Zero()));
+
+  // the aircraft carries a new look only once it moves, the shorter way round astern
+  const Vec3 carried = MakeVec3(0.f, 179.f, 0.f);
+  ck_assert(Vec3_Equal(Pm_LookCarried(carried, MakeVec3(1.f, -179.5f, 0.f)), carried));
+  ck_assert(Vec3_Equal(Pm_LookCarried(carried, MakeVec3(0.f, -178.5f, 0.f)), MakeVec3(0.f, -178.5f, 0.f)));
+  ck_assert(Vec3_Equal(Pm_LookCarried(carried, MakeVec3(2.f, 179.f, 0.f)), MakeVec3(2.f, 179.f, 0.f)));
 } END_TEST
 
 /**

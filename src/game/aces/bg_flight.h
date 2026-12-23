@@ -1498,3 +1498,15 @@ Vec3 Pm_LookPoint(const Vec3 dir);
  * its nose in `x`, and the bearing left of it in `y`, in degrees; ahead, if the muzzle carries none.
  */
 Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);
+
+/**
+ * @brief How far a pilot's look moves, in degrees of pitch or of bearing, before their aircraft carries
+ * the new one: each change of it is sent to every client.
+ */
+#define PM_LOOK_STEP 2.f
+
+/**
+ * @return The look that an aircraft carries, of `look` and the one it carries: `look`, once it is
+ * `PM_LOOK_STEP` from `carried`, so that the rounding of a command's muzzle does not change it.
+ */
+Vec3 Pm_LookCarried(const Vec3 carried, const Vec3 look);
