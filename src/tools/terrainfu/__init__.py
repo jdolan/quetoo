@@ -13,6 +13,7 @@
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
   mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
+  teams    makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
   chart    paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings,
            and the front, from its mask
 
@@ -43,6 +44,8 @@ COMMANDS = {
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
+  "teams": ("teams", "Make the grid of which team holds the ground at each place, from the front's mask and the teams' "
+                     "aerodromes."),
   "chart": ("chart", "Paint the terrain as a hand-drawn trench map, for the game's map, from its heightmap, terrain map and "
                      "buildings, and its front from the front's mask."),
 }
