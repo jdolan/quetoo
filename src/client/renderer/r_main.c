@@ -689,7 +689,7 @@ static void R_InitLocal(void) {
   r_antialias = Cvar_Add("r_antialias", "0", CVAR_ARCHIVE, "MSAA sample count (0 = disabled, 2, 4, 8).");
   r_bloom = Cvar_Add("r_bloom", "4", CVAR_ARCHIVE, "Controls the intensity of bloom. 0 disables bloom.");
   r_bloomIterations = Cvar_Add("r_bloomIterations", "8", CVAR_ARCHIVE, "Controls the number of bloom blur iterations. Higher values produce softer, wider bloom.");
-  r_bloomThreshold = Cvar_Add("r_bloomThreshold", "1.0", CVAR_ARCHIVE, "Controls the luminance threshold above which bloom is applied.");
+  r_bloomThreshold = Cvar_Add("r_bloomThreshold", "1.0", CVAR_ARCHIVE, "Controls the brightness above which bloom is applied, once the scene is exposed: 1 is the display's white.");
   r_exposure = Cvar_Add("r_exposure", "1", CVAR_ARCHIVE, "Controls the exposure of the scene, in stops: 1 doubles its light, and -1 halves it.");
   r_caustics = Cvar_Add("r_caustics", "1", CVAR_ARCHIVE, "Controls the intensity of liquid caustic effects.");
   r_cloudShadows = Cvar_Add("r_cloudShadows", "1", CVAR_ARCHIVE, "Scales the shadows that clouds cast in the sun's and the moon's light, where a game has clouds: 1 for all of them, 0 for none, which spares drawing them.");
