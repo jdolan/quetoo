@@ -920,8 +920,20 @@ bool G_Flight_Claim(GameClient *cl, int32_t client);
 bool G_Flight_Release(GameClient *cl);
 
 /**
+ * @return True if the pilot has finished a flight, and has not chosen the aircraft of their next: they are
+ * of their team, and on its scoreboard, but in no aircraft.
+ */
+bool G_IsBetweenFlights(const GameClient *cl);
+
+/**
+ * @brief Hides the pilot's entity, and the aircraft with it, from everyone, as they die or leave it.
+ */
+void G_HidePilot(GameEntity *ent);
+
+/**
  * @brief A pilot whose aircraft sits on the ground, at rest, ends their flight, as `finishFlight` does: they
- * become a spectator, with no death, no frags lost and no wreck left. A bot that has landed runs it, then joins again.
+ * leave their aircraft, and stay on their team to choose their next (`G_IsBetweenFlights`), with no death, no
+ * frags lost and no wreck left. A bot that has landed runs it, and then spawns again.
  */
 void G_FinishFlight(GameClient *cl);
 
