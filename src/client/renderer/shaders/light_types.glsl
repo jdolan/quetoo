@@ -51,12 +51,11 @@ struct Light {
 };
 
 /**
- * @brief Returns a light color scaled by intensity, modulate, and saturation.
+ * @brief Returns a light's color (xyz) scaled by its intensity (w), modulate, and saturation.
  */
-vec3 lightColor(in Light l) {
-  vec3 color = l.color.rgb * l.color.a * modulate;
-  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  return mix(vec3(luma), color, saturation);
+vec3 lightColor(in vec4 light) {
+  const vec3 color = light.rgb * light.a * modulate;
+  return mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
 }
 
 /**
@@ -85,16 +84,14 @@ vec3 litColor(in vec3 color, in vec3 light, in vec3 specular) {
  * surface's facing is taken after, as light falls on a surface.
  */
 vec3 linearLightColor(in Light l, in float atten) {
-  return toLinear(lightColor(l) * atten);
+  return toLinear(lightColor(l.color) * atten);
 }
 
 /**
  * @return A directional light's color, modulated and saturated as every other light is, linear.
  */
 vec3 directionalLightColor(in int i) {
-  vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
-  color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
-  return toLinear(color);
+  return toLinear(lightColor(directionalLights[i].color));
 }
 
 /**

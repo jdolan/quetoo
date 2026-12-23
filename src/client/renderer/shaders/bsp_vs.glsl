@@ -88,7 +88,7 @@ void main(void) {
   vertex.bitangent = normalize(vec3(viewModel * bitangent));
   vertex.diffusemap = inDiffusemap;
   vertex.voxel = voxelUvw(vec3(model * position));
-  vertex.color = vec4(1.0, 1.0, 1.0, inNormal.w);
+  vertex.color = vec4(1.0, 1.0, 1.0, surfaceAlpha(material.surface));
 
   stageVertex(inPosition, position.xyz, normal.xyz, viewModel, vertex);
 

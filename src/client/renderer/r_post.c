@@ -90,7 +90,7 @@ static struct {
    * @brief The composite pipeline for a player model view, which draws to a texture of its own, in
    * `R_VIEW_COLOR_FORMAT`, and not to the display.
    */
-  GraphicsPipeline *previewPipeline;
+  GraphicsPipeline *playerModelPipeline;
 
   /**
    * @brief Sampler for scene and bloom textures.
@@ -158,6 +158,18 @@ static void R_PostPass(Framebuffer *target, GraphicsPipeline *pipeline,
 }
 
 /**
+ * @return The locals of the pass that exposes and tone maps a view's scene, with so much bloom.
+ */
+static RenderPostLocals R_TonemapLocals(float bloom) {
+  return (RenderPostLocals) {
+    .postStage = R_POST_TONEMAP,
+    .bloom = bloom,
+    .tonemap = Clampf(r_tonemap->integer, R_TONEMAP_NONE, R_TONEMAP_NEUTRAL),
+    .exposure = r_exposure->value,
+  };
+}
+
+/**
  * @brief Applies bloom and tonemapping to the rendered scene.
  */
 void R_DrawPost(const RenderView *view) {
@@ -213,18 +225,15 @@ void R_DrawPost(const RenderView *view) {
     R_PopDebugGroup(commands);
   }
 
+  const RenderPostLocals locals = R_TonemapLocals(r_bloom->value);
+
   R_PushDebugGroup(commands, "Tonemap");
 
   R_PostPass(present, module.compositePipeline,
              sceneColor,
              bloom ? module.bloomFramebuffers[0]->colorAttachments[0].textures[0] : sceneColor,
              (int32_t) present->size.w, (int32_t) present->size.h,
-             &(RenderPostLocals) {
-               .postStage = R_POST_TONEMAP,
-               .bloom = r_bloom->value,
-               .tonemap = Clampf(r_tonemap->integer, R_TONEMAP_NONE, R_TONEMAP_NEUTRAL),
-               .exposure = r_exposure->value,
-             });
+             &locals);
 
   R_PopDebugGroup(commands);
 }
@@ -248,17 +257,14 @@ void R_DrawPlayerModelPost(const RenderView *view) {
   // fraction of it, at a fraction of full alpha
   assert(target->sampleCount == SDL_GPU_SAMPLECOUNT_1);
 
+  const RenderPostLocals locals = R_TonemapLocals(0.f);
+
   R_PushDebugGroup(commands, "Player model tonemap");
 
-  R_PostPass(target, module.previewPipeline,
+  R_PostPass(target, module.playerModelPipeline,
              sceneColor, sceneColor,
              (int32_t) target->size.w, (int32_t) target->size.h,
-             &(RenderPostLocals) {
-               .postStage = R_POST_TONEMAP,
-               .bloom = 0.f,
-               .tonemap = Clampf(r_tonemap->integer, R_TONEMAP_NONE, R_TONEMAP_NEUTRAL),
-               .exposure = r_exposure->value,
-             });
+             &locals);
 
   R_PopDebugGroup(commands);
 }
@@ -339,7 +345,7 @@ void R_InitPost(void) {
 
   module.bloomPipeline = R_CreatePostPipeline(SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT);
   module.compositePipeline = R_CreatePostPipeline(renderContext.device->framebuffer->colorAttachments[0].format);
-  module.previewPipeline = R_CreatePostPipeline(R_VIEW_COLOR_FORMAT);
+  module.playerModelPipeline = R_CreatePostPipeline(R_VIEW_COLOR_FORMAT);
 
   module.sampler = $(renderContext.device, createSamplerLinearClamp);
 }
@@ -357,7 +363,7 @@ void R_ShutdownPost(void) {
 
   module.bloomPipeline = release(module.bloomPipeline);
   module.compositePipeline = release(module.compositePipeline);
-  module.previewPipeline = release(module.previewPipeline);
+  module.playerModelPipeline = release(module.playerModelPipeline);
   module.sampler = release(module.sampler);
 }
 

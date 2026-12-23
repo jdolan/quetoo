@@ -624,7 +624,7 @@ void R_DrawOpaqueBspEntities(const RenderView *view, RenderPass *pass) {
   }, 1);
 
   $(pass, bindFragmentSamplers, BSP_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
-    .texture = renderShadowAtlas.directional->texture,
+    .texture = R_DirectionalShadowTexture(view)->texture,
     .sampler = renderShadowAtlas.sampler->sampler,
   }, 1);
 
@@ -838,7 +838,7 @@ void R_DrawBlendBspEntities(const RenderView *view, RenderPass *pass) {
   }, 1);
 
   $(pass, bindFragmentSamplers, BSP_SAMPLER_DIRECTIONAL_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
-    .texture = renderShadowAtlas.directional->texture,
+    .texture = R_DirectionalShadowTexture(view)->texture,
     .sampler = renderShadowAtlas.sampler->sampler,
   }, 1);
 

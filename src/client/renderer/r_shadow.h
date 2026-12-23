@@ -50,12 +50,6 @@ typedef struct {
   Uint32 tileSize;
 
   /**
-   * @brief The directional lights' shadow maps, a layer for each, or a single texel until a
-   * directional light first casts shadows.
-   */
-  Texture *directional;
-
-  /**
    * @brief The directional shadow map size in pixels.
    */
   Uint32 directionalSize;

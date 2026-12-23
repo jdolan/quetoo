@@ -56,24 +56,6 @@
 #define R_VIEW_COLOR_FORMAT SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
 
 /**
- * @return The description of a view's color target, for a pipeline that draws a view and blends into
- * it by `blend`, writing its red, green and blue, and never its alpha: of those `blend` writes, if it
- * masks them.
- */
-static inline SDL_GPUColorTargetDescription R_ViewColorTarget(SDL_GPUColorTargetBlendState blend) {
-
-  const SDL_GPUColorComponentFlags rgb = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
-
-  blend.color_write_mask = (blend.enable_color_write_mask ? blend.color_write_mask : rgb) & rgb;
-  blend.enable_color_write_mask = true;
-
-  return (SDL_GPUColorTargetDescription) {
-    .format = R_VIEW_COLOR_FORMAT,
-    .blend_state = blend,
-  };
-}
-
-/**
  * @brief The angular radius, in degrees, of the sun's disc in the sky: twice the real sun's, which
  * a screen's pixels would draw too small to find.
  */
@@ -578,31 +560,9 @@ typedef struct {
 } RenderBspPatch;
 
 /**
- * @brief BSP vertex structure.
+ * @brief A BSP vertex, as the file has it.
  */
-typedef struct {
-  /**
-   * @brief The position.
-   */
-  Vec3 position;
-
-  /**
-   * @brief The normal, for Phong shading, in signed normalized shorts, and in `w` the alpha of its
-   * face's blend: `SURF_BLEND_33`, `SURF_BLEND_66` or opaque.
-   */
-  Vec4s normal;
-
-  /**
-   * @brief The tangent, for per-pixel lighting, in signed normalized shorts, and in `w` the sign of
-   * the bitangent, which is `cross(normal, tangent) * w`.
-   */
-  Vec4s tangent;
-
-  /**
-   * @brief The diffusemap texture coordinate.
-   */
-  Vec2 diffusemap;
-} RenderBspVertex;
+typedef BspVertex RenderBspVertex;
 
 /**
  * @brief BSP faces, which may reside on the front or back of their node.
