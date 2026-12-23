@@ -836,7 +836,12 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 - Its sides map into `--atlas`, which it writes: a patch of one colour for each model's walls and one for its roof,
   the means of its textures over them, so that one texture draws every stand-in. `--texture` is its name in the map,
   `aces/buildings-standin` by default.
-- A ruin, which is not solid, and a mill, which stands on its post, keep a hull of clip of their own.
+- A ruin has no roof, and is open between its walls, so it is a box in each stretch of wall that it has left, six at most
+  (`WALLS`), and of what is left of its floors. A place is wall if the first of the mesh's surfaces above the ground there
+  faces up. The boxes keep 0.05 inside the walls and 0.25 below their tops, and stop below any hole in a wall that they
+  would be seen through from outside. Aircraft and shots pass between them, and the ground there is drawn, which a hull
+  would bury.
+- A mill, which stands on its post, keeps a hull of clip of its own.
 - `--sheet` draws each model's side and end, its mesh in grey and its stand-in in red, to check the fits by eye.
 - `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 
