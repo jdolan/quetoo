@@ -523,9 +523,11 @@ void G_Damage(const GameDamage *dmg) {
     // ensure the target has valid mass for knockback calculation
     const float mass = Clampf(target->mass, 1.0, 1000.0);
 
+#if !defined(G_ACES)
     if (target == attacker) { // self knockback (rocket jump / grenade jump / plasma climb)
       knockback *= g_selfKnockback->value;
     }
+#endif
 
     knockbackVel = Vec3_Scale(ndir, knockback * 100.f / sqrtf(mass));
 

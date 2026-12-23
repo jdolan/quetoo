@@ -405,10 +405,12 @@ uint32_t G_Ai_Target(GameClient *cl, PMoveCmd *cmd) {
     return 1;
   }
 
+#if !defined(G_ACES)
   if (g_aiNoTarget->integer) {
     G_Ai_ClearGoal(&cl->ai->combatTarget);
     return 1;
   }
+#endif
 
   if (cl->ai->combatTarget.type == AI_GOAL_ENTITY) {
 
@@ -483,10 +485,14 @@ static float G_Ai_ProjectileSpeed(const GameItem *weapon) {
       break;
   }
 
+#if !defined(G_ACES)
   const char *classname = weapon->def.classname;
   const char *name = classname + (Str_HasPrefix(classname, "weapon_") ? strlen("weapon_") : 0);
 
   return G_Ballistics_Speed(name) ?: AI_PROJECTILE_SPEED;
+#else
+  return AI_PROJECTILE_SPEED;
+#endif
 }
 
 /**
@@ -806,6 +812,7 @@ static float G_Ai_SplashRadius(const GameItem *weapon) {
     return 160.f;
   }
 
+#if !defined(G_ACES)
   const Cvar *damage = NULL, *radius = NULL;
 
   if (weapon == &gameItems[WEAPON_ROCKET_LAUNCHER]) {
@@ -828,6 +835,9 @@ static float G_Ai_SplashRadius(const GameItem *weapon) {
   }
 
   return Maxf(0.f, Minf(damage->integer * 2.f, radius->value));
+#else
+  return 0.f;
+#endif
 }
 
 /**
@@ -923,10 +933,12 @@ static bool G_Ai_ClearToFire(const GameClient *cl, const GameEntity *enemy) {
     return false;
   }
 
+#if !defined(G_ACES)
   if (reach > 0.f && cl->weapon == &gameItems[WEAPON_BFG10K] &&
       G_Ai_IsTeammateNear(cl, eye, trace.end, g_balanceBfgRadius->value)) {
     return false;
   }
+#endif
 
   if (reach > 0.f && cl->weapon == &gameItems[WEAPON_QUAKE2_BFG] &&
       G_Ai_IsTeammateNear(cl, eye, trace.end, QUAKE2_BFG_LASER_RADIUS)) {
@@ -1029,11 +1041,13 @@ bool G_Ai_CanShootButton(const GameClient *cl, const GameEntity *button) {
                                         CONTENTS_MASK_CLIP_PROJECTILE);
   const float impact = Vec3_Distance(eye, trace.end);
 
+#if !defined(G_ACES)
   if ((cl->weapon == &gameItems[WEAPON_LIGHTNING] ||
        cl->weapon == &gameItems[WEAPON_QUAKE_THUNDERBOLT]) &&
       impact > g_balanceLightningLength->value) {
     return false;
   }
+#endif
 
   return !(cl->weapon->def.flags & WF_EXPLOSIVE) || impact >= AI_SELF_SPLASH_DISTANCE;
 }

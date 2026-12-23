@@ -22,7 +22,9 @@
 #include "g_local.h"
 #include "bg_pmove.h"
 
+#if !defined(G_ACES)
 Cvar *g_aiNoTarget;
+#endif
 
 /**
  * @brief The weapon priority at which a bot of middling aggression is armed. `G_Ai_ArmedPriority`
@@ -4500,7 +4502,9 @@ static void G_Ai_Add_f(void) {
  */
 void G_Ai_Init(void) {
 
+#if !defined(G_ACES)
   g_aiNoTarget = gi.AddCvar("g_aiNoTarget", "0", CVAR_DEVELOPER, "Disables bots targeting enemies");
+#endif
 
   gi.AddCmd("addAi", G_Ai_Add_f, CMD_GAME, "Add a bot from the roster, with optional skill, "
             "aggression and awareness");

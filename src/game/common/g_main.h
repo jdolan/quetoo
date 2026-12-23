@@ -67,6 +67,7 @@ extern GameImport gi;
 extern GameExport ge;
 
 extern Cvar *g_adminPassword;
+#if !defined(G_ACES)
 extern Cvar *g_ammoRespawnTime;
 extern Cvar *g_autoJoin;
 extern Cvar *g_balanceAdrenalineBoost;
@@ -220,12 +221,18 @@ extern Cvar *g_balanceSuperShotgunPellets;
 extern Cvar *g_balanceSuperShotgunRefire;
 extern Cvar *g_balanceSuperShotgunSpreadX;
 extern Cvar *g_balanceSuperShotgunSpreadY;
+#endif
 extern Cvar *g_cheats;
+#if !defined(G_ACES)
 extern Cvar *g_fragLimit;
+#endif
 extern Cvar *g_friendlyFire;
+#if !defined(G_ACES)
 extern Cvar *g_gameplay;
+#endif
 
 // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+#if !defined(G_ACES)
 extern Cvar *g_airAcceleration;
 extern Cvar *g_airFriction;
 extern Cvar *g_airSpeed;
@@ -234,7 +241,9 @@ extern Cvar *g_duckStandSpeed;
 extern Cvar *g_gravity;
 extern Cvar *g_movement;
 extern Cvar *g_items;
+#endif
 GameItems G_ResolveItems(const char *name);
+#if !defined(G_ACES)
 extern Cvar *g_groundAcceleration;
 extern Cvar *g_groundAccelerationSlick;
 extern Cvar *g_groundFriction;
@@ -244,8 +253,10 @@ extern Cvar *g_jumpSpeed;
 extern Cvar *g_ladderAcceleration;
 extern Cvar *g_ladderFriction;
 extern Cvar *g_ladderSpeed;
+#endif
 extern Cvar *g_spectatorAcceleration;
 extern Cvar *g_spectatorFriction;
+#if !defined(G_ACES)
 extern Cvar *g_spectatorSpeed;
 extern Cvar *g_stopSpeed;
 extern Cvar *g_waterAcceleration;
@@ -260,22 +271,33 @@ extern Cvar *g_deathCamTime;
 extern Cvar *g_deathCamVelocity;
 extern Cvar *g_dropBackpacks;
 extern Cvar *g_itemTimers;
+#endif
 extern Cvar *g_numTeams;
 extern Cvar *g_motd;
 extern Cvar *g_password;
+#if !defined(G_ACES)
 extern Cvar *g_playerProjectile;
 extern Cvar *g_spawnProtection;
+#endif
 extern Cvar *g_respawnDelay;
 extern Cvar *g_forceRespawn;
+#if !defined(G_ACES)
 extern Cvar *g_fallDamage;
+#endif
 extern Cvar *g_selfDamage;
+#if !defined(G_ACES)
 extern Cvar *g_selfKnockback;
+#endif
 extern Cvar *g_showAttackerStats;
+#if !defined(G_ACES)
 extern Cvar *g_spawnFarthest;
+#endif
 extern Cvar *g_spectatorChat;
 extern Cvar *g_timeLimit;
+#if !defined(G_ACES)
 extern Cvar *g_weaponRespawnTime;
 extern Cvar *g_weaponStay;
+#endif
 
 extern Cvar *sv_maxClients;
 extern Cvar *sv_maxEntities;

@@ -31,6 +31,7 @@ GameLevel gameLevel;
 GameMedia gameMedia;
 
 Cvar *g_adminPassword;
+#if !defined(G_ACES)
 Cvar *g_ammoRespawnTime;
 Cvar *g_autoJoin;
 Cvar *g_balanceAdrenalineBoost;
@@ -184,14 +185,20 @@ Cvar *g_balanceSuperShotgunPellets;
 Cvar *g_balanceSuperShotgunRefire;
 Cvar *g_balanceSuperShotgunSpreadX;
 Cvar *g_balanceSuperShotgunSpreadY;
+#endif
 Cvar *g_cheats;
+#if !defined(G_ACES)
 Cvar *g_fragLimit;
+#endif
 Cvar *g_friendlyFire;
+#if !defined(G_ACES)
 Cvar *g_gameplay;
 Cvar *g_movement;
 Cvar *g_items;
+#endif
 
 // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+#if !defined(G_ACES)
 Cvar *g_airAcceleration;
 Cvar *g_airFriction;
 Cvar *g_airSpeed;
@@ -207,8 +214,10 @@ Cvar *g_jumpSpeed;
 Cvar *g_ladderAcceleration;
 Cvar *g_ladderFriction;
 Cvar *g_ladderSpeed;
+#endif
 Cvar *g_spectatorAcceleration;
 Cvar *g_spectatorFriction;
+#if !defined(G_ACES)
 Cvar *g_spectatorSpeed;
 Cvar *g_stopSpeed;
 Cvar *g_waterAcceleration;
@@ -223,22 +232,33 @@ Cvar *g_deathCamTime;
 Cvar *g_deathCamVelocity;
 Cvar *g_dropBackpacks;
 Cvar *g_itemTimers;
+#endif
 Cvar *g_motd;
 Cvar *g_numTeams;
 Cvar *g_password;
+#if !defined(G_ACES)
 Cvar *g_playerProjectile;
 Cvar *g_spawnProtection;
+#endif
 Cvar *g_respawnDelay;
 Cvar *g_forceRespawn;
+#if !defined(G_ACES)
 Cvar *g_fallDamage;
+#endif
 Cvar *g_selfDamage;
+#if !defined(G_ACES)
 Cvar *g_selfKnockback;
+#endif
 Cvar *g_showAttackerStats;
+#if !defined(G_ACES)
 Cvar *g_spawnFarthest;
+#endif
 Cvar *g_spectatorChat;
 Cvar *g_timeLimit;
+#if !defined(G_ACES)
 Cvar *g_weaponRespawnTime;
 Cvar *g_weaponStay;
+#endif
 
 Cvar *sv_minClients;
 Cvar *sv_maxClients;
@@ -699,18 +719,23 @@ PMoveParams G_MovementParams(void) {
     params = (PMoveParams) {
       .gravity = DEFAULT_GRAVITY,
 
+#if !defined(G_ACES)
       .accelGround = g_groundAcceleration->value,
       .accelGroundSlick = g_groundAccelerationSlick->value,
       .accelAir = g_airAcceleration->value,
       .accelWater = g_waterAcceleration->value,
+#endif
       .accelSpectator = g_spectatorAcceleration->value,
+#if !defined(G_ACES)
       .accelLadder = g_ladderAcceleration->value,
 
       .frictionGround = g_groundFriction->value,
       .frictionGroundSlick = g_groundFrictionSlick->value,
       .frictionAir = g_airFriction->value,
       .frictionWater = g_waterFriction->value,
+#endif
       .frictionSpectator = g_spectatorFriction->value,
+#if !defined(G_ACES)
       .frictionLadder = g_ladderFriction->value,
 
       .speedGround = g_groundSpeed->value,
@@ -723,6 +748,7 @@ PMoveParams G_MovementParams(void) {
       .speedDucked = g_duckSpeed->value,
       .speedDuckStand = g_duckStandSpeed->value,
       .speedWaterJump = g_waterJumpSpeed->value,
+#endif
 
       .bounds = PM_BOUNDS,
       .boundsDucked = PM_CROUCHED_BOUNDS,
@@ -794,6 +820,7 @@ static PMovement G_CoerceMovement(void) {
 
   PMovement movement = gameLevel.requested.movement;
 
+#if !defined(G_ACES)
   if (Str_Compare(g_movement->string, "default")) { // "default" defers to the level
     if (!Pm_MovementByName(g_movement->string, &movement)) {
       G_Warn("Unknown movement \"%s\", using %s\n",
@@ -802,6 +829,7 @@ static PMovement G_CoerceMovement(void) {
 
     gi.SetCvarString(g_movement->name, Pm_Movement(movement)->name);
   }
+#endif
 
   gi.ForceSetCvarString("g_movementMode", Pm_Movement(movement)->name);
 
@@ -816,6 +844,7 @@ GameItems G_ResolveItems(const char *name) {
   if (name && *name && !GameItems_ByName(name, &items)) {
     G_Warn("Unknown items \"%s\" in this level, using default\n", name);
   }
+#if !defined(G_ACES)
   if (Str_CaseCompare(g_items->string, "default")) {
     if (!GameItems_ByName(g_items->string, &items)) {
       G_Warn("Unknown items \"%s\", using %s\n", g_items->string, GameItems_Name(items));
@@ -824,6 +853,7 @@ GameItems G_ResolveItems(const char *name) {
   }
   g_items->modified = false;
   gi.ForceSetCvarString("g_itemsMode", GameItems_Name(items));
+#endif
   return items;
 }
 
@@ -854,13 +884,17 @@ static GamePlayId G_CoerceGamePlay(void) {
 
   GamePlayId gameplay = gameLevel.requested.gameplay;
 
+#if !defined(G_ACES)
   if (Str_Compare(g_gameplay->string, "default")) { // "default" defers to the level
     gameplay = GameInfo_ClampGamePlay(&gameInfo, G_GamePlayByName(g_gameplay->string)->id);
 
     gi.SetCvarString(g_gameplay->name, G_GamePlayById(gameplay)->name); // reject garbage values
   } else {
+#endif
     gameplay = GameInfo_ClampGamePlay(&gameInfo, gameplay);
+#if !defined(G_ACES)
   }
+#endif
 
   // g_gameplay holds what the admin asked for, which may be an alias, or "default";
   // publish what it resolved to as well, since that is what a server browser shows
@@ -902,6 +936,7 @@ static void G_CheckRules(void) {
     return;
   }
 
+#if !defined(G_ACES)
   if (g_gameplay->modified) { // change gameplay and teams, fix items, respawn clients
 
     const GamePlayId gameplay = G_CoerceGamePlay();
@@ -941,6 +976,7 @@ static void G_CheckRules(void) {
       gi.BroadcastPrint(PRINT_HIGH, "Movement has changed to %s\n", Pm_Movement(movement)->label);
     }
   }
+#endif
 
   if (g_friendlyFire->modified) {
     g_friendlyFire->modified = false;
@@ -958,6 +994,7 @@ static void G_CheckRules(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Self damage has been changed to %g\n", g_selfDamage->value);
   }
 
+#if !defined(G_ACES)
   if (g_selfKnockback->modified) {
     g_selfKnockback->modified = false;
 
@@ -971,6 +1008,7 @@ static void G_CheckRules(void) {
 
     gameLevel.gravity = G_LevelSetting(g_gravity, gameLevel.requested.gravity, NULL);
   }
+#endif
 
   if (sv_minClients->modified) {
     sv_minClients->modified = false;
@@ -1004,12 +1042,14 @@ static void G_CheckRules(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Cheats have been %s\n", g_cheats->integer ? "enabled" : "disabled");
   }
 
+#if !defined(G_ACES)
   if (g_fragLimit->modified) {
     g_fragLimit->modified = false;
     gameLevel.fragLimit = G_LevelSetting(g_fragLimit, gameLevel.requested.fragLimit, NULL);
 
     gi.BroadcastPrint(PRINT_HIGH, "Frag limit has been changed to %d\n", gameLevel.fragLimit);
   }
+#endif
 
   if (g_timeLimit->modified) {
     g_timeLimit->modified = false;
@@ -1018,6 +1058,7 @@ static void G_CheckRules(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Time limit has been changed to %3.1f\n", gameLevel.timeLimit / 60000.f);
   }
 
+#if !defined(G_ACES)
   if (g_weaponStay->modified) {
     g_weaponStay->modified = false;
 
@@ -1052,6 +1093,7 @@ static void G_CheckRules(void) {
       });
     }
   }
+#endif
 
   restart |= G_CheckCvars();
 
@@ -1277,6 +1319,7 @@ void G_Init(void) {
   gi.AddCvar("gameDate", __DATE__, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
 
   g_adminPassword = gi.AddCvar("g_adminPassword", "", CVAR_LATCH, "Password to authenticate as an admin.");
+#if !defined(G_ACES)
   g_ammoRespawnTime = gi.AddCvar("g_ammoRespawnTime", "20.0", CVAR_SERVER_INFO, "Ammo respawn interval in seconds.");
   g_autoJoin = gi.AddCvar("g_autoJoin", "1", CVAR_SERVER_INFO, "Automatically assigns players to teams.");
   g_balanceAdrenalineBoost = gi.AddCvar("g_balanceAdrenalineBoost", "1.2", 0, "The health, as a multiple of max health, that adrenaline boosts the player to.");
@@ -1430,6 +1473,7 @@ void G_Init(void) {
   g_balanceSuperShotgunRefire = gi.AddCvar("g_balanceSuperShotgunRefire", "0.8", 0, NULL);
   g_balanceSuperShotgunSpreadX = gi.AddCvar("g_balanceSuperShotgunSpreadX", "1600", 0, NULL);
   g_balanceSuperShotgunSpreadY = gi.AddCvar("g_balanceSuperShotgunSpreadY", "500", 0, NULL);
+#endif
   g_cheats = gi.AddCvar("g_cheats",
 #if _DEBUG
     "1"
@@ -1437,11 +1481,15 @@ void G_Init(void) {
     "0"
 #endif
     , CVAR_SERVER_INFO, NULL);
+#if !defined(G_ACES)
   g_fragLimit = gi.AddCvar("g_fragLimit", "default", CVAR_SERVER_INFO, "The frag limit per level: \"default\" defers to the level, else 30.");
+#endif
   g_friendlyFire = gi.AddCvar("g_friendlyFire", "1", CVAR_SERVER_INFO, "Factor of how much damage can be dealt to teammates.");
+#if !defined(G_ACES)
   g_gameplay = gi.AddCvar("g_gameplay", "default", CVAR_SERVER_INFO,
     "Selects deathmatch, instagib or arena combat. Prefix with team_ for team play, "
     "e.g. team_deathmatch, team_instagib or team_arena.");
+#endif
   gi.AddCvar("g_gameplayMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
     "The gameplay mode this level actually resolved to, published for the server browser. "
     "Read g_gameplay for what was requested.");
@@ -1450,6 +1498,7 @@ void G_Init(void) {
     "Read g_movement for what was requested.");
 
   // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+#if !defined(G_ACES)
   g_airAcceleration = gi.AddCvar("g_airAcceleration", "2.0", 0, "Acceleration applied while airborne. Default 2.0; set 0 for classic-Quake2 movement.");
   g_airFriction = gi.AddCvar("g_airFriction", "0.125", 0, "Friction applied while airborne. Default 0.125; set 0 to remove air drag.");
   g_airSpeed = gi.AddCvar("g_airSpeed", "350", 0, "Wish-speed cap while airborne. Default 350.");
@@ -1470,8 +1519,10 @@ void G_Init(void) {
   g_ladderAcceleration = gi.AddCvar("g_ladderAcceleration", "16.0", 0, "Acceleration while on ladders. Default 16.0.");
   g_ladderFriction = gi.AddCvar("g_ladderFriction", "5.0", 0, "Friction while on ladders. Default 5.0.");
   g_ladderSpeed = gi.AddCvar("g_ladderSpeed", "125.0", 0, "Maximum ladder-climbing speed. Default 125.0.");
+#endif
   g_spectatorAcceleration = gi.AddCvar("g_spectatorAcceleration", "2.5", 0, "Spectator free-fly acceleration. Default 2.5.");
   g_spectatorFriction = gi.AddCvar("g_spectatorFriction", "2.5", 0, "Spectator free-fly friction. Default 2.5.");
+#if !defined(G_ACES)
   g_spectatorSpeed = gi.AddCvar("g_spectatorSpeed", "500.0", 0, "Maximum spectator free-fly speed. Default 500.0.");
   g_stopSpeed = gi.AddCvar("g_stopSpeed", "100.0", 0, "Speed below which friction is amplified to stop the player. Default 100.0.");
   g_waterAcceleration = gi.AddCvar("g_waterAcceleration", "3.0", 0, "Acceleration applied underwater. Default 3.0.");
@@ -1486,23 +1537,36 @@ void G_Init(void) {
   g_deathCamTime = gi.AddCvar("g_deathCamTime", "800", 0, "Time in milliseconds for the death camera to settle.");
   g_deathCamVelocity = gi.AddCvar("g_deathCamVelocity", "0.25", 0, "Fraction of the player's velocity inherited by the death camera.");
   g_dropBackpacks = gi.AddCvar("g_dropBackpacks", "default", CVAR_SERVER_INFO, "Fragged players drop a backpack: 0 off, 1 held weapon and ammo, 2 all weapons and ammo; \"default\" is 1 for Quake items, else 0.");
+#endif
   g_numTeams = gi.AddCvar("g_numTeams", "default", CVAR_SERVER_INFO, "The number of teams: \"default\" defers to the level, else to the teams that the map has spawn points or flags for.");
+#if !defined(G_ACES)
   g_itemTimers = gi.AddCvar("g_itemTimers", "1", CVAR_SERVER_INFO, "Publishes the time until the mega health and each powerup respawns, for the HUD.");
+#endif
   g_motd = gi.AddCvar("g_motd", "", CVAR_SERVER_INFO, "Message of the day, shown to clients on initial connect.");
   g_password = gi.AddCvar("g_password", "", CVAR_USER_INFO, "The server password.");
+#if !defined(G_ACES)
   g_playerProjectile = gi.AddCvar("g_playerProjectile", "1", CVAR_SERVER_INFO, "Scales player velocity to projectiles.");
   g_spawnProtection = gi.AddCvar("g_spawnProtection", "0", 0, "Spawn protection in seconds. It ends when the player fires.");
+#endif
   g_respawnDelay = gi.AddCvar("g_respawnDelay", "1.8", 0, "The least time in seconds from death to respawn. The HUD counts down a delay of more than 2 seconds.");
   g_forceRespawn = gi.AddCvar("g_forceRespawn", "0", 0, "Respawns a dead player after this many seconds, without a press of attack. 0 disables it.");
+#if !defined(G_ACES)
   g_fallDamage = gi.AddCvar("g_fallDamage", "1", CVAR_SERVER_INFO, "Scales fall damage. 0 disables fall damage entirely (cf. Quake2 DF_NO_FALLING).");
+#endif
   g_selfDamage = gi.AddCvar("g_selfDamage", "1", CVAR_SERVER_INFO, "Scales self-inflicted damage (rocket splash, grenade splash, etc)");
+#if !defined(G_ACES)
   g_selfKnockback = gi.AddCvar("g_selfKnockback", "1", CVAR_SERVER_INFO, "Scales self-inflicted knockback (rocket jump, plasma climb, etc)");
+#endif
   g_showAttackerStats = gi.AddCvar("g_showAttackerStats", "0", CVAR_SERVER_INFO, "Allows can see their attackers' health and armor when they die.");
+#if !defined(G_ACES)
   g_spawnFarthest = gi.AddCvar("g_spawnFarthest", "1", CVAR_SERVER_INFO, NULL);
+#endif
   g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
   g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
+#if !defined(G_ACES)
   g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
   g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
+#endif
 
   G_Ai_Init();
 
@@ -1514,21 +1578,33 @@ void G_Init(void) {
 
   // set these to false to avoid spurious game restarts and alerts on init
       g_cheats->modified =
+#if !defined(G_ACES)
       g_fragLimit->modified =
+#endif
       g_friendlyFire->modified =
+#if !defined(G_ACES)
       g_gameplay->modified =
       g_gravity->modified =
+#endif
       g_numTeams->modified =
       g_selfDamage->modified =
+#if !defined(G_ACES)
       g_selfKnockback->modified =
+#endif
       g_timeLimit->modified =
+#if !defined(G_ACES)
       g_weaponStay->modified = false;
+#else
+      false;
+#endif
 
   // add game-specific server console commands
   gi.AddCmd("mute", G_Mute_f, CMD_GAME, "Prevent a client from talking");
   gi.AddCmd("unmute", G_Mute_f, CMD_GAME, "Allow a muted client to talk again");
   gi.AddCmd("restart", G_Restart_f, CMD_GAME, "Force the game to restart");
+#if !defined(G_ACES)
   gi.AddCmd("giveAi", G_GiveAiServer_f, CMD_GAME, "Give items to every bot, as give does");
+#endif
 
   gi.Print("Game module initialized\n");
 }
@@ -1576,7 +1652,9 @@ void G_RunTimers(void) {
     const uint32_t seconds = gameLevel.time / 1000;
     gi.SetConfigString(CS_TIME_UP, va("%2u:%02u", seconds / 60, seconds % 60));
 
+#if !defined(G_ACES)
     G_RunItemTimers();
+#endif
   }
 }
 

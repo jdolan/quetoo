@@ -251,6 +251,7 @@ static void G_ClientFootsteps(GameClient *cl) {
   }
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Advances the death camera, which is armed by `G_ClientDie` for deaths
  * that aren't a frag by another player's weapon. The camera drifts up and away
@@ -325,6 +326,7 @@ static void G_ClientDeathCam(GameClient *cl) {
   cl->ps.pmState.viewAngles = cl->deathCamAngles;
   cl->ps.pmState.deltaAngles = Vec3_Zero();
 }
+#endif
 
 /**
  * @brief Adds view kick in the specified direction to the specified client.
@@ -535,7 +537,9 @@ void G_ClientEndFrame(GameClient *cl) {
   G_ClientFootsteps(cl);
 
   // detach the view if we died an inglorious death
+#if !defined(G_ACES)
   G_ClientDeathCam(cl);
+#endif
 
   // update the player's animations
   G_ClientAnimation(cl);

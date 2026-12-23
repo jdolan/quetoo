@@ -182,6 +182,7 @@ void G_target_string(GameEntity *ent) {
   // the rest is handled by G_UseTargets
 }
 
+#if !defined(G_ACES)
 #define BALLISTICS_START_ON 0x1
 #define BALLISTICS_TOGGLE   0x2
 
@@ -938,3 +939,4 @@ bool G_ballistics(GameEntity *ent) {
 
   return true;
 }
+#endif
