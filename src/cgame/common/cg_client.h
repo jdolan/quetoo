@@ -24,12 +24,6 @@
 #include "cg_types.h"
 
 /**
- * @brief The skin that a client wears by default, and wears when its own cannot be loaded, of the
- * model `DEFAULT_PLAYER_MODEL`. As the game's `DEFAULT_USER_SKIN`.
- */
-#define CG_DEFAULT_SKIN "default"
-
-/**
  * @brief The most materials a model skin replaces.
  */
 #define CG_MAX_MODEL_SKIN_MAPS 32

@@ -46,7 +46,7 @@
 /**
  * @brief The default user info string (name and skin).
  */
-#define DEFAULT_AI_INFO "\\name\\Claude\\skin\\" DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN
+#define DEFAULT_AI_INFO "\\name\\Claude\\skin\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN
 
 /**
  * @brief The type of goal we're after. This controls which variant in `GameAiGoal`

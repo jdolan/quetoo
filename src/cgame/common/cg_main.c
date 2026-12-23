@@ -281,7 +281,7 @@ static void Cg_Init(void) {
 #endif
   cg_pants = cgi.AddCvar("pants", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies your pants color, in the hex format \"rrggbb\". \"default\" uses the skin or team's defaults.");
   cg_shirt = cgi.AddCvar("shirt", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies your shirt color, in the hex format \"rrggbb\". \"default\" uses the skin or team's defaults.");
-  cg_skin = cgi.AddCvar("skin", DEFAULT_PLAYER_MODEL "/" CG_DEFAULT_SKIN, CVAR_USER_INFO | CVAR_ARCHIVE, "Your player model and skin.");
+  cg_skin = cgi.AddCvar("skin", DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN, CVAR_USER_INFO | CVAR_ARCHIVE, "Your player model and skin.");
   cg_skin->Autocomplete = Cg_SkinAutocomplete_f;
 
   cgi.AddCvar("team", "", CVAR_USER_INFO, "The team you play for, by its name, in team play, this session. Empty, the server assigns you one, or you spectate until you choose.");

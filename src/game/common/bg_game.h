@@ -42,10 +42,17 @@
 
 /**
  * @brief The player model that a client wears by default, and wears when its own cannot be loaded.
- * The skin is `CG_DEFAULT_SKIN`.
  */
 #ifndef DEFAULT_PLAYER_MODEL
 #define DEFAULT_PLAYER_MODEL "enforcer"
+#endif
+
+/**
+ * @brief The skin that a client wears by default, and wears when its own cannot be loaded, of its
+ * model or else of `DEFAULT_PLAYER_MODEL`.
+ */
+#ifndef DEFAULT_PLAYER_SKIN
+#define DEFAULT_PLAYER_SKIN "default"
 #endif
 
 /**

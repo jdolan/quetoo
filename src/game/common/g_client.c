@@ -22,6 +22,11 @@
 #include "g_local.h"
 #include "bg_pmove.h"
 
+/**
+ * @brief The default user info string (name and skin).
+ */
+#define DEFAULT_USER_INFO "\\name\\newbie\\skin\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN
+
 #if G_GAMEPLAY
 /**
  * @brief Returns true if the given means of death should detach the view and
@@ -1951,9 +1956,9 @@ static void G_ClientSkin_Common(const GameClient *cl, const char *userInfo, char
     char *p;
     if (skin[0] && (p = Str_FindChar(skin, '/'))) {
       *p = '\0';
-      Str_Copy(skin, va("%s/%s", skin, DEFAULT_USER_SKIN), size);
+      Str_Copy(skin, va("%s/%s", skin, DEFAULT_PLAYER_SKIN), size);
     } else {
-      Str_Copy(skin, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), size);
+      Str_Copy(skin, va("%s/%s", DEFAULT_PLAYER_MODEL, DEFAULT_PLAYER_SKIN), size);
     }
   }
 }
@@ -2076,7 +2081,7 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   if (Str_Length(s) && !Str_Find(s, "..")) { // something valid-ish was provided
     Str_Copy(cl->persistent.skin, s, sizeof(cl->persistent.skin));
   } else {
-    Str_Copy(cl->persistent.skin, DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN, sizeof(cl->persistent.skin));
+    Str_Copy(cl->persistent.skin, DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN, sizeof(cl->persistent.skin));
   }
 
   // the team whose colors the client wears, where the module's teams have them

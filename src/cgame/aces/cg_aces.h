@@ -248,7 +248,7 @@ const RenderModel *Cg_AircraftModel(int32_t index);
 
 /**
  * @brief Loads the client info that an aircraft's crew wear, its observers and gunners: the module's
- * default pilot, `DEFAULT_PLAYER_MODEL/CG_DEFAULT_SKIN`, with the level's media.
+ * default pilot, `DEFAULT_PLAYER_MODEL/DEFAULT_PLAYER_SKIN`, with the level's media.
  */
 void Cg_LoadCrew(void);
 
