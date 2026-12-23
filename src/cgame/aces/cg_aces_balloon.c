@@ -88,6 +88,12 @@ const RenderModel *Cg_BalloonModel(void) {
 #define CG_BALLOON_FIRE_INTERVAL 40
 #define CG_BALLOON_LENGTH 28.f
 
+/**
+ * @brief How many times as far as other objects a balloon is drawn: it is aloft, and a target that
+ * pilots seek from kilometres off.
+ */
+#define CG_BALLOON_DISTANCE 4.f
+
 static void Cg_BalloonFire(ClientEntity *ent, float burn, bool wreck) {
 
   if (!Cg_TrailDue(&ent->timestamp, CG_BALLOON_FIRE_INTERVAL)) {
@@ -185,13 +191,15 @@ bool Cg_AddBalloon(ClientEntity *ent) {
     .scale = 1.f,
     .lerp = 1.f,
     .color = MakeVec4(char_, char_, char_, 1.f),
+    .fadeDistance = Cg_ObjectDistance() * CG_BALLOON_DISTANCE,
   };
 
   Cg_ApplyModelSkin(s->BALLOON_LIVERY < lengthof(balloonSkins) ? &balloonSkins[s->BALLOON_LIVERY] : NULL, &e);
 
-  cgi.AddEntity(cgi.view, &e);
+  // its cable goes with it, but its fire is seen from farther off than it is
+  const bool drawn = cgi.AddEntity(cgi.view, &e) != NULL;
 
-  if (!Vec3_Equal(ent->BALLOON_WINCH, Vec3_Zero())) {
+  if (drawn && !Vec3_Equal(ent->BALLOON_WINCH, Vec3_Zero())) {
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
       .start = Cg_BalloonTether(ent->origin, ent->angles),
       .end = ent->BALLOON_WINCH,

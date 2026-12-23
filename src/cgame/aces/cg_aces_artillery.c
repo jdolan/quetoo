@@ -348,10 +348,12 @@ bool Cg_AddArtillery(ClientEntity *ent) {
     .scale = 1.f,
     .lerp = 1.f,
     .color = MakeVec4(shade, shade, shade, 1.f),
+    .fadeDistance = Cg_ObjectDistance(),
   };
 
   cgi.AddEntity(cgi.view, &e);
 
+  // its fire and its smoke are seen from farther off than it is
   if (s->effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) {
     Cg_ArtilleryWreck(ent, &e, s->effects & EF_ENGINE_FIRE);
   }
