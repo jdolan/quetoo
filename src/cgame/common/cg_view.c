@@ -338,7 +338,12 @@ static void Cg_PrintControls(const PlayerState *ps) {
   cgameState.printedControls = true;
 
   cgi.Print("^3Camera controls:^7\n");
-  cgi.Print("  Cycle camera:  %s\n", Cg_KeyBind("+hook"));
+
+  // the camera cycles only with a key to cycle it, so an unbound one is left unsaid
+  if (cgi.KeyForBind(SDL_SCANCODE_UNKNOWN, "+hook") != SDL_SCANCODE_UNKNOWN) {
+    cgi.Print("  Cycle camera:  %s\n", Cg_KeyBind("+hook"));
+  }
+
   cgi.Print("  Watch/free:    %s\n", Cg_KeyBind("+attack"));
 
 #if G_WEAPONS
