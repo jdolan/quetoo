@@ -226,18 +226,23 @@ static _Bool G_Ai_NameInUse(const GameClient *cl, const char *name) {
 }
 
 /**
- * @return A random tint: six hex digits.
+ * @return The shirt, pants or helmet color of a bot whose roster entry names none: a random one, as
+ * six hex digits, or "default", its skin's own, where the module's bots take no random one.
  */
-static const char *G_Ai_RandomTint(void) {
+static const char *G_Ai_UnnamedTint(void) {
+#if G_AI_RANDOM_TINTS
   return va("%02x%02x%02x", RandomRangeu(0, 256), RandomRangeu(0, 256), RandomRangeu(0, 256));
+#else
+  return "default";
+#endif
 }
 
 /**
  * @brief Create the user info for the specified bot from the given roster entry.
  *
- * @details The entry's hue and tints apply where it sets them, and random ones elsewhere. If the
- * base name is already taken by another connected client, appends " 1", " 2", etc. until a unique
- * name is found.
+ * @details The entry's hue and tints apply where it sets them; elsewhere the hue is random, and the
+ * tints are `G_Ai_UnnamedTint`'s. If the base name is already taken by another connected client,
+ * appends " 1", " 2", etc. until a unique name is found.
  */
 void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *info) {
 
@@ -255,9 +260,9 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
   }
   InfoString_Set(info, "color", *entry->color ? entry->color : va("%u", RandomRangeu(0, 360)));
   InfoString_Set(info, "hand", va("%u", RandomRangeu(0, 3)));
-  InfoString_Set(info, "helmet", *entry->helmet ? entry->helmet : G_Ai_RandomTint());
-  InfoString_Set(info, "shirt", *entry->shirt ? entry->shirt : G_Ai_RandomTint());
-  InfoString_Set(info, "pants", *entry->pants ? entry->pants : G_Ai_RandomTint());
+  InfoString_Set(info, "helmet", *entry->helmet ? entry->helmet : G_Ai_UnnamedTint());
+  InfoString_Set(info, "shirt", *entry->shirt ? entry->shirt : G_Ai_UnnamedTint());
+  InfoString_Set(info, "pants", *entry->pants ? entry->pants : G_Ai_UnnamedTint());
 
   char name[MAX_INFO_STRING_VALUE];
   Str_Format(name, sizeof(name), "%s%s", g_aiNamePrefix->string, entry->name);
