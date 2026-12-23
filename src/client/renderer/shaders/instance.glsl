@@ -90,4 +90,41 @@ float instanceDissolve(vec4 fade, vec3 origin) {
   return clamp((distance(origin, viewOrigin()) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
 }
 
+/**
+ * @return How far the wind carries the point of an instance, in world space, from where it stands in still
+ * air. It bends by the square of its height above the instance's origin, so that its foot stays put, and its
+ * top falls as it leans. The gusts are the pattern that `Pm_WindAt` flies aircraft through, so that one is
+ * seen to roll over a field as it is felt above it; and each instance shivers in its own time, by where it
+ * stands.
+ * @param wind The wind's direction, its speed, and its gusts' peak.
+ * @param gusts The gusts' wave number, how far the wind has carried them, their age, and the lean of a unit's
+ * height at a scale of 1, for each unit per second: 0 for an instance that stands still.
+ * @param rate How fast the instance shivers, in radians per second.
+ */
+vec3 instanceSway(vec3 position, vec4 wind, vec4 gusts, float rate) {
+
+  const float height = position.z - inInstanceOrigin.z;
+
+  if (gusts.w <= 0.0 || height <= 0.0) {
+    return vec3(0.0);
+  }
+
+  const vec2 origin = inInstanceOrigin.xy;
+
+  const float along = (dot(origin, wind.xy) - gusts.y) * gusts.x;
+  const float across = dot(origin, vec2(-wind.y, wind.x)) * gusts.x;
+  const float age = gusts.z;
+
+  const float gust = (sin(along + 0.3 * across + age)
+                    + sin(0.43 * along - 0.7 * across + 0.59 * age + 1.0)
+                    + sin(1.9 * along + 0.2 * across - 1.6 * age + 2.0)) / 3.0;
+
+  const float shiver = sin(float(ticks) * 0.001 * rate + dot(origin, vec2(0.71, 1.13)));
+
+  const float speed = max(wind.z + wind.w * gust, 0.0) * (1.0 + 0.3 * shiver);
+  const float lean = min(gusts.w * speed * height * height / inInstanceOrigin.w, 0.7 * height);
+
+  return vec3(wind.xy * lean, -0.5 * lean * lean / height);
+}
+
 #endif

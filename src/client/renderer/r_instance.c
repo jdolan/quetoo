@@ -89,6 +89,25 @@ float R_InstanceModelRadius(const RenderEntity *e) {
 }
 
 /**
+ * @return How the view's wind leans the entity's instances. One bends as a rod held at its foot does, by the
+ * square of the height, so that the lean of its top is spread over the height of its model.
+ */
+RenderInstanceSway R_InstanceSway(const RenderView *view, const RenderEntity *e) {
+
+  const RenderWind *w = &view->wind;
+  const float height = Mat4_TransformBounds(e->matrix, e->model->bounds).maxs.z;
+
+  if (e->sway.x <= 0.f || height <= 0.f || (w->speed <= 0.f && w->gust <= 0.f)) {
+    return (RenderInstanceSway) { 0 };
+  }
+
+  return (RenderInstanceSway) {
+    .wind = MakeVec4(w->direction.x, w->direction.y, w->speed, w->gust),
+    .gusts = MakeVec4(w->waves, w->carried, w->age, e->sway.x / height),
+  };
+}
+
+/**
  * @return The matrix that places a model at the instance, as `instanceMatrix` does in
  * `instance.glsl`, whose terms these are, and so as `Mat4_FromRotationTranslationScale` does.
  */

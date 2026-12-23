@@ -32,6 +32,23 @@
  */
 
 /**
+ * @brief How far a tree and a clump of grass lean: the share of its height that its top leans downwind for
+ * each metre per second of the wind ten metres up; and how fast each shivers, in radians per second. In a
+ * stiff breeze, 10 m/s, the grass lies over by a third, and a tree's crown moves by a fortieth.
+ */
+#define CG_GRASS_LEAN .033f
+#define CG_GRASS_SHIVER 4.5f
+#define CG_TREE_LEAN .0025f
+#define CG_TREE_SHIVER .9f
+
+/**
+ * @return The `sway` of an entity of plants that lean and shiver so.
+ */
+static Vec2 Cg_VegetationSway(float lean, float shiver) {
+  return MakeVec2(lean / cgameUnitsPerMetre, shiver);
+}
+
+/**
  * @return The channel of a mask image, as `r`, `g` or `b` names it, or green for any other name.
  */
 static int32_t Cg_MaskChannel(const Entity *channel) {
@@ -343,6 +360,7 @@ static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
+      .sway = Cg_VegetationSway(CG_TREE_LEAN, CG_TREE_SHIVER),
     },
   };
 
@@ -916,6 +934,7 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
       .lerp = 1.f,
       .color = Vec4_One(),
       .effects = EF_NO_SHADOW | EF_NO_SUBVIEW,
+      .sway = Cg_VegetationSway(CG_GRASS_LEAN, CG_GRASS_SHIVER),
     };
   }
 

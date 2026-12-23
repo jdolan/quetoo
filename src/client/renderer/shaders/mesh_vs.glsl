@@ -81,6 +81,8 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock
   uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
 #ifdef INSTANCED
   vec4 fade;
+  vec4 wind;
+  vec4 gusts;
 #else
   mat4 viewModel;
 #endif
@@ -119,6 +121,12 @@ void main(void) {
   vec4 bitangent = vec4(mix(inBitangent, inNextBitangent, lerp), 0.0);
 
   stageTransform(position.xyz, normal.xyz, tangent.xyz, bitangent.xyz);
+
+#ifdef INSTANCED
+  // in the model's own space, so that all that follows takes it with the rest
+  const vec3 sway = instanceSway(vec3(model * position), wind, gusts, fade.w);
+  position.xyz += (transpose(mat3(model)) * sway) / dot(model[0].xyz, model[0].xyz);
+#endif
 
   vertex.modelPosition = vec3(model * position);
   vertex.modelNormal = normalize(vec3(model * normal));

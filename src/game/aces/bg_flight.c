@@ -826,6 +826,20 @@ static float Pm_WindGustPattern(double along, double across, double seconds) {
 /**
  * @see bg_flight.h
  */
+PMoveWindGusts Pm_WindGusts(void) {
+
+  const double seconds = fmod(windTime * .001, 100000.);
+
+  return (PMoveWindGusts) {
+    .waves = (float) (2. * M_PI / PM_WIND_GUST_SIZE),
+    .carried = (float) (wind.speed * seconds),
+    .age = (float) (2. * M_PI * seconds / PM_WIND_GUST_LIFE),
+  };
+}
+
+/**
+ * @see bg_flight.h
+ */
 Vec3 Pm_WindAt(const Vec3 origin, float height) {
 
   if (wind.speed <= 0.f && wind.gust <= 0.f && wind.turbulence <= 0.f) {

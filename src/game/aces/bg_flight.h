@@ -1114,6 +1114,19 @@ void Pm_SetWindTime(uint32_t time);
 Vec3 Pm_WindAt(const Vec3 origin, float height);
 
 /**
+ * @brief The pattern of the gusts, as `Pm_WindAt` reads it at the time that was set: its wave number, in
+ * radians per metre, how far the wind has carried it, in metres, and its age, in radians.
+ */
+typedef struct {
+  float waves, carried, age;
+} PMoveWindGusts;
+
+/**
+ * @return The pattern of the gusts, for a shader to follow.
+ */
+PMoveWindGusts Pm_WindGusts(void);
+
+/**
  * @return The factor by which the wind's speeds, its mean and its gusts', grow with the height, in
  * metres, above the ground: 1 at `PM_WIND_REFERENCE_HEIGHT`.
  */
