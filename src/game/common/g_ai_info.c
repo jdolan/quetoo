@@ -598,13 +598,7 @@ void G_Ai_PrintRoster(void) {
  * @brief Initializes the AI name prefix and skill cap console variables, and loads the roster.
  */
 void G_Ai_InitSkins(void) {
-#if defined(G_ACES)
-  // its players are pilots, and an AI one is marked so
-  const char *namePrefix = "^0[^1AI^0] ^7";
-#else
-  const char *namePrefix = "^0[^1BOT^0] ^7";
-#endif
-  g_aiNamePrefix = gi.AddCvar("g_aiNamePrefix", namePrefix, 0, "The prefix of the AI players' names. "
+  g_aiNamePrefix = gi.AddCvar("g_aiNamePrefix", DEFAULT_AI_NAME_PREFIX, 0, "The prefix of the AI players' names. "
                               "In team play its red takes the color of the AI player's team.");
   g_aiMaxSkill = gi.AddCvar("g_aiMaxSkill", "1", 0, "The highest skill, from 0 to 1, of the AI "
                             "players that join, for a server that is friendly to new players. "

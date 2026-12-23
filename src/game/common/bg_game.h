@@ -63,6 +63,14 @@
 #define DEFAULT_MUSIC_DIR "music"
 #endif
 
+/**
+ * @brief The prefix of an AI player's name, `g_aiNamePrefix`'s default. In team play, its red takes
+ * the color of the AI player's team.
+ */
+#ifndef DEFAULT_AI_NAME_PREFIX
+#define DEFAULT_AI_NAME_PREFIX "^0[^1BOT^0] ^7"
+#endif
+
 /** @} */
 
 /**
