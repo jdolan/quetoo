@@ -49,6 +49,7 @@ size_t CountBrushes(const CsgBrush *brushes);
 CsgBrush *CopyBrush(const CsgBrush *brush);
 CsgBrush *CopyBrushes(const CsgBrush *brushes);
 float BrushVolume(CsgBrush *brush);
+bool BrushIsSliver(CsgBrush *brush);
 CsgBrush *BrushFromBounds(const Box3 bounds);
 int32_t BrushOnPlaneSide(const CsgBrush *brush, int32_t plane);
 int32_t BrushOnPlaneSideSplits(const CsgBrush *brush, int32_t plane, int32_t *numSplits);
