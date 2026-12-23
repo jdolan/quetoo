@@ -981,11 +981,9 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
 
   const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Pm_MountWatch(a, mount, enemies, numEnemies);
 
+  // while he recoils he watches none (`watched` is -1), and holds the way it fired
   float target = 0.f, look = 0.f;
-  if (since < CG_CREW_RECOIL) {
-    target = bearing[mount];
-    look = elevation[mount];
-  } else if (watched != -1) {
+  if (watched != -1) {
     const Vec3 offset = Vec3_Subtract(enemies[watched], a->mounts[mount].gun);
     target = Pm_Bearing(offset);
     look = Degrees(atan2f(offset.z, sqrtf(offset.x * offset.x + offset.y * offset.y)));
