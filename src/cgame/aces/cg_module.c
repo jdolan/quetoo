@@ -456,7 +456,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
           Cg_Warn("Bad mount %d for %s\n", mount, a->name);
           return true;
         }
-        Cg_Gunfire(ent, a->mounts[mount].gun, bullet, velocity);
+        Cg_Gunfire(ent, Cg_CrewMuzzle(ent, index, mount), bullet, velocity);
         Cg_CrewFired(ent, mount, velocity);
         break;
       }

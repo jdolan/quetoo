@@ -1348,3 +1348,52 @@ Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look) {
 
   return look;
 }
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_GunnerPoint(const Vec3 seat, const Vec3 offset, float yaw) {
+
+  const float c = cosf(Radians(yaw)), s = sinf(Radians(yaw));
+
+  return Vec3_Add(seat, MakeVec3(offset.x * c - offset.y * s, offset.x * s + offset.y * c, offset.z));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerRest(const PMoveAircraft *a, int32_t mount) {
+
+  const PMoveMount *m = &a->mounts[mount];
+  const int32_t seat = Pm_MountSeat(a, mount);
+  const bool aft = seat != -1 && a->seats[seat].origin.x < a->seats[0].origin.x;
+
+  return Clampf(aft ? 180.f : 0.f, m->bearingMin, m->bearingMax);
+}
+
+/**
+ * @return The point, forward, left and up, tipped `elevation` degrees up.
+ */
+static Vec3 Pm_Tip(const Vec3 point, float elevation) {
+
+  const float c = cosf(Radians(elevation)), s = sinf(Radians(elevation));
+
+  return MakeVec3(point.x * c - point.z * s, point.y, point.x * s + point.z * c);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_GripShift(const PMoveMount *m, float elevation) {
+  return Vec3_Subtract(m->pivot, Pm_Tip(m->pivot, elevation));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_DrawnMuzzle(const PMoveMount *m, const Vec3 seat, float yaw, float elevation) {
+
+  const Vec3 grip = Vec3_Add(PM_GUNNER_GRIP, Pm_GripShift(m, elevation));
+
+  return Pm_GunnerPoint(seat, Vec3_Add(grip, Pm_Tip(m->tip, elevation)), yaw);
+}

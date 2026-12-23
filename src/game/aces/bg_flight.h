@@ -504,7 +504,33 @@ typedef struct {
    * @brief The gun.
    */
   const PMoveGun *gunType;
+
+  /**
+   * @brief The gun that the client game draws in the gunner's hands, its model in the aircraft's model's
+   * directory, and the post it turns on, or both empty where the airframe holds its gun. Their origin is
+   * the gunner's grip, `PM_GUNNER_GRIP` from his seat, and their axes his, at `PM_WEAPON_UNITS` to the
+   * metre, as the pilot model's tag that they hang on.
+   */
+  char weapon[MAX_QPATH], post[MAX_QPATH];
+
+  /**
+   * @brief Where the drawn gun's muzzle is, and the pivot that it tips about, on its post, from the grip
+   * as he holds it level, in metres, in the gunner's axes: forward, left and up.
+   */
+  Vec3 tip, pivot;
 } PMoveMount;
+
+/**
+ * @brief Where a standing gunner holds his gun's trigger, from his seat, in metres, in his own axes,
+ * forward, left and up, which he turns with: where `pilot_figure.py` puts the pilot model's
+ * `tag_weapon`.
+ */
+#define PM_GUNNER_GRIP MakeVec3(.15f, 0.f, .58f)
+
+/**
+ * @brief The units to the metre of a gun's model, as the pilot model's.
+ */
+#define PM_WEAPON_UNITS 64.f
 
 /**
  * @brief How a crewman is drawn at his seat: seated, the pilot model's crouch (`ANIM_LEGS_IDLECR`),
@@ -1551,3 +1577,27 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);
  * `PM_LOOK_STEP` from `carried`, so that the rounding of a command's muzzle does not change it.
  */
 Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look);
+
+/**
+ * @return The point `offset` from the seat in the axes of a gunner there, who faces `yaw` degrees left of
+ * the nose, in the aircraft's space.
+ */
+Vec3 Pm_GunnerPoint(const Vec3 seat, const Vec3 offset, float yaw);
+
+/**
+ * @return The bearing at which the gunner of the mount holds his gun at rest, in degrees left of the nose:
+ * aft if he sits behind the pilot, else ahead, as far as his arcs let him.
+ */
+float Pm_GunnerRest(const PMoveAircraft *a, int32_t mount);
+
+/**
+ * @return How far the grip of the mount's drawn gun moves from where it is held level, as the gun tips
+ * `elevation` degrees up about its pivot, in its gunner's axes: his hands go with it.
+ */
+Vec3 Pm_GripShift(const PMoveMount *m, float elevation);
+
+/**
+ * @return Where the drawn gun of the gunner at the seat has its muzzle, in the aircraft's space, as he
+ * faces `yaw` degrees left of the nose and it points `elevation` degrees up.
+ */
+Vec3 Pm_DrawnMuzzle(const PMoveMount *m, const Vec3 seat, float yaw, float elevation);
