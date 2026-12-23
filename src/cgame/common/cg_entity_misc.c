@@ -27,6 +27,16 @@
 #define CG_INSTANCED_CELL 2048.f
 
 /**
+ * @brief The edge of the grid cells in which a map's static `misc_model`s are instanced together, or 0
+ * for its BSP blocks. A game whose blocks are far wider than `Cg_ModelDistance` draws a model to
+ * defines its own in `g_types.h`: an entity's instances are culled as one, for the view and for each
+ * shadow map, so one much wider than that draws many instances for the GPU to throw away.
+ */
+#ifndef GAME_MODEL_CELL
+#define GAME_MODEL_CELL 0.f
+#endif
+
+/**
  * @see cg_entity_misc.h
  */
 int64_t Cg_EntityInstancedKey(const Vec3 point, float cell) {
@@ -628,11 +638,11 @@ typedef struct {
 } CGameMiscModelInstanced;
 
 /**
- * @brief Draws the map's static `misc_model`s instanced, an entity for each model in each BSP block, as
- * the level loads, so that a map with hundreds of buildings draws a few dozen entities, in a few
- * dozen draws, for them. The rest, which have effects, a target, animation or a state, or
- * materials the instanced draw omits, stay as entities of their own; so do any in the editor,
- * which edits them.
+ * @brief Draws the map's static `misc_model`s instanced, an entity for each model in each BSP block, or
+ * in each cell of `GAME_MODEL_CELL`, as the level loads, so that a map with hundreds of buildings draws
+ * a few dozen entities, in a few dozen draws, for them. The rest, which have effects, a target,
+ * animation or a state, or materials the instanced draw omits, stay as entities of their own; so do
+ * any in the editor, which edits them.
  */
 static void Cg_misc_model_PostInit(void) {
 
@@ -666,7 +676,7 @@ static void Cg_misc_model_PostInit(void) {
     if (Cg_misc_model_Instancable(self)) {
 
       const CGameMiscModel *misc = self->data;
-      const int64_t key = Cg_EntityInstancedKey(misc->entity.origin, 0.f);
+      const int64_t key = Cg_EntityInstancedKey(misc->entity.origin, GAME_MODEL_CELL);
 
       int32_t b = 0;
       while (b < numInstanced && (instanced[b].key != key || instanced[b].model != misc->entity.model ||

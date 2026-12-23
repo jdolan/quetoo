@@ -49,6 +49,13 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The cells, in metres, in which a map's buildings are instanced together: a block of a map is over
+ * a kilometre wide, and a building is drawn to `cg_buildingDistance`, 512 m. Cells of 128 m are no
+ * faster, and Verdun's would be more entities than a view holds, were they drawn at any distance.
+ */
+#define GAME_MODEL_CELL 256.f
+
+/**
  * @brief The HUD that `cg_hud` stands for when it is "default": an aviator's, `ui/hud/aces`.
  */
 #define DEFAULT_HUD "aces"
