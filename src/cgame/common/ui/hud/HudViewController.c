@@ -32,6 +32,10 @@
 
 #define _Class _HudViewController
 
+/**
+ * @brief The HUD that every HUD falls back on, for each file it does not ship, `ui/hud/default`; and what `cg_hud`
+ * is by default, which stands for the module's own, `DEFAULT_HUD`.
+ */
 #define HUD_FALLBACK "default"
 
 HudViewController *cgameHudViewController;
@@ -41,7 +45,7 @@ HudViewController *cgameHudViewController;
  * `DEFAULT_HUD`, where `cg_hud` is "default". A config that another game wrote says "default" too.
  */
 static const char *hudName(void) {
-  return Str_Compare(cg_hud->string, "default") ? cg_hud->string : DEFAULT_HUD;
+  return Str_Compare(cg_hud->string, HUD_FALLBACK) ? cg_hud->string : DEFAULT_HUD;
 }
 
 AtlasImage *Cg_HudImage(const char *name) {
@@ -392,16 +396,13 @@ static void reload(HudViewController *self) {
  * and ping that a material edit can change, and the spectator view, which reads "Editing".
  */
 static bool isEditorView(const View *view) {
+  return
 #if G_ARSENAL
-  return $((Object *) view, isKindOfClass, _CrosshairView())
-    || $((Object *) view, isKindOfClass, _FpsView())
-    || $((Object *) view, isKindOfClass, _PingView())
-    || $((Object *) view, isKindOfClass, _SpectatorView());
-#else
-  return $((Object *) view, isKindOfClass, _FpsView())
-    || $((Object *) view, isKindOfClass, _PingView())
-    || $((Object *) view, isKindOfClass, _SpectatorView());
+    $((Object *) view, isKindOfClass, _CrosshairView()) ||
 #endif
+    $((Object *) view, isKindOfClass, _FpsView())
+    || $((Object *) view, isKindOfClass, _PingView())
+    || $((Object *) view, isKindOfClass, _SpectatorView());
 }
 
 /**
