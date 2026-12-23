@@ -73,6 +73,13 @@ struct PlayerModelView {
   RenderEntity head, torso, legs, weapon, platformBase, platformCenter;
 
   /**
+   * @brief The height of the figure the view frames, in the units the model is drawn at, and how far
+   * above the model's origin its middle is, as `Cg_PreparePlayerModelView` sets them. The camera
+   * stands three heights from the middle.
+   */
+  float height, middle;
+
+  /**
    * @brief The entity animations.
    */
   ClientEntityAnimation animation1, animation2;

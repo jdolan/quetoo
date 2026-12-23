@@ -3,6 +3,8 @@
 
 Plays back a Quetoo/Quake III player model's legs -> torso -> head hierarchy
 for a single named `animation.cfg` sequence, with no textures and no lighting.
+With --screenshot it instead saves stills of the animation's first frame from
+four sides, one row per tint set, and exits.
 Useful for checking whether an animation is baked smoothly into the .md3 frames
 themselves, independent of the game engine's interpolation and playback logic.
 """
@@ -30,6 +32,7 @@ from OpenGL.GL import (
   GL_ONE_MINUS_SRC_ALPHA,
   GL_PROJECTION,
   GL_REPEAT,
+  GL_RGB,
   GL_RGBA,
   GL_SRC_ALPHA,
   GL_TEXTURE_2D,
@@ -54,6 +57,7 @@ from OpenGL.GL import (
   glLoadIdentity,
   glMatrixMode,
   glPolygonMode,
+  glReadPixels,
   glTexCoord2f,
   glTexImage2D,
   glTexParameteri,
@@ -62,7 +66,7 @@ from OpenGL.GL import (
 )
 from OpenGL.GLU import gluLookAt, gluPerspective
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from md3 import Md3Model, Tag, Vec3, parse_skin, read_md3, resolve_texture
 from pygame.locals import DOUBLEBUF, KEYDOWN, MOUSEBUTTONDOWN, MOUSEBUTTONUP, MOUSEMOTION, MOUSEWHEEL, OPENGL, QUIT
 
@@ -90,6 +94,22 @@ TINT_SETS = [
 ]
 # the engine's tintmapDefaults are zeroed where a .mat sets none (r_mesh_draw.c)
 BLACK = (0.0, 0.0, 0.0)
+
+# --screenshot's columns, as camera yaws: a front three-quarter, the front, the left side, the back
+SCREENSHOT_YAWS = (55.0, 90.0, 0.0, -90.0)
+SCREENSHOT_SIZE = (360, 640)
+
+
+def frame_figure(points: list[Vec3], width: int, height: int, fov: float) -> tuple[float, float, float, float]:
+  """The centre of `points` and the camera distance that holds them all in a view of `width` by `height`."""
+  lo = [min(p[i] for p in points) for i in range(3)]
+  hi = [max(p[i] for p in points) for i in range(3)]
+  cx, cy, cz = ((a + b) / 2.0 for a, b in zip(lo, hi))
+  radius = max(math.hypot(p[0] - cx, p[1] - cy) for p in points)
+  half = math.tan(math.radians(fov) / 2.0)
+  dist = max((hi[2] - lo[2]) / 2.0 / half, radius / (half * width / height))
+  return cx, cy, cz, dist * 1.08 + radius / 2.0
+
 
 ANIM_TORSO_GESTURE = ANIMATION_NAMES.index("TORSO_GESTURE")
 ANIM_LEGS_WALKCR = ANIMATION_NAMES.index("LEGS_WALKCR")
@@ -411,6 +431,8 @@ def main():
   parser.add_argument("--no-interpolate", action="store_true",
                        help="Start snapped to whole frames instead of blending toward the next one "
                             "(also toggleable in-viewer with 'l')")
+  parser.add_argument("--screenshot", type=Path, metavar="PATH",
+                      help="Save stills of the animation's first frame from four sides, one row per tint set, and exit")
   args = parser.parse_args()
 
   model_dir = Path(args.model_dir).expanduser().resolve()
@@ -443,8 +465,8 @@ def main():
 
   pygame.init()
   pygame.key.set_repeat(300, 30)  # (delay_ms, interval_ms): repeat held keys, e.g. K_LEFT/K_RIGHT frame stepping
-  w, h = 1000, 800
-  pygame.display.set_mode((w, h), DOUBLEBUF | OPENGL)
+  w, h = SCREENSHOT_SIZE if args.screenshot else (1000, 800)
+  pygame.display.set_mode((w, h), DOUBLEBUF | OPENGL | (pygame.HIDDEN if args.screenshot else 0))
   font = pygame.font.SysFont(None, 20)
 
   glEnable(GL_DEPTH_TEST)
@@ -528,6 +550,13 @@ def main():
     return a.num_frames * (1000.0 / a.hz)
 
   set_caption()
+
+  # --screenshot's stills still to be taken, as (tint index, yaw), and those taken
+  shots, stills = [], []
+  if args.screenshot:
+    rows = [i for i, (_, colors) in enumerate(TINT_SETS) if colors != []] if tinted and textured else [0]
+    shots = [(i, y) for i in rows for y in SCREENSHOT_YAWS]
+    paused = True
 
   while running:
     dt = clock.tick(60)
@@ -638,6 +667,19 @@ def main():
       tag_head_b = torso.tags[torso_next].get("tag_head")
       tag_head = lerp_tag(tag_head_a, tag_head_b, torso_frac) if tag_head_a and tag_head_b else tag_head_a
 
+    if shots:
+      tint_index, yaw = shots[len(stills)]
+      pitch = 5.0
+      for skin_texture in tinted:
+        skin_texture.compose(TINT_SETS[tint_index][1])
+
+      points = [v for s in legs.surfaces for v in s.frames[legs_frame]]
+      if tag_torso:
+        points += [apply_tag(tag_torso, v) for s in torso.surfaces for v in s.frames[torso_frame]]
+        if head and tag_head:
+          points += [apply_tag(tag_torso, apply_tag(tag_head, v)) for s in head.surfaces for v in s.frames[0]]
+      cx, cy, cz, dist = frame_figure(points, w, h, 50.0)
+
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glLoadIdentity()
 
@@ -672,11 +714,27 @@ def main():
       "space: pause/play    ←/→: step frame    tab / shift+tab: next / prev anim",
       "drag: orbit    right/cmd-drag: pan    scroll: zoom    esc: quit",
     ]
+    if shots:
+      data = glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE)
+      still = Image.frombytes("RGB", (w, h), bytes(data)).transpose(Image.FLIP_TOP_BOTTOM)
+      if yaw == SCREENSHOT_YAWS[0] and tinted and textured:
+        ImageDraw.Draw(still).text((8, 8), TINT_SETS[tint_index][0], fill=(255, 255, 0))
+      stills.append(still)
+      running = len(stills) < len(shots)
+      continue
+
     draw_overlay(font, h, overlay_lines)
 
     pygame.display.flip()
 
   pygame.quit()
+
+  if args.screenshot:
+    columns = len(SCREENSHOT_YAWS)
+    sheet = Image.new("RGB", (w * columns, h * (len(stills) // columns)))
+    for i, still in enumerate(stills):
+      sheet.paste(still, (w * (i % columns), h * (i // columns)))
+    sheet.save(args.screenshot)
 
 
 if __name__ == "__main__":
