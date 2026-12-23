@@ -802,6 +802,15 @@ typedef void (*GameWriteScoreHook)(const GameClient *cl, GameScore *s);
 extern GameWriteScoreHook G_WriteScore;
 
 /**
+ * @brief Writes a team's aggregate scoreboard entry, after the built-in fields, as `G_WriteScore`
+ * does a client's.
+ * @details Chainable; call previous, then write.
+ */
+typedef void (*GameWriteTeamScoreHook)(const GameTeam *team, GameScore *s);
+
+extern GameWriteTeamScoreHook G_WriteTeamScore;
+
+/**
  * @}
  * @defgroup hooks-frame Frame
  * @brief The server frame. Tail in g_client_view.c.

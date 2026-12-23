@@ -57,6 +57,16 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
 /**
  * @see g_aces.h
  */
+void G_WriteTeamScore_Aces(const GameTeam *team, GameScore *s) {
+
+  gamePrevious.WriteTeamScore(team, s);
+
+  s->objectives = (uint16_t) Maxi(team->objectives, 0);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_WriteStats_Aces(GameClient *cl) {
 
   gamePrevious.WriteStats(cl);

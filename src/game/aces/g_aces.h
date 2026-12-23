@@ -421,6 +421,7 @@ typedef struct {
   GameClientDidMoveHook ClientDidMove;
   GameWriteStatsHook WriteStats;
   GameWriteScoreHook WriteScore;
+  GameWriteTeamScoreHook WriteTeamScore;
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
   GameLevelWillSpawnHook LevelWillSpawn;
@@ -1696,6 +1697,12 @@ bool G_Allows(int32_t realism);
  * the points, the kills, which are frags, and the deaths that every module's carries.
  */
 void G_WriteScore_Aces(const GameClient *cl, GameScore *s);
+
+/**
+ * @brief Writes the team's aggregate scoreboard entry: its objective points, beside its points and
+ * kills.
+ */
+void G_WriteTeamScore_Aces(const GameTeam *team, GameScore *s);
 
 /**
  * @brief Writes the common statistics, and the client's aircraft.

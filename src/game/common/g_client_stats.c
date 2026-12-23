@@ -348,6 +348,14 @@ static void G_WriteScore_Common(const GameClient *cl, GameScore *s) {
 GameWriteScoreHook G_WriteScore = G_WriteScore_Common;
 
 /**
+ * @brief The tail of the `G_WriteTeamScore` chain: a notification, so it does nothing.
+ */
+static void G_WriteTeamScore_Common(const GameTeam *team, GameScore *s) {
+}
+
+GameWriteTeamScoreHook G_WriteTeamScore = G_WriteTeamScore_Common;
+
+/**
  * @brief The tail of the `G_WriteStats` chain: a notification, so it does nothing.
  */
 static void G_WriteStats_Common(GameClient *cl) {
@@ -422,9 +430,7 @@ static size_t G_UpdateScores(GameScore *scores) {
 #if defined(G_CTF)
       s->captures = team->captures;
 #endif
-#if defined(G_ACES)
-      s->objectives = (uint16_t) Maxi(team->objectives, 0);
-#endif
+      G_WriteTeamScore(team, s);
       s->flags = team->id | SCORE_AGGREGATE;
       s++;
     }
