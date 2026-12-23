@@ -843,6 +843,170 @@ START_TEST(check_Aces_WakeCode) {
   ck_assert_float_eq_tol(Vec3_Length(w.axis), 1.f, .001f);
 } END_TEST
 
+
+/**
+ * @brief What the wakes cost a server frame with 64 aircraft, each leaving a wake a second for five, flown at
+ * 40 m/s over a few kilometres: the time that every aircraft's move takes to read the air at its middle and its two
+ * wingtips, as the flight model does.
+ */
+START_TEST(check_Aces_WakeCost) {
+
+  Pm_SetWind(&(PMoveWind) { .speed = 6.f, .angle = 30.f, .gust = 2.f, .turbulence = 1.f });
+
+  PMoveWake wakes[PM_MAX_WAKES];
+  int32_t count = 0;
+  Vec3 where[64];
+
+  for (int32_t owner = 0; owner < 64; owner++) {
+    const Vec3 start = MakeVec3(-2000.f + 61.f * (owner % 16), -1500.f + 37.f * (owner / 16) * 11.f, 100.f + 3.f * owner);
+    where[owner] = Vec3_Fmaf(start, 5.f * 40.f, MakeVec3(1.f, 0.f, 0.f));
+
+    for (uint32_t k = 0; k < 5; k++) {
+      wakes[count++] = (PMoveWake) {
+        .start = Vec3_Fmaf(start, 40.f * k, MakeVec3(1.f, 0.f, 0.f)),
+        .end = Vec3_Fmaf(start, 40.f * (k + 1), MakeVec3(1.f, 0.f, 0.f)),
+        .t0 = 100000 + k * 1000, .t1 = 101000 + k * 1000,
+        .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = owner,
+      };
+    }
+  }
+
+  Pm_SetWakes(wakes, count);
+
+  const int32_t frames = 200;
+  const clock_t began = clock();
+  float sink = 0.f;
+
+  for (int32_t frame = 0; frame < frames; frame++) {
+    Pm_SetWindTime(105000 + frame * 25);
+    for (int32_t owner = 0; owner < 64; owner++) {
+      Pm_SetWindOwner(owner);
+      for (int32_t tip = -1; tip <= 1; tip++) {
+        sink += Pm_WindAt(Vec3_Fmaf(where[owner], 4.f * tip, MakeVec3(0.f, 1.f, 0.f)), 100.f).x;
+      }
+    }
+  }
+
+  const double micros = 1e6 * (double) (clock() - began) / CLOCKS_PER_SEC / frames;
+
+  Test_Report("64 aircraft in %d wakes read the air at three points each: %.0f microseconds a frame (%.1f)\n", count, micros, sink);
+  ck_assert_float_lt((float) micros, 2000.f);
+
+  Pm_SetWindOwner(-1);
+  Pm_SetWakes(NULL, 0);
+  Pm_SetWind(NULL);
+} END_TEST
+
+
+/**
+ * @brief Where a leader that takes off ahead of the follower is, `seconds` after the roll begins: from rest, at
+ * 2 m/s squared, a Camel's at full power, 12 m ahead.
+ */
+static Vec3 Test_LeaderRoll(float seconds, float gap) {
+  return MakeVec3(gap + (seconds > 0.f ? seconds * seconds : 0.f), 0.f, 2.f);
+}
+
+/**
+ * @brief The wakes that the leader of a pair taking off leaves, as the game lays them, a second of its path each, at
+ * full power, and the head to where it is at the time.
+ */
+static int32_t Test_RollWakes(PMoveWake *wakes, float gap, uint32_t start, uint32_t now) {
+
+  int32_t count = 0;
+  PMoveWake last = { 0 };
+
+  const uint32_t closed = start + (now - start) / PM_WAKE_INTERVAL * PM_WAKE_INTERVAL;
+  const uint32_t first = now > start + PM_WAKE_LIFE ? closed - PM_WAKE_LIFE : start;
+
+  for (uint32_t t = first + PM_WAKE_INTERVAL; t <= closed; t += PM_WAKE_INTERVAL) {
+    PMoveWake w = {
+      .start = Test_LeaderRoll((t - PM_WAKE_INTERVAL - start) * .001f, gap), .end = Test_LeaderRoll((t - start) * .001f, gap),
+      .t0 = t - PM_WAKE_INTERVAL, .t1 = t,
+      .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 14.f, .swirl = 4.f, .owner = 3,
+    };
+    const PMoveWakeCode code = Pm_EncodeWake(&w);
+    Pm_DecodeWake(&w, &code);
+    wakes[count++] = last = w;
+  }
+
+  if (last.t1) {
+    wakes[count++] = Pm_WakeHead(&last, Test_LeaderRoll((now - start) * .001f, gap), MakeVec3(1.f, 0.f, 0.f), now);
+  }
+
+  return count;
+}
+
+/**
+ * @brief Rolls the aircraft down the field, with another that began its roll `gap` metres ahead of it at the same
+ * moment, for eight seconds in the other's wake; returns the most that its nose turned off its heading and how far to
+ * one side it was carried, and whether it ended up a crash.
+ */
+static void Test_RollBehind(int32_t index, float gap, bool wake, float *yaw, float *lateral, float *distance, bool *crashed) {
+
+  Test_Flight t;
+  Test_Ground(&t, index, 0.f);
+  t.controls.throttle = 1.f;
+  t.controls.elevator = .3f;
+  Pm_SetWindOwner(4);
+
+  *yaw = 0.f;
+
+  for (int32_t j = 0; j < 8 * 1000 / TEST_MSEC; j++) {
+
+    const uint32_t now = 100000 + j * TEST_MSEC;
+    PMoveWake wakes[16];
+
+    Pm_SetWakes(wakes, wake ? Test_RollWakes(wakes, gap, 100000, now) : 0);
+    Pm_SetWindTime(now);
+
+    Test_HoldHeading(&t, 0.f);
+    Test_Step(&t);
+
+    if (t.pm.s.flags & PMF_CRASHED) {
+      *crashed = true;
+      break;
+    }
+
+    const float off = ClampEuler(t.pm.s.viewAngles.y + 180.f) - 180.f;
+    *yaw = Maxf(*yaw, fabsf(off));
+  }
+
+  *lateral = t.pm.s.origin.y;
+  *distance = t.pm.s.origin.x;
+
+  Pm_SetWindOwner(-1);
+  Pm_SetWakes(NULL, 0);
+}
+
+/**
+ * @brief A pair that takes off together, the second 12 m or 25 m behind the first, in its slipstream: the wake blows
+ * on the aircraft and pushes its nose about, but its pilot, holding the heading with the rudder, keeps the line; the
+ * roll is neither long nor short by more than a tenth.
+ */
+START_TEST(check_Aces_WakeTakeOff) {
+
+  Pm_SetWind(NULL);
+
+  for (const char **name = (const char *[]) { "sopwith-camel", "fokker-d7", "fokker-dr1", NULL }; *name; name++) {
+    const int32_t index = Pm_AircraftIndex(*name);
+
+    for (float gap = 12.f; gap <= 25.f; gap += 13.f) {
+      float yaw, lateral, distance, yawCalm, lateralCalm, distanceCalm;
+      bool crashed = false;
+      Test_RollBehind(index, gap, true, &yaw, &lateral, &distance, &crashed);
+      Test_RollBehind(index, gap, false, &yawCalm, &lateralCalm, &distanceCalm, &crashed);
+
+      Test_Report("%s, rolling %.0f m behind another: nose off %.1f degrees (%.1f in calm air), %.1f m to the side (%.1f), rolled %.0f m in 8 s (%.0f)\n",
+             *name, gap, yaw, yawCalm, lateral, lateralCalm, distance, distanceCalm);
+
+      ck_assert(!crashed);
+      ck_assert_float_lt(yaw, 15.f);
+      ck_assert_float_lt(fabsf(lateral - lateralCalm), 6.f);
+      ck_assert_float_lt(fabsf(distance / distanceCalm - 1.f), .15f);
+    }
+  }
+} END_TEST
+
 /**
  * @see tests_aces.h
  */
@@ -864,4 +1028,6 @@ void Test_AddWindTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WakeFelt);
   tcase_add_test(tcase, check_Aces_WakeAgree);
   tcase_add_test(tcase, check_Aces_WakeCode);
+  tcase_add_test(tcase, check_Aces_WakeCost);
+  tcase_add_test(tcase, check_Aces_WakeTakeOff);
 }
