@@ -145,11 +145,10 @@ static void load(ChartView *self) {
       return;
     }
   } else {
-    char name[MAX_QPATH], path[MAX_QPATH];
-    StripExtension(level, name, sizeof(name));
-    Str_Format(path, sizeof(path), "%s-chart.jpg", name);
+    char path[MAX_QPATH];
+    Cg_LevelFile(path, sizeof(path), "charts", "chart.jpg");
 
-    if (cgi.StatFile(path, NULL)) {
+    if (*path && cgi.StatFile(path, NULL)) {
       Image *image = $$(Image, imageWithResourceName, path, 1.f);
       if (image) {
         $(self->chart, setImage, image);
