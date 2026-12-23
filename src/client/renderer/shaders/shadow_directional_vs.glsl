@@ -56,6 +56,8 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock
   float dissolve;
 #ifdef INSTANCED
   vec4 fade;
+  vec4 wind;
+  vec4 gusts;
 #endif
 };
 
@@ -89,5 +91,12 @@ void main(void) {
   outDissolve = dissolve;
 #endif
 
+#ifdef INSTANCED
+  vec4 position = model * vec4(mix(inPosition, inNextPosition, lerp), 1.0);
+  position.xyz += instanceSway(position.xyz, wind, gusts, fade.w);
+
+  gl_Position = shadow * position;
+#else
   gl_Position = shadow * model * vec4(mix(inPosition, inNextPosition, lerp), 1.0);
+#endif
 }

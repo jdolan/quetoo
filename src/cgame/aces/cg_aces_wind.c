@@ -214,6 +214,20 @@ void Cg_UpdateWind(void) {
   const Vec3 eye = cgi.view->origin;
   const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
   module.windGround = ground.startSolid ? eye.z : ground.end.z;
+
+  // what leans the grass and the trees, in the view's units
+  const PMoveWind *wind = Pm_GetWind();
+  const PMoveWindGusts gusts = Pm_WindGusts();
+  const float yaw = Radians(wind->angle);
+
+  cgi.view->wind = (RenderWind) {
+    .direction = MakeVec2(cosf(yaw), sinf(yaw)),
+    .speed = wind->speed * cgameUnitsPerMetre,
+    .gust = wind->gust * cgameUnitsPerMetre,
+    .waves = gusts.waves / cgameUnitsPerMetre,
+    .carried = gusts.carried * cgameUnitsPerMetre,
+    .age = gusts.age,
+  };
 }
 
 /**

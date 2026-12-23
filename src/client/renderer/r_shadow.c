@@ -95,7 +95,8 @@ typedef struct {
 
 /**
  * @brief The locals of an entity of instances, whose `fade` is the distance beyond which they are
- * not drawn, the width of the band in which they dissolve, and the model's radius.
+ * not drawn, the width of the band in which they dissolve, the model's radius, and how fast they shiver in
+ * the wind, which leans them as it does what casts them.
  */
 typedef struct {
   Mat4 model;
@@ -104,9 +105,10 @@ typedef struct {
   float dissolve;
   float padding[2];
   Vec4 fade;
+  RenderInstanceSway sway;
 } RenderDirectionalShadowInstancedLocals;
 
-static_assert(offsetof(RenderDirectionalShadowInstancedLocals, fade) == 144 && sizeof(RenderDirectionalShadowInstancedLocals) == 160,
+static_assert(offsetof(RenderDirectionalShadowInstancedLocals, fade) == 144 && sizeof(RenderDirectionalShadowInstancedLocals) == 192,
               "RenderDirectionalShadowInstancedLocals must match localsBlock in shadow_directional_vs.glsl");
 
 /**
@@ -1030,7 +1032,7 @@ static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderEntity *e,
  * shadow.
  * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
  */
-static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderEntity *e, const Mat4 shadow, RenderPass *pass, GraphicsPipeline *pipeline) {
+static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderView *view, const RenderEntity *e, const Mat4 shadow, RenderPass *pass, GraphicsPipeline *pipeline) {
 
   const RenderMeshModel *mesh = e->model->mesh;
 
@@ -1053,7 +1055,8 @@ static GraphicsPipeline *R_DrawDirectionalMeshEntityShadow(const RenderEntity *e
       .model = e->matrix,
       .shadow = shadow,
       .lerp = e->lerp,
-      .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), 0.f),
+      .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), e->sway.y),
+      .sway = R_InstanceSway(view, e),
     }, sizeof(RenderDirectionalShadowInstancedLocals));
 
     $(pass, bindVertexBuffers, 2, &(SDL_GPUBufferBinding) { .buffer = e->instances->buffer->buffer }, 1);
@@ -1237,7 +1240,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
       const RenderEntity *e = view->entities;
       for (int32_t j = 0; j < view->numEntities; j++, e++) {
         if (R_IsDirectionalShadowCaster(e) && IS_MESH_MODEL(e->model) && R_IsDirectionalCascadeCaster(cascades, e, c)) {
-          pipeline = R_DrawDirectionalMeshEntityShadow(e, shadow, pass, pipeline);
+          pipeline = R_DrawDirectionalMeshEntityShadow(view, e, shadow, pass, pipeline);
         }
       }
 

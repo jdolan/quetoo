@@ -77,6 +77,8 @@ struct localsBlock
     float lerp;
     float dissolve;
     float4 fade;
+    float4 wind;
+    float4 gusts;
 };
 
 struct main0_out
@@ -96,19 +98,19 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _43)
+float3 viewOrigin(constant uniformsBlock& _50)
 {
-    return -(transpose(float3x3(_43.view[0].xyz, _43.view[1].xyz, _43.view[2].xyz)) * _43.view[3].xyz);
+    return -(transpose(float3x3(_50.view[0].xyz, _50.view[1].xyz, _50.view[2].xyz)) * _50.view[3].xyz);
 }
 
 static inline __attribute__((always_inline))
-float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _43)
+float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _50)
 {
     if (fade.x <= 0.0)
     {
         return 0.0;
     }
-    return fast::clamp((distance(origin, viewOrigin(_43)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
+    return fast::clamp((distance(origin, viewOrigin(_50)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
 }
 
 static inline __attribute__((always_inline))
@@ -133,28 +135,50 @@ float4x4 instanceMatrix(thread float4& inInstanceAngles, thread float4& inInstan
     return instanceMatrix(param, param_1, param_2);
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _43 [[buffer(0)]], constant localsBlock& _245 [[buffer(1)]])
+static inline __attribute__((always_inline))
+float3 instanceSway(thread const float3& position, thread const float4& wind, thread const float4& gusts, thread const float& rate, constant uniformsBlock& _50, thread float4& inInstanceOrigin)
+{
+    float height = position.z - inInstanceOrigin.z;
+    if ((gusts.w <= 0.0) || (height <= 0.0))
+    {
+        return float3(0.0);
+    }
+    float2 origin = inInstanceOrigin.xy;
+    float along = (dot(origin, wind.xy) - gusts.y) * gusts.x;
+    float across = dot(origin, float2(-wind.y, wind.x)) * gusts.x;
+    float age = gusts.z;
+    float gust = ((sin((along + (0.300000011920928955078125 * across)) + age) + sin((((0.430000007152557373046875 * along) - (0.699999988079071044921875 * across)) + (0.589999973773956298828125 * age)) + 1.0)) + sin((((1.89999997615814208984375 * along) + (0.20000000298023223876953125 * across)) - (1.60000002384185791015625 * age)) + 2.0)) / 3.0;
+    float shiver = sin(((float(_50.ticks) * 0.001000000047497451305389404296875) * rate) + dot(origin, float2(0.709999978542327880859375, 1.12999999523162841796875)));
+    float speed = fast::max(wind.z + (wind.w * gust), 0.0) * (1.0 + (0.300000011920928955078125 * shiver));
+    float lean = fast::min((((gusts.w * speed) * height) * height) / inInstanceOrigin.w, 0.699999988079071044921875 * height);
+    return float3(wind.xy * lean, (((-0.5) * lean) * lean) / height);
+}
+
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _50 [[buffer(0)]], constant localsBlock& _399 [[buffer(1)]])
 {
     main0_out out = {};
     out.outDiffusemap = in.inDiffusemap;
-    float4 param = _245.fade;
+    float4 param = _399.fade;
     float3 param_1 = in.inInstanceOrigin.xyz;
-    out.outDissolve = instanceDissolve(param, param_1, _43);
+    out.outDissolve = instanceDissolve(param, param_1, _50);
     if (out.outDissolve >= 1.0)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _245.entityModel;
-    float4x4 _278 = _245.shadow * model;
-    float3 _287 = float3(_245.lerp);
-    float3 _288 = mix(in.inPosition, in.inNextPosition, _287);
-    float _289 = _288.x;
-    float _290 = _288.y;
-    float _291 = _288.z;
-    float4 _292 = float4(_289, _290, _291, 1.0);
-    float4 _293 = _278 * _292;
-    out.gl_Position = _293;
+    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _399.entityModel;
+    float4 position = model * float4(mix(in.inPosition, in.inNextPosition, float3(_399.lerp)), 1.0);
+    float3 param_2 = position.xyz;
+    float4 param_3 = _399.wind;
+    float4 param_4 = _399.gusts;
+    float param_5 = _399.fade.w;
+    float4 _459 = position;
+    float3 _461 = _459.xyz + instanceSway(param_2, param_3, param_4, param_5, _50, in.inInstanceOrigin);
+    position.x = _461.x;
+    position.y = _461.y;
+    position.z = _461.z;
+    float4 _472 = _399.shadow * position;
+    out.gl_Position = _472;
     return out;
 }
 

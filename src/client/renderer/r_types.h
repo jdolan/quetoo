@@ -2257,6 +2257,13 @@ typedef struct RenderEntity {
    */
   float fadeDistance;
 
+  /**
+   * @brief How an instanced entity's placements lean in the view's wind: the share of its height that
+   * one's top leans downwind for each unit per second of it, and how fast it shivers, in radians per
+   * second. A lean of 0, as an entity that does not set it has, stands still.
+   */
+  Vec2 sway;
+
 } RenderEntity;
 
 /**
@@ -2517,6 +2524,25 @@ typedef struct {
 } RenderDiagnostics;
 
 /**
+ * @brief The wind of a view, across the ground, and its gusts, a pattern in the air that it carries along.
+ */
+typedef struct {
+
+  /**
+   * @brief The direction it blows in, of unit length, its mean speed, in units per second, and the peak by
+   * which its gusts rise above that and fall below it.
+   */
+  Vec2 direction;
+  float speed, gust;
+
+  /**
+   * @brief The gusts' wave number, in radians per unit, how far the wind has carried them, in units, and
+   * their age, in radians, by which they change as they go.
+   */
+  float waves, carried, age;
+} RenderWind;
+
+/**
  * @brief Each client frame populates a view, and submits it to the renderer.
  */
 typedef struct RenderView {
@@ -2606,6 +2632,11 @@ typedef struct RenderView {
    * @brief The ambient modulation, per channel.
    */
   Vec3 ambient;
+
+  /**
+   * @brief The wind that leans the instanced entities that `sway`.
+   */
+  RenderWind wind;
 
   /**
    * @brief The fog the view sees through: its color, and the distances, in units, at which it
