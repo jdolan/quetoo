@@ -54,6 +54,19 @@ float Cg_SplitMix(uint64_t *state);
 float Cg_MaskSample(const byte *mask, int32_t w, int32_t h, float fx, float fy);
 
 /**
+ * @brief The value above which a mask grows anything, from 0 to 1, unless an entity sets its own. A mask is a mask,
+ * and no probability: a pixel is forest, or grass, or it is not, and a faint value, as the haze that a painting
+ * leaves, grows nothing. Half is well above the haze, and below the edge of anything painted.
+ */
+#define CG_MASK_THRESHOLD .5f
+
+/**
+ * @return The share of the mask's pixels, from 0 to 1, whose value is at least `threshold`: the part of the ground
+ * that a mask grows on, which a density per area is over.
+ */
+float Cg_MaskCovered(const byte *mask, int32_t w, int32_t h, float threshold);
+
+/**
  * @brief The longest side, in pixels, that a `misc_grass`'s colour map is kept at. Its colours are
  * averaged over the ground a clump stands on, so a 4096 pixel map of a 16 km ground loses nothing the
  * grass shows, in a sixteenth of the memory.

@@ -149,9 +149,10 @@ typedef struct {
   float modelHeight;
 
   /**
-   * @brief How many to place at a density of 1, and how tall they stand.
+   * @brief How many to place to each hectare of the ground that its mask grows on, at a density of 1, and how tall
+   * they stand.
    */
-  int32_t count;
+  float perHectare;
   Vec2 heights;
 
   /**
@@ -168,6 +169,12 @@ typedef struct {
   int32_t maskWidth, maskHeight;
   char maskName[MAX_QPATH];
   int32_t maskChannel;
+
+  /**
+   * @brief The value of the mask from which it grows trees, and the share of the extent that passes it, which is the
+   * forest, or 1 with no mask.
+   */
+  float threshold, forest;
 
   /**
    * @brief The cosine of the steepest slope a model stands on.
@@ -378,11 +385,14 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
 
     uint64_t *state = &vegetation->state;
 
+    // the draws are the same as when a mask gave a chance, so that a map's trees stand where they did
     const float fx = Cg_misc_vegetation_random(state), fy = Cg_misc_vegetation_random(state);
-    const float chance = Cg_misc_vegetation_random(state), yaw = Cg_misc_vegetation_random(state) * 360.f;
+    Cg_misc_vegetation_random(state);
+    const float yaw = Cg_misc_vegetation_random(state) * 360.f;
     const float height = Mixf(vegetation->heights.x, vegetation->heights.y, Cg_misc_vegetation_random(state));
 
-    if (vegetation->mask && chance >= Cg_misc_vegetation_mask(vegetation, fx, fy)) {
+    // a tree stands in the forest, and nowhere else
+    if (vegetation->mask && Cg_misc_vegetation_mask(vegetation, fx, fy) < vegetation->threshold) {
       continue;
     }
 
@@ -479,7 +489,9 @@ static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
 
   vegetation->density = density;
 
-  const int32_t count = (int32_t) lroundf(vegetation->count * Maxf(density, 0.f));
+  // the trees that the forest holds at this density: so many to the hectare of it, whatever the map's size
+  const float hectares = vegetation->size.x * vegetation->size.y * vegetation->forest / 10000.f;
+  const int32_t count = (int32_t) lroundf(vegetation->perHectare * hectares * Maxf(density, 0.f));
 
   if (count > 0 && vegetation->model) {
     Cg_misc_vegetation_place(self, count);
@@ -501,7 +513,15 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
   vegetation->density = -1.f;
   vegetation->instancedModels = -1;
-  vegetation->count = (int32_t) cgi.EntityValue(self->def, "count")->value;
+  vegetation->perHectare = cgi.EntityValue(self->def, "density")->value;
+  vegetation->forest = 1.f;
+
+  if (cgi.EntityValue(self->def, "count")->parsed & ENTITY_INTEGER) {
+    Cg_Warn("%s @ %s has a count, which a density to the hectare replaced: it is ignored\n", self->clazz->classname, vtos(self->origin));
+  }
+
+  const Entity *threshold = cgi.EntityValue(self->def, "threshold");
+  vegetation->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : CG_MASK_THRESHOLD;
 
   const Entity *size = cgi.EntityValue(self->def, "size");
   if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
@@ -533,6 +553,8 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
   // the mask's one channel is kept with the level, to place the models again as the density changes,
   // and shared by every vegetation that reads the same one, as each species of a wood does
+  bool sharedForest = false;
+
   const Entity *mask = cgi.EntityValue(self->def, "mask");
   if (mask->parsed & ENTITY_STRING) {
     const int32_t offset = Cg_MaskChannel(cgi.EntityValue(self->def, "channel"));
@@ -548,6 +570,12 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
           vegetation->mask = other->mask;
           vegetation->maskWidth = other->maskWidth;
           vegetation->maskHeight = other->maskHeight;
+
+          // and the forest it covers, if it is read as it was
+          if (other->threshold == vegetation->threshold) {
+            vegetation->forest = other->forest;
+            sharedForest = true;
+          }
         }
       }
     }
@@ -561,6 +589,10 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
       vegetation->model = NULL;
       return;
     }
+  }
+
+  if (vegetation->mask && !sharedForest) {
+    vegetation->forest = Cg_MaskCovered(vegetation->mask, vegetation->maskWidth, vegetation->maskHeight, vegetation->threshold);
   }
 
   const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 90.f;
@@ -724,6 +756,11 @@ typedef struct {
   byte *mask;
   int32_t maskWidth, maskHeight;
   Vec2 origin, size;
+
+  /**
+   * @brief The value of the mask from which it grows grass.
+   */
+  float threshold;
 
   /**
    * @brief The colour map over the same extent, or `NULL` for none, shared by every `misc_grass` that
@@ -931,7 +968,10 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
         continue;
       }
 
-      chance *= Cg_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy);
+      // grass grows where the mask says it does, and not by the faint values that a painting leaves
+      if (Cg_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy) < grass->threshold) {
+        continue;
+      }
     }
 
     if (s.chance >= chance) {
@@ -1214,6 +1254,9 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   grass->tileSize = GRASS_TILE_METRES * grass->unitsPerMetre;
 
   grass->spacing = cgi.EntityValue(self->def, "spacing")->value ?: 2.f;
+
+  const Entity *threshold = cgi.EntityValue(self->def, "threshold");
+  grass->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : CG_MASK_THRESHOLD;
 
   const Entity *heights = cgi.EntityValue(self->def, "height");
   grass->heights = (heights->parsed & ENTITY_VEC2) ? heights->vec2 : MakeVec2(.25f, .6f);

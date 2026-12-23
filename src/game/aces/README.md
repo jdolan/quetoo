@@ -968,6 +968,14 @@ hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloon
 beside the map, and a `misc_grass`, which grows grass around the camera where the mask says. See [Scenarios](#scenarios),
 [Artillery](#artillery), [Anti-aircraft guns](#anti-aircraft-guns) and [Machine gun nests](#machine-gun-nests).
 
+A mask is a mask, and not a probability. A tree or a clump of grass stands where the mask's channel is at least its
+`threshold`, half unless the entity says otherwise, and nowhere else: a faint value, such as the haze that a
+painting can leave, grows nothing. A `misc_vegetation` has no count. Its `density` is the trees to each hectare
+of the ground that the mask grows on, at `cg_vegetationDensity` 1, so that the number placed follows from the map, whatever its
+size, and from how much of it is forest, and a map that paints more hedgerows, or more woods, has more trees. There is no cap: a heavy
+map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
+trees, and a lower `cg_vegetationDensity` places the first of them.
+
 A scenario lays its fields out where it likes, but the heightmap offers it flats: patches painted level, a field's
 size or more, behind each side's lines and clear of woods, roads, rivers and villages, easing back into the land.
 
