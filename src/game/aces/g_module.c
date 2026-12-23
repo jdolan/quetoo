@@ -125,6 +125,8 @@ void G_Module_Init(void) {
 
     G_ClientDepartEffect = G_ClientDepartEffect_Aces;
 
+    G_ClientPainEffect = G_ClientPainEffect_Aces;
+
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
 
     G_ClientInfo = G_ClientInfo_Aces;

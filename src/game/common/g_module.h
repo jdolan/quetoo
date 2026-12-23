@@ -557,6 +557,17 @@ typedef void (*GameClientDepartEffectHook)(GameClient *cl);
 extern GameClientDepartEffectHook G_ClientDepartEffect;
 
 /**
+ * @brief Shows the pain of a client who took damage this frame: by default, a pain sound by their
+ * health, at most one each 700 ms.
+ * @details Replaceable. A feature whose players are hurt otherwise, as pilots whose aircraft are
+ * damaged, shows it its own way, or not at all. A module whose media leave the pain sounds unset
+ * replaces it, because an unset sound is index 0, the first sound that the level registered.
+ */
+typedef void (*GameClientPainEffectHook)(GameClient *cl);
+
+extern GameClientPainEffectHook G_ClientPainEffect;
+
+/**
  * @brief The client is about to enter the game: nothing of their entity exists yet.
  * @details Notification; the tail does nothing.
  */

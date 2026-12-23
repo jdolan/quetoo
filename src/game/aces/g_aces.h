@@ -1006,6 +1006,12 @@ void G_ClientSpawnEffect_Aces(GameClient *cl);
 void G_ClientDepartEffect_Aces(GameClient *cl);
 
 /**
+ * @brief A pilot has no pain sounds: the damage to them is reported in print, and heard in their
+ * aircraft. Aces' media leave the pain sounds unset.
+ */
+void G_ClientPainEffect_Aces(GameClient *cl);
+
+/**
  * @return The control surfaces and structures the aircraft has lost: those with nothing left of them,
  * shot away or torn off, and the surfaces that its broken structures carried, which everyone sees gone.
  */

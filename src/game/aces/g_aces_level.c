@@ -571,7 +571,8 @@ static void G_misc_windsock(GameEntity *ent) {
 void G_InitMedia_Aces(void) {
 
   // what is left unset is index 0, the first sound registered, misc/chat below: common code that
-  // plays a sound aces does not register must be kept from playing it, as the pain sounds are
+  // plays a sound aces does not register must be kept from playing it, as G_ClientPainEffect_Aces
+  // keeps the pain sounds
   memset(&gameMedia, 0, sizeof(gameMedia));
 
   // the items must still be indexed, as their pickups and precaches register their own media
