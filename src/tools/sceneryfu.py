@@ -1,34 +1,28 @@
 #!/usr/bin/env python3
-"""Scatter models over a map's ground, and merge hand-made layers into it: a .map in, a .map out.
+"""Stand a map's buildings along its roads, each in a hull of clip: a .map in, a .map out.
 
-Each pass reads a map, adds to it and writes it, so that passes chain through pipes:
+It reads a map, adds to it and writes it, so that passes chain through pipes:
 
-  terrainfu brushes heights.png ... | sceneryfu.py --scatter models/pine.obj ... | sceneryfu.py --include entities.map
+  terrainfu brushes heights.png ... | sceneryfu.py --buildings MANIFEST --terrain PNG | standinfu.py ...
 
 The ground is found from the map itself. A vertical ray at (x, y) meets the world's brushes, those of
 worldspawn and of func_groups, and the highest top it meets is the ground there. A brush whose faces are
-all tool textures (common/, such as sky, caulk and clip) is not ground. So scenery stands on any map's
-brushes, not only on terrainfu's, and its extent is that of the ground brushes.
+all tool textures (common/, such as sky, caulk and clip) is not ground. So buildings stand on any map's
+brushes, not only on terrainfu's, and the extent is that of the ground brushes.
 
-Buildings stand along a terrain map's roads. A map holds no aerodrome of its own: each scenario lays its fields out
-where it likes, and stands their hangars (misc_hangar) and windsocks, most often on the flat ground its heightmap is
-painted with. The manifest's "aerodrome" kind, the hangars, is drawn nowhere.
-
-A density mask is an image over the ground's extent, with its top row to the north, as a heightmap is.
-A channel's value is the chance that a model is kept there. By convention the channels are R for roads,
-G for trees and B for rivers; only G is used yet.
+Buildings stand along a terrain map's roads, whose channels are R for roads, G for woods and B for rivers. A map holds
+no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars (misc_hangar) and
+windsocks. The manifest's "aerodrome" kind is drawn nowhere here.
 """
 
 import argparse
 import math
-import os
 import random
 import sys
 from dataclasses import dataclass, field
 from itertools import combinations
 
-from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, load_image, prism_brush, read_map, \
-  write_map
+from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, prism_brush, read_map, write_map
 from toolcommon import MAX_QPATH, open_image
 
 # the size of the grid cells by which brushes and models are found near a point
@@ -130,147 +124,6 @@ class Ground:
                 points.append((x, y))
     heights = [hit[0] for hit in (self.at(x, y) for x, y in points) if hit]
     return min(heights) if heights else None
-
-
-def model_height(game: str, model: str) -> float:
-  """The height of an OBJ model, which stands on 0 with its Y up."""
-  path = os.path.join(game, model)
-  try:
-    with open(path) as f:
-      height = max((float(line.split()[2]) for line in f if line.startswith("v ")), default=0.0)
-  except OSError as e:
-    raise SceneryError(f"cannot read {path}: {e}") from e
-  if height <= 0:
-    raise SceneryError(f"{path} has no height above 0")
-  return height
-
-
-@dataclass
-class Scatter:
-  """A scatter of one model: how many, how big, and where they may and may not stand."""
-  model: str
-  count: int
-  heights: tuple = None
-  model_height: float = 1.0
-  spacing: float = 0.0
-  max_slope: float = 90.0
-  clusters: int = 0
-  cluster_radius: tuple = None
-  cluster_share: float = 1.0
-  cluster_at: list = field(default_factory=list)
-  keep_out: list = field(default_factory=list)
-  margin: float = 0.0
-  mask: object = None
-  seed: int = 0
-
-
-def origins(entities, classname: str = "misc_model") -> list:
-  out = []
-  for entity in entities:
-    if entity.classname == classname and "origin" in entity.keys:
-      x, y = (float(v) for v in entity.keys["origin"].split()[:2])
-      out.append((x, y))
-  return out
-
-
-def scatter(entities, ground: Ground, s: Scatter) -> tuple:
-  """Places the models of `s` on the ground, clear of each other and of the models already in the map.
-
-  Returns their entities, and the clusters they were placed in.
-  """
-  if s.count <= 0:
-    raise SceneryError("the count must be positive")
-  if not 0 <= s.cluster_share <= 1:
-    raise SceneryError("the cluster share must be from 0 to 1")
-  if s.clusters and not s.cluster_radius:
-    raise SceneryError("clusters need a radius")
-
-  rng = random.Random(s.seed)
-  gx0, gy0, gx1, gy1 = ground.bounds
-  x0, y0, x1, y1 = gx0 + s.margin, gy0 + s.margin, gx1 - s.margin, gy1 - s.margin
-  if x0 >= x1 or y0 >= y1:
-    raise SceneryError("the margin leaves no ground")
-  steepest = math.cos(math.radians(s.max_slope))
-
-  near = {}
-  cell = max(s.spacing, 1.0)
-
-  def crowded(x, y):
-    i, j = math.floor(x / cell), math.floor(y / cell)
-    return any(math.hypot(x - ox, y - oy) < s.spacing
-               for di in (-1, 0, 1) for dj in (-1, 0, 1) for ox, oy in near.get((i + di, j + dj), ()))
-
-  def keep(x, y):
-    near.setdefault((math.floor(x / cell), math.floor(y / cell)), []).append((x, y))
-
-  if s.spacing > 0:
-    for x, y in origins(entities):
-      keep(x, y)
-
-  def ground_at(x, y, spaced):
-    if not (x0 <= x <= x1 and y0 <= y <= y1):
-      return None
-    if any(math.hypot(x - kx, y - ky) <= kr for kx, ky, kr in s.keep_out):
-      return None
-    if s.mask and rng.random() >= s.mask((x - gx0) / (gx1 - gx0), (y - gy0) / (gy1 - gy0)):
-      return None
-    hit = ground.at(x, y)
-    if hit is None or hit[1][2] < steepest - 1e-9:
-      return None
-    if spaced and s.spacing > 0 and crowded(x, y):
-      return None
-    return hit[0]
-
-  limit = max(1000, 100 * s.count)
-
-  centers, attempts = list(s.cluster_at), 0
-  while len(centers) < len(s.cluster_at) + s.clusters:
-    attempts += 1
-    if attempts > limit:
-      raise SceneryError(f"found room for only {len(centers)} clusters in {limit} tries")
-    x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
-    if ground_at(x, y, False) is not None:
-      centers.append((x, y, rng.uniform(*s.cluster_radius)))
-
-  placed, attempts = [], 0
-  while len(placed) < s.count:
-    attempts += 1
-    if attempts > limit:
-      raise SceneryError(f"placed only {len(placed)} of {s.count} {s.model} in {limit} tries; loosen the "
-                         f"spacing, slope, keep-outs or mask")
-    if centers and rng.random() < s.cluster_share:
-      cx, cy, radius = rng.choice(centers)
-      x, y = rng.gauss(cx, radius / 2), rng.gauss(cy, radius / 2)
-    else:
-      x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
-    x, y = int(x), int(y)
-    z = ground_at(x, y, True)
-    if z is None:
-      continue
-    keep(x, y)
-    keys = {"classname": "misc_model", "model": s.model, "origin": f"{x} {y} {fmt(round(z, 2))}",
-            "angles": f"0 {int(rng.uniform(0, 360))} 0"}
-    if s.heights:
-      keys["scale"] = "%.2f" % (rng.uniform(*s.heights) / s.model_height)
-    placed.append(Entity(keys))
-  return placed, centers
-
-
-def include(entities, other) -> tuple:
-  """Merges another map into this one: its worldspawn's keys and brushes into the worldspawn, and its
-  other entities after this map's. Returns the counts of entities and brushes merged."""
-  if not entities or entities[0].classname != "worldspawn":
-    raise SceneryError("the map does not begin with its worldspawn")
-  world = entities[0]
-  brushes = 0
-  for entity in other:
-    if entity.classname == "worldspawn":
-      world.keys.update((k, v) for k, v in entity.keys.items() if k != "classname")
-      world.brushes.extend(entity.brushes)
-      brushes += len(entity.brushes)
-    else:
-      entities.append(entity)
-  return len(other) - sum(1 for e in other if e.classname == "worldspawn"), brushes
 
 
 # how often each kind of building is drawn, in a village and in the countryside. A kind that the manifest
@@ -978,76 +831,51 @@ def load_terrain(path: str, bounds, city: str = None, spur: float = 0.0):
   return TerrainMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds, city=mask, spur=spur)
 
 
-SCATTER_OPTIONS = ("count", "height", "spacing", "clusters", "cluster_radius", "cluster_at", "mask")
-BUILDING_OPTIONS = ("terrain", "setback", "gap", "village", "village_radius", "village_spur", "village_density", "yard_density",
-                    "farm_density", "city_density", "weight")
-
-
 def parse_args(argv=None):
   p = argparse.ArgumentParser(
-    description="Scatter models over a map's ground, and merge other maps into it. Reads a .map and writes it, "
+    description="Stand buildings along a map's roads, each in a hull of clip. Reads a .map and writes it, "
                 "so that passes chain through pipes.",
     epilog="The ground is the highest top of the world brushes under each point, skipping brushes of tool "
-           "textures only (common/). A --mask covers the ground's extent, top row to +Y; its channels are, by "
-           "convention, R roads, G trees and B rivers. Includes are merged before the scatter.")
+           "textures only (common/).")
   p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
-  p.add_argument("--include", action="append", default=[], metavar="FILE",
-                 help="merge this map: its worldspawn keys and brushes into worldspawn, its other entities after "
-                      "the map's; repeatable")
-  p.add_argument("--scatter", metavar="MODEL", help="scatter misc_models of this model, a path in the game")
-  p.add_argument("--count", type=int, help="scatter: how many to place")
-  p.add_argument("--height", type=float, nargs=2, metavar=("MIN", "MAX"),
-                 help="scatter: the range of their heights, in units; each is scaled from the model's own height")
-  p.add_argument("--game", help="scatter: the game data directory holding the model, to read its height")
-  p.add_argument("--spacing", type=float, default=0.0,
-                 help="scatter: the least distance between two misc_models, these or the map's (default 0)")
   p.add_argument("--max-slope", type=float, default=90.0,
                  help="the steepest ground to stand on, in degrees from level (default 90)")
-  p.add_argument("--clusters", type=int, default=0, help="scatter: how many clusters to place at random (default 0)")
-  p.add_argument("--cluster-radius", type=float, nargs=2, metavar=("MIN", "MAX"),
-                 help="scatter: the range of the random clusters' radii")
-  p.add_argument("--cluster-share", type=float, default=1.0,
-                 help="scatter: the share of the models placed in clusters, the rest anywhere (default 1)")
-  p.add_argument("--cluster-at", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
-                 help="scatter: a cluster at this point, of this radius, besides the random ones; repeatable")
-  p.add_argument("--mask", metavar="IMAGE", help="scatter: a density mask over the ground's extent")
-  p.add_argument("--channel", choices=("R", "G", "B"), default="G", help="scatter: the mask's channel (default G)")
-  p.add_argument("--buildings", metavar="MANIFEST",
+  p.add_argument("--buildings", required=True, metavar="MANIFEST",
                  help="stand buildings from this manifest along the roads of the --terrain map, facing them, each "
                       "in a hull of clip that aircraft strike")
-  p.add_argument("--terrain", metavar="IMAGE",
-                 help="buildings: the terrain map over the ground's extent, of roads (R), woods (G) and rivers (B)")
+  p.add_argument("--terrain", required=True, metavar="IMAGE",
+                 help="the terrain map over the ground's extent, of roads (R), woods (G) and rivers (B)")
   p.add_argument("--city", metavar="MASK",
-                 help="buildings: the city, white inside it, the same size as --terrain; its roads are built up as a village's "
+                 help="the city, white inside it, the same size as --terrain; its roads are built up as a village's "
                       "are, from every road edge inside it, and the ground between them is filled with buildings")
   p.add_argument("--hull-span", type=float, default=HULL_SPAN,
-                 help="buildings: the longest a hull that neighbouring buildings share may be, or 0 for a hull to each "
+                 help="the longest a hull that neighbouring buildings share may be, or 0 for a hull to each "
                       f"(default {HULL_SPAN:g})")
-  p.add_argument("--setback", type=float, help="buildings: from the road's edge to a building's front (default 4)")
-  p.add_argument("--gap", type=float, help="buildings: the least distance between two buildings (default 2)")
+  p.add_argument("--setback", type=float, help="from the road's edge to a building's front (default 4)")
+  p.add_argument("--gap", type=float, help="the least distance between two buildings (default 2)")
   p.add_argument("--village", type=float, nargs=2, action="append", default=[], metavar=("X", "Y"),
-                 help="buildings: a village's center, as a real map's are known; given, the villages are these alone, "
+                 help="a village's center, as a real map's are known; given, the villages are these alone, "
                       "not the terrain map's squares and crossroads; repeatable")
   p.add_argument("--village-radius", type=float,
-                 help="buildings: how far a village reaches from its square or crossroads (default 220)")
+                 help="how far a village reaches from its square or crossroads (default 220)")
   p.add_argument("--village-spur", type=float,
-                 help="buildings: without --village, a dead-end road no longer than this, in units, makes no village where it meets "
+                 help="without --village, a dead-end road no longer than this, in units, makes no village where it meets "
                       "another road, as a lane to a farm or to a gun's position does not (default 0: every meeting "
                       "of roads may)")
   p.add_argument("--village-density", type=float,
-                 help="buildings: the share of a village's road frontage that is built on, from 0 to 1 (default 0.85)")
+                 help="the share of a village's road frontage that is built on, from 0 to 1 (default 0.85)")
   p.add_argument("--city-density", type=float,
-                 help="buildings: the share of the --city's free ground, between its roads, that is built on, from 0 "
+                 help="the share of the --city's free ground, between its roads, that is built on, from 0 "
                       "to 1 (default 0.3)")
   p.add_argument("--yard-density", type=float,
-                 help="buildings: the share of a village's houses with a barn or a shed behind them, across a yard, "
+                 help="the share of a village's houses with a barn or a shed behind them, across a yard, "
                       "from 0 to 1 (default 0.5)")
   p.add_argument("--farm-density", type=float,
-                 help="buildings: farms and barns to a kilometre of each side of the road between villages "
+                 help="farms and barns to a kilometre of each side of the road between villages "
                       "(default 1.5)")
   p.add_argument("--weight", nargs=3, action="append", default=[], metavar=("KIND", "VILLAGE", "COUNTRYSIDE"),
-                 help="buildings: how often a kind of building is drawn in a village and in the countryside, over "
+                 help="how often a kind of building is drawn in a village and in the countryside, over "
                       "the defaults; repeatable")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="place nothing within R of this point; repeatable")
@@ -1055,23 +883,6 @@ def parse_args(argv=None):
                  help="place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
   args = p.parse_args(argv)
-  if args.scatter and args.buildings:
-    p.error("a pass either scatters a model or stands buildings, not both")
-  if not args.scatter:
-    given = [name for name in SCATTER_OPTIONS if getattr(args, name) not in (None, [], 0, 0.0)]
-    if given:
-      p.error(f"--{given[0].replace('_', '-')} needs --scatter")
-  elif args.count is None:
-    p.error("--scatter needs --count")
-  elif args.height and not args.game:
-    p.error("--height needs --game, to read the model's own height")
-  if not args.buildings:
-    given = [name for name in BUILDING_OPTIONS
-             if getattr(args, name) not in (None, [])]
-    if given:
-      p.error(f"--{given[0].replace('_', '-')} needs --buildings")
-  elif not args.terrain:
-    p.error("--buildings needs --terrain, for its roads")
   return args
 
 
@@ -1081,51 +892,35 @@ def main(argv=None) -> int:
     entities = read_map(args.input)
     if not entities:
       raise SceneryError(f"{args.input or 'the input'} holds no map")
-    for path in args.include:
-      merged, brushes = include(entities, read_map(path))
-      print(f"sceneryfu: merged {merged} entities and {brushes} brushes from {path}", file=sys.stderr)
-
-    if args.scatter:
-      s = Scatter(args.scatter, args.count, tuple(args.height) if args.height else None,
-                  model_height(args.game, args.scatter) if args.height else 1.0, args.spacing, args.max_slope,
-                  args.clusters, tuple(args.cluster_radius) if args.cluster_radius else None, args.cluster_share,
-                  [tuple(c) for c in args.cluster_at], [tuple(k) for k in args.keep_out], args.margin,
-                  load_image(args.mask, args.channel) if args.mask else None, args.seed)
-      placed, centers = scatter(entities, Ground(entities), s)
-      entities.extend(placed)
-      where = f" in {len(centers)} clusters and alone" if centers else ""
-      print(f"sceneryfu: placed {len(placed)} {args.scatter}{where}", file=sys.stderr)
-
-    if args.buildings:
-      weights = dict(CATEGORY_WEIGHTS)
-      for kind, village, country in args.weight:
-        try:
-          weights[kind.lower()] = (float(village), float(country))
-        except ValueError:
-          raise SceneryError(f"--weight {kind} needs two numbers, not {village} {country}") from None
-      manifest = load_manifest(args.buildings)
-      unweighted = sorted({b.category for b in manifest} - set(weights) - set(LANDMARKS) - {"aerodrome"})
-      if unweighted:
-        print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
-      ground = Ground(entities)
-      b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
-                    margin=args.margin, villages=[tuple(v) for v in args.village],
-                    seed=args.seed)
-      for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
-        if getattr(args, name) is not None:
-          setattr(b, name, getattr(args, name))
-      if entities[0].classname != "worldspawn":
-        raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
-      terrain = load_terrain(args.terrain, ground.bounds, args.city, args.village_spur or 0.0)
-      placed, counts = build(entities, ground, terrain, b)
-      entities.extend(placed)
-      by_model = {building.model: building for building in manifest}
-      boxes = hulls(placed, by_model, ground, args.hull_span, terrain)
-      entities[0].brushes.extend(boxes)
-      print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
-            f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
-            f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground",
-            file=sys.stderr)
+    weights = dict(CATEGORY_WEIGHTS)
+    for kind, village, country in args.weight:
+      try:
+        weights[kind.lower()] = (float(village), float(country))
+      except ValueError:
+        raise SceneryError(f"--weight {kind} needs two numbers, not {village} {country}") from None
+    manifest = load_manifest(args.buildings)
+    unweighted = sorted({b.category for b in manifest} - set(weights) - set(LANDMARKS) - {"aerodrome"})
+    if unweighted:
+      print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
+    ground = Ground(entities)
+    b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
+                  margin=args.margin, villages=[tuple(v) for v in args.village],
+                  seed=args.seed)
+    for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
+      if getattr(args, name) is not None:
+        setattr(b, name, getattr(args, name))
+    if entities[0].classname != "worldspawn":
+      raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
+    terrain = load_terrain(args.terrain, ground.bounds, args.city, args.village_spur or 0.0)
+    placed, counts = build(entities, ground, terrain, b)
+    entities.extend(placed)
+    by_model = {building.model: building for building in manifest}
+    boxes = hulls(placed, by_model, ground, args.hull_span, terrain)
+    entities[0].brushes.extend(boxes)
+    print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
+          f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
+          f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground",
+          file=sys.stderr)
 
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:
