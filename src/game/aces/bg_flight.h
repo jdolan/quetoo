@@ -1404,3 +1404,80 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir);
  * mount's gun can bear on, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres, or -1 if none.
  */
 int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
+
+/**
+ * @brief How far a gunner's seat may be from the muzzle of the gun he works, in metres: each is within
+ * some 0.7 m of his, where a crewman who works none, as a Caproni's second pilot, is farther.
+ */
+#define PM_GUNNER_REACH 1.f
+
+/**
+ * @brief How fast a gunner turns, about his ring or at the waist, in degrees a second: he swings a gun
+ * of some 18 kg on its mounting, standing in an aircraft that pitches and rolls under him.
+ */
+#define PM_GUNNER_TURN 120.f
+
+/**
+ * @brief How far a seated gunner twists at the waist, either way, in degrees.
+ */
+#define PM_GUNNER_TWIST 100.f
+
+/**
+ * @brief How far, in metres, a gunner watches an enemy aircraft, which he turns to face as it closes:
+ * twice his range, so that he faces it before it comes within his range.
+ */
+#define PM_GUNNER_WATCH (2.f * PM_GUNNER_RANGE)
+
+/**
+ * @brief How far beyond his gun's arcs of bearing, in degrees, a gunner watches an enemy that it does not
+ * bear on, at any elevation: one under his tail, or dead astern, that he will fire on as it comes into
+ * his arcs, and so faces already.
+ */
+#define PM_GUNNER_GLANCE 30.f
+
+/**
+ * @brief How near the bearing of his aim, in degrees, a gunner must face to fire: he fires the way he
+ * faces, as he must, his gun on its ring before him.
+ */
+#define PM_GUNNER_FACING 15.f
+
+/**
+ * @return The mount that the crewman at the seat works, the first whose muzzle is within his reach
+ * (`PM_GUNNER_REACH`) and nearer his seat than any other of the crew's, or -1 if none is, or the seat
+ * is the pilot's.
+ */
+int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
+
+/**
+ * @return The seat of the crewman who works the mount, as `Pm_SeatMount` matches them, or -1.
+ */
+int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
+
+/**
+ * @return The index of the enemy, of those at their positions in the aircraft's space, whom the gunner
+ * at the mount watches, within `PM_GUNNER_WATCH`, or -1: the nearest his gun bears on, or else the
+ * nearest within `PM_GUNNER_GLANCE` of its arcs of bearing, at any elevation.
+ */
+int32_t Pm_MountWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count);
+
+/**
+ * @return The bearing, in degrees left of the nose, of the direction, in the aircraft's space.
+ */
+float Pm_Bearing(const Vec3 dir);
+
+/**
+ * @return The way, in degrees left of the nose, that the gunner at the mount faces to look along the
+ * bearing: the bearing, but for a seated gunner, as far as his twist allows (`PM_GUNNER_TWIST`).
+ */
+float Pm_GunnerFace(const PMoveAircraft *a, int32_t mount, float bearing);
+
+/**
+ * @return The way the gunner faces, `yaw`, turned through the seconds toward `face`, the shorter way,
+ * at `PM_GUNNER_TURN`.
+ */
+float Pm_GunnerTurn(float yaw, float face, float seconds);
+
+/**
+ * @return True if the gunner who faces `yaw` faces `face` within `PM_GUNNER_FACING`, as he must to fire.
+ */
+bool Pm_GunnerFacing(float yaw, float face);

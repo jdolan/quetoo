@@ -89,6 +89,12 @@ typedef struct {
    */
   Vec3 seen;
   float leadScale;
+
+  /**
+   * @brief The way he faces, in degrees left of the nose, which he turns at `PM_GUNNER_TURN`, and
+   * must face to fire.
+   */
+  float yaw;
 } GameGunner;
 
 /**

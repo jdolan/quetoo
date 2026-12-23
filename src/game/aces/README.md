@@ -1099,14 +1099,19 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
   for them. A crewman whose seat is within 1 m of a mount's muzzle, and nearer it than any other's,
   works that gun. He stands at the ready (`TORSO_STAND2`), its recoil shakes him as it fires
   (`TORSO_ATTACK2`, on each `AE_GUNFIRE`), and he turns: whole if he stands, stepping about
-  (`LEGS_TURN`), or at the waist if he sits, and his head looks up or down, as much as 40°. He
-  turns half round in half a second, well before the quickest gunner opens fire, 0.9 s after an
-  enemy comes into his arcs. As his gun fires, he faces the way it fires. Between bursts he watches
-  the nearest enemy aircraft that his gun bears on, from 800 m, twice his range, as it closes. With
-  none, he watches the nearest within 30° of his arcs' bearings, at any height: one under his tail or
-  dead astern, which he will fire on as it comes into his arcs. With none to watch, he faces the way
-  he last fired, and four seconds after his gun falls silent, the nose. The rest sit at ease. Each crewman's idles start at a time of his
-  own, so that a crew do not breathe in step.
+  (`LEGS_TURN`), or at the waist if he sits, as far as 100° either way. His head looks up or down,
+  as much as 40°.
+- **A gunner fires the way he faces.** The server turns each gunner at 120° a second, as a man swings
+  a gun of some 18 kg on its ring, and he opens fire, and fires each round, only once he has reacted
+  to his target and faces his aim within 15°. He faces what he engages; else he watches the nearest
+  enemy aircraft that his gun bears on, from 800 m, twice his range, as it closes; else the nearest
+  within 30° of his arcs' bearings, at any height, one under his tail or dead astern, that he will
+  fire on as it comes into them; and else the nose. Nothing is sent of him: the client game turns him
+  by the same rules (`Pm_MountWatch`, `Pm_GunnerTurn` in `bg_flight.c`). It does not know what the
+  server's gunner engages between his bursts, so it has him face the way he last fired, for four
+  seconds after his gun falls silent.
+- **The rest** sit at ease. Each crewman's idles start at a time of his own, so that a crew do not
+  breathe in step.
 - **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or
   `BOTH_DEATH2`, which the server sets on the wreck), and so does each of his crew, a standing gunner
   falling into his seat (`BOTH_DEATH3`).

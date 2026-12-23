@@ -448,18 +448,61 @@ static Vec3 G_GunnerLocal(const Vec3 forward, const Vec3 right, const Vec3 up, c
 }
 
 /**
+ * @return The way, in degrees left of the nose, that the gunner faces to look along the direction from
+ * his muzzle, in the world.
+ */
+static float G_GunnerFace(const PMoveAircraft *a, int32_t mount, const Vec3 forward, const Vec3 right,
+                          const Vec3 up, const Vec3 dir) {
+  return Pm_GunnerFace(a, mount, Pm_Bearing(G_GunnerLocal(forward, right, up, dir)));
+}
+
+/**
+ * @brief Turns the gunner through the frame, at `PM_GUNNER_TURN`, to face the aircraft or balloon he
+ * engages, or else the enemy he watches as it closes (`Pm_MountWatch`), or else the nose. The client game
+ * turns him as he is drawn by the same rules, for nothing is sent of him.
+ */
+static void G_GunnerTurn(const GameClient *cl, const PMoveAircraft *a, int32_t mount, GameGunner *g, const Vec3 forward,
+                         const Vec3 right, const Vec3 up, const Vec3 muzzle) {
+
+  float face = 0.f;
+
+  Vec3 origin, motion;
+  if (g->target && G_GunnerTarget(cl, g->target, &origin, &motion)) {
+    face = G_GunnerFace(a, mount, forward, right, up, Vec3_Subtract(origin, muzzle));
+  } else {
+    Vec3 positions[MAX_CLIENTS];
+    int32_t count = 0;
+
+    G_ForEachClient(other, {
+      if (G_GunnerThreat(cl, other)) {
+        positions[count++] = G_GunnerLocal(forward, right, up, Vec3_Subtract(other->entity->s.origin, cl->entity->s.origin));
+      }
+    });
+
+    const int32_t watched = Pm_MountWatch(a, mount, positions, count);
+    if (watched != -1) {
+      face = Pm_GunnerFace(a, mount, Pm_Bearing(Vec3_Subtract(positions[watched], a->mounts[mount].gun)));
+    }
+  }
+
+  g->yaw = Pm_GunnerTurn(g->yaw, face, QUETOO_TICK_SECONDS);
+}
+
+/**
  * @brief Works one gunner: he picks the nearest enemy aircraft that his gun bears on, in range, and
  * in the clear, or with none, the nearest such enemy balloon in the air, takes a moment to react to
  * it, and fires a burst at where it will be, with an error that his skill sets, then rests; and changes
- * his drum when it is spent. Where he holds fire, a teammate in the line, or the target out of his arcs
- * or out of the fight, his burst ends.
+ * his drum when it is spent. He turns all the while (`G_GunnerTurn`), and fires only the way he faces:
+ * he opens fire once he has reacted and faces his target, and holds each round that he does not face
+ * his aim for. Where he holds fire, a teammate in the line, or the target out of his arcs or out of the
+ * fight, his burst ends.
  */
 static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, float skill) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   GameGunner *g = &s->gunners[mount];
 
-  if (g->health <= 0.f || gameLevel.time < g->reloadTime) {
+  if (g->health <= 0.f) {
     return;
   }
 
@@ -468,6 +511,12 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
 
   const Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
   const Vec3 velocity = cl->ps.pmState.velocity;
+
+  G_GunnerTurn(cl, a, mount, g, forward, right, up, muzzle);
+
+  if (gameLevel.time < g->reloadTime) {
+    return;
+  }
 
   // in a burst, he follows the aircraft or balloon he began it on
   if (g->burst > 0) {
@@ -498,7 +547,8 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
       return;
     }
 
-    if (gameLevel.time >= g->nextShot) {
+    // he fires only the way he faces, and holds each round until he does
+    if (gameLevel.time >= g->nextShot && Pm_GunnerFacing(g->yaw, G_GunnerFace(a, mount, forward, right, up, dir))) {
       G_FireBullet(cl, MAX_AIRCRAFT_GUNS + mount, muzzle, dir);
 
       const PMoveGun *gun = a->mounts[mount].gunType;
@@ -572,15 +622,20 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
     g->seen = G_GunnerTarget(cl, target, &origin, &motion) ? motion : Vec3_Zero();
   }
 
-  if (gameLevel.time >= g->aimTime) {
-    const float spread = Pm_GunnerSpread(skill);
-
-    g->burst = RandomRangei(PM_GUNNER_BURST_MIN, PM_GUNNER_BURST_MAX + 1);
-    g->errorRight = RandomRangef(-spread, spread);
-    g->errorUp = RandomRangef(-spread, spread);
-    g->leadScale = 1.f + RandomRangef(-G_GUNNER_MISJUDGE, G_GUNNER_MISJUDGE);
-    g->nextShot = gameLevel.time;
+  // he opens fire once he has reacted, and faces it
+  Vec3 origin, motion;
+  if (gameLevel.time < g->aimTime || !G_GunnerTarget(cl, g->target, &origin, &motion) ||
+      !Pm_GunnerFacing(g->yaw, G_GunnerFace(a, mount, forward, right, up, Vec3_Subtract(origin, muzzle)))) {
+    return;
   }
+
+  const float spread = Pm_GunnerSpread(skill);
+
+  g->burst = RandomRangei(PM_GUNNER_BURST_MIN, PM_GUNNER_BURST_MAX + 1);
+  g->errorRight = RandomRangef(-spread, spread);
+  g->errorUp = RandomRangef(-spread, spread);
+  g->leadScale = 1.f + RandomRangef(-G_GUNNER_MISJUDGE, G_GUNNER_MISJUDGE);
+  g->nextShot = gameLevel.time;
 }
 
 /**
