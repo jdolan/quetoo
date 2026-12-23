@@ -1385,3 +1385,22 @@ float Pm_SlipstreamSwirl(const PMoveAircraft *aircraft, int32_t propeller, float
  * speed in revolutions per minute.
  */
 float Pm_EngineGyro(const PMoveAircraft *aircraft, float rpm);
+
+/**
+ * @brief How far, in metres, a gunner engages an aircraft or a balloon, at the most, and the least: he
+ * does not open fire on one he can hardly hit, and he does not fire at one he is nearly on.
+ */
+#define PM_GUNNER_RANGE 400.f
+#define PM_GUNNER_RANGE_MIN 20.f
+
+/**
+ * @return True if the mount's gun can fire along the direction, which is in the aircraft's space,
+ * and need not be a unit vector: within the mount's arcs, and so clear of its own aircraft.
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir);
+
+/**
+ * @return The index of the nearest of the positions, which are in the aircraft's space, that the
+ * mount's gun can bear on, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres, or -1 if none.
+ */
+int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
