@@ -232,6 +232,22 @@ Vec3 Cg_WindAt_Aces(const Vec3 point) {
 /**
  * @see cg_aces.h
  */
+Vec3 Cg_AircraftWind(const Vec3 origin) {
+
+  const PMoveWind *wind = Pm_GetWind();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  const CollisionTrace ground = cgi.Trace(origin, Vec3_Fmaf(origin, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero(), NULL,
+                                          CONTENTS_MASK_SOLID);
+
+  return Pm_WindOverGround(origin, &ground);
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_LoadWindSound(void) {
 
   module.rush = cgi.LoadSample(CG_WIND_RUSH, ASSET_CONTEXT_SOUNDS);
@@ -338,10 +354,10 @@ void Cg_AddWindSound(void) {
 
   const PMoveWind *wind = Pm_GetWind();
 
-  // the air that passes the aircraft, as its own wind is
+  // the air that passes the aircraft, as its own wind is, and the wind that the listener hears, at the eye
   const Vec3 eye = cgi.view->origin;
-  const Vec3 velocity = cgi.client->frame.ps.pmState.velocity;
-  const float airspeed = Vec3_Distance(velocity, Cg_WindAt_Aces(eye));
+  const PMoveState *flight = &cgi.client->frame.ps.pmState;
+  const float airspeed = Vec3_Distance(flight->velocity, Cg_AircraftWind(flight->origin));
 
   const CGameSlipstream slipstream = Cg_UpdateSlipstream(airspeed);
 
@@ -401,7 +417,7 @@ void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *a, const
   const uint32_t now = cgi.client->unclampedTime;
 
   // the air that passes it, as its own wind is, which follows its airspeed as our own does
-  const float airspeed = Vec3_Distance(Cg_EntityVelocity(ent), Cg_WindAt_Aces(origin));
+  const float airspeed = Vec3_Distance(Cg_EntityVelocity(ent), Cg_AircraftWind(origin));
 
   if (now - s->heard > CG_SLIPSTREAM_HEARD) {
     s->airspeed = airspeed;

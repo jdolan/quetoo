@@ -84,7 +84,7 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
     case INSTRUMENT_AIRSPEED:
       // the speed through the air, which the aircraft flies by, and not over the ground
       snprintf(self->text, sizeof(self->text), "%d km/h",
-               (int32_t) lroundf(Vec3_Distance(ps->pmState.velocity, Cg_WindAt_Aces(ps->pmState.origin)) * 3.6f));
+               (int32_t) lroundf(Vec3_Distance(ps->pmState.velocity, Cg_AircraftWind(ps->pmState.origin)) * 3.6f));
       break;
     case INSTRUMENT_HEADING: {
       const int32_t heading = (int32_t) lroundf(90.f - ps->pmState.viewAngles.y);

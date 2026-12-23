@@ -243,7 +243,9 @@ speed is what you see. It is set as the realism settings are, from the `maps.lst
 worldspawn, else calm, and `default` defers to it; any other value is the admin's, and a change takes
 effect at once. Bullets do not drift. Bombs, flares, wrecks, shed debris and the smoke, steam, dust and
 fire drift downwind. The wind grows with height as a power law, from its speed at 10 m above the ground:
-it is about half again as strong at 100 m, and twice as strong from 300 m up. A steady wind only carries
+it is about half again as strong at 100 m, and twice as strong from 300 m up. The airspeed indicator, the
+wind arrow and the slipstream take it at the aircraft, by its height above the ground beneath it,
+wherever it is watched from. A steady wind only carries
 an aircraft along; what it feels are the changes in the wind it flies through. The gusts are fronts some
 600 m across, met every few seconds to half a minute, and the eddies near the ground are some 120 m
 across, met about every second or two, and gone above 120 m. An aircraft at rest on the field stands
