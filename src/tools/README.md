@@ -32,6 +32,7 @@ Run any of the installed commands:
 - `md3fu`
 - `tintfu`
 - `objfu`
+- `aofu`
 - `skyfu`
 - `symbolicate-dmp`
 - `verify-projects`
@@ -78,6 +79,7 @@ what they cannot find there.
 - `playerfu.py`: normalize a third-party Quake III player model into Quetoo's
   `players/<name>/` layout
 - `objfu.py`: OBJ viewer, muzzle helper and world/link/view configuration editor
+- `aofu.py`: Bake a model's ambient occlusion into its vertices
 - `skyfu.py`: Skybox cubemap packer
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
@@ -1011,6 +1013,23 @@ written.
 `--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The
 wheels, which the game turns by the distance an aircraft rolls on the ground, and the wings and tail
 it breaks into, are drawn at rest.
+
+## aofu
+
+Finds how much of the light from all about reaches each vertex of an OBJ, past the rest of the model, and writes it as the
+vertex's color, a grey, `v x y z r g b`. The renderer keeps that much of the ambient light from the model, as the Ambient
+occlusion setting (`r_ambientOcclusion`) has it, and no other light. A model with no colors is lit as if it stood in the
+open. **Bake a model last**, once its shape and its materials are done, and again after any change to either.
+
+```sh
+aofu.py target/default/models/weapons/*/tris.obj
+```
+
+- Each model is written over, and casts on itself alone. `--together` bakes those given as parts of one, which cast on each
+  other, and `--with` names a model that casts on them and is not written. They must share their axes.
+- Glass, a material whose `surface` is a `blend_`, casts nothing. An `alpha_test` one casts where its picture is solid.
+- Bounced light reaches everywhere: no vertex is darker than `BOUNCED`, 33%, or an open cockpit's gauges could not be read.
+- The shade is by vertex, so a large flat face with no vertex near a corner shows none there.
 
 ## objfu
 

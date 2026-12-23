@@ -26,7 +26,7 @@
  * material lighting, sharing the BSP fragment stack (common/material/voxel/light).
  * The two animation frames are supplied as two vertex buffer bindings (the same
  * model buffer at two frame offsets): locations 0..4 are the old frame, 5..8 the
- * current frame; diffusemap (4) does not animate.
+ * current frame; diffusemap (4) and the baked occlusion (12) do not animate.
  *
  * Compiled with -DINSTANCED, it draws one placement of the model per instance of a third vertex
  * buffer (see instance.glsl), at locations 9..11, in a single draw. A placement's matrix then
@@ -64,6 +64,8 @@ layout (location = 6) in vec3 inNextNormal;
 layout (location = 7) in vec3 inNextTangent;
 layout (location = 8) in vec3 inNextBitangent;
 
+layout (location = 12) in float inOcclusion;
+
 /**
  * @brief Declares the per-entity mesh locals block.
  * @remarks Uses scalar padding to stay std140-compatible with RenderMeshEntityLocals, and with
@@ -95,6 +97,8 @@ layout (location = 0) out CommonVertex vertex;
 #ifdef INSTANCED
 layout (location = 12) flat out float outDissolve;
 #endif
+
+layout (location = 13) out float outOcclusion;
 
 invariant gl_Position;
 
@@ -135,6 +139,7 @@ void main(void) {
   vertex.tangent = normalize(vec3(viewModel * tangent));
   vertex.bitangent = normalize(vec3(viewModel * bitangent));
   vertex.diffusemap = inDiffusemap;
+  outOcclusion = inOcclusion;
   vertex.voxel = voxelUvw(vec3(model * position));
 #ifdef INSTANCED
   vertex.color = color * inInstanceColor;
