@@ -57,6 +57,7 @@ There are currently 29 flyable aircraft, 18 Entente and 11 Central Powers:
 | Albatros D.Va | 1917 | An improved Albatros D.V, and the main German fighter until the Fokker D.VII arrived in mid-1918. Its wing structure had problems that were only partly fixed. |
 | Fokker D.VII | 1918 | A German fighter of which about 3,300 were built. Pilots praised its climb, manoeuvrability and gentle stall, and Erich Löwenhardt and Hermann Göring both scored victories with it. |
 | Fokker D.VIIF | 1918 | The D.VII fitted with the BMW IIIa, an over-compressed engine that held its power at altitude and climbed far better. It reached Jasta 11 and other front-line units from mid-1918. |
+| Fokker D.VIII | 1918 | A German parasol monoplane fighter on the Dr.I's rotary engine, agile and quick to climb. Jasta 6 received the first in August 1918, and they were grounded when their wings failed, until the autumn. |
 | Siemens-Schuckert D.IV | 1918 | A late-war German fighter, of which only 123 were completed. Its exceptional climb and high ceiling let it outperform the Fokker D.VII above about 4,000 metres. |
 
 The Gotha G.V and the Handley Page O/400 are bombers: big, slow targets that draw fighters to them,
@@ -930,9 +931,9 @@ bomber takes off, and climbs with its load.
 | Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28 |
 | Spring 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
 | Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28 |
-| Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 | Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
-| Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
 | Night 1918 | Entente | Handley Page O/400 | Sopwith Camel |
 | Night 1918 | Central Powers | Gotha G.V | Fokker D.VII |
 
