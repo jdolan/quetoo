@@ -3257,6 +3257,48 @@ static void Test_Print(const char *fmt, ...) {
 }
 
 /**
+ * @brief No ground, anywhere.
+ */
+static CollisionTrace Test_TraceNothing(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip,
+                               const int32_t contents) {
+  return (CollisionTrace) { .fraction = 1.f, .end = end };
+}
+
+/**
+ * @brief Ground that rises 1 m in 10 toward the east, level with 300 m under x = 100.
+ */
+static CollisionTrace Test_TraceSlope(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip,
+                             const int32_t contents) {
+  return (CollisionTrace) { .fraction = .5f, .end = MakeVec3(start.x, start.y, 300.f + (start.x - 100.f) / 10.f) };
+}
+
+/**
+ * @brief A hangar on a slope stands on the highest ground under its footprint, and is solid down to the lowest.
+ */
+START_TEST(hangar_slope)
+{
+  gi.EntityValue = Entity_Value;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.Trace = Test_TraceSlope;
+
+  List *defs = Entity_LoadAll("{ \"classname\" \"misc_hangar\" \"origin\" \"100 200 300\" }\n");
+
+  GameEntity ent = { .inUse = true, .s.origin = MakeVec3(100.f, 200.f, 300.f) };
+  ent.def = defs->head->element;
+  ent.classname = "misc_hangar";
+
+  G_misc_hangar(&ent);
+  ck_assert_float_eq_tol(301.497f, ent.s.origin.z, .01f);
+  ck_assert_float_eq_tol(-2.994f, ent.bounds.mins.z, .01f);
+  ck_assert_float_eq_tol(8.1f, ent.bounds.maxs.z, .01f);
+
+  Entity_Free(defs->head->element);
+  release(defs);
+}
+END_TEST
+
+/**
  * @brief A hangar is a solid box that does not turn, about its footprint turned to its angle: the footprint's
  * own at 0 and 180 degrees, and across it at 90 and 270.
  */
@@ -3265,6 +3307,7 @@ START_TEST(hangar_box)
   gi.EntityValue = Entity_Value;
   gi.ModelIndex = Test_ModelIndex;
   gi.LinkEntity = Test_LinkEntity;
+  gi.Trace = Test_TraceNothing;
 
   const float angles[] = { 0.f, 90.f, 180.f, 270.f };
   for (size_t i = 0; i < lengthof(angles); i++) {
@@ -3284,7 +3327,7 @@ START_TEST(hangar_box)
     ck_assert_float_eq_tol(across ? 11.36f : 14.97f, ent.bounds.maxs.x, .01f);
     ck_assert_float_eq_tol(across ? 14.97f : 11.36f, ent.bounds.maxs.y, .01f);
     ck_assert_float_eq_tol(0.f, ent.bounds.mins.z, .01f);
-    ck_assert_float_eq_tol(11.7f, ent.bounds.maxs.z, .01f);
+    ck_assert_float_eq_tol(8.1f, ent.bounds.maxs.z, .01f);
 
     Entity_Free(defs->head->element);
     release(defs);
@@ -6252,6 +6295,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, sortie_keeps_every_aircraft_and_raids_from_every_field);
   tcase_add_test(tcase, scenario_idles_aerodrome);
   tcase_add_test(tcase, hangar_box);
+  tcase_add_test(tcase, hangar_slope);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_damage);
   tcase_add_test(tcase, gunner_killed_in_flight_dies);
