@@ -333,6 +333,9 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\DebriefViewController.h">
+      <Filter>src\aces\ui\respawn</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h">
       <Filter>src\aces\ui\respawn</Filter>
     </ClInclude>
@@ -760,6 +763,9 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.c">
       <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\DebriefViewController.c">
+      <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c">
       <Filter>src\aces\ui\respawn</Filter>

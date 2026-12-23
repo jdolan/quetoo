@@ -1,0 +1,136 @@
+{
+  "class": "View",
+  "identifier": "debrief",
+  "subviews": [
+    {
+      "class": "AcesScoreboardView",
+      "identifier": "scoreboard",
+      "layout": "table"
+    },
+    {
+      "class": "StackView",
+      "identifier": "summary",
+      "subviews": [
+        {
+          "class": "Label",
+          "identifier": "result"
+        },
+        {
+          "class": "Label",
+          "identifier": "flight"
+        },
+        {
+          "class": "StackView",
+          "classNames": [
+            "totals"
+          ],
+          "subviews": [
+            {
+              "class": "StackView",
+              "classNames": [
+                "total"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "points",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Points"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "total"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "objectives",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Objectives"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "total"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "kills",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Kills"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "classNames": [
+                "total"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "assists",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Assists"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "class": "Button",
+          "identifier": "continue",
+          "title": {
+            "text": "Continue"
+          }
+        }
+      ]
+    }
+  ]
+}

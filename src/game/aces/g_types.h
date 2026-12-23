@@ -130,7 +130,18 @@ typedef enum {
   SV_CMD_SNAP_ANGLES,
   SV_CMD_MATCH_STATS, // [long] damage dealt, [long] damage taken, [byte] count, then [byte] tag, [long] shots, [long] hits, [long] damage, [short] kills each
   SV_CMD_AIRCRAFT_EFFECT, // [byte] GameAircraftEffect, then its payload
+  SV_CMD_DEBRIEF, // [byte] GameFlightEnd, [string] the aerodrome, [long] milliseconds aloft, [short] points, [short] objective points, [short] kills, [short] assists: the flight that the pilot has finished
 } GameServerPacketCmd;
+
+/**
+ * @brief Where a pilot finished their flight, which scores it.
+ */
+typedef enum {
+  FLIGHT_FINISHED, // too soon to count, or where the level does not say whose ground it is
+  FLIGHT_HOME, // at an open field of their team's, or of no team's
+  FLIGHT_BEHIND_LINES, // elsewhere on their team's ground
+  FLIGHT_CAPTURED // on the enemy's, or in no man's land, where they are taken prisoner
+} GameFlightEnd;
 
 /**
  * @brief The effects of aircraft and their weapons, which the client game draws to their scale,

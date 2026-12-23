@@ -592,8 +592,11 @@
 		ACE5D8000000000000000103 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
 		ACE5D9000000000000000003 /* cg_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D9000000000000000001 /* cg_parts.c */; };
 		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
+		ACE5E0000000000000000094 /* DebriefViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000090 /* DebriefViewController.c */; };
 		ACE5E0000000000000000014 /* RespawnViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000010 /* RespawnViewController.c */; };
+		ACE5E0000000000000000095 /* DebriefViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000092 /* DebriefViewController.json */; };
 		ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000012 /* RespawnViewController.json */; };
+		ACE5E0000000000000000096 /* DebriefViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000093 /* DebriefViewController.css */; };
 		ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000013 /* RespawnViewController.css */; };
 		ACE5E0000000000000000021 /* AircraftModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000019 /* AircraftModelView.c */; };
 		ACE5E0000000000000000026 /* AircraftViewerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000022 /* AircraftViewerViewController.c */; };
@@ -2926,7 +2929,9 @@
 			files = (
 				ACE5E0000000000000000028 /* AircraftViewerViewController.css in CopyFiles */,
 				ACE5E0000000000000000027 /* AircraftViewerViewController.json in CopyFiles */,
+				ACE5E0000000000000000096 /* DebriefViewController.css in CopyFiles */,
 				ACE5E0000000000000000016 /* RespawnViewController.css in CopyFiles */,
+				ACE5E0000000000000000095 /* DebriefViewController.json in CopyFiles */,
 				ACE5E0000000000000000015 /* RespawnViewController.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -3555,9 +3560,13 @@
 		ACE5D9000000000000000001 /* cg_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_parts.c; sourceTree = "<group>"; };
 		ACE5D9000000000000000002 /* cg_parts.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_parts.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000090 /* DebriefViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DebriefViewController.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000010 /* RespawnViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = RespawnViewController.c; sourceTree = "<group>"; };
+		ACE5E0000000000000000091 /* DebriefViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DebriefViewController.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000011 /* RespawnViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RespawnViewController.h; sourceTree = "<group>"; };
+		ACE5E0000000000000000092 /* DebriefViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = DebriefViewController.json; sourceTree = "<group>"; };
 		ACE5E0000000000000000012 /* RespawnViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = RespawnViewController.json; sourceTree = "<group>"; };
+		ACE5E0000000000000000093 /* DebriefViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = DebriefViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000013 /* RespawnViewController.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = RespawnViewController.css; sourceTree = "<group>"; };
 		ACE5E0000000000000000019 /* AircraftModelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AircraftModelView.c; sourceTree = "<group>"; };
 		ACE5E0000000000000000020 /* AircraftModelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AircraftModelView.h; sourceTree = "<group>"; };
@@ -5568,9 +5577,13 @@
 				ACE5E0000000000000000022 /* AircraftViewerViewController.c */,
 				ACE5E0000000000000000023 /* AircraftViewerViewController.h */,
 				ACE5E0000000000000000024 /* AircraftViewerViewController.json */,
+				ACE5E0000000000000000093 /* DebriefViewController.css */,
 				ACE5E0000000000000000013 /* RespawnViewController.css */,
+				ACE5E0000000000000000090 /* DebriefViewController.c */,
 				ACE5E0000000000000000010 /* RespawnViewController.c */,
+				ACE5E0000000000000000091 /* DebriefViewController.h */,
 				ACE5E0000000000000000011 /* RespawnViewController.h */,
+				ACE5E0000000000000000092 /* DebriefViewController.json */,
 				ACE5E0000000000000000012 /* RespawnViewController.json */,
 			);
 			path = respawn;
@@ -9358,6 +9371,7 @@
 				ACE5F170000000000000000F /* AcesJoinViewController.c in Sources */,
 				ACE5F1700000000000000012 /* AcesMapListCollectionView.c in Sources */,
 				ACE5F1700000000000000015 /* AcesPilotViewController.c in Sources */,
+				ACE5E0000000000000000094 /* DebriefViewController.c in Sources */,
 				ACE5E0000000000000000014 /* RespawnViewController.c in Sources */,
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,

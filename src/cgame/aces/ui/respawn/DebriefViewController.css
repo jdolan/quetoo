@@ -1,0 +1,67 @@
+/*
+ * The debrief fills the main menu between its menus with linen, as the respawn menu does. What the
+ * flight did stands over the scoreboard, which keeps the HUD's look, on dark cards.
+ */
+
+#debrief {
+  autoresizing-mask: fill;
+  background-color: #e6d9b9;
+}
+
+#summary {
+  alignment: top-center;
+  autoresizing-mask: contain;
+  axis: vertical;
+  padding: 48 0 0 0;
+  spacing: 16;
+}
+
+#summary > * {
+  alignment: center;
+}
+
+/* Where the flight ended is the page's title */
+
+#debrief #result > Text {
+  color: #a8261d;
+  font-family: Stardos Stencil;
+  font-size: 44;
+  text-transform: uppercase;
+}
+
+#debrief #flight > Text {
+  font-size: 20;
+}
+
+/* What it scored: each count over its caption */
+
+#summary .totals {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 16;
+}
+
+#summary .total {
+  autoresizing-mask: contain;
+  axis: vertical;
+  background-color: #efe6cf;
+  border-color: #7a6649;
+  border-width: 1;
+  padding: 12 0 12 0;
+  spacing: 4;
+  min-width: 168;
+}
+
+#summary .total > Label {
+  alignment: center;
+}
+
+#debrief .total > .value > Text {
+  font-family: Stardos Stencil;
+  font-size: 36;
+}
+
+#debrief .total > .caption > Text {
+  color: #66573f;
+  font-size: 15;
+}

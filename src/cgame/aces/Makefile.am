@@ -80,6 +80,8 @@ cguirespawndir = \
 cguirespawn_DATA = \
 	ui/respawn/AircraftViewerViewController.css \
 	ui/respawn/AircraftViewerViewController.json \
+	ui/respawn/DebriefViewController.css \
+	ui/respawn/DebriefViewController.json \
 	ui/respawn/RespawnViewController.css \
 	ui/respawn/RespawnViewController.json
 
@@ -292,6 +294,8 @@ cgame_la_SOURCES = \
 	ui/respawn/AircraftModelView.h \
 	ui/respawn/AircraftViewerViewController.c \
 	ui/respawn/AircraftViewerViewController.h \
+	ui/respawn/DebriefViewController.c \
+	ui/respawn/DebriefViewController.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
 	ui/vote/VoteViewController.c

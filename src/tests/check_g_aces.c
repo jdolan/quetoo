@@ -3132,6 +3132,26 @@ static void Test_NoStats(GameClient *cl) {
 }
 
 /**
+ * @brief The numbers and the name of the debrief that was last sent.
+ */
+static int32_t debriefed[8], numDebriefed;
+static char debriefedAt[MAX_QPATH];
+
+static void Test_WriteDebrief(const int32_t c) {
+  if (numDebriefed < (int32_t) lengthof(debriefed)) {
+    debriefed[numDebriefed++] = c;
+  }
+}
+
+static void Test_WriteDebriefString(const char *s) {
+  Str_Copy(debriefedAt, s, sizeof(debriefedAt));
+}
+
+static void Test_UnicastDebrief(const GameClient *cl, const bool reliable) {
+  ck_assert(reliable);
+}
+
+/**
  * @brief A flight that ends at a field of the pilot's team scores 2, elsewhere on their ground 1, and on the
  * enemy's or in no man's land takes them prisoner; one of less than 2 minutes counts for nothing.
  */
@@ -3157,7 +3177,7 @@ START_TEST(landing_scores_where_it_ends)
     GameClient *cl = &clients[0];
     cl->persistent.score = 0;
     cl->persistent.captured = 0;
-    gameAircraft[0].sortieStart = 1000;
+    gameAircraft[0].sortie.flightTime = 1000;
 
     cl->entity->s.origin = MakeVec3(-4000.f, 0.f, 0.f);
     cl->persistent.flightTime = 1000 + 119999;
@@ -3345,8 +3365,14 @@ START_TEST(finished_flight_keeps_its_pilot)
     gi.ClientPrint = Test_ClientPrint;
     gi.BroadcastPrint = Test_BroadcastPrint;
     gi.LinkEntity = Test_LinkEntity;
+    gi.WriteByte = Test_WriteDebrief;
+    gi.WriteShort = Test_WriteDebrief;
+    gi.WriteLong = Test_WriteDebrief;
+    gi.WriteString = Test_WriteDebriefString;
+    gi.Unicast = Test_UnicastDebrief;
     gamePrevious.WriteStats = Test_NoStats;
-    gameLevel.teams = false;
+    gameLevel.teams = true;
+    numDebriefed = 0;
 
     GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
     GameEntity *ent = cl->entity;
@@ -3355,7 +3381,25 @@ START_TEST(finished_flight_keeps_its_pilot)
     ent->solid = SOLID_BOX;
     ent->s.model1 = MODEL_CLIENT;
     ent->takeDamage = true;
+
+    // they had scored before this flight, which was of 3 minutes, and shot down two
     cl->persistent.score = 7;
+    cl->persistent.frags = 3;
+    cl->persistent.assists = 2;
+    cl->persistent.objectives = 5;
+    cl->persistent.flightTime = 60000 + 180000;
+    cl->persistent.deaths = 0;
+    gameAircraft[0].sortie.flightTime = 60000;
+    gameAircraft[0].sortie.score = 4;
+    gameAircraft[0].sortie.kills = 1;
+    gameAircraft[0].sortie.assists = 2;
+    gameAircraft[0].sortie.objectives = 5;
+
+    static GameEntity field;
+    field.absBounds = MakeBox3(MakeVec3(-100.f, -100.f, 0.f), MakeVec3(100.f, 100.f, 10.f));
+    gameAerodromes[0] = (GameAerodrome) { .entity = &field, .team = &gameTeamList[TEAM_RED] };
+    Str_Copy(gameAerodromes[0].name, "Vert Galant", sizeof(gameAerodromes[0].name));
+    gameNumAerodromes = 1;
 
     // in the air
     cl->ps.pmState.flags = 0;
@@ -3363,6 +3407,7 @@ START_TEST(finished_flight_keeps_its_pilot)
     ck_assert_str_eq(clientPrinted, "Land and stop first\n");
     ck_assert(!G_IsBetweenFlights(cl));
     ck_assert(!ent->dead);
+    ck_assert_int_eq(numDebriefed, 0);
 
     // on the ground, at rest
     cl->ps.pmState.flags = PMF_ON_GROUND;
@@ -3371,9 +3416,15 @@ START_TEST(finished_flight_keeps_its_pilot)
     ck_assert(!G_IsFlying(cl));
     ck_assert(!cl->persistent.spectator);
     ck_assert_ptr_eq(cl->persistent.team, &gameTeamList[TEAM_RED]);
-    ck_assert_int_eq(cl->persistent.score, 7);
+    ck_assert_int_eq(cl->persistent.score, 9);
     ck_assert_int_eq(cl->persistent.deaths, 0);
     ck_assert(cl->showScores);
+
+    // they are told of this flight alone, its landing's 2 points with it
+    const int32_t debrief[] = { SV_CMD_DEBRIEF, FLIGHT_HOME, 180000, 5, 0, 2, 0 };
+    ck_assert_int_eq(numDebriefed, (int32_t) lengthof(debrief));
+    ck_assert_mem_eq(debriefed, debrief, sizeof(debrief));
+    ck_assert_str_eq(debriefedAt, "Vert Galant");
 
     // no aircraft is left to see, to strike or to shoot
     ck_assert_int_eq(ent->s.model1, 0);
@@ -3386,6 +3437,9 @@ START_TEST(finished_flight_keeps_its_pilot)
 
     G_FinishFlight(cl);
     ck_assert_str_eq(clientPrinted, "You are not flying\n");
+    ck_assert_int_eq(numDebriefed, (int32_t) lengthof(debrief));
+
+    gameNumAerodromes = 0;
   }
 END_TEST
 

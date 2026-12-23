@@ -25,6 +25,7 @@
 #include "AircraftViewerViewController.h"
 #include "HomeViewController.h"
 #include "PlayerModelView.h"
+#include "DebriefViewController.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
@@ -74,14 +75,16 @@ static struct {
 static bool installed;
 
 /**
- * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the aircraft
- * viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was
- * opened for this wait; and whether it has been seen since it was opened, after which Escape may hide
- * it.
+ * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
+ * shows before it once a flight is finished, and whether it is to; the aircraft viewer; when the pilot
+ * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; and
+ * whether it has been seen since it was opened, after which Escape may hide it.
  */
 static struct {
   MainViewController *mainMenu;
   RespawnViewController *respawn;
+  DebriefViewController *debrief;
+  bool debriefing;
   AircraftViewerViewController *viewer;
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
@@ -219,15 +222,55 @@ static void Cg_UpdateAircraftViewer(void) {
 }
 
 /**
- * @return True if the main menu shows the respawn menu, between its menus.
+ * @return True if the main menu shows the menu, between its menus.
+ */
+static bool Cg_MenuIsOpen(const ViewController *menu) {
+  return module.mainMenu && menu && $(module.mainMenu->navigationViewController, topViewController) == menu;
+}
+
+/**
+ * @return True if the main menu shows the respawn menu, or the debrief before it.
  */
 static bool Cg_RespawnIsOpen(void) {
+  return Cg_MenuIsOpen((ViewController *) module.respawn) || Cg_MenuIsOpen((ViewController *) module.debrief);
+}
 
-  if (!module.mainMenu || !module.respawn) {
-    return false;
+/**
+ * @brief Reads what the flight that the pilot has finished did, and readies its debrief.
+ */
+static void Cg_ParseDebrief(void) {
+
+  CGameDebrief debrief = {
+    .end = cgi.ReadByte()
+  };
+
+  Str_Copy(debrief.aerodrome, cgi.ReadString(), sizeof(debrief.aerodrome));
+
+  debrief.time = cgi.ReadLong();
+  debrief.points = cgi.ReadShort();
+  debrief.objectives = cgi.ReadShort();
+  debrief.kills = cgi.ReadShort();
+  debrief.assists = cgi.ReadShort();
+
+  const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
+  Str_Copy(debrief.aircraft, Pm_Aircraft(Mini(Maxi(aircraft, 0), Pm_NumAircraft() - 1))->title, sizeof(debrief.aircraft));
+
+  if (!module.debrief) {
+    module.debrief = (DebriefViewController *) $((ViewController *) alloc(DebriefViewController), init);
   }
 
-  return $(module.mainMenu->navigationViewController, topViewController) == (ViewController *) module.respawn;
+  $(module.debrief, setDebrief, &debrief);
+  module.debriefing = true;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EndDebrief(void) {
+
+  module.debriefing = false;
+
+  $(module.mainMenu, showViewController, (ViewController *) Cg_Respawn());
 }
 
 /**
@@ -248,7 +291,8 @@ static void Cg_CloseRespawn(void) {
  * as the console that had them closes. Once seen, Escape hides it, as any menu, and brings it back.
  * They may leave it for another of the main menu's, and it comes back as they return to the game,
  * so that a spectator, who has no other way in, is never stranded. A dead pilot may press fire to
- * respawn as ever. A pilot in flight may open it from Teams, to choose their next flight.
+ * respawn as ever. A pilot in flight may open it from Teams, to choose their next flight. One who has
+ * finished a flight sees its debrief first, at once.
  */
 static void Cg_UpdateRespawn(void) {
 
@@ -261,7 +305,7 @@ static void Cg_UpdateRespawn(void) {
     module.died = module.rested = 0;
     module.respawnShown = false;
     if (module.respawnOpened) {
-      module.respawnOpened = false;
+      module.respawnOpened = module.debriefing = false;
       if (Cg_RespawnIsOpen()) {
         Cg_CloseRespawn();
         if (cgi.GetKeyDest() == KEY_UI) {
@@ -270,7 +314,7 @@ static void Cg_UpdateRespawn(void) {
       }
     }
 
-    if (Cg_RespawnIsOpen()) {
+    if (Cg_MenuIsOpen((ViewController *) module.respawn)) {
       $(module.respawn, update);
     }
     return;
@@ -285,7 +329,7 @@ static void Cg_UpdateRespawn(void) {
   }
 
   // a dead pilot watches their wreck fall, strike the ground and burn a moment before it first opens
-  if (!module.respawnOpened && dead) {
+  if (!module.respawnOpened && dead && !module.debriefing) {
     const uint32_t now = cgi.client->unclampedTime;
 
     if (Vec3_Length(ps->pmState.velocity) < CG_RESPAWN_REST_SPEED) {
@@ -304,17 +348,24 @@ static void Cg_UpdateRespawn(void) {
 
   RespawnViewController *respawn = Cg_Respawn();
 
+  // from the debrief, they may go to Teams, which is the respawn menu, as well as by its Continue
+  if (Cg_MenuIsOpen((ViewController *) respawn)) {
+    module.debriefing = false;
+  }
+
+  ViewController *menu = module.debriefing ? (ViewController *) module.debrief : (ViewController *) respawn;
+
   // as the wait begins, whether or not the main menu shows it already, as it does as it appears to a
   // spectator of no team; and as they return to the game from another menu they left it for
   if (!module.respawnOpened) {
     respawn->requested = false;
 
-    $(module.mainMenu, showViewController, (ViewController *) respawn);
+    $(module.mainMenu, showViewController, menu);
 
     module.respawnOpened = true;
     module.respawnShown = false;
   } else if (!Cg_RespawnIsOpen() && cgi.GetKeyDest() == KEY_GAME) {
-    $(module.mainMenu, showViewController, (ViewController *) respawn);
+    $(module.mainMenu, showViewController, menu);
 
     module.respawnShown = false;
   }
@@ -326,6 +377,10 @@ static void Cg_UpdateRespawn(void) {
       cgi.SetKeyDest(KEY_UI);
       module.respawnShown = true;
     }
+  }
+
+  if (module.debriefing) {
+    $(module.debrief, update);
   }
 
   $(respawn, update);
@@ -427,9 +482,14 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
- * @brief Parses the effects of aircraft and their weapons.
+ * @brief Parses the effects of aircraft and their weapons, and the debrief of a flight.
  */
 static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
+
+  if (cmd == SV_CMD_DEBRIEF) {
+    Cg_ParseDebrief();
+    return true;
+  }
 
   if (cmd != SV_CMD_AIRCRAFT_EFFECT) {
     return previous.ParseServerCommand(cmd);
@@ -811,7 +871,7 @@ static void Cg_StateDidClear_Aces(void) {
   Cg_CloseRespawn();
 
   module.died = 0;
-  module.respawnOpened = module.respawnShown = false;
+  module.respawnOpened = module.respawnShown = module.debriefing = false;
 }
 
 /**
@@ -1007,6 +1067,8 @@ void Cg_Module_Shutdown(void) {
   module.mainMenu = NULL;
 
   module.respawn = release(module.respawn);
+  module.debrief = release(module.debrief);
+  module.debriefing = false;
   module.viewer = release(module.viewer);
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
