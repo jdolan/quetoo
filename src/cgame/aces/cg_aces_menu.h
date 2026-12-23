@@ -172,3 +172,15 @@ typedef struct {
  * @return The rewritten text, which the caller frees with `free`.
  */
 char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario);
+
+/**
+ * @brief Reads what `entities` hold of a scenario, as `Cg_ScenarioRewrite` writes it: which of the balloons and the
+ * guns there are, and the flights. Their strings are the entities' own, and `world` is left `NULL`.
+ * @see Cg_ScenarioHasKeys
+ */
+void Cg_ScenarioRead(const List *entities, CGameEntityValueFunc value, CGameScenario *scenario);
+
+/**
+ * @return True if the worldspawn of `entities` has all of `keys`, an option of `cgameWorldSettings`, say, as they are.
+ */
+bool Cg_ScenarioHasKeys(const List *entities, CGameEntityValueFunc value, const char *keys);
