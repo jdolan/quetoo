@@ -69,6 +69,9 @@ It is played as it was built, and as fourteen [scenarios](#scenarios), one for e
 war from the summer of 1915 to the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
+A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
+leader escorts, once it is clear of the ground, and keeps station off it, its wingmen with it, leaving
+only for an enemy that comes near either of them, and answering no alarms meanwhile.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out.
@@ -466,6 +469,9 @@ and end where the flight goes home. Its crews are bots, of its team, flying its 
 them leads, and the rest fly on it in formation. The route's waypoints do what their spawnflags say: a `BOMB`
 waypoint is bombed by the leader, within its `radius`, and a `SPOT` waypoint is spotted, its `points` scoring when
 the flight is home. A flight circles a waypoint for its `wait`, then goes on.
+
+A crew with no forward guns breaks away from an armed enemy whose nose is on it, and then flies its
+route again; a bomber with its bombs aboard holds its course, which its gunners defend.
 
 A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
