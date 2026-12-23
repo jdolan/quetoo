@@ -438,7 +438,7 @@ static void G_Flak_Fragments(GameEntity *shell, const Vec3 point) {
 static void G_Flak_Burst(GameEntity *shell, const Vec3 point, const CollisionTrace *trace) {
 
   if (trace) {
-    const bool earth = !(trace->contents & CONTENTS_MASK_LIQUID) && !(gi.PointContents(point) & CONTENTS_MASK_LIQUID);
+    const bool earth = G_ThrowsEarth(trace);
 
     gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
     gi.WriteByte(AE_SHELL_BURST);

@@ -491,7 +491,8 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       break;
     case AE_BURST: {
       const Vec3 origin = cgi.ReadPosition();
-      Cg_Burst(origin, Pm_BombScale(Pm_Bomb(cgi.ReadByte())));
+      const float scale = Pm_BombScale(Pm_Bomb(cgi.ReadByte()));
+      Cg_Burst(origin, scale, cgi.ReadByte() != 0);
       break;
     }
     case AE_BALLOON_CRASH:

@@ -389,7 +389,14 @@ void Cg_AddFlakTrails(void);
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
 
 /**
- * @brief The opacity of water thrown up, by a shell or a crash, which covers what is behind it, as spray
+ * @brief A column of spray, thrown up from the surface of water at the point by a shell or a bomb bursting
+ * there, white, as the spray of a crash in water is. It rises 20 m at most at a scale of 1, a 4.5 inch
+ * shell's or a 20 lb bomb's, and as many times that as its scale.
+ */
+void Cg_WaterSpray(const Vec3 point, float scale);
+
+/**
+ * @brief The opacity of water thrown up, by a shell, a bomb or a crash, which covers what is behind it, as spray
  * does, rather than adding light to it.
  */
 #define CG_SPRAY_OPACITY .85f
@@ -732,10 +739,10 @@ void Cg_AddPieces(void);
 void Cg_AddFires(void);
 
 /**
- * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke, `scale` times as large as
- * a 20 lb bomb's, its `Pm_BombScale`.
+ * @brief A bomb bursting, `scale` times as large as a 20 lb bomb, its `Pm_BombScale`: on the ground, a
+ * flash, a fireball, and a column of earth and smoke; on the water, a column of spray.
  */
-void Cg_Burst(const Vec3 origin, float scale);
+void Cg_Burst(const Vec3 origin, float scale, bool earth);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
