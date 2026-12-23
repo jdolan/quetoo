@@ -22,6 +22,7 @@ EXTRA_DIST = \
 	terrainfu/brushes.py \
 	terrainfu/chart.py \
 	terrainfu/dem.py \
+	terrainfu/detail.py \
 	terrainfu/front.py \
 	terrainfu/grade.py \
 	terrainfu/ground.py \
@@ -29,7 +30,6 @@ EXTRA_DIST = \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/roads.py \
-	terrainfu/sites.py \
 	terrainfu/streets.py \
 	terrainfu/terrainmap.py \
 	terrainfu/water.py \
@@ -39,6 +39,7 @@ EXTRA_DIST = \
 	tools-env.sh \
 	matfu.py \
 	test_matfu.py \
+	media_farm.py \
 	unpak.py \
 	mdl2obj.py \
 	md22obj.py \
