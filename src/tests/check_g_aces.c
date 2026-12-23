@@ -333,7 +333,10 @@ const GameAiRoster *G_Ai_FindRoster(const char *name) {
   return NULL;
 }
 
-const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
+static const GameTeam *flightCrewTeam;
+
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info) {
+  flightCrewTeam = team;
   return NULL;
 }
 
@@ -5509,6 +5512,30 @@ START_TEST(flight_holds_on_its_field_before_its_roll)
   }
 END_TEST
 
+START_TEST(flight_draws_its_crews_from_its_team)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    gameAerodromes[0].team = &gameTeamList[TEAM_BLUE];
+    flightCrewTeam = NULL;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+
+    G_RunFlights();
+    gameLevel.time = 61000;
+    G_RunFlights();
+
+    // no pilot is named, so one of the aerodrome's team is drawn, not one of the team that is shortest
+    ck_assert_ptr_eq(flightCrewTeam, &gameTeamList[TEAM_BLUE]);
+  }
+END_TEST
+
 START_TEST(flight_human_claims_a_seat_while_it_holds)
   {
     gi.EntityValue = Entity_Value;
@@ -6373,6 +6400,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
+  tcase_add_test(tcase, flight_draws_its_crews_from_its_team);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
   tcase_add_test(tcase, flight_keeps_a_human_in_a_held_seat);
   tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);

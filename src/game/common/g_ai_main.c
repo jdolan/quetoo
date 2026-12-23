@@ -4147,7 +4147,7 @@ static void G_Ai_Connect(GameClient *cl, const GameAiRoster *roster) {
   if (roster) {
     G_Ai_GetRosterInfo(cl, roster, userInfo);
   } else {
-    roster = G_Ai_GetRoster(cl, userInfo);
+    roster = G_Ai_GetRoster(cl, NULL, userInfo);
   }
 
   if (!roster) {
