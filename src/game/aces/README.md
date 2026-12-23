@@ -939,8 +939,9 @@ and every scenario plays on it. Painting it for each is a future item.
 A map is built from its `.xcf`, painted in GIMP: its heightmap, its terrain map, its city and its front, as layers.
 What is painted is what the map is: the build reads them as they are, and changes neither the land nor the masks.
 [aces-data](https://github.com/jdolan/aces-data)'s `src/aces/maps/Makefile` runs the pipeline; read its comments
-for the numbers. Run `make` there to write the map and its ground texture, and `make bsp` to compile it with
-`quemap`. `make heightmap` and `make terrain` make the painted sources again from nothing, for a new map.
+for each map's numbers. Run `make <map>` there to write its `.map`, its ground in each season, its chart and its
+masks, and `make bsp` to compile every map with `quemap`. A new map is a new `.xcf`, which `terrainfu pack` makes from
+images, and its settings in that Makefile.
 
 The tools are in [`src/tools`](../../tools/README.md); `make install-tools` there sets up their Python
 environment. In the order the Makefile runs them:

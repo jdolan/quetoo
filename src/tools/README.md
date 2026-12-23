@@ -661,7 +661,7 @@ terrainfu front cappy-front.png --size 16224 --point 150 8300 200 --point -420 6
   so that `misc_vegetation`, which plants trees by the terrain map's green, plants none there.
 - The mask is read by `terrainfu ground --front`, `terrainfu mask --front` and `terrainfu chart --front`, so
   draw the ground, the grass mask and the chart again whenever it changes. aces-data's
-  `scripts/aces/cappy_front.sh` does all of it for cappy.
+  `src/aces/maps/Makefile` does all of it for each map.
 - `--pixels` (default 2048) is the mask's size, that of the terrain map.
 - `--mask` takes a front painted by hand in place of the points, as `terrainfu xcf` makes its mask from a map's
   `.xcf`, and clears its woods as it clears a drawn one's.
