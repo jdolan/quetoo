@@ -1110,8 +1110,8 @@ fly, as `<aircraft>/<livery>`, which their wreck's keeps too.
 A player colours his pilot in the Pilot tab, with the `helmet`, `shirt` and `pants` settings: the
 leather helmet, the flying coat and the breeches, by the tintmaps that aces-data's
 `scripts/aces/pilot_tint.json` describes. The gloves, boots, belt and face stay as painted. His crew
-wear the pilot's default colours. In team play the team's colours override all three, as in Quetoo:
-the Entente's blue and the Central Powers' red.
+wear the pilot's default colours, as do the bots, whose roster names none. His colours hold on a team
+too: the roundels and crosses tell the teams apart.
 
 Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: crouching is sitting.
 

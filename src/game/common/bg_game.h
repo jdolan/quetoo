@@ -105,6 +105,22 @@
 #define G_NAV 1
 #endif
 
+/**
+ * @brief A team's players wear its colors, whatever their own: its effect color, and its shirt, pants
+ * and helmet.
+ */
+#ifndef G_TEAM_COLORS
+#define G_TEAM_COLORS 1
+#endif
+
+/**
+ * @brief A bot whose roster entry names no shirt, pants or helmet color takes a random one, rather
+ * than its skin's own.
+ */
+#ifndef G_AI_RANDOM_TINTS
+#define G_AI_RANDOM_TINTS 1
+#endif
+
 /** @} */
 
 /**

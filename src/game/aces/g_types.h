@@ -66,7 +66,8 @@
 /**
  * @name Features that Aces lacks
  * @brief An aircraft carries no hand-held weapon, finds no item in the world, does not walk, plays
- * no deathmatch and has no navigation graph to run its bots over.
+ * no deathmatch and has no navigation graph to run its bots over. A team is a roundel or a cross
+ * rather than a uniform: its pilots keep their own colors, and a bot's are its skin's.
  * @{
  */
 #define G_ARSENAL 0
@@ -74,6 +75,8 @@
 #define G_WALKING 0
 #define G_DEATHMATCH 0
 #define G_NAV 0
+#define G_TEAM_COLORS 0
+#define G_AI_RANDOM_TINTS 0
 /** @} */
 
 /**

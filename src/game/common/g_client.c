@@ -2079,16 +2079,16 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
     Str_Copy(cl->persistent.skin, DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN, sizeof(cl->persistent.skin));
   }
 
-  // set effect color: a team's, which players must use teamSkin to change; but an aces team has no
-  // effect color, only a roundel or a cross, and each pilot's signal flares burn in their own
-#if defined(G_ACES)
-  const GameTeam *effects = NULL;
+  // the team whose colors the client wears, where the module's teams have them
+#if G_TEAM_COLORS
+  const GameTeam *colors = team;
 #else
-  const GameTeam *effects = team;
+  const GameTeam *colors = NULL;
 #endif
 
-  if (effects) {
-    cl->persistent.color = effects->color;
+  // set effect color: a team's, which players must use teamSkin to change
+  if (colors) {
+    cl->persistent.color = colors->color;
   } else {
     InfoString_Get(userInfo, "color", s, sizeof(s));
 
@@ -2109,11 +2109,11 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   cl->persistent.pants.a = 0;
   cl->persistent.helmet.a = 0;
 
-  if (team) {
+  if (colors) {
 
-    cl->persistent.shirt = team->shirt;
-    cl->persistent.pants = team->pants;
-    cl->persistent.helmet = team->helmet;
+    cl->persistent.shirt = colors->shirt;
+    cl->persistent.pants = colors->pants;
+    cl->persistent.helmet = colors->helmet;
 
   } else {
 
