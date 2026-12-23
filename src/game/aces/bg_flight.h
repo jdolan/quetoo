@@ -1466,6 +1466,28 @@ int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positi
 float Pm_Bearing(const Vec3 dir);
 
 /**
+ * @return The elevation, in degrees above the horizon, of the direction, in the aircraft's space.
+ */
+float Pm_Elevation(const Vec3 dir);
+
+/**
+ * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
+ * attitude whose axes are given.
+ */
+Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @return The point in the world of a point in the space of an aircraft at the origin and angles.
+ */
+Vec3 Pm_BodyPoint(const Vec3 origin, const Vec3 angles, const Vec3 point);
+
+/**
+ * @return The direction, or the offset from its middle, in the world, in the space of an aircraft at the
+ * angles: forward in `x`, to the left in `y`, and up in `z`. It turns back what `Pm_BodyOffset` turns.
+ */
+Vec3 Pm_BodyDir(const Vec3 angles, const Vec3 dir);
+
+/**
  * @return The way, in degrees left of the nose, that the gunner at the mount faces to look along the
  * bearing: the bearing, but for a seated gunner, as far as his twist allows (`PM_GUNNER_TWIST`).
  */

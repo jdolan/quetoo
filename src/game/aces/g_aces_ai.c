@@ -44,23 +44,6 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_FLIGHT_SIZE 4
 
 /**
- * @brief How a pilot that has broken off lands: it joins the extended centre line of its runway this far from
- * where it touches down, descends along a glide of this slope, which is its tangent, flares from this height above
- * the ground, touches down this share of the way down its field, and is at rest once it has not moved for so
- * many milliseconds.
- */
-#define G_AI_APPROACH_RANGE 1800.f
-#define G_AI_GLIDE .085f
-#define G_AI_FLARE_HEIGHT 8.f
-#define G_AI_TOUCHDOWN .7f
-#define G_AI_REST_MILLIS 2000
-
-#define G_AI_LAND_JOIN 1
-#define G_AI_LAND_FINAL 2
-#define G_AI_LAND_ROLLOUT 3
-#define G_AI_LAND_STOPPED 4
-
-/**
  * @brief What a bot keeps clear of, beneath it and ahead of it: the ground, and water, which wrecks its
  * aircraft as surely, and lies above the bed of the river or the lake that it fills.
  */
@@ -471,11 +454,21 @@ typedef struct {
   int32_t sortieMillis;
 
   /**
-   * @brief How near an enemy fighter that it sees must be for an observer to turn for home away from it,
-   * diving for the speed, though no lower than the deck; and how far it turns from its track at once as it
-   * does.
+   * @brief How near an enemy fighter that it sees must be for a bot that does not fight it to turn away from
+   * it, diving for the speed, though no lower than the deck; how far it turns from its track at once as it
+   * does; and for how many milliseconds after it last saw it that a crew on a route keeps on so.
    */
   float evadeRange, evadeTurn;
+  int32_t evadeMillis;
+
+  /**
+   * @brief How a bot lands: how far from where it touches down it joins its final, the line of its approach; the slope
+   * of its glide, which is its tangent; the height above the ground from which it flares; how far from its
+   * field's middle it touches down, as a share of the half of its length; and how many milliseconds it has
+   * not moved for once it has stopped.
+   */
+  float finalRange, glide, flareHeight, touchdownShare;
+  int32_t restMillis;
 
   /**
    * @brief How wounded its pilot, or how damaged its aircraft, is when a bot gives up its work and goes home: the pilot's health, as a share
@@ -640,6 +633,12 @@ static const GameAiDoctrine doctrine = {
   .sortieMillis = 1200000,
   .evadeRange = 1200.f,
   .evadeTurn = 45.f,
+  .evadeMillis = 3000,
+  .finalRange = 1800.f,
+  .glide = .085f,
+  .flareHeight = 8.f,
+  .touchdownShare = .7f,
+  .restMillis = 2000,
   .woundedHealth = .5f,
   .damagedCondition = .5f,
   .collisionRange = 900.f,
@@ -1053,6 +1052,28 @@ static const GameClient *G_Ai_Escortee(const GameClient *cl) {
 }
 
 /**
+ * @return True if the bot may fly on the other, or go on flying on it: a bot of its team's, in the air, that
+ * flies on no one, and is not flying home. An observer about its own work flies alone, but one on a route may be
+ * escorted along it. A heavy aircraft flies on none but another heavy one.
+ */
+static bool G_Ai_MayFlyOn(const GameClient *cl, const GameClient *other) {
+
+  if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+    return false;
+  }
+
+  if (gamePilots[other->ps.client].leader || gamePilots[other->ps.client].landing) {
+    return false;
+  }
+
+  if (G_Ai_IsObserver(other) && !G_Flight(other)) {
+    return false;
+  }
+
+  return !G_Ai_IsHeavy(cl) || G_Ai_IsHeavy(other);
+}
+
+/**
  * @return The leader whose flight the bot should join, or NULL. It is the nearest teammate bot in the
  * air that leads or flies alone, has room, and flies at a speed the bot can keep. Heavy aircraft lead
  * first: a fighter joins a heavy aircraft that has fewer than the doctrine's wingmen before any other,
@@ -1072,19 +1093,11 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
   const bool escortWanted = !heavy && G_Ai_Escortee(cl) != NULL;
 
   G_ForEachClient(other, {
-    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
-      continue;
-    }
-
-    // an observer flies alone, and leads no flight about its work, nor does a pilot that has broken off for home
-    if (gamePilots[other->ps.client].leader || gamePilots[other->ps.client].retreat || (G_Ai_IsObserver(other) && !G_Flight(other))) {
+    if (!G_Ai_MayFlyOn(cl, other)) {
       continue;
     }
 
     const bool otherHeavy = G_Ai_IsHeavy(other);
-    if (heavy && !otherHeavy) {
-      continue;
-    }
 
     const GameClient *wingmen[G_AI_FLIGHT_SIZE];
     const int32_t count = G_Ai_Wingmen(other, wingmen);
@@ -1172,11 +1185,8 @@ static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
 
   if (p->leader) {
     const GameClient *leader = p->leader;
-    const bool kept = G_Ai_IsAirborne(leader) && !gamePilots[leader->ps.client].leader && !gamePilots[leader->ps.client].retreat && G_OnSameTeam(cl, leader) &&
-      !G_Ai_IsObserver(leader) && (!G_Ai_IsHeavy(cl) || G_Ai_IsHeavy(leader)) &&
-      Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak;
-
-    if (kept) {
+    if (G_Ai_MayFlyOn(cl, leader) &&
+        Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak) {
       return;
     }
 
@@ -2675,14 +2685,62 @@ static int32_t G_Ai_SpotSite(const GameClient *cl, const GameAiPilot *p, Vec3 *p
 }
 
 /**
+ * @brief Flies a bot that fights nothing on its course, at the altitude, clear of the aircraft about it; or, if
+ * an enemy fighter threatens it, away from that and toward home, diving for the speed, though no lower than the
+ * deck: the fighter is faster, but the nearer home, the nearer the bot's own guns and fighters, and the further
+ * the fighter's.
+ */
+static void G_Ai_FlyClear(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, Vec3 course, float altitude,
+                          float ground, const Vec3 home, const GameClient *threat) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 velocity = cl->ps.pmState.velocity;
+  const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
+
+  float turn = doctrine.patrolTurn;
+
+  if (threat) {
+    const Vec3 enemy = threat->entity->s.origin;
+    const Vec3 away = Vec3_Normalize(MakeVec3(origin.x - enemy.x, origin.y - enemy.y, 0.f));
+
+    course = Vec3_Add(away, Vec3_Normalize(MakeVec3(home.x - origin.x, home.y - origin.y, 0.f)));
+    course = Vec3_Length(course) > .1f ? Vec3_Normalize(course) : away;
+
+    altitude = Maxf(ground + doctrine.deck, origin.z - doctrine.deck);
+    turn = doctrine.evadeTurn;
+
+    if (p->evadeUntil < gameLevel.time) {
+      G_Ai_Profile_Event(cl->ps.client, "EVADE", "event=begin other=%d range=%d", threat->ps.client,
+                         (int32_t) Vec3_Distance(origin, enemy));
+    }
+    p->evadeUntil = gameLevel.time + (uint32_t) doctrine.evadeMillis;
+  }
+
+  if (Vec3_Length(track) > 0.f) {
+    course = Pm_LimitTurn(track, course, turn);
+  }
+
+  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, doctrine.climbThrottle, gameAircraft[cl->ps.client].power);
+
+  p->direction = G_Ai_Climb(cl, p, course, altitude, climbSpeed, rate);
+
+  const Vec3 avoid = G_Ai_Avoid(cl);
+  if (Vec3_Length(avoid) > 0.f) {
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
+  }
+
+  const bool climbing = origin.z < altitude - doctrine.cruiseBand;
+  p->throttle = threat || climbing ? doctrine.climbThrottle : G_Ai_CruiseThrottle(cl, p, a, doctrine.cruiseThrottle, true);
+}
+
+/**
  * @brief Flies an observer's sortie, as a bomber flies its strike: it flies to a site of the enemy's, a
  * battery, a balloon's winch or a field, wherever it is, climbing to its spotting height above it, and
  * circles over it a while, spotting for its own guns, or seeing what the enemy has there; then it takes what
  * it has seen home, to where its flight began, and goes out again to another; one that it can not reach in
- * twenty minutes, it gives up, and goes home. Its pilot wounded or its aircraft damaged, it
- * goes home at once, and circles there. An enemy fighter that it sees near it, it turns away from for
- * home, diving for the speed, though no lower than the deck: the fighter is faster, but the nearer home,
- * the nearer the observer's own guns and fighters, and the further the fighter's.
+ * twenty minutes, it gives up, and goes home. An enemy fighter that it sees near it, it turns away from
+ * for home (`G_Ai_FlyClear`).
  * @return True if the bot observes, and has its direction and throttle; false with no site to spot, when
  * it patrols as any bot does.
  */
@@ -2692,20 +2750,13 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   const Vec3 velocity = cl->ps.pmState.velocity;
   const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
 
-  const bool unfit = gameAircraft[cl->ps.client].fire || G_Ai_PilotIsWounded(cl) || G_Ai_AircraftIsDamaged(cl);
-  if (!p->homeward && unfit) {
-    G_Ai_Profile_Event(cl->ps.client, "RECON", "event=damaged site=%d", p->spot - 1);
-    p->homeward = true;
-    p->spotUntil = 0;
-  }
-
   Vec3 goal = p->origin;
   float altitude = cruise;
   bool circling = false;
 
   if (p->homeward) {
     circling = Vec2_Distance(Vec3_XY(origin), Vec3_XY(goal)) < doctrine.homeRange;
-    if (circling && !unfit) {
+    if (circling) {
       G_Ai_Profile_Event(cl->ps.client, "RECON", "event=home site=%d", p->spot - 1);
       p->homeward = false;
       p->spot = 0;
@@ -2759,51 +2810,14 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
     course = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(Vec3_Up(), course), (range - .7f * radius) / radius, course));
   }
 
-  float turn = doctrine.patrolTurn;
-
-  const GameClient *threat = G_Ai_Threat(cl);
-  if (threat) {
-    const Vec3 away = Vec3_Normalize(MakeVec3(origin.x - threat->entity->s.origin.x, origin.y - threat->entity->s.origin.y, 0.f));
-    const Vec3 home = Vec3_Normalize(MakeVec3(p->origin.x - origin.x, p->origin.y - origin.y, 0.f));
-
-    course = Vec3_Add(away, home);
-    course = Vec3_Length(course) > .1f ? Vec3_Normalize(course) : away;
-
-    altitude = Maxf(ground + doctrine.deck, origin.z - doctrine.deck);
-    turn = doctrine.evadeTurn;
-
-    if (!p->evading) {
-      G_Ai_Profile_Event(cl->ps.client, "RECON", "event=evade other=%d range=%d", threat->ps.client,
-                         (int32_t) Vec3_Distance(origin, threat->entity->s.origin));
-    }
-  }
-  p->evading = threat;
-
-  if (Vec3_Length(track) > 0.f) {
-    course = Pm_LimitTurn(track, course, turn);
-  }
-
-  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
-  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, doctrine.climbThrottle, gameAircraft[cl->ps.client].power);
-
-  p->direction = G_Ai_Climb(cl, p, course, altitude, climbSpeed, rate);
-
-  const Vec3 avoid = G_Ai_Avoid(cl);
-  if (Vec3_Length(avoid) > 0.f) {
-    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
-  }
-
-  const bool climbing = origin.z < altitude - doctrine.cruiseBand;
-  p->throttle = threat || climbing ? doctrine.climbThrottle : G_Ai_CruiseThrottle(cl, p, a, doctrine.cruiseThrottle, true);
-
+  G_Ai_FlyClear(cl, p, a, course, altitude, ground, p->origin, G_Ai_Threat(cl));
   return true;
 }
 
 /**
- * @brief Breaks a crew of a scripted flight away from an attacker, which it has no guns to fight: the nearest
- * armed enemy that it sees within the range, and that is closing on it, turns it away to its side, and down, as
- * an observer does, for a few seconds, after which it flies its route again. A heavy aircraft does not: it
- * is too slow to escape, and its gunners defend it, and its wingmen fly on its route.
+ * @brief Breaks a crew on a route away from an attacker, which it has no guns to fight: an armed enemy near it
+ * that it sees, and whose nose is on it. It flies its route again a few seconds after. A heavy aircraft does
+ * not: it is too slow to escape, and its gunners defend it, and its wingmen fly on its route.
  * @return True if the pilot breaks away, and has its direction and throttle.
  */
 static bool G_Ai_Evade(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground) {
@@ -2811,56 +2825,20 @@ static bool G_Ai_Evade(const GameClient *cl, GameAiPilot *p, const PMoveAircraft
   const Vec3 origin = cl->entity->s.origin;
   const Vec3 velocity = cl->ps.pmState.velocity;
 
-  const GameClient *threat = NULL;
-  float nearest = doctrine.selfDefence + 300.f;
-
-  G_ForEachClient(other, {
-    if (other == cl || G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || G_Ai_Aircraft(other)->numGuns == 0) {
-      continue;
-    }
-
-    const Vec3 toward = Vec3_Subtract(origin, other->entity->s.origin);
-    const float distance = Vec3_Length(toward);
-    if (distance >= nearest || !G_Ai_Sees(cl, other)) {
-      continue;
-    }
-
-    // it is closing on it, or on its tail, if its nose is toward it
-    const Vec3 nose = G_Ai_Forward(other);
-    if (Vec3_Dot(nose, Vec3_Scale(toward, 1.f / Maxf(distance, 1.f))) > .5f) {
-      nearest = distance;
-      threat = other;
-    }
-  });
-
+  const GameClient *threat = G_Ai_Threat(cl);
   if (threat) {
-    if (p->evadeUntil < gameLevel.time) {
-      G_Ai_Profile_Event(cl->ps.client, "EVADE", "event=begin other=%d range=%d", threat->ps.client, (int32_t) nearest);
+    const Vec3 toward = Vec3_Normalize(Vec3_Subtract(origin, threat->entity->s.origin));
+    if (Vec3_Dot(G_Ai_Forward(threat), toward) <= .5f) {
+      threat = NULL;
     }
-    p->evadeUntil = gameLevel.time + 3000;
-  } else if (p->evadeUntil < gameLevel.time) {
+  }
+
+  if (!threat && p->evadeUntil < gameLevel.time) {
     return false;
   }
 
-  const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
-  Vec3 course = track;
-  if (threat) {
-
-    // to the side that it is already turning to, or its right, across the line of the attack
-    const Vec3 away = Vec3_Normalize(MakeVec3(origin.x - threat->entity->s.origin.x, origin.y - threat->entity->s.origin.y, 0.f));
-    const Vec3 side = Vec3_Cross(away, Vec3_Up());
-    course = Vec3_Normalize(Vec3_Add(away, Vec3_Scale(side, Vec3_Dot(side, track) >= 0.f ? 1.f : -1.f)));
-  }
-
-  if (Vec3_Length(track) > 0.f && Vec3_Length(course) > 0.f) {
-    course = Pm_LimitTurn(track, course, doctrine.evadeTurn);
-  }
-
-  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
-  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, doctrine.climbThrottle, gameAircraft[cl->ps.client].power);
-
-  p->direction = G_Ai_Climb(cl, p, course, Maxf(ground + doctrine.deck, origin.z - doctrine.deck), climbSpeed, rate);
-  p->throttle = doctrine.climbThrottle;
+  G_Ai_FlyClear(cl, p, a, Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f)),
+                Maxf(ground + doctrine.deck, origin.z - doctrine.deck), ground, p->origin, threat);
   p->fire = false;
   return true;
 }
@@ -2868,28 +2846,28 @@ static bool G_Ai_Evade(const GameClient *cl, GameAiPilot *p, const PMoveAircraft
 static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 
 /**
- * @brief Flies a pilot that has broken off home: its pilot is badly wounded, or its aircraft badly damaged, and it
- * gives up its patrol, its hunt, its escort or its raid, and does not seek a fight on the way. It turns for where
- * its flight began, and circles over it. It may still defend itself: an enemy that it is on the tail of, and lined
- * up on within range, it fires on as it passes. A burning aircraft is not its concern: that dives to put out the fire.
- * @return True if the pilot has broken off, and has its direction and throttle.
+ * @brief Flies a bot home whose pilot is wounded, or whose aircraft is damaged: it gives up its patrol, its hunt,
+ * its escort, its raid or its spotting, and does not seek a fight on the way. It turns for its team's field, to
+ * land there, or, with none, for where its flight began, and circles over it. It may still defend itself: an enemy
+ * that its nose happens to bear on within range, it fires on as it passes. A burning aircraft is not its concern:
+ * that dives to put out the fire.
+ * @return True if the pilot flies home, and has its direction and throttle.
  */
-static bool G_Ai_BreakOff(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground, float cruise) {
+static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground, float cruise) {
 
-  if (!p->retreat) {
+  if (!p->landing) {
     if (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl)) {
       return false;
     }
 
-    p->retreat = true;
     p->departed = true;
-    p->landing = G_Ai_HomeField(cl, p) ? G_AI_LAND_JOIN : 0;
+    p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
     p->leader = NULL;
     p->formation = (PMoveFormation) { 0 };
     p->defend = 0;
     p->bomb = false;
     G_Ai_EndStrike(cl, p);
-    G_Ai_Profile_Event(cl->ps.client, "BREAKOFF", "event=begin health=%d", (int32_t) cl->entity->health);
+    G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d", (int32_t) cl->entity->health);
   }
 
   const Vec3 origin = cl->entity->s.origin;
@@ -2900,12 +2878,12 @@ static bool G_Ai_BreakOff(const GameClient *cl, GameAiPilot *p, const PMoveAircr
   // home is its field's approach, if it lands there, and where its flight began, over which it circles, if not
   Vec3 home = p->origin;
   float altitude = cruise;
-  if (p->landing == G_AI_LAND_JOIN) {
-    home = Vec3_Fmaf(p->touchdown, -G_AI_APPROACH_RANGE, p->approach);
+  if (p->landing == G_AI_LANDING_JOIN) {
+    home = Vec3_Fmaf(p->touchdown, -doctrine.finalRange, p->approach);
 
     // it comes down toward its approach from afar, by a shallow slope, and so is not high when it gets there
     const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(home));
-    const float slope = p->touchdown.z + G_AI_APPROACH_RANGE * G_AI_GLIDE + 60.f + .06f * Maxf(distance - 500.f, 0.f);
+    const float slope = p->touchdown.z + doctrine.finalRange * doctrine.glide + 60.f + .06f * Maxf(distance - 500.f, 0.f);
     altitude = Minf(cruise, Maxf(slope, ground + doctrine.deck));
   }
 
@@ -2914,12 +2892,12 @@ static bool G_Ai_BreakOff(const GameClient *cl, GameAiPilot *p, const PMoveAircr
   course = range > 1.f ? Vec3_Scale(course, 1.f / range) : track;
 
   // squared to its runway's line, within reach of its approach, it turns onto its final
-  if (p->landing == G_AI_LAND_JOIN) {
+  if (p->landing == G_AI_LANDING_JOIN) {
     const Vec3 rel = MakeVec3(origin.x - p->touchdown.x, origin.y - p->touchdown.y, 0.f);
     const float along = Vec3_Dot(rel, p->approach), across = Vec3_Dot(rel, Vec3_Cross(p->approach, Vec3_Up()));
-    const bool low = origin.z - p->touchdown.z < -along * G_AI_GLIDE + 120.f;
-    if (low && (range < 500.f || (along < -800.f && along > -2.f * G_AI_APPROACH_RANGE && fabsf(across) < 300.f))) {
-      p->landing = G_AI_LAND_FINAL;
+    const bool low = origin.z - p->touchdown.z < -along * doctrine.glide + 120.f;
+    if (low && (range < 500.f || (along < -800.f && along > -2.f * doctrine.finalRange && fabsf(across) < 300.f))) {
+      p->landing = G_AI_LANDING_FINAL;
       G_Ai_Profile_Event(cl->ps.client, "LAND", "event=final across=%d along=%d height=%d pos=%d,%d,%d aim=%d,%d,%d", (int32_t) across, (int32_t) along, (int32_t) (origin.z - p->touchdown.z),
                          (int32_t) origin.x, (int32_t) origin.y, (int32_t) origin.z, (int32_t) p->touchdown.x, (int32_t) p->touchdown.y, (int32_t) p->touchdown.z);
     }
@@ -2927,37 +2905,7 @@ static bool G_Ai_BreakOff(const GameClient *cl, GameAiPilot *p, const PMoveAircr
     course = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(Vec3_Up(), course), (range - .7f * doctrine.homeRange) / doctrine.homeRange, course));
   }
 
-  float turn = doctrine.patrolTurn;
-
-  // pursued, it turns away from its pursuer toward home, and keeps low, as an observer does
-  const GameClient *threat = G_Ai_Threat(cl);
-  if (threat) {
-    const Vec3 away = Vec3_Normalize(MakeVec3(origin.x - threat->entity->s.origin.x, origin.y - threat->entity->s.origin.y, 0.f));
-    const Vec3 toHome = range > 1.f ? Vec3_Normalize(MakeVec3(home.x - origin.x, home.y - origin.y, 0.f)) : away;
-
-    course = Vec3_Add(away, toHome);
-    course = Vec3_Length(course) > .1f ? Vec3_Normalize(course) : away;
-
-    altitude = Maxf(ground + doctrine.deck, origin.z - doctrine.deck);
-    turn = doctrine.evadeTurn;
-  }
-
-  if (Vec3_Length(track) > 0.f) {
-    course = Pm_LimitTurn(track, course, turn);
-  }
-
-  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
-  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, doctrine.climbThrottle, gameAircraft[cl->ps.client].power);
-
-  p->direction = G_Ai_Climb(cl, p, course, altitude, climbSpeed, rate);
-
-  const Vec3 avoid = G_Ai_Avoid(cl);
-  if (Vec3_Length(avoid) > 0.f) {
-    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
-  }
-
-  const bool climbing = origin.z < altitude - doctrine.cruiseBand;
-  p->throttle = threat || climbing ? doctrine.climbThrottle : G_Ai_CruiseThrottle(cl, p, a, doctrine.cruiseThrottle, true);
+  G_Ai_FlyClear(cl, p, a, course, altitude, ground, home, G_Ai_Threat(cl));
 
   // and it defends itself, firing on an enemy that its nose happens to bear on
   p->fire = false;
@@ -2972,7 +2920,7 @@ static bool G_Ai_BreakOff(const GameClient *cl, GameAiPilot *p, const PMoveAircr
 }
 
 /**
- * @brief Finds the field that a pilot that has broken off lands at: the nearest open field of its team's, or of
+ * @brief Finds the field that a bot flying home lands at: the nearest open field of its team's, or of
  * no team's, that is on the ground. Its runway is the longer way across it, laid into the wind, or, in none, the
  * way that the pilot comes to it; and it touches down well in along it, to have the field's length to stop in.
  * @return True if there is such a field, and the pilot has its aim point and heading.
@@ -3020,7 +2968,7 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
   }
 
   // the ground at the aim point, below the field's top
-  Vec3 aim = Vec3_Fmaf(middle, -.5f * length * G_AI_TOUCHDOWN, axis);
+  Vec3 aim = Vec3_Fmaf(middle, -.5f * length * doctrine.touchdownShare, axis);
   const Vec3 top = MakeVec3(aim.x, aim.y, bounds.maxs.z + 100.f);
   const Vec3 bottom = MakeVec3(aim.x, aim.y, bounds.mins.z - 3000.f);
   const CollisionTrace trace = gi.Trace(top, bottom, Box3_Zero(), cl->entity, G_AI_GROUND);
@@ -3035,15 +2983,38 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @brief A bot at rest on its field finishes its flight as a human pilot does, which clears its aircraft from the
+ * runway, and joins again, its name and its score kept, to spawn at a field in a fresh aircraft, and fly.
+ */
+static void G_Ai_FinishFlight(GameClient *cl, GameAiPilot *p) {
+
+  const GameTeam *team = cl->persistent.team;
+
+  G_FinishFlight(cl);
+  if (!cl->persistent.spectator) {
+    return;
+  }
+
+  if (gameLevel.teams) {
+    G_AddClientToTeam(cl, (team ?: G_RequestedTeam(cl) ?: G_SmallestTeam())->name);
+  }
+  cl->persistent.spectator = false;
+  G_ClientRespawn(cl, false);
+
+  *p = (GameAiPilot) { 0 };
+  p->direction = G_Ai_Forward(cl);
+}
+
+/**
  * @brief Flies the pilot's final approach, flare, touchdown and roll out, once it has joined its runway's centre
  * line. It flies down the line, toward a point on it ahead, on a glide to the aim point, at a speed a margin
  * above its stall, which its throttle holds; flares over the ground, its throttle closed, to settle its wheels; and
  * rolls along the line, its throttle closed, until it stops. It comes to rest where it stands.
  * @return True if the pilot is landing, and has its direction and throttle.
  */
-static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
+static bool G_Ai_Land(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
 
-  if (p->landing < G_AI_LAND_FINAL) {
+  if (p->landing < G_AI_LANDING_FINAL) {
     return false;
   }
 
@@ -3061,10 +3032,10 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
 
   // on its wheels it rolls out along its runway, its throttle closed, until it stops
   if (ground) {
-    if (p->landing == G_AI_LAND_FINAL) {
+    if (p->landing == G_AI_LANDING_FINAL) {
       G_Ai_Profile_Event(cl->ps.client, "LAND", "event=touchdown speed=%d across=%d along=%d pos=%d,%d,%d aim=%d,%d,%d", (int32_t) speed, (int32_t) across, (int32_t) along,
                          (int32_t) origin.x, (int32_t) origin.y, (int32_t) origin.z, (int32_t) p->touchdown.x, (int32_t) p->touchdown.y, (int32_t) p->touchdown.z);
-      p->landing = G_AI_LAND_ROLLOUT;
+      p->landing = G_AI_LANDING_ROLLOUT;
       p->restSince = 0;
     }
 
@@ -3074,26 +3045,11 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
     if (speed < 2.f) {
       if (!p->restSince) {
         p->restSince = gameLevel.time;
-      } else if (gameLevel.time - p->restSince > G_AI_REST_MILLIS && p->landing != G_AI_LAND_STOPPED) {
-        p->landing = G_AI_LAND_STOPPED;
+      } else if (gameLevel.time - p->restSince > (uint32_t) doctrine.restMillis && p->landing != G_AI_LANDING_STOPPED) {
+        p->landing = G_AI_LANDING_STOPPED;
         G_Ai_Profile_Event(cl->ps.client, "LAND", "event=stopped along=%d", (int32_t) along);
 
-        // at rest, it finishes its flight as a human pilot does, which clears its aircraft from the runway, and
-        // joins again, its name and its score kept, to spawn at a field in a fresh aircraft, and fly
-        const GameTeam *team = cl->persistent.team;
-        G_FinishFlight((GameClient *) cl);
-        if (cl->persistent.spectator) {
-          GameClient *pilot = (GameClient *) cl;
-          if (gameLevel.teams) {
-            G_AddClientToTeam(pilot, (team ?: G_RequestedTeam(pilot) ?: G_SmallestTeam())->name);
-          }
-          pilot->persistent.spectator = false;
-          G_ClientRespawn(pilot, false);
-
-          *p = (GameAiPilot) { 0 };
-          p->direction = G_Ai_Forward(cl);
-          return true;
-        }
+        G_Ai_FinishFlight(cl, p);
       }
     } else {
       p->restSince = 0;
@@ -3102,14 +3058,14 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
   }
 
   // a bounce, or a go-around that the roll out was cut short by, is flown on its final again
-  if (p->landing >= G_AI_LAND_ROLLOUT) {
-    p->landing = G_AI_LAND_FINAL;
+  if (p->landing >= G_AI_LANDING_ROLLOUT) {
+    p->landing = G_AI_LANDING_FINAL;
   }
 
   // past its aim point and still high, or far off its line, it goes around, to join again
-  if ((along > 0.f && height > G_AI_FLARE_HEIGHT) || (fabsf(across) > 600.f && along > -400.f)) {
+  if ((along > 0.f && height > doctrine.flareHeight) || (fabsf(across) > 600.f && along > -400.f)) {
     G_Ai_Profile_Event(cl->ps.client, "LAND", "event=around across=%d along=%d height=%d", (int32_t) across, (int32_t) along, (int32_t) height);
-    p->landing = G_AI_LAND_JOIN;
+    p->landing = G_AI_LANDING_JOIN;
     return false;
   }
 
@@ -3124,9 +3080,9 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
   }
 
   // down a glide to the aim point, held there by how far above or below it it is, and flared over the ground
-  const float desired = p->touchdown.z + Maxf(0.f, -along) * G_AI_GLIDE + 10.f;
-  float path = -G_AI_GLIDE + Clampf(.004f * (desired - origin.z), -.015f, .09f);
-  if (height < G_AI_FLARE_HEIGHT) {
+  const float desired = p->touchdown.z + Maxf(0.f, -along) * doctrine.glide + 10.f;
+  float path = -doctrine.glide + Clampf(.004f * (desired - origin.z), -.015f, .09f);
+  if (height < doctrine.flareHeight) {
     path = -.02f;
   }
 
@@ -3136,7 +3092,7 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
 
   const float approach = 1.35f * a->stallSpeed;
   const float airspeed = Vec3_Length(Vec3_Subtract(velocity, wind));
-  p->throttle = height < G_AI_FLARE_HEIGHT ? 0.f : Clampf(.45f + .08f * (approach - airspeed) + Clampf((desired - origin.z) / 60.f, 0.f, .5f), 0.f, 1.f);
+  p->throttle = height < doctrine.flareHeight ? 0.f : Clampf(.45f + .08f * (approach - airspeed) + Clampf((desired - origin.z) / 60.f, 0.f, .5f), 0.f, 1.f);
 
   return true;
 }
@@ -3333,7 +3289,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  // having broken off for its field, it lands, on its final and after, before all else but its take-off
+  // flying home to its field, it lands, on its final and after, before all else but its take-off
   if (G_Ai_Land(cl, p, a, height)) {
     return;
   }
@@ -3444,7 +3400,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // a pilot that is wounded, or whose aircraft is damaged, gives up its work, and goes home, whatever its objective
-  if (!G_Ai_IsObserver(cl) && G_Ai_BreakOff(cl, p, a, ground, cruise)) {
+  if (G_Ai_FlyHome(cl, p, a, ground, cruise)) {
     return;
   }
 
@@ -3977,7 +3933,7 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     controls.mixture += Clampf(2.f * doctrine.mixtureTrim * (s->temperature - middle) / range, -doctrine.mixtureLean, doctrine.mixtureRich);
   }
 
-  if ((cl->ps.pmState.flags & PMF_ON_GROUND) && p->landing < G_AI_LAND_ROLLOUT) {
+  if ((cl->ps.pmState.flags & PMF_ON_GROUND) && p->landing < G_AI_LANDING_ROLLOUT) {
     controls.throttle = 1.f;
   }
 

@@ -1002,7 +1002,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
   if (watched != -1) {
     const Vec3 offset = Vec3_Subtract(enemies[watched], a->mounts[mount].gun);
     target = Pm_Bearing(offset);
-    look = Degrees(atan2f(offset.z, sqrtf(offset.x * offset.x + offset.y * offset.y)));
+    look = Pm_Elevation(offset);
   } else if (since < CG_CREW_AIM) {
     target = bearing[mount];
     look = elevation[mount];
@@ -1165,12 +1165,9 @@ void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity) {
   mountFired[number][mount] = cgi.client->unclampedTime;
 
   // the bullet's velocity is nearly all the gun's: the aircraft's own adds a few degrees at most
-  Vec3 forward, right, up;
-  Vec3_Vectors(ent->angles, &forward, &right, &up);
-
-  const float ahead = Vec3_Dot(velocity, forward), left = -Vec3_Dot(velocity, right);
-  mountBearing[number][mount] = Degrees(atan2f(left, ahead));
-  mountElevation[number][mount] = Degrees(atan2f(Vec3_Dot(velocity, up), sqrtf(ahead * ahead + left * left)));
+  const Vec3 dir = Pm_BodyDir(ent->angles, velocity);
+  mountBearing[number][mount] = Pm_Bearing(dir);
+  mountElevation[number][mount] = Pm_Elevation(dir);
 }
 
 /**
