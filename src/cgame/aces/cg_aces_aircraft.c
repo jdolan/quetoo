@@ -1011,7 +1011,8 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
  * at the frames of its sequence, the torso's or the legs'. He faces `yaw` degrees left of the nose:
  * standing, the whole of him, about the seat; seated, his torso, about its tag. His head looks `pitch`
  * degrees up, about its tag. A model without sequences, or a crewman with none given, is drawn whole at
- * its first frame, facing the nose. A pilot has no tints yet.
+ * its first frame, facing the nose. He wears the client info's shirt, pants and helmet colors, or
+ * where it has none, his materials' own.
  */
 static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat, const CGameClientInfo *ci,
                          ClientEntityAnimation *torsoAnimation, ClientEntityAnimation *legsAnimation, float yaw,
@@ -1042,7 +1043,11 @@ static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const P
   legs.lerp = 1.f;
   legs.backLerp = 0.f;
   legs.hasSkins = true;
-  memset(legs.tints, 0, sizeof(legs.tints));
+
+  const Color colors[] = { ci->shirt, ci->pants, ci->helmet };
+  for (size_t i = 0; i < lengthof(colors); i++) {
+    legs.tints[i] = colors[i].a ? colors[i].vec4 : Vec4_Zero();
+  }
 
   RenderEntity torso = legs, head = legs;
 
@@ -1099,22 +1104,25 @@ static void Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const P
 
 /**
  * @brief The player as the respawn menu previews them, seated in the aircraft they choose, as their
- * `skin` dresses them; and the skin they were resolved for, which they are resolved again as it
- * changes, or as the level's media do.
+ * `skin` dresses them in their colors; and the client info they were resolved from, which they are
+ * resolved again as it changes, or as the level's media do.
  */
 static CGameClientInfo previewInfo;
-static char previewSkin[MAX_QPATH];
+static char previewString[MAX_INFO_STRING_STRING];
 
 /**
  * @return The player as the respawn menu previews them.
  */
 static const CGameClientInfo *Cg_PreviewPilot(void) {
 
-  if (Str_Compare(previewSkin, cg_skin->string)) {
-    Str_Copy(previewSkin, cg_skin->string, sizeof(previewSkin));
+  const char *info = va("-1\\pilot\\%s\\%s\\%s\\%s\\-1", cg_skin->string, cg_shirt->string,
+                        cg_pants->string, cg_helmet->string);
+
+  if (Str_Compare(previewString, info)) {
+    Str_Copy(previewString, info, sizeof(previewString));
 
     memset(&previewInfo, 0, sizeof(previewInfo));
-    Cg_LoadClient(&previewInfo, va("-1\\pilot\\%s\\default\\default\\default\\-1", previewSkin));
+    Cg_LoadClient(&previewInfo, previewString);
   }
 
   return &previewInfo;
@@ -1324,7 +1332,7 @@ void Cg_ClearAircraft(void) {
 
   // and the respawn menu's pilot, whose media were the last level's
   memset(&previewInfo, 0, sizeof(previewInfo));
-  *previewSkin = '\0';
+  *previewString = '\0';
 }
 
 /**

@@ -1107,6 +1107,12 @@ gunner's ring is about his chest and his hands are at his gun. Its skins are as 
 player sounds. A client's info carries the pilot's skin, as Quetoo's does, and then the aircraft they
 fly, as `<aircraft>/<livery>`, which their wreck's keeps too.
 
+A player colours his pilot in the Pilot tab, with the `helmet`, `shirt` and `pants` settings: the
+leather helmet, the flying coat and the breeches, by the tintmaps that aces-data's
+`scripts/aces/pilot_tint.json` describes. The gloves, boots, belt and face stay as painted. His crew
+wear the pilot's default colours. In team play the team's colours override all three, as in Quetoo:
+the Entente's blue and the Central Powers' red.
+
 Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: crouching is sitting.
 
 - **The pilot** runs the sequences the server sends, as any player does. `G_ClientAnimation_Aces`
