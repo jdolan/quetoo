@@ -67,14 +67,6 @@ Cvar *cg_drawPing;
 Cvar *cg_drawPingWarn;
 Cvar *cg_drawTargetName;
 Cvar *cg_drawTime;
-#if G_WEAPONS
-Cvar *cg_drawWeapon;
-Cvar *cg_drawWeaponAlpha;
-Cvar *cg_drawWeaponBob;
-Cvar *cg_drawWeaponX;
-Cvar *cg_drawWeaponY;
-Cvar *cg_drawWeaponZ;
-#endif
 #if G_PICKUPS
 Cvar *cg_drawVitalsPulse;
 Cvar *cg_entityBob;
@@ -104,9 +96,6 @@ Cvar *cg_thirdPersonYaw;
 Cvar *cg_autoSwitch;
 #endif
 Cvar *cg_color;
-#if G_WEAPONS
-Cvar *cg_hand;
-#endif
 Cvar *cg_helmet;
 #if defined(G_HOOK)
 Cvar *cg_hookStyle;
@@ -230,14 +219,6 @@ static void Cg_Init(void) {
   cg_drawPingWarn = cgi.AddCvar("cg_drawPingWarn", "200", CVAR_ARCHIVE, "The round trip time, in milliseconds, above which the ping is drawn as lagging");
   cg_drawTargetName = cgi.AddCvar("cg_drawTargetName", "1", CVAR_ARCHIVE, "Draw the target's name");
   cg_drawTime = cgi.AddCvar("cg_drawTime", "1", CVAR_ARCHIVE, "Draw the level time on the HUD (0 off, 1 counting down to the time limit, 2 counting up)");
-#if G_WEAPONS
-  cg_drawWeapon = cgi.AddCvar("cg_drawWeapon", "1", CVAR_ARCHIVE, "Toggle drawing of the weapon model.");
-  cg_drawWeaponAlpha = cgi.AddCvar("cg_drawWeaponAlpha", "1", CVAR_ARCHIVE, "The alpha transparency for drawing the weapon model.");
-  cg_drawWeaponBob = cgi.AddCvar("cg_drawWeaponBob", "1", CVAR_ARCHIVE, "Scales the weapon model's sway with the player's velocity (0 to 2).");
-  cg_drawWeaponX = cgi.AddCvar("cg_drawWeaponX", "0", CVAR_ARCHIVE, "The x offset for drawing the weapon model.");
-  cg_drawWeaponY = cgi.AddCvar("cg_drawWeaponY", "0", CVAR_ARCHIVE, "The y offset for drawing the weapon model.");
-  cg_drawWeaponZ = cgi.AddCvar("cg_drawWeaponZ", "0", CVAR_ARCHIVE, "The z offset for drawing the weapon model.");
-#endif
 #if G_PICKUPS
   cg_drawVitalsPulse = cgi.AddCvar("cg_drawVitalsPulse", "1", CVAR_ARCHIVE, "Pulse the vitals when low");
   cg_entityBob = cgi.AddCvar("cg_entityBob", "1", CVAR_ARCHIVE, "Controls the bobbing of items");
@@ -272,9 +253,6 @@ static void Cg_Init(void) {
   cg_autoSwitch = cgi.AddCvar("autoSwitch", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The weapon auto-switch mode. 0 disables, 1 switches from Blaster only, 2 always switches, 3 switches to new weapons.");
 #endif
   cg_color = cgi.AddCvar("color", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies the effect color for your own weapon trails.");
-#if G_WEAPONS
-  cg_hand = cgi.AddCvar("hand", "1", CVAR_ARCHIVE | CVAR_USER_INFO, "Controls weapon handedness (center: 0, right: 1, left: 2).");
-#endif
   cg_helmet = cgi.AddCvar("helmet", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies your helmet color, in the hex format \"rrggbb\". \"default\" uses the skin or team's defaults.");
 #if defined(G_HOOK)
   cg_hookStyle = cgi.AddCvar("hookStyle", "pull", CVAR_USER_INFO | CVAR_ARCHIVE, "Your preferred hook style. Can be either \"pull\", \"swing_manual\", or \"swing_auto\".");

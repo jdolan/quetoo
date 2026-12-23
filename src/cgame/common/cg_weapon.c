@@ -26,6 +26,13 @@ Cvar *cg_selectWeaponAlpha;
 Cvar *cg_selectWeaponDelay;
 Cvar *cg_selectWeaponFade;
 Cvar *cg_selectWeaponInterval;
+static Cvar *cg_drawWeapon;
+static Cvar *cg_drawWeaponAlpha;
+static Cvar *cg_drawWeaponBob;
+static Cvar *cg_drawWeaponX;
+static Cvar *cg_drawWeaponY;
+static Cvar *cg_drawWeaponZ;
+static Cvar *cg_hand;
 
 /**
  * @brief Adds weapon bob due to running, walking, crouching, etc.
@@ -433,7 +440,7 @@ static void Cg_Weapon_Last_f(void) {
 }
 
 /**
- * @brief Registers the weapon bar's console commands and variables.
+ * @brief Registers the weapon bar's console commands and variables, and the view weapon's.
  */
 void Cg_InitWeapon(void) {
   cgi.AddCmd("cg_weaponNext", Cg_Weapon_Next_f, CMD_CGAME,
@@ -450,5 +457,13 @@ void Cg_InitWeapon(void) {
                      "The amount of time, in milliseconds, for the weapon bar to fade in or out.");
   cg_selectWeaponInterval = cgi.AddCvar("cg_selectWeaponInterval", "750", CVAR_ARCHIVE,
                       "The amount of time, in milliseconds, to show the weapon bar after changing weapons.");
+
+  cg_drawWeapon = cgi.AddCvar("cg_drawWeapon", "1", CVAR_ARCHIVE, "Toggle drawing of the weapon model.");
+  cg_drawWeaponAlpha = cgi.AddCvar("cg_drawWeaponAlpha", "1", CVAR_ARCHIVE, "The alpha transparency for drawing the weapon model.");
+  cg_drawWeaponBob = cgi.AddCvar("cg_drawWeaponBob", "1", CVAR_ARCHIVE, "Scales the weapon model's sway with the player's velocity (0 to 2).");
+  cg_drawWeaponX = cgi.AddCvar("cg_drawWeaponX", "0", CVAR_ARCHIVE, "The x offset for drawing the weapon model.");
+  cg_drawWeaponY = cgi.AddCvar("cg_drawWeaponY", "0", CVAR_ARCHIVE, "The y offset for drawing the weapon model.");
+  cg_drawWeaponZ = cgi.AddCvar("cg_drawWeaponZ", "0", CVAR_ARCHIVE, "The z offset for drawing the weapon model.");
+  cg_hand = cgi.AddCvar("hand", "1", CVAR_ARCHIVE | CVAR_USER_INFO, "Controls weapon handedness (center: 0, right: 1, left: 2).");
 }
 #endif

@@ -100,14 +100,6 @@ extern Cvar *cg_drawPingWarn;
 extern Cvar *cg_hud;
 extern Cvar *cg_drawTargetName;
 extern Cvar *cg_drawTime;
-#if G_WEAPONS
-extern Cvar *cg_drawWeapon;
-extern Cvar *cg_drawWeaponAlpha;
-extern Cvar *cg_drawWeaponBob;
-extern Cvar *cg_drawWeaponX;
-extern Cvar *cg_drawWeaponY;
-extern Cvar *cg_drawWeaponZ;
-#endif
 #if G_PICKUPS
 extern Cvar *cg_drawVitalsPulse;
 extern Cvar *cg_entityBob;
@@ -136,9 +128,6 @@ extern Cvar *cg_thirdPersonYaw;
 extern Cvar *cg_autoSwitch;
 #endif
 extern Cvar *cg_color;
-#if G_WEAPONS
-extern Cvar *cg_hand;
-#endif
 extern Cvar *cg_helmet;
 #if defined(G_HOOK)
 extern Cvar *cg_hookStyle;
