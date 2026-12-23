@@ -110,7 +110,20 @@ void G_ClientAnimation_Aces(GameClient *cl) {
     return;
   }
 
-  G_SetAnimation(cl, ANIM_LEGS_IDLECR, false);
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  uint32_t killed = 0;
+  for (int32_t m = 0; m < a->numMounts; m++) {
+    const int32_t seat = Pm_MountSeat(a, m);
+    if (seat != -1 && s->gunners[m].health <= 0.f) {
+      killed |= Pm_GunnerBit(a, seat);
+    }
+  }
+
+  // the legs sit, which the client game knows without being told, so they carry the gunners killed; set
+  // directly, as G_SetAnimation gives a death to the torso too
+  cl->entity->s.AIRCRAFT_GUNNERS = Pm_KilledGunners(killed);
 }
 
 /**

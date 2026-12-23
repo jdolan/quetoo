@@ -1189,6 +1189,53 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
 /**
  * @see bg_flight.h
  */
+uint32_t Pm_GunnerBit(const PMoveAircraft *a, int32_t seat) {
+
+  if (Pm_SeatMount(a, seat) == -1) {
+    return 0;
+  }
+
+  uint32_t bit = 1;
+  for (int32_t i = 1; i < seat; i++) {
+    if (Pm_SeatMount(a, i) != -1) {
+      bit <<= 1;
+    }
+  }
+
+  return bit;
+}
+
+/**
+ * @brief The sequences of `Pm_KilledGunners`, by the gunners' bits.
+ */
+static const EntityAnimation killedGunners[] = {
+  ANIM_LEGS_IDLECR, ANIM_BOTH_DEATH1, ANIM_BOTH_DEATH2, ANIM_BOTH_DEATH3,
+};
+
+/**
+ * @see bg_flight.h
+ */
+EntityAnimation Pm_KilledGunners(uint32_t killed) {
+  return killedGunners[killed & 3];
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_GunnerIsKilled(const PMoveAircraft *a, uint8_t animation2, int32_t seat) {
+
+  for (uint32_t killed = 1; killed < lengthof(killedGunners); killed++) {
+    if ((animation2 & ~ANIM_TOGGLE_BIT) == killedGunners[killed]) {
+      return killed & Pm_GunnerBit(a, seat);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @see bg_flight.h
+ */
 int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count) {
 
   const int32_t bears = Pm_GunnerNearest(a, mount, positions, count, PM_GUNNER_WATCH, 0.f);

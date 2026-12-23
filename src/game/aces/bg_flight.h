@@ -1454,6 +1454,25 @@ int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
 int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
 
 /**
+ * @return The bit that stands for the gunner at the seat among the aircraft's gunners, in the order of
+ * their seats, or 0 if the seat works no mount.
+ */
+uint32_t Pm_GunnerBit(const PMoveAircraft *a, int32_t seat);
+
+/**
+ * @return The sequence that an aircraft carries its gunners killed by, those whose `Pm_GunnerBit` is set in
+ * `killed`, in its `animation2`: `ANIM_BOTH_DEATH1` for the first, `ANIM_BOTH_DEATH2` the second and
+ * `ANIM_BOTH_DEATH3` both, and with none killed, `ANIM_LEGS_IDLECR`, its pilot's legs'. An aircraft seats
+ * two gunners at most.
+ */
+EntityAnimation Pm_KilledGunners(uint32_t killed);
+
+/**
+ * @return True if the sequence of an aircraft's `animation2` has the gunner at the seat killed.
+ */
+bool Pm_GunnerIsKilled(const PMoveAircraft *a, uint8_t animation2, int32_t seat);
+
+/**
  * @return The index of the enemy, of those at their positions in the aircraft's space, whom the gunner
  * at the mount watches, within `PM_GUNNER_WATCH`, or -1: the nearest his gun bears on, or else the
  * nearest within `PM_GUNNER_GLANCE` of its arcs of bearing, at any elevation.

@@ -1475,6 +1475,40 @@ START_TEST(loadout_clamps)
 END_TEST
 
 /**
+ * @brief A gunner killed in flight is carried as a death in the pilot's legs' sequence, each of the two
+ * gunners' on his own, and the pilot's torso sits on.
+ */
+START_TEST(gunner_killed_in_flight_dies)
+  {
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    const PMoveAircraft *a = Pm_Aircraft(gotha);
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->entity->s.model1 = MODEL_CLIENT;
+    cl->entity->s.animation1 = ANIM_TORSO_STAND1;
+    gameAircraft[0].index = gotha;
+    gameAircraft[0].gunners[0].health = gameAircraft[0].gunners[1].health = PM_GUNNER_HEALTH;
+
+    G_ClientAnimation_Aces(cl);
+    ck_assert_int_eq(cl->entity->s.AIRCRAFT_GUNNERS, ANIM_LEGS_IDLECR);
+
+    // the rear gunner is killed: his death rides in the legs, and the pilot sits on
+    gameAircraft[0].gunners[1].health = 0.f;
+    G_ClientAnimation_Aces(cl);
+    ck_assert(Pm_GunnerIsKilled(a, cl->entity->s.AIRCRAFT_GUNNERS, Pm_MountSeat(a, 1)));
+    ck_assert(!Pm_GunnerIsKilled(a, cl->entity->s.AIRCRAFT_GUNNERS, Pm_MountSeat(a, 0)));
+    ck_assert(G_IsAnimation(cl, ANIM_TORSO_STAND1));
+
+    gameAircraft[0].gunners[0].health = 0.f;
+    G_ClientAnimation_Aces(cl);
+    ck_assert(Pm_GunnerIsKilled(a, cl->entity->s.AIRCRAFT_GUNNERS, Pm_MountSeat(a, 0)));
+    ck_assert(Pm_GunnerIsKilled(a, cl->entity->s.AIRCRAFT_GUNNERS, Pm_MountSeat(a, 1)));
+
+    cl->entity->s.model1 = 0;
+  }
+END_TEST
+
+/**
  * @brief A pilot sits at ease, and keeps a wave: his head shows where he looks, so the game gives him no
  * glances of its own.
  */
@@ -1485,6 +1519,9 @@ START_TEST(pilot_sits_at_ease)
     cl->entity->s.animation1 = ANIM_TORSO_STAND1;
     cl->entity->s.animation2 = ANIM_LEGS_JUMP1;
     cl->animation1Time = 0;
+    for (int32_t m = 0; m < MAX_AIRCRAFT_MOUNTS; m++) {
+      gameAircraft[0].gunners[m].health = PM_GUNNER_HEALTH;
+    }
 
     gameLevel.time = 1000;
     G_ClientAnimation_Aces(cl);
@@ -5482,6 +5519,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, hangar_box);
   tcase_add_test(tcase, loadout_clamps);
   tcase_add_test(tcase, kill_credit_goes_to_the_most_damage);
+  tcase_add_test(tcase, gunner_killed_in_flight_dies);
   tcase_add_test(tcase, pilot_sits_at_ease);
   tcase_add_test(tcase, kill_and_assist_credit);
   tcase_add_test(tcase, kill_credit_team_and_self);
