@@ -609,14 +609,14 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
  * @see g_aces_flight.h
  */
 float Pm_GunnerSpread(float skill) {
-  return Mixf(.035f, .01f, Clampf01(skill));
+  return Mixf(.07f, .03f, Clampf01(skill));
 }
 
 /**
  * @see g_aces_flight.h
  */
 uint32_t Pm_GunnerReaction(float skill) {
-  return (uint32_t) Mixf(1500.f, 350.f, Clampf01(skill));
+  return (uint32_t) Mixf(2500.f, 900.f, Clampf01(skill));
 }
 
 /**
