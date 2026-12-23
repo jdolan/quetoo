@@ -1052,6 +1052,28 @@ static const GameClient *G_Ai_Escortee(const GameClient *cl) {
 }
 
 /**
+ * @return True if the bot may fly on the other, or go on flying on it: a bot of its team's, in the air, that
+ * flies on no one, and is not flying home. An observer about its own work flies alone, but one on a route may be
+ * escorted along it. A heavy aircraft flies on none but another heavy one.
+ */
+static bool G_Ai_MayFlyOn(const GameClient *cl, const GameClient *other) {
+
+  if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+    return false;
+  }
+
+  if (gamePilots[other->ps.client].leader || gamePilots[other->ps.client].landing) {
+    return false;
+  }
+
+  if (G_Ai_IsObserver(other) && !G_Flight(other)) {
+    return false;
+  }
+
+  return !G_Ai_IsHeavy(cl) || G_Ai_IsHeavy(other);
+}
+
+/**
  * @return The leader whose flight the bot should join, or NULL. It is the nearest teammate bot in the
  * air that leads or flies alone, has room, and flies at a speed the bot can keep. Heavy aircraft lead
  * first: a fighter joins a heavy aircraft that has fewer than the doctrine's wingmen before any other,
@@ -1071,19 +1093,11 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
   const bool escortWanted = !heavy && G_Ai_Escortee(cl) != NULL;
 
   G_ForEachClient(other, {
-    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
-      continue;
-    }
-
-    // an observer flies alone, and leads no flight about its work, nor does a bot flying home
-    if (gamePilots[other->ps.client].leader || gamePilots[other->ps.client].landing || (G_Ai_IsObserver(other) && !G_Flight(other))) {
+    if (!G_Ai_MayFlyOn(cl, other)) {
       continue;
     }
 
     const bool otherHeavy = G_Ai_IsHeavy(other);
-    if (heavy && !otherHeavy) {
-      continue;
-    }
 
     const GameClient *wingmen[G_AI_FLIGHT_SIZE];
     const int32_t count = G_Ai_Wingmen(other, wingmen);
@@ -1171,11 +1185,8 @@ static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
 
   if (p->leader) {
     const GameClient *leader = p->leader;
-    const bool kept = G_Ai_IsAirborne(leader) && !gamePilots[leader->ps.client].leader && !gamePilots[leader->ps.client].landing && G_OnSameTeam(cl, leader) &&
-      !G_Ai_IsObserver(leader) && (!G_Ai_IsHeavy(cl) || G_Ai_IsHeavy(leader)) &&
-      Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak;
-
-    if (kept) {
+    if (G_Ai_MayFlyOn(cl, leader) &&
+        Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak) {
       return;
     }
 
