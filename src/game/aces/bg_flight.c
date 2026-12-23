@@ -1096,9 +1096,8 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
 
   // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
   // plane of the horizon, to either side alike, and the elevation from it
-  const float flat = sqrtf(dir.x * dir.x + dir.y * dir.y);
-  const float bearing = Degrees(atan2f(fabsf(dir.y), dir.x));
-  const float elevation = Degrees(atan2f(dir.z, flat));
+  const float bearing = fabsf(Pm_Bearing(dir));
+  const float elevation = Pm_Elevation(dir);
 
   // to a hundredth of a degree, so that the arcs' own edges are within them
   const float e = .01f;
@@ -1106,32 +1105,44 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
 }
 
 /**
- * @see bg_flight.h
+ * @return The index of the nearest of the positions, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres of
+ * the mount's gun, that it bears on, or with a glance, whose bearing is within so many degrees of its arcs,
+ * at any elevation; or -1 if none.
  */
-int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+static int32_t Pm_GunnerNearest(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range, float glance) {
 
   if (mount < 0 || mount >= a->numMounts) {
     return -1;
   }
 
+  const PMoveMount *m = &a->mounts[mount];
+
   int32_t best = -1;
   float nearest = range;
 
   for (int32_t i = 0; i < count; i++) {
-    const Vec3 offset = Vec3_Subtract(positions[i], a->mounts[mount].gun);
+    const Vec3 offset = Vec3_Subtract(positions[i], m->gun);
     const float distance = Vec3_Length(offset);
 
     if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
       continue;
     }
 
-    if (Pm_MountBears(a, mount, offset)) {
+    const float bearing = fabsf(Pm_Bearing(offset));
+    if (glance ? bearing >= m->bearingMin - glance && bearing <= m->bearingMax + glance : Pm_MountBears(a, mount, offset)) {
       best = i;
       nearest = distance;
     }
   }
 
   return best;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+  return Pm_GunnerNearest(a, mount, positions, count, range, 0.f);
 }
 
 /**
@@ -1180,31 +1191,8 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
  */
 int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count) {
 
-  const int32_t bears = Pm_GunnerChoose(a, mount, positions, count, PM_GUNNER_WATCH);
-  if (bears != -1 || mount < 0 || mount >= a->numMounts) {
-    return bears;
-  }
-
-  const PMoveMount *m = &a->mounts[mount];
-
-  int32_t best = -1;
-  float nearest = PM_GUNNER_WATCH;
-
-  for (int32_t i = 0; i < count; i++) {
-    const Vec3 offset = Vec3_Subtract(positions[i], m->gun);
-    const float distance = Vec3_Length(offset);
-    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
-      continue;
-    }
-
-    const float bearing = fabsf(Pm_Bearing(offset));
-    if (bearing >= m->bearingMin - PM_GUNNER_GLANCE && bearing <= m->bearingMax + PM_GUNNER_GLANCE) {
-      best = i;
-      nearest = distance;
-    }
-  }
-
-  return best;
+  const int32_t bears = Pm_GunnerNearest(a, mount, positions, count, PM_GUNNER_WATCH, 0.f);
+  return bears != -1 ? bears : Pm_GunnerNearest(a, mount, positions, count, PM_GUNNER_WATCH, PM_GUNNER_GLANCE);
 }
 
 /**
@@ -1212,6 +1200,42 @@ int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positi
  */
 float Pm_Bearing(const Vec3 dir) {
   return Degrees(atan2f(dir.y, dir.x));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Elevation(const Vec3 dir) {
+  return Degrees(atan2f(dir.z, sqrtf(dir.x * dir.x + dir.y * dir.y)));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up) {
+  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, point.x), -point.y, right), point.z, up);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BodyPoint(const Vec3 origin, const Vec3 angles, const Vec3 point) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  return Vec3_Add(origin, Pm_BodyOffset(point, forward, right, up));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_BodyDir(const Vec3 angles, const Vec3 dir) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  return MakeVec3(Vec3_Dot(dir, forward), -Vec3_Dot(dir, right), Vec3_Dot(dir, up));
 }
 
 /**
@@ -1270,13 +1294,8 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle) {
     return Vec3_Zero();
   }
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-
-  const float ahead = Vec3_Dot(muzzle, forward), left = -Vec3_Dot(muzzle, right);
-
-  return MakeVec3(Degrees(atan2f(Vec3_Dot(muzzle, up), sqrtf(ahead * ahead + left * left))),
-                  Degrees(atan2f(left, ahead)), 0.f);
+  const Vec3 dir = Pm_BodyDir(angles, muzzle);
+  return MakeVec3(Pm_Elevation(dir), Pm_Bearing(dir), 0.f);
 }
 
 /**

@@ -3210,7 +3210,7 @@ static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
     gameLevel.time = Maxi(gameLevel.time, pieceEntity.nextThink);
     G_Antiaircraft_Think(a);
 
-    if (!a->burst) {
+    if (!a->burst.rounds) {
       break;
     }
   }
@@ -3224,9 +3224,31 @@ static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
  * the gun does with the burst, not of what they miss by.
  */
 static void Test_PinBurst(GameGroundGun *a) {
-  a->errorRight = a->errorUp = 0.f;
-  a->leadScale = 1.f;
+  a->burst.errorRight = a->burst.errorUp = 0.f;
+  a->burst.leadScale = 1.f;
 }
+
+/**
+ * @brief A burst's error turns its aim to the right and upward of whichever way it points, abeam as well as
+ * astern: about the aircraft's own axes, a gunner who fired abeam would have had no error but his error up.
+ */
+START_TEST(burst_errs_whichever_way_it_points)
+  {
+    const Vec3 dirs[] = {
+      MakeVec3(-1.f, 0.f, 0.f), MakeVec3(0.f, 1.f, 0.f), MakeVec3(0.f, -1.f, 0.f), MakeVec3(-.6f, .6f, .5f),
+    };
+
+    for (size_t i = 0; i < lengthof(dirs); i++) {
+      const Vec3 dir = Vec3_Normalize(dirs[i]);
+
+      const Vec3 right = G_TurnedDir(dir, .05f, 0.f), up = G_TurnedDir(dir, 0.f, .05f);
+      ck_assert_float_eq_tol(acosf(Vec3_Dot(dir, right)), .05f, .001f);
+      ck_assert_float_eq_tol(acosf(Vec3_Dot(dir, up)), .05f, .001f);
+      ck_assert_float_eq_tol(right.z, dir.z, .001f);
+      ck_assert_float_gt(up.z, dir.z);
+    }
+  }
+END_TEST
 
 /**
  * @brief A machine gun nest is a gun on the ground of its own role: its crew takes a moment to open fire on
@@ -3253,16 +3275,16 @@ START_TEST(machine_gun_nest_fires_bursts)
     // it sees the enemy, and takes a moment to open fire
     G_Antiaircraft_Think(a);
     ck_assert_ptr_eq(a->aircraft, enemy->entity);
-    ck_assert_int_eq(a->burst, 0);
+    ck_assert_int_eq(a->burst.rounds, 0);
     ck_assert_uint_gt(pieceEntity.nextThink, gameLevel.time);
 
     // its crew swing their gun onto it as they take that moment, and open fire
-    for (int32_t i = 0; i < 100 && !a->burst; i++) {
+    for (int32_t i = 0; i < 100 && !a->burst.rounds; i++) {
       gameLevel.time = pieceEntity.nextThink;
       G_Antiaircraft_Think(a);
     }
 
-    const int32_t burst = a->burst;
+    const int32_t burst = a->burst.rounds;
     ck_assert_int_ge(burst, 10);
     ck_assert_int_le(burst, 25);
     Test_PinBurst(a);
@@ -3283,7 +3305,7 @@ START_TEST(machine_gun_nest_fires_bursts)
     a->rounds = 3;
     gameLevel.time = a->restTime;
     G_Antiaircraft_Think(a);
-    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_gt(a->burst.rounds, 0);
     Test_PinBurst(a);
     ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 3);
     ck_assert_int_eq(a->rounds, 250);
@@ -3294,7 +3316,7 @@ START_TEST(machine_gun_nest_fires_bursts)
 
     gameLevel.time = a->restTime;
     G_Antiaircraft_Think(a);
-    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_gt(a->burst.rounds, 0);
     Test_PinBurst(a);
     ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 0);
   }
@@ -4223,24 +4245,24 @@ START_TEST(gunner_engages_balloons_when_free) {
   gameLevel.time = 10000;
   G_RunGunners(cl);
   ck_assert_ptr_eq(g->target, &balloonEntity);
-  ck_assert_int_eq(g->burst, 0);
+  ck_assert_int_eq(g->burst.rounds, 0);
 
   // then, turned to face it, opens fire, and follows it through his burst
-  for (int32_t i = 0; i < 2000 / QUETOO_TICK_MILLIS && !g->burst; i++) {
+  for (int32_t i = 0; i < 2000 / QUETOO_TICK_MILLIS && !g->burst.rounds; i++) {
     gameLevel.time += QUETOO_TICK_MILLIS;
     G_RunGunners(cl);
   }
-  ck_assert_int_gt(g->burst, 0);
+  ck_assert_int_gt(g->burst.rounds, 0);
 
-  gameAircraft[0].gunners[0].nextShot = gameLevel.time + 1000;
+  gameAircraft[0].gunners[0].nextFire = gameLevel.time + 1000;
   G_RunGunners(cl);
-  ck_assert_int_gt(g->burst, 0);
+  ck_assert_int_gt(g->burst.rounds, 0);
   ck_assert_ptr_eq(g->target, &balloonEntity);
 
   // until it is alight
   b->state = G_BALLOON_BURNING;
   G_RunGunners(cl);
-  ck_assert_int_eq(g->burst, 0);
+  ck_assert_int_eq(g->burst.rounds, 0);
   ck_assert_ptr_null(g->target);
 
   // his own team's he leaves be
@@ -4295,13 +4317,13 @@ START_TEST(gunner_faces_before_he_fires) {
   const GameGunner *g = &gameAircraft[0].gunners[0];
 
   gameLevel.time = 10000;
-  for (int32_t i = 0; i < 4000 / QUETOO_TICK_MILLIS && !g->burst; i++) {
+  for (int32_t i = 0; i < 4000 / QUETOO_TICK_MILLIS && !g->burst.rounds; i++) {
     gameLevel.time += QUETOO_TICK_MILLIS;
     G_RunGunners(cl);
   }
 
   // he opens fire facing it, and not before he could have turned to it
-  ck_assert_int_gt(g->burst, 0);
+  ck_assert_int_gt(g->burst.rounds, 0);
   ck_assert(Pm_GunnerIsFacing(g->yaw, face));
 
   const float turn = 1000.f * (fabsf(face) - PM_GUNNER_FACING) / PM_GUNNER_TURN;
@@ -5544,6 +5566,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_holds_fire_near_its_own);
   tcase_add_test(tcase, aaa_sees_by_the_light);
   tcase_add_test(tcase, aaa_spares_its_own);
+  tcase_add_test(tcase, burst_errs_whichever_way_it_points);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
   tcase_add_test(tcase, bomb_impact);
   tcase_add_test(tcase, artillery_obituary);

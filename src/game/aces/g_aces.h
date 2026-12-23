@@ -50,6 +50,41 @@
 #define G_NUM_STRUCTURES 3
 
 /**
+ * @brief How quickly the eye of a machine gun's crew follows their target's change of course, as a share of
+ * the difference each second; and how quickly their tracer walks off what they misjudge, each round.
+ */
+#define G_BURST_EYE 1.6f
+#define G_BURST_WALK .94f
+
+/**
+ * @brief How far past their range, as a share, a machine gun's crew follow a target that they have begun a
+ * burst at.
+ */
+#define G_BURST_FOLLOW 1.15f
+
+/**
+ * @brief A machine gun's burst, as its crew aim it: a gunner's in the air, or a nest's on the ground.
+ */
+typedef struct {
+  /**
+   * @brief The rounds left in it: 0 between bursts.
+   */
+  int32_t rounds;
+
+  /**
+   * @brief Their error in it, in radians: to the right of their aim, and above it.
+   */
+  float errorRight, errorUp;
+
+  /**
+   * @brief What they make of their target's velocity, which lags what it is, as their eye does, and by how
+   * much, as a share, they misjudge its speed in it.
+   */
+  Vec3 seen;
+  float leadScale;
+} GameBurst;
+
+/**
  * @brief A gunner at one of an aircraft's flexible guns, who is an AI: whether he lives, the drum
  * in his gun, and what he is doing. The server alone keeps him.
  */
@@ -72,23 +107,10 @@ typedef struct {
   uint32_t aimTime;
 
   /**
-   * @brief The rounds left in his burst, when he fires the next, when he may begin another, and
-   * when his drum is changed.
+   * @brief His burst, when he fires its next round, when he may begin another, and when his drum is changed.
    */
-  int32_t burst;
-  uint32_t nextShot, restTime, reloadTime;
-
-  /**
-   * @brief His error in this burst, in radians: to the right and upward of his aim.
-   */
-  float errorRight, errorUp;
-
-  /**
-   * @brief What he makes of his target's velocity, which lags what it is, as his eye does, and by
-   * how much, as a share, he misjudges its speed in this burst, which his tracer lets him walk off.
-   */
-  Vec3 seen;
-  float leadScale;
+  GameBurst burst;
+  uint32_t nextFire, restTime, reloadTime;
 
   /**
    * @brief The way he faces, in degrees left of the nose, which he turns at `PM_GUNNER_TURN`, and
@@ -794,21 +816,12 @@ typedef struct {
   uint32_t coverTime;
 
   /**
-   * @brief For a machine gun: the rounds left in its burst and in its belt; when its crew opens fire on an
-   * aircraft that they have just seen, and when they have rested between bursts, or loaded a belt; and
-   * their error in this burst, to the right of their aim and above it, in radians, which its tracer lets
-   * them walk onto the aircraft.
+   * @brief For a machine gun: its crew's burst, and the rounds left in its belt; when they open fire on an
+   * aircraft that they have just seen; and when they have rested between bursts, or loaded a belt.
    */
-  int32_t burst, rounds;
+  GameBurst burst;
+  int32_t rounds;
   uint32_t aimTime, restTime;
-  float errorRight, errorUp;
-
-  /**
-   * @brief For a machine gun: what its crew make of the aircraft's velocity, which lags what it is, as their eye
-   * does, and by how much, as a share, they misjudge its speed in this burst, which the tracer lets them walk off.
-   */
-  Vec3 seen;
-  float leadScale;
 
   /**
    * @brief For a machine gun: how its mount is laid. Its barrel's bearing is its entity's yaw, and these are
@@ -1115,6 +1128,39 @@ void G_LocateDamage_Aces(GameDamage *dmg);
  * player's a middling one. They fire only in the air.
  */
 void G_RunGunners(GameClient *cl);
+
+/**
+ * @return The direction, turned to its right and upward by so many radians, which are few.
+ */
+Vec3 G_TurnedDir(const Vec3 dir, float right, float up);
+
+/**
+ * @brief Begins a burst of so many rounds, by a crew of the skill, from 0 to 1, that sets their error in it.
+ */
+void G_Burst_Begin(GameBurst *burst, int32_t rounds, float skill);
+
+/**
+ * @brief The crew watch their target fly at the velocity for so many seconds, which their eye lags.
+ */
+void G_Burst_Watch(GameBurst *burst, const Vec3 velocity, float seconds);
+
+/**
+ * @return The direction, from the muzzle, moving at the velocity, that the crew lead their target in, by the
+ * course they see it fly and the speed they judge it at, before their error.
+ */
+Vec3 G_Burst_Lead(const GameBurst *burst, const Vec3 muzzle, const Vec3 velocity, const Vec3 target);
+
+/**
+ * @brief A round of the burst is fired: its tracer shows the crew how they misjudged the target's speed, and
+ * they walk their fire onto it.
+ */
+void G_Burst_Fired(GameBurst *burst);
+
+/**
+ * @return True if an aircraft of the team's, but the shooter's own, is in the line of fire from the muzzle,
+ * within the range: near enough to the line that a bullet may strike it, with a crew's error.
+ */
+bool G_FriendInLine(const GameTeam *team, const GameClient *shooter, const Vec3 muzzle, const Vec3 dir, float range);
 
 /**
  * @return A bullet, fired from the muzzle at the velocity by its owner, which it credits with what it

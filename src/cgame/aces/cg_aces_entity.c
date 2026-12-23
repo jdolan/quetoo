@@ -367,12 +367,7 @@ Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
     angles = Cg_OwnAttitude();
   }
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-
-  Vec3 p = Vec3_Fmaf(origin, point.x, forward);
-  p = Vec3_Fmaf(p, -point.y, right);
-  return Vec3_Fmaf(p, point.z, up);
+  return Pm_BodyPoint(origin, angles, point);
 }
 
 /**
