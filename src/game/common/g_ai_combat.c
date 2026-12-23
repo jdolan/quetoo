@@ -405,12 +405,10 @@ uint32_t G_Ai_Target(GameClient *cl, PMoveCmd *cmd) {
     return 1;
   }
 
-#if !defined(G_ACES)
   if (g_aiNoTarget->integer) {
     G_Ai_ClearGoal(&cl->ai->combatTarget);
     return 1;
   }
-#endif
 
   if (cl->ai->combatTarget.type == AI_GOAL_ENTITY) {
 

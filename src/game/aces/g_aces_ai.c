@@ -3319,6 +3319,11 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->target = G_Ai_ChooseTarget(cl, p);
   }
 
+  // g_aiNoTarget leaves it nothing to fight, as it does a bot on foot
+  if (g_aiNoTarget->integer) {
+    p->target = NULL;
+  }
+
   // a strike that it has given up, for another target or for none, is over
   const GameGroundGun *piece = G_Ai_StrikePiece(cl, p->target);
   if (!piece) {

@@ -262,6 +262,9 @@ Cvar *g_friendlyFire = &friendlyFire;
 static Cvar cheats = { .name = "g_cheats" };
 Cvar *g_cheats = &cheats;
 
+static Cvar aiNoTarget = { .name = "g_aiNoTarget" };
+Cvar *g_aiNoTarget = &aiNoTarget;
+
 /**
  * @brief The common game's user info hooks, which aces installs its own over, and which do nothing.
  */
