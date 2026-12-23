@@ -41,16 +41,17 @@ static bool installed;
 void G_Module_Init(void) {
 
   // the first two teams are the war's, each from its own end of a map: the Entente in blue, and the
-  // Central Powers in red, whatever the teams are called elsewhere
+  // Central Powers in red, whatever the teams are called elsewhere. A pilot wears no team colours
+  // (G_TEAM_COLORS), but the shirt is the team's colour on the scoreboard, sent by G_SetTeamNames
   GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
 
   Str_Copy(entente->name, "Entente", sizeof(entente->name));
   entente->color = TEAM_COLOR_BLUE;
-  entente->shirt = entente->pants = entente->helmet = Color4f(0.f, 0.f, 1.f, 1.f);
+  entente->shirt = Color4f(0.f, 0.f, 1.f, 1.f);
 
   Str_Copy(central->name, "Central Powers", sizeof(central->name));
   central->color = TEAM_COLOR_RED;
-  central->shirt = central->pants = central->helmet = Color4f(1.f, 0.f, 0.f, 1.f);
+  central->shirt = Color4f(1.f, 0.f, 0.f, 1.f);
 
   G_InitLevelSettings();
 
