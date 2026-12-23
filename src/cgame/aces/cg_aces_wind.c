@@ -722,10 +722,11 @@ void Cg_UpdateWakes(void) {
   wakesTime = time;
   wakesDirty = false;
 
-  // those that have faded away
+  // those that have faded away, and those that are yet to come, which a demo's seek back leaves
   int32_t kept = 0;
   for (int32_t i = 0; i < numClosedWakes; i++) {
-    if ((int32_t) (time - closedWakes[i].t1) <= (int32_t) PM_WAKE_LIFE) {
+    const int32_t age = (int32_t) (time - closedWakes[i].t1);
+    if (age <= (int32_t) PM_WAKE_LIFE && age > -250) {
       closedWakes[kept++] = closedWakes[i];
     }
   }
