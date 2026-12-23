@@ -26,9 +26,9 @@ except ImportError:
 try:
   import numpy as np
   import scipy  # noqa: F401
-  from terrainfu import front, ground, mask
+  from terrainfu import front, ground, mask, teams
 except ImportError:
-  front = ground = mask = None
+  front = ground = mask = teams = None
 
 try:
   import skimage  # noqa: F401
@@ -1575,6 +1575,75 @@ class MaskTest(unittest.TestCase):
       self.assertEqual((image.mode, image.size), ("RGB", (16, 16)))
       self.assertEqual(image.getextrema(), ((255, 255),) * 3)
       self.assertEqual(terrainfu.main(["mask", str(Path(d) / "missing.png"), out]), 1)
+
+
+@unittest.skipUnless(teams, "terrainfu teams needs numpy and scipy")
+class TeamsTest(unittest.TestCase):
+  SIZE = 1000.0
+  WEST, EAST = (1, "West field", -400.0, 0.0), (2, "East field", 400.0, 0.0)
+
+  @staticmethod
+  def front(bend=0.0):
+    """A band 10% of the map across, down its middle, which bends by a share of the map."""
+    y, x = np.mgrid[0:200, 0:200] / 199.0
+    return (np.abs(x - 0.5 - bend * np.sin(y * 2.0 * np.pi)) < 0.05).astype(np.float64)
+
+  def test_each_side_is_the_team_whose_aerodrome_stands_there(self):
+    grid = teams.teams(self.front(), self.SIZE, [self.WEST, self.EAST], 100)
+    self.assertEqual((grid.shape, grid.dtype), ((100, 100), np.uint8))
+    self.assertEqual([grid[50, 5], grid[50, 50], grid[50, 95]], [1, 0, 2])
+    self.assertEqual(set(np.unique(grid)), {0, 1, 2})
+    other = teams.teams(self.front(), self.SIZE, [(2, *self.WEST[1:]), (1, *self.EAST[1:])], 100)
+    self.assertEqual([other[50, 5], other[50, 95]], [2, 1])
+
+  def test_the_first_row_is_the_north(self):
+    # a front from west to east, a quarter of the way down: the narrow part is to the north
+    band = np.zeros((200, 200))
+    band[45:55] = 1.0
+    grid = teams.teams(band, self.SIZE, [(1, "North", 0.0, 450.0), (2, "South", 0.0, -400.0)], 100)
+    self.assertEqual([grid[0, 50], grid[25, 50], grid[99, 50]], [1, 0, 2])
+
+  def test_a_front_that_bends_far_keeps_its_sides(self):
+    # so far that some of the west lies east of some of the east
+    grid = teams.teams(self.front(0.3), self.SIZE, [self.WEST, self.EAST], 100)
+    self.assertEqual([grid[25, 60], grid[75, 40]], [1, 2])
+    # and no square of one team's touches one of the other's
+    for a, b in ((grid[1:], grid[:-1]), (grid[:, 1:], grid[:, :-1])):
+      self.assertFalse(((a != b) & (a > 0) & (b > 0)).any())
+
+  def test_no_side_is_guessed(self):
+    broken = self.front()
+    broken[90:110] = 0.0
+    whole = self.front()
+    crossed = whole.copy()
+    crossed[95:105] = 1.0
+    fields = [self.WEST, self.EAST]
+    for front_mask, held, what in ((broken, fields, "1 parts"), (crossed, fields, "4 parts"),
+                                   (whole, [self.WEST], "no team"),
+                                   (whole, [self.WEST, (2, "Lost", -300.0, 100.0), self.EAST], "both teams"),
+                                   (whole, [self.WEST, (1, "Far", 400.0, 0.0)], "both sides"),
+                                   (whole, [*fields, (1, "Off", 900.0, 0.0)], "outside the map")):
+      with self.subTest(what), self.assertRaisesRegex(teams.TeamsError, what):
+        teams.teams(front_mask, self.SIZE, held, 100)
+
+  def test_a_start_over_no_mans_land_says_nothing(self):
+    fields = [self.WEST, self.EAST, (2, "Air start", 0.0, 0.0)]
+    np.testing.assert_array_equal(teams.teams(self.front(), self.SIZE, fields, 100),
+                                  teams.teams(self.front(), self.SIZE, fields[:2], 100))
+
+  @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_main_writes_a_byte_to_a_square(self):
+    with tempfile.TemporaryDirectory() as d:
+      mask_path, scenario, out = (str(Path(d) / n) for n in ("front.png", "a.ent", "teams.dat"))
+      Image.fromarray((self.front() * 255).astype(np.uint8), "L").save(mask_path)
+      Path(scenario).write_text("".join('{\n\t"classname" "func_aerodrome_team%d"\n\t"name" "%s"\n\t"origin" "%g %g 10"\n}\n' % f
+                                        for f in (self.WEST, self.EAST)))
+      args = ["teams", mask_path, out, "--size", "1000", "--scenario", scenario]
+      self.assertEqual(terrainfu.main(args), 0)
+      data = Path(out).read_bytes()
+      self.assertEqual(len(data), 512 * 512)
+      self.assertEqual((data[256 * 512], data[256 * 512 + 256], data[256 * 512 + 511]), (1, 0, 2))
+      self.assertEqual(terrainfu.main([*args, "--picture", str(Path(d) / "p.png")]), 1, "a picture needs a chart")
 
 
 @unittest.skipUnless(chart, "terrainfu chart needs numpy, scipy, scikit-image and Pillow")

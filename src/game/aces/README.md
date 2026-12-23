@@ -989,6 +989,7 @@ A map's files are kept by kind, each kind in a directory of the map's name, as `
 | `charts/<map>/chart.jpg` | the chart, which the chart and the spawn menu draw over `chart_bounds` |
 | `charts/<map>/terrain.png` | the terrain map: roads (red), woods (green) and rivers (blue). The trees grow in its green |
 | `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
+| `charts/<map>/teams.dat` | whose ground each place is on: 512 by 512 bytes over `chart_bounds`, rows from the north, `0` in no man's land, `1` and `2` on team 1's and team 2's |
 | `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
 | `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |
 | `docs/maps-<map>.txt` | the map's credits, which quemap writes |

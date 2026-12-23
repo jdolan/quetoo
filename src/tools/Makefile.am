@@ -32,6 +32,7 @@ EXTRA_DIST = \
 	terrainfu/roadmap.py \
 	terrainfu/roads.py \
 	terrainfu/streets.py \
+	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
 	terrainfu/water.py \
 	terrainfu/xcf.py \
