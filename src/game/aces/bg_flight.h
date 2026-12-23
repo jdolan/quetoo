@@ -518,6 +518,12 @@ typedef struct {
    * as he holds it level, in metres, in the gunner's axes: forward, left and up.
    */
   Vec3 tip, pivot;
+
+  /**
+   * @brief How the drawn gun hangs when its gunner lets it go, killed: the elevation it droops to, and how
+   * far it swings on its pivot, in degrees left of the way he faced, clear of him and his airframe.
+   */
+  float hangElevation, hangSwing;
 } PMoveMount;
 
 /**

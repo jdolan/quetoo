@@ -1080,8 +1080,10 @@ model's directory, has it drawn in its gunner's hands, and it turns with him, as
 which does not tip with it. Both models are in his axes, forward, left and up, at 64 units to the metre,
 from where he holds the trigger, 0.15 m ahead of the seat and 0.58 m above it
 (`PM_GUNNER_GRIP`). `"tip"` is the drawn muzzle, which tracers are drawn from, and `"pivot"` the point
-the gun tips about, both in metres from the same place. aces-data's `scripts/aces/acweapon.py` lifts
-a gun and its post out of an airframe.
+the gun tips about, both in metres from the same place. `"hang": [elevation, swing]` is how it hangs
+once he is killed, in degrees: the elevation it droops to, and how far it swings to the left of where he
+faced. aces-data's `scripts/aces/acweapon.py` lifts a gun and its post out of an airframe, or borrows
+another's for a mount whose airframe models none.
 
 Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
 `"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and

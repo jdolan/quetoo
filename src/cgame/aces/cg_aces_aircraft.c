@@ -895,11 +895,8 @@ static float mountElevation[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 #define CG_CREW_STEP 10.f
 
 /**
- * @brief How far down a gun droops on its post as its gunner lets it go, and how far it swings aside,
- * its stock clear of where he falls, both in degrees; and how fast it goes there, in degrees a second.
+ * @brief How fast a gun that its gunner lets go falls to where it hangs, in degrees a second.
  */
-#define CG_GUN_DROOP -20.f
-#define CG_GUN_SWING 70.f
 #define CG_GUN_FALL 90.f
 
 /**
@@ -1043,8 +1040,11 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
 
     // dead, he lets his gun go, and it falls on its post
     const float seconds = Cg_CrewmanTurn(c, c->pitch, 0.f);
-    c->elevation += Clampf(CG_GUN_DROOP - c->elevation, -CG_GUN_FALL * seconds, CG_GUN_FALL * seconds);
-    c->swing += Clampf(CG_GUN_SWING - c->swing, -CG_GUN_FALL * seconds, CG_GUN_FALL * seconds);
+    if (armed) {
+      const float fall = CG_GUN_FALL * seconds;
+      c->elevation += Clampf(a->mounts[mount].hangElevation - c->elevation, -fall, fall);
+      c->swing += Clampf(a->mounts[mount].hangSwing - c->swing, -fall, fall);
+    }
     return;
   }
 
