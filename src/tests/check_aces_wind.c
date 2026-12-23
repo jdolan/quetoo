@@ -450,7 +450,7 @@ START_TEST(check_Aces_WakeShape) {
 
   Test_Report("wake on axis %.2f, 2 m off %.2f, 30 m off %.2f m/s aft, 200 m ahead %.2f\n", -on.x, -off.x, -far.x, -ahead.x);
 
-  ck_assert_float_lt(on.x, -3.f);
+  ck_assert_float_lt(on.x, -2.f);
   ck_assert_float_lt(off.x, 0.f);
   ck_assert_float_gt(off.x, on.x);
   ck_assert_float_lt(Vec3_Length(far), .01f);
@@ -645,11 +645,12 @@ static int32_t Test_LeaderWakes(PMoveWake *wakes, const Vec3 origin, float speed
  * the aircraft numbered `owner` and so `follower`, and returns the most that its velocity and its attitude
  * differ from where they would be in calm air.
  */
-static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float gap, float *speedDiff, float *angleDiff, bool *crashed) {
+static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float gap, float lateral, float *speedDiff, float *angleDiff, float *rollDiff, bool *crashed) {
 
   const float speed = .8f * Pm_Aircraft(index)->maxSpeed;
 
   Vec3 velocities[6 * 1000 / TEST_MSEC + 1], angles[6 * 1000 / TEST_MSEC + 1];
+  float rolls[6 * 1000 / TEST_MSEC + 1];
 
   for (int32_t run = 0; run < 2; run++) {
 
@@ -659,7 +660,8 @@ static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float ga
     t.pm.bounds = t.aircraft->bounds;
 
     // where it was three seconds before the follower began, so that its wake lies ahead of it
-    const Vec3 leader = Vec3_Fmaf(t.pm.s.origin, gap - 3.f * speed, MakeVec3(1.f, 0.f, 0.f));
+    Vec3 leader = Vec3_Fmaf(t.pm.s.origin, gap - 3.f * speed, MakeVec3(1.f, 0.f, 0.f));
+    leader.y += lateral;
     Pm_SetWindOwner(follower);
 
     for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
@@ -679,11 +681,13 @@ static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float ga
 
       if (run) {
         *speedDiff = Maxf(*speedDiff, Vec3_Distance(t.pm.s.velocity, velocities[j]));
+        *rollDiff = Maxf(*rollDiff, Degrees(fabsf(t.pm.s.angularVelocity.z - rolls[j])));
         const Vec3 d = Vec3_Subtract(t.pm.s.viewAngles, angles[j]);
         *angleDiff = Maxf(*angleDiff, Maxf(fabsf(ClampEuler(d.x + 180.f) - 180.f), Maxf(fabsf(ClampEuler(d.y + 180.f) - 180.f), fabsf(ClampEuler(d.z + 180.f) - 180.f))));
       } else {
         velocities[j] = t.pm.s.velocity;
         angles[j] = t.pm.s.viewAngles;
+        rolls[j] = t.pm.s.angularVelocity.z;
       }
     }
   }
@@ -704,19 +708,22 @@ START_TEST(check_Aces_WakeFelt) {
     const int32_t index = Pm_AircraftIndex(*name);
 
     for (float gap = 15.f; gap <= 60.f; gap *= 2.f) {
-      float speed = 0.f, angle = 0.f;
+      float speed = 0.f, angle = 0.f, roll = 0.f, offSpeed = 0.f, offAngle = 0.f, offRoll = 0.f;
       bool crashed = false;
-      Test_Follow(index, 3, 4, gap, &speed, &angle, &crashed);
+      Test_Follow(index, 3, 4, gap, 0.f, &speed, &angle, &roll, &crashed);
 
-      float ownSpeed = 0.f, ownAngle = 0.f;
-      Test_Follow(index, 3, 3, gap, &ownSpeed, &ownAngle, &crashed);
+      // a wingman holds his station a little to the side, with the wake under one wing
+      Test_Follow(index, 3, 4, gap, 4.f, &offSpeed, &offAngle, &offRoll, &crashed);
 
-      Test_Report("%s, %.0f m behind a leader: shaken by %.1f m/s and %.1f degrees; by its own wake, %.1f m/s and %.1f degrees\n",
-             *name, gap, speed, angle, ownSpeed, ownAngle);
+      float ownSpeed = 0.f, ownAngle = 0.f, ownRoll = 0.f;
+      Test_Follow(index, 3, 3, gap, 0.f, &ownSpeed, &ownAngle, &ownRoll, &crashed);
+
+      Test_Report("%s, %.0f m behind a leader: shaken by %.1f m/s and %.1f degrees, rolled %.0f degrees/s; 4 m to the side %.1f m/s, %.1f degrees, %.0f degrees/s; by its own wake, %.1f m/s\n",
+             *name, gap, speed, angle, roll, offSpeed, offAngle, offRoll, ownSpeed);
 
       ck_assert(!crashed);
       ck_assert_float_lt(ownSpeed, .001f);
-      ck_assert_float_lt(angle, 25.f);
+      ck_assert_float_lt(Maxf(angle, offAngle), 25.f);
 
       if (gap < 40.f) {
         ck_assert_float_gt(speed, .5f);

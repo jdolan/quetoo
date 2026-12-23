@@ -949,7 +949,7 @@ void Pm_SetWindOwner(int32_t owner) {
  * about it, and the growth of its width, as a fraction of its disc's radius, each second.
  */
 #define PM_WAKE_TAU 1.5f
-#define PM_WAKE_SPREAD .5f
+#define PM_WAKE_SPREAD 1.f
 
 /**
  * @brief How fast, in metres per second, the air of a wake sinks at its peak, as the air does that an aircraft has
@@ -961,6 +961,11 @@ void Pm_SetWindOwner(int32_t owner) {
  * @brief The wakes of how many aircraft at once a point feels: the strongest are kept.
  */
 #define PM_WAKE_OWNERS 8
+
+/**
+ * @brief How many widths of a wake, from its axis, the air that it turns reaches.
+ */
+#define PM_WAKE_REACH 6.f
 
 /**
  * @brief The strongest speed, in metres per second, that the wakes of all aircraft add to the air at a point.
@@ -1062,17 +1067,21 @@ static float Pm_WakeBlows(const PMoveWake *w, const Vec3 point, uint32_t time, V
     }
   }
 
-  // a Gaussian in how far it is from the axis, a few widths wide
+  // the air along the axis is a Gaussian in how far it is from it, and about it a vortex, as air that is
+  // turned is: rigid within the width, and falling away as the distance beyond it, until it is a long way off
   const float r2 = best / (at.radius * at.radius);
-  if (r2 > 9.f) {
+  if (r2 > PM_WAKE_REACH * PM_WAKE_REACH) {
     return 0.f;
   }
 
   const float gauss = expf(-r2);
+  const float r = sqrtf(best);
+  const float vortex = r2 > .0001f ? at.radius * at.radius / r * (1.f - gauss) : r;
+  const float envelope = 1.f - sqrtf(r2) / PM_WAKE_REACH;
 
   // aft along the axis; about it, as the propeller turns it; and down
   Vec3 v = Vec3_Scale(at.axis, -at.speed * gauss);
-  v = Vec3_Fmaf(v, at.swirl * gauss, Vec3_Cross(at.axis, offset));
+  v = Vec3_Fmaf(v, at.swirl * vortex * envelope * envelope / Maxf(r, .0001f), Vec3_Cross(at.axis, offset));
   v.z -= at.sink * gauss * Clampf01(at.speed / 4.f);
 
   *velocity = v;
@@ -1106,7 +1115,7 @@ Vec3 Pm_WakeAt(const Vec3 point) {
     }
 
     // out of reach: its path, as far aft as it ever carries, and its widest
-    const float reach = Vec3_Distance(w->start, w->end) * .5f + w->speed * PM_WAKE_TAU + 3.f * w->radius * (1.f + PM_WAKE_SPREAD * PM_WAKE_LIFE * .001f)
+    const float reach = Vec3_Distance(w->start, w->end) * .5f + w->speed * PM_WAKE_TAU + PM_WAKE_REACH * w->radius * (1.f + PM_WAKE_SPREAD * PM_WAKE_LIFE * .001f)
         + wind.speed * PM_WAKE_LIFE * .001f;
     if (Vec3_Distance(Vec3_Mix(w->start, w->end, .5f), point) > reach) {
       continue;

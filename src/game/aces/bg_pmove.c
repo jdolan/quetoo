@@ -268,6 +268,12 @@ static bool rolledOn;
  * before its stall, and the distance, in metres, over which its shaking goes through a cycle.
  */
 #define PM_BUFFET 1.2f
+
+/**
+ * @brief The roll rate, in radians per second, for each metre per second by which the air under one wingtip
+ * rises faster than under the other, over each metre of the span between them.
+ */
+#define PM_WAKE_ROLL 1.f
 #define PM_BUFFET_WAVELENGTH 9.f
 
 /**
@@ -1753,7 +1759,18 @@ static void Pm_FlightStep(void) {
     yawAccel -= lostSide * PM_BREAK_YAW * yawMax * Maxf(airflow, PM_BREAK_AIRFLOW);
   }
 
-  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll;
+  // a wake that blows up under one wing and down under the other rolls it, as the wings meet it at their tips: the
+  // wing it lifts is the wing that rises, at the rate that the air's difference across the span would turn it
+  float wakeRoll = 0.f;
+  if (Pm_NumWakes()) {
+    const float half = .5f * Pm_Wingspan(a);
+    const Vec3 starboard = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, half, right));
+    const Vec3 port = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, -half, right));
+
+    wakeRoll = -PM_WAKE_ROLL * airflow * Vec3_Dot(Vec3_Subtract(starboard, port), up) / (2.f * half);
+  }
+
+  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll + wakeRoll;
   float rollAccel = 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * damped * (rollTarget - omega.z);
 
   // the wing buffets through the band before the stall, and drops toward the side that stalls the
