@@ -174,8 +174,33 @@ START_TEST(check_Aces_FlownControls) {
 } END_TEST
 
 /**
+ * @brief Asserts that every vertex of an aircraft's model has its grey, the ambient occlusion that
+ * aces-data's acocclusion.py bakes into it, and that whatever writes the model again drops.
+ */
+static void Test_Occlusion(const char *path) {
+
+  void *buffer;
+  ck_assert_msg(Fs_Load(path, &buffer) > 0, "%s", path);
+
+  int32_t numBare = 0;
+  for (const char *line = buffer; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+    if (line[0] == 'v' && line[1] == ' ') {
+      int32_t numValues = 0;
+      for (const char *c = line + 1; *c && *c != '\n'; c++) {
+        numValues += c[0] == ' ' && c[1] != ' ';
+      }
+      numBare += numValues < 6;
+    }
+  }
+  Fs_Free(buffer);
+
+  ck_assert_msg(numBare == 0, "%s has %d vertexes with no ambient occlusion: bake it", path, numBare);
+}
+
+/**
  * @brief Each aircraft's parts, in its model's aircraft.json, read; each has its three structures, and
- * every model in them is there, where the models are present. Where they are not, which is in CI,
+ * every model in them is there, and all but the propellers' blades are baked with their ambient
+ * occlusion, where the models are present. Where they are not, which is in CI,
  * which fetches only the aircraft.json files, the checks of the models are skipped, and the test
  * says so.
  */
@@ -209,6 +234,18 @@ START_TEST(check_Aces_PartsData) {
     const bool models = Fs_Exists(va("models/aircraft/%s/%s.obj", name, name));
     numSkipped += !models;
 
+    if (models) {
+      Test_Occlusion(va("models/aircraft/%s/%s.obj", name, name));
+    }
+
+    // what spins with each propeller but its blades, which are not baked
+    for (int32_t j = 0; j < Pm_Aircraft(i)->numPropellers && models; j++) {
+      const char *hub = va("models/aircraft/%s/%s-hub.obj", name, Pm_Aircraft(i)->propellers[j].model);
+      if (Fs_Exists(hub)) {
+        Test_Occlusion(hub);
+      }
+    }
+
     // the guns its gunners hold, and their posts
     for (int32_t j = 0; j < Pm_Aircraft(i)->numMounts && models; j++) {
       const PMoveMount *m = &Pm_Aircraft(i)->mounts[j];
@@ -216,7 +253,7 @@ START_TEST(check_Aces_PartsData) {
       for (size_t k = 0; k < lengthof(held); k++) {
         if (*held[k]) {
           const char *model = va("models/aircraft/%s/%s", name, held[k]);
-          ck_assert_msg(Fs_Exists(model), "%s", model);
+          Test_Occlusion(model);
         }
       }
     }
@@ -232,7 +269,7 @@ START_TEST(check_Aces_PartsData) {
 
       if (*part->model && models) {
         const char *model = va("models/aircraft/%s/%s", name, part->model);
-        ck_assert_msg(Fs_Exists(model), "%s", model);
+        Test_Occlusion(model);
       }
 
       ck_assert_int_lt(part->parent, j);
