@@ -180,6 +180,13 @@ typedef enum {
 #define AIRCRAFT_MIXTURE termination.z
 
 /**
+ * @brief The field of `EntityState` that an aircraft carries which of its gunners are killed in, as
+ * `Pm_KilledGunners` encodes them, by which the client game has them die. Its pilot's legs, whose
+ * sequence the field is, sit in flight, and the client game knows it without being told.
+ */
+#define AIRCRAFT_GUNNERS animation2
+
+/**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
  * which the client game scales its model.
  */

@@ -520,6 +520,30 @@ START_TEST(check_Aces_Look) {
 } END_TEST
 
 /**
+ * @brief Every aircraft seats two gunners at most, each of whom its `animation2` can carry killed alone or
+ * with the other.
+ */
+START_TEST(check_Aces_GunnersKilled) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    uint32_t all = 0;
+    for (int32_t seat = 0; seat < a->numSeats; seat++) {
+      all |= Pm_GunnerBit(a, seat);
+    }
+    ck_assert_uint_le(all, 3);
+
+    for (uint32_t killed = 0; killed <= all; killed++) {
+      for (int32_t seat = 0; seat < a->numSeats; seat++) {
+        const uint8_t animation2 = Pm_KilledGunners(killed) | ANIM_TOGGLE_BIT;
+        ck_assert(Pm_GunnerIsKilled(a, animation2, seat) == !!(killed & Pm_GunnerBit(a, seat)));
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @brief The greatest range of each artillery piece, at its full charge and its greatest elevation, is
  * the real piece's, as its drag was found to make it: the 18-pounder's 5,966 m at 16 degrees, the
  * 4.5-inch howitzer's 6,200 m and the 6-inch's 8,700 m, each within 45 degrees.
@@ -889,6 +913,7 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_GunnerChoose);
   tcase_add_test(tcase, check_Aces_GunnerWatch);
   tcase_add_test(tcase, check_Aces_Look);
+  tcase_add_test(tcase, check_Aces_GunnersKilled);
   tcase_add_test(tcase, check_Aces_ArtilleryRange);
   tcase_add_test(tcase, check_Aces_ArtilleryFiringData);
   tcase_add_test(tcase, check_Aces_FlakAim);

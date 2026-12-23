@@ -965,8 +965,8 @@ static float Cg_CrewmanTurn(CGameCrewman *c, float look, float rate) {
 }
 
 /**
- * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
- * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
+ * @brief Chooses the sequences of the crewman at the seat: dead, in a wreck or killed in flight, slumped
+ * in his seat, or fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
  * stepping about if he stands, and looks up or down, to face the way his gun fires as it fires; else
  * the enemy he watches (`Pm_GunnerWatch`), of those at their positions in the aircraft's space; else the
  * way it last fired, a while; and else the nose. He turns as the server turns him, which he must to
@@ -1218,10 +1218,12 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, C
         if (wreck) {
           Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f, 0.f, 0.f);
         } else if (ent) {
-          // the pilot's sequences are the server's, as any player's, but they look where they look
+          // the pilot's torso runs the server's sequences, as any player's, but they look where they look, and
+          // their legs sit, for `AIRCRAFT_GUNNERS`, their legs' field, carries their gunners killed
           Cg_AnimatePilot(c, ent);
+          Cg_SetCrewAnimation(&c->legs, ANIM_LEGS_IDLECR, phase);
           const float head = Clampf(c->yaw, -CG_PILOT_HEAD, CG_PILOT_HEAD);
-          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, c->yaw - head, head,
+          Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &c->legs, c->yaw - head, head,
                        c->pitch);
         } else {
           Cg_SetCrewAnimation(&c->torso, ANIM_TORSO_STAND1, phase);
@@ -1230,10 +1232,12 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, C
         }
       }
     } else {
-      Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], mountElevation[number],
-                        enemies, numEnemies, phase);
+      // killed in flight, he dies as Quetoo's players do, facing as he did
+      const bool killed = ent && !wreck && Pm_GunnerIsKilled(a, ent->current.AIRCRAFT_GUNNERS, i);
+      Cg_AnimateCrewman(c, a, i, wreck || killed, ent ? mountFired[number] : NULL, mountBearing[number],
+                        mountElevation[number], enemies, numEnemies, phase);
       Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw, 0.f,
-                   wreck ? 0.f : c->pitch);
+                   wreck || killed ? 0.f : c->pitch);
     }
   }
 }

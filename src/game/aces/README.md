@@ -1144,7 +1144,9 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
   breathe in step.
 - **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or
   `BOTH_DEATH2`, which the server sets on the wreck), and so does each of his crew, a standing gunner
-  falling into his seat (`BOTH_DEATH3`).
+  falling into his seat (`BOTH_DEATH3`). A gunner killed in flight dies the same way, while the pilot
+  flies on. The aircraft's `animation2` (`AIRCRAFT_GUNNERS`) carries which gunners are killed, since
+  the pilot's legs, whose sequence it is, sit in flight (`Pm_KilledGunners`).
 
 The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
 each level spawns, leaves out any aircraft whose files do not load, and publishes it in

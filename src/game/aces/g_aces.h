@@ -1791,7 +1791,8 @@ void G_ClientWorldAngles_Aces(GameClient *cl);
 /**
  * @brief A pilot sits (`ANIM_LEGS_IDLECR`), at ease at the controls (`ANIM_TORSO_STAND1`), as the
  * respawn sets him; he waves when told to (`wave`), and his guns shake him as they fire. His head turns
- * where he looks, as the client game turns it. His wreck's pilot slumps dead (`G_ClientLeaveBody_Aces`).
+ * where he looks, as the client game turns it. His `animation2`, his legs', says which of his gunners are
+ * killed (`Pm_KilledGunners`), whom the client game has die. His wreck's pilot slumps dead (`G_ClientLeaveBody_Aces`).
  */
 void G_ClientAnimation_Aces(GameClient *cl);
 
