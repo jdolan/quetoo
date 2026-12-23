@@ -1385,6 +1385,12 @@ typedef struct {
    * @brief The diffusemap texture coordinate.
    */
   Vec2 diffusemap;
+
+  /**
+   * @brief The share of the ambient light that the model itself keeps from the vertex, as it was baked:
+   * 0 in the open, as every vertex of a model with no bake is, to 1 where none reaches.
+   */
+  float occlusion;
 } RenderMeshVertex;
 
 /**

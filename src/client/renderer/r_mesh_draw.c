@@ -240,8 +240,9 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
       { .location = 6, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, normal) },
       { .location = 7, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, tangent) },
       { .location = 8, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, bitangent) },
+      { .location = 12, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, .offset = offsetof(RenderMeshVertex, occlusion) },
     },
-    .num_vertex_attributes = 9,
+    .num_vertex_attributes = 10,
   };
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
@@ -881,8 +882,9 @@ void R_InitMeshPipeline(void) {
       { .location = 6, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, normal) },
       { .location = 7, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, tangent) },
       { .location = 8, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, bitangent) },
+      { .location = 12, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, .offset = offsetof(RenderMeshVertex, occlusion) },
     },
-    .num_vertex_attributes = 9,
+    .num_vertex_attributes = 10,
   };
 
   SDL_GPUColorTargetDescription colorTargets[] = {
@@ -961,8 +963,9 @@ void R_InitMeshPipeline(void) {
       { .location = 9, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 0 },
       { .location = 10, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 16 },
       { .location = 11, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 32 },
+      { .location = 12, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, .offset = offsetof(RenderMeshVertex, occlusion) },
     },
-    .num_vertex_attributes = 12,
+    .num_vertex_attributes = 13,
   };
 
   info.fragment_shader = instancedAlphaTestFragmentShader->shader;
