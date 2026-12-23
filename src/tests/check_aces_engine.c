@@ -318,7 +318,7 @@ START_TEST(check_Aces_Exhaust) {
 START_TEST(check_Aces_AutoMixtureAircraft) {
 
   const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5", "halberstadt-d3" };
-  const char *manual[] = { "fokker-dr1", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
+  const char *manual[] = { "fokker-dr1", "fokker-d8", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
 
   for (size_t i = 0; i < lengthof(automatic); i++) {
     ck_assert_msg(Test_Aircraft(automatic[i])->autoMixture, "%s has a mixture lever", automatic[i]);
@@ -435,6 +435,40 @@ static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
 
   return seconds;
 }
+
+/**
+ * @brief The Fokker D.VIII flies the Dr.I's engine on one wing, as Gray and Thetford and Grosz and Koos
+ * publish it: 605 kg, 10.7 m^2, 204 km/h, and 1,000 m in 2 min, 2,000 m in 4 min 30 s, 3,000 m in 7 min
+ * 30 s, 4,000 m in 10 min 45 s and 5,000 m in 15 min, to within a sixth at each height. It climbs far
+ * faster than the Dr.I, and is faster, but carries its weight on less wing, so it stalls faster.
+ */
+START_TEST(check_Aces_FokkerD8) {
+
+  const PMoveAircraft *d8 = Test_Aircraft("fokker-d8"), *dr1 = Test_Aircraft("fokker-dr1");
+
+  ck_assert_str_eq(Pm_AircraftModel(d8), "fokker-d8");
+  ck_assert_str_eq(d8->title, "Fokker D.VIII");
+  ck_assert_int_eq(d8->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(d8->maxSpeed, 204.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(d8->wingArea, 10.7f, .01f);
+  ck_assert_float_eq_tol(d8->mass, 605.f, .01f);
+
+  const struct { float altitude, seconds; } published[] = {
+    { 1000.f, 120.f }, { 2000.f, 270.f }, { 3000.f, 450.f }, { 4000.f, 645.f }, { 5000.f, 900.f }
+  };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(d8, published[i].altitude);
+    Test_Report("fokker-d8: climbs to %.0f m in %.1f min, published %.1f\n", published[i].altitude,
+                seconds / 60.f, published[i].seconds / 60.f);
+
+    ck_assert_msg(fabsf(seconds - published[i].seconds) < published[i].seconds / 6.f, "%.0f m in %.0f s",
+                  published[i].altitude, seconds);
+  }
+
+  ck_assert_float_lt(Test_TimeToHeight(d8, 3000.f), Test_TimeToHeight(dr1, 3000.f));
+  ck_assert_float_gt(d8->maxSpeed, dr1->maxSpeed);
+  ck_assert_float_gt(d8->stallSpeed, dr1->stallSpeed);
+} END_TEST
 
 /**
  * @brief The Albatros D.III is its own aircraft with a model of its own, which climbs to
@@ -1154,6 +1188,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_SE5aAndD7);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);
+  tcase_add_test(tcase, check_Aces_FokkerD8);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleClimb);

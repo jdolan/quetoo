@@ -227,6 +227,7 @@ static const struct {
   { "ansaldo-sva5", "raf-se5a" },
   { "sopwith-camel", "fokker-dr1" },
   { "spad-s13", "fokker-d7" },
+  { "fokker-d8", "fokker-d7" },
   { "nieuport-28", "spad-s13" },
   { "nieuport-17", "albatros-d3" },
   { "airco-dh2", "albatros-d1" },
