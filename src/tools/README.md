@@ -782,7 +782,10 @@ far their walls reach below the ground.
 - `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
   villages and farms and barns the countryside. A kind with no weight is never drawn.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
-  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply to them all: the steepest ground to
+  stand in the way of new ones. `--fields ENT`, repeatable, reads a scenario of the map, and keeps every building off its
+  aerodromes' fields and `--field-margin` (default 100) about them: the roads of a real map cross its fields, and
+  buildings line roads. Every other building stands where it would without. `--max-slope`, `--margin`, `--keep-out`
+  and `--seed` apply to them all: the steepest ground to
   stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
   repeatable) to stand nothing, and the random seed (default 0).
 - A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
