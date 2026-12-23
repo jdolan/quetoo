@@ -999,6 +999,12 @@ void Cg_UpdateWind(void);
 Vec3 Cg_WindAt_Aces(const Vec3 point);
 
 /**
+ * @return The wind at an aircraft at the point, in metres per second, by its height above the ground
+ * beneath it, as the game has it: what its instruments and its slipstream are read by.
+ */
+Vec3 Cg_AircraftWind(const Vec3 origin);
+
+/**
  * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
  * wind's velocity, and what slows it, its friction, leaves it drifting downwind, as it fades.
  * @return The sprite, or `NULL` if there was no room for it.

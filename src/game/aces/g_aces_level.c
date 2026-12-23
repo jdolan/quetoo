@@ -418,9 +418,9 @@ Vec3 G_WindAt(const Vec3 point) {
     return Vec3_Zero();
   }
 
-  const CollisionTrace tr = gi.Trace(point, Vec3_Fmaf(point, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  const CollisionTrace tr = gi.Trace(point, Vec3_Fmaf(point, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
 
-  return Pm_WindAt(point, tr.startSolid ? 0.f : tr.fraction * 300.f);
+  return Pm_WindOverGround(point, &tr);
 }
 
 /**

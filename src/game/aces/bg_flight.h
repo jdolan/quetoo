@@ -1140,6 +1140,19 @@ void Pm_SetWindTime(uint32_t time);
 Vec3 Pm_WindAt(const Vec3 origin, float height);
 
 /**
+ * @brief How far beneath a point its ground is looked for, for the wind at it, in metres.
+ */
+#define PM_WIND_PROBE 300.f
+
+/**
+ * @return The wind at the point, by its height above the ground beneath it: `ground` is the trace from the
+ * point straight down, `PM_WIND_PROBE` long. Where it finds none, the point is that high, and where it
+ * starts in the ground, at the wind's floor. The game and the client game take the wind at an aircraft so,
+ * that its instruments read what it flies in, wherever it is watched from.
+ */
+Vec3 Pm_WindOverGround(const Vec3 point, const CollisionTrace *ground);
+
+/**
  * @return The factor by which the wind's speeds, its mean and its gusts', grow with the height, in
  * metres, above the ground: 1 at `PM_WIND_REFERENCE_HEIGHT`.
  */
