@@ -42,6 +42,21 @@
         "class": "Input",
         "label": {
           "text": {
+            "text": "Shadows"
+          }
+        },
+        "control": {
+          "class": "CvarSlider",
+          "var": "cg_shadowDistance",
+          "classNames": ["effectQuality"],
+          "values": [1024, 2048, 4096],
+          "labels": ["Low", "Medium", "High"]
+        }
+      },
+      {
+        "class": "Input",
+        "label": {
+          "text": {
             "text": "Trees"
           }
         },

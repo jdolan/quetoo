@@ -131,6 +131,7 @@ extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
 extern Cvar *cg_grassDistance;
 extern Cvar *cg_objectDistance;
+extern Cvar *cg_shadowDistance;
 
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
@@ -928,6 +929,12 @@ void Cg_InstallEntities(void);
  * or 0 for any distance.
  */
 float Cg_ObjectDistance(void);
+
+/**
+ * @return True if the origin is farther from the eye than `cg_shadowDistance`, so that what stands
+ * there casts no shadow.
+ */
+bool Cg_BeyondShadows(const Vec3 origin);
 
 /**
  * @brief Forgets what was kept of each entity of the last level, by its number: when its exhaust,
