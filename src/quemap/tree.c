@@ -128,15 +128,32 @@ void FreeTree(Tree *tree) {
 }
 
 /**
+ * @brief Whether a brush is only a scrap in the leaf of the volume: a sliver that does not fill even half of it.
+ * @details The corner of a building that pokes a few centimetres through the plane of the ground beside it leaves
+ * a scrap of itself in the space above that ground, and `SplitBrush` will not part it from the space,
+ * for the cut is too small. A brush that is no sliver may fill less than half of a leaf, too, and is no
+ * scrap: the tree does not cut a solid leaf by the detail brushes in it.
+ */
+static bool BrushIsScrap(CsgBrush *brush, float volume) {
+  return BrushVolume(brush) < volume * .5f && BrushIsSliver(brush);
+}
+
+/**
  * @brief Marks the node as a leaf, recording its contents and the brushes that generated it.
+ * @details A scrap does not give the leaf its contents, for it would make the whole of it solid, however large,
+ * and hide the faces that bound it. It stays in the leaf's brushes, for traces to strike.
  */
 static Node *LeafNode(Node *node, CsgBrush *brushes) {
 
   node->plane = PLANE_LEAF;
   node->contents = CONTENTS_NONE;
 
+  const float volume = BrushVolume(node->volume);
+
   for (CsgBrush *b = brushes; b; b = b->next) {
-    node->contents |= b->original->contents;
+    if (!BrushIsScrap(b, volume)) {
+      node->contents |= b->original->contents;
+    }
   }
 
   node->brushes = brushes;
