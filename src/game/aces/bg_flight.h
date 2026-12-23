@@ -518,6 +518,12 @@ typedef struct {
    * as he holds it level, in metres, in the gunner's axes: forward, left and up.
    */
   Vec3 tip, pivot;
+
+  /**
+   * @brief How the drawn gun hangs when its gunner lets it go, killed: the elevation it droops to, and how
+   * far it swings on its pivot, in degrees left of the way he faced, clear of him and his airframe.
+   */
+  float hangElevation, hangSwing;
 } PMoveMount;
 
 /**
@@ -1138,6 +1144,19 @@ void Pm_SetWindTime(uint32_t time);
  * through them, and the time matters little, so a client a frame behind the server reads the same.
  */
 Vec3 Pm_WindAt(const Vec3 origin, float height);
+
+/**
+ * @brief How far beneath a point its ground is looked for, for the wind at it, in metres.
+ */
+#define PM_WIND_PROBE 300.f
+
+/**
+ * @return The wind at the point, by its height above the ground beneath it: `ground` is the trace from the
+ * point straight down, `PM_WIND_PROBE` long. Where it finds none, the point is that high, and where it
+ * starts in the ground, at the wind's floor. The game and the client game take the wind at an aircraft so,
+ * that its instruments read what it flies in, wherever it is watched from.
+ */
+Vec3 Pm_WindOverGround(const Vec3 point, const CollisionTrace *ground);
 
 /**
  * @brief The pattern of the gusts, as `Pm_WindAt` reads it at the time that was set: its wave number, in

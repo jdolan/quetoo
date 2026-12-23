@@ -387,11 +387,37 @@ START_TEST(check_Aces_BombFall) {
 } END_TEST
 
 /**
+ * @brief The wind at an aircraft is taken at its height above the ground that the trace beneath it finds, as
+ * the game flies it and its instruments read it, wherever it is watched from: at 10 m, the wind's speed;
+ * with no ground found, the wind as high as the trace reaches; and starting in the ground, the wind at its
+ * floor.
+ */
+START_TEST(check_Aces_WindOverGround) {
+
+  const PMoveWind wind = { .speed = 10.f };
+  Pm_SetWind(&wind);
+
+  const Vec3 point = MakeVec3(0.f, 0.f, 500.f);
+
+  const CollisionTrace ground = { .fraction = PM_WIND_REFERENCE_HEIGHT / PM_WIND_PROBE };
+  ck_assert_float_eq_tol(Vec3_Length(Pm_WindOverGround(point, &ground)), 10.f, .01f);
+
+  const CollisionTrace none = { .fraction = 1.f };
+  ck_assert_float_eq_tol(Vec3_Length(Pm_WindOverGround(point, &none)), 10.f * Pm_WindProfile(PM_WIND_PROBE), .01f);
+
+  const CollisionTrace inside = { .startSolid = true, .fraction = 1.f };
+  ck_assert_float_eq_tol(Vec3_Length(Pm_WindOverGround(point, &inside)), 10.f * Pm_WindProfile(0.f), .01f);
+
+  Pm_SetWind(NULL);
+} END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddWindTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_WindField);
+  tcase_add_test(tcase, check_Aces_WindOverGround);
   tcase_add_test(tcase, check_Aces_WindDrift);
   tcase_add_test(tcase, check_Aces_WindTakeOff);
   tcase_add_test(tcase, check_Aces_WindCrosswind);

@@ -887,6 +887,13 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
 /**
  * @see bg_flight.h
  */
+Vec3 Pm_WindOverGround(const Vec3 point, const CollisionTrace *ground) {
+  return Pm_WindAt(point, ground->startSolid ? 0.f : ground->fraction * PM_WIND_PROBE);
+}
+
+/**
+ * @see bg_flight.h
+ */
 float Pm_WindGust(const Vec3 origin, float height, float *mean) {
 
   const float profile = Pm_WindProfile(height);

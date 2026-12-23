@@ -52,6 +52,7 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
   s->assists = (uint16_t) Mini(cl->persistent.assists, UINT16_MAX);
   s->flightTime = (uint16_t) Mini(cl->persistent.flightTime / 60000, UINT16_MAX);
   s->objectives = (uint16_t) Mini(cl->persistent.objectives, UINT16_MAX);
+  s->captured = (uint16_t) Mini(cl->persistent.captured, UINT16_MAX);
 }
 
 /**
@@ -75,6 +76,7 @@ void G_ClientDidResetStats_Aces(GameClient *cl) {
   cl->persistent.assists = 0;
   cl->persistent.flightTime = 0;
   cl->persistent.objectives = 0;
+  cl->persistent.captured = 0;
 }
 
 /**
@@ -343,6 +345,111 @@ void G_ClientRequestTeam_Aces(GameClient *cl) {
 }
 
 /**
+ * @brief The squares a side of charts/<map>/teams.dat, a byte each over the worldspawn's `chart_bounds`,
+ * rows from north to south, each from west to east: 1 for the first team's ground, 2 for the second's,
+ * and 0 for no man's land.
+ */
+#define G_GROUND_SIZE 512
+
+/**
+ * @brief The time, in milliseconds, that a pilot must have flown for where they land to count, so that
+ * hopping off a field and back scores nothing.
+ */
+#define G_SORTIE_TIME 120000
+
+/**
+ * @return Whose ground the point is on, as teams.dat gives it, or -1 if the level does not say.
+ */
+static int32_t G_GroundTeam(const Vec3 origin) {
+
+  static char level[MAX_QPATH];
+  static uint8_t ground[G_GROUND_SIZE * G_GROUND_SIZE];
+  static bool loaded;
+
+  if (!*level || Str_Compare(level, gameLevel.name)) {
+    Str_Copy(level, gameLevel.name, sizeof(level));
+    loaded = false;
+
+    void *buffer = NULL;
+    const int64_t len = gi.LoadFile(va("charts/%s/teams.dat", level), &buffer);
+    if (len == sizeof(ground)) {
+      memcpy(ground, buffer, sizeof(ground));
+      loaded = true;
+    } else if (len >= 0) {
+      gi.Warn("charts/%s/teams.dat is not %d bytes\n", level, (int32_t) sizeof(ground));
+    }
+
+    if (buffer) {
+      gi.FreeFile(buffer);
+    }
+  }
+
+  float b[4];
+  const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
+
+  if (!loaded || !chart || sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+    return -1;
+  }
+
+  const int32_t col = (int32_t) floorf((origin.x - b[0]) / (b[2] - b[0]) * G_GROUND_SIZE);
+  const int32_t row = (int32_t) floorf((b[3] - origin.y) / (b[3] - b[1]) * G_GROUND_SIZE);
+
+  if (col < 0 || col >= G_GROUND_SIZE || row < 0 || row >= G_GROUND_SIZE) {
+    return -1;
+  }
+
+  return ground[row * G_GROUND_SIZE + col];
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_ScoreLanding(GameClient *cl) {
+
+  const GameTeam *team = cl->persistent.team;
+  const uint32_t start = gameAircraft[cl->ps.client].sortieStart;
+
+  if (!gameLevel.teams || !team || cl->persistent.flightTime < start + G_SORTIE_TIME) {
+    return false;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    const GameAerodrome *a = &gameAerodromes[i];
+
+    if (a->air || G_Aerodrome_IsClosed(a) || (a->team && a->team != team)) {
+      continue;
+    }
+
+    const Box3 field = a->entity->absBounds;
+    if (origin.x >= field.mins.x && origin.x <= field.maxs.x && origin.y >= field.mins.y && origin.y <= field.maxs.y) {
+      G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=2 captured=0");
+      G_ScorePoints(cl, 2);
+      gi.BroadcastPrint(PRINT_HIGH, "%s came home to %s\n", cl->persistent.netName, a->name);
+      return true;
+    }
+  }
+
+  const int32_t ground = G_GroundTeam(origin);
+  if (ground < 0) {
+    return false;
+  }
+
+  G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=%d captured=%d", ground == team->id + 1, ground != team->id + 1);
+
+  if (ground == team->id + 1) {
+    G_ScorePoints(cl, 1);
+    gi.BroadcastPrint(PRINT_HIGH, "%s landed behind their own lines\n", cl->persistent.netName);
+  } else {
+    cl->persistent.captured++;
+    gi.BroadcastPrint(PRINT_HIGH, "%s was taken prisoner\n", cl->persistent.netName);
+  }
+
+  return true;
+}
+
+/**
  * @brief The speed, in metres per second, under which an aircraft on the ground is at rest.
  */
 #define G_FINISH_FLIGHT_SPEED 2.f
@@ -350,7 +457,7 @@ void G_ClientRequestTeam_Aces(GameClient *cl) {
 /**
  * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
  * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
- * death, no frags and no score lost, and no wreck left. They leave their team as any spectator
+ * death, no frags and no score lost, and no wreck left, and scoring where they are (G_ScoreLanding). They leave their team as any spectator
  * does, and choose one again to fly. A bot that has landed runs it too.
  */
 void G_FinishFlight(GameClient *cl) {
@@ -369,10 +476,14 @@ void G_FinishFlight(GameClient *cl) {
     return;
   }
 
+  const bool scored = G_ScoreLanding(cl);
+
   // not voluntary, in the sense G_ClientRespawn means it: that clears the pilot's scores
   G_ClientSpectate(cl, false);
 
-  gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
+  if (!scored) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
+  }
 }
 
 /**

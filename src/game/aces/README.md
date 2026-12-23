@@ -243,7 +243,9 @@ speed is what you see. It is set as the realism settings are, from the `maps.lst
 worldspawn, else calm, and `default` defers to it; any other value is the admin's, and a change takes
 effect at once. Bullets do not drift. Bombs, flares, wrecks, shed debris and the smoke, steam, dust and
 fire drift downwind. The wind grows with height as a power law, from its speed at 10 m above the ground:
-it is about half again as strong at 100 m, and twice as strong from 300 m up. A steady wind only carries
+it is about half again as strong at 100 m, and twice as strong from 300 m up. The airspeed indicator, the
+wind arrow and the slipstream take it at the aircraft, by its height above the ground beneath it,
+wherever it is watched from. A steady wind only carries
 an aircraft along; what it feels are the changes in the wind it flies through. The gusts are fronts some
 600 m across, met every few seconds to half a minute, and the eddies near the ground are some 120 m
 across, met about every second or two, and gone above 120 m. An aircraft at rest on the field stands
@@ -415,6 +417,13 @@ Each team's card beside the clock shows its objective points where the level pla
 the server decides; beneath it, its points and the objective limit, in a smaller font. The scoreboard shows each pilot's beside their points, and each
 team's beside its own.
 
+Where a pilot ends their flight counts too, once they have flown for 2 minutes of it. A pilot who lands,
+comes to rest and finishes their flight scores 2 points at an open field of their team's, or of no team's;
+and 1 elsewhere on their own team's ground, which `charts/<map>/teams.dat` gives. On the enemy's ground, or
+in no man's land, they are **taken prisoner**: they keep what the flight scored, score nothing for the
+return, and the scoreboard counts it. A level with no teams, or ground that the file does not cover, scores
+nothing for a landing. Bots land and are scored the same.
+
 A level's `brief`, in its worldspawn or its scenario's, is a few lines of text that say what the level is for and how to win it: the respawn menu shows it beneath the title, so that a pilot knows the objectives. Break its lines with a newline between the quotes. The server sends it as `CS_BRIEF`.
 
 ### Objectives: `func_objective`
@@ -488,6 +497,9 @@ population's top-up to `sv_minClients` leaves free the slots of the flights due 
 field, and a bot over the line leaves, as it does when a human joins; else a server whose minimum reached its maximum
 would never fly them. Cappy's autumn 1917 flies a Gotha raid and a Breguet raid, its night 1918 the Gotha and the Handley
 Page, and its winter 1917 the Albatros C.III sortie.
+
+A bot turns into the wind to take off only where its run is clear and the ground ahead lies below what it
+climbs, and once off its field it turns for the middle of the map while it is still low by the edge.
 
 A flight that starts on its field holds there for a minute before its takeoff roll. In that minute a human of its
 team, dead or spectating, takes an open pilot's seat with `claim`, and flies it in the flight's aircraft; the bots
@@ -995,6 +1007,7 @@ A map's files are kept by kind, each kind in a directory of the map's name, as `
 | `charts/<map>/chart.jpg` | the chart, which the chart and the spawn menu draw over `chart_bounds` |
 | `charts/<map>/terrain.png` | the terrain map: roads (red), woods (green) and rivers (blue). The trees grow in its green |
 | `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
+| `charts/<map>/teams.dat` | whose ground each place is on: 512 by 512 bytes over `chart_bounds`, rows from the north, `0` in no man's land, `1` and `2` on team 1's and team 2's |
 | `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
 | `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |
 | `docs/maps-<map>.txt` | the map's credits, which quemap writes |
@@ -1079,8 +1092,10 @@ model's directory, has it drawn in its gunner's hands, and it turns with him, as
 which does not tip with it. Both models are in his axes, forward, left and up, at 64 units to the metre,
 from where he holds the trigger, 0.15 m ahead of the seat and 0.58 m above it
 (`PM_GUNNER_GRIP`). `"tip"` is the drawn muzzle, which tracers are drawn from, and `"pivot"` the point
-the gun tips about, both in metres from the same place. aces-data's `scripts/aces/acweapon.py` lifts
-a gun and its post out of an airframe.
+the gun tips about, both in metres from the same place. `"hang": [elevation, swing]` is how it hangs
+once he is killed, in degrees: the elevation it droops to, and how far it swings to the left of where he
+faced. aces-data's `scripts/aces/acweapon.py` lifts a gun and its post out of an airframe, or borrows
+another's for a mount whose airframe models none.
 
 Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
 `"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and

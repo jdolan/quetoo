@@ -57,7 +57,7 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
@@ -184,6 +184,7 @@ lists a subcommand's options.
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
+| `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -680,6 +681,27 @@ terrainfu mask cappy-terrain.png cappy-grass.png
 - The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
   (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
   `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+
+It needs numpy, scipy and Pillow.
+
+### terrainfu teams
+
+Makes the grid that the game reads to tell whose ground a place is on: no man's land, team 1's or team 2's.
+
+```sh
+terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/verdun/sortie.ent \
+  --chart chart.jpg --picture verdun-teams.jpg
+```
+
+- The front's mask cuts the map in two, and the teams' aerodromes in the scenario (`func_aerodrome_team1` and
+  `func_aerodrome_team2`) say whose each part is. A front that leaves any other number of parts, a part with no
+  aerodrome, or both teams' aerodromes in one part, is an error: change the painting, or the scenario.
+- The grid is `--cells` squares a side (default 512), a byte to a square and nothing else in the file: `0` in no man's
+  land, `1` on team 1's ground and `2` on team 2's. Its rows run from the north, and each from the west, over the whole
+  terrain, as the chart's do.
+- No man's land is where the mask is at least half: the band between the trenches, and half of what it fades over
+  beyond them.
+- `--picture` paints the grid over the `--chart`, team 1's ground blue and team 2's red, to be looked at.
 
 It needs numpy, scipy and Pillow.
 
