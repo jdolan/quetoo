@@ -1976,6 +1976,143 @@ class PackTest(unittest.TestCase):
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class DetailTest(unittest.TestCase):
+  """The finer detail laid over a map of 512 pixels over 4000 units, about Cappy's 8 units a pixel: two roads that meet
+  at a village, a river with soft banks, a wood, a city and a band of front. GIMP writes the layers, which no test can
+  run."""
+
+  SIZE = 4000.0
+  SEED = 1918
+
+  @classmethod
+  def setUpClass(cls):
+    import terrainfu.detail
+    cls.detail = terrainfu.detail
+    n = 512
+    cls.terrain = np.zeros((n, n, 3), np.float32)
+    cls.terrain[255:257, :, 0] = 1.0  # a road from west to east
+    cls.terrain[:, 127:129, 0] = 1.0  # and one from north to south, which meets it at a village
+    cls.terrain[:, 380:384, 2] = 1.0  # a river, its banks painted softly
+    cls.terrain[:, (378, 385), 2] = 0.3
+    cls.terrain[:, (377, 386), 2] = 0.03
+    rows, cols = np.mgrid[:n, :n]
+    cls.terrain[..., 1] = (np.hypot(rows - 100, cols - 300) < 30).astype(np.float32)  # a wood
+    cls.city = np.zeros((n, n), bool)
+    cls.city[400:460, 40:100] = True
+    cls.terrain[420:440, 60:80, 1] = 1.0  # a park in the city
+    cls.front = np.zeros((n, n), np.float32)
+    cls.front[:, 460:] = 1.0
+    cls.preset = ground.PRESETS["farmland"]
+    cls.centers = cls.detail.villages(cls.terrain, cls.SIZE, 0.0)
+    cls.layers, cls.cut = cls.detail.detail(cls.terrain, cls.city, cls.front, cls.SIZE, cls.SEED, cls.preset,
+                                            centers=cls.centers)
+    cls.texel = cls.SIZE / n
+
+  def world(self, row, col):
+    return -self.SIZE / 2 + (col + 0.5) * self.texel, self.SIZE / 2 - (row + 0.5) * self.texel
+
+  def test_the_layers_are_the_passs_and_are_laid_over_the_woods(self):
+    self.assertEqual(list(self.layers), [name for name, _ in self.detail.LAYERS])
+    self.assertTrue(all(name.startswith("forest") for name in self.layers), "terrainfu xcf reads them as woods")
+    self.assertFalse(self.cut.any(), "the woods are as painted, unless they are squared")
+
+  def test_nothing_is_laid_in_the_water_on_the_roads_in_the_city_the_front_or_the_woods(self):
+    roads, woods, water = self.terrain[..., 0], self.terrain[..., 1], self.terrain[..., 2]
+    kept = (water >= 0.05) | (roads >= 0.3) | self.city | (self.front >= 0.2) | (woods >= 0.5)
+    for name, layer in self.layers.items():
+      self.assertEqual(float(layer[kept].max()), 0.0, name)
+
+  def test_the_hedges_stand_on_the_grounds_hedges(self):
+    # the ground's fields, cut from the same seed as `terrainfu ground` cuts them, whose first draw is the parcels
+    fields = ground.Fields(np.random.default_rng(self.SEED), (self.SIZE, self.SIZE), self.preset)
+    rows, cols = np.nonzero(self.layers["forest-hedges"] > 0.2)
+    self.assertGreater(len(rows), 200)
+    x, y = self.world(rows, cols)
+    _, _, edge = fields.nearest(x.astype(np.float32), y.astype(np.float32))
+    self.assertLess(float(np.abs(edge).max()), max(3.5, self.detail.ROW_TEXELS * self.texel / 2) + self.texel / 2)
+
+  def test_a_share_of_the_fields_edges_are_hedged(self):
+    fields = ground.Fields(np.random.default_rng(self.SEED), (self.SIZE, self.SIZE), self.preset)
+    x, y = np.meshgrid(*self.world(np.arange(512), np.arange(512))[::-1])
+    x, y = self.world(*np.mgrid[:512, :512])
+    _, _, edge = fields.nearest(x.astype(np.float32), y.astype(np.float32))
+    roads, woods, water = self.terrain[..., 0], self.terrain[..., 1], self.terrain[..., 2]
+    open_edges = (np.abs(edge) < self.texel / 2) & (self.front == 0) & ~self.city & (woods == 0) & (water == 0) & \
+                 (roads == 0)
+    hedged = float((self.layers["forest-hedges"][open_edges] > 0).mean())
+    self.assertGreater(hedged, 0.1)
+    self.assertLess(hedged, 0.9)
+
+  def test_trees_line_stretches_of_the_roads_and_the_rivers_banks(self):
+    roadside = self.layers["forest-roadside"]
+    beside = roadside[:240, 129:132]  # along the road to the north, outside the village
+    self.assertLess(float((beside.max(axis=1) > 0).mean()), 0.95, "only stretches of the road")
+    banks = self.layers["forest-riverside"][:, 386:390]
+    self.assertGreater(float((banks.max(axis=1) > 0.3).mean()), 0.3)
+    # misc_vegetation plants trees where the green is a half or more, and none where it is less: each row of trees
+    # is a half or more along its middle, wherever it is laid, however narrow it is
+    for name, across in (("roadside", beside), ("riverside", banks)):
+      laid = across.max(axis=1)
+      self.assertGreaterEqual(float(laid[laid > 0.1].min()), 0.5, name)
+    self.assertGreaterEqual(float(self.layers["forest-hedges"].max()), 0.99)
+
+  def test_the_village_is_where_the_roads_meet_and_has_its_orchards(self):
+    junction = self.world(255.5, 127.5)
+    self.assertTrue(any(math.hypot(x - junction[0], y - junction[1]) < 30 for x, y in self.centers))
+    orchards = self.layers["forest-orchards"]
+    self.assertEqual(float(orchards.max()), 1.0, "as green as the woods")
+    rows, cols = np.nonzero(orchards)
+    x, y = self.world(rows, cols)
+    nearest = np.min([np.hypot(x - vx, y - vy) for vx, vy in self.centers], axis=0)
+    self.assertLess(float(nearest.max()), self.detail.VILLAGE_RADIUS + 100 + self.texel)
+    # behind the houses, their yards and the barns across them, which sceneryfu stands nowhere over a half
+    road = np.minimum(np.abs(rows - 255.5), np.abs(cols - 127.5)) * self.texel - self.texel
+    self.assertGreater(float(road.min()), self.detail.ORCHARD_BACK - self.texel)
+    # and in rows, a half of the orchard planted
+    from scipy.ndimage import binary_closing
+    period = max(2, int(round(self.detail.ORCHARD_ROWS / self.texel)))
+    plots = binary_closing(orchards > 0, np.ones((period + 1, period + 1), bool))
+    self.assertGreater(float((orchards[plots] > 0).mean()), 0.35)
+    self.assertLess(float((orchards[plots] > 0).mean()), 0.7)
+    # and the houses along its streets stand among no trees by the road
+    rows, cols = np.nonzero(self.layers["forest-roadside"])
+    x, y = self.world(rows, cols)
+    nearest = np.min([np.hypot(x - vx, y - vy) for vx, vy in self.centers], axis=0)
+    self.assertGreater(float(nearest.min()), self.detail.VILLAGE_RADIUS - self.texel)
+
+  def test_villages_given_are_the_villages(self):
+    self.assertEqual(self.detail.villages(self.terrain, self.SIZE, 0.0, [(100.0, 200.0)]), [(100.0, 200.0)])
+
+  def test_the_same_seed_lays_the_same_detail(self):
+    again, _ = self.detail.detail(self.terrain, self.city, self.front, self.SIZE, self.SEED, self.preset,
+                                  centers=self.centers)
+    for name in self.layers:
+      self.assertTrue(np.array_equal(again[name], self.layers[name]), name)
+    other, _ = self.detail.detail(self.terrain, self.city, self.front, self.SIZE, self.SEED + 1, self.preset,
+                                  centers=self.centers)
+    self.assertFalse(np.array_equal(other["forest-hedges"], self.layers["forest-hedges"]))
+
+  def test_the_layers_stack_as_gimp_stacks_them(self):
+    woods = np.array([1.0, 1.0, 0.5, 0.0], np.float32)
+    mask = np.array([1.0, 0.0, 1.0, 1.0], np.float32)
+    layers = {name: np.zeros(4, np.float32) for name, _ in self.detail.LAYERS}
+    layers["forest-hedges"] = np.array([0.0, 0.0, 0.5, 0.7], np.float32)
+    self.assertTrue(np.allclose(self.detail.stack(woods, layers, mask), [1.0, 0.0, 0.75, 0.7]))
+
+  def test_squared_woods_fill_or_clear_whole_plots_but_the_citys_parks(self):
+    layers, cut = self.detail.detail(self.terrain, self.city, self.front, self.SIZE, self.SEED, self.preset,
+                                     centers=self.centers, edge_cell=110.0)
+    woods, edges = self.terrain[..., 1], layers["forest-edges"]
+    squared = (edges + woods * (1.0 - cut) * (1.0 - edges))[50:150, 250:350]
+    self.assertTrue(cut.any() and edges.any())
+    # about as much wood as was painted, and every pixel of it wood or not
+    self.assertLess(abs(float(squared.sum()) / float(woods[50:150, 250:350].sum()) - 1.0), 0.25)
+    self.assertTrue(np.isin(squared, (0.0, 1.0)).all())
+    self.assertFalse(np.array_equal(squared, woods[50:150, 250:350]))
+    self.assertFalse(cut[self.city].any() or layers["forest-edges"][self.city].any())
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
 class GradeTest(unittest.TestCase):
   """A river 20 units wide, painted straight across rolling land that rises to the east, on a 401 by 401 map of a
   2000 unit square, five units a pixel."""

@@ -336,7 +336,46 @@ def ice_sheet(seed: int, pixels: int, big: float, share: float):
   return smoothstep(-0.1, 0.2, noise(rng, pixels, big, 90.0) + 2.0 * (share - 0.5) + 0.25 * noise(rng, pixels, big, 25.0))
 
 
-class Fields:
+class Parcels:
+  """Land cut into parcels about points jittered from a grid `spacing` units apart, over a terrain `size` across.
+
+  The first thing it draws from `rng` is the points, so that the same seed cuts the same parcels for whatever draws
+  from it after: `terrainfu ground`'s fields, and `terrainfu detail`'s hedgerows along their edges."""
+
+  def __init__(self, rng, size, spacing):
+    self.spacing = spacing
+    self.lo = (int(np.floor(-size[0] / 2 / spacing)) - 2, int(np.floor(-size[1] / 2 / spacing)) - 2)
+    self.span = (int(np.ceil(size[0] / spacing)) + 5, int(np.ceil(size[1] / spacing)) + 5)
+    self.jitter = rng.uniform(0.1, 0.9, (2, self.span[1], self.span[0])).astype(np.float32)
+
+  def nearest(self, x, y):
+    """Of the parcels at each point, the nearest's and the next's grid cells and points, as (cx, cy, px, py), the
+    points in units of the spacing, and the distance to the edge between them, in units."""
+    gx, gy = x / self.spacing, y / self.spacing
+    ax, ay = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
+    inf = np.full(x.shape, np.inf, dtype=np.float32)
+    best, second = inf, inf.copy()
+    best_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
+    second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
+    for dy in (-1, 0, 1):
+      for dx in (-1, 0, 1):
+        cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
+        px, py = ax + dx + self.jitter[0, cy, cx], ay + dy + self.jitter[1, cy, cx]
+        d = (gx - px) ** 2 + (gy - py) ** 2
+        nearest, nearer = d < best, d < second
+        second = np.where(nearest, best, np.where(nearer, d, second))
+        for k, (old, new) in enumerate(zip(best_xy, (cx, cy, px, py))):
+          second_xy[k] = np.where(nearest, old, np.where(nearer, new, second_xy[k]))
+        for k, new in enumerate((cx, cy, px, py)):
+          best_xy[k] = np.where(nearest, new, best_xy[k])
+        best = np.where(nearest, d, best)
+    (cx1, cy1, px1, py1), (cx2, cy2, px2, py2) = best_xy, second_xy
+    apart = np.hypot(px2 - px1, py2 - py1)
+    edge = (second - best) / (2 * np.maximum(apart, 1e-6)) * self.spacing
+    return best_xy, second_xy, edge
+
+
+class Fields(Parcels):
   """The fields: parcels of land around jittered points, most of them farmed in strips of one crop each.
 
   Strips run with the lie of the land, which turns slowly from parcel to parcel. Each parcel grows a few
@@ -347,12 +386,9 @@ class Fields:
 
   def __init__(self, rng, size, preset):
     from scipy.ndimage import gaussian_filter
+    super().__init__(rng, size, preset["parcel"])
     self.preset = preset
-    self.spacing = preset["parcel"]
-    self.lo = (int(np.floor(-size[0] / 2 / self.spacing)) - 2, int(np.floor(-size[1] / 2 / self.spacing)) - 2)
-    self.span = (int(np.ceil(size[0] / self.spacing)) + 5, int(np.ceil(size[1] / self.spacing)) + 5)
     shape = (self.span[1], self.span[0])
-    self.jitter = rng.uniform(0.1, 0.9, (2,) + shape).astype(np.float32)
     run = gaussian_filter(rng.standard_normal(shape), 2.0, mode="wrap")
     self.angle = run / run.std() * np.pi / 2 + rng.uniform(-1, 1, shape) * preset["strip_turn"]
     self.width = rng.uniform(*preset["strip_width"], shape)
@@ -398,28 +434,7 @@ class Fields:
     RGBHR, the parcels' edges smoothed over a texel; then, of the nearest parcel, the distance to its
     edge, the point's distance across its rows, the rows' spacing and the parcel's tint, from -1 to 1;
     and the distance to the edge of its strip, in units, or 1e4 if it is not farmed in strips."""
-    gx, gy = x / self.spacing, y / self.spacing
-    ax, ay = np.floor(gx).astype(np.int32), np.floor(gy).astype(np.int32)
-    inf = np.full(x.shape, np.inf, dtype=np.float32)
-    best, second = inf, inf.copy()
-    best_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
-    second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
-    for dy in (-1, 0, 1):
-      for dx in (-1, 0, 1):
-        cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
-        px, py = ax + dx + self.jitter[0, cy, cx], ay + dy + self.jitter[1, cy, cx]
-        d = (gx - px) ** 2 + (gy - py) ** 2
-        nearest, nearer = d < best, d < second
-        second = np.where(nearest, best, np.where(nearer, d, second))
-        for k, (old, new) in enumerate(zip(best_xy, (cx, cy, px, py))):
-          second_xy[k] = np.where(nearest, old, np.where(nearer, new, second_xy[k]))
-        for k, new in enumerate((cx, cy, px, py)):
-          best_xy[k] = np.where(nearest, new, best_xy[k])
-        best = np.where(nearest, d, best)
-    # the distance to the edge between the nearest parcel and the next, in units
-    (cx1, cy1, px1, py1), (cx2, cy2, px2, py2) = best_xy, second_xy
-    apart = np.hypot(px2 - px1, py2 - py1)
-    edge = (second - best) / (2 * np.maximum(apart, 1e-6)) * self.spacing
+    (cx1, cy1, _, _), (cx2, cy2, _, _), edge = self.nearest(x, y)
     cover = np.clip(0.5 + edge / texel, 0.5, 1.0)[..., None]
     blend = self.parcel(cx1, cy1, x, y, texel) * cover + self.parcel(cx2, cy2, x, y, texel) * (1 - cover)
     theta = self.angle[cy1, cx1]
