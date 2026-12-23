@@ -114,8 +114,27 @@ static void G_Ai_LoadRoster_color(const Entity *e, const char *name, const char 
 }
 
 /**
+ * @return True if the common game reads the roster's key itself.
+ */
+static bool G_Ai_LoadRoster_read(const char *key) {
+
+  static const char *keys[] = {
+    "name", "skin", "guid", "team", "skill", "aggression", "awareness", "color", "helmet", "shirt", "pants"
+  };
+
+  for (size_t i = 0; i < lengthof(keys); i++) {
+    if (!Str_Compare(key, keys[i])) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Loads the roster from `ai.lst`. An entry without a name or skin, or with a trait that is
- * not a number from 0 to 1, is skipped with a warning.
+ * not a number from 0 to 1, is skipped with a warning. The keys that the common game does not read
+ * are kept in the entry's `info`, for the module.
  */
 static void G_Ai_LoadRoster(void) {
 
@@ -152,10 +171,16 @@ static void G_Ai_LoadRoster(void) {
 
     Str_Copy(entry->name, name, sizeof(entry->name));
     Str_Copy(entry->skin, skin, sizeof(entry->skin));
-#if defined(G_ACES)
-    // a pilot's skin is the pilot, and the aircraft they fly is their own key
-    Str_Copy(entry->aircraft, gi.EntityValue(e, "aircraft")->string, sizeof(entry->aircraft));
-#endif
+
+    // the keys that the common game does not read are the module's, for the user info
+    for (const Entity *pair = e; pair; pair = pair->next) {
+      if (*pair->string && !G_Ai_LoadRoster_read(pair->key)) {
+        if (!InfoString_Set(entry->info, pair->key, pair->string)) {
+          G_Warn("%s: %s has %s \"%s\", which a user info cannot carry, and is ignored\n",
+                 AI_ROSTER_FILE, name, pair->key, pair->string);
+        }
+      }
+    }
     Str_Copy(entry->guid, gi.EntityValue(e, "guid")->string, sizeof(entry->guid));
     Str_Copy(entry->team, gi.EntityValue(e, "team")->string, sizeof(entry->team));
 
@@ -245,11 +270,13 @@ void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *i
   Str_Copy(info, DEFAULT_AI_INFO, MAX_INFO_STRING_STRING);
 
   InfoString_Set(info, "skin", entry->skin);
-#if defined(G_ACES)
-  if (*entry->aircraft) {
-    InfoString_Set(info, "aircraft", entry->aircraft);
+
+  // the module's keys, every one: InfoString_Next returns NULL with the last
+  for (const char *s = entry->info; s && *s;) {
+    char key[MAX_INFO_STRING_KEY] = "", value[MAX_INFO_STRING_VALUE] = "";
+    s = InfoString_Next(s, key, value);
+    InfoString_Set(info, key, value);
   }
-#endif
   InfoString_Set(info, "guid", entry->guid);
   if (*entry->team) {
     InfoString_Set(info, "team", entry->team);

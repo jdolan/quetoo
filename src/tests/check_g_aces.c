@@ -880,17 +880,17 @@ START_TEST(roster_flies_where_offered)
     memset(&entry, 0, sizeof(entry));
 
     // with or without its livery, an entry flies where its aircraft is offered, and not elsewhere
-    Str_Format(entry.aircraft, sizeof(entry.aircraft), "%s/livery", Pm_Aircraft(ours)->name);
+    InfoString_Set(entry.info, "aircraft", va("%s/livery", Pm_Aircraft(ours)->name));
     ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
     ck_assert(!G_Ai_RosterFlies_Aces(&entry, central));
 
-    Str_Copy(entry.aircraft, Pm_Aircraft(ours)->name, sizeof(entry.aircraft));
+    InfoString_Set(entry.info, "aircraft", Pm_Aircraft(ours)->name);
     ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
 
     // one that names none, or none that there is, is as good as any
-    Str_Copy(entry.aircraft, "", sizeof(entry.aircraft));
+    InfoString_Delete(entry.info, "aircraft");
     ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
-    Str_Copy(entry.aircraft, "nonesuch/default", sizeof(entry.aircraft));
+    InfoString_Set(entry.info, "aircraft", "nonesuch/default");
     ck_assert(G_Ai_RosterFlies_Aces(&entry, central));
 
     // an aerodrome with no spawn point offers nothing, and one that keeps none by name, all its team's

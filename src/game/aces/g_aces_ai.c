@@ -3653,8 +3653,11 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
   // any of its machines will do, and one that names none, or none that there is, is as good as any
   bool any = true;
 
+  char aircraft[MAX_INFO_STRING_VALUE];
+  InfoString_Get(entry->info, "aircraft", aircraft, sizeof(aircraft));
+
   int32_t index;
-  for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, NULL, 0); n++) {
+  for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, NULL, 0); n++) {
     if (index >= 0) {
       any = false;
       if (G_AircraftOffered(team, index)) {

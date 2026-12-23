@@ -1597,8 +1597,8 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl);
 // g_aces_ai.c
 
 /**
- * @brief `G_Ai_RosterFlies` for aces: one of the entry's `aircraft` is one that the level offers its
- * team (`G_AircraftOffered`). An entry that names no aircraft, or none that there is, flies whatever
+ * @brief `G_Ai_RosterFlies` for aces: one of the entry's `aircraft`, a key of its `info`, is one that
+ * the level offers its team (`G_AircraftOffered`). An entry that names no aircraft, or none that there is, flies whatever
  * it is given, and is as good as any.
  */
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);

@@ -488,16 +488,11 @@ typedef struct {
    */
   char skin[MAX_QPATH];
 
-#if defined(G_ACES)
   /**
-   * @brief The aircraft the AI pilot flies, by its name, such as `spad-s7`, where their aerodrome
-   * keeps it; empty, or elsewhere, the one `G_SpawnAircraft` gives them. It may name the pilot's
-   * livery, as `<aircraft>/<livery>`, such as `fokker-d7f/goring`, which they fly in that aircraft.
-   * A pilot of several machines names each, separated by spaces, in the order they prefer: they
-   * fly the first that their aerodrome keeps.
+   * @brief The entry's keys that the common game does not read, with their values, as an info
+   * string: the module's own, which the AI player's user info carries.
    */
-  char aircraft[MAX_INFO_STRING_VALUE];
-#endif
+  char info[MAX_INFO_STRING_STRING];
 
   /**
    * @brief The stable UUID by which stats track the AI player.

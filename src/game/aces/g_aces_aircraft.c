@@ -480,10 +480,13 @@ static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery
   for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
     const GameAiRoster *entry = G_Ai_RosterAt(i);
 
+    char aircraft[MAX_INFO_STRING_VALUE];
+    InfoString_Get(entry->info, "aircraft", aircraft, sizeof(aircraft));
+
     int32_t index;
     char named[MAX_QPATH];
 
-    for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, named, sizeof(named)); n++) {
+    for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, named, sizeof(named)); n++) {
       if (index >= 0 && !Str_CaseCompare(named, livery) &&
           !Str_Compare(Pm_AircraftModel(Pm_Aircraft(index)), Pm_AircraftModel(a))) {
         return true;
