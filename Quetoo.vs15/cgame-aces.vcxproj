@@ -184,7 +184,8 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <!-- Aces compiles the common client game, less what it never runs: its controls, play and team menus, Quetoo's HUD elements, its view weapon and navigation debugging -->
+    <!-- Aces compiles the common client game, less what it never runs: its controls, play and team menus, Quetoo's HUD elements, its view weapon and muzzle flashes, and navigation debugging -->
+    <ClCompile Remove="..\src\cgame\common\cg_muzzle_flash.c" />
     <ClCompile Remove="..\src\cgame\common\cg_nav.c" />
     <ClCompile Remove="..\src\cgame\common\cg_weapon.c" />
     <ClCompile Remove="..\src\cgame\common\ui\controls\ControlsViewController.c" />

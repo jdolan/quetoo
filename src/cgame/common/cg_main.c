@@ -567,9 +567,11 @@ static bool Cg_ParseMessage(int32_t cmd) {
       Cg_ParseTempEntity();
       return true;
 
+#if G_WEAPONS
     case SV_CMD_MUZZLE_FLASH:
       Cg_ParseMuzzleFlash();
       return true;
+#endif
 
     case SV_CMD_SCORES:
       Cg_ParseScores();

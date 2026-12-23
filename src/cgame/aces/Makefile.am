@@ -158,7 +158,6 @@ cgame_la_SOURCES = \
 	cg_media.c \
 	cg_module.c \
 	cg_parts.c \
-	cg_muzzle_flash.c \
 	cg_portal.c \
 	cg_practice.c \
 	cg_predict.c \

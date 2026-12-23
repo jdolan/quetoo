@@ -497,7 +497,6 @@
 		ACE5000000000000000000D2 /* cg_practice.c in Sources */ = {isa = PBXBuildFile; fileRef = 139D9A9FC63B45E8E9F07DD4 /* cg_practice.c */; };
 		ACE5000000000000000000D3 /* cg_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D56F1C5C58C300CD0B13 /* cg_main.c */; };
 		ACE5000000000000000000D4 /* cg_media.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5711C5C58C300CD0B13 /* cg_media.c */; };
-		ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5731C5C58C300CD0B13 /* cg_muzzle_flash.c */; };
 		ACE5000000000000000000D7 /* cg_predict.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5771C5C58C300CD0B13 /* cg_predict.c */; };
 		ACE5000000000000000000D8 /* cg_score.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5791C5C58C300CD0B13 /* cg_score.c */; };
 		ACE5000000000000000000D9 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
@@ -9292,7 +9291,6 @@
 				ACE5000000000000000000D2 /* cg_practice.c in Sources */,
 				ACE5000000000000000000D3 /* cg_main.c in Sources */,
 				ACE5000000000000000000D4 /* cg_media.c in Sources */,
-				ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */,
 				ACE5000000000000000000D7 /* cg_predict.c in Sources */,
 				ACE5000000000000000000D8 /* cg_score.c in Sources */,
 				ACE5000000000000000000D9 /* cg_vote.c in Sources */,
