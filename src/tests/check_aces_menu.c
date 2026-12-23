@@ -60,10 +60,10 @@ static const char *const sortie =
 /**
  * @brief Loads the entities of `text`, and reads their aerodromes.
  */
-static size_t Test_Aerodromes(const char *text, CGameSortieAerodrome *aerodromes, size_t max) {
+static size_t Test_Aerodromes(const char *text, CGameScenarioAerodrome *aerodromes, size_t max) {
 
   List *entities = Entity_LoadAll(text);
-  const size_t count = Cg_SortieAerodromes(entities, Entity_Value, aerodromes, max);
+  const size_t count = Cg_ScenarioAerodromes(entities, Entity_Value, aerodromes, max);
 
   for (const ListNode *node = entities->head; node; node = node->next) {
     Entity_Free(node->element);
@@ -76,10 +76,10 @@ static size_t Test_Aerodromes(const char *text, CGameSortieAerodrome *aerodromes
 /**
  * @brief Loads the entities of `text`, and rewrites them.
  */
-static char *Test_Rewrite(const char *text, const CGameSortie *ask) {
+static char *Test_Rewrite(const char *text, const CGameScenario *ask) {
 
   List *entities = Entity_LoadAll(text);
-  char *out = Cg_SortieRewrite(entities, Entity_Value, ask);
+  char *out = Cg_ScenarioRewrite(entities, Entity_Value, ask);
 
   for (const ListNode *node = entities->head; node; node = node->next) {
     Entity_Free(node->element);
@@ -96,9 +96,9 @@ static bool Test_Has(const char *text, const char *needle) {
 /**
  * @brief The aerodromes are read in order, with their teams, whether they are air starts, and what they keep.
  */
-START_TEST(check_Cg_SortieAerodromes)
+START_TEST(check_Cg_ScenarioAerodromes)
   {
-    CGameSortieAerodrome aerodromes[8];
+    CGameScenarioAerodrome aerodromes[8];
     const size_t count = Test_Aerodromes(sortie, aerodromes, lengthof(aerodromes));
 
     ck_assert_int_eq(3, (int32_t) count);
@@ -123,9 +123,9 @@ END_TEST
  * @brief With everything kept, the entities stay but for the comment, and the world is set: a key that the player
  * sets replaces the scenario's, and one that the scenario does not set is added.
  */
-START_TEST(check_Cg_SortieRewrite_world)
+START_TEST(check_Cg_ScenarioRewrite_world)
   {
-    const CGameSortie ask = {
+    const CGameScenario ask = {
       .balloons = true, .artillery = true, .flak = true, .nests = true,
       .world = "\tseason winter\n\tsnow 0.3\n",
     };
@@ -146,7 +146,7 @@ START_TEST(check_Cg_SortieRewrite_world)
     ck_assert(!Test_Has(out, "the raid from Cappy"));
 
     // the output reads back as the same aerodromes
-    CGameSortieAerodrome aerodromes[8];
+    CGameScenarioAerodrome aerodromes[8];
     ck_assert_int_eq(3, (int32_t) Test_Aerodromes(out, aerodromes, lengthof(aerodromes)));
 
     free(out);
@@ -157,15 +157,15 @@ END_TEST
  * @brief Each class that the player leaves out goes, and only it: the artillery's targets go with it, but another
  * `info_notnull` stays.
  */
-START_TEST(check_Cg_SortieRewrite_classes)
+START_TEST(check_Cg_ScenarioRewrite_classes)
   {
-    CGameSortie ask = { .balloons = false, .artillery = true, .flak = true, .nests = true };
+    CGameScenario ask = { .balloons = false, .artillery = true, .flak = true, .nests = true };
     char *out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "misc_balloon"));
     ck_assert(Test_Has(out, "func_artillery") && Test_Has(out, "func_flak") && Test_Has(out, "nest"));
     free(out);
 
-    ask = (CGameSortie) { .balloons = true, .artillery = false, .flak = true, .nests = true };
+    ask = (CGameScenario) { .balloons = true, .artillery = false, .flak = true, .nests = true };
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_artillery"));
     ck_assert(!Test_Has(out, "bray_1"));
@@ -173,7 +173,7 @@ START_TEST(check_Cg_SortieRewrite_classes)
     ck_assert(Test_Has(out, "misc_balloon") && Test_Has(out, "func_flak"));
     free(out);
 
-    ask = (CGameSortie) { .balloons = true, .artillery = true, .flak = false, .nests = false };
+    ask = (CGameScenario) { .balloons = true, .artillery = true, .flak = false, .nests = false };
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_flak"));
     ck_assert(!Test_Has(out, "nest"));
@@ -181,7 +181,7 @@ START_TEST(check_Cg_SortieRewrite_classes)
     free(out);
 
     // nothing wanted: the aerodromes stay, and the template's raids, which nobody asked for, do not
-    ask = (CGameSortie) { 0 };
+    ask = (CGameScenario) { 0 };
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "misc_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
     ck_assert(Test_Has(out, "func_aerodrome_team1") && Test_Has(out, "func_aerodrome_team2"));
@@ -194,9 +194,9 @@ END_TEST
  * @brief A flight that asks for the template's bomber from its field flies that raid's route, with the count asked
  * for; a flight of any other aircraft from the same field flies free.
  */
-START_TEST(check_Cg_SortieRewrite_raid)
+START_TEST(check_Cg_ScenarioRewrite_raid)
   {
-    const CGameSortie ask = {
+    const CGameScenario ask = {
       .numFlights = 2,
       .flights = {
         { .name = "Friendly Flight A", .count = 3, .aircraft = "gotha-g5", .aerodrome = "Cappy" },
@@ -217,9 +217,9 @@ END_TEST
  * @brief The flights asked for are added, free: with a count, an aircraft and an aerodrome, and a flight of no
  * pilots, or with no aerodrome, is left out.
  */
-START_TEST(check_Cg_SortieRewrite_flights)
+START_TEST(check_Cg_ScenarioRewrite_flights)
   {
-    const CGameSortie ask = {
+    const CGameScenario ask = {
       .numFlights = 3,
       .flights = {
         { .name = "Friendly Flight A", .count = 2, .aircraft = "spad-s13", .aerodrome = "Bertangles" },
@@ -269,11 +269,11 @@ int32_t main(int32_t argc, char **argv) {
   TCase *tcase = tcase_create("check_aces_menu");
   tcase_add_checked_fixture(tcase, setup, teardown);
 
-  tcase_add_test(tcase, check_Cg_SortieAerodromes);
-  tcase_add_test(tcase, check_Cg_SortieRewrite_world);
-  tcase_add_test(tcase, check_Cg_SortieRewrite_classes);
-  tcase_add_test(tcase, check_Cg_SortieRewrite_flights);
-  tcase_add_test(tcase, check_Cg_SortieRewrite_raid);
+  tcase_add_test(tcase, check_Cg_ScenarioAerodromes);
+  tcase_add_test(tcase, check_Cg_ScenarioRewrite_world);
+  tcase_add_test(tcase, check_Cg_ScenarioRewrite_classes);
+  tcase_add_test(tcase, check_Cg_ScenarioRewrite_flights);
+  tcase_add_test(tcase, check_Cg_ScenarioRewrite_raid);
   tcase_add_test(tcase, check_Cg_WorldSetting);
 
   Suite *suite = suite_create("check_aces_menu");

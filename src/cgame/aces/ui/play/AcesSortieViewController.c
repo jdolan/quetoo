@@ -29,12 +29,6 @@
 #define _Class _AcesSortieViewController
 
 /**
- * @brief The name of the sortie that the tab writes, which "map <map> <scenario>" plays: not "sortie", which would
- * shadow the original from the write directory, and be rewritten from its own last rewrite.
- */
-#define SORTIE_PLAYED "sortie-tmp"
-
-/**
  * @brief The weather that the Weather Select offers: the clouds, their height, the overcast, the precipitation and
  * the wind, as the Time, Wind and Sky boxes of the Create tab write them one at a time.
  */
@@ -102,7 +96,7 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
   $(select, removeAllOptions);
 
   if (aerodromeOption && aerodromeOption->value) {
-    const CGameSortieAerodrome *aerodrome = aerodromeOption->value;
+    const CGameScenarioAerodrome *aerodrome = aerodromeOption->value;
 
     char own[MAX_QPATH];
     Str_Copy(own, cgi.GetCvar("aircraft")->string, sizeof(own));
@@ -160,7 +154,7 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
   size_t fields = 0;
 
   for (size_t i = 0; i < self->numAerodromes; i++) {
-    const CGameSortieAerodrome *aerodrome = &self->aerodromes[i];
+    const CGameScenarioAerodrome *aerodrome = &self->aerodromes[i];
 
     if (aerodrome->team == team) {
       $(select, addOption, aerodrome->name, (ident) aerodrome);
@@ -178,7 +172,7 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
 }
 
 /**
- * @brief Frees the entities of the sortie.
+ * @brief Frees the entities of the scenario.
  */
 static void freeEntities(AcesSortieViewController *self) {
 
@@ -193,20 +187,20 @@ static void freeEntities(AcesSortieViewController *self) {
 }
 
 /**
- * @brief Loads the sortie of the map, and fills the flights' aerodromes and aircraft from it.
+ * @brief Loads the scenario that the sortie of the map starts from, and fills the flights' aerodromes and aircraft from it.
  */
-static void loadSortie(AcesSortieViewController *self, const char *map) {
+static void loadScenario(AcesSortieViewController *self, const char *map) {
 
   freeEntities(self);
 
   self->numAerodromes = 0;
 
   void *buffer = NULL;
-  if (map && cgi.LoadFile(va("scenarios/%s/sortie.ent", map), &buffer) > 0) {
+  if (map && cgi.LoadFile(va("scenarios/%s/" CGAME_SCENARIO_TEMPLATE ".ent", map), &buffer) > 0) {
     self->entities = cgi.LoadEntities(buffer);
     cgi.FreeFile(buffer);
 
-    self->numAerodromes = Cg_SortieAerodromes(self->entities, cgi.EntityValue, self->aerodromes,
+    self->numAerodromes = Cg_ScenarioAerodromes(self->entities, cgi.EntityValue, self->aerodromes,
                                               lengthof(self->aerodromes));
   }
 
@@ -231,7 +225,7 @@ static void enumerateMaps(const char *path, void *data) {
   if (Cg_LoadMapListItemInfo(path, NULL, &info) && GameInfo_HasMap(&cgameInfo, info.games)) {
 
     void *buffer;
-    if (cgi.LoadFile(va("scenarios/%s/sortie.ent", name), &buffer) > 0) {
+    if (cgi.LoadFile(va("scenarios/%s/" CGAME_SCENARIO_TEMPLATE ".ent", name), &buffer) > 0) {
       cgi.FreeFile(buffer);
 
       char *map = strdup(name);
@@ -266,7 +260,7 @@ static void appendKeys(const Select *select, String *world) {
 #pragma mark - Delegates
 
 /**
- * @brief SelectDelegate for the map, the team and each flight's aerodrome: the map loads its sortie, the team gives
+ * @brief SelectDelegate for the map, the team and each flight's aerodrome: the map loads its scenario, the team gives
  * each flight the aerodromes of its own, and an aerodrome gives its flight the aircraft that it keeps.
  */
 static void didSelectOption(Select *select, Option *option) {
@@ -278,7 +272,7 @@ static void didSelectOption(Select *select, Option *option) {
   }
 
   if (select == this->map) {
-    loadSortie(this, option ? option->value : NULL);
+    loadScenario(this, option ? option->value : NULL);
   } else if (select == this->team) {
     for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
       fillAerodromes(this, i, i & 3);
@@ -293,7 +287,7 @@ static void didSelectOption(Select *select, Option *option) {
 }
 
 /**
- * @brief ButtonDelegate for Fly Now, which copies the map's sortie to the write directory, rewritten to honour what
+ * @brief ButtonDelegate for Fly Now, which copies the map's scenario to the write directory, rewritten to honour what
  * the player chose, and starts the map with it, as a practice game that can be paused.
  */
 static void fly(Button *button) {
@@ -308,7 +302,7 @@ static void fly(Button *button) {
 
   const char *map = mapOption->value;
 
-  CGameSortie sortie = {
+  CGameScenario scenario = {
     .balloons = ((Control *) this->balloons)->state & ControlStateSelected,
     .artillery = ((Control *) this->artillery)->state & ControlStateSelected,
     .flak = ((Control *) this->flak)->state & ControlStateSelected,
@@ -317,7 +311,7 @@ static void fly(Button *button) {
 
   // the flights, whose aircraft are named by their options' values, one more than their index
   char aircraft[SORTIE_NUM_FLIGHTS][MAX_QPATH];
-  const CGameSortieAerodrome *aerodromes[SORTIE_NUM_FLIGHTS];
+  const CGameScenarioAerodrome *aerodromes[SORTIE_NUM_FLIGHTS];
 
   for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
     *aircraft[i] = '\0';
@@ -349,7 +343,7 @@ static void fly(Button *button) {
 
   for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
     if (count[i] > 0 && aerodromes[i] && *aircraft[i]) {
-      sortie.flights[sortie.numFlights++] = (CGameSortieFlight) {
+      scenario.flights[scenario.numFlights++] = (CGameScenarioFlight) {
         .name = sortieFlightNames[i],
         .count = count[i],
         .aircraft = aircraft[i],
@@ -366,11 +360,11 @@ static void fly(Button *button) {
   appendKeys(this->weather, world);
   appendKeys(this->realism, world);
 
-  sortie.world = world->chars;
+  scenario.world = world->chars;
 
-  char *rewritten = Cg_SortieRewrite(this->entities, cgi.EntityValue, &sortie);
+  char *rewritten = Cg_ScenarioRewrite(this->entities, cgi.EntityValue, &scenario);
 
-  File *file = cgi.OpenFileWrite(va("scenarios/%s/%s.ent", map, SORTIE_PLAYED));
+  File *file = cgi.OpenFileWrite(va("scenarios/%s/%s.ent", map, CGAME_SCENARIO_PLAYED));
   if (file) {
     if (cgi.WriteFile(file, rewritten, strlen(rewritten), 1) == -1) {
       Cg_Warn("Failed to write the sortie of %s\n", map);
@@ -396,7 +390,7 @@ static void fly(Button *button) {
     // the flights are the only AI, and the game is the player's: practice, which can be paused
     cgi.SetCvarString("sv_minClients", "0");
     cgi.SetCvarInteger("sv_practice", 1);
-    cgi.Cbuf(va("map %s %s\n", map, SORTIE_PLAYED));
+    cgi.Cbuf(va("map %s %s\n", map, CGAME_SCENARIO_PLAYED));
   } else {
     Cg_Warn("Failed to write the sortie of %s\n", map);
   }
@@ -548,7 +542,7 @@ static void loadView(ViewController *self) {
     $(this->map, selectOptionWithValue, first->value);
     this->filling = false;
 
-    loadSortie(this, first->value);
+    loadScenario(this, first->value);
   }
 
   this->fly->delegate.self = this;

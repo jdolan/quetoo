@@ -49,7 +49,7 @@ typedef struct AcesSortieViewControllerInterface AcesSortieViewControllerInterfa
  * @brief The AcesSortieViewController type.
  * @details aces's Sortie tab: a map, its season, time and weather, the team that the player flies for, the flights
  * of each team, and the guns that the map has. It plays as a practice game, which can be paused: it copies the map's
- * `sortie.ent` to the write directory, rewritten to honour the choices, and starts the map with it.
+ * the map's scenario to the write directory, rewritten to honour the choices, and starts the map with it.
  * @extends ViewController
  */
 struct AcesSortieViewController {
@@ -95,11 +95,11 @@ struct AcesSortieViewController {
   PointerArray *maps;
 
   /**
-   * @brief The chosen map's sortie, `scenarios/<map>/sortie.ent`, a List of `Entity *`, and its
+   * @brief The chosen map's scenario, `scenarios/<map>/<CGAME_SCENARIO_TEMPLATE>.ent`, a List of `Entity *`, and its
    * aerodromes.
    */
   List *entities;
-  CGameSortieAerodrome aerodromes[SORTIE_MAX_AERODROMES];
+  CGameScenarioAerodrome aerodromes[SORTIE_MAX_AERODROMES];
   size_t numAerodromes;
 
   /**
