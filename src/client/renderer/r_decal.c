@@ -28,9 +28,9 @@ static struct {
   GraphicsPipeline *pipeline;
 
   /**
-   * @brief The decal atlas sampler (linear, clamp).
+   * @brief The sampler (linear, clamp) of the decal atlas, the voxels and the sky.
    */
-  Sampler *diffusemapSampler;
+  Sampler *sampler;
 
 } decalPipeline;
 
@@ -557,6 +557,12 @@ void R_DrawDecals(const RenderView *view, RenderPass *pass) {
   };
   $(pass, bindFragmentStorageBuffers, 0, storage, 4);
 
+  // a decal takes the ambient light of the surface it lies on: decal_fs samples these at 1 and 2
+  $(pass, bindFragmentSamplers, 1, (SDL_GPUTextureSamplerBinding[]) {
+    { .texture = bsp->voxels.occlusion->texture->texture, .sampler = decalPipeline.sampler->sampler },
+    { .texture = bsp->sky->texture->texture, .sampler = decalPipeline.sampler->sampler },
+  }, 2);
+
   SDL_GPUBuffer *instances[] = { module.buffer->buffer };
   $(pass, bindVertexStorageBuffers, 0, instances, 1);
 
@@ -602,7 +608,7 @@ void R_DrawDecals(const RenderView *view, RenderPass *pass) {
 
       $(pass, bindFragmentSamplers, 0, &(SDL_GPUTextureSamplerBinding) {
         .texture = decals->image->texture->texture,
-        .sampler = decalPipeline.diffusemapSampler->sampler,
+        .sampler = decalPipeline.sampler->sampler,
       }, 1);
 
       $(pass, bindVertexBuffers, 0, &(SDL_GPUBufferBinding) { .buffer = decals->vertexBuffer->buffer }, 1);
@@ -665,13 +671,13 @@ static void R_InitDecalPipeline(void) {
     },
     "shaders/decal_fs", &(SDL_GPUShaderCreateInfo) {
       .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
-      .num_samplers = 1,
+      .num_samplers = 3,
       .num_storage_buffers = 4,
       .num_uniform_buffers = 2,
     },
     &info);
 
-  decalPipeline.diffusemapSampler = $(renderContext.device, createSamplerLinearClamp);
+  decalPipeline.sampler = $(renderContext.device, createSamplerLinearClamp);
 }
 
 /**
@@ -680,7 +686,7 @@ static void R_InitDecalPipeline(void) {
 static void R_ShutdownDecalPipeline(void) {
 
   decalPipeline.pipeline = release(decalPipeline.pipeline);
-  decalPipeline.diffusemapSampler = release(decalPipeline.diffusemapSampler);
+  decalPipeline.sampler = release(decalPipeline.sampler);
 }
 
 /**

@@ -238,13 +238,8 @@ vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in CommonFragment f) {
  */
 vec3 ambientLight(in CommonVertex v) {
 
-  float occlusion = voxelOcclusion(v.voxel);
-  float exposure = voxelExposure(v.voxel);
-
-  vec3 normal = normalize(v.modelNormal);
-  vec3 sky = textureLod(textureSky, normal, 6).rgb;
-  return hemisphereAmbient(pow(vec3(2.0) + sky, vec3(2.0)) * ambient, normal.z,
-                           exposure * (1.0 - occlusion * ambientOcclusion));
+  const vec3 normal = normalize(v.modelNormal);
+  return hemisphereAmbient(textureLod(textureSky, normal, 6).rgb, normal.z, v.voxel);
 }
 
 /**
@@ -542,26 +537,6 @@ float sampleDirectionalShadow(in int index, in CommonVertex v) {
 }
 #endif
 
-#if defined(BINDING_SAMPLER_CLOUD_SHADOWS)
-/**
- * @brief Samples the map of the clouds' shadows where the line from the point toward the light that
- * it was drawn along crosses the plane of their bases, once, and with no derivatives, as the lights
- * that read it may be skipped by their neighbors.
- * @param strength How much of their shadows the clouds cast in the light.
- * @return The fraction of the light that the clouds pass to the point: what the map holds, but the
- * more of it the higher the point is within them, and all of it above them.
- */
-float sampleCloudShadow(in vec3 position, in float strength) {
-
-  const vec2 plane = position.xy + cloudShadowProjection.xy * (cloudShadowProjection.z - position.z);
-  const float lit = textureLod(textureCloudShadows, (plane - cloudShadowMap.xy) * cloudShadowMap.zw, 0.0).r;
-
-  const float beneath = clamp(1.0 - (position.z - cloudShadowProjection.z) * cloudShadowProjection.w, 0.0, 1.0);
-
-  return mix(1.0, lit, strength * beneath);
-}
-#endif
-
 /**
  * @brief Accumulates diffuse, specular, and shadowing from the directional lights, linear.
  */
@@ -624,7 +599,7 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
   }
 
   // the specular color reflects linear light
-  f.specularSample.rgb = lightToLinear(f.specularSample.rgb);
+  f.specularSample.rgb = toLinear(f.specularSample.rgb);
 }
 
 /**
