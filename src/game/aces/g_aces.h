@@ -82,6 +82,13 @@ typedef struct {
    * @brief His error in this burst, in radians: to the right and upward of his aim.
    */
   float errorRight, errorUp;
+
+  /**
+   * @brief What he makes of his target's velocity, which lags what it is, as his eye does, and by
+   * how much, as a share, he misjudges its speed in this burst, which his tracer lets him walk off.
+   */
+  Vec3 seen;
+  float leadScale;
 } GameGunner;
 
 /**

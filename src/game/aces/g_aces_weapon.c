@@ -55,7 +55,16 @@
  * @brief The skill of the gunners in a player's aircraft, who have no bot's own. A bot pilot's
  * gunners have the bot's.
  */
-#define G_GUNNER_SKILL .5f
+#define G_GUNNER_SKILL .35f
+
+/**
+ * @brief How quickly a gunner's eye follows his target's change of course, as a share of the
+ * difference each server frame: a nest's crew's `.08` each 50 ms, over two 25 ms frames. By how much,
+ * as a share, he misjudges its speed in a burst, and how quickly his tracer walks that off, each round.
+ */
+#define G_GUNNER_EYE .04f
+#define G_GUNNER_MISJUDGE .25f
+#define G_GUNNER_WALK .94f
 
 /**
  * @brief How long, in milliseconds, a gunner rests between bursts, at his worst and his best, and
@@ -470,7 +479,10 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
 
     if (fire) {
       distance = Vec3_Distance(muzzle, origin);
-      dir = Pm_GunLead(muzzle, velocity, origin, motion);
+
+      // he leads it by the course he sees it fly, which lags a jink, and the speed he judges it at
+      g->seen = Vec3_Mix(g->seen, motion, G_GUNNER_EYE);
+      dir = Pm_GunLead(muzzle, velocity, origin, Vec3_Scale(g->seen, g->leadScale));
 
       dir = Vec3_Normalize(Vec3_Fmaf(Vec3_Fmaf(dir, g->errorRight, right), g->errorUp, up));
 
@@ -494,6 +506,9 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
       g->nextShot = gameLevel.time + gun->interval;
       g->burst--;
       g->rounds--;
+
+      // his tracer shows him how he misjudged its speed, and he walks his fire onto it
+      g->leadScale = 1.f + (g->leadScale - 1.f) * G_GUNNER_WALK;
 
       if (g->rounds <= 0) {
         g->rounds = gun->drum;
@@ -552,6 +567,9 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
   if (g->target != target) {
     g->target = target;
     g->aimTime = gameLevel.time + Pm_GunnerReaction(skill);
+
+    Vec3 origin, motion;
+    g->seen = G_GunnerTarget(cl, target, &origin, &motion) ? motion : Vec3_Zero();
   }
 
   if (gameLevel.time >= g->aimTime) {
@@ -560,6 +578,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
     g->burst = RandomRangei(PM_GUNNER_BURST_MIN, PM_GUNNER_BURST_MAX + 1);
     g->errorRight = RandomRangef(-spread, spread);
     g->errorUp = RandomRangef(-spread, spread);
+    g->leadScale = 1.f + RandomRangef(-G_GUNNER_MISJUDGE, G_GUNNER_MISJUDGE);
     g->nextShot = gameLevel.time;
   }
 }
