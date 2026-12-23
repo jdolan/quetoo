@@ -866,6 +866,11 @@ static float mountElevation[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 #define CG_PILOT_GLANCE 240.f
 
 /**
+ * @brief How near dead astern a pilot looks, in degrees, that they keep to the shoulder they look over.
+ */
+#define CG_PILOT_ASTERN 30.f
+
+/**
  * @brief The aircraft in flight in the frame, which gunners watch, gathered once a frame.
  */
 static struct {
@@ -1170,7 +1175,15 @@ static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
   c->turned = cgi.client->unclampedTime;
 
   const float step = CG_PILOT_GLANCE * seconds;
-  const float yaw = Clampf(look.y, -(CG_PILOT_HEAD + CG_PILOT_TWIST), CG_PILOT_HEAD + CG_PILOT_TWIST);
+  float yaw = look.y;
+
+  // near dead astern either shoulder serves, and the bearing flips from one side to the other: they keep
+  // to the one they look over, rather than swing across the front
+  if (fabsf(yaw) > 180.f - CG_PILOT_ASTERN && c->yaw != 0.f) {
+    yaw = copysignf(yaw, c->yaw);
+  }
+
+  yaw = Clampf(yaw, -(CG_PILOT_HEAD + CG_PILOT_TWIST), CG_PILOT_HEAD + CG_PILOT_TWIST);
   c->yaw += Clampf(yaw - c->yaw, -step, step);
   c->pitch += Clampf(Clampf(look.x, -CG_CREW_NOD, CG_CREW_NOD) - c->pitch, -step, step);
 }
