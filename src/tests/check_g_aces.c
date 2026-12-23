@@ -2751,6 +2751,91 @@ START_TEST(bot_skirts_a_cloud_across_its_course)
 END_TEST
 
 /**
+ * @return The index of an aircraft that carries a crew, that the armed aircraft's pilot can keep company with.
+ */
+static int32_t Test_CrewedAircraft(int32_t fighter) {
+
+  const PMoveAircraft *a = Pm_Aircraft(fighter);
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    const PMoveAircraft *b = Pm_Aircraft(i);
+    if (b->numSeats > 1 && Pm_FormationSpeed(Minf(a->maxSpeed, b->maxSpeed), Maxf(a->stallSpeed, b->stallSpeed)) > 0.f) {
+      return i;
+    }
+  }
+
+  ck_abort_msg("no crewed aircraft");
+  return -1;
+}
+
+static GameAi testGameAi;
+
+/**
+ * @brief A bot in the air for the flight and escort rules.
+ */
+static GameAiPilot *Test_FlightBot(int32_t n, GameTeam *team, int32_t aircraft, const Vec3 origin) {
+
+  GameAiPilot *p = Test_CloudBot(n, team, aircraft, origin);
+  clients[n].ai = &testGameAi;
+
+  return p;
+}
+
+/**
+ * @brief A flight's leader alone chooses a bomber or observation plane to escort, one that no other leader
+ * has, and holds it; its wingmen follow their leader, and no fighter flies on the escorted aircraft.
+ */
+START_TEST(bot_leader_escorts_a_crew)
+  {
+    const int32_t fighter = Test_ArmedAircraft();
+    const int32_t crewed = Test_CrewedAircraft(fighter);
+
+    GameAiPilot *bomber = Test_FlightBot(0, &gameTeamList[TEAM_RED], crewed, MakeVec3(0.f, 0.f, 1000.f));
+    GameAiPilot *leader = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-1000.f, 0.f, 1000.f));
+    GameAiPilot *wingman = Test_FlightBot(2, &gameTeamList[TEAM_RED], fighter, MakeVec3(-1100.f, 0.f, 1000.f));
+
+    // a fighter does not fly on the bomber: a lone one with no other fighter to lead it has no leader
+    G_Ai_UpdateFlight(&clients[1], leader);
+    ck_assert_ptr_null(leader->leader);
+
+    G_Ai_UpdateEscort(&clients[1], leader);
+    ck_assert_int_eq(leader->escort, 1);
+
+    // the second fighter joins the one that escorts, and leaves the choice to it
+    G_Ai_UpdateFlight(&clients[2], wingman);
+    ck_assert_ptr_eq(wingman->leader, &clients[1]);
+    G_Ai_UpdateEscort(&clients[2], wingman);
+    ck_assert_int_eq(wingman->escort, 0);
+
+    // and both stay as they are, thought after thought
+    for (int32_t i = 0; i < 3; i++) {
+      G_Ai_UpdateFlight(&clients[1], leader);
+      G_Ai_UpdateEscort(&clients[1], leader);
+      G_Ai_UpdateFlight(&clients[2], wingman);
+      ck_assert_ptr_null(leader->leader);
+      ck_assert_int_eq(leader->escort, 1);
+      ck_assert_ptr_eq(wingman->leader, &clients[1]);
+    }
+
+    // another leader does not take a bomber that has its escort
+    GameAiPilot *other = Test_FlightBot(3, &gameTeamList[TEAM_RED], fighter, MakeVec3(-200.f, 0.f, 1000.f));
+    G_Ai_UpdateEscort(&clients[3], other);
+    ck_assert_int_eq(other->escort, 0);
+
+    // and one that begins to fly home gives the bomber up to it
+    leader->landing = 1;
+    G_Ai_UpdateEscort(&clients[1], leader);
+    ck_assert_int_eq(leader->escort, 0);
+    G_Ai_UpdateEscort(&clients[3], other);
+    ck_assert_int_eq(other->escort, 1);
+
+    // the bomber itself escorts nothing
+    G_Ai_UpdateEscort(&clients[0], bomber);
+    ck_assert_int_eq(bomber->escort, 0);
+  }
+END_TEST
+
+/**
  * @brief In a cloud a bot holds its fire and its bombs, and the longer it is there, the further it strays.
  */
 START_TEST(bot_is_lost_in_a_cloud)
@@ -5535,6 +5620,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_cycles_its_targets);
   tcase_add_test(tcase, nest_swings_at_the_rate_its_mount_allows);
   tcase_add_test(tcase, nest_loses_an_aircraft_that_crosses_close);
+  tcase_add_test(tcase, bot_leader_escorts_a_crew);
   tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);

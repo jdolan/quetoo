@@ -220,12 +220,12 @@ typedef struct {
   float flightBreak;
 
   /**
-   * @brief How far a fighter with nothing to fight flies to escort a multiseat aircraft that has fewer
-   * than `escortWingmen` wingmen, and how many wingmen such an aircraft is given before the fighters
-   * look elsewhere and may lead flights of their own.
+   * @brief How far a fighter leader with nothing to fight flies to escort a bomber or an observation plane
+   * that no other leader escorts, and how near to the one it escorts an enemy must be for it to leave its
+   * station for it.
    */
   float escortRange;
-  int32_t escortWingmen;
+  float escortEngage;
 
   /**
    * @brief How far a fighter with nothing to fight flies to hunt an enemy balloon, and how many
@@ -561,7 +561,7 @@ static const GameAiDoctrine doctrine = {
   .joinRange = 4500.f,
   .flightBreak = 5500.f,
   .escortRange = 12000.f,
-  .escortWingmen = 2,
+  .escortEngage = 1200.f,
   .huntRange = 9000.f,
   .huntMax = 2,
   .formMillis = 45000,
@@ -1011,50 +1011,95 @@ static Vec3 G_Ai_Climb(const GameClient *cl, GameAiPilot *p, const Vec3 course, 
 }
 
 /**
- * @return True if the client's aircraft is heavy: one with more than one seat that is no observer, as a
- * bomber, or a gunned two-seater. A heavy aircraft leads a flight first, and fighters fly as its wingmen.
+ * @return True if the client's aircraft carries a crew: a bomber or an observation plane, which fighters
+ * escort.
  */
-static bool G_Ai_IsHeavy(const GameClient *cl) {
-  return G_Ai_Aircraft(cl)->numSeats > 1 && (G_Flight(cl) || !G_Ai_IsObserver(cl));
+static bool G_Ai_IsCrewed(const GameClient *cl) {
+  return G_Ai_Aircraft(cl)->numSeats > 1;
 }
 
 /**
- * @return The nearest heavy aircraft of the bot's team, in the air, that has fewer wingmen than the
- * doctrine gives it and that the bot can keep up with, within range: the one that a fighter with nothing
- * to fight escorts. Or NULL.
+ * @return True if the fighter leader may escort the other: a bomber or an observation plane of its team's
+ * bots, in the air, that leads or flies alone, is not flying home, is within range and flies at a speed that
+ * the fighter can keep, and that no other leader escorts.
  */
-static const GameClient *G_Ai_Escortee(const GameClient *cl) {
+static bool G_Ai_MayEscort(const GameClient *cl, const GameClient *other) {
 
-  const GameClient *nearest = NULL;
-  float distance = doctrine.escortRange;
+  if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || !G_Ai_IsCrewed(other) ||
+      gamePilots[other->ps.client].leader || gamePilots[other->ps.client].landing ||
+      Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) >= doctrine.escortRange ||
+      G_Ai_FlightSpeed(other, G_Ai_Aircraft(cl)) == 0.f) {
+    return false;
+  }
 
-  const PMoveAircraft *a = G_Ai_Aircraft(cl);
-
-  G_ForEachClient(other, {
-    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || !G_Ai_IsHeavy(other) ||
-        gamePilots[other->ps.client].leader) {
-      continue;
-    }
-
-    const GameClient *wingmen[G_AI_FLIGHT_SIZE];
-    if (G_Ai_Wingmen(other, wingmen) >= doctrine.escortWingmen || G_Ai_FlightSpeed(other, a) == 0.f) {
-      continue;
-    }
-
-    const float d = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
-    if (d < distance) {
-      distance = d;
-      nearest = other;
+  bool escorted = false;
+  G_ForEachClient(leader, {
+    const GameAiPilot *q = &gamePilots[leader->ps.client];
+    if (leader != cl && leader->ai && G_OnSameTeam(cl, leader) && G_Ai_IsAirborne(leader) && !q->leader &&
+        !q->landing && q->escort == other->ps.client + 1) {
+      escorted = true;
     }
   });
 
-  return nearest;
+  return !escorted;
+}
+
+/**
+ * @return The aircraft that the pilot escorts, or NULL.
+ */
+static const GameClient *G_Ai_Escorted(const GameAiPilot *p) {
+
+  G_ForEachClient(other, {
+    if (other->ps.client + 1 == p->escort) {
+      return other;
+    }
+  });
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p) {
+
+  const int32_t previous = p->escort;
+
+  const GameClient *best = NULL;
+
+  // the choice is the leader's, and its wingmen follow it
+  if (!p->leader && !p->defend && !p->landing && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
+
+    const GameClient *current = G_Ai_Escorted(p);
+    if (current && G_Ai_MayEscort(cl, current)) {
+      best = current;
+    } else if (!p->target && !p->strike) {
+      float nearest = FLT_MAX;
+      G_ForEachClient(other, {
+        if (G_Ai_MayEscort(cl, other)) {
+          const float d = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
+          if (d < nearest) {
+            nearest = d;
+            best = other;
+          }
+        }
+      });
+    }
+  }
+
+  p->escort = best ? best->ps.client + 1 : 0;
+
+  if (p->escort != previous) {
+    G_Ai_Profile_Event(cl->ps.client, "ESCORT", "event=%s leader=%d distance=%d", best ? "begin" : "end",
+                       best ? best->ps.client : previous - 1,
+                       best ? (int32_t) Vec3_Distance(cl->entity->s.origin, best->entity->s.origin) : 0);
+  }
 }
 
 /**
  * @return True if the bot may fly on the other, or go on flying on it: a bot of its team's, in the air, that
- * flies on no one, and is not flying home. An observer about its own work flies alone, but one on a route may be
- * escorted along it. A heavy aircraft flies on none but another heavy one.
+ * flies on no one, and is not flying home. An observer about its own work flies alone. A fighter flies on no
+ * bomber or observation plane, which its leader escorts, and they fly on none but each other.
  */
 static bool G_Ai_MayFlyOn(const GameClient *cl, const GameClient *other) {
 
@@ -1070,34 +1115,26 @@ static bool G_Ai_MayFlyOn(const GameClient *cl, const GameClient *other) {
     return false;
   }
 
-  return !G_Ai_IsHeavy(cl) || G_Ai_IsHeavy(other);
+  return G_Ai_IsCrewed(cl) == G_Ai_IsCrewed(other);
 }
 
 /**
  * @return The leader whose flight the bot should join, or NULL. It is the nearest teammate bot in the
- * air that leads or flies alone, has room, and flies at a speed the bot can keep. Heavy aircraft lead
- * first: a fighter joins a heavy aircraft that has fewer than the doctrine's wingmen before any other,
- * and joins a fighter, to lead or be led, only when every heavy aircraft in reach has that many; a heavy
- * aircraft joins none but another heavy one. Two bots on their own would each wait to join the other, so
- * the lower numbered of them leads, and the higher joins it, but a fighter joins a heavy aircraft whatever
- * the numbers.
+ * air that leads or flies alone, has room, and flies at a speed the bot can keep. Two bots on their own
+ * would each wait to join the other, so the lower numbered of them leads, and the higher joins it, but a
+ * bot joins one that escorts whatever the numbers.
  */
 static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
 
   const GameClient *nearest = NULL;
   float distance = doctrine.joinRange;
-  bool escort = false;
 
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
-  const bool heavy = G_Ai_IsHeavy(cl);
-  const bool escortWanted = !heavy && G_Ai_Escortee(cl) != NULL;
 
   G_ForEachClient(other, {
     if (!G_Ai_MayFlyOn(cl, other)) {
       continue;
     }
-
-    const bool otherHeavy = G_Ai_IsHeavy(other);
 
     const GameClient *wingmen[G_AI_FLIGHT_SIZE];
     const int32_t count = G_Ai_Wingmen(other, wingmen);
@@ -1106,14 +1143,7 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
       continue;
     }
 
-    // a fighter takes a heavy aircraft short of its escort first, and a fighter for a leader only when
-    // no heavy aircraft is
-    const bool wants = otherHeavy && count < doctrine.escortWingmen;
-    if (!otherHeavy && escortWanted) {
-      continue;
-    }
-
-    if (count == 0 && other->ps.client > cl->ps.client && !(otherHeavy && !heavy)) {
+    if (count == 0 && other->ps.client > cl->ps.client && !gamePilots[other->ps.client].escort) {
       continue;
     }
 
@@ -1122,14 +1152,9 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
     }
 
     const float d = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
-    if (d >= doctrine.joinRange) {
-      continue;
-    }
-
-    if (!nearest || (wants && !escort) || (wants == escort && d < distance)) {
+    if (d < distance) {
       distance = d;
       nearest = other;
-      escort = wants;
     }
   });
 
@@ -1165,7 +1190,7 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
  * @brief Keeps the bot's flight: it holds its leader while the leader flies, near and not itself
  * following another, and otherwise looks for a flight to join, or leads its own.
  */
-static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
+void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
 
   // a crew of a scripted flight flies on its leader, and leads no one: the flight is the only flight it joins
   // (a free flight has no route to keep, and its crews form up as any bots do)
@@ -1194,17 +1219,14 @@ static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
     p->formation = (PMoveFormation) { 0 };
   }
 
-  // a bot that leads wingmen does not give them up to another flight, but to a heavy aircraft that wants
-  // an escort: it joins that, and its wingmen, who fly on a leader that leads, form up again on it
+  // a bot that leads wingmen, or that escorts, does not give them up to another flight
   const GameClient *wingmen[G_AI_FLIGHT_SIZE];
-  const bool leads = G_Ai_Wingmen(cl, wingmen) > 0;
-  const GameClient *found = !leads || !G_Ai_IsHeavy(cl) ? G_Ai_FindLeader(cl) : NULL;
-  if (!leads || (found && G_Ai_IsHeavy(found))) {
-    p->leader = found;
+  if (G_Ai_Wingmen(cl, wingmen) == 0 && !p->escort) {
+    p->leader = G_Ai_FindLeader(cl);
 
     if (p->leader) {
       G_Ai_Profile_Event(cl->ps.client, "FLIGHT", "event=join leader=%d heavy=%d wingmen=%d", p->leader->ps.client,
-                         G_Ai_IsHeavy(p->leader), G_Ai_Wingmen(p->leader, wingmen));
+                         G_Ai_IsCrewed(p->leader), G_Ai_Wingmen(p->leader, wingmen));
     }
   }
 }
@@ -1955,7 +1977,8 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
   const GameGroundGun *best = NULL;
   float nearest = FLT_MAX;
 
-  if (!p->leader) {
+  // an escort does not leave its station for the ground
+  if (!p->leader && (bomber || !p->escort)) {
     const Vec3 origin = cl->entity->s.origin;
 
     for (int32_t i = 0; i < gameNumGroundGuns; i++) {
@@ -2126,6 +2149,14 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   }
 
   const GameEntity *target = G_Ai_SelectTarget(cl, p);
+
+  // an escort leaves its station only for an enemy that threatens the one it escorts, or itself
+  const GameClient *escorted = G_Ai_Escorted(p);
+  if (escorted && target &&
+      Vec3_Distance(escorted->entity->s.origin, target->s.origin) >= doctrine.escortEngage &&
+      Vec3_Distance(cl->entity->s.origin, target->s.origin) >= doctrine.selfDefence) {
+    target = NULL;
+  }
 
   const GameClient *wingmen[G_AI_FLIGHT_SIZE];
   const bool ready = G_Ai_Wingmen(cl, wingmen) > 0 || gameLevel.time - p->spawned > doctrine.formMillis || !G_Ai_HasCompany(cl);
@@ -2324,10 +2355,8 @@ static int32_t G_Ai_Place(const GameClient *cl, const GameClient *leader) {
  * @brief Flies the bot at its station off its leader, as the formation law bids: the slot is back and
  * to the side of the leader, by its place in the flight, in an echelon or a line abreast as it likes.
  */
-static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) {
-
-  const GameClient *leader = p->leader;
-  const int32_t place = G_Ai_Place(cl, leader);
+static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameClient *leader,
+                           int32_t place) {
 
   const Vec3 velocity = leader->ps.pmState.velocity;
   const Vec3 nose = Vec3_Length(velocity) > 5.f ? velocity : G_Ai_Forward(leader);
@@ -2863,6 +2892,7 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
     p->leader = NULL;
     p->formation = (PMoveFormation) { 0 };
     p->defend = 0;
+    p->escort = 0;
     p->bomb = false;
     G_Ai_EndStrike(cl, p);
     G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d", (int32_t) cl->entity->health);
@@ -3264,6 +3294,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->target = G_Ai_SelectTarget(cl, p);
   } else {
     G_Ai_UpdateFlight(cl, p);
+    G_Ai_UpdateEscort(cl, p);
     p->target = G_Ai_ChooseTarget(cl, p);
   }
 
@@ -3342,21 +3373,13 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  // a fighter with nothing else to do escorts a heavy aircraft that is short of wingmen, or hunts an enemy
-  // balloon, or patrols a combat air patrol, and flies at its height, within it
+  // a fighter with nothing else to do escorts, or hunts an enemy balloon, or patrols a combat air patrol,
+  // and flies at its height, within it
   const GameCap *patrol = NULL;
   const GameBalloon *hunt = NULL;
   const GameClient *escortee = NULL;
   if (!p->target && !piece) {
-    if (!p->leader && !p->defend && !G_Ai_IsHeavy(cl) && a->numGuns > 0) {
-      escortee = G_Ai_Escortee(cl);
-    }
-    if ((escortee ? escortee->ps.client + 1 : 0) != p->escort) {
-      G_Ai_Profile_Event(cl->ps.client, "ESCORT", "event=%s leader=%d distance=%d", escortee ? "begin" : "end",
-                         escortee ? escortee->ps.client : p->escort - 1,
-                         escortee ? (int32_t) Vec3_Distance(origin, escortee->entity->s.origin) : 0);
-      p->escort = escortee ? escortee->ps.client + 1 : 0;
-    }
+    escortee = G_Ai_Escorted(p);
     if (!escortee) {
       hunt = G_Ai_Hunt(cl, p);
     }
@@ -3409,7 +3432,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   // a crew of a scripted flight that has no guns to fight an attacker with breaks away from it, and then flies on
   const GameInfoFlight *routed = G_Flight(cl);
-  if (routed && !routed->free && !p->target && !G_Ai_IsHeavy(cl) && (G_Ai_IsObserver(cl) || a->numGuns == 0) &&
+  if (routed && !routed->free && !p->target && !G_Ai_IsCrewed(cl) && (G_Ai_IsObserver(cl) || a->numGuns == 0) &&
       G_Ai_Evade(cl, p, a, ground)) {
     return;
   }
@@ -3546,7 +3569,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   if (p->leader) {
-    G_Ai_Formation(cl, p, a);
+    G_Ai_Formation(cl, p, a, p->leader, G_Ai_Place(cl, p->leader));
     G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
     return;
   }
@@ -3573,7 +3596,15 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->waypoint = Vec3_Scale(gather, 1.f / count);
   } else if (escortee) {
 
-    // it flies to the heavy aircraft that it will join, and joins it when it is near
+    // near the one it escorts, it keeps a station off it, outside the places of that one's own wingmen
+    if (Vec3_Distance(origin, escortee->entity->s.origin) < doctrine.joinRange) {
+      const GameClient *others[G_AI_FLIGHT_SIZE];
+      G_Ai_Formation(cl, p, a, escortee, G_Ai_Wingmen(escortee, others) + 1);
+      G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
+      return;
+    }
+
+    // and otherwise it flies to it
     p->waypoint = MakeVec3(escortee->entity->s.origin.x, escortee->entity->s.origin.y, 0.f);
   } else if (hunt) {
 

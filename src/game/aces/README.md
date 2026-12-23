@@ -69,6 +69,9 @@ It is played as it was built, and as fourteen [scenarios](#scenarios), one for e
 war from the summer of 1915 to the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
+A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
+leader escorts, and keeps station off it, its wingmen with it, leaving only for an enemy that comes
+near either of them.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out.

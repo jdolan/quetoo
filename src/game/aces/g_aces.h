@@ -337,8 +337,8 @@ typedef struct {
   int32_t hunt;
 
   /**
-   * @brief The heavy aircraft that the bot flies to join, to escort it, with nothing else to do, by its
-   * client's number, plus one: 0 if it escorts none.
+   * @brief The bomber or observation plane that the bot, a flight's leader, escorts, by its client's number,
+   * plus one: 0 if it escorts none.
    */
   int32_t escort;
 
@@ -1615,6 +1615,16 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
  * adjusts the pilot's direction, throttle, fire and bomb, and is exposed for the tests.
  */
 void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p);
+
+/**
+ * @brief Keeps the bot's flight: the leader that it flies on, if any.
+ */
+void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p);
+
+/**
+ * @brief Keeps the bomber or observation plane that the bot escorts, if it leads a flight, or flies alone.
+ */
+void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p);
 
 /**
  * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
