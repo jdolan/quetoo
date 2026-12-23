@@ -857,6 +857,69 @@ static float mountBearing[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 #define CG_CREW_STEP 10.f
 
 /**
+ * @brief How far, in metres, a gunner watches an enemy aircraft that his gun bears on: twice his range,
+ * so that he has it in his eye long before he may fire on it.
+ */
+#define CG_CREW_WATCH (2.f * PM_GUNNER_RANGE)
+
+/**
+ * @brief The aircraft in flight in the frame, which gunners watch, gathered once a frame.
+ */
+static struct {
+  int32_t frameNum;
+  const ClientEntity *aircraft[MAX_CLIENTS];
+  int32_t count;
+} flying = { .frameNum = -1 };
+
+/**
+ * @return The number of the aircraft's enemies in flight in the frame, each at its position in the
+ * aircraft's space, forward, to the left and up, as a mount takes it. In a game without teams, every
+ * other aircraft is an enemy.
+ */
+static int32_t Cg_CrewEnemies(const ClientEntity *ent, const RenderEntity *aircraft, Vec3 *positions) {
+
+  const int32_t frameNum = cgi.client->frame.frameNum;
+
+  if (flying.frameNum != frameNum) {
+    flying.frameNum = frameNum;
+    flying.count = 0;
+
+    for (int32_t i = 1; i < MAX_ENTITIES && flying.count < MAX_CLIENTS; i++) {
+      const ClientEntity *other = &cgi.client->entities[i];
+      if (other->frameNum == frameNum && other->current.model1 == MODEL_CLIENT &&
+          (other->current.effects & EF_CLIENT) && !(other->current.effects & EF_CORPSE)) {
+        flying.aircraft[flying.count++] = other;
+      }
+    }
+  }
+
+  const CGameTeamInfo *team = Cg_ClientInfo(ent)->team;
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(aircraft->angles, &forward, &right, &up);
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < flying.count; i++) {
+    const ClientEntity *other = flying.aircraft[i];
+    if (other == ent) {
+      continue;
+    }
+
+    if (cgameState.numTeams) {
+      const CGameTeamInfo *theirs = Cg_ClientInfo(other)->team;
+      if (!team || !theirs || team == theirs) {
+        continue;
+      }
+    }
+
+    const Vec3 offset = Vec3_Subtract(other->origin, aircraft->origin);
+    positions[count++] = MakeVec3(Vec3_Dot(offset, forward), -Vec3_Dot(offset, right), Vec3_Dot(offset, up));
+  }
+
+  return count;
+}
+
+/**
  * @brief Sets the sequence, if it is not already playing, from its start; an idle loop from a point
  * of its own, so that a crew do not breathe in step.
  */
@@ -913,11 +976,13 @@ static int32_t Cg_SeatMount(const PMoveAircraft *a, int32_t seat) {
 
 /**
  * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
- * fallen where he stood; else at his gun, which shakes him as it fires, and which he turns to face
- * the way it fires, stepping about if he stands, or at ease.
+ * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
+ * stepping about if he stands, to face the way his gun fires as it fires; else the nearest of the
+ * enemies, at their positions in the aircraft's space, that his gun bears on, which he watches from
+ * `CG_CREW_WATCH`; else the way it last fired, a while; and else the nose.
  */
 static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t seat, bool wreck, const uint32_t *fired,
-                              const float *bearing, uint32_t phase) {
+                              const float *bearing, const Vec3 *enemies, int32_t numEnemies, uint32_t phase) {
 
   const bool standing = a->seats[seat].stance == PM_STANCE_STANDING;
 
@@ -938,8 +1003,19 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
     torso = ANIM_TORSO_ATTACK2;
   }
 
-  // he faces the way his gun fired, a while, and then the nose again
-  float target = since < CG_CREW_AIM ? bearing[mount] : 0.f;
+  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 :
+                          Pm_MountChoose(a, mount, enemies, numEnemies, CG_CREW_WATCH);
+
+  float target = 0.f;
+  if (since < CG_CREW_RECOIL) {
+    target = bearing[mount];
+  } else if (watched != -1) {
+    const Vec3 offset = Vec3_Subtract(enemies[watched], a->mounts[mount].gun);
+    target = Degrees(atan2f(offset.y, offset.x));
+  } else if (since < CG_CREW_AIM) {
+    target = bearing[mount];
+  }
+
   if (!standing) {
     target = Clampf(target, -CG_CREW_TWIST, CG_CREW_TWIST);
   }
@@ -1105,6 +1181,9 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, c
   CGameCrewman *crew = ent ? crewmen[number] : previewCrew;
   const bool wreck = ent && (ent->current.effects & EF_CORPSE);
 
+  Vec3 enemies[MAX_CLIENTS];
+  const int32_t numEnemies = (ent && !wreck && a->numMounts) ? Cg_CrewEnemies(ent, aircraft, enemies) : 0;
+
   for (int32_t i = 0; i < a->numSeats; i++) {
     CGameCrewman *c = &crew[i];
     const uint32_t phase = (uint32_t) (number * 977 + i * 613);
@@ -1121,7 +1200,7 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, c
         }
       }
     } else {
-      Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], phase);
+      Cg_AnimateCrewman(c, a, i, wreck, ent ? mountFired[number] : NULL, mountBearing[number], enemies, numEnemies, phase);
       Cg_AddSeated(view, aircraft, &a->seats[i], &crewInfo, &c->torso, &c->legs, wreck ? 0.f : c->yaw);
     }
   }

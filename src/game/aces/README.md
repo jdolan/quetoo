@@ -1098,9 +1098,11 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
 - **The crew**, observers and gunners, run sequences the client game chooses, for nothing is sent
   for them. A crewman whose seat is within 1 m of a mount's muzzle, and nearer it than any other's,
   works that gun. He stands at the ready (`TORSO_STAND2`), its recoil shakes him as it fires
-  (`TORSO_ATTACK2`, on each `AE_GUNFIRE`), and he turns to the bearing it fired at: whole if he
-  stands, stepping about (`LEGS_TURN`), or at the waist if he sits. Four seconds after it falls
-  silent, he turns back to the nose. The rest sit at ease. Each crewman's idles start at a time of his
+  (`TORSO_ATTACK2`, on each `AE_GUNFIRE`), and he turns: whole if he stands, stepping about
+  (`LEGS_TURN`), or at the waist if he sits. As his gun fires, he faces the bearing it fires at.
+  Between bursts he watches the nearest enemy aircraft that his gun bears on, from 800 m, twice his
+  range, as it closes. With none to watch, he faces the way he last fired, and four seconds after his
+  gun falls silent, the nose. The rest sit at ease. Each crewman's idles start at a time of his
   own, so that a crew do not breathe in step.
 - **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or
   `BOTH_DEATH2`, which the server sets on the wreck), and so does each of his crew, a standing gunner

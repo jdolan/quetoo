@@ -1077,3 +1077,59 @@ float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float spe
 
   return idle + (standing - idle) * output + (a->rpm - standing) * air * air;
 }
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return false;
+  }
+
+  const float length = Vec3_Length(dir);
+  if (length < .001f) {
+    return false;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  // the arcs are rectangles of bearing and elevation about the nose: the bearing is taken in the
+  // plane of the horizon, to either side alike, and the elevation from it
+  const float flat = sqrtf(dir.x * dir.x + dir.y * dir.y);
+  const float bearing = Degrees(atan2f(fabsf(dir.y), dir.x));
+  const float elevation = Degrees(atan2f(dir.z, flat));
+
+  // to a hundredth of a degree, so that the arcs' own edges are within them
+  const float e = .01f;
+  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return -1;
+  }
+
+  int32_t best = -1;
+  float nearest = range;
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 offset = Vec3_Subtract(positions[i], a->mounts[mount].gun);
+    const float distance = Vec3_Length(offset);
+
+    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
+      continue;
+    }
+
+    if (Pm_MountBears(a, mount, offset)) {
+      best = i;
+      nearest = distance;
+    }
+  }
+
+  return best;
+}
