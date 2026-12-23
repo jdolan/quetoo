@@ -346,6 +346,11 @@ typedef struct {
   int32_t hunt;
 
   /**
+   * @brief Whether the bot flies out from the balloon that it attacks, to come round for another pass.
+   */
+  bool extending;
+
+  /**
    * @brief The bomber or observation plane that the bot, a flight's leader, escorts, by its client's number,
    * plus one: 0 if it escorts none.
    */
