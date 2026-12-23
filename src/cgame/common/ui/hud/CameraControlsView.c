@@ -27,6 +27,13 @@
 #define _Class _CameraControlsView
 
 /**
+ * @brief The milliseconds that a camera's icon and name show for, once it changes: as long as the
+ * weapon bar lingers, by `cg_selectWeaponInterval`'s default, but not with it, as a game with no
+ * weapons has no weapon bar.
+ */
+#define CAMERA_NAME_TIME 750
+
+/**
  * @brief The icon and name for each camera, indexed by `CGameCameraMode`, with the detached
  * camera last: it is the absence of a subject rather than a way of framing one.
  */
@@ -68,7 +75,7 @@ static View *init(View *self) {
 /**
  * @see View::updateBindings(View *, ident)
  * @remarks The camera is announced rather than displayed: it appears when it changes and hides
- * itself again after `cg_selectWeaponInterval`, which is what the weapon bar lingers for.
+ * itself again after `CAMERA_NAME_TIME`, as long as the weapon bar lingers by default.
  */
 static void updateBindings(View *self, ident data) {
 
@@ -94,11 +101,7 @@ static void updateBindings(View *self, ident data) {
     $(this->icon, setImage, (Image *) Cg_HudImage(cameras[camera].icon));
     $(this->name, setText, cameras[camera].name);
 
-#if G_ARSENAL
-    this->time = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
-#else
-    this->time = cgi.client->unclampedTime + 750; // what cg_selectWeaponInterval defaulted to
-#endif
+    this->time = cgi.client->unclampedTime + CAMERA_NAME_TIME;
   }
 
   const bool visible = cgi.client->unclampedTime < this->time;

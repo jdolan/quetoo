@@ -1520,21 +1520,6 @@ typedef struct {
   } GameTeam;
 
 /**
- * @brief The default player model
- */
-#define DEFAULT_USER_MODEL "enforcer"
-
-/**
- * @brief The default player skin
- */
-#define DEFAULT_USER_SKIN "default"
-
-/**
- * @brief The default user info string (name and skin).
- */
-#define DEFAULT_USER_INFO "\\name\\newbie\\skin\\" DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN
-
-/**
  * @brief The full length of a net name, in bytes (including non-printables).
  */
 #define MAX_NET_NAME 128

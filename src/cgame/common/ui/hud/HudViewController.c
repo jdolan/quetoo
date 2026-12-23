@@ -397,7 +397,7 @@ static void reload(HudViewController *self) {
  */
 static bool isEditorView(const View *view) {
   return
-#if G_ARSENAL
+#if G_WEAPONS
     $((Object *) view, isKindOfClass, _CrosshairView()) ||
 #endif
     $((Object *) view, isKindOfClass, _FpsView())

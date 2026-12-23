@@ -658,6 +658,10 @@ void G_RunGunners(GameClient *cl) {
     return;
   }
 
+  if (g_aiNoTarget->integer) {
+    return;
+  }
+
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const float skill = cl->ai ? Clampf01(cl->ai->personality.skill) : G_GUNNER_SKILL;
 

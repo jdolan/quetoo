@@ -168,6 +168,20 @@ void G_ClientSpawnEffect_Aces(GameClient *cl) {
 }
 
 /**
+ * @see g_aces.h
+ */
+void G_ClientDepartEffect_Aces(GameClient *cl) {
+  (void) cl;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientPainEffect_Aces(GameClient *cl) {
+  (void) cl;
+}
+
+/**
  * @brief Readies the aircraft of the state's index as a new one: its engine whole and at its working
  * temperature, running or stopped, its airframe, its control surfaces and its gunners whole, with full
  * drums, nothing burning, no damage done to it, and no stick of bombs falling from it. Its levers are as
@@ -473,10 +487,13 @@ static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery
   for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
     const GameAiRoster *entry = G_Ai_RosterAt(i);
 
+    char aircraft[MAX_INFO_STRING_VALUE];
+    InfoString_Get(entry->info, "aircraft", aircraft, sizeof(aircraft));
+
     int32_t index;
     char named[MAX_QPATH];
 
-    for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, named, sizeof(named)); n++) {
+    for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, named, sizeof(named)); n++) {
       if (index >= 0 && !Str_CaseCompare(named, livery) &&
           !Str_Compare(Pm_AircraftModel(Pm_Aircraft(index)), Pm_AircraftModel(a))) {
         return true;

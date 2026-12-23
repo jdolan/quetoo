@@ -31,196 +31,49 @@ GameLevel gameLevel;
 GameMedia gameMedia;
 
 Cvar *g_adminPassword;
+Cvar *g_cheats;
+Cvar *g_friendlyFire;
+Cvar *g_motd;
+Cvar *g_numTeams;
+Cvar *g_password;
+Cvar *g_respawnDelay;
+Cvar *g_forceRespawn;
+Cvar *g_selfDamage;
+Cvar *g_showAttackerStats;
+Cvar *g_spectatorChat;
+Cvar *g_timeLimit;
+#if G_WEAPONS
+Cvar *g_weaponRespawnTime;
+Cvar *g_weaponStay;
+#endif
 #if G_PICKUPS
 Cvar *g_ammoRespawnTime;
-#endif
-#if G_DEATHMATCH
-Cvar *g_autoJoin;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceAdrenalineBoost;
 Cvar *g_balanceAdrenalineRespawnTime;
 Cvar *g_balanceArmorShardRespawn;
 Cvar *g_balanceArmorJacketRespawn;
 Cvar *g_balanceArmorCombatRespawn;
 Cvar *g_balanceArmorBodyRespawn;
-#endif
-#if G_ARSENAL
-Cvar *g_balanceBfgDamage;
-Cvar *g_balanceBfgKnockback;
-Cvar *g_balanceBfgPrefire;
-Cvar *g_balanceBfgRadius;
-Cvar *g_balanceBfgRefire;
-Cvar *g_balanceBfgSpeed;
-Cvar *g_balanceBlasterDamage;
-Cvar *g_balanceBlasterKnockback;
-Cvar *g_balanceBlasterRefire;
-Cvar *g_balanceBlasterSpeed;
-Cvar *g_balanceHandgrenadeRefire;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceHealthSmallRespawn;
 Cvar *g_balanceHealthMediumRespawn;
 Cvar *g_balanceHealthLargeRespawn;
 Cvar *g_balanceHealthMegaRespawn;
-#endif
-#if G_ARSENAL
-Cvar *g_balanceHyperblasterClimbDamage;
-Cvar *g_balanceHyperblasterClimbKnockback;
-Cvar *g_balanceHyperblasterDamage;
-Cvar *g_balanceHyperblasterKnockback;
-Cvar *g_balanceHyperblasterRefire;
-Cvar *g_balanceHyperblasterSpeed;
-Cvar *g_balanceLightningDamage;
-Cvar *g_balanceLightningKnockback;
-Cvar *g_balanceLightningLength;
-Cvar *g_balanceLightningRefire;
-Cvar *g_balanceMachinegunDamage;
-Cvar *g_balanceMachinegunKnockback;
-Cvar *g_balanceMachinegunRefire;
-Cvar *g_balanceMachinegunSpreadX;
-Cvar *g_balanceMachinegunSpreadY;
-Cvar *g_balanceGrenadeLauncherDamage;
-Cvar *g_balanceGrenadeLauncherKnockback;
-Cvar *g_balanceGrenadeLauncherRadius;
-Cvar *g_balanceGrenadeLauncherRefire;
-Cvar *g_balanceGrenadeLauncherSpeed;
-Cvar *g_balanceGrenadeLauncherTimer;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceQuadDamageRespawnTime;
 Cvar *g_balanceQuadDamageTime;
-#endif
-#if G_ARSENAL
-Cvar *g_balanceQuakeShotgunDamage;
-Cvar *g_balanceQuakeShotgunKnockback;
-Cvar *g_balanceQuakeShotgunPellets;
-Cvar *g_balanceQuakeShotgunRefire;
-Cvar *g_balanceQuakeShotgunSpreadX;
-Cvar *g_balanceQuakeShotgunSpreadY;
-Cvar *g_balanceQuakeSuperShotgunDamage;
-Cvar *g_balanceQuakeSuperShotgunKnockback;
-Cvar *g_balanceQuakeSuperShotgunPellets;
-Cvar *g_balanceQuakeSuperShotgunRefire;
-Cvar *g_balanceQuakeSuperShotgunSpreadX;
-Cvar *g_balanceQuakeSuperShotgunSpreadY;
-Cvar *g_balanceQuakeNailgunDamage;
-Cvar *g_balanceQuakeNailgunKnockback;
-Cvar *g_balanceQuakeNailgunRefire;
-Cvar *g_balanceQuakeNailgunSpeed;
-Cvar *g_balanceQuakeSuperNailgunDamage;
-Cvar *g_balanceQuakeSuperNailgunKnockback;
-Cvar *g_balanceQuakeSuperNailgunRefire;
-Cvar *g_balanceQuakeSuperNailgunSpeed;
-Cvar *g_balanceQuakeGrenadeLauncherDamage;
-Cvar *g_balanceQuakeGrenadeLauncherKnockback;
-Cvar *g_balanceQuakeGrenadeLauncherRadius;
-Cvar *g_balanceQuakeGrenadeLauncherRefire;
-Cvar *g_balanceQuakeGrenadeLauncherSpeed;
-Cvar *g_balanceQuakeGrenadeLauncherTimer;
-Cvar *g_balanceQuakeRocketLauncherDamage;
-Cvar *g_balanceQuakeRocketLauncherKnockback;
-Cvar *g_balanceQuakeRocketLauncherRadius;
-Cvar *g_balanceQuakeRocketLauncherRefire;
-Cvar *g_balanceQuakeRocketLauncherSpeed;
-Cvar *g_balanceQuakeThunderboltDamage;
-Cvar *g_balanceQuakeThunderboltKnockback;
-Cvar *g_balanceQuakeThunderboltLength;
-Cvar *g_balanceQuakeThunderboltRefire;
-Cvar *g_balanceQuake2BlasterDamage;
-Cvar *g_balanceQuake2BlasterKnockback;
-Cvar *g_balanceQuake2BlasterRefire;
-Cvar *g_balanceQuake2BlasterSpeed;
-Cvar *g_balanceQuake2ShotgunDamage;
-Cvar *g_balanceQuake2ShotgunKnockback;
-Cvar *g_balanceQuake2ShotgunPellets;
-Cvar *g_balanceQuake2ShotgunRefire;
-Cvar *g_balanceQuake2ShotgunSpreadX;
-Cvar *g_balanceQuake2ShotgunSpreadY;
-Cvar *g_balanceQuake2SuperShotgunDamage;
-Cvar *g_balanceQuake2SuperShotgunKnockback;
-Cvar *g_balanceQuake2SuperShotgunPellets;
-Cvar *g_balanceQuake2SuperShotgunRefire;
-Cvar *g_balanceQuake2SuperShotgunSpreadX;
-Cvar *g_balanceQuake2SuperShotgunSpreadY;
-Cvar *g_balanceQuake2MachinegunDamage;
-Cvar *g_balanceQuake2MachinegunKnockback;
-Cvar *g_balanceQuake2MachinegunRefire;
-Cvar *g_balanceQuake2MachinegunSpreadX;
-Cvar *g_balanceQuake2MachinegunSpreadY;
-Cvar *g_balanceQuake2ChaingunDamage;
-Cvar *g_balanceQuake2ChaingunKnockback;
-Cvar *g_balanceQuake2ChaingunRefire;
-Cvar *g_balanceQuake2ChaingunSpreadX;
-Cvar *g_balanceQuake2ChaingunSpreadY;
-Cvar *g_balanceQuake2HandgrenadeDamage;
-Cvar *g_balanceQuake2HandgrenadeKnockback;
-Cvar *g_balanceQuake2HandgrenadeRadius;
-Cvar *g_balanceQuake2HandgrenadeRefire;
-Cvar *g_balanceQuake2GrenadeLauncherDamage;
-Cvar *g_balanceQuake2GrenadeLauncherKnockback;
-Cvar *g_balanceQuake2GrenadeLauncherRadius;
-Cvar *g_balanceQuake2GrenadeLauncherRefire;
-Cvar *g_balanceQuake2GrenadeLauncherSpeed;
-Cvar *g_balanceQuake2GrenadeLauncherTimer;
-Cvar *g_balanceQuake2RocketLauncherDamage;
-Cvar *g_balanceQuake2RocketLauncherKnockback;
-Cvar *g_balanceQuake2RocketLauncherRadius;
-Cvar *g_balanceQuake2RocketLauncherRefire;
-Cvar *g_balanceQuake2RocketLauncherSpeed;
-Cvar *g_balanceQuake2HyperblasterDamage;
-Cvar *g_balanceQuake2HyperblasterKnockback;
-Cvar *g_balanceQuake2HyperblasterRefire;
-Cvar *g_balanceQuake2HyperblasterSpeed;
-Cvar *g_balanceQuake2RailgunDamage;
-Cvar *g_balanceQuake2RailgunKnockback;
-Cvar *g_balanceQuake2RailgunRefire;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceInvisibilityRespawnTime;
 Cvar *g_balanceInvisibilityTime;
 Cvar *g_balanceInvulnerabilityRespawnTime;
 Cvar *g_balanceInvulnerabilityTime;
-#endif
-#if G_ARSENAL
-Cvar *g_balanceRailgunDamage;
-Cvar *g_balanceRailgunKnockback;
-Cvar *g_balanceRailgunRefire;
-Cvar *g_balanceRocketLauncherDamage;
-Cvar *g_balanceRocketLauncherKnockback;
-Cvar *g_balanceRocketLauncherRadius;
-Cvar *g_balanceRocketLauncherRefire;
-Cvar *g_balanceRocketLauncherSpeed;
-Cvar *g_balanceShotgunDamage;
-Cvar *g_balanceShotgunKnockback;
-Cvar *g_balanceShotgunPellets;
-Cvar *g_balanceShotgunRefire;
-Cvar *g_balanceShotgunSpreadX;
-Cvar *g_balanceShotgunSpreadY;
-Cvar *g_balanceSuperShotgunDamage;
-Cvar *g_balanceSuperShotgunKnockback;
-Cvar *g_balanceSuperShotgunPellets;
-Cvar *g_balanceSuperShotgunRefire;
-Cvar *g_balanceSuperShotgunSpreadX;
-Cvar *g_balanceSuperShotgunSpreadY;
-#endif
-Cvar *g_cheats;
-#if G_DEATHMATCH
-Cvar *g_fragLimit;
-#endif
-Cvar *g_friendlyFire;
-#if G_DEATHMATCH
-Cvar *g_gameplay;
-#endif
-#if G_WALKING
-Cvar *g_movement;
-#endif
-#if G_PICKUPS
 Cvar *g_items;
+Cvar *g_dropBackpacks;
+Cvar *g_itemTimers;
 #endif
 
 // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+Cvar *g_spectatorAcceleration;
+Cvar *g_spectatorFriction;
 #if G_WALKING
+Cvar *g_movement;
 Cvar *g_airAcceleration;
 Cvar *g_airFriction;
 Cvar *g_airSpeed;
@@ -236,56 +89,27 @@ Cvar *g_jumpSpeed;
 Cvar *g_ladderAcceleration;
 Cvar *g_ladderFriction;
 Cvar *g_ladderSpeed;
-#endif
-Cvar *g_spectatorAcceleration;
-Cvar *g_spectatorFriction;
-#if G_WALKING
 Cvar *g_spectatorSpeed;
 Cvar *g_stopSpeed;
 Cvar *g_waterAcceleration;
 Cvar *g_waterFriction;
 Cvar *g_waterJumpSpeed;
 Cvar *g_waterSpeed;
+Cvar *g_fallDamage;
 #endif
-#if G_DEATHMATCH
+#if G_GAMEPLAY
+Cvar *g_autoJoin;
+Cvar *g_fragLimit;
+Cvar *g_gameplay;
 Cvar *g_deathCam;
 Cvar *g_deathCamDistance;
 Cvar *g_deathCamHeight;
 Cvar *g_deathCamRise;
 Cvar *g_deathCamTime;
 Cvar *g_deathCamVelocity;
-#endif
-#if G_PICKUPS
-Cvar *g_dropBackpacks;
-Cvar *g_itemTimers;
-#endif
-Cvar *g_motd;
-Cvar *g_numTeams;
-Cvar *g_password;
-#if G_ARSENAL
-Cvar *g_playerProjectile;
-#endif
-#if G_DEATHMATCH
 Cvar *g_spawnProtection;
-#endif
-Cvar *g_respawnDelay;
-Cvar *g_forceRespawn;
-#if G_WALKING
-Cvar *g_fallDamage;
-#endif
-Cvar *g_selfDamage;
-#if G_DEATHMATCH
 Cvar *g_selfKnockback;
-#endif
-Cvar *g_showAttackerStats;
-#if G_DEATHMATCH
 Cvar *g_spawnFarthest;
-#endif
-Cvar *g_spectatorChat;
-Cvar *g_timeLimit;
-#if G_ARSENAL
-Cvar *g_weaponRespawnTime;
-Cvar *g_weaponStay;
 #endif
 
 Cvar *sv_minClients;
@@ -912,7 +736,7 @@ static GamePlayId G_CoerceGamePlay(void) {
 
   GamePlayId gameplay = gameLevel.requested.gameplay;
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (Str_Compare(g_gameplay->string, "default")) { // "default" defers to the level
     gameplay = GameInfo_ClampGamePlay(&gameInfo, G_GamePlayByName(g_gameplay->string)->id);
 
@@ -920,7 +744,7 @@ static GamePlayId G_CoerceGamePlay(void) {
   } else {
 #endif
     gameplay = GameInfo_ClampGamePlay(&gameInfo, gameplay);
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   }
 #endif
 
@@ -964,7 +788,7 @@ static void G_CheckRules(void) {
     return;
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_gameplay->modified) { // change gameplay and teams, fix items, respawn clients
 
     const GamePlayId gameplay = G_CoerceGamePlay();
@@ -986,7 +810,9 @@ static void G_CheckRules(void) {
 
     gi.BroadcastPrint(PRINT_HIGH, "Gameplay has changed to %s\n", G_GamePlayById(gameLevel.gameplay)->label);
   }
+#endif
 
+#if G_WALKING
   if (g_movement->modified) { // change how players move, with no restart
 
     const PMovement movement = G_CoerceMovement();
@@ -1022,7 +848,7 @@ static void G_CheckRules(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Self damage has been changed to %g\n", g_selfDamage->value);
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_selfKnockback->modified) {
     g_selfKnockback->modified = false;
 
@@ -1030,7 +856,9 @@ static void G_CheckRules(void) {
 
     gi.BroadcastPrint(PRINT_HIGH, "Self knockback has been changed to %g\n", g_selfKnockback->value);
   }
+#endif
 
+#if G_WALKING
   if (g_gravity->modified) { // G_MovementParams() reads gameLevel.gravity each move
     g_gravity->modified = false;
 
@@ -1070,7 +898,7 @@ static void G_CheckRules(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Cheats have been %s\n", g_cheats->integer ? "enabled" : "disabled");
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_fragLimit->modified) {
     g_fragLimit->modified = false;
     gameLevel.fragLimit = G_LevelSetting(g_fragLimit, gameLevel.requested.fragLimit, NULL);
@@ -1086,7 +914,7 @@ static void G_CheckRules(void) {
     gi.BroadcastPrint(PRINT_HIGH, "Time limit has been changed to %3.1f\n", gameLevel.timeLimit / 60000.f);
   }
 
-#if G_ARSENAL
+#if G_WEAPONS
   if (g_weaponStay->modified) {
     g_weaponStay->modified = false;
 
@@ -1347,179 +1175,6 @@ void G_Init(void) {
   gi.AddCvar("gameDate", __DATE__, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
 
   g_adminPassword = gi.AddCvar("g_adminPassword", "", CVAR_LATCH, "Password to authenticate as an admin.");
-#if G_PICKUPS
-  g_ammoRespawnTime = gi.AddCvar("g_ammoRespawnTime", "20.0", CVAR_SERVER_INFO, "Ammo respawn interval in seconds.");
-#endif
-#if G_DEATHMATCH
-  g_autoJoin = gi.AddCvar("g_autoJoin", "1", CVAR_SERVER_INFO, "Automatically assigns players to teams.");
-#endif
-#if G_PICKUPS
-  g_balanceAdrenalineBoost = gi.AddCvar("g_balanceAdrenalineBoost", "1.2", 0, "The health, as a multiple of max health, that adrenaline boosts the player to.");
-  g_balanceAdrenalineRespawnTime = gi.AddCvar("g_balanceAdrenalineRespawnTime", "45", 0, NULL);
-  g_balanceArmorShardRespawn = gi.AddCvar("g_balanceArmorShardRespawn", "15", 0, NULL);
-  g_balanceArmorJacketRespawn = gi.AddCvar("g_balanceArmorJacketRespawn", "25", 0, NULL);
-  g_balanceArmorCombatRespawn = gi.AddCvar("g_balanceArmorCombatRespawn", "25", 0, NULL);
-  g_balanceArmorBodyRespawn = gi.AddCvar("g_balanceArmorBodyRespawn", "30", 0, NULL);
-#endif
-#if G_ARSENAL
-  g_balanceBfgDamage = gi.AddCvar("g_balanceBfgDamage", "220", 0, NULL);
-  g_balanceBfgKnockback = gi.AddCvar("g_balanceBfgKnockback", "140", 0, NULL);
-  g_balanceBfgPrefire = gi.AddCvar("g_balanceBfgPrefire", "1", 0, "The prefire warmup delay for the BFG10K in seconds.");
-  g_balanceBfgRadius = gi.AddCvar("g_balanceBfgRadius", "512", 0, NULL);
-  g_balanceBfgRefire = gi.AddCvar("g_balanceBfgRefire", "2", 0, NULL);
-  g_balanceBfgSpeed = gi.AddCvar("g_balanceBfgSpeed", "720", 0, NULL);
-  g_balanceBlasterDamage = gi.AddCvar("g_balanceBlasterDamage", "15", 0, NULL);
-  g_balanceBlasterKnockback = gi.AddCvar("g_balanceBlasterKnockback", "2", 0, NULL);
-  g_balanceBlasterRefire = gi.AddCvar("g_balanceBlasterRefire", "0.45", 0, NULL);
-  g_balanceBlasterSpeed = gi.AddCvar("g_balanceBlasterSpeed", "2000", 0, NULL);
-  g_balanceHandgrenadeRefire = gi.AddCvar("g_balanceHandgrenadeRefire", "2", 0, NULL);
-#endif
-#if G_PICKUPS
-  g_balanceHealthSmallRespawn = gi.AddCvar("g_balanceHealthSmallRespawn", "15", 0, NULL);
-  g_balanceHealthMediumRespawn = gi.AddCvar("g_balanceHealthMediumRespawn", "20", 0, NULL);
-  g_balanceHealthLargeRespawn = gi.AddCvar("g_balanceHealthLargeRespawn", "30", 0, NULL);
-  g_balanceHealthMegaRespawn = gi.AddCvar("g_balanceHealthMegaRespawn", "60", 0, NULL);
-#endif
-#if G_ARSENAL
-  g_balanceHyperblasterClimbDamage = gi.AddCvar("g_balanceHyperblasterClimbDamage", "3", 0, NULL);
-  g_balanceHyperblasterClimbKnockback = gi.AddCvar("g_balanceHyperblasterClimbKnockback", "68", 0, NULL);
-  g_balanceHyperblasterDamage = gi.AddCvar("g_balanceHyperblasterDamage", "16", 0, NULL);
-  g_balanceHyperblasterKnockback = gi.AddCvar("g_balanceHyperblasterKnockback", "4", 0, NULL);
-  g_balanceHyperblasterRefire = gi.AddCvar("g_balanceHyperblasterRefire", "0.1", 0, NULL);
-  g_balanceHyperblasterSpeed = gi.AddCvar("g_balanceHyperblasterSpeed", "1800", 0, NULL);
-  g_balanceLightningDamage = gi.AddCvar("g_balanceLightningDamage", "12", 0, NULL);
-  g_balanceLightningKnockback = gi.AddCvar("g_balanceLightningKnockback", "6", 0, NULL);
-  g_balanceLightningLength = gi.AddCvar("g_balanceLightningLength", "600", 0, NULL);
-  g_balanceLightningRefire = gi.AddCvar("g_balanceLightningRefire", "0.1", 0, NULL);
-  g_balanceMachinegunDamage = gi.AddCvar("g_balanceMachinegunDamage", "8", 0, NULL);
-  g_balanceMachinegunKnockback = gi.AddCvar("g_balanceMachinegunKnockback", "2", 0, NULL);
-  g_balanceMachinegunRefire = gi.AddCvar("g_balanceMachinegunRefire", "0.1", 0, NULL);
-  g_balanceMachinegunSpreadX = gi.AddCvar("g_balanceMachinegunSpreadX", "20", 0, NULL);
-  g_balanceMachinegunSpreadY = gi.AddCvar("g_balanceMachinegunSpreadY", "200", 0, NULL);
-  g_balanceGrenadeLauncherDamage = gi.AddCvar("g_balanceGrenadeLauncherDamage", "120", 0, NULL);
-  g_balanceGrenadeLauncherKnockback = gi.AddCvar("g_balanceGrenadeLauncherKnockback", "120", 0, NULL);
-  g_balanceGrenadeLauncherRadius = gi.AddCvar("g_balanceGrenadeLauncherRadius", "240", 0, NULL);
-  g_balanceGrenadeLauncherRefire = gi.AddCvar("g_balanceGrenadeLauncherRefire", "1", 0, NULL);
-  g_balanceGrenadeLauncherSpeed = gi.AddCvar("g_balanceGrenadeLauncherSpeed", "800", 0, NULL);
-  g_balanceGrenadeLauncherTimer = gi.AddCvar("g_balanceGrenadeLauncherTimer", "2.5", 0, NULL);
-#endif
-#if G_PICKUPS
-  g_balanceQuadDamageRespawnTime = gi.AddCvar("g_balanceQuadDamageRespawnTime", "60", 0, NULL);
-  g_balanceQuadDamageTime = gi.AddCvar("g_balanceQuadDamageTime", "30", 0, NULL);
-#endif
-#if G_ARSENAL
-  g_balanceQuakeShotgunDamage = gi.AddCvar("g_balanceQuakeShotgunDamage", "4", 0, NULL);
-  g_balanceQuakeShotgunKnockback = gi.AddCvar("g_balanceQuakeShotgunKnockback", "2", 0, NULL);
-  g_balanceQuakeShotgunPellets = gi.AddCvar("g_balanceQuakeShotgunPellets", "6", 0, NULL);
-  g_balanceQuakeShotgunRefire = gi.AddCvar("g_balanceQuakeShotgunRefire", "0.5", 0, NULL);
-  g_balanceQuakeShotgunSpreadX = gi.AddCvar("g_balanceQuakeShotgunSpreadX", "500", 0, NULL);
-  g_balanceQuakeShotgunSpreadY = gi.AddCvar("g_balanceQuakeShotgunSpreadY", "400", 0, NULL);
-  g_balanceQuakeSuperShotgunDamage = gi.AddCvar("g_balanceQuakeSuperShotgunDamage", "4", 0, NULL);
-  g_balanceQuakeSuperShotgunKnockback = gi.AddCvar("g_balanceQuakeSuperShotgunKnockback", "2", 0, NULL);
-  g_balanceQuakeSuperShotgunPellets = gi.AddCvar("g_balanceQuakeSuperShotgunPellets", "14", 0, NULL);
-  g_balanceQuakeSuperShotgunRefire = gi.AddCvar("g_balanceQuakeSuperShotgunRefire", "0.7", 0, NULL);
-  g_balanceQuakeSuperShotgunSpreadX = gi.AddCvar("g_balanceQuakeSuperShotgunSpreadX", "1000", 0, NULL);
-  g_balanceQuakeSuperShotgunSpreadY = gi.AddCvar("g_balanceQuakeSuperShotgunSpreadY", "800", 0, NULL);
-  g_balanceQuakeNailgunDamage = gi.AddCvar("g_balanceQuakeNailgunDamage", "9", 0, NULL);
-  g_balanceQuakeNailgunKnockback = gi.AddCvar("g_balanceQuakeNailgunKnockback", "4", 0, NULL);
-  g_balanceQuakeNailgunRefire = gi.AddCvar("g_balanceQuakeNailgunRefire", "0.1", 0, NULL);
-  g_balanceQuakeNailgunSpeed = gi.AddCvar("g_balanceQuakeNailgunSpeed", "1400", 0, NULL);
-  g_balanceQuakeSuperNailgunDamage = gi.AddCvar("g_balanceQuakeSuperNailgunDamage", "18", 0, NULL);
-  g_balanceQuakeSuperNailgunKnockback = gi.AddCvar("g_balanceQuakeSuperNailgunKnockback", "8", 0, NULL);
-  g_balanceQuakeSuperNailgunRefire = gi.AddCvar("g_balanceQuakeSuperNailgunRefire", "0.1", 0, NULL);
-  g_balanceQuakeSuperNailgunSpeed = gi.AddCvar("g_balanceQuakeSuperNailgunSpeed", "2000", 0, NULL);
-  g_balanceQuakeGrenadeLauncherDamage = gi.AddCvar("g_balanceQuakeGrenadeLauncherDamage", "120", 0, NULL);
-  g_balanceQuakeGrenadeLauncherKnockback = gi.AddCvar("g_balanceQuakeGrenadeLauncherKnockback", "120", 0, NULL);
-  g_balanceQuakeGrenadeLauncherRadius = gi.AddCvar("g_balanceQuakeGrenadeLauncherRadius", "240", 0, NULL);
-  g_balanceQuakeGrenadeLauncherRefire = gi.AddCvar("g_balanceQuakeGrenadeLauncherRefire", "0.8", 0, NULL);
-  g_balanceQuakeGrenadeLauncherSpeed = gi.AddCvar("g_balanceQuakeGrenadeLauncherSpeed", "700", 0, NULL);
-  g_balanceQuakeGrenadeLauncherTimer = gi.AddCvar("g_balanceQuakeGrenadeLauncherTimer", "2.5", 0, NULL);
-  g_balanceQuakeRocketLauncherDamage = gi.AddCvar("g_balanceQuakeRocketLauncherDamage", "100", 0, NULL);
-  g_balanceQuakeRocketLauncherKnockback = gi.AddCvar("g_balanceQuakeRocketLauncherKnockback", "75", 0, NULL);
-  g_balanceQuakeRocketLauncherRadius = gi.AddCvar("g_balanceQuakeRocketLauncherRadius", "200", 0, NULL);
-  g_balanceQuakeRocketLauncherRefire = gi.AddCvar("g_balanceQuakeRocketLauncherRefire", "0.8", 0, NULL);
-  g_balanceQuakeRocketLauncherSpeed = gi.AddCvar("g_balanceQuakeRocketLauncherSpeed", "1000", 0, NULL);
-  g_balanceQuakeThunderboltDamage = gi.AddCvar("g_balanceQuakeThunderboltDamage", "14", 0, NULL);
-  g_balanceQuakeThunderboltKnockback = gi.AddCvar("g_balanceQuakeThunderboltKnockback", "8", 0, NULL);
-  g_balanceQuakeThunderboltLength = gi.AddCvar("g_balanceQuakeThunderboltLength", "768", 0, NULL);
-  g_balanceQuakeThunderboltRefire = gi.AddCvar("g_balanceQuakeThunderboltRefire", "0.05", 0, NULL);
-  g_balanceQuake2BlasterDamage = gi.AddCvar("g_balanceQuake2BlasterDamage", "15", 0, NULL);
-  g_balanceQuake2BlasterKnockback = gi.AddCvar("g_balanceQuake2BlasterKnockback", "1", 0, NULL);
-  g_balanceQuake2BlasterRefire = gi.AddCvar("g_balanceQuake2BlasterRefire", "0.5", 0, NULL);
-  g_balanceQuake2BlasterSpeed = gi.AddCvar("g_balanceQuake2BlasterSpeed", "1000", 0, NULL);
-  g_balanceQuake2ShotgunDamage = gi.AddCvar("g_balanceQuake2ShotgunDamage", "4", 0, NULL);
-  g_balanceQuake2ShotgunKnockback = gi.AddCvar("g_balanceQuake2ShotgunKnockback", "3", 0, NULL);
-  g_balanceQuake2ShotgunPellets = gi.AddCvar("g_balanceQuake2ShotgunPellets", "12", 0, NULL);
-  g_balanceQuake2ShotgunRefire = gi.AddCvar("g_balanceQuake2ShotgunRefire", "1", 0, NULL);
-  g_balanceQuake2ShotgunSpreadX = gi.AddCvar("g_balanceQuake2ShotgunSpreadX", "707", 0, NULL);
-  g_balanceQuake2ShotgunSpreadY = gi.AddCvar("g_balanceQuake2ShotgunSpreadY", "707", 0, NULL);
-  g_balanceQuake2SuperShotgunDamage = gi.AddCvar("g_balanceQuake2SuperShotgunDamage", "6", 0, NULL);
-  g_balanceQuake2SuperShotgunKnockback = gi.AddCvar("g_balanceQuake2SuperShotgunKnockback", "4", 0, NULL);
-  g_balanceQuake2SuperShotgunPellets = gi.AddCvar("g_balanceQuake2SuperShotgunPellets", "10", 0, "The pellets per barrel.");
-  g_balanceQuake2SuperShotgunRefire = gi.AddCvar("g_balanceQuake2SuperShotgunRefire", "1.1", 0, NULL);
-  g_balanceQuake2SuperShotgunSpreadX = gi.AddCvar("g_balanceQuake2SuperShotgunSpreadX", "1414", 0, NULL);
-  g_balanceQuake2SuperShotgunSpreadY = gi.AddCvar("g_balanceQuake2SuperShotgunSpreadY", "707", 0, NULL);
-  g_balanceQuake2MachinegunDamage = gi.AddCvar("g_balanceQuake2MachinegunDamage", "8", 0, NULL);
-  g_balanceQuake2MachinegunKnockback = gi.AddCvar("g_balanceQuake2MachinegunKnockback", "1", 0, NULL);
-  g_balanceQuake2MachinegunRefire = gi.AddCvar("g_balanceQuake2MachinegunRefire", "0.1", 0, NULL);
-  g_balanceQuake2MachinegunSpreadX = gi.AddCvar("g_balanceQuake2MachinegunSpreadX", "424", 0, NULL);
-  g_balanceQuake2MachinegunSpreadY = gi.AddCvar("g_balanceQuake2MachinegunSpreadY", "707", 0, NULL);
-  g_balanceQuake2ChaingunDamage = gi.AddCvar("g_balanceQuake2ChaingunDamage", "6", 0, NULL);
-  g_balanceQuake2ChaingunKnockback = gi.AddCvar("g_balanceQuake2ChaingunKnockback", "1", 0, NULL);
-  g_balanceQuake2ChaingunRefire = gi.AddCvar("g_balanceQuake2ChaingunRefire", "0.1", 0, NULL);
-  g_balanceQuake2ChaingunSpreadX = gi.AddCvar("g_balanceQuake2ChaingunSpreadX", "424", 0, NULL);
-  g_balanceQuake2ChaingunSpreadY = gi.AddCvar("g_balanceQuake2ChaingunSpreadY", "707", 0, NULL);
-  g_balanceQuake2HandgrenadeDamage = gi.AddCvar("g_balanceQuake2HandgrenadeDamage", "125", 0, NULL);
-  g_balanceQuake2HandgrenadeKnockback = gi.AddCvar("g_balanceQuake2HandgrenadeKnockback", "44", 0, NULL);
-  g_balanceQuake2HandgrenadeRadius = gi.AddCvar("g_balanceQuake2HandgrenadeRadius", "165", 0, NULL);
-  g_balanceQuake2HandgrenadeRefire = gi.AddCvar("g_balanceQuake2HandgrenadeRefire", "1", 0, NULL);
-  g_balanceQuake2GrenadeLauncherDamage = gi.AddCvar("g_balanceQuake2GrenadeLauncherDamage", "120", 0, NULL);
-  g_balanceQuake2GrenadeLauncherKnockback = gi.AddCvar("g_balanceQuake2GrenadeLauncherKnockback", "42", 0, NULL);
-  g_balanceQuake2GrenadeLauncherRadius = gi.AddCvar("g_balanceQuake2GrenadeLauncherRadius", "160", 0, NULL);
-  g_balanceQuake2GrenadeLauncherRefire = gi.AddCvar("g_balanceQuake2GrenadeLauncherRefire", "0.8", 0, NULL);
-  g_balanceQuake2GrenadeLauncherSpeed = gi.AddCvar("g_balanceQuake2GrenadeLauncherSpeed", "600", 0, NULL);
-  g_balanceQuake2GrenadeLauncherTimer = gi.AddCvar("g_balanceQuake2GrenadeLauncherTimer", "2.5", 0, NULL);
-  g_balanceQuake2RocketLauncherDamage = gi.AddCvar("g_balanceQuake2RocketLauncherDamage", "100", 0, NULL);
-  g_balanceQuake2RocketLauncherKnockback = gi.AddCvar("g_balanceQuake2RocketLauncherKnockback", "42", 0, NULL);
-  g_balanceQuake2RocketLauncherRadius = gi.AddCvar("g_balanceQuake2RocketLauncherRadius", "120", 0, NULL);
-  g_balanceQuake2RocketLauncherRefire = gi.AddCvar("g_balanceQuake2RocketLauncherRefire", "0.8", 0, NULL);
-  g_balanceQuake2RocketLauncherSpeed = gi.AddCvar("g_balanceQuake2RocketLauncherSpeed", "650", 0, NULL);
-  g_balanceQuake2HyperblasterDamage = gi.AddCvar("g_balanceQuake2HyperblasterDamage", "15", 0, NULL);
-  g_balanceQuake2HyperblasterKnockback = gi.AddCvar("g_balanceQuake2HyperblasterKnockback", "1", 0, NULL);
-  g_balanceQuake2HyperblasterRefire = gi.AddCvar("g_balanceQuake2HyperblasterRefire", "0.1", 0, NULL);
-  g_balanceQuake2HyperblasterSpeed = gi.AddCvar("g_balanceQuake2HyperblasterSpeed", "1800", 0, NULL);
-  g_balanceQuake2RailgunDamage = gi.AddCvar("g_balanceQuake2RailgunDamage", "100", 0, NULL);
-  g_balanceQuake2RailgunKnockback = gi.AddCvar("g_balanceQuake2RailgunKnockback", "71", 0, NULL);
-  g_balanceQuake2RailgunRefire = gi.AddCvar("g_balanceQuake2RailgunRefire", "1.5", 0, NULL);
-#endif
-#if G_PICKUPS
-  g_balanceInvisibilityRespawnTime = gi.AddCvar("g_balanceInvisibilityRespawnTime", "60", 0, NULL);
-  g_balanceInvisibilityTime = gi.AddCvar("g_balanceInvisibilityTime", "30", 0, NULL);
-  g_balanceInvulnerabilityRespawnTime = gi.AddCvar("g_balanceInvulnerabilityRespawnTime", "60", 0, NULL);
-  g_balanceInvulnerabilityTime = gi.AddCvar("g_balanceInvulnerabilityTime", "30", 0, NULL);
-#endif
-#if G_ARSENAL
-  g_balanceRailgunDamage = gi.AddCvar("g_balanceRailgunDamage", "100", 0, NULL);
-  g_balanceRailgunKnockback = gi.AddCvar("g_balanceRailgunKnockback", "80", 0, NULL);
-  g_balanceRailgunRefire = gi.AddCvar("g_balanceRailgunRefire", "1.4", 0, NULL);
-  g_balanceRocketLauncherDamage = gi.AddCvar("g_balanceRocketLauncherDamage", "100", 0, NULL);
-  g_balanceRocketLauncherKnockback = gi.AddCvar("g_balanceRocketLauncherKnockback", "75", 0, NULL);
-  g_balanceRocketLauncherRadius = gi.AddCvar("g_balanceRocketLauncherRadius", "200", 0, NULL);
-  g_balanceRocketLauncherRefire = gi.AddCvar("g_balanceRocketLauncherRefire", "1", 0, NULL);
-  g_balanceRocketLauncherSpeed = gi.AddCvar("g_balanceRocketLauncherSpeed", "1000", 0, NULL);
-  g_balanceShotgunDamage = gi.AddCvar("g_balanceShotgunDamage", "4", 0, NULL);
-  g_balanceShotgunKnockback = gi.AddCvar("g_balanceShotgunKnockback", "2", 0, NULL);
-  g_balanceShotgunPellets = gi.AddCvar("g_balanceShotgunPellets", "12", 0, NULL);
-  g_balanceShotgunRefire = gi.AddCvar("g_balanceShotgunRefire", "0.6", 0, NULL);
-  g_balanceShotgunSpreadX = gi.AddCvar("g_balanceShotgunSpreadX", "700", 0, NULL);
-  g_balanceShotgunSpreadY = gi.AddCvar("g_balanceShotgunSpreadY", "300", 0, NULL);
-  g_balanceSuperShotgunDamage = gi.AddCvar("g_balanceSuperShotgunDamage", "4", 0, NULL);
-  g_balanceSuperShotgunKnockback = gi.AddCvar("g_balanceSuperShotgunKnockback", "2", 0, NULL);
-  g_balanceSuperShotgunPellets = gi.AddCvar("g_balanceSuperShotgunPellets", "24", 0, NULL);
-  g_balanceSuperShotgunRefire = gi.AddCvar("g_balanceSuperShotgunRefire", "0.8", 0, NULL);
-  g_balanceSuperShotgunSpreadX = gi.AddCvar("g_balanceSuperShotgunSpreadX", "1600", 0, NULL);
-  g_balanceSuperShotgunSpreadY = gi.AddCvar("g_balanceSuperShotgunSpreadY", "500", 0, NULL);
-#endif
   g_cheats = gi.AddCvar("g_cheats",
 #if _DEBUG
     "1"
@@ -1527,23 +1182,56 @@ void G_Init(void) {
     "0"
 #endif
     , CVAR_SERVER_INFO, NULL);
-#if G_DEATHMATCH
-  g_fragLimit = gi.AddCvar("g_fragLimit", "default", CVAR_SERVER_INFO, "The frag limit per level: \"default\" defers to the level, else 30.");
-#endif
   g_friendlyFire = gi.AddCvar("g_friendlyFire", "1", CVAR_SERVER_INFO, "Factor of how much damage can be dealt to teammates.");
-#if G_DEATHMATCH
-  g_gameplay = gi.AddCvar("g_gameplay", "default", CVAR_SERVER_INFO,
-    "Selects deathmatch, instagib or arena combat. Prefix with team_ for team play, "
-    "e.g. team_deathmatch, team_instagib or team_arena.");
-#endif
   gi.AddCvar("g_gameplayMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
     "The gameplay mode this level actually resolved to, published for the server browser. "
     "Read g_gameplay for what was requested.");
   gi.AddCvar("g_movementMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
     "The player movement this level actually resolved to, published for the server browser. "
     "Read g_movement for what was requested.");
+  g_numTeams = gi.AddCvar("g_numTeams", "default", CVAR_SERVER_INFO, "The number of teams: \"default\" defers to the level, else to the teams that the map has spawn points or flags for.");
+  g_motd = gi.AddCvar("g_motd", "", CVAR_SERVER_INFO, "Message of the day, shown to clients on initial connect.");
+  g_password = gi.AddCvar("g_password", "", CVAR_USER_INFO, "The server password.");
+  g_respawnDelay = gi.AddCvar("g_respawnDelay", "1.8", 0, "The least time in seconds from death to respawn. The HUD counts down a delay of more than 2 seconds.");
+  g_forceRespawn = gi.AddCvar("g_forceRespawn", "0", 0, "Respawns a dead player after this many seconds, without a press of attack. 0 disables it.");
+  g_selfDamage = gi.AddCvar("g_selfDamage", "1", CVAR_SERVER_INFO, "Scales self-inflicted damage (rocket splash, grenade splash, etc)");
+  g_showAttackerStats = gi.AddCvar("g_showAttackerStats", "0", CVAR_SERVER_INFO, "Allows can see their attackers' health and armor when they die.");
+  g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
+  g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
+#if G_WEAPONS
+  G_InitBallistics();
+  g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
+  g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
+#endif
+#if G_PICKUPS
+  g_ammoRespawnTime = gi.AddCvar("g_ammoRespawnTime", "20.0", CVAR_SERVER_INFO, "Ammo respawn interval in seconds.");
+  g_balanceAdrenalineBoost = gi.AddCvar("g_balanceAdrenalineBoost", "1.2", 0, "The health, as a multiple of max health, that adrenaline boosts the player to.");
+  g_balanceAdrenalineRespawnTime = gi.AddCvar("g_balanceAdrenalineRespawnTime", "45", 0, NULL);
+  g_balanceArmorShardRespawn = gi.AddCvar("g_balanceArmorShardRespawn", "15", 0, NULL);
+  g_balanceArmorJacketRespawn = gi.AddCvar("g_balanceArmorJacketRespawn", "25", 0, NULL);
+  g_balanceArmorCombatRespawn = gi.AddCvar("g_balanceArmorCombatRespawn", "25", 0, NULL);
+  g_balanceArmorBodyRespawn = gi.AddCvar("g_balanceArmorBodyRespawn", "30", 0, NULL);
+  g_balanceHealthSmallRespawn = gi.AddCvar("g_balanceHealthSmallRespawn", "15", 0, NULL);
+  g_balanceHealthMediumRespawn = gi.AddCvar("g_balanceHealthMediumRespawn", "20", 0, NULL);
+  g_balanceHealthLargeRespawn = gi.AddCvar("g_balanceHealthLargeRespawn", "30", 0, NULL);
+  g_balanceHealthMegaRespawn = gi.AddCvar("g_balanceHealthMegaRespawn", "60", 0, NULL);
+  g_balanceQuadDamageRespawnTime = gi.AddCvar("g_balanceQuadDamageRespawnTime", "60", 0, NULL);
+  g_balanceQuadDamageTime = gi.AddCvar("g_balanceQuadDamageTime", "30", 0, NULL);
+  g_balanceInvisibilityRespawnTime = gi.AddCvar("g_balanceInvisibilityRespawnTime", "60", 0, NULL);
+  g_balanceInvisibilityTime = gi.AddCvar("g_balanceInvisibilityTime", "30", 0, NULL);
+  g_balanceInvulnerabilityRespawnTime = gi.AddCvar("g_balanceInvulnerabilityRespawnTime", "60", 0, NULL);
+  g_balanceInvulnerabilityTime = gi.AddCvar("g_balanceInvulnerabilityTime", "30", 0, NULL);
+  g_items = gi.AddCvar("g_items", "default", CVAR_SERVER_INFO | CVAR_LATCH,
+    "Item conversion: default defers to the level; quetoo, quake or quake2 converts authored items. Applied on full map reload.");
+  gi.AddCvar("g_itemsMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
+    "The effective item conversion mode. default leaves authored items unchanged.");
+  g_dropBackpacks = gi.AddCvar("g_dropBackpacks", "default", CVAR_SERVER_INFO, "Fragged players drop a backpack: 0 off, 1 held weapon and ammo, 2 all weapons and ammo; \"default\" is 1 for Quake items, else 0.");
+  g_itemTimers = gi.AddCvar("g_itemTimers", "1", CVAR_SERVER_INFO, "Publishes the time until the mega health and each powerup respawns, for the HUD.");
+#endif
 
   // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+  g_spectatorAcceleration = gi.AddCvar("g_spectatorAcceleration", "2.5", 0, "Spectator free-fly acceleration. Default 2.5.");
+  g_spectatorFriction = gi.AddCvar("g_spectatorFriction", "2.5", 0, "Spectator free-fly friction. Default 2.5.");
 #if G_WALKING
   g_airAcceleration = gi.AddCvar("g_airAcceleration", "2.0", 0, "Acceleration applied while airborne. Default 2.0; set 0 for classic-Quake2 movement.");
   g_airFriction = gi.AddCvar("g_airFriction", "0.125", 0, "Friction applied while airborne. Default 0.125; set 0 to remove air drag.");
@@ -1552,10 +1240,6 @@ void G_Init(void) {
   g_duckStandSpeed = gi.AddCvar("g_duckStandSpeed", "200.0", 0, "Rate the view rises/falls when standing/ducking. Default 200.0.");
   g_gravity = gi.AddCvar("g_gravity", "default", CVAR_SERVER_INFO, "The world gravity: \"default\" defers to the level, else the movement's.");
   g_movement = gi.AddCvar("g_movement", "default", CVAR_SERVER_INFO, "The player movement to run: \"default\" defers to the level, otherwise a movement name such as \"quetoo\" or \"quake\".");
-  g_items = gi.AddCvar("g_items", "default", CVAR_SERVER_INFO | CVAR_LATCH,
-    "Item conversion: default defers to the level; quetoo, quake or quake2 converts authored items. Applied on full map reload.");
-  gi.AddCvar("g_itemsMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
-    "The effective item conversion mode. default leaves authored items unchanged.");
   g_groundAcceleration = gi.AddCvar("g_groundAcceleration", "10.0", 0, "Ground acceleration. Default 10.0.");
   g_groundAccelerationSlick = gi.AddCvar("g_groundAccelerationSlick", "4.375", 0, "Ground acceleration on slick surfaces. Default 4.375.");
   g_groundFriction = gi.AddCvar("g_groundFriction", "6.0", 0, "Ground friction. Default 6.0.");
@@ -1565,59 +1249,29 @@ void G_Init(void) {
   g_ladderAcceleration = gi.AddCvar("g_ladderAcceleration", "16.0", 0, "Acceleration while on ladders. Default 16.0.");
   g_ladderFriction = gi.AddCvar("g_ladderFriction", "5.0", 0, "Friction while on ladders. Default 5.0.");
   g_ladderSpeed = gi.AddCvar("g_ladderSpeed", "125.0", 0, "Maximum ladder-climbing speed. Default 125.0.");
-#endif
-  g_spectatorAcceleration = gi.AddCvar("g_spectatorAcceleration", "2.5", 0, "Spectator free-fly acceleration. Default 2.5.");
-  g_spectatorFriction = gi.AddCvar("g_spectatorFriction", "2.5", 0, "Spectator free-fly friction. Default 2.5.");
-#if G_WALKING
   g_spectatorSpeed = gi.AddCvar("g_spectatorSpeed", "500.0", 0, "Maximum spectator free-fly speed. Default 500.0.");
   g_stopSpeed = gi.AddCvar("g_stopSpeed", "100.0", 0, "Speed below which friction is amplified to stop the player. Default 100.0.");
   g_waterAcceleration = gi.AddCvar("g_waterAcceleration", "3.0", 0, "Acceleration applied underwater. Default 3.0.");
   g_waterFriction = gi.AddCvar("g_waterFriction", "2.0", 0, "Friction applied underwater. Default 2.0.");
   g_waterJumpSpeed = gi.AddCvar("g_waterJumpSpeed", "420.0", 0, "Upward velocity when jumping out of water. Default 420.0.");
   g_waterSpeed = gi.AddCvar("g_waterSpeed", "140.0", 0, "Maximum swimming speed. Default 140.0.");
+  g_fallDamage = gi.AddCvar("g_fallDamage", "1", CVAR_SERVER_INFO, "Scales fall damage. 0 disables fall damage entirely (cf. Quake2 DF_NO_FALLING).");
 #endif
-#if G_DEATHMATCH
-
+#if G_GAMEPLAY
+  g_autoJoin = gi.AddCvar("g_autoJoin", "1", CVAR_SERVER_INFO, "Automatically assigns players to teams.");
+  g_fragLimit = gi.AddCvar("g_fragLimit", "default", CVAR_SERVER_INFO, "The frag limit per level: \"default\" defers to the level, else 30.");
+  g_gameplay = gi.AddCvar("g_gameplay", "default", CVAR_SERVER_INFO,
+    "Selects deathmatch, instagib or arena combat. Prefix with team_ for team play, "
+    "e.g. team_deathmatch, team_instagib or team_arena.");
   g_deathCam = gi.AddCvar("g_deathCam", "1", CVAR_SERVER_INFO, "Detach the view and watch your corpse after certain deaths (0 off, 1 selected MODs, 2 always).");
   g_deathCamDistance = gi.AddCvar("g_deathCamDistance", "120", 0, "Distance the death camera settles behind the point of death.");
   g_deathCamHeight = gi.AddCvar("g_deathCamHeight", "80", 0, "Height the death camera settles above the point of death.");
   g_deathCamRise = gi.AddCvar("g_deathCamRise", "90", 0, "Initial upward speed of the death camera, in units per second.");
   g_deathCamTime = gi.AddCvar("g_deathCamTime", "800", 0, "Time in milliseconds for the death camera to settle.");
   g_deathCamVelocity = gi.AddCvar("g_deathCamVelocity", "0.25", 0, "Fraction of the player's velocity inherited by the death camera.");
-#endif
-#if G_PICKUPS
-  g_dropBackpacks = gi.AddCvar("g_dropBackpacks", "default", CVAR_SERVER_INFO, "Fragged players drop a backpack: 0 off, 1 held weapon and ammo, 2 all weapons and ammo; \"default\" is 1 for Quake items, else 0.");
-#endif
-  g_numTeams = gi.AddCvar("g_numTeams", "default", CVAR_SERVER_INFO, "The number of teams: \"default\" defers to the level, else to the teams that the map has spawn points or flags for.");
-#if G_PICKUPS
-  g_itemTimers = gi.AddCvar("g_itemTimers", "1", CVAR_SERVER_INFO, "Publishes the time until the mega health and each powerup respawns, for the HUD.");
-#endif
-  g_motd = gi.AddCvar("g_motd", "", CVAR_SERVER_INFO, "Message of the day, shown to clients on initial connect.");
-  g_password = gi.AddCvar("g_password", "", CVAR_USER_INFO, "The server password.");
-#if G_ARSENAL
-  g_playerProjectile = gi.AddCvar("g_playerProjectile", "1", CVAR_SERVER_INFO, "Scales player velocity to projectiles.");
-#endif
-#if G_DEATHMATCH
   g_spawnProtection = gi.AddCvar("g_spawnProtection", "0", 0, "Spawn protection in seconds. It ends when the player fires.");
-#endif
-  g_respawnDelay = gi.AddCvar("g_respawnDelay", "1.8", 0, "The least time in seconds from death to respawn. The HUD counts down a delay of more than 2 seconds.");
-  g_forceRespawn = gi.AddCvar("g_forceRespawn", "0", 0, "Respawns a dead player after this many seconds, without a press of attack. 0 disables it.");
-#if G_WALKING
-  g_fallDamage = gi.AddCvar("g_fallDamage", "1", CVAR_SERVER_INFO, "Scales fall damage. 0 disables fall damage entirely (cf. Quake2 DF_NO_FALLING).");
-#endif
-  g_selfDamage = gi.AddCvar("g_selfDamage", "1", CVAR_SERVER_INFO, "Scales self-inflicted damage (rocket splash, grenade splash, etc)");
-#if G_DEATHMATCH
   g_selfKnockback = gi.AddCvar("g_selfKnockback", "1", CVAR_SERVER_INFO, "Scales self-inflicted knockback (rocket jump, plasma climb, etc)");
-#endif
-  g_showAttackerStats = gi.AddCvar("g_showAttackerStats", "0", CVAR_SERVER_INFO, "Allows can see their attackers' health and armor when they die.");
-#if G_DEATHMATCH
   g_spawnFarthest = gi.AddCvar("g_spawnFarthest", "1", CVAR_SERVER_INFO, NULL);
-#endif
-  g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
-  g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
-#if G_ARSENAL
-  g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
-  g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
 #endif
 
   G_Ai_Init();
@@ -1630,26 +1284,20 @@ void G_Init(void) {
 
   // set these to false to avoid spurious game restarts and alerts on init
       g_cheats->modified =
-#if G_DEATHMATCH
-      g_fragLimit->modified =
-#endif
       g_friendlyFire->modified =
-#if G_DEATHMATCH
-      g_gameplay->modified =
-#endif
-#if G_WALKING
-      g_gravity->modified =
-#endif
       g_numTeams->modified =
       g_selfDamage->modified =
-#if G_DEATHMATCH
-      g_selfKnockback->modified =
-#endif
-      g_timeLimit->modified =
-#if G_ARSENAL
+      g_timeLimit->modified = false;
+#if G_WEAPONS
       g_weaponStay->modified = false;
-#else
-      false;
+#endif
+#if G_WALKING
+      g_gravity->modified = false;
+#endif
+#if G_GAMEPLAY
+      g_fragLimit->modified =
+      g_gameplay->modified =
+      g_selfKnockback->modified = false;
 #endif
 
   // add game-specific server console commands

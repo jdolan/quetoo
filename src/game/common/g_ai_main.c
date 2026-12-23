@@ -22,9 +22,7 @@
 #include "g_local.h"
 #include "bg_pmove.h"
 
-#if !defined(G_ACES)
 Cvar *g_aiNoTarget;
-#endif
 
 /**
  * @brief The weapon priority at which a bot of middling aggression is armed. `G_Ai_ArmedPriority`
@@ -3858,7 +3856,7 @@ static uint32_t G_Ai_Turn(GameClient *cl, PMoveCmd *cmd) {
     G_Ai_CombatAngles(cl, seconds, &idealAngles, &idealRate);
   }
 
-  idealAngles.x = G_Ai_AngleDelta(0.f, idealAngles.x);
+  idealAngles.x = AngleDelta(0.f, idealAngles.x);
 
   if (fabsf(idealAngles.x) > 90.f) {
     idealAngles.x = 90.f;
@@ -3874,7 +3872,7 @@ static uint32_t G_Ai_Turn(GameClient *cl, PMoveCmd *cmd) {
   Vec3 angles = idealAngles;
 
   for (int32_t i = 0; i < 2; i++) {
-    const float error = G_Ai_AngleDelta(viewAngles.xyz[i], idealAngles.xyz[i]);
+    const float error = AngleDelta(viewAngles.xyz[i], idealAngles.xyz[i]);
     float *speed = &cl->ai->viewVelocity.xyz[i];
 
     *speed += (stiffness * stiffness * error + 2.f * stiffness * (idealRate.xyz[i] - *speed)) *
@@ -3886,7 +3884,7 @@ static uint32_t G_Ai_Turn(GameClient *cl, PMoveCmd *cmd) {
 
   if (cl->ai->moveTarget.type == AI_GOAL_PATH &&
       cl->ai->moveTarget.path.trickJump == TRICK_JUMP_TURNING &&
-      fabsf(G_Ai_AngleDelta(angles.y, idealAngles.y)) < 2.f) {
+      fabsf(AngleDelta(angles.y, idealAngles.y)) < 2.f) {
     cl->ai->moveTarget.path.trickJump = TRICK_JUMP_NONE;
   }
 
@@ -4179,8 +4177,9 @@ GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *use
   G_Ai_GetRosterInfo(cl, roster, info);
 
   if (userInfo) {
-    char key[MAX_INFO_STRING_KEY], value[MAX_INFO_STRING_VALUE];
-    for (const char *s = userInfo; (s = InfoString_Next(s, key, value)) != NULL;) {
+    char key[MAX_INFO_STRING_KEY] = "", value[MAX_INFO_STRING_VALUE] = "";
+    for (const char *s = userInfo; s && *s;) {
+      s = InfoString_Next(s, key, value);
       InfoString_Set(info, key, value);
     }
   }
@@ -4278,12 +4277,14 @@ static void G_Ai_CountClients(int32_t *humanClients, int32_t *aiClients) {
   });
 }
 
-#if defined(G_ACES)
 /**
- * @see g_aces.h
+ * @brief The `G_Ai_ReservedClients` default: no slot is reserved.
  */
-int32_t G_Flight_ReservedClients(void);
-#endif
+static int32_t G_Ai_ReservedClients_Common(void) {
+  return 0;
+}
+
+GameAiReservedClientsHook G_Ai_ReservedClients = G_Ai_ReservedClients_Common;
 
 /**
  * @brief The number of playing clients the level wants: its humans and the AI players it
@@ -4294,10 +4295,8 @@ static int32_t G_Ai_DesiredClients(int32_t humanClients) {
   const int32_t minClients = gameLevel.practice ? 0 : Maxi(0, gameLevel.minClients);
   int32_t maxClients = Maxi(0, sv_maxClients->integer);
 
-#if defined(G_ACES)
-  // the crews of a flight about to take off need free slots, which the top-up leaves
-  maxClients = Maxi(humanClients, maxClients - G_Flight_ReservedClients());
-#endif
+  // the slots that the module reserves for bots of its own, which the top-up leaves free
+  maxClients = Maxi(humanClients, maxClients - G_Ai_ReservedClients());
 
   const int32_t namedClients = humanClients + G_Ai_LevelRosterCount();
 
@@ -4502,9 +4501,7 @@ static void G_Ai_Add_f(void) {
  */
 void G_Ai_Init(void) {
 
-#if !defined(G_ACES)
   g_aiNoTarget = gi.AddCvar("g_aiNoTarget", "0", CVAR_DEVELOPER, "Disables bots targeting enemies");
-#endif
 
   gi.AddCmd("addAi", G_Ai_Add_f, CMD_GAME, "Add a bot from the roster, with optional skill, "
             "aggression and awareness");

@@ -29,15 +29,13 @@
 #define BLEND_PICKUP_TIME 600
 
 static const char *flashImages[BlendViewTotal] = {
-#if defined(G_ACES) // aces picks up nothing and holds no powerup, and its GogglesView keeps the wounds
-  [BlendViewDamage] = NULL
-#else
+#if G_PICKUPS
   "pics/pickup",
   "pics/powerup_quad",
   "pics/powerup_invisibility",
   "pics/powerup_invulnerability",
-  "pics/damage"
 #endif
+  [BlendViewDamage] = DEFAULT_DAMAGE_BLEND
 };
 
 #pragma mark - Object

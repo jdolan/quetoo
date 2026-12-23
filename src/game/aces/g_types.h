@@ -64,19 +64,28 @@
 #define DEFAULT_MUSIC_DIR "music/aces"
 
 /**
+ * @brief Its players are pilots, and an AI one is marked so.
+ */
+#define DEFAULT_AI_NAME_PREFIX "^0[^1AI^0] ^7"
+
+/**
+ * @brief The HUD flashes nothing for a wound: its GogglesView keeps the wounds.
+ */
+#define DEFAULT_DAMAGE_BLEND NULL
+
+/**
  * @name Features that Aces lacks
  * @brief An aircraft carries no hand-held weapon, finds no item in the world, does not walk, plays
- * no deathmatch and has no navigation graph to run its bots over. A team is a roundel or a cross
- * rather than a uniform: its pilots keep their own colors, and a bot's are its skin's.
+ * no gameplay mode of Quetoo's and has no navigation graph to run its bots over. A team is a roundel
+ * or a cross rather than a uniform: its pilots keep their own colors.
  * @{
  */
-#define G_ARSENAL 0
+#define G_WEAPONS 0
 #define G_PICKUPS 0
 #define G_WALKING 0
-#define G_DEATHMATCH 0
+#define G_GAMEPLAY 0
 #define G_NAV 0
 #define G_TEAM_COLORS 0
-#define G_AI_RANDOM_TINTS 0
 /** @} */
 
 /**
@@ -1609,22 +1618,6 @@ typedef struct {
   GameSpawnPoints spawnPoints;
 
   } GameTeam;
-
-/**
- * @brief The default player model: in aces, the pilot, seated in the aircraft they fly, which their
- * `aircraft` names.
- */
-#define DEFAULT_USER_MODEL "pilot"
-
-/**
- * @brief The default player skin
- */
-#define DEFAULT_USER_SKIN "default"
-
-/**
- * @brief The default user info string (name and skin).
- */
-#define DEFAULT_USER_INFO "\\name\\newbie\\skin\\" DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN
 
 /**
  * @brief The full length of a net name, in bytes (including non-printables).

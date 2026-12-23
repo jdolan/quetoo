@@ -218,9 +218,6 @@
     <ClCompile Include="..\src\game\common\g_ai_state.c">
       <Filter>src\common</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\game\common\g_ballistics.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\game\common\g_client_chase.c">
       <Filter>src\common</Filter>
     </ClCompile>

@@ -96,9 +96,6 @@
            anonymous member, which needs this. clang-cl enables it by default; it
            is spelled out so that a toolset change cannot take it away quietly. -->
       <AdditionalOptions>%(AdditionalOptions) -fms-extensions -Wno-microsoft-anon-tag /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
-      <!-- G_ACES marks Aces' own sources. Set here rather than through $(ExtraPreprocessorDefinitions),
-           which expands empty by the time build_settings.props' item definition is evaluated. -->
-      <PreprocessorDefinitions>G_ACES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <AdditionalDependencies>Objectively.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -115,6 +112,10 @@
     <ProjectReference Include="..\..\Objectively\Objectively.vs15\Objectively.vcxproj">
       <Project>{3e6b97c6-1f51-4d72-bdfe-1d492f5eda6c}</Project>
     </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Aces compiles the common game, less what it never runs: Quetoo's weapons, their projectiles and the ballistics_* and turret_* entities -->
+    <ClCompile Remove="..\src\game\common\g_ballistics.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

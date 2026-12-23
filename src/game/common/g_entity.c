@@ -215,7 +215,7 @@ static bool G_InitEntity_Common(GameEntity *ent) {
     return true;
   }
 
-#if G_ARSENAL
+#if G_WEAPONS
   // check the ballistics entities, which are one classname per weapon
   if (G_ballistics(ent)) {
     return true;
@@ -934,7 +934,7 @@ static void G_worldspawn(GameEntity *ent) {
   }
 
   gameLevel.minClients = G_LevelOption(ent, sv_minClients, "min_clients", 0.f, &gameLevel.requested.minClients);
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   gameLevel.fragLimit = G_LevelOption(ent, g_fragLimit, "frag_limit", 30.f, &gameLevel.requested.fragLimit);
 #endif
 #if defined(G_CTF)

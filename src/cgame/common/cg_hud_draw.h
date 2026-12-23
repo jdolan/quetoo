@@ -87,14 +87,7 @@ extern Cvar *cg_chatLines;
 extern Cvar *cg_chatTime;
 extern Cvar *cg_notifyLines;
 extern Cvar *cg_notifyTime;
-#if G_ARSENAL
-extern Cvar *cg_selectWeaponAlpha;
-extern Cvar *cg_selectWeaponDelay;
-extern Cvar *cg_selectWeaponFade;
-extern Cvar *cg_selectWeaponInterval;
-#endif
 
-bool Cg_UpdateSelectWeapon(const PlayerState *ps, float *alpha);
 bool Cg_AttemptSelectWeapon(const PlayerState *ps);
 void Cg_TrackWeapon(const PlayerState *ps);
 void Cg_ParseCenterPrint(void);

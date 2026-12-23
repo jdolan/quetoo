@@ -334,6 +334,13 @@ static inline float __attribute__ ((warn_unused_result)) AngleMod(float a) {
 }
 
 /**
+ * @return The shortest signed rotation in degrees from `from` to `to`.
+ */
+static inline float __attribute__ ((warn_unused_result)) AngleDelta(const float from, const float to) {
+  return remainderf(to - from, 360.f);
+}
+
+/**
  * @return The minimum of `a` and `b`.
  */
 static inline float __attribute__ ((warn_unused_result)) Minf(float a, float b) {

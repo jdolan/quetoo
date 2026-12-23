@@ -42,10 +42,17 @@
 
 /**
  * @brief The player model that a client wears by default, and wears when its own cannot be loaded.
- * The skin is `CG_DEFAULT_SKIN`.
  */
 #ifndef DEFAULT_PLAYER_MODEL
 #define DEFAULT_PLAYER_MODEL "enforcer"
+#endif
+
+/**
+ * @brief The skin that a client wears by default, and wears when its own cannot be loaded, of its
+ * model or else of `DEFAULT_PLAYER_MODEL`.
+ */
+#ifndef DEFAULT_PLAYER_SKIN
+#define DEFAULT_PLAYER_SKIN "default"
 #endif
 
 /**
@@ -56,12 +63,30 @@
 #define DEFAULT_MUSIC_DIR "music"
 #endif
 
+/**
+ * @brief The prefix of an AI player's name, `g_aiNamePrefix`'s default. In team play, its red takes
+ * the color of the AI player's team.
+ */
+#ifndef DEFAULT_AI_NAME_PREFIX
+#define DEFAULT_AI_NAME_PREFIX "^0[^1BOT^0] ^7"
+#endif
+
+/**
+ * @brief The image that the HUD's blend flashes over the view as the player takes damage, or `NULL`
+ * for none.
+ */
+#ifndef DEFAULT_DAMAGE_BLEND
+#define DEFAULT_DAMAGE_BLEND "pics/damage"
+#endif
+
 /** @} */
 
 /**
  * @defgroup module_features Module features
  * @brief The features that a module has unless its `g_types.h`, which is read first, defines the
- * macro to 0. A feature is checked as `#if G_NAME`, never as `#if defined(G_NAME)`.
+ * macro to 0. Each is independent of the others. Such a feature is checked as `#if G_NAME`, never as
+ * `#if defined(G_NAME)`. The features that a module opts in to, `G_CTF`, `G_HOOK` and `G_TECH`, are
+ * the other way around: its `Makefile.am` defines them, and they are checked as `#if defined`.
  * @{
  */
 
@@ -70,8 +95,8 @@
  * pickups and `g_weaponStay`, weapon selection and its binds, the view weapon, `hand` and
  * `autoSwitch`, and the bots' choice of weapon.
  */
-#ifndef G_ARSENAL
-#define G_ARSENAL 1
+#ifndef G_WEAPONS
+#define G_WEAPONS 1
 #endif
 
 /**
@@ -91,11 +116,11 @@
 #endif
 
 /**
- * @brief Match rules of the deathmatch kind: `g_gameplay`, the frag limit, spawn selection and
+ * @brief The gameplay modes, `g_gameplay`, and their match rules: the frag limit, spawn selection and
  * protection, self knockback, the death camera, gibs, and the Play and Teams menus.
  */
-#ifndef G_DEATHMATCH
-#define G_DEATHMATCH 1
+#ifndef G_GAMEPLAY
+#define G_GAMEPLAY 1
 #endif
 
 /**
@@ -111,14 +136,6 @@
  */
 #ifndef G_TEAM_COLORS
 #define G_TEAM_COLORS 1
-#endif
-
-/**
- * @brief A bot whose roster entry names no shirt, pants or helmet color takes a random one, rather
- * than its skin's own.
- */
-#ifndef G_AI_RANDOM_TINTS
-#define G_AI_RANDOM_TINTS 1
 #endif
 
 /** @} */

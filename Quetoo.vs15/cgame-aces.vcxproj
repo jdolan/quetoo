@@ -162,8 +162,6 @@
            would make them ambiguous. -->
       <AdditionalIncludeDirectories>..\src\cgame\aces;..\src\cgame\aces\ui\controls;..\src\cgame\aces\ui\hud;..\src\cgame\aces\ui\main;..\src\cgame\aces\ui\play;..\src\cgame\aces\ui\respawn;..\src\cgame\aces\ui\settings;..\src\cgame\common;..\src\cgame\common\ui;..\src\cgame\common\ui\controls;..\src\cgame\common\ui\editor;..\src\cgame\common\ui\home;..\src\cgame\common\ui\hud;..\src\cgame\common\ui\main;..\src\cgame\common\ui\play;..\src\cgame\common\ui\settings;..\src\cgame\common\ui\teams;..\src\cgame\common\ui\vote;..\src\cgame;..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>%(AdditionalOptions) /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
-      <!-- G_ACES marks the common sources' aces-only paths, as it does in game-aces. -->
-      <PreprocessorDefinitions>G_ACES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <AdditionalDependencies>Objectively.lib;ObjectivelyMVC.lib;SDL3.lib;SDL3_image.lib;%(AdditionalDependencies)</AdditionalDependencies>
@@ -184,8 +182,10 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <!-- Aces compiles the common client game, less what it never runs: its controls, play and team menus, Quetoo's HUD elements and navigation debugging -->
+    <!-- Aces compiles the common client game, less what it never runs: its controls, play and team menus, Quetoo's HUD elements, its view weapon and muzzle flashes, and navigation debugging -->
+    <ClCompile Remove="..\src\cgame\common\cg_muzzle_flash.c" />
     <ClCompile Remove="..\src\cgame\common\cg_nav.c" />
+    <ClCompile Remove="..\src\cgame\common\cg_weapon.c" />
     <ClCompile Remove="..\src\cgame\common\ui\controls\ControlsViewController.c" />
     <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairHudViewController.c" />
     <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairPreviewView.c" />

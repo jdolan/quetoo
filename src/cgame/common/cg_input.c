@@ -481,7 +481,6 @@ static void Cg_Attack_down_f(void) {
 static void Cg_Attack_up_f(void) {
   cgi.KeyUp(&cgameButtons.attack);
 }
-#if !defined(G_ACES)
 
 static void Cg_Hook_down_f(void) {
   cgi.KeyDown(&cgameButtons.hook);
@@ -490,7 +489,6 @@ static void Cg_Hook_down_f(void) {
 static void Cg_Hook_up_f(void) {
   cgi.KeyUp(&cgameButtons.hook);
 }
-#endif
 
 static void Cg_Score_down_f(void) {
   cgi.KeyDown(&cgameButtons.score);
@@ -623,7 +621,7 @@ static void Cg_BindKeys_Common(void) {
   static const struct {
     const char *key, *bind;
   } binds[] = {
-#if G_ARSENAL // a game without hand-held weapons has none to choose among, nor items to use
+#if G_WEAPONS // a game without hand-held weapons has none to choose among, nor items to use
     { "1", "use blaster" },
     { "2", "use shotgun" },
     { "3", "use super shotgun" },
@@ -649,7 +647,7 @@ static void Cg_BindKeys_Common(void) {
 #if G_WALKING
     { "left shift", "+speed" },
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
     { "e", "use" },
 #endif
 
@@ -660,11 +658,9 @@ static void Cg_BindKeys_Common(void) {
     { "y", "cg_messageMode2" },
 
     { "mouse 1", "+attack" },
-#if !defined(G_ACES)
     { "mouse 2", "+hook" },
-#endif
     { "mouse 3", "+moveUp" },
-#if G_ARSENAL
+#if G_WEAPONS
     { "mouse wheel up", "cg_weaponPrevious" },
     { "mouse wheel down", "cg_weaponNext" },
 #endif
@@ -683,12 +679,10 @@ static void Cg_BindKeys_Common(void) {
 
     // a gamepad's sticks move and look by the client's default axis bindings
     { "pad righttrigger", "+attack" },
-#if !defined(G_ACES)
     { "pad lefttrigger", "+hook" },
-#endif
     { "pad a", "+moveUp" },
     { "pad b", "+moveDown" },
-#if G_ARSENAL
+#if G_WEAPONS
     { "pad x", "use" },
     { "pad rightshoulder", "cg_weaponNext" },
     { "pad leftshoulder", "cg_weaponPrevious" },
@@ -764,10 +758,8 @@ void Cg_InitInput(void) {
 #endif
   cgi.AddCmd("+attack", Cg_Attack_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-attack", Cg_Attack_up_f, CMD_CGAME, NULL);
-#if !defined(G_ACES)
   cgi.AddCmd("+hook", Cg_Hook_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-hook", Cg_Hook_up_f, CMD_CGAME, NULL);
-#endif
   cgi.AddCmd("+score", Cg_Score_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-score", Cg_Score_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+voice", Cg_Voice_down_f, CMD_CGAME, "Transmit voice chat while held; use a separate Shift modifier for your team.");

@@ -262,6 +262,9 @@ Cvar *g_friendlyFire = &friendlyFire;
 static Cvar cheats = { .name = "g_cheats" };
 Cvar *g_cheats = &cheats;
 
+static Cvar aiNoTarget = { .name = "g_aiNoTarget" };
+Cvar *g_aiNoTarget = &aiNoTarget;
+
 /**
  * @brief The common game's user info hooks, which aces installs its own over, and which do nothing.
  */
@@ -877,17 +880,17 @@ START_TEST(roster_flies_where_offered)
     memset(&entry, 0, sizeof(entry));
 
     // with or without its livery, an entry flies where its aircraft is offered, and not elsewhere
-    Str_Format(entry.aircraft, sizeof(entry.aircraft), "%s/livery", Pm_Aircraft(ours)->name);
+    InfoString_Set(entry.info, "aircraft", va("%s/livery", Pm_Aircraft(ours)->name));
     ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
     ck_assert(!G_Ai_RosterFlies_Aces(&entry, central));
 
-    Str_Copy(entry.aircraft, Pm_Aircraft(ours)->name, sizeof(entry.aircraft));
+    InfoString_Set(entry.info, "aircraft", Pm_Aircraft(ours)->name);
     ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
 
     // one that names none, or none that there is, is as good as any
-    Str_Copy(entry.aircraft, "", sizeof(entry.aircraft));
+    InfoString_Delete(entry.info, "aircraft");
     ck_assert(G_Ai_RosterFlies_Aces(&entry, entente));
-    Str_Copy(entry.aircraft, "nonesuch/default", sizeof(entry.aircraft));
+    InfoString_Set(entry.info, "aircraft", "nonesuch/default");
     ck_assert(G_Ai_RosterFlies_Aces(&entry, central));
 
     // an aerodrome with no spawn point offers nothing, and one that keeps none by name, all its team's

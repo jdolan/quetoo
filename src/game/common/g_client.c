@@ -22,7 +22,12 @@
 #include "g_local.h"
 #include "bg_pmove.h"
 
-#if G_DEATHMATCH
+/**
+ * @brief The default user info string (name and skin).
+ */
+#define DEFAULT_USER_INFO "\\name\\newbie\\skin\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN
+
+#if G_GAMEPLAY
 /**
  * @brief Returns true if the given means of death should detach the view and
  * play a death camera.
@@ -1048,7 +1053,7 @@ static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 ve
 
   ent->clipMask = CONTENTS_MASK_CLIP_CORPSE;
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_deathCam->integer && G_IsDeathCamMod(mod)) {
 
     // capture the eye position before the corpse's view offset takes effect
@@ -1117,7 +1122,7 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
 #endif
   }
 
-#if G_ARSENAL
+#if G_WEAPONS
   uint32_t nadeHoldTime = cl->grenadeHoldTime;
 
   if (nadeHoldTime != 0) {
@@ -1254,7 +1259,7 @@ static void G_InitInventory_Common(GameClient *cl) {
 
 GameInitInventoryHook G_InitInventory = G_InitInventory_Common;
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 /**
  * @brief Returns the distance to the nearest enemy from the given spot.
  */
@@ -1394,7 +1399,7 @@ static GameEntity *G_SelectRandomSpawnPointFromPool(GameEntity **spots, const ui
   return spots[RandomRangeu(0, count)];
 }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 /**
  * @brief Selects the spawn point farthest from all enemies for the given client.
  */
@@ -1463,7 +1468,7 @@ static GameEntity *G_SelectDeathmatchSpawnPoint(GameClient *cl) {
     count = G_CollectSpawnPoints(pool, count, &gameTeamList[t].spawnPoints);
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPointFromPool(cl, pool, count);
   }
@@ -1481,7 +1486,7 @@ static GameEntity *G_SelectTeamSpawnPoint(GameClient *cl) {
     return NULL;
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPoint(cl, &cl->persistent.team->spawnPoints);
   }
@@ -1536,6 +1541,19 @@ static void G_ClientSpawnEffect_Common(GameClient *cl) {
 }
 
 GameClientSpawnEffectHook G_ClientSpawnEffect = G_ClientSpawnEffect_Common;
+
+/**
+ * @brief The `G_ClientDepartEffect` default: a burst of gibs where the client was.
+ */
+static void G_ClientDepartEffect_Common(GameClient *cl) {
+
+  gi.WriteByte(SV_CMD_MUZZLE_FLASH);
+  gi.WriteShort(cl->entity->s.number);
+  gi.WriteByte(MZ_LOGOUT);
+  gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+}
+
+GameClientDepartEffectHook G_ClientDepartEffect = G_ClientDepartEffect_Common;
 
 /**
  * @brief The tail of the `G_ClientWillBegin` chain: a notification, so it does nothing.
@@ -1775,7 +1793,7 @@ void G_ClientRespawn(GameClient *cl, bool voluntary) {
   }
 
   cl->respawnTime = gameLevel.time;
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   cl->spawnProtectionTime = gameLevel.time + g_spawnProtection->value * 1000;
 #endif
 
@@ -1887,7 +1905,7 @@ void G_ClientBegin(GameClient *cl) {
  * asked for one by their `team`, or when `g_autoJoin` is set.
  */
 static bool G_AutoJoin_Common(const GameClient *cl) {
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   return cl->ai || G_RequestedTeam(cl) || g_autoJoin->integer;
 #else
   return cl->ai || G_RequestedTeam(cl);
@@ -1951,9 +1969,9 @@ static void G_ClientSkin_Common(const GameClient *cl, const char *userInfo, char
     char *p;
     if (skin[0] && (p = Str_FindChar(skin, '/'))) {
       *p = '\0';
-      Str_Copy(skin, va("%s/%s", skin, DEFAULT_USER_SKIN), size);
+      Str_Copy(skin, va("%s/%s", skin, DEFAULT_PLAYER_SKIN), size);
     } else {
-      Str_Copy(skin, va("%s/%s", DEFAULT_USER_MODEL, DEFAULT_USER_SKIN), size);
+      Str_Copy(skin, va("%s/%s", DEFAULT_PLAYER_MODEL, DEFAULT_PLAYER_SKIN), size);
     }
   }
 }
@@ -2076,7 +2094,7 @@ void G_ClientUserInfoChanged(GameClient *cl, const char *userInfo) {
   if (Str_Length(s) && !Str_Find(s, "..")) { // something valid-ish was provided
     Str_Copy(cl->persistent.skin, s, sizeof(cl->persistent.skin));
   } else {
-    Str_Copy(cl->persistent.skin, DEFAULT_USER_MODEL "/" DEFAULT_USER_SKIN, sizeof(cl->persistent.skin));
+    Str_Copy(cl->persistent.skin, DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN, sizeof(cl->persistent.skin));
   }
 
   // the team whose colors the client wears, where the module's teams have them
@@ -2273,14 +2291,9 @@ void G_ClientDisconnect(GameClient *cl) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
 
-#if !defined(G_ACES) // an aircraft that leaves doesn't teleport away in a burst of gibs
   if (G_IsMeat(cl->entity)) {
-    gi.WriteByte(SV_CMD_MUZZLE_FLASH);
-    gi.WriteShort(cl->entity->s.number);
-    gi.WriteByte(MZ_LOGOUT);
-    gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+    G_ClientDepartEffect(cl);
   }
-#endif
 
   const uint8_t client = cl->ps.client;
   gi.SetConfigString(CS_CLIENTS + client, "");

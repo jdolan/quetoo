@@ -3267,6 +3267,11 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->target = G_Ai_ChooseTarget(cl, p);
   }
 
+  // g_aiNoTarget leaves it nothing to fight, as it does a bot on foot
+  if (g_aiNoTarget->integer) {
+    p->target = NULL;
+  }
+
   // a strike that it has given up, for another target or for none, is over
   const GameGroundGun *piece = G_Ai_StrikePiece(cl, p->target);
   if (!piece) {
@@ -3648,8 +3653,11 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
   // any of its machines will do, and one that names none, or none that there is, is as good as any
   bool any = true;
 
+  char aircraft[MAX_INFO_STRING_VALUE];
+  InfoString_Get(entry->info, "aircraft", aircraft, sizeof(aircraft));
+
   int32_t index;
-  for (int32_t n = 0; G_AircraftChoice(entry->aircraft, n, &index, NULL, 0); n++) {
+  for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, NULL, 0); n++) {
     if (index >= 0) {
       any = false;
       if (G_AircraftOffered(team, index)) {

@@ -24,5 +24,13 @@
 #include "cg_types.h"
 
 #if defined(__CG_LOCAL_H__)
+#if G_WEAPONS
+extern Cvar *cg_selectWeaponAlpha;
+extern Cvar *cg_selectWeaponDelay;
+extern Cvar *cg_selectWeaponFade;
+extern Cvar *cg_selectWeaponInterval;
+void Cg_InitWeapon(void);
+#endif
 void Cg_AddWeapon(ClientEntity *ent, RenderEntity *self);
+bool Cg_UpdateSelectWeapon(const PlayerState *ps, float *alpha);
 #endif

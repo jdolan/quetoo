@@ -652,7 +652,7 @@ static void G_UseGrenades(GameClient *cl, const GameItem *item) {
                             ? WEAPON_QUAKE2_HAND_GRENADE : WEAPON_HAND_GRENADE]);
 }
 
-#if G_ARSENAL
+#if G_WEAPONS
 /**
  * @brief When picking up the grenade launcher, give the hand grenades weapon as well.
  */
@@ -669,7 +669,9 @@ static bool G_PickupGrenadeLauncher(GameClient *cl, GameEntity *ent) {
 
   return pickup;
 }
+#endif
 
+#if G_PICKUPS
 /**
  * @brief Handles pickup of a health item, healing the player according to health type rules.
  */
@@ -1689,7 +1691,7 @@ static void G_InitItem_Common(GameItem *it) {
       it->Use = G_UseWeapon;
       it->Drop = G_DropWeapon;
 
-#if G_ARSENAL
+#if G_WEAPONS
       if (it->def.tag >= WEAPON_QUAKE2_BLASTER) {
         switch (it->def.tag) {
           case WEAPON_QUAKE2_BLASTER: it->Think = G_FireQuake2Blaster; it->Drop = NULL; break;

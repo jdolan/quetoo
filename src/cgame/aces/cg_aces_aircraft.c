@@ -798,7 +798,7 @@ void Cg_LoadCrew(void) {
 
   memset(&crewInfo, 0, sizeof(crewInfo));
 
-  Cg_LoadClient(&crewInfo, "-1\\crew\\" DEFAULT_PLAYER_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\-1");
+  Cg_LoadClient(&crewInfo, "-1\\crew\\" DEFAULT_PLAYER_MODEL "/" DEFAULT_PLAYER_SKIN "\\default\\default\\default\\-1");
 }
 
 /**
@@ -1013,8 +1013,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
 
   const float seconds = Cg_CrewmanTurn(c, look, PM_GUNNER_TURN);
 
-  float delta = target - c->yaw;
-  delta -= 360.f * floorf((delta + 180.f) / 360.f);
+  const float delta = AngleDelta(c->yaw, target);
 
   c->yaw = Pm_GunnerTurn(c->yaw, target, seconds);
 

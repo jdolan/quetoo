@@ -509,7 +509,7 @@ void Cg_Practice_Start(const CGamePracticeEntry *entry, const char *gameplay) {
     return;
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   static const char *levelCvars[] = {
     "g_fragLimit", "g_timeLimit", "g_captureLimit", "g_numTeams", "g_gravity", "g_gameplay"
   };

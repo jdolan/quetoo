@@ -6,7 +6,6 @@ GAME_COMMON_DIR = $(top_srcdir)/src/game/common
 vpath %.c $(srcdir):$(CGAME_COMMON_DIR):$(GAME_DIR):$(GAME_COMMON_DIR)
 
 AM_CPPFLAGS = \
-	-DG_ACES \
 	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame \
 	-I$(CGAME_COMMON_DIR) \
@@ -158,7 +157,6 @@ cgame_la_SOURCES = \
 	cg_media.c \
 	cg_module.c \
 	cg_parts.c \
-	cg_muzzle_flash.c \
 	cg_portal.c \
 	cg_practice.c \
 	cg_predict.c \
@@ -169,7 +167,6 @@ cgame_la_SOURCES = \
 	cg_ui.c \
 	cg_view.c \
 	cg_vote.c \
-	cg_weapon.c \
 	cg_weather.c \
 	ui/BindTextView.c \
 	ui/CvarToggleSwitch.c \

@@ -449,6 +449,8 @@ typedef struct {
   GameClientDidMoveHook ClientDidMove;
   GameWriteStatsHook WriteStats;
   GameWriteScoreHook WriteScore;
+  GameWriteTeamScoreHook WriteTeamScore;
+  GameClientDidResetStatsHook ClientDidResetStats;
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
   GameLevelWillSpawnHook LevelWillSpawn;
@@ -996,6 +998,18 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn);
  * @brief An aircraft is simply there, on its field or in the air: its arrival shows nothing.
  */
 void G_ClientSpawnEffect_Aces(GameClient *cl);
+
+/**
+ * @brief An aircraft that leaves, or whose pilot turns spectator, does not teleport away in a burst of
+ * gibs: its departure shows nothing.
+ */
+void G_ClientDepartEffect_Aces(GameClient *cl);
+
+/**
+ * @brief A pilot has no pain sounds: the damage to them is reported in print, and heard in their
+ * aircraft. Aces' media leave the pain sounds unset.
+ */
+void G_ClientPainEffect_Aces(GameClient *cl);
 
 /**
  * @return The control surfaces and structures the aircraft has lost: those with nothing left of them,
@@ -1589,8 +1603,8 @@ void G_Flight_ClientWillDisconnect(const GameClient *cl);
 // g_aces_ai.c
 
 /**
- * @brief `G_Ai_RosterFlies` for aces: one of the entry's `aircraft` is one that the level offers its
- * team (`G_AircraftOffered`). An entry that names no aircraft, or none that there is, flies whatever
+ * @brief `G_Ai_RosterFlies` for aces: one of the entry's `aircraft`, a key of its `info`, is one that
+ * the level offers its team (`G_AircraftOffered`). An entry that names no aircraft, or none that there is, flies whatever
  * it is given, and is as good as any.
  */
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
@@ -1747,6 +1761,17 @@ bool G_Allows(int32_t realism);
  * the points, the kills, which are frags, and the deaths that every module's carries.
  */
 void G_WriteScore_Aces(const GameClient *cl, GameScore *s);
+
+/**
+ * @brief Writes the team's aggregate scoreboard entry: its objective points, beside its points and
+ * kills.
+ */
+void G_WriteTeamScore_Aces(const GameTeam *team, GameScore *s);
+
+/**
+ * @brief Clears the client's assists, objective points and time aloft with their match stats.
+ */
+void G_ClientDidResetStats_Aces(GameClient *cl);
 
 /**
  * @brief Writes the common statistics, and the client's aircraft.

@@ -393,6 +393,16 @@ typedef void (*GameAiPrepareCommandHook)(GameClient *cl, PMoveCmd *cmd);
 extern GameAiPrepareCommandHook G_Ai_PrepareCommand;
 
 /**
+ * @return The client slots that the AI players who top up the level's population leave free, for
+ * bots that the module adds itself. The default reserves none.
+ * @details Replaceable. A module whose bots join at moments of its own, as the crews of aces'
+ * flights do as they take off, answers how many slots they need.
+ */
+typedef int32_t (*GameAiReservedClientsHook)(void);
+
+extern GameAiReservedClientsHook G_Ai_ReservedClients;
+
+/**
  * @}
  * @defgroup hooks-rules Rules
  * @brief The rules a module enforces, once per frame or once per level. Tails in
@@ -534,6 +544,28 @@ extern GamePrepareSpawnHook G_PrepareSpawn;
 typedef void (*GameClientSpawnEffectHook)(GameClient *cl);
 
 extern GameClientSpawnEffectHook G_ClientSpawnEffect;
+
+/**
+ * @brief Shows a client leaving play, as they disconnect or turn spectator: by default, a burst of
+ * gibs where they were, sent as the muzzle flash `MZ_LOGOUT`.
+ * @details Replaceable. A feature whose players leave otherwise, as aircraft that are simply gone,
+ * shows it its own way, or not at all. A module without `G_WEAPONS`, whose client game does not
+ * parse muzzle flashes, replaces it.
+ */
+typedef void (*GameClientDepartEffectHook)(GameClient *cl);
+
+extern GameClientDepartEffectHook G_ClientDepartEffect;
+
+/**
+ * @brief Shows the pain of a client who took damage this frame: by default, a pain sound by their
+ * health, at most one each 700 ms.
+ * @details Replaceable. A feature whose players are hurt otherwise, as pilots whose aircraft are
+ * damaged, shows it its own way, or not at all. A module whose media leave the pain sounds unset
+ * replaces it, because an unset sound is index 0, the first sound that the level registered.
+ */
+typedef void (*GameClientPainEffectHook)(GameClient *cl);
+
+extern GameClientPainEffectHook G_ClientPainEffect;
 
 /**
  * @brief The client is about to enter the game: nothing of their entity exists yet.
@@ -779,6 +811,24 @@ extern GameWriteItemStatsHook G_WriteItemStats;
 typedef void (*GameWriteScoreHook)(const GameClient *cl, GameScore *s);
 
 extern GameWriteScoreHook G_WriteScore;
+
+/**
+ * @brief Writes a team's aggregate scoreboard entry, after the built-in fields, as `G_WriteScore`
+ * does a client's.
+ * @details Chainable; call previous, then write.
+ */
+typedef void (*GameWriteTeamScoreHook)(const GameTeam *team, GameScore *s);
+
+extern GameWriteTeamScoreHook G_WriteTeamScore;
+
+/**
+ * @brief The client's match stats have been cleared: a feature clears the counts of its own that
+ * its module's `GamePersistent` carries.
+ * @details Notification; the tail does nothing.
+ */
+typedef void (*GameClientDidResetStatsHook)(GameClient *cl);
+
+extern GameClientDidResetStatsHook G_ClientDidResetStats;
 
 /**
  * @}

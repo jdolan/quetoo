@@ -565,7 +565,7 @@ bool Pm_AircraftKept(const char *kept, int32_t index) {
  * @return The angle, from -180 to 180 degrees, that a command's angle carries.
  */
 static float Pm_ControlAngle(float angle) {
-  return fmodf(angle + 540.f, 360.f) - 180.f;
+  return AngleDelta(0.f, angle);
 }
 
 /**
@@ -1252,29 +1252,21 @@ float Pm_GunnerFace(const PMoveAircraft *a, int32_t mount, float bearing) {
 }
 
 /**
- * @return The angle from `from` to `to`, in degrees, the shorter way: from -180 to 180.
- */
-static float Pm_AngleDelta(float from, float to) {
-  const float delta = to - from;
-  return delta - 360.f * floorf((delta + 180.f) / 360.f);
-}
-
-/**
  * @see bg_flight.h
  */
 float Pm_GunnerTurn(float yaw, float face, float seconds) {
 
   const float step = PM_GUNNER_TURN * seconds;
 
-  yaw += Clampf(Pm_AngleDelta(yaw, face), -step, step);
-  return yaw - 360.f * floorf((yaw + 180.f) / 360.f);
+  yaw += Clampf(AngleDelta(yaw, face), -step, step);
+  return AngleDelta(0.f, yaw);
 }
 
 /**
  * @see bg_flight.h
  */
 bool Pm_GunnerIsFacing(float yaw, float face) {
-  return fabsf(Pm_AngleDelta(yaw, face)) <= PM_GUNNER_FACING;
+  return fabsf(AngleDelta(yaw, face)) <= PM_GUNNER_FACING;
 }
 
 /**
@@ -1303,7 +1295,7 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle) {
  */
 Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look) {
 
-  if (fabsf(look.x - carried.x) < PM_LOOK_STEP && fabsf(Pm_AngleDelta(carried.y, look.y)) < PM_LOOK_STEP) {
+  if (fabsf(look.x - carried.x) < PM_LOOK_STEP && fabsf(AngleDelta(carried.y, look.y)) < PM_LOOK_STEP) {
     return carried;
   }
 

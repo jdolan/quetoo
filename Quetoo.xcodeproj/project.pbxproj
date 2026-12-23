@@ -350,7 +350,6 @@
 		ACE500000000000000000021 /* g_ai_node.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F827BDA2AE003D56AC /* g_ai_node.c */; };
 		ACE500000000000000000022 /* g_ai_state.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000001 /* g_ai_state.c */; };
 		ACE500000000000000000023 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
-		ACE500000000000000000024 /* g_ballistics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6471C5C58C300CD0B13 /* g_ballistics.c */; };
 		ACE500000000000000000025 /* g_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6491C5C58C300CD0B13 /* g_client.c */; };
 		ACE500000000000000000026 /* g_client_chase.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64B1C5C58C300CD0B13 /* g_client_chase.c */; };
 		ACE500000000000000000027 /* g_client_stats.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64D1C5C58C300CD0B13 /* g_client_stats.c */; };
@@ -498,7 +497,6 @@
 		ACE5000000000000000000D2 /* cg_practice.c in Sources */ = {isa = PBXBuildFile; fileRef = 139D9A9FC63B45E8E9F07DD4 /* cg_practice.c */; };
 		ACE5000000000000000000D3 /* cg_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D56F1C5C58C300CD0B13 /* cg_main.c */; };
 		ACE5000000000000000000D4 /* cg_media.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5711C5C58C300CD0B13 /* cg_media.c */; };
-		ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5731C5C58C300CD0B13 /* cg_muzzle_flash.c */; };
 		ACE5000000000000000000D7 /* cg_predict.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5771C5C58C300CD0B13 /* cg_predict.c */; };
 		ACE5000000000000000000D8 /* cg_score.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5791C5C58C300CD0B13 /* cg_score.c */; };
 		ACE5000000000000000000D9 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
@@ -509,7 +507,6 @@
 		ACE5000000000000000000DE /* cg_temp_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57B1C5C58C300CD0B13 /* cg_temp_entity.c */; };
 		ACE5000000000000000000DF /* cg_ui.c in Sources */ = {isa = PBXBuildFile; fileRef = CE6EE40F1F72919800FBC830 /* cg_ui.c */; };
 		ACE5000000000000000000E0 /* cg_view.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D57E1C5C58C300CD0B13 /* cg_view.c */; };
-		ACE5000000000000000000E1 /* cg_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = CE4DCF05256DCCA100FECAFC /* cg_weapon.c */; };
 		ACE5000000000000000000E3 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
 		ACE5000000000000000000E4 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
 		ACE5000000000000000000E5 /* ObjectivelyMVC.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BD2FE6083F005C680C /* ObjectivelyMVC.framework */; };
@@ -9151,7 +9148,6 @@
 				ACE500000000000000000021 /* g_ai_node.c in Sources */,
 				ACE500000000000000000022 /* g_ai_state.c in Sources */,
 				ACE500000000000000000023 /* bg_nav.c in Sources */,
-				ACE500000000000000000024 /* g_ballistics.c in Sources */,
 				ACE500000000000000000025 /* g_client.c in Sources */,
 				ACE500000000000000000026 /* g_client_chase.c in Sources */,
 				ACE500000000000000000027 /* g_client_stats.c in Sources */,
@@ -9297,7 +9293,6 @@
 				ACE5000000000000000000D2 /* cg_practice.c in Sources */,
 				ACE5000000000000000000D3 /* cg_main.c in Sources */,
 				ACE5000000000000000000D4 /* cg_media.c in Sources */,
-				ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */,
 				ACE5000000000000000000D7 /* cg_predict.c in Sources */,
 				ACE5000000000000000000D8 /* cg_score.c in Sources */,
 				ACE5000000000000000000D9 /* cg_vote.c in Sources */,
@@ -9357,7 +9352,6 @@
 				ACE5000000000000000000DE /* cg_temp_entity.c in Sources */,
 				ACE5000000000000000000DF /* cg_ui.c in Sources */,
 				ACE5000000000000000000E0 /* cg_view.c in Sources */,
-				ACE5000000000000000000E1 /* cg_weapon.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -11179,10 +11173,6 @@
 				DYLIB_COMPATIBILITY_VERSION = "";
 				DYLIB_CURRENT_VERSION = "";
 				EXECUTABLE_EXTENSION = so;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"$(inherited)",
-					G_ACES,
-				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
 				MACH_O_TYPE = mh_bundle;
 				OTHER_CFLAGS = (
@@ -11207,10 +11197,6 @@
 				DYLIB_COMPATIBILITY_VERSION = "";
 				DYLIB_CURRENT_VERSION = "";
 				EXECUTABLE_EXTENSION = so;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"$(inherited)",
-					G_ACES,
-				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
 				MACH_O_TYPE = mh_bundle;
 				OTHER_CFLAGS = (
@@ -11235,10 +11221,6 @@
 				DYLIB_COMPATIBILITY_VERSION = "";
 				DYLIB_CURRENT_VERSION = "";
 				EXECUTABLE_EXTENSION = so;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"$(inherited)",
-					G_ACES,
-				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
 				MACH_O_TYPE = mh_bundle;
 				OTHER_CFLAGS = (
@@ -11281,10 +11263,6 @@
 				DYLIB_COMPATIBILITY_VERSION = "";
 				DYLIB_CURRENT_VERSION = "";
 				EXECUTABLE_EXTENSION = so;
-				GCC_PREPROCESSOR_DEFINITIONS = (
-					"$(inherited)",
-					G_ACES,
-				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
 				MACH_O_TYPE = mh_bundle;
 				OTHER_CFLAGS = (
@@ -13035,7 +13013,6 @@
 				);
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
-					"G_ACES",
 					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
 				);
 				OTHER_LDFLAGS = (
@@ -13063,7 +13040,6 @@
 				);
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
-					"G_ACES",
 					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
 				);
 				OTHER_LDFLAGS = (
