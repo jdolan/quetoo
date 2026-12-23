@@ -69,6 +69,9 @@ It is played as it was built, and as fourteen [scenarios](#scenarios), one for e
 war from the summer of 1915 to the autumn of 1918.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
+A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
+leader escorts, once it is clear of the ground, and keeps station off it, its wingmen with it, leaving
+only for an enemy that comes near either of them, and answering no alarms meanwhile.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out.
@@ -466,6 +469,9 @@ and end where the flight goes home. Its crews are bots, of its team, flying its 
 them leads, and the rest fly on it in formation. The route's waypoints do what their spawnflags say: a `BOMB`
 waypoint is bombed by the leader, within its `radius`, and a `SPOT` waypoint is spotted, its `points` scoring when
 the flight is home. A flight circles a waypoint for its `wait`, then goes on.
+
+A crew with no forward guns breaks away from an armed enemy whose nose is on it, and then flies its
+route again; a bomber with its bombs aboard holds its course, which its gunners defend.
 
 A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
@@ -1064,6 +1070,18 @@ has `"trigger": 2`, and one mounted at an angle, to fire past its propeller rath
 has the `"direction": [x, y, z]` it fires along, in its space. The Bristol Scout's side Lewis has
 both. The guns share their bullets, `bullets` for each.
 
+Its **mounts** are its gunners' flexible guns, each a gun of `guns/` at its muzzle, with the arcs it
+may fire through and its gunner's hit boxes:
+`"mounts": [ { "gun": "lewis", "muzzle": [x, y, z], "bearing": [least, most], "elevation": [low, high], "hitBoxes": [ ... ] }, ... ]`.
+The bearings are from the nose, to either side. The server's bullets start at `muzzle`. A mount with no
+`weapon` has its gun modelled in the airframe, where it stays. One with a `"weapon"`, an OBJ in the
+model's directory, has it drawn in its gunner's hands, and it turns with him, as its `"post"` does,
+which does not tip with it. Both models are in his axes, forward, left and up, at 64 units to the metre,
+from where he holds the trigger, 0.15 m ahead of the seat and 0.58 m above it
+(`PM_GUNNER_GRIP`). `"tip"` is the drawn muzzle, which tracers are drawn from, and `"pivot"` the point
+the gun tips about, both in metres from the same place. aces-data's `scripts/aces/acweapon.py` lifts
+a gun and its post out of an airframe.
+
 Its **bomb sight**, a level bomber's, is where its aimer looks down from, in its space:
 `"bombSight": [x, y, z]`, beneath its floor, where nothing of the aircraft hides the ground below and
 ahead. An aircraft with no sight leaves it out, and one with no bombs has none.
@@ -1140,6 +1158,12 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
   by the same rules (`Pm_GunnerWatch`, `Pm_GunnerTurn` in `bg_flight.c`). It does not know what the
   server's gunner engages between his bursts, so it has him face the way he last fired, for four
   seconds after his gun falls silent.
+- **His gun.** He holds his mount's `weapon` on his torso's `tag_weapon`, so that its recoil shakes it.
+  It tips with his aim, as far as its mount lets it, and level while he has none, and his torso goes
+  with its grip, so that he squats as he aims up. At rest he faces the way it is stowed, aft for a
+  gunner behind the pilot, rather than the nose, as the server's gunner turns from: he is farther from
+  any of his arcs than this one, so this one faces a target before it fires. Killed, he lets it go, and
+  it droops on its post.
 - **The rest** sit at ease. Each crewman's idles start at a time of his own, so that a crew do not
   breathe in step.
 - **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or

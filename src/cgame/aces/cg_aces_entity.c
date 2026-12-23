@@ -1002,7 +1002,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
   // and the rest of its crew, whom they see from the cockpit too
-  Cg_AddCrew(cgi.view, index, &e, ent);
+  Cg_AddCrew(cgi.view, index, &e, ent, livery);
 
   Cg_AddSurfaces(ent, index, &e, livery);
 

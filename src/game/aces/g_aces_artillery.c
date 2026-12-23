@@ -530,6 +530,13 @@ static void G_Shell_Splash(GameEntity *shell, GameEntity *attacker, const GameTe
 }
 
 /**
+ * @see g_aces.h
+ */
+bool G_ThrowsEarth(const CollisionTrace *trace) {
+  return !(trace->contents & CONTENTS_MASK_LIQUID) && !(gi.PointContents(trace->end) & CONTENTS_MASK_LIQUID);
+}
+
+/**
  * @brief The shell bursts where it struck: on the ground, which it throws up and leaves a crater in, or
  * on the water, which it throws up; and it damages what is about it. One that leaves the world through
  * the sky is gone.
@@ -548,7 +555,7 @@ static void G_Shell_Burst(GameEntity *shell, const CollisionTrace *trace) {
   shell->s.origin = trace->end;
   gi.LinkEntity(shell);
 
-  const bool earth = !(trace->contents & CONTENTS_MASK_LIQUID) && !(gi.PointContents(trace->end) & CONTENTS_MASK_LIQUID);
+  const bool earth = G_ThrowsEarth(trace);
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_SHELL_BURST);

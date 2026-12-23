@@ -337,8 +337,8 @@ typedef struct {
   int32_t hunt;
 
   /**
-   * @brief The heavy aircraft that the bot flies to join, to escort it, with nothing else to do, by its
-   * client's number, plus one: 0 if it escorts none.
+   * @brief The bomber or observation plane that the bot, a flight's leader, escorts, by its client's number,
+   * plus one: 0 if it escorts none.
    */
   int32_t escort;
 
@@ -1342,6 +1342,11 @@ void G_GroundGun_Title(const GameGroundGun *a, const GameClient *cl, char *title
 void G_GroundGun_Damage(GameGroundGun *a, GameDamage *dmg);
 
 /**
+ * @return True if what bursts on what the trace struck throws up earth: it struck no water, nor a bed under water.
+ */
+bool G_ThrowsEarth(const CollisionTrace *trace);
+
+/**
  * @brief A blast at the inflictor's origin, a bomb's or a shell's, reaches the artillery pieces within
  * its radius that it sees, with its damage falling away to nothing at its radius.
  */
@@ -1615,6 +1620,24 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
  * adjusts the pilot's direction, throttle, fire and bomb, and is exposed for the tests.
  */
 void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p);
+
+/**
+ * @brief Breaks a crew of a scripted flight away from an attacker, which it has no guns to fight: a crew with
+ * no forward guns, and no bombs aboard that it flies to drop.
+ * @param ground The height of the ground beneath it.
+ * @return True if it breaks away, and has its direction and throttle, rather than flying its route.
+ */
+bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground);
+
+/**
+ * @brief Keeps the bot's flight: the leader that it flies on, if any.
+ */
+void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p);
+
+/**
+ * @brief Keeps the bomber or observation plane that the bot escorts, if it leads a flight, or flies alone.
+ */
+void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p);
 
 /**
  * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
