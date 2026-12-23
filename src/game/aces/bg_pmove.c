@@ -1363,7 +1363,7 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 static Vec3 Pm_Wind(void) {
 
   const PMoveWind *wind = Pm_GetWind();
-  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f && !Pm_NumWakes()) {
     return Vec3_Zero();
   }
 

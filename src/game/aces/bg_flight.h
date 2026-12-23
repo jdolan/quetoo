@@ -1137,13 +1137,116 @@ void Pm_SetWindTime(uint32_t time);
 
 /**
  * @return The velocity of the air, in metres per second, at the origin and the height above the
- * ground. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
+ * ground, with the wakes in it, which `Pm_WakeAt` describes. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
  * position: no random state, so that the client's prediction agrees with the server's move. Its
  * speed grows with the height by a power law, and gusts and turbulence ride on it, as a pattern in
  * the air that the wind carries and that changes only slowly: an aircraft meets them as it flies
  * through them, and the time matters little, so a client a frame behind the server reads the same.
  */
 Vec3 Pm_WindAt(const Vec3 origin, float height);
+
+/**
+ * @brief How long, in milliseconds, a wake lasts, and how long each of its segments is: a propeller's path, cut
+ * into pieces that long. Its strength is nothing by the end of its life, and falls smoothly to it.
+ */
+#define PM_WAKE_LIFE 5000u
+#define PM_WAKE_INTERVAL 1000u
+
+/**
+ * @brief The most wakes that the air holds at once, and the pieces that each is cut into to find its nearest point.
+ */
+#define PM_MAX_WAKES 768
+#define PM_WAKE_PIECES 3
+
+/**
+ * @brief A wake: the air that a propeller threw, over a stretch of its path. It is laid down along the path from
+ * `start`, at time `t0`, to `end`, at `t1`, and each piece of it then moves aft along `axis` by its own slipstream
+ * as that slows, and with the wind, as it spreads and fades. A standing engine's wake has no path: its start is its end,
+ * and the pieces laid down over its life are carried aft into a plume.
+ */
+typedef struct {
+
+  /**
+   * @brief Where the propeller's hub was, and the times in milliseconds that it was there: from `start` at `t0`,
+   * to `end` at `t1`.
+   */
+  Vec3 start, end;
+  uint32_t t0, t1;
+
+  /**
+   * @brief The unit vector that the aircraft pointed along, which the slipstream blows against.
+   */
+  Vec3 axis;
+
+  /**
+   * @brief The radius of the propeller's disc, in metres, the speed of its slipstream, in metres per second, and
+   * the rate it spins at, in radians per second, as it was laid down.
+   */
+  float radius, speed, swirl;
+
+  /**
+   * @brief The client whose aircraft left it, which never feels it, or -1.
+   */
+  int32_t owner;
+} PMoveWake;
+
+/**
+ * @brief A wake at a time, at one point along its path, as it lies now.
+ */
+typedef struct {
+
+  /**
+   * @brief Where the air that was laid down there is now, carried aft and downwind.
+   */
+  Vec3 origin;
+
+  /**
+   * @brief The unit vector that its slipstream is blown against, so that it blows along its negative.
+   */
+  Vec3 axis;
+
+  /**
+   * @brief How wide, in metres, the wake has spread; how fast, in metres per second, it blows along its axis at
+   * its middle; the rate, in radians per second, that it turns about it; and how fast, in metres per second, it
+   * sinks.
+   */
+  float radius, speed, swirl, sink;
+} PMoveWakePoint;
+
+/**
+ * @brief Sets the wakes that the air holds, which every move flies through, and which `Pm_WindAt` adds to the wind:
+ * `PM_MAX_WAKES` at most. They are the same on the server and in the client's prediction, as the wind is, or the
+ * aircraft stutters as it crosses one.
+ */
+void Pm_SetWakes(const PMoveWake *wakes, int32_t count);
+
+/**
+ * @return How many wakes the air holds.
+ */
+int32_t Pm_NumWakes(void);
+
+/**
+ * @brief Sets the client whose moves follow, who never feels their own wake, or -1 for no one, as an instrument reads
+ * the air.
+ */
+void Pm_SetWindOwner(int32_t owner);
+
+/**
+ * @return How much of a wake's strength is left of its age, in seconds: all of it at its start, and none at the end
+ * of its life, to which it falls smoothly.
+ */
+float Pm_WakeFade(float age);
+
+/**
+ * @return The wake at the fraction of its path, from 0, its start, to 1, its end, as it lies at the time.
+ */
+PMoveWakePoint Pm_WakeAtPiece(const PMoveWake *wake, float fraction, uint32_t time);
+
+/**
+ * @return The velocity, in metres per second, that the wakes blow at the point, at the time `Pm_SetWindTime` set.
+ * Of any one aircraft's wakes, only the strongest is felt, and the wakes of all the aircraft add, up to a limit.
+ */
+Vec3 Pm_WakeAt(const Vec3 point);
 
 /**
  * @brief How far beneath a point its ground is looked for, for the wind at it, in metres.

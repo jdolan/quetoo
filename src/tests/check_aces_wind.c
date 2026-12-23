@@ -411,6 +411,320 @@ START_TEST(check_Aces_WindOverGround) {
   Pm_SetWind(NULL);
 } END_TEST
 
+
+/**
+ * @brief A Camel's wake: a propeller 1.3 m in radius, flown east at 50 m/s, whose slipstream the aircraft left
+ * behind it at 7 m/s, spinning at 4 rad/s, over the second that ended at `t1`.
+ */
+static PMoveWake Test_Wake(uint32_t t1, int32_t owner) {
+  return (PMoveWake) {
+    .start = MakeVec3(-50.f, 0.f, 100.f),
+    .end = MakeVec3(0.f, 0.f, 100.f),
+    .t0 = t1 - PM_WAKE_INTERVAL,
+    .t1 = t1,
+    .axis = MakeVec3(1.f, 0.f, 0.f),
+    .radius = 1.3f,
+    .speed = 7.f,
+    .swirl = 4.f,
+    .owner = owner,
+  };
+}
+
+/**
+ * @brief The wake blows aft along its axis, strongest on it and weaker off it, to nothing a few widths away, and
+ * not at all from where it was never laid or beside its own aircraft.
+ */
+START_TEST(check_Aces_WakeShape) {
+
+  Pm_SetWind(NULL);
+  const PMoveWake wake = Test_Wake(10000, 3);
+  Pm_SetWakes(&wake, 1);
+  Pm_SetWindOwner(-1);
+  Pm_SetWindTime(10000);
+
+  // just aft of where the aircraft is, on its axis
+  const Vec3 on = Pm_WindAt(MakeVec3(-30.f, 0.f, 100.f), 100.f);
+  const Vec3 off = Pm_WindAt(MakeVec3(-30.f, 2.f, 100.f), 100.f);
+  const Vec3 far = Pm_WindAt(MakeVec3(-30.f, 30.f, 100.f), 100.f);
+  const Vec3 ahead = Pm_WindAt(MakeVec3(200.f, 0.f, 100.f), 100.f);
+
+  Test_Report("wake on axis %.2f, 2 m off %.2f, 30 m off %.2f m/s aft, 200 m ahead %.2f\n", -on.x, -off.x, -far.x, -ahead.x);
+
+  ck_assert_float_lt(on.x, -3.f);
+  ck_assert_float_lt(off.x, 0.f);
+  ck_assert_float_gt(off.x, on.x);
+  ck_assert_float_lt(Vec3_Length(far), .01f);
+  ck_assert_float_lt(Vec3_Length(ahead), .01f);
+
+  // it blows past it, and none of the aircraft that left it feels it
+  Pm_SetWindOwner(3);
+  ck_assert(Vec3_Equal(Pm_WindAt(MakeVec3(-30.f, 0.f, 100.f), 100.f), Vec3_Zero()));
+  Pm_SetWindOwner(4);
+  ck_assert(!Vec3_Equal(Pm_WindAt(MakeVec3(-30.f, 0.f, 100.f), 100.f), Vec3_Zero()));
+
+  Pm_SetWindOwner(-1);
+  Pm_SetWakes(NULL, 0);
+} END_TEST
+
+/**
+ * @brief A wake spreads and fades as it ages, smoothly to nothing by the end of its life, and does not step as
+ * that comes.
+ */
+START_TEST(check_Aces_WakeFade) {
+
+  Pm_SetWind(NULL);
+  const PMoveWake wake = Test_Wake(10000, 3);
+  Pm_SetWakes(&wake, 1);
+  Pm_SetWindOwner(-1);
+
+  float last = 1e9f, step = 0.f;
+  for (uint32_t time = 10000; time <= 10000 + PM_WAKE_LIFE + 1000; time += 50) {
+
+    Pm_SetWindTime(time);
+
+    // the strongest the wake blows anywhere along its path, on its axis, wherever it has been carried to
+    float strongest = 0.f;
+    for (float x = -120.f; x <= 20.f; x += .25f) {
+      strongest = Maxf(strongest, Vec3_Length(Pm_WindAt(MakeVec3(x, 0.f, 100.f), 100.f)));
+    }
+
+    if (time % 1000 == 0) {
+      Test_Report("wake at %u ms old blows %.2f m/s\n", time - 10000, strongest);
+    }
+
+    if (time > 10000 + PM_WAKE_LIFE) {
+      ck_assert_float_lt(strongest, .001f);
+    }
+
+    ck_assert_float_le(strongest, last + .05f);
+    step = Maxf(step, last < 1e8f ? last - strongest : 0.f);
+    last = strongest;
+  }
+
+  // it falls a little in each fiftieth of a second, never a step
+  ck_assert_float_lt(step, .8f);
+
+  ck_assert_float_eq(Pm_WakeFade(0.f), 1.f);
+  ck_assert_float_eq(Pm_WakeFade(PM_WAKE_LIFE * .001f), 0.f);
+  ck_assert_float_lt(Pm_WakeFade(PM_WAKE_LIFE * .001f - .1f), .01f);
+
+  Pm_SetWindTime(0);
+  Pm_SetWakes(NULL, 0);
+} END_TEST
+
+/**
+ * @brief A wake spins as its propeller does: the air beside its axis blows around it, one way on one side and the
+ * other way on the opposite, at right angles to the axis and to the way out from it; and a propeller that turns the
+ * other way spins it the other way.
+ */
+START_TEST(check_Aces_WakeSpin) {
+
+  Pm_SetWind(NULL);
+  PMoveWake wake = Test_Wake(10000, 3);
+  wake.speed = 7.f;
+  Pm_SetWakes(&wake, 1);
+  Pm_SetWindTime(10000);
+
+  const Vec3 centre = MakeVec3(-20.f, 0.f, 100.f);
+  const Vec3 left = Pm_WindAt(Vec3_Fmaf(centre, 1.f, MakeVec3(0.f, 1.f, 0.f)), 100.f);
+  const Vec3 right = Pm_WindAt(Vec3_Fmaf(centre, -1.f, MakeVec3(0.f, 1.f, 0.f)), 100.f);
+
+  // about the axis, one against the other, whatever the wake blows along it, and sinks by
+  const Vec3 around = Vec3_Subtract(left, right);
+
+  Test_Report("wake spin: %.2f, %.2f, %.2f m/s between its two sides\n", around.x, around.y, around.z);
+
+  ck_assert_float_gt(around.z, .5f);
+  ck_assert_float_lt(fabsf(around.x), .1f);
+
+  // turning the other way
+  wake.swirl = -4.f;
+  Pm_SetWakes(&wake, 1);
+  const Vec3 back = Vec3_Subtract(Pm_WindAt(Vec3_Fmaf(centre, 1.f, MakeVec3(0.f, 1.f, 0.f)), 100.f),
+                                  Pm_WindAt(Vec3_Fmaf(centre, -1.f, MakeVec3(0.f, 1.f, 0.f)), 100.f));
+  ck_assert_float_lt(back.z, -.5f);
+
+  Pm_SetWakes(NULL, 0);
+} END_TEST
+
+/**
+ * @brief A standing engine's wake has no path, but the air it throws is carried aft as it slows, into a plume
+ * behind it, some twenty metres long.
+ */
+START_TEST(check_Aces_WakeStanding) {
+
+  Pm_SetWind(NULL);
+  PMoveWake wake = Test_Wake(10000, 3);
+  wake.start = wake.end = MakeVec3(0.f, 0.f, 2.f);
+  wake.t0 = 10000 - PM_WAKE_LIFE;
+  wake.speed = 14.f;
+  Pm_SetWakes(&wake, 1);
+  Pm_SetWindTime(10000);
+
+  float reach = 0.f;
+  for (float x = 0.f; x > -40.f; x -= .5f) {
+    if (Vec3_Length(Pm_WindAt(MakeVec3(x, 0.f, 2.f), 2.f)) > .5f) {
+      reach = -x;
+    }
+  }
+
+  Test_Report("a standing engine's plume blows %.1f m behind it, %.1f m/s at 3 m\n", reach, -Pm_WindAt(MakeVec3(-3.f, 0.f, 2.f), 2.f).x);
+
+  ck_assert_float_gt(reach, 10.f);
+  ck_assert_float_lt(reach, 30.f);
+  ck_assert_float_lt(Pm_WindAt(MakeVec3(-3.f, 0.f, 2.f), 2.f).x, -3.f);
+
+  Pm_SetWakes(NULL, 0);
+} END_TEST
+
+/**
+ * @brief One aircraft's overlapping wakes are one air, and are not summed; the wakes of two aircraft add.
+ */
+START_TEST(check_Aces_WakeOwners) {
+
+  Pm_SetWind(NULL);
+  Pm_SetWindTime(10000);
+
+  const Vec3 point = MakeVec3(-20.f, 0.f, 100.f);
+
+  PMoveWake wakes[3] = { Test_Wake(10000, 3), Test_Wake(10000, 3), Test_Wake(10000, 4) };
+
+  Pm_SetWakes(wakes, 1);
+  const Vec3 one = Pm_WindAt(point, 100.f);
+
+  Pm_SetWakes(wakes, 2);
+  const Vec3 same = Pm_WindAt(point, 100.f);
+  ck_assert_float_eq_tol(Vec3_Distance(one, same), 0.f, .001f);
+
+  Pm_SetWakes(wakes, 3);
+  const Vec3 both = Pm_WindAt(point, 100.f);
+  ck_assert_float_eq_tol(Vec3_Distance(Vec3_Scale(one, 2.f), both), 0.f, .01f);
+
+  // and never past the limit
+  PMoveWake many[16];
+  for (int32_t i = 0; i < 16; i++) {
+    many[i] = Test_Wake(10000, i);
+    many[i].speed = 30.f;
+  }
+  Pm_SetWakes(many, 16);
+  ck_assert_float_lt(Vec3_Length(Pm_WindAt(point, 100.f)), 24.1f);
+
+  Pm_SetWakes(NULL, 0);
+} END_TEST
+
+/**
+ * @brief The wakes of a leader that flies east at the speed, from where it is at the time, as the game lays them: a
+ * segment each second of its path, and the open head, from the last of them to it.
+ */
+static int32_t Test_LeaderWakes(PMoveWake *wakes, const Vec3 origin, float speed, uint32_t start, uint32_t now, int32_t owner) {
+
+  int32_t count = 0;
+  const uint32_t closed = start + (now - start) / PM_WAKE_INTERVAL * PM_WAKE_INTERVAL;
+
+  for (uint32_t t = closed; t > start && t + PM_WAKE_LIFE > now; t -= PM_WAKE_INTERVAL) {
+    wakes[count++] = (PMoveWake) {
+      .start = Vec3_Fmaf(origin, speed * (t - PM_WAKE_INTERVAL - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
+      .end = Vec3_Fmaf(origin, speed * (t - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
+      .t0 = t - PM_WAKE_INTERVAL, .t1 = t,
+      .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = owner,
+    };
+  }
+
+  wakes[count++] = (PMoveWake) {
+    .start = Vec3_Fmaf(origin, speed * (closed - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
+    .end = Vec3_Fmaf(origin, speed * (now - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
+    .t0 = closed, .t1 = now,
+    .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = owner,
+  };
+
+  return count;
+}
+
+/**
+ * @brief Flies the aircraft level, 30 m behind a leader that flies as fast, for six seconds, through its wake, as
+ * the aircraft numbered `owner` and so `follower`, and returns the most that its velocity and its attitude
+ * differ from where they would be in calm air.
+ */
+static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float gap, float *speedDiff, float *angleDiff, bool *crashed) {
+
+  const float speed = .8f * Pm_Aircraft(index)->maxSpeed;
+
+  Vec3 velocities[6 * 1000 / TEST_MSEC + 1], angles[6 * 1000 / TEST_MSEC + 1];
+
+  for (int32_t run = 0; run < 2; run++) {
+
+    Test_Flight t;
+    Test_Launch(&t, index, speed, 0.f, 100.f);
+    t.pm.Trace = Test_TraceFloor;
+    t.pm.bounds = t.aircraft->bounds;
+
+    // where it was three seconds before the follower began, so that its wake lies ahead of it
+    const Vec3 leader = Vec3_Fmaf(t.pm.s.origin, gap - 3.f * speed, MakeVec3(1.f, 0.f, 0.f));
+    Pm_SetWindOwner(follower);
+
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+
+      const uint32_t now = 100000 + j * TEST_MSEC;
+      PMoveWake wakes[16];
+      Pm_SetWakes(wakes, run ? Test_LeaderWakes(wakes, leader, speed, 100000 - 3000, now, owner) : 0);
+      Pm_SetWindTime(now);
+
+      Test_HoldAltitude(&t, 100.f);
+      Test_Step(&t);
+
+      if (t.pm.s.flags & PMF_CRASHED) {
+        *crashed = true;
+        break;
+      }
+
+      if (run) {
+        *speedDiff = Maxf(*speedDiff, Vec3_Distance(t.pm.s.velocity, velocities[j]));
+        const Vec3 d = Vec3_Subtract(t.pm.s.viewAngles, angles[j]);
+        *angleDiff = Maxf(*angleDiff, Maxf(fabsf(ClampEuler(d.x + 180.f) - 180.f), Maxf(fabsf(ClampEuler(d.y + 180.f) - 180.f), fabsf(ClampEuler(d.z + 180.f) - 180.f))));
+      } else {
+        velocities[j] = t.pm.s.velocity;
+        angles[j] = t.pm.s.viewAngles;
+      }
+    }
+  }
+
+  Pm_SetWindOwner(-1);
+  Pm_SetWakes(NULL, 0);
+}
+
+/**
+ * @brief An aircraft that follows another through its wake is shaken by it, and a leader's own is not felt by it;
+ * it is never thrown out of control, at a distance of a wingspan's length or three, even with its hands off.
+ */
+START_TEST(check_Aces_WakeFelt) {
+
+  Pm_SetWind(NULL);
+
+  for (const char **name = (const char *[]) { "sopwith-camel", "fokker-d7", "handley-page-o400", NULL }; *name; name++) {
+    const int32_t index = Pm_AircraftIndex(*name);
+
+    for (float gap = 15.f; gap <= 60.f; gap *= 2.f) {
+      float speed = 0.f, angle = 0.f;
+      bool crashed = false;
+      Test_Follow(index, 3, 4, gap, &speed, &angle, &crashed);
+
+      float ownSpeed = 0.f, ownAngle = 0.f;
+      Test_Follow(index, 3, 3, gap, &ownSpeed, &ownAngle, &crashed);
+
+      Test_Report("%s, %.0f m behind a leader: shaken by %.1f m/s and %.1f degrees; by its own wake, %.1f m/s and %.1f degrees\n",
+             *name, gap, speed, angle, ownSpeed, ownAngle);
+
+      ck_assert(!crashed);
+      ck_assert_float_lt(ownSpeed, .001f);
+      ck_assert_float_lt(angle, 25.f);
+
+      if (gap < 40.f) {
+        ck_assert_float_gt(speed, .5f);
+      }
+    }
+  }
+} END_TEST
+
 /**
  * @see tests_aces.h
  */
@@ -424,4 +738,10 @@ void Test_AddWindTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WindWreck);
   tcase_add_test(tcase, check_Aces_WindBomb);
   tcase_add_test(tcase, check_Aces_BombFall);
+  tcase_add_test(tcase, check_Aces_WakeShape);
+  tcase_add_test(tcase, check_Aces_WakeFade);
+  tcase_add_test(tcase, check_Aces_WakeSpin);
+  tcase_add_test(tcase, check_Aces_WakeStanding);
+  tcase_add_test(tcase, check_Aces_WakeOwners);
+  tcase_add_test(tcase, check_Aces_WakeFelt);
 }
