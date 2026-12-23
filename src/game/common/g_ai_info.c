@@ -411,10 +411,18 @@ static bool G_Ai_RosterInGame(const GameAiRoster *entry) {
 }
 
 /**
- * @return The level's first AI player, by the `ai` key, that `g_aiMaxSkill` allows and that is
- * not in the game, or NULL.
+ * @return True if the roster entry may play for the team: there is none, or the entry names none, or it
+ * names it.
  */
-static const GameAiRoster *G_Ai_GetRoster_level(void) {
+static bool G_Ai_RosterSuits(const GameAiRoster *entry, const GameTeam *team) {
+  return !team || !*entry->team || G_TeamByName(entry->team) == team;
+}
+
+/**
+ * @return The level's first AI player, by the `ai` key, that `g_aiMaxSkill` allows, that may play for
+ * the team, if one is given, and that is not in the game, or NULL.
+ */
+static const GameAiRoster *G_Ai_GetRoster_level(const GameTeam *team) {
 
   char names[MAX_STRING_CHARS];
   Str_Copy(names, gameLevel.ai, sizeof(names));
@@ -422,7 +430,7 @@ static const GameAiRoster *G_Ai_GetRoster_level(void) {
   char *save;
   for (char *name = Str_Tokenize(names, " \t", &save); name; name = Str_Tokenize(NULL, " \t", &save)) {
     const GameAiRoster *entry = G_Ai_FindRoster(name);
-    if (entry && G_Ai_IsAllowed(entry) && !G_Ai_RosterInGame(entry)) {
+    if (entry && G_Ai_IsAllowed(entry) && G_Ai_RosterSuits(entry, team) && !G_Ai_RosterInGame(entry)) {
       return entry;
     }
   }
@@ -439,20 +447,21 @@ static const GameAiRoster *G_Ai_GetRoster_level(void) {
  * entries are handed out in a random sequence without repeating until every entry has been used,
  * at which point the order is reshuffled. If every allowed entry is in the game, one repeats.
  *
- * In team play, an entry that names a team joins it, so the next is one for the team with the
- * fewest players, or one that names none: one of another team's only if none is left, and a repeat
- * of the team's own before that.
+ * In team play, an entry that names a team joins it, so the next is one for the team given, or for the
+ * one with the fewest players if none is, or one that names none: one of another team's only if none is
+ * left, and a repeat of the team's own before that. A team given also keeps the level's AI players to
+ * its own.
  * @return The roster entry, or NULL if the roster has no entry that `g_aiMaxSkill` allows.
  */
-const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info) {
 
   if (aiRosterCount == 0) {
     return NULL;
   }
 
-  const GameTeam *smallest = gameLevel.teams ? G_SmallestTeam() : NULL;
+  const GameTeam *wanted = gameLevel.teams ? (team ?: G_SmallestTeam()) : NULL;
 
-  const GameAiRoster *entry = G_Ai_GetRoster_level();
+  const GameAiRoster *entry = G_Ai_GetRoster_level(gameLevel.teams ? team : NULL);
   const GameAiRoster *repeat = NULL, *other = NULL, *otherRepeat = NULL;
 
   bool reshuffled = false;
@@ -467,8 +476,8 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
       continue;
     }
 
-    const GameTeam *team = *next->team ? G_TeamByName(next->team) : smallest;
-    if ((!smallest || !*next->team || team == smallest) && G_Ai_RosterFlies(next, team)) {
+    const GameTeam *flown = *next->team ? G_TeamByName(next->team) : wanted;
+    if (G_Ai_RosterSuits(next, wanted) && G_Ai_RosterFlies(next, flown)) {
       entry = next;
     }
   }
@@ -488,7 +497,7 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info) {
       continue;
     }
 
-    const bool suits = !smallest || !*next->team || G_TeamByName(next->team) == smallest;
+    const bool suits = G_Ai_RosterSuits(next, wanted);
 
     if (G_Ai_RosterInGame(next)) {
       if (suits) {

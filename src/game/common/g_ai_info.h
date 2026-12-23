@@ -25,7 +25,7 @@
 void G_Ai_InitSkins(void);
 void G_Ai_ShutdownSkins(void);
 void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *info);
-const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info);
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info);
 const GameAiRoster *G_Ai_FindRoster(const char *name);
 
 /**

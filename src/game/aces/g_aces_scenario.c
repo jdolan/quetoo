@@ -462,8 +462,9 @@ static void Flight_Publish(void) {
 }
 
 /**
- * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, flying the aircraft
- * that its seat names, as a connection does. The seat is the client's own before the bot connects.
+ * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, or else one of its
+ * team's, flying the aircraft that its seat names, as a connection does. The seat is the client's own before
+ * the bot connects.
  */
 static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
 
@@ -496,10 +497,10 @@ static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
   InfoString_Set(info, "team", teamName);
   InfoString_Set(info, "aircraft", aircraft);
 
-  // with no roster entry named, or free, one is drawn as a connection does
+  // with no roster entry named, or free, one of its team's is drawn
   if (!roster) {
     char scratch[MAX_INFO_STRING_STRING];
-    roster = G_Ai_GetRoster(cl, scratch);
+    roster = G_Ai_GetRoster(cl, team, scratch);
   }
 
   G_Ai_Add(cl, roster, info);
