@@ -172,18 +172,18 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
 }
 
 /**
- * @brief Frees the entities of the scenario.
+ * @brief Frees the entities of a scenario, if there are any.
+ * @return `NULL`, as `release` does.
  */
-static void freeEntities(AcesSortieViewController *self) {
+static List *freeEntities(List *entities) {
 
-  if (self->entities) {
-    for (const ListNode *node = self->entities->head; node; node = node->next) {
+  if (entities) {
+    for (const ListNode *node = entities->head; node; node = node->next) {
       cgi.FreeEntity(node->element);
     }
-
-    release(self->entities);
-    self->entities = NULL;
   }
+
+  return release(entities);
 }
 
 /**
@@ -191,7 +191,7 @@ static void freeEntities(AcesSortieViewController *self) {
  */
 static void loadScenario(AcesSortieViewController *self, const char *map) {
 
-  freeEntities(self);
+  self->entities = freeEntities(self->entities);
 
   self->numAerodromes = 0;
 
@@ -238,12 +238,12 @@ static void enumerateMaps(const char *path, void *data) {
 }
 
 /**
- * @return The number in the text of `textView`, or `fallback` if it has none.
+ * @return The number in the text of `textView`, or else in its default text.
  */
-static int32_t countOf(const TextView *textView, int32_t fallback) {
+static int32_t countOf(const TextView *textView) {
 
-  const String *string = (String *) textView->attributedText;
-  return string && string->length ? Maxi(0, atoi(string->chars)) : fallback;
+  const String *string = textView->attributedText;
+  return Maxi(0, atoi(string->length ? string->chars : textView->defaultText));
 }
 
 /**
@@ -257,7 +257,149 @@ static void appendKeys(const Select *select, String *world) {
   }
 }
 
+/**
+ * @brief Selects the option of `select` whose keys the world of `entities` has, if it has any's.
+ */
+static void selectOptionOfWorld(Select *select, const List *entities) {
+
+  for (size_t i = 0; i < select->options->count; i++) {
+    const Option *option = $(select->options, objectAtIndex, i);
+
+    if (option->value && Cg_ScenarioHasKeys(entities, cgi.EntityValue, option->value)) {
+      $(select, selectOptionWithValue, option->value);
+      break;
+    }
+  }
+}
+
+/**
+ * @return The aerodrome of the map by its name, or `NULL`.
+ */
+static const CGameScenarioAerodrome *aerodromeNamed(const AcesSortieViewController *self, const char *name) {
+
+  for (size_t i = 0; i < self->numAerodromes; i++) {
+    if (!Str_CaseCompare(self->aerodromes[i].name, name)) {
+      return &self->aerodromes[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Sets the form as the map's last sortie had it, if there was one, by what `fly` wrote.
+ * @details The player isn't of the sortie's flights, only their wingmen are. So where they had none, their flight is
+ * from the aerodrome that they last chose, as its aircraft is the one that they last flew. A raid of the map's own
+ * keeps its own name, and takes the first free flight of its team.
+ */
+static void loadPlayed(AcesSortieViewController *self, const char *map) {
+
+  void *buffer;
+  if (cgi.LoadFile(va("scenarios/%s/" CGAME_SCENARIO_PLAYED ".ent", map), &buffer) <= 0) {
+    return;
+  }
+
+  List *entities = cgi.LoadEntities(buffer);
+  cgi.FreeFile(buffer);
+
+  Select *world[] = { self->season, self->time, self->weather, self->realism };
+  for (size_t i = 0; i < lengthof(world); i++) {
+    selectOptionOfWorld(world[i], entities);
+  }
+
+  CGameScenario played, template;
+  Cg_ScenarioRead(entities, cgi.EntityValue, &played);
+  Cg_ScenarioRead(self->entities, cgi.EntityValue, &template);
+
+  // what the map has none of was not turned off
+  const struct {
+    ToggleSwitch *toggle;
+    bool played, template;
+  } toggles[] = {
+    { self->balloons, played.balloons, template.balloons },
+    { self->artillery, played.artillery, template.artillery },
+    { self->flak, played.flak, template.flak },
+    { self->nests, played.nests, template.nests },
+  };
+
+  for (size_t i = 0; i < lengthof(toggles); i++) {
+    if (toggles[i].template && !toggles[i].played) {
+      ((Control *) toggles[i].toggle)->state &= ~ControlStateSelected;
+    }
+  }
+
+  // the flight of the form that each of the sortie's is, by its name, which also says whose team it flies for
+  const CGameScenarioFlight *flights[CGAME_SCENARIO_MAX_FLIGHTS] = { NULL };
+
+  const CGameScenarioAerodrome *own = aerodromeNamed(self, cgi.GetCvar("spawn")->string);
+  int32_t team = own ? own->team : flyingFor(self);
+
+  for (size_t i = 0; i < played.numFlights; i++) {
+    for (size_t j = 0; j < CGAME_SCENARIO_MAX_FLIGHTS; j++) {
+      const CGameScenarioAerodrome *aerodrome = aerodromeNamed(self, played.flights[i].aerodrome);
+
+      if (aerodrome && !strcmp(played.flights[i].name, sortieFlightNames[j])) {
+        flights[j] = &played.flights[i];
+        team = j < SORTIE_FLIGHTS_PER_TEAM ? aerodrome->team : 3 - aerodrome->team;
+        played.flights[i].name = NULL;
+        break;
+      }
+    }
+  }
+
+  for (size_t i = 0; i < played.numFlights; i++) {
+    const CGameScenarioAerodrome *aerodrome = aerodromeNamed(self, played.flights[i].aerodrome);
+
+    if (aerodrome && played.flights[i].name) {
+      const size_t first = aerodrome->team == team ? 1 : SORTIE_FLIGHTS_PER_TEAM;
+      const size_t last = aerodrome->team == team ? SORTIE_FLIGHTS_PER_TEAM : CGAME_SCENARIO_MAX_FLIGHTS;
+
+      for (size_t j = first; j < last; j++) {
+        if (!flights[j]) {
+          flights[j] = &played.flights[i];
+          break;
+        }
+      }
+    }
+  }
+
+  // each of these fills the Selects that follow from it, as it does when the player chooses
+  $(self->team, selectOptionWithValue, (ident) (intptr_t) team);
+
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
+    const CGameScenarioFlight *flight = flights[i];
+    const int32_t count = (flight ? flight->count : 0) + (i == 0 ? 1 : 0);
+
+    $(self->flights[i].count, setDefaultText, va("%d", count));
+
+    const CGameScenarioAerodrome *aerodrome = flight ? aerodromeNamed(self, flight->aerodrome) : i == 0 ? own : NULL;
+    if (aerodrome && $(self->flights[i].aerodrome, optionWithValue, (ident) aerodrome)) {
+      $(self->flights[i].aerodrome, selectOptionWithValue, (ident) aerodrome);
+    }
+
+    if (flight) {
+      const ident aircraft = (ident) (intptr_t) (Pm_AircraftIndex(flight->aircraft) + 1);
+      if ($(self->flights[i].aircraft, optionWithValue, aircraft)) {
+        $(self->flights[i].aircraft, selectOptionWithValue, aircraft);
+      }
+    }
+  }
+
+  freeEntities(entities);
+}
+
 #pragma mark - Delegates
+
+/**
+ * @brief TextViewDelegate for a flight's count, which clears to be typed over, and comes back if nothing is typed.
+ */
+static void didBeginEditing(TextView *textView) {
+
+  if (textView->attributedText->length) {
+    $(textView, setDefaultText, textView->attributedText->chars);
+    $(textView, setAttributedText, "");
+  }
+}
 
 /**
  * @brief SelectDelegate for the map, the team and each flight's aerodrome: the map loads its scenario, the team gives
@@ -335,11 +477,11 @@ static void fly(Button *button) {
 
   int32_t count[CGAME_SCENARIO_MAX_FLIGHTS];
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
-    count[i] = countOf(this->flights[i].count, 0);
+    count[i] = countOf(this->flights[i].count);
   }
 
   // the first flight includes the player
-  count[0] = Maxi(1, countOf(this->flights[0].count, 1)) - 1;
+  count[0] = Maxi(1, count[0]) - 1;
 
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
     if (count[i] > 0 && aerodromes[i] && *aircraft[i]) {
@@ -408,7 +550,7 @@ static void dealloc(Object *self) {
 
   AcesSortieViewController *this = (AcesSortieViewController *) self;
 
-  freeEntities(this);
+  freeEntities(this->entities);
 
   release(this->maps);
 
@@ -519,7 +661,8 @@ static void loadView(ViewController *self) {
   }
 
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
-    $(this->flights[i].count, setAttributedText, sortieFlightCounts[i]);
+    $(this->flights[i].count, setDefaultText, sortieFlightCounts[i]);
+    this->flights[i].count->delegate.didBeginEditing = didBeginEditing;
 
     this->flights[i].aerodrome->delegate.self = this;
     this->flights[i].aerodrome->delegate.didSelectOption = didSelectOption;
@@ -535,14 +678,28 @@ static void loadView(ViewController *self) {
   this->team->delegate.self = this;
   this->team->delegate.didSelectOption = didSelectOption;
 
+  // the map last played opens the form as it was, or else the first map does
   if (this->map->options->count) {
     const Option *first = $(this->map->options, objectAtIndex, 0);
+    const char *map = first->value;
+
+    int64_t modified = 0;
+    for (size_t i = 0; i < this->maps->count; i++) {
+      const char *name = $(this->maps, get, i);
+
+      FsStat stat;
+      if (cgi.StatFile(va("scenarios/%s/" CGAME_SCENARIO_PLAYED ".ent", name), &stat) && stat.modified > modified) {
+        modified = stat.modified;
+        map = name;
+      }
+    }
 
     this->filling = true;
-    $(this->map, selectOptionWithValue, first->value);
+    $(this->map, selectOptionWithValue, (ident) map);
     this->filling = false;
 
-    loadScenario(this, first->value);
+    loadScenario(this, map);
+    loadPlayed(this, map);
   }
 
   this->fly->delegate.self = this;

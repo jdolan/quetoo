@@ -276,6 +276,37 @@ static void Cg_ScenarioWrite(CGameBuffer *out, const Entity *entity, const CGame
 }
 
 /**
+ * @return The choice of `scenario` that `entity` stays by, or `NULL` if it stays whatever is chosen.
+ */
+static bool *Cg_ScenarioChoice(CGameScenario *scenario, const Entity *entity, CGameEntityValueFunc value) {
+
+  const char *classname = value(entity, "classname")->string;
+
+  if (!strncmp(classname, "misc_balloon_team", 17)) {
+    return &scenario->balloons;
+  }
+
+  if (!strncmp(classname, "func_artillery_team", 19)) {
+    return &scenario->artillery;
+  }
+
+  if (!strncmp(classname, "func_flak_team", 14)) {
+    return &scenario->flak;
+  }
+
+  if (!strncmp(classname, "func_machine_gun_nest_team", 26)) {
+    return &scenario->nests;
+  }
+
+  // the points that an artillery piece fires at
+  if (!strcmp(classname, "info_notnull") && *value(entity, "team")->string) {
+    return &scenario->artillery;
+  }
+
+  return NULL;
+}
+
+/**
  * @see cg_aces_menu.h
  */
 char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario) {
@@ -285,6 +316,8 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
 
   CGameWorldKey keys[CGAME_SCENARIO_MAX_WORLD];
   const size_t numKeys = Cg_ScenarioWorldKeys(scenario->world, keys);
+
+  CGameScenario choices = *scenario;
 
   // the flights that fly a raid of the template, and are not added as free flights
   bool routed[CGAME_SCENARIO_MAX_FLIGHTS] = { 0 };
@@ -298,8 +331,6 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
       Cg_ScenarioWrite(&out, entity, keys, numKeys);
       continue;
     }
-
-    bool keep = true;
 
     if (!strcmp(classname, "info_flight")) {
       // a raid of the template flies only if a flight asks for its aircraft from its field, and then with the
@@ -324,20 +355,8 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
       continue;
     }
 
-    if (!strncmp(classname, "misc_balloon_team", 17)) {
-      keep = scenario->balloons;
-    } else if (!strncmp(classname, "func_artillery_team", 19)) {
-      keep = scenario->artillery;
-    } else if (!strncmp(classname, "func_flak_team", 14)) {
-      keep = scenario->flak;
-    } else if (!strncmp(classname, "func_machine_gun_nest_team", 26)) {
-      keep = scenario->nests;
-    } else if (!strcmp(classname, "info_notnull") && *value(entity, "team")->string) {
-      // the points that an artillery piece fires at
-      keep = scenario->artillery;
-    }
-
-    if (keep) {
+    const bool *choice = Cg_ScenarioChoice(&choices, entity, value);
+    if (!choice || *choice) {
       Cg_ScenarioWrite(&out, entity, NULL, 0);
     }
   }
@@ -353,4 +372,55 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
   }
 
   return out.chars;
+}
+
+#pragma mark - Reading back
+
+/**
+ * @see cg_aces_menu.h
+ */
+void Cg_ScenarioRead(const List *entities, CGameEntityValueFunc value, CGameScenario *scenario) {
+
+  memset(scenario, 0, sizeof(*scenario));
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    const Entity *entity = node->element;
+
+    bool *choice = Cg_ScenarioChoice(scenario, entity, value);
+    if (choice) {
+      *choice = true;
+    } else if (!strcmp(value(entity, "classname")->string, "info_flight") &&
+               scenario->numFlights < CGAME_SCENARIO_MAX_FLIGHTS) {
+      scenario->flights[scenario->numFlights++] = (CGameScenarioFlight) {
+        .name = value(entity, "name")->string,
+        .count = value(entity, "count")->integer,
+        .aircraft = value(entity, "aircraft")->string,
+        .aerodrome = value(entity, "aerodrome")->string,
+      };
+    }
+  }
+}
+
+/**
+ * @see cg_aces_menu.h
+ */
+bool Cg_ScenarioHasKeys(const List *entities, CGameEntityValueFunc value, const char *keys) {
+
+  CGameWorldKey has[CGAME_SCENARIO_MAX_WORLD];
+  const size_t count = Cg_ScenarioWorldKeys(keys, has);
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    const Entity *entity = node->element;
+
+    if (!strcmp(value(entity, "classname")->string, "worldspawn")) {
+      for (size_t i = 0; i < count; i++) {
+        if (strcmp(value(entity, has[i].key)->string, has[i].value)) {
+          return false;
+        }
+      }
+      return true;
+    }
+  }
+
+  return false;
 }

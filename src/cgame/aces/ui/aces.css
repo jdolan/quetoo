@@ -213,6 +213,13 @@
   color: #efe3c6;
 }
 
+/* The field being typed in is edged in the red of the buttons */
+
+#main TextView:focused {
+  border-color: #a8261d;
+  border-width: 2;
+}
+
 /* A switch is a slim paper track with a brown knob, red with a paper knob while it is on */
 
 #main ToggleSwitch > Control {
