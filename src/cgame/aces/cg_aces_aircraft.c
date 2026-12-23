@@ -1013,8 +1013,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
 
   const float seconds = Cg_CrewmanTurn(c, look, PM_GUNNER_TURN);
 
-  float delta = target - c->yaw;
-  delta -= 360.f * floorf((delta + 180.f) / 360.f);
+  const float delta = AngleDelta(c->yaw, target);
 
   c->yaw = Pm_GunnerTurn(c->yaw, target, seconds);
 

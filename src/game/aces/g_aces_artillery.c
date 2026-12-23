@@ -819,7 +819,7 @@ static void G_Artillery_Aim(GameGroundGun *a) {
     }
 
     const float bearing = Degrees(atan2f(t->point.y - muzzle.y, t->point.x - muzzle.x));
-    const float off = fabsf(fmodf(bearing - ent->s.angles.y + 540.f, 360.f) - 180.f);
+    const float off = fabsf(AngleDelta(ent->s.angles.y, bearing));
     if (off > G_ARTILLERY_FACING) {
       G_Warn("%s faces %.0f, and %s lies at %.0f: it fires %.0f degrees off the way it faces\n",
              etos(ent), ent->s.angles.y, etos(members[i]), bearing, off);

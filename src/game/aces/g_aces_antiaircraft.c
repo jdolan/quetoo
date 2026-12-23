@@ -242,7 +242,7 @@ static void G_Antiaircraft_Traverse(GameGroundGun *a, const Vec3 point, float ra
   GameEntity *ent = a->ent;
 
   const float bearing = Degrees(atan2f(point.y - ent->s.origin.y, point.x - ent->s.origin.x));
-  const float off = AngleMod(bearing - ent->s.angles.y + 180.f) - 180.f;
+  const float off = AngleDelta(ent->s.angles.y, bearing);
   if (fabsf(off) < .5f) {
     return;
   }
@@ -266,7 +266,7 @@ static float G_Nest_Slew(float *position, float *rate, float goal, float limit, 
 
   float off = goal - *position;
   if (wrap) {
-    off = AngleMod(off + 180.f) - 180.f;
+    off = AngleDelta(*position, goal);
   }
 
   const float want = copysignf(Minf(limit, sqrtf(2.f * G_NEST_ACCEL * fabsf(off))), off);

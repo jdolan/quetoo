@@ -411,7 +411,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   }
 
   for (int32_t i = 0; i < 3; i++) {
-    module.kick.xyz[i] += fmodf(cgi.client->angles.xyz[i] - angles.xyz[i] + 540.f, 360.f) - 180.f;
+    module.kick.xyz[i] += AngleDelta(angles.xyz[i], cgi.client->angles.xyz[i]);
   }
   cgi.client->angles = angles;
 
@@ -420,7 +420,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   Vec3 delta = Vec3_Zero();
   if (module.flying) {
     for (int32_t i = 0; i < 3; i++) {
-      delta.xyz[i] = fmodf(cgi.client->angles.xyz[i] - module.angles.xyz[i] + 540.f, 360.f) - 180.f;
+      delta.xyz[i] = AngleDelta(module.angles.xyz[i], cgi.client->angles.xyz[i]);
     }
 
     // a large turn is the client snapping the view to a spawn point, not the mouse
@@ -463,7 +463,7 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
   // a stick's axes fly the aircraft, so the mouse turns the pilot's head, to look about
   if (analog->bound[ANALOG_PITCH] && analog->bound[ANALOG_ROLL]) {
     module.look.x = Clampf(module.look.x + delta.x, -CG_LOOK_PITCH, CG_LOOK_PITCH);
-    module.look.y = fmodf(module.look.y + delta.y + 540.f, 360.f) - 180.f;
+    module.look.y = AngleDelta(0.f, module.look.y + delta.y);
   } else {
     module.look = Vec3_Zero();
   }
