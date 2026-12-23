@@ -346,25 +346,25 @@ typedef struct {
   int32_t hunt;
 
   /**
-   * @brief Whether the bot flies out from the balloon that it attacks, to come round for another pass.
-   */
-  bool extending;
-
-  /**
    * @brief The bomber or observation plane that the bot, a flight's leader, escorts, by its client's number,
    * plus one: 0 if it escorts none.
    */
   int32_t escort;
 
   /**
+   * @brief How the bot attacks its target, one that is not an aircraft in flight, or NULL.
+   */
+  const struct GameAiAttack *attack;
+
+  /**
    * @brief The enemy's artillery piece that the bot strikes, by its index, plus one: 0 if it strikes
-   * none, or strikes its leader's; whether it dives on it, and whether it has made its pass, and flies
-   * on to come round for another; how far off its reckoning of where its bombs will fall is on this
-   * pass, and the trim it has learned to put its guns on the piece; and whether it releases a bomb with
-   * its next command.
+   * none, or strikes its leader's; whether it dives on a target on the ground, and whether it has made
+   * its pass at a target that is not in flight, and flies out to come round for another; how far off its
+   * reckoning of where its bombs will fall is on this pass, and the trim it has learned to put its guns
+   * on the piece; and whether it releases a bomb with its next command.
    */
   int32_t strike;
-  bool diving, strikeAway;
+  bool diving, away;
   Vec3 strikeAim, strafeTrim;
   bool bomb;
 
