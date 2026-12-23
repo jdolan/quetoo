@@ -5,30 +5,36 @@
     {
       "class": "AcesScoreboardView",
       "identifier": "scoreboard",
-      "layout": "table"
+      "layout": "table",
+      "paper": true
     },
     {
       "class": "StackView",
-      "identifier": "summary",
+      "identifier": "head",
       "subviews": [
         {
-          "class": "Label",
-          "identifier": "result"
-        },
-        {
-          "class": "Label",
-          "identifier": "flight"
+          "class": "StackView",
+          "identifier": "headline",
+          "subviews": [
+            {
+              "class": "Label",
+              "identifier": "result"
+            },
+            {
+              "class": "Label",
+              "identifier": "detail"
+            }
+          ]
         },
         {
           "class": "StackView",
-          "classNames": [
-            "totals"
-          ],
+          "identifier": "stats",
           "subviews": [
             {
               "class": "StackView",
+              "identifier": "pointsStat",
               "classNames": [
-                "total"
+                "stat"
               ],
               "subviews": [
                 {
@@ -51,8 +57,9 @@
             },
             {
               "class": "StackView",
+              "identifier": "objectivesStat",
               "classNames": [
-                "total"
+                "stat"
               ],
               "subviews": [
                 {
@@ -75,8 +82,9 @@
             },
             {
               "class": "StackView",
+              "identifier": "killsStat",
               "classNames": [
-                "total"
+                "stat"
               ],
               "subviews": [
                 {
@@ -99,8 +107,9 @@
             },
             {
               "class": "StackView",
+              "identifier": "assistsStat",
               "classNames": [
-                "total"
+                "stat"
               ],
               "subviews": [
                 {
@@ -120,17 +129,39 @@
                   }
                 }
               ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "deathsStat",
+              "classNames": [
+                "stat"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "deaths",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Deaths"
+                  }
+                }
+              ]
             }
           ]
-        },
-        {
-          "class": "Button",
-          "identifier": "continue",
-          "title": {
-            "text": "Continue"
-          }
         }
       ]
+    },
+    {
+      "class": "StackView",
+      "identifier": "choices"
     }
   ]
 }

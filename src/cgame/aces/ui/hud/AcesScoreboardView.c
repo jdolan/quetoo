@@ -65,6 +65,10 @@ static void addLine(StackView *column, const char *values[lengthof(scoreColumns)
     $(cell, addClassName, "cell");
     $(cell, addClassName, scoreColumns[i].name);
 
+    if (!Str_Compare(values[i], "0")) {
+      $(cell, addClassName, "zero");
+    }
+
     Text *text = $(alloc(Text), initWithText, values[i], NULL);
     assert(text);
 
@@ -80,18 +84,31 @@ static void addLine(StackView *column, const char *values[lengthof(scoreColumns)
 }
 
 /**
+ * @brief Adds a Text of the class to the view.
+ */
+static void addText(View *view, const char *className, const char *string) {
+
+  Text *text = $(alloc(Text), initWithText, string, NULL);
+  assert(text);
+
+  $((View *) text, addClassName, className);
+  $(view, addSubview, (View *) text);
+  release(text);
+}
+
+/**
  * @brief Adds the line of a pilot's score to the column.
  */
-static void addScore(StackView *column, const GameScore *score) {
+static void addScore(const AcesScoreboardView *self, StackView *column, const GameScore *score) {
 
   const CGameClientInfo *client = &cgameState.clients[score->client];
 
-  // the name in the color of friend or foe, by its escape, and never in the pilot's own
+  // the name in the color of friend or foe, by its escape, and never in the pilot's own; or in ink
   char *stripped = MVC_StripColorEscapes(client->name);
 
   char name[sizeof(client->name) + 2];
   const int32_t color = Cg_RelationEscape(Cg_ClientRelation(client));
-  if (color < 0) {
+  if (color < 0 || self->paper) {
     Str_Copy(name, stripped, sizeof(name));
   } else {
     snprintf(name, sizeof(name), "^%d%s", color, stripped);
@@ -106,7 +123,7 @@ static void addScore(StackView *column, const GameScore *score) {
   snprintf(assists, sizeof(assists), "%d", score->assists);
   snprintf(deaths, sizeof(deaths), "%d", score->deaths);
   snprintf(captured, sizeof(captured), "%d", score->captured);
-  snprintf(time, sizeof(time), "%d h %02d m", score->flightTime / 60, score->flightTime % 60);
+  snprintf(time, sizeof(time), self->paper ? "%d:%02d" : "%d h %02d m", score->flightTime / 60, score->flightTime % 60);
 
   const char *values[] = { name, points, objectives, kills, assists, deaths, captured, time };
 
@@ -131,6 +148,8 @@ static void addScore(StackView *column, const GameScore *score) {
  */
 static void addTable(ScoreboardView *self, const GameScore *scores, size_t count, int32_t team) {
 
+  const AcesScoreboardView *this = (AcesScoreboardView *) self;
+
   StackView *column = $(self, addColumn);
 
   if (team) {
@@ -143,21 +162,35 @@ static void addTable(ScoreboardView *self, const GameScore *scores, size_t count
     const GameScore *teamScores = Cg_TeamScores(&numTeams);
     assert(team <= (int32_t) numTeams);
 
-    // its objective points beside its points, where it has scored any
     const GameScore *teamScore = &teamScores[team - 1];
-    const char *sum = teamScore->objectives ? va("%d  |  %d obj", teamScore->score, teamScore->objectives) : va("%d", teamScore->score);
 
-    Text *name = $(alloc(Text), initWithText, cgameState.teams[team - 1].name, NULL);
-    Text *total = $(alloc(Text), initWithText, sum, NULL);
-    assert(name && total);
+    addText((View *) heading, "team", cgameState.teams[team - 1].name);
 
-    $((View *) name, addClassName, "team");
-    $((View *) total, addClassName, "total");
+    if (this->paper) {
+      int32_t pilots = 0;
+      for (size_t i = 0; i < count; i++) {
+        pilots += !(scores[i].flags & SCORE_SPECTATOR) && scores[i].team == team;
+      }
 
-    $((View *) heading, addSubview, (View *) name);
-    $((View *) heading, addSubview, (View *) total);
-    release(name);
-    release(total);
+      $((View *) heading, addClassName, team == 1 ? "entente" : "centralPowers");
+
+      addText((View *) heading, "pilots", va(pilots == 1 ? "%d pilot" : "%d pilots", pilots));
+
+      // its score at the other edge: its objective points where either team has any, as they win the
+      // match, with its points beside them; else its points alone
+      bool objectives = false;
+      for (size_t i = 0; i < numTeams; i++) {
+        objectives |= teamScores[i].objectives != 0;
+      }
+
+      addText((View *) heading, "total", va("%d", objectives ? teamScore->objectives : teamScore->score));
+      addText((View *) heading, "unit", objectives ? va("%d points", teamScore->score) : "points");
+    } else {
+
+      // its objective points beside its points, where it has scored any
+      addText((View *) heading, "total", teamScore->objectives ? va("%d  |  %d obj", teamScore->score, teamScore->objectives)
+                                                               : va("%d", teamScore->score));
+    }
 
     $((View *) column, addSubview, (View *) heading);
     release(heading);
@@ -174,11 +207,27 @@ static void addTable(ScoreboardView *self, const GameScore *scores, size_t count
     if ((scores[i].flags & SCORE_SPECTATOR) || (team && scores[i].team != team)) {
       continue;
     }
-    addScore(column, &scores[i]);
+    addScore(this, column, &scores[i]);
   }
 }
 
 #pragma mark - View
+
+/**
+ * @see View::awakeWithDictionary(View *, const Dictionary *)
+ */
+static void awakeWithDictionary(View *self, const Dictionary *dictionary) {
+
+  super(View, self, awakeWithDictionary, dictionary);
+
+  AcesScoreboardView *this = (AcesScoreboardView *) self;
+
+  const Inlet inlets[] = MakeInlets(
+    MakeInlet("paper", InletTypeBool, &this->paper, NULL)
+  );
+
+  $(self, bind, inlets, dictionary);
+}
 
 /**
  * @see View::init(View *)
@@ -244,6 +293,7 @@ static void rebuild(ScoreboardView *self) {
 
 static void initialize(Class *clazz) {
 
+  ((ViewInterface *) clazz->interface)->awakeWithDictionary = awakeWithDictionary;
   ((ViewInterface *) clazz->interface)->init = init;
 
   ((ScoreboardViewInterface *) clazz->interface)->rebuild = rebuild;

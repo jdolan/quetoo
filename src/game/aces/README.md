@@ -431,6 +431,11 @@ A pilot who has finished a flight is not a spectator: they stay on their team, a
 aircraft until they choose their next. First they see the flight's debrief: where it ended, how long it was,
 what it scored, and the scoreboard. A death has none.
 
+A match that is over has a debrief too, the same page: which team won, on objectives or on points, what the
+pilot did in it, and the scoreboard; and along its foot what may be played next, which they click to vote for.
+A sortie offers to fly it again, or to leave, and the campaign its next, once this one is won. Escape hides it for
+the scene, where the HUD shows the scores, and the number keys vote.
+
 A level's `brief`, in its worldspawn or its scenario's, is a few lines of text that say what the level is for and how to win it: the respawn menu shows it beneath the title, so that a pilot knows the objectives. Break its lines with a newline between the quotes. The server sends it as `CS_BRIEF`.
 
 ### Objectives: `func_objective`

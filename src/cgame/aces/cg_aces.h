@@ -1243,8 +1243,9 @@ typedef struct {
 void Cg_EndDebrief(void);
 
 /**
- * @brief The main menu's Finish Flight, or Fly: flying, asks the game to end the flight; not, flies
- * where, and in what, the respawn menu has chosen.
+ * @brief The main menu's Finish Flight, Continue or Fly: flying, asks the game to end the flight; at the
+ * debrief of a flight, goes on to the respawn menu; and else flies where, and in what, that menu has chosen.
+ * Once the match is over, it does nothing, and tells when the next begins.
  */
 void Cg_FlyOrFinishFlight(void);
 

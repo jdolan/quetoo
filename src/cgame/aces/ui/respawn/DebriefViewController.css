@@ -1,67 +1,288 @@
 /*
- * The debrief fills the main menu between its menus with linen, as the respawn menu does. What the
- * flight did stands over the scoreboard, which keeps the HUD's look, on dark cards.
+ * The debrief fills the main menu between its menus with linen, as the respawn menu does: a line that
+ * tells how it ended, with its numbers at the right, over the two teams' tables, side by side, and once
+ * the match is over, what may be played next along the foot. A table of 35 pilots fits between them, on a
+ * screen 1080 points tall.
+ *
+ * The HUD's scoreboard.css, for the board over the scene, is read for every ScoreboardView, so each rule
+ * of its that differs here is spelled again, beneath #debrief, which outranks it.
  */
 
 #debrief {
   autoresizing-mask: fill;
   background-color: #e6d9b9;
+  padding: 18 0 0 0;
 }
 
-#summary {
+/* The headline is as wide as the two tables, its numbers at their right edge */
+
+#head {
   alignment: top-center;
   autoresizing-mask: contain;
+  axis: horizontal;
+  max-width: 1660;
+  min-height: 76;
+  min-width: 1660;
+  spacing: 24;
+}
+
+#headline {
+  autoresizing-mask: contain;
   axis: vertical;
-  padding: 48 0 0 0;
-  spacing: 16;
+  spacing: 2;
+  stretch: true;
 }
-
-#summary > * {
-  alignment: center;
-}
-
-/* Where the flight ended is the page's title */
 
 #debrief #result > Text {
   color: #a8261d;
   font-family: Stardos Stencil;
-  font-size: 44;
+  font-size: 40;
   text-transform: uppercase;
 }
 
-#debrief #flight > Text {
-  font-size: 20;
+#debrief #detail > Text {
+  color: #3a3026;
+  font-size: 17;
 }
 
-/* What it scored: each count over its caption */
-
-#summary .totals {
+#stats {
   autoresizing-mask: contain;
   axis: horizontal;
-  spacing: 16;
+  padding-top: 6;
+  spacing: 8;
 }
 
-#summary .total {
+#stats > .stat {
   autoresizing-mask: contain;
   axis: vertical;
   background-color: #efe6cf;
   border-color: #7a6649;
   border-width: 1;
-  padding: 12 0 12 0;
-  spacing: 4;
-  min-width: 168;
+  min-width: 104;
+  padding: 6 0 6 0;
+  spacing: 0;
 }
 
-#summary .total > Label {
+#stats > .stat > Label {
   alignment: center;
 }
 
-#debrief .total > .value > Text {
+#debrief .stat > .value > Text {
   font-family: Stardos Stencil;
-  font-size: 36;
+  font-size: 26;
 }
 
-#debrief .total > .caption > Text {
+#debrief .stat > .caption > Text {
   color: #66573f;
-  font-size: 15;
+  font-size: 12;
+}
+
+/* The tables, each headed in its team's color: the roundel's blue, and the cross's black */
+
+#debrief ScoreboardView {
+  autoresizing-mask: fill;
+}
+
+#debrief ScoreboardView > .board {
+  alignment: top-center;
+  autoresizing-mask: contain;
+  axis: vertical;
+  padding-top: 98;
+  spacing: 10;
+}
+
+#debrief ScoreboardView .columns {
+  alignment: center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 20;
+}
+
+#debrief ScoreboardView .rows {
+  autoresizing-mask: contain;
+  axis: vertical;
+  background-color: #efe6cf;
+  border-color: #7a6649;
+  border-radius: 0;
+  border-width: 1;
+  padding: 0 0 0 0;
+  spacing: 0;
+}
+
+#debrief ScoreboardView .heading {
+  autoresizing-mask: width;
+  axis: horizontal;
+  background-color: #2a231b;
+  height: 36;
+  padding: 0 12 0 12;
+  spacing: 12;
+}
+
+#debrief ScoreboardView .heading.entente {
+  background-color: #22346a;
+}
+
+#debrief ScoreboardView .heading.centralPowers {
+  background-color: #1d1a15;
+}
+
+#debrief ScoreboardView .heading > Text {
+  alignment: middle-left;
+  color: #d3d6de;
+  font-family: Libre Franklin;
+  font-size: 14;
+}
+
+#debrief ScoreboardView .heading > .team,
+#debrief ScoreboardView .heading > .total {
+  color: #f3ecd9;
+  font-family: Stardos Stencil;
+  font-size: 21;
+  text-transform: uppercase;
+}
+
+#debrief ScoreboardView .heading > .pilots {
+  stretch: true;
+}
+
+/* The lines, every other one a shade darker, and the player's own in red */
+
+#debrief ScoreboardView .line {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  padding: 0 12 0 12;
+  spacing: 0;
+}
+
+#debrief ScoreboardView .line.odd {
+  background-color: #e3d4b1;
+}
+
+#debrief ScoreboardView .line.self {
+  background-color: #a8261d;
+}
+
+#debrief ScoreboardView .cell {
+  height: 20;
+  padding: 0 0 0 0;
+  width: 76;
+}
+
+#debrief ScoreboardView .cell.name {
+  width: 252;
+}
+
+#debrief ScoreboardView .cell.time {
+  width: 88;
+}
+
+#debrief ScoreboardView .cell > Text {
+  alignment: middle-right;
+  color: #221d17;
+  font-family: Libre Franklin;
+  font-size: 14;
+}
+
+#debrief ScoreboardView .cell.name > Text {
+  alignment: middle-left;
+}
+
+#debrief ScoreboardView .cell.zero > Text {
+  color: #a3947a;
+}
+
+#debrief ScoreboardView .line.captions .cell > Text {
+  color: #66573f;
+  font-family: Libre Franklin;
+  font-size: 12;
+  text-transform: none;
+}
+
+#debrief ScoreboardView .line.self .cell > Text {
+  color: #f3e7cb;
+  font-family: Libre Franklin SemiBold;
+}
+
+#debrief ScoreboardView .line.self .cell.zero > Text {
+  color: #e2b5a4;
+}
+
+#debrief ScoreboardView .spectators {
+  alignment: center;
+  autoresizing-mask: contain;
+}
+
+#debrief ScoreboardView .spectators Text {
+  color: #66573f;
+  font-size: 14;
+}
+
+/* What may be played next */
+
+#choices {
+  alignment: bottom-center;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  padding-bottom: 24;
+  spacing: 12;
+}
+
+#choices > Button {
+  min-width: 200;
+}
+
+#choices > .candidate {
+  autoresizing-mask: none;
+  background-color: #efe6cf;
+  border-color: #7a6649;
+  height: 92;
+  padding: 6 6 6 6;
+  width: 406;
+}
+
+#choices > .candidate:hover {
+  background-color: #d8c8a2;
+}
+
+#choices > .candidate.chosen {
+  background-color: #a8261d;
+  border-color: #5e140f;
+}
+
+#choices .candidate > .row {
+  alignment: middle-left;
+  autoresizing-mask: contain;
+  axis: horizontal;
+  pointer-events: none;
+  spacing: 12;
+}
+
+#choices .candidate .mapshot {
+  autoresizing-mask: none;
+  height: 78;
+  width: 138;
+}
+
+#choices .candidate .lines {
+  autoresizing-mask: contain;
+  axis: vertical;
+  padding-top: 8;
+  spacing: 3;
+}
+
+#debrief .candidate .lines > Text {
+  color: #66573f;
+  font-family: Libre Franklin;
+  font-size: 13;
+  text-transform: none;
+}
+
+#debrief .candidate .lines > .mission {
+  color: #221d17;
+  font-family: Libre Franklin SemiBold;
+  font-size: 16;
+}
+
+#debrief .candidate.chosen .lines > Text {
+  color: #f3e7cb;
 }

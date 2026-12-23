@@ -20,18 +20,201 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_menu.h"
 
 #include "DebriefViewController.h"
+#include "MapshotThumbnailView.h"
 
 #define _Class _DebriefViewController
+
+/**
+ * @brief The choices that a practice match offers.
+ */
+typedef enum {
+  CHOICE_NEXT,
+  CHOICE_RETRY,
+  CHOICE_EXIT
+} PracticeChoice;
 
 #pragma mark - Delegates
 
 /**
- * @brief ButtonDelegate for Continue.
+ * @brief ButtonDelegate for a candidate, which votes for it.
  */
-static void didClickContinue(Button *button) {
-  Cg_EndDebrief();
+static void didClickCandidate(Button *button) {
+
+  DebriefViewController *this = button->delegate.self;
+
+  this->vote = (int32_t) (intptr_t) button->delegate.data;
+  Cg_Intermission_Vote(this->vote);
+
+  const Array *choices = (Array *) ((View *) this->choices)->subviews;
+  for (size_t i = 0; i < choices->count; i++) {
+    View *choice = $(choices, objectAtIndex, i);
+
+    if ((int32_t) i == this->vote) {
+      $(choice, addClassName, "chosen");
+    } else {
+      $(choice, removeClassName, "chosen");
+    }
+    $(choice, invalidateStyle);
+  }
+}
+
+/**
+ * @brief ButtonDelegate for a practice match's choices. A sortie is of no campaign, and its map list, if the
+ * server has one, says nothing of it, so that it is played again by its map and its scenario.
+ */
+static void didClickPractice(Button *button) {
+
+  switch ((PracticeChoice) (intptr_t) button->delegate.data) {
+    case CHOICE_NEXT:
+      Cg_Practice_PlayNext();
+      break;
+    case CHOICE_RETRY:
+      if (Cg_Practice_Current()) {
+        Cg_Practice_Retry();
+      } else {
+        char map[MAX_QPATH];
+        StripExtension(Basename(cgi.ConfigString(CS_BSP)), map, sizeof(map));
+
+        cgi.Cbuf(va("map %s %s\n", map, cgi.ConfigString(CS_SCENARIO)));
+      }
+      break;
+    case CHOICE_EXIT:
+      Cg_Practice_Exit();
+      break;
+  }
+}
+
+#pragma mark - Choices
+
+/**
+ * @brief Adds a Text of the class to the view.
+ * @return The Text, which the view owns.
+ */
+static Text *addText(View *view, const char *className, const char *string) {
+
+  Text *text = $(alloc(Text), initWithText, string, NULL);
+  assert(text);
+
+  $((View *) text, addClassName, className);
+  $(view, addSubview, (View *) text);
+  release(text);
+
+  return text;
+}
+
+/**
+ * @brief Adds the tile of the candidate: a picture of its map, the mission that its title leads with, and
+ * beneath it the map and the season, and the votes that it has. A scenario's title is of the form
+ * "Balloon Bust: Summer 1915"; and a map that is offered without one is its own title.
+ */
+static void addCandidate(DebriefViewController *self, int32_t index) {
+
+  const CGameNextMapState *nextMap = &cgameState.nextMap;
+
+  Button *tile = $(alloc(Button), initWithTitle, NULL);
+  assert(tile);
+
+  $((View *) tile, addClassName, "candidate");
+
+  if (nextMap->voting) {
+    tile->delegate.didClick = didClickCandidate;
+    tile->delegate.self = self;
+    tile->delegate.data = (ident) (intptr_t) index;
+  }
+
+  StackView *row = $(alloc(StackView), initWithFrame, NULL);
+  assert(row);
+
+  $((View *) row, addClassName, "row");
+
+  MapshotThumbnailView *mapshot = $(alloc(MapshotThumbnailView), initWithFrame, NULL);
+  assert(mapshot);
+
+  $(mapshot, setMap, nextMap->maps[index], nextMap->scenarios[index]);
+
+  $((View *) mapshot, addClassName, "mapshot");
+  $((View *) row, addSubview, (View *) mapshot);
+  release(mapshot);
+
+  StackView *lines = $(alloc(StackView), initWithFrame, NULL);
+  assert(lines);
+
+  $((View *) lines, addClassName, "lines");
+
+  char map[MAX_QPATH], mission[MAX_QPATH], season[MAX_QPATH] = "";
+  Str_Copy(map, nextMap->maps[index], sizeof(map));
+  map[0] = (char) toupper((unsigned char) map[0]);
+
+  Str_Copy(mission, *nextMap->titles[index] ? nextMap->titles[index] : map, sizeof(mission));
+
+  char *colon = strstr(mission, ": ");
+  if (colon) {
+    Str_Copy(season, colon + 2, sizeof(season));
+    season[0] = (char) tolower((unsigned char) season[0]);
+    *colon = '\0';
+  }
+
+  addText((View *) lines, "mission", mission);
+  addText((View *) lines, "where", *season ? va("%s, %s", map, season) : map);
+
+  self->votes[index] = nextMap->voting ? addText((View *) lines, "votes", "") : NULL;
+
+  $((View *) row, addSubview, (View *) lines);
+  release(lines);
+
+  $((View *) tile, addSubview, (View *) row);
+  release(row);
+
+  $((View *) self->choices, addSubview, (View *) tile);
+  release(tile);
+}
+
+/**
+ * @brief Adds the Button of a practice match's choice.
+ */
+static void addPractice(DebriefViewController *self, const char *title, PracticeChoice choice) {
+
+  Button *button = $(alloc(Button), initWithTitle, title);
+  assert(button);
+
+  button->delegate.didClick = didClickPractice;
+  button->delegate.self = self;
+  button->delegate.data = (ident) (intptr_t) choice;
+
+  $((View *) self->choices, addSubview, (View *) button);
+  release(button);
+}
+
+/**
+ * @brief Offers what may be played next anew. The next of a campaign waits on the result, which arrives a
+ * moment after the match is over, and is offered only for a win.
+ */
+static void rebuildChoices(DebriefViewController *self) {
+
+  const CGameNextMapState *nextMap = &cgameState.nextMap;
+
+  $((View *) self->choices, removeAllSubviews);
+
+  // layout treats an existing frame as authoritative, so it is cleared to measure again
+  $((View *) self->choices, resize, &MakeSize(0, 0));
+
+  memset(self->votes, 0, sizeof(self->votes));
+  self->vote = -1;
+
+  if (nextMap->practice) {
+    if (self->practiceResult == 1 && Cg_Practice_Next()) {
+      addPractice(self, "Next", CHOICE_NEXT);
+    }
+    addPractice(self, "Fly Again", CHOICE_RETRY);
+    addPractice(self, "Exit", CHOICE_EXIT);
+  } else {
+    for (int32_t i = 0; i < nextMap->numMaps; i++) {
+      addCandidate(self, i);
+    }
+  }
 }
 
 #pragma mark - ViewController
@@ -47,25 +230,20 @@ static void loadView(ViewController *self) {
 
   Outlet outlets[] = MakeOutlets(
     MakeOutlet("result", &this->result),
-    MakeOutlet("flight", &this->flight),
+    MakeOutlet("detail", &this->detail),
+    MakeOutlet("stats", &this->stats),
+    MakeOutlet("deathsStat", &this->deathsStat),
     MakeOutlet("points", &this->points),
     MakeOutlet("objectives", &this->objectives),
     MakeOutlet("kills", &this->kills),
     MakeOutlet("assists", &this->assists),
-    MakeOutlet("continue", &this->proceed),
-    MakeOutlet("scoreboard", &this->scoreboard)
+    MakeOutlet("deaths", &this->deaths),
+    MakeOutlet("scoreboard", &this->scoreboard),
+    MakeOutlet("choices", &this->choices)
   );
 
   View *view = $$(View, viewWithResourceName, "ui/respawn/DebriefViewController.json", outlets);
   assert(view);
-
-  this->proceed->delegate.didClick = didClickContinue;
-  this->proceed->delegate.self = self;
-
-  // the board is the HUD's, and keeps its look
-  View *scoreboard = (View *) this->scoreboard;
-  scoreboard->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/hud/aces/scoreboard.css");
-  assert(scoreboard->stylesheet);
 
   $(self, setView, view);
   release(view);
@@ -77,12 +255,30 @@ static void loadView(ViewController *self) {
 #pragma mark - DebriefViewController
 
 /**
- * @fn void DebriefViewController::setDebrief(DebriefViewController *self, const CGameDebrief *debrief)
+ * @brief Shows the numbers of a flight, or of the pilot's match. A death ends a flight without a debrief,
+ * so that only a match counts them.
+ */
+static void setStats(DebriefViewController *self, int32_t points, int32_t objectives, int32_t kills, int32_t assists,
+                     int32_t deaths) {
+
+  $(self->points->text, setText, va("%d", points));
+  $(self->objectives->text, setText, va("%d", objectives));
+  $(self->kills->text, setText, va("%d", kills));
+  $(self->assists->text, setText, va("%d", assists));
+  $(self->deaths->text, setText, va("%d", deaths));
+
+  $((View *) self->deathsStat, setVisibility, self->match ? ViewVisibilityVisible : ViewVisibilityHidden);
+}
+
+/**
+ * @fn void DebriefViewController::setFlight(DebriefViewController *self, const CGameDebrief *debrief)
  * @memberof DebriefViewController
  */
-static void setDebrief(DebriefViewController *self, const CGameDebrief *debrief) {
+static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) {
 
   $((ViewController *) self, loadViewIfNeeded);
+
+  self->match = false;
 
   const char *result = "Flight finished";
   switch (debrief->end) {
@@ -102,13 +298,90 @@ static void setDebrief(DebriefViewController *self, const CGameDebrief *debrief)
   $(self->result->text, setText, result);
 
   const uint32_t minutes = debrief->time / 60000;
-  $(self->flight->text, setText, minutes ? va("%s, %u min aloft", debrief->aircraft, minutes)
+  $(self->detail->text, setText, minutes ? va("%s, %u min aloft", debrief->aircraft, minutes)
                                          : va("%s, %u s aloft", debrief->aircraft, debrief->time / 1000));
 
-  $(self->points->text, setText, va("%d", debrief->points));
-  $(self->objectives->text, setText, va("%d", debrief->objectives));
-  $(self->kills->text, setText, va("%d", debrief->kills));
-  $(self->assists->text, setText, va("%d", debrief->assists));
+  setStats(self, debrief->points, debrief->objectives, debrief->kills, debrief->assists, 0);
+
+  $((View *) self->stats, setVisibility, ViewVisibilityVisible);
+  $((View *) self->choices, setVisibility, ViewVisibilityHidden);
+}
+
+/**
+ * @brief Tells who won the match, by how much, and what the pilot did in it, by the scores as they stand.
+ */
+static void updateMatch(DebriefViewController *self) {
+
+  size_t count, numTeams;
+  const GameScore *scores = Cg_Scores(&count);
+  const GameScore *teams = Cg_TeamScores(&numTeams);
+
+  char result[MAX_STRING_CHARS] = "The battle is over", detail[MAX_STRING_CHARS] = "";
+
+  if (count && numTeams) {
+    int32_t teamPoints[MAX_TEAMS], teamObjectives[MAX_TEAMS];
+    for (size_t i = 0; i < numTeams; i++) {
+      teamPoints[i] = teams[i].score;
+      teamObjectives[i] = teams[i].objectives;
+    }
+
+    bool objectives;
+    const int32_t leader = Cg_LeadingTeam(teamPoints, teamObjectives, numTeams, &objectives);
+
+    if (leader == -1) {
+      Str_Copy(result, "The battle is drawn", sizeof(result));
+    } else {
+      Str_Format(result, sizeof(result), "The %s win", cgameState.teams[leader].name);
+
+      // the nearest of the others, by what won it
+      int32_t second = INT32_MIN;
+      for (int32_t i = 0; i < (int32_t) numTeams; i++) {
+        if (i != leader) {
+          second = Maxi(second, objectives ? teamObjectives[i] : teamPoints[i]);
+        }
+      }
+
+      Str_Format(detail, sizeof(detail), "On %s, %d to %d", objectives ? "objectives" : "points",
+                 objectives ? teamObjectives[leader] : teamPoints[leader], second);
+    }
+  }
+
+  const GameScore *own = NULL;
+  for (size_t i = 0; i < count; i++) {
+    if (scores[i].client == cgi.client->frame.ps.client && !(scores[i].flags & SCORE_SPECTATOR)) {
+      own = &scores[i];
+      break;
+    }
+  }
+
+  if (own) {
+    Str_Append(detail, va("%sYour battle: %d min aloft", *detail ? ". " : "", own->flightTime), sizeof(detail));
+    setStats(self, own->score, own->objectives, own->frags, own->assists, own->deaths);
+  }
+
+  $((View *) self->stats, setVisibility, own ? ViewVisibilityVisible : ViewVisibilityHidden);
+
+  $(self->result->text, setText, result);
+  $(self->detail->text, setText, detail);
+}
+
+/**
+ * @fn void DebriefViewController::setMatch(DebriefViewController *self)
+ * @memberof DebriefViewController
+ */
+static void setMatch(DebriefViewController *self) {
+
+  $((ViewController *) self, loadViewIfNeeded);
+
+  self->match = true;
+  self->practiceResult = -1;
+  self->scoresGeneration = Cg_ScoresGeneration();
+  self->generation = cgameState.nextMap.generation;
+
+  updateMatch(self);
+  rebuildChoices(self);
+
+  $((View *) self->choices, setVisibility, ViewVisibilityVisible);
 }
 
 /**
@@ -116,7 +389,32 @@ static void setDebrief(DebriefViewController *self, const CGameDebrief *debrief)
  * @memberof DebriefViewController
  */
 static void update(DebriefViewController *self) {
+
   $((View *) self->scoreboard, updateBindings, (ident) &cgi.client->frame);
+
+  if (!self->match) {
+    return;
+  }
+
+  if (self->scoresGeneration != Cg_ScoresGeneration()) {
+    self->scoresGeneration = Cg_ScoresGeneration();
+    updateMatch(self);
+  }
+
+  const CGameNextMapState *nextMap = &cgameState.nextMap;
+
+  const int32_t practiceResult = nextMap->practice ? Cg_Practice_Result() : -1;
+  if (self->generation != nextMap->generation || self->practiceResult != practiceResult) {
+    self->generation = nextMap->generation;
+    self->practiceResult = practiceResult;
+    rebuildChoices(self);
+  }
+
+  for (int32_t i = 0; i < nextMap->numMaps; i++) {
+    if (self->votes[i]) {
+      $(self->votes[i], setText, va(nextMap->votes[i] == 1 ? "%d vote" : "%d votes", nextMap->votes[i]));
+    }
+  }
 }
 
 #pragma mark - Class lifecycle
@@ -128,7 +426,8 @@ static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
 
-  ((DebriefViewControllerInterface *) clazz->interface)->setDebrief = setDebrief;
+  ((DebriefViewControllerInterface *) clazz->interface)->setFlight = setFlight;
+  ((DebriefViewControllerInterface *) clazz->interface)->setMatch = setMatch;
   ((DebriefViewControllerInterface *) clazz->interface)->update = update;
 }
 

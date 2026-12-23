@@ -25,14 +25,16 @@
 
 #include <ObjectivelyMVC.h>
 
+#include "bg_intermission.h"
 #include "cg_aces.h"
 
 #include "AcesScoreboardView.h"
 
 /**
  * @file
- * @brief The debrief: what the flight that the pilot has finished did, and the scoreboard, which they see
- * before the respawn menu, where they choose their next aircraft.
+ * @brief The debrief: what the flight that the pilot has finished did, which they see before the respawn
+ * menu, where they choose their next aircraft; or once the match is over, who won it, what the pilot did
+ * in it, and what may be played next. The scoreboard is beneath either.
  */
 
 typedef struct DebriefViewController DebriefViewController;
@@ -57,29 +59,44 @@ struct DebriefViewController {
   DebriefViewControllerInterface *interface[0];
 
   /**
-   * @brief Where the flight ended.
+   * @brief Where the flight ended, or who won the match; and beneath it, the aircraft that was flown and
+   * how long it was aloft, or by how much they won.
    */
-  Label *result;
+  Label *result, *detail;
 
   /**
-   * @brief The aircraft that was flown, and how long it was aloft.
+   * @brief What the flight, or the pilot in the match, scored, which a spectator of it does not see. The
+   * deaths are the match's alone.
    */
-  Label *flight;
-
-  /**
-   * @brief What the flight scored.
-   */
-  Label *points, *objectives, *kills, *assists;
-
-  /**
-   * @brief Leaves the debrief for the respawn menu.
-   */
-  Button *proceed;
+  StackView *stats;
+  StackView *deathsStat;
+  Label *points, *objectives, *kills, *assists, *deaths;
 
   /**
    * @brief The scores of the match so far.
    */
   AcesScoreboardView *scoreboard;
+
+  /**
+   * @brief What may be played next, once the match is over: the candidates to vote for, or in practice, the
+   * next of the campaign, the same again, or to leave.
+   */
+  StackView *choices;
+
+  /**
+   * @brief The tally of each candidate, the candidate that the pilot has voted for, or -1, and what the
+   * choices were last built for.
+   */
+  Text *votes[MAX_NEXT_MAPS];
+  int32_t vote;
+  uint32_t generation;
+  int32_t practiceResult;
+
+  /**
+   * @brief True if it debriefs the match, rather than a flight, and the scores that it last did for.
+   */
+  bool match;
+  uint32_t scoresGeneration;
 };
 
 /**
@@ -93,17 +110,26 @@ struct DebriefViewControllerInterface {
   ViewControllerInterface viewControllerInterface;
 
   /**
-   * @fn void DebriefViewController::setDebrief(DebriefViewController *self, const CGameDebrief *debrief)
-   * @brief Shows what the flight did.
+   * @fn void DebriefViewController::setFlight(DebriefViewController *self, const CGameDebrief *debrief)
+   * @brief Debriefs the flight.
    * @param self The DebriefViewController.
-   * @param debrief The flight.
+   * @param debrief What the flight did.
    * @memberof DebriefViewController
    */
-  void (*setDebrief)(DebriefViewController *self, const CGameDebrief *debrief);
+  void (*setFlight)(DebriefViewController *self, const CGameDebrief *debrief);
+
+  /**
+   * @fn void DebriefViewController::setMatch(DebriefViewController *self)
+   * @brief Debriefs the match, which is over, by its scores and by what the server offers next, as each
+   * arrives.
+   * @param self The DebriefViewController.
+   * @memberof DebriefViewController
+   */
+  void (*setMatch)(DebriefViewController *self);
 
   /**
    * @fn void DebriefViewController::update(DebriefViewController *self)
-   * @brief Updates the scoreboard, each frame the debrief is up.
+   * @brief Updates the scoreboard, and the match's result and choices, each frame the debrief is up.
    * @param self The DebriefViewController.
    * @memberof DebriefViewController
    */
