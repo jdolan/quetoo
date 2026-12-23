@@ -629,6 +629,62 @@ START_TEST(check_Aces_BotTakeOffIntoWind) {
 } END_TEST
 
 /**
+ * @brief No aircraft crashes on its take-off as it turns on the field as far as a bot turns into a wind,
+ * its wings held level with its ailerons and its stick centred until it has the speed to fly, as a bot
+ * holds them, in the winds that its field lies across. Turned further, the S.E.5a, the Camel, the
+ * SPAD XIII and the S.V.A. 5 dropped a wingtip into the ground.
+ */
+START_TEST(check_Aces_BotTakeOffTurn) {
+
+  const float turn = Radians(PM_FLY_WIND_TAKEOFF_TURN);
+  const Vec3 runway = MakeVec3(cosf(turn), sinf(turn), 0.f);
+  const float angles[] = { 270.f, 250.f };
+
+  for (int32_t index = 0; index < Pm_NumAircraft(); index++) {
+    const PMoveAircraft *a = Pm_Aircraft(index);
+
+    for (size_t i = 0; i < lengthof(angles); i++) {
+      for (float speed = 3.f; speed <= 6.f; speed += 3.f) {
+        const PMoveWind wind = { .speed = speed, .angle = angles[i] };
+        Pm_SetWind(&wind);
+
+        Test_Flight t;
+        Test_Ground(&t, index, 0.f);
+
+        for (int32_t j = 0; j < 40 * 1000 / TEST_MSEC; j++) {
+          if (t.pm.s.flags & PMF_ON_GROUND) {
+            Pm_FlyTowardInWind(t.aircraft, &t.pm.s, runway, Vec3_Zero(), &t.controls);
+
+            Vec3 right, up;
+            Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, &up);
+            t.controls.aileron = Clampf(-Pm_Roll(right, up) / (a->rollRate * .4f) -
+                                        t.pm.s.angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
+
+            if (Vec3_Length(Vec3_Subtract(t.pm.s.velocity, Pm_WindAt(t.pm.s.origin, 2.f))) < 1.3f * a->stallSpeed) {
+              t.controls.elevator = 0.f;
+            }
+          } else {
+            Test_HoldWings(&t);
+            t.controls.rudder = 0.f;
+          }
+
+          Test_Step(&t);
+
+          ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s crashed taking off in a %g m/s wind toward %g",
+                        a->name, speed, angles[i]);
+
+          if (!(t.pm.s.flags & PMF_ON_GROUND) && t.pm.s.origin.z > 15.f) {
+            break;
+          }
+        }
+
+        Pm_SetWind(NULL);
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @return The seconds the aircraft takes to climb from one altitude to another at its climbing speed
  * and full throttle, as Pm_ClimbRate gives its climb at each height, or FLT_MAX if it can not.
  */
@@ -845,6 +901,7 @@ void Test_AddAiTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FormationClimb);
   tcase_add_test(tcase, check_Aces_BotCrab);
   tcase_add_test(tcase, check_Aces_BotTakeOffIntoWind);
+    tcase_add_test(tcase, check_Aces_BotTakeOffTurn);
   tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_FlyToward);
   tcase_add_test(tcase, check_Aces_Formation);
