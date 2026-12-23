@@ -1067,17 +1067,34 @@ its bullets and its first load, so that with its first load aboard it flies at i
 
 ### The pilot
 
-A pilot is a Quetoo player model, `players/pilot` in aces-data: `head.obj`, `upper.obj` and
-`lower.obj`, JohnyxTR's "Pilot - World War 1" posed seated by its own rig (aces-data's
-`scripts/aces/pilot_figure.py`) and split into its head, its upper body and its lower body, all three
-in one space with the origin at the seat, so that drawn together at a seat they make the figure seated
-there. Its eyes are where those of the figure every seat was fitted to were, 0.15 m behind the seat
-and 0.77 m above it. Its skins are as any player model's, `<skin>.skin` naming the material of each of
-its meshes, `h_face` and `h_helmet`, `u_jacket` and `u_shirt`, and `l_legs`, and `<skin>_i` is its
-icon. It is not animated, and has no voice:
-aces draws it at its first frame, and sends no player sounds. A client's info carries the pilot's
-skin, as Quetoo's does, and then the aircraft they fly, as `<aircraft>/<livery>`, which their wreck's
-keeps too.
+A pilot is a Quake 3 player model, `players/pilot` in aces-data: `lower.md3`, `upper.md3` and
+`head.md3`, JohnyxTR's "Pilot - World War 1" posed and animated by its own rig (aces-data's
+`scripts/aces/pilot_figure.py`). `Cg_AddCrew` draws one at each seat, its lower body at the seat, its
+upper body on the lower's `tag_torso` and its head on the upper's `tag_head`. Seated, its eyes are
+where those of the figure every seat was fitted to were, 0.15 m behind the seat and 0.77 m above it. A
+seat's `"stance": "standing"` stands its crewman instead, on a floor 0.5 m below the seat, so that a
+gunner's ring is about his chest and his hands are at his gun. Its skins are as any player model's,
+`<skin>.skin` naming the material of each of its meshes, `h_face` and `h_helmet`, `u_jacket` and
+`u_shirt`, and `l_jacket` and `l_legs`, and `<skin>_i` is its icon. It has no voice: aces sends no
+player sounds. A client's info carries the pilot's skin, as Quetoo's does, and then the aircraft they
+fly, as `<aircraft>/<livery>`, which their wreck's keeps too.
+
+Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: crouching is sitting.
+
+- **The pilot** runs the sequences the server sends, as any player does. `G_ClientAnimation_Aces`
+  sits him (`LEGS_IDLECR`) at ease (`TORSO_STAND1`), and every 8 to 20 seconds he looks over his
+  left shoulder and then his right (`TORSO_DROP`, `TORSO_RAISE`). His guns shake him
+  (`TORSO_ATTACK1`), and `wave` waves (`TORSO_GESTURE`); either plays out before he looks about.
+- **The crew**, observers and gunners, run sequences the client game chooses, for nothing is sent
+  for them. A crewman whose seat is within 1 m of a mount's muzzle, and nearer it than any other's,
+  works that gun. He stands at the ready (`TORSO_STAND2`), its recoil shakes him as it fires
+  (`TORSO_ATTACK2`, on each `AE_GUNFIRE`), and he turns to the bearing it fired at: whole if he
+  stands, stepping about (`LEGS_TURN`), or at the waist if he sits. Four seconds after it falls
+  silent, he turns back to the nose. The rest sit at ease. Each crewman's idles start at a time of his
+  own, so that a crew do not breathe in step.
+- **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or
+  `BOTH_DEATH2`, which the server sets on the wreck), and so does each of his crew, a standing gunner
+  falling into his seat (`BOTH_DEATH3`).
 
 The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
 each level spawns, leaves out any aircraft whose files do not load, and publishes it in

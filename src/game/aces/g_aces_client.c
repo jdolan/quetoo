@@ -81,6 +81,36 @@ void G_ClientWorldAngles_Aces(GameClient *cl) {
 /**
  * @see g_aces.h
  */
+void G_ClientAnimation_Aces(GameClient *cl) {
+
+  if (cl->entity->s.model1 != MODEL_CLIENT) {
+    return;
+  }
+
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  G_SetAnimation(cl, ANIM_LEGS_IDLECR, false);
+
+  if (!s->lookTime) {
+    s->lookTime = gameLevel.time + RandomRangeu(G_PILOT_LOOK_MIN, G_PILOT_LOOK_MAX);
+  }
+
+  if (gameLevel.time < s->lookTime) {
+    return;
+  }
+
+  // a wave, or his guns' shake, which the common game sets as it sets any torso's, plays out first
+  if (gameLevel.time < cl->animation1Time + G_PILOT_GESTURE) {
+    return;
+  }
+
+  G_SetAnimation(cl, ANIM_TORSO_DROP, true);
+  s->lookTime = gameLevel.time + RandomRangeu(G_PILOT_LOOK_MIN, G_PILOT_LOOK_MAX);
+}
+
+/**
+ * @see g_aces.h
+ */
 GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod) {
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];

@@ -11,6 +11,7 @@ from aircraftfu import (ACES_DATA, QUETOO_DATA, DRIVERS, Aircraft, eye_origin, g
                         gun_target, internal_faces, is_internal_face, parse_aircraft, parse_deflections, parse_parts,
                         part_degrees, part_pose, plain_json, read_aircraft, read_json, read_parts, read_roster,
                         select_aircraft, set_eye_origin, visible_faces)
+from aircraftfu import (PILOT_MODEL, PILOT_SKIN, Figure, crew_poses, model_scale, read_animations, tag_point)
 from aircraftfu import (AircraftView, match_seats, material_image, parse_seats, read_crew_table, read_skin, seat_number,
                         seat_in_game_axes, set_seat_origin, update_crew_text)
 
@@ -123,6 +124,8 @@ class RosterTest(unittest.TestCase):
                         (lambda d: d["seats"].append({"origin": [2, 0, 0]}), "^seats must be no more than its crew of 2"),
                         (lambda d: d["seats"].__setitem__(1, [1, 0, 0]), r"^seats\[1\] must be an object"),
                         (lambda d: d["seats"][1].update(facing=180), r"^seats\[1\]\.facing is not a key of a seat"),
+                        (lambda d: d["seats"][1].update(stance="kneeling"), r"^seats\[1\]\.stance must be one of seated, standing"),
+                        (lambda d: d["mounts"][0].pop("muzzle"), r"^mounts\[0\]\.muzzle is missing"),
                         (lambda d: d["seats"][0].pop("origin"), r"^seats\[0\]\.origin is missing"),
                         (lambda d: d["seats"][0].update(origin=[1, 0]), r"^seats\[0\]\.origin must hold 3 numbers")):
       with self.subTest(why=why):
@@ -578,6 +581,53 @@ class SeatTest(unittest.TestCase):
       self.assertEqual(material_image("players/pilot/default", [first, second]), second / "players" / "pilot" / "coat.jpg")
       self.assertEqual(material_image("players/pilot/plain", [first, second]), second / "players" / "pilot" / "plain.png")
       self.assertIsNone(material_image("players/pilot/none", [first, second]))
+
+  def test_a_crewman_sits_or_stands_and_works_the_nearest_gun(self):
+    a = Aircraft("one", seats=[(1, 0, 0), (-1, 0, 0.2), (3, 0, 0)], stances=["seated", "standing", "seated"],
+                 mounts=[(-1.2, 0, 1)])
+    self.assertEqual(crew_poses(a), [("LEGS_IDLECR", "TORSO_STAND1"), ("LEGS_IDLE", "TORSO_STAND2"),
+                                     ("LEGS_IDLECR", "TORSO_STAND1")])
+    # the pilot works no mount, however near, and a crewman out of reach of one, none
+    a = Aircraft("two", seats=[(-1, 0, 0), (-0.5, 0, 0)], stances=["seated", "seated"], mounts=[(-1, 0, 0)])
+    self.assertEqual(crew_poses(a), [("LEGS_IDLECR", "TORSO_STAND1"), ("LEGS_IDLECR", "TORSO_STAND2")])
+    a = Aircraft("three", seats=[(-1, 0, 0), (2, 0, 0)], stances=["seated", "seated"], mounts=[(-1, 0, 0)])
+    self.assertEqual(crew_poses(a), [("LEGS_IDLECR", "TORSO_STAND1"), ("LEGS_IDLECR", "TORSO_STAND1")])
+
+  def test_the_pilot_hangs_on_its_tags(self):
+    cfg = "// a comment\n0 10 0 10 // BOTH_DEATH1\n" + "".join(f"{10 + i} 1 0 10\n" for i in range(12)) + \
+          "".join(f"{30 + i} 2 1 5\n" for i in range(12))
+    animations = read_animations(cfg)
+    self.assertEqual(animations["BOTH_DEATH1"], (0, 10))
+    self.assertEqual(animations["TORSO_STAND2"], (21, 1))
+    # the legs' are numbered after the torso's, from LEGS_WALKCR at 30, where TORSO_GESTURE is at 15
+    self.assertEqual(animations["LEGS_WALKCR"], (15, 2))
+    self.assertEqual(animations["LEGS_TURN"], (26, 2))
+    with self.assertRaisesRegex(ValueError, "holds 3 sequences"):
+      read_animations("0 1 0 10\n1 1 0 10\n2 1 0 10\n")
+    self.assertEqual(model_scale('{\n  "type" "world" "scale" "0.015625" // the MD3s are 64 times\n}\n'), 0.015625)
+    self.assertEqual(model_scale('{ "type" "link" "scale" "2" }'), 1.0)
+    # a tag's axes are its columns: x along the first, and so on, from its origin
+    tag = ((1, 2, 3), (0, 1, 0), (-1, 0, 0), (0, 0, 1))
+    self.assertEqual(tag_point(tag, (1, 0, 0)), (1, 3, 3))
+    self.assertEqual(tag_point(tag, (0, 1, 1)), (0, 2, 4))
+
+  def test_real_pilot(self):
+    directory = ACES_DATA / "aces" / PILOT_MODEL
+    if not (directory / "upper.md3").is_file():
+      self.skipTest("aces-data's pilot is not an MD3 here")
+    figure = Figure(directory, read_skin((directory / f"{PILOT_SKIN}.skin").read_text()))
+    self.assertTrue(figure.materials)
+    for legs, torso in (("LEGS_IDLECR", "TORSO_STAND1"), ("LEGS_IDLE", "TORSO_STAND2")):
+      with self.subTest(legs=legs, torso=torso):
+        verts, texcoords, faces = figure.mesh(legs, torso)
+        self.assertEqual(set(faces), set(figure.materials))
+        self.assertTrue(all(0 <= i < len(verts) for tris in faces.values() for tri in tris for i, _ in tri))
+    # in metres from the seat: he sits with his eyes some 0.8 m above it, and stands taller
+    seated = max(v[2] for v in figure.mesh("LEGS_IDLECR", "TORSO_STAND1")[0])
+    standing = max(v[2] for v in figure.mesh("LEGS_IDLE", "TORSO_STAND2")[0])
+    self.assertGreater(seated, 0.7)
+    self.assertLess(seated, 1.1)
+    self.assertGreater(standing, seated + 0.3)
 
   def test_real_seats(self):
     roster = real_roster(self)

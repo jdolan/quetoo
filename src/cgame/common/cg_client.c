@@ -761,24 +761,27 @@ static void Cg_AnimateClientEntity_(const RenderModel *model, ClientEntityAnimat
 }
 
 /**
+ * @brief Runs an animation sequence of the model's `animation.cfg`, which a player model's torso
+ * carries for its legs too, and sets the frames and interpolation fractions of the renderer entity.
+ */
+void Cg_Animate(const RenderModel *model, ClientEntityAnimation *a, RenderEntity *e) {
+
+  Cg_AnimateClientEntity_(model, a);
+
+  e->frame = a->frame;
+  e->oldFrame = a->oldFrame;
+  e->lerp = a->lerp;
+  e->backLerp = 1.0 - a->lerp;
+}
+
+/**
  * @brief Runs the animation sequences for the specified entity, setting the frame
  * indexes and interpolation fractions for the specified renderer entities.
  */
 static void Cg_AnimateClientEntity(ClientEntity *ent, RenderEntity *torso, RenderEntity *legs) {
 
-  Cg_AnimateClientEntity_(torso->model, &ent->animation1);
-
-  torso->frame = ent->animation1.frame;
-  torso->oldFrame = ent->animation1.oldFrame;
-  torso->lerp = ent->animation1.lerp;
-  torso->backLerp = 1.0 - ent->animation1.lerp;
-
-  Cg_AnimateClientEntity_(torso->model, &ent->animation2);
-
-  legs->frame = ent->animation2.frame;
-  legs->oldFrame = ent->animation2.oldFrame;
-  legs->lerp = ent->animation2.lerp;
-  legs->backLerp = 1.0 - ent->animation2.lerp;
+  Cg_Animate(torso->model, &ent->animation1, torso);
+  Cg_Animate(torso->model, &ent->animation2, legs);
 }
 
 /**

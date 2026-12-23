@@ -382,7 +382,7 @@ static void G_ClientKickAngles(GameClient *cl) {
  * towards the end of each frame, after our ground entity and water level have
  * been resolved.
  */
-static void G_ClientAnimation(GameClient *cl) {
+static void G_ClientAnimation_Common(GameClient *cl) {
 
   GameEntity *ent = cl->entity;
 
@@ -474,6 +474,8 @@ static void G_ClientAnimation(GameClient *cl) {
     return;
   }
 }
+
+GameClientAnimationHook G_ClientAnimation = G_ClientAnimation_Common;
 
 /**
  * @brief Called for each client at the end of the server frame.
