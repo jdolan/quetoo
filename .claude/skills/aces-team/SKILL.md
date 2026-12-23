@@ -47,8 +47,10 @@ them breaks them.
   - A commit MUST NOT carry a `Co-Authored-By` or any Claude or agent trailer.
   - **Never push.** A push to aces-data `main` publishes to the S3 bucket, and Jay batches pushes.
 - **Game launches.**
-  - Before launching or installing anything, run `pgrep -x quetoo`. If it prints anything, Jay is
-    playing: don't.
+  - Before launching or installing anything, run `pgrep -x quetoo` and `pgrep -x aces`. If either
+    prints anything, Jay is playing: don't.
+  - Launch at `r_windowWidth 1920` and `r_windowHeight 1080`, never lower: the menus don't render
+    correctly at any lower resolution. Set them in the scratch write directory's `aces.cfg`.
   - Pick the module with `+game aces`, never `+set game`, and never `+set` an archived cvar.
   - Prefer a scratch write directory (`-w`). Without one, back up
     `~/Library/Application Support/WickedOldGames/Quetoo/default/aces.cfg` and restore it after.
