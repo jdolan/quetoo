@@ -127,6 +127,9 @@ them breaks them.
     so later work on the same branch waits for its own word.
   - Don't merge into aces-data while a game runs if the merge renames or removes files, since the
     game reads `main` live.
+  - When data needs new code, such as a key that older code rejects, build and install the code
+    first, then merge the data. The installed game reads the data the moment it is merged. An agent
+    says so when it hands over such data, and tells the others to merge `aces` before they test.
   - Then rebuild and install, if no game runs, and tell the agent what landed.
   - Keep its worktrees until Jay has tried the work. Removing one makes the agent unresumable.
   - Then remove the worktrees whose commits have all landed and that hold no changes.
