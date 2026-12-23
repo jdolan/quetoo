@@ -162,7 +162,7 @@
            would make them ambiguous. -->
       <AdditionalIncludeDirectories>..\src\cgame\aces;..\src\cgame\aces\ui\controls;..\src\cgame\aces\ui\hud;..\src\cgame\aces\ui\main;..\src\cgame\aces\ui\play;..\src\cgame\aces\ui\respawn;..\src\cgame\aces\ui\settings;..\src\cgame\common;..\src\cgame\common\ui;..\src\cgame\common\ui\controls;..\src\cgame\common\ui\editor;..\src\cgame\common\ui\home;..\src\cgame\common\ui\hud;..\src\cgame\common\ui\main;..\src\cgame\common\ui\play;..\src\cgame\common\ui\settings;..\src\cgame\common\ui\teams;..\src\cgame\common\ui\vote;..\src\cgame;..\src\game\aces;..\src\game\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>%(AdditionalOptions) /clang:-ffp-contract=off -Wno-overriding-option</AdditionalOptions>
-      <!-- G_ACES marks the common sources' aces-only paths, as it does in game-aces. -->
+      <!-- G_ACES marks Aces' own sources, as it does in game-aces: common code never tests it. -->
       <PreprocessorDefinitions>G_ACES;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>

@@ -60,10 +60,11 @@ them breaks them.
   - **Never write licensing detail on GitHub.** Tag the issue `confirm-license`, and keep the
     detail local.
 - **Code.**
-  - Common code knows nothing of Aces. Aces-only behaviour goes through, in order: a hook (the
-    aces `previous` chains, or a new one other modules could use); an `#ifndef` default in common
-    code that aces overrides in `src/game/aces/g_types.h`, as `GAME_MENU_MUSIC` is; or an opt-in
-    feature macro named for the feature, which the modules that have it define, as `G_HOOK` is.
+  - Common code knows nothing of Aces, with no exception. Aces-only behaviour goes through, in
+    order: a hook (the aces `previous` chains, or a new one other modules could use); an `#ifndef`
+    default in common code that aces overrides in `src/game/aces/g_types.h`, as `GAME_MENU_MUSIC`
+    is; or a feature macro named for the feature: one that `bg_game.h` defines to 1 and aces sets to
+    0, as `G_WEAPONS` is, or an opt-in one that the modules that have it define, as `G_HOOK` is.
     Never write `defined(G_ACES)` in common code, and never add a struct field or a runtime branch
     to common code for aces alone.
   - No `PROTOCOL_MINOR` bumps: aces is unreleased.

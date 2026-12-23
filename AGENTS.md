@@ -270,12 +270,15 @@ bundle and the game it starts in, `PRODUCT_GAME`.
   `if (!PRODUCT_QUETOO_DATA)` compiles in every product, where an `#if` would hide one product's
   code from the other's build.
 - Common code MUST NOT test which game module it is built for: no `defined(G_ACES)` under
-  `src/game/common` or `src/cgame/common`. A module's own rules go through a hook; through an
-  `#ifndef` default in common code that the module overrides in its `g_types.h`, as
-  `GAME_MENU_MUSIC` is; or through an opt-in feature macro named for the feature, which the modules
-  that have it define, as `G_HOOK`, `G_TECH` and `G_CTF` are. An opt-in macro read in a file that
-  never includes the header defining it reads as undefined without a word, and the feature silently
-  leaves every module.
+  `src/game/common` or `src/cgame/common`, with no exception. A module's own rules go through a
+  hook; through an `#ifndef` default in common code that the module overrides in its `g_types.h`,
+  as `GAME_MENU_MUSIC` and `DEFAULT_PLAYER_MODEL` are; or through a feature macro named for the
+  feature. A feature that every module has unless it opts out, as `G_WEAPONS`, `G_PICKUPS` and
+  `G_GAMEPLAY` are, is defined to 1 in `bg_game.h`, set to 0 in the `g_types.h` of a module without
+  it, and checked as `#if`. One that a module opts in to, as `G_HOOK`, `G_TECH` and `G_CTF` are, is
+  defined by the modules that have it, and checked as `#if defined`. Either macro, read in a file
+  that never includes the header defining it, reads as 0 or undefined without a word, and the
+  feature silently leaves every module.
 - The tree builds only in its source directory, not in a separate build directory. Build a second
   product in a second worktree, as CI does.
 
