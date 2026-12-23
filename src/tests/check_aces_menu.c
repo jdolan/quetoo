@@ -244,6 +244,57 @@ START_TEST(check_Cg_ScenarioRewrite_flights)
 END_TEST
 
 /**
+ * @brief A sortie reads back as it was asked for: the guns that stay, the flights, and the world's keys.
+ */
+START_TEST(check_Cg_ScenarioRead)
+  {
+    const CGameScenario ask = {
+      .artillery = true,
+      .nests = true,
+      .world = "\tseason winter\n\ttime 07:30\n",
+      .numFlights = 3,
+      .flights = {
+        { .name = "Friendly Flight A", .count = 2, .aircraft = "spad-s13", .aerodrome = "Air start near Chuignes" },
+        { .name = "Enemy Flight A", .count = 4, .aircraft = "gotha-g5", .aerodrome = "Cappy" },
+        { .name = "Enemy Flight C", .count = 3, .aircraft = "fokker-d7", .aerodrome = "Cappy" },
+      },
+    };
+
+    char *out = Test_Rewrite(sortie, &ask);
+    List *entities = Entity_LoadAll(out);
+    free(out);
+
+    CGameScenario read;
+    Cg_ScenarioRead(entities, Entity_Value, &read);
+
+    ck_assert(!read.balloons && read.artillery && !read.flak && read.nests);
+    ck_assert_ptr_null(read.world);
+    ck_assert_int_eq(3, (int32_t) read.numFlights);
+
+    // the raid that a flight asks for keeps the name that the map gives it, and is written in the map's order
+    ck_assert_str_eq("the raid from Cappy", read.flights[0].name);
+    ck_assert_int_eq(4, read.flights[0].count);
+    ck_assert_str_eq("gotha-g5", read.flights[0].aircraft);
+
+    ck_assert_str_eq("Friendly Flight A", read.flights[1].name);
+    ck_assert_int_eq(2, read.flights[1].count);
+    ck_assert_str_eq("spad-s13", read.flights[1].aircraft);
+    ck_assert_str_eq("Air start near Chuignes", read.flights[1].aerodrome);
+    ck_assert_str_eq("Enemy Flight C", read.flights[2].name);
+
+    ck_assert(Cg_ScenarioHasKeys(entities, Entity_Value, "\tseason winter\n"));
+    ck_assert(Cg_ScenarioHasKeys(entities, Entity_Value, ask.world));
+    ck_assert(!Cg_ScenarioHasKeys(entities, Entity_Value, "\tseason summer\n"));
+    ck_assert(!Cg_ScenarioHasKeys(entities, Entity_Value, "\tseason winter\n\ttime 10:30\n"));
+
+    for (const ListNode *node = entities->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(entities);
+  }
+END_TEST
+
+/**
  * @brief The world settings that the tabs share are all there, each with options, and are found by their selects.
  */
 START_TEST(check_Cg_WorldSetting)
@@ -274,6 +325,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_classes);
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_flights);
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_raid);
+  tcase_add_test(tcase, check_Cg_ScenarioRead);
   tcase_add_test(tcase, check_Cg_WorldSetting);
 
   Suite *suite = suite_create("check_aces_menu");
