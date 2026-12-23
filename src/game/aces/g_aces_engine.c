@@ -255,10 +255,16 @@ static int32_t numWakeList;
 static PMoveWake closedWakes[PM_MAX_WAKES];
 static int32_t numClosedWakes;
 
+static Cvar *g_wakes;
+static int32_t wakeBytes, wakeMessages;
+static uint32_t wakeReport;
+
 /**
  * @see g_aces.h
  */
 void G_ClearWakes(void) {
+
+  g_wakes = gi.AddCvar("g_wakes", "1", CVAR_DEVELOPER, "Whether running propellers leave wakes, which other aircraft fly through.");
 
   numClosedWakes = numWakeList = 0;
   Pm_SetWakes(NULL, 0);
@@ -281,6 +287,10 @@ static void G_RunWakes_add(const PMoveWake *wake) {
  * @see g_aces.h
  */
 void G_RunWakes(void) {
+
+  if (!g_wakes->integer) {
+    return;
+  }
 
   const uint32_t now = gameLevel.time;
 
@@ -402,6 +412,23 @@ void G_RunWakes(void) {
     }
 
     gi.Multicast(Vec3_Zero(), MULTICAST_ALL);
+
+    // what it costs each client: the command's bytes, and every message it is in
+    wakeBytes += 6 + numTold * 28;
+    wakeMessages++;
+  }
+
+  // g_wakes 2 says what they cost, every ten seconds
+  if (g_wakes->integer > 1 && now - wakeReport >= 10000) {
+    int32_t used = 0;
+    for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
+      used += ge.entities[i]->inUse;
+    }
+
+    gi.Print("wakes: %d held, %d messages and %d bytes a second to each client, %d entities in use\n",
+             numWakeList, wakeMessages / 10, wakeBytes / 10, used);
+    wakeBytes = wakeMessages = 0;
+    wakeReport = now;
   }
 
   Pm_SetWakes(wakeList, numWakeList);
