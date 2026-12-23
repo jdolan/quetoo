@@ -81,9 +81,10 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 
 /**
  * @brief The most, in degrees, that a bot on the ground turns from the way it was set down to take off
- * into the wind: its field lies ahead of it, and its sheds behind.
+ * into the wind: its field lies ahead of it, and its sheds behind. Turned further, several aircraft tip
+ * a wing into the ground as their run gathers speed.
  */
-#define PM_FLY_WIND_TAKEOFF_TURN 45.f
+#define PM_FLY_WIND_TAKEOFF_TURN 30.f
 
 /**
  * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
