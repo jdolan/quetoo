@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 
 from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, prism_brush, read_map, write_map
-from toolcommon import MAX_QPATH, open_image
+from toolcommon import MAX_QPATH
 
 # the size of the grid cells by which brushes and models are found near a point
 GRID = 256.0
@@ -241,101 +241,6 @@ class Lot:
     return abs(dx * ux + dy * uy) <= self.hx + margin and abs(dx * vx + dy * vy) <= self.hy + margin
 
 
-class TerrainMap:
-  """A terrain map over the ground's extent: its roads (R), woods (G) and rivers (B), the edges of its roads,
-  where buildings front them, and its villages, where its roads widen into squares or meet."""
-
-  def __init__(self, rgb, bounds, city=None, spur: float = 0.0):
-    import numpy as np
-    from scipy.ndimage import binary_dilation, convolve, distance_transform_edt, gaussian_filter, maximum_filter
-    from skimage.morphology import skeletonize
-
-    self.rgb = np.asarray(rgb, dtype=np.float64)
-    self.bounds = bounds
-    self.h, self.w = self.rgb.shape[:2]
-    self.unit = (bounds[2] - bounds[0]) / (self.w - 1)
-    # the city, where the roads are built as villages' are, and the unbuilt ground is filled: a mask the size of the map
-    self.city = None if city is None else np.asarray(city, dtype=bool)
-
-    # a thin road, drawn smooth, may dip below one half between the cells of a diagonal: a quarter takes
-    # in all of it, so that the cells just off it lie off it
-    roads = self.rgb[..., 0]
-    road = roads > 0.25
-    if not road.any():
-      raise SceneryError("the terrain map has no roads")
-
-    # the edges of the roads: from each cell just off a road, the way out from it, and the road's edge, where
-    # its density is a half, found by stepping back toward the road. A cell whose way out does not lead away
-    # from the road, as where two roads nearly meet, is passed over
-    smooth = gaussian_filter(roads, 1.0)
-    gy, gx = np.gradient(smooth)
-    ring = binary_dilation(road, structure=np.ones((3, 3))) & ~road
-    self.edges = []
-    for row, col in zip(*np.nonzero(ring)):
-      g = math.hypot(gx[row, col], gy[row, col])
-      if g < 1e-6:
-        continue
-      nx, ny = -gx[row, col] / g, gy[row, col] / g
-      x, y = self.world(col, row)
-      if self.sample(x - nx * self.unit, y - ny * self.unit)[0] <= self.sample(x + nx * self.unit, y + ny * self.unit)[0]:
-        continue
-      for step in range(1, 9):
-        back = step * self.unit / 4
-        if self.sample(x - nx * back, y - ny * back)[0] >= 0.5:
-          self.edges.append((x - nx * back, y - ny * back, nx, ny))
-          break
-
-    # villages: where a road widens into a square, and where roads meet
-    inside = distance_transform_edt(road)
-    typical = float(np.median(inside[road]))
-    squares = (inside == maximum_filter(inside, size=5)) & (inside >= max(3.0, 2.5 * typical))
-    skeleton = skeletonize(road)
-    if spur > 0:
-      # a short dead end makes no village, where it meets a road or where it widens at its end
-      skeleton = prune_spurs(skeleton, spur / self.unit)
-      squares &= binary_dilation(skeleton, iterations=2)
-    degree = convolve(skeleton.astype(np.int32), np.ones((3, 3), dtype=np.int32), mode="constant") - 1
-    junctions = skeleton & (degree >= 3)
-    self.squares = [self.world(c, r) + (float(inside[r, c]),) for r, c in zip(*np.nonzero(squares))]
-    self.junctions = [self.world(c, r) for r, c in zip(*np.nonzero(junctions))]
-
-  def in_city(self, x, y):
-    """True if (x, y) lies inside the city, whose roads are built up as villages' are."""
-    if self.city is None:
-        return False
-    x0, y0, x1, y1 = self.bounds
-    col, row = round((x - x0) / (x1 - x0) * (self.w - 1)), round((y1 - y) / (y1 - y0) * (self.h - 1))
-    if not (0 <= col < self.w and 0 <= row < self.h):
-        return False
-    return bool(self.city[row, col])
-
-  def world(self, col, row):
-    x0, y0, x1, y1 = self.bounds
-    return x0 + col / (self.w - 1) * (x1 - x0), y1 - row / (self.h - 1) * (y1 - y0)
-
-  def sample(self, x, y):
-    """The channels at (x, y), bilinearly; zero off the map."""
-    x0, y0, x1, y1 = self.bounds
-    px, py = (x - x0) / (x1 - x0) * (self.w - 1), (y1 - y) / (y1 - y0) * (self.h - 1)
-    if not (0 <= px <= self.w - 1 and 0 <= py <= self.h - 1):
-      return (0.0, 0.0, 0.0)
-    c0, r0 = min(int(px), self.w - 2), min(int(py), self.h - 2)
-    tx, ty = px - c0, py - r0
-    q = self.rgb[r0:r0 + 2, c0:c0 + 2]
-    top = q[0, 0] * (1 - tx) + q[0, 1] * tx
-    bottom = q[1, 0] * (1 - tx) + q[1, 1] * tx
-    return tuple(top * (1 - ty) + bottom * ty)
-
-  def villages(self, radius: float) -> list:
-    """The villages' centers: its squares first, the widest first, then the meetings of its roads, each
-    farther than `radius` from those already taken."""
-    out = []
-    for x, y, *_ in sorted(self.squares, key=lambda s: -s[2]) + [(x, y) for x, y in self.junctions]:
-      if all(math.hypot(x - vx, y - vy) > radius for vx, vy in out):
-        out.append((x, y))
-    return out
-
-
 def stand(ground: Ground, lot: Lot, building: Building, steepest: float):
   """The height at which a building stands on its lot, or None if it may not stand there.
 
@@ -382,7 +287,7 @@ class Buildings:
   seed: int = 0
 
 
-def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
+def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   """Stands buildings along the roads, facing them, clear of the roads, the rivers, the woods and each other.
 
   In a village, houses line every road and square edge but a few, and behind `yard_density` of them stands a
@@ -546,7 +451,7 @@ def build(entities, ground: Ground, terrain: TerrainMap, b: Buildings) -> tuple:
   return placed, counts
 
 
-def infill(terrain: TerrainMap, b: Buildings, pool: list, rng, place, draw) -> int:
+def infill(terrain, b: Buildings, pool: list, rng, place, draw) -> int:
   """Stands buildings on the free ground of the city, between its roads, and returns how many stood.
 
   The ground is the city mask's cells that are off the roads, the rivers and the woods. `b.city_density` of it is
@@ -764,71 +669,17 @@ def hulls(placed, by_model: dict, ground: Ground, span: float = HULL_SPAN, terra
   return brushes
 
 
-def prune_spurs(skeleton, length: float):
-  """The skeleton of the roads without its spurs: each branch from an end to where it meets another, no longer than
-  `length` cells, as a lane to a farm or to a gun's position is, again and again, until none is left. A piece that
-  meets nothing is kept, and so is a road that leaves the map."""
-  import numpy as np
-  from scipy.ndimage import convolve, label
-
-  out = np.array(skeleton, dtype=bool)
-  h, w = out.shape
-  near = [(dr, dc) for dr in (-1, 0, 1) for dc in (-1, 0, 1) if dr or dc]
-
-  def neighbours(cell):
-    return [(cell[0] + dr, cell[1] + dc) for dr, dc in near
-            if 0 <= cell[0] + dr < h and 0 <= cell[1] + dc < w and out[cell[0] + dr, cell[1] + dc]]
-
-  def joins(cell):
-    """True if the cell's neighbours on the skeleton fall apart without it."""
-    patch = out[max(cell[0] - 1, 0):cell[0] + 2, max(cell[1] - 1, 0):cell[1] + 2].copy()
-    patch[cell[0] - max(cell[0] - 1, 0), cell[1] - max(cell[1] - 1, 0)] = False
-    return label(patch, structure=np.ones((3, 3)))[1] > 1
-
-  for _ in range(16):
-    degree = convolve(out.astype(np.int32), np.ones((3, 3), dtype=np.int32), mode="constant") - 1
-    pruned = False
-    for r, c in zip(*np.nonzero(out & (degree == 1))):
-      if not out[r, c] or min(r, c, h - 1 - r, w - 1 - c) < 2:
-        continue
-      path, cur = [(r, c)], (r, c)
-      while len(path) <= length:
-        ahead = [p for p in neighbours(cur) if p not in path]
-        if not ahead:
-          break
-        if len(ahead) > 1 or len(neighbours(ahead[0])) > 2:
-          for p in path:
-            out[p] = False
-          # the cells it met by, where the road runs on past them without them
-          work = list(ahead)
-          while work:
-            p = work.pop()
-            if out[p] and len(neighbours(p)) > 1 and not joins(p):
-              out[p] = False
-              work.extend(neighbours(p))
-          pruned = True
-          break
-        cur = ahead[0]
-        path.append(cur)
-    if not pruned:
-      break
-  return out
-
-
-def load_terrain(path: str, bounds, city: str = None, spur: float = 0.0):
+def read_roadmap(path: str, bounds, city: str = None, spur: float = 0.0):
+  """The roads of the terrain map at `path`, as terrainfu's `RoadMap` finds them."""
   try:
-    import numpy as np
-    from PIL import Image
+    from terrainfu.roadmap import RoadMap
+    from terrainfu.terrainmap import TerrainMapError
   except ImportError:
     raise SceneryError("buildings need numpy, scipy, scikit-image and Pillow, which are not installed") from None
-  image = open_image(path, SceneryError, "the terrain map")
-  mask = None
-  if city:
-    mask = open_image(city, SceneryError, "the city mask").convert("L")
-    if mask.size != image.size:
-      mask = mask.resize(image.size, Image.NEAREST)
-    mask = np.asarray(mask) > 127
-  return TerrainMap(np.asarray(image.convert("RGB"), dtype=np.float64) / 255.0, bounds, city=mask, spur=spur)
+  try:
+    return RoadMap.read(path, bounds, city, spur)
+  except TerrainMapError as e:
+    raise SceneryError(str(e)) from e
 
 
 def parse_args(argv=None):
@@ -911,7 +762,7 @@ def main(argv=None) -> int:
         setattr(b, name, getattr(args, name))
     if entities[0].classname != "worldspawn":
       raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
-    terrain = load_terrain(args.terrain, ground.bounds, args.city, args.village_spur or 0.0)
+    terrain = read_roadmap(args.terrain, ground.bounds, args.city, args.village_spur or 0.0)
     placed, counts = build(entities, ground, terrain, b)
     entities.extend(placed)
     by_model = {building.model: building for building in manifest}

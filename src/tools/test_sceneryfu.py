@@ -20,6 +20,7 @@ try:
   import numpy as np
   import scipy  # noqa: F401
   import skimage  # noqa: F401
+  from terrainfu.roadmap import RoadMap
 except ImportError:
   np = None
 
@@ -218,7 +219,7 @@ class SharedHullTest(unittest.TestCase):
     xs = -extent / 2 + np.arange(pixels) / (pixels - 1) * extent
     road = np.zeros((pixels, pixels, 3))
     road[:, np.abs(xs) <= 1.5, 0] = 1.0
-    terrain = sceneryfu.TerrainMap(road, self.ground.bounds)
+    terrain = RoadMap(road, self.ground.bounds)
     placed = [standing("models/house.obj", -6, 0, 10, 0), standing("models/house.obj", 6, 0, 10, 0)]
     self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground)), 1)
     self.assertEqual(len(sceneryfu.hulls(placed, self.by_model, self.ground, terrain=terrain)), 2)
@@ -279,7 +280,7 @@ class BuildingsTest(unittest.TestCase):
                     for e in MANIFEST]
     cls.entities = world(flat(-1000, -1000, 1000, 1000))
     cls.ground = Ground(cls.entities)
-    cls.terrain = sceneryfu.TerrainMap(road_map(), cls.ground.bounds)
+    cls.terrain = RoadMap(road_map(), cls.ground.bounds)
     cls.placed, cls.counts = sceneryfu.build(cls.entities, cls.ground, cls.terrain,
                                              sceneryfu.Buildings(cls.manifest, farm_density=4.0, seed=3))
     cls.lots = lots(cls.placed, cls.manifest)
@@ -290,7 +291,7 @@ class BuildingsTest(unittest.TestCase):
     ground = Ground(entities)
     manifest = [sceneryfu.Building(b.name, b.model, b.category, b.depth, b.width, b.height, foundation=0.75)
                 for b in self.manifest]
-    placed, _ = sceneryfu.build(entities, ground, sceneryfu.TerrainMap(road_map(), ground.bounds),
+    placed, _ = sceneryfu.build(entities, ground, RoadMap(road_map(), ground.bounds),
                                 sceneryfu.Buildings(manifest, farm_density=4.0, seed=3))
     self.assertGreater(len(placed), 20)
     capped = 0
@@ -328,12 +329,12 @@ class BuildingsTest(unittest.TestCase):
     def near(villages, px):
       return [v for v in villages if math.hypot(v[0] - px, v[1]) < 30]
 
-    every = sceneryfu.TerrainMap(rgb, bounds)
+    every = RoadMap(rgb, bounds)
     self.assertTrue([q for q in every.squares if math.hypot(q[0] - 600, q[1] - 170) < 10])
     every = every.villages(220)
     self.assertTrue([v for v in every if math.hypot(v[0] - 600, v[1] - 170) < 10])
     self.assertTrue(near(every, -600))
-    pruned = sceneryfu.TerrainMap(rgb, bounds, spur=200.0).villages(220)
+    pruned = RoadMap(rgb, bounds, spur=200.0).villages(220)
     self.assertFalse(near(pruned, 600))
     self.assertFalse([v for v in pruned if math.hypot(v[0] - 600, v[1] - 170) < 60])
     self.assertTrue(near(pruned, -600))
@@ -407,7 +408,7 @@ class BuildingsTest(unittest.TestCase):
   def build_city(self, density, with_city=True):
     entities = world(flat(-1000, -1000, 1000, 1000))
     ground = Ground(entities)
-    terrain = sceneryfu.TerrainMap(road_map(), ground.bounds, city=self.city_mask() if with_city else None)
+    terrain = RoadMap(road_map(), ground.bounds, city=self.city_mask() if with_city else None)
     placed, counts = sceneryfu.build(entities, ground, terrain,
                                      sceneryfu.Buildings(self.manifest, farm_density=0.0, city_density=density, seed=3))
     return terrain, placed, counts

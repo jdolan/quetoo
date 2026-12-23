@@ -37,6 +37,8 @@ import tempfile
 import numpy as np
 
 from .ground import PRESETS, Parcels, cover, noise
+from .roadmap import RoadMap
+from .terrainmap import TerrainMapError
 
 # the layers, top to bottom, as the pass lays them above the woods, and the colour each is painted in
 LAYERS = (
@@ -88,14 +90,13 @@ def share_of(values, where, share: float):
 
 
 def villages(terrain, size: float, spur: float, given=()):
-  """The villages' centers, as sceneryfu finds them on the terrain map, `size` units across: its squares and the
+  """The villages' centers, as `sceneryfu` finds them on the terrain map, `size` units across: its squares and the
   meetings of its roads, but where dead ends shorter than `spur` units meet them; or the villages `given`."""
-  from sceneryfu import SceneryError, TerrainMap
   if given:
     return list(given)
   try:
-    found = TerrainMap(terrain, (-size / 2, -size / 2, size / 2, size / 2), spur=spur)
-  except SceneryError:
+    found = RoadMap(terrain, (-size / 2, -size / 2, size / 2, size / 2), spur=spur)
+  except TerrainMapError:
     return []
   return found.villages(VILLAGE_RADIUS)
 
