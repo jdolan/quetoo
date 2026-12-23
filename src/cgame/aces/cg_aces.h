@@ -255,13 +255,13 @@ void Cg_LoadCrew(void);
 /**
  * @brief Adds the aircraft's crew to the view, the pilot model at each of its seats, seated or standing
  * as the seat has them, at the aircraft entity's pose: in its first, from which it is flown, the pilot,
- * as their client info dresses them, unless it is the `cockpit` the view is seen from, or there is no
- * `pilot`; and in the rest its crew, as the default pilot. The pilot runs the sequences the server sends
- * for the entity, `ent`; the crew, and the pilot of a preview, which has no entity, run those the client
- * game chooses: at ease, at their guns, which shake them as they fire, and dead in a wreck.
+ * as their client info dresses them, unless it is the cockpit the view is seen from, which the aircraft's
+ * `EF_SELF` says; and in the rest its crew, as the default pilot. The pilot runs the sequences the server
+ * sends for the entity, `ent`; the crew, and the pilot of a preview, which has no entity and is the
+ * player as they dress themselves, run those the client game chooses: at ease, at their guns, which
+ * shake them as they fire, and dead in a wreck.
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit,
-                ClientEntity *ent);
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent);
 
 /**
  * @brief Notes that the entity's aircraft fired the gun at its mount, its bullet at `velocity`: its

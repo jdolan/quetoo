@@ -1191,10 +1191,12 @@ static void Cg_AnimatePilot(CGameCrewman *c, const ClientEntity *ent) {
 /**
  * @see cg_aces.h
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit,
-                ClientEntity *ent) {
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
+
+  const CGameClientInfo *pilot = ent ? Cg_ClientInfo(ent) : Cg_PreviewPilot();
+  const bool cockpit = aircraft->effects & EF_SELF;
 
   const int32_t number = ent ? ent->current.number : 0;
   CGameCrewman *crew = ent ? crewmen[number] : previewCrew;
@@ -1208,7 +1210,7 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, c
     const uint32_t phase = (uint32_t) (number * 977 + i * 613);
 
     if (i == 0) {
-      if (pilot && !cockpit) {
+      if (!cockpit) {
         if (wreck) {
           Cg_AddSeated(view, aircraft, &a->seats[i], pilot, &ent->animation1, &ent->animation2, 0.f, 0.f, 0.f);
         } else if (ent) {
@@ -1258,7 +1260,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
   cgi.AddEntity(view, &e);
 
   // its pilot is the player, as their skin dresses them, and the rest of its crew the default pilot
-  Cg_AddCrew(view, index, &e, Cg_PreviewPilot(), false, NULL);
+  Cg_AddCrew(view, index, &e, NULL);
 
   const CGameParts *parts = &aircraftMedia[index].parts;
   const float deflections[CG_NUM_DEFLECTIONS] = { 0.f };
