@@ -266,6 +266,19 @@ typedef enum {
 } GameDamagePart;
 
 /**
+ * @brief The stages of a bot's way home to land: none, while it is fit; to where its flight began, to circle there,
+ * as its team has no field; to the line of its approach; on its final; rolling out along the ground; and stopped.
+ */
+typedef enum {
+  G_AI_LANDING_NONE,
+  G_AI_LANDING_CIRCLE,
+  G_AI_LANDING_JOIN,
+  G_AI_LANDING_FINAL,
+  G_AI_LANDING_ROLLOUT,
+  G_AI_LANDING_STOPPED,
+} GameAiLanding;
+
+/**
  * @brief The aircraft that each client flies, by their number.
  */
 extern GameAircraftState gameAircraft[MAX_CLIENTS];
@@ -370,32 +383,25 @@ typedef struct {
   /**
    * @brief An observer's sortie, a bot whose aircraft has no guns of its own, and no battery to bomb: the
    * enemy's site that it spots, a battery, a balloon's winch or a field, plus one, or 0; until when it
-   * circles over it, once it is there, and until when it may try to get there; whether it is on its way home, its work done, its pilot wounded or its aircraft damaged; and
-   * the enemy fighter that it evades, if any, for the bot profile.
+   * circles over it, once it is there, and until when it may try to get there; and whether it is on its way
+   * home, its work done.
    */
   int32_t spot;
   uint32_t spotUntil, sortieUntil;
   bool homeward;
-  const GameClient *evading;
 
   /**
-   * @brief Whether the bot has broken off its work, its pilot badly wounded or its aircraft badly damaged, and
-   * flies home to its field, where it circles; it stays so until it is shot down.
-   */
-  bool retreat;
-
-  /**
-   * @brief Until when a crew of a scripted flight, which has no guns to fight with, breaks away from an attacker.
+   * @brief Until when the bot turns away from an enemy fighter that it does not fight.
    */
   uint32_t evadeUntil;
 
   /**
-   * @brief Where a bot that has broken off lands, if its team has a field: the point of its runway that it
-   * means to touch down at, on the ground, and the heading that it lands along, into the wind; and its stage:
-   * none, joining the approach, on its final, rolling out along the ground, and stopped.
+   * @brief How far a bot whose pilot is wounded, or whose aircraft is damaged, has got on its way home to land;
+   * the point of its runway that it means to touch down at, on the ground, and the heading of its approach,
+   * into the wind; and since when it has been at rest.
    */
+  GameAiLanding landing;
   Vec3 touchdown, approach;
-  int32_t landing;
   uint32_t restSince;
 
   /**
