@@ -660,7 +660,7 @@ typedef struct {
   /**
    * @brief Times taken prisoner.
    */
-  uint16_t captures;
+  uint16_t captured;
 } GameScore;
 
 /**
@@ -1800,7 +1800,7 @@ typedef struct {
   /**
    * @brief Times taken prisoner: the flights that ended on the enemy's ground, or in no man's land.
    */
-  uint32_t captures;
+  uint32_t captured;
 } GameClientPersistent;
 
 /**
