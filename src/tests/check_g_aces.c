@@ -2181,29 +2181,6 @@ START_TEST(aircraft_swap_needs_cheats)
 END_TEST
 
 /**
- * @return The height of the lowest of the aircraft's wheels and its tail skid, at its origin and
- * attitude.
- */
-static float Test_GearHeight(const PMoveAircraft *a, const Vec3 origin, const Vec3 angles) {
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-
-  const Vec3 contacts[] = {
-    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
-    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
-    a->skid,
-  };
-
-  float height = FLT_MAX;
-  for (size_t i = 0; i < lengthof(contacts); i++) {
-    height = Minf(height, origin.z + contacts[i].x * forward.z - contacts[i].y * right.z + contacts[i].z * up.z);
-  }
-
-  return height;
-}
-
-/**
  * @brief On the ground, a swap keeps a stopped engine stopped, and a running one running. At rest, the
  * new aircraft is set on its own gear by the movement, as one spawned on a field is; rolling, it rolls
  * on at its speed, its gear as low as the last one's.
@@ -3619,33 +3596,6 @@ static CollisionTrace Test_TraceFloorBox(const Vec3 start, const Vec3 end, const
   return Test_TraceFloor(start, end, bounds);
 }
 
-static int32_t Test_NoContents(const Vec3 point) {
-  return 0;
-}
-
-static int32_t Test_NoBoxContents(const Box3 bounds) {
-  return 0;
-}
-
-/**
- * @brief The height of the surface of the water over the ground that `Test_FlyIntoGround` flies into.
- */
-static float testWater;
-
-/**
- * @return Water, below the surface of the water over the ground.
- */
-static int32_t Test_WaterContents(const Vec3 point) {
-  return point.z < testWater ? CONTENTS_WATER : 0;
-}
-
-/**
- * @return Water, if the box reaches below the surface of the water over the ground.
- */
-static int32_t Test_WaterBoxContents(const Box3 bounds) {
-  return bounds.mins.z < testWater ? CONTENTS_WATER : 0;
-}
-
 static void Test_NoClientDidMove(GameClient *cl, const PMoveCmd *cmd) {
 }
 
@@ -3687,11 +3637,11 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
   GameAircraftState *s = &gameAircraft[cl->ps.client];
   const PMoveAircraft *a = Pm_Aircraft(index);
 
-  testWater = water;
+  Test_Flood(water);
 
   gi.Trace = Test_TraceFloorBox;
-  gi.PointContents = Test_WaterContents;
-  gi.BoxContents = Test_WaterBoxContents;
+  gi.PointContents = Test_PointContents;
+  gi.BoxContents = Test_BoxContents;
   gi.LinkEntity = Test_LinkEntity;
   gi.WriteByte = Test_WriteByte;
   gi.WriteShort = Test_WriteShort;
@@ -3748,8 +3698,8 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
       pm.stats = cl->ps.stats;
       pm.bounds = a->bounds;
       pm.Trace = Test_TraceFloor;
-      pm.PointContents = Test_WaterContents;
-      pm.BoxContents = Test_WaterBoxContents;
+      pm.PointContents = Test_PointContents;
+      pm.BoxContents = Test_BoxContents;
 
       const Vec3 before = pm.s.velocity;
 
@@ -3791,8 +3741,9 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 START_TEST(engine_mixture_is_sent)
   {
     gi.Trace = Test_TraceFloorBox;
-    gi.PointContents = Test_NoContents;
-    gi.BoxContents = Test_NoBoxContents;
+    gi.PointContents = Test_PointContents;
+    gi.BoxContents = Test_BoxContents;
+    Test_Flood(-FLT_MAX);
     gi.LinkEntity = Test_LinkEntity;
     gamePrevious.ClientDidMove = Test_NoClientDidMove;
 

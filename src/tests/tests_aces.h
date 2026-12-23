@@ -80,6 +80,22 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
 void Test_Flood(float height);
 
 /**
+ * @return The contents of the world at the point: water, below the height that `Test_Flood` set.
+ */
+int32_t Test_PointContents(const Vec3 point);
+
+/**
+ * @return The contents of the world that the box reaches: water, if it reaches below that height.
+ */
+int32_t Test_BoxContents(const Box3 box);
+
+/**
+ * @return The height above the ground at z = 0 of the lowest of the aircraft's wheels and its tail skid, at the
+ * origin and the attitude.
+ */
+float Test_GearHeight(const PMoveAircraft *a, const Vec3 origin, const Vec3 angles);
+
+/**
  * @brief Flies one command.
  */
 void Test_Step(Test_Flight *t);
