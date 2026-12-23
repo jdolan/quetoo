@@ -181,11 +181,11 @@ static void Cg_AircraftViewer_f(void) {
 
   // as far as a drag pitches it, and as near and far as the mouse wheel brings it
   if (*cgi.Argv(3)) {
-    model->pitch = Clampf(strtof(cgi.Argv(3), NULL), -85.f, 85.f);
+    model->pitch = Clampf(strtof(cgi.Argv(3), NULL), -AIRCRAFT_MODEL_VIEW_MAX_PITCH, AIRCRAFT_MODEL_VIEW_MAX_PITCH);
   }
 
   if (*cgi.Argv(4)) {
-    model->zoom = Clampf(strtof(cgi.Argv(4), NULL), .25f, 4.f);
+    model->zoom = Clampf(strtof(cgi.Argv(4), NULL), AIRCRAFT_MODEL_VIEW_MIN_ZOOM, AIRCRAFT_MODEL_VIEW_MAX_ZOOM);
   }
 
   if (cgi.TopViewController() != (ViewController *) module.viewer) {
