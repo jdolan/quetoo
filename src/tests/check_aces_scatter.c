@@ -198,6 +198,32 @@ START_TEST(check_Cg_GrassAhead) {
   ck_assert_float_eq(6.f, ahead.y);
 } END_TEST
 
+/**
+ * @brief A faint value is no forest: the haze that a painting leaves, which drew a third of a map's trees across
+ * its open fields, is below the threshold and grows nothing, and what a density per hectare is over is what is
+ * painted.
+ */
+START_TEST(check_Cg_MaskCovered) {
+
+  // a hundred pixels: eighty of haze at 3/255, ten of forest at full, four at the threshold's edge, six empty
+  byte mask[100];
+  memset(mask, 3, 80);
+  memset(mask + 80, 255, 10);
+  memset(mask + 90, 128, 4);
+  memset(mask + 94, 0, 6);
+
+  ck_assert_float_eq_tol(.14f, Cg_MaskCovered(mask, 10, 10, CG_MASK_THRESHOLD), 1e-6f);
+
+  // half is 128 of 255, and 127 is under it
+  mask[90] = 127;
+  ck_assert_float_eq_tol(.13f, Cg_MaskCovered(mask, 10, 10, CG_MASK_THRESHOLD), 1e-6f);
+
+  // an entity's own threshold moves the edge, and nothing is forest above full
+  ck_assert_float_eq_tol(.94f, Cg_MaskCovered(mask, 10, 10, .01f), 1e-6f);
+  ck_assert_float_eq_tol(.10f, Cg_MaskCovered(mask, 10, 10, 1.f), 1e-6f);
+  ck_assert_float_eq(0.f, Cg_MaskCovered(mask, 0, 0, .5f));
+} END_TEST
+
 START_TEST(check_Cg_MaskSample) {
 
   // rows from the north: the top row is 0 and 255, the bottom row 255 and 0
@@ -439,6 +465,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_GrassCells);
   tcase_add_test(tcase, check_Cg_GrassAhead);
   tcase_add_test(tcase, check_Cg_MaskSample);
+  tcase_add_test(tcase, check_Cg_MaskCovered);
   tcase_add_test(tcase, check_Cg_ColorMapSample);
   tcase_add_test(tcase, check_Cg_ColorMapSize);
   tcase_add_test(tcase, check_Cg_ColorMapShrink);

@@ -63,6 +63,21 @@ float Cg_MaskSample(const byte *mask, int32_t w, int32_t h, float fx, float fy) 
 /**
  * @see cg_aces_scatter.h
  */
+float Cg_MaskCovered(const byte *mask, int32_t w, int32_t h, float threshold) {
+
+  const int32_t floor = (int32_t) ceilf(Clampf(threshold, 0.f, 1.f) * 255.f - 1e-3f);
+
+  int64_t covered = 0;
+  for (int64_t i = 0; i < (int64_t) w * h; i++) {
+    covered += mask[i] >= floor;
+  }
+
+  return w > 0 && h > 0 ? (float) ((double) covered / ((double) w * h)) : 0.f;
+}
+
+/**
+ * @see cg_aces_scatter.h
+ */
 void Cg_ColorMapSize(int32_t w, int32_t h, int32_t longest, int32_t *outWidth, int32_t *outHeight) {
 
   if (Maxi(w, h) <= longest) {
