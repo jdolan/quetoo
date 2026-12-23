@@ -3856,7 +3856,7 @@ static uint32_t G_Ai_Turn(GameClient *cl, PMoveCmd *cmd) {
     G_Ai_CombatAngles(cl, seconds, &idealAngles, &idealRate);
   }
 
-  idealAngles.x = G_Ai_AngleDelta(0.f, idealAngles.x);
+  idealAngles.x = AngleDelta(0.f, idealAngles.x);
 
   if (fabsf(idealAngles.x) > 90.f) {
     idealAngles.x = 90.f;
@@ -3872,7 +3872,7 @@ static uint32_t G_Ai_Turn(GameClient *cl, PMoveCmd *cmd) {
   Vec3 angles = idealAngles;
 
   for (int32_t i = 0; i < 2; i++) {
-    const float error = G_Ai_AngleDelta(viewAngles.xyz[i], idealAngles.xyz[i]);
+    const float error = AngleDelta(viewAngles.xyz[i], idealAngles.xyz[i]);
     float *speed = &cl->ai->viewVelocity.xyz[i];
 
     *speed += (stiffness * stiffness * error + 2.f * stiffness * (idealRate.xyz[i] - *speed)) *
@@ -3884,7 +3884,7 @@ static uint32_t G_Ai_Turn(GameClient *cl, PMoveCmd *cmd) {
 
   if (cl->ai->moveTarget.type == AI_GOAL_PATH &&
       cl->ai->moveTarget.path.trickJump == TRICK_JUMP_TURNING &&
-      fabsf(G_Ai_AngleDelta(angles.y, idealAngles.y)) < 2.f) {
+      fabsf(AngleDelta(angles.y, idealAngles.y)) < 2.f) {
     cl->ai->moveTarget.path.trickJump = TRICK_JUMP_NONE;
   }
 
