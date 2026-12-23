@@ -4724,6 +4724,48 @@ START_TEST(bot_attacks_a_balloon_in_passes)
 END_TEST
 
 /**
+ * @brief A bot keeps a balloon that is its target though it can not see it, as when it flies out from it
+ * by night; an enemy that it sees takes it off the balloon, and so do the balloon's burning and a
+ * distance that it could not see it from by day.
+ */
+START_TEST(bot_keeps_a_balloon_that_it_loses_sight_of)
+  {
+    GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 balloon = balloonEntity.s.origin;
+    const Vec3 origin = Vec3_Add(balloon, MakeVec3(0.f, -700.f, 0.f));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    p->aggression = .5f;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &balloonEntity);
+
+    // night falls, with no flares alight, and it sees no farther than 240 m: one that had not the balloon
+    // has it no longer
+    static Cvar noEntities;
+    sv_maxEntities = &noEntities;
+    light = 0.f;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+    p->target = &balloonEntity;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &balloonEntity);
+
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, Vec3_Add(origin, MakeVec3(150.f, 0.f, 0.f)));
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
+    gameAircraft[1].fire = true;
+
+    clients[0].entity->s.origin = Vec3_Add(balloon, MakeVec3(0.f, -3500.f, 0.f));
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+    clients[0].entity->s.origin = origin;
+
+    b->state = G_BALLOON_BURNING;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+  }
+END_TEST
+
+/**
  * @brief A wingman left far above its leader comes down to it no more steeply than it would after an
  * enemy, and near its never-exceed speed not at all, its throttle closed, and turning gently.
  */
@@ -6218,6 +6260,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
   tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
+  tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);

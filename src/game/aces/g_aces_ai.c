@@ -1355,6 +1355,19 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 }
 
 /**
+ * @return The balloon that is the bot's target, while it flies and is no farther off than a bot sees by
+ * day, or NULL. It hangs still, so a bot that has seen it knows where to find it, though it has lost
+ * sight of it since, as when it flies out for another pass by night, or a cloud comes between them.
+ */
+static const GameEntity *G_Ai_KnownBalloon(const GameClient *cl, const GameAiPilot *p) {
+
+  const GameBalloon *b = p->target ? G_Balloon(p->target) : NULL;
+
+  return b && G_Balloon_IsFlying(b) && Vec3_Distance(cl->entity->s.origin, p->target->s.origin) < doctrine.sight ?
+    p->target : NULL;
+}
+
+/**
  * @see g_aces.h
  */
 const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) {
@@ -1383,7 +1396,7 @@ const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) 
     }
   });
 
-  return best ?: G_Ai_SelectBalloon(cl);
+  return best ?: G_Ai_SelectBalloon(cl) ?: G_Ai_KnownBalloon(cl, p);
 }
 
 /**
