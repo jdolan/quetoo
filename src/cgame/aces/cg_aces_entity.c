@@ -974,7 +974,7 @@ static bool Cg_AddObject(ClientEntity *ent) {
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
  */
-static void Cg_AddEntityOf(ClientEntity *ent) {
+static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
   if (ent->current.effects & EF_FLARE) {
     Cg_AddFlare(ent);
@@ -1268,7 +1268,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   const int32_t first = cgi.view->numEntities;
 
-  Cg_AddEntityOf(ent);
+  Cg_AddEntity_Aces_parts(ent);
 
   if (ent != cgi.client->entity && Cg_BeyondShadows(ent->origin)) {
     for (int32_t i = first; i < cgi.view->numEntities; i++) {
