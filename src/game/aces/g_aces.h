@@ -350,6 +350,11 @@ typedef struct {
   bool retreat;
 
   /**
+   * @brief Until when a crew of a scripted flight, which has no guns to fight with, breaks away from an attacker.
+   */
+  uint32_t evadeUntil;
+
+  /**
    * @brief Where a bot that has broken off lands, if its team has a field: the point of its runway that it
    * means to touch down at, on the ground, and the heading that it lands along, into the wind; and its stage:
    * none, joining the approach, on its final, rolling out along the ground, and stopped.
