@@ -20,7 +20,7 @@
  */
 
 #include "cg_aces.h"
-#include "cg_aces_scatter.h"
+#include "cg_aces_placement.h"
 
 /**
  * @file
@@ -28,7 +28,7 @@
  * entities and the images beside it: `misc_vegetation`, a species of tree scattered over the ground as
  * the level loads, and `misc_grass`, clumps of grass grown in tiles about the camera as it moves. Both
  * are placed by the terrain's masks, tinted by its ground, and keep clear of its `misc_model`s; how they
- * are scattered, which needs no renderer, is in cg_aces_scatter.c.
+ * are scattered, which needs no renderer, is in cg_aces_placement.c.
  */
 
 /**
@@ -40,23 +40,6 @@ static int32_t Cg_MaskChannel(const Entity *channel) {
   const char *c = (channel->parsed & ENTITY_STRING) ? strchr(channels, tolower(*channel->string)) : NULL;
 
   return c && *c ? (int32_t) (c - channels) : 1;
-}
-
-/**
- * @see cg_aces.h
- */
-char *Cg_LevelFile(char *out, size_t size, const char *dir, const char *file) {
-
-  char map[MAX_QPATH];
-  StripExtension(Basename(cgi.ConfigString(CS_BSP)), map, sizeof(map));
-
-  if (*map) {
-    Str_Format(out, size, "%s/%s/%s", dir, map, file);
-  } else {
-    *out = '\0';
-  }
-
-  return out;
 }
 
 /**

@@ -19,10 +19,10 @@
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  */
 
-#include "cg_aces_scatter.h"
+#include "cg_aces_placement.h"
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 uint64_t Cg_Mix64(uint64_t z) {
 
@@ -33,14 +33,14 @@ uint64_t Cg_Mix64(uint64_t z) {
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 float Cg_SplitMix(uint64_t *state) {
   return (float) (Cg_Mix64(*state += 0x9e3779b97f4a7c15ull) >> 40) / (float) (1ull << 24);
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 float Cg_MaskSample(const byte *mask, int32_t w, int32_t h, float fx, float fy) {
 
@@ -61,7 +61,7 @@ float Cg_MaskSample(const byte *mask, int32_t w, int32_t h, float fx, float fy) 
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 float Cg_MaskCovered(const byte *mask, int32_t w, int32_t h, float threshold) {
 
@@ -76,7 +76,7 @@ float Cg_MaskCovered(const byte *mask, int32_t w, int32_t h, float threshold) {
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 void Cg_ColorMapSize(int32_t w, int32_t h, int32_t longest, int32_t *outWidth, int32_t *outHeight) {
 
@@ -93,7 +93,7 @@ void Cg_ColorMapSize(int32_t w, int32_t h, int32_t longest, int32_t *outWidth, i
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 void Cg_ColorMapShrink(const byte *src, int32_t pitch, int32_t stride, int32_t w, int32_t h,
                                      byte *dst, int32_t dw, int32_t dh) {
@@ -133,7 +133,7 @@ void Cg_ColorMapShrink(const byte *src, int32_t pitch, int32_t stride, int32_t w
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 Vec3 Cg_ColorMapSample(const byte *rgb, int32_t w, int32_t h, float fx, float fy) {
 
@@ -155,7 +155,7 @@ Vec3 Cg_ColorMapSample(const byte *rgb, int32_t w, int32_t h, float fx, float fy
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 uint64_t Cg_GrassHash(uint64_t seed, int32_t tx, int32_t ty) {
 
@@ -165,7 +165,7 @@ uint64_t Cg_GrassHash(uint64_t seed, int32_t tx, int32_t ty) {
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 int32_t Cg_GrassCells(float tileMetres, float spacing, float density) {
   const float tries = tileMetres / spacing * sqrtf(density > 1.f ? density : 1.f);
@@ -174,14 +174,14 @@ int32_t Cg_GrassCells(float tileMetres, float spacing, float density) {
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 int32_t Cg_GrassTile(float coordinate, float tileSize) {
   return (int32_t) floorf(coordinate / tileSize);
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 float Cg_GrassTileDistance(int32_t tx, int32_t ty, float tileSize, const Vec2 point) {
 
@@ -192,7 +192,7 @@ float Cg_GrassTileDistance(int32_t tx, int32_t ty, float tileSize, const Vec2 po
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 CGameGrassSample Cg_GrassSample(uint64_t seed, int32_t tx, int32_t ty, int32_t index, int32_t cells,
                                               float tileSize) {
@@ -212,7 +212,7 @@ CGameGrassSample Cg_GrassSample(uint64_t seed, int32_t tx, int32_t ty, int32_t i
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 Vec2 Cg_GrassAhead(const Vec2 origin, const Vec2 previous, float seconds, float lead, float maxLead) {
 
@@ -238,7 +238,7 @@ static int32_t Cg_VegetationOccupantCell(float coordinate, float mins, float cel
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities, const Box3 *models,
                                    int32_t numModels, const Entity *(*value)(const Entity *, const char *),
@@ -296,7 +296,7 @@ int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities,
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 void Cg_VegetationOccupantsFree(CGameVegetationOccupants *occupants, void (*deallocate)(void *)) {
 
@@ -314,7 +314,7 @@ void Cg_VegetationOccupantsFree(CGameVegetationOccupants *occupants, void (*deal
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 bool Cg_VegetationOccupied(const CGameVegetationOccupants *occupants, const Vec3 point, float clearance) {
 
@@ -355,7 +355,7 @@ bool Cg_VegetationOccupied(const CGameVegetationOccupants *occupants, const Vec3
 }
 
 /**
- * @see cg_aces_scatter.h
+ * @see cg_aces_placement.h
  */
 void Cg_VegetationOccupantsBuild(CGameVegetationOccupants *occupants, const Box3 *boxes, int32_t count,
                                  void *(*allocate)(size_t size), void (*deallocate)(void *)) {

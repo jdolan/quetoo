@@ -132,6 +132,23 @@ static struct {
 /**
  * @see cg_aces.h
  */
+char *Cg_LevelFile(char *out, size_t size, const char *dir, const char *file) {
+
+  char map[MAX_QPATH];
+  StripExtension(Basename(cgi.ConfigString(CS_BSP)), map, sizeof(map));
+
+  if (*map) {
+    Str_Format(out, size, "%s/%s/%s", dir, map, file);
+  } else {
+    *out = '\0';
+  }
+
+  return out;
+}
+
+/**
+ * @see cg_aces.h
+ */
 RespawnViewController *Cg_Respawn(void) {
 
   if (!module.respawn) {

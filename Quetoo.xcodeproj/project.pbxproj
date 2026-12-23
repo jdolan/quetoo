@@ -265,7 +265,7 @@
 		A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */; };
 		A55C1AD7DF4C9F5A353689D6 /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		A56047716ACDE5A0C68B4C56 /* TeamStripeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5D52EF20DD2F36C884D3C8C /* TeamStripeView.c */; };
-		A565A48425730717631FDC68 /* cg_aces_scatter.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_aces_scatter.c */; };
+		A565A48425730717631FDC68 /* cg_aces_placement.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_aces_placement.c */; };
 		A5683DD8DA59420EB8328942 /* AcesTargetNameView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5F62469E4395EE8911E7D6F /* AcesTargetNameView.c */; };
 		A568E7FB450D889B424E498E /* HeadTrackingAxisView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5039E7DDB7484B6D3B3EAB1 /* HeadTrackingAxisView.c */; };
 		A56A3FF1DF90FF1D5C2821FE /* ChartView.c in Sources */ = {isa = PBXBuildFile; fileRef = A593FC9A9DDD25E9669D0FE9 /* ChartView.c */; };
@@ -298,7 +298,7 @@
 		A5E6179E185EE278A42A654E /* g_aces_client.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A1797820601EF338FA4038 /* g_aces_client.c */; };
 		A5E7B5E9698D932601B1F2ED /* cg_aces_windsock.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */; };
 		A5E837DB0D23040A339CCD34 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
-		A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */; };
+		A5F1132CB5E46B381ACD3484 /* cg_aces_wind.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A982144FE8174B3B7077F4 /* cg_aces_wind.c */; };
 		A5FFA3FD792EA2A6150E3EB1 /* cg_aces_controls.c in Sources */ = {isa = PBXBuildFile; fileRef = A58768132648CFEB76843D85 /* cg_aces_controls.c */; };
 		A6129EABAA31EC923157E0CF /* g_ai_combat.h in Headers */ = {isa = PBXBuildFile; fileRef = 7610ECCDD66E323A33218A5E /* g_ai_combat.h */; };
 		A69263E40A6EBBF8C8D92466 /* TeamScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = 474D0188C1E8EA1C39DA01B3 /* TeamScoreView.c */; };
@@ -2071,8 +2071,8 @@
 		ACE7E500000000000000003D /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
 		ACE7E500000000000000003E /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
 		ACE7E500000000000000003F /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
-		ACE7E5000000000000000050 /* check_aces_scatter.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000004F /* check_aces_scatter.c */; };
-		ACE7E5F00000000000001001 /* cg_aces_scatter.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_aces_scatter.c */; };
+		ACE7E5000000000000000050 /* check_aces_placement.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000004F /* check_aces_placement.c */; };
+		ACE7E5F00000000000001001 /* cg_aces_placement.c in Sources */ = {isa = PBXBuildFile; fileRef = A5A9032358A47BA8811764D7 /* cg_aces_placement.c */; };
 		ACE7E5000000000000000051 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
 		ACE7E5000000000000000052 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
 		ACE7E5000000000000000053 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
@@ -2655,7 +2655,7 @@
 			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = ACE7E5000000000000000049;
-			remoteInfo = check_aces_scatter;
+			remoteInfo = check_aces_placement;
 		};
 		ACE7E500000000000000006C /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -3471,8 +3471,8 @@
 		A59B9123A450FAE1A5B43EA3 /* AcesScoreboardView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AcesScoreboardView.h; sourceTree = "<group>"; };
 		A59EB892C12DF10ACA8253DD /* CounterView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CounterView.c; sourceTree = "<group>"; };
 		A5A1797820601EF338FA4038 /* g_aces_client.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_client.c; sourceTree = "<group>"; };
-		A5A9032358A47BA8811764D7 /* cg_aces_scatter.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_scatter.c; sourceTree = "<group>"; };
-		A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_scenery.c; sourceTree = "<group>"; };
+		A5A9032358A47BA8811764D7 /* cg_aces_placement.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_placement.c; sourceTree = "<group>"; };
+		A5A982144FE8174B3B7077F4 /* cg_aces_wind.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_wind.c; sourceTree = "<group>"; };
 		A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_windsock.c; sourceTree = "<group>"; };
 		A5BD3637C0F8F928E6A5035E /* MarkersView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MarkersView.c; sourceTree = "<group>"; };
 		A5C2B1ABB286458839381610 /* GeneralTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = GeneralTab.json; sourceTree = "<group>"; };
@@ -4196,7 +4196,7 @@
 		CE67EF8C1E350D54009C2819 /* Makefile.am */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = Makefile.am; sourceTree = "<group>"; };
 		CE69DC9D202D3EE600E5C8B1 /* miniz.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = miniz.h; sourceTree = "<group>"; };
 		CE69DC9E202D3EE700E5C8B1 /* miniz.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = miniz.c; sourceTree = "<group>"; };
-		CE6A55F020260101000000A1 /* cg_aces_scatter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_scatter.h; sourceTree = "<group>"; };
+		CE6A55F020260101000000A1 /* cg_aces_placement.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_aces_placement.h; sourceTree = "<group>"; };
 		CE6C2D0F1E24902900F55B0A /* cm_bsp.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cm_bsp.c; sourceTree = "<group>"; };
 		CE6C2D101E24902900F55B0A /* cm_bsp.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = cm_bsp.h; sourceTree = "<group>"; };
 		CE6EE40F1F72919800FBC830 /* cg_ui.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = cg_ui.c; sourceTree = "<group>"; };
@@ -4524,8 +4524,8 @@
 		ACE7E5000000000000000016 /* check_demo */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_demo; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE7E5000000000000000037 /* check_entity_brushes.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_entity_brushes.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000030 /* check_entity_brushes */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_entity_brushes; sourceTree = BUILT_PRODUCTS_DIR; };
-		ACE7E500000000000000004F /* check_aces_scatter.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_scatter.c; sourceTree = "<group>"; };
-		ACE7E5000000000000000048 /* check_aces_scatter */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_aces_scatter; sourceTree = BUILT_PRODUCTS_DIR; };
+		ACE7E500000000000000004F /* check_aces_placement.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_placement.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000048 /* check_aces_placement */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_aces_placement; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE7E5000000000000000064 /* check_installer.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_installer.c; sourceTree = "<group>"; };
 		ACE7E500000000000000005D /* check_installer */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_installer; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE7E5000000000000000079 /* check_net_chan.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_net_chan.c; sourceTree = "<group>"; };
@@ -5419,11 +5419,11 @@
 				A5600661E5000000000000A4 /* cg_aces_goggles.h */,
 				A5600661E5000000000000B3 /* cg_aces_names.c */,
 				A5600661E5000000000000B4 /* cg_aces_names.h */,
-				A5A982144FE8174B3B7077F4 /* cg_aces_scenery.c */,
+				A5A982144FE8174B3B7077F4 /* cg_aces_wind.c */,
 				A58EA15B7BDEBA11C85153D2 /* cg_aces_team.c */,
 				A5600661E5000000000000D3 /* cg_aces_turf.c */,
-				A5A9032358A47BA8811764D7 /* cg_aces_scatter.c */,
-				CE6A55F020260101000000A1 /* cg_aces_scatter.h */,
+				A5A9032358A47BA8811764D7 /* cg_aces_placement.c */,
+				CE6A55F020260101000000A1 /* cg_aces_placement.h */,
 				ACE5F1700000000000000207 /* cg_aces_menu.h */,
 				ACE5F1700000000000000208 /* cg_aces_menu.c */,
 				A52F03AF7058F62F4C1DB4A7 /* cg_aces_vegetation.c */,
@@ -6198,7 +6198,7 @@
 				ACE7E5000000000000000008 /* check_archive.c */,
 				ACE7E500000000000000001D /* check_demo.c */,
 				ACE7E5000000000000000037 /* check_entity_brushes.c */,
-				ACE7E500000000000000004F /* check_aces_scatter.c */,
+				ACE7E500000000000000004F /* check_aces_placement.c */,
 				ACE7E5000000000000000064 /* check_installer.c */,
 				ACE7E5000000000000000079 /* check_net_chan.c */,
 				ACE7E5000000000000000091 /* check_net_message.c */,
@@ -6372,7 +6372,7 @@
 				ACE7E5000000000000000001 /* check_archive */,
 				ACE7E5000000000000000016 /* check_demo */,
 				ACE7E5000000000000000030 /* check_entity_brushes */,
-				ACE7E5000000000000000048 /* check_aces_scatter */,
+				ACE7E5000000000000000048 /* check_aces_placement */,
 				ACE7E500000000000000005D /* check_installer */,
 				ACE7E5000000000000000072 /* check_net_chan */,
 				ACE7E500000000000000008A /* check_net_message */,
@@ -8670,9 +8670,9 @@
 			productReference = ACE7E5000000000000000030 /* check_entity_brushes */;
 			productType = "com.apple.product-type.tool";
 		};
-		ACE7E5000000000000000049 /* check_aces_scatter */ = {
+		ACE7E5000000000000000049 /* check_aces_placement */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = ACE7E500000000000000004C /* Build configuration list for PBXNativeTarget "check_aces_scatter" */;
+			buildConfigurationList = ACE7E500000000000000004C /* Build configuration list for PBXNativeTarget "check_aces_placement" */;
 			buildPhases = (
 				ACE7E500000000000000004A /* Sources */,
 				ACE7E500000000000000004B /* Frameworks */,
@@ -8683,9 +8683,9 @@
 				ACE7E5000000000000000058 /* PBXTargetDependency */,
 				ACE7E500000000000000005A /* PBXTargetDependency */,
 			);
-			name = check_aces_scatter;
-			productName = check_aces_scatter;
-			productReference = ACE7E5000000000000000048 /* check_aces_scatter */;
+			name = check_aces_placement;
+			productName = check_aces_placement;
+			productReference = ACE7E5000000000000000048 /* check_aces_placement */;
 			productType = "com.apple.product-type.tool";
 		};
 		ACE7E500000000000000005E /* check_installer */ = {
@@ -8921,7 +8921,7 @@
 				ACE7E5000000000000000002 /* check_archive */,
 				ACE7E5000000000000000017 /* check_demo */,
 				ACE7E5000000000000000031 /* check_entity_brushes */,
-				ACE7E5000000000000000049 /* check_aces_scatter */,
+				ACE7E5000000000000000049 /* check_aces_placement */,
 				ACE7E500000000000000005E /* check_installer */,
 				ACE7E5000000000000000073 /* check_net_chan */,
 				ACE7E500000000000000008B /* check_net_message */,
@@ -9283,7 +9283,7 @@
 				ACE5000000000000000000C8 /* cg_entity_event.c in Sources */,
 				ACE5000000000000000000C9 /* cg_entity_misc.c in Sources */,
 				A507D6F3CA1A88EF6B07E28D /* cg_aces_vegetation.c in Sources */,
-				A565A48425730717631FDC68 /* cg_aces_scatter.c in Sources */,
+				A565A48425730717631FDC68 /* cg_aces_placement.c in Sources */,
 				ACE5000000000000000000CA /* cg_entity_trail.c in Sources */,
 				ACE5000000000000000000CB /* cg_flare.c in Sources */,
 				ACE5000000000000000000CC /* cg_hud.c in Sources */,
@@ -9308,7 +9308,7 @@
 				A54DA665D0803D0E7F827776 /* cg_aces_view.c in Sources */,
 				ACE5F3000000000000000002 /* cg_aces_weather.c in Sources */,
 				A5A810B4E18B8C09723676CF /* cg_aces_team.c in Sources */,
-				A5F1132CB5E46B381ACD3484 /* cg_aces_scenery.c in Sources */,
+				A5F1132CB5E46B381ACD3484 /* cg_aces_wind.c in Sources */,
 				A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */,
 				ACEF1A2E0000000000000003 /* cg_aces_flare.c in Sources */,
 				A5600661E5000000000000A1 /* cg_aces_goggles.c in Sources */,
@@ -10579,8 +10579,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ACE7E5000000000000000050 /* check_aces_scatter.c in Sources */,
-				ACE7E5F00000000000001001 /* cg_aces_scatter.c in Sources */,
+				ACE7E5000000000000000050 /* check_aces_placement.c in Sources */,
+				ACE7E5F00000000000001001 /* cg_aces_placement.c in Sources */,
 				ACE7E5000000000000000051 /* tests.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -11035,7 +11035,7 @@
 		};
 		ACE7E500000000000000005C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = ACE7E5000000000000000049 /* check_aces_scatter */;
+			target = ACE7E5000000000000000049 /* check_aces_placement */;
 			targetProxy = ACE7E500000000000000005B /* PBXContainerItemProxy */;
 		};
 		ACE7E500000000000000006D /* PBXTargetDependency */ = {
@@ -13596,7 +13596,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		ACE7E500000000000000004C /* Build configuration list for PBXNativeTarget "check_aces_scatter" */ = {
+		ACE7E500000000000000004C /* Build configuration list for PBXNativeTarget "check_aces_placement" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				ACE7E500000000000000004D /* Debug */,

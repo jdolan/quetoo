@@ -961,7 +961,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
 void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered);
 
 /*
- * The wind and the windsocks, cg_aces_scenery.c.
+ * The wind and the windsocks, cg_aces_wind.c.
  */
 
 /**

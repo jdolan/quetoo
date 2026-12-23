@@ -27,7 +27,7 @@ sections of `src/game/aces/README.md`: "Map authoring", the time-of-day and weat
 - **Seasons.** Season textures are named `<name>-<season>`, and summer's is the plain `<name>`.
   Winter lays snow, autumn turns the broadleaves, and so on (README, "Time of day").
 - **The ground's sharpness.** Dense trees make the ground read sharp; bigger ground textures did
-  not (2026-12-19). Grass and trees are the client game's scatter (`cg_aces_scatter.c`),
+  not (2026-12-19). Grass and trees are the client game's placement (`cg_aces_placement.c`),
   `misc_grass` and `misc_vegetation`.
 - **Size.** Map pk3s are versioned in aces-data, and every file must stay under GitHub's 100 MB.
   cappy is already large, so plan a map's budget before building it.
