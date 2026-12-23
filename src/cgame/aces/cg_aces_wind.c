@@ -50,6 +50,12 @@
 #define CG_WAKE_DISTANCE 250.f
 
 /**
+ * @brief How much harder a wake leans them than a wind of its speed: they lean by the wind ten metres up, which is
+ * about twice what it is among them, and a wake blows on them as fast as it is.
+ */
+#define CG_WAKE_LEAN 2.f
+
+/**
  * @brief The airspeed, in metres per second, from which the slipstream is heard. It is measured up to
  * the aircraft's never-exceed speed, so that a dive is a dive in every aircraft, as loud as it can be
  * flown.
@@ -248,9 +254,9 @@ void Cg_UpdateWind(void) {
       .startRadius = w->startRadius * cgameUnitsPerMetre,
       .endRadius = w->endRadius * cgameUnitsPerMetre,
       .direction = w->direction,
-      .startSpeed = w->startSpeed * cgameUnitsPerMetre,
-      .endSpeed = w->endSpeed * cgameUnitsPerMetre,
-      .swirl = w->swirl,
+      .startSpeed = w->startSpeed * CG_WAKE_LEAN * cgameUnitsPerMetre,
+      .endSpeed = w->endSpeed * CG_WAKE_LEAN * cgameUnitsPerMetre,
+      .swirl = w->swirl * CG_WAKE_LEAN,
     };
   }
 

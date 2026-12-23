@@ -243,15 +243,16 @@ float3 instanceSway(thread const float3& position, thread const float4& wind, th
     {
         return float3(0.0);
     }
-    float lean = fast::min((((gusts.w * speed) * height) * height) / inInstanceOrigin.w, 0.699999988079071044921875 * height);
+    float most = 0.699999988079071044921875 * height;
+    float lean = most * (1.0 - exp((((((-gusts.w) * speed) * height) * height) / inInstanceOrigin.w) / most));
     return float3((velocity / float2(speed)) * lean, (((-0.5) * lean) * lean) / height);
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _60 [[buffer(0)]], constant localsBlock& _587 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _60 [[buffer(0)]], constant localsBlock& _594 [[buffer(1)]])
 {
     main0_out out = {};
     out.outDiffusemap = in.inDiffusemap;
-    float4 param = _587.fade;
+    float4 param = _594.fade;
     float3 param_1 = in.inInstanceOrigin.xyz;
     out.outDissolve = instanceDissolve(param, param_1, _60);
     if (out.outDissolve >= 1.0)
@@ -259,36 +260,36 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _60 [[b
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _587.entityModel;
-    float4 position = model * float4(mix(in.inPosition, in.inNextPosition, float3(_587.lerp)), 1.0);
+    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _594.entityModel;
+    float4 position = model * float4(mix(in.inPosition, in.inNextPosition, float3(_594.lerp)), 1.0);
     float3 param_2 = position.xyz;
-    float4 param_3 = _587.wind;
-    float4 param_4 = _587.gusts;
+    float4 param_3 = _594.wind;
+    float4 param_4 = _594.gusts;
     spvUnsafeArray<InstanceWake, 4> param_5;
-    param_5[0].start = _587.wakes[0].start;
-    param_5[0].end = _587.wakes[0].end;
-    param_5[0].direction = _587.wakes[0].direction;
-    param_5[0].speed = _587.wakes[0].speed;
-    param_5[1].start = _587.wakes[1].start;
-    param_5[1].end = _587.wakes[1].end;
-    param_5[1].direction = _587.wakes[1].direction;
-    param_5[1].speed = _587.wakes[1].speed;
-    param_5[2].start = _587.wakes[2].start;
-    param_5[2].end = _587.wakes[2].end;
-    param_5[2].direction = _587.wakes[2].direction;
-    param_5[2].speed = _587.wakes[2].speed;
-    param_5[3].start = _587.wakes[3].start;
-    param_5[3].end = _587.wakes[3].end;
-    param_5[3].direction = _587.wakes[3].direction;
-    param_5[3].speed = _587.wakes[3].speed;
-    float param_6 = _587.fade.w;
-    float4 _690 = position;
-    float3 _692 = _690.xyz + instanceSway(param_2, param_3, param_4, param_5, param_6, _60, in.inInstanceOrigin);
-    position.x = _692.x;
-    position.y = _692.y;
-    position.z = _692.z;
-    float4 _702 = _587.shadow * position;
-    out.gl_Position = _702;
+    param_5[0].start = _594.wakes[0].start;
+    param_5[0].end = _594.wakes[0].end;
+    param_5[0].direction = _594.wakes[0].direction;
+    param_5[0].speed = _594.wakes[0].speed;
+    param_5[1].start = _594.wakes[1].start;
+    param_5[1].end = _594.wakes[1].end;
+    param_5[1].direction = _594.wakes[1].direction;
+    param_5[1].speed = _594.wakes[1].speed;
+    param_5[2].start = _594.wakes[2].start;
+    param_5[2].end = _594.wakes[2].end;
+    param_5[2].direction = _594.wakes[2].direction;
+    param_5[2].speed = _594.wakes[2].speed;
+    param_5[3].start = _594.wakes[3].start;
+    param_5[3].end = _594.wakes[3].end;
+    param_5[3].direction = _594.wakes[3].direction;
+    param_5[3].speed = _594.wakes[3].speed;
+    float param_6 = _594.fade.w;
+    float4 _697 = position;
+    float3 _699 = _697.xyz + instanceSway(param_2, param_3, param_4, param_5, param_6, _60, in.inInstanceOrigin);
+    position.x = _699.x;
+    position.y = _699.y;
+    position.z = _699.z;
+    float4 _709 = _594.shadow * position;
+    out.gl_Position = _709;
     return out;
 }
 

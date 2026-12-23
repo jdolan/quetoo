@@ -189,7 +189,9 @@ vec3 instanceSway(vec3 position, vec4 wind, vec4 gusts, InstanceWake wakes[MAX_I
     return vec3(0.0);
   }
 
-  const float lean = min(gusts.w * speed * height * height / inInstanceOrigin.w, 0.7 * height);
+  // it gives to a light wind the most readily, and never lies flat, however hard it blows
+  const float most = 0.7 * height;
+  const float lean = most * (1.0 - exp(-gusts.w * speed * height * height / inInstanceOrigin.w / most));
 
   return vec3(velocity / speed * lean, -0.5 * lean * lean / height);
 }
