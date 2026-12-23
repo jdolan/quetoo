@@ -82,6 +82,9 @@ void G_Module_Init(void) {
     gamePrevious.WriteTeamScore = G_WriteTeamScore;
     G_WriteTeamScore = G_WriteTeamScore_Aces;
 
+    gamePrevious.ClientDidResetStats = G_ClientDidResetStats;
+    G_ClientDidResetStats = G_ClientDidResetStats_Aces;
+
     gamePrevious.LocateDamage = G_LocateDamage;
     G_LocateDamage = G_LocateDamage_Aces;
 

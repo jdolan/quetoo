@@ -811,6 +811,15 @@ typedef void (*GameWriteTeamScoreHook)(const GameTeam *team, GameScore *s);
 extern GameWriteTeamScoreHook G_WriteTeamScore;
 
 /**
+ * @brief The client's match stats have been cleared: a feature clears the counts of its own that
+ * its module's `GamePersistent` carries.
+ * @details Notification; the tail does nothing.
+ */
+typedef void (*GameClientDidResetStatsHook)(GameClient *cl);
+
+extern GameClientDidResetStatsHook G_ClientDidResetStats;
+
+/**
  * @}
  * @defgroup hooks-frame Frame
  * @brief The server frame. Tail in g_client_view.c.

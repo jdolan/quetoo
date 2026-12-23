@@ -139,13 +139,16 @@ void G_ClientResetStats(GameClient *cl) {
   cl->persistent.damageDealt = 0;
   cl->persistent.damageTaken = 0;
 
-#if defined(G_ACES)
-  // aces' own counts of the match, which its scoreboard shows
-  cl->persistent.assists = 0;
-  cl->persistent.flightTime = 0;
-  cl->persistent.objectives = 0;
-#endif
+  G_ClientDidResetStats(cl);
 }
+
+/**
+ * @brief The tail of the `G_ClientDidResetStats` chain: a notification, so it does nothing.
+ */
+static void G_ClientDidResetStats_Common(GameClient *cl) {
+}
+
+GameClientDidResetStatsHook G_ClientDidResetStats = G_ClientDidResetStats_Common;
 
 /**
  * @brief Counts a shot of the client's current weapon.

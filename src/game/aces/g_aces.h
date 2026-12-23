@@ -422,6 +422,7 @@ typedef struct {
   GameWriteStatsHook WriteStats;
   GameWriteScoreHook WriteScore;
   GameWriteTeamScoreHook WriteTeamScore;
+  GameClientDidResetStatsHook ClientDidResetStats;
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
   GameLevelWillSpawnHook LevelWillSpawn;
@@ -1703,6 +1704,11 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s);
  * kills.
  */
 void G_WriteTeamScore_Aces(const GameTeam *team, GameScore *s);
+
+/**
+ * @brief Clears the client's assists, objective points and time aloft with their match stats.
+ */
+void G_ClientDidResetStats_Aces(GameClient *cl);
 
 /**
  * @brief Writes the common statistics, and the client's aircraft.
