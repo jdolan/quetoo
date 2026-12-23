@@ -22,7 +22,7 @@
 #include "g_local.h"
 #include "bg_pmove.h"
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 /**
  * @brief Returns true if the given means of death should detach the view and
  * play a death camera.
@@ -1048,7 +1048,7 @@ static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 ve
 
   ent->clipMask = CONTENTS_MASK_CLIP_CORPSE;
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_deathCam->integer && G_IsDeathCamMod(mod)) {
 
     // capture the eye position before the corpse's view offset takes effect
@@ -1117,7 +1117,7 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
 #endif
   }
 
-#if G_ARSENAL
+#if G_WEAPONS
   uint32_t nadeHoldTime = cl->grenadeHoldTime;
 
   if (nadeHoldTime != 0) {
@@ -1254,7 +1254,7 @@ static void G_InitInventory_Common(GameClient *cl) {
 
 GameInitInventoryHook G_InitInventory = G_InitInventory_Common;
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 /**
  * @brief Returns the distance to the nearest enemy from the given spot.
  */
@@ -1394,7 +1394,7 @@ static GameEntity *G_SelectRandomSpawnPointFromPool(GameEntity **spots, const ui
   return spots[RandomRangeu(0, count)];
 }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 /**
  * @brief Selects the spawn point farthest from all enemies for the given client.
  */
@@ -1463,7 +1463,7 @@ static GameEntity *G_SelectDeathmatchSpawnPoint(GameClient *cl) {
     count = G_CollectSpawnPoints(pool, count, &gameTeamList[t].spawnPoints);
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPointFromPool(cl, pool, count);
   }
@@ -1481,7 +1481,7 @@ static GameEntity *G_SelectTeamSpawnPoint(GameClient *cl) {
     return NULL;
   }
 
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPoint(cl, &cl->persistent.team->spawnPoints);
   }
@@ -1775,7 +1775,7 @@ void G_ClientRespawn(GameClient *cl, bool voluntary) {
   }
 
   cl->respawnTime = gameLevel.time;
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   cl->spawnProtectionTime = gameLevel.time + g_spawnProtection->value * 1000;
 #endif
 
@@ -1887,7 +1887,7 @@ void G_ClientBegin(GameClient *cl) {
  * asked for one by their `team`, or when `g_autoJoin` is set.
  */
 static bool G_AutoJoin_Common(const GameClient *cl) {
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   return cl->ai || G_RequestedTeam(cl) || g_autoJoin->integer;
 #else
   return cl->ai || G_RequestedTeam(cl);

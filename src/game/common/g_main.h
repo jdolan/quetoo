@@ -70,7 +70,7 @@ extern Cvar *g_adminPassword;
 #if G_PICKUPS
 extern Cvar *g_ammoRespawnTime;
 #endif
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_autoJoin;
 #endif
 #if G_PICKUPS
@@ -81,7 +81,7 @@ extern Cvar *g_balanceArmorJacketRespawn;
 extern Cvar *g_balanceArmorCombatRespawn;
 extern Cvar *g_balanceArmorBodyRespawn;
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *g_balanceBfgDamage;
 extern Cvar *g_balanceBfgKnockback;
 extern Cvar *g_balanceBfgPrefire;
@@ -100,7 +100,7 @@ extern Cvar *g_balanceHealthMediumRespawn;
 extern Cvar *g_balanceHealthLargeRespawn;
 extern Cvar *g_balanceHealthMegaRespawn;
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *g_balanceHyperblasterClimbDamage;
 extern Cvar *g_balanceHyperblasterClimbKnockback;
 extern Cvar *g_balanceHyperblasterDamage;
@@ -127,7 +127,7 @@ extern Cvar *g_balanceGrenadeLauncherTimer;
 extern Cvar *g_balanceQuadDamageRespawnTime;
 extern Cvar *g_balanceQuadDamageTime;
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *g_balanceQuakeShotgunDamage;
 extern Cvar *g_balanceQuakeShotgunKnockback;
 extern Cvar *g_balanceQuakeShotgunPellets;
@@ -218,7 +218,7 @@ extern Cvar *g_balanceInvisibilityTime;
 extern Cvar *g_balanceInvulnerabilityRespawnTime;
 extern Cvar *g_balanceInvulnerabilityTime;
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *g_balanceRailgunDamage;
 extern Cvar *g_balanceRailgunKnockback;
 extern Cvar *g_balanceRailgunRefire;
@@ -241,11 +241,11 @@ extern Cvar *g_balanceSuperShotgunSpreadX;
 extern Cvar *g_balanceSuperShotgunSpreadY;
 #endif
 extern Cvar *g_cheats;
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_fragLimit;
 #endif
 extern Cvar *g_friendlyFire;
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_gameplay;
 #endif
 
@@ -284,7 +284,7 @@ extern Cvar *g_waterFriction;
 extern Cvar *g_waterJumpSpeed;
 extern Cvar *g_waterSpeed;
 #endif
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_deathCam;
 extern Cvar *g_deathCamDistance;
 extern Cvar *g_deathCamHeight;
@@ -299,10 +299,10 @@ extern Cvar *g_itemTimers;
 extern Cvar *g_numTeams;
 extern Cvar *g_motd;
 extern Cvar *g_password;
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *g_playerProjectile;
 #endif
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_spawnProtection;
 #endif
 extern Cvar *g_respawnDelay;
@@ -311,16 +311,16 @@ extern Cvar *g_forceRespawn;
 extern Cvar *g_fallDamage;
 #endif
 extern Cvar *g_selfDamage;
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_selfKnockback;
 #endif
 extern Cvar *g_showAttackerStats;
-#if G_DEATHMATCH
+#if G_GAMEPLAY
 extern Cvar *g_spawnFarthest;
 #endif
 extern Cvar *g_spectatorChat;
 extern Cvar *g_timeLimit;
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *g_weaponRespawnTime;
 extern Cvar *g_weaponStay;
 #endif

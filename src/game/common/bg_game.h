@@ -70,8 +70,8 @@
  * pickups and `g_weaponStay`, weapon selection and its binds, the view weapon, `hand` and
  * `autoSwitch`, and the bots' choice of weapon.
  */
-#ifndef G_ARSENAL
-#define G_ARSENAL 1
+#ifndef G_WEAPONS
+#define G_WEAPONS 1
 #endif
 
 /**
@@ -91,11 +91,11 @@
 #endif
 
 /**
- * @brief Match rules of the deathmatch kind: `g_gameplay`, the frag limit, spawn selection and
+ * @brief The gameplay modes, `g_gameplay`, and their match rules: the frag limit, spawn selection and
  * protection, self knockback, the death camera, gibs, and the Play and Teams menus.
  */
-#ifndef G_DEATHMATCH
-#define G_DEATHMATCH 1
+#ifndef G_GAMEPLAY
+#define G_GAMEPLAY 1
 #endif
 
 /**
@@ -111,14 +111,6 @@
  */
 #ifndef G_TEAM_COLORS
 #define G_TEAM_COLORS 1
-#endif
-
-/**
- * @brief A bot whose roster entry names no shirt, pants or helmet color takes a random one, rather
- * than its skin's own.
- */
-#ifndef G_AI_RANDOM_TINTS
-#define G_AI_RANDOM_TINTS 1
 #endif
 
 /** @} */

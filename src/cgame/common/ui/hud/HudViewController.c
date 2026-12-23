@@ -392,7 +392,7 @@ static void reload(HudViewController *self) {
  * and ping that a material edit can change, and the spectator view, which reads "Editing".
  */
 static bool isEditorView(const View *view) {
-#if G_ARSENAL
+#if G_WEAPONS
   return $((Object *) view, isKindOfClass, _CrosshairView())
     || $((Object *) view, isKindOfClass, _FpsView())
     || $((Object *) view, isKindOfClass, _PingView())

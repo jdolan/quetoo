@@ -399,7 +399,7 @@ static void Cg_AddEntity_Common(ClientEntity *ent) {
     // add a client entity, with an animated player model
     Cg_AddClientEntity(ent, &e);
 
-#if G_ARSENAL
+#if G_WEAPONS
     // add our view weapon, if it's our view entity and we're in first-person
     if (ent == Cg_Self() && Cg_ViewIsSelf()) {
       Cg_AddWeapon(ent, &e);

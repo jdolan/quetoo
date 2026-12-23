@@ -227,14 +227,10 @@ static _Bool G_Ai_NameInUse(const GameClient *cl, const char *name) {
 
 /**
  * @return The shirt, pants or helmet color of a bot whose roster entry names none: a random one, as
- * six hex digits, or "default", its skin's own, where the module's bots take no random one.
+ * six hex digits.
  */
 static const char *G_Ai_UnnamedTint(void) {
-#if G_AI_RANDOM_TINTS
   return va("%02x%02x%02x", RandomRangeu(0, 256), RandomRangeu(0, 256), RandomRangeu(0, 256));
-#else
-  return "default";
-#endif
 }
 
 /**

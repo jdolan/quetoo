@@ -94,7 +94,7 @@ static void updateBindings(View *self, ident data) {
     $(this->icon, setImage, (Image *) Cg_HudImage(cameras[camera].icon));
     $(this->name, setText, cameras[camera].name);
 
-#if G_ARSENAL
+#if G_WEAPONS
     this->time = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
 #else
     this->time = cgi.client->unclampedTime + 750; // what cg_selectWeaponInterval defaulted to

@@ -46,7 +46,7 @@ Cvar *cg_drawBlendLiquid;
 Cvar *cg_drawBlendPickup;
 Cvar *cg_drawBlendPowerup;
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
 Cvar *cg_drawCrosshair;
 Cvar *cg_drawCrosshairAlpha;
 Cvar *cg_drawCrosshairColor;
@@ -67,7 +67,7 @@ Cvar *cg_drawPing;
 Cvar *cg_drawPingWarn;
 Cvar *cg_drawTargetName;
 Cvar *cg_drawTime;
-#if G_ARSENAL
+#if G_WEAPONS
 Cvar *cg_drawWeapon;
 Cvar *cg_drawWeaponAlpha;
 Cvar *cg_drawWeaponBob;
@@ -100,11 +100,11 @@ Cvar *cg_thirdPersonZ;
 Cvar *cg_thirdPersonPitch;
 Cvar *cg_thirdPersonYaw;
 
-#if G_ARSENAL
+#if G_WEAPONS
 Cvar *cg_autoSwitch;
 #endif
 Cvar *cg_color;
-#if G_ARSENAL
+#if G_WEAPONS
 Cvar *cg_hand;
 #endif
 Cvar *cg_helmet;
@@ -209,7 +209,7 @@ static void Cg_Init(void) {
   cg_drawBlendPickup = cgi.AddCvar("cg_drawBlendPickup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when picking up items.");
   cg_drawBlendPowerup = cgi.AddCvar("cg_drawBlendPowerup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when holding a powerup.");
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
   cg_drawCrosshair = cgi.AddCvar("cg_drawCrosshair", "1", CVAR_ARCHIVE, "Which crosshair image to use, 0 disables (Default is 1)");
   cg_drawCrosshairAlpha = cgi.AddCvar("cg_drawCrosshairAlpha", "1.0", CVAR_ARCHIVE, "Opacity of the crosshair");
   cg_drawCrosshairColor = cgi.AddCvar("cg_drawCrosshairColor", "default", CVAR_ARCHIVE, "Specifies your crosshair color, in the hex format \"rrggbb\". \"default\" uses white.");
@@ -230,7 +230,7 @@ static void Cg_Init(void) {
   cg_drawPingWarn = cgi.AddCvar("cg_drawPingWarn", "200", CVAR_ARCHIVE, "The round trip time, in milliseconds, above which the ping is drawn as lagging");
   cg_drawTargetName = cgi.AddCvar("cg_drawTargetName", "1", CVAR_ARCHIVE, "Draw the target's name");
   cg_drawTime = cgi.AddCvar("cg_drawTime", "1", CVAR_ARCHIVE, "Draw the level time on the HUD (0 off, 1 counting down to the time limit, 2 counting up)");
-#if G_ARSENAL
+#if G_WEAPONS
   cg_drawWeapon = cgi.AddCvar("cg_drawWeapon", "1", CVAR_ARCHIVE, "Toggle drawing of the weapon model.");
   cg_drawWeaponAlpha = cgi.AddCvar("cg_drawWeaponAlpha", "1", CVAR_ARCHIVE, "The alpha transparency for drawing the weapon model.");
   cg_drawWeaponBob = cgi.AddCvar("cg_drawWeaponBob", "1", CVAR_ARCHIVE, "Scales the weapon model's sway with the player's velocity (0 to 2).");
@@ -268,11 +268,11 @@ static void Cg_Init(void) {
   cg_thirdPersonPitch = cgi.AddCvar("cg_thirdPersonPitch", "0", CVAR_ARCHIVE, "The pitch offset for third person perspective.");
   cg_thirdPersonYaw = cgi.AddCvar("cg_thirdPersonYaw", "0", CVAR_ARCHIVE, "The yaw offset for third person perspective.");
 
-#if G_ARSENAL
+#if G_WEAPONS
   cg_autoSwitch = cgi.AddCvar("autoSwitch", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The weapon auto-switch mode. 0 disables, 1 switches from Blaster only, 2 always switches, 3 switches to new weapons.");
 #endif
   cg_color = cgi.AddCvar("color", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies the effect color for your own weapon trails.");
-#if G_ARSENAL
+#if G_WEAPONS
   cg_hand = cgi.AddCvar("hand", "1", CVAR_ARCHIVE | CVAR_USER_INFO, "Controls weapon handedness (center: 0, right: 1, left: 2).");
 #endif
   cg_helmet = cgi.AddCvar("helmet", "default", CVAR_USER_INFO | CVAR_ARCHIVE, "Specifies your helmet color, in the hex format \"rrggbb\". \"default\" uses the skin or team's defaults.");
@@ -292,7 +292,7 @@ static void Cg_Init(void) {
 
   cgi.AddCmd("wave", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("kill", NULL, CMD_CGAME, NULL);
-#if G_ARSENAL
+#if G_WEAPONS
   cgi.AddCmd("use", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("drop", NULL, CMD_CGAME, NULL);
 #endif
@@ -304,13 +304,13 @@ static void Cg_Init(void) {
 #endif
   cgi.AddCmd("god", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("noClip", NULL, CMD_CGAME, NULL);
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   cgi.AddCmd("teamName", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("teamSkin", NULL, CMD_CGAME, NULL);
 #endif
   cgi.AddCmd("spectate", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("join", NULL, CMD_CGAME, NULL);
-#if G_DEATHMATCH
+#if G_GAMEPLAY
   cgi.AddCmd("ready", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("unready", NULL, CMD_CGAME, NULL);
 #endif

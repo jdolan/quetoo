@@ -21,7 +21,7 @@
 
 #include "g_local.h"
 
-#if G_ARSENAL
+#if G_WEAPONS
 /**
  * @return The client number for a projectile's `s.client`: its emitter's if the emitter is a
  * client, else `MAX_CLIENTS`, so that the client game can tell whose projectile it sees.

@@ -182,7 +182,7 @@ void G_target_string(GameEntity *ent) {
   // the rest is handled by G_UseTargets
 }
 
-#if G_ARSENAL
+#if G_WEAPONS
 #define BALLISTICS_START_ON 0x1
 #define BALLISTICS_TOGGLE   0x2
 

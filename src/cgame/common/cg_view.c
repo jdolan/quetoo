@@ -343,7 +343,7 @@ static void Cg_PrintControls(const PlayerState *ps) {
 #endif
   cgi.Print("  Watch/free:    %s\n", Cg_KeyBind("+attack"));
 
-#if G_ARSENAL
+#if G_WEAPONS
   if (!demo) {
     cgi.Print("  Change target: %s / %s\n",
               Cg_KeyBind("cg_weaponPrevious"), Cg_KeyBind("cg_weaponNext"));

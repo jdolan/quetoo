@@ -112,7 +112,7 @@ void G_AutoSwitchWeapon(GameClient *cl, const GameItem *weapon, bool hadWeapon) 
  */
 bool G_PickupWeapon(GameClient *cl, GameEntity *ent) {
 
-#if G_ARSENAL
+#if G_WEAPONS
   if (g_weaponStay->integer && ent->team == NULL && cl->inventory[ent->item->def.tag]) {
     return false;
   }
@@ -138,7 +138,7 @@ bool G_PickupWeapon(GameClient *cl, GameEntity *ent) {
   if (!(ent->spawnFlags & SF_ITEM_DROPPED)) {
 
     // if weapons stay is disabled, or this is a team weapon, setup respawn
-#if G_ARSENAL
+#if G_WEAPONS
     if (!g_weaponStay->integer || ent->team) {
       G_SetItemRespawn(ent, SECONDS_TO_MILLIS(g_weaponRespawnTime->value));
     }
@@ -487,7 +487,7 @@ void G_ClientWeaponThink(GameClient *cl) {
   }
 }
 
-#if G_ARSENAL
+#if G_WEAPONS
 /**
  * @brief Broadcasts a muzzle flash event for the entity's current weapon.
  */
@@ -522,7 +522,7 @@ void G_WorldMuzzleFlash(const Vec3 org, const Vec3 dir, GameMuzzleFlash flash, u
   gi.Multicast(org, MULTICAST_PHS);
 }
 
-#if G_ARSENAL
+#if G_WEAPONS
 /**
  * @brief Fires a blaster bolt from the client's weapon.
  */

@@ -322,7 +322,7 @@ void Cg_LoadMedia(void) {
 
   cgi.LoadingProgress(-1, "hud");
 
-#if G_ARSENAL
+#if G_WEAPONS
   cg_drawCrosshair->modified = true;
   cg_drawCrosshairColor->modified = true;
 #endif

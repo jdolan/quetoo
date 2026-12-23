@@ -78,7 +78,7 @@ extern Cvar *cg_drawBlendLiquid;
 extern Cvar *cg_drawBlendPickup;
 extern Cvar *cg_drawBlendPowerup;
 #endif
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *cg_drawCrosshair;
 extern Cvar *cg_drawCrosshairAlpha;
 extern Cvar *cg_drawCrosshairColor;
@@ -100,7 +100,7 @@ extern Cvar *cg_drawPingWarn;
 extern Cvar *cg_hud;
 extern Cvar *cg_drawTargetName;
 extern Cvar *cg_drawTime;
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *cg_drawWeapon;
 extern Cvar *cg_drawWeaponAlpha;
 extern Cvar *cg_drawWeaponBob;
@@ -132,11 +132,11 @@ extern Cvar *cg_thirdPersonZ;
 extern Cvar *cg_thirdPersonPitch;
 extern Cvar *cg_thirdPersonYaw;
 
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *cg_autoSwitch;
 #endif
 extern Cvar *cg_color;
-#if G_ARSENAL
+#if G_WEAPONS
 extern Cvar *cg_hand;
 #endif
 extern Cvar *cg_helmet;
