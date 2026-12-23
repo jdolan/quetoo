@@ -563,6 +563,7 @@ static void Cg_UpdateThirdPerson_Common(const PlayerState *ps) {
 
 CGameUpdateThirdPersonHook Cg_UpdateThirdPerson = Cg_UpdateThirdPerson_Common;
 
+#if G_WALKING
 /**
  * @brief Periodically calculates the player's horizontal speed, and interpolates it
  * over a small interval to smooth out rapid changes in velocity.
@@ -599,19 +600,22 @@ static float Cg_BobSpeedModulus(const PlayerState *ps) {
 
   return 0.66f + speed;
 }
+#endif
 
 /**
  * @brief Calculate the view bob. This is done using a running time counter and a
  * simple sin function. The player's speed, as well as whether or not they
- * are on the ground, determine the bob frequency and amplitude.
+ * are on the ground, determine the bob frequency and amplitude. A module without
+ * `G_WALKING` has no gait to bob to, and its view holds steady.
  */
 static void Cg_UpdateBob_Common(const PlayerState *ps) {
-  static uint32_t time;
-  static float bob;
 
   cgameView.bob = 0.f;
 
 #if G_WALKING
+  static uint32_t time;
+  static float bob;
+
   if (cg_bob->modified) {
     cgi.SetCvarValue(cg_bob->name, Clampf(cg_bob->value, 0.f, 2.f));
     cg_bob->modified = false;
@@ -620,7 +624,6 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
   if (!cg_bob->value) {
     return;
   }
-#endif
 
   if (cgi.client->thirdPerson) {
     return;
@@ -655,13 +658,12 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
   time = cgi.client->unclampedTime;
 
   cgameView.bob = sinf(0.0066f * bob) * mod * mod;
-#if G_WALKING
   cgameView.bob *= cg_bob->value; // scale via cvar too
-#endif
 
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin, -cgameView.bob, cgi.view->forward);
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin,  cgameView.bob, cgi.view->right);
   cgi.view->origin = Vec3_Fmaf(cgi.view->origin,  cgameView.bob, cgi.view->up);
+#endif
 }
 
 CGameUpdateBobHook Cg_UpdateBob = Cg_UpdateBob_Common;
