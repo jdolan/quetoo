@@ -22,8 +22,8 @@ sections of `src/game/aces/README.md`: "Map authoring", the time-of-day and weat
   - Roads, rivers and villages are in the terrain map, which `terrainfu` makes; `sceneryfu` stands buildings along
     its roads, and `standinfu` stands each in a brush of its shape. All are in `src/tools/`, with their own tests: `cd src/tools; .venv/bin/python3 -m unittest`.
   - The build is aces-data's `src/aces/maps/Makefile`. The map compiler is quemap.
-- **The front.** It is a line of points that `scripts/aces/cappy_front.sh` paints into the terrain
-  and the chart (`target/aces/charts/<map>/chart.jpg`).
+- **The front.** It is painted in the map's `.xcf`, its layer `front`, and the build paints it into the ground, the
+  masks and the chart (`target/aces/charts/<map>/chart.jpg`).
 - **Seasons.** Season textures are named `<name>-<season>`, and summer's is the plain `<name>`.
   Winter lays snow, autumn turns the broadleaves, and so on (README, "Time of day").
 - **The ground's sharpness.** Dense trees make the ground read sharp; bigger ground textures did
