@@ -40,7 +40,7 @@ Image *Cg_LoadImageScaled(const char *name, float scale) {
   void *svg;
   const int64_t length = cgi.LoadFile(path, &svg);
   if (length > 0) {
-    const float density = SDL_GetWindowPixelDensity(cgi.context->window) * scale;
+    const float density = MVC_PixelDensity(cgi.context->window) * scale;
 
     Image *image = $$(Image, imageWithSVG, svg, (size_t) length, density);
     cgi.FreeFile(svg);
