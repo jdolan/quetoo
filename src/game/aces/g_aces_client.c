@@ -333,9 +333,9 @@ void G_ClientRequestTeam_Aces(GameClient *cl) {
  * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
  * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
  * death, no frags and no score lost, and no wreck left. They leave their team as any spectator
- * does, and choose one again to fly.
+ * does, and choose one again to fly. A bot that has landed runs it too.
  */
-static void G_FinishFlight(GameClient *cl) {
+void G_FinishFlight(GameClient *cl) {
 
   if (gameLevel.intermission.time || !cl->entity) {
     return;

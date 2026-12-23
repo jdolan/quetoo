@@ -879,6 +879,12 @@ bool G_Flight_Claim(GameClient *cl, int32_t client);
 bool G_Flight_Release(GameClient *cl);
 
 /**
+ * @brief A pilot whose aircraft sits on the ground, at rest, ends their flight, as `finishFlight` does: they
+ * become a spectator, with no death, no frags lost and no wreck left. A bot that has landed runs it, then joins again.
+ */
+void G_FinishFlight(GameClient *cl);
+
+/**
  * @brief Moves a spawn to where a seat's last pilot flew, if the client's is a seat that is taken over.
  * @return True if the client spawns in the air, in a plane taken over.
  */

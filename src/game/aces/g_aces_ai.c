@@ -59,7 +59,7 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_GLIDE .085f
 #define G_AI_FLARE_HEIGHT 8.f
 #define G_AI_TOUCHDOWN .7f
-#define G_AI_REST_MILLIS 3000
+#define G_AI_REST_MILLIS 2000
 
 #define G_AI_LAND_JOIN 1
 #define G_AI_LAND_FINAL 2
@@ -3083,6 +3083,22 @@ static bool G_Ai_Land(const GameClient *cl, GameAiPilot *p, const PMoveAircraft 
       } else if (gameLevel.time - p->restSince > G_AI_REST_MILLIS && p->landing != G_AI_LAND_STOPPED) {
         p->landing = G_AI_LAND_STOPPED;
         G_Ai_Profile_Event(cl->ps.client, "LAND", "event=stopped along=%d", (int32_t) along);
+
+        // at rest, it finishes its flight as a human pilot does, which clears its aircraft from the runway, and
+        // joins again, its name and its score kept, to spawn at a field in a fresh aircraft, and fly
+        G_FinishFlight((GameClient *) cl);
+        if (cl->persistent.spectator) {
+          GameClient *pilot = (GameClient *) cl;
+          if (gameLevel.teams) {
+            G_AddClientToTeam(pilot, (G_RequestedTeam(pilot) ?: G_SmallestTeam())->name);
+          }
+          pilot->persistent.spectator = false;
+          G_ClientRespawn(pilot, false);
+
+          *p = (GameAiPilot) { 0 };
+          p->direction = G_Ai_Forward(cl);
+          return true;
+        }
       }
     } else {
       p->restSince = 0;
