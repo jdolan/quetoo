@@ -3153,7 +3153,7 @@ START_TEST(landing_scores_where_it_ends)
 
     GameClient *cl = &clients[0];
     cl->persistent.score = 0;
-    cl->persistent.captures = 0;
+    cl->persistent.captured = 0;
     gameAircraft[0].sortieStart = 1000;
 
     cl->entity->s.origin = MakeVec3(-4000.f, 0.f, 0.f);
@@ -3182,7 +3182,7 @@ START_TEST(landing_scores_where_it_ends)
       ck_assert(G_ScoreLanding(cl));
     }
     ck_assert_int_eq(cl->persistent.score, 4);
-    ck_assert_int_eq(cl->persistent.captures, 2);
+    ck_assert_int_eq(cl->persistent.captured, 2);
 
     // beyond the chart, nothing is known
     cl->entity->s.origin = MakeVec3(9000.f, 0.f, 0.f);

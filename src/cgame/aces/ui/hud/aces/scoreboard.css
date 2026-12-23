@@ -119,7 +119,7 @@ ScoreboardView .cell.time {
   width: 88;
 }
 
-ScoreboardView .cell.captures,
+ScoreboardView .cell.captured,
 ScoreboardView .cell.objectives {
   width: 80;
 }

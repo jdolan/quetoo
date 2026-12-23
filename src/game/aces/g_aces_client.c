@@ -52,7 +52,7 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
   s->assists = (uint16_t) Mini(cl->persistent.assists, UINT16_MAX);
   s->flightTime = (uint16_t) Mini(cl->persistent.flightTime / 60000, UINT16_MAX);
   s->objectives = (uint16_t) Mini(cl->persistent.objectives, UINT16_MAX);
-  s->captures = (uint16_t) Mini(cl->persistent.captures, UINT16_MAX);
+  s->captured = (uint16_t) Mini(cl->persistent.captured, UINT16_MAX);
 }
 
 /**
@@ -76,7 +76,7 @@ void G_ClientDidResetStats_Aces(GameClient *cl) {
   cl->persistent.assists = 0;
   cl->persistent.flightTime = 0;
   cl->persistent.objectives = 0;
-  cl->persistent.captures = 0;
+  cl->persistent.captured = 0;
 }
 
 /**
@@ -442,7 +442,7 @@ bool G_ScoreLanding(GameClient *cl) {
     G_ScorePoints(cl, 1);
     gi.BroadcastPrint(PRINT_HIGH, "%s landed behind their own lines\n", cl->persistent.netName);
   } else {
-    cl->persistent.captures++;
+    cl->persistent.captured++;
     gi.BroadcastPrint(PRINT_HIGH, "%s was taken prisoner\n", cl->persistent.netName);
   }
 

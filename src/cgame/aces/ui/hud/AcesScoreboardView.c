@@ -38,7 +38,7 @@ static const struct {
   { "Kills", "kills" },
   { "Assists", "assists" },
   { "Deaths", "deaths" },
-  { "Captured", "captures" },
+  { "Captured", "captured" },
   { "Time", "time" },
 };
 
@@ -99,16 +99,16 @@ static void addScore(StackView *column, const GameScore *score) {
 
   free(stripped);
 
-  char points[16], objectives[16], kills[16], assists[16], deaths[16], captures[16], time[16];
+  char points[16], objectives[16], kills[16], assists[16], deaths[16], captured[16], time[16];
   snprintf(points, sizeof(points), "%d", score->score);
   snprintf(objectives, sizeof(objectives), "%d", score->objectives);
   snprintf(kills, sizeof(kills), "%d", score->frags);
   snprintf(assists, sizeof(assists), "%d", score->assists);
   snprintf(deaths, sizeof(deaths), "%d", score->deaths);
-  snprintf(captures, sizeof(captures), "%d", score->captures);
+  snprintf(captured, sizeof(captured), "%d", score->captured);
   snprintf(time, sizeof(time), "%d h %02d m", score->flightTime / 60, score->flightTime % 60);
 
-  const char *values[] = { name, points, objectives, kills, assists, deaths, captures, time };
+  const char *values[] = { name, points, objectives, kills, assists, deaths, captured, time };
 
   const char *classes[2];
   size_t numClasses = 0;
