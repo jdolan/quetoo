@@ -2805,6 +2805,72 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   return true;
 }
 
+/**
+ * @brief Breaks a crew of a scripted flight away from an attacker, which it has no guns to fight: the nearest
+ * armed enemy that it sees within the range, and that is closing on it, turns it away to its side, and down, as
+ * an observer does, for a few seconds, after which it flies its route again. A heavy aircraft does not: it
+ * is too slow to escape, and its gunners defend it, and its wingmen fly on its route.
+ * @return True if the pilot breaks away, and has its direction and throttle.
+ */
+static bool G_Ai_Evade(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 velocity = cl->ps.pmState.velocity;
+
+  const GameClient *threat = NULL;
+  float nearest = doctrine.selfDefence + 300.f;
+
+  G_ForEachClient(other, {
+    if (other == cl || G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || G_Ai_Aircraft(other)->numGuns == 0) {
+      continue;
+    }
+
+    const Vec3 toward = Vec3_Subtract(origin, other->entity->s.origin);
+    const float distance = Vec3_Length(toward);
+    if (distance >= nearest || !G_Ai_Sees(cl, other)) {
+      continue;
+    }
+
+    // it is closing on it, or on its tail, if its nose is toward it
+    const Vec3 nose = G_Ai_Forward(other);
+    if (Vec3_Dot(nose, Vec3_Scale(toward, 1.f / Maxf(distance, 1.f))) > .5f) {
+      nearest = distance;
+      threat = other;
+    }
+  });
+
+  if (threat) {
+    if (p->evadeUntil < gameLevel.time) {
+      G_Ai_Profile_Event(cl->ps.client, "EVADE", "event=begin other=%d range=%d", threat->ps.client, (int32_t) nearest);
+    }
+    p->evadeUntil = gameLevel.time + 3000;
+  } else if (p->evadeUntil < gameLevel.time) {
+    return false;
+  }
+
+  const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
+  Vec3 course = track;
+  if (threat) {
+
+    // to the side that it is already turning to, or its right, across the line of the attack
+    const Vec3 away = Vec3_Normalize(MakeVec3(origin.x - threat->entity->s.origin.x, origin.y - threat->entity->s.origin.y, 0.f));
+    const Vec3 side = Vec3_Cross(away, Vec3_Up());
+    course = Vec3_Normalize(Vec3_Add(away, Vec3_Scale(side, Vec3_Dot(side, track) >= 0.f ? 1.f : -1.f)));
+  }
+
+  if (Vec3_Length(track) > 0.f && Vec3_Length(course) > 0.f) {
+    course = Pm_LimitTurn(track, course, doctrine.evadeTurn);
+  }
+
+  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, doctrine.climbThrottle, gameAircraft[cl->ps.client].power);
+
+  p->direction = G_Ai_Climb(cl, p, course, Maxf(ground + doctrine.deck, origin.z - doctrine.deck), climbSpeed, rate);
+  p->throttle = doctrine.climbThrottle;
+  p->fire = false;
+  return true;
+}
+
 static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 
 /**
@@ -3368,6 +3434,13 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   // a pilot that is badly hurt gives up its work, and goes home, whatever its objective
   if (!G_Ai_IsObserver(cl) && G_Ai_BreakOff(cl, p, a, ground, cruise)) {
+    return;
+  }
+
+  // a crew of a scripted flight that has no guns to fight an attacker with breaks away from it, and then flies on
+  const GameInfoFlight *routed = G_Flight(cl);
+  if (routed && !routed->free && !p->target && !G_Ai_IsHeavy(cl) && (G_Ai_IsObserver(cl) || a->numGuns == 0) &&
+      G_Ai_Evade(cl, p, a, ground)) {
     return;
   }
 
