@@ -81,6 +81,7 @@ what they cannot find there.
 - `skyfu.py`: Skybox cubemap packer
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
+- `check_published_maps.py`: Check that the engine loads the maps that players download, before a release
 
 ## brushfu
 

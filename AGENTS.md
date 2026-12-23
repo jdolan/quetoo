@@ -195,6 +195,11 @@ Changing these breaks something this repository cannot see.
   loading, the progress bar and menu sounds are in this repo. HUD and UI icons under `pics/` are in
   the sibling `quetoo-data` repo, under `target/default/` as the shared base every game module falls
   back to.
+- **`BSP_VERSION` is a contract with the maps that players download.** An engine loads one version
+  alone, and lists no map of another. Raise it, and every map in `quetoo-data` and `aces-data` MUST be
+  baked again and published before the engine is merged to `main`, whose snapshot goes to players at
+  once. `src/tools/check_published_maps.py` reads the published maps' versions, and CI runs it before a
+  snapshot or a release goes out.
 - **Protocol versions.** `PROTOCOL_MAJOR` is the engine wire format, `PROTOCOL_MINOR` is game-module
   behaviour. `GAME_API_VERSION` and `CGAME_API_VERSION` gate module loading and are a source-level
   contract for out-of-tree mods.
