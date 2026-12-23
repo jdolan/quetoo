@@ -21,7 +21,6 @@
 
 #include "g_local.h"
 
-#if G_WEAPONS
 Cvar *g_balanceBfgDamage;
 static Cvar *g_balanceBfgKnockback;
 static Cvar *g_balanceBfgPrefire;
@@ -3603,4 +3602,3 @@ void G_InitBallistics(void) {
   g_balanceSuperShotgunSpreadY = gi.AddCvar("g_balanceSuperShotgunSpreadY", "500", 0, NULL);
   g_playerProjectile = gi.AddCvar("g_playerProjectile", "1", CVAR_SERVER_INFO, "Scales player velocity to projectiles.");
 }
-#endif

@@ -21,7 +21,6 @@
 
 #include "cg_local.h"
 
-#if G_WEAPONS
 Cvar *cg_selectWeaponAlpha;
 Cvar *cg_selectWeaponDelay;
 Cvar *cg_selectWeaponFade;
@@ -466,4 +465,3 @@ void Cg_InitWeapon(void) {
   cg_drawWeaponZ = cgi.AddCvar("cg_drawWeaponZ", "0", CVAR_ARCHIVE, "The z offset for drawing the weapon model.");
   cg_hand = cgi.AddCvar("hand", "1", CVAR_ARCHIVE | CVAR_USER_INFO, "Controls weapon handedness (center: 0, right: 1, left: 2).");
 }
-#endif
