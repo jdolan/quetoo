@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 29 flyable aircraft, 18 Entente and 11 Central Powers:
+There are currently 32 flyable aircraft, 18 Entente and 14 Central Powers:
 
 ### Entente
 
