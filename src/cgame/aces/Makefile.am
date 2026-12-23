@@ -159,7 +159,6 @@ cgame_la_SOURCES = \
 	cg_module.c \
 	cg_parts.c \
 	cg_muzzle_flash.c \
-	cg_nav.c \
 	cg_portal.c \
 	cg_practice.c \
 	cg_predict.c \
@@ -182,16 +181,12 @@ cgame_la_SOURCES = \
 	ui/ImageQueue.c \
 	ui/MapshotThumbnailView.c \
 	ui/controls/CommunicationCaptureViewController.c \
-	ui/controls/ControlsViewController.c \
 	ui/controls/FlightControlsViewController.c \
 	ui/controls/FlightControlsViewController.h \
-	ui/controls/CrosshairHudViewController.c \
-	ui/controls/CrosshairPreviewView.c \
 	ui/controls/HeadTrackingAxisView.c \
 	ui/controls/HeadTrackingViewController.c \
 	ui/controls/JoystickAxisView.c \
 	ui/controls/JoystickViewController.c \
-	ui/controls/MovementCombatViewController.c \
 	ui/editor/EditorViewController.c \
 	ui/editor/EntityView.c \
 	ui/editor/EntityViewController.c \
@@ -213,30 +208,23 @@ cgame_la_SOURCES = \
 	ui/hud/ConsoleText.c \
 	ui/hud/ChaseView.c \
 	ui/hud/CounterView.c \
-	ui/hud/CrosshairView.c \
 	ui/hud/DemoControlsView.c \
 	ui/hud/DiagnosticsView.c \
 	ui/hud/FpsView.c \
 	ui/hud/HudViewController.c \
 	ui/hud/IntermissionView.c \
-	ui/hud/ItemTimerView.c \
 	ui/hud/NotifyView.c \
 	ui/hud/OverlayText.c \
-	ui/hud/PickupView.c \
 	ui/hud/PingView.c \
-	ui/hud/PowerupView.c \
 	ui/hud/RespawnTimerView.c \
 	ui/hud/ScoreView.c \
 	ui/hud/ScoreboardView.c \
 	ui/hud/SpectatorView.c \
-	ui/hud/StatView.c \
 	ui/hud/TargetNameView.c \
-	ui/hud/TeamBannerView.c \
 	ui/hud/TeamScoreView.c \
 	ui/hud/TimeView.c \
 	ui/hud/VoiceView.c \
 	ui/hud/VoteView.c \
-	ui/hud/WeaponBarView.c \
 	ui/hud/AcesScoreboardView.c \
 	ui/hud/AcesScoreboardView.h \
 	ui/hud/AcesTargetNameView.c \
@@ -291,12 +279,10 @@ cgame_la_SOURCES = \
 	ui/play/AcesPilotViewController.h \
 	ui/play/AiCollectionItemView.c \
 	ui/play/AiCollectionView.c \
-	ui/play/CreateServerViewController.c \
 	ui/play/JoinServerViewController.c \
 	ui/play/MapList.c \
 	ui/play/MapListCollectionItemView.c \
 	ui/play/MapListCollectionView.c \
-	ui/play/PlayViewController.c \
 	ui/play/PlayerModelView.c \
 	ui/play/PlayerSetupViewController.c \
 	ui/play/PracticeViewController.c \
@@ -305,15 +291,12 @@ cgame_la_SOURCES = \
 	ui/settings/AcesSettingsViewController.c \
 	ui/settings/AcesSettingsViewController.h \
 	ui/settings/SettingsViewController.c \
-	ui/teams/TeamPlayerView.c \
-	ui/teams/TeamView.c \
 	ui/respawn/AircraftModelView.c \
 	ui/respawn/AircraftModelView.h \
 	ui/respawn/AircraftViewerViewController.c \
 	ui/respawn/AircraftViewerViewController.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
-	ui/teams/TeamsViewController.c \
 	ui/vote/VoteViewController.c
 
 cgame_la_LDFLAGS = \

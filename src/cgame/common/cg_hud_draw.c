@@ -25,10 +25,12 @@ Cvar *cg_chatLines;
 Cvar *cg_chatTime;
 Cvar *cg_notifyLines;
 Cvar *cg_notifyTime;
+#if !defined(G_ACES)
 Cvar *cg_selectWeaponAlpha;
 Cvar *cg_selectWeaponDelay;
 Cvar *cg_selectWeaponFade;
 Cvar *cg_selectWeaponInterval;
+#endif
 
 CGameHudState cgameHudState;
 
@@ -62,6 +64,7 @@ void Cg_ParseCenterPrint(void) {
   cgameState.centerPrint.time = cgi.client->unclampedTime + 3000;
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Scrolls the weapon selection bar forward or backward by one weapon slot.
  */
@@ -161,6 +164,7 @@ static void Cg_ValidateSelectedWeapon(const PlayerState *ps) {
   // should never happen
   cgameHudState.weapon.bit = WEAPON_SELECT_OFF;
 }
+#endif
 
 /**
  * @brief Issues a use command for the pending selected weapon if the selection timer has expired.
@@ -176,8 +180,10 @@ bool Cg_AttemptSelectWeapon(const PlayerState *ps) {
       const char *classname = gameItemDefs[cgameWeapons[cgameHudState.weapon.bit].tag].classname;
       cgi.Cbuf(va("use %s\n", classname));
 
+#if !defined(G_ACES)
       cgameHudState.weapon.time = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
       cgameHudState.weapon.barTime = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
+#endif
 
       return true;
     }
@@ -208,6 +214,7 @@ void Cg_TrackWeapon(const PlayerState *ps) {
   cgameHudState.weapon.current = active;
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Advances the weapon selection state for the frame.
  * @param ps The player state.
@@ -288,6 +295,7 @@ bool Cg_UpdateSelectWeapon(const PlayerState *ps, float *alpha) {
 
   return true;
 }
+#endif
 
 /**
  * @brief Opens the chat input, for the team when asked; the ChatView takes it from there.
@@ -313,6 +321,7 @@ static void Cg_MessageMode2_f(void) {
   Cg_MessageMode(true);
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Console command handler to select the previous weapon in the weapon bar.
  */
@@ -349,16 +358,19 @@ static void Cg_Weapon_Last_f(void) {
 
   cgi.Cbuf(va("use %s\n", gameItemDefs[tag].classname));
 }
+#endif
 
 /**
  * @brief Registers HUD console commands and initializes HUD-related console variables.
  */
 void Cg_InitHud(void) {
+#if !defined(G_ACES)
   cgi.AddCmd("cg_weaponNext", Cg_Weapon_Next_f, CMD_CGAME,
          "Open the weapon bar to the next weapon. In chasecam, switches to next target.");
   cgi.AddCmd("cg_weaponPrevious", Cg_Weapon_Prev_f, CMD_CGAME,
          "Open the weapon bar to the previous weapon. In chasecam, switches to previous target.");
   cgi.AddCmd("cg_weaponLast", Cg_Weapon_Last_f, CMD_CGAME, "Switch back to the previously held weapon.");
+#endif
   cgi.AddCmd("cg_messageMode", Cg_MessageMode_f, CMD_CGAME, "Open the chat input");
   cgi.AddCmd("cg_messageMode2", Cg_MessageMode2_f, CMD_CGAME, "Open the team chat input");
 
@@ -367,6 +379,7 @@ void Cg_InitHud(void) {
   cg_notifyLines = cgi.AddCvar("cg_notifyLines", "3", CVAR_ARCHIVE, "How many console lines to show on the HUD, 0 disables");
   cg_notifyTime = cgi.AddCvar("cg_notifyTime", "3.0", CVAR_ARCHIVE, "How long, in seconds, console lines stay on the HUD");
 
+#if !defined(G_ACES)
   cg_selectWeaponAlpha = cgi.AddCvar("cg_selectWeaponAlpha", "0.5", CVAR_ARCHIVE,
                      "The opacity of unselected weapons in the weapon bar.");
   cg_selectWeaponDelay = cgi.AddCvar("cg_selectWeaponDelay", "250", CVAR_ARCHIVE,
@@ -375,6 +388,7 @@ void Cg_InitHud(void) {
                      "The amount of time, in milliseconds, for the weapon bar to fade in or out.");
   cg_selectWeaponInterval = cgi.AddCvar("cg_selectWeaponInterval", "750", CVAR_ARCHIVE,
                       "The amount of time, in milliseconds, to show the weapon bar after changing weapons.");
+#endif
 }
 
 /**

@@ -509,9 +509,15 @@ void Cg_Practice_Start(const CGamePracticeEntry *entry, const char *gameplay) {
     return;
   }
 
+#if !defined(G_ACES)
   static const char *levelCvars[] = {
     "g_fragLimit", "g_timeLimit", "g_captureLimit", "g_numTeams", "g_gravity", "g_gameplay"
   };
+#else
+  static const char *levelCvars[] = {
+    "g_timeLimit", "g_captureLimit", "g_numTeams"
+  };
+#endif
 
   for (size_t i = 0; i < lengthof(levelCvars); i++) {
     cgi.SetCvarString(levelCvars[i], "default");

@@ -93,6 +93,7 @@ static void Cg_EntityEffects_Common(ClientEntity *ent, RenderEntity *e) {
 
   e->effects = ent->current.effects;
 
+#if !defined(G_ACES)
   if (e->effects & EF_ROTATE) {
     const float rotate = cgi.client->unclampedTime * .333f;
     e->angles.y = cg_entityRotate->value * rotate / M_PI;
@@ -103,6 +104,7 @@ static void Cg_EntityEffects_Common(ClientEntity *ent, RenderEntity *e) {
     const float bob = sinf(cgi.client->unclampedTime * 0.005f + ent->current.number);
     e->origin.z += cg_entityBob->value * bob;
   }
+#endif
 
   if (e->effects & EF_INACTIVE) {
     Cg_InactiveEffect(ent, e->origin);

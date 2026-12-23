@@ -94,7 +94,11 @@ static void updateBindings(View *self, ident data) {
     $(this->icon, setImage, (Image *) Cg_HudImage(cameras[camera].icon));
     $(this->name, setText, cameras[camera].name);
 
+#if !defined(G_ACES)
     this->time = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
+#else
+    this->time = cgi.client->unclampedTime + 750; // what cg_selectWeaponInterval defaulted to
+#endif
   }
 
   const bool visible = cgi.client->unclampedTime < this->time;

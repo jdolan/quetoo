@@ -32,7 +32,9 @@ CGameButtons cgameButtons;
 #define CG_FOLLOW_NEAR 40.f
 #define CG_FOLLOW_FAR 800.f
 
+#if !defined(G_ACES)
 static Cvar *cg_run;
+#endif
 
 typedef struct {
   Vec3 prev, next, kick;
@@ -354,6 +356,7 @@ static void Cg_EncodeButtons_Common(PMoveCmd *cmd) {
     cmd->buttons |= BUTTON_HOOK;
   }
 
+#if !defined(G_ACES)
   if (cg_run->value) {
     if (cgameButtons.speed.state & BUTTON_STATE_HELD) {
       cmd->buttons |= BUTTON_WALK;
@@ -363,6 +366,7 @@ static void Cg_EncodeButtons_Common(PMoveCmd *cmd) {
       cmd->buttons |= BUTTON_WALK;
     }
   }
+#endif
 }
 
 CGameEncodeButtonsHook Cg_EncodeButtons = Cg_EncodeButtons_Common;
@@ -460,6 +464,7 @@ void Cg_ClearInput(void) {
   memset(&cgameButtons, 0, sizeof(cgameButtons));
 }
 
+#if !defined(G_ACES)
 static void Cg_Speed_down_f(void) {
   cgi.KeyDown(&cgameButtons.speed);
 }
@@ -467,6 +472,7 @@ static void Cg_Speed_down_f(void) {
 static void Cg_Speed_up_f(void) {
   cgi.KeyUp(&cgameButtons.speed);
 }
+#endif
 
 static void Cg_Attack_down_f(void) {
   cgi.KeyDown(&cgameButtons.attack);
@@ -475,6 +481,7 @@ static void Cg_Attack_down_f(void) {
 static void Cg_Attack_up_f(void) {
   cgi.KeyUp(&cgameButtons.attack);
 }
+#if !defined(G_ACES)
 
 static void Cg_Hook_down_f(void) {
   cgi.KeyDown(&cgameButtons.hook);
@@ -483,6 +490,7 @@ static void Cg_Hook_down_f(void) {
 static void Cg_Hook_up_f(void) {
   cgi.KeyUp(&cgameButtons.hook);
 }
+#endif
 
 static void Cg_Score_down_f(void) {
   cgi.KeyDown(&cgameButtons.score);
@@ -638,7 +646,9 @@ static void Cg_BindKeys_Common(void) {
     { "left", "+left" },
     { "right", "+right" },
     { "home", "centerView" },
+#if !defined(G_ACES)
     { "left shift", "+speed" },
+#endif
 #if !defined(G_ACES)
     { "e", "use" },
 #endif
@@ -650,7 +660,9 @@ static void Cg_BindKeys_Common(void) {
     { "y", "cg_messageMode2" },
 
     { "mouse 1", "+attack" },
+#if !defined(G_ACES)
     { "mouse 2", "+hook" },
+#endif
     { "mouse 3", "+moveUp" },
 #if !defined(G_ACES)
     { "mouse wheel up", "cg_weaponPrevious" },
@@ -671,7 +683,9 @@ static void Cg_BindKeys_Common(void) {
 
     // a gamepad's sticks move and look by the client's default axis bindings
     { "pad righttrigger", "+attack" },
+#if !defined(G_ACES)
     { "pad lefttrigger", "+hook" },
+#endif
     { "pad a", "+moveUp" },
     { "pad b", "+moveDown" },
 #if !defined(G_ACES)
@@ -742,14 +756,18 @@ bool Cg_ExportAnalogAxisIsLever(int32_t analog) {
  */
 void Cg_InitInput(void) {
 
+#if !defined(G_ACES)
   cg_run = cgi.AddCvar("cg_run", "1", CVAR_ARCHIVE, NULL);
 
   cgi.AddCmd("+speed", Cg_Speed_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-speed", Cg_Speed_up_f, CMD_CGAME, NULL);
+#endif
   cgi.AddCmd("+attack", Cg_Attack_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-attack", Cg_Attack_up_f, CMD_CGAME, NULL);
+#if !defined(G_ACES)
   cgi.AddCmd("+hook", Cg_Hook_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-hook", Cg_Hook_up_f, CMD_CGAME, NULL);
+#endif
   cgi.AddCmd("+score", Cg_Score_down_f, CMD_CGAME, NULL);
   cgi.AddCmd("-score", Cg_Score_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+voice", Cg_Voice_down_f, CMD_CGAME, "Transmit voice chat while held; use a separate Shift modifier for your team.");

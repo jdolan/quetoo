@@ -21,6 +21,7 @@
 
 #include "cg_local.h"
 
+#if !defined(G_ACES)
 /**
  * @brief Adds weapon bob due to running, walking, crouching, etc.
  */
@@ -213,3 +214,4 @@ void Cg_AddWeapon(ClientEntity *ent, RenderEntity *self) {
     ci->weaponMuzzle = weaponOrigin;
   }
 }
+#endif
