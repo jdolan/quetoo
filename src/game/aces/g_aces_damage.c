@@ -358,6 +358,15 @@ static void G_CollisionImpulse(GameClient *a, GameClient *b, const Vec3 normal, 
 }
 
 /**
+ * @return What the aircraft loses, as `PMoveCollisionLoss`, met in its part by the other's at the speed:
+ * nothing, if it is a god's, which a collision harms no more than a bullet does. Only the ground spares no
+ * god (`G_ClientDidMove_Aces`).
+ */
+static int32_t G_CollisionLosses(const GameClient *cl, PMoveCollisionPart part, PMoveCollisionPart other, float speed) {
+  return (cl->entity->flags & FL_GOD_MODE) ? 0 : Pm_CollisionLosses(part, other, speed);
+}
+
+/**
  * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other.
  * The harm credits the other with its death, however it comes: a killed pilot's a moment later, a
  * broken up aircraft's pilot's as it strikes the ground, and a deadstick landing's, if it fails.
@@ -371,7 +380,7 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
   GameClient *cl = b->cl;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
 
-  // a collision spares no god, as a crash does not, and so its harm counts
+  // a god loses nothing (G_CollisionLosses), so this aircraft is no god's, and its harm counts
   G_AircraftHarm(cl, other, G_COLLISION_HARM, false);
 
   int32_t structures = 0;
@@ -409,16 +418,21 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 /**
  * @brief Two aircraft meet, in the parts that the contacts tell, at the speed they close at, and each
  * pays for it as `Pm_CollisionLosses` tells: destroyed, they tangle, with a burst of flame where they
- * met, and fall together; otherwise each flies on, broken up or not, with debris where it was struck.
+ * met, and fall together; otherwise each flies on, broken up or not, with debris where it was struck. A
+ * god's aircraft loses nothing, and tears free of one it would have tangled with.
  */
 static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxes *b, const GameContact *ca,
                               const GameContact *cb, const Vec3 normal) {
 
   const float speed = Vec3_Distance(a->cl->entity->velocity, b->cl->entity->velocity);
 
-  const int32_t lossA = Pm_CollisionLosses(ca->part, cb->part, speed);
-  const int32_t lossB = Pm_CollisionLosses(cb->part, ca->part, speed);
-  const PMoveCollisionContact contact = Pm_CollisionContact(ca->part, cb->part, speed);
+  const int32_t lossA = G_CollisionLosses(a->cl, ca->part, cb->part, speed);
+  const int32_t lossB = G_CollisionLosses(b->cl, cb->part, ca->part, speed);
+
+  PMoveCollisionContact contact = Pm_CollisionContact(ca->part, cb->part, speed);
+  if (contact == PM_CONTACT_TANGLE && ((a->cl->entity->flags | b->cl->entity->flags) & FL_GOD_MODE)) {
+    contact = PM_CONTACT_TEAR;
+  }
 
   char namesA[64], namesB[64];
   G_CollisionLossNames(ca, lossA, namesA, sizeof(namesA));
@@ -603,7 +617,7 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
   }
 
   const float speed = Vec3_Length(a->cl->ps.pmState.velocity);
-  const int32_t losses = Pm_CollisionLosses(c.part, PM_PART_FUSELAGE, speed);
+  const int32_t losses = G_CollisionLosses(a->cl, c.part, PM_PART_FUSELAGE, speed);
 
   G_Debug("%s, struck in its %s, flew into a balloon at %.1f m/s, and loses %d\n",
           a->cl->persistent.netName, G_ContactName(&c), speed, losses);
