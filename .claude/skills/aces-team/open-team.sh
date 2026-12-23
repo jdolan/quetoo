@@ -6,7 +6,7 @@
 # name out of the tab. Each agent reads its handoff note when it is first spoken to; the
 # coordinating session starts it with a message, by name.
 #
-# Usage: open-team.sh [--restart] [aircraft] [maps] [scenarios]    (all three by default)
+# Usage: open-team.sh [--restart] [aircraft] [flight] [maps] [scenarios]    (all four by default)
 #
 # A bucket whose session is running is skipped, unless --restart, which ends that session and
 # closes its tab first. Tabs need Terminal to be allowed to control the computer (System Settings >
@@ -24,15 +24,16 @@ fi
 
 buckets=("$@")
 if [ ${#buckets[@]} -eq 0 ]; then
-	buckets=(aircraft maps scenarios)
+	buckets=(aircraft flight maps scenarios)
 fi
 
 for bucket in "${buckets[@]}"; do
 	case "$bucket" in
 		aircraft) name=Aircraft ;;
+		flight) name=Flight ;;
 		maps) name=Maps ;;
 		scenarios) name=Scenarios ;;
-		*) echo "Unknown bucket: $bucket (aircraft, maps or scenarios)" >&2; exit 1 ;;
+		*) echo "Unknown bucket: $bucket (aircraft, flight, maps or scenarios)" >&2; exit 1 ;;
 	esac
 
 	pid=$(pgrep -f "claude --agent aces-$bucket( |$)" | head -1)
