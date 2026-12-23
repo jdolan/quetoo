@@ -71,6 +71,14 @@
 #define DEFAULT_AI_NAME_PREFIX "^0[^1BOT^0] ^7"
 #endif
 
+/**
+ * @brief The image that the HUD's blend flashes over the view as the player takes damage, or `NULL`
+ * for none.
+ */
+#ifndef DEFAULT_DAMAGE_BLEND
+#define DEFAULT_DAMAGE_BLEND "pics/damage"
+#endif
+
 /** @} */
 
 /**

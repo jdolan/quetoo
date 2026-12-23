@@ -69,6 +69,11 @@
 #define DEFAULT_AI_NAME_PREFIX "^0[^1AI^0] ^7"
 
 /**
+ * @brief The HUD flashes nothing for a wound: its GogglesView keeps the wounds.
+ */
+#define DEFAULT_DAMAGE_BLEND NULL
+
+/**
  * @name Features that Aces lacks
  * @brief An aircraft carries no hand-held weapon, finds no item in the world, does not walk, plays
  * no gameplay mode of Quetoo's and has no navigation graph to run its bots over. A team is a roundel
