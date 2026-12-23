@@ -1238,7 +1238,6 @@ float Pm_SlipstreamSpeed(const PMoveAircraft *aircraft, float rpm, float speed);
  */
 PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, uint32_t now);
 
-
 /**
  * @brief A wake at a time, at one point along its path, as it lies now.
  */
@@ -1283,7 +1282,7 @@ void Pm_SetWindOwner(int32_t owner);
 
 /**
  * @return How much of a wake's strength is left of its age, in seconds: all of it at its start, and none at the end
- * of its life, to which it falls smoothly.
+ * of its life, to which it falls smoothly, on top of what its widening takes.
  */
 float Pm_WakeFade(float age);
 

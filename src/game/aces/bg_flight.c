@@ -945,11 +945,10 @@ void Pm_SetWindOwner(int32_t owner) {
 }
 
 /**
- * @brief The time, in seconds, in which the slipstream's speed falls by a factor of e as it mixes into the air
- * about it, and the growth of its width, as a fraction of its disc's radius, each second.
+ * @brief How much a free jet widens for each metre that it blows, about a tenth: the slipstream is one, which keeps its
+ * speed for some diameters and slows only as it widens, by its momentum, which it keeps.
  */
-#define PM_WAKE_TAU 1.5f
-#define PM_WAKE_SPREAD 1.f
+#define PM_WAKE_JET .1f
 
 /**
  * @brief How fast, in metres per second, the air of a wake sinks at its peak, as the air does that an aircraft has
@@ -988,7 +987,19 @@ float Pm_WakeFade(float age) {
     return 0.f;
   }
 
-  return expf(-age / PM_WAKE_TAU) * left * left;
+  return left * left;
+}
+
+/**
+ * @brief The jet that a wake's slipstream has become at the age in seconds: how wide, in metres, and how far aft
+ * of where it was laid down it has blown. It widens by `PM_WAKE_JET` of the distance that it blows, at the speed that
+ * its momentum leaves it, the speed at its start times its radius over the radius it has: so the radius is the root of
+ * its start's, squared, and twice the jet's rate, its speed and its radius, over the age.
+ */
+static void Pm_WakeJet(const PMoveWake *w, float age, float *radius, float *blown) {
+
+  *radius = sqrtf(w->radius * w->radius + 2.f * PM_WAKE_JET * w->speed * w->radius * age);
+  *blown = (*radius - w->radius) / PM_WAKE_JET;
 }
 
 /**
@@ -1000,8 +1011,10 @@ PMoveWakePoint Pm_WakeAtPiece(const PMoveWake *w, float fraction, uint32_t time)
   const float span = (float) (int32_t) (w->t1 - w->t0) * .001f;
   const float age = Maxf(0.f, seconds - fraction * span);
 
-  // the air thrown aft carries on aft as it slows, and drifts with the wind
-  const float carry = w->speed * PM_WAKE_TAU * (1.f - expf(-age / PM_WAKE_TAU));
+  // the air thrown aft carries on aft as it widens and slows, and drifts with the wind
+  float radius, carry;
+  Pm_WakeJet(w, age, &radius, &carry);
+
   const float yaw = Radians(wind.angle);
   const Vec3 drift = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
 
@@ -1009,7 +1022,6 @@ PMoveWakePoint Pm_WakeAtPiece(const PMoveWake *w, float fraction, uint32_t time)
   origin = Vec3_Fmaf(origin, -carry, w->axis);
   origin = Vec3_Fmaf(origin, wind.speed * age, drift);
 
-  const float radius = w->radius * (1.f + PM_WAKE_SPREAD * age);
   const float fade = Pm_WakeFade(age);
 
   return (PMoveWakePoint) {
@@ -1017,7 +1029,7 @@ PMoveWakePoint Pm_WakeAtPiece(const PMoveWake *w, float fraction, uint32_t time)
     .axis = w->axis,
     .radius = radius,
 
-    // what the slipstream's momentum keeps, as it spreads over a wider disc
+    // what the slipstream's momentum leaves it, as it spreads over a wider disc
     .speed = w->speed * (w->radius / radius) * fade,
     .swirl = w->swirl * (w->radius * w->radius / (radius * radius)) * fade,
     .sink = PM_WAKE_SINK * fade,
@@ -1117,8 +1129,10 @@ Vec3 Pm_WakeAt(const Vec3 point) {
     }
 
     // out of reach: its path, as far aft as it ever carries, and its widest
-    const float reach = Vec3_Distance(w->start, w->end) * .5f + w->speed * PM_WAKE_TAU + PM_WAKE_REACH * w->radius * (1.f + PM_WAKE_SPREAD * PM_WAKE_LIFE * .001f)
-        + wind.speed * PM_WAKE_LIFE * .001f;
+    float widest, farthest;
+    Pm_WakeJet(w, PM_WAKE_LIFE * .001f, &widest, &farthest);
+
+    const float reach = Vec3_Distance(w->start, w->end) * .5f + farthest + PM_WAKE_REACH * widest + wind.speed * PM_WAKE_LIFE * .001f;
     if (Vec3_Distance(Vec3_Mix(w->start, w->end, .5f), point) > reach) {
       continue;
     }

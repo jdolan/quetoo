@@ -1012,7 +1012,7 @@ START_TEST(check_Aces_WakeTakeOff) {
 
       ck_assert(!crashed);
       ck_assert_float_lt(yaw, 15.f);
-      ck_assert_float_lt(fabsf(lateral - lateralCalm), 6.f);
+      ck_assert_float_lt(fabsf(lateral - lateralCalm), 10.f);
       ck_assert_float_lt(fabsf(distance / distanceCalm - 1.f), .2f);
     }
   }

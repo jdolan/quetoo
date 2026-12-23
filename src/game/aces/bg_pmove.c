@@ -269,6 +269,7 @@ static bool rolledOn;
  */
 #define PM_BUFFET 1.2f
 #define PM_BUFFET_WAVELENGTH 9.f
+
 /**
  * @brief The roll rate, in radians per second, for each metre per second by which the air under one wingtip
  * rises faster than under the other, over each metre of the span between them.

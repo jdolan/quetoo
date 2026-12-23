@@ -1049,6 +1049,7 @@ void Cg_Module_Init(void) {
   cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
   cgi.AddCvar("bombLoad", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bomb load to spawn with, which you choose on the spawn menu: 0 for none, or the number of one of the aircraft's loads, counting from 1, each whole and then halved. The server gives you the first for one the aircraft has not.");
 
+  cgi.AddCmd("wakes", Cg_Wakes_f, CMD_CGAME, "Reports the propeller wakes that are held, and the nearest to the view.");
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft as the world lights it, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");

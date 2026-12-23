@@ -849,6 +849,11 @@ void Cg_UpdateWakes(void);
 int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *wakes, int32_t max);
 
 /**
+ * @brief The `wakes` command: reports the wakes that are held, and the nearest to the view.
+ */
+void Cg_Wakes_f(void);
+
+/**
  * @return The velocity, in metres per second, of the air that wakes blow at the point, without the level's wind.
  */
 Vec3 Cg_WakeAt(const Vec3 point);

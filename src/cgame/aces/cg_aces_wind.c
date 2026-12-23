@@ -850,3 +850,29 @@ Vec3 Cg_WakeAt(const Vec3 point) {
   Cg_UpdateWakes();
   return Pm_WakeAt(point);
 }
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_Wakes_f(void) {
+
+  Cg_UpdateWakes();
+
+  int32_t heads = 0;
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    for (int32_t p = 0; p < MAX_AIRCRAFT_PROPELLERS; p++) {
+      heads += headTimes[i][p] && cgi.client->time - headTimes[i][p] < 200;
+    }
+  }
+
+  cgi.Print("wakes: %d told of, %d heads, %d in the air at %u ms\n", numClosedWakes, heads, numWakes, cgi.client->time);
+
+  CGameWake near[4];
+  const int32_t count = Cg_NearestWakes(cgi.view->origin, 400.f, near, lengthof(near));
+  for (int32_t i = 0; i < count; i++) {
+    const CGameWake *w = &near[i];
+    cgi.Print("  of client %d: from (%.0f %.0f %.0f) to (%.0f %.0f %.0f), %.1f m/s to %.1f m/s, %.1f m to %.1f m wide\n",
+              w->owner, w->start.x, w->start.y, w->start.z, w->end.x, w->end.y, w->end.z,
+              w->startSpeed, w->endSpeed, w->startRadius, w->endRadius);
+  }
+}
