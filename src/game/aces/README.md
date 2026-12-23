@@ -992,7 +992,7 @@ A map's files are kept by kind, each kind in a directory of the map's name, as `
 A `misc_vegetation` that names no `mask` grows in its level's `charts/<map>/terrain`, and a `misc_grass` in its
 `charts/<map>/grass`, tinted by its `textures/<map>/ground`, so that a scenario names neither. The `.map` is in the
 pk3, and not beside it, for a terrain's brushes make a large one: Vosges's is 127 MB, over the 100 MB that GitHub
-takes, and compresses to 9 MB.
+takes, and compresses to 13 MB.
 
 A scenario lays its fields out where it likes, but the heightmap offers it flats: patches painted level, a field's
 size or more, behind each side's lines and clear of woods, roads, rivers and villages, easing back into the land.
