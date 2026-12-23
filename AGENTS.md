@@ -260,7 +260,14 @@ bundle and the game it starts in, `PRODUCT_GAME`.
   capability from the product table, never the product's name. `PRODUCT_QUETOO_DATA`, for example,
   is 1 when the product installs quetoo-data. The table spells each capability as 0 or 1, so a plain
   `if (!PRODUCT_QUETOO_DATA)` compiles in every product, where an `#if` would hide one product's
-  code from the other's build. A game's rules still go through hooks or `G_ACES`.
+  code from the other's build.
+- Common code MUST NOT test which game module it is built for: no `defined(G_ACES)` under
+  `src/game/common` or `src/cgame/common`. A module's own rules go through a hook; through an
+  `#ifndef` default in common code that the module overrides in its `g_types.h`, as
+  `GAME_MENU_MUSIC` is; or through an opt-in feature macro named for the feature, which the modules
+  that have it define, as `G_HOOK`, `G_TECH` and `G_CTF` are. An opt-in macro read in a file that
+  never includes the header defining it reads as undefined without a word, and the feature silently
+  leaves every module.
 - The tree builds only in its source directory, not in a separate build directory. Build a second
   product in a second worktree, as CI does.
 
