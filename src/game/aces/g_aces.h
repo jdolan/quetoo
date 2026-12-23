@@ -172,9 +172,13 @@ typedef struct {
   uint32_t killTime;
 
   /**
-   * @brief The pilot's time aloft, in milliseconds, as this sortie began.
+   * @brief The pilot's time aloft, in milliseconds, and their score, as this sortie began, from which what
+   * the sortie itself did is told.
    */
-  uint32_t sortieStart;
+  struct {
+    uint32_t flightTime;
+    int32_t score, objectives, kills, assists;
+  } sortie;
 
   /**
    * @brief The points of damage each other client has done it since it spawned, by their
@@ -942,9 +946,9 @@ void G_FinishFlight(GameClient *cl);
  * an open field of their team's, or of no team's, 2 points; on their own team's ground, 1; on the
  * enemy's, or in no man's land, they are taken prisoner. A level with no teams, or ground that
  * charts/<map>/teams.dat does not cover, scores nothing.
- * @return True if it scored or captured them, and told everyone.
+ * @return Where they ended it: `FLIGHT_FINISHED` if it counts for nothing, and else everyone is told.
  */
-bool G_ScoreLanding(GameClient *cl);
+GameFlightEnd G_ScoreLanding(GameClient *cl);
 
 /**
  * @brief Moves a spawn to where a seat's last pilot flew, if the client's is a seat that is taken over.

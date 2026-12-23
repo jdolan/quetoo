@@ -1227,6 +1227,22 @@ typedef struct RespawnViewController RespawnViewController;
 RespawnViewController *Cg_Respawn(void);
 
 /**
+ * @brief What the flight that the pilot has finished did, as the server tells it.
+ */
+typedef struct {
+  GameFlightEnd end;
+  char aerodrome[MAX_QPATH];
+  char aircraft[MAX_QPATH];
+  uint32_t time;
+  int32_t points, objectives, kills, assists;
+} CGameDebrief;
+
+/**
+ * @brief Leaves the debrief for the respawn menu.
+ */
+void Cg_EndDebrief(void);
+
+/**
  * @brief The main menu's Finish Flight, or Fly: flying, asks the game to end the flight; not, flies
  * where, and in what, the respawn menu has chosen.
  */

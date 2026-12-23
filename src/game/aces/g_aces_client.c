@@ -434,38 +434,51 @@ static int32_t G_GroundTeam(const Vec3 origin) {
 }
 
 /**
- * @see g_aces.h
+ * @return The aerodrome, open and of the pilot's team or of none, whose field they are on, or NULL.
  */
-bool G_ScoreLanding(GameClient *cl) {
-
-  const GameTeam *team = cl->persistent.team;
-  const uint32_t start = gameAircraft[cl->ps.client].sortieStart;
-
-  if (!gameLevel.teams || !team || cl->persistent.flightTime < start + G_SORTIE_TIME) {
-    return false;
-  }
+static const GameAerodrome *G_HomeField(const GameClient *cl) {
 
   const Vec3 origin = cl->entity->s.origin;
 
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     const GameAerodrome *a = &gameAerodromes[i];
 
-    if (a->air || G_Aerodrome_IsClosed(a) || (a->team && a->team != team)) {
+    if (a->air || G_Aerodrome_IsClosed(a) || (a->team && a->team != cl->persistent.team)) {
       continue;
     }
 
     const Box3 field = a->entity->absBounds;
     if (origin.x >= field.mins.x && origin.x <= field.maxs.x && origin.y >= field.mins.y && origin.y <= field.maxs.y) {
-      G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=2 captured=0");
-      G_ScorePoints(cl, 2);
-      gi.BroadcastPrint(PRINT_HIGH, "%s came home to %s\n", cl->persistent.netName, a->name);
-      return true;
+      return a;
     }
   }
 
-  const int32_t ground = G_GroundTeam(origin);
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameFlightEnd G_ScoreLanding(GameClient *cl) {
+
+  const GameTeam *team = cl->persistent.team;
+  const uint32_t start = gameAircraft[cl->ps.client].sortie.flightTime;
+
+  if (!gameLevel.teams || !team || cl->persistent.flightTime < start + G_SORTIE_TIME) {
+    return FLIGHT_FINISHED;
+  }
+
+  const GameAerodrome *home = G_HomeField(cl);
+  if (home) {
+    G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=2 captured=0");
+    G_ScorePoints(cl, 2);
+    gi.BroadcastPrint(PRINT_HIGH, "%s came home to %s\n", cl->persistent.netName, home->name);
+    return FLIGHT_HOME;
+  }
+
+  const int32_t ground = G_GroundTeam(cl->entity->s.origin);
   if (ground < 0) {
-    return false;
+    return FLIGHT_FINISHED;
   }
 
   G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=%d captured=%d", ground == team->id + 1, ground != team->id + 1);
@@ -473,12 +486,39 @@ bool G_ScoreLanding(GameClient *cl) {
   if (ground == team->id + 1) {
     G_ScorePoints(cl, 1);
     gi.BroadcastPrint(PRINT_HIGH, "%s landed behind their own lines\n", cl->persistent.netName);
-  } else {
-    cl->persistent.captured++;
-    gi.BroadcastPrint(PRINT_HIGH, "%s was taken prisoner\n", cl->persistent.netName);
+    return FLIGHT_BEHIND_LINES;
   }
 
-  return true;
+  cl->persistent.captured++;
+  gi.BroadcastPrint(PRINT_HIGH, "%s was taken prisoner\n", cl->persistent.netName);
+  return FLIGHT_CAPTURED;
+}
+
+/**
+ * @brief Sends the pilot what the flight that they have finished did, landing and all, and the scores as
+ * they now stand, which the client game shows them before they choose their next aircraft.
+ */
+static void G_Debrief(GameClient *cl, GameFlightEnd end) {
+
+  if (cl->ai) {
+    return;
+  }
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const GameAerodrome *home = end == FLIGHT_HOME ? G_HomeField(cl) : NULL;
+
+  gi.WriteByte(SV_CMD_DEBRIEF);
+  gi.WriteByte(end);
+  gi.WriteString(home ? home->name : "");
+  gi.WriteLong((int32_t) (cl->persistent.flightTime - s->sortie.flightTime));
+  gi.WriteShort(cl->persistent.score - s->sortie.score);
+  gi.WriteShort((int32_t) cl->persistent.objectives - s->sortie.objectives);
+  gi.WriteShort(cl->persistent.frags - s->sortie.kills);
+  gi.WriteShort((int32_t) cl->persistent.assists - s->sortie.assists);
+  gi.Unicast(cl, true);
+
+  // the menu may pause the game at once, so the scores must not be those of half a second ago
+  gameLevel.scoresTime = cl->scoresTime = 0;
 }
 
 /**
@@ -503,6 +543,7 @@ static void G_LeaveAircraft(GameClient *cl) {
 
   G_HidePilot(ent);
 
+  cl->ps.pmState.type = PM_DEAD;
   cl->respawnTime = gameLevel.time;
   cl->forceRespawnTime = 0;
   cl->latchedButtons = 0;
@@ -513,8 +554,8 @@ static void G_LeaveAircraft(GameClient *cl) {
 
 /**
  * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
- * ends their flight, scoring where they are (G_ScoreLanding), and returns to the respawn menu to choose
- * their next aircraft (G_LeaveAircraft). A bot that has landed runs it too.
+ * ends their flight, scoring where they are (G_ScoreLanding), is told what it did (G_Debrief), and returns
+ * to the respawn menu to choose their next aircraft (G_LeaveAircraft). A bot that has landed runs it too.
  */
 void G_FinishFlight(GameClient *cl) {
 
@@ -532,9 +573,12 @@ void G_FinishFlight(GameClient *cl) {
     return;
   }
 
-  if (!G_ScoreLanding(cl)) {
+  const GameFlightEnd end = G_ScoreLanding(cl);
+  if (end == FLIGHT_FINISHED) {
     gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
   }
+
+  G_Debrief(cl, end);
 
   G_LeaveAircraft(cl);
 }

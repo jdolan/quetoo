@@ -427,7 +427,8 @@ return, and the scoreboard counts it. A level with no teams, or ground that the 
 nothing for a landing. Bots land and are scored the same.
 
 A pilot who has finished a flight is not a spectator: they stay on their team, and on the scoreboard, in no
-aircraft until they choose their next.
+aircraft until they choose their next. First they see the flight's debrief: where it ended, how long it was,
+what it scored, and the scoreboard. A death has none.
 
 A level's `brief`, in its worldspawn or its scenario's, is a few lines of text that say what the level is for and how to win it: the respawn menu shows it beneath the title, so that a pilot knows the objectives. Break its lines with a newline between the quotes. The server sends it as `CS_BRIEF`.
 

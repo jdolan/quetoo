@@ -28,6 +28,11 @@ ScoreboardView > .board {
   spacing: 16;
 }
 
+/* in the debrief, it stands below what the flight did */
+#debrief ScoreboardView > .board {
+  padding-top: 380;
+}
+
 ScoreboardView .columns {
   alignment: center;
   autoresizing-mask: contain;
