@@ -2863,8 +2863,7 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
 
 /**
  * @brief Breaks a crew on a route away from an attacker, which it has no guns to fight: an armed enemy near it
- * that it sees, and whose nose is on it. It flies its route again a few seconds after. A heavy aircraft does
- * not: it is too slow to escape, and its gunners defend it, and its wingmen fly on its route.
+ * that it sees, and whose nose is on it. It flies its route again a few seconds after.
  * @return True if the pilot breaks away, and has its direction and throttle.
  */
 static bool G_Ai_Evade(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground) {
@@ -2888,6 +2887,22 @@ static bool G_Ai_Evade(const GameClient *cl, GameAiPilot *p, const PMoveAircraft
                 Maxf(ground + doctrine.deck, origin.z - doctrine.deck), ground, p->origin, threat);
   p->fire = false;
   return true;
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground) {
+
+  const GameInfoFlight *flight = G_Flight(cl);
+  const PMoveAircraft *a = G_Ai_Aircraft(cl);
+
+  // a bomber with its bombs aboard holds its course, which its gunners defend
+  if (!flight || flight->free || p->target || a->numGuns > 0 || cl->inventory[AMMO_BOMBS] > 0) {
+    return false;
+  }
+
+  return G_Ai_Evade(cl, p, a, ground);
 }
 
 static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
@@ -3451,9 +3466,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // a crew of a scripted flight that has no guns to fight an attacker with breaks away from it, and then flies on
-  const GameInfoFlight *routed = G_Flight(cl);
-  if (routed && !routed->free && !p->target && !G_Ai_IsCrewed(cl) && (G_Ai_IsObserver(cl) || a->numGuns == 0) &&
-      G_Ai_Evade(cl, p, a, ground)) {
+  if (G_Ai_UpdateEvade(cl, p, ground)) {
     return;
   }
 

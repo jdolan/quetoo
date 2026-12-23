@@ -1617,6 +1617,14 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p);
 
 /**
+ * @brief Breaks a crew of a scripted flight away from an attacker, which it has no guns to fight: a crew with
+ * no forward guns, and no bombs aboard that it flies to drop.
+ * @param ground The height of the ground beneath it.
+ * @return True if it breaks away, and has its direction and throttle, rather than flying its route.
+ */
+bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground);
+
+/**
  * @brief Keeps the bot's flight: the leader that it flies on, if any.
  */
 void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p);

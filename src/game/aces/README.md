@@ -470,6 +470,9 @@ them leads, and the rest fly on it in formation. The route's waypoints do what t
 waypoint is bombed by the leader, within its `radius`, and a `SPOT` waypoint is spotted, its `points` scoring when
 the flight is home. A flight circles a waypoint for its `wait`, then goes on.
 
+A crew with no forward guns breaks away from an armed enemy whose nose is on it, and then flies its
+route again; a bomber with its bombs aboard holds its course, which its gunners defend.
+
 A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
 is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in the same aircraft, as a player does, and

@@ -4751,6 +4751,54 @@ START_TEST(flight_reserves_its_crews_slots)
 END_TEST
 
 /**
+ * @brief A crew of a scripted flight with no forward guns breaks away from an enemy on its tail, and then
+ * flies its route again; a bomber with its bombs aboard holds its course.
+ */
+START_TEST(flight_crew_evades_an_attacker)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    ck_assert_int_eq(Pm_Aircraft(gotha)->numGuns, 0);
+
+    int32_t fighter = 0;
+    while (Pm_Aircraft(fighter)->numGuns == 0) {
+      fighter++;
+    }
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(0.f, 0.f, 1000.f));
+    static GameAi crewAi;
+    clients[0].ai = &crewAi;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    p->origin = MakeVec3(0.f, 5000.f, 0.f); // where its flight began, to its north
+    flight->crews[0] = &clients[0];
+    flight->state = G_FLIGHT_FLYING;
+
+    // the enemy is astern, its nose on it
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(-300.f, 0.f, 1000.f));
+    clients[1].ps.pmState.viewAngles = Vec3_Zero();
+
+    clients[0].inventory[AMMO_BOMBS] = 10;
+    ck_assert(!G_Ai_UpdateEvade(&clients[0], p, 0.f));
+
+    clients[0].inventory[AMMO_BOMBS] = 0;
+    ck_assert(G_Ai_UpdateEvade(&clients[0], p, 0.f));
+    ck_assert_float_gt(p->direction.y, .1f);
+
+    // the enemy gone, it breaks away a little longer, and then flies on
+    clients[1].entity->s.origin = MakeVec3(0.f, 8000.f, 1000.f);
+    gameLevel.time += 10000;
+    ck_assert(!G_Ai_UpdateEvade(&clients[0], p, 0.f));
+  }
+END_TEST
+
+/**
  * @brief A flight with no `target` flies free, as a sortie's do: it has no route, so it is not dropped for lacking
  * one; its crews have no leader to fly on or route to fly, and the flight does not go home when they are over their
  * field, as it takes off.
@@ -5762,6 +5810,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_without_a_target_flies_free);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_reserves_its_crews_slots);
+  tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
