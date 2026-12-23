@@ -162,6 +162,14 @@ particular "Layout and styling are CSS-driven".
 When a view does not appear where or at the size you expect, read the stylesheets before changing
 any code.
 
+### The compiled shaders are committed, one file a variant
+
+The game loads the `.spv` and `.metal` files beside each `.glsl`, and the build never makes them. After
+any change to a `.glsl`, or to one it includes, you MUST run
+`make -C src/client/renderer/shaders shaders`, which makes every variant (`_alpha_test`, `_instanced`,
+`_blend` and the rest), and commit all that changes. A variant left out goes on drawing with the old
+code, on the surfaces that use it alone.
+
 ### An outlet identifier is a contract
 
 `MakeOutlet("serverHostname", &this->hostnameLabel)` binds to the matching `"identifier"` in the

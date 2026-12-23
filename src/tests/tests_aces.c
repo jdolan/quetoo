@@ -60,17 +60,16 @@ void Test_Flood(float height) {
 }
 
 /**
- * @return The contents of the world at the point: water, below the water's surface.
+ * @see tests_aces.h
  */
-static int32_t Test_PointContents(const Vec3 point) {
+int32_t Test_PointContents(const Vec3 point) {
   return point.z < water ? CONTENTS_WATER : 0;
 }
 
 /**
- * @return The contents of the world that the box reaches: water, if it reaches below the water's
- * surface.
+ * @see tests_aces.h
  */
-static int32_t Test_BoxContents(const Box3 box) {
+int32_t Test_BoxContents(const Box3 box) {
   return box.mins.z < water ? CONTENTS_WATER : 0;
 }
 
@@ -126,6 +125,28 @@ void Test_Launch(Test_Flight *t, int32_t index, float speed, float pitch, float 
  */
 void Test_Step(Test_Flight *t) {
   Test_StepFor(t, TEST_MSEC);
+}
+
+/**
+ * @see tests_aces.h
+ */
+float Test_GearHeight(const PMoveAircraft *a, const Vec3 origin, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 contacts[] = {
+    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
+    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
+    a->skid,
+  };
+
+  float height = FLT_MAX;
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    height = Minf(height, origin.z + contacts[i].x * forward.z - contacts[i].y * right.z + contacts[i].z * up.z);
+  }
+
+  return height;
 }
 
 /**

@@ -22,11 +22,12 @@
 #pragma once
 
 #include "shared/shared.h"
+#include "collision/entity.h"
 
 /**
  * @file
  * @brief What aces's Create and Sortie tabs share, and what the Sortie tab does that needs no views: the time, the
- * season and the weather that a tab offers, and the rewriting of a map's `sortie.ent` for a flight. They are apart
+ * season and the weather that a tab offers, and the rewriting of a map's sortie template, which is a scenario, for a flight. They are apart
  * from the views so that a test may run them.
  */
 
@@ -76,7 +77,20 @@ extern const CGameRealismSetting cgameRealismSettings[];
 extern const size_t cgameNumRealismSettings;
 
 /**
- * @brief An aerodrome of a sortie's map: a field, or an air start, and the aircraft that it keeps.
+ * @brief The scenario that the Sortie tab starts from, `scenarios/<map>/<template>.ent`, which holds all that its map
+ * can have, and the scenario that it writes to play, which the menu lists for no map. The played one is a scenario of
+ * the map, as any other, and so cannot begin with the underscore that marks a part of one.
+ */
+#define CGAME_SCENARIO_TEMPLATE "sortie"
+#define CGAME_SCENARIO_PLAYED "sortie-tmp"
+
+/**
+ * @brief Reads an entity's key, as `Entity_Value` and `cgi.EntityValue` do.
+ */
+typedef const Entity *(*CGameEntityValueFunc)(const Entity *entity, const char *key);
+
+/**
+ * @brief An aerodrome of a scenario's map: a field, or an air start, and the aircraft that it keeps.
  */
 typedef struct {
 
@@ -99,31 +113,33 @@ typedef struct {
    * @brief The aircraft that it keeps, by name, and separated by spaces.
    */
   char aircraft[512];
-} CGameSortieAerodrome;
+} CGameScenarioAerodrome;
 
 /**
- * @brief Reads the aerodromes of a sortie's entities, in the order they are defined.
- * @param source The sortie's text, `scenarios/<map>/sortie.ent`.
+ * @brief Reads the aerodromes of a scenario's entities, in the order they are defined.
+ * @param entities The scenario's entities, a List of `Entity *`, as the template of `CGAME_SCENARIO_TEMPLATE` loads.
+ * @param value Reads an entity's key, as `Entity_Value` does, which this file, in a module, can not link.
  * @param aerodromes The aerodromes.
  * @param max The number that `aerodromes` holds.
  * @return The number of aerodromes read.
  */
-size_t Cg_SortieAerodromes(const char *source, CGameSortieAerodrome *aerodromes, size_t max);
+size_t Cg_ScenarioAerodromes(const List *entities, CGameEntityValueFunc value, CGameScenarioAerodrome *aerodromes,
+                           size_t max);
 
 /**
- * @brief A flight that the player asks of a sortie: `count` pilots of `aircraft` from the aerodrome named.
+ * @brief A flight that the player asks of a scenario: `count` pilots of `aircraft` from the aerodrome named.
  */
 typedef struct {
   const char *name;
   int32_t count;
   const char *aircraft;
   const char *aerodrome;
-} CGameSortieFlight;
+} CGameScenarioFlight;
 
-#define CGAME_SORTIE_MAX_FLIGHTS 8
+#define CGAME_SCENARIO_MAX_FLIGHTS 8
 
 /**
- * @brief What the player asks of a sortie.
+ * @brief What the player asks of a scenario.
  */
 typedef struct {
 
@@ -141,17 +157,18 @@ typedef struct {
   /**
    * @brief The flights to add, which fly free, and hunt as any bot does.
    */
-  CGameSortieFlight flights[CGAME_SORTIE_MAX_FLIGHTS];
+  CGameScenarioFlight flights[CGAME_SCENARIO_MAX_FLIGHTS];
   size_t numFlights;
-} CGameSortie;
+} CGameScenario;
 
 /**
- * @brief Rewrites a sortie's entities to honour what the player asks: the entities of a class the player does not
+ * @brief Rewrites a scenario's entities to honour what the player asks: the entities of a class the player does not
  * want are left out (the artillery with the targets it fires at), the world is set, and the flights are added. The
  * template's own flights are left out, but a flight that asks for a bomber of the template from its field flies that
  * raid's route, and any other flies free. Comments are not kept.
- * @param source The sortie's text.
- * @param sortie What the player asks.
+ * @param entities The scenario's entities, a List of `Entity *`.
+ * @param value Reads an entity's key, as `Entity_Value` does.
+ * @param scenario What the player asks.
  * @return The rewritten text, which the caller frees with `free`.
  */
-char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie);
+char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario);

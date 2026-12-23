@@ -255,13 +255,13 @@ void Cg_LoadCrew(void);
 /**
  * @brief Adds the aircraft's crew to the view, the pilot model at each of its seats, seated or standing
  * as the seat has them, at the aircraft entity's pose: in its first, from which it is flown, the pilot,
- * as their client info dresses them, unless it is the `cockpit` the view is seen from, or there is no
- * `pilot`; and in the rest its crew, as the default pilot. The pilot runs the sequences the server sends
- * for the entity, `ent`; the crew, and the pilot of a preview, which has no entity, run those the client
- * game chooses: at ease, at their guns, which shake them as they fire, and dead in a wreck.
+ * as their client info dresses them, unless it is the cockpit the view is seen from, which the aircraft's
+ * `EF_SELF` says; and in the rest its crew, as the default pilot. The pilot runs the sequences the server
+ * sends for the entity, `ent`; the crew, and the pilot of a preview, which has no entity and is the
+ * player as they dress themselves, run those the client game chooses: at ease, at their guns, which
+ * shake them as they fire, and dead in a wreck.
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit,
-                ClientEntity *ent);
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent);
 
 /**
  * @brief Notes that the entity's aircraft fired the gun at its mount, its bullet at `velocity`: its
@@ -834,7 +834,7 @@ void Cg_LoadOilSprites(RenderAtlas *atlas);
 /**
  * @brief Showers the goggles of a pilot whose rotary runs with its castor oil, as its total-loss
  * lubrication throws it out: a few faint droplets every few frames, the more the faster it turns, each
- * wiped away by the wind in a moment. Seen from the cockpit alone; a hurt engine's spatters are the
+ * wiped away by the wind in a moment. Seen from the cockpit alone; a damaged engine's spatters are the
  * `GogglesView`'s.
  */
 void Cg_AddOilShower(void);
@@ -961,7 +961,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
 void Cg_ScatteredFrom(const ClientEntity *ent, int32_t scattered);
 
 /*
- * The wind and the windsocks, cg_aces_scenery.c.
+ * The wind and the windsocks, cg_aces_wind.c.
  */
 
 /**

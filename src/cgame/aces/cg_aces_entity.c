@@ -367,12 +367,7 @@ Vec3 Cg_AircraftPoint(const ClientEntity *ent, const Vec3 point) {
     angles = Cg_OwnAttitude();
   }
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-
-  Vec3 p = Vec3_Fmaf(origin, point.x, forward);
-  p = Vec3_Fmaf(p, -point.y, right);
-  return Vec3_Fmaf(p, point.z, up);
+  return Pm_BodyPoint(origin, angles, point);
 }
 
 /**
@@ -1007,7 +1002,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
   // and the rest of its crew, whom they see from the cockpit too
-  Cg_AddCrew(cgi.view, index, &e, Cg_ClientInfo(ent), e.effects & EF_SELF, ent);
+  Cg_AddCrew(cgi.view, index, &e, ent);
 
   Cg_AddSurfaces(ent, index, &e, livery);
 

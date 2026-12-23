@@ -1403,7 +1403,7 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir);
  * @return The index of the nearest of the positions, which are in the aircraft's space, that the
  * mount's gun can bear on, beyond `PM_GUNNER_RANGE_MIN` and within `range` metres, or -1 if none.
  */
-int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
+int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range);
 
 /**
  * @brief How far a gunner's seat may be from the muzzle of the gun he works, in metres: each is within
@@ -1458,12 +1458,34 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
  * at the mount watches, within `PM_GUNNER_WATCH`, or -1: the nearest his gun bears on, or else the
  * nearest within `PM_GUNNER_GLANCE` of its arcs of bearing, at any elevation.
  */
-int32_t Pm_MountWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count);
+int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count);
 
 /**
  * @return The bearing, in degrees left of the nose, of the direction, in the aircraft's space.
  */
 float Pm_Bearing(const Vec3 dir);
+
+/**
+ * @return The elevation, in degrees above the horizon, of the direction, in the aircraft's space.
+ */
+float Pm_Elevation(const Vec3 dir);
+
+/**
+ * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
+ * attitude whose axes are given.
+ */
+Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @return The point in the world of a point in the space of an aircraft at the origin and angles.
+ */
+Vec3 Pm_BodyPoint(const Vec3 origin, const Vec3 angles, const Vec3 point);
+
+/**
+ * @return The direction, or the offset from its middle, in the world, in the space of an aircraft at the
+ * angles: forward in `x`, to the left in `y`, and up in `z`. It turns back what `Pm_BodyOffset` turns.
+ */
+Vec3 Pm_BodyDir(const Vec3 angles, const Vec3 dir);
 
 /**
  * @return The way, in degrees left of the nose, that the gunner at the mount faces to look along the
@@ -1480,7 +1502,7 @@ float Pm_GunnerTurn(float yaw, float face, float seconds);
 /**
  * @return True if the gunner who faces `yaw` faces `face` within `PM_GUNNER_FACING`, as he must to fire.
  */
-bool Pm_GunnerFacing(float yaw, float face);
+bool Pm_GunnerIsFacing(float yaw, float face);
 
 /**
  * @brief How far along a pilot's line of sight, in metres, the point is that their command's muzzle
@@ -1509,4 +1531,4 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);
  * @return The look that an aircraft carries, of `look` and the one it carries: `look`, once it is
  * `PM_LOOK_STEP` from `carried`, so that the rounding of a command's muzzle does not change it.
  */
-Vec3 Pm_LookCarried(const Vec3 carried, const Vec3 look);
+Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look);

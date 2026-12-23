@@ -360,7 +360,7 @@ START_TEST(check_Aces_GunnerLead) {
  * however near, not one beyond the range, and none if there is none. Beyond the nearest, he picks
  * the next when it is gone.
  */
-START_TEST(check_Aces_MountChoose) {
+START_TEST(check_Aces_GunnerChoose) {
 
   const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("gotha-g5"));
   ck_assert_int_eq(a->numMounts, 2);
@@ -379,22 +379,22 @@ START_TEST(check_Aces_MountChoose) {
 
   // the nearest he bears on is the second, though the third and fourth are nearer: the third is on
   // his nose, and the fourth is in his tail's shadow
-  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 5, PM_GUNNER_RANGE), 1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 1, positions, 5, PM_GUNNER_RANGE), 1);
 
   // with the second gone, the first, and beyond it only one out of range
   positions[1] = positions[0];
   positions[0] = positions[4];
-  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 5, PM_GUNNER_RANGE), 1);
-  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 1, PM_GUNNER_RANGE), -1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 1, positions, 5, PM_GUNNER_RANGE), 1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 1, positions, 1, PM_GUNNER_RANGE), -1);
 
   // the nose gunner has the third, which is nearly on his nose, and not those astern
-  ck_assert_int_eq(Pm_MountChoose(a, 0, positions, 5, PM_GUNNER_RANGE), 2);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 0, positions, 5, PM_GUNNER_RANGE), 2);
   positions[2] = Vec3_Fmaf(a->mounts[0].gun, 5.f, Test_MountDirection(0.f, 0.f));
-  ck_assert_int_eq(Pm_MountChoose(a, 0, positions, 5, PM_GUNNER_RANGE), -1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 0, positions, 5, PM_GUNNER_RANGE), -1);
 
   // and none, or a mount that does not exist, picks nothing
-  ck_assert_int_eq(Pm_MountChoose(a, 0, positions, 0, PM_GUNNER_RANGE), -1);
-  ck_assert_int_eq(Pm_MountChoose(a, 2, positions, 5, PM_GUNNER_RANGE), -1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 0, positions, 0, PM_GUNNER_RANGE), -1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 2, positions, 5, PM_GUNNER_RANGE), -1);
 
   // a better gunner reacts sooner and spreads his burst less
   ck_assert_float_lt(Pm_GunnerSpread(1.f), Pm_GunnerSpread(.5f));
@@ -442,16 +442,16 @@ START_TEST(check_Aces_GunnerWatch) {
   positions[2] = Vec3_Fmaf(rear->gun, 900.f, Test_MountDirection(bearing, elevation));
 
   // he watches the one his gun bears on, at 700 m, before the nearer one dead astern and below
-  ck_assert_int_eq(Pm_MountChoose(a, 1, positions, 3, PM_GUNNER_RANGE), -1);
-  ck_assert_int_eq(Pm_MountWatch(a, 1, positions, 3), 1);
+  ck_assert_int_eq(Pm_GunnerChoose(a, 1, positions, 3, PM_GUNNER_RANGE), -1);
+  ck_assert_int_eq(Pm_GunnerWatch(a, 1, positions, 3), 1);
 
   // without it, the one astern, which his gun does not bear on; and not one 900 m off
-  ck_assert_int_eq(Pm_MountWatch(a, 1, positions, 1), 0);
-  ck_assert_int_eq(Pm_MountWatch(a, 1, positions + 2, 1), -1);
+  ck_assert_int_eq(Pm_GunnerWatch(a, 1, positions, 1), 0);
+  ck_assert_int_eq(Pm_GunnerWatch(a, 1, positions + 2, 1), -1);
 
   // nor one dead ahead, far from his arcs
   const Vec3 ahead = Vec3_Fmaf(rear->gun, 300.f, Test_MountDirection(0.f, 0.f));
-  ck_assert_int_eq(Pm_MountWatch(a, 1, &ahead, 1), -1);
+  ck_assert_int_eq(Pm_GunnerWatch(a, 1, &ahead, 1), -1);
 
   // he turns the shorter way, across the tail, and does not pass what he turns to
   ck_assert_float_eq_tol(Pm_GunnerTurn(170.f, -170.f, .1f), -178.f, .01f);
@@ -460,9 +460,9 @@ START_TEST(check_Aces_GunnerWatch) {
   ck_assert_float_eq_tol(Pm_GunnerTurn(0.f, -90.f, .5f), -.5f * PM_GUNNER_TURN, .01f);
 
   // he faces what he turns to within a few degrees, either side of the tail too
-  ck_assert(Pm_GunnerFacing(179.f, -179.f));
-  ck_assert(Pm_GunnerFacing(0.f, PM_GUNNER_FACING));
-  ck_assert(!Pm_GunnerFacing(0.f, PM_GUNNER_FACING + 1.f));
+  ck_assert(Pm_GunnerIsFacing(179.f, -179.f));
+  ck_assert(Pm_GunnerIsFacing(0.f, PM_GUNNER_FACING));
+  ck_assert(!Pm_GunnerIsFacing(0.f, PM_GUNNER_FACING + 1.f));
 
   // a standing gunner faces whatever way he looks; a seated one, only as far as his twist
   ck_assert_int_eq(a->seats[Pm_MountSeat(a, 1)].stance, PM_STANCE_STANDING);
@@ -514,9 +514,9 @@ START_TEST(check_Aces_Look) {
 
   // the aircraft carries a new look only once it moves, the shorter way round astern
   const Vec3 carried = MakeVec3(0.f, 179.f, 0.f);
-  ck_assert(Vec3_Equal(Pm_LookCarried(carried, MakeVec3(1.f, -179.5f, 0.f)), carried));
-  ck_assert(Vec3_Equal(Pm_LookCarried(carried, MakeVec3(0.f, -178.5f, 0.f)), MakeVec3(0.f, -178.5f, 0.f)));
-  ck_assert(Vec3_Equal(Pm_LookCarried(carried, MakeVec3(2.f, 179.f, 0.f)), MakeVec3(2.f, 179.f, 0.f)));
+  ck_assert(Vec3_Equal(Pm_SteadyLook(carried, MakeVec3(1.f, -179.5f, 0.f)), carried));
+  ck_assert(Vec3_Equal(Pm_SteadyLook(carried, MakeVec3(0.f, -178.5f, 0.f)), MakeVec3(0.f, -178.5f, 0.f)));
+  ck_assert(Vec3_Equal(Pm_SteadyLook(carried, MakeVec3(2.f, 179.f, 0.f)), MakeVec3(2.f, 179.f, 0.f)));
 } END_TEST
 
 /**
@@ -886,7 +886,7 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_GunLead);
   tcase_add_test(tcase, check_Aces_MountArcs);
   tcase_add_test(tcase, check_Aces_GunnerLead);
-  tcase_add_test(tcase, check_Aces_MountChoose);
+  tcase_add_test(tcase, check_Aces_GunnerChoose);
   tcase_add_test(tcase, check_Aces_GunnerWatch);
   tcase_add_test(tcase, check_Aces_Look);
   tcase_add_test(tcase, check_Aces_ArtilleryRange);

@@ -34,6 +34,7 @@ import sys
 
 from mapfile import HULL, read_map, write_map
 import sceneryfu
+from toolcommon import open_image
 
 INSET = 0.25  # the stand-in lies this far inside the mesh's walls and below its roof
 CELL = 0.1  # the grid on which the roof is sampled
@@ -99,13 +100,12 @@ class Textures:
 
   def __call__(self, material):
     import numpy as np
-    from PIL import Image
     if material not in self.cache:
       image = None
       for ext in ("png", "jpg", "tga"):
         path = os.path.join(self.game, "models", f"{material}.{ext}")
         if os.path.exists(path):
-          image = np.asarray(Image.open(path).convert("RGB"), dtype=np.float64)
+          image = np.asarray(open_image(path, StandinError, "texture").convert("RGB"), dtype=np.float64)
           break
       self.cache[material] = image
     return self.cache[material]

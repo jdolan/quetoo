@@ -80,7 +80,7 @@ const GameAiRoster *G_Ai_RosterAt(uint32_t index) {
   return NULL;
 }
 
-void G_ReportHurt(GameClient *cl, GameAircraftState *s) {
+void G_ReportDamage(GameClient *cl, GameAircraftState *s) {
 }
 
 int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
@@ -1501,10 +1501,10 @@ START_TEST(pilot_sits_at_ease)
 END_TEST
 
 /**
- * @brief The pilot who did the most harm to the aircraft is credited with downing it, though another
- * struck the blow; and with no harm done, the one who struck it is.
+ * @brief The pilot who did the most damage to the aircraft is credited with downing it, though another
+ * struck the blow; and with no damage done, the one who struck it is.
  */
-START_TEST(kill_credit_goes_to_the_most_harm)
+START_TEST(kill_credit_goes_to_the_most_damage)
   {
     GameClient *victim = Test_Client(0, NULL, NULL);
     Test_Client(1, NULL, NULL);
@@ -1512,12 +1512,12 @@ START_TEST(kill_credit_goes_to_the_most_harm)
 
     ck_assert_ptr_eq(&entities[2], G_ClientKiller_Aces(victim, &entities[2], 0));
 
-    gameAircraft[0].harm[1] = 30.f;
-    gameAircraft[0].harm[2] = 10.f;
+    gameAircraft[0].damage[1] = 30.f;
+    gameAircraft[0].damage[2] = 10.f;
     ck_assert_ptr_eq(&entities[1], G_ClientKiller_Aces(victim, &entities[2], 0));
 
-    // the victim's own harm to itself is no credit
-    gameAircraft[0].harm[0] = 500.f;
+    // the victim's own damage to itself is no credit
+    gameAircraft[0].damage[0] = 500.f;
     ck_assert_ptr_eq(&entities[1], G_ClientKiller_Aces(victim, &entities[2], 0));
 
     // and a pilot who has left is none's
@@ -1527,7 +1527,7 @@ START_TEST(kill_credit_goes_to_the_most_harm)
 END_TEST
 
 /**
- * @brief The killer scores a kill's points and a frag, and every other pilot who harmed the aircraft
+ * @brief The killer scores a kill's points and a frag, and every other pilot who damaged the aircraft
  * an assist's.
  */
 START_TEST(kill_and_assist_credit)
@@ -1537,8 +1537,8 @@ START_TEST(kill_and_assist_credit)
     GameClient *helper = Test_Client(2, NULL, NULL);
     GameClient *bystander = Test_Client(3, NULL, NULL);
 
-    gameAircraft[0].harm[1] = 30.f;
-    gameAircraft[0].harm[2] = 10.f;
+    gameAircraft[0].damage[1] = 30.f;
+    gameAircraft[0].damage[2] = 10.f;
 
     G_ClientScoreKill_Aces(victim, &entities[1], 0);
 
@@ -1571,7 +1571,7 @@ START_TEST(kill_credit_team_and_self)
     victim->persistent.team = friendly->persistent.team = &gameTeamList[TEAM_RED];
     helper->persistent.team = &gameTeamList[TEAM_BLUE];
 
-    gameAircraft[0].harm[2] = 10.f;
+    gameAircraft[0].damage[2] = 10.f;
 
     G_ClientScoreKill_Aces(victim, &entities[1], 0);
 
@@ -2019,7 +2019,7 @@ static GameClient *Test_Flying(int32_t index) {
   s->elevator = 0.f;
   s->strain[0] = 5.f;
   s->fire = true;
-  s->harm[1] = 30.f;
+  s->damage[1] = 30.f;
 
   cl->inventory[AMMO_FUEL] = 10;
   cl->inventory[AMMO_BULLETS] = 0;
@@ -2091,7 +2091,7 @@ START_TEST(aircraft_swap_in_flight)
     ck_assert_float_eq(1.f, s->airframe);
     ck_assert_float_eq(1.f, s->elevator);
     ck_assert_float_eq(0.f, s->strain[0]);
-    ck_assert_float_eq(0.f, s->harm[1]);
+    ck_assert_float_eq(0.f, s->damage[1]);
     ck_assert(!s->fire);
     ck_assert_float_eq(1.f, s->power);
     ck_assert_float_eq_tol(Minf(.9f * a->rpm, a->rpmMax), s->rpm, .01f);
@@ -2182,29 +2182,6 @@ START_TEST(aircraft_swap_needs_cheats)
     ck_assert_int_eq(ours, gameAircraft[0].index);
   }
 END_TEST
-
-/**
- * @return The height of the lowest of the aircraft's wheels and its tail skid, at its origin and
- * attitude.
- */
-static float Test_GearHeight(const PMoveAircraft *a, const Vec3 origin, const Vec3 angles) {
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(angles, &forward, &right, &up);
-
-  const Vec3 contacts[] = {
-    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
-    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
-    a->skid,
-  };
-
-  float height = FLT_MAX;
-  for (size_t i = 0; i < lengthof(contacts); i++) {
-    height = Minf(height, origin.z + contacts[i].x * forward.z - contacts[i].y * right.z + contacts[i].z * up.z);
-  }
-
-  return height;
-}
 
 /**
  * @brief On the ground, a swap keeps a stopped engine stopped, and a running one running. At rest, the
@@ -2464,7 +2441,7 @@ END_TEST
 
 /**
  * @brief An enemy piece is destroyed when its health is gone, by bullets or a blast, and scores once: its
- * points to the pilot who did it the most harm, and an assist's to another who harmed it. It is published
+ * points to the pilot who did it the most damage, and an assist's to another who damaged it. It is published
  * destroyed, takes no more damage, and scores no more.
  */
 START_TEST(artillery_destroyed_scores_once)
@@ -2506,7 +2483,7 @@ END_TEST
 
 /**
  * @brief A piece scores its own `points`, as a mission author sets them, and its own team's fire does it
- * no harm, but as g_friendlyFire allows, which then costs a team kill's points.
+ * no damage, but as g_friendlyFire allows, which then costs a team kill's points.
  */
 START_TEST(artillery_points_and_friendly_fire)
   {
@@ -2534,7 +2511,7 @@ START_TEST(artillery_points_and_friendly_fire)
     ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
     ck_assert_int_eq(blue->persistent.frags, -1);
 
-    // but an enemy who harmed it is credited, though its own team struck the blow
+    // but an enemy who damaged it is credited, though its own team struck the blow
     a = Test_Artillery(&gameTeamList[TEAM_BLUE], 12);
     friendlyFire.value = 1.f;
 
@@ -2607,12 +2584,12 @@ START_TEST(artillery_cover)
 END_TEST
 
 /**
- * @brief A balloon, or anything else destroyed, scores by the harm done it as a piece does: its points to
- * the enemy pilot who did it the most harm, an assist's to the other enemies who harmed it, nothing to its
- * own team's, and nothing to anyone if no pilot harmed it; and destroyed by its own team alone, a team
+ * @brief A balloon, or anything else destroyed, scores by the damage done it as a piece does: its points to
+ * the enemy pilot who did it the most damage, an assist's to the other enemies who damaged it, nothing to its
+ * own team's, and nothing to anyone if no pilot damaged it; and destroyed by its own team alone, a team
  * kill's cost to the one who did it.
  */
-START_TEST(destruction_scores_by_harm)
+START_TEST(destruction_scores_by_damage)
   {
     GameClient *a = Test_Client(0, NULL, NULL), *b = Test_Client(1, NULL, NULL), *c = Test_Client(2, NULL, NULL);
     a->persistent.team = b->persistent.team = &gameTeamList[TEAM_RED];
@@ -2620,38 +2597,38 @@ START_TEST(destruction_scores_by_harm)
     gameLevel.teams = true;
     gi.BroadcastPrint = Test_BroadcastPrint;
 
-    float harm[MAX_CLIENTS] = { 0.f };
+    float damage[MAX_CLIENTS] = { 0.f };
     bool own;
 
-    ck_assert_ptr_null(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 3, NULL, &own));
+    ck_assert_ptr_null(G_ScoreDestruction(damage, &gameTeamList[TEAM_BLUE], 3, NULL, &own));
 
-    harm[0] = 40.f;
-    harm[1] = 90.f;
-    harm[2] = 10.f;
+    damage[0] = 40.f;
+    damage[1] = 90.f;
+    damage[2] = 10.f;
 
-    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
+    ck_assert_ptr_eq(G_ScoreDestruction(damage, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
     ck_assert(!own);
     ck_assert_int_eq(b->persistent.score, 5);
     ck_assert_int_eq(a->persistent.score, G_ASSIST_POINTS);
-    ck_assert_int_eq(c->persistent.score, 0); // its own team's harm, and blow, earn nothing, and cost nothing
+    ck_assert_int_eq(c->persistent.score, 0); // its own team's damage, and blow, earn nothing, and cost nothing
 
-    // the most harm, if it is its own team's, is not credited, and does not take the enemy's credit
-    harm[2] = 500.f;
-    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
+    // the most damage, if it is its own team's, is not credited, and does not take the enemy's credit
+    damage[2] = 500.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(damage, &gameTeamList[TEAM_BLUE], 5, c, &own), b);
     ck_assert_int_eq(b->persistent.score, 10);
     ck_assert_int_eq(c->persistent.score, 0);
 
     // destroyed by its own team alone, it costs the one who dealt the blow a team kill's points
-    memset(harm, 0, sizeof(harm));
-    harm[2] = 500.f;
-    ck_assert_ptr_eq(G_ScoreDestruction(harm, &gameTeamList[TEAM_BLUE], 5, c, &own), c);
+    memset(damage, 0, sizeof(damage));
+    damage[2] = 500.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(damage, &gameTeamList[TEAM_BLUE], 5, c, &own), c);
     ck_assert(own);
     ck_assert_int_eq(c->persistent.score, -G_KILL_POINTS);
 
     // and a thing of no team's is any pilot's to destroy
-    memset(harm, 0, sizeof(harm));
-    harm[2] = 1.f;
-    ck_assert_ptr_eq(G_ScoreDestruction(harm, NULL, 3, c, &own), c);
+    memset(damage, 0, sizeof(damage));
+    damage[2] = 1.f;
+    ck_assert_ptr_eq(G_ScoreDestruction(damage, NULL, 3, c, &own), c);
     ck_assert(!own);
     ck_assert_int_eq(c->persistent.score, -G_KILL_POINTS + 3);
   }
@@ -3046,7 +3023,7 @@ START_TEST(aaa_stands_as_artillery)
     ck_assert_float_eq(a->range, 2500.f);
     ck_assert(!a->firing);
 
-    // destroyed, it scores as a piece does: its points to the enemy who did it the most harm
+    // destroyed, it scores as a piece does: its points to the enemy who did it the most damage
     GameClient *red = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
     a = Test_SpawnGun("{ \"classname\" \"func_flak_team2\" }", G_func_flak, &gameTeamList[TEAM_BLUE]);
 
@@ -3174,7 +3151,7 @@ START_TEST(aaa_sees_by_the_light)
 END_TEST
 
 /**
- * @brief A gun's fire harms an aircraft of its own team's as g_friendlyFire allows, and every other
+ * @brief A gun's fire damages an aircraft of its own team's as g_friendlyFire allows, and every other
  * aircraft, and every aircraft in a game without teams, wholly.
  */
 START_TEST(aaa_spares_its_own)
@@ -3213,7 +3190,7 @@ static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
     gameLevel.time = Maxi(gameLevel.time, pieceEntity.nextThink);
     G_Antiaircraft_Think(a);
 
-    if (!a->burst) {
+    if (!a->burst.rounds) {
       break;
     }
   }
@@ -3227,9 +3204,31 @@ static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
  * the gun does with the burst, not of what they miss by.
  */
 static void Test_PinBurst(GameGroundGun *a) {
-  a->errorRight = a->errorUp = 0.f;
-  a->leadScale = 1.f;
+  a->burst.errorRight = a->burst.errorUp = 0.f;
+  a->burst.leadScale = 1.f;
 }
+
+/**
+ * @brief A burst's error turns its aim to the right and upward of whichever way it points, abeam as well as
+ * astern: about the aircraft's own axes, a gunner who fired abeam would have had no error but his error up.
+ */
+START_TEST(burst_errs_whichever_way_it_points)
+  {
+    const Vec3 dirs[] = {
+      MakeVec3(-1.f, 0.f, 0.f), MakeVec3(0.f, 1.f, 0.f), MakeVec3(0.f, -1.f, 0.f), MakeVec3(-.6f, .6f, .5f),
+    };
+
+    for (size_t i = 0; i < lengthof(dirs); i++) {
+      const Vec3 dir = Vec3_Normalize(dirs[i]);
+
+      const Vec3 right = G_TurnedDir(dir, .05f, 0.f), up = G_TurnedDir(dir, 0.f, .05f);
+      ck_assert_float_eq_tol(acosf(Vec3_Dot(dir, right)), .05f, .001f);
+      ck_assert_float_eq_tol(acosf(Vec3_Dot(dir, up)), .05f, .001f);
+      ck_assert_float_eq_tol(right.z, dir.z, .001f);
+      ck_assert_float_gt(up.z, dir.z);
+    }
+  }
+END_TEST
 
 /**
  * @brief A machine gun nest is a gun on the ground of its own role: its crew takes a moment to open fire on
@@ -3256,16 +3255,16 @@ START_TEST(machine_gun_nest_fires_bursts)
     // it sees the enemy, and takes a moment to open fire
     G_Antiaircraft_Think(a);
     ck_assert_ptr_eq(a->aircraft, enemy->entity);
-    ck_assert_int_eq(a->burst, 0);
+    ck_assert_int_eq(a->burst.rounds, 0);
     ck_assert_uint_gt(pieceEntity.nextThink, gameLevel.time);
 
     // its crew swing their gun onto it as they take that moment, and open fire
-    for (int32_t i = 0; i < 100 && !a->burst; i++) {
+    for (int32_t i = 0; i < 100 && !a->burst.rounds; i++) {
       gameLevel.time = pieceEntity.nextThink;
       G_Antiaircraft_Think(a);
     }
 
-    const int32_t burst = a->burst;
+    const int32_t burst = a->burst.rounds;
     ck_assert_int_ge(burst, 10);
     ck_assert_int_le(burst, 25);
     Test_PinBurst(a);
@@ -3286,7 +3285,7 @@ START_TEST(machine_gun_nest_fires_bursts)
     a->rounds = 3;
     gameLevel.time = a->restTime;
     G_Antiaircraft_Think(a);
-    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_gt(a->burst.rounds, 0);
     Test_PinBurst(a);
     ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 3);
     ck_assert_int_eq(a->rounds, 250);
@@ -3297,7 +3296,7 @@ START_TEST(machine_gun_nest_fires_bursts)
 
     gameLevel.time = a->restTime;
     G_Antiaircraft_Think(a);
-    ck_assert_int_gt(a->burst, 0);
+    ck_assert_int_gt(a->burst.rounds, 0);
     Test_PinBurst(a);
     ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 0);
   }
@@ -3622,33 +3621,6 @@ static CollisionTrace Test_TraceFloorBox(const Vec3 start, const Vec3 end, const
   return Test_TraceFloor(start, end, bounds);
 }
 
-static int32_t Test_NoContents(const Vec3 point) {
-  return 0;
-}
-
-static int32_t Test_NoBoxContents(const Box3 bounds) {
-  return 0;
-}
-
-/**
- * @brief The height of the surface of the water over the ground that `Test_FlyIntoGround` flies into.
- */
-static float testWater;
-
-/**
- * @return Water, below the surface of the water over the ground.
- */
-static int32_t Test_WaterContents(const Vec3 point) {
-  return point.z < testWater ? CONTENTS_WATER : 0;
-}
-
-/**
- * @return Water, if the box reaches below the surface of the water over the ground.
- */
-static int32_t Test_WaterBoxContents(const Box3 bounds) {
-  return bounds.mins.z < testWater ? CONTENTS_WATER : 0;
-}
-
 static void Test_NoClientDidMove(GameClient *cl, const PMoveCmd *cmd) {
 }
 
@@ -3690,11 +3662,11 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
   GameAircraftState *s = &gameAircraft[cl->ps.client];
   const PMoveAircraft *a = Pm_Aircraft(index);
 
-  testWater = water;
+  Test_Flood(water);
 
   gi.Trace = Test_TraceFloorBox;
-  gi.PointContents = Test_WaterContents;
-  gi.BoxContents = Test_WaterBoxContents;
+  gi.PointContents = Test_PointContents;
+  gi.BoxContents = Test_BoxContents;
   gi.LinkEntity = Test_LinkEntity;
   gi.WriteByte = Test_WriteByte;
   gi.WriteShort = Test_WriteShort;
@@ -3751,8 +3723,8 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
       pm.stats = cl->ps.stats;
       pm.bounds = a->bounds;
       pm.Trace = Test_TraceFloor;
-      pm.PointContents = Test_WaterContents;
-      pm.BoxContents = Test_WaterBoxContents;
+      pm.PointContents = Test_PointContents;
+      pm.BoxContents = Test_BoxContents;
 
       const Vec3 before = pm.s.velocity;
 
@@ -3794,8 +3766,9 @@ static bool Test_FlyIntoGround(GameClient *cl, int32_t index, float speed, float
 START_TEST(engine_mixture_is_sent)
   {
     gi.Trace = Test_TraceFloorBox;
-    gi.PointContents = Test_NoContents;
-    gi.BoxContents = Test_NoBoxContents;
+    gi.PointContents = Test_PointContents;
+    gi.BoxContents = Test_BoxContents;
+    Test_Flood(-FLT_MAX);
     gi.LinkEntity = Test_LinkEntity;
     gamePrevious.ClientDidMove = Test_NoClientDidMove;
 
@@ -4051,7 +4024,7 @@ START_TEST(balloon_bounds_turn_with_its_heading) {
 } END_TEST
 
 /**
- * @brief A balloon burns when its health is gone, and scores for the enemy pilot who did it the most harm,
+ * @brief A balloon burns when its health is gone, and scores for the enemy pilot who did it the most damage,
  * once: its tether burns through, it is no more to be shot, and it falls, burning, after its burn.
  */
 START_TEST(balloon_burns_and_scores_once) {
@@ -4067,11 +4040,11 @@ START_TEST(balloon_burns_and_scores_once) {
   ck_assert_int_eq(b->points, 7);
   ck_assert_int_eq(balloonEntity.health, 100);
 
-  // a bullet harms it and does not burn it, and is remembered
+  // a bullet damages it and does not burn it, and is remembered
   G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 40, .flags = DMG_BULLET });
   ck_assert_int_eq(balloonEntity.health, 60);
   ck_assert_int_eq(b->state, G_BALLOON_HANGING);
-  ck_assert_float_eq(b->harm[0], 40.f);
+  ck_assert_float_eq(b->damage[0], 40.f);
   ck_assert_int_eq(red->persistent.score, 0);
 
   G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[0], .damage = 60, .flags = DMG_BULLET });
@@ -4145,7 +4118,7 @@ START_TEST(balloon_friendly_fire) {
   G_Balloon_Damage(b, &(GameDamage) { .attacker = &entities[1], .damage = 1000, .flags = DMG_BULLET });
   ck_assert_int_eq(balloonEntity.health, 100);
   ck_assert_int_eq(b->state, G_BALLOON_HANGING);
-  ck_assert_float_eq(b->harm[1], 0.f);
+  ck_assert_float_eq(b->damage[1], 0.f);
   ck_assert_int_eq(blue->persistent.score, 0);
 
   friendlyFire.value = .5f;
@@ -4226,24 +4199,24 @@ START_TEST(gunner_engages_balloons_when_free) {
   gameLevel.time = 10000;
   G_RunGunners(cl);
   ck_assert_ptr_eq(g->target, &balloonEntity);
-  ck_assert_int_eq(g->burst, 0);
+  ck_assert_int_eq(g->burst.rounds, 0);
 
   // then, turned to face it, opens fire, and follows it through his burst
-  for (int32_t i = 0; i < 2000 / QUETOO_TICK_MILLIS && !g->burst; i++) {
+  for (int32_t i = 0; i < 2000 / QUETOO_TICK_MILLIS && !g->burst.rounds; i++) {
     gameLevel.time += QUETOO_TICK_MILLIS;
     G_RunGunners(cl);
   }
-  ck_assert_int_gt(g->burst, 0);
+  ck_assert_int_gt(g->burst.rounds, 0);
 
-  gameAircraft[0].gunners[0].nextShot = gameLevel.time + 1000;
+  gameAircraft[0].gunners[0].nextFire = gameLevel.time + 1000;
   G_RunGunners(cl);
-  ck_assert_int_gt(g->burst, 0);
+  ck_assert_int_gt(g->burst.rounds, 0);
   ck_assert_ptr_eq(g->target, &balloonEntity);
 
   // until it is alight
   b->state = G_BALLOON_BURNING;
   G_RunGunners(cl);
-  ck_assert_int_eq(g->burst, 0);
+  ck_assert_int_eq(g->burst.rounds, 0);
   ck_assert_ptr_null(g->target);
 
   // his own team's he leaves be
@@ -4298,14 +4271,14 @@ START_TEST(gunner_faces_before_he_fires) {
   const GameGunner *g = &gameAircraft[0].gunners[0];
 
   gameLevel.time = 10000;
-  for (int32_t i = 0; i < 4000 / QUETOO_TICK_MILLIS && !g->burst; i++) {
+  for (int32_t i = 0; i < 4000 / QUETOO_TICK_MILLIS && !g->burst.rounds; i++) {
     gameLevel.time += QUETOO_TICK_MILLIS;
     G_RunGunners(cl);
   }
 
   // he opens fire facing it, and not before he could have turned to it
-  ck_assert_int_gt(g->burst, 0);
-  ck_assert(Pm_GunnerFacing(g->yaw, face));
+  ck_assert_int_gt(g->burst.rounds, 0);
+  ck_assert(Pm_GunnerIsFacing(g->yaw, face));
 
   const float turn = 1000.f * (fabsf(face) - PM_GUNNER_FACING) / PM_GUNNER_TURN;
   ck_assert_float_ge(gameLevel.time - 10000.f, turn - QUETOO_TICK_MILLIS);
@@ -5197,8 +5170,8 @@ END_TEST
 
 /**
  * @brief The enemy's bombs on a field of a team's close it, once their damage reaches its health: none
- * spawns at it, and the pilot who did it the most harm scores its objective points. Its own team's bombs,
- * and those that burst beyond a blast of it, do it no harm. Once it is repaired, it is open again, whole.
+ * spawns at it, and the pilot who did it the most damage scores its objective points. Its own team's bombs,
+ * and those that burst beyond a blast of it, do it no damage. Once it is repaired, it is open again, whole.
  */
 START_TEST(aerodrome_bombed_closes_and_reopens)
   {
@@ -5245,7 +5218,7 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     static GameEntity bomb;
     memset(&bomb, 0, sizeof(bomb));
 
-    // its own team's bomb does it no harm, nor one that bursts beyond a blast of its edge
+    // its own team's bomb does it no damage, nor one that bursts beyond a blast of its edge
     bomb.s.origin = MakeVec3(0.f, 0.f, 10.f);
     G_Aerodrome_Blast(&bomb, &entities[2], 200, 30.f);
     ck_assert_int_eq(bertangles->health, 1100);
@@ -5273,7 +5246,7 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     ck_assert_int_eq(configStrings, 1);
     ck_assert_str_eq(broadcast, "Bertangles is bombed out by Udet, and closed for 3 minutes\n");
 
-    // Udet did the most harm, and is credited with it, and his team
+    // Udet did the most damage, and is credited with it, and his team
     // its points are the destruction's, to the frag score, and its objective points the objective's
     ck_assert_int_eq(udet->persistent.score, 5);
     ck_assert_int_eq(udet->persistent.objectives, 2);
@@ -5281,12 +5254,12 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     ck_assert_int_eq(central->objectives, 2);
     ck_assert_int_eq(entente->objectives, 0);
 
-    // closed, no one spawns at it, and it takes no more harm
+    // closed, no one spawns at it, and it takes no more damage
     ck_assert_ptr_ne(G_SpawnAerodrome(ball), bertangles);
     G_Aerodrome_Blast(&bomb, &entities[0], 200, 30.f);
     ck_assert_int_eq(udet->persistent.objectives, 2);
 
-    // repaired, it is open again, whole, and its harm forgotten
+    // repaired, it is open again, whole, and its damage forgotten
     gameLevel.time += 179000;
     G_RunAerodromes();
     ck_assert(G_Aerodrome_IsClosed(bertangles));
@@ -5295,7 +5268,7 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     G_RunAerodromes();
     ck_assert(!G_Aerodrome_IsClosed(bertangles));
     ck_assert_int_eq(bertangles->health, 1100);
-    ck_assert_float_eq(bertangles->harm[0], 0.f);
+    ck_assert_float_eq(bertangles->damage[0], 0.f);
     ck_assert_str_eq(broadcast, "Bertangles is repaired, and open again\n");
     ck_assert_ptr_eq(G_SpawnAerodrome(ball), bertangles);
   }
@@ -5508,7 +5481,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, scenario_idles_aerodrome);
   tcase_add_test(tcase, hangar_box);
   tcase_add_test(tcase, loadout_clamps);
-  tcase_add_test(tcase, kill_credit_goes_to_the_most_harm);
+  tcase_add_test(tcase, kill_credit_goes_to_the_most_damage);
   tcase_add_test(tcase, pilot_sits_at_ease);
   tcase_add_test(tcase, kill_and_assist_credit);
   tcase_add_test(tcase, kill_credit_team_and_self);
@@ -5541,12 +5514,13 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, gunner_engages_balloons_when_free);
   tcase_add_test(tcase, gunner_faces_before_he_fires);
-  tcase_add_test(tcase, destruction_scores_by_harm);
+  tcase_add_test(tcase, destruction_scores_by_damage);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
   tcase_add_test(tcase, aaa_holds_fire_near_its_own);
   tcase_add_test(tcase, aaa_sees_by_the_light);
   tcase_add_test(tcase, aaa_spares_its_own);
+  tcase_add_test(tcase, burst_errs_whichever_way_it_points);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
   tcase_add_test(tcase, bomb_impact);
   tcase_add_test(tcase, artillery_obituary);

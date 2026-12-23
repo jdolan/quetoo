@@ -306,6 +306,18 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_STAGE_NEXT) uniform sampler
 #endif
 
 /**
+ * @return The alpha of a surface by its flags: a third or two thirds, if it blends so, or opaque.
+ */
+float surfaceAlpha(in int surface) {
+
+  if ((surface & SURF_BLEND_33) == SURF_BLEND_33) {
+    return 0.33;
+  }
+
+  return (surface & SURF_BLEND_66) == SURF_BLEND_66 ? 0.66 : 1.0;
+}
+
+/**
  * @brief Applies vertex-position adjustments for shell stages.
  */
 void stageTransform(inout vec3 position, inout vec3 normal, inout vec3 tangent, inout vec3 bitangent) {

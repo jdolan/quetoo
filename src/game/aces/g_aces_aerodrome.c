@@ -495,15 +495,8 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
   return taken;
 }
 
-/**
- * @brief The targetnames of the aerodromes that keep no aircraft, which are no aerodromes of the level, until the spawn points that target
- * them are dropped with them, as the level starts.
- */
-static char idle[MAX_AERODROMES][MAX_QPATH];
-static int32_t numIdle;
-
 /*QUAKED func_aerodrome (0 .5 0) ?
- An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`, and a field by its `origin` with `mins` and `maxs`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most harm scores its points. One aloft can not be bombed.
+ An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`, and a field by its `origin` with `mins` and `maxs`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most damage scores its points. One aloft can not be bombed.
 
  -------- Keys --------
  origin : With no brush, where it is: the place aloft that it is, the middle of the sky above its spawn points, which the chart marks; or, with `mins` and `maxs`, the field that they bound about it.
@@ -513,7 +506,7 @@ static int32_t numIdle;
  targetname : The name its spawn points target it by.
  aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none it keeps none, and is idle: no aerodrome of the level, nor are the spawn points that target it. A map carries every field that a scenario might use, with no aircraft, and each scenario sets the aircraft of those it flies from.
  health : The bombs' damage that closes its field, some six 20 lb bombs on it (default 1200).
- points : The points that closing its field scores the enemy pilot who did it the most harm, as a destruction's do: a whole number, 0 or more (default 5). Its objective points come from the objective it counts toward, by its `objective` key.
+ points : The points that closing its field scores the enemy pilot who did it the most damage, as a destruction's do: a whole number, 0 or more (default 5). Its objective points come from the objective it counts toward, by its `objective` key.
  objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
  repair : How long, in seconds, its field is closed for, until it is repaired (default 180).
 */
@@ -612,15 +605,10 @@ void G_func_aerodrome(GameEntity *ent) {
     }
   }
 
-  // one that keeps no aircraft is idle: no scenario flies from it, so it is no aerodrome of this level, and the
-  // spawn points that target it are dropped with it
+  // one that keeps no aircraft is idle: no scenario flies from it, so it is no aerodrome of this level
   if (!*aerodrome->aircraft) {
-    if (ent->targetName && numIdle < MAX_AERODROMES) {
-      Str_Copy(idle[numIdle++], ent->targetName, sizeof(idle[0]));
-    }
     memset(aerodrome, 0, sizeof(*aerodrome));
     gameNumAerodromes--;
-    G_FreeEntity(ent);
     return;
   }
 
@@ -732,17 +720,10 @@ void G_InitAerodromes(void) {
     }
 
     if (i == gameNumAerodromes) {
-      bool unused = false;
-      for (int32_t j = 0; j < numIdle && spot->target; j++) {
-        unused |= !Str_Compare(idle[j], spot->target);
+      // an idle aerodrome's spawn points are dropped with it, and any other's are a mistake
+      if (!spot->target || !G_Find(NULL, EOFS(targetName), spot->target)) {
+        G_Warn("%s targets no aerodrome%s%s, and is dropped\n", etos(spot), spot->target ? ": " : "", spot->target ?: "");
       }
-
-      if (unused) {
-        G_FreeEntity(spot);
-        continue;
-      }
-
-      G_Warn("%s targets no aerodrome%s%s, and is dropped\n", etos(spot), spot->target ? ": " : "", spot->target ?: "");
       G_FreeEntity(spot);
       continue;
     }
@@ -758,8 +739,6 @@ void G_InitAerodromes(void) {
   if (gameNumAerodromes == 0) {
     G_Aerodrome_InitFallback(spots);
   }
-
-  numIdle = 0;
 
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     GameAerodrome *aerodrome = &gameAerodromes[i];
@@ -802,7 +781,7 @@ static const char *G_Aerodrome_Duration(uint32_t millis) {
 
 /**
  * @brief Closes the aerodrome's field, bombed out, until it is repaired, and scores its objective points
- * for the enemy pilot who did it the most harm, and their team; with no such pilot to credit, for the
+ * for the enemy pilot who did it the most damage, and their team; with no such pilot to credit, for the
  * team of the one whose bomb closed it.
  */
 static void G_Aerodrome_Close(GameAerodrome *aerodrome, const GameEntity *attacker) {
@@ -810,9 +789,9 @@ static void G_Aerodrome_Close(GameAerodrome *aerodrome, const GameEntity *attack
   aerodrome->health = 0;
   aerodrome->closedUntil = Maxui64(gameLevel.time + aerodrome->repair, 1);
 
-  // closing it scores its points as a destruction does, to the enemy pilot who did it the most harm
+  // closing it scores its points as a destruction does, to the enemy pilot who did it the most damage
   bool own;
-  GameClient *cl = G_ScoreDestruction(aerodrome->harm, aerodrome->team, aerodrome->points, NULL, &own);
+  GameClient *cl = G_ScoreDestruction(aerodrome->damage, aerodrome->team, aerodrome->points, NULL, &own);
   if (cl) {
     G_Objective_Event(aerodrome->objective, cl->persistent.team, cl);
     gi.BroadcastPrint(PRINT_HIGH, "%s is bombed out by %s, and closed for %s\n", aerodrome->name,
@@ -839,7 +818,7 @@ void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     GameAerodrome *aerodrome = &gameAerodromes[i];
 
-    // a field of a team's, open, which its own team's bombs do no harm
+    // a field of a team's, open, which its own team's bombs do no damage
     if (aerodrome->air || !aerodrome->team || G_Aerodrome_IsClosed(aerodrome) || !aerodrome->entity || !aerodrome->entity->inUse) {
       continue;
     }
@@ -866,7 +845,7 @@ void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
     }
 
     if (bomber) {
-      aerodrome->harm[bomber->ps.client] += dealt;
+      aerodrome->damage[bomber->ps.client] += dealt;
     }
 
     aerodrome->health -= dealt;
@@ -887,7 +866,7 @@ void G_RunAerodromes(void) {
     if (G_Aerodrome_IsClosed(aerodrome) && gameLevel.time >= aerodrome->closedUntil) {
       aerodrome->closedUntil = 0;
       aerodrome->health = aerodrome->maxHealth;
-      memset(aerodrome->harm, 0, sizeof(aerodrome->harm));
+      memset(aerodrome->damage, 0, sizeof(aerodrome->damage));
 
       gi.BroadcastPrint(PRINT_HIGH, "%s is repaired, and open again\n", aerodrome->name);
       G_Aerodrome_Publish(aerodrome);
@@ -906,7 +885,7 @@ void G_info_landmark(GameEntity *ent) {
 }
 
 /*QUAKED misc_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 11.7)
- Aces: a canvas hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be harmed. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger.
+ Aces: a canvas hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be damaged. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger.
 
  -------- Keys --------
  origin : The middle of its floor, on the ground.
@@ -924,20 +903,8 @@ void G_misc_hangar(GameEntity *ent) {
                                   (maxs->parsed & ENTITY_VEC3) ? maxs->vec3 : MakeVec3(14.97f, 11.36f, 11.7f));
 
   // its box does not turn, so it holds the footprint turned to the angle
-  Vec3 forward, right;
-  Vec3_Vectors(MakeVec3(0.f, ent->s.angles.y, 0.f), &forward, &right, NULL);
-
-  Box3 box = Box3_Null();
-  for (int32_t i = 0; i < 4; i++) {
-    const float x = (i & 1) ? footprint.maxs.x : footprint.mins.x;
-    const float y = (i & 2) ? footprint.maxs.y : footprint.mins.y;
-    const Vec3 corner = Vec3_Fmaf(Vec3_Scale(forward, x), -y, right);
-    box = Box3_Append(box, MakeVec3(corner.x, corner.y, footprint.mins.z));
-    box = Box3_Append(box, MakeVec3(corner.x, corner.y, footprint.maxs.z));
-  }
-
-  ent->bounds = box;
   ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
+  ent->bounds = Mat4_TransformBounds(Mat4_FromRotationTranslationScale(ent->s.angles, Vec3_Zero(), 1.f), footprint);
   ent->s.model1 = gi.ModelIndex(model ?: "models/mapobjects/buildings/hangar/hangar.obj");
   ent->solid = SOLID_BOX;
   ent->moveType = MOVE_TYPE_NONE;

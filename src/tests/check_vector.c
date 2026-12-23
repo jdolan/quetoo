@@ -184,13 +184,13 @@ START_TEST(_Vec4_Snorm) {
   ck_assert_int_eq(0, a.z);
   ck_assert_int_eq(INT16_MAX, a.w);
 
-  Test_AssertVec4Eq(MakeVec4(1, -1, 0, 1), Vec4s_Snorm(a));
+  Test_AssertVec4Eq(MakeVec4(1, -1, 0, 1), Vec4sv(a));
 
   const Vec4s b = { .x = INT16_MIN };
-  ck_assert(Vec4s_Snorm(b).x == -1.f);
+  ck_assert(Vec4sv(b).x == -1.f);
 
   const Vec3 n = Vec3_Normalize(MakeVec3(.3f, -.5f, .8f));
-  const Vec3 m = Vec4s_Snorm(Vec4_Snorm(Vec3_ToVec4(n, 0))).xyz;
+  const Vec3 m = Vec4sv(Vec4_Snorm(Vec3_ToVec4(n, 0))).xyz;
 
   ck_assert(Vec3_Distance(n, m) < 1.f / INT16_MAX);
 } END_TEST

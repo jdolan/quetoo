@@ -540,18 +540,6 @@ int64_t Fs_LastModTime(const char *filename) {
 
 
 /**
- * @brief Unlinks (deletes) the specified file.
- */
-bool Fs_Unlink(const char *filename) {
-
-  if (!Str_Compare(Fs_WriteDir(), Fs_RealDir(filename))) {
-    return unlink(va("%s/%s", Fs_WriteDir(), filename)) == 0;
-  }
-
-  return false;
-}
-
-/**
  * @brief `Fs_Enumerate` context.
  */
 typedef struct {

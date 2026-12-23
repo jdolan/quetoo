@@ -45,12 +45,10 @@
 #define PREVIEW_PROPELLER .9f
 
 /**
- * @brief How far a drag of a pixel turns the aircraft and pitches the camera, in degrees, and the most
- * that the camera pitches, above the aircraft and below it.
+ * @brief How far a drag of a pixel turns the aircraft and pitches the camera, in degrees.
  */
 #define PREVIEW_DRAG_YAW .4f
 #define PREVIEW_DRAG_PITCH .3f
-#define PREVIEW_MAX_PITCH 85.f
 
 /**
  * @brief How far a press may drag, in pixels, and still be a click.
@@ -58,12 +56,9 @@
 #define PREVIEW_CLICK_DRAG 4.f
 
 /**
- * @brief The share of its distance that a step of the mouse wheel brings the camera in, and the
- * nearest and farthest that it comes, as shares of the distance at which the aircraft fills the view.
+ * @brief The share of its distance that a step of the mouse wheel brings the camera in.
  */
 #define PREVIEW_ZOOM_STEP .9f
-#define PREVIEW_MIN_ZOOM .25f
-#define PREVIEW_MAX_ZOOM 4.f
 
 /**
  * @brief Drops the framebuffer that the scene is tone mapped into.
@@ -301,7 +296,7 @@ static bool respondToEvent(View *self, const SDL_Event *event) {
         if (this->dragged > PREVIEW_CLICK_DRAG) {
           this->turning = false;
           this->yaw = fmodf(this->yaw + event->motion.xrel * PREVIEW_DRAG_YAW, 360.f);
-          this->pitch = Clampf(this->pitch + event->motion.yrel * PREVIEW_DRAG_PITCH, -PREVIEW_MAX_PITCH, PREVIEW_MAX_PITCH);
+          this->pitch = Clampf(this->pitch + event->motion.yrel * PREVIEW_DRAG_PITCH, -AIRCRAFT_MODEL_VIEW_MAX_PITCH, AIRCRAFT_MODEL_VIEW_MAX_PITCH);
         }
         return true;
       }
@@ -319,7 +314,7 @@ static bool respondToEvent(View *self, const SDL_Event *event) {
 
     case SDL_EVENT_MOUSE_WHEEL:
       if ($(self, didReceiveEvent, event)) {
-        this->zoom = Clampf(this->zoom * powf(PREVIEW_ZOOM_STEP, event->wheel.y), PREVIEW_MIN_ZOOM, PREVIEW_MAX_ZOOM);
+        this->zoom = Clampf(this->zoom * powf(PREVIEW_ZOOM_STEP, event->wheel.y), AIRCRAFT_MODEL_VIEW_MIN_ZOOM, AIRCRAFT_MODEL_VIEW_MAX_ZOOM);
         return true;
       }
       break;

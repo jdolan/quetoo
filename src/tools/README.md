@@ -56,13 +56,13 @@ what they cannot find there.
 - `ai_profile.py`: run headless bot matches and read the game's bot profiler (`g_aiProfile`)
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
-- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `heights`, `dem`, `map`, `roads`, `streets`,
-  `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
-- `sceneryfu.py`: scatter models over a map's ground, and merge hand-made maps into it, one pass at a time
+- `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
+- `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
-- `toolcommon.py`: what the map tools also share: reading an image, `smoothstep`, and the engine's
+- `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
   `MAX_QPATH` and `UNITS_PER_METRE`
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
@@ -715,46 +715,18 @@ It needs numpy, scipy, scikit-image and Pillow.
 
 ## sceneryfu
 
-Reads a `.map` (`-i`, or standard input), adds to it, and writes it (`-o`, or standard output), so
-that passes chain through pipes. Each pass merges any `--include` maps first, then makes one
-`--scatter` of a model, or stands `--buildings` along the roads.
+Reads a `.map` (`-i`, or standard input), stands `--buildings` along the roads of a `--terrain` map, and writes it
+(`-o`, or standard output), so that it chains through pipes:
 
 ```sh
 terrainfu brushes heights.png ... \
-  | sceneryfu --scatter models/mapobjects/pine/pine.obj --game target/aces --count 1200 \
-      --height 15 25 --clusters 6 --cluster-radius 100 400 --cluster-share 0.7 --margin 50 \
-      --keep-out 3600 -300 80 --seed 1 \
-  | sceneryfu --include entities.map -o scattered.map
+  | sceneryfu --buildings buildings.json --terrain terrain.png -o buildings.map
 ```
 
 The ground is found from the map itself. A vertical ray at each point meets the world's brushes,
 worldspawn's and func_groups', and the highest top it meets is the ground. A brush whose faces are
-all tool textures (`common/`, such as sky, caulk and clip) is not ground. So scenery stands on any
+all tool textures (`common/`, such as sky, caulk and clip) is not ground. So buildings stand on any
 map's brushes, not only `terrainfu brushes`'s, and the ground's extent is that of those brushes.
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--include FILE` | none | merge a map: its worldspawn keys (which win) and brushes into worldspawn, its other entities after the map's; repeatable |
-| `--scatter MODEL` | none | place `misc_model`s of this model, a path in the game |
-| `--count` | required | how many to place |
-| `--height MIN MAX`, `--game DIR` | none | their heights in units, each scaled from the model's own height, read from the OBJ under `DIR` |
-| `--spacing` | 0 | the least distance between two `misc_model`s, these or any already in the map |
-| `--max-slope` | 90 | the steepest ground to stand on, in degrees from level |
-| `--clusters N`, `--cluster-radius MIN MAX` | 0 | clusters at random places, of random radii |
-| `--cluster-at X Y R` | none | a cluster here, besides the random ones; repeatable |
-| `--cluster-share` | 1 | the share of the models placed in clusters, in a normal spread of half the radius about each center; the rest stand anywhere |
-| `--keep-out X Y R` | none | place nothing within `R` of this point; repeatable |
-| `--margin` | 0 | place nothing within this distance of the ground's edges |
-| `--mask IMAGE`, `--channel R\|G\|B` | none, G | a density mask |
-| `--seed` | 0 | the random seed |
-
-Each model takes a random yaw, and is written with `classname`, `model`, `origin` (whole x and y, and
-z on the ground), `angles` and, with `--height`, `scale`.
-
-A mask is an image over the ground's extent, with its top row to `+Y` and the centers of its corner
-pixels on the extent's corners, as a heightmap covers `terrainfu brushes`'s `--size`. A channel's value is the
-chance that a model is kept there. By convention the channels are **R** roads, **G** trees and **B**
-rivers. A scatter reads the channel it is given; buildings read all three.
 
 ### Buildings
 
@@ -788,8 +760,9 @@ far their walls reach below the ground.
 - `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
   villages and farms and barns the countryside. A kind with no weight is never drawn.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
-  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply as to a
-  scatter.
+  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply to them all: the steepest ground to
+  stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
+  repeatable) to stand nothing, and the random seed (default 0).
 - A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
   ground under it, so that its walls meet the ground all round. Where the ground falls away too far for
   both, and the building would bury its origin more than 0.9 units, it does not stand: quemap finds an
@@ -814,9 +787,9 @@ Buildings need numpy, scipy and scikit-image, as the other image tools do.
 
 ### Aerodromes
 
-A map holds no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars
-(`misc_hangar`) and windsocks, most often on the flat ground the map's heightmap is painted with. The manifest's
-`aerodrome` kind, the hangars, is drawn nowhere.
+sceneryfu stands none: a map holds no aerodrome of its own, and each scenario lays its fields out where it likes,
+most often on the flat ground the map's heightmap is painted with, and stands their hangars (`misc_hangar`) and
+windsocks itself. A manifest entry of the `aerodrome` kind is passed over, without a word.
 
 ## standinfu
 

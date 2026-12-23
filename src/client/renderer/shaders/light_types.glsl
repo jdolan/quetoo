@@ -22,8 +22,11 @@
 /**
  * @file light_types.glsl
  * @brief Declares Light, shared light helpers, and the BSP and dynamic light storage buffers.
- * @remarks Define BINDING_STORAGE_BSP_LIGHTS and BINDING_STORAGE_DYNAMIC_LIGHTS before including this file.
+ * @remarks Include after voxel.glsl. Define BINDING_STORAGE_BSP_LIGHTS and BINDING_STORAGE_DYNAMIC_LIGHTS
+ * before including this file, and BINDING_SAMPLER_CLOUD_SHADOWS, with its sampler, for the clouds' shadows.
  */
+
+#include "gamma.glsl"
 
 #define SHADOW_ATLAS_LIGHTS_PER_ROW 32
 
@@ -48,19 +51,12 @@ struct Light {
 };
 
 /**
- * @brief Returns a light color scaled by intensity, modulate, and saturation.
+ * @brief Returns a light's color (xyz) scaled by its intensity (w), modulate, and saturation.
  */
-vec3 lightColor(in Light l) {
-  vec3 color = l.color.rgb * l.color.a * modulate;
-  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  return mix(vec3(luma), color, saturation);
+vec3 lightColor(in vec4 light) {
+  const vec3 color = light.rgb * light.a * modulate;
+  return mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
 }
-
-/**
- * @brief The gamma by which colors are encoded: textures, lights, and the scene as it is drawn. Light
- * is summed and reflected decoded, in linear terms, as light adds, and the result encoded again.
- */
-#define LIGHT_GAMMA 2.2
 
 /**
  * @brief The share of the ambient light that falls on a surface from above that reaches one facing
@@ -75,17 +71,11 @@ vec3 lightColor(in Light l) {
 #define GROUND_ALBEDO vec3(0.15, 0.16, 0.09)
 
 /**
- * @return The gamma-encoded color, decoded to linear.
+ * @return A surface's gamma-encoded color, lit: it reflects the light, and adds the specular light,
+ * both linear, with its color decoded, and the result is encoded again.
  */
-vec3 lightToLinear(in vec3 color) {
-  return pow(max(color, vec3(0.0)), vec3(LIGHT_GAMMA));
-}
-
-/**
- * @return The linear color, gamma-encoded.
- */
-vec3 lightToGamma(in vec3 color) {
-  return pow(max(color, vec3(0.0)), vec3(1.0 / LIGHT_GAMMA));
+vec3 litColor(in vec3 color, in vec3 light, in vec3 specular) {
+  return toGamma(toLinear(color) * light + specular);
 }
 
 /**
@@ -94,16 +84,14 @@ vec3 lightToGamma(in vec3 color) {
  * surface's facing is taken after, as light falls on a surface.
  */
 vec3 linearLightColor(in Light l, in float atten) {
-  return lightToLinear(lightColor(l) * atten);
+  return toLinear(lightColor(l.color) * atten);
 }
 
 /**
  * @return A directional light's color, modulated and saturated as every other light is, linear.
  */
 vec3 directionalLightColor(in int i) {
-  vec3 color = directionalLights[i].color.rgb * directionalLights[i].color.a * modulate;
-  color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, saturation);
-  return lightToLinear(color);
+  return toLinear(lightColor(directionalLights[i].color));
 }
 
 /**
@@ -122,21 +110,43 @@ vec3 groundLight(void) {
 
 /**
  * @return The ambient light on a surface, linear: the sky's from above, and from below the ground's,
- * which reflects the directional lights and a share of the sky's.
- * @param sky The sky's ambient light on a surface that faces it, gamma-encoded.
+ * which reflects the directional lights and a share of the sky's. As much of it reaches the surface as
+ * its voxel is exposed to the sky, and not occluded.
+ * @param sky The sky's color in the direction that the surface faces, blurred.
  * @param up The z of the surface's normal, from -1, facing down, to 1, facing up. A sprite has no
  * normal, and takes 0, half of each.
- * @param scale The share of the ambient light that reaches the surface, by its exposure to the sky.
+ * @param voxel The voxel coordinates of the surface, from `voxelUvw`.
  */
-vec3 hemisphereAmbient(in vec3 sky, in float up, in float scale) {
+vec3 hemisphereAmbient(in vec3 sky, in float up, in vec3 voxel) {
 
   const float above = 0.5 + 0.5 * up;
+  const float scale = voxelExposure(voxel) * (1.0 - voxelOcclusion(voxel) * ambientOcclusion);
 
-  const vec3 skyLight = lightToLinear(sky * scale);
-  const vec3 ground = groundLight() * lightToLinear(vec3(scale));
+  const vec3 skyLight = toLinear(pow(vec3(2.0) + sky, vec3(2.0)) * ambient * scale);
+  const vec3 ground = groundLight() * toLinear(vec3(scale));
 
   return skyLight * mix(AMBIENT_GROUND_SHARE, 1.0, above) + ground * (1.0 - above);
 }
+
+#if defined(BINDING_SAMPLER_CLOUD_SHADOWS)
+/**
+ * @brief Samples the map of the clouds' shadows where the line from the point toward the light that
+ * it was drawn along crosses the plane of their bases, once, and with no derivatives, as the lights
+ * that read it may be skipped by their neighbors.
+ * @param strength How much of their shadows the clouds cast in the light.
+ * @return The fraction of the light that the clouds pass to the point: what the map holds, but the
+ * more of it the higher the point is within them, and all of it above them.
+ */
+float sampleCloudShadow(in vec3 position, in float strength) {
+
+  const vec2 plane = position.xy + cloudShadowProjection.xy * (cloudShadowProjection.z - position.z);
+  const float lit = textureLod(textureCloudShadows, (plane - cloudShadowMap.xy) * cloudShadowMap.zw, 0.0).r;
+
+  const float beneath = clamp(1.0 - (position.z - cloudShadowProjection.z) * cloudShadowProjection.w, 0.0, 1.0);
+
+  return mix(1.0, lit, strength * beneath);
+}
+#endif
 
 /**
  * @brief Tests whether dynamic light j is enabled in the per-draw bitmask.

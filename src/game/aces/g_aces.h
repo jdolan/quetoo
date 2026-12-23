@@ -38,8 +38,8 @@
  */
 
 /**
- * @brief The points a pilot scores for an aircraft they did the most harm to, which they are
- * credited with downing however it came down, and for one they did less harm to, an assist.
+ * @brief The points a pilot scores for an aircraft they did the most damage to, which they are
+ * credited with downing however it came down, and for one they did less damage to, an assist.
  */
 #define G_KILL_POINTS 5
 #define G_ASSIST_POINTS 1
@@ -48,6 +48,41 @@
  * @brief The structures an airframe breaks up into: the left wings, the right wings and the tail.
  */
 #define G_NUM_STRUCTURES 3
+
+/**
+ * @brief How quickly the eye of a machine gun's crew follows their target's change of course, as a share of
+ * the difference each second; and how quickly their tracer walks off what they misjudge, each round.
+ */
+#define G_BURST_EYE 1.6f
+#define G_BURST_WALK .94f
+
+/**
+ * @brief How far past their range, as a share, a machine gun's crew follow a target that they have begun a
+ * burst at.
+ */
+#define G_BURST_FOLLOW 1.15f
+
+/**
+ * @brief A machine gun's burst, as its crew aim it: a gunner's in the air, or a nest's on the ground.
+ */
+typedef struct {
+  /**
+   * @brief The rounds left in it: 0 between bursts.
+   */
+  int32_t rounds;
+
+  /**
+   * @brief Their error in it, in radians: to the right of their aim, and above it.
+   */
+  float errorRight, errorUp;
+
+  /**
+   * @brief What they make of their target's velocity, which lags what it is, as their eye does, and by how
+   * much, as a share, they misjudge its speed in it.
+   */
+  Vec3 seen;
+  float leadScale;
+} GameBurst;
 
 /**
  * @brief A gunner at one of an aircraft's flexible guns, who is an AI: whether he lives, the drum
@@ -72,23 +107,10 @@ typedef struct {
   uint32_t aimTime;
 
   /**
-   * @brief The rounds left in his burst, when he fires the next, when he may begin another, and
-   * when his drum is changed.
+   * @brief His burst, when he fires its next round, when he may begin another, and when his drum is changed.
    */
-  int32_t burst;
-  uint32_t nextShot, restTime, reloadTime;
-
-  /**
-   * @brief His error in this burst, in radians: to the right and upward of his aim.
-   */
-  float errorRight, errorUp;
-
-  /**
-   * @brief What he makes of his target's velocity, which lags what it is, as his eye does, and by
-   * how much, as a share, he misjudges its speed in this burst, which his tracer lets him walk off.
-   */
-  Vec3 seen;
-  float leadScale;
+  GameBurst burst;
+  uint32_t nextFire, restTime, reloadTime;
 
   /**
    * @brief The way he faces, in degrees left of the nose, which he turns at `PM_GUNNER_TURN`, and
@@ -150,11 +172,11 @@ typedef struct {
   uint32_t killTime;
 
   /**
-   * @brief The harm each other client has done it since it spawned, in points of damage, by their
+   * @brief The points of damage each other client has done it since it spawned, by their
    * number: its death, however it comes, is credited to the one who did the most, and an assist to
-   * every other. A teammate's harm is not counted.
+   * every other. A teammate's damage is not counted.
    */
-  float harm[MAX_CLIENTS];
+  float damage[MAX_CLIENTS];
 
   /**
    * @brief The entity whose damage it took last: if that kills its pilot, the blow that their obituary
@@ -221,10 +243,10 @@ typedef struct {
 
   /**
    * @brief The damage that the aircraft's pilot, engine and airframe have taken since they were last
-   * told of it, by `GameHurt`, and when the last of it struck: a burst is told of as one.
+   * told of it, by `GameDamagePart`, and when the last of it struck: a burst is told of as one.
    */
-  float hurt[3];
-  uint32_t hurtTime;
+  float damageReport[3];
+  uint32_t damageReportTime;
 
   /**
    * @brief The velocity it struck the ground or the world at, in the move that crashed it, which its
@@ -238,10 +260,23 @@ typedef struct {
  * airframe.
  */
 typedef enum {
-  G_HURT_PILOT,
-  G_HURT_ENGINE,
-  G_HURT_AIRFRAME,
-} GameHurt;
+  G_DAMAGE_PILOT,
+  G_DAMAGE_ENGINE,
+  G_DAMAGE_AIRFRAME,
+} GameDamagePart;
+
+/**
+ * @brief The stages of a bot's way home to land: none, while it is fit; to where its flight began, to circle there,
+ * as its team has no field; to the line of its approach; on its final; rolling out along the ground; and stopped.
+ */
+typedef enum {
+  G_AI_LANDING_NONE,
+  G_AI_LANDING_CIRCLE,
+  G_AI_LANDING_JOIN,
+  G_AI_LANDING_FINAL,
+  G_AI_LANDING_ROLLOUT,
+  G_AI_LANDING_STOPPED,
+} GameAiLanding;
 
 /**
  * @brief The aircraft that each client flies, by their number.
@@ -348,32 +383,25 @@ typedef struct {
   /**
    * @brief An observer's sortie, a bot whose aircraft has no guns of its own, and no battery to bomb: the
    * enemy's site that it spots, a battery, a balloon's winch or a field, plus one, or 0; until when it
-   * circles over it, once it is there, and until when it may try to get there; whether it is on its way home, its work done or itself hurt; and
-   * the enemy fighter that it evades, if any, for the bot profile.
+   * circles over it, once it is there, and until when it may try to get there; and whether it is on its way
+   * home, its work done.
    */
   int32_t spot;
   uint32_t spotUntil, sortieUntil;
   bool homeward;
-  const GameClient *evading;
 
   /**
-   * @brief Whether the bot has broken off its work, its pilot badly wounded or its aircraft badly damaged, and
-   * flies home to its field, where it circles; it stays so until it is shot down.
-   */
-  bool retreat;
-
-  /**
-   * @brief Until when a crew of a scripted flight, which has no guns to fight with, breaks away from an attacker.
+   * @brief Until when the bot turns away from an enemy fighter that it does not fight.
    */
   uint32_t evadeUntil;
 
   /**
-   * @brief Where a bot that has broken off lands, if its team has a field: the point of its runway that it
-   * means to touch down at, on the ground, and the heading that it lands along, into the wind; and its stage:
-   * none, joining the approach, on its final, rolling out along the ground, and stopped.
+   * @brief How far a bot whose pilot is wounded, or whose aircraft is damaged, has got on its way home to land;
+   * the point of its runway that it means to touch down at, on the ground, and the heading of its approach,
+   * into the wind; and since when it has been at rest.
    */
-  Vec3 aim, strip;
-  int32_t landing;
+  GameAiLanding landing;
+  Vec3 touchdown, approach;
   uint32_t restSince;
 
   /**
@@ -487,12 +515,12 @@ typedef struct {
   /**
    * @brief For a field of a team's: the damage that the enemy's bombs have yet to do it to close it, of
    * the whole that they must; the points that closing it scores; how long, in milliseconds,
-   * it is closed for, until it is repaired; until when it is closed, or 0 while it is open; and the harm
+   * it is closed for, until it is repaired; until when it is closed, or 0 while it is open; and the damage
    * each client has done it since it was last repaired, for the credit.
    */
   int32_t health, maxHealth, points;
   uint32_t repair, closedUntil;
-  float harm[MAX_CLIENTS];
+  float damage[MAX_CLIENTS];
 } GameAerodrome;
 
 /**
@@ -512,7 +540,7 @@ typedef enum {
 
 /**
  * @brief A balloon's own state, which the entity has no room for: its team, what downing it scores, where
- * its winch is, where it hangs and where it is now, about which it sways, how it is turned, and the harm
+ * its winch is, where it hangs and where it is now, about which it sways, how it is turned, and the damage
  * each client has done it, for the credit.
  */
 typedef struct {
@@ -525,7 +553,7 @@ typedef struct {
   float heading, phase, fall;
   int32_t model;
   uint32_t time, respawn;
-  float harm[MAX_CLIENTS];
+  float damage[MAX_CLIENTS];
 } GameBalloon;
 
 /**
@@ -755,7 +783,7 @@ typedef struct {
 /**
  * @brief An artillery piece's own state, which the entity has no room for: the piece it is, its team and
  * its name, what destroying it scores, its rate of fire, whether it fires, its targets and the next of
- * them, and the harm each client has done it, for the credit. Every gun on the ground is one, whatever
+ * them, and the damage each client has done it, for the credit. Every gun on the ground is one, whatever
  * its role, its piece's: a field gun or a howitzer, an anti-aircraft gun or a machine gun. They stand,
  * take damage, burn, score and are marked alike, and the bots defend those of their team's alike.
  */
@@ -796,21 +824,12 @@ typedef struct {
   uint32_t coverTime;
 
   /**
-   * @brief For a machine gun: the rounds left in its burst and in its belt; when its crew opens fire on an
-   * aircraft that they have just seen, and when they have rested between bursts, or loaded a belt; and
-   * their error in this burst, to the right of their aim and above it, in radians, which its tracer lets
-   * them walk onto the aircraft.
+   * @brief For a machine gun: its crew's burst, and the rounds left in its belt; when they open fire on an
+   * aircraft that they have just seen; and when they have rested between bursts, or loaded a belt.
    */
-  int32_t burst, rounds;
+  GameBurst burst;
+  int32_t rounds;
   uint32_t aimTime, restTime;
-  float errorRight, errorUp;
-
-  /**
-   * @brief For a machine gun: what its crew make of the aircraft's velocity, which lags what it is, as their eye
-   * does, and by how much, as a share, they misjudge its speed in this burst, which the tracer lets them walk off.
-   */
-  Vec3 seen;
-  float leadScale;
 
   /**
    * @brief For a machine gun: how its mount is laid. Its barrel's bearing is its entity's yaw, and these are
@@ -819,7 +838,7 @@ typedef struct {
    */
   float elevation, yawRate, elevationRate;
 
-  float harm[MAX_CLIENTS];
+  float damage[MAX_CLIENTS];
 } GameGroundGun;
 
 /**
@@ -910,8 +929,8 @@ bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn);
 /**
  * @brief A blast at the inflictor's origin, a bomb's, damages the field of each aerodrome of a team's
  * that it falls on, or near, within its radius of the field, its damage falling away to nothing there.
- * Its own team's bombs do it no harm. A field whose damage is done is closed, until it is repaired: no
- * one spawns at it, everyone is told, and the enemy pilot who did it the most harm scores its objective
+ * Its own team's bombs do it no damage. A field whose damage is done is closed, until it is repaired: no
+ * one spawns at it, everyone is told, and the enemy pilot who did it the most damage scores its objective
  * points.
  */
 void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius);
@@ -1125,6 +1144,39 @@ void G_LocateDamage_Aces(GameDamage *dmg);
 void G_RunGunners(GameClient *cl);
 
 /**
+ * @return The direction, turned to its right and upward by so many radians, which are few.
+ */
+Vec3 G_TurnedDir(const Vec3 dir, float right, float up);
+
+/**
+ * @brief Begins a burst of so many rounds, by a crew of the skill, from 0 to 1, that sets their error in it.
+ */
+void G_Burst_Begin(GameBurst *burst, int32_t rounds, float skill);
+
+/**
+ * @brief The crew watch their target fly at the velocity for so many seconds, which their eye lags.
+ */
+void G_Burst_Watch(GameBurst *burst, const Vec3 velocity, float seconds);
+
+/**
+ * @return The direction, from the muzzle, moving at the velocity, that the crew lead their target in, by the
+ * course they see it fly and the speed they judge it at, before their error.
+ */
+Vec3 G_Burst_Lead(const GameBurst *burst, const Vec3 muzzle, const Vec3 velocity, const Vec3 target);
+
+/**
+ * @brief A round of the burst is fired: its tracer shows the crew how they misjudged the target's speed, and
+ * they walk their fire onto it.
+ */
+void G_Burst_Fired(GameBurst *burst);
+
+/**
+ * @return True if an aircraft of the team's, but the shooter's own, is in the line of fire from the muzzle,
+ * within the range: near enough to the line that a bullet may strike it, with a crew's error.
+ */
+bool G_FriendInLine(const GameTeam *team, const GameClient *shooter, const Vec3 muzzle, const Vec3 dir, float range);
+
+/**
  * @return A bullet, fired from the muzzle at the velocity by its owner, which it credits with what it
  * strikes, as an aircraft's guns' are: it flies, falling and slowing, as the client game draws it, and
  * strikes what it meets. Its owner tells the clients of it.
@@ -1163,7 +1215,7 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s);
  * @brief Tells the pilot what their aircraft's last burst cost them, once it has passed: "Your engine took 30
  * damage", for each of their pilot, engine and airframe that it struck.
  */
-void G_ReportHurt(GameClient *cl, GameAircraftState *s);
+void G_ReportDamage(GameClient *cl, GameAircraftState *s);
 
 /**
  * @brief Reckons where a bomb that the client's aircraft released now would fall: from beneath its
@@ -1194,13 +1246,18 @@ void G_InitInventory_Aces(GameClient *cl);
 GameBalloon *G_Balloon(const GameEntity *ent);
 
 /**
- * @return True if the balloon is in the air, and may be shot at.
+ * @return True if the level has the balloon, in the air or not.
+ */
+bool G_Balloon_IsInUse(const GameBalloon *b);
+
+/**
+ * @return True if the level has the balloon, and it is in the air, and may be shot at.
  */
 bool G_Balloon_IsFlying(const GameBalloon *b);
 
 /**
  * @brief A hit on a balloon, which the damage that reaches it is spent on: the bullet's debris, the
- * harm to be credited to whoever did it, and the fire that it may set. A blast sets it alight at once.
+ * damage to be credited to whoever did it, and the fire that it may set. A blast sets it alight at once.
  * Nothing of the damage is left for the generic code: a balloon has no pain, and bleeds nothing.
  */
 void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg);
@@ -1272,8 +1329,8 @@ void G_GroundGun_Title(const GameGroundGun *a, const GameClient *cl, char *title
 
 /**
  * @brief A hit on an artillery piece, which the damage that reaches it is spent on, as on a balloon: the
- * harm to be credited to whoever did it, and its destruction, when its health is gone. Its own team's
- * fire does it no harm, but as `g_friendlyFire` allows. A blast reaches it by `G_GroundGun_Blast`, not
+ * damage to be credited to whoever did it, and its destruction, when its health is gone. Its own team's
+ * fire does it no damage, but as `g_friendlyFire` allows. A blast reaches it by `G_GroundGun_Blast`, not
  * by the generic radius damage, which its own box would hide it from.
  */
 void G_GroundGun_Damage(GameGroundGun *a, GameDamage *dmg);
@@ -1733,8 +1790,8 @@ void G_ClientWorldAngles_Aces(GameClient *cl);
 void G_ClientAnimation_Aces(GameClient *cl);
 
 /**
- * @return Whoever did the dead pilot the most harm since they spawned, who is credited with downing
- * them however they came down; or, if no other harmed them, whoever dealt the blow.
+ * @return Whoever did the dead pilot the most damage since they spawned, who is credited with downing
+ * them however they came down; or, if no other struck them, whoever dealt the blow.
  */
 GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod);
 
@@ -1750,18 +1807,18 @@ void G_ScorePoints(GameClient *cl, int32_t points);
 int32_t G_EntityPoints(const GameEntity *ent, int32_t points);
 
 /**
- * @brief Scores the destruction of a thing of the team's, or of no team's, that the clients did the harm
+ * @brief Scores the destruction of a thing of the team's, or of no team's, that the clients did the damage
  * to, by their number, and that `blow` dealt the destroying blow to, if a client did: its points to the
- * enemy who did it the most harm, and an assist's to every other enemy who harmed it; a pilot of its own
+ * enemy who did it the most damage, and an assist's to every other enemy who damaged it; a pilot of its own
  * team is credited with none of it. Destroyed by one of its own team, with no enemy's hand in it, it costs
  * them what a team kill does. It is scored once, as the thing is destroyed.
  * @return The client credited, or NULL; and whether it was their own team's, in `own`.
  */
-GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t points, GameClient *blow, bool *own);
+GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_t points, GameClient *blow, bool *own);
 
 /**
- * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most harm, and an
- * assist's to every other who harmed it. A suicide, a crash nobody else had a hand in, or a
+ * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most damage, and an
+ * assist's to every other who damaged it. A suicide, a crash nobody else had a hand in, or a
  * teammate's kill, scores as ever.
  */
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
@@ -1775,7 +1832,7 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
 void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
 
 /**
- * @brief A client who leaves took their harm with them: it credits no one who takes their place.
+ * @brief A client who leaves took their damage with them: it credits no one who takes their place.
  */
 void G_ClientWillDisconnect_Aces(GameClient *cl);
 

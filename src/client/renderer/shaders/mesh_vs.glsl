@@ -133,6 +133,7 @@ void main(void) {
 #else
   vertex.color = color;
 #endif
+  vertex.color.a *= surfaceAlpha(material.surface);
 
   stageVertex(inPosition, position.xyz, normal.xyz, viewModel, vertex);
 

@@ -201,31 +201,6 @@ static CollisionTrace Test_TraceTurf(const Vec3 start, const Vec3 end, const Box
 }
 
 /**
- * @return The height above the turf of the lowest of the aircraft's wheels and its tail skid.
- */
-static float Test_GearHeight(const Test_Flight *t) {
-
-  const PMoveAircraft *a = t->aircraft;
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(t->pm.s.viewAngles, &forward, &right, &up);
-
-  const Vec3 contacts[] = {
-    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
-    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
-    a->skid,
-  };
-
-  float height = FLT_MAX;
-  for (size_t i = 0; i < lengthof(contacts); i++) {
-    const Vec3 offset = Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, contacts[i].x), -contacts[i].y, right), contacts[i].z, up);
-    height = Minf(height, t->pm.s.origin.z + offset.z);
-  }
-
-  return height;
-}
-
-/**
  * @brief Each aircraft, standing on turf that a trace stops a centimetre short of, as on cappy, and
  * rolling across it at 5 m/s, its tail down, holds its height: its gear does not sink into that
  * centimetre by its weight a move at a time, until it starts a move in the turf and is lifted the
@@ -264,8 +239,8 @@ START_TEST(check_Aces_StandsSteady) {
       Test_StepFor(&t, j < 3 * 1000 / TEST_MSEC ? TEST_MSEC : msecs[j % lengthof(msecs)]);
 
       if (j >= 2 * 1000 / TEST_MSEC) {
-        lowest = Minf(lowest, Test_GearHeight(&t));
-        highest = Maxf(highest, Test_GearHeight(&t));
+        lowest = Minf(lowest, Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles));
+        highest = Maxf(highest, Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles));
       }
     }
 
@@ -590,6 +565,55 @@ START_TEST(check_Aces_TakeOffCentred) {
 } END_TEST
 
 /**
+ * @brief Traces a box through a ground that `solid` describes: the box is in it, and where, if so, its surface
+ * lies, by its normal. A trace steps along the segment 64 times, bisects the step that enters the ground, and
+ * stops where it was last clear; it starts solid within the ground.
+ */
+static CollisionTrace Test_TraceSolid(const Vec3 start, const Vec3 end, const Box3 bounds,
+                                      bool (*solid)(const Vec3 point, const Box3 bounds, Vec3 *normal)) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+  Vec3 normal;
+
+  if (solid(start, bounds, &normal)) {
+    trace.startSolid = true;
+    trace.allSolid = solid(end, bounds, &normal);
+    if (trace.allSolid) {
+      trace.fraction = 0.f;
+      trace.end = start;
+      trace.plane.normal = Vec3_Up();
+    }
+    return trace;
+  }
+
+  float clear = 0.f;
+  for (int32_t i = 1; i <= 64; i++) {
+    if (solid(Vec3_Mix(start, end, i / 64.f), bounds, &normal)) {
+
+      float hit = i / 64.f;
+      for (int32_t j = 0; j < 16; j++) {
+        const float mid = .5f * (clear + hit);
+        if (solid(Vec3_Mix(start, end, mid), bounds, &normal)) {
+          hit = mid;
+        } else {
+          clear = mid;
+        }
+      }
+
+      solid(Vec3_Mix(start, end, hit), bounds, &normal);
+
+      trace.fraction = clear;
+      trace.end = Vec3_Mix(start, end, clear);
+      trace.plane.normal = normal;
+      return trace;
+    }
+    clear = i / 64.f;
+  }
+
+  return trace;
+}
+
+/**
  * @brief The ground at z = 0 as far as the edge, at x = 100, and beyond it a slope that falls away at
  * the given tangent, or a cliff if it is steep.
  */
@@ -599,44 +623,13 @@ static float Test_EdgeHeight(float x) {
   return x < 100.f ? 0.f : -(x - 100.f) * testEdgeSlope;
 }
 
+static bool Test_EdgeSolid(const Vec3 point, const Box3 bounds, Vec3 *normal) {
+  *normal = Vec3_Normalize(MakeVec3(point.x < 100.f ? 0.f : testEdgeSlope, 0.f, 1.f));
+  return point.z + bounds.mins.z < Test_EdgeHeight(point.x) - .001f;
+}
+
 static CollisionTrace Test_TraceEdge(const Vec3 start, const Vec3 end, const Box3 bounds) {
-
-  CollisionTrace trace = { .fraction = 1.f, .end = end };
-
-  if (start.z + bounds.mins.z < Test_EdgeHeight(start.x) - .001f) {
-    trace.startSolid = true;
-    trace.allSolid = end.z + bounds.mins.z < Test_EdgeHeight(end.x) - .001f;
-    trace.fraction = 0.f;
-    trace.end = start;
-    trace.plane.normal = Vec3_Up();
-    return trace;
-  }
-
-  float clear = 0.f;
-  for (int32_t i = 1; i <= 64; i++) {
-    const Vec3 point = Vec3_Mix(start, end, i / 64.f);
-    if (point.z + bounds.mins.z < Test_EdgeHeight(point.x) - .001f) {
-
-      float hit = i / 64.f;
-      for (int32_t j = 0; j < 12; j++) {
-        const float mid = .5f * (clear + hit);
-        const Vec3 p = Vec3_Mix(start, end, mid);
-        if (p.z + bounds.mins.z < Test_EdgeHeight(p.x) - .001f) {
-          hit = mid;
-        } else {
-          clear = mid;
-        }
-      }
-
-      trace.fraction = clear;
-      trace.end = Vec3_Mix(start, end, clear);
-      trace.plane.normal = Vec3_Normalize(MakeVec3(trace.end.x < 100.f ? 0.f : testEdgeSlope, 0.f, 1.f));
-      return trace;
-    }
-    clear = i / 64.f;
-  }
-
-  return trace;
+  return Test_TraceSolid(start, end, bounds, Test_EdgeSolid);
 }
 
 /**
@@ -754,46 +747,7 @@ static bool Test_SeamSolid(const Vec3 point, const Box3 bounds, Vec3 *normal) {
 }
 
 static CollisionTrace Test_TraceSeams(const Vec3 start, const Vec3 end, const Box3 bounds) {
-
-  CollisionTrace trace = { .fraction = 1.f, .end = end };
-  Vec3 normal;
-
-  if (Test_SeamSolid(start, bounds, &normal)) {
-    trace.startSolid = true;
-    trace.allSolid = Test_SeamSolid(end, bounds, &normal);
-    if (trace.allSolid) {
-      trace.fraction = 0.f;
-      trace.end = start;
-      trace.plane.normal = Vec3_Up();
-    }
-    return trace;
-  }
-
-  float clear = 0.f;
-  for (int32_t i = 1; i <= 64; i++) {
-    if (Test_SeamSolid(Vec3_Mix(start, end, i / 64.f), bounds, &normal)) {
-
-      float hit = i / 64.f;
-      for (int32_t j = 0; j < 16; j++) {
-        const float mid = .5f * (clear + hit);
-        if (Test_SeamSolid(Vec3_Mix(start, end, mid), bounds, &normal)) {
-          hit = mid;
-        } else {
-          clear = mid;
-        }
-      }
-
-      Test_SeamSolid(Vec3_Mix(start, end, hit), bounds, &normal);
-
-      trace.fraction = clear;
-      trace.end = Vec3_Mix(start, end, clear);
-      trace.plane.normal = normal;
-      return trace;
-    }
-    clear = i / 64.f;
-  }
-
-  return trace;
+  return Test_TraceSolid(start, end, bounds, Test_SeamSolid);
 }
 
 /**
@@ -1346,7 +1300,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
       ck_assert_float_lt(Test_Speed(&t), .5f);
       ck_assert_float_lt(moved, .5f);
       ck_assert_float_eq_tol(pitch, t.aircraft->groundPitch, 1.f);
-      ck_assert_float_lt(fabsf(Test_GearHeight(&t)), .05f);
+      ck_assert_float_lt(fabsf(Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles)), .05f);
 
       const float speed = .5f * Pm_Aircraft(i)->stallSpeed;
 
@@ -1358,7 +1312,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
       }
 
       // its nose no higher than the new one's three-point attitude, as the game sets it
-      const float gear = Test_GearHeight(&t);
+      const float gear = Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles);
       Test_Swap(&t, into[k]);
 
       Vec3 nose;
@@ -1367,7 +1321,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
         t.pm.s.viewAngles.x = -t.aircraft->groundPitch;
       }
 
-      t.pm.s.origin.z += gear - Test_GearHeight(&t);
+      t.pm.s.origin.z += gear - Test_GearHeight(t.aircraft, t.pm.s.origin, t.pm.s.viewAngles);
 
       for (int32_t j = 0; j < 500 / TEST_MSEC; j++) {
         Test_Step(&t);

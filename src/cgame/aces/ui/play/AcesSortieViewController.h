@@ -39,17 +39,17 @@ typedef struct AcesSortieViewControllerInterface AcesSortieViewControllerInterfa
 #define SORTIE_MAX_AERODROMES 32
 
 /**
- * @brief The flights that the Sortie tab asks for: A to D of the player's team, then A to D of the enemy's, one for each
- * of an aerodrome of a team's four. A flight is a count, an aircraft and an aerodrome, and all are optional but the player's own, which
- * includes the player.
+ * @brief The flights that the Sortie tab asks for, which are all that a scenario takes, `CGAME_SCENARIO_MAX_FLIGHTS`:
+ * A to D of the player's team, then A to D of the enemy's, each for one of an aerodrome of a team's four. A flight is a
+ * count, an aircraft and an aerodrome, and all are optional but the player's own, which includes the player.
  */
-#define SORTIE_NUM_FLIGHTS 8
+#define SORTIE_FLIGHTS_PER_TEAM (CGAME_SCENARIO_MAX_FLIGHTS / 2)
 
 /**
  * @brief The AcesSortieViewController type.
  * @details aces's Sortie tab: a map, its season, time and weather, the team that the player flies for, the flights
  * of each team, and the guns that the map has. It plays as a practice game, which can be paused: it copies the map's
- * `sortie.ent` to the write directory, rewritten to honour the choices, and starts the map with it.
+ * the map's scenario to the write directory, rewritten to honour the choices, and starts the map with it.
  * @extends ViewController
  */
 struct AcesSortieViewController {
@@ -82,7 +82,7 @@ struct AcesSortieViewController {
   struct {
     TextView *count;
     Select *aircraft, *aerodrome;
-  } flights[SORTIE_NUM_FLIGHTS];
+  } flights[CGAME_SCENARIO_MAX_FLIGHTS];
 
   /**
    * @brief The Fly Now button.
@@ -95,10 +95,11 @@ struct AcesSortieViewController {
   PointerArray *maps;
 
   /**
-   * @brief The chosen map's sortie, `scenarios/<map>/sortie.ent`, and its aerodromes.
+   * @brief The chosen map's scenario, `scenarios/<map>/<CGAME_SCENARIO_TEMPLATE>.ent`, a List of `Entity *`, and its
+   * aerodromes.
    */
-  char *source;
-  CGameSortieAerodrome aerodromes[SORTIE_MAX_AERODROMES];
+  List *entities;
+  CGameScenarioAerodrome aerodromes[SORTIE_MAX_AERODROMES];
   size_t numAerodromes;
 
   /**

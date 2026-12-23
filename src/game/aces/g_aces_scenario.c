@@ -320,8 +320,8 @@ GameClient *G_Flight_Leader(const GameInfoFlight *flight) {
   for (int32_t i = 0; i < flight->count; i++) {
     GameClient *cl = flight->crews[i];
 
-    // a crew that has broken off for home leads no one
-    if (cl && cl->inUse && !flight->home[i] && cl->entity && !cl->entity->dead && !gamePilots[cl->ps.client].retreat) {
+    // a crew flying home, wounded or damaged, leads no one
+    if (cl && cl->inUse && !flight->home[i] && cl->entity && !cl->entity->dead && !gamePilots[cl->ps.client].landing) {
       return cl;
     }
   }

@@ -870,14 +870,6 @@ static Vec2 Pm_GroundSlope(const Vec3 forward, const Vec3 normal) {
 }
 
 /**
- * @return The offset from the aircraft's middle, in the world, of a point in its own space, at the
- * attitude whose axes are given.
- */
-static Vec3 Pm_BodyOffset(const Vec3 point, const Vec3 forward, const Vec3 right, const Vec3 up) {
-  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Scale(forward, point.x), -point.y, right), point.z, up);
-}
-
-/**
  * @return True if the propeller's blades reach a lowest point, which is then `tip`: they sweep a
  * disc about its hub, square to the nose, whose lowest point is that of the disc nearest straight
  * down. The nose held straight up or down, the disc is level, and none of it is lowest.

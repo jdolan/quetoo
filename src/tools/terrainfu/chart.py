@@ -35,9 +35,8 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import smoothstep
+from toolcommon import load_gray, load_rgb, smoothstep
 from .front import FRONT, LEVEL, lines, standing, trenches
-from .ground import GroundError, load_gray, load_rgb
 
 PAPER = np.array([236, 227, 202], np.float32) / 255
 SEPIA = np.array([168, 128, 86], np.float32) / 255
@@ -74,8 +73,9 @@ class ChartError(ValueError):
   pass
 
 
-def noise(rng, h, w, scale, octaves=1):
-  """Smooth noise in [0, 1], of features about `scale` pixels across."""
+def pixel_noise(rng, h, w, scale, octaves=1):
+  """Smooth noise in [0, 1], of features about `scale` pixels across, where `ground.noise` is from -1 to 1 and sized in
+  units."""
   from scipy import ndimage
   out = np.zeros((h, w), np.float32)
   amp, total = 1.0, 0.0
@@ -135,7 +135,7 @@ class Canvas:
 
   def wobble(self, amplitude, scale):
     """A displacement field, in pixels, that makes a line drawn through it waver as a pen's does."""
-    return tuple((noise(self.rng, self.pixels, self.pixels, scale) - 0.5) * 4 * amplitude for _ in range(2))
+    return tuple((pixel_noise(self.rng, self.pixels, self.pixels, scale) - 0.5) * 4 * amplitude for _ in range(2))
 
 
 def read_buildings(map_path, manifest_path):
@@ -185,7 +185,7 @@ def paper(cv, grain):
   from scipy import ndimage
   rng, h, w = cv.rng, cv.pixels, cv.pixels
   rgb = np.ones((h, w, 3), np.float32) * PAPER
-  rgb *= (0.96 + 0.07 * noise(rng, h, w, 40, 3))[..., None]
+  rgb *= (0.96 + 0.07 * pixel_noise(rng, h, w, 40, 3))[..., None]
   fibres = ndimage.gaussian_filter(rng.standard_normal((h, w)).astype(np.float32), (0.5, 2.5))
   rgb *= (1 + 0.012 * np.clip(fibres / (fibres.std() + 1e-6), -2, 2))[..., None]
   yy, xx = np.ogrid[:h, :w]
@@ -237,7 +237,7 @@ def no_mans_land(cv, rgb, mask, terrain, frng, grain):
   n = cv.pixels
   # the barrages' extent, of a few hundred units, from coarse noise
   coarse = max(8, n // 8)
-  barrage = ndimage.zoom(noise(frng, coarse, coarse, 260 / cv.mpp / (n / coarse)), n / coarse, order=1)[:n, :n]
+  barrage = ndimage.zoom(pixel_noise(frng, coarse, coarse, 260 / cv.mpp / (n / coarse)), n / coarse, order=1)[:n, :n]
   barrage = 0.55 + 0.9 * barrage
   wash = smoothstep(0.02, 0.5, mask) * (0.18 + 0.14 * mask) * (0.8 + 0.4 * barrage)
   rgb = mix(rgb, EARTH, np.clip(wash, 0, 1))
@@ -272,7 +272,7 @@ def shattered(cv, rgb, gone, left, frng, grain):
   if not gone.any():
     return rgb
   edge = lines_of(gone) * ~ndimage.binary_dilation(left, iterations=2)
-  dashes = noise(frng, n, n, 1.6) > 0.5
+  dashes = pixel_noise(frng, n, n, 1.6) > 0.5
   rgb = ink(rgb, WOOD_INK, edge * dashes * 1.2, grain)
 
   stumps = Image.new("L", (n * 2, n * 2), 0)
@@ -349,7 +349,7 @@ def woods(cv, rgb, terrain, grain, front=None, frng=None):
   soft = ndimage.gaussian_filter(mask.astype(np.float32), 0.8)
   dist = ndimage.distance_transform_edt(was)
   edge = np.exp(-dist / 2.5) * mask
-  wash = soft * (0.55 + 0.25 * noise(rng, h, w, 10, 2)) + 0.3 * edge
+  wash = soft * (0.55 + 0.25 * pixel_noise(rng, h, w, 10, 2)) + 0.3 * edge
   rgb = mix(rgb, WOOD_WASH, np.clip(wash, 0, 1))
   rgb = ink(rgb, WOOD_INK, lines_of(mask) * 0.7, grain)
 
@@ -463,7 +463,7 @@ def chart(heights, terrain, built, size, z_range, pixels, seed, spacing=1000.0, 
 
   rng = np.random.default_rng(seed)
   cv = Canvas(size, pixels, rng)
-  grain = noise(rng, pixels, pixels, 1.2, 2)
+  grain = pixel_noise(rng, pixels, pixels, 1.2, 2)
 
   rgb = paper(cv, grain)
   rgb = relief(cv, rgb, heights)
@@ -509,13 +509,13 @@ def run(args) -> int:
       raise ChartError("the terrain's extent must be square, to lie on a square chart")
     if args.grid <= 0:
       raise ChartError("the grid must be larger than 0")
-    heights = load_gray(args.heightmap)
-    terrain = load_rgb(args.terrain)
-    front = load_gray(args.front) if args.front else None
+    heights = load_gray(args.heightmap, ChartError)
+    terrain = load_rgb(args.terrain, ChartError, dtype=np.float32)
+    front = load_gray(args.front, ChartError) if args.front else None
     built = read_buildings(args.map, args.buildings)
     rgb = chart(heights, terrain, built, args.size[0], args.z_range, args.pixels, args.seed, args.grid, front)
     Image.fromarray(rgb, "RGB").save(args.output, quality=args.quality, optimize=True)
-  except (ChartError, GroundError, OSError) as e:
+  except (ChartError, OSError) as e:
     print(f"terrainfu chart: {e}", file=sys.stderr)
     return 1
   half = args.size[0] / 2

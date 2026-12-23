@@ -38,21 +38,13 @@
 #define BINDING_STORAGE_VOXEL_LIGHT_INDICES  7
 #define BINDING_STORAGE_SPRITE_INSTANCES     8
 
-#include "light_types.glsl"
-
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_VOXEL_OCCLUSION) uniform sampler3D textureVoxelOcclusion;
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube textureSky;
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) uniform sampler2DArrayShadow textureDirectionalShadows;
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform sampler2D textureCloudShadows;
 
-layout (std430, set = SAMPLER_SET, binding = BINDING_STORAGE_VOXEL_LIGHT_DATA) readonly buffer voxelLightDataBlock {
-  int voxelLightDataElements[];
-};
-
-layout (std430, set = SAMPLER_SET, binding = BINDING_STORAGE_VOXEL_LIGHT_INDICES) readonly buffer voxelLightIndicesBlock {
-  int voxelLightIndices[];
-};
-
+#include "voxel.glsl"
+#include "light_types.glsl"
 
 /**
  * @brief Per-batch dynamic light mask for sprite draws.
@@ -102,15 +94,6 @@ layout (location = 7) out float outSurface;
 invariant gl_Position;
 
 /**
- * @brief Resolves the integer voxel coordinate for a sprite vertex.
- */
-ivec3 spriteVoxelXyz(in vec3 position) {
-  const vec3 pos = position - voxels.mins.xyz;
-  const ivec3 voxel = ivec3(floor(pos / BSP_VOXEL_SIZE));
-  return clamp(voxel, ivec3(0), ivec3(voxels.size.xyz) - ivec3(1));
-}
-
-/**
  * @brief Computes distance-attenuated sprite lighting from one light, linear.
  */
 vec3 spriteLight(in Light light, in vec3 position) {
@@ -120,34 +103,11 @@ vec3 spriteLight(in Light light, in vec3 position) {
 }
 
 /**
- * @return The ambient light at a sprite vertex, linear, from the sky, the ground and the voxels, as
- * `ambientLight` in light.glsl gives a mesh's: a sprite has no normal, so it takes half of the
- * sky's light and half of the ground's.
+ * @return The ambient light at a sprite vertex, linear, as `ambientLight` in light.glsl gives a mesh's: a
+ * sprite has no normal, so it takes half of the sky's light and half of the ground's.
  */
 vec3 spriteAmbient(in vec3 position) {
-
-  const vec3 uvw = (position - voxels.mins.xyz) / (voxels.maxs.xyz - voxels.mins.xyz);
-  const vec2 voxel = textureLod(textureVoxelOcclusion, uvw, 0.0).rg;
-
-  const float occlusion = voxel.r;
-  const float exposure = max(0.25, voxel.g);
-
-  const vec3 sky = textureLod(textureSky, vec3(0.0, 0.0, 1.0), 6.0).rgb;
-  return hemisphereAmbient(pow(vec3(2.0) + sky, vec3(2.0)) * ambient, 0.0, exposure * (1.0 - occlusion * ambientOcclusion));
-}
-
-/**
- * @return The fraction of a directional light that the clouds pass to a sprite vertex, as
- * `sampleCloudShadow` in light.glsl gives a mesh's.
- */
-float spriteCloudShadow(in vec3 position, in float strength) {
-
-  const vec2 plane = position.xy + cloudShadowProjection.xy * (cloudShadowProjection.z - position.z);
-  const float lit = textureLod(textureCloudShadows, (plane - cloudShadowMap.xy) * cloudShadowMap.zw, 0.0).r;
-
-  const float beneath = clamp(1.0 - (position.z - cloudShadowProjection.z) * cloudShadowProjection.w, 0.0, 1.0);
-
-  return mix(1.0, lit, strength * beneath);
+  return hemisphereAmbient(textureLod(textureSky, vec3(0.0, 0.0, 1.0), 6.0).rgb, 0.0, voxelUvw(position));
 }
 
 /**
@@ -188,7 +148,7 @@ vec3 spriteDirectionalLighting(in vec3 position) {
     float shadow = 1.0;
 
     if (directionalLights[i].clouds > 0.0) {
-      shadow = spriteCloudShadow(position, directionalLights[i].clouds);
+      shadow = sampleCloudShadow(position, directionalLights[i].clouds);
       if (shadow <= 0.0) {
         continue;
       }
@@ -213,12 +173,10 @@ vec3 spriteLighting(in vec3 position) {
 
   vec3 diffuse = spriteAmbient(position) + spriteDirectionalLighting(position);
 
-  const ivec3 voxel = spriteVoxelXyz(position);
-  const int index = (voxel.z * int(voxels.size.y) + voxel.y) * int(voxels.size.x) + voxel.x;
-  const ivec2 data = ivec2(voxelLightDataElements[index * 2 + 0], voxelLightDataElements[index * 2 + 1]);
+  const ivec2 data = voxelLightData(voxelXyz(position));
 
   for (int i = 0; i < data.y; i++) {
-    diffuse += spriteLight(bspLights[voxelLightIndices[data.x + i]], position);
+    diffuse += spriteLight(bspLights[voxelLightIndex(data.x + i)], position);
   }
 
   for (int j = 0; j < numDynamicLights; j++) {
@@ -229,7 +187,7 @@ vec3 spriteLighting(in vec3 position) {
 
   // summed linear, and encoded again: the sprite's color is gamma-encoded, and a light that only
   // scales it scales it as much encoded as decoded, by the light encoded
-  return lightToGamma(diffuse);
+  return toGamma(diffuse);
 }
 
 /**

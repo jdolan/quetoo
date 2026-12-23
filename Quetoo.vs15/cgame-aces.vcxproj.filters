@@ -588,7 +588,7 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_names.h">
       <Filter>src\aces</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\aces\cg_aces_scatter.h">
+    <ClInclude Include="..\src\cgame\aces\cg_aces_placement.h">
       <Filter>src\aces</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces_menu.h">
@@ -629,7 +629,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_team.c">
       <Filter>src\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\cg_aces_scenery.c">
+    <ClCompile Include="..\src\cgame\aces\cg_aces_wind.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_entity.c">
@@ -644,7 +644,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_names.c">
       <Filter>src\aces</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\cg_aces_scatter.c">
+    <ClCompile Include="..\src\cgame\aces\cg_aces_placement.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_menu.c">

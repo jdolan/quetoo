@@ -46,8 +46,8 @@ static void didClickImport(Button *button) {
   const EditorViewController *this = button->delegate.self;
 
   const Option *option = $(this->part, selectedOption);
-  if (option && option->value) {
-    cgi.Cbuf(va("editorImport %s\n", (const char *) option->value));
+  if (option) {
+    cgi.Cbuf(va("editorImport %s\n", option->title->text));
   }
 }
 
@@ -61,11 +61,8 @@ static void enumerateParts(const char *path, void *data) {
   char part[MAX_QPATH];
   StripExtension(Basename(path), part, sizeof(part));
 
-  // the option does not own its value, so the name is kept as long as the level is
-  char *name = cgi.Malloc(Str_Length(part) + 1, MEM_TAG_CGAME_LEVEL);
-  strcpy(name, part);
-
-  $(select, addOption, name + 1, name);
+  // the option keeps its title, and no value: a part is named by its title
+  $(select, addOption, part + 1, NULL);
 }
 
 #define _Class _EditorViewController
