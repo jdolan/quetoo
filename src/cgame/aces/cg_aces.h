@@ -253,12 +253,21 @@ const RenderModel *Cg_AircraftModel(int32_t index);
 void Cg_LoadCrew(void);
 
 /**
- * @brief Adds the aircraft's crew to the view, the pilot model seated in each of its seats, at the
- * aircraft entity's pose: in its first, from which it is flown, the pilot, as their client info dresses
- * them, unless it is the `cockpit` the view is seen from, or there is no `pilot`; and in the rest its
- * crew, as the default pilot.
+ * @brief Adds the aircraft's crew to the view, the pilot model at each of its seats, seated or standing
+ * as the seat has them, at the aircraft entity's pose: in its first, from which it is flown, the pilot,
+ * as their client info dresses them, unless it is the `cockpit` the view is seen from, or there is no
+ * `pilot`; and in the rest its crew, as the default pilot. The pilot runs the sequences the server sends
+ * for the entity, `ent`; the crew, and the pilot of a preview, which has no entity, run those the client
+ * game chooses: at ease, at their guns, which shake them as they fire, and dead in a wreck.
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit);
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, const CGameClientInfo *pilot, bool cockpit,
+                ClientEntity *ent);
+
+/**
+ * @brief Notes that the entity's aircraft fired the gun at its mount, its bullet at `velocity`: its
+ * recoil shakes its gunner, who turns to face the way it fires.
+ */
+void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity);
 
 /**
  * @return The propeller's blades, and what turns with them but its blades, as loaded for this level,

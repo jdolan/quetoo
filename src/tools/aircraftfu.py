@@ -5,9 +5,10 @@ The aircraft are the roster, every `models/aircraft/<name>/aircraft.json` of the
 name as the game orders them (aces-sources' `plans/aircraft-json.md` gives the format). Each is
 drawn with its propellers, which its `aircraft.json` places, as `Cg_AddEntity_Aces` places them,
 from its model's directory: its own, or the one its `model` names; and with its crew, as `Cg_AddCrew`
-seats them: the pilot model, `players/pilot`'s head, upper and lower body, in its default skin, drawn
-whole at each of the `seats` of its own `aircraft.json`, the first of which is the pilot's, left out
-of the cockpit view. The eye, the guns' muzzles and the lines along which the guns converge may be
+seats them: the pilot model, `players/pilot`'s head, upper and lower body, in its default skin, hung
+on their tags at each of the `seats` of its own `aircraft.json`, the first of which is the pilot's,
+left out of the cockpit view, seated or standing as the seat's `stance` has him, and at the ready if
+he works a gun. The eye, the guns' muzzles and the lines along which the guns converge may be
 shown, and the eye nudged and saved back into the model's `model.cfg`. N selects each seat in turn,
 which the same keys then nudge instead of the eye, and Ctrl+S saves into the `seats` of the
 `aircraft.json` they were read from and the `CREW` table of aces-data's `scripts/aces/pilots.py`.
@@ -55,6 +56,8 @@ class Aircraft:
   gun_directions: list = field(default_factory=list)  # each gun's own direction, for one mounted at an angle, or None
   hit_boxes: list = field(default_factory=list)  # (mins, maxs): its own, its parts', depth first, and its mounts'
   seats: list = field(default_factory=list)  # where the pilot model sits in each seat, the pilot's first
+  stances: list = field(default_factory=list)  # each seat's crewman's stance, "seated" or "standing", as the seats
+  mounts: list = field(default_factory=list)  # the muzzles of its flexible guns, each at a mount its gunner works
   path: Path = None  # the aircraft.json it was read from
 
 
@@ -149,6 +152,10 @@ def parts_boxes(obj, where):
 # MAX_AIRCRAFT_SEATS of bg_flight.h.
 MAX_SEATS = 4
 
+# A seat's keys, and the stances of its crewman, as Pm_ReadSeats reads them: seated, the default, or standing.
+SEAT_KEYS = ("origin", "stance")
+STANCES = ("seated", "standing")
+
 
 def parse_seats(data):
   """An aircraft.json's `seats`, as Pm_ReadSeats reads them: the origin of the pilot model seated in each,
@@ -167,8 +174,10 @@ def parse_seats(data):
     if not isinstance(seat, dict):
       raise ValueError(f"{where} must be an object")
     for key in seat:
-      if key != "origin":
+      if key not in SEAT_KEYS:
         raise ValueError(f"{where}.{key} is not a key of a seat")
+    if seat.get("stance", STANCES[0]) not in STANCES:
+      raise ValueError(f"{where}.stance must be one of " + ", ".join(STANCES))
     out.append(vec3(required(seat, "origin", where), where + ".origin"))
   crew = data.get("crew")
   if isinstance(crew, int) and not isinstance(crew, bool) and len(out) > crew:
@@ -213,6 +222,8 @@ def parse_aircraft(data, name):
   for i, mount in enumerate(data.get("mounts") or []):
     a.hit_boxes += boxes(mount, f"mounts[{i}]")
   a.seats = parse_seats(data)
+  a.stances = [seat.get("stance", STANCES[0]) for seat in data["seats"]]
+  a.mounts = [vec3(required(mount, "muzzle", f"mounts[{i}]"), f"mounts[{i}].muzzle") for i, mount in enumerate(data.get("mounts") or [])]
   return a
 
 
@@ -764,12 +775,21 @@ def update_crew_text(text, name, deltas):
   return text[:entry.start(2)] + body + text[entry.end(2):]
 
 
-# The pilot model, a player model of the data's `players/`, as the client game seats it: its head, its upper body
-# and its lower body, each drawn whole at the seat, in its default skin, which every seat wears until a player
-# chooses another.
+# The pilot model, a player model of the data's `players/`, as the client game seats it: its lower body at the seat,
+# its upper body on the lower's `tag_torso`, and its head on the upper's `tag_head`, in its default skin, which every
+# seat wears until a player chooses another. Each is an MD3, its frames the sequences of its `animation.cfg`, and the
+# viewer draws the first frame of the sequences that Cg_AddCrew starts each crewman in: the legs sit (LEGS_IDLECR) or
+# stand (LEGS_IDLE), as the seat's stance has them, and the torso is at ease (TORSO_STAND1), or, at a gun, at the
+# ready (TORSO_STAND2). model.cfg scales the lower body, and the rest with it.
 PILOT_MODEL = Path("players") / "pilot"
 PILOT_PARTS = ("head", "upper", "lower")
 PILOT_SKIN = "default"
+
+# The sequences of a player model's animation.cfg, in its order, as EntityAnimation numbers them.
+SEQUENCES = ("BOTH_DEATH1", "BOTH_DEAD1", "BOTH_DEATH2", "BOTH_DEAD2", "BOTH_DEATH3", "BOTH_DEAD3", "TORSO_GESTURE",
+             "TORSO_ATTACK1", "TORSO_ATTACK2", "TORSO_DROP", "TORSO_RAISE", "TORSO_STAND1", "TORSO_STAND2",
+             "LEGS_WALKCR", "LEGS_WALK", "LEGS_RUN", "LEGS_BACK", "LEGS_SWIM", "LEGS_JUMP1", "LEGS_LAND1", "LEGS_JUMP2",
+             "LEGS_LAND2", "LEGS_IDLE", "LEGS_IDLECR", "LEGS_TURN")
 
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tga")
 
@@ -807,9 +827,57 @@ def material_image(material, roots):
 def pilot_root(roots):
   """The first data root that holds the pilot model, or None."""
   for root in roots:
-    if all((Path(root) / PILOT_MODEL / f"{part}.obj").is_file() for part in PILOT_PARTS):
+    if all((Path(root) / PILOT_MODEL / f"{part}.md3").is_file() for part in PILOT_PARTS):
       return Path(root)
   return None
+
+
+def read_animations(text):
+  """A player model's animation.cfg, as R_LoadMd3Animations reads it: each sequence's first frame and its count, by
+  name. The legs' frames are numbered after the torso's, in the upper body's numbering, and each part's own frames
+  start at 0, so the legs' are moved back by the torso's (LEGS_WALKCR's first less TORSO_GESTURE's)."""
+  rows = []
+  for line in text.splitlines():
+    fields = line.split("//")[0].split()
+    if len(fields) >= 4 and all(f.lstrip("-").isdigit() for f in fields[:4]):
+      rows.append((int(fields[0]), int(fields[1])))
+  if len(rows) < len(SEQUENCES):
+    raise ValueError(f"animation.cfg holds {len(rows)} sequences, but a player model has {len(SEQUENCES)}")
+  sequences = dict(zip(SEQUENCES, rows))
+  skip = sequences["LEGS_WALKCR"][0] - sequences["TORSO_GESTURE"][0]
+  return {name: (first - skip if name.startswith("LEGS") else first, count) for name, (first, count) in sequences.items()}
+
+
+def model_scale(text):
+  """A model.cfg's world scale, which the root of a player model, its lower body, is drawn at; 1 if it sets none."""
+  found = re.search(r'\{[^{}]*"type"\s+"world"[^{}]*\}', mask_comments(text))
+  scale = re.search(r'"scale"\s+"(' + FLOAT + ')"', found.group(0)) if found else None
+  return float_value(scale.group(1)) if scale else 1.0
+
+
+def tag_point(tag, p):
+  """A point of a part hung on the tag, in its parent's space: Mat4_FromVectors takes the tag's axes as columns."""
+  origin, a0, a1, a2 = tag
+  return tuple(origin[k] + p[0] * a0[k] + p[1] * a1[k] + p[2] * a2[k] for k in range(3))
+
+
+# How far a gunner's seat may be from his gun's muzzle, in metres, as CG_CREW_REACH has it.
+CREW_REACH = 1.0
+
+
+def crew_poses(aircraft):
+  """The sequences the viewer draws each seat's crewman in, as Cg_AddCrew starts him: (legs, torso). A crewman of a
+  seat within CREW_REACH of a mount's muzzle, and nearer it than any other of the crew's, as Cg_SeatMount finds him,
+  is its gunner, at the ready."""
+  gunners = set()
+  for gun in aircraft.mounts:
+    reach = [(sum((a - b) ** 2 for a, b in zip(aircraft.seats[i], gun)), i) for i in range(1, len(aircraft.seats))]
+    reach = [r for r in reach if r[0] < CREW_REACH ** 2]
+    if reach:
+      gunners.add(min(reach)[1])
+  stances = aircraft.stances or [STANCES[0]] * len(aircraft.seats)
+  return [("LEGS_IDLE" if stance == "standing" else "LEGS_IDLECR", "TORSO_STAND2" if i in gunners else "TORSO_STAND1")
+          for i, stance in enumerate(stances)]
 
 
 # The viewer. objfu brings pygame and OpenGL, so it is imported only here.
@@ -842,12 +910,67 @@ class Model:
     objfu.draw_mesh(self.verts, self.texcoords, self.faces if faces is None else faces, self.textures)
 
 
-# The pilot model's parts, once loaded, by the root that holds them and the textures they were loaded into.
+class Figure:
+  """The pilot model, its parts' MD3s hung on their tags, in its default skin: a mesh, as Model's, of each pose it is
+  drawn in, made once each, by (legs, torso) sequence. Its surfaces are those the skin names, by their names in
+  lower case, each in the texture of its material, once `dress` has loaded them."""
+
+  def __init__(self, directory, skin):
+    import md3
+    self.parts = {part: md3.read_md3(directory / f"{part}.md3") for part in PILOT_PARTS}
+    self.animations = read_animations((directory / "animation.cfg").read_text())
+    config = directory / "model.cfg"
+    self.scale = model_scale(config.read_text()) if config.is_file() else 1.0
+    self.materials = {s.name: skin[s.name.lower()] for p in self.parts.values() for s in p.surfaces if s.name.lower() in skin}
+    self.textures = dict.fromkeys(self.materials)
+    self.meshes = {}
+
+  def dress(self, roots, textures):
+    """Loads each surface's texture, the image of its material, into `textures`, which holds each image once."""
+    import objfu
+    for name, material in self.materials.items():
+      found = material_image(material, roots)
+      if found is not None and found not in textures:
+        textures[found] = objfu.load_texture(found)
+      self.textures[name] = textures[found] if found is not None else None
+
+  def mesh(self, legs, torso):
+    """The figure's verts, texcoords (an OBJ's, t up) and faces by surface, with its legs at the first frame of the
+    sequence `legs` and its torso at the first of `torso`: the head's one frame on the torso's tag_head, and the torso
+    on the legs' tag_torso, in the model's space, and scaled by model.cfg, so in metres from the seat."""
+    key = (legs, torso)
+    if key not in self.meshes:
+      lf, uf = self.animations[legs][0], self.animations[torso][0]
+      lower, upper, head = self.parts["lower"], self.parts["upper"], self.parts["head"]
+      chains = ((lower, lf, ()), (upper, uf, (lower.tags[lf]["tag_torso"],)),
+                (head, 0, (upper.tags[uf]["tag_head"], lower.tags[lf]["tag_torso"])))
+      verts, texcoords, faces = [], [], {}
+      for part, frame, tags in chains:
+        for surface in part.surfaces:
+          if surface.name not in self.materials:
+            continue
+          base = len(verts)
+          for p, (s, t) in zip(surface.frames[frame], surface.texcoords):
+            for tag in tags:
+              p = tag_point(tag, p)
+            verts.append(tuple(c * self.scale for c in p))
+            texcoords.append((s, 1.0 - t))
+          faces.setdefault(surface.name, []).extend([[(base + i, base + i) for i in tri] for tri in surface.triangles])
+      self.meshes[key] = (verts, texcoords, faces)
+    return self.meshes[key]
+
+  def draw(self, legs, torso):
+    import objfu
+    verts, texcoords, faces = self.mesh(legs, torso)
+    objfu.draw_mesh(verts, texcoords, faces, self.textures)
+
+
+# The pilot model, once loaded, by the root that holds it and the textures it was loaded into.
 pilots = {}
 
 
 def load_pilot(roots, textures):
-  """The pilot model's parts, in its default skin, or None if no root holds it."""
+  """The pilot model, in its default skin, or None if no root holds it."""
   root = pilot_root(roots)
   if root is None:
     return None
@@ -859,7 +982,8 @@ def load_pilot(roots, textures):
       if path.is_file():
         skin = read_skin(path.read_text())
         break
-    pilots[key] = [Model(root / PILOT_MODEL / f"{part}.obj", roots, textures, skin) for part in PILOT_PARTS]
+    pilots[key] = Figure(root / PILOT_MODEL, skin)
+    pilots[key].dress(roots, textures)
   return pilots[key]
 
 
@@ -919,13 +1043,12 @@ class AircraftView:
     # Cg_AddCrew seats the pilot model in each seat, at the aircraft's pose: the pilot's, the first, is left out of the
     # cockpit, and the rest of its crew, its observers and gunners, the pilot sees from it
     if self.pilot:
-      for k, seat in enumerate(self.seats):
+      for k, (seat, (legs, torso)) in enumerate(zip(self.seats, crew_poses(self.aircraft))):
         if k == 0 and cockpit:
           continue
         glPushMatrix()
         glTranslatef(*seat)
-        for part in self.pilot:
-          part.draw()
+        self.pilot.draw(legs, torso)
         glPopMatrix()
     if self.selected is not None:
       self.draw_selection()
