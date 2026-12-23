@@ -58,6 +58,46 @@ typedef struct {
 } GameAiSkilled;
 
 /**
+ * @brief How a bot attacks one kind of target that is not an aircraft in flight, in passes: one that stands
+ * on the ground, in a dive, and one that hangs in the air, level.
+ */
+typedef struct GameAiAttack {
+
+  /**
+   * @brief The angle, in degrees, of the dive that a pass is made in; or 0, for one flown level.
+   */
+  float dive;
+
+  /**
+   * @brief In a dive, the height above the target's ground that the bot runs in at. Level, how far above
+   * the target it climbs back to, and below which it can not make a pass.
+   */
+  float height;
+
+  /**
+   * @brief How far across the ground a bot flies out before it turns back, at the least, and how far at the
+   * most, to get into position again.
+   */
+  float away, awayMost;
+
+  /**
+   * @brief How near the target it breaks off.
+   */
+  float close;
+
+  /**
+   * @brief In a dive, the height above the ground that it pulls out at.
+   */
+  float floor;
+
+  /**
+   * @brief Level: the slope, as a share of the distance over the ground, from above which it can not make a
+   * pass, and the slope that it comes down at from well above the target.
+   */
+  float slope, sink;
+} GameAiAttack;
+
+/**
  * @brief The numbers a bot pilot decides by: the distances, angles and timings of its doctrine. Metres
  * unless a field says otherwise.
  */
@@ -383,12 +423,9 @@ typedef struct {
   float approachRange, approachCone;
 
   /**
-   * @brief How far from a balloon a pass at it begins, how far out a bot flies at the most to get to the
-   * height for one, how far below the balloon it may be and still make one, how far above it, as a share
-   * of its distance over the ground, the slope it comes down at from higher than that, and how near it
-   * breaks off.
+   * @brief How a bot attacks a balloon, and a ground gun.
    */
-  float balloonRunIn, balloonRunOut, balloonBelow, balloonDive, balloonSink, balloonBreak;
+  GameAiAttack balloonAttack, gunAttack;
 
   /**
    * @brief How long, in milliseconds, an enemy that has done an objective damage is a threat to it; how
@@ -405,12 +442,10 @@ typedef struct {
   int32_t strikeMax;
 
   /**
-   * @brief How a bot strafes a piece of artillery: from the height above the piece's ground at which it
-   * runs in, it dives on it at the angle, in degrees, firing as its guns bear, down to the floor above the
-   * ground, or in to the least range, from which it pulls out; and how far ahead, in seconds of flight, it
-   * looks for the ground in its dive, which it means to come near.
+   * @brief How far ahead, in seconds of flight, a bot diving on a target on the ground looks for the
+   * ground, which it means to come near.
    */
-  float strafeHeight, strafeDive, strafeFloor, strafeClose, strafeLookAhead;
+  float strafeLookAhead;
 
   /**
    * @brief How many seconds of its sink above the ground a bot strafing a piece pulls out, at the least:
@@ -443,12 +478,6 @@ typedef struct {
    * novice's by tens of metres, and an ace's by a few.
    */
   GameAiSkilled bombError;
-
-  /**
-   * @brief How far past a piece a bot flies on after its pass, climbing to its run's height, before it
-   * comes round for another.
-   */
-  float strikeExtend;
 
   /**
    * @brief How far beyond a machine gun nest's reach a piece may stand for a bot that strafes it to come
@@ -622,20 +651,12 @@ static const GameAiDoctrine doctrine = {
   .artilleryCeiling = 300.f,
   .approachRange = 1500.f,
   .approachCone = 40.f,
-  .balloonRunIn = 600.f,
-  .balloonRunOut = 1500.f,
-  .balloonBelow = 100.f,
-  .balloonDive = .4f,
-  .balloonSink = .25f,
-  .balloonBreak = 150.f,
+  .balloonAttack = { .height = 100.f, .away = 600.f, .awayMost = 1500.f, .close = 150.f, .slope = .4f, .sink = .25f },
+  .gunAttack = { .dive = 20.f, .height = 400.f, .away = 1600.f, .awayMost = 1600.f, .close = 120.f, .floor = 50.f },
   .damagedMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
   .strikeMax = 2,
-  .strafeHeight = 400.f,
-  .strafeDive = 20.f,
-  .strafeFloor = 50.f,
-  .strafeClose = 120.f,
   .strafeLookAhead = 2.f,
   .strafePullOut = 3.f,
   .strafeThrottle = .5f,
@@ -646,7 +667,6 @@ static const GameAiDoctrine doctrine = {
   .bombAlong = 15.f,
   .bombAcross = 12.f,
   .bombError = { 40.f, 8.f },
-  .strikeExtend = 1600.f,
   .nestClear = 600.f,
   .nestAngle = 30.f,
   .spotHeight = 800.f,
@@ -1469,11 +1489,9 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
 
 /**
  * @return The nearest machine gun nest of the enemy's, or of no team's, that stands within its reach of the
- * artillery piece, and the margin beyond it, or NULL.
+ * point, and the margin beyond it, or NULL.
  */
-static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const GameGroundGun *a, float margin) {
-
-  const Vec3 point = Box3_Center(a->ent->absBounds);
+static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, float margin) {
 
   const GameGroundGun *nearest = NULL;
   float distance = FLT_MAX;
@@ -1515,11 +1533,48 @@ static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
     return NULL;
   }
 
-  if (G_Ai_Aircraft(cl)->numGuns > 0 && G_Ai_Nest(cl, a, 0.f)) {
+  if (G_Ai_Aircraft(cl)->numGuns > 0 && G_Ai_Nest(cl, Box3_Center(a->ent->absBounds), 0.f)) {
     return NULL;
   }
 
   return a;
+}
+
+/**
+ * @brief A target that is not an aircraft in flight, as a bot attacks it.
+ */
+typedef struct {
+  Vec3 point;              // what it aims at
+  Vec3 velocity;           // how it moves
+  float ground;            // the height of the ground beneath it
+  int32_t piece;           // the slot of a ground gun, or -1
+  const GameAiAttack *attack; // how one of its kind is attacked
+} GameAiMark;
+
+/**
+ * @return True if the entity is a target that is not an aircraft in flight, which the bot attacks in
+ * passes: a balloon, or a ground gun that it may strike. Sets the mark to it.
+ */
+static bool G_Ai_Mark(const GameClient *cl, const GameEntity *ent, GameAiMark *mark) {
+
+  if (!ent) {
+    return false;
+  }
+
+  const GameBalloon *b = G_Balloon(ent);
+  if (b) {
+    *mark = (GameAiMark) { .point = ent->s.origin, .ground = b->ground.z, .piece = -1, .attack = &doctrine.balloonAttack };
+    return true;
+  }
+
+  const GameGroundGun *gun = G_Ai_StrikePiece(cl, ent);
+  if (gun) {
+    *mark = (GameAiMark) { .point = Box3_Center(gun->ent->absBounds), .ground = gun->ent->s.origin.z,
+                           .piece = (int32_t) (gun - gameGroundGuns), .attack = &doctrine.gunAttack };
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -2000,32 +2055,6 @@ static const GameBalloon *G_Ai_Hunt(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
- * @brief A balloon hangs still. Flown at as an aircraft is, one inside a fighter's turn is circled for
- * good, the nose never on it, until the fighter blunders into it, and one high overhead is zoomed at to
- * a stall. So it is attacked in passes: from the run-in distance, no lower than a little below it nor so
- * high that it would have to stand on its nose, and once the pass is over, or is not to be had, the bot
- * flies out before it turns back.
- * @return True if the bot flies out from the balloon.
- */
-static bool G_Ai_Extend(GameAiPilot *p, const Vec3 origin, const Vec3 balloon, const Vec3 forward) {
-
-  const Vec3 toward = Vec3_Subtract(balloon, origin);
-  const float range = Vec2_Length(Vec3_XY(toward));
-  const bool high = -toward.z > doctrine.balloonDive * range;
-
-  if (p->extending) {
-    p->extending = range < doctrine.balloonRunIn ||
-      (range < doctrine.balloonRunOut && (high || toward.z > .5f * doctrine.balloonBelow));
-  } else {
-    const bool missed = range < doctrine.fireRange &&
-      Vec3_Dot(forward, Vec3_Normalize(toward)) < cosf(Radians(doctrine.attackCone));
-    p->extending = missed || (range < doctrine.balloonRunIn && (high || toward.z > doctrine.balloonBelow));
-  }
-
-  return p->extending;
-}
-
-/**
  * @brief Readies the bot for its next pass: rolls how far off its reckoning of where its bombs will fall
  * is, at random within its skill's error, and forgets the trim that it learned for its guns.
  */
@@ -2106,7 +2135,7 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
   p->strike = best ? (int32_t) (best - gameGroundGuns) + 1 : 0;
 
   if (p->strike != previous) {
-    p->strikeAway = false;
+    p->away = false;
     G_Ai_StrikeAim(cl, p);
     G_Ai_Profile_Event(cl->ps.client, "STRIKE", "event=%s piece=%d distance=%d bomber=%d", best ? "begin" : "end",
                        best ? p->strike - 1 : previous - 1, best ? (int32_t) nearest : 0, bomber);
@@ -2125,7 +2154,7 @@ static void G_Ai_EndStrike(const GameClient *cl, GameAiPilot *p) {
     p->strike = 0;
   }
 
-  p->strikeAway = p->diving = false;
+  p->diving = false;
 }
 
 /**
@@ -2184,14 +2213,11 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   if (p->leader) {
     const GameEntity *shared = gamePilots[p->leader->ps.client].target;
 
-    // it strikes the enemy's guns with its leader, each pass after the one before
-    if (shared && G_Ai_StrikePiece(cl, shared)) {
-      return shared;
-    }
-
-    // and attacks a balloon with it, in passes of its own: held in formation on a leader that dives at
-    // one, it would dive faster than its aircraft stands to keep up
-    if (shared && G_Balloon(shared)) {
+    // it attacks with its leader what is not in flight, in passes of its own, each after the one before:
+    // held in formation on a leader that dives at one, it would dive faster than its aircraft stands to
+    // keep up
+    GameAiMark mark;
+    if (G_Ai_Mark(cl, shared, &mark)) {
       return shared;
     }
 
@@ -2564,163 +2590,275 @@ static Vec3 G_Ai_TrimmedLead(GameAiPilot *p, const Vec3 forward, const Vec3 lead
  * its dive, and has not yet pulled out of it.
  */
 static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const GameGroundGun *piece) {
-  return piece && p->diving && !p->strikeAway && cl->inventory[AMMO_BOMBS] < 1;
+  return piece && p->diving && !p->away && cl->inventory[AMMO_BOMBS] < 1;
 }
 
 /**
- * @brief Flies the bot's pass at the artillery piece that it strikes. It comes to it above the deck, and
- * down to its run's height only on its run in. With bombs aboard, it runs over it
- * level, at the bombing height, its course laid so that its bombs will fall on it, which it reckons as
- * they will fall, through the wind, and releases one while they will. With only its guns, it runs in at
- * the strafing height until the piece lies at its angle of dive below it, then dives on it, firing as its
- * guns bear, until it is down near the floor, or near the piece, or past it, and pulls out. Either way it
- * flies on past the piece, climbing to its run's height, and comes round for another pass, until the
- * piece is destroyed, or its bombs and bullets are spent.
+ * @brief A bot flies out from its target after a pass, to come round for another. One that attacks level
+ * flies out also from a pass that is not to be had: a target hanging still, flown at as an aircraft is, is
+ * circled for good inside a fighter's turn, the nose never on it, and zoomed at to a stall from beneath.
+ * So it runs in from far enough off, no lower than a little below the target nor so high that it would
+ * have to stand on its nose.
+ * @return True if the bot flies out from the target.
  */
-static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameGroundGun *piece, float height) {
+static bool G_Ai_Away(GameAiPilot *p, const GameAiAttack *attack, const Vec3 toward, const Vec3 forward) {
+
+  const float range = Vec2_Length(Vec3_XY(toward));
+  const bool high = -toward.z > attack->slope * range;
+
+  if (p->away) {
+    p->away = range < attack->away || (range < attack->awayMost && (high || toward.z > .5f * attack->height));
+  } else if (!attack->dive) {
+    const bool missed = range < doctrine.fireRange &&
+      Vec3_Dot(forward, Vec3_Normalize(toward)) < cosf(Radians(doctrine.attackCone));
+    p->away = missed || (range < attack->away && (high || toward.z > attack->height));
+  }
+
+  return p->away;
+}
+
+/**
+ * @return True if the bot fires: at what it aims at, within range, its guns bearing on the lead's span,
+ * and no teammate in the way.
+ */
+static bool G_Ai_Fires(const GameClient *cl, const GameAiPilot *p, const Vec3 forward, const Vec3 lead, float distance) {
+
+  const float range = doctrine.fireRange * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
+  const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
+
+  return distance < range && bearing < atanf(4.f / Maxf(distance, 1.f)) && !G_Ai_FriendInLine(cl, forward, distance);
+}
+
+/**
+ * @brief Flies a bot's attack on a target that is not an aircraft in flight, in passes, as the target's
+ * kind has them flown.
+ *
+ * A pass at one that hangs in the air is flown level: it turns toward it, coming down to it in a shallow
+ * dive from well above, and near, with it ahead, it flies its guns onto it until it breaks off close to it.
+ *
+ * A pass at one that stands on the ground comes to it above the deck, and down to its run's height only on
+ * its run in. With bombs aboard, the bot runs over it level, at the bombing height, its course laid so that
+ * its bombs will fall on it, which it reckons as they will fall, through the wind, and releases one while
+ * they will. With only its guns, it runs in until the target lies at its angle of dive below it, then dives
+ * on it, firing as its guns bear, until it is down near the floor, or near the target, or past it, and
+ * pulls out.
+ *
+ * Either way it then flies out, and comes round for another pass, until the target is destroyed, or its
+ * bombs and bullets are spent.
+ */
+static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameAiMark *mark, float height) {
+
+  const GameAiAttack *attack = mark->attack;
 
   const Vec3 origin = cl->entity->s.origin;
   const Vec3 velocity = cl->ps.pmState.velocity;
+  const Vec3 wind = G_WindAt(origin);
 
   Vec3 forward;
   Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
 
+  const Vec3 level = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
   Vec3 track = MakeVec3(velocity.x, velocity.y, 0.f);
-  track = Vec3_Normalize(Vec3_Length(track) > 1.f ? track : MakeVec3(forward.x, forward.y, 0.f));
+  track = Vec3_Normalize(Vec3_Length(track) > 1.f ? track : level);
 
-  const Vec3 target = Box3_Center(piece->ent->absBounds);
-  const float ground = piece->ent->s.origin.z;
-  const int32_t index = (int32_t) (piece - gameGroundGuns);
-
-  const Vec3 toward = MakeVec3(target.x - origin.x, target.y - origin.y, 0.f);
-  const float range = Vec3_Length(toward), distance = Vec3_Distance(origin, target);
-
-  const bool bombs = cl->inventory[AMMO_BOMBS] > 0;
-  const float run = ground + (bombs ? doctrine.bombHeight : doctrine.strafeHeight);
-
-  // on its way, it flies above the deck over the ground beneath it, and comes down to its run's height
-  // only on its run in: the piece's ground may lie far below the ground between, and a bomber that came
-  // down to its run over the valley before it could not climb again over the ridge beyond
-  const float approach = range < doctrine.strikeExtend ? run : Maxf(run, origin.z - height + doctrine.deck);
+  const Vec3 toward = Vec3_Subtract(mark->point, origin);
+  const Vec3 aim = Vec3_Normalize(toward);
+  const float range = Vec2_Length(Vec3_XY(toward)), distance = Vec3_Length(toward);
+  const Vec3 lead = Pm_GunLead(origin, velocity, mark->point, mark->velocity);
 
   const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
   const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
 
-  p->throttle = 1.f;
+  // a wingman comes in a little behind its leader, and each after the one before, and so is not on its
+  // tail as it breaks
+  const float stagger = p->leader ? 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader) : 1.f;
 
-  // a wingman comes in a little behind its leader, and each after the one before
-  if (p->leader) {
-    p->throttle *= 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader);
-  }
+  if (attack->dive) {
+    const bool bombs = cl->inventory[AMMO_BOMBS] > 0;
+    const float run = mark->ground + (bombs ? doctrine.bombHeight : attack->height);
 
-  // its pass made, it flies on, and climbs to its run's height, until it is far enough to come round
-  if (p->strikeAway) {
-    if (range < doctrine.strikeExtend) {
+    // on its way, it flies above the deck over the ground beneath it, and comes down to its run's height
+    // only on its run in: the target's ground may lie far below the ground between, and a bomber that came
+    // down to its run over the valley before it could not climb again over the ridge beyond
+    const float approach = range < attack->away ? run : Maxf(run, origin.z - height + doctrine.deck);
+
+    p->throttle = stagger;
+
+    // its pass made, it flies on, and climbs to its run's height, until it is far enough to come round
+    if (p->away) {
+      if (G_Ai_Away(p, attack, toward, forward)) {
+        p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
+        return;
+      }
+      G_Ai_StrikeAim(cl, p);
+    }
+
+    const Vec3 across = MakeVec3(toward.x, toward.y, 0.f);
+
+    if (bombs) {
+      Vec3 course = across;
+
+      // near, it lays its course so that its bombs fall on the target, as well as it reckons their fall: it
+      // steers where they would fall onto it, ahead of it along its track, and releases one while they
+      // would fall near it
+      Vec3 impact;
+      if (range < attack->away && G_BombImpact(cl, &impact)) {
+        Vec3 miss = Vec3_Subtract(Vec3_Add(impact, p->strikeAim), mark->point);
+        miss.z = 0.f;
+
+        const Vec3 line = Vec3_Scale(across, 1.f / Maxf(range, 1.f));
+        const float along = Vec3_Dot(miss, line);
+        const float aside = Vec3_Length(Vec3_Fmaf(miss, -along, line));
+
+        if (fabsf(along) < doctrine.bombAlong && aside < doctrine.bombAcross &&
+            gameAircraft[cl->ps.client].bombTime <= gameLevel.time && !p->bomb) {
+          p->bomb = true;
+          G_Ai_Profile_Event(cl->ps.client, "BOMB", "piece=%d along=%.1f across=%.1f height=%d", mark->piece, along, aside,
+                             (int32_t) (origin.z - mark->ground));
+        }
+
+        // its bombs would fall past the target: its pass is made
+        if (along > doctrine.bombAlong) {
+          p->away = true;
+          G_Ai_Profile_Event(cl->ps.client, "STRIKE", "event=pass piece=%d bombs=1 across=%.1f", mark->piece, aside);
+        }
+
+        course = Vec3_Fmaf(Vec3_Negate(miss), 200.f, track);
+      }
+
+      p->direction = G_Ai_Climb(cl, p, course, approach, climbSpeed, rate);
+      return;
+    }
+
+    const float dive = Radians(attack->dive);
+    const float runIn = attack->height / tanf(dive);
+
+    // a machine gun nest of the enemy's near the target, it comes in across the line between them, from its
+    // own side of it, and pulls out away from the nest, rather than diving over it
+    const GameGroundGun *nest = p->diving ? NULL : G_Ai_Nest(cl, mark->point, doctrine.nestClear);
+    if (nest) {
+      const Vec3 line = Vec3_Normalize(MakeVec3(nest->ent->s.origin.x - mark->point.x, nest->ent->s.origin.y - mark->point.y, 0.f));
+      const Vec3 from = Vec3_Normalize(Vec3_Negate(across));
+
+      Vec3 side = Vec3_Cross(line, Vec3_Up());
+      if (Vec3_Dot(side, from) < 0.f) {
+        side = Vec3_Negate(side);
+      }
+
+      if (Vec3_Dot(from, side) < cosf(Radians(doctrine.nestAngle))) {
+        const Vec3 entry = Vec3_Fmaf(mark->point, runIn, side);
+        p->direction = G_Ai_Climb(cl, p, MakeVec3(entry.x - origin.x, entry.y - origin.y, 0.f), run, climbSpeed, rate);
+        return;
+      }
+    }
+
+    // short of its dive, it runs in at its run's height, or holds the height it has below the line of its
+    // dive, until the target lies at its angle of dive below it; and once it dives, it holds its dive
+    if (!p->diving && (range >= runIn || origin.z - mark->ground < range * tanf(dive))) {
+      const float altitude = range < runIn ? Minf(origin.z, run) : approach;
+      p->direction = G_Ai_Climb(cl, p, across, altitude, climbSpeed, rate);
+      return;
+    }
+
+    p->diving = true;
+
+    // on its dive, it aims its guns at the target
+    p->aiming = true;
+    p->direction = G_Ai_TrimmedLead(p, forward, lead);
+
+    // and it pulls out near the floor, or as soon as its sink would take it there, or near the target, or
+    // once the target is behind it, or if it can not dive at it but far more steeply than it means to, or
+    // nears the speed that would tear its controls away
+    const float floor = Maxf(1.5f * attack->floor, -velocity.z * doctrine.strafePullOut);
+    const float airspeed = Vec3_Length(Vec3_Subtract(velocity, wind));
+    if (height < floor || distance < attack->close || Vec3_Dot(forward, aim) < .5f ||
+        aim.z < -sinf(dive + Radians(15.f)) || airspeed > doctrine.strafeSpeed * a->vne) {
+      p->away = true;
+      p->diving = p->aiming = false;
       p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
+      G_Ai_Profile_Event(cl->ps.client, "STRIKE", "event=pass piece=%d bombs=0 height=%d distance=%d", mark->piece,
+                         (int32_t) height, (int32_t) distance);
       return;
     }
-    p->strikeAway = false;
-    G_Ai_StrikeAim(cl, p);
-  }
 
-  if (bombs) {
-    Vec3 course = toward;
+    // it dives with its throttle back, which spares its engine, and closes it as it nears its never-exceed
+    // speed
+    const float overspeed = Clampf01((airspeed / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
+    p->throttle *= doctrine.strafeThrottle * (1.f - overspeed);
 
-    // near, it lays its course so that its bombs fall on the piece, as well as it reckons their fall: it
-    // steers where they would fall onto it, ahead of it along its track, and releases one while they
-    // would fall near it
-    Vec3 impact;
-    if (range < doctrine.strikeExtend && G_BombImpact(cl, &impact)) {
-      Vec3 miss = Vec3_Subtract(Vec3_Add(impact, p->strikeAim), target);
-      miss.z = 0.f;
-
-      const Vec3 line = Vec3_Scale(toward, 1.f / Maxf(range, 1.f));
-      const float along = Vec3_Dot(miss, line);
-      const float across = Vec3_Length(Vec3_Fmaf(miss, -along, line));
-
-      if (fabsf(along) < doctrine.bombAlong && across < doctrine.bombAcross &&
-          gameAircraft[cl->ps.client].bombTime <= gameLevel.time && !p->bomb) {
-        p->bomb = true;
-        G_Ai_Profile_Event(cl->ps.client, "BOMB", "piece=%d along=%.1f across=%.1f height=%d", index, along, across,
-                           (int32_t) (origin.z - ground));
-      }
-
-      // its bombs would fall past the piece: its pass is made
-      if (along > doctrine.bombAlong) {
-        p->strikeAway = true;
-        G_Ai_Profile_Event(cl->ps.client, "STRIKE", "event=pass piece=%d bombs=1 across=%.1f", index, across);
-      }
-
-      course = Vec3_Fmaf(Vec3_Negate(miss), 200.f, track);
-    }
-
-    p->direction = G_Ai_Climb(cl, p, course, approach, climbSpeed, rate);
+    p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
     return;
   }
 
-  const float dive = Radians(doctrine.strafeDive);
-  const float runIn = doctrine.strafeHeight / tanf(dive);
-
-  // a machine gun nest of the enemy's near the piece, it comes in across the line between them, from its
-  // own side of it, and pulls out away from the nest, rather than diving over it
-  const GameGroundGun *nest = p->diving ? NULL : G_Ai_Nest(cl, piece, doctrine.nestClear);
-  if (nest) {
-    const Vec3 line = Vec3_Normalize(MakeVec3(nest->ent->s.origin.x - target.x, nest->ent->s.origin.y - target.y, 0.f));
-    const Vec3 from = Vec3_Normalize(Vec3_Negate(toward));
-
-    Vec3 side = Vec3_Cross(line, Vec3_Up());
-    if (Vec3_Dot(side, from) < 0.f) {
-      side = Vec3_Negate(side);
-    }
-
-    if (Vec3_Dot(from, side) < cosf(Radians(doctrine.nestAngle))) {
-      const Vec3 entry = Vec3_Fmaf(target, runIn, side);
-      p->direction = G_Ai_Climb(cl, p, MakeVec3(entry.x - origin.x, entry.y - origin.y, 0.f), run, climbSpeed, rate);
-      return;
-    }
-  }
-
-  // short of its dive, it runs in at the strafing height, or holds the height it has below the line of its
-  // dive, until the piece lies at its angle of dive below it; and once it dives, it holds its dive
-  if (!p->diving && (range >= runIn || origin.z - ground < range * tanf(dive))) {
-    const float altitude = range < runIn ? Minf(origin.z, run) : approach;
-    p->direction = G_Ai_Climb(cl, p, toward, altitude, climbSpeed, rate);
+  // too near, and closing, it breaks away to its side and up, rather than colliding
+  if (distance < attack->close && Vec3_Dot(Vec3_Subtract(velocity, mark->velocity), aim) > 0.f) {
+    p->away = true;
+    p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(aim, Vec3_Up()), .5f, Vec3_Up()));
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
+    p->throttle = 1.f;
     return;
   }
 
-  p->diving = true;
+  // the deck that it keeps above, which a target that hangs lower draws it below: it could never make a
+  // pass at one from above it
+  const float ground = height < doctrine.sounding ? origin.z - height : -FLT_MAX;
+  const float deck = Minf(doctrine.deck, Maxf(mark->point.z - ground, doctrine.clearance));
 
-  // on its dive, it aims its guns at the piece, as it would at an aircraft that stood still
-  const Vec3 lead = Pm_GunLead(origin, velocity, target, Vec3_Zero());
-  const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
+  const float pursuit = height < deck ? doctrine.fireRange : doctrine.pursuitRange;
+  if (G_Ai_Away(p, attack, toward, forward)) {
 
-  p->aiming = true;
-  p->direction = G_Ai_TrimmedLead(p, forward, lead);
+    // it flies out straight, wherever it is headed, climbing or descending to just above the target
+    const float above = Maxf(mark->point.z + attack->height, ground + deck);
+    p->direction = G_Ai_Climb(cl, p, Vec3_Length(track) > 0.f ? track : level, above, climbSpeed, rate);
 
-  // and it pulls out near the floor, or as soon as its sink would take it there, or near the piece, or
-  // once the piece is behind it, or if it can not dive at it but far more steeply than it means to, or
-  // nears the speed that would tear its controls away
-  const Vec3 line = Vec3_Normalize(Vec3_Subtract(target, origin));
-  const float floor = Maxf(1.5f * doctrine.strafeFloor, -velocity.z * doctrine.strafePullOut);
-  const float airspeed = Vec3_Length(Vec3_Subtract(velocity, G_WindAt(origin)));
-  if (height < floor || distance < doctrine.strafeClose || Vec3_Dot(forward, line) < .5f ||
-      line.z < -sinf(dive + Radians(15.f)) || airspeed > doctrine.strafeSpeed * a->vne) {
-    p->strikeAway = true;
-    p->diving = p->aiming = false;
-    p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
-    G_Ai_Profile_Event(cl->ps.client, "STRIKE", "event=pass piece=%d bombs=0 height=%d distance=%d", index, (int32_t) height,
-                       (int32_t) distance);
-    return;
+  } else if (distance < pursuit && Vec3_Dot(forward, aim) > cosf(Radians(doctrine.attackCone))) {
+    p->direction = G_Ai_TrimmedLead(p, forward, lead);
+
+    const float speed = Vec3_Length(Vec3_Subtract(velocity, wind));
+    const float zoom = doctrine.zoom * Clampf01((speed - climbSpeed) / doctrine.zoomSpeed);
+    const float steepest = Pm_ClimbLimit(&cl->ps.pmState, wind, climbSpeed, rate) + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, climbSpeed, &p->climb), 0.f) + zoom;
+    if (p->direction.z > sinf(Minf(steepest, (float) M_PI_2))) {
+      const Vec3 across = Vec3_Normalize(MakeVec3(p->direction.x, p->direction.y, 0.f));
+      p->direction = Vec3_Fmaf(Vec3_Scale(across, cosf(steepest)), sinf(steepest), Vec3_Up());
+    }
+  } else {
+
+    // and otherwise it turns toward it, climbing as it turns, to come in above it; below the deck, it
+    // turns gently, which costs it no height
+    const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(doctrine.approachHeight, .15f * distance);
+    const float above = Maxf(mark->point.z + lift, ground + deck);
+
+    Vec3 course = lead;
+    if (height < deck && Vec3_Length(track) > 0.f) {
+      course = Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(lead.x, lead.y, 0.f)), doctrine.climbingTurn);
+    }
+
+    p->direction = G_Ai_Climb(cl, p, course, above, climbSpeed, rate);
   }
 
-  // it dives with its throttle back, which spares its engine, and closes it as it nears its never-exceed
-  // speed
-  const float overspeed = Clampf01((airspeed / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
-  p->throttle *= doctrine.strafeThrottle * (1.f - overspeed);
+  // well above it, as one that hunts it from its cruising height comes, it loses height in a shallow dive,
+  // rather than glide down to it for minutes, circling overhead, its throttle back
+  const bool sinking = origin.z - mark->point.z > attack->height && height > deck;
+  if (sinking && p->direction.z > -attack->sink) {
+    const Vec3 across = Vec3_Normalize(MakeVec3(p->direction.x, p->direction.y, 0.f));
+    p->direction = Vec3_Fmaf(Vec3_Scale(across, sqrtf(1.f - attack->sink * attack->sink)), -attack->sink, Vec3_Up());
+  }
 
-  // it fires within range when its guns bear on the piece, and no teammate is in the way
-  const float reach = doctrine.fireRange * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
-  p->fire = distance < reach && bearing < atanf(4.f / Maxf(distance, 1.f)) && !G_Ai_FriendInLine(cl, forward, distance);
+  // and clear of its teammates
+  const Vec3 avoid = G_Ai_Avoid(cl);
+  if (Vec3_Length(avoid) > 0.f) {
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
+  }
+
+  float floor = -1.f;
+  if (p->rescueUntil <= gameLevel.time && distance > doctrine.fireRange) {
+    floor = height < deck ? 0.f : Clampf((ground + deck - origin.z) / Maxf(distance, 1.f), -1.f, 0.f);
+  }
+
+  const float most = G_Ai_LimitDive(a, velocity, height, floor, level, &p->direction);
+  p->throttle = (sinking ? Minf(most, doctrine.strafeThrottle) : most) * stagger;
+
+  p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
 }
 
 /**
@@ -3465,19 +3603,26 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->target = NULL;
   }
 
-  if (!p->target || !G_Balloon(p->target)) {
-    p->extending = false;
+  // what it attacks that is not in flight, if anything
+  GameAiMark mark;
+  const bool marked = G_Ai_Mark(cl, p->target, &mark);
+
+  // what it has done of a pass at a target of one kind is of no account to one of another
+  const GameAiAttack *attack = marked ? mark.attack : NULL;
+  if (p->attack != attack) {
+    p->attack = attack;
+    p->away = false;
   }
 
   // a strike that it has given up, for another target or for none, is over
-  const GameGroundGun *piece = G_Ai_StrikePiece(cl, p->target);
+  const GameGroundGun *piece = marked && mark.piece >= 0 ? &gameGroundGuns[mark.piece] : NULL;
   if (!piece) {
     G_Ai_EndStrike(cl, p);
   }
 
-  // it aims its guns at what it fights, and makes good its course over the ground to a piece that it
-  // strikes, until it dives on it
-  p->aiming = p->target && !piece;
+  // it aims its guns at what it fights, and makes good its course over the ground to a target on the
+  // ground, until it dives on it
+  p->aiming = p->target && !(marked && mark.attack->dive);
 
   // the ground beneath it, and ahead of it along its flight path; diving on a piece that it strafes, it
   // means to come near the ground, and looks less far ahead for it
@@ -3495,7 +3640,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   const bool strafing = G_Ai_Strafing(cl, p, piece);
-  const float clearance = strafing ? doctrine.strafeFloor : doctrine.clearance;
+  const float clearance = strafing ? doctrine.gunAttack.floor : doctrine.clearance;
 
   const Vec3 ahead = Vec3_Fmaf(origin, strafing ? doctrine.strafeLookAhead : doctrine.lookAhead, velocity);
   const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f;
@@ -3628,19 +3773,12 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  if (piece) {
-    G_Ai_StrikeRun(cl, p, a, piece, height);
+  if (marked) {
+    G_Ai_Attack(cl, p, a, &mark, height);
     return;
   }
 
   if (p->target) {
-    const bool balloon = G_Balloon(p->target) != NULL;
-
-    // the deck that it keeps above, which an enemy does not draw it below, but a balloon that hangs lower
-    // does: it could never make a pass at one from above it
-    const float deck = balloon ? Minf(doctrine.deck, Maxf(p->target->s.origin.z - ground, doctrine.clearance)) : doctrine.deck;
-
-    // an aircraft flies, and a balloon hangs, swaying a metre or two a second, which is as still
     const Vec3 targetVelocity = p->target->client ? p->target->client->ps.pmState.velocity : Vec3_Zero();
     const float distance = Vec3_Distance(origin, p->target->s.origin);
     const Vec3 lead = Pm_GunLead(origin, velocity, p->target->s.origin, targetVelocity);
@@ -3649,10 +3787,8 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     // skill lets it pass its target
     const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
     const Vec3 approach = Vec3_Subtract(velocity, targetVelocity);
-    const float breakOff = balloon ? doctrine.balloonBreak :
-      G_Ai_Skilled(&doctrine.breakOffRange, G_Ai_PassSkill(cl, p->target->client, approach));
+    const float breakOff = G_Ai_Skilled(&doctrine.breakOffRange, G_Ai_PassSkill(cl, p->target->client, approach));
     if (distance < breakOff && Vec3_Dot(approach, toward) > 0.f) {
-      p->extending = balloon;
       p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(toward, Vec3_Up()), .5f, Vec3_Up()));
       p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
       p->throttle = 1.f;
@@ -3667,16 +3803,9 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     // to it no more steeply than its speed carries it: zooming when it is fast, and when it is not,
     // turning as it climbs, so that it does not stall below its enemy. Below the deck, it attacks only
     // within range of its guns, and otherwise climbs as it turns
-    const float pursuit = height < deck ? doctrine.fireRange : doctrine.pursuitRange;
-    if (balloon && G_Ai_Extend(p, origin, p->target->s.origin, forward)) {
-
-      // it flies out straight, wherever it is headed, climbing or descending to just above the balloon
-      const Vec3 course = Vec3_Length(track) > 0.f ? track : level;
-      const float above = Maxf(p->target->s.origin.z + doctrine.balloonBelow, ground + deck);
-      p->direction = G_Ai_Climb(cl, p, course, above, climbSpeed, rate);
-
-    } else if (distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.attackCone))) {
-      p->direction = balloon ? G_Ai_TrimmedLead(p, forward, lead) : lead;
+    const float pursuit = height < doctrine.deck ? doctrine.fireRange : doctrine.pursuitRange;
+    if (distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.attackCone))) {
+      p->direction = lead;
 
       const float zoom = doctrine.zoom * Clampf01((speed - climbSpeed) / doctrine.zoomSpeed);
       const float steepest = Pm_ClimbLimit(&cl->ps.pmState, wind, climbSpeed, rate) + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, climbSpeed, &p->climb), 0.f) + zoom;
@@ -3689,29 +3818,19 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       // and otherwise it turns toward it, climbing as it turns, to come in above it, from where it
       // dives on it, and above the deck; below the deck, it turns gently, which costs it no height
       const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(doctrine.approachHeight, .15f * distance);
-      const float above = Maxf(p->target->s.origin.z + lift, ground + deck);
+      const float above = Maxf(p->target->s.origin.z + lift, ground + doctrine.deck);
 
       Vec3 course = lead;
-      if (height < deck && Vec3_Length(track) > 0.f) {
+      if (height < doctrine.deck && Vec3_Length(track) > 0.f) {
         course = Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(lead.x, lead.y, 0.f)), doctrine.climbingTurn);
       }
 
       p->direction = G_Ai_Climb(cl, p, course, above, climbSpeed, rate);
     }
 
-    // well above a balloon, as one that hunts it from its cruising height comes, it loses height in a shallow
-    // dive, rather than glide down to it for minutes, circling overhead; its throttle back, so that its
-    // wingmen, who follow it down, do not have to dive past their never-exceed speed to keep up
-    const bool sinking = balloon && origin.z - p->target->s.origin.z > doctrine.balloonBelow && height > deck;
-    if (sinking && p->direction.z > -doctrine.balloonSink) {
-      const Vec3 across = Vec3_Normalize(MakeVec3(p->direction.x, p->direction.y, 0.f));
-      p->direction = Vec3_Fmaf(Vec3_Scale(across, sqrtf(1.f - doctrine.balloonSink * doctrine.balloonSink)),
-                               -doctrine.balloonSink, Vec3_Up());
-    }
-
     // a wingman comes in to its side of the target, which spreads the flight across its tail, rather
-    // than all of it on one point; but not of a balloon, which it would fly past, its guns never on it
-    if (p->leader && !balloon && distance > doctrine.fanRange) {
+    // than all of it on one point
+    if (p->leader && distance > doctrine.fanRange) {
       const Vec3 across = Vec3_Normalize(Vec3_Cross(p->direction, Vec3_Up()));
       const float side = (G_Ai_Place(cl, p->leader) & 1) ? 1.f : -1.f;
       p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, side * Minf(doctrine.fan, .1f * distance) / distance, across));
@@ -3729,12 +3848,12 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     // end of its dive, and the fight stays up
     float floor = -1.f;
     if (p->rescueUntil <= gameLevel.time && distance > doctrine.fireRange) {
-      floor = height < deck ? 0.f : Clampf((ground + deck - origin.z) / Maxf(distance, 1.f), -1.f, 0.f);
+      floor = height < doctrine.deck ? 0.f : Clampf((ground + doctrine.deck - origin.z) / Maxf(distance, 1.f), -1.f, 0.f);
     }
 
     // and whatever it follows, or keeps clear of, it keeps its dive within what it and its aircraft stand
     const float most = G_Ai_LimitDive(a, velocity, height, floor, level, &p->direction);
-    p->throttle = sinking ? Minf(most, doctrine.strafeThrottle) : most;
+    p->throttle = most;
 
     // a wingman arrives a little behind its leader, and each after the one before, and so is not on its
     // tail as it breaks
@@ -3742,10 +3861,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       p->throttle *= 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader);
     }
 
-    // it fires within range when its guns bear on the target's span, and no teammate is in the way
-    const float range = doctrine.fireRange * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
-    const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
-    p->fire = distance < range && bearing < atanf(4.f / Maxf(distance, 1.f)) && !G_Ai_FriendInLine(cl, forward, distance);
+    p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
     return;
   }
 
