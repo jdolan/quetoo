@@ -399,19 +399,19 @@ void stageVertex(thread const float3& inPosition, thread const float3& position,
 }
 
 static inline __attribute__((always_inline))
-float voxelOcclusion(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
-{
-    return textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord, level(0.0)).x;
-}
-
-static inline __attribute__((always_inline))
 float voxelExposure(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
 {
     return fast::max(0.25, textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord, level(0.0)).y);
 }
 
 static inline __attribute__((always_inline))
-float3 lightToLinear(thread const float3& color)
+float voxelOcclusion(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
+{
+    return textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord, level(0.0)).x;
+}
+
+static inline __attribute__((always_inline))
+float3 toLinear(thread const float3& color)
 {
     return powr(fast::max(color, float3(0.0)), float3(2.2000000476837158203125));
 }
@@ -422,7 +422,7 @@ float3 directionalLightColor(thread const int& i, constant uniformsBlock& _212)
     float3 color = (_212.directionalLights[i].color.xyz * _212.directionalLights[i].color.w) * _212.modulate;
     color = mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_212.saturation));
     float3 param = color;
-    return lightToLinear(param);
+    return toLinear(param);
 }
 
 static inline __attribute__((always_inline))
@@ -438,29 +438,27 @@ float3 groundLight(constant uniformsBlock& _212)
 }
 
 static inline __attribute__((always_inline))
-float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float& scale, constant uniformsBlock& _212)
+float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _212, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
 {
     float above = 0.5 + (0.5 * up);
-    float3 param = sky * scale;
-    float3 skyLight = lightToLinear(param);
-    float3 param_1 = float3(scale);
-    float3 ground = groundLight(_212) * lightToLinear(param_1);
+    float3 param = voxel;
+    float3 param_1 = voxel;
+    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _212.ambientOcclusion));
+    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_212.ambient)) * scale;
+    float3 skyLight = toLinear(param_2);
+    float3 param_3 = float3(scale);
+    float3 ground = groundLight(_212) * toLinear(param_3);
     return (skyLight * mix(0.5, 1.0, above)) + (ground * (1.0 - above));
 }
 
 static inline __attribute__((always_inline))
 float3 ambientLight(thread const CommonVertex& v, constant uniformsBlock& _212, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr)
 {
-    float3 param = v.voxel;
-    float occlusion = voxelOcclusion(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
-    float3 param_1 = v.voxel;
-    float exposure = voxelExposure(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
     float3 normal = fast::normalize(v.modelNormal);
-    float3 sky = textureSky.sample(textureSkySmplr, normal, level(6.0)).xyz;
-    float3 param_2 = powr(float3(2.0) + sky, float3(2.0)) * float3(_212.ambient);
-    float param_3 = normal.z;
-    float param_4 = exposure * (1.0 - (occlusion * _212.ambientOcclusion));
-    return hemisphereAmbient(param_2, param_3, param_4, _212);
+    float3 param = textureSky.sample(textureSkySmplr, normal, level(6.0)).xyz;
+    float param_1 = normal.z;
+    float3 param_2 = v.voxel;
+    return hemisphereAmbient(param, param_1, param_2, _212, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
 }
 
 static inline __attribute__((always_inline))
@@ -497,7 +495,7 @@ float3 linearLightColor(thread const Light& l, thread const float& atten, consta
 {
     Light param = l;
     float3 param_1 = lightColor(param, _212) * atten;
-    return lightToLinear(param_1);
+    return toLinear(param_1);
 }
 
 static inline __attribute__((always_inline))
@@ -513,16 +511,16 @@ float3 vertexLight(thread const CommonVertex& v, thread const Light& light, cons
     }
     lightDir = fast::normalize(lightDir);
     float lambert = dot(v.modelNormal, lightDir);
-    float _863;
+    float _858;
     if ((material.surface & 120) != int(0u))
     {
-        _863 = abs(lambert);
+        _858 = abs(lambert);
     }
     else
     {
-        _863 = fast::max(0.0, lambert);
+        _858 = fast::max(0.0, lambert);
     }
-    lambert = _863;
+    lambert = _858;
     Light param = light;
     float param_1 = atten;
     return linearLightColor(param, param_1, _212) * lambert;
@@ -549,7 +547,7 @@ void vertexCaustics(thread CommonVertex& v, constant uniformsBlock& _212, textur
 }
 
 static inline __attribute__((always_inline))
-void vertexLighting(thread CommonVertex& v, constant materialBlock& material, constant uniformsBlock& _212, const device voxelLightDataBlock& _578, const device voxelLightIndicesBlock& _595, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr, const device bspLightsBlock& _931, const device dynamicLightsBlock& _962, constant localsBlock& _969)
+void vertexLighting(thread CommonVertex& v, constant materialBlock& material, constant uniformsBlock& _212, const device voxelLightDataBlock& _578, const device voxelLightIndicesBlock& _595, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr, const device bspLightsBlock& _926, const device dynamicLightsBlock& _957, constant localsBlock& _964)
 {
     CommonVertex param = v;
     v.ambient = ambientLight(param, _212, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr);
@@ -566,27 +564,27 @@ void vertexLighting(thread CommonVertex& v, constant materialBlock& material, co
             int param_3 = data.x + i;
             int index = voxelLightIndex(param_3, _595);
             CommonVertex param_4 = v;
-            param_5.origin = _931.bspLights[index].origin;
-            param_5.color = _931.bspLights[index].color;
-            param_5.tile = _931.bspLights[index].tile;
+            param_5.origin = _926.bspLights[index].origin;
+            param_5.color = _926.bspLights[index].color;
+            param_5.tile = _926.bspLights[index].tile;
             v.diffuse += vertexLight(param_4, param_5, material, _212);
         }
     }
     spvUnsafeArray<uint4, 4> param_6;
     Light param_9;
-    for (int j = 0; j < _962.numDynamicLights; j++)
+    for (int j = 0; j < _957.numDynamicLights; j++)
     {
-        param_6[0] = _969.activeDynamicLights[0];
-        param_6[1] = _969.activeDynamicLights[1];
-        param_6[2] = _969.activeDynamicLights[2];
-        param_6[3] = _969.activeDynamicLights[3];
+        param_6[0] = _964.activeDynamicLights[0];
+        param_6[1] = _964.activeDynamicLights[1];
+        param_6[2] = _964.activeDynamicLights[2];
+        param_6[3] = _964.activeDynamicLights[3];
         int param_7 = j;
         if (dynamicLightActive(param_6, param_7))
         {
             CommonVertex param_8 = v;
-            param_9.origin = _962.dynamicLights[j].origin;
-            param_9.color = _962.dynamicLights[j].color;
-            param_9.tile = _962.dynamicLights[j].tile;
+            param_9.origin = _957.dynamicLights[j].origin;
+            param_9.color = _957.dynamicLights[j].color;
+            param_9.tile = _957.dynamicLights[j].tile;
             v.diffuse += vertexLight(param_8, param_9, material, _212);
         }
     }
@@ -595,14 +593,14 @@ void vertexLighting(thread CommonVertex& v, constant materialBlock& material, co
     v = param_10;
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _212 [[buffer(0)]], constant localsBlock& _969 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _931 [[buffer(3)]], const device dynamicLightsBlock& _962 [[buffer(4)]], const device voxelLightDataBlock& _578 [[buffer(5)]], const device voxelLightIndicesBlock& _595 [[buffer(6)]], texture3d<float> textureVoxelCaustics [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], sampler textureVoxelCausticsSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _212 [[buffer(0)]], constant localsBlock& _964 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _926 [[buffer(3)]], const device dynamicLightsBlock& _957 [[buffer(4)]], const device voxelLightDataBlock& _578 [[buffer(5)]], const device voxelLightIndicesBlock& _595 [[buffer(6)]], texture3d<float> textureVoxelCaustics [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], sampler textureVoxelCausticsSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]])
 {
     main0_out out = {};
     CommonVertex vertex0 = {};
-    float4 position = float4(mix(in.inPosition, in.inNextPosition, float3(_969.lerp)), 1.0);
-    float4 normal = float4(mix(in.inNormal, in.inNextNormal, float3(_969.lerp)), 0.0);
-    float4 tangent = float4(mix(in.inTangent, in.inNextTangent, float3(_969.lerp)), 0.0);
-    float4 bitangent = float4(mix(in.inBitangent, in.inNextBitangent, float3(_969.lerp)), 0.0);
+    float4 position = float4(mix(in.inPosition, in.inNextPosition, float3(_964.lerp)), 1.0);
+    float4 normal = float4(mix(in.inNormal, in.inNextNormal, float3(_964.lerp)), 0.0);
+    float4 tangent = float4(mix(in.inTangent, in.inNextTangent, float3(_964.lerp)), 0.0);
+    float4 bitangent = float4(mix(in.inBitangent, in.inNextBitangent, float3(_964.lerp)), 0.0);
     float3 param = position.xyz;
     float3 param_1 = normal.xyz;
     float3 param_2 = tangent.xyz;
@@ -620,29 +618,29 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _212 [[
     bitangent.x = param_3.x;
     bitangent.y = param_3.y;
     bitangent.z = param_3.z;
-    vertex0.modelPosition = float3((_969.model * position).xyz);
-    vertex0.modelNormal = fast::normalize(float3((_969.model * normal).xyz));
-    vertex0.position = float3((_969.viewModel * position).xyz);
-    vertex0.normal = fast::normalize(float3((_969.viewModel * normal).xyz));
-    vertex0.tangent = fast::normalize(float3((_969.viewModel * tangent).xyz));
-    vertex0.bitangent = fast::normalize(float3((_969.viewModel * bitangent).xyz));
+    vertex0.modelPosition = float3((_964.model * position).xyz);
+    vertex0.modelNormal = fast::normalize(float3((_964.model * normal).xyz));
+    vertex0.position = float3((_964.viewModel * position).xyz);
+    vertex0.normal = fast::normalize(float3((_964.viewModel * normal).xyz));
+    vertex0.tangent = fast::normalize(float3((_964.viewModel * tangent).xyz));
+    vertex0.bitangent = fast::normalize(float3((_964.viewModel * bitangent).xyz));
     vertex0.diffusemap = in.inDiffusemap;
-    float3 param_4 = float3((_969.model * position).xyz);
+    float3 param_4 = float3((_964.model * position).xyz);
     vertex0.voxel = voxelUvw(param_4, _212);
-    vertex0.color = _969.color;
+    vertex0.color = _964.color;
     float3 param_5 = in.inPosition;
     float3 param_6 = position.xyz;
     float3 param_7 = normal.xyz;
-    float4x4 param_8 = _969.viewModel;
+    float4x4 param_8 = _964.viewModel;
     CommonVertex param_9 = vertex0;
     stageVertex(param_5, param_6, param_7, param_8, param_9, material, _212);
     vertex0 = param_9;
     CommonVertex param_10 = vertex0;
-    vertexLighting(param_10, material, _212, _578, _595, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _931, _962, _969);
+    vertexLighting(param_10, material, _212, _578, _595, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _926, _957, _964);
     vertex0 = param_10;
-    float4x4 _1214 = _212.projection3D * _969.viewModel;
-    float4 _1216 = _1214 * position;
-    out.gl_Position = _1216;
+    float4x4 _1209 = _212.projection3D * _964.viewModel;
+    float4 _1211 = _1209 * position;
+    out.gl_Position = _1211;
     out.vertex0_modelPosition = vertex0.modelPosition;
     out.vertex0_modelNormal = vertex0.modelNormal;
     out.vertex0_position = vertex0.position;

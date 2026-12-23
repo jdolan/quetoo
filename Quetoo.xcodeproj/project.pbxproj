@@ -3625,6 +3625,7 @@
 		B80C92655F5249E48131CB95 /* r_post.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_post.h; sourceTree = "<group>"; };
 		B8AED6163C10B91DD4151830 /* Rajdhani-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Bold.ttf"; sourceTree = "<group>"; };
 		BA1D8B3C499E4542BFE99DD9 /* ConsoleView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConsoleView.h; sourceTree = "<group>"; };
+		B7E51A9C4D2F4E6CA1D09F37 /* gamma.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = gamma.glsl; sourceTree = "<group>"; };
 		BF98A24FAEEDE73A8F805F7D /* light_types.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = light_types.glsl; sourceTree = "<group>"; };
 		C1D5EEC0EEA8441CDCC9D7CA /* CenterPrintView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CenterPrintView.h; sourceTree = "<group>"; };
 		C21FD90BD08D804DE1A792B1 /* HudViewController.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = HudViewController.c; sourceTree = "<group>"; };
@@ -5959,6 +5960,7 @@
 				CED5BB172406B72E00784D93 /* draw_3d_vs.glsl */,
 				CE16435D2FF5A1E400863996 /* draw_3d_vs.metal */,
 				CEF3B6012F456F5A0024F4DF /* light.glsl */,
+				B7E51A9C4D2F4E6CA1D09F37 /* gamma.glsl */,
 				BF98A24FAEEDE73A8F805F7D /* light_types.glsl */,
 				CE57E13C246255D100F8902F /* material.glsl */,
 				CEFD07FA2B671DE700642169 /* mesh_fs.glsl */,

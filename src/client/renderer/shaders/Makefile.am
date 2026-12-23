@@ -11,6 +11,7 @@ shaders_DATA = \
 	dither.glsl \
 	draw_3d_fs.glsl \
 	draw_3d_vs.glsl \
+	gamma.glsl \
 	instance.glsl \
 	light.glsl \
 	light_types.glsl \

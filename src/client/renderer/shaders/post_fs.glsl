@@ -36,6 +36,8 @@ layout (location = 0) in vertexData {
 
 layout (location = 0) out vec4 outColor;
 
+#include "gamma.glsl"
+
 /**
  * @brief Per-pass locals.
  */
@@ -62,13 +64,6 @@ const int R_TONEMAP_NONE    = 0;
 const int R_TONEMAP_ACES    = 1;
 const int R_TONEMAP_AGX     = 2;
 const int R_TONEMAP_NEUTRAL = 3;
-
-/**
- * @brief The display's gamma. The scene is lit on gamma-encoded colour, as its textures and the swapchain are
- * plain UNORM, so a tone mapping curve, which expects linear light, is given the scene decoded by it, and its
- * result is encoded by it again for the display.
- */
-const float GAMMA = 2.2;
 
 /**
  * @brief Extracts bright HDR regions for the bloom passes.
@@ -183,13 +178,14 @@ void composite(void) {
   if (tonemap == R_TONEMAP_NONE) {
     color = clamp(color * pow(scale, 1.0 / GAMMA), 0.0, 1.0);
   } else {
-    color = pow(color, vec3(GAMMA)) * scale;
+    // a tone mapping curve takes linear light, and the scene is drawn gamma-encoded, as the display takes it
+    color = toLinear(color) * scale;
 
     if (tonemap == R_TONEMAP_AGX) {
       color = tonemapAgx(color);
     } else {
       color = tonemap == R_TONEMAP_NEUTRAL ? tonemapNeutral(color) : tonemapAces(color);
-      color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / GAMMA));
+      color = toGamma(clamp(color, 0.0, 1.0));
     }
   }
 

@@ -58,8 +58,8 @@ struct localsBlock
     float exposure;
 };
 
-constant spvUnsafeArray<float, 3> _107 = spvUnsafeArray<float, 3>({ 0.0, 1.384615421295166015625, 3.23076915740966796875 });
-constant spvUnsafeArray<float, 3> _119 = spvUnsafeArray<float, 3>({ 0.2270270287990570068359375, 0.3162162303924560546875, 0.0702702701091766357421875 });
+constant spvUnsafeArray<float, 3> _128 = spvUnsafeArray<float, 3>({ 0.0, 1.384615421295166015625, 3.23076915740966796875 });
+constant spvUnsafeArray<float, 3> _140 = spvUnsafeArray<float, 3>({ 0.2270270287990570068359375, 0.3162162303924560546875, 0.0702702701091766357421875 });
 
 struct main0_out
 {
@@ -72,33 +72,39 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-void bloomExtract(thread float4& outColor, texture2d<float> textureColorAttachment, sampler textureColorAttachmentSmplr, thread vertexData& vertex0, constant localsBlock& _46)
+void bloomExtract(thread float4& outColor, texture2d<float> textureColorAttachment, sampler textureColorAttachmentSmplr, thread vertexData& vertex0, constant localsBlock& _68)
 {
-    outColor = float4(fast::max(textureColorAttachment.sample(textureColorAttachmentSmplr, vertex0.texcoord).xyz - float3(_46.bloomThreshold), float3(0.0)), 1.0);
+    outColor = float4(fast::max(textureColorAttachment.sample(textureColorAttachmentSmplr, vertex0.texcoord).xyz - float3(_68.bloomThreshold), float3(0.0)), 1.0);
 }
 
 static inline __attribute__((always_inline))
-void bloomBlur(thread float4& outColor, thread vertexData& vertex0, constant localsBlock& _46, texture2d<float> textureBloomAttachment, sampler textureBloomAttachmentSmplr)
+void bloomBlur(thread float4& outColor, thread vertexData& vertex0, constant localsBlock& _68, texture2d<float> textureBloomAttachment, sampler textureBloomAttachmentSmplr)
 {
     float2 texel = float2(1.0) / float2(int2(textureBloomAttachment.get_width(), textureBloomAttachment.get_height()));
     outColor = textureBloomAttachment.sample(textureBloomAttachmentSmplr, vertex0.texcoord) * 0.2270270287990570068359375;
-    if (_46.postStage == 1)
+    if (_68.postStage == 1)
     {
         for (int i = 1; i < 3; i++)
         {
-            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord + float2(texel.x * _107[i], 0.0))) * _119[i]);
-            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord - float2(texel.x * _107[i], 0.0))) * _119[i]);
+            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord + float2(texel.x * _128[i], 0.0))) * _140[i]);
+            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord - float2(texel.x * _128[i], 0.0))) * _140[i]);
         }
     }
     else
     {
         for (int i_1 = 1; i_1 < 3; i_1++)
         {
-            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord + float2(0.0, texel.y * _107[i_1]))) * _119[i_1]);
-            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord - float2(0.0, texel.y * _107[i_1]))) * _119[i_1]);
+            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord + float2(0.0, texel.y * _128[i_1]))) * _140[i_1]);
+            outColor += (textureBloomAttachment.sample(textureBloomAttachmentSmplr, (vertex0.texcoord - float2(0.0, texel.y * _128[i_1]))) * _140[i_1]);
         }
     }
     outColor.w = 1.0;
+}
+
+static inline __attribute__((always_inline))
+float3 toLinear(thread const float3& color)
+{
+    return powr(fast::max(color, float3(0.0)), float3(2.2000000476837158203125));
 }
 
 static inline __attribute__((always_inline))
@@ -117,16 +123,16 @@ static inline __attribute__((always_inline))
 float3 tonemapNeutral(thread float3& color)
 {
     float x = fast::min(color.x, fast::min(color.y, color.z));
-    float _333;
+    float _354;
     if (x < 0.07999999821186065673828125)
     {
-        _333 = x - ((6.25 * x) * x);
+        _354 = x - ((6.25 * x) * x);
     }
     else
     {
-        _333 = 0.039999999105930328369140625;
+        _354 = 0.039999999105930328369140625;
     }
-    float offset = _333;
+    float offset = _354;
     color -= float3(offset);
     float peak = fast::max(color.x, fast::max(color.y, color.z));
     if (peak < 0.7599999904632568359375)
@@ -146,74 +152,82 @@ float3 tonemapAces(thread const float3& x)
 }
 
 static inline __attribute__((always_inline))
-void composite(thread float4& outColor, texture2d<float> textureColorAttachment, sampler textureColorAttachmentSmplr, thread vertexData& vertex0, constant localsBlock& _46, texture2d<float> textureBloomAttachment, sampler textureBloomAttachmentSmplr)
+float3 toGamma(thread const float3& color)
+{
+    return powr(fast::max(color, float3(0.0)), float3(0.4545454680919647216796875));
+}
+
+static inline __attribute__((always_inline))
+void composite(thread float4& outColor, texture2d<float> textureColorAttachment, sampler textureColorAttachmentSmplr, thread vertexData& vertex0, constant localsBlock& _68, texture2d<float> textureBloomAttachment, sampler textureBloomAttachmentSmplr)
 {
     float3 color = textureColorAttachment.sample(textureColorAttachmentSmplr, vertex0.texcoord).xyz;
     float3 glow = textureBloomAttachment.sample(textureBloomAttachmentSmplr, vertex0.texcoord).xyz;
-    color = fast::max(color + (glow * _46.bloom), float3(0.0));
-    float scale = exp2(_46.exposure);
-    if (_46.tonemap == 0)
+    color = fast::max(color + (glow * _68.bloom), float3(0.0));
+    float scale = exp2(_68.exposure);
+    if (_68.tonemap == 0)
     {
         color = fast::clamp(color * powr(scale, 0.4545454680919647216796875), float3(0.0), float3(1.0));
     }
     else
     {
-        color = powr(color, float3(2.2000000476837158203125)) * scale;
-        if (_46.tonemap == 2)
+        float3 param = color;
+        color = toLinear(param) * scale;
+        if (_68.tonemap == 2)
         {
-            float3 param = color;
-            float3 _448 = tonemapAgx(param);
-            color = _448;
+            float3 param_1 = color;
+            float3 _467 = tonemapAgx(param_1);
+            color = _467;
         }
         else
         {
-            float3 _453;
-            if (_46.tonemap == 3)
+            float3 _472;
+            if (_68.tonemap == 3)
             {
-                float3 param_1 = color;
-                float3 _458 = tonemapNeutral(param_1);
-                _453 = _458;
+                float3 param_2 = color;
+                float3 _477 = tonemapNeutral(param_2);
+                _472 = _477;
             }
             else
             {
-                float3 param_2 = color;
-                _453 = tonemapAces(param_2);
+                float3 param_3 = color;
+                _472 = tonemapAces(param_3);
             }
-            color = _453;
-            color = powr(fast::clamp(color, float3(0.0), float3(1.0)), float3(0.4545454680919647216796875));
+            color = _472;
+            float3 param_4 = fast::clamp(color, float3(0.0), float3(1.0));
+            color = toGamma(param_4);
         }
     }
     outColor = float4(color, 1.0);
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant localsBlock& _46 [[buffer(0)]], texture2d<float> textureColorAttachment [[texture(0)]], texture2d<float> textureBloomAttachment [[texture(1)]], sampler textureColorAttachmentSmplr [[sampler(0)]], sampler textureBloomAttachmentSmplr [[sampler(1)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant localsBlock& _68 [[buffer(0)]], texture2d<float> textureColorAttachment [[texture(0)]], texture2d<float> textureBloomAttachment [[texture(1)]], sampler textureColorAttachmentSmplr [[sampler(0)]], sampler textureBloomAttachmentSmplr [[sampler(1)]])
 {
     main0_out out = {};
     vertexData vertex0 = {};
     vertex0.texcoord = in.vertex0_texcoord;
-    if (_46.postStage == 0)
+    if (_68.postStage == 0)
     {
-        bloomExtract(out.outColor, textureColorAttachment, textureColorAttachmentSmplr, vertex0, _46);
+        bloomExtract(out.outColor, textureColorAttachment, textureColorAttachmentSmplr, vertex0, _68);
     }
     else
     {
-        bool _484 = _46.postStage == 1;
-        bool _491;
-        if (!_484)
+        bool _503 = _68.postStage == 1;
+        bool _510;
+        if (!_503)
         {
-            _491 = _46.postStage == 2;
+            _510 = _68.postStage == 2;
         }
         else
         {
-            _491 = _484;
+            _510 = _503;
         }
-        if (_491)
+        if (_510)
         {
-            bloomBlur(out.outColor, vertex0, _46, textureBloomAttachment, textureBloomAttachmentSmplr);
+            bloomBlur(out.outColor, vertex0, _68, textureBloomAttachment, textureBloomAttachmentSmplr);
         }
         else
         {
-            composite(out.outColor, textureColorAttachment, textureColorAttachmentSmplr, vertex0, _46, textureBloomAttachment, textureBloomAttachmentSmplr);
+            composite(out.outColor, textureColorAttachment, textureColorAttachmentSmplr, vertex0, _68, textureBloomAttachment, textureBloomAttachmentSmplr);
         }
     }
     return out;
