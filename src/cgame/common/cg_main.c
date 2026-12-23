@@ -36,42 +36,16 @@ Cvar *cg_addFlares;
 Cvar *cg_addLights;
 Cvar *cg_addSprites;
 Cvar *cg_addWeather;
-#if G_WALKING
-Cvar *cg_bob;
-#endif
 Cvar *cg_drawBlend;
 Cvar *cg_drawBlendDamage;
 Cvar *cg_drawBlendLiquid;
-#if G_PICKUPS
-Cvar *cg_drawBlendPickup;
-Cvar *cg_drawBlendPowerup;
-#endif
-#if G_WEAPONS
-Cvar *cg_drawCrosshair;
-Cvar *cg_drawCrosshairAlpha;
-Cvar *cg_drawCrosshairColor;
-Cvar *cg_drawCrosshairHealth;
-Cvar *cg_drawCrosshairPulse;
-Cvar *cg_drawCrosshairScale;
-#endif
 Cvar *cg_drawDiagnostics;
 Cvar *cg_drawFps;
 Cvar *cg_drawHud;
-#if G_PICKUPS
-Cvar *cg_drawItemTimers;
-#endif
-#if G_NAV
-Cvar *cg_drawNav;
-#endif
 Cvar *cg_drawPing;
 Cvar *cg_drawPingWarn;
 Cvar *cg_drawTargetName;
 Cvar *cg_drawTime;
-#if G_PICKUPS
-Cvar *cg_drawVitalsPulse;
-Cvar *cg_entityBob;
-Cvar *cg_entityRotate;
-#endif
 Cvar *cg_forceSkin;
 Cvar *cg_fov;
 Cvar *cg_fovZoomMin;
@@ -91,6 +65,28 @@ Cvar *cg_thirdPersonY;
 Cvar *cg_thirdPersonZ;
 Cvar *cg_thirdPersonPitch;
 Cvar *cg_thirdPersonYaw;
+#if G_WEAPONS
+Cvar *cg_drawCrosshair;
+Cvar *cg_drawCrosshairAlpha;
+Cvar *cg_drawCrosshairColor;
+Cvar *cg_drawCrosshairHealth;
+Cvar *cg_drawCrosshairPulse;
+Cvar *cg_drawCrosshairScale;
+#endif
+#if G_PICKUPS
+Cvar *cg_drawBlendPickup;
+Cvar *cg_drawBlendPowerup;
+Cvar *cg_drawItemTimers;
+Cvar *cg_drawVitalsPulse;
+Cvar *cg_entityBob;
+Cvar *cg_entityRotate;
+#endif
+#if G_WALKING
+Cvar *cg_bob;
+#endif
+#if G_NAV
+Cvar *cg_drawNav;
+#endif
 
 #if G_WEAPONS
 Cvar *cg_autoSwitch;
@@ -188,42 +184,16 @@ static void Cg_Init(void) {
   cg_addLights = cgi.AddCvar("cg_addLights", "1", 0, "Toggles adding dynamic lights to the scene.");
   cg_addSprites = cgi.AddCvar("cg_addSprites", "1", 0, "Toggles adding sprites to the scene.");
   cg_addWeather = cgi.AddCvar("cg_addWeather", "1", CVAR_ARCHIVE, "Whether to draw the rain, the snow and the ash, which the server decides, and to play their sounds. Their fog, which hides what everyone sees, is drawn regardless.");
-#if G_WALKING
-  cg_bob = cgi.AddCvar("cg_bob", "1", CVAR_ARCHIVE, "Scales the view and weapon bob while moving, and the weapon's drop, raise and kick (0 to 2).");
-#endif
   cg_drawBlend = cgi.AddCvar("cg_drawBlend", "1", CVAR_ARCHIVE, "Controls the intensity of screen alpha-blending.");
   cg_drawBlendDamage = cgi.AddCvar("cg_drawBlendDamage", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when taking damage.");
   cg_drawBlendLiquid = cgi.AddCvar("cg_drawBlendLiquid", "1", CVAR_ARCHIVE, "Controls the intensity of the blend effect while in a liquid.");
-#if G_PICKUPS
-  cg_drawBlendPickup = cgi.AddCvar("cg_drawBlendPickup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when picking up items.");
-  cg_drawBlendPowerup = cgi.AddCvar("cg_drawBlendPowerup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when holding a powerup.");
-#endif
-#if G_WEAPONS
-  cg_drawCrosshair = cgi.AddCvar("cg_drawCrosshair", "1", CVAR_ARCHIVE, "Which crosshair image to use, 0 disables (Default is 1)");
-  cg_drawCrosshairAlpha = cgi.AddCvar("cg_drawCrosshairAlpha", "1.0", CVAR_ARCHIVE, "Opacity of the crosshair");
-  cg_drawCrosshairColor = cgi.AddCvar("cg_drawCrosshairColor", "default", CVAR_ARCHIVE, "Specifies your crosshair color, in the hex format \"rrggbb\". \"default\" uses white.");
-  cg_drawCrosshairHealth = cgi.AddCvar("cg_drawCrosshairHealth", "0", CVAR_ARCHIVE, "Method of coloring the crosshair by health. Range from 1-5, 0 disables.");
-  cg_drawCrosshairPulse = cgi.AddCvar("cg_drawCrosshairPulse", "1", CVAR_ARCHIVE, "Pulse the crosshair when picking up items");
-  cg_drawCrosshairScale = cgi.AddCvar("cg_drawCrosshairScale", "1", CVAR_ARCHIVE, "Controls the crosshair scale (size)");
-#endif
   cg_drawDiagnostics = cgi.AddCvar("cg_drawDiagnostics", "0", CVAR_DEVELOPER, "Draw the client, renderer and sound counters on the HUD");
   cg_drawFps = cgi.AddCvar("cg_drawFps", "1", CVAR_ARCHIVE, "Draw the frame rate on the HUD");
   cg_drawHud = cgi.AddCvar("cg_drawHud", "1", CVAR_ARCHIVE, "Draw the HUD");
-#if G_PICKUPS
-  cg_drawItemTimers = cgi.AddCvar("cg_drawItemTimers", "1", CVAR_ARCHIVE, "Draw the powerup respawn timers");
-#endif
-#if G_NAV
-  cg_drawNav = cgi.AddCvar("cg_drawNav", "0", CVAR_DEVELOPER, "Draws the bots' navigation graph near the view, and the node nearest the view in the diagnostics table.");
-#endif
   cg_drawPing = cgi.AddCvar("cg_drawPing", "1", CVAR_ARCHIVE, "Draw the round trip time to the server on the HUD");
   cg_drawPingWarn = cgi.AddCvar("cg_drawPingWarn", "200", CVAR_ARCHIVE, "The round trip time, in milliseconds, above which the ping is drawn as lagging");
   cg_drawTargetName = cgi.AddCvar("cg_drawTargetName", "1", CVAR_ARCHIVE, "Draw the target's name");
   cg_drawTime = cgi.AddCvar("cg_drawTime", "1", CVAR_ARCHIVE, "Draw the level time on the HUD (0 off, 1 counting down to the time limit, 2 counting up)");
-#if G_PICKUPS
-  cg_drawVitalsPulse = cgi.AddCvar("cg_drawVitalsPulse", "1", CVAR_ARCHIVE, "Pulse the vitals when low");
-  cg_entityBob = cgi.AddCvar("cg_entityBob", "1", CVAR_ARCHIVE, "Controls the bobbing of items");
-  cg_entityRotate = cgi.AddCvar("cg_entityRotate", "1", CVAR_ARCHIVE, "Controls the rotation of items");
-#endif
   cg_forceSkin = cgi.AddCvar("cg_forceSkin", "", CVAR_ARCHIVE | CVAR_R_MEDIA, "Force all other players to use this model/skin (e.g. \"enforcer/default\").");
   cg_fov = cgi.AddCvar("cg_fov", "110", CVAR_ARCHIVE, "Horizontal field of view, in degrees, at a 16:9 reference aspect ratio. Automatically scaled for your display's actual aspect ratio.");
   cg_fovZoomMin = cgi.AddCvar("cg_fovZoomMin", "55", CVAR_ARCHIVE, "The narrowest field of view, in degrees, that the zoom reaches, and the one that +zoom holds.");
@@ -248,6 +218,28 @@ static void Cg_Init(void) {
   cg_thirdPersonZ = cgi.AddCvar("cg_thirdPersonZ", "40", CVAR_ARCHIVE, "The z offset for third person perspective.");
   cg_thirdPersonPitch = cgi.AddCvar("cg_thirdPersonPitch", "0", CVAR_ARCHIVE, "The pitch offset for third person perspective.");
   cg_thirdPersonYaw = cgi.AddCvar("cg_thirdPersonYaw", "0", CVAR_ARCHIVE, "The yaw offset for third person perspective.");
+#if G_WEAPONS
+  cg_drawCrosshair = cgi.AddCvar("cg_drawCrosshair", "1", CVAR_ARCHIVE, "Which crosshair image to use, 0 disables (Default is 1)");
+  cg_drawCrosshairAlpha = cgi.AddCvar("cg_drawCrosshairAlpha", "1.0", CVAR_ARCHIVE, "Opacity of the crosshair");
+  cg_drawCrosshairColor = cgi.AddCvar("cg_drawCrosshairColor", "default", CVAR_ARCHIVE, "Specifies your crosshair color, in the hex format \"rrggbb\". \"default\" uses white.");
+  cg_drawCrosshairHealth = cgi.AddCvar("cg_drawCrosshairHealth", "0", CVAR_ARCHIVE, "Method of coloring the crosshair by health. Range from 1-5, 0 disables.");
+  cg_drawCrosshairPulse = cgi.AddCvar("cg_drawCrosshairPulse", "1", CVAR_ARCHIVE, "Pulse the crosshair when picking up items");
+  cg_drawCrosshairScale = cgi.AddCvar("cg_drawCrosshairScale", "1", CVAR_ARCHIVE, "Controls the crosshair scale (size)");
+#endif
+#if G_PICKUPS
+  cg_drawBlendPickup = cgi.AddCvar("cg_drawBlendPickup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when picking up items.");
+  cg_drawBlendPowerup = cgi.AddCvar("cg_drawBlendPowerup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when holding a powerup.");
+  cg_drawItemTimers = cgi.AddCvar("cg_drawItemTimers", "1", CVAR_ARCHIVE, "Draw the powerup respawn timers");
+  cg_drawVitalsPulse = cgi.AddCvar("cg_drawVitalsPulse", "1", CVAR_ARCHIVE, "Pulse the vitals when low");
+  cg_entityBob = cgi.AddCvar("cg_entityBob", "1", CVAR_ARCHIVE, "Controls the bobbing of items");
+  cg_entityRotate = cgi.AddCvar("cg_entityRotate", "1", CVAR_ARCHIVE, "Controls the rotation of items");
+#endif
+#if G_WALKING
+  cg_bob = cgi.AddCvar("cg_bob", "1", CVAR_ARCHIVE, "Scales the view and weapon bob while moving, and the weapon's drop, raise and kick (0 to 2).");
+#endif
+#if G_NAV
+  cg_drawNav = cgi.AddCvar("cg_drawNav", "0", CVAR_DEVELOPER, "Draws the bots' navigation graph near the view, and the node nearest the view in the diagnostics table.");
+#endif
 
 #if G_WEAPONS
   cg_autoSwitch = cgi.AddCvar("autoSwitch", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The weapon auto-switch mode. 0 disables, 1 switches from Blaster only, 2 always switches, 3 switches to new weapons.");
@@ -270,32 +262,30 @@ static void Cg_Init(void) {
 
   cgi.AddCmd("wave", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("kill", NULL, CMD_CGAME, NULL);
-#if G_WEAPONS
-  cgi.AddCmd("use", NULL, CMD_CGAME, NULL);
-  cgi.AddCmd("drop", NULL, CMD_CGAME, NULL);
-#endif
   cgi.AddCmd("say", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("sayTeam", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("info", NULL, CMD_CGAME, NULL);
-#if G_PICKUPS
-  cgi.AddCmd("give", NULL, CMD_CGAME, NULL);
-#endif
   cgi.AddCmd("god", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("noClip", NULL, CMD_CGAME, NULL);
-#if G_GAMEPLAY
-  cgi.AddCmd("teamName", NULL, CMD_CGAME, NULL);
-  cgi.AddCmd("teamSkin", NULL, CMD_CGAME, NULL);
-#endif
   cgi.AddCmd("spectate", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("join", NULL, CMD_CGAME, NULL);
-#if G_GAMEPLAY
-  cgi.AddCmd("ready", NULL, CMD_CGAME, NULL);
-  cgi.AddCmd("unready", NULL, CMD_CGAME, NULL);
-#endif
   cgi.AddCmd("playerList", NULL, CMD_CGAME, NULL);
   cgi.AddCmd("chaseNext", NULL, CMD_CGAME, "Chase the next player, as a spectator or while dead.");
   cgi.AddCmd("chasePrevious", NULL, CMD_CGAME, "Chase the previous player, as a spectator or while dead.");
   cgi.AddCmd("chaseStop", NULL, CMD_CGAME, "Stop chasing and return to free spectator flight.");
+#if G_WEAPONS
+  cgi.AddCmd("use", NULL, CMD_CGAME, NULL);
+  cgi.AddCmd("drop", NULL, CMD_CGAME, NULL);
+#endif
+#if G_PICKUPS
+  cgi.AddCmd("give", NULL, CMD_CGAME, NULL);
+#endif
+#if G_GAMEPLAY
+  cgi.AddCmd("teamName", NULL, CMD_CGAME, NULL);
+  cgi.AddCmd("teamSkin", NULL, CMD_CGAME, NULL);
+  cgi.AddCmd("ready", NULL, CMD_CGAME, NULL);
+  cgi.AddCmd("unready", NULL, CMD_CGAME, NULL);
+#endif
 
   cgi.AddCmd("camera", Cg_CameraModeCycle_f, CMD_CGAME,
              "Cycle the first-person, third-person and follow cameras "

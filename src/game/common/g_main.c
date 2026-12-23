@@ -31,53 +31,49 @@ GameLevel gameLevel;
 GameMedia gameMedia;
 
 Cvar *g_adminPassword;
+Cvar *g_cheats;
+Cvar *g_friendlyFire;
+Cvar *g_motd;
+Cvar *g_numTeams;
+Cvar *g_password;
+Cvar *g_respawnDelay;
+Cvar *g_forceRespawn;
+Cvar *g_selfDamage;
+Cvar *g_showAttackerStats;
+Cvar *g_spectatorChat;
+Cvar *g_timeLimit;
+#if G_WEAPONS
+Cvar *g_weaponRespawnTime;
+Cvar *g_weaponStay;
+#endif
 #if G_PICKUPS
 Cvar *g_ammoRespawnTime;
-#endif
-#if G_GAMEPLAY
-Cvar *g_autoJoin;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceAdrenalineBoost;
 Cvar *g_balanceAdrenalineRespawnTime;
 Cvar *g_balanceArmorShardRespawn;
 Cvar *g_balanceArmorJacketRespawn;
 Cvar *g_balanceArmorCombatRespawn;
 Cvar *g_balanceArmorBodyRespawn;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceHealthSmallRespawn;
 Cvar *g_balanceHealthMediumRespawn;
 Cvar *g_balanceHealthLargeRespawn;
 Cvar *g_balanceHealthMegaRespawn;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceQuadDamageRespawnTime;
 Cvar *g_balanceQuadDamageTime;
-#endif
-#if G_PICKUPS
 Cvar *g_balanceInvisibilityRespawnTime;
 Cvar *g_balanceInvisibilityTime;
 Cvar *g_balanceInvulnerabilityRespawnTime;
 Cvar *g_balanceInvulnerabilityTime;
-#endif
-Cvar *g_cheats;
-#if G_GAMEPLAY
-Cvar *g_fragLimit;
-#endif
-Cvar *g_friendlyFire;
-#if G_GAMEPLAY
-Cvar *g_gameplay;
-#endif
-#if G_WALKING
-Cvar *g_movement;
-#endif
-#if G_PICKUPS
 Cvar *g_items;
+Cvar *g_dropBackpacks;
+Cvar *g_itemTimers;
 #endif
 
 // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+Cvar *g_spectatorAcceleration;
+Cvar *g_spectatorFriction;
 #if G_WALKING
+Cvar *g_movement;
 Cvar *g_airAcceleration;
 Cvar *g_airFriction;
 Cvar *g_airSpeed;
@@ -93,53 +89,27 @@ Cvar *g_jumpSpeed;
 Cvar *g_ladderAcceleration;
 Cvar *g_ladderFriction;
 Cvar *g_ladderSpeed;
-#endif
-Cvar *g_spectatorAcceleration;
-Cvar *g_spectatorFriction;
-#if G_WALKING
 Cvar *g_spectatorSpeed;
 Cvar *g_stopSpeed;
 Cvar *g_waterAcceleration;
 Cvar *g_waterFriction;
 Cvar *g_waterJumpSpeed;
 Cvar *g_waterSpeed;
+Cvar *g_fallDamage;
 #endif
 #if G_GAMEPLAY
+Cvar *g_autoJoin;
+Cvar *g_fragLimit;
+Cvar *g_gameplay;
 Cvar *g_deathCam;
 Cvar *g_deathCamDistance;
 Cvar *g_deathCamHeight;
 Cvar *g_deathCamRise;
 Cvar *g_deathCamTime;
 Cvar *g_deathCamVelocity;
-#endif
-#if G_PICKUPS
-Cvar *g_dropBackpacks;
-Cvar *g_itemTimers;
-#endif
-Cvar *g_motd;
-Cvar *g_numTeams;
-Cvar *g_password;
-#if G_GAMEPLAY
 Cvar *g_spawnProtection;
-#endif
-Cvar *g_respawnDelay;
-Cvar *g_forceRespawn;
-#if G_WALKING
-Cvar *g_fallDamage;
-#endif
-Cvar *g_selfDamage;
-#if G_GAMEPLAY
 Cvar *g_selfKnockback;
-#endif
-Cvar *g_showAttackerStats;
-#if G_GAMEPLAY
 Cvar *g_spawnFarthest;
-#endif
-Cvar *g_spectatorChat;
-Cvar *g_timeLimit;
-#if G_WEAPONS
-Cvar *g_weaponRespawnTime;
-Cvar *g_weaponStay;
 #endif
 
 Cvar *sv_minClients;
@@ -1205,39 +1175,6 @@ void G_Init(void) {
   gi.AddCvar("gameDate", __DATE__, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
 
   g_adminPassword = gi.AddCvar("g_adminPassword", "", CVAR_LATCH, "Password to authenticate as an admin.");
-#if G_PICKUPS
-  g_ammoRespawnTime = gi.AddCvar("g_ammoRespawnTime", "20.0", CVAR_SERVER_INFO, "Ammo respawn interval in seconds.");
-#endif
-#if G_GAMEPLAY
-  g_autoJoin = gi.AddCvar("g_autoJoin", "1", CVAR_SERVER_INFO, "Automatically assigns players to teams.");
-#endif
-#if G_PICKUPS
-  g_balanceAdrenalineBoost = gi.AddCvar("g_balanceAdrenalineBoost", "1.2", 0, "The health, as a multiple of max health, that adrenaline boosts the player to.");
-  g_balanceAdrenalineRespawnTime = gi.AddCvar("g_balanceAdrenalineRespawnTime", "45", 0, NULL);
-  g_balanceArmorShardRespawn = gi.AddCvar("g_balanceArmorShardRespawn", "15", 0, NULL);
-  g_balanceArmorJacketRespawn = gi.AddCvar("g_balanceArmorJacketRespawn", "25", 0, NULL);
-  g_balanceArmorCombatRespawn = gi.AddCvar("g_balanceArmorCombatRespawn", "25", 0, NULL);
-  g_balanceArmorBodyRespawn = gi.AddCvar("g_balanceArmorBodyRespawn", "30", 0, NULL);
-#endif
-#if G_WEAPONS
-  G_InitBallistics();
-#endif
-#if G_PICKUPS
-  g_balanceHealthSmallRespawn = gi.AddCvar("g_balanceHealthSmallRespawn", "15", 0, NULL);
-  g_balanceHealthMediumRespawn = gi.AddCvar("g_balanceHealthMediumRespawn", "20", 0, NULL);
-  g_balanceHealthLargeRespawn = gi.AddCvar("g_balanceHealthLargeRespawn", "30", 0, NULL);
-  g_balanceHealthMegaRespawn = gi.AddCvar("g_balanceHealthMegaRespawn", "60", 0, NULL);
-#endif
-#if G_PICKUPS
-  g_balanceQuadDamageRespawnTime = gi.AddCvar("g_balanceQuadDamageRespawnTime", "60", 0, NULL);
-  g_balanceQuadDamageTime = gi.AddCvar("g_balanceQuadDamageTime", "30", 0, NULL);
-#endif
-#if G_PICKUPS
-  g_balanceInvisibilityRespawnTime = gi.AddCvar("g_balanceInvisibilityRespawnTime", "60", 0, NULL);
-  g_balanceInvisibilityTime = gi.AddCvar("g_balanceInvisibilityTime", "30", 0, NULL);
-  g_balanceInvulnerabilityRespawnTime = gi.AddCvar("g_balanceInvulnerabilityRespawnTime", "60", 0, NULL);
-  g_balanceInvulnerabilityTime = gi.AddCvar("g_balanceInvulnerabilityTime", "30", 0, NULL);
-#endif
   g_cheats = gi.AddCvar("g_cheats",
 #if _DEBUG
     "1"
@@ -1245,23 +1182,56 @@ void G_Init(void) {
     "0"
 #endif
     , CVAR_SERVER_INFO, NULL);
-#if G_GAMEPLAY
-  g_fragLimit = gi.AddCvar("g_fragLimit", "default", CVAR_SERVER_INFO, "The frag limit per level: \"default\" defers to the level, else 30.");
-#endif
   g_friendlyFire = gi.AddCvar("g_friendlyFire", "1", CVAR_SERVER_INFO, "Factor of how much damage can be dealt to teammates.");
-#if G_GAMEPLAY
-  g_gameplay = gi.AddCvar("g_gameplay", "default", CVAR_SERVER_INFO,
-    "Selects deathmatch, instagib or arena combat. Prefix with team_ for team play, "
-    "e.g. team_deathmatch, team_instagib or team_arena.");
-#endif
   gi.AddCvar("g_gameplayMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
     "The gameplay mode this level actually resolved to, published for the server browser. "
     "Read g_gameplay for what was requested.");
   gi.AddCvar("g_movementMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
     "The player movement this level actually resolved to, published for the server browser. "
     "Read g_movement for what was requested.");
+  g_numTeams = gi.AddCvar("g_numTeams", "default", CVAR_SERVER_INFO, "The number of teams: \"default\" defers to the level, else to the teams that the map has spawn points or flags for.");
+  g_motd = gi.AddCvar("g_motd", "", CVAR_SERVER_INFO, "Message of the day, shown to clients on initial connect.");
+  g_password = gi.AddCvar("g_password", "", CVAR_USER_INFO, "The server password.");
+  g_respawnDelay = gi.AddCvar("g_respawnDelay", "1.8", 0, "The least time in seconds from death to respawn. The HUD counts down a delay of more than 2 seconds.");
+  g_forceRespawn = gi.AddCvar("g_forceRespawn", "0", 0, "Respawns a dead player after this many seconds, without a press of attack. 0 disables it.");
+  g_selfDamage = gi.AddCvar("g_selfDamage", "1", CVAR_SERVER_INFO, "Scales self-inflicted damage (rocket splash, grenade splash, etc)");
+  g_showAttackerStats = gi.AddCvar("g_showAttackerStats", "0", CVAR_SERVER_INFO, "Allows can see their attackers' health and armor when they die.");
+  g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
+  g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
+#if G_WEAPONS
+  G_InitBallistics();
+  g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
+  g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
+#endif
+#if G_PICKUPS
+  g_ammoRespawnTime = gi.AddCvar("g_ammoRespawnTime", "20.0", CVAR_SERVER_INFO, "Ammo respawn interval in seconds.");
+  g_balanceAdrenalineBoost = gi.AddCvar("g_balanceAdrenalineBoost", "1.2", 0, "The health, as a multiple of max health, that adrenaline boosts the player to.");
+  g_balanceAdrenalineRespawnTime = gi.AddCvar("g_balanceAdrenalineRespawnTime", "45", 0, NULL);
+  g_balanceArmorShardRespawn = gi.AddCvar("g_balanceArmorShardRespawn", "15", 0, NULL);
+  g_balanceArmorJacketRespawn = gi.AddCvar("g_balanceArmorJacketRespawn", "25", 0, NULL);
+  g_balanceArmorCombatRespawn = gi.AddCvar("g_balanceArmorCombatRespawn", "25", 0, NULL);
+  g_balanceArmorBodyRespawn = gi.AddCvar("g_balanceArmorBodyRespawn", "30", 0, NULL);
+  g_balanceHealthSmallRespawn = gi.AddCvar("g_balanceHealthSmallRespawn", "15", 0, NULL);
+  g_balanceHealthMediumRespawn = gi.AddCvar("g_balanceHealthMediumRespawn", "20", 0, NULL);
+  g_balanceHealthLargeRespawn = gi.AddCvar("g_balanceHealthLargeRespawn", "30", 0, NULL);
+  g_balanceHealthMegaRespawn = gi.AddCvar("g_balanceHealthMegaRespawn", "60", 0, NULL);
+  g_balanceQuadDamageRespawnTime = gi.AddCvar("g_balanceQuadDamageRespawnTime", "60", 0, NULL);
+  g_balanceQuadDamageTime = gi.AddCvar("g_balanceQuadDamageTime", "30", 0, NULL);
+  g_balanceInvisibilityRespawnTime = gi.AddCvar("g_balanceInvisibilityRespawnTime", "60", 0, NULL);
+  g_balanceInvisibilityTime = gi.AddCvar("g_balanceInvisibilityTime", "30", 0, NULL);
+  g_balanceInvulnerabilityRespawnTime = gi.AddCvar("g_balanceInvulnerabilityRespawnTime", "60", 0, NULL);
+  g_balanceInvulnerabilityTime = gi.AddCvar("g_balanceInvulnerabilityTime", "30", 0, NULL);
+  g_items = gi.AddCvar("g_items", "default", CVAR_SERVER_INFO | CVAR_LATCH,
+    "Item conversion: default defers to the level; quetoo, quake or quake2 converts authored items. Applied on full map reload.");
+  gi.AddCvar("g_itemsMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
+    "The effective item conversion mode. default leaves authored items unchanged.");
+  g_dropBackpacks = gi.AddCvar("g_dropBackpacks", "default", CVAR_SERVER_INFO, "Fragged players drop a backpack: 0 off, 1 held weapon and ammo, 2 all weapons and ammo; \"default\" is 1 for Quake items, else 0.");
+  g_itemTimers = gi.AddCvar("g_itemTimers", "1", CVAR_SERVER_INFO, "Publishes the time until the mega health and each powerup respawns, for the HUD.");
+#endif
 
   // player movement parameters (hydrated into PMoveParams by G_MovementParams)
+  g_spectatorAcceleration = gi.AddCvar("g_spectatorAcceleration", "2.5", 0, "Spectator free-fly acceleration. Default 2.5.");
+  g_spectatorFriction = gi.AddCvar("g_spectatorFriction", "2.5", 0, "Spectator free-fly friction. Default 2.5.");
 #if G_WALKING
   g_airAcceleration = gi.AddCvar("g_airAcceleration", "2.0", 0, "Acceleration applied while airborne. Default 2.0; set 0 for classic-Quake2 movement.");
   g_airFriction = gi.AddCvar("g_airFriction", "0.125", 0, "Friction applied while airborne. Default 0.125; set 0 to remove air drag.");
@@ -1270,14 +1240,6 @@ void G_Init(void) {
   g_duckStandSpeed = gi.AddCvar("g_duckStandSpeed", "200.0", 0, "Rate the view rises/falls when standing/ducking. Default 200.0.");
   g_gravity = gi.AddCvar("g_gravity", "default", CVAR_SERVER_INFO, "The world gravity: \"default\" defers to the level, else the movement's.");
   g_movement = gi.AddCvar("g_movement", "default", CVAR_SERVER_INFO, "The player movement to run: \"default\" defers to the level, otherwise a movement name such as \"quetoo\" or \"quake\".");
-#endif
-#if G_PICKUPS
-  g_items = gi.AddCvar("g_items", "default", CVAR_SERVER_INFO | CVAR_LATCH,
-    "Item conversion: default defers to the level; quetoo, quake or quake2 converts authored items. Applied on full map reload.");
-  gi.AddCvar("g_itemsMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
-    "The effective item conversion mode. default leaves authored items unchanged.");
-#endif
-#if G_WALKING
   g_groundAcceleration = gi.AddCvar("g_groundAcceleration", "10.0", 0, "Ground acceleration. Default 10.0.");
   g_groundAccelerationSlick = gi.AddCvar("g_groundAccelerationSlick", "4.375", 0, "Ground acceleration on slick surfaces. Default 4.375.");
   g_groundFriction = gi.AddCvar("g_groundFriction", "6.0", 0, "Ground friction. Default 6.0.");
@@ -1287,56 +1249,29 @@ void G_Init(void) {
   g_ladderAcceleration = gi.AddCvar("g_ladderAcceleration", "16.0", 0, "Acceleration while on ladders. Default 16.0.");
   g_ladderFriction = gi.AddCvar("g_ladderFriction", "5.0", 0, "Friction while on ladders. Default 5.0.");
   g_ladderSpeed = gi.AddCvar("g_ladderSpeed", "125.0", 0, "Maximum ladder-climbing speed. Default 125.0.");
-#endif
-  g_spectatorAcceleration = gi.AddCvar("g_spectatorAcceleration", "2.5", 0, "Spectator free-fly acceleration. Default 2.5.");
-  g_spectatorFriction = gi.AddCvar("g_spectatorFriction", "2.5", 0, "Spectator free-fly friction. Default 2.5.");
-#if G_WALKING
   g_spectatorSpeed = gi.AddCvar("g_spectatorSpeed", "500.0", 0, "Maximum spectator free-fly speed. Default 500.0.");
   g_stopSpeed = gi.AddCvar("g_stopSpeed", "100.0", 0, "Speed below which friction is amplified to stop the player. Default 100.0.");
   g_waterAcceleration = gi.AddCvar("g_waterAcceleration", "3.0", 0, "Acceleration applied underwater. Default 3.0.");
   g_waterFriction = gi.AddCvar("g_waterFriction", "2.0", 0, "Friction applied underwater. Default 2.0.");
   g_waterJumpSpeed = gi.AddCvar("g_waterJumpSpeed", "420.0", 0, "Upward velocity when jumping out of water. Default 420.0.");
   g_waterSpeed = gi.AddCvar("g_waterSpeed", "140.0", 0, "Maximum swimming speed. Default 140.0.");
+  g_fallDamage = gi.AddCvar("g_fallDamage", "1", CVAR_SERVER_INFO, "Scales fall damage. 0 disables fall damage entirely (cf. Quake2 DF_NO_FALLING).");
 #endif
 #if G_GAMEPLAY
-
+  g_autoJoin = gi.AddCvar("g_autoJoin", "1", CVAR_SERVER_INFO, "Automatically assigns players to teams.");
+  g_fragLimit = gi.AddCvar("g_fragLimit", "default", CVAR_SERVER_INFO, "The frag limit per level: \"default\" defers to the level, else 30.");
+  g_gameplay = gi.AddCvar("g_gameplay", "default", CVAR_SERVER_INFO,
+    "Selects deathmatch, instagib or arena combat. Prefix with team_ for team play, "
+    "e.g. team_deathmatch, team_instagib or team_arena.");
   g_deathCam = gi.AddCvar("g_deathCam", "1", CVAR_SERVER_INFO, "Detach the view and watch your corpse after certain deaths (0 off, 1 selected MODs, 2 always).");
   g_deathCamDistance = gi.AddCvar("g_deathCamDistance", "120", 0, "Distance the death camera settles behind the point of death.");
   g_deathCamHeight = gi.AddCvar("g_deathCamHeight", "80", 0, "Height the death camera settles above the point of death.");
   g_deathCamRise = gi.AddCvar("g_deathCamRise", "90", 0, "Initial upward speed of the death camera, in units per second.");
   g_deathCamTime = gi.AddCvar("g_deathCamTime", "800", 0, "Time in milliseconds for the death camera to settle.");
   g_deathCamVelocity = gi.AddCvar("g_deathCamVelocity", "0.25", 0, "Fraction of the player's velocity inherited by the death camera.");
-#endif
-#if G_PICKUPS
-  g_dropBackpacks = gi.AddCvar("g_dropBackpacks", "default", CVAR_SERVER_INFO, "Fragged players drop a backpack: 0 off, 1 held weapon and ammo, 2 all weapons and ammo; \"default\" is 1 for Quake items, else 0.");
-#endif
-  g_numTeams = gi.AddCvar("g_numTeams", "default", CVAR_SERVER_INFO, "The number of teams: \"default\" defers to the level, else to the teams that the map has spawn points or flags for.");
-#if G_PICKUPS
-  g_itemTimers = gi.AddCvar("g_itemTimers", "1", CVAR_SERVER_INFO, "Publishes the time until the mega health and each powerup respawns, for the HUD.");
-#endif
-  g_motd = gi.AddCvar("g_motd", "", CVAR_SERVER_INFO, "Message of the day, shown to clients on initial connect.");
-  g_password = gi.AddCvar("g_password", "", CVAR_USER_INFO, "The server password.");
-#if G_GAMEPLAY
   g_spawnProtection = gi.AddCvar("g_spawnProtection", "0", 0, "Spawn protection in seconds. It ends when the player fires.");
-#endif
-  g_respawnDelay = gi.AddCvar("g_respawnDelay", "1.8", 0, "The least time in seconds from death to respawn. The HUD counts down a delay of more than 2 seconds.");
-  g_forceRespawn = gi.AddCvar("g_forceRespawn", "0", 0, "Respawns a dead player after this many seconds, without a press of attack. 0 disables it.");
-#if G_WALKING
-  g_fallDamage = gi.AddCvar("g_fallDamage", "1", CVAR_SERVER_INFO, "Scales fall damage. 0 disables fall damage entirely (cf. Quake2 DF_NO_FALLING).");
-#endif
-  g_selfDamage = gi.AddCvar("g_selfDamage", "1", CVAR_SERVER_INFO, "Scales self-inflicted damage (rocket splash, grenade splash, etc)");
-#if G_GAMEPLAY
   g_selfKnockback = gi.AddCvar("g_selfKnockback", "1", CVAR_SERVER_INFO, "Scales self-inflicted knockback (rocket jump, plasma climb, etc)");
-#endif
-  g_showAttackerStats = gi.AddCvar("g_showAttackerStats", "0", CVAR_SERVER_INFO, "Allows can see their attackers' health and armor when they die.");
-#if G_GAMEPLAY
   g_spawnFarthest = gi.AddCvar("g_spawnFarthest", "1", CVAR_SERVER_INFO, NULL);
-#endif
-  g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
-  g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
-#if G_WEAPONS
-  g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
-  g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
 #endif
 
   G_Ai_Init();
@@ -1349,26 +1284,20 @@ void G_Init(void) {
 
   // set these to false to avoid spurious game restarts and alerts on init
       g_cheats->modified =
-#if G_GAMEPLAY
-      g_fragLimit->modified =
-#endif
       g_friendlyFire->modified =
-#if G_GAMEPLAY
-      g_gameplay->modified =
-#endif
-#if G_WALKING
-      g_gravity->modified =
-#endif
       g_numTeams->modified =
       g_selfDamage->modified =
-#if G_GAMEPLAY
-      g_selfKnockback->modified =
-#endif
-      g_timeLimit->modified =
+      g_timeLimit->modified = false;
 #if G_WEAPONS
       g_weaponStay->modified = false;
-#else
-      false;
+#endif
+#if G_WALKING
+      g_gravity->modified = false;
+#endif
+#if G_GAMEPLAY
+      g_fragLimit->modified =
+      g_gameplay->modified =
+      g_selfKnockback->modified = false;
 #endif
 
   // add game-specific server console commands
