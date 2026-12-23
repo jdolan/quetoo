@@ -1038,8 +1038,10 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
       Cg_SetCrewAnimation(&c->legs, death, 0);
     }
 
-    // dead, he lets his gun go, and it falls on its post
+    // dead, he lets his gun go, and it falls on its post; and he slumps round to the way it is stowed, along
+    // the fuselage, so that his legs and arms fall inside it
     const float seconds = Cg_CrewmanTurn(c, c->pitch, 0.f);
+    c->yaw = Pm_GunnerTurn(c->yaw, rest, seconds);
     if (armed) {
       const float fall = CG_GUN_FALL * seconds;
       c->elevation += Clampf(a->mounts[mount].hangElevation - c->elevation, -fall, fall);
@@ -1103,7 +1105,9 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
  * standing, the whole of him, about the seat; seated, his torso, about its tag. His head looks `pitch`
  * degrees up, about its tag. A model without sequences, or a crewman with none given, is drawn whole at
  * its first frame, facing the nose. His head turns `headYaw` degrees left about its tag besides. He
- * wears the client info's shirt, pants and helmet colors, or where it has none, his materials' own.
+ * wears the client info's shirt, pants and helmet colors, or where it has none, his materials' own. He
+ * moves by `shift`, in his own axes, as a gunner's gun moves his hands: forward and aside by his legs, and
+ * up or down by his torso alone, so that his coat's skirt, which is the legs', stays about his hips.
  */
 static const RenderEntity *Cg_AddSeated(RenderView *view, const RenderEntity *aircraft, const PMoveSeat *seat,
                                         const CGameClientInfo *ci, ClientEntityAnimation *torsoAnimation,
@@ -1123,13 +1127,18 @@ static const RenderEntity *Cg_AddSeated(RenderView *view, const RenderEntity *ai
   legs.origin = Vec3_Fmaf(legs.origin, -seat->origin.y, right);
   legs.origin = Vec3_Fmaf(legs.origin, seat->origin.z, up);
 
+  // his own ahead and right, as he faces
+  const float c = cosf(Radians(yaw)), s = sinf(Radians(yaw));
+  const Vec3 ahead = Vec3_Add(Vec3_Scale(forward, c), Vec3_Scale(right, -s));
+  const Vec3 across = Vec3_Add(Vec3_Scale(right, c), Vec3_Scale(forward, s));
+
   const bool turn = yaw != 0.f && torsoAnimation && legsAnimation && ci->torso->mesh->numAnimations;
   if (turn && seat->stance == PM_STANCE_STANDING) {
-    const float c = cosf(Radians(yaw)), s = sinf(Radians(yaw));
-    const Vec3 f = Vec3_Add(Vec3_Scale(forward, c), Vec3_Scale(right, -s));
-    const Vec3 r = Vec3_Add(Vec3_Scale(right, c), Vec3_Scale(forward, s));
-    legs.angles = Vec3_EulerVectors(f, r, up);
+    legs.angles = Vec3_EulerVectors(ahead, across, up);
   }
+
+  legs.origin = Vec3_Fmaf(legs.origin, shift.x, ahead);
+  legs.origin = Vec3_Fmaf(legs.origin, -shift.y, across);
 
   legs.frame = legs.oldFrame = 0;
   legs.lerp = 1.f;
@@ -1172,7 +1181,7 @@ static const RenderEntity *Cg_AddSeated(RenderView *view, const RenderEntity *ai
 
   torso.parent = legsEntity;
   torso.tag = "tag_torso";
-  torso.origin = Vec3_Scale(shift, PM_WEAPON_UNITS);
+  torso.origin = MakeVec3(0.f, 0.f, shift.z * PM_WEAPON_UNITS);
   torso.angles = Vec3_Zero();
   if (turn && seat->stance == PM_STANCE_SEATED) {
     torso.angles.y = yaw;
