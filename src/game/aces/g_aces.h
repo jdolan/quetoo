@@ -1238,7 +1238,12 @@ void G_InitInventory_Aces(GameClient *cl);
 GameBalloon *G_Balloon(const GameEntity *ent);
 
 /**
- * @return True if the balloon is in the air, and may be shot at.
+ * @return True if the level has the balloon, in the air or not.
+ */
+bool G_Balloon_IsInUse(const GameBalloon *b);
+
+/**
+ * @return True if the level has the balloon, and it is in the air, and may be shot at.
  */
 bool G_Balloon_IsFlying(const GameBalloon *b);
 

@@ -413,8 +413,7 @@ static bool G_GunnerThreat(const GameClient *cl, const GameClient *other) {
  * the pilots choose theirs.
  */
 static bool G_GunnerBalloon(const GameClient *cl, const GameBalloon *b) {
-  return b->ent && b->ent->inUse && b->ent->Think == G_Balloon_Think && G_Balloon_IsFlying(b) &&
-         !(b->team && b->team == cl->persistent.team);
+  return G_Balloon_IsFlying(b) && !(b->team && b->team == cl->persistent.team);
 }
 
 /**

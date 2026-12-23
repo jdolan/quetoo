@@ -1531,4 +1531,4 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);
  * @return The look that an aircraft carries, of `look` and the one it carries: `look`, once it is
  * `PM_LOOK_STEP` from `carried`, so that the rounding of a command's muzzle does not change it.
  */
-Vec3 Pm_LookCarried(const Vec3 carried, const Vec3 look);
+Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look);
