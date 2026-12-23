@@ -423,7 +423,7 @@ static const GameEntity *G_GunnerChoose(const GameClient *cl, const PMoveAircraf
                                         const GameEntity **targets, Vec3 *positions, int32_t count) {
 
   while (count) {
-    const int32_t best = Pm_MountChoose(a, mount, positions, count, PM_GUNNER_RANGE);
+    const int32_t best = Pm_GunnerChoose(a, mount, positions, count, PM_GUNNER_RANGE);
     if (best < 0) {
       break;
     }
@@ -458,7 +458,7 @@ static float G_GunnerFace(const PMoveAircraft *a, int32_t mount, const Vec3 forw
 
 /**
  * @brief Turns the gunner through the frame, at `PM_GUNNER_TURN`, to face the aircraft or balloon he
- * engages, or else the enemy he watches as it closes (`Pm_MountWatch`), or else the nose. The client game
+ * engages, or else the enemy he watches as it closes (`Pm_GunnerWatch`), or else the nose. The client game
  * turns him as he is drawn by the same rules, for nothing is sent of him.
  */
 static void G_GunnerTurn(const GameClient *cl, const PMoveAircraft *a, int32_t mount, GameGunner *g, const Vec3 forward,
@@ -479,7 +479,7 @@ static void G_GunnerTurn(const GameClient *cl, const PMoveAircraft *a, int32_t m
       }
     });
 
-    const int32_t watched = Pm_MountWatch(a, mount, positions, count);
+    const int32_t watched = Pm_GunnerWatch(a, mount, positions, count);
     if (watched != -1) {
       face = Pm_GunnerFace(a, mount, Pm_Bearing(Vec3_Subtract(positions[watched], a->mounts[mount].gun)));
     }
@@ -548,7 +548,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
     }
 
     // he fires only the way he faces, and holds each round until he does
-    if (gameLevel.time >= g->nextShot && Pm_GunnerFacing(g->yaw, G_GunnerFace(a, mount, forward, right, up, dir))) {
+    if (gameLevel.time >= g->nextShot && Pm_GunnerIsFacing(g->yaw, G_GunnerFace(a, mount, forward, right, up, dir))) {
       G_FireBullet(cl, MAX_AIRCRAFT_GUNS + mount, muzzle, dir);
 
       const PMoveGun *gun = a->mounts[mount].gunType;
@@ -625,7 +625,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
   // he opens fire once he has reacted, and faces it
   Vec3 origin, motion;
   if (gameLevel.time < g->aimTime || !G_GunnerTarget(cl, g->target, &origin, &motion) ||
-      !Pm_GunnerFacing(g->yaw, G_GunnerFace(a, mount, forward, right, up, Vec3_Subtract(origin, muzzle)))) {
+      !Pm_GunnerIsFacing(g->yaw, G_GunnerFace(a, mount, forward, right, up, Vec3_Subtract(origin, muzzle)))) {
     return;
   }
 

@@ -28,7 +28,7 @@
  * alight by chance, as a bomb's blast does for certain; there is no incendiary ammunition to model, but
  * a balloon of hydrogen needed little to burn. It burns from the top, and falls, burning, onto the
  * ground, where it crashes. Its downing scores for the pilot who did it the
- * most harm, and a replacement is hauled up, after a delay.
+ * most damage, and a replacement is hauled up, after a delay.
  */
 
 /**
@@ -118,14 +118,14 @@ static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
 }
 
 /**
- * @brief Scores the balloon's downing. The enemy pilot who did it the most harm is credited, with its
- * points, and every other enemy pilot who harmed it with an assist's. If one of its own team burned it,
+ * @brief Scores the balloon's downing. The enemy pilot who did it the most damage is credited, with its
+ * points, and every other enemy pilot who damaged it with an assist's. If one of its own team burned it,
  * with no enemy's hand in it, it costs them what a team kill does.
  */
 static void G_Balloon_Score(const GameBalloon *b, GameClient *blow) {
 
   bool own;
-  GameClient *cl = G_ScoreDestruction(b->harm, b->team, b->points, blow, &own);
+  GameClient *cl = G_ScoreDestruction(b->damage, b->team, b->points, blow, &own);
   if (!cl) {
     return;
   }
@@ -179,7 +179,7 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
     return;
   }
 
-  // its own team's harm it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
+  // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
   const GameGroundGun *gun = dmg->attacker ? G_GroundGun(dmg->attacker) : NULL;
   const GameTeam *team = attacker ? attacker->persistent.team : gun ? gun->team : NULL;
 
@@ -191,9 +191,9 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
   }
 
   if (attacker && damage > 0) {
-    b->harm[attacker->ps.client] += damage;
+    b->damage[attacker->ps.client] += damage;
 
-    G_Ai_Profile_Event(attacker->ps.client, "BALLOON", "event=hurt balloon=%d team=%d pos=%d,%d,%d damage=%d",
+    G_Ai_Profile_Event(attacker->ps.client, "BALLOON", "event=damaged balloon=%d team=%d pos=%d,%d,%d damage=%d",
                        (int32_t) (b - gameBalloons), b->team ? (int32_t) b->team->id : -1, (int32_t) ent->s.origin.x,
                        (int32_t) ent->s.origin.y, (int32_t) ent->s.origin.z, damage);
   }
@@ -274,7 +274,7 @@ static void G_Balloon_Respawn(GameBalloon *b) {
 
   GameEntity *ent = b->ent;
 
-  memset(b->harm, 0, sizeof(b->harm));
+  memset(b->damage, 0, sizeof(b->damage));
 
   b->state = G_BALLOON_RISING;
   b->time = gameLevel.time;
@@ -359,7 +359,7 @@ void G_Balloon_Think(GameEntity *ent) {
 }
 
 /*QUAKED misc_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
- Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most harm, three points or its points, and an assist's for any other enemy pilot who harmed it, and costs a pilot who burns their own team's what a team kill does, so far as g_friendlyFire lets their fire harm it. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
+ Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who burns their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
 
  -------- Keys --------
  height : How high, in metres, it hangs above the ground beneath its origin (default 1000).

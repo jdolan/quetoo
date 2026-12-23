@@ -834,7 +834,7 @@ void Cg_LoadOilSprites(RenderAtlas *atlas);
 /**
  * @brief Showers the goggles of a pilot whose rotary runs with its castor oil, as its total-loss
  * lubrication throws it out: a few faint droplets every few frames, the more the faster it turns, each
- * wiped away by the wind in a moment. Seen from the cockpit alone; a hurt engine's spatters are the
+ * wiped away by the wind in a moment. Seen from the cockpit alone; a damaged engine's spatters are the
  * `GogglesView`'s.
  */
 void Cg_AddOilShower(void);

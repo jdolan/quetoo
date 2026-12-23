@@ -117,7 +117,7 @@ static Test_WreckResult Test_Wreck(int32_t index, float speed, float pitch, floa
 
 /**
  * @brief A kite balloon sways within a few tens of metres of where it hangs, and its sway differs by
- * phase; a burning one falls no faster than its terminal speed; the pilot who did it the most harm is
+ * phase; a burning one falls no faster than its terminal speed; the pilot who did it the most damage is
  * credited with downing it.
  */
 START_TEST(check_Aces_Balloon) {
@@ -146,30 +146,30 @@ START_TEST(check_Aces_Balloon) {
   }
   ck_assert_float_eq(speed, PM_BALLOON_TERMINAL);
 
-  const float harm[4] = { 10.f, 0.f, 30.f, 30.f };
-  ck_assert_int_eq(2, Pm_BalloonCredit(harm, 4));
+  const float damage[4] = { 10.f, 0.f, 30.f, 30.f };
+  ck_assert_int_eq(2, Pm_BalloonCredit(damage, 4));
   ck_assert_int_eq(-1, Pm_BalloonCredit((const float[2]) { 0.f, 0.f }, 2));
 } END_TEST
 
 /**
- * @brief Two pilots shoot a balloon: the one who did it the most harm is credited with it, whoever lit
- * it, and the harm is all still there when it has. Bullets burn it in 25 hits, and not before.
+ * @brief Two pilots shoot a balloon: the one who did it the most damage is credited with it, whoever lit
+ * it, and the damage is all still there when it has. Bullets burn it in 25 hits, and not before.
  */
 START_TEST(check_Aces_BalloonDamage) {
 
-  float harm[3] = { 0.f, 0.f, 0.f };
+  float damage[3] = { 0.f, 0.f, 0.f };
   int32_t health = PM_BALLOON_HEALTH, hits = 0;
 
   while (health > 0) {
     const int32_t shooter = hits % 3 == 2 ? 2 : 0; // pilot 0 fires twice as often as pilot 2
-    harm[shooter] += 10.f;
+    damage[shooter] += 10.f;
     health -= 10;
     hits++;
   }
 
   ck_assert_int_eq(25, hits);
-  ck_assert_int_eq(0, Pm_BalloonCredit(harm, 3));
-  ck_assert(harm[0] > harm[2] && harm[2] > 0.f && harm[1] == 0.f);
+  ck_assert_int_eq(0, Pm_BalloonCredit(damage, 3));
+  ck_assert(damage[0] > damage[2] && damage[2] > 0.f && damage[1] == 0.f);
 
 } END_TEST
 
@@ -853,7 +853,7 @@ START_TEST(check_Aces_ShimmyBots) {
 } END_TEST
 
 /**
- * @brief The red of a pilot's wounds is none while they are unhurt, plain from the first wound, and
+ * @brief The red of a pilot's wounds is none while they are whole, plain from the first wound, and
  * deeper with each, its haze only once they have lost half the stick.
  */
 START_TEST(check_Aces_WoundCurves) {
@@ -873,8 +873,8 @@ START_TEST(check_Aces_WoundCurves) {
 } END_TEST
 
 /**
- * @brief A whole engine throws no spatters of oil, and a hurt one throws them oftener and thicker the
- * worse it is hurt; a rotary showers its pilot in droplets of castor oil as it runs, a few every few
+ * @brief A whole engine throws no spatters of oil, and a damaged one throws them oftener and thicker the
+ * worse it is damaged; a rotary showers its pilot in droplets of castor oil as it runs, a few every few
  * frames; the wind wipes the oil away faster the faster the aircraft flies; and a spatter lands, clings
  * and is wiped away until none is left.
  */

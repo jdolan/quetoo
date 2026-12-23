@@ -319,10 +319,10 @@ float Pm_BalloonFall(float speed, float dt);
 float Pm_BalloonClimb(uint32_t elapsed, float height);
 
 /**
- * @return The index of the greatest of the `count` harms, which is who is credited with downing the
+ * @return The index of the greatest of the `count` amounts of damage, which is who is credited with downing the
  * balloon, or destroying the artillery piece, or -1 if none is above zero. The first wins a tie.
  */
-int32_t Pm_BalloonCredit(const float *harm, int32_t count);
+int32_t Pm_BalloonCredit(const float *damage, int32_t count);
 
 /**
  * @brief The closing speeds of a collision, in metres per second, at which what it does changes.

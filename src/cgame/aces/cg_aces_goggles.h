@@ -26,7 +26,7 @@
 /**
  * @file
  * @brief What the pilot sees their flight through: the red of their wounds, which deepens with each
- * and never lifts while they fly, and the oil that a hurt engine throws onto their goggles, which the
+ * and never lifts while they fly, and the oil that a damaged engine throws onto their goggles, which the
  * wind wipes away. `GogglesView` draws them by these curves, which use nothing of the client game's,
  * so that `check_aces` links them.
  */
@@ -39,10 +39,10 @@ typedef struct {
 } CGameOilRegion;
 
 /**
- * @param wound How badly the pilot is wounded, from 0, unhurt, to 1, dead: the share of the stick and
+ * @param wound How badly the pilot is wounded, from 0, whole, to 1, dead: the share of the stick and
  * the rudder that their wounds have taken from them.
  * @return The alpha, from 0 to 1, at which the red of their wounds is drawn about the edges of the
- * view: none while they are unhurt, plainly from the first wound, and more heavily as their wounds
+ * view: none while they are whole, plainly from the first wound, and more heavily as their wounds
  * take more of the stick from them.
  */
 float Cg_WoundVignette(float wound);
@@ -57,13 +57,13 @@ float Cg_WoundHaze(float wound);
 /**
  * @param engine The engine's health, from 0 to 1.
  * @return How badly the engine leaks oil, from 0, not at all, to 1: none while it is whole or nearly,
- * and the worse the more it is hurt.
+ * and the worse the more it is damaged.
  */
 float Cg_OilLeak(float engine);
 
 /**
  * @param rpm The engine's speed, as a share of its rated speed.
- * @return True if it turns fast enough to throw oil: a hurt engine its spatters, and a rotary its
+ * @return True if it turns fast enough to throw oil: a damaged engine its spatters, and a rotary its
  * shower of castor oil.
  */
 bool Cg_OilTurning(float rpm);
@@ -71,7 +71,7 @@ bool Cg_OilTurning(float rpm);
 /**
  * @param rpm A rotary's speed, as a share of its rated speed.
  * @return The droplets of castor oil a second that it throws back onto its pilot's goggles, whole or
- * hurt: a few every few frames as it runs, the more the faster it turns, and none until it turns over
+ * damaged: a few every few frames as it runs, the more the faster it turns, and none until it turns over
  * in earnest.
  */
 float Cg_OilShower(float rpm);

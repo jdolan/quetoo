@@ -122,7 +122,7 @@ static void setAlpha(ImageView *view, float alpha) {
 /**
  * @brief Reddens the view by the deepest wound of the flight seen, our own or the pilot's whom we
  * chase, which deepens with each wound and never lifts while they fly: another's flight, or a new
- * one, begins unhurt, and the dead are wounded no further, so that their flight's red stays as it
+ * one, begins whole, and the dead are wounded no further, so that their flight's red stays as it
  * ended until they fly again. A spectator who chases no one sees none.
  */
 static void updateWound(GogglesView *this, const PlayerState *ps, uint32_t now) {

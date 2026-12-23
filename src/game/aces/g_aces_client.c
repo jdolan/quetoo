@@ -23,7 +23,7 @@
 
 /**
  * @file
- * @brief The pilots: their scores, the kills and assists that the harm they do earns them, the teams
+ * @brief The pilots: their scores, the kills and assists that the damage they do earns them, the teams
  * they join, and the respawn menu's commands, to fly again and to finish a flight.
  */
 
@@ -100,11 +100,11 @@ GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t m
   GameEntity *killer = NULL;
   float most = 0.f;
 
-  // not G_IsFlying: the pilot who did the most harm is credited even if they were shot down since, or
+  // not G_IsFlying: the pilot who did the most damage is credited even if they were shot down since, or
   // died with the aircraft; only one with no entity in the world is passed over
   G_ForEachClient(other, {
-    if (other != cl && other->entity && other->entity->inUse && s->harm[other->ps.client] > most) {
-      most = s->harm[other->ps.client];
+    if (other != cl && other->entity && other->entity->inUse && s->damage[other->ps.client] > most) {
+      most = s->damage[other->ps.client];
       killer = other->entity;
     }
   });
@@ -144,15 +144,15 @@ int32_t G_EntityPoints(const GameEntity *ent, int32_t points) {
 /**
  * @see g_aces.h
  */
-GameClient *G_ScoreDestruction(const float *harm, const GameTeam *team, int32_t points, GameClient *blow, bool *own) {
+GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_t points, GameClient *blow, bool *own) {
 
   *own = false;
 
-  // the harm that counts is the enemy's: a pilot of its own team is credited with none of it
+  // the damage that counts is the enemy's: a pilot of its own team is credited with none of it
   float enemy[MAX_CLIENTS] = { 0.f };
   G_ForEachClient(cl, {
     if (!team || cl->persistent.team != team) {
-      enemy[cl->ps.client] = harm[cl->ps.client];
+      enemy[cl->ps.client] = damage[cl->ps.client];
     }
   });
 
@@ -211,9 +211,9 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
 
-  // not G_IsFlying, for the same reason: an assist is earned by the harm done, not by living to see it
+  // not G_IsFlying, for the same reason: an assist is earned by the damage done, not by living to see it
   G_ForEachClient(other, {
-    if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->harm[other->ps.client] > 0.f) {
+    if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->damage[other->ps.client] > 0.f) {
       G_ScorePoints(other, G_ASSIST_POINTS);
       other->persistent.assists++;
     }
@@ -279,15 +279,15 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
   G_Flight_ClientWillDisconnect(cl);
 
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
-    gameAircraft[i].harm[cl->ps.client] = 0.f;
+    gameAircraft[i].damage[cl->ps.client] = 0.f;
   }
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
-    gameBalloons[i].harm[cl->ps.client] = 0.f;
+    gameBalloons[i].damage[cl->ps.client] = 0.f;
   }
 
   for (int32_t i = 0; i < G_MAX_GROUND_GUNS; i++) {
-    gameGroundGuns[i].harm[cl->ps.client] = 0.f;
+    gameGroundGuns[i].damage[cl->ps.client] = 0.f;
   }
 
   G_ForgetTouches(cl);
