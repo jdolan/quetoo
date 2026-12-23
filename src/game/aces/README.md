@@ -415,6 +415,13 @@ Each team's card beside the clock shows its objective points where the level pla
 the server decides; beneath it, its points and the objective limit, in a smaller font. The scoreboard shows each pilot's beside their points, and each
 team's beside its own.
 
+Where a pilot ends their flight counts too, once they have flown for 2 minutes of it. A pilot who lands,
+comes to rest and finishes their flight scores 2 points at an open field of their team's, or of no team's;
+and 1 elsewhere on their own team's ground, which `charts/<map>/teams.dat` gives. On the enemy's ground, or
+in no man's land, they are **taken prisoner**: they keep what the flight scored, score nothing for the
+return, and the scoreboard counts it. A level with no teams, or ground that the file does not cover, scores
+nothing for a landing. Bots land and are scored the same.
+
 A level's `brief`, in its worldspawn or its scenario's, is a few lines of text that say what the level is for and how to win it: the respawn menu shows it beneath the title, so that a pilot knows the objectives. Break its lines with a newline between the quotes. The server sends it as `CS_BRIEF`.
 
 ### Objectives: `func_objective`

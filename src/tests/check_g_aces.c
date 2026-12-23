@@ -3112,6 +3112,87 @@ START_TEST(bot_climbs_away_from_the_edge)
   }
 END_TEST
 
+static uint8_t testGround[512 * 512];
+static int32_t testGroundLoads;
+
+static int64_t Test_LoadGround(const char *filename, void **buffer) {
+  if (strcmp(filename, "charts/test/teams.dat")) {
+    return -1;
+  }
+
+  testGroundLoads++;
+  *buffer = testGround;
+  return sizeof(testGround);
+}
+
+static void Test_FreeGround(void *buffer) {
+}
+
+/**
+ * @brief A flight that ends at a field of the pilot's team scores 2, elsewhere on their ground 1, and on the
+ * enemy's or in no man's land takes them prisoner; one of less than 2 minutes counts for nothing.
+ */
+START_TEST(landing_scores_where_it_ends)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, Vec3_Zero());
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.LoadFile = Test_LoadGround;
+    gi.FreeFile = Test_FreeGround;
+    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+    gameNumAerodromes = 0;
+
+    // chart_bounds runs from -8000 to 8000: the west is team 1's, the east team 2's, and between them no man's land
+    for (int32_t row = 0; row < 512; row++) {
+      for (int32_t col = 0; col < 512; col++) {
+        testGround[row * 512 + col] = col < 240 ? 1 : col < 272 ? 0 : 2;
+      }
+    }
+
+    GameClient *cl = &clients[0];
+    cl->persistent.score = 0;
+    cl->persistent.captures = 0;
+    gameAircraft[0].sortieStart = 1000;
+
+    cl->entity->s.origin = MakeVec3(-4000.f, 0.f, 0.f);
+    cl->persistent.flightTime = 1000 + 119999;
+    ck_assert(!G_ScoreLanding(cl));
+    ck_assert_int_eq(cl->persistent.score, 0);
+
+    cl->persistent.flightTime = 1000 + 120000;
+    ck_assert(G_ScoreLanding(cl));
+    ck_assert_int_eq(cl->persistent.score, 1);
+
+    static GameEntity field;
+    field.absBounds = MakeBox3(MakeVec3(-4100.f, -100.f, 0.f), MakeVec3(-3900.f, 100.f, 10.f));
+    gameAerodromes[0] = (GameAerodrome) { .entity = &field, .team = &gameTeamList[TEAM_RED] };
+    gameNumAerodromes = 1;
+    ck_assert(G_ScoreLanding(cl));
+    ck_assert_int_eq(cl->persistent.score, 3);
+
+    // the enemy's field is no home: it lies on whatever ground it does
+    gameAerodromes[0].team = &gameTeamList[TEAM_BLUE];
+    ck_assert(G_ScoreLanding(cl));
+    ck_assert_int_eq(cl->persistent.score, 4);
+
+    for (int32_t i = 0; i < 2; i++) {
+      cl->entity->s.origin = MakeVec3(i ? 4000.f : 0.f, 3000.f, 0.f);
+      ck_assert(G_ScoreLanding(cl));
+    }
+    ck_assert_int_eq(cl->persistent.score, 4);
+    ck_assert_int_eq(cl->persistent.captures, 2);
+
+    // beyond the chart, nothing is known
+    cl->entity->s.origin = MakeVec3(9000.f, 0.f, 0.f);
+    ck_assert(!G_ScoreLanding(cl));
+    ck_assert_int_eq(testGroundLoads, 1);
+
+    gameNumAerodromes = 0;
+  }
+END_TEST
+
 /**
  * @brief A bot hunts an enemy aircraft that it sees, but leaves one that burns to burn, and hunts it again
  * if a dive blows its fire out.
@@ -5949,6 +6030,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_reserves_its_crews_slots);
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
+  tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
