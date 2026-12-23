@@ -904,7 +904,7 @@ A map carries its fields and no air start: a scenario defines the places aloft t
 `func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin` and no brush, and the eight
 `info_aircraft_spawn`s that target it, in two ranks, flying the way they face. Cappy's scenarios each put
 them nearer the front than the fields are, a few kilometres behind it, so that a pilot spares the climb,
-and vary them from one scenario to the next. A field need not be a brush: a scenario can define one as a point, a `func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin`, and `mins` and `maxs` about it, the field's box in metres, with the `info_aircraft_spawn`s that target it, so that no map need be compiled again for it. Without `mins` and `maxs` it is a place aloft. A map may carry more aerodromes, brush entities that are compiled in, than a scenario uses, eight say, where a scenario flies two or four. An aerodrome with no `aircraft` keeps none and is idle: it is no aerodrome of the level, nor are its spawn points, and no warning is given. So a scenario brings a field into use by naming the aircraft that it keeps, which it does anyway, and leaves the rest of the map's idle. A level with no aerodrome in use, a map played without a
+and vary them from one scenario to the next. A field need not be a brush: a scenario can define one as a point, a `func_aerodrome_team1` or `func_aerodrome_team2` with a `name`, an `origin`, and `mins` and `maxs` about it, the field's box in metres, with the `info_aircraft_spawn`s that target it, so that no map need be compiled again for it. Without `mins` and `maxs` it is a place aloft. A map may carry more aerodromes, brush entities that are compiled in, than a scenario uses, eight say, where a scenario flies two or four. An aerodrome with no `aircraft` keeps none and is idle: it is no aerodrome of the level, nor are its spawn points, and no warning is given. So a scenario brings a field into use by naming the aircraft that it keeps, or by `all`, for every one of its team's, and leaves the rest of the map's idle. A level with no aerodrome in use, a map played without a
 scenario, is flown from two air starts that the game adds, one for each team, 8 km apart on the east-west axis and
 centered on the map: the Entente's in the west, and the Central Powers' in the east.
 
@@ -1208,7 +1208,7 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
 
 The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
 each level spawns, leaves out any aircraft whose files do not load, and publishes it in
-`CS_AIRCRAFT`. `STAT_AIRCRAFT`, and every other aircraft index, count in its order; the client reads
+`CS_AIRCRAFT`, eight names to a string; it holds 64 at the most (`MAX_AIRCRAFT`). `STAT_AIRCRAFT`, and every other aircraft index, count in its order; the client reads
 its own files in the server's order, so a client must have the same aircraft as its server.
 
 The **figures** are each type's published maximum speed, climb, mass, wing area and power where

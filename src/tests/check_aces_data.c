@@ -331,6 +331,37 @@ START_TEST(check_Aces_PartsData) {
 } END_TEST
 
 /**
+ * @brief The roster is published in a few config strings, and read back from them whole and in order: a
+ * full one, of the longest names there may be, and one that ends within a string.
+ */
+START_TEST(check_Aces_RosterStrings) {
+
+  static char written[MAX_AIRCRAFT][MAX_QPATH], read[MAX_AIRCRAFT][MAX_QPATH];
+  const char *names[MAX_AIRCRAFT];
+
+  for (int32_t i = 0; i < MAX_AIRCRAFT; i++) {
+    memset(written[i], 'a' + i % 26, MAX_QPATH - 1);
+    names[i] = written[i];
+  }
+
+  const int32_t counts[] = { 0, 1, AIRCRAFT_PER_STRING, AIRCRAFT_PER_STRING + 3, MAX_AIRCRAFT };
+  for (size_t c = 0; c < lengthof(counts); c++) {
+
+    int32_t count = 0;
+    for (int32_t i = 0; i < MAX_AIRCRAFT_STRINGS; i++) {
+      char string[MAX_STRING_CHARS];
+      Pm_FormatRoster(names, counts[c], i, string, sizeof(string));
+      count = Pm_ParseRoster(string, read, count);
+    }
+
+    ck_assert_int_eq(count, counts[c]);
+    for (int32_t i = 0; i < count; i++) {
+      ck_assert_str_eq(read[i], written[i]);
+    }
+  }
+} END_TEST
+
+/**
  * @brief An aircraft's model directory is its name, unless it names another's, and is never empty.
  */
 START_TEST(check_Aces_AircraftModel) {
@@ -377,7 +408,7 @@ START_TEST(check_Aces_AircraftAllowed) {
 } END_TEST
 
 /**
- * @brief An aerodrome keeps the aircraft it names, each by its whole name, or every one, naming none.
+ * @brief An aerodrome keeps the aircraft it names, each by its whole name, or all, and any is kept with no aerodrome.
  */
 START_TEST(check_Aces_AircraftKept) {
 
@@ -386,6 +417,7 @@ START_TEST(check_Aces_AircraftKept) {
 
   ck_assert(Pm_AircraftKept(NULL, d7));
   ck_assert(Pm_AircraftKept("", d7));
+  ck_assert(Pm_AircraftKept(PM_AIRCRAFT_ALL, d7));
 
   ck_assert(Pm_AircraftKept("fokker-d7", d7));
   ck_assert(!Pm_AircraftKept("fokker-d7", d7f));
@@ -765,6 +797,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_UnitsPerMetre);
 
   tcase_add_test(tcase, check_Aces_AircraftData);
+  tcase_add_test(tcase, check_Aces_RosterStrings);
   tcase_add_test(tcase, check_Aces_FlownControls);
   tcase_add_test(tcase, check_Aces_PartsData);
   tcase_add_test(tcase, check_Aces_AircraftAllowed);

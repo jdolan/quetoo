@@ -991,8 +991,13 @@ int32_t Pm_MaxBombs(const PMoveAircraft *a);
 bool Pm_AircraftAllowed(int32_t index, int32_t team);
 
 /**
- * @return True if an aerodrome that keeps `kept`, the names of its aircraft separated by spaces, keeps
- * the aircraft: one it names, or any, for an aerodrome that names none.
+ * @brief What an aerodrome's `aircraft` key says in place of their names, to keep every aircraft of its team's.
+ */
+#define PM_AIRCRAFT_ALL "all"
+
+/**
+ * @return True if an aerodrome that keeps `kept`, the names of its aircraft separated by spaces or
+ * `PM_AIRCRAFT_ALL`, keeps the aircraft. With no aerodrome to say, which is NULL or empty, any is kept.
  */
 bool Pm_AircraftKept(const char *kept, int32_t index);
 

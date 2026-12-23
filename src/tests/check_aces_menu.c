@@ -116,6 +116,14 @@ START_TEST(check_Cg_ScenarioAerodromes)
 
     // a smaller array is filled, and no more
     ck_assert_int_eq(2, (int32_t) Test_Aerodromes(sortie, aerodromes, 2));
+
+    // one that keeps no aircraft is idle, and left out
+    ck_assert_int_eq(1, (int32_t) Test_Aerodromes(
+      "{\n\"classname\" \"func_aerodrome_team1\"\n\"name\" \"Idle\"\n}\n"
+      "{\n\"classname\" \"func_aerodrome_team2\"\n\"name\" \"Cappy\"\n\"aircraft\" \"all\"\n}\n",
+      aerodromes, lengthof(aerodromes)));
+    ck_assert_str_eq("Cappy", aerodromes[0].name);
+    ck_assert_str_eq("all", aerodromes[0].aircraft);
   }
 END_TEST
 

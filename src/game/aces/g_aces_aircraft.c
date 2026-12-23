@@ -476,8 +476,11 @@ void G_LoadAircraft(void) {
     G_Error("No aircraft: none of models/aircraft/*/aircraft.json loaded\n");
   }
 
-  for (int32_t i = 0; i < MAX_AIRCRAFT; i++) {
-    gi.SetConfigString(CS_AIRCRAFT + i, i < count ? names[i] : "");
+  for (int32_t i = 0; i < MAX_AIRCRAFT_STRINGS; i++) {
+    char string[MAX_STRING_CHARS];
+    Pm_FormatRoster(names, count, i, string, sizeof(string));
+
+    gi.SetConfigString(CS_AIRCRAFT + i, string);
   }
 }
 
