@@ -562,6 +562,8 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   wreck->s.angles = ent->s.angles;
   wreck->s.model1 = ent->s.model1;
   wreck->s.client = cl->persistent.corpseSlot;
+  // its pilot slumps dead in his seat, forward over the stick, or to one side
+  wreck->s.animation1 = wreck->s.animation2 = Randomf() < .5f ? ANIM_BOTH_DEATH1 : ANIM_BOTH_DEATH2;
   const int32_t state = ent->s.effects & EF_ENGINE_STATE;
   // its engine's state goes with it: heavy, or out, so that one that had stopped is not heard as it falls
   wreck->s.effects = EF_CLIENT | EF_CORPSE | (ent->s.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) |

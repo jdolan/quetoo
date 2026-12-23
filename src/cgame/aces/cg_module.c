@@ -439,6 +439,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
           return true;
         }
         Cg_Gunfire(ent, a->mounts[mount].gun, bullet, velocity);
+        Cg_CrewFired(ent, mount, velocity);
         break;
       }
 

@@ -67,5 +67,6 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s);
 void Cg_LoadClients(void);
 void Cg_SkinAutocomplete_f(const uint32_t argi, List *matches);
 void Cg_ClientRagdoll(ClientEntity *ent);
+void Cg_Animate(const RenderModel *model, ClientEntityAnimation *a, RenderEntity *e);
 void Cg_AddClientEntity(ClientEntity *ent, RenderEntity *e);
 #endif

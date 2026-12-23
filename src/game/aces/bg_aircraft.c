@@ -915,6 +915,11 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
 }
 
 /**
+ * @brief The stances of a seat's crewman, by `PMoveStance`.
+ */
+static const char *const stanceNames[] = { "seated", "standing" };
+
+/**
  * @see bg_aircraft.h
  */
 bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *a) {
@@ -938,8 +943,14 @@ bool Pm_ReadSeats(PMoveReader *reader, const Dictionary *object, PMoveAircraft *
     char where[MAX_QPATH];
     Str_Format(where, sizeof(where), "seats[%zu]", i);
 
-    Pm_ReadKeys(reader, seat, where, (const char *[]) { "origin", NULL });
-    Pm_ReadVec3(reader, seat, where, "origin", &a->seats[a->numSeats++].origin, true);
+    Pm_ReadKeys(reader, seat, where, (const char *[]) { "origin", "stance", NULL });
+
+    PMoveSeat *s = &a->seats[a->numSeats++];
+    Pm_ReadVec3(reader, seat, where, "origin", &s->origin, true);
+
+    int32_t stance = PM_STANCE_SEATED;
+    Pm_ReadEnum(reader, seat, where, "stance", stanceNames, lengthof(stanceNames), &stance, false);
+    s->stance = stance;
   }
 
   return *reader->error == '\0';

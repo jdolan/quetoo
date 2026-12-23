@@ -507,11 +507,26 @@ typedef struct {
 } PMoveMount;
 
 /**
- * @brief A seat, in which one of an aircraft's crew sits: where the pilot model is seated, its origin
- * at the seat, in the aircraft's space, facing its nose.
+ * @brief How a crewman is drawn at his seat: seated, the pilot model's crouch (`ANIM_LEGS_IDLECR`),
+ * or standing, its stand (`ANIM_LEGS_IDLE`), as a gunner at a ring mount stood to his gun.
+ */
+typedef enum {
+  PM_STANCE_SEATED,
+  PM_STANCE_STANDING,
+} PMoveStance;
+
+/**
+ * @brief A seat, in which one of an aircraft's crew sits, or before which he stands: where the pilot
+ * model is drawn, its origin at the seat, in the aircraft's space, facing its nose. Standing, he stands
+ * on a floor below the seat, as the pilot model's standing frames have him.
  */
 typedef struct {
   Vec3 origin;
+
+  /**
+   * @brief Whether its crewman sits or stands, `"stance": "seated"` (the default) or `"standing"`.
+   */
+  PMoveStance stance;
 } PMoveSeat;
 
 /**
