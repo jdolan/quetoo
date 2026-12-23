@@ -57,6 +57,38 @@ static const char *const sortie =
   "{\n\"classname\" \"func_machine_gun_nest_team2\"\n\"origin\" \"4540 -2750 1000\"\n}\n"
   "{\n\"classname\" \"info_flight\"\n\"name\" \"the raid from Cappy\"\n\"aerodrome\" \"Cappy\"\n\"target\" \"front\"\n\"aircraft\" \"gotha-g5\"\n\"count\" \"2\"\n}\n";
 
+/**
+ * @brief Loads the entities of `text`, and reads their aerodromes.
+ */
+static size_t Test_Aerodromes(const char *text, CGameSortieAerodrome *aerodromes, size_t max) {
+
+  List *entities = Entity_LoadAll(text);
+  const size_t count = Cg_SortieAerodromes(entities, Entity_Value, aerodromes, max);
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(entities);
+
+  return count;
+}
+
+/**
+ * @brief Loads the entities of `text`, and rewrites them.
+ */
+static char *Test_Rewrite(const char *text, const CGameSortie *ask) {
+
+  List *entities = Entity_LoadAll(text);
+  char *out = Cg_SortieRewrite(entities, Entity_Value, ask);
+
+  for (const ListNode *node = entities->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(entities);
+
+  return out;
+}
+
 static bool Test_Has(const char *text, const char *needle) {
   return strstr(text, needle) != NULL;
 }
@@ -67,7 +99,7 @@ static bool Test_Has(const char *text, const char *needle) {
 START_TEST(check_Cg_SortieAerodromes)
   {
     CGameSortieAerodrome aerodromes[8];
-    const size_t count = Cg_SortieAerodromes(sortie, aerodromes, lengthof(aerodromes));
+    const size_t count = Test_Aerodromes(sortie, aerodromes, lengthof(aerodromes));
 
     ck_assert_int_eq(3, (int32_t) count);
 
@@ -83,7 +115,7 @@ START_TEST(check_Cg_SortieAerodromes)
     ck_assert_int_eq(2, aerodromes[2].team);
 
     // a smaller array is filled, and no more
-    ck_assert_int_eq(2, (int32_t) Cg_SortieAerodromes(sortie, aerodromes, 2));
+    ck_assert_int_eq(2, (int32_t) Test_Aerodromes(sortie, aerodromes, 2));
   }
 END_TEST
 
@@ -98,7 +130,7 @@ START_TEST(check_Cg_SortieRewrite_world)
       .world = "\tseason winter\n\tsnow 0.3\n",
     };
 
-    char *out = Cg_SortieRewrite(sortie, &ask);
+    char *out = Test_Rewrite(sortie, &ask);
 
     ck_assert(!Test_Has(out, "A comment"));
     ck_assert(Test_Has(out, "\"message\" \"Sortie\""));
@@ -115,7 +147,7 @@ START_TEST(check_Cg_SortieRewrite_world)
 
     // the output reads back as the same aerodromes
     CGameSortieAerodrome aerodromes[8];
-    ck_assert_int_eq(3, (int32_t) Cg_SortieAerodromes(out, aerodromes, lengthof(aerodromes)));
+    ck_assert_int_eq(3, (int32_t) Test_Aerodromes(out, aerodromes, lengthof(aerodromes)));
 
     free(out);
   }
@@ -128,13 +160,13 @@ END_TEST
 START_TEST(check_Cg_SortieRewrite_classes)
   {
     CGameSortie ask = { .balloons = false, .artillery = true, .flak = true, .nests = true };
-    char *out = Cg_SortieRewrite(sortie, &ask);
+    char *out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "misc_balloon"));
     ck_assert(Test_Has(out, "func_artillery") && Test_Has(out, "func_flak") && Test_Has(out, "nest"));
     free(out);
 
     ask = (CGameSortie) { .balloons = true, .artillery = false, .flak = true, .nests = true };
-    out = Cg_SortieRewrite(sortie, &ask);
+    out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_artillery"));
     ck_assert(!Test_Has(out, "bray_1"));
     ck_assert(Test_Has(out, "\"somewhere\""));
@@ -142,7 +174,7 @@ START_TEST(check_Cg_SortieRewrite_classes)
     free(out);
 
     ask = (CGameSortie) { .balloons = true, .artillery = true, .flak = false, .nests = false };
-    out = Cg_SortieRewrite(sortie, &ask);
+    out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_flak"));
     ck_assert(!Test_Has(out, "nest"));
     ck_assert(Test_Has(out, "func_artillery"));
@@ -150,7 +182,7 @@ START_TEST(check_Cg_SortieRewrite_classes)
 
     // nothing wanted: the aerodromes stay, and the template's raids, which nobody asked for, do not
     ask = (CGameSortie) { 0 };
-    out = Cg_SortieRewrite(sortie, &ask);
+    out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "misc_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
     ck_assert(Test_Has(out, "func_aerodrome_team1") && Test_Has(out, "func_aerodrome_team2"));
     ck_assert(!Test_Has(out, "the raid from Cappy"));
@@ -172,7 +204,7 @@ START_TEST(check_Cg_SortieRewrite_raid)
       },
     };
 
-    char *out = Cg_SortieRewrite(sortie, &ask);
+    char *out = Test_Rewrite(sortie, &ask);
     ck_assert(Test_Has(out, "\"name\" \"the raid from Cappy\"\n\t\"aerodrome\" \"Cappy\"\n\t\"target\" \"front\"\n"
                             "\t\"aircraft\" \"gotha-g5\"\n\t\"count\" \"3\""));
     ck_assert(!Test_Has(out, "Friendly Flight A"));
@@ -196,7 +228,7 @@ START_TEST(check_Cg_SortieRewrite_flights)
       },
     };
 
-    char *out = Cg_SortieRewrite(sortie, &ask);
+    char *out = Test_Rewrite(sortie, &ask);
 
     ck_assert(Test_Has(out, "\"name\" \"Friendly Flight A\"\n\t\"aerodrome\" \"Bertangles\"\n\t\"aircraft\" \"spad-s13\"\n\t\"count\" \"2\""));
     ck_assert(Test_Has(out, "\"name\" \"Enemy Flight A\"\n\t\"aerodrome\" \"Cappy\"\n\t\"aircraft\" \"fokker-d7f\"\n\t\"count\" \"3\""));

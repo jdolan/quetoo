@@ -116,7 +116,8 @@ check_aces_menu_CFLAGS = \
 	-I$(top_srcdir)/src/cgame/aces \
 	$(TESTS_CFLAGS)
 check_aces_menu_LDADD = \
-	$(TESTS_LIBS)
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
 
 check_aces_scatter_SOURCES = \
 	check_aces_scatter.c \

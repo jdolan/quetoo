@@ -22,6 +22,7 @@
 #pragma once
 
 #include "shared/shared.h"
+#include "collision/entity.h"
 
 /**
  * @file
@@ -76,6 +77,11 @@ extern const CGameRealismSetting cgameRealismSettings[];
 extern const size_t cgameNumRealismSettings;
 
 /**
+ * @brief Reads an entity's key, as `Entity_Value` and `cgi.EntityValue` do.
+ */
+typedef const Entity *(*CGameEntityValueFunc)(const Entity *entity, const char *key);
+
+/**
  * @brief An aerodrome of a sortie's map: a field, or an air start, and the aircraft that it keeps.
  */
 typedef struct {
@@ -103,12 +109,14 @@ typedef struct {
 
 /**
  * @brief Reads the aerodromes of a sortie's entities, in the order they are defined.
- * @param source The sortie's text, `scenarios/<map>/sortie.ent`.
+ * @param entities The sortie's entities, a List of `Entity *`, as `scenarios/<map>/sortie.ent` loads.
+ * @param value Reads an entity's key, as `Entity_Value` does, which this file, in a module, can not link.
  * @param aerodromes The aerodromes.
  * @param max The number that `aerodromes` holds.
  * @return The number of aerodromes read.
  */
-size_t Cg_SortieAerodromes(const char *source, CGameSortieAerodrome *aerodromes, size_t max);
+size_t Cg_SortieAerodromes(const List *entities, CGameEntityValueFunc value, CGameSortieAerodrome *aerodromes,
+                           size_t max);
 
 /**
  * @brief A flight that the player asks of a sortie: `count` pilots of `aircraft` from the aerodrome named.
@@ -150,8 +158,9 @@ typedef struct {
  * want are left out (the artillery with the targets it fires at), the world is set, and the flights are added. The
  * template's own flights are left out, but a flight that asks for a bomber of the template from its field flies that
  * raid's route, and any other flies free. Comments are not kept.
- * @param source The sortie's text.
+ * @param entities The sortie's entities, a List of `Entity *`.
+ * @param value Reads an entity's key, as `Entity_Value` does.
  * @param sortie What the player asks.
  * @return The rewritten text, which the caller frees with `free`.
  */
-char *Cg_SortieRewrite(const char *source, const CGameSortie *sortie);
+char *Cg_SortieRewrite(const List *entities, CGameEntityValueFunc value, const CGameSortie *sortie);

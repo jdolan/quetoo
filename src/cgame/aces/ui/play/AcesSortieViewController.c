@@ -178,21 +178,36 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
 }
 
 /**
+ * @brief Frees the entities of the sortie.
+ */
+static void freeEntities(AcesSortieViewController *self) {
+
+  if (self->entities) {
+    for (const ListNode *node = self->entities->head; node; node = node->next) {
+      cgi.FreeEntity(node->element);
+    }
+
+    release(self->entities);
+    self->entities = NULL;
+  }
+}
+
+/**
  * @brief Loads the sortie of the map, and fills the flights' aerodromes and aircraft from it.
  */
 static void loadSortie(AcesSortieViewController *self, const char *map) {
 
-  if (self->source) {
-    cgi.FreeFile(self->source);
-    self->source = NULL;
-  }
+  freeEntities(self);
 
   self->numAerodromes = 0;
 
   void *buffer = NULL;
   if (map && cgi.LoadFile(va("scenarios/%s/sortie.ent", map), &buffer) > 0) {
-    self->source = buffer;
-    self->numAerodromes = Cg_SortieAerodromes(self->source, self->aerodromes, lengthof(self->aerodromes));
+    self->entities = cgi.LoadEntities(buffer);
+    cgi.FreeFile(buffer);
+
+    self->numAerodromes = Cg_SortieAerodromes(self->entities, cgi.EntityValue, self->aerodromes,
+                                              lengthof(self->aerodromes));
   }
 
   for (size_t i = 0; i < SORTIE_NUM_FLIGHTS; i++) {
@@ -286,7 +301,7 @@ static void fly(Button *button) {
   AcesSortieViewController *this = button->delegate.self;
 
   const Option *mapOption = $(this->map, selectedOption);
-  if (!this->source || !mapOption || !mapOption->value) {
+  if (!this->entities || !mapOption || !mapOption->value) {
     cgi.Print("No sortie for this map\n");
     return;
   }
@@ -353,7 +368,7 @@ static void fly(Button *button) {
 
   sortie.world = world->chars;
 
-  char *rewritten = Cg_SortieRewrite(this->source, &sortie);
+  char *rewritten = Cg_SortieRewrite(this->entities, cgi.EntityValue, &sortie);
 
   File *file = cgi.OpenFileWrite(va("scenarios/%s/%s.ent", map, SORTIE_PLAYED));
   if (file) {
@@ -399,9 +414,7 @@ static void dealloc(Object *self) {
 
   AcesSortieViewController *this = (AcesSortieViewController *) self;
 
-  if (this->source) {
-    cgi.FreeFile(this->source);
-  }
+  freeEntities(this);
 
   release(this->maps);
 

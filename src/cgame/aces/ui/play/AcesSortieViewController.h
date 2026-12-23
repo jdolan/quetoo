@@ -95,9 +95,10 @@ struct AcesSortieViewController {
   PointerArray *maps;
 
   /**
-   * @brief The chosen map's sortie, `scenarios/<map>/sortie.ent`, and its aerodromes.
+   * @brief The chosen map's sortie, `scenarios/<map>/sortie.ent`, a List of `Entity *`, and its
+   * aerodromes.
    */
-  char *source;
+  List *entities;
   CGameSortieAerodrome aerodromes[SORTIE_MAX_AERODROMES];
   size_t numAerodromes;
 
