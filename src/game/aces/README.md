@@ -1176,10 +1176,10 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
   seconds after his gun falls silent.
 - **His gun.** He holds his mount's `weapon` on his torso's `tag_weapon`, so that its recoil shakes it.
   It tips with his aim, as far as its mount lets it, and level while he has none, and his torso goes
-  with its grip, so that he squats as he aims up. At rest he faces the way it is stowed, aft for a
+  with its grip, his legs stepping and his torso sinking or rising, so that he squats as he aims up. At rest he faces the way it is stowed, aft for a
   gunner behind the pilot, rather than the nose, as the server's gunner turns from: he is farther from
   any of his arcs than this one, so this one faces a target before it fires. Killed, he lets it go, and
-  it droops on its post.
+  it droops on its post, as he slumps round to that way again, so that he falls inside his fuselage.
 - **The rest** sit at ease. Each crewman's idles start at a time of his own, so that a crew do not
   breathe in step.
 - **Dead**, in a wreck, the pilot slumps forward over the stick or to one side (`BOTH_DEATH1` or
