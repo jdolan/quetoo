@@ -67,7 +67,7 @@ ORCHARD_BACK = 50.0
 VILLAGE_RADIUS = 220.0
 
 
-def hash01(*keys):
+def hash_keys(*keys):
   """A number from 0 to 1 for each tuple of integer keys, the same for the same keys, as arrays of any shape."""
   h = np.zeros(np.shape(keys[0]), dtype=np.int64)
   for k, key in enumerate(keys):
@@ -196,7 +196,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
     (cx1, cy1, px1, py1), (cx2, cy2, px2, py2), edge = parcels.nearest(x, y)
     a, b = cy1 * parcels.span[0] + cx1, cy2 * parcels.span[0] + cx2
     mr, mc = pixel((px1 + px2) / 2 * parcels.spacing, (py1 + py2) / 2 * parcels.spacing)
-    kept = hash01(np.minimum(a, b), np.maximum(a, b), np.full(a.shape, seed)) < share[mr, mc]
+    kept = hash_keys(np.minimum(a, b), np.maximum(a, b), np.full(a.shape, seed)) < share[mr, mc]
     hedge[row:row + 256] = cover(edge, row_half(3.5), texel) * kept
   out["forest-hedges"] = hedge * (open_land & (road_d > 4.0) & (water_d > 4.0))
   del hedge, share, region
@@ -227,11 +227,11 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   plots_per_copse = 1.8
   chance = copses * 1e-6 * cells.spacing ** 2 / plots_per_copse * near / max(float(near[free].mean()) if free.any() else 1.0, 1e-6)
   key = np.full(free.shape, seed)
-  chosen = free & (hash01(i, j, key) < chance)
+  chosen = free & (hash_keys(i, j, key) < chance)
   grown = chosen.copy()
   for k, (di, dj) in enumerate(((1, 0), (-1, 0), (0, 1), (0, -1))):
     neighbour = np.roll(np.roll(chosen, dj, axis=0), di, axis=1)
-    grown |= neighbour & free & (hash01(i, j, key + 1 + k) < 0.3)
+    grown |= neighbour & free & (hash_keys(i, j, key + 1 + k) < 0.3)
   copse, _ = paint(cells, grown.astype(np.float32))
   # rounded, and ragged, as a copse grows: the plots blurred, and cut where they are over a half, give or take
   rounded = gaussian_filter(copse, 22.0 / texel) + 0.3 * noise(own(7), n, size, 70.0)
@@ -248,9 +248,9 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
     pr, pc = pixel(wx, wy)
     about = rings(rural, roads.shape, size, VILLAGE_RADIUS + 100.0) & ~city & (woods < 0.5) & (front < 0.2)
     room = about & (road_d > ORCHARD_BACK + 5.0) & (water_d > 8.0)
-    chosen = room[pr, pc] & (hash01(i, j, np.full(i.shape, seed + 1)) < orchards)
+    chosen = room[pr, pc] & (hash_keys(i, j, np.full(i.shape, seed + 1)) < orchards)
     orchard, _ = paint(plots, chosen.astype(np.float32))
-    across, _ = paint(plots, (hash01(i, j, np.full(i.shape, seed + 2)) < 0.5).astype(np.float32))
+    across, _ = paint(plots, (hash_keys(i, j, np.full(i.shape, seed + 2)) < 0.5).astype(np.float32))
     period = max(2, int(round(ORCHARD_ROWS / texel)))
     planted = (np.arange(n) % period) < max(1, period // 2)
     rows = np.where(across > 0.5, planted[np.newaxis, :], planted[:, np.newaxis])

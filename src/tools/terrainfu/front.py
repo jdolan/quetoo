@@ -165,8 +165,9 @@ def clear_woods(terrain, front):
   return out
 
 
-def hash01(k, salt):
-  """A number from 0 to 1 from each integer in `k` and a salt, the same on every run."""
+def hash_cells(k, salt):
+  """A number from 0 to 1 from each integer in `k` and a salt, the same on every run. It is not `detail.hash_keys`: the
+  front is painted from these numbers, and a different mix would paint it differently."""
   h = (np.asarray(k, dtype=np.int64) * 73856093) ^ (salt * 19349663 + 83492791)
   h = (h ^ (h >> 13)) * 1274126177
   return ((h ^ (h >> 16)) & 0xffffff) / float(0x1000000)
@@ -238,9 +239,9 @@ def trenches(d, u, p, texel, half=None):
   # each communication trench's place, length and sway are its cell's, looked up rather than hashed at every texel
   first = int(k.min()) - 1
   cells = np.arange(first, int(k.max()) + 2)
-  places = ((cells + 0.5 + (hash01(cells, 3) - 0.5) * 0.5) * spacing).astype(np.float32)
-  lengths = (260.0 + 220.0 * hash01(cells, 5)).astype(np.float32)
-  phases = hash01(cells, 7).astype(np.float32)
+  places = ((cells + 0.5 + (hash_cells(cells, 3) - 0.5) * 0.5) * spacing).astype(np.float32)
+  lengths = (260.0 + 220.0 * hash_cells(cells, 5)).astype(np.float32)
+  phases = hash_cells(cells, 7).astype(np.float32)
   comm = np.zeros(d.shape, dtype=np.float32)
   for dk in (-1, 0, 1):
     cell = k + (dk - first)
