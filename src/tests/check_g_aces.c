@@ -3068,6 +3068,50 @@ START_TEST(bot_looks_back_at_its_tail)
   }
 END_TEST
 
+static CollisionTrace Test_TraceGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents);
+
+static const Entity chartBounds = { .string = "-8000 -8000 8000 8000" };
+
+static const Entity *Test_ChartBounds(const Entity *entity, const char *key) {
+  return strcmp(key, "chart_bounds") ? &noKeys : &chartBounds;
+}
+
+/**
+ * @brief A bot low by the map's edge, as one just off a field beside it is, turns for the middle as it climbs
+ * away from the ground; one low in the middle climbs straight ahead.
+ */
+START_TEST(bot_climbs_away_from_the_edge)
+  {
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameAi ai;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+
+    for (int32_t i = 0; i < 2; i++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(i ? 0.f : -7800.f, -1000.f, 60.f));
+      gi.Trace = Test_TraceGround;
+      clients[0].ai = &ai;
+      clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+      clients[0].ps.pmState.velocity = MakeVec3(-30.f, 0.f, 0.f);
+      p->departed = true;
+      p->direction = MakeVec3(-1.f, 0.f, 0.f);
+
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+      if (i) {
+        ck_assert_float_lt(fabsf(p->direction.y), .01f);
+      } else {
+        ck_assert_float_gt(fabsf(p->direction.y), .1f);
+      }
+    }
+  }
+END_TEST
+
 /**
  * @brief A bot hunts an enemy aircraft that it sees, but leaves one that burns to burn, and hunts it again
  * if a dive blows its fire out.
@@ -5904,6 +5948,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_flies_once_or_respawns);
   tcase_add_test(tcase, flight_reserves_its_crews_slots);
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
+  tcase_add_test(tcase, bot_climbs_away_from_the_edge);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
