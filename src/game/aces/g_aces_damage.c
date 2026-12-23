@@ -715,7 +715,7 @@ void G_CollideAircraft(GameClient *cl) {
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     GameBalloon *balloon = &gameBalloons[i];
 
-    if (!balloon->ent || !balloon->ent->inUse || balloon->ent->Think != G_Balloon_Think || !G_Balloon_IsFlying(balloon)) {
+    if (!G_Balloon_IsFlying(balloon)) {
       continue;
     }
 

@@ -1301,7 +1301,7 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle) {
 /**
  * @see bg_flight.h
  */
-Vec3 Pm_LookCarried(const Vec3 carried, const Vec3 look) {
+Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look) {
 
   if (fabsf(look.x - carried.x) < PM_LOOK_STEP && fabsf(Pm_AngleDelta(carried.y, look.y)) < PM_LOOK_STEP) {
     return carried;

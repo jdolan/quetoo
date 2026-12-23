@@ -1272,8 +1272,7 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     const GameBalloon *b = &gameBalloons[i];
-    if (!b->ent || !b->ent->inUse || b->ent->Think != G_Balloon_Think || !G_Balloon_IsFlying(b) ||
-        (b->team && b->team == cl->persistent.team)) {
+    if (!G_Balloon_IsFlying(b) || (b->team && b->team == cl->persistent.team)) {
       continue;
     }
 
@@ -1687,7 +1686,7 @@ static void G_Ai_UpdateObjectives(void) {
 
     if (i < G_MAX_BALLOONS) {
       const GameBalloon *b = &gameBalloons[i];
-      o->valid = b->ent && b->ent->inUse && b->ent->Think == G_Balloon_Think && b->team;
+      o->valid = G_Balloon_IsInUse(b) && b->team;
       if (o->valid) {
         o->team = b->team;
         o->close = doctrine.balloonClose;
@@ -1890,8 +1889,7 @@ static const GameBalloon *G_Ai_Hunt(const GameClient *cl, GameAiPilot *p) {
 
     for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
       const GameBalloon *b = &gameBalloons[i];
-      if (!b->ent || !b->ent->inUse || b->ent->Think != G_Balloon_Think || !G_Balloon_IsFlying(b) ||
-          !b->team || b->team == cl->persistent.team) {
+      if (!G_Balloon_IsFlying(b) || !b->team || b->team == cl->persistent.team) {
         continue;
       }
 
@@ -2630,7 +2628,7 @@ static bool G_Ai_Site(const GameClient *cl, int32_t site, Vec3 *point) {
     *point = a->ent->s.origin;
   } else if (site < G_AI_SITE_AERODROME) {
     const GameBalloon *b = &gameBalloons[site - G_AI_SITE_BALLOON];
-    if (!b->ent || !b->ent->inUse || b->ent->Think != G_Balloon_Think) {
+    if (!G_Balloon_IsInUse(b)) {
       return false;
     }
     team = b->team;

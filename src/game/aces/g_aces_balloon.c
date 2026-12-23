@@ -85,8 +85,15 @@ GameBalloon *G_Balloon(const GameEntity *ent) {
 /**
  * @see g_aces.h
  */
+bool G_Balloon_IsInUse(const GameBalloon *b) {
+  return b->ent && b->ent->inUse && b->ent->Think == G_Balloon_Think;
+}
+
+/**
+ * @see g_aces.h
+ */
 bool G_Balloon_IsFlying(const GameBalloon *b) {
-  return b->state == G_BALLOON_HANGING || b->state == G_BALLOON_RISING;
+  return G_Balloon_IsInUse(b) && (b->state == G_BALLOON_HANGING || b->state == G_BALLOON_RISING);
 }
 
 /**
@@ -378,7 +385,7 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
     }
   }
   for (int32_t i = 0; i < G_MAX_BALLOONS && !b; i++) {
-    if (!gameBalloons[i].ent || !gameBalloons[i].ent->inUse || gameBalloons[i].ent->Think != G_Balloon_Think) {
+    if (!G_Balloon_IsInUse(&gameBalloons[i])) {
       b = &gameBalloons[i];
     }
   }

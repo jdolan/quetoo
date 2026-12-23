@@ -495,13 +495,6 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
   return taken;
 }
 
-/**
- * @brief The targetnames of the aerodromes that keep no aircraft, which are no aerodromes of the level, until the spawn points that target
- * them are dropped with them, as the level starts.
- */
-static char idle[MAX_AERODROMES][MAX_QPATH];
-static int32_t numIdle;
-
 /*QUAKED func_aerodrome (0 .5 0) ?
  An aerodrome, where pilots spawn: a field that its team's aircraft take off from, which its brush bounds, or, if its brush bounds nothing solid, a place aloft, where they start in the air, their engines running; a scenario adds one with no brush, by its `origin`, and a field by its `origin` with `mins` and `maxs`. Its spawn points, info_aircraft_spawn, each target it. A pilot chooses it by its name, on the spawn menu's chart, and flies one of the aircraft it keeps. This one belongs to no team, and every team's pilots may spawn at it; func_aerodrome_team1 is the Entente's, and func_aerodrome_team2 the Central Powers'. Give its brush common/trigger, which draws nothing. The enemy's bombs that fall on a field of a team's, or within a bomb's blast of it, damage it, and its own team's do not: when their damage reaches its health, it is closed, until it is repaired, and no one spawns at it; everyone is told, and the enemy pilot who did it the most damage scores its points. One aloft can not be bombed.
 
@@ -612,15 +605,10 @@ void G_func_aerodrome(GameEntity *ent) {
     }
   }
 
-  // one that keeps no aircraft is idle: no scenario flies from it, so it is no aerodrome of this level, and the
-  // spawn points that target it are dropped with it
+  // one that keeps no aircraft is idle: no scenario flies from it, so it is no aerodrome of this level
   if (!*aerodrome->aircraft) {
-    if (ent->targetName && numIdle < MAX_AERODROMES) {
-      Str_Copy(idle[numIdle++], ent->targetName, sizeof(idle[0]));
-    }
     memset(aerodrome, 0, sizeof(*aerodrome));
     gameNumAerodromes--;
-    G_FreeEntity(ent);
     return;
   }
 
@@ -732,17 +720,10 @@ void G_InitAerodromes(void) {
     }
 
     if (i == gameNumAerodromes) {
-      bool unused = false;
-      for (int32_t j = 0; j < numIdle && spot->target; j++) {
-        unused |= !Str_Compare(idle[j], spot->target);
+      // an idle aerodrome's spawn points are dropped with it, and any other's are a mistake
+      if (!spot->target || !G_Find(NULL, EOFS(targetName), spot->target)) {
+        G_Warn("%s targets no aerodrome%s%s, and is dropped\n", etos(spot), spot->target ? ": " : "", spot->target ?: "");
       }
-
-      if (unused) {
-        G_FreeEntity(spot);
-        continue;
-      }
-
-      G_Warn("%s targets no aerodrome%s%s, and is dropped\n", etos(spot), spot->target ? ": " : "", spot->target ?: "");
       G_FreeEntity(spot);
       continue;
     }
@@ -758,8 +739,6 @@ void G_InitAerodromes(void) {
   if (gameNumAerodromes == 0) {
     G_Aerodrome_InitFallback(spots);
   }
-
-  numIdle = 0;
 
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     GameAerodrome *aerodrome = &gameAerodromes[i];
@@ -924,20 +903,8 @@ void G_misc_hangar(GameEntity *ent) {
                                   (maxs->parsed & ENTITY_VEC3) ? maxs->vec3 : MakeVec3(14.97f, 11.36f, 11.7f));
 
   // its box does not turn, so it holds the footprint turned to the angle
-  Vec3 forward, right;
-  Vec3_Vectors(MakeVec3(0.f, ent->s.angles.y, 0.f), &forward, &right, NULL);
-
-  Box3 box = Box3_Null();
-  for (int32_t i = 0; i < 4; i++) {
-    const float x = (i & 1) ? footprint.maxs.x : footprint.mins.x;
-    const float y = (i & 2) ? footprint.maxs.y : footprint.mins.y;
-    const Vec3 corner = Vec3_Fmaf(Vec3_Scale(forward, x), -y, right);
-    box = Box3_Append(box, MakeVec3(corner.x, corner.y, footprint.mins.z));
-    box = Box3_Append(box, MakeVec3(corner.x, corner.y, footprint.maxs.z));
-  }
-
-  ent->bounds = box;
   ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
+  ent->bounds = Mat4_TransformBounds(Mat4_FromRotationTranslationScale(ent->s.angles, Vec3_Zero(), 1.f), footprint);
   ent->s.model1 = gi.ModelIndex(model ?: "models/mapobjects/buildings/hangar/hangar.obj");
   ent->solid = SOLID_BOX;
   ent->moveType = MOVE_TYPE_NONE;
