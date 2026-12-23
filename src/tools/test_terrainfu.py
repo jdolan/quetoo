@@ -2029,7 +2029,7 @@ class DetailTest(unittest.TestCase):
     self.assertGreater(len(rows), 200)
     x, y = self.world(rows, cols)
     _, _, edge = fields.nearest(x.astype(np.float32), y.astype(np.float32))
-    self.assertLess(float(np.abs(edge).max()), 3.5 + self.texel / 2)
+    self.assertLess(float(np.abs(edge).max()), max(3.5, self.detail.ROW_TEXELS * self.texel / 2) + self.texel / 2)
 
   def test_a_share_of_the_fields_edges_are_hedged(self):
     fields = ground.Fields(np.random.default_rng(self.SEED), (self.SIZE, self.SIZE), self.preset)
@@ -2045,24 +2045,35 @@ class DetailTest(unittest.TestCase):
 
   def test_trees_line_stretches_of_the_roads_and_the_rivers_banks(self):
     roadside = self.layers["forest-roadside"]
-    beside = roadside[:240, 129:131]  # along the road to the north, outside the village
-    self.assertGreater(float(beside.max()), 0.3)
+    beside = roadside[:240, 129:132]  # along the road to the north, outside the village
     self.assertLess(float((beside.max(axis=1) > 0).mean()), 0.95, "only stretches of the road")
-    self.assertLessEqual(float(roadside.max()), self.detail.ROADSIDE_GREEN)
-    banks = self.layers["forest-riverside"][:, 386:389]
+    banks = self.layers["forest-riverside"][:, 386:390]
     self.assertGreater(float((banks.max(axis=1) > 0.3).mean()), 0.3)
+    # misc_vegetation plants trees where the green is a half or more, and none where it is less: each row of trees
+    # is a half or more along its middle, wherever it is laid, however narrow it is
+    for name, across in (("roadside", beside), ("riverside", banks)):
+      laid = across.max(axis=1)
+      self.assertGreaterEqual(float(laid[laid > 0.1].min()), 0.5, name)
+    self.assertGreaterEqual(float(self.layers["forest-hedges"].max()), 0.99)
 
   def test_the_village_is_where_the_roads_meet_and_has_its_orchards(self):
     junction = self.world(255.5, 127.5)
     self.assertTrue(any(math.hypot(x - junction[0], y - junction[1]) < 30 for x, y in self.centers))
     orchards = self.layers["forest-orchards"]
-    self.assertGreater(float(orchards.max()), 0.0)
-    # thin enough that sceneryfu still stands a barn behind a house, which it stands nowhere over a half
-    self.assertLessEqual(float(orchards.max()), 0.5)
+    self.assertEqual(float(orchards.max()), 1.0, "as green as the woods")
     rows, cols = np.nonzero(orchards)
     x, y = self.world(rows, cols)
     nearest = np.min([np.hypot(x - vx, y - vy) for vx, vy in self.centers], axis=0)
     self.assertLess(float(nearest.max()), self.detail.VILLAGE_RADIUS + 100 + self.texel)
+    # behind the houses, their yards and the barns across them, which sceneryfu stands nowhere over a half
+    road = np.minimum(np.abs(rows - 255.5), np.abs(cols - 127.5)) * self.texel - self.texel
+    self.assertGreater(float(road.min()), self.detail.ORCHARD_BACK - self.texel)
+    # and in rows, a half of the orchard planted
+    from scipy.ndimage import binary_closing
+    period = max(2, int(round(self.detail.ORCHARD_ROWS / self.texel)))
+    plots = binary_closing(orchards > 0, np.ones((period + 1, period + 1), bool))
+    self.assertGreater(float((orchards[plots] > 0).mean()), 0.35)
+    self.assertLess(float((orchards[plots] > 0).mean()), 0.7)
     # and the houses along its streets stand among no trees by the road
     rows, cols = np.nonzero(self.layers["forest-roadside"])
     x, y = self.world(rows, cols)

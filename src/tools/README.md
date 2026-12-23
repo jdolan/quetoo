@@ -210,8 +210,8 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   and `heightmap2` the blurred rivers cut into it are one heightmap. Every group must have a layer; a layer that is
   in none is named and not used. A hidden layer is not used.
 - Each is painted over transparency, and the colour it is painted in is no matter. A road, wood or river is as
-  opaque as it is painted, so that a wood painted faintly is a thin one, a few trees in a field, as sceneryfu and
-  `misc_vegetation` read the terrain map's green.
+  opaque as it is painted. `misc_vegetation` plants trees where the terrain map's green is a half or more, at one
+  density, and none where it is less, so a wood painted faintly has no trees at all: paint a wood as green as a wood.
 - The city is wherever its layer is painted over half opaque, as `terrainfu ground --city` and sceneryfu's `--city`
   read its mask.
 - The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
@@ -249,7 +249,8 @@ terrainfu pack cappy.xcf --heightmap cappy-heightmap.png --terrain cappy-terrain
 Paints a map's finer detail into its `.xcf`, once, as layers of the woods of their own: trees in a share of the
 hedgerows between its fields, lining stretches of its roads and its rivers' banks, copses in its fields, and orchards
 behind its villages' houses. A map painted by hand has its woods and nothing between them; `misc_vegetation` plants
-trees wherever the terrain map is green, so these are trees where country has them.
+trees wherever the terrain map's green is a half or more, so these are trees where country has them, each painted as
+green as the woods, and a row of trees at least a texel and a half across, so that its middle is over a half.
 
 ```bash
 terrainfu detail cappy.xcf cappy.xcf --size 16224 --village-spur 300 --clear-below 8
@@ -267,14 +268,16 @@ terrainfu detail verdun.xcf verdun.xcf --size 12000
   villages' houses that is orchard (0.55). The villages are sceneryfu's, with its `--village-spur` and `--village`.
 - None is laid in the woods, the water, the city or the front, or on a road, nor trees by the roads in a village's
   streets, within sceneryfu's 220 units of its center. A row of trees by a road keeps sceneryfu's farms off it, which it
-  stands nowhere the green is over a half; an orchard is thinner than that, so a barn still stands behind a house.
+  stands nowhere the green is over a half. An orchard begins 50 units behind the road, past the houses, their yards and
+  the barns across them, and is planted in rows 16 units apart, north and south or east and west, so that it is as
+  sparse as an orchard is at the woods' one density.
 - The woods are left as painted, but for a mask on their layers, which GIMP shows beside them: `--clear-below` clears
   paint fainter than its level of 255. Cappy's woods had a green of 3 over nine tenths of the map, which no eye sees,
   but which planted a third of its trees one by one across its fields.
 - `--edge-cell` squares the woods' edges to plots of land that many units across, filling, in `forest-edges`, the
   plots the woods mostly fill, and clearing, by the mask, those they mostly leave; not in the city or the front.
-- The pass adds green, and `misc_vegetation`'s `count` is the trees it plants, spread over all the green: the woods
-  thin by as much as the pass adds, unless the scenarios' counts grow with it. The pass says how much it adds.
+- `misc_vegetation`'s `density` is the trees to the hectare of green, so the trees the pass adds are the green it adds,
+  and the woods keep theirs. The pass says how much it adds.
 
 ### terrainfu heights
 

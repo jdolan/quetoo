@@ -3,15 +3,15 @@ and line its roads and rivers, and its copses and its villages' orchards.
 
 A map painted by hand has its woods as broad shapes and nothing between them. Country as a survey maps it has its trees
 outside its woods in lines, along the hedges between its fields, its roads and its streams, and in copses and orchards.
-`misc_vegetation` plants trees wherever the terrain map is green, as densely as it is green, so these are trees where
-real country has them.
+`misc_vegetation` plants trees wherever the terrain map's green is a half or more, at one density, and nowhere else, so
+these are trees where real country has them, painted as green as the woods.
 
 The pass runs once. Its layers join the forest group, above the woods, each in a colour of its own so that the painter
 can tell them apart, and are the painter's from then on, to keep, change or delete as any layer is: the .xcf stays the
 map's one source, and `terrainfu xcf` makes the terrain map from it as ever. Run again, it replaces its own layers and
 mask, and reads the woods as they were painted.
 
-  forest-orchards    plots of orchard behind the villages' houses, thin
+  forest-orchards    plots of orchard behind the villages' houses and yards, in rows
   forest-copses      copses in the fields, the more near the woods
   forest-riverside   trees along stretches of the rivers' banks
   forest-roadside    trees lining stretches of the roads outside the villages
@@ -22,8 +22,7 @@ mask, and reads the woods as they were painted.
 None is laid in the woods, the city, the front or the water, or on the roads. An empty layer is left out.
 
 The painter's own woods are left as painted, but for a mask, the woods' layers' own, which GIMP shows beside them and
-which they may turn off or delete: it clears paint fainter than --clear-below, which no eye sees but which plants trees
-everywhere, and with --edge-cell, the plots along the woods' edges that they mostly leave. A woods' layer with a mask of
+which they may turn off or delete: it clears paint fainter than --clear-below, which no eye sees, and with --edge-cell, the plots along the woods' edges that they mostly leave. A woods' layer with a mask of
 the painter's own is refused, as the pass's would replace it.
 
 Reading and writing the images needs Pillow, and the rest numpy, scipy and scikit-image, which sceneryfu finds the
@@ -49,11 +48,20 @@ LAYERS = (
   ("forest-edges", (0, 255, 0)),
 )
 
-# how thick each is, as the woods are 1: a row of trees, or trees set far apart in an orchard. A row of trees along a
-# road keeps sceneryfu's farms off the road, which it stands nowhere the terrain map's green is over a half
-HEDGE_GREEN = 0.7
-ROADSIDE_GREEN = 0.8
-ORCHARD_GREEN = 0.45
+# Each is painted as green as the woods: the client game plants trees where the terrain map's green is a half or more, at
+# one density, and nowhere else, so a fainter green plants no fewer trees but none at all. A row of trees is at least a
+# texel and a half across, so that its middle is a half or more however it falls across the texels, and an orchard is
+# made sparse by its rows, not by its green. A row of trees along a road keeps sceneryfu's farms off the road, which it
+# stands nowhere the green is over a half.
+
+# a row of trees at least this many texels across
+ROW_TEXELS = 1.5
+
+# an orchard's rows of trees, this many units apart, a half of that across
+ORCHARD_ROWS = 16.0
+
+# and how far behind the road an orchard begins, past the houses, their yards and the barns across them
+ORCHARD_BACK = 50.0
 
 # sceneryfu builds a village's houses along its roads within this many units of its center
 VILLAGE_RADIUS = 220.0
@@ -149,6 +157,10 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   def own(k: int):
     return np.random.default_rng([seed, 83, k])
 
+  def row_half(half: float) -> float:
+    """A row of trees' half width, in units: `half`, or as much as makes the row `ROW_TEXELS` across."""
+    return max(half, 0.5 * ROW_TEXELS * texel)
+
   def pixel(wx, wy):
     """The pixel's row and column at world (wx, wy)."""
     return (np.clip(((size / 2 - wy) / texel).astype(np.int64), 0, n - 1),
@@ -185,19 +197,21 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
     a, b = cy1 * parcels.span[0] + cx1, cy2 * parcels.span[0] + cx2
     mr, mc = pixel((px1 + px2) / 2 * parcels.spacing, (py1 + py2) / 2 * parcels.spacing)
     kept = hash01(np.minimum(a, b), np.maximum(a, b), np.full(a.shape, seed)) < share[mr, mc]
-    hedge[row:row + 256] = cover(edge, 3.5, texel) * kept
-  out["forest-hedges"] = HEDGE_GREEN * hedge * (open_land & (road_d > 4.0) & (water_d > 4.0))
+    hedge[row:row + 256] = cover(edge, row_half(3.5), texel) * kept
+  out["forest-hedges"] = hedge * (open_land & (road_d > 4.0) & (water_d > 4.0))
   del hedge, share, region
 
   # trees lining a share of the roads at their edges, in long stretches, outside the villages
   along = noise(own(1), n, size, 900.0)
-  line = cover(road_d - 4.0, 2.0, texel)
-  level = share_of(along, (road_d > 0) & (road_d < 10.0) & open_land & ~streets, roadside)
-  out["forest-roadside"] = ROADSIDE_GREEN * line * (along > level) * open_land * ~streets * (water_d > 4.0)
+  half = row_half(2.0)
+  line = cover(road_d - 2.0 - half, half, texel)
+  level = share_of(along, (road_d > 0) & (road_d < 2.0 + 2.0 * half) & open_land & ~streets, roadside)
+  out["forest-roadside"] = line * (along > level) * open_land * ~streets * (water_d > 4.0)
 
   # and the rivers', thicker, along their banks
   along = noise(own(2), n, size, 350.0)
-  line = cover(water_d - 4.0, 4.0, texel)
+  half = row_half(4.0)
+  line = cover(water_d - half, half, texel)
   level = share_of(along, (water_d > 0) & (water_d < 10.0) & (woods < 0.5) & ~city, riverside)
   out["forest-riverside"] = line * (along > level) * (woods < 0.5) * ~city * (front < 0.2) * (road_d > 4.0)
   del along, line
@@ -224,18 +238,24 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   out["forest-copses"] = np.clip(0.5 + (rounded - 0.5) / 0.08, 0.0, 1.0) * verge
   del copse, rounded
 
-  # orchards: plots behind the villages' houses, of trees set far apart
+  # orchards: plots behind the villages' houses and their yards, of trees in rows, which run north and south in some
+  # plots and east and west in the others. The rows are whole texels, so that the terrain map's texels do not beat
+  # against them, and a half of the plot is planted
   rural = [(x, y) for x, y in centers if not city[pixel(np.float32(x), np.float32(y))]]
   if rural:
     plots = Parcels(own(4), (size, size), 90.0)
     wx, wy, i, j = cells_of(plots)
     pr, pc = pixel(wx, wy)
     about = rings(rural, roads.shape, size, VILLAGE_RADIUS + 100.0) & ~city & (woods < 0.5) & (front < 0.2)
-    room = about & (road_d > 30.0) & (water_d > 8.0)
+    room = about & (road_d > ORCHARD_BACK + 5.0) & (water_d > 8.0)
     chosen = room[pr, pc] & (hash01(i, j, np.full(i.shape, seed + 1)) < orchards)
     orchard, _ = paint(plots, chosen.astype(np.float32))
-    out["forest-orchards"] = ORCHARD_GREEN * orchard * about * (road_d > 25.0) * (water_d > 8.0)
-    del orchard
+    across, _ = paint(plots, (hash01(i, j, np.full(i.shape, seed + 2)) < 0.5).astype(np.float32))
+    period = max(2, int(round(ORCHARD_ROWS / texel)))
+    planted = (np.arange(n) % period) < max(1, period // 2)
+    rows = np.where(across > 0.5, planted[np.newaxis, :], planted[:, np.newaxis])
+    out["forest-orchards"] = orchard * rows * about * (road_d > ORCHARD_BACK) * (water_d > 8.0)
+    del orchard, across, rows
   else:
     out["forest-orchards"] = np.zeros((n, n), np.float32)
 
@@ -409,7 +429,7 @@ def run(args) -> int:
       return rgba[..., 3].astype(np.float32) / np.iinfo(rgba.dtype).max
 
     painted = opacity("forest")
-    # paint fainter than --clear-below, which no eye sees, but which misc_vegetation plants a few trees in
+    # paint fainter than --clear-below, which no eye sees
     faint = (painted > 0.0) & (painted < args.clear_below / 255.0)
     woods = np.where(faint, 0.0, painted).astype(np.float32)
     terrain = np.stack((opacity("roads"), woods, opacity("water")), axis=-1)
@@ -435,11 +455,12 @@ def run(args) -> int:
       mask8.tofile(os.path.join(work, "mask.raw"))
     run_gimp(APPLY_SCRIPT, dict(DETAIL_WORK=work, DETAIL_OUT=os.path.abspath(args.output)), work, 1800)
 
-    before, after = float(painted.mean()), float(stack(woods, layers, mask).mean())
-    print(f"terrainfu detail: wrote {args.output}; green over {before:.4f} of the land before, {after:.4f} after",
+    # misc_vegetation plants trees where the green is a half or more
+    before, after = float((painted >= 0.5).mean()), float((stack(woods, layers, mask) >= 0.5).mean())
+    print(f"terrainfu detail: wrote {args.output}; trees over {before:.4f} of the land before, {after:.4f} after",
           file=sys.stderr)
     for name, _ in LAYERS:
-      print(f"terrainfu detail:   {name}: {float(layers[name].mean()):.4f}", file=sys.stderr)
+      print(f"terrainfu detail:   {name}: {float((layers[name] >= 0.5).mean()):.4f}", file=sys.stderr)
     cleared = float((painted * (1.0 - mask)).sum() / max(float(painted.sum()), 1e-9))
     if (mask8 < 255).any():
       print(f"terrainfu detail:   the woods' mask clears {cleared:.4f} of their green, and the paint fainter than "
