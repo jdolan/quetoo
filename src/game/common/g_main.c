@@ -986,7 +986,9 @@ static void G_CheckRules(void) {
 
     gi.BroadcastPrint(PRINT_HIGH, "Gameplay has changed to %s\n", G_GamePlayById(gameLevel.gameplay)->label);
   }
+#endif
 
+#if G_WALKING
   if (g_movement->modified) { // change how players move, with no restart
 
     const PMovement movement = G_CoerceMovement();
@@ -1030,7 +1032,9 @@ static void G_CheckRules(void) {
 
     gi.BroadcastPrint(PRINT_HIGH, "Self knockback has been changed to %g\n", g_selfKnockback->value);
   }
+#endif
 
+#if G_WALKING
   if (g_gravity->modified) { // G_MovementParams() reads gameLevel.gravity each move
     g_gravity->modified = false;
 
@@ -1552,10 +1556,14 @@ void G_Init(void) {
   g_duckStandSpeed = gi.AddCvar("g_duckStandSpeed", "200.0", 0, "Rate the view rises/falls when standing/ducking. Default 200.0.");
   g_gravity = gi.AddCvar("g_gravity", "default", CVAR_SERVER_INFO, "The world gravity: \"default\" defers to the level, else the movement's.");
   g_movement = gi.AddCvar("g_movement", "default", CVAR_SERVER_INFO, "The player movement to run: \"default\" defers to the level, otherwise a movement name such as \"quetoo\" or \"quake\".");
+#endif
+#if G_PICKUPS
   g_items = gi.AddCvar("g_items", "default", CVAR_SERVER_INFO | CVAR_LATCH,
     "Item conversion: default defers to the level; quetoo, quake or quake2 converts authored items. Applied on full map reload.");
   gi.AddCvar("g_itemsMode", "", CVAR_SERVER_INFO | CVAR_NO_SET,
     "The effective item conversion mode. default leaves authored items unchanged.");
+#endif
+#if G_WALKING
   g_groundAcceleration = gi.AddCvar("g_groundAcceleration", "10.0", 0, "Ground acceleration. Default 10.0.");
   g_groundAccelerationSlick = gi.AddCvar("g_groundAccelerationSlick", "4.375", 0, "Ground acceleration on slick surfaces. Default 4.375.");
   g_groundFriction = gi.AddCvar("g_groundFriction", "6.0", 0, "Ground friction. Default 6.0.");

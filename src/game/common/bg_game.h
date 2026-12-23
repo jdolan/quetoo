@@ -68,7 +68,9 @@
 /**
  * @defgroup module_features Module features
  * @brief The features that a module has unless its `g_types.h`, which is read first, defines the
- * macro to 0. A feature is checked as `#if G_NAME`, never as `#if defined(G_NAME)`.
+ * macro to 0. Each is independent of the others. Such a feature is checked as `#if G_NAME`, never as
+ * `#if defined(G_NAME)`. The features that a module opts in to, `G_CTF`, `G_HOOK` and `G_TECH`, are
+ * the other way around: its `Makefile.am` defines them, and they are checked as `#if defined`.
  * @{
  */
 

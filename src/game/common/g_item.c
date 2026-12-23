@@ -669,7 +669,9 @@ static bool G_PickupGrenadeLauncher(GameClient *cl, GameEntity *ent) {
 
   return pickup;
 }
+#endif
 
+#if G_PICKUPS
 /**
  * @brief Handles pickup of a health item, healing the player according to health type rules.
  */

@@ -57,8 +57,10 @@ static void Cg_WeaponOffset(ClientEntity *ent, Vec3 *offset, Vec3 *angles) {
     *angles = Vec3_Scale(kickAngles, 1.f - ent->animation1.fraction);
   }
 
+#if G_WALKING
   *offset = Vec3_Scale(*offset, cg_bob->value);
   *angles = Vec3_Scale(*angles, cg_bob->value);
+#endif
 
   *offset = Vec3_Add(*offset, MakeVec3(cg_drawWeaponX->value, cg_drawWeaponY->value, cg_drawWeaponZ->value));
 }
