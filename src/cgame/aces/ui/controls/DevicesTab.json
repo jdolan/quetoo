@@ -115,7 +115,7 @@
           "identifier": "headTrackingColumn",
           "class": "StackView",
           "classNames": [
-            "column",
+            "column-2",
             "container"
           ],
           "subviews": []

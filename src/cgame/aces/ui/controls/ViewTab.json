@@ -426,8 +426,18 @@
                       "min": 0,
                       "max": 3,
                       "var": "cg_chartZoom",
-                      "values": [0, 1, 2, 3],
-                      "labels": ["2.5 km", "5 km", "10 km", "Whole"],
+                      "values": [
+                        0,
+                        1,
+                        2,
+                        3
+                      ],
+                      "labels": [
+                        "2.5 km",
+                        "5 km",
+                        "10 km",
+                        "Whole"
+                      ],
                       "step": 1
                     }
                   },
@@ -450,6 +460,63 @@
                     ],
                     "text": {
                       "text": "The chart and the markers show only where the server allows them."
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "class": "Box",
+              "label": {
+                "text": {
+                  "text": "Chase camera"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Next pilot"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chaseNext"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Previous pilot"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chasePrevious"
+                    }
+                  },
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Stop chasing"
+                      }
+                    },
+                    "control": {
+                      "class": "BindTextView",
+                      "bind": "chaseStop"
+                    }
+                  },
+                  {
+                    "class": "Label",
+                    "classNames": [
+                      "hint"
+                    ],
+                    "text": {
+                      "text": "Follow another pilot while you wait to fly, or watch."
                     }
                   }
                 ]

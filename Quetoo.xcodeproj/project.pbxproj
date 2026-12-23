@@ -244,7 +244,6 @@
 		A506B6A675B9B4DFD6909A2D /* g_aces_ai.c in Sources */ = {isa = PBXBuildFile; fileRef = A56CBCF6BF330E13722F2628 /* g_aces_ai.c */; };
 		A506E7E4E05016742CAAFA43 /* cg_aces_debris.c in Sources */ = {isa = PBXBuildFile; fileRef = A553A4F5ED7DA59007210B14 /* cg_aces_debris.c */; };
 		A507D6F3CA1A88EF6B07E28D /* cg_aces_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = A52F03AF7058F62F4C1DB4A7 /* cg_aces_vegetation.c */; };
-		A50886B407400E8C63EC0966 /* GeneralTab.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A5C2B1ABB286458839381610 /* GeneralTab.json */; };
 		A50D52F8AF95B63BD60AF911 /* ConsumableView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CA012A2676B0E51E6E019D /* ConsumableView.c */; };
 		A50DB5AC2F787331A6937BF8 /* g_aces_aerodrome.c in Sources */ = {isa = PBXBuildFile; fileRef = A563F3742A738006C1AC5A9A /* g_aces_aerodrome.c */; };
 		A517474E48820C171EBD6588 /* cg_aces_entity.c in Sources */ = {isa = PBXBuildFile; fileRef = A5749F97580B9C322755974B /* cg_aces_entity.c */; };
@@ -2946,7 +2945,6 @@
 				ACE5E0000000000000000053 /* FlightTab.json in CopyFiles */,
 				ACE5E0000000000000000054 /* ViewTab.json in CopyFiles */,
 				ACE7C5E00000000000005002 /* DevicesTab.json in CopyFiles */,
-				A50886B407400E8C63EC0966 /* GeneralTab.json in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3485,7 +3483,6 @@
 		A5A982144FE8174B3B7077F4 /* cg_aces_wind.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_wind.c; sourceTree = "<group>"; };
 		A5B92CB3F4CAE72A8EDC3ECC /* cg_aces_windsock.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_windsock.c; sourceTree = "<group>"; };
 		A5BD3637C0F8F928E6A5035E /* MarkersView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = MarkersView.c; sourceTree = "<group>"; };
-		A5C2B1ABB286458839381610 /* GeneralTab.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = GeneralTab.json; sourceTree = "<group>"; };
 		A5CA012A2676B0E51E6E019D /* ConsumableView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ConsumableView.c; sourceTree = "<group>"; };
 		A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = GaugeView.c; sourceTree = "<group>"; };
 		A5CE3C072EAF522D0D64AA12 /* cg_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_engine.c; sourceTree = "<group>"; };
@@ -5592,7 +5589,6 @@
 		ACE5E0000000000000000060 /* controls */ = {
 			isa = PBXGroup;
 			children = (
-				A5C2B1ABB286458839381610 /* GeneralTab.json */,
 				ACE5E0000000000000000041 /* FlightControlsViewController.h */,
 				ACE5E0000000000000000040 /* FlightControlsViewController.c */,
 				ACE5E0000000000000000042 /* FlightControlsViewController.css */,
