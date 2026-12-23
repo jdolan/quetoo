@@ -948,6 +948,9 @@ void Cg_Practice_Init(void) {
  */
 void Cg_Practice_Shutdown(void) {
 
+  // a match that the menu paused would stay so, for the module that loads next knows nothing of it
+  Cg_Practice_Resume();
+
   free(module.ladder);
   free(module.clears);
   free(module.ladders);

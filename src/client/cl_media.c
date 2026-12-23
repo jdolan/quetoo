@@ -324,3 +324,17 @@ void Cl_LoadMedia(void) {
 
   Ui_UpdateBindings();
 }
+
+/**
+ * @brief Loads all media again for the game in progress, which a renderer or sound restart has dropped.
+ * @details The game goes on from the frame that the client holds. It can't wait for another to become active, as a
+ * new connection does, because a paused server sends none.
+ */
+void Cl_ReloadMedia(void) {
+
+  Cl_LoadMedia();
+
+  cls.state = CL_ACTIVE;
+
+  Cl_SetKeyDest(KEY_GAME);
+}
