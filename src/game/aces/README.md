@@ -1151,13 +1151,14 @@ its bullets and its first load, so that with its first load aboard it flies at i
 
 A pilot is a Quake 3 player model, `players/pilot` in aces-data: `lower.md3`, `upper.md3` and
 `head.md3`, JohnyxTR's "Pilot - World War 1" posed and animated by its own rig (aces-data's
-`scripts/aces/pilot_figure.py`), with Jayie's "Aviation Goggles Revised" on its head, as a mesh of its
-own. `Cg_AddCrew` draws one at each seat, its lower body at the seat, its
+`scripts/aces/pilot_figure.py`), with Jayie's "Aviation Goggles Revised" on its head, their lenses a mesh of
+their own, of blended glass. `Cg_AddCrew` draws one at each seat, its lower body at the seat, its
 upper body on the lower's `tag_torso` and its head on the upper's `tag_head`. Seated, its eyes are
 where those of the figure every seat was fitted to were, 0.15 m behind the seat and 0.77 m above it. A
 seat's `"stance": "standing"` stands its crewman instead, on a floor 0.5 m below the seat, so that a
 gunner's ring is about his chest and his hands are at his gun. Its skins are as any player model's,
-`<skin>.skin` naming the material of each of its meshes, `h_face`, `h_helmet` and `h_goggles`, `u_jacket` and
+`<skin>.skin` naming the material of each of its meshes, `h_face`, `h_helmet`, `h_goggles` and `h_glass`,
+`u_jacket` and
 `u_shirt`, and `l_jacket` and `l_legs`, and `<skin>_i` is its icon. It has no voice: aces sends no
 player sounds. A client's info carries the pilot's skin, as Quetoo's does, and then the aircraft they
 fly, as `<aircraft>/<livery>`, which their wreck's keeps too.
