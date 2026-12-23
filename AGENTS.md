@@ -269,8 +269,8 @@ bundle and the game it starts in, `PRODUCT_GAME`.
   is 1 when the product installs quetoo-data. The table spells each capability as 0 or 1, so a plain
   `if (!PRODUCT_QUETOO_DATA)` compiles in every product, where an `#if` would hide one product's
   code from the other's build.
-- Common code MUST NOT test which game module it is built for: no `defined(G_ACES)` under
-  `src/game/common` or `src/cgame/common`, with no exception. A module's own rules go through a
+- Common code, under `src/game/common` and `src/cgame/common`, MUST NOT test which game module it is
+  built for, and no build defines a macro that says so. A module's own rules go through a
   hook; through an `#ifndef` default in common code that the module overrides in its `g_types.h`,
   as `GAME_MENU_MUSIC` and `DEFAULT_PLAYER_MODEL` are; or through a feature macro named for the
   feature. A feature that every module has unless it opts out, as `G_WEAPONS`, `G_PICKUPS` and

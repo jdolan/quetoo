@@ -65,10 +65,13 @@ them breaks them.
     default in common code that aces overrides in `src/game/aces/g_types.h`, as `GAME_MENU_MUSIC`
     is; or a feature macro named for the feature: one that `bg_game.h` defines to 1 and aces sets to
     0, as `G_WEAPONS` is, or an opt-in one that the modules that have it define, as `G_HOOK` is.
-    Never write `defined(G_ACES)` in common code, and never add a struct field or a runtime branch
-    to common code for aces alone.
+    Never define a macro that names a game, and never add a struct field or a runtime branch to
+    common code for aces alone.
   - No `PROTOCOL_MINOR` bumps: aces is unreleased.
-  - The two camps are **teams**, not sides.
+  - The two camps are **teams**, not sides. A thing is **damaged** and a person is **wounded**:
+    nothing is harmed or hurt. Before you name anything, search for the word that the code already
+    has for it.
+  - Before you reuse a field of `EntityState`, search `g_types.h` for its other names.
   - A new source file goes into all three build systems (see `AGENTS.md`, "Building").
   - The player owns the controls. Never engage a flight aid for them.
 - **Assets.**
