@@ -1,9 +1,56 @@
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
+#pragma clang diagnostic ignored "-Wmissing-braces"
 
 #include <metal_stdlib>
 #include <simd/simd.h>
 
 using namespace metal;
+
+template<typename T, size_t Num>
+struct spvUnsafeArray
+{
+    T elements[Num ? Num : 1];
+    
+    thread T& operator [] (size_t pos) thread
+    {
+        return elements[pos];
+    }
+    constexpr const thread T& operator [] (size_t pos) const thread
+    {
+        return elements[pos];
+    }
+    
+    device T& operator [] (size_t pos) device
+    {
+        return elements[pos];
+    }
+    constexpr const device T& operator [] (size_t pos) const device
+    {
+        return elements[pos];
+    }
+    
+    constexpr const constant T& operator [] (size_t pos) const constant
+    {
+        return elements[pos];
+    }
+    
+    threadgroup T& operator [] (size_t pos) threadgroup
+    {
+        return elements[pos];
+    }
+    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
+    {
+        return elements[pos];
+    }
+};
+
+struct InstanceWake
+{
+    float4 start;
+    float4 end;
+    float4 direction;
+    float4 speed;
+};
 
 struct Voxels
 {
@@ -70,6 +117,14 @@ struct uniformsBlock
     float4 cloudShadowProjection;
 };
 
+struct InstanceWake_1
+{
+    float4 start;
+    float4 end;
+    float4 direction;
+    float4 speed;
+};
+
 struct localsBlock
 {
     float4x4 entityModel;
@@ -79,6 +134,7 @@ struct localsBlock
     float4 fade;
     float4 wind;
     float4 gusts;
+    InstanceWake_1 wakes[4];
 };
 
 struct main0_out
@@ -98,19 +154,19 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _50)
+float3 viewOrigin(constant uniformsBlock& _60)
 {
-    return -(transpose(float3x3(_50.view[0].xyz, _50.view[1].xyz, _50.view[2].xyz)) * _50.view[3].xyz);
+    return -(transpose(float3x3(_60.view[0].xyz, _60.view[1].xyz, _60.view[2].xyz)) * _60.view[3].xyz);
 }
 
 static inline __attribute__((always_inline))
-float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _50)
+float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _60)
 {
     if (fade.x <= 0.0)
     {
         return 0.0;
     }
-    return fast::clamp((distance(origin, viewOrigin(_50)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
+    return fast::clamp((distance(origin, viewOrigin(_60)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
 }
 
 static inline __attribute__((always_inline))
@@ -136,7 +192,35 @@ float4x4 instanceMatrix(thread float4& inInstanceAngles, thread float4& inInstan
 }
 
 static inline __attribute__((always_inline))
-float3 instanceSway(thread const float3& position, thread const float4& wind, thread const float4& gusts, thread const float& rate, constant uniformsBlock& _50, thread float4& inInstanceOrigin)
+float2 instanceWake(thread const float3& point, thread const spvUnsafeArray<InstanceWake, 4>& wakes)
+{
+    float2 strongest = float2(0.0);
+    for (int i = 0; i < 4; i++)
+    {
+        InstanceWake wake = wakes[i];
+        if (wake.start.w <= 0.0)
+        {
+            break;
+        }
+        float3 line = wake.end.xyz - wake.start.xyz;
+        float along = fast::clamp(dot(point - wake.start.xyz, line) / fast::max(dot(line, line), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
+        float3 offset = point - (wake.start.xyz + (line * along));
+        float radius = mix(wake.start.w, wake.end.w, along);
+        float r2 = dot(offset, offset) / (radius * radius);
+        float gauss = exp(-r2);
+        float edge = fast::max(1.0 - (sqrt(r2) / 3.0), 0.0);
+        float vortex = (((wake.direction.w * (1.0 - gauss)) / fast::max(r2, 9.9999997473787516355514526367188e-05)) * edge) * edge;
+        float3 velocity = (((wake.direction.xyz * mix(wake.speed.x, wake.speed.y, along)) * gauss) * edge) - (cross(wake.direction.xyz, offset) * vortex);
+        if (dot(velocity.xy, velocity.xy) > dot(strongest, strongest))
+        {
+            strongest = velocity.xy;
+        }
+    }
+    return strongest;
+}
+
+static inline __attribute__((always_inline))
+float3 instanceSway(thread const float3& position, thread const float4& wind, thread const float4& gusts, thread const spvUnsafeArray<InstanceWake, 4>& wakes, thread const float& rate, constant uniformsBlock& _60, thread float4& inInstanceOrigin)
 {
     float height = position.z - inInstanceOrigin.z;
     if ((gusts.w <= 0.0) || (height <= 0.0))
@@ -148,37 +232,63 @@ float3 instanceSway(thread const float3& position, thread const float4& wind, th
     float across = dot(origin, float2(-wind.y, wind.x)) * gusts.x;
     float age = gusts.z;
     float gust = ((sin((along + (0.300000011920928955078125 * across)) + age) + sin((((0.430000007152557373046875 * along) - (0.699999988079071044921875 * across)) + (0.589999973773956298828125 * age)) + 1.0)) + sin((((1.89999997615814208984375 * along) + (0.20000000298023223876953125 * across)) - (1.60000002384185791015625 * age)) + 2.0)) / 3.0;
-    float shiver = sin(((float(_50.ticks) * 0.001000000047497451305389404296875) * rate) + dot(origin, float2(0.709999978542327880859375, 1.12999999523162841796875)));
-    float speed = fast::max(wind.z + (wind.w * gust), 0.0) * (1.0 + (0.300000011920928955078125 * shiver));
+    float seconds = float(_60.ticks) * 0.001000000047497451305389404296875;
+    float shiver = sin((seconds * rate) + dot(origin, float2(0.709999978542327880859375, 1.12999999523162841796875)));
+    float beat = sin(((seconds * 4.0) * rate) + dot(origin, float2(2.2999999523162841796875, 1.7000000476837158203125)));
+    float3 param = position;
+    spvUnsafeArray<InstanceWake, 4> param_1 = wakes;
+    float2 velocity = ((wind.xy * fast::max(wind.z + (wind.w * gust), 0.0)) * (1.0 + (0.300000011920928955078125 * shiver))) + (instanceWake(param, param_1) * (1.0 + (0.4000000059604644775390625 * beat)));
+    float speed = length(velocity);
+    if (speed <= 0.0)
+    {
+        return float3(0.0);
+    }
     float lean = fast::min((((gusts.w * speed) * height) * height) / inInstanceOrigin.w, 0.699999988079071044921875 * height);
-    return float3(wind.xy * lean, (((-0.5) * lean) * lean) / height);
+    return float3((velocity / float2(speed)) * lean, (((-0.5) * lean) * lean) / height);
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _50 [[buffer(0)]], constant localsBlock& _399 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _60 [[buffer(0)]], constant localsBlock& _587 [[buffer(1)]])
 {
     main0_out out = {};
     out.outDiffusemap = in.inDiffusemap;
-    float4 param = _399.fade;
+    float4 param = _587.fade;
     float3 param_1 = in.inInstanceOrigin.xyz;
-    out.outDissolve = instanceDissolve(param, param_1, _50);
+    out.outDissolve = instanceDissolve(param, param_1, _60);
     if (out.outDissolve >= 1.0)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
         return out;
     }
-    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _399.entityModel;
-    float4 position = model * float4(mix(in.inPosition, in.inNextPosition, float3(_399.lerp)), 1.0);
+    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _587.entityModel;
+    float4 position = model * float4(mix(in.inPosition, in.inNextPosition, float3(_587.lerp)), 1.0);
     float3 param_2 = position.xyz;
-    float4 param_3 = _399.wind;
-    float4 param_4 = _399.gusts;
-    float param_5 = _399.fade.w;
-    float4 _459 = position;
-    float3 _461 = _459.xyz + instanceSway(param_2, param_3, param_4, param_5, _50, in.inInstanceOrigin);
-    position.x = _461.x;
-    position.y = _461.y;
-    position.z = _461.z;
-    float4 _472 = _399.shadow * position;
-    out.gl_Position = _472;
+    float4 param_3 = _587.wind;
+    float4 param_4 = _587.gusts;
+    spvUnsafeArray<InstanceWake, 4> param_5;
+    param_5[0].start = _587.wakes[0].start;
+    param_5[0].end = _587.wakes[0].end;
+    param_5[0].direction = _587.wakes[0].direction;
+    param_5[0].speed = _587.wakes[0].speed;
+    param_5[1].start = _587.wakes[1].start;
+    param_5[1].end = _587.wakes[1].end;
+    param_5[1].direction = _587.wakes[1].direction;
+    param_5[1].speed = _587.wakes[1].speed;
+    param_5[2].start = _587.wakes[2].start;
+    param_5[2].end = _587.wakes[2].end;
+    param_5[2].direction = _587.wakes[2].direction;
+    param_5[2].speed = _587.wakes[2].speed;
+    param_5[3].start = _587.wakes[3].start;
+    param_5[3].end = _587.wakes[3].end;
+    param_5[3].direction = _587.wakes[3].direction;
+    param_5[3].speed = _587.wakes[3].speed;
+    float param_6 = _587.fade.w;
+    float4 _690 = position;
+    float3 _692 = _690.xyz + instanceSway(param_2, param_3, param_4, param_5, param_6, _60, in.inInstanceOrigin);
+    position.x = _692.x;
+    position.y = _692.y;
+    position.z = _692.z;
+    float4 _702 = _587.shadow * position;
+    out.gl_Position = _702;
     return out;
 }
 

@@ -151,7 +151,7 @@ typedef struct {
   RenderInstanceSway sway;
 } RenderMeshInstancedLocals;
 
-static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 208,
+static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 464,
               "RenderMeshInstancedLocals must match localsBlock in mesh_vs.glsl");
 
 /**

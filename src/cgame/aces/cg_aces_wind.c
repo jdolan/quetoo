@@ -45,6 +45,11 @@
 #define CG_WIND_WIRES "ambient/wires"
 
 /**
+ * @brief How far from the view, in metres, a wake is seen to lean the grass and the trees.
+ */
+#define CG_WAKE_DISTANCE 250.f
+
+/**
  * @brief The airspeed, in metres per second, from which the slipstream is heard. It is measured up to
  * the aircraft's never-exceed speed, so that a dive is a dive in every aircraft, as loud as it can be
  * flown.
@@ -229,6 +234,27 @@ void Cg_UpdateWind(void) {
     .carried = gusts.carried * cgameUnitsPerMetre,
     .age = gusts.age,
   };
+
+  // and the wakes about the view, which lean them where they pass low over them
+  CGameWake nearest[MAX_WAKES];
+  const int32_t count = Cg_NearestWakes(Vec3_Scale(eye, 1.f / cgameUnitsPerMetre), CG_WAKE_DISTANCE, nearest, MAX_WAKES);
+
+  for (int32_t i = 0; i < count; i++) {
+    const CGameWake *w = &nearest[i];
+
+    cgi.view->wind.wakes[i] = (RenderWake) {
+      .start = Vec3_Scale(w->start, cgameUnitsPerMetre),
+      .end = Vec3_Scale(w->end, cgameUnitsPerMetre),
+      .startRadius = w->startRadius * cgameUnitsPerMetre,
+      .endRadius = w->endRadius * cgameUnitsPerMetre,
+      .direction = w->direction,
+      .startSpeed = w->startSpeed * cgameUnitsPerMetre,
+      .endSpeed = w->endSpeed * cgameUnitsPerMetre,
+      .swirl = w->swirl,
+    };
+  }
+
+  cgi.view->wind.numWakes = count;
 }
 
 /**

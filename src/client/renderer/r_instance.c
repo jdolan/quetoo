@@ -89,22 +89,47 @@ float R_InstanceModelRadius(const RenderEntity *e) {
 }
 
 /**
- * @return How the view's wind leans the entity's instances. One bends as a rod held at its foot does, by the
- * square of the height, so that the lean of its top is spread over the height of its model.
+ * @brief How many of its radii from its middle a wake reaches.
+ * @remarks MUST match `WAKE_REACH` in `instance.glsl`.
+ */
+#define R_WAKE_REACH 3.f
+
+/**
+ * @return How the view's wind, and the wakes that reach the entity, lean its instances. One bends as a rod held at
+ * its foot does, by the square of the height, so that the lean of its top is spread over the height of its model.
  */
 RenderInstanceSway R_InstanceSway(const RenderView *view, const RenderEntity *e) {
 
   const RenderWind *w = &view->wind;
   const float height = Mat4_TransformBounds(e->matrix, e->model->bounds).maxs.z;
 
-  if (e->sway.x <= 0.f || height <= 0.f || (w->speed <= 0.f && w->gust <= 0.f)) {
+  if (e->sway.x <= 0.f || height <= 0.f || (w->speed <= 0.f && w->gust <= 0.f && !w->numWakes)) {
     return (RenderInstanceSway) { 0 };
   }
 
-  return (RenderInstanceSway) {
+  RenderInstanceSway sway = {
     .wind = MakeVec4(w->direction.x, w->direction.y, w->speed, w->gust),
     .gusts = MakeVec4(w->waves, w->carried, w->age, e->sway.x / height),
   };
+
+  int32_t numWakes = 0;
+
+  const RenderWake *wake = w->wakes;
+  for (int32_t i = 0; i < w->numWakes && numWakes < MAX_INSTANCE_WAKES; i++, wake++) {
+
+    const Box3 bounds = Box3_Append(Box3_Append(Box3_Null(), wake->start), wake->end);
+    const float reach = R_WAKE_REACH * Maxf(wake->startRadius, wake->endRadius);
+
+    if (Box3_Intersects(e->absModelBounds, Box3_Expand(bounds, reach))) {
+      sway.wakes[numWakes].start = Vec3_ToVec4(wake->start, wake->startRadius);
+      sway.wakes[numWakes].end = Vec3_ToVec4(wake->end, wake->endRadius);
+      sway.wakes[numWakes].direction = Vec3_ToVec4(wake->direction, wake->swirl);
+      sway.wakes[numWakes].speed = MakeVec4(wake->startSpeed, wake->endSpeed, 0.f, 0.f);
+      numWakes++;
+    }
+  }
+
+  return sway;
 }
 
 /**
