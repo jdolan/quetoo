@@ -4115,6 +4115,33 @@ START_TEST(balloon_friendly_fire) {
 } END_TEST
 
 /**
+ * @return A way that the aircraft's first gun bears on well within its arcs, the aircraft flying level
+ * along x, so that its space is the world's.
+ */
+static Vec3 Test_GunnerDirection(const PMoveAircraft *a) {
+
+  Vec3 dir = Vec3_Zero();
+  bool found = false;
+  for (int32_t yaw = 180; yaw < 540 && !found; yaw += 15) {
+    for (int32_t pitch = -45; pitch <= 45 && !found; pitch += 15) {
+      found = true;
+      for (int32_t j = 0; j < 5 && found; j++) {
+        const float dy = j == 1 ? 10.f : j == 2 ? -10.f : 0.f, dp = j == 3 ? 10.f : j == 4 ? -10.f : 0.f;
+        Vec3 d;
+        Vec3_Vectors(MakeVec3(pitch + dp, yaw + dy, 0.f), &d, NULL, NULL);
+        found = Pm_MountBears(a, 0, d);
+        if (j == 0) {
+          dir = d;
+        }
+      }
+    }
+  }
+  ck_assert(found);
+
+  return dir;
+}
+
+/**
  * @brief A gunner with no enemy aircraft to engage fires on an enemy balloon that his gun bears on, in
  * range: one in the air, and not his own team's; and he leaves it for an enemy aircraft.
  */
@@ -4134,25 +4161,7 @@ START_TEST(gunner_engages_balloons_when_free) {
 
   GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
 
-  // a way that his gun bears well within its arcs, the aircraft flying level along x, so that its space
-  // is the world's
-  Vec3 dir = Vec3_Zero();
-  bool found = false;
-  for (int32_t yaw = 180; yaw < 540 && !found; yaw += 15) {
-    for (int32_t pitch = -45; pitch <= 45 && !found; pitch += 15) {
-      found = true;
-      for (int32_t j = 0; j < 5 && found; j++) {
-        const float dy = j == 1 ? 10.f : j == 2 ? -10.f : 0.f, dp = j == 3 ? 10.f : j == 4 ? -10.f : 0.f;
-        Vec3 d;
-        Vec3_Vectors(MakeVec3(pitch + dp, yaw + dy, 0.f), &d, NULL, NULL);
-        found = Pm_MountBears(a, 0, d);
-        if (j == 0) {
-          dir = d;
-        }
-      }
-    }
-  }
-  ck_assert(found);
+  const Vec3 dir = Test_GunnerDirection(a);
 
   GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Fmaf(balloonEntity.s.origin, -200.f, dir), MakeVec3(40.f, 0.f, 0.f));
   gameAircraft[0].index = index;
@@ -4165,9 +4174,11 @@ START_TEST(gunner_engages_balloons_when_free) {
   ck_assert_ptr_eq(g->target, &balloonEntity);
   ck_assert_int_eq(g->burst, 0);
 
-  // then opens fire, and follows it through his burst
-  gameLevel.time += 2000;
-  G_RunGunners(cl);
+  // then, turned to face it, opens fire, and follows it through his burst
+  for (int32_t i = 0; i < 2000 / QUETOO_TICK_MILLIS && !g->burst; i++) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+    G_RunGunners(cl);
+  }
   ck_assert_int_gt(g->burst, 0);
 
   gameAircraft[0].gunners[0].nextShot = gameLevel.time + 1000;
@@ -4194,6 +4205,56 @@ START_TEST(gunner_engages_balloons_when_free) {
   gameAircraft[1].index = index;
   G_RunGunners(cl);
   ck_assert_ptr_eq(g->target, enemy->entity);
+} END_TEST
+
+/**
+ * @brief A gunner fires only the way he faces: one who has reacted to his target, but faces the nose,
+ * holds his fire until he has turned to it, at `PM_GUNNER_TURN`.
+ */
+START_TEST(gunner_faces_before_he_fires) {
+
+  gameLevel.teams = true;
+
+  int32_t index = -1;
+  for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numMounts && a->mounts[0].gunType && Pm_MountSeat(a, 0) != -1 &&
+        a->seats[Pm_MountSeat(a, 0)].stance == PM_STANCE_STANDING) {
+      index = i;
+    }
+  }
+  ck_assert_int_ge(index, 0);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+
+  const Vec3 dir = Test_GunnerDirection(a);
+  const float face = Pm_GunnerFace(a, 0, Pm_Bearing(dir));
+  ck_assert_float_gt(fabsf(face), 2.f * PM_GUNNER_FACING);
+
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Fmaf(balloonEntity.s.origin, -200.f, dir), MakeVec3(40.f, 0.f, 0.f));
+  gameAircraft[0].index = index;
+
+  // he has reacted to it already, but faces the nose
+  gameAircraft[0].gunners[0] = (GameGunner) {
+    .health = PM_GUNNER_HEALTH,
+    .rounds = a->mounts[0].gunType->drum,
+    .target = &balloonEntity,
+  };
+  const GameGunner *g = &gameAircraft[0].gunners[0];
+
+  gameLevel.time = 10000;
+  for (int32_t i = 0; i < 4000 / QUETOO_TICK_MILLIS && !g->burst; i++) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+    G_RunGunners(cl);
+  }
+
+  // he opens fire facing it, and not before he could have turned to it
+  ck_assert_int_gt(g->burst, 0);
+  ck_assert(Pm_GunnerFacing(g->yaw, face));
+
+  const float turn = 1000.f * (fabsf(face) - PM_GUNNER_FACING) / PM_GUNNER_TURN;
+  ck_assert_float_ge(gameLevel.time - 10000.f, turn - QUETOO_TICK_MILLIS);
 } END_TEST
 
 /**
@@ -5424,6 +5485,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, balloon_burns_where_it_caught);
   tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, gunner_engages_balloons_when_free);
+  tcase_add_test(tcase, gunner_faces_before_he_fires);
   tcase_add_test(tcase, destruction_scores_by_harm);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);

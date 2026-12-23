@@ -1133,3 +1133,122 @@ int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positi
 
   return best;
 }
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat) {
+
+  if (seat <= 0 || seat >= a->numSeats) {
+    return -1;
+  }
+
+  for (int32_t m = 0; m < a->numMounts; m++) {
+    if (Pm_MountSeat(a, m) == seat) {
+      return m;
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
+
+  if (mount < 0 || mount >= a->numMounts) {
+    return -1;
+  }
+
+  int32_t nearest = -1;
+  float best = PM_GUNNER_REACH * PM_GUNNER_REACH;
+
+  for (int32_t i = 1; i < a->numSeats; i++) {
+    const float d = Vec3_DistanceSquared(a->seats[i].origin, a->mounts[mount].gun);
+    if (d < best) {
+      best = d;
+      nearest = i;
+    }
+  }
+
+  return nearest;
+}
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_MountWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count) {
+
+  const int32_t bears = Pm_MountChoose(a, mount, positions, count, PM_GUNNER_WATCH);
+  if (bears != -1 || mount < 0 || mount >= a->numMounts) {
+    return bears;
+  }
+
+  const PMoveMount *m = &a->mounts[mount];
+
+  int32_t best = -1;
+  float nearest = PM_GUNNER_WATCH;
+
+  for (int32_t i = 0; i < count; i++) {
+    const Vec3 offset = Vec3_Subtract(positions[i], m->gun);
+    const float distance = Vec3_Length(offset);
+    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
+      continue;
+    }
+
+    const float bearing = fabsf(Pm_Bearing(offset));
+    if (bearing >= m->bearingMin - PM_GUNNER_GLANCE && bearing <= m->bearingMax + PM_GUNNER_GLANCE) {
+      best = i;
+      nearest = distance;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_Bearing(const Vec3 dir) {
+  return Degrees(atan2f(dir.y, dir.x));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerFace(const PMoveAircraft *a, int32_t mount, float bearing) {
+
+  const int32_t seat = Pm_MountSeat(a, mount);
+  if (seat != -1 && a->seats[seat].stance == PM_STANCE_SEATED) {
+    return Clampf(bearing, -PM_GUNNER_TWIST, PM_GUNNER_TWIST);
+  }
+
+  return bearing;
+}
+
+/**
+ * @return The angle from `from` to `to`, in degrees, the shorter way: from -180 to 180.
+ */
+static float Pm_GunnerDelta(float from, float to) {
+  const float delta = to - from;
+  return delta - 360.f * floorf((delta + 180.f) / 360.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerTurn(float yaw, float face, float seconds) {
+
+  const float step = PM_GUNNER_TURN * seconds;
+
+  yaw += Clampf(Pm_GunnerDelta(yaw, face), -step, step);
+  return yaw - 360.f * floorf((yaw + 180.f) / 360.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_GunnerFacing(float yaw, float face) {
+  return fabsf(Pm_GunnerDelta(yaw, face)) <= PM_GUNNER_FACING;
+}

@@ -848,73 +848,14 @@ static float mountElevation[MAX_ENTITIES][MAX_AIRCRAFT_MOUNTS];
 #define CG_CREW_AIM 4000
 
 /**
- * @brief How fast a gunner turns, and looks up or down, to an enemy or the way his gun fires, and back,
- * in degrees a second: half a turn in half a second, well within the 0.9 s that the quickest gunner
- * takes to open fire on an enemy come into his arcs (`Pm_GunnerReaction`).
- */
-#define CG_CREW_TURN 360.f
-
-/**
  * @brief How far a gunner looks up or down, in degrees, with his head alone.
  */
 #define CG_CREW_NOD 40.f
 
 /**
- * @brief How far a seated gunner twists at the waist, either way, in degrees.
- */
-#define CG_CREW_TWIST 100.f
-
-/**
  * @brief How far a standing gunner is from the way he turns to, in degrees, that he steps about.
  */
 #define CG_CREW_STEP 10.f
-
-/**
- * @brief How far, in metres, a gunner watches an enemy aircraft that his gun bears on: twice his range,
- * so that he has it in his eye long before he may fire on it.
- */
-#define CG_CREW_WATCH (2.f * PM_GUNNER_RANGE)
-
-/**
- * @brief How far beyond his gun's arcs of bearing, in degrees, a gunner watches an enemy that it does not
- * bear on, at any elevation: one under his tail, or dead astern, that he will fire on as it comes into
- * his arcs, and so faces already.
- */
-#define CG_CREW_GLANCE 30.f
-
-/**
- * @return The index of the enemy, of those at their positions in the aircraft's space, whom the gunner
- * at the mount watches, within `CG_CREW_WATCH`, or -1: the nearest his gun bears on, or else the nearest
- * within `CG_CREW_GLANCE` of its arcs of bearing, at any elevation.
- */
-static int32_t Cg_CrewWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *enemies, int32_t count) {
-
-  const int32_t bears = Pm_MountChoose(a, mount, enemies, count, CG_CREW_WATCH);
-  if (bears != -1) {
-    return bears;
-  }
-
-  const PMoveMount *m = &a->mounts[mount];
-
-  int32_t best = -1;
-  float nearest = CG_CREW_WATCH;
-
-  for (int32_t i = 0; i < count; i++) {
-    const Vec3 offset = Vec3_Subtract(enemies[i], m->gun);
-    const float distance = Vec3_Length(offset);
-    if (distance < PM_GUNNER_RANGE_MIN || distance > nearest) {
-      continue;
-    }
-
-    const float bearing = Degrees(atan2f(fabsf(offset.y), offset.x));
-    if (bearing >= m->bearingMin - CG_CREW_GLANCE && bearing <= m->bearingMax + CG_CREW_GLANCE) {
-      best = i;
-      nearest = distance;
-    }
-  }
-
-  return best;
-}
 
 /**
  * @brief The aircraft in flight in the frame, which gunners watch, gathered once a frame.
@@ -995,45 +936,12 @@ static void Cg_SetCrewAnimation(ClientEntityAnimation *a, EntityAnimation animat
 }
 
 /**
- * @brief How far a gunner's seat may be from the muzzle of the gun he works, in metres: each is within
- * some 0.7 m of his, where a crewman who works none, as a Caproni's second pilot, is farther.
- */
-#define CG_CREW_REACH 1.f
-
-/**
- * @return The mount that the crewman at the seat works, the first whose muzzle is within his reach
- * and nearer his seat than any other of the crew's, or -1 if none is, or the seat is the pilot's.
- */
-static int32_t Cg_SeatMount(const PMoveAircraft *a, int32_t seat) {
-
-  if (seat == 0) {
-    return -1;
-  }
-
-  for (int32_t m = 0; m < a->numMounts; m++) {
-    int32_t nearest = -1;
-    float best = CG_CREW_REACH * CG_CREW_REACH;
-    for (int32_t i = 1; i < a->numSeats; i++) {
-      const float d = Vec3_DistanceSquared(a->seats[i].origin, a->mounts[m].gun);
-      if (d < best) {
-        best = d;
-        nearest = i;
-      }
-    }
-    if (nearest == seat) {
-      return m;
-    }
-  }
-
-  return -1;
-}
-
-/**
  * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
  * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
  * stepping about if he stands, and looks up or down, to face the way his gun fires as it fires; else
- * the enemy he watches (`Cg_CrewWatch`), of those at their positions in the aircraft's space; else the
- * way it last fired, a while; and else the nose.
+ * the enemy he watches (`Pm_MountWatch`), of those at their positions in the aircraft's space; else the
+ * way it last fired, a while; and else the nose. He turns as the server turns him, which he must to
+ * fire (`G_GunnerTurn`), at `PM_GUNNER_TURN`, as far as his twist allows if he sits.
  */
 static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t seat, bool wreck, const uint32_t *fired,
                               const float *bearing, const float *elevation, const Vec3 *enemies, int32_t numEnemies,
@@ -1050,7 +958,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
     return;
   }
 
-  const int32_t mount = Cg_SeatMount(a, seat);
+  const int32_t mount = Pm_SeatMount(a, seat);
   const uint32_t since = (mount != -1 && fired && fired[mount]) ? cgi.client->unclampedTime - fired[mount] : UINT32_MAX;
 
   EntityAnimation torso = mount == -1 ? ANIM_TORSO_STAND1 : ANIM_TORSO_STAND2;
@@ -1058,7 +966,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
     torso = ANIM_TORSO_ATTACK2;
   }
 
-  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Cg_CrewWatch(a, mount, enemies, numEnemies);
+  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Pm_MountWatch(a, mount, enemies, numEnemies);
 
   float target = 0.f, look = 0.f;
   if (since < CG_CREW_RECOIL) {
@@ -1066,16 +974,14 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
     look = elevation[mount];
   } else if (watched != -1) {
     const Vec3 offset = Vec3_Subtract(enemies[watched], a->mounts[mount].gun);
-    target = Degrees(atan2f(offset.y, offset.x));
+    target = Pm_Bearing(offset);
     look = Degrees(atan2f(offset.z, sqrtf(offset.x * offset.x + offset.y * offset.y)));
   } else if (since < CG_CREW_AIM) {
     target = bearing[mount];
     look = elevation[mount];
   }
 
-  if (!standing) {
-    target = Clampf(target, -CG_CREW_TWIST, CG_CREW_TWIST);
-  }
+  target = Pm_GunnerFace(a, mount, target);
   look = Clampf(look, -CG_CREW_NOD, CG_CREW_NOD);
 
   const float seconds = Minf((cgi.client->unclampedTime - c->turned) / 1000.f, .1f);
@@ -1084,9 +990,9 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
   float delta = target - c->yaw;
   delta -= 360.f * floorf((delta + 180.f) / 360.f);
 
-  const float step = CG_CREW_TURN * seconds;
-  c->yaw += Clampf(delta, -step, step);
-  c->yaw -= 360.f * floorf((c->yaw + 180.f) / 360.f);
+  c->yaw = Pm_GunnerTurn(c->yaw, target, seconds);
+
+  const float step = PM_GUNNER_TURN * seconds;
   c->pitch += Clampf(look - c->pitch, -step, step);
 
   // standing, he steps about as he turns
