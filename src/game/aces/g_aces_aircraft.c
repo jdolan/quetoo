@@ -170,7 +170,7 @@ void G_ClientSpawnEffect_Aces(GameClient *cl) {
 /**
  * @brief Readies the aircraft of the state's index as a new one: its engine whole and at its working
  * temperature, running or stopped, its airframe, its control surfaces and its gunners whole, with full
- * drums, nothing burning, no harm done to it, and no stick of bombs falling from it. Its levers are as
+ * drums, nothing burning, no damage done to it, and no stick of bombs falling from it. Its levers are as
  * a mechanic leaves them, at the altitude, until the pilot's commands carry their own: the throttle
  * open and the magnetos on for an engine that runs, and the throttle closed and the magnetos off for
  * one that the pilot must start.
@@ -205,12 +205,12 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   memset(s->strain, 0, sizeof(s->strain));
   s->broken = 0;
   s->killTime = 0;
-  memset(s->harm, 0, sizeof(s->harm));
+  memset(s->damage, 0, sizeof(s->damage));
   s->blow = NULL;
 
-  // and no report of the last aircraft's hurts, which its pilot would read in this one
-  memset(s->hurt, 0, sizeof(s->hurt));
-  s->hurtTime = 0;
+  // and no report of the last aircraft's damage, which its pilot would read in this one
+  memset(s->damageReport, 0, sizeof(s->damageReport));
+  s->damageReportTime = 0;
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
     const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
@@ -350,7 +350,7 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   G_FireFlarePistol(cl, s, cmd);
   G_DropBomb(cl, s);
-  G_ReportHurt(cl, s);
+  G_ReportDamage(cl, s);
 
   // what was flown, not what was commanded: the auto-level and the pilot's wounds changed it
   const PMoveControls flown = Pm_FlownControls();
@@ -394,7 +394,7 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     G_CollideAircraft(cl);
   }
 
-  // a crash kills its pilot, and is credited as any death is, to whoever did them the most harm; their
+  // a crash kills its pilot, and is credited as any death is, to whoever did them the most damage; their
   // wreck crashes at once, where it struck, at the speed it struck at, which the move has taken
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
     if (!Pm_Struck(&s->impact)) {

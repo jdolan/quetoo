@@ -629,7 +629,7 @@ static float Test_WoundedSpinRecovery(int32_t index, int16_t health) {
 
 /**
  * @brief A wounded pilot recovers from a spin as a whole one does, if more slowly as their wounds are
- * graver, until they are so badly hurt that they can not push the rudder far enough against it.
+ * graver, until they are so badly wounded that they can not push the rudder far enough against it.
  */
 START_TEST(check_Aces_WoundedSpinRecovery) {
 

@@ -110,7 +110,7 @@ one that their team does not hold before one that it does. `sv_minClients` fills
   its take-off roll, and less as its wing takes its weight. It is how an aircraft is drawn, our own and
   our view from it, and every other: it does not change how it rolls.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
-  as they fail; a burning engine hurts its pilot.
+  as they fail; a burning engine wounds its pilot.
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
@@ -255,7 +255,7 @@ stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map'
 A field's hangars, its `misc_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
 in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
 turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
-can not be harmed. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
+can not be damaged. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
 hangar's footprint. The client game draws its model.
 
 The gusts are heard: a rush of wind that swells as each comes, as hard as it blows above the mean,
@@ -505,7 +505,7 @@ team's do not. When their damage reaches its `health`, 1,200 unless it says othe
 on it, or two of 112 lb, the field is closed, bombed out, for its `repair`, 180 seconds unless it says otherwise: no one
 spawns at it, the spawn menu does not offer it, and its marker says so, "Bertangles (closed)". Everyone is
 told, "Bertangles is bombed out by Udet, and closed for 3 minutes", and the enemy pilot who did it the most
-harm scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
+damage scores its `points` to the player's score, 5 unless it says otherwise, as a destruction does; the objective points it scores are those of the objective it counts toward, by its `objective` key.
 Repaired, it is open again, whole, and everyone is told. An aerodrome aloft can not be bombed, nor one of
 no team's.
 
@@ -541,8 +541,8 @@ A shell bursts on the ground, on water, or on another piece, and its burst reach
 there: the aircraft on the ground or low, the balloons and the other artillery about it, but not its own
 team's, as `g_friendlyFire` allows. A shell passes an aircraft in the air. Bullets and bombs damage a
 piece; destroyed, it burns, then smokes, and fires no more for the rest of the level, and scores its
-`points` for the enemy pilot who did it the most harm, 3 unless it says otherwise, and an assist for
-every other enemy who harmed it. A balloon scores the same way, by its own `points`. A pilot that the
+`points` for the enemy pilot who did it the most damage, 3 unless it says otherwise, and an assist for
+every other enemy who damaged it. A balloon scores the same way, by its own `points`. A pilot that the
 enemy's guns kill, with no enemy pilot's hand in it, scores nothing and loses nothing. A piece is solid:
 an aircraft that strikes it crashes.
 
@@ -571,7 +571,7 @@ Powers, or `func_flak` for neither, fire flak at the enemy's aircraft in the air
 a gun of a team fires at the other team's, and a gun of no team's, or any gun in a game without teams, at
 every aircraft. Each is an artillery piece, of its own role: it stands on the ground as a field piece
 does, takes damage from bullets and bombs, burns and smokes when it is destroyed, scores its `points`, 3
-unless it says otherwise, and an assist for every other enemy who harmed it, and is marked on the chart,
+unless it says otherwise, and an assist for every other enemy who damaged it, and is marked on the chart,
 by its own icon, and among the markers, as the field pieces are. The bots defend their team's.
 
 It stands for the 3-inch guns that every army had by 1916, the British 13-pounder 9 cwt, the German
@@ -609,7 +609,7 @@ one who jinks is holed now and then.
 The crew sees an aircraft by day as far as its gun reaches, through the weather and the clouds, and at night
 as far as the moon lights it, as a pilot would, some 1,200 m under a full moon, unless the aircraft burns,
 or fires its guns. It holds its fire while an aircraft of its own team's is within 400 m of the one it
-engages, or of where its round would burst, and its fragments harm its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
+engages, or of where its round would burst, and its fragments damage its own team's as `g_friendlyFire` allows. A pilot whom the guns bring down with no
 enemy pilot's hand in it scores nothing and loses nothing.
 
 The client game draws the gun's flash, its smoke and its report, as a field gun's, and each burst: a red
@@ -651,7 +651,7 @@ takes. At 40 m/s and 100 m off, it sweeps 23 degrees a second at its nearest, wh
 it sweeps 90, which they cannot. Their error in a burst is a gunner's, and each round's tracer
 shows them where their fire goes, so that they walk it onto the aircraft, a tenth nearer with each round.
 They follow an aircraft they have begun a burst at up to 15% past their range. They hold their fire when
-one of their own team's aircraft is in the line of fire, and their bullets harm their own team's as
+one of their own team's aircraft is in the line of fire, and their bullets damage their own team's as
 `g_friendlyFire` allows. They see by day and by night as the anti-aircraft guns' crews do.
 
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
@@ -665,7 +665,7 @@ did: a Caquot type, 28 m from nose to fins, its basket beneath it. A balloon han
 puts it above the ground beneath its origin, 1,000 m unless it says otherwise, and sways at its tether,
 heaving, rolling and wandering about it with the wind's gusts, with its nose along its `angle`, into the
 wind. It has the `health` its key gives, 250 unless it says otherwise: a bullet does 10, so that about
-twenty-five of them burn it, as a bomb does at once. An enemy pilot who harms it is remembered, for the
+twenty-five of them burn it, as a bomb does at once. An enemy pilot who damages it is remembered, for the
 credit.
 
 A balloon is in one of six states, and each leads to the next:
@@ -674,16 +674,16 @@ A balloon is in one of six states, and each leads to the next:
 |---|---|---|
 | Hanging | At its tether, swaying; it can be shot | Until its health is gone |
 | Rising | A new balloon, hauled up from its winch at 4.5 m/s, which can be shot as it rises | About three and a half minutes to a kilometre, then it hangs |
-| Burning | Alight from the top, and charring black, its tether burnt through, still where it hung; it can no longer be harmed | 3 s |
+| Burning | Alight from the top, and charring black, its tether burnt through, still where it hung; it can no longer be damaged | 3 s |
 | Falling | Fallen free, burning, turning as it comes, at up to 24 m/s | Until it strikes the ground or anything solid |
 | Wreck | A fire where it crashed, in a burst of flame, with no model of its own, fading | 25 s |
-| Down | Gone | Until two minutes after it crashed, when its winch hauls up another, whole and unburnt, with the harm done the last forgotten |
+| Down | Gone | Until two minutes after it crashed, when its winch hauls up another, whole and unburnt, with the damage done the last forgotten |
 
 Its downing is scored the moment it catches fire, and not when it crashes: the pilot who did it the most
-harm scores its `points`, 3 unless it says otherwise, and every other enemy pilot who harmed it an assist's
+damage scores its `points`, 3 unless it says otherwise, and every other enemy pilot who damaged it an assist's
 point, and the game tells everyone of it. A balloon that burns with no enemy's hand in it scores no one
 anything, and one that a pilot burns of their own team's costs them what a team kill does. Their own
-team's fire harms a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
+team's fire damages a balloon, as it does a gun or an aircraft, no more than `g_friendlyFire` allows: none at
 `0`, and the whole of it at `1`. A pilot who flies into a balloon burns it, and pays for it, as the next paragraph tells.
 The bots defend their team's balloons, and go after whoever threatens them, as [Overview](#overview)
 tells. An aircraft's gunners fire on an enemy balloon, hanging or rising, that their guns bear on within
@@ -1135,7 +1135,7 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
   enemy aircraft that his gun bears on, from 800 m, twice his range, as it closes; else the nearest
   within 30° of his arcs' bearings, at any height, one under his tail or dead astern, that he will
   fire on as it comes into them; and else the nose. Nothing is sent of him: the client game turns him
-  by the same rules (`Pm_MountWatch`, `Pm_GunnerTurn` in `bg_flight.c`). It does not know what the
+  by the same rules (`Pm_GunnerWatch`, `Pm_GunnerTurn` in `bg_flight.c`). It does not know what the
   server's gunner engages between his bursts, so it has him face the way he last fired, for four
   seconds after his gun falls silent.
 - **The rest** sit at ease. Each crewman's idles start at a time of his own, so that a crew do not

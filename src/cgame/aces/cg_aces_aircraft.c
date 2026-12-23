@@ -968,7 +968,7 @@ static float Cg_CrewmanTurn(CGameCrewman *c, float look, float rate) {
  * @brief Chooses the sequences of the crewman at the seat: dead in a wreck, slumped in his seat, or
  * fallen where he stood; else at his gun, which shakes him as it fires, or at ease. A gunner turns,
  * stepping about if he stands, and looks up or down, to face the way his gun fires as it fires; else
- * the enemy he watches (`Pm_MountWatch`), of those at their positions in the aircraft's space; else the
+ * the enemy he watches (`Pm_GunnerWatch`), of those at their positions in the aircraft's space; else the
  * way it last fired, a while; and else the nose. He turns as the server turns him, which he must to
  * fire (`G_GunnerTurn`), at `PM_GUNNER_TURN`, as far as his twist allows if he sits.
  */
@@ -995,7 +995,7 @@ static void Cg_AnimateCrewman(CGameCrewman *c, const PMoveAircraft *a, int32_t s
     torso = ANIM_TORSO_ATTACK2;
   }
 
-  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Pm_MountWatch(a, mount, enemies, numEnemies);
+  const int32_t watched = (mount == -1 || since < CG_CREW_RECOIL) ? -1 : Pm_GunnerWatch(a, mount, enemies, numEnemies);
 
   // while he recoils he watches none (`watched` is -1), and holds the way it fired
   float target = 0.f, look = 0.f;

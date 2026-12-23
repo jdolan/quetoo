@@ -1108,7 +1108,7 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
 /**
  * @see bg_flight.h
  */
-int32_t Pm_MountChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
+int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count, float range) {
 
   if (mount < 0 || mount >= a->numMounts) {
     return -1;
@@ -1178,9 +1178,9 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
 /**
  * @see bg_flight.h
  */
-int32_t Pm_MountWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count) {
+int32_t Pm_GunnerWatch(const PMoveAircraft *a, int32_t mount, const Vec3 *positions, int32_t count) {
 
-  const int32_t bears = Pm_MountChoose(a, mount, positions, count, PM_GUNNER_WATCH);
+  const int32_t bears = Pm_GunnerChoose(a, mount, positions, count, PM_GUNNER_WATCH);
   if (bears != -1 || mount < 0 || mount >= a->numMounts) {
     return bears;
   }
@@ -1249,7 +1249,7 @@ float Pm_GunnerTurn(float yaw, float face, float seconds) {
 /**
  * @see bg_flight.h
  */
-bool Pm_GunnerFacing(float yaw, float face) {
+bool Pm_GunnerIsFacing(float yaw, float face) {
   return fabsf(Pm_AngleDelta(yaw, face)) <= PM_GUNNER_FACING;
 }
 
