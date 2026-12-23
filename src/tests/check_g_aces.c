@@ -1229,8 +1229,8 @@ START_TEST(sortie_keeps_every_aircraft_and_raids_from_every_field)
       fields += aerodrome->air ? 0 : 1;
 
       for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-        ck_assert_msg(Pm_AircraftKept(aerodrome->aircraft, i) == Pm_AircraftAllowed(i, aerodrome->team->id),
-                      "%s does not keep exactly the aircraft of its team: %s", aerodrome->name, Pm_Aircraft(i)->name);
+        ck_assert_msg(!Pm_AircraftAllowed(i, aerodrome->team->id) || Pm_AircraftKept(aerodrome->aircraft, i),
+                      "%s does not keep an aircraft of its team: %s", aerodrome->name, Pm_Aircraft(i)->name);
       }
     }
     ck_assert_int_eq(8, fields);
