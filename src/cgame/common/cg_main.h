@@ -68,15 +68,17 @@ extern Cvar *cg_addFlares;
 extern Cvar *cg_addLights;
 extern Cvar *cg_addSprites;
 extern Cvar *cg_addWeather;
-#if !defined(G_ACES)
+#if G_WALKING
 extern Cvar *cg_bob;
 #endif
 extern Cvar *cg_drawBlend;
 extern Cvar *cg_drawBlendDamage;
 extern Cvar *cg_drawBlendLiquid;
-#if !defined(G_ACES)
+#if G_PICKUPS
 extern Cvar *cg_drawBlendPickup;
 extern Cvar *cg_drawBlendPowerup;
+#endif
+#if G_ARSENAL
 extern Cvar *cg_drawCrosshair;
 extern Cvar *cg_drawCrosshairAlpha;
 extern Cvar *cg_drawCrosshairColor;
@@ -87,24 +89,26 @@ extern Cvar *cg_drawCrosshairScale;
 extern Cvar *cg_drawDiagnostics;
 extern Cvar *cg_drawFps;
 extern Cvar *cg_drawHud;
-#if !defined(G_ACES)
+#if G_PICKUPS
 extern Cvar *cg_drawItemTimers;
+#endif
+#if G_NAV
 extern Cvar *cg_drawNav;
 #endif
 extern Cvar *cg_drawPing;
 extern Cvar *cg_drawPingWarn;
-#if !defined(G_ACES)
 extern Cvar *cg_hud;
-#endif
 extern Cvar *cg_drawTargetName;
 extern Cvar *cg_drawTime;
-#if !defined(G_ACES)
+#if G_ARSENAL
 extern Cvar *cg_drawWeapon;
 extern Cvar *cg_drawWeaponAlpha;
 extern Cvar *cg_drawWeaponBob;
 extern Cvar *cg_drawWeaponX;
 extern Cvar *cg_drawWeaponY;
 extern Cvar *cg_drawWeaponZ;
+#endif
+#if G_PICKUPS
 extern Cvar *cg_drawVitalsPulse;
 extern Cvar *cg_entityBob;
 extern Cvar *cg_entityRotate;
@@ -128,11 +132,11 @@ extern Cvar *cg_thirdPersonZ;
 extern Cvar *cg_thirdPersonPitch;
 extern Cvar *cg_thirdPersonYaw;
 
-#if !defined(G_ACES)
+#if G_ARSENAL
 extern Cvar *cg_autoSwitch;
 #endif
 extern Cvar *cg_color;
-#if !defined(G_ACES)
+#if G_ARSENAL
 extern Cvar *cg_hand;
 #endif
 extern Cvar *cg_helmet;

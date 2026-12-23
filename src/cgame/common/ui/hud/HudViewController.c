@@ -34,25 +34,13 @@
 
 #define HUD_DEFAULT "default"
 
-#if defined(G_ACES)
-/**
- * @brief Aces draws its own HUD, an aviator's: its instruments, its consumables and the score of the
- * war, whatever `cg_hud` names for Quetoo's game modules.
- */
-#define HUD_ACES "aces"
-#endif
-
 HudViewController *cgameHudViewController;
 
 /**
- * @return The name of the HUD variant to load: aces' own, else the one `cg_hud` names.
+ * @return The name of the HUD variant to load, the one `cg_hud` names.
  */
 static const char *hudName(void) {
-#if defined(G_ACES)
-  return HUD_ACES;
-#else
   return cg_hud->string;
-#endif
 }
 
 AtlasImage *Cg_HudImage(const char *name) {
@@ -403,7 +391,7 @@ static void reload(HudViewController *self) {
  * and ping that a material edit can change, and the spectator view, which reads "Editing".
  */
 static bool isEditorView(const View *view) {
-#if !defined(G_ACES)
+#if G_ARSENAL
   return $((Object *) view, isKindOfClass, _CrosshairView())
     || $((Object *) view, isKindOfClass, _FpsView())
     || $((Object *) view, isKindOfClass, _PingView())
@@ -493,7 +481,7 @@ static void updateEditorViews(View *view, ident data) {
  */
 static void warm(HudViewController *self) {
 
-#if !defined(G_ACES) // aces shows no item or health icon, and warms none
+#if G_PICKUPS // a game without pickups shows no item or health icon, and warms none
   for (GameItemTag t = ITEM_NONE + 1; t < ITEM_TOTAL; t++) {
     if (gameItemDefs[t].icon) {
       $(self, image, gameItemDefs[t].icon);
@@ -527,12 +515,10 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
 
   assert(frame);
 
-#if !defined(G_ACES)
   if (cg_hud->modified) {
     cg_hud->modified = false;
     $(self, reload);
   }
-#endif
 
   const PlayerState *ps = &frame->ps;
 

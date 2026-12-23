@@ -71,7 +71,7 @@ static float decayingAlpha(uint32_t start, uint32_t decay, float alpha) {
   return 0.f;
 }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
 /**
  * @brief The alpha of a powerup glow, pulsing.
  */
@@ -188,7 +188,7 @@ static void updateBindings(View *self, ident data) {
   }
 
   float alphas[BlendViewTotal] = {
-#if !defined(G_ACES)
+#if G_PICKUPS
     [BlendViewPickup] = cg_drawBlendPickup->value ? decayingAlpha(cgameHudState.blend.pickupTime, BLEND_PICKUP_TIME, cg_drawBlendPickup->value) : 0.f,
     [BlendViewQuad] = ps->stats[STAT_QUAD_TIME] > 0 ? pulsingAlpha() : 0.f,
     [BlendViewInvisibility] = ps->stats[STAT_INVISIBILITY_TIME] > 0 ? pulsingAlpha() : 0.f,

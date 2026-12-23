@@ -87,7 +87,7 @@ extern Cvar *cg_chatLines;
 extern Cvar *cg_chatTime;
 extern Cvar *cg_notifyLines;
 extern Cvar *cg_notifyTime;
-#if !defined(G_ACES)
+#if G_ARSENAL
 extern Cvar *cg_selectWeaponAlpha;
 extern Cvar *cg_selectWeaponDelay;
 extern Cvar *cg_selectWeaponFade;

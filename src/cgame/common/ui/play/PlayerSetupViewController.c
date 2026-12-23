@@ -320,7 +320,7 @@ static void loadView(ViewController *self) {
   }
 
   // a skin of a model that is not offered, as another game's may be, shows the default model
-  if ((!*model || !selectOptionWithTitle(this->modelSelect, model)) && !selectOptionWithTitle(this->modelSelect, CG_DEFAULT_MODEL)) {
+  if ((!*model || !selectOptionWithTitle(this->modelSelect, model)) && !selectOptionWithTitle(this->modelSelect, DEFAULT_PLAYER_MODEL)) {
     const Array *options = (Array *) this->modelSelect->options;
     if (options->count) {
       Option *first = (Option *) $(options, objectAtIndex, 0);

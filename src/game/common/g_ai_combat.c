@@ -485,7 +485,7 @@ static float G_Ai_ProjectileSpeed(const GameItem *weapon) {
       break;
   }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   const char *classname = weapon->def.classname;
   const char *name = classname + (Str_HasPrefix(classname, "weapon_") ? strlen("weapon_") : 0);
 
@@ -812,7 +812,7 @@ static float G_Ai_SplashRadius(const GameItem *weapon) {
     return 160.f;
   }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   const Cvar *damage = NULL, *radius = NULL;
 
   if (weapon == &gameItems[WEAPON_ROCKET_LAUNCHER]) {
@@ -933,7 +933,7 @@ static bool G_Ai_ClearToFire(const GameClient *cl, const GameEntity *enemy) {
     return false;
   }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   if (reach > 0.f && cl->weapon == &gameItems[WEAPON_BFG10K] &&
       G_Ai_IsTeammateNear(cl, eye, trace.end, g_balanceBfgRadius->value)) {
     return false;
@@ -1041,7 +1041,7 @@ bool G_Ai_CanShootButton(const GameClient *cl, const GameEntity *button) {
                                         CONTENTS_MASK_CLIP_PROJECTILE);
   const float impact = Vec3_Distance(eye, trace.end);
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   if ((cl->weapon == &gameItems[WEAPON_LIGHTNING] ||
        cl->weapon == &gameItems[WEAPON_QUAKE_THUNDERBOLT]) &&
       impact > g_balanceLightningLength->value) {

@@ -251,7 +251,7 @@ static void G_ClientFootsteps(GameClient *cl) {
   }
 }
 
-#if !defined(G_ACES)
+#if G_DEATHMATCH
 /**
  * @brief Advances the death camera, which is armed by `G_ClientDie` for deaths
  * that aren't a frag by another player's weapon. The camera drifts up and away
@@ -537,7 +537,7 @@ void G_ClientEndFrame(GameClient *cl) {
   G_ClientFootsteps(cl);
 
   // detach the view if we died an inglorious death
-#if !defined(G_ACES)
+#if G_DEATHMATCH
   G_ClientDeathCam(cl);
 #endif
 

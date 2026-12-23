@@ -337,7 +337,7 @@ static void Cg_NavInfo_f(void) {
  */
 void Cg_InitNav(void) {
 
-#if !defined(G_ACES)
+#if G_NAV
   cgi.AddCmd("navInfo", Cg_NavInfo_f, CMD_CGAME, "Prints the navigation node nearest the view, "
              "with its links");
 #endif

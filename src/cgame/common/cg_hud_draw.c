@@ -25,7 +25,7 @@ Cvar *cg_chatLines;
 Cvar *cg_chatTime;
 Cvar *cg_notifyLines;
 Cvar *cg_notifyTime;
-#if !defined(G_ACES)
+#if G_ARSENAL
 Cvar *cg_selectWeaponAlpha;
 Cvar *cg_selectWeaponDelay;
 Cvar *cg_selectWeaponFade;
@@ -64,7 +64,7 @@ void Cg_ParseCenterPrint(void) {
   cgameState.centerPrint.time = cgi.client->unclampedTime + 3000;
 }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
 /**
  * @brief Scrolls the weapon selection bar forward or backward by one weapon slot.
  */
@@ -89,7 +89,7 @@ static void Cg_SelectWeapon(const int8_t dir) {
     return;
   }
 
-#if defined(G_ACES) // an aircraft's guns are its own: there is no weapon to choose among
+#if !G_ARSENAL // a game without hand-held weapons has none to choose among
   return;
 #endif
 
@@ -180,7 +180,7 @@ bool Cg_AttemptSelectWeapon(const PlayerState *ps) {
       const char *classname = gameItemDefs[cgameWeapons[cgameHudState.weapon.bit].tag].classname;
       cgi.Cbuf(va("use %s\n", classname));
 
-#if !defined(G_ACES)
+#if G_ARSENAL
       cgameHudState.weapon.time = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
       cgameHudState.weapon.barTime = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
 #endif
@@ -214,7 +214,7 @@ void Cg_TrackWeapon(const PlayerState *ps) {
   cgameHudState.weapon.current = active;
 }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
 /**
  * @brief Advances the weapon selection state for the frame.
  * @param ps The player state.
@@ -321,7 +321,7 @@ static void Cg_MessageMode2_f(void) {
   Cg_MessageMode(true);
 }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
 /**
  * @brief Console command handler to select the previous weapon in the weapon bar.
  */
@@ -340,7 +340,7 @@ static void Cg_Weapon_Next_f(void) {
  * @brief Console command handler to switch back to the previously held weapon.
  */
 static void Cg_Weapon_Last_f(void) {
-#if defined(G_ACES) // nor one to switch back to
+#if !G_ARSENAL // nor one to switch back to
   return;
 #endif
 
@@ -364,7 +364,7 @@ static void Cg_Weapon_Last_f(void) {
  * @brief Registers HUD console commands and initializes HUD-related console variables.
  */
 void Cg_InitHud(void) {
-#if !defined(G_ACES)
+#if G_ARSENAL
   cgi.AddCmd("cg_weaponNext", Cg_Weapon_Next_f, CMD_CGAME,
          "Open the weapon bar to the next weapon. In chasecam, switches to next target.");
   cgi.AddCmd("cg_weaponPrevious", Cg_Weapon_Prev_f, CMD_CGAME,
@@ -379,7 +379,7 @@ void Cg_InitHud(void) {
   cg_notifyLines = cgi.AddCvar("cg_notifyLines", "3", CVAR_ARCHIVE, "How many console lines to show on the HUD, 0 disables");
   cg_notifyTime = cgi.AddCvar("cg_notifyTime", "3.0", CVAR_ARCHIVE, "How long, in seconds, console lines stay on the HUD");
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   cg_selectWeaponAlpha = cgi.AddCvar("cg_selectWeaponAlpha", "0.5", CVAR_ARCHIVE,
                      "The opacity of unselected weapons in the weapon bar.");
   cg_selectWeaponDelay = cgi.AddCvar("cg_selectWeaponDelay", "250", CVAR_ARCHIVE,

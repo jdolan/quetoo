@@ -273,7 +273,7 @@ void G_SetItemRespawn(GameEntity *ent, uint32_t delay) {
   gi.LinkEntity(ent);
 }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
 /**
  * @return The `CS_ITEM_TIMER_*` config string that times the given item, or 0 if none does.
  */
@@ -414,7 +414,7 @@ GameEntity *G_TossQuadDamage(GameClient *cl) {
   return quad;
 }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
 /**
  * @brief Handles pickup of the Invisibility, granting temporary invisibility.
  */
@@ -466,7 +466,7 @@ GameEntity *G_TossInvisibility(GameClient *cl) {
   return item;
 }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
 /**
  * @brief Handles pickup of the Invulnerability, granting temporary invulnerability.
  */
@@ -611,7 +611,7 @@ static bool G_PickupAmmo(GameClient *cl, GameEntity *ent) {
     return false;
   }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
   if (!(ent->spawnFlags & SF_ITEM_DROPPED)) {
     G_SetItemRespawn(ent, ent->item->def.tag >= AMMO_QUAKE2_SHELLS
                          ? 30000 : g_ammoRespawnTime->value * 1000);
@@ -652,7 +652,7 @@ static void G_UseGrenades(GameClient *cl, const GameItem *item) {
                             ? WEAPON_QUAKE2_HAND_GRENADE : WEAPON_HAND_GRENADE]);
 }
 
-#if !defined(G_ACES)
+#if G_ARSENAL
 /**
  * @brief When picking up the grenade launcher, give the hand grenades weapon as well.
  */
@@ -747,7 +747,7 @@ static void G_Quake2MegaHealthThink(GameEntity *ent) {
   G_SetItemRespawn(ent, 20000);
 }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
 /**
  * @brief Quake II health ignores the normal cap for stimpacks and megahealth.
  */
@@ -892,7 +892,7 @@ bool G_ResolveArmorPickup(const GameClient *cl, const GameItem *newArmor, const 
   return false;
 }
 
-#if !defined(G_ACES)
+#if G_PICKUPS
 /**
  * @brief Handles pickup of an armor item, merging with or replacing the client's existing armor.
  */
@@ -1679,7 +1679,7 @@ static void G_InitItem_Common(GameItem *it) {
 
   switch (it->def.type) {
     case ITEM_TYPE_ARMOR:
-#if !defined(G_ACES)
+#if G_PICKUPS
       it->Pickup = it->def.tag >= ARMOR_QUAKE2_SHARD ? G_PickupQuake2Armor : G_PickupArmor;
 #endif
       break;
@@ -1689,7 +1689,7 @@ static void G_InitItem_Common(GameItem *it) {
       it->Use = G_UseWeapon;
       it->Drop = G_DropWeapon;
 
-#if !defined(G_ACES)
+#if G_ARSENAL
       if (it->def.tag >= WEAPON_QUAKE2_BLASTER) {
         switch (it->def.tag) {
           case WEAPON_QUAKE2_BLASTER: it->Think = G_FireQuake2Blaster; it->Drop = NULL; break;
@@ -1769,13 +1769,13 @@ static void G_InitItem_Common(GameItem *it) {
       break;
 
     case ITEM_TYPE_HEALTH:
-#if !defined(G_ACES)
+#if G_PICKUPS
       it->Pickup = it->def.tag >= HEALTH_QUAKE2_SMALL ? G_PickupQuake2Health : G_PickupHealth;
 #endif
       break;
 
     case ITEM_TYPE_POWERUP:
-#if !defined(G_ACES)
+#if G_PICKUPS
       if (!Str_Compare(it->def.classname, "item_adrenaline") ||
           !Str_Compare(it->def.classname, "item_quake2_adrenaline")) {
         it->Pickup = G_PickupAdrenaline;

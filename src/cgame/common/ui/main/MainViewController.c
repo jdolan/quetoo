@@ -221,7 +221,7 @@ static void loadMenus(MainViewController *self) {
     .data = _GamesViewController()
   });
 
-#if !defined(G_ACES)
+#if G_DEATHMATCH
   $(self, primaryButton, "Play", &(const ButtonDelegate) {
     .didClick = didClickNavigateViewController,
     .self = self,
@@ -375,7 +375,7 @@ static void showViewController(MainViewController *self, ViewController *viewCon
   release(that);
 }
 
-#if !defined(G_ACES)
+#if G_DEATHMATCH
 /**
  * @fn ViewController *MainViewController::teamsViewController(MainViewController *self)
  * @memberof MainViewController
@@ -407,7 +407,7 @@ static void initialize(Class *clazz) {
   ((MainViewControllerInterface *) clazz->interface)->secondaryButton = secondaryButton;
   ((MainViewControllerInterface *) clazz->interface)->showTeams = showTeams;
   ((MainViewControllerInterface *) clazz->interface)->showViewController = showViewController;
-#if !defined(G_ACES)
+#if G_DEATHMATCH
   ((MainViewControllerInterface *) clazz->interface)->teamsViewController = teamsViewController;
 #endif
 }
