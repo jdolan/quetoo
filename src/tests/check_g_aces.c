@@ -3128,6 +3128,9 @@ static int64_t Test_LoadGround(const char *filename, void **buffer) {
 static void Test_FreeGround(void *buffer) {
 }
 
+static void Test_NoStats(GameClient *cl) {
+}
+
 /**
  * @brief A flight that ends at a field of the pilot's team scores 2, elsewhere on their ground 1, and on the
  * enemy's or in no man's land takes them prisoner; one of less than 2 minutes counts for nothing.
@@ -3331,6 +3334,60 @@ static GameClient *Test_Flier(int32_t n, GameTeam *team, const Vec3 origin, cons
 
   return cl;
 }
+
+/**
+ * @brief A pilot who finishes a flight leaves their aircraft, but not their team: they are on the scoreboard,
+ * with their score, their health and no death, until they choose their next aircraft. One who still flies can
+ * not, nor one who has finished already.
+ */
+START_TEST(finished_flight_keeps_its_pilot)
+  {
+    gi.ClientPrint = Test_ClientPrint;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.LinkEntity = Test_LinkEntity;
+    gamePrevious.WriteStats = Test_NoStats;
+    gameLevel.teams = false;
+
+    GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+    GameEntity *ent = cl->entity;
+
+    ent->health = 80;
+    ent->solid = SOLID_BOX;
+    ent->s.model1 = MODEL_CLIENT;
+    ent->takeDamage = true;
+    cl->persistent.score = 7;
+
+    // in the air
+    cl->ps.pmState.flags = 0;
+    G_FinishFlight(cl);
+    ck_assert_str_eq(clientPrinted, "Land and stop first\n");
+    ck_assert(!G_IsBetweenFlights(cl));
+    ck_assert(!ent->dead);
+
+    // on the ground, at rest
+    cl->ps.pmState.flags = PMF_ON_GROUND;
+    G_FinishFlight(cl);
+    ck_assert(G_IsBetweenFlights(cl));
+    ck_assert(!G_IsFlying(cl));
+    ck_assert(!cl->persistent.spectator);
+    ck_assert_ptr_eq(cl->persistent.team, &gameTeamList[TEAM_RED]);
+    ck_assert_int_eq(cl->persistent.score, 7);
+    ck_assert_int_eq(cl->persistent.deaths, 0);
+    ck_assert(cl->showScores);
+
+    // no aircraft is left to see, to strike or to shoot
+    ck_assert_int_eq(ent->s.model1, 0);
+    ck_assert_int_eq(ent->solid, SOLID_NOT);
+    ck_assert(!ent->takeDamage);
+
+    // their health tells the client game that they did not die
+    G_WriteStats_Aces(cl);
+    ck_assert_int_eq(cl->ps.stats[STAT_HEALTH], 80);
+
+    G_FinishFlight(cl);
+    ck_assert_str_eq(clientPrinted, "You are not flying\n");
+  }
+END_TEST
 
 /**
  * @brief An anti-aircraft gun stands as an artillery piece does, and is one: of its team, with its keys or
@@ -6031,6 +6088,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
   tcase_add_test(tcase, landing_scores_where_it_ends);
+  tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);

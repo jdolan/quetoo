@@ -609,16 +609,5 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   cl->corpse = wreck;
   cl->ps.entity = wreck->s.number;
 
-  ent->solid = SOLID_NOT;
-  ent->serverFlags |= SVF_NO_CLIENT;
-
-  ent->s.event = EV_NONE;
-  ent->s.effects = 0;
-  ent->s.trail = TRAIL_NONE;
-  ent->s.model1 = 0;
-  ent->s.model2 = 0;
-  ent->s.model3 = 0;
-  ent->s.model4 = 0;
-  ent->s.sound = 0;
-  ent->s.AIRCRAFT_MIXTURE = 0.f;
+  G_HidePilot(ent);
 }

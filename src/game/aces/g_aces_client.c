@@ -45,6 +45,32 @@ bool G_IsNoClipping(const GameClient *cl) {
 /**
  * @see g_aces.h
  */
+bool G_IsBetweenFlights(const GameClient *cl) {
+  return cl->entity && cl->entity->dead && cl->entity->health > 0 && !cl->persistent.spectator;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_HidePilot(GameEntity *ent) {
+
+  ent->solid = SOLID_NOT;
+  ent->serverFlags |= SVF_NO_CLIENT;
+
+  ent->s.event = EV_NONE;
+  ent->s.effects = 0;
+  ent->s.trail = TRAIL_NONE;
+  ent->s.model1 = 0;
+  ent->s.model2 = 0;
+  ent->s.model3 = 0;
+  ent->s.model4 = 0;
+  ent->s.sound = 0;
+  ent->s.AIRCRAFT_MIXTURE = 0.f;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
 
   gamePrevious.WriteScore(cl, s);
@@ -87,6 +113,12 @@ void G_WriteStats_Aces(GameClient *cl) {
   gamePrevious.WriteStats(cl);
 
   G_WriteAircraftStats(cl);
+
+  // a pilot between flights is as a dead one is to the common game, but keeps their health, which tells
+  // the client game that they did not die
+  if (G_IsBetweenFlights(cl)) {
+    cl->ps.stats[STAT_HEALTH] = cl->entity->health;
+  }
 }
 
 /**
@@ -455,10 +487,34 @@ bool G_ScoreLanding(GameClient *cl) {
 #define G_FINISH_FLIGHT_SPEED 2.f
 
 /**
+ * @brief Takes the pilot out of their aircraft, which goes with them, until they choose their next. They
+ * wait for it as a dead pilot does, of their team and on its scoreboard, but they have not died: they
+ * keep their health, no death is counted, and no wreck is left.
+ */
+static void G_LeaveAircraft(GameClient *cl) {
+
+  GameEntity *ent = cl->entity;
+
+  ent->dead = true;
+  ent->takeDamage = false;
+  ent->Die = NULL;
+  ent->Pain = NULL;
+  ent->velocity = Vec3_Zero();
+
+  G_HidePilot(ent);
+
+  cl->respawnTime = gameLevel.time;
+  cl->forceRespawnTime = 0;
+  cl->latchedButtons = 0;
+  cl->showScores = true;
+
+  gi.LinkEntity(ent);
+}
+
+/**
  * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
- * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
- * death, no frags and no score lost, and no wreck left, and scoring where they are (G_ScoreLanding). They leave their team as any spectator
- * does, and choose one again to fly. A bot that has landed runs it too.
+ * ends their flight, scoring where they are (G_ScoreLanding), and returns to the respawn menu to choose
+ * their next aircraft (G_LeaveAircraft). A bot that has landed runs it too.
  */
 void G_FinishFlight(GameClient *cl) {
 
@@ -466,7 +522,7 @@ void G_FinishFlight(GameClient *cl) {
     return;
   }
 
-  if (cl->persistent.spectator || cl->entity->dead) {
+  if (cl->entity->dead) {
     gi.ClientPrint(cl, PRINT_HIGH, "You are not flying\n");
     return;
   }
@@ -476,14 +532,11 @@ void G_FinishFlight(GameClient *cl) {
     return;
   }
 
-  const bool scored = G_ScoreLanding(cl);
-
-  // not voluntary, in the sense G_ClientRespawn means it: that clears the pilot's scores
-  G_ClientSpectate(cl, false);
-
-  if (!scored) {
+  if (!G_ScoreLanding(cl)) {
     gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
   }
+
+  G_LeaveAircraft(cl);
 }
 
 /**

@@ -3054,21 +3054,15 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
 
 /**
  * @brief A bot at rest on its field finishes its flight as a human pilot does, which clears its aircraft from the
- * runway, and joins again, its name and its score kept, to spawn at a field in a fresh aircraft, and fly.
+ * runway, and spawns again at a field in a fresh aircraft, and flies.
  */
 static void G_Ai_FinishFlight(GameClient *cl, GameAiPilot *p) {
 
-  const GameTeam *team = cl->persistent.team;
-
   G_FinishFlight(cl);
-  if (!cl->persistent.spectator) {
+  if (!G_IsBetweenFlights(cl)) {
     return;
   }
 
-  if (gameLevel.teams) {
-    G_AddClientToTeam(cl, (team ?: G_RequestedTeam(cl) ?: G_SmallestTeam())->name);
-  }
-  cl->persistent.spectator = false;
   G_ClientRespawn(cl, false);
 
   *p = (GameAiPilot) { 0 };
