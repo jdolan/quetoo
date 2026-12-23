@@ -406,6 +406,7 @@ ssize_t InfoString_Get(const char *s, const char *key, char *out, size_t outSize
 
 /**
  * @brief Iterates the key-value pairs in an info string.
+ * @return What follows the pair, or `NULL` if it is the last, whose `key` and `value` are set all the same.
  */
 const char *InfoString_Next(const char *s, char *key, char *value) {
 

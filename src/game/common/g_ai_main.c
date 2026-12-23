@@ -4177,8 +4177,9 @@ GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *use
   G_Ai_GetRosterInfo(cl, roster, info);
 
   if (userInfo) {
-    char key[MAX_INFO_STRING_KEY], value[MAX_INFO_STRING_VALUE];
-    for (const char *s = userInfo; (s = InfoString_Next(s, key, value)) != NULL;) {
+    char key[MAX_INFO_STRING_KEY] = "", value[MAX_INFO_STRING_VALUE] = "";
+    for (const char *s = userInfo; s && *s;) {
+      s = InfoString_Next(s, key, value);
       InfoString_Set(info, key, value);
     }
   }
