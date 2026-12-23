@@ -44,6 +44,12 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_FLIGHT_SIZE 4
 
 /**
+ * @brief The share of its health below which a pilot breaks off its work, patrol, hunt, escort or raid, and flies
+ * home to land. A pilot of half its health is the whole of it that Jay would have a pilot risk.
+ */
+#define G_AI_BREAK_OFF_HEALTH .5f
+
+/**
  * @brief What a bot keeps clear of, beneath it and ahead of it: the ground, and water, which wrecks its
  * aircraft as surely, and lies above the bed of the river or the lake that it fills.
  */
@@ -461,7 +467,7 @@ typedef struct {
   float evadeRange, evadeTurn;
 
   /**
-   * @brief How hurt an observer is when it gives up its work and goes home: its pilot's health, as a share
+   * @brief How hurt a pilot is when it gives up its work and goes home: its pilot's health, as a share
    * of the most, and its engine's and its airframe's and each control surface's condition.
    */
   float hurtHealth, hurtCondition;
@@ -623,7 +629,7 @@ static const GameAiDoctrine doctrine = {
   .sortieMillis = 1200000,
   .evadeRange = 1200.f,
   .evadeTurn = 45.f,
-  .hurtHealth = .6f,
+  .hurtHealth = G_AI_BREAK_OFF_HEALTH,
   .hurtCondition = .5f,
   .collisionRange = 900.f,
   .collisionHorizon = { 2.f, 1.f },
@@ -1059,8 +1065,8 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
       continue;
     }
 
-    // an observer flies alone, and leads no flight about its work
-    if (gamePilots[other->ps.client].leader || (G_Ai_IsObserver(other) && !G_Flight(other))) {
+    // an observer flies alone, and leads no flight about its work, nor does a pilot that has broken off for home
+    if (gamePilots[other->ps.client].leader || gamePilots[other->ps.client].retreat || (G_Ai_IsObserver(other) && !G_Flight(other))) {
       continue;
     }
 
@@ -1155,7 +1161,7 @@ static void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p) {
 
   if (p->leader) {
     const GameClient *leader = p->leader;
-    const bool kept = G_Ai_IsAirborne(leader) && !gamePilots[leader->ps.client].leader && G_OnSameTeam(cl, leader) &&
+    const bool kept = G_Ai_IsAirborne(leader) && !gamePilots[leader->ps.client].leader && !gamePilots[leader->ps.client].retreat && G_OnSameTeam(cl, leader) &&
       !G_Ai_IsObserver(leader) && (!G_Ai_IsHeavy(cl) || G_Ai_IsHeavy(leader)) &&
       Vec3_Distance(cl->entity->s.origin, leader->entity->s.origin) < doctrine.flightBreak;
 
@@ -2528,17 +2534,24 @@ static void G_Ai_StrikeRun(GameClient *cl, GameAiPilot *p, const PMoveAircraft *
 }
 
 /**
- * @return True if the bot is hurt enough to give up its work and go home: its pilot wounded, its aircraft
- * afire, or its engine, its airframe or a control surface shot up.
+ * @return True if the bot's pilot is badly wounded, or its engine, its airframe or a control surface badly shot up,
+ * and it should give up its work and go home, burning or not.
  */
-static bool G_Ai_Hurt(const GameClient *cl) {
+static bool G_Ai_Broken(const GameClient *cl) {
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
   const GameEntity *ent = cl->entity;
 
-  return s->fire || ent->health < doctrine.hurtHealth * ent->maxHealth || s->engine < doctrine.hurtCondition ||
+  return ent->health < doctrine.hurtHealth * ent->maxHealth || s->engine < doctrine.hurtCondition ||
     s->airframe < doctrine.hurtCondition || s->elevator < doctrine.hurtCondition ||
     s->ailerons < doctrine.hurtCondition || s->rudder < doctrine.hurtCondition;
+}
+
+/**
+ * @return True if the bot is hurt enough to give up its work and go home: it is broken, or its aircraft afire.
+ */
+static bool G_Ai_Hurt(const GameClient *cl) {
+  return gameAircraft[cl->ps.client].fire || G_Ai_Broken(cl);
 }
 
 /**
@@ -2764,6 +2777,87 @@ static bool G_Ai_Observe(const GameClient *cl, GameAiPilot *p, const PMoveAircra
 
   const bool climbing = origin.z < altitude - doctrine.cruiseBand;
   p->throttle = threat || climbing ? doctrine.climbThrottle : G_Ai_CruiseThrottle(cl, p, a, doctrine.cruiseThrottle, true);
+
+  return true;
+}
+
+/**
+ * @brief Flies a pilot that has broken off home: its pilot is badly wounded, or its aircraft badly damaged, and it
+ * gives up its patrol, its hunt, its escort or its raid, and does not seek a fight on the way. It turns for where
+ * its flight began, and circles over it. It may still defend itself: an enemy that it is on the tail of, and lined
+ * up on within range, it fires on as it passes. A burning aircraft is not its concern: that dives to put out the fire.
+ * @return True if the pilot has broken off, and has its direction and throttle.
+ */
+static bool G_Ai_BreakOff(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground, float cruise) {
+
+  if (!p->retreat) {
+    if (!G_Ai_Broken(cl)) {
+      return false;
+    }
+
+    p->retreat = true;
+    p->leader = NULL;
+    p->formation = (PMoveFormation) { 0 };
+    p->defend = 0;
+    p->bomb = false;
+    G_Ai_EndStrike(cl, p);
+    G_Ai_Profile_Event(cl->ps.client, "BREAKOFF", "event=begin health=%d", (int32_t) cl->entity->health);
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 velocity = cl->ps.pmState.velocity;
+  const Vec3 forward = G_Ai_Forward(cl);
+  const Vec3 track = Vec3_Normalize(MakeVec3(velocity.x, velocity.y, 0.f));
+
+  Vec3 course = MakeVec3(p->origin.x - origin.x, p->origin.y - origin.y, 0.f);
+  const float range = Vec3_Length(course);
+  course = range > 1.f ? Vec3_Scale(course, 1.f / range) : track;
+
+  if (range < doctrine.homeRange) {
+    course = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(Vec3_Up(), course), (range - .7f * doctrine.homeRange) / doctrine.homeRange, course));
+  }
+
+  float altitude = cruise;
+  float turn = doctrine.patrolTurn;
+
+  // pursued, it turns away from its pursuer toward home, and keeps low, as an observer does
+  const GameClient *threat = G_Ai_Threat(cl);
+  if (threat) {
+    const Vec3 away = Vec3_Normalize(MakeVec3(origin.x - threat->entity->s.origin.x, origin.y - threat->entity->s.origin.y, 0.f));
+    const Vec3 home = range > 1.f ? Vec3_Normalize(MakeVec3(p->origin.x - origin.x, p->origin.y - origin.y, 0.f)) : away;
+
+    course = Vec3_Add(away, home);
+    course = Vec3_Length(course) > .1f ? Vec3_Normalize(course) : away;
+
+    altitude = Maxf(ground + doctrine.deck, origin.z - doctrine.deck);
+    turn = doctrine.evadeTurn;
+  }
+
+  if (Vec3_Length(track) > 0.f) {
+    course = Pm_LimitTurn(track, course, turn);
+  }
+
+  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, doctrine.climbThrottle, gameAircraft[cl->ps.client].power);
+
+  p->direction = G_Ai_Climb(cl, p, course, altitude, climbSpeed, rate);
+
+  const Vec3 avoid = G_Ai_Avoid(cl);
+  if (Vec3_Length(avoid) > 0.f) {
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
+  }
+
+  const bool climbing = origin.z < altitude - doctrine.cruiseBand;
+  p->throttle = threat || climbing ? doctrine.climbThrottle : G_Ai_CruiseThrottle(cl, p, a, doctrine.cruiseThrottle, true);
+
+  // and it defends itself, firing on an enemy that its nose happens to bear on
+  p->fire = false;
+  if (p->target) {
+    const float distance = Vec3_Distance(origin, p->target->s.origin);
+    const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
+    p->fire = distance < doctrine.fireRange && Vec3_Dot(forward, toward) > cosf(atanf(4.f / Maxf(distance, 1.f))) &&
+      !G_Ai_FriendInLine(cl, forward, distance);
+  }
 
   return true;
 }
@@ -3062,6 +3156,11 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->direction = G_Ai_Climb(cl, p, MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f), cruise, climbSpeed, rate);
     p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
     p->throttle = climbing ? doctrine.climbThrottle : .9f;
+    return;
+  }
+
+  // a pilot that is badly hurt gives up its work, and goes home, whatever its objective
+  if (!G_Ai_IsObserver(cl) && G_Ai_BreakOff(cl, p, a, ground, cruise)) {
     return;
   }
 

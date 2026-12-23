@@ -344,6 +344,12 @@ typedef struct {
   const GameClient *evading;
 
   /**
+   * @brief Whether the bot has broken off its work, its pilot badly wounded or its aircraft badly damaged, and
+   * flies home to its field, where it circles; it stays so until it is shot down.
+   */
+  bool retreat;
+
+  /**
    * @brief The heading of the bot's take-off from a field, its runway: the way it was set down, turned
    * into the wind, which it rolls along, and then the way that its nose pointed as it lifted off, which it
    * rolls along should it bounce back onto its wheels; zero once it has climbed out, or if it took off in
