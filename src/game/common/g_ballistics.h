@@ -34,6 +34,20 @@
 #define QUAKE2_BFG_LASER_RADIUS 256.f
 
 #if defined(__G_LOCAL_H__)
+#if G_WEAPONS
+extern Cvar *g_balanceBfgDamage;
+extern Cvar *g_balanceBfgRadius;
+extern Cvar *g_balanceLightningLength;
+extern Cvar *g_balanceGrenadeLauncherDamage;
+extern Cvar *g_balanceGrenadeLauncherRadius;
+extern Cvar *g_balanceQuakeGrenadeLauncherDamage;
+extern Cvar *g_balanceQuakeGrenadeLauncherRadius;
+extern Cvar *g_balanceQuakeRocketLauncherDamage;
+extern Cvar *g_balanceQuakeRocketLauncherRadius;
+extern Cvar *g_balanceRocketLauncherDamage;
+extern Cvar *g_balanceRocketLauncherRadius;
+void G_InitBallistics(void);
+#endif
 void G_BlasterProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir, int32_t speed, int32_t damage, int32_t knockback, uint32_t mod);
 void G_BulletProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir, int32_t damage, int32_t knockback, int32_t hspread, int32_t vspread, int32_t mod);
 void G_NailProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir, int32_t speed, int32_t damage, int32_t knockback, uint32_t mod);
