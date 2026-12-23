@@ -3823,11 +3823,19 @@ START_TEST(engine_mixture_is_sent)
       PMoveCmd cmd = { .msec = 10 };
       Pm_EncodeControls(&(const PMoveControls) { .throttle = 1.f, .mixture = levers[i], .radiator = 1.f }, &cmd);
 
+      // the pilot looks up and to the left, which the aircraft carries beside its mixture
+      cmd.muzzle = Pm_LookPoint(MakeVec3(1.f, 1.f, 1.f));
+
       G_ClientDidMove_Aces(cl, &cmd);
       ck_assert(s->power > 0.f);
 
       const float excess = Pm_MixtureExcess(a, &s->controls, ent->s.origin.z);
       ck_assert_float_eq_tol(ent->s.AIRCRAFT_MIXTURE, roundf(excess * 20.f) / 20.f, .0001f);
+
+      const Vec3 look = Pm_Look(cl->angles, cmd.muzzle);
+      ck_assert_float_gt(look.x, 20.f);
+      ck_assert_float_eq_tol(ent->s.AIRCRAFT_LOOK.x, look.x, PM_LOOK_STEP);
+      ck_assert_float_eq_tol(ent->s.AIRCRAFT_LOOK.y, look.y, PM_LOOK_STEP);
     }
 
     ck_assert_float_lt(ent->s.AIRCRAFT_MIXTURE, -.5f);
