@@ -529,6 +529,12 @@ static void fly(Button *button) {
     cgi.SetCvarString("aircraft", livery);
     cgi.SetCvarString("spawn", aerodromes[0]->name);
 
+    // an aerodrome is chosen with its team, without which the respawn menu asks for it again
+    const Option *teamOption = $(this->team, selectedOption);
+    if (teamOption) {
+      cgi.SetCvarString("team", teamOption->title->text);
+    }
+
     // the flights are the only AI, and the game is the player's: practice, which can be paused
     cgi.SetCvarString("sv_minClients", "0");
     cgi.SetCvarInteger("sv_practice", 1);
