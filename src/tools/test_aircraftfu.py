@@ -622,12 +622,17 @@ class SeatTest(unittest.TestCase):
         verts, texcoords, faces = figure.mesh(legs, torso)
         self.assertEqual(set(faces), set(figure.materials))
         self.assertTrue(all(0 <= i < len(verts) for tris in faces.values() for tri in tris for i, _ in tri))
-    # in metres from the seat: he sits with his eyes some 0.8 m above it, and stands taller
+    # in metres from the seat: he sits with his eyes some 0.8 m above it; standing, his soles are on a
+    # floor 0.5 m below it, and he is the figure's own height, 1.6 m in his boots and helmet
     seated = max(v[2] for v in figure.mesh("LEGS_IDLECR", "TORSO_STAND1")[0])
-    standing = max(v[2] for v in figure.mesh("LEGS_IDLE", "TORSO_STAND2")[0])
+    heights = [v[2] for v in figure.mesh("LEGS_IDLE", "TORSO_STAND2")[0]]
+    floor, standing = min(heights), max(heights)
     self.assertGreater(seated, 0.7)
     self.assertLess(seated, 1.1)
-    self.assertGreater(standing, seated + 0.3)
+    self.assertAlmostEqual(floor, -0.5, delta=0.05)
+    self.assertGreater(standing - floor, 1.5)
+    self.assertLess(standing - floor, 1.7)
+    self.assertGreater(standing, seated + 0.15)
 
   def test_real_seats(self):
     roster = real_roster(self)
