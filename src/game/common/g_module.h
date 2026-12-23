@@ -393,6 +393,16 @@ typedef void (*GameAiPrepareCommandHook)(GameClient *cl, PMoveCmd *cmd);
 extern GameAiPrepareCommandHook G_Ai_PrepareCommand;
 
 /**
+ * @return The client slots that the AI players who top up the level's population leave free, for
+ * bots that the module adds itself. The default reserves none.
+ * @details Replaceable. A module whose bots join at moments of its own, as the crews of aces'
+ * flights do as they take off, answers how many slots they need.
+ */
+typedef int32_t (*GameAiReservedClientsHook)(void);
+
+extern GameAiReservedClientsHook G_Ai_ReservedClients;
+
+/**
  * @}
  * @defgroup hooks-rules Rules
  * @brief The rules a module enforces, once per frame or once per level. Tails in

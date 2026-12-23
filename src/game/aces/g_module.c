@@ -142,6 +142,7 @@ void G_Module_Init(void) {
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
     G_Ai_RosterFlies = G_Ai_RosterFlies_Aces;
+    G_Ai_ReservedClients = G_Flight_ReservedClients;
 
     G_InitInventory = G_InitInventory_Aces;
 

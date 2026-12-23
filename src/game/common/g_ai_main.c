@@ -4278,12 +4278,14 @@ static void G_Ai_CountClients(int32_t *humanClients, int32_t *aiClients) {
   });
 }
 
-#if defined(G_ACES)
 /**
- * @see g_aces.h
+ * @brief The `G_Ai_ReservedClients` default: no slot is reserved.
  */
-int32_t G_Flight_ReservedClients(void);
-#endif
+static int32_t G_Ai_ReservedClients_Common(void) {
+  return 0;
+}
+
+GameAiReservedClientsHook G_Ai_ReservedClients = G_Ai_ReservedClients_Common;
 
 /**
  * @brief The number of playing clients the level wants: its humans and the AI players it
@@ -4294,10 +4296,8 @@ static int32_t G_Ai_DesiredClients(int32_t humanClients) {
   const int32_t minClients = gameLevel.practice ? 0 : Maxi(0, gameLevel.minClients);
   int32_t maxClients = Maxi(0, sv_maxClients->integer);
 
-#if defined(G_ACES)
-  // the crews of a flight about to take off need free slots, which the top-up leaves
-  maxClients = Maxi(humanClients, maxClients - G_Flight_ReservedClients());
-#endif
+  // the slots that the module reserves for bots of its own, which the top-up leaves free
+  maxClients = Maxi(humanClients, maxClients - G_Ai_ReservedClients());
 
   const int32_t namedClients = humanClients + G_Ai_LevelRosterCount();
 
