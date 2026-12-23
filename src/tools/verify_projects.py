@@ -40,7 +40,7 @@ MSVS_ONLY = {
   "serialization.cpp",
 }
 
-MODULES = ("default", "ctf", "lithium", "race")
+MODULES = ("default", "ctf", "lithium", "race", "aces")
 
 # The MSVS project is named for the module except for default, which predates
 # the others and is simply "game" / "cgame".
@@ -82,11 +82,14 @@ class Msvs:
     out = set()
     for text in (self.project, self.props):
       for group in re.finditer(r'<ItemGroup([^>]*)>(.*?)</ItemGroup>', text, re.S):
-        condition = re.search(r"Condition=\"'\$\((\w+)\)'=='true'\"", group.group(1))
-        if condition and condition.group(1) not in self.enabled:
+        condition = re.search(r"Condition=\"'\$\((\w+)\)'(==|!=)'true'\"", group.group(1))
+        if condition and (condition.group(1) in self.enabled) != (condition.group(2) == "=="):
           continue
         for include in re.findall(rf'<{tag} Include="([^"]+)"', group.group(2)):
           out.add(include.replace("\\", "/").removeprefix("../"))
+    # a module that leaves a file of the property sheet out of its build removes it in its project
+    for remove in re.findall(rf'<{tag} Remove="([^"]+)"', self.project):
+      out.discard(remove.replace("\\", "/").removeprefix("../"))
     return out
 
   def sources(self) -> set:
