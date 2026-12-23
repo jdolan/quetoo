@@ -49,7 +49,7 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
- * @brief The HUD that `cg_hud` names by default, an aviator's, `ui/hud/aces`.
+ * @brief The HUD that `cg_hud` stands for when it is "default": an aviator's, `ui/hud/aces`.
  */
 #define DEFAULT_HUD "aces"
 

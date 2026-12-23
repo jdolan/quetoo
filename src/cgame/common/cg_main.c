@@ -250,7 +250,7 @@ static void Cg_Init(void) {
   cg_fovInterpolate = cgi.AddCvar("cg_fovInterpolate", "1", CVAR_ARCHIVE, "The time, in tenths of a second, in which the view eases most of the way to a new field of view, or 0 to change at once.");
   cg_zoomSpeed = cgi.AddCvar("cg_zoomSpeed", "1.5", CVAR_ARCHIVE, "How fast holding +zoomIn or +zoomOut zooms, in doublings of the magnification a second.");
   cg_hitSound = cgi.AddCvar("cg_hitSound", "1", CVAR_ARCHIVE, "Play a hit sound when damaging an enemy.");
-  cg_hud = cgi.AddCvar("cg_hud", DEFAULT_HUD, CVAR_ARCHIVE, "The HUD variant: the ui/hud/<name> directory its layout and style are read from (Default is " DEFAULT_HUD ")");
+  cg_hud = cgi.AddCvar("cg_hud", "default", CVAR_ARCHIVE, "The HUD variant: the ui/hud/<name> directory its layout and style are read from (Default is default)");
   cg_predict = cgi.AddCvar("cg_predict", "1", 0, "Use client side movement prediction");
   cg_quickJoinMaxPing = cgi.AddCvar("cg_quickJoinMaxPing", "200", CVAR_ARCHIVE, "Maximum ping allowed for quick join");
   cg_quickJoinMinClients = cgi.AddCvar("cg_quickJoinMinClients", "1", CVAR_ARCHIVE, "Minimum clients allowed for quick join");

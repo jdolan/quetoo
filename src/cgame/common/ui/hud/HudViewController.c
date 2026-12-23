@@ -32,15 +32,16 @@
 
 #define _Class _HudViewController
 
-#define HUD_DEFAULT "default"
+#define HUD_FALLBACK "default"
 
 HudViewController *cgameHudViewController;
 
 /**
- * @return The name of the HUD variant to load, the one `cg_hud` names.
+ * @return The name of the HUD variant to load: the one `cg_hud` names, or the module's own,
+ * `DEFAULT_HUD`, where `cg_hud` is "default". A config that another game wrote says "default" too.
  */
 static const char *hudName(void) {
-  return cg_hud->string;
+  return Str_Compare(cg_hud->string, "default") ? cg_hud->string : DEFAULT_HUD;
 }
 
 AtlasImage *Cg_HudImage(const char *name) {
@@ -220,7 +221,7 @@ static const char *hudResource(const char *hud, const char *file) {
     return name;
   }
 
-  return va("ui/hud/%s/%s", HUD_DEFAULT, file);
+  return va("ui/hud/%s/%s", HUD_FALLBACK, file);
 }
 
 /**
@@ -229,7 +230,7 @@ static const char *hudResource(const char *hud, const char *file) {
  */
 static void checkHud(const char *hud) {
 
-  if (!Str_Compare(hud, HUD_DEFAULT)) {
+  if (!Str_Compare(hud, HUD_FALLBACK)) {
     return;
   }
 
@@ -244,7 +245,7 @@ static void checkHud(const char *hud) {
     }
   }
 
-  Cg_Warn("No ui/hud/%s, using the %s HUD\n", hud, HUD_DEFAULT);
+  Cg_Warn("No ui/hud/%s, using the %s HUD\n", hud, HUD_FALLBACK);
 }
 
 /**
@@ -354,9 +355,9 @@ static void reload(HudViewController *self) {
   $(self->viewController.view, addSubview, (View *) self->intermission);
 
   View *hud = loadHud(name);
-  if (hud == NULL && Str_Compare(name, HUD_DEFAULT)) {
-    Cg_Warn("Falling back to the %s HUD\n", HUD_DEFAULT);
-    hud = loadHud(HUD_DEFAULT);
+  if (hud == NULL && Str_Compare(name, HUD_FALLBACK)) {
+    Cg_Warn("Falling back to the %s HUD\n", HUD_FALLBACK);
+    hud = loadHud(HUD_FALLBACK);
   }
 
   if (hud == NULL) {

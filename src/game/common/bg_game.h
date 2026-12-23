@@ -32,8 +32,9 @@
  */
 
 /**
- * @brief The HUD that `cg_hud` names by default: the `ui/hud/<name>` directory that its layout and
- * style are read from.
+ * @brief The HUD that `cg_hud` stands for when it is "default": the `ui/hud/<name>` directory that
+ * its layout and style are read from. The cvar holds "default", and not this name, because a config
+ * can come from another game.
  */
 #ifndef DEFAULT_HUD
 #define DEFAULT_HUD "default"
