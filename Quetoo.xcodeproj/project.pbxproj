@@ -2076,6 +2076,7 @@
 		ACE7E5000000000000000054 /* Objectively.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601BA2FE60508005C680C /* Objectively.framework */; };
 		ACE7E5000000000000000055 /* libcommon.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDE31C5E3E1100A21A51 /* libcommon.a */; };
 		ACE7E5000000000000000056 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
+		ACE7E5000000000000000F01 /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
 		ACE7E5000000000000000065 /* check_installer.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000064 /* check_installer.c */; };
 		ACE7E5000000000000000066 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
 		ACE7E5000000000000000067 /* libminizip.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE12D8111C5C5EF000CD0B13 /* libminizip.a */; };
@@ -2646,6 +2647,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = CE80FDB41C5E3D4E00A21A51;
 			remoteInfo = shared;
+		};
+		ACE7E5000000000000000F02 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CE12D4A11C5C579D00CD0B13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CE80FE0E1C5E421900A21A51;
+			remoteInfo = collision;
 		};
 		ACE7E500000000000000005B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -5096,6 +5104,7 @@
 				ACE7E5000000000000000052 /* libminizip.a in Frameworks */,
 				ACE7E5000000000000000053 /* SDL3.framework in Frameworks */,
 				ACE7E5000000000000000054 /* Objectively.framework in Frameworks */,
+				ACE7E5000000000000000F01 /* libcollision.a in Frameworks */,
 				ACE7E5000000000000000055 /* libcommon.a in Frameworks */,
 				ACE7E5000000000000000056 /* libshared.a in Frameworks */,
 			);
@@ -8681,6 +8690,7 @@
 			dependencies = (
 				ACE7E5000000000000000058 /* PBXTargetDependency */,
 				ACE7E500000000000000005A /* PBXTargetDependency */,
+				ACE7E5000000000000000F03 /* PBXTargetDependency */,
 			);
 			name = check_aces_placement;
 			productName = check_aces_placement;
@@ -11143,6 +11153,11 @@
 			isa = PBXTargetDependency;
 			target = ACE7E50000000000000000D7 /* check_g_aces */;
 			targetProxy = ACE7E50000000000000000FD /* PBXContainerItemProxy */;
+		};
+		ACE7E5000000000000000F03 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CE80FE0E1C5E421900A21A51 /* collision */;
+			targetProxy = ACE7E5000000000000000F02 /* PBXContainerItemProxy */;
 		};
 		ACE7E5000000000000000137 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
