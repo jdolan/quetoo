@@ -2425,11 +2425,36 @@ static int32_t G_Ai_Place(const GameClient *cl, const GameClient *leader) {
 }
 
 /**
+ * @brief Keeps a bot out of a dive that it can not pull out of above the ground, and eases it out of one
+ * as it nears its never-exceed speed, where its controls would flutter and tear. The direction is brought
+ * up to the steepest dive left to it, or to the floor if that is higher; `level` is the way it goes if the
+ * direction has no heading of its own.
+ * @return The most throttle that it flies at, which closes as it nears that speed.
+ */
+static float G_Ai_LimitDive(const PMoveAircraft *a, const Vec3 velocity, float height, float floor, const Vec3 level,
+                            Vec3 *direction) {
+
+  const float dive = height < doctrine.diveHeight ? doctrine.diveLimit : doctrine.steepDive;
+  const float overspeed = Clampf01((Vec3_Length(velocity) / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
+
+  const float lowest = Maxf(floor, -dive * (1.f - overspeed));
+  if (direction->z < lowest) {
+    Vec3 across = MakeVec3(direction->x, direction->y, 0.f);
+    if (Vec3_Length(across) < .01f) {
+      across = level;
+    }
+    *direction = Vec3_Fmaf(Vec3_Scale(Vec3_Normalize(across), sqrtf(1.f - lowest * lowest)), lowest, Vec3_Up());
+  }
+
+  return 1.f - overspeed;
+}
+
+/**
  * @brief Flies the bot at its station off its leader, as the formation law bids: the slot is back and
  * to the side of the leader, by its place in the flight, in an echelon or a line abreast as it likes.
  */
 static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameClient *leader,
-                           int32_t place) {
+                           int32_t place, float height) {
 
   const Vec3 velocity = leader->ps.pmState.velocity;
   const Vec3 nose = Vec3_Length(velocity) > 5.f ? velocity : G_Ai_Forward(leader);
@@ -2455,6 +2480,20 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
 
   Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_WindAt(cl->entity->s.origin), G_Ai_Avoid(cl), doctrine.decisionMillis / 1000.f,
                      &p->formation, &p->direction, &p->throttle);
+
+  // a slot far below is come down to no steeper, and no faster, than an enemy is
+  const Vec3 own = cl->ps.pmState.velocity;
+  const float most = G_Ai_LimitDive(a, own, height, -1.f, forward, &p->direction);
+  p->throttle = Minf(p->throttle, most);
+
+  // nor does it turn hard near that speed: banked over, its nose falls, and it gathers speed whatever it
+  // is asked for
+  if (most < 1.f) {
+    const Vec3 track = Vec3_Normalize(MakeVec3(own.x, own.y, 0.f));
+    const Vec3 across = MakeVec3(p->direction.x, p->direction.y, 0.f);
+    const Vec3 turned = Pm_LimitTurn(track, Vec3_Normalize(across), doctrine.climbingTurn + most * 45.f);
+    p->direction = Vec3_Fmaf(Vec3_Scale(turned, Vec3_Length(across)), p->direction.z, Vec3_Up());
+  }
 }
 
 /**
@@ -3680,21 +3719,9 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       floor = height < deck ? 0.f : Clampf((ground + deck - origin.z) / Maxf(distance, 1.f), -1.f, 0.f);
     }
 
-    // and whatever it follows, or keeps clear of, it keeps out of a dive that it can not pull out of above
-    // the ground, and eases out of one, its throttle closing, as it nears its never-exceed speed, where
-    // its controls would flutter and tear
-    const float dive = height < doctrine.diveHeight ? doctrine.diveLimit : doctrine.steepDive;
-    const float overspeed = Clampf01((Vec3_Length(velocity) / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
-
-    const float lowest = Maxf(floor, -dive * (1.f - overspeed));
-    if (p->direction.z < lowest) {
-      Vec3 across = MakeVec3(p->direction.x, p->direction.y, 0.f);
-      if (Vec3_Length(across) < .01f) {
-        across = level;
-      }
-      p->direction = Vec3_Fmaf(Vec3_Scale(Vec3_Normalize(across), sqrtf(1.f - lowest * lowest)), lowest, Vec3_Up());
-    }
-    p->throttle = sinking ? Minf(1.f - overspeed, doctrine.strafeThrottle) : 1.f - overspeed;
+    // and whatever it follows, or keeps clear of, it keeps its dive within what it and its aircraft stand
+    const float most = G_Ai_LimitDive(a, velocity, height, floor, level, &p->direction);
+    p->throttle = sinking ? Minf(most, doctrine.strafeThrottle) : most;
 
     // a wingman arrives a little behind its leader, and each after the one before, and so is not on its
     // tail as it breaks
@@ -3710,7 +3737,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   if (p->leader) {
-    G_Ai_Formation(cl, p, a, p->leader, G_Ai_Place(cl, p->leader));
+    G_Ai_Formation(cl, p, a, p->leader, G_Ai_Place(cl, p->leader), height);
     G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
     return;
   }
@@ -3740,7 +3767,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     // near the one it escorts, it keeps a station off it, outside the places of that one's own wingmen
     if (Vec3_Distance(origin, escortee->entity->s.origin) < doctrine.joinRange) {
       const GameClient *others[G_AI_FLIGHT_SIZE];
-      G_Ai_Formation(cl, p, a, escortee, G_Ai_Wingmen(escortee, others) + 1);
+      G_Ai_Formation(cl, p, a, escortee, G_Ai_Wingmen(escortee, others) + 1, height);
       G_Ai_CruiseThrottle(cl, p, a, p->throttle, false);
       return;
     }
