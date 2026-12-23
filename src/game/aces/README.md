@@ -300,9 +300,10 @@ the real day does. A change takes effect at once.
 | `g_moon` | `moon` | The moon's phase: `new`, `first` (its first quarter), `full` or `last` (its last quarter), or its age in days since the new moon, up to 29.5; unset, the phase on the season's day, by the lunar calendar of 1918 |
 | | `latitude` | The latitude, in degrees north, `50` unless it is set |
 
-The season dresses the level, too, as each client loads it: its ground, its trees, its roofs and its
-grass are the season's, where the map has textures for it, which are named for it, `<texture>_<season>`
-beside summer's `<texture>`. The ground lies under snow in winter; the broadleaves turn in autumn,
+The season dresses the level, too, as each client loads it: its ground, its water, its trees, its roofs
+and its grass are the season's, where the map has textures for it, which are named for it, `<texture>-<season>`
+beside summer's `<texture>`. The ground lies under snow in winter, and the rivers and lakes under ice and
+snow, which the game still takes for water; they run browner in autumn; the broadleaves turn in autumn,
 stand bare in winter, and come out fresh in spring, some in blossom; the conifers and the roofs are
 dusted with snow in winter; and the grass dries to straw in autumn, grows fresh in spring, and grows
 none under winter's snow. A change of season takes the sun's path at once, but the level's look from
