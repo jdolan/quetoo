@@ -258,6 +258,14 @@ typedef struct {
   uint32_t damageReportTime;
 
   /**
+   * @brief The wakes that each propeller last closed, the newest first, and its running: a wake with no time,
+   * `t1` of 0, is none; the newest of a propeller that has begun to run but not yet closed one is a point, at
+   * the hub, from which its first runs. They are told again with the next, so that a message lost, or a client
+   * that arrives, costs a second at most.
+   */
+  PMoveWake wakes[MAX_AIRCRAFT_PROPELLERS][2];
+
+  /**
    * @brief The velocity it struck the ground or the world at, in the move that crashed it, which its
    * wreck's crash is thrown by.
    */
@@ -1719,6 +1727,18 @@ bool G_DefaultSun_Aces(WeatherSun *sun);
  * is taken off again, and the spot is not sent, as an unmarked one is not.
  */
 void G_FrameDidEnd_Aces(void);
+
+/**
+ * @brief Closes the wakes that each running propeller has left in the last second, tells the clients of them, and
+ * gives the moves that follow the air that they leave: the wakes, and what each propeller has left since it last
+ * closed one.
+ */
+void G_RunWakes(void);
+
+/**
+ * @brief Forgets every wake, as a level begins.
+ */
+void G_ClearWakes(void);
 
 /**
  * @brief Follows each pass of two aircraft within a few hundred metres of each other, for the bot

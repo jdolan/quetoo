@@ -573,6 +573,11 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
  */
 static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
 
+  if (cmd == SV_CMD_WAKES) {
+    Cg_ParseWakes();
+    return true;
+  }
+
   if (cmd == SV_CMD_DEBRIEF) {
     Cg_ParseDebrief();
     return true;
@@ -698,6 +703,10 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
 static void Cg_MoveCommandWillRun_Aces(PMove *pm, const ClientCmd *cmd) {
 
   Pm_SetWindTime(cgi.client->time);
+  Cg_UpdateWakes();
+
+  // our own aircraft never feels its own wake
+  Pm_SetWindOwner(cgi.client->frame.valid ? cgi.client->frame.ps.client : -1);
 
   previous.MoveCommandWillRun(pm, cmd);
 }
@@ -708,6 +717,8 @@ static void Cg_MoveCommandWillRun_Aces(PMove *pm, const ClientCmd *cmd) {
 static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
 
   previous.MoveCommandDidRun(pm, cmd);
+
+  Pm_SetWindOwner(-1);
 
   Cg_PredictCrash(pm);
 }
@@ -851,6 +862,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   }
 
   Cg_ClearBullets();
+  Cg_ClearWakes();
   Cg_ClearDebris();
   Cg_LoadDebris();
   Cg_ClearEntities();

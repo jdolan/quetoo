@@ -725,6 +725,117 @@ START_TEST(check_Aces_WakeFelt) {
   }
 } END_TEST
 
+
+/**
+ * @brief The wakes of a leader that flies east at the speed, as the game lays them and as a client reads them: the
+ * same segments, each closed a second apart and rounded as they go over the wire, and each its own head, which the
+ * game takes from the leader's hub as it is, and the client from where it is drawn: a frame behind, and read at its
+ * time.
+ */
+static int32_t Test_LeaderAir(PMoveWake *wakes, const Vec3 origin, float speed, uint32_t start, uint32_t now, bool client) {
+
+  int32_t count = 0;
+  PMoveWake last = { 0 };
+
+  for (uint32_t t = start + PM_WAKE_INTERVAL; t <= now; t += PM_WAKE_INTERVAL) {
+
+    PMoveWake w = {
+      .start = Vec3_Fmaf(origin, speed * (t - PM_WAKE_INTERVAL - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
+      .t0 = t - PM_WAKE_INTERVAL, .t1 = t,
+      .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = 3, .propeller = 0,
+    };
+
+    w.end = Vec3_Fmaf(origin, speed * (t - start) * .001f, MakeVec3(1.f, 0.f, 0.f));
+
+    const PMoveWakeCode code = Pm_EncodeWake(&w);
+    Pm_DecodeWake(&w, &code);
+
+    last = w;
+    if (t + PM_WAKE_LIFE > now) {
+      wakes[count++] = w;
+    }
+  }
+
+  // a client has it a frame later, from where the leader is drawn then
+  const uint32_t drawn = client ? now - 25 : now;
+  const Vec3 hub = Vec3_Fmaf(origin, speed * (drawn - start) * .001f, MakeVec3(1.f, 0.f, 0.f));
+
+  wakes[count++] = Pm_WakeHead(&last, hub, MakeVec3(1.f, 0.f, 0.f), drawn);
+  return count;
+}
+
+/**
+ * @brief The client's move through the wakes, which it reads from what the server told it and from where the
+ * leader is drawn, agrees with the server's, which reads them as it laid them: flown the same, the aircraft ends
+ * within a metre of where the server has it, in six seconds in a leader's wake.
+ */
+START_TEST(check_Aces_WakeAgree) {
+
+  Pm_SetWind(NULL);
+
+  const int32_t index = Pm_AircraftIndex("sopwith-camel");
+  const float speed = .8f * Pm_Aircraft(index)->maxSpeed;
+
+  Vec3 ends[3];
+  for (int32_t run = 0; run < 3; run++) {
+
+    Test_Flight t;
+    Test_Launch(&t, index, speed, 0.f, 100.f);
+    t.pm.Trace = Test_TraceFloor;
+    t.pm.bounds = t.aircraft->bounds;
+
+    const Vec3 leader = Vec3_Fmaf(t.pm.s.origin, 30.f - 3.f * speed, MakeVec3(1.f, 0.f, 0.f));
+    Pm_SetWindOwner(4);
+
+    for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
+
+      const uint32_t now = 100000 + j * TEST_MSEC;
+      PMoveWake wakes[16];
+
+      // the client's moves read a frame behind, as they predict through what they last heard
+      const int32_t count = run == 2 ? 0 : Test_LeaderAir(wakes, leader, speed, 97000, now, run == 1);
+
+      Pm_SetWakes(wakes, count);
+      Pm_SetWindTime(now);
+
+      Test_HoldAltitude(&t, 100.f);
+      Test_Step(&t);
+    }
+
+    ends[run] = t.pm.s.origin;
+  }
+
+  Test_Report("through a leader's wake the client's move ends %.2f m from the server's; the wake moves it %.2f m\n",
+         Vec3_Distance(ends[0], ends[1]), Vec3_Distance(ends[0], ends[2]));
+
+  ck_assert_float_lt(Vec3_Distance(ends[0], ends[1]), 1.f);
+  ck_assert_float_lt(Vec3_Distance(ends[0], ends[1]), .5f * Vec3_Distance(ends[0], ends[2]));
+
+  Pm_SetWindOwner(-1);
+  Pm_SetWakes(NULL, 0);
+} END_TEST
+
+/**
+ * @brief A wake goes over the wire and comes back as the server rounded it: the same again, whatever it began as.
+ */
+START_TEST(check_Aces_WakeCode) {
+
+  PMoveWake w = Test_Wake(10000, 3);
+  w.axis = Vec3_Normalize(MakeVec3(1.f, .2f, -.1f));
+  w.swirl = -3.3f;
+
+  PMoveWakeCode code = Pm_EncodeWake(&w);
+  Pm_DecodeWake(&w, &code);
+
+  const PMoveWakeCode again = Pm_EncodeWake(&w);
+  ck_assert_mem_eq(&code, &again, sizeof(code));
+
+  ck_assert_float_eq_tol(w.end.x, 0.f, 1.f / 16.f);
+  ck_assert_float_eq_tol(w.radius, 1.3f, .03f);
+  ck_assert_float_eq_tol(w.swirl, -3.3f, .13f);
+  ck_assert_float_eq_tol(Vec3_Length(w.axis), 1.f, .001f);
+} END_TEST
+
 /**
  * @see tests_aces.h
  */
@@ -744,4 +855,6 @@ void Test_AddWindTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WakeStanding);
   tcase_add_test(tcase, check_Aces_WakeOwners);
   tcase_add_test(tcase, check_Aces_WakeFelt);
+  tcase_add_test(tcase, check_Aces_WakeAgree);
+  tcase_add_test(tcase, check_Aces_WakeCode);
 }

@@ -253,6 +253,35 @@ float Pm_SlipstreamSwirl(const PMoveAircraft *a, int32_t propeller, float rpm, f
 }
 
 /**
+ * @see bg_flight.h
+ */
+float Pm_SlipstreamSpeed(const PMoveAircraft *a, float rpm, float speed) {
+
+  if (rpm <= 0.f || a->rpm <= 0.f) {
+    return 0.f;
+  }
+
+  // the thrust at the rpm goes as its square, and the speed it drives the air at as its root
+  const float thrust = Clampf01(rpm / a->rpm) * PM_SLIPSTREAM_STATIC;
+  const float disc = .5f * speed + sqrtf(.25f * speed * speed + thrust * thrust);
+
+  return 2.f * (disc - speed);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_PropellerHub(const PMoveAircraft *a, int32_t propeller, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  const PMovePropeller *p = &a->propellers[propeller];
+
+  Vec3 hub = Vec3_Fmaf(origin, p->hub.x, forward);
+  hub = Vec3_Fmaf(hub, -p->hub.y, right);
+
+  return Vec3_Fmaf(hub, p->hub.z, up);
+}
+
+/**
  * @brief The engine power times its speed, per kilogram of the aircraft, of a Camel's.
  */
 #define PM_GYRO_UNIT 150.f
@@ -1131,6 +1160,60 @@ Vec3 Pm_WakeAt(const Vec3 point) {
 
   const float length = Vec3_Length(sum);
   return length > PM_WAKE_MAX ? Vec3_Scale(sum, PM_WAKE_MAX / length) : sum;
+}
+
+/**
+ * @see bg_flight.h
+ */
+PMoveWakeCode Pm_EncodeWake(const PMoveWake *w) {
+
+  PMoveWakeCode code;
+
+  const Vec3 reach = Vec3_Subtract(w->end, w->start);
+  const Vec3 axis = Vec3_Normalize(w->axis);
+
+  for (int32_t i = 0; i < 3; i++) {
+    code.reach[i] = (int16_t) Clampf(roundf(reach.xyz[i] * 16.f), INT16_MIN, INT16_MAX);
+    code.axis[i] = (int8_t) roundf(axis.xyz[i] * 127.f);
+  }
+
+  code.radius = (uint8_t) Clampf(roundf(w->radius * 20.f), 0.f, 255.f);
+  code.speed = (uint8_t) Clampf(roundf(w->speed * 4.f), 0.f, 255.f);
+  code.swirl = (int8_t) Clampf(roundf(w->swirl * 4.f), -127.f, 127.f);
+
+  return code;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_DecodeWake(PMoveWake *w, const PMoveWakeCode *code) {
+
+  for (int32_t i = 0; i < 3; i++) {
+    w->end.xyz[i] = w->start.xyz[i] + code->reach[i] / 16.f;
+    w->axis.xyz[i] = code->axis[i] / 127.f;
+  }
+
+  w->axis = Vec3_Normalize(w->axis);
+  w->radius = code->radius / 20.f;
+  w->speed = code->speed / 4.f;
+  w->swirl = code->swirl / 4.f;
+}
+
+/**
+ * @see bg_flight.h
+ */
+PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, uint32_t now) {
+
+  PMoveWake head = *last;
+
+  head.start = last->end;
+  head.end = hub;
+  head.t0 = last->t1;
+  head.t1 = (int32_t) (now - last->t1) > 0 ? now : last->t1;
+  head.axis = axis;
+
+  return head;
 }
 
 /**

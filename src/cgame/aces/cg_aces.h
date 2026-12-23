@@ -807,6 +807,53 @@ void Cg_ClearEngines(void);
 void Cg_LoadEngineSound(int32_t i);
 
 /**
+ * @brief A wake that blows the grass, as it lies now, carried aft and downwind, from `start`, its older end, to
+ * `end`, its newer. The air in it blows along `direction`, aft, at `startSpeed` at one end and `endSpeed` at the
+ * other, in metres per second, within the radii, in metres; and it spins about it at `swirl`, in radians per second.
+ * They are in metres, not the view's units.
+ */
+typedef struct {
+  Vec3 start, end, direction;
+  float startRadius, endRadius, startSpeed, endSpeed, swirl;
+  int32_t owner;
+} CGameWake;
+
+/**
+ * @brief Forgets every wake, as a level begins.
+ */
+void Cg_ClearWakes(void);
+
+/**
+ * @brief Reads the wakes that the server tells of, `SV_CMD_WAKES`.
+ */
+void Cg_ParseWakes(void);
+
+/**
+ * @brief Notes the wakes that the aircraft's running propellers are leaving, from where they are drawn, which the
+ * server has not yet closed, so that the air the aircraft predicts through reaches up to them. `owner` is the
+ * client that flies it.
+ */
+void Cg_AddWakeHeads(int32_t owner, const PMoveAircraft *aircraft, bool running, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @brief Gives the flight model, and everything that reads the wind, the wakes as they lie at the client's time. It
+ * does nothing if they are as they were.
+ */
+void Cg_UpdateWakes(void);
+
+/**
+ * @brief Finds the wakes nearest the point, within the distance of it, in metres, and no more than `max` of
+ * them, nearest first, into `wakes`. The wake of the aircraft that is viewed is among them.
+ * @return How many it found.
+ */
+int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *wakes, int32_t max);
+
+/**
+ * @return The velocity, in metres per second, of the air that wakes blow at the point, without the level's wind.
+ */
+Vec3 Cg_WakeAt(const Vec3 point);
+
+/**
  * @brief The slipstream of an aircraft's propellers this frame, which spins the way each turns: the
  * aircraft's forward axis, and each propeller's hub, its disc's radius and its slipstream's rate, in
  * radians per second, from `Pm_SlipstreamSwirl`. What its engines trail, and the dust it raises, twist

@@ -1185,10 +1185,54 @@ typedef struct {
   float radius, speed, swirl;
 
   /**
-   * @brief The client whose aircraft left it, which never feels it, or -1.
+   * @brief The client whose aircraft left it, which never feels it, or -1, and which of its propellers.
    */
-  int32_t owner;
+  int32_t owner, propeller;
 } PMoveWake;
+
+/**
+ * @brief A wake as it goes over the wire, in the units that its fields are rounded to: the reach from its
+ * start to its end in sixteenths of a metre, its axis in 127ths, its radius in twentieths of a metre, its
+ * speed in quarters of a metre per second, and its swirl in quarters of a radian per second. The server rounds
+ * its own to them, so that it moves through the same air as the clients do.
+ */
+typedef struct {
+  int16_t reach[3];
+  int8_t axis[3];
+  uint8_t radius, speed;
+  int8_t swirl;
+} PMoveWakeCode;
+
+/**
+ * @return The wake's fields, rounded as they go over the wire.
+ */
+PMoveWakeCode Pm_EncodeWake(const PMoveWake *wake);
+
+/**
+ * @brief Sets the wake's end, axis, radius, speed and swirl from the code, from its start.
+ */
+void Pm_DecodeWake(PMoveWake *wake, const PMoveWakeCode *code);
+
+/**
+ * @return Where the propeller's hub is, for an aircraft at the origin and the attitude, which are the vectors it
+ * points along.
+ */
+Vec3 Pm_PropellerHub(const PMoveAircraft *aircraft, int32_t propeller, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @return The speed, in metres per second, that the propeller blows its slipstream aft at, once it has settled,
+ * as the aircraft flies at the speed with its engine at the rpm: twice what the disc adds to the air it passes
+ * through, of which, standing, a Camel's static thrust over its disc drives 14 m/s at full speed.
+ */
+float Pm_SlipstreamSpeed(const PMoveAircraft *aircraft, float rpm, float speed);
+
+/**
+ * @return The wake that a propeller leaves between the last one that was closed and where it is now, which no
+ * message has told of yet: from where the last ended and when, to the hub and the time, along the axis, as the last
+ * was.
+ */
+PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, uint32_t now);
+
 
 /**
  * @brief A wake at a time, at one point along its path, as it lies now.

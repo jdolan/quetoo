@@ -1108,6 +1108,9 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
     Cg_TellMisfire(a, running ? excess : 0.f);
   }
 
+  // the wakes its propellers are leaving, which the server has not yet told of
+  Cg_AddWakeHeads(ent->current.client, a, running, e.origin, forward, right, up);
+
   // its trails and its dust twist in its propellers' slipstream, which spins as they turn
   const Vec3 moved = Cg_EntityVelocity(ent);
 

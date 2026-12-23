@@ -244,3 +244,165 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
     .mod = MOD_FIREBALL,
   });
 }
+
+/**
+ * @brief The wakes that have been closed and have not yet faded, and with what each propeller has left since its
+ * last, the air that the moves fly through.
+ */
+static PMoveWake wakeList[PM_MAX_WAKES];
+static int32_t numWakeList;
+
+static PMoveWake closedWakes[PM_MAX_WAKES];
+static int32_t numClosedWakes;
+
+/**
+ * @see g_aces.h
+ */
+void G_ClearWakes(void) {
+
+  numClosedWakes = numWakeList = 0;
+  Pm_SetWakes(NULL, 0);
+}
+
+/**
+ * @brief Adds the wake to the closed ones, dropping the oldest if there is no room.
+ */
+static void G_RunWakes_add(const PMoveWake *wake) {
+
+  if (numClosedWakes == PM_MAX_WAKES) {
+    memmove(closedWakes, closedWakes + 1, (PM_MAX_WAKES - 1) * sizeof(*closedWakes));
+    numClosedWakes--;
+  }
+
+  closedWakes[numClosedWakes++] = *wake;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunWakes(void) {
+
+  const uint32_t now = gameLevel.time;
+
+  // those that have faded away
+  int32_t kept = 0;
+  for (int32_t i = 0; i < numClosedWakes; i++) {
+    if ((int32_t) (now - closedWakes[i].t1) <= (int32_t) PM_WAKE_LIFE) {
+      closedWakes[kept++] = closedWakes[i];
+    }
+  }
+  numClosedWakes = kept;
+
+  static PMoveWake told[MAX_CLIENTS * MAX_AIRCRAFT_PROPELLERS * 2];
+  int32_t numTold = 0;
+
+  numWakeList = numClosedWakes;
+  memcpy(wakeList, closedWakes, numClosedWakes * sizeof(*wakeList));
+
+  for (int32_t c = 0; c < sv_maxClients->integer; c++) {
+
+    GameClient *cl = ge.clients[c];
+    if (!cl->inUse) {
+      continue;
+    }
+
+    GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    const bool flying = cl->ps.pmState.type == PM_NORMAL && !cl->entity->dead && !(cl->ps.pmState.flags & PMF_CRASHED) && !cl->persistent.spectator;
+
+    Vec3 forward, right, up;
+    Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+
+    for (int32_t p = 0; p < a->numPropellers; p++) {
+
+      PMoveWake *wakes = s->wakes[p];
+
+      // an engine that is not running leaves no wake, and begins its next afresh
+      if (!flying || s->power <= 0.f) {
+        wakes[0].t1 = wakes[1].t1 = 0;
+        continue;
+      }
+
+      const Vec3 hub = Pm_PropellerHub(a, p, cl->ps.pmState.origin, forward, right, up);
+
+      const float speed = Vec3_Length(cl->ps.pmState.velocity);
+
+      PMoveWake current = {
+        .start = hub, .end = hub, .t0 = now, .t1 = now,
+        .axis = forward,
+        .radius = a->propellers[p].radius,
+        .speed = Pm_SlipstreamSpeed(a, s->rpm, speed),
+        .swirl = Pm_SlipstreamSwirl(a, p, s->rpm, speed, cl->ps.pmState.origin.z),
+        .owner = cl->ps.client,
+        .propeller = p,
+      };
+
+      if (!wakes[0].t1) {
+
+        // the first of its run: where it begins, and nothing yet to tell. Each client's second begins a little later
+        // than the last's, so that they are not all told at once
+        current.t0 = current.t1 = now - (uint32_t) (cl->ps.client * 389) % PM_WAKE_INTERVAL;
+        wakes[0] = current;
+        wakes[1].t1 = 0;
+
+      } else if (now - wakes[0].t1 >= PM_WAKE_INTERVAL) {
+
+        // a second of its path, closed at the hub, and as it blows now
+        current.start = wakes[0].end;
+        current.t0 = wakes[0].t1;
+
+        const PMoveWakeCode code = Pm_EncodeWake(&current);
+        Pm_DecodeWake(&current, &code);
+
+        wakes[1] = wakes[0];
+        wakes[0] = current;
+
+        G_RunWakes_add(&current);
+      }
+
+      // the newest two, told with every close: the one that closed now, and the one before, if it was a second
+      if (wakes[0].t1 == now && wakes[0].t0 != wakes[0].t1) {
+        told[numTold++] = wakes[0];
+        if (wakes[1].t1 && wakes[1].t0 != wakes[1].t1) {
+          told[numTold++] = wakes[1];
+        }
+      }
+
+      // what it has left since it last closed one, which no client has been told of yet
+      if (numWakeList < PM_MAX_WAKES && wakes[0].t0 != wakes[0].t1) {
+        wakeList[numWakeList++] = Pm_WakeHead(&wakes[0], hub, forward, now);
+      }
+    }
+  }
+
+  if (numTold) {
+    gi.WriteByte(SV_CMD_WAKES);
+    gi.WriteLong((int32_t) now);
+    gi.WriteByte(numTold);
+
+    for (int32_t i = 0; i < numTold; i++) {
+      const PMoveWake *w = &told[i];
+      const PMoveWakeCode code = Pm_EncodeWake(w);
+
+      gi.WriteByte(w->owner);
+      gi.WriteByte(w->propeller);
+      gi.WritePosition(w->start);
+      gi.WriteShort((int32_t) (now - w->t1));
+      gi.WriteShort((int32_t) (w->t1 - w->t0));
+      for (int32_t j = 0; j < 3; j++) {
+        gi.WriteShort(code.reach[j]);
+      }
+      for (int32_t j = 0; j < 3; j++) {
+        gi.WriteChar(code.axis[j]);
+      }
+      gi.WriteByte(code.radius);
+      gi.WriteByte(code.speed);
+      gi.WriteChar(code.swirl);
+    }
+
+    gi.Multicast(Vec3_Zero(), MULTICAST_ALL);
+  }
+
+  Pm_SetWakes(wakeList, numWakeList);
+}
