@@ -3189,6 +3189,16 @@ static int32_t Test_ThinkUntilRest(GameGroundGun *a, int32_t most) {
 }
 
 /**
+ * @brief Puts the crew's error in the burst that has just begun at nothing, and their view of the target's speed
+ * right, which they draw at random, so that the burst's rounds go where the lead sends them: the test is of what
+ * the gun does with the burst, not of what they miss by.
+ */
+static void Test_PinBurst(GameGroundGun *a) {
+  a->errorRight = a->errorUp = 0.f;
+  a->leadScale = 1.f;
+}
+
+/**
  * @brief A machine gun nest is a gun on the ground of its own role: its crew takes a moment to open fire on
  * an enemy that they have just seen, then fires a burst of bullets at it, each an aircraft gun's, at their
  * rate, and rests; they load a fresh belt when theirs is spent; and they hold their fire when one of their
@@ -3225,6 +3235,7 @@ START_TEST(machine_gun_nest_fires_bursts)
     const int32_t burst = a->burst;
     ck_assert_int_ge(burst, 10);
     ck_assert_int_le(burst, 25);
+    Test_PinBurst(a);
 
     // it fires the burst at its rate, an aircraft gun's bullets, and rests
     const uint32_t opened = gameLevel.time;
@@ -3243,6 +3254,7 @@ START_TEST(machine_gun_nest_fires_bursts)
     gameLevel.time = a->restTime;
     G_Antiaircraft_Think(a);
     ck_assert_int_gt(a->burst, 0);
+    Test_PinBurst(a);
     ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 3);
     ck_assert_int_eq(a->rounds, 250);
     ck_assert_uint_ge(a->restTime, gameLevel.time + a->piece->reload);
@@ -3253,6 +3265,7 @@ START_TEST(machine_gun_nest_fires_bursts)
     gameLevel.time = a->restTime;
     G_Antiaircraft_Think(a);
     ck_assert_int_gt(a->burst, 0);
+    Test_PinBurst(a);
     ck_assert_int_eq(Test_ThinkUntilRest(a, 100), 0);
   }
 END_TEST
