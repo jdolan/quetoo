@@ -33,6 +33,7 @@ md32obj = "md32obj:main"
 md3fu = "md3fu:main"
 tintfu = "tintfu:main"
 objfu = "objfu:main"
+aofu = "aofu:main"
 playerfu = "playerfu:main"
 skyfu = "skyfu:main"
 symbolicate-dmp = "symbolicate_dmp:main"
@@ -40,4 +41,4 @@ verify-projects = "verify_projects:main"
 
 [tool.setuptools]
 packages = ["terrainfu"]
-py-modules = ["ai_profile", "aircraftfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "standinfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]
+py-modules = ["ai_profile", "aofu", "aircraftfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "standinfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]

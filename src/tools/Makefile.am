@@ -52,6 +52,8 @@ EXTRA_DIST = \
 	normalize_player_scale.py \
 	objfu.py \
 	test_objfu.py \
+	aofu.py \
+	test_aofu.py \
 	playerfu.py \
  	pyproject.toml \
 	skyfu.py \
