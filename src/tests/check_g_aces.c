@@ -168,6 +168,10 @@ GameTeam *G_RequestedTeam(const GameClient *cl) {
   return NULL;
 }
 
+GameTeam *G_SmallestTeam(void) {
+  return NULL;
+}
+
 void G_SetSpawnPoints(GameSpawnPoints *points, const Vector *spawns) {
 }
 
