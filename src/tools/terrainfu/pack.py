@@ -20,6 +20,8 @@ import shutil
 import sys
 import tempfile
 
+from toolcommon import gray, is_16bit, load_gray, load_rgb, open_image
+
 from .xcf import run_gimp
 
 # the layers, top to bottom, as Verdun's are laid out, and the colour each is painted in
@@ -106,14 +108,10 @@ def layers(heightmap, terrain, city=None, front=None, bits: int = 16) -> dict:
   return out
 
 
-def load_gray(path):
-  """A grayscale image as floats from 0 to 1, of 8 or 16 bits, and its bits."""
-  import numpy as np
-  from PIL import Image
-  image = Image.open(path)
-  if image.mode in ("I;16", "I;16B", "I;16L", "I"):
-    return np.asarray(image, np.float64) / 65535.0, 16
-  return np.asarray(image.convert("L"), np.float64) / 255.0, 8
+def load_bits(path):
+  """A grayscale image as floats from 0 to 1, and its bits, 8 or 16."""
+  image = open_image(path, PackError)
+  return gray(image), 16 if is_16bit(image) else 8
 
 
 def add_arguments(p):
@@ -128,13 +126,11 @@ def add_arguments(p):
 
 
 def run(args) -> int:
-  import numpy as np
-  from PIL import Image
   try:
-    heightmap, height_bits = load_gray(args.heightmap)
-    terrain = np.asarray(Image.open(args.terrain).convert("RGB"), np.float64) / 255.0
-    city = load_gray(args.city)[0] if args.city else None
-    front = load_gray(args.front)[0] if args.front else None
+    heightmap, height_bits = load_bits(args.heightmap)
+    terrain = load_rgb(args.terrain, PackError)
+    city = load_gray(args.city, PackError) if args.city else None
+    front = load_gray(args.front, PackError) if args.front else None
     bits = args.bits or height_bits
     made = layers(heightmap, terrain, city, front, bits)
   except (PackError, OSError) as e:

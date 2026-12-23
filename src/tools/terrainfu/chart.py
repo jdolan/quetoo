@@ -35,9 +35,8 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import smoothstep
+from toolcommon import load_gray, load_rgb, smoothstep
 from .front import FRONT, LEVEL, lines, standing, trenches
-from .ground import GroundError, load_gray, load_rgb
 
 PAPER = np.array([236, 227, 202], np.float32) / 255
 SEPIA = np.array([168, 128, 86], np.float32) / 255
@@ -509,13 +508,13 @@ def run(args) -> int:
       raise ChartError("the terrain's extent must be square, to lie on a square chart")
     if args.grid <= 0:
       raise ChartError("the grid must be larger than 0")
-    heights = load_gray(args.heightmap)
-    terrain = load_rgb(args.terrain)
-    front = load_gray(args.front) if args.front else None
+    heights = load_gray(args.heightmap, ChartError)
+    terrain = load_rgb(args.terrain, ChartError, dtype=np.float32)
+    front = load_gray(args.front, ChartError) if args.front else None
     built = read_buildings(args.map, args.buildings)
     rgb = chart(heights, terrain, built, args.size[0], args.z_range, args.pixels, args.seed, args.grid, front)
     Image.fromarray(rgb, "RGB").save(args.output, quality=args.quality, optimize=True)
-  except (ChartError, GroundError, OSError) as e:
+  except (ChartError, OSError) as e:
     print(f"terrainfu chart: {e}", file=sys.stderr)
     return 1
   half = args.size[0] / 2

@@ -28,7 +28,9 @@ import sys
 
 import numpy as np
 
-from .terrainmap import TerrainMapError, load_heights, resample
+from toolcommon import load_gray, open_image
+
+from .terrainmap import TerrainMapError, resample
 
 # how far beside a body of water, in coarse cells, the land counts as its bank
 BANK_RING = 3
@@ -265,8 +267,8 @@ def add_arguments(p):
 def run(args) -> int:
   from PIL import Image
   try:
-    heights = load_heights(args.heightmap)
-    terrain = Image.open(args.terrain).convert("RGB")
+    heights = load_gray(args.heightmap, GradeError, "heightmap")
+    terrain = open_image(args.terrain, GradeError, "terrain map").convert("RGB")
     blue = np.asarray(terrain.getchannel("B"), dtype=np.float64) / 255.0
     low, high = args.z_range
     if high <= low:

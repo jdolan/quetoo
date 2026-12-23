@@ -27,7 +27,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import smoothstep
+from toolcommon import load_rgb, open_image, smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
@@ -458,7 +458,6 @@ EPILOG = ("Draws the mask `terrainfu ground --front` paints no man's land by, an
 
 def run(args) -> int:
   from PIL import Image
-  from .ground import load_rgb
   try:
     points = []
     for v in args.point:
@@ -468,7 +467,7 @@ def run(args) -> int:
     if bool(points) == bool(args.mask):
       raise FrontError("the front is drawn from --point, or painted and given as --mask, one or the other")
     if args.mask:
-      painted = Image.open(args.mask).convert("L")
+      painted = open_image(args.mask, FrontError, "mask").convert("L")
       front = np.asarray(painted, dtype=np.float64) / 255.0
       args.pixels = painted.width
     else:
@@ -478,7 +477,7 @@ def run(args) -> int:
     if bool(args.terrain) != bool(args.clear_woods):
       raise FrontError("--terrain and --clear-woods go together")
     if args.terrain:
-      cleared = clear_woods(load_rgb(args.terrain), front)
+      cleared = clear_woods(load_rgb(args.terrain, FrontError, dtype=np.float32), front)
       Image.fromarray(np.rint(cleared * 255).astype(np.uint8), "RGB").save(args.clear_woods, optimize=True)
   except (FrontError, OSError) as e:
     print(f"terrainfu front: {e}", file=sys.stderr)
