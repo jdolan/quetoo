@@ -56,7 +56,6 @@ game_la_SOURCES = \
 	g_ai_node.c \
 	g_ai_profile.c \
 	g_ai_state.c \
-	g_ballistics.c \
 	g_client.c \
 	g_client_chase.c \
 	g_client_stats.c \

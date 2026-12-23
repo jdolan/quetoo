@@ -350,7 +350,6 @@
 		ACE500000000000000000021 /* g_ai_node.c in Sources */ = {isa = PBXBuildFile; fileRef = CE27E9F827BDA2AE003D56AC /* g_ai_node.c */; };
 		ACE500000000000000000022 /* g_ai_state.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000001 /* g_ai_state.c */; };
 		ACE500000000000000000023 /* bg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000011 /* bg_nav.c */; };
-		ACE500000000000000000024 /* g_ballistics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6471C5C58C300CD0B13 /* g_ballistics.c */; };
 		ACE500000000000000000025 /* g_client.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6491C5C58C300CD0B13 /* g_client.c */; };
 		ACE500000000000000000026 /* g_client_chase.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64B1C5C58C300CD0B13 /* g_client_chase.c */; };
 		ACE500000000000000000027 /* g_client_stats.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D64D1C5C58C300CD0B13 /* g_client_stats.c */; };
@@ -9149,7 +9148,6 @@
 				ACE500000000000000000021 /* g_ai_node.c in Sources */,
 				ACE500000000000000000022 /* g_ai_state.c in Sources */,
 				ACE500000000000000000023 /* bg_nav.c in Sources */,
-				ACE500000000000000000024 /* g_ballistics.c in Sources */,
 				ACE500000000000000000025 /* g_client.c in Sources */,
 				ACE500000000000000000026 /* g_client_chase.c in Sources */,
 				ACE500000000000000000027 /* g_client_stats.c in Sources */,

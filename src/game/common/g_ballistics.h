@@ -51,4 +51,41 @@ void G_BfgProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start
 void G_Quake2BfgProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir);
 void G_HandGrenadeProjectile(GameEntity *ent, GameEntity *projectile, const Vec3 start, const Vec3 dir, int32_t speed, int32_t damage, int32_t knockback, float damageRadius, uint32_t timer);
 void G_GrenadeProjectile_Touch(GameEntity *ent, GameEntity *other, const CollisionTrace *trace);
+void G_FireBlaster(GameClient *cl);
+void G_FireShotgun(GameClient *cl);
+void G_FireSuperShotgun(GameClient *cl);
+void G_FireMachinegun(GameClient *cl);
+void G_FireHyperblaster(GameClient *cl);
+void G_FireRocketLauncher(GameClient *cl);
+void G_FireHandGrenade(GameClient *cl);
+void G_FireGrenadeLauncher(GameClient *cl);
+void G_FireLightning(GameClient *cl);
+void G_FireRailgun(GameClient *cl);
+void G_FireBfg(GameClient *cl);
+void G_FireQuakeShotgun(GameClient *cl);
+void G_FireQuakeSuperShotgun(GameClient *cl);
+void G_FireQuakeNailgun(GameClient *cl);
+void G_FireQuakeSuperNailgun(GameClient *cl);
+void G_FireQuakeGrenadeLauncher(GameClient *cl);
+void G_FireQuakeRocketLauncher(GameClient *cl);
+void G_FireQuakeThunderbolt(GameClient *cl);
+void G_FireQuake2Blaster(GameClient *cl);
+void G_FireQuake2Shotgun(GameClient *cl);
+void G_FireQuake2SuperShotgun(GameClient *cl);
+void G_FireQuake2Machinegun(GameClient *cl);
+void G_FireQuake2Chaingun(GameClient *cl);
+void G_FireQuake2HandGrenade(GameClient *cl);
+void G_FireQuake2GrenadeLauncher(GameClient *cl);
+void G_FireQuake2RocketLauncher(GameClient *cl);
+void G_FireQuake2Hyperblaster(GameClient *cl);
+void G_FireQuake2Railgun(GameClient *cl);
+void G_FireQuake2BFG(GameClient *cl);
+void G_WorldMuzzleFlash(const Vec3 org, const Vec3 dir, GameMuzzleFlash flash, uint8_t client);
+bool G_ballistics(GameEntity *ent);
+
+/**
+ * @return The projectile speed of the named ballistics type, or 0 if it fires no projectile.
+ * @param name The name of the type, which is the weapon classname without its `weapon_` prefix.
+ */
+int32_t G_Ballistics_Speed(const char *name);
 #endif
