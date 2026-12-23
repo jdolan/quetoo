@@ -49,6 +49,34 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The HUD that `cg_hud` stands for when it is "default": an aviator's, `ui/hud/aces`.
+ */
+#define DEFAULT_HUD "aces"
+
+/**
+ * @brief The player model that a client wears by default: the pilot.
+ */
+#define DEFAULT_PLAYER_MODEL "pilot"
+
+/**
+ * @brief Aces plays its own music, in a directory that no other game's music is listed from.
+ */
+#define DEFAULT_MUSIC_DIR "music/aces"
+
+/**
+ * @name Features that Aces lacks
+ * @brief An aircraft carries no hand-held weapon, finds no item in the world, does not walk, plays
+ * no deathmatch and has no navigation graph to run its bots over.
+ * @{
+ */
+#define G_ARSENAL 0
+#define G_PICKUPS 0
+#define G_WALKING 0
+#define G_DEATHMATCH 0
+#define G_NAV 0
+/** @} */
+
+/**
  * @brief The minutes a level is played for, when neither `g_timeLimit` nor the level gives its own.
  * An hour, as a sortie is long and a scenario is played through rather than to a score.
  */

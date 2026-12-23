@@ -4,7 +4,6 @@ vpath %.c $(srcdir):$(GAME_COMMON_DIR)
 
 AM_CPPFLAGS = \
 	-DG_ACES \
-	-DG_NO_NAV \
 	-I$(top_srcdir)/src \
 	-I$(GAME_COMMON_DIR)
 

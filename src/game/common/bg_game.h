@@ -26,6 +26,88 @@
 #include "g_types.h"
 
 /**
+ * @defgroup module_defaults Module defaults
+ * @brief What a game module gets unless its `g_types.h`, which is read first, defines the macro.
+ * @{
+ */
+
+/**
+ * @brief The HUD that `cg_hud` stands for when it is "default": the `ui/hud/<name>` directory that
+ * its layout and style are read from. The cvar holds "default", and not this name, because a config
+ * can come from another game.
+ */
+#ifndef DEFAULT_HUD
+#define DEFAULT_HUD "default"
+#endif
+
+/**
+ * @brief The player model that a client wears by default, and wears when its own cannot be loaded.
+ * The skin is `CG_DEFAULT_SKIN`.
+ */
+#ifndef DEFAULT_PLAYER_MODEL
+#define DEFAULT_PLAYER_MODEL "enforcer"
+#endif
+
+/**
+ * @brief The directory, with no trailing slash, that a level's playlist is listed from when the
+ * level names no music of its own: all of `music`, by default.
+ */
+#ifndef DEFAULT_MUSIC_DIR
+#define DEFAULT_MUSIC_DIR "music"
+#endif
+
+/** @} */
+
+/**
+ * @defgroup module_features Module features
+ * @brief The features that a module has unless its `g_types.h`, which is read first, defines the
+ * macro to 0. A feature is checked as `#if G_NAME`, never as `#if defined(G_NAME)`.
+ * @{
+ */
+
+/**
+ * @brief The hand-held weapons: firing, projectiles and their balance, muzzle flashes, weapon
+ * pickups and `g_weaponStay`, weapon selection and its binds, the view weapon, `hand` and
+ * `autoSwitch`, and the bots' choice of weapon.
+ */
+#ifndef G_ARSENAL
+#define G_ARSENAL 1
+#endif
+
+/**
+ * @brief The items that a level spawns and respawns: armor, health, powerups, ammo respawn, item
+ * timers, backpacks, and the blends for picking up an item and holding a powerup.
+ */
+#ifndef G_PICKUPS
+#define G_PICKUPS 1
+#endif
+
+/**
+ * @brief The player on foot: `g_movement` and the ground, air, water and ladder cvars, `cg_run`,
+ * `+speed`, `cg_bob` and fall damage.
+ */
+#ifndef G_WALKING
+#define G_WALKING 1
+#endif
+
+/**
+ * @brief Match rules of the deathmatch kind: `g_gameplay`, the frag limit, spawn selection and
+ * protection, self knockback, the death camera, gibs, and the Play and Teams menus.
+ */
+#ifndef G_DEATHMATCH
+#define G_DEATHMATCH 1
+#endif
+
+/**
+ * @brief The bots' navigation, and its debugging in the client game.
+ */
+#ifndef G_NAV
+#define G_NAV 1
+#endif
+
+/** @} */
+
+/**
  * @brief Canonical names of the item conversion modes.
  */
 static inline const char *GameItems_Name(GameItems items) {

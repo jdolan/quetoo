@@ -343,7 +343,7 @@ static void Cg_PrintControls(const PlayerState *ps) {
 #endif
   cgi.Print("  Watch/free:    %s\n", Cg_KeyBind("+attack"));
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   if (!demo) {
     cgi.Print("  Change target: %s / %s\n",
               Cg_KeyBind("cg_weaponPrevious"), Cg_KeyBind("cg_weaponNext"));
@@ -613,7 +613,7 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
 
   cgameView.bob = 0.f;
 
-#if !defined(G_ACES)
+#if G_WALKING
   if (cg_bob->modified) {
     cgi.SetCvarValue(cg_bob->name, Clampf(cg_bob->value, 0.f, 2.f));
     cg_bob->modified = false;
@@ -657,7 +657,7 @@ static void Cg_UpdateBob_Common(const PlayerState *ps) {
   time = cgi.client->unclampedTime;
 
   cgameView.bob = sinf(0.0066f * bob) * mod * mod;
-#if !defined(G_ACES)
+#if G_WALKING
   cgameView.bob *= cg_bob->value; // scale via cvar too
 #endif
 

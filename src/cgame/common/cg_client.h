@@ -24,15 +24,9 @@
 #include "cg_types.h"
 
 /**
- * @brief The player model and skin that a client wears by default, and wears whose own cannot be
- * loaded: the enforcer, or in aces, the pilot. As the game's `DEFAULT_USER_MODEL` and
- * `DEFAULT_USER_SKIN`.
+ * @brief The skin that a client wears by default, and wears when its own cannot be loaded, of the
+ * model `DEFAULT_PLAYER_MODEL`. As the game's `DEFAULT_USER_SKIN`.
  */
-#if defined(G_ACES)
-#define CG_DEFAULT_MODEL "pilot"
-#else
-#define CG_DEFAULT_MODEL "enforcer"
-#endif
 #define CG_DEFAULT_SKIN "default"
 
 /**

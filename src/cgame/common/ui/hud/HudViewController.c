@@ -32,27 +32,16 @@
 
 #define _Class _HudViewController
 
-#define HUD_DEFAULT "default"
-
-#if defined(G_ACES)
-/**
- * @brief Aces draws its own HUD, an aviator's: its instruments, its consumables and the score of the
- * war, whatever `cg_hud` names for Quetoo's game modules.
- */
-#define HUD_ACES "aces"
-#endif
+#define HUD_FALLBACK "default"
 
 HudViewController *cgameHudViewController;
 
 /**
- * @return The name of the HUD variant to load: aces' own, else the one `cg_hud` names.
+ * @return The name of the HUD variant to load: the one `cg_hud` names, or the module's own,
+ * `DEFAULT_HUD`, where `cg_hud` is "default". A config that another game wrote says "default" too.
  */
 static const char *hudName(void) {
-#if defined(G_ACES)
-  return HUD_ACES;
-#else
-  return cg_hud->string;
-#endif
+  return Str_Compare(cg_hud->string, "default") ? cg_hud->string : DEFAULT_HUD;
 }
 
 AtlasImage *Cg_HudImage(const char *name) {
@@ -232,7 +221,7 @@ static const char *hudResource(const char *hud, const char *file) {
     return name;
   }
 
-  return va("ui/hud/%s/%s", HUD_DEFAULT, file);
+  return va("ui/hud/%s/%s", HUD_FALLBACK, file);
 }
 
 /**
@@ -241,7 +230,7 @@ static const char *hudResource(const char *hud, const char *file) {
  */
 static void checkHud(const char *hud) {
 
-  if (!Str_Compare(hud, HUD_DEFAULT)) {
+  if (!Str_Compare(hud, HUD_FALLBACK)) {
     return;
   }
 
@@ -256,7 +245,7 @@ static void checkHud(const char *hud) {
     }
   }
 
-  Cg_Warn("No ui/hud/%s, using the %s HUD\n", hud, HUD_DEFAULT);
+  Cg_Warn("No ui/hud/%s, using the %s HUD\n", hud, HUD_FALLBACK);
 }
 
 /**
@@ -366,9 +355,9 @@ static void reload(HudViewController *self) {
   $(self->viewController.view, addSubview, (View *) self->intermission);
 
   View *hud = loadHud(name);
-  if (hud == NULL && Str_Compare(name, HUD_DEFAULT)) {
-    Cg_Warn("Falling back to the %s HUD\n", HUD_DEFAULT);
-    hud = loadHud(HUD_DEFAULT);
+  if (hud == NULL && Str_Compare(name, HUD_FALLBACK)) {
+    Cg_Warn("Falling back to the %s HUD\n", HUD_FALLBACK);
+    hud = loadHud(HUD_FALLBACK);
   }
 
   if (hud == NULL) {
@@ -403,7 +392,7 @@ static void reload(HudViewController *self) {
  * and ping that a material edit can change, and the spectator view, which reads "Editing".
  */
 static bool isEditorView(const View *view) {
-#if !defined(G_ACES)
+#if G_ARSENAL
   return $((Object *) view, isKindOfClass, _CrosshairView())
     || $((Object *) view, isKindOfClass, _FpsView())
     || $((Object *) view, isKindOfClass, _PingView())
@@ -493,7 +482,7 @@ static void updateEditorViews(View *view, ident data) {
  */
 static void warm(HudViewController *self) {
 
-#if !defined(G_ACES) // aces shows no item or health icon, and warms none
+#if G_PICKUPS // a game without pickups shows no item or health icon, and warms none
   for (GameItemTag t = ITEM_NONE + 1; t < ITEM_TOTAL; t++) {
     if (gameItemDefs[t].icon) {
       $(self, image, gameItemDefs[t].icon);
@@ -527,12 +516,10 @@ static void updateWithFrame(HudViewController *self, const ClientFrame *frame) {
 
   assert(frame);
 
-#if !defined(G_ACES)
   if (cg_hud->modified) {
     cg_hud->modified = false;
     $(self, reload);
   }
-#endif
 
   const PlayerState *ps = &frame->ps;
 

@@ -67,15 +67,21 @@ extern GameImport gi;
 extern GameExport ge;
 
 extern Cvar *g_adminPassword;
-#if !defined(G_ACES)
+#if G_PICKUPS
 extern Cvar *g_ammoRespawnTime;
+#endif
+#if G_DEATHMATCH
 extern Cvar *g_autoJoin;
+#endif
+#if G_PICKUPS
 extern Cvar *g_balanceAdrenalineBoost;
 extern Cvar *g_balanceAdrenalineRespawnTime;
 extern Cvar *g_balanceArmorShardRespawn;
 extern Cvar *g_balanceArmorJacketRespawn;
 extern Cvar *g_balanceArmorCombatRespawn;
 extern Cvar *g_balanceArmorBodyRespawn;
+#endif
+#if G_ARSENAL
 extern Cvar *g_balanceBfgDamage;
 extern Cvar *g_balanceBfgKnockback;
 extern Cvar *g_balanceBfgPrefire;
@@ -87,10 +93,14 @@ extern Cvar *g_balanceBlasterKnockback;
 extern Cvar *g_balanceBlasterRefire;
 extern Cvar *g_balanceBlasterSpeed;
 extern Cvar *g_balanceHandgrenadeRefire;
+#endif
+#if G_PICKUPS
 extern Cvar *g_balanceHealthSmallRespawn;
 extern Cvar *g_balanceHealthMediumRespawn;
 extern Cvar *g_balanceHealthLargeRespawn;
 extern Cvar *g_balanceHealthMegaRespawn;
+#endif
+#if G_ARSENAL
 extern Cvar *g_balanceHyperblasterClimbDamage;
 extern Cvar *g_balanceHyperblasterClimbKnockback;
 extern Cvar *g_balanceHyperblasterDamage;
@@ -112,8 +122,12 @@ extern Cvar *g_balanceGrenadeLauncherRadius;
 extern Cvar *g_balanceGrenadeLauncherRefire;
 extern Cvar *g_balanceGrenadeLauncherSpeed;
 extern Cvar *g_balanceGrenadeLauncherTimer;
+#endif
+#if G_PICKUPS
 extern Cvar *g_balanceQuadDamageRespawnTime;
 extern Cvar *g_balanceQuadDamageTime;
+#endif
+#if G_ARSENAL
 extern Cvar *g_balanceQuakeShotgunDamage;
 extern Cvar *g_balanceQuakeShotgunKnockback;
 extern Cvar *g_balanceQuakeShotgunPellets;
@@ -197,10 +211,14 @@ extern Cvar *g_balanceQuake2HyperblasterSpeed;
 extern Cvar *g_balanceQuake2RailgunDamage;
 extern Cvar *g_balanceQuake2RailgunKnockback;
 extern Cvar *g_balanceQuake2RailgunRefire;
+#endif
+#if G_PICKUPS
 extern Cvar *g_balanceInvisibilityRespawnTime;
 extern Cvar *g_balanceInvisibilityTime;
 extern Cvar *g_balanceInvulnerabilityRespawnTime;
 extern Cvar *g_balanceInvulnerabilityTime;
+#endif
+#if G_ARSENAL
 extern Cvar *g_balanceRailgunDamage;
 extern Cvar *g_balanceRailgunKnockback;
 extern Cvar *g_balanceRailgunRefire;
@@ -223,16 +241,16 @@ extern Cvar *g_balanceSuperShotgunSpreadX;
 extern Cvar *g_balanceSuperShotgunSpreadY;
 #endif
 extern Cvar *g_cheats;
-#if !defined(G_ACES)
+#if G_DEATHMATCH
 extern Cvar *g_fragLimit;
 #endif
 extern Cvar *g_friendlyFire;
-#if !defined(G_ACES)
+#if G_DEATHMATCH
 extern Cvar *g_gameplay;
 #endif
 
 // player movement parameters (hydrated into PMoveParams by G_MovementParams)
-#if !defined(G_ACES)
+#if G_WALKING
 extern Cvar *g_airAcceleration;
 extern Cvar *g_airFriction;
 extern Cvar *g_airSpeed;
@@ -240,10 +258,12 @@ extern Cvar *g_duckSpeed;
 extern Cvar *g_duckStandSpeed;
 extern Cvar *g_gravity;
 extern Cvar *g_movement;
+#endif
+#if G_PICKUPS
 extern Cvar *g_items;
 #endif
 GameItems G_ResolveItems(const char *name);
-#if !defined(G_ACES)
+#if G_WALKING
 extern Cvar *g_groundAcceleration;
 extern Cvar *g_groundAccelerationSlick;
 extern Cvar *g_groundFriction;
@@ -256,45 +276,51 @@ extern Cvar *g_ladderSpeed;
 #endif
 extern Cvar *g_spectatorAcceleration;
 extern Cvar *g_spectatorFriction;
-#if !defined(G_ACES)
+#if G_WALKING
 extern Cvar *g_spectatorSpeed;
 extern Cvar *g_stopSpeed;
 extern Cvar *g_waterAcceleration;
 extern Cvar *g_waterFriction;
 extern Cvar *g_waterJumpSpeed;
 extern Cvar *g_waterSpeed;
+#endif
+#if G_DEATHMATCH
 extern Cvar *g_deathCam;
 extern Cvar *g_deathCamDistance;
 extern Cvar *g_deathCamHeight;
 extern Cvar *g_deathCamRise;
 extern Cvar *g_deathCamTime;
 extern Cvar *g_deathCamVelocity;
+#endif
+#if G_PICKUPS
 extern Cvar *g_dropBackpacks;
 extern Cvar *g_itemTimers;
 #endif
 extern Cvar *g_numTeams;
 extern Cvar *g_motd;
 extern Cvar *g_password;
-#if !defined(G_ACES)
+#if G_ARSENAL
 extern Cvar *g_playerProjectile;
+#endif
+#if G_DEATHMATCH
 extern Cvar *g_spawnProtection;
 #endif
 extern Cvar *g_respawnDelay;
 extern Cvar *g_forceRespawn;
-#if !defined(G_ACES)
+#if G_WALKING
 extern Cvar *g_fallDamage;
 #endif
 extern Cvar *g_selfDamage;
-#if !defined(G_ACES)
+#if G_DEATHMATCH
 extern Cvar *g_selfKnockback;
 #endif
 extern Cvar *g_showAttackerStats;
-#if !defined(G_ACES)
+#if G_DEATHMATCH
 extern Cvar *g_spawnFarthest;
 #endif
 extern Cvar *g_spectatorChat;
 extern Cvar *g_timeLimit;
-#if !defined(G_ACES)
+#if G_ARSENAL
 extern Cvar *g_weaponRespawnTime;
 extern Cvar *g_weaponStay;
 #endif

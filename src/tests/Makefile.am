@@ -242,7 +242,6 @@ check_g_aces_CFLAGS = \
 	-I$(top_srcdir)/src/game/aces \
 	-I$(top_srcdir)/src/game/common \
 	-DG_ACES \
-	-DG_NO_NAV \
 	-ffp-contract=off \
 	-fms-extensions \
 	-Wno-microsoft-anon-tag \

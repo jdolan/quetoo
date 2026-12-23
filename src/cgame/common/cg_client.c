@@ -38,7 +38,7 @@
 #define MIN_CLIENT_INFO_HEIGHT 1.f
 
 // the team, the name, the skin, the shirt, the pants, the helmet and the hue
-#define DEFAULT_CLIENT_INFO "-1\\newbie\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\default"
+#define DEFAULT_CLIENT_INFO "-1\\newbie\\" DEFAULT_PLAYER_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\default"
 
 /**
  * @brief The tail of `Cg_ClientBounds`: the player box the stock player models are built to.
@@ -463,8 +463,8 @@ void Cg_LoadClient(CGameClientInfo *ci, const char *s) {
       // load the models
       if (!Cg_LoadClientModel(ci, info[2], v + 1)) {
         if (!Cg_LoadClientModel(ci, info[2], CG_DEFAULT_SKIN)) {
-          if (!Cg_LoadClientModel(ci, CG_DEFAULT_MODEL, CG_DEFAULT_SKIN)) {
-            Cg_Error("Failed to load default client skin %s/%s\n", CG_DEFAULT_MODEL, CG_DEFAULT_SKIN);
+          if (!Cg_LoadClientModel(ci, DEFAULT_PLAYER_MODEL, CG_DEFAULT_SKIN)) {
+            Cg_Error("Failed to load default client skin %s/%s\n", DEFAULT_PLAYER_MODEL, CG_DEFAULT_SKIN);
           }
         }
       }

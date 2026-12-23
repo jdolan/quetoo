@@ -52,7 +52,7 @@ static void addRow(DiagnosticsView *self, const char *name, const char *fmt, ...
   self->numRows++;
 }
 
-#if !defined(G_ACES)
+#if G_NAV
 /**
  * @brief Appends a row of `Cg_DescribeNavNode`.
  */
@@ -74,7 +74,7 @@ static void refresh(DiagnosticsView *self, const ClientFrame *frame) {
 
   self->numRows = 0;
 
-#if !defined(G_ACES)
+#if G_NAV
   if (cg_drawNav->integer) {
     addRow(self, "view", "%.0f %.0f %.0f", view->origin.x, view->origin.y, view->origin.z);
     Cg_DescribeNavNode(view->origin, addNavRow, self);
@@ -195,7 +195,7 @@ static void updateBindings(View *self, ident data) {
 
   DiagnosticsView *this = (DiagnosticsView *) self;
 
-#if !defined(G_ACES)
+#if G_NAV
   $(self, setVisibility,
     cg_drawDiagnostics->integer || cg_drawNav->integer ? ViewVisibilityVisible : ViewVisibilityHidden);
 #else

@@ -322,7 +322,7 @@ void Cg_LoadMedia(void) {
 
   cgi.LoadingProgress(-1, "hud");
 
-#if !defined(G_ACES)
+#if G_ARSENAL
   cg_drawCrosshair->modified = true;
   cg_drawCrosshairColor->modified = true;
 #endif
@@ -373,7 +373,7 @@ void Cg_FreeMedia(void) {
 
   Cg_FreeFlares();
 
-#if !defined(G_ACES)
+#if G_NAV
   Cg_FreeNav();
 #endif
 

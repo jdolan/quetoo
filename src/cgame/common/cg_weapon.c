@@ -21,7 +21,7 @@
 
 #include "cg_local.h"
 
-#if !defined(G_ACES)
+#if G_ARSENAL
 /**
  * @brief Adds weapon bob due to running, walking, crouching, etc.
  */

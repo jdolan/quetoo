@@ -798,7 +798,7 @@ void Cg_LoadCrew(void) {
 
   memset(&crewInfo, 0, sizeof(crewInfo));
 
-  Cg_LoadClient(&crewInfo, "-1\\crew\\" CG_DEFAULT_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\-1");
+  Cg_LoadClient(&crewInfo, "-1\\crew\\" DEFAULT_PLAYER_MODEL "/" CG_DEFAULT_SKIN "\\default\\default\\default\\-1");
 }
 
 /**

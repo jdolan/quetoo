@@ -154,8 +154,8 @@ struct HudViewControllerInterface {
    * @brief Loads the hud named by `cg_hud`, and its scoreboard. Each file is read from
    * `ui/hud/<hud>`, or from `ui/hud/default` when the hud does not ship it, so a
    * hud overrides only what it changes. A module arranging its HUD differently ships its
-   * own `ui/hud/<hud>/hud.json` in its game directory. Aces ignores `cg_hud`, and always
-   * loads its own `ui/hud/aces`.
+   * own `ui/hud/<hud>/hud.json` in its game directory, and names it as `DEFAULT_HUD`, which
+   * is the hud that a `cg_hud` of "default" loads.
    * @param self The HudViewController.
    * @memberof HudViewController
    */

@@ -11180,7 +11180,6 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					G_ACES,
-					G_NO_NAV,
 				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
 				MACH_O_TYPE = mh_bundle;
@@ -11209,7 +11208,6 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					G_ACES,
-					G_NO_NAV,
 				);
 				LIBRARY_SEARCH_PATHS = "$(HOMEBREW_PREFIX)/lib";
 				MACH_O_TYPE = mh_bundle;
@@ -13036,7 +13034,6 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					"G_ACES",
-					"G_NO_NAV",
 					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
 				);
 				OTHER_LDFLAGS = (
@@ -13065,7 +13062,6 @@
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
 					"G_ACES",
-					"G_NO_NAV",
 					"ACES_DATA_DEFAULT=\"\\\"$(SRCROOT)/../aces-data/target/aces\\\"\"",
 				);
 				OTHER_LDFLAGS = (
