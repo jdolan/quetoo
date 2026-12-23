@@ -201,7 +201,7 @@ typedef struct {
   int32_t *instancedOf;
   int32_t numPlaced, capacity;
   uint64_t state;
-  int32_t tries;
+  int64_t tries;
 
   /**
    * @brief The instanced entities, by the blocks the models stand in.
@@ -373,7 +373,9 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
 
   const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(vegetation->size, .5f));
 
-  const int32_t tries = 100 * count + 1000;
+  // a try finds forest by its share of the extent, and a hundred of those that do are spent on each tree, however little of the
+  // ground is forest: no map falls short of its density by having too little
+  const int64_t tries = (int64_t) ((100.0 * count + 1000.0) / Maxf(vegetation->forest, 1e-4f));
 
   // the map's models as they stand now, sorted into a grid for the tries, which are many
   CGameVegetationOccupants occupants;
@@ -423,7 +425,7 @@ static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
   Cg_misc_vegetation_occupants_free(&occupants);
 
   if (vegetation->numPlaced < count) {
-    Cg_Warn("%s @ %s: placed only %d of %d in %d tries\n", self->clazz->classname, vtos(self->origin), vegetation->numPlaced, count, vegetation->tries);
+    Cg_Warn("%s @ %s: placed only %d of %d in %" PRId64 " tries\n", self->clazz->classname, vtos(self->origin), vegetation->numPlaced, count, (int64_t) vegetation->tries);
   }
 }
 
