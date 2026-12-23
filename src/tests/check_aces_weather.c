@@ -559,9 +559,9 @@ START_TEST(check_Aces_AmbientEngine) {
 } END_TEST
 
 /**
- * @brief Reads cappy's ambient `misc_sound` beds from its map in ACES_DATA, and the gains they have through
+ * @brief Reads cappy's ambient `misc_sound` beds from its scenarios in ACES_DATA, and the gains they have through
  * the day and the year, at the aerodrome and climbing away: the numbers that a listener hears, as the
- * client game computes them. Skipped if the map is not there.
+ * client game computes them. Skipped if they are not there.
  */
 typedef struct {
   char name[32];
@@ -575,7 +575,7 @@ static int32_t Test_ReadBeds(Test_Bed *beds, int32_t max) {
   const char *data = getenv("ACES_DATA") ?: ACES_DATA_DEFAULT;
 
   char path[MAX_OS_PATH];
-  snprintf(path, sizeof(path), "%s/maps/cappy.map", data);
+  snprintf(path, sizeof(path), "%s/scenarios/cappy/_ambience.ent", data);
 
   FILE *file = fopen(path, "rb");
   if (!file) {
