@@ -322,6 +322,17 @@ typedef void (*GameClientWorldAnglesHook)(GameClient *cl);
 extern GameClientWorldAnglesHook G_ClientWorldAngles;
 
 /**
+ * @brief Sets the animation sequences of the client's entity, its torso's and its legs', towards the
+ * end of each frame, once its ground entity and water level are resolved. The default runs, walks,
+ * jumps, swims and crouches a person as they move. Tail in g_client_view.c.
+ * @details A feature whose clients are not people on foot, such as pilots, sets its own sequences
+ * and does not defer to the default.
+ */
+typedef void (*GameClientAnimationHook)(GameClient *cl);
+
+extern GameClientAnimationHook G_ClientAnimation;
+
+/**
  * @brief Decides whether `ent` clips a trace made on behalf of `mover`, after the
  * server has applied its own skip rules. There is no tail: the chain is `NULL`
  * until a feature installs a link, and the server does not call an empty one.

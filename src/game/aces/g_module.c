@@ -144,6 +144,7 @@ void G_Module_Init(void) {
     G_InitInventory = G_InitInventory_Aces;
 
     G_ClientWorldAngles = G_ClientWorldAngles_Aces;
+    G_ClientAnimation = G_ClientAnimation_Aces;
   }
 }
 
