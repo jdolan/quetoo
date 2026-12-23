@@ -204,6 +204,7 @@ void R_DrawPost(const RenderView *view) {
                &(RenderPostLocals) {
                  .postStage = R_POST_BLOOM_EXTRACT,
                  .bloomThreshold = r_bloomThreshold->value,
+                 .exposure = r_exposure->value,
                });
 
     const int32_t iterations = Clampf(r_bloomIterations->integer, 1, 8);

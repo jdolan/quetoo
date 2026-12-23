@@ -66,10 +66,19 @@ const int R_TONEMAP_AGX     = 2;
 const int R_TONEMAP_NEUTRAL = 3;
 
 /**
- * @brief Extracts bright HDR regions for the bloom passes.
+ * @return The scene's color at this fragment, exposed. The exposure is in stops of linear light, and the
+ * scene is drawn gamma-encoded, as the display takes it.
+ */
+vec3 exposedColor(void) {
+  return texture(textureColorAttachment, vertex.texcoord).rgb * exp2(exposure / GAMMA);
+}
+
+/**
+ * @brief Extracts bright HDR regions for the bloom passes: what is past the threshold once it is exposed,
+ * so that a threshold of 1 is the display's white, whatever the exposure.
  */
 void bloomExtract(void) {
-  outColor = vec4(max(texture(textureColorAttachment, vertex.texcoord).rgb - bloomThreshold, 0.0), 1.0);
+  outColor = vec4(max(exposedColor() - bloomThreshold, 0.0), 1.0);
 }
 
 /**
@@ -163,23 +172,19 @@ vec3 tonemapNeutral(vec3 color) {
 }
 
 /**
- * @brief Combines the scene's color and its bloom, exposes it, and maps it to the display by the operator that
+ * @brief Combines the scene's exposed color and its bloom, and maps it to the display by the operator that
  * `tonemap` selects, or with none, clamps it.
  */
 void composite(void) {
 
-  vec3 color = texture(textureColorAttachment, vertex.texcoord).rgb;
   vec3 glow  = texture(textureBloomAttachment, vertex.texcoord).rgb;
-  color = max(color + glow * bloom, 0.0);
-
-  // the exposure is in stops of linear light
-  const float scale = exp2(exposure);
+  vec3 color = max(exposedColor() + glow * bloom, 0.0);
 
   if (tonemap == R_TONEMAP_NONE) {
-    color = clamp(color * pow(scale, 1.0 / GAMMA), 0.0, 1.0);
+    color = clamp(color, 0.0, 1.0);
   } else {
-    // a tone mapping curve takes linear light, and the scene is drawn gamma-encoded, as the display takes it
-    color = toLinear(color) * scale;
+    // a tone mapping curve takes linear light
+    color = toLinear(color);
 
     if (tonemap == R_TONEMAP_AGX) {
       color = tonemapAgx(color);
