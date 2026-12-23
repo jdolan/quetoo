@@ -423,6 +423,16 @@
   color: #66573f;
 }
 
+#main #Credits .handle > Text {
+  color: #221d17;
+  font-family: Libre Franklin SemiBold;
+}
+
+#main #Credits .realName > Text,
+#main #demosEmpty > Text {
+  color: #66573f;
+}
+
 #main DemosCollectionItemView > Text {
   color: #fbf6e8;
 }

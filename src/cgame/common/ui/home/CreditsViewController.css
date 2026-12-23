@@ -14,6 +14,14 @@
   axis: horizontal;
 }
 
+/* A person's handle, and their name beside it */
+
+#Credits .person {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 4;
+}
+
 #Credits .credit .name {
   min-width: 320;
 }
