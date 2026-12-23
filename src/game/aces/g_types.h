@@ -260,7 +260,7 @@ typedef enum {
  * setting chooses it by; its `team`, the id of the team whose it is, or `TEAM_NONE`; `air`, 1 for
  * one aloft, whose pilots start in the air; its `entity`, the number of the brush entity that bounds
  * it; its `spawns`, the number of its spawn points; and its `aircraft`, the names of those it keeps,
- * separated by spaces, which with none is every aircraft of its team's.
+ * separated by spaces, or `PM_AIRCRAFT_ALL` for every aircraft of its team's.
  */
 #define CS_AERODROMES (CS_WIND + 1)
 

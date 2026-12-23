@@ -84,13 +84,16 @@ static int32_t flyingFor(const AcesSortieViewController *self) {
 }
 
 /**
- * @brief Fills the aircraft Select of a flight with the aircraft that its aerodrome keeps, and selects the player's
- * own aircraft for their flight, else the first.
+ * @brief Fills the aircraft Select of a flight with the aircraft of its aerodrome's team that the aerodrome keeps, and
+ * selects the one that the flight had, else the player's own aircraft for their flight, else the first.
  */
 static void fillAircraft(AcesSortieViewController *self, size_t flight) {
 
   Select *select = self->flights[flight].aircraft;
   const Option *aerodromeOption = $(self->flights[flight].aerodrome, selectedOption);
+
+  const Option *aircraftOption = $(select, selectedOption);
+  const ident had = aircraftOption ? aircraftOption->value : NULL;
 
   self->filling = true;
   $(select, removeAllOptions);
@@ -102,37 +105,30 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
     Str_Copy(own, cgi.GetCvar("aircraft")->string, sizeof(own));
     own[strcspn(own, "/")] = '\0';
 
-    ident first = NULL, owned = NULL;
+    ident first = NULL, owned = NULL, kept = NULL;
 
-    const char *s = aerodrome->aircraft;
-    while (*s) {
-      s += strspn(s, " \t");
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
 
-      char name[MAX_QPATH];
-      const size_t length = strcspn(s, " \t");
-      Str_Copy(name, s, Mini((int32_t) sizeof(name), (int32_t) length + 1));
-      s += length;
-
-      if (!*name) {
+      // the scenario's teams are 1 and 2
+      if (!Pm_AircraftAllowed(i, aerodrome->team - 1) || !Pm_AircraftKept(aerodrome->aircraft, i)) {
         continue;
       }
 
-      const int32_t index = Pm_AircraftIndex(name);
-      const PMoveAircraft *a = Pm_Aircraft(index);
-      if (Str_CaseCompare(a->name, name)) {
-        continue;
-      }
+      const PMoveAircraft *a = Pm_Aircraft(i);
 
-      const ident value = (ident) (intptr_t) (index + 1);
+      const ident value = (ident) (intptr_t) (i + 1);
       $(select, addOption, a->title, value);
 
       first = first ?: value;
       if (!Str_CaseCompare(a->name, own)) {
         owned = value;
       }
+      if (value == had) {
+        kept = value;
+      }
     }
 
-    $(select, selectOptionWithValue, (flight == 0 && owned) ? owned : first);
+    $(select, selectOptionWithValue, kept ?: (flight == 0 && owned) ? owned : first);
   }
 
   self->filling = false;

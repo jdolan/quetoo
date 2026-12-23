@@ -544,7 +544,7 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team) {
  */
 bool Pm_AircraftKept(const char *kept, int32_t index) {
 
-  if (!kept || !*kept) {
+  if (!kept || !*kept || !Str_CaseCompare(kept, PM_AIRCRAFT_ALL)) {
     return true;
   }
 
