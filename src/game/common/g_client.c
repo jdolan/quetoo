@@ -1543,6 +1543,19 @@ static void G_ClientSpawnEffect_Common(GameClient *cl) {
 GameClientSpawnEffectHook G_ClientSpawnEffect = G_ClientSpawnEffect_Common;
 
 /**
+ * @brief The `G_ClientDepartEffect` default: a burst of gibs where the client was.
+ */
+static void G_ClientDepartEffect_Common(GameClient *cl) {
+
+  gi.WriteByte(SV_CMD_MUZZLE_FLASH);
+  gi.WriteShort(cl->entity->s.number);
+  gi.WriteByte(MZ_LOGOUT);
+  gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+}
+
+GameClientDepartEffectHook G_ClientDepartEffect = G_ClientDepartEffect_Common;
+
+/**
  * @brief The tail of the `G_ClientWillBegin` chain: a notification, so it does nothing.
  */
 static void G_ClientWillBegin_Common(GameClient *cl) {
@@ -2278,14 +2291,9 @@ void G_ClientDisconnect(GameClient *cl) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
 
-#if !defined(G_ACES) // an aircraft that leaves doesn't teleport away in a burst of gibs
   if (G_IsMeat(cl->entity)) {
-    gi.WriteByte(SV_CMD_MUZZLE_FLASH);
-    gi.WriteShort(cl->entity->s.number);
-    gi.WriteByte(MZ_LOGOUT);
-    gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+    G_ClientDepartEffect(cl);
   }
-#endif
 
   const uint8_t client = cl->ps.client;
   gi.SetConfigString(CS_CLIENTS + client, "");

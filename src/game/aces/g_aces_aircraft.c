@@ -168,6 +168,13 @@ void G_ClientSpawnEffect_Aces(GameClient *cl) {
 }
 
 /**
+ * @see g_aces.h
+ */
+void G_ClientDepartEffect_Aces(GameClient *cl) {
+  (void) cl;
+}
+
+/**
  * @brief Readies the aircraft of the state's index as a new one: its engine whole and at its working
  * temperature, running or stopped, its airframe, its control surfaces and its gunners whole, with full
  * drums, nothing burning, no harm done to it, and no stick of bombs falling from it. Its levers are as

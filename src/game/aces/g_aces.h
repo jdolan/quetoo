@@ -979,6 +979,12 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn);
 void G_ClientSpawnEffect_Aces(GameClient *cl);
 
 /**
+ * @brief An aircraft that leaves, or whose pilot turns spectator, does not teleport away in a burst of
+ * gibs: its departure shows nothing.
+ */
+void G_ClientDepartEffect_Aces(GameClient *cl);
+
+/**
  * @return The control surfaces and structures the aircraft has lost: those with nothing left of them,
  * shot away or torn off, and the surfaces that its broken structures carried, which everyone sees gone.
  */

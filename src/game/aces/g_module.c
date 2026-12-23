@@ -117,6 +117,8 @@ void G_Module_Init(void) {
 
     G_ClientSpawnEffect = G_ClientSpawnEffect_Aces;
 
+    G_ClientDepartEffect = G_ClientDepartEffect_Aces;
+
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
 
     G_ClientInfo = G_ClientInfo_Aces;

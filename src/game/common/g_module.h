@@ -536,6 +536,17 @@ typedef void (*GameClientSpawnEffectHook)(GameClient *cl);
 extern GameClientSpawnEffectHook G_ClientSpawnEffect;
 
 /**
+ * @brief Shows a client leaving play, as they disconnect or turn spectator: by default, a burst of
+ * gibs where they were, sent as the muzzle flash `MZ_LOGOUT`.
+ * @details Replaceable. A feature whose players leave otherwise, as aircraft that are simply gone,
+ * shows it its own way, or not at all. A module without `G_WEAPONS`, whose client game does not
+ * parse muzzle flashes, replaces it.
+ */
+typedef void (*GameClientDepartEffectHook)(GameClient *cl);
+
+extern GameClientDepartEffectHook G_ClientDepartEffect;
+
+/**
  * @brief The client is about to enter the game: nothing of their entity exists yet.
  * @details Notification; the tail does nothing.
  */
