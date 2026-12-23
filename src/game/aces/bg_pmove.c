@@ -134,6 +134,12 @@ static float loadFactor = 1.f;
 static bool rolledOn;
 
 /**
+ * @brief What the wakes of the other aircraft blow at the middle of the port wing and of the starboard, which
+ * belongs to the command: the air hardly changes in its few steps.
+ */
+static Vec3 wingWakes[2];
+
+/**
  * @brief How an aircraft turns about each of its axes, which it does as a body with inertia does,
  * so that it overshoots what it is turned to, and wallows. The rates that the controls and the
  * airflow ask for are targets, which its angular velocity, kept in its movement's state, approaches
@@ -271,8 +277,8 @@ static bool rolledOn;
 #define PM_BUFFET_WAVELENGTH 9.f
 
 /**
- * @brief The roll rate, in radians per second, for each metre per second by which the air under one wingtip
- * rises faster than under the other, over each metre of the span between them.
+ * @brief The roll rate, in radians per second, for each metre per second by which the air under one wing
+ * rises faster than under the other, over each metre between their middles.
  */
 #define PM_WAKE_ROLL 1.f
 
@@ -1363,21 +1369,49 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 }
 
 /**
+ * @return How far the middle of each wing is from the aircraft's own middle, in metres.
+ */
+static float Pm_WingMiddle(const PMoveAircraft *a) {
+  return .25f * Pm_Wingspan(a);
+}
+
+/**
+ * @brief Reads the wakes at the middle of each wing, for the command.
+ */
+static void Pm_WingWakes(void) {
+
+  wingWakes[0] = wingWakes[1] = Vec3_Zero();
+
+  if (Pm_NumWakes()) {
+    const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+
+    Vec3 right;
+    Vec3_Vectors(pm->s.viewAngles, NULL, &right, NULL);
+
+    wingWakes[0] = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, -Pm_WingMiddle(a), right));
+    wingWakes[1] = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, Pm_WingMiddle(a), right));
+  }
+}
+
+/**
  * @return The velocity of the air at the aircraft, which is the wind of the level at its height above
- * the ground, and the wakes of the other aircraft in it. Its height is how far a trace finds the ground below it, up to the wind's ceiling.
+ * the ground, and the mean of what the wakes of the other aircraft blow at its wings. Its height is how far a
+ * trace finds the ground below it, up to the wind's ceiling.
  */
 static Vec3 Pm_Wind(void) {
 
+  const Vec3 wake = Vec3_Mix(wingWakes[0], wingWakes[1], .5f);
+
   const PMoveWind *wind = Pm_GetWind();
-  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f && !Pm_NumWakes()) {
-    return Vec3_Zero();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return wake;
   }
 
   const Vec3 origin = pm->s.origin;
   const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_HEIGHT, Vec3_Up()), Box3_Zero());
   const float height = below.startSolid ? 0.f : below.fraction * PM_WIND_HEIGHT;
 
-  return Vec3_Add(Pm_WindAt(origin, height), Pm_WakeAt(origin));
+  return Vec3_Add(Pm_WindAt(origin, height), wake);
 }
 
 /**
@@ -1759,16 +1793,9 @@ static void Pm_FlightStep(void) {
     yawAccel -= lostSide * PM_BREAK_YAW * yawMax * Maxf(airflow, PM_BREAK_AIRFLOW);
   }
 
-  // a wake that blows up under one wing and down under the other rolls it, as the wings meet it at their tips: the
-  // wing it lifts is the wing that rises, at the rate that the air's difference across the span would turn it
-  float wakeRoll = 0.f;
-  if (Pm_NumWakes()) {
-    const float half = .5f * Pm_Wingspan(a);
-    const Vec3 starboard = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, half, right));
-    const Vec3 port = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, -half, right));
-
-    wakeRoll = -PM_WAKE_ROLL * airflow * Vec3_Dot(Vec3_Subtract(starboard, port), up) / (2.f * half);
-  }
+  // a wake that blows up under one wing and down under the other rolls it: the wing it lifts is the wing that
+  // rises, at the rate that the air's difference between them would turn it
+  const float wakeRoll = -PM_WAKE_ROLL * airflow * Vec3_Dot(Vec3_Subtract(wingWakes[1], wingWakes[0]), up) / (2.f * Pm_WingMiddle(a));
 
   const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll + wakeRoll;
   float rollAccel = 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * damped * (rollTarget - omega.z);
@@ -2029,6 +2056,8 @@ static void Pm_FlightMove(void) {
   const int32_t steps = Maxi(1, (pm->cmd.msec + PM_FLIGHT_STEP_MSEC - 1) / PM_FLIGHT_STEP_MSEC);
 
   pmoveLocals.time = time / steps;
+
+  Pm_WingWakes();
 
   for (int32_t i = 0; i < steps; i++) {
     if (i) {

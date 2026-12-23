@@ -736,8 +736,9 @@ START_TEST(check_Aces_WakeFelt) {
       ck_assert_float_lt(ownSpeed, .001f);
       ck_assert_float_lt(Maxf(angle, offAngle), 25.f);
 
+      // a heavy bomber's wings reach past the wake of a single propeller on either side, and it hardly feels one
       if (gap < 40.f) {
-        ck_assert_float_gt(speed, .5f);
+        ck_assert_float_gt(speed, Pm_Wingspan(Pm_Aircraft(index)) > 20.f ? .1f : .5f);
       }
     }
   }
@@ -857,8 +858,8 @@ START_TEST(check_Aces_WakeCode) {
 
 /**
  * @brief What the wakes cost a server frame with 64 aircraft, each leaving a wake a second for five, flown at
- * 40 m/s over a few kilometres: the time that every aircraft's move takes to read the air at its middle and its two
- * wingtips, as the flight model does.
+ * 40 m/s over a few kilometres: the time that every aircraft's move takes to read the air at its two wings, as
+ * the flight model does.
  */
 START_TEST(check_Aces_WakeCost) {
 
@@ -892,22 +893,21 @@ START_TEST(check_Aces_WakeCost) {
     Pm_SetWindTime(105000 + frame * 25);
     for (int32_t owner = 0; owner < 64; owner++) {
       Pm_SetWindOwner(owner);
-      for (int32_t tip = -1; tip <= 1; tip++) {
-        sink += Pm_WakeAt(Vec3_Fmaf(where[owner], 4.f * tip, MakeVec3(0.f, 1.f, 0.f))).x;
+      for (int32_t wing = -1; wing <= 1; wing += 2) {
+        sink += Pm_WakeAt(Vec3_Fmaf(where[owner], 2.f * wing, MakeVec3(0.f, 1.f, 0.f))).x;
       }
     }
   }
 
   const double micros = 1e6 * (double) (clock() - began) / CLOCKS_PER_SEC / frames;
 
-  Test_Report("64 aircraft in %d wakes read the air at three points each: %.0f microseconds a frame (%.1f)\n", count, micros, sink);
+  Test_Report("64 aircraft in %d wakes read the air at each wing: %.0f microseconds a frame (%.1f)\n", count, micros, sink);
   ck_assert_float_lt((float) micros, 2000.f);
 
   Pm_SetWindOwner(-1);
   Pm_SetWakes(NULL, 0);
   Pm_SetWind(NULL);
 } END_TEST
-
 
 /**
  * @brief Where a leader that takes off ahead of the follower is, `seconds` after the roll begins: from rest, at

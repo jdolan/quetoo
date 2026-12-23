@@ -918,17 +918,17 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
  */
 static PMoveWake wakes[PM_MAX_WAKES];
 static int32_t numWakes;
-static int32_t wakeOwner = -1;
 
 /**
- * @see bg_flight.h
+ * @brief The sphere that each wake keeps within for all its life, its middle and its radius, squared. An aircraft
+ * reads the air many times a frame, and most of the wakes are far from it.
  */
-void Pm_SetWakes(const PMoveWake *w, int32_t count) {
-  numWakes = Mini(count, PM_MAX_WAKES);
-  if (numWakes > 0) {
-    memcpy(wakes, w, numWakes * sizeof(*w));
-  }
-}
+static struct {
+  Vec3 middle;
+  float reach2;
+} wakeSpheres[PM_MAX_WAKES];
+
+static int32_t wakeOwner = -1;
 
 /**
  * @see bg_flight.h
@@ -1000,6 +1000,27 @@ static void Pm_WakeJet(const PMoveWake *w, float age, float *radius, float *blow
 
   *radius = sqrtf(w->radius * w->radius + 2.f * PM_WAKE_JET * w->speed * w->radius * age);
   *blown = (*radius - w->radius) / PM_WAKE_JET;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_SetWakes(const PMoveWake *w, int32_t count) {
+
+  numWakes = Mini(count, PM_MAX_WAKES);
+
+  for (int32_t i = 0; i < numWakes; i++, w++) {
+    wakes[i] = *w;
+
+    // its path, as far aft as it ever carries and the wind takes it, and its widest
+    float widest, farthest;
+    Pm_WakeJet(w, PM_WAKE_LIFE * .001f, &widest, &farthest);
+
+    const float reach = Vec3_Distance(w->start, w->end) * .5f + farthest + PM_WAKE_REACH * widest + wind.speed * PM_WAKE_LIFE * .001f;
+
+    wakeSpheres[i].middle = Vec3_Mix(w->start, w->end, .5f);
+    wakeSpheres[i].reach2 = reach * reach;
+  }
 }
 
 /**
@@ -1128,12 +1149,7 @@ Vec3 Pm_WakeAt(const Vec3 point) {
       continue;
     }
 
-    // out of reach: its path, as far aft as it ever carries, and its widest
-    float widest, farthest;
-    Pm_WakeJet(w, PM_WAKE_LIFE * .001f, &widest, &farthest);
-
-    const float reach = Vec3_Distance(w->start, w->end) * .5f + farthest + PM_WAKE_REACH * widest + wind.speed * PM_WAKE_LIFE * .001f;
-    if (Vec3_Distance(Vec3_Mix(w->start, w->end, .5f), point) > reach) {
+    if (Vec3_DistanceSquared(wakeSpheres[i].middle, point) > wakeSpheres[i].reach2) {
       continue;
     }
 
