@@ -503,6 +503,36 @@ class BuildingsTest(unittest.TestCase):
     self.assertEqual([e for e in entities if e.keys.get("model") == "tree.obj"], [])
 
   @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_nothing_stands_on_a_field_or_close_about_it_and_all_else_stays_where_it_was(self):
+    field, margin = (200.0, -150.0, 700.0, 150.0), 20.0  # across the road, east of the village
+    placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, fields=[field], field_margin=margin))
+
+    def clear(lot):
+      corners = [(lot.x + a * lot.hx * math.cos(lot.yaw) - c * lot.hy * math.sin(lot.yaw),
+                  lot.y + a * lot.hx * math.sin(lot.yaw) + c * lot.hy * math.cos(lot.yaw)) for a in (-1, 1) for c in (-1, 1)]
+      xs, ys = zip(*corners)
+      return min(xs) >= field[2] + margin or max(xs) <= field[0] - margin or \
+        min(ys) >= field[3] + margin or max(ys) <= field[1] - margin
+
+    kept = [e.keys for e, (lot, _) in zip(self.placed, self.lots) if clear(lot)]
+    self.assertGreater(len(self.placed) - len(kept), 0, "some stood there")
+    self.assertGreater(len(kept), 20, "and most did not")
+    self.assertEqual([e.keys for e in placed], kept)
+    self.assertEqual(counts["fields"], len(self.placed) - len(kept))
+
+  def test_a_scenario_gives_its_fields_and_not_its_air_starts(self):
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "sortie.ent"
+      path.write_text('// a scenario\n\n{\n\t"classname" "worldspawn"\n}\n\n'
+                      '{\n\t"classname" "func_aerodrome_team1"\n\t"origin" "100 -200 30"\n\t"mins" "-50 -90 -5"\n\t"maxs" "50 90 25"\n}\n\n'
+                      '{\n\t"classname" "func_aerodrome_team2"\n\t"origin" "0 0 1400"\n}\n')
+      self.assertEqual(sceneryfu.aerodrome_fields([str(path)]), [(50.0, -290.0, 150.0, -110.0)])
+      path.write_text('{\n\t"classname" "worldspawn"\n}\n')
+      with self.assertRaisesRegex(sceneryfu.SceneryError, "no aerodrome's field"):
+        sceneryfu.aerodrome_fields([str(path)])
+    self.assertEqual(sceneryfu.aerodrome_fields([]), [])
+
   def test_main_stands_buildings(self):
     import json
     with tempfile.TemporaryDirectory() as d:

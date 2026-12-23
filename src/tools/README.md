@@ -783,7 +783,10 @@ far their walls reach below the ground.
 - `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
   villages and farms and barns the countryside. A kind with no weight is never drawn.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
-  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply to them all: the steepest ground to
+  stand in the way of new ones. `--fields ENT`, repeatable, reads a scenario of the map, and keeps every building off its
+  aerodromes' fields and `--field-margin` (default 100) about them: the roads of a real map cross its fields, and
+  buildings line roads. Every other building stands where it would without. `--max-slope`, `--margin`, `--keep-out`
+  and `--seed` apply to them all: the steepest ground to
   stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
   repeatable) to stand nothing, and the random seed (default 0).
 - A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
@@ -834,7 +837,12 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 - Its sides map into `--atlas`, which it writes: a patch of one colour for each model's walls and one for its roof,
   the means of its textures over them, so that one texture draws every stand-in. `--texture` is its name in the map,
   `aces/buildings-standin` by default.
-- A ruin, which is not solid, and a mill, which stands on its post, keep a hull of clip of their own.
+- A ruin has no roof, and is open between its walls, so it is a box in each stretch of wall that it has left, six at most
+  (`WALLS`), and of what is left of its floors. A place is wall if the first of the mesh's surfaces above the ground there
+  faces up. The boxes keep 0.05 inside the walls and 0.25 below their tops, and stop below any hole in a wall that they
+  would be seen through from outside. Aircraft and shots pass between them, and the ground there is drawn, which a hull
+  would bury.
+- A mill, which stands on its post, keeps a hull of clip of its own.
 - `--sheet` draws each model's side and end, its mesh in grey and its stand-in in red, to check the fits by eye.
 - `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 

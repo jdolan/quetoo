@@ -267,6 +267,25 @@ def stand(ground: Ground, lot: Lot, building: Building, steepest: float):
   return z
 
 
+# how close a building may stand to an aerodrome's field. A bomber rolls up to 290 m in still air, up to 45 degrees off the
+# field's length as it turns into the wind, and is 20 m up some 150 m after it lifts off, so its run may leave the field
+FIELD_MARGIN = 100.0
+
+
+def aerodrome_fields(paths) -> list:
+  """The aerodromes' fields in the scenarios at `paths`, each its low and high corners, x0, y0, x1, y1: a
+  `func_aerodrome_team1` or `2` with `mins` and `maxs` about its `origin`. One without is a place aloft, not a field."""
+  fields = []
+  for path in paths:
+    found = [e for e in read_map(path) if e.classname.startswith("func_aerodrome") and {"origin", "mins", "maxs"} <= e.keys.keys()]
+    if not found:
+      raise SceneryError(f"no aerodrome's field in {path}: none has an origin, mins and maxs")
+    for entity in found:
+      origin, mins, maxs = ([float(v) for v in entity.keys[k].split()] for k in ("origin", "mins", "maxs"))
+      fields.append((origin[0] + mins[0], origin[1] + mins[1], origin[0] + maxs[0], origin[1] + maxs[1]))
+  return fields
+
+
 @dataclass
 class Buildings:
   """A pass of buildings along the roads: what to draw from, and how close to the roads and each other."""
@@ -283,6 +302,9 @@ class Buildings:
   weights: dict = field(default_factory=lambda: dict(CATEGORY_WEIGHTS))
   max_slope: float = 90.0
   keep_out: list = field(default_factory=list)
+  # the aerodromes' fields, as `aerodrome_fields` gives them, and how far about each nothing stands
+  fields: list = field(default_factory=list)
+  field_margin: float = FIELD_MARGIN
   margin: float = 0.0
   seed: int = 0
 
@@ -433,6 +455,20 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
       if rng.random() < chance and place(draw(country_pool), edge):
         country_placed += 1
 
+  # none stands on an aerodrome's field, or close about it. They are taken out once all are drawn, not refused as
+  # each is, so that a field that is moved, or a map that is given its fields, keeps every other building where it was
+  def on_field(entity):
+    x, y = (float(v) for v in entity.keys["origin"].split()[:2])
+    building = by_model[entity.keys["model"]]
+    yaw = math.radians(float(entity.keys["angles"].split()[1]))
+    c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
+    hx = (c * building.depth + s * building.width) / 2 + b.field_margin
+    hy = (s * building.depth + c * building.width) / 2 + b.field_margin
+    return any(x0 - hx < x < x1 + hx and y0 - hy < y < y1 + hy for x0, y0, x1, y1 in b.fields)
+
+  stood = len(placed)
+  placed = [entity for entity in placed if not on_field(entity)]
+
   # clear the trees and the like that stand where the new buildings do
   new = {id(lot) for lot in lots[existing:]}
   cleared = []
@@ -447,7 +483,7 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
     entities.remove(entity)
 
   counts = {"villages": len(villages), "landmarks": landmarks_placed, "village": village_placed, "city": city_placed,
-            "countryside": country_placed, "cleared": len(cleared)}
+            "countryside": country_placed, "cleared": len(cleared), "fields": stood - len(placed)}
   return placed, counts
 
 
@@ -730,6 +766,10 @@ def parse_args(argv=None):
                       "the defaults; repeatable")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="place nothing within R of this point; repeatable")
+  p.add_argument("--fields", metavar="ENT", action="append", default=[],
+                 help="a scenario of the map, on whose aerodromes' fields nothing stands, nor close about them; repeatable")
+  p.add_argument("--field-margin", type=float, default=FIELD_MARGIN,
+                 help=f"how far about each of the --fields nothing stands (default {FIELD_MARGIN:g})")
   p.add_argument("--margin", type=float, default=0.0,
                  help="place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
@@ -755,6 +795,7 @@ def main(argv=None) -> int:
       print(f"sceneryfu: never drawing {', '.join(unweighted)}, which --weight does not name", file=sys.stderr)
     ground = Ground(entities)
     b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
+                  fields=aerodrome_fields(args.fields), field_margin=args.field_margin,
                   margin=args.margin, villages=[tuple(v) for v in args.village],
                   seed=args.seed)
     for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
@@ -770,7 +811,8 @@ def main(argv=None) -> int:
     entities[0].brushes.extend(boxes)
     print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
           f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
-          f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground",
+          f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground"
+          + (f"; took {counts['fields']} buildings off the aerodromes' {len(b.fields)} fields" if b.fields else ""),
           file=sys.stderr)
 
     write_map(entities, args.output)
