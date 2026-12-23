@@ -1277,6 +1277,40 @@ int32_t Pm_EnumerateAircraft(const PMoveFiles *files, char names[MAX_AIRCRAFT][M
 }
 
 /**
+ * @see bg_aircraft.h
+ */
+void Pm_FormatRoster(const char *const *names, int32_t count, int32_t index, char *string, size_t size) {
+
+  *string = '\0';
+
+  const int32_t first = index * AIRCRAFT_PER_STRING;
+  for (int32_t i = first; i < Mini(count, first + AIRCRAFT_PER_STRING); i++) {
+    if (*string) {
+      Str_Append(string, " ", size);
+    }
+    Str_Append(string, names[i], size);
+  }
+}
+
+/**
+ * @see bg_aircraft.h
+ */
+int32_t Pm_ParseRoster(const char *string, char names[MAX_AIRCRAFT][MAX_QPATH], int32_t count) {
+
+  while (*string && count < MAX_AIRCRAFT) {
+    const size_t length = strcspn(string, " ");
+
+    if (length) {
+      Str_Copy(names[count++], string, Minz(length + 1, MAX_QPATH));
+    }
+
+    string += length + strspn(string + length, " ");
+  }
+
+  return count;
+}
+
+/**
  * @see bg_flight.h
  */
 const PMoveAircraft *Pm_Aircraft(int32_t index) {

@@ -1208,7 +1208,7 @@ Its sequences are Quake 3's, in its `animation.cfg`, overloaded for a crewman: c
 
 The **roster** is every `models/aircraft/*/aircraft.json`, sorted by name. The server reads it as
 each level spawns, leaves out any aircraft whose files do not load, and publishes it in
-`CS_AIRCRAFT`. `STAT_AIRCRAFT`, and every other aircraft index, count in its order; the client reads
+`CS_AIRCRAFT`, eight names to a string; it holds 64 at the most (`MAX_AIRCRAFT`). `STAT_AIRCRAFT`, and every other aircraft index, count in its order; the client reads
 its own files in the server's order, so a client must have the same aircraft as its server.
 
 The **figures** are each type's published maximum speed, climb, mass, wing area and power where

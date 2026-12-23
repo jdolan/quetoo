@@ -267,7 +267,7 @@ typedef enum {
 /**
  * @brief The aircraft the roster holds, at most.
  */
-#define MAX_AIRCRAFT 32
+#define MAX_AIRCRAFT 64
 
 /**
  * @brief The liveries of one aircraft that a pilot or a bot chooses among, its default included: the
@@ -276,9 +276,18 @@ typedef enum {
 #define MAX_AIRCRAFT_LIVERIES 32
 
 /**
- * @brief The roster, MAX_AIRCRAFT wide: each aircraft's name, in order, as the server read them
- * from its files. `STAT_AIRCRAFT` and every other aircraft index count in this order, and the client
- * orders its own roster to match.
+ * @brief The names of the roster's aircraft that one config string of it holds, at most, which fit it
+ * however long they are; and the config strings that the whole roster takes.
+ */
+#define AIRCRAFT_PER_STRING 8
+#define MAX_AIRCRAFT_STRINGS (MAX_AIRCRAFT / AIRCRAFT_PER_STRING)
+
+static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft's names exceed their config string");
+
+/**
+ * @brief The roster, MAX_AIRCRAFT_STRINGS wide: the aircraft's names, separated by spaces, in order, as
+ * the server read them from its files, AIRCRAFT_PER_STRING to each. `STAT_AIRCRAFT` and every other
+ * aircraft index count in this order, and the client orders its own roster to match.
  */
 #define CS_AIRCRAFT (CS_AERODROMES + MAX_AERODROMES)
 
@@ -286,7 +295,7 @@ typedef enum {
  * @brief The aids that the server allows its pilots, as the decimal of their `GameRealism` bits: the
  * same for every pilot, and published as the level is configured and as its `g_allow*` cvars change.
  */
-#define CS_REALISM (CS_AIRCRAFT + MAX_AIRCRAFT)
+#define CS_REALISM (CS_AIRCRAFT + MAX_AIRCRAFT_STRINGS)
 
 /**
  * @brief The time of day, which places the sun: the time at an epoch of the level's time, the rate at

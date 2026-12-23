@@ -1538,19 +1538,16 @@ void Cg_LoadRoster(void) {
   const char *names[MAX_AIRCRAFT];
   int32_t count = 0;
 
-  for (int32_t i = 0; i < MAX_AIRCRAFT; i++) {
-    const char *name = cgi.ConfigString(CS_AIRCRAFT + i);
-    if (*name == '\0') {
-      break;
-    }
-    names[count++] = name;
+  for (int32_t i = 0; i < MAX_AIRCRAFT_STRINGS; i++) {
+    count = Pm_ParseRoster(cgi.ConfigString(CS_AIRCRAFT + i), found, count);
   }
 
   if (count == 0) {
     count = Pm_EnumerateAircraft(&files, found);
-    for (int32_t i = 0; i < count; i++) {
-      names[i] = found[i];
-    }
+  }
+
+  for (int32_t i = 0; i < count; i++) {
+    names[i] = found[i];
   }
 
   bool loaded[MAX_AIRCRAFT] = { false };
