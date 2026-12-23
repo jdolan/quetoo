@@ -123,6 +123,12 @@ typedef struct {
   float takeOffRun;
 
   /**
+   * @brief How far ahead, in metres, the ground must lie below a bot's climb for it to turn into the wind to
+   * take off.
+   */
+  float climbReach;
+
+  /**
    * @brief How soon, in seconds, a bot on its wheels means to roll its wings level with its ailerons, at
    * its aircraft's rate of roll.
    */
@@ -536,6 +542,7 @@ static const GameAiDoctrine doctrine = {
   .climbOut = 40.f,
   .climbOutMillis = 120000,
   .takeOffRun = 200.f,
+  .climbReach = 1500.f,
   .wingsLevel = .4f,
   .rotateSpeed = 1.3f,
   .liftOffPull = .125f,
@@ -3182,10 +3189,28 @@ static bool G_Ai_RunClear(const GameClient *cl, const PMoveAircraft *a, const Ve
 }
 
 /**
+ * @return True if the ground along the heading, beyond the bot's run and as far as the doctrine's reach, lies
+ * below half of what the aircraft climbs, which is what a heavy one has left to it off the ground.
+ */
+static bool G_Ai_ClimbClear(const GameClient *cl, const PMoveAircraft *a, const Vec3 heading) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+  const float gradient = .5f * Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power) / climbSpeed;
+
+  const Vec3 start = Vec3_Fmaf(Vec3_Fmaf(origin, doctrine.takeOffRun, heading), 2.f, Vec3_Up());
+  const Vec3 end = Vec3_Fmaf(Vec3_Fmaf(origin, doctrine.climbReach, heading),
+                             2.f + (doctrine.climbReach - doctrine.takeOffRun) * gradient, Vec3_Up());
+
+  return gi.Trace(start, end, Box3_Zero(), cl->entity, G_AI_GROUND).fraction == 1.f;
+}
+
+/**
  * @return The bot's runway, the heading that it takes off along from where it was set down on its field:
  * into a wind from ahead or abeam, as far as the doctrine's turn, which shortens its run; and not into one
  * from behind, which would turn it back across its field toward the sheds. It turns only as far as its run
  * is clear: set down at the end of a row, a turn into the wind ran it into what stands beside the field.
+ * Nor does it turn toward ground that rises faster than it climbs.
  */
 static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
 
@@ -3206,7 +3231,7 @@ static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
   for (;; turn -= copysignf(Minf(5.f, fabsf(turn)), turn)) {
     const float r = Radians(turn);
     const Vec3 heading = MakeVec3(ahead.x * cosf(r) - ahead.y * sinf(r), ahead.x * sinf(r) + ahead.y * cosf(r), 0.f);
-    if (turn == 0.f || G_Ai_RunClear(cl, a, heading)) {
+    if (turn == 0.f || (G_Ai_RunClear(cl, a, heading) && G_Ai_ClimbClear(cl, a, heading))) {
       return heading;
     }
   }
@@ -3386,18 +3411,29 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
+  // near the map's edge it turns for the middle as it climbs, rather than climbing straight out over it
+  const Box3 edge = G_Ai_Edge();
+  const Vec3 middle = Vec3_Scale(Vec3_Add(edge.mins, edge.maxs), .5f);
+
+  const Vec3 margin = MakeVec3(Minf(doctrine.edgeMargin, .25f * (edge.maxs.x - edge.mins.x)),
+                               Minf(doctrine.edgeMargin, .25f * (edge.maxs.y - edge.mins.y)), 0.f);
+  const Box3 inside = MakeBox3(Vec3_Add(edge.mins, margin), Vec3_Subtract(edge.maxs, margin));
+  const bool nearEdge = origin.x < inside.mins.x || origin.x > inside.maxs.x || origin.y < inside.mins.y || origin.y > inside.maxs.y;
+
   if (height < clearance || closing) {
+    const Vec3 course = nearEdge && Vec3_Length(track) > 0.f ?
+      Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f)), doctrine.climbingTurn) : level;
 
     // closing on the ground ahead, and fast, it pulls up hard, its nose as far above the climb as it
     // has learned the stick leaves it short; and otherwise it climbs away as steadily as its aircraft
     // climbs, by its airspeed, rather than mushing along the ground short of its climb
     if (closing && speed > 1.3f * a->stallSpeed) {
       const float climb = 2.f * bestClimb + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, Pm_ClimbSpeed(a, origin.z), &p->climb), 0.f);
-      p->direction = Vec3_Fmaf(Vec3_Scale(level, cosf(climb)), sinf(climb), Vec3_Up());
+      p->direction = Vec3_Fmaf(Vec3_Scale(course, cosf(climb)), sinf(climb), Vec3_Up());
     } else {
       const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
       const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
-      p->direction = G_Ai_Climb(cl, p, level, origin.z + doctrine.deck, climbSpeed, rate);
+      p->direction = G_Ai_Climb(cl, p, course, origin.z + doctrine.deck, climbSpeed, rate);
     }
 
     // it keeps clear of its teammates as it pulls up, but never turns down toward the ground for one
@@ -3443,14 +3479,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const bool climbing = origin.z < cruise - doctrine.cruiseBand;
 
   // it turns back for the middle before it reaches the edge, rather than at it, climbing as it turns
-  const Box3 edge = G_Ai_Edge();
-  const Vec3 middle = Vec3_Scale(Vec3_Add(edge.mins, edge.maxs), .5f);
-
-  const Vec3 margin = MakeVec3(Minf(doctrine.edgeMargin, .25f * (edge.maxs.x - edge.mins.x)),
-                               Minf(doctrine.edgeMargin, .25f * (edge.maxs.y - edge.mins.y)), 0.f);
-  const Box3 inside = MakeBox3(Vec3_Add(edge.mins, margin), Vec3_Subtract(edge.maxs, margin));
-
-  if (origin.x < inside.mins.x || origin.x > inside.maxs.x || origin.y < inside.mins.y || origin.y > inside.maxs.y) {
+  if (nearEdge) {
     float climbSpeed, rate;
     G_Ai_FlightClimb(cl, origin.z, doctrine.climbThrottle, &climbSpeed, &rate);
 
