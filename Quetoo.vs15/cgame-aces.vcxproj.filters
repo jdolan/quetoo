@@ -851,9 +851,6 @@
     <ClCompile Include="..\src\cgame\common\cg_weather.c">
       <Filter>src\common</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\common\cg_weapon.c">
-      <Filter>src\common</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\BindTextView.c">
       <Filter>src\common\ui</Filter>
     </ClCompile>

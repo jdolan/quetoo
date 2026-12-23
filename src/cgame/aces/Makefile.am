@@ -169,7 +169,6 @@ cgame_la_SOURCES = \
 	cg_ui.c \
 	cg_view.c \
 	cg_vote.c \
-	cg_weapon.c \
 	cg_weather.c \
 	ui/BindTextView.c \
 	ui/CvarToggleSwitch.c \
