@@ -151,7 +151,7 @@ void Cl_DownloadFile(const char *filename, bool replace) {
     char backup[MAX_OS_PATH];
     Str_Format(backup, sizeof(backup), "%s.bak", filename);
 
-    Fs_Unlink(backup);
+    Fs_Delete(backup);
     if (Fs_Rename(filename, backup)) {
       Com_Print("%s is not the server's: yours is kept as %s\n", filename, backup);
     }

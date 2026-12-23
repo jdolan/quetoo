@@ -552,7 +552,7 @@ void R_DrawSprites(const RenderView *view, RenderPass *pass) {
   $(pass, bindVertexSamplers, 0, (SDL_GPUTextureSamplerBinding[]) {
     { .texture = bsp->voxels.occlusion->texture->texture, .sampler = module.sampler->sampler },
     { .texture = bsp->sky->texture->texture, .sampler = module.sampler->sampler },
-    { .texture = renderShadowAtlas.directional->texture, .sampler = renderShadowAtlas.sampler->sampler },
+    { .texture = R_DirectionalShadowTexture(view)->texture, .sampler = renderShadowAtlas.sampler->sampler },
     { .texture = R_CloudShadowTexture(), .sampler = renderShadowAtlas.cloudSampler->sampler },
   }, 4);
 

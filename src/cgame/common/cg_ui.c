@@ -413,8 +413,9 @@ void Cg_ReleasePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view) {
  */
 void Cg_ResizePreviewFramebuffer(Framebuffer **framebuffer, ImageView *view, SDL_Size size) {
 
-  // the preview clears to its view's background, so that a stylesheet can match it to what
-  // stands behind the view; a view with none clears to the dark of Quetoo's panels
+  // the preview clears to its view's background, so that a stylesheet can match it to what stands behind the
+  // view, but for one with a `postFramebuffer`, whose background is exposed and tone mapped with its scene; a
+  // view with none clears to the dark of Quetoo's panels
   SDL_FColor clear = { .031f, .082f, .102f, 1.f };
 
   const SDL_Color background = view ? ((View *) view)->backgroundColor : (SDL_Color) { 0 };

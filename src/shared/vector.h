@@ -1523,7 +1523,7 @@ static inline Vec4s __attribute__ ((warn_unused_result)) Vec4_Snorm(const Vec4 v
  * @return The signed normalized shorts `v` as floats, as a GPU reads them in a `SHORT4_NORM`
  * vertex attribute: `-32767` to `32767` is `-1` to `1`, and `-32768` is `-1`.
  */
-static inline Vec4 __attribute__ ((warn_unused_result)) Vec4s_Snorm(const Vec4s v) {
+static inline Vec4 __attribute__ ((warn_unused_result)) Vec4sv(const Vec4s v) {
   return MakeVec4(Maxf(v.x / 32767.f, -1.f),
                   Maxf(v.y / 32767.f, -1.f),
                   Maxf(v.z / 32767.f, -1.f),

@@ -408,17 +408,6 @@ static void R_BindMeshEntityFace(const RenderView *view, const RenderEntity *e, 
 
   memcpy(&locals.activeDynamicLights, module.activeDynamicLights, sizeof(locals.activeDynamicLights));
 
-  switch (module.material->def->surface & SURF_MASK_BLEND) {
-    case SURF_BLEND_33:
-      locals.color.w *= .333f;
-      break;
-    case SURF_BLEND_66:
-      locals.color.w *= .666f;
-      break;
-    default:
-      break;
-  }
-
   if (e->instances) {
     const RenderMeshInstancedLocals instancedLocals = {
       .locals = locals,

@@ -35,6 +35,24 @@ enum {
 };
 
 /**
+ * @return The description of a view's color target, for a pipeline that draws a view and blends into
+ * it by `blend`, writing its red, green and blue, and never its alpha: of those `blend` writes, if it
+ * masks them.
+ */
+static inline SDL_GPUColorTargetDescription R_ViewColorTarget(SDL_GPUColorTargetBlendState blend) {
+
+  const SDL_GPUColorComponentFlags rgb = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+
+  blend.color_write_mask = (blend.enable_color_write_mask ? blend.color_write_mask : rgb) & rgb;
+  blend.enable_color_write_mask = true;
+
+  return (SDL_GPUColorTargetDescription) {
+    .format = R_VIEW_COLOR_FORMAT,
+    .blend_state = blend,
+  };
+}
+
+/**
  * @brief Maps a `MaterialBlend` blend factor to its SDL_gpu equivalent.
  */
 static inline SDL_GPUBlendFactor R_BlendFactor(MaterialBlend blend) {
