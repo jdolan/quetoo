@@ -215,10 +215,12 @@ static bool G_InitEntity_Common(GameEntity *ent) {
     return true;
   }
 
+#if !defined(G_ACES)
   // check the ballistics entities, which are one classname per weapon
   if (G_ballistics(ent)) {
     return true;
   }
+#endif
 
   // check normal spawn functions
   for (size_t i = 0; i < lengthof(entityClasses); i++) {
@@ -873,7 +875,9 @@ static void G_worldspawn(GameEntity *ent) {
 
   gi.SetConfigString(CS_MESSAGE, gameLevel.message);
 
+#if !defined(G_ACES)
   gameLevel.gravity = G_LevelOption(ent, g_gravity, "gravity", 0.f, &gameLevel.requested.gravity);
+#endif
 
   // the gameplay is g_gameplay if the admin named one, else this level's
   // metadata, else its worldspawn, else deathmatch, as the movement is below
@@ -935,7 +939,9 @@ static void G_worldspawn(GameEntity *ent) {
   }
 
   gameLevel.minClients = G_LevelOption(ent, sv_minClients, "min_clients", 0.f, &gameLevel.requested.minClients);
+#if !defined(G_ACES)
   gameLevel.fragLimit = G_LevelOption(ent, g_fragLimit, "frag_limit", 30.f, &gameLevel.requested.fragLimit);
+#endif
 #if defined(G_CTF)
   gameLevel.captureLimit = G_LevelOption(ent, g_captureLimit, "capture_limit", 8.f, &gameLevel.requested.captureLimit);
 #endif

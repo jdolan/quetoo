@@ -412,10 +412,7 @@
 		ACE500000000000000000069 /* AiCollectionItemView.c in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* AiCollectionItemView.c */; };
 		ACE50000000000000000006A /* AiCollectionView.c in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000003 /* AiCollectionView.c */; };
 		ACE50000000000000000006B /* BindTextView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE32529B1F760D3F00512523 /* BindTextView.c */; };
-		ACE50000000000000000006C /* ControlsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A283E1F75FEB1005F62A9 /* ControlsViewController.c */; };
-		ACE50000000000000000006D /* CreateServerViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58707F1F5CDFE0004CAAB2 /* CreateServerViewController.c */; };
 		ACE50000000000000000006E /* CreditsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA1A0072F9F00000087B100 /* CreditsViewController.c */; };
-		ACE50000000000000000006F /* CrosshairPreviewView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28441F7600AC005F62A9 /* CrosshairPreviewView.c */; };
 		ACE500000000000000000070 /* CvarToggleSwitch.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709C1F5CE97C004CAAB2 /* CvarToggleSwitch.c */; };
 		B5E1EC710000000000000001 /* CvarButtonSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = B5E1EC710000000000000002 /* CvarButtonSelect.c */; };
 		ACE500000000000000000071 /* CvarSelect.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58709E1F5CE97C004CAAB2 /* CvarSelect.c */; };
@@ -431,16 +428,11 @@
 		ACE50000000000000000007B /* DemoList.c in Sources */ = {isa = PBXBuildFile; fileRef = 3F2DF6B726C775FE05708017 /* DemoList.c */; };
 		ACE50000000000000000007C /* DemosViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = 5B494B9785D852307F27967A /* DemosViewController.c */; };
 		ACE50000000000000000007D /* CounterView.c in Sources */ = {isa = PBXBuildFile; fileRef = A59EB892C12DF10ACA8253DD /* CounterView.c */; };
-		ACE50000000000000000007E /* CrosshairView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1A75866341F13821D2FC91FA /* CrosshairView.c */; };
 		ACE50000000000000000007F /* HudViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = C21FD90BD08D804DE1A792B1 /* HudViewController.c */; };
-		ACE500000000000000000080 /* PickupView.c in Sources */ = {isa = PBXBuildFile; fileRef = E106ACFB28FF47443FB3C9FE /* PickupView.c */; };
-		ACE500000000000000000081 /* PowerupView.c in Sources */ = {isa = PBXBuildFile; fileRef = 755F8C8CBA7F7C48E79A578C /* PowerupView.c */; };
 		ACE500000000000000000082 /* RespawnTimerView.c in Sources */ = {isa = PBXBuildFile; fileRef = 49BAAC74B246E09899D1B849 /* RespawnTimerView.c */; };
 		ACE500000000000000000083 /* ScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5B027972461629119D87F7A6 /* ScoreView.c */; };
 		ACE500000000000000000084 /* ScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = 45969B731C08AA84C8D318F6 /* ScoreboardView.c */; };
 		ACE500000000000000000085 /* IntermissionView.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000401 /* IntermissionView.c */; };
-		ACE500000000000000000086 /* StatView.c in Sources */ = {isa = PBXBuildFile; fileRef = 9CA6BC01A9434CCDBF23E8C0 /* StatView.c */; };
-		ACE500000000000000000087 /* TeamBannerView.c in Sources */ = {isa = PBXBuildFile; fileRef = A73DD77B1D5B8231028B01FA /* TeamBannerView.c */; };
 		ACE500000000000000000088 /* TeamScoreView.c in Sources */ = {isa = PBXBuildFile; fileRef = 474D0188C1E8EA1C39DA01B3 /* TeamScoreView.c */; };
 		ACE500000000000000000089 /* DiagnosticsView.c in Sources */ = {isa = PBXBuildFile; fileRef = 20A922B6551C4CA8A3DCF8D8 /* DiagnosticsView.c */; };
 		ACE50000000000000000008A /* FpsView.c in Sources */ = {isa = PBXBuildFile; fileRef = EA8FE4E62B47061B1ADBD908 /* FpsView.c */; };
@@ -452,8 +444,6 @@
 		ACE500000000000000000090 /* DemoControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7BC864F2F7EB0F4254F1ABAA /* DemoControlsView.c */; };
 		ACE500000000000000000091 /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
 		ACE500000000000000000092 /* TimeView.c in Sources */ = {isa = PBXBuildFile; fileRef = C92F4D9E4BF61FF1C7E51B0C /* TimeView.c */; };
-		ACE500000000000000000093 /* ItemTimerView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7460F457CA7284873B6B7FDD /* ItemTimerView.c */; };
-		ACE500000000000000000094 /* WeaponBarView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7773870519E25AD88B29F618 /* WeaponBarView.c */; };
 		ACE500000000000000000095 /* BlendView.c in Sources */ = {isa = PBXBuildFile; fileRef = 4BF47DA7893C8563C1D59CDA /* BlendView.c */; };
 		ACE500000000000000000096 /* CenterPrintView.c in Sources */ = {isa = PBXBuildFile; fileRef = 07C9A88ED1D718092FD62601 /* CenterPrintView.c */; };
 		ACE500000000000000000097 /* ChaseView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1C923406FE86A096F618B0A6 /* ChaseView.c */; };
@@ -474,20 +464,14 @@
 		ACE5000000000000000000A6 /* MaterialViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA0000E2F9100000000C00E /* MaterialViewController.c */; };
 		ACE5000000000000000000A7 /* StageView.c in Sources */ = {isa = PBXBuildFile; fileRef = C412F8050FB26E0D40018D29 /* StageView.c */; };
 		ACE5000000000000000000A8 /* StageViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CFA000122F9100000000C025 /* StageViewController.c */; };
-		ACE5000000000000000000A9 /* MovementCombatViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A284C1F7602F2005F62A9 /* MovementCombatViewController.c */; };
 		ACE5000000000000000000AA /* PlayerModelView.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A282D1F75FC1D005F62A9 /* PlayerModelView.c */; };
 		ACE5000000000000000000AB /* PlayerSetupViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A282F1F75FC1D005F62A9 /* PlayerSetupViewController.c */; };
 		ACE5000000000000000000AC /* PracticeViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = 625ACCE1299A91F667AD182E /* PracticeViewController.c */; };
-		ACE5000000000000000000AD /* PlayViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE5870831F5CDFE0004CAAB2 /* PlayViewController.c */; };
-		ACE5000000000000000000AE /* CrosshairHudViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1A28381F75FE70005F62A9 /* CrosshairHudViewController.c */; };
 		ACE5000000000000000000AF /* CommunicationCaptureViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1111000000000000000001 /* CommunicationCaptureViewController.c */; };
 		ACE5000000000000000000B0 /* SettingsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CE58708D1F5CDFE0004CAAB2 /* SettingsViewController.c */; };
 		ACE5000000000000000000B1 /* CaptureLevelView.c in Sources */ = {isa = PBXBuildFile; fileRef = CECA90000000000000000001 /* CaptureLevelView.c */; };
 		ACE5000000000000000000B2 /* StatsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEA9B3B36C6E4B3A9F010001 /* StatsViewController.c */; };
-		ACE5000000000000000000B3 /* TeamPlayerView.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFF1376277FB721001E1500 /* TeamPlayerView.c */; };
-		ACE5000000000000000000B4 /* TeamsViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAA78182775337300EAC853 /* TeamsViewController.c */; };
 		ACE5000000000000000000B5 /* VoteViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000205 /* VoteViewController.c */; };
-		ACE5000000000000000000B6 /* TeamView.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAA78EB2775388700EAC853 /* TeamView.c */; };
 		ACE5000000000000000000B7 /* ImageQueue.c in Sources */ = {isa = PBXBuildFile; fileRef = B0D6F39C720CF8C8006B8E67 /* ImageQueue.c */; };
 		ACE5000000000000000000B8 /* MapshotThumbnailView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2ED568F0033A530D0DF9F821 /* MapshotThumbnailView.c */; };
 		ACE5000000000000000000B9 /* UpdateViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = CEAD8FB82F93A4990087A850 /* UpdateViewController.c */; };
@@ -515,7 +499,6 @@
 		ACE5000000000000000000D3 /* cg_main.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D56F1C5C58C300CD0B13 /* cg_main.c */; };
 		ACE5000000000000000000D4 /* cg_media.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5711C5C58C300CD0B13 /* cg_media.c */; };
 		ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5731C5C58C300CD0B13 /* cg_muzzle_flash.c */; };
-		ACE5000000000000000000D6 /* cg_nav.c in Sources */ = {isa = PBXBuildFile; fileRef = AA5E00000000000000000021 /* cg_nav.c */; };
 		ACE5000000000000000000D7 /* cg_predict.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5771C5C58C300CD0B13 /* cg_predict.c */; };
 		ACE5000000000000000000D8 /* cg_score.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D5791C5C58C300CD0B13 /* cg_score.c */; };
 		ACE5000000000000000000D9 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
@@ -9216,10 +9199,7 @@
 				ACE500000000000000000069 /* AiCollectionItemView.c in Sources */,
 				ACE50000000000000000006A /* AiCollectionView.c in Sources */,
 				ACE50000000000000000006B /* BindTextView.c in Sources */,
-				ACE50000000000000000006C /* ControlsViewController.c in Sources */,
-				ACE50000000000000000006D /* CreateServerViewController.c in Sources */,
 				ACE50000000000000000006E /* CreditsViewController.c in Sources */,
-				ACE50000000000000000006F /* CrosshairPreviewView.c in Sources */,
 				ACE500000000000000000070 /* CvarToggleSwitch.c in Sources */,
 				B5E1EC710000000000000001 /* CvarButtonSelect.c in Sources */,
 				ACE500000000000000000071 /* CvarSelect.c in Sources */,
@@ -9235,16 +9215,11 @@
 				ACE50000000000000000007B /* DemoList.c in Sources */,
 				ACE50000000000000000007C /* DemosViewController.c in Sources */,
 				ACE50000000000000000007D /* CounterView.c in Sources */,
-				ACE50000000000000000007E /* CrosshairView.c in Sources */,
 				ACE50000000000000000007F /* HudViewController.c in Sources */,
-				ACE500000000000000000080 /* PickupView.c in Sources */,
-				ACE500000000000000000081 /* PowerupView.c in Sources */,
 				ACE500000000000000000082 /* RespawnTimerView.c in Sources */,
 				ACE500000000000000000083 /* ScoreView.c in Sources */,
 				ACE500000000000000000084 /* ScoreboardView.c in Sources */,
 				ACE500000000000000000085 /* IntermissionView.c in Sources */,
-				ACE500000000000000000086 /* StatView.c in Sources */,
-				ACE500000000000000000087 /* TeamBannerView.c in Sources */,
 				ACE500000000000000000088 /* TeamScoreView.c in Sources */,
 				ACE500000000000000000089 /* DiagnosticsView.c in Sources */,
 				ACE50000000000000000008A /* FpsView.c in Sources */,
@@ -9256,8 +9231,6 @@
 				ACE500000000000000000090 /* DemoControlsView.c in Sources */,
 				ACE500000000000000000091 /* PingView.c in Sources */,
 				ACE500000000000000000092 /* TimeView.c in Sources */,
-				ACE500000000000000000093 /* ItemTimerView.c in Sources */,
-				ACE500000000000000000094 /* WeaponBarView.c in Sources */,
 				ACE500000000000000000095 /* BlendView.c in Sources */,
 				ACE500000000000000000096 /* CenterPrintView.c in Sources */,
 				ACE500000000000000000097 /* ChaseView.c in Sources */,
@@ -9278,12 +9251,9 @@
 				ACE5000000000000000000A6 /* MaterialViewController.c in Sources */,
 				ACE5000000000000000000A7 /* StageView.c in Sources */,
 				ACE5000000000000000000A8 /* StageViewController.c in Sources */,
-				ACE5000000000000000000A9 /* MovementCombatViewController.c in Sources */,
 				ACE5000000000000000000AA /* PlayerModelView.c in Sources */,
 				ACE5000000000000000000AB /* PlayerSetupViewController.c in Sources */,
 				ACE5000000000000000000AC /* PracticeViewController.c in Sources */,
-				ACE5000000000000000000AD /* PlayViewController.c in Sources */,
-				ACE5000000000000000000AE /* CrosshairHudViewController.c in Sources */,
 				ACE5000000000000000000AF /* CommunicationCaptureViewController.c in Sources */,
 				ACE5D7000000000000000001 /* JoystickAxisView.c in Sources */,
 				A5A444D2A4A6634C7AC3CF14 /* HeadTrackingViewController.c in Sources */,
@@ -9292,10 +9262,7 @@
 				ACE5000000000000000000B0 /* SettingsViewController.c in Sources */,
 				ACE5000000000000000000B1 /* CaptureLevelView.c in Sources */,
 				ACE5000000000000000000B2 /* StatsViewController.c in Sources */,
-				ACE5000000000000000000B3 /* TeamPlayerView.c in Sources */,
-				ACE5000000000000000000B4 /* TeamsViewController.c in Sources */,
 				ACE5000000000000000000B5 /* VoteViewController.c in Sources */,
-				ACE5000000000000000000B6 /* TeamView.c in Sources */,
 				ACE5000000000000000000B7 /* ImageQueue.c in Sources */,
 				ACE5000000000000000000B8 /* MapshotThumbnailView.c in Sources */,
 				ACE5000000000000000000B9 /* UpdateViewController.c in Sources */,
@@ -9329,7 +9296,6 @@
 				ACE5000000000000000000D3 /* cg_main.c in Sources */,
 				ACE5000000000000000000D4 /* cg_media.c in Sources */,
 				ACE5000000000000000000D5 /* cg_muzzle_flash.c in Sources */,
-				ACE5000000000000000000D6 /* cg_nav.c in Sources */,
 				ACE5000000000000000000D7 /* cg_predict.c in Sources */,
 				ACE5000000000000000000D8 /* cg_score.c in Sources */,
 				ACE5000000000000000000D9 /* cg_vote.c in Sources */,

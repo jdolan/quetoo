@@ -22,6 +22,7 @@
 #include "g_local.h"
 #include "bg_pmove.h"
 
+#if !defined(G_ACES)
 /**
  * @brief Returns true if the given means of death should detach the view and
  * play a death camera.
@@ -80,6 +81,7 @@ static bool G_IsDeathCamMod(uint32_t mod) {
       return false;
   }
 }
+#endif
 
 /**
  * @brief The tail of the `G_ClientKiller` chain: the attacker that dealt the killing blow.
@@ -1046,6 +1048,7 @@ static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 ve
 
   ent->clipMask = CONTENTS_MASK_CLIP_CORPSE;
 
+#if !defined(G_ACES)
   if (g_deathCam->integer && G_IsDeathCamMod(mod)) {
 
     // capture the eye position before the corpse's view offset takes effect
@@ -1070,6 +1073,7 @@ static void G_ClientLeaveBody_Common(GameClient *cl, uint32_t mod, const Vec3 ve
   } else {
     G_ClientDamageKick(cl, cl->right, 60.0);
   }
+#endif
 }
 
 GameClientLeaveBodyHook G_ClientLeaveBody = G_ClientLeaveBody_Common;
@@ -1101,14 +1105,19 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
   G_TossInvulnerability(cl);
 
   if ((gameLevel.gameplay & ~GAMEPLAY_TEAMS) == GAMEPLAY_DEATHMATCH && mod != MOD_TRIGGER_HURT) {
+#if !defined(G_ACES)
     const int32_t backpackMode = G_DropBackpackMode();
     if (backpackMode) {
       G_DropBackpack(cl, backpackMode == 2);
     } else {
+#endif
       G_TossWeapon(cl);
+#if !defined(G_ACES)
     }
+#endif
   }
 
+#if !defined(G_ACES)
   uint32_t nadeHoldTime = cl->grenadeHoldTime;
 
   if (nadeHoldTime != 0) {
@@ -1127,6 +1136,7 @@ static void G_ClientDie(GameEntity *ent, GameEntity *attacker, uint32_t mod) {
         Clampf(3000 - (int32_t) (gameLevel.time - nadeHoldTime), 1, 3000) // time before explode (next think)
     );
   }
+#endif
 
   cl->grenadeHoldTime = 0;
   cl->grenadeHoldFrame = 0;
@@ -1244,6 +1254,7 @@ static void G_InitInventory_Common(GameClient *cl) {
 
 GameInitInventoryHook G_InitInventory = G_InitInventory_Common;
 
+#if !defined(G_ACES)
 /**
  * @brief Returns the distance to the nearest enemy from the given spot.
  */
@@ -1281,6 +1292,7 @@ static float G_EnemyRangeFromSpot(GameClient *cl, GameEntity *spot) {
 
   return bestDist;
 }
+#endif
 
 /**
  * @brief Checks if spawning a player in this spot would cause a telefrag.
@@ -1382,6 +1394,7 @@ static GameEntity *G_SelectRandomSpawnPointFromPool(GameEntity **spots, const ui
   return spots[RandomRangeu(0, count)];
 }
 
+#if !defined(G_ACES)
 /**
  * @brief Selects the spawn point farthest from all enemies for the given client.
  */
@@ -1433,6 +1446,7 @@ static GameEntity *G_SelectFarthestSpawnPointFromPool(GameClient *cl, GameEntity
 
   return G_SelectRandomSpawnPointFromPool(spots, count);
 }
+#endif
 
 /**
  * @brief Selects an appropriate deathmatch spawn point for the given client.
@@ -1449,9 +1463,11 @@ static GameEntity *G_SelectDeathmatchSpawnPoint(GameClient *cl) {
     count = G_CollectSpawnPoints(pool, count, &gameTeamList[t].spawnPoints);
   }
 
+#if !defined(G_ACES)
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPointFromPool(cl, pool, count);
   }
+#endif
 
   return G_SelectRandomSpawnPointFromPool(pool, count);
 }
@@ -1465,9 +1481,11 @@ static GameEntity *G_SelectTeamSpawnPoint(GameClient *cl) {
     return NULL;
   }
 
+#if !defined(G_ACES)
   if (g_spawnFarthest->value) {
     return G_SelectFarthestSpawnPoint(cl, &cl->persistent.team->spawnPoints);
   }
+#endif
 
   return G_SelectRandomSpawnPoint(&cl->persistent.team->spawnPoints);
 }
@@ -1757,7 +1775,9 @@ void G_ClientRespawn(GameClient *cl, bool voluntary) {
   }
 
   cl->respawnTime = gameLevel.time;
+#if !defined(G_ACES)
   cl->spawnProtectionTime = gameLevel.time + g_spawnProtection->value * 1000;
+#endif
 
   if (cl->ai) {
     G_Ai_Respawn(cl);
@@ -1867,7 +1887,11 @@ void G_ClientBegin(GameClient *cl) {
  * asked for one by their `team`, or when `g_autoJoin` is set.
  */
 static bool G_AutoJoin_Common(const GameClient *cl) {
+#if !defined(G_ACES)
   return cl->ai || G_RequestedTeam(cl) || g_autoJoin->integer;
+#else
+  return cl->ai || G_RequestedTeam(cl);
+#endif
 }
 
 /**
@@ -2446,7 +2470,9 @@ static void G_ClientMove(GameClient *cl, PMoveCmd *cmd) {
             damage = 1;
           }
 
+#if !defined(G_ACES)
           damage = (int32_t) (damage * g_fallDamage->value); // scale fall damage; 0 disables it (cf. Quake2 DF_NO_FALLING)
+#endif
 
           if (oldVelocity.z <= PM_SPEED_FALL_FAR) {
             event = EV_CLIENT_FALL_FAR;

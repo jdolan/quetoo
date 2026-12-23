@@ -183,5 +183,25 @@
       <Project>{2F1C792E-6243-462B-AF0D-E2554E77D5C5}</Project>
     </ProjectReference>
   </ItemGroup>
+  <ItemGroup>
+    <!-- Aces compiles the common client game, less what it never runs: its controls, play and team menus, Quetoo's HUD elements and navigation debugging -->
+    <ClCompile Remove="..\src\cgame\common\cg_nav.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\ControlsViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairHudViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\CrosshairPreviewView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\controls\MovementCombatViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\CrosshairView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\ItemTimerView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\PickupView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\PowerupView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\StatView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\TeamBannerView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\hud\WeaponBarView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\play\CreateServerViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\play\PlayViewController.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\teams\TeamPlayerView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\teams\TeamView.c" />
+    <ClCompile Remove="..\src\cgame\common\ui\teams\TeamsViewController.c" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

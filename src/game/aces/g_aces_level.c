@@ -428,17 +428,6 @@ Vec3 G_WindAt(const Vec3 point) {
  */
 bool G_CheckCvars_Aces(void) {
 
-  // an aircraft on the field or in the air is as open to fire as any other: there is no spawn
-  // protection, which suits a Quetoo arena, where a player may be shot a moment after spawning
-  if (g_spawnProtection->modified) {
-    g_spawnProtection->modified = false;
-
-    if (g_spawnProtection->value) {
-      gi.SetCvarValue(g_spawnProtection->name, 0.f);
-      gi.Print("Aces has no spawn protection: g_spawnProtection stays 0\n");
-    }
-  }
-
   if (g_scoreLimit->modified) {
     g_scoreLimit->modified = false;
     gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, NULL);
@@ -603,11 +592,6 @@ void G_ConfigureLevel_Aces(void) {
   gamePrevious.ConfigureLevel();
 
   gameLevel.gravity = PM_GRAVITY;
-
-  // there is no spawn protection; see G_CheckCvars_Aces
-  if (g_spawnProtection->value) {
-    gi.SetCvarValue(g_spawnProtection->name, 0.f);
-  }
 
   const char *source = "built-in";
   gameLevel.scoreLimit = G_LevelSetting(g_scoreLimit, G_SCORE_LIMIT, &source);

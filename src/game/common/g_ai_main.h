@@ -40,7 +40,9 @@
 #include "g_ai_state.h"
 #include "g_ai_types.h"
 
+#if !defined(G_ACES)
 extern Cvar *g_aiNoTarget;
+#endif
 
 void G_Ai_Disconnect(GameClient *cl);
 GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo);
