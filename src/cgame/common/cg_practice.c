@@ -686,26 +686,39 @@ static int32_t Cg_Practice_TeamPoints(const GameScore *score) {
 }
 
 /**
- * @brief True if the team with index `team` holds the top team score alone.
+ * @brief The tail of `Cg_WinningTeam`: the team that holds the top team score alone.
+ */
+static int32_t Cg_WinningTeam_Common(const GameScore *teams, size_t count) {
+
+  int32_t winner = -1, best = INT32_MIN;
+
+  for (size_t i = 0; i < count; i++) {
+    const int32_t points = Cg_Practice_TeamPoints(&teams[i]);
+
+    if (points > best) {
+      best = points;
+      winner = (int32_t) i;
+    } else if (points == best) {
+      winner = -1;
+    }
+  }
+
+  return winner;
+}
+
+CGameWinningTeamHook Cg_WinningTeam = Cg_WinningTeam_Common;
+
+/**
+ * @brief True if the team with index `team` has won.
  */
 static bool Cg_Practice_TeamWon(int32_t team) {
 
   size_t count;
   const GameScore *scores = Cg_TeamScores(&count);
 
-  int32_t self = INT32_MIN, best = INT32_MIN;
+  const int32_t winner = Cg_WinningTeam(scores, count);
 
-  for (size_t i = 0; i < count; i++) {
-    const GameScore *score = &scores[i];
-
-    if ((score->flags & ~SCORE_AGGREGATE) == team) {
-      self = Cg_Practice_TeamPoints(score);
-    } else {
-      best = Maxi(best, Cg_Practice_TeamPoints(score));
-    }
-  }
-
-  return self > best;
+  return winner != -1 && (scores[winner].flags & ~SCORE_AGGREGATE) == team;
 }
 
 /**

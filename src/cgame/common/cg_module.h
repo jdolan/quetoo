@@ -637,6 +637,19 @@ typedef const char *(*CGameDescribeGamePlayHook)(void);
 extern CGameDescribeGamePlayHook Cg_DescribeGamePlay;
 
 /**
+ * @brief The team that is ahead of every other, by what the game wins a match on: whether a practice match
+ * is won, and so clears its ladder's entry.
+ * @details Replaceable: a module that decides a match otherwise answers for it. The tail compares captures
+ * where the module has flags, and else frags.
+ * @param teams The teams' aggregate scores.
+ * @param count The number of teams.
+ * @return The index of the team in `teams`, or -1 if none is ahead alone.
+ */
+typedef int32_t (*CGameWinningTeamHook)(const GameScore *teams, size_t count);
+
+extern CGameWinningTeamHook Cg_WinningTeam;
+
+/**
  * @brief The kinds of vote the Vote screen offers. The default is the common
  * list in `bg_vote.h`.
  * @details Not chained: a module with votes of its own returns a list holding

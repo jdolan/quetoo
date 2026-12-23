@@ -20,6 +20,7 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_menu.h"
 
 #include "AcesMainViewController.h"
 #include "AircraftViewerViewController.h"
@@ -917,6 +918,23 @@ static float Cg_ModelDistance_Aces(const RenderModel *model) {
 }
 
 /**
+ * @brief A match is won on objective points, where the level plays for them, or else on points, as the
+ * game announces it and its debrief tells it.
+ */
+static int32_t Cg_WinningTeam_Aces(const GameScore *teams, size_t count) {
+
+  int32_t points[MAX_TEAMS], objectives[MAX_TEAMS];
+
+  for (size_t i = 0; i < count; i++) {
+    points[i] = teams[i].score;
+    objectives[i] = teams[i].objectives;
+  }
+
+  bool onObjectives;
+  return Cg_LeadingTeam(points, objectives, count, &onObjectives);
+}
+
+/**
  * @brief The main menu is aces's own, AcesMainViewController. The module keeps it, without a reference
  * of its own, to show the respawn menu between its menus.
  */
@@ -1131,6 +1149,8 @@ void Cg_Module_Init(void) {
     Cg_AmbientGain = Cg_AmbientGain_Aces;
 
     Cg_MaterialVariant = Cg_MaterialVariant_Aces;
+
+    Cg_WinningTeam = Cg_WinningTeam_Aces;
 
     previous.EntityClasses = Cg_EntityClasses;
     Cg_EntityClasses = Cg_EntityClasses_Aces;
