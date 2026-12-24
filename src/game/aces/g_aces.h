@@ -120,6 +120,19 @@ typedef struct {
 } GameGunner;
 
 /**
+ * @brief What wears an engine of itself, as opposed to what bullets and fire take from it.
+ */
+typedef enum {
+  G_WEAR_OVERSPEED,
+  G_WEAR_HEAT,
+  G_WEAR_COLD,
+  G_WEAR_LEAN,
+  G_WEAR_RICH,
+  G_WEAR_DETONATION,
+  G_WEAR_CAUSES
+} GameEngineWear;
+
+/**
  * @brief The condition of the aircraft a client flies, which the server keeps, and sends in the
  * statistics.
  */
@@ -137,6 +150,12 @@ typedef struct {
    * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
    */
   float starved;
+
+  /**
+   * @brief What the engine has worn since it spawned, of its whole health, by cause: for the profile, which tells
+   * what it wore of itself from what bullets and fire took.
+   */
+  float worn[G_WEAR_CAUSES];
 
   /**
    * @brief True while the engine burns, the entity that set it alight, and the burns its pilot has
