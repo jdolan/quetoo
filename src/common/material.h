@@ -303,6 +303,11 @@ typedef enum {
    */
   STAGE_FADE          = (1 << 24),
 
+  /**
+   * @brief An envmapped stage that draws the level's sky, as glass reflects it, in place of a texture.
+   */
+  STAGE_ENVMAP_SKY    = (1 << 25),
+
   STAGE_DRAW          = (1 << 30),
 } MaterialStageFlags;
 

@@ -180,13 +180,22 @@ typedef struct {
 } RenderMeshFragmentLocals;
 
 /**
- * @brief Returns the cached mesh stage pipeline for the specified blend function.
+ * @return True if a model's faces of the material are drawn from behind as well: those that blend, or are cut
+ * out by their alpha.
  */
-static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend dest) {
+static bool R_MaterialIsTwoSided(const RenderMaterial *material) {
+  return (material->def->surface & (SURF_MASK_BLEND | SURF_ALPHA_TEST)) != 0;
+}
+
+/**
+ * @return The cached mesh stage pipeline for the blend function. A stage is drawn from both sides of a face
+ * where its material is, so that a pane of glass reflects to those behind it as to those before it.
+ */
+static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend dest, bool twoSided) {
 
   RenderStagePipeline *p = module.stagePipelines;
   for (int32_t i = 0; i < module.numStagePipelines; i++, p++) {
-    if (p->src == src && p->dest == dest) {
+    if (p->src == src && p->dest == dest && p->twoSided == twoSided) {
       return p->pipeline;
     }
   }
@@ -218,7 +227,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 
-  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+  info.rasterizer_state.cull_mode = twoSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
   info.rasterizer_state.fill_mode = R_FillMode();
   info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
 
@@ -272,7 +281,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
   release(fragmentShader);
 
   module.stagePipelines[module.numStagePipelines++] = (RenderStagePipeline) {
-    .src = src, .dest = dest, .depthWrite = false, .pipeline = pipeline,
+    .src = src, .dest = dest, .depthWrite = false, .twoSided = twoSided, .pipeline = pipeline,
   };
 
   return pipeline;
@@ -301,7 +310,8 @@ static void R_DrawMeshEntityMaterialStage(const RenderView *view,
     uniforms.material.drift = R_StageDriftHash(e->id, stage) * 2.f / stage->def->pulse.hz;
   }
 
-  GraphicsPipeline *pipeline = R_MeshStagePipeline(stage->def->blend.src, stage->def->blend.dest);
+  GraphicsPipeline *pipeline = R_MeshStagePipeline(stage->def->blend.src, stage->def->blend.dest,
+                                                   R_MaterialIsTwoSided(material));
   if (!pipeline) {
     return;
   }
@@ -672,7 +682,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     }
 
     // a face that the opaque pipeline would cull from behind is culled from behind as it blends
-    if (material->def->surface & (SURF_MASK_BLEND | SURF_ALPHA_TEST)) {
+    if (R_MaterialIsTwoSided(material)) {
       $(pass, bindPipeline, module.blendPipeline);
     } else {
       $(pass, bindPipeline, module.entityBlendPipeline);

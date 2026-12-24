@@ -735,6 +735,12 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
     return true;
   }
 
+  // nor does a sky's reflection, which reads the level's sky
+  if (stage->flags & STAGE_ENVMAP_SKY) {
+    *texture = *textureNext = renderContext.nullTexture->texture;
+    return true;
+  }
+
   if (stage->media == NULL) {
     return false;
   }

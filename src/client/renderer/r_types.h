@@ -2962,6 +2962,11 @@ typedef struct {
   bool depthWrite;
 
   /**
+   * @brief Whether the pipeline draws a face from behind as well.
+   */
+  bool twoSided;
+
+  /**
    * @brief The cached pipeline.
    */
   GraphicsPipeline *pipeline;
