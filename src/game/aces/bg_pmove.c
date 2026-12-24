@@ -644,7 +644,7 @@ static float Pm_Surface(int32_t stat) {
  * or its published loaded mass if the move has none. The game writes it whole, in kilograms.
  */
 static float Pm_Mass(const PMoveAircraft *a) {
-  return pm->stats && pm->stats[STAT_MASS] > 0 ? pm->stats[STAT_MASS] : a->mass;
+  return pm->stats && pm->stats[STAT_MASS] > 0 ? pm->stats[STAT_MASS] * (a->airship ? PM_AIRSHIP_MASS_UNIT : 1.f) : a->mass;
 }
 
 /**
@@ -1415,6 +1415,75 @@ static Vec3 Pm_Wind(void) {
 }
 
 /**
+ * @brief How fast, in metres per second, an airship rises or sinks at most, to the height at which its gas holds it, and how
+ * long, in seconds, it takes to settle to it, and the same for the vertical speed that its gas and its elevator ask of it.
+ */
+#define PM_AIRSHIP_CLIMB 3.f
+#define PM_AIRSHIP_SETTLE 60.f
+#define PM_AIRSHIP_VERTICAL_LAG 10.f
+
+/**
+ * @brief How long, in seconds, an airship takes to come to the speed that its engines hold it to, in the same terms.
+ */
+#define PM_AIRSHIP_SPEED_LAG 20.f
+
+/**
+ * @brief How fast, in metres per second, its elevator climbs it at full flying speed, by the lift of its hull and fins, with
+ * its nose raised, and the steepest it ever points, in degrees.
+ */
+#define PM_AIRSHIP_ELEVATOR 2.f
+#define PM_AIRSHIP_PITCH 8.f
+
+/**
+ * @brief Flies an airship for a step: it is held up where its gas holds it, and settles slowly to that height; its engines
+ * hold it to a speed through the air, and its rudder turns it at the rate of its `yawRate`, by the air's pressure. It has no wing
+ * to stall, no wheels and no bank: its nose follows its climb, a few degrees, and its wings are always level.
+ */
+static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls, const Vec3 wind) {
+
+  const float dt = pmoveLocals.time;
+
+  const float gas = pm->stats && pm->stats[STAT_GAS] > 0 ? pm->stats[STAT_GAS] / 1000.f : 1.f;
+  const float mass = Pm_Mass(a);
+
+  // its engines hold it to a speed, the cube root of the power to spare for the thin air's drag
+  const float power = Pm_Ignition(a, Pm_Switch(STAT_MAGNETOS, true), pm->cmd.buttons) ? Pm_Stat(STAT_ENGINE_POWER, 1.f) : 0.f;
+  const float relative = Pm_AirDensity(pm->s.origin.z);
+  const float output = Pm_EngineOutput(a, controls, pm->s.origin.z, power);
+  const float target = Minf(a->vne, a->maxSpeed * cbrtf(Clampf01(output) / Maxf(relative, .1f)));
+
+  Vec3 forward;
+  Vec3_Vectors(MakeVec3(0.f, pm->s.viewAngles.y, 0.f), &forward, NULL, NULL);
+
+  const Vec3 air = Vec3_Subtract(pm->s.velocity, wind);
+  float speed = Vec3_Dot(air, forward);
+  speed += (target - speed) * Minf(1.f, dt / PM_AIRSHIP_SPEED_LAG);
+
+  // the air's pressure on its rudder, which is none at rest, turns it
+  const float flow = Clampf01(speed / Maxf(a->maxSpeed, 1.f));
+  const float yaw = -controls->rudder * a->yawRate * flow * flow;
+  pm->s.angularVelocity = Vec3_Zero();
+
+  // it rises or sinks to where its lift is its weight, as slowly as such a hull does
+  const float height = Pm_AirshipHeight(a, mass, gas);
+  const float asked = Clampf((height - pm->s.origin.z) / PM_AIRSHIP_SETTLE, -PM_AIRSHIP_CLIMB, PM_AIRSHIP_CLIMB)
+                      + controls->elevator * PM_AIRSHIP_ELEVATOR * flow * flow;
+
+  float climb = pm->s.velocity.z - wind.z;
+  climb += (asked - climb) * Minf(1.f, dt / PM_AIRSHIP_VERTICAL_LAG);
+
+  pm->s.viewAngles.y += yaw * dt;
+  pm->s.viewAngles.x = -Clampf(Degrees(atan2f(climb, Maxf(speed, 1.f))), -PM_AIRSHIP_PITCH, PM_AIRSHIP_PITCH);
+  pm->s.viewAngles.z = 0.f;
+  pm->angles = pm->s.viewAngles;
+
+  Vec3_Vectors(MakeVec3(0.f, pm->s.viewAngles.y, 0.f), &forward, NULL, NULL);
+  pm->s.velocity = Vec3_Add(Vec3_Fmaf(Vec3_Scale(forward, speed), climb, Vec3_Up()), wind);
+
+  Pm_FlightClipMove(a, 0.f, 0.f);
+}
+
+/**
  * @brief Flies the aircraft by its spec sheet: thrust, lift, drag and gravity accelerate it, and
  * its controls turn it, at rates that grow with the air flowing over them.
  * @details The elevator holds the nose at an angle of attack: at most, short of the last of its
@@ -1508,6 +1577,12 @@ static void Pm_FlightStep(void) {
   // its wheels and the world meet, is what is seen
   const Vec3 groundVelocity = pm->s.velocity;
   const Vec3 wind = Pm_Wind();
+
+  if (a->airship) {
+    Pm_AirshipStep(a, &controls, wind);
+    return;
+  }
+
   const Vec3 velocity = Vec3_Subtract(groundVelocity, wind);
   const float speed = Vec3_Length(velocity);
   const float pressure = .5f * density * speed * speed;

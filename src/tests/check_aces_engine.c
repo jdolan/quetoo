@@ -45,7 +45,8 @@ static const PMoveAircraft *Test_Aircraft(const char *name) {
  */
 START_TEST(check_Aces_EngineOverspeeds) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     ck_assert_float_eq_tol(Pm_EngineRpm(a, true, 1.f, a->maxSpeed), a->rpm, 1.f);
@@ -99,7 +100,8 @@ START_TEST(check_Aces_Controls) {
  */
 START_TEST(check_Aces_WoundedPilot) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     float rolled[2];
     for (int32_t j = 0; j < 2; j++) {
       Test_Flight t;
@@ -125,7 +127,8 @@ START_TEST(check_Aces_WoundedPilot) {
  */
 START_TEST(check_Aces_EngineOff) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
     t.controls.throttle = 1.f;
@@ -152,7 +155,8 @@ START_TEST(check_Aces_EngineOff) {
  */
 START_TEST(check_Aces_Blip) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
     t.controls.throttle = 1.f;
@@ -256,7 +260,8 @@ START_TEST(check_Aces_MixtureExcess) {
  */
 START_TEST(check_Aces_SlipstreamSwirl) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     Test_Report("%s: its slipstream spins at %.1f rad/s standing, %.1f at %.0f m/s\n", a->name,
                 Pm_SlipstreamSwirl(a, 0, a->rpm, 0.f, 0.f), Pm_SlipstreamSwirl(a, 0, a->rpm, a->maxSpeed, 0.f), a->maxSpeed);
@@ -291,7 +296,8 @@ START_TEST(check_Aces_SlipstreamSwirl) {
  */
 START_TEST(check_Aces_Exhaust) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (a->engine != PM_ENGINE_INLINE) {
       ck_assert_msg(a->powerplant->exhaust == PM_EXHAUST_BOTTOM, "%s's rotary exhausts from its side", a->name);
@@ -922,7 +928,8 @@ static float Test_Recovery(const PMoveAircraft *a, float rpm) {
  */
 START_TEST(check_Aces_BlipSpool) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (a->engine != PM_ENGINE_ROTARY) {
       continue;
@@ -962,7 +969,8 @@ START_TEST(check_Aces_BlipSpool) {
  */
 START_TEST(check_Aces_ThrustFollowsRpm) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     const float speed = .6f * a->maxSpeed;
 
@@ -1007,7 +1015,8 @@ START_TEST(check_Aces_ThrustFollowsRpm) {
  */
 START_TEST(check_Aces_RotaryInertia) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *rotary = Pm_Aircraft(i);
     if (rotary->engine != PM_ENGINE_ROTARY) {
       continue;
@@ -1059,7 +1068,8 @@ START_TEST(check_Aces_InvertedStarves) {
 
   float stopped[2] = { 0.f, 0.f };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -1134,7 +1144,8 @@ START_TEST(check_Aces_InvertedStarves) {
  */
 START_TEST(check_Aces_BarrelRollFeeds) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;

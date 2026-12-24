@@ -478,9 +478,15 @@ typedef enum {
    * the pilot hears their own engine cough by it, as a lean one does.
    */
   STAT_ENGINE_STARVED,
+
+  /**
+   * @brief How much of an airship's gas it still holds, in thousandths: what lifts it, and what its
+   * flight model reads, on the server and in the client's prediction alike. Of an aeroplane, nothing.
+   */
+  STAT_GAS,
 } GameStat;
 
-_Static_assert(STAT_ENGINE_STARVED < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_GAS < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its

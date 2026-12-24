@@ -36,7 +36,8 @@
  */
 START_TEST(check_Aces_MaxSpeed) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, .8f * Pm_Aircraft(i)->maxSpeed, 0.f, 0.f);
 
@@ -57,7 +58,8 @@ START_TEST(check_Aces_MaxSpeed) {
  */
 START_TEST(check_Aces_ClimbRate) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, Pm_Aircraft(i)->climbSpeed, 0.f, 0.f);
 
@@ -88,7 +90,8 @@ START_TEST(check_Aces_ClimbRate) {
  */
 START_TEST(check_Aces_Ceiling) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (a->ceiling <= 0.f) {
       continue;
@@ -141,7 +144,8 @@ START_TEST(check_Aces_Ceiling) {
  */
 START_TEST(check_Aces_StallSpeed) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, 1.5f * Pm_Aircraft(i)->stallSpeed, 0.f, 500.f);
     t.controls.throttle = 0.f;
@@ -174,7 +178,8 @@ START_TEST(check_Aces_StallSpeed) {
  */
 START_TEST(check_Aces_Loop) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (a->gLimit < 4.f) {
       continue;
@@ -212,7 +217,8 @@ START_TEST(check_Aces_Loop) {
  */
 START_TEST(check_Aces_SnapPull) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -243,7 +249,8 @@ START_TEST(check_Aces_SnapPull) {
  */
 START_TEST(check_Aces_Spin) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
     t.controls.elevator = 1.f;
@@ -314,7 +321,8 @@ START_TEST(check_Aces_Spin) {
  */
 START_TEST(check_Aces_PulsedPullStalls) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, 1.4f * Pm_Aircraft(i)->stallSpeed, 0.f, 1500.f);
 
@@ -353,7 +361,8 @@ START_TEST(check_Aces_PulsedPullStalls) {
  */
 START_TEST(check_Aces_StallsInAClimb) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, -89.f, 1000.f);
 
@@ -386,7 +395,8 @@ START_TEST(check_Aces_StallsInAClimb) {
  */
 START_TEST(check_Aces_RollRate) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
     t.controls.aileron = 1.f;
@@ -422,7 +432,8 @@ START_TEST(check_Aces_RollRate) {
  */
 START_TEST(check_Aces_Rudder) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
     t.controls.rudder = 1.f;
@@ -450,7 +461,8 @@ START_TEST(check_Aces_Rudder) {
  */
 START_TEST(check_Aces_HandsOff) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 500.f);
     t.controls.throttle = .8f;
@@ -472,7 +484,8 @@ START_TEST(check_Aces_HandsOff) {
  */
 START_TEST(check_Aces_ElevatorShotAway) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight neutral, pulled;
     Test_Launch(&neutral, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
     Test_Launch(&pulled, i, Pm_Aircraft(i)->maxSpeed, 0.f, 1000.f);
@@ -528,7 +541,8 @@ START_TEST(check_Aces_SpinShortCommands) {
  */
 START_TEST(check_Aces_SpinRecovery) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Launch(&t, i, .85f * Pm_Aircraft(i)->maxSpeed, 0.f, 3000.f);
     t.controls.elevator = 1.f;
@@ -633,7 +647,8 @@ static float Test_WoundedSpinRecovery(int32_t index, int16_t health) {
  */
 START_TEST(check_Aces_WoundedSpinRecovery) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const float whole = Test_WoundedSpinRecovery(i, (int16_t) PM_PILOT_HEALTH);
     const float half = Test_WoundedSpinRecovery(i, (int16_t) (.5f * PM_PILOT_HEALTH));
     const float grave = Test_WoundedSpinRecovery(i, (int16_t) (.3f * PM_PILOT_HEALTH));
@@ -675,7 +690,8 @@ START_TEST(check_Aces_FrameRateIndependent) {
 
   const uint8_t rates[] = { 4, 16, 33 };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const Test_Flight reference = Test_FlyManoeuvre(i, 8);
 
     for (size_t j = 0; j < lengthof(rates); j++) {
@@ -704,7 +720,8 @@ START_TEST(check_Aces_FrameRateIndependent) {
  */
 START_TEST(check_Aces_Deterministic) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const Test_Flight a = Test_FlyManoeuvre(i, 33);
     const Test_Flight b = Test_FlyManoeuvre(i, 33);
 

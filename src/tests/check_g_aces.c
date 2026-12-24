@@ -456,7 +456,7 @@ static GameClient *Test_Client(int32_t n, const char *key, const char *value) {
  */
 static int32_t Test_TeamAircraft(const GameTeam *team, const GameTeam *other) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
     if (Pm_AircraftAllowed(i, team->id) && !Pm_AircraftAllowed(i, other->id)) {
       return i;
     }
@@ -688,7 +688,7 @@ START_TEST(spawn_aircraft_is_asked)
   {
     ck_assert_int_gt(Pm_NumAircraft(), 2);
 
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       char aircraft[MAX_QPATH];
       Str_Format(aircraft, sizeof(aircraft), "%s/default", Pm_Aircraft(i)->name);
 
@@ -775,7 +775,7 @@ END_TEST
 START_TEST(bot_crews_two_seater)
   {
     int32_t twoSeater = -1, armed = -1, asked = -1;
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
       if (twoSeater < 0 && a->numGuns == 0 && a->crew == 2) {
         twoSeater = i;
@@ -1228,7 +1228,7 @@ START_TEST(sortie_keeps_every_aircraft_and_raids_from_every_field)
       ck_assert_ptr_nonnull(aerodrome->team);
       fields += aerodrome->air ? 0 : 1;
 
-      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      Test_ForEachAeroplane(i) {
         ck_assert_msg(!Pm_AircraftAllowed(i, aerodrome->team->id) || Pm_AircraftKept(aerodrome->aircraft, i),
                       "%s does not keep an aircraft of its team: %s", aerodrome->name, Pm_Aircraft(i)->name);
       }
@@ -1397,7 +1397,7 @@ START_TEST(scenario_aircraft_sets)
         ck_assert(aerodrome->air == !Str_CompareN(aerodrome->name, "Air start", 9));
         ck_assert_ptr_nonnull(aerodrome->team);
 
-        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        Test_ForEachAeroplane(i) {
           if (Pm_AircraftKept(kept, i)) {
             ck_assert_msg(Pm_AircraftAllowed(i, aerodrome->team->id), "%s keeps %s, of the other team",
                           aerodrome->name, Pm_Aircraft(i)->name);
@@ -1414,7 +1414,7 @@ START_TEST(scenario_aircraft_sets)
         }
 
         int32_t more = 0;
-        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        Test_ForEachAeroplane(i) {
           const bool airKeeps = Pm_AircraftKept(cappyScenarios[m].kept[air], i);
           bool fieldsKeep = false;
 
@@ -1485,7 +1485,7 @@ END_TEST
 START_TEST(loadout_clamps)
   {
     int32_t index = -1;
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       if (Pm_Aircraft(i)->numBombLoads > 3) {
         index = i;
         break;
@@ -1986,7 +1986,7 @@ START_TEST(engine_holds_its_band_at_height)
   {
     const float altitudes[] = { 0.f, 1500.f, 3000.f };
 
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
 
       float temperatures[lengthof(altitudes)];
@@ -2797,7 +2797,7 @@ static GameAiPilot *Test_CloudBot(int32_t n, GameTeam *team, int32_t aircraft, c
  */
 static int32_t Test_ArmedAircraft(void) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
     if (Pm_Aircraft(i)->numGuns > 0) {
       return i;
     }
@@ -2845,7 +2845,7 @@ static int32_t Test_CrewedAircraft(int32_t fighter) {
 
   const PMoveAircraft *a = Pm_Aircraft(fighter);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
     const PMoveAircraft *b = Pm_Aircraft(i);
     if (b->numSeats > 1 && Pm_FormationSpeed(Minf(a->maxSpeed, b->maxSpeed), Maxf(a->stallSpeed, b->stallSpeed)) > 0.f) {
       return i;
@@ -4423,7 +4423,7 @@ END_TEST
  */
 START_TEST(crash_sent_at_impact)
   {
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
 
       const float pitches[] = { 15.f, 30.f, 60.f };
@@ -4456,7 +4456,7 @@ END_TEST
  */
 START_TEST(crash_wreck_settles)
   {
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
 
       GameClient *cl = Test_Client(0, NULL, NULL);
@@ -4502,7 +4502,7 @@ START_TEST(crash_wreck_sinks)
   {
     const float water = 10.f;
 
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
 
       GameClient *cl = Test_Client(0, NULL, NULL);
@@ -5272,6 +5272,51 @@ START_TEST(flight_parses_its_route)
     ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
     ck_assert_int_eq(flight->launchTime, 1000 + 30000);
     ck_assert_int_eq(flight->respawn, -1);
+  }
+END_TEST
+
+/**
+ * @brief An airship is no one's choice: not a player's, in their userinfo or by a swap or a menu, which all ask
+ * `Pm_AircraftAllowed`; not a bot's, whose roster and field offer none; and not any field's. A flight that names it
+ * flies it.
+ */
+START_TEST(airship_is_flown_by_a_flight_alone)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    const int32_t zeppelin = Pm_AircraftIndex("zeppelin-l30");
+    ck_assert(Pm_Aircraft(zeppelin)->airship);
+
+    ck_assert(!Pm_AircraftAllowed(zeppelin, TEAM_RED));
+    ck_assert(!Pm_AircraftAllowed(zeppelin, TEAM_BLUE));
+    ck_assert(!Pm_AircraftAllowed(zeppelin, TEAM_NONE));
+
+    // a field that keeps all, and one that names it, still offer it to none
+    Str_Copy(gameAerodromes[0].aircraft, "all", sizeof(gameAerodromes[0].aircraft));
+    ck_assert(!G_AircraftOffered(NULL, zeppelin));
+    Str_Copy(gameAerodromes[0].aircraft, "zeppelin-l30", sizeof(gameAerodromes[0].aircraft));
+    ck_assert(!G_AircraftOffered(NULL, zeppelin));
+
+    // a player, or a bot, who asks for it is given another
+    struct GameAi bot;
+    GameClient *cl = Test_Client(0, "aircraft", "zeppelin-l30/default");
+    ck_assert_int_ne(zeppelin, G_SpawnAircraft(cl, NULL));
+    ck_assert_int_ne(zeppelin, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    cl->ai = &bot;
+    ck_assert_int_ne(zeppelin, G_SpawnAircraft(cl, &gameAerodromes[0]));
+
+    // but a crew of a flight that names it flies it, from a field that keeps others
+    Str_Copy(gameAerodromes[0].aircraft, "all", sizeof(gameAerodromes[0].aircraft));
+    Test_FlightLevel();
+
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    Str_Copy(flight->aircraft, "zeppelin-l30", sizeof(flight->aircraft));
+    flight->crews[0] = cl;
+
+    ck_assert_int_eq(zeppelin, G_SpawnAircraft(cl, &gameAerodromes[0]));
   }
 END_TEST
 
@@ -6324,6 +6369,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, bot_crews_two_seater);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
+  tcase_add_test(tcase, airship_is_flown_by_a_flight_alone);
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, bot_prefers_its_machines);

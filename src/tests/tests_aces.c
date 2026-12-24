@@ -303,6 +303,148 @@ float Test_NetSpin(const PMoveAircraft *a) {
 }
 
 /**
+ * @brief The L 30, which `Test_LoadAircraft` serves with the roster's when aces-data has none of its own: figures from
+ * aces-data's own `zeppelin-l30/aircraft.json`, with no model, so that the airship's tests run before its model is in, and
+ * on the aces-data that CI reads. Where aces-data has it, that is used.
+ */
+static const char testAirshipFile[] =
+  "{\n"
+  "  \"title\": \"Zeppelin L 30\",\n"
+  "  \"faction\": \"central\",\n"
+  "  \"mass\": 42980,\n"
+  "  \"emptyMass\": 36150,\n"
+  "  \"crew\": 17,\n"
+  "  \"bullets\": 5000,\n"
+  "  \"bombLoads\": [\n"
+  "    { \"bomb\": \"112lb\", \"count\": 48 }\n"
+  "  ],\n"
+  "  \"gasVolume\": 55200,\n"
+  "  \"gasLift\": 1.16,\n"
+  "  \"bounds\": { \"mins\": [-99, -11.95, -12.5], \"maxs\": [99, 11.95, 12.5] },\n"
+  "  \"engine\": \"maybach-hslu\",\n"
+  "  \"power\": 1074,\n"
+  "  \"fuel\": 3900,\n"
+  "  \"maxSpeed\": 28,\n"
+  "  \"ceiling\": 3900,\n"
+  "  \"vne\": 33,\n"
+  "  \"rollRate\": 1,\n"
+  "  \"pitchRate\": 1,\n"
+  "  \"yawRate\": 1.8,\n"
+  "  \"gLimit\": 2,\n"
+  "  \"crashSpeed\": 5,\n"
+  "  \"wakes\": false,\n"
+  "  \"propellers\": [\n"
+  "    { \"model\": \"propeller\", \"hub\": [62, 0, -14.5], \"spin\": 1, \"radius\": 2.75 },\n"
+  "    { \"model\": \"propeller\", \"hub\": [-8, 12.5, -13], \"spin\": 1, \"radius\": 2.75 },\n"
+  "    { \"model\": \"propeller\", \"hub\": [-8, -12.5, -13], \"spin\": 1, \"radius\": 2.75 },\n"
+  "    { \"model\": \"propeller\", \"hub\": [-62, 0, -14.5], \"spin\": 1, \"radius\": 2.75 },\n"
+  "    { \"model\": \"propeller\", \"hub\": [-60, 9, -9], \"spin\": 1, \"radius\": 2.75 },\n"
+  "    { \"model\": \"propeller\", \"hub\": [-60, -9, -9], \"spin\": 1, \"radius\": 2.75 }\n"
+  "  ],\n"
+  "  \"seats\": [\n"
+  "    { \"origin\": [58, 0, -13.5] }\n"
+  "  ],\n"
+  "  \"hitBoxes\": [\n"
+  "    { \"zone\": \"pilot\", \"mins\": [57, -0.5, -14.4], \"maxs\": [59, 0.5, -12.4] },\n"
+  "    { \"zone\": \"engine\", \"mins\": [61, -1, -15.5], \"maxs\": [63, 1, -13.5] },\n"
+  "    { \"zone\": \"engine\", \"mins\": [-9, 11.5, -14], \"maxs\": [-7, 13.5, -12] },\n"
+  "    { \"zone\": \"engine\", \"mins\": [-9, -13.5, -14], \"maxs\": [-7, -11.5, -12] },\n"
+  "    { \"zone\": \"engine\", \"mins\": [-63, -1, -15.5], \"maxs\": [-61, 1, -13.5] },\n"
+  "    { \"zone\": \"engine\", \"mins\": [-61, 8, -10], \"maxs\": [-59, 10, -8] },\n"
+  "    { \"zone\": \"engine\", \"mins\": [-61, -10, -10], \"maxs\": [-59, -8, -8] },\n"
+  "    { \"zone\": \"elevator\", \"mins\": [-99, -12, -2], \"maxs\": [-80, 12, 2] },\n"
+  "    { \"zone\": \"rudder\", \"mins\": [-99, -2, 2], \"maxs\": [-80, 2, 12.5] },\n"
+  "    { \"zone\": \"airframe\", \"mins\": [-99, -11.95, -11.95], \"maxs\": [99, 11.95, 11.95] }\n"
+  "  ]\n"
+  "}\n";
+
+static const char testAirshipEngineFile[] =
+  "{\n"
+  "  \"title\": \"Maybach HSLu\",\n"
+  "  \"type\": \"inline\",\n"
+  "  \"rpm\": 1400,\n"
+  "  \"rpmMax\": 1500,\n"
+  "  \"temperatureMin\": 60,\n"
+  "  \"temperatureMax\": 85,\n"
+  "  \"autoMixture\": true,\n"
+  "  \"heat\": 1.5,\n"
+  "  \"cooling\": 0.00856,\n"
+  "  \"airflow\": 1.92,\n"
+  "  \"fuelBurn\": 0.42,\n"
+  "  \"sound\": {\n"
+  "    \"running\": { \"sample\": \"aircraft/spad-s7/running\", \"offset\": 0, \"factor\": 0.00066, \"min\": 0, \"max\": 2 },\n"
+  "    \"idle\": { \"sample\": \"aircraft/spad-s7/slowrunning\", \"offset\": 0, \"factor\": 0.0006, \"min\": 0.4, \"max\": 3 },\n"
+  "    \"crossing\": 1000\n"
+  "  }\n"
+  "}\n";
+
+#define TEST_AIRSHIP_PATH "models/aircraft/zeppelin-l30/aircraft.json"
+#define TEST_AIRSHIP_ENGINE_PATH "engines/maybach-hslu.json"
+
+/**
+ * @brief The file's contents, from aces-data if it has it, else the test's own for the L 30.
+ */
+static int64_t Test_LoadFile(const char *filename, void **buffer) {
+
+  const int64_t length = Fs_Load(filename, buffer);
+  if (length >= 0) {
+    return length;
+  }
+
+  const char *own = !strcmp(filename, TEST_AIRSHIP_PATH) ? testAirshipFile : !strcmp(filename, TEST_AIRSHIP_ENGINE_PATH) ? testAirshipEngineFile : NULL;
+  if (own) {
+    *buffer = (void *) own;
+    return (int64_t) strlen(own);
+  }
+
+  return length;
+}
+
+static void Test_FreeFile(void *buffer) {
+
+  if (buffer != testAirshipFile && buffer != testAirshipEngineFile) {
+    Fs_Free(buffer);
+  }
+}
+
+typedef struct {
+  FsEnumerator func;
+  void *data;
+  bool found;
+} Test_Enumeration;
+
+static void Test_Enumerate_found(const char *path, void *data) {
+
+  Test_Enumeration *e = data;
+
+  if (e->func) {
+    e->func(path, e->data);
+  }
+
+  // the L 30 is found by its own name
+  if (strstr(path, "zeppelin-l30")) {
+    e->found = true;
+  }
+}
+
+/**
+ * @brief Enumerates aces-data's files, and the L 30's, which it lacks.
+ */
+static void Test_EnumerateFiles(const char *pattern, FsEnumerator func, void *data) {
+
+  Test_Enumeration e = { .func = func, .data = data };
+  Fs_Enumerate(pattern, Test_Enumerate_found, &e);
+
+  if (!e.found) {
+    if (!strcmp(pattern, "models/aircraft/*")) {
+      func("models/aircraft/zeppelin-l30", data);
+    } else if (!strcmp(pattern, TEST_AIRSHIP_PATH)) {
+      func(TEST_AIRSHIP_PATH, data);
+    }
+  }
+}
+
+/**
  * @see tests_aces.h
  */
 bool Test_LoadAircraft(const char *data) {
@@ -312,9 +454,9 @@ bool Test_LoadAircraft(const char *data) {
   Fs_AddToSearchPath(data);
 
   const PMoveFiles files = {
-    .LoadFile = Fs_Load,
-    .FreeFile = Fs_Free,
-    .EnumerateFiles = Fs_Enumerate,
+    .LoadFile = Test_LoadFile,
+    .FreeFile = Test_FreeFile,
+    .EnumerateFiles = Test_EnumerateFiles,
     .Warn = Com_Warn_,
   };
 

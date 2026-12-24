@@ -64,6 +64,24 @@ typedef struct {
 } Test_Flight;
 
 /**
+ * @return True if the roster's aircraft is an aeroplane: a wing flies it, and it stalls, rolls on its gear and climbs.
+ * What a test asks of the roster's aircraft all, it asks of those, and not of an airship, which `check_aces_airship.c`
+ * tests by its own rules.
+ */
+static inline bool Test_IsAeroplane(int32_t index) {
+  return !Pm_Aircraft(index)->airship;
+}
+
+/**
+ * @brief Loops `i` over the roster's aeroplanes, as `for` does: use it as `Test_ForEachAeroplane(i) { ... }`.
+ */
+#define Test_ForEachAeroplane(i) \
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) \
+    if (!Test_IsAeroplane(i)) { \
+      continue; \
+    } else
+
+/**
  * @brief Prints a measurement that a test makes, as a table of what an aircraft does, to stdout, but
  * only if `ACES_VERBOSE` is set in the environment: `make check` is otherwise quiet.
  */
@@ -200,6 +218,11 @@ void Test_AddGroundTests(TCase *tcase);
  * @brief Adds the wind tests, in check_aces_wind.c, to the test case.
  */
 void Test_AddWindTests(TCase *tcase);
+
+/**
+ * @brief Adds the airship tests, in check_aces_airship.c, to the test case.
+ */
+void Test_AddAirshipTests(TCase *tcase);
 
 /**
  * @brief Adds the weather and time of day tests, in check_aces_weather.c, to the test case.

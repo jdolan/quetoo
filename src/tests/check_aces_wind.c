@@ -172,7 +172,8 @@ START_TEST(check_Aces_WindTakeOff) {
   const PMoveWind head = { .speed = 8.f, .angle = 180.f };
   const PMoveWind tail = { .speed = 8.f, .angle = 0.f };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     float liftCalm, liftHead, liftTail;

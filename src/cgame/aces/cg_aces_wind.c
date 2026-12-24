@@ -712,7 +712,7 @@ void Cg_AddWakeHeads(int32_t owner, const PMoveAircraft *a, bool running, const 
     return;
   }
 
-  for (int32_t p = 0; p < a->numPropellers; p++) {
+  for (int32_t p = 0; p < (a->noWakes ? 0 : a->numPropellers); p++) {
 
     headTimes[owner][p] = 0;
 

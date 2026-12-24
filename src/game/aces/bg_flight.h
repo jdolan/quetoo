@@ -321,9 +321,9 @@ typedef enum {
 #define MAX_AIRCRAFT_EXTREMITIES 48
 
 /**
- * @brief The propellers an aircraft may have.
+ * @brief The propellers an aircraft may have: six, as an L 30 Zeppelin has, and the Staaken's four.
  */
-#define MAX_AIRCRAFT_PROPELLERS 3
+#define MAX_AIRCRAFT_PROPELLERS 6
 
 /**
  * @brief The seats an aircraft may have: its pilot's, and its observers' and gunners'.
@@ -816,6 +816,20 @@ typedef struct {
   bool hasBombSight;
 
   /**
+   * @brief Whether it is an airship, which the air holds up and does not fly, and which the gas does:
+   * its volume, in cubic metres, and the lift of a cubic metre of it, in kilograms at sea level, which
+   * is 1.16 of hydrogen. It has no wing, no stall and no ground, and `wheels`, `skid`, `stallSpeed`,
+   * `climbRate` and the rest of what an aeroplane is fitted by it leaves as they are.
+   */
+  bool airship;
+  float gasVolume, gasLift;
+
+  /**
+   * @brief Whether the wakes of its propellers are laid down. An airship's are not: no one is near.
+   */
+  bool noWakes;
+
+  /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
    */
   Box3 hitBoxes[MAX_AIRCRAFT_HIT_BOXES];
@@ -1011,6 +1025,25 @@ PMoveControls Pm_Controls(const PMoveCmd *cmd);
  * @brief Writes the controls into the command, and marks it as carrying them, `BUTTON_CONTROLS`.
  */
 void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
+
+/**
+ * @brief The unit, in kilograms, in which an airship's mass is written to `STAT_MASS`, a 16 bit
+ * number: 32 tonnes of it would not hold a Zeppelin's 43.
+ */
+#define PM_AIRSHIP_MASS_UNIT 2.f
+
+/**
+ * @return The lift, in kilograms, of the airship's gas at the height, a fraction `gas` of it still held: the gas displaces
+ * the air about it, which thins with the height, so that its lift does.
+ */
+float Pm_AirshipLift(const PMoveAircraft *a, float altitude, float gas);
+
+/**
+ * @return The height, in metres, at which the airship weighing `mass` kilograms neither rises nor
+ * sinks, with a fraction `gas` of its gas: where its lift is its weight. Negative if it floats not
+ * even at sea level, and `FLT_MAX` if it floats at any height.
+ */
+float Pm_AirshipHeight(const PMoveAircraft *a, float mass, float gas);
 
 /**
  * @return The aircraft's wingspan, in metres, from its farthest wingtip to its other.

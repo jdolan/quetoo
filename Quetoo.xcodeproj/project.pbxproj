@@ -744,6 +744,7 @@
 		ACE7E50000000000000000F6 /* libshared.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FDD51C5E3D4E00A21A51 /* libshared.a */; };
 		ACE7E5000000000000000114 /* check_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000106 /* check_aces.c */; };
 		ACE7E5000000000000000115 /* check_aces_ai.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000107 /* check_aces_ai.c */; };
+		ACE7E50000000000000001A2 /* check_aces_airship.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000001A1 /* check_aces_airship.c */; };
 		ACE7E5000000000000000116 /* check_aces_damage.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000108 /* check_aces_damage.c */; };
 		ACE7E5000000000000000117 /* check_aces_data.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000109 /* check_aces_data.c */; };
 		ACE7E5000000000000000118 /* check_aces_engine.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E500000000000000010A /* check_aces_engine.c */; };
@@ -3644,6 +3645,7 @@
 		ACE7E50000000000000000FF /* check_aces */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_aces; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE7E5000000000000000106 /* check_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000107 /* check_aces_ai.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_ai.c; sourceTree = "<group>"; };
+		ACE7E50000000000000001A1 /* check_aces_airship.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_airship.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000108 /* check_aces_damage.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_damage.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000109 /* check_aces_data.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_data.c; sourceTree = "<group>"; };
 		ACE7E500000000000000010A /* check_aces_engine.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_aces_engine.c; sourceTree = "<group>"; };
@@ -6225,6 +6227,7 @@
 				ACE7E50000000000000000DE /* tests_aces.c */,
 				ACE7E5000000000000000106 /* check_aces.c */,
 				ACE7E5000000000000000107 /* check_aces_ai.c */,
+				ACE7E50000000000000001A1 /* check_aces_airship.c */,
 				ACE7E5000000000000000108 /* check_aces_damage.c */,
 				ACE7E5000000000000000109 /* check_aces_data.c */,
 				ACE7E500000000000000010A /* check_aces_engine.c */,
@@ -9508,6 +9511,7 @@
 			files = (
 				ACE7E5000000000000000114 /* check_aces.c in Sources */,
 				ACE7E5000000000000000115 /* check_aces_ai.c in Sources */,
+				ACE7E50000000000000001A2 /* check_aces_airship.c in Sources */,
 				ACE7E5000000000000000116 /* check_aces_damage.c in Sources */,
 				ACE7E5000000000000000117 /* check_aces_data.c in Sources */,
 				ACE7E5000000000000000118 /* check_aces_engine.c in Sources */,

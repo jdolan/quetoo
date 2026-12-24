@@ -58,6 +58,7 @@ int32_t main(int32_t argc, char **argv) {
   Test_AddGunTests(tcase);
   Test_AddGroundTests(tcase);
   Test_AddWindTests(tcase);
+  Test_AddAirshipTests(tcase);
   Test_AddWeatherTests(tcase);
   Test_AddAiTests(tcase);
   Test_AddDamageTests(tcase);

@@ -46,7 +46,8 @@ START_TEST(check_Aces_GunsConverge) {
 
   const Vec3 convergence = Vec3_Scale(forward, PM_GUN_CONVERGENCE);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numGuns; j++) {
@@ -191,7 +192,8 @@ START_TEST(check_Aces_GunsAngled) {
 
   int32_t angled = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numGuns; j++) {
@@ -249,7 +251,8 @@ START_TEST(check_Aces_MountArcs) {
 
   int32_t mounts = 0, rays = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     int32_t gunners = 0;
@@ -309,7 +312,8 @@ START_TEST(check_Aces_GunnerLead) {
   float worst = 0.f;
   int32_t shots = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t m = 0; m < a->numMounts; m++) {
@@ -525,7 +529,8 @@ START_TEST(check_Aces_Look) {
  */
 START_TEST(check_Aces_GunnersKilled) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     uint32_t all = 0;

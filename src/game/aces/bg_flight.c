@@ -503,6 +503,13 @@ float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb) {
  */
 void Pm_InitAircraft(PMoveAircraft *a) {
 
+  // an airship has no wing, no stall, no gear and no climb to fit: the gas holds it up
+  if (a->airship) {
+    a->powerLapse = 1.f;
+    Pm_InitAircraftReach(a);
+    return;
+  }
+
   const float weight = a->mass * PM_GRAVITY;
   const float area = a->wingArea;
 
@@ -557,6 +564,11 @@ void Pm_InitAircraft(PMoveAircraft *a) {
 bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
+
+  // an airship is flown by a scripted flight that names it, which the spawn gives it before it asks of this
+  if (a->airship) {
+    return false;
+  }
 
   switch (team) {
     case TEAM_RED:
@@ -758,6 +770,28 @@ void Pm_UnpackAircraftData(uint32_t data, PMoveControls *controls, float *rpm, i
  */
 float Pm_AirDensity(float altitude) {
   return expf(-altitude / 9500.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_AirshipLift(const PMoveAircraft *a, float altitude, float gas) {
+  return a->gasVolume * a->gasLift * Clampf01(gas) * Pm_AirDensity(altitude);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_AirshipHeight(const PMoveAircraft *a, float mass, float gas) {
+
+  const float lift = a->gasVolume * a->gasLift * Clampf01(gas);
+  if (mass <= 0.f) {
+    return FLT_MAX;
+  }
+
+  // the density that carries the mass is the ratio of the two
+  const float ratio = mass / Maxf(lift, FLT_EPSILON);
+  return -9500.f * logf(ratio);
 }
 
 static PMoveWind wind;
