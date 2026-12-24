@@ -43,6 +43,7 @@
 #brief > Text {
   font-size: 16;
   color: #3a3026;
+  max-width: 624; /* the sidebar's width within its padding, where the brief's lines wrap */
 }
 
 #place > Text {
