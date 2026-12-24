@@ -492,10 +492,26 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
+ * @brief Asks the game to end the flight, and returns to it, where the pilot sees their wreck if they had not landed;
+ * a practice match that the menu paused resumes first, or the paused server would drop the command. A Dialog's Ok
+ * runs it too, by when the flight may be over.
+ */
+static void Cg_FinishFlight(ident data) {
+
+  if (!Cg_InFlight()) {
+    return;
+  }
+
+  Cg_Practice_Resume();
+
+  cgi.Cbuf("finishFlight\n");
+
+  cgi.SetKeyDest(KEY_GAME);
+}
+
+/**
  * @see cg_aces.h
- * @remarks Flying, it asks the game to end the flight, and returns to it, where the pilot sees their wreck if
- * they had not landed; a practice match the menu paused resumes first, or the paused server would drop the
- * command.
+ * @remarks A pilot who has not landed, or still rolls too fast to climb out, is asked first whether they are sure.
  */
 void Cg_FlyOrFinishFlight(void) {
 
@@ -506,11 +522,16 @@ void Cg_FlyOrFinishFlight(void) {
   if (module.debriefing && Cg_MenuIsOpen((ViewController *) module.debrief)) {
     Cg_EndDebrief();
   } else if (Cg_InFlight()) {
-    Cg_Practice_Resume();
-
-    cgi.Cbuf("finishFlight\n");
-
-    cgi.SetKeyDest(KEY_GAME);
+    if (Pm_MayClimbOut(&cgi.client->frame.ps.pmState)) {
+      Cg_FinishFlight(NULL);
+    } else {
+      $(module.mainMenu, presentDialog, &(const Dialog) {
+        .message = "Are you sure? You will forfeit all points for this flight.",
+        .ok = "Yes",
+        .cancel = "No",
+        .okFunction = Cg_FinishFlight
+      });
+    }
   } else {
     $(Cg_Respawn(), fly);
   }

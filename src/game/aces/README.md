@@ -485,7 +485,8 @@ return, and the scoreboard counts it. A level with no teams, or ground that the 
 nothing for a landing. Bots land and are scored the same.
 
 **Finish Flight** (`finishFlight`) is that landing for a pilot on the ground, slower than 30 km/h. In the air, or
-faster, it is `kill`: they die, and their aircraft falls without them.
+faster, it is `kill`, and forfeits the points that the flight scored: they die, and their aircraft falls without
+them. The menu asks whether they are sure first.
 
 A pilot who has finished a flight is not a spectator: they stay on their team, and on the scoreboard, in no
 aircraft until they choose their next. First they see the flight's debrief: where it ended, how long it was,

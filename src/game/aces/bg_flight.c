@@ -575,6 +575,13 @@ Box3 Pm_AirshipGas(const PMoveAircraft *a) {
 /**
  * @see bg_flight.h
  */
+bool Pm_MayClimbOut(const PMoveState *state) {
+  return (state->flags & PMF_ON_GROUND) && Vec3_Length(state->velocity) < 30.f / 3.6f;
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);

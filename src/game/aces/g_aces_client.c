@@ -592,11 +592,6 @@ void G_Debrief(GameClient *cl, GameFlightEnd end) {
 }
 
 /**
- * @brief The speed, in metres per second, under which a pilot on the ground may safely leave their aircraft: 30 km/h.
- */
-#define G_FINISH_FLIGHT_SPEED (30.f / 3.6f)
-
-/**
  * @brief Takes the pilot out of their aircraft, which goes with them, until they choose their next. They
  * wait for it as a dead pilot does, of their team and on its scoreboard, but they have not died: they
  * keep their health, no death is counted, and no wreck is left.
@@ -625,8 +620,8 @@ static void G_LeaveAircraft(GameClient *cl) {
 /**
  * @brief Answers `finishFlight`: a pilot on the ground, at rest or nearly so, ends their flight, scoring where they
  * are (G_ScoreLanding), is told what it did (G_Debrief), and returns to the respawn menu to choose their next aircraft
- * (G_LeaveAircraft). One in the air, or on the ground too fast to climb out, dies of it, as by `kill`. A bot that has
- * landed runs it too.
+ * (G_LeaveAircraft). One in the air, or on the ground too fast to climb out, dies of it, as by `kill`, and forfeits the
+ * points that the flight scored, of which the menu warns them. A bot that has landed runs it too.
  */
 void G_FinishFlight(GameClient *cl) {
 
@@ -639,7 +634,11 @@ void G_FinishFlight(GameClient *cl) {
     return;
   }
 
-  if (!(cl->ps.pmState.flags & PMF_ON_GROUND) || Vec3_Length(cl->ps.pmState.velocity) >= G_FINISH_FLIGHT_SPEED) {
+  if (!Pm_MayClimbOut(&cl->ps.pmState)) {
+
+    // first, as their death tells them what the flight scored
+    G_ScorePoints(cl, Mini(0, gameAircraft[cl->ps.client].sortie.score - cl->persistent.score));
+
     G_Kill_f(cl);
     return;
   }

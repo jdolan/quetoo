@@ -1063,6 +1063,11 @@ float Pm_BombScale(const PMoveBomb *bomb);
 int32_t Pm_MaxBombs(const PMoveAircraft *a);
 
 /**
+ * @return True if the pilot may climb out of their aircraft unhurt: it is on the ground, and slower than 30 km/h.
+ */
+bool Pm_MayClimbOut(const PMoveState *state);
+
+/**
  * @return True if a pilot of the team may fly the aircraft: in team play, only one their own team
  * flew, the Entente for the first team and the Central Powers for the second. Outside team play,
  * `team` is `TEAM_NONE`.

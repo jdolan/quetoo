@@ -2129,8 +2129,8 @@ void G_HidePilot(GameEntity *ent);
 /**
  * @brief A pilot whose aircraft is on the ground, slower than 30 km/h, ends their flight, as `finishFlight` does: they
  * leave their aircraft, and stay on their team to choose their next (`G_IsBetweenFlights`), with no death, no
- * frags lost and no wreck left. Anywhere else it is as `kill`, a death. A bot that has landed runs it, and then
- * spawns again.
+ * frags lost and no wreck left. Anywhere else it is as `kill`, a death, and forfeits
+ * the flight's points. A bot that has landed runs it, and then spawns again.
  */
 void G_FinishFlight(GameClient *cl);
 

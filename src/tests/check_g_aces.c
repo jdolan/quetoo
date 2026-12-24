@@ -3580,7 +3580,13 @@ START_TEST(finished_flight_keeps_its_pilot)
     Str_Copy(gameAerodromes[0].name, "Vert Galant", sizeof(gameAerodromes[0].name));
     gameNumAerodromes = 1;
 
-    // in the air, and on the ground at 40 km/h, it is as `kill`
+    // in the air, and on the ground at 40 km/h, it is as `kill`, but one who has lost points in it gains none
+    cl->persistent.score = 2;
+    cl->ps.pmState.flags = 0;
+    G_FinishFlight(cl);
+    ck_assert_int_eq(cl->persistent.score, 2);
+    cl->persistent.score = 7;
+
     for (int32_t i = 0; i < 2; i++) {
       cl->ps.pmState.flags = i ? PMF_ON_GROUND : 0;
       cl->ps.pmState.velocity = MakeVec3(i ? 40.f / 3.6f : 0.f, 0.f, 0.f);
@@ -3590,6 +3596,10 @@ START_TEST(finished_flight_keeps_its_pilot)
       ck_assert_int_eq(numKills, 1);
       ck_assert(!G_IsBetweenFlights(cl));
       ck_assert_int_eq(numDebriefed, 0);
+
+      // it forfeits the 3 points of this flight, and none of those before it
+      ck_assert_int_eq(cl->persistent.score, 4);
+      cl->persistent.score = 7;
     }
 
     // on the ground, at 25 km/h
