@@ -8616,6 +8616,13 @@ static const char *Test_MissionValue(const char *key) {
 }
 
 /**
+ * @return True for the one livery that the tests' Airco DH.2 has.
+ */
+static bool Test_LiveryExists(const char *path) {
+  return !Str_Compare(path, "models/aircraft/airco-dh2/rfc.skin");
+}
+
+/**
  * @brief Loads a campaign mission's scenario as the server does, its aerodromes, flights, routes, objectives and
  * patrols alike, and reads its rules for a player of its team, who is in the air.
  * @return The player.
@@ -8638,6 +8645,7 @@ static GameClient *Test_Campaign(const char *path, const char *map) {
   gi.BoxContents = Test_ScenarioBoxContents;
   gi.SetConfigString = Test_SetConfigString;
   gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.FileExists = Fs_Exists;
 
   memset(&gameScenario, 0, sizeof(gameScenario));
   gameNumAerodromes = 0;
@@ -8750,6 +8758,8 @@ START_TEST(campaign_missions_can_be_won)
 
       ck_assert_msg(G_MissionTeam() == &gameTeamList[TEAM_RED], "%s: it is no mission of the Entente", path);
       ck_assert_msg(*Test_MissionValue("field"), "%s: the player has no field", path);
+      ck_assert_msg(!Str_Compare(Test_MissionValue("livery"), Entity_Value(ge.entities[0]->def, "mission_livery")->string),
+                    "%s: the player is not in the mission's livery", path);
 
       int32_t aircraft;
       ck_assert_msg(G_AircraftChoice(Test_MissionValue("aircraft"), 0, &aircraft, NULL, 0) &&
@@ -8762,9 +8772,13 @@ START_TEST(campaign_missions_can_be_won)
         char types[sizeof(flight->aircraft)], *type = NULL;
         Str_Copy(types, flight->aircraft, sizeof(types));
         for (char *word = strtok_r(types, " ", &type); word; word = strtok_r(NULL, " ", &type)) {
-          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, NULL, 0) &&
+          char livery[MAX_QPATH];
+          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, livery, sizeof(livery)) &&
                         Pm_AircraftAllowed(aircraft, flight->aerodrome->team->id),
                         "%s: %s may not fly the %s", path, flight->name, word);
+          ck_assert_msg(!*livery || !Str_Compare(livery, "default") ||
+                        Fs_Exists(va("models/aircraft/%s/%s.skin", Pm_AircraftModel(Pm_Aircraft(aircraft)), livery)),
+                        "%s: %s asks for %s, which has no such livery", path, flight->name, word);
         }
       }
 
@@ -8799,6 +8813,29 @@ START_TEST(campaign_missions_can_be_won)
     }
   }
 END_TEST
+
+/**
+ * @brief A mission's `mission_livery` is published, for the client games to choose for its player; one that the
+ * aircraft has not is warned of, and its default chosen instead.
+ */
+START_TEST(mission_names_a_livery) {
+
+  gameLevel.singleLife = true;
+  gi.FileExists = Test_LiveryExists;
+  scenarioWarnings = 0;
+
+  Test_Mission("\"mission_team\" \"Entente\" \"mission_livery\" \"rfc\"");
+  ck_assert_str_eq(Test_MissionValue("livery"), "rfc");
+  ck_assert_int_eq(scenarioWarnings, 0);
+
+  Test_Mission("\"mission_team\" \"Entente\" \"mission_livery\" \"nungesser\"");
+  ck_assert_str_eq(Test_MissionValue("livery"), "default");
+  ck_assert_int_eq(scenarioWarnings, 1);
+
+  Test_Mission("\"mission_team\" \"Entente\"");
+  ck_assert_str_eq(Test_MissionValue("livery"), "");
+
+} END_TEST
 
 /**
  * @brief A mission is a single life's: without, the level is a match as ever.
@@ -9240,6 +9277,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, single_life_is_flown_once);
+  tcase_add_test(tcase, mission_names_a_livery);
   tcase_add_test(tcase, mission_is_a_single_life);
   tcase_add_test(tcase, mission_finds_its_team_uncounted);
   tcase_add_test(tcase, mission_wins_by_its_downs);

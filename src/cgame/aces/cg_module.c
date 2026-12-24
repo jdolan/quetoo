@@ -80,7 +80,7 @@ static bool installed;
  * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
  * shows before it once a flight is over, and whether it is to; the aircraft viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
  * it has been seen since it was opened, after which Escape may hide it; and whether the match is over, and
- * the debrief is its.
+ * the debrief is its; and the pilot's own choice of aircraft, while a mission's is chosen for them, or empty.
  */
 static struct {
   MainViewController *mainMenu;
@@ -91,6 +91,7 @@ static struct {
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
   bool intermission;
+  char ownAircraft[MAX_INFO_STRING_VALUE];
 } module;
 
 /**
@@ -785,8 +786,20 @@ static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
 }
 
 /**
+ * @brief Gives the pilot back the aircraft, and the livery of it, that they had chosen before a mission chose
+ * another for them.
+ */
+static void Cg_RestoreAircraft(void) {
+
+  if (*module.ownAircraft) {
+    cgi.SetCvarString("aircraft", module.ownAircraft);
+    *module.ownAircraft = '\0';
+  }
+}
+
+/**
  * @brief Chooses for a mission's player, in the respawn menu, what its mission has them fly: their team, their
- * field and their aircraft, in the livery that they wear of it.
+ * field and their aircraft, in the livery that the mission names, else the one that they wear of it.
  */
 static void Cg_ParseMission(void) {
 
@@ -797,6 +810,9 @@ static void Cg_ParseMission(void) {
   InfoString_Get(mission, "field", field, sizeof(field));
   InfoString_Get(mission, "aircraft", aircraft, sizeof(aircraft));
 
+  char livery[MAX_QPATH] = "";
+  InfoString_Get(mission, "livery", livery, sizeof(livery));
+
   if (!*team) {
     return;
   }
@@ -804,12 +820,16 @@ static void Cg_ParseMission(void) {
   cgi.SetCvarString("team", team);
   cgi.SetCvarString("spawn", field);
 
+  const char *own = cgi.GetCvar("aircraft")->string;
+
   char worn[MAX_QPATH];
-  Str_Copy(worn, cgi.GetCvar("aircraft")->string, sizeof(worn));
+  Str_Copy(worn, own, sizeof(worn));
   worn[strcspn(worn, "/")] = '\0';
 
-  if (*aircraft && Str_CaseCompare(worn, aircraft)) {
-    cgi.SetCvarString("aircraft", va("%s/default", aircraft));
+  // once for a level, so that what they choose instead of it stands
+  if (*aircraft && !*module.ownAircraft && (*livery || Str_CaseCompare(worn, aircraft))) {
+    Str_Copy(module.ownAircraft, own, sizeof(module.ownAircraft));
+    cgi.SetCvarString("aircraft", va("%s/%s", aircraft, *livery ? livery : "default"));
   }
 }
 
@@ -1090,6 +1110,7 @@ static void Cg_StateDidClear_Aces(void) {
   previous.StateDidClear();
 
   Cg_CloseRespawn();
+  Cg_RestoreAircraft();
 
   module.died = 0;
   module.respawnOpened = module.respawnShown = module.debriefing = module.intermission = false;
@@ -1289,6 +1310,9 @@ void Cg_Module_Shutdown(void) {
   Cg_WaitCloudShadows();
 
   Cg_RestoreNameColors();
+
+  // before the engine writes its config, which a quit does after this
+  Cg_RestoreAircraft();
 
   // the main menu is already released, with its Fly button, and let go of the respawn menu as it was
   module.mainMenu = NULL;

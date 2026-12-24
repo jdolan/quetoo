@@ -77,6 +77,11 @@ static struct {
   char aircraft[MAX_QPATH], field[MAX_QPATH];
 
   /**
+   * @brief The livery of it that the level names, or empty.
+   */
+  char livery[MAX_QPATH];
+
+  /**
    * @brief How the player's flight ended, once it has; and whether it has.
    */
   GameFlightEnd end;
@@ -106,6 +111,10 @@ static void G_PublishMission(void) {
     InfoString_Set(info, "id", va("%d", module.team->id));
     InfoString_Set(info, "aircraft", module.aircraft);
     InfoString_Set(info, "field", module.field);
+
+    if (*module.livery) {
+      InfoString_Set(info, "livery", module.livery);
+    }
 
     if (*module.escort) {
       InfoString_Set(info, "escort", module.escort);
@@ -224,6 +233,19 @@ void G_InitMission(void) {
 
     if (!*module.field) {
       G_Warn("The mission's team has no field for the player to fly from\n");
+    }
+
+    const char *livery = gi.EntityValue(world, "mission_livery")->string;
+    if (*livery && *module.aircraft) {
+      const PMoveAircraft *aircraft = Pm_Aircraft(Pm_AircraftIndex(module.aircraft));
+
+      if (!Str_CaseCompare(livery, "default")
+          || gi.FileExists(va("models/aircraft/%s/%s.skin", Pm_AircraftModel(aircraft), livery))) {
+        Str_Copy(module.livery, livery, sizeof(module.livery));
+      } else {
+        G_Warn("The mission's livery, %s, is not a livery of the %s\n", livery, aircraft->name);
+        Str_Copy(module.livery, "default", sizeof(module.livery));
+      }
     }
 
     const GameInfoFlight *escort = G_MissionEscort();
