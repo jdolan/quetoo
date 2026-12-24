@@ -95,6 +95,14 @@ class BlockTest(unittest.TestCase):
     self.assertAlmostEqual(length, 50, places=2)
     self.assertAlmostEqual(depth, 10, places=2)
 
+  def test_the_chart_reads_a_round_landmark(self):
+    from terrainfu.chart import terrace_building
+    mark = {"name": "drum", "at": [0, 0], "parts": [{"sides": 16, "radius": [20, 20], "z": [0, 30]}]}
+    brushes, _ = blockfu.landmark(mark, __import__("sceneryfu").Ground(ground_map()), __import__("random").Random(1))
+    name, x, y, z, yaw, (length, depth) = terrace_building(brushes[0])
+    self.assertAlmostEqual(x, 0, places=1)
+    self.assertAlmostEqual(length, 40, delta=2)
+
   def test_cutting_corners_only_shrinks(self):
     ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
     cut = blockfu.fewer(ring, 8, 0)

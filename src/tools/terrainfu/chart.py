@@ -143,6 +143,8 @@ def terrace_building(lines):
   corners = mapfile.brush_vertices(mapfile.brush_planes(lines))
   low = min(c[2] for c in corners)
   base = [c for c in corners if c[2] < low + 1e-2]
+  if len(base) != 4:
+    return block_building(lines)  # a landmark of terracefu's walls, round or many-sided
   x, y = (sum(c[k] for c in base) / len(base) for k in (0, 1))
   first = base[0]
   # of the three other corners, the farthest lies across it, and the longer of the rest down its length
