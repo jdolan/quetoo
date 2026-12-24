@@ -215,6 +215,30 @@ class TerraceTest(unittest.TestCase):
         self.assertGreater(abs(x), 3, "off the street that runs north")
         self.assertGreater(abs(y), 3, "off the street that runs east")
 
+  def test_a_yard_is_walled_on_every_side_but_its_house(self):
+    class Free:
+      def clear(self, *rectangle):
+        return True
+
+      def take(self, *rectangle):
+        pass
+
+    class Flat:
+      def at(self, x, y):
+        return 10.0, None
+
+    def walls(*starts):
+      houses = [((x, 0.0), (1.0, 0.0), (0.0, 1.0), 10.0, 8.0) for x in starts]
+      faces = terracefu.wall_in(Free(), houses, Flat())
+      tops = [corners for corners, normal in faces if normal[2] > 0.5]
+      return sorted(tuple(sorted((round(sum(p[0] for p in pair) / 2, 1), round(sum(p[1] for p in pair) / 2, 1))
+                                 for pair in (c[::3], c[1:3]))) for c in tops)
+
+    far = 8 + terracefu.YARDS[0]
+    self.assertEqual(walls(0.0), [((0.0, 8.0), (0.0, far)), ((0.0, far), (10.0, far)), ((10.0, 8.0), (10.0, far))])
+    self.assertEqual(len(walls(0.0, 30.0)), 6, "each its own")
+    self.assertEqual(len(walls(0.0, 10.0)), 5, "and the wall between neighbours once")
+
   def test_clumps_of_trees_keep_off_the_streets_and_houses(self):
     with tempfile.TemporaryDirectory() as directory:
       target = str(Path(directory) / "trees.png")
