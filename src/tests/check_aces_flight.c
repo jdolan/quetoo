@@ -828,17 +828,21 @@ static bool Test_HoldsBank(int32_t index, float start, float power, float bank, 
 
 /**
  * @brief What each of the slow aircraft can hold near the ground, as loaded to take off: at full power, at 80% and
- * at half, its best speed and the climb there, and the steepest bank it holds its height in. It reports, and holds
- * nothing to account, and is slow, so it runs only if `ACES_LEVEL_TABLE` is set, to the aircraft that it names.
+ * at half, its best speed and the climb there, and the steepest bank it holds its height in. That is a tool, slow, so
+ * it prints its table only if `ACES_LEVEL_TABLE` is set, to the aircraft that it names, or `all`. The one thing that it
+ * asserts always, in a second, is that each aeroplane, whole and loaded, climbs near the ground at its climbing speed.
  */
 START_TEST(check_Aces_LevelNearTheGround) {
 
   const char *names = getenv("ACES_LEVEL_TABLE");
-  if (!names) {
-    return;
-  }
 
   Test_ForEachAeroplane(i) {
+
+    ck_assert_float_gt(Test_LevelClimb(i, Pm_Aircraft(i)->climbSpeed, 1.f, 60.f), 0.f);
+
+    if (!names) {
+      continue;
+    }
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (!strstr(names, a->name) && strcmp(names, "all")) {
