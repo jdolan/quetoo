@@ -382,6 +382,8 @@ void G_FrameDidEnd_Aces(void) {
 
   G_RunFlights();
 
+  G_RunWakes();
+
   G_ForEachClient(cl, {
     G_RunGunners(cl);
 
@@ -665,6 +667,9 @@ void G_LevelWillSpawn_Aces(void) {
 
   memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
   gameNumGroundGuns = 0;
+
+  // and its wakes, which the air no longer holds
+  G_ClearWakes();
 
   memset(&gameScenario, 0, sizeof(gameScenario));
 

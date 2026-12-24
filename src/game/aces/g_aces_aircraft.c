@@ -107,6 +107,9 @@ void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
 
   Pm_SetWindTime(gameLevel.time);
 
+  // an aircraft never feels its own wake
+  Pm_SetWindOwner(cl->ps.client);
+
   const PMoveAircraft *a = Pm_Aircraft(gameAircraft[cl->ps.client].index);
 
   PMoveParams *params = &pm->s.params;
@@ -352,6 +355,9 @@ void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel) {
 void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientDidMove(cl, cmd);
+
+  // what reads the wind after the move is no aircraft's
+  Pm_SetWindOwner(-1);
 
   // a dead pilot's aircraft is their wreck, which falls on its own
   if (cl->ps.pmState.type != PM_NORMAL || cl->entity->dead) {

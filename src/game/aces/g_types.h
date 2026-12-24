@@ -131,6 +131,7 @@ typedef enum {
   SV_CMD_MATCH_STATS, // [long] damage dealt, [long] damage taken, [byte] count, then [byte] tag, [long] shots, [long] hits, [long] damage, [short] kills each
   SV_CMD_AIRCRAFT_EFFECT, // [byte] GameAircraftEffect, then its payload
   SV_CMD_DEBRIEF, // [byte] GameFlightEnd, [string] the aerodrome, [long] milliseconds aloft, [short] points, [short] objective points, [short] kills, [short] assists: the flight that the pilot has finished
+  SV_CMD_WAKES, // [long] the time, in milliseconds, [byte] count, then each wake: [byte] client, [byte] propeller, [position] start, [short] age and [short] span, in milliseconds, then its `PMoveWakeCode`: 3 [short] reach, 3 [char] axis, [byte] radius, [byte] speed, [char] swirl; sent unreliably
 } GameServerPacketCmd;
 
 /**

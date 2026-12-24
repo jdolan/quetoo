@@ -135,11 +135,7 @@ void Cg_InitPropwash(CGamePropwash *propwash, const PMoveAircraft *a, const Vec3
   for (int32_t i = 0; i < a->numPropellers; i++) {
     const PMovePropeller *propeller = &a->propellers[i];
 
-    Vec3 hub = Vec3_Fmaf(origin, propeller->hub.x, forward);
-    hub = Vec3_Fmaf(hub, -propeller->hub.y, right);
-    hub = Vec3_Fmaf(hub, propeller->hub.z, up);
-
-    propwash->hubs[i] = hub;
+    propwash->hubs[i] = Pm_PropellerHub(a, i, origin, forward, right, up);
     propwash->radii[i] = propeller->radius;
     propwash->rates[i] = Pm_SlipstreamSwirl(a, i, rpm, speed, origin.z);
   }

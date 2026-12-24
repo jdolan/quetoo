@@ -37,7 +37,14 @@ void R_FreeInstanceBuffer(RenderInstanceBuffer *buffer);
 
 RenderInstanceBuffer *R_AllocInstanceBuffer(int32_t capacity);
 /**
- * @brief How the wind leans the instances of an entity, as `instanceSway` reads it in `instance.glsl`.
+ * @brief The most wakes that lean the instances of one entity.
+ * @remarks MUST match `MAX_INSTANCE_WAKES` in `instance.glsl`.
+ */
+#define MAX_INSTANCE_WAKES 4
+
+/**
+ * @brief How the wind, and the wakes in it, lean the instances of an entity, as `instanceSway` reads it in
+ * `instance.glsl`.
  */
 typedef struct {
 
@@ -50,6 +57,14 @@ typedef struct {
    * @brief The gusts' wave number, how far they are carried, their age, and the lean of a unit's height.
    */
   Vec4 gusts;
+
+  /**
+   * @brief Each wake that reaches the entity: its start and the radius there, its end and the radius there, its
+   * direction and its swirl, and its speed at its start and at its end. One with no radius ends them.
+   */
+  struct {
+    Vec4 start, end, direction, speed;
+  } wakes[MAX_INSTANCE_WAKES];
 } RenderInstanceSway;
 
 RenderInstanceSway R_InstanceSway(const RenderView *view, const RenderEntity *e);

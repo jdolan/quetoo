@@ -2530,6 +2530,31 @@ typedef struct {
 } RenderDiagnostics;
 
 /**
+ * @brief The most wakes of a view.
+ */
+#define MAX_WAKES 16
+
+/**
+ * @brief A stretch of air that a propeller has thrown, which leans the instanced entities that `sway` where it
+ * passes over them.
+ */
+typedef struct {
+
+  /**
+   * @brief Its ends, and how wide it is about each.
+   */
+  Vec3 start, end;
+  float startRadius, endRadius;
+
+  /**
+   * @brief The direction it blows in, of unit length, and how fast at each end, in units per second; and how
+   * fast it turns about that direction, in radians per second.
+   */
+  Vec3 direction;
+  float startSpeed, endSpeed, swirl;
+} RenderWake;
+
+/**
  * @brief The wind of a view, across the ground, and its gusts, a pattern in the air that it carries along.
  */
 typedef struct {
@@ -2546,6 +2571,12 @@ typedef struct {
    * their age, in radians, by which they change as they go.
    */
   float waves, carried, age;
+
+  /**
+   * @brief The wakes in the air, the nearest to the view first.
+   */
+  RenderWake wakes[MAX_WAKES];
+  int32_t numWakes;
 } RenderWind;
 
 /**

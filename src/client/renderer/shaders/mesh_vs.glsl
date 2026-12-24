@@ -85,6 +85,7 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock
   vec4 fade;
   vec4 wind;
   vec4 gusts;
+  InstanceWake wakes[MAX_INSTANCE_WAKES];
 #else
   mat4 viewModel;
 #endif
@@ -128,7 +129,7 @@ void main(void) {
 
 #ifdef INSTANCED
   // in the model's own space, so that all that follows takes it with the rest
-  const vec3 sway = instanceSway(vec3(model * position), wind, gusts, fade.w);
+  const vec3 sway = instanceSway(vec3(model * position), wind, gusts, wakes, fade.w);
   position.xyz += (transpose(mat3(model)) * sway) / dot(model[0].xyz, model[0].xyz);
 #endif
 

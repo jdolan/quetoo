@@ -108,7 +108,7 @@ typedef struct {
   RenderInstanceSway sway;
 } RenderDirectionalShadowInstancedLocals;
 
-static_assert(offsetof(RenderDirectionalShadowInstancedLocals, fade) == 144 && sizeof(RenderDirectionalShadowInstancedLocals) == 192,
+static_assert(offsetof(RenderDirectionalShadowInstancedLocals, fade) == 144 && sizeof(RenderDirectionalShadowInstancedLocals) == 448,
               "RenderDirectionalShadowInstancedLocals must match localsBlock in shadow_directional_vs.glsl");
 
 /**

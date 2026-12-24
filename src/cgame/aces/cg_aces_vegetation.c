@@ -33,12 +33,13 @@
 
 /**
  * @brief How far a tree and a clump of grass lean: the share of its height that its top leans downwind for
- * each metre per second of the wind ten metres up; and how fast each shivers, in radians per second. In a
- * stiff breeze, 10 m/s, the grass lies over by a third, and a tree's crown moves by a fortieth.
+ * each metre per second of a light wind ten metres up, and less of each the harder it blows; and how fast
+ * each shivers, in radians per second. In a breeze of 3 m/s the grass leans by a fifth, and in a strong one,
+ * 10 m/s, which few would fly in, it lies over by half, and a tree's crown moves by a fourteenth.
  */
-#define CG_GRASS_LEAN .033f
+#define CG_GRASS_LEAN .08f
 #define CG_GRASS_SHIVER 4.5f
-#define CG_TREE_LEAN .0025f
+#define CG_TREE_LEAN .0075f
 #define CG_TREE_SHIVER .9f
 
 /**

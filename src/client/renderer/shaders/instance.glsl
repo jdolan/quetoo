@@ -91,17 +91,75 @@ float instanceDissolve(vec4 fade, vec3 origin) {
 }
 
 /**
+ * @brief The most wakes that lean the instances of one entity, and how many of its radii from its middle a wake
+ * reaches.
+ * @remarks MUST match `MAX_INSTANCE_WAKES` in `r_instance.h`, and `R_WAKE_REACH` in `r_instance.c`.
+ */
+#define MAX_INSTANCE_WAKES 4
+#define WAKE_REACH 3.0
+
+/**
+ * @brief A wake: its start and the radius there, its end and the radius there, the direction that it blows in and
+ * its swirl about that, and its speed at its start and at its end. One with no radius is none.
+ */
+struct InstanceWake {
+  vec4 start;
+  vec4 end;
+  vec4 direction;
+  vec4 speed;
+};
+
+/**
+ * @return The velocity, across the ground, of the wake that blows the strongest at the point. As `Pm_WakeAt` has
+ * it, the air blows along a wake the less the farther it is from its middle, and turns about it as a vortex. The
+ * stretches of one wake overlap where they meet, so that they are not added.
+ */
+vec2 instanceWake(vec3 point, InstanceWake wakes[MAX_INSTANCE_WAKES]) {
+
+  vec2 strongest = vec2(0.0);
+
+  for (int i = 0; i < MAX_INSTANCE_WAKES; i++) {
+    const InstanceWake wake = wakes[i];
+
+    if (wake.start.w <= 0.0) {
+      break;
+    }
+
+    const vec3 line = wake.end.xyz - wake.start.xyz;
+    const float along = clamp(dot(point - wake.start.xyz, line) / max(dot(line, line), 0.0001), 0.0, 1.0);
+
+    const vec3 offset = point - (wake.start.xyz + along * line);
+    const float radius = mix(wake.start.w, wake.end.w, along);
+    const float r2 = dot(offset, offset) / (radius * radius);
+
+    const float gauss = exp(-r2);
+    const float edge = max(1.0 - sqrt(r2) / WAKE_REACH, 0.0);
+    const float vortex = wake.direction.w * (1.0 - gauss) / max(r2, 0.0001) * edge * edge;
+
+    const vec3 velocity = wake.direction.xyz * mix(wake.speed.x, wake.speed.y, along) * gauss * edge
+                        - cross(wake.direction.xyz, offset) * vortex;
+
+    if (dot(velocity.xy, velocity.xy) > dot(strongest, strongest)) {
+      strongest = velocity.xy;
+    }
+  }
+
+  return strongest;
+}
+
+/**
  * @return How far the wind carries the point of an instance, in world space, from where it stands in still
  * air. It bends by the square of its height above the instance's origin, so that its foot stays put, and its
  * top falls as it leans. The gusts are the pattern that `Pm_WindAt` flies aircraft through, so that one is
  * seen to roll over a field as it is felt above it; and each instance shivers in its own time, by where it
- * stands.
+ * stands. A wake that passes over it adds to the wind, and beats at it faster.
  * @param wind The wind's direction, its speed, and its gusts' peak.
  * @param gusts The gusts' wave number, how far the wind has carried them, their age, and the lean of a unit's
  * height at a scale of 1, for each unit per second: 0 for an instance that stands still.
+ * @param wakes The wakes that reach the entity.
  * @param rate How fast the instance shivers, in radians per second.
  */
-vec3 instanceSway(vec3 position, vec4 wind, vec4 gusts, float rate) {
+vec3 instanceSway(vec3 position, vec4 wind, vec4 gusts, InstanceWake wakes[MAX_INSTANCE_WAKES], float rate) {
 
   const float height = position.z - inInstanceOrigin.z;
 
@@ -119,12 +177,23 @@ vec3 instanceSway(vec3 position, vec4 wind, vec4 gusts, float rate) {
                     + sin(0.43 * along - 0.7 * across + 0.59 * age + 1.0)
                     + sin(1.9 * along + 0.2 * across - 1.6 * age + 2.0)) / 3.0;
 
-  const float shiver = sin(float(ticks) * 0.001 * rate + dot(origin, vec2(0.71, 1.13)));
+  const float seconds = float(ticks) * 0.001;
+  const float shiver = sin(seconds * rate + dot(origin, vec2(0.71, 1.13)));
+  const float beat = sin(seconds * 4.0 * rate + dot(origin, vec2(2.3, 1.7)));
 
-  const float speed = max(wind.z + wind.w * gust, 0.0) * (1.0 + 0.3 * shiver);
-  const float lean = min(gusts.w * speed * height * height / inInstanceOrigin.w, 0.7 * height);
+  const vec2 velocity = wind.xy * max(wind.z + wind.w * gust, 0.0) * (1.0 + 0.3 * shiver)
+                      + instanceWake(position, wakes) * (1.0 + 0.4 * beat);
 
-  return vec3(wind.xy * lean, -0.5 * lean * lean / height);
+  const float speed = length(velocity);
+  if (speed <= 0.0) {
+    return vec3(0.0);
+  }
+
+  // it gives to a light wind the most readily, and never lies flat, however hard it blows
+  const float most = 0.7 * height;
+  const float lean = most * (1.0 - exp(-gusts.w * speed * height * height / inInstanceOrigin.w / most));
+
+  return vec3(velocity / speed * lean, -0.5 * lean * lean / height);
 }
 
 #endif
