@@ -88,7 +88,10 @@ or a battery lost, and for 30 seconds after. With no enemy in the air to fight, 
 field guns and howitzers that they see, or that give themselves away by their fire, two of a team's
 fighters at once at the most, or a flight, the nearest: with bombs aboard they bomb them, level, from
 300 m, and with only their guns they strafe them, coming in low with the throttle back and diving at
-12° from 150 m, and they come round for another pass until they are destroyed. A fighter strikes no
+12° from 150 m once the gun is about a kilometre off at the most and within 30° of the nose; too high
+above it and near to dive, they fly out to come in lower; and they come round for another pass until it
+is destroyed. A bot holds the gun it strikes until then, or until it may no longer strike it, though
+another comes nearer. A fighter strikes no
 piece within a machine gun nest's reach, and comes in across the line to one beyond it, not over the
 nest; and none strikes the enemy's anti-aircraft guns or machine gun nests, which fire back, the one
 from 400 m to 4 km, all of a run in, and the other from 20 to 700 m, all of a pass, which seldom puts

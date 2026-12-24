@@ -69,6 +69,11 @@ typedef struct GameAiAttack {
   float dive;
 
   /**
+   * @brief In a dive, how far off its nose, in degrees, the target may lie as the bot begins the dive.
+   */
+  float cone;
+
+  /**
    * @brief In a dive, the height above the target's ground that the bot runs in at. Level, how far above
    * the target it climbs back to, and below which it can not make a pass.
    */
@@ -666,7 +671,7 @@ static const GameAiDoctrine doctrine = {
   .approachRange = 1500.f,
   .approachCone = 40.f,
   .balloonAttack = { .height = 100.f, .away = 600.f, .awayMost = 1500.f, .close = 150.f, .throttle = .5f, .slope = .4f, .sink = .25f },
-  .gunAttack = { .dive = 12.f, .height = 150.f, .away = 800.f, .close = 120.f, .floor = 20.f, .throttle = .25f },
+  .gunAttack = { .dive = 12.f, .cone = 30.f, .height = 150.f, .away = 800.f, .close = 120.f, .floor = 20.f, .throttle = .25f },
   .damagedMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
@@ -2088,7 +2093,8 @@ static void G_Ai_StrikeAim(const GameClient *cl, GameAiPilot *p) {
  * its team's fighters that strike, only those nearest their pieces, as many as the doctrine allows, each
  * flight counting in full, do, so that the guns do not empty the sky. A bomber with its bombs aboard goes
  * for the nearest piece wherever it is, as the chart shows it: bombing is its work. A bot holds the piece
- * it strikes while it stands, though it passes out of sight. A wingman strikes with its leader, not alone.
+ * it strikes while it may strike it, though it passes out of sight, or another comes nearer. A wingman
+ * strikes with its leader, not alone.
  * @param p The bot's pilot, whose `strike` is set to the piece it strikes, or cleared.
  * @return The piece's entity, or NULL.
  */
@@ -2111,7 +2117,16 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
       }
 
       const float distance = Vec3_Distance(origin, Box3_Center(a->ent->absBounds));
-      if (distance >= nearest || (!bomber && previous != i + 1 && !G_Ai_SeesPiece(cl, a))) {
+
+      // the piece that it strikes it holds: going for the nearest, it would swap between the guns of a
+      // battery as it flew past them, and turn back from each pull-out before it had flown out
+      if (previous == i + 1) {
+        nearest = distance;
+        best = a;
+        break;
+      }
+
+      if (distance >= nearest || (!bomber && !G_Ai_SeesPiece(cl, a))) {
         continue;
       }
 
@@ -2698,9 +2713,9 @@ static bool G_Ai_Fires(const GameClient *cl, const GameAiPilot *p, const Vec3 fo
  * A pass at one that stands on the ground comes to it above the deck, and down to its run's height only on
  * its run in. With bombs aboard, the bot runs over it level, at the bombing height, its course laid so that
  * its bombs will fall on it, which it reckons as they will fall, through the wind, and releases one while
- * they will. With only its guns, it throttles back and runs in low until the target lies at its angle of
- * dive below it, then dives on it, shallow and slow, firing as its guns bear, until it is down near the
- * floor, or near the target, or past it, and pulls out.
+ * they will. With only its guns, it throttles back and runs in low until the target, near, lies at its
+ * angle of dive below it, then dives on it, shallow and slow, firing as its guns bear, until it is down
+ * near the floor, or near the target, or past it, and pulls out.
  *
  * Either way it then flies out, and comes round for another pass, until the target is destroyed, or its
  * bombs and bullets are spent.
@@ -2736,8 +2751,10 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const bool bombs = cl->inventory[AMMO_BOMBS] > 0;
     const float run = mark->ground + (bombs ? doctrine.bombHeight : attack->height);
 
-    // a bomber needs more room than a strafer to come round, and to lay its course
-    const float away = bombs ? doctrine.bombExtend : attack->away;
+    // a bomber needs more room than a strafer to come round, and to lay its course; a strafer high above the
+    // target needs the room that its dive takes to come down from there
+    const float away = bombs ? doctrine.bombExtend
+                             : Maxf(attack->away, (origin.z - mark->ground) / tanf(Radians(attack->dive)));
 
     // on its way, it flies above the deck over the ground beneath it, and comes down to its run's height
     // only on its run in: the target's ground may lie far below the ground between, and a bomber that came
@@ -2796,6 +2813,9 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const float dive = Radians(attack->dive);
     const float runIn = attack->height / tanf(dive);
 
+    // how steeply it may come to dive, as the height of the aim's direction: from any steeper, it pulls out
+    const float steepest = -sinf(dive + Radians(15.f));
+
     // a machine gun nest of the enemy's near the target, it comes in across the line between them, from its
     // own side of it, and pulls out away from the nest, rather than diving over it
     const GameGroundGun *nest = p->diving ? NULL : G_Ai_Nest(cl, mark->point, doctrine.nestClear);
@@ -2821,18 +2841,34 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     }
 
     // short of its dive, it runs in at its run's height, or holds the height it has below the line of its
-    // dive, until the target lies at its angle of dive below it; and once it dives, it holds its dive
-    if (!p->diving && (range >= runIn || origin.z - mark->ground < range * tanf(dive))) {
-      const float altitude = range < runIn ? Minf(origin.z, run) : approach;
-      p->direction = G_Ai_Climb(cl, p, across, altitude, climbSpeed, rate);
-      return;
+    // dive, until the target lies at its angle of dive below it, near its nose, and near: a dive begun with
+    // its guns far off the target would be pulled out of with nothing fired, and a long one, or a steep one,
+    // would carry it past the speed that its controls stand, and be pulled out of too. Once it dives, it holds
+    // its dive
+    if (!p->diving) {
+      const float diveRange = 1.5f * runIn;
+
+      // near, but so high above the target that its dive would be too steep, it flies out, to come in lower
+      if (range < diveRange && aim.z < -sinf(dive + Radians(8.f))) {
+        p->away = true;
+        p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
+        return;
+      }
+
+      if (range >= diveRange || origin.z - mark->ground < range * tanf(dive) ||
+          Vec3_Dot(forward, aim) < cosf(Radians(attack->cone))) {
+        const float altitude = range < runIn ? Minf(origin.z, run) : approach;
+        p->direction = G_Ai_Climb(cl, p, across, altitude, climbSpeed, rate);
+        return;
+      }
     }
 
     p->diving = true;
 
-    // on its dive, it aims its guns at the target
+    // on its dive, it aims its guns at the target; beyond their reach, it dives at the target itself, as the
+    // lead of a shot that far, which allows for its bullets' drop, would fly it flatter
     p->aiming = true;
-    p->direction = G_Ai_TrimmedLead(p, forward, lead);
+    p->direction = G_Ai_TrimmedLead(p, forward, distance < 2.f * doctrine.fireRange ? lead : aim);
 
     // and it pulls out near the floor, or as soon as its sink would take it there, or near the target, or
     // once the target is behind it, or if it can not dive at it but far more steeply than it means to, or
@@ -2840,7 +2876,7 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const float floor = Maxf(1.5f * attack->floor, -velocity.z * doctrine.strafePullOut);
     const float airspeed = Vec3_Length(Vec3_Subtract(velocity, wind));
     if (height < floor || distance < attack->close || Vec3_Dot(forward, aim) < .5f ||
-        aim.z < -sinf(dive + Radians(15.f)) || airspeed > doctrine.strafeSpeed * a->vne) {
+        aim.z < steepest || airspeed > doctrine.strafeSpeed * a->vne) {
       p->away = true;
       p->diving = p->aiming = false;
       p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
