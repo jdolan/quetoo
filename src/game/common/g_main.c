@@ -1384,6 +1384,7 @@ GameExport *G_LoadGame(GameImport *import) {
 
   ge.apiVersion = GAME_API_VERSION;
   ge.protocol = PROTOCOL_MINOR;
+  ge.product = GAME_PRODUCT;
   ge.cgame = GAME_NAME;
 
   ge.Init = G_Init;

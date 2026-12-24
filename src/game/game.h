@@ -25,7 +25,7 @@
 #include "collision/cm_types.h"
 #include <Objectively/Vector.h>
 
-#define GAME_API_VERSION 51
+#define GAME_API_VERSION 52
 
 /**
  * @brief Server flags for `GameEntity`.
@@ -770,6 +770,12 @@ typedef struct {
    * @brief Minor protocol version; must match that of `cgame`.
    */
   int32_t protocol;
+
+  /**
+   * @brief The product this game belongs to, `GAME_PRODUCT`, e.g. `"quetoo"`, as its client game's is. The server names it
+   * to the stats service, which keeps each product's apart.
+   */
+  const char *product;
 
   /**
    * @brief The client game module this game pairs with, e.g. `"default"`.
