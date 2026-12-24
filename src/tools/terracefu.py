@@ -5,7 +5,8 @@
   terracefu.py --paint textures/aces/terraces.jpg
 
 A terrace is one solid brush with a pitched roof, which aircraft strike and the BSP draws at any distance, its walls,
-roof and gables mapped into the bands of one texture that `--paint` draws. It takes the place of every building that
+roof and gables mapped into the bands of one texture that `--paint` draws. The terraces of each square of the town are a
+func_wall, whose model is its own: the ground is not cut along every building that meets it. It takes the place of every building that
 sceneryfu stood in the city, whose models and hulls of clip it removes, so it runs before standinfu.py, which stands
 the rest. A landmark, a church or a town hall, stays, and the terraces keep clear of it; `--landmark` stands one more
 where it is asked for, on any building it lands on.
@@ -39,8 +40,7 @@ SHORTEST = 8.0
 SETBACKS = tuple(range(3, 13))  # from a street's middle to a terrace's front, the nearest first
 CELL = 1.0  # the grid on which the free ground is kept
 FIELD_MARGIN = 100.0  # how far about an aerodrome's field nothing stands
-DETAIL = 0x8000000  # CONTENTS_DETAIL: never a node of the BSP
-SQUARE = 500.0  # the streets' cobbles and the yards' walls are models, one to a square of the town this wide
+SQUARE = 500.0  # the width of the town's squares, each with a func_wall of terraces and a model of cobbles and walls
 COBBLE_PIXELS = 1024
 COBBLE_SPAN = 4.0  # the metres that its width, and height, cover in a street
 WALL_SPAN = 8.0  # and in a wall, whose stones are larger
@@ -72,7 +72,7 @@ def num(v):
   return ("%.5f" % v).rstrip("0").rstrip(".") if abs(v) > 5e-6 else "0"
 
 
-def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE, detail=False):
+def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE):
   """A terrace's brush. `origin` is the middle of one end, `along` the unit vector down its length, `out` the one that
   its front faces; `base` and `eave` are heights, `faces` names the bands of its front, back and roof, and `offset` is
   where its pattern starts along the texture, in texels."""
@@ -86,16 +86,15 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
   ridge = eave + depth / 2 * math.tan(PITCH)
   texel = SPAN / PIXELS
   centre = o + a * length / 2 + z * (base + eave) / 2
-  flags = f" {DETAIL} 0 0" if detail else ""
   lines = []
 
   def face(normal, through, u=None, v=None, su=0.0, sv=0.0, name=texture):
     points = plane_points(normal, centre - (normal @ centre - normal @ through) * normal)
     if u is None:
-      lines.append(caulked(normal, centre - (normal @ centre - normal @ through) * normal, flags))
+      lines.append(caulked(normal, centre - (normal @ centre - normal @ through) * normal))
     else:
       lines.append(f"{points} {name} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
-                   f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(texel)} {num(texel)}{flags}")
+                   f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(texel)} {num(texel)}")
 
   # a wall's eaves lie at the top of its band, but that a back of two storeys takes the lower part of a band of three
   def wall(normal, name, height, start):
@@ -130,11 +129,11 @@ def plane_points(normal, through):
   return " ".join("( %s )" % " ".join(num(c) for c in q) for q in (through + 64 * s, through, through + 64 * t))
 
 
-def caulked(normal, through, flags):
+def caulked(normal, through):
   """A face that is never drawn."""
   s, t = plane_axes(normal)
   return (f"{plane_points(normal, through)} common/caulk [ {num(s[0])} {num(s[1])} {num(s[2])} 0 ] "
-          f"[ {num(t[0])} {num(t[1])} {num(t[2])} 0 ] 0 0.25 0.25{flags}")
+          f"[ {num(t[0])} {num(t[1])} {num(t[2])} 0 ] 0 0.25 0.25")
 
 
 def clip(polygon, outline):
@@ -311,11 +310,11 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
       low = min(z for x, y, z in corners)
       for k in order:
         x, y, z = corners[k]
-        # a wall's foot is shaded, as the light there is: the colour of a vertex is how open it is
-        open_ = 0.55 if abs(normal[2]) < 0.5 and z <= low + 0.01 else 1.0
-        # the loader takes y for up
-        lines.append(f"v {num(x - cx)} {num(z)} {num(y - cy)} {num(open_)} {num(open_)} {num(open_)}")
-        lines.append(f"vt {num(uv[k][0])} {num(uv[k][1])}")
+        # a wall's foot is shaded, as the light there is: the colour of a vertex is how open it is. The loader takes y
+        # for up, and centimetres are fine enough
+        shade = " 0.55 0.55 0.55" if abs(normal[2]) < 0.5 and z <= low + 0.01 else ""
+        lines.append(f"v {x - cx:.2f} {z:.2f} {y - cy:.2f}{shade}")
+        lines.append(f"vt {uv[k][0]:.3f} {uv[k][1]:.3f}")
       lines.append(f"vn {num(nx)} {num(nz)} {num(ny)}")
       normals = sum(1 for line in lines if line.startswith("vn "))
       for k in range(1, len(corners) - 1):
@@ -460,7 +459,7 @@ def streets(roads, bounds):
   return out
 
 
-def lay(grid, segments, ground, rng, detail=False, stood=None):
+def lay(grid, segments, ground, rng, stood=None):
   """Stands terraces along the segments, the longest first; returns their brushes. Each one's place is added to
   `stood`: the middle and the run of its front, the way to its back, its length and its depth."""
   brushes = []
@@ -498,7 +497,7 @@ def lay(grid, segments, ground, rng, detail=False, stood=None):
           middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
           faces = (f"front{storeys}", "rear", "tile" if rng.random() < 0.65 else "slate", storeys)
           brushes.append(terrace(middle, along, (-away[0], -away[1]), long, depth, math.floor(low - 1),
-                                 max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS), detail=detail))
+                                 max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS)))
           grid.take(start, along, away, long, depth)
           if stood is not None:
             stood.append((start, along, away, long, depth))
@@ -506,7 +505,7 @@ def lay(grid, segments, ground, rng, detail=False, stood=None):
   return brushes
 
 
-def build(entities, terrain, city, manifest, seed=1916, detail=False, landmarks=(), fields=(), margin=FIELD_MARGIN,
+def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(), margin=FIELD_MARGIN,
           keep_out=(), cobbles=False, walls=False, trees=None, models=None):
   """Takes the city's buildings out of the map and stands its terraces, cobbles its streets if `cobbles`, walls its
   back yards if `walls`, both as models that it writes under `models`, and writes to `trees` the mask of its clumps of
@@ -574,7 +573,7 @@ def build(entities, terrain, city, manifest, seed=1916, detail=False, landmarks=
     raise TerraceError("the city mask and the terrain map differ in size")
   segments = streets(across & mask, bounds)
   stood = []
-  brushes = lay(grid, segments, ground, random.Random(seed), detail, stood)
+  brushes = lay(grid, segments, ground, random.Random(seed), stood)
   if (cobbles or walls) and not models:
     raise TerraceError("cobbles and walls are models, which need a directory to be written to")
   # the walls and the cobbles go by the ground's own tops, which the terraces are not among
@@ -585,7 +584,14 @@ def build(entities, terrain, city, manifest, seed=1916, detail=False, landmarks=
     mask, _ = clumps(grid, bounds, random.Random(seed + 1))
     Image.fromarray(mask).save(trees)
   yards = wall_in(grid, stood, ground) if walls else []
-  world.brushes += brushes
+  squares = {}
+  for brush, (start, along, away, long, depth) in zip(brushes, stood):
+    x, y = (start[k] + along[k] * long / 2 + away[k] * depth / 2 for k in (0, 1))
+    squares.setdefault((math.floor(x / SQUARE), math.floor(y / SQUARE)), []).append(brush)
+  for _, held in sorted(squares.items()):
+    wall = Entity({"classname": "func_wall"})
+    wall.brushes = held
+    entities.append(wall)
   if models:
     entities += write_models(models, paved, yards, seed)
   return removed, len(brushes), sum(math.dist(*s) for s in segments)
@@ -893,7 +899,6 @@ def parse_args(argv=None):
                  help=f"how far about each of the --fields no terrace stands (default {FIELD_MARGIN:g})")
   p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
                  help="keep terraces this far from a point, such as a balloon's winch; repeatable")
-  p.add_argument("--detail", action="store_true", help="make the terraces detail brushes, which never split the BSP")
   p.add_argument("--cobbles", action="store_true", help="cobble the streets")
   p.add_argument("--walls", action="store_true", help="wall in a back yard behind each terrace that has room for one")
   p.add_argument("--models", metavar="DIR", help="where to write the models of the cobbles and the walls, a directory "
@@ -926,7 +931,7 @@ def main(argv=None) -> int:
     entities = read_map(args.input)
     if not entities:
       raise TerraceError(f"{args.input or 'the input'} holds no map")
-    removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.detail, args.landmark,
+    removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.landmark,
                                    sceneryfu.aerodrome_fields(args.fields), args.field_margin, args.keep_out,
                                    args.cobbles, args.walls, args.trees, args.models)
     write_map(entities, args.output)

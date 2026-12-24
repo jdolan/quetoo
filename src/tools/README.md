@@ -854,12 +854,13 @@ It needs numpy and Pillow.
 ## terracefu
 
 Builds a painted city up in terraces: houses joined wall to wall down both sides of its streets, with yards behind, each
-terrace one solid brush with a pitched roof. It runs after sceneryfu, whose buildings in the city it takes out, and
+terrace one solid brush with a pitched roof, those of each square of the town 500 units wide a `func_wall`, so that the
+ground is not cut along every building that meets it. It runs after sceneryfu, whose buildings in the city it takes out, and
 before standinfu, which stands the rest:
 
 ```sh
 terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
-  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --detail --cobbles --walls --models models/mapobjects/streets/verdun \
+  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --cobbles --walls --models models/mapobjects/streets/verdun \
       --trees charts/verdun/trees.png \
   | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
 terracefu --paint textures/aces/terraces.jpg
@@ -871,7 +872,6 @@ terracefu --paint textures/aces/terraces.jpg
   keep clear of it. `--landmark NAME X Y YAW` stands a building of the manifest where it is asked for.
 - `--fields` takes a scenario, whose aerodromes' fields, and `--field-margin` about them, no terrace stands on.
   `--keep-out X Y R` keeps them off anything else that stands in the town, such as a balloon's winch.
-- `--detail` makes the terraces detail brushes, which never split the BSP.
 - `--cobbles` cobbles the streets, 7 units wide, cut to the ground's facets and just above them, and `--walls` walls a
   back yard in behind each terrace that has room for one. Both are written under `--models`, a directory under the
   game data's `models/`, as `misc_model`s, one to a square of the town 500 units wide, with their cobbles' material and

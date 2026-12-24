@@ -58,7 +58,7 @@ class TerraceTest(unittest.TestCase):
     return entities, result
 
   def terraces(self, entities):
-    return [footprint(b) for b in entities[0].brushes if any(terracefu.TEXTURE in line for line in b)]
+    return [footprint(b) for e in entities if e.classname == "func_wall" for b in e.brushes]
 
   def test_the_streets_are_the_middles_of_the_painted_roads(self):
     terrain, city = town()
@@ -89,7 +89,7 @@ class TerraceTest(unittest.TestCase):
   def test_the_citys_houses_go_and_its_churches_and_the_houses_outside_stay(self):
     entities, (removed, stood, length) = self.stand(model(HOUSE, 30, 30), model(CHURCH, -40, 40), model(HOUSE, 180, 180))
     self.assertEqual(removed, 1)
-    self.assertEqual([e.keys["origin"] for e in entities[1:]], ["-40 40 10", "180 180 10"])
+    self.assertEqual([e.keys["origin"] for e in entities if e.classname == "misc_model"], ["-40 40 10", "180 180 10"])
     for x0, y0, x1, y1, *_ in self.terraces(entities):
       self.assertFalse(x0 < -34 and x1 > -46 and y0 < 46 and y1 > 34, "off the church")
 
@@ -139,10 +139,15 @@ class TerraceTest(unittest.TestCase):
     self.assertEqual(kept[50, 50], 0)
     self.assertEqual(kept[10, 10], without[10, 10])
 
-  def test_detail_terraces_say_so_on_every_side(self):
-    entities, _ = self.stand(detail=True)
-    brush = next(b for b in entities[0].brushes if any(terracefu.TEXTURE in line for line in b))
-    self.assertTrue(all(line.endswith(f" {terracefu.DETAIL} 0 0") for line in brush))
+  def test_the_terraces_of_each_square_are_a_func_wall(self):
+    entities, (removed, stood, length) = self.stand()
+    walls = [e for e in entities if e.classname == "func_wall"]
+    self.assertEqual(len(walls), 4, "the town lies about the corner of four squares")
+    self.assertEqual(sum(len(e.brushes) for e in walls), stood)
+    self.assertFalse(any(terracefu.TEXTURE in line for b in entities[0].brushes for line in b), "none in the world")
+    for e in walls:
+      middles = [((x0 + x1) / 2, (y0 + y1) / 2) for x0, y0, x1, y1, *_ in map(footprint, e.brushes)]
+      self.assertEqual(len({(x // terracefu.SQUARE, y // terracefu.SQUARE) for x, y in middles}), 1)
 
   def modelled(self, **kw):
     """Stands the town with its cobbles or walls, and reads the models back: each face's corners in the world, its
@@ -187,8 +192,8 @@ class TerraceTest(unittest.TestCase):
       for (x, y, z), (u, v) in zip(corners, uv):
         self.assertAlmostEqual(z, 10 + terracefu.KERB, places=3)
         self.assertLess(min(abs(x), abs(y)), 8, "along a street")
-        self.assertAlmostEqual(u, x / terracefu.COBBLE_SPAN, places=3)
-        self.assertAlmostEqual(v, y / terracefu.COBBLE_SPAN, places=3)
+        self.assertAlmostEqual(u, x / terracefu.COBBLE_SPAN, delta=.002)
+        self.assertAlmostEqual(v, y / terracefu.COBBLE_SPAN, delta=.002)
     for axis in (0, 1):
       reach = [p[axis] for corners, _, _ in faces for p in corners]
       self.assertLess(min(reach), -140)
