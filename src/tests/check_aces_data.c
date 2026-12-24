@@ -216,6 +216,10 @@ START_TEST(check_Aces_PartsData) {
   int32_t numSkipped = 0;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
 
     // an aircraft that shares another's model, as the D.VIIF the D.VII's, has its parts too
     const char *name = Pm_AircraftModel(Pm_Aircraft(i));
@@ -367,6 +371,10 @@ START_TEST(check_Aces_RosterStrings) {
 START_TEST(check_Aces_AircraftModel) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     const char *model = Pm_AircraftModel(a);
 
@@ -400,6 +408,10 @@ START_TEST(check_Aces_AircraftAllowed) {
   ck_assert(!Pm_AircraftAllowed(handleyPage, TEAM_BLUE));
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     ck_assert_msg(*a->title, "%s has no title", a->name);
     ck_assert_msg(Pm_AircraftAllowed(i, TEAM_RED) != Pm_AircraftAllowed(i, TEAM_BLUE),
@@ -435,6 +447,10 @@ START_TEST(check_Aces_AircraftKept) {
 START_TEST(check_Aces_FuelFitsStat) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     ck_assert_msg(a->fuel > 0.f && a->fuel * 10.f <= INT16_MAX, "%s holds %.1f L", a->name, a->fuel);
@@ -467,6 +483,10 @@ START_TEST(check_Aces_BombLoads) {
   }
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numBombLoads; j++) {
@@ -529,6 +549,10 @@ START_TEST(check_Aces_BombSights) {
   }
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (!a->hasBombSight) {
       continue;
@@ -551,6 +575,10 @@ START_TEST(check_Aces_BombSights) {
 START_TEST(check_Aces_AircraftInvariants) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     const char *name = a->name;
 
@@ -734,6 +762,10 @@ START_TEST(check_Aces_SeatsConfig) {
 START_TEST(check_Aces_Seats) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     ck_assert_msg(a->numSeats >= 1, "%s has no seat to be flown from", a->name);

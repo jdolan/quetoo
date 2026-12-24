@@ -35,6 +35,10 @@
 START_TEST(check_Aces_TorqueRoll) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -67,6 +71,10 @@ START_TEST(check_Aces_TorqueRoll) {
 START_TEST(check_Aces_Precession) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -185,6 +193,10 @@ START_TEST(check_Aces_RollStep) {
   int32_t numFast = 0;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -253,6 +265,10 @@ START_TEST(check_Aces_RollStep) {
 START_TEST(check_Aces_AdverseYaw) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     float slips[2][2];
@@ -292,6 +308,10 @@ START_TEST(check_Aces_AdverseYaw) {
 START_TEST(check_Aces_DutchRoll) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -383,6 +403,10 @@ static float Test_SpinTurn(Test_Flight *t, Vec3 *right) {
 START_TEST(check_Aces_SpinIsGradual) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -479,6 +503,10 @@ START_TEST(check_Aces_SpinIsGradual) {
 START_TEST(check_Aces_StallIsMush) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -586,6 +614,10 @@ static Test_KnifeEdgeFlight Test_KnifeEdge(int32_t index, float speed, float rud
 START_TEST(check_Aces_KnifeEdge) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     // at cruise, at its top speed, and diving into it at its never exceed speed
@@ -666,6 +698,10 @@ static Test_LoopFlight Test_OutsideLoop(int32_t index, float speed) {
 START_TEST(check_Aces_OutsideLoop) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     const float speeds[] = { .8f * a->maxSpeed, a->maxSpeed };
@@ -687,6 +723,10 @@ START_TEST(check_Aces_OutsideLoop) {
 START_TEST(check_Aces_Inverted) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -722,6 +762,10 @@ START_TEST(check_Aces_Inverted) {
 START_TEST(check_Aces_Pushover) {
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    if (Pm_Aircraft(i)->airship) {
+      continue;
+    }
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;

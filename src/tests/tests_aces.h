@@ -202,6 +202,11 @@ void Test_AddGroundTests(TCase *tcase);
 void Test_AddWindTests(TCase *tcase);
 
 /**
+ * @brief Adds the airship tests, in check_aces_airship.c, to the test case.
+ */
+void Test_AddAirshipTests(TCase *tcase);
+
+/**
  * @brief Adds the weather and time of day tests, in check_aces_weather.c, to the test case.
  */
 void Test_AddWeatherTests(TCase *tcase);

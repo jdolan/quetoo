@@ -326,7 +326,8 @@ void G_RunWakes(void) {
     Vec3 forward, right, up;
     Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
 
-    for (int32_t p = 0; p < a->numPropellers; p++) {
+    // an airship's wakes are left off: no one is near them
+    for (int32_t p = 0; p < (a->noWakes ? 0 : a->numPropellers); p++) {
 
       PMoveWake *wakes = s->wakes[p];
 

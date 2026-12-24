@@ -1029,7 +1029,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
     "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
     "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
-    "skid", "track", "incidence", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
+    "skid", "track", "incidence", "gasVolume", "gasLift", "wakes", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
 
   int32_t faction = 0;
@@ -1044,7 +1044,19 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadInt(reader, root, NULL, "crew", &a->crew, true);
   Pm_ReadInt(reader, root, NULL, "bullets", &a->bullets, true);
   Pm_ReadBombLoads(reader, root, a);
-  Pm_ReadFloat(reader, root, NULL, "wingArea", &a->wingArea, true);
+
+  // an airship is held up by its gas, and has none of what an aeroplane is fitted by
+  a->airship = Pm_ReadFloat(reader, root, NULL, "gasVolume", &a->gasVolume, false);
+  if (a->airship) {
+    Pm_ReadFloat(reader, root, NULL, "gasLift", &a->gasLift, true);
+  }
+
+  bool wakes = true;
+  Pm_ReadBool(reader, root, NULL, "wakes", &wakes, false);
+  a->noWakes = !wakes;
+
+  const bool wing = !a->airship;
+  Pm_ReadFloat(reader, root, NULL, "wingArea", &a->wingArea, wing);
 
   const Dictionary *bounds = Pm_ReadValue(reader, root, NULL, "bounds", _Dictionary(), "an object", true);
   if (bounds) {
@@ -1070,10 +1082,11 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
 
   Pm_ReadFloat(reader, root, NULL, "power", &a->power, true);
   Pm_ReadFloat(reader, root, NULL, "fuel", &a->fuel, true);
-  Pm_ReadFloat(reader, root, NULL, "stallSpeed", &a->stallSpeed, true);
+
+  Pm_ReadFloat(reader, root, NULL, "stallSpeed", &a->stallSpeed, wing);
   Pm_ReadFloat(reader, root, NULL, "maxSpeed", &a->maxSpeed, true);
-  Pm_ReadFloat(reader, root, NULL, "climbRate", &a->climbRate, true);
-  Pm_ReadFloat(reader, root, NULL, "climbSpeed", &a->climbSpeed, true);
+  Pm_ReadFloat(reader, root, NULL, "climbRate", &a->climbRate, wing);
+  Pm_ReadFloat(reader, root, NULL, "climbSpeed", &a->climbSpeed, wing);
   Pm_ReadFloat(reader, root, NULL, "ceiling", &a->ceiling, false);
   Pm_ReadFloat(reader, root, NULL, "vne", &a->vne, true);
   Pm_ReadFloat(reader, root, NULL, "rollRate", &a->rollRate, true);
@@ -1081,9 +1094,9 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadFloat(reader, root, NULL, "yawRate", &a->yawRate, true);
   Pm_ReadFloat(reader, root, NULL, "gLimit", &a->gLimit, true);
   Pm_ReadFloat(reader, root, NULL, "crashSpeed", &a->crashSpeed, true);
-  Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, true);
-  Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, true);
-  Pm_ReadFloat(reader, root, NULL, "track", &a->track, true);
+  Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, wing);
+  Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, wing);
+  Pm_ReadFloat(reader, root, NULL, "track", &a->track, wing);
   Pm_ReadFloat(reader, root, NULL, "incidence", &a->incidence, false);
 
   Pm_ReadPropellers(reader, root, a);
@@ -1108,16 +1121,17 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
                "mass and emptyMass must be positive, emptyMass no more than mass");
   Pm_ReadCheck(reader, a->crew > 0 && a->bullets >= 0, "crew must be positive, and bullets not negative");
   Pm_ReadCheck(reader, a->numSeats <= a->crew, "seats must be no more than its crew");
-  Pm_ReadCheck(reader, a->wingArea > 0.f && a->power > 0.f && a->fuel > 0.f,
+  Pm_ReadCheck(reader, (!wing || a->wingArea > 0.f) && a->power > 0.f && a->fuel > 0.f,
                "wingArea, power and fuel must be positive");
-  Pm_ReadCheck(reader, a->stallSpeed > 0.f && a->maxSpeed > a->stallSpeed && a->vne >= a->maxSpeed,
-               "stallSpeed must be positive, maxSpeed exceed it, and vne be no less than maxSpeed");
-  Pm_ReadCheck(reader, a->climbSpeed > 0.f && a->climbRate > 0.f && a->climbRate < a->climbSpeed,
+  Pm_ReadCheck(reader, !wing || (a->stallSpeed > 0.f && a->maxSpeed > a->stallSpeed), "stallSpeed must be positive, and maxSpeed exceed it");
+  Pm_ReadCheck(reader, a->maxSpeed > 0.f && a->vne >= a->maxSpeed, "maxSpeed must be positive, and vne no less than it");
+  Pm_ReadCheck(reader, !wing || (a->climbSpeed > 0.f && a->climbRate > 0.f && a->climbRate < a->climbSpeed),
                "climbSpeed and climbRate must be positive, climbRate the less");
+  Pm_ReadCheck(reader, wing || (a->gasVolume > 0.f && a->gasLift > 0.f), "gasVolume and gasLift must be positive");
   Pm_ReadCheck(reader, a->ceiling >= 0.f, "ceiling must not be negative");
   Pm_ReadCheck(reader, a->rollRate > 0.f && a->pitchRate > 0.f && a->yawRate > 0.f && a->gLimit > 0.f && a->crashSpeed > 0.f,
                "the rates, gLimit and crashSpeed must be positive");
-  Pm_ReadCheck(reader, a->wheels.x != a->skid.x, "its wheels and its skid must differ in x");
+  Pm_ReadCheck(reader, !wing || a->wheels.x != a->skid.x, "its wheels and its skid must differ in x");
 
   release(root);
 }

@@ -67,6 +67,7 @@ noinst_PROGRAMS = $(TESTS)
 check_aces_SOURCES = \
 	check_aces.c \
 	check_aces_ai.c \
+	check_aces_airship.c \
 	check_aces_damage.c \
 	check_aces_data.c \
 	check_aces_engine.c \
