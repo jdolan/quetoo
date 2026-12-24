@@ -969,6 +969,13 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  // an airship's own gunners do it no damage: its box is some 200 m across, so their rounds meet it as they fly
+  // away from it, and the line of one runs back through its gas
+  if (dmg->attacker == dmg->target && Pm_Aircraft(s->index)->airship) {
+    dmg->damage = 0;
+    return;
+  }
+
   // a pilot's aircraft throws debris, not blood
   dmg->flags |= DMG_NO_BLOOD;
 
