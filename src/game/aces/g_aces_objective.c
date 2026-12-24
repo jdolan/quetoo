@@ -512,8 +512,10 @@ void G_Objective_Event(const char *name, const GameTeam *team, GameClient *pilot
     G_ScoreTeamObjective(team, objective->points);
   }
 
-  // announced once, by the first team to complete it
-  if (!objective->winner && objective->progress[team->id] >= objective->count) {
+  // announced once, by the first team to complete it. In a mission only the player's team has an objective to meet:
+  // told that the enemy had completed it, the player would take the mission for lost, which it is not
+  const GameTeam *player = G_MissionTeam();
+  if (!objective->winner && (!player || team == player) && objective->progress[team->id] >= objective->count) {
     objective->winner = team;
     gi.BroadcastPrint(PRINT_HIGH, "The %s complete the %s objective\n", team->name, objective->name);
   }

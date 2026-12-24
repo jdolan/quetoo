@@ -8763,6 +8763,34 @@ START_TEST(mission_wins_by_its_objective) {
 } END_TEST
 
 /**
+ * @brief The enemy completes nothing in a mission: it tells no one, and leaves the player's team to meet it.
+ */
+START_TEST(mission_objective_is_only_its_teams) {
+
+  gameLevel.singleLife = true;
+
+  memset(gameObjectives, 0, sizeof(gameObjectives));
+  gameNumObjectives = 1;
+  Str_Copy(gameObjectives[0].name, "Balloon Bust", sizeof(gameObjectives[0].name));
+  gameObjectives[0].count = 1;
+
+  Test_Mission("\"mission_team\" \"Entente\" \"mission_objective\" \"Balloon Bust\"");
+
+  broadcast[0] = '\0';
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_BLUE], NULL);
+  ck_assert_int_eq(gameObjectives[0].progress[TEAM_BLUE], 1);
+  ck_assert_ptr_null(gameObjectives[0].winner);
+  ck_assert_str_eq(broadcast, "");
+
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], NULL);
+  ck_assert_ptr_eq(gameObjectives[0].winner, &gameTeamList[TEAM_RED]);
+  ck_assert_str_eq(broadcast, "The Entente complete the Balloon Bust objective\n");
+
+  gameNumObjectives = 0;
+
+} END_TEST
+
+/**
  * @brief A mission still open at the time limit is lost, and one already decided stays as it is.
  */
 START_TEST(mission_is_lost_out_of_time) {
@@ -9030,6 +9058,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, mission_wins_by_its_downs);
   tcase_add_test(tcase, mission_ends_with_the_flight);
   tcase_add_test(tcase, mission_wins_by_its_objective);
+  tcase_add_test(tcase, mission_objective_is_only_its_teams);
   tcase_add_test(tcase, mission_keeps_its_flights);
   tcase_add_test(tcase, mission_escorts_a_flight);
   tcase_add_test(tcase, mission_is_lost_out_of_time);

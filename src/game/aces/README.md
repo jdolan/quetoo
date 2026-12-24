@@ -506,7 +506,8 @@ what is done, and not by any score, each of these that it names:
 - `mission_objective`: the `func_objective` of that name met, its `count` of them. A patrol held and a field closed
   are won together, and a flight's crew lost is credited to nobody, so that where a `func_cap`, a field or a flight
   counts toward the objective, the player's team's progress counts. Otherwise only the player's own does, as for
-  balloons and guns, lest a wingman win the mission.
+  balloons and guns, lest a wingman win the mission. The enemy completes no objective in a mission: their holding a
+  patrol area longer is no loss, and nothing tells the player that it is.
 - `mission_home`: a landing at a field of their team's, once the rest of their part is done.
 - `mission_escort`: the flight of that name getting home, `mission_escort_home` of its aircraft, or all of them.
   An aircraft that is shot down is lost, though its crew flies again.
