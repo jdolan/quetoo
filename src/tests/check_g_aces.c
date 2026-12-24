@@ -5566,6 +5566,122 @@ START_TEST(bot_banks_gently_near_the_ground)
 END_TEST
 
 /**
+ * @brief Readies the client's bot to fly the aircraft over flat ground at z = 0, from `origin`, along +y at
+ * `speed`, with its engine, its controls and its airframe whole, and nothing on its mind.
+ */
+static GameAiPilot *Test_LandingBot(int32_t aircraft, const Vec3 origin, float speed) {
+
+  const PMoveAircraft *a = Pm_Aircraft(aircraft);
+  static GameAi ai;
+
+  memset(&gamePilots[0], 0, sizeof(gamePilots[0]));
+  GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], aircraft, origin);
+  p->flying = p->departed = true;
+
+  GameClient *cl = &clients[0];
+  cl->ai = &ai;
+  cl->inventory[AMMO_FUEL] = 1000;
+  cl->entity->dead = false;
+  cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+  cl->ps.pmState.params.gravity = PM_GRAVITY;
+  cl->ps.pmState.params.bounds = a->bounds;
+  cl->angles = cl->ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+  cl->ps.pmState.velocity = MakeVec3(0.f, speed, 0.f);
+
+  gameAircraft[0] = (GameAircraftState) {
+    .index = aircraft,
+    .rpm = a->rpm,
+    .temperature = .5f * (a->temperatureMin + a->temperatureMax),
+    .engine = 1.f,
+    .power = 1.f,
+    .elevator = 1.f,
+    .ailerons = 1.f,
+    .rudder = 1.f,
+    .airframe = 1.f,
+    .magnetos = true,
+  };
+
+  return p;
+}
+
+/**
+ * @brief Flies the client's bot over flat ground, a command a frame, as the server moves it, until it is down
+ * and still, or has crashed, or ten minutes have gone.
+ * @return True if it is down and whole.
+ */
+static bool Test_BotComesDown(const PMoveAircraft *a) {
+
+  GameClient *cl = &clients[0];
+
+  gi.Trace = Test_TraceGround;
+  gi.PointContents = Test_PointContents;
+  gi.BoxContents = Test_BoxContents;
+  Test_Flood(-FLT_MAX);
+
+  G_WriteAircraftStats(cl);
+  cl->ps.stats[STAT_HEALTH] = cl->entity->health;
+  gameLevel.time = 10000;
+
+  for (int32_t i = 0; i < 600 * 1000 / QUETOO_TICK_MILLIS; i++) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    G_Ai_PrepareCommand_Aces(cl, &cmd);
+
+    PMove pm = {
+      .s = cl->ps.pmState,
+      .cmd = cmd,
+      .stats = cl->ps.stats,
+      .bounds = a->bounds,
+      .Trace = Test_TraceFloor,
+      .PointContents = Test_PointContents,
+      .BoxContents = Test_BoxContents,
+    };
+    pm.s.origin = cl->entity->s.origin;
+
+    Pm_SetWindTime(gameLevel.time);
+    Pm_Move(&pm);
+
+    cl->ps.pmState = pm.s;
+    cl->entity->s.origin = pm.s.origin;
+    cl->entity->s.angles = pm.s.viewAngles;
+    cl->entity->velocity = pm.s.velocity;
+
+    if (pm.s.flags & PMF_CRASHED) {
+      return false;
+    }
+    if ((pm.s.flags & PMF_ON_GROUND) && Vec3_Length(pm.s.velocity) < 3.f) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Every aeroplane with its elevator half shot away, on its final, lands whole.
+ */
+START_TEST(bot_lands_with_a_damaged_elevator)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      GameAiPilot *p = Test_LandingBot(i, MakeVec3(0.f, -1200.f, 105.f), 1.35f * a->stallSpeed);
+      gameAircraft[0].elevator = .4f;
+
+      p->landing = G_AI_LANDING_FINAL;
+      p->approach = MakeVec3(0.f, 1.f, 0.f);
+      p->touchdown = Vec3_Zero();
+
+      ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
+    }
+  }
+END_TEST
+
+/**
  * @brief A bot on its way home comes down below the deck as it nears its field, so as to turn onto its final,
  * rather than circle there too high to land.
  */
@@ -7579,6 +7695,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
+  tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);

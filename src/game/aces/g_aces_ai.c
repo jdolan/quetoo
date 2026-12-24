@@ -3992,7 +3992,7 @@ static bool G_Ai_Land(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, fl
   }
 
   // past its aim point and still high, or far off its line, it goes around, to join again
-  if ((along > 0.f && height > doctrine.flareHeight) || (fabsf(across) > 600.f && along > -400.f)) {
+  if ((along > 0.f && height > 2.f * doctrine.flareHeight) || (fabsf(across) > 600.f && along > -400.f)) {
     G_Ai_Profile_Event(cl->ps.client, "LAND", "event=around across=%d along=%d height=%d", (int32_t) across, (int32_t) along, (int32_t) height);
     p->landing = G_AI_LANDING_JOIN;
     return false;
@@ -5023,6 +5023,12 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   const bool rolling = cl->ps.pmState.flags & PMF_ON_GROUND;
   Pm_FlyTowardInBank(a, &cl->ps.pmState, direction, rolling && !Vec3_Equal(p->runway, Vec3_Zero()) ? Vec3_Zero() : wind,
                      p->bankLimit, &controls);
+
+  // coming down to land, it pulls a damaged elevator further for the same turn of its nose, as a pilot does:
+  // left as it was, an elevator half shot away could not raise the nose to break its fall as it flared
+  if (p->landing == G_AI_LANDING_FINAL && !rolling) {
+    controls.elevator = Clampf(controls.elevator / Maxf(gameAircraft[cl->ps.client].elevator, .25f), -1.f, 1.f);
+  }
 
   // on its wheels, it holds its wings level with its ailerons, which Pm_FlyTowardInWind centres
   // there: at a walking pace they do nothing, but at its flying speed, as it bounces back onto its
