@@ -415,6 +415,7 @@ void Cl_InitCgame(void) {
   import.LoadClientModelSample = S_LoadClientModelSample;
   import.LoadClientModelSamples = S_LoadClientModelSamples;
   import.AddSample = S_AddSample;
+  import.FilterMusic = S_FilterMusic;
   import.StartVoice = S_StartVoice;
   import.StopVoice = S_StopVoice;
   import.CaptureLevel = S_CaptureLevel;

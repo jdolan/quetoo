@@ -30,6 +30,7 @@ void S_StopMusic(void);
 void S_ClearPlaylist(void);
 void S_CloseMusic(void);
 void S_SetMenuMusic(const char *name);
+void S_FilterMusic(const char *prefix, bool now);
 void S_NextTrack_f(void);
 void S_PrevTrack_f(void);
 void S_PauseMusic_f(void);

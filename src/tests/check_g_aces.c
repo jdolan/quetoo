@@ -3673,6 +3673,71 @@ static float Test_Searchlight(GameClient *cl, float seconds) {
 }
 
 /**
+ * @brief The music that the level has set.
+ */
+static char musicStrings[MAX_MUSICS][MAX_STRING_CHARS];
+
+static void Test_SetMusicString(const int32_t index, const char *string) {
+
+  ck_assert_int_ge(index, CS_MUSICS);
+  ck_assert_int_lt(index, CS_MUSICS + MAX_MUSICS);
+  ck_assert_str_eq(musicStrings[index - CS_MUSICS], "");
+
+  Str_Copy(musicStrings[index - CS_MUSICS], string, MAX_STRING_CHARS);
+}
+
+/**
+ * @brief The Entente has six tracks, and the Central Powers three.
+ */
+static void Test_EnumerateMusic(const char *pattern, FsEnumerator func, void *data) {
+
+  const bool entente = !strcmp(pattern, "music/aces/entente/*.ogg");
+  ck_assert(entente || !strcmp(pattern, "music/aces/central/*.ogg"));
+
+  for (int32_t i = 0; i < (entente ? 6 : 3); i++) {
+    func(va("music/aces/%s/%d.ogg", entente ? "entente" : "central", i), data);
+  }
+}
+
+/**
+ * @brief A level that names no music has as many of a team's tracks as it has room for, each once, and one that names its
+ * own keeps it.
+ */
+START_TEST(level_music_is_shared_by_the_teams)
+  {
+    gi.EnumerateFiles = Test_EnumerateMusic;
+    gi.SetConfigString = Test_SetMusicString;
+
+    memset(musicStrings, 0, sizeof(musicStrings));
+    *gameLevel.music = '\0';
+
+    G_LevelMusic();
+
+    int32_t entente = 0, central = 0;
+    for (int32_t i = 0; i < MAX_MUSICS; i++) {
+
+      entente += Str_HasPrefix(musicStrings[i], GAME_ENTENTE_MUSIC);
+      central += Str_HasPrefix(musicStrings[i], GAME_CENTRAL_MUSIC);
+
+      for (int32_t j = 0; j < i; j++) {
+        ck_assert(!*musicStrings[i] || strcmp(musicStrings[i], musicStrings[j]));
+      }
+    }
+
+    ck_assert_int_eq(entente, MAX_MUSICS / 2);
+    ck_assert_int_eq(central, 3);
+
+    memset(musicStrings, 0, sizeof(musicStrings));
+    Str_Copy(gameLevel.music, "aces/central/0", sizeof(gameLevel.music));
+
+    G_LevelMusic();
+    ck_assert_str_eq(musicStrings[0], "");
+
+    *gameLevel.music = '\0';
+  }
+END_TEST
+
+/**
  * @brief By night a searchlight finds an enemy aircraft that its crew hear, and holds it as it flies by, so that a gun
  * sees it as by day; it lights none of its own team's, and by day it is out.
  */
@@ -6750,6 +6815,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
   tcase_add_test(tcase, aaa_holds_fire_near_its_own);
   tcase_add_test(tcase, aaa_sees_by_the_light);
+  tcase_add_test(tcase, level_music_is_shared_by_the_teams);
   tcase_add_test(tcase, searchlight_finds_and_holds);
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, burst_errs_whichever_way_it_points);

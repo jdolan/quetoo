@@ -49,6 +49,29 @@ void Cg_BindTeamColors(View *view, const Style *style, CGameTeamColors *colors) 
 /**
  * @see cg_aces.h
  */
+void Cg_UpdateMusic(void) {
+
+  static int32_t team = TEAM_NONE, flown = TEAM_NONE;
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const int32_t next = ps->stats[STAT_SPECTATOR] ? TEAM_NONE : ps->stats[STAT_TEAM];
+
+  if (next == team) {
+    return;
+  }
+
+  const char *music[] = { GAME_ENTENTE_MUSIC, GAME_CENTRAL_MUSIC };
+
+  // who joins their first team hears its music at once; who changes teams, by way of none, from the next track
+  cgi.FilterMusic(next >= 0 && next < (int32_t) lengthof(music) ? music[next] : "", flown == TEAM_NONE);
+
+  team = next;
+  flown = next == TEAM_NONE ? flown : next;
+}
+
+/**
+ * @see cg_aces.h
+ */
 CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team) {
 
   const int32_t index = cgi.client->frame.ps.stats[STAT_TEAM];

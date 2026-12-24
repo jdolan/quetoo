@@ -52,6 +52,12 @@ static struct {
 static char menuMusic[MAX_QPATH];
 
 /**
+ * @brief What the names of the playlist's tracks must begin with to be played, as `S_FilterMusic` sets it, or empty for
+ * them all. It, too, survives a restart of the sound.
+ */
+static char musicFilter[MAX_QPATH];
+
+/**
  * @brief Returns effective music gain with master volume applied.
  */
 static float S_MusicGain(void) {
@@ -126,7 +132,7 @@ void S_ClearPlaylist(void) {
 /**
  * @brief Closes the music: stops it, and frees every track that is loaded, each of which holds its
  * file open to stream from it, so that none keeps its game's directory mounted while the game
- * changes. The menu music is loaded again when it is next played.
+ * changes. The menu music is loaded again when it is next played. The outgoing game's filter goes too.
  */
 void S_CloseMusic(void) {
 
@@ -136,6 +142,8 @@ void S_CloseMusic(void) {
 
   module.playlist = release(module.playlist);
   module.defaultMusic = NULL;
+
+  *musicFilter = '\0';
 
   S_FreeMediaOfType(S_MEDIA_MUSIC);
 
@@ -379,47 +387,84 @@ void S_SetMenuMusic(const char *name) {
 }
 
 /**
+ * @return True if the track is one of those that `S_FilterMusic` lets play.
+ */
+static bool S_PassesFilter(const SoundMusic *music) {
+  return Str_HasPrefix(music->media.name, musicFilter);
+}
+
+/**
+ * @return The track before or after the current one in the configured playlist, around its end, of those that
+ * `S_FilterMusic` lets play, or of them all if it lets none; or the menu music if there is no playlist.
+ */
+static SoundMusic *S_AdjacentMusic(bool forward) {
+
+  if (!module.playlist || !module.playlist->count) {
+    return S_DefaultMusic();
+  }
+
+  const ListNode *current = NULL;
+  for (const ListNode *n = module.playlist->head; n && !current; n = n->next) {
+    if (n->element == module.currentMusic) {
+      current = n;
+    }
+  }
+
+  SoundMusic *adjacent = NULL;
+
+  const ListNode *n = current;
+  for (size_t i = 0; i < module.playlist->count; i++) {
+
+    if (forward) {
+      n = n && n->next ? n->next : module.playlist->head;
+    } else {
+      n = n && n->prev ? n->prev : module.playlist->tail;
+    }
+
+    SoundMusic *music = (SoundMusic *) n->element;
+    if (S_PassesFilter(music)) {
+      return music;
+    }
+
+    adjacent = adjacent ?: music;
+  }
+
+  return adjacent;
+}
+
+/**
  * @brief Returns the previous track in the configured playlist.
  */
 static SoundMusic *S_PrevMusic(void) {
-
-  if (module.playlist && module.playlist->count) {
-
-    for (const ListNode *n = module.playlist->head; n; n = n->next) {
-      if (n->element == module.currentMusic) {
-        if (n->prev) {
-          return (SoundMusic *) n->prev->element;
-        }
-        break;
-      }
-    }
-
-    return (SoundMusic *) module.playlist->tail->element;
-  }
-
-  return S_DefaultMusic();
+  return S_AdjacentMusic(false);
 }
 
 /**
  * @brief Returns the next track in the configured playlist.
  */
 static SoundMusic *S_NextMusic(void) {
+  return S_AdjacentMusic(true);
+}
 
-  if (module.playlist && module.playlist->count) {
+/**
+ * @brief Plays, of the playlist, only the tracks whose names begin with the prefix, such as a directory below `music/`
+ * with its slash, from the next one on; or every track, for the empty prefix, or while the playlist has none of them.
+ * @param now True to begin the next at once, if one is playing that the prefix leaves out.
+ */
+void S_FilterMusic(const char *prefix, bool now) {
 
-    for (const ListNode *n = module.playlist->head; n; n = n->next) {
-      if (n->element == module.currentMusic) {
-        if (n->next) {
-          return (SoundMusic *) n->next->element;
-        }
-        break;
-      }
-    }
+  SDL_LockMutex(module.mutex);
 
-    return (SoundMusic *) module.playlist->head->element;
+  Str_Copy(musicFilter, prefix, sizeof(musicFilter));
+
+  const SoundMusic *current = module.currentMusic;
+  const bool out = current && current != module.defaultMusic && !S_PassesFilter(current);
+
+  SDL_UnlockMutex(module.mutex);
+
+  if (now && out) {
+    S_NextTrack_f();
   }
-
-  return S_DefaultMusic();
 }
 
 /**

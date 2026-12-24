@@ -565,6 +565,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateFlyButton();
 
+  Cg_UpdateMusic();
+
   Cg_AddOilShower();
 }
 

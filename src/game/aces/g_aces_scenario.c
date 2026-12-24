@@ -912,3 +912,49 @@ bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb
 
   return true;
 }
+
+/**
+ * @brief `FsEnumerator` that gathers the names of a team's tracks, each its path below `music/`.
+ */
+static void G_LevelMusic_enumerate(const char *path, void *data) {
+
+  char name[MAX_QPATH];
+  StripExtension(path + Str_Length("music/"), name, sizeof(name));
+
+  $((Vector *) data, add, name);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_LevelMusic(void) {
+
+  if (*gameLevel.music) {
+    return;
+  }
+
+  const char *patterns[] = { "music/" GAME_ENTENTE_MUSIC "*.ogg", "music/" GAME_CENTRAL_MUSIC "*.ogg" };
+  Vector *tracks[lengthof(patterns)];
+
+  for (size_t i = 0; i < lengthof(patterns); i++) {
+    tracks[i] = $(alloc(Vector), initWithSize, MAX_QPATH);
+    gi.EnumerateFiles(patterns[i], G_LevelMusic_enumerate, tracks[i]);
+  }
+
+  // the teams' turn about, for a spectator, who hears both
+  int32_t next = 0;
+  for (int32_t i = 0; i < MAX_MUSICS; i++) {
+
+    Vector *team = tracks[i % lengthof(tracks)];
+    if (team->count) {
+      const size_t pick = RandomRangei(0, (int32_t) team->count);
+
+      gi.SetConfigString(CS_MUSICS + next++, VectorElement(team, char, pick * MAX_QPATH));
+      $(team, removeAt, pick);
+    }
+  }
+
+  for (size_t i = 0; i < lengthof(tracks); i++) {
+    release(tracks[i]);
+  }
+}
