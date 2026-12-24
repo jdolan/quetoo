@@ -91,7 +91,7 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
   const float blowing = atan2f(this->wind.y, this->wind.x);
   this->arrow->angle = blowing - Radians(ps->pmState.viewAngles.y);
 
-  snprintf(self->text, sizeof(self->text), "%d km/h", (int32_t) lroundf(speed * 3.6f));
+  Str_Copy(self->text, Cg_SpeedText(speed, Cg_ImperialUnits()), sizeof(self->text));
   return self->text;
 }
 

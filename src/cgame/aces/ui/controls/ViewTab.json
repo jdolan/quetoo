@@ -339,6 +339,31 @@
               "class": "Box",
               "label": {
                 "text": {
+                  "text": "Instruments"
+                }
+              },
+              "contentView": {
+                "subviews": [
+                  {
+                    "class": "Input",
+                    "label": {
+                      "text": {
+                        "text": "Units"
+                      }
+                    },
+                    "control": {
+                      "class": "CvarSelect",
+                      "identifier": "units",
+                      "var": "cg_units"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "class": "Box",
+              "label": {
+                "text": {
                   "text": "Chart and markers"
                 }
               },

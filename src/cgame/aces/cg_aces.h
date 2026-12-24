@@ -25,6 +25,7 @@
 #include "bg_aircraft.h"
 #include "bg_flight.h"
 #include "bg_clouds.h"
+#include "cg_aces_units.h"
 #include "cg_parts.h"
 
 #include <ObjectivelyMVC.h>
@@ -138,6 +139,12 @@ extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
 extern Cvar *cg_chartSize;
 extern Cvar *cg_chartZoom;
+
+/**
+ * @brief The units that the HUD shows its measures in, a `CGameUnits`.
+ */
+extern Cvar *cg_units;
+
 extern Cvar *cg_stickCentering;
 extern Cvar *cg_stickRange;
 
@@ -1099,6 +1106,12 @@ Vec3 Cg_WindAt_Aces(const Vec3 point);
 Vec3 Cg_AircraftWind(const Vec3 origin);
 
 /**
+ * @return True if the player reads their measures in imperial units, by `cg_units`, and by the aircraft that they
+ * fly or follow, or are to fly, where the setting leaves it to the aircraft.
+ */
+bool Cg_ImperialUnits(void);
+
+/**
  * @return The speed of the aircraft that is viewed through the air, in metres per second, worked out once a frame.
  */
 float Cg_Airspeed(void);
@@ -1249,11 +1262,6 @@ typedef struct {
    * @brief Its name, which the chart labels it, and the `spawn` setting chooses it by.
    */
   char name[MAX_QPATH];
-
-  /**
-   * @brief What the menu titles it once it is chosen: its name, and for one aloft, its altitude.
-   */
-  char title[MAX_QPATH];
 
   /**
    * @brief The middle of its brush, in the world, which bounds its field, or its place aloft.

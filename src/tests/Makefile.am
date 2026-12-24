@@ -78,6 +78,7 @@ check_aces_SOURCES = \
 	check_aces_names.c \
 	check_aces_parts.c \
 	check_aces_turf.c \
+	check_aces_units.c \
 	check_aces_weather.c \
 	check_aces_wind.c \
 	tests_aces.c \
@@ -87,6 +88,7 @@ check_aces_SOURCES = \
 	$(top_srcdir)/src/cgame/aces/cg_aces_goggles.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_names.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_turf.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_units.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_windsock.c \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \

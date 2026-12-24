@@ -66,9 +66,9 @@ static View *init(View *self) {
 #pragma mark - CounterView
 
 /**
- * @brief Reads the instrument: the airspeed in km/h, the compass heading in degrees from north,
- * the altitude in metres, the bullets or the bombs left, the fuel left in litres, the engine's
- * speed in RPM, or its temperature. The engine's health and the pilot's are never shown: a failing
+ * @brief Reads the instrument, in the units that the player reads: the airspeed, the compass heading in
+ * degrees from north, the altitude, the bullets or the bombs left, the fuel left, the engine's speed in
+ * RPM, or its temperature. The engine's health and the pilot's are never shown: a failing
  * engine shows in its speed and its heat, and a wounded pilot in how the aircraft answers them.
  */
 static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
@@ -80,11 +80,12 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
     return " ";
   }
 
+  const bool imperial = Cg_ImperialUnits();
+
   switch (this->instrument) {
     case INSTRUMENT_AIRSPEED:
       // the speed through the air, which the aircraft flies by, and not over the ground
-      snprintf(self->text, sizeof(self->text), "%d km/h",
-               (int32_t) lroundf(Cg_Airspeed() * 3.6f));
+      Str_Copy(self->text, Cg_SpeedText(Cg_Airspeed(), imperial), sizeof(self->text));
       break;
     case INSTRUMENT_HEADING: {
       const int32_t heading = (int32_t) lroundf(90.f - ps->pmState.viewAngles.y);
@@ -92,7 +93,7 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
       break;
     }
     case INSTRUMENT_ALTITUDE:
-      snprintf(self->text, sizeof(self->text), "%d m", (int32_t) lroundf(ps->pmState.origin.z));
+      Str_Copy(self->text, Cg_HeightText(ps->pmState.origin.z, imperial), sizeof(self->text));
       break;
     case INSTRUMENT_BULLETS:
       snprintf(self->text, sizeof(self->text), "%d", ps->inventory[AMMO_BULLETS]);
@@ -101,13 +102,13 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
       snprintf(self->text, sizeof(self->text), "%d", ps->inventory[AMMO_BOMBS]);
       break;
     case INSTRUMENT_FUEL:
-      snprintf(self->text, sizeof(self->text), "%d L", ps->inventory[AMMO_FUEL] / 10);
+      Str_Copy(self->text, Cg_FuelText(ps->inventory[AMMO_FUEL] / 10.f, imperial), sizeof(self->text));
       break;
     case INSTRUMENT_RPM:
       snprintf(self->text, sizeof(self->text), "%d", ps->stats[STAT_ENGINE_RPM]);
       break;
     case INSTRUMENT_TEMPERATURE:
-      snprintf(self->text, sizeof(self->text), "%d\u00b0C", (int32_t) lroundf(ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f));
+      Str_Copy(self->text, Cg_TemperatureText(ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f, imperial), sizeof(self->text));
       break;
     case INSTRUMENT_SCORE:
       snprintf(self->text, sizeof(self->text), "%d", ps->stats[STAT_SCORE]);

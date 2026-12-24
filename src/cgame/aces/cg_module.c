@@ -54,6 +54,7 @@ Cvar *cg_chart;
 Cvar *cg_chartAlpha;
 Cvar *cg_chartSize;
 Cvar *cg_chartZoom;
+Cvar *cg_units;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
 Cvar *cg_vegetationDensity;
@@ -1106,6 +1107,9 @@ void Cg_Module_Init(void) {
                              "The height of the chart in flight, as a share of the screen's. Its width is in the chart's own proportion.");
   cg_chartZoom = cgi.AddCvar("cg_chartZoom", "1", CVAR_ARCHIVE,
                              "The range at which the chart in flight follows the aircraft: 0, 2.5 km, to 3, the whole chart.");
+
+  cg_units = cgi.AddCvar("cg_units", "0", CVAR_ARCHIVE,
+                         "The units of the HUD's measures: 0 for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest, 1 for metric, 2 for imperial.");
 
   cgi.AddCmd("chart", Cg_Chart_f, CMD_CGAME, "Show or hide the chart in flight.");
   cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the chart in flight in, toward 2.5 km.");
