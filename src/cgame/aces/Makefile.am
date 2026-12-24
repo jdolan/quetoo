@@ -228,8 +228,6 @@ cgame_la_SOURCES = \
 	ui/hud/VoteView.c \
 	ui/hud/AcesScoreboardView.c \
 	ui/hud/AcesScoreboardView.h \
-	ui/hud/AcesTargetNameView.c \
-	ui/hud/AcesTargetNameView.h \
 	ui/hud/AcesTeamScoreView.c \
 	ui/hud/AcesTeamScoreView.h \
 	ui/hud/CapsView.c \

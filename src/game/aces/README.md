@@ -461,7 +461,7 @@ gray and even, without shadows, so that the snow still reads white. They are set
 | `g_clouds` | `clouds` | The share of the level that the clouds cover, from `0`, none, to `1`, all of it |
 | `g_cloudBase` | `cloud_base` | The altitude of their bases, in metres, as the altimeter reads it; unset, `1500` |
 | `g_cloudTop` | `cloud_top` | The altitude of the highest of their tops, in metres; unset, `2400` |
-| `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds; unset, `0` |
+| `g_cloudSeed` | `cloud_seed` | The seed of their field: another seed, other clouds, up to `32767`; unset, `0` |
 | `g_overcast` | `overcast` | The share of the sky that an overcast covers, from `0`, none, to `1`, all of it, which a level whose sky is the `overcast` family sets to `1`; unset, `0` |
 
 ## Objectives
