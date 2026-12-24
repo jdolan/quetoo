@@ -1121,12 +1121,12 @@ static float Pm_WakeBlows(const PMoveWake *w, const Vec3 point, uint32_t time, V
     const float length2 = Vec3_LengthSquared(line);
 
     const float along = length2 > .0001f ? Clampf01(Vec3_Dot(Vec3_Subtract(point, a), line) / length2) : 0.f;
-    const Vec3 near = Vec3_Fmaf(a, along, line);
-    const float distance2 = Vec3_DistanceSquared(point, near);
+    const Vec3 nearest = Vec3_Fmaf(a, along, line);
+    const float distance2 = Vec3_DistanceSquared(point, nearest);
 
     if (distance2 < best) {
       best = distance2;
-      offset = Vec3_Subtract(point, near);
+      offset = Vec3_Subtract(point, nearest);
 
       at = ends[i];
       at.radius = Mixf(ends[i].radius, ends[i + 1].radius, along);
