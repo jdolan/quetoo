@@ -266,13 +266,6 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
 }
 
 /**
- * @return The distance, in metres below a kilometre, and in kilometres above it.
- */
-static const char *distanceText(float distance) {
-  return distance < 1000.f ? va("%d m", (int32_t) lroundf(distance)) : va("%.1f km", distance / 1000.f);
-}
-
-/**
  * @return Where the marker of the thing stands on the screen, in points: the foot of its label, over the
  * thing where the thing is seen, up the screen, clear of its size as it is seen, by the gap; and where it
  * is not, at the region's edge, on the line from the screen's middle toward it.
@@ -502,9 +495,9 @@ static void updateBindings(View *self, ident data) {
     char text[sizeof(this->texts[i])];
     const int32_t color = colorOf(marker);
     if (color < 0) {
-      snprintf(text, sizeof(text), "%s %s", marker->name, distanceText(distances[i]));
+      snprintf(text, sizeof(text), "%s %s", marker->name, Cg_DistanceText(distances[i], Cg_ImperialUnits()));
     } else {
-      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, distanceText(distances[i]));
+      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, Cg_DistanceText(distances[i], Cg_ImperialUnits()));
     }
 
     if (Str_Compare(text, this->texts[i])) {

@@ -588,6 +588,9 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_units.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces_names.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -642,6 +645,9 @@
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_units.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_names.c">

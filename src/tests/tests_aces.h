@@ -249,3 +249,4 @@ void Test_AddNamesTests(TCase *tcase);
  * test case.
  */
 void Test_AddTurfTests(TCase *tcase);
+void Test_AddUnitsTests(TCase *tcase);

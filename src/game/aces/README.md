@@ -240,6 +240,7 @@ forward, left and up (default `0 0 0`).
 | `cg_shadowDistance` | `2048` | The distance in metres to which aircraft, wrecks, hangars, guns and balloons cast shadows; `0` for any distance. Your own aircraft, and the one you follow, always casts its own, and the land and its buildings keep theirs at any distance. Low, Medium and High are `1024`, `2048` and `4096` |
 | `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance. Low, Medium and High are `512`, `1024` and `2048` |
 | `cg_grassDistance` | `128` | The distance in metres to which grass is grown and drawn around the camera, and the height above the ground below which it is grown; `0` for none. Low, Medium and High are `64`, `128` and `256` |
+| `cg_units` | `0` | The units of the HUD's measures: `0` for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest; `1` for metric; `2` for imperial. The game and its scenarios are metric throughout |
 | `cg_thirdPerson` | `0` | The chase camera |
 | `cg_thirdPersonX`, `cg_thirdPersonY`, `cg_thirdPersonZ` | `-14`, `0`, `3.5` | The chase camera's distance behind, to the side and above the aircraft, in metres. These are aces's defaults; other games use `-200`, `0` and `40` |
 | `cg_thirdPersonPitch`, `cg_thirdPersonYaw` | `0` | The chase camera's angles |
