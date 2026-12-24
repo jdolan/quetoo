@@ -1021,14 +1021,7 @@ static Vec3 G_Ai_Forward(const GameClient *cl) {
  * beside it, where a bot would fire at empty air.
  */
 static float G_Ai_HullRadius(const PMoveAircraft *a) {
-
-  for (int32_t i = 0; i < a->numHitBoxes; i++) {
-    if (a->hitZones[i] == PM_ZONE_GAS) {
-      return a->hitBoxes[i].maxs.y;
-    }
-  }
-
-  return a->bounds.maxs.y;
+  return Pm_AirshipGas(a).maxs.y;
 }
 
 /**
@@ -3374,8 +3367,9 @@ static void G_Ai_AttackAirship(GameClient *cl, GameAiPilot *p, const PMoveAircra
   const float radius = G_Ai_HullRadius(hull);
 
   // the underside of the section it aims at, the hull's sections counted from its nose
-  const float length = hull->bounds.maxs.x - hull->bounds.mins.x;
-  const float along = hull->bounds.maxs.x - (G_Ai_Section(p, ship) + .5f) * length / G_AIRSHIP_SECTIONS;
+  const Box3 gas = Pm_AirshipGas(hull);
+  const float length = gas.maxs.x - gas.mins.x;
+  const float along = gas.maxs.x - (G_Ai_Section(p, ship) + .5f) * length / G_AIRSHIP_SECTIONS;
   const Vec3 point = Vec3_Fmaf(Vec3_Fmaf(ship->entity->s.origin, along, axis), -.5f * radius, Vec3_Up());
 
   const Vec3 toward = Vec3_Subtract(point, origin);
