@@ -265,6 +265,12 @@ static const MapBrushSide *SelectSplitSide(Node *node, CsgBrush *brushes) {
   bool *seen = Mem_Malloc(numPlanes * sizeof(bool));
   memset(seen, 0, numPlanes * sizeof(bool));
 
+  // a plane that has split the path to this node cannot split it again, however its volume has been rounded: one that
+  // left the volume a hair over the plane would otherwise be split by it for ever
+  for (const Node *n = node->parent; n; n = n->parent) {
+    seen[n->plane & ~1] = true;
+  }
+
   Vector *candidates = $(alloc(Vector), initWithSize, sizeof(const MapBrushSide *));
 
   int32_t numBrushes = 0;
