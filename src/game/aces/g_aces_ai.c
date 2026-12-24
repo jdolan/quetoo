@@ -1689,11 +1689,11 @@ static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
  * @return The enemy whose aircraft on the ground the entity is, if the bot may strafe it, or NULL. A
  * pilot who has just spawned has a fair chance to get away: their aircraft is let alone for a while, and
  * while it rolls, unless it has fired. The bot strafes it with its guns alone, and no more than a field
- * gun where a machine gun nest reaches it.
+ * gun where a machine gun nest reaches it, and not at all on its way home.
  */
 static const GameClient *G_Ai_Strafable(const GameClient *cl, const GameEntity *ent) {
 
-  if (!ent || !ent->client) {
+  if (!ent || !ent->client || gamePilots[cl->ps.client].landing) {
     return NULL;
   }
 

@@ -5418,6 +5418,28 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
     ck_assert(p->diving);
     ck_assert_float_lt(p->direction.z, -.15f);
 
+    // turned for home in mid-dive, it gives the aircraft up, and its dive
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    ck_assert(!p->diving);
+    p->landing = G_AI_LANDING_NONE;
+
+    // as does a wingman on its way home, whose leader strafes it
+    Test_FlightBot(2, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(950.f, 0.f, 260.f));
+    gamePilots[2].target = &entities[1];
+    p->leader = &clients[2];
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    ck_assert(!p->diving);
+    p->landing = G_AI_LANDING_NONE;
+    p->leader = NULL;
+    clients[2].inUse = false;
+    gamePilots[2].target = NULL;
+
     // once it is off the ground, it is fought as any enemy in the air
     clients[1].ps.pmState.flags = 0;
     clients[1].entity->s.origin = MakeVec3(0.f, 0.f, 200.f);
