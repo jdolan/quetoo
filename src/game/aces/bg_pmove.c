@@ -1415,32 +1415,6 @@ static Vec3 Pm_Wind(void) {
 }
 
 /**
- * @brief Flies the aircraft by its spec sheet: thrust, lift, drag and gravity accelerate it, and
- * its controls turn it, at rates that grow with the air flowing over them.
- * @details The elevator holds the nose at an angle of attack: at most, short of the last of its
- * travel, at the angle at which the wing lifts most or pulls the aircraft's g limit, whichever comes
- * first, so that it may be pulled hard at low speed but not broken at high speed; and with the last
- * of it, over the top of the wing's lift, to stall it. The lift curve rounds off into the peak
- * through a buffeting band, falls from it as the stall comes on, and rises again as the nose comes
- * down, without a step in it. A stall with the controls or the bank to one side drops a wing and
- * spins the aircraft, which builds as the autorotation takes hold and dies away as the rudder against
- * it unwinds it and the elevator, eased forward, unstalls the wing.
- * The rudder holds the nose at a sideslip, up to PM_SLIP_ANGLE, which turns the flight path, rolls
- * the aircraft by its dihedral, and slows it. Below about seven tenths of its stalling speed, its
- * controls do nothing at all, and they have their full effect from its stalling speed. A control
- * surface shot away, by its statistic, does nothing either.
- *
- * It turns as a body with inertia does. What the controls and the airflow ask of its pitch, yaw and
- * roll are targets, which its angular velocity approaches as an underdamped second-order system, so
- * that its nose rocks about the airflow and its wings about its roll, and the ailerons, which yaw
- * it away from the roll as they roll it, set up a Dutch roll that the rudder must work against. The
- * flags that mark it stalled and spinning follow from its state.
- *
- * The orientation is the movement's own, in its view angles, and is not the command's: the command
- * carries the controls. It is turned as axes, so that the aircraft may loop and roll through any
- * angle, and stored back as Euler angles.
- */
-/**
  * @brief How fast, in metres per second, an airship rises or sinks at most, to the height at which its gas holds it, and how
  * long, in seconds, it takes to settle to it, and the same for the vertical speed that its gas and its elevator ask of it.
  */
@@ -1478,8 +1452,8 @@ static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls
   const float output = Pm_EngineOutput(a, controls, pm->s.origin.z, power);
   const float target = Minf(a->vne, a->maxSpeed * cbrtf(Clampf01(output) / Maxf(relative, .1f)));
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(MakeVec3(0.f, pm->s.viewAngles.y, 0.f), &forward, &right, &up);
+  Vec3 forward;
+  Vec3_Vectors(MakeVec3(0.f, pm->s.viewAngles.y, 0.f), &forward, NULL, NULL);
 
   const Vec3 air = Vec3_Subtract(pm->s.velocity, wind);
   float speed = Vec3_Dot(air, forward);
@@ -1498,7 +1472,7 @@ static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls
   float climb = pm->s.velocity.z - wind.z;
   climb += (asked - climb) * Minf(1.f, dt / PM_AIRSHIP_VERTICAL_LAG);
 
-  pm->s.viewAngles.y = Degrees(Radians(pm->s.viewAngles.y) + Radians(yaw) * dt);
+  pm->s.viewAngles.y += yaw * dt;
   pm->s.viewAngles.x = -Clampf(Degrees(atan2f(climb, Maxf(speed, 1.f))), -PM_AIRSHIP_PITCH, PM_AIRSHIP_PITCH);
   pm->s.viewAngles.z = 0.f;
   pm->angles = pm->s.viewAngles;
@@ -1509,6 +1483,32 @@ static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls
   Pm_FlightClipMove(a, 0.f, 0.f);
 }
 
+/**
+ * @brief Flies the aircraft by its spec sheet: thrust, lift, drag and gravity accelerate it, and
+ * its controls turn it, at rates that grow with the air flowing over them.
+ * @details The elevator holds the nose at an angle of attack: at most, short of the last of its
+ * travel, at the angle at which the wing lifts most or pulls the aircraft's g limit, whichever comes
+ * first, so that it may be pulled hard at low speed but not broken at high speed; and with the last
+ * of it, over the top of the wing's lift, to stall it. The lift curve rounds off into the peak
+ * through a buffeting band, falls from it as the stall comes on, and rises again as the nose comes
+ * down, without a step in it. A stall with the controls or the bank to one side drops a wing and
+ * spins the aircraft, which builds as the autorotation takes hold and dies away as the rudder against
+ * it unwinds it and the elevator, eased forward, unstalls the wing.
+ * The rudder holds the nose at a sideslip, up to PM_SLIP_ANGLE, which turns the flight path, rolls
+ * the aircraft by its dihedral, and slows it. Below about seven tenths of its stalling speed, its
+ * controls do nothing at all, and they have their full effect from its stalling speed. A control
+ * surface shot away, by its statistic, does nothing either.
+ *
+ * It turns as a body with inertia does. What the controls and the airflow ask of its pitch, yaw and
+ * roll are targets, which its angular velocity approaches as an underdamped second-order system, so
+ * that its nose rocks about the airflow and its wings about its roll, and the ailerons, which yaw
+ * it away from the roll as they roll it, set up a Dutch roll that the rudder must work against. The
+ * flags that mark it stalled and spinning follow from its state.
+ *
+ * The orientation is the movement's own, in its view angles, and is not the command's: the command
+ * carries the controls. It is turned as axes, so that the aircraft may loop and roll through any
+ * angle, and stored back as Euler angles.
+ */
 static void Pm_FlightStep(void) {
 
   const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
