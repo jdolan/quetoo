@@ -4770,8 +4770,8 @@ START_TEST(bot_attacks_a_balloon_in_passes)
 END_TEST
 
 /**
- * @brief A bot with only its guns strafes a field gun in passes: it runs in until the gun lies at its angle of
- * dive below it, dives on it, pulls out close to it, and flies out before it comes round.
+ * @brief A bot with only its guns strafes a field gun in passes: it runs in low and throttled back until the gun
+ * lies at its angle of dive below it, dives on it, pulls out close to it, and flies out before it comes round.
  */
 START_TEST(bot_strafes_a_field_gun_in_passes)
   {
@@ -4781,14 +4781,14 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     gi.EntityValue = Test_ChartBounds;
     gi.Bsp = Test_NoBsp;
 
-    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 400.f));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 150.f));
     p->flying = p->departed = true;
     clients[0].inventory[AMMO_BULLETS] = 100;
     clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
     clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
     gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
 
-    // far out, it runs in at its height
+    // far out, it runs in at its height, throttled back
     PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
     gameLevel.time = 5000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
@@ -4797,17 +4797,27 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     ck_assert(!p->diving);
     ck_assert_float_lt(p->direction.x, -.9f);
 
-    // with the gun at its angle of dive below it, it dives on it, its guns on it
-    clients[0].entity->s.origin = MakeVec3(900.f, 0.f, 400.f);
+    // within the distance that it flies out to, it throttles back
+    clients[0].entity->s.origin = MakeVec3(750.f, 0.f, 150.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert_float_lt(p->throttle, .5f);
+
+    // with the gun at its angle of dive below it, it dives on it, its guns on it, shallow
+    clients[0].entity->s.origin = MakeVec3(600.f, 0.f, 150.f);
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
     ck_assert(p->diving);
     ck_assert(p->aiming);
-    ck_assert_float_lt(p->direction.z, -.3f);
+    ck_assert_float_lt(p->direction.z, -.15f);
+    ck_assert_float_gt(p->direction.z, -.35f);
+    ck_assert_float_lt(p->throttle, .5f);
 
     // close to it, it pulls out
-    clients[0].entity->s.origin = MakeVec3(100.f, 0.f, 40.f);
+    clients[0].entity->s.origin = MakeVec3(100.f, 0.f, 25.f);
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
@@ -4815,7 +4825,7 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     ck_assert(!p->diving);
 
     // past it, it flies on
-    clients[0].entity->s.origin = MakeVec3(-700.f, 0.f, 400.f);
+    clients[0].entity->s.origin = MakeVec3(-500.f, 0.f, 150.f);
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
@@ -4823,7 +4833,7 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     ck_assert_float_lt(p->direction.x, -.9f);
 
     // and far enough out, it comes round
-    clients[0].entity->s.origin = MakeVec3(-1700.f, 0.f, 400.f);
+    clients[0].entity->s.origin = MakeVec3(-1100.f, 0.f, 150.f);
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 

@@ -64,7 +64,7 @@ typedef struct {
 typedef struct GameAiAttack {
 
   /**
-   * @brief The angle, in degrees, of the dive that a pass is made in; or 0, for one flown level.
+   * @brief The angle, in degrees, of the dive that a pass with guns is made in; or 0, for a pass flown level.
    */
   float dive;
 
@@ -75,8 +75,8 @@ typedef struct GameAiAttack {
   float height;
 
   /**
-   * @brief How far across the ground a bot flies out before it turns back, at the least, and how far at the
-   * most, to get into position again.
+   * @brief How far across the ground a bot flies out before it turns back, at the least, and, level, how far
+   * at the most, to get into position again.
    */
   float away, awayMost;
 
@@ -89,6 +89,13 @@ typedef struct GameAiAttack {
    * @brief In a dive, the height above the ground that it pulls out at.
    */
   float floor;
+
+  /**
+   * @brief In a dive, the throttle it runs in and dives at, which keeps it slow enough to hold its aim, and
+   * short of a speed that tears its aircraft apart, before it is within range. Level, the throttle it comes
+   * down at from well above the target.
+   */
+  float throttle;
 
   /**
    * @brief Level: the slope, as a share of the distance over the ground, from above which it can not make a
@@ -146,6 +153,12 @@ typedef struct {
    * @brief How far ahead, in seconds of flight, a bot looks for the ground.
    */
   float lookAhead;
+
+  /**
+   * @brief How far along its climb, in seconds of flight, a bot climbing away from the ground looks for
+   * ground that rises faster than it can climb.
+   */
+  float climbLookAhead;
 
   /**
    * @brief The height above the ground that a bot taking off climbs out to, wings level along its
@@ -454,10 +467,10 @@ typedef struct {
   float strafePullOut;
 
   /**
-   * @brief The throttle that a bot dives on a piece at, and the share of its never-exceed speed at which
-   * it pulls out, short of a speed that wears its engine out, and tears away its controls.
+   * @brief The share of its never-exceed speed at which a bot pulls out of its dive on a piece, short of a
+   * speed that wears its engine out, and tears away its controls.
    */
-  float strafeThrottle, strafeSpeed;
+  float strafeSpeed;
 
   /**
    * @brief How a bot strafing a piece learns to put its guns on it: once its guns bear within so many
@@ -469,9 +482,9 @@ typedef struct {
   /**
    * @brief How a bot bombs a piece of artillery: level, at the height above the piece's ground, and it
    * releases a bomb while it reckons that it will fall within so far of the piece, along its track and
-   * across it.
+   * across it; and how far past it it flies on before it comes round again.
    */
-  float bombHeight, bombAlong, bombAcross;
+  float bombHeight, bombAlong, bombAcross, bombExtend;
 
   /**
    * @brief How far off, at the most, a bot's reckoning of where its bombs will fall is on a pass: a
@@ -576,6 +589,7 @@ static const GameAiDoctrine doctrine = {
   .fireRange = 350.f,
   .clearance = 150.f,
   .lookAhead = 4.f,
+  .climbLookAhead = 12.f,
   .climbOut = 40.f,
   .climbOutMillis = 120000,
   .takeOffRun = 200.f,
@@ -651,15 +665,14 @@ static const GameAiDoctrine doctrine = {
   .artilleryCeiling = 300.f,
   .approachRange = 1500.f,
   .approachCone = 40.f,
-  .balloonAttack = { .height = 100.f, .away = 600.f, .awayMost = 1500.f, .close = 150.f, .slope = .4f, .sink = .25f },
-  .gunAttack = { .dive = 20.f, .height = 400.f, .away = 1600.f, .awayMost = 1600.f, .close = 120.f, .floor = 50.f },
+  .balloonAttack = { .height = 100.f, .away = 600.f, .awayMost = 1500.f, .close = 150.f, .throttle = .5f, .slope = .4f, .sink = .25f },
+  .gunAttack = { .dive = 12.f, .height = 150.f, .away = 800.f, .close = 120.f, .floor = 20.f, .throttle = .25f },
   .damagedMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
   .strikeMax = 2,
   .strafeLookAhead = 2.f,
   .strafePullOut = 3.f,
-  .strafeThrottle = .5f,
   .strafeSpeed = .9f,
   .strafeSettled = 4.f,
   .strafeTrim = .05f,
@@ -667,6 +680,7 @@ static const GameAiDoctrine doctrine = {
   .bombAlong = 15.f,
   .bombAcross = 12.f,
   .bombError = { 40.f, 8.f },
+  .bombExtend = 1600.f,
   .nestClear = 600.f,
   .nestAngle = 30.f,
   .spotHeight = 800.f,
@@ -2594,11 +2608,56 @@ static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const Game
 }
 
 /**
- * @brief A bot flies out from its target after a pass, to come round for another. One that attacks level
- * flies out also from a pass that is not to be had: a target hanging still, flown at as an aircraft is, is
- * circled for good inside a fighter's turn, the nose never on it, and zoomed at to a stall from beneath.
- * So it runs in from far enough off, no lower than a little below the target nor so high that it would
- * have to stand on its nose.
+ * @return The course that a bot climbs away from the ground on: the one given, if the ground along it
+ * rises by less than half what its aircraft climbs, and otherwise the least turn from it, to one side or
+ * the other, along which it does, or else the one that the ground falls away most along, so that it turns
+ * away from a hill rather than flying into it. A light aircraft of little power climbs less steeply than
+ * many a hill rises.
+ */
+static Vec3 G_Ai_ClearCourse(const GameClient *cl, const PMoveAircraft *a, const Vec3 course, float height) {
+
+  static const float turns[] = { 0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f };
+
+  const Vec3 origin = cl->entity->s.origin;
+  const float speed = Pm_ClimbSpeed(a, origin.z);
+  const float rate = Pm_ClimbRate(a, origin.z, speed, 1.f, gameAircraft[cl->ps.client].power);
+  const float out = doctrine.climbLookAhead * speed, up = doctrine.climbLookAhead * Maxf(rate, 0.f);
+
+  Vec3 best = course;
+  float most = -FLT_MAX;
+
+  for (size_t i = 0; i < lengthof(turns); i++) {
+    const float sine = sinf(Radians(turns[i])), cosine = cosf(Radians(turns[i]));
+    const Vec3 dir = MakeVec3(cosine * course.x - sine * course.y, sine * course.x + cosine * course.y, 0.f);
+    const Vec3 end = Vec3_Add(origin, MakeVec3(dir.x * out, dir.y * out, up));
+
+    // how high above the ground it comes to the end of its climb, or less than nothing if it flies into it
+    const float fraction = gi.Trace(origin, end, Box3_Zero(), cl->entity, G_AI_GROUND).fraction;
+    float margin = fraction - 1.f;
+    if (fraction == 1.f) {
+      const Vec3 below = Vec3_Fmaf(end, -doctrine.sounding, Vec3_Up());
+      margin = gi.Trace(end, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+    }
+
+    if (margin >= height + .5f * up) {
+      return dir;
+    }
+
+    if (margin > most) {
+      most = margin;
+      best = dir;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * @brief A bot that attacks level flies out from its target after a pass, to come round for another, and
+ * also from a pass that is not to be had: a target hanging still, flown at as an aircraft is, is circled
+ * for good inside a fighter's turn, the nose never on it, and zoomed at to a stall from beneath. So it runs
+ * in from far enough off, no lower than a little below the target nor so high that it would have to stand
+ * on its nose.
  * @return True if the bot flies out from the target.
  */
 static bool G_Ai_Away(GameAiPilot *p, const GameAiAttack *attack, const Vec3 toward, const Vec3 forward) {
@@ -2608,7 +2667,7 @@ static bool G_Ai_Away(GameAiPilot *p, const GameAiAttack *attack, const Vec3 tow
 
   if (p->away) {
     p->away = range < attack->away || (range < attack->awayMost && (high || toward.z > .5f * attack->height));
-  } else if (!attack->dive) {
+  } else {
     const bool missed = range < doctrine.fireRange &&
       Vec3_Dot(forward, Vec3_Normalize(toward)) < cosf(Radians(doctrine.attackCone));
     p->away = missed || (range < attack->away && (high || toward.z > attack->height));
@@ -2639,9 +2698,9 @@ static bool G_Ai_Fires(const GameClient *cl, const GameAiPilot *p, const Vec3 fo
  * A pass at one that stands on the ground comes to it above the deck, and down to its run's height only on
  * its run in. With bombs aboard, the bot runs over it level, at the bombing height, its course laid so that
  * its bombs will fall on it, which it reckons as they will fall, through the wind, and releases one while
- * they will. With only its guns, it runs in until the target lies at its angle of dive below it, then dives
- * on it, firing as its guns bear, until it is down near the floor, or near the target, or past it, and
- * pulls out.
+ * they will. With only its guns, it throttles back and runs in low until the target lies at its angle of
+ * dive below it, then dives on it, shallow and slow, firing as its guns bear, until it is down near the
+ * floor, or near the target, or past it, and pulls out.
  *
  * Either way it then flies out, and comes round for another pass, until the target is destroyed, or its
  * bombs and bullets are spent.
@@ -2677,19 +2736,23 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const bool bombs = cl->inventory[AMMO_BOMBS] > 0;
     const float run = mark->ground + (bombs ? doctrine.bombHeight : attack->height);
 
+    // a bomber needs more room than a strafer to come round, and to lay its course
+    const float away = bombs ? doctrine.bombExtend : attack->away;
+
     // on its way, it flies above the deck over the ground beneath it, and comes down to its run's height
     // only on its run in: the target's ground may lie far below the ground between, and a bomber that came
     // down to its run over the valley before it could not climb again over the ridge beyond
-    const float approach = range < attack->away ? run : Maxf(run, origin.z - height + doctrine.deck);
+    const float approach = range < away ? run : Maxf(run, origin.z - height + doctrine.deck);
 
     p->throttle = stagger;
 
     // its pass made, it flies on, and climbs to its run's height, until it is far enough to come round
     if (p->away) {
-      if (G_Ai_Away(p, attack, toward, forward)) {
+      if (range < away) {
         p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
         return;
       }
+      p->away = false;
       G_Ai_StrikeAim(cl, p);
     }
 
@@ -2702,7 +2765,7 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
       // steers where they would fall onto it, ahead of it along its track, and releases one while they
       // would fall near it
       Vec3 impact;
-      if (range < attack->away && G_BombImpact(cl, &impact)) {
+      if (range < away && G_BombImpact(cl, &impact)) {
         Vec3 miss = Vec3_Subtract(Vec3_Add(impact, p->strikeAim), mark->point);
         miss.z = 0.f;
 
@@ -2752,6 +2815,11 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
       }
     }
 
+    // with its guns alone, it comes in with its throttle back
+    if (!p->diving && range < away) {
+      p->throttle *= attack->throttle;
+    }
+
     // short of its dive, it runs in at its run's height, or holds the height it has below the line of its
     // dive, until the target lies at its angle of dive below it; and once it dives, it holds its dive
     if (!p->diving && (range >= runIn || origin.z - mark->ground < range * tanf(dive))) {
@@ -2781,10 +2849,9 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
       return;
     }
 
-    // it dives with its throttle back, which spares its engine, and closes it as it nears its never-exceed
-    // speed
+    // and it keeps its throttle back down the dive, and closes it as it nears its never-exceed speed
     const float overspeed = Clampf01((airspeed / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
-    p->throttle *= doctrine.strafeThrottle * (1.f - overspeed);
+    p->throttle *= attack->throttle * (1.f - overspeed);
 
     p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
     return;
@@ -2856,7 +2923,7 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
   }
 
   const float most = G_Ai_LimitDive(a, velocity, height, floor, level, &p->direction);
-  p->throttle = (sinking ? Minf(most, doctrine.strafeThrottle) : most) * stagger;
+  p->throttle = (sinking ? Minf(most, attack->throttle) : most) * stagger;
 
   p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
 }
@@ -3672,8 +3739,12 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const bool nearEdge = origin.x < inside.mins.x || origin.x > inside.maxs.x || origin.y < inside.mins.y || origin.y > inside.maxs.y;
 
   if (height < clearance || closing) {
-    const Vec3 course = nearEdge && Vec3_Length(track) > 0.f ?
+    // well below it, it turns away from a hill that rises faster than its aircraft climbs
+    Vec3 course = nearEdge && Vec3_Length(track) > 0.f ?
       Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f)), doctrine.climbingTurn) : level;
+    if (height < .5f * clearance) {
+      course = G_Ai_ClearCourse(cl, a, course, height);
+    }
 
     // closing on the ground ahead, and fast, it pulls up hard, its nose as far above the climb as it
     // has learned the stick leaves it short; and otherwise it climbs away as steadily as its aircraft
