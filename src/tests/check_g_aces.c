@@ -1317,7 +1317,7 @@ START_TEST(scenario_flights_have_their_aerodromes)
     static TestScenarios scenarios;
     scenarios.count = 0;
 
-    const char *maps[] = { "argonne", "cappy", "flanders", "verdun", "vosges" };
+    const char *maps[] = { "argonne", "cappy", "flanders", "st-mihiel", "verdun", "vosges" };
     for (size_t i = 0; i < lengthof(maps); i++) {
       char pattern[MAX_QPATH];
       snprintf(pattern, sizeof(pattern), "scenarios/%s/*.ent", maps[i]);
