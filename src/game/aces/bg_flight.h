@@ -321,9 +321,9 @@ typedef enum {
 #define MAX_AIRCRAFT_EXTREMITIES 48
 
 /**
- * @brief The propellers an aircraft may have.
+ * @brief The propellers an aircraft may have: six, as an L 30 Zeppelin has, and the Staaken's four.
  */
-#define MAX_AIRCRAFT_PROPELLERS 3
+#define MAX_AIRCRAFT_PROPELLERS 6
 
 /**
  * @brief The seats an aircraft may have: its pilot's, and its observers' and gunners'.
