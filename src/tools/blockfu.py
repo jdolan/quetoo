@@ -248,16 +248,20 @@ def landmark(mark, ground, rng):
   return brushes, plans
 
 
-def decks(terrain, ground, px, py, x0, y1, rng):
-  """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs."""
+def decks(terrain, ground, px, py, x0, y1, rng, keep_out=()):
+  """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
+  half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
   import numpy as np
   from scipy import ndimage
   from scipy.spatial import ConvexHull
+  open_ = np.ones(terrain.shape[:2], bool)
+  for outline in keep_out:
+    clear(open_, outline)
   labels, _ = ndimage.label((terrain[..., 0] > 127) & (terrain[..., 2] > 127), structure=np.ones((3, 3)))
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     rows, cols = rows + box[0].start, cols + box[1].start
-    if len(rows) < SMALLEST:
+    if len(rows) < SMALLEST or open_[rows, cols].mean() <= 0.5:
       continue
     points = np.concatenate([np.stack((cols + a, rows + b), -1) for a in (-.5, .5) for b in (-.5, .5)])
     hull = ConvexHull(points)
@@ -315,7 +319,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
       stood += 1
   if bridges:
-    for square, brush in decks(terrain, ground, px, py, x0, y1, rng):
+    for square, brush in decks(terrain, ground, px, py, x0, y1, rng, keep_out):
       squares.setdefault(square, []).append(brush)
   for _, held in sorted(squares.items()):
     wall = Entity({"classname": "func_wall"})

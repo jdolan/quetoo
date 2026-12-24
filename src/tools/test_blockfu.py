@@ -143,6 +143,20 @@ class BlockTest(unittest.TestCase):
     self.assertLess(max(ys) - min(ys), 20)
     self.assertAlmostEqual(max(zs), 10 + blockfu.DECK[0], places=3)
 
+  def test_no_deck_is_laid_where_a_landmark_is_the_bridge(self):
+    terrain, city = town()
+    terrain[:, 60:81, 2] = 255  # a river that the road which runs east crosses, from x -80 to -40
+    decks = {}
+    for name, parts in (("a road alone", []), ("a landmark on it", [{"box": [60, 30], "z": [9, 12]}])):
+      entities = ground_map()
+      blockfu.build(entities, terrain, city, landmarks=[{"name": "bridge", "at": [-60, 0], "parts": parts}] if parts
+                    else [], bridges=True)
+      solids = [mapfile.brush_vertices(mapfile.brush_planes(b)) for e in entities if e.classname == "func_wall"
+                for b in e.brushes]
+      decks[name] = [c for c in solids if abs(max(p[2] for p in c) - (10 + blockfu.DECK[0])) < 1e-3]
+    self.assertEqual(len(decks["a road alone"]), 1)
+    self.assertEqual(len(decks["a landmark on it"]), 0)
+
   def test_the_chart_draws_a_towns_blocks_true_to_size(self):
     from terrainfu.chart import blocks_of
     canvas = type("Canvas", (), {"pixels": 100, "mpp": 1.0, "px": lambda self, x, y: (x + 50, 50 - y)})()
