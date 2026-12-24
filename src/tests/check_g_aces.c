@@ -4910,6 +4910,49 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     ck_assert(p->away);
     ck_assert(!p->diving);
     ck_assert_float_gt(p->direction.x, .9f);
+
+    // and on, past where a level pass would turn back, until a dive from its height can reach the gun
+    clients[0].entity->s.origin = MakeVec3(900.f, 0.f, 250.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(p->away);
+    ck_assert_float_gt(p->direction.x, .9f);
+
+    // far enough out for its height, it comes round
+    clients[0].entity->s.origin = MakeVec3(2400.f, 0.f, 500.f);
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(!p->away);
+    ck_assert(!p->diving);
+
+    // far out above its dive, it does not dive yet: so long a dive would carry it past its speed
+    clients[0].entity->s.origin = MakeVec3(2000.f, 0.f, 500.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert(!p->away);
+
+    // near, but steeply above the gun, it flies out again
+    clients[0].entity->s.origin = MakeVec3(900.f, 0.f, 400.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert(p->away);
+
+    // and near, at its angle of dive, it dives on it
+    p->away = false;
+    clients[0].entity->s.origin = MakeVec3(900.f, 0.f, 250.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(p->diving);
+    ck_assert_float_lt(p->direction.z, -.15f);
   }
 END_TEST
 

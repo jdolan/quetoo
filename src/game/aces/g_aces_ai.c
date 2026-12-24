@@ -2713,9 +2713,9 @@ static bool G_Ai_Fires(const GameClient *cl, const GameAiPilot *p, const Vec3 fo
  * A pass at one that stands on the ground comes to it above the deck, and down to its run's height only on
  * its run in. With bombs aboard, the bot runs over it level, at the bombing height, its course laid so that
  * its bombs will fall on it, which it reckons as they will fall, through the wind, and releases one while
- * they will. With only its guns, it throttles back and runs in low until the target lies at its angle of
- * dive below it, then dives on it, shallow and slow, firing as its guns bear, until it is down near the
- * floor, or near the target, or past it, and pulls out.
+ * they will. With only its guns, it throttles back and runs in low until the target, near, lies at its
+ * angle of dive below it, then dives on it, shallow and slow, firing as its guns bear, until it is down
+ * near the floor, or near the target, or past it, and pulls out.
  *
  * Either way it then flies out, and comes round for another pass, until the target is destroyed, or its
  * bombs and bullets are spent.
@@ -2751,8 +2751,10 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const bool bombs = cl->inventory[AMMO_BOMBS] > 0;
     const float run = mark->ground + (bombs ? doctrine.bombHeight : attack->height);
 
-    // a bomber needs more room than a strafer to come round, and to lay its course
-    const float away = bombs ? doctrine.bombExtend : attack->away;
+    // a bomber needs more room than a strafer to come round, and to lay its course; a strafer high above the
+    // target needs the room that its dive takes to come down from there
+    const float away = bombs ? doctrine.bombExtend
+                             : Maxf(attack->away, (origin.z - mark->ground) / tanf(Radians(attack->dive)));
 
     // on its way, it flies above the deck over the ground beneath it, and comes down to its run's height
     // only on its run in: the target's ground may lie far below the ground between, and a bomber that came
@@ -2839,18 +2841,21 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     }
 
     // short of its dive, it runs in at its run's height, or holds the height it has below the line of its
-    // dive, until the target lies at its angle of dive below it, and near its nose: a dive begun with its
-    // guns far off the target would be pulled out of with nothing fired. Once it dives, it holds its dive
+    // dive, until the target lies at its angle of dive below it, near its nose, and near: a dive begun with
+    // its guns far off the target would be pulled out of with nothing fired, and a long one, or a steep one,
+    // would carry it past the speed that its controls stand, and be pulled out of too. Once it dives, it holds
+    // its dive
     if (!p->diving) {
+      const float diveRange = 1.5f * runIn;
 
-      // so high above the target that it could not dive at it, it flies out, to come in again lower
-      if (range < runIn && aim.z < steepest) {
+      // near, but so high above the target that its dive would be too steep, it flies out, to come in lower
+      if (range < diveRange && aim.z < -sinf(dive + Radians(8.f))) {
         p->away = true;
         p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
         return;
       }
 
-      if (range >= runIn || origin.z - mark->ground < range * tanf(dive) ||
+      if (range >= diveRange || origin.z - mark->ground < range * tanf(dive) ||
           Vec3_Dot(forward, aim) < cosf(Radians(attack->cone))) {
         const float altitude = range < runIn ? Minf(origin.z, run) : approach;
         p->direction = G_Ai_Climb(cl, p, across, altitude, climbSpeed, rate);
@@ -2860,9 +2865,10 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
 
     p->diving = true;
 
-    // on its dive, it aims its guns at the target
+    // on its dive, it aims its guns at the target; beyond their reach, it dives at the target itself, as the
+    // lead of a shot that far, which allows for its bullets' drop, would fly it flatter
     p->aiming = true;
-    p->direction = G_Ai_TrimmedLead(p, forward, lead);
+    p->direction = G_Ai_TrimmedLead(p, forward, distance < 2.f * doctrine.fireRange ? lead : aim);
 
     // and it pulls out near the floor, or as soon as its sink would take it there, or near the target, or
     // once the target is behind it, or if it can not dive at it but far more steeply than it means to, or
