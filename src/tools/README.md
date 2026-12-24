@@ -904,6 +904,9 @@ terracefu --paint textures/aces/terraces.jpg
   slated roof and gable ends, with its `_norm` map and both again as `-winter`. Its material is the game data's, with
   `roughness 1` for the normal map.
 - `terrainfu ground --gardens` paints the city's open ground as back gardens, with a pavement beside each street.
+- Where the painted city takes in the cores of villages too, `terrainfu town city.png town.png --size 18000 18000
+  --at X Y` keeps of it the town at X Y alone. Give that mask to `terracefu --city` and `terrainfu mask --city`, and
+  to `terrainfu ground --gardens town.png` beside `--city city.png`, so that the villages are left as they are.
 - `terrainfu chart` draws each terrace's footprint as a building's. A terraced map gives `terrainfu mask` its city with
   `--city`, or grass grows on the roofs: it grows on anything solid that is drawn.
 

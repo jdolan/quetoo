@@ -26,9 +26,9 @@ except ImportError:
 try:
   import numpy as np
   import scipy  # noqa: F401
-  from terrainfu import front, ground, mask, teams
+  from terrainfu import front, ground, mask, teams, town
 except ImportError:
-  front = ground = mask = teams = None
+  front = ground = mask = teams = town = None
 
 try:
   import skimage  # noqa: F401
@@ -1548,6 +1548,34 @@ class SeasonTest(unittest.TestCase):
 
 
 @unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")
+class TownTest(unittest.TestCase):
+
+  @unittest.skipUnless(ground, "Pillow, numpy and scipy are needed")
+  def test_a_town_keeps_its_blocks_across_its_streets_and_no_village(self):
+    city = np.zeros((200, 200), bool)
+    city[20:60, 20:50] = city[20:60, 55:90] = True  # two blocks of a town, a street of 25 apart
+    city[150:170, 150:170] = True  # a village, far off
+    kept = town.town(city, (1000, 1000), [(-350, 300)])
+    self.assertTrue(np.array_equal(kept[:100], city[:100]))
+    self.assertFalse(kept[100:].any())
+    with self.assertRaises(town.TownError):
+      town.town(city, (1000, 1000), [(0, 0)])
+
+  @unittest.skipUnless(ground, "Pillow, numpy and scipy are needed")
+  def test_gardens_are_painted_within_their_mask_and_the_rest_of_the_city_is_paved(self):
+    preset = ground.PRESETS["farmland"]
+    terrain = np.zeros((64, 64, 3), np.float32)
+    city = np.zeros((64, 64))
+    city[8:24, 8:24] = city[40:56, 40:56] = 1.0
+    yards = np.where(np.indices((64, 64))[0] < 32, city, 0.0)
+    paint = lambda garden_city: ground.ground(np.zeros((16, 16)), terrain, (640, 640), (0, 100), 64, preset, 7,
+                                              city=city, garden_city=garden_city)[0]
+    paved, both, one = paint(None), paint(city), paint(yards)
+    self.assertFalse(np.allclose(paved[10:22, 10:22], both[10:22, 10:22]))
+    self.assertTrue(np.allclose(one[10:22, 10:22], both[10:22, 10:22]), "gardens in the town")
+    self.assertTrue(np.allclose(one[42:54, 42:54], paved[42:54, 42:54]), "and the village as it was")
+
+
 class MaskTest(unittest.TestCase):
   def test_fields_are_what_roads_woods_and_rivers_leave(self):
     terrain = np.zeros((64, 64, 3))
