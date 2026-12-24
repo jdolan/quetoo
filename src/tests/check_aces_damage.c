@@ -152,6 +152,37 @@ START_TEST(check_Aces_Balloon) {
 } END_TEST
 
 /**
+ * @brief The structure of the airframe that a round strains is the one that it strikes: the tail behind the forward
+ * edge of the tail's own parts, the wing on the side that it meets, and either wing at the fuselage's centre, as
+ * the other says. It was once the one where the round entered the cube that the entity is, so that every round
+ * from astern strained the tail, and one from below strained whichever the cube's face it met.
+ */
+START_TEST(check_Aces_AirframeStructure) {
+
+  Test_ForEachAeroplane(i) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float tail = -FLT_MAX;
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      if (a->hitZones[j] == PM_ZONE_ELEVATOR || a->hitZones[j] == PM_ZONE_RUDDER) {
+        tail = fmaxf(tail, a->hitBoxes[j].maxs.x);
+      }
+    }
+    ck_assert_msg(tail > -FLT_MAX, "%s has no tail", a->name);
+
+    ck_assert_int_eq(2, Pm_AirframeStructure(a, MakeVec3(tail - .1f, 0.f, 0.f), false));
+    ck_assert_int_eq(2, Pm_AirframeStructure(a, MakeVec3(tail - .1f, 3.f, 1.f), true));
+
+    ck_assert_int_eq(0, Pm_AirframeStructure(a, MakeVec3(tail + .5f, 3.f, 1.f), false));
+    ck_assert_int_eq(1, Pm_AirframeStructure(a, MakeVec3(tail + .5f, -3.f, 1.f), true));
+
+    ck_assert_int_eq(0, Pm_AirframeStructure(a, MakeVec3(tail + .5f, 0.f, 0.f), false));
+    ck_assert_int_eq(1, Pm_AirframeStructure(a, MakeVec3(tail + .5f, 0.f, 0.f), true));
+  }
+} END_TEST
+
+/**
  * @brief Two pilots shoot a balloon: the one who did it the most damage is credited with it, whoever lit
  * it, and the damage is all still there when it has. Bullets burn it in 25 hits, and not before.
  */
@@ -1225,6 +1256,7 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Slump);
   tcase_add_test(tcase, check_Aces_Balloon);
   tcase_add_test(tcase, check_Aces_BalloonDamage);
+  tcase_add_test(tcase, check_Aces_AirframeStructure);
   tcase_add_test(tcase, check_Aces_BalloonHaul);
   tcase_add_test(tcase, check_Aces_WreckFlies);
   tcase_add_test(tcase, check_Aces_LostSurfaces);

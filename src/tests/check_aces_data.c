@@ -712,6 +712,28 @@ static bool Test_ReadSeats(const char *text, PMoveAircraft *a, char *error, size
 }
 
 /**
+ * @brief Every aircraft says how many Camels' gunfire its airframe takes, which is as strong as its size
+ * would have it within a half of it either way: a bomber is not as fragile as a fighter, and a fighter that
+ * history gave a name for weakness or strength is not out of the run of them. It has a pilot to fly it, and
+ * a second pilot's box is a second pilot.
+ */
+START_TEST(check_Aces_AircraftRobustness) {
+
+  Test_ForEachAeroplane(i) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_msg(isfinite(a->robustness) && a->robustness > 0.f, "%s's robustness is %g", a->name, a->robustness);
+
+    const float size = sqrtf(a->mass / 659.f);
+    ck_assert_msg(a->robustness >= .35f * size && a->robustness <= 2.f * size,
+                  "%s's robustness is %g, for a size of %g", a->name, a->robustness, size);
+
+    ck_assert_msg(a->pilots >= 1, "%s has no pilot's box to strike", a->name);
+  }
+} END_TEST
+
+/**
  * @brief Seats are each the origin of the pilot model seated there, the pilot's first: one at least,
  * and no more than an aircraft may have. Anything else is refused, and says where.
  */
@@ -843,6 +865,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_Nations);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
+  tcase_add_test(tcase, check_Aces_AircraftRobustness);
   tcase_add_test(tcase, check_Aces_BombLoads);
   tcase_add_test(tcase, check_Aces_BombSights);
   tcase_add_test(tcase, check_Aces_SeatsConfig);

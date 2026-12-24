@@ -581,6 +581,14 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
 bool Pm_HitBoxGone(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t broken);
 
 /**
+ * @brief The structure of the airframe that a round strikes at the point, in the aircraft's own space: aft of the
+ * forward edge of its tail's own parts, the tail; otherwise the wings on the side that it is on, and the fuselage's
+ * centre, which is on neither, the side that `other` says.
+ * @return 0 for the left wing, 1 for the right and 2 for the tail, as `GameAircraftState::strain` has them.
+ */
+int32_t Pm_AirframeStructure(const PMoveAircraft *a, const Vec3 point, bool other);
+
+/**
  * @return What a collision at the closing speed costs an aircraft that it meets in the part, met by
  * the other's part, as `PMoveCollisionLoss`. A touch costs nothing. Two hard parts that crush, or any
  * two that meet more nearly head on than across, are destroyed: the pilot is killed, the engine
