@@ -324,6 +324,12 @@ typedef struct {
   bool fire;
 
   /**
+   * @brief The furthest, in radians, that it banks to fly its direction, low over the ground, or 0 for as
+   * far as it takes.
+   */
+  float bankLimit;
+
+  /**
    * @brief The leader of the flight the bot is a wingman in, or NULL.
    */
   const GameClient *leader;

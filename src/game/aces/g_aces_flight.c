@@ -187,6 +187,21 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 #define PM_FLY_STALL_MARGIN .85f
 
 /**
+ * @brief The multiple of its stalling speed that the stick keeps an aircraft's stall below its airspeed by in
+ * a turn that it holds to a bank, and that Pm_BankLimit keeps a turn to.
+ */
+#define PM_BANK_STALL 1.15f
+
+/**
+ * @brief The share of its stalling angle that the stick's pull is eased by, near the ground, with the ailerons
+ * fully over against the bank; the multiple of its stalling speed below which it is; and the bank, in degrees,
+ * beyond which.
+ */
+#define PM_FLY_ROLL_EASE .25f
+#define PM_FLY_ROLL_SLOW 1.5f
+#define PM_FLY_ROLL_BANK 20.f
+
+/**
  * @brief On the ground, Pm_FlyTowardInWind's rudder, as a share of its travel, for each radian that the
  * nose points off the direction, which holds the propeller's swing, and against each radian per
  * second that it swings, which catches a swing before it grows; and its elevator, as a share of its
@@ -260,7 +275,8 @@ void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, f
 /**
  * @see g_aces_flight.h
  */
-void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
+void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, float maxBank,
+                        PMoveControls *controls) {
 
   Vec3 forward, right, up;
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
@@ -322,6 +338,13 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
     rollError = Radians(side * PM_FLY_HARD_BANK - roll);
   }
 
+  // held to a bank, it banks no further, whatever the direction
+  const float banked = Radians(roll) + rollError;
+  const bool held = maxBank > 0.f && fabsf(banked) > maxBank;
+  if (held) {
+    rollError = copysignf(maxBank, banked) - Radians(roll);
+  }
+
   // an aircraft that turns by inertia is aimed with its rates as well as its errors, as a pilot leads
   // it, so that it comes onto the direction rather than swinging through it and back
   const float quick = Clampf01((a->rollRate - PM_FLY_QUICK_FROM) / PM_FLY_QUICK_RANGE);
@@ -337,11 +360,46 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 
   const float pitchError = dx < 0.f ? error : atan2f(dz, dx);
   const float aligned = cosf(Clampf(rollError, -(float) M_PI_2, (float) M_PI_2));
-  controls->elevator = Clampf(pitchError * PM_FLY_PULL * aligned, -.6f, ceiling);
+  float elevator = pitchError * PM_FLY_PULL * aligned;
+
+  // held to its bank, it pulls as its turn takes, to lift its weight across its bank, and against how far
+  // its flight path is off as steep as the direction, rather than round after the direction, which would
+  // climb it into a stall. It pulls its wing no further than flies it level a margin above its stall, and
+  // less while its wings have yet to come round: at the stall's edge it wound into a spiral that its
+  // ailerons could not lift it out of
+  if (held) {
+    const Vec3 air = Vec3_Subtract(s->velocity, wind);
+    const float path = asinf(Clampf(air.z / Maxf(speed, 1.f), -1.f, 1.f));
+    const float lift = a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE * Maxf(cosf(Radians(roll)), .2f));
+    const float slow = PM_BANK_STALL * a->stallSpeed;
+    const float most = a->mass * PM_GRAVITY /
+      (.5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * slow * slow * a->wingArea * PM_LIFT_SLOPE);
+    elevator = (lift - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f) +
+      (asinf(Clampf(dir.z, -1.f, 1.f)) - path) * PM_FLY_PULL;
+    elevator = Minf(elevator, (most - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f)) * aligned;
+  }
+  controls->elevator = Clampf(elevator, -.6f, ceiling);
+
+  // near the ground and slow, the further it holds its ailerons over against its bank, the less it pulls:
+  // rolling against a wake or a gust at the stall's edge, it dropped the wing that it lifted, and wound into
+  // a spiral
+  if (maxBank > 0.f && speed < PM_FLY_ROLL_SLOW * a->stallSpeed && fabsf(roll) > PM_FLY_ROLL_BANK &&
+      controls->aileron * roll < 0.f) {
+    const float margin = PM_FLY_STALL_MARGIN - PM_FLY_ROLL_EASE * fabsf(controls->aileron);
+    controls->elevator = Minf(controls->elevator,
+                              Maxf(0.f, (margin * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f)));
+  }
 
   // and it coordinates the turn with the rudder, which holds the nose to the roll against the yaw
   // that the ailerons make
   controls->rudder = Clampf(PM_FLY_COORDINATE * Radians(a->rollRate) * controls->aileron, -.7f, .7f);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
+  Pm_FlyTowardInBank(a, s, direction, wind, 0.f, controls);
 }
 
 /**
@@ -640,6 +698,36 @@ void Pm_FlightClimb(const PMoveAircraft *const *aircraft, const float *condition
       *rate = r;
     }
   }
+}
+
+/**
+ * @brief Pm_BankLimit's share of an aircraft's spare power that a turn may take, the rest to climb by; and
+ * the least bank, in radians, that it gives, which any aircraft needs to turn at all.
+ */
+#define PM_BANK_SPARE .5f
+#define PM_BANK_LEAST .35f
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_BankLimit(const PMoveAircraft *a, float altitude, float airspeed, float condition) {
+
+  const float climbSpeed = Pm_ClimbSpeed(a, altitude);
+  const float rate = Maxf(0.f, Pm_ClimbRate(a, altitude, climbSpeed, 1.f, condition));
+
+  // the drag that its wing's lift makes, level, which grows with the square of the lift, and the force
+  // that its spare power would spend on more of it
+  const float weight = a->mass * PM_GRAVITY;
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(altitude) * airspeed * airspeed;
+  const float drag = a->dragInduced * weight * weight / Maxf(pressure * a->wingArea, 1.f);
+  const float spare = PM_BANK_SPARE * rate * weight / Maxf(airspeed, 1.f);
+
+  // the lift that it may make, as a multiple of its weight: what that spare power holds, and no more
+  // than its wing gives short of the stall, whose speed grows with the root of the lift
+  const float margin = airspeed / (PM_BANK_STALL * a->stallSpeed);
+  const float load = Maxf(1.f, Minf(sqrtf(1.f + spare / Maxf(drag, 1.f)), margin * margin));
+
+  return Maxf(PM_BANK_LEAST, acosf(1.f / load));
 }
 
 /**

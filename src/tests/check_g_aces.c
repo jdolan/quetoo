@@ -5504,6 +5504,68 @@ START_TEST(bot_goes_home_low_on_fuel)
 END_TEST
 
 /**
+ * @brief A damaged bot turns for home however low over the ground it is, while it climbs away from it.
+ */
+START_TEST(bot_turns_home_when_low)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 60.f));
+    gi.Trace = Test_TraceGround;
+    p->flying = p->departed = true;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+    gameAircraft[0].engine = .42f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+    ck_assert_float_gt(p->direction.z, 0.f);
+  }
+END_TEST
+
+/**
+ * @brief A bot low over the ground holds its bank to what its aircraft turns at without sinking, a heavy
+ * bomber gently; high above it, it banks as it likes.
+ */
+START_TEST(bot_banks_gently_near_the_ground)
+  {
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameAi ai;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+
+    for (int32_t i = 0; i < 2; i++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(0.f, 0.f, i ? 1000.f : 60.f));
+      gi.Trace = Test_TraceGround;
+      clients[0].ai = &ai;
+      clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+      clients[0].ps.pmState.velocity = MakeVec3(-30.f, 0.f, 0.f);
+      p->departed = true;
+
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+      if (i) {
+        ck_assert_float_eq(p->bankLimit, 0.f);
+      } else {
+        ck_assert_float_gt(p->bankLimit, 0.f);
+        ck_assert_float_lt(p->bankLimit, Radians(45.f));
+      }
+    }
+  }
+END_TEST
+
+/**
  * @brief A bot on its way home comes down below the deck as it nears its field, so as to turn onto its final,
  * rather than circle there too high to land.
  */
@@ -7515,6 +7577,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_goes_home_low_on_fuel);
   tcase_add_test(tcase, bot_gives_up_a_stranded_aircraft);
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
+  tcase_add_test(tcase, bot_turns_home_when_low);
+  tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);

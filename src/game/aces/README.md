@@ -83,7 +83,9 @@ only for an enemy that comes near either of them, and answering no alarms meanwh
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out. One
-that is low over rising ground turns away from a hill that its aircraft can not climb over.
+that is low over rising ground turns away from a hill that its aircraft can not climb over. Near the
+ground it banks no more steeply than its aircraft turns without sinking, so that a heavy bomber turns
+gently.
 A bot whose pilot is wounded, or whose aircraft is damaged, goes home to land at its field, as does one
 that has little more fuel than its way there takes. One that is down with no fuel, or with its engine
 dead, gives its aircraft up after half a minute with no enemy near, as a pilot may, and takes its next.
