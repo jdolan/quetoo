@@ -437,7 +437,7 @@ START_TEST(check_Aces_AircraftKept) {
  */
 START_TEST(check_Aces_FuelFitsStat) {
 
-  Test_ForEachAeroplane(i) {
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
