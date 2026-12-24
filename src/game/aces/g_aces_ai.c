@@ -244,6 +244,12 @@ typedef struct {
   float climbThrottle, cruiseThrottle, flightThrottle;
 
   /**
+   * @brief How far, in metres, below the height at which its gas holds it an airship's helmsman holds it, and the
+   * share of its top speed that he cruises at.
+   */
+  float airshipBelow, airshipSpeed;
+
+  /**
    * @brief How many degrees a bot on patrol turns from its track at once, so that it turns gently, and
    * never climbs into a stall through a steep turn; and one that fights below the deck, which climbs as
    * it turns, rather than losing height in a steep one.
@@ -613,6 +619,8 @@ static const GameAiDoctrine doctrine = {
   .climbThrottle = 1.f,
   .cruiseThrottle = .85f,
   .flightThrottle = .85f,
+  .airshipBelow = 50.f,
+  .airshipSpeed = .9f,
   .patrolTurn = 10.f,
   .climbingTurn = 15.f,
   .coldDescent = 2.f,
@@ -4360,6 +4368,24 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     }
 
     p->nextDecision = gameLevel.time + doctrine.decisionMillis;
+  }
+
+  // an airship is steered by its helmsman: toward the place that its flight is bound for, over the ground, at the
+  // height where its gas holds it, and at its cruising speed; it has no stick, no guns of its own to point,
+  // and nothing to avoid or to dive from
+  if (a->airship) {
+    PMoveControls controls;
+
+    const float mass = cl->ps.stats[STAT_MASS] * PM_AIRSHIP_MASS_UNIT;
+    const float gas = G_AirshipGas(&s->hull);
+    const float height = Pm_AirshipHeight(a, mass, gas) - doctrine.airshipBelow;
+
+    Pm_AirshipCourse(a, &cl->ps.pmState, mass, gas, p->direction, G_WindAt(cl->entity->s.origin), height,
+                     doctrine.airshipSpeed * a->maxSpeed, &controls);
+    Pm_EncodeControls(&controls, cmd);
+
+    G_SetSwitches(cl, true, false);
+    return;
   }
 
   const float middle = .5f * (a->temperatureMin + a->temperatureMax);

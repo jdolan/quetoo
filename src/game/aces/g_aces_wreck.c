@@ -37,6 +37,14 @@
 #define G_WRECK_SPIN 150.f
 #define G_WRECK_TURN 12.f
 #define G_WRECK_PITCH 60.f
+
+/**
+ * @brief How an airship's wreck falls: at no more than this speed, in metres a second, through the air; with its nose this
+ * far up, in degrees, its stern low; and turning this slowly, in degrees a second.
+ */
+#define G_WRECK_AIRSHIP_DESCENT 30.f
+#define G_WRECK_AIRSHIP_PITCH 15.f
+#define G_WRECK_AIRSHIP_SPIN 3.f
 #define G_WRECK_BANK 30.f
 #define G_WRECK_BURN_MILLIS 30000
 
@@ -329,7 +337,7 @@ static void G_Wreck_Crash(GameEntity *ent, const Vec3 velocity) {
  * @brief The wreck falls, spinning, its nose dropping, as fast as gravity and its drag allow, until
  * the lowest of it strikes something.
  */
-static void G_Wreck_Fall(GameEntity *ent) {
+static void G_Wreck_Falling(GameEntity *ent, float descent, float pitch, float bank) {
 
   const float dt = QUETOO_TICK_SECONDS;
 
@@ -340,12 +348,10 @@ static void G_Wreck_Fall(GameEntity *ent) {
   Vec3 velocity = Vec3_Subtract(ent->velocity, wind);
   velocity.z -= PM_GRAVITY * dt;
 
-  const float drag = PM_GRAVITY * Vec3_Length(velocity) / (G_WRECK_DESCENT * G_WRECK_DESCENT);
+  const float drag = PM_GRAVITY * Vec3_Length(velocity) / (descent * descent);
   velocity = Vec3_Add(Vec3_Scale(velocity, Maxf(0.f, 1.f - drag * dt)), wind);
 
-  const float down = G_Wreck_AngleTo(0.f, Vec3_Euler(Vec3_Down()).x);
-  const float pitch = down * G_WRECK_PITCH / 90.f;
-  const float bank = copysignf(G_WRECK_BANK, ent->avelocity.y);
+  bank = copysignf(bank, ent->avelocity.y);
 
   ent->s.angles.x += G_Wreck_AngleTo(ent->s.angles.x, pitch) * Minf(1.f, dt);
   ent->s.angles.y = ClampEuler(ent->s.angles.y + ent->avelocity.y * dt);
@@ -361,11 +367,34 @@ static void G_Wreck_Fall(GameEntity *ent) {
 }
 
 /**
+ * @brief The wreck falls, spinning, its nose dropping.
+ */
+static void G_Wreck_Fall(GameEntity *ent) {
+  const float down = G_Wreck_AngleTo(0.f, Vec3_Euler(Vec3_Down()).x);
+  G_Wreck_Falling(ent, G_WRECK_DESCENT, down * G_WRECK_PITCH / 90.f, G_WRECK_BANK);
+}
+
+/**
+ * @brief A dead airship's hull comes down slowly, as a great, burning, ragged thing, with no spin to speak of, its stern
+ * heavier than its nose, and so low, and its nose tilted up, as the airships that burnt fell.
+ */
+static void G_Wreck_Sink(GameEntity *ent) {
+  G_Wreck_Falling(ent, G_WRECK_AIRSHIP_DESCENT, -G_WRECK_AIRSHIP_PITCH, 0.f);
+}
+
+/**
  * @brief Readies a wreck that the flight model can not fly to fall, spinning in: its bounds reach down
  * to the lowest of what is left of it, at the attitude it begins to fall at, or the one its nose falls
  * to, whichever reaches lower.
  */
 static void G_Wreck_BeginFall(GameEntity *ent, const PMoveAircraft *a) {
+
+  if (a->airship) {
+    ent->avelocity.y = copysignf(G_WRECK_AIRSHIP_SPIN, ent->avelocity.y);
+    ent->bounds.mins.z = -G_Wreck_Depth(a, MakeVec3(-G_WRECK_AIRSHIP_PITCH, 0.f, 0.f));
+    ent->Think = G_Wreck_Sink;
+    return;
+  }
 
   const float down = G_Wreck_AngleTo(0.f, Vec3_Euler(Vec3_Down()).x) * G_WRECK_PITCH / 90.f;
 
