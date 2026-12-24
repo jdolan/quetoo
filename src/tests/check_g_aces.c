@@ -3655,6 +3655,74 @@ START_TEST(aaa_sees_by_the_light)
 END_TEST
 
 /**
+ * @brief Runs a searchlight for the seconds, as the aircraft flies by.
+ * @return The share of the time that its beam was on the aircraft.
+ */
+static float Test_Searchlight(GameClient *cl, float seconds) {
+
+  int32_t lit = 0, ticks = (int32_t) (seconds * 20.f);
+
+  for (int32_t i = 0; i < ticks; i++) {
+    gameLevel.time += 50;
+    cl->entity->s.origin = Vec3_Fmaf(cl->entity->s.origin, .05f, cl->ps.pmState.velocity);
+    pieceEntity.Think(&pieceEntity);
+    lit += G_SearchlightLit(cl);
+  }
+
+  return lit / (float) ticks;
+}
+
+/**
+ * @brief By night a searchlight finds an enemy aircraft that its crew hear, and holds it as it flies by, so that a gun
+ * sees it as by day; it lights none of its own team's, and by day it is out.
+ */
+START_TEST(searchlight_finds_and_holds)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+    gi.EntityValue = Entity_Value;
+    gi.Trace = Test_OpenTrace;
+    gi.LinkEntity = Test_LinkEntity;
+    gi.Warn = Test_Warn;
+
+    List *defs = Entity_LoadAll("{ \"classname\" \"misc_searchlight_team1\" }");
+    const Entity *def = defs->head->element;
+
+    const Vec3 start = MakeVec3(1500.f, -2500.f, 2000.f), velocity = MakeVec3(0.f, 45.f, 0.f);
+
+    for (int32_t own = 0; own <= 1; own++) {
+      for (int32_t day = 0; day <= 1; day++) {
+        G_ClearSearchlights();
+
+        memset(&pieceEntity, 0, sizeof(pieceEntity));
+        pieceEntity.inUse = true;
+        pieceEntity.def = def;
+        G_misc_searchlight(&pieceEntity, &gameTeamList[TEAM_RED]);
+
+        GameClient *cl = Test_Flier(1, &gameTeamList[own ? TEAM_RED : TEAM_BLUE], start, velocity);
+        gameAircraft[cl->ps.client].litTime = 0;
+        light = day ? 1.f : 0.f;
+
+        const float found = Test_Searchlight(cl, 45.f), held = Test_Searchlight(cl, 30.f);
+
+        if (own || day) {
+          ck_assert_float_eq(found + held, 0.f);
+        } else {
+          ck_assert_float_gt(found, 0.f);
+          ck_assert_float_gt(held, .9f);
+        }
+
+        ck_assert_int_eq(pieceEntity.s.trail, day ? TRAIL_NONE : TRAIL_SEARCHLIGHT);
+      }
+    }
+
+    G_ClearSearchlights();
+    Entity_Free(defs->head->element);
+    release(defs);
+  }
+END_TEST
+
+/**
  * @brief A gun's fire damages an aircraft of its own team's as g_friendlyFire allows, and every other
  * aircraft, and every aircraft in a game without teams, wholly.
  */
@@ -6682,6 +6750,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
   tcase_add_test(tcase, aaa_holds_fire_near_its_own);
   tcase_add_test(tcase, aaa_sees_by_the_light);
+  tcase_add_test(tcase, searchlight_finds_and_holds);
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, burst_errs_whichever_way_it_points);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);

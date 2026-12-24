@@ -218,6 +218,11 @@ typedef enum {
 #define AIRCRAFT_BURNING termination.z
 
 /**
+ * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
+ */
+#define G_AIRSHIP_SECTIONS 8
+
+/**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
  * which the client game scales its model.
  */
@@ -788,6 +793,7 @@ typedef enum {
   TRAIL_QUAKE_GRENADE,
   TRAIL_LASER,
   TRAIL_QUAKE2_HYPERBLASTER,
+  TRAIL_SEARCHLIGHT, // a searchlight, alight: its beam points as its entity does
 } GameEntityTrail;
 
 /**

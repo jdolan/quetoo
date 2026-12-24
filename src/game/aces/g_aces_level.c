@@ -671,6 +671,8 @@ void G_LevelWillSpawn_Aces(void) {
   // and its wakes, which the air no longer holds
   G_ClearWakes();
 
+  G_ClearSearchlights();
+
   memset(&gameScenario, 0, sizeof(gameScenario));
 
   // the bots' state names the last level's guns, sites and teammates: they begin this one anew
@@ -699,6 +701,7 @@ static const struct {
   void (*Spawn)(GameEntity *ent, const GameTeam *team);
 } teamClasses[] = {
   { "misc_balloon", G_misc_balloon },
+  { "misc_searchlight", G_misc_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },
   { "func_machine_gun_nest", G_func_machine_gun_nest },

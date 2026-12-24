@@ -755,6 +755,22 @@ one of their own team's aircraft is in the line of fire, and their bullets damag
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
 `targetname`, `START_OFF` and `model`. It has no model of its own yet: the field gun's stands in for it.
 
+## Searchlights
+
+A level's searchlights, `misc_searchlight_team1` for the Entente and `misc_searchlight_team2` for the Central
+Powers, or `misc_searchlight` for neither, light the enemy's aircraft by night. By day they are out. An aircraft
+in a beam is seen as by day, by the crews of the guns and the nests and by the bots, for as long as the beam is on
+it.
+
+A searchlight's crew hear an aircraft within 7 km, by their sound locator, which tells them only about where it
+is: they search up to 9 degrees about it, closing on it every 14 s, until their beam, 2.4 degrees across, falls on
+it. Then they follow it, at 14 degrees a second, twice as fast as they search, until it slips out by turning hard
+close by, or goes into a cloud, and 2.5 s after they last saw it they search again. Four at most hold one
+aircraft, and the rest search on. Those that hear nothing sweep the sky before them.
+
+Its keys are its `angle`, the bearing about which it sweeps, and its `range`, how far it shows an aircraft, in
+metres, 4,500 by default. It cannot be destroyed yet, nor has it a model of its own. A level has 64 at most.
+
 ## Kite balloons
 
 A level's kite balloons, `misc_balloon_team1` for the Entente, `misc_balloon_team2` for the Central

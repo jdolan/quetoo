@@ -295,7 +295,7 @@ static bool *Cg_ScenarioChoice(CGameScenario *scenario, const Entity *entity, CG
     return &scenario->artillery;
   }
 
-  if (!strncmp(classname, "func_flak_team", 14)) {
+  if (!strncmp(classname, "func_flak_team", 14) || !strncmp(classname, "misc_searchlight_team", 21)) {
     return &scenario->flak;
   }
 

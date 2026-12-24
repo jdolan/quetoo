@@ -317,6 +317,17 @@ const RenderModel *Cg_BalloonModel(void);
 bool Cg_AddBalloon(ClientEntity *ent);
 
 /**
+ * @return How bright the fabric of an airship's hull is, from 1, whole, down as its sections burn and char.
+ */
+float Cg_AirshipChar(const ClientEntity *ent);
+
+/**
+ * @brief The burning of an airship's hull, or of its wreck, along each section of it that is alight: flames that wrap
+ * its sides and stand off its back, black smoke, and the light of it.
+ */
+void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
  * @brief A balloon striking the ground, burning: a bomb's burst and its crater, and more: fireballs
  * of burning hydrogen, a column of black smoke that rises high, and flames that it leaves lying about.
  */
@@ -805,6 +816,16 @@ void Cg_ClearEngines(void);
  * engine's loops.
  */
 void Cg_LoadEngineSound(int32_t i);
+
+/**
+ * @brief Loads the picture of a searchlight's beam.
+ */
+void Cg_LoadSearchlights(void);
+
+/**
+ * @brief Draws a searchlight's beam, as its entity points, and lights the aircraft that it falls on.
+ */
+void Cg_AddSearchlight(const ClientEntity *ent);
 
 /**
  * @brief A wake that blows the grass, as it lies now, carried aft and downwind, from `start`, its older end, to

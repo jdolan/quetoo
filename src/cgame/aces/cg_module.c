@@ -865,6 +865,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_ClearWakes();
   Cg_ClearDebris();
   Cg_LoadDebris();
+  Cg_LoadSearchlights();
   Cg_ClearEntities();
   Cg_ClearControls();
 
