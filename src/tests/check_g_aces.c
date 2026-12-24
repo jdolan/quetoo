@@ -4682,6 +4682,145 @@ START_TEST(crash_wreck_sinks)
 END_TEST
 
 /**
+ * @brief A roof, 40 m up, under everything astern of x = -30, over the ground at z = 0: a trace stops where
+ * it meets either, and starts solid beneath them.
+ */
+#define TEST_ROOF 40.f
+
+static float Test_RoofAt(const Vec3 p) {
+  return p.x < -30.f ? TEST_ROOF : 0.f;
+}
+
+static CollisionTrace Test_TraceRoof(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  // a box is felt at the foot of its two ends and its middle, as a hull of its length lies on a roof
+  const Vec3 feet[] = {
+    MakeVec3(bounds.mins.x, 0.f, bounds.mins.z),
+    MakeVec3(.5f * (bounds.mins.x + bounds.maxs.x), 0.f, bounds.mins.z),
+    MakeVec3(bounds.maxs.x, 0.f, bounds.mins.z)
+  };
+
+  for (size_t j = 0; j < lengthof(feet); j++) {
+
+    if (start.z + feet[j].z < Test_RoofAt(Vec3_Add(start, feet[j]))) {
+      tr.startSolid = true;
+      tr.fraction = 0.f;
+      tr.end = start;
+      return tr;
+    }
+
+    for (int32_t i = 1; i <= 64; i++) {
+      const float t = i / 64.f;
+      const Vec3 p = Vec3_Add(Vec3_Mix(start, end, t), feet[j]);
+      if (p.z < Test_RoofAt(p) && (i - 1) / 64.f < tr.fraction) {
+        tr.fraction = (i - 1) / 64.f;
+        tr.end = Vec3_Mix(start, end, tr.fraction);
+        tr.plane.normal = Vec3_Up();
+        break;
+      }
+    }
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A dead airship's hull comes down onto what its keel meets first, and lies on that, as the whole of
+ * a hull of two hundred metres does: with its stern low, on a roof that is under its stern alone, and not
+ * through it, onto the ground under its middle.
+ */
+START_TEST(airship_wreck_lies_on_a_roof_under_its_stern)
+  {
+    const int32_t zeppelin = Pm_AircraftIndex("zeppelin-l30");
+    ck_assert_int_ge(zeppelin, 0);
+    const PMoveAircraft *a = Pm_Aircraft(zeppelin);
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+    Test_Flood(-FLT_MAX);
+    gi.Trace = Test_TraceRoof;
+    gi.PointContents = Test_PointContents;
+    gi.BoxContents = Test_BoxContents;
+    gi.LinkEntity = Test_LinkEntity;
+    gi.WriteByte = Test_WriteByte;
+    gi.WriteShort = Test_WriteShort;
+    gi.WritePosition = Test_WritePosition;
+    gi.WriteDir = Test_WriteDir;
+    gi.Multicast = Test_Multicast;
+    gamePrevious.ClientDidMove = Test_NoClientDidMove;
+
+    // its gas is out, as a hull that has broken has lost it: it comes down, and does not float on
+    *s = (GameAircraftState) { .index = zeppelin, .engine = 1.f, .airframe = 1.f, .hull = { .leaked = 1.f } };
+
+    cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+    cl->inventory[AMMO_FUEL] = 1000;
+
+    GameEntity *ent = cl->entity;
+    ent->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+    ent->s.angles = Vec3_Zero();
+    ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius));
+    ent->dead = true;
+    G_WriteAircraftStats(cl);
+
+    memset(&testCrash, 0, sizeof(testCrash));
+    G_ClientLeaveBody_Aces(cl, MOD_FALLING, Vec3_Zero());
+
+    GameEntity *wreck = cl->corpse;
+    ck_assert_ptr_nonnull(wreck);
+
+    // its pilot is in a SPAD before the hull is down, and the hull is the airship that it was
+    const int32_t spad = Pm_AircraftIndex("spad-s7");
+    ck_assert_int_ge(spad, 0);
+
+    for (int32_t j = 0; j < 10 * QUETOO_TICK_RATE; j++) {
+      gameLevel.time += QUETOO_TICK_MILLIS;
+      Test_RunThinks();
+    }
+
+    ck_assert_float_gt(wreck->s.origin.z, 100.f);
+    s->index = spad;
+
+    // and on to rest
+    for (int32_t j = 0; j < 120 * QUETOO_TICK_RATE; j++) {
+      gameLevel.time += QUETOO_TICK_MILLIS;
+      Test_RunThinks();
+    }
+
+    // the lowest of its keel, at the stern and at the nose, as it lies
+    Vec3 forward, right, up;
+    Vec3_Vectors(wreck->s.angles, &forward, &right, &up);
+
+    float lowest = FLT_MAX, ground = 0.f;
+    for (int32_t i = 0; i < a->numHitBoxes; i++) {
+      if (a->hitZones[i] != PM_ZONE_GAS) {
+        continue;
+      }
+      for (int32_t k = 0; k <= 8; k++) {
+        const float x = Mixf(a->hitBoxes[i].mins.x, a->hitBoxes[i].maxs.x, k / 8.f);
+        const Vec3 p = MakeVec3(x, 0.f, a->hitBoxes[i].mins.z);
+        const Vec3 at = Vec3_Add(Vec3_Add(Vec3_Fmaf(wreck->s.origin, p.x, forward), Vec3_Scale(up, p.z)), Vec3_Scale(right, -p.y));
+        const float margin = at.z - Test_RoofAt(at);
+        if (margin < lowest) {
+          lowest = margin;
+          ground = Test_RoofAt(at);
+        }
+      }
+    }
+
+    Test_Report("zeppelin-l30: its wreck lies with its middle %.1f m up, its lowest point %.2f m above the %.0f m under it, "
+                "pitched %.1f degrees\n", wreck->s.origin.z, lowest, ground, wreck->s.angles.x);
+
+    // none of it is in the roof, and its stern, which is lowest, lies on it: not 40 m up in the air, nor through
+    ck_assert_float_gt(lowest, -2.f);
+    ck_assert_float_lt(lowest, 3.f);
+    ck_assert_float_gt(wreck->s.origin.z, 20.f);
+  }
+END_TEST
+
+/**
  * @brief The entity of the level's only balloon.
  */
 static GameEntity balloonEntity;
@@ -6824,6 +6963,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, artillery_obituary);
   tcase_add_test(tcase, crash_sent_at_impact);
   tcase_add_test(tcase, crash_wreck_settles);
+  tcase_add_test(tcase, airship_wreck_lies_on_a_roof_under_its_stern);
   tcase_add_test(tcase, crash_wreck_sinks);
   tcase_add_test(tcase, objective_score_and_limit);
   tcase_add_test(tcase, time_limit_winner);

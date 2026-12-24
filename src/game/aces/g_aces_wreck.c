@@ -39,6 +39,19 @@
 #define G_WRECK_PITCH 60.f
 
 /**
+ * @brief The aircraft that each wreck was, by the wreck's entity number, from the moment that it was left: its pilot
+ * flies another by the time it comes down, and a wreck of two minutes' fall is still what it was.
+ */
+static int16_t wreckAircraft[MAX_ENTITIES];
+
+/**
+ * @return The aircraft that a wreck was.
+ */
+static const PMoveAircraft *G_Wreck_Was(const GameEntity *ent) {
+  return Pm_Aircraft(wreckAircraft[ent->s.number]);
+}
+
+/**
  * @brief How an airship's wreck falls: at no more than this speed, in metres a second, through the air; with its nose this
  * far up, in degrees, its stern low; and turning this slowly, in degrees a second.
  */
@@ -147,6 +160,86 @@ static Box3 G_Wreck_Box(const GameEntity *ent) {
 }
 
 /**
+ * @brief How many stations along its length an airship's hull is felt for the ground at, and how many
+ * points at each: its keel and both its flanks.
+ */
+#define G_WRECK_STATIONS 9
+
+/**
+ * @return The airship that a wreck was, or NULL if it was an aeroplane, or has no pilot's body to say.
+ */
+static const PMoveAircraft *G_Wreck_Airship(const GameEntity *ent) {
+
+  const PMoveAircraft *a = G_Wreck_Was(ent);
+  return a->airship ? a : NULL;
+}
+
+/**
+ * @brief Traces a wreck's move, by delta, and returns where its origin ends, as a trace does: an
+ * aeroplane's by the narrow column from its lowest part, which lies on that; an airship's by its whole
+ * hull, a point at a time along its keel and its flanks, since a hull of nearly two hundred metres lies
+ * on a roof under its nose or its stern, and not on the ground under its middle.
+ */
+static CollisionTrace G_Wreck_Trace(const GameEntity *ent, const Vec3 delta, int32_t mask) {
+
+  const PMoveAircraft *a = G_Wreck_Airship(ent);
+  if (!a) {
+    return gi.Trace(ent->s.origin, Vec3_Add(ent->s.origin, delta), G_Wreck_Box(ent), ent, mask);
+  }
+
+  CollisionTrace sweep = { .fraction = 1.f, .end = Vec3_Add(ent->s.origin, delta) };
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->s.angles, &forward, &right, &up);
+
+  const Box3 probe = MakeBox3(MakeVec3(-.5f, -.5f, -.5f), MakeVec3(.5f, .5f, .5f));
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] != PM_ZONE_GAS) {
+      continue;
+    }
+
+    const Box3 hull = a->hitBoxes[i];
+    const Vec3 middle = Box3_Center(hull);
+    const Vec3 half = Vec3_Scale(Box3_Size(hull), .5f);
+
+    for (int32_t k = 0; k < G_WRECK_STATIONS; k++) {
+
+      const float t = (float) k / (G_WRECK_STATIONS - 1);
+
+      // the hull tapers to its ends
+      const float taper = Maxf(.3f, sqrtf(Maxf(0.f, 1.f - (2.f * t - 1.f) * (2.f * t - 1.f))));
+      const float x = Mixf(hull.mins.x, hull.maxs.x, t);
+
+      const Vec3 points[] = {
+        MakeVec3(x, middle.y, middle.z - half.z * taper),
+        MakeVec3(x, middle.y + half.y * taper, middle.z),
+        MakeVec3(x, middle.y - half.y * taper, middle.z)
+      };
+
+      for (size_t j = 0; j < lengthof(points); j++) {
+        const Vec3 p = points[j];
+
+        Vec3 at = Vec3_Fmaf(ent->s.origin, p.x, forward);
+        at = Vec3_Fmaf(at, -p.y, right);
+        at = Vec3_Fmaf(at, p.z, up);
+
+        const CollisionTrace tr = gi.Trace(at, Vec3_Add(at, delta), probe, ent, mask);
+        if (tr.startSolid || tr.fraction < sweep.fraction) {
+          sweep = tr;
+          sweep.end = Vec3_Fmaf(ent->s.origin, tr.fraction, delta);
+          if (tr.startSolid) {
+            return sweep;
+          }
+        }
+      }
+    }
+  }
+
+  return sweep;
+}
+
+/**
  * @brief The wreck lies where it came to rest, and burns.
  */
 static void G_Wreck_Rest(GameEntity *ent) {
@@ -165,8 +258,7 @@ static void G_Wreck_Rest(GameEntity *ent) {
  */
 static bool G_Wreck_Move(GameEntity *ent) {
 
-  const Vec3 end = Vec3_Fmaf(ent->s.origin, QUETOO_TICK_SECONDS, ent->velocity);
-  const CollisionTrace tr = gi.Trace(ent->s.origin, end, G_Wreck_Box(ent), ent, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
+  const CollisionTrace tr = G_Wreck_Trace(ent, Vec3_Scale(ent->velocity, QUETOO_TICK_SECONDS), CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
 
   const float moved = Vec3_Distance(ent->s.origin, tr.end);
 
@@ -211,18 +303,15 @@ static bool G_Wreck_InWater(const GameEntity *ent) {
 
   // a long nose strikes the water with the aircraft's middle well above it, and what strikes first is its
   // propeller's disc, whose lowest blade reaches below the hub by the disc's radius
-  const GameClient *owner = ent->owner ? ent->owner->client : NULL;
-  if (owner) {
-    const PMoveAircraft *a = Pm_Aircraft(gameAircraft[owner->ps.client].index);
+  const PMoveAircraft *a = G_Wreck_Was(ent);
 
-    Vec3 forward, right, up;
-    Vec3_Vectors(ent->s.angles, &forward, &right, &up);
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->s.angles, &forward, &right, &up);
 
-    for (int32_t i = 0; i < a->numPropellers; i++) {
-      const PMovePropeller *p = &a->propellers[i];
-      const float reach = G_Wreck_Below(p->hub, forward, right, up) + p->radius * sqrtf(Maxf(0.f, 1.f - forward.z * forward.z));
-      box.mins.z = Minf(box.mins.z, -reach);
-    }
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *p = &a->propellers[i];
+    const float reach = G_Wreck_Below(p->hub, forward, right, up) + p->radius * sqrtf(Maxf(0.f, 1.f - forward.z * forward.z));
+    box.mins.z = Minf(box.mins.z, -reach);
   }
 
   box = Box3_Translate(box, ent->s.origin);
@@ -259,13 +348,16 @@ static void G_Wreck_Settle(GameEntity *ent) {
 
   // it slides along what it meets, and is on the ground if any of that is level enough to lie on; one
   // whose nose dug a little deeper into the ground than the move met it rises onto the ground first
-  const Box3 box = G_Wreck_Box(ent);
-
-  if (gi.Trace(ent->s.origin, ent->s.origin, box, ent, CONTENTS_MASK_SOLID).startSolid) {
-    const Vec3 above = Vec3_Fmaf(ent->s.origin, 1.f, Vec3_Up());
-    const CollisionTrace rise = gi.Trace(above, ent->s.origin, box, ent, CONTENTS_MASK_SOLID);
-    if (!rise.startSolid) {
-      ent->s.origin = rise.end;
+  if (G_Wreck_Trace(ent, Vec3_Zero(), CONTENTS_MASK_SOLID).startSolid) {
+    if (G_Wreck_Airship(ent)) {
+      // a hull that sank into roofs is lifted off them, a little a tick
+      ent->s.origin = Vec3_Fmaf(ent->s.origin, 1.f, Vec3_Up());
+    } else {
+      const Vec3 above = Vec3_Fmaf(ent->s.origin, 1.f, Vec3_Up());
+      const CollisionTrace rise = gi.Trace(above, ent->s.origin, G_Wreck_Box(ent), ent, CONTENTS_MASK_SOLID);
+      if (!rise.startSolid) {
+        ent->s.origin = rise.end;
+      }
     }
   }
 
@@ -273,7 +365,7 @@ static void G_Wreck_Settle(GameEntity *ent) {
   float time = dt;
 
   for (int32_t i = 0; i < 3 && time > 0.f; i++) {
-    const CollisionTrace tr = gi.Trace(ent->s.origin, Vec3_Fmaf(ent->s.origin, time, velocity), box, ent, CONTENTS_MASK_SOLID);
+    const CollisionTrace tr = G_Wreck_Trace(ent, Vec3_Scale(velocity, time), CONTENTS_MASK_SOLID);
 
     if (tr.startSolid) {
       grounded = true;
@@ -604,6 +696,7 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   GameEntity *ent = cl->entity;
 
   GameEntity *wreck = G_AllocEntity("aircraft_wreck");
+  wreckAircraft[wreck->s.number] = (int16_t) gameAircraft[cl->ps.client].index;
 
   wreck->s.origin = ent->s.origin;
   wreck->s.angles = ent->s.angles;
