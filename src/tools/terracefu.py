@@ -26,7 +26,7 @@ import sys
 from mapfile import HULL, PLACES, Entity, brush_planes, brush_vertices, caulked, fmt, read_map, textured_face, \
   write_map
 import sceneryfu
-from toolcommon import Extent
+from toolcommon import Extent, normal_map, save_picture, tiling_noise
 
 TEXTURE = "aces/terraces"
 PIXELS = 4096  # the texture's width and height
@@ -599,7 +599,6 @@ def paint(path: str, seed: int = 1916):
   """Draws the terraces' texture at `path`, its normal map beside it as <name>_norm, and both again for winter, as
   <name>-winter."""
   import numpy as np
-  from PIL import Image
   from scipy import ndimage
   rng = random.Random(seed)
   noise_rng = np.random.default_rng(seed)
@@ -608,11 +607,7 @@ def paint(path: str, seed: int = 1916):
   height = np.zeros((PIXELS, PIXELS), np.float32)  # metres, out of the wall or roof
   snow = np.zeros((PIXELS, PIXELS), np.float32)
 
-  def noise(scale):
-    small = noise_rng.standard_normal((int(PIXELS / scale) + 2,) * 2).astype(np.float32)
-    return ndimage.zoom(small, PIXELS / (small.shape[0] - 1), order=1)[:PIXELS, :PIXELS]
-
-  fine, broad, patchy = noise(3), noise(90), noise(24)
+  fine, broad, patchy = (tiling_noise(noise_rng, PIXELS, scale) for scale in (3, 90, 24))
 
   def rect(left, top, width, tall, value=None, lift=None):
     """A rectangle in metres from the texture's top left, wrapping round in its width."""
@@ -789,40 +784,24 @@ def paint(path: str, seed: int = 1916):
   height = ndimage.gaussian_filter(height, (1.3, 1.3), mode="wrap") * 1.8
   height += 0.0025 * ndimage.gaussian_filter(fine, 0.8) + 0.006 * ndimage.gaussian_filter(patchy, 2.0)
 
-  def normals(h):
-    south, east = np.gradient(h, 1 / k)
-    n = np.dstack((-east, -south, np.ones_like(east)))
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    return n * 0.5 + 0.5
-
-  def save(array, target):
-    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
-
   stem, extension = os.path.splitext(path)
-  save(colour, path)
-  save(normals(height) * 255, f"{stem}_norm{extension}")
+  save_picture(colour, path)
+  save_picture(normal_map(height, k) * 255, f"{stem}_norm{extension}")
   white = np.clip(snow * (1 + 0.1 * broad), 0, 0.96)[..., None]
   winter = colour * 0.93 * (1 - white) + np.array((222, 228, 236), np.float32) * white
-  save(winter, f"{stem}-winter{extension}")
-  save(normals(height * (1 - 0.6 * white[..., 0])) * 255, f"{stem}-winter_norm{extension}")
+  save_picture(winter, f"{stem}-winter{extension}")
+  save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), k) * 255, f"{stem}-winter_norm{extension}")
 
 
 def paint_cobbles(path: str, seed: int = 1916):
   """Draws the cobbles' texture at `path`, which tiles, with its normal map and both again for winter."""
   import numpy as np
-  from PIL import Image
-  from scipy import ndimage
   rng = random.Random(seed)
   noise_rng = np.random.default_rng(seed)
   k = COBBLE_PIXELS / COBBLE_SPAN
   colour = np.zeros((COBBLE_PIXELS, COBBLE_PIXELS, 3), np.float32)
   colour[:] = (84, 76, 66)  # the earth between the stones
   height = np.zeros((COBBLE_PIXELS, COBBLE_PIXELS), np.float32)
-
-  def noise(scale):
-    cells = int(COBBLE_PIXELS / scale)
-    small = noise_rng.standard_normal((cells, cells)).astype(np.float32)
-    return ndimage.zoom(small, COBBLE_PIXELS / cells, order=1, mode="grid-wrap", grid_mode=True)
 
   rows = 26
   course = COBBLE_PIXELS / rows
@@ -854,27 +833,19 @@ def paint_cobbles(path: str, seed: int = 1916):
       colour[patch] = colour[patch] * (1 - stone) + shade * (0.86 + 0.14 * np.sqrt(dome))[..., None] * stone
       height[patch] = np.maximum(height[patch], 0.035 * np.sqrt(np.clip(1 - (1 - dome) ** 2, 0, 1)) * stone[..., 0])
 
-  fine, broad = noise(4), noise(128)
+  fine, broad = (tiling_noise(noise_rng, COBBLE_PIXELS, scale) for scale in (4, 128))
   colour *= (1 + 0.07 * fine + 0.05 * broad)[..., None]
   height += 0.0015 * fine
 
-  def normals(h):
-    south, east = [(np.roll(h, -1, axis) - np.roll(h, 1, axis)) * k / 2 for axis in (0, 1)]
-    n = np.dstack((-east, -south, np.ones_like(east)))
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    return n * 0.5 + 0.5
-
-  def save(array, target):
-    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
-
   stem, extension = os.path.splitext(path)
-  save(colour, path)
-  save(normals(height) * 255, f"{stem}_norm{extension}")
+  save_picture(colour, path)
+  save_picture(normal_map(height, k) * 255, f"{stem}_norm{extension}")
   # snow lies in the joints and patchily on the stones
-  lying = np.clip(1 - height / 0.03, 0, 1) * 0.75 + 0.3 + 0.18 * broad + 0.08 * noise(24)
+  patches = tiling_noise(noise_rng, COBBLE_PIXELS, 24)
+  lying = np.clip(1 - height / 0.03, 0, 1) * 0.75 + 0.3 + 0.18 * broad + 0.08 * patches
   white = np.clip(lying, 0, 0.94)[..., None]
-  save(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
-  save(normals(height * (1 - 0.6 * white[..., 0])) * 255, f"{stem}-winter_norm{extension}")
+  save_picture(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
+  save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), k) * 255, f"{stem}-winter_norm{extension}")
 
 
 def parse_args(argv=None):

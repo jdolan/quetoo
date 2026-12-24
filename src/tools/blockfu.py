@@ -33,7 +33,7 @@ import sys
 import sceneryfu
 import terracefu
 from mapfile import Entity, caulked, read_map, textured_face, write_map
-from toolcommon import Extent
+from toolcommon import Extent, normal_map, save_picture, tiling_noise
 
 TEXTURE = "aces/roofs"
 PIXELS = 2048  # the roofs' texture's width and height
@@ -326,7 +326,6 @@ def paint(path: str, seed: int = 1916):
   """Draws the roofs' texture at `path`, rows of terraces seen from above, their ridges along it, with their back yards
   between, its normal map beside it as <name>_norm, and both again for winter, as <name>-winter."""
   import numpy as np
-  from PIL import Image
   from scipy import ndimage
   rng = random.Random(seed)
   noise_rng = np.random.default_rng(seed)
@@ -334,11 +333,6 @@ def paint(path: str, seed: int = 1916):
   colour = np.zeros((PIXELS, PIXELS, 3), np.float32)
   height = np.zeros((PIXELS, PIXELS), np.float32)
   roof = np.zeros((PIXELS, PIXELS), np.float32)
-
-  def noise(scale):
-    cells = max(int(PIXELS / scale), 1)
-    small = noise_rng.standard_normal((cells, cells)).astype(np.float32)
-    return ndimage.zoom(small, PIXELS / cells, order=1, mode="grid-wrap", grid_mode=True)
 
   def span(left, top, width, tall):
     r = np.arange(int(round(top * k)), int(round((top + tall) * k))) % PIXELS
@@ -383,25 +377,16 @@ def paint(path: str, seed: int = 1916):
         height[stack] = 4 + 5 * pitch + 1.2
         x += width
 
-  fine, broad = noise(4), noise(160)
+  fine, broad = (tiling_noise(noise_rng, PIXELS, scale) for scale in (4, 160))
   colour *= (1 + 0.07 * fine * roof + 0.09 * broad)[..., None]
-
-  def normals(h):
-    south, east = [(np.roll(h, -1, axis) - np.roll(h, 1, axis)) * k / 2 for axis in (0, 1)]
-    n = np.dstack((-east, -south, np.ones_like(east)))
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    return n * 0.5 + 0.5
-
-  def save(array, target):
-    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
 
   stem, extension = os.path.splitext(path)
   soft = ndimage.gaussian_filter(height, 1.0, mode="wrap")
-  save(colour, path)
-  save(normals(soft) * 255, f"{stem}_norm{extension}")
+  save_picture(colour, path)
+  save_picture(normal_map(soft, k) * 255, f"{stem}_norm{extension}")
   white = np.clip(0.35 + 0.5 * roof + 0.08 * broad, 0, 0.92)[..., None]
-  save(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
-  save(normals(soft) * 255, f"{stem}-winter_norm{extension}")
+  save_picture(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
+  save_picture(normal_map(soft, k) * 255, f"{stem}-winter_norm{extension}")
 
 
 def parse_args(argv=None):
