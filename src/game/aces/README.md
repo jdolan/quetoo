@@ -610,8 +610,9 @@ with -1.
 
 Its gunners fight back. Bots of the other team hunt it before any fighter, in passes from its beam, a little ahead
 and below, where none of its gunners bear, each on the hottest section of its hull that does not yet burn; and at
-night they see it half as far as they see by day. Its own team's bots hold their fire while its hull lies in their
-line of fire.
+night they see it half as far as they see by day. Far below it, as they are when it has bombed and climbed, they
+climb in a wide circle that goes along with it, rather than nose up at it. Its own team's bots hold their fire while
+its hull lies in their line of fire.
 
 ### Bombing an aerodrome
 
@@ -1072,6 +1073,17 @@ that year, and the Ansaldo SVA.5, which flew on the Italian front, is kept in no
 The front moved, as the Somme in 1916, the withdrawal to the Hindenburg Line in 1917 and the German and
 then the Entente's offensives of 1918 carried it past cappy, but cappy's no man's land is painted once,
 and every scenario plays on it. Painting it for each is a future item.
+
+### London's raid
+
+`london` has a scenario of its own, `zeppelin-1916`, Zeppelins over London: Autumn 1916, played as
+`map london zeppelin-1916`, at `22:30` under a full moon. Three Zeppelins come in from the north-east at 1,700 m, setting
+out 4, 6 and 8 minutes into the match: the first for the City and the London Docks, the second for the West India Docks
+and the Royal Victoria Dock, the third for Westminster and the Surrey Commercial Docks. Their first bombs fall about 14
+minutes in, and lighten them, so that they climb to some 2,300 m as they go. The Entente climb from Hampstead Heath,
+Wanstead Flats, Blackheath and Clapham Common: a Nieuport 17, a Bristol Scout or a Sopwith Pup is at 1,700 m in about 6
+minutes, and a B.E.12 in 14. Searchlights stand in the parks, along the river, about the docks and under the way in.
+The match is played to 20 objective points, 10 for each Zeppelin set alight and 3 for each mark bombed.
 
 ## Map authoring
 

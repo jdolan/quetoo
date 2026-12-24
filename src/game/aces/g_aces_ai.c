@@ -3214,6 +3214,19 @@ static void G_Ai_AttackAirship(GameClient *cl, GameAiPilot *p, const PMoveAircra
     p->section = RandomRangei(1, G_AIRSHIP_SECTIONS - 1);
   }
 
+  // far below it, the bot climbs in a wide circle that goes along with the ship: turning tightly about the point that
+  // its pass begins at, or nosing up at the ship, it would gain little height, and the ship climbs as it bombs
+  if (point.z - origin.z > 2.f * doctrine.airshipUnder) {
+    const Vec3 radial = MakeVec3(origin.x - point.x, origin.y - point.y, 0.f);
+    const float out = Vec3_Length(radial);
+    const Vec3 outward = out > FLT_EPSILON ? Vec3_Scale(radial, 1.f / out) : beam;
+    const float error = Clampf((doctrine.airshipOut - out) / doctrine.airshipOut, -1.f, 1.f);
+    const Vec3 course = Vec3_Fmaf(MakeVec3(-outward.y, outward.x, 0.f), 2.f * error, outward);
+    p->direction = G_Ai_Climb(cl, p, Vec3_Scale(course, doctrine.airshipOut), point.z - doctrine.airshipUnder,
+                              climbSpeed, rate);
+    return;
+  }
+
   if (distance < doctrine.pursuitRange && Vec3_Dot(forward, aim) > cosf(Radians(doctrine.attackCone))) {
     p->aiming = true;
     p->direction = G_Ai_TrimmedLead(p, forward, lead);
