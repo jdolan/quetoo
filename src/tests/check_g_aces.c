@@ -5006,6 +5006,103 @@ START_TEST(bot_holds_the_gun_that_it_strikes)
 END_TEST
 
 /**
+ * @brief A bot bombs the enemy's machine guns with bombs aboard, a fighter and a bomber alike, and never
+ * strafes them: with its bombs gone, it leaves them.
+ */
+START_TEST(bot_bombs_a_nest_and_never_strafes_it)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_RED]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 300.f));
+    p->flying = p->departed = true;
+    clients[0].inventory[AMMO_BULLETS] = 100;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+
+    clients[0].inventory[AMMO_BOMBS] = 4;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 1);
+    ck_assert_ptr_eq(p->target, &pieceEntity);
+
+    clients[0].inventory[AMMO_BOMBS] = 0;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+    ck_assert_ptr_null(p->target);
+
+    // a bomber, whose pilot has no gun, finds it, too, though it is no battery
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    GameAiPilot *bomber = Test_FlightBot(1, &gameTeamList[TEAM_BLUE], gotha, MakeVec3(1500.f, 0.f, 500.f));
+    bomber->flying = bomber->departed = true;
+    clients[1].inventory[AMMO_BOMBS] = 6;
+    clients[1].angles = clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[1].ps.pmState.velocity = MakeVec3(-30.f, 0.f, 0.f);
+    gameAircraft[1].elevator = gameAircraft[1].ailerons = gameAircraft[1].rudder = 1.f;
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+
+    ck_assert_int_eq(bomber->strike, 1);
+    ck_assert_ptr_eq(bomber->target, &pieceEntity);
+  }
+END_TEST
+
+/**
+ * @brief A bot comes to a balloon that hangs low within a machine gun nest's reach across the line between
+ * them, rather than over the nest; to one that hangs above the nest's reach, it flies straight.
+ */
+START_TEST(bot_comes_to_a_low_balloon_clear_of_a_nest)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"150\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team2\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const Vec3 balloon = balloonEntity.s.origin;
+    pieceEntity.s.origin = MakeVec3(balloon.x + 300.f, balloon.y, 0.f);
+    pieceEntity.absBounds = MakeBox3(pieceEntity.s.origin, pieceEntity.s.origin);
+
+    // from beyond the nest, and a little to one side of the line, it flies for that side
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(),
+                                    Vec3_Add(balloon, MakeVec3(1000.f, 100.f, 100.f)));
+    p->flying = p->departed = true;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_ptr_eq(p->target, &balloonEntity);
+    ck_assert_float_gt(p->direction.y, .3f);
+
+    // with the nest gone, it flies for the balloon
+    gameGroundGuns[0].destroyed = true;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.x, -.9f);
+  }
+END_TEST
+
+/**
  * @brief A bot keeps a balloon that is its target though it can not see it, as when it flies out from it
  * by night; an enemy that it sees takes it off the balloon, and so do the balloon's burning and a
  * distance that it could not see it from by day.
@@ -6616,6 +6713,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bots_of_a_field_take_off_alike);
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
+  tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
+  tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, landing_scores_where_it_ends);
