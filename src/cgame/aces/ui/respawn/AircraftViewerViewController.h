@@ -35,10 +35,10 @@ typedef struct AircraftViewerViewControllerInterface AircraftViewerViewControlle
 
 /**
  * @brief The AircraftViewerViewController type.
- * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery
- * and its light: the time of day, where the sun stands, and how strong it and the sky are. A drag turns the aircraft
- * and pitches the camera about it; one with the right button, or with Command held, moves what the camera
- * looks at; and the mouse wheel brings the camera in and out.
+ * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery, the time of
+ * day, and the finish of its materials. A drag turns the aircraft and pitches the camera about it; one with the
+ * right button, or with Command held, moves what the camera looks at; and the mouse wheel brings the camera in
+ * and out.
  * @extends ViewController
  */
 struct AircraftViewerViewController {
@@ -66,10 +66,9 @@ struct AircraftViewerViewController {
   Select *aircraft, *livery;
 
   /**
-   * @brief The light, which is the viewer's own and no level's: the time of day, in hours; where the sun stands
-   * about the aircraft, in degrees; and the strengths of its light and of the sky's.
+   * @brief The time of day, in hours, which lights the aircraft.
    */
-  Slider *time, *sunYaw, *sunlight, *skylight;
+  Slider *time;
 
   /**
    * @brief The material of the models shown whose finish the Sliders set, with its tinted copies.
@@ -77,16 +76,16 @@ struct AircraftViewerViewController {
   Select *material;
 
   /**
-   * @brief The finish of the selected material, which is changed where it stands in memory and never saved
-   * to its `.mat`; what has been changed is written to a text file in the write directory.
+   * @brief The finish of the selected material, which is changed where it stands in memory, and written to its
+   * `.mat` by the Save Button alone.
    */
   Slider *roughness, *hardness, *specularity;
 
   /**
-   * @brief The Buttons that take the pilot out of the cockpit, or seat them; that look at the whole aircraft
-   * again; that turn it again; and that close the viewer.
+   * @brief The Buttons that save the materials changed; that take the pilot out of the cockpit, or seat them; that
+   * look at the whole aircraft again; that turn it again; and that close the viewer.
    */
-  Button *pilot, *reset, *turn, *close;
+  Button *save, *pilot, *reset, *turn, *close;
 };
 
 /**

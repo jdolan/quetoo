@@ -58,10 +58,10 @@ typedef struct {
   void (*didClick)(AircraftModelView *view);
 
   /**
-   * @brief Called once the view has drawn its scene, whose entities it still holds.
+   * @brief Called once the view's scene is made and before it is drawn, when its entities may still be changed.
    * @param view The AircraftModelView.
    */
-  void (*didRender)(AircraftModelView *view);
+  void (*willRender)(AircraftModelView *view);
 } AircraftModelViewDelegate;
 
 /**
@@ -153,6 +153,11 @@ struct AircraftModelView {
    * are drawn for them alone.
    */
   bool cockpit;
+
+  /**
+   * @brief Whether the propellers, and the rotary engines that turn with them, stand still.
+   */
+  bool still;
 
   /**
    * @brief The framebuffer that the scene is exposed and tone mapped into, under the world's lighting.
