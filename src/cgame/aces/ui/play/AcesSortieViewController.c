@@ -498,6 +498,9 @@ static void fly(Button *button) {
   appendKeys(this->weather, world);
   appendKeys(this->realism, world);
 
+  // a sortie is a single flight
+  $(world, appendCharacters, "\tsingle_life 1\n");
+
   scenario.world = world->chars;
 
   char *rewritten = Cg_ScenarioRewrite(this->entities, cgi.EntityValue, &scenario);

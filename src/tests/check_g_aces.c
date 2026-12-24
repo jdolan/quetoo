@@ -3476,7 +3476,7 @@ START_TEST(finished_flight_keeps_its_pilot)
     ck_assert(cl->showScores);
 
     // they are told of this flight alone, its landing's 2 points with it
-    const int32_t debrief[] = { SV_CMD_DEBRIEF, FLIGHT_HOME, 180000, 5, 0, 2, 0 };
+    const int32_t debrief[] = { SV_CMD_DEBRIEF, FLIGHT_HOME, 180000, 5, 0, 2, 0, false };
     ck_assert_int_eq(numDebriefed, (int32_t) lengthof(debrief));
     ck_assert_mem_eq(debriefed, debrief, sizeof(debrief));
     ck_assert_str_eq(debriefedAt, "Vert Galant");
@@ -3495,6 +3495,71 @@ START_TEST(finished_flight_keeps_its_pilot)
     ck_assert_int_eq(numDebriefed, (int32_t) lengthof(debrief));
 
     gameNumAerodromes = 0;
+  }
+END_TEST
+
+/**
+ * @brief The tail of the `ClientWillThink` chain.
+ */
+static void Test_WillThink(GameClient *cl, const PMoveCmd *cmd) {
+}
+
+/**
+ * @brief A player who dies is told of their flight, and of who shot them down. With a single life, they are told
+ * that it was their last, and do not fly again, though the bots do; without, they do as ever.
+ */
+START_TEST(single_life_is_flown_once)
+  {
+    gi.WriteByte = Test_WriteDebrief;
+    gi.WriteShort = Test_WriteDebrief;
+    gi.WriteLong = Test_WriteDebrief;
+    gi.WriteString = Test_WriteDebriefString;
+    gi.Unicast = Test_UnicastDebrief;
+    gamePrevious.ClientWillThink = Test_WillThink;
+    gameLevel.teams = true;
+    gameLevel.time = 200000;
+
+    GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Zero(), Vec3_Zero());
+    Str_Copy(enemy->persistent.netName, "Voss", sizeof(enemy->persistent.netName));
+
+    cl->persistent.frags = 1;
+    cl->persistent.flightTime = 90000;
+    cl->entity->dead = enemy->entity->dead = true;
+    cl->respawnTime = enemy->respawnTime = gameLevel.time;
+
+    // of their own doing, and with lives to spare: Fly takes them back up
+    numDebriefed = 0;
+    G_Debrief(cl, FLIGHT_KILLED);
+    const int32_t crash[] = { SV_CMD_DEBRIEF, FLIGHT_KILLED, 90000, 0, 0, 1, 0, false };
+    ck_assert_int_eq(numDebriefed, (int32_t) lengthof(crash));
+    ck_assert_mem_eq(debriefed, crash, sizeof(crash));
+    ck_assert_str_eq(debriefedAt, "");
+
+    const PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameAircraft[0].respawn = true;
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_uint_eq(cl->respawnTime, gameLevel.time);
+    ck_assert(cl->latchedButtons & BUTTON_ATTACK);
+
+    // shot down, in their only life
+    gameLevel.singleLife = true;
+    gameAircraft[0].damage[1] = 50.f;
+    cl->latchedButtons = 0;
+    numDebriefed = 0;
+    G_Debrief(cl, FLIGHT_KILLED);
+    ck_assert_int_eq(debriefed[lengthof(crash) - 1], true);
+    ck_assert_str_eq(debriefedAt, "Voss");
+
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_uint_eq(cl->respawnTime, UINT32_MAX);
+    ck_assert(!(cl->latchedButtons & BUTTON_ATTACK));
+
+    // the bot who fell with them flies again
+    static GameAi ai;
+    enemy->ai = &ai;
+    G_ClientWillThink_Aces(enemy, &cmd);
+    ck_assert_uint_eq(enemy->respawnTime, gameLevel.time);
   }
 END_TEST
 
@@ -7862,6 +7927,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flutter_comes_of_airspeed);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
+  tcase_add_test(tcase, single_life_is_flown_once);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, airship_flight_scores_its_bombs_once);
   tcase_add_test(tcase, airship_shot_down_is_not_replaced);

@@ -528,6 +528,7 @@ bool G_CheckCvars_Aces(void) {
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
  time_limit : The time limit in minutes; unset, 20.
  objective_limit : The objective points that end a match, when a team, or a pilot without teams, has scored them, as g_objectiveLimit; unset, none. A scenario that plays objectives sets it.
+ single_life : Set to 1 for a practice match in which the player flies once, as a Sortie does: shot down, or landed, they see how they did, and may play it again; unset, 0. It has no effect on a server.
  brief : The brief the respawn menu shows the pilot: what the level is for and how to win it, in a few lines. A scenario sets it to tell its objectives. Break the lines with a newline between the quotes; unset, none.
  allow_icons : Whether pilots may have markers of the places on their screens, as g_allowIcons; unset, 1.
  allow_auto_mixture : Whether pilots may hold a mixture lever at its ideal, as g_allowAutoMixture; unset, 1.
@@ -606,6 +607,8 @@ void G_ConfigureLevel_Aces(void) {
 
   // the objective limit is the level's, its scenario's where it has one, else none
   gameLevel.objectiveLimit = G_LevelOption(ge.entities[0], g_objectiveLimit, "objective_limit", 0.f, &objectiveLimitRequested);
+
+  gameLevel.singleLife = gameLevel.practice && gi.EntityValue(ge.entities[0]->def, "single_life")->integer;
 
   // the brief tells the pilot what the level is for, and how to win it: the worldspawn's, its scenario's where
   // it sets one, else none. The respawn menu shows it.

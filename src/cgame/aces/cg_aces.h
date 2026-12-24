@@ -1317,10 +1317,11 @@ RespawnViewController *Cg_Respawn(void);
  */
 typedef struct {
   GameFlightEnd end;
-  char aerodrome[MAX_QPATH];
+  char name[MAX_QPATH * 2]; // the aerodrome, or who shot them down
   char aircraft[MAX_QPATH];
   uint32_t time;
   int32_t points, objectives, kills, assists;
+  bool last; // whether they fly no more, having had a single life
 } CGameDebrief;
 
 /**
@@ -1331,7 +1332,7 @@ void Cg_EndDebrief(void);
 /**
  * @brief The main menu's Finish Flight, Continue or Fly: flying, asks the game to end the flight; at the
  * debrief of a flight, goes on to the respawn menu; and else flies where, and in what, that menu has chosen.
- * Once the match is over, it does nothing, and tells when the next begins.
+ * Once the match, or a single life, is over, it does nothing, and tells when the next begins.
  */
 void Cg_FlyOrFinishFlight(void);
 

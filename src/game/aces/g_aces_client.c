@@ -495,26 +495,41 @@ GameFlightEnd G_ScoreLanding(GameClient *cl) {
 }
 
 /**
- * @brief Sends the pilot what the flight that they have finished did, landing and all, and the scores as
- * they now stand, which the client game shows them before they choose their next aircraft.
+ * @see g_aces.h
  */
-static void G_Debrief(GameClient *cl, GameFlightEnd end) {
+void G_Debrief(GameClient *cl, GameFlightEnd end) {
 
   if (cl->ai) {
     return;
   }
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
-  const GameAerodrome *home = end == FLIGHT_HOME ? G_HomeField(cl) : NULL;
+
+  char name[MAX_QPATH * 2] = "";
+  if (end == FLIGHT_HOME) {
+    const GameAerodrome *home = G_HomeField(cl);
+    if (home) {
+      Str_Copy(name, home->name, sizeof(name));
+    }
+  } else if (end == FLIGHT_KILLED) {
+    const GameEntity *killer = G_ClientKiller_Aces(cl, NULL, 0);
+    const GameGroundGun *gun = G_GroundGun(s->blow);
+    if (killer) {
+      Str_Copy(name, killer->client->persistent.netName, sizeof(name));
+    } else if (gun) {
+      G_GroundGun_Title(gun, cl, name, sizeof(name));
+    }
+  }
 
   gi.WriteByte(SV_CMD_DEBRIEF);
   gi.WriteByte(end);
-  gi.WriteString(home ? home->name : "");
+  gi.WriteString(name);
   gi.WriteLong((int32_t) (cl->persistent.flightTime - s->sortie.flightTime));
   gi.WriteShort(cl->persistent.score - s->sortie.score);
   gi.WriteShort((int32_t) cl->persistent.objectives - s->sortie.objectives);
   gi.WriteShort(cl->persistent.frags - s->sortie.kills);
   gi.WriteShort((int32_t) cl->persistent.assists - s->sortie.assists);
+  gi.WriteByte(gameLevel.singleLife);
   gi.Unicast(cl, true);
 
   // the menu may pause the game at once, so the scores must not be those of half a second ago
@@ -682,6 +697,12 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientWillThink(cl, cmd);
+
+  // a player of a single life does not fly again
+  if (gameLevel.singleLife && !cl->ai && cl->entity->dead) {
+    cl->respawnTime = UINT32_MAX;
+    return;
+  }
 
   if (gameAircraft[cl->ps.client].respawn && cl->entity->dead) {
     cl->latchedButtons |= BUTTON_ATTACK;

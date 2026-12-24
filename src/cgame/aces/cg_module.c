@@ -77,8 +77,7 @@ static bool installed;
 
 /**
  * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
- * shows before it once a flight is finished, and whether it is to; the aircraft viewer; when the pilot
- * died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
+ * shows before it once a flight is over, and whether it is to; the aircraft viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
  * it has been seen since it was opened, after which Escape may hide it; and whether the match is over, and
  * the debrief is its.
  */
@@ -259,19 +258,27 @@ static void Cg_ParseDebrief(void) {
     .end = cgi.ReadByte()
   };
 
-  Str_Copy(debrief.aerodrome, cgi.ReadString(), sizeof(debrief.aerodrome));
+  Str_Copy(debrief.name, cgi.ReadString(), sizeof(debrief.name));
 
   debrief.time = cgi.ReadLong();
   debrief.points = cgi.ReadShort();
   debrief.objectives = cgi.ReadShort();
   debrief.kills = cgi.ReadShort();
   debrief.assists = cgi.ReadShort();
+  debrief.last = cgi.ReadByte();
 
   const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
   Str_Copy(debrief.aircraft, Pm_Aircraft(Mini(Maxi(aircraft, 0), Pm_NumAircraft() - 1))->title, sizeof(debrief.aircraft));
 
   $(Cg_Debrief(), setFlight, &debrief);
   module.debriefing = true;
+}
+
+/**
+ * @return True if the flight that the pilot is debriefed on was their last, a single life's.
+ */
+static bool Cg_FlewLast(void) {
+  return module.debriefing && module.debrief->lastFlight;
 }
 
 /**
@@ -353,7 +360,8 @@ static void Cg_UpdateIntermission(void) {
  * They may leave it for another of the main menu's, and it comes back as they return to the game,
  * so that a spectator, who has no other way in, is never stranded. A dead pilot may press fire to
  * respawn as ever. A pilot in flight may open it from Teams, to choose their next flight. One who has
- * finished a flight sees its debrief first, at once.
+ * finished a flight sees its debrief first, at once; as does one who has died in a practice match, once they
+ * have watched their wreck. After the last flight of a single life, there is only the debrief.
  */
 static void Cg_UpdateRespawn(void) {
 
@@ -399,8 +407,11 @@ static void Cg_UpdateRespawn(void) {
     module.died = cgi.client->unclampedTime ?: 1;
   }
 
+  // one who has finished a flight waits as a dead pilot does, but keeps their health
+  const bool killed = dead && ps->stats[STAT_HEALTH] <= 0;
+
   // a dead pilot watches their wreck fall, strike the ground and burn a moment before it first opens
-  if (!module.respawnOpened && dead && !module.debriefing) {
+  if (!module.respawnOpened && dead && (killed || !module.debriefing)) {
     const uint32_t now = cgi.client->unclampedTime;
 
     if (Vec3_Length(ps->pmState.velocity) < CG_RESPAWN_REST_SPEED) {
@@ -419,9 +430,14 @@ static void Cg_UpdateRespawn(void) {
 
   RespawnViewController *respawn = Cg_Respawn();
 
-  // from the debrief, they may go to Teams, which is the respawn menu, as well as by its Continue
+  // from the debrief, they may go to Teams, which is the respawn menu, as well as by its Continue, but not
+  // after their last flight
   if (Cg_MenuIsOpen((ViewController *) respawn)) {
-    module.debriefing = false;
+    if (Cg_FlewLast()) {
+      $(module.mainMenu, showViewController, (ViewController *) module.debrief);
+    } else {
+      module.debriefing = false;
+    }
   }
 
   ViewController *menu = module.debriefing ? (ViewController *) module.debrief : (ViewController *) respawn;
@@ -484,7 +500,7 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
  */
 void Cg_FlyOrFinishFlight(void) {
 
-  if (module.intermission) {
+  if (module.intermission || Cg_FlewLast()) {
     return;
   }
 
@@ -504,14 +520,20 @@ void Cg_FlyOrFinishFlight(void) {
 /**
  * @brief Titles the secondary menu's button for what it does: Finish Flight while the pilot flies; Continue
  * at the debrief of a flight; and else Fly, which waits on their choosing where. Once the match is over, it
- * does nothing, and counts down to the next, which a practice match has none of.
+ * does nothing, and counts down to the next, which a practice match has none of. Nor has a practice match,
+ * which is the player's own, a server to disconnect from.
  */
-static void Cg_UpdateFlyButton(void) {
+static void Cg_UpdateSecondaryMenu(void) {
 
-  Button *fly = module.mainMenu ? ((AcesMainViewController *) module.mainMenu)->fly : NULL;
+  const AcesMainViewController *mainMenu = (AcesMainViewController *) module.mainMenu;
+
+  Button *fly = mainMenu ? mainMenu->fly : NULL;
   if (!fly) {
     return;
   }
+
+  $((View *) mainMenu->disconnect, setVisibility,
+    cgi.GetCvarInteger("sv_practice") ? ViewVisibilityHidden : ViewVisibilityVisible);
 
   char title[MAX_QPATH];
   bool enabled = true;
@@ -520,6 +542,10 @@ static void Cg_UpdateFlyButton(void) {
     char *time = MVC_StripColorEscapes(cgi.ConfigString(CS_TIME));
     Str_Copy(title, cgameState.nextMap.practice ? "Battle over" : va("Next battle in %s", time + strspn(time, " ")), sizeof(title));
     free(time);
+
+    enabled = false;
+  } else if (Cg_FlewLast()) {
+    Str_Copy(title, "Sortie over", sizeof(title));
 
     enabled = false;
   } else if (module.debriefing && Cg_MenuIsOpen((ViewController *) module.debrief)) {
@@ -563,7 +589,7 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateAircraftViewer();
 
-  Cg_UpdateFlyButton();
+  Cg_UpdateSecondaryMenu();
 
   Cg_UpdateMusic();
 

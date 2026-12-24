@@ -134,18 +134,19 @@ typedef enum {
   SV_CMD_SNAP_ANGLES,
   SV_CMD_MATCH_STATS, // [long] damage dealt, [long] damage taken, [byte] count, then [byte] tag, [long] shots, [long] hits, [long] damage, [short] kills each
   SV_CMD_AIRCRAFT_EFFECT, // [byte] GameAircraftEffect, then its payload
-  SV_CMD_DEBRIEF, // [byte] GameFlightEnd, [string] the aerodrome, [long] milliseconds aloft, [short] points, [short] objective points, [short] kills, [short] assists: the flight that the pilot has finished
+  SV_CMD_DEBRIEF, // [byte] GameFlightEnd, [string] the aerodrome, or who shot them down, [long] milliseconds aloft, [short] points, [short] objective points, [short] kills, [short] assists, [byte] whether it was their last: the flight that the pilot has finished
   SV_CMD_WAKES, // [long] the time, in milliseconds, [byte] count, then each wake: [byte] client, [byte] propeller, [position] start, [short] age and [short] span, in milliseconds, then its `PMoveWakeCode`: 3 [short] reach, 3 [char] axis, [byte] radius, [byte] speed, [char] swirl; sent unreliably
 } GameServerPacketCmd;
 
 /**
- * @brief Where a pilot finished their flight, which scores it.
+ * @brief How a pilot's flight ended: where they finished it, which scores it, or with their death.
  */
 typedef enum {
   FLIGHT_FINISHED, // too soon to count, or where the level does not say whose ground it is
   FLIGHT_HOME, // at an open field of their team's, or of no team's
   FLIGHT_BEHIND_LINES, // elsewhere on their team's ground
-  FLIGHT_CAPTURED // on the enemy's, or in no man's land, where they are taken prisoner
+  FLIGHT_CAPTURED, // on the enemy's, or in no man's land, where they are taken prisoner
+  FLIGHT_KILLED // shot down, or crashed
 } GameFlightEnd;
 
 /**
@@ -1395,6 +1396,12 @@ typedef struct {
    * objective points. 0 for none.
    */
   int32_t objectiveLimit;
+
+  /**
+   * @brief True if the player of a practice match flies once, as in a Sortie: once their flight is over, so is
+   * their match.
+   */
+  bool singleLife;
 
   /**
    * @brief Time limit in minutes; game ends when exceeded.

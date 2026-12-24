@@ -48,7 +48,9 @@ int32_t main(int32_t argc, char **argv) {
   }
 
   TCase *tcase = tcase_create("check_aces");
-  tcase_set_timeout(tcase, 60);
+
+  // a test flies the whole fleet, which GitHub's runners take several times as long over as a desktop does
+  tcase_set_timeout(tcase, 240);
 
   Test_AddEngineTests(tcase);
   Test_AddHandlingTests(tcase);

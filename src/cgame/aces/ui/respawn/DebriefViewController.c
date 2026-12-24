@@ -190,7 +190,8 @@ static void addPractice(DebriefViewController *self, const char *title, Practice
 
 /**
  * @brief Offers what may be played next anew. The next of a campaign waits on the result, which arrives a
- * moment after the match is over, and is offered only for a win.
+ * moment after the match is over, and is offered only for a win. A flight of a practice match, which has no
+ * server to disconnect from, may be left, and one that was a single life may be flown again.
  */
 static void rebuildChoices(DebriefViewController *self) {
 
@@ -204,7 +205,12 @@ static void rebuildChoices(DebriefViewController *self) {
   memset(self->votes, 0, sizeof(self->votes));
   self->vote = -1;
 
-  if (nextMap->practice) {
+  if (!self->match) {
+    if (self->lastFlight) {
+      addPractice(self, "Fly Again", CHOICE_RETRY);
+    }
+    addPractice(self, "Exit", CHOICE_EXIT);
+  } else if (nextMap->practice) {
     if (self->practiceResult == 1 && Cg_Practice_Next()) {
       addPractice(self, "Next", CHOICE_NEXT);
     }
@@ -255,8 +261,8 @@ static void loadView(ViewController *self) {
 #pragma mark - DebriefViewController
 
 /**
- * @brief Shows the numbers of a flight, or of the pilot's match. A death ends a flight without a debrief,
- * so that only a match counts them.
+ * @brief Shows the numbers of a flight, or of the pilot's match. A flight has one death at most, which its
+ * debrief tells, so that only a match counts them.
  */
 static void setStats(DebriefViewController *self, int32_t points, int32_t objectives, int32_t kills, int32_t assists,
                      int32_t deaths) {
@@ -279,17 +285,21 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
   $((ViewController *) self, loadViewIfNeeded);
 
   self->match = false;
+  self->lastFlight = debrief->last;
 
   const char *result = "Flight finished";
   switch (debrief->end) {
     case FLIGHT_HOME:
-      result = va("Home at %s", debrief->aerodrome);
+      result = va("Home at %s", debrief->name);
       break;
     case FLIGHT_BEHIND_LINES:
       result = "Down behind your own lines";
       break;
     case FLIGHT_CAPTURED:
       result = "Taken prisoner";
+      break;
+    case FLIGHT_KILLED:
+      result = *debrief->name ? va("Shot down by %s", debrief->name) : "Killed in a crash";
       break;
     default:
       break;
@@ -303,8 +313,10 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
 
   setStats(self, debrief->points, debrief->objectives, debrief->kills, debrief->assists, 0);
 
+  rebuildChoices(self);
+
   $((View *) self->stats, setVisibility, ViewVisibilityVisible);
-  $((View *) self->choices, setVisibility, ViewVisibilityHidden);
+  $((View *) self->choices, setVisibility, cgi.GetCvarInteger("sv_practice") ? ViewVisibilityVisible : ViewVisibilityHidden);
 }
 
 /**
