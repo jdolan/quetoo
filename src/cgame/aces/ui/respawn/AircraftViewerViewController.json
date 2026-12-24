@@ -57,7 +57,7 @@
             "control": {
               "class": "Slider",
               "identifier": "sunYaw",
-              "labelFormat": "%0.0f°",
+              "labelFormat": "%0.0f\u00b0",
               "min": 0,
               "max": 360,
               "step": 5
@@ -95,6 +95,66 @@
               "min": 0,
               "max": 4,
               "step": 0.1
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Material"
+              }
+            },
+            "control": {
+              "class": "Select",
+              "identifier": "material"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Roughness"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "roughness",
+              "labelFormat": "%.2f",
+              "min": 0,
+              "max": 8,
+              "step": 0.05
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Hardness"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "hardness",
+              "labelFormat": "%.2f",
+              "min": 0,
+              "max": 8,
+              "step": 0.05
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Specularity"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "specularity",
+              "labelFormat": "%.2f",
+              "min": 0,
+              "max": 8,
+              "step": 0.05
             }
           }
         ]

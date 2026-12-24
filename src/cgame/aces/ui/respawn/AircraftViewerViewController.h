@@ -72,6 +72,17 @@ struct AircraftViewerViewController {
   Slider *time, *sunYaw, *sunlight, *skylight;
 
   /**
+   * @brief The material of the models shown whose finish the Sliders set, with its tinted copies.
+   */
+  Select *material;
+
+  /**
+   * @brief The finish of the selected material, which is changed where it stands in memory and never saved
+   * to its `.mat`; what has been changed is written to a text file in the write directory.
+   */
+  Slider *roughness, *hardness, *specularity;
+
+  /**
    * @brief The Buttons that take the pilot out of the cockpit, or seat them; that look at the whole aircraft
    * again; that turn it again; and that close the viewer.
    */

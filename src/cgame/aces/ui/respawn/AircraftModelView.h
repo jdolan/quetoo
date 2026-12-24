@@ -56,6 +56,12 @@ typedef struct {
    * @param view The AircraftModelView.
    */
   void (*didClick)(AircraftModelView *view);
+
+  /**
+   * @brief Called once the view has drawn its scene, whose entities it still holds.
+   * @param view The AircraftModelView.
+   */
+  void (*didRender)(AircraftModelView *view);
 } AircraftModelViewDelegate;
 
 /**
