@@ -73,8 +73,8 @@ class Extent:
 
   def world(self, col, row):
     """Where the pixel at `col`, `row`, which may be between pixels, lies."""
-    return (self.x0 + col * (self.x1 - self.x0) / (self.cols - 1),
-            self.y1 - row * (self.y1 - self.y0) / (self.rows - 1))
+    return (self.x0 + col / (self.cols - 1) * (self.x1 - self.x0),
+            self.y1 - row / (self.rows - 1) * (self.y1 - self.y0))
 
   def pixel(self, x, y):
     """The column and row, between pixels, at (x, y)."""

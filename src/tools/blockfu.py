@@ -244,6 +244,12 @@ def landmark(mark, ground, rng):
   return brushes, plans
 
 
+def step_to(extent, col, row):
+  """`extent.world`, a step of a pixel at a time, which differs from it in the last bit or so: enough to turn a hull's
+  faces about, and so to shift their textures on London."""
+  return extent.x0 + col * extent.dx, extent.y1 - row * extent.dy
+
+
 def decks(terrain, ground, extent, rng, keep_out=()):
   """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
   half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
@@ -263,7 +269,7 @@ def decks(terrain, ground, extent, rng, keep_out=()):
     hull = ConvexHull(points)
     if len(rows) < 0.5 * hull.volume:  # a road that runs beside the water, not over it
       continue
-    outline = fewer([extent.world(c, r) for c, r in points[hull.vertices]])
+    outline = fewer([step_to(extent, c, r) for c, r in points[hull.vertices]])
     cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
     hit = ground.at(cx, cy)
     if not hit:
@@ -292,7 +298,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
     brushes, plans = landmark(mark, ground, rng)
     # each part's outline in pixels, and a pixel about it; the rows run the other way, so the corners do too
     for plan in plans:
-      outline = grown([extent.pixel(x, y) for x, y in reversed(plan)], 1.0)
+      outline = grown([((x - extent.x0) / extent.dx, (extent.y1 - y) / extent.dy) for x, y in reversed(plan)], 1.0)
       keep_out.append(outline)
       clear(free, outline)
     squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
@@ -302,7 +308,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     for polygon in outlines(rows + box[0].start, cols + box[1].start, keep_out, wet):
-      outline = [extent.world(c, r) for c, r in polygon]
+      outline = [step_to(extent, c, r) for c, r in polygon]
       if area(outline) < 0:
         outline.reverse()
       cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
