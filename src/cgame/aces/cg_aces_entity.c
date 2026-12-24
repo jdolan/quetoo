@@ -173,7 +173,7 @@ typedef struct {
  * which its misfire and its dust are next due.
  */
 static CGameTrail exhaustTrails[MAX_ENTITIES], steamTrails[MAX_ENTITIES], sootTrails[MAX_ENTITIES];
-static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
+static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES], hullFireTimes[MAX_ENTITIES];
 
 /**
  * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
@@ -216,6 +216,7 @@ void Cg_ClearEntities(void) {
   memset(sootTrails, 0, sizeof(sootTrails));
   memset(misfireTimes, 0, sizeof(misfireTimes));
   memset(dustTimes, 0, sizeof(dustTimes));
+  memset(hullFireTimes, 0, sizeof(hullFireTimes));
 
   // and the rest are the last level's entities', whose numbers this level's take
   memset(surfaces, 0, sizeof(surfaces));
@@ -1072,7 +1073,7 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
   // an airship's fire is its hull's, and not its engines'
   if (a->airship) {
-    Cg_AirshipFire(ent, a, e.origin, forward, right, up);
+    Cg_AirshipFire(ent, a, &hullFireTimes[ent->current.number], e.origin, forward, right, up);
   }
 
   const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | (a->airship ? 0 : EF_ENGINE_FIRE))) &&

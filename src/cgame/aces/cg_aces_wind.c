@@ -372,7 +372,7 @@ static CGameSlipstream Cg_UpdateSlipstream(float airspeed) {
 
   if (Cg_IsFlying() || Cg_IsWatchingFlight()) {
     const PlayerState *ps = &cgi.client->frame.ps;
-    const PMoveAircraft *a = Pm_Aircraft(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
+    const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
 
     slipstream = Cg_Slipstream(airspeed, a->vne, cgi.client->thirdPerson);
   }
@@ -856,14 +856,6 @@ int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *out, int32_
   }
 
   return count;
-}
-
-/**
- * @see cg_aces.h
- */
-Vec3 Cg_WakeAt(const Vec3 point) {
-  Cg_UpdateWakes();
-  return Pm_WakeAt(point);
 }
 
 /**

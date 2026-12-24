@@ -238,6 +238,11 @@ typedef enum {
 #define SEARCHLIGHT_MODEL "models/mapobjects/searchlight/base.obj"
 
 /**
+ * @brief Half the angle of a searchlight's beam, in degrees.
+ */
+#define SEARCHLIGHT_BEAM 1.2f
+
+/**
  * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
  */
 #define G_AIRSHIP_SECTIONS 8

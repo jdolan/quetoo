@@ -269,7 +269,7 @@ static void Cg_ParseDebrief(void) {
   debrief.last = cgi.ReadByte();
 
   const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
-  Str_Copy(debrief.aircraft, Pm_Aircraft(Mini(Maxi(aircraft, 0), Pm_NumAircraft() - 1))->title, sizeof(debrief.aircraft));
+  Str_Copy(debrief.aircraft, Pm_Aircraft(aircraft)->title, sizeof(debrief.aircraft));
 
   $(Cg_Debrief(), setFlight, &debrief);
   module.debriefing = true;
@@ -1207,7 +1207,7 @@ void Cg_Module_Init(void) {
 }
 
 /**
- * @brief Releases the respawn menu, and restores the engine's defaults that aces replaced.
+ * @brief Releases aces's menus, and restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
 

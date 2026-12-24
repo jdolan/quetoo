@@ -45,10 +45,9 @@
 #define G_SEARCHLIGHT_HEARS 7000.f
 
 /**
- * @brief Half the angle of the beam, in degrees; how far off, in degrees, the crew are at the most as they search about
- * an aircraft that they hear; and how long, in seconds, they take to close on it.
+ * @brief How far off, in degrees, the crew are at the most as they search about an aircraft that they hear, and how
+ * long, in seconds, they take to close on it.
  */
-#define G_SEARCHLIGHT_BEAM 1.2f
 #define G_SEARCHLIGHT_SEARCH 9.f
 #define G_SEARCHLIGHT_CLOSE 14.f
 
@@ -164,7 +163,7 @@ static bool G_Searchlight_Lights(const GameSearchlight *s, const GameClient *cl)
 
   // the beam, and the aircraft's own breadth across it
   const float reach = Pm_Aircraft(gameAircraft[cl->ps.client].index)->radius * .5f;
-  const float cone = Radians(G_SEARCHLIGHT_BEAM) + atanf(reach / Maxf(distance, 1.f));
+  const float cone = Radians(SEARCHLIGHT_BEAM) + atanf(reach / Maxf(distance, 1.f));
 
   if (Vec3_Dot(G_Searchlight_Beam(s), dir) < cosf(cone) || !G_WeatherClear(origin, point)) {
     return false;
