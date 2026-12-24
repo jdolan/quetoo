@@ -173,13 +173,21 @@ static void recordFinish(const Material *def) {
 }
 
 /**
+ * @brief Puts `with` in place of the `length` characters at `at`, in text that has the room for it.
+ */
+static void replaceText(char *at, size_t length, const char *with) {
+
+  memmove(at + strlen(with), at + length, strlen(at + length) + 1);
+  memcpy(at, with, strlen(with));
+}
+
+/**
  * @brief Sets the value of a key of a `.mat`'s material, not of its stages, in the text of the file, adding the
  * key if it has none. The rest of the file stands as it was.
  */
-static void setMaterialKey(char *text, size_t size, const char *key, float value) {
+static void setMaterialKey(char *text, const char *key, float value) {
 
-  char number[32];
-  Str_Format(number, sizeof(number), "%g", roundf(value * 100.f) / 100.f);
+  const float number = roundf(value * 100.f) / 100.f;
 
   int32_t depth = 0;
   char *open = NULL;
@@ -187,7 +195,7 @@ static void setMaterialKey(char *text, size_t size, const char *key, float value
   for (char *line = text; line && *line; ) {
     char *next = strchr(line, '\n');
 
-    const char *word = line + strspn(line, " \t");
+    char *word = line + strspn(line, " \t");
 
     if (*word == '{') {
       depth++;
@@ -197,13 +205,10 @@ static void setMaterialKey(char *text, size_t size, const char *key, float value
     } else if (*word == '}') {
       depth--;
     } else if (depth == 1 && !strncmp(word, key, strlen(key)) && strchr(" \t", word[strlen(key)])) {
-      char *at = (char *) word + strlen(key);
+      char *at = word + strlen(key);
       at += strspn(at, " \t");
 
-      char rest[MAX_STRING_CHARS * 4];
-      Str_Copy(rest, at + strcspn(at, " \t\r\n"), sizeof(rest));
-
-      Str_Format(at, size - (size_t) (at - text), "%s%s", number, rest);
+      replaceText(at, strcspn(at, " \t\r\n"), va("%g", number));
       return;
     }
 
@@ -211,9 +216,7 @@ static void setMaterialKey(char *text, size_t size, const char *key, float value
   }
 
   if (open) {
-    char rest[MAX_STRING_CHARS * 4];
-    Str_Copy(rest, open + 1, sizeof(rest));
-    Str_Format(open + 1, size - (size_t) (open + 1 - text), "\t%s %s\n%s", key, number, rest);
+    replaceText(open + 1, 0, va("\t%s %g\n", key, number));
   }
 }
 
@@ -228,42 +231,41 @@ static void saveMaterials(void) {
   for (int32_t i = 0; i < materials.numUnsaved; i++) {
     const char *path = materials.unsaved[i].path;
 
-    const char *dir = cgi.RealDir(path);
-    if (!dir) {
-      dir = cgi.RealDir(materials.unsaved[i].diffuse);
+    // one that has no `.mat` is given one, beside its diffusemap
+    char *loaded = NULL;
+    const char *was = cgi.LoadFile(path, (void **) &loaded) > 0 ? loaded : va("{\n\tdiffusemap %s\n}\n", materials.unsaved[i].basename);
+
+    // with room for the keys that it may gain
+    char *text = malloc(strlen(was) + MAX_STRING_CHARS);
+    assert(text);
+    strcpy(text, was);
+
+    if (loaded) {
+      cgi.FreeFile(loaded);
     }
 
-    char text[MAX_STRING_CHARS * 4] = "";
+    setMaterialKey(text, "roughness", materials.unsaved[i].roughness);
+    setMaterialKey(text, "hardness", materials.unsaved[i].hardness);
+    setMaterialKey(text, "specularity", materials.unsaved[i].specularity);
+
+    const char *dir = cgi.RealDir(path) ?: cgi.RealDir(materials.unsaved[i].diffuse);
+
     char full[MAX_OS_PATH];
+    Str_Format(full, sizeof(full), "%s/%s", dir ?: "", path);
 
-    if (dir) {
-      Str_Format(full, sizeof(full), "%s/%s", dir, path);
+    FILE *file = dir ? fopen(full, "wb") : NULL;
+    if (file) {
+      fwrite(text, 1, strlen(text), file);
+      fclose(file);
 
-      FILE *file = fopen(full, "rb");
-      if (file) {
-        text[fread(text, 1, sizeof(text) - 1, file)] = '\0';
-        fclose(file);
-      } else {
-        Str_Format(text, sizeof(text), "{\n\tdiffusemap %s\n}\n", materials.unsaved[i].basename);
-      }
-
-      setMaterialKey(text, sizeof(text), "roughness", materials.unsaved[i].roughness);
-      setMaterialKey(text, sizeof(text), "hardness", materials.unsaved[i].hardness);
-      setMaterialKey(text, sizeof(text), "specularity", materials.unsaved[i].specularity);
-
-      file = fopen(full, "wb");
-      if (file) {
-        fwrite(text, 1, strlen(text), file);
-        fclose(file);
-
-        cgi.Print("Wrote %s\n", full);
-        count++;
-        continue;
-      }
+      cgi.Print("Wrote %s\n", full);
+      count++;
+    } else {
+      Cg_Warn("Failed to write %s\n", path);
+      materials.unsaved[kept++] = materials.unsaved[i];
     }
 
-    Cg_Warn("Failed to write %s\n", path);
-    materials.unsaved[kept++] = materials.unsaved[i];
+    free(text);
   }
 
   materials.numUnsaved = kept;
