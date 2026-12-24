@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 35 flyable aircraft, 18 Entente and 17 Central Powers:
+There are currently 36 flyable aircraft, 19 Entente and 17 Central Powers:
 
 ### Entente
 
@@ -27,6 +27,7 @@ There are currently 35 flyable aircraft, 18 Entente and 17 Central Powers:
 | Caudron G.4 | 1915 | A French twin-engined biplane used for bombing and reconnaissance, one of the first twin-engined aircraft in wide use. René Fonck scored his first confirmed victories flying it. |
 | Bristol Scout D | 1916 | The Scout C refined, the last of the Bristol Scouts, here with the 100 hp Gnome Monosoupape that fifty of the RNAS's had, which gave it 104 mph. Few had the synchronised Vickers that would have made it a fighter, and the RFC sent no more to France after the summer of 1916. |
 | Nieuport 11 | 1916 | A small French sesquiplane nicknamed the Bébé. Its performance over the Fokker Eindecker helped the French win air superiority during the Battle of Verdun. |
+| Sopwith 1 1/2 Strutter | 1916 | A British two-seater, the first in British service with a gun that fired through its airscrew, which reached the front in April 1916 with the RNAS and in July with the RFC. Its pilot had a Vickers and his observer a Lewis on a Scarff ring, and it carried light bombs. The French built it in thousands. |
 | Airco DH.2 | 1916 | A British single-seat pusher biplane, the first effectively armed British single-seat fighter. It helped the RFC contest the Fokker Eindecker in 1916, and James McCudden became an ace flying it. |
 | R.A.F. B.E.12 | 1916 | The B.E.2c with the 150 hp RAF 4a air-cooled V-12 and a single seat, built to fight, in service with Nos. 19 and 21 Squadrons in France from August 1916 and withdrawn in March 1917. Its synchronised Vickers sat on the port side, and it carried up to 336 lb of bombs. It was stable, and no more manoeuvrable than the B.E.2c: Lieutenant Watkins of No. 37 Squadron shot down the Zeppelin L 48 in one in June 1917. |
 | Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
