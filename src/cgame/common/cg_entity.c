@@ -360,7 +360,9 @@ void Cg_Interpolate(const ClientFrame *frame) {
     ent->current.event = s->event = 0;
   }
 
+#if G_WEAPONS
   Cg_TrackWeapon(&frame->ps);
+#endif
 }
 
 /**

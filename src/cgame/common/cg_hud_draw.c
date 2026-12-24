@@ -59,54 +59,6 @@ void Cg_ParseCenterPrint(void) {
 }
 
 /**
- * @brief Issues a use command for the pending selected weapon if the selection timer has expired.
- */
-bool Cg_AttemptSelectWeapon(const PlayerState *ps) {
-
-  cgameHudState.weapon.time = 0;
-
-  if (!ps->stats[STAT_SPECTATOR] &&
-    cgameHudState.weapon.bit != -1) {
-
-    if (cgameHudState.weapon.bit != Cg_ActiveWeapon(ps)) {
-      const char *classname = gameItemDefs[cgameWeapons[cgameHudState.weapon.bit].tag].classname;
-      cgi.Cbuf(va("use %s\n", classname));
-
-#if G_WEAPONS
-      cgameHudState.weapon.time = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
-      cgameHudState.weapon.barTime = cgi.client->unclampedTime + cg_selectWeaponInterval->integer;
-#endif
-
-      return true;
-    }
-
-    cgameHudState.weapon.bit = -1;
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * @brief Remembers the weapon held before the active one, for `cg_weaponLast`.
- * @remarks A spectator's and a demo's `STAT_WEAPON` belong to the player in view, not to us.
- */
-void Cg_TrackWeapon(const PlayerState *ps) {
-
-  if (cgi.client->demoServer || ps->stats[STAT_SPECTATOR] || ps->stats[STAT_CHASE]) {
-    return;
-  }
-
-  const int16_t active = Cg_ActiveWeapon(ps);
-  if (active == WEAPON_SELECT_OFF || active == cgameHudState.weapon.current) {
-    return;
-  }
-
-  cgameHudState.weapon.last = cgameHudState.weapon.current;
-  cgameHudState.weapon.current = active;
-}
-
-/**
  * @brief Opens the chat input, for the team when asked; the ChatView takes it from there.
  */
 static void Cg_MessageMode(bool team) {
