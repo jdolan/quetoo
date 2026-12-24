@@ -1,11 +1,12 @@
-/* A theater's years, 1915 to 1918, stand one above another, each a row of as many as five of its
-   scenarios: its seasons, and a night */
+/* A campaign's years, 1915 to 1918, stand one above another, each a row of as many as seven of its
+   missions, whose titles wrap within their tiles */
 
 .practiceTier CollectionView {
-  item-size: 176 99;
-  height: 115;
+  item-size: 124 70;
+  height: 86;
 }
 
 .practiceTier MapListCollectionItemView Text {
-  font-size: 12;
+  font-size: 11;
+  max-width: 120;
 }
