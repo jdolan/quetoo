@@ -1372,7 +1372,7 @@ int32_t Pm_NumWakes(void);
  * @brief Sets the client whose moves follow, who never feels their own wake, or -1 for no one, as an instrument reads
  * the air.
  */
-void Pm_SetWindOwner(int32_t owner);
+void Pm_SetWakeOwner(int32_t owner);
 
 /**
  * @return How much of a wake's strength is left of its age, in seconds: all of it at its start, and none at the end
