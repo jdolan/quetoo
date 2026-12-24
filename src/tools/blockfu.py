@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+"""Stands a town's street blocks as solid blocks, one brush to a block: for a town too large to build house by house,
+which is seen from high above.
+
+  sceneryfu.py ... | blockfu.py --terrain IMAGE --city MASK | standinfu.py ... -o map.map
+  blockfu.py --paint textures/aces/roofs.jpg
+
+A block is what the city mask holds between the terrain map's roads, rivers and woods. Its brush stands on its
+convex outline, its flat top painted with the roofs of rows of houses as they are seen from above, along its length,
+and its walls with the fronts of terracefu's texture. A block that bends is cut in two, and in two again, until each
+part's outline holds little but the block. The blocks of each square of the town are a func_wall, whose tree is its
+own: the ground is not cut along every block that stands on it.
+
+A landmark is a few convex solids, listed in a JSON file that --landmarks takes, and no block stands where one does:
+
+  [{"name": "Big Ben", "at": [-4230, -370], "angle": 0, "parts": [
+      {"box": [12, 12], "z": [0, 70]},
+      {"at": [0, 0], "sides": 4, "radius": [8.5, 0], "z": [70, 96]}]}]
+
+A part stands about its own "at", within the landmark's, turned with it, its heights from the ground at the
+landmark's middle: a box of a width and depth, or a prism of "sides" whose "radius" runs from that at its foot to
+that at its head, 0 for a point.
+"""
+
+import argparse
+import json
+import math
+import os
+import random
+import sys
+
+import sceneryfu
+import terracefu
+from mapfile import Entity, read_map, write_map
+from terracefu import caulked, num, plane_points
+
+TEXTURE = "aces/roofs"
+PIXELS = 2048  # the roofs' texture's width and height
+SPAN = 96.0  # the metres that they cover
+SQUARE = 1500.0  # the width of the town's squares, each a func_wall
+HEIGHTS = (8.0, 13.0)  # a block's, above the highest of its ground
+CORNERS = 8  # the most that a block's outline has
+FILL = 0.75  # the least of an outline that its block may fill, before it is cut in two
+SMALLEST = 8  # pixels: less is no block
+
+
+class BlockError(ValueError):
+  pass
+
+
+def area(polygon):
+  return sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(polygon, polygon[1:] + polygon[:1])) / 2
+
+
+def fewer(polygon, corners=CORNERS, spare=1.0):
+  """A convex polygon with its corners cut off, the least first, until it has no more than `corners` and none that
+  would lose less than `spare`; it only ever shrinks."""
+  polygon = list(polygon)
+  while len(polygon) > 3:
+    losses = [abs(area([polygon[i - 1], polygon[i], polygon[(i + 1) % len(polygon)]])) for i in range(len(polygon))]
+    least = min(range(len(polygon)), key=losses.__getitem__)
+    if len(polygon) <= corners and losses[least] >= spare:
+      break
+    del polygon[least]
+  return polygon
+
+
+def reaches(polygon, box):
+  """True if a convex polygon and the box (x0, y0, x1, y1) overlap: no side of either parts them."""
+  x0, y0, x1, y1 = box
+  xs, ys = [p[0] for p in polygon], [p[1] for p in polygon]
+  if max(xs) <= x0 or min(xs) >= x1 or max(ys) <= y0 or min(ys) >= y1:
+    return False
+  square = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+  for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
+    side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
+    inside = [side(p) for p in polygon]
+    other = [side(p) for p in square]
+    if min(inside) >= -1e-9 and max(other) <= 1e-9 or max(inside) <= 1e-9 and min(other) >= -1e-9:
+      return False
+  return True
+
+
+def outlines(rows, cols, keep_out=(), depth=0):
+  """The convex outlines, in pixels as (column, row), of the block whose pixels these are: one, or those of its halves
+  along its length where one would hold too much besides, or reach a box of `keep_out`, in pixels."""
+  import numpy as np
+  from scipy.spatial import ConvexHull
+  if len(rows) < SMALLEST:
+    return []
+  # a little inside each pixel's corners, so that a block one pixel wide has an outline, and none reaches a street
+  offsets = ((-0.4, -0.4), (0.4, -0.4), (0.4, 0.4), (-0.4, 0.4))
+  points = np.concatenate([np.stack((cols + a, rows + b), -1) for a, b in offsets])
+  hull = ConvexHull(points)
+  outline = [(float(x), float(y)) for x, y in points[hull.vertices]]
+  barred = any(reaches(outline, box) for box in keep_out)
+  if (len(rows) >= FILL * hull.volume and not barred) or depth >= 8:
+    if len(rows) < 0.4 * hull.volume or barred:
+      return []
+    return [fewer(outline)]
+  centred = np.stack((cols - cols.mean(), rows - rows.mean()))
+  axis = np.linalg.eigh(centred @ centred.T)[1][:, -1]
+  along = axis @ centred
+  half = along > np.median(along)
+  return (outlines(rows[half], cols[half], keep_out, depth + 1) +
+          outlines(rows[~half], cols[~half], keep_out, depth + 1))
+
+
+def length_of(polygon):
+  """The unit vector down a polygon's longest side."""
+  a, b = max(zip(polygon, polygon[1:] + polygon[:1]), key=lambda e: math.dist(*e))
+  d = math.dist(a, b)
+  return (b[0] - a[0]) / d, (b[1] - a[1]) / d
+
+
+def block(outline, bottom, top, rng):
+  """A block's brush: `outline` counterclockwise in the world, from the level `bottom` to the flat `top`."""
+  import numpy as np
+  lines = []
+  z = np.array([0.0, 0.0, 1.0])
+  points = [np.array([x, y, top]) for x, y in outline]
+
+  def face(normal, through, name, u, v, su, sv, scale):
+    lines.append(f"{plane_points(normal, through)} {name} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
+                 f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(scale)} {num(scale)}")
+
+  ux, uy = length_of(outline)
+  face(z, points[0], TEXTURE, (ux, uy, 0), (uy, -ux, 0), rng.randrange(PIXELS), rng.randrange(PIXELS), SPAN / PIXELS)
+  texel = terracefu.SPAN / terracefu.PIXELS
+  for a, b in zip(points, points[1:] + points[:1]):
+    edge = b[:2] - a[:2]
+    edge = np.array([edge[0], edge[1], 0.0]) / np.linalg.norm(edge)
+    normal = np.array([edge[1], -edge[0], 0.0])
+    # its eaves lie at the top of a band of fronts, as a terrace's do
+    band, rows = terracefu.band(rng.choice(("front3", "rear")))
+    spare = rows * texel - terracefu.PLINTH - terracefu.STOREYS[3]
+    face(normal, a, terracefu.TEXTURE, edge, -z, rng.randrange(terracefu.PIXELS), band + (spare + top) / texel, texel)
+  lines.append(caulked(-z, np.array([outline[0][0], outline[0][1], bottom])))
+  return lines
+
+
+def corners(part):
+  """The corners of a part's solid, about its landmark's middle."""
+  px, py = part.get("at", (0, 0))
+  z0, z1 = part["z"]
+  if "box" in part:
+    w, d = part["box"]
+    ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
+    return [(px + x, py + y, z) for z in (z0, z1) for x, y in ring]
+  n = part["sides"]
+  foot, head = part["radius"]
+  out = []
+  for radius, z in ((foot, z0), (head, z1)):
+    if radius > 0:
+      out += [(px + radius * math.cos(2 * math.pi * (i + .5) / n), py + radius * math.sin(2 * math.pi * (i + .5) / n), z)
+              for i in range(n)]
+    else:
+      out.append((px, py, z))
+  return out
+
+
+def solid(points, rng):
+  """The brush about the points, its sloping and flat faces slated, and its walls a house's fronts."""
+  import numpy as np
+  from scipy.spatial import ConvexHull
+  points = np.array(points, float)
+  hull = ConvexHull(points)
+  planes = []
+  for eq, face in zip(hull.equations, hull.simplices):
+    if not any(np.allclose(eq, other, atol=1e-6) for other, _ in planes):
+      planes.append((eq, points[face[0]]))
+  texel = terracefu.SPAN / terracefu.PIXELS
+  lines = []
+  top = points[:, 2].max()
+  for eq, through in planes:
+    normal = eq[:3]
+    u = np.cross((0.0, 0.0, 1.0), normal)
+    u = np.array((1.0, 0.0, 0.0)) if np.linalg.norm(u) < 1e-6 else u / np.linalg.norm(u)
+    v = np.cross(u, normal)  # down the face
+    band, _ = terracefu.band("slate" if normal[2] > 0.3 else "front3")
+    lines.append(f"{plane_points(normal, through)} {terracefu.TEXTURE} [ {num(u[0])} {num(u[1])} {num(u[2])} "
+                 f"{rng.randrange(terracefu.PIXELS)} ] [ {num(v[0])} {num(v[1])} {num(v[2])} {num(band - (v @ through) / texel)} ] "
+                 f"0 {num(texel)} {num(texel)}")
+  return lines
+
+
+def landmark(mark, ground, rng):
+  """A landmark's brushes, and its footprint as a box (x0, y0, x1, y1) in the world."""
+  import numpy as np
+  x, y = mark["at"]
+  turn = math.radians(mark.get("angle", 0))
+  cos, sin = math.cos(turn), math.sin(turn)
+  hit = ground.at(x, y)
+  if not hit:
+    raise BlockError(f"no ground under {mark.get('name')} at {x:g} {y:g}")
+  brushes, plan = [], []
+  for part in mark["parts"]:
+    placed = [(x + a * cos - b * sin, y + a * sin + b * cos, hit[0] + z) for a, b, z in corners(part)]
+    plan += [(a, b) for a, b, _ in placed]
+    brushes.append(solid(placed, rng))
+  xs, ys = [p[0] for p in plan], [p[1] for p in plan]
+  return brushes, (min(xs), min(ys), max(xs), max(ys))
+
+
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=()):
+  """Stands the city's blocks, and its landmarks, in the map as func_walls; returns how many blocks."""
+  import numpy as np
+  from scipy import ndimage
+  if entities[0].classname != "worldspawn":
+    raise BlockError("the map does not begin with its worldspawn")
+  if terrain.shape[:2] != city.shape:
+    raise BlockError("the city mask and the terrain map differ in size")
+  ground = sceneryfu.Ground(entities)
+  x0, y0, x1, y1 = ground.bounds
+  n, m = city.shape
+  px, py = (x1 - x0) / (m - 1), (y1 - y0) / (n - 1)
+  free = city & (terrain[..., 0] < 128) & (terrain[..., 1] < 128) & (terrain[..., 2] < 128)
+  rng = random.Random(seed)
+  squares = {}
+  keep_out = []
+  for mark in landmarks:
+    brushes, (a, b, c, d) = landmark(mark, ground, rng)
+    # its footprint in pixels, and a pixel about it
+    box = ((a - x0) / px - 1, (y1 - d) / py - 1, (c - x0) / px + 1, (y1 - b) / py + 1)
+    keep_out.append(box)
+    free[max(int(box[1]), 0):int(box[3]) + 2, max(int(box[0]), 0):int(box[2]) + 2] = False
+    squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
+  labels, _ = ndimage.label(free)
+  stood = 0
+  for label, box in enumerate(ndimage.find_objects(labels), 1):
+    rows, cols = np.nonzero(labels[box] == label)
+    for polygon in outlines(rows + box[0].start, cols + box[1].start, keep_out):
+      outline = [(x0 + c * px, y1 - r * py) for c, r in polygon]
+      if area(outline) < 0:
+        outline.reverse()
+      cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
+      under = [hit[0] for hit in (ground.at(x, y) for x, y in outline + [(cx, cy)]) if hit]
+      if not under:
+        continue
+      brush = block(outline, math.floor(min(under) - 1), max(under) + rng.uniform(*heights), rng)
+      squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
+      stood += 1
+  for _, held in sorted(squares.items()):
+    wall = Entity({"classname": "func_wall"})
+    wall.brushes = held
+    entities.append(wall)
+  return stood
+
+
+def paint(path: str, seed: int = 1916):
+  """Draws the roofs' texture at `path`, rows of terraces seen from above, their ridges along it, with their back yards
+  between, its normal map beside it as <name>_norm, and both again for winter, as <name>-winter."""
+  import numpy as np
+  from PIL import Image
+  from scipy import ndimage
+  rng = random.Random(seed)
+  noise_rng = np.random.default_rng(seed)
+  k = PIXELS / SPAN
+  colour = np.zeros((PIXELS, PIXELS, 3), np.float32)
+  height = np.zeros((PIXELS, PIXELS), np.float32)
+  roof = np.zeros((PIXELS, PIXELS), np.float32)
+
+  def noise(scale):
+    cells = max(int(PIXELS / scale), 1)
+    small = noise_rng.standard_normal((cells, cells)).astype(np.float32)
+    return ndimage.zoom(small, PIXELS / cells, order=1, mode="grid-wrap", grid_mode=True)
+
+  def span(left, top, width, tall):
+    r = np.arange(int(round(top * k)), int(round((top + tall) * k))) % PIXELS
+    c = np.arange(int(round(left * k)), int(round((left + width) * k))) % PIXELS
+    return np.ix_(r, c)
+
+  colour[:] = (92, 88, 76)
+  pitch = math.tan(math.radians(34))
+  period = 32.0  # a row of houses, its yards, the row that backs on to them and the alley between
+  for p in range(int(SPAN / period)):
+    top = p * period
+    for start, tall in ((top + 10, 7.0), (top + 27, 5.0)):  # yards, then the alley
+      x = 0.0
+      while x < SPAN - 0.01:
+        width = min(rng.uniform(4, 7), SPAN - x)
+        tone = rng.choice(((70, 74, 50), (96, 86, 68), (58, 66, 42), (110, 100, 86)))
+        colour[span(x, start, width, tall)] = np.array(tone, np.float32) * rng.uniform(0.85, 1.1)
+        if rng.random() < 0.4:  # a back addition or a shed
+          colour[span(x + 0.5, start, width * 0.5, tall * 0.4)] = (78, 76, 80)
+          height[span(x + 0.5, start, width * 0.5, tall * 0.4)] = 2.5
+        colour[span(x, start, 0.25, tall)] = (64, 56, 50)
+        height[span(x, start, 0.25, tall)] = 1.6
+        x += width
+    for start in (top, top + 17):  # the two rows
+      x = 0.0
+      while x < SPAN - 0.01:
+        width = min(rng.uniform(5, 8), SPAN - x)
+        slate = rng.random() < 0.65
+        tone = np.array((78, 84, 98) if slate else (138, 84, 66), np.float32) * rng.uniform(0.82, 1.15)
+        cells = span(x, start, width, 10)
+        colour[cells] = tone
+        roof[cells] = 1
+        rise = (5 - np.abs((np.arange(int(round(start * k)), int(round((start + 10) * k))) + 0.5) / k - start - 5)) * pitch
+        height[cells] = (4 + rise)[:, None]
+        for course in np.arange(0.4, 10, 0.55):  # the courses of slates or tiles
+          colour[span(x, start + course, width, 0.08)] *= 0.82
+        colour[span(x, start + 4.9, width, 0.22)] = tone * 1.35  # the ridge
+        for edge in (x, x + width - 0.3):  # party walls, and chimneys astride them
+          colour[span(edge, start, 0.3, 10)] = tone * 0.6
+        stack = span(x, start + rng.uniform(3.6, 5.4), 0.7, rng.uniform(1.0, 1.8))
+        colour[stack] = (132, 92, 72)
+        height[stack] = 4 + 5 * pitch + 1.2
+        x += width
+
+  fine, broad = noise(4), noise(160)
+  colour *= (1 + 0.07 * fine * roof + 0.09 * broad)[..., None]
+
+  def normals(h):
+    south, east = [(np.roll(h, -1, axis) - np.roll(h, 1, axis)) * k / 2 for axis in (0, 1)]
+    n = np.dstack((-east, -south, np.ones_like(east)))
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return n * 0.5 + 0.5
+
+  def save(array, target):
+    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
+
+  stem, extension = os.path.splitext(path)
+  soft = ndimage.gaussian_filter(height, 1.0, mode="wrap")
+  save(colour, path)
+  save(normals(soft) * 255, f"{stem}_norm{extension}")
+  white = np.clip(0.35 + 0.5 * roof + 0.08 * broad, 0, 0.92)[..., None]
+  save(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
+  save(normals(soft) * 255, f"{stem}-winter_norm{extension}")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
+  p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
+  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map over the ground's extent, of roads (R), woods (G) "
+                                                    "and water (B), which bound the blocks")
+  p.add_argument("--city", metavar="MASK", help="the city, white inside it, the same size as --terrain")
+  p.add_argument("--heights", type=float, nargs=2, default=HEIGHTS, metavar=("LOW", "HIGH"),
+                 help=f"a block's height above the highest of its ground (default {HEIGHTS[0]:g} {HEIGHTS[1]:g})")
+  p.add_argument("--landmarks", metavar="JSON", help="a list of landmarks to stand, as the top of this says")
+  p.add_argument("--seed", type=int, default=1916)
+  p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
+                                                  "do nothing else")
+  args = p.parse_args(argv)
+  if not args.paint and not (args.terrain and args.city):
+    p.error("--terrain and --city are needed, or --paint")
+  return args
+
+
+def main(argv=None) -> int:
+  args = parse_args(argv)
+  try:
+    if args.paint:
+      paint(args.paint, args.seed)
+      print(f"blockfu: painted {args.paint}, {PIXELS} x {PIXELS}", file=sys.stderr)
+      return 0
+    import numpy as np
+    from PIL import Image
+    terrain = np.asarray(Image.open(args.terrain).convert("RGB"))
+    city = np.asarray(Image.open(args.city).convert("L")) > 127
+    entities = read_map(args.input)
+    if not entities:
+      raise BlockError(f"{args.input or 'the input'} holds no map")
+    landmarks = json.load(open(args.landmarks)) if args.landmarks else []
+    stood = build(entities, terrain, city, args.seed, args.heights, landmarks)
+    write_map(entities, args.output)
+  except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
+    print(f"blockfu: {e}", file=sys.stderr)
+    return 1
+  print(f"blockfu: stood {stood} blocks in {sum(e.classname == 'func_wall' for e in entities)} func_walls", file=sys.stderr)
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())

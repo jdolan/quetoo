@@ -62,6 +62,7 @@ what they cannot find there.
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
+- `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
@@ -850,6 +851,25 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 - `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 
 It needs numpy and Pillow.
+
+## blockfu
+
+Stands each street block of a painted city as one solid brush, for a city too large to build house by house, such as
+London, which is seen from high above. It takes the place of sceneryfu:
+
+```sh
+terrainfu brushes ... | blockfu --terrain london-terrain.png --city london-city.png \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o london.map
+blockfu --paint textures/aces/roofs.jpg
+```
+
+- A block is what the city mask holds between the terrain map's roads, rivers and woods. Its brush stands on its convex
+  outline, cut in two along its length, and in two again, until each part's outline holds little but the block.
+- Its flat top is painted by `--paint` with rows of roofs as they are seen from above, along its longest side, and its
+  walls show terracefu's house fronts. Each block stands `--heights` above the highest of its ground.
+- The blocks of each square of the town 1500 units wide are a `func_wall`, as terraces are.
+- `--landmarks` takes a JSON list of buildings, each a few convex solids, as `blockfu.py` says at its top, which no
+  block stands on.
 
 ## terracefu
 
