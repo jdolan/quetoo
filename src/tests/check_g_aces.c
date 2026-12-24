@@ -1018,7 +1018,7 @@ static const struct {
   const char *kept[MAX_CAPPY_AERODROMES];
 } cappyScenarios[] = {
   {
-    .scenario = "summer-1915",
+    .scenario = "multiplayer-summer-1915",
     .kept = {
       "bristol-scout airco-dh2", // Air start near Chuignes
       "fokker-e3", // Air start near Dompierre
@@ -1027,7 +1027,7 @@ static const struct {
     },
   },
   {
-    .scenario = "winter-1917",
+    .scenario = "multiplayer-winter-1917",
     .kept = {
       "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4 sopwith-strutter sopwith-pup", // Bertangles
       "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane sopwith-pup", // Air start near Chuignes
@@ -1042,7 +1042,7 @@ static const struct {
     },
   },
   {
-    .scenario = "autumn-1917",
+    .scenario = "multiplayer-autumn-1917",
     .kept = {
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14 sopwith-strutter sopwith-pup", // Bertangles
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane sopwith-pup", // Air start near Chuignes
@@ -1219,7 +1219,7 @@ START_TEST(sortie_keeps_every_aircraft_and_raids_from_every_field)
   {
     gameLevel.teams = true;
 
-    if (!Test_SpawnScenario("sortie")) {
+    if (!Test_SpawnScenario("sortie-template")) {
       fprintf(stderr, "sortie_keeps_every_aircraft_and_raids_from_every_field: SKIPPED: it is not in ACES_DATA\n");
       return;
     }
@@ -1241,7 +1241,7 @@ START_TEST(sortie_keeps_every_aircraft_and_raids_from_every_field)
     ck_assert_int_eq(8, fields);
 
     char path[MAX_QPATH];
-    ck_assert(Cm_ScenarioPath("maps/cappy.bsp", "sortie", path, sizeof(path)));
+    ck_assert(Cm_ScenarioPath("maps/cappy.bsp", "sortie-template", path, sizeof(path)));
 
     char *string;
     ck_assert_int_gt(Fs_Load(path, (void **) &string), 0);
@@ -1298,9 +1298,8 @@ typedef struct {
 static void Test_EnumerateScenarios(const char *path, void *data) {
 
   TestScenarios *scenarios = data;
-  const char *name = strrchr(path, '/');
 
-  if ((name ? name[1] : path[0]) != '_') {
+  if (Cm_ScenarioKind(Basename(path)) != SCENARIO_PART) {
     ck_assert_int_lt(scenarios->count, 64);
     Str_Copy(scenarios->paths[scenarios->count++], path, MAX_QPATH);
   }

@@ -88,11 +88,10 @@ extern const size_t cgameNumRealismSettings;
 int32_t Cg_LeadingTeam(const int32_t *points, const int32_t *objectives, size_t count, bool *onObjectives);
 
 /**
- * @brief The scenario that the Sortie tab starts from, `scenarios/<map>/<template>.ent`, which holds all that its map
- * can have, and the scenario that it writes to play, which the menu lists for no map. The played one is a scenario of
- * the map, as any other, and so cannot begin with the underscore that marks a part of one.
+ * @brief The scenario that the Sortie tab starts from, `scenarios/<map>/sortie-template.ent`, which holds all that its
+ * map can have, and the scenario that it writes to play. Both are sorties by name, which no other menu lists.
  */
-#define CGAME_SCENARIO_TEMPLATE "sortie"
+#define CGAME_SCENARIO_TEMPLATE "sortie-template"
 #define CGAME_SCENARIO_PLAYED "sortie-tmp"
 
 /**

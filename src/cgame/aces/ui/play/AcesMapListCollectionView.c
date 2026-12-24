@@ -21,8 +21,6 @@
 
 #include "cg_local.h"
 
-#include "cg_aces_menu.h"
-
 #include "AcesMapListCollectionView.h"
 #include "MapListCollectionItemView.h"
 
@@ -121,11 +119,6 @@ static void reloadMaps(AcesMapListCollectionView *self) {
 
   for (size_t i = 0; i < self->loaded; i++) {
     MapListItemInfo *info = $(this->maps, get, i);
-
-    // the Sortie tab's: its template, which holds all that a map has, and the copy that it rewrites to play
-    if (!Str_Compare(info->scenario, CGAME_SCENARIO_TEMPLATE) || !Str_Compare(info->scenario, CGAME_SCENARIO_PLAYED)) {
-      continue;
-    }
 
     if (*self->map == '\0' || !Str_Compare(info->mapname, self->map)) {
       $(self->shown, add, info);
