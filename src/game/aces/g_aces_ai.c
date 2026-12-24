@@ -371,6 +371,11 @@ typedef struct {
   float breakAngle;
 
   /**
+   * @brief The bank, in degrees, past which a player who leads is breaking.
+   */
+  float breakBank;
+
+  /**
    * @brief By how much wingmen widen their stations when their leader breaks.
    */
   float breakWiden;
@@ -689,6 +694,7 @@ static const GameAiDoctrine doctrine = {
   .fanRange = 150.f,
   .stagger = .05f,
   .breakAngle = 20.f,
+  .breakBank = 45.f,
   .breakWiden = 2.f,
   .approachHeight = 200.f,
   .pursuitRange = 500.f,
@@ -2820,6 +2826,25 @@ static float G_Ai_LimitDive(const PMoveAircraft *a, const Vec3 velocity, float h
 }
 
 /**
+ * @return True if the leader turns hard: a bot that steers well off the way that it goes, or a player who is
+ * banked steeply, as a player's bank is all that says where the player means to go.
+ */
+static bool G_Ai_IsBreaking(const GameClient *leader) {
+
+  if (leader->ai) {
+    const Vec3 velocity = leader->ps.pmState.velocity;
+    return Vec3_Length(velocity) > 5.f &&
+      Vec3_Dot(Vec3_Normalize(velocity), gamePilots[leader->ps.client].direction) < cosf(Radians(doctrine.breakAngle));
+  }
+
+  Vec3 right;
+  Vec3 up;
+  Vec3_Vectors(leader->ps.pmState.viewAngles, NULL, &right, &up);
+
+  return fabsf(Pm_Roll(right, up)) > doctrine.breakBank;
+}
+
+/**
  * @brief Flies the bot at its station off its leader, as the formation law bids: the slot is back and
  * to the side of the leader, by its place in the flight, in an echelon or a line abreast as it likes.
  */
@@ -2838,9 +2863,7 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   const float side = (place & 1) ? 1.f : -1.f;
 
   // a leader that turns hard, for an enemy, the ground or the edge, is not turned into: they stand off
-  const Vec3 leaderDirection = gamePilots[leader->ps.client].direction;
-  const float widen = Vec3_Length(velocity) > 5.f &&
-    Vec3_Dot(Vec3_Normalize(velocity), leaderDirection) < cosf(Radians(doctrine.breakAngle)) ? doctrine.breakWiden : 1.f;
+  const float widen = G_Ai_IsBreaking(leader) ? doctrine.breakWiden : 1.f;
 
   const float back = (p->abreast ? .8f : 2.5f) * span * p->spacing * rank * widen;
   const float lateral = 4.f * span * p->spacing * rank * side * widen;

@@ -7395,6 +7395,64 @@ START_TEST(flight_leader_flies_its_route)
   }
 END_TEST
 
+/**
+ * @brief The wingmen of a player who leads keep their stations, and stand off only while the player is banked
+ * steeply: a player has none of the course that a bot says it steers.
+ */
+START_TEST(bot_keeps_station_on_a_player_who_leads)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // the bot is where its station is, behind the player and to the right
+    const int32_t fighter = Test_ArmedAircraft();
+    const float span = Pm_Wingspan(Pm_Aircraft(fighter));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(-2.5f * span, -4.f * span, 1000.f));
+    p->flying = p->departed = true;
+    p->spacing = 1.f;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    Test_CloudBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 1000.f));
+    clients[1].ai = NULL;
+    gamePilots[1] = (GameAiPilot) { 0 };
+    clients[1].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+
+    flight->crews[0] = &clients[1];
+    flight->crews[1] = &clients[0];
+    flight->state = G_FLIGHT_FLYING;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_ptr_eq(p->leader, &clients[1]);
+    const float level = p->direction.y;
+    ck_assert_float_gt(level, -.04f);
+
+    // a gentle turn is not a break
+    clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, 30.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_float_eq_tol(p->direction.y, level, .005f);
+
+    // banked over, the leader is given twice the room, which the bot moves out and back to
+    clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, -70.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_float_lt(p->direction.y, level - .015f);
+  }
+END_TEST
+
 START_TEST(flight_advances_and_spots)
   {
     gi.EntityValue = Entity_Value;
@@ -8032,6 +8090,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
+  tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
