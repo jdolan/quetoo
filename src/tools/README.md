@@ -896,7 +896,8 @@ terracefu --paint textures/aces/terraces.jpg
 - `--cobbles` cobbles the streets, 7 units wide, cut to the ground's facets and just above them, and `--walls` walls
   a back yard in behind each terrace that has room for one, on every side but the house's. Both are written under
   `--models`, a directory under the game data's `models/`, as `misc_model`s, one to a square of the town 500 units
-  wide, with their cobbles' material and textures beside them. As brushes, thin ones close over the ground, quemap
+  wide, with their cobbles' material and textures beside them. A square's model that an earlier run wrote there, and
+  this one does not, is removed; nothing else in the directory is touched. As brushes, thin ones close over the ground, quemap
   would drop faces of the ground beside them and compile a map several times the size.
 - `--trees IMAGE` writes a mask, over the ground's extent, of clumps of trees in the open ground of the city. A
   `misc_vegetation` with `"mask" "charts/<map>/trees"` plants it.

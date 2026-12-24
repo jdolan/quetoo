@@ -20,6 +20,7 @@ import argparse
 import math
 import os
 import random
+import re
 import sys
 
 from mapfile import HULL, Entity, brush_planes, brush_vertices, read_map, write_map
@@ -52,6 +53,7 @@ PARTS = 16.0  # about how far apart the walls stand that part one yard from the 
 CLUMPS = 22.0  # the spacing of the places where a clump of trees may stand
 CLUMP = 3.0  # a clump's radius, in the trees' mask
 TREE_PIXELS = 4096  # the trees' mask's width and height, over the ground's extent
+SQUARE_MODEL = re.compile(r"m?\d+_m?\d+\.obj")  # a square's model, named by its column and row
 
 
 class TerraceError(ValueError):
@@ -277,16 +279,21 @@ def wall_in(grid, terraces, ground):
 
 def write_models(directory: str, pieces, walls, seed: int = 1916):
   """Writes the streets' cobbles and the yards' walls as models under `directory`, a game data's models/... directory,
-  one to each SQUARE of the town that has any, with the cobbles' material and textures beside them. Returns their
-  entities, each standing at its square's middle."""
-  import glob
+  one to each SQUARE of the town that has any, with the cobbles' material and textures beside them. A square's model
+  that an earlier run wrote there, and that this one does not, is removed, and nothing else is. Returns their entities,
+  each standing at its square's middle."""
   at = os.path.abspath(directory).replace(os.sep, "/")
   if "/models/" not in at:
     raise TerraceError(f"{directory} is not under a game data's models/")
   name = at[at.index("/models/") + 1:]
   os.makedirs(directory, exist_ok=True)
-  for old in glob.glob(os.path.join(directory, "*.obj")):
-    os.remove(old)
+  first = f"usemtl {name[len('models/'):]}/cobbles"  # how each of them begins, by which it is known as this one's
+  for old in os.listdir(directory):
+    if SQUARE_MODEL.fullmatch(old):
+      with open(os.path.join(directory, old), errors="replace") as f:
+        ours = f.readline().rstrip("\n") == first
+      if ours:
+        os.remove(os.path.join(directory, old))
 
   squares = {}
 
@@ -302,7 +309,7 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
   entities = []
   for (i, j), faces in sorted(squares.items()):
     cx, cy = (i + 0.5) * SQUARE, (j + 0.5) * SQUARE
-    lines = [f"usemtl {name[len('models/'):]}/cobbles"]
+    lines = [first]
     index = 0
     for corners, normal, span in faces:
       nx, ny, nz = normal

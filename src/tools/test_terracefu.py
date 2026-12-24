@@ -184,6 +184,25 @@ class TerraceTest(unittest.TestCase):
       turn = np.cross(np.subtract(b, a), np.subtract(c, a))
       self.assertLess(float(turn @ np.array(normal)), 0)
 
+  def test_only_an_earlier_runs_own_models_are_removed(self):
+    with tempfile.TemporaryDirectory() as directory:
+      out = Path(directory) / "models" / "mapobjects" / "streets" / "test"
+      out.mkdir(parents=True)
+      stale = out / "7_m7.obj"
+      stale.write_text("usemtl mapobjects/streets/test/cobbles\n")
+      others = {"tris.obj": "usemtl mapobjects/streets/test/cobbles\n",  # not a square's name
+                "1_2.obj": "usemtl models/objects/rock\n",  # not this tool's
+                "3_4.obj": "usemtl mapobjects/streets/elsewhere/cobbles\n"}  # another town's
+      for name, text in others.items():
+        (out / name).write_text(text)
+      entities, _ = self.stand(models_dir=str(out), cobbles=True)
+      made = {Path(e.keys["model"]).name for e in entities if e.classname == "misc_model"}
+      self.assertFalse(stale.exists())
+      self.assertTrue(made)
+      for name, text in others.items():
+        if name not in made:
+          self.assertEqual((out / name).read_text(), text, name)
+
   def test_the_streets_are_cobbled_just_above_the_ground(self):
     entities, faces, _ = self.modelled(cobbles=True)
     self.assertFalse(any("cobbles" in line for b in entities[0].brushes for line in b), "no brushes")
