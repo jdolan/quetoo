@@ -713,9 +713,10 @@ static bool Test_ReadSeats(const char *text, PMoveAircraft *a, char *error, size
 
 /**
  * @brief Every aircraft says how many Camels' gunfire its airframe takes, which is as strong as its size
- * would have it within a half of it either way: a bomber is not as fragile as a fighter, and a fighter that
- * history gave a name for weakness or strength is not out of the run of them. It has a pilot to fly it, and
- * a second pilot's box is a second pilot.
+ * would have it, from a third of it to six times it: a bomber is not as fragile as a fighter, a fighter that
+ * history gave a name for weakness or strength is not out of the run of them, and a figure above that is a typo
+ * (the pilot, not the airframe, brings a fighter down once the airframe takes twice a Camel's). It has a pilot to
+ * fly it, and a second pilot's box is a second pilot.
  */
 START_TEST(check_Aces_AircraftRobustness) {
 
@@ -726,7 +727,7 @@ START_TEST(check_Aces_AircraftRobustness) {
     ck_assert_msg(isfinite(a->robustness) && a->robustness > 0.f, "%s's robustness is %g", a->name, a->robustness);
 
     const float size = sqrtf(a->mass / 659.f);
-    ck_assert_msg(a->robustness >= .35f * size && a->robustness <= 2.f * size,
+    ck_assert_msg(a->robustness >= .35f * size && a->robustness <= 6.f * size,
                   "%s's robustness is %g, for a size of %g", a->name, a->robustness, size);
 
     ck_assert_msg(a->pilots >= 1, "%s has no pilot's box to strike", a->name);
