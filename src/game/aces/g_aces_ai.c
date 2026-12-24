@@ -1664,12 +1664,12 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
  * other gun, which fires back: an anti-aircraft gun from 400 m to 4 km, all of a run in, and a machine gun
  * from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it takes to destroy it.
  * Nor does it strafe a field gun within a machine gun nest's reach, as its pass would be within it
- * whichever way it came.
+ * whichever way it came. On its way home it strikes none, with bombs aboard or not.
  */
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team) || gamePilots[cl->ps.client].landing) {
     return NULL;
   }
 

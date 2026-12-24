@@ -5364,6 +5364,14 @@ START_TEST(bot_holds_the_gun_that_it_strikes)
 
     ck_assert_int_eq(p->strike, 2);
     ck_assert_ptr_eq(p->target, &other);
+
+    // on its way home, it strikes none
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+    ck_assert_ptr_null(p->target);
   }
 END_TEST
 
