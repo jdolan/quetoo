@@ -1547,10 +1547,9 @@ class SeasonTest(unittest.TestCase):
         terrainfu.main(["ground", heights, default] + args + ["--season", "monsoon"])
 
 
-@unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")
+@unittest.skipUnless(town, "terrainfu town needs numpy, scipy and Pillow")
 class TownTest(unittest.TestCase):
 
-  @unittest.skipUnless(ground, "Pillow, numpy and scipy are needed")
   def test_a_town_keeps_its_blocks_across_its_streets_and_no_village(self):
     city = np.zeros((200, 200), bool)
     city[20:60, 20:50] = city[20:60, 55:90] = True  # two blocks of a town, a street of 25 apart
@@ -1561,7 +1560,6 @@ class TownTest(unittest.TestCase):
     with self.assertRaises(town.TownError):
       town.town(city, (1000, 1000), [(0, 0)])
 
-  @unittest.skipUnless(ground, "Pillow, numpy and scipy are needed")
   def test_gardens_are_painted_within_their_mask_and_the_rest_of_the_city_is_paved(self):
     preset = ground.PRESETS["farmland"]
     terrain = np.zeros((64, 64, 3), np.float32)
@@ -1576,6 +1574,7 @@ class TownTest(unittest.TestCase):
     self.assertTrue(np.allclose(one[42:54, 42:54], paved[42:54, 42:54]), "and the village as it was")
 
 
+@unittest.skipUnless(mask, "terrainfu mask needs numpy, scipy and Pillow")
 class MaskTest(unittest.TestCase):
   def test_fields_are_what_roads_woods_and_rivers_leave(self):
     terrain = np.zeros((64, 64, 3))
