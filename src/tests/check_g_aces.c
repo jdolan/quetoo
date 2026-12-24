@@ -1029,13 +1029,13 @@ static const struct {
   {
     .scenario = "winter-1917",
     .kept = {
-      "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4", // Bertangles
-      "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane", // Air start near Chuignes
+      "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4 sopwith-strutter sopwith-pup", // Bertangles
+      "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane sopwith-pup", // Air start near Chuignes
       "albatros-d3 albatros-d1 halberstadt-d3 rumpler-c4 albatros-c3 albatros-b2 aeg-g4", // Cappy
       "albatros-d3 albatros-d1 halberstadt-d3", // Air start near Dompierre
-      "nieuport-17 spad-s7 airco-dh2 sopwith-triplane", // Allonville
-      "raf-be12 caudron-g4 airco-dh2", // Vert Galant
-      "nieuport-17 spad-s7 sopwith-triplane", // Villers-Bretonneux
+      "nieuport-17 spad-s7 airco-dh2 sopwith-triplane sopwith-pup", // Allonville
+      "raf-be12 caudron-g4 airco-dh2 sopwith-strutter", // Vert Galant
+      "nieuport-17 spad-s7 sopwith-triplane sopwith-pup", // Villers-Bretonneux
       "albatros-d3 albatros-d1 halberstadt-d3", // Bernes
       "rumpler-c4 albatros-c3 albatros-b2 albatros-d1", // Peronne
       "albatros-d3 halberstadt-d3 albatros-b2", // Cartigny
@@ -1044,11 +1044,11 @@ static const struct {
   {
     .scenario = "autumn-1917",
     .kept = {
-      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14", // Bertangles
-      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Air start near Chuignes
-      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 rumpler-c4 albatros-b2 gotha-g5 aeg-g4", // Cappy
+      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14 sopwith-strutter sopwith-pup", // Bertangles
+      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane sopwith-pup", // Air start near Chuignes
+      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 rumpler-c4 albatros-b2 gotha-g5 aeg-g4 staaken-r6", // Cappy
       "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Air start near Dompierre
-      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Vert Galant
+      "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane sopwith-pup", // Vert Galant
       "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Peronne
     },
   },
