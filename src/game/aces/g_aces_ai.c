@@ -3517,15 +3517,18 @@ static bool G_Ai_ClimbClear(const GameClient *cl, const PMoveAircraft *a, const 
  * into a wind from ahead or abeam, as far as the doctrine's turn, which shortens its run; and not into one
  * from behind, which would turn it back across its field toward the sheds. It turns only as far as its run
  * is clear: set down at the end of a row, a turn into the wind ran it into what stands beside the field.
- * Nor does it turn toward ground that rises faster than it climbs.
+ * Nor does it turn toward ground that rises faster than it climbs. The wind it turns into is the level's
+ * mean, as a windsock tells a pilot, and not the gust where it stands, so that the bots of a field turn
+ * alike: turned each by its own gust, their runs crossed.
  */
 static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
 
   const Vec3 forward = G_Ai_Forward(cl);
   const Vec3 ahead = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
 
-  const Vec3 wind = G_WindAt(cl->entity->s.origin);
-  const Vec3 headwind = MakeVec3(-wind.x, -wind.y, 0.f);
+  const PMoveWind *wind = Pm_GetWind();
+  const float yaw = Radians(wind->angle);
+  const Vec3 headwind = MakeVec3(-cosf(yaw) * wind->speed, -sinf(yaw) * wind->speed, 0.f);
 
   float turn = 0.f;
   if (Vec3_Length(headwind) >= PM_FLY_WIND_TAKEOFF) {

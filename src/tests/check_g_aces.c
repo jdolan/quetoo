@@ -197,8 +197,13 @@ bool G_IsAnimation(GameClient *cl, EntityAnimation anim) {
   return ((anim < ANIM_LEGS_WALKCR ? cl->entity->s.animation1 : cl->entity->s.animation2) & ANIM_MASK_VALUE) == anim;
 }
 
+/**
+ * @brief Whether the air moves at a place, gusts and eddies and all, as the level's wind blows it.
+ */
+static bool testGusts;
+
 Vec3 G_WindAt(const Vec3 point) {
-  return Vec3_Zero();
+  return testGusts ? Pm_WindAt(point, 2.f) : Vec3_Zero();
 }
 
 bool G_WeatherClear(const Vec3 eye, const Vec3 point) {
@@ -4770,6 +4775,48 @@ START_TEST(bot_attacks_a_balloon_in_passes)
 END_TEST
 
 /**
+ * @brief The bots of a field take off along runways alike in a gusty wind: each turns into the level's
+ * mean wind, and not into the gust where it stands, which turned their runs into each other.
+ */
+START_TEST(bots_of_a_field_take_off_alike)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1.f));
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 186.f, 0.f);
+    clients[0].ps.pmState.flags |= PMF_ON_GROUND;
+    gameAircraft[0].power = 1.f;
+    gi.Trace = Test_TraceGround;
+
+    Pm_SetWind(&(PMoveWind) { .speed = 4.f, .angle = 0.f, .gust = 2.f, .turbulence = 1.2f });
+    Pm_SetWindTime(0);
+
+    // each place on the field has its own gust
+    testGusts = true;
+    Vec3 runway = Vec3_Zero();
+    for (int32_t i = 0; i < 8; i++) {
+      clients[0].entity->s.origin = MakeVec3(i * 37.f, i * 53.f, 1.f);
+      p->runway = Vec3_Zero();
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+      ck_assert_float_gt(Vec3_Length(p->runway), .9f);
+      if (i == 0) {
+        runway = p->runway;
+      }
+      ck_assert_float_lt(Vec3_Distance(p->runway, runway), .001f);
+    }
+
+    testGusts = false;
+    Pm_SetWind(NULL);
+  }
+END_TEST
+
+/**
  * @brief A bot with only its guns strafes a field gun in passes: it runs in low and throttled back until the gun
  * lies at its angle of dive below it, dives on it, pulls out close to it, and flies out before it comes round.
  */
@@ -6449,6 +6496,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
   tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
+  tcase_add_test(tcase, bots_of_a_field_take_off_alike);
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
