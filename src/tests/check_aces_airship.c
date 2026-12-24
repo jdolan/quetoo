@@ -392,6 +392,54 @@ START_TEST(check_Aces_AirshipFalls) {
 END_TEST
 
 /**
+ * @brief The helmsman, with the course, the height and the speed: the airship, flown by it in a wind, makes good the
+ * course over the ground, holds the height and the speed, and does it on its raiding load, and when it has dropped its bombs.
+ */
+START_TEST(check_Aces_AirshipCourse) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
+  const PMoveWind wind = { .speed = 6.f, .angle = 90.f };
+
+  const float bombs = a->bombLoads[0].count * 50.8f;
+
+  for (int32_t k = 0; k < 2; k++) {
+    const float mass = a->mass - (k ? bombs : 0.f);
+    // a height that its gas can hold it at, as a ship that is lighter than its height can not be flown down to one
+    const float height = Pm_AirshipHeight(a, mass, 1.f) - 60.f;
+
+    Pm_SetWind(&wind);
+
+    Test_Flight t;
+    Test_Launch(&t, Test_Airship(), a->maxSpeed, 0.f, height - 400.f);
+    t.stats[STAT_MASS] = (int16_t) lroundf(mass / PM_AIRSHIP_MASS_UNIT);
+
+    // a course to the north-east, which it flies from where it begins, pointing east
+    const Vec3 course = Vec3_Normalize(MakeVec3(1.f, 1.f, 0.f));
+
+    for (int32_t i = 0; i < 1500 * 1000 / TEST_MSEC; i++) {
+      const Vec3 air = Pm_WindAt(t.pm.s.origin, t.pm.s.origin.z);
+      Pm_AirshipCourse(a, &t.pm.s, mass, 1.f, course, air, height, .9f * a->maxSpeed, &t.controls);
+      Test_Step(&t);
+    }
+
+    const Vec3 ground = Vec3_Normalize(MakeVec3(t.pm.s.velocity.x, t.pm.s.velocity.y, 0.f));
+    const float track = Degrees(acosf(Clampf(Vec3_Dot(ground, course), -1.f, 1.f)));
+    const float airspeed = Vec3_Length(Vec3_Subtract(t.pm.s.velocity, Pm_WindAt(t.pm.s.origin, t.pm.s.origin.z)));
+
+    Test_Report("%s flown by its helmsman on %.0f kg: %.1f degrees off its course over the ground, %.0f m from its height, "
+                "%.1f m/s through the air\n", a->name, mass, track, t.pm.s.origin.z - height, airspeed);
+
+    Pm_SetWind(NULL);
+
+    ck_assert_float_lt(track, 2.f);
+    ck_assert_float_lt(fabsf(t.pm.s.origin.z - height), 25.f);
+    ck_assert_float_gt(airspeed, .8f * a->maxSpeed);
+    ck_assert_float_lt(airspeed, a->maxSpeed);
+  }
+}
+END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddAirshipTests(TCase *tcase) {
@@ -407,4 +455,5 @@ void Test_AddAirshipTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AirshipSpeed);
   tcase_add_test(tcase, check_Aces_AirshipTurn);
   tcase_add_test(tcase, check_Aces_AirshipWind);
+  tcase_add_test(tcase, check_Aces_AirshipCourse);
 }

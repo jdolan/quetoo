@@ -193,6 +193,16 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls);
 
 /**
+ * @brief Works the rudder, the elevator and the throttle, as the helmsman of an airship in the state would, to make good the
+ * `course` over the ground, at the `height` and the airspeed: it turns toward the course, crabbed into the wind by
+ * `Pm_CrabCourse`, at a rate that goes slack as it comes round; it holds its height by its elevator against the height at
+ * which its gas, at its mass, settles; and it holds its speed by its throttle. It needs no ballast, and none of its other
+ * controls. An airship is never steered by `Pm_FlyTowardInWind`.
+ */
+void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, float gas, const Vec3 course, const Vec3 wind,
+                      float height, float speed, PMoveControls *controls);
+
+/**
  * @return The direction to point the nose, to make good the course over the ground, in a wind, at the
  * airspeed: the aircraft crabs, leaning into the wind's part across the course, rather than being
  * blown off it. In calm air, it is the course.

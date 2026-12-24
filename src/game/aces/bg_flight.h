@@ -1039,6 +1039,24 @@ void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
 #define PM_AIRSHIP_MASS_UNIT 2.f
 
 /**
+ * @brief How fast, in metres per second, an airship climbs at most, to the height at which its gas holds it, and how
+ * much faster than that it falls, at the most, as its gas fails it, with none; how long, in seconds, it takes to settle to
+ * that height; and how long to come to the vertical speed, and to the speed through the air, that it is asked.
+ */
+#define PM_AIRSHIP_CLIMB 3.f
+#define PM_AIRSHIP_FALL 35.f
+#define PM_AIRSHIP_SETTLE 60.f
+#define PM_AIRSHIP_VERTICAL_LAG 10.f
+#define PM_AIRSHIP_SPEED_LAG 20.f
+
+/**
+ * @brief How fast, in metres per second, its elevator climbs it at full flying speed, by the lift of its hull and fins, with
+ * its nose raised, and the steepest it ever points, in degrees.
+ */
+#define PM_AIRSHIP_ELEVATOR 2.f
+#define PM_AIRSHIP_PITCH 8.f
+
+/**
  * @return The lift, in kilograms, of the airship's gas at the height, a fraction `gas` of it still held: the gas displaces
  * the air about it, which thins with the height, so that its lift does.
  */
