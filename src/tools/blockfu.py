@@ -32,8 +32,8 @@ import sys
 
 import sceneryfu
 import terracefu
-from mapfile import Entity, read_map, write_map
-from terracefu import caulked, num, plane_points
+from mapfile import Entity, caulked, read_map, textured_face, write_map
+from toolcommon import Extent, normal_map, save_picture, tiling_noise
 
 TEXTURE = "aces/roofs"
 PIXELS = 2048  # the roofs' texture's width and height
@@ -162,12 +162,9 @@ def block(outline, bottom, top, rng):
   z = np.array([0.0, 0.0, 1.0])
   points = [np.array([x, y, top]) for x, y in outline]
 
-  def face(normal, through, name, u, v, su, sv, scale):
-    lines.append(f"{plane_points(normal, through)} {name} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
-                 f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(scale)} {num(scale)}")
-
   ux, uy = length_of(outline)
-  face(z, points[0], TEXTURE, (ux, uy, 0), (uy, -ux, 0), rng.randrange(PIXELS), rng.randrange(PIXELS), SPAN / PIXELS)
+  lines.append(textured_face(z, points[0], TEXTURE, (ux, uy, 0), (uy, -ux, 0), rng.randrange(PIXELS),
+                             rng.randrange(PIXELS), SPAN / PIXELS))
   texel = terracefu.SPAN / terracefu.PIXELS
   for a, b in zip(points, points[1:] + points[:1]):
     edge = b[:2] - a[:2]
@@ -176,7 +173,8 @@ def block(outline, bottom, top, rng):
     # its eaves lie at the top of a band of fronts, as a terrace's do
     band, rows = terracefu.band(rng.choice(("front3", "rear")))
     spare = rows * texel - terracefu.PLINTH - terracefu.STOREYS[3]
-    face(normal, a, terracefu.TEXTURE, edge, -z, rng.randrange(terracefu.PIXELS), band + (spare + top) / texel, texel)
+    lines.append(textured_face(normal, a, terracefu.TEXTURE, edge, -z, rng.randrange(terracefu.PIXELS),
+                               band + (spare + top) / texel, texel))
   lines.append(caulked(-z, np.array([outline[0][0], outline[0][1], bottom])))
   return lines
 
@@ -218,16 +216,14 @@ def solid(points, rng, roof=0.3):
       planes.append((eq, points[face[0]]))
   texel = terracefu.SPAN / terracefu.PIXELS
   lines = []
-  top = points[:, 2].max()
   for eq, through in planes:
     normal = eq[:3]
     u = np.cross((0.0, 0.0, 1.0), normal)
     u = np.array((1.0, 0.0, 0.0)) if np.linalg.norm(u) < 1e-6 else u / np.linalg.norm(u)
     v = np.cross(u, normal)  # down the face
     band, _ = terracefu.band("slate" if normal[2] > roof else "front3")
-    lines.append(f"{plane_points(normal, through)} {terracefu.TEXTURE} [ {num(u[0])} {num(u[1])} {num(u[2])} "
-                 f"{rng.randrange(terracefu.PIXELS)} ] [ {num(v[0])} {num(v[1])} {num(v[2])} {num(band - (v @ through) / texel)} ] "
-                 f"0 {num(texel)} {num(texel)}")
+    lines.append(textured_face(normal, through, terracefu.TEXTURE, u, v, rng.randrange(terracefu.PIXELS),
+                               band - (v @ through) / texel, texel))
   return lines
 
 
@@ -248,7 +244,13 @@ def landmark(mark, ground, rng):
   return brushes, plans
 
 
-def decks(terrain, ground, px, py, x0, y1, rng, keep_out=()):
+def step_to(extent, col, row):
+  """`extent.world`, a step of a pixel at a time, which differs from it in the last bit or so: enough to turn a hull's
+  faces about, and so to shift their textures on London."""
+  return extent.x0 + col * extent.dx, extent.y1 - row * extent.dy
+
+
+def decks(terrain, ground, extent, rng, keep_out=()):
   """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
   half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
   import numpy as np
@@ -267,7 +269,7 @@ def decks(terrain, ground, px, py, x0, y1, rng, keep_out=()):
     hull = ConvexHull(points)
     if len(rows) < 0.5 * hull.volume:  # a road that runs beside the water, not over it
       continue
-    outline = fewer([(x0 + c * px, y1 - r * py) for c, r in points[hull.vertices]])
+    outline = fewer([step_to(extent, c, r) for c, r in points[hull.vertices]])
     cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
     hit = ground.at(cx, cy)
     if not hit:
@@ -287,9 +289,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   if terrain.shape[:2] != city.shape:
     raise BlockError("the city mask and the terrain map differ in size")
   ground = sceneryfu.Ground(entities)
-  x0, y0, x1, y1 = ground.bounds
-  n, m = city.shape
-  px, py = (x1 - x0) / (m - 1), (y1 - y0) / (n - 1)
+  extent = Extent(ground.bounds, city.shape)
   free = city & (terrain[..., 0] < 128) & (terrain[..., 1] < 128) & (terrain[..., 2] < 128)
   rng = random.Random(seed)
   squares = {}
@@ -298,7 +298,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
     brushes, plans = landmark(mark, ground, rng)
     # each part's outline in pixels, and a pixel about it; the rows run the other way, so the corners do too
     for plan in plans:
-      outline = grown([((x - x0) / px, (y1 - y) / py) for x, y in reversed(plan)], 1.0)
+      outline = grown([((x - extent.x0) / extent.dx, (extent.y1 - y) / extent.dy) for x, y in reversed(plan)], 1.0)
       keep_out.append(outline)
       clear(free, outline)
     squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
@@ -308,7 +308,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     for polygon in outlines(rows + box[0].start, cols + box[1].start, keep_out, wet):
-      outline = [(x0 + c * px, y1 - r * py) for c, r in polygon]
+      outline = [step_to(extent, c, r) for c, r in polygon]
       if area(outline) < 0:
         outline.reverse()
       cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
@@ -319,7 +319,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
       stood += 1
   if bridges:
-    for square, brush in decks(terrain, ground, px, py, x0, y1, rng, keep_out):
+    for square, brush in decks(terrain, ground, extent, rng, keep_out):
       squares.setdefault(square, []).append(brush)
   for _, held in sorted(squares.items()):
     wall = Entity({"classname": "func_wall"})
@@ -332,7 +332,6 @@ def paint(path: str, seed: int = 1916):
   """Draws the roofs' texture at `path`, rows of terraces seen from above, their ridges along it, with their back yards
   between, its normal map beside it as <name>_norm, and both again for winter, as <name>-winter."""
   import numpy as np
-  from PIL import Image
   from scipy import ndimage
   rng = random.Random(seed)
   noise_rng = np.random.default_rng(seed)
@@ -340,11 +339,6 @@ def paint(path: str, seed: int = 1916):
   colour = np.zeros((PIXELS, PIXELS, 3), np.float32)
   height = np.zeros((PIXELS, PIXELS), np.float32)
   roof = np.zeros((PIXELS, PIXELS), np.float32)
-
-  def noise(scale):
-    cells = max(int(PIXELS / scale), 1)
-    small = noise_rng.standard_normal((cells, cells)).astype(np.float32)
-    return ndimage.zoom(small, PIXELS / cells, order=1, mode="grid-wrap", grid_mode=True)
 
   def span(left, top, width, tall):
     r = np.arange(int(round(top * k)), int(round((top + tall) * k))) % PIXELS
@@ -389,25 +383,16 @@ def paint(path: str, seed: int = 1916):
         height[stack] = 4 + 5 * pitch + 1.2
         x += width
 
-  fine, broad = noise(4), noise(160)
+  fine, broad = (tiling_noise(noise_rng, PIXELS, scale) for scale in (4, 160))
   colour *= (1 + 0.07 * fine * roof + 0.09 * broad)[..., None]
-
-  def normals(h):
-    south, east = [(np.roll(h, -1, axis) - np.roll(h, 1, axis)) * k / 2 for axis in (0, 1)]
-    n = np.dstack((-east, -south, np.ones_like(east)))
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    return n * 0.5 + 0.5
-
-  def save(array, target):
-    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
 
   stem, extension = os.path.splitext(path)
   soft = ndimage.gaussian_filter(height, 1.0, mode="wrap")
-  save(colour, path)
-  save(normals(soft) * 255, f"{stem}_norm{extension}")
+  save_picture(colour, path)
+  save_picture(normal_map(soft, k) * 255, f"{stem}_norm{extension}")
   white = np.clip(0.35 + 0.5 * roof + 0.08 * broad, 0, 0.92)[..., None]
-  save(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
-  save(normals(soft) * 255, f"{stem}-winter_norm{extension}")
+  save_picture(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
+  save_picture(normal_map(soft, k) * 255, f"{stem}-winter_norm{extension}")
 
 
 def parse_args(argv=None):

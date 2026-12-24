@@ -22,7 +22,8 @@ import sys
 from dataclasses import dataclass, field
 from itertools import combinations
 
-from mapfile import HULL, Entity, MapError, brush_planes, brush_vertices, fmt, prism_brush, read_map, write_map
+from mapfile import HULL, Entity, MapError, aerodromes, brush_planes, brush_vertices, fmt, prism_brush, read_map, \
+  write_map
 from toolcommon import MAX_QPATH
 
 # the size of the grid cells by which brushes and models are found near a point
@@ -277,7 +278,7 @@ def aerodrome_fields(paths) -> list:
   `func_aerodrome_team1` or `2` with `mins` and `maxs` about its `origin`. One without is a place aloft, not a field."""
   fields = []
   for path in paths:
-    found = [e for e in read_map(path) if e.classname.startswith("func_aerodrome") and {"origin", "mins", "maxs"} <= e.keys.keys()]
+    found = [e for e in aerodromes(path) if {"origin", "mins", "maxs"} <= e.keys.keys()]
     if not found:
       raise SceneryError(f"no aerodrome's field in {path}: none has an origin, mins and maxs")
     for entity in found:

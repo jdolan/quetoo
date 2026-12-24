@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests for aofu.py. Run: python3 test_aofu.py"""
 
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -65,6 +67,22 @@ class TestAofu(unittest.TestCase):
     roof.move((0, 0, -5))
     self.assertAlmostEqual(self.hidden(floor, roof), 0, places=2)
     self.assertEqual(lines, roof.lines)
+
+  def test_models_of_one_name_go_to_their_own_files_in_a_directory_that_is_made(self):
+    for name in ("shotgun", "launcher"):
+      (self.dir / name).mkdir()
+      self.model(f"{name}/tris", FLOOR if name == "shotgun" else ROOF)
+    out = self.dir / "baked" / "here"
+    models = [str(self.dir / name / "tris.obj") for name in ("shotgun", "launcher")]
+    with contextlib.redirect_stdout(io.StringIO()):
+      self.assertEqual(aofu.main(["--directions", "8", "-o", str(out), *models]), 0)
+    for name in ("shotgun", "launcher"):
+      written = (out / name / "tris.obj").read_text()
+      self.assertEqual(aofu.Model(out / name / "tris.obj").vertexes[0, 2], 0 if name == "shotgun" else 1, name)
+      self.assertIn(" 1.00", written)
+    self.assertEqual(aofu.outputs([models[0]], out), [out / "tris.obj"], "by its name alone where none shares it")
+    with self.assertRaises(ValueError):
+      aofu.outputs(["a/x/tris.obj", "b/x/tris.obj"], out)
 
   def test_what_is_written_reads_back_and_is_baked_afresh(self):
     floor = self.model("floor", FLOOR)

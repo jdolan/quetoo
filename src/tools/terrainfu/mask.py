@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import load_gray, load_rgb
+from toolcommon import at_pixels, load_gray, load_rgb, smoothstep
 
 
 class MaskError(ValueError):
@@ -38,9 +38,7 @@ def fields(terrain, margin, front=None):
 
   density = (1.0 - ndimage.gaussian_filter(taken, 0.7)).clip(0.0, 1.0)
   if front is not None:
-    from .ground import at_texels
-    from toolcommon import smoothstep
-    density *= 1.0 - smoothstep(0.02, 0.5, at_texels(front, density.shape[0]))
+    density *= 1.0 - smoothstep(0.02, 0.5, at_pixels(front, density.shape))
   return density
 
 
@@ -50,8 +48,7 @@ def mask(terrain_path, output, margin, front_path=None, city_path=None):
   terrain = load_rgb(terrain_path, MaskError)
   density = fields(terrain, margin, load_gray(front_path, MaskError) if front_path else None)
   if city_path:
-    from .ground import at_texels
-    density = np.where(at_texels(load_gray(city_path, MaskError), density.shape[0]) > 0.5, 0.0, density)
+    density = np.where(at_pixels(load_gray(city_path, MaskError), density.shape) > 0.5, 0.0, density)
   density = np.rint(density * 255.0).astype(np.uint8)
 
   Image.fromarray(np.dstack([density] * 3), "RGB").save(output, optimize=True)

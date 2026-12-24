@@ -17,6 +17,7 @@ import sys
 
 import numpy as np
 
+import mapfile
 from toolcommon import load_gray, load_rgb
 
 # a part of the map this small, as a share of it, is a gap within no man's land, and not a team's ground
@@ -31,21 +32,19 @@ class TeamsError(ValueError):
   pass
 
 
-def aerodromes(paths):
+def team_aerodromes(paths):
   """The teams' aerodromes in the scenarios at `paths`, each its team, its name, and its x and y."""
   found = []
   for path in paths:
     try:
-      with open(path) as f:
-        text = f.read()
-    except OSError as e:
+      entities = mapfile.aerodromes(path)
+    except (OSError, mapfile.MapError) as e:
       raise TeamsError(f"cannot read scenario {path}: {e}") from e
-    for body in re.findall(r"\{[^{}]*\}", text):
-      keys = dict(re.findall(r'"([^"]*)"\s+"([^"]*)"', body))
-      match = re.fullmatch(r"func_aerodrome_team([12])", keys.get("classname", ""))
-      if match and "origin" in keys:
-        x, y = (float(c) for c in keys["origin"].split()[:2])
-        found.append((int(match[1]), keys.get("name", "an aerodrome"), x, y))
+    for entity in entities:
+      match = re.fullmatch(r"func_aerodrome_team([12])", entity.classname)
+      if match and "origin" in entity.keys:
+        x, y = (float(c) for c in entity.keys["origin"].split()[:2])
+        found.append((int(match[1]), entity.keys.get("name", "an aerodrome"), x, y))
   return found
 
 
@@ -118,7 +117,7 @@ def run(args) -> int:
   try:
     if bool(args.picture) != bool(args.chart):
       raise TeamsError("--picture and --chart go together")
-    grid = teams(load_gray(args.front, TeamsError), args.size, aerodromes(args.scenario), args.cells)
+    grid = teams(load_gray(args.front, TeamsError), args.size, team_aerodromes(args.scenario), args.cells)
     with open(args.output, "wb") as f:
       f.write(grid.tobytes())
     if args.picture:
