@@ -440,6 +440,45 @@ START_TEST(check_Aces_AirshipCourse) {
 END_TEST
 
 /**
+ * @brief An aircraft that strikes the hull tears it, and the hull loses the gas of a section; the hull is not destroyed, nor
+ * its crew killed, by whatever strikes it, at whatever speed, and what strikes it loses what its own part does.
+ */
+START_TEST(check_Aces_AirshipRammed) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
+
+  int32_t hull = -1;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      hull = i;
+    }
+  }
+  ck_assert_int_ge(hull, 0);
+
+  int32_t structure;
+  ck_assert_int_eq(Pm_CollisionPart(a, hull, Box3_Center(a->hitBoxes[hull]), &structure), PM_PART_HULL);
+
+  const PMoveCollisionPart parts[] = { PM_PART_NOSE, PM_PART_WING, PM_PART_TAIL, PM_PART_PILOT, PM_PART_FUSELAGE };
+  const float speeds[] = { 5.f, 20.f, 40.f, 80.f, 120.f };
+
+  for (size_t i = 0; i < lengthof(parts); i++) {
+    for (size_t j = 0; j < lengthof(speeds); j++) {
+      const int32_t losses = Pm_CollisionLosses(PM_PART_HULL, parts[i], speeds[j]);
+      ck_assert_int_eq(losses, speeds[j] < PM_COLLISION_TOUCH ? 0 : PM_LOSE_GAS);
+    }
+  }
+
+  // a fighter's wing that meets the hull at flying speed is lost; its nose's engine is
+  ck_assert(Pm_CollisionLosses(PM_PART_WING, PM_PART_HULL, 40.f) & PM_LOSE_STRUCTURE);
+  ck_assert(Pm_CollisionLosses(PM_PART_NOSE, PM_PART_HULL, 40.f) & PM_LOSE_ENGINE);
+
+  GameAirshipHull tear = { 0 };
+  G_AirshipTear(&tear);
+  ck_assert_float_eq_tol(G_AirshipGas(&tear), 1.f - 1.f / G_AIRSHIP_SECTIONS, .001f);
+}
+END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddAirshipTests(TCase *tcase) {
@@ -456,4 +495,5 @@ void Test_AddAirshipTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AirshipTurn);
   tcase_add_test(tcase, check_Aces_AirshipWind);
   tcase_add_test(tcase, check_Aces_AirshipCourse);
+  tcase_add_test(tcase, check_Aces_AirshipRammed);
 }

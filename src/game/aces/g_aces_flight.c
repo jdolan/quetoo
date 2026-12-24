@@ -29,6 +29,13 @@
 /**
  * @see g_aces_flight.h
  */
+void G_AirshipTear(GameAirshipHull *hull) {
+  hull->leaked = Clampf01(hull->leaked + 1.f / G_AIRSHIP_SECTIONS);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 int32_t G_AirshipSection(const PMoveAircraft *a, float x) {
 
   const float length = Maxf(a->bounds.maxs.x - a->bounds.mins.x, FLT_EPSILON);
@@ -1020,8 +1027,9 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
     case PM_ZONE_AILERONS:
       *structure = side;
       return PM_PART_WING;
-    case PM_ZONE_AIRFRAME:
     case PM_ZONE_GAS:
+      return PM_PART_HULL;
+    case PM_ZONE_AIRFRAME:
       break;
   }
 
@@ -1106,7 +1114,7 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
  * @return True if the part is hard: a nose, a cockpit, or the fuselage about them.
  */
 static bool Pm_CollisionHard(PMoveCollisionPart part) {
-  return part != PM_PART_WING && part != PM_PART_TAIL;
+  return part != PM_PART_WING && part != PM_PART_TAIL && part != PM_PART_HULL;
 }
 
 /**
@@ -1126,6 +1134,11 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
     return 0;
   }
 
+  // an airship's hull is torn, and no more, by whatever flies into it
+  if (part == PM_PART_HULL) {
+    return PM_LOSE_GAS;
+  }
+
   if (Pm_CollisionDestroys(part, other, speed)) {
     return PM_LOSE_PILOT | PM_LOSE_ENGINE | (Pm_CollisionHard(part) ? PM_LOSE_WINGS : PM_LOSE_STRUCTURE);
   }
@@ -1138,6 +1151,7 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
     case PM_PART_GUNNER:
       return PM_LOSE_GUNNER;
     case PM_PART_FUSELAGE:
+    case PM_PART_HULL:
       return 0;
     case PM_PART_WING:
     case PM_PART_TAIL:

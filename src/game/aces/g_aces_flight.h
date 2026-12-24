@@ -121,6 +121,11 @@ typedef struct {
 } GameAirshipHull;
 
 /**
+ * @brief Tears a hole in the hull, where an aircraft struck it, which lets out a section's worth of its gas.
+ */
+void G_AirshipTear(GameAirshipHull *hull);
+
+/**
  * @return The section of the airship's hull that a point at `x` metres along it, its nose positive, is in, the
  * nose's the first.
  */
@@ -474,6 +479,12 @@ typedef enum {
    */
   PM_PART_WING,
   PM_PART_TAIL,
+
+  /**
+   * @brief An airship's hull, which its gas fills: fabric, which tears and lets the gas out, and which no aircraft
+   * destroys by meeting it, as one does another aeroplane.
+   */
+  PM_PART_HULL,
 } PMoveCollisionPart;
 
 /**
@@ -500,6 +511,11 @@ typedef enum {
    */
   PM_LOSE_PILOT = 1 << 3,
   PM_LOSE_GUNNER = 1 << 4,
+
+  /**
+   * @brief The hull of an airship is torn, and loses the gas of the section that was struck.
+   */
+  PM_LOSE_GAS = 1 << 5,
 } PMoveCollisionLoss;
 
 /**

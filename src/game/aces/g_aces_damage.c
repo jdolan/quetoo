@@ -298,6 +298,8 @@ static const char *G_ContactName(const GameContact *c) {
       return c->structure == PM_LOST_WING_LEFT ? "left wing" : "right wing";
     case PM_PART_TAIL:
       return "tail";
+    case PM_PART_HULL:
+      return "hull";
   }
 
   return "?";
@@ -309,7 +311,7 @@ static const char *G_ContactName(const GameContact *c) {
  */
 static void G_CollisionLossNames(const GameContact *c, int32_t losses, char *names, size_t size) {
 
-  const char *lossNames[] = { G_ContactName(c), "both wings", "propeller", "pilot", "gunner" };
+  const char *lossNames[] = { G_ContactName(c), "both wings", "propeller", "pilot", "gunner", "gas" };
 
   names[0] = '\0';
 
@@ -402,6 +404,11 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 
   if (losses & PM_LOSE_GUNNER) {
     s->gunners[b->aircraft->hitZones[c->box] - PM_ZONE_GUNNER].health = 0.f;
+  }
+
+  // a hole in the hull lets out the gas of a section's worth
+  if (losses & PM_LOSE_GAS) {
+    G_AirshipTear(&s->hull);
   }
 
   if ((losses & PM_LOSE_PILOT) && !s->killTime) {
