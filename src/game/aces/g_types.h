@@ -222,6 +222,15 @@ typedef enum {
 #define AIRCRAFT_BURNING termination.z
 
 /**
+ * @brief The models of the guns that fire at aircraft: the base of each, on which the client game stands its mount, which
+ * turns with the entity, and its gun, which its pitch tilts, too, about its trunnions, so many metres above its origin.
+ */
+#define FLAK_MODEL "models/mapobjects/artillery/aa-gun/base.obj"
+#define FLAK_TRUNNIONS 1.55f
+#define NEST_MODEL "models/mapobjects/artillery/machine-gun/base.obj"
+#define NEST_TRUNNIONS 1.75f
+
+/**
  * @brief The model of a searchlight's entity: its trailer, about its lamp, on which the client game stands the yoke, which
  * turns, and the drum, which turns and tilts.
  */

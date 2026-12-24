@@ -736,8 +736,8 @@ A gun's other keys are its `angle`, the way it faces until it turns toward an ai
 rounds a minute; its `range`, the slant range in metres within which it engages; its `health`; its
 `points`; its `name`, by which the chart and the markers show it; a `targetname`, by which it is used, to
 cease fire or open it; the spawnflag `START_OFF`, which holds its fire until it is used; and its `model`.
-It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's,
-whatever model draws it.
+Its own model is a gun on a high-angle mounting, whose barrel turns and tilts to where it is laid; its box is the
+same whatever model draws it.
 
 ## Machine gun nests
 
@@ -771,7 +771,8 @@ one of their own team's aircraft is in the line of fire, and their bullets damag
 `g_friendlyFire` allows. They see by day and by night as the anti-aircraft guns' crews do.
 
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
-`targetname`, `START_OFF` and `model`. It has no model of its own yet: the field gun's stands in for it.
+`targetname`, `START_OFF` and `model`. Its own model is a machine gun on a post, in a ring of sandbags, whose barrel
+turns and tilts as its crew swings it.
 
 ## Searchlights
 

@@ -1194,8 +1194,8 @@ PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPa
  * the 18-pounder's, 1.8 kg in the 4.5-inch's and 4.5 to 9 kg in the 6-inch's, beside the 2 kg of a 20 lb
  * bomb, whose 200 damage reaches 30 m.
  *
- * And the guns that fire at aircraft, which have no models of their own yet, so that the 18-pounder's
- * stands in for each, and its box and its muzzle with it:
+ * And the guns that fire at aircraft, whose models, bounds and muzzles are those of aces-data's
+ * scripts/aces/groundguns.py:
  *
  * - The anti-aircraft gun, "Archie" to the pilots it fired at, stands for the 3-inch guns that every army
  *   had by 1916: the British 13-pounder 9 cwt, an 18-pounder's barrel lined down to 76.2 mm on a high
@@ -1261,11 +1261,12 @@ static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
   },
   [PM_ARTILLERY_AA_GUN] = {
     .name = "aa-gun",
-    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .model = FLAK_MODEL,
     .title = "Anti-Aircraft Gun",
     .role = ARTILLERY_FLAK,
-    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
-    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .bounds = { .mins = { .x = -1.50f, .y = -1.30f, .z = 0.f }, .maxs = { .x = 1.50f, .y = 1.30f, .z = 1.85f } },
+    .muzzle = { .x = 1.75f, .y = 0.f, .z = FLAK_TRUNNIONS },
+    .trunnions = FLAK_TRUNNIONS,
     .calibre = .0762f,
     .velocity = PM_FLAK_VELOCITY,
     .drag = PM_FLAK_DRAG,
@@ -1282,11 +1283,12 @@ static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
   },
   [PM_ARTILLERY_MACHINE_GUN] = {
     .name = "machine-gun",
-    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .model = NEST_MODEL,
     .title = "Machine Gun",
     .role = ARTILLERY_MACHINE_GUN,
-    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
-    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .bounds = { .mins = { .x = -1.20f, .y = -1.20f, .z = 0.f }, .maxs = { .x = 1.20f, .y = 1.20f, .z = 2.00f } },
+    .muzzle = { .x = .76f, .y = 0.f, .z = NEST_TRUNNIONS },
+    .trunnions = NEST_TRUNNIONS,
     .calibre = .0077f,
     .velocity = PM_BULLET_SPEED,
     .drag = PM_BULLET_DRAG,

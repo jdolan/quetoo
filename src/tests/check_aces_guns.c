@@ -566,13 +566,14 @@ START_TEST(check_Aces_ArtilleryRange) {
     ck_assert_ptr_nonnull(piece);
     ck_assert_int_eq(Pm_ArtilleryIndex(piece->name), i);
 
-    // the guns that fire at aircraft have no models of their own yet, and no greatest range on the ground
+    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
+
+    // the guns that fire at aircraft have no greatest range on the ground, and barrels that tilt
     if (piece->role != ARTILLERY_FIELD) {
-      ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), PM_ARTILLERY_LIGHT_GUN);
+      ck_assert_float_eq(piece->trunnions, piece->muzzle.z);
       continue;
     }
 
-    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
 
     // beyond its reach, it fires its full charge at its greatest range toward it
     const PMoveFiringData data = Pm_FiringData(piece, 20000.f, 0.f);

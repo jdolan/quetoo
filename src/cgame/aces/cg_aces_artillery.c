@@ -34,6 +34,17 @@
  * a bomb, in flight.
  */
 static const RenderModel *shellModel;
+
+/**
+ * @brief A gun that fires at aircraft, in its parts: its base, which stands; its mount, which turns; and its gun, which
+ * tilts, too, about its trunnions, so many metres above the piece's origin.
+ */
+typedef struct {
+  const RenderModel *base, *mount, *gun;
+  float trunnions;
+} CGameMountedGun;
+
+static CGameMountedGun mountedGuns[2];
 static SoundSample *whistleSample;
 
 /**
@@ -139,6 +150,20 @@ static char artilleryLevel[MAX_QPATH];
 void Cg_LoadArtillery(void) {
 
   shellModel = cgi.LoadModel("models/projectiles/shell/shell.obj");
+
+  mountedGuns[0] = (CGameMountedGun) {
+    .base = cgi.LoadModel(FLAK_MODEL),
+    .mount = cgi.LoadModel("models/mapobjects/artillery/aa-gun/mount.obj"),
+    .gun = cgi.LoadModel("models/mapobjects/artillery/aa-gun/gun.obj"),
+    .trunnions = FLAK_TRUNNIONS,
+  };
+
+  mountedGuns[1] = (CGameMountedGun) {
+    .base = cgi.LoadModel(NEST_MODEL),
+    .mount = cgi.LoadModel("models/mapobjects/artillery/machine-gun/mount.obj"),
+    .gun = cgi.LoadModel("models/mapobjects/artillery/machine-gun/gun.obj"),
+    .trunnions = NEST_TRUNNIONS,
+  };
   whistleSample = cgi.LoadSample("artillery/whistle", ASSET_CONTEXT_SOUNDS);
 
   numReports = 0;
@@ -340,7 +365,7 @@ bool Cg_AddArtillery(ClientEntity *ent) {
   const bool wreck = s->effects & EF_CORPSE;
   const float shade = wreck ? .22f : 1.f;
 
-  const RenderEntity e = {
+  RenderEntity e = {
     .id = ent,
     .model = model,
     .origin = ent->origin,
@@ -350,6 +375,26 @@ bool Cg_AddArtillery(ClientEntity *ent) {
     .color = MakeVec4(shade, shade, shade, 1.f),
     .fadeDistance = Cg_ObjectDistance(),
   };
+
+  for (size_t i = 0; i < lengthof(mountedGuns); i++) {
+    const CGameMountedGun *gun = &mountedGuns[i];
+
+    if (model == gun->base) {
+      e.angles = MakeVec3(0.f, ent->angles.y, 0.f);
+      e.model = gun->mount;
+      cgi.AddEntity(cgi.view, &e);
+
+      e.angles.x = ent->angles.x;
+      e.origin.z += gun->trunnions;
+      e.model = gun->gun;
+      cgi.AddEntity(cgi.view, &e);
+
+      e.angles = Vec3_Zero();
+      e.origin = ent->origin;
+      e.model = model;
+      break;
+    }
+  }
 
   cgi.AddEntity(cgi.view, &e);
 
