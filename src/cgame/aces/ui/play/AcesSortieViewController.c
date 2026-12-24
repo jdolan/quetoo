@@ -237,12 +237,11 @@ static void enumerateMaps(const char *path, void *data) {
 }
 
 /**
- * @return The number in the text of `textView`, or else in its default text.
+ * @return The number in the text of `textView`, or none if it is empty.
  */
 static int32_t countOf(const TextView *textView) {
 
-  const String *string = textView->attributedText;
-  return Maxi(0, atoi(string->length ? string->chars : textView->defaultText));
+  return Maxi(0, atoi(textView->attributedText->chars ?: ""));
 }
 
 /**
@@ -369,11 +368,12 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
     const CGameScenarioFlight *flight = flights[i];
     const int32_t count = (flight ? flight->count : 0) + (i == 0 ? 1 : 0);
 
-    $(self->flights[i].count, setDefaultText, va("%d", count));
+    $(self->flights[i].count, setAttributedText, va("%d", count));
 
     const CGameScenarioAerodrome *aerodrome = flight ? aerodromeNamed(self, flight->aerodrome) : i == 0 ? own : NULL;
     if (aerodrome && $(self->flights[i].aerodrome, optionWithValue, (ident) aerodrome)) {
       $(self->flights[i].aerodrome, selectOptionWithValue, (ident) aerodrome);
+      fillAircraft(self, i);
     }
 
     if (flight) {
@@ -390,14 +390,47 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
 #pragma mark - Delegates
 
 /**
- * @brief TextViewDelegate for a flight's count, which clears to be typed over, and comes back if nothing is typed.
+ * @brief The count that the field being edited had as it was clicked, until its first key, or empty.
+ */
+static char countBefore[16];
+
+/**
+ * @brief TextViewDelegate for a flight's count, which is taken whole as it is clicked, as if it were selected.
  */
 static void didBeginEditing(TextView *textView) {
 
-  if (textView->attributedText->length) {
-    $(textView, setDefaultText, textView->attributedText->chars);
-    $(textView, setAttributedText, "");
+  Str_Copy(countBefore, textView->attributedText->chars, sizeof(countBefore));
+  textView->position = textView->attributedText->length;
+}
+
+/**
+ * @brief TextViewDelegate for a flight's count: the first key types over it, or deletes it.
+ */
+static void didEditCount(TextView *textView) {
+
+  if (*countBefore) {
+    const size_t length = strlen(countBefore);
+
+    char typed[16];
+    Str_Copy(typed, textView->attributedText->length > length ? textView->attributedText->chars + length : "", sizeof(typed));
+
+    $(textView, setAttributedText, typed);
+    textView->position = textView->attributedText->length;
+
+    *countBefore = '\0';
   }
+}
+
+/**
+ * @brief TextViewDelegate for a flight's count, which is none if it is left empty.
+ */
+static void didEndEditingCount(TextView *textView) {
+
+  if (!textView->attributedText->length) {
+    $(textView, setAttributedText, "0");
+  }
+
+  *countBefore = '\0';
 }
 
 /**
@@ -671,8 +704,10 @@ static void loadView(ViewController *self) {
   }
 
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
-    $(this->flights[i].count, setDefaultText, sortieFlightCounts[i]);
+    $(this->flights[i].count, setAttributedText, sortieFlightCounts[i]);
     this->flights[i].count->delegate.didBeginEditing = didBeginEditing;
+    this->flights[i].count->delegate.didEdit = didEditCount;
+    this->flights[i].count->delegate.didEndEditing = didEndEditingCount;
 
     this->flights[i].aerodrome->delegate.self = this;
     this->flights[i].aerodrome->delegate.didSelectOption = didSelectOption;
