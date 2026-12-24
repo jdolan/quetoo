@@ -610,8 +610,9 @@ with -1.
 
 Its gunners fight back. Bots of the other team hunt it before any fighter, in passes from its beam, a little ahead
 and below, where none of its gunners bear, each on the hottest section of its hull that does not yet burn; and at
-night they see it half as far as they see by day. Its own team's bots hold their fire while its hull lies in their
-line of fire.
+night they see it half as far as they see by day. Far below it, as they are when it has bombed and climbed, they
+climb in a wide circle that goes along with it, rather than nose up at it. Its own team's bots hold their fire while
+its hull lies in their line of fire.
 
 ### Bombing an aerodrome
 

@@ -6229,6 +6229,39 @@ START_TEST(bot_holds_its_fire_for_a_friendly_airship)
   }
 END_TEST
 
+/**
+ * @brief A bot far below an enemy airship climbs in a circle about it, and does not make for the start of its pass.
+ */
+START_TEST(bot_climbs_wide_far_below_an_airship)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    Test_FlightBot(1, &gameTeamList[TEAM_BLUE], Pm_AircraftIndex("zeppelin-l30"), MakeVec3(900.f, 0.f, 1400.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    gameLevel.time = 100000;
+    p->flying = p->departed = true;
+    p->aggression = 1.f;
+    // the bot flies off to one side, the way that the circle takes it, its nose still toward the airship
+    clients[0].ps.pmState.velocity = MakeVec3(25.f, -25.f, 0.f);
+    clients[1].ps.pmState.velocity = MakeVec3(20.f, 0.f, 0.f);
+    for (int32_t i = 0; i < 2; i++) {
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(!p->aiming);
+    ck_assert(!p->fire);
+    ck_assert_float_gt(p->direction.z, -.1f);
+    ck_assert_float_gt(fabsf(p->direction.y), .5f);
+  }
+END_TEST
+
 START_TEST(flight_holds_on_its_field_before_its_roll)
   {
     gi.EntityValue = Entity_Value;
@@ -7160,6 +7193,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airship_shot_down_is_not_replaced);
   tcase_add_test(tcase, airship_brought_down_scores_its_arsonist);
   tcase_add_test(tcase, bot_holds_its_fire_for_a_friendly_airship);
+  tcase_add_test(tcase, bot_climbs_wide_far_below_an_airship);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_draws_its_crews_from_its_team);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
