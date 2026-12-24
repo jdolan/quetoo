@@ -859,7 +859,8 @@ before standinfu, which stands the rest:
 
 ```sh
 terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
-  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --detail \
+  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --detail --cobbles --walls --models models/mapobjects/streets/verdun \
+      --trees charts/verdun/trees.png \
   | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
 terracefu --paint textures/aces/terraces.jpg
 ```
@@ -869,10 +870,19 @@ terracefu --paint textures/aces/terraces.jpg
 - A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces
   keep clear of it. `--landmark NAME X Y YAW` stands a building of the manifest where it is asked for.
 - `--fields` takes a scenario, whose aerodromes' fields, and `--field-margin` about them, no terrace stands on.
-- `--detail` makes the terraces detail brushes, which never split the BSP and cut no holes in the ground beneath them.
+  `--keep-out X Y R` keeps them off anything else that stands in the town, such as a balloon's winch.
+- `--detail` makes the terraces detail brushes, which never split the BSP.
+- `--cobbles` cobbles the streets, 7 units wide, cut to the ground's facets and just above them, and `--walls` walls a
+  back yard in behind each terrace that has room for one. Both are written under `--models`, a directory under the
+  game data's `models/`, as `misc_model`s, one to a square of the town 500 units wide, with their cobbles' material and
+  textures beside them. As brushes, thin ones close over the ground, quemap would drop faces of the ground beside them
+  and compile a map several times the size.
+- `--trees IMAGE` writes a mask, over the ground's extent, of clumps of trees in the open ground of the city. A
+  `misc_vegetation` with `"mask" "charts/<map>/trees"` plants it.
 - `--paint` draws their texture, 4096 square over 56 units: fronts of three storeys and of two, backs, a tiled and a
   slated roof and gable ends, with its `_norm` map and both again as `-winter`. Its material is the game data's, with
   `roughness 1` for the normal map.
+- `terrainfu ground --gardens` paints the city's open ground as back gardens, with a pavement beside each street.
 - `terrainfu chart` draws each terrace's footprint as a building's. A terraced map gives `terrainfu mask` its city with
   `--city`, or grass grows on the roofs: it grows on anything solid that is drawn.
 

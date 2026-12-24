@@ -51,10 +51,10 @@ def footprint(lines):
 @unittest.skipUnless(terracefu, "terracefu needs numpy, Pillow and scikit-image")
 class TerraceTest(unittest.TestCase):
 
-  def stand(self, *models, **kw):
+  def stand(self, *models, models_dir=None, **kw):
     entities = ground_map() + list(models)
     terrain, city = town()
-    result = terracefu.build(entities, terrain, city, [HOUSE, CHURCH], **kw)
+    result = terracefu.build(entities, terrain, city, [HOUSE, CHURCH], models=models_dir, **kw)
     return entities, result
 
   def terraces(self, entities):
@@ -108,6 +108,13 @@ class TerraceTest(unittest.TestCase):
     for x0, y0, x1, y1, *_ in self.terraces(entities):
       self.assertFalse(x1 > 21 and y0 < 29 and y1 > -29, (x0, y0, x1, y1))
 
+  def test_no_terrace_stands_within_reach_of_a_keep_out(self):
+    entities, _ = self.stand(keep_out=[(60, 0, 25)])
+    stood = self.terraces(entities)
+    self.assertTrue(stood)
+    for x0, y0, x1, y1, *_ in stood:
+      self.assertFalse(x0 < 84 and x1 > 36 and y0 < 24 and y1 > -24, (x0, y0, x1, y1))
+
   def test_the_chart_reads_each_terrace_as_a_building(self):
     from terrainfu.chart import terrace_building
     brush = terracefu.terrace((10, 20), (0.6, 0.8), (0.8, -0.6), 30, 9, 2, 12, ("front2", "rear", "tile", 2), 0)
@@ -136,6 +143,87 @@ class TerraceTest(unittest.TestCase):
     entities, _ = self.stand(detail=True)
     brush = next(b for b in entities[0].brushes if any(terracefu.TEXTURE in line for line in b))
     self.assertTrue(all(line.endswith(f" {terracefu.DETAIL} 0 0") for line in brush))
+
+  def modelled(self, **kw):
+    """Stands the town with its cobbles or walls, and reads the models back: each face's corners in the world, its
+    normal and its texture coordinates, and the entities that stand them."""
+    faces = []
+    with tempfile.TemporaryDirectory() as directory:
+      out = Path(directory) / "models" / "mapobjects" / "streets" / "test"
+      entities, _ = self.stand(models_dir=str(out), **kw)
+      stands = [e for e in entities if e.classname == "misc_model"]
+      for e in stands:
+        cx, cy, cz = (float(c) for c in e.keys["origin"].split())
+        v, vt, vn = [], [], []
+        for line in (out / Path(e.keys["model"]).name).read_text().splitlines():
+          key, *values = line.split()
+          if key == "usemtl":
+            self.assertEqual(values, ["mapobjects/streets/test/cobbles"])
+          elif key == "v":  # the loader takes y for up
+            v.append((float(values[0]) + cx, float(values[2]) + cy, float(values[1]) + cz))
+          elif key == "vt":
+            vt.append((float(values[0]), float(values[1])))
+          elif key == "vn":
+            vn.append((float(values[0]), float(values[2]), float(values[1])))
+          else:
+            corners = [[int(k) - 1 for k in c.split("/")] for c in values]
+            faces.append(([v[c[0]] for c in corners], vn[corners[0][2]], [vt[c[1]] for c in corners]))
+      for name in ("cobbles.mat", "cobbles.jpg", "cobbles_norm.jpg", "cobbles-winter.jpg", "cobbles-winter_norm.jpg"):
+        self.assertTrue((out / name).exists(), name)
+    return entities, faces, stands
+
+  def test_every_model_face_winds_clockwise_from_the_way_it_faces(self):
+    _, faces, stands = self.modelled(cobbles=True, walls=True)
+    self.assertTrue(stands)
+    for (a, b, c), normal, _ in faces:
+      turn = np.cross(np.subtract(b, a), np.subtract(c, a))
+      self.assertLess(float(turn @ np.array(normal)), 0)
+
+  def test_the_streets_are_cobbled_just_above_the_ground(self):
+    entities, faces, _ = self.modelled(cobbles=True)
+    self.assertFalse(any("cobbles" in line for b in entities[0].brushes for line in b), "no brushes")
+    for corners, normal, uv in faces:
+      self.assertAlmostEqual(normal[2], 1, places=4)
+      for (x, y, z), (u, v) in zip(corners, uv):
+        self.assertAlmostEqual(z, 10 + terracefu.KERB, places=3)
+        self.assertLess(min(abs(x), abs(y)), 8, "along a street")
+        self.assertAlmostEqual(u, x / terracefu.COBBLE_SPAN, places=3)
+        self.assertAlmostEqual(v, y / terracefu.COBBLE_SPAN, places=3)
+    for axis in (0, 1):
+      reach = [p[axis] for corners, _, _ in faces for p in corners]
+      self.assertLess(min(reach), -140)
+      self.assertGreater(max(reach), 140)
+
+  def test_a_paving_stone_is_cut_to_the_facet_it_lies_on(self):
+    square = [(0, 0), (10, 0), (10, 10), (0, 10)]
+    self.assertEqual(len(terracefu.clip(square, [(0, 0), (20, 0), (0, 20)])), 4)
+    self.assertEqual(terracefu.clip(square, [(10, 0), (20, 0), (20, 10)]), [])
+    corner = terracefu.clip(square, [(9.99, 9.99), (30, 0), (30, 30)])
+    self.assertEqual(corner, [], "a sliver is left out")
+
+  def test_back_yards_are_walled_behind_the_terraces_and_off_the_streets(self):
+    _, faces, _ = self.modelled(walls=True)
+    self.assertTrue(faces)
+    for corners, normal, _ in faces:
+      self.assertEqual(len({c[2] for c in corners} - {10 + terracefu.WALL[0], 9.7}), 0, "from the ground to its height")
+      for x, y, z in corners:
+        self.assertGreater(abs(x), 3, "off the street that runs north")
+        self.assertGreater(abs(y), 3, "off the street that runs east")
+
+  def test_clumps_of_trees_keep_off_the_streets_and_houses(self):
+    with tempfile.TemporaryDirectory() as directory:
+      target = str(Path(directory) / "trees.png")
+      entities, _ = self.stand(trees=target)
+      mask = np.asarray(Image.open(target))
+    self.assertEqual(mask.shape, (terracefu.TREE_PIXELS,) * 2)
+    self.assertTrue(mask.any())
+    at = lambda x, y: mask[int((200 - y) / 400 * terracefu.TREE_PIXELS), int((x + 200) / 400 * terracefu.TREE_PIXELS)]
+    for x0, y0, x1, y1, *_ in self.terraces(entities):
+      self.assertEqual(at((x0 + x1) / 2, (y0 + y1) / 2), 0, "not in a house")
+    for s in range(-140, 141, 7):
+      self.assertEqual(at(s, 0), 0)
+      self.assertEqual(at(0, s), 0)
+    self.assertEqual(at(180, 180), 0, "only in the city")
 
   def test_the_texture_is_painted_for_summer_and_winter_with_their_normal_maps(self):
     with tempfile.TemporaryDirectory() as directory:
