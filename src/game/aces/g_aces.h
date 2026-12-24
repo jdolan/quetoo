@@ -1135,6 +1135,12 @@ void G_TakeControls(GameAircraftState *s, const PMoveCmd *cmd);
 void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel);
 
 /**
+ * @brief Flown faster through the air than it must ever be, the aircraft's control surfaces flutter and tear.
+ * @param dt The time of the move, in seconds.
+ */
+void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt);
+
+/**
  * @brief Runs the client's aircraft for the command they flew, fires the flares and drops the bombs
  * it was asked to, and kills a pilot who crashed it.
  */

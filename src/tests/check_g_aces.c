@@ -6007,6 +6007,58 @@ START_TEST(bot_rejoins_within_its_climb)
 END_TEST
 
 /**
+ * @brief Flown past the most that its surfaces stand, through the air, an aircraft's controls flutter and tear,
+ * which the ground speed of a tail wind does not. And a bot near that speed eases its engine.
+ */
+START_TEST(flutter_comes_of_airspeed)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    const PMoveAircraft *a = Pm_Aircraft(fighter);
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 1000.f));
+    p->flying = p->departed = true;
+
+    testGusts = true;
+    Pm_SetWind(&(PMoveWind) { .speed = 20.f });
+    const Vec3 origin = clients[0].entity->s.origin;
+    const Vec3 wind = G_WindAt(origin);
+    ck_assert_float_gt(Vec3_Length(wind), 5.f);
+    const Vec3 downwind = Vec3_Normalize(wind);
+
+    GameAircraftState *s = &gameAircraft[0];
+    s->elevator = s->ailerons = s->rudder = 1.f;
+
+    // faster over the ground than its limit, downwind, but not through the air
+    clients[0].entity->velocity = Vec3_Fmaf(wind, a->vne - 2.f, downwind);
+    ck_assert_float_gt(Vec3_Length(clients[0].entity->velocity), a->vne);
+    G_RunAirframe(&clients[0], s, 1.f);
+    ck_assert_float_eq(s->elevator, 1.f);
+    ck_assert_float_eq(s->ailerons, 1.f);
+    ck_assert_float_eq(s->rudder, 1.f);
+
+    clients[0].entity->velocity = Vec3_Fmaf(wind, a->vne + 5.f, downwind);
+    G_RunAirframe(&clients[0], s, 1.f);
+    ck_assert_float_lt(s->elevator, 1.f);
+    ck_assert_float_lt(s->ailerons, 1.f);
+    ck_assert_float_lt(s->rudder, 1.f);
+
+    clients[0].ps.pmState.velocity = Vec3_Fmaf(wind, .95f * a->vne, downwind);
+    clients[0].ps.pmState.origin = origin;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_lt(Pm_Controls(&cmd).throttle, .3f);
+
+    testGusts = false;
+    Pm_SetWind(NULL);
+  }
+END_TEST
+
+/**
  * @brief A wingman left far above its leader comes down to it no more steeply than it would after an
  * enemy, and near its never-exceed speed not at all, its throttle closed, and turning gently.
  */
@@ -7788,6 +7840,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
   tcase_add_test(tcase, bot_rejoins_within_its_climb);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
+  tcase_add_test(tcase, flutter_comes_of_airspeed);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);

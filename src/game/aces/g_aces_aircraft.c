@@ -302,13 +302,14 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 }
 
 /**
- * @brief Flown faster than it must ever be, the aircraft's control surfaces flutter and tear.
+ * @see g_aces.h
  */
-static void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt) {
+void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  const float speed = Vec3_Length(cl->entity->velocity);
+  // the air that it flies through tears them, not the ground that goes by beneath: a tail wind is no load on them
+  const float speed = Vec3_Length(Vec3_Subtract(cl->entity->velocity, G_WindAt(cl->entity->s.origin)));
   if (speed > a->vne) {
     const float flutter = (speed / a->vne - 1.f) * dt;
     s->elevator = Maxf(0.f, s->elevator - flutter);
