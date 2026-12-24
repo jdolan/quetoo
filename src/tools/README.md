@@ -61,6 +61,7 @@ what they cannot find there.
   `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
+- `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
@@ -849,6 +850,43 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 - `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 
 It needs numpy and Pillow.
+
+## terracefu
+
+Builds a painted city up in terraces: houses joined wall to wall down both sides of its streets, with yards behind, each
+terrace one solid brush with a pitched roof, those of each square of the town 500 units wide a `func_wall`, so that the
+ground is not cut along every building that meets it. It runs after sceneryfu, whose buildings in the city it takes out, and
+before standinfu, which stands the rest:
+
+```sh
+terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
+  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --cobbles --walls --models models/mapobjects/streets/verdun \
+      --trees charts/verdun/trees.png \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
+terracefu --paint textures/aces/terraces.jpg
+```
+
+- The streets are the terrain map's roads inside the city mask. Each straight stretch gets terraces 8 to 10 deep on both
+  sides, as near as they fit, none on a road, water, woods, another terrace or a building that stays.
+- A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces
+  keep clear of it. `--landmark NAME X Y YAW` stands a building of the manifest where it is asked for.
+- `--fields` takes a scenario, whose aerodromes' fields, and `--field-margin` about them, no terrace stands on.
+  `--keep-out X Y R` keeps them off anything else that stands in the town, such as a balloon's winch.
+- `--cobbles` cobbles the streets, 7 units wide, cut to the ground's facets and just above them, and `--walls` walls a
+  back yard in behind each terrace that has room for one. Both are written under `--models`, a directory under the
+  game data's `models/`, as `misc_model`s, one to a square of the town 500 units wide, with their cobbles' material and
+  textures beside them. As brushes, thin ones close over the ground, quemap would drop faces of the ground beside them
+  and compile a map several times the size.
+- `--trees IMAGE` writes a mask, over the ground's extent, of clumps of trees in the open ground of the city. A
+  `misc_vegetation` with `"mask" "charts/<map>/trees"` plants it.
+- `--paint` draws their texture, 4096 square over 56 units: fronts of three storeys and of two, backs, a tiled and a
+  slated roof and gable ends, with its `_norm` map and both again as `-winter`. Its material is the game data's, with
+  `roughness 1` for the normal map.
+- `terrainfu ground --gardens` paints the city's open ground as back gardens, with a pavement beside each street.
+- `terrainfu chart` draws each terrace's footprint as a building's. A terraced map gives `terrainfu mask` its city with
+  `--city`, or grass grows on the roofs: it grows on anything solid that is drawn.
+
+It needs numpy, Pillow and scikit-image.
 
 ## grassfu
 

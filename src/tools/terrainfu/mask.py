@@ -44,11 +44,14 @@ def fields(terrain, margin, front=None):
   return density
 
 
-def mask(terrain_path, output, margin, front_path=None):
+def mask(terrain_path, output, margin, front_path=None, city_path=None):
   from PIL import Image
 
   terrain = load_rgb(terrain_path, MaskError)
   density = fields(terrain, margin, load_gray(front_path, MaskError) if front_path else None)
+  if city_path:
+    from .ground import at_texels
+    density = np.where(at_texels(load_gray(city_path, MaskError), density.shape[0]) > 0.5, 0.0, density)
   density = np.rint(density * 255.0).astype(np.uint8)
 
   Image.fromarray(np.dstack([density] * 3), "RGB").save(output, optimize=True)
@@ -59,12 +62,14 @@ def add_arguments(p):
   p.add_argument("terrain", help="the terrain map: roads R, woods G, rivers B")
   p.add_argument("output", help="the mask to write, grass in every channel")
   p.add_argument("--front", metavar="MASK", help="a front mask, as `terrainfu front` draws, to keep grass out of")
+  p.add_argument("--city", metavar="MASK", help="a city's mask, white inside it, to keep grass out of: a terraced city's "
+                                                 "streets and yards, on whose roofs it would grow")
   p.add_argument("--margin", type=int, default=1, help="the pixels kept clear about roads, woods and rivers (default 1)")
 
 
 def run(args) -> int:
   try:
-    density = mask(args.terrain, args.output, args.margin, args.front)
+    density = mask(args.terrain, args.output, args.margin, args.front, args.city)
   except (MaskError, OSError) as e:
     print(f"terrainfu mask: {e}", file=sys.stderr)
     return 1

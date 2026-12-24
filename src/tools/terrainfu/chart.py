@@ -138,15 +138,31 @@ class Canvas:
     return tuple((pixel_noise(self.rng, self.pixels, self.pixels, scale) - 0.5) * 4 * amplitude for _ in range(2))
 
 
+def terrace_building(lines):
+  """A terrace's brush as a building, ("terrace", x, y, z, yaw, (length, depth)): the rectangle of its base."""
+  corners = mapfile.brush_vertices(mapfile.brush_planes(lines))
+  low = min(c[2] for c in corners)
+  base = [c for c in corners if c[2] < low + 1e-2]
+  x, y = (sum(c[k] for c in base) / len(base) for k in (0, 1))
+  first = base[0]
+  # of the three other corners, the farthest lies across it, and the longer of the rest down its length
+  _, side, end = sorted(base[1:], key=lambda c: -math.dist(c[:2], first[:2]))
+  length, depth = math.dist(side[:2], first[:2]), math.dist(end[:2], first[:2])
+  yaw = math.degrees(math.atan2(side[1] - first[1], side[0] - first[0]))
+  return "terrace", x, y, low, yaw, (length, depth)
+
+
 def read_buildings(map_path, manifest_path):
   """The buildings in a generated map, as (name, x, y, z, yaw, (length, width)): the misc_models of the buildings
-  manifest's directory, with the footprints the manifest gives them."""
+  manifest's directory, with the footprints the manifest gives them, and the terraces that terracefu stood."""
   import sceneryfu
+  import terracefu
 
   out = []
   try:
     sizes = {b.name: (b.depth, b.width) for b in sceneryfu.load_manifest(manifest_path)}
     for entity in mapfile.read_map(map_path):
+      out += [terrace_building(b) for b in entity.brushes if any(f" {terracefu.TEXTURE} " in line for line in b)]
       model = entity.keys.get("model", "")
       if entity.classname != "misc_model" or not model.startswith(BUILDINGS_MODELS):
         continue

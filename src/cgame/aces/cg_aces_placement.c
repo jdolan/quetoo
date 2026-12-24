@@ -240,6 +240,13 @@ static int32_t Cg_VegetationOccupantCell(float coordinate, float mins, float cel
 /**
  * @see cg_aces_placement.h
  */
+bool Cg_VegetationKeepsClearOf(const char *model) {
+  return strncmp(model, "models/mapobjects/streets/", strlen("models/mapobjects/streets/")) != 0;
+}
+
+/**
+ * @see cg_aces_placement.h
+ */
 int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities, const Box3 *models,
                                    int32_t numModels, const Entity *(*value)(const Entity *, const char *),
                                    Box3 *boxes, int32_t max) {

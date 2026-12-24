@@ -24,6 +24,7 @@ brushfu = "brushfu:main"
 grassfu = "grassfu:main"
 sceneryfu = "sceneryfu:main"
 standinfu = "standinfu:main"
+terracefu = "terracefu:main"
 terrainfu = "terrainfu:main"
 matfu = "matfu:main"
 unpak = "unpak:main"
@@ -41,4 +42,4 @@ verify-projects = "verify_projects:main"
 
 [tool.setuptools]
 packages = ["terrainfu"]
-py-modules = ["ai_profile", "aofu", "aircraftfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "standinfu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]
+py-modules = ["ai_profile", "aofu", "aircraftfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]

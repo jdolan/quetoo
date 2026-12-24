@@ -434,7 +434,27 @@ class Fields(Parcels):
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
-def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None):
+GARDEN = 9.0  # the width of a back garden's plot, in units
+PAVEMENT = 5.0  # the width of a pavement beside a street of a city of gardens
+
+
+def gardens(xs, ys, preset: dict, seed: int):
+  """The colours of back gardens at the texels whose centres are at `xs` by `ys`, from 0 to 255: plots of lawn and of
+  the season's crops, a few strides across, on a grid that lies askew."""
+  x, y = np.meshgrid(xs, ys)
+  cos, sin = 0.94, 0.34
+  u, v = (x * cos + y * sin) / GARDEN, (y * cos - x * sin) / GARDEN
+  # each row of plots starts where it will, so that no line runs across them all
+  row = np.floor(v).astype(np.int64)
+  col = np.floor(u + ((row * 2654435761) % 997) / 997.0).astype(np.int64)
+  mixed = ((col * 73856093) ^ (row * 19349663) ^ (seed * 83492791)) & 0x7fffffff
+  palette = np.array([preset["wet_meadow"]] * len(preset["crops"]) + [crop[0] for crop in preset["crops"]], dtype=np.float32)
+  shade = 0.86 + ((mixed // 7) % 29) / 100.0
+  return palette[mixed % len(palette)] * shade[..., None]
+
+
+def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
+           garden_city: bool = False):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -600,6 +620,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
     paint(banks * 0.8, preset["wet_meadow"])
     del banks
+    # a city of gardens has them in the fields' place, under any snow
+    if city is not None and garden_city:
+      inside = at_texels(city, pixels)
+      for row in range(0, pixels, 256):
+        band = slice(row, row + 256)
+        colour[band] += (gardens(xs, ys[band], preset, seed) / 255.0 - colour[band]) * (inside[band] * 0.92)[..., None]
+      del inside
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
     # runs along the roads and reeds and mud along the rivers, under any snow. The terrain map draws a road a pixel or
     # two wide, which at a texel a few units across shows its steps, and narrows where it falls between two columns
@@ -632,7 +659,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
-    if city is not None:
+    if city is not None and garden_city:
+      # its pavements, along the streets, trodden clear of most of any snow
+      paving = np.asarray(preset.get("city", (176, 166, 146)), dtype=np.float32)
+      if snow:
+        paving = paving + (np.asarray(preset["snow_colour"], dtype=np.float32) - paving) * 0.35
+      paint(at_texels(city, pixels) * (1.0 - woods) * cover(road_edge - PAVEMENT / 2, PAVEMENT / 2, texel) * 0.9, paving)
+    elif city is not None:
       # a city's ground: paved, sandy brown and light grey like its roads, over the fields and the gardens, but
       # not the parks, which are woods, nor the roads and water, which are painted after
       inside = at_texels(city, pixels)
@@ -782,6 +815,8 @@ EPILOG = ("The texture's first texel lies at the terrain's north-west corner, wh
 def add_arguments(p):
   p.add_argument("--city", metavar="MASK",
                  help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
+  p.add_argument("--gardens", action="store_true",
+                 help="the --city is back gardens with pavements beside its streets, not paving: for one built up in terraces")
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the JPEG to write")
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent, square")
@@ -833,7 +868,8 @@ def run(args) -> int:
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
     front = load_gray(args.front, GroundError) if args.front else None
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
-    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city)
+    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
+                               getattr(args, "gardens", False))
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

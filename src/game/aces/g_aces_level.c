@@ -706,11 +706,12 @@ static const struct {
 
 /**
  * @brief Quetoo's movers, triggers and teleporters, which no aircraft can use: Aces's .fgd lists
- * none of them, and a map that has one has it dropped.
+ * none of them, and a map that has one has it dropped. Its func_wall Aces keeps, which a town's
+ * terraces are, so that quemap cuts none of the ground against them.
  */
 static const char *quetooClasses[] = {
   "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
-  "func_plat", "func_rotating", "func_timer", "func_train", "func_wall", "func_water",
+  "func_plat", "func_rotating", "func_timer", "func_train", "func_water",
   "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
   "target_light", "target_string",
   "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",

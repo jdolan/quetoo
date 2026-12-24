@@ -1,0 +1,947 @@
+#!/usr/bin/env python3
+"""Builds a painted city up in terraces: houses joined wall to wall down both sides of its streets, with yards behind.
+
+  sceneryfu.py ... | terracefu.py --terrain IMAGE --city MASK --buildings MANIFEST | standinfu.py ... -o map.map
+  terracefu.py --paint textures/aces/terraces.jpg
+
+A terrace is one solid brush with a pitched roof, which aircraft strike and the BSP draws at any distance, its walls,
+roof and gables mapped into the bands of one texture that `--paint` draws. The terraces of each square of the town are a
+func_wall, whose model is its own: the ground is not cut along every building that meets it. It takes the place of every building that
+sceneryfu stood in the city, whose models and hulls of clip it removes, so it runs before standinfu.py, which stands
+the rest. A landmark, a church or a town hall, stays, and the terraces keep clear of it; `--landmark` stands one more
+where it is asked for, on any building it lands on.
+
+The streets are the terrain map's roads (red) inside the city mask (white). Each straight stretch gets terraces on
+either side, as near the street as they fit, and none stands on a road, water, woods, another terrace or a building
+that stays.
+"""
+
+import argparse
+import math
+import os
+import random
+import sys
+
+from mapfile import HULL, Entity, brush_planes, brush_vertices, read_map, write_map
+import sceneryfu
+
+TEXTURE = "aces/terraces"
+PIXELS = 4096  # the texture's width and height
+SPAN = 56.0  # the metres that its width, and height, cover
+# the texture's bands from the top, each a height in metres: fronts of three storeys and of two, the backs, two roofs
+# and the gable ends
+BANDS = (("front3", 10.0), ("front2", 7.2), ("rear", 10.0), ("tile", 6.5), ("slate", 6.5), ("gable", 15.8))
+PLINTH = 1.0  # the stone below a wall's ground floor, which the slope of the ground shows more of or less
+STOREYS = {3: 9.0, 2: 6.2}  # a house's wall, up to its eaves, by its storeys
+PITCH = math.radians(38)
+DEPTH = (8.0, 10.0)  # no deeper than its roof's band covers
+LENGTH = (14.0, 34.0)
+SHORTEST = 8.0
+SETBACKS = tuple(range(3, 13))  # from a street's middle to a terrace's front, the nearest first
+CELL = 1.0  # the grid on which the free ground is kept
+FIELD_MARGIN = 100.0  # how far about an aerodrome's field nothing stands
+SQUARE = 500.0  # the width of the town's squares, each with a func_wall of terraces and a model of cobbles and walls
+COBBLE_PIXELS = 1024
+COBBLE_SPAN = 4.0  # the metres that its width, and height, cover in a street
+WALL_SPAN = 8.0  # and in a wall, whose stones are larger
+CARRIAGE = 7.0  # a street's cobbled width
+KERB = 0.2  # how far above the ground the cobbles lie, so that the ground does not show through them from afar
+WALL = (1.8, 0.4)  # a yard wall's height and thickness
+YARDS = (12.0, 9.0, 6.0)  # how deep a back yard is, the deepest that is free
+PARTS = 16.0  # about how far apart the walls stand that part one yard from the next
+CLUMPS = 22.0  # the spacing of the places where a clump of trees may stand
+CLUMP = 3.0  # a clump's radius, in the trees' mask
+TREE_PIXELS = 4096  # the trees' mask's width and height, over the ground's extent
+
+
+class TerraceError(ValueError):
+  pass
+
+
+def band(name: str):
+  """A band's top and height in the texture, in texels."""
+  top = 0.0
+  for key, height in BANDS:
+    if key == name:
+      return top * PIXELS / SPAN, height * PIXELS / SPAN
+    top += height
+  raise KeyError(name)
+
+
+def num(v):
+  return ("%.5f" % v).rstrip("0").rstrip(".") if abs(v) > 5e-6 else "0"
+
+
+def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE):
+  """A terrace's brush. `origin` is the middle of one end, `along` the unit vector down its length, `out` the one that
+  its front faces; `base` and `eave` are heights, `faces` names the bands of its front, back and roof, and `offset` is
+  where its pattern starts along the texture, in texels."""
+  import numpy as np
+  o = np.array([origin[0], origin[1], 0.0])
+  a = np.array([along[0], along[1], 0.0])
+  f = np.array([out[0], out[1], 0.0])
+  z = np.array([0.0, 0.0, 1.0])
+  front, back, roof, storeys = faces
+  sin, cos = math.sin(PITCH), math.cos(PITCH)
+  ridge = eave + depth / 2 * math.tan(PITCH)
+  texel = SPAN / PIXELS
+  centre = o + a * length / 2 + z * (base + eave) / 2
+  lines = []
+
+  def face(normal, through, u=None, v=None, su=0.0, sv=0.0, name=texture):
+    points = plane_points(normal, centre - (normal @ centre - normal @ through) * normal)
+    if u is None:
+      lines.append(caulked(normal, centre - (normal @ centre - normal @ through) * normal))
+    else:
+      lines.append(f"{points} {name} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
+                   f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(texel)} {num(texel)}")
+
+  # a wall's eaves lie at the top of its band, but that a back of two storeys takes the lower part of a band of three
+  def wall(normal, name, height, start):
+    top, rows = band(name)
+    spare = rows * texel - PLINTH - height
+    face(normal, o + normal * depth / 2, a, -z, start, top + (spare + eave) / texel)
+
+  wall(f, front, STOREYS[storeys], offset)
+  wall(-f, back, STOREYS[storeys], offset + PIXELS // 2)
+  top, _ = band("gable")
+  face(a, o + a * length, f, -z, offset, top + ridge / texel)
+  face(-a, o, f, -z, offset + PIXELS // 3, top + ridge / texel)
+  top, _ = band(roof)
+  for side in (f, -f):
+    down = side * cos - z * sin
+    face(side * sin + z * cos, o + side * depth / 2 + z * eave, a, down, offset, top - ((o + z * ridge) @ down) / texel)
+  face(-z, o + z * base)
+  return lines
+
+
+def plane_axes(normal):
+  """Two unit vectors that run in a plane that faces `normal`."""
+  import numpy as np
+  s = np.cross(normal, np.array([0.0, 0.0, 1.0]))
+  s = np.array([1.0, 0.0, 0.0]) if np.linalg.norm(s) < 1e-6 else s / np.linalg.norm(s)
+  return s, np.cross(normal, s)
+
+
+def plane_points(normal, through):
+  """Three points of the plane through `through` that faces `normal`, as a .map's face spells them."""
+  s, t = plane_axes(normal)
+  return " ".join("( %s )" % " ".join(num(c) for c in q) for q in (through + 64 * s, through, through + 64 * t))
+
+
+def caulked(normal, through):
+  """A face that is never drawn."""
+  s, t = plane_axes(normal)
+  return (f"{plane_points(normal, through)} common/caulk [ {num(s[0])} {num(s[1])} {num(s[2])} 0 ] "
+          f"[ {num(t[0])} {num(t[1])} {num(t[2])} 0 ] 0 0.25 0.25")
+
+
+def clip(polygon, outline):
+  """What of the convex `polygon` lies within the convex, counterclockwise `outline`, its corners too near one another
+  or on one line dropped; nothing where less than half a square metre is left."""
+  for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
+    side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
+    out = []
+    for p, q in zip(polygon, polygon[1:] + polygon[:1]):
+      sp, sq = side(p), side(q)
+      if sp >= 0:
+        out.append(p)
+      if (sp >= 0) != (sq >= 0):
+        t = sp / (sp - sq)
+        out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    polygon = out
+    if len(polygon) < 3:
+      return []
+  kept = []
+  for p in polygon:
+    if not kept or math.dist(p, kept[-1]) > 0.1:
+      kept.append(p)
+  if len(kept) > 1 and math.dist(kept[0], kept[-1]) <= 0.1:
+    kept.pop()
+  i = 0
+  while len(kept) > 2 and i < len(kept):
+    a, b, c = kept[i - 1], kept[i], kept[(i + 1) % len(kept)]
+    if abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 0.05 * math.dist(a, c):
+      del kept[i]
+      i = 0
+    else:
+      i += 1
+  area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(kept, kept[1:] + kept[:1])) / 2
+  return kept if len(kept) > 2 and area > 0.5 else []
+
+
+def ground_tops(world):
+  """The tops of the ground's brushes, those textured <map>/ground: each as its outline, counterclockwise, and its
+  plane."""
+  for lines in world.brushes:
+    if not any("/ground " in line for line in lines):
+      continue
+    planes = brush_planes(lines)
+    corners = brush_vertices(planes)
+    for p in planes:
+      nx, ny, nz = p.normal
+      if nz > 0.5 and p.texture.endswith("/ground"):
+        on = {(round(x, 3), round(y, 3)) for x, y, z in corners if abs(nx * x + ny * y + nz * z - p.dist) < 1e-2}
+        cx, cy = sum(c[0] for c in on) / len(on), sum(c[1] for c in on) / len(on)
+        yield sorted(on, key=lambda c: math.atan2(c[1] - cy, c[0] - cx)), (p.normal, p.dist)
+
+
+def pave(segments, tops):
+  """Lays each street's cobbles on the ground: a strip CARRIAGE wide, cut along the ground's own facets, so that it lies
+  flat on each. Where streets cross, the pieces lie in one plane with one pattern, which shows no seam. Returns each
+  piece's corners, KERB above the ground."""
+  near = {}
+  for outline, plane in tops:
+    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
+      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
+        near.setdefault((i, j), []).append((outline, plane))
+  pieces = []
+  half = CARRIAGE / 2
+  for p, q in segments:
+    length = math.dist(p, q)
+    ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
+    a, b = (p[0] - ux * half / 2, p[1] - uy * half / 2), (q[0] + ux * half / 2, q[1] + uy * half / 2)
+    strip = [(a[0] + uy * half, a[1] - ux * half), (b[0] + uy * half, b[1] - ux * half),
+             (b[0] - uy * half, b[1] + ux * half), (a[0] - uy * half, a[1] + ux * half)]
+    xs, ys = [c[0] for c in strip], [c[1] for c in strip]
+    facets = {}
+    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
+      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
+        for outline, plane in near.get((i, j), ()):
+          facets[id(outline)] = outline, plane
+    for outline, ((nx, ny, nz), dist) in facets.values():
+      piece = clip(strip, outline)
+      if piece:
+        pieces.append([(x, y, (dist - nx * x - ny * y) / nz + KERB) for x, y in piece])
+  return pieces
+
+
+def wall(a, b, ground):
+  """A wall from `a` to `b` that stands on the ground at its ends, as its faces, each with the way it faces; none where
+  there is no ground. Its ends, which are hardly ever seen, have none."""
+  length = math.dist(a, b)
+  under = [ground.at(*a), ground.at(*b)]
+  if length < 1 or not all(under):
+    return []
+  height, width = WALL
+  nx, ny = (b[1] - a[1]) / length, -(b[0] - a[0]) / length
+  low = min(under[0][0], under[1][0]) - 0.3  # sunk, so that no ground that dips between its ends shows beneath it
+  za, zb = under[0][0] + height, under[1][0] + height
+  faces = []
+  for side in (1, -1):
+    ox, oy = nx * side * width / 2, ny * side * width / 2
+    faces.append(([(a[0] + ox, a[1] + oy, low), (b[0] + ox, b[1] + oy, low), (b[0] + ox, b[1] + oy, zb), (a[0] + ox, a[1] + oy, za)],
+                  (nx * side, ny * side, 0.0)))
+  ox, oy = nx * width / 2, ny * width / 2
+  faces.append(([(a[0] + ox, a[1] + oy, za), (b[0] + ox, b[1] + oy, zb), (b[0] - ox, b[1] - oy, zb), (a[0] - ox, a[1] - oy, za)],
+                (0.0, 0.0, 1.0)))
+  return faces
+
+
+def wall_in(grid, terraces, ground):
+  """Walls a back yard in behind each terrace that has room for one: a wall along its far end, and others between it
+  and its neighbours'; returns their faces."""
+  faces = []
+  for start, along, away, length, depth in terraces:
+    back = (start[0] + away[0] * depth, start[1] + away[1] * depth)
+    for yard in YARDS:
+      clear_of_house = (back[0] + away[0], back[1] + away[1])
+      if not grid.clear(clear_of_house, along, away, length, yard - 1):
+        continue
+      grid.take(clear_of_house, along, away, length, yard - 1)
+
+      def at(u, w):
+        return back[0] + along[0] * u + away[0] * w, back[1] + along[1] * u + away[1] * w
+
+      parts = max(1, round(length / PARTS))
+      walls = [(at(0, yard), at(length, yard))] + [(at(length * k / parts, 0), at(length * k / parts, yard)) for k in range(parts)]
+      for a, b in walls:
+        faces += wall(a, b, ground)
+      break
+  return faces
+
+
+def write_models(directory: str, pieces, walls, seed: int = 1916):
+  """Writes the streets' cobbles and the yards' walls as models under `directory`, a game data's models/... directory,
+  one to each SQUARE of the town that has any, with the cobbles' material and textures beside them. Returns their
+  entities, each standing at its square's middle."""
+  import glob
+  at = os.path.abspath(directory).replace(os.sep, "/")
+  if "/models/" not in at:
+    raise TerraceError(f"{directory} is not under a game data's models/")
+  name = at[at.index("/models/") + 1:]
+  os.makedirs(directory, exist_ok=True)
+  for old in glob.glob(os.path.join(directory, "*.obj")):
+    os.remove(old)
+
+  squares = {}
+
+  def add(corners, normal, span):
+    key = (int(math.floor(corners[0][0] / SQUARE)), int(math.floor(corners[0][1] / SQUARE)))
+    squares.setdefault(key, []).append((corners, normal, span))
+
+  for piece in pieces:
+    add(piece, (0.0, 0.0, 1.0), COBBLE_SPAN)
+  for corners, normal in walls:
+    add(corners, normal, WALL_SPAN)
+
+  entities = []
+  for (i, j), faces in sorted(squares.items()):
+    cx, cy = (i + 0.5) * SQUARE, (j + 0.5) * SQUARE
+    lines = [f"usemtl {name[len('models/'):]}/cobbles"]
+    index = 0
+    for corners, normal, span in faces:
+      nx, ny, nz = normal
+      if nz > 0.5:  # a top, or the ground: its pattern lies as the world does, so that pieces that overlap agree
+        uv = [(x / span, y / span) for x, y, z in corners]
+        a, b, c = corners[0], corners[1], corners[2]
+        u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        length = math.hypot(*n)
+        nx, ny, nz = (k / length * (1 if n[2] > 0 else -1) for k in n)
+      else:
+        uv = [((y * nx - x * ny) / span, z / span) for x, y, z in corners]
+      # aces's models wind clockwise, seen from the way they face
+      a, b, c = corners[0], corners[1], corners[2]
+      u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+      turn = (u[1] * v[2] - u[2] * v[1]) * nx + (u[2] * v[0] - u[0] * v[2]) * ny + (u[0] * v[1] - u[1] * v[0]) * nz
+      order = range(len(corners)) if turn < 0 else range(len(corners) - 1, -1, -1)
+      low = min(z for x, y, z in corners)
+      for k in order:
+        x, y, z = corners[k]
+        # a wall's foot is shaded, as the light there is: the colour of a vertex is how open it is. The loader takes y
+        # for up, and centimetres are fine enough
+        shade = " 0.55 0.55 0.55" if abs(normal[2]) < 0.5 and z <= low + 0.01 else ""
+        lines.append(f"v {x - cx:.2f} {z:.2f} {y - cy:.2f}{shade}")
+        lines.append(f"vt {uv[k][0]:.3f} {uv[k][1]:.3f}")
+      lines.append(f"vn {num(nx)} {num(nz)} {num(ny)}")
+      normals = sum(1 for line in lines if line.startswith("vn "))
+      for k in range(1, len(corners) - 1):
+        lines.append("f " + " ".join(f"{index + m + 1}/{index + m + 1}/{normals}" for m in (0, k, k + 1)))
+      index += len(corners)
+    model = f"{i}_{j}".replace("-", "m")
+    with open(os.path.join(directory, f"{model}.obj"), "w") as f:
+      f.write("\n".join(lines) + "\n")
+    entities.append(Entity({"classname": "misc_model", "model": f"{name}/{model}.obj", "origin": f"{num(cx)} {num(cy)} 0",
+                            "angles": "0 0 0"}))
+
+  paint_cobbles(os.path.join(directory, "cobbles.jpg"), seed)
+  with open(os.path.join(directory, "cobbles.mat"), "w") as f:
+    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\thardness 1\n\tspecularity 0.3\n}}\n")
+  return entities
+
+
+def clumps(grid, bounds, rng):
+  """A mask over the ground's extent of the clumps of trees that stand in the city's open ground, clear of its streets
+  and houses, white where they grow."""
+  import numpy as np
+  from scipy import ndimage
+  x0, y0, x1, y1 = bounds
+  free = ndimage.binary_erosion(~grid.blocked, iterations=int(CLUMP / CELL))
+  mask = np.zeros((TREE_PIXELS, TREE_PIXELS), np.uint8)
+  px, py = (x1 - x0) / TREE_PIXELS, (y1 - y0) / TREE_PIXELS
+  reach = int(CLUMP / min(px, py)) + 1
+  step = int(CLUMPS / CELL)
+  count = 0
+  for i in range(0, free.shape[0], step):
+    for j in range(0, free.shape[1], step):
+      a, b = i + rng.randrange(step), j + rng.randrange(step)
+      if a >= free.shape[0] or b >= free.shape[1] or not free[a, b]:
+        continue
+      x, y = grid.x0 + (b + 0.5) * CELL, grid.y1 - (a + 0.5) * CELL
+      col, row = int((x - x0) / px), int((y1 - y) / py)
+      for r in range(max(row - reach, 0), min(row + reach + 1, TREE_PIXELS)):
+        for c in range(max(col - reach, 0), min(col + reach + 1, TREE_PIXELS)):
+          if math.hypot(x0 + (c + 0.5) * px - x, y1 - (r + 0.5) * py - y) <= CLUMP:
+            mask[r, c] = 255
+      count += 1
+  return mask, count
+
+
+class Grid:
+  """The free ground of the city, on a grid of CELL over its bounds."""
+
+  def __init__(self, terrain, city, bounds):
+    import numpy as np
+    from scipy import ndimage
+    x0, y0, x1, y1 = bounds
+    rows, cols = np.nonzero(city)
+    n, m = city.shape
+    wx = x0 + (cols + 0.5) * (x1 - x0) / m
+    wy = y1 - (rows + 0.5) * (y1 - y0) / n
+    if not len(rows):
+      raise TerraceError("the city mask is empty")
+    self.x0, self.y1 = wx.min() - 40, wy.max() + 40
+    w, h = int((wx.max() + 40 - self.x0) / CELL) + 1, int((self.y1 - (wy.min() - 40)) / CELL) + 1
+    gx = self.x0 + (np.arange(w) + 0.5) * CELL
+    gy = self.y1 - (np.arange(h) + 0.5) * CELL
+    at = [((y1 - gy[:, None]) / (y1 - y0) * n - 0.5) * np.ones((1, w)), ((gx[None, :] - x0) / (x1 - x0) * m - 0.5) * np.ones((h, 1))]
+    sample = lambda image: ndimage.map_coordinates(image, at, order=1, mode="nearest")
+    self.blocked = sample(city.astype(np.float32)) < 0.5
+    for channel, level in ((0, 0.5), (1, 0.5), (2, 0.35)):
+      self.blocked |= sample(terrain[..., channel].astype(np.float32) / 255) > level
+
+  def points(self, origin, along, away, length, depth, margin, step):
+    """The grid's cells under the rectangle that runs `length` from `origin` and `depth` away from it, or None where it
+    leaves the grid."""
+    import numpy as np
+    u = np.linspace(margin, length - margin, max(2, int(length / step) + 1))
+    w = np.linspace(margin, depth - margin, max(2, int(depth / step) + 1))
+    u, w = np.meshgrid(u, w)
+    x = origin[0] + along[0] * u + away[0] * w
+    y = origin[1] + along[1] * u + away[1] * w
+    i = ((self.y1 - y) / CELL).astype(int).ravel()
+    j = ((x - self.x0) / CELL).astype(int).ravel()
+    if i.min() < 0 or j.min() < 0 or i.max() >= self.blocked.shape[0] or j.max() >= self.blocked.shape[1]:
+      return None
+    return i, j
+
+  def bar(self, x0, y0, x1, y1):
+    """Takes what of the grid lies in the box, which may reach beyond it."""
+    i0, i1 = max(int((self.y1 - y1) / CELL), 0), max(int((self.y1 - y0) / CELL) + 1, 0)
+    j0, j1 = max(int((x0 - self.x0) / CELL), 0), max(int((x1 - self.x0) / CELL) + 1, 0)
+    self.blocked[i0:i1, j0:j1] = True
+
+  def clear(self, *rectangle):
+    cells = self.points(*rectangle, 0.3, 0.8)
+    return cells is not None and not self.blocked[cells].any()
+
+  def take(self, *rectangle):
+    cells = self.points(*rectangle, 0.0, 0.5)
+    if cells is not None:
+      self.blocked[cells] = True
+
+
+def streets(roads, bounds):
+  """The straight stretches of the roads, as pairs of points: the middles of the painted roads, simplified."""
+  import numpy as np
+  from skimage.measure import approximate_polygon
+  from skimage.morphology import skeletonize
+  x0, y0, x1, y1 = bounds
+  n, m = roads.shape
+  skeleton = skeletonize(roads)
+  pixels = {(int(r), int(c)) for r, c in zip(*np.nonzero(skeleton))}
+
+  def beside(p):
+    r, c = p
+    near = [(r + dr, c + dc) for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1))]
+    near += [(r + dr, c + dc) for dr in (-1, 1) for dc in (-1, 1)
+             if (r + dr, c) not in pixels and (r, c + dc) not in pixels]  # a corner, where no side leads to it
+    return [q for q in near if q in pixels]
+
+  joins = {p: beside(p) for p in pixels}
+  walked, chains = set(), []
+
+  def walk(start, step):
+    chain = [start, step]
+    walked.add(frozenset((start, step)))
+    while len(joins[chain[-1]]) == 2:
+      a, b = joins[chain[-1]]
+      after = a if b == chain[-2] else b
+      if frozenset((chain[-1], after)) in walked:
+        break
+      walked.add(frozenset((chain[-1], after)))
+      chain.append(after)
+    chains.append(chain)
+
+  for ends in (True, False):  # from the crossings and ends first, then what closes on itself
+    for p in sorted(pixels):
+      if ends == (len(joins[p]) != 2):
+        for q in joins[p]:
+          if frozenset((p, q)) not in walked:
+            walk(p, q)
+  out = []
+  for chain in chains:
+    line = approximate_polygon(np.array(chain, dtype=float), 1.2)
+    points = [(x0 + (c + 0.5) * (x1 - x0) / m, y1 - (r + 0.5) * (y1 - y0) / n) for r, c in line]
+    out += [(p, q) for p, q in zip(points, points[1:]) if math.dist(p, q) > 1]
+  return out
+
+
+def lay(grid, segments, ground, rng, stood=None):
+  """Stands terraces along the segments, the longest first; returns their brushes. Each one's place is added to
+  `stood`: the middle and the run of its front, the way to its back, its length and its depth."""
+  brushes = []
+  for p, q in sorted(segments, key=lambda s: -math.dist(*s)):
+    length = math.dist(p, q)
+    along = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
+    for side in (1, -1):
+      away = (-along[1] * side, along[0] * side)
+      t = rng.uniform(0, 3)
+      while t < length - SHORTEST / 2:
+        depth, wish = rng.uniform(*DEPTH), rng.uniform(*LENGTH)
+        found = None
+        for setback in SETBACKS:
+          start = (p[0] + along[0] * t + away[0] * setback, p[1] + along[1] * t + away[1] * setback)
+          for long in (wish, wish * 0.6, SHORTEST):
+            long = max(SHORTEST, long)
+            if t + long <= length + 4 and grid.clear(start, along, away, long, depth):
+              found = setback, start, long
+              break
+          if found:
+            break
+        if not found:
+          t += 4
+          continue
+        _, start, long = found
+        ends = [start, (start[0] + along[0] * long, start[1] + along[1] * long)]
+        corners = ends + [(e[0] + away[0] * depth, e[1] + away[1] * depth) for e in reversed(ends)]
+        if side < 0:
+          corners.reverse()
+        low = ground.lowest([(round(x, 3), round(y, 3)) for x, y in corners])
+        under = [ground.at(*c) for c in corners]
+        under = [hit[0] for hit in under if hit]
+        if low is not None and under:
+          storeys = 3 if rng.random() < 0.4 else 2
+          middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
+          faces = (f"front{storeys}", "rear", "tile" if rng.random() < 0.65 else "slate", storeys)
+          brushes.append(terrace(middle, along, (-away[0], -away[1]), long, depth, math.floor(low - 1),
+                                 max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS)))
+          grid.take(start, along, away, long, depth)
+          if stood is not None:
+            stood.append((start, along, away, long, depth))
+        t += long + (3 if rng.random() < 0.2 else 0)  # mostly wall to wall, at times a way through to the yards
+  return brushes
+
+
+def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(), margin=FIELD_MARGIN,
+          keep_out=(), cobbles=False, walls=False, trees=None, models=None):
+  """Takes the city's buildings out of the map and stands its terraces, cobbles its streets if `cobbles`, walls its
+  back yards if `walls`, both as models that it writes under `models`, and writes to `trees` the mask of its clumps of
+  trees. Returns (buildings removed, terraces, the street's length)."""
+  world = entities[0]
+  if world.classname != "worldspawn":
+    raise TerraceError("the map does not begin with its worldspawn, which holds the terraces")
+  ground = sceneryfu.Ground(entities)
+  bounds = ground.bounds
+  x0, y0, x1, y1 = bounds
+  n, m = city.shape
+
+  def in_city(x, y):
+    i, j = int((y1 - y) / (y1 - y0) * n), int((x - x0) / (x1 - x0) * m)
+    return 0 <= i < n and 0 <= j < m and bool(city[i, j])
+
+  by_model = {b.model: b for b in manifest}
+  by_name = {b.name: b for b in manifest}
+  reach = lambda building: max(building.depth, building.width) / 2 + 2
+  placed = []
+  for name, x, y, yaw in landmarks:
+    building = by_name.get(name) or by_model.get(name)
+    if not building:
+      raise TerraceError(f"the manifest holds no landmark {name}")
+    placed.append((building, float(x), float(y), float(yaw)))
+
+  kept, removed, staying = [], 0, []
+  for e in entities:
+    building = by_model.get(e.keys.get("model")) if e.classname == "misc_model" else None
+    if building:
+      x, y = (float(v) for v in e.keys["origin"].split()[:2])
+      landmark = building.category in sceneryfu.LANDMARKS
+      if (in_city(x, y) and not landmark) or any(math.hypot(x - a, y - b_) < reach(b) + reach(building) - 4
+                                                  for b, a, b_, _ in placed):
+        removed += 1
+        continue
+      staying.append((x, y, reach(building)))
+    kept.append(e)
+  for building, x, y, yaw in placed:
+    hit = ground.at(x, y)
+    if not hit:
+      raise TerraceError(f"no ground under the landmark {building.name} at {x:g} {y:g}")
+    kept.append(Entity({"classname": "misc_model", "model": building.model,
+                        "origin": f"{num(x)} {num(y)} {num(round(hit[0], 2))}", "angles": f"0 {num(yaw)} 0"}))
+    staying.append((x, y, reach(building)))
+  entities[:] = kept
+
+  def centre(lines):
+    corners = brush_vertices(brush_planes(lines))
+    return sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners)
+
+  world.brushes = [b for b in world.brushes if not (any(f" {HULL} " in line for line in b) and in_city(*centre(b)))]
+
+  grid = Grid(terrain, city, bounds)
+  for x, y, r in staying:
+    grid.bar(x - r, y - r, x + r, y + r)
+  for x0, y0, x1, y1 in fields:
+    grid.bar(x0 - margin, y0 - margin, x1 + margin, y1 + margin)
+  for x, y, r in keep_out:
+    grid.bar(x - r, y - r, x + r, y + r)
+  import numpy as np
+  across = np.asarray(terrain[..., 0]) > 127
+  mask = city
+  if across.shape != mask.shape:
+    raise TerraceError("the city mask and the terrain map differ in size")
+  segments = streets(across & mask, bounds)
+  stood = []
+  brushes = lay(grid, segments, ground, random.Random(seed), stood)
+  if (cobbles or walls) and not models:
+    raise TerraceError("cobbles and walls are models, which need a directory to be written to")
+  # the walls and the cobbles go by the ground's own tops, which the terraces are not among
+  paved = pave(segments, list(ground_tops(world))) if cobbles else []
+  # the clumps before the walls take the yards, where trees grow too
+  if trees:
+    from PIL import Image
+    mask, _ = clumps(grid, bounds, random.Random(seed + 1))
+    Image.fromarray(mask).save(trees)
+  yards = wall_in(grid, stood, ground) if walls else []
+  squares = {}
+  for brush, (start, along, away, long, depth) in zip(brushes, stood):
+    x, y = (start[k] + along[k] * long / 2 + away[k] * depth / 2 for k in (0, 1))
+    squares.setdefault((math.floor(x / SQUARE), math.floor(y / SQUARE)), []).append(brush)
+  for _, held in sorted(squares.items()):
+    wall = Entity({"classname": "func_wall"})
+    wall.brushes = held
+    entities.append(wall)
+  if models:
+    entities += write_models(models, paved, yards, seed)
+  return removed, len(brushes), sum(math.dist(*s) for s in segments)
+
+
+# what the texture is painted in: a house front's plaster, stone and brick, and its shutters
+WALLS = ((214, 198, 165), (196, 160, 108), (190, 172, 156), (168, 160, 146), (150, 92, 70), (205, 188, 170), (178, 140, 112),
+         (222, 212, 188), (160, 148, 128))
+SHUTTERS = ((92, 112, 92), (120, 124, 128), (110, 80, 60), (86, 100, 126), (150, 150, 138))
+
+
+def paint(path: str, seed: int = 1916):
+  """Draws the terraces' texture at `path`, its normal map beside it as <name>_norm, and both again for winter, as
+  <name>-winter."""
+  import numpy as np
+  from PIL import Image
+  from scipy import ndimage
+  rng = random.Random(seed)
+  noise_rng = np.random.default_rng(seed)
+  k = PIXELS / SPAN  # texels to a metre
+  colour = np.zeros((PIXELS, PIXELS, 3), np.float32)
+  height = np.zeros((PIXELS, PIXELS), np.float32)  # metres, out of the wall or roof
+  snow = np.zeros((PIXELS, PIXELS), np.float32)
+
+  def noise(scale):
+    small = noise_rng.standard_normal((int(PIXELS / scale) + 2,) * 2).astype(np.float32)
+    return ndimage.zoom(small, PIXELS / (small.shape[0] - 1), order=1)[:PIXELS, :PIXELS]
+
+  fine, broad, patchy = noise(3), noise(90), noise(24)
+
+  def rect(left, top, width, tall, value=None, lift=None):
+    """A rectangle in metres from the texture's top left, wrapping round in its width."""
+    r0, r1 = max(int(round(top * k)), 0), min(int(round((top + tall) * k)), PIXELS)
+    c0, c1 = int(round(left * k)), int(round((left + width) * k))
+    if r1 <= r0 or c1 <= c0:
+      return
+    for a, b in ((c0 % PIXELS, min(c0 % PIXELS + (c1 - c0), PIXELS)), (0, max(c0 % PIXELS + (c1 - c0) - PIXELS, 0))):
+      if b > a:
+        if value is not None:
+          colour[r0:r1, a:b] = value
+        if lift is not None:
+          height[r0:r1, a:b] = lift
+
+  def shade(left, top, width, tall, factor):
+    r0, r1 = max(int(round(top * k)), 0), min(int(round((top + tall) * k)), PIXELS)
+    c0, c1 = int(round(left * k)) % PIXELS, int(round(left * k)) % PIXELS + int(round(width * k))
+    colour[r0:r1, c0:min(c1, PIXELS)] *= factor
+
+  def window(x, y, w, h, shutters, closed):
+    stone = (206, 198, 180)
+    rect(x - 0.12, y - 0.14, w + 0.24, h + 0.22, stone, 0.04)
+    for row in range(8):
+      tone = 34 + 26 * row / 7 + rng.uniform(-4, 4)
+      rect(x, y + row * h / 8, w, h / 8 + 0.01, (tone * 0.85, tone * 0.98, tone * 1.18), -0.13)
+    for part in ((x + w / 2 - 0.035, y, 0.07, h), (x, y + h * 0.3, w, 0.06), (x, y, w, 0.06), (x, y + h - 0.06, w, 0.06),
+                 (x, y, 0.06, h), (x + w - 0.06, y, 0.06, h)):
+      rect(*part, (212, 208, 198), -0.08)
+    rect(x - 0.2, y - 0.34, w + 0.4, 0.2, (190, 180, 160), 0.09)
+    rect(x + w / 2 - 0.09, y - 0.36, 0.18, 0.24, (204, 196, 178), 0.12)
+    shade(x - 0.14, y - 0.14, w + 0.28, 0.09, 0.78)
+    rect(x - 0.16, y + h + 0.06, w + 0.32, 0.1, stone, 0.11)
+    rect(x - 0.16, y + h + 0.16, w + 0.32, 0.07, None, 0.0)
+    shade(x - 0.16, y + h + 0.16, w + 0.32, 0.1, 0.75)
+    for _ in range(rng.randrange(2, 6)):
+      streak, long = x + rng.uniform(-0.1, w), rng.uniform(0.25, 1.1)
+      for k_, share in enumerate((1.0, 0.66, 0.33)):
+        shade(streak, y + h + 0.24 + k_ * long / 3, rng.uniform(0.04, 0.12), long / 3, 1 - 0.13 * share)
+    snow[int((y + h + 0.02) * k):int((y + h + 0.11) * k), int((x - 0.16) % SPAN * k):int((x - 0.16) % SPAN * k + (w + 0.32) * k)] = 0.95
+    if shutters is not None:
+      for left in ((x, x + w / 2) if closed else (x - w / 2 - 0.13, x + w + 0.13)):
+        rect(left, y, w / 2, h, shutters, 0.06)
+        for slat in np.arange(0.08, h - 0.05, 0.11):
+          rect(left + 0.05, y + slat, w / 2 - 0.1, 0.045, tuple(c * 0.68 for c in shutters), 0.03)
+
+  def front(name, storeys, back):
+    top, rows = (v / k for v in band(name))
+    wall = STOREYS[storeys]
+    ground = top + rows - PLINTH
+    x = 0.0
+    while x < SPAN - 0.01:
+      width = rng.uniform(5.2, 8.0)
+      if SPAN - (x + width) < 5.2:
+        width = SPAN - x
+      base = np.array(rng.choice(WALLS), np.float32) * rng.uniform(0.9, 1.05)
+      if back:
+        base = base * 0.86
+      rect(x, top, width, rows, base, 0.0)
+      brick = base[0] > base[2] * 1.5
+      if brick:
+        for i, y in enumerate(np.arange(top, ground, 0.15)):
+          for j in np.arange((i % 2) * 0.12 - 0.24, width, 0.24):
+            left, right = max(j, 0), min(j + 0.24, width)
+            if right - left > 0.04:
+              rect(x + left, y, right - left, 0.15, base * rng.uniform(0.82, 1.14), rng.uniform(-0.006, 0.01))
+              rect(x + left, y, 0.022, 0.15, (178, 166, 150), -0.018)
+          rect(x, y, width, 0.025, (178, 166, 150), -0.018)
+      quoins = not back and not brick and rng.random() < 0.35
+      each = wall / storeys
+      columns = max(2, int(width // (2.6 if back else 2.15)))
+      shutters = None if back or rng.random() < 0.25 else rng.choice(SHUTTERS)
+      door = rng.randrange(columns)
+      shop = not back and rng.random() < 0.18
+      for floor in range(storeys):
+        foot = ground - floor * each
+        for c in range(columns):
+          middle = x + (c + 0.5) * width / columns
+          if back and rng.random() < 0.18:
+            continue
+          if floor == 0 and c == door:
+            rect(middle - 0.75, foot - 2.55, 1.5, 2.55, (200, 192, 174), 0.05)
+            wood = rng.choice(((82, 56, 40), (60, 72, 58), (66, 66, 74)))
+            rect(middle - 0.58, foot - 2.4, 1.16, 2.4, wood, -0.1)
+            for panel in (middle - 0.48, middle + 0.06):
+              rect(panel, foot - 2.25, 0.42, 1.0, tuple(v * 0.75 for v in wood), -0.14)
+              rect(panel, foot - 1.1, 0.42, 0.9, tuple(v * 0.75 for v in wood), -0.14)
+          elif floor == 0 and shop:
+            continue
+          else:
+            tall = 1.2 if back else (1.7 if floor == 0 else 1.55 if floor == 1 else 1.35)
+            window(middle - 0.5, foot - 0.85 - tall, 1.0, tall, shutters, shutters is not None and rng.random() < 0.12)
+        if floor:
+          rect(x, foot - 0.06, width, 0.12, np.minimum(base * 1.18, 235), 0.05)
+      if shop:
+        sign = rng.choice(((92, 48, 40), (44, 68, 92), (58, 80, 56), (120, 104, 76)))
+        free = [c for c in range(columns) if c != door]
+        left, right = x + min(free) * width / columns + 0.25, x + (max(free) + 1) * width / columns - 0.25
+        if max(free) < door or min(free) > door:
+          rect(left, ground - 2.45, right - left, 2.05, (48, 56, 66), -0.12)
+          for bar in np.arange(left, right, 0.9):
+            rect(bar, ground - 2.45, 0.06, 2.05, (190, 184, 170), -0.07)
+          rect(left - 0.1, ground - 2.9, right - left + 0.2, 0.45, sign, 0.07)
+          rect(left - 0.1, ground - 0.4, right - left + 0.2, 0.4, sign, 0.04)
+      if quoins:
+        for i, y in enumerate(np.arange(ground - wall + 0.3, ground - 0.3, 0.34)):
+          for left in (x + 0.14, x + width - (0.62 if i % 2 else 0.44)):
+            rect(left, y, 0.48 if i % 2 else 0.3, 0.31, np.minimum(base * 1.14 + 8, 228), 0.05)
+      for _ in range(int(width * 1.6)):  # patches where the plaster was mended, or has fallen
+        patch_w, patch_h = rng.uniform(0.2, 0.9), rng.uniform(0.12, 0.5)
+        shade(x + rng.uniform(0, width - patch_w), rng.uniform(ground - wall + 0.5, ground - patch_h), patch_w, patch_h,
+              rng.uniform(0.92, 1.05))
+      rect(x, ground - wall, width, 0.28, np.minimum(base * 1.22, 236), 0.14)
+      rect(x, ground - wall - 0.02, width, 0.07, (66, 62, 58), 0.2)  # the gutter
+      shade(x, ground - wall + 0.28, width, 0.14, 0.72)
+      rect(x, ground, width, PLINTH, (134, 128, 116), 0.05)
+      for j in np.arange(0, width, 0.9):
+        rect(x + j, ground, 0.03, PLINTH, (108, 102, 92), 0.02)
+      rect(x, ground + 0.5, width, 0.03, (108, 102, 92), 0.02)
+      shade(x, ground - 0.5, width, 0.5, 0.92)
+      rect(x + 0.02, ground - wall, 0.11, wall, (84, 80, 74), 0.1)
+      x += width
+
+  def roof(name, base, spread):
+    top, rows = (v / k for v in band(name))
+    course, tile = 0.3, 0.24
+    for i in range(int(rows / course) + 1):
+      y = top + i * course
+      if y >= top + rows:
+        break
+      tall = min(course, top + rows - y)
+      j = -(i % 2) * tile / 2
+      while j < SPAN - tile / 4:
+        tone = np.array(base, np.float32) * (1 + rng.uniform(-spread, spread))
+        rect(j, y, tile + 0.01, tall, tone, 0.0)
+        j += tile
+      r0, r1 = int(round(y * k)), int(round((y + tall) * k))
+      height[r0:r1] += np.linspace(0, 0.08, r1 - r0, dtype=np.float32)[:, None]
+      shade(0, y, SPAN, 0.06, 0.66)
+      for j in np.arange(-(i % 2) * tile / 2, SPAN - 0.02, tile):
+        rect(j, y, 0.02, tall, None, -0.02)
+    for _ in range(260):
+      j, i = rng.uniform(0, SPAN), rng.randrange(int(rows / course))
+      rect(j, top + i * course + 0.05, tile * rng.uniform(0.8, 2.2), course - 0.05,
+           np.array(base, np.float32) * rng.uniform(1.18, 1.4), 0.06)
+    for j in np.arange(0, SPAN - 0.01, 0.42):
+      rect(j, top, 0.4, 0.24, np.array(base, np.float32) * rng.uniform(0.95, 1.3), 0.14)
+      shade(j + 0.38, top, 0.04, 0.24, 0.55)
+    shade(0, top + 0.24, SPAN, 0.08, 0.6)
+    r0, r1 = int(top * k), int((top + rows) * k)
+    snow[r0:r1] = 0.86
+    colour[r0:r1] *= (1 + 0.14 * broad[r0:r1] + 0.07 * patchy[r0:r1])[..., None]
+    moss = np.clip((patchy[r0:r1] + 0.6 * fine[r0:r1] - 1.0) * 0.9, 0, 0.7)[..., None]
+    colour[r0:r1] += (np.array((104, 108, 66), np.float32) - colour[r0:r1]) * moss
+
+  front("front3", 3, False)
+  front("front2", 2, False)
+  front("rear", 3, True)
+  roof("tile", (150, 84, 62), 0.16)
+  roof("slate", (82, 88, 100), 0.12)
+  top, rows = (v / k for v in band("gable"))
+  x = 0.0
+  while x < SPAN - 0.01:
+    width = min(rng.uniform(7, 11), SPAN - x)
+    base = np.array(rng.choice(WALLS), np.float32) * 0.9
+    rect(x, top, width, rows, base, 0.0)
+    if width > 5 and rng.random() < 0.6:
+      window(x + width / 2 - 0.35, top + 2.4, 0.7, 0.8, None, False)
+    for _ in range(3):
+      rect(x + rng.uniform(0, width - 1.2), top + rng.uniform(3, rows - 3), rng.uniform(0.5, 1.2), rng.uniform(0.3, 1.0),
+           base * rng.uniform(0.86, 0.94), -0.008)
+    x += width
+
+  colour *= (1 + 0.04 * fine + 0.05 * broad + 0.04 * patchy)[..., None]
+  height = ndimage.gaussian_filter(height, (1.3, 1.3), mode="wrap") * 1.8
+  height += 0.0025 * ndimage.gaussian_filter(fine, 0.8) + 0.006 * ndimage.gaussian_filter(patchy, 2.0)
+
+  def normals(h):
+    south, east = np.gradient(h, 1 / k)
+    n = np.dstack((-east, -south, np.ones_like(east)))
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return n * 0.5 + 0.5
+
+  def save(array, target):
+    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
+
+  stem, extension = os.path.splitext(path)
+  save(colour, path)
+  save(normals(height) * 255, f"{stem}_norm{extension}")
+  white = np.clip(snow * (1 + 0.1 * broad), 0, 0.96)[..., None]
+  winter = colour * 0.93 * (1 - white) + np.array((222, 228, 236), np.float32) * white
+  save(winter, f"{stem}-winter{extension}")
+  save(normals(height * (1 - 0.6 * white[..., 0])) * 255, f"{stem}-winter_norm{extension}")
+
+
+def paint_cobbles(path: str, seed: int = 1916):
+  """Draws the cobbles' texture at `path`, which tiles, with its normal map and both again for winter."""
+  import numpy as np
+  from PIL import Image
+  from scipy import ndimage
+  rng = random.Random(seed)
+  noise_rng = np.random.default_rng(seed)
+  k = COBBLE_PIXELS / COBBLE_SPAN
+  colour = np.zeros((COBBLE_PIXELS, COBBLE_PIXELS, 3), np.float32)
+  colour[:] = (84, 76, 66)  # the earth between the stones
+  height = np.zeros((COBBLE_PIXELS, COBBLE_PIXELS), np.float32)
+
+  def noise(scale):
+    cells = int(COBBLE_PIXELS / scale)
+    small = noise_rng.standard_normal((cells, cells)).astype(np.float32)
+    return ndimage.zoom(small, COBBLE_PIXELS / cells, order=1, mode="grid-wrap", grid_mode=True)
+
+  rows = 26
+  course = COBBLE_PIXELS / rows
+  for row in range(rows):
+    top, bottom = int(round(row * course)), int(round((row + 1) * course))
+    lengths = []
+    while sum(lengths) < COBBLE_SPAN:
+      lengths.append(rng.uniform(0.15, 0.27))
+    lengths = [v * COBBLE_SPAN / sum(lengths) for v in lengths]
+    left = rng.uniform(0, COBBLE_SPAN)
+    for length in lengths:
+      c0, c1 = int(round(left * k)), int(round((left + length) * k))
+      left += length
+      h, w = bottom - top, c1 - c0
+      gap = 3.0
+      y, x = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
+      # how far a texel lies within the stone, whose corners are rounded
+      corner = min(h, w) * 0.34
+      dx = np.maximum(np.abs(x - w / 2) - (w / 2 - gap - corner), 0)
+      dy = np.maximum(np.abs(y - h / 2) - (h / 2 - gap - corner), 0)
+      inside = corner - np.hypot(dx, dy)
+      stone = np.clip(inside + 0.5, 0, 1)[..., None]
+      dome = np.clip(inside / corner, 0, 1)
+      tone = rng.uniform(104, 152)
+      warm = rng.uniform(-6, 12)
+      shade = np.array((tone + warm, tone + warm * 0.4, tone - warm * 0.3), np.float32)
+      columns = np.arange(c0, c1) % COBBLE_PIXELS
+      patch = np.ix_(np.arange(top, bottom), columns)
+      colour[patch] = colour[patch] * (1 - stone) + shade * (0.86 + 0.14 * np.sqrt(dome))[..., None] * stone
+      height[patch] = np.maximum(height[patch], 0.035 * np.sqrt(np.clip(1 - (1 - dome) ** 2, 0, 1)) * stone[..., 0])
+
+  fine, broad = noise(4), noise(128)
+  colour *= (1 + 0.07 * fine + 0.05 * broad)[..., None]
+  height += 0.0015 * fine
+
+  def normals(h):
+    south, east = [(np.roll(h, -1, axis) - np.roll(h, 1, axis)) * k / 2 for axis in (0, 1)]
+    n = np.dstack((-east, -south, np.ones_like(east)))
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return n * 0.5 + 0.5
+
+  def save(array, target):
+    Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(target, quality=90)
+
+  stem, extension = os.path.splitext(path)
+  save(colour, path)
+  save(normals(height) * 255, f"{stem}_norm{extension}")
+  # snow lies in the joints and patchily on the stones
+  lying = np.clip(1 - height / 0.03, 0, 1) * 0.75 + 0.3 + 0.18 * broad + 0.08 * noise(24)
+  white = np.clip(lying, 0, 0.94)[..., None]
+  save(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
+  save(normals(height * (1 - 0.6 * white[..., 0])) * 255, f"{stem}-winter_norm{extension}")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
+  p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
+  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map over the ground's extent, of roads (R), woods (G) "
+                                                    "and water (B)")
+  p.add_argument("--city", metavar="MASK", help="the city, white inside it, the same size as --terrain")
+  p.add_argument("--buildings", metavar="MANIFEST", help="sceneryfu's manifest, whose buildings in the city are removed")
+  p.add_argument("--fields", metavar="ENT", action="append", default=[],
+                 help="a scenario of the map, on whose aerodromes' fields no terrace stands, nor close about them; repeatable")
+  p.add_argument("--field-margin", type=float, default=FIELD_MARGIN,
+                 help=f"how far about each of the --fields no terrace stands (default {FIELD_MARGIN:g})")
+  p.add_argument("--keep-out", type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"),
+                 help="keep terraces this far from a point, such as a balloon's winch; repeatable")
+  p.add_argument("--cobbles", action="store_true", help="cobble the streets")
+  p.add_argument("--walls", action="store_true", help="wall in a back yard behind each terrace that has room for one")
+  p.add_argument("--models", metavar="DIR", help="where to write the models of the cobbles and the walls, a directory "
+                                                 "under the game data's models/")
+  p.add_argument("--trees", metavar="IMAGE", help="write the mask of the clumps of trees in the city's open ground here, "
+                                                  "over the ground's extent")
+  p.add_argument("--seed", type=int, default=1916)
+  p.add_argument("--landmark", nargs=4, action="append", default=[], metavar=("NAME", "X", "Y", "YAW"),
+                 help="stand the manifest's building of this name here, facing this way; repeatable")
+  p.add_argument("--paint", metavar="IMAGE", help="paint the terraces' texture here, with its normal map and winter's, "
+                                                  "and do nothing else")
+  args = p.parse_args(argv)
+  if not args.paint and not (args.terrain and args.city and args.buildings):
+    p.error("--terrain, --city and --buildings are needed, or --paint")
+  return args
+
+
+def main(argv=None) -> int:
+  args = parse_args(argv)
+  try:
+    if args.paint:
+      paint(args.paint, args.seed)
+      print(f"terracefu: painted {args.paint}, {PIXELS} x {PIXELS}", file=sys.stderr)
+      return 0
+    import numpy as np
+    from PIL import Image
+    terrain = np.asarray(Image.open(args.terrain).convert("RGB"))
+    city = np.asarray(Image.open(args.city).convert("L")) > 127
+    manifest = sceneryfu.load_manifest(args.buildings)
+    entities = read_map(args.input)
+    if not entities:
+      raise TerraceError(f"{args.input or 'the input'} holds no map")
+    removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.landmark,
+                                   sceneryfu.aerodrome_fields(args.fields), args.field_margin, args.keep_out,
+                                   args.cobbles, args.walls, args.trees, args.models)
+    write_map(entities, args.output)
+  except (TerraceError, sceneryfu.SceneryError, OSError) as e:
+    print(f"terracefu: {e}", file=sys.stderr)
+    return 1
+  print(f"terracefu: took {removed} buildings out of the city; stood {stood} terraces along {length / 1000:.1f} km of "
+        f"street", file=sys.stderr)
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())
