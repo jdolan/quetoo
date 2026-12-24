@@ -38,8 +38,10 @@ void G_AirshipTear(GameAirshipHull *hull) {
  */
 int32_t G_AirshipSection(const PMoveAircraft *a, float x) {
 
-  const float length = Maxf(a->bounds.maxs.x - a->bounds.mins.x, FLT_EPSILON);
-  const int32_t section = (int32_t) floorf((a->bounds.maxs.x - x) / length * G_AIRSHIP_SECTIONS);
+  const Box3 gas = Pm_AirshipGas(a);
+
+  const float length = Maxf(gas.maxs.x - gas.mins.x, FLT_EPSILON);
+  const int32_t section = (int32_t) floorf((gas.maxs.x - x) / length * G_AIRSHIP_SECTIONS);
 
   return Maxi(0, Mini(section, G_AIRSHIP_SECTIONS - 1));
 }
