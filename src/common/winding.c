@@ -27,6 +27,23 @@
 static SDL_AtomicInt cWindings;
 
 /**
+ * @return The axis that the plane of `normal` is exactly square to, or -1.
+ * @details A normal that leans off an axis by less than about .0005 still has 1.0 for its component
+ * on that axis, so the other two must be asked: to set a point of such a plane to its distance moves
+ * it off the plane, by units at the far side of a large map.
+ */
+static int32_t Winding_Axis(const Vec3 normal) {
+
+  for (int32_t i = 0; i < 3; i++) {
+    if (normal.xyz[(i + 1) % 3] == 0.f && normal.xyz[(i + 2) % 3] == 0.f) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/**
  * @brief Allocates a winding for the given number of points.
  */
 Winding *Winding_Alloc(int32_t numPoints) {
@@ -358,11 +375,10 @@ void Winding_Split(const Winding *in, const Vec3 normal, double dist, double eps
 
     Vec3d mid = Vec3d_Zero();
     const double dot = c->dist / denom;
-    for (int32_t j = 0; j < 3; j++) { // avoid round off error when possible
-      if (normal.xyz[j] > 1.f - FLT_EPSILON) {
-        mid.xyz[j] = dist;
-      } else if (normal.xyz[j] < -1.f + FLT_EPSILON) {
-        mid.xyz[j] = -dist;
+    const int32_t axis = Winding_Axis(normal);
+    for (int32_t j = 0; j < 3; j++) { // avoid round off error on an axial plane
+      if (j == axis) {
+        mid.xyz[j] = normal.xyz[j] > 0.f ? dist : -dist;
       } else {
         mid.xyz[j] = (double) c->point.xyz[j] + dot * (double) (d->point.xyz[j] - c->point.xyz[j]);
       }
@@ -456,11 +472,10 @@ static void Winding_EmitClipped(const Winding *in, const WindingClipPoint *clipP
 
     Vec3d mid = Vec3d_Zero();
     const double dot = c->dist / denom;
-    for (int32_t j = 0; j < 3; j++) { // avoid round off error when possible
-      if (normal.xyz[j] > 1.f - FLT_EPSILON) {
-        mid.xyz[j] = dist;
-      } else if (normal.xyz[j] < -1.f + FLT_EPSILON) {
-        mid.xyz[j] = -dist;
+    const int32_t axis = Winding_Axis(normal);
+    for (int32_t j = 0; j < 3; j++) { // avoid round off error on an axial plane
+      if (j == axis) {
+        mid.xyz[j] = normal.xyz[j] > 0.f ? dist : -dist;
       } else {
         mid.xyz[j] = (double) c->point.xyz[j] + dot * (double) (d->point.xyz[j] - c->point.xyz[j]);
       }
@@ -584,11 +599,10 @@ Winding *Winding_ForPlaneClipped(const Vec3 normal, double dist, const WindingCl
       const double f = dists[j] / (dists[j] - dists[k]);
 
       Vec3d mid;
-      for (int32_t l = 0; l < 3; l++) { // avoid round off error when possible
-        if (n.xyz[l] > 1.0 - FLT_EPSILON) {
-          mid.xyz[l] = d;
-        } else if (n.xyz[l] < -1.0 + FLT_EPSILON) {
-          mid.xyz[l] = -d;
+      const int32_t axis = Winding_Axis(clips[i].normal);
+      for (int32_t l = 0; l < 3; l++) { // avoid round off error on an axial plane
+        if (l == axis) {
+          mid.xyz[l] = n.xyz[l] > 0.0 ? d : -d;
         } else {
           mid.xyz[l] = in[j].xyz[l] + f * (in[k].xyz[l] - in[j].xyz[l]);
         }
