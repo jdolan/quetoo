@@ -491,6 +491,8 @@ static void setup(void) {
   memset(gameCaps, 0, sizeof(gameCaps));
   gameNumCaps = 0;
 
+  memset(&gameScenario, 0, sizeof(gameScenario));
+
   for (int32_t i = 0; i < TEST_CLIENTS; i++) {
     clients[i].ps.client = i;
     clients[i].entity = &entities[i];
