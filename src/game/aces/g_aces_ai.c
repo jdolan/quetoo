@@ -4094,12 +4094,12 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const bool nearEdge = origin.x < inside.mins.x || origin.x > inside.maxs.x || origin.y < inside.mins.y || origin.y > inside.maxs.y;
 
   if (height < clearance || closing) {
-    // well below it, it turns away from a hill that rises faster than its aircraft climbs
+    // it turns away from a hill that rises faster than its aircraft climbs from the first, while there is
+    // room to turn gently: left until it was half way down to the ground, a slow aircraft flew into the
+    // hill, or banked so steeply to turn from it that it dived in
     Vec3 course = nearEdge && Vec3_Length(track) > 0.f ?
       Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f)), doctrine.climbingTurn) : level;
-    if (height < .5f * clearance) {
-      course = G_Ai_ClearCourse(cl, a, course, height);
-    }
+    course = G_Ai_ClearCourse(cl, a, course, height);
 
     // closing on the ground ahead, and fast, it pulls up hard, its nose as far above the climb as it
     // has learned the stick leaves it short; and otherwise it climbs away as steadily as its aircraft
