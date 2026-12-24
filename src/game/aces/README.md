@@ -495,7 +495,8 @@ down, or home and out of their aircraft, they see its debrief, which offers to f
 of the campaign is such a flight, with a goal of its own.
 
 A mission's worldspawn names `mission_team`, the player's team. The first field of that team in the scenario is the
-player's, and the first aircraft that it keeps, which the respawn menu has chosen for them. The mission is won by
+player's, and the first aircraft that it keeps, which the respawn menu has chosen for them; its flights' planes are
+not theirs to claim. The mission is won by
 what is done, and not by any score, each of these that it names:
 
 - `mission_downs`: so many aircraft that the player shoots down.

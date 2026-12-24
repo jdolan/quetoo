@@ -8468,6 +8468,29 @@ START_TEST(mission_wins_by_its_objective) {
 } END_TEST
 
 /**
+ * @brief A mission's flights are not to be claimed: its player flies their own aircraft.
+ */
+START_TEST(mission_keeps_its_flights) {
+
+  memset(&gameScenario, 0, sizeof(gameScenario));
+  gameScenario.numFlights = 1;
+  gameScenario.flights[0].aerodrome = &gameAerodromes[0];
+  gameScenario.flights[0].count = 1;
+  gameScenario.flights[0].state = G_FLIGHT_HOLDING;
+
+  gameLevel.singleLife = true;
+  GameClient *cl = Test_Mission("\"mission_team\" \"Entente\"");
+  cl->persistent.team = &gameTeamList[TEAM_RED];
+  cl->entity->dead = true;
+
+  ck_assert(!G_Flight_Claim(cl, -1));
+  ck_assert_ptr_null(gameScenario.flights[0].crews[0]);
+
+  memset(&gameScenario, 0, sizeof(gameScenario));
+
+} END_TEST
+
+/**
  * @brief An escort is won once enough of its flight gets home, all of it unless the mission says fewer, and lost,
  * ending the level, once too few are left who can, though their crews fly again.
  */
@@ -8675,6 +8698,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, mission_wins_by_its_downs);
   tcase_add_test(tcase, mission_ends_with_the_flight);
   tcase_add_test(tcase, mission_wins_by_its_objective);
+  tcase_add_test(tcase, mission_keeps_its_flights);
   tcase_add_test(tcase, mission_escorts_a_flight);
   tcase_add_test(tcase, airborne_needs_an_aircraft);
   tcase_add_test(tcase, leaver_takes_their_credit);
