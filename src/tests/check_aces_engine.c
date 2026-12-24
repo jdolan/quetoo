@@ -619,6 +619,25 @@ START_TEST(check_Aces_SopwithPup) {
 } END_TEST
 
 /**
+ * @brief The Sopwith Snipe climbs as Bruce publishes it, to 6,500 ft in 5 min 10 s, to within a tenth, on its
+ * Bentley B.R.2, with its published mass, wing area and ceiling and its two Vickers.
+ */
+START_TEST(check_Aces_SopwithSnipe) {
+
+  const PMoveAircraft *snipe = Test_Aircraft("sopwith-snipe");
+
+  ck_assert_int_eq(snipe->faction, PM_FACTION_ENTENTE);
+  ck_assert_int_eq(snipe->numGuns, 2);
+  ck_assert_float_eq_tol(snipe->mass, 916.f, .01f);
+  ck_assert_float_eq_tol(snipe->wingArea, 25.2f, .01f);
+  ck_assert_float_eq_tol(snipe->ceiling, 5900.f, .01f);
+
+  const float seconds = Test_TimeToHeight(snipe, 1981.f);
+  Test_Report("sopwith-snipe: climbs to 1981 m in %.1f min, published 5.2 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 310.f) < 31.f, "1,981 m in %.0f s, published 310 s", seconds);
+} END_TEST
+
+/**
  * @brief The Staaken R.VI climbs as Haddow and Grosz publish it, to 1,000 m in 10 min and to 2,000 m in 23,
  * each to within a tenth, and flies its published mass, wing area, speed and ceiling on its four engines.
  */
@@ -1334,6 +1353,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_SopwithStrutter);
   tcase_add_test(tcase, check_Aces_SopwithDolphin);
   tcase_add_test(tcase, check_Aces_SopwithPup);
+  tcase_add_test(tcase, check_Aces_SopwithSnipe);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
