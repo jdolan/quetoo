@@ -114,9 +114,8 @@ static void Cg_Practice_FreeEntities(List *entities) {
 
 /**
  * @brief Loads the ladder. The `title` entity, an entry without a map, or without AI players or a
- * scenario, an entry
- * with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its tier's
- * `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
+ * scenario, an entry with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its
+ * tier's `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
  * skipped.
  */
 static void Cg_Practice_LoadLadder(void) {
