@@ -836,8 +836,8 @@ static bool G_Ai_FlareLit(const Vec3 point) {
 
 /**
  * @return How far the bot sees the other aircraft: as far as by day while it is light; at night, as
- * far as the moon lights it, unless it gives itself away, burning, or firing its guns, or a flare
- * lights it, which it may have fired itself.
+ * far as the moon lights it, unless it gives itself away, burning, or firing its guns, or a searchlight
+ * holds it, or a flare lights it, which it may have fired itself.
  */
 static float G_Ai_Sight(const GameClient *other) {
 
@@ -847,7 +847,7 @@ static float G_Ai_Sight(const GameClient *other) {
   }
 
   const GameAircraftState *s = &gameAircraft[other->ps.client];
-  if (s->fire || G_Ai_FlareLit(other->entity->s.origin)) {
+  if (s->fire || G_SearchlightLit(other) || G_Ai_FlareLit(other->entity->s.origin)) {
     return doctrine.sight;
   }
 

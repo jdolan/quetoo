@@ -788,6 +788,7 @@ typedef enum {
   TRAIL_QUAKE_GRENADE,
   TRAIL_LASER,
   TRAIL_QUAKE2_HYPERBLASTER,
+  TRAIL_SEARCHLIGHT, // a searchlight, alight: its beam points as its entity does
 } GameEntityTrail;
 
 /**

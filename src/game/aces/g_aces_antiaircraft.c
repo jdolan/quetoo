@@ -142,7 +142,7 @@ static bool G_Antiaircraft_Enemy(const GameGroundGun *a, const GameClient *cl) {
 
 /**
  * @return How far the gun's crew sees the aircraft: by day, as far as the gun reaches; at night, as far
- * as the moon lights it, unless it gives itself away, burning, or firing its guns.
+ * as the moon lights it, unless it gives itself away, burning, or firing its guns, or a searchlight holds it.
  */
 static float G_Antiaircraft_Sight(const GameGroundGun *a, const GameClient *cl) {
 
@@ -152,7 +152,7 @@ static float G_Antiaircraft_Sight(const GameGroundGun *a, const GameClient *cl) 
   }
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
-  if (s->fire) {
+  if (s->fire || G_SearchlightLit(cl)) {
     return a->range;
   }
 

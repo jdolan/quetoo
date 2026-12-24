@@ -317,6 +317,9 @@
     <ClCompile Include="..\src\game\aces\g_aces_balloon.c">
       <Filter>src\aces</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\game\aces\g_aces_searchlight.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\game\aces\g_aces_artillery.c">
       <Filter>src\aces</Filter>
     </ClCompile>

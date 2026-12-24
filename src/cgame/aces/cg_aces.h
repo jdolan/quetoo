@@ -807,6 +807,16 @@ void Cg_ClearEngines(void);
 void Cg_LoadEngineSound(int32_t i);
 
 /**
+ * @brief Loads the picture of a searchlight's beam.
+ */
+void Cg_LoadSearchlights(void);
+
+/**
+ * @brief Draws a searchlight's beam, as its entity points, and lights the aircraft that it falls on.
+ */
+void Cg_AddSearchlight(const ClientEntity *ent);
+
+/**
  * @brief A wake that blows the grass, as it lies now, carried aft and downwind, from `start`, its older end, to
  * `end`, its newer. The air in it blows along `direction`, aft, at `startSpeed` at one end and `endSpeed` at the
  * other, in metres per second, within the radii, in metres; and it spins about it at `swirl`, in radians per second.

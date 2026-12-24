@@ -976,6 +976,11 @@ static bool Cg_AddObject(ClientEntity *ent) {
  */
 static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
+  if (ent->current.trail == TRAIL_SEARCHLIGHT) {
+    Cg_AddSearchlight(ent);
+    return;
+  }
+
   if (ent->current.effects & EF_FLARE) {
     Cg_AddFlare(ent);
     return;
