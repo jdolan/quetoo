@@ -483,9 +483,14 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
 }
 
 /**
- * @brief Samples the material tint map.
+ * @brief Samples the material tint map, which is empty for a material without its layer.
  */
 vec4 sampleMaterialTint(in vec2 texcoord) {
+
+  if (textureSize(textureMaterial, 0).z < 4) {
+    return vec4(0.0);
+  }
+
   return texture(textureMaterial, vec3(texcoord, 3));
 }
 

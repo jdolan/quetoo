@@ -353,27 +353,27 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
       specularmap = R_CreateSpecularmap(diffusemap);
     }
 
+    // few materials have a tintmap, and the rest go without its layer, which would be as large as any other
     SDL_Surface *tintmap = NULL;
     if (*def->tintmap.path) {
       tintmap = surfaces[3].surface;
       if (tintmap == NULL) {
         Com_Warn("Failed to load tintmap %s for %s\n", def->tintmap.path, def->basename);
-        tintmap = R_CreateMaterialSurface(diffusemap->w, diffusemap->h, MakeColor32(0, 0, 0, 0));
       } else {
         tintmap = R_ResizeMaterialSurface(tintmap, w, h, def->tintmap.path);
       }
-    } else {
-      tintmap = R_CreateMaterialSurface(diffusemap->w, diffusemap->h, MakeColor32(0, 0, 0, 0));
     }
 
-    material->texture->depth = 4;
+    material->texture->depth = tintmap ? 4 : 3;
 
     byte *data = malloc(layerSize * material->texture->depth);
 
     memcpy(data + 0 * layerSize, diffusemap->pixels, layerSize);
     memcpy(data + 1 * layerSize, normalmap->pixels, layerSize);
     memcpy(data + 2 * layerSize, specularmap->pixels, layerSize);
-    memcpy(data + 3 * layerSize, tintmap->pixels, layerSize);
+    if (tintmap) {
+      memcpy(data + 3 * layerSize, tintmap->pixels, layerSize);
+    }
 
     const int32_t levels = (int32_t) floorf(log2f((float) Mini(w, h))) + 1;
 
