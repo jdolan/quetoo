@@ -136,7 +136,8 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
 
 /**
  * @brief Fills the aerodrome Select of a flight with the aerodromes of its team, which is the player's for their
- * flights and the other's for the enemy's, and selects its `nth` field.
+ * flights and the other's for the enemy's, and selects its `nth` field, or its last where it has fewer; and for a team
+ * that has none on the map, as the raiders of London, the `nth` of the places aloft that it starts from.
  */
 static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t nth) {
 
@@ -146,8 +147,8 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
   self->filling = true;
   $(select, removeAllOptions);
 
-  ident chosen = NULL;
-  size_t fields = 0;
+  ident field = NULL, aloft = NULL;
+  size_t fields = 0, starts = 0;
 
   for (size_t i = 0; i < self->numAerodromes; i++) {
     const CGameScenarioAerodrome *aerodrome = &self->aerodromes[i];
@@ -155,13 +156,15 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
     if (aerodrome->team == team) {
       $(select, addOption, aerodrome->name, (ident) aerodrome);
 
-      if (!aerodrome->air && fields++ == nth) {
-        chosen = (ident) aerodrome;
+      if (aerodrome->air) {
+        aloft = starts++ <= nth ? (ident) aerodrome : aloft;
+      } else {
+        field = fields++ <= nth ? (ident) aerodrome : field;
       }
     }
   }
 
-  $(select, selectOptionWithValue, chosen);
+  $(select, selectOptionWithValue, field ?: aloft);
   self->filling = false;
 
   fillAircraft(self, flight);
