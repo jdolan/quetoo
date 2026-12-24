@@ -5659,6 +5659,25 @@ static bool Test_BotComesDown(const PMoveAircraft *a) {
 }
 
 /**
+ * @brief Every aeroplane whose engine stops at 300 m over flat ground comes down on it whole.
+ */
+START_TEST(bot_comes_down_whole_with_a_dead_engine)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      Test_LandingBot(i, MakeVec3(0.f, -6000.f, 300.f), Pm_ClimbSpeed(a, 300.f));
+      gameAircraft[0].engine = gameAircraft[0].power = 0.f;
+
+      ck_assert_msg(Test_BotComesDown(a), "%s did not come down whole", a->name);
+    }
+  }
+END_TEST
+
+/**
  * @brief Every aeroplane with its elevator half shot away, on its final, lands whole.
  */
 START_TEST(bot_lands_with_a_damaged_elevator)
@@ -5677,6 +5696,71 @@ START_TEST(bot_lands_with_a_damaged_elevator)
       p->touchdown = Vec3_Zero();
 
       ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
+    }
+  }
+END_TEST
+
+/**
+ * @brief A bot whose engine stops over flat ground glides down to land on it ahead, rather than flying on.
+ */
+START_TEST(bot_glides_down_with_a_dead_engine)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameAi ai;
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 300.f));
+    gi.Trace = Test_TraceGround;
+    clients[0].ai = &ai;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+    // at its climbing speed, faster than which it would hold its height a while to slow
+    clients[0].ps.pmState.velocity = MakeVec3(0.f, Pm_ClimbSpeed(Pm_Aircraft(Test_ArmedAircraft()), 300.f), 0.f);
+    gameAircraft[0].engine = 0.f;
+    p->flying = p->departed = true;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(p->forced);
+    ck_assert_int_eq(p->landing, G_AI_LANDING_FINAL);
+    ck_assert_float_gt(p->touchdown.y, 1000.f);
+    ck_assert_float_lt(fabsf(p->touchdown.z), 2.f);
+    ck_assert_float_lt(p->direction.z, 0.f);
+  }
+END_TEST
+
+/**
+ * @brief A bot whose engine is too weak to hold its aircraft up, with no field to glide to, puts down where it
+ * can; one whose engine holds it up flies on.
+ */
+START_TEST(bot_puts_down_too_weak_to_stay_up)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameAi ai;
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 10000;
+
+    for (int32_t i = 0; i < 2; i++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(0.f, 0.f, 200.f));
+      gi.Trace = Test_TraceGround;
+      clients[0].ai = &ai;
+      clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+      clients[0].ps.pmState.velocity = MakeVec3(0.f, Pm_ClimbSpeed(Pm_Aircraft(gotha), 200.f), 0.f);
+      gameAircraft[0].engine = i ? 1.f : .45f;
+      p->flying = p->departed = true;
+      p->forced = false;
+      p->landing = G_AI_LANDING_NONE;
+
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+      ck_assert_int_eq(p->forced, i == 0);
     }
   }
 END_TEST
@@ -7695,7 +7779,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
+  tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
+  tcase_add_test(tcase, bot_glides_down_with_a_dead_engine);
+  tcase_add_test(tcase, bot_puts_down_too_weak_to_stay_up);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);

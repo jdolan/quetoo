@@ -563,6 +563,14 @@ typedef struct {
   int32_t restMillis;
 
   /**
+   * @brief How a bot that can not stay up puts down: the length of ground it rolls on, and the most that
+   * ground may rise and fall for it to choose it; the wind, in metres per second, from which it lands into it;
+   * the height above the ground from which it flares; and how fast, in metres per second, it means to sink as
+   * it touches down, and after how many seconds more for each it is above, as it flares.
+   */
+  float forcedRun, forcedRough, forcedWind, forcedFlare, touchdownSink, flareSeconds;
+
+  /**
    * @brief How many seconds of flight at full power a bot keeps in its tank beyond its way home, turning for
    * it once it has no more; and how long it sits on the ground, unable to fly, before it gives its aircraft up.
    */
@@ -751,6 +759,12 @@ static const GameAiDoctrine doctrine = {
   .flareHeight = 8.f,
   .touchdownShare = .7f,
   .restMillis = 2000,
+  .forcedRun = 150.f,
+  .forcedRough = 8.f,
+  .forcedWind = 2.f,
+  .forcedFlare = 15.f,
+  .touchdownSink = .8f,
+  .flareSeconds = 2.5f,
   .fuelReserve = 600.f,
   .strandedMillis = 30000,
   .woundedHealth = .5f,
@@ -3726,15 +3740,30 @@ bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground) {
 static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 
 /**
- * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged or low on fuel: it gives up
- * its patrol, its hunt, its escort, its raid or its spotting. It turns for its team's field, to land there, or,
- * with none, for where its flight began. This is decided apart from the flying there, which keeping clear of the
- * ground and of the map's edge comes before: a crippled aircraft that cannot climb clear of either would
- * otherwise never turn for home, and go on taking targets.
+ * @return The rate, in metres per second, at which the bot's aircraft sinks near the ground, `height` beneath it,
+ * at full throttle and the best that its engine has left, or 0 if that holds it up.
  */
-static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p) {
+static float G_Ai_SinkRate(const GameClient *cl, const PMoveAircraft *a, float height) {
 
-  if (p->landing || (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p))) {
+  if (a->airship) {
+    return 0.f;
+  }
+
+  const float altitude = cl->entity->s.origin.z - height;
+  return Maxf(0.f, -Pm_ClimbRate(a, altitude, Pm_ClimbSpeed(a, altitude), 1.f, gameAircraft[cl->ps.client].engine));
+}
+
+/**
+ * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged, low on fuel or too weak to
+ * hold itself up: it gives up its patrol, its hunt, its escort, its raid or its spotting. It turns for its team's
+ * field, to land there, or, with none, for where its flight began. This is decided apart from the flying there,
+ * which keeping clear of the ground and of the map's edge comes before: a crippled aircraft that cannot climb
+ * clear of either would otherwise never turn for home, and go on taking targets.
+ */
+static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
+
+  if (p->landing || (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p) &&
+                     !G_Ai_SinkRate(cl, a, height))) {
     return;
   }
 
@@ -3896,6 +3925,34 @@ static void G_Ai_FinishFlight(GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @return True if the bot's engine has stopped for good: it is dead, or its tank is dry.
+ */
+static bool G_Ai_IsGliding(const GameClient *cl) {
+  return cl->inventory[AMMO_FUEL] < 1 || gameAircraft[cl->ps.client].engine <= 0.f;
+}
+
+/**
+ * @return True if the bot has to put down short of its field: its engine has stopped for good, or is too weak to
+ * hold it up, and it is not twice as high as it takes to glide there.
+ */
+static bool G_Ai_IsComingDown(const GameClient *cl, const GameAiPilot *p, const PMoveAircraft *a, float height) {
+
+  if (G_Ai_IsGliding(cl)) {
+    return true;
+  }
+
+  const float sink = G_Ai_SinkRate(cl, a, height);
+  if (!sink) {
+    return false;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+  return p->landing != G_AI_LANDING_JOIN ||
+    2.f * sink * Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->touchdown)) >
+      (origin.z - p->touchdown.z) * Pm_ClimbSpeed(a, origin.z);
+}
+
+/**
  * @brief A bot that is down with no fuel, or with its engine dead, would sit where it stopped for good, and keep
  * its place in its team: once it has sat a while with no enemy near to finish it, it finishes its flight, as a
  * human pilot may, and takes its next aircraft. No one is credited, and no death is counted.
@@ -3905,7 +3962,7 @@ static bool G_Ai_Abandon(GameClient *cl, GameAiPilot *p) {
 
   bool stranded = (cl->ps.pmState.flags & PMF_ON_GROUND) &&
     Vec3_Length(cl->ps.pmState.velocity) < doctrine.groundRest &&
-    (cl->inventory[AMMO_FUEL] < 1 || gameAircraft[cl->ps.client].engine <= 0.f);
+    G_Ai_IsGliding(cl);
 
   if (stranded) {
     G_ForEachClient(other, {
@@ -3932,6 +3989,105 @@ static bool G_Ai_Abandon(GameClient *cl, GameAiPilot *p) {
   G_Ai_Profile_Event(cl->ps.client, "ABANDON", "fuel=%d", cl->inventory[AMMO_FUEL]);
   G_Ai_FinishFlight(cl, p);
   return true;
+}
+
+/**
+ * @return How far, in metres, the ground rises and falls along the run from `start` toward `heading`, and in
+ * `ground` its height at the start of it; or FLT_MAX where there is none beneath it, or there is water.
+ */
+static float G_Ai_Roughness(const GameClient *cl, const Vec3 start, const Vec3 heading, float *ground) {
+
+  float low = FLT_MAX, high = -FLT_MAX;
+  for (float along = 0.f; along <= doctrine.forcedRun; along += 25.f) {
+    const Vec3 above = Vec3_Fmaf(start, along, heading);
+    const CollisionTrace tr = gi.Trace(above, Vec3_Fmaf(above, -doctrine.sounding, Vec3_Up()), Box3_Zero(), cl->entity,
+                                       G_AI_GROUND);
+    if (tr.fraction == 1.f || tr.startSolid || (tr.contents & CONTENTS_MASK_LIQUID)) {
+      return FLT_MAX;
+    }
+
+    const float height = above.z - tr.fraction * doctrine.sounding;
+    if (along == 0.f) {
+      *ground = height;
+    }
+    low = Minf(low, height);
+    high = Maxf(high, height);
+  }
+
+  return high - low;
+}
+
+/**
+ * @brief Chooses where a bot that can not stay up puts its aircraft down, as a pilot chooses: on flat ground that
+ * its glide, with its throttle closed, reaches, into the wind if that lies ahead of its wings, and otherwise the
+ * way it flies, or a turn to either side; and on the flattest that there is, if none is flat. It glides down to it
+ * as to a field.
+ */
+static void G_Ai_ForceLand(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
+
+  static const float turns[] = { 0.f, 30.f, -30.f, 60.f, -60.f };
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 wind = G_WindAt(origin);
+
+  const Vec3 forward = G_Ai_Forward(cl);
+  const Vec3 nose = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+
+  Vec3 ways[lengthof(turns) + 1];
+  int32_t numWays = 0;
+
+  const Vec3 upwind = MakeVec3(-wind.x, -wind.y, 0.f);
+  if (Vec3_Length(upwind) > doctrine.forcedWind && Vec3_Dot(Vec3_Normalize(upwind), nose) > 0.f) {
+    ways[numWays++] = Vec3_Normalize(upwind);
+  }
+  for (size_t i = 0; i < lengthof(turns); i++) {
+    const float sine = sinf(Radians(turns[i])), cosine = cosf(Radians(turns[i]));
+    ways[numWays++] = MakeVec3(cosine * nose.x - sine * nose.y, sine * nose.x + cosine * nose.y, 0.f);
+  }
+
+  // how fast it glides, and sinks as it does
+  const float speed = Pm_ClimbSpeed(a, origin.z);
+  const float sink = Maxf(-Pm_ClimbRate(a, origin.z - height, speed, 0.f, gameAircraft[cl->ps.client].engine), 1.f);
+
+  float roughest = FLT_MAX;
+  p->approach = nose;
+  p->touchdown = Vec3_Fmaf(origin, -height, Vec3_Up());
+
+  for (int32_t i = 0; i < numWays && roughest > doctrine.forcedRough; i++) {
+    for (float share = 1.f; share >= .5f && roughest > doctrine.forcedRough; share -= .25f) {
+      const float over = Maxf(speed + Vec3_Dot(wind, ways[i]), .5f * speed);
+      Vec3 point = Vec3_Fmaf(origin, height * over / sink * share, ways[i]);
+
+      float ground = 0.f;
+      const float rough = G_Ai_Roughness(cl, point, ways[i], &ground);
+      if (rough >= roughest) {
+        continue;
+      }
+
+      // and the way down to it is clear of hills
+      point.z = ground + doctrine.flareHeight;
+      if (gi.Trace(origin, point, Box3_Zero(), cl->entity, G_AI_GROUND).fraction < 1.f) {
+        continue;
+      }
+
+      roughest = rough;
+      p->approach = ways[i];
+      p->touchdown = MakeVec3(point.x, point.y, ground);
+    }
+  }
+
+  p->departed = true;
+  p->forced = true;
+  p->landing = G_AI_LANDING_FINAL;
+  p->leader = NULL;
+  p->formation = (PMoveFormation) { 0 };
+  p->defend = 0;
+  p->escort = 0;
+  p->bomb = false;
+
+  G_Ai_Profile_Event(cl->ps.client, "GLIDE", "height=%d rough=%d pos=%d,%d aim=%d,%d,%d", (int32_t) height,
+                     roughest < FLT_MAX ? (int32_t) roughest : -1, (int32_t) origin.x, (int32_t) origin.y,
+                     (int32_t) p->touchdown.x, (int32_t) p->touchdown.y, (int32_t) p->touchdown.z);
 }
 
 /**
@@ -3992,7 +4148,7 @@ static bool G_Ai_Land(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, fl
   }
 
   // past its aim point and still high, or far off its line, it goes around, to join again
-  if ((along > 0.f && height > 2.f * doctrine.flareHeight) || (fabsf(across) > 600.f && along > -400.f)) {
+  if (!p->forced && ((along > 0.f && height > 2.f * doctrine.flareHeight) || (fabsf(across) > 600.f && along > -400.f))) {
     G_Ai_Profile_Event(cl->ps.client, "LAND", "event=around across=%d along=%d height=%d", (int32_t) across, (int32_t) along, (int32_t) height);
     p->landing = G_AI_LANDING_JOIN;
     return false;
@@ -4016,8 +4172,16 @@ static bool G_Ai_Land(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, fl
   }
 
   const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
-  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
+  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, G_Ai_IsGliding(cl) ? 0.f : 1.f, gameAircraft[cl->ps.client].power);
   p->direction = G_Ai_Climb(cl, p, course, origin.z + path / .002f, climbSpeed, rate);
+
+  // forced down, it has no power to hold off the ground with, and flares as a glider does: it raises its
+  // nose to sink ever more slowly as it nears the ground. Held to its approach's path, and then to a shallow
+  // one, its nose came down as it flared, and it struck the ground
+  if (p->forced && height < doctrine.forcedFlare) {
+    const float angle = Pm_FlareAngle(a, &cl->ps.pmState, wind, doctrine.touchdownSink + height / doctrine.flareSeconds);
+    p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up()));
+  }
 
   const float approach = 1.35f * a->stallSpeed;
   const float airspeed = Vec3_Length(Vec3_Subtract(velocity, wind));
@@ -4275,7 +4439,14 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // wounded, damaged or low on fuel, it turns for home, however low or near the map's edge it is
-  G_Ai_TurnHome(cl, p);
+  G_Ai_TurnHome(cl, p, a, height);
+
+  // its engine stopped in the air, or too weak to take it home, it puts down where it can, but for an airship,
+  // which floats
+  if (!a->airship && p->landing < G_AI_LANDING_FINAL && !(cl->ps.pmState.flags & PMF_ON_GROUND) &&
+      G_Ai_IsComingDown(cl, p, a, height)) {
+    G_Ai_ForceLand(cl, p, a, height);
+  }
 
   // flying home to its field, it lands, on its final and after, before all else but its take-off
   if (G_Ai_Land(cl, p, a, height)) {
