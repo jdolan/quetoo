@@ -2788,6 +2788,7 @@ static GameAiPilot *Test_CloudBot(int32_t n, GameTeam *team, int32_t aircraft, c
   cl->ps.pmState.flags = 0;
   cl->entity->s.origin = origin;
   cl->entity->health = cl->entity->maxHealth = 100;
+  cl->inventory[AMMO_FUEL] = INT16_MAX;
 
   GameAircraftState *s = &gameAircraft[n];
   s->index = aircraft;
@@ -5364,6 +5365,14 @@ START_TEST(bot_holds_the_gun_that_it_strikes)
 
     ck_assert_int_eq(p->strike, 2);
     ck_assert_ptr_eq(p->target, &other);
+
+    // on its way home, it strikes none
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+    ck_assert_ptr_null(p->target);
   }
 END_TEST
 
@@ -5458,6 +5467,109 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
     ck_assert_ptr_null(p->target);
+  }
+END_TEST
+
+/**
+ * @brief A bot turns for home while it has the fuel to get there.
+ */
+START_TEST(bot_goes_home_low_on_fuel)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 1000.f));
+    p->flying = p->departed = true;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    // with most of an hour in its tank, it goes on
+    const PMoveAircraft *a = Pm_Aircraft(gameAircraft[0].index);
+    const float burn = 10.f * a->powerplant->fuelBurn * a->power / 3600.f;
+    clients[0].inventory[AMMO_FUEL] = (int32_t) (burn * 3000.f);
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_eq(p->landing, G_AI_LANDING_NONE);
+
+    // with little more than it needs to get home, it turns for it
+    clients[0].inventory[AMMO_FUEL] = (int32_t) (burn * 200.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+  }
+END_TEST
+
+/**
+ * @brief A bot on its way home comes down below the deck as it nears its field, so as to turn onto its final,
+ * rather than circle there too high to land.
+ */
+START_TEST(bot_comes_down_as_it_nears_home)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // its final starts 1.8 km west of where it touches down, and it is a kilometre north of there, at the deck
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(-1800.f, 1000.f, 600.f));
+    p->flying = p->departed = true;
+    p->landing = G_AI_LANDING_JOIN;
+    p->touchdown = Vec3_Zero();
+    p->approach = MakeVec3(1.f, 0.f, 0.f);
+    gi.Trace = Test_TraceGround;
+    clients[0].ps.pmState.origin = clients[0].entity->s.origin;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 270.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(0.f, -40.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.z, -.02f);
+  }
+END_TEST
+
+/**
+ * @brief A bot down with no fuel gives up its aircraft, as a pilot may, once it has sat a while with no enemy
+ * near: no one is credited, and it counts no death.
+ */
+START_TEST(bot_gives_up_a_stranded_aircraft)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+    gi.LinkEntity = Test_LinkEntity;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(300.f, 0.f, 200.f));
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1.f));
+    p->flying = p->departed = true;
+    clients[0].ps.pmState.flags = PMF_ON_GROUND;
+    clients[0].inventory[AMMO_FUEL] = 0;
+    clients[0].persistent.deaths = 0;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    // with an enemy near, it sits, however long
+    for (gameLevel.time = 10000; gameLevel.time <= 60000; gameLevel.time += 5000) {
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+      ck_assert(!G_IsBetweenFlights(&clients[0]));
+    }
+
+    // with none, after a while, it gives it up
+    clients[1].entity->s.origin = MakeVec3(5000.f, 0.f, 200.f);
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert(!G_IsBetweenFlights(&clients[0]));
+
+    gameLevel.time += 31000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert(G_IsBetweenFlights(&clients[0]));
+    ck_assert_int_eq(clients[0].persistent.deaths, 0);
   }
 END_TEST
 
@@ -7400,6 +7512,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
   tcase_add_test(tcase, bot_strafes_an_aircraft_on_the_ground);
+  tcase_add_test(tcase, bot_goes_home_low_on_fuel);
+  tcase_add_test(tcase, bot_gives_up_a_stranded_aircraft);
+  tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);

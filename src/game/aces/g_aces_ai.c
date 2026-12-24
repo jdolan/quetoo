@@ -563,6 +563,13 @@ typedef struct {
   int32_t restMillis;
 
   /**
+   * @brief How many seconds of flight at full power a bot keeps in its tank beyond its way home, turning for
+   * it once it has no more; and how long it sits on the ground, unable to fly, before it gives its aircraft up.
+   */
+  float fuelReserve;
+  int32_t strandedMillis;
+
+  /**
    * @brief How wounded its pilot, or how damaged its aircraft, is when a bot gives up its work and goes home: the pilot's health, as a share
    * of the most, and its engine's and its airframe's and each control surface's condition.
    */
@@ -744,6 +751,8 @@ static const GameAiDoctrine doctrine = {
   .flareHeight = 8.f,
   .touchdownShare = .7f,
   .restMillis = 2000,
+  .fuelReserve = 600.f,
+  .strandedMillis = 30000,
   .woundedHealth = .5f,
   .damagedCondition = .5f,
   .collisionRange = 900.f,
@@ -1664,12 +1673,12 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
  * other gun, which fires back: an anti-aircraft gun from 400 m to 4 km, all of a run in, and a machine gun
  * from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it takes to destroy it.
  * Nor does it strafe a field gun within a machine gun nest's reach, as its pass would be within it
- * whichever way it came.
+ * whichever way it came. On its way home it strikes none, with bombs aboard or not.
  */
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team) || gamePilots[cl->ps.client].landing) {
     return NULL;
   }
 
@@ -3423,6 +3432,21 @@ static bool G_Ai_AircraftIsDamaged(const GameClient *cl) {
 }
 
 /**
+ * @return True if the bot's fuel will see it back to where its flight began, and little longer: what its tank
+ * holds, at full power, as against its way there at a cruising speed, with some minutes to land.
+ */
+static bool G_Ai_IsLowOnFuel(const GameClient *cl, const GameAiPilot *p) {
+
+  const PMoveAircraft *a = G_Ai_Aircraft(cl);
+
+  // what it burns, in the tank's decilitres a second
+  const float burn = 10.f * a->powerplant->fuelBurn * a->power / 3600.f;
+  const float way = Vec2_Distance(Vec3_XY(cl->entity->s.origin), Vec3_XY(p->origin)) / (.6f * a->maxSpeed);
+
+  return cl->inventory[AMMO_FUEL] < burn * (way + doctrine.fuelReserve);
+}
+
+/**
  * @return The enemy fighter that threatens the bot, which an observer evades, or NULL: the nearest enemy
  * aircraft with guns of its own that it sees, within the evade range.
  */
@@ -3702,7 +3726,7 @@ bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground) {
 static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 
 /**
- * @brief Flies a bot home whose pilot is wounded, or whose aircraft is damaged: it gives up its patrol, its hunt,
+ * @brief Flies a bot home whose pilot is wounded, or whose aircraft is damaged or low on fuel: it gives up its patrol, its hunt,
  * its escort, its raid or its spotting, and does not seek a fight on the way. It turns for its team's field, to
  * land there, or, with none, for where its flight began, and circles over it. It may still defend itself: an enemy
  * that its nose happens to bear on within range, it fires on as it passes. A burning aircraft is not its concern:
@@ -3712,7 +3736,7 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground, float cruise) {
 
   if (!p->landing) {
-    if (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl)) {
+    if (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p)) {
       return false;
     }
 
@@ -3724,7 +3748,8 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
     p->escort = 0;
     p->bomb = false;
     G_Ai_EndStrike(cl, p);
-    G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d", (int32_t) cl->entity->health);
+    G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
+                       cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
   }
 
   const Vec3 origin = cl->entity->s.origin;
@@ -3738,10 +3763,13 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   if (p->landing == G_AI_LANDING_JOIN) {
     home = Vec3_Fmaf(p->touchdown, -doctrine.finalRange, p->approach);
 
-    // it comes down toward its approach from afar, by a shallow slope, and so is not high when it gets there
+    // it comes down toward its approach from afar, by a shallow slope, and so is not high when it gets there,
+    // and comes down below the deck as it nears it: held at the deck, it circled there, too high to turn onto
+    // its final
     const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(home));
     const float slope = p->touchdown.z + doctrine.finalRange * doctrine.glide + 60.f + .06f * Maxf(distance - 500.f, 0.f);
-    altitude = Minf(cruise, Maxf(slope, ground + doctrine.deck));
+    const float floor = ground + Clampf(.1f * distance, 1.5f * doctrine.clearance, doctrine.deck);
+    altitude = Minf(cruise, Maxf(slope, floor));
   }
 
   Vec3 course = MakeVec3(home.x - origin.x, home.y - origin.y, 0.f);
@@ -3854,6 +3882,45 @@ static void G_Ai_FinishFlight(GameClient *cl, GameAiPilot *p) {
 
   *p = (GameAiPilot) { 0 };
   p->direction = G_Ai_Forward(cl);
+}
+
+/**
+ * @brief A bot that is down with no fuel, or with its engine dead, would sit where it stopped for good, and keep
+ * its place in its team: once it has sat a while with no enemy near to finish it, it finishes its flight, as a
+ * human pilot may, and takes its next aircraft. No one is credited, and no death is counted.
+ * @return True if the bot gave up its aircraft.
+ */
+static bool G_Ai_Abandon(GameClient *cl, GameAiPilot *p) {
+
+  bool stranded = (cl->ps.pmState.flags & PMF_ON_GROUND) &&
+    Vec3_Length(cl->ps.pmState.velocity) < doctrine.groundRest &&
+    (cl->inventory[AMMO_FUEL] < 1 || gameAircraft[cl->ps.client].engine <= 0.f);
+
+  if (stranded) {
+    G_ForEachClient(other, {
+      if (other != cl && !G_OnSameTeam(cl, other) && G_IsFlying(other) &&
+          Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) < doctrine.selfDefence) {
+        stranded = false;
+      }
+    });
+  }
+
+  if (!stranded) {
+    p->strandedSince = 0;
+    return false;
+  }
+
+  if (!p->strandedSince) {
+    p->strandedSince = gameLevel.time;
+  }
+
+  if (gameLevel.time - p->strandedSince < (uint32_t) doctrine.strandedMillis) {
+    return false;
+  }
+
+  G_Ai_Profile_Event(cl->ps.client, "ABANDON", "fuel=%d", cl->inventory[AMMO_FUEL]);
+  G_Ai_FinishFlight(cl, p);
+  return true;
 }
 
 /**
@@ -4137,6 +4204,10 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const float bestClimb = asinf(Clampf(a->climbRate / a->climbSpeed, 0.f, 1.f));
 
   p->fire = false;
+
+  if (G_Ai_Abandon(cl, p)) {
+    return;
+  }
 
   // on the ground, it flies off alone: it joins a flight in the air
   if (cl->ps.pmState.flags & PMF_ON_GROUND) {
