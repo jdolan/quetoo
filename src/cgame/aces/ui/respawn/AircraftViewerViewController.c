@@ -33,19 +33,6 @@
 static char liveries[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 
 /**
- * @return The time of day that `g_time` names, in hours, or noon if it names none.
- */
-static double timeOfDay(void) {
-
-  int32_t hours, minutes;
-  if (sscanf(cgi.GetCvar("g_time")->string, "%d:%d", &hours, &minutes) == 2) {
-    return Clampf(hours + minutes / 60.f, 0.f, 24.f);
-  }
-
-  return 12.0;
-}
-
-/**
  * @brief Offers the liveries of the aircraft, by their names, and selects the one named, or else its
  * default, which is the first.
  */
@@ -101,13 +88,10 @@ static void didSelectLivery(Select *select, Option *option) {
 }
 
 /**
- * @brief SliderDelegate for the time of day, which sets the server's, and so turns the world's sun.
+ * @brief SliderDelegate for the time of day, which turns the sun in the pilot's own view.
  */
 static void didSetTime(Slider *slider, double value) {
-
-  const int32_t minutes = (int32_t) lround(value * 60.0) % (24 * 60);
-
-  cgi.SetCvarString("g_time", va("%02d:%02d", minutes / 60, minutes % 60));
+  Cg_HoldTimeOfDay((float) value);
 }
 
 /**
@@ -177,7 +161,7 @@ static void loadView(ViewController *self) {
   this->time->values = hours;
   this->time->labels = labels;
 
-  $(this->time, setValue, timeOfDay());
+  $(this->time, setValue, Cg_TimeOfDay());
   $(this->time, formatLabel);
 
   this->time->delegate.didSetValue = didSetTime;
@@ -194,6 +178,16 @@ static void loadView(ViewController *self) {
 
   self->view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/respawn/AircraftViewerViewController.css");
   assert(self->view->stylesheet);
+}
+
+/**
+ * @see ViewController::viewWillDisappear(ViewController *)
+ */
+static void viewWillDisappear(ViewController *self) {
+
+  super(ViewController, self, viewWillDisappear);
+
+  Cg_ReleaseTimeOfDay();
 }
 
 #pragma mark - AircraftViewerViewController
@@ -222,10 +216,10 @@ static void setAircraft(AircraftViewerViewController *self, const char *aircraft
 /**
  * @fn void AircraftViewerViewController::update(AircraftViewerViewController *self)
  * @memberof AircraftViewerViewController
- * @details Setting the slider's value does not call its delegate, so it does not set the time back.
+ * @details Setting the slider's value does not call its delegate, so it does not hold the time that passes.
  */
 static void update(AircraftViewerViewController *self) {
-  $(self->time, setValue, timeOfDay());
+  $(self->time, setValue, Cg_TimeOfDay());
 }
 
 #pragma mark - Class lifecycle
@@ -236,6 +230,7 @@ static void update(AircraftViewerViewController *self) {
 static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
+  ((ViewControllerInterface *) clazz->interface)->viewWillDisappear = viewWillDisappear;
 
   ((AircraftViewerViewControllerInterface *) clazz->interface)->setAircraft = setAircraft;
   ((AircraftViewerViewControllerInterface *) clazz->interface)->update = update;

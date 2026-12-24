@@ -35,7 +35,7 @@ typedef struct AircraftViewerViewControllerInterface AircraftViewerViewControlle
 /**
  * @brief The AircraftViewerViewController type.
  * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery
- * and the time of day, which is the server's `g_time`, and so the world's. A drag turns the aircraft
+ * and the time of day, in the pilot's own view and while the viewer shows. A drag turns the aircraft
  * and pitches the camera about it, and the mouse wheel brings the camera in and out.
  * @extends ViewController
  */

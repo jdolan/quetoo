@@ -269,6 +269,12 @@ static struct {
   bool timed;
 
   /**
+   * @brief The time of day that a menu holds the client's own view at, and whether one does.
+   */
+  WeatherSun heldTime;
+  bool held;
+
+  /**
    * @brief True if the level has a `light_sun`, which the time of day turns. A level without one is
    * lit as its map has it, and has no sun drawn in its sky.
    */
@@ -452,6 +458,40 @@ void Cg_ParseSun(void) {
 }
 
 /**
+ * @return The time of day that the view is lit by: the one it is held at, or else the level's.
+ */
+static const WeatherSun *Cg_ViewTime(void) {
+  return module.held ? &module.heldTime : &module.time;
+}
+
+/**
+ * @see cg_weather.h
+ */
+float Cg_TimeOfDay(void) {
+  return Weather_TimeOfDay(Cg_ViewTime(), cgi.client->time);
+}
+
+/**
+ * @see cg_weather.h
+ */
+void Cg_HoldTimeOfDay(float hours) {
+
+  module.heldTime = module.time;
+  module.heldTime.time = hours;
+  module.heldTime.rate = 0.f;
+  module.heldTime.moon = Weather_MoonAge(&module.time, cgi.client->time);
+
+  module.held = true;
+}
+
+/**
+ * @see cg_weather.h
+ */
+void Cg_ReleaseTimeOfDay(void) {
+  module.held = false;
+}
+
+/**
  * @see cg_weather.h
  */
 const CGameSun *Cg_Sun(void) {
@@ -626,9 +666,9 @@ static void Cg_UpdateMoon(void) {
 
   CGameMoon *moon = &module.moon;
 
-  moon->direction = Weather_MoonAt(&module.time, cgi.client->time);
+  moon->direction = Weather_MoonAt(Cg_ViewTime(), cgi.client->time);
   moon->elevation = Weather_SunElevation(moon->direction);
-  moon->age = Weather_MoonAge(&module.time, cgi.client->time);
+  moon->age = Weather_MoonAge(Cg_ViewTime(), cgi.client->time);
   moon->illumination = Weather_MoonIllumination(moon->age);
   moon->shines = moon->elevation > -1.5f;
 
@@ -671,7 +711,7 @@ static void Cg_UpdateSun(void) {
     return;
   }
 
-  sun->direction = Weather_SunAt(&module.time, cgi.client->time);
+  sun->direction = Weather_SunAt(Cg_ViewTime(), cgi.client->time);
   sun->elevation = Weather_SunElevation(sun->direction);
 
   sun->transmission = Cg_Transmission(sun->elevation);
