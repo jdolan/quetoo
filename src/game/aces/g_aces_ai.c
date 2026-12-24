@@ -452,9 +452,9 @@ typedef struct {
   GameAiAttack balloonAttack, gunAttack;
 
   /**
-   * @brief How a bot attacks an airship: it comes in from so far out on its beam, ahead of the section it aims at by so
-   * much of that, and so far below it, where none of its gunners bear; it breaks away within so many metres of its hull,
-   * and flies out so far to come in again.
+   * @brief How a bot attacks an airship: it comes in from so far out to one side of it, as far ahead of the section it
+   * aims at as this many times that, and so far below it, where none of its gunners bear; it breaks away within so many
+   * metres of its hull, and flies out so far to come in again.
    */
   float airshipRunIn, airshipLead, airshipUnder, airshipClear, airshipOut;
 
@@ -945,6 +945,21 @@ static Vec3 G_Ai_Forward(const GameClient *cl) {
   Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
 
   return forward;
+}
+
+/**
+ * @return How far an airship's hull reaches from its axis: its gas's, as its bounds take in the cars beneath it and
+ * beside it, where a bot would fire at empty air.
+ */
+static float G_Ai_HullRadius(const PMoveAircraft *a) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      return a->hitBoxes[i].maxs.y;
+    }
+  }
+
+  return a->bounds.maxs.y;
 }
 
 /**
@@ -2480,7 +2495,7 @@ static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, V
 
     // an airship is a long hull, rather than a point: it is how near the bot comes to any of it, over the seconds ahead
     if (G_Ai_IsAirship(other)) {
-      const float radius = G_Ai_Aircraft(other)->bounds.maxs.y;
+      const float radius = G_Ai_HullRadius(G_Ai_Aircraft(other));
       const float keep = radius + (p->target == other->entity ? doctrine.airshipClear :
                                    2.f * span + G_Ai_Skilled(&doctrine.collisionLag, s) * sqrtf(vv));
 
@@ -2582,7 +2597,7 @@ static bool G_Ai_FriendInLine(const GameClient *cl, const Vec3 aim, float range)
     // where the rounds that miss go on to
     if (G_Ai_IsAirship(other)) {
       const PMoveAircraft *a = G_Ai_Aircraft(other);
-      const float radius = a->bounds.maxs.y;
+      const float radius = G_Ai_HullRadius(a);
       for (float x = a->bounds.mins.x; x < a->bounds.maxs.x + radius; x += radius) {
         const Vec3 at = Vec3_Fmaf(other->entity->s.origin, Minf(x, a->bounds.maxs.x), G_Ai_Forward(other));
         const Vec3 off = Vec3_Subtract(at, cl->entity->s.origin);
@@ -3150,7 +3165,7 @@ static void G_Ai_AttackAirship(GameClient *cl, GameAiPilot *p, const PMoveAircra
   const Vec3 axis = G_Ai_Forward(ship);
 
   const PMoveAircraft *hull = G_Ai_Aircraft(ship);
-  const float radius = hull->bounds.maxs.y;
+  const float radius = G_Ai_HullRadius(hull);
 
   // the underside of the section it aims at, the hull's sections counted from its nose
   const float length = hull->bounds.maxs.x - hull->bounds.mins.x;

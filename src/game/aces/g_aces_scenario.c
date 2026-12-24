@@ -63,9 +63,9 @@ GameScenario gameScenario;
 
 /**
  * @brief How long, in milliseconds, an airship that is brought down takes to fall, which its flight's sortie waits out,
- * so that its pilot stays until his wreck is down.
+ * so that its pilot stays until his wreck is down: from 4,500 m, at the 30 m/s that its hull falls at.
  */
-#define G_FLIGHT_FALL_MILLIS 60000
+#define G_FLIGHT_FALL_MILLIS 150000
 
 /**
  * @return The value of a numeric key of an entity, or the fallback if it is unset.

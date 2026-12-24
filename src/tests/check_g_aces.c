@@ -6150,10 +6150,10 @@ START_TEST(airship_shot_down_is_not_replaced)
     ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
     ck_assert(!gameAircraft[0].respawn);
 
-    gameLevel.time += 60000;
+    gameLevel.time += 150000;
     G_RunFlights();
     ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
-    ck_assert_int_eq(flight->launchTime, 65000 + 300000);
+    ck_assert_int_eq(flight->launchTime, 155000 + 300000);
   }
 END_TEST
 

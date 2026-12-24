@@ -605,7 +605,8 @@ just above that, and it climbs as its bombs and fuel go. Over a `BOMB` waypoint 
 would fall within the waypoint's `radius`; the first bomb to fall there, on each waypoint and each sortie, scores the
 waypoint's `points` for its team. The pilot who sets it alight scores 10 objective points as its back breaks, unless
 it is their own team's. It has no pilot to wound. Once brought down it is not made good: no one respawns into it, and
-its flight ends its sortie a minute later, and takes off again `respawn` seconds after that, or never with -1.
+its flight ends its sortie once it has had time to fall, and takes off again `respawn` seconds after that, or never
+with -1.
 
 Its gunners fight back. Bots of the other team hunt it before any fighter, in passes from its beam, a little ahead
 and below, where none of its gunners bear, each on the hottest section of its hull that does not yet burn; and at
