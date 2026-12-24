@@ -791,6 +791,11 @@ typedef struct {
   bool down[G_MAX_FLIGHT_CREWS];
 
   /**
+   * @brief Whether a crew shot down does not fly again this sortie, as a named ace does not.
+   */
+  bool singleLife;
+
+  /**
    * @brief Whether each seat lost its human pilot in the air, and needs a bot in its place.
    */
   bool refill[G_MAX_FLIGHT_CREWS];
@@ -809,7 +814,7 @@ typedef struct {
   uint32_t holdUntil;
 
   /**
-   * @brief When a sortie of airships, brought down, ends, once they have had time to fall; or 0.
+   * @brief When the crew last brought down, of airships or of a flight of a single life, has had time to fall; or 0.
    */
   uint32_t lostUntil;
 

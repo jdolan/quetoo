@@ -5139,8 +5139,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     G_Ai_EndStrike(cl, p);
     *p = (GameAiPilot) { 0 };
 
-    // an airship brought down is lost, and asks for no other
-    if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship) {
+    // an airship brought down is lost, and asks for no other, as a crew of a flight of a single life does not
+    const GameInfoFlight *flight = G_Flight(cl);
+    if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship &&
+        !(flight && flight->singleLife)) {
       cmd->buttons = BUTTON_ATTACK;
     }
     return;

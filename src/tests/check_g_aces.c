@@ -7270,6 +7270,43 @@ START_TEST(flight_respawns_a_crew_shot_down)
 END_TEST
 
 /**
+ * @brief A crew of a flight of a single life, shot down, does not fly again: its pilot is not set to respawn, and
+ * the sortie ends once the wreck has had time to fall.
+ */
+START_TEST(flight_of_a_single_life_does_not_respawn)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->singleLife = true;
+
+    GameClient *crew = Test_Client(0, NULL, NULL);
+    crew->entity->dead = false;
+    gameAircraft[crew->ps.client].respawn = false;
+
+    flight->crews[0] = crew;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    crew->entity->dead = true;
+    G_RunFlights();
+    ck_assert(flight->down[0]);
+    ck_assert(!gameAircraft[crew->ps.client].respawn);
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+
+    // the wreck has fallen: the sortie is over, and this one flies only once
+    gameLevel.time = flight->lostUntil;
+    G_RunFlights();
+    ck_assert(flight->home[0]);
+    ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+  }
+END_TEST
+
+/**
  * @brief An airship's flight scores its bombs: the points of each bombing waypoint that one of them falls within, the
  * once each sortie. An aeroplane's bombs score nothing this way.
  */
@@ -9291,6 +9328,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airborne_needs_an_aircraft);
   tcase_add_test(tcase, leaver_takes_their_credit);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
+  tcase_add_test(tcase, flight_of_a_single_life_does_not_respawn);
   tcase_add_test(tcase, airship_flight_scores_its_bombs_once);
   tcase_add_test(tcase, airship_shot_down_is_not_replaced);
   tcase_add_test(tcase, airship_brought_down_scores_its_arsonist);
