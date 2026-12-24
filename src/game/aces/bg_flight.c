@@ -1278,7 +1278,14 @@ void Pm_DecodeWake(PMoveWake *w, const PMoveWakeCode *code) {
 /**
  * @see bg_flight.h
  */
-PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, uint32_t now) {
+Vec3 Pm_WakeAxis(const Vec3 forward, bool ground) {
+  return ground ? Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f)) : forward;
+}
+
+/**
+ * @see bg_flight.h
+ */
+PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 forward, uint32_t now) {
 
   PMoveWake head = *last;
 
@@ -1286,7 +1293,7 @@ PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, ui
   head.end = hub;
   head.t0 = last->t1;
   head.t1 = (int32_t) (now - last->t1) > 0 ? now : last->t1;
-  head.axis = axis;
+  head.axis = Pm_WakeAxis(forward, last->axis.z == 0.f);
 
   return head;
 }

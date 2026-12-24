@@ -373,7 +373,7 @@ void G_RunWakes(void) {
 
       PMoveWake current = {
         .start = hub, .end = hub, .t0 = now, .t1 = now,
-        .axis = forward,
+        .axis = Pm_WakeAxis(forward, cl->ps.pmState.flags & PMF_ON_GROUND),
         .radius = a->propellers[p].radius,
         // as strong as the setting has them, before they are rounded for the wire, so that the clients' air is the server's
         .speed = g_wakes->value * Pm_SlipstreamSpeed(a, s->rpm, speed),
