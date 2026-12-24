@@ -170,11 +170,28 @@ RespawnViewController *Cg_Respawn(void) {
 }
 
 /**
- * @brief Opens the aircraft viewer over the menus: `aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]`.
+ * @brief Closes the aircraft viewer, if it is open, and so shows the menus that it stands over.
+ */
+static void Cg_CloseAircraftViewer(void) {
+
+  if (module.viewer && cgi.TopViewController() == (ViewController *) module.viewer) {
+    cgi.PopViewController();
+  }
+}
+
+/**
+ * @brief Opens the aircraft viewer over the menus: `viewAircraft [aircraft[/livery] [yaw [pitch [zoom]]]]`; or
+ * closes it: `viewAircraft exit`.
  * The aircraft is the pilot's own, as their `aircraft` setting names it, if none is named. A yaw
  * stands it at that yaw, as a drag does, and a pitch and a zoom place the camera.
  */
-static void Cg_AircraftViewer_f(void) {
+static void Cg_ViewAircraft_f(void) {
+
+  if (!Str_CaseCompare(cgi.Argv(1), "exit")) {
+    Cg_CloseAircraftViewer();
+    cgi.SetKeyDest(KEY_UI);
+    return;
+  }
 
   if (!module.viewer) {
     module.viewer = (AircraftViewerViewController *) $((ViewController *) alloc(AircraftViewerViewController), init);
@@ -213,12 +230,8 @@ static void Cg_AircraftViewer_f(void) {
  */
 static void Cg_UpdateAircraftViewer(void) {
 
-  if (!module.viewer || cgi.TopViewController() != (ViewController *) module.viewer) {
-    return;
-  }
-
   if (cgi.GetKeyDest() == KEY_GAME) {
-    cgi.PopViewController();
+    Cg_CloseAircraftViewer();
   }
 }
 
@@ -1144,7 +1157,7 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("wakes", Cg_Wakes_f, CMD_CGAME, "Reports the propeller wakes that are held, and the nearest to the view.");
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
-  cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft in a light of its own, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");
+  cgi.AddCmd("viewAircraft", Cg_ViewAircraft_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft in a light of its own, to turn and look about: viewAircraft [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named. viewAircraft exit closes it.");
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
