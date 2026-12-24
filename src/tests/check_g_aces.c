@@ -1775,7 +1775,7 @@ START_TEST(engine_stopped_for_good)
     PMoveControls controls = { .throttle = 1.f };
     controls.mixture = Pm_IdealMixture(a, 0.f);
 
-    G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+    G_RunEngine(cl, s, &controls, true, 1.f, G_Airspeed(cl), .01f);
     ck_assert(s->power > 0.f);
 
     G_StopEngine(cl, s);
@@ -1789,7 +1789,7 @@ START_TEST(engine_stopped_for_good)
     s->swapTime = gameLevel.time;
 
     for (int32_t i = 0; i < 1000; i++) {
-      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+      G_RunEngine(cl, s, &controls, true, 1.f, G_Airspeed(cl), .01f);
       ck_assert_float_eq(0.f, s->power);
       ck_assert_float_eq(0.f, s->engine);
     }
@@ -1827,26 +1827,26 @@ START_TEST(engine_starves_under_negative_g)
 
     // a light push, held, does nothing
     for (int32_t i = 0; i < 1000; i++) {
-      G_RunEngine(cl, s, &controls, true, -.25f, .01f);
+      G_RunEngine(cl, s, &controls, true, -.25f, G_Airspeed(cl), .01f);
     }
     ck_assert_float_eq(0.f, s->starved);
     ck_assert_float_eq(1.f, s->power);
 
     // nor does a second and a half inverted, a roll through it
     for (int32_t i = 0; i < 150; i++) {
-      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      G_RunEngine(cl, s, &controls, true, -1.f, G_Airspeed(cl), .01f);
     }
     ck_assert_float_eq(1.f, s->power);
 
     for (int32_t i = 0; i < 200; i++) {
-      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+      G_RunEngine(cl, s, &controls, true, 1.f, G_Airspeed(cl), .01f);
     }
     ck_assert_float_eq(0.f, s->starved);
 
     // held inverted, it falters, coughing, and stops within a few seconds
     float falters = 0.f, stops = 0.f;
     for (int32_t i = 1; i <= 800 && !stops; i++) {
-      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      G_RunEngine(cl, s, &controls, true, -1.f, G_Airspeed(cl), .01f);
       if (!falters && s->power < 1.f) {
         falters = i * .01f;
         G_WriteAircraftStats(cl);
@@ -1863,13 +1863,13 @@ START_TEST(engine_starves_under_negative_g)
 
     // it is not heard firing, and runs on nothing, until the g is positive again
     for (int32_t i = 0; i < 100; i++) {
-      G_RunEngine(cl, s, &controls, true, -1.f, .01f);
+      G_RunEngine(cl, s, &controls, true, -1.f, G_Airspeed(cl), .01f);
       ck_assert_float_eq(0.f, s->power);
     }
 
     float catches = 0.f, recovers = 0.f;
     for (int32_t i = 1; i <= 500 && !recovers; i++) {
-      G_RunEngine(cl, s, &controls, true, 1.f, .01f);
+      G_RunEngine(cl, s, &controls, true, 1.f, G_Airspeed(cl), .01f);
       if (!catches && s->power > 0.f) {
         catches = i * .01f;
       }
@@ -1917,7 +1917,7 @@ START_TEST(engine_starts_by_its_magnetos)
 
     for (int32_t i = 0; i < 100; i++) {
       G_TakeControls(s, &view);
-      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
+      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, G_Airspeed(cl), .01f);
       ck_assert_float_eq(0.f, s->controls.throttle);
       ck_assert(!s->ignition);
       ck_assert_float_eq(0.f, s->power);
@@ -1930,7 +1930,7 @@ START_TEST(engine_starts_by_its_magnetos)
 
     for (int32_t i = 0; i < 100; i++) {
       G_TakeControls(s, &cmd);
-      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
+      G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, G_Airspeed(cl), .01f);
       ck_assert_float_eq(1.f, s->controls.throttle);
       ck_assert_float_eq(0.f, s->power);
     }
@@ -1938,7 +1938,7 @@ START_TEST(engine_starts_by_its_magnetos)
     // and switches them on
     G_SetSwitches(cl, true, false);
     G_TakeControls(s, &cmd);
-    G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, .01f);
+    G_RunEngine(cl, s, &s->controls, s->ignition, 1.f, G_Airspeed(cl), .01f);
     ck_assert(s->ignition);
     ck_assert(s->power > 0.f);
   }
@@ -1974,7 +1974,7 @@ static float Test_EngineTemperature(int32_t index, float altitude) {
       .mixture = Pm_IdealMixture(a, altitude),
       .radiator = Clampf(.5f + 2.f * (s->temperature - middle) / range, 0.f, 1.f),
     };
-    G_RunEngine(cl, s, &controls, true, 1.f, .1f);
+    G_RunEngine(cl, s, &controls, true, 1.f, G_Airspeed(cl), .1f);
     s->engine = 1.f;
   }
 
@@ -2242,11 +2242,11 @@ START_TEST(aircraft_swap_in_flight)
     const PMoveControls controls = { .throttle = 1.f, .mixture = 0.f };
     ck_assert_float_eq(0.f, Pm_MixtureEfficiency(a, &controls, origin.z));
 
-    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, .01f);
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, G_Airspeed(cl), .01f);
     ck_assert_float_gt(gameAircraft[0].power, 0.f);
 
     gameLevel.time += 2000;
-    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, .01f);
+    G_RunEngine(cl, &gameAircraft[0], &controls, true, 1.f, G_Airspeed(cl), .01f);
     ck_assert_float_eq(0.f, gameAircraft[0].power);
   }
 END_TEST
@@ -6034,16 +6034,30 @@ START_TEST(flutter_comes_of_airspeed)
     // faster over the ground than its limit, downwind, but not through the air
     clients[0].entity->velocity = Vec3_Fmaf(wind, a->vne - 2.f, downwind);
     ck_assert_float_gt(Vec3_Length(clients[0].entity->velocity), a->vne);
-    G_RunAirframe(&clients[0], s, 1.f);
+    G_RunAirframe(s, G_Airspeed(&clients[0]), 1.f);
     ck_assert_float_eq(s->elevator, 1.f);
     ck_assert_float_eq(s->ailerons, 1.f);
     ck_assert_float_eq(s->rudder, 1.f);
 
     clients[0].entity->velocity = Vec3_Fmaf(wind, a->vne + 5.f, downwind);
-    G_RunAirframe(&clients[0], s, 1.f);
+    G_RunAirframe(s, G_Airspeed(&clients[0]), 1.f);
     ck_assert_float_lt(s->elevator, 1.f);
     ck_assert_float_lt(s->ailerons, 1.f);
     ck_assert_float_lt(s->rudder, 1.f);
+
+    // nor does the tail wind blow a fire out, but the dive does, given long enough
+    s->fire = true;
+    clients[0].entity->velocity = Vec3_Fmaf(wind, .8f * a->vne, downwind);
+    ck_assert_float_gt(Vec3_Length(clients[0].entity->velocity), .85f * a->vne);
+    G_RunFire(&clients[0], s, G_Airspeed(&clients[0]), 2.f);
+    ck_assert(s->fire);
+
+    clients[0].entity->velocity = Vec3_Fmaf(wind, .9f * a->vne, downwind);
+    G_RunFire(&clients[0], s, G_Airspeed(&clients[0]), 2.f);
+    ck_assert(!s->fire);
+    ck_assert(!clients[0].entity->dead);
+    s->engine = 1.f;
+    s->burns = 0.f;
 
     clients[0].ps.pmState.velocity = Vec3_Fmaf(wind, .95f * a->vne, downwind);
     clients[0].ps.pmState.origin = origin;
