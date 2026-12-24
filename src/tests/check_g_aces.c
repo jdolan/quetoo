@@ -751,6 +751,26 @@ START_TEST(spawn_aircraft_clears_wakes)
 END_TEST
 
 /**
+ * @brief A dead engine windmills with the air through its propeller, not the ground under it: a wreck that drifts
+ * with a gale turns down, and one that falls through still air at the same ground speed turns up.
+ */
+START_TEST(wreck_windmills_with_the_air)
+  {
+    const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("sopwith-camel"));
+    const Vec3 gale = MakeVec3(30.f, 0.f, 0.f);
+
+    float drifting = 0.f, falling = 0.f;
+    for (int32_t i = 0; i < 400; i++) {
+      drifting = G_WreckWindmill(a, drifting, gale, gale, .05f);
+      falling = G_WreckWindmill(a, falling, gale, Vec3_Zero(), .05f);
+    }
+
+    ck_assert_float_lt(drifting, 1.f);
+    ck_assert_float_gt(falling, 100.f);
+  }
+END_TEST
+
+/**
  * @brief A pilot's client info ends with the aircraft they fly, in the livery their `aircraft` asks
  * for if it is of that aircraft, and else in its default; a spectator's names none.
  */
@@ -2944,6 +2964,7 @@ static GameAiPilot *Test_FlightBot(int32_t n, GameTeam *team, int32_t aircraft, 
 
   GameAiPilot *p = Test_CloudBot(n, team, aircraft, origin);
   clients[n].ai = &testGameAi;
+  testGameAi.personality.aggression = .72f;
 
   return p;
 }
@@ -3304,7 +3325,6 @@ START_TEST(bot_leaves_a_burning_aircraft)
   {
     const int32_t armed = Test_ArmedAircraft();
     GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
-    p->aggression = .5f;
     Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(300.f, 0.f, 1000.f));
 
     ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
@@ -4061,6 +4081,88 @@ START_TEST(burst_errs_whichever_way_it_points)
       ck_assert_float_eq_tol(right.z, dir.z, .001f);
       ck_assert_float_gt(up.z, dir.z);
     }
+  }
+END_TEST
+
+/**
+ * @brief The trace of ground that lies at a height of nothing.
+ */
+static CollisionTrace Test_GroundTrace(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+  if (start.z > 0.f && end.z < 0.f) {
+    tr.fraction = start.z / (start.z - end.z);
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A machine gun nest near the front, with no aircraft to fire at, fires bursts across it at ground level,
+ * and one that stands far behind it does not; nor do its bullets harm the enemy's guns.
+ */
+START_TEST(machine_gun_nest_fires_across_the_front)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
+                                     &gameTeamList[TEAM_RED]);
+
+    gi.Trace = Test_GroundTrace;
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.LoadFile = Test_LoadGround;
+    gi.FreeFile = Test_FreeGround;
+    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+
+    // the enemy's ground begins 500 m to the east
+    for (int32_t i = 0; i < (int32_t) sizeof(testGround); i++) {
+      testGround[i] = i % 512 < 240 ? 1 : i % 512 < 272 ? 0 : 2;
+    }
+
+    int32_t bursts = 0;
+    const int32_t fired = numAllocatedEntities;
+
+    for (int32_t i = 0; i < 4000 && bursts < 3; i++) {
+      gameLevel.time = Maxi(gameLevel.time + 1, pieceEntity.nextThink);
+
+      const bool sweeping = a->sweeping;
+      const int32_t rounds = numAllocatedEntities;
+      G_Antiaircraft_Think(a);
+
+      if (sweeping && numAllocatedEntities > rounds) {
+        const GameEntity *bullet = &allocatedEntities[(numAllocatedEntities - 1) % lengthof(allocatedEntities)];
+        const Vec3 dir = Vec3_Normalize(bullet->velocity);
+        ck_assert_float_gt(dir.x, .7f);
+        ck_assert_float_lt(fabsf(dir.z), .1f);
+      }
+
+      bursts += sweeping && !a->sweeping;
+    }
+
+    ck_assert_int_eq(bursts, 3);
+    ck_assert_int_ge(numAllocatedEntities - fired, 30);
+
+    // one whose enemy is 4 km off keeps quiet
+    a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_RED]);
+    gi.Trace = Test_GroundTrace;
+    gi.EntityValue = Test_ChartBounds;
+    pieceEntity.s.origin = MakeVec3(-3500.f, 0.f, 0.f);
+
+    for (int32_t i = 0; i < 1000; i++) {
+      gameLevel.time = Maxi(gameLevel.time + 1, pieceEntity.nextThink);
+      G_Antiaircraft_Think(a);
+      ck_assert(!a->sweeping);
+    }
+
+    // and a nest's bullets do the enemy's guns no harm
+    const int16_t health = pieceEntity.health;
+    GameDamage dmg = { .target = &pieceEntity, .attacker = &pieceEntity, .damage = 10, .flags = DMG_BULLET };
+    G_GroundGun_Damage(a, &dmg);
+    ck_assert_int_eq(pieceEntity.health, health);
+    ck_assert_uint_eq(a->coverTime, 0);
   }
 END_TEST
 
@@ -5586,7 +5688,6 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
 
     GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(900.f, 0.f, 250.f));
     p->flying = p->departed = true;
-    p->aggression = 1.f;
     clients[0].inventory[AMMO_BULLETS] = 100;
     clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
     clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
@@ -6322,7 +6423,6 @@ START_TEST(bot_keeps_a_balloon_that_it_loses_sight_of)
     const Vec3 balloon = balloonEntity.s.origin;
     const Vec3 origin = Vec3_Add(balloon, MakeVec3(0.f, -700.f, 0.f));
     GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, origin);
-    p->aggression = .5f;
     ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &balloonEntity);
 
     // night falls, with no flares alight, and it sees no farther than 240 m: one that had not the balloon
@@ -7234,7 +7334,6 @@ START_TEST(bot_holds_its_fire_for_a_friendly_airship)
 
     gameLevel.time = 100000;
     p->flying = p->departed = true;
-    p->aggression = 1.f;
     for (int32_t i = 0; i < 2; i++) {
       clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
       gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
@@ -7258,6 +7357,41 @@ START_TEST(bot_holds_its_fire_for_a_friendly_airship)
 END_TEST
 
 /**
+ * @brief A pilot's aggression, which its roster entry gives it, is how far off it fires.
+ */
+START_TEST(bot_fires_as_far_off_as_its_aggression)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    // beyond the range at which the cautious fire, and within that at which the reckless do
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(340.f, 0.f, 1000.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    gameLevel.time = 100000;
+    p->flying = p->departed = true;
+    for (int32_t i = 0; i < 2; i++) {
+      clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    testGameAi.personality.aggression = 0.f;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(!p->fire);
+
+    testGameAi.personality.aggression = 1.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(p->fire);
+  }
+END_TEST
+
+/**
  * @brief A bot far below an enemy airship climbs in a circle about it, and does not make for the start of its pass.
  */
 START_TEST(bot_climbs_wide_far_below_an_airship)
@@ -7272,7 +7406,6 @@ START_TEST(bot_climbs_wide_far_below_an_airship)
 
     gameLevel.time = 100000;
     p->flying = p->departed = true;
-    p->aggression = 1.f;
     // the bot flies off to one side, the way that the circle takes it, its nose still toward the airship
     clients[0].ps.pmState.velocity = MakeVec3(25.f, -25.f, 0.f);
     clients[1].ps.pmState.velocity = MakeVec3(20.f, 0.f, 0.f);
@@ -7709,7 +7842,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     gi.EntityValue = Test_ChartBounds;
     G_Ai_ClearLevel();
     GameAiPilot *hunter = Test_SceneBot(1, &gameTeamList[TEAM_BLUE], fighter, far);
-    GameAiPilot *patroller = Test_SceneBot(2, &gameTeamList[TEAM_RED], fighter, far);
+    GameAiPilot *patroller = Test_SceneBot(2, &gameTeamList[TEAM_RED], fighter, MakeVec3(5000.f, 5000.f, 1200.f));
     Test_SceneBot(3, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(0.f, 3000.f, 1500.f));
     Test_SceneBot(4, &gameTeamList[TEAM_RED], fighter, MakeVec3(3000.f, -3000.f, 1200.f));
     static GameEntity capEntity;
@@ -8519,6 +8652,7 @@ START_TEST(mission_is_lost_out_of_time) {
 
   G_AnnounceTimeLimit();
   ck_assert_str_eq(Test_MissionValue("won"), "0");
+  ck_assert_str_eq(Test_MissionValue("reason"), "out of time");
 
   cl->persistent.frags = 1;
   ck_assert(!G_CheckMission());
@@ -8530,6 +8664,7 @@ START_TEST(mission_is_lost_out_of_time) {
 
   G_AnnounceTimeLimit();
   ck_assert_str_eq(Test_MissionValue("won"), "1");
+  ck_assert_str_eq(Test_MissionValue("reason"), "");
 
 } END_TEST
 
@@ -8657,6 +8792,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, spawn_aircraft_clears_wakes);
+  tcase_add_test(tcase, wreck_windmills_with_the_air);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_flights_have_their_aerodromes);
   tcase_add_test(tcase, scenario_aircraft_sets);
@@ -8688,6 +8824,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
   tcase_add_test(tcase, bot_looks_back_at_its_tail);
+  tcase_add_test(tcase, bot_fires_as_far_off_as_its_aggression);
   tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
@@ -8712,6 +8849,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, burst_errs_whichever_way_it_points);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
+  tcase_add_test(tcase, machine_gun_nest_fires_across_the_front);
   tcase_add_test(tcase, bomb_impact);
   tcase_add_test(tcase, artillery_obituary);
   tcase_add_test(tcase, crash_sent_at_impact);

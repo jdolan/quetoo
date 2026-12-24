@@ -1,7 +1,7 @@
 /*
- * The aircraft viewer: the aircraft fills the screen, lit as the world lights one in its open air, and
- * a panel at the top right chooses it, its livery and the time of day. A drag turns the aircraft, a right
- * or a Command drag moves it, and the mouse wheel brings the camera in and out.
+ * The aircraft viewer: the aircraft fills the screen, lit as one in the open air by a sun and a sky of the
+ * viewer's own, and a panel at the top right chooses it, its livery and its light. A drag turns the aircraft,
+ * a right or a Command drag moves it, and the mouse wheel brings the camera in and out.
  */
 
 #aircraftViewer {
@@ -10,7 +10,7 @@
 
 /* The aircraft stands against a gray card, which is exposed and tone mapped with it, and so reads as a
    middle gray at the default exposure under ACES: a reference for the picture, against which neither a
-   clear-doped wing nor an olive one is lost. Without a world, it is shown as it is, darker */
+   clear-doped wing nor an olive one is lost */
 
 #aircraftViewer > AircraftModelView {
   autoresizing-mask: fill;

@@ -207,7 +207,7 @@ static void Cg_AircraftViewer_f(void) {
 }
 
 /**
- * @brief Updates the aircraft viewer while it shows, and closes it as the game takes the keys back: it
+ * @brief Closes the aircraft viewer as the game takes the keys back: it
  * shows over the menus, which Escape hides, and would else be left among them. The console, which a
  * pilot tuning the picture types in, leaves it open.
  */
@@ -219,8 +219,6 @@ static void Cg_UpdateAircraftViewer(void) {
 
   if (cgi.GetKeyDest() == KEY_GAME) {
     cgi.PopViewController();
-  } else {
-    $(module.viewer, update);
   }
 }
 
@@ -1125,7 +1123,7 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("wakes", Cg_Wakes_f, CMD_CGAME, "Reports the propeller wakes that are held, and the nearest to the view.");
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
-  cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft as the world lights it, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");
+  cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft in a light of its own, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 

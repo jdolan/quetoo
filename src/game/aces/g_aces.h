@@ -498,12 +498,11 @@ typedef struct {
   uint32_t liftoff, rollTime;
 
   /**
-   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how
-   * keenly it hunts, which is how far afield it favours a target and how far off it fires; how boldly
+   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how boldly
    * it picks a target of its own beside its leader's; and whether it flies a line abreast rather than
    * an echelon.
    */
-  float spacing, aggression, independence;
+  float spacing, independence;
   bool abreast;
 } GameAiPilot;
 
@@ -920,6 +919,17 @@ typedef struct {
    * and in elevation, which they take up and bring to rest at the rate the mount allows.
    */
   float elevation, yawRate, elevationRate;
+
+  /**
+   * @brief For a machine gun near the front: the way to the enemy's ground, level, or zero for one that is too
+   * far behind the lines; when its crew next fire across them; and whether they do, which way, and how fast, in
+   * radians a second, they swing their fire along the enemy's trench.
+   */
+  Vec3 front;
+  uint32_t sweepTime;
+  bool sweeping;
+  Vec3 sweep;
+  float sweepRate;
 
   float damage[MAX_CLIENTS];
 } GameGroundGun;
@@ -1847,6 +1857,13 @@ void G_Ai_ClearLevel(void);
  */
 void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
 
+/**
+ * @return The speed of a wreck's dead engine after `dt` seconds, from `rpm`: it turns over with the air that
+ * passes through its propeller, which is the wreck's speed against the air's, `wind`, and not over the ground, or
+ * winds down. One that drifts along with a gale turns nothing, however fast it goes over the ground.
+ */
+float G_WreckWindmill(const PMoveAircraft *a, float rpm, const Vec3 velocity, const Vec3 wind, float dt);
+
 // g_aces_level.c
 
 /**
@@ -1941,6 +1958,12 @@ bool G_InitEntity_Aces(GameEntity *ent);
 bool G_Allows(int32_t realism);
 
 // g_aces_client.c
+
+/**
+ * @return Whose ground the point is on, as charts/<map>/teams.dat gives it: 1 for the first team's, 2 for the
+ * second's, 0 for no man's land, or -1 if the level does not say.
+ */
+int32_t G_GroundTeam(const Vec3 origin);
 
 /**
  * @return True if the client flies an aircraft: connected, with an entity that is alive and in the

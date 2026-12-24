@@ -108,11 +108,16 @@ struct AircraftModelView {
   AircraftModelViewDelegate delegate;
 
   /**
-   * @brief Whether the aircraft is lit as one in the open air of the world is, where a world is
-   * loaded: by its sun, its sky and its ambient light, and exposed and tone mapped as the world is.
-   * Else, and without a world, it is lit as in a studio, by lights of the preview's own.
+   * @brief Whether the aircraft is lit as one in the open air is, by a sun and a sky of the view's own, whatever
+   * level is loaded or none, and exposed and tone mapped as a level is. Else it is lit as in a studio.
    */
-  bool worldLighting;
+  bool daylight;
+
+  /**
+   * @brief The daylight: the time of day, in hours; how far the sun is turned about the aircraft from where that
+   * has it, in degrees; and the strengths of the sun's light and of the sky's, each as a multiple.
+   */
+  float hour, sunYaw, sunlight, skylight;
 
   /**
    * @brief Whether the aircraft turns of itself. Dragging it stops it, at the yaw it had reached.

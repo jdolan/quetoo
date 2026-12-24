@@ -9,6 +9,10 @@ crops, fallow, meadow and ploughed earth, in greens, yellows and browns; wet mea
 dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
 slopes. The terrain map's channels are roads (R), woods (G) and rivers (B), as `terrainfu map` writes them.
 
+The alpine preset paints mountains: farmland in the valley floors, giving way up the slopes to pasture, rock on the
+cliffs, and woods that are still bare high up in spring. A faint blue in its terrain map, under half and so no water,
+is the shingle of a river's bed. --snowline lays snow above a height, in any preset.
+
 No light is painted in: the engine lights the ground, and casts the sun's shadows on it. The colours are
 those of an aerial photograph of farmland (FlightGear's uk_countryside textures were measured for them):
 saturated greens, straw, and pinkish-brown earth, with wide differences of lightness from field to field.
@@ -104,6 +108,54 @@ PRESETS = {
   },
 }
 
+
+# mountains: farmland where the ground is low and gentle, and above that the upland's keys, heights in metres
+PRESETS["alpine"] = {
+  **PRESETS["farmland"],
+  "bare_slope": (60.0, 75.0),  # its cliffs are the upland's rock, not farmland's chalk
+  "shingle": (176, 170, 154),  # where the terrain map's blue is faint
+  "upland": {
+    "height": (350.0, 700.0),  # between which the fields give way to pasture, however gentle the ground
+    "slope": (9.0, 18.0),  # and the slopes, in degrees, between which they give way, however low
+    "pasture": ((86, 118, 46), (112, 116, 68)),  # pasture low and high
+    "high": (1000.0, 1600.0),  # between which it turns from the one to the other
+    "rock": (36.0, 50.0),  # the slopes, in degrees, between which bare rock shows
+    "rock_colour": (140, 136, 126),
+    "conifer": (38, 58, 36),  # fir and pine, patched among the woods from
+    "conifers": (700.0, 1100.0),  # between these heights up
+    "leaf": None,  # between which the beech woods turn bare, and their colour there
+    "bare_woods": (108, 94, 78),
+  },
+}
+
+# what each season changes of the alpine preset's upland
+UPLAND_SEASONS = {
+  "summer": {},
+  "spring": {"pasture": ((100, 146, 58), (146, 132, 88)), "leaf": (650.0, 1050.0)},
+  "autumn": {"pasture": ((122, 118, 62), (138, 112, 70)), "leaf": (1200.0, 1600.0), "bare_woods": (112, 82, 52)},
+  "winter": {"pasture": ((112, 108, 82), (116, 106, 88)), "leaf": (0.0, 1.0), "bare_woods": (96, 86, 76)},
+}
+
+# and of the farmland in its valleys: in spring mostly meadow, young wheat and vines just breaking, little plough
+VALLEY_SEASONS = {
+  "spring": {
+    "water": (66, 118, 122),  # snow melt over limestone
+    # new leaf, a tree and a stand at a time, among what is not yet out
+    "woods_palette": ((78, 114, 46), (110, 140, 60), (62, 94, 40), (128, 138, 78), (92, 104, 58), (104, 96, 68)),
+    "crops": (
+      ((96, 150, 60), 0.30, 0.2, 0.1),  # meadow
+      ((126, 164, 82), 0.14, 0.2, 1.0),  # young wheat
+      ((104, 150, 64), 0.12, 0.3, 0.7),  # wheat
+      ((128, 126, 84), 0.22, 0.6, 1.0),  # vines, just breaking, in rows
+      ((132, 108, 82), 0.12, 0.0, 1.0),  # ploughed for maize
+      ((86, 140, 58), 0.10, 0.3, 0.3),  # clover
+    ),
+  },
+}
+
+# how far above its spring height --snowline lies in each season; summer has none, and winter's is everywhere
+SNOWLINE_RISE = {"spring": 0.0, "autumn": 600.0}
+SNOW_WHITE = (232, 236, 242)
 
 SEASONS = ("summer", "autumn", "winter", "spring")
 
@@ -224,6 +276,9 @@ def season_preset(preset: dict, season: str) -> dict:
   out = {**preset, **{k: v for k, v in changes.items() if k not in merged}}
   for k in merged:
     out[k] = {**preset[k], **changes.get(k, {})}
+  if "upland" in preset:
+    out.update(VALLEY_SEASONS.get(season, {}))
+    out["upland"] = {**preset["upland"], **UPLAND_SEASONS[season]}
   out["season"] = season
   return out
 
@@ -454,7 +509,7 @@ def gardens(xs, ys, preset: dict, seed: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None):
+           garden_city=None, snowline=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -467,7 +522,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   texels, or else from a stream of its own that nothing after it draws from. A finer texture shows what a coarser
   one can not hold, as `shows` fades it in: finer mottling, sharper rows, balks between the strips, headlands,
   bushes and trees along the hedges, crowns in the woods, verges along the roads, ruts in them and reeds along the
-  rivers. At 8192 over cappy's 16 km, a texel is 2 units across."""
+  rivers. At 8192 over cappy's 16 km, a texel is 2 units across.
+
+  `snowline` is the height in metres above which snow lies in spring; the season's preset raises it, or has none."""
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -593,6 +650,45 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   slope = at_texels(np.degrees(np.arctan(np.hypot(gx, gy))), pixels)
   paint(smoothstep(*preset["bare_slope"], slope) * 0.7, preset["chalk"])
 
+  # what goes by the ground's height: the upland of a mountain preset, and snow above a snowline. Its noise has a stream
+  # of its own, so that it moves nothing else
+  upland = preset.get("upland")
+  rise = SNOWLINE_RISE.get(preset.get("season", "summer")) if snowline is not None else None
+  rock = line = None
+  if upland or rise is not None:
+    urng = np.random.default_rng(seed + 53)
+    level = at_texels(lo + (hi - lo) * heights, pixels)
+    broad = noise(urng, pixels, big, 600.0)
+    rough = noise(urng, pixels, big, 90.0)
+    # how far a slope faces north, where snow holds on lower
+    north = at_texels(gy / np.sqrt(gx * gx + gy * gy + 1.0), pixels)
+
+  def mix(rgb, amount):
+    nonlocal colour
+    colour += (rgb - colour) * amount[..., None]
+
+  def shade(name):
+    return np.asarray(upland[name], dtype=np.float32) / 255.0
+
+  if upland:
+    pasture = np.maximum(smoothstep(*upland["height"], level + 120.0 * broad),
+                         smoothstep(*upland["slope"], slope + 3.0 * rough)).astype(np.float32)
+    low, high = np.asarray(upland["pasture"], dtype=np.float32) / 255.0
+    grass = low + (high - low) * smoothstep(*upland["high"], level + 150.0 * broad)[..., None]
+    grass *= (1.0 + 0.11 * noise(urng, pixels, big, 170.0) + 0.07 * noise(urng, pixels, big, 30.0))[..., None]
+    mix(grass, pasture * 0.95)
+    crops *= 1.0 - pasture
+    del grass
+    rock = smoothstep(*upland["rock"], slope + 5.0 * rough).astype(np.float32)
+    strata = 1.0 + 0.13 * noise(urng, pixels, big, 45.0) + 0.08 * noise(urng, pixels, big, 12.0)
+    mix(shade("rock_colour") * strata[..., None], rock * 0.95)
+    del strata, pasture
+  if rise is not None:
+    s = snowline + rise
+    line = smoothstep(s - 180.0, s + 260.0, level + 190.0 * broad + 90.0 * rough + 260.0 * north).astype(np.float32)
+    line *= 1.0 - 0.8 * smoothstep(40.0, 55.0, slope + 6.0 * rough)
+    white_line = np.asarray(SNOW_WHITE, dtype=np.float32) / 255.0
+
   # snow, laid after the fields' colours and their texture, so that their strips, furrows and hedges show faintly
   # through it, and not so thickly on the steepest slopes; the seasons' own noise has a stream of its own, so that they
   # paint the fields as summer does
@@ -608,6 +704,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     def lay_snow():
       nonlocal colour
       colour += (white * drift[..., None] - colour) * cover_[..., None]
+  elif line is not None:
+    white = white_line
+    drift_line = 1.0 + 0.025 * noise(urng, pixels, big, 40.0)
+
+    def lay_snow():
+      mix(white * drift_line[..., None], line * 0.97)
   del slope
 
   if terrain is None and front is not None:
@@ -620,6 +722,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
     paint(banks * 0.8, preset["wet_meadow"])
     del banks
+    if "shingle" in preset:
+      bed = smoothstep(0.1, 0.2, rivers) * (1.0 - smoothstep(0.42, 0.55, rivers))
+      paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0)), preset["shingle"])
+      del bed
     # a city of gardens has them in the fields' place, under any snow
     if garden_city is not None:
       inside = at_texels(garden_city, pixels)
@@ -674,6 +780,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       # not the parks, which are woods, nor the roads and water, which are painted after
       inside = at_texels(paved, pixels)
       paint(inside * (1.0 - woods) * 0.95, preset.get("city", (176, 166, 146)))
+    if upland:
+      woods_high = canopy * (1.0 - 0.7 * rock)
+      if upland["leaf"]:
+        mix(shade("bare_woods"), 0.9 * woods_high * smoothstep(*upland["leaf"], level + 150.0 * broad))
+      firs = smoothstep(0.05, 0.45, noise(urng, pixels, big, 260.0) + 0.3 * noise(urng, pixels, big, 70.0))
+      mix(shade("conifer"), 0.85 * woods_high * firs * smoothstep(*upland["conifers"], level + 150.0 * broad))
+      del woods_high, firs
     if "woods_palette" in preset:
       # the crowns turn, a tree at a time and a stand at a time
       palette = np.array(preset["woods_palette"], dtype=np.float32) / 255.0
@@ -694,10 +807,17 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       speck = smoothstep(-0.2, 0.5, noise(srng, pixels, big, 9.0) + 0.4 * noise(srng, pixels, big, 3.0))
       colour += (white - colour) * (canopy * preset["woods_snow"] * speck)[..., None]
       del speck
+    elif line is not None:
+      # above the snowline the woods stand out of the snow, which lies in specks among them
+      speck = smoothstep(-0.3, 0.4, noise(urng, pixels, big, 9.0) + 0.4 * noise(urng, pixels, big, 3.0))
+      mix(white, canopy * line * 0.6 * speck)
+      del speck
     del canopy
     paved = np.clip(0.5 - road_edge / texel, 0.0, 1.0)
     if front is not None:
       colour += (shelled.colour - colour) * shelled.alpha[..., None]
+      if line is not None:  # snow lies on no man's land too, thinner, its craters showing through
+        mix(white, shelled.alpha * line * 0.62)
       crops *= 1.0 - shelled.alpha
       crops += shelled.height
       # a road through the front is churned, and broken by craters, but still shows
@@ -829,7 +949,10 @@ def add_arguments(p):
                  help="the z of the heightmap's black and white")
   p.add_argument("--terrain", help="a terrain map over the same extent: roads (R), woods (G), rivers (B)")
   p.add_argument("--pixels", type=int, default=4096, help="the texture's width and height (default 4096)")
-  p.add_argument("--preset", choices=sorted(PRESETS), default="farmland", help="the ground's kind (default farmland)")
+  p.add_argument("--preset", choices=sorted(PRESETS), default="farmland",
+                 help="the ground's kind (default farmland): or alpine, mountains above farmed valleys")
+  p.add_argument("--snowline", type=float, metavar="METRES",
+                 help="lay snow above this height in spring, and higher in autumn; summer has none, and winter's covers all")
   p.add_argument("--season", choices=SEASONS, default="summer",
                  help="the ground's season (default summer, the preset as it is): autumn, with stubble, fresh ploughland "
                       "and turned woods; winter, under snow; or spring, in fresh greens. The fields lie where they do in summer")
@@ -876,7 +999,7 @@ def run(args) -> int:
     gardens_ = getattr(args, "gardens", None)
     garden_city = city if gardens_ is True else load_gray(gardens_, GroundError) if gardens_ else None
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
-                               garden_city)
+                               garden_city, getattr(args, "snowline", None))
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

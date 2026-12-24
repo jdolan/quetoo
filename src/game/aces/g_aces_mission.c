@@ -86,11 +86,16 @@ static struct {
    * @brief Whether the mission is decided, and won.
    */
   bool decided, won;
+
+  /**
+   * @brief Why it was lost, as the player is told, or empty.
+   */
+  char reason[MAX_QPATH];
 } module;
 
 /**
  * @brief Publishes the mission in `CS_MISSION`, for the client games: the player's team, what they fly and
- * where from, the flight that they escort, and once it is decided, whether it is won.
+ * where from, the flight that they escort, and once it is decided, whether it is won, and why it was lost.
  */
 static void G_PublishMission(void) {
 
@@ -108,6 +113,10 @@ static void G_PublishMission(void) {
 
     if (module.decided) {
       InfoString_Set(info, "won", module.won ? "1" : "0");
+    }
+
+    if (*module.reason) {
+      InfoString_Set(info, "reason", module.reason);
     }
   }
 
@@ -271,6 +280,7 @@ static void G_DecideMission(bool won, const char *reason) {
 
   module.decided = true;
   module.won = won;
+  Str_Copy(module.reason, won || !reason ? "" : reason, sizeof(module.reason));
 
   G_PublishMission();
 

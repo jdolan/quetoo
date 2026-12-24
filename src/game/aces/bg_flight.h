@@ -502,6 +502,11 @@ typedef struct {
 } PMovePropeller;
 
 /**
+ * @brief The most rectangles of the sky that a mount's own aircraft may hide from it.
+ */
+#define PM_MAX_MOUNT_MASKS 4
+
+/**
  * @brief A flexible gun's mount, with the gunner who works it: where its muzzle is, and the arcs it
  * may fire through, which keep its bullets clear of its own aircraft's wings, tail and propellers.
  * The arcs are symmetric about the aircraft's centre line, as its structure is: the gun's bearing
@@ -520,6 +525,14 @@ typedef struct {
    */
   float bearingMin, bearingMax;
   float elevationMin, elevationMax;
+
+  /**
+   * @brief What its own aircraft hides from it within those spans, each a rectangle of bearing and elevation:
+   * its bearing's least and greatest, then its elevation's. The gun does not fire into one, whichever the
+   * spans say, as a tail or a nacelle stands in its way. There are few, and none is common.
+   */
+  float masks[PM_MAX_MOUNT_MASKS][4];
+  int32_t numMasks;
 
   /**
    * @brief The gun.
@@ -1041,6 +1054,13 @@ int32_t Pm_MaxBombs(const PMoveAircraft *a);
  * `team` is `TEAM_NONE`.
  */
 bool Pm_AircraftAllowed(int32_t index, int32_t team);
+
+/**
+ * @return The box of an airship's gas, which its hull is cut into sections along: the gas hit box, and where it has
+ * none its bounds. It is not the cars and propellers that hang from the gas, which its bounds take in, so the damage
+ * on the server and the fire on the client cut the hull in the same places.
+ */
+Box3 Pm_AirshipGas(const PMoveAircraft *a);
 
 /**
  * @brief What an aerodrome's `aircraft` key says in place of their names, to keep every aircraft of its team's.

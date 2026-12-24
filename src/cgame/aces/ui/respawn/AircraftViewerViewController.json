@@ -46,6 +46,56 @@
               "class": "Slider",
               "identifier": "time"
             }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Sun direction"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "sunYaw",
+              "labelFormat": "%0.0f°",
+              "min": 0,
+              "max": 360,
+              "step": 5
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Sunlight"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "sunlight",
+              "labelFormat": "%0.0f%%",
+              "labelScale": 100,
+              "min": 0,
+              "max": 4,
+              "step": 0.1
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Sky light"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "skylight",
+              "labelFormat": "%0.0f%%",
+              "labelScale": 100,
+              "min": 0,
+              "max": 4,
+              "step": 0.1
+            }
           }
         ]
       },

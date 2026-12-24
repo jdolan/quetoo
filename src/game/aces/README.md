@@ -803,6 +803,12 @@ They follow an aircraft they have begun a burst at up to 15% past their range. T
 one of their own team's aircraft is in the line of fire, and their bullets damage their own team's as
 `g_friendlyFire` allows. They see by day and by night as the anti-aircraft guns' crews do.
 
+A nest near the front fires across it, too, as every machine gun along the front did: with no aircraft to fire
+at, and the enemy's ground within 1,500 m of it by `charts/<map>/teams.dat`, its crew lay on the ground 800 m off
+toward the enemy's trenches, within 25 degrees of the nearest, and fire a burst along it, 6 to 40 seconds after
+the last. Its tracer and its flash tell a pilot from afar where it is, and its bullets strike an aircraft that flies
+through them, but do the enemy's guns no harm.
+
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
 `targetname`, `START_OFF` and `model`. Its own model is a machine gun on a post, in a ring of sandbags, whose barrel
 turns and tilts as its crew swings it.
@@ -1273,7 +1279,11 @@ both. The guns share their bullets, `bullets` for each.
 Its **mounts** are its gunners' flexible guns, each a gun of `guns/` at its muzzle, with the arcs it
 may fire through and its gunner's hit boxes:
 `"mounts": [ { "gun": "lewis", "muzzle": [x, y, z], "bearing": [least, most], "elevation": [low, high], "hitBoxes": [ ... ] }, ... ]`.
-The bearings are from the nose, to either side. The server's bullets start at `muzzle`. A mount with no
+The bearings are from the nose, to either side. A mount may also hold up to four `"masks"`, each
+`[least bearing, most bearing, low elevation, high elevation]`, the rectangles of those arcs that its own aircraft hides
+from it, a nacelle, a wing or its tail, which `Pm_MountBears` leaves out. The data's `scripts/aces/acarcs.py` writes
+the arcs and the masks from the aircraft's model, by rays from the muzzle, and checks them (`--check`), so that a
+reconversion that moves a tail is caught. The server's bullets start at `muzzle`. A mount with no
 `weapon` has its gun modelled in the airframe, where it stays. One with a `"weapon"`, an OBJ in the
 model's directory, has it drawn in its gunner's hands, and it turns with him, as its `"post"` does,
 which does not tip with it. Both models are in his axes, forward, left and up, at 64 units to the metre,

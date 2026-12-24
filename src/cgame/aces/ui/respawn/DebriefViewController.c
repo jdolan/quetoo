@@ -383,6 +383,10 @@ static void updateMatch(DebriefViewController *self) {
 
   if (won) {
     Str_Copy(result, won == '1' ? "Mission accomplished" : "Mission failed", sizeof(result));
+
+    // why it was lost: out of time, or the escorted flight's losses
+    InfoString_Get(cgi.ConfigString(CS_MISSION), "reason", detail, sizeof(detail));
+    *detail = (char) toupper(*detail);
   } else if (count && numTeams) {
     int32_t teamPoints[MAX_TEAMS], teamObjectives[MAX_TEAMS];
     for (size_t i = 0; i < numTeams; i++) {

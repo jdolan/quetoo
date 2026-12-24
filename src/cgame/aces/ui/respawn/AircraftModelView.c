@@ -39,6 +39,16 @@
 #define PREVIEW_AMBIENT .08f
 
 /**
+ * @brief The strength of the preview's own sun, high in a clear sky.
+ */
+#define PREVIEW_SUN 1.5f
+
+/**
+ * @brief The hour that the preview's daylight begins at: a morning's, when the sun lights an aircraft's side.
+ */
+#define PREVIEW_HOUR 10.f
+
+/**
  * @brief How fast the aircraft and its propellers turn, in degrees per millisecond.
  */
 #define PREVIEW_TURN .025f
@@ -142,13 +152,9 @@ static void render(View *self, Renderer *renderer) {
 
   const SDL_Size size = MakeSize(viewport.w, viewport.h);
 
-  // the world's lighting, where there is a world: the lights of its view, which the client game has
-  // made for this frame before the menus are drawn
-  const bool world = this->worldLighting && *cgi.state == CL_ACTIVE;
-
   Cg_ResizePreviewFramebuffer(&this->framebuffer, this->modelView, size);
 
-  if (world) {
+  if (this->daylight) {
     resizePostFramebuffer(this, size);
   } else {
     releasePostFramebuffer(this);
@@ -163,10 +169,28 @@ static void render(View *self, Renderer *renderer) {
   scene->viewport = MakeVec4i(viewport.x, viewport.y, viewport.w, viewport.h);
   scene->framebuffer = this->framebuffer;
 
-  if (world) {
-    scene->flags = VIEW_FLAG_WORLD_SKY;
+  if (this->daylight) {
+    const CGameDaylight daylight = Cg_ClearDaylight(this->hour);
+
+    scene->flags = VIEW_FLAG_OPEN_SKY;
     scene->postFramebuffer = this->postFramebuffer;
-    scene->ambient = cgi.view->ambient;
+    scene->ambient = Vec3_Scale(daylight.ambient, PREVIEW_AMBIENT * this->skylight);
+
+    const float yaw = Radians(this->sunYaw), c = cosf(yaw), s = sinf(yaw);
+    const Vec3 toSun = MakeVec3(daylight.direction.x * c - daylight.direction.y * s,
+                                daylight.direction.x * s + daylight.direction.y * c, daylight.direction.z);
+
+    scene->skyTint = daylight.sky;
+    scene->sunGlow = daylight.glow;
+    scene->sunDirection = toSun;
+
+    // it casts the aircraft's own shadows upon it
+    cgi.AddLight(scene, &(const RenderLight) {
+      .flags = R_LIGHT_DIRECTIONAL,
+      .direction = Vec3_Negate(toSun),
+      .color = Vec3_Multiply(MakeVec3(1.f, .95f, .85f), daylight.color),
+      .intensity = daylight.intensity * PREVIEW_SUN * this->sunlight,
+    });
   } else {
     scene->flags = VIEW_FLAG_NONE;
     scene->postFramebuffer = NULL;
@@ -222,15 +246,7 @@ static void render(View *self, Renderer *renderer) {
   Cg_AddAircraftPreview(scene, this->aircraft, this->livery, this->cockpit, origin, angles,
                         fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
 
-  if (world) {
-
-    // the world's suns, as they shine on it now, its shadows and all, which the preview casts about
-    // the aircraft alone
-    for (int32_t i = 0; i < cgi.view->numDirectionalLights; i++) {
-      cgi.AddLight(scene, &cgi.view->directionalLights[i]);
-    }
-
-  } else {
+  if (!this->daylight) {
 
     // the sun, as cappy's `light_sun` shines, high to the right and in front. It casts no shadow
     // here: the key light below casts the studio's
@@ -276,7 +292,7 @@ static void render(View *self, Renderer *renderer) {
 
   cgi.DrawPlayerModelView(scene);
 
-  Cg_PresentPreview(world ? this->postFramebuffer : this->framebuffer, this->modelView);
+  Cg_PresentPreview(this->daylight ? this->postFramebuffer : this->framebuffer, this->modelView);
 }
 
 /**
@@ -388,6 +404,9 @@ static AircraftModelView *initWithFrame(AircraftModelView *self, const SDL_Rect 
     self->aircraft = -1;
 
     self->turning = true;
+    self->hour = PREVIEW_HOUR;
+    self->sunlight = self->skylight = 1.f;
+
     $(self, reset);
 
     self->modelView = $(alloc(ImageView), initWithFrame, NULL);

@@ -88,10 +88,22 @@ static void didSelectLivery(Select *select, Option *option) {
 }
 
 /**
- * @brief SliderDelegate for the time of day, which turns the sun in the pilot's own view.
+ * @brief SliderDelegate for the light, which is the viewer's own: the time of day, where the sun stands about
+ * the aircraft, and the strengths of its light and of the sky's.
  */
-static void didSetTime(Slider *slider, double value) {
-  Cg_HoldTimeOfDay((float) value);
+static void didSetLight(Slider *slider, double value) {
+
+  AircraftViewerViewController *this = slider->delegate.self;
+
+  if (slider == this->time) {
+    this->model->hour = (float) value;
+  } else if (slider == this->sunYaw) {
+    this->model->sunYaw = (float) value;
+  } else if (slider == this->sunlight) {
+    this->model->sunlight = (float) value;
+  } else if (slider == this->skylight) {
+    this->model->skylight = (float) value;
+  }
 }
 
 /**
@@ -131,6 +143,9 @@ static void loadView(ViewController *self) {
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("livery", &this->livery),
     MakeOutlet("time", &this->time),
+    MakeOutlet("sunYaw", &this->sunYaw),
+    MakeOutlet("sunlight", &this->sunlight),
+    MakeOutlet("skylight", &this->skylight),
     MakeOutlet("pilot", &this->pilot),
     MakeOutlet("reset", &this->reset),
     MakeOutlet("turn", &this->turn),
@@ -140,7 +155,7 @@ static void loadView(ViewController *self) {
   View *view = $$(View, viewWithResourceName, "ui/respawn/AircraftViewerViewController.json", outlets);
   assert(view);
 
-  this->model->worldLighting = true;
+  this->model->daylight = true;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     $(this->aircraft, addOption, Pm_Aircraft(i)->title, (ident) (intptr_t) i);
@@ -168,11 +183,18 @@ static void loadView(ViewController *self) {
   this->time->values = hours;
   this->time->labels = labels;
 
-  $(this->time, setValue, Cg_TimeOfDay());
+  $(this->time, setValue, this->model->hour);
   $(this->time, formatLabel);
 
-  this->time->delegate.didSetValue = didSetTime;
-  this->time->delegate.self = self;
+  $(this->sunYaw, setValue, this->model->sunYaw);
+  $(this->sunlight, setValue, this->model->sunlight);
+  $(this->skylight, setValue, this->model->skylight);
+
+  Slider *lights[] = { this->time, this->sunYaw, this->sunlight, this->skylight };
+  for (size_t i = 0; i < lengthof(lights); i++) {
+    lights[i]->delegate.didSetValue = didSetLight;
+    lights[i]->delegate.self = this;
+  }
 
   this->pilot->delegate.didClick = didClickButton;
   this->pilot->delegate.self = this;
@@ -191,16 +213,6 @@ static void loadView(ViewController *self) {
 
   self->view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/respawn/AircraftViewerViewController.css");
   assert(self->view->stylesheet);
-}
-
-/**
- * @see ViewController::viewWillDisappear(ViewController *)
- */
-static void viewWillDisappear(ViewController *self) {
-
-  super(ViewController, self, viewWillDisappear);
-
-  Cg_ReleaseTimeOfDay();
 }
 
 #pragma mark - AircraftViewerViewController
@@ -226,15 +238,6 @@ static void setAircraft(AircraftViewerViewController *self, const char *aircraft
   reloadLiveries(self, index, *self->model->livery ? self->model->livery : NULL);
 }
 
-/**
- * @fn void AircraftViewerViewController::update(AircraftViewerViewController *self)
- * @memberof AircraftViewerViewController
- * @details Setting the slider's value does not call its delegate, so it does not hold the time that passes.
- */
-static void update(AircraftViewerViewController *self) {
-  $(self->time, setValue, Cg_TimeOfDay());
-}
-
 #pragma mark - Class lifecycle
 
 /**
@@ -243,10 +246,8 @@ static void update(AircraftViewerViewController *self) {
 static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
-  ((ViewControllerInterface *) clazz->interface)->viewWillDisappear = viewWillDisappear;
 
   ((AircraftViewerViewControllerInterface *) clazz->interface)->setAircraft = setAircraft;
-  ((AircraftViewerViewControllerInterface *) clazz->interface)->update = update;
 }
 
 /**

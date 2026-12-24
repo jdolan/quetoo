@@ -561,6 +561,20 @@ void Pm_InitAircraft(PMoveAircraft *a) {
 /**
  * @see bg_flight.h
  */
+Box3 Pm_AirshipGas(const PMoveAircraft *a) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      return a->hitBoxes[i];
+    }
+  }
+
+  return a->bounds;
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
@@ -1536,7 +1550,19 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
 
   // to a hundredth of a degree, so that the arcs' own edges are within them
   const float e = .01f;
-  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
+  if (bearing < m->bearingMin - e || bearing > m->bearingMax + e || elevation < m->elevationMin - e || elevation > m->elevationMax + e) {
+    return false;
+  }
+
+  // what its own aircraft hides, its edges with it, so that a gun never fires along the edge of a tail
+  for (int32_t i = 0; i < m->numMasks; i++) {
+    const float *mask = m->masks[i];
+    if (bearing >= mask[0] - e && bearing <= mask[1] + e && elevation >= mask[2] - e && elevation <= mask[3] + e) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
