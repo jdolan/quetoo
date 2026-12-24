@@ -1186,7 +1186,8 @@ else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`
 Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
 hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
 `misc_vegetation` for each species of tree, scattered by the client game as the level loads from the terrain map
-beside the map, and a `misc_grass`, which grows grass around the camera where the mask says. See [Scenarios](#scenarios),
+beside the map, and a `misc_grass`, which grows grass around the camera where the mask says, to its `height` on the
+aerodromes' fields, which are mown, and twice that anywhere else. See [Scenarios](#scenarios),
 [Artillery](#artillery), [Anti-aircraft guns](#anti-aircraft-guns) and [Machine gun nests](#machine-gun-nests).
 
 A mask is a mask, and not a probability. A tree or a clump of grass stands where the mask's channel is at least its
