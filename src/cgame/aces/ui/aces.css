@@ -498,8 +498,7 @@
  */
 ChartView,
 CapsView,
-TeamStripeView,
-AcesTargetNameView {
+TeamStripeView {
   x-aces-friendly-color: #5b9dff;
   x-aces-enemy-color: #ff5f52;
 }

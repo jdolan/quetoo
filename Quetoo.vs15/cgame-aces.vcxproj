@@ -63,7 +63,6 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\ChartView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\CapsView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.h" />
-    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.h" />
     <ClInclude Include="..\src\cgame\aces\ui\respawn\DebriefViewController.h" />
     <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h" />
@@ -126,7 +125,6 @@
     <ClCompile Include="..\src\cgame\aces\ui\hud\ChartView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\CapsView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.c" />
-    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.c" />
     <ClCompile Include="..\src\cgame\aces\ui\respawn\DebriefViewController.c" />
     <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c" />

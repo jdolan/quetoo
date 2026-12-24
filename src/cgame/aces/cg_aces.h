@@ -1213,12 +1213,6 @@ bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_
 CGameTeamRelation Cg_ClientRelation(const CGameClientInfo *client);
 
 /**
- * @brief Resolves the color of a pilot's name as the player in view sees it, by Cg_ClientRelation.
- * @return True with the color, or false for a pilot who is neither friend nor foe.
- */
-bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors, SDL_Color *color);
-
-/**
  * @brief Draws the blue and red color escapes, which Cg_TintNames names friend and foe with, in the
  * palette of the stylesheet, ui/aces.css, while aces is the client game, as the views that draw their
  * own geometry draw friend and foe. Without the stylesheet, or a palette in it, the escapes keep the
