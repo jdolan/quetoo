@@ -105,13 +105,29 @@ if [[ $NEED_UPDATE -eq 0 ]]; then
   exit 0
 fi
 
+# Prints the number of humans on the server at $1. One that does not answer is asked again, as it may be
+# loading a map; one that still does not is down, with no one on it, and must not hold up the update that
+# may be what mends it.
+count_humans() {
+  local humans attempt
+  for attempt in 1 2 3 4 5; do
+    if humans=$(quetoo-status --num-humans "$1" 2>/dev/null); then
+      echo "$humans"
+      return 0
+    fi
+    sleep 3
+  done
+  echo "No server answers at $1. Updating." >&2
+  echo 0
+}
+
 if [[ -n "$SERVER_VERSION" && $WAIT_FOR_EMPTY -eq 1 ]]; then
   for cfg in /etc/quetoo-dedicated/*.cfg; do
     instance=$(basename "$cfg" .cfg)
     port=$(grep -E '^set net_port[[:space:]]' "$cfg" 2>/dev/null | head -1 | awk '{print $3}' | tr -d '"' || true)
     port="${port:-1998}"
 
-    humans=$(quetoo-status --num-humans "127.0.0.1:$port")
+    humans=$(count_humans "127.0.0.1:$port")
     if [[ "$humans" -gt 0 ]]; then
       echo "Instance '$instance' (port $port) has $humans human client(s). Deferring update."
       exit 0
