@@ -15,6 +15,7 @@ except ImportError:
 
 import mapfile
 import sceneryfu
+import toolcommon
 
 
 def ground_map():
@@ -66,6 +67,27 @@ class TerraceTest(unittest.TestCase):
     self.assertAlmostEqual(sum(math.dist(*s) for s in segments), 600, delta=40)
     for p, q in segments:
       self.assertTrue(min(abs(p[0]), abs(p[1])) < 8 and min(abs(q[0]), abs(q[1])) < 8, (p, q))
+
+  def test_a_painted_road_lies_where_the_ground_and_the_roads_tools_have_it(self):
+    # the corner pixels' centres on the bounds, as the ground is painted: column 30 of 101 is 30 hundredths of the way
+    roads = np.zeros((101, 101), bool)
+    roads[10:91, 30] = True
+    for (x0, y0), (x1, y1) in terracefu.streets(roads, (-200, -200, 200, 200)):
+      self.assertAlmostEqual(x0, -80, places=6)
+      self.assertAlmostEqual(x1, -80, places=6)
+    extent = toolcommon.Extent((-200, -200, 200, 200), roads.shape)
+    self.assertEqual(extent.world(0, 0), (-200, 200))
+    self.assertEqual(extent.world(100, 100), (200, -200))
+    self.assertEqual(extent.pixel(-80, 160), (30, 10))
+    self.assertEqual(extent.nearest(-81.9, 160), (10, 30))
+    self.assertIsNone(extent.nearest(203, 0))
+
+  def test_a_mask_of_the_terrains_size_is_taken_pixel_for_pixel(self):
+    mask = np.zeros((8, 8), np.float32)
+    mask[3, 4] = 1
+    self.assertTrue(np.array_equal(toolcommon.at_pixels(mask, (8, 8, 3)), mask))
+    ramp = np.tile(np.linspace(0, 1, 5, dtype=np.float32), (5, 1))
+    self.assertTrue(np.allclose(toolcommon.at_pixels(ramp, (9, 9))[0], np.linspace(0, 1, 9), atol=1e-6))
 
   def test_terraces_line_the_streets_inside_the_city_and_none_stands_on_them(self):
     entities, (removed, stood, length) = self.stand()

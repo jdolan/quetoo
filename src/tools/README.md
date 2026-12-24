@@ -887,6 +887,8 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 terracefu --paint textures/aces/terraces.jpg
 ```
 
+- The terrain map and the city mask are read as `brushes`, `ground` and `chart` read such an image: the centres of its
+  corner pixels on the terrain's corners (`toolcommon.Extent`).
 - The streets are the terrain map's roads inside the city mask. Each straight stretch gets terraces 8 to 10 deep on both
   sides, as near as they fit, none on a road, water, woods, another terrace or a building that stays.
 - A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces

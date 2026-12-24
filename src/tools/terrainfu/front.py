@@ -27,7 +27,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import load_rgb, open_image, smoothstep
+from toolcommon import at_pixels, load_rgb, open_image, smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
@@ -159,9 +159,8 @@ def clear_woods(terrain, front):
   """The terrain map with its woods thinned out of the front, so that no tree is planted there: where the
   mask is 1 the green is 0, and it comes back as the mask fades. The mask is any size; it is sampled at the
   terrain map's pixels, which lie on the same extent."""
-  from .ground import at_texels
   out = np.array(terrain, copy=True)
-  out[..., 1] *= standing(at_texels(front, terrain.shape[0]))
+  out[..., 1] *= standing(at_pixels(front, terrain.shape))
   return out
 
 

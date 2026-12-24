@@ -1,4 +1,5 @@
-"""What the map tools share: the engine's constants they restate, reading an image as an array, and smoothstep.
+"""What the map tools share: the engine's constants they restate, reading an image as an array, where an image's pixels
+lie over a terrain, and smoothstep.
 
 Nothing here needs numpy or Pillow until it is used, so `terrainfu heights` and `brushes` still run without them.
 """
@@ -53,6 +54,49 @@ def load_rgb(path, error, what="image", dtype=None):
   import numpy as np
   dtype = dtype or np.float64
   return np.asarray(open_image(path, error, what).convert("RGB"), dtype=dtype) / 255.0
+
+
+class Extent:
+  """Where the pixels of an image over a terrain's extent lie, as those of the heightmap, the terrain map and the city's
+  and the front's masks do: the centres of its corner pixels on the corners of the bounds, its first row to the north.
+  `terrainfu brushes` cuts the ground so, `ground` and `chart` paint it so, and the client game reads its masks so
+  (`Cg_MaskSample`), so every tool that places such a pixel in the world must. A texture stretched over the extent is
+  another thing: its texels are areas, whose edges, not centres, lie on the bounds.
+
+  `bounds` is (x0, y0, x1, y1) and `shape` the image's (rows, columns). Numbers or numpy arrays may be given."""
+
+  def __init__(self, bounds, shape):
+    self.x0, self.y0, self.x1, self.y1 = bounds
+    self.rows, self.cols = shape[:2]
+    # the distance from a pixel's centre to the next one's
+    self.dx, self.dy = (self.x1 - self.x0) / (self.cols - 1), (self.y1 - self.y0) / (self.rows - 1)
+
+  def world(self, col, row):
+    """Where the pixel at `col`, `row`, which may be between pixels, lies."""
+    return (self.x0 + col * (self.x1 - self.x0) / (self.cols - 1),
+            self.y1 - row * (self.y1 - self.y0) / (self.rows - 1))
+
+  def pixel(self, x, y):
+    """The column and row, between pixels, at (x, y)."""
+    return ((x - self.x0) / (self.x1 - self.x0) * (self.cols - 1),
+            (self.y1 - y) / (self.y1 - self.y0) * (self.rows - 1))
+
+  def nearest(self, x, y):
+    """The (row, column) of the pixel nearest (x, y), or None where that lies off the image."""
+    col, row = (round(v) for v in self.pixel(x, y))
+    return (row, col) if 0 <= row < self.rows and 0 <= col < self.cols else None
+
+
+def at_pixels(mask, shape):
+  """A mask over a terrain's extent, at the pixels of another image of `shape` over it (see `Extent`), bilinearly, as
+  float32. Where they are of one size, that is the mask itself. `terrainfu.ground.at_texels` samples at a texture's
+  texels instead."""
+  import numpy as np
+  from scipy.ndimage import map_coordinates
+  if mask.shape[:2] == tuple(shape[:2]):
+    return np.asarray(mask, dtype=np.float32)
+  rows, cols = ((np.arange(n) * ((m - 1) / (n - 1))).astype(np.float32) for n, m in zip(shape[:2], mask.shape[:2]))
+  return map_coordinates(mask, np.meshgrid(rows, cols, indexing="ij"), order=1, mode="nearest").astype(np.float32)
 
 
 def smoothstep(e0, e1, x):

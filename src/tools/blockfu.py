@@ -33,6 +33,7 @@ import sys
 import sceneryfu
 import terracefu
 from mapfile import Entity, read_map, write_map
+from toolcommon import Extent
 from terracefu import caulked, num, plane_points
 
 TEXTURE = "aces/roofs"
@@ -248,7 +249,7 @@ def landmark(mark, ground, rng):
   return brushes, plans
 
 
-def decks(terrain, ground, px, py, x0, y1, rng, keep_out=()):
+def decks(terrain, ground, extent, rng, keep_out=()):
   """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
   half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
   import numpy as np
@@ -267,7 +268,7 @@ def decks(terrain, ground, px, py, x0, y1, rng, keep_out=()):
     hull = ConvexHull(points)
     if len(rows) < 0.5 * hull.volume:  # a road that runs beside the water, not over it
       continue
-    outline = fewer([(x0 + c * px, y1 - r * py) for c, r in points[hull.vertices]])
+    outline = fewer([extent.world(c, r) for c, r in points[hull.vertices]])
     cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
     hit = ground.at(cx, cy)
     if not hit:
@@ -287,9 +288,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   if terrain.shape[:2] != city.shape:
     raise BlockError("the city mask and the terrain map differ in size")
   ground = sceneryfu.Ground(entities)
-  x0, y0, x1, y1 = ground.bounds
-  n, m = city.shape
-  px, py = (x1 - x0) / (m - 1), (y1 - y0) / (n - 1)
+  extent = Extent(ground.bounds, city.shape)
   free = city & (terrain[..., 0] < 128) & (terrain[..., 1] < 128) & (terrain[..., 2] < 128)
   rng = random.Random(seed)
   squares = {}
@@ -298,7 +297,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
     brushes, plans = landmark(mark, ground, rng)
     # each part's outline in pixels, and a pixel about it; the rows run the other way, so the corners do too
     for plan in plans:
-      outline = grown([((x - x0) / px, (y1 - y) / py) for x, y in reversed(plan)], 1.0)
+      outline = grown([extent.pixel(x, y) for x, y in reversed(plan)], 1.0)
       keep_out.append(outline)
       clear(free, outline)
     squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
@@ -308,7 +307,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     for polygon in outlines(rows + box[0].start, cols + box[1].start, keep_out, wet):
-      outline = [(x0 + c * px, y1 - r * py) for c, r in polygon]
+      outline = [extent.world(c, r) for c, r in polygon]
       if area(outline) < 0:
         outline.reverse()
       cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
@@ -319,7 +318,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
       stood += 1
   if bridges:
-    for square, brush in decks(terrain, ground, px, py, x0, y1, rng, keep_out):
+    for square, brush in decks(terrain, ground, extent, rng, keep_out):
       squares.setdefault(square, []).append(brush)
   for _, held in sorted(squares.items()):
     wall = Entity({"classname": "func_wall"})

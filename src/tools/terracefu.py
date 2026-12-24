@@ -25,6 +25,7 @@ import sys
 
 from mapfile import HULL, Entity, brush_planes, brush_vertices, read_map, write_map
 import sceneryfu
+from toolcommon import Extent
 
 TEXTURE = "aces/terraces"
 PIXELS = 4096  # the texture's width and height
@@ -357,11 +358,10 @@ def clumps(grid, bounds, rng):
   and houses, white where they grow."""
   import numpy as np
   from scipy import ndimage
-  x0, y0, x1, y1 = bounds
   free = ndimage.binary_erosion(~grid.blocked, iterations=int(CLUMP / CELL))
   mask = np.zeros((TREE_PIXELS, TREE_PIXELS), np.uint8)
-  px, py = (x1 - x0) / TREE_PIXELS, (y1 - y0) / TREE_PIXELS
-  reach = int(CLUMP / min(px, py)) + 1
+  extent = Extent(bounds, mask.shape)
+  reach = int(CLUMP / min(extent.dx, extent.dy)) + 1
   step = int(CLUMPS / CELL)
   count = 0
   for i in range(0, free.shape[0], step):
@@ -370,10 +370,11 @@ def clumps(grid, bounds, rng):
       if a >= free.shape[0] or b >= free.shape[1] or not free[a, b]:
         continue
       x, y = grid.x0 + (b + 0.5) * CELL, grid.y1 - (a + 0.5) * CELL
-      col, row = int((x - x0) / px), int((y1 - y) / py)
+      col, row = (round(v) for v in extent.pixel(x, y))
       for r in range(max(row - reach, 0), min(row + reach + 1, TREE_PIXELS)):
         for c in range(max(col - reach, 0), min(col + reach + 1, TREE_PIXELS)):
-          if math.hypot(x0 + (c + 0.5) * px - x, y1 - (r + 0.5) * py - y) <= CLUMP:
+          at_x, at_y = extent.world(c, r)
+          if math.hypot(at_x - x, at_y - y) <= CLUMP:
             mask[r, c] = 255
       count += 1
   return mask, count
@@ -385,18 +386,17 @@ class Grid:
   def __init__(self, terrain, city, bounds):
     import numpy as np
     from scipy import ndimage
-    x0, y0, x1, y1 = bounds
+    extent = Extent(bounds, city.shape)
     rows, cols = np.nonzero(city)
-    n, m = city.shape
-    wx = x0 + (cols + 0.5) * (x1 - x0) / m
-    wy = y1 - (rows + 0.5) * (y1 - y0) / n
     if not len(rows):
       raise TerraceError("the city mask is empty")
+    wx, wy = extent.world(cols, rows)
     self.x0, self.y1 = wx.min() - 40, wy.max() + 40
     w, h = int((wx.max() + 40 - self.x0) / CELL) + 1, int((self.y1 - (wy.min() - 40)) / CELL) + 1
     gx = self.x0 + (np.arange(w) + 0.5) * CELL
     gy = self.y1 - (np.arange(h) + 0.5) * CELL
-    at = [((y1 - gy[:, None]) / (y1 - y0) * n - 0.5) * np.ones((1, w)), ((gx[None, :] - x0) / (x1 - x0) * m - 0.5) * np.ones((h, 1))]
+    col, row = extent.pixel(gx, gy)
+    at = np.meshgrid(row, col, indexing="ij")
     sample = lambda image: ndimage.map_coordinates(image, at, order=1, mode="nearest")
     self.blocked = sample(city.astype(np.float32)) < 0.5
     for channel, level in ((0, 0.5), (1, 0.5), (2, 0.35)):
@@ -438,8 +438,7 @@ def streets(roads, bounds):
   import numpy as np
   from skimage.measure import approximate_polygon
   from skimage.morphology import skeletonize
-  x0, y0, x1, y1 = bounds
-  n, m = roads.shape
+  extent = Extent(bounds, roads.shape)
   skeleton = skeletonize(roads)
   pixels = {(int(r), int(c)) for r, c in zip(*np.nonzero(skeleton))}
 
@@ -474,7 +473,7 @@ def streets(roads, bounds):
   out = []
   for chain in chains:
     line = approximate_polygon(np.array(chain, dtype=float), 1.2)
-    points = [(x0 + (c + 0.5) * (x1 - x0) / m, y1 - (r + 0.5) * (y1 - y0) / n) for r, c in line]
+    points = [extent.world(c, r) for r, c in line]
     out += [(p, q) for p, q in zip(points, points[1:]) if math.dist(p, q) > 1]
   return out
 
@@ -535,12 +534,11 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
     raise TerraceError("the map does not begin with its worldspawn, which holds the terraces")
   ground = sceneryfu.Ground(entities)
   bounds = ground.bounds
-  x0, y0, x1, y1 = bounds
-  n, m = city.shape
+  extent = Extent(bounds, city.shape)
 
   def in_city(x, y):
-    i, j = int((y1 - y) / (y1 - y0) * n), int((x - x0) / (x1 - x0) * m)
-    return 0 <= i < n and 0 <= j < m and bool(city[i, j])
+    at = extent.nearest(x, y)
+    return bool(at and city[at])
 
   by_model = {b.model: b for b in manifest}
   by_name = {b.name: b for b in manifest}
