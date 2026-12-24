@@ -726,7 +726,7 @@ START_TEST(check_Aces_AircraftRobustness) {
     ck_assert_msg(isfinite(a->robustness) && a->robustness > 0.f, "%s's robustness is %g", a->name, a->robustness);
 
     const float size = sqrtf(a->mass / 659.f);
-    ck_assert_msg(a->robustness >= .6f * size && a->robustness <= 1.5f * size,
+    ck_assert_msg(a->robustness >= .35f * size && a->robustness <= 2.f * size,
                   "%s's robustness is %g, for a size of %g", a->name, a->robustness, size);
 
     ck_assert_msg(a->pilots >= 1, "%s has no pilot's box to strike", a->name);

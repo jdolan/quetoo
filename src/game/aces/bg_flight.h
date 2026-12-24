@@ -765,9 +765,10 @@ typedef struct {
   float crashSpeed;
 
   /**
-   * @brief How many times as much gunfire as a Sopwith Camel's its airframe takes to break up: its structure's
-   * strength against bullets, by how it was built and how it fared in the war, and by its size. Published for
-   * none; each is a judgement from what was recorded of the type, and `aircraft.json` gives its grounds.
+   * @brief How many times as much gunfire as a Sopwith Camel's the aircraft itself takes: its airframe to break up,
+   * its control surfaces and its engine's health to fail, and its engine to catch fire, though never the man in it.
+   * Its structure's strength against bullets, by how it was built and how it fared in the war, and by its size.
+   * Published for none; each is a judgement, and `aircraft.json` gives its grounds.
    */
   float robustness;
 

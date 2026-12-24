@@ -994,6 +994,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
 
   const PMoveAircraft *aircraft = Pm_Aircraft(s->index);
   const float engines = (float) Maxi(1, aircraft->numPropellers);
+  const float robustness = aircraft->robustness;
 
   for (int32_t i = 0; i < count; i++) {
     switch (zones[i]) {
@@ -1023,24 +1024,24 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
       case PM_ZONE_ENGINE:
         // an aircraft's engines are one engine's health between them, each the share of a round that strikes it, and
         // a fire in one of several is a share of the chance; an airship's engines do not catch fire
-        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE / engines);
+        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE / (engines * robustness));
         s->damageReport[G_DAMAGE_ENGINE] += damage;
-        if (!god && !s->fire && !Pm_Aircraft(s->index)->airship && Randomf() < G_FIRE_CHANCE / engines) {
+        if (!god && !s->fire && !Pm_Aircraft(s->index)->airship && Randomf() < G_FIRE_CHANCE / (engines * robustness)) {
           s->fire = true;
           s->arsonist = dmg->attacker;
         }
         break;
       case PM_ZONE_ELEVATOR:
-        s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE);
+        s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE / robustness);
         break;
       case PM_ZONE_AILERONS:
-        s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE);
+        s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE / robustness);
         break;
       case PM_ZONE_RUDDER:
-        s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
+        s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE / robustness);
         break;
       case PM_ZONE_AIRFRAME:
-        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE / Pm_Aircraft(s->index)->robustness);
+        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE / robustness);
         s->damageReport[G_DAMAGE_AIRFRAME] += damage;
         if (!s->broken) {
           const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
