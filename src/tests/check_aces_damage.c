@@ -147,8 +147,8 @@ START_TEST(check_Aces_Balloon) {
   ck_assert_float_eq(speed, PM_BALLOON_TERMINAL);
 
   const float damage[4] = { 10.f, 0.f, 30.f, 30.f };
-  ck_assert_int_eq(2, Pm_BalloonCredit(damage, 4));
-  ck_assert_int_eq(-1, Pm_BalloonCredit((const float[2]) { 0.f, 0.f }, 2));
+  ck_assert_int_eq(2, Pm_MostDamage(damage, 4));
+  ck_assert_int_eq(-1, Pm_MostDamage((const float[2]) { 0.f, 0.f }, 2));
 } END_TEST
 
 /**
@@ -168,7 +168,7 @@ START_TEST(check_Aces_BalloonDamage) {
   }
 
   ck_assert_int_eq(25, hits);
-  ck_assert_int_eq(0, Pm_BalloonCredit(damage, 3));
+  ck_assert_int_eq(0, Pm_MostDamage(damage, 3));
   ck_assert(damage[0] > damage[2] && damage[2] > 0.f && damage[1] == 0.f);
 
 } END_TEST

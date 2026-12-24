@@ -175,25 +175,46 @@ void G_ClientAnimation_Aces(GameClient *cl) {
 }
 
 /**
+ * @brief The damage that each pilot but its own did to the client's aircraft. A pilot counts even if they were
+ * shot down since, or died with the aircraft, as they are credited for what they did and not for living to see
+ * it; only one with no entity in the world is passed over.
+ */
+static void G_DamageByOthers(const GameClient *cl, float damage[MAX_CLIENTS]) {
+
+  memset(damage, 0, sizeof(float) * MAX_CLIENTS);
+
+  G_ForEachClient(other, {
+    if (other != cl && other->entity && other->entity->inUse) {
+      damage[other->ps.client] = gameAircraft[cl->ps.client].damage[other->ps.client];
+    }
+  });
+}
+
+/**
+ * @brief Scores an assist to each pilot who had a hand in what another is credited with, but for those of the
+ * team whose it was.
+ */
+static void G_ScoreAssists(const float *damage, const GameTeam *team, const GameClient *credited) {
+
+  G_ForEachClient(cl, {
+    if (cl != credited && damage[cl->ps.client] > 0.f && !(gameLevel.teams && team && cl->persistent.team == team)) {
+      G_ScorePoints(cl, G_ASSIST_POINTS);
+      cl->persistent.assists++;
+    }
+  });
+}
+
+/**
  * @see g_aces.h
  */
 GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod) {
 
-  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  float damage[MAX_CLIENTS];
+  G_DamageByOthers(cl, damage);
 
-  GameEntity *killer = NULL;
-  float most = 0.f;
+  const int32_t killer = Pm_MostDamage(damage, MAX_CLIENTS);
 
-  // not G_IsFlying: the pilot who did the most damage is credited even if they were shot down since, or
-  // died with the aircraft; only one with no entity in the world is passed over
-  G_ForEachClient(other, {
-    if (other != cl && other->entity && other->entity->inUse && s->damage[other->ps.client] > most) {
-      most = s->damage[other->ps.client];
-      killer = other->entity;
-    }
-  });
-
-  return killer ?: attacker;
+  return killer >= 0 ? ge.clients[killer]->entity : attacker;
 }
 
 /**
@@ -228,6 +249,30 @@ int32_t G_EntityPoints(const GameEntity *ent, int32_t points) {
 /**
  * @see g_aces.h
  */
+const GameTeam *G_AttackerTeam(const GameEntity *attacker) {
+
+  if (!attacker) {
+    return NULL;
+  }
+
+  if (attacker->client) {
+    return attacker->client->persistent.team;
+  }
+
+  const GameGroundGun *gun = G_GroundGun(attacker);
+  return gun ? gun->team : NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+float G_FriendlyFire(const GameTeam *team, const GameTeam *attacker) {
+  return gameLevel.teams && team && team == attacker ? Clampf01(g_friendlyFire->value) : 1.f;
+}
+
+/**
+ * @see g_aces.h
+ */
 GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_t points, GameClient *blow, bool *own) {
 
   *own = false;
@@ -240,7 +285,7 @@ GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_
     }
   });
 
-  const int32_t credit = Pm_BalloonCredit(enemy, MAX_CLIENTS);
+  const int32_t credit = Pm_MostDamage(enemy, MAX_CLIENTS);
   if (credit < 0) {
 
     // its own team's, destroyed by one of its own, costs them what a team kill does
@@ -258,12 +303,7 @@ GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_
 
   G_ScorePoints(cl, points);
 
-  G_ForEachClient(other, {
-    if (other != cl && enemy[other->ps.client] > 0.f) {
-      G_ScorePoints(other, G_ASSIST_POINTS);
-      other->persistent.assists++;
-    }
-  });
+  G_ScoreAssists(enemy, team, cl);
 
   return cl;
 }
@@ -293,15 +333,10 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
   killer->client->persistent.frags++;
   G_ScorePoints(killer->client, G_KILL_POINTS);
 
-  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  float damage[MAX_CLIENTS];
+  G_DamageByOthers(cl, damage);
 
-  // not G_IsFlying, for the same reason: an assist is earned by the damage done, not by living to see it
-  G_ForEachClient(other, {
-    if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->damage[other->ps.client] > 0.f) {
-      G_ScorePoints(other, G_ASSIST_POINTS);
-      other->persistent.assists++;
-    }
-  });
+  G_ScoreAssists(damage, cl->persistent.team, killer->client);
 }
 
 /**

@@ -12,7 +12,7 @@ the best experience, bring your HOTAS and head tracking hardware.
 
 ## Overview
 
-Two factions fly. The **Entente** spawn at the west end of a map, and the **Central Powers** 
+Two teams fly. The **Entente** spawn at the west end of a map, and the **Central Powers** 
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
@@ -155,7 +155,6 @@ one that their team does not hold before one that it does. `sv_minClients` fills
   that comes down low, and walk their tracer onto it. See [Machine gun nests](#machine-gun-nests).
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
-- **Liveries** are coming (#1198).
 
 ## Commands and binds
 

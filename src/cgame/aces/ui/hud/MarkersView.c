@@ -95,9 +95,6 @@ int32_t Cg_FindCaps(CGameCap *caps) {
     InfoString_Get(info, "height", value, sizeof(value));
     cap->height = strtof(value, NULL);
 
-    InfoString_Get(info, "points", value, sizeof(value));
-    cap->points = (int32_t) strtol(value, NULL, 10);
-
     InfoString_Get(info, "team", value, sizeof(value));
     cap->team = *value ? teamById((int32_t) strtol(value, NULL, 10)) : NULL;
 

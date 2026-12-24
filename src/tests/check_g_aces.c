@@ -1716,6 +1716,32 @@ START_TEST(kill_and_assist_credit)
 END_TEST
 
 /**
+ * @brief A pilot whose fire struck their own teammate earns no assist for an enemy's downing them.
+ */
+START_TEST(no_assist_against_a_teammate)
+  {
+    gameLevel.teams = true;
+
+    GameClient *victim = Test_Client(0, NULL, NULL), *friendly = Test_Client(1, NULL, NULL);
+    GameClient *killer = Test_Client(2, NULL, NULL), *helper = Test_Client(3, NULL, NULL);
+
+    victim->persistent.team = friendly->persistent.team = &gameTeamList[TEAM_RED];
+    killer->persistent.team = helper->persistent.team = &gameTeamList[TEAM_BLUE];
+
+    gameAircraft[0].damage[1] = 10.f;
+    gameAircraft[0].damage[2] = 30.f;
+    gameAircraft[0].damage[3] = 10.f;
+
+    G_ClientScoreKill_Aces(victim, &entities[2], 0);
+
+    ck_assert_int_eq(G_KILL_POINTS, killer->persistent.score);
+    ck_assert_int_eq(1, helper->persistent.assists);
+    ck_assert_int_eq(0, friendly->persistent.assists);
+    ck_assert_int_eq(0, friendly->persistent.score);
+  }
+END_TEST
+
+/**
  * @brief Downing a teammate costs the pilot what a kill earns, and earns the others nothing; and a
  * pilot who is the cause of their own death scores as the game's default does.
  */
@@ -8321,6 +8347,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, gunner_killed_in_flight_dies);
   tcase_add_test(tcase, pilot_sits_at_ease);
   tcase_add_test(tcase, kill_and_assist_credit);
+  tcase_add_test(tcase, no_assist_against_a_teammate);
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
