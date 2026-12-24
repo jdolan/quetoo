@@ -39,6 +39,19 @@
 #define G_WRECK_PITCH 60.f
 
 /**
+ * @brief The aircraft that each wreck was, by the wreck's entity number, from the moment that it was left: its pilot
+ * flies another by the time it comes down, and a wreck of two minutes' fall is still what it was.
+ */
+static int16_t wreckAircraft[MAX_ENTITIES];
+
+/**
+ * @return The aircraft that a wreck was.
+ */
+static const PMoveAircraft *G_Wreck_Was(const GameEntity *ent) {
+  return Pm_Aircraft(wreckAircraft[ent->s.number]);
+}
+
+/**
  * @brief How an airship's wreck falls: at no more than this speed, in metres a second, through the air; with its nose this
  * far up, in degrees, its stern low; and turning this slowly, in degrees a second.
  */
@@ -157,12 +170,7 @@ static Box3 G_Wreck_Box(const GameEntity *ent) {
  */
 static const PMoveAircraft *G_Wreck_Airship(const GameEntity *ent) {
 
-  const GameClient *owner = ent->owner ? ent->owner->client : NULL;
-  if (!owner) {
-    return NULL;
-  }
-
-  const PMoveAircraft *a = Pm_Aircraft(gameAircraft[owner->ps.client].index);
+  const PMoveAircraft *a = G_Wreck_Was(ent);
   return a->airship ? a : NULL;
 }
 
@@ -295,18 +303,15 @@ static bool G_Wreck_InWater(const GameEntity *ent) {
 
   // a long nose strikes the water with the aircraft's middle well above it, and what strikes first is its
   // propeller's disc, whose lowest blade reaches below the hub by the disc's radius
-  const GameClient *owner = ent->owner ? ent->owner->client : NULL;
-  if (owner) {
-    const PMoveAircraft *a = Pm_Aircraft(gameAircraft[owner->ps.client].index);
+  const PMoveAircraft *a = G_Wreck_Was(ent);
 
-    Vec3 forward, right, up;
-    Vec3_Vectors(ent->s.angles, &forward, &right, &up);
+  Vec3 forward, right, up;
+  Vec3_Vectors(ent->s.angles, &forward, &right, &up);
 
-    for (int32_t i = 0; i < a->numPropellers; i++) {
-      const PMovePropeller *p = &a->propellers[i];
-      const float reach = G_Wreck_Below(p->hub, forward, right, up) + p->radius * sqrtf(Maxf(0.f, 1.f - forward.z * forward.z));
-      box.mins.z = Minf(box.mins.z, -reach);
-    }
+  for (int32_t i = 0; i < a->numPropellers; i++) {
+    const PMovePropeller *p = &a->propellers[i];
+    const float reach = G_Wreck_Below(p->hub, forward, right, up) + p->radius * sqrtf(Maxf(0.f, 1.f - forward.z * forward.z));
+    box.mins.z = Minf(box.mins.z, -reach);
   }
 
   box = Box3_Translate(box, ent->s.origin);
@@ -691,6 +696,7 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   GameEntity *ent = cl->entity;
 
   GameEntity *wreck = G_AllocEntity("aircraft_wreck");
+  wreckAircraft[wreck->s.number] = (int16_t) gameAircraft[cl->ps.client].index;
 
   wreck->s.origin = ent->s.origin;
   wreck->s.angles = ent->s.angles;

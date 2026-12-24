@@ -4626,7 +4626,7 @@ START_TEST(airship_wreck_lies_on_a_roof_under_its_stern)
     cl->inventory[AMMO_FUEL] = 1000;
 
     GameEntity *ent = cl->entity;
-    ent->s.origin = MakeVec3(0.f, 0.f, 150.f);
+    ent->s.origin = MakeVec3(0.f, 0.f, 1000.f);
     ent->s.angles = Vec3_Zero();
     ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius));
     ent->dead = true;
@@ -4638,13 +4638,20 @@ START_TEST(airship_wreck_lies_on_a_roof_under_its_stern)
     GameEntity *wreck = cl->corpse;
     ck_assert_ptr_nonnull(wreck);
 
-    for (int32_t j = 0; j < 60 * QUETOO_TICK_RATE && !(wreck->velocity.z == 0.f && wreck->s.origin.z < 100.f && testCrash.count); j++) {
+    // its pilot is in a SPAD before the hull is down, and the hull is the airship that it was
+    const int32_t spad = Pm_AircraftIndex("spad-s7");
+    ck_assert_int_ge(spad, 0);
+
+    for (int32_t j = 0; j < 10 * QUETOO_TICK_RATE; j++) {
       gameLevel.time += QUETOO_TICK_MILLIS;
       Test_RunThinks();
     }
 
-    // run on to rest
-    for (int32_t j = 0; j < 20 * QUETOO_TICK_RATE; j++) {
+    ck_assert_float_gt(wreck->s.origin.z, 100.f);
+    s->index = spad;
+
+    // and on to rest
+    for (int32_t j = 0; j < 120 * QUETOO_TICK_RATE; j++) {
       gameLevel.time += QUETOO_TICK_MILLIS;
       Test_RunThinks();
     }
