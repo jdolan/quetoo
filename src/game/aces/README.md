@@ -558,7 +558,8 @@ would never fly them. Cappy's autumn 1917 flies a Gotha raid and a Breguet raid,
 Page, and its winter 1917 the Albatros C.III sortie.
 
 A bot turns into the wind to take off only where its run is clear and the ground ahead lies below what it
-climbs, and once off its field it turns for the middle of the map while it is still low by the edge.
+climbs; as it climbs out, it turns away from ground that rises faster than it climbs; and once off its field
+it turns for the middle of the map while it is still low by the edge.
 
 A flight that starts on its field holds there for a minute before its takeoff roll. In that minute a human of its
 team, dead or spectating, takes an open pilot's seat with `claim`, and flies it in the flight's aircraft; the bots

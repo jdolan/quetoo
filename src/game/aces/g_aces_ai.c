@@ -2690,8 +2690,21 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   Vec3 slot = Vec3_Fmaf(leader->entity->s.origin, -back, forward);
   slot = Vec3_Fmaf(slot, lateral, right);
 
-  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_WindAt(cl->entity->s.origin), G_Ai_Avoid(cl), doctrine.decisionMillis / 1000.f,
+  const Vec3 wind = G_WindAt(cl->entity->s.origin);
+  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, wind, G_Ai_Avoid(cl), doctrine.decisionMillis / 1000.f,
                      &p->formation, &p->direction, &p->throttle);
+
+  // a slot far above is climbed to no steeper than the aircraft holds its speed: pitched straight at it, a
+  // slow wingman under a fast leader stalls, noses down, pitches up again, and low down flies into the ground
+  const float altitude = cl->entity->s.origin.z;
+  const float climbSpeed = Pm_ClimbSpeed(a, altitude);
+  const float rate = Pm_ClimbRate(a, altitude, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
+  const float steepest = Pm_ClimbLimit(&cl->ps.pmState, wind, climbSpeed, rate) + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, climbSpeed, &p->climb), 0.f);
+  if (p->direction.z > sinf(steepest)) {
+    const Vec3 across = MakeVec3(p->direction.x, p->direction.y, 0.f);
+    const Vec3 along = Vec3_Length(across) > .01f ? Vec3_Normalize(across) : forward;
+    p->direction = Vec3_Fmaf(Vec3_Scale(along, cosf(steepest)), sinf(steepest), Vec3_Up());
+  }
 
   // a slot far below is come down to no steeper, and no faster, than an enemy is
   const Vec3 own = cl->ps.pmState.velocity;
@@ -3885,9 +3898,10 @@ static Vec3 G_Ai_Runway(const GameClient *cl, const PMoveAircraft *a) {
  * turns it from, and which, steered for, turned it further, until it rolled across its field, or round in a
  * circle, sliding sideways as it lifted off; nor away from a teammate rolling beside it, which each holding
  * its own runway keeps clear of, and a turn on the ground drove into. Once it lifts off, it climbs out the
- * way that its nose points, wings level, as steeply as its airspeed lets it, and never back down onto the
- * ground, until it is the climb-out height above it, where a turn does not put a wingtip into it, or for
- * as long as the doctrine allows, should the ground rise as fast as it climbs. Until it
+ * way that its nose points, wings level unless the ground ahead rises faster than it climbs, which it
+ * turns away from as it gets clear of the ground, as steeply as its airspeed lets it, and never back down
+ * onto the ground, until it is the climb-out height above it, where a turn does not put a wingtip into it,
+ * or for as long as the doctrine allows, should the ground rise as fast as it climbs. Until it
  * is clear of the ground, it holds its stick back as it flew off: Pm_FlyTowardInWind works the stick by how far
  * the nose is from where it is asked for, and a heavy aircraft holds its nose well above its flight path to
  * climb, so that asked for its climb alone, or pulled up as from ground ahead, it lowered its nose, and
@@ -3943,7 +3957,13 @@ static bool G_Ai_TakeOff(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
   const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
 
-  p->direction = G_Ai_Climb(cl, p, heading, origin.z + doctrine.deck, climbSpeed, rate);
+  // where the ground ahead rises faster than it climbs, it turns away: not at all until its wingtips are
+  // clear of the ground, and further as it climbs, from a share of its span to half of it, so that the
+  // bank of its turn does not put one into the ground
+  const float clear = Clampf01((height / Pm_Wingspan(a) - .15f) / .35f);
+  const Vec3 course = Pm_LimitTurn(heading, G_Ai_ClearCourse(cl, a, heading, height), doctrine.climbingTurn * clear);
+
+  p->direction = G_Ai_Climb(cl, p, course, origin.z + doctrine.deck, climbSpeed, rate);
 
   // until it is clear of the ground, it holds the stick back as it flew off, and eases it only as it
   // climbs, rather than diving for the speed into the ground: its nose asked for above where it is, by
@@ -3957,7 +3977,7 @@ static bool G_Ai_TakeOff(const GameClient *cl, GameAiPilot *p, const PMoveAircra
 
   const float floor = pitch + pull - 2.f * path;
   if (p->direction.z < sinf(floor)) {
-    p->direction = Vec3_Fmaf(Vec3_Scale(heading, cosf(floor)), sinf(floor), Vec3_Up());
+    p->direction = Vec3_Fmaf(Vec3_Scale(course, cosf(floor)), sinf(floor), Vec3_Up());
     p->climb.trim = Maxf(p->climb.trim, floor - path);
   }
 
