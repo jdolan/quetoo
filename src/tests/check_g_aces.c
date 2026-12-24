@@ -4069,6 +4069,88 @@ START_TEST(burst_errs_whichever_way_it_points)
 END_TEST
 
 /**
+ * @brief The trace of ground that lies at a height of nothing.
+ */
+static CollisionTrace Test_GroundTrace(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+  if (start.z > 0.f && end.z < 0.f) {
+    tr.fraction = start.z / (start.z - end.z);
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A machine gun nest near the front, with no aircraft to fire at, fires bursts across it at ground level,
+ * and one that stands far behind it does not; nor do its bullets harm the enemy's guns.
+ */
+START_TEST(machine_gun_nest_fires_across_the_front)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
+                                     &gameTeamList[TEAM_RED]);
+
+    gi.Trace = Test_GroundTrace;
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.LoadFile = Test_LoadGround;
+    gi.FreeFile = Test_FreeGround;
+    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+
+    // the enemy's ground begins 500 m to the east
+    for (int32_t i = 0; i < (int32_t) sizeof(testGround); i++) {
+      testGround[i] = i % 512 < 240 ? 1 : i % 512 < 272 ? 0 : 2;
+    }
+
+    int32_t bursts = 0;
+    const int32_t fired = numAllocatedEntities;
+
+    for (int32_t i = 0; i < 4000 && bursts < 3; i++) {
+      gameLevel.time = Maxi(gameLevel.time + 1, pieceEntity.nextThink);
+
+      const bool sweeping = a->sweeping;
+      const int32_t rounds = numAllocatedEntities;
+      G_Antiaircraft_Think(a);
+
+      if (sweeping && numAllocatedEntities > rounds) {
+        const GameEntity *bullet = &allocatedEntities[(numAllocatedEntities - 1) % lengthof(allocatedEntities)];
+        const Vec3 dir = Vec3_Normalize(bullet->velocity);
+        ck_assert_float_gt(dir.x, .7f);
+        ck_assert_float_lt(fabsf(dir.z), .1f);
+      }
+
+      bursts += sweeping && !a->sweeping;
+    }
+
+    ck_assert_int_eq(bursts, 3);
+    ck_assert_int_ge(numAllocatedEntities - fired, 30);
+
+    // one whose enemy is 4 km off keeps quiet
+    a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_RED]);
+    gi.Trace = Test_GroundTrace;
+    gi.EntityValue = Test_ChartBounds;
+    pieceEntity.s.origin = MakeVec3(-3500.f, 0.f, 0.f);
+
+    for (int32_t i = 0; i < 1000; i++) {
+      gameLevel.time = Maxi(gameLevel.time + 1, pieceEntity.nextThink);
+      G_Antiaircraft_Think(a);
+      ck_assert(!a->sweeping);
+    }
+
+    // and a nest's bullets do the enemy's guns no harm
+    const int16_t health = pieceEntity.health;
+    GameDamage dmg = { .target = &pieceEntity, .attacker = &pieceEntity, .damage = 10, .flags = DMG_BULLET };
+    G_GroundGun_Damage(a, &dmg);
+    ck_assert_int_eq(pieceEntity.health, health);
+    ck_assert_uint_eq(a->coverTime, 0);
+  }
+END_TEST
+
+/**
  * @brief A machine gun nest is a gun on the ground of its own role: its crew takes a moment to open fire on
  * an enemy that they have just seen, then fires a burst of bullets at it, each an aircraft gun's, at their
  * rate, and rests; they load a fresh belt when theirs is spent; and they hold their fire when one of their
@@ -8442,6 +8524,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, burst_errs_whichever_way_it_points);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
+  tcase_add_test(tcase, machine_gun_nest_fires_across_the_front);
   tcase_add_test(tcase, bomb_impact);
   tcase_add_test(tcase, artillery_obituary);
   tcase_add_test(tcase, crash_sent_at_impact);

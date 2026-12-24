@@ -920,6 +920,17 @@ typedef struct {
    */
   float elevation, yawRate, elevationRate;
 
+  /**
+   * @brief For a machine gun near the front: the way to the enemy's ground, level, or zero for one that is too
+   * far behind the lines; when its crew next fire across them; and whether they do, which way, and how fast, in
+   * radians a second, they swing their fire along the enemy's trench.
+   */
+  Vec3 front;
+  uint32_t sweepTime;
+  bool sweeping;
+  Vec3 sweep;
+  float sweepRate;
+
   float damage[MAX_CLIENTS];
 } GameGroundGun;
 
@@ -1914,6 +1925,12 @@ bool G_InitEntity_Aces(GameEntity *ent);
 bool G_Allows(int32_t realism);
 
 // g_aces_client.c
+
+/**
+ * @return Whose ground the point is on, as charts/<map>/teams.dat gives it: 1 for the first team's, 2 for the
+ * second's, 0 for no man's land, or -1 if the level does not say.
+ */
+int32_t G_GroundTeam(const Vec3 origin);
 
 /**
  * @return True if the client flies an aircraft: connected, with an entity that is alive and in the
