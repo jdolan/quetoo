@@ -159,35 +159,40 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
     cl->inventory[AMMO_FUEL] = Maxi(0, cl->inventory[AMMO_FUEL] - burned);
   }
 
-  float wear = 0.f;
+  float wear[G_WEAR_CAUSES] = { 0.f };
 
   if (s->rpm > a->rpmMax) {
-    wear += .4f * (s->rpm / a->rpmMax - 1.f);
+    wear[G_WEAR_OVERSPEED] = .4f * (s->rpm / a->rpmMax - 1.f);
   }
 
   if (s->temperature > a->temperatureMax) {
-    wear += G_OVERHEAT_WEAR * (s->temperature - a->temperatureMax);
+    wear[G_WEAR_HEAT] = G_OVERHEAT_WEAR * (s->temperature - a->temperatureMax);
   }
 
   if (s->temperature < a->temperatureMin && output > .5f) {
-    wear += .0005f * (a->temperatureMin - s->temperature) * 2.f * (output - .5f);
+    wear[G_WEAR_COLD] = .0005f * (a->temperatureMin - s->temperature) * 2.f * (output - .5f);
   }
 
   if (lean > .05f && output > .5f) {
-    wear += .2f * (lean - .05f) * output;
+    wear[G_WEAR_LEAN] = .2f * (lean - .05f) * output;
   }
 
   if (rich > .15f) {
-    wear += .05f * (rich - .15f);
+    wear[G_WEAR_RICH] = .05f * (rich - .15f);
   }
 
   if (running) {
-    wear += G_DETONATION_WEAR * Pm_Detonation(a, controls, altitude);
+    wear[G_WEAR_DETONATION] = G_DETONATION_WEAR * Pm_Detonation(a, controls, altitude);
   }
 
   // a god's engine runs hot and loses power as any other, but never wears
   if (!(ent->flags & FL_GOD_MODE)) {
-    s->engine = Maxf(0.f, s->engine - wear * dt);
+    float total = 0.f;
+    for (int32_t i = 0; i < G_WEAR_CAUSES; i++) {
+      total += wear[i];
+      s->worn[i] += Minf(wear[i] * dt, s->engine);
+    }
+    s->engine = Maxf(0.f, s->engine - total * dt);
   }
 
   // the profiler records how the engine fares every few seconds: how hot it runs against its limit, what of its
@@ -195,9 +200,12 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   static uint32_t recorded[MAX_CLIENTS];
   if (gameLevel.time - recorded[cl->ps.client] >= G_ENGINE_PROFILE_MILLIS) {
     recorded[cl->ps.client] = gameLevel.time;
-    G_Ai_Profile_Event(cl->ps.client, "ENGINE", "aircraft=%s temp=%d max=%d power=%.2f health=%.2f starved=%.2f rpm=%d fuel=%d",
+    // what it has worn since it spawned, by cause, apart from what bullets and fire took of it
+    G_Ai_Profile_Event(cl->ps.client, "ENGINE", "aircraft=%s temp=%d max=%d power=%.2f health=%.2f starved=%.2f rpm=%d fuel=%d "
+                       "overspeed=%.3f heat=%.3f cold=%.3f lean=%.3f rich=%.3f detonation=%.3f",
                        a->name, (int32_t) s->temperature, (int32_t) a->temperatureMax, s->power, s->engine, s->starved,
-                       (int32_t) s->rpm, cl->inventory[AMMO_FUEL] / 10);
+                       (int32_t) s->rpm, cl->inventory[AMMO_FUEL] / 10, s->worn[G_WEAR_OVERSPEED], s->worn[G_WEAR_HEAT],
+                       s->worn[G_WEAR_COLD], s->worn[G_WEAR_LEAN], s->worn[G_WEAR_RICH], s->worn[G_WEAR_DETONATION]);
   }
 }
 
