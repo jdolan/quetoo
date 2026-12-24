@@ -454,7 +454,7 @@ def gardens(xs, ys, preset: dict, seed: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city: bool = False):
+           garden_city=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -621,8 +621,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     paint(banks * 0.8, preset["wet_meadow"])
     del banks
     # a city of gardens has them in the fields' place, under any snow
-    if city is not None and garden_city:
-      inside = at_texels(city, pixels)
+    if garden_city is not None:
+      inside = at_texels(garden_city, pixels)
       for row in range(0, pixels, 256):
         band = slice(row, row + 256)
         colour[band] += (gardens(xs, ys[band], preset, seed) / 255.0 - colour[band]) * (inside[band] * 0.92)[..., None]
@@ -659,16 +659,20 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
-    if city is not None and garden_city:
+    # the rest of the city, where only a part of it is gardens
+    paved = None if city is None or garden_city is city else city if garden_city is None else \
+        np.where(garden_city > 0.5, 0.0, city)
+    if garden_city is not None:
       # its pavements, along the streets, trodden clear of most of any snow
       paving = np.asarray(preset.get("city", (176, 166, 146)), dtype=np.float32)
       if snow:
         paving = paving + (np.asarray(preset["snow_colour"], dtype=np.float32) - paving) * 0.35
-      paint(at_texels(city, pixels) * (1.0 - woods) * cover(road_edge - PAVEMENT / 2, PAVEMENT / 2, texel) * 0.9, paving)
-    elif city is not None:
+      paint(at_texels(garden_city, pixels) * (1.0 - woods) * cover(road_edge - PAVEMENT / 2, PAVEMENT / 2, texel) * 0.9,
+            paving)
+    if paved is not None:
       # a city's ground: paved, sandy brown and light grey like its roads, over the fields and the gardens, but
       # not the parks, which are woods, nor the roads and water, which are painted after
-      inside = at_texels(city, pixels)
+      inside = at_texels(paved, pixels)
       paint(inside * (1.0 - woods) * 0.95, preset.get("city", (176, 166, 146)))
     if "woods_palette" in preset:
       # the crowns turn, a tree at a time and a stand at a time
@@ -815,8 +819,9 @@ EPILOG = ("The texture's first texel lies at the terrain's north-west corner, wh
 def add_arguments(p):
   p.add_argument("--city", metavar="MASK",
                  help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
-  p.add_argument("--gardens", action="store_true",
-                 help="the --city is back gardens with pavements beside its streets, not paving: for one built up in terraces")
+  p.add_argument("--gardens", nargs="?", const=True, metavar="MASK",
+                 help="the --city, or with a MASK that part of it, is back gardens with pavements beside its streets, not "
+                      "paving: for a town built up in terraces")
   p.add_argument("heightmap", help="a grayscale heightmap, 16 or 8 bit")
   p.add_argument("output", help="the JPEG to write")
   p.add_argument("--size", type=float, nargs=2, required=True, metavar=("X", "Y"), help="the terrain's extent, square")
@@ -868,8 +873,10 @@ def run(args) -> int:
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
     front = load_gray(args.front, GroundError) if args.front else None
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
+    gardens_ = getattr(args, "gardens", None)
+    garden_city = city if gardens_ is True else load_gray(gardens_, GroundError) if gardens_ else None
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
-                               getattr(args, "gardens", False))
+                               garden_city)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

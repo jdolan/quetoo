@@ -9,6 +9,7 @@
   roads    adds villages and roads to a terrain map, where they are asked for, keeping what it holds
   streets  redraws a terrain map's painted roads at one width, and cuts lanes through a city's large blocks
   grade    grades the heightmap along the terrain map's rivers, so that their water lies just below their banks
+  town     keeps of a city mask only its towns, at the points given, and not its villages
   brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
@@ -39,6 +40,7 @@ COMMANDS = {
   "streets": ("streets", "Redraw a terrain map's painted roads at one width, and cut lanes through its city's large blocks."),
   "grade": ("grade", "Grade a heightmap along its terrain map's rivers, cutting valleys through rises and filling dips, so "
                      "that their water lies just below their banks."),
+  "town": ("town", "Keep of a city mask only its towns, at the points given, and not its villages."),
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),

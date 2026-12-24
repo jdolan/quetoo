@@ -38,6 +38,7 @@ EXTRA_DIST = \
 	terrainfu/streets.py \
 	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
+	terrainfu/town.py \
 	terrainfu/water.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
