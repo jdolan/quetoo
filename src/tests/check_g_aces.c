@@ -5791,6 +5791,47 @@ START_TEST(bots_share_out_the_balloons)
   }
 END_TEST
 
+static const Entity wideChartBounds = { .string = "-30000 -30000 30000 30000" };
+
+static const Entity *Test_WideChartBounds(const Entity *entity, const char *key) {
+  return strcmp(key, "chart_bounds") ? &noKeys : &wideChartBounds;
+}
+
+/**
+ * @brief A new level forgets the last one's edge: a bot near it turns for the middle, and in a wider level of
+ * the same name it flies on.
+ */
+START_TEST(bot_forgets_the_last_level_edge)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(-7700.f, -1000.f, 1000.f));
+    p->flying = p->departed = true;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+    p->waypoint = MakeVec3(-20000.f, -1000.f, 0.f);
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_gt(p->direction.x, -.99f);
+
+    gi.EntityValue = Test_WideChartBounds;
+    G_Ai_ClearLevel();
+
+    p->direction = MakeVec3(-1.f, 0.f, 0.f);
+    p->waypoint = MakeVec3(-20000.f, -1000.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.x, -.99f);
+  }
+END_TEST
+
 /**
  * @brief A bot low over the ground holds its bank to what its aircraft turns at without sinking, a heavy
  * bomber gently; high above it, it banks as it likes.
@@ -8167,6 +8208,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
   tcase_add_test(tcase, bots_share_out_the_balloons);
+  tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);

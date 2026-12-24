@@ -686,6 +686,7 @@ void G_LevelWillSpawn_Aces(void) {
 
   // the bots' state names the last level's guns, sites and teammates: they begin this one anew
   memset(gamePilots, 0, sizeof(gamePilots));
+  G_Ai_ClearLevel();
 
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));

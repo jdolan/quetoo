@@ -830,6 +830,14 @@ static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const
 }
 
 /**
+ * @brief The rectangle that G_Ai_Edge reads, and whether it has read it.
+ */
+static struct {
+  Box3 box;
+  bool read;
+} edge;
+
+/**
  * @return The rectangle that a bot keeps to, in the level's x and y: the chart bounds that the level's
  * worldspawn carries, if its build wrote them, which are the extent its author means to be flown; or
  * else the world model's bounds, which a level without a chart is bounded by, sky and all. A level with
@@ -837,30 +845,27 @@ static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const
  */
 static Box3 G_Ai_Edge(void) {
 
-  static char level[MAX_QPATH];
-  static Box3 edge;
-
-  if (!*level || Str_Compare(level, gameLevel.name)) {
-    Str_Copy(level, gameLevel.name, sizeof(level));
+  if (!edge.read) {
+    edge.read = true;
 
     float b[4];
     const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
 
     if (chart && sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4 && b[2] > b[0] && b[3] > b[1]) {
-      edge = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
+      edge.box = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
     } else {
       const CollisionBsp *bsp = gi.Bsp();
       const Box3 world = bsp && bsp->numModels ? bsp->models[0].bounds : Box3_Null();
 
       if (world.maxs.x > world.mins.x && world.maxs.y > world.mins.y) {
-        edge = world;
+        edge.box = world;
       } else {
-        edge = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
+        edge.box = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
       }
     }
   }
 
-  return edge;
+  return edge.box;
 }
 
 /**
@@ -1878,6 +1883,11 @@ typedef struct {
 static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES + G_MAX_GROUND_GUNS];
 
 /**
+ * @brief The frame that the objectives were last looked at in.
+ */
+static uint32_t objectivesTime = UINT32_MAX;
+
+/**
  * @return The nearest point of the objective's bounds to the point.
  */
 static Vec3 G_Ai_ObjectivePoint(const GameObjective *o, const Vec3 point) {
@@ -2013,18 +2023,10 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
  */
 static void G_Ai_UpdateObjectives(void) {
 
-  static uint32_t time = UINT32_MAX;
-  static char level[MAX_QPATH];
-
-  if (time == gameLevel.time) {
+  if (objectivesTime == gameLevel.time) {
     return;
   }
-
-  if (gameLevel.time < time || Str_Compare(level, gameLevel.name)) {
-    memset(objectives, 0, sizeof(objectives));
-    Str_Copy(level, gameLevel.name, sizeof(level));
-  }
-  time = gameLevel.time;
+  objectivesTime = gameLevel.time;
 
   for (int32_t i = 0; i < (int32_t) lengthof(objectives); i++) {
     GameObjective *o = &objectives[i];
@@ -5315,35 +5317,32 @@ static bool G_Ai_Aloft(const GameClient *cl) {
 }
 
 /**
+ * @brief What G_Ai_ProfilePasses follows: the passes under way, and where each client was.
+ */
+static struct {
+  GameAiPass passes[G_AI_MAX_PASSES];
+  int32_t numPasses;
+  Vec3 last[MAX_CLIENTS];
+  bool had[MAX_CLIENTS];
+} follow;
+
+/**
  * @see g_aces.h
  */
 void G_Ai_ProfilePasses(void) {
-
-  static GameAiPass passes[G_AI_MAX_PASSES];
-  static int32_t numPasses;
-  static Vec3 previous[MAX_CLIENTS];
-  static bool had[MAX_CLIENTS];
-  static uint32_t time;
 
   if (!G_Ai_Profile_Recording()) {
     return;
   }
 
-  // a new level, or a new match, forgets the passes that it was following
-  if (gameLevel.time < time) {
-    numPasses = 0;
-    memset(had, 0, sizeof(had));
-  }
-  time = gameLevel.time;
-
   // a client that has gone leaves no position behind to be compared with when its slot is taken again, and
   // no pass that it began: its aircraft is not there to report one
   for (int32_t i = 0; i < sv_maxClients->integer; i++) {
     if (!ge.clients[i]->inUse) {
-      had[i] = false;
-      for (int32_t k = numPasses - 1; k >= 0; k--) {
-        if (passes[k].a == i) {
-          passes[k] = passes[--numPasses];
+      follow.had[i] = false;
+      for (int32_t k = follow.numPasses - 1; k >= 0; k--) {
+        if (follow.passes[k].a == i) {
+          follow.passes[k] = follow.passes[--follow.numPasses];
         }
       }
     }
@@ -5359,16 +5358,16 @@ void G_Ai_ProfilePasses(void) {
       const GameClient *b = ge.clients[j];
 
       GameAiPass *pass = NULL;
-      for (int32_t k = 0; k < numPasses; k++) {
-        if (passes[k].a == i && passes[k].b == j) {
-          pass = &passes[k];
+      for (int32_t k = 0; k < follow.numPasses; k++) {
+        if (follow.passes[k].a == i && follow.passes[k].b == j) {
+          pass = &follow.passes[k];
           break;
         }
       }
 
-      const bool both = b->inUse && G_Ai_Aloft(a) && G_Ai_Aloft(b) && had[i] && had[j];
+      const bool both = b->inUse && G_Ai_Aloft(a) && G_Ai_Aloft(b) && follow.had[i] && follow.had[j];
       const Vec3 now = both ? Vec3_Subtract(b->entity->s.origin, a->entity->s.origin) : Vec3_Zero();
-      const Vec3 then = both ? Vec3_Subtract(previous[j], previous[i]) : Vec3_Zero();
+      const Vec3 then = both ? Vec3_Subtract(follow.last[j], follow.last[i]) : Vec3_Zero();
 
       // the nearest that they came since last frame, along the straight line that they flew between
       const Vec3 step = Vec3_Subtract(now, then);
@@ -5377,8 +5376,8 @@ void G_Ai_ProfilePasses(void) {
       const float closest = both ? Vec3_Length(Vec3_Fmaf(then, u, step)) : FLT_MAX;
 
       if (both && closest < G_AI_PASS_RANGE) {
-        if (!pass && numPasses < G_AI_MAX_PASSES) {
-          pass = &passes[numPasses++];
+        if (!pass && follow.numPasses < G_AI_MAX_PASSES) {
+          pass = &follow.passes[follow.numPasses++];
           *pass = (GameAiPass) { .a = i, .b = j, .closest = FLT_MAX };
         }
         if (pass && closest < pass->closest) {
@@ -5394,15 +5393,31 @@ void G_Ai_ProfilePasses(void) {
                            pass->closest, (int32_t) pass->closing, Maxf(Pm_Wingspan(pa), Pm_Wingspan(pb)),
                            .5f * (pa->radius + pb->radius), G_OnSameTeam(a, b), a->ai && b->ai,
                            !both || a->entity->dead || b->entity->dead);
-        *pass = passes[--numPasses];
+        *pass = follow.passes[--follow.numPasses];
       }
     }
   }
 
   G_ForEachClient(cl, {
-    had[cl->ps.client] = G_Ai_Aloft(cl);
-    if (had[cl->ps.client]) {
-      previous[cl->ps.client] = cl->entity->s.origin;
+    follow.had[cl->ps.client] = G_Ai_Aloft(cl);
+    if (follow.had[cl->ps.client]) {
+      follow.last[cl->ps.client] = cl->entity->s.origin;
     }
   });
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Ai_ClearLevel(void) {
+
+  memset(&edge, 0, sizeof(edge));
+
+  memset(objectives, 0, sizeof(objectives));
+  objectivesTime = UINT32_MAX;
+
+  memset(&flares, 0, sizeof(flares));
+  flares.time = UINT32_MAX;
+
+  memset(&follow, 0, sizeof(follow));
 }
