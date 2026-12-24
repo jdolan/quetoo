@@ -304,14 +304,19 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 /**
  * @see g_aces.h
  */
-void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt) {
+float G_Airspeed(const GameClient *cl) {
+  return Vec3_Distance(cl->entity->velocity, G_WindAt(cl->entity->s.origin));
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunAirframe(GameAircraftState *s, float airspeed, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  // the air that it flies through tears them, not the ground that goes by beneath: a tail wind is no load on them
-  const float speed = Vec3_Length(Vec3_Subtract(cl->entity->velocity, G_WindAt(cl->entity->s.origin)));
-  if (speed > a->vne) {
-    const float flutter = (speed / a->vne - 1.f) * dt;
+  if (airspeed > a->vne) {
+    const float flutter = (airspeed / a->vne - 1.f) * dt;
     s->elevator = Maxf(0.f, s->elevator - flutter);
     s->ailerons = Maxf(0.f, s->ailerons - flutter);
     s->rudder = Maxf(0.f, s->rudder - flutter);
@@ -375,9 +380,10 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const float dt = cmd->msec / 1000.f;
 
   G_TakeControls(s, cmd);
-  G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), dt);
-  G_RunAirframe(cl, s, dt);
-  G_RunFire(cl, s, dt);
+  const float airspeed = G_Airspeed(cl);
+  G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), airspeed, dt);
+  G_RunAirframe(s, airspeed, dt);
+  G_RunFire(cl, s, airspeed, dt);
   G_RunAirship(cl, s, dt);
 
   G_FireFlarePistol(cl, s, cmd);

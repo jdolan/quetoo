@@ -91,13 +91,13 @@ static float G_TemperatureEfficiency(const PMoveAircraft *a, float temperature) 
 /**
  * @see g_aces.h
  */
-void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt) {
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor,
+                 float airspeed, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const GameEntity *ent = cl->entity;
 
   const float altitude = ent->s.origin.z;
-  const float speed = Vec3_Length(ent->velocity);
   const float ambient = 15.f - .0065f * altitude;
 
   // an engine that is firing keeps firing, but one that has stopped, or is only windmilling, catches
@@ -119,7 +119,7 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
 
   const float output = Pm_EngineOutput(a, controls, altitude, s->power);
 
-  s->rpm = Pm_EngineSpool(a, s->rpm, running, output, speed, dt);
+  s->rpm = Pm_EngineSpool(a, s->rpm, running, output, airspeed, dt);
 
   // a lean mixture burns hotter, and a rich one cooler
   const float ideal = Pm_IdealMixture(a, altitude);
@@ -142,10 +142,10 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   float heat, cooling;
   if (a->engine != PM_ENGINE_INLINE) {
     heat = e->heat * burn;
-    cooling = e->cooling * density * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * speed / a->maxSpeed);
+    cooling = e->cooling * density * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * airspeed / a->maxSpeed);
   } else {
     heat = e->heat * burn;
-    cooling = e->cooling * density * (e->airflow + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
+    cooling = e->cooling * density * (e->airflow + airspeed / a->maxSpeed) * (.15f + .85f * controls->radiator);
   }
 
   s->temperature += (heat - cooling * (s->temperature - ambient)) * dt;
@@ -260,7 +260,7 @@ void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt) {
 /**
  * @see g_aces.h
  */
-void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
+void G_RunFire(GameClient *cl, GameAircraftState *s, float airspeed, float dt) {
 
   if (!s->fire) {
     return;
@@ -273,7 +273,7 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
     s->engine = Maxf(0.f, s->engine - G_FIRE_WEAR * dt);
   }
 
-  if (Vec3_Length(ent->velocity) > G_FIRE_BLOWOUT_SPEED * a->vne && Randomf() < G_FIRE_BLOWOUT * dt) {
+  if (airspeed > G_FIRE_BLOWOUT_SPEED * a->vne && Randomf() < G_FIRE_BLOWOUT * dt) {
     s->fire = false;
     return;
   }

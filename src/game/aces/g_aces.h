@@ -1135,10 +1135,18 @@ void G_TakeControls(GameAircraftState *s, const PMoveCmd *cmd);
 void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel);
 
 /**
+ * @return The speed, in metres per second, of the client's aircraft through the air about it, which is what cools
+ * its engine, blows out its fire and tears its surfaces: not its speed over the ground, to which the wind adds. It
+ * traces for the wind, so a move works it out once.
+ */
+float G_Airspeed(const GameClient *cl);
+
+/**
  * @brief Flown faster through the air than it must ever be, the aircraft's control surfaces flutter and tear.
+ * @param airspeed Its speed through the air, from `G_Airspeed`.
  * @param dt The time of the move, in seconds.
  */
-void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt);
+void G_RunAirframe(GameAircraftState *s, float airspeed, float dt);
 
 /**
  * @brief Runs the client's aircraft for the command they flew, fires the flares and drops the bombs
@@ -1185,9 +1193,11 @@ void G_ClientDidChangeUserInfo_Aces(GameClient *cl);
  * wear that abuse does it. Overspeeding it in a dive, letting it overheat, working it hard while it
  * is cold, or running it too lean or too rich, or detonating it, each wears away the power it can deliver.
  * The load factor, from `Pm_LoadFactor`, starves it of fuel while it is below a little negative g, as it
- * falters and stops, and feeds it again as it is not, as it catches.
+ * falters and stops, and feeds it again as it is not, as it catches. The airspeed, from `G_Airspeed`, turns
+ * its propeller and cools it.
  */
-void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt);
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor,
+                 float airspeed, float dt);
 
 /**
  * @brief Stops the aircraft's engine for good: it has no health left to deliver any power, and
@@ -1196,10 +1206,10 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
 void G_StopEngine(GameClient *cl, GameAircraftState *s);
 
 /**
- * @brief Burns the engine, and its pilot, until a fast enough dive blows the fire out. The burns are
- * credited to whoever set it alight.
+ * @brief Burns the engine, and its pilot, until a fast enough dive blows the fire out, by the airspeed, from
+ * `G_Airspeed`. The burns are credited to whoever set it alight.
  */
-void G_RunFire(GameClient *cl, GameAircraftState *s, float dt);
+void G_RunFire(GameClient *cl, GameAircraftState *s, float airspeed, float dt);
 
 /**
  * @brief The objective points that an enemy scores who sets alight an airship that falls.
