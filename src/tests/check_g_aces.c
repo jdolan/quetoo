@@ -115,6 +115,15 @@ GameEntity *G_AllocEntity(const char *classname) {
 void G_ClientRespawn(GameClient *cl, bool voluntary) {
 }
 
+/**
+ * @brief The `kill`s that the game under test gave its clients.
+ */
+static int32_t numKills;
+
+void G_Kill_f(GameClient *cl) {
+  numKills++;
+}
+
 void G_ClientSpectate(GameClient *cl, bool voluntary) {
 }
 
@@ -3527,8 +3536,8 @@ static GameClient *Test_Flier(int32_t n, GameTeam *team, const Vec3 origin, cons
 
 /**
  * @brief A pilot who finishes a flight leaves their aircraft, but not their team: they are on the scoreboard,
- * with their score, their health and no death, until they choose their next aircraft. One who still flies can
- * not, nor one who has finished already.
+ * with their score, their health and no death, until they choose their next aircraft. One who still flies, or
+ * rolls too fast, dies of it; and one who has finished already can not.
  */
 START_TEST(finished_flight_keeps_its_pilot)
   {
@@ -3571,17 +3580,23 @@ START_TEST(finished_flight_keeps_its_pilot)
     Str_Copy(gameAerodromes[0].name, "Vert Galant", sizeof(gameAerodromes[0].name));
     gameNumAerodromes = 1;
 
-    // in the air
-    cl->ps.pmState.flags = 0;
-    G_FinishFlight(cl);
-    ck_assert_str_eq(clientPrinted, "Land and stop first\n");
-    ck_assert(!G_IsBetweenFlights(cl));
-    ck_assert(!ent->dead);
-    ck_assert_int_eq(numDebriefed, 0);
+    // in the air, and on the ground at 40 km/h, it is as `kill`
+    for (int32_t i = 0; i < 2; i++) {
+      cl->ps.pmState.flags = i ? PMF_ON_GROUND : 0;
+      cl->ps.pmState.velocity = MakeVec3(i ? 40.f / 3.6f : 0.f, 0.f, 0.f);
 
-    // on the ground, at rest
+      numKills = 0;
+      G_FinishFlight(cl);
+      ck_assert_int_eq(numKills, 1);
+      ck_assert(!G_IsBetweenFlights(cl));
+      ck_assert_int_eq(numDebriefed, 0);
+    }
+
+    // on the ground, at 25 km/h
     cl->ps.pmState.flags = PMF_ON_GROUND;
+    cl->ps.pmState.velocity = MakeVec3(25.f / 3.6f, 0.f, 0.f);
     G_FinishFlight(cl);
+    ck_assert_int_eq(numKills, 1);
     ck_assert(G_IsBetweenFlights(cl));
     ck_assert(!G_IsFlying(cl));
     ck_assert(!cl->persistent.spectator);

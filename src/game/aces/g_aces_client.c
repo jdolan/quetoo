@@ -592,9 +592,9 @@ void G_Debrief(GameClient *cl, GameFlightEnd end) {
 }
 
 /**
- * @brief The speed, in metres per second, under which an aircraft on the ground is at rest.
+ * @brief The speed, in metres per second, under which a pilot on the ground may safely leave their aircraft: 30 km/h.
  */
-#define G_FINISH_FLIGHT_SPEED 2.f
+#define G_FINISH_FLIGHT_SPEED (30.f / 3.6f)
 
 /**
  * @brief Takes the pilot out of their aircraft, which goes with them, until they choose their next. They
@@ -623,9 +623,10 @@ static void G_LeaveAircraft(GameClient *cl) {
 }
 
 /**
- * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
- * ends their flight, scoring where they are (G_ScoreLanding), is told what it did (G_Debrief), and returns
- * to the respawn menu to choose their next aircraft (G_LeaveAircraft). A bot that has landed runs it too.
+ * @brief Answers `finishFlight`: a pilot on the ground, at rest or nearly so, ends their flight, scoring where they
+ * are (G_ScoreLanding), is told what it did (G_Debrief), and returns to the respawn menu to choose their next aircraft
+ * (G_LeaveAircraft). One in the air, or on the ground too fast to climb out, dies of it, as by `kill`. A bot that has
+ * landed runs it too.
  */
 void G_FinishFlight(GameClient *cl) {
 
@@ -639,7 +640,7 @@ void G_FinishFlight(GameClient *cl) {
   }
 
   if (!(cl->ps.pmState.flags & PMF_ON_GROUND) || Vec3_Length(cl->ps.pmState.velocity) >= G_FINISH_FLIGHT_SPEED) {
-    gi.ClientPrint(cl, PRINT_HIGH, "Land and stop first\n");
+    G_Kill_f(cl);
     return;
   }
 

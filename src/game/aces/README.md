@@ -484,6 +484,9 @@ in no man's land, they are **taken prisoner**: they keep what the flight scored,
 return, and the scoreboard counts it. A level with no teams, or ground that the file does not cover, scores
 nothing for a landing. Bots land and are scored the same.
 
+**Finish Flight** (`finishFlight`) is that landing for a pilot on the ground, slower than 30 km/h. In the air, or
+faster, it is `kill`: they die, and their aircraft falls without them.
+
 A pilot who has finished a flight is not a spectator: they stay on their team, and on the scoreboard, in no
 aircraft until they choose their next. First they see the flight's debrief: where it ended, how long it was,
 what it scored, and the scoreboard. A death has none on a server; in a practice match, a sortie's or the campaign's,

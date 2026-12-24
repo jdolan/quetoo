@@ -493,9 +493,9 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
 /**
  * @see cg_aces.h
- * @remarks Flying, it asks the game to end the flight, and returns to it, where the game's answer
- * shows if it refuses; a practice match the menu paused resumes first, or the paused server would
- * drop the command.
+ * @remarks Flying, it asks the game to end the flight, and returns to it, where the pilot sees their wreck if
+ * they had not landed; a practice match the menu paused resumes first, or the paused server would drop the
+ * command.
  */
 void Cg_FlyOrFinishFlight(void) {
 

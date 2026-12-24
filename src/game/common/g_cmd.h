@@ -26,6 +26,7 @@
 #if defined(__G_LOCAL_H__)
 bool G_AddClientToTeam(GameClient *cl, const char *teamName);
 void G_ClientCommand(GameClient *cl);
+void G_Kill_f(GameClient *cl);
 void G_Mute_f(void);
 void G_GiveAiServer_f(void);
 #endif
