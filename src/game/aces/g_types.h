@@ -397,7 +397,13 @@ static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft
  */
 #define CS_FLIGHTS (CS_BRIEF + 1)
 
-static_assert(CS_FLIGHTS + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The level's mission, an info string, or empty where the level is none: the player's `team`, and its
+ * `id`; the `aircraft` that they fly it in and the `field` they fly it from; and `won`, 1 once it is.
+ */
+#define CS_MISSION (CS_FLIGHTS + 1)
+
+static_assert(CS_MISSION + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

@@ -539,6 +539,8 @@ void G_Debrief(GameClient *cl, GameFlightEnd end) {
     }
   }
 
+  G_MissionFlightEnded(cl, end);
+
   gi.WriteByte(SV_CMD_DEBRIEF);
   gi.WriteByte(end);
   gi.WriteString(name);
@@ -683,8 +685,9 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return true;
   }
 
-  // the team their `team` setting names, which they join, or change to while they are dead
-  const GameTeam *team = G_RequestedTeam(cl);
+  // the team their `team` setting names, which they join, or change to while they are dead; but a mission's
+  // player flies for its team
+  const GameTeam *team = G_MissionTeam() ?: G_RequestedTeam(cl);
   if (gameLevel.teams && !team) {
     gi.ClientPrint(cl, PRINT_HIGH, "Choose a team first\n");
     return true;

@@ -1595,6 +1595,28 @@ void G_ScoreTeamObjective(const GameTeam *team, int32_t points);
 bool G_CheckWinner_Aces(void);
 
 /**
+ * @brief Reads the level's mission, as its worldspawn's `mission_*` keys say, if it is a practice match of a
+ * single life, and publishes it in `CS_MISSION`. The aerodromes and the flights are already read.
+ */
+void G_InitMission(void);
+
+/**
+ * @return The player's team in the level's mission, or NULL where the level is none.
+ */
+const GameTeam *G_MissionTeam(void);
+
+/**
+ * @brief Tells the mission how the player's flight ended.
+ */
+void G_MissionFlightEnded(const GameClient *cl, GameFlightEnd end);
+
+/**
+ * @brief Decides the level's mission, once it can be.
+ * @return True if it ends the level: won, or its escort lost. A player shot down fails it, and keeps their view.
+ */
+bool G_CheckMission(void);
+
+/**
  * @brief Tells everyone who won the match that the time limit ended: the team ahead on objectives,
  * where the level plays for them, with the points breaking a tie, or else on points; or that it is
  * drawn. Without teams, the pilot, alike.

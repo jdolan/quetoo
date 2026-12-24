@@ -43,6 +43,7 @@ game_la_SOURCES = \
 	g_aces_engine.c \
 	g_aces_flight.c \
 	g_aces_level.c \
+	g_aces_mission.c \
 	g_aces_objective.c \
 	g_aces_scenario.c \
 	g_aces_weapon.c \

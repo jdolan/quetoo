@@ -117,6 +117,11 @@ static bool G_TeamAhead(const GameTeam *a, const GameTeam *b, bool objectives) {
  */
 void G_AnnounceTimeLimit(void) {
 
+  if (G_MissionTeam()) {
+    gi.BroadcastPrint(PRINT_HIGH, "Mission failed: out of time\n");
+    return;
+  }
+
   const bool objectives = G_PlaysObjectives();
 
   if (gameLevel.teams) {
@@ -189,6 +194,11 @@ void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size) {
  * @see g_aces.h
  */
 bool G_CheckWinner_Aces(void) {
+
+  // a mission is decided by what its player does, not by any score
+  if (G_MissionTeam()) {
+    return G_CheckMission();
+  }
 
   if (gameLevel.objectiveLimit) {
     if (gameLevel.teams) {

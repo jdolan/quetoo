@@ -491,8 +491,15 @@ what it scored, and the scoreboard. A death has none on a server; in a practice 
 the pilot sees it once they have watched their wreck, with who shot them down.
 
 A sortie is one flight. Its worldspawn sets `single_life`, by which the player of a practice match flies once: shot
-down, or home and out of their aircraft, they see its debrief, which offers to fly it again, or to leave. In the
-campaign, a pilot flies on in the same battle, until it is won or lost.
+down, or home and out of their aircraft, they see its debrief, which offers to fly it again, or to leave. A mission
+of the campaign is such a flight, with a goal of its own.
+
+A mission's worldspawn names `mission_team`, the player's team. The first field of that team in the scenario is the
+player's, and the first aircraft that it keeps, which the respawn menu has chosen for them. The mission is won by
+what the player does, and not by any score: `mission_downs` aircraft shot down; then, with `mission_home`, a landing
+at a field of their team's; and with `mission_escort`, the flight of that name getting home. It is lost where the
+player is shot down or taken prisoner, where the escorted flight loses an aircraft, or at its time limit. The
+server sends it as `CS_MISSION`.
 
 A match that is over has a debrief too, the same page: which team won, on objectives or on points, what the
 pilot did in it, and the scoreboard; and along its foot what may be played next, which they click to vote for.
