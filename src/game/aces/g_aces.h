@@ -1814,6 +1814,13 @@ void G_Ai_ClearLevel(void);
  */
 void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
 
+/**
+ * @return The speed of a wreck's dead engine after `dt` seconds, from `rpm`: it turns over with the air that
+ * passes through its propeller, which is the wreck's speed against the air's, `wind`, and not over the ground, or
+ * winds down. One that drifts along with a gale turns nothing, however fast it goes over the ground.
+ */
+float G_WreckWindmill(const PMoveAircraft *a, float rpm, const Vec3 velocity, const Vec3 wind, float dt);
+
 // g_aces_level.c
 
 /**
