@@ -62,6 +62,12 @@ GameScenario gameScenario;
 #define G_FLIGHT_SPOT_POINTS 5
 
 /**
+ * @brief How long, in milliseconds, an airship that is brought down takes to fall, which its flight's sortie waits out,
+ * so that its pilot stays until his wreck is down.
+ */
+#define G_FLIGHT_FALL_MILLIS 60000
+
+/**
  * @return The value of a numeric key of an entity, or the fallback if it is unset.
  */
 static float Flight_Value(const GameEntity *ent, const char *key, float fallback) {
@@ -143,6 +149,18 @@ static int32_t Flight_Count(const char *words) {
   return Maxi(count, 1);
 }
 
+/**
+ * @return True if the flight flies airships, which no human takes a seat in, and which are not made good once lost.
+ */
+static bool Flight_IsAirship(const GameInfoFlight *flight) {
+
+  char choice[MAX_INFO_STRING_VALUE];
+  int32_t index = -1;
+
+  return Flight_Word(flight->aircraft, 0, choice, sizeof(choice)) && G_AircraftChoice(choice, 0, &index, NULL, 0) &&
+         index >= 0 && Pm_Aircraft(index)->airship;
+}
+
 /*QUAKED info_waypoint (.9 .6 .1) (-16 -16 -16) (16 16 16) BOMB SPOT
  Aces: a waypoint on a scripted flight's route, at its origin, which is the height the flight flies at there. The route is chained by `target`: each waypoint's target names the next one's targetname, and the last has none, when the flight goes home to its aerodrome. A flight flies to the waypoint, circles it for its wait, and goes on. The waypoint is a point, which nothing draws, and which the level frees as it spawns.
  -------- SPAWNFLAGS --------
@@ -153,7 +171,7 @@ static int32_t Flight_Count(const char *words) {
  target : The targetname of the next waypoint of the route; unset, the route ends here and the flight goes home.
  wait : How long the flight circles the waypoint, in seconds, before it goes on (default: none, for a bombing waypoint 20 seconds, to let its leader bomb).
  radius : How near, in metres, the leader comes to bomb, and how near it must come to reach the waypoint (default 150).
- points : The objective points that a spotting waypoint scores, when its flight is home (default 5).
+ points : The objective points that a spotting waypoint scores, when its flight is home, or that a bombing waypoint of an airship's scores, the first time one of its bombs falls within its radius (default 5).
 */
 /**
  * @brief Forms a `info_waypoint`: a point on a flight's route, which the entity names by its targetname
@@ -357,6 +375,33 @@ void G_Flight_Advance(GameInfoFlight *flight) {
 /**
  * @see g_aces.h
  */
+void G_Flight_Bombed(const GameEntity *attacker, const Vec3 point) {
+
+  GameClient *cl = attacker ? attacker->client : NULL;
+  GameInfoFlight *flight = cl ? G_Flight(cl) : NULL;
+  if (!flight || flight->free || !Flight_IsAirship(flight)) {
+    return;
+  }
+
+  // the waypoints of its route, in their order, however they are chained
+  for (int32_t i = flight->route, n = 0; i >= 0 && n < gameScenario.numWaypoints; i = gameScenario.waypoints[i].next, n++) {
+    const GameWaypoint *waypoint = &gameScenario.waypoints[i];
+
+    if (!(waypoint->flags & G_WAYPOINT_BOMB) || (flight->bombed & (UINT64_C(1) << i)) ||
+        Vec2_Distance(Vec3_XY(point), Vec3_XY(waypoint->origin)) > waypoint->radius) {
+      continue;
+    }
+
+    flight->bombed |= UINT64_C(1) << i;
+    G_ScoreObjective(cl, waypoint->points);
+    gi.BroadcastPrint(PRINT_HIGH, "%s bombs its target\n", flight->name);
+    G_Ai_Profile_Event(cl->ps.client, "FLIGHT", "event=bombed points=%d", waypoint->points);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_Flight_Home(GameInfoFlight *flight, GameClient *cl) {
 
   const int32_t place = G_Flight_Crew(flight, cl);
@@ -433,7 +478,7 @@ static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
 
   const GameClient *bot = flight->crews[place];
 
-  return flight->state == G_FLIGHT_FLYING && bot && bot->ai && bot->inUse && !flight->home[place] && !flight->down[place] &&
+  return flight->state == G_FLIGHT_FLYING && !Flight_IsAirship(flight) && bot && bot->ai && bot->inUse && !flight->home[place] && !flight->down[place] &&
          bot->entity && !bot->entity->dead;
 }
 
@@ -555,6 +600,8 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
   }
 
   flight->runs++;
+  flight->lostUntil = 0;
+  flight->bombed = 0;
   flight->state = G_FLIGHT_FLYING;
   flight->waypoint = flight->route;
   flight->waitUntil = 0;
@@ -620,6 +667,21 @@ static void Flight_Run(GameInfoFlight *flight) {
           const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
           G_Objective_Event(flight->objective, enemy, NULL);
         }
+      }
+
+      // an airship brought down is lost, and no other takes its place: the sortie ends once it has had time to fall
+      if (Flight_IsAirship(flight)) {
+        cl->forceRespawnTime = 0;
+
+        if (!flight->lostUntil) {
+          flight->lostUntil = gameLevel.time + G_FLIGHT_FALL_MILLIS;
+        }
+        if (gameLevel.time >= flight->lostUntil) {
+          flight->home[i] = true;
+        } else {
+          airborne = true;
+        }
+        continue;
       }
 
       gameAircraft[cl->ps.client].respawn = true;
@@ -702,7 +764,7 @@ bool G_Flight_Claim(GameClient *cl, int32_t client) {
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
-    if (flight->aerodrome->team != cl->persistent.team) {
+    if (flight->aerodrome->team != cl->persistent.team || Flight_IsAirship(flight)) {
       continue;
     }
 

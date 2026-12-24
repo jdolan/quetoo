@@ -819,6 +819,9 @@ void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
   const GameClient *bomber = attacker ? attacker->client : NULL;
   const Vec3 point = inflictor->s.origin;
 
+  // every bomb comes this way, wherever it falls
+  G_Flight_Bombed(attacker, point);
+
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     GameAerodrome *aerodrome = &gameAerodromes[i];
 

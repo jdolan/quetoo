@@ -597,7 +597,20 @@ What gas is left goes, its crew dies of the fire, credited to whoever lit it, an
 bits of the `AIRCRAFT_BURNING` field of its entity, the mixture's, which it has none to show. A gondola's engine takes its sixth of the engines' health for the
 hits that it has, and does not catch fire.
 
-No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it.
+No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it, and its
+helmsman is a bot.
+
+That flight is a raid. It flies at its route's first height: its cells are filled, as it sets out, so that it floats
+just above that, and it climbs as its bombs and fuel go. Over a `BOMB` waypoint it lets a stick go while its bombs
+would fall within the waypoint's `radius`; the first bomb to fall there, on each waypoint and each sortie, scores the
+waypoint's `points` for its team. The pilot who sets it alight scores 10 objective points as its back breaks, unless
+it is their own team's. It has no pilot to wound. Once brought down it is not made good: no one respawns into it, and
+its flight ends its sortie a minute later, and takes off again `respawn` seconds after that, or never with -1.
+
+Its gunners fight back. Bots of the other team hunt it before any fighter, in passes from its beam, a little ahead
+and below, where none of its gunners bear, each on the hottest section of its hull that does not yet burn; and at
+night they see it half as far as they see by day. Its own team's bots hold their fire while its hull lies in their
+line of fire.
 
 ### Bombing an aerodrome
 

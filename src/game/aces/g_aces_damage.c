@@ -1057,8 +1057,9 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
 
-  // the pilot takes the bullet's damage if it passed through them; the parts took their own
-  if (!pilot) {
+  // the pilot takes the bullet's damage if it passed through them; the parts took their own. An airship's crew is many,
+  // and no bullet through one of them brings it down
+  if (!pilot || Pm_Aircraft(s->index)->airship) {
     dmg->damage = 0;
   }
 }
