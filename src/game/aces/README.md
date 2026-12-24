@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 38 flyable aircraft, 21 Entente and 17 Central Powers:
+There are currently 39 flyable aircraft, 22 Entente and 17 Central Powers:
 
 ### Entente
 
@@ -40,6 +40,7 @@ There are currently 38 flyable aircraft, 21 Entente and 17 Central Powers:
 | RAF S.E.5a | 1917 | A British fighter, fast and strong, whose stable airframe made it a steady gun platform rather than a nimble dogfighter. Aces such as Mannock, McCudden and Bishop flew it. |
 | Sopwith Camel | 1917 | A British fighter famous for its agility in a dogfight, though hard to fly for novices. It is credited with more kills than any other Allied fighter of the war, and Billy Barker scored 46 victories in one. |
 | Sopwith Dolphin | 1918 | A British fighter with back-staggered wings, its pilot's head above the upper one for the view. Two synchronised Vickers, and two Lewis aimed up and forward from its centre section, which fire with the second trigger. It reached Nos. 19 and 79 Squadrons in February 1918. |
+| Sopwith Snipe | 1918 | The Camel's successor, with a 230 hp Bentley rotary and two Vickers, which reached No. 43 Squadron at the end of August 1918 and fought only the war's last weeks, in which William Barker won the Victoria Cross in one. |
 | Nieuport 28 | 1918 | A French rotary-engined fighter, slim and fast, which the French passed over for the SPAD S.XIII, and the first fighter of the American pursuit squadrons. In it Douglas Campbell and Alan Winslow of the 94th Aero Squadron, the Hat in the Ring, scored the AEF's first victories on 14 April 1918, and Eddie Rickenbacker became an ace. |
 | Ansaldo SVA.5 | 1918 | An Italian reconnaissance biplane, fast and with good range and ceiling, that could also carry bombs. The 87th Squadriglia flew it on Gabriele D'Annunzio's 1918 propaganda flight over Vienna. |
 | Handley Page O/400 | 1918 | A British heavy bomber, one of the largest aircraft of its time, used for night and strategic bombing by the RNAS and RAF. Handley Page Transport later flew converted versions as airliners. |
