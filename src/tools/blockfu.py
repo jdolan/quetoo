@@ -41,6 +41,7 @@ SQUARE = 1500.0  # the width of the town's squares, each a func_wall
 HEIGHTS = (8.0, 13.0)  # a block's, above the highest of its ground
 CORNERS = 8  # the most that a block's outline has
 FILL = 0.75  # the least of an outline that its block may fill, before it is cut in two
+DECK = (5.0, 1.5)  # a bridge's deck: how far its top stands above the water, and its thickness
 SMALLEST = 8  # pixels: less is no block
 
 
@@ -202,8 +203,34 @@ def landmark(mark, ground, rng):
   return brushes, (min(xs), min(ys), max(xs), max(ys))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=()):
-  """Stands the city's blocks, and its landmarks, in the map as func_walls; returns how many blocks."""
+def decks(terrain, ground, px, py, x0, y1, rng):
+  """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs."""
+  import numpy as np
+  from scipy import ndimage
+  from scipy.spatial import ConvexHull
+  labels, _ = ndimage.label((terrain[..., 0] > 127) & (terrain[..., 2] > 127), structure=np.ones((3, 3)))
+  for label, box in enumerate(ndimage.find_objects(labels), 1):
+    rows, cols = np.nonzero(labels[box] == label)
+    rows, cols = rows + box[0].start, cols + box[1].start
+    if len(rows) < SMALLEST:
+      continue
+    points = np.concatenate([np.stack((cols + a, rows + b), -1) for a in (-.5, .5) for b in (-.5, .5)])
+    hull = ConvexHull(points)
+    if len(rows) < 0.5 * hull.volume:  # a road that runs beside the water, not over it
+      continue
+    outline = fewer([(x0 + c * px, y1 - r * py) for c, r in points[hull.vertices]])
+    cx, cy = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
+    hit = ground.at(cx, cy)
+    if not hit:
+      continue
+    top = hit[0] + DECK[0]
+    yield ((math.floor(cx / SQUARE), math.floor(cy / SQUARE)),
+           solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng))
+
+
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False):
+  """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; returns how many
+  blocks."""
   import numpy as np
   from scipy import ndimage
   if entities[0].classname != "worldspawn":
@@ -240,6 +267,9 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=()):
       brush = block(outline, math.floor(min(under) - 1), max(under) + rng.uniform(*heights), rng)
       squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
       stood += 1
+  if bridges:
+    for square, brush in decks(terrain, ground, px, py, x0, y1, rng):
+      squares.setdefault(square, []).append(brush)
   for _, held in sorted(squares.items()):
     wall = Entity({"classname": "func_wall"})
     wall.brushes = held
@@ -279,7 +309,7 @@ def paint(path: str, seed: int = 1916):
       x = 0.0
       while x < SPAN - 0.01:
         width = min(rng.uniform(4, 7), SPAN - x)
-        tone = rng.choice(((70, 74, 50), (96, 86, 68), (58, 66, 42), (110, 100, 86)))
+        tone = rng.choice(((88, 92, 66), (112, 102, 84), (76, 84, 58), (124, 114, 100)))
         colour[span(x, start, width, tall)] = np.array(tone, np.float32) * rng.uniform(0.85, 1.1)
         if rng.random() < 0.4:  # a back addition or a shed
           colour[span(x + 0.5, start, width * 0.5, tall * 0.4)] = (78, 76, 80)
@@ -292,7 +322,7 @@ def paint(path: str, seed: int = 1916):
       while x < SPAN - 0.01:
         width = min(rng.uniform(5, 8), SPAN - x)
         slate = rng.random() < 0.65
-        tone = np.array((78, 84, 98) if slate else (138, 84, 66), np.float32) * rng.uniform(0.82, 1.15)
+        tone = np.array((90, 96, 110) if slate else (144, 92, 74), np.float32) * rng.uniform(0.86, 1.12)
         cells = span(x, start, width, 10)
         colour[cells] = tone
         roof[cells] = 1
@@ -339,6 +369,8 @@ def parse_args(argv=None):
   p.add_argument("--heights", type=float, nargs=2, default=HEIGHTS, metavar=("LOW", "HIGH"),
                  help=f"a block's height above the highest of its ground (default {HEIGHTS[0]:g} {HEIGHTS[1]:g})")
   p.add_argument("--landmarks", metavar="JSON", help="a list of landmarks to stand, as the top of this says")
+  p.add_argument("--bridges", action="store_true", help="lay a deck wherever a road crosses water, which the terrain "
+                                                       "map paints both")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
@@ -363,7 +395,7 @@ def main(argv=None) -> int:
     if not entities:
       raise BlockError(f"{args.input or 'the input'} holds no map")
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
-    stood = build(entities, terrain, city, args.seed, args.heights, landmarks)
+    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)

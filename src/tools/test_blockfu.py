@@ -103,6 +103,21 @@ class BlockTest(unittest.TestCase):
     self.assertAlmostEqual(x, 0, places=1)
     self.assertAlmostEqual(length, 40, delta=2)
 
+  def test_a_road_across_water_is_a_deck_above_it(self):
+    entities = ground_map()
+    terrain, city = town()
+    city[:] = False
+    terrain[:, 140:160, 2] = 255  # a river, which the street that runs east crosses
+    blockfu.build(entities, terrain, city, bridges=True)
+    decks = [mapfile.brush_vertices(mapfile.brush_planes(b)) for e in entities if e.classname == "func_wall"
+             for b in e.brushes]
+    self.assertEqual(len(decks), 1)
+    xs, ys, zs = ([p[k] for p in decks[0]] for k in range(3))
+    self.assertAlmostEqual(min(xs), 79, delta=2)
+    self.assertAlmostEqual(max(xs), 119, delta=2)
+    self.assertLess(max(ys) - min(ys), 20)
+    self.assertAlmostEqual(max(zs), 10 + blockfu.DECK[0], places=3)
+
   def test_cutting_corners_only_shrinks(self):
     ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
     cut = blockfu.fewer(ring, 8, 0)

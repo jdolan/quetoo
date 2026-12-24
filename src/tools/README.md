@@ -868,6 +868,7 @@ blockfu --paint textures/aces/roofs.jpg
 - Its flat top is painted by `--paint` with rows of roofs as they are seen from above, along its longest side, and its
   walls show terracefu's house fronts. Each block stands `--heights` above the highest of its ground.
 - The blocks of each square of the town 1500 units wide are a `func_wall`, as terraces are.
+- `--bridges` lays a deck wherever a road crosses water, so paint the water under it.
 - `--landmarks` takes a JSON list of buildings, each a few convex solids, as `blockfu.py` says at its top, which no
   block stands on.
 
