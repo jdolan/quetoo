@@ -1045,6 +1045,12 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
     Cg_RideAircraft(ent, a, &e.origin, &e.angles);
   }
 
+  // an airship's hull chars as it burns
+  if (a->airship) {
+    const float char_ = Cg_AirshipChar(ent);
+    e.color = MakeVec4(char_, char_, char_, 1.f);
+  }
+
   Cg_ApplyModelSkin(livery, &e);
 
   cgi.AddEntity(cgi.view, &e);
@@ -1069,7 +1075,12 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && (!flying || Cg_OwnIgnition(a));
   const bool running = firing && rpm > 0.f;
 
-  const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
+  // an airship's fire is its hull's, and not its engines'
+  if (a->airship) {
+    Cg_AirshipFire(ent, a, e.origin, forward, right, up);
+  }
+
+  const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | (a->airship ? 0 : EF_ENGINE_FIRE))) &&
                      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);
 
   // its mixture: our own as our levers set it, another's as the game tells it. A rich engine smokes

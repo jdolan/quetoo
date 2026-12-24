@@ -68,11 +68,6 @@
 #define PM_GUN_CONVERGENCE 100.f
 
 /**
- * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
- */
-#define G_AIRSHIP_SECTIONS 8
-
-/**
  * @brief How much of its gas, as a fraction of what it holds whole, each point of damage lets out of an airship's hull: a
  * bullet's ten, 0.3%. The hole does not close.
  */
