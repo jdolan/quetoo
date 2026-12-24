@@ -778,6 +778,106 @@ START_TEST(check_Aces_LiftDirection) {
 
 
 /**
+ * @brief Flies the aircraft at a speed and a share of its engine's power at full throttle, held to the speed, and
+ * @return its climb rate there, in m/s, over the last of the seconds.
+ */
+static float Test_LevelClimb(int32_t index, float speed, float power, float altitude) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, speed, 0.f, altitude);
+
+  float start = 0.f;
+  for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+    if (j == 15 * 1000 / TEST_MSEC) {
+      start = t.pm.s.origin.z;
+    }
+    t.stats[STAT_ENGINE_POWER] = (int16_t) (power * 1000.f);
+    Test_HoldSpeed(&t, speed);
+    Test_Step(&t);
+  }
+
+  return (t.pm.s.origin.z - start) / 5.f;
+}
+
+/**
+ * @brief Flies the aircraft banked, at full throttle and a share of its power, holding its height: whether it does
+ * so for 40 s, and at what speed it settles, in `speed`.
+ */
+static bool Test_HoldsBank(int32_t index, float start, float power, float bank, float altitude, float *speed) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, start, 0.f, altitude);
+  t.pm.s.viewAngles.z = bank;
+
+  for (int32_t j = 0; j < 40 * 1000 / TEST_MSEC; j++) {
+    t.stats[STAT_ENGINE_POWER] = (int16_t) (power * 1000.f);
+
+    Test_HoldAltitude(&t, altitude);
+    t.controls.aileron = Clampf(.03f * (bank - t.pm.s.viewAngles.z), -1.f, 1.f);
+    Test_Step(&t);
+
+    if (t.pm.s.origin.z < altitude - 15.f) {
+      *speed = Test_Speed(&t);
+      return false;
+    }
+  }
+
+  *speed = Test_Speed(&t);
+  return fabsf(t.pm.s.origin.z - altitude) < 4.f && fabsf(t.pm.s.velocity.z) < .5f;
+}
+
+/**
+ * @brief What each of the slow aircraft can hold near the ground, as loaded to take off: at full power, at 80% and
+ * at half, its best speed and the climb there, and the steepest bank it holds its height in. That is a tool, slow, so
+ * it prints its table only if `ACES_LEVEL_TABLE` is set, to the aircraft that it names, or `all`. The one thing that it
+ * asserts always, in a second, is that each aeroplane, whole and loaded, climbs near the ground at its climbing speed.
+ */
+START_TEST(check_Aces_LevelNearTheGround) {
+
+  const char *names = getenv("ACES_LEVEL_TABLE");
+
+  Test_ForEachAeroplane(i) {
+
+    ck_assert_float_gt(Test_LevelClimb(i, Pm_Aircraft(i)->climbSpeed, 1.f, 60.f), 0.f);
+
+    if (!names) {
+      continue;
+    }
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (!strstr(names, a->name) && strcmp(names, "all")) {
+      continue;
+    }
+
+    for (int32_t k = 0; k < 3; k++) {
+      const float power = (const float[]) { 1.f, .8f, .5f }[k];
+
+      float best = 0.f, rate = -FLT_MAX;
+      for (float speed = ceilf(a->stallSpeed); speed <= a->maxSpeed; speed += 2.f) {
+        const float climb = Test_LevelClimb(i, speed, power, 60.f);
+        if (climb > rate) {
+          rate = climb;
+          best = speed;
+        }
+      }
+
+      float bank = 0.f, settled = 0.f, speed;
+      for (float degrees = 2.f; degrees <= 80.f; degrees += 2.f) {
+        if (!Test_HoldsBank(i, best, power, degrees, 60.f, &speed)) {
+          break;
+        }
+        bank = degrees;
+        settled = speed;
+      }
+
+      Test_Report("%s: at %.0f%% power, flies level best at %.0f m/s (stall %.1f), climbing %.2f m/s there, and holds its height "
+                  "to %.0f degrees of bank, settling at %.1f m/s\n", a->name, power * 100.f, best, a->stallSpeed, rate, bank, settled);
+    }
+  }
+} END_TEST
+
+
+/**
  * @see tests_aces.h
  */
 void Test_AddFlightTests(TCase *tcase) {
@@ -801,4 +901,5 @@ void Test_AddFlightTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FrameRateIndependent);
   tcase_add_test(tcase, check_Aces_Deterministic);
   tcase_add_test(tcase, check_Aces_LiftDirection);
+  tcase_add_test(tcase, check_Aces_LevelNearTheGround);
 }
