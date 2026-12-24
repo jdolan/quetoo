@@ -6,9 +6,9 @@ which is seen from high above.
   blockfu.py --paint textures/aces/roofs.jpg
 
 A block is what the city mask holds between the terrain map's roads, rivers and woods. Its brush stands on its
-convex outline, its flat top painted with the roofs of rows of houses as they are seen from above, along its length,
+convex outline, which reaches no water, its flat top painted with the roofs of rows of houses as they are seen from above, along its length,
 and its walls with the fronts of terracefu's texture. A block that bends is cut in two, and in two again, until each
-part's outline holds little but the block. The blocks of each square of the town are a func_wall, whose tree is its
+part's outline holds little but the block and no water. The blocks of each square of the town are a func_wall, whose tree is its
 own: the ground is not cut along every block that stands on it.
 
 A landmark is a few convex solids, listed in a JSON file that --landmarks takes, and no block stands where one does:
@@ -18,8 +18,9 @@ A landmark is a few convex solids, listed in a JSON file that --landmarks takes,
       {"at": [0, 0], "sides": 4, "radius": [8.5, 0], "z": [70, 96]}]}]
 
 A part stands about its own "at", within the landmark's, turned with it, its heights from the ground at the
-landmark's middle: a box of a width and depth, or a prism of "sides" whose "radius" runs from that at its foot to
-that at its head, 0 for a point.
+landmark's middle: a box of a width and depth; a prism of "sides" whose "radius" runs from that at its foot to that
+at its head, 0 for a point; or a "vault" of a width and length, as a station's shed, whose roof arches from the
+lower of its "z" at its sides to the higher along the middle of its length.
 """
 
 import argparse
@@ -40,6 +41,7 @@ SPAN = 96.0  # the metres that they cover
 SQUARE = 1500.0  # the width of the town's squares, each a func_wall
 HEIGHTS = (8.0, 13.0)  # a block's, above the highest of its ground
 CORNERS = 8  # the most that a block's outline has
+ARCH = 6  # the flats of a vault's roof
 FILL = 0.75  # the least of an outline that its block may fill, before it is cut in two
 DECK = (5.0, 1.5)  # a bridge's deck: how far its top stands above the water, and its thickness
 SMALLEST = 8  # pixels: less is no block
@@ -66,25 +68,64 @@ def fewer(polygon, corners=CORNERS, spare=1.0):
   return polygon
 
 
-def reaches(polygon, box):
-  """True if a convex polygon and the box (x0, y0, x1, y1) overlap: no side of either parts them."""
-  x0, y0, x1, y1 = box
-  xs, ys = [p[0] for p in polygon], [p[1] for p in polygon]
-  if max(xs) <= x0 or min(xs) >= x1 or max(ys) <= y0 or min(ys) >= y1:
-    return False
-  square = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
-  for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1]):
-    side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
-    inside = [side(p) for p in polygon]
-    other = [side(p) for p in square]
-    if min(inside) >= -1e-9 and max(other) <= 1e-9 or max(inside) <= 1e-9 and min(other) >= -1e-9:
-      return False
+def reaches(polygon, other):
+  """True if two convex polygons overlap: no side of either parts them."""
+  for one, two in ((polygon, other), (other, polygon)):
+    for (ax, ay), (bx, by) in zip(one, one[1:] + one[:1]):
+      side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
+      mine = [side(p) for p in one]
+      theirs = [side(p) for p in two]
+      if min(mine) >= -1e-9 and max(theirs) <= 1e-9 or max(mine) <= 1e-9 and min(theirs) >= -1e-9:
+        return False
   return True
 
 
-def outlines(rows, cols, keep_out=(), depth=0):
+def convex(points):
+  """The convex outline of the points, turning from the first axis to the second."""
+  from scipy.spatial import ConvexHull
+  return [(float(points[i][0]), float(points[i][1])) for i in ConvexHull(points).vertices]
+
+
+def grown(polygon, by):
+  """A convex polygon with each corner moved `by` further from its middle."""
+  cx, cy = (sum(p[k] for p in polygon) / len(polygon) for k in (0, 1))
+  out = []
+  for x, y in polygon:
+    d = math.hypot(x - cx, y - cy) or 1.0
+    out.append((x + by * (x - cx) / d, y + by * (y - cy) / d))
+  return out
+
+
+def covers(wet, outline):
+  """True if a convex outline in pixels, its corners turning from the column's axis to the row's, holds the middle of a
+  pixel that `wet` marks."""
+  import numpy as np
+  xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+  c0, r0 = max(math.ceil(min(xs)), 0), max(math.ceil(min(ys)), 0)
+  rows, cols = np.nonzero(wet[r0:math.floor(max(ys)) + 1, c0:math.floor(max(xs)) + 1])
+  inside = np.ones(len(rows), bool)
+  for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
+    inside &= (bx - ax) * (rows + r0 - ay) - (by - ay) * (cols + c0 - ax) >= 0
+  return bool(inside.any())
+
+
+def clear(mask, outline):
+  """Unmarks every pixel of `mask` whose middle a convex outline holds."""
+  import numpy as np
+  xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+  c0, r0 = max(math.ceil(min(xs)), 0), max(math.ceil(min(ys)), 0)
+  part = mask[r0:math.floor(max(ys)) + 1, c0:math.floor(max(xs)) + 1]
+  rows, cols = np.indices(part.shape)
+  inside = np.ones(part.shape, bool)
+  for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
+    inside &= (bx - ax) * (rows + r0 - ay) - (by - ay) * (cols + c0 - ax) >= 0
+  part[inside] = False
+
+
+def outlines(rows, cols, keep_out=(), wet=None, depth=0):
   """The convex outlines, in pixels as (column, row), of the block whose pixels these are: one, or those of its halves
-  along its length where one would hold too much besides, or reach a box of `keep_out`, in pixels."""
+  along its length where one would hold too much besides, reach a polygon of `keep_out`, in pixels, or hold any of
+  `wet`."""
   import numpy as np
   from scipy.spatial import ConvexHull
   if len(rows) < SMALLEST:
@@ -94,7 +135,7 @@ def outlines(rows, cols, keep_out=(), depth=0):
   points = np.concatenate([np.stack((cols + a, rows + b), -1) for a, b in offsets])
   hull = ConvexHull(points)
   outline = [(float(x), float(y)) for x, y in points[hull.vertices]]
-  barred = any(reaches(outline, box) for box in keep_out)
+  barred = any(reaches(outline, other) for other in keep_out) or (wet is not None and covers(wet, outline))
   if (len(rows) >= FILL * hull.volume and not barred) or depth >= 8:
     if len(rows) < 0.4 * hull.volume or barred:
       return []
@@ -103,8 +144,8 @@ def outlines(rows, cols, keep_out=(), depth=0):
   axis = np.linalg.eigh(centred @ centred.T)[1][:, -1]
   along = axis @ centred
   half = along > np.median(along)
-  return (outlines(rows[half], cols[half], keep_out, depth + 1) +
-          outlines(rows[~half], cols[~half], keep_out, depth + 1))
+  return (outlines(rows[half], cols[half], keep_out, wet, depth + 1) +
+          outlines(rows[~half], cols[~half], keep_out, wet, depth + 1))
 
 
 def length_of(polygon):
@@ -144,6 +185,10 @@ def corners(part):
   """The corners of a part's solid, about its landmark's middle."""
   px, py = part.get("at", (0, 0))
   z0, z1 = part["z"]
+  if "vault" in part:
+    w, d = part["vault"]
+    arch = [(-w / 2 * math.cos(math.pi * i / ARCH), z0 + (z1 - z0) * math.sin(math.pi * i / ARCH)) for i in range(ARCH + 1)]
+    return [(px + x, py + y, z) for y in (-d / 2, d / 2) for x, z in arch + [(-w / 2, -2.0), (w / 2, -2.0)]]
   if "box" in part:
     w, d = part["box"]
     ring = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
@@ -160,8 +205,9 @@ def corners(part):
   return out
 
 
-def solid(points, rng):
-  """The brush about the points, its sloping and flat faces slated, and its walls a house's fronts."""
+def solid(points, rng, roof=0.3):
+  """The brush about the points, its faces that look upward by more than `roof` slated, and the rest a house's
+  fronts."""
   import numpy as np
   from scipy.spatial import ConvexHull
   points = np.array(points, float)
@@ -178,7 +224,7 @@ def solid(points, rng):
     u = np.cross((0.0, 0.0, 1.0), normal)
     u = np.array((1.0, 0.0, 0.0)) if np.linalg.norm(u) < 1e-6 else u / np.linalg.norm(u)
     v = np.cross(u, normal)  # down the face
-    band, _ = terracefu.band("slate" if normal[2] > 0.3 else "front3")
+    band, _ = terracefu.band("slate" if normal[2] > roof else "front3")
     lines.append(f"{plane_points(normal, through)} {terracefu.TEXTURE} [ {num(u[0])} {num(u[1])} {num(u[2])} "
                  f"{rng.randrange(terracefu.PIXELS)} ] [ {num(v[0])} {num(v[1])} {num(v[2])} {num(band - (v @ through) / texel)} ] "
                  f"0 {num(texel)} {num(texel)}")
@@ -186,7 +232,7 @@ def solid(points, rng):
 
 
 def landmark(mark, ground, rng):
-  """A landmark's brushes, and its footprint as a box (x0, y0, x1, y1) in the world."""
+  """A landmark's brushes, and its footprint: the outline of each part, in the world."""
   import numpy as np
   x, y = mark["at"]
   turn = math.radians(mark.get("angle", 0))
@@ -194,25 +240,28 @@ def landmark(mark, ground, rng):
   hit = ground.at(x, y)
   if not hit:
     raise BlockError(f"no ground under {mark.get('name')} at {x:g} {y:g}")
-  brushes, plan = [], []
+  brushes, plans = [], []
   for part in mark["parts"]:
     placed = [(x + a * cos - b * sin, y + a * sin + b * cos, hit[0] + z) for a, b, z in corners(part)]
-    plan += [(a, b) for a, b, _ in placed]
-    brushes.append(solid(placed, rng))
-  xs, ys = [p[0] for p in plan], [p[1] for p in plan]
-  return brushes, (min(xs), min(ys), max(xs), max(ys))
+    plans.append(convex([(a, b) for a, b, _ in placed]))
+    brushes.append(solid(placed, rng, 0.05 if "vault" in part else 0.3))
+  return brushes, plans
 
 
-def decks(terrain, ground, px, py, x0, y1, rng):
-  """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs."""
+def decks(terrain, ground, px, py, x0, y1, rng, keep_out=()):
+  """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
+  half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
   import numpy as np
   from scipy import ndimage
   from scipy.spatial import ConvexHull
+  open_ = np.ones(terrain.shape[:2], bool)
+  for outline in keep_out:
+    clear(open_, outline)
   labels, _ = ndimage.label((terrain[..., 0] > 127) & (terrain[..., 2] > 127), structure=np.ones((3, 3)))
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     rows, cols = rows + box[0].start, cols + box[1].start
-    if len(rows) < SMALLEST:
+    if len(rows) < SMALLEST or open_[rows, cols].mean() <= 0.5:
       continue
     points = np.concatenate([np.stack((cols + a, rows + b), -1) for a in (-.5, .5) for b in (-.5, .5)])
     hull = ConvexHull(points)
@@ -246,17 +295,19 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   squares = {}
   keep_out = []
   for mark in landmarks:
-    brushes, (a, b, c, d) = landmark(mark, ground, rng)
-    # its footprint in pixels, and a pixel about it
-    box = ((a - x0) / px - 1, (y1 - d) / py - 1, (c - x0) / px + 1, (y1 - b) / py + 1)
-    keep_out.append(box)
-    free[max(int(box[1]), 0):int(box[3]) + 2, max(int(box[0]), 0):int(box[2]) + 2] = False
+    brushes, plans = landmark(mark, ground, rng)
+    # each part's outline in pixels, and a pixel about it; the rows run the other way, so the corners do too
+    for plan in plans:
+      outline = grown([((x - x0) / px, (y1 - y) / py) for x, y in reversed(plan)], 1.0)
+      keep_out.append(outline)
+      clear(free, outline)
     squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
   labels, _ = ndimage.label(free)
   stood = 0
+  wet = terrain[..., 2] > 127
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
-    for polygon in outlines(rows + box[0].start, cols + box[1].start, keep_out):
+    for polygon in outlines(rows + box[0].start, cols + box[1].start, keep_out, wet):
       outline = [(x0 + c * px, y1 - r * py) for c, r in polygon]
       if area(outline) < 0:
         outline.reverse()
@@ -268,7 +319,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
       stood += 1
   if bridges:
-    for square, brush in decks(terrain, ground, px, py, x0, y1, rng):
+    for square, brush in decks(terrain, ground, px, py, x0, y1, rng, keep_out):
       squares.setdefault(square, []).append(brush)
   for _, held in sorted(squares.items()):
     wall = Entity({"classname": "func_wall"})
