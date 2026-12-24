@@ -34,7 +34,8 @@ static char liveries[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 
 #define MAX_VIEWER_MATERIALS 256
 
-// how long a material selected from the list is shown in red, in milliseconds, and what shows it
+// how long a material selected from the list is shown in red, in milliseconds, and what shows it; while the list
+// is open, the one under the mouse is shown in red for as long as it is there
 #define VIEWER_FLASH_MILLIS 1000
 #define VIEWER_FLASH_MATERIAL "viewer/flash"
 
@@ -451,9 +452,31 @@ static void listMaterials(AircraftViewerViewController *this, const RenderView *
 }
 
 /**
- * @brief Shows the selected material in red, by dressing each face that wears it in the flash's material.
+ * @return The name of the material listed under the mouse, while the list is open, or NULL.
  */
-static void flashSelected(RenderView *scene) {
+static const char *pointedAt(const Select *select) {
+
+  if (!$((Control *) select, isHighlighted)) {
+    return NULL;
+  }
+
+  const SDL_Point point = MVC_MousePosition(((View *) select)->window);
+
+  const Array *options = (Array *) select->options;
+  for (size_t i = 0; i < options->count; i++) {
+    const Option *option = $(options, objectAtIndex, i);
+    if ($((View *) option, containsPoint, &point)) {
+      return materials.listed[(intptr_t) option->value];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Shows a material in red, by dressing each face that wears it in the flash's material.
+ */
+static void showInRed(RenderView *scene, const char *shown) {
 
   RenderMaterial *flash = cgi.LoadMaterial(VIEWER_FLASH_MATERIAL, ASSET_CONTEXT_MODELS);
   if (!flash) {
@@ -476,7 +499,7 @@ static void flashSelected(RenderView *scene) {
         groupName(worn->def->basename, name, sizeof(name));
       }
 
-      e->skins[j] = strcmp(name, materials.selected) ? worn : flash;
+      e->skins[j] = strcmp(name, shown) ? worn : flash;
     }
 
     e->hasSkins = true;
@@ -492,8 +515,11 @@ static void willRender(AircraftModelView *view) {
 
   listMaterials(this, &view->scene);
 
-  if (SDL_GetTicks() < materials.flashUntil) {
-    flashSelected(&view->scene);
+  const char *pointed = pointedAt(this->material);
+  if (pointed) {
+    showInRed(&view->scene, pointed);
+  } else if (SDL_GetTicks() < materials.flashUntil) {
+    showInRed(&view->scene, materials.selected);
   }
 }
 
