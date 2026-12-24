@@ -108,8 +108,12 @@ static uint32_t rideTimes[MAX_ENTITIES];
  * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
  * between frames that they strobe, or seem to turn slowly backward, as on film. So it turns no
  * faster than this, and a trail of fainter blades behind them shows its speed instead.
+ *
+ * A rotary engine turns with its propeller, and its nine cylinders look alike every 40 degrees, so it
+ * seems to run backward past 20 degrees between the frames that are seen. This stays under half of
+ * that, for a display that shows only every other frame drawn.
  */
-#define CG_PROPELLER_STEP 12.f
+#define CG_PROPELLER_STEP 7.f
 
 /**
  * @brief The arc, in degrees, that our own propeller's trail of fainter blades covers at speed, and
