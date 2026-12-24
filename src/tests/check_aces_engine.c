@@ -533,6 +533,24 @@ START_TEST(check_Aces_RumplerC4) {
 } END_TEST
 
 /**
+ * @brief The AEG G.IV climbs as Gray and Thetford publish it, to 1,000 m in 5 min, to within a tenth, and flies
+ * its published mass, wing area and ceiling.
+ */
+START_TEST(check_Aces_AegG4) {
+
+  const PMoveAircraft *g4 = Test_Aircraft("aeg-g4");
+
+  ck_assert_int_eq(g4->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(g4->mass, 3630.f, .01f);
+  ck_assert_float_eq_tol(g4->wingArea, 67.f, .01f);
+  ck_assert_float_eq_tol(g4->ceiling, 4500.f, .01f);
+
+  const float seconds = Test_TimeToHeight(g4, 1000.f);
+  Test_Report("aeg-g4: climbs to 1000 m in %.1f min, published 5.0 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 300.f) < 30.f, "1,000 m in %.0f s", seconds);
+} END_TEST
+
+/**
  * @brief The Albatros D.I is its own aircraft with a model of its own, the first of the Albatros fighters, and
  * climbs as Herris publishes it: to 1,000 m in 4 min, to 2,000 m in 9 min 30 s and to 3,000 m in 15 min, to within
  * a tenth at each height. It flies its published 175 km/h, with its published mass, wing area and ceiling, a little
@@ -1218,6 +1236,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
   tcase_add_test(tcase, check_Aces_RumplerC4);
+  tcase_add_test(tcase, check_Aces_AegG4);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);

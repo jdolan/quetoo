@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 33 flyable aircraft, 18 Entente and 15 Central Powers:
+There are currently 34 flyable aircraft, 18 Entente and 16 Central Powers:
 
 ### Entente
 
@@ -52,6 +52,7 @@ There are currently 33 flyable aircraft, 18 Entente and 15 Central Powers:
 | Albatros D.I | 1916 | The first of the Albatros fighters, a German biplane with two guns and a Mercedes D.III of 160 hp, which Jasta 2 received on 16 September 1916. It outclassed the DH.2 and the Nieuport 17 until the SPAD S.VII answered, and the D.II and D.III that followed it soon replaced it. |
 | Albatros D.III | 1916 | A German sesquiplane fighter, with two guns, that reached the Jagdstaffeln in December 1916. It gave them the air in Bloody April, and the D.V that followed it offered so little more that many pilots kept it. Its single-spar lower wing could fail in a dive. |
 | Rumpler C.IV | 1917 | An armed German reconnaissance two-seater that reached the front in February 1917, fast for its kind and able to climb very high, with a synchronised Spandau for its pilot and a Parabellum on a ring for its observer. It carried 100 kg of light bombs. |
+| AEG G.IV | 1917 | A German twin-engined tactical bomber that reached the front early in 1917, smaller than the Gotha, which flew short raids, mostly by night, with a gunner in its nose who aimed its bombs and another behind the pilot. It carried 400 kg of bombs. |
 | Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
 | Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
 | Fokker Dr.I | 1917 | A German triplane fighter prized for its manoeuvrability, though its wings were prone to structural failure. Manfred von Richthofen flew one in the last months of his career, until he was killed in April 1918. |
@@ -61,8 +62,8 @@ There are currently 33 flyable aircraft, 18 Entente and 15 Central Powers:
 | Fokker D.VIII | 1918 | A German parasol monoplane fighter on the Dr.I's rotary engine, agile and quick to climb. Jasta 6 received the first in August 1918, and they were grounded when their wings failed, until the autumn. |
 | Siemens-Schuckert D.IV | 1918 | A late-war German fighter, of which only 123 were completed. Its exceptional climb and high ceiling let it outperform the Fokker D.VII above about 4,000 metres. |
 
-The Gotha G.V and the Handley Page O/400 are bombers: big, slow targets that draw fighters to them,
-which players and bots alike may fly. Neither carries a gun for its pilot; they carry bombs.
+The AEG G.IV, the Gotha G.V and the Handley Page O/400 are bombers: big, slow targets that draw fighters
+to them, which players and bots alike may fly. None carries a gun for its pilot; they carry bombs.
 
 There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
 rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each

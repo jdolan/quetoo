@@ -1031,7 +1031,7 @@ static const struct {
     .kept = {
       "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4", // Bertangles
       "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane", // Air start near Chuignes
-      "albatros-d3 albatros-d1 halberstadt-d3 rumpler-c4 albatros-c3 albatros-b2", // Cappy
+      "albatros-d3 albatros-d1 halberstadt-d3 rumpler-c4 albatros-c3 albatros-b2 aeg-g4", // Cappy
       "albatros-d3 albatros-d1 halberstadt-d3", // Air start near Dompierre
       "nieuport-17 spad-s7 airco-dh2 sopwith-triplane", // Allonville
       "raf-be12 caudron-g4 airco-dh2", // Vert Galant
@@ -1046,7 +1046,7 @@ static const struct {
     .kept = {
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14", // Bertangles
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Air start near Chuignes
-      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 rumpler-c4 albatros-b2 gotha-g5", // Cappy
+      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 rumpler-c4 albatros-b2 gotha-g5 aeg-g4", // Cappy
       "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Air start near Dompierre
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Vert Galant
       "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Peronne
