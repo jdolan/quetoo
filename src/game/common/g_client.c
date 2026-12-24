@@ -1543,17 +1543,17 @@ static void G_ClientSpawnEffect_Common(GameClient *cl) {
 GameClientSpawnEffectHook G_ClientSpawnEffect = G_ClientSpawnEffect_Common;
 
 /**
- * @brief The `G_ClientDepartEffect` default: a burst of gibs where the client was.
+ * @brief Shows a client leaving play, as they disconnect or turn spectator: a burst of gibs where they were, sent
+ * as the muzzle flash `MZ_LOGOUT`, which only a client game with `G_WEAPONS` reads.
  */
-static void G_ClientDepartEffect_Common(GameClient *cl) {
-
+void G_ClientDepartEffect(GameClient *cl) {
+#if G_WEAPONS
   gi.WriteByte(SV_CMD_MUZZLE_FLASH);
   gi.WriteShort(cl->entity->s.number);
   gi.WriteByte(MZ_LOGOUT);
   gi.Multicast(cl->entity->s.origin, MULTICAST_PHS);
+#endif
 }
-
-GameClientDepartEffectHook G_ClientDepartEffect = G_ClientDepartEffect_Common;
 
 /**
  * @brief The tail of the `G_ClientWillBegin` chain: a notification, so it does nothing.

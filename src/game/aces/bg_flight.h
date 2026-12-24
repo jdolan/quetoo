@@ -281,6 +281,21 @@ typedef enum {
 } PMoveFaction;
 
 /**
+ * @brief The nations of the war whose pilots flew an aircraft: those of the Entente, then those of
+ * the Central Powers.
+ */
+typedef enum {
+  PM_NATION_BRITAIN,
+  PM_NATION_FRANCE,
+  PM_NATION_USA,
+  PM_NATION_ITALY,
+  PM_NATION_GERMANY,
+  PM_NATION_AUSTRIA_HUNGARY,
+
+  PM_NUM_NATIONS
+} PMoveNation;
+
+/**
  * @brief The parts of an aircraft that an attack may strike.
  */
 typedef enum {
@@ -596,6 +611,16 @@ typedef struct {
    * @brief The team that flew it, which alone may fly it in team play.
    */
   PMoveFaction faction;
+
+  /**
+   * @brief The nation that built it, whose team is its `faction`, and whose units its instruments read.
+   */
+  PMoveNation nation;
+
+  /**
+   * @brief The nations that flew it, its builder among them: a bit for each, by its `PMoveNation`.
+   */
+  uint32_t nations;
 
   /**
    * @brief Its mass, in kilograms, loaded. This is the mass that its drag, lift and power were
@@ -954,6 +979,12 @@ float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb);
  * @return The roster's aircraft at the index, or its first if there is none. See `Pm_LoadAircraft`.
  */
 const PMoveAircraft *Pm_Aircraft(int32_t index);
+
+/**
+ * @return The nation's name, as an aircraft's `nations` spells it: `britain`, `france`, `usa`,
+ * `italy`, `germany` or `austria-hungary`.
+ */
+const char *Pm_NationName(PMoveNation nation);
 
 /**
  * @return The aircraft's model directory under `models/aircraft`, in which every path to its media

@@ -447,96 +447,6 @@ void fragmentLighting(in CommonVertex v, inout CommonFragment f) {
   fragmentCaustics(v, f);
 }
 
-#if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
-/**
- * @brief The fraction of a cascade's square, in from each of its edges, across which its shadows
- * fade into the next's, so that the step between their texels shows as no line.
- */
-#define DIRECTIONAL_SHADOW_BLEND 0.1
-
-/**
- * @brief Finds the fragment in one of the light's cascades.
- * @param coord The fragment's place in the cascade's shadow map, and its depth there.
- * @param edge How far in the fragment lies from the nearest edge of the cascade's square, past the
- * margin that its 3x3 kernel needs, as a fraction of the square.
- * @return True if the cascade holds the fragment and its kernel.
- */
-bool directionalShadowCascade(in int index, in int c, in vec3 position, in vec3 normal,
-                              in vec2 size, out vec3 coord, out float edge) {
-
-  // offset along the normal by a texel, so that a lit surface clears its own depth
-  const float texel = directionalLights[index].texels[c / 4][c % 4];
-  const vec4 clip = directionalLights[index].shadows[c] * vec4(position + normal * texel, 1.0);
-
-  coord = vec3(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5, clip.z);
-  edge = min(min(coord.x, coord.y), min(1.0 - coord.x, 1.0 - coord.y)) - size.x * 2.0;
-
-  return edge >= 0.0;
-}
-
-/**
- * @brief Samples one of the light's cascades with a 3x3 PCF kernel.
- * @return The fraction of the fragment that the light reaches.
- */
-float sampleDirectionalCascade(in int index, in int c, in vec3 coord, in vec2 size) {
-
-  const float layer = float(directionalLights[index].layer + c);
-
-  float lit = 0.0;
-  for (int x = -1; x <= 1; x++) {
-    for (int y = -1; y <= 1; y++) {
-      lit += texture(textureDirectionalShadows, vec4(coord.xy + vec2(x, y) * size, layer, coord.z));
-    }
-  }
-
-  return lit / 9.0;
-}
-
-/**
- * @brief Samples a directional light's shadow maps, in the first, and so the sharpest, of its
- * cascades that holds the fragment, faded into the next across the outer edge of its square.
- * @details The light is read where it lies in the uniforms, by its index, and never copied: a copy
- * of its eight cascades' matrices, indexed by a cascade that the loop finds as it runs, is kept in
- * memory rather than registers, for every fragment, and cost the frame four times over.
- * @return The fraction of the fragment that the light reaches.
- */
-float sampleDirectionalShadow(in int index, in CommonVertex v) {
-
-  const int cascades = directionalLights[index].cascades;
-  if (cascades == 0) {
-    return 1.0;
-  }
-
-  const vec2 size = 1.0 / vec2(textureSize(textureDirectionalShadows, 0).xy);
-  const vec3 normal = normalize(v.modelNormal);
-
-  for (int c = 0; c < cascades; c++) {
-
-    vec3 coord;
-    float edge;
-    if (!directionalShadowCascade(index, c, v.modelPosition, normal, size, coord, edge)) {
-      continue;
-    }
-
-    float lit = sampleDirectionalCascade(index, c, coord, size);
-
-    const float blend = edge / DIRECTIONAL_SHADOW_BLEND;
-    if (blend < 1.0 && c + 1 < cascades) {
-
-      vec3 next;
-      float nextEdge;
-      if (directionalShadowCascade(index, c + 1, v.modelPosition, normal, size, next, nextEdge)) {
-        lit = mix(sampleDirectionalCascade(index, c + 1, next, size), lit, blend);
-      }
-    }
-
-    return lit;
-  }
-
-  return 1.0;
-}
-#endif
-
 /**
  * @brief Accumulates diffuse, specular, and shadowing from the directional lights, linear.
  */
@@ -571,7 +481,7 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
 #endif
 
 #if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
-    shadow *= sampleDirectionalShadow(i, v);
+    shadow *= sampleDirectionalShadow(i, v.modelPosition, normalize(v.modelNormal));
     if (shadow <= 0.0) {
       continue;
     }

@@ -392,22 +392,6 @@ void G_FrameDidEnd_Aces(void) {
       cl->persistent.flightTime += QUETOO_TICK_MILLIS;
     }
   });
-
-  for (int32_t t = 0; t < MAX_TEAMS; t++) {
-    const GameSpawnPoints *points = &gameTeamList[t].spawnPoints;
-
-    for (size_t i = 0; i < points->count; i++) {
-      GameEntity *spot = points->spots[i];
-
-      if (spot->s.trail) {
-        spot->s.trail = 0;
-        spot->s.color = (Color32) { .rgba = 0 };
-        spot->serverFlags = SVF_NO_CLIENT;
-
-        gi.UnlinkEntity(spot);
-      }
-    }
-  }
 }
 
 /**

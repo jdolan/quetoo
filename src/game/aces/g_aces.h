@@ -1111,12 +1111,6 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn);
 void G_ClientSpawnEffect_Aces(GameClient *cl);
 
 /**
- * @brief An aircraft that leaves, or whose pilot turns spectator, does not teleport away in a burst of
- * gibs: its departure shows nothing.
- */
-void G_ClientDepartEffect_Aces(GameClient *cl);
-
-/**
  * @brief A pilot has no pain sounds: the damage to them is reported in print, and heard in their
  * aircraft. Aces' media leave the pain sounds unset.
  */
