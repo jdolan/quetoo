@@ -880,8 +880,7 @@ START_TEST(check_Aces_WoundCurves) {
 
 /**
  * @brief A whole engine throws no spatters of oil, and a damaged one throws them oftener and thicker the
- * worse it is damaged; a rotary showers its pilot in droplets of castor oil as it runs, a few every few
- * frames; the wind wipes the oil away faster the faster the aircraft flies; and a spatter lands, clings
+ * worse it is damaged; rain lands on the goggles of who flies through it; the wind wipes the oil away faster the faster the aircraft flies; and a spatter lands, clings
  * and is wiped away until none is left.
  */
 START_TEST(check_Aces_OilCurves) {
@@ -897,19 +896,19 @@ START_TEST(check_Aces_OilCurves) {
     ck_assert(Cg_OilThickness(Cg_OilLeak(e)) >= Cg_OilThickness(Cg_OilLeak(e + .05f)));
   }
 
-  // a rotary throws none at rest or turning over, and at its rated speed, one to three droplets at a
-  // time, a few every few frames of sixty a second: a burst at least every ten
+  // an engine throws none at rest or turning over
   ck_assert(!Cg_OilTurning(0.f));
   ck_assert(!Cg_OilTurning(.2f));
   ck_assert(Cg_OilTurning(.5f));
-  ck_assert_float_eq(Cg_OilShower(0.f), 0.f);
-  ck_assert_float_eq(Cg_OilShower(.2f), 0.f);
-  ck_assert(Cg_OilShower(.4f) > 0.f);
-  ck_assert(2.f / Cg_OilShower(1.f) < 10.f / 60.f);
-  ck_assert(Cg_OilShower(1.f) < 60.f);
 
-  for (float rpm = .3f; rpm <= 1.5f; rpm += .05f) {
-    ck_assert(Cg_OilShower(rpm) >= Cg_OilShower(rpm - .05f));
+  // rain lands none in the dry, some on an aircraft at rest, and the more the harder it falls and the faster one flies
+  ck_assert_float_eq(Cg_RainShower(0.f, 50.f), 0.f);
+  ck_assert(Cg_RainShower(1.f, 0.f) > 0.f);
+
+  for (float rain = .1f; rain <= 1.f; rain += .1f) {
+    ck_assert(Cg_RainShower(rain, 40.f) > Cg_RainShower(rain - .1f, 40.f));
+    ck_assert(Cg_RainShower(rain, 40.f) > Cg_RainShower(rain, 20.f));
+    ck_assert(Cg_RainShower(rain, 200.f) < 60.f);
   }
 
   ck_assert_uint_ge(Cg_OilInterval(0.f), 8000);

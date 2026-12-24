@@ -574,8 +574,8 @@ static void Cg_UpdateSecondaryMenu(void) {
 
 /**
  * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be, colors the
- * view's light and sky for the time of day, and showers a rotary pilot's goggles with castor oil, in
- * front of the view, which is prepared by now.
+ * view's light and sky for the time of day, and lands the rain on the pilot's goggles, in front of the view,
+ * which is prepared by now.
  */
 static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
@@ -593,7 +593,7 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateMusic();
 
-  Cg_AddOilShower();
+  Cg_AddRaindrops();
 }
 
 /**
@@ -843,11 +843,11 @@ static void Cg_LoadSounds_Aces(void) {
 
 /**
  * @brief Aces draws none of Quetoo's weapon or effect sprites or beams, but its clouds' puffs, and the
- * droplets of castor oil on a rotary pilot's goggles.
+ * raindrops on the pilot's goggles.
  */
 static void Cg_LoadSprites_Aces(RenderAtlas *atlas) {
   Cg_LoadCloudSprites(atlas);
-  Cg_LoadOilSprites(atlas);
+  Cg_LoadRaindrops(atlas);
 }
 
 /**

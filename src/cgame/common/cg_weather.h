@@ -172,4 +172,10 @@ void Cg_UpdateWeather(void);
  */
 void Cg_AddWeather(void);
 
+/**
+ * @return How hard it rains at the eye, from 0, not at all, to 1, a downpour: none above what it falls from, nor
+ * beneath a roof.
+ */
+float Cg_RainAtEye(void);
+
 #endif

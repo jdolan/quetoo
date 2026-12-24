@@ -38,13 +38,12 @@
 #define CG_OIL_WORST .25f
 
 /**
- * @brief The droplets of castor oil that a whole rotary throws back onto its pilot's goggles each
- * second at its rated speed, and the share of that speed beyond which it throws no more. Its oil is
- * lost as it runs, pumped through it once, and burned with its fuel or thrown out with its exhaust,
- * and its pilot flew in a fine shower of it.
+ * @brief The raindrops that land on the goggles each second in a downpour at speed, the airspeed, in metres per
+ * second, at which they land so, and the share of them that land with the aircraft at rest.
  */
-#define CG_OIL_SHOWER 30.f
-#define CG_OIL_SHOWER_RPM 1.25f
+#define CG_RAIN_SHOWER 45.f
+#define CG_RAIN_SHOWER_SPEED 50.f
+#define CG_RAIN_SHOWER_REST .15f
 
 /**
  * @brief The share of its rated speed, its speed at full throttle in level flight, that an engine must
@@ -120,13 +119,8 @@ bool Cg_OilTurning(float rpm) {
 /**
  * @see cg_aces_goggles.h
  */
-float Cg_OilShower(float rpm) {
-
-  if (!Cg_OilTurning(rpm)) {
-    return 0.f;
-  }
-
-  return CG_OIL_SHOWER * Minf(rpm, CG_OIL_SHOWER_RPM);
+float Cg_RainShower(float rain, float speed) {
+  return CG_RAIN_SHOWER * Clampf01(rain) * Mixf(CG_RAIN_SHOWER_REST, 1.f, Clampf01(speed / CG_RAIN_SHOWER_SPEED));
 }
 
 /**

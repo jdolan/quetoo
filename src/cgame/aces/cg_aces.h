@@ -925,17 +925,16 @@ CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSpri
 void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, float density, const CGamePropwash *propwash);
 
 /**
- * @brief Loads the sprites of the droplets of castor oil that a rotary throws onto its pilot's goggles.
+ * @brief Loads the sprites of the raindrops that land on a pilot's goggles.
  */
-void Cg_LoadOilSprites(RenderAtlas *atlas);
+void Cg_LoadRaindrops(RenderAtlas *atlas);
 
 /**
- * @brief Showers the goggles of a pilot whose rotary runs with its castor oil, as its total-loss
- * lubrication throws it out: a few faint droplets every few frames, the more the faster it turns, each
- * wiped away by the wind in a moment. Seen from the cockpit alone; a damaged engine's spatters are the
- * `GogglesView`'s.
+ * @brief Lands raindrops on the goggles of a pilot who flies through rain, the more the harder it rains and the
+ * faster they fly, each of which the wind runs off in a moment. Seen from the cockpit alone; the oil that a
+ * damaged engine spatters on them is the `GogglesView`'s.
  */
-void Cg_AddOilShower(void);
+void Cg_AddRaindrops(void);
 
 /**
  * @brief Dust that an aircraft raises from the ground under it, beside its wheels: tan, larger

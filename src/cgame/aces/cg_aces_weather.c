@@ -20,6 +20,7 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_goggles.h"
 #include "cg_aces_ambience.h"
 
 /**
@@ -943,6 +944,163 @@ void Cg_AddSky(void) {
   }
 
   Cg_AddClouds();
+}
+
+/**
+ * @brief How many sprites of raindrops there are, `sprites/rain/drop_<n>`, which aces-data's `goggles_rain.py`
+ * paints: each a clear drop, its head at the right and its trail thinning to the left.
+ */
+#define CG_RAINDROP_IMAGES 6
+
+/**
+ * @brief How many raindrops can be on the goggles at once: more than a downpour lands in the time that the
+ * wind takes to run one off where the aircraft is slowest.
+ */
+#define CG_RAINDROPS 256
+
+/**
+ * @brief The least and the most of the screen's width that a raindrop's sprite spans, most of them small; and
+ * how opaque it is as it lands, which its sprite, all but clear, makes less of.
+ */
+#define CG_RAINDROP_SMALL .018f
+#define CG_RAINDROP_LARGE .055f
+#define CG_RAINDROP_OPACITY .95f
+
+/**
+ * @brief How many times as bright as the air about it a raindrop is where it is bright: it is a lens, and gathers
+ * the sky.
+ */
+#define CG_RAINDROP_BRIGHT 1.6f
+
+/**
+ * @brief The least and the most that the wind runs a raindrop out from the middle of the goggles, in the
+ * screen's half heights, by the time that it is gone; and the least and the most of the time that the wind
+ * takes to wipe a spatter of oil away that it takes to run a raindrop off.
+ */
+#define CG_RAINDROP_RUN_LEAST .05f
+#define CG_RAINDROP_RUN_MOST .22f
+#define CG_RAINDROP_WIPE_LEAST .4f
+#define CG_RAINDROP_WIPE_MOST .9f
+
+/**
+ * @brief How far in front of the eye a raindrop is drawn, in the view's near distances: just beyond the
+ * near plane, nearer than anything in the cockpit.
+ */
+#define CG_RAINDROP_NEAR 1.25f
+
+/**
+ * @brief A raindrop on the goggles: where it struck them, in the screen's half heights from its middle, so
+ * that its run is the same however wide the screen is; how far the wind runs it out before it is gone; and
+ * its width, as a share of the screen's.
+ */
+typedef struct {
+  Vec2 place;
+  float run;
+  float width;
+} CGameRaindrop;
+
+/**
+ * @brief The rain on the goggles: the raindrops' sprites, the raindrops, the next of them to land, and the
+ * seconds until it does.
+ */
+static struct {
+  RenderAtlasImage *images[CG_RAINDROP_IMAGES];
+  CGameRaindrop drops[CG_RAINDROPS];
+  size_t next;
+  float due;
+} raindrops;
+
+/**
+ * @brief Holds a raindrop where it struck the goggles, in front of the eye however the pilot looks, rolls or
+ * zooms, as the wind runs it out from their middle. The chase camera has no goggles: there, it is freed, by
+ * a size below zero, before it is drawn.
+ */
+static void Cg_Raindrop_Think(CGameSprite *s, float life, float delta) {
+
+  if (!Cg_ViewIsSelf()) {
+    s->size = -1.f;
+    return;
+  }
+
+  const CGameRaindrop *drop = s->data;
+  const RenderView *view = cgi.view;
+
+  const float depth = (view->nearDistance ?: NEAR_DIST) * CG_RAINDROP_NEAR;
+
+  // the view's half width and half height, at a distance of one
+  const float w = tanf(Radians(view->fov.x)), h = tanf(Radians(view->fov.y));
+
+  // it clings where it lands, and runs the faster the longer the wind has had hold of it
+  const float out = atan2f(drop->place.y, drop->place.x);
+  const float run = drop->run * life * life;
+
+  const float x = (drop->place.x + cosf(out) * run) * h / w;
+  const float y = drop->place.y + sinf(out) * run;
+
+  Vec3 origin = Vec3_Fmaf(view->origin, depth, view->forward);
+  origin = Vec3_Fmaf(origin, x * w * depth, view->right);
+  s->origin = Vec3_Fmaf(origin, y * h * depth, view->up);
+
+  s->size = drop->width * 2.f * w * depth;
+
+  // its roll takes the place of the view's: its head is turned out from the middle, its trail behind
+  s->rotation = Radians(view->angles.z) - out;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_LoadRaindrops(RenderAtlas *atlas) {
+  char name[MAX_QPATH];
+
+  for (size_t i = 0; i < lengthof(raindrops.images); i++) {
+    Str_Format(name, sizeof(name), "sprites/rain/drop_%zd", i);
+    raindrops.images[i] = cgi.LoadAtlasImage(atlas, name, IMG_SPRITE);
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddRaindrops(void) {
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+  const bool flying = ps->pmState.type == PM_NORMAL && !ps->stats[STAT_SPECTATOR];
+
+  const float rate = Cg_ViewIsSelf() && flying ? Cg_RainShower(Cg_RainAtEye(), Cg_Airspeed()) : 0.f;
+  if (rate <= 0.f) {
+    raindrops.due = 0.f;
+    return;
+  }
+
+  const float aspect = tanf(Radians(cgi.view->fov.x)) / tanf(Radians(cgi.view->fov.y));
+  const uint32_t wipe = Cg_OilWipe(Cg_Airspeed());
+
+  raindrops.due -= MILLIS_TO_SECONDS(cgi.client->worldMsec);
+
+  // lit as the rain that falls about it is
+  const Vec3 color = Vec3_Scale(cgi.view->fogColor, CG_RAINDROP_BRIGHT);
+
+  while (raindrops.due <= 0.f) {
+    CGameRaindrop *drop = &raindrops.drops[raindrops.next++ % lengthof(raindrops.drops)];
+
+    drop->place = MakeVec2(RandomRangef(-aspect, aspect), RandomRangef(-1.f, 1.f));
+    drop->run = Mixf(CG_RAINDROP_RUN_LEAST, CG_RAINDROP_RUN_MOST, Randomf());
+    drop->width = Mixf(CG_RAINDROP_SMALL, CG_RAINDROP_LARGE, Randomf() * Randomf());
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = raindrops.images[RandomRangeu(0, lengthof(raindrops.images))],
+      .lifetime = (uint32_t) (wipe * Mixf(CG_RAINDROP_WIPE_LEAST, CG_RAINDROP_WIPE_MOST, Randomf())),
+      .color = color,
+      .endColor = color,
+      .opacity = CG_RAINDROP_OPACITY,
+      .flags = SPRITE_BLEND | SPRITE_SURFACE | SPRITE_DATA_NO_FREE,
+      .Think = Cg_Raindrop_Think,
+      .data = drop,
+    });
+
+    raindrops.due += Mixf(.5f, 1.5f, Randomf()) / rate;
+  }
 }
 
 /**
