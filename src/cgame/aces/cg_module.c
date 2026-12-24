@@ -1000,7 +1000,7 @@ static int32_t Cg_WinningTeam_Aces(const GameScore *teams, size_t count) {
   InfoString_Get(cgi.ConfigString(CS_MISSION), "id", id, sizeof(id));
   InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
 
-  if (*id) {
+  if (*id && *won) {
     for (size_t i = 0; i < count; i++) {
       if (((teams[i].flags & ~SCORE_AGGREGATE) == atoi(id)) == (*won == '1')) {
         return (int32_t) i;

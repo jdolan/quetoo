@@ -105,9 +105,16 @@ struct DebriefViewController {
   bool lastFlight;
 
   /**
-   * @brief True once the flight that it debriefs is told as having failed its mission.
+   * @brief Whether the flight that it debriefs ended at home, and what it says beneath where it ended.
    */
-  bool missionLost;
+  bool flightHome;
+  char flightDetail[MAX_STRING_CHARS];
+
+  /**
+   * @brief True once the flight that it debriefs is told as having failed its mission, and as home before
+   * those that it escorted.
+   */
+  bool missionLost, escortOut;
 };
 
 /**

@@ -90,7 +90,7 @@ static struct {
 
 /**
  * @brief Publishes the mission in `CS_MISSION`, for the client games: the player's team, what they fly and
- * where from, and whether it is won.
+ * where from, the flight that they escort, and once it is decided, whether it is won.
  */
 static void G_PublishMission(void) {
 
@@ -101,7 +101,14 @@ static void G_PublishMission(void) {
     InfoString_Set(info, "id", va("%d", module.team->id));
     InfoString_Set(info, "aircraft", module.aircraft);
     InfoString_Set(info, "field", module.field);
-    InfoString_Set(info, "won", module.won ? "1" : "0");
+
+    if (*module.escort) {
+      InfoString_Set(info, "escort", module.escort);
+    }
+
+    if (module.decided) {
+      InfoString_Set(info, "won", module.won ? "1" : "0");
+    }
   }
 
   gi.SetConfigString(CS_MISSION, info);
@@ -269,6 +276,16 @@ static void G_DecideMission(bool won, const char *reason) {
 
   gi.BroadcastPrint(PRINT_HIGH, "%s%s%s\n", won ? "Mission accomplished" : "Mission failed", reason ? ": " : "",
                     reason ?: "");
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_MissionTimeLimit(void) {
+
+  if (module.team && !module.decided) {
+    G_DecideMission(false, "out of time");
+  }
 }
 
 /**

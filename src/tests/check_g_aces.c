@@ -8400,7 +8400,7 @@ START_TEST(mission_wins_by_its_downs) {
   ck_assert_ptr_eq(G_MissionTeam(), &gameTeamList[TEAM_RED]);
   ck_assert_str_eq(Test_MissionValue("aircraft"), "airco-dh2");
   ck_assert_str_eq(Test_MissionValue("field"), gameAerodromes[0].name);
-  ck_assert_str_eq(Test_MissionValue("won"), "0");
+  ck_assert_str_eq(Test_MissionValue("won"), "");
 
   gameLevel.scoreLimit = 1;
   gameTeamList[TEAM_BLUE].frags = 100;
@@ -8510,6 +8510,30 @@ START_TEST(mission_wins_by_its_objective) {
 } END_TEST
 
 /**
+ * @brief A mission still open at the time limit is lost, and one already decided stays as it is.
+ */
+START_TEST(mission_is_lost_out_of_time) {
+
+  gameLevel.singleLife = true;
+  GameClient *cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\"");
+
+  G_AnnounceTimeLimit();
+  ck_assert_str_eq(Test_MissionValue("won"), "0");
+
+  cl->persistent.frags = 1;
+  ck_assert(!G_CheckMission());
+  ck_assert_str_eq(Test_MissionValue("won"), "0");
+
+  cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\"");
+  cl->persistent.frags = 1;
+  ck_assert(G_CheckMission());
+
+  G_AnnounceTimeLimit();
+  ck_assert_str_eq(Test_MissionValue("won"), "1");
+
+} END_TEST
+
+/**
  * @brief A mission's flights are not to be claimed: its player flies their own aircraft.
  */
 START_TEST(mission_keeps_its_flights) {
@@ -8546,8 +8570,14 @@ START_TEST(mission_escorts_a_flight) {
   flight->count = 3;
 
   gameLevel.singleLife = true;
-  Test_Mission("\"mission_team\" \"Entente\" \"mission_escort\" \"the Quirks\"");
+  GameClient *home = Test_Mission("\"mission_team\" \"Entente\" \"mission_escort\" \"the Quirks\"");
   ck_assert(!G_CheckMission());
+
+  // the player home before their charges: nothing is decided, and the client games are told what is still out
+  G_MissionFlightEnded(home, FLIGHT_HOME);
+  ck_assert(!G_CheckMission());
+  ck_assert_str_eq(Test_MissionValue("won"), "");
+  ck_assert_str_eq(Test_MissionValue("escort"), "the Quirks");
 
   flight->home[0] = flight->home[1] = true;
   ck_assert(!G_CheckMission());
@@ -8744,6 +8774,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, mission_wins_by_its_objective);
   tcase_add_test(tcase, mission_keeps_its_flights);
   tcase_add_test(tcase, mission_escorts_a_flight);
+  tcase_add_test(tcase, mission_is_lost_out_of_time);
   tcase_add_test(tcase, airborne_needs_an_aircraft);
   tcase_add_test(tcase, leaver_takes_their_credit);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);

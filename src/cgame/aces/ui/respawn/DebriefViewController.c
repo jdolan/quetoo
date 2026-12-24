@@ -287,6 +287,8 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
   self->match = false;
   self->lastFlight = debrief->last;
   self->missionLost = false;
+  self->escortOut = false;
+  self->flightHome = debrief->end == FLIGHT_HOME;
 
   const char *result = "Flight finished";
   switch (debrief->end) {
@@ -309,8 +311,9 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
   $(self->result->text, setText, result);
 
   const uint32_t minutes = debrief->time / 60000;
-  $(self->detail->text, setText, minutes ? va("%s, %u min aloft", debrief->aircraft, minutes)
-                                         : va("%s, %u s aloft", debrief->aircraft, debrief->time / 1000));
+  Str_Copy(self->flightDetail, minutes ? va("%s, %u min aloft", debrief->aircraft, minutes)
+                                       : va("%s, %u s aloft", debrief->aircraft, debrief->time / 1000), sizeof(self->flightDetail));
+  $(self->detail->text, setText, self->flightDetail);
 
   setStats(self, debrief->points, debrief->objectives, debrief->kills, debrief->assists, 0);
 
@@ -334,15 +337,32 @@ static char missionWon(void) {
 /**
  * @brief Tells a flight that lost its mission as the mission failed, and how the flight ended beneath, once the
  * game has decided it, which may be after its debrief arrives. A lost flight's mission ends no match, so no
- * other debrief follows to say so.
+ * other debrief follows to say so. A flight home while its mission is still open waits on the flight that it
+ * escorted.
  */
 static void updateFlightMission(DebriefViewController *self) {
 
-  if (!self->missionLost && missionWon() == '0') {
-    self->missionLost = true;
+  const char won = missionWon();
+  if (won == '0') {
 
-    $(self->detail->text, setText, va("%s. %s", self->result->text->text, self->detail->text->text));
-    $(self->result->text, setText, "Mission failed");
+    if (!self->missionLost) {
+      self->missionLost = true;
+
+      $(self->detail->text, setText, va("%s. %s", self->result->text->text, self->flightDetail));
+      $(self->result->text, setText, "Mission failed");
+    }
+
+  } else if (!won && self->flightHome && !self->escortOut) {
+
+    char escort[MAX_QPATH] = "";
+    InfoString_Get(cgi.ConfigString(CS_MISSION), "escort", escort, sizeof(escort));
+
+    if (*escort) {
+      self->escortOut = true;
+      *escort = (char) toupper(*escort);
+
+      $(self->detail->text, setText, va("%s. %s is still in the air", self->flightDetail, escort));
+    }
   }
 }
 

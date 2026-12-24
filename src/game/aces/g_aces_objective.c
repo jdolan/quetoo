@@ -118,7 +118,7 @@ static bool G_TeamAhead(const GameTeam *a, const GameTeam *b, bool objectives) {
 void G_AnnounceTimeLimit(void) {
 
   if (G_MissionTeam()) {
-    gi.BroadcastPrint(PRINT_HIGH, "Mission failed: out of time\n");
+    G_MissionTimeLimit();
     return;
   }
 

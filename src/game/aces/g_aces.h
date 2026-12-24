@@ -1568,6 +1568,11 @@ void G_MissionFlightEnded(const GameClient *cl, GameFlightEnd end);
 void G_MissionObjectiveEvent(const char *name, const GameClient *pilot);
 
 /**
+ * @brief Loses the mission, at the time limit, unless it is already decided.
+ */
+void G_MissionTimeLimit(void);
+
+/**
  * @brief Decides the level's mission, once it can be.
  * @return True if it ends the level: won, or its escort lost. A player whose flight ends with their part undone
  * fails it, and keeps their view.
