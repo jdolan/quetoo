@@ -601,6 +601,16 @@ dark water in them, forest floor under the woods, pale dirt roads, and bare chal
 slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
 smoothed over a texel, so that strips and fields do not step.
 
+The `alpine` preset paints mountains: farmland in the valley floors, giving way above them, and on the steeper
+slopes, to pasture, bare rock on the cliffs, firs among the woods, and beech woods still bare high up in spring. A
+faint blue in its terrain map, under half and so no water, is the shingle of a river's bed. `--snowline METRES` lays
+snow above that height in spring, in any preset, and 600 higher in autumn; summer has none, and winter's covers all:
+
+```sh
+terrainfu ground heights.png ground.jpg --size 20000 20000 --z-range 0 2000 --terrain terrain.png \
+  --preset alpine --snowline 1350 --season spring
+```
+
 The same seed paints the same land at any `--pixels`, the finer the sharper: fields, hedges, woods and craters lie
 in the same places at 4096 as at 8192. A finer texture also shows what a coarser one cannot hold without aliasing,
 each detail fading in as its texels grow fine enough: sharper rows, a balk of grass between a field's strips, a
