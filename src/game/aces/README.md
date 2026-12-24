@@ -184,6 +184,7 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 | `camera` | | Cycles the camera |
 | `nextAircraft`, `prevAircraft` | | Step `aircraft` through your team's aircraft, by name, in their default liveries; with cheats enabled, you fly each at once |
 | `nextLivery`, `prevLivery` | | Step `aircraft` through your aircraft's liveries, which you wear at once |
+| `viewAircraft` | | Opens the aircraft viewer on your aircraft, or on one that you name; `viewAircraft exit` or Escape closes it |
 
 The auto-level is only ever engaged by you. Pulling a mixture or radiator lever takes it from its
 automatic setting for the rest of the flight.

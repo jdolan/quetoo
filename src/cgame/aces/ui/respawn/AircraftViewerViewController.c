@@ -107,6 +107,16 @@ static void didSetLight(Slider *slider, double value) {
 }
 
 /**
+ * @brief Closes the viewer, and so shows the menus that it stands over.
+ */
+static void dismiss(AircraftViewerViewController *self) {
+
+  if (cgi.TopViewController() == (ViewController *) self) {
+    cgi.PopViewController();
+  }
+}
+
+/**
  * @brief ButtonDelegate for Pilot, which takes the pilot out of the cockpit and seats them again; for Reset, which
  * looks at the whole aircraft; for Turn, which turns it of itself again; and for Close.
  */
@@ -121,9 +131,7 @@ static void didClickButton(Button *button) {
   } else if (button == this->turn) {
     this->model->turning = true;
   } else if (button == this->close) {
-    if (cgi.TopViewController() == (ViewController *) this) {
-      cgi.PopViewController();
-    }
+    dismiss(this);
   }
 }
 
@@ -215,6 +223,25 @@ static void loadView(ViewController *self) {
   assert(self->view->stylesheet);
 }
 
+/**
+ * @see ViewController::respondToEvent(ViewController *, const SDL_Event *)
+ * @remarks Escape closes the viewer. With a level loaded, it never comes here: the client takes it to return to
+ * the game, and Cg_UpdateAircraftViewer closes the viewer then.
+ */
+static bool respondToEvent(ViewController *self, const SDL_Event *event) {
+
+  if (super(ViewController, self, respondToEvent, event)) {
+    return true;
+  }
+
+  if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
+    dismiss((AircraftViewerViewController *) self);
+    return true;
+  }
+
+  return false;
+}
+
 #pragma mark - AircraftViewerViewController
 
 /**
@@ -246,6 +273,7 @@ static void setAircraft(AircraftViewerViewController *self, const char *aircraft
 static void initialize(Class *clazz) {
 
   ((ViewControllerInterface *) clazz->interface)->loadView = loadView;
+  ((ViewControllerInterface *) clazz->interface)->respondToEvent = respondToEvent;
 
   ((AircraftViewerViewControllerInterface *) clazz->interface)->setAircraft = setAircraft;
 }

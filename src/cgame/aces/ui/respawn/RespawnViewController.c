@@ -560,7 +560,7 @@ static void didClickPreview(AircraftModelView *view) {
   }
 
   const char *name = Pm_Aircraft(view->aircraft)->name;
-  cgi.Cbuf(va("aircraftViewer %s%s%s\n", name, *view->livery ? "/" : "", view->livery));
+  cgi.Cbuf(va("viewAircraft %s%s%s\n", name, *view->livery ? "/" : "", view->livery));
 }
 
 /**
