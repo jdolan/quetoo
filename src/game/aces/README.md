@@ -86,19 +86,20 @@ nests among it: an enemy that shoots at a balloon or a battery, burns or destroy
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
 within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
 or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strike the enemy's
-field guns and howitzers that they see, or that give themselves away by their fire, two of a team's
-fighters at once at the most, or a flight, the nearest: with bombs aboard they bomb them, level, from
-300 m, and with only their guns they strafe them, coming in low with the throttle back and diving at
-12° from 150 m once the gun is about a kilometre off at the most and within 30° of the nose; too high
-above it and near to dive, they fly out to come in lower; and they come round for another pass until it
-is destroyed. A bot holds the gun it strikes until then, or until it may no longer strike it, though
-another comes nearer. A fighter strikes no
-piece within a machine gun nest's reach, and comes in across the line to one beyond it, not over the
-nest; and none strikes the enemy's anti-aircraft guns or machine gun nests, which fire back, the one
-from 400 m to 4 km, all of a run in, and the other from 20 to 700 m, all of a pass, which seldom puts
-as many bullets into a gun as it takes to destroy it. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
-flies with its bombs aboard to bomb the nearest of the enemy's batteries, whatever flies about it, and
-its gunners defend it. A novice reckons where its bombs will fall by tens of metres, and an ace by a
+guns that they see, or that give themselves away by their fire, two of a team's fighters at once at the
+most, or a flight, the nearest: with bombs aboard they bomb them, level, from 300 m, any of its guns,
+the anti-aircraft guns and machine gun nests among them, and with only their guns they strafe its field
+guns and howitzers alone, coming in low with the throttle back and diving at 12° from 150 m once the gun
+is about a kilometre off at the most and within 30° of the nose; too high above it and near to dive, they
+fly out to come in lower; and they come round for another pass until it is destroyed. A bot holds the gun
+it strikes until then, or until it may no longer strike it, though another comes nearer. With only its
+guns, it strafes no field gun within a machine gun nest's reach, and comes in across the line to one
+beyond it, not over the nest, as it does to a balloon that hangs low within a nest's reach; and it never
+strafes the anti-aircraft guns or the machine guns, which fire back, the one from 400 m to 4 km, all of a
+run in, and the other from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it
+takes to destroy it. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
+flies with its bombs aboard to bomb the nearest of the enemy's guns, whatever flies about it, and its
+gunners defend it. A novice reckons where its bombs will fall by tens of metres, and an ace by a
 few. They look ahead for a collision, with a friend or an enemy, and break away from one, each to its
 own right in a head-on pass, as they close for a shot, as their skill bids: a novice two seconds ahead,
 wide, hard and long, and an ace one second, a span clear and briefly, as it presses an attack from

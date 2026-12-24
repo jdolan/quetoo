@@ -916,7 +916,7 @@ static Vec3 G_Ai_Forward(const GameClient *cl) {
 
 /**
  * @return True if the client's aircraft is a bomber with its bombs aboard: one with no guns of its own,
- * whose work is to bomb the enemy's batteries, while one of them stands.
+ * whose work is to bomb the enemy's guns, while one of them stands.
  */
 static bool G_Ai_IsBomber(const GameClient *cl) {
 
@@ -926,7 +926,7 @@ static bool G_Ai_IsBomber(const GameClient *cl) {
 
   for (int32_t i = 0; i < gameNumGroundGuns; i++) {
     const GameGroundGun *a = &gameGroundGuns[i];
-    if (G_GroundGun_IsStanding(a) && a->piece->role == ARTILLERY_FIELD && !(a->team && a->team == cl->persistent.team)) {
+    if (G_GroundGun_IsStanding(a) && !(a->team && a->team == cl->persistent.team)) {
       return true;
     }
   }
@@ -936,7 +936,7 @@ static bool G_Ai_IsBomber(const GameClient *cl) {
 
 /**
  * @return True if the client's aircraft is an observer: one with no guns of its own, that is no bomber,
- * as a two-seater is, or a bomber whose bombs are gone, or that has no battery of the enemy's to bomb. Its
+ * as a two-seater is, or a bomber whose bombs are gone, or that has no gun of the enemy's to bomb. Its
  * work is to see the enemy's lines, and to take home what it has seen; it fights nothing.
  */
 static bool G_Ai_IsObserver(const GameClient *cl) {
@@ -1541,26 +1541,27 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
 }
 
 /**
- * @return The artillery piece that the entity is, if the bot may strike it, or NULL: a field gun or a
- * howitzer of the enemy's, or of no team's, that stands, and the bot has bombs aboard, or guns and the
- * bullets for them. Its anti-aircraft guns and its machine guns are no targets: they fire back, the one
- * from 400 m to 4 km, all of a run in, and the other from 20 to 700 m, all of a pass, which seldom puts
- * as many bullets into a gun as it takes to destroy it. A fighter strikes no piece within a machine gun
- * nest's reach, as its pass would be within it whichever way it came; a bomber, whose work it is, bombs
- * it whatever.
+ * @return The artillery piece that the entity is, if the bot may strike it, or NULL: one of the enemy's,
+ * or of no team's, that stands. With bombs aboard, the bot may bomb any of them, the anti-aircraft guns
+ * and the machine guns among them. With its guns alone, it strafes field guns and howitzers only, and no
+ * other gun, which fires back: an anti-aircraft gun from 400 m to 4 km, all of a run in, and a machine gun
+ * from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it takes to destroy it.
+ * Nor does it strafe a field gun within a machine gun nest's reach, as its pass would be within it
+ * whichever way it came.
  */
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || a->piece->role != ARTILLERY_FIELD || (a->team && a->team == cl->persistent.team)) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
     return NULL;
   }
 
-  if (cl->inventory[AMMO_BOMBS] < 1 && (G_Ai_Aircraft(cl)->numGuns < 1 || cl->inventory[AMMO_BULLETS] < 1)) {
-    return NULL;
+  if (cl->inventory[AMMO_BOMBS] > 0) {
+    return a;
   }
 
-  if (G_Ai_Aircraft(cl)->numGuns > 0 && G_Ai_Nest(cl, Box3_Center(a->ent->absBounds), 0.f)) {
+  if (a->piece->role != ARTILLERY_FIELD || G_Ai_Aircraft(cl)->numGuns < 1 || cl->inventory[AMMO_BULLETS] < 1 ||
+      G_Ai_Nest(cl, Box3_Center(a->ent->absBounds), 0.f)) {
     return NULL;
   }
 
@@ -2712,6 +2713,38 @@ static bool G_Ai_Fires(const GameClient *cl, const GameAiPilot *p, const Vec3 fo
 }
 
 /**
+ * @brief Brings a bot to a target that a machine gun nest of the enemy's reaches, or all but, from its own
+ * side of the line between them, so that it runs in across that line rather than over the nest, and pulls
+ * out away from it. A target that hangs above the nest's reach is clear of it.
+ * @return True if the bot has yet to get to that side, and flies there.
+ */
+static bool G_Ai_ClearNest(const GameClient *cl, GameAiPilot *p, const Vec3 point, float runIn, float altitude,
+    float climbSpeed, float rate) {
+
+  const GameGroundGun *nest = G_Ai_Nest(cl, point, doctrine.nestClear);
+  if (!nest || point.z - nest->ent->s.origin.z > nest->range) {
+    return false;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 line = Vec3_Normalize(MakeVec3(nest->ent->s.origin.x - point.x, nest->ent->s.origin.y - point.y, 0.f));
+  const Vec3 from = Vec3_Normalize(MakeVec3(origin.x - point.x, origin.y - point.y, 0.f));
+
+  Vec3 side = Vec3_Cross(line, Vec3_Up());
+  if (Vec3_Dot(side, from) < 0.f) {
+    side = Vec3_Negate(side);
+  }
+
+  if (Vec3_Dot(from, side) >= cosf(Radians(doctrine.nestAngle))) {
+    return false;
+  }
+
+  const Vec3 entry = Vec3_Fmaf(point, runIn, side);
+  p->direction = G_Ai_Climb(cl, p, MakeVec3(entry.x - origin.x, entry.y - origin.y, 0.f), altitude, climbSpeed, rate);
+  return true;
+}
+
+/**
  * @brief Flies a bot's attack on a target that is not an aircraft in flight, in passes, as the target's
  * kind has them flown.
  *
@@ -2824,23 +2857,8 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     // how steeply it may come to dive, as the height of the aim's direction: from any steeper, it pulls out
     const float steepest = -sinf(dive + Radians(15.f));
 
-    // a machine gun nest of the enemy's near the target, it comes in across the line between them, from its
-    // own side of it, and pulls out away from the nest, rather than diving over it
-    const GameGroundGun *nest = p->diving ? NULL : G_Ai_Nest(cl, mark->point, doctrine.nestClear);
-    if (nest) {
-      const Vec3 line = Vec3_Normalize(MakeVec3(nest->ent->s.origin.x - mark->point.x, nest->ent->s.origin.y - mark->point.y, 0.f));
-      const Vec3 from = Vec3_Normalize(Vec3_Negate(across));
-
-      Vec3 side = Vec3_Cross(line, Vec3_Up());
-      if (Vec3_Dot(side, from) < 0.f) {
-        side = Vec3_Negate(side);
-      }
-
-      if (Vec3_Dot(from, side) < cosf(Radians(doctrine.nestAngle))) {
-        const Vec3 entry = Vec3_Fmaf(mark->point, runIn, side);
-        p->direction = G_Ai_Climb(cl, p, MakeVec3(entry.x - origin.x, entry.y - origin.y, 0.f), run, climbSpeed, rate);
-        return;
-      }
+    if (!p->diving && G_Ai_ClearNest(cl, p, mark->point, runIn, run, climbSpeed, rate)) {
+      return;
     }
 
     // with its guns alone, it comes in with its throttle back
@@ -2938,6 +2956,11 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     // turns gently, which costs it no height
     const float lift = Clampf01((distance - 400.f) / 400.f) * Minf(doctrine.approachHeight, .15f * distance);
     const float above = Maxf(mark->point.z + lift, ground + deck);
+
+    // a balloon that a nest reaches, it comes to clear of the nest
+    if (G_Ai_ClearNest(cl, p, mark->point, doctrine.pursuitRange, above, climbSpeed, rate)) {
+      return;
+    }
 
     Vec3 course = lead;
     if (height < deck && Vec3_Length(track) > 0.f) {
