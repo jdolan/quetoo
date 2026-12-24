@@ -1415,32 +1415,6 @@ static Vec3 Pm_Wind(void) {
 }
 
 /**
- * @brief How fast, in metres per second, an airship rises or sinks at most, to the height at which its gas holds it, and how
- * long, in seconds, it takes to settle to it, and the same for the vertical speed that its gas and its elevator ask of it.
- */
-#define PM_AIRSHIP_CLIMB 3.f
-
-/**
- * @brief How much faster, in metres per second, it falls than it climbs at the most, as its gas fails it: all of it, with no
- * lift at all.
- */
-#define PM_AIRSHIP_FALL 35.f
-#define PM_AIRSHIP_SETTLE 60.f
-#define PM_AIRSHIP_VERTICAL_LAG 10.f
-
-/**
- * @brief How long, in seconds, an airship takes to come to the speed that its engines hold it to, in the same terms.
- */
-#define PM_AIRSHIP_SPEED_LAG 20.f
-
-/**
- * @brief How fast, in metres per second, its elevator climbs it at full flying speed, by the lift of its hull and fins, with
- * its nose raised, and the steepest it ever points, in degrees.
- */
-#define PM_AIRSHIP_ELEVATOR 2.f
-#define PM_AIRSHIP_PITCH 8.f
-
-/**
  * @brief Flies an airship for a step: it is held up where its gas holds it, and settles slowly to that height; its engines
  * hold it to a speed through the air, and its rudder turns it at the rate of its `yawRate`, by the air's pressure. It has no wing
  * to stall, no wheels and no bank: its nose follows its climb, a few degrees, and its wings are always level.

@@ -121,6 +121,11 @@ typedef struct {
 } GameAirshipHull;
 
 /**
+ * @brief Tears a hole in the hull, where an aircraft struck it, which lets out a section's worth of its gas.
+ */
+void G_AirshipTear(GameAirshipHull *hull);
+
+/**
  * @return The section of the airship's hull that a point at `x` metres along it, its nose positive, is in, the
  * nose's the first.
  */
@@ -191,6 +196,16 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
  * where the nose should point: for a course to be made good over the ground, see `Pm_CrabCourse`.
  */
 void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls);
+
+/**
+ * @brief Works the rudder, the elevator and the throttle, as the helmsman of an airship in the state would, to make good the
+ * `course` over the ground, at the `height` and the airspeed: it turns toward the course, crabbed into the wind by
+ * `Pm_CrabCourse`, at a rate that goes slack as it comes round; it holds its height by its elevator against the height at
+ * which its gas, at its mass, settles; and it holds its speed by its throttle. It needs no ballast, and none of its other
+ * controls. An airship is never steered by `Pm_FlyTowardInWind`.
+ */
+void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, float gas, const Vec3 course, const Vec3 wind,
+                      float height, float speed, PMoveControls *controls);
 
 /**
  * @return The direction to point the nose, to make good the course over the ground, in a wind, at the
@@ -464,6 +479,12 @@ typedef enum {
    */
   PM_PART_WING,
   PM_PART_TAIL,
+
+  /**
+   * @brief An airship's hull, which its gas fills: fabric, which tears and lets the gas out, and which no aircraft
+   * destroys by meeting it, as one does another aeroplane.
+   */
+  PM_PART_HULL,
 } PMoveCollisionPart;
 
 /**
@@ -490,6 +511,11 @@ typedef enum {
    */
   PM_LOSE_PILOT = 1 << 3,
   PM_LOSE_GUNNER = 1 << 4,
+
+  /**
+   * @brief The hull of an airship is torn, and loses the gas of the section that was struck.
+   */
+  PM_LOSE_GAS = 1 << 5,
 } PMoveCollisionLoss;
 
 /**

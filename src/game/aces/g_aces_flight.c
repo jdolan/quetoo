@@ -29,6 +29,13 @@
 /**
  * @see g_aces_flight.h
  */
+void G_AirshipTear(GameAirshipHull *hull) {
+  hull->leaked = Clampf01(hull->leaked + 1.f / G_AIRSHIP_SECTIONS);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 int32_t G_AirshipSection(const PMoveAircraft *a, float x) {
 
   const float length = Maxf(a->bounds.maxs.x - a->bounds.mins.x, FLT_EPSILON);
@@ -206,6 +213,48 @@ Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed) {
   const float along = sqrtf(Maxf(0.f, airspeed * airspeed - Vec3_Dot(across, across)));
 
   return Vec3_Normalize(Vec3_Subtract(Vec3_Scale(course, along), across));
+}
+
+/**
+ * @brief The angle, in degrees, of a heading that the helmsman's rudder is slack at, and the vertical speed, in metres a second,
+ * that he asks of his height's error, for each metre of it, within the limit.
+ */
+#define PM_AIRSHIP_HELM 8.f
+#define PM_AIRSHIP_HEIGHT_GAIN .03f
+#define PM_AIRSHIP_HEIGHT_RATE 2.f
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, float gas, const Vec3 course, const Vec3 wind,
+                      float height, float speed, PMoveControls *controls) {
+
+  *controls = (PMoveControls) { 0 };
+
+  // the heading to point the nose, to make the course good, and the rudder to turn toward it: a left turn is a left rudder
+  const Vec3 heading = Pm_CrabCourse(MakeVec3(course.x, course.y, 0.f), MakeVec3(wind.x, wind.y, 0.f), speed);
+  const float wanted = Degrees(atan2f(heading.y, heading.x));
+  const float error = AngleDelta(s->viewAngles.y, wanted);
+
+  controls->rudder = -Clampf(error / PM_AIRSHIP_HELM, -1.f, 1.f);
+
+  // the speed that its throttle holds it to: the cube of it, over the thin air's drag, from full power at its top speed
+  // (what its engines give for a throttle at its height, by `Pm_EngineOutput`)
+  const float cube = powf(Clampf(speed / Maxf(a->maxSpeed, 1.f), 0.f, 1.f), 3.f);
+
+  PMoveControls full = { .throttle = 1.f, .radiator = 1.f, .mixture = Pm_IdealMixture(a, s->origin.z) };
+  const float output = Pm_EngineOutput(a, &full, s->origin.z, 1.f);
+
+  controls->throttle = Clampf01(cube * Pm_AirDensity(s->origin.z) / Maxf(output, .1f));
+  controls->radiator = 1.f;
+  controls->mixture = full.mixture;
+
+  // its height: the vertical speed that its error asks, less what its gas already gives it, by its elevator
+  const float rise = Clampf((height - s->origin.z) * PM_AIRSHIP_HEIGHT_GAIN, -PM_AIRSHIP_HEIGHT_RATE, PM_AIRSHIP_HEIGHT_RATE);
+  const float settle = Clampf((Pm_AirshipHeight(a, mass, gas) - s->origin.z) / PM_AIRSHIP_SETTLE, -PM_AIRSHIP_CLIMB, PM_AIRSHIP_CLIMB);
+
+  const float flow = Clampf01(Vec3_Length(Vec3_Subtract(s->velocity, MakeVec3(wind.x, wind.y, 0.f))) / Maxf(a->maxSpeed, 1.f));
+  controls->elevator = Clampf((rise - settle) / (PM_AIRSHIP_ELEVATOR * Maxf(flow * flow, .1f)), -1.f, 1.f);
 }
 
 /**
@@ -978,8 +1027,9 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
     case PM_ZONE_AILERONS:
       *structure = side;
       return PM_PART_WING;
-    case PM_ZONE_AIRFRAME:
     case PM_ZONE_GAS:
+      return PM_PART_HULL;
+    case PM_ZONE_AIRFRAME:
       break;
   }
 
@@ -1064,7 +1114,7 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
  * @return True if the part is hard: a nose, a cockpit, or the fuselage about them.
  */
 static bool Pm_CollisionHard(PMoveCollisionPart part) {
-  return part != PM_PART_WING && part != PM_PART_TAIL;
+  return part != PM_PART_WING && part != PM_PART_TAIL && part != PM_PART_HULL;
 }
 
 /**
@@ -1084,6 +1134,11 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
     return 0;
   }
 
+  // an airship's hull is torn, and no more, by whatever flies into it
+  if (part == PM_PART_HULL) {
+    return PM_LOSE_GAS;
+  }
+
   if (Pm_CollisionDestroys(part, other, speed)) {
     return PM_LOSE_PILOT | PM_LOSE_ENGINE | (Pm_CollisionHard(part) ? PM_LOSE_WINGS : PM_LOSE_STRUCTURE);
   }
@@ -1096,6 +1151,7 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
     case PM_PART_GUNNER:
       return PM_LOSE_GUNNER;
     case PM_PART_FUSELAGE:
+    case PM_PART_HULL:
       return 0;
     case PM_PART_WING:
     case PM_PART_TAIL:
