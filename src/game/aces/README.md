@@ -998,8 +998,8 @@ bombing the Entente's rear by night, as they did through the last summer and aut
 Handley Page O/400s going over the lines the other way, and the Sopwith Camels of No. 151 Squadron, the
 Home Defence squadron that crossed to France in June 1918 to hunt the night bombers, up to meet them. Its
 fields keep the bombers alone, which take off with their loads, and its air starts the fighters, the
-Camel and the Fokker D.VII, which stands in for the few German fighters that flew at night; so that the
-bots fly both. It is in the rotation, last, after the afternoon of `winter-1917`, so that the
+Camel, the Snipe and the Fokker D.VII, which stands in for the few German fighters that flew at night; so that
+the bots fly both. It is in the rotation, last, after the afternoon of `winter-1917`, so that the
 rotation's day ends in a night.
 
 A map carries its fields and no air start: a scenario defines the places aloft that it wants, each a
@@ -1024,30 +1024,30 @@ bomber takes off, and climbs with its load.
 | Autumn 1915 | Central Powers | Fokker E.III, Albatros B.II | Fokker E.III |
 | Winter 1916 | Entente | Nieuport 11, Airco DH.2, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Airco DH.2, Bristol Scout C |
 | Winter 1916 | Central Powers | Fokker E.III, Albatros C.III, Albatros B.II | Fokker E.III |
-| Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C, Caudron G.3, Caudron G.4 | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C |
+| Spring 1916 | Entente | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C, Caudron G.3, Caudron G.4, Sopwith 1 1/2 Strutter | Nieuport 11, Nieuport 17, Airco DH.2, Bristol Scout D, Bristol Scout C |
 | Spring 1916 | Central Powers | Fokker E.III, Albatros C.III, Albatros B.II | Fokker E.III |
-| Summer 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
+| Summer 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C, Caudron G.4, Sopwith 1 1/2 Strutter | Airco DH.2, R.A.F. B.E.12, Nieuport 11, Nieuport 17, Bristol Scout D, Bristol Scout C |
 | Summer 1916 | Central Powers | Fokker E.III, Halberstadt D.III, Albatros C.III, Albatros B.II | Fokker E.III, Halberstadt D.III |
-| Autumn 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII, Caudron G.4 | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII |
+| Autumn 1916 | Entente | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII, Caudron G.4, Sopwith 1 1/2 Strutter, Sopwith Pup | Airco DH.2, R.A.F. B.E.12, Nieuport 17, SPAD S.VII, Sopwith Pup |
 | Autumn 1916 | Central Powers | Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.I, Halberstadt D.III |
-| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane, Caudron G.4 | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane |
-| Winter 1917 | Central Powers | Albatros D.III, Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.III, Albatros D.I, Halberstadt D.III |
-| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12, Caudron G.4 | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12 |
-| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros C.III, Albatros B.II | Albatros D.Va, Albatros D.III, Halberstadt D.III |
-| Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
-| Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II | Albatros D.Va, Albatros D.III, Pfalz D.III |
-| Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane |
-| Autumn 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Albatros B.II, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
-| Winter 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
-| Winter 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
-| Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28 |
-| Spring 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
-| Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28 |
-| Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
-| Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3 | RAF S.E.5a, Sopwith Camel, SPAD S.XIII |
-| Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
-| Night 1918 | Entente | Handley Page O/400 | Sopwith Camel |
-| Night 1918 | Central Powers | Gotha G.V | Fokker D.VII |
+| Winter 1917 | Entente | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane, Caudron G.4, Sopwith 1 1/2 Strutter, Sopwith Pup | Nieuport 17, SPAD S.VII, Airco DH.2, R.A.F. B.E.12, Sopwith Triplane, Sopwith Pup |
+| Winter 1917 | Central Powers | Albatros D.III, Albatros D.I, Halberstadt D.III, Albatros C.III, Albatros B.II, Rumpler C.IV, AEG G.IV | Albatros D.III, Albatros D.I, Halberstadt D.III |
+| Spring 1917 | Entente | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12, Caudron G.4, Sopwith 1 1/2 Strutter, Sopwith Pup | Nieuport 17, SPAD S.VII, Sopwith Triplane, RAF S.E.5a, Airco DH.2, R.A.F. B.E.12, Sopwith Pup |
+| Spring 1917 | Central Powers | Albatros D.Va, Albatros D.III, Halberstadt D.III, Albatros C.III, Albatros B.II, Rumpler C.IV, AEG G.IV | Albatros D.Va, Albatros D.III, Halberstadt D.III |
+| Summer 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14, Sopwith 1 1/2 Strutter, Sopwith Pup | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Sopwith Pup |
+| Summer 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Albatros B.II, Rumpler C.IV, AEG G.IV, Staaken R.VI | Albatros D.Va, Albatros D.III, Pfalz D.III |
+| Autumn 1917 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Breguet 14, Sopwith 1 1/2 Strutter, Sopwith Pup | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, SPAD S.VII, Sopwith Triplane, Sopwith Pup |
+| Autumn 1917 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Albatros B.II, Gotha G.V, Rumpler C.IV, AEG G.IV, Staaken R.VI | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
+| Winter 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Sopwith Dolphin | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Sopwith Dolphin |
+| Winter 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V, Rumpler C.IV, AEG G.IV, Staaken R.VI | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
+| Spring 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400, Sopwith Dolphin | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Sopwith Dolphin |
+| Spring 1918 | Central Powers | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I, Gotha G.V, Rumpler C.IV, AEG G.IV, Staaken R.VI | Albatros D.Va, Albatros D.III, Pfalz D.III, Fokker Dr.I |
+| Summer 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Breguet 14, Handley Page O/400, Caproni Ca.3, Sopwith Dolphin, Sopwith Snipe | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Nieuport 28, Sopwith Dolphin, Sopwith Snipe |
+| Summer 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V, Rumpler C.IV, AEG G.IV, Staaken R.VI | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Autumn 1918 | Entente | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Breguet 14, Handley Page O/400, Caproni Ca.3, Sopwith Dolphin, Sopwith Snipe | RAF S.E.5a, Sopwith Camel, SPAD S.XIII, Sopwith Dolphin, Sopwith Snipe |
+| Autumn 1918 | Central Powers | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I, Gotha G.V, Rumpler C.IV, AEG G.IV, Staaken R.VI | Fokker D.VII, Fokker D.VIIF, Fokker D.VIII, Siemens-Schuckert D.IV, Albatros D.Va, Pfalz D.III, Fokker Dr.I |
+| Night 1918 | Entente | Handley Page O/400 | Sopwith Camel, Sopwith Snipe |
+| Night 1918 | Central Powers | Gotha G.V, AEG G.IV, Staaken R.VI | Fokker D.VII |
 
 Where aces lacks the aircraft of a quarter, another stands in, and the scenario's file says so. The
 Airco DH.2 is in the summer of 1915 on request, though it reached France in February 1916, and the
@@ -1057,18 +1057,21 @@ were sent to the squadrons there, and the Scout D from the spring of 1916, the f
 delivered in February. Both are drawn as FlightGear's Scout D, which a C resembled.
 The R.A.F. B.E.12 is kept from the summer of 1916, when No. 19 Squadron took it to France, to the spring of
 1917, in which it left the front in March.
-The Albatros D.I is kept from the autumn of 1916, when Jasta 2 received it on the 16th of September, to the winter of 1917,
-and the Albatros D.III, which reached the Jagdstaffeln in December, from the winter. The D.I stands in for the D.II, and
-the D.III too from the winter, and the D.Va for the D.V from the spring of 1917; the
-Halberstadt D.III for the D.II as well as itself, from the summer of 1916, when the D.II reached the front,
-to the spring of 1917, after which the Halberstadts had left the Western Front. The Albatros C.III, whose first twelve
-reached the front in December 1915, is kept from the winter of 1916 to the spring of 1917, before it was relegated to
-secondary duties; the Albatros B.II stands in for the German two-seaters beside it, and alone until the autumn of 1917,
-and the Fokker E.III for the E.I and
-E.II. The Caudron G.3 had left the front for the
-schools by mid-1916, and the first SPAD S.VIIs reached it only at the end of August, a few at a time. In
-the summer and the autumn of 1918 the Caproni Ca.3 is kept because Italian squadriglie bombed from France
-that year, and the Ansaldo SVA.5, which flew on the Italian front, is kept in none.
+The Albatros D.I is kept from the autumn of 1916, when Jasta 2 received it on the 16th of September, to the winter of
+1917, and the Albatros D.III, which reached the Jagdstaffeln in December, from the winter. The D.I stands in for the
+D.II, and the D.III too from the winter, and the D.Va for the D.V from the spring of 1917; the Halberstadt D.III for the
+D.II as well as itself, from the summer of 1916, when the D.II reached the front, to the spring of 1917, after which the
+Halberstadts had left the Western Front. The Albatros C.III, whose first twelve reached the front in December 1915, is
+kept from the winter of 1916 to the spring of 1917, before it was relegated to secondary duties; the Albatros B.II
+stands in for the other German two-seaters beside it, and beside the Rumpler C.IV until the autumn of 1917, and the
+Fokker E.III for the E.I and E.II. The Sopwith 1 1/2 Strutter is kept from the spring of 1916, when the RNAS took it to
+France, to the autumn of 1917, and the Sopwith Pup from the autumn of 1916 to then; the Sopwith Dolphin from the winter
+of 1918, and the Sopwith Snipe from the summer of 1918, at whose end it reached the front, on the British fronts alone,
+as the Pup is. The Rumpler C.IV and the AEG G.IV are kept from the winter of 1917, and the Staaken R.VI, beside the
+Gotha, from the summer of 1917. The Caudron G.3 had left the front for the schools by mid-1916, and the first SPAD
+S.VIIs reached it only at the end of August, a few at a time. In the summer and the autumn of 1918 the Caproni Ca.3 is
+kept because Italian squadriglie bombed from France that year, and the Ansaldo SVA.5, which flew on the Italian front,
+is kept in none.
 
 The front moved, as the Somme in 1916, the withdrawal to the Hindenburg Line in 1917 and the German and
 then the Entente's offensives of 1918 carried it past cappy, but cappy's no man's land is painted once,
