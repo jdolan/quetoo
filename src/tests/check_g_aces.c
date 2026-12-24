@@ -3748,6 +3748,7 @@ START_TEST(searchlight_finds_and_holds)
     gi.EntityValue = Entity_Value;
     gi.Trace = Test_OpenTrace;
     gi.LinkEntity = Test_LinkEntity;
+    gi.ModelIndex = Test_ModelIndex;
     gi.Warn = Test_Warn;
 
     List *defs = Entity_LoadAll("{ \"classname\" \"misc_searchlight_team1\" }");
