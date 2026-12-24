@@ -901,7 +901,7 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     char name[MAX_QPATH] = "";
 
     Pm_ReadKeys(reader, mount, where,
-                (const char *[]) { "gun", "muzzle", "bearing", "elevation", "hitBoxes", "weapon", "post", "tip", "pivot", "hang", NULL });
+                (const char *[]) { "gun", "muzzle", "bearing", "elevation", "masks", "hitBoxes", "weapon", "post", "tip", "pivot", "hang", NULL });
     Pm_ReadString(reader, mount, where, "weapon", m->weapon, sizeof(m->weapon), false);
     Pm_ReadString(reader, mount, where, "post", m->post, sizeof(m->post), false);
     Pm_ReadVec3(reader, mount, where, "tip", &m->tip, *m->weapon);
@@ -915,6 +915,19 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     Pm_ReadCheck(reader, m->bearingMin >= 0.f && m->bearingMin <= m->bearingMax && m->bearingMax <= 180.f,
                  "a mount's bearing must run from 0 to 180 degrees, its least first");
     Pm_ReadCheck(reader, m->elevationMin <= m->elevationMax, "a mount's elevation must run from its lowest to its highest");
+
+    const Array *masks = Pm_ReadArray(reader, mount, where, "masks", PM_MAX_MOUNT_MASKS, false);
+    for (size_t j = 0; masks && j < masks->count; j++) {
+      char place[MAX_QPATH];
+      Str_Format(place, sizeof(place), "%s.masks", where);
+
+      float *mask = m->masks[m->numMasks];
+      if (Pm_ReadNumbersAt(reader, masks, place, j, mask, 4)) {
+        Pm_ReadCheck(reader, mask[0] >= 0.f && mask[0] <= mask[1] && mask[1] <= 180.f && mask[2] <= mask[3],
+                     "a mask must run from the least bearing, 0 to 180, to the greatest, and from the lowest elevation to the highest");
+        m->numMasks++;
+      }
+    }
 
     m->gunType = Pm_LoadGun(reader, files, name);
   }
