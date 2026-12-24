@@ -33,11 +33,12 @@
 #define CG_SEARCHLIGHT_BEAM 1.2f
 
 /**
- * @brief How wide a beam is at its lamp, in metres, and the pieces that it is drawn in, each wider and fainter than the
- * last, and as long as its distance from the lamp asks, so that none is seen to step.
+ * @brief How wide a beam is at its lamp, in metres; the pieces that it is drawn in, each longer, wider and fainter than
+ * the last, so that none is seen to step; and how long the first is, in metres.
  */
 #define CG_SEARCHLIGHT_LAMP 1.2f
 #define CG_SEARCHLIGHT_PIECES 64
+#define CG_SEARCHLIGHT_FIRST 10.f
 
 /**
  * @brief How bright a beam is at its lamp.
@@ -66,6 +67,43 @@ static RenderImage *beamImage;
  */
 void Cg_LoadSearchlights(void) {
   beamImage = cgi.LoadImage("sprites/searchlight", IMG_SPRITE);
+}
+
+/**
+ * @return How far from the lamp, in metres, the piece of a beam begins: the pieces grow with their distance from it, as
+ * the beam does.
+ */
+static float Cg_SearchlightEdge(int32_t piece) {
+
+  if (piece == 0) {
+    return 0.f;
+  }
+
+  return CG_SEARCHLIGHT_FIRST * powf(CG_SEARCHLIGHT_REACH / CG_SEARCHLIGHT_FIRST, (piece - 1) / (float) (CG_SEARCHLIGHT_PIECES - 1));
+}
+
+/**
+ * @return How many of its pieces the beam from the lamp has before a cloud stops it, or all of them. What is hidden from
+ * the lamp by a cloud is hidden from there on, so that the place is found by halves.
+ */
+static int32_t Cg_SearchlightPieces(const Vec3 lamp, const Vec3 dir) {
+
+  if (!Cg_CloudsHide(lamp, Vec3_Fmaf(lamp, CG_SEARCHLIGHT_REACH, dir))) {
+    return CG_SEARCHLIGHT_PIECES;
+  }
+
+  int32_t clear = 0, hidden = CG_SEARCHLIGHT_PIECES;
+  while (hidden - clear > 1) {
+    const int32_t middle = (clear + hidden) / 2;
+
+    if (Cg_CloudsHide(lamp, Vec3_Fmaf(lamp, Cg_SearchlightEdge(middle), dir))) {
+      hidden = middle;
+    } else {
+      clear = middle;
+    }
+  }
+
+  return clear;
 }
 
 /**
@@ -121,45 +159,35 @@ void Cg_AddSearchlight(const ClientEntity *ent) {
   const float dark = Cg_Darkness();
   const float slope = 2.f * tanf(Radians(CG_SEARCHLIGHT_BEAM));
 
-  // the pieces grow with their distance from the lamp, as the beam does
-  const float growth = powf(CG_SEARCHLIGHT_REACH / 20.f, 1.f / (CG_SEARCHLIGHT_PIECES - 1));
+  const int32_t pieces = Cg_SearchlightPieces(ent->origin, dir);
 
-  float from = 0.f, to = 20.f, reach = CG_SEARCHLIGHT_REACH;
+  for (int32_t i = 0; i < pieces; i++) {
 
-  for (int32_t i = 0; i < CG_SEARCHLIGHT_PIECES; i++) {
-
-    const Vec3 a = Vec3_Fmaf(ent->origin, from, dir), b = Vec3_Fmaf(ent->origin, to, dir);
-
-    // a cloud stops it, and glows where it does
-    if (Cg_CloudsHide(ent->origin, b)) {
-      const float width = CG_SEARCHLIGHT_LAMP + slope * to;
-
-      Cg_AddSprite(&(CGameSprite) {
-        .atlasImage = cgameMedia.sprites.particle,
-        .origin = a,
-        .lifetime = 1,
-        .size = 2.5f * width,
-        .color = Vec3_Scale(searchlightColor, .10f * dark),
-      });
-
-      reach = to;
-      break;
-    }
-
+    const float from = Cg_SearchlightEdge(i), to = Cg_SearchlightEdge(i + 1);
     const float middle = .5f * (from + to);
     const float left = 1.f - middle / CG_SEARCHLIGHT_REACH;
 
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
-      .start = a,
-      .end = b,
+      .start = Vec3_Fmaf(ent->origin, from, dir),
+      .end = Vec3_Fmaf(ent->origin, to, dir),
       .size = CG_SEARCHLIGHT_LAMP + slope * middle,
       .image = beamImage,
       .color = Vec3_Scale(searchlightColor, CG_SEARCHLIGHT_GLOW * dark * left * left),
       .stretch = 1.f,
     });
+  }
 
-    from = to;
-    to = Minf(to * growth, CG_SEARCHLIGHT_REACH);
+  const float reach = Cg_SearchlightEdge(pieces);
+
+  // a cloud that stops it glows where it does
+  if (pieces < CG_SEARCHLIGHT_PIECES) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Fmaf(ent->origin, reach, dir),
+      .lifetime = 1,
+      .size = 2.5f * (CG_SEARCHLIGHT_LAMP + slope * reach),
+      .color = Vec3_Scale(searchlightColor, .10f * dark),
+    });
   }
 
   // the lamp itself, seen from all about
