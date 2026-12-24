@@ -162,7 +162,7 @@ void G_WriteAircraftStats(GameClient *cl) {
   const float bombs = cl->inventory[AMMO_BOMBS] * G_Bomb(s)->mass;
 
   cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], bombs) / (a->airship ? PM_AIRSHIP_MASS_UNIT : 1.f));
-  cl->ps.stats[STAT_GAS] = 1000;
+  cl->ps.stats[STAT_GAS_LOST] = (int16_t) lroundf((1.f - G_AirshipGas(&s->hull)) * 1000.f);
 }
 
 /**
@@ -220,6 +220,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
 
   s->arsonist = NULL;
   s->burns = 0.f;
+  memset(&s->hull, 0, sizeof(s->hull));
   s->airframe = 1.f;
   memset(s->strain, 0, sizeof(s->strain));
   s->broken = 0;
@@ -375,6 +376,7 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), dt);
   G_RunAirframe(cl, s, dt);
   G_RunFire(cl, s, dt);
+  G_RunAirship(cl, s, dt);
 
   G_FireFlarePistol(cl, s, cmd);
   G_DropBomb(cl, s);
@@ -395,6 +397,12 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   }
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  // an airship burns along its hull, which every client lights
+  ent->s.AIRCRAFT_BURNING = a->airship ? (uint8_t) G_AirshipBurning(&s->hull) : 0;
+  if (ent->s.AIRCRAFT_BURNING) {
+    ent->s.effects |= EF_ENGINE_FIRE;
+  }
 
   // its mixture, while it runs, so that every client sees a rich engine smoke and hears a misfiring
   // one cough, as a starving one does; in twentieths, so that it changes as the lever or the height

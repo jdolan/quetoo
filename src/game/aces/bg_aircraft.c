@@ -702,7 +702,7 @@ static const char *const factionNames[] = { "entente", "central" };
 /**
  * @brief The zones a hit box may be in, in `PMoveZone`'s order. A gunner's boxes are in their mount.
  */
-static const char *const zoneNames[] = { "airframe", "engine", "pilot", "elevator", "ailerons", "rudder" };
+static const char *const zoneNames[] = { "airframe", "engine", "pilot", "elevator", "ailerons", "rudder", "gas" };
 
 /**
  * @brief Reads a box, `{ "mins": [...], "maxs": [...] }`, of `object`.

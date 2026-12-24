@@ -273,6 +273,7 @@ static int32_t G_ContactRank(PMoveZone zone) {
     case PM_ZONE_RUDDER:
       return 1;
     case PM_ZONE_AIRFRAME:
+    case PM_ZONE_GAS:
       break;
   }
 
@@ -988,10 +989,24 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         // a bullet through a gunner kills him in a few, and silences his gun
         s->gunners[zones[i] - PM_ZONE_GUNNER].health -= damage;
         break;
+      case PM_ZONE_GAS:
+        // a bullet through the hull lets gas out, and heats its section, which burns when it has had enough
+        if (!god) {
+          Vec3 forward, right, up;
+          Vec3_Vectors(dmg->target->s.angles, &forward, &right, &up);
+
+          const float x = Vec3_Dot(Vec3_Subtract(dmg->point, dmg->target->s.origin), forward);
+          if (G_AirshipHit(&s->hull, G_AirshipSection(Pm_Aircraft(s->index), x), damage)) {
+            s->arsonist = dmg->attacker;
+          }
+        }
+        s->damageReport[G_DAMAGE_AIRFRAME] += damage;
+        break;
       case PM_ZONE_ENGINE:
-        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
+        // an airship's six engines are one engine's health between them, and its engines do not catch fire
+        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE / (Pm_Aircraft(s->index)->airship ? Maxi(1, Pm_Aircraft(s->index)->numPropellers) : 1));
         s->damageReport[G_DAMAGE_ENGINE] += damage;
-        if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
+        if (!god && !s->fire && !Pm_Aircraft(s->index)->airship && Randomf() < G_FIRE_CHANCE) {
           s->fire = true;
           s->arsonist = dmg->attacker;
         }

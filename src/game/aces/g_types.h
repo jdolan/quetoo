@@ -206,6 +206,12 @@ typedef enum {
 #define AIRCRAFT_GUNNERS animation2
 
 /**
+ * @brief The field of `EntityState` that an airship carries which sections of its hull burn in, a bit for each, the
+ * nose's the first, so that the client game lights each as it burns.
+ */
+#define AIRCRAFT_BURNING animation1
+
+/**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
  * which the client game scales its model.
  */
@@ -480,13 +486,13 @@ typedef enum {
   STAT_ENGINE_STARVED,
 
   /**
-   * @brief How much of an airship's gas it still holds, in thousandths: what lifts it, and what its
-   * flight model reads, on the server and in the client's prediction alike. Of an aeroplane, nothing.
+   * @brief How much of an airship's gas it has lost, in thousandths, from none to all: what lifts it, and what
+   * its flight model reads, on the server and in the client's prediction alike. Of an aeroplane, nothing.
    */
-  STAT_GAS,
+  STAT_GAS_LOST,
 } GameStat;
 
-_Static_assert(STAT_GAS < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_GAS_LOST < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its

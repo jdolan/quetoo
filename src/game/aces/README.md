@@ -570,13 +570,21 @@ wants them down.
 The Zeppelin L 30 (LZ 62), the R class that raided London in 1916, is an aircraft of the roster with no wing: a
 `gasVolume` in its `aircraft.json` makes it an airship. The gas holds it up, and not its speed: its lift is its
 volume's, 55,200 m³ of hydrogen at 1.16 kg a cubic metre at sea level, less as the air thins with the height, and
-it settles, slowly, to the height at which that is its weight, at no more than 3 m/s. It floats at 3.8 km at its
+it settles, slowly, to the height at which that is its weight, climbing at no more than 3 m/s, and sinking a little faster for the weight that its gas does not lift. It floats at 3.8 km at its
 raiding mass of 43 tonnes, the height that the L 30 reached; dropping its 2.4 tonnes of bombs, or burning its fuel,
 lifts it, by half a kilometre for the bombs, over some minutes; and gas lost sinks it, a kilometre for a tenth.
 Its engines hold it to 28 m/s (100 km/h) through the air; its rudder turns it round a circle of about 900 m;
 and the wind carries it. Its elevator gives a little lift, so that a bot holds a height by it. It has no stall,
 no gear, no roll and no ground. Its mass is written to the clients in units of two kilograms, as it would not
 fit.
+
+Its hull is cut into eight sections along its length, and a bullet that hits it lets gas out of the one total, 0.3% for
+a bullet's ten points, for good: a tenth lost sinks it a kilometre. A burst into one section, 100 points in the few seconds
+before it cools, sets it alight, and the fire goes from section to section along the hull, to the neighbours after 6 s
+and theirs after 6 more, each burning for 20 s and its gas with it: by about 20 s the gas is half gone, and its back breaks.
+What gas is left goes, its crew dies of the fire, credited to whoever lit it, and it falls. The sections that burn are the
+bits of the `AIRCRAFT_BURNING` field of its entity. A gondola's engine takes its sixth of the engines' health for the
+hits that it has, and does not catch fire.
 
 No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it.
 

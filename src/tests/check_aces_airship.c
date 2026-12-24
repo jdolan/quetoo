@@ -119,7 +119,8 @@ START_TEST(check_Aces_AirshipSettles) {
                 t.pm.s.origin.z - height, fastest);
 
     ck_assert_float_lt(fabsf(t.pm.s.origin.z - height), 30.f);
-    ck_assert_float_lt(fastest, 3.1f);
+    // as fast as 3 m/s up, and a little faster down: what it weighs more than its gas lifts, it falls the faster
+    ck_assert_float_lt(fastest, 5.5f);
     ck_assert(!(t.pm.s.flags & PMF_CRASHED));
   }
 }
@@ -157,7 +158,7 @@ START_TEST(check_Aces_AirshipLoad) {
 
   Test_Launch(&t, Test_Airship(), .8f * a->maxSpeed, 0.f, height);
   t.stats[STAT_MASS] = (int16_t) lroundf(a->mass / PM_AIRSHIP_MASS_UNIT);
-  t.stats[STAT_GAS] = 900;
+  t.stats[STAT_GAS_LOST] = 100;
   Test_AirshipFly(&t, 1200.f);
 
   const float sink = height - t.pm.s.origin.z;
@@ -269,6 +270,127 @@ START_TEST(check_Aces_AirshipWind) {
 END_TEST
 
 /**
+ * @brief The hull is cut into eight sections along its length, nose to tail.
+ */
+START_TEST(check_Aces_AirshipSections) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
+
+  ck_assert_int_eq(G_AirshipSection(a, a->bounds.maxs.x), 0);
+  ck_assert_int_eq(G_AirshipSection(a, a->bounds.maxs.x + 50.f), 0);
+  ck_assert_int_eq(G_AirshipSection(a, a->bounds.mins.x), G_AIRSHIP_SECTIONS - 1);
+  ck_assert_int_eq(G_AirshipSection(a, 0.f - .01f), G_AIRSHIP_SECTIONS / 2);
+  ck_assert_int_eq(G_AirshipSection(a, .01f), G_AIRSHIP_SECTIONS / 2 - 1);
+}
+END_TEST
+
+/**
+ * @brief A hole lets out gas, for good; no hit in a hull of gas sets it alight but a burst into one section.
+ */
+START_TEST(check_Aces_AirshipLeaks) {
+
+  GameAirshipHull hull = { 0 };
+
+  // a bullet's ten points let out 0.3%, and a hundred of them, spread along the hull, 30%, and light none of it
+  for (int32_t i = 0; i < 100; i++) {
+    ck_assert(!G_AirshipHit(&hull, i % G_AIRSHIP_SECTIONS, 10.f));
+    G_AirshipRun(&hull, 1.f);
+  }
+
+  Test_Report("100 hits spread along the hull let out %.1f%% of its gas\n", 100.f * (1.f - G_AirshipGas(&hull)));
+  ck_assert_float_eq_tol(G_AirshipGas(&hull), 1.f - 100.f * 10.f * G_AIRSHIP_LEAK, .001f);
+  ck_assert_int_eq(G_AirshipBurning(&hull), 0);
+
+  // hits one at a time, a second apart, in one section, cool: none sets it alight
+  GameAirshipHull slow = { 0 };
+  for (int32_t i = 0; i < 200; i++) {
+    ck_assert(!G_AirshipHit(&slow, 3, 10.f));
+    G_AirshipRun(&slow, 2.f);
+  }
+  ck_assert_int_eq(G_AirshipBurning(&slow), 0);
+
+  // but a burst of ten does, once
+  GameAirshipHull burst = { 0 };
+  bool lit = false;
+  for (int32_t i = 0; i < 12; i++) {
+    lit |= G_AirshipHit(&burst, 3, 10.f);
+    G_AirshipRun(&burst, .05f);
+  }
+  ck_assert(lit);
+  ck_assert_int_eq(G_AirshipBurning(&burst), 1 << 3);
+}
+END_TEST
+
+/**
+ * @brief The fire goes from section to section along the hull, burning the gas as it goes, until its back is broken.
+ */
+START_TEST(check_Aces_AirshipBurns) {
+
+  GameAirshipHull hull = { 0 };
+  for (int32_t i = 0; i < 12; i++) {
+    G_AirshipHit(&hull, 3, 10.f);
+  }
+
+  float first = -1.f, second = -1.f, broken = -1.f;
+
+  for (float t = 0.f; t < 120.f; t += .05f) {
+    G_AirshipRun(&hull, .05f);
+
+    const int32_t burning = G_AirshipBurning(&hull);
+    if (first < 0.f && (burning & (1 << 2)) && (burning & (1 << 4))) {
+      first = t;
+    }
+    if (second < 0.f && (burning & (1 << 1)) && (burning & (1 << 5))) {
+      second = t;
+    }
+    if (broken < 0.f && G_AirshipBroken(&hull)) {
+      broken = t;
+      Test_Report("its gas is %.0f%% gone as its back breaks\n", 100.f * (1.f - G_AirshipGas(&hull)));
+    }
+  }
+
+  Test_Report("a fire in one section lights its neighbours at %.1f s, theirs at %.1f s, and breaks it at %.1f s\n", first, second, broken);
+  ck_assert_float_gt(first, 4.f);
+  ck_assert_float_lt(first, 8.f);
+  ck_assert_float_gt(second, first);
+  ck_assert_float_gt(broken, 15.f);
+  ck_assert_float_lt(broken, 35.f);
+
+  // the sections burn out, to the last, and the gas with them
+  ck_assert_float_lt(G_AirshipGas(&hull), .01f);
+  ck_assert_int_eq(G_AirshipBurning(&hull), 0);
+}
+END_TEST
+
+/**
+ * @brief An airship with gas lost falls, faster the more it has lost, and one with none falls as a wreck does; one that is
+ * whole holds its height.
+ */
+START_TEST(check_Aces_AirshipFalls) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
+  const float height = Pm_AirshipHeight(a, a->mass, 1.f);
+
+  float rates[3];
+  const int16_t lost[] = { 0, 300, 700 };
+
+  for (size_t k = 0; k < lengthof(lost); k++) {
+    Test_Flight t;
+    Test_Launch(&t, Test_Airship(), .8f * a->maxSpeed, 0.f, height);
+    t.stats[STAT_MASS] = (int16_t) lroundf(a->mass / PM_AIRSHIP_MASS_UNIT);
+    t.stats[STAT_GAS_LOST] = lost[k];
+    Test_AirshipFly(&t, 120.f);
+    rates[k] = (height - t.pm.s.origin.z) / 120.f;
+    Test_Report("%s with %d%% of its gas lost falls at %.1f m/s\n", a->name, lost[k] / 10, rates[k]);
+  }
+
+  ck_assert_float_lt(fabsf(rates[0]), .1f);
+  ck_assert_float_gt(rates[1], 2.5f);
+  ck_assert_float_gt(rates[2], 1.5f * rates[1]);
+}
+END_TEST
+
+/**
  * @see tests_aces.h
  */
 void Test_AddAirshipTests(TCase *tcase) {
@@ -276,6 +398,10 @@ void Test_AddAirshipTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AirshipData);
   tcase_add_test(tcase, check_Aces_AirshipNotOffered);
   tcase_add_test(tcase, check_Aces_AirshipSettles);
+  tcase_add_test(tcase, check_Aces_AirshipSections);
+  tcase_add_test(tcase, check_Aces_AirshipLeaks);
+  tcase_add_test(tcase, check_Aces_AirshipBurns);
+  tcase_add_test(tcase, check_Aces_AirshipFalls);
   tcase_add_test(tcase, check_Aces_AirshipLoad);
   tcase_add_test(tcase, check_Aces_AirshipSpeed);
   tcase_add_test(tcase, check_Aces_AirshipTurn);
