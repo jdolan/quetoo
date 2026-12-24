@@ -2929,6 +2929,7 @@ static GameAiPilot *Test_FlightBot(int32_t n, GameTeam *team, int32_t aircraft, 
 
   GameAiPilot *p = Test_CloudBot(n, team, aircraft, origin);
   clients[n].ai = &testGameAi;
+  testGameAi.personality.aggression = .72f;
 
   return p;
 }
@@ -3289,7 +3290,6 @@ START_TEST(bot_leaves_a_burning_aircraft)
   {
     const int32_t armed = Test_ArmedAircraft();
     GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
-    p->aggression = .5f;
     Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(300.f, 0.f, 1000.f));
 
     ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &entities[1]);
@@ -5571,7 +5571,6 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
 
     GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(900.f, 0.f, 250.f));
     p->flying = p->departed = true;
-    p->aggression = 1.f;
     clients[0].inventory[AMMO_BULLETS] = 100;
     clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
     clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
@@ -6307,7 +6306,6 @@ START_TEST(bot_keeps_a_balloon_that_it_loses_sight_of)
     const Vec3 balloon = balloonEntity.s.origin;
     const Vec3 origin = Vec3_Add(balloon, MakeVec3(0.f, -700.f, 0.f));
     GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, origin);
-    p->aggression = .5f;
     ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), &balloonEntity);
 
     // night falls, with no flares alight, and it sees no farther than 240 m: one that had not the balloon
@@ -7219,7 +7217,6 @@ START_TEST(bot_holds_its_fire_for_a_friendly_airship)
 
     gameLevel.time = 100000;
     p->flying = p->departed = true;
-    p->aggression = 1.f;
     for (int32_t i = 0; i < 2; i++) {
       clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
       gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
@@ -7243,6 +7240,41 @@ START_TEST(bot_holds_its_fire_for_a_friendly_airship)
 END_TEST
 
 /**
+ * @brief A pilot's aggression, which its roster entry gives it, is how far off it fires.
+ */
+START_TEST(bot_fires_as_far_off_as_its_aggression)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    // beyond the range at which the cautious fire, and within that at which the reckless do
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(340.f, 0.f, 1000.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    gameLevel.time = 100000;
+    p->flying = p->departed = true;
+    for (int32_t i = 0; i < 2; i++) {
+      clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    testGameAi.personality.aggression = 0.f;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(!p->fire);
+
+    testGameAi.personality.aggression = 1.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(p->fire);
+  }
+END_TEST
+
+/**
  * @brief A bot far below an enemy airship climbs in a circle about it, and does not make for the start of its pass.
  */
 START_TEST(bot_climbs_wide_far_below_an_airship)
@@ -7257,7 +7289,6 @@ START_TEST(bot_climbs_wide_far_below_an_airship)
 
     gameLevel.time = 100000;
     p->flying = p->departed = true;
-    p->aggression = 1.f;
     // the bot flies off to one side, the way that the circle takes it, its nose still toward the airship
     clients[0].ps.pmState.velocity = MakeVec3(25.f, -25.f, 0.f);
     clients[1].ps.pmState.velocity = MakeVec3(20.f, 0.f, 0.f);
@@ -7694,7 +7725,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     gi.EntityValue = Test_ChartBounds;
     G_Ai_ClearLevel();
     GameAiPilot *hunter = Test_SceneBot(1, &gameTeamList[TEAM_BLUE], fighter, far);
-    GameAiPilot *patroller = Test_SceneBot(2, &gameTeamList[TEAM_RED], fighter, far);
+    GameAiPilot *patroller = Test_SceneBot(2, &gameTeamList[TEAM_RED], fighter, MakeVec3(5000.f, 5000.f, 1200.f));
     Test_SceneBot(3, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(0.f, 3000.f, 1500.f));
     Test_SceneBot(4, &gameTeamList[TEAM_RED], fighter, MakeVec3(3000.f, -3000.f, 1200.f));
     static GameEntity capEntity;
@@ -8366,6 +8397,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
   tcase_add_test(tcase, bot_looks_back_at_its_tail);
+  tcase_add_test(tcase, bot_fires_as_far_off_as_its_aggression);
   tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
   tcase_add_test(tcase, artillery_points_and_friendly_fire);
