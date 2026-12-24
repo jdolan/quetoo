@@ -206,6 +206,10 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
   s->engine = 1.f;
   memset(s->worn, 0, sizeof(s->worn));
+
+  // the last aircraft's wakes were laid from where it flew, which this one does not fly on from
+  memset(s->wakes, 0, sizeof(s->wakes));
+
   s->elevator = s->ailerons = s->rudder = 1.f;
   s->fuelBurned = 0.f;
   s->power = running ? 1.f : 0.f;

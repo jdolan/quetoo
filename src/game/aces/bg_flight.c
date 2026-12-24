@@ -1645,13 +1645,14 @@ uint32_t Pm_GunnerBit(const PMoveAircraft *a, int32_t seat) {
  */
 static const EntityAnimation killedGunners[] = {
   ANIM_LEGS_IDLECR, ANIM_BOTH_DEATH1, ANIM_BOTH_DEATH2, ANIM_BOTH_DEATH3,
+  ANIM_BOTH_DEAD1, ANIM_BOTH_DEAD2, ANIM_BOTH_DEAD3, ANIM_TORSO_GESTURE,
 };
 
 /**
  * @see bg_flight.h
  */
 EntityAnimation Pm_KilledGunners(uint32_t killed) {
-  return killedGunners[killed & 3];
+  return killedGunners[killed & (lengthof(killedGunners) - 1)];
 }
 
 /**

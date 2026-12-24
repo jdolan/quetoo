@@ -705,6 +705,35 @@ START_TEST(spawn_aircraft_is_asked)
   }
 END_TEST
 
+static void Test_PrepareSpawn(GameClient *cl, GameClientSpawn *spawn) {
+}
+
+/**
+ * @brief An aircraft that a pilot is given starts with no wakes laid: those of the aircraft before it ended
+ * where it flew, and would be closed from there, as a long streak that others fly through.
+ */
+START_TEST(spawn_aircraft_clears_wakes)
+  {
+    GameClient *cl = Test_Client(0, "aircraft", va("%s/default", Pm_Aircraft(0)->name));
+
+    GameAircraftState *s = &gameAircraft[cl->ps.client];
+    s->wakes[0][0].t1 = s->wakes[0][1].t1 = 123456;
+    s->wakes[1][1].end = MakeVec3(9000.f, 0.f, 0.f);
+
+    GameClientSpawn spawn = { 0 };
+    gamePrevious.PrepareSpawn = Test_PrepareSpawn;
+    G_PrepareSpawn_Aces(cl, &spawn);
+    gamePrevious.PrepareSpawn = NULL;
+
+    for (int32_t p = 0; p < MAX_AIRCRAFT_PROPELLERS; p++) {
+      for (int32_t w = 0; w < 2; w++) {
+        ck_assert_int_eq(0, s->wakes[p][w].t1);
+        ck_assert(Vec3_Equal(Vec3_Zero(), s->wakes[p][w].end));
+      }
+    }
+  }
+END_TEST
+
 /**
  * @brief A pilot's client info ends with the aircraft they fly, in the livery their `aircraft` asks
  * for if it is of that aircraft, and else in its default; a spectator's names none.
@@ -7885,6 +7914,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airship_is_flown_by_a_flight_alone);
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, aircraft_choices);
+  tcase_add_test(tcase, spawn_aircraft_clears_wakes);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_flights_have_their_aerodromes);
   tcase_add_test(tcase, scenario_aircraft_sets);
