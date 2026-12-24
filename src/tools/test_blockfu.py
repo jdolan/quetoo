@@ -65,6 +65,30 @@ class BlockTest(unittest.TestCase):
     for p in parts:
       self.assertLessEqual(len(p), blockfu.CORNERS)
 
+  def test_no_outline_holds_water_though_its_block_wraps_a_dock(self):
+    wet = np.zeros((60, 60), bool)
+    wet[0:40, 20:40] = True
+    block = np.zeros((60, 60), bool)
+    block[5:55, 5:55] = True
+    rows, cols = np.nonzero(block & ~wet)
+    self.assertTrue(any(blockfu.covers(wet, p) for p in blockfu.outlines(rows, cols)), "its outline alone holds the dock")
+    parts = blockfu.outlines(rows, cols, wet=wet)
+    self.assertFalse(any(blockfu.covers(wet, p) for p in parts))
+    self.assertGreater(sum(abs(blockfu.area(p)) for p in parts), 0.7 * len(rows), "and the block is still there")
+
+  def test_a_vault_is_one_solid_that_arches_from_its_sides_to_its_middle(self):
+    entities = ground_map()
+    terrain, city = town()
+    mark = {"name": "shed", "at": [80, 80], "angle": 0, "parts": [{"vault": [30, 60], "z": [10, 25]}]}
+    blockfu.build(entities, terrain, city, landmarks=[mark])
+    shed = [c for c in (mapfile.brush_vertices(mapfile.brush_planes(b)) for e in entities
+                        if e.classname == "func_wall" for b in e.brushes) if max(p[2] for p in c) > 30]
+    self.assertEqual(len(shed), 1)
+    corners = shed[0]
+    self.assertAlmostEqual(max(p[2] for p in corners), 10 + 25, places=3)
+    self.assertAlmostEqual(max(p[2] for p in corners if abs(p[0] - 80) > 14.9), 10 + 10, places=3, msg="its eaves")
+    self.assertTrue(all(abs(p[0] - 80) < 1e-3 for p in corners if p[2] > 10 + 24.9), "its ridge is along the middle")
+
   def test_a_landmark_stands_on_the_ground_and_no_block_stands_on_it(self):
     entities = ground_map()
     terrain, city = town()
