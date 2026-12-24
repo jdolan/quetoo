@@ -9087,6 +9087,57 @@ START_TEST(mission_keeps_its_targets_for_the_player) {
 } END_TEST
 
 /**
+ * @brief A bot of a mission's team does not hunt a balloon that only its player's own burning counts.
+ */
+START_TEST(bots_leave_a_missions_balloon_to_its_player)
+  {
+    gameLevel.singleLife = true;
+
+    memset(gameObjectives, 0, sizeof(gameObjectives));
+    gameNumObjectives = 1;
+    Str_Copy(gameObjectives[0].name, "Balloon Bust", sizeof(gameObjectives[0].name));
+    gameObjectives[0].count = 1;
+    Test_Mission("\"mission_team\" \"Entente\" \"mission_objective\" \"Balloon Bust\"");
+
+    // the field that the mission's helper gives the team stands nowhere, and the bot's alarms would look for it
+    gameAerodromes[0].team = NULL;
+
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" \"objective\" \"Balloon Bust\" }",
+                      &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const Vec3 start = Vec3_Add(balloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), start);
+    p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_eq(p->hunt, 0);
+
+    // and in a match, it does
+    gameLevel.singleLife = false;
+    gi.EntityValue = Entity_Value;
+    G_InitMission();
+    gi.EntityValue = Test_ChartBounds;
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_eq(p->hunt, 1);
+
+    gameNumObjectives = 0;
+  }
+END_TEST
+
+/**
  * @brief A mission still open at the time limit is lost, and one already decided stays as it is.
  */
 START_TEST(mission_is_lost_out_of_time) {
@@ -9333,6 +9384,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
   tcase_add_test(tcase, bots_share_out_the_balloons);
+  tcase_add_test(tcase, bots_leave_a_missions_balloon_to_its_player);
   tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bots_decide_beside_a_player_still_loading);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
