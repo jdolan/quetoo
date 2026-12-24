@@ -8739,6 +8739,13 @@ START_TEST(campaign_missions_can_be_won)
       GameClient *cl = Test_Campaign(path, missions[i][0]);
 
       ck_assert_msg(!scenarioWarnings, "%s: the level warns", path);
+
+      // G_LevelOption takes no setting above INT16_MAX, a date for a cloud_seed among them
+      for (const Entity *pair = ge.entities[0]->def; pair; pair = pair->next) {
+        ck_assert_msg(!(pair->parsed & ENTITY_FLOAT) || pair->value <= INT16_MAX,
+                      "%s: the worldspawn's %s is %s, above %d", path, pair->key, pair->string, INT16_MAX);
+      }
+
       ck_assert_msg(G_MissionTeam() == &gameTeamList[TEAM_RED], "%s: it is no mission of the Entente", path);
       ck_assert_msg(*Test_MissionValue("field"), "%s: the player has no field", path);
 
