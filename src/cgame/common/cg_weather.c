@@ -269,6 +269,12 @@ static struct {
   bool timed;
 
   /**
+   * @brief The time of day that a menu holds the client's own view at, and whether one does.
+   */
+  WeatherSun heldTime;
+  bool held;
+
+  /**
    * @brief True if the level has a `light_sun`, which the time of day turns. A level without one is
    * lit as its map has it, and has no sun drawn in its sky.
    */
@@ -296,6 +302,11 @@ static struct {
    */
   WeatherPrecipitation precipitation;
   float overcast;
+
+  /**
+   * @brief How hard it rains at the eye this frame, beneath what it falls from and an open sky.
+   */
+  float rainAtEye;
 
   /**
    * @brief The eye's velocity, smoothed, by which the drops stream past it, and where and when it was
@@ -444,6 +455,40 @@ void Cg_ParseSun(void) {
 
   module.time = Weather_ParseSun(string);
   module.timed = *string != '\0';
+}
+
+/**
+ * @return The time of day that the view is lit by: the one it is held at, or else the level's.
+ */
+static const WeatherSun *Cg_ViewTime(void) {
+  return module.held ? &module.heldTime : &module.time;
+}
+
+/**
+ * @see cg_weather.h
+ */
+float Cg_TimeOfDay(void) {
+  return Weather_TimeOfDay(Cg_ViewTime(), cgi.client->time);
+}
+
+/**
+ * @see cg_weather.h
+ */
+void Cg_HoldTimeOfDay(float hours) {
+
+  module.heldTime = module.time;
+  module.heldTime.time = hours;
+  module.heldTime.rate = 0.f;
+  module.heldTime.moon = Weather_MoonAge(&module.time, cgi.client->time);
+
+  module.held = true;
+}
+
+/**
+ * @see cg_weather.h
+ */
+void Cg_ReleaseTimeOfDay(void) {
+  module.held = false;
 }
 
 /**
@@ -621,9 +666,9 @@ static void Cg_UpdateMoon(void) {
 
   CGameMoon *moon = &module.moon;
 
-  moon->direction = Weather_MoonAt(&module.time, cgi.client->time);
+  moon->direction = Weather_MoonAt(Cg_ViewTime(), cgi.client->time);
   moon->elevation = Weather_SunElevation(moon->direction);
-  moon->age = Weather_MoonAge(&module.time, cgi.client->time);
+  moon->age = Weather_MoonAge(Cg_ViewTime(), cgi.client->time);
   moon->illumination = Weather_MoonIllumination(moon->age);
   moon->shines = moon->elevation > -1.5f;
 
@@ -666,7 +711,7 @@ static void Cg_UpdateSun(void) {
     return;
   }
 
-  sun->direction = Weather_SunAt(&module.time, cgi.client->time);
+  sun->direction = Weather_SunAt(Cg_ViewTime(), cgi.client->time);
   sun->elevation = Weather_SunElevation(sun->direction);
 
   sun->transmission = Cg_Transmission(sun->elevation);
@@ -1321,7 +1366,16 @@ static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity, float
 /**
  * @see cg_weather.h
  */
+float Cg_RainAtEye(void) {
+  return module.rainAtEye;
+}
+
+/**
+ * @see cg_weather.h
+ */
 void Cg_AddWeather(void) {
+
+  module.rainAtEye = 0.f;
 
   Cg_TurnSun();
 
@@ -1351,6 +1405,10 @@ void Cg_AddWeather(void) {
   }
 
   const float exposure = Cg_SkyExposure();
+
+  if (cgi.view->origin.z < Cg_PrecipitationCeiling()) {
+    module.rainAtEye = p->rain * exposure;
+  }
 
   Cg_AddPrecipitationSound(cgameMedia.sounds.rain, p->rain, exposure);
   Cg_AddPrecipitationSound(cgameMedia.sounds.snow, p->snow, exposure);

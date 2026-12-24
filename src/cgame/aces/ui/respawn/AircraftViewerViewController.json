@@ -53,6 +53,20 @@
         "subviews": [
           {
             "class": "Button",
+            "identifier": "pilot",
+            "title": {
+              "text": "Pilot"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "reset",
+            "title": {
+              "text": "Reset"
+            }
+          },
+          {
+            "class": "Button",
             "identifier": "turn",
             "title": {
               "text": "Turn"

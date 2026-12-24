@@ -238,6 +238,11 @@ typedef enum {
 #define SEARCHLIGHT_MODEL "models/mapobjects/searchlight/base.obj"
 
 /**
+ * @brief Half the angle of a searchlight's beam, in degrees.
+ */
+#define SEARCHLIGHT_BEAM 1.2f
+
+/**
  * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
  */
 #define G_AIRSHIP_SECTIONS 8
@@ -297,8 +302,9 @@ typedef enum {
  * @brief The aerodromes, MAX_AERODROMES wide, each an info string: its `name`, which the `spawn`
  * setting chooses it by; its `team`, the id of the team whose it is, or `TEAM_NONE`; `air`, 1 for
  * one aloft, whose pilots start in the air; its `entity`, the number of the brush entity that bounds
- * it; its `spawns`, the number of its spawn points; and its `aircraft`, the names of those it keeps,
- * separated by spaces, or `PM_AIRCRAFT_ALL` for every aircraft of its team's.
+ * it; its `spawns`, the number of its spawn points; its `aircraft`, the names of those it keeps,
+ * separated by spaces, or `PM_AIRCRAFT_ALL` for every aircraft of its team's; the `origin` of one aloft
+ * that a scenario adds, which has no brush; and `closed`, while it is.
  */
 #define CS_AERODROMES (CS_WIND + 1)
 
@@ -379,9 +385,9 @@ static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft
 /**
  * @brief The combat air patrols, MAX_CAPS wide, each an info string: its `name`, or none; its `origin`,
  * its middle; its `radius` and its `height`, in metres, which make the cylinder of sky about it; its
- * `points`, what a minute's hold scores; its `team`, the id of the team that holds it now, by flying
- * more aircraft in it than the other, or `TEAM_NONE`; and `held`, the whole seconds that team has held
- * it since it last took it, toward the next minute's points.
+ * `team`, the id of the team that holds it now, by flying more aircraft in it than the other, or
+ * `TEAM_NONE`; and `held`, the whole seconds that team has held it since it last took it, toward the
+ * next minute's points.
  */
 #define CS_CAPS (CS_ARTILLERY + MAX_ARTILLERY)
 

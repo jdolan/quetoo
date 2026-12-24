@@ -12,7 +12,7 @@ the best experience, bring your HOTAS and head tracking hardware.
 
 ## Overview
 
-Two factions fly. The **Entente** spawn at the west end of a map, and the **Central Powers** 
+Two teams fly. The **Entente** spawn at the west end of a map, and the **Central Powers** 
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
@@ -155,7 +155,6 @@ one that their team does not hold before one that it does. `sv_minClients` fills
   that comes down low, and walk their tracer onto it. See [Machine gun nests](#machine-gun-nests).
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
-- **Liveries** are coming (#1198).
 
 ## Commands and binds
 
@@ -240,6 +239,7 @@ forward, left and up (default `0 0 0`).
 | `cg_shadowDistance` | `2048` | The distance in metres to which aircraft, wrecks, hangars, guns and balloons cast shadows; `0` for any distance. Your own aircraft, and the one you follow, always casts its own, and the land and its buildings keep theirs at any distance. Low, Medium and High are `1024`, `2048` and `4096` |
 | `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance. Low, Medium and High are `512`, `1024` and `2048` |
 | `cg_grassDistance` | `128` | The distance in metres to which grass is grown and drawn around the camera, and the height above the ground below which it is grown; `0` for none. Low, Medium and High are `64`, `128` and `256` |
+| `cg_units` | `0` | The units of the HUD's measures: `0` for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest; `1` for metric; `2` for imperial. The game and its scenarios are metric throughout |
 | `cg_thirdPerson` | `0` | The chase camera |
 | `cg_thirdPersonX`, `cg_thirdPersonY`, `cg_thirdPersonZ` | `-14`, `0`, `3.5` | The chase camera's distance behind, to the side and above the aircraft, in metres. These are aces's defaults; other games use `-200`, `0` and `40` |
 | `cg_thirdPersonPitch`, `cg_thirdPersonYaw` | `0` | The chase camera's angles |
@@ -1220,6 +1220,11 @@ place in the file, and the aircraft is left out. An aircraft's `name` is its dir
 identity, and the aircraft of a pilot's `aircraft`. Its `model`, if set, names the directory it shares
 with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
 liveries. Adding an aircraft is adding its directory: no code changes.
+
+Its **nations** are those that flew it at the front, its builder first:
+`"nations": [ "france", "britain" ]`, of `britain`, `france`, `usa`, `italy`, `germany` and
+`austria-hungary`. Its builder says which team flies it, the first four the Entente and the last two
+the Central Powers, and which units its instruments read.
 
 Its **seats** are where its crew sit, each the origin of the pilot model seated there, in the
 aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and no more than its

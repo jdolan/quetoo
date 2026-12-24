@@ -161,12 +161,6 @@ static bool readSpawnPlaces(void) {
       }
     }
 
-    if (place->air) {
-      Str_Format(place->title, sizeof(place->title), "%s, %d m", place->name, (int32_t) roundf(place->center.z));
-    } else {
-      Str_Copy(place->title, place->name, sizeof(place->title));
-    }
-
     numSpawnPlaces++;
   }
 
@@ -713,7 +707,12 @@ static void update(RespawnViewController *self) {
     $(self->level->text, setText, level);
   }
 
-  const char *title = place ? place->title : "";
+  // the place's name, and for one aloft, its height
+  const char *title = place ? place->name : "";
+  if (place && place->air) {
+    title = va("%s, %s", place->name, Cg_HeightText(place->center.z, Cg_ImperialUnits()));
+  }
+
   if (Str_Compare(self->place->text->text ?: "", title)) {
     $(self->place->text, setText, title);
   }

@@ -115,6 +115,22 @@ typedef struct {
 void Cg_ParseSun(void);
 
 /**
+ * @return The time of day that the client's view is lit by, in hours: the level's, or what it is held at.
+ */
+float Cg_TimeOfDay(void);
+
+/**
+ * @brief Holds the client's own view at the time of day, in hours, until it is released: its sun, its moon,
+ * its sky and their light. The level's time passes on as it did, for the server and for everyone else.
+ */
+void Cg_HoldTimeOfDay(float hours);
+
+/**
+ * @brief Gives the client's view back the level's time of day.
+ */
+void Cg_ReleaseTimeOfDay(void);
+
+/**
  * @return The sun this frame.
  */
 const CGameSun *Cg_Sun(void);
@@ -171,5 +187,11 @@ void Cg_UpdateWeather(void);
  * the ash about the eye, and their sounds.
  */
 void Cg_AddWeather(void);
+
+/**
+ * @return How hard it rains at the eye, from 0, not at all, to 1, a downpour: none above what it falls from, nor
+ * beneath a roof.
+ */
+float Cg_RainAtEye(void);
 
 #endif

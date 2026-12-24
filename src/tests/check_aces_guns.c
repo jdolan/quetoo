@@ -524,12 +524,12 @@ START_TEST(check_Aces_Look) {
 } END_TEST
 
 /**
- * @brief Every aircraft seats two gunners at most, each of whom its `animation2` can carry killed alone or
- * with the other.
+ * @brief Every aircraft, the airship with its three gunners among them, seats at most the gunners that its
+ * `animation2` can carry killed, alone or with any of the others.
  */
 START_TEST(check_Aces_GunnersKilled) {
 
-  Test_ForEachAeroplane(i) {
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -537,7 +537,7 @@ START_TEST(check_Aces_GunnersKilled) {
     for (int32_t seat = 0; seat < a->numSeats; seat++) {
       all |= Pm_GunnerBit(a, seat);
     }
-    ck_assert_uint_le(all, 3);
+    ck_assert_uint_lt(all, 8);
 
     for (uint32_t killed = 0; killed <= all; killed++) {
       for (int32_t seat = 0; seat < a->numSeats; seat++) {

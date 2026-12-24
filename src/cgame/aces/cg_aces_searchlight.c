@@ -27,10 +27,9 @@
  */
 
 /**
- * @brief How far a beam is seen, in metres, in a clear sky, and half its angle, in degrees, which is the server's.
+ * @brief How far a beam is seen, in metres, in a clear sky.
  */
 #define CG_SEARCHLIGHT_REACH 5000.f
-#define CG_SEARCHLIGHT_BEAM 1.2f
 
 /**
  * @brief How wide a beam is at its lamp, in metres; the pieces that it is drawn in, each longer, wider and fainter than
@@ -145,7 +144,7 @@ static void Cg_SearchlightSpots(const Vec3 lamp, const Vec3 dir, float reach) {
 
     const float radius = Box3_Radius(ent->current.bounds) * .5f;
     const float off = Vec3_Distance(toward, Vec3_Scale(dir, along));
-    if (off > along * tanf(Radians(CG_SEARCHLIGHT_BEAM)) + radius) {
+    if (off > along * tanf(Radians(SEARCHLIGHT_BEAM)) + radius) {
       continue;
     }
 
@@ -186,7 +185,7 @@ static void Cg_AddSearchlightPart(const ClientEntity *ent, const RenderModel *mo
 static void Cg_AddSearchlightBeam(const Vec3 lens, const Vec3 dir) {
 
   const float dark = Cg_Darkness();
-  const float slope = 2.f * tanf(Radians(CG_SEARCHLIGHT_BEAM));
+  const float slope = 2.f * tanf(Radians(SEARCHLIGHT_BEAM));
 
   const int32_t pieces = Cg_SearchlightPieces(lens, dir);
 

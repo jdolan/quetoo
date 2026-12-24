@@ -25,6 +25,7 @@
 #include "bg_aircraft.h"
 #include "bg_flight.h"
 #include "bg_clouds.h"
+#include "cg_aces_units.h"
 #include "cg_parts.h"
 
 #include <ObjectivelyMVC.h>
@@ -138,6 +139,12 @@ extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
 extern Cvar *cg_chartSize;
 extern Cvar *cg_chartZoom;
+
+/**
+ * @brief The units that the HUD shows its measures in, a `CGameUnits`.
+ */
+extern Cvar *cg_units;
+
 extern Cvar *cg_stickCentering;
 extern Cvar *cg_stickRange;
 
@@ -220,8 +227,9 @@ Box3 Cg_AircraftPreviewBounds(int32_t index);
  * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
  * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
  * the livery, by its name, or the default if it has no such livery.
+ * @param cockpit Whether its pilot is out of it, and its cockpit is drawn as they see it.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller);
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller);
 
 /**
  * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
@@ -324,8 +332,9 @@ float Cg_AirshipChar(const ClientEntity *ent);
 /**
  * @brief The burning of an airship's hull, or of its wreck, along each section of it that is alight: flames that wrap
  * its sides and stand off its back, black smoke, and the light of it.
+ * @param time When the airship's fire is next due, which is its own.
  */
-void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, uint32_t *time, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
  * @brief A balloon striking the ground, burning: a bomb's burst and its crater, and more: fireballs
@@ -883,11 +892,6 @@ int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *wakes, int3
 void Cg_Wakes_f(void);
 
 /**
- * @return The velocity, in metres per second, of the air that wakes blow at the point, without the level's wind.
- */
-Vec3 Cg_WakeAt(const Vec3 point);
-
-/**
  * @brief The slipstream of an aircraft's propellers this frame, which spins the way each turns: the
  * aircraft's forward axis, and each propeller's hub, its disc's radius and its slipstream's rate, in
  * radians per second, from `Pm_SlipstreamSwirl`. What its engines trail, and the dust it raises, twist
@@ -925,17 +929,16 @@ CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSpri
 void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, float density, const CGamePropwash *propwash);
 
 /**
- * @brief Loads the sprites of the droplets of castor oil that a rotary throws onto its pilot's goggles.
+ * @brief Loads the sprites of the raindrops that land on a pilot's goggles.
  */
-void Cg_LoadOilSprites(RenderAtlas *atlas);
+void Cg_LoadRaindrops(RenderAtlas *atlas);
 
 /**
- * @brief Showers the goggles of a pilot whose rotary runs with its castor oil, as its total-loss
- * lubrication throws it out: a few faint droplets every few frames, the more the faster it turns, each
- * wiped away by the wind in a moment. Seen from the cockpit alone; a damaged engine's spatters are the
- * `GogglesView`'s.
+ * @brief Lands raindrops on the goggles of a pilot who flies through rain, the more the harder it rains and the
+ * faster they fly, each of which the wind runs off in a moment. Seen from the cockpit alone; the oil that a
+ * damaged engine spatters on them is the `GogglesView`'s.
  */
-void Cg_AddOilShower(void);
+void Cg_AddRaindrops(void);
 
 /**
  * @brief Dust that an aircraft raises from the ground under it, beside its wheels: tan, larger
@@ -1100,6 +1103,12 @@ Vec3 Cg_WindAt_Aces(const Vec3 point);
 Vec3 Cg_AircraftWind(const Vec3 origin);
 
 /**
+ * @return True if the player reads their measures in imperial units, by `cg_units`, and by the aircraft that they
+ * fly or follow, or are to fly, where the setting leaves it to the aircraft.
+ */
+bool Cg_ImperialUnits(void);
+
+/**
  * @return The speed of the aircraft that is viewed through the air, in metres per second, worked out once a frame.
  */
 float Cg_Airspeed(void);
@@ -1250,11 +1259,6 @@ typedef struct {
    * @brief Its name, which the chart labels it, and the `spawn` setting chooses it by.
    */
   char name[MAX_QPATH];
-
-  /**
-   * @brief What the menu titles it once it is chosen: its name, and for one aloft, its altitude.
-   */
-  char title[MAX_QPATH];
 
   /**
    * @brief The middle of its brush, in the world, which bounds its field, or its place aloft.

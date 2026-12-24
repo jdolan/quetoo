@@ -1077,7 +1077,7 @@ float Pm_BalloonClimb(uint32_t elapsed, float height) {
 /**
  * @see g_aces_flight.h
  */
-int32_t Pm_BalloonCredit(const float *damage, int32_t count) {
+int32_t Pm_MostDamage(const float *damage, int32_t count) {
 
   int32_t credit = -1;
   float most = 0.f;

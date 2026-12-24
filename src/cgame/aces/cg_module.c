@@ -54,6 +54,7 @@ Cvar *cg_chart;
 Cvar *cg_chartAlpha;
 Cvar *cg_chartSize;
 Cvar *cg_chartZoom;
+Cvar *cg_units;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
 Cvar *cg_vegetationDensity;
@@ -268,7 +269,7 @@ static void Cg_ParseDebrief(void) {
   debrief.last = cgi.ReadByte();
 
   const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
-  Str_Copy(debrief.aircraft, Pm_Aircraft(Mini(Maxi(aircraft, 0), Pm_NumAircraft() - 1))->title, sizeof(debrief.aircraft));
+  Str_Copy(debrief.aircraft, Pm_Aircraft(aircraft)->title, sizeof(debrief.aircraft));
 
   $(Cg_Debrief(), setFlight, &debrief);
   module.debriefing = true;
@@ -574,8 +575,8 @@ static void Cg_UpdateSecondaryMenu(void) {
 
 /**
  * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be, colors the
- * view's light and sky for the time of day, and showers a rotary pilot's goggles with castor oil, in
- * front of the view, which is prepared by now.
+ * view's light and sky for the time of day, and lands the rain on the pilot's goggles, in front of the view,
+ * which is prepared by now.
  */
 static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
@@ -593,7 +594,7 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateMusic();
 
-  Cg_AddOilShower();
+  Cg_AddRaindrops();
 }
 
 /**
@@ -843,11 +844,11 @@ static void Cg_LoadSounds_Aces(void) {
 
 /**
  * @brief Aces draws none of Quetoo's weapon or effect sprites or beams, but its clouds' puffs, and the
- * droplets of castor oil on a rotary pilot's goggles.
+ * raindrops on the pilot's goggles.
  */
 static void Cg_LoadSprites_Aces(RenderAtlas *atlas) {
   Cg_LoadCloudSprites(atlas);
-  Cg_LoadOilSprites(atlas);
+  Cg_LoadRaindrops(atlas);
 }
 
 /**
@@ -1107,6 +1108,9 @@ void Cg_Module_Init(void) {
   cg_chartZoom = cgi.AddCvar("cg_chartZoom", "1", CVAR_ARCHIVE,
                              "The range at which the chart in flight follows the aircraft: 0, 2.5 km, to 3, the whole chart.");
 
+  cg_units = cgi.AddCvar("cg_units", "0", CVAR_ARCHIVE,
+                         "The units of the HUD's measures: 0 for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest, 1 for metric, 2 for imperial.");
+
   cgi.AddCmd("chart", Cg_Chart_f, CMD_CGAME, "Show or hide the chart in flight.");
   cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the chart in flight in, toward 2.5 km.");
   cgi.AddCmd("chartZoomOut", Cg_ChartZoomOut_f, CMD_CGAME, "Zoom the chart in flight out, toward the whole chart.");
@@ -1203,7 +1207,7 @@ void Cg_Module_Init(void) {
 }
 
 /**
- * @brief Releases the respawn menu, and restores the engine's defaults that aces replaced.
+ * @brief Releases aces's menus, and restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
 

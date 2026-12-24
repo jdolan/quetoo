@@ -310,7 +310,7 @@ float Test_NetSpin(const PMoveAircraft *a) {
 static const char testAirshipFile[] =
   "{\n"
   "  \"title\": \"Zeppelin L 30\",\n"
-  "  \"faction\": \"central\",\n"
+  "  \"nations\": [ \"germany\" ],\n"
   "  \"mass\": 42980,\n"
   "  \"emptyMass\": 36654,\n"
   "  \"crew\": 17,\n"

@@ -20,6 +20,7 @@
  */
 
 #include "cg_local.h"
+#include "cg_aces_units.h"
 
 #include "FlightControlsViewController.h"
 
@@ -100,8 +101,9 @@ static View *loadTab(const char *name) {
  * needs no code of its own: a command added to aces is a row in its tab's JSON.
  * @param boxes The boxes of other ViewControllers that the tab takes into its columns.
  * @param count The number of boxes.
+ * @return The tab's view.
  */
-static void addTab(TabViewController *tabViewController, const char *name, const FlightControlsBox *boxes, size_t count) {
+static View *addTab(TabViewController *tabViewController, const char *name, const FlightControlsBox *boxes, size_t count) {
 
   View *view = loadTab(name);
 
@@ -123,6 +125,8 @@ static void addTab(TabViewController *tabViewController, const char *name, const
 
   $((ViewController *) tabViewController, addChildViewController, viewController);
   release(viewController);
+
+  return view;
 }
 
 /**
@@ -254,7 +258,14 @@ static void loadView(ViewController *self) {
   }, 3);
   release(communication);
 
-  addTab(this->tabViewController, "ui/controls/ViewTab.json", NULL, 0);
+  View *viewTab = addTab(this->tabViewController, "ui/controls/ViewTab.json", NULL, 0);
+
+  Select *units = (Select *) $(viewTab, descendantWithIdentifier, "units");
+  assert(units);
+
+  $(units, addOption, "The aircraft's own", (ident) CG_UNITS_AIRCRAFT);
+  $(units, addOption, "Metric", (ident) CG_UNITS_METRIC);
+  $(units, addOption, "Imperial", (ident) CG_UNITS_IMPERIAL);
 
   addDevicesTab(this->tabViewController);
 

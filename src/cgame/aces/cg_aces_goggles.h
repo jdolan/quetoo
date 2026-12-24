@@ -63,18 +63,17 @@ float Cg_OilLeak(float engine);
 
 /**
  * @param rpm The engine's speed, as a share of its rated speed.
- * @return True if it turns fast enough to throw oil: a damaged engine its spatters, and a rotary its
- * shower of castor oil.
+ * @return True if it turns fast enough for a damaged engine to throw its oil.
  */
 bool Cg_OilTurning(float rpm);
 
 /**
- * @param rpm A rotary's speed, as a share of its rated speed.
- * @return The droplets of castor oil a second that it throws back onto its pilot's goggles, whole or
- * damaged: a few every few frames as it runs, the more the faster it turns, and none until it turns over
- * in earnest.
+ * @param rain How hard it rains about the pilot, from 0, not at all, to 1, a downpour.
+ * @param speed The speed of the air past the aircraft, in metres per second.
+ * @return The raindrops a second that land on the pilot's goggles: the more the harder it rains, and the
+ * faster they fly into it.
  */
-float Cg_OilShower(float rpm);
+float Cg_RainShower(float rain, float speed);
 
 /**
  * @param leak How badly the engine leaks, as `Cg_OilLeak`.

@@ -201,7 +201,7 @@ static void updateOil(GogglesView *this, const PlayerState *ps, uint32_t now) {
 
   // the air past the goggles wipes the oil away, and in the chase camera, or a demo's free camera,
   // there are none to see it on
-  const uint32_t wipe = Cg_OilWipe(Vec3_Length(ps->pmState.velocity));
+  const uint32_t wipe = Cg_OilWipe(Cg_Airspeed());
   const bool cockpit = Cg_ViewIsSelf();
 
   const SDL_Rect frame = ((View *) this)->frame;

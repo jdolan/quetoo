@@ -371,6 +371,11 @@ typedef struct {
   float breakAngle;
 
   /**
+   * @brief The bank, in degrees, past which a player who leads is breaking.
+   */
+  float breakBank;
+
+  /**
    * @brief By how much wingmen widen their stations when their leader breaks.
    */
   float breakWiden;
@@ -689,6 +694,7 @@ static const GameAiDoctrine doctrine = {
   .fanRange = 150.f,
   .stagger = .05f,
   .breakAngle = 20.f,
+  .breakBank = 45.f,
   .breakWiden = 2.f,
   .approachHeight = 200.f,
   .pursuitRange = 500.f,
@@ -824,6 +830,14 @@ static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const
 }
 
 /**
+ * @brief The rectangle that G_Ai_Edge reads, and whether it has read it.
+ */
+static struct {
+  Box3 box;
+  bool read;
+} edge;
+
+/**
  * @return The rectangle that a bot keeps to, in the level's x and y: the chart bounds that the level's
  * worldspawn carries, if its build wrote them, which are the extent its author means to be flown; or
  * else the world model's bounds, which a level without a chart is bounded by, sky and all. A level with
@@ -831,30 +845,27 @@ static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const
  */
 static Box3 G_Ai_Edge(void) {
 
-  static char level[MAX_QPATH];
-  static Box3 edge;
-
-  if (!*level || Str_Compare(level, gameLevel.name)) {
-    Str_Copy(level, gameLevel.name, sizeof(level));
+  if (!edge.read) {
+    edge.read = true;
 
     float b[4];
     const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
 
     if (chart && sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4 && b[2] > b[0] && b[3] > b[1]) {
-      edge = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
+      edge.box = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
     } else {
       const CollisionBsp *bsp = gi.Bsp();
       const Box3 world = bsp && bsp->numModels ? bsp->models[0].bounds : Box3_Null();
 
       if (world.maxs.x > world.mins.x && world.maxs.y > world.mins.y) {
-        edge = world;
+        edge.box = world;
       } else {
-        edge = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
+        edge.box = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
       }
     }
   }
 
-  return edge;
+  return edge.box;
 }
 
 /**
@@ -1256,7 +1267,7 @@ void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p) {
   const GameClient *best = NULL;
 
   // the choice is the leader's, and its wingmen follow it
-  if (!p->leader && !p->defend && !p->landing && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
+  if (!p->leader && !p->defend && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
 
     // an escort holds to the flight that it has, whichever of its aircraft comes to lead it
     const GameClient *current = G_Ai_Escorted(p);
@@ -1363,7 +1374,8 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
 
   G_ForEachClient(other, {
-    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) ||
+        gamePilots[other->ps.client].landing) {
       continue;
     }
 
@@ -1641,7 +1653,7 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
   // the nearest teammate to it that can clear it goes, and the others keep their stations
   G_ForEachClient(other, {
     if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) ||
-        G_Ai_Aircraft(other)->numGuns == 0) {
+        gamePilots[other->ps.client].landing || G_Ai_Aircraft(other)->numGuns == 0) {
       continue;
     }
 
@@ -1692,7 +1704,7 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team) || gamePilots[cl->ps.client].landing) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
     return NULL;
   }
 
@@ -1716,7 +1728,7 @@ static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
  */
 static const GameClient *G_Ai_Strafable(const GameClient *cl, const GameEntity *ent) {
 
-  if (!ent || !ent->client || gamePilots[cl->ps.client].landing) {
+  if (!ent || !ent->client) {
     return NULL;
   }
 
@@ -1871,6 +1883,11 @@ typedef struct {
 static GameObjective objectives[G_MAX_BALLOONS + MAX_AERODROMES + G_MAX_GROUND_GUNS];
 
 /**
+ * @brief The frame that the objectives were last looked at in.
+ */
+static uint32_t objectivesTime = UINT32_MAX;
+
+/**
  * @return The nearest point of the objective's bounds to the point.
  */
 static Vec3 G_Ai_ObjectivePoint(const GameObjective *o, const Vec3 point) {
@@ -1925,7 +1942,7 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
     if (o->wasFlying && !flying && lost) {
       o->lost = true;
       o->lostAt = now;
-      o->culprit = Pm_BalloonCredit(damage, MAX_CLIENTS);
+      o->culprit = Pm_MostDamage(damage, MAX_CLIENTS);
     } else if (flying) {
       o->lost = false;
     }
@@ -2006,18 +2023,10 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
  */
 static void G_Ai_UpdateObjectives(void) {
 
-  static uint32_t time = UINT32_MAX;
-  static char level[MAX_QPATH];
-
-  if (time == gameLevel.time) {
+  if (objectivesTime == gameLevel.time) {
     return;
   }
-
-  if (gameLevel.time < time || Str_Compare(level, gameLevel.name)) {
-    memset(objectives, 0, sizeof(objectives));
-    Str_Copy(level, gameLevel.name, sizeof(level));
-  }
-  time = gameLevel.time;
+  objectivesTime = gameLevel.time;
 
   for (int32_t i = 0; i < (int32_t) lengthof(objectives); i++) {
     GameObjective *o = &objectives[i];
@@ -2130,7 +2139,7 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
         }
 
         const GameAiPilot *q = &gamePilots[other->ps.client];
-        if (q->leader || G_Ai_Aircraft(other)->numGuns == 0) {
+        if (q->leader || q->landing || G_Ai_Aircraft(other)->numGuns == 0) {
           continue;
         }
 
@@ -2819,6 +2828,24 @@ static float G_Ai_LimitDive(const PMoveAircraft *a, const Vec3 velocity, float h
 }
 
 /**
+ * @return True if the leader turns hard: a bot that steers well off the way that it goes, or a player who is
+ * banked steeply, as a player's bank is all that says where the player means to go.
+ */
+static bool G_Ai_IsBreaking(const GameClient *leader) {
+
+  if (leader->ai) {
+    const Vec3 velocity = leader->ps.pmState.velocity;
+    return Vec3_Length(velocity) > 5.f &&
+      Vec3_Dot(Vec3_Normalize(velocity), gamePilots[leader->ps.client].direction) < cosf(Radians(doctrine.breakAngle));
+  }
+
+  Vec3 right, up;
+  Vec3_Vectors(leader->ps.pmState.viewAngles, NULL, &right, &up);
+
+  return fabsf(Pm_Roll(right, up)) > doctrine.breakBank;
+}
+
+/**
  * @brief Flies the bot at its station off its leader, as the formation law bids: the slot is back and
  * to the side of the leader, by its place in the flight, in an echelon or a line abreast as it likes.
  */
@@ -2837,9 +2864,7 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   const float side = (place & 1) ? 1.f : -1.f;
 
   // a leader that turns hard, for an enemy, the ground or the edge, is not turned into: they stand off
-  const Vec3 leaderDirection = gamePilots[leader->ps.client].direction;
-  const float widen = Vec3_Length(velocity) > 5.f &&
-    Vec3_Dot(Vec3_Normalize(velocity), leaderDirection) < cosf(Radians(doctrine.breakAngle)) ? doctrine.breakWiden : 1.f;
+  const float widen = G_Ai_IsBreaking(leader) ? doctrine.breakWiden : 1.f;
 
   const float back = (p->abreast ? .8f : 2.5f) * span * p->spacing * rank * widen;
   const float lateral = 4.f * span * p->spacing * rank * side * widen;
@@ -3760,8 +3785,8 @@ static float G_Ai_SinkRate(const GameClient *cl, const PMoveAircraft *a, float h
 
 /**
  * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged, low on fuel or too weak to
- * hold itself up: it gives up its patrol, its hunt, its escort, its raid or its spotting. It turns for its team's
- * field, to land there, or, with none, for where its flight began. This is decided apart from the flying there,
+ * hold itself up. It turns for its team's field, to land there, or, with none, for where its flight began, and
+ * G_Ai_Decide then has it give up its flight and its work. This is decided apart from the flying there,
  * which keeping clear of the ground and of the map's edge comes before: a crippled aircraft that cannot climb
  * clear of either would otherwise never turn for home, and go on taking targets.
  */
@@ -3774,12 +3799,6 @@ static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircr
 
   p->departed = true;
   p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
-  p->leader = NULL;
-  p->formation = (PMoveFormation) { 0 };
-  p->defend = 0;
-  p->escort = 0;
-  p->bomb = false;
-  G_Ai_EndStrike(cl, p);
   G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
                      cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
 }
@@ -4084,11 +4103,6 @@ static void G_Ai_ForceLand(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   p->departed = true;
   p->forced = true;
   p->landing = G_AI_LANDING_FINAL;
-  p->leader = NULL;
-  p->formation = (PMoveFormation) { 0 };
-  p->defend = 0;
-  p->escort = 0;
-  p->bomb = false;
 
   G_Ai_Profile_Event(cl->ps.client, "GLIDE", "height=%d rough=%d pos=%d,%d aim=%d,%d,%d", (int32_t) height,
                      roughest < FLT_MAX ? (int32_t) roughest : -1, (int32_t) origin.x, (int32_t) origin.y,
@@ -4390,8 +4404,36 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  // on the ground, it flies off alone: it joins a flight in the air
-  if (cl->ps.pmState.flags & PMF_ON_GROUND) {
+  // the ground beneath it
+  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+
+  // taking off from a field, it holds its runway, and climbs out along it, before all else; and otherwise it
+  // turns for home if it is wounded, damaged or low on fuel, however low or near the map's edge it is, which
+  // it decides before what else it is about
+  const bool takingOff = G_Ai_TakeOff(cl, p, a, height);
+  if (!takingOff) {
+    G_Ai_TurnHome(cl, p, a, height);
+
+    // its engine stopped in the air, or too weak to take it home, it puts down where it can, but for an
+    // airship, which floats
+    if (!a->airship && p->landing < G_AI_LANDING_FINAL && !(cl->ps.pmState.flags & PMF_ON_GROUND) &&
+        G_Ai_IsComingDown(cl, p, a, height)) {
+      G_Ai_ForceLand(cl, p, a, height);
+    }
+  }
+
+  // going home, or coming down, it leads no one, follows no one and answers nothing: all it fights is an
+  // aircraft at its elbow. On the ground, it flies off alone: it joins a flight in the air
+  if (p->landing) {
+    p->leader = NULL;
+    p->formation = (PMoveFormation) { 0 };
+    p->defend = p->escort = p->hunt = p->patrol = 0;
+    p->bomb = false;
+
+    const GameEntity *own = a->numGuns > 0 ? G_Ai_SelectTarget(cl, p) : NULL;
+    p->target = own && own->client && Vec3_Distance(origin, own->s.origin) < doctrine.selfDefence ? own : NULL;
+  } else if (cl->ps.pmState.flags & PMF_ON_GROUND) {
     p->leader = NULL;
     p->defend = 0;
     p->target = G_Ai_SelectTarget(cl, p);
@@ -4431,26 +4473,10 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   // it aims its guns at what it fights, and makes good its course over the ground to a target on the
   // ground, until it dives on it
-  p->aiming = p->target && !grounded;
+  p->aiming = !takingOff && p->target && !grounded;
 
-  // the ground beneath it, and ahead of it along its flight path; diving on a piece that it strafes, it
-  // means to come near the ground, and looks less far ahead for it
-  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
-
-  // taking off from a field, it holds its runway, and climbs out along it, before all else
-  if (G_Ai_TakeOff(cl, p, a, height)) {
+  if (takingOff) {
     return;
-  }
-
-  // wounded, damaged or low on fuel, it turns for home, however low or near the map's edge it is
-  G_Ai_TurnHome(cl, p, a, height);
-
-  // its engine stopped in the air, or too weak to take it home, it puts down where it can, but for an airship,
-  // which floats
-  if (!a->airship && p->landing < G_AI_LANDING_FINAL && !(cl->ps.pmState.flags & PMF_ON_GROUND) &&
-      G_Ai_IsComingDown(cl, p, a, height)) {
-    G_Ai_ForceLand(cl, p, a, height);
   }
 
   // flying home to its field, it lands, on its final and after, before all else but its take-off
@@ -4538,7 +4564,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const GameCap *patrol = NULL;
   const GameBalloon *hunt = NULL;
   const GameClient *escortee = NULL;
-  if (!p->target && !piece) {
+  if (!p->target && !piece && !p->landing) {
     escortee = G_Ai_Escorted(p);
     if (!escortee) {
       hunt = G_Ai_Hunt(cl, p);
@@ -5103,15 +5129,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   GameAiPilot *p = &gamePilots[cl->ps.client];
 
+  // it keeps nothing of the life that has ended, so that no teammate counts on it while it waits for the next
   if (cl->entity->dead) {
-    p->flying = false;
-    p->leader = NULL;
-    p->target = NULL;
-    p->formation = (PMoveFormation) { 0 };
-    p->rescueUntil = 0;
-    p->defend = 0;
     G_Ai_EndStrike(cl, p);
-    p->bomb = p->aiming = false;
+    *p = (GameAiPilot) { 0 };
 
     // an airship brought down is lost, and asks for no other
     if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship) {
@@ -5293,35 +5314,32 @@ static bool G_Ai_Aloft(const GameClient *cl) {
 }
 
 /**
+ * @brief What G_Ai_ProfilePasses follows: the passes under way, and where each client was.
+ */
+static struct {
+  GameAiPass passes[G_AI_MAX_PASSES];
+  int32_t numPasses;
+  Vec3 last[MAX_CLIENTS];
+  bool had[MAX_CLIENTS];
+} follow;
+
+/**
  * @see g_aces.h
  */
 void G_Ai_ProfilePasses(void) {
-
-  static GameAiPass passes[G_AI_MAX_PASSES];
-  static int32_t numPasses;
-  static Vec3 previous[MAX_CLIENTS];
-  static bool had[MAX_CLIENTS];
-  static uint32_t time;
 
   if (!G_Ai_Profile_Recording()) {
     return;
   }
 
-  // a new level, or a new match, forgets the passes that it was following
-  if (gameLevel.time < time) {
-    numPasses = 0;
-    memset(had, 0, sizeof(had));
-  }
-  time = gameLevel.time;
-
   // a client that has gone leaves no position behind to be compared with when its slot is taken again, and
   // no pass that it began: its aircraft is not there to report one
   for (int32_t i = 0; i < sv_maxClients->integer; i++) {
     if (!ge.clients[i]->inUse) {
-      had[i] = false;
-      for (int32_t k = numPasses - 1; k >= 0; k--) {
-        if (passes[k].a == i) {
-          passes[k] = passes[--numPasses];
+      follow.had[i] = false;
+      for (int32_t k = follow.numPasses - 1; k >= 0; k--) {
+        if (follow.passes[k].a == i) {
+          follow.passes[k] = follow.passes[--follow.numPasses];
         }
       }
     }
@@ -5337,16 +5355,16 @@ void G_Ai_ProfilePasses(void) {
       const GameClient *b = ge.clients[j];
 
       GameAiPass *pass = NULL;
-      for (int32_t k = 0; k < numPasses; k++) {
-        if (passes[k].a == i && passes[k].b == j) {
-          pass = &passes[k];
+      for (int32_t k = 0; k < follow.numPasses; k++) {
+        if (follow.passes[k].a == i && follow.passes[k].b == j) {
+          pass = &follow.passes[k];
           break;
         }
       }
 
-      const bool both = b->inUse && G_Ai_Aloft(a) && G_Ai_Aloft(b) && had[i] && had[j];
+      const bool both = b->inUse && G_Ai_Aloft(a) && G_Ai_Aloft(b) && follow.had[i] && follow.had[j];
       const Vec3 now = both ? Vec3_Subtract(b->entity->s.origin, a->entity->s.origin) : Vec3_Zero();
-      const Vec3 then = both ? Vec3_Subtract(previous[j], previous[i]) : Vec3_Zero();
+      const Vec3 then = both ? Vec3_Subtract(follow.last[j], follow.last[i]) : Vec3_Zero();
 
       // the nearest that they came since last frame, along the straight line that they flew between
       const Vec3 step = Vec3_Subtract(now, then);
@@ -5355,8 +5373,8 @@ void G_Ai_ProfilePasses(void) {
       const float closest = both ? Vec3_Length(Vec3_Fmaf(then, u, step)) : FLT_MAX;
 
       if (both && closest < G_AI_PASS_RANGE) {
-        if (!pass && numPasses < G_AI_MAX_PASSES) {
-          pass = &passes[numPasses++];
+        if (!pass && follow.numPasses < G_AI_MAX_PASSES) {
+          pass = &follow.passes[follow.numPasses++];
           *pass = (GameAiPass) { .a = i, .b = j, .closest = FLT_MAX };
         }
         if (pass && closest < pass->closest) {
@@ -5372,15 +5390,31 @@ void G_Ai_ProfilePasses(void) {
                            pass->closest, (int32_t) pass->closing, Maxf(Pm_Wingspan(pa), Pm_Wingspan(pb)),
                            .5f * (pa->radius + pb->radius), G_OnSameTeam(a, b), a->ai && b->ai,
                            !both || a->entity->dead || b->entity->dead);
-        *pass = passes[--numPasses];
+        *pass = follow.passes[--follow.numPasses];
       }
     }
   }
 
   G_ForEachClient(cl, {
-    had[cl->ps.client] = G_Ai_Aloft(cl);
-    if (had[cl->ps.client]) {
-      previous[cl->ps.client] = cl->entity->s.origin;
+    follow.had[cl->ps.client] = G_Ai_Aloft(cl);
+    if (follow.had[cl->ps.client]) {
+      follow.last[cl->ps.client] = cl->entity->s.origin;
     }
   });
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Ai_ClearLevel(void) {
+
+  memset(&edge, 0, sizeof(edge));
+
+  memset(objectives, 0, sizeof(objectives));
+  objectivesTime = UINT32_MAX;
+
+  memset(&flares, 0, sizeof(flares));
+  flares.time = UINT32_MAX;
+
+  memset(&follow, 0, sizeof(follow));
 }

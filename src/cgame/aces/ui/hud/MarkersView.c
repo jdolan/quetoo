@@ -95,9 +95,6 @@ int32_t Cg_FindCaps(CGameCap *caps) {
     InfoString_Get(info, "height", value, sizeof(value));
     cap->height = strtof(value, NULL);
 
-    InfoString_Get(info, "points", value, sizeof(value));
-    cap->points = (int32_t) strtol(value, NULL, 10);
-
     InfoString_Get(info, "team", value, sizeof(value));
     cap->team = *value ? teamById((int32_t) strtol(value, NULL, 10)) : NULL;
 
@@ -263,13 +260,6 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
   }
 
   return count;
-}
-
-/**
- * @return The distance, in metres below a kilometre, and in kilometres above it.
- */
-static const char *distanceText(float distance) {
-  return distance < 1000.f ? va("%d m", (int32_t) lroundf(distance)) : va("%.1f km", distance / 1000.f);
 }
 
 /**
@@ -502,9 +492,9 @@ static void updateBindings(View *self, ident data) {
     char text[sizeof(this->texts[i])];
     const int32_t color = colorOf(marker);
     if (color < 0) {
-      snprintf(text, sizeof(text), "%s %s", marker->name, distanceText(distances[i]));
+      snprintf(text, sizeof(text), "%s %s", marker->name, Cg_DistanceText(distances[i], Cg_ImperialUnits()));
     } else {
-      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, distanceText(distances[i]));
+      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, Cg_DistanceText(distances[i], Cg_ImperialUnits()));
     }
 
     if (Str_Compare(text, this->texts[i])) {

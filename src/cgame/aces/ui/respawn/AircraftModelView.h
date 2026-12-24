@@ -37,8 +37,8 @@ typedef struct AircraftModelViewInterface AircraftModelViewInterface;
  * @brief The most that the camera pitches, in degrees, above the aircraft and below it, and the nearest and
  * farthest that it comes, as shares of the distance at which the aircraft fills the view.
  */
-#define AIRCRAFT_MODEL_VIEW_MAX_PITCH 85.f
-#define AIRCRAFT_MODEL_VIEW_MIN_ZOOM .25f
+#define AIRCRAFT_MODEL_VIEW_MAX_PITCH 89.f
+#define AIRCRAFT_MODEL_VIEW_MIN_ZOOM .005f
 #define AIRCRAFT_MODEL_VIEW_MAX_ZOOM 4.f
 
 /**
@@ -132,15 +132,29 @@ struct AircraftModelView {
   float zoom;
 
   /**
+   * @brief What the camera looks at and turns about, as an offset from the middle of the aircraft, in metres along
+   * its own axes: forward, left and up. Dragging the view with the right button, or with Command held, moves it.
+   */
+  Vec3 focus;
+
+  /**
+   * @brief Whether the pilot is out of the aircraft, and its cockpit is shown as they see it, with the parts that
+   * are drawn for them alone.
+   */
+  bool cockpit;
+
+  /**
    * @brief The framebuffer that the scene is exposed and tone mapped into, under the world's lighting.
    */
   Framebuffer *postFramebuffer;
 
   /**
-   * @brief Whether the mouse, pressed on the view, drags it, and how far it has dragged it, in pixels.
+   * @brief The mouse button that is pressed on the view, or 0; whether its drag moves what the camera looks at,
+   * rather than turns the aircraft; and how far it has dragged it, in pixels.
    * @private
    */
-  bool dragging;
+  uint8_t button;
+  bool panning;
   float dragged;
 };
 
@@ -160,6 +174,13 @@ struct AircraftModelViewInterface {
    * @memberof AircraftModelView
    */
   AircraftModelView *(*initWithFrame)(AircraftModelView *self, const SDL_Rect *frame);
+
+  /**
+   * @fn void AircraftModelView::reset(AircraftModelView *self)
+   * @brief Looks at the whole of the aircraft again, from where the view first did.
+   * @memberof AircraftModelView
+   */
+  void (*reset)(AircraftModelView *self);
 
   /**
    * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *aircraft)

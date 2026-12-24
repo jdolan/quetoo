@@ -20,6 +20,7 @@
  */
 
 #include "cg_aces.h"
+#include "InstrumentView.h"
 
 /**
  * @file
@@ -558,6 +559,28 @@ static int32_t Cg_SettingAircraft(char *livery, size_t size) {
   }
 
   return -1;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_ImperialUnits(void) {
+
+  if (cg_units->integer != CG_UNITS_AIRCRAFT) {
+    return cg_units->integer == CG_UNITS_IMPERIAL;
+  }
+
+  const PlayerState *ps = &cgi.client->frame.ps;
+
+  char livery[MAX_QPATH];
+  const int32_t index = Cg_HasInstruments(ps) ? ps->stats[STAT_AIRCRAFT] : Cg_SettingAircraft(livery, sizeof(livery));
+
+  if (index < 0 || index >= Pm_NumAircraft()) {
+    return false;
+  }
+
+  const PMoveNation nation = Pm_Aircraft(index)->nation;
+  return nation == PM_NATION_BRITAIN || nation == PM_NATION_USA;
 }
 
 /**
@@ -1439,7 +1462,7 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, C
 /**
  * @see cg_aces.h
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller) {
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller) {
 
   if (!Cg_LoadAircraftModel(index)) {
     return;
@@ -1455,6 +1478,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
     .scale = 1.f,
     .lerp = 1.f,
     .color = Vec4_One(),
+    .effects = cockpit ? EF_SELF : 0,
   };
 
   Cg_ApplyModelSkin(livery, &e);
