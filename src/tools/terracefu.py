@@ -239,10 +239,21 @@ def wall(a, b, ground):
   return faces
 
 
+def stands_on(segments, a, b, near=1.0):
+  """True if one of the `segments` runs by both `a` and `b`, so that a wall between them is there already."""
+  def off(p, s, e):
+    dx, dy = e[0] - s[0], e[1] - s[1]
+    t = max(0.0, min(1.0, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / (dx * dx + dy * dy or 1.0)))
+    return math.hypot(p[0] - s[0] - t * dx, p[1] - s[1] - t * dy)
+
+  return any(off(a, s, e) < near and off(b, s, e) < near for s, e in segments)
+
+
 def wall_in(grid, terraces, ground):
-  """Walls a back yard in behind each terrace that has room for one: a wall along its far end, and others between it
-  and its neighbours'; returns their faces."""
-  faces = []
+  """Walls a back yard in behind each terrace that has room for one, on every side but the house's: a wall along its far
+  end, one at each side and others that part a long yard in two or more; returns their faces. Where two yards meet, the
+  wall between them stands once."""
+  segments = []
   for start, along, away, length, depth in terraces:
     back = (start[0] + away[0] * depth, start[1] + away[1] * depth)
     for yard in YARDS:
@@ -255,11 +266,13 @@ def wall_in(grid, terraces, ground):
         return back[0] + along[0] * u + away[0] * w, back[1] + along[1] * u + away[1] * w
 
       parts = max(1, round(length / PARTS))
-      walls = [(at(0, yard), at(length, yard))] + [(at(length * k / parts, 0), at(length * k / parts, yard)) for k in range(parts)]
+      walls = [(at(0, yard), at(length, yard))] + \
+          [(at(length * k / parts, 0), at(length * k / parts, yard)) for k in range(parts + 1)]
       for a, b in walls:
-        faces += wall(a, b, ground)
+        if not stands_on(segments, a, b):
+          segments.append((a, b))
       break
-  return faces
+  return [face for a, b in segments for face in wall(a, b, ground)]
 
 
 def write_models(directory: str, pieces, walls, seed: int = 1916):
