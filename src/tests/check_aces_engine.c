@@ -574,6 +574,31 @@ START_TEST(check_Aces_SopwithStrutter) {
 } END_TEST
 
 /**
+ * @brief The Sopwith Dolphin climbs as historyofwar publishes it, to 10,000 ft in 12 min 5 s, to within a
+ * tenth, and flies its published mass, wing area and ceiling, with two Vickers and two Lewis aimed up,
+ * which fire on the second trigger.
+ */
+START_TEST(check_Aces_SopwithDolphin) {
+
+  const PMoveAircraft *d = Test_Aircraft("sopwith-dolphin");
+
+  ck_assert_int_eq(d->faction, PM_FACTION_ENTENTE);
+  ck_assert_float_eq_tol(d->mass, 903.f, .01f);
+  ck_assert_float_eq_tol(d->wingArea, 24.4f, .01f);
+  ck_assert_float_eq_tol(d->ceiling, 6400.f, .01f);
+
+  ck_assert_int_eq(d->numGuns, 4);
+  for (int32_t i = 0; i < d->numGuns; i++) {
+    ck_assert_int_eq(d->gunTriggers[i], i < 2 ? 1 : 2);
+  }
+  ck_assert_float_eq_tol(Degrees(atan2f(d->gunDirections[2].z, d->gunDirections[2].x)), 35.f, 1.f);
+
+  const float seconds = Test_TimeToHeight(d, 3048.f);
+  Test_Report("sopwith-dolphin: climbs to 3048 m in %.1f min, published 12.1 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 725.f) < 72.f, "3,048 m in %.0f s, published 725 s", seconds);
+} END_TEST
+
+/**
  * @brief The Staaken R.VI climbs as Haddow and Grosz publish it, to 1,000 m in 10 min and to 2,000 m in 23,
  * each to within a tenth, and flies its published mass, wing area, speed and ceiling on its four engines.
  */
@@ -1287,6 +1312,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AegG4);
   tcase_add_test(tcase, check_Aces_StaakenR6);
   tcase_add_test(tcase, check_Aces_SopwithStrutter);
+  tcase_add_test(tcase, check_Aces_SopwithDolphin);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
