@@ -701,6 +701,30 @@ void Pm_FlightClimb(const PMoveAircraft *const *aircraft, const float *condition
 }
 
 /**
+ * @see g_aces_flight.h
+ */
+float Pm_FlareAngle(const PMoveAircraft *a, const PMoveState *s, const Vec3 wind, float sink) {
+
+  const Vec3 air = Vec3_Subtract(s->velocity, wind);
+  const float airspeed = Maxf(Vec3_Length(air), 1.f);
+
+  const float wanted = asinf(Clampf(-sink / airspeed, -1.f, 0.f));
+  const float path = asinf(Clampf(air.z / airspeed, -1.f, 1.f));
+
+  // the angle at which its wing carries its weight, short of the stall
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * airspeed * airspeed;
+  const float carries = Minf(a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE),
+                             PM_FLY_STALL_MARGIN * a->stallAngle);
+
+  // and the stick, which works by how far the nose is off the direction, holds that angle with the nose
+  // short of it by so much
+  const float alphaUp = PM_ELEVATOR_STALL * a->stallAngle;
+  const float shortBy = (carries - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f) / PM_FLY_PULL;
+
+  return wanted + (wanted - path) + carries + shortBy;
+}
+
+/**
  * @brief Pm_BankLimit's share of an aircraft's spare power that a turn may take, the rest to climb by; and
  * the least bank, in radians, that it gives, which any aircraft needs to turn at all.
  */

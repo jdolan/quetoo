@@ -467,6 +467,11 @@ typedef struct {
   uint32_t restSince;
 
   /**
+   * @brief Whether it puts down short of its field, on the ground that it chose, its engine stopped or too weak.
+   */
+  bool forced;
+
+  /**
    * @brief Since when the bot has sat on the ground unable to fly, with no fuel or a dead engine, and no enemy
    * near: 0 if it has not.
    */

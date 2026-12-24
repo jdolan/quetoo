@@ -87,8 +87,10 @@ that is low over rising ground turns away from a hill that its aircraft can not 
 ground it banks no more steeply than its aircraft turns without sinking, so that a heavy bomber turns
 gently.
 A bot whose pilot is wounded, or whose aircraft is damaged, goes home to land at its field, as does one
-that has little more fuel than its way there takes. One that is down with no fuel, or with its engine
-dead, gives its aircraft up after half a minute with no enemy near, as a pilot may, and takes its next.
+that has little more fuel than its way there takes. One whose engine stops in the air, or is too weak to
+hold it up as far as its field, puts down on flat ground ahead, into the wind if it lies that way. One
+that is down with no fuel, or with its engine dead, gives its aircraft up after half a minute with no
+enemy near, as a pilot may, and takes its next.
 They defend their team's balloons, aerodromes and artillery, its anti-aircraft guns and machine gun
 nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots

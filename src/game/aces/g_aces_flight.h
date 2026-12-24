@@ -211,6 +211,14 @@ void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 float Pm_BankLimit(const PMoveAircraft *a, float altitude, float airspeed, float condition);
 
 /**
+ * @return The elevation, in radians, at which to point the aircraft of the movement's state, in the wind, so
+ * that it comes to sink at `sink` metres per second, its wing carrying its weight: its nose above that path
+ * by the angle that its wing needs, raised further the faster than that it sinks. So a pilot flares with no
+ * power to hold the aircraft off.
+ */
+float Pm_FlareAngle(const PMoveAircraft *a, const PMoveState *s, const Vec3 wind, float sink);
+
+/**
  * @brief Works the rudder, the elevator and the throttle, as the helmsman of an airship in the state would, to make good the
  * `course` over the ground, at the `height` and the airspeed: it turns toward the course, crabbed into the wind by
  * `Pm_CrabCourse`, at a rate that goes slack as it comes round; it holds its height by its elevator against the height at
