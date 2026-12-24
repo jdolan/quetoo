@@ -528,12 +528,6 @@ static Vec3 wingWakes[2];
 #define PM_GROUND_PROBE .05f
 
 /**
- * @brief How far below it, in metres, the ground is sought to find an aircraft's height for the wind. The
- * wind grows no more above it.
- */
-#define PM_WIND_HEIGHT 300.f
-
-/**
  * @brief The fraction of the sideslip that a wind adds, on the ground, which turns an aircraft's nose
  * into the wind as the air strikes its fin: its wheels and tail skid hold the rest.
  */
@@ -606,6 +600,13 @@ static Vec3 wingWakes[2];
  * stand above the ground for its aircraft to start there at rest rather than in flight.
  */
 #define PM_GROUND_START 8.f
+
+/**
+ * @return The aircraft that the move flies: the one that its stats name, or the first of the roster where it has none.
+ */
+static const PMoveAircraft *Pm_MoveAircraft(void) {
+  return Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+}
 
 /**
  * @return The statistic, in thousandths, as a fraction, or `fallback` if the move has none.
@@ -1391,7 +1392,7 @@ static void Pm_WingWakes(void) {
   wingWakes[0] = wingWakes[1] = Vec3_Zero();
 
   if (Pm_NumWakes()) {
-    const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+    const PMoveAircraft *a = Pm_MoveAircraft();
 
     Vec3 right;
     Vec3_Vectors(pm->s.viewAngles, NULL, &right, NULL);
@@ -1416,10 +1417,9 @@ static Vec3 Pm_Wind(void) {
   }
 
   const Vec3 origin = pm->s.origin;
-  const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_HEIGHT, Vec3_Up()), Box3_Zero());
-  const float height = below.startSolid ? 0.f : below.fraction * PM_WIND_HEIGHT;
+  const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero());
 
-  return Vec3_Add(Pm_WindAt(origin, height), wake);
+  return Vec3_Add(Pm_WindOverGround(origin, &below), wake);
 }
 
 /**
@@ -1503,7 +1503,7 @@ static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls
  */
 static void Pm_FlightStep(void) {
 
-  const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+  const PMoveAircraft *a = Pm_MoveAircraft();
   const float dt = pmoveLocals.time;
 
   Vec3 forward, right, up;

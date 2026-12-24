@@ -69,7 +69,7 @@ bool G_AirshipHit(GameAirshipHull *hull, int32_t section, float damage) {
 /**
  * @see g_aces_flight.h
  */
-void G_AirshipRun(GameAirshipHull *hull, float dt) {
+void G_AirshipBurn(GameAirshipHull *hull, float dt) {
 
   float burnt[G_AIRSHIP_SECTIONS];
   memcpy(burnt, hull->burnt, sizeof(burnt));
@@ -96,16 +96,23 @@ void G_AirshipRun(GameAirshipHull *hull, float dt) {
 }
 
 /**
- * @see g_aces_flight.h
+ * @return The share of the hull that has burnt away, 0 to 1: its sections' burnt, over their number.
  */
-float G_AirshipGas(const GameAirshipHull *hull) {
+static float G_AirshipBurnt(const GameAirshipHull *hull) {
 
   float burnt = 0.f;
   for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
     burnt += hull->burnt[i];
   }
 
-  return (1.f - hull->leaked) * (1.f - burnt / G_AIRSHIP_SECTIONS);
+  return burnt / G_AIRSHIP_SECTIONS;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float G_AirshipGas(const GameAirshipHull *hull) {
+  return (1.f - hull->leaked) * (1.f - G_AirshipBurnt(hull));
 }
 
 /**
@@ -142,13 +149,7 @@ int32_t G_AirshipLit(const GameAirshipHull *hull) {
  * @see g_aces_flight.h
  */
 bool G_AirshipBroken(const GameAirshipHull *hull) {
-
-  float burnt = 0.f;
-  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
-    burnt += hull->burnt[i];
-  }
-
-  return burnt / G_AIRSHIP_SECTIONS >= G_AIRSHIP_BREAK;
+  return G_AirshipBurnt(hull) >= G_AIRSHIP_BREAK;
 }
 
 /**

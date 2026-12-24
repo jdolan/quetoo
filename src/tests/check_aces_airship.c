@@ -60,7 +60,7 @@ START_TEST(check_Aces_AirshipData) {
   const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
 
   ck_assert(a->airship);
-  ck_assert(a->noWakes);
+  ck_assert_int_eq(0, a->numWakers);
   ck_assert_int_eq(a->numPropellers, 6);
 
   // 55,200 m3 of hydrogen lifts 64,000 kg at sea level
@@ -294,7 +294,7 @@ START_TEST(check_Aces_AirshipLeaks) {
   // a bullet's ten points let out 0.3%, and a hundred of them, spread along the hull, 30%, and light none of it
   for (int32_t i = 0; i < 100; i++) {
     ck_assert(!G_AirshipHit(&hull, i % G_AIRSHIP_SECTIONS, 10.f));
-    G_AirshipRun(&hull, 1.f);
+    G_AirshipBurn(&hull, 1.f);
   }
 
   Test_Report("100 hits spread along the hull let out %.1f%% of its gas\n", 100.f * (1.f - G_AirshipGas(&hull)));
@@ -305,7 +305,7 @@ START_TEST(check_Aces_AirshipLeaks) {
   GameAirshipHull slow = { 0 };
   for (int32_t i = 0; i < 200; i++) {
     ck_assert(!G_AirshipHit(&slow, 3, 10.f));
-    G_AirshipRun(&slow, 2.f);
+    G_AirshipBurn(&slow, 2.f);
   }
   ck_assert_int_eq(G_AirshipBurning(&slow), 0);
 
@@ -314,7 +314,7 @@ START_TEST(check_Aces_AirshipLeaks) {
   bool lit = false;
   for (int32_t i = 0; i < 12; i++) {
     lit |= G_AirshipHit(&burst, 3, 10.f);
-    G_AirshipRun(&burst, .05f);
+    G_AirshipBurn(&burst, .05f);
   }
   ck_assert(lit);
   ck_assert_int_eq(G_AirshipBurning(&burst), 1 << 3);
@@ -334,7 +334,7 @@ START_TEST(check_Aces_AirshipBurns) {
   float first = -1.f, second = -1.f, broken = -1.f;
 
   for (float t = 0.f; t < 120.f; t += .05f) {
-    G_AirshipRun(&hull, .05f);
+    G_AirshipBurn(&hull, .05f);
 
     const int32_t burning = G_AirshipBurning(&hull);
     if (first < 0.f && (burning & (1 << 2)) && (burning & (1 << 4))) {

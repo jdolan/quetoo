@@ -231,7 +231,7 @@ void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt) {
     return;
   }
 
-  G_AirshipRun(&s->hull, dt);
+  G_AirshipBurn(&s->hull, dt);
 
   GameEntity *ent = cl->entity;
   if (!G_AirshipBroken(&s->hull) || (ent->flags & FL_GOD_MODE) || ent->dead) {
@@ -385,10 +385,10 @@ void G_RunWakes(void) {
     Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
 
     // a propeller works in the air, so its wake is made by the speed through it, not over the ground
-    const float speed = flying && s->power > 0.f && !a->noWakes ? G_Airspeed(cl) : 0.f;
+    const float speed = flying && s->power > 0.f && a->numWakers > 0 ? G_Airspeed(cl) : 0.f;
 
     // an airship's wakes are left off: no one is near them
-    for (int32_t p = 0; p < (a->noWakes ? 0 : a->numPropellers); p++) {
+    for (int32_t p = 0; p < a->numWakers; p++) {
 
       PMoveWake *wakes = s->wakes[p];
 

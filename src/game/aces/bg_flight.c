@@ -974,7 +974,7 @@ int32_t Pm_NumWakes(void) {
 /**
  * @see bg_flight.h
  */
-void Pm_SetWindOwner(int32_t owner) {
+void Pm_SetWakeOwner(int32_t owner) {
   wakeOwner = owner;
 }
 

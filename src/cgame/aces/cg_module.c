@@ -735,7 +735,7 @@ static void Cg_MoveCommandWillRun_Aces(PMove *pm, const ClientCmd *cmd) {
   Cg_UpdateWakes();
 
   // our own aircraft never feels its own wake
-  Pm_SetWindOwner(cgi.client->frame.valid ? cgi.client->frame.ps.client : -1);
+  Pm_SetWakeOwner(cgi.client->frame.valid ? cgi.client->frame.ps.client : -1);
 
   previous.MoveCommandWillRun(pm, cmd);
 }
@@ -747,7 +747,7 @@ static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
 
   previous.MoveCommandDidRun(pm, cmd);
 
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
 
   Cg_PredictCrash(pm);
 }

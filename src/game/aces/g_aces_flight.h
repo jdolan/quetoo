@@ -135,7 +135,7 @@ bool G_AirshipHit(GameAirshipHull *hull, int32_t section, float damage);
 /**
  * @brief Cools the hull's sections, burns those that burn, and sets alight what they spread to, for `dt` seconds.
  */
-void G_AirshipRun(GameAirshipHull *hull, float dt);
+void G_AirshipBurn(GameAirshipHull *hull, float dt);
 
 /**
  * @return The share of the gas that the hull still holds, from 0 to 1: what its holes have left, less what its

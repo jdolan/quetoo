@@ -887,6 +887,8 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 terracefu --paint textures/aces/terraces.jpg
 ```
 
+- The terrain map and the city mask are read as `brushes`, `ground` and `chart` read such an image: the centres of its
+  corner pixels on the terrain's corners (`toolcommon.Extent`).
 - The streets are the terrain map's roads inside the city mask. Each straight stretch gets terraces 8 to 10 deep on both
   sides, as near as they fit, none on a road, water, woods, another terrace or a building that stays.
 - A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces
@@ -896,7 +898,8 @@ terracefu --paint textures/aces/terraces.jpg
 - `--cobbles` cobbles the streets, 7 units wide, cut to the ground's facets and just above them, and `--walls` walls
   a back yard in behind each terrace that has room for one, on every side but the house's. Both are written under
   `--models`, a directory under the game data's `models/`, as `misc_model`s, one to a square of the town 500 units
-  wide, with their cobbles' material and textures beside them. As brushes, thin ones close over the ground, quemap
+  wide, with their cobbles' material and textures beside them. A square's model that an earlier run wrote there, and
+  this one does not, is removed; nothing else in the directory is touched. As brushes, thin ones close over the ground, quemap
   would drop faces of the ground beside them and compile a map several times the size.
 - `--trees IMAGE` writes a mask, over the ground's extent, of clumps of trees in the open ground of the city. A
   `misc_vegetation` with `"mask" "charts/<map>/trees"` plants it.
@@ -1089,6 +1092,8 @@ aofu.py target/default/models/weapons/*/tris.obj
 
 - Each model is written over, and casts on itself alone. `--together` bakes those given as parts of one, which cast on each
   other, and `--with` names a model that casts on them and is not written. They must share their axes.
+- `-o DIR` writes there instead, each model by its name, or, where two share one, as the weapons' `tris.obj` do, under
+  its own directory's name: `DIR/shotgun/tris.obj`.
 - Glass, a material whose `surface` is a `blend_`, casts nothing. An `alpha_test` one casts where its picture is solid.
 - Bounced light reaches everywhere: no vertex is darker than `BOUNCED`, 33%, or an open cockpit's gauges could not be read.
 - The shade is by vertex, so a large flat face with no vertex near a corner shows none there.

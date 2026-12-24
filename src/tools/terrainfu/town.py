@@ -11,7 +11,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import load_gray
+from toolcommon import Extent, load_gray
 
 
 class TownError(ValueError):
@@ -22,18 +22,17 @@ def town(city, size, points, reach=40.0):
   """The pixels of `city`, a mask of booleans over a terrain's extent of `size` (x, y) centred on the origin, in the
   parts that lie within `reach` of one holding one of `points`, (x, y) in map units."""
   from scipy import ndimage
-  rows, cols = city.shape
-  across, down = size[0] / cols, size[1] / rows
+  extent = Extent((-size[0] / 2, -size[1] / 2, size[0] / 2, size[1] / 2), city.shape)
   # a part is grown by half the reach all round, so that two that near touch
-  grow = max(int(round(reach / 2 / min(across, down))), 1)
+  grow = max(int(round(reach / 2 / min(extent.dx, extent.dy))), 1)
   yy, xx = np.mgrid[-grow:grow + 1, -grow:grow + 1]
   labels, _ = ndimage.label(ndimage.binary_dilation(city, xx * xx + yy * yy <= grow * grow))
   held = set()
   for x, y in points:
-    col, row = int((x + size[0] / 2) / across), int((size[1] / 2 - y) / down)
-    if not (0 <= row < rows and 0 <= col < cols and labels[row, col]):
+    at = extent.nearest(x, y)
+    if not (at and labels[at]):
       raise TownError(f"the city mask has no town at {x:g} {y:g}")
-    held.add(int(labels[row, col]))
+    held.add(int(labels[at]))
   return city & np.isin(labels, sorted(held))
 
 

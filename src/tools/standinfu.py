@@ -37,7 +37,7 @@ import math
 import os
 import sys
 
-from mapfile import HULL, read_map, write_map
+from mapfile import HULL, caulked, plane_axes, read_map, textured_face, write_map
 import sceneryfu
 from toolcommon import open_image
 
@@ -435,10 +435,6 @@ def planes(s, bottom):
   return result
 
 
-def num(v):
-  return ("%.4f" % v).rstrip("0").rstrip(".") if abs(v) > 5e-5 else "0"
-
-
 def patch_centre(index):
   return (index % COLUMNS) * PATCH + PATCH / 2, (index // COLUMNS) * PATCH + PATCH / 2
 
@@ -461,20 +457,14 @@ def brush(entity, s, index, ground, foundation, texture=TEXTURE):
     nw = np.array([c * normal[0] - sn * normal[1], sn * normal[0] + c * normal[1], normal[2]])
     dw = d + nw @ np.array([x, y, z])
     p = centre - (nw @ centre - dw) * nw
-    u = np.cross(nw, (0.0, 0.0, 1.0))
-    u = np.array([1.0, 0.0, 0.0]) if np.linalg.norm(u) < 1e-6 else u / np.linalg.norm(u)
-    v = np.cross(nw, u)
-    a, b, cc = p + 64 * u, p, p + 64 * v
-    points = " ".join("( %s )" % " ".join(num(t) for t in q) for q in (a, b, cc))
     if kind == "bottom":
-      lines.append(f"{points} common/caulk [ {num(u[0])} {num(u[1])} {num(u[2])} 0 ] "
-                   f"[ {num(v[0])} {num(v[1])} {num(v[2])} 0 ] 0 0.25 0.25")
+      lines.append(caulked(nw, p))
       continue
+    u, v = plane_axes(nw)
     px, py = patch_centre(2 * index + (kind == "roof"))
     su = px - (centre @ u) / SCALE
     sv = py - (centre @ v) / SCALE
-    lines.append(f"{points} {texture} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
-                 f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {SCALE:g} {SCALE:g}")
+    lines.append(textured_face(nw, p, texture, u, v, su, sv, SCALE))
   return lines
 
 

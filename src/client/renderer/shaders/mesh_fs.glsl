@@ -153,7 +153,11 @@ void main(void) {
 
   } else {
 
-    fragment.diffuseSample = sampleMaterialStage(fragment.parallax) * vertex.color;
+    if ((material.flags & STAGE_ENVMAP_SKY) == STAGE_ENVMAP_SKY) {
+      fragment.diffuseSample = skyReflection(vertex.modelPosition, vertex.modelNormal) * vertex.color;
+    } else {
+      fragment.diffuseSample = sampleMaterialStage(fragment.parallax) * vertex.color;
+    }
 
     if (drawVoxels == 2) {
       fragment.diffuseSample.rgb = voxelHeatTint(vertex.modelPosition, fragment.diffuseSample.rgb);
