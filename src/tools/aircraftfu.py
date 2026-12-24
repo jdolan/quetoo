@@ -808,6 +808,19 @@ def read_skin(text):
   return skin
 
 
+def model_material(material, roots):
+  """What a model's material draws and how, from its `.mat` as the engine finds it: its `diffusemap`, or its own
+  name, and whether it is drawn from both sides, as the engine draws alpha tested and blended faces."""
+  for root in roots:
+    mat = Path(root) / "models" / f"{material}.mat"
+    if mat.is_file():
+      text = mask_comments(mat.read_text())
+      found = re.search(r"^\s*diffusemap\s+(\S+)", text, re.M)
+      surfaces = " ".join(re.findall(r'^\s*surface\s+"([^"]*)"', text, re.M))
+      return found.group(1) if found else material, "alpha_test" in surfaces or "blend_" in surfaces
+  return material, False
+
+
 def material_image(material, roots):
   """The image a material draws, as the engine finds it: its `.mat`'s `diffusemap`, or the material's own name, in the
   first root that holds it with one of IMAGE_EXTENSIONS; or None."""
@@ -912,11 +925,15 @@ class Model:
     if skin is not None:
       self.faces = {m: f for m, f in self.faces.items() if m.lower() in skin}
     self.textures = {}
+    self.two_sided = set()
     for material in self.faces:
       if skin is not None:
         found = material_image(skin[material.lower()], roots)
       else:
-        found = objfu.resolve_quetoo_material(material, roots, path.parent)
+        diffusemap, two_sided = model_material(material, roots)
+        if two_sided:
+          self.two_sided.add(material)
+        found = objfu.resolve_quetoo_material(diffusemap, roots, path.parent)
       if found is None:
         self.textures[material] = None
       else:
@@ -926,7 +943,7 @@ class Model:
 
   def draw(self, faces=None):
     import objfu
-    objfu.draw_mesh(self.verts, self.texcoords, self.faces if faces is None else faces, self.textures)
+    objfu.draw_mesh(self.verts, self.texcoords, self.faces if faces is None else faces, self.textures, self.two_sided)
 
 
 class Figure:
@@ -981,7 +998,7 @@ class Figure:
   def draw(self, legs, torso):
     import objfu
     verts, texcoords, faces = self.mesh(legs, torso)
-    objfu.draw_mesh(verts, texcoords, faces, self.textures)
+    objfu.draw_mesh(verts, texcoords, faces, self.textures, set())
 
   def hang(self, legs, torso, points):
     """A gun's points, in the model's units, hung on the torso's tag_weapon in that pose, in metres from the seat,
@@ -1074,7 +1091,8 @@ class AircraftView:
     self.center = tuple((max(c) + min(c)) / 2 for c in zip(*xs))
 
   def draw(self, cockpit, deflections=None):
-    from OpenGL.GL import glEnable, glMultMatrixf, glPopMatrix, glPushMatrix, glTranslatef, GL_TEXTURE_2D
+    from OpenGL.GL import (GL_CULL_FACE, GL_TEXTURE_2D, glDisable, glEnable, glMultMatrixf, glPopMatrix, glPushMatrix,
+                           glTranslatef)
     glEnable(GL_TEXTURE_2D)
     self.airframe.draw(visible_faces(self.airframe.faces, self.internal, cockpit))
     # each surface is its own entity in the game, at the aircraft's pose and turned about its hinge
@@ -1107,6 +1125,7 @@ class AircraftView:
       if boss:
         boss.draw()
       glPopMatrix()
+    glDisable(GL_CULL_FACE)     # the markers and the text are drawn flat, facing as they fall
 
   def draw_held(self, bearing, weapon, post, legs, torso):
     """Turns a gunner, at his seat, to the bearing he rests at, and draws his gun in his hands, and its post."""
@@ -1116,10 +1135,10 @@ class AircraftView:
     if weapon:
       hung = self.pilot.hang(legs, torso, weapon.verts)
       if hung:
-        objfu.draw_mesh(hung, weapon.texcoords, weapon.faces, weapon.textures)
+        objfu.draw_mesh(hung, weapon.texcoords, weapon.faces, weapon.textures, weapon.two_sided)
     if post:
       placed = [tuple(g + c * self.pilot.scale for g, c in zip(GUNNER_GRIP, v)) for v in post.verts]
-      objfu.draw_mesh(placed, post.texcoords, post.faces, post.textures)
+      objfu.draw_mesh(placed, post.texcoords, post.faces, post.textures, post.two_sided)
 
   def pilot_bounds(self):
     """The pilot model's bounds, about its seat, or a seated figure's guess with none."""
@@ -1339,7 +1358,7 @@ def main():
 
   import pygame
   import objfu
-  from OpenGL.GL import GL_DEPTH_TEST, GL_TEXTURE_2D, glClearColor, glEnable
+  from OpenGL.GL import GL_BACK, GL_CW, GL_DEPTH_TEST, GL_TEXTURE_2D, glClearColor, glCullFace, glEnable, glFrontFace
   from pygame.locals import DOUBLEBUF, KEYDOWN, OPENGL, QUIT, RESIZABLE, WINDOWSIZECHANGED
 
   pygame.init()
@@ -1350,6 +1369,9 @@ def main():
   fonts = (pygame.font.SysFont("menlo", 20, bold=True), pygame.font.SysFont("menlo", 16))
   glEnable(GL_DEPTH_TEST)
   glEnable(GL_TEXTURE_2D)
+  # the faces the engine draws: it culls the back of every opaque one, so an inward one is missing here too
+  glCullFace(GL_BACK)
+  glFrontFace(GL_CW)
   glClearColor(0.10, 0.11, 0.13, 1.0)
 
   textures = {}

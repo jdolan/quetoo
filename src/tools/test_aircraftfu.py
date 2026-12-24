@@ -234,6 +234,18 @@ class GlobTest(unittest.TestCase):
     self.assertEqual(visible_faces(faces, ["panel"], cockpit=True), faces)
 
 
+class MaterialTest(unittest.TestCase):
+  def test_model_material(self):
+    with tempfile.TemporaryDirectory() as root:
+      directory = Path(root) / "models" / "aircraft" / "x"
+      directory.mkdir(parents=True)
+      (directory / "boards.mat").write_text("{\n\tdiffusemap woods/pine\n}\n")
+      (directory / "glass.mat").write_text('{\n\tdiffusemap aircraft/x/glass\n\tsurface "blend_100"\n}\n')
+      self.assertEqual(aircraftfu.model_material("aircraft/x/boards", [root]), ("woods/pine", False))
+      self.assertEqual(aircraftfu.model_material("aircraft/x/glass", [root]), ("aircraft/x/glass", True))
+      self.assertEqual(aircraftfu.model_material("aircraft/x/skin", [root]), ("aircraft/x/skin", False))
+
+
 class ConfigTest(unittest.TestCase):
   def test_read(self):
     self.assertEqual(eye_origin(CONFIG), (1.5, 0.0, 0.808))
