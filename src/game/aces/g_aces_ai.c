@@ -2416,8 +2416,13 @@ static const GameEntity *G_Ai_Strafe(const GameClient *cl, GameAiPilot *p) {
   float nearest = doctrine.groundRange;
 
   G_ForEachClient(other, {
+    // a client that is still loading the map has no entity
+    if (!G_Ai_Strafable(cl, other->entity)) {
+      continue;
+    }
+
     const float distance = Vec3_Distance(origin, other->entity->s.origin);
-    if (distance < nearest && G_Ai_Strafable(cl, other->entity) && G_Ai_Sees(cl, other) &&
+    if (distance < nearest && G_Ai_Sees(cl, other) &&
         G_Ai_Strafers(cl, other->entity->s.origin) < doctrine.groundMax) {
       nearest = distance;
       best = other->entity;
@@ -5373,7 +5378,9 @@ void G_Ai_ProfilePasses(void) {
   }
 
   G_ForEachClient(cl, {
-    previous[cl->ps.client] = cl->entity->s.origin;
     had[cl->ps.client] = G_Ai_Aloft(cl);
+    if (had[cl->ps.client]) {
+      previous[cl->ps.client] = cl->entity->s.origin;
+    }
   });
 }
