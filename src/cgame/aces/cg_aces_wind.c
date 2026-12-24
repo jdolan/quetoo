@@ -50,10 +50,11 @@
 #define CG_WAKE_DISTANCE 250.f
 
 /**
- * @brief How much harder a wake leans them than a wind of its speed: they lean by the wind ten metres up, which is
- * about twice what it is among them, and a wake blows on them as fast as it is.
+ * @brief How much harder a wake leans them than a wind of its speed. They lean by the wind ten metres up, which is
+ * about twice what it is among them, and a wake blows on them as fast as it is; and the ground turns back what would
+ * blow through it, which doubles the wake where they stand.
  */
-#define CG_WAKE_LEAN 2.f
+#define CG_WAKE_LEAN 4.f
 
 /**
  * @brief The airspeed, in metres per second, from which the slipstream is heard. It is measured up to
