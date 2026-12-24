@@ -590,6 +590,34 @@ START_TEST(check_Aces_WakeStanding) {
 } END_TEST
 
 /**
+ * @brief An aircraft that stands on its tail skid, its nose up, blows its slipstream level along the ground, and not down
+ * into it, once the wake is rounded for the wire and by its head alike; and in the air it blows where the nose points from.
+ */
+START_TEST(check_Aces_WakeGround) {
+
+  const Vec3 forward = MakeVec3(cosf(Radians(13.f)), 0.f, sinf(Radians(13.f)));
+
+  for (int32_t ground = 0; ground <= 1; ground++) {
+    PMoveWake w = { .t0 = 1000, .t1 = 2000, .axis = Pm_WakeAxis(forward, ground), .radius = 1.3f, .speed = 28.f };
+
+    const PMoveWakeCode code = Pm_EncodeWake(&w);
+    Pm_DecodeWake(&w, &code);
+
+    const PMoveWake head = Pm_WakeHead(&w, Vec3_Zero(), forward, 2500);
+
+    // two seconds on, some 28 m aft
+    const float drop = Pm_WakeAtPiece(&w, 1.f, 4000).origin.z;
+    if (ground) {
+      ck_assert_float_eq(drop, 0.f);
+      ck_assert_float_eq(head.axis.z, 0.f);
+    } else {
+      ck_assert_float_lt(drop, -4.f);
+      ck_assert_float_eq_tol(head.axis.z, forward.z, .001f);
+    }
+  }
+} END_TEST
+
+/**
  * @brief One aircraft's overlapping wakes are one air, and are not summed; the wakes of two aircraft add.
  */
 START_TEST(check_Aces_WakeOwners) {
@@ -1072,6 +1100,7 @@ void Test_AddWindTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WakeFade);
   tcase_add_test(tcase, check_Aces_WakeSpin);
   tcase_add_test(tcase, check_Aces_WakeStanding);
+  tcase_add_test(tcase, check_Aces_WakeGround);
   tcase_add_test(tcase, check_Aces_WakeStandingCamel);
   tcase_add_test(tcase, check_Aces_WakeOwners);
   tcase_add_test(tcase, check_Aces_WakeFelt);

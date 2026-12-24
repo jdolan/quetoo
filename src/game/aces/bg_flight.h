@@ -1289,11 +1289,17 @@ Vec3 Pm_PropellerHub(const PMoveAircraft *aircraft, int32_t propeller, const Vec
 float Pm_SlipstreamSpeed(const PMoveAircraft *aircraft, float rpm, float speed);
 
 /**
- * @return The wake that a propeller leaves between the last one that was closed and where it is now, which no
- * message has told of yet: from where the last ended and when, to the hub and the time, along the axis, as the last
- * was.
+ * @return The axis of the wake that an aircraft pointing `forward` leaves: that, or on the ground, level. An aircraft that
+ * stands on its tail skid points up, and would blow its slipstream down into the ground, which turns it along itself.
  */
-PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 axis, uint32_t now);
+Vec3 Pm_WakeAxis(const Vec3 forward, bool ground);
+
+/**
+ * @return The wake that a propeller leaves between the last one that was closed and where it is now, which no
+ * message has told of yet: from where the last ended and when, to the hub and the time, along the way that it points,
+ * and level if the last was.
+ */
+PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 forward, uint32_t now);
 
 /**
  * @brief A wake at a time, at one point along its path, as it lies now.
