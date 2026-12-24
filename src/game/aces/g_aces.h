@@ -1866,6 +1866,11 @@ void G_ClearWakes(void);
 void G_Ai_ProfilePasses(void);
 
 /**
+ * @brief Forgets what the bots have read of the level, and followed in it, as the next one begins.
+ */
+void G_Ai_ClearLevel(void);
+
+/**
  * @return The velocity of the air at the point, which a bomb, a flare or a wreck falls through. Its
  * height above the ground is sought only if the air moves.
  */

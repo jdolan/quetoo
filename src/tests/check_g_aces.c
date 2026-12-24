@@ -2921,8 +2921,6 @@ START_TEST(bot_leader_escorts_a_crew)
 
     // and one that begins to fly home gives the bomber up to it
     leader->landing = 1;
-    G_Ai_UpdateEscort(&clients[1], leader);
-    ck_assert_int_eq(leader->escort, 0);
     G_Ai_UpdateEscort(&clients[3], other);
     ck_assert_int_eq(other->escort, 1);
 
@@ -5661,6 +5659,180 @@ START_TEST(bot_turns_home_when_low)
 END_TEST
 
 /**
+ * @brief A bot on its way home is in no flight and hunts nothing, however often it decides, and no teammate
+ * counts on it: a damaged wingman does not go on holding a place in its flight, or one of the two that may hunt
+ * a balloon.
+ */
+START_TEST(bot_going_home_leads_follows_and_answers_nothing)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const Vec3 start = Vec3_Add(balloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    const int32_t fighter = Test_ArmedAircraft();
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+    GameAiPilot *leader = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, Vec3_Add(start, MakeVec3(100.f, 100.f, 0.f)));
+
+    for (int32_t i = 0; i < 2; i++) {
+      gamePilots[i].flying = gamePilots[i].departed = true;
+      clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    // the balloon is too far to be seen, and no flare lights it
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    // its engine is hit, and it was flying on the other, and hunting
+    gameAircraft[0].engine = .42f;
+    p->leader = &clients[1];
+    p->hunt = 1;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+
+    for (int32_t i = 0; i < 3; i++) {
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+      G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+
+      ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+      ck_assert_ptr_null(p->leader);
+      ck_assert_int_eq(p->hunt, 0);
+      ck_assert_int_eq(p->patrol, 0);
+      ck_assert_int_eq(p->escort, 0);
+      ck_assert_int_eq(p->defend, 0);
+      ck_assert_int_eq(p->strike, 0);
+
+      // and the whole one hunts, flying on no one that goes home
+      ck_assert_ptr_null(leader->leader);
+      ck_assert_int_eq(leader->hunt, 1);
+
+      gameLevel.time += 1000;
+    }
+  }
+END_TEST
+
+/**
+ * @brief No more than two living bots hunt a balloon, and those that defend one already answer for it before
+ * one that is a little nearer.
+ */
+START_TEST(bots_share_out_the_balloons)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // the balloon is too far to be seen, and no flare lights it
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const Vec3 start = Vec3_Add(balloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    const int32_t fighter = Test_ArmedAircraft();
+
+    for (int32_t i = 1; i < 3; i++) {
+      Test_FlightBot(i, &gameTeamList[TEAM_RED], fighter, Vec3_Add(start, MakeVec3(0.f, 500.f * i, 0.f)))->hunt = 1;
+    }
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+    p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->hunt, 0);
+
+    // the two are shot down, and keep no place in the hunt while they wait to fly again
+    for (int32_t i = 1; i < 3; i++) {
+      clients[i].entity->dead = true;
+      G_Ai_PrepareCommand_Aces(&clients[i], &cmd);
+    }
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->hunt, 1);
+
+    for (int32_t i = 1; i < 3; i++) {
+      clients[i].entity->dead = false;
+    }
+
+    // its own balloon, which an enemy has damaged, and which two others farther from it already defend
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    gameBalloons[0].damage[3] = 10.f;
+    Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(balloonEntity.s.origin, MakeVec3(300.f, 0.f, 0.f)));
+
+    for (int32_t i = 0; i < 3; i++) {
+      clients[i].entity->s.origin = Vec3_Add(balloonEntity.s.origin, MakeVec3(i ? -2000.f : -1500.f, 300.f * i, 0.f));
+      gamePilots[i].defend = i ? 1 : 0;
+      gamePilots[i].hunt = 0;
+    }
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->defend, 0);
+
+    // and with them gone, it answers
+    gamePilots[1].defend = gamePilots[2].defend = 0;
+    clients[1].entity->s.origin = clients[2].entity->s.origin = Vec3_Add(balloonEntity.s.origin, MakeVec3(-3900.f, 2000.f, 0.f));
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->defend, 1);
+  }
+END_TEST
+
+static const Entity wideChartBounds = { .string = "-30000 -30000 30000 30000" };
+
+static const Entity *Test_WideChartBounds(const Entity *entity, const char *key) {
+  return strcmp(key, "chart_bounds") ? &noKeys : &wideChartBounds;
+}
+
+/**
+ * @brief A new level forgets the last one's edge: a bot near it turns for the middle, and in a wider level of
+ * the same name it flies on.
+ */
+START_TEST(bot_forgets_the_last_level_edge)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(-7700.f, -1000.f, 1000.f));
+    p->flying = p->departed = true;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+    p->waypoint = MakeVec3(-20000.f, -1000.f, 0.f);
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_gt(p->direction.x, -.99f);
+
+    gi.EntityValue = Test_WideChartBounds;
+    G_Ai_ClearLevel();
+
+    p->direction = MakeVec3(-1.f, 0.f, 0.f);
+    p->waypoint = MakeVec3(-20000.f, -1000.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.x, -.99f);
+  }
+END_TEST
+
+/**
  * @brief A bot low over the ground holds its bank to what its aircraft turns at without sinking, a heavy
  * bomber gently; high above it, it banks as it likes.
  */
@@ -7339,6 +7511,228 @@ START_TEST(flight_leader_flies_its_route)
   }
 END_TEST
 
+/**
+ * @brief Puts a bot in the air, over open country, as one that has flown a while.
+ */
+static GameAiPilot *Test_SceneBot(int32_t n, GameTeam *team, int32_t aircraft, const Vec3 origin) {
+
+  memset(&gamePilots[n], 0, sizeof(gamePilots[n]));
+  memset(&gameAircraft[n], 0, sizeof(gameAircraft[n]));
+  entities[n].dead = false;
+
+  GameAiPilot *p = Test_FlightBot(n, team, aircraft, origin);
+  p->flying = p->departed = true;
+  p->spawned = 1;
+  clients[n].ps.client = n;
+  clients[n].angles = clients[n].ps.pmState.viewAngles = Vec3_Zero();
+  clients[n].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+  gameAircraft[n].elevator = gameAircraft[n].ailerons = gameAircraft[n].rudder = 1.f;
+
+  return p;
+}
+
+/**
+ * @brief Has each of the scene's bots decide, twice over, a second apart.
+ */
+static void Test_SceneDecides(void) {
+
+  PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+  for (int32_t t = 0; t < 2; t++) {
+    gameLevel.time += 1000;
+    for (int32_t i = 1; i < TEST_CLIENTS; i++) {
+      G_Ai_PrepareCommand_Aces(&clients[i], &cmd);
+      ck_assert_ptr_ne(gamePilots[i].target, &entities[0]);
+      ck_assert_ptr_ne(gamePilots[i].leader, &clients[0]);
+    }
+  }
+}
+
+/**
+ * @brief A player who is loading the map is connected, and has no aircraft yet: every kind of bot decides with
+ * one in the game, and none reads an aircraft that is not there. The player has the lowest number, so that every
+ * look over the clients comes to them first.
+ */
+START_TEST(bots_decide_beside_a_player_still_loading)
+  {
+    const int32_t fighter = Test_ArmedAircraft();
+    const int32_t crewed = Test_CrewedAircraft(fighter);
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    const int32_t zeppelin = Pm_AircraftIndex("zeppelin-l30");
+
+    int32_t observer = -1;
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      if (observer < 0 && a->numGuns == 0 && a->crew == 2) {
+        observer = i;
+      }
+    }
+    ck_assert_int_ge(observer, 0);
+
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    clients[0].inUse = true;
+    clients[0].entity = NULL;
+    clients[0].persistent.team = &gameTeamList[TEAM_BLUE];
+
+    // a flight, an observer, and an enemy at them
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+    gameLevel.time = 90000;
+
+    const Vec3 far = MakeVec3(-5000.f, -5000.f, 1200.f);
+    Test_SceneBot(1, &gameTeamList[TEAM_BLUE], fighter, far);
+    GameAiPilot *wingman = Test_SceneBot(2, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(far, MakeVec3(-150.f, 80.f, 0.f)));
+    Test_SceneBot(3, &gameTeamList[TEAM_BLUE], observer, Vec3_Add(far, MakeVec3(300.f, -500.f, 0.f)));
+    Test_SceneBot(4, &gameTeamList[TEAM_RED], fighter, Vec3_Add(far, MakeVec3(900.f, 0.f, 0.f)));
+    Test_SceneDecides();
+    ck_assert_ptr_eq(wingman->leader, &clients[1]);
+
+    // a bomber at a gun, and a fighter on its way home
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_RED]);
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    GameAiPilot *bomber = Test_SceneBot(1, &gameTeamList[TEAM_BLUE], gotha, MakeVec3(1500.f, 0.f, 800.f));
+    clients[1].inventory[AMMO_BOMBS] = 4;
+    GameAiPilot *homeward = Test_SceneBot(3, &gameTeamList[TEAM_BLUE], fighter, far);
+    gameAircraft[3].engine = .42f;
+    Test_SceneDecides();
+    ck_assert_int_eq(bomber->strike, 1);
+    ck_assert_int_ne(homeward->landing, G_AI_LANDING_NONE);
+    gameNumGroundGuns = 0;
+
+    // a fighter strafing one on the ground
+    GameAiPilot *strafer = Test_SceneBot(1, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(-4900.f, 4000.f, 250.f));
+    clients[1].inventory[AMMO_BOMBS] = 0;
+    clients[1].inventory[AMMO_BULLETS] = 100;
+    clients[1].angles = clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[1].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    Test_SceneBot(2, &gameTeamList[TEAM_RED], fighter, MakeVec3(-5800.f, 4000.f, 1.f));
+    clients[2].ps.pmState.flags = PMF_ON_GROUND;
+    clients[2].ps.pmState.velocity = Vec3_Zero();
+    gameAircraft[2].fireTime = gameLevel.time;
+    Test_SceneBot(4, &gameTeamList[TEAM_BLUE], fighter, far);
+    Test_SceneDecides();
+    ck_assert_ptr_eq(strafer->target, &entities[2]);
+
+    // a balloon of theirs under attack, which one defends and one escorts a crew past
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gameBalloons[0].damage[4] = 10.f;
+    G_Ai_ClearLevel();
+    const Vec3 balloon = balloonEntity.s.origin;
+    GameAiPilot *escort = Test_SceneBot(1, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(far, MakeVec3(-200.f, 0.f, 0.f)));
+    Test_SceneBot(2, &gameTeamList[TEAM_BLUE], crewed, far);
+    GameAiPilot *defender = Test_SceneBot(3, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(balloon, MakeVec3(-1500.f, 0.f, 0.f)));
+    Test_SceneBot(4, &gameTeamList[TEAM_RED], fighter, Vec3_Add(balloon, MakeVec3(300.f, 0.f, 0.f)));
+    Test_SceneDecides();
+    ck_assert_int_eq(defender->defend, 1);
+    ck_assert_int_eq(escort->escort, 3);
+
+    // a balloon of the enemy's to hunt, and a combat air patrol
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    G_Ai_ClearLevel();
+    GameAiPilot *hunter = Test_SceneBot(1, &gameTeamList[TEAM_BLUE], fighter, far);
+    GameAiPilot *patroller = Test_SceneBot(2, &gameTeamList[TEAM_RED], fighter, far);
+    Test_SceneBot(3, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(0.f, 3000.f, 1500.f));
+    Test_SceneBot(4, &gameTeamList[TEAM_RED], fighter, MakeVec3(3000.f, -3000.f, 1200.f));
+    static GameEntity capEntity;
+    capEntity.inUse = true;
+    gameNumCaps = 1;
+    gameCaps[0] = (GameCap) { .ent = &capEntity, .origin = MakeVec3(0.f, 0.f, 1500.f), .radius = 1000.f, .height = 1000.f };
+    Test_SceneDecides();
+    ck_assert_int_eq(hunter->hunt, 1);
+    ck_assert_int_eq(patroller->patrol, 1);
+
+    // an airship, and an observer about its work, with fighters by them
+    Test_SceneBot(1, &gameTeamList[TEAM_BLUE], zeppelin, MakeVec3(0.f, 3000.f, 1500.f));
+    Test_SceneBot(2, &gameTeamList[TEAM_BLUE], observer, MakeVec3(3000.f, -3000.f, 1200.f));
+    Test_SceneBot(3, &gameTeamList[TEAM_RED], fighter, MakeVec3(300.f, 3000.f, 1500.f));
+    Test_SceneBot(4, &gameTeamList[TEAM_BLUE], fighter, far);
+    Test_SceneDecides();
+
+    // the leader and a wingman of a scripted flight
+    gi.EntityValue = Entity_Value;
+    gi.Cbuf = Test_Cbuf;
+    Test_FlightLevel();
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    G_Ai_ClearLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    Test_SceneBot(1, &gameTeamList[TEAM_RED], crewed, far);
+    GameAiPilot *crewman = Test_SceneBot(2, &gameTeamList[TEAM_RED], crewed, Vec3_Add(far, MakeVec3(-100.f, 50.f, 0.f)));
+    flight->crews[0] = &clients[1];
+    flight->crews[1] = &clients[2];
+    flight->state = G_FLIGHT_FLYING;
+    Test_SceneDecides();
+    ck_assert_ptr_eq(crewman->leader, &clients[1]);
+  }
+END_TEST
+
+/**
+ * @brief The wingmen of a player who leads keep their stations, and stand off only while the player is banked
+ * steeply: a player has none of the course that a bot says it steers.
+ */
+START_TEST(bot_keeps_station_on_a_player_who_leads)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // the bot is where its station is, behind the player and to the right
+    const int32_t fighter = Test_ArmedAircraft();
+    const float span = Pm_Wingspan(Pm_Aircraft(fighter));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(-2.5f * span, -4.f * span, 1000.f));
+    p->flying = p->departed = true;
+    p->spacing = 1.f;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    Test_CloudBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 1000.f));
+    clients[1].ai = NULL;
+    gamePilots[1] = (GameAiPilot) { 0 };
+    clients[1].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+
+    flight->crews[0] = &clients[1];
+    flight->crews[1] = &clients[0];
+    flight->state = G_FLIGHT_FLYING;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_ptr_eq(p->leader, &clients[1]);
+    const float level = p->direction.y;
+    ck_assert_float_gt(level, -.04f);
+
+    // a gentle turn is not a break
+    clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, 30.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_float_eq_tol(p->direction.y, level, .005f);
+
+    // banked over, the leader is given twice the room, which the bot moves out and back to
+    clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, -70.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_float_lt(p->direction.y, level - .015f);
+  }
+END_TEST
+
 START_TEST(flight_advances_and_spots)
   {
     gi.EntityValue = Entity_Value;
@@ -7975,6 +8369,11 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_gives_up_a_stranded_aircraft);
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
+  tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
+  tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
+  tcase_add_test(tcase, bots_share_out_the_balloons);
+  tcase_add_test(tcase, bot_forgets_the_last_level_edge);
+  tcase_add_test(tcase, bots_decide_beside_a_player_still_loading);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
