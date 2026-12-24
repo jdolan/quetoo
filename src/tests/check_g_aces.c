@@ -5379,7 +5379,7 @@ END_TEST
 /**
  * @brief A bot strafes an enemy's aircraft on the ground that it comes upon, once its pilot has had a
  * minute to get away and it stands, or it has fired: not one that has just spawned, or that rolls, and not
- * where three of its team already do.
+ * where three of its team already do. A player who is still loading the map has no aircraft to strafe.
  */
 START_TEST(bot_strafes_an_aircraft_on_the_ground)
   {
@@ -5399,6 +5399,10 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
     gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
 
     PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    // a player who is loading the map is connected, and has no entity yet
+    clients[4].inUse = true;
+    clients[4].entity = NULL;
 
     // it has just spawned, and is let alone
     gameLevel.time = 30000;
@@ -5458,6 +5462,7 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
     ck_assert(!p->diving);
 
     // and three of its team on that field are enough
+    clients[4].entity = &entities[4];
     clients[1].ps.pmState.flags = PMF_ON_GROUND;
     clients[1].entity->s.origin = MakeVec3(0.f, 0.f, 1.f);
     for (int32_t i = 2; i < 5; i++) {
