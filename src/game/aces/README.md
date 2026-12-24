@@ -946,6 +946,11 @@ All four are in the rotation, which plays cappy as it was built first, and are p
 | `autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
 | `night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
 
+A fifth, `zeppelin-1916`, Zeppelin Raid: Autumn 1916, is a raid by night, at `21:30` under a full moon, played as
+`map cappy zeppelin-1916` and in no rotation: three Zeppelins cross from the east at 1,800 m to bomb the Entente's
+fields (see Airships), the Home Defence climbs to find them in the searchlights, and the match is played to 20
+objective points, 10 for each Zeppelin set alight and 3 for each field bombed.
+
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the
 cold came out of the northeast, and reversed it.
