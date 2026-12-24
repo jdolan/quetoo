@@ -190,12 +190,7 @@ void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, uint32_t *time, c
   }
 
   // the gas burns, and not the cars and the propellers that hang from it, which its bounds take in
-  Box3 gas = a->bounds;
-  for (int32_t i = 0; i < a->numHitBoxes; i++) {
-    if (a->hitZones[i] == PM_ZONE_GAS) {
-      gas = a->hitBoxes[i];
-    }
-  }
+  const Box3 gas = Pm_AirshipGas(a);
 
   const Vec3 center = Box3_Center(gas), size = Box3_Size(gas);
   const float length = size.x / G_AIRSHIP_SECTIONS, girth = .5f * size.y;

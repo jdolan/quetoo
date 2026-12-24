@@ -1273,7 +1273,11 @@ both. The guns share their bullets, `bullets` for each.
 Its **mounts** are its gunners' flexible guns, each a gun of `guns/` at its muzzle, with the arcs it
 may fire through and its gunner's hit boxes:
 `"mounts": [ { "gun": "lewis", "muzzle": [x, y, z], "bearing": [least, most], "elevation": [low, high], "hitBoxes": [ ... ] }, ... ]`.
-The bearings are from the nose, to either side. The server's bullets start at `muzzle`. A mount with no
+The bearings are from the nose, to either side. A mount may also hold up to four `"masks"`, each
+`[least bearing, most bearing, low elevation, high elevation]`, the rectangles of those arcs that its own aircraft hides
+from it, a nacelle, a wing or its tail, which `Pm_MountBears` leaves out. The data's `scripts/aces/acarcs.py` writes
+the arcs and the masks from the aircraft's model, by rays from the muzzle, and checks them (`--check`), so that a
+reconversion that moves a tail is caught. The server's bullets start at `muzzle`. A mount with no
 `weapon` has its gun modelled in the airframe, where it stays. One with a `"weapon"`, an OBJ in the
 model's directory, has it drawn in its gunner's hands, and it turns with him, as its `"post"` does,
 which does not tip with it. Both models are in his axes, forward, left and up, at 64 units to the metre,

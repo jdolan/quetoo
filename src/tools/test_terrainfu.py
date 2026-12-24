@@ -1414,6 +1414,39 @@ class FrontTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(["front", out, "--size", "4000", "--point", "0", "0", "100"]), 1)
 
 
+@unittest.skipUnless(ground, "terrainfu ground needs numpy and scipy")
+class AlpineTest(unittest.TestCase):
+
+  SIZE = (4000, 4000)
+
+  def land(self, season, snowline=None, terrain=None):
+    """A mountainside that rises from 0 in the west to 2,000 m in the east, at 17 degrees or so."""
+    heights = np.tile(np.linspace(0.0, 1.0, 33), (33, 1))
+    preset = ground.season_preset(ground.PRESETS["alpine"], season)
+    rgb, _, _ = ground.ground(heights, terrain, self.SIZE, (0, 1200), 256, preset, 5, snowline=snowline)
+    return rgb
+
+  def test_snow_lies_above_the_line_in_spring_and_not_in_summer(self):
+    white = lambda rgb: (rgb.min(axis=2) > 0.7).mean(axis=0)  # the share of each column that is white
+    spring = white(self.land("spring", 700))
+    self.assertLess(spring[:80].max(), 0.02, "none far below the line")
+    self.assertGreater(spring[-40:].mean(), 0.8, "white far above it")
+    self.assertLess(white(self.land("summer", 700)).max(), 0.02)
+    self.assertLess(white(self.land("autumn", 700))[-40:].mean(), spring[-40:].mean(), "autumn's line is higher")
+
+  def test_the_line_moves_nothing_below_it(self):
+    with_line, without = self.land("spring", 700), self.land("spring")
+    self.assertTrue(np.array_equal(with_line[:, :60], without[:, :60]))
+
+  def test_a_faint_blue_is_a_rivers_shingle(self):
+    terrain = np.zeros((33, 33, 3))
+    terrain[:, 4:8, 2] = 0.3
+    bed, bare = self.land("spring", terrain=terrain), self.land("spring", terrain=np.zeros((33, 33, 3)))
+    pale = np.array(ground.PRESETS["alpine"]["shingle"]) / 255.0
+    at = slice(40, 56)
+    self.assertLess(np.abs(bed[:, at] - pale).mean(), 0.5 * np.abs(bare[:, at] - pale).mean())
+
+
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
 class SeasonTest(unittest.TestCase):
   SIZE = (6400, 6400)

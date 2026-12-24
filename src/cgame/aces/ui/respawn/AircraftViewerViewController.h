@@ -25,8 +25,9 @@
 
 /**
  * @file
- * @brief The aircraft viewer: an aircraft, filling the screen, lit as the world lights one in its open
- * air, which the pilot turns and looks about, in each of its liveries, at any time of day.
+ * @brief The aircraft viewer: an aircraft, filling the screen, lit as one in the open air by a sun and a sky
+ * of the viewer's own, whatever level is loaded or none, which the pilot turns and looks about, in each of its
+ * liveries.
  */
 
 typedef struct AircraftViewerViewController AircraftViewerViewController;
@@ -35,7 +36,7 @@ typedef struct AircraftViewerViewControllerInterface AircraftViewerViewControlle
 /**
  * @brief The AircraftViewerViewController type.
  * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery
- * and the time of day, in the pilot's own view and while the viewer shows. A drag turns the aircraft
+ * and its light: the time of day, where the sun stands, and how strong it and the sky are. A drag turns the aircraft
  * and pitches the camera about it; one with the right button, or with Command held, moves what the camera
  * looks at; and the mouse wheel brings the camera in and out.
  * @extends ViewController
@@ -65,9 +66,10 @@ struct AircraftViewerViewController {
   Select *aircraft, *livery;
 
   /**
-   * @brief The time of day, in hours.
+   * @brief The light, which is the viewer's own and no level's: the time of day, in hours; where the sun stands
+   * about the aircraft, in degrees; and the strengths of its light and of the sky's.
    */
-  Slider *time;
+  Slider *time, *sunYaw, *sunlight, *skylight;
 
   /**
    * @brief The Buttons that take the pilot out of the cockpit, or seat them; that look at the whole aircraft
@@ -93,14 +95,6 @@ struct AircraftViewerViewControllerInterface {
    * @memberof AircraftViewerViewController
    */
   void (*setAircraft)(AircraftViewerViewController *self, const char *aircraft);
-
-  /**
-   * @fn void AircraftViewerViewController::update(AircraftViewerViewController *self)
-   * @brief Follows the time of day, which the console sets as well as the slider. Called each frame
-   * that the viewer shows.
-   * @memberof AircraftViewerViewController
-   */
-  void (*update)(AircraftViewerViewController *self);
 };
 
 /**

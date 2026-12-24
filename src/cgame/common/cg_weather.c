@@ -269,12 +269,6 @@ static struct {
   bool timed;
 
   /**
-   * @brief The time of day that a menu holds the client's own view at, and whether one does.
-   */
-  WeatherSun heldTime;
-  bool held;
-
-  /**
    * @brief True if the level has a `light_sun`, which the time of day turns. A level without one is
    * lit as its map has it, and has no sun drawn in its sky.
    */
@@ -376,6 +370,14 @@ static Vec3 Cg_Transmission(float elevation) {
 }
 
 /**
+ * @return The share of its light that the sun gives at the elevation, in degrees, which fades out as it sets,
+ * rather than lighting the world from beneath.
+ */
+static float Cg_SunLight(float elevation) {
+  return Smoothstepf(-1.f, 2.f, elevation);
+}
+
+/**
  * @brief Mixes the colors of the daylight for the sun's elevation, in degrees.
  */
 static void Cg_Daylight(float elevation, bool layered, Vec3 *sky, Vec3 *glow, Vec3 *ambient, Vec3 *fog) {
@@ -455,40 +457,6 @@ void Cg_ParseSun(void) {
 
   module.time = Weather_ParseSun(string);
   module.timed = *string != '\0';
-}
-
-/**
- * @return The time of day that the view is lit by: the one it is held at, or else the level's.
- */
-static const WeatherSun *Cg_ViewTime(void) {
-  return module.held ? &module.heldTime : &module.time;
-}
-
-/**
- * @see cg_weather.h
- */
-float Cg_TimeOfDay(void) {
-  return Weather_TimeOfDay(Cg_ViewTime(), cgi.client->time);
-}
-
-/**
- * @see cg_weather.h
- */
-void Cg_HoldTimeOfDay(float hours) {
-
-  module.heldTime = module.time;
-  module.heldTime.time = hours;
-  module.heldTime.rate = 0.f;
-  module.heldTime.moon = Weather_MoonAge(&module.time, cgi.client->time);
-
-  module.held = true;
-}
-
-/**
- * @see cg_weather.h
- */
-void Cg_ReleaseTimeOfDay(void) {
-  module.held = false;
 }
 
 /**
@@ -666,9 +634,9 @@ static void Cg_UpdateMoon(void) {
 
   CGameMoon *moon = &module.moon;
 
-  moon->direction = Weather_MoonAt(Cg_ViewTime(), cgi.client->time);
+  moon->direction = Weather_MoonAt(&module.time, cgi.client->time);
   moon->elevation = Weather_SunElevation(moon->direction);
-  moon->age = Weather_MoonAge(Cg_ViewTime(), cgi.client->time);
+  moon->age = Weather_MoonAge(&module.time, cgi.client->time);
   moon->illumination = Weather_MoonIllumination(moon->age);
   moon->shines = moon->elevation > -1.5f;
 
@@ -711,14 +679,12 @@ static void Cg_UpdateSun(void) {
     return;
   }
 
-  sun->direction = Weather_SunAt(Cg_ViewTime(), cgi.client->time);
+  sun->direction = Weather_SunAt(&module.time, cgi.client->time);
   sun->elevation = Weather_SunElevation(sun->direction);
 
   sun->transmission = Cg_Transmission(sun->elevation);
 
-  // the light fades out as the sun sets, rather than lighting the world from beneath
-  const float set = Clampf01((sun->elevation + 1.f) / 3.f);
-  sun->light = set * set * (3.f - 2.f * set);
+  sun->light = Cg_SunLight(sun->elevation);
 
   const float daylight = sun->light;
 
@@ -810,6 +776,42 @@ static Vec3 Cg_LightDirection(Vec3 dir) {
   }
 
   return dir;
+}
+
+/**
+ * @see cg_weather.h
+ */
+CGameDaylight Cg_ClearDaylight(float hours) {
+
+  WeatherSun time = WEATHER_SUN_DEFAULT;
+  time.time = hours;
+  time.rate = 0.f;
+
+  const Vec3 toSun = Weather_SunAt(&time, 0);
+  const float elevation = Weather_SunElevation(toSun);
+
+  CGameDaylight daylight;
+
+  Vec3 fog;
+  Cg_Daylight(elevation, false, &daylight.sky, &daylight.glow, &daylight.ambient, &fog);
+
+  daylight.intensity = Cg_SunLight(elevation);
+  if (daylight.intensity > 0.f) {
+    daylight.direction = Cg_LightDirection(toSun);
+    daylight.color = Cg_Transmission(elevation);
+    return daylight;
+  }
+
+  // a full moon stands across the sky from the sun, and lights the night as it does the world's
+  const float moonlight = Smoothstepf(0.f, -6.f, elevation);
+
+  daylight.direction = Cg_LightDirection(Vec3_Negate(toSun));
+  daylight.color = moonColor;
+  daylight.intensity = CG_MOON_LIGHT * moonlight;
+  daylight.sky = Vec3_Multiply(daylight.sky, Vec3_Mix(Vec3_One(), moonlitSky, moonlight));
+  daylight.ambient = Vec3_Multiply(daylight.ambient, Vec3_Mix(Vec3_One(), moonlitAmbient, moonlight));
+
+  return daylight;
 }
 
 /**

@@ -105,10 +105,11 @@ static struct {
   Texture *voxelOcclusionFallback;
 
   /**
-   * @brief The voxel of the open air, wholly exposed to the sky and occluded by nothing, for a player
-   * model view lit as a model under the world's sky.
+   * @brief The voxel of the open air, wholly exposed to the sky and occluded by nothing, and a clear sky,
+   * the same in every direction, for a player model view lit as a model in the open air.
    */
   Texture *voxelOpenFallback;
+  Texture *skyOpenFallback;
   Texture *skyFallback;
 
   /**
@@ -764,10 +765,8 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   Texture *occlusion = bsp ? bsp->voxels.occlusion->texture : module.voxelOcclusionFallback;
   Texture *sky = bsp ? bsp->sky->texture : module.skyFallback;
 
-  // but its sky, which is the same in every direction from anywhere, it may share, to be lit as a
-  // model in the open air beneath it is
-  if (!bsp && (view->flags & VIEW_FLAG_WORLD_SKY) && renderModels.world) {
-    sky = renderModels.world->bsp->sky->texture;
+  if (!bsp && (view->flags & VIEW_FLAG_OPEN_SKY)) {
+    sky = module.skyOpenFallback;
     occlusion = module.voxelOpenFallback;
   }
 
@@ -1043,6 +1042,7 @@ void R_InitMeshPipeline(void) {
   }, openTexel);
 
   module.skyFallback = $(renderContext.device, createSolidColorTexture, SDL_GPU_TEXTURETYPE_CUBE, 6, 0x00000000);
+  module.skyOpenFallback = $(renderContext.device, createSolidColorTexture, SDL_GPU_TEXTURETYPE_CUBE, 6, 0xffd0a078);
 }
 
 /**
@@ -1061,6 +1061,7 @@ void R_ShutdownMeshPipeline(void) {
   module.voxelOcclusionFallback = release(module.voxelOcclusionFallback);
   module.voxelOpenFallback = release(module.voxelOpenFallback);
   module.skyFallback = release(module.skyFallback);
+  module.skyOpenFallback = release(module.skyOpenFallback);
 
   for (int32_t i = 0; i < module.numStagePipelines; i++) {
     release(module.stagePipelines[i].pipeline);

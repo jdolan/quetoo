@@ -498,12 +498,11 @@ typedef struct {
   uint32_t liftoff, rollTime;
 
   /**
-   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how
-   * keenly it hunts, which is how far afield it favours a target and how far off it fires; how boldly
+   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how boldly
    * it picks a target of its own beside its leader's; and whether it flies a line abreast rather than
    * an echelon.
    */
-  float spacing, aggression, independence;
+  float spacing, independence;
   bool abreast;
 } GameAiPilot;
 
@@ -1846,6 +1845,13 @@ void G_Ai_ClearLevel(void);
  * lies for a while after they respawn. It leaves no giblets.
  */
 void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity);
+
+/**
+ * @return The speed of a wreck's dead engine after `dt` seconds, from `rpm`: it turns over with the air that
+ * passes through its propeller, which is the wreck's speed against the air's, `wind`, and not over the ground, or
+ * winds down. One that drifts along with a gale turns nothing, however fast it goes over the ground.
+ */
+float G_WreckWindmill(const PMoveAircraft *a, float rpm, const Vec3 velocity, const Vec3 wind, float dt);
 
 // g_aces_level.c
 
