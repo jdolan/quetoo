@@ -856,9 +856,10 @@ typedef struct {
   float gasVolume, gasLift;
 
   /**
-   * @brief Whether the wakes of its propellers are laid down. An airship's are not: no one is near.
+   * @brief How many of its propellers lay a wake down: all of them, but for an airship's, which lay none, as no one
+   * is near.
    */
-  bool noWakes;
+  int32_t numWakers;
 
   /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
