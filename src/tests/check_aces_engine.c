@@ -501,6 +501,32 @@ START_TEST(check_Aces_AlbatrosD3) {
 } END_TEST
 
 /**
+ * @brief The Rumpler C.IV climbs as Gray and Lamberton publish it, to 1,000 m in 3 min 45 s, to 2,000 m in 8 min
+ * 24 s and to 3,000 m in 14 min 15 s, to within a tenth at each height, and flies its published mass, wing area
+ * and ceiling.
+ */
+START_TEST(check_Aces_RumplerC4) {
+
+  const PMoveAircraft *c4 = Test_Aircraft("rumpler-c4");
+
+  ck_assert_int_eq(c4->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(c4->mass, 1530.f, .01f);
+  ck_assert_float_eq_tol(c4->wingArea, 33.5f, .01f);
+  ck_assert_float_eq_tol(c4->ceiling, 6400.f, .01f);
+
+  const float heights[] = { 1000.f, 2000.f, 3000.f }, published[] = { 225.f, 504.f, 855.f };
+
+  for (size_t i = 0; i < lengthof(heights); i++) {
+    const float seconds = Test_TimeToHeight(c4, heights[i]);
+
+    Test_Report("rumpler-c4: climbs to %.0f m in %.1f min, published %.1f min\n", heights[i], seconds / 60.f,
+                published[i] / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i]) < .1f * published[i], "%.0f m in %.0f s, published %.0f s",
+                  heights[i], seconds, published[i]);
+  }
+} END_TEST
+
+/**
  * @brief The Albatros D.I is its own aircraft with a model of its own, the first of the Albatros fighters, and
  * climbs as Herris publishes it: to 1,000 m in 4 min, to 2,000 m in 9 min 30 s and to 3,000 m in 15 min, to within
  * a tenth at each height. It flies its published 175 km/h, with its published mass, wing area and ceiling, a little
@@ -1180,6 +1206,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_RumplerC4);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
