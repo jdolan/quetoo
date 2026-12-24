@@ -27,6 +27,7 @@ void G_Ai_ShutdownSkins(void);
 void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *info);
 const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info);
 const GameAiRoster *G_Ai_FindRoster(const char *name);
+const GameAiRoster *G_Ai_FindGroupRoster(const char *group);
 bool G_Ai_RosterInGame(const GameAiRoster *entry);
 
 /**
@@ -68,7 +69,7 @@ float G_Ai_MaxSkill(void);
 bool G_Ai_IsAllowed(const GameAiRoster *entry);
 
 /**
- * @return True if a roster entry MAY join (`G_Ai_IsAllowed`).
+ * @return True if a roster entry MAY be drawn: one of no group that MAY join (`G_Ai_IsAllowed`).
  */
 bool G_Ai_IsAnyAllowed(void);
 uint32_t G_Ai_RosterCount(void);

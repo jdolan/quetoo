@@ -583,6 +583,11 @@ is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in
 rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first, a seat each.
 
+The `ai` key may also name a group of the roster, such as `airmen-britain`: each seat that comes to it takes one of
+the group, at random. So `"ai" "Richthofen airmen-germany"` is Richthofen and men that nobody would know. An entry of
+`ai.lst` is in a group by its `group` key, and joins only when it is asked for, by its name or its group: matches
+never draw it.
+
 An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
 as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
 unless it says a `respawn`, and a crew shot down respawns at its field. The Sortie menu writes these.

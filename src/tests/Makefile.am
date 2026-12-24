@@ -45,6 +45,7 @@ TESTS = \
 	check_entity_brushes \
 	check_filesystem \
 	check_g_aces \
+	check_g_ai \
 	check_g_race \
 	check_http \
 	check_installer \
@@ -253,6 +254,20 @@ check_g_aces_CFLAGS = \
 	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../aces-data/target/aces"' \
 	$(TESTS_CFLAGS)
 check_g_aces_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
+
+check_g_ai_SOURCES = \
+	check_g_ai.c \
+	$(top_srcdir)/src/game/common/g_ai_info.c
+check_g_ai_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/game/default \
+	-I$(top_srcdir)/src/game/common \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	$(TESTS_CFLAGS)
+check_g_ai_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
 
