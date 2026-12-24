@@ -33,10 +33,8 @@ typedef struct AcesCampaignViewControllerInterface AcesCampaignViewControllerInt
 
 /**
  * @brief The AcesCampaignViewController type.
- * @details Quetoo's practice ladders, as aces's campaign. A ladder is a theater, a map, and its tiers
- * are the years of the war that the theater saw, 1915 to 1918, each a row of its scenarios. It
- * opens on the first match that the player has not cleared.
- * @extends PracticeViewController
+ * @details Quetoo's practice ladders, as aces's campaign. A ladder is a nation, and its tiers are the years
+ * of the war, 1915 to 1918, each a row of its missions, which open one after another as they are won.
  */
 struct AcesCampaignViewController {
 

@@ -167,6 +167,15 @@ struct PracticeViewControllerInterface {
    * @memberof PracticeViewController
    */
   String *(*titleForTier)(const PracticeViewController *self, int32_t tier);
+
+  /**
+   * @fn bool PracticeViewController::isLocked(const PracticeViewController *self, int32_t index)
+   * @param self The PracticeViewController.
+   * @param index The entry, by its index in the ladder.
+   * @return True if the player may not play the entry yet: false, unless a subclass says so.
+   * @memberof PracticeViewController
+   */
+  bool (*isLocked)(const PracticeViewController *self, int32_t index);
 };
 
 /**
