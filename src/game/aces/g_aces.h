@@ -1578,6 +1578,12 @@ const GameTeam *G_MissionTeam(void);
 void G_MissionFlightEnded(const GameClient *cl, GameFlightEnd end);
 
 /**
+ * @return Whether the mission leaves what counts toward the named objective to its player, so that the bots of
+ * `team` let it alone.
+ */
+bool G_MissionKeeps(const GameTeam *team, const char *objective);
+
+/**
  * @brief Tells the mission of a progress toward the named objective that `pilot` made, if one did.
  */
 void G_MissionObjectiveEvent(const char *name, const GameClient *pilot);

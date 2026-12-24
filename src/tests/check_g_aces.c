@@ -9052,6 +9052,41 @@ START_TEST(mission_objective_is_only_its_teams) {
 } END_TEST
 
 /**
+ * @brief Where only the player's own progress toward the objective counts, the mission keeps what counts toward it
+ * to them; where the team's does, it keeps nothing.
+ */
+START_TEST(mission_keeps_its_targets_for_the_player) {
+
+  gameLevel.singleLife = true;
+
+  memset(gameObjectives, 0, sizeof(gameObjectives));
+  gameNumObjectives = 1;
+  Str_Copy(gameObjectives[0].name, "Balloon Bust", sizeof(gameObjectives[0].name));
+  gameObjectives[0].count = 1;
+
+  const char *keys = "\"mission_team\" \"Entente\" \"mission_objective\" \"Balloon Bust\"";
+  Test_Mission(keys);
+
+  ck_assert(G_MissionKeeps(&gameTeamList[TEAM_RED], "Balloon Bust"));
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_BLUE], "Balloon Bust"));
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_RED], ""));
+
+  gameNumCaps = 1;
+  Str_Copy(gameCaps[0].objective, "Balloon Bust", sizeof(gameCaps[0].objective));
+  Test_Mission(keys);
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_RED], "Balloon Bust"));
+  gameNumCaps = 0;
+
+  // a level that is no mission keeps nothing
+  Test_Mission("");
+  ck_assert(!G_MissionKeeps(NULL, ""));
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_RED], "Balloon Bust"));
+
+  gameNumObjectives = 0;
+
+} END_TEST
+
+/**
  * @brief A mission still open at the time limit is lost, and one already decided stays as it is.
  */
 START_TEST(mission_is_lost_out_of_time) {
@@ -9321,6 +9356,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, mission_ends_with_the_flight);
   tcase_add_test(tcase, mission_wins_by_its_objective);
   tcase_add_test(tcase, mission_objective_is_only_its_teams);
+  tcase_add_test(tcase, mission_keeps_its_targets_for_the_player);
   tcase_add_test(tcase, mission_keeps_its_flights);
   tcase_add_test(tcase, mission_escorts_a_flight);
   tcase_add_test(tcase, mission_is_lost_out_of_time);

@@ -1509,7 +1509,8 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     const GameBalloon *b = &gameBalloons[i];
-    if (!G_Balloon_IsFlying(b) || (b->team && b->team == cl->persistent.team)) {
+    if (!G_Balloon_IsFlying(b) || (b->team && b->team == cl->persistent.team) ||
+        G_MissionKeeps(cl->persistent.team, b->objective)) {
       continue;
     }
 
@@ -1708,7 +1709,8 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team) ||
+      G_MissionKeeps(cl->persistent.team, a->objective)) {
     return NULL;
   }
 
@@ -2241,7 +2243,8 @@ static const GameBalloon *G_Ai_Hunt(const GameClient *cl, GameAiPilot *p) {
 
     for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
       const GameBalloon *b = &gameBalloons[i];
-      if (!G_Balloon_IsFlying(b) || !b->team || b->team == cl->persistent.team) {
+      if (!G_Balloon_IsFlying(b) || !b->team || b->team == cl->persistent.team ||
+          G_MissionKeeps(cl->persistent.team, b->objective)) {
         continue;
       }
 

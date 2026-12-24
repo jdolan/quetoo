@@ -165,6 +165,15 @@ static const GameObjectiveControl *G_MissionObjective(void) {
 /**
  * @see g_aces.h
  */
+bool G_MissionKeeps(const GameTeam *team, const char *objective) {
+
+  // where only the player's own progress counts, a wingman who got there first would leave them none to make
+  return *module.objective && !module.shared && team == module.team && !Str_Compare(objective, module.objective);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_MissionObjectiveEvent(const char *name, const GameClient *pilot) {
 
   if (module.team && pilot && !pilot->ai && !Str_Compare(name, module.objective)) {
