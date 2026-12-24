@@ -17,6 +17,8 @@ EXTRA_DIST = \
 	test_sceneryfu.py \
 	standinfu.py \
 	test_standinfu.py \
+	terracefu.py \
+	test_terracefu.py \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \

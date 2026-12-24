@@ -61,6 +61,7 @@ what they cannot find there.
   `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
+- `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
@@ -849,6 +850,32 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 - `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 
 It needs numpy and Pillow.
+
+## terracefu
+
+Builds a painted city up in terraces: houses joined wall to wall down both sides of its streets, with yards behind, each
+terrace one solid brush with a pitched roof. It runs after sceneryfu, whose buildings in the city it takes out, and
+before standinfu, which stands the rest:
+
+```sh
+terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
+  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --detail \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
+terracefu --paint textures/aces/terraces.jpg
+```
+
+- The streets are the terrain map's roads inside the city mask. Each straight stretch gets terraces 8 to 10 deep on both
+  sides, as near as they fit, none on a road, water, woods, another terrace or a building that stays.
+- A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces
+  keep clear of it. `--landmark NAME X Y YAW` stands a building of the manifest where it is asked for.
+- `--detail` makes the terraces detail brushes, which never split the BSP and cut no holes in the ground beneath them.
+- `--paint` draws their texture, 4096 square over 56 units: fronts of three storeys and of two, backs, a tiled and a
+  slated roof and gable ends, with its `_norm` map and both again as `-winter`. Its material is the game data's, with
+  `roughness 1` for the normal map.
+- Neither `terrainfu chart`, which draws the buildings from their models, nor `terrainfu mask`, which keeps grass out of
+  roads and woods, knows of terraces yet: a terraced city is blank on the chart, and grass grows on its roofs.
+
+It needs numpy, Pillow and scikit-image.
 
 ## grassfu
 
