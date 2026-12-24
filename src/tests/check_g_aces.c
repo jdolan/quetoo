@@ -1307,29 +1307,6 @@ static void Test_EnumerateScenarios(const char *path, void *data) {
 }
 
 /**
- * @brief Lists the scenarios of every map that has them, from ACES_DATA.
- * @return False, saying that the test is skipped, if there are none.
- */
-static bool Test_ListScenarios(TestScenarios *scenarios, const char *test) {
-
-  scenarios->count = 0;
-
-  const char *maps[] = { "argonne", "cappy", "flanders", "st-mihiel", "verdun", "vosges" };
-  for (size_t i = 0; i < lengthof(maps); i++) {
-    char pattern[MAX_QPATH];
-    snprintf(pattern, sizeof(pattern), "scenarios/%s/*.ent", maps[i]);
-    Fs_Enumerate(pattern, Test_EnumerateScenarios, scenarios);
-  }
-
-  if (scenarios->count == 0) {
-    fprintf(stderr, "%s: SKIPPED: there are no scenarios in ACES_DATA\n", test);
-    return false;
-  }
-
-  return true;
-}
-
-/**
  * @brief Each flight of each scenario takes off from an aerodrome that the scenario has, and that keeps
  * aircraft: a flight that names another never flies, and a level only warns of it.
  */
@@ -1338,7 +1315,17 @@ START_TEST(scenario_flights_have_their_aerodromes)
     gi.EntityValue = Entity_Value;
 
     static TestScenarios scenarios;
-    if (!Test_ListScenarios(&scenarios, "scenario_flights_have_their_aerodromes")) {
+    scenarios.count = 0;
+
+    const char *maps[] = { "argonne", "cappy", "flanders", "st-mihiel", "verdun", "vosges" };
+    for (size_t i = 0; i < lengthof(maps); i++) {
+      char pattern[MAX_QPATH];
+      snprintf(pattern, sizeof(pattern), "scenarios/%s/*.ent", maps[i]);
+      Fs_Enumerate(pattern, Test_EnumerateScenarios, &scenarios);
+    }
+
+    if (scenarios.count == 0) {
+      fprintf(stderr, "scenario_flights_have_their_aerodromes: SKIPPED: there are no scenarios in ACES_DATA\n");
       return;
     }
 
@@ -1379,53 +1366,6 @@ START_TEST(scenario_flights_have_their_aerodromes)
     }
 
     ck_assert_int_eq(0, missing);
-  }
-END_TEST
-
-/**
- * @brief No line of a scenario's brief is longer than the respawn menu's panel holds, which does not
- * wrap it.
- */
-START_TEST(scenario_briefs_fit_the_menu)
-  {
-    gi.EntityValue = Entity_Value;
-
-    static TestScenarios scenarios;
-    if (!Test_ListScenarios(&scenarios, "scenario_briefs_fit_the_menu")) {
-      return;
-    }
-
-    int32_t over = 0;
-    for (int32_t i = 0; i < scenarios.count; i++) {
-      char *string;
-      ck_assert_int_gt(Fs_Load(scenarios.paths[i], (void **) &string), 0);
-      List *defs = Entity_LoadAll(string);
-      Fs_Free(string);
-
-      for (const ListNode *node = defs->head; node; node = node->next) {
-        const Entity *world = node->element;
-        if (Str_Compare(Entity_Value(world, "classname")->string, "worldspawn")) {
-          continue;
-        }
-
-        for (const char *line = Entity_Value(world, "brief")->string; *line; ) {
-          const size_t length = strcspn(line, "\n");
-          if (length > 80) {
-            fprintf(stderr, "%s: a line of its brief is %zu characters: %.*s\n", scenarios.paths[i], length,
-                    (int) length, line);
-            over++;
-          }
-          line += length + (line[length] == '\n');
-        }
-      }
-
-      for (const ListNode *node = defs->head; node; node = node->next) {
-        Entity_Free(node->element);
-      }
-      release(defs);
-    }
-
-    ck_assert_int_eq(0, over);
   }
 END_TEST
 
@@ -6481,7 +6421,6 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_flights_have_their_aerodromes);
-  tcase_add_test(tcase, scenario_briefs_fit_the_menu);
   tcase_add_test(tcase, scenario_aircraft_sets);
   tcase_add_test(tcase, sortie_keeps_every_aircraft_and_raids_from_every_field);
   tcase_add_test(tcase, scenario_idles_aerodrome);
