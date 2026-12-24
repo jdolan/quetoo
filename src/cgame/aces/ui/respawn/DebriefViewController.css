@@ -16,7 +16,7 @@
 
 /* The headline is as wide as the two tables, its numbers at their right edge */
 
-#head {
+#debrief #head {
   alignment: top-center;
   autoresizing-mask: contain;
   axis: horizontal;
@@ -26,7 +26,7 @@
   spacing: 24;
 }
 
-#headline {
+#debrief #headline {
   autoresizing-mask: contain;
   axis: vertical;
   spacing: 2;
@@ -45,14 +45,14 @@
   font-size: 17;
 }
 
-#stats {
+#debrief #stats {
   autoresizing-mask: contain;
   axis: horizontal;
   padding-top: 6;
   spacing: 8;
 }
 
-#stats > .stat {
+#debrief #stats > .stat {
   autoresizing-mask: contain;
   axis: vertical;
   background-color: #efe6cf;
@@ -63,7 +63,7 @@
   spacing: 0;
 }
 
-#stats > .stat > Label {
+#debrief #stats > .stat > Label {
   alignment: center;
 }
 
@@ -219,7 +219,7 @@
 
 /* What may be played next */
 
-#choices {
+#debrief #choices {
   alignment: bottom-center;
   autoresizing-mask: contain;
   axis: horizontal;
@@ -227,11 +227,11 @@
   spacing: 12;
 }
 
-#choices > Button {
+#debrief #choices > Button {
   min-width: 200;
 }
 
-#choices > .candidate {
+#debrief #choices > .candidate {
   autoresizing-mask: none;
   background-color: #efe6cf;
   border-color: #7a6649;
@@ -240,16 +240,16 @@
   width: 406;
 }
 
-#choices > .candidate:hover {
+#debrief #choices > .candidate:hover {
   background-color: #d8c8a2;
 }
 
-#choices > .candidate.chosen {
+#debrief #choices > .candidate.chosen {
   background-color: #a8261d;
   border-color: #5e140f;
 }
 
-#choices .candidate > .row {
+#debrief #choices .candidate > .row {
   alignment: middle-left;
   autoresizing-mask: contain;
   axis: horizontal;
@@ -257,13 +257,13 @@
   spacing: 12;
 }
 
-#choices .candidate .mapshot {
+#debrief #choices .candidate .mapshot {
   autoresizing-mask: none;
   height: 78;
   width: 138;
 }
 
-#choices .candidate .lines {
+#debrief #choices .candidate .lines {
   autoresizing-mask: contain;
   axis: vertical;
   padding-top: 8;

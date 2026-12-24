@@ -3499,6 +3499,67 @@ START_TEST(finished_flight_keeps_its_pilot)
 END_TEST
 
 /**
+ * @brief The tail of the `ClientWillDisconnect` chain.
+ */
+static void Test_WillDisconnect(GameClient *cl) {
+}
+
+/**
+ * @brief Only an aircraft off the ground is in the air: not one on it, nor a dead pilot's, nor a player who is
+ * still loading the level, who has no entity, whatever the last level left in their state. A gun of no team's has
+ * every one for an enemy.
+ */
+START_TEST(airborne_needs_an_aircraft)
+  {
+    gameLevel.teams = true;
+
+    GameTeam *red = &gameTeamList[TEAM_RED], *blue = &gameTeamList[TEAM_BLUE];
+    GameClient *cl = Test_Flier(0, red, Vec3_Zero(), Vec3_Zero());
+    ck_assert(G_IsAirborne(cl));
+    ck_assert(G_IsAirborneEnemy(blue, cl));
+    ck_assert(G_IsAirborneEnemy(NULL, cl));
+    ck_assert(!G_IsAirborneEnemy(red, cl));
+
+    cl->ps.pmState.flags |= PMF_ON_GROUND;
+    ck_assert(G_IsFlying(cl));
+    ck_assert(!G_IsAirborne(cl));
+    ck_assert(!G_IsAirborneEnemy(blue, cl));
+    cl->ps.pmState.flags &= ~PMF_ON_GROUND;
+
+    cl->entity->dead = true;
+    ck_assert(!G_IsAirborne(cl));
+    cl->entity->dead = false;
+
+    cl->entity = NULL;
+    ck_assert(!G_IsAirborne(cl));
+    ck_assert(!G_IsAirborneEnemy(blue, cl));
+  }
+END_TEST
+
+/**
+ * @brief A pilot who leaves takes the credit for what they damaged with them, whatever it was, so that whoever has
+ * their number next is credited with none of it.
+ */
+START_TEST(leaver_takes_their_credit)
+  {
+    gamePrevious.ClientWillDisconnect = Test_WillDisconnect;
+
+    GameClient *cl = Test_Flier(1, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+
+    gameAircraft[0].damage[1] = gameAerodromes[2].damage[1] = gameBalloons[3].damage[1] = gameGroundGuns[4].damage[1] = 50.f;
+    gameAerodromes[2].damage[0] = 20.f;
+
+    G_ClientWillDisconnect_Aces(cl);
+
+    ck_assert_float_eq(gameAircraft[0].damage[1], 0.f);
+    ck_assert_float_eq(gameAerodromes[2].damage[1], 0.f);
+    ck_assert_float_eq(gameBalloons[3].damage[1], 0.f);
+    ck_assert_float_eq(gameGroundGuns[4].damage[1], 0.f);
+    ck_assert_float_eq(gameAerodromes[2].damage[0], 20.f);
+  }
+END_TEST
+
+/**
  * @brief The tail of the `ClientWillThink` chain.
  */
 static void Test_WillThink(GameClient *cl, const PMoveCmd *cmd) {
@@ -7928,6 +7989,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, single_life_is_flown_once);
+  tcase_add_test(tcase, airborne_needs_an_aircraft);
+  tcase_add_test(tcase, leaver_takes_their_credit);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
   tcase_add_test(tcase, airship_flight_scores_its_bombs_once);
   tcase_add_test(tcase, airship_shot_down_is_not_replaced);

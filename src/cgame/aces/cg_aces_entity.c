@@ -1120,14 +1120,17 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
     Cg_TellMisfire(a, running ? excess : 0.f);
   }
 
-  // the wakes its propellers are leaving, which the server has not yet told of
-  Cg_AddWakeHeads(ent->current.client, a, running, e.origin, forward, right, up);
+  // the wakes its propellers are leaving, which the server has not yet told of. A wreck leaves none, and its client
+  // is its corpse's slot, which is another pilot's number
+  if (!(ent->current.effects & EF_CORPSE)) {
+    Cg_AddWakeHeads(ent->current.client, a, running, e.origin, forward, right, up);
+  }
 
   // its trails and its dust twist in its propellers' slipstream, which spins as they turn
   const Vec3 moved = Cg_EntityVelocity(ent);
 
   CGamePropwash propwash;
-  Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, running ? rpm : 0.f, Vec3_Length(moved));
+  Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, running ? rpm : 0.f, Vec3_Distance(moved, Cg_WindAt(e.origin)));
 
   // each engine smokes and burns from its own part, and the first sounds for them all
   bool sounded = false;

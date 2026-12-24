@@ -505,13 +505,15 @@ static void fly(Button *button) {
 
   char *rewritten = Cg_ScenarioRewrite(this->entities, cgi.EntityValue, &scenario);
 
+  bool written = false;
+
   File *file = cgi.OpenFileWrite(va("scenarios/%s/%s.ent", map, CGAME_SCENARIO_PLAYED));
   if (file) {
-    if (cgi.WriteFile(file, rewritten, strlen(rewritten), 1) == -1) {
-      Cg_Warn("Failed to write the sortie of %s\n", map);
-    }
-
+    written = cgi.WriteFile(file, rewritten, strlen(rewritten), 1) != -1;
     cgi.CloseFile(file);
+  }
+
+  if (written) {
 
     // the player starts where their flight does, in its aircraft, and keeps the livery that they wore of it
     char livery[MAX_QPATH];

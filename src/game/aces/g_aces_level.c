@@ -387,8 +387,8 @@ void G_FrameDidEnd_Aces(void) {
   G_ForEachClient(cl, {
     G_RunGunners(cl);
 
-    // a pilot's time aloft, which the scoreboard shows: flying, and off the ground
-    if (!cl->persistent.spectator && cl->ps.pmState.type == PM_NORMAL && !(cl->ps.pmState.flags & PMF_ON_GROUND)) {
+    // a pilot's time aloft, which the scoreboard shows
+    if (G_IsAirborne(cl)) {
       cl->persistent.flightTime += QUETOO_TICK_MILLIS;
     }
   });
@@ -679,6 +679,10 @@ void G_LevelWillSpawn_Aces(void) {
   G_ClearSearchlights();
 
   memset(&gameScenario, 0, sizeof(gameScenario));
+
+  // an aircraft's times are the last level's, and its wakes where it left them: a pilot's last shot would tell this
+  // level's bots that they had fired since they spawned
+  memset(gameAircraft, 0, sizeof(gameAircraft));
 
   // the bots' state names the last level's guns, sites and teammates: they begin this one anew
   memset(gamePilots, 0, sizeof(gamePilots));

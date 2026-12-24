@@ -146,6 +146,11 @@ static struct {
   float windGround;
 
   /**
+   * @brief The airspeed of the aircraft that is viewed, in metres per second, this frame.
+   */
+  float airspeed;
+
+  /**
    * @brief The gusts' sounds, and how loud they are this frame, from 0 to 1, which follows how hard
    * the wind gusts over its mean.
    */
@@ -228,6 +233,9 @@ void Cg_UpdateWind(void) {
   const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
   module.windGround = ground.startSolid ? eye.z : ground.end.z;
 
+  const PMoveState *flight = &cgi.client->frame.ps.pmState;
+  module.airspeed = Vec3_Distance(flight->velocity, Cg_AircraftWind(flight->origin));
+
   // what leans the grass and the trees, in the view's units
   const PMoveWind *wind = Pm_GetWind();
   const PMoveWindGusts gusts = Pm_WindGusts();
@@ -291,6 +299,13 @@ Vec3 Cg_AircraftWind(const Vec3 origin) {
                                           CONTENTS_MASK_SOLID);
 
   return Pm_WindOverGround(origin, &ground);
+}
+
+/**
+ * @see cg_aces.h
+ */
+float Cg_Airspeed(void) {
+  return module.airspeed;
 }
 
 /**
@@ -402,10 +417,9 @@ void Cg_AddWindSound(void) {
 
   const PMoveWind *wind = Pm_GetWind();
 
-  // the air that passes the aircraft, as its own wind is, and the wind that the listener hears, at the eye
+  // the air that passes the aircraft, and the wind that the listener hears, at the eye
   const Vec3 eye = cgi.view->origin;
-  const PMoveState *flight = &cgi.client->frame.ps.pmState;
-  const float airspeed = Vec3_Distance(flight->velocity, Cg_AircraftWind(flight->origin));
+  const float airspeed = Cg_Airspeed();
 
   const CGameSlipstream slipstream = Cg_UpdateSlipstream(airspeed);
 
@@ -459,7 +473,11 @@ void Cg_AddWindSound(void) {
  */
 void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin) {
 
+  // its wind is traced for, so one too far off to be heard is left before that
   const float distance = Vec3_Distance(origin, cgi.view->origin);
+  if (distance > CG_SLIPSTREAM_RANGE) {
+    return;
+  }
 
   CGameEntitySlipstream *s = &entitySlipstreams[ent->current.number];
   const uint32_t now = cgi.client->unclampedTime;
@@ -473,10 +491,6 @@ void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *a, const
     s->airspeed += (airspeed - s->airspeed) * Minf(1.f, cgi.client->worldMsec / 1000.f / CG_SLIPSTREAM_SMOOTH);
   }
   s->heard = now;
-
-  if (distance > CG_SLIPSTREAM_RANGE) {
-    return;
-  }
 
   const float fade = 1.f - distance / CG_SLIPSTREAM_RANGE;
   const CGameSlipstream slipstream = Cg_Slipstream(s->airspeed, a->vne, true);

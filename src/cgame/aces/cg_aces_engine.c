@@ -392,7 +392,7 @@ void Cg_AddOilShower(void) {
   }
 
   const float aspect = tanf(Radians(cgi.view->fov.x)) / tanf(Radians(cgi.view->fov.y));
-  const uint32_t wipe = Cg_OilWipe(Vec3_Length(ps->pmState.velocity));
+  const uint32_t wipe = Cg_OilWipe(Cg_Airspeed());
 
   // a few land at once, every few frames
   const int32_t count = RandomRangei(1, 4);

@@ -646,8 +646,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
  */
 void G_RunGunners(GameClient *cl) {
 
-  if (!cl->inUse || !cl->entity || !cl->entity->inUse || cl->entity->dead || cl->ps.pmState.type != PM_NORMAL ||
-      (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+  if (!G_IsAirborne(cl)) {
     return;
   }
 
