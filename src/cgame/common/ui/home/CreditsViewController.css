@@ -1,13 +1,27 @@
-/* The credits fill the tab's width, which the widest tab sets */
+/* The credits are as wide and as high as the leaderboard beside them, and scroll: a game's own may be many */
 
-#Credits,
-#Credits > .container,
-#Credits > .container > Box {
+#Credits {
+  autoresizing-mask: contain;
+}
+
+#Credits > ScrollView {
+  autoresizing-mask: none;
+  height: 790;
+  width: 1420;
+}
+
+#Credits .container {
+  autoresizing-mask: contain | width;
+  padding: 10 24 0 0; /* room for the first Box's label, and clear of the scroll bar */
+  spacing: 20;
+}
+
+#Credits .container > Box {
   autoresizing-mask: contain | width;
 }
 
-#Credits > .container {
-  spacing: 20;
+#Credits .container > Box > .contentView {
+  spacing: 4;
 }
 
 #Credits .credit {
@@ -32,6 +46,20 @@
 
 #Credits .credit .role {
   min-width: 600;
+}
+
+/* A game's own credits: what of theirs it uses, and the terms that it does so under */
+
+#Credits .credit.work .name {
+  min-width: 380;
+}
+
+#Credits .credit.work .role {
+  min-width: 750;
+}
+
+#Credits .work .terms Text {
+  font-size: 13;
 }
 
 #Credits .columns {
