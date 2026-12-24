@@ -1820,7 +1820,9 @@ START_TEST(engine_starves_under_negative_g)
     s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
     s->starved = 0.f;
 
-    PMoveControls controls = { .throttle = 1.f };
+    // the radiator open, as an engine that stands still at full throttle, a big one's, would otherwise heat past its
+    // working temperature, and fall short of its full power for that, not for starving
+    PMoveControls controls = { .throttle = 1.f, .radiator = 1.f };
     controls.mixture = Pm_IdealMixture(a, 0.f);
 
     // a light push, held, does nothing
