@@ -60,7 +60,7 @@ START_TEST(check_Aces_AirshipData) {
   const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
 
   ck_assert(a->airship);
-  ck_assert(a->noWakes);
+  ck_assert_int_eq(0, a->numWakers);
   ck_assert_int_eq(a->numPropellers, 6);
 
   // 55,200 m3 of hydrogen lifts 64,000 kg at sea level

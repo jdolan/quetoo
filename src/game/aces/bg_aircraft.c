@@ -1091,7 +1091,6 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
 
   bool wakes = true;
   Pm_ReadBool(reader, root, NULL, "wakes", &wakes, false);
-  a->noWakes = !wakes;
 
   const bool wing = !a->airship;
   Pm_ReadFloat(reader, root, NULL, "wingArea", &a->wingArea, wing);
@@ -1138,6 +1137,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadFloat(reader, root, NULL, "incidence", &a->incidence, false);
 
   Pm_ReadPropellers(reader, root, a);
+  a->numWakers = wakes ? a->numPropellers : 0;
   Pm_ReadGuns(reader, files, root, a);
 
   const Array *mounts = Pm_ReadMounts(reader, files, root, a);
