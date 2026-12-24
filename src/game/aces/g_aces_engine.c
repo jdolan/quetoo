@@ -397,7 +397,8 @@ void G_RunWakes(void) {
 
       const Vec3 hub = Pm_PropellerHub(a, p, cl->ps.pmState.origin, forward, right, up);
 
-      const float speed = Vec3_Length(cl->ps.pmState.velocity);
+      // the propeller works in the air, so the wake is made by the speed through it, not over the ground
+      const float speed = G_Airspeed(cl);
 
       PMoveWake current = {
         .start = hub, .end = hub, .t0 = now, .t1 = now,
