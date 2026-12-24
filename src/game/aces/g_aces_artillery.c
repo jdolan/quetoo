@@ -413,6 +413,11 @@ void G_GroundGun_Damage(GameGroundGun *a, GameDamage *dmg) {
     return;
   }
 
+  // the machine guns that fire across the lines keep the enemy's heads down, and do its guns no harm
+  if (dmg->attacker && G_GroundGun(dmg->attacker) && (dmg->flags & DMG_BULLET)) {
+    return;
+  }
+
   if (dmg->flags & DMG_BULLET) {
     G_GroundGun_Strafe(a, dmg->attacker);
   }

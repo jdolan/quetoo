@@ -108,6 +108,20 @@
 #define G_NEST_CONE 3.f
 #define G_NEST_LOSE 30.f
 #define G_NEST_TICK 50
+
+/**
+ * @brief A machine gun's crew near the front, with no aircraft to fire at, fire across the lines at the enemy's
+ * trenches from time to time, as every gun along the front did, which tells a pilot where they are: how near the
+ * enemy's ground must be, in metres; how long, in milliseconds, between their bursts, at the least and the most;
+ * how far to either side of the nearest of the enemy's ground they lay, in degrees; how far off, in metres, the
+ * ground is that they lay on; and how fast, in degrees a second, they swing their fire along it at the most.
+ */
+#define G_NEST_FRONT 1500.f
+#define G_NEST_SWEEP_MIN 6000.f
+#define G_NEST_SWEEP_MAX 40000.f
+#define G_NEST_SWEEP_ARC 25.f
+#define G_NEST_SWEEP_RANGE 800.f
+#define G_NEST_SWEEP_RATE 4.f
 #define G_NEST_AIM_MAX .2f
 
 /**
@@ -650,17 +664,131 @@ static void G_Nest_Rest(GameGroundGun *a) {
 }
 
 /**
+ * @return The way to the nearest of the enemy's ground, level, or zero if none is near enough, or the level does
+ * not say whose ground is whose.
+ */
+static Vec3 G_Nest_Front(const GameGroundGun *a) {
+
+  for (float range = 50.f; range <= G_NEST_FRONT; range += 50.f) {
+
+    Vec3 front = Vec3_Zero();
+
+    for (int32_t i = 0; i < 36; i++) {
+      const float yaw = Radians(i * 10.f);
+      const Vec3 dir = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+
+      const int32_t ground = G_GroundTeam(Vec3_Fmaf(a->ent->s.origin, range, dir));
+      if (ground > 0 && ground != a->team->id + 1) {
+        front = Vec3_Add(front, dir);
+      }
+    }
+
+    if (Vec3_Length(front) > .1f) {
+      return Vec3_Normalize(front);
+    }
+  }
+
+  return Vec3_Zero();
+}
+
+/**
+ * @brief Has the crew of a machine gun near the front begin a burst across the lines, if it is time for one, at
+ * the ground toward the enemy's trenches.
+ * @return True if they do.
+ */
+static bool G_Nest_BeginSweep(GameGroundGun *a, const Vec3 muzzle) {
+
+  if (!gameLevel.teams || !a->team || gameLevel.time < a->sweepTime) {
+    return false;
+  }
+
+  // the first is at any time, so that the guns of a front do not all open fire together
+  if (!a->sweepTime) {
+    a->front = G_Nest_Front(a);
+    a->sweepTime = gameLevel.time + (uint32_t) RandomRangef(1.f, G_NEST_SWEEP_MAX);
+    return false;
+  }
+
+  a->sweepTime = gameLevel.time + (uint32_t) RandomRangef(G_NEST_SWEEP_MIN, G_NEST_SWEEP_MAX);
+
+  if (Vec3_Equal(a->front, Vec3_Zero())) {
+    return false;
+  }
+
+  const Vec3 way = G_TurnedDir(a->front, RandomRangef(-1.f, 1.f) * Radians(G_NEST_SWEEP_ARC), 0.f);
+  const Vec3 over = Vec3_Fmaf(Vec3_Fmaf(muzzle, G_NEST_SWEEP_RANGE, way), 1000.f, Vec3_Up());
+
+  const CollisionTrace ground = gi.Trace(over, Vec3_Fmaf(over, -2000.f, Vec3_Up()), Box3_Zero(), a->ent, CONTENTS_MASK_SOLID);
+  if (ground.fraction == 1.f || ground.startSolid) {
+    return false;
+  }
+
+  a->sweep = Vec3_Normalize(Vec3_Subtract(Vec3_Fmaf(ground.end, 1.f, Vec3_Up()), muzzle));
+  a->sweepRate = RandomRangef(-1.f, 1.f) * Radians(G_NEST_SWEEP_RATE);
+  a->sweeping = true;
+
+  a->burst.rounds = RandomRangei(G_NEST_BURST_MIN, G_NEST_BURST_MAX + 1);
+  a->nextFire = gameLevel.time;
+
+  G_Debug("%s fires a burst of %d across the lines\n", etos(a->ent), a->burst.rounds);
+
+  return true;
+}
+
+/**
+ * @brief Runs a burst across the lines: the crew swing their gun onto the ground they fire at, and along it as
+ * they fire, and hold their fire as one of their own team's aircraft comes into the line of it.
+ */
+static void G_Nest_Sweep(GameGroundGun *a, const Vec3 muzzle) {
+
+  a->sweep = G_TurnedDir(a->sweep, a->sweepRate * G_NEST_TICK / 1000.f, 0.f);
+
+  G_Nest_Aim(a, a->sweep);
+
+  const Vec3 dir = G_Nest_Barrel(a);
+  const float off = Degrees(acosf(Clampf(Vec3_Dot(dir, a->sweep), -1.f, 1.f)));
+
+  // the burst's first round waits for the gun to come round
+  if (off > G_NEST_CONE) {
+    a->nextFire = gameLevel.time;
+  } else if (gameLevel.time >= a->nextFire) {
+
+    if (!G_FriendInLine(a->team, NULL, muzzle, dir, G_NEST_SWEEP_RANGE)) {
+      G_Nest_Fire(a, muzzle, dir);
+    }
+
+    a->nextFire += (uint32_t) (60000.f / a->rate);
+    a->burst.rounds--;
+    a->rounds--;
+
+    if (a->burst.rounds <= 0 || a->rounds <= 0) {
+      a->sweeping = false;
+      G_Nest_Rest(a);
+      return;
+    }
+  }
+
+  const uint32_t tick = gameLevel.time + G_NEST_TICK;
+  a->ent->nextThink = a->nextFire > gameLevel.time && a->nextFire < tick ? a->nextFire : tick;
+}
+
+/**
  * @brief A machine gun's tick: its crew finds the aircraft to engage, swings their gun onto it, and takes a
  * moment to open fire on one they have just seen; then fires a burst at it, leading it, at their rate,
  * their error in the burst walked off it by their tracer, round by round; and rests, or loads a fresh belt.
  * A burst ends as the aircraft gets away, out of their sight or past their range, or as one of their own
- * team's comes into the line of fire.
+ * team's comes into the line of fire. With none to engage, a crew near the front fire across the lines.
  */
 static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
 
   GameEntity *ent = a->ent;
 
   const Vec3 muzzle = G_Antiaircraft_Muzzle(a);
+
+  if (a->sweeping) {
+    G_Nest_Sweep(a, muzzle);
+    return;
+  }
 
   if (a->burst.rounds > 0) {
     const GameClient *target = a->aircraft ? a->aircraft->client : NULL;
@@ -742,7 +870,7 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
   const GameClient *target = G_Antiaircraft_Choose(a, muzzle, PM_GUNNER_RANGE_MIN);
   if (!target) {
     a->aircraft = NULL;
-    ent->nextThink = gameLevel.time + G_ANTIAIRCRAFT_SCAN;
+    ent->nextThink = gameLevel.time + (G_Nest_BeginSweep(a, muzzle) ? G_NEST_TICK : G_ANTIAIRCRAFT_SCAN);
     return;
   }
 
@@ -834,7 +962,7 @@ void G_func_flak(GameEntity *ent, const GameTeam *team) {
 }
 
 /*QUAKED func_machine_gun_nest (.4 .45 .35) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
- Aces: a machine gun nest, a machine gun on an anti-aircraft mounting behind its sandbags, which fires at the enemy's aircraft in the air within its range, until it is destroyed: the defence of an aerodrome, a balloon's winch or a trench line against an aircraft that comes down low. It stands for the Vickers, the Maxim MG 08 and the Hotchkiss: it fires an aircraft gun's bullet, and its tracer, 500 rounds a minute, from a belt of 250, which its crew changes in 8 s. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a moment to open fire on one it has just seen; and fires bursts of 10 to 25 rounds at it, a second or two apart, leading it, as an aircraft's gunner of middling skill does, walking each burst onto it by its tracer, round by round. It follows an aircraft that it has begun a burst at a little past its range, and holds its fire on its own team's aircraft in the line of fire, and its bullets damage its own team's no more than g_friendlyFire allows. It sees by day as far as it reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and swings it toward what it engages, by hand: 40 degrees a second at most, slow to start and to stop, so that an aircraft crossing close by outruns it, and its crew lose it, and lay on it afresh. Its rounds leave along its barrel, and its crew hold their fire until the barrel is on the lead. This one belongs to no team, and fires at every aircraft; func_machine_gun_nest_team1 is the Entente's, and fires at the Central Powers', and func_machine_gun_nest_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers.
+ Aces: a machine gun nest, a machine gun on an anti-aircraft mounting behind its sandbags, which fires at the enemy's aircraft in the air within its range, until it is destroyed: the defence of an aerodrome, a balloon's winch or a trench line against an aircraft that comes down low. It stands for the Vickers, the Maxim MG 08 and the Hotchkiss: it fires an aircraft gun's bullet, and its tracer, 500 rounds a minute, from a belt of 250, which its crew changes in 8 s. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a moment to open fire on one it has just seen; and fires bursts of 10 to 25 rounds at it, a second or two apart, leading it, as an aircraft's gunner of middling skill does, walking each burst onto it by its tracer, round by round. It follows an aircraft that it has begun a burst at a little past its range, and holds its fire on its own team's aircraft in the line of fire, and its bullets damage its own team's no more than g_friendlyFire allows. Within 1,500 m of the enemy's ground, as the chart's teams.dat has it, and with no aircraft to fire at, its crew fire a burst across the lines at ground level every so often, 6 to 40 seconds apart, which shows where it is, and strikes an aircraft that flies through it. It sees by day as far as it reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and swings it toward what it engages, by hand: 40 degrees a second at most, slow to start and to stop, so that an aircraft crossing close by outruns it, and its crew lose it, and lay on it afresh. Its rounds leave along its barrel, and its crew hold their fire until the barrel is on the lead. This one belongs to no team, and fires at every aircraft; func_machine_gun_nest_team1 is the Entente's, and fires at the Central Powers', and func_machine_gun_nest_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers.
 
  -------- Keys --------
  model : The model it is drawn with (default models/mapobjects/artillery/machine-gun/base.obj, its own, whose mount turns and whose barrel tilts). Its box is the same whatever draws it.

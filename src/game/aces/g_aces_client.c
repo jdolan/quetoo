@@ -443,9 +443,9 @@ void G_ClientRequestTeam_Aces(GameClient *cl) {
 #define G_SORTIE_TIME 120000
 
 /**
- * @return Whose ground the point is on, as teams.dat gives it, or -1 if the level does not say.
+ * @see g_aces.h
  */
-static int32_t G_GroundTeam(const Vec3 origin) {
+int32_t G_GroundTeam(const Vec3 origin) {
 
   static char level[MAX_QPATH];
   static uint8_t ground[G_GROUND_SIZE * G_GROUND_SIZE];

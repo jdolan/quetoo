@@ -786,6 +786,12 @@ They follow an aircraft they have begun a burst at up to 15% past their range. T
 one of their own team's aircraft is in the line of fire, and their bullets damage their own team's as
 `g_friendlyFire` allows. They see by day and by night as the anti-aircraft guns' crews do.
 
+A nest near the front fires across it, too, as every machine gun along the front did: with no aircraft to fire
+at, and the enemy's ground within 1,500 m of it by `charts/<map>/teams.dat`, its crew lay on the ground 800 m off
+toward the enemy's trenches, within 25 degrees of the nearest, and fire a burst along it, 6 to 40 seconds after
+the last. Its tracer and its flash tell a pilot from afar where it is, and its bullets strike an aircraft that flies
+through them, but do the enemy's guns no harm.
+
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
 `targetname`, `START_OFF` and `model`. Its own model is a machine gun on a post, in a ring of sandbags, whose barrel
 turns and tilts as its crew swings it.
