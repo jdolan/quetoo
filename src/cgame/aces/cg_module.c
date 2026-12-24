@@ -80,7 +80,7 @@ static bool installed;
  * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
  * shows before it once a flight is over, and whether it is to; the aircraft viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
  * it has been seen since it was opened, after which Escape may hide it; and whether the match is over, and
- * the debrief is its; and the pilot's own choice of aircraft, while a mission's is chosen for them, or empty.
+ * the debrief is its.
  */
 static struct {
   MainViewController *mainMenu;
@@ -91,8 +91,13 @@ static struct {
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
   bool intermission;
-  char ownAircraft[MAX_INFO_STRING_VALUE];
 } module;
+
+/**
+ * @brief The pilot's own choice of aircraft, while a mission's is chosen for them, or empty. It is archived, so
+ * that a game that dies in mid-mission, with the mission's choice saved, still has theirs to give back.
+ */
+static Cvar *cg_ownAircraft;
 
 /**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
@@ -791,9 +796,9 @@ static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
  */
 static void Cg_RestoreAircraft(void) {
 
-  if (*module.ownAircraft) {
-    cgi.SetCvarString("aircraft", module.ownAircraft);
-    *module.ownAircraft = '\0';
+  if (*cg_ownAircraft->string) {
+    cgi.SetCvarString("aircraft", cg_ownAircraft->string);
+    cgi.SetCvarString(cg_ownAircraft->name, "");
   }
 }
 
@@ -827,8 +832,8 @@ static void Cg_ParseMission(void) {
   worn[strcspn(worn, "/")] = '\0';
 
   // once for a level, so that what they choose instead of it stands
-  if (*aircraft && !*module.ownAircraft && (*livery || Str_CaseCompare(worn, aircraft))) {
-    Str_Copy(module.ownAircraft, own, sizeof(module.ownAircraft));
+  if (*aircraft && !*cg_ownAircraft->string && (*livery || Str_CaseCompare(worn, aircraft))) {
+    cgi.SetCvarString(cg_ownAircraft->name, own);
     cgi.SetCvarString("aircraft", va("%s/%s", aircraft, *livery ? livery : "default"));
   }
 }
@@ -1170,6 +1175,9 @@ void Cg_Module_Init(void) {
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
   cg_aircraft = cgi.AddCvar("aircraft", CG_DEFAULT_AIRCRAFT, CVAR_USER_INFO | CVAR_ARCHIVE, "The aircraft to fly, and its livery, as <aircraft>/<livery>, which you choose on the spawn menu. A new livery is worn at once; a new aircraft waits for your next flight, or with cheats enabled, is swapped in at once. Your skin is your pilot.");
+  cg_ownAircraft = cgi.AddCvar("cg_ownAircraft", "", CVAR_ARCHIVE, "The aircraft that you had chosen before a mission chose its own for you, while you fly it; else empty.");
+  Cg_RestoreAircraft();
+
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
