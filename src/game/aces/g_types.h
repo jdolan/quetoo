@@ -366,7 +366,7 @@ static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft
  * howitzers, `func_artillery`, its anti-aircraft guns, `func_flak`, and its machine guns,
  * `func_machine_gun_nest`, together.
  */
-#define MAX_ARTILLERY 48
+#define MAX_ARTILLERY 72
 
 /**
  * @brief The artillery pieces, MAX_ARTILLERY wide, each an info string: its `name`, or none; its `title`,
@@ -405,7 +405,8 @@ static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft
 
 /**
  * @brief The level's mission, an info string, or empty where the level is none: the player's `team`, and its
- * `id`; the `aircraft` that they fly it in and the `field` they fly it from; and `won`, 1 once it is.
+ * `id`; the `aircraft` that they fly it in and the `field` they fly it from; `won`, 1 once it is won, or 0 once it
+ * is lost; and `reason`, why it was lost, where it says.
  */
 #define CS_MISSION (CS_FLIGHTS + 1)
 

@@ -8652,6 +8652,7 @@ START_TEST(mission_is_lost_out_of_time) {
 
   G_AnnounceTimeLimit();
   ck_assert_str_eq(Test_MissionValue("won"), "0");
+  ck_assert_str_eq(Test_MissionValue("reason"), "out of time");
 
   cl->persistent.frags = 1;
   ck_assert(!G_CheckMission());
@@ -8663,6 +8664,7 @@ START_TEST(mission_is_lost_out_of_time) {
 
   G_AnnounceTimeLimit();
   ck_assert_str_eq(Test_MissionValue("won"), "1");
+  ck_assert_str_eq(Test_MissionValue("reason"), "");
 
 } END_TEST
 
