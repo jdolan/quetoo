@@ -144,7 +144,7 @@ def terrace_building(lines):
   low = min(c[2] for c in corners)
   base = [c for c in corners if c[2] < low + 1e-2]
   if len(base) != 4:
-    return block_building(lines)  # a landmark of terracefu's walls, round or many-sided
+    return ("landmark",) + block_building(lines)[1:]  # one of blockfu's, round or many-sided
   x, y = (sum(c[k] for c in base) / len(base) for k in (0, 1))
   first = base[0]
   # of the three other corners, the farthest lies across it, and the longer of the rest down its length
@@ -443,13 +443,14 @@ def roads(cv, rgb, terrain, grain):
   return mix(rgb, ROAD_FILL, inner * 0.8)
 
 
-def blocks_of(cv, built):
-  """A mask of buildings' footprints, a little larger than life so that a village reads, drawn at twice the chart's size."""
+def blocks_of(cv, built, larger=2.2):
+  """A mask of buildings' footprints, `larger` than life, drawn at twice the chart's size: a house a little larger
+  than it is, so that a village reads."""
   from PIL import Image, ImageDraw
   w = h = cv.pixels
   blocks = Image.new("L", (w * 2, h * 2), 0)
   draw = ImageDraw.Draw(blocks)
-  s = 2.2 / cv.mpp * 2
+  s = larger / cv.mpp * 2
   for _, x, y, _, yaw, (length, width) in built:
     px, py = cv.px(x, y)
     a = math.radians(yaw)
@@ -464,11 +465,18 @@ def blocks_of(cv, built):
 
 def buildings(cv, rgb, built, grain):
   """The buildings, in black, and a faint red over the villages, which are the dense clusters among them. A farm
-  along a road is not shaded."""
+  along a road is not shaded. A town's blocks, which stand too thick for either, are drawn true to size in a thinner
+  ink, so that its streets and its river show."""
   from scipy import ndimage
-  blocks = blocks_of(cv, built)
+  town = [b for b in built if b[0] == "block"]
+  if town:
+    rgb = ink(rgb, INK, blocks_of(cv, town, 1.0) * 0.45, grain)
+    built = [b for b in built if b[0] != "block"]
+  # what else a town of blocks holds are its landmarks, which are true to size too
+  larger = 1.0 if town else 2.2
+  blocks = blocks_of(cv, built, larger)
   clustered = [built[i] for cluster in villages([(b[1], b[2]) for b in built]) for i in cluster]
-  inside = blocks_of(cv, clustered)
+  inside = blocks_of(cv, clustered, larger)
   tint = ndimage.gaussian_filter(ndimage.maximum_filter(inside, size=int(12 * 4 / cv.mpp)), 3 * 4 / cv.mpp)
   rgb = mix(rgb, BUILT, np.clip(tint * 1.6, 0, 1) * 0.3)
   return ink(rgb, INK, blocks * 1.05, grain)

@@ -100,6 +100,7 @@ class BlockTest(unittest.TestCase):
     mark = {"name": "drum", "at": [0, 0], "parts": [{"sides": 16, "radius": [20, 20], "z": [0, 30]}]}
     brushes, _ = blockfu.landmark(mark, __import__("sceneryfu").Ground(ground_map()), __import__("random").Random(1))
     name, x, y, z, yaw, (length, depth) = terrace_building(brushes[0])
+    self.assertEqual(name, "landmark")
     self.assertAlmostEqual(x, 0, places=1)
     self.assertAlmostEqual(length, 40, delta=2)
 
@@ -117,6 +118,13 @@ class BlockTest(unittest.TestCase):
     self.assertAlmostEqual(max(xs), 119, delta=2)
     self.assertLess(max(ys) - min(ys), 20)
     self.assertAlmostEqual(max(zs), 10 + blockfu.DECK[0], places=3)
+
+  def test_the_chart_draws_a_towns_blocks_true_to_size(self):
+    from terrainfu.chart import blocks_of
+    canvas = type("Canvas", (), {"pixels": 100, "mpp": 1.0, "px": lambda self, x, y: (x + 50, 50 - y)})()
+    built = [("block", 0, 0, 0, 0, (20, 10))]
+    self.assertAlmostEqual(float(blocks_of(canvas, built, 1.0).sum()), 200, delta=20)
+    self.assertAlmostEqual(float(blocks_of(canvas, built).sum()), 200 * 2.2 ** 2, delta=60)
 
   def test_cutting_corners_only_shrinks(self):
     ring = [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
