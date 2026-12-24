@@ -69,6 +69,11 @@ typedef struct GameAiAttack {
   float dive;
 
   /**
+   * @brief In a dive, how far off its nose, in degrees, the target may lie as the bot begins the dive.
+   */
+  float cone;
+
+  /**
    * @brief In a dive, the height above the target's ground that the bot runs in at. Level, how far above
    * the target it climbs back to, and below which it can not make a pass.
    */
@@ -666,7 +671,7 @@ static const GameAiDoctrine doctrine = {
   .approachRange = 1500.f,
   .approachCone = 40.f,
   .balloonAttack = { .height = 100.f, .away = 600.f, .awayMost = 1500.f, .close = 150.f, .throttle = .5f, .slope = .4f, .sink = .25f },
-  .gunAttack = { .dive = 12.f, .height = 150.f, .away = 800.f, .close = 120.f, .floor = 20.f, .throttle = .25f },
+  .gunAttack = { .dive = 12.f, .cone = 30.f, .height = 150.f, .away = 800.f, .close = 120.f, .floor = 20.f, .throttle = .25f },
   .damagedMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
@@ -2088,7 +2093,8 @@ static void G_Ai_StrikeAim(const GameClient *cl, GameAiPilot *p) {
  * its team's fighters that strike, only those nearest their pieces, as many as the doctrine allows, each
  * flight counting in full, do, so that the guns do not empty the sky. A bomber with its bombs aboard goes
  * for the nearest piece wherever it is, as the chart shows it: bombing is its work. A bot holds the piece
- * it strikes while it stands, though it passes out of sight. A wingman strikes with its leader, not alone.
+ * it strikes while it may strike it, though it passes out of sight, or another comes nearer. A wingman
+ * strikes with its leader, not alone.
  * @param p The bot's pilot, whose `strike` is set to the piece it strikes, or cleared.
  * @return The piece's entity, or NULL.
  */
@@ -2111,7 +2117,16 @@ static const GameEntity *G_Ai_Strike(const GameClient *cl, GameAiPilot *p) {
       }
 
       const float distance = Vec3_Distance(origin, Box3_Center(a->ent->absBounds));
-      if (distance >= nearest || (!bomber && previous != i + 1 && !G_Ai_SeesPiece(cl, a))) {
+
+      // the piece that it strikes it holds: going for the nearest, it would swap between the guns of a
+      // battery as it flew past them, and turn back from each pull-out before it had flown out
+      if (previous == i + 1) {
+        nearest = distance;
+        best = a;
+        break;
+      }
+
+      if (distance >= nearest || (!bomber && !G_Ai_SeesPiece(cl, a))) {
         continue;
       }
 
@@ -2796,6 +2811,9 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const float dive = Radians(attack->dive);
     const float runIn = attack->height / tanf(dive);
 
+    // how steeply it may come to dive, as the height of the aim's direction: from any steeper, it pulls out
+    const float steepest = -sinf(dive + Radians(15.f));
+
     // a machine gun nest of the enemy's near the target, it comes in across the line between them, from its
     // own side of it, and pulls out away from the nest, rather than diving over it
     const GameGroundGun *nest = p->diving ? NULL : G_Ai_Nest(cl, mark->point, doctrine.nestClear);
@@ -2821,11 +2839,23 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     }
 
     // short of its dive, it runs in at its run's height, or holds the height it has below the line of its
-    // dive, until the target lies at its angle of dive below it; and once it dives, it holds its dive
-    if (!p->diving && (range >= runIn || origin.z - mark->ground < range * tanf(dive))) {
-      const float altitude = range < runIn ? Minf(origin.z, run) : approach;
-      p->direction = G_Ai_Climb(cl, p, across, altitude, climbSpeed, rate);
-      return;
+    // dive, until the target lies at its angle of dive below it, and near its nose: a dive begun with its
+    // guns far off the target would be pulled out of with nothing fired. Once it dives, it holds its dive
+    if (!p->diving) {
+
+      // so high above the target that it could not dive at it, it flies out, to come in again lower
+      if (range < runIn && aim.z < steepest) {
+        p->away = true;
+        p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);
+        return;
+      }
+
+      if (range >= runIn || origin.z - mark->ground < range * tanf(dive) ||
+          Vec3_Dot(forward, aim) < cosf(Radians(attack->cone))) {
+        const float altitude = range < runIn ? Minf(origin.z, run) : approach;
+        p->direction = G_Ai_Climb(cl, p, across, altitude, climbSpeed, rate);
+        return;
+      }
     }
 
     p->diving = true;
@@ -2840,7 +2870,7 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const float floor = Maxf(1.5f * attack->floor, -velocity.z * doctrine.strafePullOut);
     const float airspeed = Vec3_Length(Vec3_Subtract(velocity, wind));
     if (height < floor || distance < attack->close || Vec3_Dot(forward, aim) < .5f ||
-        aim.z < -sinf(dive + Radians(15.f)) || airspeed > doctrine.strafeSpeed * a->vne) {
+        aim.z < steepest || airspeed > doctrine.strafeSpeed * a->vne) {
       p->away = true;
       p->diving = p->aiming = false;
       p->direction = G_Ai_Climb(cl, p, track, run, climbSpeed, rate);

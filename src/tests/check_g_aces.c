@@ -4854,8 +4854,20 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     ck_assert(!p->diving);
     ck_assert_float_lt(p->throttle, .5f);
 
-    // with the gun at its angle of dive below it, it dives on it, its guns on it, shallow
+    // the gun at its angle of dive below it, but far off its nose, it turns for it rather than dive
     clients[0].entity->s.origin = MakeVec3(600.f, 0.f, 150.f);
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(0.f, 40.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert(!p->away);
+    ck_assert_float_lt(p->direction.x, -.9f);
+
+    // with the gun at its angle of dive below it, and near its nose, it dives on it, its guns on it, shallow
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
@@ -4887,6 +4899,66 @@ START_TEST(bot_strafes_a_field_gun_in_passes)
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
     ck_assert(!p->away);
+
+    // too high above the gun to dive at it, it flies out, to come in lower
+    clients[0].entity->s.origin = MakeVec3(-300.f, 0.f, 250.f);
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert(p->away);
+    ck_assert(!p->diving);
+    ck_assert_float_gt(p->direction.x, .9f);
+  }
+END_TEST
+
+/**
+ * @brief A bot holds the gun that it strikes while it may strike it, though another comes nearer, as the other gun
+ * of its battery does as it flies past; and with that gun destroyed, it strikes the other.
+ */
+START_TEST(bot_holds_the_gun_that_it_strikes)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, &gameTeamList[TEAM_RED]);
+
+    static GameEntity other;
+    other = pieceEntity;
+    other.s.origin = MakeVec3(0.f, 200.f, 0.f);
+    other.absBounds = MakeBox3(other.s.origin, other.s.origin);
+    gameGroundGuns[1] = gameGroundGuns[0];
+    gameGroundGuns[1].ent = &other;
+    gameNumGroundGuns = 2;
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 50.f, 150.f));
+    p->flying = p->departed = true;
+    clients[0].inventory[AMMO_BULLETS] = 100;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 1);
+
+    clients[0].entity->s.origin = MakeVec3(1500.f, 150.f, 150.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 1);
+    ck_assert_ptr_eq(p->target, &pieceEntity);
+
+    gameGroundGuns[0].destroyed = true;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 2);
+    ck_assert_ptr_eq(p->target, &other);
   }
 END_TEST
 
@@ -6500,6 +6572,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
   tcase_add_test(tcase, bots_of_a_field_take_off_alike);
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
+  tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, landing_scores_where_it_ends);
