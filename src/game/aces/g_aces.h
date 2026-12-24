@@ -442,6 +442,12 @@ typedef struct {
   uint32_t restSince;
 
   /**
+   * @brief Since when the bot has sat on the ground unable to fly, with no fuel or a dead engine, and no enemy
+   * near: 0 if it has not.
+   */
+  uint32_t strandedSince;
+
+  /**
    * @brief The heading of the bot's take-off from a field, its runway: the way it was set down, turned
    * into the wind, which it rolls along, and then the way that its nose pointed as it lifted off, which it
    * rolls along should it bounce back onto its wheels; zero once it has climbed out, or if it took off in
