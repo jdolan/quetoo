@@ -332,6 +332,7 @@ static const char testAirshipFile[] =
   "  \"yawRate\": 1.8,\n"
   "  \"gLimit\": 2,\n"
   "  \"crashSpeed\": 5,\n"
+  "  \"robustness\": 1,\n"
   "  \"wakes\": false,\n"
   "  \"propellers\": [\n"
   "    { \"model\": \"propeller\", \"hub\": [62, 0, -14.5], \"spin\": 1, \"radius\": 2.75 },\n"

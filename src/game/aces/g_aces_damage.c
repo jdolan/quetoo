@@ -41,8 +41,9 @@
 #define G_FIRE_CHANCE .08f
 
 /**
- * @brief How much of the airframe a point of a bullet's damage breaks, so that it takes some sixty
- * hits on the wings and the fuselage to break it up: fabric and wood took a great many holes.
+ * @brief How much of the airframe a point of a bullet's damage breaks of a Sopwith Camel's, so that it takes some
+ * sixty hits on the wings and the fuselage to break it up: fabric and wood took a great many holes. Each aircraft's
+ * own `robustness` is how many times as many its airframe takes.
  */
 #define G_AIRFRAME_DAMAGE .0015f
 
@@ -991,6 +992,9 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
 
   bool pilot = false;
 
+  const PMoveAircraft *aircraft = Pm_Aircraft(s->index);
+  const float engines = (float) Maxi(1, aircraft->numPropellers);
+
   for (int32_t i = 0; i < count; i++) {
     switch (zones[i]) {
       case PM_ZONE_PILOT:
@@ -1017,10 +1021,11 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         s->damageReport[G_DAMAGE_AIRFRAME] += damage;
         break;
       case PM_ZONE_ENGINE:
-        // an airship's six engines are one engine's health between them, and its engines do not catch fire
-        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE / (Pm_Aircraft(s->index)->airship ? Maxi(1, Pm_Aircraft(s->index)->numPropellers) : 1));
+        // an aircraft's engines are one engine's health between them, each the share of a round that strikes it, and
+        // a fire in one of several is a share of the chance; an airship's engines do not catch fire
+        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE / engines);
         s->damageReport[G_DAMAGE_ENGINE] += damage;
-        if (!god && !s->fire && !Pm_Aircraft(s->index)->airship && Randomf() < G_FIRE_CHANCE) {
+        if (!god && !s->fire && !Pm_Aircraft(s->index)->airship && Randomf() < G_FIRE_CHANCE / engines) {
           s->fire = true;
           s->arsonist = dmg->attacker;
         }
@@ -1035,7 +1040,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
         break;
       case PM_ZONE_AIRFRAME:
-        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
+        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE / Pm_Aircraft(s->index)->robustness);
         s->damageReport[G_DAMAGE_AIRFRAME] += damage;
         if (!s->broken) {
           const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
@@ -1061,5 +1066,10 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
   // and no bullet through one of them brings it down
   if (!pilot || Pm_Aircraft(s->index)->airship) {
     dmg->damage = 0;
+  } else {
+    // with a second pilot at the controls, the round's damage is shared out among them: each takes the controls
+    // from the one before, so it takes as many more rounds to kill the last
+    const int32_t pilots = Maxi(1, aircraft->pilots);
+    dmg->damage = (dmg->damage + pilots - 1) / pilots;
   }
 }

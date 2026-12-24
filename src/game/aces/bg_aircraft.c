@@ -766,6 +766,9 @@ static void Pm_ReadHitBoxes(PMoveReader *reader, const Dictionary *object, const
 
     if (Pm_ReadBox(reader, box, boxPlace, &a->hitBoxes[a->numHitBoxes])) {
       a->hitZones[a->numHitBoxes] = (PMoveZone) zone;
+      if (zone == PM_ZONE_PILOT) {
+        a->pilots++;
+      }
       a->numHitBoxes++;
     }
   }
@@ -1069,7 +1072,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
     "title", "model", "nations", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
-    "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
+    "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "robustness", "wheels",
     "skid", "track", "incidence", "gasVolume", "gasLift", "wakes", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
 
@@ -1132,6 +1135,8 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadFloat(reader, root, NULL, "yawRate", &a->yawRate, true);
   Pm_ReadFloat(reader, root, NULL, "gLimit", &a->gLimit, true);
   Pm_ReadFloat(reader, root, NULL, "crashSpeed", &a->crashSpeed, true);
+  Pm_ReadFloat(reader, root, NULL, "robustness", &a->robustness, true);
+  Pm_ReadCheck(reader, a->robustness > 0.f, "robustness must be positive");
   Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, wing);
   Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, wing);
   Pm_ReadFloat(reader, root, NULL, "track", &a->track, wing);
