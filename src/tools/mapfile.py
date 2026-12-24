@@ -177,13 +177,22 @@ class Entity:
 
 
 KEY = re.compile(r'^"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"$')
+OPEN = re.compile(r'^"(?:[^"\\]|\\.)*"\s+"(?:[^"\\]|\\.)*$')  # a key and a value whose quote is yet to close
 
 
 def parse_map(text: str) -> list:
-  """Parses a .map into entities. Comments are dropped; each brush keeps its lines verbatim."""
-  entities, entity, brush, depth = [], None, None, 0
+  """Parses a .map, or a scenario's .ent, into entities. Comments are dropped; each brush keeps its lines verbatim; a
+  value may run over lines, as the engine reads it."""
+  entities, entity, brush, depth, unclosed = [], None, None, 0, None
   for number, raw in enumerate(text.splitlines(), 1):
     line = raw.strip()
+    if unclosed is not None:
+      unclosed += "\n" + raw.rstrip()
+      match = KEY.match(unclosed)
+      if match:
+        entity.keys[match.group(1)] = match.group(2)
+        unclosed = None
+      continue
     if brush is not None:
       if line == "{":
         depth += 1
@@ -206,11 +215,12 @@ def parse_map(text: str) -> list:
     elif line == "}":
       entities.append(entity)
       entity, depth = None, 0
-    else:
-      match = KEY.match(line)
-      if not match:
-        raise MapError(f"line {number}: expected a key and value, found {line!r}")
+    elif match := KEY.match(line):
       entity.keys[match.group(1)] = match.group(2)
+    elif OPEN.match(line):
+      unclosed = line
+    else:
+      raise MapError(f"line {number}: expected a key and value, found {line!r}")
   if entity is not None or brush is not None:
     raise MapError("the map ends inside an entity")
   return entities
@@ -234,6 +244,11 @@ def read_map(path: str = None) -> list:
     return parse_map(sys.stdin.read())
   with open(path) as f:
     return parse_map(f.read())
+
+
+def aerodromes(path: str) -> list:
+  """The aerodromes of the scenario at `path`: its `func_aerodrome` entities, of either team or none."""
+  return [e for e in read_map(path) if e.classname.startswith("func_aerodrome")]
 
 
 def write_atomic(path: str, text: str) -> None:
