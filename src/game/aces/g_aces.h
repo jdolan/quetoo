@@ -831,7 +831,7 @@ typedef struct {
 /**
  * @brief The most scripted flights, and waypoints, that a level holds.
  */
-#define G_MAX_FLIGHTS 8
+#define G_MAX_FLIGHTS 16
 #define G_MAX_WAYPOINTS 64
 
 /**

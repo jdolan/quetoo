@@ -399,7 +399,7 @@ GameAiRosterFliesHook G_Ai_RosterFlies = G_Ai_RosterFlies_Common;
 /**
  * @return True if a connected AI player has the roster entry.
  */
-static bool G_Ai_RosterInGame(const GameAiRoster *entry) {
+bool G_Ai_RosterInGame(const GameAiRoster *entry) {
 
   G_ForEachClient(cl, {
     if (cl->ai && cl->ai->roster == entry) {

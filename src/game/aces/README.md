@@ -577,7 +577,7 @@ A flight takes off `delay` seconds after the level begins, which is 120 unless i
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
 is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in the same aircraft, as a player does, and
 rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
-the level's roster would add them; the `ai` key names any it should crew first.
+the level's roster would add them; the `ai` key names any it should crew first, a seat each.
 
 An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
 as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once

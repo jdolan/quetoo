@@ -345,13 +345,40 @@ static void Test_SetConfigString(const int32_t index, const char *string) {
  */
 static int32_t flightCrewsAdded;
 
+/**
+ * @brief The roster that a flight may name, and the entries that its crews were given.
+ */
+static const GameAiRoster flightRoster[] = { { .name = "Wenzl" }, { .name = "Udet" } };
+static const GameAiRoster *flightCrewRoster[4];
+
 GameClient *G_Ai_Add(GameClient *cl, const GameAiRoster *roster, const char *userInfo) {
+  if (flightCrewsAdded < (int32_t) lengthof(flightCrewRoster)) {
+    flightCrewRoster[flightCrewsAdded] = roster;
+  }
   flightCrewsAdded++;
   return cl;
 }
 
 const GameAiRoster *G_Ai_FindRoster(const char *name) {
+
+  for (size_t i = 0; i < lengthof(flightRoster); i++) {
+    if (!strcmp(flightRoster[i].name, name)) {
+      return &flightRoster[i];
+    }
+  }
+
   return NULL;
+}
+
+bool G_Ai_RosterInGame(const GameAiRoster *entry) {
+
+  for (int32_t i = 0; i < flightCrewsAdded && i < (int32_t) lengthof(flightCrewRoster); i++) {
+    if (flightCrewRoster[i] == entry) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 static const GameTeam *flightCrewTeam;
@@ -7455,6 +7482,31 @@ START_TEST(flight_holds_on_its_field_before_its_roll)
   }
 END_TEST
 
+/**
+ * @brief A flight's crews are the pilots that it names, each in one seat.
+ */
+START_TEST(flight_names_a_pilot_to_each_seat)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    Str_Copy(flight->ai, "Wenzl Udet", sizeof(flight->ai));
+    flight->state = G_FLIGHT_HOLDING;
+    flight->holdUntil = 0;
+
+    G_RunFlights();
+    ck_assert_int_eq(flightCrewsAdded, 2);
+    ck_assert_ptr_eq(flightCrewRoster[0], &flightRoster[0]);
+    ck_assert_ptr_eq(flightCrewRoster[1], &flightRoster[1]);
+  }
+END_TEST
+
 START_TEST(flight_draws_its_crews_from_its_team)
   {
     gi.EntityValue = Entity_Value;
@@ -8922,6 +8974,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_holds_its_fire_for_a_friendly_airship);
   tcase_add_test(tcase, bot_climbs_wide_far_below_an_airship);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
+  tcase_add_test(tcase, flight_names_a_pilot_to_each_seat);
   tcase_add_test(tcase, flight_draws_its_crews_from_its_team);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
   tcase_add_test(tcase, flight_keeps_a_human_in_a_held_seat);
