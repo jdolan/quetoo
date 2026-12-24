@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 37 flyable aircraft, 20 Entente and 17 Central Powers:
+There are currently 38 flyable aircraft, 21 Entente and 17 Central Powers:
 
 ### Entente
 
@@ -32,6 +32,7 @@ There are currently 37 flyable aircraft, 20 Entente and 17 Central Powers:
 | R.A.F. B.E.12 | 1916 | The B.E.2c with the 150 hp RAF 4a air-cooled V-12 and a single seat, built to fight, in service with Nos. 19 and 21 Squadrons in France from August 1916 and withdrawn in March 1917. Its synchronised Vickers sat on the port side, and it carried up to 336 lb of bombs. It was stable, and no more manoeuvrable than the B.E.2c: Lieutenant Watkins of No. 37 Squadron shot down the Zeppelin L 48 in one in June 1917. |
 | Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
 | SPAD S.VII | 1916 | A French single-seat fighter, sturdy and good in a dive. Georges Guynemer and Francesco Baracca flew it, but its single machine gun was outgunned by German fighters carrying two. |
+| Sopwith Pup | 1916 | A light British single-seater with one Vickers and an 80 hp rotary, much liked for how it handled, which held its height in a turn against faster German fighters. It reached the front with No. 8 Squadron RNAS in October 1916. |
 | Sopwith Triplane | 1916 | The first military triplane to see operational service, flown by the Royal Naval Air Service. Its climb and agility impressed German pilots, and the all-Canadian Black Flight of No. 10 Naval Squadron was among its best-known users. |
 | Caproni Ca.3 | 1917 | An Italian three-engined heavy bomber, the most-produced of the Caproni Ca. series with roughly 250 to 300 built. It was used by the Italian Army and Navy, and by the French and American forces. |
 | SPAD S.XIII | 1917 | A French fighter with two machine guns and a strong airframe, one of the most-produced fighters of the war. It equipped most French fighter squadrons, and René Fonck scored 75 victories in it. |
