@@ -2129,6 +2129,7 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
       // those nearer to it answer first, a bot that already does as if it were nearer still, and their
       // flights count in full: the bot answers if the cap is not met before it
       const float key = mine * (previous == i + 1 ? .5f : 1.f);
+      const int32_t answering = i + 1; // G_ForEachClient counts by an i of its own
       int32_t before = 0;
 
       G_ForEachClient(other, {
@@ -2146,7 +2147,7 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
           continue;
         }
 
-        const float theirKey = theirs * (q->defend == i + 1 ? .5f : 1.f);
+        const float theirKey = theirs * (q->defend == answering ? .5f : 1.f);
         if (theirKey < key || (theirKey == key && other->ps.client < cl->ps.client)) {
           const GameClient *wingmen[G_AI_FLIGHT_SIZE];
           before += 1 + G_Ai_Wingmen(other, wingmen);
@@ -2240,9 +2241,10 @@ static const GameBalloon *G_Ai_Hunt(const GameClient *cl, GameAiPilot *p) {
       }
 
       // a balloon that others hunt enough is theirs
+      const int32_t balloon = i + 1; // G_ForEachClient counts by an i of its own
       int32_t hunters = 0;
       G_ForEachClient(other, {
-        if (other != cl && other->ai && G_OnSameTeam(cl, other) && gamePilots[other->ps.client].hunt == i + 1) {
+        if (other != cl && other->ai && G_OnSameTeam(cl, other) && gamePilots[other->ps.client].hunt == balloon) {
           hunters++;
         }
       });

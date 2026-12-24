@@ -5717,6 +5717,66 @@ START_TEST(bot_going_home_leads_follows_and_answers_nothing)
 END_TEST
 
 /**
+ * @brief No more than two hunt a balloon, and those that defend one already answer for it before one that is
+ * a little nearer.
+ */
+START_TEST(bots_share_out_the_balloons)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // the balloon is too far to be seen, and no flare lights it
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const Vec3 start = Vec3_Add(balloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    const int32_t fighter = Test_ArmedAircraft();
+
+    for (int32_t i = 1; i < 3; i++) {
+      Test_FlightBot(i, &gameTeamList[TEAM_RED], fighter, Vec3_Add(start, MakeVec3(0.f, 500.f * i, 0.f)))->hunt = 1;
+    }
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+    p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->hunt, 0);
+
+    // its own balloon, which an enemy has damaged, and which two others farther from it already defend
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    gameBalloons[0].damage[3] = 10.f;
+    Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(balloonEntity.s.origin, MakeVec3(300.f, 0.f, 0.f)));
+
+    for (int32_t i = 0; i < 3; i++) {
+      clients[i].entity->s.origin = Vec3_Add(balloonEntity.s.origin, MakeVec3(i ? -2000.f : -1500.f, 300.f * i, 0.f));
+      gamePilots[i].defend = i ? 1 : 0;
+      gamePilots[i].hunt = 0;
+    }
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->defend, 0);
+
+    // and with them gone, it answers
+    gamePilots[1].defend = gamePilots[2].defend = 0;
+    clients[1].entity->s.origin = clients[2].entity->s.origin = Vec3_Add(balloonEntity.s.origin, MakeVec3(-3900.f, 2000.f, 0.f));
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->defend, 1);
+  }
+END_TEST
+
+/**
  * @brief A bot low over the ground holds its bank to what its aircraft turns at without sinking, a heavy
  * bomber gently; high above it, it banks as it likes.
  */
@@ -8091,6 +8151,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_turns_home_when_low);
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
+  tcase_add_test(tcase, bots_share_out_the_balloons);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
