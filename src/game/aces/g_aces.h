@@ -984,60 +984,6 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
 bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);
 
 /**
- * @brief A human claims a seat of a flight for their team: an open one of a flight holding on its field,
- * or one that a bot flies in the air, which the human takes over, and spawns into where the bot flew.
- * With a client number, only the plane of that bot, in the air, is taken over; with -1, the first seat found is.
- * @return True if they took a seat.
- */
-bool G_Flight_Claim(GameClient *cl, int32_t client);
-
-/**
- * @brief A human hands the seat they fly back to its flight, which a bot takes up where they flew.
- * @return True if they were in a flight's seat in the air.
- */
-bool G_Flight_Release(GameClient *cl);
-
-/**
- * @return True if the pilot has finished a flight, and has not chosen the aircraft of their next: they are
- * of their team, and on its scoreboard, but in no aircraft.
- */
-bool G_IsBetweenFlights(const GameClient *cl);
-
-/**
- * @brief Hides the pilot's entity, and the aircraft with it, from everyone, as they die or leave it.
- */
-void G_HidePilot(GameEntity *ent);
-
-/**
- * @brief A pilot whose aircraft sits on the ground, at rest, ends their flight, as `finishFlight` does: they
- * leave their aircraft, and stay on their team to choose their next (`G_IsBetweenFlights`), with no death, no
- * frags lost and no wreck left. A bot that has landed runs it, and then spawns again.
- */
-void G_FinishFlight(GameClient *cl);
-
-/**
- * @brief Tells the pilot what the flight that they have ended did, landing and all, and the scores as they
- * now stand, which the client game shows them before they choose their next aircraft; or, in a match of a
- * single life, before they play it again.
- */
-void G_Debrief(GameClient *cl, GameFlightEnd end);
-
-/**
- * @brief Scores where the pilot ends their flight, if they have flown long enough for it to count: at
- * an open field of their team's, or of no team's, 2 points; on their own team's ground, 1; on the
- * enemy's, or in no man's land, they are taken prisoner. A level with no teams, or ground that
- * charts/<map>/teams.dat does not cover, scores nothing.
- * @return Where they ended it: `FLIGHT_FINISHED` if it counts for nothing, and else everyone is told.
- */
-GameFlightEnd G_ScoreLanding(GameClient *cl);
-
-/**
- * @brief Moves a spawn to where a seat's last pilot flew, if the client's is a seat that is taken over.
- * @return True if the client spawns in the air, in a plane taken over.
- */
-bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn);
-
-/**
  * @brief A blast at the inflictor's origin, a bomb's, damages the field of each aerodrome of a team's
  * that it falls on, or near, within its radius of the field, its damage falling away to nothing there.
  * Its own team's bombs do it no damage. A field whose damage is done is closed, until it is repaired: no
@@ -1223,6 +1169,18 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float airspeed, float dt);
  */
 void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt);
 
+/**
+ * @brief Closes the wakes that each running propeller has left in the last second, tells the clients of them, and
+ * gives the moves that follow the air that they leave: the wakes, and what each propeller has left since it last
+ * closed one.
+ */
+void G_RunWakes(void);
+
+/**
+ * @brief Forgets every wake, as a level begins.
+ */
+void G_ClearWakes(void);
+
 // g_aces_damage.c
 
 /**
@@ -1272,6 +1230,12 @@ void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
  * is remembered, for the credit of a crash soon after.
  */
 void G_LocateDamage_Aces(GameDamage *dmg);
+
+/**
+ * @brief Tells the pilot what their aircraft's last burst cost them, once it has passed: "Your engine took 30
+ * damage", for each of their pilot, engine and airframe that it struck.
+ */
+void G_ReportDamage(GameClient *cl, GameAircraftState *s);
 
 // g_aces_weapon.c
 
@@ -1350,12 +1314,6 @@ const PMoveBomb *G_Bomb(const GameAircraftState *s);
 void G_DropBomb(GameClient *cl, GameAircraftState *s);
 
 /**
- * @brief Tells the pilot what their aircraft's last burst cost them, once it has passed: "Your engine took 30
- * damage", for each of their pilot, engine and airframe that it struck.
- */
-void G_ReportDamage(GameClient *cl, GameAircraftState *s);
-
-/**
  * @brief Reckons where a bomb that the client's aircraft released now would fall: from beneath its
  * fuselage, with the aircraft's velocity, through the wind where it falls, as `G_DropBomb`'s falls.
  * @return True, with the point where it strikes, if it strikes anything before it is spent.
@@ -1411,12 +1369,6 @@ void G_Balloon_Think(GameEntity *ent);
 void G_misc_balloon(GameEntity *ent, const GameTeam *team);
 
 // g_aces_searchlight.c
-
-/**
- * @brief Sets the level's music, where the map names none: as many of each team's tracks as of the other's, for a level
- * has too few for them all, in an order that no two levels share. The client game plays a pilot their own team's.
- */
-void G_LevelMusic(void);
 
 /**
  * @brief Forgets every searchlight, as a level begins.
@@ -1794,6 +1746,32 @@ int32_t G_Flight_Aircraft(const GameInfoFlight *flight, const GameClient *cl, ch
  */
 void G_Flight_ClientWillDisconnect(const GameClient *cl);
 
+/**
+ * @brief A human claims a seat of a flight for their team: an open one of a flight holding on its field,
+ * or one that a bot flies in the air, which the human takes over, and spawns into where the bot flew.
+ * With a client number, only the plane of that bot, in the air, is taken over; with -1, the first seat found is.
+ * @return True if they took a seat.
+ */
+bool G_Flight_Claim(GameClient *cl, int32_t client);
+
+/**
+ * @brief A human hands the seat they fly back to its flight, which a bot takes up where they flew.
+ * @return True if they were in a flight's seat in the air.
+ */
+bool G_Flight_Release(GameClient *cl);
+
+/**
+ * @brief Moves a spawn to where a seat's last pilot flew, if the client's is a seat that is taken over.
+ * @return True if the client spawns in the air, in a plane taken over.
+ */
+bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn);
+
+/**
+ * @brief Sets the level's music, where the map names none: as many of each team's tracks as of the other's, for a level
+ * has too few for them all, in an order that no two levels share. The client game plays a pilot their own team's.
+ */
+void G_LevelMusic(void);
+
 // g_aces_ai.c
 
 /**
@@ -1842,6 +1820,18 @@ const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p);
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd);
 
+/**
+ * @brief Follows each pass of two aircraft within a few hundred metres of each other, for the bot
+ * profile: the nearest they came, and how fast they closed, as a `PASS` event when they part or one
+ * is lost. It does nothing unless the profile records the bots.
+ */
+void G_Ai_ProfilePasses(void);
+
+/**
+ * @brief Forgets what the bots have read of the level, and followed in it, as the next one begins.
+ */
+void G_Ai_ClearLevel(void);
+
 // g_aces_wreck.c
 
 /**
@@ -1873,30 +1863,6 @@ bool G_DefaultSun_Aces(WeatherSun *sun);
  * is taken off again, and the spot is not sent, as an unmarked one is not.
  */
 void G_FrameDidEnd_Aces(void);
-
-/**
- * @brief Closes the wakes that each running propeller has left in the last second, tells the clients of them, and
- * gives the moves that follow the air that they leave: the wakes, and what each propeller has left since it last
- * closed one.
- */
-void G_RunWakes(void);
-
-/**
- * @brief Forgets every wake, as a level begins.
- */
-void G_ClearWakes(void);
-
-/**
- * @brief Follows each pass of two aircraft within a few hundred metres of each other, for the bot
- * profile: the nearest they came, and how fast they closed, as a `PASS` event when they part or one
- * is lost. It does nothing unless the profile records the bots.
- */
-void G_Ai_ProfilePasses(void);
-
-/**
- * @brief Forgets what the bots have read of the level, and followed in it, as the next one begins.
- */
-void G_Ai_ClearLevel(void);
 
 /**
  * @return The velocity of the air at the point, which a bomb, a flare or a wreck falls through. Its
@@ -1963,6 +1929,12 @@ void G_LevelWillSpawn_Aces(void);
  */
 bool G_InitEntity_Aces(GameEntity *ent);
 
+/**
+ * @return True if the server allows its pilots the aids of the `GameRealism` bits, as its `g_allow*`
+ * cvars decide.
+ */
+bool G_Allows(int32_t realism);
+
 // g_aces_client.c
 
 /**
@@ -1989,12 +1961,6 @@ bool G_IsAirborneEnemy(const GameTeam *team, const GameClient *cl);
  * goes where they go.
  */
 bool G_IsNoClipping(const GameClient *cl);
-
-/**
- * @return True if the server allows its pilots the aids of the `GameRealism` bits, as its `g_allow*`
- * cvars decide.
- */
-bool G_Allows(int32_t realism);
 
 /**
  * @brief Writes the client's scoreboard entry: their assists, their objective points, and their time aloft, in minutes, beside
@@ -2054,6 +2020,17 @@ void G_ScorePoints(GameClient *cl, int32_t points);
 int32_t G_EntityPoints(const GameEntity *ent, int32_t points);
 
 /**
+ * @return The team of the pilot, or of the gun on the ground, that attacks, or NULL if it has none.
+ */
+const GameTeam *G_AttackerTeam(const GameEntity *attacker);
+
+/**
+ * @return The share of its damage that an attack by `attacker`'s team does to what is `team`'s: all of it, but
+ * to its own what `g_friendlyFire` allows.
+ */
+float G_FriendlyFire(const GameTeam *team, const GameTeam *attacker);
+
+/**
  * @brief Scores the destruction of a thing of the team's, or of no team's, that the clients did the damage
  * to, by their number, and that `blow` dealt the destroying blow to, if a client did: its points to the
  * enemy who did it the most damage, and an assist's to every other enemy who damaged it; a pilot of its own
@@ -2109,3 +2086,38 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd);
  * choice on its reliable channel, ahead of the commands that think, so the spawn sees the choice.
  */
 void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd);
+
+/**
+ * @return True if the pilot has finished a flight, and has not chosen the aircraft of their next: they are
+ * of their team, and on its scoreboard, but in no aircraft.
+ */
+bool G_IsBetweenFlights(const GameClient *cl);
+
+/**
+ * @brief Hides the pilot's entity, and the aircraft with it, from everyone, as they die or leave it.
+ */
+void G_HidePilot(GameEntity *ent);
+
+/**
+ * @brief A pilot whose aircraft sits on the ground, at rest, ends their flight, as `finishFlight` does: they
+ * leave their aircraft, and stay on their team to choose their next (`G_IsBetweenFlights`), with no death, no
+ * frags lost and no wreck left. A bot that has landed runs it, and then spawns again.
+ */
+void G_FinishFlight(GameClient *cl);
+
+/**
+ * @brief Tells the pilot what the flight that they have ended did, landing and all, and the scores as they
+ * now stand, which the client game shows them before they choose their next aircraft; or, in a match of a
+ * single life, before they play it again.
+ */
+void G_Debrief(GameClient *cl, GameFlightEnd end);
+
+/**
+ * @brief Scores where the pilot ends their flight, if they have flown long enough for it to count: at
+ * an open field of their team's, or of no team's, 2 points; on their own team's ground, 1; on the
+ * enemy's, or in no man's land, they are taken prisoner. A level with no teams, or ground that
+ * charts/<map>/teams.dat does not cover, scores nothing.
+ * @return Where they ended it: `FLIGHT_FINISHED` if it counts for nothing, and else everyone is told.
+ */
+GameFlightEnd G_ScoreLanding(GameClient *cl);
+

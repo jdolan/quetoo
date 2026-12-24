@@ -116,15 +116,11 @@
 float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *target) {
 
   const GameGroundGun *a = G_GroundGun(gun);
-  if (!a || !a->team || !gameLevel.teams || !target || !target->client) {
+  if (!a || !target || !target->client) {
     return 1.f;
   }
 
-  if (target->client->persistent.team != a->team) {
-    return 1.f;
-  }
-
-  return Clampf(g_friendlyFire->value, 0.f, 1.f);
+  return G_FriendlyFire(target->client->persistent.team, a->team);
 }
 
 /**

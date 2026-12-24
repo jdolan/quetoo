@@ -1,7 +1,7 @@
 /*
  * The aircraft viewer: the aircraft fills the screen, lit as the world lights one in its open air, and
- * a panel at the top right chooses it, its livery and the time of day. A drag turns the aircraft, and
- * the mouse wheel brings the camera in and out.
+ * a panel at the top right chooses it, its livery and the time of day. A drag turns the aircraft, a right
+ * or a Command drag moves it, and the mouse wheel brings the camera in and out.
  */
 
 #aircraftViewer {
@@ -44,7 +44,7 @@
   min-height: 40;
 }
 
-/* Turn and Close stand beneath the fields; a Panel hides its accessory view until its stylesheet shows it */
+/* The buttons stand beneath the fields; a Panel hides its accessory view until its stylesheet shows it */
 
 #viewerPanel .accessoryView {
   visibility: visible;

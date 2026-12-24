@@ -18,6 +18,7 @@ from md3fu import parse_animation_cfg
 from OpenGL.GL import (
   GL_BLEND,
   GL_COMPILE,
+  GL_CULL_FACE,
   GL_COLOR_BUFFER_BIT,
   GL_DEPTH_BUFFER_BIT,
   GL_DEPTH_TEST,
@@ -720,8 +721,12 @@ class ConfigPreview:
     self.connection.close()
 
 
-def draw_mesh(verts, texcoords, faces_by_mtl, textures):
+def draw_mesh(verts, texcoords, faces_by_mtl, textures, two_sided=None):
+  """Draws a mesh, each material's faces in its texture. Given `two_sided`, the materials drawn from both sides,
+  every other material's back faces are culled, as the caller has set the front faces to be."""
   for material, triangles in faces_by_mtl.items():
+    if two_sided is not None:
+      (glDisable if material in two_sided else glEnable)(GL_CULL_FACE)
     texture = textures.get(material)
     if texture:
       glEnable(GL_TEXTURE_2D)

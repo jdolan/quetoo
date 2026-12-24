@@ -341,7 +341,6 @@ static void G_Cap_Publish(GameCap *cap) {
   InfoString_Set(info, "origin", va("%.0f %.0f %.0f", cap->origin.x, cap->origin.y, cap->origin.z));
   InfoString_Set(info, "radius", va("%.0f", cap->radius));
   InfoString_Set(info, "height", va("%.0f", cap->height));
-  InfoString_Set(info, "points", va("%d", G_Objective_Points(cap->objective)));
   InfoString_Set(info, "team", va("%d", cap->holder ? cap->holder->id : TEAM_NONE));
   InfoString_Set(info, "held", va("%d", cap->published));
 

@@ -181,11 +181,11 @@ float Cg_AirshipChar(const ClientEntity *ent) {
 /**
  * @see cg_aces.h
  */
-void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up) {
+void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, uint32_t *time, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up) {
 
   const int32_t lit = (int32_t) ent->current.AIRCRAFT_BURNING;
 
-  if (!lit || !(ent->current.effects & EF_ENGINE_FIRE) || !Cg_TrailDue(&ent->timestamp, CG_AIRSHIP_FIRE_INTERVAL)) {
+  if (!lit || !(ent->current.effects & EF_ENGINE_FIRE) || !Cg_TrailDue(time, CG_AIRSHIP_FIRE_INTERVAL)) {
     return;
   }
 

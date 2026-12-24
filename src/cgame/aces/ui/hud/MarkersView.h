@@ -73,14 +73,13 @@ typedef struct {
 
 /**
  * @brief A combat air patrol, as the server publishes it in `CS_CAPS`: its name, or none; its cylinder of
- * sky, about its origin; what a minute's hold scores; the team that holds it now, or `NULL`; and the
- * whole seconds that team has held it since it took it.
+ * sky, about its origin; the team that holds it now, or `NULL`; and the whole seconds that team has held
+ * it since it took it.
  */
 typedef struct {
   char name[MAX_QPATH];
   Vec3 origin;
   float radius, height;
-  int32_t points;
   const CGameTeamInfo *team;
   int32_t held;
 } CGameCap;

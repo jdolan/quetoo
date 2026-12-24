@@ -554,9 +554,6 @@ bool G_CheckCvars_Aces(void) {
  origin : The foot of its pole, on the ground.
  angle : The way the sock points in calm air, as a calm leaves it (default 0).
 */
-static void G_misc_windsock(GameEntity *ent) {
-  G_FreeEntity(ent);
-}
 
 /**
  * @see g_aces.h
@@ -729,7 +726,7 @@ static const char *quetooClasses[] = {
  * no part in, and frees as it spawns them.
  */
 static const char *clientClasses[] = {
-  "misc_grass", "misc_vegetation",
+  "misc_grass", "misc_vegetation", "misc_windsock",
 };
 
 /**
@@ -800,11 +797,6 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "info_flight")) {
     G_info_flight(ent);
-    return true;
-  }
-
-  if (!Str_Compare(ent->classname, "misc_windsock")) {
-    G_misc_windsock(ent);
     return true;
   }
 

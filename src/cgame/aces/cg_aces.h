@@ -227,8 +227,9 @@ Box3 Cg_AircraftPreviewBounds(int32_t index);
  * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
  * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
  * the livery, by its name, or the default if it has no such livery.
+ * @param cockpit Whether its pilot is out of it, and its cockpit is drawn as they see it.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller);
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller);
 
 /**
  * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
@@ -331,8 +332,9 @@ float Cg_AirshipChar(const ClientEntity *ent);
 /**
  * @brief The burning of an airship's hull, or of its wreck, along each section of it that is alight: flames that wrap
  * its sides and stand off its back, black smoke, and the light of it.
+ * @param time When the airship's fire is next due, which is its own.
  */
-void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, uint32_t *time, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
  * @brief A balloon striking the ground, burning: a bomb's burst and its crater, and more: fireballs
@@ -888,11 +890,6 @@ int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *wakes, int3
  * @brief The `wakes` command: reports the wakes that are held, and the nearest to the view.
  */
 void Cg_Wakes_f(void);
-
-/**
- * @return The velocity, in metres per second, of the air that wakes blow at the point, without the level's wind.
- */
-Vec3 Cg_WakeAt(const Vec3 point);
 
 /**
  * @brief The slipstream of an aircraft's propellers this frame, which spins the way each turns: the

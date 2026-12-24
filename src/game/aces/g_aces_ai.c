@@ -1942,7 +1942,7 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
     if (o->wasFlying && !flying && lost) {
       o->lost = true;
       o->lostAt = now;
-      o->culprit = Pm_BalloonCredit(damage, MAX_CLIENTS);
+      o->culprit = Pm_MostDamage(damage, MAX_CLIENTS);
     } else if (flying) {
       o->lost = false;
     }
