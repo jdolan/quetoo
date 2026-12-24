@@ -234,23 +234,39 @@ static const GameClient *G_Antiaircraft_Choose(const GameGroundGun *a, const Vec
 }
 
 /**
- * @brief Turns the gun toward the point, as fast as its crew traverses it, since it last turned: its
+ * @return The gun's muzzle, as its barrel is turned and raised.
+ */
+static Vec3 G_Antiaircraft_Muzzle(const GameGroundGun *a) {
+
+  const PMoveArtillery *piece = a->piece;
+  const float pitch = Radians(a->elevation);
+
+  return G_Artillery_Point(a, MakeVec3(cosf(pitch) * piece->muzzle.x, piece->muzzle.y, piece->trunnions + sinf(pitch) * piece->muzzle.x));
+}
+
+/**
+ * @brief Turns the gun toward the point, and raises it, as fast as its crew traverses it, since it last turned: its
  * model, its box and its muzzle with it.
  */
 static void G_Antiaircraft_Traverse(GameGroundGun *a, const Vec3 point, float rate) {
 
   GameEntity *ent = a->ent;
 
-  const float bearing = Degrees(atan2f(point.y - ent->s.origin.y, point.x - ent->s.origin.x));
-  const float off = AngleDelta(ent->s.angles.y, bearing);
-  if (fabsf(off) < .5f) {
+  const Vec3 dir = Vec3_Subtract(point, MakeVec3(ent->s.origin.x, ent->s.origin.y, ent->s.origin.z + a->piece->trunnions));
+  const float bearing = Degrees(atan2f(dir.y, dir.x));
+  const float elevation = Clampf(Degrees(atan2f(dir.z, Vec2_Length(dir.xy))), a->piece->least, a->piece->elevation);
+
+  const float off = AngleDelta(ent->s.angles.y, bearing), above = elevation - a->elevation;
+  if (fabsf(off) < .5f && fabsf(above) < .5f) {
     return;
   }
 
   const float elapsed = Clampf((gameLevel.time - ent->timestamp) / 1000.f, QUETOO_TICK_SECONDS, 1.f);
-  const float step = Clampf(off, -rate * elapsed, rate * elapsed);
 
-  ent->s.angles.y = AngleMod(ent->s.angles.y + step);
+  a->elevation += Clampf(above, -rate * elapsed, rate * elapsed);
+
+  ent->s.angles.y = AngleMod(ent->s.angles.y + Clampf(off, -rate * elapsed, rate * elapsed));
+  ent->s.angles.x = -a->elevation;
   ent->timestamp = gameLevel.time;
 
   G_GroundGun_Box(a);
@@ -301,12 +317,13 @@ void G_Nest_Aim(GameGroundGun *a, const Vec3 lead) {
   const float elevation = Clampf(Degrees(asinf(Clampf(dir.z, -1.f, 1.f))), G_NEST_DEPRESS, G_NEST_ELEVATE_MAX);
 
   float yaw = ent->s.angles.y;
-  const float step = G_Nest_Slew(&yaw, &a->yawRate, bearing, G_NEST_TRAVERSE, true, dt);
-  G_Nest_Slew(&a->elevation, &a->elevationRate, elevation, G_NEST_ELEVATE, false, dt);
+  const float turned = G_Nest_Slew(&yaw, &a->yawRate, bearing, G_NEST_TRAVERSE, true, dt);
+  const float raised = G_Nest_Slew(&a->elevation, &a->elevationRate, elevation, G_NEST_ELEVATE, false, dt);
 
-  // the model turns in bearing, with its box and its muzzle
-  if (step != 0.f) {
+  // the model turns, with its box and its muzzle, and its barrel tilts
+  if (turned != 0.f || raised != 0.f) {
     ent->s.angles.y = yaw;
+    ent->s.angles.x = -a->elevation;
     G_GroundGun_Box(a);
     gi.LinkEntity(ent);
   }
@@ -559,7 +576,7 @@ static void G_Antiaircraft_Flak(GameGroundGun *a) {
   GameEntity *ent = a->ent;
   const PMoveArtillery *piece = a->piece;
 
-  const Vec3 muzzle = G_Artillery_Point(a, piece->muzzle);
+  const Vec3 muzzle = G_Antiaircraft_Muzzle(a);
 
   const GameClient *target = G_Antiaircraft_Choose(a, muzzle, G_FLAK_NEAREST);
   if (!target) {
@@ -659,9 +676,8 @@ static void G_Nest_Rest(GameGroundGun *a) {
 static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
 
   GameEntity *ent = a->ent;
-  const PMoveArtillery *piece = a->piece;
 
-  const Vec3 muzzle = G_Artillery_Point(a, piece->muzzle);
+  const Vec3 muzzle = G_Antiaircraft_Muzzle(a);
 
   if (a->burst.rounds > 0) {
     const GameClient *target = a->aircraft ? a->aircraft->client : NULL;
@@ -807,10 +823,10 @@ static float G_Antiaircraft_Range(const GameEntity *ent, const PMoveArtillery *p
 }
 
 /*QUAKED func_flak (.45 .45 .55) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
- Aces: an anti-aircraft gun, "Archie" to the pilots it fired at, which fires flak at the enemy's aircraft in the air within its range, until it is destroyed. It stands for the 3-inch guns of 1916 to 1918, the British 13-pounder 9 cwt, the German 7.7 cm BAK and the French 75 mm autocanon: its shell leaves at 580 m/s on a time fuse, 15 rounds a minute, from 10 to 80 degrees of elevation, and bursts in a black puff that hangs and drifts with the wind, its fragments striking an aircraft within 60 m of it, the more the nearer. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a few seconds to lay on one it has just seen; and leads it. But their range, their fuse and their laying err, by hundreds of metres at a few kilometres, and by a hundred or so once they have settled on an aircraft that holds its course, a minute or more of it, round by round, and by hundreds again as it turns, climbs or dives between rounds: as the war's flak was, it is more a nuisance than a danger to a pilot who jinks, and one who holds his course over it for long is holed, and in time brought down. They hold their fire while an aircraft of their own team's is within 400 m of the aircraft they engage, or of where their round would burst, and its fragments damage their own team's no more than g_friendlyFire allows. They see by day as far as the gun reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and turns it toward what it engages. This one belongs to no team, and fires at every aircraft; func_flak_team1 is the Entente's, and fires at the Central Powers', and func_flak_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers. It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's, whatever model draws it.
+ Aces: an anti-aircraft gun, "Archie" to the pilots it fired at, which fires flak at the enemy's aircraft in the air within its range, until it is destroyed. It stands for the 3-inch guns of 1916 to 1918, the British 13-pounder 9 cwt, the German 7.7 cm BAK and the French 75 mm autocanon: its shell leaves at 580 m/s on a time fuse, 15 rounds a minute, from 10 to 80 degrees of elevation, and bursts in a black puff that hangs and drifts with the wind, its fragments striking an aircraft within 60 m of it, the more the nearer. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a few seconds to lay on one it has just seen; and leads it. But their range, their fuse and their laying err, by hundreds of metres at a few kilometres, and by a hundred or so once they have settled on an aircraft that holds its course, a minute or more of it, round by round, and by hundreds again as it turns, climbs or dives between rounds: as the war's flak was, it is more a nuisance than a danger to a pilot who jinks, and one who holds his course over it for long is holed, and in time brought down. They hold their fire while an aircraft of their own team's is within 400 m of the aircraft they engage, or of where their round would burst, and its fragments damage their own team's no more than g_friendlyFire allows. They see by day as far as the gun reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and turns it toward what it engages. This one belongs to no team, and fires at every aircraft; func_flak_team1 is the Entente's, and fires at the Central Powers', and func_flak_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers.
 
  -------- Keys --------
- model : The model it is drawn with (default models/mapobjects/artillery/light-gun/light-gun.obj, the field gun's, which stands in for its own). Its box is the same whatever draws it.
+ model : The model it is drawn with (default models/mapobjects/artillery/aa-gun/base.obj, its own, whose mount turns and whose barrel tilts). Its box is the same whatever draws it.
  name : Its name, which the chart and the markers show, e.g. "Bray anti-aircraft section"; unset, it is marked by what it is.
  targetname : The name by which it is used: using it ceases its fire, or opens it again.
  angle : The way it faces, in degrees (default 0, east), until it turns toward an aircraft.
@@ -835,10 +851,10 @@ void G_func_flak(GameEntity *ent, const GameTeam *team) {
 }
 
 /*QUAKED func_machine_gun_nest (.4 .45 .35) (-2.5 -1.75 0) (2.5 1.75 2.25) START_OFF
- Aces: a machine gun nest, a machine gun on an anti-aircraft mounting behind its sandbags, which fires at the enemy's aircraft in the air within its range, until it is destroyed: the defence of an aerodrome, a balloon's winch or a trench line against an aircraft that comes down low. It stands for the Vickers, the Maxim MG 08 and the Hotchkiss: it fires an aircraft gun's bullet, and its tracer, 500 rounds a minute, from a belt of 250, which its crew changes in 8 s. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a moment to open fire on one it has just seen; and fires bursts of 10 to 25 rounds at it, a second or two apart, leading it, as an aircraft's gunner of middling skill does, walking each burst onto it by its tracer, round by round. It follows an aircraft that it has begun a burst at a little past its range, and holds its fire on its own team's aircraft in the line of fire, and its bullets damage its own team's no more than g_friendlyFire allows. It sees by day as far as it reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and swings it toward what it engages, by hand: 40 degrees a second at most, slow to start and to stop, so that an aircraft crossing close by outruns it, and its crew lose it, and lay on it afresh. Its rounds leave along its barrel, and its crew hold their fire until the barrel is on the lead. This one belongs to no team, and fires at every aircraft; func_machine_gun_nest_team1 is the Entente's, and fires at the Central Powers', and func_machine_gun_nest_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers. It has no model of its own yet: the field gun's stands in for it, and its box is the field gun's, whatever model draws it.
+ Aces: a machine gun nest, a machine gun on an anti-aircraft mounting behind its sandbags, which fires at the enemy's aircraft in the air within its range, until it is destroyed: the defence of an aerodrome, a balloon's winch or a trench line against an aircraft that comes down low. It stands for the Vickers, the Maxim MG 08 and the Hotchkiss: it fires an aircraft gun's bullet, and its tracer, 500 rounds a minute, from a belt of 250, which its crew changes in 8 s. Its crew engages the nearest aircraft that it sees, one coming at it before one going away, and holds to it; takes a moment to open fire on one it has just seen; and fires bursts of 10 to 25 rounds at it, a second or two apart, leading it, as an aircraft's gunner of middling skill does, walking each burst onto it by its tracer, round by round. It follows an aircraft that it has begun a burst at a little past its range, and holds its fire on its own team's aircraft in the line of fire, and its bullets damage its own team's no more than g_friendlyFire allows. It sees by day as far as it reaches, through the weather, and at night only as far as the moon lights an aircraft, unless it burns, or its guns flash. Place it on the ground, or above it: the game stands it on the ground beneath it, facing its angle, and swings it toward what it engages, by hand: 40 degrees a second at most, slow to start and to stop, so that an aircraft crossing close by outruns it, and its crew lose it, and lay on it afresh. Its rounds leave along its barrel, and its crew hold their fire until the barrel is on the lead. This one belongs to no team, and fires at every aircraft; func_machine_gun_nest_team1 is the Entente's, and fires at the Central Powers', and func_machine_gun_nest_team2 the Central Powers', and fires at the Entente's. Bullets and bombs damage it, and bullets send its crew under cover, as they do an artillery piece's; destroyed, it burns, then smokes, and fires no more for the rest of the level, and its destruction scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it; it costs a pilot who destroys their own team's what a team kill does. It is solid, and an aircraft that strikes it crashes. It is marked, by its name or what it is, on the chart and among the markers.
 
  -------- Keys --------
- model : The model it is drawn with (default models/mapobjects/artillery/light-gun/light-gun.obj, the field gun's, which stands in for its own). Its box is the same whatever draws it.
+ model : The model it is drawn with (default models/mapobjects/artillery/machine-gun/base.obj, its own, whose mount turns and whose barrel tilts). Its box is the same whatever draws it.
  name : Its name, which the chart and the markers show, e.g. "Bertangles machine gun"; unset, it is marked by what it is.
  targetname : The name by which it is used: using it ceases its fire, or opens it again.
  angle : The way it faces, in degrees (default 0, east), until it swings toward an aircraft.

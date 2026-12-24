@@ -593,7 +593,7 @@ typedef enum {
 typedef struct {
   /**
    * @brief Its name, which is its model's directory's, its model, and what a marker calls it unnamed.
-   * A gun that fires at aircraft has no model of its own yet: a field gun's stands in for it.
+   * A gun that fires at aircraft is drawn in three parts, and its model is its base.
    */
   const char *name;
   const char *model;
@@ -606,10 +606,15 @@ typedef struct {
 
   /**
    * @brief Its hit box, in metres, about its origin, which is the middle of its footprint on the ground,
-   * facing +x, as its model is; and its muzzle, the middle of its barrel's end, in the same axes.
+   * facing +x, as its model is; and its muzzle, the middle of its barrel's end, in the same axes, its barrel level.
    */
   Box3 bounds;
   Vec3 muzzle;
+
+  /**
+   * @brief For a gun whose barrel is seen to tilt, the height of its trunnions, about which it does, in metres.
+   */
+  float trunnions;
 
   /**
    * @brief Its calibre, in metres.

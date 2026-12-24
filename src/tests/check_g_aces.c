@@ -2475,6 +2475,7 @@ START_TEST(nest_swings_at_the_rate_its_mount_allows)
     }
     ck_assert_float_ge(a->elevation, 44.f);
     ck_assert_float_le(a->elevation, 45.01f);
+    ck_assert_float_eq(a->ent->s.angles.x, -a->elevation);
   }
 END_TEST
 
