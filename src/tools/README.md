@@ -694,7 +694,7 @@ It needs numpy, scipy and Pillow.
 Makes the grid that the game reads to tell whose ground a place is on: no man's land, team 1's or team 2's.
 
 ```sh
-terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/verdun/sortie.ent \
+terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/verdun/sortie-template.ent \
   --chart chart.jpg --picture verdun-teams.jpg
 ```
 
