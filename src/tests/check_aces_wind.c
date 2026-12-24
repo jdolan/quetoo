@@ -653,31 +653,70 @@ START_TEST(check_Aces_WakeOwners) {
 } END_TEST
 
 /**
- * @brief The wakes of a leader that flies east at the speed, from where it is at the time, as the game lays them: a
- * segment each second of its path, and the open head, from the last of them to it.
+ * @brief A leader's path: it flies east from the origin at the speed, or, if it rolls, takes off from rest `gap` metres
+ * ahead, as `Test_LeaderRoll` has it.
+ */
+typedef struct {
+  Vec3 origin;
+  float speed, gap;
+  bool roll;
+} Test_LeaderPath;
+
+static Vec3 Test_LeaderRoll(float seconds, float gap);
+
+/**
+ * @return Where the leader is, `seconds` after it begins.
+ */
+static Vec3 Test_LeaderAt(const Test_LeaderPath *path, float seconds) {
+  return path->roll ? Test_LeaderRoll(seconds, path->gap) : Vec3_Fmaf(path->origin, path->speed * seconds, MakeVec3(1.f, 0.f, 0.f));
+}
+
+/**
+ * @brief The wakes that a leader leaves, as the game lays them: a segment each second of its path, closed at the hub
+ * and rounded as it goes over the wire, those that have not faded, and the open head from the last closed to where the
+ * leader is at `drawn`, which the game takes from the leader's hub as it is, and a client from where it is drawn: a
+ * frame behind.
+ */
+static int32_t Test_LayWakes(PMoveWake *wakes, const Test_LeaderPath *path, PMoveWake wake, uint32_t start, uint32_t now, uint32_t drawn) {
+
+  int32_t count = 0;
+  PMoveWake last = { 0 };
+
+  const uint32_t closed = start + (now - start) / PM_WAKE_INTERVAL * PM_WAKE_INTERVAL;
+
+  for (uint32_t t = start + PM_WAKE_INTERVAL; t <= closed; t += PM_WAKE_INTERVAL) {
+
+    PMoveWake w = wake;
+    w.start = Test_LeaderAt(path, (t - PM_WAKE_INTERVAL - start) * .001f);
+    w.end = Test_LeaderAt(path, (t - start) * .001f);
+    w.t0 = t - PM_WAKE_INTERVAL;
+    w.t1 = t;
+
+    const PMoveWakeCode code = Pm_EncodeWake(&w);
+    Pm_DecodeWake(&w, &code);
+
+    last = w;
+    if (t + PM_WAKE_LIFE > now) {
+      wakes[count++] = w;
+    }
+  }
+
+  if (last.t1) {
+    wakes[count++] = Pm_WakeHead(&last, Test_LeaderAt(path, (drawn - start) * .001f), wake.axis, drawn);
+  }
+
+  return count;
+}
+
+/**
+ * @brief The wakes of a leader that flies east at the speed, from where it is at the time, as the game lays them.
  */
 static int32_t Test_LeaderWakes(PMoveWake *wakes, const Vec3 origin, float speed, uint32_t start, uint32_t now, int32_t owner) {
 
-  int32_t count = 0;
-  const uint32_t closed = start + (now - start) / PM_WAKE_INTERVAL * PM_WAKE_INTERVAL;
+  const Test_LeaderPath path = { .origin = origin, .speed = speed };
+  const PMoveWake wake = { .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = owner };
 
-  for (uint32_t t = closed; t > start && t + PM_WAKE_LIFE > now; t -= PM_WAKE_INTERVAL) {
-    wakes[count++] = (PMoveWake) {
-      .start = Vec3_Fmaf(origin, speed * (t - PM_WAKE_INTERVAL - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
-      .end = Vec3_Fmaf(origin, speed * (t - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
-      .t0 = t - PM_WAKE_INTERVAL, .t1 = t,
-      .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = owner,
-    };
-  }
-
-  wakes[count++] = (PMoveWake) {
-    .start = Vec3_Fmaf(origin, speed * (closed - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
-    .end = Vec3_Fmaf(origin, speed * (now - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
-    .t0 = closed, .t1 = now,
-    .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = owner,
-  };
-
-  return count;
+  return Test_LayWakes(wakes, &path, wake, start, now, now);
 }
 
 /**
@@ -776,40 +815,14 @@ START_TEST(check_Aces_WakeFelt) {
 
 /**
  * @brief The wakes of a leader that flies east at the speed, as the game lays them and as a client reads them: the
- * same segments, each closed a second apart and rounded as they go over the wire, and each its own head, which the
- * game takes from the leader's hub as it is, and the client from where it is drawn: a frame behind, and read at its
- * time.
+ * same segments, and each its own head, which a client has a frame later.
  */
 static int32_t Test_LeaderAir(PMoveWake *wakes, const Vec3 origin, float speed, uint32_t start, uint32_t now, bool client) {
 
-  int32_t count = 0;
-  PMoveWake last = { 0 };
+  const Test_LeaderPath path = { .origin = origin, .speed = speed };
+  const PMoveWake wake = { .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = 3 };
 
-  for (uint32_t t = start + PM_WAKE_INTERVAL; t <= now; t += PM_WAKE_INTERVAL) {
-
-    PMoveWake w = {
-      .start = Vec3_Fmaf(origin, speed * (t - PM_WAKE_INTERVAL - start) * .001f, MakeVec3(1.f, 0.f, 0.f)),
-      .t0 = t - PM_WAKE_INTERVAL, .t1 = t,
-      .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.3f, .speed = 7.f, .swirl = 4.f, .owner = 3, .propeller = 0,
-    };
-
-    w.end = Vec3_Fmaf(origin, speed * (t - start) * .001f, MakeVec3(1.f, 0.f, 0.f));
-
-    const PMoveWakeCode code = Pm_EncodeWake(&w);
-    Pm_DecodeWake(&w, &code);
-
-    last = w;
-    if (t + PM_WAKE_LIFE > now) {
-      wakes[count++] = w;
-    }
-  }
-
-  // a client has it a frame later, from where the leader is drawn then
-  const uint32_t drawn = client ? now - 25 : now;
-  const Vec3 hub = Vec3_Fmaf(origin, speed * (drawn - start) * .001f, MakeVec3(1.f, 0.f, 0.f));
-
-  wakes[count++] = Pm_WakeHead(&last, hub, MakeVec3(1.f, 0.f, 0.f), drawn);
-  return count;
+  return Test_LayWakes(wakes, &path, wake, start, now, client ? now - 25 : now);
 }
 
 /**
@@ -947,33 +960,14 @@ static Vec3 Test_LeaderRoll(float seconds, float gap) {
 }
 
 /**
- * @brief The wakes that the leader of a pair taking off leaves, as the game lays them, a second of its path each, at
- * full power, and the head to where it is at the time.
+ * @brief The wakes that the leader of a pair taking off leaves, as the game lays them, at full power.
  */
 static int32_t Test_RollWakes(PMoveWake *wakes, float gap, uint32_t start, uint32_t now) {
 
-  int32_t count = 0;
-  PMoveWake last = { 0 };
+  const Test_LeaderPath path = { .gap = gap, .roll = true };
+  const PMoveWake wake = { .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.43f, .speed = 28.f, .swirl = 6.f, .owner = 3 };
 
-  const uint32_t closed = start + (now - start) / PM_WAKE_INTERVAL * PM_WAKE_INTERVAL;
-  const uint32_t first = now > start + PM_WAKE_LIFE ? closed - PM_WAKE_LIFE : start;
-
-  for (uint32_t t = first + PM_WAKE_INTERVAL; t <= closed; t += PM_WAKE_INTERVAL) {
-    PMoveWake w = {
-      .start = Test_LeaderRoll((t - PM_WAKE_INTERVAL - start) * .001f, gap), .end = Test_LeaderRoll((t - start) * .001f, gap),
-      .t0 = t - PM_WAKE_INTERVAL, .t1 = t,
-      .axis = MakeVec3(1.f, 0.f, 0.f), .radius = 1.43f, .speed = 28.f, .swirl = 6.f, .owner = 3,
-    };
-    const PMoveWakeCode code = Pm_EncodeWake(&w);
-    Pm_DecodeWake(&w, &code);
-    wakes[count++] = last = w;
-  }
-
-  if (last.t1) {
-    wakes[count++] = Pm_WakeHead(&last, Test_LeaderRoll((now - start) * .001f, gap), MakeVec3(1.f, 0.f, 0.f), now);
-  }
-
-  return count;
+  return Test_LayWakes(wakes, &path, wake, start, now, now);
 }
 
 /**
