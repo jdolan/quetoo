@@ -34,6 +34,10 @@ static char liveries[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 
 #define MAX_VIEWER_MATERIALS 256
 
+// how long a material selected from the list is shown in red, in milliseconds, and what shows it
+#define VIEWER_FLASH_MILLIS 1000
+#define VIEWER_FLASH_MATERIAL "viewer/flash"
+
 /**
  * @brief The materials that the models shown wear, as of the last frame drawn, grouped so that a material and
  * its tinted copies are one, the most triangles first. Gathered anew each frame, since media may be freed.
@@ -59,13 +63,17 @@ static struct {
   // set while the Sliders are set to a material's values, so that they do not set them back
   bool loading;
 
-  // each material changed, by its name, with its finish as it now stands
+  // when a selected material stops being shown in red
+  uint64_t flashUntil;
+
+  // each material changed and not yet saved, with its finish as it now stands
   struct {
-    char name[MAX_QPATH];
+    char path[MAX_QPATH];       // its `.mat`
+    char basename[MAX_QPATH];
+    char diffuse[MAX_QPATH];    // its diffusemap's file, beside which a `.mat` that there is not is made
     float roughness, hardness, specularity;
-  } tuned[MAX_VIEWER_MATERIALS];
-  int32_t numTuned;
-  char path[MAX_QPATH];
+  } unsaved[MAX_VIEWER_MATERIALS];
+  int32_t numUnsaved;
 } materials;
 
 /**
@@ -139,12 +147,12 @@ static void loadFinish(AircraftViewerViewController *self) {
 }
 
 /**
- * @brief Records a material's finish as changed, and writes all that has been changed to this session's file.
+ * @brief Records a material's finish as changed, for the Save Button to write.
  */
 static void recordFinish(const Material *def) {
 
   int32_t i = 0;
-  while (i < materials.numTuned && strcmp(materials.tuned[i].name, def->basename)) {
+  while (i < materials.numUnsaved && strcmp(materials.unsaved[i].path, def->path)) {
     i++;
   }
 
@@ -152,37 +160,114 @@ static void recordFinish(const Material *def) {
     return;
   }
 
-  if (i == materials.numTuned) {
-    Str_Copy(materials.tuned[i].name, def->basename, sizeof(materials.tuned[i].name));
-    materials.numTuned++;
+  if (i == materials.numUnsaved) {
+    Str_Copy(materials.unsaved[i].path, def->path, sizeof(materials.unsaved[i].path));
+    Str_Copy(materials.unsaved[i].basename, def->basename, sizeof(materials.unsaved[i].basename));
+    Str_Copy(materials.unsaved[i].diffuse, def->diffusemap.path, sizeof(materials.unsaved[i].diffuse));
+    materials.numUnsaved++;
   }
 
-  materials.tuned[i].roughness = def->roughness;
-  materials.tuned[i].hardness = def->hardness;
-  materials.tuned[i].specularity = def->specularity;
+  materials.unsaved[i].roughness = def->roughness;
+  materials.unsaved[i].hardness = def->hardness;
+  materials.unsaved[i].specularity = def->specularity;
 }
 
 /**
- * @brief Writes the materials changed in this session, one a line.
+ * @brief Sets the value of a key of a `.mat`'s material, not of its stages, in the text of the file, adding the
+ * key if it has none. The rest of the file stands as it was.
  */
-static void writeTuned(void) {
+static void setMaterialKey(char *text, size_t size, const char *key, float value) {
 
-  if (!*materials.path) {
-    Str_Format(materials.path, sizeof(materials.path), "tuned-materials-%u.txt", (uint32_t) time(NULL));
+  char number[32];
+  Str_Format(number, sizeof(number), "%g", roundf(value * 100.f) / 100.f);
+
+  int32_t depth = 0;
+  char *open = NULL;
+
+  for (char *line = text; line && *line; ) {
+    char *next = strchr(line, '\n');
+
+    const char *word = line + strspn(line, " \t");
+
+    if (*word == '{') {
+      depth++;
+      if (depth == 1) {
+        open = next;
+      }
+    } else if (*word == '}') {
+      depth--;
+    } else if (depth == 1 && !strncmp(word, key, strlen(key)) && strchr(" \t", word[strlen(key)])) {
+      char *at = (char *) word + strlen(key);
+      at += strspn(at, " \t");
+
+      char rest[MAX_STRING_CHARS * 4];
+      Str_Copy(rest, at + strcspn(at, " \t\r\n"), sizeof(rest));
+
+      Str_Format(at, size - (size_t) (at - text), "%s%s", number, rest);
+      return;
+    }
+
+    line = next ? next + 1 : NULL;
   }
 
-  File *file = cgi.OpenFileWrite(materials.path);
-  if (!file) {
-    return;
+  if (open) {
+    char rest[MAX_STRING_CHARS * 4];
+    Str_Copy(rest, open + 1, sizeof(rest));
+    Str_Format(open + 1, size - (size_t) (open + 1 - text), "\t%s %s\n%s", key, number, rest);
+  }
+}
+
+/**
+ * @brief Writes each material changed to the `.mat` that it was loaded from, wherever on the search path that is,
+ * and so to the game's data itself, not to a copy in the write directory, which would override it.
+ */
+static void saveMaterials(void) {
+
+  int32_t count = 0, kept = 0;
+
+  for (int32_t i = 0; i < materials.numUnsaved; i++) {
+    const char *path = materials.unsaved[i].path;
+
+    const char *dir = cgi.RealDir(path);
+    if (!dir) {
+      dir = cgi.RealDir(materials.unsaved[i].diffuse);
+    }
+
+    char text[MAX_STRING_CHARS * 4] = "";
+    char full[MAX_OS_PATH];
+
+    if (dir) {
+      Str_Format(full, sizeof(full), "%s/%s", dir, path);
+
+      FILE *file = fopen(full, "rb");
+      if (file) {
+        text[fread(text, 1, sizeof(text) - 1, file)] = '\0';
+        fclose(file);
+      } else {
+        Str_Format(text, sizeof(text), "{\n\tdiffusemap %s\n}\n", materials.unsaved[i].basename);
+      }
+
+      setMaterialKey(text, sizeof(text), "roughness", materials.unsaved[i].roughness);
+      setMaterialKey(text, sizeof(text), "hardness", materials.unsaved[i].hardness);
+      setMaterialKey(text, sizeof(text), "specularity", materials.unsaved[i].specularity);
+
+      file = fopen(full, "wb");
+      if (file) {
+        fwrite(text, 1, strlen(text), file);
+        fclose(file);
+
+        cgi.Print("Wrote %s\n", full);
+        count++;
+        continue;
+      }
+    }
+
+    Cg_Warn("Failed to write %s\n", path);
+    materials.unsaved[kept++] = materials.unsaved[i];
   }
 
-  for (int32_t i = 0; i < materials.numTuned; i++) {
-    const char *line = va("%s roughness %g hardness %g specularity %g\n", materials.tuned[i].name,
-                          materials.tuned[i].roughness, materials.tuned[i].hardness, materials.tuned[i].specularity);
-    cgi.WriteFile(file, line, 1, strlen(line));
-  }
-
-  cgi.CloseFile(file);
+  materials.numUnsaved = kept;
+  cgi.Print("Saved %d material(s)\n", count);
 }
 
 /**
@@ -241,22 +326,13 @@ static void didSelectLivery(Select *select, Option *option) {
 }
 
 /**
- * @brief SliderDelegate for the light, which is the viewer's own: the time of day, where the sun stands about
- * the aircraft, and the strengths of its light and of the sky's.
+ * @brief SliderDelegate for the time of day.
  */
-static void didSetLight(Slider *slider, double value) {
+static void didSetTime(Slider *slider, double value) {
 
   AircraftViewerViewController *this = slider->delegate.self;
 
-  if (slider == this->time) {
-    this->model->hour = (float) value;
-  } else if (slider == this->sunYaw) {
-    this->model->sunYaw = (float) value;
-  } else if (slider == this->sunlight) {
-    this->model->sunlight = (float) value;
-  } else if (slider == this->skylight) {
-    this->model->skylight = (float) value;
-  }
+  this->model->hour = (float) value;
 }
 
 /**
@@ -287,8 +363,6 @@ static void didSetFinish(Slider *slider, double value) {
 
     recordFinish(def);
   }
-
-  writeTuned();
 }
 
 /**
@@ -300,6 +374,8 @@ static void didSelectMaterial(Select *select, Option *option) {
 
   Str_Copy(materials.selected, materials.listed[(intptr_t) option->value], sizeof(materials.selected));
   loadFinish(this);
+
+  materials.flashUntil = SDL_GetTicks() + VIEWER_FLASH_MILLIS;
 }
 
 /**
@@ -310,16 +386,13 @@ static int32_t compareGroups(const void *a, const void *b) {
 }
 
 /**
- * @brief AircraftModelViewDelegate callback, which gathers the materials that the scene wears, and lists them
- * again if they are others than those listed.
+ * @brief Gathers the materials that the scene wears, but for the crew's, and lists them again if they are others
+ * than those listed.
  */
-static void didRender(AircraftModelView *view) {
-
-  AircraftViewerViewController *this = view->delegate.self;
+static void listMaterials(AircraftViewerViewController *this, const RenderView *scene) {
 
   materials.numWorn = materials.numGroups = 0;
 
-  const RenderView *scene = &view->scene;
   for (int32_t i = 0; i < scene->numEntities; i++) {
     const RenderEntity *e = &scene->entities[i];
 
@@ -330,7 +403,7 @@ static void didRender(AircraftModelView *view) {
     const RenderMeshFace *face = e->model->mesh->faces;
     for (int32_t j = 0; j < e->model->mesh->numFaces; j++, face++) {
       RenderMaterial *material = e->hasSkins ? e->skins[j] : face->material;
-      if (material) {
+      if (material && strncmp(material->def->basename, "players/", 8)) {
         addMaterial(material, face->numElements);
       }
     }
@@ -376,6 +449,53 @@ static void didRender(AircraftModelView *view) {
 }
 
 /**
+ * @brief Shows the selected material in red, by dressing each face that wears it in the flash's material.
+ */
+static void flashSelected(RenderView *scene) {
+
+  RenderMaterial *flash = cgi.LoadMaterial(VIEWER_FLASH_MATERIAL, ASSET_CONTEXT_MODELS);
+  if (!flash) {
+    return;
+  }
+
+  for (int32_t i = 0; i < scene->numEntities; i++) {
+    RenderEntity *e = &scene->entities[i];
+
+    if (!e->model || !e->model->mesh) {
+      continue;
+    }
+
+    const RenderMeshFace *face = e->model->mesh->faces;
+    for (int32_t j = 0; j < e->model->mesh->numFaces; j++, face++) {
+      RenderMaterial *worn = e->hasSkins ? e->skins[j] : face->material;
+
+      char name[MAX_QPATH] = "";
+      if (worn) {
+        groupName(worn->def->basename, name, sizeof(name));
+      }
+
+      e->skins[j] = strcmp(name, materials.selected) ? worn : flash;
+    }
+
+    e->hasSkins = true;
+  }
+}
+
+/**
+ * @brief AircraftModelViewDelegate callback, as the scene is about to be drawn.
+ */
+static void willRender(AircraftModelView *view) {
+
+  AircraftViewerViewController *this = view->delegate.self;
+
+  listMaterials(this, &view->scene);
+
+  if (SDL_GetTicks() < materials.flashUntil) {
+    flashSelected(&view->scene);
+  }
+}
+
+/**
  * @brief Closes the viewer, and so shows the menus that it stands over.
  */
 static void dismiss(AircraftViewerViewController *self) {
@@ -393,7 +513,9 @@ static void didClickButton(Button *button) {
 
   AircraftViewerViewController *this = button->delegate.self;
 
-  if (button == this->pilot) {
+  if (button == this->save) {
+    saveMaterials();
+  } else if (button == this->pilot) {
     this->model->cockpit = !this->model->cockpit;
   } else if (button == this->reset) {
     $(this->model, reset);
@@ -420,13 +542,11 @@ static void loadView(ViewController *self) {
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("livery", &this->livery),
     MakeOutlet("time", &this->time),
-    MakeOutlet("sunYaw", &this->sunYaw),
-    MakeOutlet("sunlight", &this->sunlight),
-    MakeOutlet("skylight", &this->skylight),
     MakeOutlet("material", &this->material),
     MakeOutlet("roughness", &this->roughness),
     MakeOutlet("hardness", &this->hardness),
     MakeOutlet("specularity", &this->specularity),
+    MakeOutlet("save", &this->save),
     MakeOutlet("pilot", &this->pilot),
     MakeOutlet("reset", &this->reset),
     MakeOutlet("turn", &this->turn),
@@ -437,6 +557,7 @@ static void loadView(ViewController *self) {
   assert(view);
 
   this->model->daylight = true;
+  this->model->still = true;
 
   for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
     $(this->aircraft, addOption, Pm_Aircraft(i)->title, (ident) (intptr_t) i);
@@ -467,15 +588,8 @@ static void loadView(ViewController *self) {
   $(this->time, setValue, this->model->hour);
   $(this->time, formatLabel);
 
-  $(this->sunYaw, setValue, this->model->sunYaw);
-  $(this->sunlight, setValue, this->model->sunlight);
-  $(this->skylight, setValue, this->model->skylight);
-
-  Slider *lights[] = { this->time, this->sunYaw, this->sunlight, this->skylight };
-  for (size_t i = 0; i < lengthof(lights); i++) {
-    lights[i]->delegate.didSetValue = didSetLight;
-    lights[i]->delegate.self = this;
-  }
+  this->time->delegate.didSetValue = didSetTime;
+  this->time->delegate.self = this;
 
   this->material->delegate.didSelectOption = didSelectMaterial;
   this->material->delegate.self = this;
@@ -487,10 +601,13 @@ static void loadView(ViewController *self) {
   }
 
   this->model->delegate.self = this;
-  this->model->delegate.didRender = didRender;
+  this->model->delegate.willRender = willRender;
 
   // a view controller made anew finds nothing listed
   materials.numListed = 0;
+
+  this->save->delegate.didClick = didClickButton;
+  this->save->delegate.self = this;
 
   this->pilot->delegate.didClick = didClickButton;
   this->pilot->delegate.self = this;
