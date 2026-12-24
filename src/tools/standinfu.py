@@ -45,6 +45,9 @@ INSET = 0.25  # the stand-in lies this far inside the mesh's walls and below its
 CELL = 0.1  # the grid on which the roof is sampled
 NO_STANDIN = ("mill",)  # it stands on its post, and keeps its hull of clip
 RUINS = ("ruin",)  # these are a box to each of their walls
+# no map stands an aerodrome's building, for the scenarios stand the hangars. Its patches keep their place, so that
+# the others keep theirs, at the colours that the maps' atlases have: a new hangar then changes no atlas
+HELD = {"aerodrome": ((84, 86, 58), (86, 90, 56))}
 WALL_CELL = 0.05  # the grid on which a ruin's walls are sought; a box lies a cell inside its wall's faces
 WALLS = 6  # the most boxes to a ruin
 WALL_WORTH = 0.3  # the least that one must hold of the ruin that the others do not, in cubic metres
@@ -553,7 +556,10 @@ def fit_all(manifest, game: str):
       if building.category in NO_STANDIN or (building.category in RUINS) != ruins:
         continue
       index[building.model] = len(standins)
-      standins.append((fit_ruin if ruins else fit)(building, game, textures))
+      standin = (fit_ruin if ruins else fit)(building, game, textures)
+      if building.category in HELD:
+        standin["wall"], standin["roof"] = HELD[building.category]
+      standins.append(standin)
   return standins, index
 
 

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import math
 import tempfile
@@ -131,6 +132,16 @@ class StandinTest(unittest.TestCase):
   def ruin(self, text):
     (self.game / "models" / "test" / "ruin.obj").write_text(text)
     return standinfu.fit_ruin(self.manifest[1], str(self.game), standinfu.Textures(str(self.game)))["boxes"]
+
+  def test_an_aerodromes_patches_are_held_whatever_its_model(self):
+    hangar = dataclasses.replace(self.manifest[0], model="models/test/hangar.obj", category="aerodrome")
+    (self.game / hangar.model).write_text(HOUSE)
+    standins, index = standinfu.fit_all([hangar] + self.manifest, str(self.game))
+    atlas = standinfu.atlas(standins)
+    for k, held in enumerate(standinfu.HELD["aerodrome"]):
+      x, y = standinfu.patch_centre(2 * index[hangar.model] + k)
+      self.assertEqual(atlas.getpixel((int(x), int(y))), held)
+    self.assertEqual(index["models/test/house.obj"], 1, "the others follow its patches")
 
   def test_a_ruin_is_its_walls_and_open_between_them(self):
     boxes = self.ruin(walls(*RUIN))
