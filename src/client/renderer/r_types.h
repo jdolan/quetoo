@@ -2412,11 +2412,11 @@ typedef enum {
   VIEW_FLAG_NO_DELTA = 0x1,
 
   /**
-   * @brief A player model view is lit as a model in the open air of the world is, where a world is
-   * loaded: its ambient light samples the world's sky, as the world's view does, and the whole of it,
-   * as nothing near a model in the air hides any of it from it.
+   * @brief A player model view is lit as a model in the open air is: a clear sky, the same in every
+   * direction, lights it and is reflected in it, tinted by the view's `skyTint`, and nothing near hides
+   * any of it. It is the view's own, and no world's.
    */
-  VIEW_FLAG_WORLD_SKY = 0x2,
+  VIEW_FLAG_OPEN_SKY = 0x2,
 } RenderViewFlags;
 
 /**

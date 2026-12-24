@@ -115,20 +115,20 @@ typedef struct {
 void Cg_ParseSun(void);
 
 /**
- * @return The time of day that the client's view is lit by, in hours: the level's, or what it is held at.
+ * @brief The light of a clear summer's day at an hour of it, for a view that no level lights: the direction toward
+ * the sun, or by night the moon; the color and the strength of its light, from 0 to 1, a high sun's; and the tints
+ * of the ambient light, of the sky, and of the sky's glow about the sun.
  */
-float Cg_TimeOfDay(void);
+typedef struct {
+  Vec3 direction, color;
+  float intensity;
+  Vec3 ambient, sky, glow;
+} CGameDaylight;
 
 /**
- * @brief Holds the client's own view at the time of day, in hours, until it is released: its sun, its moon,
- * its sky and their light. The level's time passes on as it did, for the server and for everyone else.
+ * @return The light of a clear summer's day at the hour, from 0 to 24.
  */
-void Cg_HoldTimeOfDay(float hours);
-
-/**
- * @brief Gives the client's view back the level's time of day.
- */
-void Cg_ReleaseTimeOfDay(void);
+CGameDaylight Cg_ClearDaylight(float hours);
 
 /**
  * @return The sun this frame.
