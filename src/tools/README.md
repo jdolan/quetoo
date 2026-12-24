@@ -868,12 +868,13 @@ terracefu --paint textures/aces/terraces.jpg
   sides, as near as they fit, none on a road, water, woods, another terrace or a building that stays.
 - A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces
   keep clear of it. `--landmark NAME X Y YAW` stands a building of the manifest where it is asked for.
+- `--fields` takes a scenario, whose aerodromes' fields, and `--field-margin` about them, no terrace stands on.
 - `--detail` makes the terraces detail brushes, which never split the BSP and cut no holes in the ground beneath them.
 - `--paint` draws their texture, 4096 square over 56 units: fronts of three storeys and of two, backs, a tiled and a
   slated roof and gable ends, with its `_norm` map and both again as `-winter`. Its material is the game data's, with
   `roughness 1` for the normal map.
-- Neither `terrainfu chart`, which draws the buildings from their models, nor `terrainfu mask`, which keeps grass out of
-  roads and woods, knows of terraces yet: a terraced city is blank on the chart, and grass grows on its roofs.
+- `terrainfu chart` draws each terrace's footprint as a building's. A terraced map gives `terrainfu mask` its city with
+  `--city`, or grass grows on the roofs: it grows on anything solid that is drawn.
 
 It needs numpy, Pillow and scikit-image.
 

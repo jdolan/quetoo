@@ -38,6 +38,7 @@ LENGTH = (14.0, 34.0)
 SHORTEST = 8.0
 SETBACKS = tuple(range(3, 13))  # from a street's middle to a terrace's front, the nearest first
 CELL = 1.0  # the grid on which the free ground is kept
+FIELD_MARGIN = 100.0  # how far about an aerodrome's field nothing stands
 DETAIL = 0x8000000  # CONTENTS_DETAIL: never a node of the BSP
 
 
@@ -146,6 +147,12 @@ class Grid:
       return None
     return i, j
 
+  def bar(self, x0, y0, x1, y1):
+    """Takes what of the grid lies in the box, which may reach beyond it."""
+    i0, i1 = max(int((self.y1 - y1) / CELL), 0), max(int((self.y1 - y0) / CELL) + 1, 0)
+    j0, j1 = max(int((x0 - self.x0) / CELL), 0), max(int((x1 - self.x0) / CELL) + 1, 0)
+    self.blocked[i0:i1, j0:j1] = True
+
   def clear(self, *rectangle):
     cells = self.points(*rectangle, 0.3, 0.8)
     return cells is not None and not self.blocked[cells].any()
@@ -245,7 +252,7 @@ def lay(grid, segments, ground, rng, detail=False):
   return brushes
 
 
-def build(entities, terrain, city, manifest, seed=1916, detail=False, landmarks=()):
+def build(entities, terrain, city, manifest, seed=1916, detail=False, landmarks=(), fields=(), margin=FIELD_MARGIN):
   """Takes the city's buildings out of the map and stands its terraces. Returns (buildings removed, terraces, the
   street's length)."""
   world = entities[0]
@@ -299,7 +306,9 @@ def build(entities, terrain, city, manifest, seed=1916, detail=False, landmarks=
 
   grid = Grid(terrain, city, bounds)
   for x, y, r in staying:
-    grid.take((x - r, y - r), (1, 0), (0, 1), 2 * r, 2 * r)
+    grid.bar(x - r, y - r, x + r, y + r)
+  for x0, y0, x1, y1 in fields:
+    grid.bar(x0 - margin, y0 - margin, x1 + margin, y1 + margin)
   import numpy as np
   across = np.asarray(terrain[..., 0]) > 127
   mask = city
@@ -507,6 +516,10 @@ def parse_args(argv=None):
                                                     "and water (B)")
   p.add_argument("--city", metavar="MASK", help="the city, white inside it, the same size as --terrain")
   p.add_argument("--buildings", metavar="MANIFEST", help="sceneryfu's manifest, whose buildings in the city are removed")
+  p.add_argument("--fields", metavar="ENT", action="append", default=[],
+                 help="a scenario of the map, on whose aerodromes' fields no terrace stands, nor close about them; repeatable")
+  p.add_argument("--field-margin", type=float, default=FIELD_MARGIN,
+                 help=f"how far about each of the --fields no terrace stands (default {FIELD_MARGIN:g})")
   p.add_argument("--detail", action="store_true", help="make the terraces detail brushes, which never split the BSP")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--landmark", nargs=4, action="append", default=[], metavar=("NAME", "X", "Y", "YAW"),
@@ -534,7 +547,8 @@ def main(argv=None) -> int:
     entities = read_map(args.input)
     if not entities:
       raise TerraceError(f"{args.input or 'the input'} holds no map")
-    removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.detail, args.landmark)
+    removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.detail, args.landmark,
+                                   sceneryfu.aerodrome_fields(args.fields), args.field_margin)
     write_map(entities, args.output)
   except (TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"terracefu: {e}", file=sys.stderr)

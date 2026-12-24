@@ -103,6 +103,35 @@ class TerraceTest(unittest.TestCase):
     with self.assertRaises(terracefu.TerraceError):
       self.stand(landmarks=[("palace", "0", "0", "0")])
 
+  def test_no_terrace_stands_on_or_about_a_field(self):
+    entities, _ = self.stand(fields=[(40, -10, 300, 10)], margin=20)
+    for x0, y0, x1, y1, *_ in self.terraces(entities):
+      self.assertFalse(x1 > 21 and y0 < 29 and y1 > -29, (x0, y0, x1, y1))
+
+  def test_the_chart_reads_each_terrace_as_a_building(self):
+    from terrainfu.chart import terrace_building
+    brush = terracefu.terrace((10, 20), (0.6, 0.8), (0.8, -0.6), 30, 9, 2, 12, ("front2", "rear", "tile", 2), 0)
+    name, x, y, z, yaw, (length, depth) = terrace_building(brush)
+    self.assertEqual(name, "terrace")
+    self.assertAlmostEqual(x, 10 + 0.6 * 15, places=2)
+    self.assertAlmostEqual(y, 20 + 0.8 * 15, places=2)
+    self.assertAlmostEqual(z, 2, places=2)
+    self.assertAlmostEqual(length, 30, places=2)
+    self.assertAlmostEqual(depth, 9, places=2)
+    self.assertAlmostEqual(math.tan(math.radians(yaw)), 0.8 / 0.6, places=3)
+
+  def test_the_grass_keeps_out_of_a_city(self):
+    from terrainfu.mask import mask
+    with tempfile.TemporaryDirectory() as directory:
+      terrain, city = town()
+      Image.fromarray(terrain).save(Path(directory) / "terrain.png")
+      Image.fromarray((city * 255).astype(np.uint8)).save(Path(directory) / "city.png")
+      without = mask(str(Path(directory) / "terrain.png"), str(Path(directory) / "a.png"), 1)
+      kept = mask(str(Path(directory) / "terrain.png"), str(Path(directory) / "b.png"), 1, city_path=str(Path(directory) / "city.png"))
+    self.assertEqual(without[50, 50], 255)
+    self.assertEqual(kept[50, 50], 0)
+    self.assertEqual(kept[10, 10], without[10, 10])
+
   def test_detail_terraces_say_so_on_every_side(self):
     entities, _ = self.stand(detail=True)
     brush = next(b for b in entities[0].brushes if any(terracefu.TEXTURE in line for line in b))
