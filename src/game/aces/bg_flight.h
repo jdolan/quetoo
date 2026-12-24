@@ -502,6 +502,11 @@ typedef struct {
 } PMovePropeller;
 
 /**
+ * @brief The most rectangles of the sky that a mount's own aircraft may hide from it.
+ */
+#define PM_MAX_MOUNT_MASKS 4
+
+/**
  * @brief A flexible gun's mount, with the gunner who works it: where its muzzle is, and the arcs it
  * may fire through, which keep its bullets clear of its own aircraft's wings, tail and propellers.
  * The arcs are symmetric about the aircraft's centre line, as its structure is: the gun's bearing
@@ -520,6 +525,14 @@ typedef struct {
    */
   float bearingMin, bearingMax;
   float elevationMin, elevationMax;
+
+  /**
+   * @brief What its own aircraft hides from it within those spans, each a rectangle of bearing and elevation:
+   * its bearing's least and greatest, then its elevation's. The gun does not fire into one, whichever the
+   * spans say, as a tail or a nacelle stands in its way. There are few, and none is common.
+   */
+  float masks[PM_MAX_MOUNT_MASKS][4];
+  int32_t numMasks;
 
   /**
    * @brief The gun.
