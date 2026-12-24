@@ -1123,6 +1123,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadCheck(reader, a->numSeats <= a->crew, "seats must be no more than its crew");
   Pm_ReadCheck(reader, (!wing || a->wingArea > 0.f) && a->power > 0.f && a->fuel > 0.f,
                "wingArea, power and fuel must be positive");
+  Pm_ReadCheck(reader, a->fuel * 10.f <= INT16_MAX, "fuel must be no more than 3,276 litres, which are counted by the decilitre");
   Pm_ReadCheck(reader, !wing || (a->stallSpeed > 0.f && a->maxSpeed > a->stallSpeed), "stallSpeed must be positive, and maxSpeed exceed it");
   Pm_ReadCheck(reader, a->maxSpeed > 0.f && a->vne >= a->maxSpeed, "maxSpeed must be positive, and vne no less than it");
   Pm_ReadCheck(reader, !wing || (a->climbSpeed > 0.f && a->climbRate > 0.f && a->climbRate < a->climbSpeed),

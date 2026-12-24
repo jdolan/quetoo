@@ -89,6 +89,13 @@ const RenderModel *Cg_BalloonModel(void) {
 #define CG_BALLOON_LENGTH 28.f
 
 /**
+ * @brief How often, in milliseconds, each section of an airship's hull that is alight throws up its flames and its
+ * smoke, and how many flames it throws up each time.
+ */
+#define CG_AIRSHIP_FIRE_INTERVAL 60
+#define CG_AIRSHIP_FLAMES 5
+
+/**
  * @brief How many times as far as other objects a balloon is drawn: it is aloft, and a target that
  * pilots seek from kilometres off.
  */
@@ -154,6 +161,93 @@ static void Cg_BalloonFire(ClientEntity *ent, float burn, bool wreck) {
     .endColor = Vec3_One(),
     .flags = SPRITE_DARKEN,
   });
+}
+
+/**
+ * @see cg_aces.h
+ */
+float Cg_AirshipChar(const ClientEntity *ent) {
+
+  const int32_t lit = (int32_t) ent->current.AIRCRAFT_BURNING;
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    count += (lit >> i) & 1;
+  }
+
+  return 1.f - .8f * count / G_AIRSHIP_SECTIONS;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  const int32_t lit = (int32_t) ent->current.AIRCRAFT_BURNING;
+
+  if (!lit || !(ent->current.effects & EF_ENGINE_FIRE) || !Cg_TrailDue(&ent->timestamp, CG_AIRSHIP_FIRE_INTERVAL)) {
+    return;
+  }
+
+  const Vec3 center = Box3_Center(a->bounds), size = Box3_Size(a->bounds);
+  const float length = size.x / G_AIRSHIP_SECTIONS, girth = .5f * size.y;
+
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+
+    if (!(lit & (1 << i))) {
+      continue;
+    }
+
+    // the hull tapers to its nose and its tail, and the fire with it
+    const float along = (i + .5f) / G_AIRSHIP_SECTIONS * 2.f - 1.f;
+    const float radius = girth * sqrtf(1.f - .8f * along * along);
+
+    const Vec3 middle = Vec3_Fmaf(Vec3_Fmaf(origin, a->bounds.maxs.x - (i + .5f) * length, forward), center.z, up);
+
+    Cg_AddLight(&(const CGameLight) {
+      .origin = Vec3_Fmaf(middle, radius + 6.f, Vec3_Up()),
+      .radius = 12.f * girth * RandomRangef(.85f, 1.f),
+      .color = MakeVec3(1.f, .55f, .25f),
+      .intensity = 3.f,
+      .decay = 2 * CG_AIRSHIP_FIRE_INTERVAL,
+    });
+
+    // flames wrap its sides and stand off its back, where the gas goes up
+    for (int32_t j = 0; j < CG_AIRSHIP_FLAMES; j++) {
+
+      const float round = Radians(RandomRangef(-110.f, 110.f));
+
+      Vec3 point = Vec3_Fmaf(middle, RandomRangef(-.55f, .55f) * length, forward);
+      point = Vec3_Fmaf(point, sinf(round) * radius, right);
+      point = Vec3_Fmaf(point, cosf(round) * radius, up);
+
+      Cg_AddSprite(&(CGameSprite) {
+        .atlasImage = cgameMedia.sprites.flame,
+        .origin = point,
+        .velocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(8.f, 20.f)),
+        .lifetime = 600 + Randomf() * 700,
+        .size = RandomRangef(.6f, 1.3f) * girth,
+        .sizeVelocity = -.3f * girth,
+        .rotation = RandomRadian(),
+        .rotationVelocity = RandomRangef(-.6f, .6f),
+        .color = ColorHSV(RandomRangef(15.f, 45.f), 1.f, 1.f).vec3,
+      });
+    }
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(Vec3_Fmaf(middle, radius, up), Vec3_RandomRange(-.4f * girth, .4f * girth)),
+      .velocity = MakeVec3(RandomRangef(-2.f, 2.f), RandomRangef(-2.f, 2.f), RandomRangef(12.f, 20.f)),
+      .size = RandomRangef(1.f, 1.6f) * girth,
+      .sizeVelocity = .6f * girth,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.3f, .3f),
+      .lifetime = 4000 + Randomf() * 3000,
+      .color = MakeVec3(.07f, .06f, .05f),
+      .endColor = Vec3_One(),
+      .flags = SPRITE_DARKEN,
+    });
+  }
 }
 
 /**

@@ -37,6 +37,7 @@ game_la_SOURCES = \
 	g_aces_artillery.c \
 	g_aces_aircraft.c \
 	g_aces_balloon.c \
+	g_aces_searchlight.c \
 	g_aces_client.c \
 	g_aces_damage.c \
 	g_aces_engine.c \

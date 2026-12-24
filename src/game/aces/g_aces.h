@@ -251,6 +251,11 @@ typedef struct {
   uint32_t fireTime;
 
   /**
+   * @brief When a searchlight's beam last fell on it.
+   */
+  uint32_t litTime;
+
+  /**
    * @brief The damage that the aircraft's pilot, engine and airframe have taken since they were last
    * told of it, by `GameDamagePart`, and when the last of it struck: a burst is told of as one.
    */
@@ -1331,6 +1336,29 @@ void G_Balloon_Think(GameEntity *ent);
  * @brief A kite balloon of the team's, or of no team's, as its entity spawns. Its QUAKED comment describes it.
  */
 void G_misc_balloon(GameEntity *ent, const GameTeam *team);
+
+// g_aces_searchlight.c
+
+/**
+ * @brief Sets the level's music, where the map names none: as many of each team's tracks as of the other's, for a level
+ * has too few for them all, in an order that no two levels share. The client game plays a pilot their own team's.
+ */
+void G_LevelMusic(void);
+
+/**
+ * @brief Forgets every searchlight, as a level begins.
+ */
+void G_ClearSearchlights(void);
+
+/**
+ * @return True if a searchlight's beam is on the client's aircraft, which is then seen by night as by day.
+ */
+bool G_SearchlightLit(const GameClient *cl);
+
+/**
+ * @brief A searchlight of the team's, or of no team's, as its entity spawns. Its QUAKED comment describes it.
+ */
+void G_misc_searchlight(GameEntity *ent, const GameTeam *team);
 
 // g_aces_artillery.c
 

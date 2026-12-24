@@ -66,9 +66,13 @@
 #define DEFAULT_PLAYER_MODEL "pilot"
 
 /**
- * @brief Aces plays its own music, in a directory that no other game's music is listed from.
+ * @brief Aces plays its own music, in a directory that no other game's music is listed from; and each team's in one of
+ * its own within it, by which the game lists it, and the client game plays a pilot their own team's: the names of its
+ * tracks begin with it.
  */
 #define DEFAULT_MUSIC_DIR "music/aces"
+#define GAME_ENTENTE_MUSIC "aces/entente/"
+#define GAME_CENTRAL_MUSIC "aces/central/"
 
 /**
  * @brief Its players are pilots, and an AI one is marked so.
@@ -216,6 +220,11 @@ typedef enum {
  * `termination`'s `x` and `y` are where its pilot looks.
  */
 #define AIRCRAFT_BURNING termination.z
+
+/**
+ * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
+ */
+#define G_AIRSHIP_SECTIONS 8
 
 /**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
@@ -788,6 +797,7 @@ typedef enum {
   TRAIL_QUAKE_GRENADE,
   TRAIL_LASER,
   TRAIL_QUAKE2_HYPERBLASTER,
+  TRAIL_SEARCHLIGHT, // a searchlight, alight: its beam points as its entity does
 } GameEntityTrail;
 
 /**

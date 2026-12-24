@@ -551,7 +551,7 @@ bool G_CheckCvars_Aces(void) {
  cloud_top : The altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
  cloud_seed : The seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
  overcast : The share of the sky that a sheet of cloud covers, high above the cumulus, from 0, none, to 1, all of it, which hides the sun and the moon at every height, whether or not it rains, as g_overcast; unset, 0. A level whose sky is the overcast family sets 1.
- music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/radetzky-march and so on; unset, the tracks in music/aces, but the menu track, are shuffled.
+ music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/central/radetzky-march and so on; unset, four of each team's, from music/aces/entente and music/aces/central. A pilot hears only their own team's, a track whose name begins aces/entente/ or aces/central/, where the level has any of them.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
 */
@@ -593,6 +593,8 @@ void G_InitMedia_Aces(void) {
 void G_ConfigureLevel_Aces(void) {
 
   gamePrevious.ConfigureLevel();
+
+  G_LevelMusic();
 
   gameLevel.gravity = PM_GRAVITY;
 
@@ -671,6 +673,8 @@ void G_LevelWillSpawn_Aces(void) {
   // and its wakes, which the air no longer holds
   G_ClearWakes();
 
+  G_ClearSearchlights();
+
   memset(&gameScenario, 0, sizeof(gameScenario));
 
   // the bots' state names the last level's guns, sites and teammates: they begin this one anew
@@ -699,6 +703,7 @@ static const struct {
   void (*Spawn)(GameEntity *ent, const GameTeam *team);
 } teamClasses[] = {
   { "misc_balloon", G_misc_balloon },
+  { "misc_searchlight", G_misc_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },
   { "func_machine_gun_nest", G_func_machine_gun_nest },
@@ -706,11 +711,12 @@ static const struct {
 
 /**
  * @brief Quetoo's movers, triggers and teleporters, which no aircraft can use: Aces's .fgd lists
- * none of them, and a map that has one has it dropped.
+ * none of them, and a map that has one has it dropped. Its func_wall Aces keeps, which a town's
+ * terraces are, so that quemap cuts none of the ground against them.
  */
 static const char *quetooClasses[] = {
   "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
-  "func_plat", "func_rotating", "func_timer", "func_train", "func_wall", "func_water",
+  "func_plat", "func_rotating", "func_timer", "func_train", "func_water",
   "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
   "target_light", "target_string",
   "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",

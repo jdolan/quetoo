@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 35 flyable aircraft, 18 Entente and 17 Central Powers:
+There are currently 38 flyable aircraft, 21 Entente and 17 Central Powers:
 
 ### Entente
 
@@ -27,16 +27,19 @@ There are currently 35 flyable aircraft, 18 Entente and 17 Central Powers:
 | Caudron G.4 | 1915 | A French twin-engined biplane used for bombing and reconnaissance, one of the first twin-engined aircraft in wide use. René Fonck scored his first confirmed victories flying it. |
 | Bristol Scout D | 1916 | The Scout C refined, the last of the Bristol Scouts, here with the 100 hp Gnome Monosoupape that fifty of the RNAS's had, which gave it 104 mph. Few had the synchronised Vickers that would have made it a fighter, and the RFC sent no more to France after the summer of 1916. |
 | Nieuport 11 | 1916 | A small French sesquiplane nicknamed the Bébé. Its performance over the Fokker Eindecker helped the French win air superiority during the Battle of Verdun. |
+| Sopwith 1 1/2 Strutter | 1916 | A British two-seater, the first in British service with a gun that fired through its airscrew, which reached the front in April 1916 with the RNAS and in July with the RFC. Its pilot had a Vickers and his observer a Lewis on a Scarff ring, and it carried light bombs. The French built it in thousands. |
 | Airco DH.2 | 1916 | A British single-seat pusher biplane, the first effectively armed British single-seat fighter. It helped the RFC contest the Fokker Eindecker in 1916, and James McCudden became an ace flying it. |
 | R.A.F. B.E.12 | 1916 | The B.E.2c with the 150 hp RAF 4a air-cooled V-12 and a single seat, built to fight, in service with Nos. 19 and 21 Squadrons in France from August 1916 and withdrawn in March 1917. Its synchronised Vickers sat on the port side, and it carried up to 336 lb of bombs. It was stable, and no more manoeuvrable than the B.E.2c: Lieutenant Watkins of No. 37 Squadron shot down the Zeppelin L 48 in one in June 1917. |
 | Nieuport 17 | 1916 | An improved French sesquiplane with better climb and manoeuvrability. Georges Guynemer, Albert Ball and Billy Bishop all flew it, and it was used by the Escadrille Lafayette. |
 | SPAD S.VII | 1916 | A French single-seat fighter, sturdy and good in a dive. Georges Guynemer and Francesco Baracca flew it, but its single machine gun was outgunned by German fighters carrying two. |
+| Sopwith Pup | 1916 | A light British single-seater with one Vickers and an 80 hp rotary, much liked for how it handled, which held its height in a turn against faster German fighters. It reached the front with No. 8 Squadron RNAS in October 1916. |
 | Sopwith Triplane | 1916 | The first military triplane to see operational service, flown by the Royal Naval Air Service. Its climb and agility impressed German pilots, and the all-Canadian Black Flight of No. 10 Naval Squadron was among its best-known users. |
 | Caproni Ca.3 | 1917 | An Italian three-engined heavy bomber, the most-produced of the Caproni Ca. series with roughly 250 to 300 built. It was used by the Italian Army and Navy, and by the French and American forces. |
 | SPAD S.XIII | 1917 | A French fighter with two machine guns and a strong airframe, one of the most-produced fighters of the war. It equipped most French fighter squadrons, and René Fonck scored 75 victories in it. |
 | Breguet 14 | 1917 | A French two-seat bomber and reconnaissance biplane, one of the first mass-produced aircraft with much aluminium in its structure. It was flown by French, American and Belgian crews, and it was known for its speed. |
 | RAF S.E.5a | 1917 | A British fighter, fast and strong, whose stable airframe made it a steady gun platform rather than a nimble dogfighter. Aces such as Mannock, McCudden and Bishop flew it. |
 | Sopwith Camel | 1917 | A British fighter famous for its agility in a dogfight, though hard to fly for novices. It is credited with more kills than any other Allied fighter of the war, and Billy Barker scored 46 victories in one. |
+| Sopwith Dolphin | 1918 | A British fighter with back-staggered wings, its pilot's head above the upper one for the view. Two synchronised Vickers, and two Lewis aimed up and forward from its centre section, which fire with the second trigger. It reached Nos. 19 and 79 Squadrons in February 1918. |
 | Nieuport 28 | 1918 | A French rotary-engined fighter, slim and fast, which the French passed over for the SPAD S.XIII, and the first fighter of the American pursuit squadrons. In it Douglas Campbell and Alan Winslow of the 94th Aero Squadron, the Hat in the Ring, scored the AEF's first victories on 14 April 1918, and Eddie Rickenbacker became an ace. |
 | Ansaldo SVA.5 | 1918 | An Italian reconnaissance biplane, fast and with good range and ceiling, that could also carry bombs. The 87th Squadriglia flew it on Gabriele D'Annunzio's 1918 propaganda flight over Vienna. |
 | Handley Page O/400 | 1918 | A British heavy bomber, one of the largest aircraft of its time, used for night and strategic bombing by the RNAS and RAF. Handley Page Transport later flew converted versions as airliners. |
@@ -86,19 +89,20 @@ nests among it: an enemy that shoots at a balloon or a battery, burns or destroy
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
 within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
 or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strike the enemy's
-field guns and howitzers that they see, or that give themselves away by their fire, two of a team's
-fighters at once at the most, or a flight, the nearest: with bombs aboard they bomb them, level, from
-300 m, and with only their guns they strafe them, coming in low with the throttle back and diving at
-12° from 150 m once the gun is about a kilometre off at the most and within 30° of the nose; too high
-above it and near to dive, they fly out to come in lower; and they come round for another pass until it
-is destroyed. A bot holds the gun it strikes until then, or until it may no longer strike it, though
-another comes nearer. A fighter strikes no
-piece within a machine gun nest's reach, and comes in across the line to one beyond it, not over the
-nest; and none strikes the enemy's anti-aircraft guns or machine gun nests, which fire back, the one
-from 400 m to 4 km, all of a run in, and the other from 20 to 700 m, all of a pass, which seldom puts
-as many bullets into a gun as it takes to destroy it. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
-flies with its bombs aboard to bomb the nearest of the enemy's batteries, whatever flies about it, and
-its gunners defend it. A novice reckons where its bombs will fall by tens of metres, and an ace by a
+guns that they see, or that give themselves away by their fire, two of a team's fighters at once at the
+most, or a flight, the nearest: with bombs aboard they bomb them, level, from 300 m, any of its guns,
+the anti-aircraft guns and machine gun nests among them, and with only their guns they strafe its field
+guns and howitzers alone, coming in low with the throttle back and diving at 12° from 150 m once the gun
+is about a kilometre off at the most and within 30° of the nose; too high above it and near to dive, they
+fly out to come in lower; and they come round for another pass until it is destroyed. A bot holds the gun
+it strikes until then, or until it may no longer strike it, though another comes nearer. With only its
+guns, it strafes no field gun within a machine gun nest's reach, and comes in across the line to one
+beyond it, not over the nest, as it does to a balloon that hangs low within a nest's reach; and it never
+strafes the anti-aircraft guns or the machine guns, which fire back, the one from 400 m to 4 km, all of a
+run in, and the other from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it
+takes to destroy it. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
+flies with its bombs aboard to bomb the nearest of the enemy's guns, whatever flies about it, and its
+gunners defend it. A novice reckons where its bombs will fall by tens of metres, and an ace by a
 few. They look ahead for a collision, with a friend or an enemy, and break away from one, each to its
 own right in a head-on pass, as they close for a shot, as their skill bids: a novice two seconds ahead,
 wide, hard and long, and an ace one second, a span clear and briefly, as it presses an attack from
@@ -752,6 +756,22 @@ one of their own team's aircraft is in the line of fire, and their bullets damag
 
 A nest's keys are those of an anti-aircraft gun: its `angle`, `rate`, `range`, `health`, `points`, `name`,
 `targetname`, `START_OFF` and `model`. It has no model of its own yet: the field gun's stands in for it.
+
+## Searchlights
+
+A level's searchlights, `misc_searchlight_team1` for the Entente and `misc_searchlight_team2` for the Central
+Powers, or `misc_searchlight` for neither, light the enemy's aircraft by night. By day they are out. An aircraft
+in a beam is seen as by day, by the crews of the guns and the nests and by the bots, for as long as the beam is on
+it.
+
+A searchlight's crew hear an aircraft within 7 km, by their sound locator, which tells them only about where it
+is: they search up to 9 degrees about it, closing on it every 14 s, until their beam, 2.4 degrees across, falls on
+it. Then they follow it, at 14 degrees a second, twice as fast as they search, until it slips out by turning hard
+close by, or goes into a cloud, and 2.5 s after they last saw it they search again. Four at most hold one
+aircraft, and the rest search on. Those that hear nothing sweep the sky before them.
+
+Its keys are its `angle`, the bearing about which it sweeps, and its `range`, how far it shows an aircraft, in
+metres, 4,500 by default. It cannot be destroyed yet, nor has it a model of its own. A level has 64 at most.
 
 ## Kite balloons
 

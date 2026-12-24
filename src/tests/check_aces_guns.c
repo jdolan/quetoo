@@ -297,7 +297,7 @@ START_TEST(check_Aces_MountArcs) {
   }
 
   Test_Report("arcs: %d mounts, %d rays, none strikes its own aircraft\n", mounts, rays);
-  ck_assert_int_eq(mounts, 15);
+  ck_assert_int_eq(mounts, 16);
 } END_TEST
 
 /**

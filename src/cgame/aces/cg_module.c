@@ -565,6 +565,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateFlyButton();
 
+  Cg_UpdateMusic();
+
   Cg_AddOilShower();
 }
 
@@ -865,6 +867,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_ClearWakes();
   Cg_ClearDebris();
   Cg_LoadDebris();
+  Cg_LoadSearchlights();
   Cg_ClearEntities();
   Cg_ClearControls();
 

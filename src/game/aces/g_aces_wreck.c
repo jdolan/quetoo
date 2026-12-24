@@ -712,6 +712,11 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   const GameAircraftState *craft = &gameAircraft[cl->ps.client];
   wreck->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, craft->rpm, G_LostSurfaces(craft));
 
+  // an airship's hull burns on, where it was alight
+  if (Pm_Aircraft(craft->index)->airship) {
+    wreck->s.AIRCRAFT_BURNING = ent->s.AIRCRAFT_BURNING;
+  }
+
   wreck->bounds = ent->bounds;
   wreck->solid = SOLID_NOT;
   wreck->moveType = MOVE_TYPE_NONE;

@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 78
+#define CGAME_API_VERSION 79
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -939,6 +939,13 @@ typedef struct {
    * @param play The play sample.
    */
   void (*AddSample)(SoundStage *stage, const SoundPlaySample *play);
+
+  /**
+   * @brief Plays, of the level's music, only the tracks whose names begin with the prefix, such as a directory below
+   * `music/` with its slash, from the next track on; or all of them, for the empty prefix, or while it has none of them.
+   * @param now True to begin the next at once, if one is playing that the prefix leaves out.
+   */
+  void (*FilterMusic)(const char *prefix, bool now);
 
   /**
    * @brief Begins a voice transmission on `channel`, which the game defines.
