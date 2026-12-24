@@ -5184,10 +5184,16 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   // strength would turn it nearly across its way; and climbing out into a headwind, the crab would lower
   // its nose, which it holds up off the ground, by a degree or two
   const Vec3 wind = G_WindAt(cl->entity->s.origin);
+  const float airspeed = Vec3_Length(Vec3_Subtract(cl->ps.pmState.velocity, wind));
   Vec3 direction = p->direction;
   if (!p->aiming && Vec3_Equal(p->runway, Vec3_Zero()) && !(cl->ps.pmState.flags & PMF_ON_GROUND)) {
-    direction = Pm_CrabCourse(direction, wind, Vec3_Length(Vec3_Subtract(cl->ps.pmState.velocity, wind)));
+    direction = Pm_CrabCourse(direction, wind, airspeed);
   }
+
+  // whatever it is about, it eases its engine as its airspeed nears the most that its surfaces stand: a heavy
+  // one, easing down to its cruising altitude at full throttle, passed it, and fluttered its controls away
+  controls.throttle = Minf(controls.throttle, 1.f - Clampf01((airspeed / a->vne - doctrine.diveSpeed) /
+                                                             (1.f - doctrine.diveSpeed)));
 
   // on its wheels, its runway is laid into the wind already, which Pm_FlyTowardInWind would turn it into
   // again, as far as its field allowed or not, were it given it there
@@ -5216,7 +5222,6 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     // and it holds the stick centred, its tail up, until it has the speed to fly with a margin, and
     // only then draws it back: held back from the first, it flew off at the least speed that its wing
     // lifted it at, its nose high, where its ailerons could not hold up a wing that dropped
-    const float airspeed = Vec3_Length(Vec3_Subtract(cl->ps.pmState.velocity, wind));
     if (airspeed < doctrine.rotateSpeed * a->stallSpeed) {
       controls.elevator = 0.f;
     }
