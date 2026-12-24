@@ -695,9 +695,11 @@ static const PMoveGun *Pm_LoadGun(PMoveReader *reader, const PMoveFiles *files, 
 #pragma mark - Aircraft
 
 /**
- * @brief The teams, in `PMoveFaction`'s order, from `PM_FACTION_ENTENTE`.
+ * @brief The nations, in `PMoveNation`'s order.
  */
-static const char *const factionNames[] = { "entente", "central" };
+static const char *const nationNames[PM_NUM_NATIONS] = {
+  "britain", "france", "usa", "italy", "germany", "austria-hungary"
+};
 
 /**
  * @brief The zones a hit box may be in, in `PMoveZone`'s order. A gunner's boxes are in their mount.
@@ -1015,6 +1017,45 @@ static void Pm_ReadBombLoads(PMoveReader *reader, const Dictionary *root, PMoveA
 }
 
 /**
+ * @brief Reads the nations that flew an aircraft, its builder first, whose team is the one that
+ * flies it here.
+ */
+static void Pm_ReadNations(PMoveReader *reader, const Dictionary *root, PMoveAircraft *a) {
+
+  const Array *nations = Pm_ReadArray(reader, root, NULL, "nations", PM_NUM_NATIONS, true);
+  if (nations == NULL) {
+    return;
+  }
+
+  for (size_t i = 0; i < nations->count; i++) {
+    const Object *value = $(nations, objectAtIndex, i);
+    const char *name = $(value, isKindOfClass, _String()) ? ((const String *) value)->chars : "";
+
+    int32_t nation = 0;
+    while (nation < PM_NUM_NATIONS && strcmp(nationNames[nation], name)) {
+      nation++;
+    }
+
+    if (nation == PM_NUM_NATIONS || a->nations & (1u << nation)) {
+      Pm_ReadError(reader, "nations[%zu] is not a nation, or is named twice", i);
+      return;
+    }
+
+    a->nations |= 1u << nation;
+
+    if (i == 0) {
+      a->nation = nation;
+    }
+  }
+
+  if (nations->count == 0) {
+    Pm_ReadError(reader, "nations must name its builder");
+  }
+
+  a->faction = a->nation < PM_NATION_GERMANY ? PM_FACTION_ENTENTE : PM_FACTION_CENTRAL;
+}
+
+/**
  * @brief Reads an aircraft's file, `models/aircraft/<name>/aircraft.json`, and the engine and guns
  * it names.
  */
@@ -1026,18 +1067,15 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   }
 
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-    "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombLoads",
+    "title", "model", "nations", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
     "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
     "skid", "track", "incidence", "gasVolume", "gasLift", "wakes", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
 
-  int32_t faction = 0;
-
   Pm_ReadString(reader, root, NULL, "title", a->title, sizeof(a->title), true);
   Pm_ReadString(reader, root, NULL, "model", a->model, sizeof(a->model), false);
-  Pm_ReadEnum(reader, root, NULL, "faction", factionNames, lengthof(factionNames), &faction, true);
-  a->faction = PM_FACTION_ENTENTE + faction;
+  Pm_ReadNations(reader, root, a);
 
   Pm_ReadFloat(reader, root, NULL, "mass", &a->mass, true);
   Pm_ReadFloat(reader, root, NULL, "emptyMass", &a->emptyMass, true);
@@ -1342,6 +1380,13 @@ const PMoveAircraft *Pm_Aircraft(int32_t index) {
  */
 const char *Pm_AircraftModel(const PMoveAircraft *a) {
   return *a->model ? a->model : a->name;
+}
+
+/**
+ * @see bg_flight.h
+ */
+const char *Pm_NationName(PMoveNation nation) {
+  return nationNames[nation];
 }
 
 /**

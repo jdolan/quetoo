@@ -446,6 +446,34 @@ START_TEST(check_Aces_FuelFitsStat) {
 } END_TEST
 
 /**
+ * @brief Each aircraft names the nations that flew it, its builder first, and flies for its builder's team:
+ * a Nieuport is French, and the Entente's, whoever else flew it.
+ */
+START_TEST(check_Aces_Nations) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_msg(a->nations & (1u << a->nation), "%s: its builder did not fly it", a->name);
+    ck_assert_msg(a->faction == (a->nation < PM_NATION_GERMANY ? PM_FACTION_ENTENTE : PM_FACTION_CENTRAL),
+                  "%s flies for another team than its builder's", a->name);
+  }
+
+  const PMoveAircraft *spad = Pm_Aircraft(Pm_AircraftIndex("spad-s13"));
+  ck_assert_int_eq(spad->nation, PM_NATION_FRANCE);
+  ck_assert_int_eq(spad->nations, (1u << PM_NATION_BRITAIN) | (1u << PM_NATION_FRANCE) | (1u << PM_NATION_USA) | (1u << PM_NATION_ITALY));
+
+  const PMoveAircraft *albatros = Pm_Aircraft(Pm_AircraftIndex("albatros-d3"));
+  ck_assert_int_eq(albatros->nation, PM_NATION_GERMANY);
+  ck_assert(albatros->nations & (1u << PM_NATION_AUSTRIA_HUNGARY));
+
+  ck_assert_str_eq(Pm_NationName(PM_NATION_USA), "usa");
+  ck_assert_str_eq(Pm_NationName(PM_NATION_AUSTRIA_HUNGARY), "austria-hungary");
+
+} END_TEST
+
+/**
  * @brief The types of bomb weigh what the Air Ministry's leaflets say the British did, and each blast
  * reaches by the cube root of its mass from the 20 lb Cooper's. Every aircraft's loads are each offered
  * whole and then halved, but a load of one bomb, and the aircraft that carried them carry their
@@ -813,6 +841,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AircraftModel);
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
+  tcase_add_test(tcase, check_Aces_Nations);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_BombLoads);
   tcase_add_test(tcase, check_Aces_BombSights);

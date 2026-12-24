@@ -1221,6 +1221,11 @@ identity, and the aircraft of a pilot's `aircraft`. Its `model`, if set, names t
 with another aircraft, whose parts it takes: the Fokker D.VIIF flies the D.VII's model and wears its
 liveries. Adding an aircraft is adding its directory: no code changes.
 
+Its **nations** are those that flew it at the front, its builder first:
+`"nations": [ "france", "britain" ]`, of `britain`, `france`, `usa`, `italy`, `germany` and
+`austria-hungary`. Its builder says which team flies it, the first four the Entente and the last two
+the Central Powers, and which units its instruments read.
+
 Its **seats** are where its crew sit, each the origin of the pilot model seated there, in the
 aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and no more than its
 `crew`. The first is its pilot's, from which it is flown: the player who flies it sits there, as
