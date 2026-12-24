@@ -5470,6 +5470,36 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
 END_TEST
 
 /**
+ * @brief A bot on its way home comes down below the deck as it nears its field, so as to turn onto its final,
+ * rather than circle there too high to land.
+ */
+START_TEST(bot_comes_down_as_it_nears_home)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // its final starts 1.8 km west of where it touches down, and it is a kilometre north of there, at the deck
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(-1800.f, 1000.f, 600.f));
+    p->flying = p->departed = true;
+    p->landing = G_AI_LANDING_JOIN;
+    p->touchdown = Vec3_Zero();
+    p->approach = MakeVec3(1.f, 0.f, 0.f);
+    gi.Trace = Test_TraceGround;
+    clients[0].ps.pmState.origin = clients[0].entity->s.origin;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 270.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(0.f, -40.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.z, -.02f);
+  }
+END_TEST
+
+/**
  * @brief A bot bombs the enemy's machine guns with bombs aboard, a fighter and a bomber alike, and never
  * strafes them: with its bombs gone, it leaves them.
  */
@@ -7408,6 +7438,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
   tcase_add_test(tcase, bot_strafes_an_aircraft_on_the_ground);
+  tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);

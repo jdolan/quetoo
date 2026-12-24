@@ -3738,10 +3738,13 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   if (p->landing == G_AI_LANDING_JOIN) {
     home = Vec3_Fmaf(p->touchdown, -doctrine.finalRange, p->approach);
 
-    // it comes down toward its approach from afar, by a shallow slope, and so is not high when it gets there
+    // it comes down toward its approach from afar, by a shallow slope, and so is not high when it gets there,
+    // and comes down below the deck as it nears it: held at the deck, it circled there, too high to turn onto
+    // its final
     const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(home));
     const float slope = p->touchdown.z + doctrine.finalRange * doctrine.glide + 60.f + .06f * Maxf(distance - 500.f, 0.f);
-    altitude = Minf(cruise, Maxf(slope, ground + doctrine.deck));
+    const float floor = ground + Clampf(.1f * distance, 1.5f * doctrine.clearance, doctrine.deck);
+    altitude = Minf(cruise, Maxf(slope, floor));
   }
 
   Vec3 course = MakeVec3(home.x - origin.x, home.y - origin.y, 0.f);
