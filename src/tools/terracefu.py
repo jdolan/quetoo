@@ -23,7 +23,8 @@ import random
 import re
 import sys
 
-from mapfile import HULL, Entity, brush_planes, brush_vertices, read_map, write_map
+from mapfile import HULL, PLACES, Entity, brush_planes, brush_vertices, caulked, fmt, read_map, textured_face, \
+  write_map
 import sceneryfu
 from toolcommon import Extent
 
@@ -71,10 +72,6 @@ def band(name: str):
   raise KeyError(name)
 
 
-def num(v):
-  return ("%.5f" % v).rstrip("0").rstrip(".") if abs(v) > 5e-6 else "0"
-
-
 def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE):
   """A terrace's brush. `origin` is the middle of one end, `along` the unit vector down its length, `out` the one that
   its front faces; `base` and `eave` are heights, `faces` names the bands of its front, back and roof, and `offset` is
@@ -91,13 +88,9 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
   centre = o + a * length / 2 + z * (base + eave) / 2
   lines = []
 
-  def face(normal, through, u=None, v=None, su=0.0, sv=0.0, name=texture):
-    points = plane_points(normal, centre - (normal @ centre - normal @ through) * normal)
-    if u is None:
-      lines.append(caulked(normal, centre - (normal @ centre - normal @ through) * normal))
-    else:
-      lines.append(f"{points} {name} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
-                   f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(texel)} {num(texel)}")
+  def face(normal, through, u=None, v=None, su=0.0, sv=0.0):
+    at = centre - (normal @ centre - normal @ through) * normal  # the point of the face's plane abreast of the middle
+    lines.append(caulked(normal, at) if u is None else textured_face(normal, at, texture, u, v, su, sv, texel))
 
   # a wall's eaves lie at the top of its band, but that a back of two storeys takes the lower part of a band of three
   def wall(normal, name, height, start):
@@ -116,27 +109,6 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
     face(side * sin + z * cos, o + side * depth / 2 + z * eave, a, down, offset, top - ((o + z * ridge) @ down) / texel)
   face(-z, o + z * base)
   return lines
-
-
-def plane_axes(normal):
-  """Two unit vectors that run in a plane that faces `normal`."""
-  import numpy as np
-  s = np.cross(normal, np.array([0.0, 0.0, 1.0]))
-  s = np.array([1.0, 0.0, 0.0]) if np.linalg.norm(s) < 1e-6 else s / np.linalg.norm(s)
-  return s, np.cross(normal, s)
-
-
-def plane_points(normal, through):
-  """Three points of the plane through `through` that faces `normal`, as a .map's face spells them."""
-  s, t = plane_axes(normal)
-  return " ".join("( %s )" % " ".join(num(c) for c in q) for q in (through + 64 * s, through, through + 64 * t))
-
-
-def caulked(normal, through):
-  """A face that is never drawn."""
-  s, t = plane_axes(normal)
-  return (f"{plane_points(normal, through)} common/caulk [ {num(s[0])} {num(s[1])} {num(s[2])} 0 ] "
-          f"[ {num(t[0])} {num(t[1])} {num(t[2])} 0 ] 0 0.25 0.25")
 
 
 def clip(polygon, outline):
@@ -336,7 +308,7 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
         shade = " 0.55 0.55 0.55" if abs(normal[2]) < 0.5 and z <= low + 0.01 else ""
         lines.append(f"v {x - cx:.2f} {z:.2f} {y - cy:.2f}{shade}")
         lines.append(f"vt {uv[k][0]:.3f} {uv[k][1]:.3f}")
-      lines.append(f"vn {num(nx)} {num(nz)} {num(ny)}")
+      lines.append(f"vn {fmt(nx, PLACES)} {fmt(nz, PLACES)} {fmt(ny, PLACES)}")
       normals = sum(1 for line in lines if line.startswith("vn "))
       for k in range(1, len(corners) - 1):
         lines.append("f " + " ".join(f"{index + m + 1}/{index + m + 1}/{normals}" for m in (0, k, k + 1)))
@@ -344,7 +316,8 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
     model = f"{i}_{j}".replace("-", "m")
     with open(os.path.join(directory, f"{model}.obj"), "w") as f:
       f.write("\n".join(lines) + "\n")
-    entities.append(Entity({"classname": "misc_model", "model": f"{name}/{model}.obj", "origin": f"{num(cx)} {num(cy)} 0",
+    origin = f"{fmt(cx, PLACES)} {fmt(cy, PLACES)} 0"
+    entities.append(Entity({"classname": "misc_model", "model": f"{name}/{model}.obj", "origin": origin,
                             "angles": "0 0 0"}))
 
   paint_cobbles(os.path.join(directory, "cobbles.jpg"), seed)
@@ -566,8 +539,9 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
     hit = ground.at(x, y)
     if not hit:
       raise TerraceError(f"no ground under the landmark {building.name} at {x:g} {y:g}")
-    kept.append(Entity({"classname": "misc_model", "model": building.model,
-                        "origin": f"{num(x)} {num(y)} {num(round(hit[0], 2))}", "angles": f"0 {num(yaw)} 0"}))
+    origin = f"{fmt(x, PLACES)} {fmt(y, PLACES)} {fmt(round(hit[0], 2), PLACES)}"
+    kept.append(Entity({"classname": "misc_model", "model": building.model, "origin": origin,
+                        "angles": f"0 {fmt(yaw, PLACES)} 0"}))
     staying.append((x, y, reach(building)))
   entities[:] = kept
 

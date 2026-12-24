@@ -23,6 +23,7 @@ CLIP = "common/clip"
 HULL = "common/hull"
 SKY = "common/sky"
 SCALE = 0.25
+PLACES = 5  # the decimals of what a tool computes, a face's points and axes, which need not be whole
 
 # quemap halves any node larger than the block size, and MAX_BSP_BLOCKS is 0x400
 BLOCK_SIZES = (512, 1024, 2048, 4096, 8192, 16384)
@@ -78,8 +79,38 @@ def face_line(face: Face, texture: str = CAULK, scale: float = SCALE) -> str:
   return f"{pts} {texture} [ {u} 0 ] [ {v} 0 ] 0 {scale} {scale}"
 
 
-def fmt(v: float) -> str:
-  return ("%.6f" % v).rstrip("0").rstrip(".")
+def fmt(v: float, places: int = 6) -> str:
+  """A number as a .map spells it: to `places` decimals, its trailing zeros dropped, and never -0."""
+  text = ("%.*f" % (places, v)).rstrip("0").rstrip(".")
+  return "0" if text == "-0" else text
+
+
+def plane_axes(normal):
+  """Two unit vectors that run in a plane that faces `normal`, the first of them level. It needs numpy."""
+  import numpy as np
+  s = np.cross(normal, np.array([0.0, 0.0, 1.0]))
+  s = np.array([1.0, 0.0, 0.0]) if np.linalg.norm(s) < 1e-6 else s / np.linalg.norm(s)
+  return s, np.cross(normal, s)
+
+
+def plane_points(normal, through) -> str:
+  """Three points of the plane through `through` that faces `normal`, as a face spells them."""
+  s, t = plane_axes(normal)
+  points = (through + 64 * s, through, through + 64 * t)
+  return " ".join("( %s )" % " ".join(fmt(c, PLACES) for c in p) for p in points)
+
+
+def textured_face(normal, through, texture: str, u, v, su, sv, scale: float) -> str:
+  """The line of a face that faces `normal` through `through`, numpy arrays, its texture laid along the axes `u` and
+  `v`, shifted by `su` and `sv` texels, `scale` units to a texel."""
+  axes = " ".join("[ %s ]" % " ".join(fmt(c, PLACES) for c in (*axis, shift)) for axis, shift in ((u, su), (v, sv)))
+  return f"{plane_points(normal, through)} {texture} {axes} 0 {fmt(scale, PLACES)} {fmt(scale, PLACES)}"
+
+
+def caulked(normal, through) -> str:
+  """The line of a face of the plane through `through` that faces `normal`, which is never drawn."""
+  s, t = plane_axes(normal)
+  return textured_face(normal, through, CAULK, s, t, 0, 0, SCALE)
 
 
 def box_brush(mins, maxs, textures, scale: float) -> list:

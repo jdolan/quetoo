@@ -32,9 +32,8 @@ import sys
 
 import sceneryfu
 import terracefu
-from mapfile import Entity, read_map, write_map
+from mapfile import Entity, caulked, read_map, textured_face, write_map
 from toolcommon import Extent
-from terracefu import caulked, num, plane_points
 
 TEXTURE = "aces/roofs"
 PIXELS = 2048  # the roofs' texture's width and height
@@ -163,12 +162,9 @@ def block(outline, bottom, top, rng):
   z = np.array([0.0, 0.0, 1.0])
   points = [np.array([x, y, top]) for x, y in outline]
 
-  def face(normal, through, name, u, v, su, sv, scale):
-    lines.append(f"{plane_points(normal, through)} {name} [ {num(u[0])} {num(u[1])} {num(u[2])} {num(su)} ] "
-                 f"[ {num(v[0])} {num(v[1])} {num(v[2])} {num(sv)} ] 0 {num(scale)} {num(scale)}")
-
   ux, uy = length_of(outline)
-  face(z, points[0], TEXTURE, (ux, uy, 0), (uy, -ux, 0), rng.randrange(PIXELS), rng.randrange(PIXELS), SPAN / PIXELS)
+  lines.append(textured_face(z, points[0], TEXTURE, (ux, uy, 0), (uy, -ux, 0), rng.randrange(PIXELS),
+                             rng.randrange(PIXELS), SPAN / PIXELS))
   texel = terracefu.SPAN / terracefu.PIXELS
   for a, b in zip(points, points[1:] + points[:1]):
     edge = b[:2] - a[:2]
@@ -177,7 +173,8 @@ def block(outline, bottom, top, rng):
     # its eaves lie at the top of a band of fronts, as a terrace's do
     band, rows = terracefu.band(rng.choice(("front3", "rear")))
     spare = rows * texel - terracefu.PLINTH - terracefu.STOREYS[3]
-    face(normal, a, terracefu.TEXTURE, edge, -z, rng.randrange(terracefu.PIXELS), band + (spare + top) / texel, texel)
+    lines.append(textured_face(normal, a, terracefu.TEXTURE, edge, -z, rng.randrange(terracefu.PIXELS),
+                               band + (spare + top) / texel, texel))
   lines.append(caulked(-z, np.array([outline[0][0], outline[0][1], bottom])))
   return lines
 
@@ -219,16 +216,14 @@ def solid(points, rng, roof=0.3):
       planes.append((eq, points[face[0]]))
   texel = terracefu.SPAN / terracefu.PIXELS
   lines = []
-  top = points[:, 2].max()
   for eq, through in planes:
     normal = eq[:3]
     u = np.cross((0.0, 0.0, 1.0), normal)
     u = np.array((1.0, 0.0, 0.0)) if np.linalg.norm(u) < 1e-6 else u / np.linalg.norm(u)
     v = np.cross(u, normal)  # down the face
     band, _ = terracefu.band("slate" if normal[2] > roof else "front3")
-    lines.append(f"{plane_points(normal, through)} {terracefu.TEXTURE} [ {num(u[0])} {num(u[1])} {num(u[2])} "
-                 f"{rng.randrange(terracefu.PIXELS)} ] [ {num(v[0])} {num(v[1])} {num(v[2])} {num(band - (v @ through) / texel)} ] "
-                 f"0 {num(texel)} {num(texel)}")
+    lines.append(textured_face(normal, through, terracefu.TEXTURE, u, v, rng.randrange(terracefu.PIXELS),
+                               band - (v @ through) / texel, texel))
   return lines
 
 
