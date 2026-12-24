@@ -1074,6 +1074,17 @@ The front moved, as the Somme in 1916, the withdrawal to the Hindenburg Line in 
 then the Entente's offensives of 1918 carried it past cappy, but cappy's no man's land is painted once,
 and every scenario plays on it. Painting it for each is a future item.
 
+### London's raid
+
+`london` has a scenario of its own, `zeppelin-1916`, Zeppelins over London: Autumn 1916, played as
+`map london zeppelin-1916`, at `22:30` under a full moon. Three Zeppelins come in from the north-east at 1,700 m, setting
+out 4, 6 and 8 minutes into the match: the first for the City and the London Docks, the second for the West India Docks
+and the Royal Victoria Dock, the third for Westminster and the Surrey Commercial Docks. Their first bombs fall about 14
+minutes in, and lighten them, so that they climb to some 2,300 m as they go. The Entente climb from Hampstead Heath,
+Wanstead Flats, Blackheath and Clapham Common: a Nieuport 17, a Bristol Scout or a Sopwith Pup is at 1,700 m in about 6
+minutes, and a B.E.12 in 14. Searchlights stand in the parks, along the river, about the docks and under the way in.
+The match is played to 20 objective points, 10 for each Zeppelin set alight and 3 for each mark bombed.
+
 ## Map authoring
 
 A map is built from its `.xcf`, painted in GIMP: its heightmap, its terrain map, its city and its front, as layers.
