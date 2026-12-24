@@ -47,6 +47,13 @@ static int16_t wreckAircraft[MAX_ENTITIES];
 /**
  * @return The aircraft that a wreck was.
  */
+/**
+ * @see g_aces.h
+ */
+float G_WreckWindmill(const PMoveAircraft *a, float rpm, const Vec3 velocity, const Vec3 wind, float dt) {
+  return Pm_EngineSpool(a, rpm, false, 0.f, Vec3_Distance(velocity, wind), dt);
+}
+
 static const PMoveAircraft *G_Wreck_Was(const GameEntity *ent) {
   return Pm_Aircraft(wreckAircraft[ent->s.number]);
 }
@@ -597,7 +604,7 @@ static void G_Wreck_Fly(GameEntity *ent) {
   // an engine that delivers no power, stopped or shot dead, is not run on by its wreck as it fell,
   // but turns over with the air, or winds down
   if (!flight->stats[STAT_ENGINE_POWER]) {
-    flight->rpm = Pm_EngineSpool(a, flight->rpm, false, 0.f, Vec3_Distance(pm.s.velocity, G_WindAt(ent->s.origin)), dt);
+    flight->rpm = G_WreckWindmill(a, flight->rpm, pm.s.velocity, G_WindAt(ent->s.origin), dt);
   }
   flight->stats[STAT_ENGINE_RPM] = (int16_t) lroundf(flight->rpm);
 

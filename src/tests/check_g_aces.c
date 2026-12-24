@@ -735,6 +735,26 @@ START_TEST(spawn_aircraft_clears_wakes)
 END_TEST
 
 /**
+ * @brief A dead engine windmills with the air through its propeller, not the ground under it: a wreck that drifts
+ * with a gale turns down, and one that falls through still air at the same ground speed turns up.
+ */
+START_TEST(wreck_windmills_with_the_air)
+  {
+    const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("sopwith-camel"));
+    const Vec3 gale = MakeVec3(30.f, 0.f, 0.f);
+
+    float drifting = 0.f, falling = 0.f;
+    for (int32_t i = 0; i < 400; i++) {
+      drifting = G_WreckWindmill(a, drifting, gale, gale, .05f);
+      falling = G_WreckWindmill(a, falling, gale, Vec3_Zero(), .05f);
+    }
+
+    ck_assert_float_lt(drifting, 1.f);
+    ck_assert_float_gt(falling, 100.f);
+  }
+END_TEST
+
+/**
  * @brief A pilot's client info ends with the aircraft they fly, in the livery their `aircraft` asks
  * for if it is of that aircraft, and else in its default; a spectator's names none.
  */
@@ -8335,6 +8355,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, spawn_aircraft_clears_wakes);
+  tcase_add_test(tcase, wreck_windmills_with_the_air);
   tcase_add_test(tcase, bot_prefers_its_machines);
   tcase_add_test(tcase, scenario_flights_have_their_aerodromes);
   tcase_add_test(tcase, scenario_aircraft_sets);
