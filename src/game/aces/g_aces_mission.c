@@ -158,7 +158,17 @@ void G_InitMission(void) {
   const char *team = gi.EntityValue(world, "mission_team")->string;
 
   if (gameLevel.singleLife && *team) {
-    module.team = G_TeamByName(team);
+
+    // one of the war's two teams, which the level has not counted yet, and G_TeamByName looks only among
+    // those that it has
+    GameTeam *const war[] = { &gameTeamList[TEAM_RED], &gameTeamList[TEAM_BLUE] };
+
+    for (size_t i = 0; i < lengthof(war) && !module.team; i++) {
+      if (!Str_ColorCompare(war[i]->name, team)) {
+        module.team = war[i];
+      }
+    }
+
     if (!module.team) {
       G_Warn("The mission's team, %s, is not a team of the level\n", team);
     }

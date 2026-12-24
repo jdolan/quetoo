@@ -8373,6 +8373,22 @@ START_TEST(mission_is_a_single_life) {
 } END_TEST
 
 /**
+ * @brief A mission finds its team before the level has counted its teams, as it has not where neither its map
+ * list entry nor its worldspawn says how many there are.
+ */
+START_TEST(mission_finds_its_team_uncounted) {
+
+  Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\"");
+
+  gameLevel.singleLife = true;
+  gameLevel.numTeams = -1;
+  G_InitMission();
+
+  ck_assert_ptr_eq(G_MissionTeam(), &gameTeamList[TEAM_RED]);
+
+} END_TEST
+
+/**
  * @brief A mission is won by its player's victories, whatever any team scores; the client games are told what
  * the player flies, and where from.
  */
@@ -8722,6 +8738,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, single_life_is_flown_once);
   tcase_add_test(tcase, mission_is_a_single_life);
+  tcase_add_test(tcase, mission_finds_its_team_uncounted);
   tcase_add_test(tcase, mission_wins_by_its_downs);
   tcase_add_test(tcase, mission_ends_with_the_flight);
   tcase_add_test(tcase, mission_wins_by_its_objective);
