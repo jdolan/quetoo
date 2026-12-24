@@ -46,7 +46,7 @@ extern Cvar *g_balanceQuakeRocketLauncherDamage;
 extern Cvar *g_balanceQuakeRocketLauncherRadius;
 extern Cvar *g_balanceRocketLauncherDamage;
 extern Cvar *g_balanceRocketLauncherRadius;
-void G_InitBallistics(void);
+void G_Ballistics_Init(void);
 #endif
 void G_BlasterProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir, int32_t speed, int32_t damage, int32_t knockback, uint32_t mod);
 void G_BulletProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir, int32_t damage, int32_t knockback, int32_t hspread, int32_t vspread, int32_t mod);

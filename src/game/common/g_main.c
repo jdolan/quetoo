@@ -321,10 +321,12 @@ void G_ResetSpawnPoints(void) {
     G_ResetTeamSpawnPoints(&gameTeamList[t].spawnPoints, 0, 0);
   }
 
+#if G_TEAM_COLORS
   // then apply team-based trails, this is done twice so neutrality gets applied properly
   for (int32_t t = 0; t < MAX_TEAMS; t++) {
     G_ResetTeamSpawnPoints(&gameTeamList[t].spawnPoints, TRAIL_PLAYER_SPAWN, t);
   }
+#endif
 }
 
 /**
@@ -1199,7 +1201,7 @@ void G_Init(void) {
   g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
   g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
 #if G_WEAPONS
-  G_InitBallistics();
+  G_Ballistics_Init();
   g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
   g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
 #endif

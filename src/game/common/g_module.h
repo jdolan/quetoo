@@ -546,17 +546,6 @@ typedef void (*GameClientSpawnEffectHook)(GameClient *cl);
 extern GameClientSpawnEffectHook G_ClientSpawnEffect;
 
 /**
- * @brief Shows a client leaving play, as they disconnect or turn spectator: by default, a burst of
- * gibs where they were, sent as the muzzle flash `MZ_LOGOUT`.
- * @details Replaceable. A feature whose players leave otherwise, as aircraft that are simply gone,
- * shows it its own way, or not at all. A module without `G_WEAPONS`, whose client game does not
- * parse muzzle flashes, replaces it.
- */
-typedef void (*GameClientDepartEffectHook)(GameClient *cl);
-
-extern GameClientDepartEffectHook G_ClientDepartEffect;
-
-/**
  * @brief Shows the pain of a client who took damage this frame: by default, a pain sound by their
  * health, at most one each 700 ms.
  * @details Replaceable. A feature whose players are hurt otherwise, as pilots whose aircraft are
