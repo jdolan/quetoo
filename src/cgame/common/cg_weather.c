@@ -298,6 +298,11 @@ static struct {
   float overcast;
 
   /**
+   * @brief How hard it rains at the eye this frame, beneath what it falls from and an open sky.
+   */
+  float rainAtEye;
+
+  /**
    * @brief The eye's velocity, smoothed, by which the drops stream past it, and where and when it was
    * last.
    */
@@ -1321,7 +1326,16 @@ static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity, float
 /**
  * @see cg_weather.h
  */
+float Cg_RainAtEye(void) {
+  return module.rainAtEye;
+}
+
+/**
+ * @see cg_weather.h
+ */
 void Cg_AddWeather(void) {
+
+  module.rainAtEye = 0.f;
 
   Cg_TurnSun();
 
@@ -1351,6 +1365,10 @@ void Cg_AddWeather(void) {
   }
 
   const float exposure = Cg_SkyExposure();
+
+  if (cgi.view->origin.z < Cg_PrecipitationCeiling()) {
+    module.rainAtEye = p->rain * exposure;
+  }
 
   Cg_AddPrecipitationSound(cgameMedia.sounds.rain, p->rain, exposure);
   Cg_AddPrecipitationSound(cgameMedia.sounds.snow, p->snow, exposure);

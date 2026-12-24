@@ -795,7 +795,7 @@ START_TEST(check_Aces_OilPaintings) {
   }
 
   for (int32_t n = 0; n < 6; n++) {
-    const char *name = va("sprites/oil/drop_%d.png", n);
+    const char *name = va("sprites/rain/drop_%d.png", n);
     ck_assert_msg(Fs_Exists(name), "%s is missing", name);
   }
 } END_TEST
