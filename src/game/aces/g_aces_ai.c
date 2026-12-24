@@ -2690,8 +2690,21 @@ static void G_Ai_Formation(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   Vec3 slot = Vec3_Fmaf(leader->entity->s.origin, -back, forward);
   slot = Vec3_Fmaf(slot, lateral, right);
 
-  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, G_WindAt(cl->entity->s.origin), G_Ai_Avoid(cl), doctrine.decisionMillis / 1000.f,
+  const Vec3 wind = G_WindAt(cl->entity->s.origin);
+  Pm_FormationCourse(a, &cl->ps.pmState, slot, velocity, wind, G_Ai_Avoid(cl), doctrine.decisionMillis / 1000.f,
                      &p->formation, &p->direction, &p->throttle);
+
+  // a slot far above is climbed to no steeper than the aircraft holds its speed: pitched straight at it, a
+  // slow wingman under a fast leader stalls, noses down, pitches up again, and low down flies into the ground
+  const float altitude = cl->entity->s.origin.z;
+  const float climbSpeed = Pm_ClimbSpeed(a, altitude);
+  const float rate = Pm_ClimbRate(a, altitude, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
+  const float steepest = Pm_ClimbLimit(&cl->ps.pmState, wind, climbSpeed, rate) + Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, climbSpeed, &p->climb), 0.f);
+  if (p->direction.z > sinf(steepest)) {
+    const Vec3 across = MakeVec3(p->direction.x, p->direction.y, 0.f);
+    const Vec3 along = Vec3_Length(across) > .01f ? Vec3_Normalize(across) : forward;
+    p->direction = Vec3_Fmaf(Vec3_Scale(along, cosf(steepest)), sinf(steepest), Vec3_Up());
+  }
 
   // a slot far below is come down to no steeper, and no faster, than an enemy is
   const Vec3 own = cl->ps.pmState.velocity;

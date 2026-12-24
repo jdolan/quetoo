@@ -5419,6 +5419,38 @@ START_TEST(bot_keeps_a_balloon_that_it_loses_sight_of)
 END_TEST
 
 /**
+ * @brief A wingman far below its leader climbs toward it no more steeply than its aircraft holds its
+ * speed, rather than pitching straight up at it, and stalling.
+ */
+START_TEST(bot_rejoins_within_its_climb)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    GameAiPilot *leader = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 2000.f));
+    GameAiPilot *p = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-100.f, 60.f, 1000.f));
+    leader->flying = leader->departed = p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = clients[1].ps.pmState.velocity = MakeVec3(25.f, 0.f, 0.f);
+    clients[1].ps.pmState.origin = clients[1].entity->s.origin;
+    gameAircraft[1].elevator = gameAircraft[1].ailerons = gameAircraft[1].rudder = 1.f;
+    gameAircraft[1].power = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+
+    const PMoveAircraft *a = Pm_Aircraft(fighter);
+    const float speed = Pm_ClimbSpeed(a, 1000.f);
+    const float limit = Pm_ClimbLimit(&clients[1].ps.pmState, Vec3_Zero(), speed, Pm_ClimbRate(a, 1000.f, speed, 1.f, 1.f));
+
+    ck_assert_ptr_eq(p->leader, &clients[0]);
+    ck_assert_float_le(p->direction.z, sinf(limit) + .001f);
+  }
+END_TEST
+
+/**
  * @brief A wingman left far above its leader comes down to it no more steeply than it would after an
  * enemy, and near its never-exceed speed not at all, its throttle closed, and turning gently.
  */
@@ -7186,6 +7218,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
+  tcase_add_test(tcase, bot_rejoins_within_its_climb);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
