@@ -1102,6 +1102,30 @@ int32_t Pm_MostDamage(const float *damage, int32_t count) {
 /**
  * @see g_aces_flight.h
  */
+int32_t Pm_AirframeStructure(const PMoveAircraft *a, const Vec3 point, bool other) {
+
+  // the tail begins where the boxes of its elevator and rudder do
+  float tail = -FLT_MAX;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_ELEVATOR || a->hitZones[i] == PM_ZONE_RUDDER) {
+      tail = Maxf(tail, a->hitBoxes[i].maxs.x);
+    }
+  }
+
+  if (point.x < tail) {
+    return 2;
+  }
+
+  if (fabsf(point.y) < .1f) {
+    return other ? 1 : 0;
+  }
+
+  return point.y > 0.f ? 0 : 1;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 bool Pm_HitBoxGone(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t broken) {
 
   if (!broken) {

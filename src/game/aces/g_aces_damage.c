@@ -786,8 +786,9 @@ void G_ReportDamage(GameClient *cl, GameAircraftState *s) {
 /**
  * @brief Finds the parts that the line of an attack meets, in the order that it meets them, as `G_AircraftZones` does.
  * @param depths If not null, how far in metres the line ran inside the aircraft, from its first box to each part's.
+ * @param airframePoint If not null, where the line first meets a box of the airframe, in the aircraft's space.
  */
-static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones, float *depths) {
+static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones, float *depths, Vec3 *airframePoint) {
 
   if (Vec3_Equal(dir, Vec3_Zero())) {
     return 0;
@@ -812,7 +813,7 @@ static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, cons
   PMoveZone parts[MAX_AIRCRAFT_HIT_BOXES];
   int32_t numParts = 0;
   bool airframe = false;
-  float first = 1.f;
+  float first = 1.f, struck = 1.f;
 
   const int32_t broken = gameAircraft[target->client->ps.client].broken;
 
@@ -831,6 +832,7 @@ static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, cons
 
     if (a->hitZones[i] == PM_ZONE_AIRFRAME) {
       airframe = true;
+      struck = Minf(struck, fraction);
       continue;
     }
 
@@ -842,6 +844,10 @@ static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, cons
     }
     fractions[j] = fraction;
     parts[j] = a->hitZones[i];
+  }
+
+  if (airframePoint) {
+    *airframePoint = Vec3_Mix(localStart, localEnd, struck);
   }
 
   const float length = Vec3_Distance(localStart, localEnd);
@@ -871,7 +877,7 @@ static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, cons
  * @see g_aces.h
  */
 int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
-  return G_AircraftStrike(target, point, dir, zones, NULL);
+  return G_AircraftStrike(target, point, dir, zones, NULL, NULL);
 }
 
 /**
@@ -898,41 +904,6 @@ void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
   gi.WritePosition(velocity);
   gi.WriteShort(entity);
   gi.Multicast(origin, MULTICAST_PHS);
-}
-
-/**
- * @brief The structure of the airframe that an attack at the point strikes, from where it strikes it, in
- * the aircraft's space: aft of the tail's own parts, the tail; otherwise the wings on the side it is on,
- * and the fuselage's centre, which is on neither, a side by chance.
- * @return The index of the structure, in the order of `GameAircraftState::strain`.
- */
-static int32_t G_AircraftStructure(const GameEntity *target, const Vec3 point) {
-
-  const PMoveAircraft *a = Pm_Aircraft(gameAircraft[target->client->ps.client].index);
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(target->s.angles, &forward, &right, &up);
-
-  const Vec3 d = Vec3_Subtract(point, target->s.origin);
-  const Vec3 local = MakeVec3(Vec3_Dot(d, forward), -Vec3_Dot(d, right), Vec3_Dot(d, up));
-
-  // the tail begins where the boxes of its elevator and rudder do
-  float tail = -FLT_MAX;
-  for (int32_t i = 0; i < a->numHitBoxes; i++) {
-    if (a->hitZones[i] == PM_ZONE_ELEVATOR || a->hitZones[i] == PM_ZONE_RUDDER) {
-      tail = Maxf(tail, a->hitBoxes[i].maxs.x);
-    }
-  }
-
-  if (local.x < tail) {
-    return 2;
-  }
-
-  if (fabsf(local.y) < .1f) {
-    return Randomf() < .5f ? 0 : 1;
-  }
-
-  return local.y > 0.f ? 0 : 1;
 }
 
 /**
@@ -1009,7 +980,8 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
 
   PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
   float depths[MAX_AIRCRAFT_HIT_BOXES];
-  const int32_t count = G_AircraftStrike(dmg->target, dmg->point, dmg->dir, zones, depths);
+  Vec3 airframePoint = Vec3_Zero();
+  const int32_t count = G_AircraftStrike(dmg->target, dmg->point, dmg->dir, zones, depths, &airframePoint);
   if (!count) {
     dmg->damage = 0;
     return;
@@ -1079,7 +1051,7 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE / robustness);
         s->damageReport[G_DAMAGE_AIRFRAME] += damage;
         if (!s->broken) {
-          const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
+          const int32_t structure = Pm_AirframeStructure(aircraft, airframePoint, Randomf() < .5f);
           s->strain[structure] += damage;
 
           // broken up, a structure separates, and the pilot flies on in what is left of it, in a
