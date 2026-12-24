@@ -242,6 +242,7 @@ static const struct {
   { "raf-be12", "nieuport-17" },
   { "caudron-g3", "caudron-g4" },
   { "albatros-c3", "caudron-g4" },
+  { "rumpler-c4", "albatros-d1" },
   { "handley-page-o400", "gotha-g5" },
 };
 
