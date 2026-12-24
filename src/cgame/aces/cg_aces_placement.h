@@ -211,6 +211,13 @@ int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities,
                                    Box3 *boxes, int32_t max);
 
 /**
+ * @return True if the vegetation and the grass keep clear of the map's model of this name, by its bounds. Not of a
+ * city's streets, under `models/mapobjects/streets/`, whose cobbles and yard walls are one model to a square: its
+ * bounds are the square.
+ */
+bool Cg_VegetationKeepsClearOf(const char *model);
+
+/**
  * @brief Sorts `count` boxes into a grid, whose arrays come from `allocate`; `deallocate` frees its scratch.
  */
 void Cg_VegetationOccupantsBuild(CGameVegetationOccupants *occupants, const Box3 *boxes, int32_t count,

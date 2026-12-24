@@ -412,6 +412,14 @@ START_TEST(check_Cg_VegetationScenarioBoxes) {
  * @brief The grid answers whether a point stands within a box's plan, and its clearance of one; no boxes, or a point
  * beyond the grid, answer no.
  */
+START_TEST(check_Cg_VegetationKeepsClearOf) {
+
+  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/buildings/chapel/chapel.obj"));
+  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj"));
+  ck_assert(!Cg_VegetationKeepsClearOf("models/mapobjects/streets/verdun/m3_1.obj"));
+
+} END_TEST
+
 START_TEST(check_Cg_VegetationOccupied) {
 
   CGameVegetationOccupants occupants;
@@ -458,6 +466,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, teardown);
 
   tcase_add_test(tcase, check_Cg_SplitMix);
+  tcase_add_test(tcase, check_Cg_VegetationKeepsClearOf);
   tcase_add_test(tcase, check_Cg_GrassHash);
   tcase_add_test(tcase, check_Cg_GrassTile);
   tcase_add_test(tcase, check_Cg_GrassSample);

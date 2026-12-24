@@ -285,7 +285,7 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel && ((const CGameMiscModel *) ent->data)->entity.model) {
-      numModelBoxes++;
+      numModelBoxes++; // room for each, though the streets' are left out
     }
   }
 
@@ -297,7 +297,7 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel) {
       const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-      if (e->model) {
+      if (e->model && Cg_VegetationKeepsClearOf(e->model->media.name)) {
         all[n++] = e->absBounds;
       }
     }
@@ -888,7 +888,7 @@ static void Cg_misc_grass_occluders(CGameMiscGrass *grass, const CGameGrassTile 
     }
 
     const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-    if (!e->model || !Box3_Intersects(area, e->absBounds)) {
+    if (!e->model || !Cg_VegetationKeepsClearOf(e->model->media.name) || !Box3_Intersects(area, e->absBounds)) {
       continue;
     }
 
