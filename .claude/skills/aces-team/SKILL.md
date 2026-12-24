@@ -124,6 +124,11 @@ them breaks them.
   - On another terminal or OS, run that command by hand in a tab of your own.
   - Use these sessions rather than in-process subagents. A subagent drops out of the agent panel
     when it finishes, and its final report never shows in its own view.
+- **Polishing sessions.** An aircraft that is polished toward the standard has a session of its own, `Polish <name>`,
+  on Fable or Sonnet, as an `aces-polish` agent. Open one with
+  `.claude/skills/aces-team/open-polish.sh <fable|sonnet> "<name>"`. It has Remote Control on, so that Jay sees it at
+  claude.ai/code and in the app: never run these as subagents, which can't be seen there. The checklist that they're
+  reviewed against, the playbook and their handover notes are in `~/Coding/aces-sources/plans/aircraft-polish/`.
 - **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
   (`aircraft`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
