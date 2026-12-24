@@ -30,6 +30,17 @@
  */
 
 /**
+ * @brief Where the throttle rests as a flight begins with its engine stopped: a crack, above the tenth that
+ * an engine needs to catch (`Pm_EngineCatches`), so that it idles when started and does not run away.
+ */
+#define CG_START_THROTTLE .15f
+
+/**
+ * @brief Where it rests as a flight begins with its engine running, in the air: cruising.
+ */
+#define CG_CRUISE_THROTTLE .8f
+
+/**
  * @brief The rate at which the throttle opens and closes, in its travel per second.
  */
 #define CG_THROTTLE_RATE .5f
@@ -434,6 +445,11 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     // server allows no automatic mixture is not starved of fuel before touching it
     const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
     module.controls.mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+
+    // and its throttle cracked, just enough to catch and idle, where it stands with its engine stopped: left at
+    // the lever's default, which is most of the way open, the engine starts at once at 1,000 rpm and takes the
+    // aircraft off across the field. One that is running, in the air, is at cruise
+    module.controls.throttle = cgi.client->frame.ps.stats[STAT_ENGINE_RPM] == 0 ? CG_START_THROTTLE : CG_CRUISE_THROTTLE;
 
     module.time = time;
   }
