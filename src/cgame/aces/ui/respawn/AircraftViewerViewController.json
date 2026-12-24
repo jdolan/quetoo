@@ -57,7 +57,7 @@
             "control": {
               "class": "Slider",
               "identifier": "sunYaw",
-              "labelFormat": "%0.0f\u00b0",
+              "labelFormat": "%0.0f°",
               "min": 0,
               "max": 360,
               "step": 5
