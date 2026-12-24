@@ -551,7 +551,7 @@ bool G_CheckCvars_Aces(void) {
  cloud_top : The altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
  cloud_seed : The seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
  overcast : The share of the sky that a sheet of cloud covers, high above the cumulus, from 0, none, to 1, all of it, which hides the sun and the moon at every height, whether or not it rains, as g_overcast; unset, 0. A level whose sky is the overcast family sets 1.
- music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/radetzky-march and so on; unset, the tracks in music/aces, but the menu track, are shuffled.
+ music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/central/radetzky-march and so on; unset, four of each team's, from music/aces/entente and music/aces/central. A pilot hears only their own team's, a track whose name begins aces/entente/ or aces/central/, where the level has any of them.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
 */
@@ -593,6 +593,8 @@ void G_InitMedia_Aces(void) {
 void G_ConfigureLevel_Aces(void) {
 
   gamePrevious.ConfigureLevel();
+
+  G_LevelMusic();
 
   gameLevel.gravity = PM_GRAVITY;
 

@@ -1149,6 +1149,11 @@ typedef enum {
 } CGameTeamRelation;
 
 /**
+ * @brief Plays a pilot the music of the team that they fly for, and a spectator, or a pilot of no team, both teams'.
+ */
+void Cg_UpdateMusic(void);
+
+/**
  * @return How the team stands to the player in view.
  */
 CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team);

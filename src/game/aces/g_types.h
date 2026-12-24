@@ -66,9 +66,13 @@
 #define DEFAULT_PLAYER_MODEL "pilot"
 
 /**
- * @brief Aces plays its own music, in a directory that no other game's music is listed from.
+ * @brief Aces plays its own music, in a directory that no other game's music is listed from; and each team's in one of
+ * its own within it, by which the game lists it, and the client game plays a pilot their own team's: the names of its
+ * tracks begin with it.
  */
 #define DEFAULT_MUSIC_DIR "music/aces"
+#define GAME_ENTENTE_MUSIC "aces/entente/"
+#define GAME_CENTRAL_MUSIC "aces/central/"
 
 /**
  * @brief Its players are pilots, and an AI one is marked so.
