@@ -551,6 +551,31 @@ START_TEST(check_Aces_AegG4) {
 } END_TEST
 
 /**
+ * @brief The Staaken R.VI climbs as Haddow and Grosz publish it, to 1,000 m in 10 min and to 2,000 m in 23,
+ * each to within a tenth, and flies its published mass, wing area, speed and ceiling on its four engines.
+ */
+START_TEST(check_Aces_StaakenR6) {
+
+  const PMoveAircraft *r6 = Test_Aircraft("staaken-r6");
+
+  ck_assert_int_eq(r6->faction, PM_FACTION_CENTRAL);
+  ck_assert_int_eq(r6->numPropellers, 4);
+  ck_assert_float_eq_tol(r6->mass, 11848.f, .01f);
+  ck_assert_float_eq_tol(r6->wingArea, 332.f, .01f);
+  ck_assert_float_eq_tol(r6->maxSpeed, 135.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(r6->ceiling, 4320.f, .01f);
+
+  const float heights[] = { 1000.f, 2000.f }, published[] = { 600.f, 1380.f };
+  for (int32_t i = 0; i < (int32_t) lengthof(heights); i++) {
+    const float seconds = Test_TimeToHeight(r6, heights[i]);
+    Test_Report("staaken-r6: climbs to %.0f m in %.1f min, published %.0f min\n", heights[i], seconds / 60.f,
+                published[i] / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i]) < .1f * published[i], "%.0f m in %.0f s, published %.0f s",
+                  heights[i], seconds, published[i]);
+  }
+} END_TEST
+
+/**
  * @brief The Albatros D.I is its own aircraft with a model of its own, the first of the Albatros fighters, and
  * climbs as Herris publishes it: to 1,000 m in 4 min, to 2,000 m in 9 min 30 s and to 3,000 m in 15 min, to within
  * a tenth at each height. It flies its published 175 km/h, with its published mass, wing area and ceiling, a little
@@ -1237,6 +1262,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
   tcase_add_test(tcase, check_Aces_RumplerC4);
   tcase_add_test(tcase, check_Aces_AegG4);
+  tcase_add_test(tcase, check_Aces_StaakenR6);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);

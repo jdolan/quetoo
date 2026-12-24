@@ -16,7 +16,7 @@ Two factions fly. The **Entente** spawn at the west end of a map, and the **Cent
 at the east. A pilot picks a team and an aircraft that team flew. Spawn at an airfield to takeoff,
 or chose an air start to dive right into the action.
 
-There are currently 34 flyable aircraft, 18 Entente and 16 Central Powers:
+There are currently 35 flyable aircraft, 18 Entente and 17 Central Powers:
 
 ### Entente
 
@@ -54,6 +54,7 @@ There are currently 34 flyable aircraft, 18 Entente and 16 Central Powers:
 | Rumpler C.IV | 1917 | An armed German reconnaissance two-seater that reached the front in February 1917, fast for its kind and able to climb very high, with a synchronised Spandau for its pilot and a Parabellum on a ring for its observer. It carried 100 kg of light bombs. |
 | AEG G.IV | 1917 | A German twin-engined tactical bomber that reached the front early in 1917, smaller than the Gotha, which flew short raids, mostly by night, with a gunner in its nose who aimed its bombs and another behind the pilot. It carried 400 kg of bombs. |
 | Pfalz D.III | 1917 | A German fighter that reached front-line units in August 1917, mostly with Bavarian Jastas. Its strong twin-spar lower wing let it dive hard and made it good at attacking observation balloons. |
+| Staaken R.VI | 1917 | A German giant bomber with four engines, two in each nacelle, and a span of 42 m, that bombed England from the fields about Ghent and reached the front in the summer of 1917. Its two pilots sat in an enclosed cabin, with a gunner in its nose, one on its back and one beneath it. It carried up to 2,000 kg of bombs. |
 | Gotha G.V | 1917 | A German heavy bomber used mainly for night bombing, of which about 205 were built. Its fuel tanks were moved into the fuselage, and its "Gotha tunnel" let a rear gun cover the blind spot beneath it. |
 | Fokker Dr.I | 1917 | A German triplane fighter prized for its manoeuvrability, though its wings were prone to structural failure. Manfred von Richthofen flew one in the last months of his career, until he was killed in April 1918. |
 | Albatros D.Va | 1917 | An improved Albatros D.V, and the main German fighter until the Fokker D.VII arrived in mid-1918. Its wing structure had problems that were only partly fixed. |
