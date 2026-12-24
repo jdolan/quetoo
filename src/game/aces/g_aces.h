@@ -1016,6 +1016,13 @@ void G_HidePilot(GameEntity *ent);
 void G_FinishFlight(GameClient *cl);
 
 /**
+ * @brief Tells the pilot what the flight that they have ended did, landing and all, and the scores as they
+ * now stand, which the client game shows them before they choose their next aircraft; or, in a match of a
+ * single life, before they play it again.
+ */
+void G_Debrief(GameClient *cl, GameFlightEnd end);
+
+/**
  * @brief Scores where the pilot ends their flight, if they have flown long enough for it to count: at
  * an open field of their team's, or of no team's, 2 points; on their own team's ground, 1; on the
  * enemy's, or in no man's land, they are taken prisoner. A level with no teams, or ground that

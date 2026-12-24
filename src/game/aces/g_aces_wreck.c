@@ -755,4 +755,9 @@ void G_ClientLeaveBody_Aces(GameClient *cl, uint32_t mod, const Vec3 velocity) {
   cl->ps.entity = wreck->s.number;
 
   G_HidePilot(ent);
+
+  // whoever plays alone is told how they did, as one who lands is
+  if (gameLevel.practice) {
+    G_Debrief(cl, FLIGHT_KILLED);
+  }
 }

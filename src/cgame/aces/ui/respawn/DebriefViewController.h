@@ -34,7 +34,8 @@
  * @file
  * @brief The debrief: what the flight that the pilot has finished did, which they see before the respawn
  * menu, where they choose their next aircraft; or once the match is over, who won it, what the pilot did
- * in it, and what may be played next. The scoreboard is beneath either.
+ * in it, and what may be played next. A flight that was a single life has both: what it did, and to fly it
+ * again. The scoreboard is beneath each.
  */
 
 typedef struct DebriefViewController DebriefViewController;
@@ -79,7 +80,7 @@ struct DebriefViewController {
 
   /**
    * @brief What may be played next, once the match is over: the candidates to vote for, or in practice, the
-   * next of the campaign, the same again, or to leave.
+   * next of the campaign, the same again, or to leave. A flight of a practice match may be left too.
    */
   StackView *choices;
 
@@ -97,6 +98,11 @@ struct DebriefViewController {
    */
   bool match;
   uint32_t scoresGeneration;
+
+  /**
+   * @brief True if the flight that it debriefs was the pilot's last, a single life's.
+   */
+  bool lastFlight;
 };
 
 /**
