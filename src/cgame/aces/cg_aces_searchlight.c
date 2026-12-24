@@ -37,7 +37,7 @@
  * last, and as long as its distance from the lamp asks, so that none is seen to step.
  */
 #define CG_SEARCHLIGHT_LAMP 1.2f
-#define CG_SEARCHLIGHT_PIECES 28
+#define CG_SEARCHLIGHT_PIECES 64
 
 /**
  * @brief How bright a beam is at its lamp.
