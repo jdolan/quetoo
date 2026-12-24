@@ -54,12 +54,9 @@
 
 /* An entry that may not be played yet is dimmed */
 
-.practiceTier .locked ImageView {
-  color: #404040ff;
-}
-
-.practiceTier .locked Text {
-  color: #707070ff;
+.practiceTier .locked > .selectionOverlay {
+  background-color: #000000b0;
+  visibility: visible;
 }
 
 .practiceDetails > Text {
