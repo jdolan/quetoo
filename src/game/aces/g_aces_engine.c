@@ -231,7 +231,7 @@ void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt) {
     return;
   }
 
-  G_AirshipRun(&s->hull, dt);
+  G_AirshipBurn(&s->hull, dt);
 
   GameEntity *ent = cl->entity;
   if (!G_AirshipBroken(&s->hull) || (ent->flags & FL_GOD_MODE) || ent->dead) {

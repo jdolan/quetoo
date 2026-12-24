@@ -440,7 +440,7 @@ START_TEST(check_Aces_WakeShape) {
   Pm_SetWind(NULL);
   const PMoveWake wake = Test_Wake(10000, 3);
   Pm_SetWakes(&wake, 1);
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
   Pm_SetWindTime(10000);
 
   // the wind that everything else reads is the level's, whatever is flying in it
@@ -469,12 +469,12 @@ START_TEST(check_Aces_WakeShape) {
   ck_assert_float_lt(Vec3_Length(ahead), .01f);
 
   // it blows past it, and none of the aircraft that left it feels it
-  Pm_SetWindOwner(3);
+  Pm_SetWakeOwner(3);
   ck_assert(Vec3_Equal(Pm_WakeAt(MakeVec3(-30.f, 0.f, 100.f)), Vec3_Zero()));
-  Pm_SetWindOwner(4);
+  Pm_SetWakeOwner(4);
   ck_assert(!Vec3_Equal(Pm_WakeAt(MakeVec3(-30.f, 0.f, 100.f)), Vec3_Zero()));
 
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
   Pm_SetWakes(NULL, 0);
 } END_TEST
 
@@ -487,7 +487,7 @@ START_TEST(check_Aces_WakeFade) {
   Pm_SetWind(NULL);
   const PMoveWake wake = Test_Wake(10000, 3);
   Pm_SetWakes(&wake, 1);
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
 
   float last = 1e9f, step = 0.f;
   for (uint32_t time = 10000; time <= 10000 + PM_WAKE_LIFE + 1000; time += 50) {
@@ -702,7 +702,7 @@ static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float ga
     // where it was three seconds before the follower began, so that its wake lies ahead of it
     Vec3 leader = Vec3_Fmaf(t.pm.s.origin, gap - 3.f * speed, MakeVec3(1.f, 0.f, 0.f));
     leader.y += lateral;
-    Pm_SetWindOwner(follower);
+    Pm_SetWakeOwner(follower);
 
     for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
 
@@ -732,7 +732,7 @@ static void Test_Follow(int32_t index, int32_t owner, int32_t follower, float ga
     }
   }
 
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
   Pm_SetWakes(NULL, 0);
 }
 
@@ -833,7 +833,7 @@ START_TEST(check_Aces_WakeAgree) {
     t.pm.bounds = t.aircraft->bounds;
 
     const Vec3 leader = Vec3_Fmaf(t.pm.s.origin, 30.f - 3.f * speed, MakeVec3(1.f, 0.f, 0.f));
-    Pm_SetWindOwner(4);
+    Pm_SetWakeOwner(4);
 
     for (int32_t j = 0; j < 6 * 1000 / TEST_MSEC; j++) {
 
@@ -859,7 +859,7 @@ START_TEST(check_Aces_WakeAgree) {
   ck_assert_float_lt(Vec3_Distance(ends[0], ends[1]), 1.f);
   ck_assert_float_lt(Vec3_Distance(ends[0], ends[1]), .5f * Vec3_Distance(ends[0], ends[2]));
 
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
   Pm_SetWakes(NULL, 0);
 } END_TEST
 
@@ -921,7 +921,7 @@ START_TEST(check_Aces_WakeCost) {
   for (int32_t frame = 0; frame < frames; frame++) {
     Pm_SetWindTime(105000 + frame * 25);
     for (int32_t owner = 0; owner < 64; owner++) {
-      Pm_SetWindOwner(owner);
+      Pm_SetWakeOwner(owner);
       for (int32_t wing = -1; wing <= 1; wing += 2) {
         sink += Pm_WakeAt(Vec3_Fmaf(where[owner], 2.f * wing, MakeVec3(0.f, 1.f, 0.f))).x;
       }
@@ -933,7 +933,7 @@ START_TEST(check_Aces_WakeCost) {
   Test_Report("64 aircraft in %d wakes read the air at each wing: %.0f microseconds a frame (%.1f)\n", count, micros, sink);
   ck_assert_float_lt((float) micros, 2000.f);
 
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
   Pm_SetWakes(NULL, 0);
   Pm_SetWind(NULL);
 } END_TEST
@@ -987,7 +987,7 @@ static void Test_RollBehind(int32_t index, float gap, bool wake, float *yaw, flo
   Test_Ground(&t, index, 0.f);
   t.controls.throttle = 1.f;
   t.controls.elevator = .3f;
-  Pm_SetWindOwner(4);
+  Pm_SetWakeOwner(4);
 
   *yaw = 0.f;
 
@@ -1014,7 +1014,7 @@ static void Test_RollBehind(int32_t index, float gap, bool wake, float *yaw, flo
   *lateral = t.pm.s.origin.y;
   *distance = t.pm.s.origin.x;
 
-  Pm_SetWindOwner(-1);
+  Pm_SetWakeOwner(-1);
   Pm_SetWakes(NULL, 0);
 }
 
