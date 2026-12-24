@@ -189,7 +189,15 @@ void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin
     return;
   }
 
-  const Vec3 center = Box3_Center(a->bounds), size = Box3_Size(a->bounds);
+  // the gas burns, and not the cars and the propellers that hang from it, which its bounds take in
+  Box3 gas = a->bounds;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      gas = a->hitBoxes[i];
+    }
+  }
+
+  const Vec3 center = Box3_Center(gas), size = Box3_Size(gas);
   const float length = size.x / G_AIRSHIP_SECTIONS, girth = .5f * size.y;
 
   for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
@@ -202,7 +210,7 @@ void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin
     const float along = (i + .5f) / G_AIRSHIP_SECTIONS * 2.f - 1.f;
     const float radius = girth * sqrtf(1.f - .8f * along * along);
 
-    const Vec3 middle = Vec3_Fmaf(Vec3_Fmaf(origin, a->bounds.maxs.x - (i + .5f) * length, forward), center.z, up);
+    const Vec3 middle = Vec3_Fmaf(Vec3_Fmaf(origin, gas.maxs.x - (i + .5f) * length, forward), center.z, up);
 
     Cg_AddLight(&(const CGameLight) {
       .origin = Vec3_Fmaf(middle, radius + 6.f, Vec3_Up()),
