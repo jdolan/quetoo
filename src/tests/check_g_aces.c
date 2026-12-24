@@ -46,7 +46,7 @@ GameAcesHooks gamePrevious;
 static Cvar maxClients = { .name = "sv_maxClients" };
 static GameItem items[16];
 
-#define TEST_CLIENTS 4
+#define TEST_CLIENTS 5
 
 static GameClient clients[TEST_CLIENTS];
 static GameEntity entities[TEST_CLIENTS];
@@ -5368,6 +5368,100 @@ START_TEST(bot_holds_the_gun_that_it_strikes)
 END_TEST
 
 /**
+ * @brief A bot strafes an enemy's aircraft on the ground that it comes upon, once its pilot has had a
+ * minute to get away and it stands, or it has fired: not one that has just spawned, or that rolls, and not
+ * where three of its team already do.
+ */
+START_TEST(bot_strafes_an_aircraft_on_the_ground)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1.f));
+    clients[1].ps.pmState.flags = PMF_ON_GROUND;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(900.f, 0.f, 250.f));
+    p->flying = p->departed = true;
+    p->aggression = 1.f;
+    clients[0].inventory[AMMO_BULLETS] = 100;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    clients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    // it has just spawned, and is let alone
+    gameLevel.time = 30000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+
+    // it rolls, and is let alone, however long ago it spawned
+    clients[1].ps.pmState.velocity = MakeVec3(10.f, 0.f, 0.f);
+    gameLevel.time = 90000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+
+    // it has fired, and is not
+    gameAircraft[1].fireTime = 89000;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &entities[1]);
+
+    // it stands, having spawned long ago, and the bot dives on it
+    p->target = NULL;
+    gameAircraft[1].fireTime = 0;
+    clients[1].ps.pmState.velocity = Vec3_Zero();
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &entities[1]);
+    ck_assert(p->diving);
+    ck_assert_float_lt(p->direction.z, -.15f);
+
+    // turned for home in mid-dive, it gives the aircraft up, and its dive
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    ck_assert(!p->diving);
+    p->landing = G_AI_LANDING_NONE;
+
+    // as does a wingman on its way home, whose leader strafes it
+    Test_FlightBot(2, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(950.f, 0.f, 260.f));
+    gamePilots[2].target = &entities[1];
+    p->leader = &clients[2];
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    ck_assert(!p->diving);
+    p->landing = G_AI_LANDING_NONE;
+    p->leader = NULL;
+    clients[2].inUse = false;
+    gamePilots[2].target = NULL;
+
+    // once it is off the ground, it is fought as any enemy in the air
+    clients[1].ps.pmState.flags = 0;
+    clients[1].entity->s.origin = MakeVec3(0.f, 0.f, 200.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &entities[1]);
+    ck_assert(!p->diving);
+
+    // and three of its team on that field are enough
+    clients[1].ps.pmState.flags = PMF_ON_GROUND;
+    clients[1].entity->s.origin = MakeVec3(0.f, 0.f, 1.f);
+    for (int32_t i = 2; i < 5; i++) {
+      Test_FlightBot(i, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(-6000.f, i * 1000.f, 1000.f))->target = &entities[1];
+    }
+    p->target = NULL;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+  }
+END_TEST
+
+/**
  * @brief A bot bombs the enemy's machine guns with bombs aboard, a fighter and a bomber alike, and never
  * strafes them: with its bombs gone, it leaves them.
  */
@@ -7305,6 +7399,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bots_of_a_field_take_off_alike);
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
+  tcase_add_test(tcase, bot_strafes_an_aircraft_on_the_ground);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
   tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);

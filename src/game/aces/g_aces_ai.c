@@ -479,6 +479,17 @@ typedef struct {
   int32_t strikeMax;
 
   /**
+   * @brief How bots go for the enemy's aircraft on the ground, which they strafe as they come upon them,
+   * and do not go looking for: how near one a bot comes upon it; how long a pilot who has just spawned is
+   * let alone, as is one who rolls, unless their aircraft has fired; the speed under which an aircraft
+   * stands; how near one another the aircraft of a field stand; and how many of a team attack them at once.
+   */
+  float groundRange;
+  int32_t groundGrace;
+  float groundRest, groundField;
+  int32_t groundMax;
+
+  /**
    * @brief How far ahead, in seconds of flight, a bot diving on a target on the ground looks for the
    * ground, which it means to come near.
    */
@@ -703,6 +714,11 @@ static const GameAiDoctrine doctrine = {
   .alarmMillis = 20000,
   .lostMillis = 30000,
   .strikeMax = 2,
+  .groundRange = 1500.f,
+  .groundGrace = 60000,
+  .groundRest = 2.f,
+  .groundField = 500.f,
+  .groundMax = 3,
   .strafeLookAhead = 2.f,
   .strafePullOut = 3.f,
   .strafeSpeed = .9f,
@@ -917,6 +933,13 @@ static bool G_Ai_IsAirborne(const GameClient *cl) {
 }
 
 /**
+ * @return True if the client's aircraft is on the ground.
+ */
+static bool G_Ai_IsGrounded(const GameClient *cl) {
+  return G_IsFlying(cl) && (cl->ps.pmState.flags & PMF_ON_GROUND);
+}
+
+/**
  * @return True if the client flies an airship.
  */
 static bool G_Ai_IsAirship(const GameClient *cl) {
@@ -924,16 +947,17 @@ static bool G_Ai_IsAirship(const GameClient *cl) {
 }
 
 /**
- * @return True if the enemy aircraft is one a bot hunts: flying, and not burning. One that burns is left
- * to burn, as the pilots of the day left it: it is going down, and its arsonist has the credit for it, so
- * a bot that hounds it wastes its rounds on it, and its time. One whose fire a dive blows out is hunted
- * again. An airship's hull, once a section of it burns, burns until it breaks.
+ * @return True if the enemy aircraft is one a bot hunts: in the air, and not burning. One on the ground
+ * it strafes, in passes, as it does a gun. One that burns is left to burn, as the pilots of the day left
+ * it: it is going down, and its arsonist has the credit for it, so a bot that hounds it wastes its rounds
+ * on it, and its time. One whose fire a dive blows out is hunted again. An airship's hull, once a section
+ * of it burns, burns until it breaks.
  */
 static bool G_Ai_Quarry(const GameClient *enemy) {
 
   const GameAircraftState *s = &gameAircraft[enemy->ps.client];
 
-  return G_IsFlying(enemy) && !s->fire && !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
+  return G_Ai_IsAirborne(enemy) && !s->fire && !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
 }
 
 /**
@@ -1662,6 +1686,38 @@ static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
 }
 
 /**
+ * @return The enemy whose aircraft on the ground the entity is, if the bot may strafe it, or NULL. A
+ * pilot who has just spawned has a fair chance to get away: their aircraft is let alone for a while, and
+ * while it rolls, unless it has fired. The bot strafes it with its guns alone, and no more than a field
+ * gun where a machine gun nest reaches it, and not at all on its way home.
+ */
+static const GameClient *G_Ai_Strafable(const GameClient *cl, const GameEntity *ent) {
+
+  if (!ent || !ent->client || gamePilots[cl->ps.client].landing) {
+    return NULL;
+  }
+
+  const GameClient *enemy = ent->client;
+  if (!G_Ai_IsGrounded(enemy) || G_OnSameTeam(cl, enemy) || gameAircraft[enemy->ps.client].fire) {
+    return NULL;
+  }
+
+  const uint32_t fired = gameAircraft[enemy->ps.client].fireTime;
+  if (!(fired && fired >= enemy->respawnTime) &&
+      (gameLevel.time - enemy->respawnTime < (uint32_t) doctrine.groundGrace ||
+       Vec2_Length(Vec3_XY(enemy->ps.pmState.velocity)) >= doctrine.groundRest)) {
+    return NULL;
+  }
+
+  if (cl->inventory[AMMO_BOMBS] > 0 || G_Ai_Aircraft(cl)->numGuns < 1 || cl->inventory[AMMO_BULLETS] < 1 ||
+      G_Ai_Nest(cl, ent->s.origin, 0.f)) {
+    return NULL;
+  }
+
+  return enemy;
+}
+
+/**
  * @brief A target that is not an aircraft in flight, as a bot attacks it.
  */
 typedef struct {
@@ -1674,7 +1730,8 @@ typedef struct {
 
 /**
  * @return True if the entity is a target that is not an aircraft in flight, which the bot attacks in
- * passes: a balloon, or a ground gun that it may strike. Sets the mark to it.
+ * passes: a balloon, or a ground gun that it may strike, or an aircraft on the ground that it may strafe.
+ * Sets the mark to it.
  */
 static bool G_Ai_Mark(const GameClient *cl, const GameEntity *ent, GameAiMark *mark) {
 
@@ -1685,6 +1742,13 @@ static bool G_Ai_Mark(const GameClient *cl, const GameEntity *ent, GameAiMark *m
   const GameBalloon *b = G_Balloon(ent);
   if (b) {
     *mark = (GameAiMark) { .point = ent->s.origin, .ground = b->ground.z, .piece = -1, .attack = &doctrine.balloonAttack };
+    return true;
+  }
+
+  const GameClient *enemy = G_Ai_Strafable(cl, ent);
+  if (enemy) {
+    *mark = (GameAiMark) { .point = ent->s.origin, .velocity = enemy->ps.pmState.velocity, .ground = ent->s.origin.z,
+                           .piece = -1, .attack = &doctrine.gunAttack };
     return true;
   }
 
@@ -2284,15 +2348,74 @@ static void G_Ai_EndStrike(const GameClient *cl, GameAiPilot *p) {
     G_Ai_Profile_Event(cl->ps.client, "STRIKE", "event=end piece=%d distance=0 bomber=%d", p->strike - 1, G_Ai_IsBomber(cl));
     p->strike = 0;
   }
+}
 
-  p->diving = false;
+/**
+ * @return How many of the bot's teammates attack the enemy's aircraft on the ground about the point.
+ */
+static int32_t G_Ai_Strafers(const GameClient *cl, const Vec3 point) {
+  int32_t count = 0;
+
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+      continue;
+    }
+
+    const GameEntity *target = gamePilots[other->ps.client].target;
+    if (target && target->client && G_Ai_IsGrounded(target->client) &&
+        Vec2_Distance(Vec3_XY(point), Vec3_XY(target->s.origin)) < doctrine.groundField) {
+      count++;
+    }
+  });
+
+  return count;
+}
+
+/**
+ * @return The enemy aircraft on the ground that the bot strafes, or NULL: the one that it strafes already,
+ * while it may, or else the nearest that it comes upon, unless enough of its team attack that field. Like
+ * a strike, this is for a leader, or a bot on its own, and not for an escort.
+ */
+static const GameEntity *G_Ai_Strafe(const GameClient *cl, GameAiPilot *p) {
+
+  if (p->leader || p->escort) {
+    return NULL;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+
+  // the one that it strafes it holds through its passes, which take it farther off than it came upon it
+  if (G_Ai_Strafable(cl, p->target) && Vec3_Distance(origin, p->target->s.origin) < 2.f * doctrine.groundRange) {
+    return p->target;
+  }
+
+  const GameEntity *best = NULL;
+  float nearest = doctrine.groundRange;
+
+  G_ForEachClient(other, {
+    const float distance = Vec3_Distance(origin, other->entity->s.origin);
+    if (distance < nearest && G_Ai_Strafable(cl, other->entity) && G_Ai_Sees(cl, other) &&
+        G_Ai_Strafers(cl, other->entity->s.origin) < doctrine.groundMax) {
+      nearest = distance;
+      best = other->entity;
+    }
+  });
+
+  if (best) {
+    p->away = false;
+    G_Ai_StrikeAim(cl, p);
+    G_Ai_Profile_Event(cl->ps.client, "STRAFE", "victim=%d distance=%d", best->client->ps.client, (int32_t) nearest);
+  }
+
+  return best;
 }
 
 /**
  * @return The enemy the bot attacks, or NULL. An observer attacks nothing. A bomber with its bombs aboard
  * bombs the enemy's artillery. A teammate's pursuer comes first, and is cleared. A wingman attacks what
  * its leader does, or an enemy near it, as its nature bids, and a leader, or a bot on its own, hunts what
- * its flight is best to, and with no enemy in the air, strikes the enemy's artillery. A bot that has found
+ * its flight is best to, and with no enemy in the air, strafes the enemy's aircraft on the ground that it
+ * comes upon, or strikes the enemy's artillery. A bot that has found
  * no flight, and has company that it waits for, fights only in its own defence until it has waited long
  * enough.
  */
@@ -2348,7 +2471,8 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
     // held in formation on a leader that dives at one, it would dive faster than its aircraft stands to
     // keep up
     GameAiMark mark;
-    if (G_Ai_Mark(cl, shared, &mark)) {
+    if (G_Ai_Mark(cl, shared, &mark) &&
+        (!shared->client || p->target == shared || G_Ai_Strafers(cl, shared->s.origin) < doctrine.groundMax)) {
       return shared;
     }
 
@@ -2404,9 +2528,14 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   const GameClient *wingmen[G_AI_FLIGHT_SIZE];
   const bool ready = G_Ai_Wingmen(cl, wingmen) > 0 || gameLevel.time - p->spawned > doctrine.formMillis || !G_Ai_HasCompany(cl);
 
-  // with no enemy in the air to fight, it strikes the enemy's guns, once its flight is ready
+  // with no enemy in the air to fight, it goes for what is on the ground, once its flight is ready: an
+  // aircraft that it comes upon, or else a gun
   if (!target) {
-    return ready ? G_Ai_Strike(cl, p) : NULL;
+    if (!ready) {
+      return NULL;
+    }
+
+    return G_Ai_Strafe(cl, p) ?: G_Ai_Strike(cl, p);
   }
 
   if (ready) {
@@ -2772,11 +2901,11 @@ static Vec3 G_Ai_TrimmedLead(GameAiPilot *p, const Vec3 forward, const Vec3 lead
 }
 
 /**
- * @return True if the bot dives on the artillery piece to strafe it: it has no bombs aboard, has begun
+ * @return True if the bot dives on a target on the ground to strafe it: it has no bombs aboard, has begun
  * its dive, and has not yet pulled out of it.
  */
-static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, const GameGroundGun *piece) {
-  return piece && p->diving && !p->away && cl->inventory[AMMO_BOMBS] < 1;
+static bool G_Ai_Strafing(const GameClient *cl, const GameAiPilot *p, bool grounded) {
+  return grounded && p->diving && !p->away && cl->inventory[AMMO_BOMBS] < 1;
 }
 
 /**
@@ -4042,9 +4171,15 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     G_Ai_EndStrike(cl, p);
   }
 
+  // a dive on a target on the ground is over once the bot has another, or none
+  const bool grounded = marked && mark.attack->dive;
+  if (!grounded) {
+    p->diving = false;
+  }
+
   // it aims its guns at what it fights, and makes good its course over the ground to a target on the
   // ground, until it dives on it
-  p->aiming = p->target && !(marked && mark.attack->dive);
+  p->aiming = p->target && !grounded;
 
   // the ground beneath it, and ahead of it along its flight path; diving on a piece that it strafes, it
   // means to come near the ground, and looks less far ahead for it
@@ -4061,7 +4196,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  const bool strafing = G_Ai_Strafing(cl, p, piece);
+  const bool strafing = G_Ai_Strafing(cl, p, grounded);
   const float clearance = strafing ? doctrine.gunAttack.floor : doctrine.clearance;
 
   const Vec3 ahead = Vec3_Fmaf(origin, strafing ? doctrine.strafeLookAhead : doctrine.lookAhead, velocity);

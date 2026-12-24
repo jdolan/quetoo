@@ -88,7 +88,11 @@ They defend their team's balloons, aerodromes and artillery, its anti-aircraft g
 nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
 within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
-or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strike the enemy's
+or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strafe an enemy
+aircraft on the ground that they come upon, within 1.5 km, as they strafe a field gun below. A pilot who
+has just spawned has a fair chance to get away: an aircraft is let alone for a minute after it spawns, and
+while it rolls, unless it has fired; no more than three of a team attack one field's aircraft at once; and
+none is strafed within a machine gun nest's reach. Else they strike the enemy's
 guns that they see, or that give themselves away by their fire, two of a team's fighters at once at the
 most, or a flight, the nearest: with bombs aboard they bomb them, level, from 300 m, any of its guns,
 the anti-aircraft guns and machine gun nests among them, and with only their guns they strafe its field
