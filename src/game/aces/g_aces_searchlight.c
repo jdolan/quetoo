@@ -330,6 +330,8 @@ void G_misc_searchlight(GameEntity *ent, const GameTeam *team) {
     .phase = RandomRangef(0.f, 600.f),
   };
 
+  // its trailer, by which the client game knows it, by day too, and draws the rest of it upon that
+  ent->s.model1 = gi.ModelIndex(SEARCHLIGHT_MODEL);
   ent->s.angles = MakeVec3(-45.f, s->bearing, 0.f);
   ent->solid = SOLID_NOT;
   ent->moveType = MOVE_TYPE_NONE;

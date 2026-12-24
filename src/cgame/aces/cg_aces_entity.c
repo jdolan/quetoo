@@ -607,6 +607,19 @@ static void Cg_AddFlareSmoke(const Vec3 origin) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+void Cg_AddGlow(const Vec3 origin, float size, const Vec3 color) {
+
+  cgi.AddSprite(cgi.view, &(const RenderSprite) {
+    .media = (RenderMedia *) cgameMedia.sprites.particle,
+    .origin = origin,
+    .size = size,
+    .color = color,
+  });
+}
+
+/**
  * @brief Presents a signal flare: a light, burning and sputtering, that trails grey smoke, in its pilot's own
  * color, or red. Not their team's: a team has no color of its own in aces.
  */
@@ -637,21 +650,8 @@ static void Cg_AddFlare(ClientEntity *ent) {
 
   const float corona = Mixf(1.6f, 2.6f, Cg_Darkness()) * pulse * RandomRangef(.92f, 1.08f) * (.7f + .3f * brightness);
 
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.particle,
-    .origin = ent->origin,
-    .lifetime = 1,
-    .size = corona,
-    .color = Vec3_Scale(color, .8f * brightness),
-  });
-
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.particle,
-    .origin = ent->origin,
-    .lifetime = 1,
-    .size = corona * RandomRangef(.25f, .35f),
-    .color = Vec3_Scale(Vec3_Mix(color, Vec3_One(), .7f), brightness),
-  });
+  Cg_AddGlow(ent->origin, corona, Vec3_Scale(color, .8f * brightness));
+  Cg_AddGlow(ent->origin, corona * RandomRangef(.25f, .35f), Vec3_Scale(Vec3_Mix(color, Vec3_One(), .7f), brightness));
 
   // its smoke, a puff every so many centimetres of the path it burned since the last, anywhere within each
   Vec3 *trail = &ent->trailOrigins[TRAIL_PRIMARY];
@@ -976,11 +976,6 @@ static bool Cg_AddObject(ClientEntity *ent) {
  */
 static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
-  if (ent->current.trail == TRAIL_SEARCHLIGHT) {
-    Cg_AddSearchlight(ent);
-    return;
-  }
-
   if (ent->current.effects & EF_FLARE) {
     Cg_AddFlare(ent);
     return;
@@ -992,7 +987,7 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddObject(ent)) {
+    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddSearchlight(ent) && !Cg_AddObject(ent)) {
       previous.AddEntity(ent);
     }
     return;

@@ -786,7 +786,7 @@ close by, or goes into a cloud, and 2.5 s after they last saw it they search aga
 aircraft, and the rest search on. Those that hear nothing sweep the sky before them.
 
 Its keys are its `angle`, the bearing about which it sweeps, and its `range`, how far it shows an aircraft, in
-metres, 4,500 by default. It cannot be destroyed yet, nor has it a model of its own. A level has 64 at most.
+metres, 4,500 by default. It cannot be destroyed yet. A level has 64 at most.
 
 ## Kite balloons
 

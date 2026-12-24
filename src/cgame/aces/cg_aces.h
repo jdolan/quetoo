@@ -818,14 +818,22 @@ void Cg_ClearEngines(void);
 void Cg_LoadEngineSound(int32_t i);
 
 /**
- * @brief Loads the picture of a searchlight's beam.
+ * @brief Draws a soft, round glow, for this frame alone. A sprite that lives as briefly as it may still stays while the
+ * game is paused, and each frame's would add to the last.
+ */
+void Cg_AddGlow(const Vec3 origin, float size, const Vec3 color);
+
+/**
+ * @brief Loads a searchlight's models, and the picture of its beam.
  */
 void Cg_LoadSearchlights(void);
 
 /**
- * @brief Draws a searchlight's beam, as its entity points, and lights the aircraft that it falls on.
+ * @brief Draws a searchlight, its trailer, its yoke and its drum, as its entity points, and by night its beam, and lights
+ * the aircraft that the beam falls on.
+ * @return True if the entity is one, and is drawn.
  */
-void Cg_AddSearchlight(const ClientEntity *ent);
+bool Cg_AddSearchlight(const ClientEntity *ent);
 
 /**
  * @brief A wake that blows the grass, as it lies now, carried aft and downwind, from `start`, its older end, to

@@ -36,7 +36,7 @@
  * @brief How wide a beam is at its lamp, in metres; the pieces that it is drawn in, each longer, wider and fainter than
  * the last, so that none is seen to step; and how long the first is, in metres.
  */
-#define CG_SEARCHLIGHT_LAMP 1.2f
+#define CG_SEARCHLIGHT_LAMP .96f
 #define CG_SEARCHLIGHT_PIECES 64
 #define CG_SEARCHLIGHT_FIRST 10.f
 
@@ -51,11 +51,16 @@
 static const Vec3 searchlightColor = { { .8f, .9f, 1.f } };
 
 /**
+ * @brief How far before the middle of its drum a searchlight's lens is, in metres.
+ */
+#define CG_SEARCHLIGHT_LENS .45f
+
+/**
  * @brief The light that the beam throws on an aircraft within it: its radius, in metres, beyond the aircraft's own, and
- * how bright it is.
+ * how bright it is: four beams on a black hull show it dark gray.
  */
 #define CG_SEARCHLIGHT_SPOT 14.f
-#define CG_SEARCHLIGHT_SPOT_INTENSITY 5.f
+#define CG_SEARCHLIGHT_SPOT_INTENSITY 2.f
 
 /**
  * @brief The beam across, soft at its edges, and the same all along it.
@@ -63,10 +68,20 @@ static const Vec3 searchlightColor = { { .8f, .9f, 1.f } };
 static RenderImage *beamImage;
 
 /**
+ * @brief A searchlight's trailer, its yoke and its drum, each about the lamp.
+ */
+static const RenderModel *baseModel, *yokeModel, *drumModel;
+
+/**
  * @see cg_aces.h
  */
 void Cg_LoadSearchlights(void) {
+
   beamImage = cgi.LoadImage("sprites/searchlight", IMG_SPRITE);
+
+  baseModel = cgi.LoadModel(SEARCHLIGHT_MODEL);
+  yokeModel = cgi.LoadModel("models/mapobjects/searchlight/yoke.obj");
+  drumModel = cgi.LoadModel("models/mapobjects/searchlight/drum.obj");
 }
 
 /**
@@ -149,17 +164,31 @@ static void Cg_SearchlightSpots(const Vec3 lamp, const Vec3 dir, float reach) {
 }
 
 /**
- * @see cg_aces.h
+ * @brief Draws a part of a searchlight, at the angles.
  */
-void Cg_AddSearchlight(const ClientEntity *ent) {
+static void Cg_AddSearchlightPart(const ClientEntity *ent, const RenderModel *model, const Vec3 angles) {
 
-  Vec3 dir;
-  Vec3_Vectors(ent->angles, &dir, NULL, NULL);
+  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+    .id = ent,
+    .model = model,
+    .origin = ent->origin,
+    .angles = angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+    .fadeDistance = Cg_ObjectDistance(),
+  });
+}
+
+/**
+ * @brief Draws a searchlight's beam from its lens, as far as it reaches or a cloud stops it, and lights what it falls on.
+ */
+static void Cg_AddSearchlightBeam(const Vec3 lens, const Vec3 dir) {
 
   const float dark = Cg_Darkness();
   const float slope = 2.f * tanf(Radians(CG_SEARCHLIGHT_BEAM));
 
-  const int32_t pieces = Cg_SearchlightPieces(ent->origin, dir);
+  const int32_t pieces = Cg_SearchlightPieces(lens, dir);
 
   for (int32_t i = 0; i < pieces; i++) {
 
@@ -168,8 +197,8 @@ void Cg_AddSearchlight(const ClientEntity *ent) {
     const float left = 1.f - middle / CG_SEARCHLIGHT_REACH;
 
     cgi.AddBeam(cgi.view, &(const RenderBeam) {
-      .start = Vec3_Fmaf(ent->origin, from, dir),
-      .end = Vec3_Fmaf(ent->origin, to, dir),
+      .start = Vec3_Fmaf(lens, from, dir),
+      .end = Vec3_Fmaf(lens, to, dir),
       .size = CG_SEARCHLIGHT_LAMP + slope * middle,
       .image = beamImage,
       .color = Vec3_Scale(searchlightColor, CG_SEARCHLIGHT_GLOW * dark * left * left),
@@ -181,23 +210,37 @@ void Cg_AddSearchlight(const ClientEntity *ent) {
 
   // a cloud that stops it glows where it does
   if (pieces < CG_SEARCHLIGHT_PIECES) {
-    Cg_AddSprite(&(CGameSprite) {
-      .atlasImage = cgameMedia.sprites.particle,
-      .origin = Vec3_Fmaf(ent->origin, reach, dir),
-      .lifetime = 1,
-      .size = 2.5f * (CG_SEARCHLIGHT_LAMP + slope * reach),
-      .color = Vec3_Scale(searchlightColor, .10f * dark),
-    });
+    Cg_AddGlow(Vec3_Fmaf(lens, reach, dir), 2.5f * (CG_SEARCHLIGHT_LAMP + slope * reach), Vec3_Scale(searchlightColor, .10f * dark));
   }
 
   // the lamp itself, seen from all about
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.particle,
-    .origin = ent->origin,
-    .lifetime = 1,
-    .size = 5.f,
-    .color = Vec3_Scale(searchlightColor, .7f * dark),
-  });
+  Cg_AddGlow(lens, 5.f, Vec3_Scale(searchlightColor, .7f * dark));
 
-  Cg_SearchlightSpots(ent->origin, dir, reach);
+  Cg_SearchlightSpots(lens, dir, reach);
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_AddSearchlight(const ClientEntity *ent) {
+
+  const EntityState *s = &ent->current;
+  const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
+
+  if (!model || model != baseModel) {
+    return false;
+  }
+
+  Cg_AddSearchlightPart(ent, baseModel, Vec3_Zero());
+  Cg_AddSearchlightPart(ent, yokeModel, MakeVec3(0.f, ent->angles.y, 0.f));
+  Cg_AddSearchlightPart(ent, drumModel, ent->angles);
+
+  if (s->trail == TRAIL_SEARCHLIGHT) {
+    Vec3 dir;
+    Vec3_Vectors(ent->angles, &dir, NULL, NULL);
+
+    Cg_AddSearchlightBeam(Vec3_Fmaf(ent->origin, CG_SEARCHLIGHT_LENS, dir), dir);
+  }
+
+  return true;
 }

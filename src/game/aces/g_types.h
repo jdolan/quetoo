@@ -222,6 +222,12 @@ typedef enum {
 #define AIRCRAFT_BURNING termination.z
 
 /**
+ * @brief The model of a searchlight's entity: its trailer, about its lamp, on which the client game stands the yoke, which
+ * turns, and the drum, which turns and tilts.
+ */
+#define SEARCHLIGHT_MODEL "models/mapobjects/searchlight/base.obj"
+
+/**
  * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
  */
 #define G_AIRSHIP_SECTIONS 8
