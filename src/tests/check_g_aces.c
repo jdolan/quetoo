@@ -5717,8 +5717,8 @@ START_TEST(bot_going_home_leads_follows_and_answers_nothing)
 END_TEST
 
 /**
- * @brief No more than two hunt a balloon, and those that defend one already answer for it before one that is
- * a little nearer.
+ * @brief No more than two living bots hunt a balloon, and those that defend one already answer for it before
+ * one that is a little nearer.
  */
 START_TEST(bots_share_out_the_balloons)
   {
@@ -5749,6 +5749,21 @@ START_TEST(bots_share_out_the_balloons)
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
     ck_assert_int_eq(p->hunt, 0);
+
+    // the two are shot down, and keep no place in the hunt while they wait to fly again
+    for (int32_t i = 1; i < 3; i++) {
+      clients[i].entity->dead = true;
+      G_Ai_PrepareCommand_Aces(&clients[i], &cmd);
+    }
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->hunt, 1);
+
+    for (int32_t i = 1; i < 3; i++) {
+      clients[i].entity->dead = false;
+    }
 
     // its own balloon, which an enemy has damaged, and which two others farther from it already defend
     Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);

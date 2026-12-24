@@ -5130,15 +5130,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   GameAiPilot *p = &gamePilots[cl->ps.client];
 
+  // it keeps nothing of the life that has ended, so that no teammate counts on it while it waits for the next
   if (cl->entity->dead) {
-    p->flying = false;
-    p->leader = NULL;
-    p->target = NULL;
-    p->formation = (PMoveFormation) { 0 };
-    p->rescueUntil = 0;
-    p->defend = 0;
     G_Ai_EndStrike(cl, p);
-    p->bomb = p->aiming = false;
+    *p = (GameAiPilot) { 0 };
 
     // an airship brought down is lost, and asks for no other
     if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship) {
