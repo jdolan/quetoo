@@ -143,6 +143,8 @@ def terrace_building(lines):
   corners = mapfile.brush_vertices(mapfile.brush_planes(lines))
   low = min(c[2] for c in corners)
   base = [c for c in corners if c[2] < low + 1e-2]
+  if len(base) != 4:
+    return block_building(lines)  # a landmark of terracefu's walls, round or many-sided
   x, y = (sum(c[k] for c in base) / len(base) for k in (0, 1))
   first = base[0]
   # of the three other corners, the farthest lies across it, and the longer of the rest down its length
@@ -152,9 +154,28 @@ def terrace_building(lines):
   return "terrace", x, y, low, yaw, (length, depth)
 
 
+def block_building(lines):
+  """A block's brush as a building, ("block", x, y, z, yaw, (length, depth)): the rectangle about its outline that
+  lies along its longest side."""
+  corners = mapfile.brush_vertices(mapfile.brush_planes(lines))
+  low = min(c[2] for c in corners)
+  base = sorted({(round(c[0], 3), round(c[1], 3)) for c in corners if c[2] < low + 1e-2})
+  cx, cy = (sum(p[k] for p in base) / len(base) for k in (0, 1))
+  ring = sorted(base, key=lambda p: math.atan2(p[1] - cy, p[0] - cx))
+  a, b = max(zip(ring, ring[1:] + ring[:1]), key=lambda e: math.dist(*e))
+  yaw = math.atan2(b[1] - a[1], b[0] - a[0])
+  u = [(p[0] - cx) * math.cos(yaw) + (p[1] - cy) * math.sin(yaw) for p in base]
+  v = [(p[1] - cy) * math.cos(yaw) - (p[0] - cx) * math.sin(yaw) for p in base]
+  mu, mv = (max(u) + min(u)) / 2, (max(v) + min(v)) / 2
+  x, y = cx + mu * math.cos(yaw) - mv * math.sin(yaw), cy + mu * math.sin(yaw) + mv * math.cos(yaw)
+  return "block", x, y, low, math.degrees(yaw), (max(u) - min(u), max(v) - min(v))
+
+
 def read_buildings(map_path, manifest_path):
   """The buildings in a generated map, as (name, x, y, z, yaw, (length, width)): the misc_models of the buildings
-  manifest's directory, with the footprints the manifest gives them, and the terraces that terracefu stood."""
+  manifest's directory, with the footprints the manifest gives them, the terraces that terracefu stood and the blocks
+  that blockfu did."""
+  import blockfu
   import sceneryfu
   import terracefu
 
@@ -162,7 +183,9 @@ def read_buildings(map_path, manifest_path):
   try:
     sizes = {b.name: (b.depth, b.width) for b in sceneryfu.load_manifest(manifest_path)}
     for entity in mapfile.read_map(map_path):
-      out += [terrace_building(b) for b in entity.brushes if any(f" {terracefu.TEXTURE} " in line for line in b)]
+      out += [terrace_building(b) for b in entity.brushes if any(f" {terracefu.TEXTURE} " in line for line in b)
+              and not any(f" {blockfu.TEXTURE} " in line for line in b)]
+      out += [block_building(b) for b in entity.brushes if any(f" {blockfu.TEXTURE} " in line for line in b)]
       model = entity.keys.get("model", "")
       if entity.classname != "misc_model" or not model.startswith(BUILDINGS_MODELS):
         continue

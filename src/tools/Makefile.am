@@ -7,7 +7,9 @@ EXTRA_DIST = \
 	ai_profile.py \
 	aircraftfu.py \
 	test_aircraftfu.py \
+	blockfu.py \
 	brushfu.py \
+	test_blockfu.py \
 	test_brushfu.py \
 	grassfu.py \
 	test_grassfu.py \
