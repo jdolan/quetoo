@@ -128,19 +128,6 @@ float G_Antiaircraft_FriendlyFire(const GameEntity *gun, const GameEntity *targe
 }
 
 /**
- * @return True if the aircraft is one that the gun fires at: in the air, and not of its own team's. A gun
- * of no team's, or one in a game without teams, fires at every aircraft.
- */
-static bool G_Antiaircraft_Enemy(const GameGroundGun *a, const GameClient *cl) {
-
-  if (!G_IsFlying(cl) || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
-    return false;
-  }
-
-  return !gameLevel.teams || !a->team || cl->persistent.team != a->team;
-}
-
-/**
  * @return How far the gun's crew sees the aircraft: by day, as far as the gun reaches; at night, as far
  * as the moon lights it, unless it gives itself away, burning, or firing its guns, or a searchlight holds it.
  */
@@ -195,7 +182,7 @@ static const GameClient *G_Antiaircraft_Choose(const GameGroundGun *a, const Vec
   float closest = FLT_MAX;
 
   G_ForEachClient(cl, {
-    if (!G_Antiaircraft_Enemy(a, cl)) {
+    if (!G_IsAirborneEnemy(a->team, cl)) {
       continue;
     }
 
@@ -681,7 +668,7 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
 
   if (a->burst.rounds > 0) {
     const GameClient *target = a->aircraft ? a->aircraft->client : NULL;
-    if (!target || !G_Antiaircraft_Enemy(a, target)) {
+    if (!target || !G_IsAirborneEnemy(a->team, target)) {
       G_Nest_Rest(a);
       return;
     }

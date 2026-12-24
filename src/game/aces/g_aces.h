@@ -1947,6 +1947,17 @@ bool G_InitEntity_Aces(GameEntity *ent);
 bool G_IsFlying(const GameClient *cl);
 
 /**
+ * @return True if the client flies an aircraft, and is off the ground.
+ */
+bool G_IsAirborne(const GameClient *cl);
+
+/**
+ * @return True if the client is airborne, and not of the team, that of a gun or a searchlight on the ground. One
+ * of no team's, or in a game without teams, has every aircraft for its enemy.
+ */
+bool G_IsAirborneEnemy(const GameTeam *team, const GameClient *cl);
+
+/**
  * @return True if the client is a pilot in no-clip, who has passed through their aircraft, which
  * goes where they go.
  */

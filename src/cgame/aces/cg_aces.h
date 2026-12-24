@@ -1100,6 +1100,11 @@ Vec3 Cg_WindAt_Aces(const Vec3 point);
 Vec3 Cg_AircraftWind(const Vec3 origin);
 
 /**
+ * @return The speed of the aircraft that is viewed through the air, in metres per second, worked out once a frame.
+ */
+float Cg_Airspeed(void);
+
+/**
  * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
  * wind's velocity, and what slows it, its friction, leaves it drifting downwind, as it fades.
  * @return The sprite, or `NULL` if there was no room for it.

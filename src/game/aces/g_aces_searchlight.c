@@ -125,18 +125,6 @@ bool G_SearchlightLit(const GameClient *cl) {
 }
 
 /**
- * @return True if the aircraft is one that the searchlight looks for: in the air, and not of its own team's.
- */
-static bool G_Searchlight_Seeks(const GameSearchlight *s, const GameClient *cl) {
-
-  if (!G_IsFlying(cl) || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
-    return false;
-  }
-
-  return !gameLevel.teams || !s->team || cl->persistent.team != s->team;
-}
-
-/**
  * @return How many searchlights hold the aircraft.
  */
 static int32_t G_Searchlight_Holding(const GameClient *cl) {
@@ -194,7 +182,7 @@ static const GameClient *G_Searchlight_Hears(const GameSearchlight *s) {
   float nearest = G_SEARCHLIGHT_HEARS;
 
   G_ForEachClient(cl, {
-    if (!G_Searchlight_Seeks(s, cl) || (s->held != cl && G_Searchlight_Holding(cl) >= G_SEARCHLIGHT_CONE)) {
+    if (!G_IsAirborneEnemy(s->team, cl) || (s->held != cl && G_Searchlight_Holding(cl) >= G_SEARCHLIGHT_CONE)) {
       continue;
     }
 
@@ -257,7 +245,7 @@ static void G_Searchlight_Think(GameEntity *ent) {
 
   // whatever its beam falls on is lit, and it holds the first that it finds
   G_ForEachClient(cl, {
-    if (G_Searchlight_Seeks(s, cl) && G_Searchlight_Lights(s, cl)) {
+    if (G_IsAirborneEnemy(s->team, cl) && G_Searchlight_Lights(s, cl)) {
       gameAircraft[cl->ps.client].litTime = gameLevel.time;
 
       if (cl == s->held) {
@@ -269,7 +257,7 @@ static void G_Searchlight_Think(GameEntity *ent) {
     }
   });
 
-  if (s->held && (!G_Searchlight_Seeks(s, s->held) || gameLevel.time - s->seen > G_SEARCHLIGHT_LOST)) {
+  if (s->held && (!G_IsAirborneEnemy(s->team, s->held) || gameLevel.time - s->seen > G_SEARCHLIGHT_LOST)) {
     s->held = NULL;
   }
 

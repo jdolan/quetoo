@@ -271,7 +271,7 @@ bool G_Cap_Contains(const GameCap *cap, const Vec3 point) {
  */
 bool G_Cap_Counts(const GameCap *cap, const GameClient *cl) {
 
-  if (!G_IsFlying(cl) || !cl->persistent.team || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+  if (!G_IsAirborne(cl) || !cl->persistent.team) {
     return false;
   }
 

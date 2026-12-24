@@ -959,7 +959,7 @@ float Cg_AmbientGain_Aces(const struct CGameEntity *self) {
 
   // the engine, and the rush of the air, drown the ambience of the ground
   const PlayerState *ps = &cgi.client->frame.ps;
-  gain *= Cg_AmbientEngineShare(ps->stats[STAT_ENGINE_POWER] / 1000.f, Vec3_Length(ps->pmState.velocity));
+  gain *= Cg_AmbientEngineShare(ps->stats[STAT_ENGINE_POWER] / 1000.f, Cg_Airspeed());
 
   return gain;
 }

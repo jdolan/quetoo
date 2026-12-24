@@ -37,6 +37,20 @@ bool G_IsFlying(const GameClient *cl) {
 /**
  * @see g_aces.h
  */
+bool G_IsAirborne(const GameClient *cl) {
+  return G_IsFlying(cl) && !(cl->ps.pmState.flags & PMF_ON_GROUND);
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_IsAirborneEnemy(const GameTeam *team, const GameClient *cl) {
+  return G_IsAirborne(cl) && (!gameLevel.teams || !team || cl->persistent.team != team);
+}
+
+/**
+ * @see g_aces.h
+ */
 bool G_IsNoClipping(const GameClient *cl) {
   const GameEntity *ent = cl->entity;
   return cl->inUse && ent && ent->inUse && !ent->dead && !cl->persistent.spectator && ent->moveType == MOVE_TYPE_NO_CLIP;
@@ -350,6 +364,10 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
     gameAircraft[i].damage[cl->ps.client] = 0.f;
+  }
+
+  for (int32_t i = 0; i < MAX_AERODROMES; i++) {
+    gameAerodromes[i].damage[cl->ps.client] = 0.f;
   }
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
