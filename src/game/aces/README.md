@@ -496,10 +496,19 @@ of the campaign is such a flight, with a goal of its own.
 
 A mission's worldspawn names `mission_team`, the player's team. The first field of that team in the scenario is the
 player's, and the first aircraft that it keeps, which the respawn menu has chosen for them. The mission is won by
-what the player does, and not by any score: `mission_downs` aircraft shot down; then, with `mission_home`, a landing
-at a field of their team's; and with `mission_escort`, the flight of that name getting home. It is lost where the
-player is shot down or taken prisoner, where the escorted flight loses an aircraft, or at its time limit. The
-server sends it as `CS_MISSION`.
+what is done, and not by any score, each of these that it names:
+
+- `mission_downs`: so many aircraft that the player shoots down.
+- `mission_objective`: the `func_objective` of that name met, its `count` of them. A patrol held and a field closed
+  are won together, and a flight's crew lost is credited to nobody, so that where a `func_cap`, a field or a flight
+  counts toward the objective, the player's team's progress counts. Otherwise only the player's own does, as for
+  balloons and guns, lest a wingman win the mission.
+- `mission_home`: a landing at a field of their team's, once the rest of their part is done.
+- `mission_escort`: the flight of that name getting home, `mission_escort_home` of its aircraft, or all of them.
+  An aircraft that is shot down is lost, though its crew flies again.
+
+It is lost where the player is shot down or taken prisoner; where their one flight ends with their part undone;
+once too few of the escorted flight's aircraft are left; or at its time limit. The server sends it as `CS_MISSION`.
 
 A match that is over has a debrief too, the same page: which team won, on objectives or on points, what the
 pilot did in it, and the scoreboard; and along its foot what may be played next, which they click to vote for.

@@ -25,9 +25,9 @@
  * @file
  * @brief The campaign's missions. A mission is a practice match of a single life that the player wins by what
  * they do, as its worldspawn's `mission_*` keys say, and not by their team's score: how many aircraft they
- * shoot down, whether they then land at a field of their team's, and whether a flight of their team's gets
- * home. It is lost where the player is shot down or taken prisoner, where that flight loses an aircraft, or
- * at the time limit.
+ * shoot down, whether an objective is met, whether they then land at a field of their team's, and whether
+ * enough of a flight of their team's gets home. It is lost once any of that can no longer be done, or at the
+ * time limit.
  */
 
 /**
@@ -50,9 +50,25 @@ static struct {
   bool home;
 
   /**
-   * @brief The name of the flight of their team's that must get home, or empty.
+   * @brief The name of the `func_objective` that must be met, or empty.
+   */
+  char objective[MAX_QPATH];
+
+  /**
+   * @brief Whether the team's progress toward it counts, as a patrol held or a field closed is won together,
+   * and a flight's crew lost is nobody's; or else the player's own alone, as a balloon burned or a gun
+   * destroyed is; and the player's own.
+   */
+  bool shared;
+  int32_t progress;
+
+  /**
+   * @brief The name of the flight of their team's that must get home, or empty; how many of its aircraft
+   * must; and a bit for each of them that has been lost, which does not count though its crew flies on.
    */
   char escort[MAX_QPATH];
+  int32_t escortHome;
+  uint32_t escortLost;
 
   /**
    * @brief The aircraft, and the field, that the player flies it in: their team's first field, and the first
@@ -108,6 +124,30 @@ static const GameInfoFlight *G_MissionEscort(void) {
 }
 
 /**
+ * @return The mission's objective, or NULL.
+ */
+static const GameObjectiveControl *G_MissionObjective(void) {
+
+  for (int32_t i = 0; i < gameNumObjectives; i++) {
+    if (!Str_Compare(gameObjectives[i].name, module.objective)) {
+      return &gameObjectives[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_MissionObjectiveEvent(const char *name, const GameClient *pilot) {
+
+  if (module.team && pilot && !pilot->ai && !Str_Compare(name, module.objective)) {
+    module.progress++;
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_InitMission(void) {
@@ -127,7 +167,25 @@ void G_InitMission(void) {
   if (module.team) {
     module.downs = gi.EntityValue(world, "mission_downs")->integer;
     module.home = gi.EntityValue(world, "mission_home")->integer;
+    Str_Copy(module.objective, gi.EntityValue(world, "mission_objective")->string, sizeof(module.objective));
     Str_Copy(module.escort, gi.EntityValue(world, "mission_escort")->string, sizeof(module.escort));
+
+    for (int32_t i = 0; i < gameNumAerodromes; i++) {
+      module.shared |= *module.objective && !Str_Compare(gameAerodromes[i].objective, module.objective);
+    }
+
+    for (int32_t i = 0; i < gameNumCaps; i++) {
+      module.shared |= *module.objective && !Str_Compare(gameCaps[i].objective, module.objective);
+    }
+
+    for (int32_t i = 0; i < gameScenario.numFlights; i++) {
+      module.shared |= *module.objective && !Str_Compare(gameScenario.flights[i].objective, module.objective);
+    }
+
+    if (*module.objective && !G_MissionObjective()) {
+      G_Warn("The mission's objective, %s, is not an objective of the level\n", module.objective);
+      *module.objective = '\0';
+    }
 
     for (int32_t i = 0; i < gameNumAerodromes && !*module.field; i++) {
       const GameAerodrome *aerodrome = &gameAerodromes[i];
@@ -142,9 +200,15 @@ void G_InitMission(void) {
       G_Warn("The mission's team has no field for the player to fly from\n");
     }
 
-    if (*module.escort && !G_MissionEscort()) {
+    const GameInfoFlight *escort = G_MissionEscort();
+    if (*module.escort && !escort) {
       G_Warn("The mission's escort, %s, is not a flight of its team\n", module.escort);
       *module.escort = '\0';
+    }
+
+    if (escort) {
+      const int32_t home = gi.EntityValue(world, "mission_escort_home")->integer;
+      module.escortHome = home > 0 ? Mini(home, escort->count) : escort->count;
     }
   }
 
@@ -206,25 +270,34 @@ bool G_CheckMission(void) {
     return false;
   }
 
+  // the escorted flight's losses are counted as they happen, whether or not the player has yet joined: a crew
+  // shot down is down only until its pilot flies again
+  const GameInfoFlight *escort = *module.escort ? G_MissionEscort() : NULL;
+  int32_t crewsHome = 0, crewsLost = 0;
+
+  for (int32_t i = 0; escort && i < escort->count; i++) {
+    if (escort->down[i]) {
+      module.escortLost |= 1u << i;
+    }
+
+    if (module.escortLost & (1u << i)) {
+      crewsLost++;
+    } else if (escort->home[i]) {
+      crewsHome++;
+    }
+  }
+
   const GameClient *cl = G_MissionPlayer();
   if (!cl) {
     return false;
   }
 
-  bool escorted = true;
-  const GameInfoFlight *escort = *module.escort ? G_MissionEscort() : NULL;
-  if (escort) {
-    escorted = false;
-
-    for (int32_t i = 0; i < escort->count; i++) {
-      if (escort->down[i]) {
-        G_DecideMission(false, va("%s lost an aircraft", escort->name));
-        return true;
-      }
-
-      escorted |= escort->home[i];
-    }
+  if (escort && escort->count - crewsLost < module.escortHome) {
+    G_DecideMission(false, va("%s lost too many aircraft", escort->name));
+    return true;
   }
+
+  const bool escorted = !escort || crewsHome >= module.escortHome;
 
   // shot down, or taken prisoner, the mission is lost, and the player's debrief offers to fly it again
   if (module.ended && (module.end == FLIGHT_KILLED || module.end == FLIGHT_CAPTURED)) {
@@ -232,15 +305,21 @@ bool G_CheckMission(void) {
     return false;
   }
 
-  if (cl->persistent.frags - gameAircraft[cl->ps.client].sortie.kills < module.downs) {
+  const bool downed = cl->persistent.frags - gameAircraft[cl->ps.client].sortie.kills >= module.downs;
+
+  const GameObjectiveControl *objective = *module.objective ? G_MissionObjective() : NULL;
+  const bool met = !objective || (module.shared ? objective->progress[module.team->id] : module.progress) >= objective->count;
+
+  const bool home = !module.home || (module.ended && module.end == FLIGHT_HOME);
+
+  // it is the player's only flight: what their own part lacks once it has ended is never done, though their
+  // team may yet meet an objective of its own, and their flight get home
+  if (module.ended && (!downed || (!met && !module.shared) || !home)) {
+    G_DecideMission(false, home ? "your flight ended before it was done" : "you did not come home");
     return false;
   }
 
-  if (module.home && !(module.ended && module.end == FLIGHT_HOME)) {
-    return false;
-  }
-
-  if (!escorted) {
+  if (!downed || !met || !home || !escorted) {
     return false;
   }
 

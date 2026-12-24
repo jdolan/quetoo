@@ -8372,34 +8372,104 @@ START_TEST(mission_wins_by_its_downs) {
 } END_TEST
 
 /**
- * @brief A mission that ends at home is won once the player lands there, with what it asks done; shot down, it
- * is lost, and nothing after wins it.
+ * @brief The player's one flight ends once, however it ends: what of their own part is undone then is never
+ * done, and nothing after wins the mission. A mission that ends at home is won by landing there alone.
  */
-START_TEST(mission_wins_at_home) {
+START_TEST(mission_ends_with_the_flight) {
+
+  static const GameFlightEnd ends[] = {
+    FLIGHT_HOME, FLIGHT_BEHIND_LINES, FLIGHT_FINISHED, FLIGHT_CAPTURED, FLIGHT_KILLED
+  };
 
   gameLevel.singleLife = true;
-  GameClient *cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\" \"mission_home\" \"1\"");
 
-  cl->persistent.frags = 1;
-  ck_assert(!G_CheckMission());
+  for (size_t i = 0; i < lengthof(ends); i++) {
 
-  G_MissionFlightEnded(cl, FLIGHT_HOME);
-  ck_assert(G_CheckMission());
-  ck_assert_str_eq(Test_MissionValue("won"), "1");
+    // the victory still to be had as the flight ends
+    GameClient *cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\" \"mission_home\" \"1\"");
+    cl->persistent.frags = 0;
+    G_MissionFlightEnded(cl, ends[i]);
+    ck_assert(!G_CheckMission());
 
-  cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\"");
-  cl->persistent.frags = 0;
-  G_MissionFlightEnded(cl, FLIGHT_KILLED);
-  ck_assert(!G_CheckMission());
+    cl->persistent.frags = 1;
+    ck_assert(!G_CheckMission());
+    ck_assert_str_eq(Test_MissionValue("won"), "0");
 
-  cl->persistent.frags = 1;
-  ck_assert(!G_CheckMission());
-  ck_assert_str_eq(Test_MissionValue("won"), "0");
+    // and had as it ends, with home asked
+    cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"1\" \"mission_home\" \"1\"");
+    cl->persistent.frags = 1;
+    ck_assert(!G_CheckMission());
+
+    G_MissionFlightEnded(cl, ends[i]);
+    ck_assert(G_CheckMission() == (ends[i] == FLIGHT_HOME));
+    ck_assert_str_eq(Test_MissionValue("won"), ends[i] == FLIGHT_HOME ? "1" : "0");
+  }
 
 } END_TEST
 
 /**
- * @brief An escort is won once its flight gets home, and lost, ending the level, as soon as it loses an aircraft.
+ * @brief A mission's objective is met by the player's own progress toward it, or, where a patrol or a field
+ * counts toward it, by their team's.
+ */
+START_TEST(mission_wins_by_its_objective) {
+
+  gameLevel.singleLife = true;
+
+  memset(gameObjectives, 0, sizeof(gameObjectives));
+  gameNumObjectives = 1;
+  Str_Copy(gameObjectives[0].name, "Balloon Bust", sizeof(gameObjectives[0].name));
+  gameObjectives[0].count = 2;
+
+  const char *keys = "\"mission_team\" \"Entente\" \"mission_objective\" \"Balloon Bust\"";
+  GameClient *cl = Test_Mission(keys);
+
+  // a wingman's balloons are not the player's
+  GameClient *wingman = Test_Flier(1, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+  wingman->ai = (ident) wingman;
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], wingman);
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], wingman);
+  ck_assert(!G_CheckMission());
+
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], cl);
+  ck_assert(!G_CheckMission());
+
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], cl);
+  ck_assert(G_CheckMission());
+  ck_assert_str_eq(Test_MissionValue("won"), "1");
+
+  // a patrol held counts toward it: the team's progress, which outlasts the player's flight, wins it
+  gameNumCaps = 1;
+  Str_Copy(gameCaps[0].objective, "Balloon Bust", sizeof(gameCaps[0].objective));
+  gameObjectives[0].progress[TEAM_RED] = 0;
+
+  cl = Test_Mission(keys);
+  G_MissionFlightEnded(cl, FLIGHT_HOME);
+  ck_assert(!G_CheckMission());
+
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], NULL);
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], NULL);
+  ck_assert(G_CheckMission());
+  gameNumCaps = 0;
+
+  // as does a flight's crew lost, which nobody is credited with
+  memset(&gameScenario, 0, sizeof(gameScenario));
+  gameScenario.numFlights = 1;
+  Str_Copy(gameScenario.flights[0].objective, "Balloon Bust", sizeof(gameScenario.flights[0].objective));
+  gameObjectives[0].progress[TEAM_RED] = 0;
+
+  Test_Mission(keys);
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], NULL);
+  G_Objective_Event("Balloon Bust", &gameTeamList[TEAM_RED], NULL);
+  ck_assert(G_CheckMission());
+
+  gameNumObjectives = 0;
+  memset(&gameScenario, 0, sizeof(gameScenario));
+
+} END_TEST
+
+/**
+ * @brief An escort is won once enough of its flight gets home, all of it unless the mission says fewer, and lost,
+ * ending the level, once too few are left who can, though their crews fly again.
  */
 START_TEST(mission_escorts_a_flight) {
 
@@ -8408,21 +8478,52 @@ START_TEST(mission_escorts_a_flight) {
   gameScenario.numFlights = 1;
   Str_Copy(flight->name, "the Quirks", sizeof(flight->name));
   flight->aerodrome = &gameAerodromes[0];
-  flight->count = 1;
+  flight->count = 3;
 
   gameLevel.singleLife = true;
   Test_Mission("\"mission_team\" \"Entente\" \"mission_escort\" \"the Quirks\"");
   ck_assert(!G_CheckMission());
 
-  flight->home[0] = true;
+  flight->home[0] = flight->home[1] = true;
+  ck_assert(!G_CheckMission());
+
+  flight->home[2] = true;
   ck_assert(G_CheckMission());
   ck_assert_str_eq(Test_MissionValue("won"), "1");
 
-  flight->home[0] = false;
+  // one of them shot down is lost, though its crew is back in the air, and home, by the time the rest are
+  memset(flight->home, 0, sizeof(flight->home));
   Test_Mission("\"mission_team\" \"Entente\" \"mission_escort\" \"the Quirks\"");
   flight->down[0] = true;
   ck_assert(G_CheckMission());
   ck_assert_str_eq(Test_MissionValue("won"), "0");
+
+  // as it is where the player had yet to join
+  flight->down[0] = false;
+  GameClient *cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_escort\" \"the Quirks\"");
+  cl->persistent.spectator = true;
+  flight->down[0] = true;
+  ck_assert(!G_CheckMission());
+
+  flight->down[0] = false;
+  cl->persistent.spectator = false;
+  ck_assert(G_CheckMission());
+  ck_assert_str_eq(Test_MissionValue("won"), "0");
+
+  // of which two must get home
+  const char *keys = "\"mission_team\" \"Entente\" \"mission_escort\" \"the Quirks\" \"mission_escort_home\" \"2\"";
+  flight->down[0] = false;
+  Test_Mission(keys);
+  flight->down[0] = true;
+  ck_assert(!G_CheckMission());
+  flight->down[0] = false;
+
+  flight->home[0] = flight->home[1] = true;
+  ck_assert(!G_CheckMission());
+
+  flight->home[2] = true;
+  ck_assert(G_CheckMission());
+  ck_assert_str_eq(Test_MissionValue("won"), "1");
 
   memset(&gameScenario, 0, sizeof(gameScenario));
 
@@ -8572,7 +8673,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, single_life_is_flown_once);
   tcase_add_test(tcase, mission_is_a_single_life);
   tcase_add_test(tcase, mission_wins_by_its_downs);
-  tcase_add_test(tcase, mission_wins_at_home);
+  tcase_add_test(tcase, mission_ends_with_the_flight);
+  tcase_add_test(tcase, mission_wins_by_its_objective);
   tcase_add_test(tcase, mission_escorts_a_flight);
   tcase_add_test(tcase, airborne_needs_an_aircraft);
   tcase_add_test(tcase, leaver_takes_their_credit);

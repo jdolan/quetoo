@@ -505,6 +505,8 @@ void G_Objective_Event(const char *name, const GameTeam *team, GameClient *pilot
 
   objective->progress[team->id]++;
 
+  G_MissionObjectiveEvent(name, pilot);
+
   if (pilot) {
     G_ScoreObjective(pilot, objective->points);
   } else {
@@ -535,8 +537,8 @@ void G_ResetObjectives(void) {
 void G_InitObjectives(void) {
 
   // a level with objectives ends on none of them, unless its scenario, its map list entry or the
-  // server sets an objective limit: tell the operator
-  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit) {
+  // server sets an objective limit: tell the operator. A mission is not won on points.
+  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit && !G_MissionTeam()) {
     G_Warn("This level has objectives, and no objective limit: set g_objectiveLimit, or the scenario's objective_limit\n");
   }
 
