@@ -1090,6 +1090,8 @@ aofu.py target/default/models/weapons/*/tris.obj
 
 - Each model is written over, and casts on itself alone. `--together` bakes those given as parts of one, which cast on each
   other, and `--with` names a model that casts on them and is not written. They must share their axes.
+- `-o DIR` writes there instead, each model by its name, or, where two share one, as the weapons' `tris.obj` do, under
+  its own directory's name: `DIR/shotgun/tris.obj`.
 - Glass, a material whose `surface` is a `blend_`, casts nothing. An `alpha_test` one casts where its picture is solid.
 - Bounced light reaches everywhere: no vertex is darker than `BOUNCED`, 33%, or an open cockpit's gauges could not be read.
 - The shade is by vertex, so a large flat face with no vertex near a corner shows none there.

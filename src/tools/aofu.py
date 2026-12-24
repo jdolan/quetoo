@@ -9,7 +9,8 @@ the model by it, and no other light. A model that is baked again is baked afresh
 Usage:
     aofu.py [--together] [--with OTHER.obj ...] [-o DIR] MODEL.obj [...]
 
-for example `aofu.py target/default/models/weapons/*/tris.obj`. Each model is written over, unless -o names a directory.
+for example `aofu.py target/default/models/weapons/*/tris.obj`. Each model is written over, unless -o names a directory,
+which is made if need be: each goes there by its name, or, where two share one, under its own directory's name too.
 Each casts on itself alone, or, with --together, on all the others given, as the parts of an aircraft do. The models given
 --with cast on them too, and are not written.
 
@@ -24,8 +25,10 @@ It needs numpy and Pillow.
 
 import argparse
 import math
+import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -171,18 +174,41 @@ def bake(models, others=(), count=DIRECTIONS):
   return np.split(light, np.cumsum([len(m.vertexes) for m in models])[:-1])
 
 
-def main():
+def outputs(paths, directory=None):
+  """Where each model is written: over itself, or into `directory` by its name, and by its own directory's name too where
+  two share one. Raises ValueError where two would still be written to one file."""
+  if not directory:
+    return [Path(p) for p in paths]
+  paths = [Path(os.path.abspath(p)) for p in paths]
+  shared = Counter(p.name for p in set(paths))
+  outs = [Path(directory, p.parent.name if shared[p.name] > 1 else "", p.name) for p in paths]
+  if len(set(outs)) < len(set(paths)):
+    twice = sorted(str(out) for out, count in Counter(outs).items() if count > 1)
+    raise ValueError(f"more than one model would be written to {', '.join(twice)}")
+  return outs
+
+
+def main(argv=None):
   parser = argparse.ArgumentParser(description="Bake a model's ambient occlusion into its vertices.")
   parser.add_argument("models", nargs="+", metavar="MODEL.obj", help="the models to bake")
   parser.add_argument("--together", action="store_true", help="the models are parts of one, and cast on each other")
   parser.add_argument("--with", dest="others", action="append", default=[], metavar="OTHER.obj", help="a model that casts on them; repeatable")
   parser.add_argument("-o", dest="out", metavar="DIR", help="the directory to write to, in place of the models themselves")
   parser.add_argument("--directions", type=int, default=DIRECTIONS, help=f"how many to look from (default {DIRECTIONS})")
-  args = parser.parse_args()
+  args = parser.parse_args(argv)
+  try:
+    targets = outputs(args.models, args.out)  # settled before the bake, which takes minutes
+    if args.out:
+      for target in targets:
+        target.parent.mkdir(parents=True, exist_ok=True)
+  except (OSError, ValueError) as e:
+    print(f"aofu: {e}", file=sys.stderr)
+    return 1
   models, others = [Model(p) for p in args.models], [Model(p) for p in args.others]
+  targets = dict(zip(models, targets))
   for group in [models] if args.together else [[m] for m in models]:
     for model, light in zip(group, bake(group, others, args.directions)):
-      out = Path(args.out) / model.path.name if args.out else model.path
+      out = targets[model]
       model.write(out, light)
       print(f"{out}: {len(light)} vertexes, {100 * light.mean():.0f}% lit on average, {100 * light.min():.0f}% at the least")
   return 0
