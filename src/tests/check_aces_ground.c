@@ -57,10 +57,7 @@ static bool Test_Landing(int32_t index, float sink, float roll) {
  */
 START_TEST(check_Aces_Landing) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -77,10 +74,7 @@ START_TEST(check_Aces_Landing) {
  */
 START_TEST(check_Aces_Struck) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Launch(&t, i, 0.f, 0.f, 0.f);
@@ -141,10 +135,7 @@ START_TEST(check_Aces_Struck) {
  */
 START_TEST(check_Aces_GroundStart) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
@@ -224,10 +215,7 @@ START_TEST(check_Aces_StandsSteady) {
 
   static const uint8_t msecs[] = { 16, 17, 7, 9, 13, 4, 11 };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
@@ -337,10 +325,7 @@ START_TEST(check_Aces_StandsStill) {
 
   const PMoveWind gusts = { .speed = 6.f, .gust = 3.f, .turbulence = 1.5f };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -387,10 +372,7 @@ START_TEST(check_Aces_StandsStill) {
  */
 START_TEST(check_Aces_WeathercocksInAGale) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -440,10 +422,7 @@ static void Test_TakeOffRange(const PMoveAircraft *a, float *min, float *max) {
  */
 START_TEST(check_Aces_TakeOff) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
@@ -504,10 +483,7 @@ START_TEST(check_Aces_TakeOff) {
  */
 START_TEST(check_Aces_TakeOffTorque) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
@@ -546,10 +522,7 @@ START_TEST(check_Aces_TakeOffTorque) {
  */
 START_TEST(check_Aces_TakeOffCentred) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
@@ -679,10 +652,7 @@ START_TEST(check_Aces_LeavesTheGround) {
   const float slopes[] = { .05f, .1f, .27f, .7f, 100.f };
 
   for (size_t k = 0; k < lengthof(slopes); k++) {
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-      if (Pm_Aircraft(i)->airship) {
-        continue;
-      }
+    Test_ForEachAeroplane(i) {
 
 
       testEdgeSlope = slopes[k];
@@ -798,10 +768,7 @@ static CollisionTrace Test_TraceSeams(const Vec3 start, const Vec3 end, const Bo
  */
 START_TEST(check_Aces_RollsOverSeams) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Ground(&t, i, 10.f);
@@ -865,10 +832,7 @@ static float Test_Heading(const Test_Flight *t) {
  */
 START_TEST(check_Aces_TakeOffSwing) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
@@ -967,10 +931,7 @@ START_TEST(check_Aces_GroundLoop) {
     "nieuport-28",
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -1077,10 +1038,7 @@ START_TEST(check_Aces_PilotTakeOff) {
 
   const float pilots[][2] = { { 4.f, 1.f }, { 3.f, 1.f }, { 2.f, .5f } };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -1168,10 +1126,7 @@ static float Test_StickTailUp(const Test_Flight *t) {
  */
 START_TEST(check_Aces_NoseOver) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     bool flew;
     float pushed, raised;
@@ -1250,10 +1205,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
  */
 START_TEST(check_Aces_LandingRolls) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     float lowest;
@@ -1278,10 +1230,7 @@ START_TEST(check_Aces_LandingRolls) {
  */
 START_TEST(check_Aces_Rollout) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Ground(&t, i, 1.1f * Pm_Aircraft(i)->stallSpeed);
@@ -1322,7 +1271,7 @@ START_TEST(check_Aces_SwapOnTheGround) {
 
   int32_t low = 0, high = 0;
   for (int32_t i = 1; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
+    if (!Test_IsAeroplane(i)) {
       continue;
     }
     if (Pm_Aircraft(i)->wheels.z > Pm_Aircraft(low)->wheels.z) {
@@ -1335,13 +1284,10 @@ START_TEST(check_Aces_SwapOnTheGround) {
 
   const int32_t into[] = { low, high };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     for (size_t k = 0; k < lengthof(into); k++) {
-      if (into[k] == i || Pm_Aircraft(into[k])->airship) {
+      if (into[k] == i || !Test_IsAeroplane(into[k])) {
         continue;
       }
 
@@ -1480,10 +1426,7 @@ START_TEST(check_Aces_WingtipStrikesWall) {
 
   int32_t tested = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -1535,10 +1478,7 @@ START_TEST(check_Aces_HoldOnSlope) {
 
   testEdgeSlope = .15f;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     Test_Flight t;
     Test_Launch(&t, i, 0.f, 0.f, PM_STEP_HEIGHT + 2.f);
@@ -1565,10 +1505,7 @@ START_TEST(check_Aces_HoldOnSlope) {
  */
 START_TEST(check_Aces_WingtipStrike) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -1614,10 +1551,7 @@ START_TEST(check_Aces_Water) {
 
   const float altitude = 100.f;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     const float speed = 1.5f * a->stallSpeed;

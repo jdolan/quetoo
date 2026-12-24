@@ -270,10 +270,7 @@ START_TEST(check_Aces_WreckFlies) {
 
       uint32_t seed = 7 + (uint32_t) (si * 10 + ai);
 
-      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-        if (Pm_Aircraft(i)->airship) {
-          continue;
-        }
+      Test_ForEachAeroplane(i) {
 
         for (int32_t k = 0; k < 6; k++) {
           const PMoveAircraft *a = Pm_Aircraft(i);
@@ -332,10 +329,7 @@ START_TEST(check_Aces_WreckFlies) {
     float seconds = 0.f, angle = 0.f, speed = 0.f;
     uint32_t seed = 99 + (uint32_t) di;
 
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-      if (Pm_Aircraft(i)->airship) {
-        continue;
-      }
+    Test_ForEachAeroplane(i) {
 
       for (size_t ai = 0; ai < lengthof(altitudes); ai++) {
         const PMoveAircraft *a = Pm_Aircraft(i);
@@ -499,10 +493,7 @@ START_TEST(check_Aces_LostSurfaces) {
       int32_t n = 0, down = 0, lived = 0, spins = 0;
       float seconds = 0.f, sink = 0.f;
 
-      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-        if (Pm_Aircraft(i)->airship) {
-          continue;
-        }
+      Test_ForEachAeroplane(i) {
 
         const PMoveAircraft *a = Pm_Aircraft(i);
         const Test_PilotResult r = Test_Pilot(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, 300.f, cases[ci].lost);
@@ -666,10 +657,7 @@ START_TEST(check_Aces_BrokenUp) {
         int32_t n = 0, down = 0, kept = 0;
         float seconds = 0.f, longest = 0.f, fall = 0.f, bank = 0.f, pitch = 0.f;
 
-        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-          if (Pm_Aircraft(i)->airship) {
-            continue;
-          }
+        Test_ForEachAeroplane(i) {
 
           const PMoveAircraft *a = Pm_Aircraft(i);
           const Test_BreakResult r = Test_Break(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, cases[ci].broken, wreck);
@@ -773,10 +761,7 @@ START_TEST(check_Aces_Shimmy) {
 
   Test_Report("\n%-24s %6s %7s %7s %7s %7s\n", "aircraft", "health", "bank", "roll/s", "pitch/s", "strayed");
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     const float speed = .75f * a->maxSpeed;
@@ -834,10 +819,7 @@ START_TEST(check_Aces_ShimmyBots) {
     { "a 20 degree dive", { { .94f, 0.f, -.342f } }, 10 },
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     for (size_t j = 0; j < lengthof(cases); j++) {
       Test_Flight t;
@@ -1110,10 +1092,7 @@ START_TEST(check_Aces_CollisionPart) {
 
   int32_t structure;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 

@@ -284,6 +284,36 @@ airspeed to 25 m/s, above which the air rushing past it drowns them out.
 | `g_windGust` | `wind_gust` | The peak of the gusts about the mean, in metres per second |
 | `g_windTurbulence` | `wind_turbulence` | The peak of the eddies near the ground, in metres per second |
 
+### Propeller wakes
+
+Every running propeller leaves a wake, which an aircraft that flies through it feels. A wake is the slipstream
+as a free jet: laid down along the path of the propeller's hub, a second of path at a time, it is carried aft
+and spreads by a tenth of the distance that it blows, slowing as it widens, as the momentum of a jet does,
+while its swirl, the way the propeller turns, widens with it; the air about it sinks a little, as it does behind
+an aircraft. Each wake fades smoothly over 5 s and is gone. A Camel standing at full power blows 28 m/s at its
+disc, and a wake reaches some 40 m behind it. What leaves a wake is a running propeller, an airship's apart (its
+`aircraft.json` says `"wakes": false`); the one that its own aircraft leaves is never felt by it.
+
+An aircraft feels the wakes of the others in its flight move, not in the level's wind (`Pm_WindAt`), which
+every other reader of the wind, the windsocks aside, takes as the level's alone. The move reads the air at the
+middle of each wing: the mean is the air that the aircraft flies through, and the difference between them,
+the one wing rising and the other sinking, rolls it. What an aircraft feels is capped at 12 m/s, which a
+take-off behind a standing Camel rolls through. Flying a few dozen metres behind another shakes a fighter by a
+few degrees, more the nearer it is; a wing beside it feels little.
+
+The server tells every client the wakes in a `SV_CMD_WAKES` message, once a server frame, in place of an
+entity for each: a segment of a wake is told when it is closed, and again with the next, so that a message
+lost or a client that arrives costs a second at most. The client holds them in a list, which its prediction
+reads as the server does, to within a hundredth of a metre; the wakes in front of each running propeller, the
+head, it builds from the aircraft it draws. A demo records the message, and a seek that goes back drops the
+wakes that it has put in the future. The grass bends under the nearest of them. `wakes` in the console lists
+the client's, and the nearest to the view.
+
+| Cvar | Does |
+|---|---|
+| `g_wakes` | The strength of the wakes that propellers leave, a multiple of how they are flown: 1 is as flown, 2 twice, 0 none |
+| `g_wakeReport` | 1 reports, every ten seconds, the wakes held, the messages and bytes a second that each client is told, and the entities in use |
+
 ### Time of day
 
 The time of day and the season place the sun, which moves through the sky as the day passes: it rises
@@ -534,6 +564,21 @@ A flight that names an `objective` counts its crews toward it, as the members of
 gets home is a progress of its team's, and each crew shot down is a progress of the enemy's, as the enemy is the one
 most likely to have done it. That makes a bomber escort: the raid's team wants its crews home, and the other team
 wants them down.
+
+### Airships
+
+The Zeppelin L 30 (LZ 62), the R class that raided London in 1916, is an aircraft of the roster with no wing: a
+`gasVolume` in its `aircraft.json` makes it an airship. The gas holds it up, and not its speed: its lift is its
+volume's, 55,200 m³ of hydrogen at 1.16 kg a cubic metre at sea level, less as the air thins with the height, and
+it settles, slowly, to the height at which that is its weight, at no more than 3 m/s. It floats at 3.8 km at its
+raiding mass of 43 tonnes, the height that the L 30 reached; dropping its 2.4 tonnes of bombs, or burning its fuel,
+lifts it, by half a kilometre for the bombs, over some minutes; and gas lost sinks it, a kilometre for a tenth.
+Its engines hold it to 28 m/s (100 km/h) through the air; its rudder turns it round a circle of about 900 m;
+and the wind carries it. Its elevator gives a little lift, so that a bot holds a height by it. It has no stall,
+no gear, no roll and no ground. Its mass is written to the clients in units of two kilograms, as it would not
+fit.
+
+No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it.
 
 ### Bombing an aerodrome
 

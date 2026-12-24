@@ -78,6 +78,24 @@ START_TEST(check_Aces_AirshipData) {
 END_TEST
 
 /**
+ * @brief No team, and no choice, is offered it: it belongs to a scripted flight that names it.
+ */
+START_TEST(check_Aces_AirshipNotOffered) {
+
+  const int32_t index = Test_Airship();
+
+  ck_assert(!Pm_AircraftAllowed(index, TEAM_RED));
+  ck_assert(!Pm_AircraftAllowed(index, TEAM_BLUE));
+  ck_assert(!Pm_AircraftAllowed(index, TEAM_NONE));
+
+  // and its aeroplanes are offered as they were
+  Test_ForEachAeroplane(i) {
+    ck_assert(Pm_AircraftAllowed(i, TEAM_NONE));
+  }
+}
+END_TEST
+
+/**
  * @brief Left to itself the airship settles to the height at which its lift is its weight, at no more than its climb limit,
  * from above and from below.
  */
@@ -256,6 +274,7 @@ END_TEST
 void Test_AddAirshipTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_AirshipData);
+  tcase_add_test(tcase, check_Aces_AirshipNotOffered);
   tcase_add_test(tcase, check_Aces_AirshipSettles);
   tcase_add_test(tcase, check_Aces_AirshipLoad);
   tcase_add_test(tcase, check_Aces_AirshipSpeed);

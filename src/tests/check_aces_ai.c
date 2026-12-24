@@ -40,10 +40,7 @@ START_TEST(check_Aces_AutoLevel) {
     MakeVec3(-25.f, 0.f, -45.f),
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     for (size_t j = 0; j < lengthof(attitudes); j++) {
       Test_Flight t;
@@ -93,10 +90,7 @@ START_TEST(check_Aces_FlyToward) {
     { "a 20 degree dive", { { .94f, 0.f, -.342f } }, 10 },
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     for (size_t j = 0; j < lengthof(cases); j++) {
       Test_Flight t;
@@ -256,10 +250,7 @@ static const struct {
  */
 static int32_t Test_AircraftIndex(const char *name) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     if (!strcmp(Pm_Aircraft(i)->name, name)) {
       return i;
@@ -337,10 +328,7 @@ START_TEST(check_Aces_Formation) {
 
   ck_assert_msg(failures == 0, "%d of %d formations failed, the first %s beside %s", failures, flown, failedWing, failedLeader);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     if (!inFlight[i]) {
       Test_Report("%s is in no formation pair\n", Pm_Aircraft(i)->name);
@@ -456,10 +444,7 @@ START_TEST(check_Aces_FormationInWind) {
   int32_t flown = 0, failures = 0;
   const char *failed = NULL, *failedWind = NULL;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -737,10 +722,7 @@ START_TEST(check_Aces_BotPatrolClimb) {
   const int32_t decide = 100 / TEST_MSEC;
   const int32_t turn = 120 * 1000 / TEST_MSEC;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 

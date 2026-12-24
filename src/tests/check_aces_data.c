@@ -215,10 +215,7 @@ START_TEST(check_Aces_PartsData) {
 
   int32_t numSkipped = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
 
     // an aircraft that shares another's model, as the D.VIIF the D.VII's, has its parts too
@@ -370,10 +367,7 @@ START_TEST(check_Aces_RosterStrings) {
  */
 START_TEST(check_Aces_AircraftModel) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     const char *model = Pm_AircraftModel(a);
@@ -407,10 +401,7 @@ START_TEST(check_Aces_AircraftAllowed) {
   ck_assert(Pm_AircraftAllowed(handleyPage, TEAM_RED));
   ck_assert(!Pm_AircraftAllowed(handleyPage, TEAM_BLUE));
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     ck_assert_msg(*a->title, "%s has no title", a->name);
@@ -446,10 +437,7 @@ START_TEST(check_Aces_AircraftKept) {
  */
 START_TEST(check_Aces_FuelFitsStat) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -482,10 +470,7 @@ START_TEST(check_Aces_BombLoads) {
     ck_assert_ptr_eq(Pm_FindBomb(Pm_Bomb(i)->name), Pm_Bomb(i));
   }
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -548,10 +533,7 @@ START_TEST(check_Aces_BombSights) {
     ck_assert_msg(a->hasBombSight, "%s has no bomb sight", a->name);
   }
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (!a->hasBombSight) {
@@ -574,10 +556,7 @@ START_TEST(check_Aces_BombSights) {
  */
 START_TEST(check_Aces_AircraftInvariants) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     const char *name = a->name;
@@ -761,10 +740,7 @@ START_TEST(check_Aces_SeatsConfig) {
  */
 START_TEST(check_Aces_Seats) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 

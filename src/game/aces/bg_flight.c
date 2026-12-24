@@ -565,6 +565,11 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
 
+  // an airship is flown by a scripted flight that names it, which the spawn gives it before it asks of this
+  if (a->airship) {
+    return false;
+  }
+
   switch (team) {
     case TEAM_RED:
       return a->faction == PM_FACTION_ENTENTE;

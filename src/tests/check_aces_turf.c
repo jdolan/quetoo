@@ -137,10 +137,7 @@ START_TEST(check_Aces_SpringRings) {
  */
 START_TEST(check_Aces_RideRest) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
     const Vec3 origin = MakeVec3(123.f, -456.f, 20.f);
@@ -165,10 +162,7 @@ START_TEST(check_Aces_RideRest) {
  */
 START_TEST(check_Aces_RideRolls) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
@@ -275,10 +269,7 @@ START_TEST(check_Aces_RideShare) {
 
   Pm_SetWind(NULL);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
-    if (Pm_Aircraft(i)->airship) {
-      continue;
-    }
+  Test_ForEachAeroplane(i) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 

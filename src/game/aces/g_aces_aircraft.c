@@ -91,7 +91,8 @@ int32_t G_AircraftIndex(const GameClient *cl) {
   InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
 
   int32_t index = 0;
-  if (!G_AircraftChoice(aircraft, 0, &index, NULL, 0) || index < 0) {
+  // no one chooses an airship, which a scripted flight names and is given
+  if (!G_AircraftChoice(aircraft, 0, &index, NULL, 0) || index < 0 || Pm_Aircraft(index)->airship) {
     index = Pm_AircraftIndex(NULL);
   }
 
