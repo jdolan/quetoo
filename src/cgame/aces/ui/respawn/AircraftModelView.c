@@ -292,6 +292,10 @@ static void render(View *self, Renderer *renderer) {
 
   cgi.DrawPlayerModelView(scene);
 
+  if (this->delegate.didRender) {
+    this->delegate.didRender(this);
+  }
+
   Cg_PresentPreview(this->daylight ? this->postFramebuffer : this->framebuffer, this->modelView);
 }
 

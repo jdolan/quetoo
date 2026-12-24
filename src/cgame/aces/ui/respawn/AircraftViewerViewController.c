@@ -32,6 +32,159 @@
  */
 static char liveries[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
 
+#define MAX_VIEWER_MATERIALS 256
+
+/**
+ * @brief The materials that the models shown wear, as of the last frame drawn, grouped so that a material and
+ * its tinted copies are one, the most triangles first. Gathered anew each frame, since media may be freed.
+ */
+static struct {
+  struct {
+    RenderMaterial *material;
+    int32_t group;
+  } worn[MAX_VIEWER_MATERIALS];
+  int32_t numWorn;
+
+  struct {
+    char name[MAX_QPATH];
+    int32_t elements;
+  } groups[MAX_VIEWER_MATERIALS];
+  int32_t numGroups;
+
+  // the names listed by the material Select, and the one selected
+  char listed[MAX_VIEWER_MATERIALS][MAX_QPATH];
+  int32_t numListed;
+  char selected[MAX_QPATH];
+
+  // set while the Sliders are set to a material's values, so that they do not set them back
+  bool loading;
+
+  // each material changed, by its name, with its finish as it now stands
+  struct {
+    char name[MAX_QPATH];
+    float roughness, hardness, specularity;
+  } tuned[MAX_VIEWER_MATERIALS];
+  int32_t numTuned;
+  char path[MAX_QPATH];
+} materials;
+
+/**
+ * @brief The name a material is listed by: its file's, without a tint's hex suffix.
+ */
+static void groupName(const char *basename, char *name, size_t size) {
+
+  const char *slash = strrchr(basename, '/');
+  Str_Format(name, size, "%s%s", strncmp(basename, "players/", 8) ? "" : "pilot/", slash ? slash + 1 : basename);
+
+  const size_t length = strlen(name);
+  if (length > 7 && name[length - 7] == '_' && strspn(name + length - 6, "0123456789abcdef") == 6) {
+    name[length - 7] = '\0';
+  }
+}
+
+/**
+ * @brief Adds the material of one face, with its triangles, to its group.
+ */
+static void addMaterial(RenderMaterial *material, int32_t elements) {
+
+  char name[MAX_QPATH];
+  groupName(material->def->basename, name, sizeof(name));
+
+  int32_t group = 0;
+  while (group < materials.numGroups && strcmp(materials.groups[group].name, name)) {
+    group++;
+  }
+
+  if (group == materials.numGroups) {
+    if (group == MAX_VIEWER_MATERIALS) {
+      return;
+    }
+    Str_Copy(materials.groups[group].name, name, sizeof(materials.groups[group].name));
+    materials.groups[group].elements = 0;
+    materials.numGroups++;
+  }
+
+  materials.groups[group].elements += elements;
+
+  for (int32_t i = 0; i < materials.numWorn; i++) {
+    if (materials.worn[i].material == material) {
+      return;
+    }
+  }
+
+  if (materials.numWorn < MAX_VIEWER_MATERIALS) {
+    materials.worn[materials.numWorn].material = material;
+    materials.worn[materials.numWorn].group = group;
+    materials.numWorn++;
+  }
+}
+
+/**
+ * @brief Sets the Sliders to the finish of the selected material.
+ */
+static void loadFinish(AircraftViewerViewController *self) {
+
+  for (int32_t i = 0; i < materials.numWorn; i++) {
+    if (!strcmp(materials.groups[materials.worn[i].group].name, materials.selected)) {
+      const Material *def = materials.worn[i].material->def;
+
+      materials.loading = true;
+      $(self->roughness, setValue, (double) def->roughness);
+      $(self->hardness, setValue, (double) def->hardness);
+      $(self->specularity, setValue, (double) def->specularity);
+      materials.loading = false;
+      return;
+    }
+  }
+}
+
+/**
+ * @brief Records a material's finish as changed, and writes all that has been changed to this session's file.
+ */
+static void recordFinish(const Material *def) {
+
+  int32_t i = 0;
+  while (i < materials.numTuned && strcmp(materials.tuned[i].name, def->basename)) {
+    i++;
+  }
+
+  if (i == MAX_VIEWER_MATERIALS) {
+    return;
+  }
+
+  if (i == materials.numTuned) {
+    Str_Copy(materials.tuned[i].name, def->basename, sizeof(materials.tuned[i].name));
+    materials.numTuned++;
+  }
+
+  materials.tuned[i].roughness = def->roughness;
+  materials.tuned[i].hardness = def->hardness;
+  materials.tuned[i].specularity = def->specularity;
+}
+
+/**
+ * @brief Writes the materials changed in this session, one a line.
+ */
+static void writeTuned(void) {
+
+  if (!*materials.path) {
+    Str_Format(materials.path, sizeof(materials.path), "tuned-materials-%u.txt", (uint32_t) time(NULL));
+  }
+
+  File *file = cgi.OpenFileWrite(materials.path);
+  if (!file) {
+    return;
+  }
+
+  for (int32_t i = 0; i < materials.numTuned; i++) {
+    const char *line = va("%s roughness %g hardness %g specularity %g\n", materials.tuned[i].name,
+                          materials.tuned[i].roughness, materials.tuned[i].hardness, materials.tuned[i].specularity);
+    cgi.WriteFile(file, line, 1, strlen(line));
+  }
+
+  cgi.CloseFile(file);
+}
+
 /**
  * @brief Offers the liveries of the aircraft, by their names, and selects the one named, or else its
  * default, which is the first.
@@ -107,6 +260,122 @@ static void didSetLight(Slider *slider, double value) {
 }
 
 /**
+ * @brief SliderDelegate for the finish of the selected material, which it sets on each material of that name.
+ */
+static void didSetFinish(Slider *slider, double value) {
+
+  AircraftViewerViewController *this = slider->delegate.self;
+
+  if (materials.loading) {
+    return;
+  }
+
+  for (int32_t i = 0; i < materials.numWorn; i++) {
+    if (strcmp(materials.groups[materials.worn[i].group].name, materials.selected)) {
+      continue;
+    }
+
+    Material *def = materials.worn[i].material->def;
+
+    if (slider == this->roughness) {
+      def->roughness = (float) value;
+    } else if (slider == this->hardness) {
+      def->hardness = (float) value;
+    } else {
+      def->specularity = (float) value;
+    }
+
+    recordFinish(def);
+  }
+
+  writeTuned();
+}
+
+/**
+ * @brief SelectDelegate for the material.
+ */
+static void didSelectMaterial(Select *select, Option *option) {
+
+  AircraftViewerViewController *this = select->delegate.self;
+
+  Str_Copy(materials.selected, materials.listed[(intptr_t) option->value], sizeof(materials.selected));
+  loadFinish(this);
+}
+
+/**
+ * @brief Orders groups by their triangles, the most first.
+ */
+static int32_t compareGroups(const void *a, const void *b) {
+  return materials.groups[*(const int32_t *) b].elements - materials.groups[*(const int32_t *) a].elements;
+}
+
+/**
+ * @brief AircraftModelViewDelegate callback, which gathers the materials that the scene wears, and lists them
+ * again if they are others than those listed.
+ */
+static void didRender(AircraftModelView *view) {
+
+  AircraftViewerViewController *this = view->delegate.self;
+
+  materials.numWorn = materials.numGroups = 0;
+
+  const RenderView *scene = &view->scene;
+  for (int32_t i = 0; i < scene->numEntities; i++) {
+    const RenderEntity *e = &scene->entities[i];
+
+    if (!e->model || !e->model->mesh) {
+      continue;
+    }
+
+    const RenderMeshFace *face = e->model->mesh->faces;
+    for (int32_t j = 0; j < e->model->mesh->numFaces; j++, face++) {
+      RenderMaterial *material = e->hasSkins ? e->skins[j] : face->material;
+      if (material) {
+        addMaterial(material, face->numElements);
+      }
+    }
+  }
+
+  int32_t order[MAX_VIEWER_MATERIALS];
+  for (int32_t i = 0; i < materials.numGroups; i++) {
+    order[i] = i;
+  }
+
+  qsort(order, materials.numGroups, sizeof(*order), compareGroups);
+
+  bool same = materials.numGroups == materials.numListed;
+  for (int32_t i = 0; same && i < materials.numGroups; i++) {
+    same = !strcmp(materials.listed[i], materials.groups[order[i]].name);
+  }
+
+  if (same) {
+    return;
+  }
+
+  $(this->material, removeAllOptions);
+
+  int32_t selected = 0;
+  for (int32_t i = 0; i < materials.numGroups; i++) {
+    Str_Copy(materials.listed[i], materials.groups[order[i]].name, sizeof(materials.listed[i]));
+    $(this->material, addOption, materials.listed[i], (ident) (intptr_t) i);
+
+    if (!strcmp(materials.listed[i], materials.selected)) {
+      selected = i;
+    }
+  }
+
+  materials.numListed = materials.numGroups;
+
+  if (materials.numListed) {
+    Str_Copy(materials.selected, materials.listed[selected], sizeof(materials.selected));
+    $(this->material, selectOptionWithValue, (ident) (intptr_t) selected);
+    loadFinish(this);
+  }
+
+  $((View *) this->material, updateBindings, NULL);
+}
+
+/**
  * @brief Closes the viewer, and so shows the menus that it stands over.
  */
 static void dismiss(AircraftViewerViewController *self) {
@@ -154,6 +423,10 @@ static void loadView(ViewController *self) {
     MakeOutlet("sunYaw", &this->sunYaw),
     MakeOutlet("sunlight", &this->sunlight),
     MakeOutlet("skylight", &this->skylight),
+    MakeOutlet("material", &this->material),
+    MakeOutlet("roughness", &this->roughness),
+    MakeOutlet("hardness", &this->hardness),
+    MakeOutlet("specularity", &this->specularity),
     MakeOutlet("pilot", &this->pilot),
     MakeOutlet("reset", &this->reset),
     MakeOutlet("turn", &this->turn),
@@ -203,6 +476,21 @@ static void loadView(ViewController *self) {
     lights[i]->delegate.didSetValue = didSetLight;
     lights[i]->delegate.self = this;
   }
+
+  this->material->delegate.didSelectOption = didSelectMaterial;
+  this->material->delegate.self = this;
+
+  Slider *finish[] = { this->roughness, this->hardness, this->specularity };
+  for (size_t i = 0; i < lengthof(finish); i++) {
+    finish[i]->delegate.didSetValue = didSetFinish;
+    finish[i]->delegate.self = this;
+  }
+
+  this->model->delegate.self = this;
+  this->model->delegate.didRender = didRender;
+
+  // a view controller made anew finds nothing listed
+  materials.numListed = 0;
 
   this->pilot->delegate.didClick = didClickButton;
   this->pilot->delegate.self = this;
