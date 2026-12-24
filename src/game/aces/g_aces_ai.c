@@ -3726,9 +3726,33 @@ bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground) {
 static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 
 /**
- * @brief Flies a bot home whose pilot is wounded, or whose aircraft is damaged or low on fuel: it gives up its patrol, its hunt,
- * its escort, its raid or its spotting, and does not seek a fight on the way. It turns for its team's field, to
- * land there, or, with none, for where its flight began, and circles over it. It may still defend itself: an enemy
+ * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged or low on fuel: it gives up
+ * its patrol, its hunt, its escort, its raid or its spotting. It turns for its team's field, to land there, or,
+ * with none, for where its flight began. This is decided apart from the flying there, which keeping clear of the
+ * ground and of the map's edge comes before: a crippled aircraft that cannot climb clear of either would
+ * otherwise never turn for home, and go on taking targets.
+ */
+static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p) {
+
+  if (p->landing || (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p))) {
+    return;
+  }
+
+  p->departed = true;
+  p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
+  p->leader = NULL;
+  p->formation = (PMoveFormation) { 0 };
+  p->defend = 0;
+  p->escort = 0;
+  p->bomb = false;
+  G_Ai_EndStrike(cl, p);
+  G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
+                     cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
+}
+
+/**
+ * @brief Flies a bot home that has turned for it, which does not seek a fight on the way: to its team's field,
+ * to land there, or to where its flight began, over which it circles. It may still defend itself: an enemy
  * that its nose happens to bear on within range, it fires on as it passes. A burning aircraft is not its concern:
  * that dives to put out the fire.
  * @return True if the pilot flies home, and has its direction and throttle.
@@ -3736,20 +3760,7 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p);
 static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float ground, float cruise) {
 
   if (!p->landing) {
-    if (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p)) {
-      return false;
-    }
-
-    p->departed = true;
-    p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
-    p->leader = NULL;
-    p->formation = (PMoveFormation) { 0 };
-    p->defend = 0;
-    p->escort = 0;
-    p->bomb = false;
-    G_Ai_EndStrike(cl, p);
-    G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
-                       cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
+    return false;
   }
 
   const Vec3 origin = cl->entity->s.origin;
@@ -4204,6 +4215,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const float bestClimb = asinf(Clampf(a->climbRate / a->climbSpeed, 0.f, 1.f));
 
   p->fire = false;
+  p->bankLimit = 0.f;
 
   if (G_Ai_Abandon(cl, p)) {
     return;
@@ -4262,6 +4274,9 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
+  // wounded, damaged or low on fuel, it turns for home, however low or near the map's edge it is
+  G_Ai_TurnHome(cl, p);
+
   // flying home to its field, it lands, on its final and after, before all else but its take-off
   if (G_Ai_Land(cl, p, a, height)) {
     return;
@@ -4269,6 +4284,15 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   const bool strafing = G_Ai_Strafing(cl, p, grounded);
   const float clearance = strafing ? doctrine.gunAttack.floor : doctrine.clearance;
+
+  // near the ground, whatever it flies for but its take-off and landing, which are flown their own way, it
+  // banks no more than it can without sinking into it, which is eased off as it climbs clear: a slow or
+  // heavy aircraft, with little power to spare, banked steeply to turn from a hill or back over the map,
+  // sank into the ground
+  if (!strafing && height < 2.f * doctrine.clearance) {
+    const float limit = Pm_BankLimit(a, origin.z, speed, gameAircraft[cl->ps.client].power);
+    p->bankLimit = Mixf(limit, (float) M_PI_2, Clampf01(height / doctrine.clearance - 1.f));
+  }
 
   const Vec3 ahead = Vec3_Fmaf(origin, strafing ? doctrine.strafeLookAhead : doctrine.lookAhead, velocity);
   const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f;
@@ -4302,8 +4326,14 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   if (height < clearance || closing) {
     // it turns away from a hill that rises faster than its aircraft climbs from the first, while there is
     // room to turn gently: left until it was half way down to the ground, a slow aircraft flew into the
-    // hill, or banked so steeply to turn from it that it dived in
-    Vec3 course = nearEdge && Vec3_Length(track) > 0.f ?
+    // hill, or banked so steeply to turn from it that it dived in. It turns for the middle only well past
+    // the margin, near the map's edge itself: a turn for it, fought by a turn from a hill, wound a slow
+    // aircraft down into the ground
+    const Vec3 half = Vec3_Scale(margin, .5f);
+    const bool atEdge = origin.x < inside.mins.x - half.x || origin.x > inside.maxs.x + half.x ||
+                        origin.y < inside.mins.y - half.y || origin.y > inside.maxs.y + half.y;
+
+    Vec3 course = atEdge && Vec3_Length(track) > 0.f ?
       Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(middle.x - origin.x, middle.y - origin.y, 0.f)), doctrine.climbingTurn) : level;
     course = G_Ai_ClearCourse(cl, a, course, height);
 
@@ -4991,7 +5021,8 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   // on its wheels, its runway is laid into the wind already, which Pm_FlyTowardInWind would turn it into
   // again, as far as its field allowed or not, were it given it there
   const bool rolling = cl->ps.pmState.flags & PMF_ON_GROUND;
-  Pm_FlyTowardInWind(a, &cl->ps.pmState, direction, rolling && !Vec3_Equal(p->runway, Vec3_Zero()) ? Vec3_Zero() : wind, &controls);
+  Pm_FlyTowardInBank(a, &cl->ps.pmState, direction, rolling && !Vec3_Equal(p->runway, Vec3_Zero()) ? Vec3_Zero() : wind,
+                     p->bankLimit, &controls);
 
   // on its wheels, it holds its wings level with its ailerons, which Pm_FlyTowardInWind centres
   // there: at a walking pace they do nothing, but at its flying speed, as it bounces back onto its

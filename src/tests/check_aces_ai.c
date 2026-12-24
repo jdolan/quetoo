@@ -128,6 +128,93 @@ START_TEST(check_Aces_FlyToward) {
 } END_TEST
 
 /**
+ * @brief Each aircraft, asked over and over for a level course across its nose, as a bot low among hills
+ * is, and banked no further than Pm_BankLimit gives it, holds its height, without stalling or spinning: a
+ * heavy bomber, banked to a right angle after such a course, sank into the ground. The height that each
+ * loses unheld is reported.
+ */
+START_TEST(check_Aces_BankLimit) {
+
+  Test_ForEachAeroplane(i) {
+
+    for (int32_t held = 1; held >= 0; held--) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_ClimbSpeed(Pm_Aircraft(i), 300.f), 0.f, 300.f);
+      t.controls.throttle = 1.f;
+
+      float bank = 0.f, over = 0.f;
+      for (int32_t k = 0; k < 30 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_CRASHED); k++) {
+        Vec3 forward, right, up;
+        Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
+        const Vec3 across = Vec3_Normalize(MakeVec3(-forward.y, forward.x, 0.f));
+
+        bank = held ? Pm_BankLimit(t.aircraft, t.pm.s.origin.z, Test_Speed(&t), 1.f) : 0.f;
+        Pm_FlyTowardInBank(t.aircraft, &t.pm.s, across, Vec3_Zero(), bank, &t.controls);
+        Test_Step(&t);
+
+        if (held) {
+          // once rolled in, it is banked no further than the limit, but for the little it swings past
+          if (k * TEST_MSEC > 5000) {
+            over = Maxf(over, fabsf(Pm_Roll(right, up)) - Degrees(bank));
+          }
+          ck_assert_msg(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)), "%s stalled or crashed",
+                        t.aircraft->name);
+        }
+      }
+
+      Test_Report("%s, %s: %.0f degrees of bank, %.0f m after 30 s at %.0f m/s\n", t.aircraft->name,
+                  held ? "held" : "unheld", Degrees(bank), t.pm.s.origin.z - 300.f, Test_Speed(&t));
+
+      if (held) {
+        ck_assert_float_gt(t.pm.s.origin.z, 270.f);
+        ck_assert_float_lt(over, 10.f);
+      }
+    }
+  }
+} END_TEST
+
+/**
+ * @brief Held to a bank wider than it can sustain, as a bot between its clearance and twice it may be, an
+ * aircraft asked to turn and climb one way and then the other neither stalls nor winds into a spiral dive.
+ */
+START_TEST(check_Aces_BankReversals) {
+
+  Test_ForEachAeroplane(i) {
+
+    for (int32_t fade = 0; fade <= 2; fade++) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_ClimbSpeed(Pm_Aircraft(i), 250.f), 0.f, 250.f);
+      t.controls.throttle = 1.f;
+
+      float lowest = t.pm.s.origin.z;
+      for (int32_t k = 0; k < 60 * 1000 / TEST_MSEC; k++) {
+        Vec3 forward;
+        Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+        const float side = (k * TEST_MSEC / 4000) & 1 ? -1.f : 1.f;
+        const Vec3 across = Vec3_Normalize(MakeVec3(-side * forward.y, side * forward.x, .4f));
+
+        const float limit = Pm_BankLimit(t.aircraft, t.pm.s.origin.z, Test_Speed(&t), 1.f);
+        Pm_FlyTowardInBank(t.aircraft, &t.pm.s, across, Vec3_Zero(), Mixf(limit, (float) M_PI_2, fade * .25f),
+                           &t.controls);
+        Test_Step(&t);
+        lowest = Minf(lowest, t.pm.s.origin.z);
+
+        ck_assert_msg(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)), "%s stalled or crashed",
+                      t.aircraft->name);
+      }
+
+      Test_Report("%s, %d quarters of the way from its limit to a right angle: %.0f m at its lowest\n", t.aircraft->name,
+                  fade, lowest);
+
+      // wider than it can sustain by much, it loses height, but by no more than this it must not
+      if (fade < 2) {
+        ck_assert_float_gt(lowest, 200.f);
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @brief The altitude, in metres, at which the formations are flown, and which their leaders hold.
  */
 #define TEST_FORMATION_ALTITUDE 1500.f
@@ -917,6 +1004,8 @@ void Test_AddAiTests(TCase *tcase) {
     tcase_add_test(tcase, check_Aces_BotTakeOffTurn);
   tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_FlyToward);
+  tcase_add_test(tcase, check_Aces_BankLimit);
+  tcase_add_test(tcase, check_Aces_BankReversals);
   tcase_add_test(tcase, check_Aces_Formation);
   tcase_add_test(tcase, check_Aces_FormationInWind);
 }

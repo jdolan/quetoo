@@ -193,6 +193,24 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls);
 
 /**
+ * @brief Works the stick as `Pm_FlyTowardInWind` does, but in the air banks no further than `maxBank`,
+ * in radians, or as far as it takes if that is 0. Held at that bank, it pulls to hold its flight path as
+ * steep as the direction asks, rather than after the direction, which it can not bank toward, but no
+ * further than flies it level a margin above its stall.
+ */
+void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, float maxBank,
+                        PMoveControls *controls);
+
+/**
+ * @return The bank, in radians, that the aircraft, at the altitude and the airspeed, with its engines in
+ * `condition` from 0 to 1, holds a turn at without sinking: its banked wing lifts more for the same
+ * weight, and the drag of that lift may take no more than half the power that it has to spare to climb,
+ * nor bring its stall near its airspeed. A heavy bomber holds little, and no aircraft less than a gentle
+ * turn, which it needs to turn at all.
+ */
+float Pm_BankLimit(const PMoveAircraft *a, float altitude, float airspeed, float condition);
+
+/**
  * @brief Works the rudder, the elevator and the throttle, as the helmsman of an airship in the state would, to make good the
  * `course` over the ground, at the `height` and the airspeed: it turns toward the course, crabbed into the wind by
  * `Pm_CrabCourse`, at a rate that goes slack as it comes round; it holds its height by its elevator against the height at
