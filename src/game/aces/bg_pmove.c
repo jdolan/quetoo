@@ -356,6 +356,14 @@ static Vec3 wingWakes[2];
 #define PM_DIHEDRAL 2.2f
 
 /**
+ * @brief The roll rate, in degrees a second, below which an aircraft's dihedral rolls it off a slip the less, in proportion to
+ * how slowly its ailerons roll it: a bomber's, whose ailerons are as big for it as a scout's are, and as slow. Dihedral
+ * is held to the ailerons' power, not to the aircraft's size, and a giant would otherwise be rolled off its wings level by a
+ * crosswind, as fast as its ailerons could roll it back.
+ */
+#define PM_DIHEDRAL_ROLL 30.f
+
+/**
  * @brief The sideslip, in radians, at which the rudder, fully deflected, holds the nose.
  */
 #define PM_SLIP_ANGLE .26f
@@ -1856,7 +1864,7 @@ static void Pm_FlightStep(void) {
   // rises, at the rate that the air's difference between them would turn it
   const float wakeRoll = -PM_WAKE_ROLL * airflow * Vec3_Dot(Vec3_Subtract(wingWakes[1], wingWakes[0]), up) / (2.f * Pm_WingMiddle(a));
 
-  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll + wakeRoll;
+  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL * Minf(1.f, a->rollRate / PM_DIHEDRAL_ROLL) - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll + wakeRoll;
   float rollAccel = 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * damped * (rollTarget - omega.z);
 
   // the wing buffets through the band before the stall, and drops toward the side that stalls the
