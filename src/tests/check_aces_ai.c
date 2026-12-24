@@ -243,6 +243,7 @@ static const struct {
   { "caudron-g3", "caudron-g4" },
   { "albatros-c3", "caudron-g4" },
   { "rumpler-c4", "albatros-d1" },
+  { "aeg-g4", "gotha-g5" },
   { "handley-page-o400", "gotha-g5" },
 };
 

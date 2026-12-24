@@ -1031,7 +1031,7 @@ static const struct {
     .kept = {
       "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane caudron-g4", // Bertangles
       "nieuport-17 spad-s7 airco-dh2 raf-be12 sopwith-triplane", // Air start near Chuignes
-      "albatros-d3 albatros-d1 halberstadt-d3 rumpler-c4 albatros-c3 albatros-b2", // Cappy
+      "albatros-d3 albatros-d1 halberstadt-d3 rumpler-c4 albatros-c3 albatros-b2 aeg-g4", // Cappy
       "albatros-d3 albatros-d1 halberstadt-d3", // Air start near Dompierre
       "nieuport-17 spad-s7 airco-dh2 sopwith-triplane", // Allonville
       "raf-be12 caudron-g4 airco-dh2", // Vert Galant
@@ -1046,7 +1046,7 @@ static const struct {
     .kept = {
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane breguet-14", // Bertangles
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Air start near Chuignes
-      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 rumpler-c4 albatros-b2 gotha-g5", // Cappy
+      "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1 rumpler-c4 albatros-b2 gotha-g5 aeg-g4", // Cappy
       "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Air start near Dompierre
       "raf-se5a sopwith-camel spad-s13 spad-s7 sopwith-triplane", // Vert Galant
       "albatros-d5 albatros-d3 pfalz-d3 fokker-dr1", // Peronne
@@ -1820,7 +1820,9 @@ START_TEST(engine_starves_under_negative_g)
     s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
     s->starved = 0.f;
 
-    PMoveControls controls = { .throttle = 1.f };
+    // the radiator open, as an engine that stands still at full throttle, a big one's, would otherwise heat past its
+    // working temperature, and fall short of its full power for that, not for starving
+    PMoveControls controls = { .throttle = 1.f, .radiator = 1.f };
     controls.mixture = Pm_IdealMixture(a, 0.f);
 
     // a light push, held, does nothing
