@@ -286,6 +286,7 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
 
   self->match = false;
   self->lastFlight = debrief->last;
+  self->missionLost = false;
 
   const char *result = "Flight finished";
   switch (debrief->end) {
@@ -320,6 +321,32 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
 }
 
 /**
+ * @return '1' once the mission is accomplished, '0' once it is failed, and else '\0'.
+ */
+static char missionWon(void) {
+
+  char won[MAX_QPATH] = "";
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
+
+  return *won;
+}
+
+/**
+ * @brief Tells a flight that lost its mission as the mission failed, and how the flight ended beneath, once the
+ * game has decided it, which may be after its debrief arrives. A lost flight's mission ends no match, so no
+ * other debrief follows to say so.
+ */
+static void updateFlightMission(DebriefViewController *self) {
+
+  if (!self->missionLost && missionWon() == '0') {
+    self->missionLost = true;
+
+    $(self->detail->text, setText, va("%s. %s", self->result->text->text, self->detail->text->text));
+    $(self->result->text, setText, "Mission failed");
+  }
+}
+
+/**
  * @brief Tells who won the match, by how much, or whether its mission was accomplished, and what the pilot did
  * in it, by the scores as they stand.
  */
@@ -332,11 +359,10 @@ static void updateMatch(DebriefViewController *self) {
   char result[MAX_STRING_CHARS] = "The battle is over", detail[MAX_STRING_CHARS] = "";
 
   // a mission is not won on any team's score
-  char won[MAX_QPATH] = "";
-  InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
+  const char won = missionWon();
 
-  if (*won) {
-    Str_Copy(result, *won == '1' ? "Mission accomplished" : "Mission failed", sizeof(result));
+  if (won) {
+    Str_Copy(result, won == '1' ? "Mission accomplished" : "Mission failed", sizeof(result));
   } else if (count && numTeams) {
     int32_t teamPoints[MAX_TEAMS], teamObjectives[MAX_TEAMS];
     for (size_t i = 0; i < numTeams; i++) {
@@ -412,6 +438,7 @@ static void update(DebriefViewController *self) {
   $((View *) self->scoreboard, updateBindings, (ident) &cgi.client->frame);
 
   if (!self->match) {
+    updateFlightMission(self);
     return;
   }
 
