@@ -83,8 +83,7 @@ only for an enemy that comes near either of them, and answering no alarms meanwh
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out. One
-that is well below its height over rising ground turns away from a hill that its aircraft can not climb
-over.
+that is low over rising ground turns away from a hill that its aircraft can not climb over.
 They defend their team's balloons, aerodromes and artillery, its anti-aircraft guns and machine gun
 nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots

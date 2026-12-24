@@ -5110,6 +5110,35 @@ START_TEST(bot_climbs_out_away_from_a_hill)
 END_TEST
 
 /**
+ * @brief A bot flying low turns away from a hill ahead that rises faster than it climbs as soon as it is
+ * below its clearance, while it still has room to turn gently.
+ */
+START_TEST(bot_turns_early_from_a_hill)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t index = Pm_AircraftIndex("gotha-g5");
+    ck_assert_int_ge(index, 0);
+
+    // below its clearance, but more than half way up to it, flying toward the hill
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], index, MakeVec3(0.f, 0.f, 100.f));
+    gi.Trace = Test_TraceHillEast;
+    gameAircraft[0].power = 1.f;
+    clients[0].angles = clients[0].ps.pmState.viewAngles = Vec3_Zero();
+    clients[0].ps.pmState.velocity = MakeVec3(30.f, 0.f, 0.f);
+    p->flying = true;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_float_gt(fabsf(p->direction.y), .2f);
+  }
+END_TEST
+
+/**
  * @brief The bots of a field take off along runways alike in a gusty wind: each turns into the level's
  * mean wind, and not into the gust where it stands, which turned their runs into each other.
  */
@@ -7272,6 +7301,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
   tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
   tcase_add_test(tcase, bot_climbs_out_away_from_a_hill);
+  tcase_add_test(tcase, bot_turns_early_from_a_hill);
   tcase_add_test(tcase, bots_of_a_field_take_off_alike);
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
