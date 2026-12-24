@@ -320,7 +320,8 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
 }
 
 /**
- * @brief Tells who won the match, by how much, and what the pilot did in it, by the scores as they stand.
+ * @brief Tells who won the match, by how much, or whether its mission was accomplished, and what the pilot did
+ * in it, by the scores as they stand.
  */
 static void updateMatch(DebriefViewController *self) {
 
@@ -330,7 +331,13 @@ static void updateMatch(DebriefViewController *self) {
 
   char result[MAX_STRING_CHARS] = "The battle is over", detail[MAX_STRING_CHARS] = "";
 
-  if (count && numTeams) {
+  // a mission is not won on any team's score
+  char won[MAX_QPATH] = "";
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
+
+  if (*won) {
+    Str_Copy(result, *won == '1' ? "Mission accomplished" : "Mission failed", sizeof(result));
+  } else if (count && numTeams) {
     int32_t teamPoints[MAX_TEAMS], teamObjectives[MAX_TEAMS];
     for (size_t i = 0; i < numTeams; i++) {
       teamPoints[i] = teams[i].score;
