@@ -523,7 +523,7 @@ class BuildingsTest(unittest.TestCase):
 
   def test_a_scenario_gives_its_fields_and_not_its_air_starts(self):
     with tempfile.TemporaryDirectory() as d:
-      path = Path(d) / "sortie.ent"
+      path = Path(d) / "sortie-template.ent"
       path.write_text('// a scenario\n\n{\n\t"classname" "worldspawn"\n}\n\n'
                       '{\n\t"classname" "func_aerodrome_team1"\n\t"origin" "100 -200 30"\n\t"mins" "-50 -90 -5"\n\t"maxs" "50 90 25"\n}\n\n'
                       '{\n\t"classname" "func_aerodrome_team2"\n\t"origin" "0 0 1400"\n}\n')

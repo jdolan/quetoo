@@ -869,21 +869,34 @@ A map can host several scenarios, each with its own entities and settings, witho
 A scenario is a file of entities, `scenarios/<map>/<scenario>.ent`, in the format of a map's entities
 without their brushes, which overlay the map's own as the level loads. A scenario is its map's alone,
 because it overrides that map's entities, so each map keeps its own in a directory of its name, and two
-maps may each have one of the same name. An entry of the map list, `maps.lst`, plays one by its name:
+maps may each have one of the same name.
+
+A scenario's name says its kind, and each list shows its own:
+
+| Name begins | Kind | Listed by |
+|---|---|---|
+| `_` | A part, which the editor imports into a scenario | no one: it is not played |
+| `multiplayer-` | A match | Create Server and the vote for the next match |
+| `sortie-` | A sortie: `sortie-template`, which the Sortie page copies to `sortie-tmp` | the Sortie page |
+| `campaign-` | A mission of a campaign, `campaign-<nation>-<date>` | the Campaign tab |
+
+A name that begins with none of these, as a player's own, is a multiplayer match's. `map` plays any of them but a part.
+
+An entry of the map list, `maps.lst`, plays one by its name:
 
 ```
 {
 	name cappy
-	scenario summer-1915
+	scenario multiplayer-summer-1915
 }
 ```
 
 The entry is still the place for the level's cvars, as `time_limit` and `min_clients`; the scenario
 holds the rest. The `map` command plays a scenario too, outside the rotation, as
-`map cappy summer-1915`, and completes the scenario's name from the map's own.
+`map cappy multiplayer-summer-1915`, and completes the scenario's name from the map's own.
 
-Every map list entry is a candidate in the end-of-match vote, even one that names a map another does,
-and is labelled by its scenario's title, the `message` of the scenario's worldspawn. Create Server
+Every map list entry of a multiplayer match is a candidate in the end-of-match vote, even one that names a
+map another does, and is labelled by its scenario's title, the `message` of the scenario's worldspawn. Create Server
 shows each scenario as a tile of its own, after its map, and a Practice ladder's rung may name one with
 `scenario`, as an entry does. A scenario's tile or vote shows the mapshots named for it, as
 `mapshots/<map>/<scenario>*.jpg`, where there are any, else the map's.
@@ -899,7 +912,7 @@ game and the renderer all read the same entities: the aerodromes, the balloons a
 the worldspawn's sky and fog as much as its wind. The server announces the file's hash too, in
 `CS_SCENARIO_HASH`, as it does the map's in `CS_BSP_HASH`: a client whose copy differs, a stale one,
 is dropped with an error that names the file, rather than fly another scenario than the server's.
-The server browser shows the scenario beside the map, as `cappy (summer-1915)`: each server reports
+The server browser shows the scenario beside the map, as `cappy (multiplayer-summer-1915)`: each server reports
 it in `sv_scenario`, in the status it answers the browser with, as it reports its map in `sv_map`.
 
 The overlay is applied entity by entity, in the file's order:
@@ -925,7 +938,7 @@ list entry's key, else the worldspawn's, which is the scenario's where it sets o
 
 ### Editing a scenario
 
-The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy summer-1915`
+The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy multiplayer-summer-1915`
 with `editor 1`: it shows the map with the scenario overlaid, and Save writes what you change to the
 scenario, as an overlay of the map's entities, and leaves the map as it is. It writes only what differs
 from the map: the worldspawn's keys; an override of each entity changed, by its targetname, or its name
@@ -961,13 +974,13 @@ All four are in the rotation, which plays cappy as it was built first, and are p
 
 | Scenario | Title | Time | Weather | Wind | Rotation |
 |---|---|---|---|---|---|
-| `summer-1915` | Balloon Bust: Summer 1915 | `19:45`, golden hour | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
-| `winter-1917` | War on the Western Front: Winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
-| `autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
-| `night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
+| `multiplayer-summer-1915` | Balloon Bust: Summer 1915 | `19:45`, golden hour | Fair, a few clouds at 1,800 m | 3 m/s from the west, gusting 1 | yes |
+| `multiplayer-winter-1917` | War on the Western Front: Winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
+| `multiplayer-autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
+| `multiplayer-night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
 
-A fifth, `zeppelin-1916`, Zeppelin Raid: Autumn 1916, is a raid by night, at `21:30` under a full moon, played as
-`map cappy zeppelin-1916` and in no rotation: three Zeppelins cross from the east at 1,800 m to bomb the Entente's
+A fifth, `multiplayer-zeppelin-1916`, Zeppelin Raid: Autumn 1916, is a raid by night, at `21:30` under a full moon, played as
+`map cappy multiplayer-zeppelin-1916` and in no rotation: three Zeppelins cross from the east at 1,800 m to bomb the Entente's
 fields (see Airships), the Home Defence climbs to find them in the searchlights, and the match is played to 20
 objective points, 10 for each Zeppelin set alight and 3 for each field bombed.
 
@@ -976,9 +989,9 @@ carried the Entente's aircraft over them, and held them back on their way home. 
 cold came out of the northeast, and reversed it.
 
 Each is built out in full, which is to say that every key of the worldspawn was considered, and the
-balloons and the AI pilots chosen to suit. `summer-1915` and `winter-1917` set the kite balloons, which are
-two each, at the height their season hung them, and name the pilots of the day, in the `ai` key; `night-1918` flies none, as they
-were hauled down at night, and names no pilot, as none of the roster flew by night. `autumn-1917` places its own three balloons a team, so that they stand differently from mission to
+balloons and the AI pilots chosen to suit. `multiplayer-summer-1915` and `multiplayer-winter-1917` set the kite balloons, which are
+two each, at the height their season hung them, and name the pilots of the day, in the `ai` key; `multiplayer-night-1918` flies none, as they
+were hauled down at night, and names no pilot, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
 mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which
@@ -997,7 +1010,7 @@ roads, where the ground shows them from the air:
 | 1917 | four, a 4.5-inch and a 6-inch howitzer among them | three | four or five |
 | 1918 | four or five, two 4.5-inch howitzers among them | three or four | five |
 
-A winter has an anti-aircraft gun fewer, and `night-1918` stands its about each team's aerodrome against
+A winter has an anti-aircraft gun fewer, and `multiplayer-night-1918` stands its about each team's aerodrome against
 the night raids, whose crews see a bomber by the moon some 1,200 m off, and its machine gun nests beside its
 field and its batteries, whose flashes show for kilometres. Each scenario takes its own sites, its own
 stretches of the enemy's trench and its own names, for the places about the lines: Bray, Etinehem,
@@ -1011,13 +1024,13 @@ each, and its fields; the machine gun nests stand beside the winches, against an
 low on a balloon as it is hauled down, and beside the fields. The anti-aircraft guns and the nests are
 unnamed, and marked by what they are.
 
-`night-1918` is the night raids of 1917 and 1918: a moonlit October night over the Somme, the Gothas
+`multiplayer-night-1918` is the night raids of 1917 and 1918: a moonlit October night over the Somme, the Gothas
 bombing the Entente's rear by night, as they did through the last summer and autumn of the war, the
 Handley Page O/400s going over the lines the other way, and the Sopwith Camels of No. 151 Squadron, the
 Home Defence squadron that crossed to France in June 1918 to hunt the night bombers, up to meet them. Its
 fields keep the bombers alone, which take off with their loads, and its air starts the fighters, the
 Camel, the Snipe and the Fokker D.VII, which stands in for the few German fighters that flew at night; so that
-the bots fly both. It is in the rotation, last, after the afternoon of `winter-1917`, so that the
+the bots fly both. It is in the rotation, last, after the afternoon of `multiplayer-winter-1917`, so that the
 rotation's day ends in a night.
 
 A map carries its fields and no air start: a scenario defines the places aloft that it wants, each a
@@ -1097,8 +1110,8 @@ and every scenario plays on it. Painting it for each is a future item.
 
 ### London's raid
 
-`london` has a scenario of its own, `zeppelin-1916`, Zeppelins over London: Autumn 1916, played as
-`map london zeppelin-1916`, at `22:30` under a full moon. Three Zeppelins come in from the north-east at 1,700 m, setting
+`london` has a scenario of its own, `multiplayer-zeppelin-1916`, Zeppelins over London: Autumn 1916, played as
+`map london multiplayer-zeppelin-1916`, at `22:30` under a full moon. Three Zeppelins come in from the north-east at 1,700 m, setting
 out 4, 6 and 8 minutes into the match: the first for the City and the London Docks, the second for the West India Docks
 and the Royal Victoria Dock, the third for Westminster and the Surrey Commercial Docks. Their first bombs fall about 14
 minutes in, and lighten them, so that they climb to some 2,300 m as they go. The Entente climb from Hampstead Heath,
