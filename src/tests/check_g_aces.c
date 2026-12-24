@@ -2921,8 +2921,6 @@ START_TEST(bot_leader_escorts_a_crew)
 
     // and one that begins to fly home gives the bomber up to it
     leader->landing = 1;
-    G_Ai_UpdateEscort(&clients[1], leader);
-    ck_assert_int_eq(leader->escort, 0);
     G_Ai_UpdateEscort(&clients[3], other);
     ck_assert_int_eq(other->escort, 1);
 
@@ -5661,6 +5659,64 @@ START_TEST(bot_turns_home_when_low)
 END_TEST
 
 /**
+ * @brief A bot on its way home is in no flight and hunts nothing, however often it decides, and no teammate
+ * counts on it: a damaged wingman does not go on holding a place in its flight, or one of the two that may hunt
+ * a balloon.
+ */
+START_TEST(bot_going_home_leads_follows_and_answers_nothing)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const Vec3 start = Vec3_Add(balloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    const int32_t fighter = Test_ArmedAircraft();
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+    GameAiPilot *leader = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, Vec3_Add(start, MakeVec3(100.f, 100.f, 0.f)));
+
+    for (int32_t i = 0; i < 2; i++) {
+      gamePilots[i].flying = gamePilots[i].departed = true;
+      clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    // the balloon is too far to be seen, and no flare lights it
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    // its engine is hit, and it was flying on the other, and hunting
+    gameAircraft[0].engine = .42f;
+    p->leader = &clients[1];
+    p->hunt = 1;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+
+    for (int32_t i = 0; i < 3; i++) {
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+      G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+
+      ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+      ck_assert_ptr_null(p->leader);
+      ck_assert_int_eq(p->hunt, 0);
+      ck_assert_int_eq(p->patrol, 0);
+      ck_assert_int_eq(p->escort, 0);
+      ck_assert_int_eq(p->defend, 0);
+      ck_assert_int_eq(p->strike, 0);
+
+      // and the whole one hunts, flying on no one that goes home
+      ck_assert_ptr_null(leader->leader);
+      ck_assert_int_eq(leader->hunt, 1);
+
+      gameLevel.time += 1000;
+    }
+  }
+END_TEST
+
+/**
  * @brief A bot low over the ground holds its bank to what its aircraft turns at without sinking, a heavy
  * bomber gently; high above it, it banks as it likes.
  */
@@ -7975,6 +8031,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_gives_up_a_stranded_aircraft);
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
+  tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);

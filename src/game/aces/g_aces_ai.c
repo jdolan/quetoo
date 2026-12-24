@@ -1256,7 +1256,7 @@ void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p) {
   const GameClient *best = NULL;
 
   // the choice is the leader's, and its wingmen follow it
-  if (!p->leader && !p->defend && !p->landing && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
+  if (!p->leader && !p->defend && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
 
     // an escort holds to the flight that it has, whichever of its aircraft comes to lead it
     const GameClient *current = G_Ai_Escorted(p);
@@ -1363,7 +1363,8 @@ static bool G_Ai_HasCompany(const GameClient *cl) {
   const PMoveAircraft *a = G_Ai_Aircraft(cl);
 
   G_ForEachClient(other, {
-    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) ||
+        gamePilots[other->ps.client].landing) {
       continue;
     }
 
@@ -1641,7 +1642,7 @@ static const GameEntity *G_Ai_Rescue(const GameClient *cl) {
   // the nearest teammate to it that can clear it goes, and the others keep their stations
   G_ForEachClient(other, {
     if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) ||
-        G_Ai_Aircraft(other)->numGuns == 0) {
+        gamePilots[other->ps.client].landing || G_Ai_Aircraft(other)->numGuns == 0) {
       continue;
     }
 
@@ -1692,7 +1693,7 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team) || gamePilots[cl->ps.client].landing) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
     return NULL;
   }
 
@@ -1716,7 +1717,7 @@ static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEnt
  */
 static const GameClient *G_Ai_Strafable(const GameClient *cl, const GameEntity *ent) {
 
-  if (!ent || !ent->client || gamePilots[cl->ps.client].landing) {
+  if (!ent || !ent->client) {
     return NULL;
   }
 
@@ -2130,7 +2131,7 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
         }
 
         const GameAiPilot *q = &gamePilots[other->ps.client];
-        if (q->leader || G_Ai_Aircraft(other)->numGuns == 0) {
+        if (q->leader || q->landing || G_Ai_Aircraft(other)->numGuns == 0) {
           continue;
         }
 
@@ -3760,8 +3761,8 @@ static float G_Ai_SinkRate(const GameClient *cl, const PMoveAircraft *a, float h
 
 /**
  * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged, low on fuel or too weak to
- * hold itself up: it gives up its patrol, its hunt, its escort, its raid or its spotting. It turns for its team's
- * field, to land there, or, with none, for where its flight began. This is decided apart from the flying there,
+ * hold itself up. It turns for its team's field, to land there, or, with none, for where its flight began, and
+ * G_Ai_Decide then has it give up its flight and its work. This is decided apart from the flying there,
  * which keeping clear of the ground and of the map's edge comes before: a crippled aircraft that cannot climb
  * clear of either would otherwise never turn for home, and go on taking targets.
  */
@@ -3774,12 +3775,6 @@ static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircr
 
   p->departed = true;
   p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
-  p->leader = NULL;
-  p->formation = (PMoveFormation) { 0 };
-  p->defend = 0;
-  p->escort = 0;
-  p->bomb = false;
-  G_Ai_EndStrike(cl, p);
   G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
                      cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
 }
@@ -4084,11 +4079,6 @@ static void G_Ai_ForceLand(const GameClient *cl, GameAiPilot *p, const PMoveAirc
   p->departed = true;
   p->forced = true;
   p->landing = G_AI_LANDING_FINAL;
-  p->leader = NULL;
-  p->formation = (PMoveFormation) { 0 };
-  p->defend = 0;
-  p->escort = 0;
-  p->bomb = false;
 
   G_Ai_Profile_Event(cl->ps.client, "GLIDE", "height=%d rough=%d pos=%d,%d aim=%d,%d,%d", (int32_t) height,
                      roughest < FLT_MAX ? (int32_t) roughest : -1, (int32_t) origin.x, (int32_t) origin.y,
@@ -4390,8 +4380,36 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  // on the ground, it flies off alone: it joins a flight in the air
-  if (cl->ps.pmState.flags & PMF_ON_GROUND) {
+  // the ground beneath it
+  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+
+  // taking off from a field, it holds its runway, and climbs out along it, before all else; and otherwise it
+  // turns for home if it is wounded, damaged or low on fuel, however low or near the map's edge it is, which
+  // it decides before what else it is about
+  const bool takingOff = G_Ai_TakeOff(cl, p, a, height);
+  if (!takingOff) {
+    G_Ai_TurnHome(cl, p, a, height);
+
+    // its engine stopped in the air, or too weak to take it home, it puts down where it can, but for an
+    // airship, which floats
+    if (!a->airship && p->landing < G_AI_LANDING_FINAL && !(cl->ps.pmState.flags & PMF_ON_GROUND) &&
+        G_Ai_IsComingDown(cl, p, a, height)) {
+      G_Ai_ForceLand(cl, p, a, height);
+    }
+  }
+
+  // going home, or coming down, it leads no one, follows no one and answers nothing: all it fights is an
+  // aircraft at its elbow. On the ground, it flies off alone: it joins a flight in the air
+  if (p->landing) {
+    p->leader = NULL;
+    p->formation = (PMoveFormation) { 0 };
+    p->defend = p->escort = p->hunt = p->patrol = 0;
+    p->bomb = false;
+
+    const GameEntity *own = a->numGuns > 0 ? G_Ai_SelectTarget(cl, p) : NULL;
+    p->target = own && own->client && Vec3_Distance(origin, own->s.origin) < doctrine.selfDefence ? own : NULL;
+  } else if (cl->ps.pmState.flags & PMF_ON_GROUND) {
     p->leader = NULL;
     p->defend = 0;
     p->target = G_Ai_SelectTarget(cl, p);
@@ -4431,26 +4449,10 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   // it aims its guns at what it fights, and makes good its course over the ground to a target on the
   // ground, until it dives on it
-  p->aiming = p->target && !grounded;
+  p->aiming = !takingOff && p->target && !grounded;
 
-  // the ground beneath it, and ahead of it along its flight path; diving on a piece that it strafes, it
-  // means to come near the ground, and looks less far ahead for it
-  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
-
-  // taking off from a field, it holds its runway, and climbs out along it, before all else
-  if (G_Ai_TakeOff(cl, p, a, height)) {
+  if (takingOff) {
     return;
-  }
-
-  // wounded, damaged or low on fuel, it turns for home, however low or near the map's edge it is
-  G_Ai_TurnHome(cl, p, a, height);
-
-  // its engine stopped in the air, or too weak to take it home, it puts down where it can, but for an airship,
-  // which floats
-  if (!a->airship && p->landing < G_AI_LANDING_FINAL && !(cl->ps.pmState.flags & PMF_ON_GROUND) &&
-      G_Ai_IsComingDown(cl, p, a, height)) {
-    G_Ai_ForceLand(cl, p, a, height);
   }
 
   // flying home to its field, it lands, on its final and after, before all else but its take-off
@@ -4538,7 +4540,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const GameCap *patrol = NULL;
   const GameBalloon *hunt = NULL;
   const GameClient *escortee = NULL;
-  if (!p->target && !piece) {
+  if (!p->target && !piece && !p->landing) {
     escortee = G_Ai_Escorted(p);
     if (!escortee) {
       hunt = G_Ai_Hunt(cl, p);
