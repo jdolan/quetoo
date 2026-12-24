@@ -262,6 +262,19 @@ static void *Cg_misc_vegetation_alloc(size_t size) {
 }
 
 /**
+ * @return The bounds of the map's inline models, by their indices, which the caller frees.
+ */
+static Box3 *Cg_ModelBounds(const CollisionBsp *bsp) {
+
+  Box3 *models = cgi.Malloc((bsp->numModels + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
+  for (int32_t i = 0; i < bsp->numModels; i++) {
+    models[i] = bsp->models[i].bounds;
+  }
+
+  return models;
+}
+
+/**
  * @brief Sorts the map's models, and what the scenario stands in the level, into the grid, as they stand now.
  */
 static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
@@ -271,10 +284,7 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
 
   const CollisionBsp *bsp = cgi.Bsp();
   if (bsp) {
-    Box3 *models = cgi.Malloc((bsp->numModels + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-    for (int32_t i = 0; i < bsp->numModels; i++) {
-      models[i] = bsp->models[i].bounds;
-    }
+    Box3 *models = Cg_ModelBounds(bsp);
     count = Cg_VegetationScenarioBoxes(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
                                        boxes, VEGETATION_SCENARIO_BOXES);
     cgi.Free(models);
@@ -766,6 +776,12 @@ typedef struct {
   Vec2 heights;
 
   /**
+   * @brief The level's aerodrome fields, on which the grass is mown to those heights.
+   */
+  Box3 fields[MAX_AERODROMES];
+  int32_t numFields;
+
+  /**
    * @brief The clumps' spacing, in metres; and the squares, `cells` by `cells`, that a tile is split
    * into at the density built, one try each, for which `placed` has room for `placedCapacity`.
    */
@@ -1026,7 +1042,8 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
       continue;
     }
 
-    const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre;
+    const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre
+                         * Cg_GrassHeightScale(grass->fields, grass->numFields, s.point);
 
     // the ground's colour beneath the clump, if there is a map of it, by the clump's own brightness
     Vec3 tint = grass->color;
@@ -1368,6 +1385,14 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
         return;
       }
     }
+  }
+
+  const CollisionBsp *bsp = cgi.Bsp();
+  if (bsp) {
+    Box3 *models = Cg_ModelBounds(bsp);
+    grass->numFields = Cg_AerodromeFields(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
+                                          grass->fields, MAX_AERODROMES);
+    cgi.Free(models);
   }
 
   Cg_misc_grass_distance(self);

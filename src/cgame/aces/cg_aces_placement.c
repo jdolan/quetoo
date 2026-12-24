@@ -245,6 +245,64 @@ bool Cg_VegetationKeepsClearOf(const char *model) {
 }
 
 /**
+ * @return The bounds of an aerodrome's field, by its brush's inline model, or by its `mins` and `maxs` about its
+ * origin; or a null box for one aloft, which has neither.
+ */
+static Box3 Cg_AerodromeField(const Entity *def, const Box3 *models, int32_t numModels,
+                              const Entity *(*value)(const Entity *, const char *)) {
+
+  const char *model = value(def, "model")->string;
+  const Entity *mins = value(def, "mins"), *maxs = value(def, "maxs");
+
+  if (*model == '*') {
+    const int32_t index = (int32_t) strtol(model + 1, NULL, 10);
+    if (index > 0 && index < numModels) {
+      return models[index];
+    }
+  } else if ((mins->parsed & ENTITY_VEC3) && (maxs->parsed & ENTITY_VEC3)) {
+    return Box3_Translate(MakeBox3(mins->vec3, maxs->vec3), value(def, "origin")->vec3);
+  }
+
+  return Box3_Null();
+}
+
+/**
+ * @see cg_aces_placement.h
+ */
+int32_t Cg_AerodromeFields(Entity *const *entities, int32_t numEntities, const Box3 *models, int32_t numModels,
+                           const Entity *(*value)(const Entity *, const char *), Box3 *boxes, int32_t max) {
+
+  int32_t count = 0;
+  for (int32_t i = 0; i < numEntities && count < max; i++) {
+
+    if (!strncmp(value(entities[i], "classname")->string, "func_aerodrome", 14)) {
+
+      const Box3 field = Cg_AerodromeField(entities[i], models, numModels, value);
+      if (!Box3_IsNull(field)) {
+        boxes[count++] = field;
+      }
+    }
+  }
+
+  return count;
+}
+
+/**
+ * @see cg_aces_placement.h
+ */
+float Cg_GrassHeightScale(const Box3 *fields, int32_t numFields, const Vec2 point) {
+
+  for (int32_t i = 0; i < numFields; i++) {
+    if (point.x >= fields[i].mins.x && point.x <= fields[i].maxs.x &&
+        point.y >= fields[i].mins.y && point.y <= fields[i].maxs.y) {
+      return 1.f;
+    }
+  }
+
+  return GRASS_UNMOWN_SCALE;
+}
+
+/**
  * @see cg_aces_placement.h
  */
 int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities, const Box3 *models,
@@ -270,20 +328,7 @@ int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities,
 
     if (!strncmp(classname, "func_aerodrome", 14)) {
 
-      Box3 field = Box3_Null();
-
-      const char *model = value(def, "model")->string;
-      const Entity *mins = value(def, "mins"), *maxs = value(def, "maxs");
-      if (*model == '*') {
-        const int32_t index = (int32_t) strtol(model + 1, NULL, 10);
-        if (index > 0 && index < numModels) {
-          field = models[index];
-        }
-      } else if ((mins->parsed & ENTITY_VEC3) && (maxs->parsed & ENTITY_VEC3)) {
-        const Vec3 origin = value(def, "origin")->vec3;
-        field = Box3_Translate(MakeBox3(mins->vec3, maxs->vec3), origin);
-      }
-
+      const Box3 field = Cg_AerodromeField(def, models, numModels, value);
       if (!Box3_IsNull(field)) {
         boxes[count++] = Box3_Expand(field, fieldRoom);
       }

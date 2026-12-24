@@ -102,16 +102,6 @@
         },
         {
           "class": "View",
-          "identifier": "targetNameAnchor",
-          "subviews": [
-            {
-              "class": "AcesTargetNameView",
-              "identifier": "targetName"
-            }
-          ]
-        },
-        {
-          "class": "View",
           "identifier": "voteAnchor",
           "subviews": [
             {

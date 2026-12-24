@@ -475,6 +475,13 @@ static void Cg_EnumerateLiveries_add(const char *path, void *data) {
     return;
   }
 
+  // a file that overrides another's is found as well as it, in each directory that holds one
+  for (int32_t i = 0; i < found->count; i++) {
+    if (!Str_Compare(found->names[i], name)) {
+      return;
+    }
+  }
+
   Str_Copy(found->names[found->count++], name, MAX_QPATH);
 }
 

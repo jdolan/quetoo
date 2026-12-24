@@ -141,13 +141,6 @@ CGameTeamRelation Cg_ClientRelation(const CGameClientInfo *client) {
 /**
  * @see cg_aces.h
  */
-bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors, SDL_Color *color) {
-  return Cg_RelationColor(Cg_ClientRelation(client), colors, color);
-}
-
-/**
- * @see cg_aces.h
- */
 int32_t Cg_RelationEscape(CGameTeamRelation relation) {
 
   switch (relation) {

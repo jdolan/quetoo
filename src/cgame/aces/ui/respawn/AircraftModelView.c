@@ -244,7 +244,7 @@ static void render(View *self, Renderer *renderer) {
   origin = Vec3_Fmaf(origin, -center.z, up);
 
   Cg_AddAircraftPreview(scene, this->aircraft, this->livery, this->cockpit, origin, angles,
-                        fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
+                        this->still ? 0.f : fmodf(cgi.client->ticks * PREVIEW_PROPELLER, 360.f));
 
   if (!this->daylight) {
 
@@ -288,6 +288,10 @@ static void render(View *self, Renderer *renderer) {
       light.bounds = Box3_FromCenterRadius(light.origin, light.radius);
       cgi.AddLight(scene, &light);
     }
+  }
+
+  if (this->delegate.willRender) {
+    this->delegate.willRender(this);
   }
 
   cgi.DrawPlayerModelView(scene);
