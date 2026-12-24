@@ -42,7 +42,7 @@
  * @brief How fast the aircraft and its propellers turn, in degrees per millisecond.
  */
 #define PREVIEW_TURN .025f
-#define PREVIEW_PROPELLER .9f
+#define PREVIEW_PROPELLER .5f    // under 10 degrees a frame at 60, so that no rotary seems to run backward
 
 /**
  * @brief How far a drag of a pixel turns the aircraft and pitches the camera, in degrees.
