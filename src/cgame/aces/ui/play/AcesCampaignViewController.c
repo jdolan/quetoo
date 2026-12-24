@@ -71,13 +71,16 @@ static String *titleForTier(const PracticeViewController *self, int32_t tier) {
 
 /**
  * @see PracticeViewController::isLocked(const PracticeViewController *, int32_t)
- * @remarks A campaign's missions are flown in order: each opens as the one before it is won.
+ * @remarks A campaign's missions are flown in order: each opens as the one before it is won. A mission won stays
+ * open, and so does the one after it, wherever in the campaign a later version puts another.
  */
 static bool isLocked(const PracticeViewController *self, int32_t index) {
 
-  const int32_t first = firstUncleared(self);
+  size_t count;
+  const CGamePracticeEntry *ladder = Cg_Practice_Ladder(&count);
 
-  return first != -1 && index > first;
+  return index > 0 && !Cg_Practice_IsCleared(&ladder[index], gameplay(self)) &&
+         !Cg_Practice_IsCleared(&ladder[index - 1], gameplay(self));
 }
 
 #pragma mark - ViewController

@@ -1435,7 +1435,7 @@ START_TEST(scenario_flights_have_their_aerodromes)
     static TestScenarios scenarios;
     scenarios.count = 0;
 
-    const char *maps[] = { "argonne", "cappy", "flanders", "st-mihiel", "verdun", "vosges" };
+    const char *maps[] = { "argonne", "cappy", "flanders", "grappa", "london", "st-mihiel", "verdun", "vosges" };
     for (size_t i = 0; i < lengthof(maps); i++) {
       char pattern[MAX_QPATH];
       snprintf(pattern, sizeof(pattern), "scenarios/%s/*.ent", maps[i]);
@@ -8614,6 +8614,184 @@ static const char *Test_MissionValue(const char *key) {
 }
 
 /**
+ * @brief Loads a campaign mission's scenario as the server does, its aerodromes, flights, routes, objectives and
+ * patrols alike, and reads its rules for a player of its team, who is in the air.
+ * @return The player.
+ */
+static GameClient *Test_Campaign(const char *path, const char *map) {
+
+  char *string;
+  ck_assert_msg(Fs_Load(path, (void **) &string) > 0, "%s is in the campaign, but not in ACES_DATA", path);
+
+  List *defs = Entity_LoadAll(va("{ \"classname\" \"worldspawn\" \"message\" \"%s\" }\n", map));
+  Entity_Overlay(defs, string, path);
+  Fs_Free(string);
+
+  setup();
+
+  gi.EntityValue = Entity_Value;
+  gi.Warn = Test_ScenarioWarn;
+  gi.SetModel = Test_ScenarioSetModel;
+  gi.LinkEntity = Test_ScenarioLinkEntity;
+  gi.BoxContents = Test_ScenarioBoxContents;
+  gi.SetConfigString = Test_SetConfigString;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+
+  memset(&gameScenario, 0, sizeof(gameScenario));
+  gameNumAerodromes = 0;
+  G_ResetObjectives();
+  scenarioWarnings = 0;
+  *missionString = '\0';
+
+  gameLevel.teams = true;
+  gameLevel.numTeams = 2;
+  gameLevel.singleLife = true;
+  Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+  Str_Copy(gameTeamList[TEAM_BLUE].name, "Central Powers", sizeof(gameTeamList[TEAM_BLUE].name));
+
+  static GameEntity world, ents[128];
+  memset(&world, 0, sizeof(world));
+  memset(ents, 0, sizeof(ents));
+  world.def = defs->head->element;
+  ge.entities[0] = &world;
+
+  size_t n = 0;
+  for (const ListNode *node = defs->head->next; node; node = node->next) {
+    const Entity *def = node->element;
+    const char *classname = Entity_Value(def, "classname")->string;
+
+    void (*spawn)(GameEntity *) = NULL;
+    if (!Str_CompareN(classname, "func_aerodrome", strlen("func_aerodrome"))) {
+      spawn = G_func_aerodrome;
+      scenarioField = Entity_Value(def, "mins")->nullableString != NULL;
+    } else if (!Str_Compare(classname, "info_waypoint")) {
+      spawn = G_info_waypoint;
+    } else if (!Str_Compare(classname, "info_flight")) {
+      spawn = G_info_flight;
+    } else if (!Str_Compare(classname, "func_objective")) {
+      spawn = G_func_objective;
+    } else if (!Str_Compare(classname, "func_cap")) {
+      spawn = G_func_cap;
+    } else {
+      continue;
+    }
+
+    ck_assert_uint_lt(n, lengthof(ents));
+    GameEntity *ent = &ents[n++];
+    ent->def = def;
+    ent->classname = classname;
+    ent->inUse = true;
+    ent->model = Entity_Value(def, "model")->nullableString;
+    ent->s.origin = Entity_Value(def, "origin")->vec3;
+    ent->s.number = (int32_t) n;
+    spawn(ent);
+  }
+
+  G_InitFlights();
+
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
+
+  G_InitMission();
+
+  return cl;
+}
+
+/**
+ * @brief Each mission of each campaign can be won by its own rules. The level loads it without a warning; its
+ * player has a field and an aircraft of their team; each of its flights has an aerodrome, a route and aircraft
+ * of its team; and a player who does all that it asks, shoots down what it asks, meets its objective, and comes
+ * home, its escort with them, wins it, and not before.
+ */
+START_TEST(campaign_missions_can_be_won)
+  {
+    char *list;
+    if (Fs_Load("practice-britain.lst", (void **) &list) <= 0) {
+      fprintf(stderr, "campaign_missions_can_be_won: SKIPPED: there is no campaign in ACES_DATA\n");
+      return;
+    }
+
+    static char missions[64][2][64];
+    size_t count = 0;
+    char map[64] = "";
+
+    char *lines = NULL;
+    for (char *line = strtok_r(list, "\n", &lines); line; line = strtok_r(NULL, "\n", &lines)) {
+      char key[64] = "", value[64] = "";
+      if (sscanf(line, " %63s %63s", key, value) != 2) {
+        continue;
+      }
+      if (!Str_Compare(key, "name")) {
+        Str_Copy(map, value, sizeof(map));
+      } else if (!Str_Compare(key, "scenario")) {
+        ck_assert_uint_lt(count, lengthof(missions));
+        Str_Copy(missions[count][0], map, sizeof(map));
+        Str_Copy(missions[count][1], value, sizeof(value));
+        count++;
+      }
+    }
+    Fs_Free(list);
+    ck_assert_uint_gt(count, 0);
+
+    for (size_t i = 0; i < count; i++) {
+      char path[MAX_QPATH];
+      ck_assert(Cm_ScenarioPath(va("maps/%s.bsp", missions[i][0]), missions[i][1], path, sizeof(path)));
+
+      GameClient *cl = Test_Campaign(path, missions[i][0]);
+
+      ck_assert_msg(!scenarioWarnings, "%s: the level warns", path);
+      ck_assert_msg(G_MissionTeam() == &gameTeamList[TEAM_RED], "%s: it is no mission of the Entente", path);
+      ck_assert_msg(*Test_MissionValue("field"), "%s: the player has no field", path);
+
+      int32_t aircraft;
+      ck_assert_msg(G_AircraftChoice(Test_MissionValue("aircraft"), 0, &aircraft, NULL, 0) &&
+                    Pm_AircraftAllowed(aircraft, TEAM_RED), "%s: the player has no aircraft", path);
+
+      for (int32_t f = 0; f < gameScenario.numFlights; f++) {
+        const GameInfoFlight *flight = &gameScenario.flights[f];
+        ck_assert_msg(flight->state == G_FLIGHT_WAITING, "%s: %s never flies", path, flight->name);
+
+        char types[sizeof(flight->aircraft)], *type = NULL;
+        Str_Copy(types, flight->aircraft, sizeof(types));
+        for (char *word = strtok_r(types, " ", &type); word; word = strtok_r(NULL, " ", &type)) {
+          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, NULL, 0) &&
+                        Pm_AircraftAllowed(aircraft, flight->aerodrome->team->id),
+                        "%s: %s may not fly the %s", path, flight->name, word);
+        }
+      }
+
+      const Entity *world = ge.entities[0]->def;
+      ck_assert_msg(!G_CheckMission(), "%s: won before it begins", path);
+
+      const char *objective = Entity_Value(world, "mission_objective")->string;
+      for (int32_t o = 0; *objective && o < gameNumObjectives; o++) {
+        if (!Str_Compare(gameObjectives[o].name, objective)) {
+          for (int32_t e = 0; e < Maxi(1, gameObjectives[o].count); e++) {
+            G_Objective_Event(objective, &gameTeamList[TEAM_RED], cl);
+          }
+        }
+      }
+
+      cl->persistent.frags = Entity_Value(world, "mission_downs")->integer;
+
+      const char *escort = Entity_Value(world, "mission_escort")->string;
+      for (int32_t f = 0; *escort && f < gameScenario.numFlights; f++) {
+        GameInfoFlight *flight = &gameScenario.flights[f];
+        if (!Str_Compare(flight->name, escort)) {
+          for (int32_t c = 0; c < flight->count; c++) {
+            flight->home[c] = true;
+          }
+        }
+      }
+
+      G_MissionFlightEnded(cl, FLIGHT_HOME);
+
+      ck_assert_msg(G_CheckMission(), "%s: it is not won: %s", path, missionString);
+      ck_assert_msg(!Str_Compare(Test_MissionValue("won"), "1"), "%s: it is not won: %s", path, missionString);
+    }
+  }
+END_TEST
+
+/**
  * @brief A mission is a single life's: without, the level is a match as ever.
  */
 START_TEST(mission_is_a_single_life) {
@@ -9062,6 +9240,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, mission_keeps_its_flights);
   tcase_add_test(tcase, mission_escorts_a_flight);
   tcase_add_test(tcase, mission_is_lost_out_of_time);
+  tcase_add_test(tcase, campaign_missions_can_be_won);
   tcase_add_test(tcase, airborne_needs_an_aircraft);
   tcase_add_test(tcase, leaver_takes_their_credit);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
