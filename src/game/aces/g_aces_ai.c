@@ -804,6 +804,17 @@ static float G_Ai_Skill(const GameClient *cl) {
 }
 
 /**
+ * @return How keenly the bot hunts, from 0, cautious, to 1, reckless, which is how far afield it favours a
+ * target and how far off it fires: its roster entry's aggression, or what `addAi` gave it.
+ * @remarks Its two uses span about the roster's mean, some .72, and not about .5, so that the average ace
+ * favours a target and fires as far off as the doctrine says: no ace of ai.lst is below .5, and a span about
+ * the middle of 0 to 1 would have every one of them firing from farther off.
+ */
+static float G_Ai_Aggression(const GameClient *cl) {
+  return cl->ai ? Clampf01(cl->ai->personality.aggression) : .5f;
+}
+
+/**
  * @return The number of the doctrine for a bot of the skill.
  */
 static float G_Ai_Skilled(const GameAiSkilled *value, float skill) {
@@ -1454,7 +1465,7 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
     }
   });
 
-  float score = -distance / (500.f * p->aggression);
+  float score = -distance / (500.f * Mixf(.57f, 1.17f, G_Ai_Aggression(cl)));
 
   // alone is best, and an enemy that the flight outnumbers is better than one that outnumbers it
   score += others == 0 ? 2.5f : Clampf(.8f * (strength - 1 - others), -2.4f, 1.6f);
@@ -3034,9 +3045,9 @@ static bool G_Ai_Away(GameAiPilot *p, const GameAiAttack *attack, const Vec3 tow
  * @return True if the bot fires: at what it aims at, within range, its guns bearing on the lead's span,
  * and no teammate in the way.
  */
-static bool G_Ai_Fires(const GameClient *cl, const GameAiPilot *p, const Vec3 forward, const Vec3 lead, float distance) {
+static bool G_Ai_Fires(const GameClient *cl, const Vec3 forward, const Vec3 lead, float distance) {
 
-  const float range = doctrine.fireRange * Mixf(.85f, 1.15f, Clampf01((p->aggression - .7f) / .6f));
+  const float range = doctrine.fireRange * Mixf(.78f, 1.08f, G_Ai_Aggression(cl));
   const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
 
   return distance < range && bearing < atanf(4.f / Maxf(distance, 1.f)) && !G_Ai_FriendInLine(cl, forward, distance);
@@ -3245,7 +3256,7 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
     const float overspeed = Clampf01((airspeed / a->vne - doctrine.diveSpeed) / (1.f - doctrine.diveSpeed));
     p->throttle *= attack->throttle * (1.f - overspeed);
 
-    p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
+    p->fire = G_Ai_Fires(cl, forward, lead, distance);
     return;
   }
 
@@ -3322,7 +3333,7 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
   const float most = G_Ai_LimitDive(a, velocity, height, floor, level, &p->direction);
   p->throttle = (sinking ? Minf(most, attack->throttle) : most) * stagger;
 
-  p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
+  p->fire = G_Ai_Fires(cl, forward, lead, distance);
 }
 
 /**
@@ -4730,7 +4741,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       p->throttle *= 1.f - doctrine.stagger * G_Ai_Place(cl, p->leader);
     }
 
-    p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
+    p->fire = G_Ai_Fires(cl, forward, lead, distance);
     return;
   }
 
@@ -5160,7 +5171,6 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     p->spawned = gameLevel.time;
     p->origin = cl->entity->s.origin;
     p->spacing = RandomRangef(.9f, 1.3f);
-    p->aggression = RandomRangef(.7f, 1.3f);
     p->independence = RandomRangef(0.f, 1.f);
     p->abreast = RandomRangef(0.f, 1.f) < .3f;
 

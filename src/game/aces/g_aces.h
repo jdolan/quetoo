@@ -498,12 +498,11 @@ typedef struct {
   uint32_t liftoff, rollTime;
 
   /**
-   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how
-   * keenly it hunts, which is how far afield it favours a target and how far off it fires; how boldly
+   * @brief Its nature: how loosely it holds its station, as a multiple of the usual spacing; how boldly
    * it picks a target of its own beside its leader's; and whether it flies a line abreast rather than
    * an echelon.
    */
-  float spacing, aggression, independence;
+  float spacing, independence;
   bool abreast;
 } GameAiPilot;
 
