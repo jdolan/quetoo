@@ -292,6 +292,12 @@ typedef enum {
   PM_ZONE_RUDDER,
 
   /**
+   * @brief An airship's hull, which its gas fills: a bullet through it lets gas out. Its sections are the
+   * eighths of the aircraft's `bounds` along its length, not boxes of their own.
+   */
+  PM_ZONE_GAS,
+
+  /**
    * @brief A gunner at a flexible gun's mount. The zone of mount `n` is `PM_ZONE_GUNNER + n`.
    */
   PM_ZONE_GUNNER,

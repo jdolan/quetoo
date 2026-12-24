@@ -68,6 +68,98 @@
 #define PM_GUN_CONVERGENCE 100.f
 
 /**
+ * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
+ */
+#define G_AIRSHIP_SECTIONS 8
+
+/**
+ * @brief How much of its gas, as a fraction of what it holds whole, each point of damage lets out of an airship's hull: a
+ * bullet's ten, 0.3%. The hole does not close.
+ */
+#define G_AIRSHIP_LEAK .0003f
+
+/**
+ * @brief How much damage a section has taken in a short time that sets it alight, and how fast, in damage a second, it
+ * cools: a hit is not lost for some seconds, so that a burst sets it alight, and a few hits in a minute do not.
+ */
+#define G_AIRSHIP_IGNITE 100.f
+#define G_AIRSHIP_COOL 6.f
+
+/**
+ * @brief How long, in seconds, a section burns, and how much of it has burnt by the time it lights its neighbours: the
+ * fire goes from section to section, along the hull, and a section's gas is gone as it burns.
+ */
+#define G_AIRSHIP_BURN 20.f
+#define G_AIRSHIP_SPREAD .3f
+
+/**
+ * @brief How much of its hull, as a share of the whole, has burnt when it breaks: its back is broken, what gas is left
+ * goes, and it falls, burning, as a wreck.
+ */
+#define G_AIRSHIP_BREAK .5f
+
+/**
+ * @brief An airship's hull: how much of its gas it has lost, and each section's heat and burning.
+ */
+typedef struct {
+
+  /**
+   * @brief The share of its gas that its holes have let out, from 0 to 1.
+   */
+  float leaked;
+
+  /**
+   * @brief The damage that each section has taken lately, which cools.
+   */
+  float heat[G_AIRSHIP_SECTIONS];
+
+  /**
+   * @brief How much of each section has burnt, from 0, whole, to 1, burnt out; and whether it burns, which is
+   * `burnt > 0`, so that the smallest that a fire has is a hundredth.
+   */
+  float burnt[G_AIRSHIP_SECTIONS];
+} GameAirshipHull;
+
+/**
+ * @return The section of the airship's hull that a point at `x` metres along it, its nose positive, is in, the
+ * nose's the first.
+ */
+int32_t G_AirshipSection(const PMoveAircraft *a, float x);
+
+/**
+ * @brief Lets gas out of the hull, and heats the section, for a hit of the damage.
+ * @return True if it sets the section alight.
+ */
+bool G_AirshipHit(GameAirshipHull *hull, int32_t section, float damage);
+
+/**
+ * @brief Cools the hull's sections, burns those that burn, and sets alight what they spread to, for `dt` seconds.
+ */
+void G_AirshipRun(GameAirshipHull *hull, float dt);
+
+/**
+ * @return The share of the gas that the hull still holds, from 0 to 1: what its holes have left, less what its
+ * fire has burnt.
+ */
+float G_AirshipGas(const GameAirshipHull *hull);
+
+/**
+ * @return Which of the hull's sections burn, a bit for each, the nose's the lowest.
+ */
+int32_t G_AirshipBurning(const GameAirshipHull *hull);
+
+/**
+ * @return Which of the hull's sections have been set alight, burnt out or burning, a bit for each, the nose's the
+ * lowest.
+ */
+int32_t G_AirshipLit(const GameAirshipHull *hull);
+
+/**
+ * @return True if the fire has burnt through enough of the hull to break it.
+ */
+bool G_AirshipBroken(const GameAirshipHull *hull);
+
+/**
  * @return The aircraft's mass, in kilograms, with its crew, the fuel in litres and the bullets that it
  * carries, and its bombs, which weigh `bombs` kilograms.
  */

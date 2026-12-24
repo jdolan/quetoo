@@ -1121,6 +1121,7 @@ START_TEST(check_Aces_CollisionPart) {
                         "%s's aileron is part %d, structure %d", a->name, part, structure);
           break;
         case PM_ZONE_AIRFRAME:
+        case PM_ZONE_GAS:
           break;
       }
     }

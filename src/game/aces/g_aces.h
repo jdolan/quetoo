@@ -266,6 +266,11 @@ typedef struct {
   PMoveWake wakes[MAX_AIRCRAFT_PROPELLERS][2];
 
   /**
+   * @brief An airship's hull: its gas let out, and its sections' heat and burning. Of an aeroplane, nothing.
+   */
+  GameAirshipHull hull;
+
+  /**
    * @brief The velocity it struck the ground or the world at, in the move that crashed it, which its
    * wreck's crash is thrown by.
    */
@@ -1133,6 +1138,12 @@ void G_StopEngine(GameClient *cl, GameAircraftState *s);
  * credited to whoever set it alight.
  */
 void G_RunFire(GameClient *cl, GameAircraftState *s, float dt);
+
+/**
+ * @brief Burns an airship's hull, and breaks it when it has burnt enough: its pilot dies of it, as of any fire, and it falls
+ * as the wreck of its pilot's. Of an aeroplane, nothing.
+ */
+void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt);
 
 // g_aces_damage.c
 

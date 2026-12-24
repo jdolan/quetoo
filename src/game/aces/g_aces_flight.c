@@ -29,6 +29,124 @@
 /**
  * @see g_aces_flight.h
  */
+int32_t G_AirshipSection(const PMoveAircraft *a, float x) {
+
+  const float length = Maxf(a->bounds.maxs.x - a->bounds.mins.x, FLT_EPSILON);
+  const int32_t section = (int32_t) floorf((a->bounds.maxs.x - x) / length * G_AIRSHIP_SECTIONS);
+
+  return Maxi(0, Mini(section, G_AIRSHIP_SECTIONS - 1));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+bool G_AirshipHit(GameAirshipHull *hull, int32_t section, float damage) {
+
+  hull->leaked = Clampf01(hull->leaked + damage * G_AIRSHIP_LEAK);
+
+  // a section that burns is past heating
+  if (hull->burnt[section] > 0.f) {
+    return false;
+  }
+
+  hull->heat[section] += damage;
+  if (hull->heat[section] < G_AIRSHIP_IGNITE) {
+    return false;
+  }
+
+  hull->heat[section] = 0.f;
+  hull->burnt[section] = .01f;
+  return true;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void G_AirshipRun(GameAirshipHull *hull, float dt) {
+
+  float burnt[G_AIRSHIP_SECTIONS];
+  memcpy(burnt, hull->burnt, sizeof(burnt));
+
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+
+    hull->heat[i] = Maxf(0.f, hull->heat[i] - G_AIRSHIP_COOL * dt);
+
+    if (burnt[i] <= 0.f) {
+      continue;
+    }
+
+    hull->burnt[i] = Minf(1.f, burnt[i] + dt / G_AIRSHIP_BURN);
+
+    // it lights the sections either side of it, once enough of it has burnt
+    if (burnt[i] >= G_AIRSHIP_SPREAD) {
+      for (int32_t j = i - 1; j <= i + 1; j += 2) {
+        if (j >= 0 && j < G_AIRSHIP_SECTIONS && hull->burnt[j] <= 0.f) {
+          hull->burnt[j] = .01f;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float G_AirshipGas(const GameAirshipHull *hull) {
+
+  float burnt = 0.f;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    burnt += hull->burnt[i];
+  }
+
+  return (1.f - hull->leaked) * (1.f - burnt / G_AIRSHIP_SECTIONS);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t G_AirshipBurning(const GameAirshipHull *hull) {
+
+  int32_t burning = 0;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    if (hull->burnt[i] > 0.f && hull->burnt[i] < 1.f) {
+      burning |= 1 << i;
+    }
+  }
+
+  return burning;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t G_AirshipLit(const GameAirshipHull *hull) {
+
+  int32_t lit = 0;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    if (hull->burnt[i] > 0.f) {
+      lit |= 1 << i;
+    }
+  }
+
+  return lit;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+bool G_AirshipBroken(const GameAirshipHull *hull) {
+
+  float burnt = 0.f;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    burnt += hull->burnt[i];
+  }
+
+  return burnt / G_AIRSHIP_SECTIONS >= G_AIRSHIP_BREAK;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float bombs) {
 
   return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY + bullets * PM_BULLET_MASS + bombs;
@@ -861,6 +979,7 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
       *structure = side;
       return PM_PART_WING;
     case PM_ZONE_AIRFRAME:
+    case PM_ZONE_GAS:
       break;
   }
 

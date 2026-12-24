@@ -107,7 +107,7 @@ static float G_Wreck_Depth(const PMoveAircraft *a, const Vec3 angles) {
     const Box3 box = a->hitBoxes[i];
 
     const bool fuselage = zone == PM_ZONE_AIRFRAME && box.maxs.y - box.mins.y < G_WRECK_FUSELAGE_WIDTH;
-    if (!fuselage && zone != PM_ZONE_ENGINE && zone != PM_ZONE_PILOT && zone < PM_ZONE_GUNNER) {
+    if (!fuselage && zone != PM_ZONE_ENGINE && zone != PM_ZONE_PILOT && zone != PM_ZONE_GAS && zone < PM_ZONE_GUNNER) {
       continue;
     }
 

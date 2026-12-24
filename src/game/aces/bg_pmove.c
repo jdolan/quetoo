@@ -1419,6 +1419,12 @@ static Vec3 Pm_Wind(void) {
  * long, in seconds, it takes to settle to it, and the same for the vertical speed that its gas and its elevator ask of it.
  */
 #define PM_AIRSHIP_CLIMB 3.f
+
+/**
+ * @brief How much faster, in metres per second, it falls than it climbs at the most, as its gas fails it: all of it, with no
+ * lift at all.
+ */
+#define PM_AIRSHIP_FALL 35.f
 #define PM_AIRSHIP_SETTLE 60.f
 #define PM_AIRSHIP_VERTICAL_LAG 10.f
 
@@ -1443,7 +1449,7 @@ static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls
 
   const float dt = pmoveLocals.time;
 
-  const float gas = pm->stats && pm->stats[STAT_GAS] > 0 ? pm->stats[STAT_GAS] / 1000.f : 1.f;
+  const float gas = 1.f - Pm_Stat(STAT_GAS_LOST, 0.f);
   const float mass = Pm_Mass(a);
 
   // its engines hold it to a speed, the cube root of the power to spare for the thin air's drag
@@ -1466,7 +1472,11 @@ static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls
 
   // it rises or sinks to where its lift is its weight, as slowly as such a hull does
   const float height = Pm_AirshipHeight(a, mass, gas);
-  const float asked = Clampf((height - pm->s.origin.z) / PM_AIRSHIP_SETTLE, -PM_AIRSHIP_CLIMB, PM_AIRSHIP_CLIMB)
+  // one that has lost so much of its gas that it can not float at any height falls, the faster the less it has
+  const float deficit = Clampf01(1.f - Pm_AirshipLift(a, pm->s.origin.z, gas) / mass);
+  const float fall = PM_AIRSHIP_CLIMB + deficit * PM_AIRSHIP_FALL;
+
+  const float asked = Clampf((height - pm->s.origin.z) / PM_AIRSHIP_SETTLE, -fall, PM_AIRSHIP_CLIMB)
                       + controls->elevator * PM_AIRSHIP_ELEVATOR * flow * flow;
 
   float climb = pm->s.velocity.z - wind.z;

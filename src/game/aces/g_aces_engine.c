@@ -202,6 +202,36 @@ void G_StopEngine(GameClient *cl, GameAircraftState *s) {
 /**
  * @see g_aces.h
  */
+void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt) {
+
+  if (!Pm_Aircraft(s->index)->airship) {
+    return;
+  }
+
+  G_AirshipRun(&s->hull, dt);
+
+  GameEntity *ent = cl->entity;
+  if (!G_AirshipBroken(&s->hull) || (ent->flags & FL_GOD_MODE) || ent->dead) {
+    return;
+  }
+
+  // its back is broken: what gas is left is lost, and the fire has its crew
+  s->hull.leaked = 1.f;
+
+  G_Damage(&(GameDamage) {
+    .target = ent,
+    .attacker = s->arsonist && s->arsonist->inUse ? s->arsonist : NULL,
+    .dir = Vec3_Up(),
+    .point = ent->s.origin,
+    .damage = Maxi(1, ent->health),
+    .flags = DMG_NO_ARMOR,
+    .mod = MOD_FIREBALL,
+  });
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
 
   if (!s->fire) {

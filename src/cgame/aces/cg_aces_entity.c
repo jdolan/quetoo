@@ -1069,7 +1069,8 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
   // its mixture: our own as our levers set it, another's as the game tells it. A rich engine smokes
   // black, thicker the richer, and near either end of its mixture an engine misfires
-  const float excess = !running ? 0.f : flying ? Cg_OwnMixtureExcess(a) : ent->current.AIRCRAFT_MIXTURE;
+  // (an airship's field is the sections of its hull that are alight, not a mixture)
+  const float excess = !running || a->airship ? 0.f : flying ? Cg_OwnMixtureExcess(a) : ent->current.AIRCRAFT_MIXTURE;
   const float soot = Clampf01((excess - CG_SOOT_FROM) / (1.f - CG_SOOT_FROM));
   const float rough = Clampf01((fabsf(excess) - CG_MISFIRE_FROM) / (1.f - CG_MISFIRE_FROM));
 
