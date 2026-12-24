@@ -36,7 +36,8 @@ typedef struct AircraftViewerViewControllerInterface AircraftViewerViewControlle
  * @brief The AircraftViewerViewController type.
  * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery
  * and the time of day, in the pilot's own view and while the viewer shows. A drag turns the aircraft
- * and pitches the camera about it, and the mouse wheel brings the camera in and out.
+ * and pitches the camera about it; one with the right button, or with Command held, moves what the camera
+ * looks at; and the mouse wheel brings the camera in and out.
  * @extends ViewController
  */
 struct AircraftViewerViewController {
@@ -69,9 +70,10 @@ struct AircraftViewerViewController {
   Slider *time;
 
   /**
-   * @brief The Button that turns the aircraft again, and the one that closes the viewer.
+   * @brief The Buttons that take the pilot out of the cockpit, or seat them; that look at the whole aircraft
+   * again; that turn it again; and that close the viewer.
    */
-  Button *turn, *close;
+  Button *pilot, *reset, *turn, *close;
 };
 
 /**

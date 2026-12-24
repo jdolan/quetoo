@@ -227,8 +227,9 @@ Box3 Cg_AircraftPreviewBounds(int32_t index);
  * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
  * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
  * the livery, by its name, or the default if it has no such livery.
+ * @param cockpit Whether its pilot is out of it, and its cockpit is drawn as they see it.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller);
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller);
 
 /**
  * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its

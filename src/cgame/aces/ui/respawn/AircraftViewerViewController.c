@@ -95,13 +95,18 @@ static void didSetTime(Slider *slider, double value) {
 }
 
 /**
- * @brief ButtonDelegate for Turn, which turns the aircraft of itself again, and for Close.
+ * @brief ButtonDelegate for Pilot, which takes the pilot out of the cockpit and seats them again; for Reset, which
+ * looks at the whole aircraft; for Turn, which turns it of itself again; and for Close.
  */
 static void didClickButton(Button *button) {
 
   AircraftViewerViewController *this = button->delegate.self;
 
-  if (button == this->turn) {
+  if (button == this->pilot) {
+    this->model->cockpit = !this->model->cockpit;
+  } else if (button == this->reset) {
+    $(this->model, reset);
+  } else if (button == this->turn) {
     this->model->turning = true;
   } else if (button == this->close) {
     if (cgi.TopViewController() == (ViewController *) this) {
@@ -126,6 +131,8 @@ static void loadView(ViewController *self) {
     MakeOutlet("aircraft", &this->aircraft),
     MakeOutlet("livery", &this->livery),
     MakeOutlet("time", &this->time),
+    MakeOutlet("pilot", &this->pilot),
+    MakeOutlet("reset", &this->reset),
     MakeOutlet("turn", &this->turn),
     MakeOutlet("close", &this->close)
   );
@@ -166,6 +173,12 @@ static void loadView(ViewController *self) {
 
   this->time->delegate.didSetValue = didSetTime;
   this->time->delegate.self = self;
+
+  this->pilot->delegate.didClick = didClickButton;
+  this->pilot->delegate.self = this;
+
+  this->reset->delegate.didClick = didClickButton;
+  this->reset->delegate.self = this;
 
   this->turn->delegate.didClick = didClickButton;
   this->turn->delegate.self = self;

@@ -1462,7 +1462,7 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, C
 /**
  * @see cg_aces.h
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller) {
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller) {
 
   if (!Cg_LoadAircraftModel(index)) {
     return;
@@ -1478,6 +1478,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
     .scale = 1.f,
     .lerp = 1.f,
     .color = Vec4_One(),
+    .effects = cockpit ? EF_SELF : 0,
   };
 
   Cg_ApplyModelSkin(livery, &e);
