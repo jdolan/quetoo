@@ -84,6 +84,11 @@ static float G_TemperatureEfficiency(const PMoveAircraft *a, float temperature) 
 }
 
 /**
+ * @brief How often, in milliseconds, the profiler records an engine's state.
+ */
+#define G_ENGINE_PROFILE_MILLIS 5000
+
+/**
  * @see g_aces.h
  */
 void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt) {
@@ -183,6 +188,16 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   // a god's engine runs hot and loses power as any other, but never wears
   if (!(ent->flags & FL_GOD_MODE)) {
     s->engine = Maxf(0.f, s->engine - wear * dt);
+  }
+
+  // the profiler records how the engine fares every few seconds: how hot it runs against its limit, what of its
+  // power and its health is left, and how far it is starved
+  static uint32_t recorded[MAX_CLIENTS];
+  if (gameLevel.time - recorded[cl->ps.client] >= G_ENGINE_PROFILE_MILLIS) {
+    recorded[cl->ps.client] = gameLevel.time;
+    G_Ai_Profile_Event(cl->ps.client, "ENGINE", "aircraft=%s temp=%d max=%d power=%.2f health=%.2f starved=%.2f rpm=%d fuel=%d",
+                       a->name, (int32_t) s->temperature, (int32_t) a->temperatureMax, s->power, s->engine, s->starved,
+                       (int32_t) s->rpm, cl->inventory[AMMO_FUEL] / 10);
   }
 }
 
