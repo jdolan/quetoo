@@ -637,7 +637,9 @@ bool Cg_Practice_IsCleared(const CGamePracticeEntry *entry, const char *gameplay
  */
 const CGamePracticeEntry *Cg_Practice_Current(void) {
 
-  if (!cgameState.nextMap.practice) {
+  // a server of our own that is private is a practice match's, as it is flown too, before the server says so
+  // at its end
+  if (!cgi.GetCvarInteger("sv_practice")) {
     return NULL;
   }
 
