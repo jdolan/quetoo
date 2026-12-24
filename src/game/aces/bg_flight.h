@@ -1056,6 +1056,13 @@ int32_t Pm_MaxBombs(const PMoveAircraft *a);
 bool Pm_AircraftAllowed(int32_t index, int32_t team);
 
 /**
+ * @return The box of an airship's gas, which its hull is cut into sections along: the gas hit box, and where it has
+ * none its bounds. It is not the cars and propellers that hang from the gas, which its bounds take in, so the damage
+ * on the server and the fire on the client cut the hull in the same places.
+ */
+Box3 Pm_AirshipGas(const PMoveAircraft *a);
+
+/**
  * @brief What an aerodrome's `aircraft` key says in place of their names, to keep every aircraft of its team's.
  */
 #define PM_AIRCRAFT_ALL "all"

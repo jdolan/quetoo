@@ -561,6 +561,20 @@ void Pm_InitAircraft(PMoveAircraft *a) {
 /**
  * @see bg_flight.h
  */
+Box3 Pm_AirshipGas(const PMoveAircraft *a) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      return a->hitBoxes[i];
+    }
+  }
+
+  return a->bounds;
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
