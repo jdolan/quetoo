@@ -119,7 +119,8 @@ static void G_Ai_LoadRoster_color(const Entity *e, const char *name, const char 
 static bool G_Ai_LoadRoster_read(const char *key) {
 
   static const char *keys[] = {
-    "name", "skin", "guid", "team", "skill", "aggression", "awareness", "color", "helmet", "shirt", "pants"
+    "name", "skin", "guid", "team", "group", "skill", "aggression", "awareness", "color", "helmet", "shirt",
+    "pants"
   };
 
   for (size_t i = 0; i < lengthof(keys); i++) {
@@ -183,6 +184,7 @@ static void G_Ai_LoadRoster(void) {
     }
     Str_Copy(entry->guid, gi.EntityValue(e, "guid")->string, sizeof(entry->guid));
     Str_Copy(entry->team, gi.EntityValue(e, "team")->string, sizeof(entry->team));
+    Str_Copy(entry->group, gi.EntityValue(e, "group")->string, sizeof(entry->group));
 
     const char *traits[] = { "skill", "aggression", "awareness" };
     float *values[] = { &entry->skill, &entry->aggression, &entry->awareness };
@@ -379,7 +381,7 @@ bool G_Ai_IsAllowed(const GameAiRoster *entry) {
 bool G_Ai_IsAnyAllowed(void) {
 
   for (uint32_t i = 0; i < aiRosterCount; i++) {
-    if (G_Ai_IsAllowed(&aiRoster[i])) {
+    if (!*aiRoster[i].group && G_Ai_IsAllowed(&aiRoster[i])) {
       return true;
     }
   }
@@ -441,7 +443,7 @@ static const GameAiRoster *G_Ai_GetRoster_level(const GameTeam *team) {
 /**
  * @brief Create the user info for the specified bot and return its roster entry.
  *
- * @details Only the entries that `g_aiMaxSkill` allows (`G_Ai_IsAllowed`) are assigned. Assigns
+ * @details Only the entries of no group that `g_aiMaxSkill` allows (`G_Ai_IsAllowed`) are drawn. Assigns
  * the level's first allowed AI player, by the `ai` key, that is not in the game. Once none is left,
  * assigns the next allowed roster entry from a shuffled order that is not in the game, so that
  * entries are handed out in a random sequence without repeating until every entry has been used,
@@ -472,7 +474,7 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, c
   for (uint32_t i = 0; G_Ai_RosterFlies != G_Ai_RosterFlies_Common && !entry && i < aiRosterCount; i++) {
     const GameAiRoster *next = &aiRoster[aiRosterOrder[(aiRosterIndex + i) % aiRosterCount]];
 
-    if (!G_Ai_IsAllowed(next) || G_Ai_RosterInGame(next)) {
+    if (*next->group || !G_Ai_IsAllowed(next) || G_Ai_RosterInGame(next)) {
       continue;
     }
 
@@ -493,7 +495,7 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, c
 
     const GameAiRoster *next = &aiRoster[aiRosterOrder[aiRosterIndex++]];
 
-    if (!G_Ai_IsAllowed(next)) {
+    if (*next->group || !G_Ai_IsAllowed(next)) {
       continue;
     }
 
@@ -542,6 +544,30 @@ const GameAiRoster *G_Ai_FindRoster(const char *name) {
   }
 
   return NULL;
+}
+
+/**
+ * @return One of the group's AI players that `g_aiMaxSkill` allows and that is not in the game, at
+ * random, or NULL if the roster has no such group, or none of it is free.
+ */
+const GameAiRoster *G_Ai_FindGroupRoster(const char *group) {
+
+  const GameAiRoster *member = NULL;
+  uint32_t count = 0;
+
+  for (uint32_t i = 0; *group && i < aiRosterCount; i++) {
+    const GameAiRoster *entry = &aiRoster[i];
+    if (Str_CaseCompare(entry->group, group) || !G_Ai_IsAllowed(entry) || G_Ai_RosterInGame(entry)) {
+      continue;
+    }
+
+    // each of the free is as likely as another
+    if (RandomRangeu(0, ++count) == 0) {
+      member = entry;
+    }
+  }
+
+  return member;
 }
 
 /**
@@ -624,9 +650,19 @@ void G_Ai_PrintRoster(void) {
 
   gi.Print("  name         skill  aggression  awareness\n");
 
+  uint32_t grouped = 0;
+
   for (uint32_t i = 0; i < aiRosterCount; i++) {
     const GameAiRoster *entry = &aiRoster[i];
+    if (*entry->group) {
+      grouped++;
+      continue;
+    }
     gi.Print("  %-12s %.2f   %.2f        %.2f\n", entry->name, entry->skill, entry->aggression, entry->awareness);
+  }
+
+  if (grouped) {
+    gi.Print("and %u of groups, which join only when they are asked for\n", grouped);
   }
 }
 

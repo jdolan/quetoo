@@ -528,8 +528,9 @@ static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
       break;
     }
 
-    // each the crew of one seat, so that the next flies with the next that it names
-    const GameAiRoster *entry = G_Ai_FindRoster(name);
+    // each the crew of one seat, so that the next flies with the next that it names. A group of the roster
+    // that it names has a member for every seat that comes to it
+    const GameAiRoster *entry = G_Ai_FindRoster(name) ?: G_Ai_FindGroupRoster(name);
     if (entry && G_Ai_IsAllowed(entry) && !G_Ai_RosterInGame(entry)) {
       roster = entry;
     }
