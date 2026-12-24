@@ -384,6 +384,9 @@ void G_RunWakes(void) {
     Vec3 forward, right, up;
     Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
 
+    // a propeller works in the air, so its wake is made by the speed through it, not over the ground
+    const float speed = flying && s->power > 0.f && !a->noWakes ? G_Airspeed(cl) : 0.f;
+
     // an airship's wakes are left off: no one is near them
     for (int32_t p = 0; p < (a->noWakes ? 0 : a->numPropellers); p++) {
 
@@ -396,8 +399,6 @@ void G_RunWakes(void) {
       }
 
       const Vec3 hub = Pm_PropellerHub(a, p, cl->ps.pmState.origin, forward, right, up);
-
-      const float speed = Vec3_Length(cl->ps.pmState.velocity);
 
       PMoveWake current = {
         .start = hub, .end = hub, .t0 = now, .t1 = now,
