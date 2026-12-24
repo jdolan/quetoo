@@ -119,6 +119,21 @@ int32_t G_AirshipBurning(const GameAirshipHull *hull) {
 /**
  * @see g_aces_flight.h
  */
+int32_t G_AirshipLit(const GameAirshipHull *hull) {
+
+  int32_t lit = 0;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    if (hull->burnt[i] > 0.f) {
+      lit |= 1 << i;
+    }
+  }
+
+  return lit;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 bool G_AirshipBroken(const GameAirshipHull *hull) {
 
   float burnt = 0.f;

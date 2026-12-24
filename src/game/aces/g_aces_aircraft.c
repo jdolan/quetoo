@@ -398,17 +398,19 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  // an airship burns along its hull, which every client lights
-  ent->s.AIRCRAFT_BURNING = a->airship ? (uint8_t) G_AirshipBurning(&s->hull) : 0;
-  if (ent->s.AIRCRAFT_BURNING) {
-    ent->s.effects |= EF_ENGINE_FIRE;
-  }
-
   // its mixture, while it runs, so that every client sees a rich engine smoke and hears a misfiring
   // one cough, as a starving one does; in twentieths, so that it changes as the lever or the height
   // moves it, not every frame
   const float excess = s->power > 0.f ? Pm_StarvedExcess(Pm_MixtureExcess(a, &s->controls, ent->s.origin.z), s->starved) : 0.f;
   ent->s.AIRCRAFT_MIXTURE = roundf(Clampf(excess, -1.f, 1.f) * 20.f) / 20.f;
+
+  // an airship burns along its hull, which every client lights; it has no mixture to show, in that field
+  if (a->airship) {
+    ent->s.AIRCRAFT_BURNING = (float) G_AirshipLit(&s->hull);
+    if (G_AirshipBurning(&s->hull)) {
+      ent->s.effects |= EF_ENGINE_FIRE;
+    }
+  }
 
   // the engine's condition is one state at a time: an engine that is out neither steams nor needs
   // the darker smoke told apart, and its smoke, if any, is told by EF_ENGINE_SMOKE

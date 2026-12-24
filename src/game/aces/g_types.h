@@ -206,10 +206,16 @@ typedef enum {
 #define AIRCRAFT_GUNNERS animation2
 
 /**
- * @brief The field of `EntityState` that an airship carries which sections of its hull burn in, a bit for each, the
- * nose's the first, so that the client game lights each as it burns.
+ * @brief The field of `EntityState` that an airship carries which sections of its hull have been set alight, as
+ * `G_AirshipLit` has them, a bit for each, the nose's the first, so that the client game lights each as it burns and
+ * keeps it black after: a section stays set once it is alight, so a client that arrives late, or a demo that is
+ * sought, has no history to keep. It is `AIRCRAFT_MIXTURE`'s field, which an airship has no use for, having no
+ * mixture to show, and which the client game reads for an aeroplane alone. It is written for an airship alone, and an
+ * aeroplane's is as it was; every other field of an aircraft's entity has a reader of its own: `animation1` and
+ * `animation2` are its crew's torsos' and legs' animations, `data` is its controls and its engine's speed, and
+ * `termination`'s `x` and `y` are where its pilot looks.
  */
-#define AIRCRAFT_BURNING animation1
+#define AIRCRAFT_BURNING termination.z
 
 /**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by

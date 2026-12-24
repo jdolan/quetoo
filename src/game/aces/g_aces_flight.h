@@ -149,6 +149,12 @@ float G_AirshipGas(const GameAirshipHull *hull);
 int32_t G_AirshipBurning(const GameAirshipHull *hull);
 
 /**
+ * @return Which of the hull's sections have been set alight, burnt out or burning, a bit for each, the nose's the
+ * lowest.
+ */
+int32_t G_AirshipLit(const GameAirshipHull *hull);
+
+/**
  * @return True if the fire has burnt through enough of the hull to break it.
  */
 bool G_AirshipBroken(const GameAirshipHull *hull);

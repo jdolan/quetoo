@@ -582,8 +582,8 @@ Its hull is cut into eight sections along its length, and a bullet that hits it 
 a bullet's ten points, for good: a tenth lost sinks it a kilometre. A burst into one section, 100 points in the few seconds
 before it cools, sets it alight, and the fire goes from section to section along the hull, to the neighbours after 6 s
 and theirs after 6 more, each burning for 20 s and its gas with it: by about 20 s the gas is half gone, and its back breaks.
-What gas is left goes, its crew dies of the fire, credited to whoever lit it, and it falls. The sections that burn are the
-bits of the `AIRCRAFT_BURNING` field of its entity. A gondola's engine takes its sixth of the engines' health for the
+What gas is left goes, its crew dies of the fire, credited to whoever lit it, and it falls. The sections that are alight, and stay so, are the
+bits of the `AIRCRAFT_BURNING` field of its entity, the mixture's, which it has none to show. A gondola's engine takes its sixth of the engines' health for the
 hits that it has, and does not catch fire.
 
 No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it.

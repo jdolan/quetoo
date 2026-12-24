@@ -356,9 +356,10 @@ START_TEST(check_Aces_AirshipBurns) {
   ck_assert_float_gt(broken, 15.f);
   ck_assert_float_lt(broken, 35.f);
 
-  // the sections burn out, to the last, and the gas with them
+  // the sections burn out, to the last, and the gas with them; each stays told as lit
   ck_assert_float_lt(G_AirshipGas(&hull), .01f);
   ck_assert_int_eq(G_AirshipBurning(&hull), 0);
+  ck_assert_int_eq(G_AirshipLit(&hull), (1 << G_AIRSHIP_SECTIONS) - 1);
 }
 END_TEST
 
