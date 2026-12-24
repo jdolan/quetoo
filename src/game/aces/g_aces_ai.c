@@ -452,6 +452,19 @@ typedef struct {
   GameAiAttack balloonAttack, gunAttack;
 
   /**
+   * @brief How a bot attacks an airship: it comes in from so far out to one side of it, as far ahead of the section it
+   * aims at as this many times that, and so far below it, where none of its gunners bear; it breaks away within so many
+   * metres of its hull, and flies out so far to come in again.
+   */
+  float airshipRunIn, airshipLead, airshipUnder, airshipClear, airshipOut;
+
+  /**
+   * @brief How far a bot sees an airship by night, as a share of how far it sees by day: as long as a village street,
+   * it shows against the moonlit sky where no aircraft would.
+   */
+  float airshipSight;
+
+  /**
    * @brief How long, in milliseconds, an enemy that has done an objective damage is a threat to it; how
    * long an alarm lasts after its last threat; and how long one lasts, at the least, for a balloon
    * lost.
@@ -680,6 +693,12 @@ static const GameAiDoctrine doctrine = {
   .approachCone = 40.f,
   .balloonAttack = { .height = 100.f, .away = 600.f, .awayMost = 1500.f, .close = 150.f, .throttle = .5f, .slope = .4f, .sink = .25f },
   .gunAttack = { .dive = 12.f, .cone = 30.f, .height = 150.f, .away = 800.f, .close = 120.f, .floor = 20.f, .throttle = .25f },
+  .airshipRunIn = 350.f,
+  .airshipLead = .35f,
+  .airshipUnder = 100.f,
+  .airshipClear = 40.f,
+  .airshipOut = 600.f,
+  .airshipSight = .5f,
   .damagedMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
@@ -853,6 +872,10 @@ static float G_Ai_Sight(const GameClient *other) {
 
   float sight = doctrine.sight * Mixf(doctrine.nightSight, 1.f, light);
 
+  if (Pm_Aircraft(s->index)->airship) {
+    sight = Maxf(sight, doctrine.airshipSight * doctrine.sight);
+  }
+
   if (s->fireTime && gameLevel.time - s->fireTime < (uint32_t) doctrine.gunflashMillis) {
     sight = Maxf(sight, doctrine.gunflashSight * doctrine.sight);
   }
@@ -894,13 +917,23 @@ static bool G_Ai_IsAirborne(const GameClient *cl) {
 }
 
 /**
+ * @return True if the client flies an airship.
+ */
+static bool G_Ai_IsAirship(const GameClient *cl) {
+  return Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship;
+}
+
+/**
  * @return True if the enemy aircraft is one a bot hunts: flying, and not burning. One that burns is left
  * to burn, as the pilots of the day left it: it is going down, and its arsonist has the credit for it, so
  * a bot that hounds it wastes its rounds on it, and its time. One whose fire a dive blows out is hunted
- * again.
+ * again. An airship's hull, once a section of it burns, burns until it breaks.
  */
 static bool G_Ai_Quarry(const GameClient *enemy) {
-  return G_IsFlying(enemy) && !gameAircraft[enemy->ps.client].fire;
+
+  const GameAircraftState *s = &gameAircraft[enemy->ps.client];
+
+  return G_IsFlying(enemy) && !s->fire && !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
 }
 
 /**
@@ -912,6 +945,33 @@ static Vec3 G_Ai_Forward(const GameClient *cl) {
   Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
 
   return forward;
+}
+
+/**
+ * @return How far an airship's hull reaches from its axis: its gas's, as its bounds take in the cars beneath it and
+ * beside it, where a bot would fire at empty air.
+ */
+static float G_Ai_HullRadius(const PMoveAircraft *a) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      return a->hitBoxes[i].maxs.y;
+    }
+  }
+
+  return a->bounds.maxs.y;
+}
+
+/**
+ * @return The point on the axis of the airship's hull that is nearest the point.
+ */
+static Vec3 G_Ai_Hull(const GameClient *ship, const Vec3 point) {
+
+  const PMoveAircraft *a = Pm_Aircraft(gameAircraft[ship->ps.client].index);
+  const Vec3 axis = G_Ai_Forward(ship);
+  const float along = Clampf(Vec3_Dot(Vec3_Subtract(point, ship->entity->s.origin), axis), a->bounds.mins.x, a->bounds.maxs.x);
+
+  return Vec3_Fmaf(ship->entity->s.origin, along, axis);
 }
 
 /**
@@ -1350,6 +1410,11 @@ static float G_Ai_TargetScore(const GameClient *cl, const GameAiPilot *p, const 
     score += 1.5f;
   }
 
+  // a raider comes before the fighters about it
+  if (G_Ai_IsAirship(enemy)) {
+    score += 4.f;
+  }
+
   return score;
 }
 
@@ -1415,6 +1480,34 @@ static const GameEntity *G_Ai_KnownBalloon(const GameClient *cl, const GameAiPil
 }
 
 /**
+ * @return The nearest of the enemy's airships that is still to be brought down, for a bot with guns, whether it sees
+ * it or not: the observers on the ground report where it goes.
+ */
+static const GameEntity *G_Ai_KnownAirship(const GameClient *cl) {
+
+  if (G_Ai_Aircraft(cl)->numGuns == 0) {
+    return NULL;
+  }
+
+  const GameEntity *best = NULL;
+  float nearest = FLT_MAX;
+
+  G_ForEachClient(other, {
+    if (other == cl || G_OnSameTeam(cl, other) || !G_Ai_Quarry(other) || !G_Ai_IsAirship(other)) {
+      continue;
+    }
+
+    const float distance = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
+    if (distance < nearest) {
+      nearest = distance;
+      best = other->entity;
+    }
+  });
+
+  return best;
+}
+
+/**
  * @see g_aces.h
  */
 const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) {
@@ -1443,7 +1536,7 @@ const GameEntity *G_Ai_SelectTarget(const GameClient *cl, const GameAiPilot *p) 
     }
   });
 
-  return best ?: G_Ai_SelectBalloon(cl) ?: G_Ai_KnownBalloon(cl, p);
+  return best ?: G_Ai_KnownAirship(cl) ?: G_Ai_SelectBalloon(cl) ?: G_Ai_KnownBalloon(cl, p);
 }
 
 /**
@@ -2399,6 +2492,32 @@ static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, V
     // the aircraft it hunts is let closer, to gun range and a little within it, before it breaks from it
     const float t = -Vec3_Dot(r, v) / vv;
     const float horizon = G_Ai_Skilled(p->target == other->entity ? &doctrine.collisionTargetHorizon : &doctrine.collisionHorizon, s);
+
+    // an airship is a long hull, rather than a point: it is how near the bot comes to any of it, over the seconds ahead
+    if (G_Ai_IsAirship(other)) {
+      const float radius = G_Ai_HullRadius(G_Ai_Aircraft(other));
+      const float keep = radius + (p->target == other->entity ? doctrine.airshipClear :
+                                   2.f * span + G_Ai_Skilled(&doctrine.collisionLag, s) * sqrtf(vv));
+
+      for (float u = .25f; u < horizon && u < soonest; u += .25f) {
+        // where the bot will be, as the hull now lies
+        const Vec3 at = Vec3_Fmaf(origin, -u, v);
+        const Vec3 m = Vec3_Subtract(G_Ai_Hull(other, at), at);
+
+        if (Vec3_Length(m) < keep) {
+          soonest = u;
+          miss = m;
+          imminent = true;
+          threat = other;
+          threatSkill = s;
+          threatMargin = keep;
+          threatClosing = sqrtf(vv);
+          break;
+        }
+      }
+      continue;
+    }
+
     if (t <= 0.f || t >= soonest || t >= horizon) {
       continue;
     }
@@ -2471,6 +2590,22 @@ static bool G_Ai_FriendInLine(const GameClient *cl, const Vec3 aim, float range)
 
   G_ForEachClient(other, {
     if (other == cl || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+      continue;
+    }
+
+    // an airship is a long hull, which the line of fire may meet anywhere along it, and far beyond the target,
+    // where the rounds that miss go on to
+    if (G_Ai_IsAirship(other)) {
+      const PMoveAircraft *a = G_Ai_Aircraft(other);
+      const float radius = G_Ai_HullRadius(a);
+      for (float x = a->bounds.mins.x; x < a->bounds.maxs.x + radius; x += radius) {
+        const Vec3 at = Vec3_Fmaf(other->entity->s.origin, Minf(x, a->bounds.maxs.x), G_Ai_Forward(other));
+        const Vec3 off = Vec3_Subtract(at, cl->entity->s.origin);
+        const float along = Clampf(Vec3_Dot(off, aim), 0.f, range + doctrine.fireRange);
+        if (Vec3_Length(Vec3_Fmaf(off, -along, aim)) < 1.5f * radius) {
+          return true;
+        }
+      }
       continue;
     }
 
@@ -2993,6 +3128,123 @@ static void G_Ai_Attack(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, 
   p->throttle = (sinking ? Minf(most, attack->throttle) : most) * stagger;
 
   p->fire = G_Ai_Fires(cl, p, forward, lead, distance);
+}
+
+/**
+ * @return The section of the airship's hull that the bot aims at: the hottest that does not yet burn, which a burst
+ * has heated and its own may set alight, or else the one that it picked for this pass.
+ */
+static int32_t G_Ai_Section(const GameAiPilot *p, const GameClient *ship) {
+
+  const GameAirshipHull *hull = &gameAircraft[ship->ps.client].hull;
+
+  int32_t section = p->section;
+  float heat = 0.f;
+
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    if (hull->burnt[i] <= 0.f && hull->heat[i] > heat) {
+      heat = hull->heat[i];
+      section = i;
+    }
+  }
+
+  return section;
+}
+
+/**
+ * @brief Flies a bot's attack on an enemy airship, in passes from its beam, a little ahead of it and below, where none
+ * of its gunners bear: it comes to a point out there, turns in onto the section it aims at, firing as its guns bear, and
+ * breaks away under the hull as it comes near, to fly out and come in again.
+ */
+static void G_Ai_AttackAirship(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, const GameClient *ship) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const Vec3 velocity = cl->ps.pmState.velocity;
+  const Vec3 wind = G_WindAt(origin);
+  const Vec3 forward = G_Ai_Forward(cl);
+  const Vec3 axis = G_Ai_Forward(ship);
+
+  const PMoveAircraft *hull = G_Ai_Aircraft(ship);
+  const float radius = G_Ai_HullRadius(hull);
+
+  // the underside of the section it aims at, the hull's sections counted from its nose
+  const float length = hull->bounds.maxs.x - hull->bounds.mins.x;
+  const float along = hull->bounds.maxs.x - (G_Ai_Section(p, ship) + .5f) * length / G_AIRSHIP_SECTIONS;
+  const Vec3 point = Vec3_Fmaf(Vec3_Fmaf(ship->entity->s.origin, along, axis), -.5f * radius, Vec3_Up());
+
+  const Vec3 toward = Vec3_Subtract(point, origin);
+  const float distance = Vec3_Length(toward);
+  const Vec3 aim = Vec3_Normalize(toward);
+  const Vec3 lead = Pm_GunLead(origin, velocity, point, ship->ps.pmState.velocity);
+
+  // out on whichever beam the bot is on
+  Vec3 beam = Vec3_Normalize(Vec3_Cross(axis, Vec3_Up()));
+  if (Vec3_Dot(toward, beam) > 0.f) {
+    beam = Vec3_Negate(beam);
+  }
+  beam = Vec3_Normalize(Vec3_Fmaf(beam, doctrine.airshipLead, axis));
+
+  const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
+  const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
+
+  p->throttle = 1.f;
+  p->aiming = false;
+
+  // too near the hull, and closing on it, its pass is made
+  const Vec3 off = Vec3_Subtract(origin, G_Ai_Hull(ship, origin));
+  if (Vec3_Length(off) < radius + doctrine.airshipClear &&
+      Vec3_Dot(Vec3_Subtract(velocity, ship->ps.pmState.velocity), off) < 0.f) {
+    p->away = true;
+  }
+
+  if (p->away) {
+    if (Vec2_Distance(Vec3_XY(origin), Vec3_XY(point)) < .8f * doctrine.airshipOut) {
+      const Vec3 exit = Vec3_Fmaf(Vec3_Fmaf(point, doctrine.airshipOut, beam), -doctrine.airshipUnder, Vec3_Up());
+      const Vec3 course = MakeVec3(exit.x - origin.x, exit.y - origin.y, 0.f);
+      p->direction = G_Ai_Climb(cl, p, course, exit.z, climbSpeed, rate);
+
+      // and down and away from the hull while it is near
+      if (Vec3_Length(off) < 2.f * (radius + doctrine.airshipClear)) {
+        p->direction = Vec3_Normalize(Vec3_Add(p->direction, Vec3_Normalize(Vec3_Fmaf(off, -radius, Vec3_Up()))));
+      }
+      return;
+    }
+
+    p->away = false;
+    p->section = RandomRangei(1, G_AIRSHIP_SECTIONS - 1);
+  }
+
+  if (distance < doctrine.pursuitRange && Vec3_Dot(forward, aim) > cosf(Radians(doctrine.attackCone))) {
+    p->aiming = true;
+    p->direction = G_Ai_TrimmedLead(p, forward, lead);
+
+    const float speed = Vec3_Length(Vec3_Subtract(velocity, wind));
+    const float zoom = doctrine.zoom * Clampf01((speed - climbSpeed) / doctrine.zoomSpeed);
+    const float steepest = Pm_ClimbLimit(&cl->ps.pmState, wind, climbSpeed, rate) +
+      Maxf(Pm_ClimbTrim(&cl->ps.pmState, wind, climbSpeed, &p->climb), 0.f) + zoom;
+
+    if (p->direction.z > sinf(Minf(steepest, (float) M_PI_2))) {
+      const Vec3 across = Vec3_Normalize(MakeVec3(p->direction.x, p->direction.y, 0.f));
+      p->direction = Vec3_Fmaf(Vec3_Scale(across, cosf(steepest)), sinf(steepest), Vec3_Up());
+    }
+
+    // its hull is a far larger mark than a fighter: it fires while its guns bear on the section
+    const float bearing = acosf(Clampf(Vec3_Dot(forward, lead), -1.f, 1.f));
+    p->fire = distance < doctrine.fireRange && bearing < atanf(.5f * radius / Maxf(distance, 1.f)) &&
+      !G_Ai_FriendInLine(cl, forward, distance);
+    return;
+  }
+
+  // not yet in place, it comes to the point that its pass begins at, or, nearer than that, turns in on the hull
+  const Vec3 run = Vec3_Fmaf(Vec3_Fmaf(point, doctrine.airshipRunIn, beam), -doctrine.airshipUnder, Vec3_Up());
+  const Vec3 goal = Vec2_Distance(Vec3_XY(origin), Vec3_XY(point)) > doctrine.airshipRunIn ? run : point;
+
+  p->direction = G_Ai_Climb(cl, p, MakeVec3(goal.x - origin.x, goal.y - origin.y, 0.f), run.z, climbSpeed, rate);
+
+  const Vec3 avoid = G_Ai_Avoid(cl);
+  if (Vec3_Length(avoid) > 0.f) {
+    p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, avoid));
+  }
 }
 
 /**
@@ -3919,6 +4171,11 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
+  if (p->target && p->target->client && G_Ai_IsAirship(p->target->client)) {
+    G_Ai_AttackAirship(cl, p, a, p->target->client);
+    return;
+  }
+
   if (p->target) {
     const Vec3 targetVelocity = p->target->client ? p->target->client->ps.pmState.velocity : Vec3_Zero();
     const float distance = Vec3_Distance(origin, p->target->s.origin);
@@ -4333,6 +4590,68 @@ void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @brief Fills an airship's cells, as it sets out, so that its helmsman holds it at the height that its route first flies
+ * at: below the height that its gas carries it to, it can not be held far.
+ */
+static void G_Ai_FillAirship(const GameClient *cl, const PMoveAircraft *a, float height) {
+
+  const float mass = cl->ps.stats[STAT_MASS] * PM_AIRSHIP_MASS_UNIT;
+  const float full = Pm_AirshipHeight(a, mass, 1.f);
+
+  if (height + doctrine.airshipBelow < full) {
+    // the gas that carries it to a height is less, by the air's thinning there, than what carries it to a higher one
+    gameAircraft[cl->ps.client].hull.leaked = 1.f - expf((height + doctrine.airshipBelow - full) / 9500.f);
+  }
+}
+
+/**
+ * @brief Flies an airship as its helmsman does, by `Pm_AirshipCourse`: toward the place that its flight's route takes it
+ * to, at the height where its gas holds it, and at its cruising speed. Over a bombing waypoint, it releases a stick
+ * while its bombs would fall within the waypoint's radius. It has no stick, no guns of its own to point, and nothing to
+ * avoid or to dive from.
+ */
+static void G_Ai_FlyAirship(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, PMoveCmd *cmd) {
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const Vec3 origin = cl->entity->s.origin;
+
+  // where its route takes it, or with none, straight on
+  Vec3 point = Vec3_Fmaf(origin, 1000.f, G_Ai_Forward(cl));
+  float altitude = origin.z;
+  bool bomb;
+  const bool routed = G_Flight_Leg(cl, &point, &altitude, &bomb);
+
+  if (!p->flying) {
+    *p = (GameAiPilot) { .flying = true };
+    if (routed) {
+      G_Ai_FillAirship(cl, a, altitude);
+    }
+  }
+
+  const float mass = cl->ps.stats[STAT_MASS] * PM_AIRSHIP_MASS_UNIT;
+  const float gas = G_AirshipGas(&s->hull);
+  const float height = Pm_AirshipHeight(a, mass, gas) - doctrine.airshipBelow;
+
+  PMoveControls controls;
+  Pm_AirshipCourse(a, &cl->ps.pmState, mass, gas, Vec3_Subtract(point, origin), G_WindAt(origin), height,
+                   doctrine.airshipSpeed * a->maxSpeed, &controls);
+  Pm_EncodeControls(&controls, cmd);
+  G_SetSwitches(cl, true, false);
+
+  const GameInfoFlight *flight = G_Flight(cl);
+  const GameWaypoint *waypoint = flight ? G_Flight_Waypoint(flight) : NULL;
+
+  Vec3 impact;
+  if (waypoint && (waypoint->flags & G_WAYPOINT_BOMB) && cl->inventory[AMMO_BOMBS] > 0 && s->bombTime <= gameLevel.time &&
+      !(cl->buttons & BUTTON_ATTACK3) && G_BombImpact(cl, &impact) &&
+      Vec2_Distance(Vec3_XY(impact), Vec3_XY(waypoint->origin)) < waypoint->radius) {
+    cmd->buttons |= BUTTON_ATTACK3;
+    G_Ai_Profile_Event(cl->ps.client, "BOMB", "piece=-1 along=0 across=%.1f height=%d",
+                       Vec2_Distance(Vec3_XY(impact), Vec3_XY(waypoint->origin)), (int32_t) (origin.z - waypoint->origin.z));
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
@@ -4349,7 +4668,8 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     G_Ai_EndStrike(cl, p);
     p->bomb = p->aiming = false;
 
-    if (gameLevel.frameNum & 1) {
+    // an airship brought down is lost, and asks for no other
+    if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship) {
       cmd->buttons = BUTTON_ATTACK;
     }
     return;
@@ -4361,6 +4681,12 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   const GameAircraftState *s = &gameAircraft[cl->ps.client];
   const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  // an airship is flown by its helmsman, and none of a pilot's ways are its own
+  if (a->airship) {
+    G_Ai_FlyAirship(cl, p, a, cmd);
+    return;
+  }
 
   // a new life begins with nothing of the last: its take-off, its strike and its sortie, and its nature
   if (!p->flying) {
@@ -4391,24 +4717,6 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     }
 
     p->nextDecision = gameLevel.time + doctrine.decisionMillis;
-  }
-
-  // an airship is steered by its helmsman: toward the place that its flight is bound for, over the ground, at the
-  // height where its gas holds it, and at its cruising speed; it has no stick, no guns of its own to point,
-  // and nothing to avoid or to dive from
-  if (a->airship) {
-    PMoveControls controls;
-
-    const float mass = cl->ps.stats[STAT_MASS] * PM_AIRSHIP_MASS_UNIT;
-    const float gas = G_AirshipGas(&s->hull);
-    const float height = Pm_AirshipHeight(a, mass, gas) - doctrine.airshipBelow;
-
-    Pm_AirshipCourse(a, &cl->ps.pmState, mass, gas, p->direction, G_WindAt(cl->entity->s.origin), height,
-                     doctrine.airshipSpeed * a->maxSpeed, &controls);
-    Pm_EncodeControls(&controls, cmd);
-
-    G_SetSwitches(cl, true, false);
-    return;
   }
 
   const float middle = .5f * (a->temperatureMin + a->temperatureMax);

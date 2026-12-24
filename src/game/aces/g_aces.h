@@ -387,6 +387,11 @@ typedef struct {
   bool bomb;
 
   /**
+   * @brief The section of an enemy airship's hull that the bot aims at on this pass, where none is hotter.
+   */
+  int32_t section;
+
+  /**
    * @brief Whether the bot's direction aims its guns, which the wind does not carry, rather than laying
    * a course over the ground, which it crabs into the wind to make good.
    */
@@ -769,6 +774,16 @@ typedef struct {
   uint32_t holdUntil;
 
   /**
+   * @brief When a sortie of airships, brought down, ends, once they have had time to fall; or 0.
+   */
+  uint32_t lostUntil;
+
+  /**
+   * @brief The bombing waypoints that its bombs have fallen on this sortie, a bit each, by their index.
+   */
+  uint64_t bombed;
+
+  /**
    * @brief The waypoint it flies to, by its index, or -1 on its way home; until when it circles it, once
    * it is there, or 0; and the objective points of what it has spotted on this sortie, which each crew
    * scores as it gets home.
@@ -1145,8 +1160,13 @@ void G_StopEngine(GameClient *cl, GameAircraftState *s);
 void G_RunFire(GameClient *cl, GameAircraftState *s, float dt);
 
 /**
+ * @brief The objective points that an enemy scores who sets alight an airship that falls.
+ */
+#define G_AIRSHIP_POINTS 10
+
+/**
  * @brief Burns an airship's hull, and breaks it when it has burnt enough: its pilot dies of it, as of any fire, and it falls
- * as the wreck of its pilot's. Of an aeroplane, nothing.
+ * as the wreck of its pilot's, and whoever set it alight scores for it. Of an aeroplane, nothing.
  */
 void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt);
 
@@ -1622,6 +1642,12 @@ void G_info_flight(GameEntity *ent);
  * the client leads a flight that is flying its route, or heading home.
  */
 bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb);
+
+/**
+ * @brief Scores an airship's bomb, as it falls within a bombing waypoint of its route's radius: its crew scores the
+ * waypoint's points, the first time of the sortie.
+ */
+void G_Flight_Bombed(const GameEntity *attacker, const Vec3 point);
 
 /**
  * @brief Resolves each waypoint's next, and each flight's aerodrome and first waypoint, warning of any

@@ -597,7 +597,21 @@ What gas is left goes, its crew dies of the fire, credited to whoever lit it, an
 bits of the `AIRCRAFT_BURNING` field of its entity, the mixture's, which it has none to show. A gondola's engine takes its sixth of the engines' health for the
 hits that it has, and does not catch fire.
 
-No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it.
+No one chooses it: no player, no bot, no field offers an airship. An `info_flight` that names it flies it, and its
+helmsman is a bot.
+
+That flight is a raid. It flies at its route's first height: its cells are filled, as it sets out, so that it floats
+just above that, and it climbs as its bombs and fuel go. Over a `BOMB` waypoint it lets a stick go while its bombs
+would fall within the waypoint's `radius`; the first bomb to fall there, on each waypoint and each sortie, scores the
+waypoint's `points` for its team. The pilot who sets it alight scores 10 objective points as its back breaks, unless
+it is their own team's. It has no pilot to wound. Once brought down it is not made good: no one respawns into it, and
+its flight ends its sortie once it has had time to fall, and takes off again `respawn` seconds after that, or never
+with -1.
+
+Its gunners fight back. Bots of the other team hunt it before any fighter, in passes from its beam, a little ahead
+and below, where none of its gunners bear, each on the hottest section of its hull that does not yet burn; and at
+night they see it half as far as they see by day. Its own team's bots hold their fire while its hull lies in their
+line of fire.
 
 ### Bombing an aerodrome
 
@@ -932,6 +946,11 @@ All four are in the rotation, which plays cappy as it was built first, and are p
 | `winter-1917` | War on the Western Front: Winter 1917 | `14:30`, a low sun, the clock at twice its rate | Snow under low cloud at 1,100 m, a pale haze | 4 m/s from the northeast, gusting 2 | yes |
 | `autumn-1917` | Combat Patrol: Autumn 1917 | `10:30` | Rain, heavy cloud at 1,200 m | 6 m/s from the west-southwest, gusting 3 | |
 | `night-1918` | Aerodrome Raid by Night: Autumn 1918 | `21:00`, under a full moon, the night raids | Clear, a few clouds at 1,600 m | 3 m/s from the west, gusting 1 | yes |
+
+A fifth, `zeppelin-1916`, Zeppelin Raid: Autumn 1916, is a raid by night, at `21:30` under a full moon, played as
+`map cappy zeppelin-1916` and in no rotation: three Zeppelins cross from the east at 1,800 m to bomb the Entente's
+fields (see Airships), the Home Defence climbs to find them in the searchlights, and the match is played to 20
+objective points, 10 for each Zeppelin set alight and 3 for each field bombed.
 
 The wind blows from the west, as it mostly did over the Western Front: toward the German lines, which
 carried the Entente's aircraft over them, and held them back on their way home. In the winter of 1917 the

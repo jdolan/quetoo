@@ -218,6 +218,11 @@ void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt) {
   // its back is broken: what gas is left is lost, and the fire has its crew
   s->hull.leaked = 1.f;
 
+  GameClient *arsonist = s->arsonist && s->arsonist->inUse ? s->arsonist->client : NULL;
+  if (arsonist && arsonist != cl && !(gameLevel.teams && G_OnSameTeam(arsonist, cl))) {
+    G_ScoreObjective(arsonist, G_AIRSHIP_POINTS);
+  }
+
   G_Damage(&(GameDamage) {
     .target = ent,
     .attacker = s->arsonist && s->arsonist->inUse ? s->arsonist : NULL,

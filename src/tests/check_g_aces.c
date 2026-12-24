@@ -6068,6 +6068,166 @@ START_TEST(flight_respawns_a_crew_shot_down)
   }
 END_TEST
 
+/**
+ * @brief An airship's flight scores its bombs: the points of each bombing waypoint that one of them falls within, the
+ * once each sortie. An aeroplane's bombs score nothing this way.
+ */
+START_TEST(airship_flight_scores_its_bombs_once)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    gameLevel.teams = true;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->persistent.team = &gameTeamList[TEAM_BLUE];
+    cl->persistent.objectives = 0;
+    gameTeamList[TEAM_BLUE].objectives = 0;
+    static GameAi bot;
+    cl->ai = &bot;
+    flight->crews[0] = cl;
+
+    // a Gotha's bomb on the bombing waypoint
+    G_Flight_Bombed(cl->entity, MakeVec3(500.f, 0.f, 0.f));
+    ck_assert_int_eq(cl->persistent.objectives, 0);
+
+    Str_Copy(flight->aircraft, "zeppelin-l30", sizeof(flight->aircraft));
+
+    // a bomb that falls wide of it scores nothing
+    G_Flight_Bombed(cl->entity, MakeVec3(900.f, 0.f, 0.f));
+    ck_assert_int_eq(cl->persistent.objectives, 0);
+
+    G_Flight_Bombed(cl->entity, MakeVec3(550.f, 0.f, 0.f));
+    ck_assert_int_eq(cl->persistent.objectives, 5);
+    ck_assert_int_eq(gameTeamList[TEAM_BLUE].objectives, 5);
+
+    // and the rest of the stick no more
+    G_Flight_Bombed(cl->entity, MakeVec3(480.f, 0.f, 0.f));
+    ck_assert_int_eq(cl->persistent.objectives, 5);
+  }
+END_TEST
+
+/**
+ * @brief An airship that is brought down is lost: no seat in it is claimed, its crew does not respawn into it, and its
+ * sortie ends once it has had time to fall.
+ */
+START_TEST(airship_shot_down_is_not_replaced)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    gameLevel.teams = true;
+    gameAerodromes[0].team = &gameTeamList[TEAM_RED];
+
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    Str_Copy(flight->aircraft, "zeppelin-l30", sizeof(flight->aircraft));
+    flight->count = 1;
+    flight->respawn = 300;
+
+    // no player may take its seat
+    flight->state = G_FLIGHT_HOLDING;
+    GameClient *human = Test_Client(1, NULL, NULL);
+    human->persistent.team = &gameTeamList[TEAM_RED];
+    human->entity->dead = true;
+    ck_assert(!G_Flight_Claim(human, -1));
+
+    GameClient *crew = Test_Client(0, NULL, NULL);
+    crew->entity->dead = true;
+    gameAircraft[0].respawn = false;
+    flight->crews[0] = crew;
+    flight->home[0] = flight->down[0] = false;
+    flight->state = G_FLIGHT_FLYING;
+
+    gameLevel.time = 5000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert(!gameAircraft[0].respawn);
+
+    gameLevel.time += 150000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(flight->launchTime, 155000 + 300000);
+  }
+END_TEST
+
+/**
+ * @brief The pilot who sets an airship of the enemy's alight scores for it, as its back breaks; one who sets their own
+ * team's alight does not.
+ */
+START_TEST(airship_brought_down_scores_its_arsonist)
+  {
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gameLevel.teams = true;
+
+    for (int32_t own = 0; own < 2; own++) {
+      GameClient *ship = Test_Client(0, NULL, NULL);
+      GameClient *arsonist = Test_Client(1, NULL, NULL);
+      ship->persistent.team = &gameTeamList[TEAM_BLUE];
+      arsonist->persistent.team = &gameTeamList[own ? TEAM_BLUE : TEAM_RED];
+      arsonist->persistent.objectives = 0;
+      ship->entity->health = 100;
+      ship->entity->dead = false;
+
+      GameAircraftState *s = &gameAircraft[0];
+      memset(s, 0, sizeof(*s));
+      s->index = Pm_AircraftIndex("zeppelin-l30");
+      for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+        s->hull.burnt[i] = 1.f;
+      }
+      s->arsonist = arsonist->entity;
+
+      G_RunAirship(ship, s, .025f);
+      ck_assert_int_eq(arsonist->persistent.objectives, own ? 0 : G_AIRSHIP_POINTS);
+    }
+  }
+END_TEST
+
+/**
+ * @brief A bot holds its fire while a friendly airship's hull lies in its line of fire, far beyond its enemy though it
+ * may be.
+ */
+START_TEST(bot_holds_its_fire_for_a_friendly_airship)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(150.f, 0.f, 1000.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    gameLevel.time = 100000;
+    p->flying = p->departed = true;
+    p->aggression = 1.f;
+    for (int32_t i = 0; i < 2; i++) {
+      clients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(p->fire);
+
+    // the airship broadside behind the enemy
+    Test_FlightBot(2, &gameTeamList[TEAM_RED], Pm_AircraftIndex("zeppelin-l30"), MakeVec3(420.f, 0.f, 1000.f));
+    clients[2].angles = clients[2].entity->s.angles = MakeVec3(0.f, 90.f, 0.f);
+    clients[2].ps.pmState.velocity = MakeVec3(0.f, 20.f, 0.f);
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+    ck_assert(!p->fire);
+  }
+END_TEST
+
 START_TEST(flight_holds_on_its_field_before_its_roll)
   {
     gi.EntityValue = Entity_Value;
@@ -6995,6 +7155,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
+  tcase_add_test(tcase, airship_flight_scores_its_bombs_once);
+  tcase_add_test(tcase, airship_shot_down_is_not_replaced);
+  tcase_add_test(tcase, airship_brought_down_scores_its_arsonist);
+  tcase_add_test(tcase, bot_holds_its_fire_for_a_friendly_airship);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);
   tcase_add_test(tcase, flight_draws_its_crews_from_its_team);
   tcase_add_test(tcase, flight_human_claims_a_seat_while_it_holds);
