@@ -237,6 +237,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_client.c \
 	$(top_srcdir)/src/game/aces/g_aces_engine.c \
 	$(top_srcdir)/src/game/aces/g_aces_flight.c \
+	$(top_srcdir)/src/game/aces/g_aces_mission.c \
 	$(top_srcdir)/src/game/aces/g_aces_objective.c \
 	$(top_srcdir)/src/game/aces/g_aces_scenario.c \
 	$(top_srcdir)/src/game/aces/g_aces_searchlight.c \

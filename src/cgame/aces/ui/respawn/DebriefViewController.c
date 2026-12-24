@@ -286,6 +286,9 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
 
   self->match = false;
   self->lastFlight = debrief->last;
+  self->missionLost = false;
+  self->escortOut = false;
+  self->flightHome = debrief->end == FLIGHT_HOME;
 
   const char *result = "Flight finished";
   switch (debrief->end) {
@@ -308,8 +311,9 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
   $(self->result->text, setText, result);
 
   const uint32_t minutes = debrief->time / 60000;
-  $(self->detail->text, setText, minutes ? va("%s, %u min aloft", debrief->aircraft, minutes)
-                                         : va("%s, %u s aloft", debrief->aircraft, debrief->time / 1000));
+  Str_Copy(self->flightDetail, minutes ? va("%s, %u min aloft", debrief->aircraft, minutes)
+                                       : va("%s, %u s aloft", debrief->aircraft, debrief->time / 1000), sizeof(self->flightDetail));
+  $(self->detail->text, setText, self->flightDetail);
 
   setStats(self, debrief->points, debrief->objectives, debrief->kills, debrief->assists, 0);
 
@@ -320,7 +324,51 @@ static void setFlight(DebriefViewController *self, const CGameDebrief *debrief) 
 }
 
 /**
- * @brief Tells who won the match, by how much, and what the pilot did in it, by the scores as they stand.
+ * @return '1' once the mission is accomplished, '0' once it is failed, and else '\0'.
+ */
+static char missionWon(void) {
+
+  char won[MAX_QPATH] = "";
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
+
+  return *won;
+}
+
+/**
+ * @brief Tells a flight that lost its mission as the mission failed, and how the flight ended beneath, once the
+ * game has decided it, which may be after its debrief arrives. A lost flight's mission ends no match, so no
+ * other debrief follows to say so. A flight home while its mission is still open waits on the flight that it
+ * escorted.
+ */
+static void updateFlightMission(DebriefViewController *self) {
+
+  const char won = missionWon();
+  if (won == '0') {
+
+    if (!self->missionLost) {
+      self->missionLost = true;
+
+      $(self->detail->text, setText, va("%s. %s", self->result->text->text, self->flightDetail));
+      $(self->result->text, setText, "Mission failed");
+    }
+
+  } else if (!won && self->flightHome && !self->escortOut) {
+
+    char escort[MAX_QPATH] = "";
+    InfoString_Get(cgi.ConfigString(CS_MISSION), "escort", escort, sizeof(escort));
+
+    if (*escort) {
+      self->escortOut = true;
+      *escort = (char) toupper(*escort);
+
+      $(self->detail->text, setText, va("%s. %s is still in the air", self->flightDetail, escort));
+    }
+  }
+}
+
+/**
+ * @brief Tells who won the match, by how much, or whether its mission was accomplished, and what the pilot did
+ * in it, by the scores as they stand.
  */
 static void updateMatch(DebriefViewController *self) {
 
@@ -330,7 +378,12 @@ static void updateMatch(DebriefViewController *self) {
 
   char result[MAX_STRING_CHARS] = "The battle is over", detail[MAX_STRING_CHARS] = "";
 
-  if (count && numTeams) {
+  // a mission is not won on any team's score
+  const char won = missionWon();
+
+  if (won) {
+    Str_Copy(result, won == '1' ? "Mission accomplished" : "Mission failed", sizeof(result));
+  } else if (count && numTeams) {
     int32_t teamPoints[MAX_TEAMS], teamObjectives[MAX_TEAMS];
     for (size_t i = 0; i < numTeams; i++) {
       teamPoints[i] = teams[i].score;
@@ -405,6 +458,7 @@ static void update(DebriefViewController *self) {
   $((View *) self->scoreboard, updateBindings, (ident) &cgi.client->frame);
 
   if (!self->match) {
+    updateFlightMission(self);
     return;
   }
 

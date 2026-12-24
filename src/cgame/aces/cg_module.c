@@ -751,6 +751,35 @@ static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
 }
 
 /**
+ * @brief Chooses for a mission's player, in the respawn menu, what its mission has them fly: their team, their
+ * field and their aircraft, in the livery that they wear of it.
+ */
+static void Cg_ParseMission(void) {
+
+  const char *mission = cgi.ConfigString(CS_MISSION);
+
+  char team[MAX_QPATH] = "", field[MAX_QPATH] = "", aircraft[MAX_QPATH] = "";
+  InfoString_Get(mission, "team", team, sizeof(team));
+  InfoString_Get(mission, "field", field, sizeof(field));
+  InfoString_Get(mission, "aircraft", aircraft, sizeof(aircraft));
+
+  if (!*team) {
+    return;
+  }
+
+  cgi.SetCvarString("team", team);
+  cgi.SetCvarString("spawn", field);
+
+  char worn[MAX_QPATH];
+  Str_Copy(worn, cgi.GetCvar("aircraft")->string, sizeof(worn));
+  worn[strcspn(worn, "/")] = '\0';
+
+  if (*aircraft && Str_CaseCompare(worn, aircraft)) {
+    cgi.SetCvarString("aircraft", va("%s/default", aircraft));
+  }
+}
+
+/**
  * @brief Loads the aircraft that a client's or a corpse's changed info names, if it is new to the
  * level, and leaves the info itself to the built-in handling.
  */
@@ -871,6 +900,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   previous.MediaDidLoad();
 
   Cg_ParseWind();
+  Cg_ParseMission();
 
   Cg_LoadRoster();
 
@@ -958,10 +988,23 @@ static float Cg_ModelDistance_Aces(const RenderModel *model) {
 }
 
 /**
- * @brief A match is won on objective points, where the level plays for them, or else on points, as the
- * game announces it and its debrief tells it.
+ * @brief A mission is won by its player's team if the player accomplished it, and else by the other. A match
+ * is won on objective points, where the level plays for them, or else on points, as the game announces it and
+ * its debrief tells it.
  */
 static int32_t Cg_WinningTeam_Aces(const GameScore *teams, size_t count) {
+
+  char id[MAX_QPATH] = "", won[MAX_QPATH] = "";
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "id", id, sizeof(id));
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
+
+  if (*id && *won) {
+    for (size_t i = 0; i < count; i++) {
+      if (((teams[i].flags & ~SCORE_AGGREGATE) == atoi(id)) == (*won == '1')) {
+        return (int32_t) i;
+      }
+    }
+  }
 
   int32_t points[MAX_TEAMS], objectives[MAX_TEAMS];
 

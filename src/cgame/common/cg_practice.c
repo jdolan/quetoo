@@ -113,9 +113,9 @@ static void Cg_Practice_FreeEntities(List *entities) {
 }
 
 /**
- * @brief Loads the ladder. The `title` entity, an entry without a map or AI players, an entry
- * with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its tier's
- * `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
+ * @brief Loads the ladder. The `title` entity, an entry without a map, or without AI players or a
+ * scenario, an entry with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its
+ * tier's `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
  * skipped.
  */
 static void Cg_Practice_LoadLadder(void) {
@@ -164,8 +164,8 @@ static void Cg_Practice_LoadLadder(void) {
       entry->numTeams = ladder->numTeams;
     }
 
-    if (entry->tier < 1 || !*entry->name || !*entry->ai) {
-      Cg_Warn("Skipping %s entry with no tier, map or AI players\n", module.ladderPath);
+    if (entry->tier < 1 || !*entry->name || (!*entry->ai && !*entry->scenario)) {
+      Cg_Warn("Skipping %s entry with no tier, map, or AI players or scenario\n", module.ladderPath);
       continue;
     }
 
@@ -206,7 +206,7 @@ static void Cg_Practice_LoadLadder(void) {
 
     tierEntries[tier]++;
 
-    module.maxClients = Maxi(module.maxClients, numAi + 1);
+    module.maxClients = Maxi(module.maxClients, Maxi(numAi + 1, ladder ? ladder->maxClients : 0));
     module.ladderLength++;
   }
 
@@ -347,6 +347,7 @@ static void Cg_Practice_LoadLadders_enumerate(const char *path, void *data) {
       if (*title) {
         Str_Copy(ladder.title, title, sizeof(ladder.title));
         ladder.numTeams = Cg_Practice_Integer(node->element, "num_teams");
+        ladder.maxClients = Cg_Practice_Integer(node->element, "max_clients");
 
         const char *games = cgi.EntityValue(node->element, "games")->string;
         if (*games) {
@@ -635,7 +636,9 @@ bool Cg_Practice_IsCleared(const CGamePracticeEntry *entry, const char *gameplay
  */
 const CGamePracticeEntry *Cg_Practice_Current(void) {
 
-  if (!cgameState.nextMap.practice) {
+  // a server of our own that is private is a practice match's, as it is flown too, before the server says so
+  // at its end
+  if (!cgi.GetCvarInteger("sv_practice")) {
     return NULL;
   }
 

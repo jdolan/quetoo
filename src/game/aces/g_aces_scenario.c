@@ -472,14 +472,14 @@ static bool Flight_Held(const GameInfoFlight *flight, int32_t place) {
 
 /**
  * @brief Whether a seat of a flight in the air is a plane that a human may take over: one that a bot pilots, whole
- * and in the air, and has not landed.
+ * and in the air, and has not landed. A mission's player flies their own.
  */
 static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
 
   const GameClient *bot = flight->crews[place];
 
-  return flight->state == G_FLIGHT_FLYING && !Flight_IsAirship(flight) && bot && bot->ai && bot->inUse && !flight->home[place] && !flight->down[place] &&
-         bot->entity && !bot->entity->dead;
+  return !G_MissionTeam() && flight->state == G_FLIGHT_FLYING && !Flight_IsAirship(flight) && bot && bot->ai && bot->inUse &&
+         !flight->home[place] && !flight->down[place] && bot->entity && !bot->entity->dead;
 }
 
 /**
@@ -757,7 +757,8 @@ static void Flight_Run(GameInfoFlight *flight) {
  */
 bool G_Flight_Claim(GameClient *cl, int32_t client) {
 
-  if (!gameLevel.teams || !cl->persistent.team || (cl->entity && !cl->entity->dead && !cl->persistent.spectator)) {
+  if (G_MissionTeam() || !gameLevel.teams || !cl->persistent.team ||
+      (cl->entity && !cl->entity->dead && !cl->persistent.spectator)) {
     return false;
   }
 

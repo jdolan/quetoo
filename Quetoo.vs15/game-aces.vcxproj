@@ -42,6 +42,7 @@
     <ClCompile Include="..\src\game\aces\g_aces_wreck.c" />
     <ClCompile Include="..\src\game\aces\g_aces_weapon.c" />
     <ClCompile Include="..\src\game\aces\g_aces_level.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_mission.c" />
     <ClCompile Include="..\src\game\aces\g_aces_objective.c" />
     <ClCompile Include="..\src\game\aces\g_aces_scenario.c" />
     <ClCompile Include="..\src\game\aces\g_aces_engine.c" />

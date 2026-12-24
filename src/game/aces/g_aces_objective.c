@@ -117,6 +117,11 @@ static bool G_TeamAhead(const GameTeam *a, const GameTeam *b, bool objectives) {
  */
 void G_AnnounceTimeLimit(void) {
 
+  if (G_MissionTeam()) {
+    G_MissionTimeLimit();
+    return;
+  }
+
   const bool objectives = G_PlaysObjectives();
 
   if (gameLevel.teams) {
@@ -189,6 +194,11 @@ void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size) {
  * @see g_aces.h
  */
 bool G_CheckWinner_Aces(void) {
+
+  // a mission is decided by what its player does, not by any score
+  if (G_MissionTeam()) {
+    return G_CheckMission();
+  }
 
   if (gameLevel.objectiveLimit) {
     if (gameLevel.teams) {
@@ -494,6 +504,8 @@ void G_Objective_Event(const char *name, const GameTeam *team, GameClient *pilot
 
   objective->progress[team->id]++;
 
+  G_MissionObjectiveEvent(name, pilot);
+
   if (pilot) {
     G_ScoreObjective(pilot, objective->points);
   } else {
@@ -524,8 +536,8 @@ void G_ResetObjectives(void) {
 void G_InitObjectives(void) {
 
   // a level with objectives ends on none of them, unless its scenario, its map list entry or the
-  // server sets an objective limit: tell the operator
-  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit) {
+  // server sets an objective limit: tell the operator. A mission is not won on points.
+  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit && !G_MissionTeam()) {
     G_Warn("This level has objectives, and no objective limit: set g_objectiveLimit, or the scenario's objective_limit\n");
   }
 

@@ -513,6 +513,12 @@ bool G_CheckCvars_Aces(void) {
  time_limit : The time limit in minutes; unset, 20.
  objective_limit : The objective points that end a match, when a team, or a pilot without teams, has scored them, as g_objectiveLimit; unset, none. A scenario that plays objectives sets it.
  single_life : Set to 1 for a practice match in which the player flies once, as a Sortie does: shot down, or landed, they see how they did, and may play it again; unset, 0. It has no effect on a server.
+ mission_team : The team whose player flies the level's mission, by name, in a practice match of a single life; unset, the level is no mission.
+ mission_downs : The enemy aircraft that the mission's player must shoot down.
+ mission_objective : The name of a func_objective that must be met: by the player's team, where a func_cap, an aerodrome or a flight counts toward it, else by the player alone.
+ mission_home : Set to 1 if the mission's player must then land at a field of their team's; unset, 0.
+ mission_escort : The name of a flight of the mission's team that must get home.
+ mission_escort_home : How many of the escorted flight's aircraft must get home; unset, all of them.
  brief : The brief the respawn menu shows the pilot: what the level is for and how to win it, in a few lines. A scenario sets it to tell its objectives. Break the lines with a newline between the quotes; unset, none.
  allow_icons : Whether pilots may have markers of the places on their screens, as g_allowIcons; unset, 1.
  allow_auto_mixture : Whether pilots may hold a mixture lever at its ideal, as g_allowAutoMixture; unset, 1.
@@ -630,11 +636,14 @@ void G_ConfigureLevel_Aces(void) {
 
   G_InitAerodromes();
 
-  // after every member has spawned, so each one's objective is known
-  G_InitObjectives();
-
   // the flights take off from the aerodromes, and fly their waypoints
   G_InitFlights();
+
+  // a mission names a field, a flight and an objective
+  G_InitMission();
+
+  // after every member has spawned, so each one's objective is known
+  G_InitObjectives();
 
   G_InitArtillery();
 }

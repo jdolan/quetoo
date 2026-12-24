@@ -490,8 +490,25 @@ what it scored, and the scoreboard. A death has none on a server; in a practice 
 the pilot sees it once they have watched their wreck, with who shot them down.
 
 A sortie is one flight. Its worldspawn sets `single_life`, by which the player of a practice match flies once: shot
-down, or home and out of their aircraft, they see its debrief, which offers to fly it again, or to leave. In the
-campaign, a pilot flies on in the same battle, until it is won or lost.
+down, or home and out of their aircraft, they see its debrief, which offers to fly it again, or to leave. A mission
+of the campaign is such a flight, with a goal of its own.
+
+A mission's worldspawn names `mission_team`, the player's team. The first field of that team in the scenario is the
+player's, and the first aircraft that it keeps, which the respawn menu has chosen for them; its flights' planes are
+not theirs to claim. The mission is won by
+what is done, and not by any score, each of these that it names:
+
+- `mission_downs`: so many aircraft that the player shoots down.
+- `mission_objective`: the `func_objective` of that name met, its `count` of them. A patrol held and a field closed
+  are won together, and a flight's crew lost is credited to nobody, so that where a `func_cap`, a field or a flight
+  counts toward the objective, the player's team's progress counts. Otherwise only the player's own does, as for
+  balloons and guns, lest a wingman win the mission.
+- `mission_home`: a landing at a field of their team's, once the rest of their part is done.
+- `mission_escort`: the flight of that name getting home, `mission_escort_home` of its aircraft, or all of them.
+  An aircraft that is shot down is lost, though its crew flies again.
+
+It is lost where the player is shot down or taken prisoner; where their one flight ends with their part undone;
+once too few of the escorted flight's aircraft are left; or at its time limit. The server sends it as `CS_MISSION`.
 
 A match that is over has a debrief too, the same page: which team won, on objectives or on points, what the
 pilot did in it, and the scoreboard; and along its foot what may be played next, which they click to vote for.
