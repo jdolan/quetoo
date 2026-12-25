@@ -144,7 +144,8 @@ static void R_LoadMaterialSurfaces(RenderMaterialSurface *surfaces, size_t count
  * @brief Rescales a decoded material surface to the requested size.
  * @details A material surface's alpha is data, a normalmap's height or a specularmap's gloss, not
  * coverage, so it is copied, not blended: SDL blends a surface with alpha by default, which would
- * scale its color by its alpha.
+ * scale its color by its alpha. The scaling is bilinear: a map at half the diffusemap's size, as a
+ * terrain's ground may have, would otherwise be lit and shine in blocks of its own texels.
  */
 static SDL_Surface *R_ResizeMaterialSurface(SDL_Surface *surface, int32_t w, int32_t h, const char *path) {
 
@@ -154,7 +155,7 @@ static SDL_Surface *R_ResizeMaterialSurface(SDL_Surface *surface, int32_t w, int
 
       SDL_Surface *scaled = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
       SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_NONE);
-      SDL_BlitSurfaceScaled(surface, NULL, scaled, NULL, SDL_SCALEMODE_NEAREST);
+      SDL_BlitSurfaceScaled(surface, NULL, scaled, NULL, SDL_SCALEMODE_LINEAR);
 
       SDL_DestroySurface(surface);
       surface = scaled;
