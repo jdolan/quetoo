@@ -39,9 +39,11 @@
 #define PREVIEW_AMBIENT .08f
 
 /**
- * @brief The strength of the preview's own sun, high in a clear sky.
+ * @brief The preview's daylight: the ambient light and the strength of the sun that the maps have, so that an
+ * aircraft looks as it does in the world.
  */
-#define PREVIEW_SUN 1.5f
+#define PREVIEW_DAYLIGHT_AMBIENT .05f
+#define PREVIEW_DAYLIGHT_SUN 1.f
 
 /**
  * @brief The hour that the preview's daylight begins at: a morning's, when the sun lights an aircraft's side.
@@ -174,7 +176,7 @@ static void render(View *self, Renderer *renderer) {
 
     scene->flags = VIEW_FLAG_OPEN_SKY;
     scene->postFramebuffer = this->postFramebuffer;
-    scene->ambient = Vec3_Scale(daylight.ambient, PREVIEW_AMBIENT * this->skylight);
+    scene->ambient = Vec3_Scale(daylight.ambient, PREVIEW_DAYLIGHT_AMBIENT * this->skylight);
 
     const float yaw = Radians(this->sunYaw), c = cosf(yaw), s = sinf(yaw);
     const Vec3 toSun = MakeVec3(daylight.direction.x * c - daylight.direction.y * s,
@@ -189,7 +191,7 @@ static void render(View *self, Renderer *renderer) {
       .flags = R_LIGHT_DIRECTIONAL,
       .direction = Vec3_Negate(toSun),
       .color = Vec3_Multiply(MakeVec3(1.f, .95f, .85f), daylight.color),
-      .intensity = daylight.intensity * PREVIEW_SUN * this->sunlight,
+      .intensity = daylight.intensity * PREVIEW_DAYLIGHT_SUN * this->sunlight,
     });
   } else {
     scene->flags = VIEW_FLAG_NONE;
