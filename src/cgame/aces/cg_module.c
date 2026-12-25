@@ -124,6 +124,9 @@ static struct {
   // the sun on the fields and the clouds runs past what the display shows, where Quetoo's lights
   // indoors rarely do: ACES rolls it off where none would clip it
   { .name = "r_tonemap", .value = "1" },
+  // and half a stop where Quetoo's dim rooms want a whole one: in full sun, a stop puts whatever is paler than
+  // a middle gray past white, and none leaves an aircraft's shaded side almost black
+  { .name = "r_exposure", .value = "0.5" },
   // and the blue of a bright sky alone runs past it, so that much bloom, as Quetoo's lamps have, would
   // paint the sky violet
   { .name = "r_bloom", .value = "1" },
