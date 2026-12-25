@@ -56,16 +56,20 @@ static SDL_Surface *Img_LoadSurface_(const char *name, const char *type) {
 }
 
 /**
+ * @brief The formats that `Img_LoadSurface` tries, in order.
+ */
+static const char *imageExtensions[] = { "svg", "png", "jpg", "tga" };
+
+/**
  * @brief Loads the specified image from the game filesystem, trying all supported formats.
  */
 SDL_Surface *Img_LoadSurface(const char *name) {
-  const char *extensions[] = { "svg", "png", "jpg", "tga" };
 
   char basename[MAX_QPATH];
   StripExtension(name, basename, sizeof(basename));
 
-  for (size_t i = 0; i < lengthof(extensions); i++) {
-    SDL_Surface *surf = Img_LoadSurface_(basename, extensions[i]);
+  for (size_t i = 0; i < lengthof(imageExtensions); i++) {
+    SDL_Surface *surf = Img_LoadSurface_(basename, imageExtensions[i]);
     if (surf) {
       return surf;
     }
@@ -73,6 +77,27 @@ SDL_Surface *Img_LoadSurface(const char *name) {
 
   Com_Warn("Failed to load %s\n", basename);
   return NULL;
+}
+
+/**
+ * @brief Stats the file that `Img_LoadSurface` would load for the specified name, without loading it.
+ * @return True if there is one.
+ */
+bool Img_StatSurface(const char *name, int64_t *size, int64_t *modified) {
+
+  char basename[MAX_QPATH];
+  StripExtension(name, basename, sizeof(basename));
+
+  for (size_t i = 0; i < lengthof(imageExtensions); i++) {
+    FsStat stat;
+    if (Fs_Stat(va("%s.%s", basename, imageExtensions[i]), &stat)) {
+      *size = stat.size;
+      *modified = stat.modified;
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
