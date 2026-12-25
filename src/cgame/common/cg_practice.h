@@ -47,7 +47,7 @@
 /**
  * @brief The most entries of a tier.
  */
-#define PRACTICE_MAX_TIER_ENTRIES 8
+#define PRACTICE_MAX_TIER_ENTRIES 16
 
 /**
  * @brief The most AI players of an entry.
