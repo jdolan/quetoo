@@ -280,7 +280,7 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
  * @brief The version of the compressed textures that `R_LoadMaterialTexture` saves. Raise it when the
  * fix-ups it makes to the layers, or the encoder, change, and every saved file is made again.
  */
-#define MATERIAL_TEXTURE_VERSION 1
+#define MATERIAL_TEXTURE_VERSION 2
 
 /**
  * @brief A saved texture is a DDS file, whose header has 44 unused bytes at offset 32: the key of
