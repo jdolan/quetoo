@@ -1419,6 +1419,11 @@ void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, C
   Vec3 enemies[MAX_CLIENTS];
   const int32_t numEnemies = (ent && !wreck && a->numMounts) ? Cg_CrewEnemies(ent, aircraft, enemies) : 0;
 
+  // the viewer may open from the menu, where no level has loaded the model that gunners wear
+  if (!ent && a->numSeats > 1 && !IS_MESH_MODEL(crewInfo.legs)) {
+    Cg_LoadCrew();
+  }
+
   for (int32_t i = 0; i < a->numSeats; i++) {
     CGameCrewman *c = &crew[i];
     const uint32_t phase = (uint32_t) (number * 977 + i * 613);
@@ -1609,6 +1614,7 @@ void Cg_ClearAircraft(void) {
   // and the respawn menu's pilot, whose media were the last level's
   memset(&previewInfo, 0, sizeof(previewInfo));
   *previewString = '\0';
+  memset(&crewInfo, 0, sizeof(crewInfo));
 
   // and the crews and their guns, by the last level's entity numbers and its clock, which starts again at 0
   memset(crewmen, 0, sizeof(crewmen));
