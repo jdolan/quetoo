@@ -38,8 +38,10 @@ import sys
 
 import numpy as np
 
+import mapfile
 from toolcommon import load_gray, load_rgb, smoothstep
 
+from . import country
 from .front import FRONT, Front
 
 PRESETS = {
@@ -125,6 +127,87 @@ PRESETS["alpine"] = {
     "conifers": (700.0, 1100.0),  # between these heights up
     "leaf": None,  # between which the beech woods turn bare, and their colour there
     "bare_woods": (108, 94, 78),
+  },
+}
+
+# the Somme's chalk in the war, Cappy's: what photographs of the time and of the country today show of it. Its fields
+# are narrow strips with pale tracks among them, chalk shows on their rises and damp in their hollows, its villages
+# stand in a ring of paddocks and orchards, and its front is white with what the shells threw out. The greens are
+# the farmland preset's, which are richer than a photograph's: `terrainfu ground` keys beyond farmland's are
+# `country`'s, and `tracks`, `squares` and `row_breaks` here
+PRESETS["picardy"] = {
+  **PRESETS["farmland"],
+  "strips": 0.7,
+  "strip_width": (18.0, 52.0),
+  "main_crop": 0.62,
+  "crops": (
+    ((184, 158, 106), 0.15, 1.0, 0.5),  # ripe wheat
+    ((63, 102, 29), 0.09, 0.7, 0.5),  # green wheat
+    ((164, 146, 98), 0.12, 0.8, 0.6),  # oats and barley, turning
+    ((47, 84, 21), 0.08, 0.4, 0.8),  # beet and potatoes
+    ((64, 110, 31), 0.10, 0.3, 0.1),  # meadow
+    ((120, 122, 76), 0.11, 0.2, 0.2),  # fallow
+    ((122, 102, 84), 0.10, 0.0, 1.0),  # ploughed loam
+    ((182, 170, 146), 0.05, 0.0, 0.9),  # ploughed over chalk
+    ((52, 94, 24), 0.06, 0.4, 0.3),  # clover and lucerne
+    ((178, 160, 122), 0.12, 0.1, 0.7),  # stubble
+  ),
+  "chalk": (196, 188, 166),
+  "tramlines": 0.0,  # no sprayer
+  "rows": 0.075,
+  "row_spacing": (6.0, 8.0),  # work lines, which only the finest texture holds, and only near
+  "row_breaks": True,
+  # the pale cart tracks along some of the parcels' edges: their colour, half-width, and the share of edges with one
+  "tracks": ((198, 188, 162), 1.7, 0.3),
+  # a village's square is trodden earth worn into grass, not one pale disc: the grass, and how much of it shows
+  "squares": ((104, 112, 62), 0.75),
+  "detail": {**PRESETS["farmland"]["detail"], "headland": (13.0, 0.09), "balk": ((122, 122, 84), 0.45)},
+  "lie": {
+    "chalk": (200, 192, 170),
+    "crop_chalk": (146, 138, 92),  # as it shows through a thin crop
+    "strength": (0.7, 0.55),  # on bare ground and straw, and on a crop
+    "span": 90.0,  # units, across which a rise or a hollow is judged
+    "rise": (0.15, 2.2),  # metres above its surroundings from where the chalk begins to show to where it is plain
+    "hollow": (0.4, 2.8),  # and below them, from where the damp begins to where it is full
+    "damp": (0.80, 0.87, 0.82),  # what damp leaves of each channel
+    "blotches": 0.075,
+  },
+  "girdle": {
+    "village": (0.015, 0.07),  # the share of built ground about a place that makes it a little, and all, of a village
+    "reach": (9.0, 30.0, 190.0),  # units from the walls: yards, gardens, and a village's paddocks
+    "close": 58.0,
+    "orchards": 0.45,  # the share of paddocks planted
+    "trees": 10.0,
+    "hedged": 0.6,
+    "paths": 0.3,
+    "gardens": ((74, 104, 44), (88, 110, 52), (62, 92, 36), (112, 104, 74), (96, 108, 62), (118, 112, 82)),
+    "pasture": (126, 126, 78),
+    "orchard": (76, 104, 40),
+    "crown": (46, 70, 28),
+    "hedge": (34, 54, 20),
+    "path": (184, 170, 140),
+    "yard": (164, 148, 118),
+  },
+  "scatter": {
+    "cell": 12.0,  # units: a hole at most in each square of them
+    "share": 0.16,  # the chance of one at the front's edge
+    "reach": 420.0,  # units behind it in which the chance falls to a third
+    "radius": (2.4, 5.0),
+    "pale": (224, 216, 194),
+    "dark": (104, 90, 68),
+  },
+  "front": {
+    **FRONT,
+    "earth": ((150, 132, 104), (116, 98, 74), (140, 132, 116), (98, 82, 60)),
+    "mud": (84, 70, 52),
+    "chalk": (214, 206, 186),
+    "lime": (1.5, 1.35),
+    "parapet": (8.0, 0.9),
+    "water": (100, 102, 88),
+    "pools": 0.08,
+    "depth": (0.14, 0.23),
+    "ragged": 0.45,
+    "shine": {"earth": 0.06, "mud": 0.16, "water": 0.5},
   },
 }
 
@@ -476,7 +559,8 @@ class Fields(Parcels):
     """The colour of the fields at each point, their crops' height, and how plainly their rows show, as
     RGBHR, the parcels' edges smoothed over a texel; then, of the nearest parcel, the distance to its
     edge, the point's distance across its rows, the rows' spacing and the parcel's tint, from -1 to 1;
-    and the distance to the edge of its strip, in units, or 1e4 if it is not farmed in strips."""
+    the distance to the edge of its strip, in units, or 1e4 if it is not farmed in strips; and, on one side of each
+    edge alone, a number from 0 to 1 that the edge's points share, or 2, by which a track runs beside some edges."""
     (cx1, cy1, _, _), (cx2, cy2, _, _), edge = self.nearest(x, y)
     cover = np.clip(0.5 + edge / texel, 0.5, 1.0)[..., None]
     blend = self.parcel(cx1, cy1, x, y, texel) * cover + self.parcel(cx2, cy2, x, y, texel) * (1 - cover)
@@ -485,7 +569,10 @@ class Fields(Parcels):
     width = self.width[cy1, cx1]
     frac = np.mod(across / width + self.phase[cy1, cx1], 1.0)
     gap = np.where(self.striped[cy1, cx1], np.minimum(frac, 1.0 - frac) * width, 1e4)
-    extra = np.stack((edge, across, self.spacings[cy1, cx1], self.tint[cy1, cx1], gap), axis=-1)
+    one, two = cy1.astype(np.int64) * self.span[0] + cx1, cy2.astype(np.int64) * self.span[0] + cx2
+    shared = (((np.minimum(one, two) * 73856093) ^ (np.maximum(one, two) * 19349663)) & 0x7fffffff) % 1000 / 1000.0
+    extra = np.stack((edge, across, self.spacings[cy1, cx1], self.tint[cy1, cx1], gap,
+                      np.where(one < two, shared, 2.0)), axis=-1)
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
@@ -508,8 +595,38 @@ def gardens(xs, ys, preset: dict, seed: int):
   return palette[mixed % len(palette)] * shade[..., None]
 
 
+def keep_off(paths):
+  """What no shell hole falls on and no paddock lies on: the airfields, as (x0, y0, x1, y1), and the gun pits, of
+  the scenario files that hold them, each a little larger than itself."""
+  boxes = []
+  for path in paths:
+    for entity in mapfile.read_map(path):
+      name = entity.classname
+      gun = name.startswith(("func_artillery", "func_flak", "func_machine_gun"))
+      if not gun and not name.startswith("func_aerodrome"):
+        continue
+      origin = [float(v) for v in entity.keys.get("origin", "0 0 0").split()]
+      if gun:
+        boxes.append((origin[0] - 22.0, origin[1] - 22.0, origin[0] + 22.0, origin[1] + 22.0))
+      elif "mins" in entity.keys and "maxs" in entity.keys:
+        mins, maxs = ([float(v) for v in entity.keys[k].split()] for k in ("mins", "maxs"))
+        boxes.append((origin[0] + mins[0] - 30.0, origin[1] + mins[1] - 30.0,
+                      origin[0] + maxs[0] + 30.0, origin[1] + maxs[1] + 30.0))
+  return boxes
+
+
+def kept_mask(boxes, size, pixels: int):
+  """A mask of the boxes at `pixels` square, from the terrain's north-west corner."""
+  out = np.zeros((pixels, pixels), dtype=bool)
+  for x0, y0, x1, y1 in boxes:
+    c0, c1 = (int((v + size[0] / 2) / size[0] * pixels) for v in (x0, x1))
+    r0, r1 = (int((size[1] / 2 - v) / size[1] * pixels) for v in (y1, y0))
+    out[max(r0, 0):max(r1 + 1, 0), max(c0, 0):max(c1 + 1, 0)] = True
+  return out
+
+
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None, snowline=None):
+           garden_city=None, snowline=None, buildings=None, boxes=()):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -524,7 +641,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   bushes and trees along the hedges, crowns in the woods, verges along the roads, ruts in them and reeds along the
   rivers. At 8192 over cappy's 16 km, a texel is 2 units across.
 
-  `snowline` is the height in metres above which snow lies in spring; the season's preset raises it, or has none."""
+  `snowline` is the height in metres above which snow lies in spring; the season's preset raises it, or has none.
+  `buildings`, as `chart.read_buildings` reads them from the .map, and `boxes`, as `keep_off` reads the airfields and
+  gun pits, are for a preset that paints what lies about a village and behind the front (see `country`)."""
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -548,6 +667,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   furrows = np.empty((pixels, pixels), dtype=np.float32)
   tramlines = np.empty((pixels, pixels), dtype=np.float32)
   headlands = np.empty((pixels, pixels), dtype=np.float32)
+  tracks = preset.get("tracks")
+  track = np.empty((pixels, pixels), dtype=np.float32) if tracks else None
   balk_colour, balk = detail["balk"]
   balk_colour = np.array(balk_colour, dtype=np.float32) / 255.0
   headland, paler = detail["headland"]
@@ -578,6 +699,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     tramlines[band] = (f[..., 4] * smoothstep(0.9, 1.0, np.cos(2 * np.pi * turns / 8)) * np.minimum(1.0, f[..., 3] * 2)
                        * (1 - head))
     headlands[band] = head
+    if preset.get("row_breaks"):
+      # rows closer than a texel can hold fade, rather than alias
+      furrows[band] *= shows(f[..., 7], texel).astype(np.float32)
+    if tracks:
+      # a cart track a little way in from one side of the edge, where a hedge does not stand over it
+      _, half, share = tracks
+      track[band] = cover(f[..., 5] - 6.5, half, texel) * (f[..., 10] < share)
     # a balk of grass between strips, which a coarse texel shows faintly, or not at all
     lie = cover(f[..., 9], balk, texel) * 0.8
     colour[band] += (balk_colour - colour[band]) * lie[..., None]
@@ -612,6 +740,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   colour[..., 1] *= light
   colour[..., 2] *= light - warm
   del mottle, grain, light, warm, headlands
+  if preset.get("row_breaks"):
+    furrows *= smoothstep(-0.45, 0.35, noise(own(6), pixels, big, 45.0))
   crops += preset["row_relief"] * furrows
   snow = preset.get("snow", 0.0)
   rows = furrows if snow else None
@@ -620,6 +750,14 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   def paint(where, rgb):
     nonlocal colour
     colour += (np.asarray(rgb, dtype=np.float32) / 255.0 - colour) * where[..., None]
+
+  # the chalk on the rises, the damp in the hollows, and a crop's blotches
+  if "lie" in preset:
+    country.lie(colour, heights, size, z_range, preset, seed)
+  if tracks:
+    paint(track * 0.85, tracks[0])
+    crops *= 1.0 - 0.6 * track
+    del track
 
   # a hedge along the edges of the parcels, with gaps; where the texels can hold them, its bushes swell and narrow it
   hedge_colour, half, tall = preset["hedge"]
@@ -711,6 +849,22 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     def lay_snow():
       mix(white * drift_line[..., None], line * 0.97)
   del slope
+
+  if "girdle" in preset and buildings:
+    airfields = [b for b in boxes if b[2] - b[0] > 100.0]
+    beds = {"wet_meadow": preset["girdle"]["gardens"][0], "crops": [(c,) for c in preset["girdle"]["gardens"][1:]]}
+    country.girdle(colour, crops, buildings, size, preset, seed, lambda x, y: gardens(x, y, beds, seed),
+                   kept_mask(airfields, size, 2048) if airfields else None)
+  if "scatter" in preset and front is not None:
+    keep = kept_mask(boxes, size, 2048)
+    if terrain is not None:
+      from scipy.ndimage import maximum_filter
+      at = ((np.arange(2048) + 0.5) / 2048 * terrain.shape[0]).astype(np.int64)
+      keep |= maximum_filter((terrain[..., 0] > 0.2) | (terrain[..., 2] > 0.2), size=max(3, terrain.shape[0] // 512) | 1)[at][:, at]
+    if buildings:
+      from scipy.ndimage import maximum_filter
+      keep |= maximum_filter(country.footprints(buildings, size, 2048), size=max(3, int(round(30.0 * 2048 / size[0])) | 1))
+    country.holes(colour, crops, front, keep, size, preset, seed)
 
   if terrain is None and front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)
@@ -844,6 +998,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0)),
                       1.15 - preset["ruts"], 1.15)
     colour += (road * worn[..., None] - colour) * track[..., None]
+    if "squares" in preset:
+      grass, share = preset["squares"]
+      square = smoothstep(9.0, 13.0, maximum_filter(np.maximum(-road_edge, 0.0), size=max(3, int(round(12.0 / texel)) | 1)))
+      patch = smoothstep(-0.35, 0.45, noise(own(7), pixels, big, 13.0) + 0.5 * noise(own(8), pixels, big, 5.0))
+      paint((square * track * patch * share).astype(np.float32), grass)
+      del square, patch
     del worn, road_edge
     wet = np.clip(0.5 - river_edge / texel, 0.0, 1.0)
     paint(wet, preset["water"])
@@ -957,6 +1117,10 @@ def add_arguments(p):
                  help="the ground's season (default summer, the preset as it is): autumn, with stubble, fresh ploughland "
                       "and turned woods; winter, under snow; or spring, in fresh greens. The fields lie where they do in summer")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
+  p.add_argument("--map", help="the generated .map, whose buildings the preset paints yards, gardens and paddocks about")
+  p.add_argument("--buildings", help="the buildings' manifest, buildings.json, which --map needs")
+  p.add_argument("--keep-off", nargs="+", default=[], metavar="ENT",
+                 help="scenario files whose airfields and guns no shell hole or paddock is painted on")
   p.add_argument("--front", metavar="MASK",
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
@@ -998,8 +1162,15 @@ def run(args) -> int:
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
     gardens_ = getattr(args, "gardens", None)
     garden_city = city if gardens_ is True else load_gray(gardens_, GroundError) if gardens_ else None
+    built = None
+    if getattr(args, "map", None):
+      if not args.buildings:
+        raise GroundError("--map needs --buildings, the manifest that gives the buildings' footprints")
+      from .chart import read_buildings
+      built = read_buildings(args.map, args.buildings)
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
-                               garden_city, getattr(args, "snowline", None))
+                               garden_city, getattr(args, "snowline", None), built,
+                               keep_off(getattr(args, "keep_off", [])))
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

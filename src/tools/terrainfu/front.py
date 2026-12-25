@@ -356,7 +356,9 @@ class Front:
     cavity = height - gaussian_filter(height, 2.5 / texel * 2.0)
     tone *= (1.0 + 0.4 * np.tanh(cavity / 1.4))[..., None]
     chalk = np.array(p["chalk"], dtype=np.float32) / 255.0
-    lime = np.clip(pale * 0.7 + spoil * 0.9, 0.0, 0.9) * (0.7 + 0.3 * noise(rng, pixels, big, 12.0))
+    # how plainly the thrown-out earth and the parapets show the ground's own colour beneath: more on chalk
+    rim, heaped = p.get("lime", (0.7, 0.9))
+    lime = np.clip(pale * rim + spoil * heaped, 0.0, 0.9) * (0.7 + 0.3 * noise(rng, pixels, big, 12.0))
     tone += (chalk - tone) * lime[..., None]
     mud = np.array(p["mud"], dtype=np.float32) / 255.0
     tone += (mud * 0.9 - tone) * trench[..., None]
@@ -393,7 +395,13 @@ class Front:
       height += self.stumps * 1.2
       self.height = height
 
-    self.alpha = np.maximum.reduce([self.alpha, trench, wire])
+    # a ragged edge, where the preset has one: the fields show between the shell holes for some way in, not up to a line
+    if p.get("ragged"):
+      edge = np.random.default_rng([seed, 7, 1])
+      patchy = noise(edge, pixels, big, 110.0) + 0.7 * noise(edge, pixels, big, 34.0)
+      self.alpha *= smoothstep(0.0, 1.0, mask * 1.6 + p["ragged"] * patchy).astype(np.float32)
+      self.alpha = np.where(mask >= p["level"], np.maximum(self.alpha, smoothstep(p["level"], 0.9, mask)), self.alpha)
+    self.alpha = np.maximum.reduce([self.alpha, trench, wire]).astype(np.float32)
     self.colour = np.clip(tone, 0.0, 1.0).astype(np.float32)
     shine = p["shine"]
     specular = np.full(mask.shape, shine["earth"], dtype=np.float32)

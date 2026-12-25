@@ -611,6 +611,23 @@ terrainfu ground heights.png ground.jpg --size 20000 20000 --z-range 0 2000 --te
   --preset alpine --snowline 1350 --season spring
 ```
 
+The `picardy` preset paints the Somme's chalk as photographs of the war and of the country today show it, and is
+Cappy's: narrow strips with pale cart tracks beside some of their edges, chalk showing on rises and drawn out down the
+slopes, damp darker ground in the hollows and blotches in a crop, a village square worn into grass, and a front whose
+spoil and shell holes are chalk-white, with a ragged edge and single holes in the fields behind it. It has no sprayer's
+tramlines. Its greens are `farmland`'s. With `--map`, the generated `.map`, and `--buildings`, their manifest, it paints
+yards and kitchen gardens about the buildings and, about a village, paddocks and orchards with hedges and paths.
+`--keep-off` names scenario files whose airfields and guns no hole or paddock is painted on; holes keep off roads,
+rivers and buildings too:
+
+```sh
+terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png \
+  --front front.png --preset picardy --pixels 8192 --relief-pixels 4096 --normalmap ground_norm.jpg \
+  --map cappy.map --buildings buildings.json --keep-off _aerodromes.ent _guns.ent
+```
+
+What it paints besides the fields is `country.py`'s, and a preset without its keys is painted as it was.
+
 The same seed paints the same land at any `--pixels`, the finer the sharper: fields, hedges, woods and craters lie
 in the same places at 4096 as at 8192. A finer texture also shows what a coarser one cannot hold without aliasing,
 each detail fading in as its texels grow fine enough: sharper rows, a balk of grass between a field's strips, a
@@ -641,7 +658,7 @@ is asked for, as quemap's are, for there is no `ground.jpg`.
 where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. `--relief-pixels`
 writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
 under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
-nearest, and warns that it does, so they save disk and download, not video memory.
+bilinearly, and warns that it does, so they save disk and download, not video memory.
 
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
@@ -654,9 +671,9 @@ A map's gun positions, as a pilot found batteries from the air, are painted in i
 of trampled earth about the pieces, the track worn to it from the road and the spoil of their pits. So they are
 painted as roads are, and kept clear of woods and grass.
 
-A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
-video memory, and an 8192 one four times that, 1.4 GB with its mipmaps. Painting cappy's at 8192 takes about two
-and a half minutes a season and 14 GB of memory, 19 GB for autumn's turned woods; at 4096, 40 seconds and 4 GB.
+A material's texture is four layers of its size, which the engine compresses as it first loads them: a 4096 one
+takes about 64 MB of video memory, and an 8192 one 256 MB. Painting cappy's at 8192 takes about three minutes a season
+and 15 GB of memory; at 4096, 50 seconds and 4 GB.
 A material stage can lay a small tiling texture over the mega-map for the grain seen up close.
 
 ### terrainfu front
