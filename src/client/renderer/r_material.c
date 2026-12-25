@@ -21,6 +21,8 @@
 
 #include "r_local.h"
 
+#include "shared/md5.h"
+
 /**
  * @brief The variant of the materials' textures for the load pass, such as a season, `winter`, or
  * empty for none, which the client sets from the client game as each load pass begins.
@@ -274,6 +276,163 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
 }
 
 /**
+ * @brief The version of the compressed textures that `R_LoadMaterialTexture` saves. Raise it when the
+ * fix-ups it makes to the layers, or the encoder, change, and every saved file is made again.
+ */
+#define MATERIAL_TEXTURE_VERSION 1
+
+/**
+ * @brief A saved texture is a DDS file, whose header has 44 unused bytes at offset 32: the key of
+ * what it was made of, and the material's color, which would take the diffusemap to find.
+ */
+#define MATERIAL_TEXTURE_KEY 32
+#define MATERIAL_TEXTURE_COLOR (MATERIAL_TEXTURE_KEY + 16)
+
+/**
+ * @return True if layered materials are compressed: the setting is on, and the device samples BC7.
+ */
+static bool R_MaterialTextureCompression(void) {
+
+  return r_textureCompression->integer &&
+    $(renderContext.device, textureSupportsFormat, SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, SDL_GPU_TEXTURETYPE_2D_ARRAY, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+}
+
+/**
+ * @brief Resolves the name of the file where the material's compressed texture is saved. A material that
+ * resolved in a variant, a season, has a file for each, so that they do not take turns to overwrite one.
+ */
+static void R_MaterialTexturePath(const RenderMaterial *material, char *path, size_t size) {
+
+  const bool variant = *material->variant && strstr(material->def->diffusemap.path, material->variant);
+
+  char name[MAX_OS_PATH];
+  StripExtension(material->media.name, name, sizeof(name));
+
+  Str_Format(path, size, "%s%s%s.dds", name, variant ? "." : "", variant ? material->variant : "");
+}
+
+/**
+ * @brief Resolves the key of the material's texture: a hash of the version, and the path, size and
+ * modification time of each of its maps. A map that is edited, replaced or repackaged changes it,
+ * whatever dates it has, so a saved texture never hides the change.
+ * @return False if the material has no diffusemap, or names a map that is not there. Such a material
+ * is loaded as ever, with its warning each time, and nothing is saved for it.
+ */
+static bool R_MaterialTextureKey(const Material *def, byte key[16]) {
+
+  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+
+  Md5Context md5;
+  Md5_Init(&md5);
+
+  const int32_t version = MATERIAL_TEXTURE_VERSION;
+  Md5_Update(&md5, &version, sizeof(version));
+
+  for (size_t i = 0; i < lengthof(maps); i++) {
+
+    int64_t size = -1, modified = -1;
+    if (*maps[i]->path && !Img_StatSurface(maps[i]->path, &size, &modified)) {
+      return false;
+    }
+
+    Md5_Update(&md5, maps[i]->path, strlen(maps[i]->path) + 1);
+    Md5_Update(&md5, &size, sizeof(size));
+    Md5_Update(&md5, &modified, sizeof(modified));
+  }
+
+  Md5_Finalize(&md5, key);
+  return *def->diffusemap.path;
+}
+
+/**
+ * @brief Makes the material's texture from a saved file, if it is good: made from the maps that the
+ * material has now, and whole.
+ * @return True if the material has its texture, its size, layers and color.
+ */
+static bool R_LoadSavedMaterialTexture(RenderMaterial *material, const char *path, const byte key[16]) {
+
+  Resource *resource = $$(Resource, resourceWithName, path);
+  if (resource == NULL) {
+    return false;
+  }
+
+  Texture *texture = NULL;
+
+  const Data *data = resource->data;
+  if (data->length >= MATERIAL_TEXTURE_COLOR + 4 && !memcmp(data->bytes + MATERIAL_TEXTURE_KEY, key, 16)) {
+    texture = $(alloc(Texture), initWithResource, renderContext.device, resource);
+  }
+
+  if (texture) {
+    Color32 color;
+    memcpy(&color, data->bytes + MATERIAL_TEXTURE_COLOR, sizeof(color));
+
+    material->color = Color32_Color(color);
+    material->texture->width = texture->size.w;
+    material->texture->height = texture->size.h;
+    material->texture->depth = texture->layerCountOrDepth;
+    material->texture->texture = texture;
+  }
+
+  release(resource);
+
+  return texture != NULL;
+}
+
+/**
+ * @brief Compresses the material's layers, and saves them, with the key and the color, in the file that
+ * `R_LoadSavedMaterialTexture` reads. A file that cannot be saved is warned of once, and the texture is made.
+ * @return The texture, made from the file's bytes, or `NULL` if it can't be compressed.
+ */
+static Texture *R_SaveMaterialTexture(const RenderMaterial *material, const char *path, const byte key[16],
+                                      const void *layers, int32_t levels) {
+
+  const RenderImage *image = material->texture;
+
+  Data *data = $$(Texture, compress, &(SDL_GPUTextureCreateInfo) {
+    .type = SDL_GPU_TEXTURETYPE_2D_ARRAY,
+    .format = SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM,
+    .width = image->width,
+    .height = image->height,
+    .layer_count_or_depth = image->depth,
+    .num_levels = levels,
+  }, layers, threadPool);
+
+  if (data == NULL) {
+    return NULL;
+  }
+
+  const Color32 color = Color_Color32(material->color);
+
+  memcpy(data->bytes + MATERIAL_TEXTURE_KEY, key, 16);
+  memcpy(data->bytes + MATERIAL_TEXTURE_COLOR, &color, sizeof(color));
+
+  static bool warned;
+
+  File *file = Fs_OpenWrite(path);
+  if (file) {
+    const bool written = Fs_Write(file, data->bytes, 1, data->length) == (int64_t) data->length;
+    if (!Fs_Close(file) || !written) {
+      Fs_Delete(path);
+      file = NULL;
+    }
+  }
+
+  if (file == NULL && !warned) {
+    Com_Warn("Failed to save %s, compressed textures are not kept\n", path);
+    warned = true;
+  }
+
+  Resource *resource = $(alloc(Resource), initWithData, data, path);
+  Texture *texture = $(alloc(Texture), initWithResource, renderContext.device, resource);
+
+  release(resource);
+  release(data);
+
+  return texture;
+}
+
+/**
  * @brief Loads the material's texture, from the diffusemap, normalmap, specularmap and tintmap that
  * its collision material resolves, in place of any it had.
  */
@@ -287,6 +446,24 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
                        def->context == ASSET_CONTEXT_MODELS ||
                        def->context == ASSET_CONTEXT_PLAYERS;
 
+  char path[MAX_OS_PATH];
+  byte key[16];
+
+  // BC7 moves the alpha of texels that sit on the cutoff by a step, and a grate has a tenth of them there:
+  // e6girdergrate passes 4 points fewer at level 0 (63.3% against 67.3%), e8bgrate01 1.3 fewer at level 1,
+  // and speckles show. An alpha-tested material is kept as it is, uncompressed and unsaved.
+  const bool compressed = layered && !(def->surface & SURF_ALPHA_TEST) &&
+                          R_MaterialTextureCompression() && R_MaterialTextureKey(def, key);
+
+  if (compressed) {
+    R_MaterialTexturePath(material, path, sizeof(path));
+
+    if (R_LoadSavedMaterialTexture(material, path, key)) {
+      $(material->texture->texture, setName, material->texture->media.name);
+      return;
+    }
+  }
+
   RenderMaterialSurface surfaces[] = {
     { .asset = &def->diffusemap },
     { .asset = &def->normalmap },
@@ -295,6 +472,12 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
   };
 
   R_LoadMaterialSurfaces(surfaces, layered ? lengthof(surfaces) : 1);
+
+  // a stand-in for a map that would not load is warned of at each load, and so it is never saved
+  bool whole = compressed;
+  for (size_t i = 0; i < lengthof(surfaces); i++) {
+    whole &= !*surfaces[i].asset->path || surfaces[i].surface;
+  }
 
   SDL_Surface *diffusemap = NULL;
   if (*def->diffusemap.path) {
@@ -320,6 +503,8 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
 
   const int32_t w = material->texture->width = diffusemap->w;
   const int32_t h = material->texture->height = diffusemap->h;
+
+  material->color = Img_Color(diffusemap);
 
   const size_t layerSize = w * h * 4;
 
@@ -377,22 +562,30 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
 
     const int32_t levels = (int32_t) floorf(log2f((float) Mini(w, h))) + 1;
 
-    material->texture->texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
-      .type = SDL_GPU_TEXTURETYPE_2D_ARRAY,
-      .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
-      .width = w,
-      .height = h,
-      .layer_count_or_depth = material->texture->depth,
-      .num_levels = levels,
-      .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
-    }, data);
+    // BC7 takes whole blocks, so a size that is not a multiple of 4 stays as it is
+    if (whole && !(w % 4) && !(h % 4)) {
+      material->texture->texture = R_SaveMaterialTexture(material, path, key, data, levels);
+    }
+
+    if (material->texture->texture == NULL) {
+
+      material->texture->texture = $(renderContext.device, createTexture, &(SDL_GPUTextureCreateInfo) {
+        .type = SDL_GPU_TEXTURETYPE_2D_ARRAY,
+        .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        .width = w,
+        .height = h,
+        .layer_count_or_depth = material->texture->depth,
+        .num_levels = levels,
+        .usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
+      }, data);
+
+      CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
+      $(commands, generateMipmaps, material->texture->texture->texture);
+      $(commands, submit);
+      release(commands);
+    }
 
     free(data);
-
-    CommandBuffer *commands = $(renderContext.device, acquireCommandBuffer);
-    $(commands, generateMipmaps, material->texture->texture->texture);
-    $(commands, submit);
-    release(commands);
 
     SDL_DestroySurface(normalmap);
     SDL_DestroySurface(specularmap);
@@ -412,8 +605,6 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
   }
 
   $(material->texture->texture, setName, material->texture->media.name);
-
-  material->color = Img_Color(diffusemap);
 
   SDL_DestroySurface(diffusemap);
 }
