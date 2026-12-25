@@ -285,6 +285,30 @@ START_TEST(check_Aces_AirshipSections) {
 END_TEST
 
 /**
+ * @brief The sections divide the gas bag, not the whole craft: the first is at the bag's nose, the last at its tail.
+ */
+START_TEST(check_Aces_AirshipSectionsFollowTheGas) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Test_Airship());
+  const Box3 gas = Pm_AirshipGas(a);
+
+  ck_assert(gas.maxs.x <= a->bounds.maxs.x && gas.mins.x >= a->bounds.mins.x);
+
+  const float length = gas.maxs.x - gas.mins.x;
+  ck_assert(length > 0.f);
+
+  ck_assert_int_eq(G_AirshipSection(a, gas.maxs.x - .01f * length), 0);
+  ck_assert_int_eq(G_AirshipSection(a, gas.mins.x + .01f * length), G_AIRSHIP_SECTIONS - 1);
+
+  // each section is an eighth of the bag
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    const float x = gas.maxs.x - (i + .5f) * length / G_AIRSHIP_SECTIONS;
+    ck_assert_int_eq(G_AirshipSection(a, x), i);
+  }
+}
+END_TEST
+
+/**
  * @brief A hole lets out gas, for good; no hit in a hull of gas sets it alight but a burst into one section.
  */
 START_TEST(check_Aces_AirshipLeaks) {
@@ -487,6 +511,7 @@ void Test_AddAirshipTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AirshipNotOffered);
   tcase_add_test(tcase, check_Aces_AirshipSettles);
   tcase_add_test(tcase, check_Aces_AirshipSections);
+  tcase_add_test(tcase, check_Aces_AirshipSectionsFollowTheGas);
   tcase_add_test(tcase, check_Aces_AirshipLeaks);
   tcase_add_test(tcase, check_Aces_AirshipBurns);
   tcase_add_test(tcase, check_Aces_AirshipFalls);

@@ -514,35 +514,34 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 
 /**
  * @brief Computes full fragment lighting, blending down to vertex lighting as
- * fragment.viewDist approaches lightingDistance. Directional lights reach every fragment, near
+ * fragment.viewDist passes lightingDistance. Directional lights reach every fragment, near
  * or far, so they are never blended down.
  */
 void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
 
   const float lightingLod = clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
 
-  if (lightingLod >= 1.0) {
+  // The material is sampled here, once, and not on each side of the branch below: a texture's mip level
+  // comes from the neighboring fragments' texcoords, and where they take the other side, it is undefined.
+  // The directional lights then drew that as a thin ring about the viewer.
+  if (numDirectionalLights > 0 || lightingLod < 1.0) {
+    sampleFragmentMaterial(v, f);
+  }
+
+  if (lightingLod < 1.0) {
+    float angle = randomAngle(v.modelPosition);
+    f.shadowSinCos = vec2(sin(angle), cos(angle));
+
+    fragmentLighting(v, f);
+
+    f.ambient = mix(f.ambient, v.ambient, lightingLod);
+    f.diffuse = mix(f.diffuse, v.diffuse, lightingLod);
+    f.specular *= 1.0 - lightingLod;
+  } else {
     f.ambient = v.ambient;
     f.diffuse = v.diffuse;
     f.specular = vec3(0.0);
-
-    if (numDirectionalLights > 0) {
-      sampleFragmentMaterial(v, f);
-      fragmentDirectionalLighting(v, f);
-    }
-    return;
   }
-
-  sampleFragmentMaterial(v, f);
-
-  float angle = randomAngle(v.modelPosition);
-  f.shadowSinCos = vec2(sin(angle), cos(angle));
-
-  fragmentLighting(v, f);
-
-  f.ambient = mix(f.ambient, v.ambient, lightingLod);
-  f.diffuse = mix(f.diffuse, v.diffuse, lightingLod);
-  f.specular *= 1.0 - lightingLod;
 
   fragmentDirectionalLighting(v, f);
 }
