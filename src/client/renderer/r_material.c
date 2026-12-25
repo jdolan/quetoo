@@ -298,17 +298,24 @@ static bool R_MaterialTextureCompression(void) {
 }
 
 /**
- * @brief Resolves the name of the file where the material's compressed texture is saved. A material that
- * resolved in a variant, a season, has a file for each, so that they do not take turns to overwrite one.
+ * @brief Resolves the name of the file where the material's compressed texture is saved, in a directory
+ * of its own: mappers link `textures` and `models` in their write directory to their sources. A material
+ * with any map in a variant, a season, has a file for each, so that they do not take turns to overwrite one.
  */
 static void R_MaterialTexturePath(const RenderMaterial *material, char *path, size_t size) {
 
-  const bool variant = *material->variant && strstr(material->def->diffusemap.path, material->variant);
+  const Material *def = material->def;
+  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+
+  bool variant = false;
+  for (size_t i = 0; i < lengthof(maps) && *material->variant; i++) {
+    variant |= strstr(maps[i]->path, material->variant) != NULL;
+  }
 
   char name[MAX_OS_PATH];
   StripExtension(material->media.name, name, sizeof(name));
 
-  Str_Format(path, size, "%s%s%s.dds", name, variant ? "." : "", variant ? material->variant : "");
+  Str_Format(path, size, "cache/%s%s%s.dds", name, variant ? "." : "", variant ? material->variant : "");
 }
 
 /**
@@ -345,8 +352,24 @@ static bool R_MaterialTextureKey(const Material *def, byte key[16]) {
 }
 
 /**
+ * @return True if every texel of the surface is opaque.
+ */
+static bool R_IsOpaqueSurface(const SDL_Surface *surface) {
+
+  const Color32 *pixel = surface->pixels;
+  for (int32_t i = 0; i < surface->w * surface->h; i++, pixel++) {
+    if (pixel->a != 255) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * @brief Makes the material's texture from a saved file, if it is good: made from the maps that the
- * material has now, and whole.
+ * material has now, whole, and of the kind that `R_SaveMaterialTexture` writes, which the shaders sample.
+ * A file may come with a downloaded map, so it is not trusted to be.
  * @return True if the material has its texture, its size, layers and color.
  */
 static bool R_LoadSavedMaterialTexture(RenderMaterial *material, const char *path, const byte key[16]) {
@@ -361,6 +384,12 @@ static bool R_LoadSavedMaterialTexture(RenderMaterial *material, const char *pat
   const Data *data = resource->data;
   if (data->length >= MATERIAL_TEXTURE_COLOR + 4 && !memcmp(data->bytes + MATERIAL_TEXTURE_KEY, key, 16)) {
     texture = $(alloc(Texture), initWithResource, renderContext.device, resource);
+  }
+
+  if (texture && (texture->type != SDL_GPU_TEXTURETYPE_2D_ARRAY ||
+                  texture->format != SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM ||
+                  texture->layerCountOrDepth != (*material->def->tintmap.path ? 4 : 3))) {
+    texture = release(texture);
   }
 
   if (texture) {
@@ -449,11 +478,7 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
   char path[MAX_OS_PATH];
   byte key[16];
 
-  // BC7 moves the alpha of texels that sit on the cutoff by a step, and a grate has a tenth of them there:
-  // e6girdergrate passes 4 points fewer at level 0 (63.3% against 67.3%), e8bgrate01 1.3 fewer at level 1,
-  // and speckles show. An alpha-tested material is kept as it is, uncompressed and unsaved.
-  const bool compressed = layered && !(def->surface & SURF_ALPHA_TEST) &&
-                          R_MaterialTextureCompression() && R_MaterialTextureKey(def, key);
+  const bool compressed = layered && R_MaterialTextureCompression() && R_MaterialTextureKey(def, key);
 
   if (compressed) {
     R_MaterialTexturePath(material, path, sizeof(path));
@@ -562,8 +587,11 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
 
     const int32_t levels = (int32_t) floorf(log2f((float) Mini(w, h))) + 1;
 
-    // BC7 takes whole blocks, so a size that is not a multiple of 4 stays as it is
-    if (whole && !(w % 4) && !(h % 4)) {
+    // BC7 takes whole blocks, so a size that is not a multiple of 4 stays as it is. So does a diffusemap with
+    // any transparency: BC7 moves the alpha of texels that sit on an alpha test's cutoff by a step, and a grate
+    // has a tenth of them there: e6girdergrate passes 4 points fewer at level 0 (63.3% against 67.3%), and
+    // speckles show. The material can not tell, for a map's faces may be alpha-tested where it is not.
+    if (whole && !(w % 4) && !(h % 4) && R_IsOpaqueSurface(diffusemap)) {
       material->texture->texture = R_SaveMaterialTexture(material, path, key, data, levels);
     }
 
