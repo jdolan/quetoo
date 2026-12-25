@@ -203,14 +203,14 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
       tone += (crown - tone) * tree[:, None]
       # a hedge between most closes, and a trodden path along some
       hedged = (pair % 100) < settings["hedged"] * 100
-      line = np.clip((2.6 - edge) / texel + 0.5, 0.0, 1.0) * hedged
+      line = np.clip((2.0 - edge) / texel + 0.5, 0.0, 1.0) * hedged
       tone += (hedge - tone) * (line * 0.92)[:, None]
       walked = ((pair // 100) % 100) < settings["paths"] * 100
       way = np.clip((1.1 - np.abs(edge - 4.0)) / texel + 0.5, 0.0, 1.0) * walked
       tone += (path - tone) * (way * 0.8)[:, None]
       here += (tone - here) * share
       colour[band][y_index, x_index] = here
-      crops[band][y_index, x_index] += (tree * 1.5 + line * 2.0) * share[:, 0]
+      crops[band][y_index, x_index] += (tree * 1.5 + line * 0.8) * share[:, 0]
 
     inside = garden[band]
     if inside.any():
@@ -315,9 +315,10 @@ def holes(colour, crops, front, keep, size, preset: dict, seed: int):
     lobes = 1.0 + 0.22 * np.sin(turn + phase[0, j]) + 0.1 * np.sin(3 * turn + phase[1, j]) \
         + 0.05 * np.sin(5 * turn + phase[2, j])
     ring = smoothstep(r * 1.75 * lobes, r * 0.7, d).astype(np.float32)
-    middle = np.clip(r * 0.68 * (1.0 + 0.12 * np.sin(2 * turn + phase[1, j])) - d + 0.5, 0.0, 1.0)
+    open_ = float(np.clip((radius[j] - 3.2) / 2.0, 0.0, 1.0)) * age[j]
+    middle = np.clip(r * 0.5 * (1.0 + 0.12 * np.sin(2 * turn + phase[1, j])) - d + 0.5, 0.0, 1.0)
     # an old hole's spoil has weathered into the field
     here = colour[y0:y1, x0:x1]
-    here += (pale - here) * (ring * (0.65 + 0.35 * age[j]))[..., None].astype(np.float32)
-    here += (dark - here) * (middle * 0.85)[..., None].astype(np.float32)
-    crops[y0:y1, x0:x1] += (ring * 0.3 - middle * 0.9).astype(np.float32)
+    here += (pale - here) * (ring * (0.35 + 0.5 * age[j]))[..., None].astype(np.float32)
+    here += (dark - here) * (middle * 0.8 * open_)[..., None].astype(np.float32)
+    crops[y0:y1, x0:x1] += (ring * 0.2 - middle * 0.8 * (0.3 + open_)).astype(np.float32)

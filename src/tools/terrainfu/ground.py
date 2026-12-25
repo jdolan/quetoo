@@ -165,7 +165,7 @@ PRESETS["picardy"] = {
   "lie": {
     "chalk": (200, 192, 170),
     "crop_chalk": (146, 138, 92),  # as it shows through a thin crop
-    "strength": (0.7, 0.55),  # on bare ground and straw, and on a crop
+    "strength": (0.7, 0.4),  # on bare ground and straw, and on a crop
     "span": 90.0,  # units, across which a rise or a hollow is judged
     "rise": (0.15, 2.2),  # metres above its surroundings from where the chalk begins to show to where it is plain
     "hollow": (0.4, 2.8),  # and below them, from where the damp begins to where it is full
@@ -178,21 +178,21 @@ PRESETS["picardy"] = {
     "close": 58.0,
     "orchards": 0.45,  # the share of paddocks planted
     "trees": 10.0,
-    "hedged": 0.6,
+    "hedged": 0.75,
     "paths": 0.3,
     "gardens": ((74, 104, 44), (88, 110, 52), (62, 92, 36), (112, 104, 74), (96, 108, 62), (118, 112, 82)),
     "pasture": (126, 126, 78),
     "orchard": (76, 104, 40),
     "crown": (46, 70, 28),
-    "hedge": (34, 54, 20),
+    "hedge": (48, 68, 30),
     "path": (184, 170, 140),
     "yard": (164, 148, 118),
   },
   "scatter": {
     "cell": 12.0,  # units: a hole at most in each square of them
-    "share": 0.16,  # the chance of one at the front's edge
+    "share": 0.09,  # the chance of one at the front's edge
     "reach": 420.0,  # units behind it in which the chance falls to a third
-    "radius": (2.4, 5.0),
+    "radius": (1.8, 5.2),
     "pale": (224, 216, 194),
     "dark": (104, 90, 68),
   },
@@ -998,6 +998,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0)),
                       1.15 - preset["ruts"], 1.15)
     colour += (road * worn[..., None] - colour) * track[..., None]
+    if "girdle" in preset:
+      # a road is flat where it runs through a village's closes, whose hedges and trees would else shade it
+      crops *= 1.0 - np.clip(track, 0.0, 1.0)
     if "squares" in preset:
       grass, share = preset["squares"]
       square = smoothstep(9.0, 13.0, maximum_filter(np.maximum(-road_edge, 0.0), size=max(3, int(round(12.0 / texel)) | 1)))
