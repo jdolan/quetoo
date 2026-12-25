@@ -128,10 +128,11 @@ def footprints(buildings, size, pixels: int):
   return np.asarray(image) > 0
 
 
-def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=None):
+def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=None, through=None):
   """Paints what lies about the buildings. Buildings stand in groups: a lone one has a yard and a garden, and a
   village, a ring of paddocks and orchards. `plots(xs, ys)` gives the colours of back gardens at a band of texels, as
-  `ground.gardens` does. None of it lies on `keep`, a mask over the terrain of the airfields. The crowns of the orchards and the hedges rise in `crops`, for the normal map."""
+  `ground.gardens` does. None of it lies on `keep`, a mask over the terrain of the airfields. `through`, if given,
+  takes how much of each texel stands out of snow: hedges, trees, trodden ground and the beds of gardens. The crowns of the orchards and the hedges rise in `crops`, for the normal map."""
   from scipy.ndimage import distance_transform_edt, gaussian_filter
   if not buildings:
     return
@@ -211,16 +212,25 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
       here += (tone - here) * share
       colour[band][y_index, x_index] = here
       crops[band][y_index, x_index] += (tree * 1.5 + line * 0.8) * share[:, 0]
+      if through is not None:
+        shows = np.maximum.reduce([line * 0.8, tree * 0.85, way * 0.45]) * share[:, 0]
+        through[band][y_index, x_index] = np.maximum(through[band][y_index, x_index], shows)
 
     inside = garden[band]
     if inside.any():
       tone = (plots(xs, ys[band]) / 255.0).astype(np.float32)
       colour[band] += (tone - colour[band]) * (inside * 0.9)[..., None]
       crops[band] *= 1.0 - 0.5 * inside
+      if through is not None:
+        # the darker beds show under snow, and the lighter hardly
+        dug = np.clip((0.45 - tone.mean(axis=2)) * 3.0, 0.0, 1.0)
+        through[band] = np.maximum(through[band], inside * (0.15 + 0.4 * dug))
     near = yard[band]
     if near.any():
       worn = near * np.clip(0.75 + 0.35 * mottle[band], 0.0, 1.0)
       colour[band] += (trodden - colour[band]) * (worn * 0.85)[..., None]
+      if through is not None:
+        through[band] = np.maximum(through[band], worn * 0.45)
 
 
 class _Closes:
@@ -265,10 +275,11 @@ class _Closes:
     return edge.astype(np.float32), which, pair
 
 
-def holes(colour, crops, front, keep, size, preset: dict, seed: int):
+def holes(colour, crops, front, keep, size, preset: dict, seed: int, through=None):
   """Paints single shell holes in the fields behind the front, each a dark middle in a ring of the pale earth that it
   threw out, fewer the farther from it. `front` is the mask of no man's land at any size, and `keep` a mask over the
-  terrain of what none falls on: the roads and rivers, the buildings, the airfields and the gun pits."""
+  terrain of what none falls on: the roads and rivers, the buildings, the airfields and the gun pits. `through`, as
+  `girdle`'s, takes how much of each texel stands out of snow."""
   from scipy.ndimage import distance_transform_edt
   settings = preset["scatter"]
   mask = front
@@ -322,3 +333,7 @@ def holes(colour, crops, front, keep, size, preset: dict, seed: int):
     here += (pale - here) * (ring * (0.35 + 0.5 * age[j]))[..., None].astype(np.float32)
     here += (dark - here) * (middle * 0.8 * open_)[..., None].astype(np.float32)
     crops[y0:y1, x0:x1] += (ring * 0.2 - middle * 0.8 * (0.3 + open_)).astype(np.float32)
+    if through is not None:
+      # a fresh hole is dark in snow, and an old one filled
+      shows = (np.maximum(middle * 0.95, ring * 0.55) * (0.35 + 0.65 * age[j])).astype(np.float32)
+      np.maximum(through[y0:y1, x0:x1], shows, out=through[y0:y1, x0:x1])

@@ -227,7 +227,9 @@ PRESETS["picardy"]["seasons"] = {
     "front": {"chalk": (200, 192, 170), "lime": (1.5, 1.35), "water": (78, 80, 68), "pools": 0.2},
   },
   "winter": {
-    "squares": ((126, 118, 102), 0.3),
+    "snow": 0.72,  # less than the farmland's, so that the strips show
+    "squares": ((166, 162, 154), 0.8),  # trodden snow
+    "scatter": {"pale": (150, 134, 112), "dark": (58, 48, 38)},
     "girdle": {
       "pasture": (108, 104, 84),
       "orchard": (100, 96, 76),
@@ -893,11 +895,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       mix(white * drift_line[..., None], line * 0.97)
   del slope
 
+  # what stands out of snow of the villages' ground and the shell holes
+  through = np.zeros((pixels, pixels), dtype=np.float32) if snow and ("girdle" in preset or "scatter" in preset) else None
   if "girdle" in preset and buildings:
     airfields = [b for b in boxes if b[2] - b[0] > 100.0]
     beds = {"wet_meadow": preset["girdle"]["gardens"][0], "crops": [(c,) for c in preset["girdle"]["gardens"][1:]]}
     country.girdle(colour, crops, buildings, size, preset, seed, lambda x, y: gardens(x, y, beds, seed),
-                   kept_mask(airfields, size, 2048) if airfields else None)
+                   kept_mask(airfields, size, 2048) if airfields else None, through)
   if "scatter" in preset and front is not None:
     keep = kept_mask(boxes, size, 2048)
     if terrain is not None:
@@ -907,7 +911,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if buildings:
       from scipy.ndimage import maximum_filter
       keep |= maximum_filter(country.footprints(buildings, size, 2048), size=max(3, int(round(30.0 * 2048 / size[0])) | 1))
-    country.holes(colour, crops, front, keep, size, preset, seed)
+    country.holes(colour, crops, front, keep, size, preset, seed, through)
+  if through is not None:
+    cover_ *= 1.0 - through
+    del through
 
   if terrain is None and front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)

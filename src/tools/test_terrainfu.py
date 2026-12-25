@@ -1499,6 +1499,21 @@ class CountryTest(unittest.TestCase):
     self.assertGreater(near, 2 * far)
     self.assertGreater(near, 0.01)
 
+  def test_holes_and_hedges_stand_out_of_snow(self):
+    front = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    front[:, :64] = 1.0
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    through = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    self.country.holes(colour, crops, front, np.zeros((2048, 2048), dtype=bool), self.SIZE, self.preset, 1, through)
+    self.assertGreater(through.max(), 0.5)
+    self.assertGreater(through[:, 68:180].mean(), 2 * through[:, 300:].mean())
+    village = [("house", x, y, 0.0, 0.0, (10.0, 8.0)) for x in range(-90, 100, 30) for y in range(-90, 100, 30)]
+    through[:] = 0.0
+    self.country.girdle(colour, crops, village, self.SIZE, self.preset, 1,
+                        lambda x, y: ground.gardens(x, y, self.preset, 1), None, through)
+    self.assertGreater(through[200:312, 200:312].mean(), 0.1)
+    self.assertFalse(through[:40, :40].any())
+
   def test_the_farmland_preset_has_none_of_them(self):
     for key in ("lie", "girdle", "scatter", "tracks", "squares", "row_breaks"):
       self.assertNotIn(key, ground.PRESETS["farmland"])
