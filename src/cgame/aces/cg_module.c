@@ -94,6 +94,12 @@ static struct {
 } module;
 
 /**
+ * @brief The pilot's own choice of aircraft, while a mission's is chosen for them, or empty. It is archived, so
+ * that a game that dies in mid-mission, with the mission's choice saved, still has theirs to give back.
+ */
+static Cvar *cg_ownAircraft;
+
+/**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
  * a tree 256 m away is far enough to light by its vertices, and the chase camera sits 14 m behind the
  * aircraft and 3.5 m above it. And the zoom reaches further, to 30 degrees, to search the sky for
@@ -785,8 +791,20 @@ static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
 }
 
 /**
+ * @brief Gives the pilot back the aircraft, and the livery of it, that they had chosen before a mission chose
+ * another for them.
+ */
+static void Cg_RestoreAircraft(void) {
+
+  if (*cg_ownAircraft->string) {
+    cgi.SetCvarString("aircraft", cg_ownAircraft->string);
+    cgi.SetCvarString(cg_ownAircraft->name, "");
+  }
+}
+
+/**
  * @brief Chooses for a mission's player, in the respawn menu, what its mission has them fly: their team, their
- * field and their aircraft, in the livery that they wear of it.
+ * field and their aircraft, in the livery that the mission names, else the one that they wear of it.
  */
 static void Cg_ParseMission(void) {
 
@@ -797,6 +815,9 @@ static void Cg_ParseMission(void) {
   InfoString_Get(mission, "field", field, sizeof(field));
   InfoString_Get(mission, "aircraft", aircraft, sizeof(aircraft));
 
+  char livery[MAX_QPATH] = "";
+  InfoString_Get(mission, "livery", livery, sizeof(livery));
+
   if (!*team) {
     return;
   }
@@ -804,12 +825,16 @@ static void Cg_ParseMission(void) {
   cgi.SetCvarString("team", team);
   cgi.SetCvarString("spawn", field);
 
+  const char *own = cgi.GetCvar("aircraft")->string;
+
   char worn[MAX_QPATH];
-  Str_Copy(worn, cgi.GetCvar("aircraft")->string, sizeof(worn));
+  Str_Copy(worn, own, sizeof(worn));
   worn[strcspn(worn, "/")] = '\0';
 
-  if (*aircraft && Str_CaseCompare(worn, aircraft)) {
-    cgi.SetCvarString("aircraft", va("%s/default", aircraft));
+  // once for a level, so that what they choose instead of it stands
+  if (*aircraft && !*cg_ownAircraft->string && (*livery || Str_CaseCompare(worn, aircraft))) {
+    cgi.SetCvarString(cg_ownAircraft->name, own);
+    cgi.SetCvarString("aircraft", va("%s/%s", aircraft, *livery ? livery : "default"));
   }
 }
 
@@ -1090,6 +1115,7 @@ static void Cg_StateDidClear_Aces(void) {
   previous.StateDidClear();
 
   Cg_CloseRespawn();
+  Cg_RestoreAircraft();
 
   module.died = 0;
   module.respawnOpened = module.respawnShown = module.debriefing = module.intermission = false;
@@ -1149,6 +1175,9 @@ void Cg_Module_Init(void) {
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
   cg_aircraft = cgi.AddCvar("aircraft", CG_DEFAULT_AIRCRAFT, CVAR_USER_INFO | CVAR_ARCHIVE, "The aircraft to fly, and its livery, as <aircraft>/<livery>, which you choose on the spawn menu. A new livery is worn at once; a new aircraft waits for your next flight, or with cheats enabled, is swapped in at once. Your skin is your pilot.");
+  cg_ownAircraft = cgi.AddCvar("cg_ownAircraft", "", CVAR_ARCHIVE, "The aircraft that you had chosen before a mission chose its own for you, while you fly it; else empty.");
+  Cg_RestoreAircraft();
+
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
@@ -1289,6 +1318,9 @@ void Cg_Module_Shutdown(void) {
   Cg_WaitCloudShadows();
 
   Cg_RestoreNameColors();
+
+  // before the engine writes its config, which a quit does after this
+  Cg_RestoreAircraft();
 
   // the main menu is already released, with its Fly button, and let go of the respawn menu as it was
   module.mainMenu = NULL;

@@ -514,6 +514,7 @@ bool G_CheckCvars_Aces(void) {
  objective_limit : The objective points that end a match, when a team, or a pilot without teams, has scored them, as g_objectiveLimit; unset, none. A scenario that plays objectives sets it.
  single_life : Set to 1 for a practice match in which the player flies once, as a Sortie does: shot down, or landed, they see how they did, and may play it again; unset, 0. It has no effect on a server.
  mission_team : The team whose player flies the level's mission, by name, in a practice match of a single life; unset, the level is no mission.
+ mission_livery : The livery of the player's aircraft in the mission, as the respawn menu has it chosen when they arrive, e.g. rfc; unset, the one that they wear of it, or its default where they fly another.
  mission_downs : The enemy aircraft that the mission's player must shoot down.
  mission_objective : The name of a func_objective that must be met: by the player's team, where a func_cap, an aerodrome or a flight counts toward it, else by the player alone.
  mission_home : Set to 1 if the mission's player must then land at a field of their team's; unset, 0.

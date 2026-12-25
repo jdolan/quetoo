@@ -63,7 +63,8 @@ GameScenario gameScenario;
 
 /**
  * @brief How long, in milliseconds, an airship that is brought down takes to fall, which its flight's sortie waits out,
- * so that its pilot stays until his wreck is down: from 4,500 m, at the 30 m/s that its hull falls at.
+ * so that its pilot stays until his wreck is down: from 4,500 m, at the 30 m/s that its hull falls at. A flight
+ * of a single life waits it out too, which is longer than any aeroplane takes to fall.
  */
 #define G_FLIGHT_FALL_MILLIS 150000
 
@@ -203,7 +204,7 @@ void G_info_waypoint(GameEntity *ent) {
 }
 
 /*QUAKED info_flight (.9 .6 .1) (-16 -16 -16) (16 16 16)
- Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down respawns at the aerodrome, as a player does, and rejoins the flight. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
+ Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down respawns at the aerodrome, as a player does, and rejoins the flight, unless `single_life` is set. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
  -------- KEYS --------
  name : Its name, which its take-off is announced by, e.g. "the Gotha raid". Default "the flight".
  aerodrome : The name of the aerodrome that it takes off from: the aerodrome's name, not its targetname.
@@ -213,6 +214,7 @@ void G_info_waypoint(GameEntity *ent) {
  count : How many aircraft it flies, from 1 to 4 (default 1).
  delay : How long, in seconds, after the level begins that it first takes off (default 120).
  respawn : How long, in seconds, after a sortie ends that it takes off again, or -1 to fly only once (default 180).
+ single_life : Set to 1 for a flight whose crews, once shot down, do not fly again, as a named ace does not (default 0).
 */
 /**
  * @brief Forms a `info_flight`: a flight of up to four aircraft that a team sends from an aerodrome along
@@ -241,6 +243,7 @@ void G_info_flight(GameEntity *ent) {
   flight->delay = (uint32_t) (Maxf(Flight_Value(ent, "delay", 120.f), 0.f) * 1000.f);
   flight->free = !*flight->target;
   flight->respawn = (int32_t) Flight_Value(ent, "respawn", flight->free ? -1.f : 180.f);
+  flight->singleLife = Flight_Value(ent, "single_life", 0.f) != 0.f;
 
   if (!*flight->name) {
     Str_Copy(flight->name, "the flight", sizeof(flight->name));
@@ -664,6 +667,7 @@ static void Flight_Run(GameInfoFlight *flight) {
     if (!cl->entity || cl->entity->dead) {
       if (!flight->down[i]) {
         flight->down[i] = true;
+        flight->lostUntil = gameLevel.time + G_FLIGHT_FALL_MILLIS;
 
         if (*flight->objective && flight->aerodrome->team && gameLevel.teams) {
           const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
@@ -671,13 +675,11 @@ static void Flight_Run(GameInfoFlight *flight) {
         }
       }
 
-      // an airship brought down is lost, and no other takes its place: the sortie ends once it has had time to fall
-      if (Flight_IsAirship(flight)) {
+      // an airship brought down, or a crew of a single life, is lost, and no other takes its place: the sortie
+      // waits for it to fall
+      if (Flight_IsAirship(flight) || flight->singleLife) {
         cl->forceRespawnTime = 0;
 
-        if (!flight->lostUntil) {
-          flight->lostUntil = gameLevel.time + G_FLIGHT_FALL_MILLIS;
-        }
         if (gameLevel.time >= flight->lostUntil) {
           flight->home[i] = true;
         } else {

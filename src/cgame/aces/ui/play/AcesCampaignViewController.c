@@ -63,10 +63,10 @@ static int32_t firstUncleared(const PracticeViewController *self) {
 
 /**
  * @see PracticeViewController::titleForTier(const PracticeViewController *, int32_t)
- * @remarks A nation's tiers are the years of the war.
+ * @remarks A campaign is one ladder, of one tier.
  */
 static String *titleForTier(const PracticeViewController *self, int32_t tier) {
-  return str("%d", tier);
+  return str("Missions");
 }
 
 /**
@@ -106,7 +106,7 @@ static void loadView(ViewController *self) {
   // which plays team deathmatch
   $(((View *) this->gameplay)->superview, setVisibility, ViewVisibilityHidden);
 
-  // four years of the war stand one above another, so each year's row is shorter than a tier's
+  // a campaign's missions stand in one grid, not in a row that scrolls
   View *tiers = (View *) this->tiers;
 
   tiers->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/play/AcesCampaignViewController.css");

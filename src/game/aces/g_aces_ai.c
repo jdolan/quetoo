@@ -1509,7 +1509,8 @@ static const GameEntity *G_Ai_SelectBalloon(const GameClient *cl) {
 
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     const GameBalloon *b = &gameBalloons[i];
-    if (!G_Balloon_IsFlying(b) || (b->team && b->team == cl->persistent.team)) {
+    if (!G_Balloon_IsFlying(b) || (b->team && b->team == cl->persistent.team) ||
+        G_MissionKeeps(cl->persistent.team, b->objective)) {
       continue;
     }
 
@@ -1708,7 +1709,8 @@ static const GameGroundGun *G_Ai_Nest(const GameClient *cl, const Vec3 point, fl
 static const GameGroundGun *G_Ai_StrikePiece(const GameClient *cl, const GameEntity *ent) {
 
   const GameGroundGun *a = G_GroundGun(ent);
-  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team)) {
+  if (!G_GroundGun_IsStanding(a) || (a->team && a->team == cl->persistent.team) ||
+      G_MissionKeeps(cl->persistent.team, a->objective)) {
     return NULL;
   }
 
@@ -2241,7 +2243,8 @@ static const GameBalloon *G_Ai_Hunt(const GameClient *cl, GameAiPilot *p) {
 
     for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
       const GameBalloon *b = &gameBalloons[i];
-      if (!G_Balloon_IsFlying(b) || !b->team || b->team == cl->persistent.team) {
+      if (!G_Balloon_IsFlying(b) || !b->team || b->team == cl->persistent.team ||
+          G_MissionKeeps(cl->persistent.team, b->objective)) {
         continue;
       }
 
@@ -5139,8 +5142,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
     G_Ai_EndStrike(cl, p);
     *p = (GameAiPilot) { 0 };
 
-    // an airship brought down is lost, and asks for no other
-    if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship) {
+    // an airship brought down is lost, and asks for no other, as a crew of a flight of a single life does not
+    const GameInfoFlight *flight = G_Flight(cl);
+    if ((gameLevel.frameNum & 1) && !Pm_Aircraft(gameAircraft[cl->ps.client].index)->airship &&
+        !(flight && flight->singleLife)) {
       cmd->buttons = BUTTON_ATTACK;
     }
     return;

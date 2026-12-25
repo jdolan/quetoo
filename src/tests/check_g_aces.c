@@ -7270,6 +7270,43 @@ START_TEST(flight_respawns_a_crew_shot_down)
 END_TEST
 
 /**
+ * @brief A crew of a flight of a single life, shot down, does not fly again: its pilot is not set to respawn, and
+ * the sortie ends once the wreck has had time to fall.
+ */
+START_TEST(flight_of_a_single_life_does_not_respawn)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevel();
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->singleLife = true;
+
+    GameClient *crew = Test_Client(0, NULL, NULL);
+    crew->entity->dead = false;
+    gameAircraft[crew->ps.client].respawn = false;
+
+    flight->crews[0] = crew;
+    flight->state = G_FLIGHT_FLYING;
+    flight->waypoint = 0;
+
+    crew->entity->dead = true;
+    G_RunFlights();
+    ck_assert(flight->down[0]);
+    ck_assert(!gameAircraft[crew->ps.client].respawn);
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+
+    // the wreck has fallen: the sortie is over, and this one flies only once
+    gameLevel.time = flight->lostUntil;
+    G_RunFlights();
+    ck_assert(flight->home[0]);
+    ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+  }
+END_TEST
+
+/**
  * @brief An airship's flight scores its bombs: the points of each bombing waypoint that one of them falls within, the
  * once each sortie. An aeroplane's bombs score nothing this way.
  */
@@ -8616,6 +8653,13 @@ static const char *Test_MissionValue(const char *key) {
 }
 
 /**
+ * @return True for the one livery that the tests' Airco DH.2 has.
+ */
+static bool Test_LiveryExists(const char *path) {
+  return !Str_Compare(path, "models/aircraft/airco-dh2/rfc.skin");
+}
+
+/**
  * @brief Loads a campaign mission's scenario as the server does, its aerodromes, flights, routes, objectives and
  * patrols alike, and reads its rules for a player of its team, who is in the air.
  * @return The player.
@@ -8638,6 +8682,7 @@ static GameClient *Test_Campaign(const char *path, const char *map) {
   gi.BoxContents = Test_ScenarioBoxContents;
   gi.SetConfigString = Test_SetConfigString;
   gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.FileExists = Fs_Exists;
 
   memset(&gameScenario, 0, sizeof(gameScenario));
   gameNumAerodromes = 0;
@@ -8741,8 +8786,17 @@ START_TEST(campaign_missions_can_be_won)
       GameClient *cl = Test_Campaign(path, missions[i][0]);
 
       ck_assert_msg(!scenarioWarnings, "%s: the level warns", path);
+
+      // G_LevelOption takes no setting above INT16_MAX, a date for a cloud_seed among them
+      for (const Entity *pair = ge.entities[0]->def; pair; pair = pair->next) {
+        ck_assert_msg(!(pair->parsed & ENTITY_FLOAT) || pair->value <= INT16_MAX,
+                      "%s: the worldspawn's %s is %s, above %d", path, pair->key, pair->string, INT16_MAX);
+      }
+
       ck_assert_msg(G_MissionTeam() == &gameTeamList[TEAM_RED], "%s: it is no mission of the Entente", path);
       ck_assert_msg(*Test_MissionValue("field"), "%s: the player has no field", path);
+      ck_assert_msg(!Str_Compare(Test_MissionValue("livery"), Entity_Value(ge.entities[0]->def, "mission_livery")->string),
+                    "%s: the player is not in the mission's livery", path);
 
       int32_t aircraft;
       ck_assert_msg(G_AircraftChoice(Test_MissionValue("aircraft"), 0, &aircraft, NULL, 0) &&
@@ -8755,9 +8809,13 @@ START_TEST(campaign_missions_can_be_won)
         char types[sizeof(flight->aircraft)], *type = NULL;
         Str_Copy(types, flight->aircraft, sizeof(types));
         for (char *word = strtok_r(types, " ", &type); word; word = strtok_r(NULL, " ", &type)) {
-          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, NULL, 0) &&
+          char livery[MAX_QPATH];
+          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, livery, sizeof(livery)) &&
                         Pm_AircraftAllowed(aircraft, flight->aerodrome->team->id),
                         "%s: %s may not fly the %s", path, flight->name, word);
+          ck_assert_msg(!*livery || !Str_Compare(livery, "default") ||
+                        Fs_Exists(va("models/aircraft/%s/%s.skin", Pm_AircraftModel(Pm_Aircraft(aircraft)), livery)),
+                        "%s: %s asks for %s, which has no such livery", path, flight->name, word);
         }
       }
 
@@ -8792,6 +8850,29 @@ START_TEST(campaign_missions_can_be_won)
     }
   }
 END_TEST
+
+/**
+ * @brief A mission's `mission_livery` is published, for the client games to choose for its player; one that the
+ * aircraft has not is warned of, and its default chosen instead.
+ */
+START_TEST(mission_names_a_livery) {
+
+  gameLevel.singleLife = true;
+  gi.FileExists = Test_LiveryExists;
+  scenarioWarnings = 0;
+
+  Test_Mission("\"mission_team\" \"Entente\" \"mission_livery\" \"rfc\"");
+  ck_assert_str_eq(Test_MissionValue("livery"), "rfc");
+  ck_assert_int_eq(scenarioWarnings, 0);
+
+  Test_Mission("\"mission_team\" \"Entente\" \"mission_livery\" \"nungesser\"");
+  ck_assert_str_eq(Test_MissionValue("livery"), "default");
+  ck_assert_int_eq(scenarioWarnings, 1);
+
+  Test_Mission("\"mission_team\" \"Entente\"");
+  ck_assert_str_eq(Test_MissionValue("livery"), "");
+
+} END_TEST
 
 /**
  * @brief A mission is a single life's: without, the level is a match as ever.
@@ -8969,6 +9050,92 @@ START_TEST(mission_objective_is_only_its_teams) {
   gameNumObjectives = 0;
 
 } END_TEST
+
+/**
+ * @brief Where only the player's own progress toward the objective counts, the mission keeps what counts toward it
+ * to them; where the team's does, it keeps nothing.
+ */
+START_TEST(mission_keeps_its_targets_for_the_player) {
+
+  gameLevel.singleLife = true;
+
+  memset(gameObjectives, 0, sizeof(gameObjectives));
+  gameNumObjectives = 1;
+  Str_Copy(gameObjectives[0].name, "Balloon Bust", sizeof(gameObjectives[0].name));
+  gameObjectives[0].count = 1;
+
+  const char *keys = "\"mission_team\" \"Entente\" \"mission_objective\" \"Balloon Bust\"";
+  Test_Mission(keys);
+
+  ck_assert(G_MissionKeeps(&gameTeamList[TEAM_RED], "Balloon Bust"));
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_BLUE], "Balloon Bust"));
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_RED], ""));
+
+  gameNumCaps = 1;
+  Str_Copy(gameCaps[0].objective, "Balloon Bust", sizeof(gameCaps[0].objective));
+  Test_Mission(keys);
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_RED], "Balloon Bust"));
+  gameNumCaps = 0;
+
+  // a level that is no mission keeps nothing
+  Test_Mission("");
+  ck_assert(!G_MissionKeeps(NULL, ""));
+  ck_assert(!G_MissionKeeps(&gameTeamList[TEAM_RED], "Balloon Bust"));
+
+  gameNumObjectives = 0;
+
+} END_TEST
+
+/**
+ * @brief A bot of a mission's team does not hunt a balloon that only its player's own burning counts.
+ */
+START_TEST(bots_leave_a_missions_balloon_to_its_player)
+  {
+    gameLevel.singleLife = true;
+
+    memset(gameObjectives, 0, sizeof(gameObjectives));
+    gameNumObjectives = 1;
+    Str_Copy(gameObjectives[0].name, "Balloon Bust", sizeof(gameObjectives[0].name));
+    gameObjectives[0].count = 1;
+    Test_Mission("\"mission_team\" \"Entente\" \"mission_objective\" \"Balloon Bust\"");
+
+    // the field that the mission's helper gives the team stands nowhere, and the bot's alarms would look for it
+    gameAerodromes[0].team = NULL;
+
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" \"objective\" \"Balloon Bust\" }",
+                      &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const Vec3 start = Vec3_Add(balloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), start);
+    p->flying = p->departed = true;
+    clients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_eq(p->hunt, 0);
+
+    // and in a match, it does
+    gameLevel.singleLife = false;
+    gi.EntityValue = Entity_Value;
+    G_InitMission();
+    gi.EntityValue = Test_ChartBounds;
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_eq(p->hunt, 1);
+
+    gameNumObjectives = 0;
+  }
+END_TEST
 
 /**
  * @brief A mission still open at the time limit is lost, and one already decided stays as it is.
@@ -9217,6 +9384,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
   tcase_add_test(tcase, bots_share_out_the_balloons);
+  tcase_add_test(tcase, bots_leave_a_missions_balloon_to_its_player);
   tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bots_decide_beside_a_player_still_loading);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
@@ -9233,12 +9401,14 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, single_life_is_flown_once);
+  tcase_add_test(tcase, mission_names_a_livery);
   tcase_add_test(tcase, mission_is_a_single_life);
   tcase_add_test(tcase, mission_finds_its_team_uncounted);
   tcase_add_test(tcase, mission_wins_by_its_downs);
   tcase_add_test(tcase, mission_ends_with_the_flight);
   tcase_add_test(tcase, mission_wins_by_its_objective);
   tcase_add_test(tcase, mission_objective_is_only_its_teams);
+  tcase_add_test(tcase, mission_keeps_its_targets_for_the_player);
   tcase_add_test(tcase, mission_keeps_its_flights);
   tcase_add_test(tcase, mission_escorts_a_flight);
   tcase_add_test(tcase, mission_is_lost_out_of_time);
@@ -9246,6 +9416,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airborne_needs_an_aircraft);
   tcase_add_test(tcase, leaver_takes_their_credit);
   tcase_add_test(tcase, flight_respawns_a_crew_shot_down);
+  tcase_add_test(tcase, flight_of_a_single_life_does_not_respawn);
   tcase_add_test(tcase, airship_flight_scores_its_bombs_once);
   tcase_add_test(tcase, airship_shot_down_is_not_replaced);
   tcase_add_test(tcase, airship_brought_down_scores_its_arsonist);

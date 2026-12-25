@@ -499,15 +499,17 @@ down, or home and out of their aircraft, they see its debrief, which offers to f
 of the campaign is such a flight, with a goal of its own.
 
 A mission's worldspawn names `mission_team`, the player's team. The first field of that team in the scenario is the
-player's, and the first aircraft that it keeps, which the respawn menu has chosen for them; its flights' planes are
-not theirs to claim. The mission is won by
+player's, and the first aircraft that it keeps, which the respawn menu has chosen for them, in the livery that
+`mission_livery` names, if it names one; they may choose another, and their own aircraft and livery are chosen again
+once they leave the level. Its flights' planes are not theirs to claim. The mission is won by
 what is done, and not by any score, each of these that it names:
 
 - `mission_downs`: so many aircraft that the player shoots down.
 - `mission_objective`: the `func_objective` of that name met, its `count` of them. A patrol held and a field closed
   are won together, and a flight's crew lost is credited to nobody, so that where a `func_cap`, a field or a flight
   counts toward the objective, the player's team's progress counts. Otherwise only the player's own does, as for
-  balloons and guns, lest a wingman win the mission. The enemy completes no objective in a mission: their holding a
+  balloons and guns, lest a wingman win the mission; and the bots of the player's team leave those balloons and guns
+  to them. The enemy completes no objective in a mission: their holding a
   patrol area longer is no loss, and nothing tells the player that it is.
 - `mission_home`: a landing at a field of their team's, once the rest of their part is done.
 - `mission_escort`: the flight of that name getting home, `mission_escort_home` of its aircraft, or all of them.
@@ -582,7 +584,7 @@ route again; a bomber with its bombs aboard holds its course, which its gunners 
 A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
 is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in the same aircraft, as a player does, and
-rejoins its flight; the enemy scores each time it goes down. A crew that gets home lands, and scores what its flight spotted. The bots are added as
+rejoins its flight; the enemy scores each time it goes down. The crews of a flight with `single_life` set do not fly again once shot down, as a mission's named ace should not; the sortie ends once their wrecks have had time to fall. A crew that gets home lands, and scores what its flight spotted. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first, a seat each.
 
 The `ai` key may also name a group of the roster, such as `airmen-britain`: each seat that comes to it takes one of
