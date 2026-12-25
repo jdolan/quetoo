@@ -914,6 +914,17 @@ def crew_poses(aircraft):
 
 # The viewer. objfu brings pygame and OpenGL, so it is imported only here.
 
+def draw_mode(material, roots):
+  """How the engine draws a model's material, by its `.mat`'s surface flags: `blend` through what lies behind it, as
+  a windscreen's glass is, `test` cut to its picture's alpha, or `solid`."""
+  for root in roots:
+    mat = Path(root) / "models" / f"{material}.mat"
+    if mat.is_file():
+      surfaces = " ".join(re.findall(r'^\s*surface\s+"([^"]*)"', mask_comments(mat.read_text()), re.M))
+      return "blend" if "blend_" in surfaces else "test" if "alpha_test" in surfaces else "solid"
+  return "solid"
+
+
 class Model:
   """An OBJ, its faces by material, and its textures. A player model's faces are its meshes, which `skin` dresses, by
   their names: one that it does not name is not drawn."""
@@ -926,6 +937,7 @@ class Model:
       self.faces = {m: f for m, f in self.faces.items() if m.lower() in skin}
     self.textures = {}
     self.two_sided = set()
+    self.modes = {}
     for material in self.faces:
       if skin is not None:
         found = material_image(skin[material.lower()], roots)
@@ -933,6 +945,7 @@ class Model:
         diffusemap, two_sided = model_material(material, roots)
         if two_sided:
           self.two_sided.add(material)
+          self.modes[material] = draw_mode(material, roots)
         found = objfu.resolve_quetoo_material(diffusemap, roots, path.parent)
       if found is None:
         self.textures[material] = None
@@ -943,7 +956,27 @@ class Model:
 
   def draw(self, faces=None):
     import objfu
-    objfu.draw_mesh(self.verts, self.texcoords, self.faces if faces is None else faces, self.textures, self.two_sided)
+    from OpenGL.GL import (GL_ALPHA_TEST, GL_BLEND, GL_GREATER, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, glAlphaFunc,
+                           glBlendFunc, glDepthMask, glDisable, glEnable)
+    faces = self.faces if faces is None else faces
+    # solid faces first, then those cut to their picture, then the glass, which hides nothing that is drawn after it
+    for mode in ("solid", "test", "blend"):
+      drawn = {m: f for m, f in faces.items() if self.modes.get(m, "solid") == mode}
+      if not drawn:
+        continue
+      if mode == "test":
+        glEnable(GL_ALPHA_TEST)
+        glAlphaFunc(GL_GREATER, 0.5)
+      elif mode == "blend":
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glDepthMask(False)
+      objfu.draw_mesh(self.verts, self.texcoords, drawn, self.textures, self.two_sided)
+      if mode == "test":
+        glDisable(GL_ALPHA_TEST)
+      elif mode == "blend":
+        glDepthMask(True)
+        glDisable(GL_BLEND)
 
 
 class Figure:
