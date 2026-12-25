@@ -1448,6 +1448,93 @@ class AlpineTest(unittest.TestCase):
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class CountryTest(unittest.TestCase):
+  """What a preset paints besides its fields: `picardy`'s lie of the land, village girdle and shell holes."""
+
+  SIZE = (2048, 2048)
+  PIXELS = 512
+
+  @classmethod
+  def setUpClass(cls):
+    from terrainfu import country
+    cls.country = country
+    cls.preset = ground.PRESETS["picardy"]
+
+  def flat(self, value=(0.3, 0.4, 0.15)):
+    return np.full((self.PIXELS, self.PIXELS, 3), value, dtype=np.float32)
+
+  def test_chalk_shows_on_a_rise_and_damp_in_a_hollow(self):
+    y, x = np.mgrid[0:129, 0:129]
+    heights = (0.5 + 0.2 * np.exp(-((x - 32) ** 2 + (y - 64) ** 2) / 60.0)
+               - 0.2 * np.exp(-((x - 96) ** 2 + (y - 64) ** 2) / 60.0)).astype(np.float32)
+    colour = self.flat((0.55, 0.45, 0.3))
+    self.country.lie(colour, heights, self.SIZE, (0, 60), self.preset, 1)
+    at = lambda col: colour[240:272, col * 4 - 16:col * 4 + 16].mean(axis=(0, 1))
+    self.assertGreater(at(32)[2], at(64)[2], "paler on the rise")
+    self.assertLess(at(96).sum(), at(64).sum(), "darker in the hollow")
+
+  def test_paddocks_lie_about_a_village_and_not_on_an_airfield(self):
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    village = [("house", x, y, 0.0, 0.0, (10.0, 8.0)) for x in range(-90, 100, 30) for y in range(-90, 100, 30)]
+    field = ground.kept_mask([(100.0, -200.0, 400.0, 200.0)], self.SIZE, self.PIXELS)
+    before = colour.copy()
+    self.country.girdle(colour, crops, village, self.SIZE, self.preset, 1, lambda x, y: ground.gardens(x, y, self.preset, 1),
+                        field)
+    changed = np.abs(colour - before).sum(axis=2) > 0.02
+    self.assertTrue(changed[230:282, 230:282].mean() > 0.8, "the village's ground is painted")
+    self.assertFalse(changed[:40, :40].any(), "far from it, none")
+    self.assertFalse(changed[field].any(), "and none on the airfield")
+
+  def test_shell_holes_thin_out_behind_the_front_and_keep_off_what_they_are_told(self):
+    front = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    front[:, :64] = 1.0
+    keep = np.zeros((2048, 2048), dtype=bool)
+    keep[:1024] = True  # the north half
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    self.country.holes(colour, crops, front, keep, self.SIZE, self.preset, 1)
+    holed = crops != 0.0
+    self.assertFalse(holed[:240].any(), "none where they are kept off")
+    south = holed[272:]
+    near, far = south[:, 68:180].mean(), south[:, 300:].mean()
+    self.assertGreater(near, 2 * far)
+    self.assertGreater(near, 0.01)
+
+  def test_holes_and_hedges_stand_out_of_snow(self):
+    front = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    front[:, :64] = 1.0
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    through = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    self.country.holes(colour, crops, front, np.zeros((2048, 2048), dtype=bool), self.SIZE, self.preset, 1, through)
+    self.assertGreater(through.max(), 0.5)
+    self.assertGreater(through[:, 68:180].mean(), 2 * through[:, 300:].mean())
+    village = [("house", x, y, 0.0, 0.0, (10.0, 8.0)) for x in range(-90, 100, 30) for y in range(-90, 100, 30)]
+    through[:] = 0.0
+    self.country.girdle(colour, crops, village, self.SIZE, self.preset, 1,
+                        lambda x, y: ground.gardens(x, y, self.preset, 1), None, through)
+    self.assertGreater(through[200:312, 200:312].mean(), 0.1)
+    self.assertFalse(through[:40, :40].any())
+
+  def test_the_farmland_preset_has_none_of_them(self):
+    for key in ("lie", "girdle", "scatter", "tracks", "squares", "row_breaks"):
+      self.assertNotIn(key, ground.PRESETS["farmland"])
+      self.assertIn(key, self.preset)
+
+  def test_picardy_paints_in_every_season(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[30:34, :, 0] = 1.0
+    for season in ground.SEASONS:
+      preset = ground.season_preset(self.preset, season)
+      front = np.zeros((65, 65))
+      front[:, :12] = 1.0
+      rgb, _, _ = ground.ground(np.zeros((33, 33)), terrain, self.SIZE, (0, 100), 256, preset, 3, front,
+                                buildings=[("house", 200.0, 200.0, 0.0, 0.0, (10.0, 8.0))])
+      self.assertTrue(np.isfinite(rgb).all(), season)
+      if season != "summer":
+        self.assertNotEqual(preset["girdle"]["crown"], self.preset["girdle"]["crown"], season)
+        self.assertEqual(preset["girdle"]["reach"], self.preset["girdle"]["reach"], season)
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
 class SeasonTest(unittest.TestCase):
   SIZE = (6400, 6400)
 
