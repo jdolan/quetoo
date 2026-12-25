@@ -244,6 +244,9 @@ class MaterialTest(unittest.TestCase):
       self.assertEqual(aircraftfu.model_material("aircraft/x/boards", [root]), ("woods/pine", False))
       self.assertEqual(aircraftfu.model_material("aircraft/x/glass", [root]), ("aircraft/x/glass", True))
       self.assertEqual(aircraftfu.model_material("aircraft/x/skin", [root]), ("aircraft/x/skin", False))
+      self.assertEqual(aircraftfu.draw_mode("aircraft/x/glass", [root]), "blend")
+      self.assertEqual(aircraftfu.draw_mode("aircraft/x/boards", [root]), "solid")
+      self.assertEqual(aircraftfu.draw_mode("aircraft/x/skin", [root]), "solid")
 
 
 class ConfigTest(unittest.TestCase):
