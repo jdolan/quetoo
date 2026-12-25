@@ -466,7 +466,9 @@ vec3 sampleMaterialNormal(in vec2 texcoord, in mat3 tbn) {
  * An opaque map, a JPEG's or one that the renderer derives from the diffusemap, shines at the
  * material's specularity throughout, as every map did before the alpha was read. The alpha is in
  * the sample that the color is, so the gloss costs no fetch: it is filtered and mipmapped with
- * the color, and Toksvig then lowers the exponent it gives where the normalmap varies.
+ * the color, and Toksvig then lowers the exponent it gives where the normalmap varies, as far as it does
+ * in the mip level that is on the screen: the ripples of water that a pixel far below spans average to a
+ * normal that hardly tilts, and under a sharp highlight it flips the pixel from bright to dark each frame.
  */
 vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
@@ -476,7 +478,8 @@ vec4 sampleMaterialSpecular(in vec2 texcoord) {
 
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
   vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
-  vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), 1.0).xyz * 2.0 - 1.0) * roughness;
+  const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
+  vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
 
   float power = pow(1.0 + material.specularity * texel.a, 4.0);
   specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
