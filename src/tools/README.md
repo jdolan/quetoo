@@ -671,7 +671,7 @@ A map's gun positions, as a pilot found batteries from the air, are painted in i
 of trampled earth about the pieces, the track worn to it from the road and the spoil of their pits. So they are
 painted as roads are, and kept clear of woods and grass.
 
-A material's texture is four layers of its size, which the engine compresses as it first loads them: a 4096 one
+A ground's material is three layers of its size, which the engine compresses as it first loads them: a 4096 one
 takes about 64 MB of video memory, and an 8192 one 256 MB. Painting cappy's at 8192 takes about three minutes a season
 and 15 GB of memory; at 4096, 50 seconds and 4 GB.
 A material stage can lay a small tiling texture over the mega-map for the grain seen up close.

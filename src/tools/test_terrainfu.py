@@ -1514,6 +1514,9 @@ class CountryTest(unittest.TestCase):
       rgb, _, _ = ground.ground(np.zeros((33, 33)), terrain, self.SIZE, (0, 100), 256, preset, 3, front,
                                 buildings=[("house", 200.0, 200.0, 0.0, 0.0, (10.0, 8.0))])
       self.assertTrue(np.isfinite(rgb).all(), season)
+      if season != "summer":
+        self.assertNotEqual(preset["girdle"]["crown"], self.preset["girdle"]["crown"], season)
+        self.assertEqual(preset["girdle"]["reach"], self.preset["girdle"]["reach"], season)
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")

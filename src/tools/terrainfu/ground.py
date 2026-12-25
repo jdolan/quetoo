@@ -211,6 +211,46 @@ PRESETS["picardy"] = {
   },
 }
 
+# the picardy preset's own seasons: its closes and squares turn with the year, and its front stays chalk, which the
+# farmland's seasons would brown
+PRESETS["picardy"]["seasons"] = {
+  "autumn": {
+    "chalk": (174, 166, 144),
+    "squares": ((100, 98, 62), 0.7),
+    "girdle": {
+      "pasture": (116, 112, 72),
+      "orchard": (108, 100, 48),
+      "crown": (116, 80, 36),
+      "hedge": (80, 68, 32),
+      "gardens": ((96, 96, 52), (112, 92, 62), (88, 70, 50), (130, 108, 80), (104, 98, 60), (136, 120, 88)),
+    },
+    "front": {"chalk": (200, 192, 170), "lime": (1.5, 1.35), "water": (78, 80, 68), "pools": 0.2},
+  },
+  "winter": {
+    "squares": ((126, 118, 102), 0.3),
+    "girdle": {
+      "pasture": (108, 104, 84),
+      "orchard": (100, 96, 76),
+      "crown": (70, 58, 46),
+      "hedge": (66, 56, 44),
+      "gardens": ((100, 96, 76), (96, 82, 66), (80, 68, 56), (112, 100, 80), (104, 100, 82), (124, 114, 94)),
+    },
+    "front": {"chalk": (178, 172, 158), "lime": (1.2, 1.1)},
+  },
+  "spring": {
+    "chalk": (192, 182, 158),
+    "squares": ((114, 134, 68), 0.75),
+    "girdle": {
+      "pasture": (112, 138, 74),
+      "orchard": (100, 134, 62),
+      "crown": (132, 158, 100),  # apple and pear in blossom
+      "hedge": (66, 100, 42),
+      "gardens": ((100, 144, 58), (132, 168, 86), (84, 122, 46), (112, 86, 62), (120, 148, 80), (146, 124, 96)),
+    },
+    "front": {"chalk": (204, 196, 174), "lime": (1.5, 1.35), "water": (92, 96, 82), "pools": 0.2},
+  },
+}
+
 # what each season changes of the alpine preset's upland
 UPLAND_SEASONS = {
   "summer": {},
@@ -359,6 +399,9 @@ def season_preset(preset: dict, season: str) -> dict:
   out = {**preset, **{k: v for k, v in changes.items() if k not in merged}}
   for k in merged:
     out[k] = {**preset[k], **changes.get(k, {})}
+  # a preset's own seasons, over these: the keys of its own, and what of the front's is its country's in any weather
+  for key, value in preset.get("seasons", {}).get(season, {}).items():
+    out[key] = {**out[key], **value} if isinstance(value, dict) else value
   if "upland" in preset:
     out.update(VALLEY_SEASONS.get(season, {}))
     out["upland"] = {**preset["upland"], **UPLAND_SEASONS[season]}
