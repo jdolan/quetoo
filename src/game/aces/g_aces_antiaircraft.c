@@ -192,7 +192,8 @@ static const GameClient *G_Antiaircraft_Choose(const GameGroundGun *a, const Vec
   float closest = FLT_MAX;
 
   G_ForEachClient(cl, {
-    if (!G_IsAirborneEnemy(a->team, cl)) {
+    // nor what only passes by, which they would bring down on its way
+    if (!G_IsAirborneEnemy(a->team, cl) || G_Flight_Passes(cl)) {
       continue;
     }
 
