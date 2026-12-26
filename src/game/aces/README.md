@@ -148,7 +148,9 @@ one that their team does not hold before one that it does. `sv_minClients` fills
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
-  nearly head on, destroy each other. What breaks away falls all the way to the ground. A god's
+  nearly head on, destroy each other. What breaks away falls all the way to the ground. A collision is no
+  one's victory: each pilot it brings down has crashed, unless an enemy's bullets had struck them before,
+  which are credited as for any crash. A god's
   aircraft (`god`, with `g_cheats`) loses nothing in a collision, and tears free of an aircraft it
   would have tangled with, but striking the ground still kills it.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
