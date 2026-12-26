@@ -315,7 +315,7 @@ START_TEST(check_Aces_AirshipLeaks) {
 
   GameAirshipHull hull = { 0 };
 
-  // a bullet's ten points let out 0.3%, and a hundred of them, spread along the hull, 30%, and light none of it
+  // a bullet's ten points let out 0.05%, and a hundred of them, spread along the hull, 5%, and light none of it
   for (int32_t i = 0; i < 100; i++) {
     ck_assert(!G_AirshipHit(&hull, i % G_AIRSHIP_SECTIONS, 10.f));
     G_AirshipBurn(&hull, 1.f);
@@ -333,14 +333,17 @@ START_TEST(check_Aces_AirshipLeaks) {
   }
   ck_assert_int_eq(G_AirshipBurning(&slow), 0);
 
-  // but a burst of ten does, once
+  // a second of two guns' fire at one section does not either, but three do, once
   GameAirshipHull burst = { 0 };
-  bool lit = false;
-  for (int32_t i = 0; i < 12; i++) {
-    lit |= G_AirshipHit(&burst, 3, 10.f);
+  int32_t lit = 0;
+  for (int32_t i = 1; i <= 70; i++) {
+    if (G_AirshipHit(&burst, 3, 10.f)) {
+      ck_assert_int_eq(lit, 0);
+      lit = i;
+    }
     G_AirshipBurn(&burst, .05f);
   }
-  ck_assert(lit);
+  ck_assert_int_ge(lit, 60);
   ck_assert_int_eq(G_AirshipBurning(&burst), 1 << 3);
 }
 END_TEST
@@ -351,9 +354,7 @@ END_TEST
 START_TEST(check_Aces_AirshipBurns) {
 
   GameAirshipHull hull = { 0 };
-  for (int32_t i = 0; i < 12; i++) {
-    G_AirshipHit(&hull, 3, 10.f);
-  }
+  G_AirshipHit(&hull, 3, G_AIRSHIP_IGNITE);
 
   float first = -1.f, second = -1.f, broken = -1.f;
 
