@@ -1016,8 +1016,9 @@ pilot whom a player picked, or whom the `ai` key names, counts as one of their t
 A bot flies the livery that its `ai.lst` entry names for the aircraft it flies, and the aircraft as modelled where it
 names none, so that the pilots with their own stand out. A player wears any that they choose.
 
-A match with aces sets `min_clients` to 8, four a side: an ace and three airmen. Each human who joins takes a bot's
-place.
+A match sets `min_clients` to 16, eight a side, and a flight that its scenario flies joins on top. About one AI in
+eight is an ace, and so is at least one a side where the scenario lists any for its front and year, and the rest are
+airmen. Each human who joins takes a bot's place.
 
 ### Editing a scenario
 
