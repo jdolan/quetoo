@@ -39,9 +39,10 @@
 
 /**
  * @brief The cells, in metres, that the terraces of one model are drawn together in: the walls and roofs, seen
- * far off, and what stands about them, whose cells are finer to be culled sooner.
+ * far off, and what stands about them, whose cells are finer to be culled sooner. Each cell is a draw for each
+ * model, in each pass, so that it is their number that costs: London's ran at half the rate in cells of 512 m.
  */
-#define CG_TERRACES_CELL 512.f
+#define CG_TERRACES_CELL 1024.f
 #define CG_TERRACES_NEAR_CELL 256.f
 
 /**
@@ -208,6 +209,10 @@ static void Cg_misc_terraces_Think(CGameEntity *self) {
 
   const float buildings = cg_buildingDistance->value > 0.f ? cg_buildingDistance->value : CG_TERRACES_NEAR;
 
+  // the last of the sun's shadow maps spans the whole world, at some metres to a texel: every group beyond the
+  // others would be drawn into it, which cost London half its frame rate, for shadows too fine to show there
+  const float shadows = cgi.GetCvarValue("r_shadowDirectionalDistance");
+
   const float fades[2] = {
     terraces->distance * cgameUnitsPerMetre,
     Minf(buildings, terraces->distance) * cgameUnitsPerMetre,
@@ -217,12 +222,13 @@ static void Cg_misc_terraces_Think(CGameEntity *self) {
   for (int32_t i = 0; i < terraces->numGroups; i++, group++) {
     const float fade = fades[group->near];
 
-    const Vec3 nearest = Box3_ClampPoint(group->bounds, cgi.view->origin);
-    if (Vec3_Distance(nearest, cgi.view->origin) > fade + CG_TERRACES_REACH * cgameUnitsPerMetre) {
+    const float distance = Vec3_Distance(Box3_ClampPoint(group->bounds, cgi.view->origin), cgi.view->origin);
+    if (distance > fade + CG_TERRACES_REACH * cgameUnitsPerMetre) {
       continue;
     }
 
     group->entity.fadeDistance = fade;
+    group->entity.effects = distance > shadows ? EF_NO_SHADOW : 0;
     cgi.AddEntity(cgi.view, &group->entity);
   }
 }

@@ -1211,7 +1211,7 @@ trees, and a lower `cg_vegetationDensity` places the first of them.
 A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
 `src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls
 and roofs to the entity's `distance` in metres, 6000 without it, and their chimneys and yards to
-`cg_buildingDistance`. Nothing strikes them, so the map holds a solid where they stand, which is not drawn.
+`cg_buildingDistance`. Those beyond `r_shadowDirectionalDistance` cast no shadow. Nothing strikes them, so the map holds a solid where they stand, which is not drawn.
 
 A map's files are kept by kind, each kind in a directory of the map's name, as `scenarios/<map>/` and
 `mapshots/<map>/` are:
