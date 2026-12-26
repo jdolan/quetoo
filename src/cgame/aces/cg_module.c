@@ -1335,6 +1335,10 @@ void Cg_Module_Shutdown(void) {
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
 
+  // the renderer may free the aircraft's media before a level loads them anew, as `r_restart` does at the menus, and
+  // the viewer would draw what was freed
+  Cg_ClearAircraft();
+
   for (size_t i = 0; i < lengthof(defaults); i++) {
     if (*defaults[i].engine) {
       cgi.RestoreCvarDefault(defaults[i].name, defaults[i].engine);
