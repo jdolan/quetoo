@@ -4060,13 +4060,13 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   Vec3 home = p->origin;
   float altitude = cruise;
   if (p->landing == G_AI_LANDING_JOIN) {
-    home = Vec3_Fmaf(p->touchdown, -doctrine.finalRange, p->approach);
+    home = Vec3_Fmaf(p->touchdown, -p->finalRange, p->approach);
 
     // it comes down toward its approach from afar, by a shallow slope, and so is not high when it gets there,
     // and comes down below the deck as it nears it: held at the deck, it circled there, too high to turn onto
     // its final
     const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(home));
-    const float slope = p->touchdown.z + doctrine.finalRange * G_Ai_Glide(a, p->touchdown.z) +
+    const float slope = p->touchdown.z + p->finalRange * G_Ai_Glide(a, p->touchdown.z) +
       .06f * Maxf(distance - 500.f, 0.f);
     const float floor = ground + Clampf(.1f * distance, doctrine.clearance, doctrine.deck);
     altitude = Minf(cruise, Maxf(slope, floor));
@@ -4140,40 +4140,61 @@ static float G_Ai_ClearRun(const GameClient *cl, const PMoveAircraft *a, const V
 }
 
 /**
- * @brief Finds the field that a bot flying home lands at: the nearest open field of its team's, or of
- * no team's, that is on the ground. Its runway is the longer way across it, laid into the wind, or, in none, the
- * way that the pilot comes to it, unless the other way has more room; and it touches down well in along it, to have
- * the field's length to stop in.
- * @return True if there is such a field, and the pilot has its aim point and heading.
+ * @return How far short of the aim point, in metres, a bot starts a final that it can get down to and fly clear
+ * of the ground, heading that way; or 0 if there is none. It starts one further out where the ground stands too
+ * high: the bot keeps its clearance above the ground until its final, which can only come down so steeply.
  */
-static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
+static float G_Ai_FinalRange(const GameClient *cl, const PMoveAircraft *a, const Vec3 aim, const Vec3 approach) {
+
+  static const float shares[] = { 1.f, 4.f / 3.f, 5.f / 3.f };
+
+  const Box3 inside = G_Ai_Inside();
+  const float glide = G_Ai_Glide(a, aim.z);
+
+  // the glide is looked over down to twice the flare's height: lower than that, ground that stands a little
+  // above the aim point, as on a sloping field, is met by the flare, which goes by the height above it
+  const Vec3 end = Vec3_Fmaf(Vec3_Fmaf(aim, -2.f * doctrine.flareHeight / glide, approach), 2.f * doctrine.flareHeight, Vec3_Up());
+
+  for (size_t i = 0; i < lengthof(shares); i++) {
+    const float range = shares[i] * doctrine.finalRange;
+    Vec3 start = Vec3_Fmaf(aim, -range, approach);
+
+    // a final that starts off the map is never flown: the bot turns back from the edge first
+    start.z = inside.mins.z;
+    if (!Box3_ContainsPoint(inside, start)) {
+      continue;
+    }
+
+    const Vec3 above = MakeVec3(start.x, start.y, aim.z + doctrine.sounding);
+    const Vec3 below = MakeVec3(start.x, start.y, aim.z - doctrine.sounding);
+    const float ground = gi.Trace(above, below, Box3_Zero(), cl->entity, G_AI_GROUND).end.z;
+    if (ground + doctrine.clearance > aim.z + range * PM_CLIMB_DESCENT) {
+      continue;
+    }
+
+    start.z = aim.z + range * glide;
+    const Vec3 down = Vec3_Subtract(end, start);
+    if (G_Ai_ClearRun(cl, a, start, Vec3_Normalize(down), Vec3_Length(down)) == 1.f) {
+      return range;
+    }
+  }
+
+  return 0.f;
+}
+
+/**
+ * @brief Lays a bot's landing at the field. Its runway is the longer way across it, laid into the wind, or, in
+ * none, the way that the pilot comes to it, unless the other way has more room, or only the other has a final
+ * clear of the ground and as much room; and it touches down well in along it, to have the field's length to
+ * stop in.
+ * @param range Set to how far short of the aim point its final starts, or to 0 if neither way has a clear one.
+ * @return True if there is ground to aim for, and the aim point and heading of its approach are set.
+ */
+static bool G_Ai_LayLanding(const GameClient *cl, const PMoveAircraft *a, const GameAerodrome *field, Vec3 *aim,
+                            Vec3 *approach, float *range) {
 
   const Vec3 origin = cl->entity->s.origin;
-  const GameAerodrome *best = NULL;
-  float nearest = FLT_MAX;
-
-  for (int32_t i = 0; i < gameNumAerodromes; i++) {
-    const GameAerodrome *aerodrome = &gameAerodromes[i];
-
-    if (aerodrome->air || !aerodrome->entity || !aerodrome->entity->inUse || G_Aerodrome_IsClosed(aerodrome)) {
-      continue;
-    }
-    if (gameLevel.teams && aerodrome->team && aerodrome->team != cl->persistent.team) {
-      continue;
-    }
-
-    const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(Box3_Center(aerodrome->entity->absBounds)));
-    if (distance < nearest) {
-      nearest = distance;
-      best = aerodrome;
-    }
-  }
-
-  if (!best) {
-    return false;
-  }
-
-  const Box3 bounds = best->entity->absBounds;
+  const Box3 bounds = field->entity->absBounds;
   const Vec3 middle = Box3_Center(bounds);
   const float dx = bounds.maxs.x - bounds.mins.x, dy = bounds.maxs.y - bounds.mins.y;
 
@@ -4190,9 +4211,9 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
 
   // the ground at the aim point, below the field's top
   const float back = .5f * length * doctrine.touchdownShare;
-  Vec3 aim = Vec3_Fmaf(middle, -back, axis);
-  const Vec3 top = MakeVec3(aim.x, aim.y, bounds.maxs.z + 100.f);
-  const Vec3 bottom = MakeVec3(aim.x, aim.y, bounds.mins.z - 3000.f);
+  Vec3 point = Vec3_Fmaf(middle, -back, axis);
+  const Vec3 top = MakeVec3(point.x, point.y, bounds.maxs.z + 100.f);
+  const Vec3 bottom = MakeVec3(point.x, point.y, bounds.mins.z - 3000.f);
   const CollisionTrace trace = gi.Trace(top, bottom, Box3_Zero(), cl->entity, G_AI_GROUND);
   if (trace.fraction >= 1.f) {
     return false;
@@ -4207,21 +4228,87 @@ static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
   start.z = other.z = inside.mins.z;
   const bool onMap = Box3_ContainsPoint(inside, start), otherOnMap = Box3_ContainsPoint(inside, other);
 
-  const PMoveAircraft *a = G_Ai_Aircraft(cl);
   const float run = back + .5f * length, height = trace.end.z + 2.f;
-  const Vec3 from = MakeVec3(aim.x, aim.y, height);
+  const Vec3 from = MakeVec3(point.x, point.y, height);
   const Vec3 opposite = Vec3_Fmaf(MakeVec3(middle.x, middle.y, height), back, axis);
 
-  if (onMap != otherOnMap ? otherOnMap :
-      G_Ai_ClearRun(cl, a, opposite, Vec3_Scale(axis, -1.f), run) > G_Ai_ClearRun(cl, a, from, axis, run)) {
-    axis = Vec3_Scale(axis, -1.f);
-    aim = Vec3_Fmaf(middle, -back, axis);
-  }
-  aim.z = trace.end.z;
+  // the room to roll out this way, and the other
+  float room = G_Ai_ClearRun(cl, a, from, axis, run);
+  float otherRoom = G_Ai_ClearRun(cl, a, opposite, Vec3_Scale(axis, -1.f), run);
 
-  p->touchdown = aim;
-  p->approach = axis;
+  if (onMap != otherOnMap ? otherOnMap : otherRoom > room) {
+    axis = Vec3_Scale(axis, -1.f);
+    point = Vec3_Fmaf(middle, -back, axis);
+
+    const float swap = room;
+    room = otherRoom;
+    otherRoom = swap;
+  }
+  point.z = trace.end.z;
+
+  // it turns about for a clear final only where it has as much room to roll out that way: a final over a hill is
+  // flown over more often than a roll into a house is lived through
+  *range = G_Ai_FinalRange(cl, a, point, axis);
+  if (*range == 0.f && otherRoom >= room) {
+    Vec3 reverse = Vec3_Fmaf(middle, back, axis);
+    reverse.z = trace.end.z;
+
+    *range = G_Ai_FinalRange(cl, a, reverse, Vec3_Scale(axis, -1.f));
+    if (*range > 0.f) {
+      point = reverse;
+      axis = Vec3_Scale(axis, -1.f);
+    }
+  }
+
+  *aim = point;
+  *approach = axis;
   return true;
+}
+
+/**
+ * @brief Finds the field that a bot flying home lands at: the nearest open field of its team's, or of no
+ * team's, that is on the ground and has a final clear of it, or, where none has, the nearest.
+ * @return True if there is such a field, and the pilot has its aim point, heading and the start of its final.
+ */
+static bool G_Ai_HomeField(const GameClient *cl, GameAiPilot *p) {
+
+  const Vec3 origin = cl->entity->s.origin;
+  const PMoveAircraft *a = G_Ai_Aircraft(cl);
+  float nearest = FLT_MAX;
+  bool clear = false;
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    const GameAerodrome *aerodrome = &gameAerodromes[i];
+
+    if (aerodrome->air || !aerodrome->entity || !aerodrome->entity->inUse || G_Aerodrome_IsClosed(aerodrome)) {
+      continue;
+    }
+    if (gameLevel.teams && aerodrome->team && aerodrome->team != cl->persistent.team) {
+      continue;
+    }
+
+    const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(Box3_Center(aerodrome->entity->absBounds)));
+    if (clear && distance >= nearest) {
+      continue;
+    }
+
+    Vec3 aim, approach;
+    float range;
+    if (!G_Ai_LayLanding(cl, a, aerodrome, &aim, &approach, &range)) {
+      continue;
+    }
+    if (range == 0.f && (clear || distance >= nearest)) {
+      continue;
+    }
+
+    clear = range > 0.f;
+    nearest = distance;
+    p->touchdown = aim;
+    p->approach = approach;
+    p->finalRange = clear ? range : doctrine.finalRange;
+  }
+
+  return nearest < FLT_MAX;
 }
 
 /**

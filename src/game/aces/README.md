@@ -148,7 +148,9 @@ one that their team does not hold before one that it does. `sv_minClients` fills
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
-  nearly head on, destroy each other. What breaks away falls all the way to the ground. A god's
+  nearly head on, destroy each other. What breaks away falls all the way to the ground. A collision is no
+  one's victory: each pilot it brings down has crashed, unless an enemy's bullets had struck them before,
+  which are credited as for any crash. A god's
   aircraft (`god`, with `g_cheats`) loses nothing in a collision, and tears free of an aircraft it
   would have tangled with, but striking the ground still kills it.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
@@ -1345,7 +1347,10 @@ both. The guns share their bullets, `bullets` for each.
 
 Its **mounts** are its gunners' flexible guns, each a gun of `guns/` at its muzzle, with the arcs it
 may fire through and its gunner's hit boxes. Each gunner has 1,000 rounds (`PM_GUNNER_ROUNDS`), in drums that take
-him a moment to change, and his gun is silent once they are gone:
+him a moment to change, and his gun is silent once they are gone. A gunner works the
+mount whose muzzle is within a metre of his seat, or that names it, as `"seat": 2`, counting from the pilot's, 0. A
+second mount of one seat, as a bomber's belly gun is, is that one gunner's second gun: it lists no `hitBoxes`, and he serves
+whichever bears, the first of them if both do, one at a time and from the one supply:
 `"mounts": [ { "gun": "lewis", "muzzle": [x, y, z], "bearing": [least, most], "elevation": [low, high], "hitBoxes": [ ... ] }, ... ]`.
 The bearings are from the nose, to either side. A mount may also hold up to four `"masks"`, each
 `[least bearing, most bearing, low elevation, high elevation]`, the rectangles of those arcs that its own aircraft hides

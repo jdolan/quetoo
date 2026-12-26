@@ -102,6 +102,11 @@ typedef struct {
   int32_t rounds, spare;
 
   /**
+   * @brief The mount whose gun he serves, of those that he works.
+   */
+  int32_t mount;
+
+  /**
    * @brief The aircraft or balloon he is engaging, and when he opens fire on it, after his reaction.
    */
   const GameEntity *target;
@@ -472,10 +477,11 @@ typedef struct {
   /**
    * @brief How far a bot whose pilot is wounded, or whose aircraft is damaged, has got on its way home to land;
    * the point of its runway that it means to touch down at, on the ground, and the heading of its approach,
-   * into the wind; and since when it has been at rest.
+   * into the wind; how far short of that point its final starts; and since when it has been at rest.
    */
   GameAiLanding landing;
   Vec3 touchdown, approach;
+  float finalRange;
   uint32_t restSince;
 
   /**

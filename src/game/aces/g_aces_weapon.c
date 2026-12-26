@@ -525,7 +525,7 @@ static void G_GunnerRest(GameGunner *g, float skill) {
 }
 
 /**
- * @brief Works one gunner: he picks the nearest enemy aircraft that his gun bears on, in range, and
+ * @brief Works one gunner, by his first mount: he picks the nearest enemy aircraft that his gun bears on, in range, and
  * in the clear, or with none, the nearest such enemy balloon in the air, takes a moment to react to
  * it, and fires a burst at where it will be, with an error that his skill sets, then rests; and changes
  * his drum when it is spent, until he has no more. He turns all the while (`G_GunnerTurn`), and fires
@@ -533,16 +533,17 @@ static void G_GunnerRest(GameGunner *g, float skill) {
  * that he does not face his aim for. Where he holds fire, a teammate in the line, or the target out of
  * his arcs or out of the fight, his burst ends.
  */
-static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, float skill, const GameGunnerTargets *enemies) {
+static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t gunner, float skill, const GameGunnerTargets *enemies) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
-  GameGunner *g = &s->gunners[mount];
+  GameGunner *g = &s->gunners[gunner];
 
   if (g->health <= 0.f) {
     return;
   }
 
-  const Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
+  int32_t mount = g->mount;
+  Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
 
   G_GunnerTurn(cl, a, mount, g, muzzle, enemies);
 
@@ -609,20 +610,35 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
     return;
   }
 
-  // the nearest enemy aircraft that his gun bears on, or with none, the nearest such enemy balloon
-  GameGunnerTargets t = *enemies;
-  const GameEntity *target = G_GunnerChoose(cl, a, mount, muzzle, t.targets, t.positions, t.count);
+  // the nearest enemy aircraft that a gun of his bears on, the first of them that does, or with none, the nearest
+  // such enemy balloon
+  const GameEntity *target = NULL;
 
-  if (!target) {
-    t.count = 0;
+  for (int32_t balloons = 0; balloons < 2 && !target; balloons++) {
+    GameGunnerTargets all = *enemies;
 
-    for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
-      if (G_GunnerBalloon(cl, &gameBalloons[i])) {
-        G_AddGunnerTarget(cl, &t, gameBalloons[i].ent);
+    if (balloons) {
+      all.count = 0;
+
+      for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+        if (G_GunnerBalloon(cl, &gameBalloons[i])) {
+          G_AddGunnerTarget(cl, &all, gameBalloons[i].ent);
+        }
       }
     }
 
-    target = G_GunnerChoose(cl, a, mount, muzzle, t.targets, t.positions, t.count);
+    for (int32_t i = gunner; i < a->numMounts && !target; i++) {
+      if (Pm_MountGunner(a, i) == gunner) {
+        GameGunnerTargets t = all;
+        const Vec3 at = G_AircraftPoint(cl, a->mounts[i].gun);
+
+        target = G_GunnerChoose(cl, a, i, at, t.targets, t.positions, t.count);
+        if (target) {
+          mount = g->mount = i;
+          muzzle = at;
+        }
+      }
+    }
   }
 
   if (!target || !G_GunnerTarget(cl, target, &origin, &motion)) {
@@ -682,7 +698,9 @@ void G_RunGunners(GameClient *cl) {
   });
 
   for (int32_t i = 0; i < a->numMounts; i++) {
-    G_RunGunner(cl, s, i, skill, &enemies);
+    if (Pm_MountGunner(a, i) == i) {
+      G_RunGunner(cl, s, i, skill, &enemies);
+    }
   }
 }
 

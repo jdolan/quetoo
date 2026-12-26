@@ -69,13 +69,6 @@
 #define G_COLLISION_DEATH 100
 
 /**
- * @brief The points of damage that a collision does an aircraft that it costs anything,
- * which credits its death, however it comes, to the other: as much as the bullets that break an
- * airframe up do.
- */
-#define G_COLLISION_DAMAGE (1.f / G_AIRFRAME_DAMAGE)
-
-/**
  * @brief The share of two colliding aircraft's relative momentum that passes between them as what is
  * soft breaks and what struck it tears on through it; and the share of their closing speed that two
  * that rebound part at.
@@ -380,10 +373,10 @@ static int32_t G_CollisionLosses(const GameClient *cl, PMoveCollisionPart part, 
 
 /**
  * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other.
- * The damage credits the other with its death, however it comes: a killed pilot's a moment later, a
- * broken up aircraft's pilot's as it strikes the ground, and a deadstick landing's, if it fails.
+ * It credits no one with its death, since who flew into whom can't be told: only a pilot whose bullets had
+ * struck it is credited, as for any crash.
  */
-static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses, const GameClient *other) {
+static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses) {
 
   if (!losses) {
     return;
@@ -391,9 +384,6 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 
   GameClient *cl = b->cl;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
-
-  // a god loses nothing (G_CollisionLosses), so this aircraft is no god's, and its damage counts
-  G_AircraftDamage(cl, other, G_COLLISION_DAMAGE, false);
 
   int32_t structures = 0;
   if (losses & PM_LOSE_STRUCTURE) {
@@ -471,8 +461,8 @@ static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxe
 
   G_CollisionImpulse(a->cl, b->cl, normal, contact);
 
-  G_CollisionLose(a, ca, lossA, b->cl);
-  G_CollisionLose(b, cb, lossB, a->cl);
+  G_CollisionLose(a, ca, lossA);
+  G_CollisionLose(b, cb, lossB);
 
   if (contact == PM_CONTACT_TANGLE) {
     G_AircraftCrash(Vec3_Mix(ca->point, cb->point, .5f), Vec3_Mix(va, vb, .5f), -1);
@@ -641,7 +631,7 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
 
   G_Ai_Profile_Event(a->cl->ps.client, "COLLIDE", "balloon=%d closing=%d lost=%d", index, (int32_t) speed, losses);
 
-  G_CollisionLose(a, &c, losses, NULL);
+  G_CollisionLose(a, &c, losses);
 
   G_Balloon_Damage(balloon, &(GameDamage) {
     .target = balloon->ent,

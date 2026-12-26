@@ -164,7 +164,7 @@ void G_ClientAnimation_Aces(GameClient *cl) {
   uint32_t killed = 0;
   for (int32_t m = 0; m < a->numMounts; m++) {
     const int32_t seat = Pm_MountSeat(a, m);
-    if (seat != -1 && s->gunners[m].health <= 0.f) {
+    if (seat != -1 && Pm_MountGunner(a, m) == m && s->gunners[m].health <= 0.f) {
       killed |= Pm_GunnerBit(a, seat);
     }
   }

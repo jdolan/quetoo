@@ -520,6 +520,11 @@ typedef struct {
   Vec3 gun;
 
   /**
+   * @brief The seat of the crewman who works it, or 0, the pilot's, for the nearest within his reach of the muzzle.
+   */
+  int32_t seat;
+
+  /**
    * @brief The least and the greatest bearing, in degrees from the nose, 0 to 180, to either side,
    * and the lowest and highest elevation, in degrees, the gun may fire at.
    */
@@ -1786,9 +1791,9 @@ int32_t Pm_GunnerChoose(const PMoveAircraft *a, int32_t mount, const Vec3 *posit
 #define PM_GUNNER_FACING 15.f
 
 /**
- * @return The mount that the crewman at the seat works, the first whose muzzle is within his reach
- * (`PM_GUNNER_REACH`) and nearer his seat than any other of the crew's, or -1 if none is, or the seat
- * is the pilot's.
+ * @return The mount that the crewman at the seat works, the first that names his seat, or that names none and whose
+ * muzzle is within his reach (`PM_GUNNER_REACH`) and nearer his seat than any other of the crew's, or -1 if none is,
+ * or the seat is the pilot's.
  */
 int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
 
@@ -1796,6 +1801,12 @@ int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
  * @return The seat of the crewman who works the mount, as `Pm_SeatMount` matches them, or -1.
  */
 int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
+
+/**
+ * @return The first of the mounts that the mount's gunner works, by which he is known: the mount itself, but for a
+ * second gun within reach of one seat, as a bomber's belly gun is, which the one man serves in turn with his first.
+ */
+int32_t Pm_MountGunner(const PMoveAircraft *a, int32_t mount);
 
 /**
  * @return The bit that stands for the gunner at the seat among the aircraft's gunners, in the order of
