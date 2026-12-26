@@ -254,7 +254,7 @@
                       "class": "CvarSlider",
                       "min": 90,
                       "max": 130,
-                      "step": 5,
+                      "step": 1,
                       "var": "cg_fov",
                       "labelFormat": "%0.0f°"
                     }
