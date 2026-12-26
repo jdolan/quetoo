@@ -577,7 +577,7 @@ PRESETS["vosges"] = {
   "upland": {
     **PRESETS["alpine"]["upland"],
     "height": (520.0, 900.0),
-    "slope": (10.0, 20.0),
+    "slope": (17.0, 28.0),  # the foot hills' fields climb slopes that the alpine's would give to pasture
     "pasture": ((82, 112, 46), (116, 110, 74)),
     "high": (900.0, 1180.0),
     "rock": (38.0, 52.0),
@@ -587,8 +587,9 @@ PRESETS["vosges"] = {
   },
   "summits": {"above": 1100.0, "heath": (100, 86, 74), "blotch": (146, 128, 92),
               "stone": {"share": 0.05, "colour": (164, 160, 150)}},
-  "terraces": {"band": (290.0, 470.0), "slope": (7.0, 30.0), "step": 5.0, "all_round": 0.2, "patches": (0.0, 0.25),
-               "benches": ((92, 108, 62), (104, 112, 68), (84, 102, 54), (148, 126, 100), (110, 116, 72)),
+  "terraces": {"band": (290.0, 470.0), "slope": (7.0, 30.0), "step": 5.0, "parcel": 46.0, "walled": 0.7,
+               "all_round": 0.2, "patches": (0.1, 0.4),
+               "benches": ((78, 100, 50), (112, 116, 62), (92, 108, 58), (152, 126, 96), (120, 122, 78), (66, 90, 44)),
                "wall": (66, 58, 48), "top": (176, 164, 142)},
   "front": {**PRESETS["picardy"]["front"], "earth": ((150, 138, 124), (110, 96, 82), (146, 142, 134), (92, 80, 66)),
             "mud": (80, 68, 54), "chalk": (170, 160, 146), "lime": (0.8, 0.8), "water": (86, 84, 70), "pools": 0.12},
@@ -620,8 +621,9 @@ PRESETS["grappa"] = {
   "tracks": ((198, 190, 176), 1.6, 0.2),
   "braids": {"run": 40.0, "water": (84, 130, 118), "scrub": (66, 78, 36)},
   "planted": {"below": 260.0, "field": 130.0, "rows": 22.0, "trees": 6.0, "share": 0.75, "crown": (58, 74, 36)},
-  "terraces": {"band": (180.0, 720.0), "slope": (14.0, 38.0), "step": 4.0, "all_round": 0.35, "patches": (0.15, 0.4),
-               "benches": ((106, 108, 66), (128, 112, 78), (96, 104, 60), (136, 120, 92), (90, 100, 56)),
+  "terraces": {"band": (180.0, 720.0), "slope": (14.0, 38.0), "step": 4.0, "parcel": 52.0, "walled": 0.75,
+               "all_round": 0.35, "patches": (0.15, 0.4),
+               "benches": ((106, 108, 66), (132, 114, 80), (90, 104, 56), (146, 128, 96), (78, 96, 50)),
                "wall": (78, 70, 58), "top": (196, 188, 170)},
   "upland": {
     **PRESETS["alpine"]["upland"],
