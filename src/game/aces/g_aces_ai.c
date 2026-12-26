@@ -3923,15 +3923,20 @@ static float G_Ai_SinkRate(const GameClient *cl, const PMoveAircraft *a, float h
  */
 static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
 
-  if (p->landing || (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p) &&
-                     !G_Ai_SinkRate(cl, a, height))) {
+  if (p->landing) {
+    return;
+  }
+
+  const char *reason = G_Ai_PilotIsWounded(cl) ? "wounded" : G_Ai_AircraftIsDamaged(cl) ? "damaged" :
+                       G_Ai_IsLowOnFuel(cl, p) ? "fuel" : G_Ai_SinkRate(cl, a, height) ? "sinking" : NULL;
+  if (!reason) {
     return;
   }
 
   p->departed = true;
   p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
-  G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
-                     cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
+  G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d reason=%s", (int32_t) cl->entity->health,
+                     cl->inventory[AMMO_FUEL], reason);
 }
 
 /**
