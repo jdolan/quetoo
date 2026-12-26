@@ -504,7 +504,8 @@ PRESETS["st-mihiel"] = _meuse(
 PRESETS["verdun"] = _meuse(
   (142, 130, 108), (104, 94, 80), (196, 190, 172), (188, 180, 162),
   # the heights about Verdun are destroyed by the square kilometre: holes rim against rim, thick far behind
-  front={"radii": ((1.8, 0.36), (3.0, 0.36), (4.5, 0.30), (7.0, 0.16), (12.0, 0.06)), "pools": 0.4,
+  # Verdun's front is Jay's own painting: its edge stays as he drew it
+  front={"ragged": 0.0, "radii": ((1.8, 0.36), (3.0, 0.36), (4.5, 0.30), (7.0, 0.16), (12.0, 0.06)), "pools": 0.4,
          "depth": (0.17, 0.27), "earth": ((150, 136, 112), (100, 88, 68), (134, 126, 108), (84, 72, 56)),
          "mud": (74, 64, 50)},
   scatter={"share": 0.17, "reach": 560.0})
