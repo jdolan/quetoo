@@ -549,6 +549,14 @@ typedef enum {
 bool Cg_Allows(GameRealism realism);
 
 /**
+ * @brief Tells a player who asks for something that the match has turned off that it is turned off: a key that does
+ * nothing looks broken.
+ * @param things What it is, and its verb, as in "chart is".
+ * @return True if it is turned off.
+ */
+bool Cg_IsTurnedOff(GameRealism realism, const char *things);
+
+/**
  * @return True if the player flies an aircraft, and not a spectator, a corpse or a demo.
  */
 bool Cg_IsFlying(void);

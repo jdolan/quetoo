@@ -92,6 +92,15 @@ ChartView .label.artillery > Text {
   font-size: 14;
 }
 
+/* why the sheet is blank, at its head, where the match has turned the chart off */
+
+ChartView .notice {
+  color: #26201c99;
+  font-family: Barlow Condensed;
+  font-size: 24;
+  pointer-events: none;
+}
+
 /* on the spawn menu, the places to spawn at are ringed faintly, and answer the pointer: the one it is
    over is ringed in ink, and the one chosen is inked */
 
