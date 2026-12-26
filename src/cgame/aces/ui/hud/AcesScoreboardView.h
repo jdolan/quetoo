@@ -38,7 +38,8 @@ typedef struct AcesScoreboardViewInterface AcesScoreboardViewInterface;
  * its points, and its objective points where it has scored any, and a line for each of its pilots, of
  * their points, their objective points, their kills, their assists, their deaths and their time aloft; the spectators listed beneath. It is of no team's color, but each pilot's
  * name is of friend or foe's, as Cg_ClientRelation says, and its sizes and its look are its
- * stylesheet's, by the classes of its rows and cells.
+ * stylesheet's, by the classes of its rows and cells. On paper, in the menus, the names are of ink, and
+ * each heading, which its team's class colors, counts its pilots.
  * @extends ScoreboardView
  */
 struct AcesScoreboardView {
@@ -54,6 +55,11 @@ struct AcesScoreboardView {
    * @private
    */
   AcesScoreboardViewInterface *interface[0];
+
+  /**
+   * @brief True on the menus' paper, rather than over the scene, configured in JSON as `paper`.
+   */
+  bool paper;
 };
 
 /**

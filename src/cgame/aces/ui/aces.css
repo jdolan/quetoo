@@ -151,6 +151,12 @@
   text-transform: uppercase;
 }
 
+#main Button:disabled,
+#dialog Button:disabled {
+  background-color: #d8c8a2;
+  border-color: #b5a17c;
+}
+
 /* The fields are paper, edged in the borders' brown */
 
 #main TextView,
@@ -417,6 +423,16 @@
   color: #66573f;
 }
 
+#main #Credits .handle > Text {
+  color: #221d17;
+  font-family: Libre Franklin SemiBold;
+}
+
+#main #Credits .realName > Text,
+#main #demosEmpty > Text {
+  color: #66573f;
+}
+
 #main DemosCollectionItemView > Text {
   color: #fbf6e8;
 }
@@ -482,8 +498,7 @@
  */
 ChartView,
 CapsView,
-TeamStripeView,
-AcesTargetNameView {
+TeamStripeView {
   x-aces-friendly-color: #5b9dff;
   x-aces-enemy-color: #ff5f52;
 }

@@ -32,6 +32,24 @@
  */
 
 /**
+ * @brief How far a tree and a clump of grass lean: the share of its height that its top leans downwind for
+ * each metre per second of a light wind ten metres up, and less of each the harder it blows; and how fast
+ * each shivers, in radians per second. In a breeze of 3 m/s the grass leans by a fifth, and in a strong one,
+ * 10 m/s, which few would fly in, it lies over by half, and a tree's crown moves by a fourteenth.
+ */
+#define CG_GRASS_LEAN .08f
+#define CG_GRASS_SHIVER 4.5f
+#define CG_TREE_LEAN .0075f
+#define CG_TREE_SHIVER .9f
+
+/**
+ * @return The `sway` of an entity of plants that lean and shiver so.
+ */
+static Vec2 Cg_VegetationSway(float lean, float shiver) {
+  return MakeVec2(lean / cgameUnitsPerMetre, shiver);
+}
+
+/**
  * @return The channel of a mask image, as `r`, `g` or `b` names it, or green for any other name.
  */
 static int32_t Cg_MaskChannel(const Entity *channel) {
@@ -244,6 +262,19 @@ static void *Cg_misc_vegetation_alloc(size_t size) {
 }
 
 /**
+ * @return The bounds of the map's inline models, by their indices, which the caller frees.
+ */
+static Box3 *Cg_ModelBounds(const CollisionBsp *bsp) {
+
+  Box3 *models = cgi.Malloc((bsp->numModels + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
+  for (int32_t i = 0; i < bsp->numModels; i++) {
+    models[i] = bsp->models[i].bounds;
+  }
+
+  return models;
+}
+
+/**
  * @brief Sorts the map's models, and what the scenario stands in the level, into the grid, as they stand now.
  */
 static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
@@ -253,10 +284,7 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
 
   const CollisionBsp *bsp = cgi.Bsp();
   if (bsp) {
-    Box3 *models = cgi.Malloc((bsp->numModels + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-    for (int32_t i = 0; i < bsp->numModels; i++) {
-      models[i] = bsp->models[i].bounds;
-    }
+    Box3 *models = Cg_ModelBounds(bsp);
     count = Cg_VegetationScenarioBoxes(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
                                        boxes, VEGETATION_SCENARIO_BOXES);
     cgi.Free(models);
@@ -267,7 +295,7 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel && ((const CGameMiscModel *) ent->data)->entity.model) {
-      numModelBoxes++;
+      numModelBoxes++; // room for each, though the streets' are left out
     }
   }
 
@@ -279,7 +307,7 @@ static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
     const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
     if (ent->clazz == &cgameMiscModel) {
       const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-      if (e->model) {
+      if (e->model && Cg_VegetationKeepsClearOf(e->model->media.name)) {
         all[n++] = e->absBounds;
       }
     }
@@ -343,6 +371,7 @@ static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
       .scale = 1.f,
       .lerp = 1.f,
       .color = Vec4_One(),
+      .sway = Cg_VegetationSway(CG_TREE_LEAN, CG_TREE_SHIVER),
     },
   };
 
@@ -747,6 +776,12 @@ typedef struct {
   Vec2 heights;
 
   /**
+   * @brief The level's aerodrome fields, on which the grass is mown to those heights.
+   */
+  Box3 fields[MAX_AERODROMES];
+  int32_t numFields;
+
+  /**
    * @brief The clumps' spacing, in metres; and the squares, `cells` by `cells`, that a tile is split
    * into at the density built, one try each, for which `placed` has room for `placedCapacity`.
    */
@@ -869,7 +904,7 @@ static void Cg_misc_grass_occluders(CGameMiscGrass *grass, const CGameGrassTile 
     }
 
     const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-    if (!e->model || !Box3_Intersects(area, e->absBounds)) {
+    if (!e->model || !Cg_VegetationKeepsClearOf(e->model->media.name) || !Box3_Intersects(area, e->absBounds)) {
       continue;
     }
 
@@ -916,6 +951,7 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
       .lerp = 1.f,
       .color = Vec4_One(),
       .effects = EF_NO_SHADOW | EF_NO_SUBVIEW,
+      .sway = Cg_VegetationSway(CG_GRASS_LEAN, CG_GRASS_SHIVER),
     };
   }
 
@@ -1006,7 +1042,8 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
       continue;
     }
 
-    const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre;
+    const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre
+                         * Cg_GrassHeightScale(grass->fields, grass->numFields, s.point);
 
     // the ground's colour beneath the clump, if there is a map of it, by the clump's own brightness
     Vec3 tint = grass->color;
@@ -1348,6 +1385,14 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
         return;
       }
     }
+  }
+
+  const CollisionBsp *bsp = cgi.Bsp();
+  if (bsp) {
+    Box3 *models = Cg_ModelBounds(bsp);
+    grass->numFields = Cg_AerodromeFields(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
+                                          grass->fields, MAX_AERODROMES);
+    cgi.Free(models);
   }
 
   Cg_misc_grass_distance(self);

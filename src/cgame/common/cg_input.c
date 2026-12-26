@@ -389,7 +389,13 @@ static void Cg_Move_Common(PMoveCmd *cmd) {
 
     cgameButtons.attack.state &= ~BUTTON_STATE_DOWN;
   } else if (cgameButtons.attack.state & (BUTTON_STATE_HELD | BUTTON_STATE_DOWN)) {
-    if (!((cgameButtons.attack.state & BUTTON_STATE_DOWN) && Cg_AttemptSelectWeapon(&cgi.client->frame.ps))) {
+#if G_WEAPONS
+    // a press that selects a weapon does not fire it
+    const bool selected = (cgameButtons.attack.state & BUTTON_STATE_DOWN) && Cg_AttemptSelectWeapon(&cgi.client->frame.ps);
+#else
+    const bool selected = false;
+#endif
+    if (!selected) {
       cmd->buttons |= BUTTON_ATTACK;
 
       // Encode the pixel-accurate muzzle position as a player-relative offset

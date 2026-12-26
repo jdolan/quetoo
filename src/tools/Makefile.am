@@ -7,7 +7,9 @@ EXTRA_DIST = \
 	ai_profile.py \
 	aircraftfu.py \
 	test_aircraftfu.py \
+	blockfu.py \
 	brushfu.py \
+	test_blockfu.py \
 	test_brushfu.py \
 	grassfu.py \
 	test_grassfu.py \
@@ -17,6 +19,8 @@ EXTRA_DIST = \
 	test_sceneryfu.py \
 	standinfu.py \
 	test_standinfu.py \
+	terracefu.py \
+	test_terracefu.py \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
@@ -32,7 +36,9 @@ EXTRA_DIST = \
 	terrainfu/roadmap.py \
 	terrainfu/roads.py \
 	terrainfu/streets.py \
+	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
+	terrainfu/town.py \
 	terrainfu/water.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
@@ -51,6 +57,8 @@ EXTRA_DIST = \
 	normalize_player_scale.py \
 	objfu.py \
 	test_objfu.py \
+	aofu.py \
+	test_aofu.py \
 	playerfu.py \
  	pyproject.toml \
 	skyfu.py \

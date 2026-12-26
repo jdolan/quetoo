@@ -25,8 +25,9 @@
 
 /**
  * @file
- * @brief The aircraft viewer: an aircraft, filling the screen, lit as the world lights one in its open
- * air, which the pilot turns and looks about, in each of its liveries, at any time of day.
+ * @brief The aircraft viewer: an aircraft, filling the screen, lit as one in the open air by a sun and a sky
+ * of the viewer's own, whatever level is loaded or none, which the pilot turns and looks about, in each of its
+ * liveries.
  */
 
 typedef struct AircraftViewerViewController AircraftViewerViewController;
@@ -34,9 +35,10 @@ typedef struct AircraftViewerViewControllerInterface AircraftViewerViewControlle
 
 /**
  * @brief The AircraftViewerViewController type.
- * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery
- * and the time of day, which is the server's `g_time`, and so the world's. A drag turns the aircraft
- * and pitches the camera about it, and the mouse wheel brings the camera in and out.
+ * @details The aircraft fills the screen, and a panel at its right chooses the aircraft, its livery, the time of
+ * day, and the finish of its materials. A drag turns the aircraft and pitches the camera about it; one with the
+ * right button, or with Command held, moves what the camera looks at; and the mouse wheel brings the camera in
+ * and out.
  * @extends ViewController
  */
 struct AircraftViewerViewController {
@@ -64,14 +66,26 @@ struct AircraftViewerViewController {
   Select *aircraft, *livery;
 
   /**
-   * @brief The time of day, in hours.
+   * @brief The time of day, in hours, which lights the aircraft.
    */
   Slider *time;
 
   /**
-   * @brief The Button that turns the aircraft again, and the one that closes the viewer.
+   * @brief The material of the models shown whose finish the Sliders set, with its tinted copies.
    */
-  Button *turn, *close;
+  Select *material;
+
+  /**
+   * @brief The finish of the selected material, which is changed where it stands in memory, and written to its
+   * `.mat` by the Save Button alone.
+   */
+  Slider *roughness, *hardness, *specularity;
+
+  /**
+   * @brief The Buttons that save the materials changed; that take the pilot out of the cockpit, or seat them; that
+   * look at the whole aircraft again; that turn it again; and that close the viewer.
+   */
+  Button *save, *pilot, *reset, *turn, *close;
 };
 
 /**
@@ -91,14 +105,6 @@ struct AircraftViewerViewControllerInterface {
    * @memberof AircraftViewerViewController
    */
   void (*setAircraft)(AircraftViewerViewController *self, const char *aircraft);
-
-  /**
-   * @fn void AircraftViewerViewController::update(AircraftViewerViewController *self)
-   * @brief Follows the time of day, which the console sets as well as the slider. Called each frame
-   * that the viewer shows.
-   * @memberof AircraftViewerViewController
-   */
-  void (*update)(AircraftViewerViewController *self);
 };
 
 /**

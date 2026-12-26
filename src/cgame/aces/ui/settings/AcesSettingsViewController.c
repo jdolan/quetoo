@@ -25,6 +25,53 @@
 
 #define _Class _AcesSettingsViewController
 
+/**
+ * @return The Box that the view of the identifier is in.
+ */
+static View *boxOf(const View *view, const char *identifier) {
+
+  View *box = $(view, descendantWithIdentifier, identifier);
+  while (box && !$((Object *) box, isKindOfClass, _Box())) {
+    box = box->superview;
+  }
+
+  assert(box);
+  return box;
+}
+
+/**
+ * @brief Moves the box to the foot of the column.
+ */
+static void moveBox(View *box, View *column) {
+
+  // its superview holds the only reference, which removing it would drop
+  retain(box);
+
+  $(box, removeFromSuperview);
+  $(column, addSubview, box);
+
+  release(box);
+}
+
+/**
+ * @brief Adds a column to a tab, after its first. The common tabs have two, which aces' own settings would
+ * fill past the foot of the screen, on one side.
+ * @return The column, which the tab owns.
+ */
+static View *addColumn(View *first) {
+
+  StackView *column = $(alloc(StackView), initWithFrame, NULL);
+  assert(column);
+
+  $((View *) column, addClassName, "column");
+  $((View *) column, addClassName, "container");
+
+  $(first->superview, addSubviewRelativeTo, (View *) column, first, ViewPositionAfter);
+  release(column);
+
+  return (View *) column;
+}
+
 #pragma mark - ViewController
 
 /**
@@ -69,6 +116,26 @@ static void loadView(ViewController *self) {
 
   $(lightingColumn, addSubview, distance);
   release(distance);
+
+  // the picture and the effects, which are what it looks like, stand between the display and the light
+  View *displayColumn = $(self->view, descendantWithIdentifier, "displayColumn");
+  assert(displayColumn);
+
+  View *pictureColumn = addColumn(displayColumn);
+  $(pictureColumn, addClassName, "picture");
+
+  moveBox((View *) viewSettings, pictureColumn);
+  moveBox(boxOf(self->view, "bloom"), pictureColumn);
+
+  // and in the Sound tab, the volumes stand between the playback and the capture
+  View *playback = boxOf(self->view, "playbackDevice");
+  View *playbackColumn = playback->superview;
+
+  const Array *boxes = (Array *) playbackColumn->subviews;
+  View *volume = $(boxes, objectAtIndex, boxes->count - 1);
+  assert(volume != playback);
+
+  moveBox(volume, addColumn(playbackColumn));
 }
 
 #pragma mark - Class lifecycle

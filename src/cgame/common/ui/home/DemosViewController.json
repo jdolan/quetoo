@@ -25,7 +25,7 @@
                 "class": "Label",
                 "identifier": "demosEmpty",
                 "text": {
-                  "text": "No demos available. Type ^2record^7 in game to record your first demo."
+                  "text": "No demos available. Type \"record\" in the console to record your first demo."
                 }
               }
             ]

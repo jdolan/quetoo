@@ -198,7 +198,7 @@ static void Material_Warn(const Material *m, const Parser *parser, const char *m
  */
 void Material_FinalizeStage(MaterialStage *s) {
 
-  if (s->flags & (STAGE_TEXTURE | STAGE_SHELL | STAGE_MASK_SUBVIEW)) {
+  if (s->flags & (STAGE_TEXTURE | STAGE_SHELL | STAGE_MASK_SUBVIEW | STAGE_ENVMAP_SKY)) {
     s->flags |= STAGE_DRAW;
 
     if (s->flags & (STAGE_TERRAIN | STAGE_DIRTMAP)) {
@@ -526,6 +526,9 @@ static bool Material_ParseStage(Material *m, MaterialStage *s, Parser *parser) {
 
       if (Parse_PeekToken(parser, PARSE_NO_WRAP, token, sizeof(token)) && (isdigit((unsigned char) *token) || *token == '.')) {
         Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->envmap.amount, 1);
+      } else if (!Str_Compare(token, "sky")) {
+        Parse_Token(parser, PARSE_NO_WRAP, token, sizeof(token));
+        s->flags |= STAGE_ENVMAP_SKY;
       }
 
       s->flags |= STAGE_ENVMAP;
@@ -1073,9 +1076,10 @@ static bool Material_ResolveStageAssets(Material *material, MaterialStage *stage
 
   bool res = false;
 
-  // a subview stage draws the layer its face was rendered into, so it names no asset and has
-  // nothing to resolve. Without this it fails the material, rather than only itself
-  if (stage->flags & STAGE_MASK_SUBVIEW) {
+  // a subview stage draws the layer its face was rendered into, and a sky's reflection the level's
+  // sky, so they name no asset and have nothing to resolve. Without this they fail the material,
+  // rather than only themselves
+  if (stage->flags & (STAGE_MASK_SUBVIEW | STAGE_ENVMAP_SKY)) {
     return true;
   }
 
@@ -1509,7 +1513,9 @@ static void Material_WriteStage(const Material *material, const MaterialStage *s
     Fs_Print(file, "\t\tdirtmap %0.2f\n", stage->dirtmap.intensity);
   }
 
-  if (stage->flags & STAGE_ENVMAP) {
+  if (stage->flags & STAGE_ENVMAP_SKY) {
+    Fs_Print(file, "\t\tenvmap sky\n");
+  } else if (stage->flags & STAGE_ENVMAP) {
     if (stage->envmap.amount != STAGE_ENVMAP_AMOUNT) {
       Fs_Print(file, "\t\tenvmap %g\n", stage->envmap.amount);
     } else {

@@ -244,6 +244,31 @@ float BrushVolume(CsgBrush *brush) {
 }
 
 /**
+ * @brief Whether a brush, or a node's volume, is a sliver, too thin for its windings to count as anything but
+ * small: less than a unit of volume, or thinner than `ON_EPSILON`, its volume over its broadest side.
+ * @details Planes that cross at a shallow angle, as the diagonals of a terrain's neighbouring cells do,
+ * leave a sliver between them that spans a whole cell, and holds many units at a millimetre thick. A
+ * node that is one loses all of its portals as small, and `SplitBrush` does not part one from a brush.
+ */
+bool BrushIsSliver(CsgBrush *brush) {
+
+  const float v = BrushVolume(brush);
+  if (v < 1.f) {
+    return true;
+  }
+
+  float broadest = 0.f;
+  for (int32_t i = 0; i < brush->numBrushSides; i++) {
+    const Winding *w = brush->brushSides[i].winding;
+    if (w) {
+      broadest = Maxf(broadest, Winding_Area(w));
+    }
+  }
+
+  return v < broadest * ON_EPSILON;
+}
+
+/**
  * @brief Returns a side classification (`SIDE_FRONT`, `SIDE_BACK`, `SIDE_ON`, or `SIDE_BOTH`) for the brush relative to the given plane.
  */
 int32_t BrushOnPlaneSide(const CsgBrush *brush, int32_t plane) {

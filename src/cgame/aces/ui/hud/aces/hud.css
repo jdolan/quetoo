@@ -434,18 +434,6 @@
   font-size: 40;
 }
 
-#hud #targetNameAnchor {
-  alignment: middle-center;
-  autoresizing-mask: contain;
-  padding-top: 160;
-}
-
-/* the pilot's name is of friend or foe, which AcesTargetNameView gives it; of neither, to a spectator, white */
-#hud #targetName {
-  font-size: 18;
-  color: #f2f5f6;
-}
-
 #hud #voteAnchor {
   alignment: middle-center;
   autoresizing-mask: contain;

@@ -352,6 +352,12 @@ CaptureLevelView .outputCaption {
   alignment: bottom-left;
 }
 
+/* A person's handle in the credits */
+
+#Credits .handle > Text {
+  color: #00ff00;
+}
+
 .columns {
   autoresizing-mask: contain;
   axis: horizontal;

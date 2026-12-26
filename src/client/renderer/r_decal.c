@@ -557,11 +557,14 @@ void R_DrawDecals(const RenderView *view, RenderPass *pass) {
   };
   $(pass, bindFragmentStorageBuffers, 0, storage, 4);
 
-  // a decal takes the ambient light of the surface it lies on: decal_fs samples these at 1 and 2
+  // a decal takes the ambient light, and the sun's and the moon's, of the surface it lies on: decal_fs samples these
+  // from 1
   $(pass, bindFragmentSamplers, 1, (SDL_GPUTextureSamplerBinding[]) {
     { .texture = bsp->voxels.occlusion->texture->texture, .sampler = decalPipeline.sampler->sampler },
     { .texture = bsp->sky->texture->texture, .sampler = decalPipeline.sampler->sampler },
-  }, 2);
+    { .texture = R_DirectionalShadowTexture(view)->texture, .sampler = renderShadowAtlas.sampler->sampler },
+    { .texture = R_CloudShadowTexture(), .sampler = renderShadowAtlas.cloudSampler->sampler },
+  }, 4);
 
   SDL_GPUBuffer *instances[] = { module.buffer->buffer };
   $(pass, bindVertexStorageBuffers, 0, instances, 1);
@@ -671,7 +674,7 @@ static void R_InitDecalPipeline(void) {
     },
     "shaders/decal_fs", &(SDL_GPUShaderCreateInfo) {
       .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
-      .num_samplers = 3,
+      .num_samplers = 5,
       .num_storage_buffers = 4,
       .num_uniform_buffers = 2,
     },

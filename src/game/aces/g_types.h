@@ -49,6 +49,13 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The cells, in metres, in which a map's buildings are instanced together: a block of a map is over
+ * a kilometre wide, and a building is drawn to `cg_buildingDistance`, 512 m. Cells of 128 m are no
+ * faster, and Verdun's would be more entities than a view holds, were they drawn at any distance.
+ */
+#define GAME_MODEL_CELL 256.f
+
+/**
  * @brief The HUD that `cg_hud` stands for when it is "default": an aviator's, `ui/hud/aces`.
  */
 #define DEFAULT_HUD "aces"
@@ -59,9 +66,13 @@
 #define DEFAULT_PLAYER_MODEL "pilot"
 
 /**
- * @brief Aces plays its own music, in a directory that no other game's music is listed from.
+ * @brief Aces plays its own music, in a directory that no other game's music is listed from; and each team's in one of
+ * its own within it, by which the game lists it, and the client game plays a pilot their own team's: the names of its
+ * tracks begin with it.
  */
 #define DEFAULT_MUSIC_DIR "music/aces"
+#define GAME_ENTENTE_MUSIC "aces/entente/"
+#define GAME_CENTRAL_MUSIC "aces/central/"
 
 /**
  * @brief Its players are pilots, and an AI one is marked so.
@@ -123,7 +134,20 @@ typedef enum {
   SV_CMD_SNAP_ANGLES,
   SV_CMD_MATCH_STATS, // [long] damage dealt, [long] damage taken, [byte] count, then [byte] tag, [long] shots, [long] hits, [long] damage, [short] kills each
   SV_CMD_AIRCRAFT_EFFECT, // [byte] GameAircraftEffect, then its payload
+  SV_CMD_DEBRIEF, // [byte] GameFlightEnd, [string] the aerodrome, or who shot them down, [long] milliseconds aloft, [short] points, [short] objective points, [short] kills, [short] assists, [byte] whether it was their last: the flight that the pilot has finished
+  SV_CMD_WAKES, // [long] the time, in milliseconds, [byte] count, then each wake: [byte] client, [byte] propeller, [position] start, [short] age and [short] span, in milliseconds, then its `PMoveWakeCode`: 3 [short] reach, 3 [char] axis, [byte] radius, [byte] speed, [char] swirl; sent unreliably
 } GameServerPacketCmd;
+
+/**
+ * @brief How a pilot's flight ended: where they finished it, which scores it, or with their death.
+ */
+typedef enum {
+  FLIGHT_FINISHED, // too soon to count, or where the level does not say whose ground it is
+  FLIGHT_HOME, // at an open field of their team's, or of no team's
+  FLIGHT_BEHIND_LINES, // elsewhere on their team's ground
+  FLIGHT_CAPTURED, // on the enemy's, or in no man's land, where they are taken prisoner
+  FLIGHT_KILLED // shot down, or crashed
+} GameFlightEnd;
 
 /**
  * @brief The effects of aircraft and their weapons, which the client game draws to their scale,
@@ -132,7 +156,7 @@ typedef enum {
 typedef enum {
   AE_GUNFIRE, // [short] entity, [byte] gun (a fixed gun, or MAX_AIRCRAFT_GUNS plus a mount's number), [short] bullet, [position] the bullet's velocity
   AE_HIT, // [short] bullet, [position] point, [dir] normal: a bullet striking an aircraft
-  AE_BURST, // [position] origin, [byte] the bomb's type, its index for Pm_Bomb: a bomb bursting
+  AE_BURST, // [position] origin, [byte] the bomb's type, its index for Pm_Bomb, [byte] whether it throws earth: a bomb bursting
   AE_CRASH, // [position] origin, [position] the velocity it struck at, [short] entity: an aircraft crashing, and its wreck, or -1
   AE_IMPACT, // [short] bullet, [position] point, [dir] normal, [byte] whether it throws earth: a bullet striking the world
   AE_SPLASH, // [position] point: a bullet entering water, which it goes on through
@@ -178,6 +202,50 @@ typedef enum {
  * engine's smoke, and hears a misfiring one cough. `AIRCRAFT_LOOK` leaves it this component.
  */
 #define AIRCRAFT_MIXTURE termination.z
+
+/**
+ * @brief The field of `EntityState` that an aircraft carries which of its gunners are killed in, as
+ * `Pm_KilledGunners` encodes them, by which the client game has them die. Its pilot's legs, whose
+ * sequence the field is, sit in flight, and the client game knows it without being told.
+ */
+#define AIRCRAFT_GUNNERS animation2
+
+/**
+ * @brief The field of `EntityState` that an airship carries which sections of its hull have been set alight, as
+ * `G_AirshipLit` has them, a bit for each, the nose's the first, so that the client game lights each as it burns and
+ * keeps it black after: a section stays set once it is alight, so a client that arrives late, or a demo that is
+ * sought, has no history to keep. It is `AIRCRAFT_MIXTURE`'s field, which an airship has no use for, having no
+ * mixture to show, and which the client game reads for an aeroplane alone. It is written for an airship alone, and an
+ * aeroplane's is as it was; every other field of an aircraft's entity has a reader of its own: `animation1` and
+ * `animation2` are its crew's torsos' and legs' animations, `data` is its controls and its engine's speed, and
+ * `termination`'s `x` and `y` are where its pilot looks.
+ */
+#define AIRCRAFT_BURNING termination.z
+
+/**
+ * @brief The models of the guns that fire at aircraft: the base of each, on which the client game stands its mount, which
+ * turns with the entity, and its gun, which its pitch tilts, too, about its trunnions, so many metres above its origin.
+ */
+#define FLAK_MODEL "models/mapobjects/artillery/aa-gun/base.obj"
+#define FLAK_TRUNNIONS 1.55f
+#define NEST_MODEL "models/mapobjects/artillery/machine-gun/base.obj"
+#define NEST_TRUNNIONS 1.75f
+
+/**
+ * @brief The model of a searchlight's entity: its trailer, about its lamp, on which the client game stands the yoke, which
+ * turns, and the drum, which turns and tilts.
+ */
+#define SEARCHLIGHT_MODEL "models/mapobjects/searchlight/base.obj"
+
+/**
+ * @brief Half the angle of a searchlight's beam, in degrees.
+ */
+#define SEARCHLIGHT_BEAM 1.2f
+
+/**
+ * @brief The sections that an airship's hull is cut into along its length, nose to tail, for its gas and its fire.
+ */
+#define G_AIRSHIP_SECTIONS 8
 
 /**
  * @brief The field of `EntityState` that an artillery shell carries its calibre in, in millimetres, by
@@ -234,15 +302,16 @@ typedef enum {
  * @brief The aerodromes, MAX_AERODROMES wide, each an info string: its `name`, which the `spawn`
  * setting chooses it by; its `team`, the id of the team whose it is, or `TEAM_NONE`; `air`, 1 for
  * one aloft, whose pilots start in the air; its `entity`, the number of the brush entity that bounds
- * it; its `spawns`, the number of its spawn points; and its `aircraft`, the names of those it keeps,
- * separated by spaces, which with none is every aircraft of its team's.
+ * it; its `spawns`, the number of its spawn points; its `aircraft`, the names of those it keeps,
+ * separated by spaces, or `PM_AIRCRAFT_ALL` for every aircraft of its team's; the `origin` of one aloft
+ * that a scenario adds, which has no brush; and `closed`, while it is.
  */
 #define CS_AERODROMES (CS_WIND + 1)
 
 /**
  * @brief The aircraft the roster holds, at most.
  */
-#define MAX_AIRCRAFT 32
+#define MAX_AIRCRAFT 64
 
 /**
  * @brief The liveries of one aircraft that a pilot or a bot chooses among, its default included: the
@@ -251,9 +320,18 @@ typedef enum {
 #define MAX_AIRCRAFT_LIVERIES 32
 
 /**
- * @brief The roster, MAX_AIRCRAFT wide: each aircraft's name, in order, as the server read them
- * from its files. `STAT_AIRCRAFT` and every other aircraft index count in this order, and the client
- * orders its own roster to match.
+ * @brief The names of the roster's aircraft that one config string of it holds, at most, which fit it
+ * however long they are; and the config strings that the whole roster takes.
+ */
+#define AIRCRAFT_PER_STRING 8
+#define MAX_AIRCRAFT_STRINGS (MAX_AIRCRAFT / AIRCRAFT_PER_STRING)
+
+static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft's names exceed their config string");
+
+/**
+ * @brief The roster, MAX_AIRCRAFT_STRINGS wide: the aircraft's names, separated by spaces, in order, as
+ * the server read them from its files, AIRCRAFT_PER_STRING to each. `STAT_AIRCRAFT` and every other
+ * aircraft index count in this order, and the client orders its own roster to match.
  */
 #define CS_AIRCRAFT (CS_AERODROMES + MAX_AERODROMES)
 
@@ -261,7 +339,7 @@ typedef enum {
  * @brief The aids that the server allows its pilots, as the decimal of their `GameRealism` bits: the
  * same for every pilot, and published as the level is configured and as its `g_allow*` cvars change.
  */
-#define CS_REALISM (CS_AIRCRAFT + MAX_AIRCRAFT)
+#define CS_REALISM (CS_AIRCRAFT + MAX_AIRCRAFT_STRINGS)
 
 /**
  * @brief The time of day, which places the sun: the time at an epoch of the level's time, the rate at
@@ -288,7 +366,7 @@ typedef enum {
  * howitzers, `func_artillery`, its anti-aircraft guns, `func_flak`, and its machine guns,
  * `func_machine_gun_nest`, together.
  */
-#define MAX_ARTILLERY 48
+#define MAX_ARTILLERY 72
 
 /**
  * @brief The artillery pieces, MAX_ARTILLERY wide, each an info string: its `name`, or none; its `title`,
@@ -307,9 +385,9 @@ typedef enum {
 /**
  * @brief The combat air patrols, MAX_CAPS wide, each an info string: its `name`, or none; its `origin`,
  * its middle; its `radius` and its `height`, in metres, which make the cylinder of sky about it; its
- * `points`, what a minute's hold scores; its `team`, the id of the team that holds it now, by flying
- * more aircraft in it than the other, or `TEAM_NONE`; and `held`, the whole seconds that team has held
- * it since it last took it, toward the next minute's points.
+ * `team`, the id of the team that holds it now, by flying more aircraft in it than the other, or
+ * `TEAM_NONE`; and `held`, the whole seconds that team has held it since it last took it, toward the
+ * next minute's points.
  */
 #define CS_CAPS (CS_ARTILLERY + MAX_ARTILLERY)
 
@@ -325,7 +403,14 @@ typedef enum {
  */
 #define CS_FLIGHTS (CS_BRIEF + 1)
 
-static_assert(CS_FLIGHTS + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The level's mission, an info string, or empty where the level is none: the player's `team`, and its
+ * `id`; the `aircraft` that they fly it in and the `field` they fly it from; `won`, 1 once it is won, or 0 once it
+ * is lost; and `reason`, why it was lost, where it says.
+ */
+#define CS_MISSION (CS_FLIGHTS + 1)
+
+static_assert(CS_MISSION + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own
@@ -443,9 +528,15 @@ typedef enum {
    * the pilot hears their own engine cough by it, as a lean one does.
    */
   STAT_ENGINE_STARVED,
+
+  /**
+   * @brief How much of an airship's gas it has lost, in thousandths, from none to all: what lifts it, and what
+   * its flight model reads, on the server and in the client's prediction alike. Of an aeroplane, nothing.
+   */
+  STAT_GAS_LOST,
 } GameStat;
 
-_Static_assert(STAT_ENGINE_STARVED < MAX_STATS, "the aces stats must fit the stat array");
+_Static_assert(STAT_GAS_LOST < MAX_STATS, "the aces stats must fit the stat array");
 
 /**
  * @brief The bits of `CS_REALISM`: the aids that the server allows its pilots, each as its
@@ -649,6 +740,11 @@ typedef struct {
    * which the objective limit ends a match by.
    */
   uint16_t objectives;
+
+  /**
+   * @brief Times taken prisoner.
+   */
+  uint16_t captured;
 } GameScore;
 
 /**
@@ -730,6 +826,7 @@ typedef enum {
   TRAIL_QUAKE_GRENADE,
   TRAIL_LASER,
   TRAIL_QUAKE2_HYPERBLASTER,
+  TRAIL_SEARCHLIGHT, // a searchlight, alight: its beam points as its entity does
 } GameEntityTrail;
 
 /**
@@ -1314,6 +1411,12 @@ typedef struct {
   int32_t objectiveLimit;
 
   /**
+   * @brief True if the player of a practice match flies once, as in a Sortie: once their flight is over, so is
+   * their match.
+   */
+  bool singleLife;
+
+  /**
    * @brief Time limit in minutes; game ends when exceeded.
    */
   int32_t timeLimit;
@@ -1784,6 +1887,11 @@ typedef struct {
    * @brief Objective points: what the pilot scored toward the mission's objectives.
    */
   uint32_t objectives;
+
+  /**
+   * @brief Times taken prisoner: the flights that ended on the enemy's ground, or in no man's land.
+   */
+  uint32_t captured;
 } GameClientPersistent;
 
 /**

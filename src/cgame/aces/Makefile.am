@@ -61,7 +61,6 @@ cguicontrols_DATA = \
 	ui/controls/DevicesTab.json \
 	ui/controls/FlightControlsViewController.css \
 	ui/controls/FlightTab.json \
-	ui/controls/GeneralTab.json \
 	ui/controls/ViewTab.json
 
 cguiplaydir = \
@@ -80,6 +79,8 @@ cguirespawndir = \
 cguirespawn_DATA = \
 	ui/respawn/AircraftViewerViewController.css \
 	ui/respawn/AircraftViewerViewController.json \
+	ui/respawn/DebriefViewController.css \
+	ui/respawn/DebriefViewController.json \
 	ui/respawn/RespawnViewController.css \
 	ui/respawn/RespawnViewController.json
 
@@ -112,6 +113,7 @@ cgame_la_SOURCES = \
 	cg_aces_ambience.h \
 	cg_aces_artillery.c \
 	cg_aces_balloon.c \
+	cg_aces_searchlight.c \
 	cg_aces_bullet.c \
 	cg_aces_controls.c \
 	cg_aces_debris.c \
@@ -127,6 +129,8 @@ cgame_la_SOURCES = \
 	cg_aces_menu.h \
 	cg_aces_placement.c \
 	cg_aces_placement.h \
+	cg_aces_units.c \
+	cg_aces_units.h \
 	cg_aces_wind.c \
 	cg_aces_team.c \
 	cg_aces_turf.c \
@@ -224,8 +228,6 @@ cgame_la_SOURCES = \
 	ui/hud/VoteView.c \
 	ui/hud/AcesScoreboardView.c \
 	ui/hud/AcesScoreboardView.h \
-	ui/hud/AcesTargetNameView.c \
-	ui/hud/AcesTargetNameView.h \
 	ui/hud/AcesTeamScoreView.c \
 	ui/hud/AcesTeamScoreView.h \
 	ui/hud/CapsView.c \
@@ -292,6 +294,8 @@ cgame_la_SOURCES = \
 	ui/respawn/AircraftModelView.h \
 	ui/respawn/AircraftViewerViewController.c \
 	ui/respawn/AircraftViewerViewController.h \
+	ui/respawn/DebriefViewController.c \
+	ui/respawn/DebriefViewController.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
 	ui/vote/VoteViewController.c

@@ -84,15 +84,20 @@ static float G_TemperatureEfficiency(const PMoveAircraft *a, float temperature) 
 }
 
 /**
+ * @brief How often, in milliseconds, the profiler records an engine's state.
+ */
+#define G_ENGINE_PROFILE_MILLIS 5000
+
+/**
  * @see g_aces.h
  */
-void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor, float dt) {
+void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *controls, bool ignition, float loadFactor,
+                 float airspeed, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
   const GameEntity *ent = cl->entity;
 
   const float altitude = ent->s.origin.z;
-  const float speed = Vec3_Length(ent->velocity);
   const float ambient = 15.f - .0065f * altitude;
 
   // an engine that is firing keeps firing, but one that has stopped, or is only windmilling, catches
@@ -114,7 +119,7 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
 
   const float output = Pm_EngineOutput(a, controls, altitude, s->power);
 
-  s->rpm = Pm_EngineSpool(a, s->rpm, running, output, speed, dt);
+  s->rpm = Pm_EngineSpool(a, s->rpm, running, output, airspeed, dt);
 
   // a lean mixture burns hotter, and a rich one cooler
   const float ideal = Pm_IdealMixture(a, altitude);
@@ -137,10 +142,10 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
   float heat, cooling;
   if (a->engine != PM_ENGINE_INLINE) {
     heat = e->heat * burn;
-    cooling = e->cooling * density * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * speed / a->maxSpeed);
+    cooling = e->cooling * density * (e->airflow + e->spinAirflow * s->rpm / a->rpmMax + e->speedAirflow * airspeed / a->maxSpeed);
   } else {
     heat = e->heat * burn;
-    cooling = e->cooling * density * (e->airflow + speed / a->maxSpeed) * (.15f + .85f * controls->radiator);
+    cooling = e->cooling * density * (e->airflow + airspeed / a->maxSpeed) * (.15f + .85f * controls->radiator);
   }
 
   s->temperature += (heat - cooling * (s->temperature - ambient)) * dt;
@@ -154,35 +159,53 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
     cl->inventory[AMMO_FUEL] = Maxi(0, cl->inventory[AMMO_FUEL] - burned);
   }
 
-  float wear = 0.f;
+  float wear[G_WEAR_CAUSES] = { 0.f };
 
   if (s->rpm > a->rpmMax) {
-    wear += .4f * (s->rpm / a->rpmMax - 1.f);
+    wear[G_WEAR_OVERSPEED] = .4f * (s->rpm / a->rpmMax - 1.f);
   }
 
   if (s->temperature > a->temperatureMax) {
-    wear += G_OVERHEAT_WEAR * (s->temperature - a->temperatureMax);
+    wear[G_WEAR_HEAT] = G_OVERHEAT_WEAR * (s->temperature - a->temperatureMax);
   }
 
   if (s->temperature < a->temperatureMin && output > .5f) {
-    wear += .0005f * (a->temperatureMin - s->temperature) * 2.f * (output - .5f);
+    wear[G_WEAR_COLD] = .0005f * (a->temperatureMin - s->temperature) * 2.f * (output - .5f);
   }
 
   if (lean > .05f && output > .5f) {
-    wear += .2f * (lean - .05f) * output;
+    wear[G_WEAR_LEAN] = .2f * (lean - .05f) * output;
   }
 
   if (rich > .15f) {
-    wear += .05f * (rich - .15f);
+    wear[G_WEAR_RICH] = .05f * (rich - .15f);
   }
 
   if (running) {
-    wear += G_DETONATION_WEAR * Pm_Detonation(a, controls, altitude);
+    wear[G_WEAR_DETONATION] = G_DETONATION_WEAR * Pm_Detonation(a, controls, altitude);
   }
 
   // a god's engine runs hot and loses power as any other, but never wears
   if (!(ent->flags & FL_GOD_MODE)) {
-    s->engine = Maxf(0.f, s->engine - wear * dt);
+    float total = 0.f;
+    for (int32_t i = 0; i < G_WEAR_CAUSES; i++) {
+      total += wear[i];
+      s->worn[i] += Minf(wear[i] * dt, s->engine);
+    }
+    s->engine = Maxf(0.f, s->engine - total * dt);
+  }
+
+  // the profiler records how the engine fares every few seconds: how hot it runs against its limit, what of its
+  // power and its health is left, and how far it is starved
+  static uint32_t recorded[MAX_CLIENTS];
+  if (gameLevel.time - recorded[cl->ps.client] >= G_ENGINE_PROFILE_MILLIS) {
+    recorded[cl->ps.client] = gameLevel.time;
+    // what it has worn since it spawned, by cause, apart from what bullets and fire took of it
+    G_Ai_Profile_Event(cl->ps.client, "ENGINE", "aircraft=%s temp=%d max=%d power=%.2f health=%.2f starved=%.2f rpm=%d fuel=%d "
+                       "overspeed=%.3f heat=%.3f cold=%.3f lean=%.3f rich=%.3f detonation=%.3f",
+                       a->name, (int32_t) s->temperature, (int32_t) a->temperatureMax, s->power, s->engine, s->starved,
+                       (int32_t) s->rpm, cl->inventory[AMMO_FUEL] / 10, s->worn[G_WEAR_OVERSPEED], s->worn[G_WEAR_HEAT],
+                       s->worn[G_WEAR_COLD], s->worn[G_WEAR_LEAN], s->worn[G_WEAR_RICH], s->worn[G_WEAR_DETONATION]);
   }
 }
 
@@ -202,7 +225,42 @@ void G_StopEngine(GameClient *cl, GameAircraftState *s) {
 /**
  * @see g_aces.h
  */
-void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
+void G_RunAirship(GameClient *cl, GameAircraftState *s, float dt) {
+
+  if (!Pm_Aircraft(s->index)->airship) {
+    return;
+  }
+
+  G_AirshipBurn(&s->hull, dt);
+
+  GameEntity *ent = cl->entity;
+  if (!G_AirshipBroken(&s->hull) || (ent->flags & FL_GOD_MODE) || ent->dead) {
+    return;
+  }
+
+  // its back is broken: what gas is left is lost, and the fire has its crew
+  s->hull.leaked = 1.f;
+
+  GameClient *arsonist = s->arsonist && s->arsonist->inUse ? s->arsonist->client : NULL;
+  if (arsonist && arsonist != cl && !(gameLevel.teams && G_OnSameTeam(arsonist, cl))) {
+    G_ScoreObjective(arsonist, G_AIRSHIP_POINTS);
+  }
+
+  G_Damage(&(GameDamage) {
+    .target = ent,
+    .attacker = s->arsonist && s->arsonist->inUse ? s->arsonist : NULL,
+    .dir = Vec3_Up(),
+    .point = ent->s.origin,
+    .damage = Maxi(1, ent->health),
+    .flags = DMG_NO_ARMOR,
+    .mod = MOD_FIREBALL,
+  });
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunFire(GameClient *cl, GameAircraftState *s, float airspeed, float dt) {
 
   if (!s->fire) {
     return;
@@ -215,7 +273,7 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
     s->engine = Maxf(0.f, s->engine - G_FIRE_WEAR * dt);
   }
 
-  if (Vec3_Length(ent->velocity) > G_FIRE_BLOWOUT_SPEED * a->vne && Randomf() < G_FIRE_BLOWOUT * dt) {
+  if (airspeed > G_FIRE_BLOWOUT_SPEED * a->vne && Randomf() < G_FIRE_BLOWOUT * dt) {
     s->fire = false;
     return;
   }
@@ -243,4 +301,198 @@ void G_RunFire(GameClient *cl, GameAircraftState *s, float dt) {
     .flags = DMG_NO_ARMOR,
     .mod = MOD_FIREBALL,
   });
+}
+
+/**
+ * @brief The wakes that have been closed and have not yet faded, and with what each propeller has left since its
+ * last, the air that the moves fly through.
+ */
+static PMoveWake wakeList[PM_MAX_WAKES];
+static int32_t numWakeList;
+
+static PMoveWake closedWakes[PM_MAX_WAKES];
+static int32_t numClosedWakes;
+
+static Cvar *g_wakes, *g_wakeReport;
+static int32_t wakeBytes, wakeMessages;
+static uint32_t wakeReport;
+
+/**
+ * @see g_aces.h
+ */
+void G_ClearWakes(void) {
+
+  g_wakes = gi.AddCvar("g_wakes", "1", CVAR_DEVELOPER, "The strength of the wakes that running propellers leave, which other aircraft fly through: 1 is as it is flown, 2 twice it, 0 none.");
+  g_wakeReport = gi.AddCvar("g_wakeReport", "0", CVAR_DEVELOPER, "Reports, every ten seconds, what the wakes cost: those held, the messages and bytes a second that each client is told, and the entities in use.");
+
+  numClosedWakes = numWakeList = 0;
+  Pm_SetWakes(NULL, 0);
+}
+
+/**
+ * @brief Adds the wake to the closed ones, dropping the oldest if there is no room.
+ */
+static void G_RunWakes_add(const PMoveWake *wake) {
+
+  if (numClosedWakes == PM_MAX_WAKES) {
+    memmove(closedWakes, closedWakes + 1, (PM_MAX_WAKES - 1) * sizeof(*closedWakes));
+    numClosedWakes--;
+  }
+
+  closedWakes[numClosedWakes++] = *wake;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunWakes(void) {
+
+  if (g_wakes->value <= 0.f) {
+    return;
+  }
+
+  const uint32_t now = gameLevel.time;
+
+  // those that have faded away
+  int32_t kept = 0;
+  for (int32_t i = 0; i < numClosedWakes; i++) {
+    if ((int32_t) (now - closedWakes[i].t1) <= (int32_t) PM_WAKE_LIFE) {
+      closedWakes[kept++] = closedWakes[i];
+    }
+  }
+  numClosedWakes = kept;
+
+  static PMoveWake told[MAX_CLIENTS * MAX_AIRCRAFT_PROPELLERS * 2];
+  int32_t numTold = 0;
+
+  numWakeList = numClosedWakes;
+  memcpy(wakeList, closedWakes, numClosedWakes * sizeof(*wakeList));
+
+  for (int32_t c = 0; c < sv_maxClients->integer; c++) {
+
+    // one that has connected, but has not yet entered the level, has no entity
+    GameClient *cl = ge.clients[c];
+    if (!cl->inUse || !cl->entity) {
+      continue;
+    }
+
+    GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+    const PMoveAircraft *a = Pm_Aircraft(s->index);
+    const bool flying = cl->ps.pmState.type == PM_NORMAL && !cl->entity->dead && !(cl->ps.pmState.flags & PMF_CRASHED) && !cl->persistent.spectator;
+
+    Vec3 forward, right, up;
+    Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+
+    // a propeller works in the air, so its wake is made by the speed through it, not over the ground
+    const float speed = flying && s->power > 0.f && a->numWakers > 0 ? G_Airspeed(cl) : 0.f;
+
+    // an airship's wakes are left off: no one is near them
+    for (int32_t p = 0; p < a->numWakers; p++) {
+
+      PMoveWake *wakes = s->wakes[p];
+
+      // an engine that is not running leaves no wake, and begins its next afresh
+      if (!flying || s->power <= 0.f) {
+        wakes[0].t1 = wakes[1].t1 = 0;
+        continue;
+      }
+
+      const Vec3 hub = Pm_PropellerHub(a, p, cl->ps.pmState.origin, forward, right, up);
+
+      PMoveWake current = {
+        .start = hub, .end = hub, .t0 = now, .t1 = now,
+        .axis = Pm_WakeAxis(forward, cl->ps.pmState.flags & PMF_ON_GROUND),
+        .radius = a->propellers[p].radius,
+        // as strong as the setting has them, before they are rounded for the wire, so that the clients' air is the server's
+        .speed = g_wakes->value * Pm_SlipstreamSpeed(a, s->rpm, speed),
+        .swirl = g_wakes->value * Pm_SlipstreamSwirl(a, p, s->rpm, speed, cl->ps.pmState.origin.z),
+        .owner = cl->ps.client,
+        .propeller = p,
+      };
+
+      if (!wakes[0].t1) {
+
+        // the first of its run: where it begins, and nothing yet to tell. Each client's second begins a little later
+        // than the last's, so that they are not all told at once
+        current.t0 = current.t1 = now - (uint32_t) (cl->ps.client * 389) % PM_WAKE_INTERVAL;
+        wakes[0] = current;
+        wakes[1].t1 = 0;
+
+      } else if (now - wakes[0].t1 >= PM_WAKE_INTERVAL) {
+
+        // a second of its path, closed at the hub, and as it blows now
+        current.start = wakes[0].end;
+        current.t0 = wakes[0].t1;
+
+        const PMoveWakeCode code = Pm_EncodeWake(&current);
+        Pm_DecodeWake(&current, &code);
+
+        wakes[1] = wakes[0];
+        wakes[0] = current;
+
+        G_RunWakes_add(&current);
+      }
+
+      // the newest two, told with every close: the one that closed now, and the one before, if it was a second
+      if (wakes[0].t1 == now && wakes[0].t0 != wakes[0].t1) {
+        told[numTold++] = wakes[0];
+        if (wakes[1].t1 && wakes[1].t0 != wakes[1].t1) {
+          told[numTold++] = wakes[1];
+        }
+      }
+
+      // what it has left since it last closed one, which no client has been told of yet
+      if (numWakeList < PM_MAX_WAKES && wakes[0].t0 != wakes[0].t1) {
+        wakeList[numWakeList++] = Pm_WakeHead(&wakes[0], hub, forward, now);
+      }
+    }
+  }
+
+  if (numTold) {
+    gi.WriteByte(SV_CMD_WAKES);
+    gi.WriteLong((int32_t) now);
+    gi.WriteByte(numTold);
+
+    for (int32_t i = 0; i < numTold; i++) {
+      const PMoveWake *w = &told[i];
+      const PMoveWakeCode code = Pm_EncodeWake(w);
+
+      gi.WriteByte(w->owner);
+      gi.WriteByte(w->propeller);
+      gi.WritePosition(w->start);
+      gi.WriteShort((int32_t) (now - w->t1));
+      gi.WriteShort((int32_t) (w->t1 - w->t0));
+      for (int32_t j = 0; j < 3; j++) {
+        gi.WriteShort(code.reach[j]);
+      }
+      for (int32_t j = 0; j < 3; j++) {
+        gi.WriteChar(code.axis[j]);
+      }
+      gi.WriteByte(code.radius);
+      gi.WriteByte(code.speed);
+      gi.WriteChar(code.swirl);
+    }
+
+    gi.Multicast(Vec3_Zero(), MULTICAST_ALL);
+
+    // what it costs each client: the command's bytes, and every message it is in
+    wakeBytes += 6 + numTold * 28;
+    wakeMessages++;
+  }
+
+  // what they cost, every ten seconds, if asked
+  if (g_wakeReport->integer && now - wakeReport >= 10000) {
+    int32_t used = 0;
+    for (int32_t i = 0; i < sv_maxEntities->integer; i++) {
+      used += ge.entities[i]->inUse;
+    }
+
+    gi.Print("wakes: %d held, %d messages and %d bytes a second to each client, %d entities in use\n",
+             numWakeList, wakeMessages / 10, wakeBytes / 10, used);
+    wakeBytes = wakeMessages = 0;
+    wakeReport = now;
+  }
+
+  Pm_SetWakes(wakeList, numWakeList);
 }

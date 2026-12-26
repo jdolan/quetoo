@@ -116,6 +116,14 @@ START_TEST(check_Cg_ScenarioAerodromes)
 
     // a smaller array is filled, and no more
     ck_assert_int_eq(2, (int32_t) Test_Aerodromes(sortie, aerodromes, 2));
+
+    // one that keeps no aircraft is idle, and left out
+    ck_assert_int_eq(1, (int32_t) Test_Aerodromes(
+      "{\n\"classname\" \"func_aerodrome_team1\"\n\"name\" \"Idle\"\n}\n"
+      "{\n\"classname\" \"func_aerodrome_team2\"\n\"name\" \"Cappy\"\n\"aircraft\" \"all\"\n}\n",
+      aerodromes, lengthof(aerodromes)));
+    ck_assert_str_eq("Cappy", aerodromes[0].name);
+    ck_assert_str_eq("all", aerodromes[0].aircraft);
   }
 END_TEST
 
@@ -311,6 +319,32 @@ START_TEST(check_Cg_WorldSetting)
 END_TEST
 
 /**
+ * @brief The team ahead is so on objective points where they differ, whatever its points, and else on
+ * points; and two that are level on both have drawn, though a third is behind them.
+ */
+START_TEST(leading_team) {
+
+  bool objectives;
+
+  ck_assert_int_eq(Cg_LeadingTeam((const int32_t[]) { 300, 287 }, (const int32_t[]) { 10, 15 }, 2, &objectives), 1);
+  ck_assert(objectives);
+
+  ck_assert_int_eq(Cg_LeadingTeam((const int32_t[]) { 300, 287 }, (const int32_t[]) { 15, 15 }, 2, &objectives), 0);
+  ck_assert(!objectives);
+
+  ck_assert_int_eq(Cg_LeadingTeam((const int32_t[]) { -2, 0 }, (const int32_t[]) { 0, 0 }, 2, &objectives), 1);
+  ck_assert(!objectives);
+
+  ck_assert_int_eq(Cg_LeadingTeam((const int32_t[]) { 7, 7 }, (const int32_t[]) { 5, 5 }, 2, &objectives), -1);
+  ck_assert_int_eq(Cg_LeadingTeam((const int32_t[]) { 3, 9, 9 }, (const int32_t[]) { 0, 0, 0 }, 3, &objectives), -1);
+  ck_assert_int_eq(Cg_LeadingTeam((const int32_t[]) { 9, 3, 9 }, (const int32_t[]) { 0, 0, 5 }, 3, &objectives), 2);
+  ck_assert(objectives);
+
+  ck_assert_int_eq(Cg_LeadingTeam(NULL, NULL, 0, &objectives), -1);
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -327,6 +361,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_raid);
   tcase_add_test(tcase, check_Cg_ScenarioRead);
   tcase_add_test(tcase, check_Cg_WorldSetting);
+  tcase_add_test(tcase, leading_team);
 
   Suite *suite = suite_create("check_aces_menu");
   suite_add_tcase(suite, tcase);

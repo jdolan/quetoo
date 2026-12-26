@@ -1385,6 +1385,12 @@ typedef struct {
    * @brief The diffusemap texture coordinate.
    */
   Vec2 diffusemap;
+
+  /**
+   * @brief The share of the ambient light that the model itself keeps from the vertex, as it was baked:
+   * 0 in the open, as every vertex of a model with no bake is, to 1 where none reaches.
+   */
+  float occlusion;
 } RenderMeshVertex;
 
 /**
@@ -2257,6 +2263,13 @@ typedef struct RenderEntity {
    */
   float fadeDistance;
 
+  /**
+   * @brief How an instanced entity's placements lean in the view's wind: the share of its height that
+   * one's top leans downwind for each unit per second of it, and how fast it shivers, in radians per
+   * second. A lean of 0, as an entity that does not set it has, stands still.
+   */
+  Vec2 sway;
+
 } RenderEntity;
 
 /**
@@ -2399,11 +2412,11 @@ typedef enum {
   VIEW_FLAG_NO_DELTA = 0x1,
 
   /**
-   * @brief A player model view is lit as a model in the open air of the world is, where a world is
-   * loaded: its ambient light samples the world's sky, as the world's view does, and the whole of it,
-   * as nothing near a model in the air hides any of it from it.
+   * @brief A player model view is lit as a model in the open air is: a clear sky, the same in every
+   * direction, lights it and is reflected in it, tinted by the view's `skyTint`, and nothing near hides
+   * any of it. It is the view's own, and no world's.
    */
-  VIEW_FLAG_WORLD_SKY = 0x2,
+  VIEW_FLAG_OPEN_SKY = 0x2,
 } RenderViewFlags;
 
 /**
@@ -2517,6 +2530,56 @@ typedef struct {
 } RenderDiagnostics;
 
 /**
+ * @brief The most wakes of a view.
+ */
+#define MAX_WAKES 16
+
+/**
+ * @brief A stretch of air that a propeller has thrown, which leans the instanced entities that `sway` where it
+ * passes over them.
+ */
+typedef struct {
+
+  /**
+   * @brief Its ends, and how wide it is about each.
+   */
+  Vec3 start, end;
+  float startRadius, endRadius;
+
+  /**
+   * @brief The direction it blows in, of unit length, and how fast at each end, in units per second; and how
+   * fast it turns about that direction, in radians per second.
+   */
+  Vec3 direction;
+  float startSpeed, endSpeed, swirl;
+} RenderWake;
+
+/**
+ * @brief The wind of a view, across the ground, and its gusts, a pattern in the air that it carries along.
+ */
+typedef struct {
+
+  /**
+   * @brief The direction it blows in, of unit length, its mean speed, in units per second, and the peak by
+   * which its gusts rise above that and fall below it.
+   */
+  Vec2 direction;
+  float speed, gust;
+
+  /**
+   * @brief The gusts' wave number, in radians per unit, how far the wind has carried them, in units, and
+   * their age, in radians, by which they change as they go.
+   */
+  float waves, carried, age;
+
+  /**
+   * @brief The wakes in the air, the nearest to the view first.
+   */
+  RenderWake wakes[MAX_WAKES];
+  int32_t numWakes;
+} RenderWind;
+
+/**
  * @brief Each client frame populates a view, and submits it to the renderer.
  */
 typedef struct RenderView {
@@ -2606,6 +2669,11 @@ typedef struct RenderView {
    * @brief The ambient modulation, per channel.
    */
   Vec3 ambient;
+
+  /**
+   * @brief The wind that leans the instanced entities that `sway`.
+   */
+  RenderWind wind;
 
   /**
    * @brief The fog the view sees through: its color, and the distances, in units, at which it
@@ -2892,6 +2960,11 @@ typedef struct {
    * @brief The depth write flag.
    */
   bool depthWrite;
+
+  /**
+   * @brief Whether the pipeline draws a face from behind as well.
+   */
+  bool twoSided;
 
   /**
    * @brief The cached pipeline.

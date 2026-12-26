@@ -228,7 +228,8 @@ static void Sv_PostStatsCallback(int32_t status, Data *data, void *userData) {
  * Each request also carries `X-Quetoo-Port` and `X-Quetoo-Hostname` headers so
  * that the stats service can disambiguate multiple server instances sharing a
  * single public IP, which it cannot otherwise distinguish (payloads only ever
- * identify a player, not the reporting server).
+ * identify a player, not the reporting server); and `X-Quetoo-Product`, the product
+ * that the game module belongs to, whose means of death and weapons these are.
  */
 static void Sv_PostStats(const GameFrag *frags, size_t fragsLen, const GameCapture *captures, size_t capturesLen) {
 
@@ -241,6 +242,7 @@ static void Sv_PostStats(const GameFrag *frags, size_t fragsLen, const GameCaptu
   const char *headers[] = {
     "X-Quetoo-Port",     netPort->string,
     "X-Quetoo-Hostname", sv_hostname->string,
+    "X-Quetoo-Product",  svs.game->product,
     NULL
   };
 

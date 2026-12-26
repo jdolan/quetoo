@@ -504,7 +504,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
  maxs : With `mins`, the high corner of the field's box, relative to its origin, e.g. 400 150 30.
  name : Its name, unique in the level, which the chart labels it and the spawn setting chooses it by, e.g. "Bertangles".
  targetname : The name its spawn points target it by.
- aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. With none it keeps none, and is idle: no aerodrome of the level, nor are the spawn points that target it. A map carries every field that a scenario might use, with no aircraft, and each scenario sets the aircraft of those it flies from.
+ aircraft : The aircraft it keeps, by their names, separated by spaces, e.g. "spad-s7 nieuport-17"; each must be one its team flew. Or "all", for every aircraft of its team's. With none it keeps none, and is idle: no aerodrome of the level, nor are the spawn points that target it. A map carries every field that a scenario might use, with no aircraft, and each scenario sets the aircraft of those it flies from.
  health : The bombs' damage that closes its field, some six 20 lb bombs on it (default 1200).
  points : The points that closing its field scores the enemy pilot who did it the most damage, as a destruction's do: a whole number, 0 or more (default 5). Its objective points come from the objective it counts toward, by its `objective` key.
  objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
@@ -577,9 +577,14 @@ void G_func_aerodrome(GameEntity *ent) {
   const Entity *repair = gi.EntityValue(ent->def, "repair");
   aerodrome->repair = 1000 * (uint32_t) ((repair->parsed & ENTITY_FLOAT) && repair->value > 0.f ? repair->value : G_AERODROME_REPAIR);
 
-  // the aircraft it keeps: each one named that its team flew, and none of the other team's
+  // the aircraft it keeps: all of its team's, or each one named that its team flew, and none of the other team's
   char names[MAX_STRING_CHARS];
   Str_Copy(names, gi.EntityValue(ent->def, "aircraft")->string, sizeof(names));
+
+  if (!Str_CaseCompare(names, PM_AIRCRAFT_ALL)) {
+    Str_Copy(aerodrome->aircraft, PM_AIRCRAFT_ALL, sizeof(aerodrome->aircraft));
+    *names = '\0';
+  }
 
   char *save;
   for (char *token = Str_Tokenize(names, " ", &save); token; token = Str_Tokenize(NULL, " ", &save)) {
@@ -633,9 +638,7 @@ static void G_Aerodrome_Publish(const GameAerodrome *aerodrome) {
     InfoString_Set(info, "entity", va("%d", aerodrome->entity->s.number));
   }
   InfoString_Set(info, "spawns", va("%u", aerodrome->spawnPoints.count));
-  if (*aerodrome->aircraft) {
-    InfoString_Set(info, "aircraft", aerodrome->aircraft);
-  }
+  InfoString_Set(info, "aircraft", aerodrome->aircraft);
   if (G_Aerodrome_IsClosed(aerodrome)) {
     InfoString_Set(info, "closed", va("%u", aerodrome->closedUntil));
   }
@@ -687,6 +690,7 @@ static void G_Aerodrome_InitFallback(Vector *spots[MAX_AERODROMES]) {
       .health = G_AERODROME_HEALTH,
       .points = G_AERODROME_POINTS,
       .repair = 1000 * (uint32_t) G_AERODROME_REPAIR,
+      .aircraft = PM_AIRCRAFT_ALL,
     };
     Str_Copy(aerodrome->name, t ? "East air start" : "West air start", sizeof(aerodrome->name));
 
@@ -751,7 +755,7 @@ void G_InitAerodromes(void) {
     }
 
     // what it keeps, which a scenario sets, for the admin to see
-    gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, *aerodrome->aircraft ? aerodrome->aircraft : "every aircraft of its team's");
+    gi.Print("  %s keeps ^2%s^7\n", aerodrome->name, aerodrome->aircraft);
 
     G_Aerodrome_Publish(aerodrome);
   }
@@ -814,6 +818,9 @@ void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
 
   const GameClient *bomber = attacker ? attacker->client : NULL;
   const Vec3 point = inflictor->s.origin;
+
+  // every bomb comes this way, wherever it falls
+  G_Flight_Bombed(attacker, point);
 
   for (int32_t i = 0; i < gameNumAerodromes; i++) {
     GameAerodrome *aerodrome = &gameAerodromes[i];
@@ -884,15 +891,53 @@ void G_info_landmark(GameEntity *ent) {
   G_FreeEntity(ent);
 }
 
-/*QUAKED misc_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 11.7)
- Aces: a canvas hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be damaged. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger.
+// how far above and below a hangar's origin the ground under it is looked for, and how many steps across
+// its footprint each way
+#define HANGAR_SETTLE 10.f
+#define HANGAR_SETTLE_STEPS 6
+
+/**
+ * @brief Sets the hangar down on the highest ground under its footprint, within HANGAR_SETTLE of where it
+ * stands, so that no ground comes up through its floor, and carries its box down to the lowest, so that
+ * on a slope it is solid to the ground: its model's walls run on below its floor.
+ */
+static void G_SettleHangar(GameEntity *ent) {
+
+  float highest = -FLT_MAX, lowest = FLT_MAX;
+
+  for (int32_t i = 0; i <= HANGAR_SETTLE_STEPS; i++) {
+    for (int32_t j = 0; j <= HANGAR_SETTLE_STEPS; j++) {
+
+      const Vec3 at = Vec3_Add(ent->s.origin, MakeVec3(
+          Mixf(ent->bounds.mins.x, ent->bounds.maxs.x, (float) i / HANGAR_SETTLE_STEPS),
+          Mixf(ent->bounds.mins.y, ent->bounds.maxs.y, (float) j / HANGAR_SETTLE_STEPS), 0.f));
+
+      const CollisionTrace trace = gi.Trace(Vec3_Add(at, MakeVec3(0.f, 0.f, HANGAR_SETTLE)),
+                                   Vec3_Subtract(at, MakeVec3(0.f, 0.f, HANGAR_SETTLE)),
+                                   Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+
+      if (!trace.startSolid && trace.fraction < 1.f) {
+        highest = Maxf(highest, trace.end.z);
+        lowest = Minf(lowest, trace.end.z);
+      }
+    }
+  }
+
+  if (highest >= lowest) {
+    ent->s.origin.z = highest;
+    ent->bounds.mins.z = Minf(ent->bounds.mins.z, lowest - highest);
+  }
+}
+
+/*QUAKED misc_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 8.1)
+ Aces: a timber hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be damaged. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger. It comes in three sizes, each its model and its box: hangar.obj, 8.1 m to the ridge and the default; hangar-medium.obj, 10.8 m on the same footprint; and hangar-large.obj, 45 by 52 m, for the bombers. aces-data's scripts/aces/place_hangars.py gives each field its sizes.
 
  -------- Keys --------
- origin : The middle of its floor, on the ground.
+ origin : The middle of its floor. It is set down on the highest ground under its footprint, within 10 m of here.
  angle : The way its doors face, in degrees (default 0, east).
  model : The hangar (default models/mapobjects/buildings/hangar/hangar.obj).
  mins : Its box, about its origin as it faces east (default -14.97 -11.36 0).
- maxs : Its box, about its origin as it faces east (default 14.97 11.36 11.7).
+ maxs : Its box, about its origin as it faces east (default 14.97 11.36 8.1).
 */
 void G_misc_hangar(GameEntity *ent) {
 
@@ -900,7 +945,7 @@ void G_misc_hangar(GameEntity *ent) {
 
   const Entity *mins = gi.EntityValue(ent->def, "mins"), *maxs = gi.EntityValue(ent->def, "maxs");
   const Box3 footprint = MakeBox3((mins->parsed & ENTITY_VEC3) ? mins->vec3 : MakeVec3(-14.97f, -11.36f, 0.f),
-                                  (maxs->parsed & ENTITY_VEC3) ? maxs->vec3 : MakeVec3(14.97f, 11.36f, 11.7f));
+                                  (maxs->parsed & ENTITY_VEC3) ? maxs->vec3 : MakeVec3(14.97f, 11.36f, 8.1f));
 
   // its box does not turn, so it holds the footprint turned to the angle
   ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
@@ -908,6 +953,8 @@ void G_misc_hangar(GameEntity *ent) {
   ent->s.model1 = gi.ModelIndex(model ?: "models/mapobjects/buildings/hangar/hangar.obj");
   ent->solid = SOLID_BOX;
   ent->moveType = MOVE_TYPE_NONE;
+
+  G_SettleHangar(ent);
 
   gi.LinkEntity(ent);
 }

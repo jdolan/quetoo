@@ -281,6 +281,21 @@ typedef enum {
 } PMoveFaction;
 
 /**
+ * @brief The nations of the war whose pilots flew an aircraft: those of the Entente, then those of
+ * the Central Powers.
+ */
+typedef enum {
+  PM_NATION_BRITAIN,
+  PM_NATION_FRANCE,
+  PM_NATION_USA,
+  PM_NATION_ITALY,
+  PM_NATION_GERMANY,
+  PM_NATION_AUSTRIA_HUNGARY,
+
+  PM_NUM_NATIONS
+} PMoveNation;
+
+/**
  * @brief The parts of an aircraft that an attack may strike.
  */
 typedef enum {
@@ -290,6 +305,12 @@ typedef enum {
   PM_ZONE_ELEVATOR,
   PM_ZONE_AILERONS,
   PM_ZONE_RUDDER,
+
+  /**
+   * @brief An airship's hull, which its gas fills: a bullet through it lets gas out. Its sections are the
+   * eighths of the aircraft's `bounds` along its length, not boxes of their own.
+   */
+  PM_ZONE_GAS,
 
   /**
    * @brief A gunner at a flexible gun's mount. The zone of mount `n` is `PM_ZONE_GUNNER + n`.
@@ -321,9 +342,9 @@ typedef enum {
 #define MAX_AIRCRAFT_EXTREMITIES 48
 
 /**
- * @brief The propellers an aircraft may have.
+ * @brief The propellers an aircraft may have: six, as an L 30 Zeppelin has, and the Staaken's four.
  */
-#define MAX_AIRCRAFT_PROPELLERS 3
+#define MAX_AIRCRAFT_PROPELLERS 6
 
 /**
  * @brief The seats an aircraft may have: its pilot's, and its observers' and gunners'.
@@ -481,6 +502,11 @@ typedef struct {
 } PMovePropeller;
 
 /**
+ * @brief The most rectangles of the sky that a mount's own aircraft may hide from it.
+ */
+#define PM_MAX_MOUNT_MASKS 4
+
+/**
  * @brief A flexible gun's mount, with the gunner who works it: where its muzzle is, and the arcs it
  * may fire through, which keep its bullets clear of its own aircraft's wings, tail and propellers.
  * The arcs are symmetric about the aircraft's centre line, as its structure is: the gun's bearing
@@ -501,10 +527,50 @@ typedef struct {
   float elevationMin, elevationMax;
 
   /**
+   * @brief What its own aircraft hides from it within those spans, each a rectangle of bearing and elevation:
+   * its bearing's least and greatest, then its elevation's. The gun does not fire into one, whichever the
+   * spans say, as a tail or a nacelle stands in its way. There are few, and none is common.
+   */
+  float masks[PM_MAX_MOUNT_MASKS][4];
+  int32_t numMasks;
+
+  /**
    * @brief The gun.
    */
   const PMoveGun *gunType;
+
+  /**
+   * @brief The gun that the client game draws in the gunner's hands, its model in the aircraft's model's
+   * directory, and the post it turns on, or both empty where the airframe holds its gun. Their origin is
+   * the gunner's grip, `PM_GUNNER_GRIP` from his seat, and their axes his, at `PM_WEAPON_UNITS` to the
+   * metre, as the pilot model's tag that they hang on.
+   */
+  char weapon[MAX_QPATH], post[MAX_QPATH];
+
+  /**
+   * @brief Where the drawn gun's muzzle is, and the pivot that it tips about, on its post, from the grip
+   * as he holds it level, in metres, in the gunner's axes: forward, left and up.
+   */
+  Vec3 tip, pivot;
+
+  /**
+   * @brief How the drawn gun hangs when its gunner lets it go, killed: the elevation it droops to, and how
+   * far it swings on its pivot, in degrees left of the way he faced, clear of him and his airframe.
+   */
+  float hangElevation, hangSwing;
 } PMoveMount;
+
+/**
+ * @brief Where a standing gunner holds his gun's trigger, from his seat, in metres, in his own axes,
+ * forward, left and up, which he turns with: where `pilot_figure.py` puts the pilot model's
+ * `tag_weapon`.
+ */
+#define PM_GUNNER_GRIP MakeVec3(.15f, 0.f, .58f)
+
+/**
+ * @brief The units to the metre of a gun's model, as the pilot model's.
+ */
+#define PM_WEAPON_UNITS 64.f
 
 /**
  * @brief How a crewman is drawn at his seat: seated, the pilot model's crouch (`ANIM_LEGS_IDLECR`),
@@ -558,6 +624,16 @@ typedef struct {
    * @brief The team that flew it, which alone may fly it in team play.
    */
   PMoveFaction faction;
+
+  /**
+   * @brief The nation that built it, whose team is its `faction`, and whose units its instruments read.
+   */
+  PMoveNation nation;
+
+  /**
+   * @brief The nations that flew it, its builder among them: a bit for each, by its `PMoveNation`.
+   */
+  uint32_t nations;
 
   /**
    * @brief Its mass, in kilograms, loaded. This is the mass that its drag, lift and power were
@@ -702,6 +778,20 @@ typedef struct {
   float crashSpeed;
 
   /**
+   * @brief How many times as much gunfire as a Sopwith Camel's the aircraft itself takes: its airframe to break up,
+   * its control surfaces and its engine's health to fail, and its engine to catch fire, though never the man in it.
+   * Its structure's strength against bullets, by how it was built and how it fared in the war, and by its size.
+   * Published for none; each is a judgement, and `aircraft.json` gives its grounds.
+   */
+  float robustness;
+
+  /**
+   * @brief How many pilots sit at its controls, one for each box of its pilot's zone: when one is struck, another
+   * takes the controls, and a bullet through the cabin kills the last of them only after each has taken their share.
+   */
+  int32_t pilots;
+
+  /**
    * @brief The lowest points of its main wheels and of its tail skid, on its centre line, which it
    * rests on, measured from its model.
    */
@@ -782,6 +872,21 @@ typedef struct {
    */
   Vec3 bombSight;
   bool hasBombSight;
+
+  /**
+   * @brief Whether it is an airship, which the air holds up and does not fly, and which the gas does:
+   * its volume, in cubic metres, and the lift of a cubic metre of it, in kilograms at sea level, which
+   * is 1.16 of hydrogen. It has no wing, no stall and no ground, and `wheels`, `skid`, `stallSpeed`,
+   * `climbRate` and the rest of what an aeroplane is fitted by it leaves as they are.
+   */
+  bool airship;
+  float gasVolume, gasLift;
+
+  /**
+   * @brief How many of its propellers lay a wake down: all of them, but for an airship's, which lay none, as no one
+   * is near.
+   */
+  int32_t numWakers;
 
   /**
    * @brief Its parts, which an attack may strike, each a box and what it is.
@@ -904,6 +1009,12 @@ float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb);
 const PMoveAircraft *Pm_Aircraft(int32_t index);
 
 /**
+ * @return The nation's name, as an aircraft's `nations` spells it: `britain`, `france`, `usa`,
+ * `italy`, `germany` or `austria-hungary`.
+ */
+const char *Pm_NationName(PMoveNation nation);
+
+/**
  * @return The aircraft's model directory under `models/aircraft`, in which every path to its media
  * is built: its model, its parts, its liveries. It is its name, unless it shares another's model.
  */
@@ -952,6 +1063,11 @@ float Pm_BombScale(const PMoveBomb *bomb);
 int32_t Pm_MaxBombs(const PMoveAircraft *a);
 
 /**
+ * @return True if the pilot may climb out of their aircraft unhurt: it is on the ground, and slower than 30 km/h.
+ */
+bool Pm_MayClimbOut(const PMoveState *state);
+
+/**
  * @return True if a pilot of the team may fly the aircraft: in team play, only one their own team
  * flew, the Entente for the first team and the Central Powers for the second. Outside team play,
  * `team` is `TEAM_NONE`.
@@ -959,8 +1075,20 @@ int32_t Pm_MaxBombs(const PMoveAircraft *a);
 bool Pm_AircraftAllowed(int32_t index, int32_t team);
 
 /**
- * @return True if an aerodrome that keeps `kept`, the names of its aircraft separated by spaces, keeps
- * the aircraft: one it names, or any, for an aerodrome that names none.
+ * @return The box of an airship's gas, which its hull is cut into sections along: the gas hit box, and where it has
+ * none its bounds. It is not the cars and propellers that hang from the gas, which its bounds take in, so the damage
+ * on the server and the fire on the client cut the hull in the same places.
+ */
+Box3 Pm_AirshipGas(const PMoveAircraft *a);
+
+/**
+ * @brief What an aerodrome's `aircraft` key says in place of their names, to keep every aircraft of its team's.
+ */
+#define PM_AIRCRAFT_ALL "all"
+
+/**
+ * @return True if an aerodrome that keeps `kept`, the names of its aircraft separated by spaces or
+ * `PM_AIRCRAFT_ALL`, keeps the aircraft. With no aerodrome to say, which is NULL or empty, any is kept.
  */
 bool Pm_AircraftKept(const char *kept, int32_t index);
 
@@ -974,6 +1102,43 @@ PMoveControls Pm_Controls(const PMoveCmd *cmd);
  * @brief Writes the controls into the command, and marks it as carrying them, `BUTTON_CONTROLS`.
  */
 void Pm_EncodeControls(const PMoveControls *controls, PMoveCmd *cmd);
+
+/**
+ * @brief The unit, in kilograms, in which an airship's mass is written to `STAT_MASS`, a 16 bit
+ * number: 32 tonnes of it would not hold a Zeppelin's 43.
+ */
+#define PM_AIRSHIP_MASS_UNIT 2.f
+
+/**
+ * @brief How fast, in metres per second, an airship climbs at most, to the height at which its gas holds it, and how
+ * much faster than that it falls, at the most, as its gas fails it, with none; how long, in seconds, it takes to settle to
+ * that height; and how long to come to the vertical speed, and to the speed through the air, that it is asked.
+ */
+#define PM_AIRSHIP_CLIMB 3.f
+#define PM_AIRSHIP_FALL 35.f
+#define PM_AIRSHIP_SETTLE 60.f
+#define PM_AIRSHIP_VERTICAL_LAG 10.f
+#define PM_AIRSHIP_SPEED_LAG 20.f
+
+/**
+ * @brief How fast, in metres per second, its elevator climbs it at full flying speed, by the lift of its hull and fins, with
+ * its nose raised, and the steepest it ever points, in degrees.
+ */
+#define PM_AIRSHIP_ELEVATOR 2.f
+#define PM_AIRSHIP_PITCH 8.f
+
+/**
+ * @return The lift, in kilograms, of the airship's gas at the height, a fraction `gas` of it still held: the gas displaces
+ * the air about it, which thins with the height, so that its lift does.
+ */
+float Pm_AirshipLift(const PMoveAircraft *a, float altitude, float gas);
+
+/**
+ * @return The height, in metres, at which the airship weighing `mass` kilograms neither rises nor
+ * sinks, with a fraction `gas` of its gas: where its lift is its weight. Negative if it floats not
+ * even at sea level, and `FLT_MAX` if it floats at any height.
+ */
+float Pm_AirshipHeight(const PMoveAircraft *a, float mass, float gas);
 
 /**
  * @return The aircraft's wingspan, in metres, from its farthest wingtip to its other.
@@ -1105,13 +1270,192 @@ void Pm_SetWindTime(uint32_t time);
 
 /**
  * @return The velocity of the air, in metres per second, at the origin and the height above the
- * ground. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
+ * ground: the level's, and no wake in it, which `Pm_WakeAt` describes and a move adds. It is a deterministic function of the wind, the time `Pm_SetWindTime` set, and the
  * position: no random state, so that the client's prediction agrees with the server's move. Its
  * speed grows with the height by a power law, and gusts and turbulence ride on it, as a pattern in
  * the air that the wind carries and that changes only slowly: an aircraft meets them as it flies
  * through them, and the time matters little, so a client a frame behind the server reads the same.
  */
 Vec3 Pm_WindAt(const Vec3 origin, float height);
+
+/**
+ * @brief How long, in milliseconds, a wake lasts, and how long each of its segments is: a propeller's path, cut
+ * into pieces that long. Its strength is nothing by the end of its life, and falls smoothly to it.
+ */
+#define PM_WAKE_LIFE 5000u
+#define PM_WAKE_INTERVAL 1000u
+
+/**
+ * @brief The most wakes that the air holds at once, and the pieces that each is cut into to find its nearest point.
+ */
+#define PM_MAX_WAKES 768
+#define PM_WAKE_PIECES 3
+
+/**
+ * @brief A wake: the air that a propeller threw, over a stretch of its path. It is laid down along the path from
+ * `start`, at time `t0`, to `end`, at `t1`, and each piece of it then moves aft along `axis` by its own slipstream
+ * as that slows, and with the wind, as it spreads and fades. A standing engine's wake has no path: its start is its end,
+ * and the pieces laid down over its life are carried aft into a plume.
+ */
+typedef struct {
+
+  /**
+   * @brief Where the propeller's hub was, and the times in milliseconds that it was there: from `start` at `t0`,
+   * to `end` at `t1`.
+   */
+  Vec3 start, end;
+  uint32_t t0, t1;
+
+  /**
+   * @brief The unit vector that the aircraft pointed along, which the slipstream blows against.
+   */
+  Vec3 axis;
+
+  /**
+   * @brief The radius of the propeller's disc, in metres, the speed of its slipstream, in metres per second, and
+   * the rate it spins at, in radians per second, as it was laid down.
+   */
+  float radius, speed, swirl;
+
+  /**
+   * @brief The client whose aircraft left it, which never feels it, or -1, and which of its propellers.
+   */
+  int32_t owner, propeller;
+} PMoveWake;
+
+/**
+ * @brief A wake as it goes over the wire, in the units that its fields are rounded to: the reach from its
+ * start to its end in sixteenths of a metre, its axis in 127ths, its radius in twentieths of a metre, its
+ * speed in quarters of a metre per second, and its swirl in quarters of a radian per second. The server rounds
+ * its own to them, so that it moves through the same air as the clients do.
+ */
+typedef struct {
+  int16_t reach[3];
+  int8_t axis[3];
+  uint8_t radius, speed;
+  int8_t swirl;
+} PMoveWakeCode;
+
+/**
+ * @return The wake's fields, rounded as they go over the wire.
+ */
+PMoveWakeCode Pm_EncodeWake(const PMoveWake *wake);
+
+/**
+ * @brief Sets the wake's end, axis, radius, speed and swirl from the code, from its start.
+ */
+void Pm_DecodeWake(PMoveWake *wake, const PMoveWakeCode *code);
+
+/**
+ * @return Where the propeller's hub is, for an aircraft at the origin and the attitude, which are the vectors it
+ * points along.
+ */
+Vec3 Pm_PropellerHub(const PMoveAircraft *aircraft, int32_t propeller, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @return The speed, in metres per second, that the propeller's slipstream settles to aft of it, as the aircraft
+ * flies at the speed with its engine at the rpm: twice what the disc adds to the air it passes through, by momentum
+ * theory. Standing at full power, where the disc drives the air at 14 m/s, a Camel's is 28.
+ */
+float Pm_SlipstreamSpeed(const PMoveAircraft *aircraft, float rpm, float speed);
+
+/**
+ * @return The axis of the wake that an aircraft pointing `forward` leaves: that, or on the ground, level. An aircraft that
+ * stands on its tail skid points up, and would blow its slipstream down into the ground, which turns it along itself.
+ */
+Vec3 Pm_WakeAxis(const Vec3 forward, bool ground);
+
+/**
+ * @return The wake that a propeller leaves between the last one that was closed and where it is now, which no
+ * message has told of yet: from where the last ended and when, to the hub and the time, along the way that it points,
+ * and level if the last was.
+ */
+PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 forward, uint32_t now);
+
+/**
+ * @brief A wake at a time, at one point along its path, as it lies now.
+ */
+typedef struct {
+
+  /**
+   * @brief Where the air that was laid down there is now, carried aft and downwind.
+   */
+  Vec3 origin;
+
+  /**
+   * @brief The unit vector that its slipstream is blown against, so that it blows along its negative.
+   */
+  Vec3 axis;
+
+  /**
+   * @brief How wide, in metres, the wake has spread; how fast, in metres per second, it blows along its axis at
+   * its middle; the rate, in radians per second, that it turns about it; and how fast, in metres per second, it
+   * sinks.
+   */
+  float radius, speed, swirl, sink;
+} PMoveWakePoint;
+
+/**
+ * @brief Sets the wakes that the air holds, which every move flies through, and which it adds to the wind, as the
+ * windsocks do; what else reads the wind, an aircraft's airspeed by a bot, a bomb's fall, does not feel them:
+ * `PM_MAX_WAKES` at most. They are the same on the server and in the client's prediction, as the wind is, or the
+ * aircraft stutters as it crosses one.
+ */
+void Pm_SetWakes(const PMoveWake *wakes, int32_t count);
+
+/**
+ * @return How many wakes the air holds.
+ */
+int32_t Pm_NumWakes(void);
+
+/**
+ * @brief Sets the client whose moves follow, who never feels their own wake, or -1 for no one, as an instrument reads
+ * the air.
+ */
+void Pm_SetWakeOwner(int32_t owner);
+
+/**
+ * @return How much of a wake's strength is left of its age, in seconds: all of it at its start, and none at the end
+ * of its life, to which it falls smoothly, on top of what its widening takes.
+ */
+float Pm_WakeFade(float age);
+
+/**
+ * @return The wake at the fraction of its path, from 0, its start, to 1, its end, as it lies at the time.
+ */
+PMoveWakePoint Pm_WakeAtPiece(const PMoveWake *wake, float fraction, uint32_t time);
+
+/**
+ * @return The velocity, in metres per second, that the wakes blow at the point, at the time `Pm_SetWindTime` set.
+ * Of any one aircraft's wakes, only the strongest is felt, and the wakes of all the aircraft add, up to a limit.
+ */
+Vec3 Pm_WakeAt(const Vec3 point);
+
+/**
+ * @brief How far beneath a point its ground is looked for, for the wind at it, in metres.
+ */
+#define PM_WIND_PROBE 300.f
+
+/**
+ * @return The wind at the point, by its height above the ground beneath it: `ground` is the trace from the
+ * point straight down, `PM_WIND_PROBE` long. Where it finds none, the point is that high, and where it
+ * starts in the ground, at the wind's floor. The game and the client game take the wind at an aircraft so,
+ * that its instruments read what it flies in, wherever it is watched from.
+ */
+Vec3 Pm_WindOverGround(const Vec3 point, const CollisionTrace *ground);
+
+/**
+ * @brief The pattern of the gusts, as `Pm_WindAt` reads it at the time that was set: its wave number, in
+ * radians per metre, how far the wind has carried it, in metres, and its age, in radians.
+ */
+typedef struct {
+  float waves, carried, age;
+} PMoveWindGusts;
+
+/**
+ * @return The pattern of the gusts, for a shader to follow.
+ */
+PMoveWindGusts Pm_WindGusts(void);
 
 /**
  * @return The factor by which the wind's speeds, its mean and its gusts', grow with the height, in
@@ -1454,6 +1798,25 @@ int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
 int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
 
 /**
+ * @return The bit that stands for the gunner at the seat among the aircraft's gunners, in the order of
+ * their seats, or 0 if the seat works no mount.
+ */
+uint32_t Pm_GunnerBit(const PMoveAircraft *a, int32_t seat);
+
+/**
+ * @return The sequence that an aircraft carries its gunners killed by, those whose `Pm_GunnerBit` is set in
+ * `killed`, in its `animation2`: `ANIM_BOTH_DEATH1` for the first, `ANIM_BOTH_DEATH2` the second and
+ * `ANIM_BOTH_DEATH3` both, and with none killed, `ANIM_LEGS_IDLECR`, its pilot's legs'. An aircraft seats
+ * two gunners at most.
+ */
+EntityAnimation Pm_KilledGunners(uint32_t killed);
+
+/**
+ * @return True if the sequence of an aircraft's `animation2` has the gunner at the seat killed.
+ */
+bool Pm_GunnerIsKilled(const PMoveAircraft *a, uint8_t animation2, int32_t seat);
+
+/**
  * @return The index of the enemy, of those at their positions in the aircraft's space, whom the gunner
  * at the mount watches, within `PM_GUNNER_WATCH`, or -1: the nearest his gun bears on, or else the
  * nearest within `PM_GUNNER_GLANCE` of its arcs of bearing, at any elevation.
@@ -1532,3 +1895,27 @@ Vec3 Pm_Look(const Vec3 angles, const Vec3 muzzle);
  * `PM_LOOK_STEP` from `carried`, so that the rounding of a command's muzzle does not change it.
  */
 Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look);
+
+/**
+ * @return The point `offset` from the seat in the axes of a gunner there, who faces `yaw` degrees left of
+ * the nose, in the aircraft's space.
+ */
+Vec3 Pm_GunnerPoint(const Vec3 seat, const Vec3 offset, float yaw);
+
+/**
+ * @return The bearing at which the gunner of the mount holds his gun at rest, in degrees left of the nose:
+ * aft if he sits behind the pilot, else ahead, as far as his arcs let him.
+ */
+float Pm_GunnerRest(const PMoveAircraft *a, int32_t mount);
+
+/**
+ * @return How far the grip of the mount's drawn gun moves from where it is held level, as the gun tips
+ * `elevation` degrees up about its pivot, in its gunner's axes: his hands go with it.
+ */
+Vec3 Pm_GripShift(const PMoveMount *m, float elevation);
+
+/**
+ * @return Where the drawn gun of the gunner at the seat has its muzzle, in the aircraft's space, as he
+ * faces `yaw` degrees left of the nose and it points `elevation` degrees up.
+ */
+Vec3 Pm_DrawnMuzzle(const PMoveMount *m, const Vec3 seat, float yaw, float elevation);

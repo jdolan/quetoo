@@ -62,6 +62,13 @@ GameScenario gameScenario;
 #define G_FLIGHT_SPOT_POINTS 5
 
 /**
+ * @brief How long, in milliseconds, an airship that is brought down takes to fall, which its flight's sortie waits out,
+ * so that its pilot stays until his wreck is down: from 4,500 m, at the 30 m/s that its hull falls at. A flight
+ * of a single life waits it out too, which is longer than any aeroplane takes to fall.
+ */
+#define G_FLIGHT_FALL_MILLIS 150000
+
+/**
  * @return The value of a numeric key of an entity, or the fallback if it is unset.
  */
 static float Flight_Value(const GameEntity *ent, const char *key, float fallback) {
@@ -143,6 +150,18 @@ static int32_t Flight_Count(const char *words) {
   return Maxi(count, 1);
 }
 
+/**
+ * @return True if the flight flies airships, which no human takes a seat in, and which are not made good once lost.
+ */
+static bool Flight_IsAirship(const GameInfoFlight *flight) {
+
+  char choice[MAX_INFO_STRING_VALUE];
+  int32_t index = -1;
+
+  return Flight_Word(flight->aircraft, 0, choice, sizeof(choice)) && G_AircraftChoice(choice, 0, &index, NULL, 0) &&
+         index >= 0 && Pm_Aircraft(index)->airship;
+}
+
 /*QUAKED info_waypoint (.9 .6 .1) (-16 -16 -16) (16 16 16) BOMB SPOT
  Aces: a waypoint on a scripted flight's route, at its origin, which is the height the flight flies at there. The route is chained by `target`: each waypoint's target names the next one's targetname, and the last has none, when the flight goes home to its aerodrome. A flight flies to the waypoint, circles it for its wait, and goes on. The waypoint is a point, which nothing draws, and which the level frees as it spawns.
  -------- SPAWNFLAGS --------
@@ -153,7 +172,7 @@ static int32_t Flight_Count(const char *words) {
  target : The targetname of the next waypoint of the route; unset, the route ends here and the flight goes home.
  wait : How long the flight circles the waypoint, in seconds, before it goes on (default: none, for a bombing waypoint 20 seconds, to let its leader bomb).
  radius : How near, in metres, the leader comes to bomb, and how near it must come to reach the waypoint (default 150).
- points : The objective points that a spotting waypoint scores, when its flight is home (default 5).
+ points : The objective points that a spotting waypoint scores, when its flight is home, or that a bombing waypoint of an airship's scores, the first time one of its bombs falls within its radius (default 5).
 */
 /**
  * @brief Forms a `info_waypoint`: a point on a flight's route, which the entity names by its targetname
@@ -185,7 +204,7 @@ void G_info_waypoint(GameEntity *ent) {
 }
 
 /*QUAKED info_flight (.9 .6 .1) (-16 -16 -16) (16 16 16)
- Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down respawns at the aerodrome, as a player does, and rejoins the flight. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
+ Aces: a scripted flight: a team's aircraft that take off from an aerodrome, and fly a route of info_waypoints, bombing and spotting as they go, and that are home when they reach their aerodrome. Its crews are bots, which fly its aircraft in turn; the leader flies the route and its wingmen fly on it, in formation. A crew that is shot down respawns at the aerodrome, as a player does, and rejoins the flight, unless `single_life` is set. The flight takes off `delay` seconds after the level begins, and again `respawn` seconds after each sortie, or never when `respawn` is -1. The entity is not needed once it is read.
  -------- KEYS --------
  name : Its name, which its take-off is announced by, e.g. "the Gotha raid". Default "the flight".
  aerodrome : The name of the aerodrome that it takes off from: the aerodrome's name, not its targetname.
@@ -195,6 +214,7 @@ void G_info_waypoint(GameEntity *ent) {
  count : How many aircraft it flies, from 1 to 4 (default 1).
  delay : How long, in seconds, after the level begins that it first takes off (default 120).
  respawn : How long, in seconds, after a sortie ends that it takes off again, or -1 to fly only once (default 180).
+ single_life : Set to 1 for a flight whose crews, once shot down, do not fly again, as a named ace does not (default 0).
 */
 /**
  * @brief Forms a `info_flight`: a flight of up to four aircraft that a team sends from an aerodrome along
@@ -223,6 +243,7 @@ void G_info_flight(GameEntity *ent) {
   flight->delay = (uint32_t) (Maxf(Flight_Value(ent, "delay", 120.f), 0.f) * 1000.f);
   flight->free = !*flight->target;
   flight->respawn = (int32_t) Flight_Value(ent, "respawn", flight->free ? -1.f : 180.f);
+  flight->singleLife = Flight_Value(ent, "single_life", 0.f) != 0.f;
 
   if (!*flight->name) {
     Str_Copy(flight->name, "the flight", sizeof(flight->name));
@@ -357,6 +378,33 @@ void G_Flight_Advance(GameInfoFlight *flight) {
 /**
  * @see g_aces.h
  */
+void G_Flight_Bombed(const GameEntity *attacker, const Vec3 point) {
+
+  GameClient *cl = attacker ? attacker->client : NULL;
+  GameInfoFlight *flight = cl ? G_Flight(cl) : NULL;
+  if (!flight || flight->free || !Flight_IsAirship(flight)) {
+    return;
+  }
+
+  // the waypoints of its route, in their order, however they are chained
+  for (int32_t i = flight->route, n = 0; i >= 0 && n < gameScenario.numWaypoints; i = gameScenario.waypoints[i].next, n++) {
+    const GameWaypoint *waypoint = &gameScenario.waypoints[i];
+
+    if (!(waypoint->flags & G_WAYPOINT_BOMB) || (flight->bombed & (UINT64_C(1) << i)) ||
+        Vec2_Distance(Vec3_XY(point), Vec3_XY(waypoint->origin)) > waypoint->radius) {
+      continue;
+    }
+
+    flight->bombed |= UINT64_C(1) << i;
+    G_ScoreObjective(cl, waypoint->points);
+    gi.BroadcastPrint(PRINT_HIGH, "%s bombs its target\n", flight->name);
+    G_Ai_Profile_Event(cl->ps.client, "FLIGHT", "event=bombed points=%d", waypoint->points);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_Flight_Home(GameInfoFlight *flight, GameClient *cl) {
 
   const int32_t place = G_Flight_Crew(flight, cl);
@@ -375,6 +423,32 @@ void G_Flight_Home(GameInfoFlight *flight, GameClient *cl) {
   if (*flight->objective) {
     G_Objective_Event(flight->objective, cl->persistent.team, cl);
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_IsHome(const GameClient *cl) {
+
+  const GameInfoFlight *flight = G_Flight(cl);
+
+  return flight && flight->home[G_Flight_Crew(flight, cl)];
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_Landed(GameClient *cl) {
+
+  if (!G_Flight_IsHome(cl)) {
+    return false;
+  }
+
+  // its seat empties now, so that whoever next takes its client slot is not taken for the crew
+  GameInfoFlight *flight = G_Flight(cl);
+  flight->crews[G_Flight_Crew(flight, cl)] = NULL;
+  gi.Cbuf(va("kick %d\n", cl->ps.client));
+  return true;
 }
 
 /**
@@ -427,14 +501,14 @@ static bool Flight_Held(const GameInfoFlight *flight, int32_t place) {
 
 /**
  * @brief Whether a seat of a flight in the air is a plane that a human may take over: one that a bot pilots, whole
- * and in the air, and has not landed.
+ * and in the air, and has not landed. A mission's player flies their own.
  */
 static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
 
   const GameClient *bot = flight->crews[place];
 
-  return flight->state == G_FLIGHT_FLYING && bot && bot->ai && bot->inUse && !flight->home[place] && !flight->down[place] &&
-         bot->entity && !bot->entity->dead;
+  return !G_MissionTeam() && flight->state == G_FLIGHT_FLYING && !Flight_IsAirship(flight) && bot && bot->ai && bot->inUse &&
+         !flight->home[place] && !flight->down[place] && bot->entity && !bot->entity->dead;
 }
 
 /**
@@ -462,8 +536,9 @@ static void Flight_Publish(void) {
 }
 
 /**
- * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, flying the aircraft
- * that its seat names, as a connection does. The seat is the client's own before the bot connects.
+ * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, or else one of its
+ * team's, flying the aircraft that its seat names, as a connection does. The seat is the client's own before
+ * the bot connects.
  */
 static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
 
@@ -482,8 +557,10 @@ static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
       break;
     }
 
-    const GameAiRoster *entry = G_Ai_FindRoster(name);
-    if (entry && G_Ai_IsAllowed(entry)) {
+    // each the crew of one seat, so that the next flies with the next that it names. A group of the roster
+    // that it names has a member for every seat that comes to it
+    const GameAiRoster *entry = G_Ai_FindRoster(name) ?: G_Ai_FindGroupRoster(name);
+    if (entry && G_Ai_IsAllowed(entry) && !G_Ai_RosterInGame(entry)) {
       roster = entry;
     }
   }
@@ -496,10 +573,10 @@ static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
   InfoString_Set(info, "team", teamName);
   InfoString_Set(info, "aircraft", aircraft);
 
-  // with no roster entry named, or free, one is drawn as a connection does
+  // with no roster entry named, or free, one of its team's is drawn
   if (!roster) {
     char scratch[MAX_INFO_STRING_STRING];
-    roster = G_Ai_GetRoster(cl, scratch);
+    roster = G_Ai_GetRoster(cl, team, scratch);
   }
 
   G_Ai_Add(cl, roster, info);
@@ -554,6 +631,8 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
   }
 
   flight->runs++;
+  flight->lostUntil = 0;
+  flight->bombed = 0;
   flight->state = G_FLIGHT_FLYING;
   flight->waypoint = flight->route;
   flight->waitUntil = 0;
@@ -588,8 +667,8 @@ static void Flight_Refill(GameInfoFlight *flight) {
 }
 
 /**
- * @brief Each frame, for a flight in the air: leaves the crews that disconnect or land, and
- * ends the sortie when none are left, or takes the leader on along its route.
+ * @brief Each frame, for a flight in the air: leaves the crews that disconnect, sends those that are home on
+ * to land, and ends the sortie when none are left in the air, or takes the leader on along its route.
  */
 static void Flight_Run(GameInfoFlight *flight) {
 
@@ -597,7 +676,20 @@ static void Flight_Run(GameInfoFlight *flight) {
 
   for (int32_t i = 0; i < flight->count; i++) {
     GameClient *cl = flight->crews[i];
-    if (!cl || flight->home[i]) {
+    if (!cl) {
+      continue;
+    }
+
+    // a bot that is home flies on to land at a friendly field, and its flight ends its sortie once it has, or at
+    // once if there is none; one shot down on the way does not fly again before then
+    if (flight->home[i]) {
+      if (cl->inUse && cl->ai) {
+        if (!cl->entity || cl->entity->dead) {
+          cl->forceRespawnTime = 0;
+        } else if (!Flight_IsAirship(flight) && G_IsFlying(cl) && G_Ai_LandHome(cl)) {
+          airborne = true;
+        }
+      }
       continue;
     }
 
@@ -614,11 +706,25 @@ static void Flight_Run(GameInfoFlight *flight) {
     if (!cl->entity || cl->entity->dead) {
       if (!flight->down[i]) {
         flight->down[i] = true;
+        flight->lostUntil = gameLevel.time + G_FLIGHT_FALL_MILLIS;
 
         if (*flight->objective && flight->aerodrome->team && gameLevel.teams) {
           const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
           G_Objective_Event(flight->objective, enemy, NULL);
         }
+      }
+
+      // an airship brought down, or a crew of a single life, is lost, and no other takes its place: the sortie
+      // waits for it to fall
+      if (Flight_IsAirship(flight) || flight->singleLife) {
+        cl->forceRespawnTime = 0;
+
+        if (gameLevel.time >= flight->lostUntil) {
+          flight->home[i] = true;
+        } else {
+          airborne = true;
+        }
+        continue;
       }
 
       gameAircraft[cl->ps.client].respawn = true;
@@ -694,14 +800,15 @@ static void Flight_Run(GameInfoFlight *flight) {
  */
 bool G_Flight_Claim(GameClient *cl, int32_t client) {
 
-  if (!gameLevel.teams || !cl->persistent.team || (cl->entity && !cl->entity->dead && !cl->persistent.spectator)) {
+  if (G_MissionTeam() || !gameLevel.teams || !cl->persistent.team ||
+      (cl->entity && !cl->entity->dead && !cl->persistent.spectator)) {
     return false;
   }
 
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
-    if (flight->aerodrome->team != cl->persistent.team) {
+    if (flight->aerodrome->team != cl->persistent.team || Flight_IsAirship(flight)) {
       continue;
     }
 
@@ -910,4 +1017,50 @@ bool G_Flight_Leg(const GameClient *cl, Vec3 *point, float *altitude, bool *bomb
     gameAircraft[cl->ps.client].bombTime <= gameLevel.time;
 
   return true;
+}
+
+/**
+ * @brief `FsEnumerator` that gathers the names of a team's tracks, each its path below `music/`.
+ */
+static void G_LevelMusic_enumerate(const char *path, void *data) {
+
+  char name[MAX_QPATH];
+  StripExtension(path + Str_Length("music/"), name, sizeof(name));
+
+  $((Vector *) data, add, name);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_LevelMusic(void) {
+
+  if (*gameLevel.music) {
+    return;
+  }
+
+  const char *patterns[] = { "music/" GAME_ENTENTE_MUSIC "*.ogg", "music/" GAME_CENTRAL_MUSIC "*.ogg" };
+  Vector *tracks[lengthof(patterns)];
+
+  for (size_t i = 0; i < lengthof(patterns); i++) {
+    tracks[i] = $(alloc(Vector), initWithSize, MAX_QPATH);
+    gi.EnumerateFiles(patterns[i], G_LevelMusic_enumerate, tracks[i]);
+  }
+
+  // the teams' turn about, for a spectator, who hears both
+  int32_t next = 0;
+  for (int32_t i = 0; i < MAX_MUSICS; i++) {
+
+    Vector *team = tracks[i % lengthof(tracks)];
+    if (team->count) {
+      const size_t pick = RandomRangei(0, (int32_t) team->count);
+
+      gi.SetConfigString(CS_MUSICS + next++, VectorElement(team, char, pick * MAX_QPATH));
+      $(team, removeAt, pick);
+    }
+  }
+
+  for (size_t i = 0; i < lengthof(tracks); i++) {
+    release(tracks[i]);
+  }
 }

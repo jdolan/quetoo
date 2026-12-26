@@ -124,7 +124,7 @@ static void fetchLeaderboard(LeaderboardViewController *this, const TableColumn 
   const char *dir  = (column && column->order == OrderAscending) ? "asc" : "desc";
 
   char url[512];
-  int n = Str_Format(url, sizeof(url), QUETOO_STATS_URL "?limit=%d&ai=1", LEADERBOARD_MAX_ENTRIES);
+  int n = Str_Format(url, sizeof(url), QUETOO_STATS_URL "?product=" GAME_PRODUCT "&limit=%d&ai=1", LEADERBOARD_MAX_ENTRIES);
   if (sort) {
     n += Str_Format(url + n, sizeof(url) - n, "&sort=%s&dir=%s", sort, dir);
   }

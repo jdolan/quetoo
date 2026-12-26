@@ -253,6 +253,35 @@ float Pm_SlipstreamSwirl(const PMoveAircraft *a, int32_t propeller, float rpm, f
 }
 
 /**
+ * @see bg_flight.h
+ */
+float Pm_SlipstreamSpeed(const PMoveAircraft *a, float rpm, float speed) {
+
+  if (rpm <= 0.f || a->rpm <= 0.f) {
+    return 0.f;
+  }
+
+  // the thrust at the rpm goes as its square, and the speed it drives the air at as its root
+  const float thrust = Clampf01(rpm / a->rpm) * PM_SLIPSTREAM_STATIC;
+  const float disc = .5f * speed + sqrtf(.25f * speed * speed + thrust * thrust);
+
+  return 2.f * (disc - speed);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_PropellerHub(const PMoveAircraft *a, int32_t propeller, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  const PMovePropeller *p = &a->propellers[propeller];
+
+  Vec3 hub = Vec3_Fmaf(origin, p->hub.x, forward);
+  hub = Vec3_Fmaf(hub, -p->hub.y, right);
+
+  return Vec3_Fmaf(hub, p->hub.z, up);
+}
+
+/**
  * @brief The engine power times its speed, per kilogram of the aircraft, of a Camel's.
  */
 #define PM_GYRO_UNIT 150.f
@@ -474,6 +503,13 @@ float Pm_Ceiling(const PMoveAircraft *a, float throttle, float climb) {
  */
 void Pm_InitAircraft(PMoveAircraft *a) {
 
+  // an airship has no wing, no stall, no gear and no climb to fit: the gas holds it up
+  if (a->airship) {
+    a->powerLapse = 1.f;
+    Pm_InitAircraftReach(a);
+    return;
+  }
+
   const float weight = a->mass * PM_GRAVITY;
   const float area = a->wingArea;
 
@@ -525,9 +561,35 @@ void Pm_InitAircraft(PMoveAircraft *a) {
 /**
  * @see bg_flight.h
  */
+Box3 Pm_AirshipGas(const PMoveAircraft *a) {
+
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_GAS) {
+      return a->hitBoxes[i];
+    }
+  }
+
+  return a->bounds;
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_MayClimbOut(const PMoveState *state) {
+  return (state->flags & PMF_ON_GROUND) && Vec3_Length(state->velocity) < 30.f / 3.6f;
+}
+
+/**
+ * @see bg_flight.h
+ */
 bool Pm_AircraftAllowed(int32_t index, int32_t team) {
 
   const PMoveAircraft *a = Pm_Aircraft(index);
+
+  // an airship is flown by a scripted flight that names it, which the spawn gives it before it asks of this
+  if (a->airship) {
+    return false;
+  }
 
   switch (team) {
     case TEAM_RED:
@@ -544,7 +606,7 @@ bool Pm_AircraftAllowed(int32_t index, int32_t team) {
  */
 bool Pm_AircraftKept(const char *kept, int32_t index) {
 
-  if (!kept || !*kept) {
+  if (!kept || !*kept || !Str_CaseCompare(kept, PM_AIRCRAFT_ALL)) {
     return true;
   }
 
@@ -731,6 +793,28 @@ float Pm_AirDensity(float altitude) {
   return expf(-altitude / 9500.f);
 }
 
+/**
+ * @see bg_flight.h
+ */
+float Pm_AirshipLift(const PMoveAircraft *a, float altitude, float gas) {
+  return a->gasVolume * a->gasLift * Clampf01(gas) * Pm_AirDensity(altitude);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_AirshipHeight(const PMoveAircraft *a, float mass, float gas) {
+
+  const float lift = a->gasVolume * a->gasLift * Clampf01(gas);
+  if (mass <= 0.f) {
+    return FLT_MAX;
+  }
+
+  // the density that carries the mass is the ratio of the two
+  const float ratio = mass / Maxf(lift, FLT_EPSILON);
+  return -9500.f * logf(ratio);
+}
+
 static PMoveWind wind;
 static uint32_t windTime;
 
@@ -826,6 +910,20 @@ static float Pm_WindGustPattern(double along, double across, double seconds) {
 /**
  * @see bg_flight.h
  */
+PMoveWindGusts Pm_WindGusts(void) {
+
+  const double seconds = fmod(windTime * .001, 100000.);
+
+  return (PMoveWindGusts) {
+    .waves = (float) (2. * M_PI / PM_WIND_GUST_SIZE),
+    .carried = (float) (wind.speed * seconds),
+    .age = (float) (2. * M_PI * seconds / PM_WIND_GUST_LIFE),
+  };
+}
+
+/**
+ * @see bg_flight.h
+ */
 Vec3 Pm_WindAt(const Vec3 origin, float height) {
 
   if (wind.speed <= 0.f && wind.gust <= 0.f && wind.turbulence <= 0.f) {
@@ -868,6 +966,364 @@ Vec3 Pm_WindAt(const Vec3 origin, float height) {
   }
 
   return velocity;
+}
+
+/**
+ * @brief The wakes in the air, and the client whose own they are not felt by.
+ */
+static PMoveWake wakes[PM_MAX_WAKES];
+static int32_t numWakes;
+
+/**
+ * @brief The sphere that each wake keeps within for all its life, its middle and its radius, squared. An aircraft
+ * reads the air many times a frame, and most of the wakes are far from it.
+ */
+static struct {
+  Vec3 middle;
+  float reach2;
+} wakeSpheres[PM_MAX_WAKES];
+
+static int32_t wakeOwner = -1;
+
+/**
+ * @see bg_flight.h
+ */
+int32_t Pm_NumWakes(void) {
+  return numWakes;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_SetWakeOwner(int32_t owner) {
+  wakeOwner = owner;
+}
+
+/**
+ * @brief How much a free jet widens for each metre that it blows, about a tenth: the slipstream is one, which keeps its
+ * speed for some diameters and slows only as it widens, by its momentum, which it keeps.
+ */
+#define PM_WAKE_JET .1f
+
+/**
+ * @brief How fast, in metres per second, the air of a wake sinks at its peak, as the air does that an aircraft has
+ * flown through.
+ */
+#define PM_WAKE_SINK 1.5f
+
+/**
+ * @brief The wakes of how many aircraft at once a point feels: the strongest are kept.
+ */
+#define PM_WAKE_OWNERS 8
+
+/**
+ * @brief How many widths of a wake, from its axis, the air that it turns reaches.
+ */
+#define PM_WAKE_REACH 6.f
+
+/**
+ * @brief The strongest speed, in metres per second, that the wakes of all aircraft add to the air at a point. A Camel
+ * standing at full power blows 28 m/s at its disc, which at a take-off 12 m behind it, with a cap of 24, threw the aircraft
+ * behind it off the ground; 12 is a gale that it rolls through.
+ */
+#define PM_WAKE_MAX 12.f
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_WakeFade(float age) {
+
+  if (age < 0.f) {
+    return 1.f;
+  }
+
+  const float left = 1.f - age / (PM_WAKE_LIFE * .001f);
+  if (left <= 0.f) {
+    return 0.f;
+  }
+
+  return left * left;
+}
+
+/**
+ * @brief The jet that a wake's slipstream has become at the age in seconds: how wide, in metres, and how far aft
+ * of where it was laid down it has blown. It widens by `PM_WAKE_JET` of the distance that it blows, at the speed that
+ * its momentum leaves it, the speed at its start times its radius over the radius it has: so the radius is the root of
+ * its start's, squared, and twice the jet's rate, its speed and its radius, over the age.
+ */
+static void Pm_WakeJet(const PMoveWake *w, float age, float *radius, float *blown) {
+
+  *radius = sqrtf(w->radius * w->radius + 2.f * PM_WAKE_JET * w->speed * w->radius * age);
+  *blown = (*radius - w->radius) / PM_WAKE_JET;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_SetWakes(const PMoveWake *w, int32_t count) {
+
+  numWakes = Mini(count, PM_MAX_WAKES);
+
+  for (int32_t i = 0; i < numWakes; i++, w++) {
+    wakes[i] = *w;
+
+    // its path, as far aft as it ever carries and the wind takes it, and its widest
+    float widest, farthest;
+    Pm_WakeJet(w, PM_WAKE_LIFE * .001f, &widest, &farthest);
+
+    const float reach = Vec3_Distance(w->start, w->end) * .5f + farthest + PM_WAKE_REACH * widest + wind.speed * PM_WAKE_LIFE * .001f;
+
+    wakeSpheres[i].middle = Vec3_Mix(w->start, w->end, .5f);
+    wakeSpheres[i].reach2 = reach * reach;
+  }
+}
+
+/**
+ * @see bg_flight.h
+ */
+PMoveWakePoint Pm_WakeAtPiece(const PMoveWake *w, float fraction, uint32_t time) {
+
+  const float seconds = (float) (int32_t) (time - w->t0) * .001f;
+  const float span = (float) (int32_t) (w->t1 - w->t0) * .001f;
+  const float age = Maxf(0.f, seconds - fraction * span);
+
+  // the air thrown aft carries on aft as it widens and slows, and drifts with the wind
+  float radius, carry;
+  Pm_WakeJet(w, age, &radius, &carry);
+
+  const float yaw = Radians(wind.angle);
+  const Vec3 drift = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+
+  Vec3 origin = Vec3_Mix(w->start, w->end, fraction);
+  origin = Vec3_Fmaf(origin, -carry, w->axis);
+  origin = Vec3_Fmaf(origin, wind.speed * age, drift);
+
+  const float fade = Pm_WakeFade(age);
+
+  return (PMoveWakePoint) {
+    .origin = origin,
+    .axis = w->axis,
+    .radius = radius,
+
+    // what the slipstream's momentum leaves it, as it spreads over a wider disc
+    .speed = w->speed * (w->radius / radius) * fade,
+    .swirl = w->swirl * (w->radius * w->radius / (radius * radius)) * fade,
+    .sink = PM_WAKE_SINK * fade,
+  };
+}
+
+/**
+ * @brief Adds to the velocity what a wake blows at the point: the nearest of the pieces that it is cut into, with
+ * each laid down earlier, and so carried further aft, than the next.
+ * @return The speed of the wake at the point, which is how it is compared with the owner's others.
+ */
+static float Pm_WakeBlows(const PMoveWake *w, const Vec3 point, uint32_t time, Vec3 *velocity) {
+
+  // a wake that has not begun, or has ended, blows none
+  const int32_t since = (int32_t) (time - w->t1);
+  if (since > (int32_t) PM_WAKE_LIFE || (int32_t) (time - w->t0) < -100) {
+    return 0.f;
+  }
+
+  PMoveWakePoint ends[PM_WAKE_PIECES + 1];
+  for (int32_t i = 0; i <= PM_WAKE_PIECES; i++) {
+    ends[i] = Pm_WakeAtPiece(w, (float) i / PM_WAKE_PIECES, time);
+  }
+
+  // the nearest point of the carried path, and how wide the wake is there
+  float best = FLT_MAX;
+  PMoveWakePoint at = ends[0];
+  Vec3 offset = Vec3_Zero();
+
+  for (int32_t i = 0; i < PM_WAKE_PIECES; i++) {
+
+    const Vec3 a = ends[i].origin, b = ends[i + 1].origin;
+    const Vec3 line = Vec3_Subtract(b, a);
+    const float length2 = Vec3_LengthSquared(line);
+
+    const float along = length2 > .0001f ? Clampf01(Vec3_Dot(Vec3_Subtract(point, a), line) / length2) : 0.f;
+    const Vec3 nearest = Vec3_Fmaf(a, along, line);
+    const float distance2 = Vec3_DistanceSquared(point, nearest);
+
+    if (distance2 < best) {
+      best = distance2;
+      offset = Vec3_Subtract(point, nearest);
+
+      at = ends[i];
+      at.radius = Mixf(ends[i].radius, ends[i + 1].radius, along);
+      at.speed = Mixf(ends[i].speed, ends[i + 1].speed, along);
+      at.swirl = Mixf(ends[i].swirl, ends[i + 1].swirl, along);
+      at.sink = Mixf(ends[i].sink, ends[i + 1].sink, along);
+    }
+  }
+
+  // the air along the axis is a Gaussian in how far it is from it, and about it a vortex, as air that is
+  // turned is: rigid within the width, and falling away as the distance beyond it, until it is a long way off
+  const float r2 = best / (at.radius * at.radius);
+  if (r2 > PM_WAKE_REACH * PM_WAKE_REACH) {
+    return 0.f;
+  }
+
+  const float gauss = expf(-r2);
+  const float r = sqrtf(best);
+  const float vortex = r2 > .0001f ? at.radius * at.radius / r * (1.f - gauss) : r;
+  const float envelope = 1.f - sqrtf(r2) / PM_WAKE_REACH;
+
+  // aft along the axis; about it, as the propeller turns it; and down
+  Vec3 v = Vec3_Scale(at.axis, -at.speed * gauss);
+  v = Vec3_Fmaf(v, at.swirl * vortex * envelope * envelope / Maxf(r, .0001f), Vec3_Cross(at.axis, offset));
+  v.z -= at.sink * gauss * Clampf01(at.speed / 4.f);
+
+  *velocity = v;
+  return Vec3_Length(v);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_WakeAt(const Vec3 point) {
+
+  if (!numWakes) {
+    return Vec3_Zero();
+  }
+
+  const uint32_t time = windTime;
+
+  // the strongest wake that each owner has at the point, and only that: an aircraft's overlapping wakes
+  // are one air, at a turn or standing, and are not summed
+  Vec3 owned[PM_WAKE_OWNERS];
+  float strength[PM_WAKE_OWNERS];
+  int32_t owners[PM_WAKE_OWNERS];
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < numWakes; i++) {
+
+    const PMoveWake *w = &wakes[i];
+
+    if (w->owner == wakeOwner && wakeOwner >= 0) {
+      continue;
+    }
+
+    if (Vec3_DistanceSquared(wakeSpheres[i].middle, point) > wakeSpheres[i].reach2) {
+      continue;
+    }
+
+    Vec3 v;
+    const float s = Pm_WakeBlows(w, point, time, &v);
+    if (s <= 0.f) {
+      continue;
+    }
+
+    int32_t slot = -1;
+    for (int32_t j = 0; j < count; j++) {
+      if (owners[j] == w->owner) {
+        slot = j;
+        break;
+      }
+    }
+
+    if (slot >= 0) {
+      if (s > strength[slot]) {
+        owned[slot] = v;
+        strength[slot] = s;
+      }
+      continue;
+    }
+
+    if (count < PM_WAKE_OWNERS) {
+      slot = count++;
+    } else {
+      slot = 0;
+      for (int32_t j = 1; j < count; j++) {
+        if (strength[j] < strength[slot]) {
+          slot = j;
+        }
+      }
+      if (strength[slot] >= s) {
+        continue;
+      }
+    }
+
+    owners[slot] = w->owner;
+    owned[slot] = v;
+    strength[slot] = s;
+  }
+
+  Vec3 sum = Vec3_Zero();
+  for (int32_t i = 0; i < count; i++) {
+    sum = Vec3_Add(sum, owned[i]);
+  }
+
+  const float length = Vec3_Length(sum);
+  return length > PM_WAKE_MAX ? Vec3_Scale(sum, PM_WAKE_MAX / length) : sum;
+}
+
+/**
+ * @see bg_flight.h
+ */
+PMoveWakeCode Pm_EncodeWake(const PMoveWake *w) {
+
+  PMoveWakeCode code;
+
+  const Vec3 reach = Vec3_Subtract(w->end, w->start);
+  const Vec3 axis = Vec3_Normalize(w->axis);
+
+  for (int32_t i = 0; i < 3; i++) {
+    code.reach[i] = (int16_t) Clampf(roundf(reach.xyz[i] * 16.f), INT16_MIN, INT16_MAX);
+    code.axis[i] = (int8_t) roundf(axis.xyz[i] * 127.f);
+  }
+
+  code.radius = (uint8_t) Clampf(roundf(w->radius * 20.f), 0.f, 255.f);
+  code.speed = (uint8_t) Clampf(roundf(w->speed * 4.f), 0.f, 255.f);
+  code.swirl = (int8_t) Clampf(roundf(w->swirl * 4.f), -127.f, 127.f);
+
+  return code;
+}
+
+/**
+ * @see bg_flight.h
+ */
+void Pm_DecodeWake(PMoveWake *w, const PMoveWakeCode *code) {
+
+  for (int32_t i = 0; i < 3; i++) {
+    w->end.xyz[i] = w->start.xyz[i] + code->reach[i] / 16.f;
+    w->axis.xyz[i] = code->axis[i] / 127.f;
+  }
+
+  w->axis = Vec3_Normalize(w->axis);
+  w->radius = code->radius / 20.f;
+  w->speed = code->speed / 4.f;
+  w->swirl = code->swirl / 4.f;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_WakeAxis(const Vec3 forward, bool ground) {
+  return ground ? Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f)) : forward;
+}
+
+/**
+ * @see bg_flight.h
+ */
+PMoveWake Pm_WakeHead(const PMoveWake *last, const Vec3 hub, const Vec3 forward, uint32_t now) {
+
+  PMoveWake head = *last;
+
+  head.start = last->end;
+  head.end = hub;
+  head.t0 = last->t1;
+  head.t1 = (int32_t) (now - last->t1) > 0 ? now : last->t1;
+  head.axis = Pm_WakeAxis(forward, last->axis.z == 0.f);
+
+  return head;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_WindOverGround(const Vec3 point, const CollisionTrace *ground) {
+  return Pm_WindAt(point, ground->startSolid ? 0.f : ground->fraction * PM_WIND_PROBE);
 }
 
 /**
@@ -1101,7 +1557,19 @@ bool Pm_MountBears(const PMoveAircraft *a, int32_t mount, const Vec3 dir) {
 
   // to a hundredth of a degree, so that the arcs' own edges are within them
   const float e = .01f;
-  return bearing >= m->bearingMin - e && bearing <= m->bearingMax + e && elevation >= m->elevationMin - e && elevation <= m->elevationMax + e;
+  if (bearing < m->bearingMin - e || bearing > m->bearingMax + e || elevation < m->elevationMin - e || elevation > m->elevationMax + e) {
+    return false;
+  }
+
+  // what its own aircraft hides, its edges with it, so that a gun never fires along the edge of a tail
+  for (int32_t i = 0; i < m->numMasks; i++) {
+    const float *mask = m->masks[i];
+    if (bearing >= mask[0] - e && bearing <= mask[1] + e && elevation >= mask[2] - e && elevation <= mask[3] + e) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -1184,6 +1652,54 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
   }
 
   return nearest;
+}
+
+/**
+ * @see bg_flight.h
+ */
+uint32_t Pm_GunnerBit(const PMoveAircraft *a, int32_t seat) {
+
+  if (Pm_SeatMount(a, seat) == -1) {
+    return 0;
+  }
+
+  uint32_t bit = 1;
+  for (int32_t i = 1; i < seat; i++) {
+    if (Pm_SeatMount(a, i) != -1) {
+      bit <<= 1;
+    }
+  }
+
+  return bit;
+}
+
+/**
+ * @brief The sequences of `Pm_KilledGunners`, by the gunners' bits.
+ */
+static const EntityAnimation killedGunners[] = {
+  ANIM_LEGS_IDLECR, ANIM_BOTH_DEATH1, ANIM_BOTH_DEATH2, ANIM_BOTH_DEATH3,
+  ANIM_BOTH_DEAD1, ANIM_BOTH_DEAD2, ANIM_BOTH_DEAD3, ANIM_TORSO_GESTURE,
+};
+
+/**
+ * @see bg_flight.h
+ */
+EntityAnimation Pm_KilledGunners(uint32_t killed) {
+  return killedGunners[killed & (lengthof(killedGunners) - 1)];
+}
+
+/**
+ * @see bg_flight.h
+ */
+bool Pm_GunnerIsKilled(const PMoveAircraft *a, uint8_t animation2, int32_t seat) {
+
+  for (uint32_t killed = 1; killed < lengthof(killedGunners); killed++) {
+    if ((animation2 & ~ANIM_TOGGLE_BIT) == killedGunners[killed]) {
+      return killed & Pm_GunnerBit(a, seat);
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -1300,4 +1816,53 @@ Vec3 Pm_SteadyLook(const Vec3 carried, const Vec3 look) {
   }
 
   return look;
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_GunnerPoint(const Vec3 seat, const Vec3 offset, float yaw) {
+
+  const float c = cosf(Radians(yaw)), s = sinf(Radians(yaw));
+
+  return Vec3_Add(seat, MakeVec3(offset.x * c - offset.y * s, offset.x * s + offset.y * c, offset.z));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_GunnerRest(const PMoveAircraft *a, int32_t mount) {
+
+  const PMoveMount *m = &a->mounts[mount];
+  const int32_t seat = Pm_MountSeat(a, mount);
+  const bool aft = seat != -1 && a->seats[seat].origin.x < a->seats[0].origin.x;
+
+  return Clampf(aft ? 180.f : 0.f, m->bearingMin, m->bearingMax);
+}
+
+/**
+ * @return The point, forward, left and up, tipped `elevation` degrees up.
+ */
+static Vec3 Pm_Tip(const Vec3 point, float elevation) {
+
+  const float c = cosf(Radians(elevation)), s = sinf(Radians(elevation));
+
+  return MakeVec3(point.x * c - point.z * s, point.y, point.x * s + point.z * c);
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_GripShift(const PMoveMount *m, float elevation) {
+  return Vec3_Subtract(m->pivot, Pm_Tip(m->pivot, elevation));
+}
+
+/**
+ * @see bg_flight.h
+ */
+Vec3 Pm_DrawnMuzzle(const PMoveMount *m, const Vec3 seat, float yaw, float elevation) {
+
+  const Vec3 grip = Vec3_Add(PM_GUNNER_GRIP, Pm_GripShift(m, elevation));
+
+  return Pm_GunnerPoint(seat, Vec3_Add(grip, Pm_Tip(m->tip, elevation)), yaw);
 }

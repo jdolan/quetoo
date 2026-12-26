@@ -21,7 +21,10 @@
             },
             {
               "class": "Label",
-              "identifier": "brief"
+              "identifier": "brief",
+              "text": {
+                "lineWrap": true
+              }
             },
             {
               "class": "Label",

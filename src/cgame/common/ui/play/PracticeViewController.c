@@ -127,7 +127,8 @@ static void updateDetails(PracticeViewController *self) {
     $(self->limits, setText, *limits ? limits : "The level's limits");
 
     const bool cleared = Cg_Practice_IsCleared(entry, selectedGamePlay(self));
-    $(self->status, setText, cleared ? "Cleared" : "Not cleared");
+    const bool locked = $(self, isLocked, self->selected);
+    $(self->status, setText, locked ? "Locked" : cleared ? "Cleared" : "Not cleared");
   } else {
     $(self->map, setText, "Select a match");
     $(self->opponents, setNames, "");
@@ -135,7 +136,8 @@ static void updateDetails(PracticeViewController *self) {
     $(self->status, setText, NULL);
   }
 
-  setEnabled((Control *) self->play, entry != NULL);
+  const bool playable = entry && !$(self, isLocked, self->selected);
+  setEnabled((Control *) self->play, playable);
 }
 
 /**
@@ -148,7 +150,7 @@ static void play(PracticeViewController *self) {
   }
 
   const CGamePracticeEntry *entry = entryAtIndex(self->selected);
-  if (entry) {
+  if (entry && !$(self, isLocked, self->selected)) {
     Cg_Practice_Start(entry, selectedGamePlay(self));
   }
 }
@@ -190,6 +192,10 @@ static CollectionItemView *itemForObjectAtIndexPath(const CollectionView *collec
 
   if (Cg_Practice_IsCleared(entry, selectedGamePlay(tier->self))) {
     $((View *) item, addClassName, "cleared");
+  }
+
+  if ($(tier->self, isLocked, (int32_t) (entry - ladder))) {
+    $((View *) item, addClassName, "locked");
   }
 
   return (CollectionItemView *) item;
@@ -407,6 +413,14 @@ static String *titleForTier(const PracticeViewController *self, int32_t tier) {
   return str("Tier %d", tier);
 }
 
+/**
+ * @fn bool PracticeViewController::isLocked(const PracticeViewController *self, int32_t index)
+ * @memberof PracticeViewController
+ */
+static bool isLocked(const PracticeViewController *self, int32_t index) {
+  return false;
+}
+
 #pragma mark - ViewController
 
 /**
@@ -483,6 +497,7 @@ static void initialize(Class *clazz) {
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
 
   ((PracticeViewControllerInterface *) clazz->interface)->titleForTier = titleForTier;
+  ((PracticeViewControllerInterface *) clazz->interface)->isLocked = isLocked;
 }
 
 /**

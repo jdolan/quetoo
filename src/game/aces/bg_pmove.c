@@ -134,6 +134,12 @@ static float loadFactor = 1.f;
 static bool rolledOn;
 
 /**
+ * @brief What the wakes of the other aircraft blow at the middle of the port wing and of the starboard, which
+ * belongs to the command: the air hardly changes in its few steps.
+ */
+static Vec3 wingWakes[2];
+
+/**
  * @brief How an aircraft turns about each of its axes, which it does as a body with inertia does,
  * so that it overshoots what it is turned to, and wallows. The rates that the controls and the
  * airflow ask for are targets, which its angular velocity, kept in its movement's state, approaches
@@ -271,6 +277,12 @@ static bool rolledOn;
 #define PM_BUFFET_WAVELENGTH 9.f
 
 /**
+ * @brief The roll rate, in radians per second, for each metre per second by which the air under one wing
+ * rises faster than under the other, over each metre between their middles.
+ */
+#define PM_WAKE_ROLL 1.f
+
+/**
  * @brief How hard an airframe that the bullets have all but broken shimmies, in radians per second
  * squared about its pitch, its yaw and its roll, at its top speed: its shot-through fabric flaps and
  * its slack bracing gives, as a mild turbulence of its own that the pilot must fly through. It grows
@@ -342,6 +354,14 @@ static bool rolledOn;
  * @brief The rate, per second, at which dihedral rolls a sideslipping wing back up.
  */
 #define PM_DIHEDRAL 2.2f
+
+/**
+ * @brief The roll rate, in degrees a second, below which an aircraft's dihedral rolls it off a slip the less, in proportion to
+ * how slowly its ailerons roll it: a bomber's, whose ailerons are as big for it as a scout's are, and as slow. Dihedral
+ * is held to the ailerons' power, not to the aircraft's size, and a giant would otherwise be rolled off its wings level by a
+ * crosswind, as fast as its ailerons could roll it back.
+ */
+#define PM_DIHEDRAL_ROLL 30.f
 
 /**
  * @brief The sideslip, in radians, at which the rudder, fully deflected, holds the nose.
@@ -508,12 +528,6 @@ static bool rolledOn;
 #define PM_GROUND_PROBE .05f
 
 /**
- * @brief How far below it, in metres, the ground is sought to find an aircraft's height for the wind. The
- * wind grows no more above it.
- */
-#define PM_WIND_HEIGHT 300.f
-
-/**
  * @brief The fraction of the sideslip that a wind adds, on the ground, which turns an aircraft's nose
  * into the wind as the air strikes its fin: its wheels and tail skid hold the rest.
  */
@@ -588,6 +602,13 @@ static bool rolledOn;
 #define PM_GROUND_START 8.f
 
 /**
+ * @return The aircraft that the move flies: the one that its stats name, or the first of the roster where it has none.
+ */
+static const PMoveAircraft *Pm_MoveAircraft(void) {
+  return Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+}
+
+/**
  * @return The statistic, in thousandths, as a fraction, or `fallback` if the move has none.
  */
 static float Pm_Stat(int32_t stat, float fallback) {
@@ -632,7 +653,7 @@ static float Pm_Surface(int32_t stat) {
  * or its published loaded mass if the move has none. The game writes it whole, in kilograms.
  */
 static float Pm_Mass(const PMoveAircraft *a) {
-  return pm->stats && pm->stats[STAT_MASS] > 0 ? pm->stats[STAT_MASS] : a->mass;
+  return pm->stats && pm->stats[STAT_MASS] > 0 ? pm->stats[STAT_MASS] * (a->airship ? PM_AIRSHIP_MASS_UNIT : 1.f) : a->mass;
 }
 
 /**
@@ -1357,21 +1378,101 @@ static void Pm_FlightClipMove(const PMoveAircraft *a, float rolling, float drive
 }
 
 /**
+ * @return How far the middle of each wing is from the aircraft's own middle, in metres.
+ */
+static float Pm_WingMiddle(const PMoveAircraft *a) {
+  return .25f * Pm_Wingspan(a);
+}
+
+/**
+ * @brief Reads the wakes at the middle of each wing, for the command.
+ */
+static void Pm_WingWakes(void) {
+
+  wingWakes[0] = wingWakes[1] = Vec3_Zero();
+
+  if (Pm_NumWakes()) {
+    const PMoveAircraft *a = Pm_MoveAircraft();
+
+    Vec3 right;
+    Vec3_Vectors(pm->s.viewAngles, NULL, &right, NULL);
+
+    wingWakes[0] = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, -Pm_WingMiddle(a), right));
+    wingWakes[1] = Pm_WakeAt(Vec3_Fmaf(pm->s.origin, Pm_WingMiddle(a), right));
+  }
+}
+
+/**
  * @return The velocity of the air at the aircraft, which is the wind of the level at its height above
- * the ground. Its height is how far a trace finds the ground below it, up to the wind's ceiling.
+ * the ground, and the mean of what the wakes of the other aircraft blow at its wings. Its height is how far a
+ * trace finds the ground below it, up to the wind's ceiling.
  */
 static Vec3 Pm_Wind(void) {
 
+  const Vec3 wake = Vec3_Mix(wingWakes[0], wingWakes[1], .5f);
+
   const PMoveWind *wind = Pm_GetWind();
   if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
-    return Vec3_Zero();
+    return wake;
   }
 
   const Vec3 origin = pm->s.origin;
-  const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_HEIGHT, Vec3_Up()), Box3_Zero());
-  const float height = below.startSolid ? 0.f : below.fraction * PM_WIND_HEIGHT;
+  const CollisionTrace below = pm->Trace(origin, Vec3_Fmaf(origin, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero());
 
-  return Pm_WindAt(origin, height);
+  return Vec3_Add(Pm_WindOverGround(origin, &below), wake);
+}
+
+/**
+ * @brief Flies an airship for a step: it is held up where its gas holds it, and settles slowly to that height; its engines
+ * hold it to a speed through the air, and its rudder turns it at the rate of its `yawRate`, by the air's pressure. It has no wing
+ * to stall, no wheels and no bank: its nose follows its climb, a few degrees, and its wings are always level.
+ */
+static void Pm_AirshipStep(const PMoveAircraft *a, const PMoveControls *controls, const Vec3 wind) {
+
+  const float dt = pmoveLocals.time;
+
+  const float gas = 1.f - Pm_Stat(STAT_GAS_LOST, 0.f);
+  const float mass = Pm_Mass(a);
+
+  // its engines hold it to a speed, the cube root of the power to spare for the thin air's drag
+  const float power = Pm_Ignition(a, Pm_Switch(STAT_MAGNETOS, true), pm->cmd.buttons) ? Pm_Stat(STAT_ENGINE_POWER, 1.f) : 0.f;
+  const float relative = Pm_AirDensity(pm->s.origin.z);
+  const float output = Pm_EngineOutput(a, controls, pm->s.origin.z, power);
+  const float target = Minf(a->vne, a->maxSpeed * cbrtf(Clampf01(output) / Maxf(relative, .1f)));
+
+  Vec3 forward;
+  Vec3_Vectors(MakeVec3(0.f, pm->s.viewAngles.y, 0.f), &forward, NULL, NULL);
+
+  const Vec3 air = Vec3_Subtract(pm->s.velocity, wind);
+  float speed = Vec3_Dot(air, forward);
+  speed += (target - speed) * Minf(1.f, dt / PM_AIRSHIP_SPEED_LAG);
+
+  // the air's pressure on its rudder, which is none at rest, turns it
+  const float flow = Clampf01(speed / Maxf(a->maxSpeed, 1.f));
+  const float yaw = -controls->rudder * a->yawRate * flow * flow;
+  pm->s.angularVelocity = Vec3_Zero();
+
+  // it rises or sinks to where its lift is its weight, as slowly as such a hull does
+  const float height = Pm_AirshipHeight(a, mass, gas);
+  // one that has lost so much of its gas that it can not float at any height falls, the faster the less it has
+  const float deficit = Clampf01(1.f - Pm_AirshipLift(a, pm->s.origin.z, gas) / mass);
+  const float fall = PM_AIRSHIP_CLIMB + deficit * PM_AIRSHIP_FALL;
+
+  const float asked = Clampf((height - pm->s.origin.z) / PM_AIRSHIP_SETTLE, -fall, PM_AIRSHIP_CLIMB)
+                      + controls->elevator * PM_AIRSHIP_ELEVATOR * flow * flow;
+
+  float climb = pm->s.velocity.z - wind.z;
+  climb += (asked - climb) * Minf(1.f, dt / PM_AIRSHIP_VERTICAL_LAG);
+
+  pm->s.viewAngles.y += yaw * dt;
+  pm->s.viewAngles.x = -Clampf(Degrees(atan2f(climb, Maxf(speed, 1.f))), -PM_AIRSHIP_PITCH, PM_AIRSHIP_PITCH);
+  pm->s.viewAngles.z = 0.f;
+  pm->angles = pm->s.viewAngles;
+
+  Vec3_Vectors(MakeVec3(0.f, pm->s.viewAngles.y, 0.f), &forward, NULL, NULL);
+  pm->s.velocity = Vec3_Add(Vec3_Fmaf(Vec3_Scale(forward, speed), climb, Vec3_Up()), wind);
+
+  Pm_FlightClipMove(a, 0.f, 0.f);
 }
 
 /**
@@ -1402,7 +1503,7 @@ static Vec3 Pm_Wind(void) {
  */
 static void Pm_FlightStep(void) {
 
-  const PMoveAircraft *a = Pm_Aircraft(pm->stats ? pm->stats[STAT_AIRCRAFT] : 0);
+  const PMoveAircraft *a = Pm_MoveAircraft();
   const float dt = pmoveLocals.time;
 
   Vec3 forward, right, up;
@@ -1468,6 +1569,12 @@ static void Pm_FlightStep(void) {
   // its wheels and the world meet, is what is seen
   const Vec3 groundVelocity = pm->s.velocity;
   const Vec3 wind = Pm_Wind();
+
+  if (a->airship) {
+    Pm_AirshipStep(a, &controls, wind);
+    return;
+  }
+
   const Vec3 velocity = Vec3_Subtract(groundVelocity, wind);
   const float speed = Vec3_Length(velocity);
   const float pressure = .5f * density * speed * speed;
@@ -1753,7 +1860,11 @@ static void Pm_FlightStep(void) {
     yawAccel -= lostSide * PM_BREAK_YAW * yawMax * Maxf(airflow, PM_BREAK_AIRFLOW);
   }
 
-  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll;
+  // a wake that blows up under one wing and down under the other rolls it: the wing it lifts is the wing that
+  // rises, at the rate that the air's difference between them would turn it
+  const float wakeRoll = -PM_WAKE_ROLL * airflow * Vec3_Dot(Vec3_Subtract(wingWakes[1], wingWakes[0]), up) / (2.f * Pm_WingMiddle(a));
+
+  const float rollTarget = PM_AILERON_GAIN * aileron * rollMax - airflow * beta * PM_DIHEDRAL * Minf(1.f, a->rollRate / PM_DIHEDRAL_ROLL) - airflow * torque * PM_TORQUE_ROLL * rollMax * excess + lostRoll + wakeRoll;
   float rollAccel = 2.f * PM_ROLL_DAMPING * PM_ROLL_NATURAL * damped * (rollTarget - omega.z);
 
   // the wing buffets through the band before the stall, and drops toward the side that stalls the
@@ -2012,6 +2123,8 @@ static void Pm_FlightMove(void) {
   const int32_t steps = Maxi(1, (pm->cmd.msec + PM_FLIGHT_STEP_MSEC - 1) / PM_FLIGHT_STEP_MSEC);
 
   pmoveLocals.time = time / steps;
+
+  Pm_WingWakes();
 
   for (int32_t i = 0; i < steps; i++) {
     if (i) {

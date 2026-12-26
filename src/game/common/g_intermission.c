@@ -93,6 +93,11 @@ static void G_Intermission_Offer(const List *list, int32_t index, int32_t curren
 
   const char *scenario = gi.EntityValue(entry, "scenario")->string;
 
+  // a rotation may play a sortie or a mission of a campaign, but no one votes for one
+  if (Cm_ScenarioKind(scenario) != SCENARIO_MULTIPLAYER) {
+    return;
+  }
+
   // what we are playing is not a thing to vote for, however often the rotation lists it: the map and
   // scenario of the entry we came from, or, from outside the rotation, this map without a scenario
   const Entity *playing = G_Intermission_Entry(list, current);

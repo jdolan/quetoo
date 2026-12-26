@@ -166,6 +166,11 @@ size_t Cg_ScenarioAerodromes(const List *entities, CGameEntityValueFunc value, C
       continue;
     }
 
+    // one that keeps no aircraft is idle, and the game leaves it out of the level
+    if (!*value(entity, "aircraft")->string) {
+      continue;
+    }
+
     CGameScenarioAerodrome *a = &aerodromes[count++];
     memset(a, 0, sizeof(*a));
 
@@ -290,7 +295,7 @@ static bool *Cg_ScenarioChoice(CGameScenario *scenario, const Entity *entity, CG
     return &scenario->artillery;
   }
 
-  if (!strncmp(classname, "func_flak_team", 14)) {
+  if (!strncmp(classname, "func_flak_team", 14) || !strncmp(classname, "misc_searchlight_team", 21)) {
     return &scenario->flak;
   }
 
@@ -423,4 +428,35 @@ bool Cg_ScenarioHasKeys(const List *entities, CGameEntityValueFunc value, const 
   }
 
   return false;
+}
+
+/**
+ * @see cg_aces_menu.h
+ */
+int32_t Cg_LeadingTeam(const int32_t *points, const int32_t *objectives, size_t count, bool *onObjectives) {
+
+  *onObjectives = false;
+
+  if (count < 2) {
+    return -1;
+  }
+
+  size_t first = 0, second = 1;
+  for (size_t i = 0; i < count; i++) {
+    const bool ahead = objectives[i] != objectives[first] ? objectives[i] > objectives[first] : points[i] > points[first];
+    if (ahead) {
+      second = first;
+      first = i;
+    } else if (i != first &&
+               (second == first || (objectives[i] != objectives[second] ? objectives[i] > objectives[second] : points[i] > points[second]))) {
+      second = i;
+    }
+  }
+
+  if (objectives[first] == objectives[second] && points[first] == points[second]) {
+    return -1;
+  }
+
+  *onObjectives = objectives[first] != objectives[second];
+  return (int32_t) first;
 }

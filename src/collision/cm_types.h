@@ -346,6 +346,52 @@ typedef struct {
 } Voxel;
 
 /**
+ * @brief The kinds of scenario, which a scenario's name says by how it begins.
+ */
+typedef enum {
+  /**
+   * @brief `multiplayer-`, or any name that no other kind takes, as a player's own.
+   */
+  SCENARIO_MULTIPLAYER,
+
+  /**
+   * @brief `campaign-`, a mission of a campaign.
+   */
+  SCENARIO_CAMPAIGN,
+
+  /**
+   * @brief `sortie-`, which the Sortie page copies and plays.
+   */
+  SCENARIO_SORTIE,
+
+  /**
+   * @brief `_`, a part, which the editor imports into a scenario, and none to play.
+   */
+  SCENARIO_PART
+} ScenarioKind;
+
+/**
+ * @return The kind of the scenario `name`: what every list of scenarios asks, to show its own. An
+ * empty name, as of a map played as it was built, is `SCENARIO_MULTIPLAYER`.
+ */
+static inline ScenarioKind Cm_ScenarioKind(const char *name) {
+
+  if (Str_HasPrefix(name, "_")) {
+    return SCENARIO_PART;
+  }
+
+  if (Str_HasPrefix(name, "sortie-")) {
+    return SCENARIO_SORTIE;
+  }
+
+  if (Str_HasPrefix(name, "campaign-")) {
+    return SCENARIO_CAMPAIGN;
+  }
+
+  return SCENARIO_MULTIPLAYER;
+}
+
+/**
  * @brief The BSP model structure.
  */
 typedef struct {

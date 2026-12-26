@@ -695,14 +695,16 @@ static const PMoveGun *Pm_LoadGun(PMoveReader *reader, const PMoveFiles *files, 
 #pragma mark - Aircraft
 
 /**
- * @brief The teams, in `PMoveFaction`'s order, from `PM_FACTION_ENTENTE`.
+ * @brief The nations, in `PMoveNation`'s order.
  */
-static const char *const factionNames[] = { "entente", "central" };
+static const char *const nationNames[PM_NUM_NATIONS] = {
+  "britain", "france", "usa", "italy", "germany", "austria-hungary"
+};
 
 /**
  * @brief The zones a hit box may be in, in `PMoveZone`'s order. A gunner's boxes are in their mount.
  */
-static const char *const zoneNames[] = { "airframe", "engine", "pilot", "elevator", "ailerons", "rudder" };
+static const char *const zoneNames[] = { "airframe", "engine", "pilot", "elevator", "ailerons", "rudder", "gas" };
 
 /**
  * @brief Reads a box, `{ "mins": [...], "maxs": [...] }`, of `object`.
@@ -764,6 +766,9 @@ static void Pm_ReadHitBoxes(PMoveReader *reader, const Dictionary *object, const
 
     if (Pm_ReadBox(reader, box, boxPlace, &a->hitBoxes[a->numHitBoxes])) {
       a->hitZones[a->numHitBoxes] = (PMoveZone) zone;
+      if (zone == PM_ZONE_PILOT) {
+        a->pilots++;
+      }
       a->numHitBoxes++;
     }
   }
@@ -898,7 +903,13 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     PMoveMount *m = &a->mounts[a->numMounts++];
     char name[MAX_QPATH] = "";
 
-    Pm_ReadKeys(reader, mount, where, (const char *[]) { "gun", "muzzle", "bearing", "elevation", "hitBoxes", NULL });
+    Pm_ReadKeys(reader, mount, where,
+                (const char *[]) { "gun", "muzzle", "bearing", "elevation", "masks", "hitBoxes", "weapon", "post", "tip", "pivot", "hang", NULL });
+    Pm_ReadString(reader, mount, where, "weapon", m->weapon, sizeof(m->weapon), false);
+    Pm_ReadString(reader, mount, where, "post", m->post, sizeof(m->post), false);
+    Pm_ReadVec3(reader, mount, where, "tip", &m->tip, *m->weapon);
+    Pm_ReadVec3(reader, mount, where, "pivot", &m->pivot, *m->weapon);
+    Pm_ReadPair(reader, mount, where, "hang", &m->hangElevation, &m->hangSwing, *m->weapon);
     Pm_ReadString(reader, mount, where, "gun", name, sizeof(name), true);
     Pm_ReadVec3(reader, mount, where, "muzzle", &m->gun, true);
     Pm_ReadPair(reader, mount, where, "bearing", &m->bearingMin, &m->bearingMax, true);
@@ -907,6 +918,19 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     Pm_ReadCheck(reader, m->bearingMin >= 0.f && m->bearingMin <= m->bearingMax && m->bearingMax <= 180.f,
                  "a mount's bearing must run from 0 to 180 degrees, its least first");
     Pm_ReadCheck(reader, m->elevationMin <= m->elevationMax, "a mount's elevation must run from its lowest to its highest");
+
+    const Array *masks = Pm_ReadArray(reader, mount, where, "masks", PM_MAX_MOUNT_MASKS, false);
+    for (size_t j = 0; masks && j < masks->count; j++) {
+      char place[MAX_QPATH];
+      Str_Format(place, sizeof(place), "%s.masks", where);
+
+      float *mask = m->masks[m->numMasks];
+      if (Pm_ReadNumbersAt(reader, masks, place, j, mask, 4)) {
+        Pm_ReadCheck(reader, mask[0] >= 0.f && mask[0] <= mask[1] && mask[1] <= 180.f && mask[2] <= mask[3],
+                     "a mask must run from the least bearing, 0 to 180, to the greatest, and from the lowest elevation to the highest");
+        m->numMasks++;
+      }
+    }
 
     m->gunType = Pm_LoadGun(reader, files, name);
   }
@@ -1009,6 +1033,45 @@ static void Pm_ReadBombLoads(PMoveReader *reader, const Dictionary *root, PMoveA
 }
 
 /**
+ * @brief Reads the nations that flew an aircraft, its builder first, whose team is the one that
+ * flies it here.
+ */
+static void Pm_ReadNations(PMoveReader *reader, const Dictionary *root, PMoveAircraft *a) {
+
+  const Array *nations = Pm_ReadArray(reader, root, NULL, "nations", PM_NUM_NATIONS, true);
+  if (nations == NULL) {
+    return;
+  }
+
+  for (size_t i = 0; i < nations->count; i++) {
+    const Object *value = $(nations, objectAtIndex, i);
+    const char *name = $(value, isKindOfClass, _String()) ? ((const String *) value)->chars : "";
+
+    int32_t nation = 0;
+    while (nation < PM_NUM_NATIONS && strcmp(nationNames[nation], name)) {
+      nation++;
+    }
+
+    if (nation == PM_NUM_NATIONS || a->nations & (1u << nation)) {
+      Pm_ReadError(reader, "nations[%zu] is not a nation, or is named twice", i);
+      return;
+    }
+
+    a->nations |= 1u << nation;
+
+    if (i == 0) {
+      a->nation = nation;
+    }
+  }
+
+  if (nations->count == 0) {
+    Pm_ReadError(reader, "nations must name its builder");
+  }
+
+  a->faction = a->nation < PM_NATION_GERMANY ? PM_FACTION_ENTENTE : PM_FACTION_CENTRAL;
+}
+
+/**
  * @brief Reads an aircraft's file, `models/aircraft/<name>/aircraft.json`, and the engine and guns
  * it names.
  */
@@ -1020,25 +1083,33 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   }
 
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
-    "title", "model", "faction", "mass", "emptyMass", "crew", "bullets", "bombLoads",
+    "title", "model", "nations", "mass", "emptyMass", "crew", "bullets", "bombLoads",
     "wingArea", "bounds", "flaps", "engine", "power", "fuel", "stallSpeed", "maxSpeed", "climbRate",
-    "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "wheels",
-    "skid", "track", "incidence", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
+    "climbSpeed", "ceiling", "vne", "rollRate", "pitchRate", "yawRate", "gLimit", "crashSpeed", "robustness", "wheels",
+    "skid", "track", "incidence", "gasVolume", "gasLift", "wakes", "propellers", "guns", "mounts", "seats", "bombSight", "hitBoxes", "parts", NULL
   });
-
-  int32_t faction = 0;
 
   Pm_ReadString(reader, root, NULL, "title", a->title, sizeof(a->title), true);
   Pm_ReadString(reader, root, NULL, "model", a->model, sizeof(a->model), false);
-  Pm_ReadEnum(reader, root, NULL, "faction", factionNames, lengthof(factionNames), &faction, true);
-  a->faction = PM_FACTION_ENTENTE + faction;
+  Pm_ReadNations(reader, root, a);
 
   Pm_ReadFloat(reader, root, NULL, "mass", &a->mass, true);
   Pm_ReadFloat(reader, root, NULL, "emptyMass", &a->emptyMass, true);
   Pm_ReadInt(reader, root, NULL, "crew", &a->crew, true);
   Pm_ReadInt(reader, root, NULL, "bullets", &a->bullets, true);
   Pm_ReadBombLoads(reader, root, a);
-  Pm_ReadFloat(reader, root, NULL, "wingArea", &a->wingArea, true);
+
+  // an airship is held up by its gas, and has none of what an aeroplane is fitted by
+  a->airship = Pm_ReadFloat(reader, root, NULL, "gasVolume", &a->gasVolume, false);
+  if (a->airship) {
+    Pm_ReadFloat(reader, root, NULL, "gasLift", &a->gasLift, true);
+  }
+
+  bool wakes = true;
+  Pm_ReadBool(reader, root, NULL, "wakes", &wakes, false);
+
+  const bool wing = !a->airship;
+  Pm_ReadFloat(reader, root, NULL, "wingArea", &a->wingArea, wing);
 
   const Dictionary *bounds = Pm_ReadValue(reader, root, NULL, "bounds", _Dictionary(), "an object", true);
   if (bounds) {
@@ -1064,10 +1135,11 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
 
   Pm_ReadFloat(reader, root, NULL, "power", &a->power, true);
   Pm_ReadFloat(reader, root, NULL, "fuel", &a->fuel, true);
-  Pm_ReadFloat(reader, root, NULL, "stallSpeed", &a->stallSpeed, true);
+
+  Pm_ReadFloat(reader, root, NULL, "stallSpeed", &a->stallSpeed, wing);
   Pm_ReadFloat(reader, root, NULL, "maxSpeed", &a->maxSpeed, true);
-  Pm_ReadFloat(reader, root, NULL, "climbRate", &a->climbRate, true);
-  Pm_ReadFloat(reader, root, NULL, "climbSpeed", &a->climbSpeed, true);
+  Pm_ReadFloat(reader, root, NULL, "climbRate", &a->climbRate, wing);
+  Pm_ReadFloat(reader, root, NULL, "climbSpeed", &a->climbSpeed, wing);
   Pm_ReadFloat(reader, root, NULL, "ceiling", &a->ceiling, false);
   Pm_ReadFloat(reader, root, NULL, "vne", &a->vne, true);
   Pm_ReadFloat(reader, root, NULL, "rollRate", &a->rollRate, true);
@@ -1075,12 +1147,15 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   Pm_ReadFloat(reader, root, NULL, "yawRate", &a->yawRate, true);
   Pm_ReadFloat(reader, root, NULL, "gLimit", &a->gLimit, true);
   Pm_ReadFloat(reader, root, NULL, "crashSpeed", &a->crashSpeed, true);
-  Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, true);
-  Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, true);
-  Pm_ReadFloat(reader, root, NULL, "track", &a->track, true);
+  Pm_ReadFloat(reader, root, NULL, "robustness", &a->robustness, true);
+  Pm_ReadCheck(reader, a->robustness > 0.f, "robustness must be positive");
+  Pm_ReadVec3(reader, root, NULL, "wheels", &a->wheels, wing);
+  Pm_ReadVec3(reader, root, NULL, "skid", &a->skid, wing);
+  Pm_ReadFloat(reader, root, NULL, "track", &a->track, wing);
   Pm_ReadFloat(reader, root, NULL, "incidence", &a->incidence, false);
 
   Pm_ReadPropellers(reader, root, a);
+  a->numWakers = wakes ? a->numPropellers : 0;
   Pm_ReadGuns(reader, files, root, a);
 
   const Array *mounts = Pm_ReadMounts(reader, files, root, a);
@@ -1102,16 +1177,18 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
                "mass and emptyMass must be positive, emptyMass no more than mass");
   Pm_ReadCheck(reader, a->crew > 0 && a->bullets >= 0, "crew must be positive, and bullets not negative");
   Pm_ReadCheck(reader, a->numSeats <= a->crew, "seats must be no more than its crew");
-  Pm_ReadCheck(reader, a->wingArea > 0.f && a->power > 0.f && a->fuel > 0.f,
+  Pm_ReadCheck(reader, (!wing || a->wingArea > 0.f) && a->power > 0.f && a->fuel > 0.f,
                "wingArea, power and fuel must be positive");
-  Pm_ReadCheck(reader, a->stallSpeed > 0.f && a->maxSpeed > a->stallSpeed && a->vne >= a->maxSpeed,
-               "stallSpeed must be positive, maxSpeed exceed it, and vne be no less than maxSpeed");
-  Pm_ReadCheck(reader, a->climbSpeed > 0.f && a->climbRate > 0.f && a->climbRate < a->climbSpeed,
+  Pm_ReadCheck(reader, a->fuel * 10.f <= INT16_MAX, "fuel must be no more than 3,276 litres, which are counted by the decilitre");
+  Pm_ReadCheck(reader, !wing || (a->stallSpeed > 0.f && a->maxSpeed > a->stallSpeed), "stallSpeed must be positive, and maxSpeed exceed it");
+  Pm_ReadCheck(reader, a->maxSpeed > 0.f && a->vne >= a->maxSpeed, "maxSpeed must be positive, and vne no less than it");
+  Pm_ReadCheck(reader, !wing || (a->climbSpeed > 0.f && a->climbRate > 0.f && a->climbRate < a->climbSpeed),
                "climbSpeed and climbRate must be positive, climbRate the less");
+  Pm_ReadCheck(reader, wing || (a->gasVolume > 0.f && a->gasLift > 0.f), "gasVolume and gasLift must be positive");
   Pm_ReadCheck(reader, a->ceiling >= 0.f, "ceiling must not be negative");
   Pm_ReadCheck(reader, a->rollRate > 0.f && a->pitchRate > 0.f && a->yawRate > 0.f && a->gLimit > 0.f && a->crashSpeed > 0.f,
                "the rates, gLimit and crashSpeed must be positive");
-  Pm_ReadCheck(reader, a->wheels.x != a->skid.x, "its wheels and its skid must differ in x");
+  Pm_ReadCheck(reader, !wing || a->wheels.x != a->skid.x, "its wheels and its skid must differ in x");
 
   release(root);
 }
@@ -1271,6 +1348,40 @@ int32_t Pm_EnumerateAircraft(const PMoveFiles *files, char names[MAX_AIRCRAFT][M
 }
 
 /**
+ * @see bg_aircraft.h
+ */
+void Pm_FormatRoster(const char *const *names, int32_t count, int32_t index, char *string, size_t size) {
+
+  *string = '\0';
+
+  const int32_t first = index * AIRCRAFT_PER_STRING;
+  for (int32_t i = first; i < Mini(count, first + AIRCRAFT_PER_STRING); i++) {
+    if (*string) {
+      Str_Append(string, " ", size);
+    }
+    Str_Append(string, names[i], size);
+  }
+}
+
+/**
+ * @see bg_aircraft.h
+ */
+int32_t Pm_ParseRoster(const char *string, char names[MAX_AIRCRAFT][MAX_QPATH], int32_t count) {
+
+  while (*string && count < MAX_AIRCRAFT) {
+    const size_t length = strcspn(string, " ");
+
+    if (length) {
+      Str_Copy(names[count++], string, Minz(length + 1, MAX_QPATH));
+    }
+
+    string += length + strspn(string + length, " ");
+  }
+
+  return count;
+}
+
+/**
  * @see bg_flight.h
  */
 const PMoveAircraft *Pm_Aircraft(int32_t index) {
@@ -1287,6 +1398,13 @@ const PMoveAircraft *Pm_Aircraft(int32_t index) {
  */
 const char *Pm_AircraftModel(const PMoveAircraft *a) {
   return *a->model ? a->model : a->name;
+}
+
+/**
+ * @see bg_flight.h
+ */
+const char *Pm_NationName(PMoveNation nation) {
+  return nationNames[nation];
 }
 
 /**

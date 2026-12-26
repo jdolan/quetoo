@@ -49,6 +49,16 @@ quake/floor
 
 
 class MapfileTest(unittest.TestCase):
+  def test_a_value_runs_over_lines_as_the_engine_reads_it(self):
+    text = ('{\n"classname" "worldspawn"\n"brief" "Hold the line.\n// not a comment\n\nTo the last."\n'
+            '"season" "autumn"\n}\n')
+    entities = parse_map(text)
+    self.assertEqual(entities[0].keys["brief"], "Hold the line.\n// not a comment\n\nTo the last.")
+    self.assertEqual(entities[0].keys["season"], "autumn")
+    self.assertEqual(parse_map(format_map(entities))[0].keys, entities[0].keys)
+    with self.assertRaises(MapError):
+      parse_map('{\n"classname" "worldspawn"\n"brief" "Never closed.\n}\n')
+
   def test_parse_keeps_keys_brushes_and_patches(self):
     entities = parse_map(MAP)
     self.assertEqual([e.classname for e in entities], ["worldspawn", "info_player_start"])

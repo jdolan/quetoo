@@ -298,6 +298,11 @@ static struct {
   float overcast;
 
   /**
+   * @brief How hard it rains at the eye this frame, beneath what it falls from and an open sky.
+   */
+  float rainAtEye;
+
+  /**
    * @brief The eye's velocity, smoothed, by which the drops stream past it, and where and when it was
    * last.
    */
@@ -362,6 +367,14 @@ static Vec3 Cg_Transmission(float elevation) {
   const float airMass = Cg_AirMass(elevation) - 1.f;
 
   return MakeVec3(expf(-extinction.x * airMass), expf(-extinction.y * airMass), expf(-extinction.z * airMass));
+}
+
+/**
+ * @return The share of its light that the sun gives at the elevation, in degrees, which fades out as it sets,
+ * rather than lighting the world from beneath.
+ */
+static float Cg_SunLight(float elevation) {
+  return Smoothstepf(-1.f, 2.f, elevation);
 }
 
 /**
@@ -671,9 +684,7 @@ static void Cg_UpdateSun(void) {
 
   sun->transmission = Cg_Transmission(sun->elevation);
 
-  // the light fades out as the sun sets, rather than lighting the world from beneath
-  const float set = Clampf01((sun->elevation + 1.f) / 3.f);
-  sun->light = set * set * (3.f - 2.f * set);
+  sun->light = Cg_SunLight(sun->elevation);
 
   const float daylight = sun->light;
 
@@ -765,6 +776,42 @@ static Vec3 Cg_LightDirection(Vec3 dir) {
   }
 
   return dir;
+}
+
+/**
+ * @see cg_weather.h
+ */
+CGameDaylight Cg_ClearDaylight(float hours) {
+
+  WeatherSun time = WEATHER_SUN_DEFAULT;
+  time.time = hours;
+  time.rate = 0.f;
+
+  const Vec3 toSun = Weather_SunAt(&time, 0);
+  const float elevation = Weather_SunElevation(toSun);
+
+  CGameDaylight daylight;
+
+  Vec3 fog;
+  Cg_Daylight(elevation, false, &daylight.sky, &daylight.glow, &daylight.ambient, &fog);
+
+  daylight.intensity = Cg_SunLight(elevation);
+  if (daylight.intensity > 0.f) {
+    daylight.direction = Cg_LightDirection(toSun);
+    daylight.color = Cg_Transmission(elevation);
+    return daylight;
+  }
+
+  // a full moon stands across the sky from the sun, and lights the night as it does the world's
+  const float moonlight = Smoothstepf(0.f, -6.f, elevation);
+
+  daylight.direction = Cg_LightDirection(Vec3_Negate(toSun));
+  daylight.color = moonColor;
+  daylight.intensity = CG_MOON_LIGHT * moonlight;
+  daylight.sky = Vec3_Multiply(daylight.sky, Vec3_Mix(Vec3_One(), moonlitSky, moonlight));
+  daylight.ambient = Vec3_Multiply(daylight.ambient, Vec3_Mix(Vec3_One(), moonlitAmbient, moonlight));
+
+  return daylight;
 }
 
 /**
@@ -1321,7 +1368,16 @@ static void Cg_AddPrecipitationSound(SoundSample *sample, float intensity, float
 /**
  * @see cg_weather.h
  */
+float Cg_RainAtEye(void) {
+  return module.rainAtEye;
+}
+
+/**
+ * @see cg_weather.h
+ */
 void Cg_AddWeather(void) {
+
+  module.rainAtEye = 0.f;
 
   Cg_TurnSun();
 
@@ -1351,6 +1407,10 @@ void Cg_AddWeather(void) {
   }
 
   const float exposure = Cg_SkyExposure();
+
+  if (cgi.view->origin.z < Cg_PrecipitationCeiling()) {
+    module.rainAtEye = p->rain * exposure;
+  }
 
   Cg_AddPrecipitationSound(cgameMedia.sounds.rain, p->rain, exposure);
   Cg_AddPrecipitationSound(cgameMedia.sounds.snow, p->snow, exposure);

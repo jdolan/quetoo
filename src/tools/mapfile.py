@@ -23,6 +23,7 @@ CLIP = "common/clip"
 HULL = "common/hull"
 SKY = "common/sky"
 SCALE = 0.25
+PLACES = 5  # the decimals of what a tool computes, a face's points and axes, which need not be whole
 
 # quemap halves any node larger than the block size, and MAX_BSP_BLOCKS is 0x400
 BLOCK_SIZES = (512, 1024, 2048, 4096, 8192, 16384)
@@ -78,8 +79,38 @@ def face_line(face: Face, texture: str = CAULK, scale: float = SCALE) -> str:
   return f"{pts} {texture} [ {u} 0 ] [ {v} 0 ] 0 {scale} {scale}"
 
 
-def fmt(v: float) -> str:
-  return ("%.6f" % v).rstrip("0").rstrip(".")
+def fmt(v: float, places: int = 6) -> str:
+  """A number as a .map spells it: to `places` decimals, its trailing zeros dropped, and never -0."""
+  text = ("%.*f" % (places, v)).rstrip("0").rstrip(".")
+  return "0" if text == "-0" else text
+
+
+def plane_axes(normal):
+  """Two unit vectors that run in a plane that faces `normal`, the first of them level. It needs numpy."""
+  import numpy as np
+  s = np.cross(normal, np.array([0.0, 0.0, 1.0]))
+  s = np.array([1.0, 0.0, 0.0]) if np.linalg.norm(s) < 1e-6 else s / np.linalg.norm(s)
+  return s, np.cross(normal, s)
+
+
+def plane_points(normal, through) -> str:
+  """Three points of the plane through `through` that faces `normal`, as a face spells them."""
+  s, t = plane_axes(normal)
+  points = (through + 64 * s, through, through + 64 * t)
+  return " ".join("( %s )" % " ".join(fmt(c, PLACES) for c in p) for p in points)
+
+
+def textured_face(normal, through, texture: str, u, v, su, sv, scale: float) -> str:
+  """The line of a face that faces `normal` through `through`, numpy arrays, its texture laid along the axes `u` and
+  `v`, shifted by `su` and `sv` texels, `scale` units to a texel."""
+  axes = " ".join("[ %s ]" % " ".join(fmt(c, PLACES) for c in (*axis, shift)) for axis, shift in ((u, su), (v, sv)))
+  return f"{plane_points(normal, through)} {texture} {axes} 0 {fmt(scale, PLACES)} {fmt(scale, PLACES)}"
+
+
+def caulked(normal, through) -> str:
+  """The line of a face of the plane through `through` that faces `normal`, which is never drawn."""
+  s, t = plane_axes(normal)
+  return textured_face(normal, through, CAULK, s, t, 0, 0, SCALE)
 
 
 def box_brush(mins, maxs, textures, scale: float) -> list:
@@ -146,13 +177,22 @@ class Entity:
 
 
 KEY = re.compile(r'^"((?:[^"\\]|\\.)*)"\s+"((?:[^"\\]|\\.)*)"$')
+OPEN = re.compile(r'^"(?:[^"\\]|\\.)*"\s+"(?:[^"\\]|\\.)*$')  # a key and a value whose quote is yet to close
 
 
 def parse_map(text: str) -> list:
-  """Parses a .map into entities. Comments are dropped; each brush keeps its lines verbatim."""
-  entities, entity, brush, depth = [], None, None, 0
+  """Parses a .map, or a scenario's .ent, into entities. Comments are dropped; each brush keeps its lines verbatim; a
+  value may run over lines, as the engine reads it."""
+  entities, entity, brush, depth, unclosed = [], None, None, 0, None
   for number, raw in enumerate(text.splitlines(), 1):
     line = raw.strip()
+    if unclosed is not None:
+      unclosed += "\n" + raw.rstrip()
+      match = KEY.match(unclosed)
+      if match:
+        entity.keys[match.group(1)] = match.group(2)
+        unclosed = None
+      continue
     if brush is not None:
       if line == "{":
         depth += 1
@@ -175,11 +215,12 @@ def parse_map(text: str) -> list:
     elif line == "}":
       entities.append(entity)
       entity, depth = None, 0
-    else:
-      match = KEY.match(line)
-      if not match:
-        raise MapError(f"line {number}: expected a key and value, found {line!r}")
+    elif match := KEY.match(line):
       entity.keys[match.group(1)] = match.group(2)
+    elif OPEN.match(line):
+      unclosed = line
+    else:
+      raise MapError(f"line {number}: expected a key and value, found {line!r}")
   if entity is not None or brush is not None:
     raise MapError("the map ends inside an entity")
   return entities
@@ -203,6 +244,11 @@ def read_map(path: str = None) -> list:
     return parse_map(sys.stdin.read())
   with open(path) as f:
     return parse_map(f.read())
+
+
+def aerodromes(path: str) -> list:
+  """The aerodromes of the scenario at `path`: its `func_aerodrome` entities, of either team or none."""
+  return [e for e in read_map(path) if e.classname.startswith("func_aerodrome")]
 
 
 def write_atomic(path: str, text: str) -> None:

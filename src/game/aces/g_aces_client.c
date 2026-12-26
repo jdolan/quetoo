@@ -37,9 +37,49 @@ bool G_IsFlying(const GameClient *cl) {
 /**
  * @see g_aces.h
  */
+bool G_IsAirborne(const GameClient *cl) {
+  return G_IsFlying(cl) && !(cl->ps.pmState.flags & PMF_ON_GROUND);
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_IsAirborneEnemy(const GameTeam *team, const GameClient *cl) {
+  return G_IsAirborne(cl) && (!gameLevel.teams || !team || cl->persistent.team != team);
+}
+
+/**
+ * @see g_aces.h
+ */
 bool G_IsNoClipping(const GameClient *cl) {
   const GameEntity *ent = cl->entity;
   return cl->inUse && ent && ent->inUse && !ent->dead && !cl->persistent.spectator && ent->moveType == MOVE_TYPE_NO_CLIP;
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_IsBetweenFlights(const GameClient *cl) {
+  return cl->entity && cl->entity->dead && cl->entity->health > 0 && !cl->persistent.spectator;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_HidePilot(GameEntity *ent) {
+
+  ent->solid = SOLID_NOT;
+  ent->serverFlags |= SVF_NO_CLIENT;
+
+  ent->s.event = EV_NONE;
+  ent->s.effects = 0;
+  ent->s.trail = TRAIL_NONE;
+  ent->s.model1 = 0;
+  ent->s.model2 = 0;
+  ent->s.model3 = 0;
+  ent->s.model4 = 0;
+  ent->s.sound = 0;
+  ent->s.AIRCRAFT_MIXTURE = 0.f;
 }
 
 /**
@@ -52,6 +92,7 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s) {
   s->assists = (uint16_t) Mini(cl->persistent.assists, UINT16_MAX);
   s->flightTime = (uint16_t) Mini(cl->persistent.flightTime / 60000, UINT16_MAX);
   s->objectives = (uint16_t) Mini(cl->persistent.objectives, UINT16_MAX);
+  s->captured = (uint16_t) Mini(cl->persistent.captured, UINT16_MAX);
 }
 
 /**
@@ -75,6 +116,7 @@ void G_ClientDidResetStats_Aces(GameClient *cl) {
   cl->persistent.assists = 0;
   cl->persistent.flightTime = 0;
   cl->persistent.objectives = 0;
+  cl->persistent.captured = 0;
 }
 
 /**
@@ -85,6 +127,12 @@ void G_WriteStats_Aces(GameClient *cl) {
   gamePrevious.WriteStats(cl);
 
   G_WriteAircraftStats(cl);
+
+  // a pilot between flights is as a dead one is to the common game, but keeps their health, which tells
+  // the client game that they did not die
+  if (G_IsBetweenFlights(cl)) {
+    cl->ps.stats[STAT_HEALTH] = cl->entity->health;
+  }
 }
 
 /**
@@ -110,7 +158,50 @@ void G_ClientAnimation_Aces(GameClient *cl) {
     return;
   }
 
-  G_SetAnimation(cl, ANIM_LEGS_IDLECR, false);
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  const PMoveAircraft *a = Pm_Aircraft(s->index);
+
+  uint32_t killed = 0;
+  for (int32_t m = 0; m < a->numMounts; m++) {
+    const int32_t seat = Pm_MountSeat(a, m);
+    if (seat != -1 && s->gunners[m].health <= 0.f) {
+      killed |= Pm_GunnerBit(a, seat);
+    }
+  }
+
+  // the legs sit, which the client game knows without being told, so they carry the gunners killed; set
+  // directly, as G_SetAnimation gives a death to the torso too
+  cl->entity->s.AIRCRAFT_GUNNERS = Pm_KilledGunners(killed);
+}
+
+/**
+ * @brief The damage that each pilot but its own did to the client's aircraft. A pilot counts even if they were
+ * shot down since, or died with the aircraft, as they are credited for what they did and not for living to see
+ * it; only one with no entity in the world is passed over.
+ */
+static void G_DamageByOthers(const GameClient *cl, float damage[MAX_CLIENTS]) {
+
+  memset(damage, 0, sizeof(float) * MAX_CLIENTS);
+
+  G_ForEachClient(other, {
+    if (other != cl && other->entity && other->entity->inUse) {
+      damage[other->ps.client] = gameAircraft[cl->ps.client].damage[other->ps.client];
+    }
+  });
+}
+
+/**
+ * @brief Scores an assist to each pilot who had a hand in what another is credited with, but for those of the
+ * team whose it was.
+ */
+static void G_ScoreAssists(const float *damage, const GameTeam *team, const GameClient *credited) {
+
+  G_ForEachClient(cl, {
+    if (cl != credited && damage[cl->ps.client] > 0.f && !(gameLevel.teams && team && cl->persistent.team == team)) {
+      G_ScorePoints(cl, G_ASSIST_POINTS);
+      cl->persistent.assists++;
+    }
+  });
 }
 
 /**
@@ -118,21 +209,12 @@ void G_ClientAnimation_Aces(GameClient *cl) {
  */
 GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod) {
 
-  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  float damage[MAX_CLIENTS];
+  G_DamageByOthers(cl, damage);
 
-  GameEntity *killer = NULL;
-  float most = 0.f;
+  const int32_t killer = Pm_MostDamage(damage, MAX_CLIENTS);
 
-  // not G_IsFlying: the pilot who did the most damage is credited even if they were shot down since, or
-  // died with the aircraft; only one with no entity in the world is passed over
-  G_ForEachClient(other, {
-    if (other != cl && other->entity && other->entity->inUse && s->damage[other->ps.client] > most) {
-      most = s->damage[other->ps.client];
-      killer = other->entity;
-    }
-  });
-
-  return killer ?: attacker;
+  return killer >= 0 ? ge.clients[killer]->entity : attacker;
 }
 
 /**
@@ -167,6 +249,30 @@ int32_t G_EntityPoints(const GameEntity *ent, int32_t points) {
 /**
  * @see g_aces.h
  */
+const GameTeam *G_AttackerTeam(const GameEntity *attacker) {
+
+  if (!attacker) {
+    return NULL;
+  }
+
+  if (attacker->client) {
+    return attacker->client->persistent.team;
+  }
+
+  const GameGroundGun *gun = G_GroundGun(attacker);
+  return gun ? gun->team : NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+float G_FriendlyFire(const GameTeam *team, const GameTeam *attacker) {
+  return gameLevel.teams && team && team == attacker ? Clampf01(g_friendlyFire->value) : 1.f;
+}
+
+/**
+ * @see g_aces.h
+ */
 GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_t points, GameClient *blow, bool *own) {
 
   *own = false;
@@ -179,7 +285,7 @@ GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_
     }
   });
 
-  const int32_t credit = Pm_BalloonCredit(enemy, MAX_CLIENTS);
+  const int32_t credit = Pm_MostDamage(enemy, MAX_CLIENTS);
   if (credit < 0) {
 
     // its own team's, destroyed by one of its own, costs them what a team kill does
@@ -197,12 +303,7 @@ GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_
 
   G_ScorePoints(cl, points);
 
-  G_ForEachClient(other, {
-    if (other != cl && enemy[other->ps.client] > 0.f) {
-      G_ScorePoints(other, G_ASSIST_POINTS);
-      other->persistent.assists++;
-    }
-  });
+  G_ScoreAssists(enemy, team, cl);
 
   return cl;
 }
@@ -232,15 +333,10 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
   killer->client->persistent.frags++;
   G_ScorePoints(killer->client, G_KILL_POINTS);
 
-  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  float damage[MAX_CLIENTS];
+  G_DamageByOthers(cl, damage);
 
-  // not G_IsFlying, for the same reason: an assist is earned by the damage done, not by living to see it
-  G_ForEachClient(other, {
-    if (other != cl && other != killer->client && other->entity && other->entity->inUse && s->damage[other->ps.client] > 0.f) {
-      G_ScorePoints(other, G_ASSIST_POINTS);
-      other->persistent.assists++;
-    }
-  });
+  G_ScoreAssists(damage, cl->persistent.team, killer->client);
 }
 
 /**
@@ -305,6 +401,10 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
     gameAircraft[i].damage[cl->ps.client] = 0.f;
   }
 
+  for (int32_t i = 0; i < MAX_AERODROMES; i++) {
+    gameAerodromes[i].damage[cl->ps.client] = 0.f;
+  }
+
   for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
     gameBalloons[i].damage[cl->ps.client] = 0.f;
   }
@@ -330,15 +430,198 @@ void G_ClientRequestTeam_Aces(GameClient *cl) {
 }
 
 /**
- * @brief The speed, in metres per second, under which an aircraft on the ground is at rest.
+ * @brief The squares a side of charts/<map>/teams.dat, a byte each over the worldspawn's `chart_bounds`,
+ * rows from north to south, each from west to east: 1 for the first team's ground, 2 for the second's,
+ * and 0 for no man's land.
  */
-#define G_FINISH_FLIGHT_SPEED 2.f
+#define G_GROUND_SIZE 512
 
 /**
- * @brief Answers `finishFlight`: a pilot whose aircraft sits on the ground, at rest or nearly so,
- * ends their flight and returns to the respawn menu, as a pilot does after a death, but with no
- * death, no frags and no score lost, and no wreck left. They leave their team as any spectator
- * does, and choose one again to fly. A bot that has landed runs it too.
+ * @brief The time, in milliseconds, that a pilot must have flown for where they land to count, so that
+ * hopping off a field and back scores nothing.
+ */
+#define G_SORTIE_TIME 120000
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_GroundTeam(const Vec3 origin) {
+
+  static char level[MAX_QPATH];
+  static uint8_t ground[G_GROUND_SIZE * G_GROUND_SIZE];
+  static bool loaded;
+
+  if (!*level || Str_Compare(level, gameLevel.name)) {
+    Str_Copy(level, gameLevel.name, sizeof(level));
+    loaded = false;
+
+    void *buffer = NULL;
+    const int64_t len = gi.LoadFile(va("charts/%s/teams.dat", level), &buffer);
+    if (len == sizeof(ground)) {
+      memcpy(ground, buffer, sizeof(ground));
+      loaded = true;
+    } else if (len >= 0) {
+      gi.Warn("charts/%s/teams.dat is not %d bytes\n", level, (int32_t) sizeof(ground));
+    }
+
+    if (buffer) {
+      gi.FreeFile(buffer);
+    }
+  }
+
+  float b[4];
+  const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
+
+  if (!loaded || !chart || sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+    return -1;
+  }
+
+  const int32_t col = (int32_t) floorf((origin.x - b[0]) / (b[2] - b[0]) * G_GROUND_SIZE);
+  const int32_t row = (int32_t) floorf((b[3] - origin.y) / (b[3] - b[1]) * G_GROUND_SIZE);
+
+  if (col < 0 || col >= G_GROUND_SIZE || row < 0 || row >= G_GROUND_SIZE) {
+    return -1;
+  }
+
+  return ground[row * G_GROUND_SIZE + col];
+}
+
+/**
+ * @return The aerodrome, open and of the pilot's team or of none, whose field they are on, or NULL.
+ */
+static const GameAerodrome *G_HomeField(const GameClient *cl) {
+
+  const Vec3 origin = cl->entity->s.origin;
+
+  for (int32_t i = 0; i < gameNumAerodromes; i++) {
+    const GameAerodrome *a = &gameAerodromes[i];
+
+    if (a->air || G_Aerodrome_IsClosed(a) || (a->team && a->team != cl->persistent.team)) {
+      continue;
+    }
+
+    const Box3 field = a->entity->absBounds;
+    if (origin.x >= field.mins.x && origin.x <= field.maxs.x && origin.y >= field.mins.y && origin.y <= field.maxs.y) {
+      return a;
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameFlightEnd G_ScoreLanding(GameClient *cl) {
+
+  const GameTeam *team = cl->persistent.team;
+  const uint32_t start = gameAircraft[cl->ps.client].sortie.flightTime;
+
+  if (!gameLevel.teams || !team || cl->persistent.flightTime < start + G_SORTIE_TIME) {
+    return FLIGHT_FINISHED;
+  }
+
+  const GameAerodrome *home = G_HomeField(cl);
+  if (home) {
+    G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=2 captured=0");
+    G_ScorePoints(cl, 2);
+    gi.BroadcastPrint(PRINT_HIGH, "%s came home to %s\n", cl->persistent.netName, home->name);
+    return FLIGHT_HOME;
+  }
+
+  const int32_t ground = G_GroundTeam(cl->entity->s.origin);
+  if (ground < 0) {
+    return FLIGHT_FINISHED;
+  }
+
+  G_Ai_Profile_Event(cl->ps.client, "LANDED", "points=%d captured=%d", ground == team->id + 1, ground != team->id + 1);
+
+  if (ground == team->id + 1) {
+    G_ScorePoints(cl, 1);
+    gi.BroadcastPrint(PRINT_HIGH, "%s landed behind their own lines\n", cl->persistent.netName);
+    return FLIGHT_BEHIND_LINES;
+  }
+
+  cl->persistent.captured++;
+  gi.BroadcastPrint(PRINT_HIGH, "%s was taken prisoner\n", cl->persistent.netName);
+  return FLIGHT_CAPTURED;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Debrief(GameClient *cl, GameFlightEnd end) {
+
+  if (cl->ai) {
+    return;
+  }
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  char name[MAX_QPATH * 2] = "";
+  if (end == FLIGHT_HOME) {
+    const GameAerodrome *home = G_HomeField(cl);
+    if (home) {
+      Str_Copy(name, home->name, sizeof(name));
+    }
+  } else if (end == FLIGHT_KILLED) {
+    const GameEntity *killer = G_ClientKiller_Aces(cl, NULL, 0);
+    const GameGroundGun *gun = G_GroundGun(s->blow);
+    if (killer) {
+      Str_Copy(name, killer->client->persistent.netName, sizeof(name));
+    } else if (gun) {
+      G_GroundGun_Title(gun, cl, name, sizeof(name));
+    }
+  }
+
+  G_MissionFlightEnded(cl, end);
+
+  gi.WriteByte(SV_CMD_DEBRIEF);
+  gi.WriteByte(end);
+  gi.WriteString(name);
+  gi.WriteLong((int32_t) (cl->persistent.flightTime - s->sortie.flightTime));
+  gi.WriteShort(cl->persistent.score - s->sortie.score);
+  gi.WriteShort((int32_t) cl->persistent.objectives - s->sortie.objectives);
+  gi.WriteShort(cl->persistent.frags - s->sortie.kills);
+  gi.WriteShort((int32_t) cl->persistent.assists - s->sortie.assists);
+  gi.WriteByte(gameLevel.singleLife);
+  gi.Unicast(cl, true);
+
+  // the menu may pause the game at once, so the scores must not be those of half a second ago
+  gameLevel.scoresTime = cl->scoresTime = 0;
+}
+
+/**
+ * @brief Takes the pilot out of their aircraft, which goes with them, until they choose their next. They
+ * wait for it as a dead pilot does, of their team and on its scoreboard, but they have not died: they
+ * keep their health, no death is counted, and no wreck is left.
+ */
+static void G_LeaveAircraft(GameClient *cl) {
+
+  GameEntity *ent = cl->entity;
+
+  ent->dead = true;
+  ent->takeDamage = false;
+  ent->Die = NULL;
+  ent->Pain = NULL;
+  ent->velocity = Vec3_Zero();
+
+  G_HidePilot(ent);
+
+  cl->ps.pmState.type = PM_DEAD;
+  cl->respawnTime = gameLevel.time;
+  cl->forceRespawnTime = 0;
+  cl->latchedButtons = 0;
+  cl->showScores = true;
+
+  gi.LinkEntity(ent);
+}
+
+/**
+ * @brief Answers `finishFlight`: a pilot on the ground, at rest or nearly so, ends their flight, scoring where they
+ * are (G_ScoreLanding), is told what it did (G_Debrief), and returns to the respawn menu to choose their next aircraft
+ * (G_LeaveAircraft). One in the air, or on the ground too fast to climb out, dies of it, as by `kill`, and forfeits the
+ * points that the flight scored, of which the menu warns them. A bot that has landed runs it too.
  */
 void G_FinishFlight(GameClient *cl) {
 
@@ -346,20 +629,28 @@ void G_FinishFlight(GameClient *cl) {
     return;
   }
 
-  if (cl->persistent.spectator || cl->entity->dead) {
+  if (cl->entity->dead) {
     gi.ClientPrint(cl, PRINT_HIGH, "You are not flying\n");
     return;
   }
 
-  if (!(cl->ps.pmState.flags & PMF_ON_GROUND) || Vec3_Length(cl->ps.pmState.velocity) >= G_FINISH_FLIGHT_SPEED) {
-    gi.ClientPrint(cl, PRINT_HIGH, "Land and stop first\n");
+  if (!Pm_MayClimbOut(&cl->ps.pmState)) {
+
+    // first, as their death tells them what the flight scored
+    G_ScorePoints(cl, Mini(0, gameAircraft[cl->ps.client].sortie.score - cl->persistent.score));
+
+    G_Kill_f(cl);
     return;
   }
 
-  // not voluntary, in the sense G_ClientRespawn means it: that clears the pilot's scores
-  G_ClientSpectate(cl, false);
+  const GameFlightEnd end = G_ScoreLanding(cl);
+  if (end == FLIGHT_FINISHED) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
+  }
 
-  gi.BroadcastPrint(PRINT_HIGH, "%s finished their flight\n", cl->persistent.netName);
+  G_Debrief(cl, end);
+
+  G_LeaveAircraft(cl);
 }
 
 /**
@@ -429,8 +720,9 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
     return true;
   }
 
-  // the team their `team` setting names, which they join, or change to while they are dead
-  const GameTeam *team = G_RequestedTeam(cl);
+  // the team their `team` setting names, which they join, or change to while they are dead; but a mission's
+  // player flies for its team
+  const GameTeam *team = G_MissionTeam() ?: G_RequestedTeam(cl);
   if (gameLevel.teams && !team) {
     gi.ClientPrint(cl, PRINT_HIGH, "Choose a team first\n");
     return true;
@@ -461,6 +753,12 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientWillThink(cl, cmd);
+
+  // a player of a single life does not fly again
+  if (gameLevel.singleLife && !cl->ai && cl->entity->dead) {
+    cl->respawnTime = UINT32_MAX;
+    return;
+  }
 
   if (gameAircraft[cl->ps.client].respawn && cl->entity->dead) {
     cl->latchedButtons |= BUTTON_ATTACK;

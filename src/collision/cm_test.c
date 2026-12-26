@@ -27,17 +27,18 @@
 int32_t Cm_PlaneTypeForNormal(const Vec3 normal) {
 
   const float x = fabsf(normal.x);
-  if (x > 1.f - FLT_EPSILON) {
+  const float y = fabsf(normal.y);
+  const float z = fabsf(normal.z);
+
+  // axial only if exactly so: a normal that leans by less than about .0005 has 1.0 for its largest
+  // component, and the sides of its plane are not those of the axis
+  if (y == 0.f && z == 0.f) {
     return PLANE_X;
   }
-
-  const float y = fabsf(normal.y);
-  if (y > 1.f - FLT_EPSILON) {
+  if (x == 0.f && z == 0.f) {
     return PLANE_Y;
   }
-
-  const float z = fabsf(normal.z);
-  if (z > 1.f - FLT_EPSILON) {
+  if (x == 0.f && y == 0.f) {
     return PLANE_Z;
   }
 

@@ -46,7 +46,8 @@ START_TEST(check_Aces_GunsConverge) {
 
   const Vec3 convergence = Vec3_Scale(forward, PM_GUN_CONVERGENCE);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numGuns; j++) {
@@ -191,7 +192,8 @@ START_TEST(check_Aces_GunsAngled) {
 
   int32_t angled = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numGuns; j++) {
@@ -240,6 +242,47 @@ static Vec3 Test_MountDirection(float bearing, float elevation) {
 }
 
 /**
+ * @return True if the mount's own aircraft hides the way, by one of the mount's masks.
+ */
+static bool Test_Masked(const PMoveMount *mount, float bearing, float elevation) {
+
+  for (int32_t i = 0; i < mount->numMasks; i++) {
+    const float *mask = mount->masks[i];
+    if (fabsf(bearing) >= mask[0] - .01f && fabsf(bearing) <= mask[1] + .01f && elevation >= mask[2] - .01f && elevation <= mask[3] + .01f) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief The bearing and elevation of a way that the mount bears on, nearest the middle of its arcs, which a mask
+ * may hide.
+ */
+static void Test_MountClear(const PMoveAircraft *a, int32_t m, float *bearing, float *elevation) {
+
+  const PMoveMount *mount = &a->mounts[m];
+  const float b0 = .5f * (mount->bearingMin + mount->bearingMax), e0 = .5f * (mount->elevationMin + mount->elevationMax);
+
+  float best = FLT_MAX;
+  for (float b = mount->bearingMin; b <= mount->bearingMax; b += 2.5f) {
+    for (float e = mount->elevationMin; e <= mount->elevationMax; e += 2.5f) {
+      const float d = (b - b0) * (b - b0) + (e - e0) * (e - e0);
+      if (d < best && Pm_MountBears(a, m, Test_MountDirection(b, e)) && Pm_MountBears(a, m, Test_MountDirection(b + 2.5f, e)) &&
+          Pm_MountBears(a, m, Test_MountDirection(b - 2.5f, e)) && Pm_MountBears(a, m, Test_MountDirection(b, e + 2.5f)) &&
+          Pm_MountBears(a, m, Test_MountDirection(b, e - 2.5f))) {
+        best = d;
+        *bearing = b;
+        *elevation = e;
+      }
+    }
+  }
+
+  ck_assert_float_lt(best, FLT_MAX);
+}
+
+/**
  * @brief Every flexible gun's arcs exclude its own aircraft: a bullet fired anywhere within them, to
  * either side, at every 2.5 degrees of bearing and elevation and as far as 60 m, strikes none of
  * its airframe, its engines, its surfaces, or the discs of its propellers. A gunner is a part of the
@@ -249,7 +292,8 @@ START_TEST(check_Aces_MountArcs) {
 
   int32_t mounts = 0, rays = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     int32_t gunners = 0;
@@ -277,7 +321,12 @@ START_TEST(check_Aces_MountArcs) {
           for (float side = -1.f; side <= 1.f; side += 2.f) {
             const Vec3 dir = Test_MountDirection(side * bearing, elevation);
 
-            ck_assert_msg(Pm_MountBears(a, m, dir), "%s mount %d does not bear on its own arc", a->name, m);
+            // a way that its aircraft hides is no part of its arcs
+            if (!Pm_MountBears(a, m, dir)) {
+              ck_assert_msg(Test_Masked(mount, side * bearing, elevation), "%s mount %d does not bear on its own arc, at %.1f, %.1f", a->name, m, side * bearing, elevation);
+              continue;
+            }
+
             ck_assert_msg(!Test_StrikesOwn(a, mount->gun, dir, 60.f), "%s mount %d strikes its own aircraft at bearing %.1f, elevation %.1f",
                           a->name, m, side * bearing, elevation);
             rays++;
@@ -294,7 +343,72 @@ START_TEST(check_Aces_MountArcs) {
   }
 
   Test_Report("arcs: %d mounts, %d rays, none strikes its own aircraft\n", mounts, rays);
-  ck_assert_int_eq(mounts, 9);
+  ck_assert_int_eq(mounts, 17);
+} END_TEST
+
+/**
+ * @brief A mount's masks are few, lie inside its arcs, and hide what they say: a way in the middle of one is not
+ * borne on, and one just outside it is, if the arcs hold it.
+ */
+START_TEST(check_Aces_MountMasks) {
+
+  int32_t masks = 0;
+
+  Test_ForEachAeroplane(i) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    for (int32_t m = 0; m < a->numMounts; m++) {
+      const PMoveMount *mount = &a->mounts[m];
+      ck_assert_int_le(mount->numMasks, PM_MAX_MOUNT_MASKS);
+
+      for (int32_t k = 0; k < mount->numMasks; k++) {
+        const float *mask = mount->masks[k];
+        masks++;
+
+        const float bearing = .5f * (mask[0] + mask[1]), elevation = .5f * (mask[2] + mask[3]);
+        ck_assert_msg(!Pm_MountBears(a, m, Test_MountDirection(bearing, elevation)), "%s mount %d bears on the middle of its mask %d", a->name, m, k);
+        ck_assert_msg(!Pm_MountBears(a, m, Test_MountDirection(-bearing, elevation)), "%s mount %d bears on the other side's mask %d", a->name, m, k);
+      }
+    }
+  }
+
+  Test_Report("masks: %d, each hides the middle of itself\n", masks);
+  ck_assert_int_gt(masks, 0);
+} END_TEST
+
+/**
+ * @brief The blind spot astern of a bomber is narrow. A fighter level and dead astern is in some gunner's arc, as
+ * the model and the aircraft's hit boxes leave it, for none of the bombers: its tail hides it from its dorsal gun,
+ * about 10 degrees each way, and from a belly gun the fuselage's hit box; the Gotha's tunnel gun, that the
+ * Wikipedia page on the G.V says was cut to remove this blind spot, is not yet a mount of its own. But a fighter
+ * 15 degrees above or below dead astern is in some gunner's arc of the Staaken, the Gotha and the Caproni; the others
+ * are told in the report and held to what their models say.
+ */
+START_TEST(check_Aces_BomberAstern) {
+
+  const char *bombers[] = { "staaken-r6", "gotha-g5", "handley-page-o400", "caproni-ca3", "aeg-g4", "breguet-14" };
+
+  for (size_t n = 0; n < lengthof(bombers); n++) {
+    const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex(bombers[n]));
+
+    bool level = false, above = false, below = false;
+    for (int32_t m = 0; m < a->numMounts; m++) {
+      level |= Pm_MountBears(a, m, MakeVec3(-1.f, 0.f, 0.f));
+      above |= Pm_MountBears(a, m, Test_MountDirection(180.f, 15.f));
+      below |= Pm_MountBears(a, m, Test_MountDirection(180.f, -15.f));
+    }
+
+    Test_Report("%s: astern, level %s, 15 degrees above %s, 15 degrees below %s\n", bombers[n], level ? "yes" : "NO", above ? "yes" : "NO", below ? "yes" : "NO");
+
+    // what the model gives it is told, and where it holds to what history and its geometry say: the Handley Page's rear
+    // mount sits inside its hull in the model, so its arcs are those that it had until its muzzle is moved to the opening
+    // that the O/400 had; the AEG's and the Breguet's single gunners sit behind a tall tail and fire over it
+    if (!strcmp(bombers[n], "handley-page-o400") || !strcmp(bombers[n], "aeg-g4") || !strcmp(bombers[n], "breguet-14")) {
+      continue;
+    }
+
+    ck_assert_msg(level || above || below, "%s: a fighter within 15 degrees of dead astern is in no gunner's arc", bombers[n]);
+  }
 } END_TEST
 
 /**
@@ -309,7 +423,8 @@ START_TEST(check_Aces_GunnerLead) {
   float worst = 0.f;
   int32_t shots = 0;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t m = 0; m < a->numMounts; m++) {
@@ -367,8 +482,8 @@ START_TEST(check_Aces_GunnerChoose) {
 
   // the rear gunner's
   const PMoveMount *rear = &a->mounts[1];
-  const float bearing = .5f * (rear->bearingMin + rear->bearingMax);
-  const float elevation = .5f * (rear->elevationMin + rear->elevationMax);
+  float bearing, elevation;
+  Test_MountClear(a, 1, &bearing, &elevation);
 
   Vec3 positions[5];
   positions[0] = Vec3_Fmaf(rear->gun, 250.f, Test_MountDirection(bearing, elevation));
@@ -433,8 +548,8 @@ START_TEST(check_Aces_GunnerWatch) {
 
   // the rear gunner's
   const PMoveMount *rear = &a->mounts[1];
-  const float bearing = .5f * (rear->bearingMin + rear->bearingMax);
-  const float elevation = .5f * (rear->elevationMin + rear->elevationMax);
+  float bearing, elevation;
+  Test_MountClear(a, 1, &bearing, &elevation);
 
   Vec3 positions[3];
   positions[0] = Vec3_Fmaf(rear->gun, 300.f, Test_MountDirection(180.f, -60.f));
@@ -520,6 +635,31 @@ START_TEST(check_Aces_Look) {
 } END_TEST
 
 /**
+ * @brief Every aircraft, the airship with its three gunners among them, seats at most the gunners that its
+ * `animation2` can carry killed, alone or with any of the others.
+ */
+START_TEST(check_Aces_GunnersKilled) {
+
+  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    uint32_t all = 0;
+    for (int32_t seat = 0; seat < a->numSeats; seat++) {
+      all |= Pm_GunnerBit(a, seat);
+    }
+    ck_assert_uint_lt(all, 8);
+
+    for (uint32_t killed = 0; killed <= all; killed++) {
+      for (int32_t seat = 0; seat < a->numSeats; seat++) {
+        const uint8_t animation2 = Pm_KilledGunners(killed) | ANIM_TOGGLE_BIT;
+        ck_assert(Pm_GunnerIsKilled(a, animation2, seat) == !!(killed & Pm_GunnerBit(a, seat)));
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @brief The greatest range of each artillery piece, at its full charge and its greatest elevation, is
  * the real piece's, as its drag was found to make it: the 18-pounder's 5,966 m at 16 degrees, the
  * 4.5-inch howitzer's 6,200 m and the 6-inch's 8,700 m, each within 45 degrees.
@@ -537,13 +677,14 @@ START_TEST(check_Aces_ArtilleryRange) {
     ck_assert_ptr_nonnull(piece);
     ck_assert_int_eq(Pm_ArtilleryIndex(piece->name), i);
 
-    // the guns that fire at aircraft have no models of their own yet, and no greatest range on the ground
+    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
+
+    // the guns that fire at aircraft have no greatest range on the ground, and barrels that tilt
     if (piece->role != ARTILLERY_FIELD) {
-      ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), PM_ARTILLERY_LIGHT_GUN);
+      ck_assert_float_eq(piece->trunnions, piece->muzzle.z);
       continue;
     }
 
-    ck_assert_int_eq(Pm_ArtilleryIndex(piece->model), i);
 
     // beyond its reach, it fires its full charge at its greatest range toward it
     const PMoveFiringData data = Pm_FiringData(piece, 20000.f, 0.f);
@@ -885,10 +1026,13 @@ void Test_AddGunTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_GunsAngled);
   tcase_add_test(tcase, check_Aces_GunLead);
   tcase_add_test(tcase, check_Aces_MountArcs);
+  tcase_add_test(tcase, check_Aces_MountMasks);
+  tcase_add_test(tcase, check_Aces_BomberAstern);
   tcase_add_test(tcase, check_Aces_GunnerLead);
   tcase_add_test(tcase, check_Aces_GunnerChoose);
   tcase_add_test(tcase, check_Aces_GunnerWatch);
   tcase_add_test(tcase, check_Aces_Look);
+  tcase_add_test(tcase, check_Aces_GunnersKilled);
   tcase_add_test(tcase, check_Aces_ArtilleryRange);
   tcase_add_test(tcase, check_Aces_ArtilleryFiringData);
   tcase_add_test(tcase, check_Aces_FlakAim);

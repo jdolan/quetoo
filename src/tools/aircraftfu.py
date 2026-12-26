@@ -8,7 +8,7 @@ from its model's directory: its own, or the one its `model` names; and with its 
 seats them: the pilot model, `players/pilot`'s head, upper and lower body, in its default skin, hung
 on their tags at each of the `seats` of its own `aircraft.json`, the first of which is the pilot's,
 left out of the cockpit view, seated or standing as the seat's `stance` has him, and at the ready if
-he works a gun. The eye, the guns' muzzles and the lines along which the guns converge may be
+he works a gun, which he holds at rest if his mount names a `weapon`, on the model's `tag_weapon`. The eye, the guns' muzzles and the lines along which the guns converge may be
 shown, and the eye nudged and saved back into the model's `model.cfg`. N selects each seat in turn,
 which the same keys then nudge instead of the eye, and Ctrl+S saves into the `seats` of the
 `aircraft.json` they were read from and the `CREW` table of aces-data's `scripts/aces/pilots.py`.
@@ -58,6 +58,7 @@ class Aircraft:
   seats: list = field(default_factory=list)  # where the pilot model sits in each seat, the pilot's first
   stances: list = field(default_factory=list)  # each seat's crewman's stance, "seated" or "standing", as the seats
   mounts: list = field(default_factory=list)  # the muzzles of its flexible guns, each at a mount its gunner works
+  held: list = field(default_factory=list)  # each mount's (weapon, post, bearings), its models' names, or None
   path: Path = None  # the aircraft.json it was read from
 
 
@@ -224,6 +225,8 @@ def parse_aircraft(data, name):
   a.seats = parse_seats(data)
   a.stances = [seat.get("stance", STANCES[0]) for seat in data["seats"]]
   a.mounts = [vec3(required(mount, "muzzle", f"mounts[{i}]"), f"mounts[{i}].muzzle") for i, mount in enumerate(data.get("mounts") or [])]
+  a.held = [(mount.get("weapon"), mount.get("post"), tuple(mount.get("bearing", (0.0, 180.0))))
+            for mount in data.get("mounts") or []]
   return a
 
 
@@ -805,6 +808,19 @@ def read_skin(text):
   return skin
 
 
+def model_material(material, roots):
+  """What a model's material draws and how, from its `.mat` as the engine finds it: its `diffusemap`, or its own
+  name, and whether it is drawn from both sides, as the engine draws alpha tested and blended faces."""
+  for root in roots:
+    mat = Path(root) / "models" / f"{material}.mat"
+    if mat.is_file():
+      text = mask_comments(mat.read_text())
+      found = re.search(r"^\s*diffusemap\s+(\S+)", text, re.M)
+      surfaces = " ".join(re.findall(r'^\s*surface\s+"([^"]*)"', text, re.M))
+      return found.group(1) if found else material, "alpha_test" in surfaces or "blend_" in surfaces
+  return material, False
+
+
 def material_image(material, roots):
   """The image a material draws, as the engine finds it: its `.mat`'s `diffusemap`, or the material's own name, in the
   first root that holds it with one of IMAGE_EXTENSIONS; or None."""
@@ -861,26 +877,53 @@ def tag_point(tag, p):
   return tuple(origin[k] + p[0] * a0[k] + p[1] * a1[k] + p[2] * a2[k] for k in range(3))
 
 
-# How far a gunner's seat may be from his gun's muzzle, in metres, as CG_CREW_REACH has it.
+# How far a gunner's seat may be from his gun's muzzle, in metres, as PM_GUNNER_REACH has it.
 CREW_REACH = 1.0
 
+# Where a standing gunner holds his gun's trigger, from his seat, as PM_GUNNER_GRIP has it.
+GUNNER_GRIP = (0.15, 0.0, 0.58)
 
-def crew_poses(aircraft):
-  """The sequences the viewer draws each seat's crewman in, as Cg_AddCrew starts him: (legs, torso). A crewman of a
-  seat within CREW_REACH of a mount's muzzle, and nearer it than any other of the crew's, as Cg_SeatMount finds him,
-  is its gunner, at the ready."""
-  gunners = set()
-  for gun in aircraft.mounts:
+
+def gunner_seats(aircraft):
+  """Each gunner's mount, by his seat: that of a seat within CREW_REACH of a mount's muzzle, and nearer it than any
+  other of the crew's, as Pm_SeatMount finds him."""
+  gunners = {}
+  for mount, gun in enumerate(aircraft.mounts):
     reach = [(sum((a - b) ** 2 for a, b in zip(aircraft.seats[i], gun)), i) for i in range(1, len(aircraft.seats))]
     reach = [r for r in reach if r[0] < CREW_REACH ** 2]
     if reach:
-      gunners.add(min(reach)[1])
+      gunners[min(reach)[1]] = mount
+  return gunners
+
+
+def gunner_rest(aircraft, seat, mount):
+  """The bearing at which the gunner at the seat holds his gun at rest, in degrees left of the nose, as
+  Pm_GunnerRest has it: aft if he sits behind the pilot, else ahead, as far as his arcs let him."""
+  least, most = aircraft.held[mount][2]
+  return min(max(180.0 if aircraft.seats[seat][0] < aircraft.seats[0][0] else 0.0, least), most)
+
+
+def crew_poses(aircraft):
+  """The sequences the viewer draws each seat's crewman in, as Cg_AddCrew starts him: (legs, torso). A gunner is at
+  the ready."""
+  gunners = gunner_seats(aircraft)
   stances = aircraft.stances or [STANCES[0]] * len(aircraft.seats)
   return [("LEGS_IDLE" if stance == "standing" else "LEGS_IDLECR", "TORSO_STAND2" if i in gunners else "TORSO_STAND1")
           for i, stance in enumerate(stances)]
 
 
 # The viewer. objfu brings pygame and OpenGL, so it is imported only here.
+
+def draw_mode(material, roots):
+  """How the engine draws a model's material, by its `.mat`'s surface flags: `blend` through what lies behind it, as
+  a windscreen's glass is, `test` cut to its picture's alpha, or `solid`."""
+  for root in roots:
+    mat = Path(root) / "models" / f"{material}.mat"
+    if mat.is_file():
+      surfaces = " ".join(re.findall(r'^\s*surface\s+"([^"]*)"', mask_comments(mat.read_text()), re.M))
+      return "blend" if "blend_" in surfaces else "test" if "alpha_test" in surfaces else "solid"
+  return "solid"
+
 
 class Model:
   """An OBJ, its faces by material, and its textures. A player model's faces are its meshes, which `skin` dresses, by
@@ -893,11 +936,17 @@ class Model:
     if skin is not None:
       self.faces = {m: f for m, f in self.faces.items() if m.lower() in skin}
     self.textures = {}
+    self.two_sided = set()
+    self.modes = {}
     for material in self.faces:
       if skin is not None:
         found = material_image(skin[material.lower()], roots)
       else:
-        found = objfu.resolve_quetoo_material(material, roots, path.parent)
+        diffusemap, two_sided = model_material(material, roots)
+        if two_sided:
+          self.two_sided.add(material)
+          self.modes[material] = draw_mode(material, roots)
+        found = objfu.resolve_quetoo_material(diffusemap, roots, path.parent)
       if found is None:
         self.textures[material] = None
       else:
@@ -907,7 +956,27 @@ class Model:
 
   def draw(self, faces=None):
     import objfu
-    objfu.draw_mesh(self.verts, self.texcoords, self.faces if faces is None else faces, self.textures)
+    from OpenGL.GL import (GL_ALPHA_TEST, GL_BLEND, GL_GREATER, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, glAlphaFunc,
+                           glBlendFunc, glDepthMask, glDisable, glEnable)
+    faces = self.faces if faces is None else faces
+    # solid faces first, then those cut to their picture, then the glass, which hides nothing that is drawn after it
+    for mode in ("solid", "test", "blend"):
+      drawn = {m: f for m, f in faces.items() if self.modes.get(m, "solid") == mode}
+      if not drawn:
+        continue
+      if mode == "test":
+        glEnable(GL_ALPHA_TEST)
+        glAlphaFunc(GL_GREATER, 0.5)
+      elif mode == "blend":
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glDepthMask(False)
+      objfu.draw_mesh(self.verts, self.texcoords, drawn, self.textures, self.two_sided)
+      if mode == "test":
+        glDisable(GL_ALPHA_TEST)
+      elif mode == "blend":
+        glDepthMask(True)
+        glDisable(GL_BLEND)
 
 
 class Figure:
@@ -962,7 +1031,20 @@ class Figure:
   def draw(self, legs, torso):
     import objfu
     verts, texcoords, faces = self.mesh(legs, torso)
-    objfu.draw_mesh(verts, texcoords, faces, self.textures)
+    objfu.draw_mesh(verts, texcoords, faces, self.textures, set())
+
+  def hang(self, legs, torso, points):
+    """A gun's points, in the model's units, hung on the torso's tag_weapon in that pose, in metres from the seat,
+    or None for a model without the tag."""
+    lf, uf = self.animations[legs][0], self.animations[torso][0]
+    lower, upper = self.parts["lower"], self.parts["upper"]
+    if "tag_weapon" not in upper.tags[uf]:
+      return None
+    hung = []
+    for p in points:
+      p = tag_point(lower.tags[lf]["tag_torso"], tag_point(upper.tags[uf]["tag_weapon"], p))
+      hung.append(tuple(c * self.scale for c in p))
+    return hung
 
 
 # The pilot model, once loaded, by the root that holds it and the textures it was loaded into.
@@ -1005,6 +1087,18 @@ class AircraftView:
     self.seats = list(aircraft.seats)
     # the seat that the selection nudges: None is the eye
     self.selected = None
+    # the guns its gunners hold, and their posts, by his seat: (bearing, weapon, post)
+    self.held = {}
+    for seat, mount in gunner_seats(aircraft).items():
+      names = aircraft.held[mount][:2]
+      if not any(names):
+        continue
+      models = []
+      for name in names:
+        if name and not (directory / name).is_file():
+          raise SystemExit(f"aircraft {aircraft.name}: its gun's model {directory / name} is missing")
+        models.append(Model(directory / name, roots, textures) if name else None)
+      self.held[seat] = (gunner_rest(aircraft, seat, mount), *models)
     # its parts are its model's, as the client game reads them
     spec = directory / "aircraft.json"
     try:
@@ -1030,7 +1124,8 @@ class AircraftView:
     self.center = tuple((max(c) + min(c)) / 2 for c in zip(*xs))
 
   def draw(self, cockpit, deflections=None):
-    from OpenGL.GL import glEnable, glMultMatrixf, glPopMatrix, glPushMatrix, glTranslatef, GL_TEXTURE_2D
+    from OpenGL.GL import (GL_CULL_FACE, GL_TEXTURE_2D, glDisable, glEnable, glMultMatrixf, glPopMatrix, glPushMatrix,
+                           glTranslatef)
     glEnable(GL_TEXTURE_2D)
     self.airframe.draw(visible_faces(self.airframe.faces, self.internal, cockpit))
     # each surface is its own entity in the game, at the aircraft's pose and turned about its hinge
@@ -1048,6 +1143,8 @@ class AircraftView:
           continue
         glPushMatrix()
         glTranslatef(*seat)
+        if k in self.held:
+          self.draw_held(*self.held[k], legs, torso)
         self.pilot.draw(legs, torso)
         glPopMatrix()
     if self.selected is not None:
@@ -1061,6 +1158,20 @@ class AircraftView:
       if boss:
         boss.draw()
       glPopMatrix()
+    glDisable(GL_CULL_FACE)     # the markers and the text are drawn flat, facing as they fall
+
+  def draw_held(self, bearing, weapon, post, legs, torso):
+    """Turns a gunner, at his seat, to the bearing he rests at, and draws his gun in his hands, and its post."""
+    import objfu
+    from OpenGL.GL import glRotatef
+    glRotatef(bearing, 0.0, 0.0, 1.0)
+    if weapon:
+      hung = self.pilot.hang(legs, torso, weapon.verts)
+      if hung:
+        objfu.draw_mesh(hung, weapon.texcoords, weapon.faces, weapon.textures, weapon.two_sided)
+    if post:
+      placed = [tuple(g + c * self.pilot.scale for g, c in zip(GUNNER_GRIP, v)) for v in post.verts]
+      objfu.draw_mesh(placed, post.texcoords, post.faces, post.textures, post.two_sided)
 
   def pilot_bounds(self):
     """The pilot model's bounds, about its seat, or a seated figure's guess with none."""
@@ -1280,7 +1391,7 @@ def main():
 
   import pygame
   import objfu
-  from OpenGL.GL import GL_DEPTH_TEST, GL_TEXTURE_2D, glClearColor, glEnable
+  from OpenGL.GL import GL_BACK, GL_CW, GL_DEPTH_TEST, GL_TEXTURE_2D, glClearColor, glCullFace, glEnable, glFrontFace
   from pygame.locals import DOUBLEBUF, KEYDOWN, OPENGL, QUIT, RESIZABLE, WINDOWSIZECHANGED
 
   pygame.init()
@@ -1291,6 +1402,9 @@ def main():
   fonts = (pygame.font.SysFont("menlo", 20, bold=True), pygame.font.SysFont("menlo", 16))
   glEnable(GL_DEPTH_TEST)
   glEnable(GL_TEXTURE_2D)
+  # the faces the engine draws: it culls the back of every opaque one, so an inward one is missing here too
+  glCullFace(GL_BACK)
+  glFrontFace(GL_CW)
   glClearColor(0.10, 0.11, 0.13, 1.0)
 
   textures = {}

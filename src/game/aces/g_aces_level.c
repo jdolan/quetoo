@@ -382,30 +382,16 @@ void G_FrameDidEnd_Aces(void) {
 
   G_RunFlights();
 
+  G_RunWakes();
+
   G_ForEachClient(cl, {
     G_RunGunners(cl);
 
-    // a pilot's time aloft, which the scoreboard shows: flying, and off the ground
-    if (!cl->persistent.spectator && cl->ps.pmState.type == PM_NORMAL && !(cl->ps.pmState.flags & PMF_ON_GROUND)) {
+    // a pilot's time aloft, which the scoreboard shows
+    if (G_IsAirborne(cl)) {
       cl->persistent.flightTime += QUETOO_TICK_MILLIS;
     }
   });
-
-  for (int32_t t = 0; t < MAX_TEAMS; t++) {
-    const GameSpawnPoints *points = &gameTeamList[t].spawnPoints;
-
-    for (size_t i = 0; i < points->count; i++) {
-      GameEntity *spot = points->spots[i];
-
-      if (spot->s.trail) {
-        spot->s.trail = 0;
-        spot->s.color = (Color32) { .rgba = 0 };
-        spot->serverFlags = SVF_NO_CLIENT;
-
-        gi.UnlinkEntity(spot);
-      }
-    }
-  }
 }
 
 /**
@@ -418,9 +404,9 @@ Vec3 G_WindAt(const Vec3 point) {
     return Vec3_Zero();
   }
 
-  const CollisionTrace tr = gi.Trace(point, Vec3_Fmaf(point, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  const CollisionTrace tr = gi.Trace(point, Vec3_Fmaf(point, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
 
-  return Pm_WindAt(point, tr.startSolid ? 0.f : tr.fraction * 300.f);
+  return Pm_WindOverGround(point, &tr);
 }
 
 /**
@@ -526,6 +512,14 @@ bool G_CheckCvars_Aces(void) {
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
  time_limit : The time limit in minutes; unset, 20.
  objective_limit : The objective points that end a match, when a team, or a pilot without teams, has scored them, as g_objectiveLimit; unset, none. A scenario that plays objectives sets it.
+ single_life : Set to 1 for a practice match in which the player flies once, as a Sortie does: shot down, or landed, they see how they did, and may play it again; unset, 0. It has no effect on a server.
+ mission_team : The team whose player flies the level's mission, by name, in a practice match of a single life; unset, the level is no mission.
+ mission_livery : The livery of the player's aircraft in the mission, as the respawn menu has it chosen when they arrive, e.g. rfc; unset, the one that they wear of it, or its default where they fly another.
+ mission_downs : The enemy aircraft that the mission's player must shoot down.
+ mission_objective : The name of a func_objective that must be met: by the player's team, where a func_cap, an aerodrome or a flight counts toward it, else by the player alone.
+ mission_home : Set to 1 if the mission's player must then land at a field of their team's; unset, 0.
+ mission_escort : The name of a flight of the mission's team that must get home.
+ mission_escort_home : How many of the escorted flight's aircraft must get home; unset, all of them.
  brief : The brief the respawn menu shows the pilot: what the level is for and how to win it, in a few lines. A scenario sets it to tell its objectives. Break the lines with a newline between the quotes; unset, none.
  allow_icons : Whether pilots may have markers of the places on their screens, as g_allowIcons; unset, 1.
  allow_auto_mixture : Whether pilots may hold a mixture lever at its ideal, as g_allowAutoMixture; unset, 1.
@@ -549,7 +543,7 @@ bool G_CheckCvars_Aces(void) {
  cloud_top : The altitude of the highest of the clouds' tops, in metres, as g_cloudTop; unset, 2400.
  cloud_seed : The seed of the clouds' field, from which every cloud's place and shape follows, as g_cloudSeed; unset, 0.
  overcast : The share of the sky that a sheet of cloud covers, high above the cumulus, from 0, none, to 1, all of it, which hides the sun and the moon at every height, whether or not it rains, as g_overcast; unset, 0. A level whose sky is the overcast family sets 1.
- music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/radetzky-march and so on; unset, the tracks in music/aces, but the menu track, are shuffled.
+ music : A comma-delimited list of music tracks, each music/<name>.ogg, so that aces's are aces/central/radetzky-march and so on; unset, four of each team's, from music/aces/entente and music/aces/central. A pilot hears only their own team's, a track whose name begins aces/entente/ or aces/central/, where the level has any of them.
  author : The creator of the map, and any other credits. Metadata only: the game does not read it.
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
 */
@@ -561,9 +555,6 @@ bool G_CheckCvars_Aces(void) {
  origin : The foot of its pole, on the ground.
  angle : The way the sock points in calm air, as a calm leaves it (default 0).
 */
-static void G_misc_windsock(GameEntity *ent) {
-  G_FreeEntity(ent);
-}
 
 /**
  * @see g_aces.h
@@ -592,6 +583,8 @@ void G_ConfigureLevel_Aces(void) {
 
   gamePrevious.ConfigureLevel();
 
+  G_LevelMusic();
+
   gameLevel.gravity = PM_GRAVITY;
 
   const char *source = "built-in";
@@ -602,6 +595,8 @@ void G_ConfigureLevel_Aces(void) {
 
   // the objective limit is the level's, its scenario's where it has one, else none
   gameLevel.objectiveLimit = G_LevelOption(ge.entities[0], g_objectiveLimit, "objective_limit", 0.f, &objectiveLimitRequested);
+
+  gameLevel.singleLife = gameLevel.practice && gi.EntityValue(ge.entities[0]->def, "single_life")->integer;
 
   // the brief tells the pilot what the level is for, and how to win it: the worldspawn's, its scenario's where
   // it sets one, else none. The respawn menu shows it.
@@ -642,11 +637,14 @@ void G_ConfigureLevel_Aces(void) {
 
   G_InitAerodromes();
 
-  // after every member has spawned, so each one's objective is known
-  G_InitObjectives();
-
   // the flights take off from the aerodromes, and fly their waypoints
   G_InitFlights();
+
+  // a mission names a field, a flight and an objective
+  G_InitMission();
+
+  // after every member has spawned, so each one's objective is known
+  G_InitObjectives();
 
   G_InitArtillery();
 }
@@ -666,10 +664,20 @@ void G_LevelWillSpawn_Aces(void) {
   memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
   gameNumGroundGuns = 0;
 
+  // and its wakes, which the air no longer holds
+  G_ClearWakes();
+
+  G_ClearSearchlights();
+
   memset(&gameScenario, 0, sizeof(gameScenario));
+
+  // an aircraft's times are the last level's, and its wakes where it left them: a pilot's last shot would tell this
+  // level's bots that they had fired since they spawned
+  memset(gameAircraft, 0, sizeof(gameAircraft));
 
   // the bots' state names the last level's guns, sites and teammates: they begin this one anew
   memset(gamePilots, 0, sizeof(gamePilots));
+  G_Ai_ClearLevel();
 
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));
@@ -694,6 +702,7 @@ static const struct {
   void (*Spawn)(GameEntity *ent, const GameTeam *team);
 } teamClasses[] = {
   { "misc_balloon", G_misc_balloon },
+  { "misc_searchlight", G_misc_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },
   { "func_machine_gun_nest", G_func_machine_gun_nest },
@@ -701,11 +710,12 @@ static const struct {
 
 /**
  * @brief Quetoo's movers, triggers and teleporters, which no aircraft can use: Aces's .fgd lists
- * none of them, and a map that has one has it dropped.
+ * none of them, and a map that has one has it dropped. Its func_wall Aces keeps, which a town's
+ * terraces are, so that quemap cuts none of the ground against them.
  */
 static const char *quetooClasses[] = {
   "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
-  "func_plat", "func_rotating", "func_timer", "func_train", "func_wall", "func_water",
+  "func_plat", "func_rotating", "func_timer", "func_train", "func_water",
   "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
   "target_light", "target_string",
   "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",
@@ -717,7 +727,7 @@ static const char *quetooClasses[] = {
  * no part in, and frees as it spawns them.
  */
 static const char *clientClasses[] = {
-  "misc_grass", "misc_vegetation",
+  "misc_grass", "misc_vegetation", "misc_windsock",
 };
 
 /**
@@ -788,11 +798,6 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "info_flight")) {
     G_info_flight(ent);
-    return true;
-  }
-
-  if (!Str_Compare(ent->classname, "misc_windsock")) {
-    G_misc_windsock(ent);
     return true;
   }
 

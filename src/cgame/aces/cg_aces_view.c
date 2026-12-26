@@ -236,7 +236,7 @@ static void Cg_OrbitCamera(bool follow, float radius, bool reset) {
  * @brief Traces a bomb's fall through the world, but for our own aircraft, as the game's bombs fall.
  */
 static CollisionTrace Cg_BombSightTrace(const Vec3 start, const Vec3 end, void *data) {
-  return cgi.Trace(start, end, Box3_Zero(), cgi.client->entity, CONTENTS_MASK_SOLID);
+  return cgi.Trace(start, end, Box3_Zero(), cgi.client->entity, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
 }
 
 /**

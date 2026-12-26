@@ -20,11 +20,13 @@
  */
 
 #include "cg_aces.h"
+#include "cg_aces_menu.h"
 
 #include "AcesMainViewController.h"
 #include "AircraftViewerViewController.h"
 #include "HomeViewController.h"
 #include "PlayerModelView.h"
+#include "DebriefViewController.h"
 #include "RespawnViewController.h"
 #include "MarkersView.h"
 #include "ChartView.h"
@@ -45,11 +47,14 @@ Cvar *cg_buildingDistance;
 Cvar *cg_forceLiveries;
 Cvar *cg_grassDensity;
 Cvar *cg_grassDistance;
+Cvar *cg_objectDistance;
+Cvar *cg_shadowDistance;
 Cvar *cg_markers;
 Cvar *cg_chart;
 Cvar *cg_chartAlpha;
 Cvar *cg_chartSize;
 Cvar *cg_chartZoom;
+Cvar *cg_units;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
 Cvar *cg_vegetationDensity;
@@ -72,18 +77,27 @@ static struct {
 static bool installed;
 
 /**
- * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the aircraft
- * viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was
- * opened for this wait; and whether it has been seen since it was opened, after which Escape may hide
- * it.
+ * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
+ * shows before it once a flight is over, and whether it is to; the aircraft viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
+ * it has been seen since it was opened, after which Escape may hide it; and whether the match is over, and
+ * the debrief is its.
  */
 static struct {
   MainViewController *mainMenu;
   RespawnViewController *respawn;
+  DebriefViewController *debrief;
+  bool debriefing;
   AircraftViewerViewController *viewer;
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
+  bool intermission;
 } module;
+
+/**
+ * @brief The pilot's own choice of aircraft, while a mission's is chosen for them, or empty. It is archived, so
+ * that a game that dies in mid-mission, with the mission's choice saved, still has theirs to give back.
+ */
+static Cvar *cg_ownAircraft;
 
 /**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
@@ -92,8 +106,8 @@ static struct {
  * aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
  * here, are cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels
  * of 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
- * down. How far a map's buildings, trees and grass are drawn is aces's own, in `cg_buildingDistance`
- * and its kin.
+ * down. How far a map's buildings, trees and grass are drawn, and hangars, guns and balloons, is aces's
+ * own, in `cg_buildingDistance` and its kin.
  */
 static struct {
   const char *name;
@@ -110,6 +124,12 @@ static struct {
   // the sun on the fields and the clouds runs past what the display shows, where Quetoo's lights
   // indoors rarely do: ACES rolls it off where none would clip it
   { .name = "r_tonemap", .value = "1" },
+  // and half a stop where Quetoo's dim rooms want a whole one: in full sun, a stop puts whatever is paler than
+  // a middle gray past white, and none leaves an aircraft's shaded side almost black
+  { .name = "r_exposure", .value = "0.5" },
+  // and the blue of a bright sky alone runs past it, so that much bloom, as Quetoo's lamps have, would
+  // paint the sky violet
+  { .name = "r_bloom", .value = "1" },
 };
 
 /**
@@ -159,11 +179,28 @@ RespawnViewController *Cg_Respawn(void) {
 }
 
 /**
- * @brief Opens the aircraft viewer over the menus: `aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]`.
+ * @brief Closes the aircraft viewer, if it is open, and so shows the menus that it stands over.
+ */
+static void Cg_CloseAircraftViewer(void) {
+
+  if (module.viewer && cgi.TopViewController() == (ViewController *) module.viewer) {
+    cgi.PopViewController();
+  }
+}
+
+/**
+ * @brief Opens the aircraft viewer over the menus: `viewAircraft [aircraft[/livery] [yaw [pitch [zoom]]]]`; or
+ * closes it: `viewAircraft exit`.
  * The aircraft is the pilot's own, as their `aircraft` setting names it, if none is named. A yaw
  * stands it at that yaw, as a drag does, and a pitch and a zoom place the camera.
  */
-static void Cg_AircraftViewer_f(void) {
+static void Cg_ViewAircraft_f(void) {
+
+  if (!Str_CaseCompare(cgi.Argv(1), "exit")) {
+    Cg_CloseAircraftViewer();
+    cgi.SetKeyDest(KEY_UI);
+    return;
+  }
 
   if (!module.viewer) {
     module.viewer = (AircraftViewerViewController *) $((ViewController *) alloc(AircraftViewerViewController), init);
@@ -196,33 +233,83 @@ static void Cg_AircraftViewer_f(void) {
 }
 
 /**
- * @brief Updates the aircraft viewer while it shows, and closes it as the game takes the keys back: it
+ * @brief Closes the aircraft viewer as the game takes the keys back: it
  * shows over the menus, which Escape hides, and would else be left among them. The console, which a
  * pilot tuning the picture types in, leaves it open.
  */
 static void Cg_UpdateAircraftViewer(void) {
 
-  if (!module.viewer || cgi.TopViewController() != (ViewController *) module.viewer) {
-    return;
-  }
-
   if (cgi.GetKeyDest() == KEY_GAME) {
-    cgi.PopViewController();
-  } else {
-    $(module.viewer, update);
+    Cg_CloseAircraftViewer();
   }
 }
 
 /**
- * @return True if the main menu shows the respawn menu, between its menus.
+ * @return True if the main menu shows the menu, between its menus.
+ */
+static bool Cg_MenuIsOpen(const ViewController *menu) {
+  return module.mainMenu && menu && $(module.mainMenu->navigationViewController, topViewController) == menu;
+}
+
+/**
+ * @return True if the main menu shows the respawn menu, or the debrief before it.
  */
 static bool Cg_RespawnIsOpen(void) {
+  return Cg_MenuIsOpen((ViewController *) module.respawn) || Cg_MenuIsOpen((ViewController *) module.debrief);
+}
 
-  if (!module.mainMenu || !module.respawn) {
-    return false;
+/**
+ * @return The debrief, made as it is first asked for.
+ */
+static DebriefViewController *Cg_Debrief(void) {
+
+  if (!module.debrief) {
+    module.debrief = (DebriefViewController *) $((ViewController *) alloc(DebriefViewController), init);
   }
 
-  return $(module.mainMenu->navigationViewController, topViewController) == (ViewController *) module.respawn;
+  return module.debrief;
+}
+
+/**
+ * @brief Reads what the flight that the pilot has finished did, and readies its debrief.
+ */
+static void Cg_ParseDebrief(void) {
+
+  CGameDebrief debrief = {
+    .end = cgi.ReadByte()
+  };
+
+  Str_Copy(debrief.name, cgi.ReadString(), sizeof(debrief.name));
+
+  debrief.time = cgi.ReadLong();
+  debrief.points = cgi.ReadShort();
+  debrief.objectives = cgi.ReadShort();
+  debrief.kills = cgi.ReadShort();
+  debrief.assists = cgi.ReadShort();
+  debrief.last = cgi.ReadByte();
+
+  const int32_t aircraft = cgi.client->frame.ps.stats[STAT_AIRCRAFT];
+  Str_Copy(debrief.aircraft, Pm_Aircraft(aircraft)->title, sizeof(debrief.aircraft));
+
+  $(Cg_Debrief(), setFlight, &debrief);
+  module.debriefing = true;
+}
+
+/**
+ * @return True if the flight that the pilot is debriefed on was their last, a single life's.
+ */
+static bool Cg_FlewLast(void) {
+  return module.debriefing && module.debrief->lastFlight;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_EndDebrief(void) {
+
+  module.debriefing = false;
+
+  $(module.mainMenu, showViewController, (ViewController *) Cg_Respawn());
 }
 
 /**
@@ -236,6 +323,56 @@ static void Cg_CloseRespawn(void) {
 }
 
 /**
+ * @brief Takes the keys from the game for the menu that shows between the main menu's, the first time it
+ * may: at once, or as the console that had them closes. Once it has been seen, Escape hides it.
+ */
+static void Cg_ShowWaitingMenu(void) {
+
+  if (cgi.TopViewController() != (ViewController *) module.mainMenu) {
+    return;
+  }
+
+  if (cgi.GetKeyDest() == KEY_UI) {
+    module.respawnShown = true;
+  } else if (!module.respawnShown && cgi.GetKeyDest() == KEY_GAME) {
+    cgi.SetKeyDest(KEY_UI);
+    module.respawnShown = true;
+  }
+}
+
+/**
+ * @brief Debriefs the match once it is over: who won, what the pilot did in it, and what may be played next.
+ * Escape hides it, for the scene, over which the HUD shows the scores and the vote.
+ */
+static void Cg_UpdateIntermission(void) {
+
+  if (!module.mainMenu) {
+    return;
+  }
+
+  DebriefViewController *debrief = Cg_Debrief();
+
+  if (!module.intermission) {
+    $(debrief, setMatch);
+    $(module.mainMenu, showViewController, (ViewController *) debrief);
+
+    module.intermission = true;
+    module.respawnOpened = module.respawnShown = module.debriefing = false;
+  } else if (!Cg_MenuIsOpen((ViewController *) debrief) && cgi.GetKeyDest() == KEY_GAME) {
+    $(module.mainMenu, showViewController, (ViewController *) debrief);
+  }
+
+  if (Cg_MenuIsOpen((ViewController *) debrief)) {
+    Cg_ShowWaitingMenu();
+  }
+
+  // a practice match, which the menu pauses, would never send its result
+  Cg_Practice_Resume();
+
+  $(debrief, update);
+}
+
+/**
  * @brief Opens the respawn menu as the pilot joins, as a spectator who has not chosen their team,
  * or a moment after they die; counts down in it while it is up; and closes it once they fly. It
  * shows in the main menu, between its menus, so that the pilot may change their settings, or
@@ -243,9 +380,21 @@ static void Cg_CloseRespawn(void) {
  * as the console that had them closes. Once seen, Escape hides it, as any menu, and brings it back.
  * They may leave it for another of the main menu's, and it comes back as they return to the game,
  * so that a spectator, who has no other way in, is never stranded. A dead pilot may press fire to
- * respawn as ever. A pilot in flight may open it from Teams, to choose their next flight.
+ * respawn as ever. A pilot in flight may open it from Teams, to choose their next flight. One who has
+ * finished a flight sees its debrief first, at once; as does one who has died in a practice match, once they
+ * have watched their wreck. After the last flight of a single life, there is only the debrief.
  */
 static void Cg_UpdateRespawn(void) {
+
+  if (cgameState.nextMap.active && !cgi.client->demoServer) {
+    Cg_UpdateIntermission();
+    return;
+  }
+
+  if (module.intermission) {
+    module.intermission = false;
+    Cg_CloseRespawn();
+  }
 
   const PlayerState *ps = &cgi.client->frame.ps;
 
@@ -256,7 +405,7 @@ static void Cg_UpdateRespawn(void) {
     module.died = module.rested = 0;
     module.respawnShown = false;
     if (module.respawnOpened) {
-      module.respawnOpened = false;
+      module.respawnOpened = module.debriefing = false;
       if (Cg_RespawnIsOpen()) {
         Cg_CloseRespawn();
         if (cgi.GetKeyDest() == KEY_UI) {
@@ -265,7 +414,7 @@ static void Cg_UpdateRespawn(void) {
       }
     }
 
-    if (Cg_RespawnIsOpen()) {
+    if (Cg_MenuIsOpen((ViewController *) module.respawn)) {
       $(module.respawn, update);
     }
     return;
@@ -279,8 +428,11 @@ static void Cg_UpdateRespawn(void) {
     module.died = cgi.client->unclampedTime ?: 1;
   }
 
+  // one who has finished a flight waits as a dead pilot does, but keeps their health
+  const bool killed = dead && ps->stats[STAT_HEALTH] <= 0;
+
   // a dead pilot watches their wreck fall, strike the ground and burn a moment before it first opens
-  if (!module.respawnOpened && dead) {
+  if (!module.respawnOpened && dead && (killed || !module.debriefing)) {
     const uint32_t now = cgi.client->unclampedTime;
 
     if (Vec3_Length(ps->pmState.velocity) < CG_RESPAWN_REST_SPEED) {
@@ -299,28 +451,39 @@ static void Cg_UpdateRespawn(void) {
 
   RespawnViewController *respawn = Cg_Respawn();
 
+  // from the debrief, they may go to Teams, which is the respawn menu, as well as by its Continue, but not
+  // after their last flight
+  if (Cg_MenuIsOpen((ViewController *) respawn)) {
+    if (Cg_FlewLast()) {
+      $(module.mainMenu, showViewController, (ViewController *) module.debrief);
+    } else {
+      module.debriefing = false;
+    }
+  }
+
+  ViewController *menu = module.debriefing ? (ViewController *) module.debrief : (ViewController *) respawn;
+
   // as the wait begins, whether or not the main menu shows it already, as it does as it appears to a
   // spectator of no team; and as they return to the game from another menu they left it for
   if (!module.respawnOpened) {
     respawn->requested = false;
 
-    $(module.mainMenu, showViewController, (ViewController *) respawn);
+    $(module.mainMenu, showViewController, menu);
 
     module.respawnOpened = true;
     module.respawnShown = false;
   } else if (!Cg_RespawnIsOpen() && cgi.GetKeyDest() == KEY_GAME) {
-    $(module.mainMenu, showViewController, (ViewController *) respawn);
+    $(module.mainMenu, showViewController, menu);
 
     module.respawnShown = false;
   }
 
-  if (Cg_RespawnIsOpen() && cgi.TopViewController() == (ViewController *) module.mainMenu) {
-    if (cgi.GetKeyDest() == KEY_UI) {
-      module.respawnShown = true;
-    } else if (!module.respawnShown && cgi.GetKeyDest() == KEY_GAME) {
-      cgi.SetKeyDest(KEY_UI);
-      module.respawnShown = true;
-    }
+  if (Cg_RespawnIsOpen()) {
+    Cg_ShowWaitingMenu();
+  }
+
+  if (module.debriefing) {
+    $(module.debrief, update);
   }
 
   $(respawn, update);
@@ -351,45 +514,97 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 }
 
 /**
+ * @brief Asks the game to end the flight, and returns to it, where the pilot sees their wreck if they had not landed;
+ * a practice match that the menu paused resumes first, or the paused server would drop the command. A Dialog's Ok
+ * runs it too, by when the flight may be over.
+ */
+static void Cg_FinishFlight(ident data) {
+
+  if (!Cg_InFlight()) {
+    return;
+  }
+
+  Cg_Practice_Resume();
+
+  cgi.Cbuf("finishFlight\n");
+
+  cgi.SetKeyDest(KEY_GAME);
+}
+
+/**
  * @see cg_aces.h
- * @remarks Flying, it asks the game to end the flight, and returns to it, where the game's answer
- * shows if it refuses; a practice match the menu paused resumes first, or the paused server would
- * drop the command.
+ * @remarks A pilot who has not landed, or still rolls too fast to climb out, is asked first whether they are sure.
  */
 void Cg_FlyOrFinishFlight(void) {
 
-  if (Cg_InFlight()) {
-    Cg_Practice_Resume();
+  if (module.intermission || Cg_FlewLast()) {
+    return;
+  }
 
-    cgi.Cbuf("finishFlight\n");
-
-    cgi.SetKeyDest(KEY_GAME);
+  if (module.debriefing && Cg_MenuIsOpen((ViewController *) module.debrief)) {
+    Cg_EndDebrief();
+  } else if (Cg_InFlight()) {
+    if (Pm_MayClimbOut(&cgi.client->frame.ps.pmState)) {
+      Cg_FinishFlight(NULL);
+    } else {
+      $(module.mainMenu, presentDialog, &(const Dialog) {
+        .message = "Are you sure? You will forfeit all points for this flight.",
+        .ok = "Yes",
+        .cancel = "No",
+        .okFunction = Cg_FinishFlight
+      });
+    }
   } else {
     $(Cg_Respawn(), fly);
   }
 }
 
 /**
- * @brief Titles the secondary menu's button for what it does: Finish Flight while the pilot flies, and
- * Fly while they do not, which waits on their choosing where.
+ * @brief Titles the secondary menu's button for what it does: Finish Flight while the pilot flies; Continue
+ * at the debrief of a flight; and else Fly, which waits on their choosing where. Once the match is over, it
+ * does nothing, and counts down to the next, which a practice match has none of. Nor has a practice match,
+ * which is the player's own, a server to disconnect from.
  */
-static void Cg_UpdateFlyButton(void) {
+static void Cg_UpdateSecondaryMenu(void) {
 
-  Button *fly = module.mainMenu ? ((AcesMainViewController *) module.mainMenu)->fly : NULL;
+  const AcesMainViewController *mainMenu = (AcesMainViewController *) module.mainMenu;
+
+  Button *fly = mainMenu ? mainMenu->fly : NULL;
   if (!fly) {
     return;
   }
 
-  const bool flying = Cg_InFlight();
+  $((View *) mainMenu->disconnect, setVisibility,
+    cgi.GetCvarInteger("sv_practice") ? ViewVisibilityHidden : ViewVisibilityVisible);
 
-  const char *title = flying ? "Finish Flight" : "Fly";
+  char title[MAX_QPATH];
+  bool enabled = true;
+
+  if (module.intermission) {
+    char *time = MVC_StripColorEscapes(cgi.ConfigString(CS_TIME));
+    Str_Copy(title, cgameState.nextMap.practice ? "Battle over" : va("Next battle in %s", time + strspn(time, " ")), sizeof(title));
+    free(time);
+
+    enabled = false;
+  } else if (Cg_FlewLast()) {
+    Str_Copy(title, "Sortie over", sizeof(title));
+
+    enabled = false;
+  } else if (module.debriefing && Cg_MenuIsOpen((ViewController *) module.debrief)) {
+    Str_Copy(title, "Continue", sizeof(title));
+  } else if (Cg_InFlight()) {
+    Str_Copy(title, "Finish Flight", sizeof(title));
+  } else {
+    Str_Copy(title, "Fly", sizeof(title));
+    enabled = Cg_ChosenSpawnPlace() || !cgameState.numTeams;
+  }
+
   if (Str_Compare(fly->title->text ?: "", title)) {
     $(fly->title, setText, title);
   }
 
   Control *control = (Control *) fly;
 
-  const bool enabled = flying || Cg_ChosenSpawnPlace() || !cgameState.numTeams;
   const unsigned int state = enabled ? control->state & ~ControlStateDisabled : control->state | ControlStateDisabled;
   if (state != control->state) {
     control->state = state;
@@ -401,8 +616,8 @@ static void Cg_UpdateFlyButton(void) {
 
 /**
  * @brief Opens, updates and closes the respawn menu, on the main thread, as a menu must be, colors the
- * view's light and sky for the time of day, and showers a rotary pilot's goggles with castor oil, in
- * front of the view, which is prepared by now.
+ * view's light and sky for the time of day, and lands the rain on the pilot's goggles, in front of the view,
+ * which is prepared by now.
  */
 static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
@@ -416,15 +631,27 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateAircraftViewer();
 
-  Cg_UpdateFlyButton();
+  Cg_UpdateSecondaryMenu();
 
-  Cg_AddOilShower();
+  Cg_UpdateMusic();
+
+  Cg_AddRaindrops();
 }
 
 /**
- * @brief Parses the effects of aircraft and their weapons.
+ * @brief Parses the effects of aircraft and their weapons, and the debrief of a flight.
  */
 static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
+
+  if (cmd == SV_CMD_WAKES) {
+    Cg_ParseWakes();
+    return true;
+  }
+
+  if (cmd == SV_CMD_DEBRIEF) {
+    Cg_ParseDebrief();
+    return true;
+  }
 
   if (cmd != SV_CMD_AIRCRAFT_EFFECT) {
     return previous.ParseServerCommand(cmd);
@@ -456,7 +683,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
           Cg_Warn("Bad mount %d for %s\n", mount, a->name);
           return true;
         }
-        Cg_Gunfire(ent, a->mounts[mount].gun, bullet, velocity);
+        Cg_Gunfire(ent, Cg_CrewMuzzle(ent, index, mount), bullet, velocity);
         Cg_CrewFired(ent, mount, velocity);
         break;
       }
@@ -491,7 +718,8 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       break;
     case AE_BURST: {
       const Vec3 origin = cgi.ReadPosition();
-      Cg_Burst(origin, Pm_BombScale(Pm_Bomb(cgi.ReadByte())));
+      const float scale = Pm_BombScale(Pm_Bomb(cgi.ReadByte()));
+      Cg_Burst(origin, scale, cgi.ReadByte() != 0);
       break;
     }
     case AE_BALLOON_CRASH:
@@ -545,6 +773,10 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
 static void Cg_MoveCommandWillRun_Aces(PMove *pm, const ClientCmd *cmd) {
 
   Pm_SetWindTime(cgi.client->time);
+  Cg_UpdateWakes();
+
+  // our own aircraft never feels its own wake
+  Pm_SetWakeOwner(cgi.client->frame.valid ? cgi.client->frame.ps.client : -1);
 
   previous.MoveCommandWillRun(pm, cmd);
 }
@@ -556,7 +788,57 @@ static void Cg_MoveCommandDidRun_Aces(const PMove *pm, const ClientCmd *cmd) {
 
   previous.MoveCommandDidRun(pm, cmd);
 
+  Pm_SetWakeOwner(-1);
+
   Cg_PredictCrash(pm);
+}
+
+/**
+ * @brief Gives the pilot back the aircraft, and the livery of it, that they had chosen before a mission chose
+ * another for them.
+ */
+static void Cg_RestoreAircraft(void) {
+
+  if (*cg_ownAircraft->string) {
+    cgi.SetCvarString("aircraft", cg_ownAircraft->string);
+    cgi.SetCvarString(cg_ownAircraft->name, "");
+  }
+}
+
+/**
+ * @brief Chooses for a mission's player, in the respawn menu, what its mission has them fly: their team, their
+ * field and their aircraft, in the livery that the mission names, else the one that they wear of it.
+ */
+static void Cg_ParseMission(void) {
+
+  const char *mission = cgi.ConfigString(CS_MISSION);
+
+  char team[MAX_QPATH] = "", field[MAX_QPATH] = "", aircraft[MAX_QPATH] = "";
+  InfoString_Get(mission, "team", team, sizeof(team));
+  InfoString_Get(mission, "field", field, sizeof(field));
+  InfoString_Get(mission, "aircraft", aircraft, sizeof(aircraft));
+
+  char livery[MAX_QPATH] = "";
+  InfoString_Get(mission, "livery", livery, sizeof(livery));
+
+  if (!*team) {
+    return;
+  }
+
+  cgi.SetCvarString("team", team);
+  cgi.SetCvarString("spawn", field);
+
+  const char *own = cgi.GetCvar("aircraft")->string;
+
+  char worn[MAX_QPATH];
+  Str_Copy(worn, own, sizeof(worn));
+  worn[strcspn(worn, "/")] = '\0';
+
+  // once for a level, so that what they choose instead of it stands
+  if (*aircraft && !*cg_ownAircraft->string && (*livery || Str_CaseCompare(worn, aircraft))) {
+    cgi.SetCvarString(cg_ownAircraft->name, own);
+    cgi.SetCvarString("aircraft", va("%s/%s", aircraft, *livery ? livery : "default"));
+  }
 }
 
 /**
@@ -651,11 +933,11 @@ static void Cg_LoadSounds_Aces(void) {
 
 /**
  * @brief Aces draws none of Quetoo's weapon or effect sprites or beams, but its clouds' puffs, and the
- * droplets of castor oil on a rotary pilot's goggles.
+ * raindrops on the pilot's goggles.
  */
 static void Cg_LoadSprites_Aces(RenderAtlas *atlas) {
   Cg_LoadCloudSprites(atlas);
-  Cg_LoadOilSprites(atlas);
+  Cg_LoadRaindrops(atlas);
 }
 
 /**
@@ -680,6 +962,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   previous.MediaDidLoad();
 
   Cg_ParseWind();
+  Cg_ParseMission();
 
   Cg_LoadRoster();
 
@@ -698,8 +981,10 @@ static void Cg_MediaDidLoad_Aces(void) {
   }
 
   Cg_ClearBullets();
+  Cg_ClearWakes();
   Cg_ClearDebris();
   Cg_LoadDebris();
+  Cg_LoadSearchlights();
   Cg_ClearEntities();
   Cg_ClearControls();
 
@@ -765,6 +1050,36 @@ static float Cg_ModelDistance_Aces(const RenderModel *model) {
 }
 
 /**
+ * @brief A mission is won by its player's team if the player accomplished it, and else by the other. A match
+ * is won on objective points, where the level plays for them, or else on points, as the game announces it and
+ * its debrief tells it.
+ */
+static int32_t Cg_WinningTeam_Aces(const GameScore *teams, size_t count) {
+
+  char id[MAX_QPATH] = "", won[MAX_QPATH] = "";
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "id", id, sizeof(id));
+  InfoString_Get(cgi.ConfigString(CS_MISSION), "won", won, sizeof(won));
+
+  if (*id && *won) {
+    for (size_t i = 0; i < count; i++) {
+      if (((teams[i].flags & ~SCORE_AGGREGATE) == atoi(id)) == (*won == '1')) {
+        return (int32_t) i;
+      }
+    }
+  }
+
+  int32_t points[MAX_TEAMS], objectives[MAX_TEAMS];
+
+  for (size_t i = 0; i < count; i++) {
+    points[i] = teams[i].score;
+    objectives[i] = teams[i].objectives;
+  }
+
+  bool onObjectives;
+  return Cg_LeadingTeam(points, objectives, count, &onObjectives);
+}
+
+/**
  * @brief The main menu is aces's own, AcesMainViewController. The module keeps it, without a reference
  * of its own, to show the respawn menu between its menus.
  */
@@ -803,9 +1118,10 @@ static void Cg_StateDidClear_Aces(void) {
   previous.StateDidClear();
 
   Cg_CloseRespawn();
+  Cg_RestoreAircraft();
 
   module.died = 0;
-  module.respawnOpened = module.respawnShown = false;
+  module.respawnOpened = module.respawnShown = module.debriefing = module.intermission = false;
 }
 
 /**
@@ -862,14 +1178,18 @@ void Cg_Module_Init(void) {
   // a user info value must not be empty: its info string would end in a backslash, which escapes the
   // quote that closes it on the connect command, and the server would read no user info at all
   cg_aircraft = cgi.AddCvar("aircraft", CG_DEFAULT_AIRCRAFT, CVAR_USER_INFO | CVAR_ARCHIVE, "The aircraft to fly, and its livery, as <aircraft>/<livery>, which you choose on the spawn menu. A new livery is worn at once; a new aircraft waits for your next flight, or with cheats enabled, is swapped in at once. Your skin is your pilot.");
+  cg_ownAircraft = cgi.AddCvar("cg_ownAircraft", "", CVAR_ARCHIVE, "The aircraft that you had chosen before a mission chose its own for you, while you fly it; else empty.");
+  Cg_RestoreAircraft();
+
   cgi.AddCvar("spawn", "none", CVAR_USER_INFO | CVAR_ARCHIVE, "The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air. none until you choose.");
   cgi.AddCvar("fuel", "100", CVAR_USER_INFO | CVAR_ARCHIVE, "The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds.");
   cgi.AddCvar("salvo", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bombs that a press of the release drops at once, as a stick: 1, 2, 4 or 8. bombSalvo steps through them.");
   cgi.AddCvar("bombLoad", "1", CVAR_USER_INFO | CVAR_ARCHIVE, "The bomb load to spawn with, which you choose on the spawn menu: 0 for none, or the number of one of the aircraft's loads, counting from 1, each whole and then halved. The server gives you the first for one the aircraft has not.");
 
+  cgi.AddCmd("wakes", Cg_Wakes_f, CMD_CGAME, "Reports the propeller wakes that are held, and the nearest to the view.");
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
-  cgi.AddCmd("aircraftViewer", Cg_AircraftViewer_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft as the world lights it, to turn and look about: aircraftViewer [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named.");
+  cgi.AddCmd("viewAircraft", Cg_ViewAircraft_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft in a light of its own, to turn and look about: viewAircraft [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named. viewAircraft exit closes it.");
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
@@ -879,6 +1199,8 @@ void Cg_Module_Init(void) {
   cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
   cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
+  cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft are drawn at any distance.");
+  cg_shadowDistance = cgi.AddCvar("cg_shadowDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which aircraft, wrecks, hangars, guns and balloons cast shadows, or 0 for any distance. Your own aircraft, and the one you follow, always casts its own; the land and its buildings keep theirs.");
   cg_vegetationDistance = cgi.AddCvar("cg_vegetationDistance", "1024", CVAR_ARCHIVE, "The distance, in metres, to which the trees and plants a map scatters (misc_vegetation) are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   cg_grassDistance = cgi.AddCvar("cg_grassDistance", "128", CVAR_ARCHIVE, "The distance, in metres, to which the grass a map grows around the camera (misc_grass) is drawn, dissolving over the last eighth of it, or 0 for none.");
 
@@ -892,6 +1214,9 @@ void Cg_Module_Init(void) {
                              "The height of the chart in flight, as a share of the screen's. Its width is in the chart's own proportion.");
   cg_chartZoom = cgi.AddCvar("cg_chartZoom", "1", CVAR_ARCHIVE,
                              "The range at which the chart in flight follows the aircraft: 0, 2.5 km, to 3, the whole chart.");
+
+  cg_units = cgi.AddCvar("cg_units", "0", CVAR_ARCHIVE,
+                         "The units of the HUD's measures: 0 for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest, 1 for metric, 2 for imperial.");
 
   cgi.AddCmd("chart", Cg_Chart_f, CMD_CGAME, "Show or hide the chart in flight.");
   cgi.AddCmd("chartZoomIn", Cg_ChartZoomIn_f, CMD_CGAME, "Zoom the chart in flight in, toward 2.5 km.");
@@ -978,6 +1303,8 @@ void Cg_Module_Init(void) {
 
     Cg_MaterialVariant = Cg_MaterialVariant_Aces;
 
+    Cg_WinningTeam = Cg_WinningTeam_Aces;
+
     previous.EntityClasses = Cg_EntityClasses;
     Cg_EntityClasses = Cg_EntityClasses_Aces;
 
@@ -987,7 +1314,7 @@ void Cg_Module_Init(void) {
 }
 
 /**
- * @brief Releases the respawn menu, and restores the engine's defaults that aces replaced.
+ * @brief Releases aces's menus, and restores the engine's defaults that aces replaced.
  */
 void Cg_Module_Shutdown(void) {
 
@@ -995,13 +1322,22 @@ void Cg_Module_Shutdown(void) {
 
   Cg_RestoreNameColors();
 
+  // before the engine writes its config, which a quit does after this
+  Cg_RestoreAircraft();
+
   // the main menu is already released, with its Fly button, and let go of the respawn menu as it was
   module.mainMenu = NULL;
 
   module.respawn = release(module.respawn);
+  module.debrief = release(module.debrief);
+  module.debriefing = module.intermission = false;
   module.viewer = release(module.viewer);
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
+
+  // the renderer may free the aircraft's media before a level loads them anew, as `r_restart` does at the menus, and
+  // the viewer would draw what was freed
+  Cg_ClearAircraft();
 
   for (size_t i = 0; i < lengthof(defaults); i++) {
     if (*defaults[i].engine) {

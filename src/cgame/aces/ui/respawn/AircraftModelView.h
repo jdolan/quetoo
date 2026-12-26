@@ -37,8 +37,8 @@ typedef struct AircraftModelViewInterface AircraftModelViewInterface;
  * @brief The most that the camera pitches, in degrees, above the aircraft and below it, and the nearest and
  * farthest that it comes, as shares of the distance at which the aircraft fills the view.
  */
-#define AIRCRAFT_MODEL_VIEW_MAX_PITCH 85.f
-#define AIRCRAFT_MODEL_VIEW_MIN_ZOOM .25f
+#define AIRCRAFT_MODEL_VIEW_MAX_PITCH 89.f
+#define AIRCRAFT_MODEL_VIEW_MIN_ZOOM .005f
 #define AIRCRAFT_MODEL_VIEW_MAX_ZOOM 4.f
 
 /**
@@ -56,6 +56,12 @@ typedef struct {
    * @param view The AircraftModelView.
    */
   void (*didClick)(AircraftModelView *view);
+
+  /**
+   * @brief Called once the view's scene is made and before it is drawn, when its entities may still be changed.
+   * @param view The AircraftModelView.
+   */
+  void (*willRender)(AircraftModelView *view);
 } AircraftModelViewDelegate;
 
 /**
@@ -108,11 +114,16 @@ struct AircraftModelView {
   AircraftModelViewDelegate delegate;
 
   /**
-   * @brief Whether the aircraft is lit as one in the open air of the world is, where a world is
-   * loaded: by its sun, its sky and its ambient light, and exposed and tone mapped as the world is.
-   * Else, and without a world, it is lit as in a studio, by lights of the preview's own.
+   * @brief Whether the aircraft is lit as one in the open air is, by a sun and a sky of the view's own, whatever
+   * level is loaded or none, and exposed and tone mapped as a level is. Else it is lit as in a studio.
    */
-  bool worldLighting;
+  bool daylight;
+
+  /**
+   * @brief The daylight: the time of day, in hours; how far the sun is turned about the aircraft from where that
+   * has it, in degrees; and the strengths of the sun's light and of the sky's, each as a multiple.
+   */
+  float hour, sunYaw, sunlight, skylight;
 
   /**
    * @brief Whether the aircraft turns of itself. Dragging it stops it, at the yaw it had reached.
@@ -132,15 +143,34 @@ struct AircraftModelView {
   float zoom;
 
   /**
+   * @brief What the camera looks at and turns about, as an offset from the middle of the aircraft, in metres along
+   * its own axes: forward, left and up. Dragging the view with the right button, or with Command held, moves it.
+   */
+  Vec3 focus;
+
+  /**
+   * @brief Whether the pilot is out of the aircraft, and its cockpit is shown as they see it, with the parts that
+   * are drawn for them alone.
+   */
+  bool cockpit;
+
+  /**
+   * @brief Whether the propellers, and the rotary engines that turn with them, stand still.
+   */
+  bool still;
+
+  /**
    * @brief The framebuffer that the scene is exposed and tone mapped into, under the world's lighting.
    */
   Framebuffer *postFramebuffer;
 
   /**
-   * @brief Whether the mouse, pressed on the view, drags it, and how far it has dragged it, in pixels.
+   * @brief The mouse button that is pressed on the view, or 0; whether its drag moves what the camera looks at,
+   * rather than turns the aircraft; and how far it has dragged it, in pixels.
    * @private
    */
-  bool dragging;
+  uint8_t button;
+  bool panning;
   float dragged;
 };
 
@@ -160,6 +190,13 @@ struct AircraftModelViewInterface {
    * @memberof AircraftModelView
    */
   AircraftModelView *(*initWithFrame)(AircraftModelView *self, const SDL_Rect *frame);
+
+  /**
+   * @fn void AircraftModelView::reset(AircraftModelView *self)
+   * @brief Looks at the whole of the aircraft again, from where the view first did.
+   * @memberof AircraftModelView
+   */
+  void (*reset)(AircraftModelView *self);
 
   /**
    * @fn void AircraftModelView::setAircraft(AircraftModelView *self, const char *aircraft)

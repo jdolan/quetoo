@@ -105,10 +105,11 @@ static struct {
   Texture *voxelOcclusionFallback;
 
   /**
-   * @brief The voxel of the open air, wholly exposed to the sky and occluded by nothing, for a player
-   * model view lit as a model under the world's sky.
+   * @brief The voxel of the open air, wholly exposed to the sky and occluded by nothing, and a clear sky,
+   * the same in every direction, for a player model view lit as a model in the open air.
    */
   Texture *voxelOpenFallback;
+  Texture *skyOpenFallback;
   Texture *skyFallback;
 
   /**
@@ -144,12 +145,14 @@ typedef struct {
 
   /**
    * @brief The distance beyond which an instance is not drawn, and the width of the band in which
-   * it dissolves, then the model's radius, and padding.
+   * it dissolves, then the model's radius, and how fast it shivers in the wind.
    */
   Vec4 fade;
+
+  RenderInstanceSway sway;
 } RenderMeshInstancedLocals;
 
-static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 176,
+static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 464,
               "RenderMeshInstancedLocals must match localsBlock in mesh_vs.glsl");
 
 /**
@@ -178,13 +181,22 @@ typedef struct {
 } RenderMeshFragmentLocals;
 
 /**
- * @brief Returns the cached mesh stage pipeline for the specified blend function.
+ * @return True if a model's faces of the material are drawn from behind as well: those that blend, or are cut
+ * out by their alpha.
  */
-static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend dest) {
+static bool R_MaterialIsTwoSided(const RenderMaterial *material) {
+  return (material->def->surface & (SURF_MASK_BLEND | SURF_ALPHA_TEST)) != 0;
+}
+
+/**
+ * @return The cached mesh stage pipeline for the blend function. A stage is drawn from both sides of a face
+ * where its material is, so that a pane of glass reflects to those behind it as to those before it.
+ */
+static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend dest, bool twoSided) {
 
   RenderStagePipeline *p = module.stagePipelines;
   for (int32_t i = 0; i < module.numStagePipelines; i++, p++) {
-    if (p->src == src && p->dest == dest) {
+    if (p->src == src && p->dest == dest && p->twoSided == twoSided) {
       return p->pipeline;
     }
   }
@@ -216,7 +228,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
   info.vertex_shader = vertexShader->shader;
   info.fragment_shader = fragmentShader->shader;
 
-  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
+  info.rasterizer_state.cull_mode = twoSided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
   info.rasterizer_state.fill_mode = R_FillMode();
   info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
 
@@ -238,8 +250,9 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
       { .location = 6, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, normal) },
       { .location = 7, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, tangent) },
       { .location = 8, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, bitangent) },
+      { .location = 12, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, .offset = offsetof(RenderMeshVertex, occlusion) },
     },
-    .num_vertex_attributes = 9,
+    .num_vertex_attributes = 10,
   };
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
@@ -269,7 +282,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
   release(fragmentShader);
 
   module.stagePipelines[module.numStagePipelines++] = (RenderStagePipeline) {
-    .src = src, .dest = dest, .depthWrite = false, .pipeline = pipeline,
+    .src = src, .dest = dest, .depthWrite = false, .twoSided = twoSided, .pipeline = pipeline,
   };
 
   return pipeline;
@@ -298,7 +311,8 @@ static void R_DrawMeshEntityMaterialStage(const RenderView *view,
     uniforms.material.drift = R_StageDriftHash(e->id, stage) * 2.f / stage->def->pulse.hz;
   }
 
-  GraphicsPipeline *pipeline = R_MeshStagePipeline(stage->def->blend.src, stage->def->blend.dest);
+  GraphicsPipeline *pipeline = R_MeshStagePipeline(stage->def->blend.src, stage->def->blend.dest,
+                                                   R_MaterialIsTwoSided(material));
   if (!pipeline) {
     return;
   }
@@ -411,7 +425,8 @@ static void R_BindMeshEntityFace(const RenderView *view, const RenderEntity *e, 
   if (e->instances) {
     const RenderMeshInstancedLocals instancedLocals = {
       .locals = locals,
-      .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), 0.f),
+      .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), e->sway.y),
+      .sway = R_InstanceSway(view, e),
     };
     $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &instancedLocals, sizeof(instancedLocals));
   } else {
@@ -668,7 +683,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
     }
 
     // a face that the opaque pipeline would cull from behind is culled from behind as it blends
-    if (material->def->surface & (SURF_MASK_BLEND | SURF_ALPHA_TEST)) {
+    if (R_MaterialIsTwoSided(material)) {
       $(pass, bindPipeline, module.blendPipeline);
     } else {
       $(pass, bindPipeline, module.entityBlendPipeline);
@@ -750,10 +765,8 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   Texture *occlusion = bsp ? bsp->voxels.occlusion->texture : module.voxelOcclusionFallback;
   Texture *sky = bsp ? bsp->sky->texture : module.skyFallback;
 
-  // but its sky, which is the same in every direction from anywhere, it may share, to be lit as a
-  // model in the open air beneath it is
-  if (!bsp && (view->flags & VIEW_FLAG_WORLD_SKY) && renderModels.world) {
-    sky = renderModels.world->bsp->sky->texture;
+  if (!bsp && (view->flags & VIEW_FLAG_OPEN_SKY)) {
+    sky = module.skyOpenFallback;
     occlusion = module.voxelOpenFallback;
   }
 
@@ -878,8 +891,9 @@ void R_InitMeshPipeline(void) {
       { .location = 6, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, normal) },
       { .location = 7, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, tangent) },
       { .location = 8, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, bitangent) },
+      { .location = 12, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, .offset = offsetof(RenderMeshVertex, occlusion) },
     },
-    .num_vertex_attributes = 9,
+    .num_vertex_attributes = 10,
   };
 
   SDL_GPUColorTargetDescription colorTargets[] = {
@@ -958,8 +972,9 @@ void R_InitMeshPipeline(void) {
       { .location = 9, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 0 },
       { .location = 10, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 16 },
       { .location = 11, .buffer_slot = 2, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 32 },
+      { .location = 12, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, .offset = offsetof(RenderMeshVertex, occlusion) },
     },
-    .num_vertex_attributes = 12,
+    .num_vertex_attributes = 13,
   };
 
   info.fragment_shader = instancedAlphaTestFragmentShader->shader;
@@ -1027,6 +1042,7 @@ void R_InitMeshPipeline(void) {
   }, openTexel);
 
   module.skyFallback = $(renderContext.device, createSolidColorTexture, SDL_GPU_TEXTURETYPE_CUBE, 6, 0x00000000);
+  module.skyOpenFallback = $(renderContext.device, createSolidColorTexture, SDL_GPU_TEXTURETYPE_CUBE, 6, 0xffd0a078);
 }
 
 /**
@@ -1045,6 +1061,7 @@ void R_ShutdownMeshPipeline(void) {
   module.voxelOcclusionFallback = release(module.voxelOcclusionFallback);
   module.voxelOpenFallback = release(module.voxelOpenFallback);
   module.skyFallback = release(module.skyFallback);
+  module.skyOpenFallback = release(module.skyOpenFallback);
 
   for (int32_t i = 0; i < module.numStagePipelines; i++) {
     release(module.stagePipelines[i].pipeline);

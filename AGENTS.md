@@ -255,7 +255,7 @@ Changing these breaks something this repository cannot see.
 autoreconf -i
 ./configure                      # add --with-tests for the unit tests
 make -j8
-make check                       # 22 Check suites under src/tests
+make check                       # the Check suites under src/tests
 ```
 
 `--with-product` picks what is built: Quetoo (the default), or `aces`, which builds Aces: Wind in

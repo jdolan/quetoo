@@ -45,6 +45,7 @@ TESTS = \
 	check_entity_brushes \
 	check_filesystem \
 	check_g_aces \
+	check_g_ai \
 	check_g_race \
 	check_http \
 	check_installer \
@@ -67,6 +68,7 @@ noinst_PROGRAMS = $(TESTS)
 check_aces_SOURCES = \
 	check_aces.c \
 	check_aces_ai.c \
+	check_aces_airship.c \
 	check_aces_damage.c \
 	check_aces_data.c \
 	check_aces_engine.c \
@@ -77,6 +79,7 @@ check_aces_SOURCES = \
 	check_aces_names.c \
 	check_aces_parts.c \
 	check_aces_turf.c \
+	check_aces_units.c \
 	check_aces_weather.c \
 	check_aces_wind.c \
 	tests_aces.c \
@@ -86,6 +89,7 @@ check_aces_SOURCES = \
 	$(top_srcdir)/src/cgame/aces/cg_aces_goggles.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_names.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_turf.c \
+	$(top_srcdir)/src/cgame/aces/cg_aces_units.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_windsock.c \
 	$(top_srcdir)/src/cgame/aces/cg_parts.c \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
@@ -234,8 +238,10 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_client.c \
 	$(top_srcdir)/src/game/aces/g_aces_engine.c \
 	$(top_srcdir)/src/game/aces/g_aces_flight.c \
+	$(top_srcdir)/src/game/aces/g_aces_mission.c \
 	$(top_srcdir)/src/game/aces/g_aces_objective.c \
 	$(top_srcdir)/src/game/aces/g_aces_scenario.c \
+	$(top_srcdir)/src/game/aces/g_aces_searchlight.c \
 	$(top_srcdir)/src/game/aces/g_aces_weapon.c \
 	$(top_srcdir)/src/game/aces/g_aces_wreck.c
 check_g_aces_CFLAGS = \
@@ -248,6 +254,20 @@ check_g_aces_CFLAGS = \
 	-DACES_DATA_DEFAULT='"$(abs_top_srcdir)/../aces-data/target/aces"' \
 	$(TESTS_CFLAGS)
 check_g_aces_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/collision/libcollision.la
+
+check_g_ai_SOURCES = \
+	check_g_ai.c \
+	$(top_srcdir)/src/game/common/g_ai_info.c
+check_g_ai_CFLAGS = \
+	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/game/default \
+	-I$(top_srcdir)/src/game/common \
+	-fms-extensions \
+	-Wno-microsoft-anon-tag \
+	$(TESTS_CFLAGS)
+check_g_ai_LDADD = \
 	$(TESTS_LIBS) \
 	$(top_builddir)/src/collision/libcollision.la
 

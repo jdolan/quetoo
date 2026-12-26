@@ -46,11 +46,92 @@
               "class": "Slider",
               "identifier": "time"
             }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Material"
+              }
+            },
+            "control": {
+              "class": "Select",
+              "identifier": "material"
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Roughness"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "roughness",
+              "labelFormat": "%.2f",
+              "min": 0,
+              "max": 8,
+              "step": 0.05
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Hardness"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "hardness",
+              "labelFormat": "%.2f",
+              "min": 0,
+              "max": 8,
+              "step": 0.05
+            }
+          },
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Specularity"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "specularity",
+              "labelFormat": "%.2f",
+              "min": 0,
+              "max": 8,
+              "step": 0.05
+            }
           }
         ]
       },
       "accessoryView": {
         "subviews": [
+          {
+            "class": "Button",
+            "identifier": "save",
+            "title": {
+              "text": "Save"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "pilot",
+            "title": {
+              "text": "Pilot"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "reset",
+            "title": {
+              "text": "Reset"
+            }
+          },
           {
             "class": "Button",
             "identifier": "turn",

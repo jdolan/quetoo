@@ -45,6 +45,18 @@
 #define CG_WIND_WIRES "ambient/wires"
 
 /**
+ * @brief How far from the view, in metres, a wake is seen to lean the grass and the trees.
+ */
+#define CG_WAKE_DISTANCE 250.f
+
+/**
+ * @brief How much harder a wake leans them than a wind of its speed. They lean by the wind ten metres up, which is
+ * about twice what it is among them, and a wake blows on them as fast as it is; and the ground turns back what would
+ * blow through it, which doubles the wake where they stand.
+ */
+#define CG_WAKE_LEAN 4.f
+
+/**
  * @brief The airspeed, in metres per second, from which the slipstream is heard. It is measured up to
  * the aircraft's never-exceed speed, so that a dive is a dive in every aircraft, as loud as it can be
  * flown.
@@ -134,6 +146,11 @@ static struct {
   float windGround;
 
   /**
+   * @brief The airspeed of the aircraft that is viewed, in metres per second, this frame.
+   */
+  float airspeed;
+
+  /**
    * @brief The gusts' sounds, and how loud they are this frame, from 0 to 1, which follows how hard
    * the wind gusts over its mean.
    */
@@ -210,10 +227,49 @@ void Cg_ParseWind(void) {
 void Cg_UpdateWind(void) {
 
   Pm_SetWindTime(cgi.client->time);
+  Cg_UpdateWakes();
 
   const Vec3 eye = cgi.view->origin;
   const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
   module.windGround = ground.startSolid ? eye.z : ground.end.z;
+
+  const PMoveState *flight = &cgi.client->frame.ps.pmState;
+  module.airspeed = Vec3_Distance(flight->velocity, Cg_AircraftWind(flight->origin));
+
+  // what leans the grass and the trees, in the view's units
+  const PMoveWind *wind = Pm_GetWind();
+  const PMoveWindGusts gusts = Pm_WindGusts();
+  const float yaw = Radians(wind->angle);
+
+  cgi.view->wind = (RenderWind) {
+    .direction = MakeVec2(cosf(yaw), sinf(yaw)),
+    .speed = wind->speed * cgameUnitsPerMetre,
+    .gust = wind->gust * cgameUnitsPerMetre,
+    .waves = gusts.waves / cgameUnitsPerMetre,
+    .carried = gusts.carried * cgameUnitsPerMetre,
+    .age = gusts.age,
+  };
+
+  // and the wakes about the view, which lean them where they pass low over them
+  CGameWake nearest[MAX_WAKES];
+  const int32_t count = Cg_NearestWakes(Vec3_Scale(eye, 1.f / cgameUnitsPerMetre), CG_WAKE_DISTANCE, nearest, MAX_WAKES);
+
+  for (int32_t i = 0; i < count; i++) {
+    const CGameWake *w = &nearest[i];
+
+    cgi.view->wind.wakes[i] = (RenderWake) {
+      .start = Vec3_Scale(w->start, cgameUnitsPerMetre),
+      .end = Vec3_Scale(w->end, cgameUnitsPerMetre),
+      .startRadius = w->startRadius * cgameUnitsPerMetre,
+      .endRadius = w->endRadius * cgameUnitsPerMetre,
+      .direction = w->direction,
+      .startSpeed = w->startSpeed * CG_WAKE_LEAN * cgameUnitsPerMetre,
+      .endSpeed = w->endSpeed * CG_WAKE_LEAN * cgameUnitsPerMetre,
+      .swirl = w->swirl * CG_WAKE_LEAN,
+    };
+  }
+
+  cgi.view->wind.numWakes = count;
 }
 
 /**
@@ -227,6 +283,29 @@ Vec3 Cg_WindAt_Aces(const Vec3 point) {
   }
 
   return Pm_WindAt(point, Maxf(0.f, point.z - module.windGround));
+}
+
+/**
+ * @see cg_aces.h
+ */
+Vec3 Cg_AircraftWind(const Vec3 origin) {
+
+  const PMoveWind *wind = Pm_GetWind();
+  if (wind->speed <= 0.f && wind->gust <= 0.f && wind->turbulence <= 0.f) {
+    return Vec3_Zero();
+  }
+
+  const CollisionTrace ground = cgi.Trace(origin, Vec3_Fmaf(origin, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero(), NULL,
+                                          CONTENTS_MASK_SOLID);
+
+  return Pm_WindOverGround(origin, &ground);
+}
+
+/**
+ * @see cg_aces.h
+ */
+float Cg_Airspeed(void) {
+  return module.airspeed;
 }
 
 /**
@@ -293,7 +372,7 @@ static CGameSlipstream Cg_UpdateSlipstream(float airspeed) {
 
   if (Cg_IsFlying() || Cg_IsWatchingFlight()) {
     const PlayerState *ps = &cgi.client->frame.ps;
-    const PMoveAircraft *a = Pm_Aircraft(Mini(Maxi(ps->stats[STAT_AIRCRAFT], 0), Pm_NumAircraft() - 1));
+    const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
 
     slipstream = Cg_Slipstream(airspeed, a->vne, cgi.client->thirdPerson);
   }
@@ -338,10 +417,9 @@ void Cg_AddWindSound(void) {
 
   const PMoveWind *wind = Pm_GetWind();
 
-  // the air that passes the aircraft, as its own wind is
+  // the air that passes the aircraft, and the wind that the listener hears, at the eye
   const Vec3 eye = cgi.view->origin;
-  const Vec3 velocity = cgi.client->frame.ps.pmState.velocity;
-  const float airspeed = Vec3_Distance(velocity, Cg_WindAt_Aces(eye));
+  const float airspeed = Cg_Airspeed();
 
   const CGameSlipstream slipstream = Cg_UpdateSlipstream(airspeed);
 
@@ -395,13 +473,17 @@ void Cg_AddWindSound(void) {
  */
 void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *a, const Vec3 origin) {
 
+  // its wind is traced for, so one too far off to be heard is left before that
   const float distance = Vec3_Distance(origin, cgi.view->origin);
+  if (distance > CG_SLIPSTREAM_RANGE) {
+    return;
+  }
 
   CGameEntitySlipstream *s = &entitySlipstreams[ent->current.number];
   const uint32_t now = cgi.client->unclampedTime;
 
   // the air that passes it, as its own wind is, which follows its airspeed as our own does
-  const float airspeed = Vec3_Distance(Cg_EntityVelocity(ent), Cg_WindAt_Aces(origin));
+  const float airspeed = Vec3_Distance(Cg_EntityVelocity(ent), Cg_AircraftWind(origin));
 
   if (now - s->heard > CG_SLIPSTREAM_HEARD) {
     s->airspeed = airspeed;
@@ -409,10 +491,6 @@ void Cg_AircraftWindSound(const ClientEntity *ent, const PMoveAircraft *a, const
     s->airspeed += (airspeed - s->airspeed) * Minf(1.f, cgi.client->worldMsec / 1000.f / CG_SLIPSTREAM_SMOOTH);
   }
   s->heard = now;
-
-  if (distance > CG_SLIPSTREAM_RANGE) {
-    return;
-  }
 
   const float fade = 1.f - distance / CG_SLIPSTREAM_RANGE;
   const CGameSlipstream slipstream = Cg_Slipstream(s->airspeed, a->vne, true);
@@ -459,10 +537,12 @@ CGameSprite *Cg_AddWindSprite(const CGameSprite *sprite) {
 }
 
 /**
- * @return The wind at the windsock that stands at the origin: at its sock, its height above the ground.
+ * @return The wind at the windsock that stands at the origin: at its sock, its height above the ground, with the wakes
+ * in it, which blow it as they do anything on the ground.
  */
 static Vec3 Cg_WindsockWind(const Vec3 origin) {
-  return Pm_WindAt(Vec3_Fmaf(origin, CG_WINDSOCK_HEIGHT, Vec3_Up()), CG_WINDSOCK_HEIGHT);
+  const Vec3 sock = Vec3_Fmaf(origin, CG_WINDSOCK_HEIGHT, Vec3_Up());
+  return Vec3_Add(Pm_WindAt(sock, CG_WINDSOCK_HEIGHT), Pm_WakeAt(sock));
 }
 
 /**
@@ -553,5 +633,253 @@ void Cg_AddWindsocks(void) {
       Cg_PartPlace(axes, translation, forward, Vec3_Negate(right), up, origin, &segmentOrigin, &segmentAngles);
       Cg_AddWindsockPart(windsockModels.segments[j], segmentOrigin, segmentAngles);
     }
+  }
+}
+
+/**
+ * @brief The wakes that the server has told of, which have not yet faded, and the heads of those that propellers are
+ * leaving, newest by each, as the entities that left them are drawn: the air that moves are predicted through.
+ */
+static PMoveWake closedWakes[PM_MAX_WAKES];
+static int32_t numClosedWakes;
+
+static PMoveWake headWakes[MAX_CLIENTS][MAX_AIRCRAFT_PROPELLERS];
+static uint32_t headTimes[MAX_CLIENTS][MAX_AIRCRAFT_PROPELLERS];
+
+static PMoveWake wakes[PM_MAX_WAKES];
+static int32_t numWakes;
+static uint32_t wakesTime;
+static bool wakesDirty;
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ClearWakes(void) {
+
+  numClosedWakes = numWakes = 0;
+  memset(headTimes, 0, sizeof(headTimes));
+  wakesDirty = true;
+  Pm_SetWakes(NULL, 0);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ParseWakes(void) {
+
+  const uint32_t time = (uint32_t) cgi.ReadLong();
+  const int32_t count = cgi.ReadByte();
+
+  for (int32_t i = 0; i < count; i++) {
+
+    PMoveWake w = { 0 };
+    PMoveWakeCode code;
+
+    w.owner = cgi.ReadByte();
+    w.propeller = cgi.ReadByte();
+    w.start = cgi.ReadPosition();
+    w.t1 = time - (uint32_t) cgi.ReadShort();
+    w.t0 = w.t1 - (uint32_t) cgi.ReadShort();
+
+    for (int32_t j = 0; j < 3; j++) {
+      code.reach[j] = (int16_t) cgi.ReadShort();
+    }
+    for (int32_t j = 0; j < 3; j++) {
+      code.axis[j] = (int8_t) cgi.ReadChar();
+    }
+    code.radius = (uint8_t) cgi.ReadByte();
+    code.speed = (uint8_t) cgi.ReadByte();
+    code.swirl = (int8_t) cgi.ReadChar();
+
+    Pm_DecodeWake(&w, &code);
+
+    if (w.owner >= MAX_CLIENTS || w.propeller >= MAX_AIRCRAFT_PROPELLERS) {
+      Cg_Warn("Bad wake %d/%d\n", w.owner, w.propeller);
+      continue;
+    }
+
+    // each is told twice, and one that is already held is not held again
+    bool held = false;
+    for (int32_t j = 0; j < numClosedWakes && !held; j++) {
+      held = closedWakes[j].owner == w.owner && closedWakes[j].propeller == w.propeller && closedWakes[j].t1 == w.t1;
+    }
+
+    if (held) {
+      continue;
+    }
+
+    if (numClosedWakes == PM_MAX_WAKES) {
+      memmove(closedWakes, closedWakes + 1, (PM_MAX_WAKES - 1) * sizeof(*closedWakes));
+      numClosedWakes--;
+    }
+
+    closedWakes[numClosedWakes++] = w;
+    wakesDirty = true;
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddWakeHeads(int32_t owner, const PMoveAircraft *a, bool running, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  if (owner < 0 || owner >= MAX_CLIENTS) {
+    return;
+  }
+
+  for (int32_t p = 0; p < a->numWakers; p++) {
+
+    headTimes[owner][p] = 0;
+
+    if (!running) {
+      continue;
+    }
+
+    // the newest that has been told of
+    const PMoveWake *last = NULL;
+    for (int32_t i = 0; i < numClosedWakes; i++) {
+      const PMoveWake *w = &closedWakes[i];
+      if (w->owner == owner && w->propeller == p && (!last || (int32_t) (w->t1 - last->t1) > 0)) {
+        last = w;
+      }
+    }
+
+    if (!last || cgi.client->time - last->t1 > 2 * PM_WAKE_INTERVAL) {
+      continue;
+    }
+
+    const Vec3 hub = Pm_PropellerHub(a, p, origin, forward, right, up);
+
+    headWakes[owner][p] = Pm_WakeHead(last, hub, forward, cgi.client->time);
+    headTimes[owner][p] = cgi.client->time;
+  }
+
+  wakesDirty = true;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_UpdateWakes(void) {
+
+  const uint32_t time = cgi.client->time;
+
+  if (!wakesDirty && time == wakesTime) {
+    return;
+  }
+
+  wakesTime = time;
+  wakesDirty = false;
+
+  // those that have faded away, and those that are yet to come, which a demo's seek back leaves
+  int32_t kept = 0;
+  for (int32_t i = 0; i < numClosedWakes; i++) {
+    const int32_t age = (int32_t) (time - closedWakes[i].t1);
+    if (age <= (int32_t) PM_WAKE_LIFE && age > -250) {
+      closedWakes[kept++] = closedWakes[i];
+    }
+  }
+  numClosedWakes = kept;
+
+  numWakes = numClosedWakes;
+  memcpy(wakes, closedWakes, numClosedWakes * sizeof(*wakes));
+
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    for (int32_t p = 0; p < MAX_AIRCRAFT_PROPELLERS; p++) {
+      if (headTimes[i][p] && time - headTimes[i][p] < 200 && numWakes < PM_MAX_WAKES) {
+        wakes[numWakes++] = headWakes[i][p];
+      }
+    }
+  }
+
+  Pm_SetWindTime(time);
+  Pm_SetWakes(wakes, numWakes);
+}
+
+/**
+ * @see cg_aces.h
+ */
+int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *out, int32_t max) {
+
+  Cg_UpdateWakes();
+
+  int32_t count = 0;
+  float nearest[max];
+
+  for (int32_t i = 0; i < numWakes; i++) {
+
+    const PMoveWake *w = &wakes[i];
+
+    const PMoveWakePoint start = Pm_WakeAtPiece(w, 0.f, wakesTime);
+    const PMoveWakePoint middle = Pm_WakeAtPiece(w, .5f, wakesTime);
+    const PMoveWakePoint end = Pm_WakeAtPiece(w, 1.f, wakesTime);
+
+    if (start.speed <= 0.f && end.speed <= 0.f) {
+      continue;
+    }
+
+    // how far the point is from the line between its ends, less how wide it is there
+    const Vec3 line = Vec3_Subtract(end.origin, start.origin);
+    const float length2 = Vec3_LengthSquared(line);
+    const float along = length2 > .0001f ? Clampf01(Vec3_Dot(Vec3_Subtract(point, start.origin), line) / length2) : 0.f;
+    const float gap = Vec3_Distance(point, Vec3_Fmaf(start.origin, along, line)) - Mixf(start.radius, end.radius, along);
+
+    if (gap > distance) {
+      continue;
+    }
+
+    int32_t slot = count;
+    if (count == max) {
+      slot = max - 1;
+      if (nearest[slot] <= gap) {
+        continue;
+      }
+    } else {
+      count++;
+    }
+
+    while (slot > 0 && nearest[slot - 1] > gap) {
+      nearest[slot] = nearest[slot - 1];
+      out[slot] = out[slot - 1];
+      slot--;
+    }
+
+    nearest[slot] = gap;
+    out[slot] = (CGameWake) {
+      .start = start.origin, .end = end.origin,
+      .direction = Vec3_Scale(w->axis, -1.f),
+      .startRadius = start.radius, .endRadius = end.radius,
+      .startSpeed = start.speed, .endSpeed = end.speed,
+      .swirl = middle.swirl,
+      .owner = w->owner,
+    };
+  }
+
+  return count;
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_Wakes_f(void) {
+
+  Cg_UpdateWakes();
+
+  int32_t heads = 0;
+  for (int32_t i = 0; i < MAX_CLIENTS; i++) {
+    for (int32_t p = 0; p < MAX_AIRCRAFT_PROPELLERS; p++) {
+      heads += headTimes[i][p] && cgi.client->time - headTimes[i][p] < 200;
+    }
+  }
+
+  cgi.Print("wakes: %d told of, %d heads, %d in the air at %u ms\n", numClosedWakes, heads, numWakes, cgi.client->time);
+
+  CGameWake nearest[4];
+  const int32_t count = Cg_NearestWakes(cgi.view->origin, 400.f, nearest, lengthof(nearest));
+  for (int32_t i = 0; i < count; i++) {
+    const CGameWake *w = &nearest[i];
+    cgi.Print("  of client %d: from (%.0f %.0f %.0f) to (%.0f %.0f %.0f), %.1f m/s to %.1f m/s, %.1f m to %.1f m wide\n",
+              w->owner, w->start.x, w->start.y, w->start.z, w->end.x, w->end.y, w->end.z,
+              w->startSpeed, w->endSpeed, w->startRadius, w->endRadius);
   }
 }

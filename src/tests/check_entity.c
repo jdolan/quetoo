@@ -1105,6 +1105,24 @@ START_TEST(check_Cm_ScenarioPath) {
 } END_TEST
 
 /**
+ * @brief A scenario's name says its kind, which each list of scenarios asks: a sortie's, a campaign's and a part's
+ * names begin so, and every other name, a player's own and the empty one of a map as it was built, is a
+ * multiplayer match's.
+ */
+START_TEST(check_Cm_ScenarioKind) {
+
+  ck_assert_int_eq(SCENARIO_PART, Cm_ScenarioKind("_guns"));
+  ck_assert_int_eq(SCENARIO_SORTIE, Cm_ScenarioKind("sortie-template"));
+  ck_assert_int_eq(SCENARIO_SORTIE, Cm_ScenarioKind("sortie-tmp"));
+  ck_assert_int_eq(SCENARIO_CAMPAIGN, Cm_ScenarioKind("campaign-britain-1916-09"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind("multiplayer-summer-1918"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind("summer-1918"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind("sortie"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind(""));
+
+} END_TEST
+
+/**
  * @brief The server loads the map with the scenario its map list entry names, and announces the
  * scenario it loaded; a client, loading the map anew, overlays the scenario announced, and reads the
  * same entities as the server, the worldspawn's among them, which the client game reads for its fog
@@ -1319,6 +1337,7 @@ int32_t main(int32_t argc, char **argv) {
     TCase *tcase = tcase_create("Cm_LoadModel");
     tcase_add_checked_fixture(tcase, setupFilesystem, teardownFilesystem);
     tcase_add_test(tcase, check_Cm_ScenarioPath);
+    tcase_add_test(tcase, check_Cm_ScenarioKind);
     tcase_add_test(tcase, check_Cm_ScenarioTitle);
     tcase_add_test(tcase, check_Cm_LoadModel_scenario);
     tcase_add_test(tcase, check_Cm_LoadModel_scenarioHash);

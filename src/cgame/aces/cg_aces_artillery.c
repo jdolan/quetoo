@@ -34,6 +34,17 @@
  * a bomb, in flight.
  */
 static const RenderModel *shellModel;
+
+/**
+ * @brief A gun that fires at aircraft, in its parts: its base, which stands; its mount, which turns; and its gun, which
+ * tilts, too, about its trunnions, so many metres above the piece's origin.
+ */
+typedef struct {
+  const RenderModel *base, *mount, *gun;
+  float trunnions;
+} CGameMountedGun;
+
+static CGameMountedGun mountedGuns[2];
 static SoundSample *whistleSample;
 
 /**
@@ -139,6 +150,20 @@ static char artilleryLevel[MAX_QPATH];
 void Cg_LoadArtillery(void) {
 
   shellModel = cgi.LoadModel("models/projectiles/shell/shell.obj");
+
+  mountedGuns[0] = (CGameMountedGun) {
+    .base = cgi.LoadModel(FLAK_MODEL),
+    .mount = cgi.LoadModel("models/mapobjects/artillery/aa-gun/mount.obj"),
+    .gun = cgi.LoadModel("models/mapobjects/artillery/aa-gun/gun.obj"),
+    .trunnions = FLAK_TRUNNIONS,
+  };
+
+  mountedGuns[1] = (CGameMountedGun) {
+    .base = cgi.LoadModel(NEST_MODEL),
+    .mount = cgi.LoadModel("models/mapobjects/artillery/machine-gun/mount.obj"),
+    .gun = cgi.LoadModel("models/mapobjects/artillery/machine-gun/gun.obj"),
+    .trunnions = NEST_TRUNNIONS,
+  };
   whistleSample = cgi.LoadSample("artillery/whistle", ASSET_CONTEXT_SOUNDS);
 
   numReports = 0;
@@ -340,7 +365,7 @@ bool Cg_AddArtillery(ClientEntity *ent) {
   const bool wreck = s->effects & EF_CORPSE;
   const float shade = wreck ? .22f : 1.f;
 
-  const RenderEntity e = {
+  RenderEntity e = {
     .id = ent,
     .model = model,
     .origin = ent->origin,
@@ -348,10 +373,32 @@ bool Cg_AddArtillery(ClientEntity *ent) {
     .scale = 1.f,
     .lerp = 1.f,
     .color = MakeVec4(shade, shade, shade, 1.f),
+    .fadeDistance = Cg_ObjectDistance(),
   };
+
+  for (size_t i = 0; i < lengthof(mountedGuns); i++) {
+    const CGameMountedGun *gun = &mountedGuns[i];
+
+    if (model == gun->base) {
+      e.angles = MakeVec3(0.f, ent->angles.y, 0.f);
+      e.model = gun->mount;
+      cgi.AddEntity(cgi.view, &e);
+
+      e.angles.x = ent->angles.x;
+      e.origin.z += gun->trunnions;
+      e.model = gun->gun;
+      cgi.AddEntity(cgi.view, &e);
+
+      e.angles = Vec3_Zero();
+      e.origin = ent->origin;
+      e.model = model;
+      break;
+    }
+  }
 
   cgi.AddEntity(cgi.view, &e);
 
+  // its fire and its smoke are seen from farther off than it is
   if (s->effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) {
     Cg_ArtilleryWreck(ent, &e, s->effects & EF_ENGINE_FIRE);
   }
@@ -636,21 +683,23 @@ void Cg_AddFlakTrails(void) {
 }
 
 /**
- * @brief A column of spray, thrown up from the surface of water at the point by a shell bursting there, white,
- * as the spray of a crash in water is. At a scale of 1, a 4.5 inch shell's, it rises 20 m at most.
+ * @see cg_aces.h
  */
-static void Cg_WaterSpray(const Vec3 point, float scale) {
+void Cg_WaterSpray(const Vec3 point, float scale) {
+
+  // thrown so much faster, it rises `scale` times as high, and takes so much longer to
+  const float speed = sqrtf(scale);
 
   for (int32_t i = 0; i < 24; i++) {
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.puffCloud,
       .origin = Vec3_Add(point, MakeVec3(RandomRangef(-1.f, 1.f) * scale, RandomRangef(-1.f, 1.f) * scale, 0.f)),
-      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(4.f, 20.f) * scale),
+      .velocity = MakeVec3(RandomRangef(-1.5f, 1.5f), RandomRangef(-1.5f, 1.5f), RandomRangef(4.f, 20.f) * speed),
       .acceleration = MakeVec3(0.f, 0.f, -PM_GRAVITY),
       .size = RandomRangef(2.f, 3.5f) * scale,
       .sizeVelocity = 1.5f,
       .rotation = RandomRadian(),
-      .lifetime = RandomRangef(1500.f, 2600.f),
+      .lifetime = RandomRangef(1500.f, 2600.f) * speed,
       .color = CG_SPRAY_COLOR,
       .endColor = CG_SPRAY_COLOR,
       .opacity = CG_SPRAY_OPACITY,
@@ -829,7 +878,7 @@ void Cg_FlakBurst(const Vec3 point) {
  */
 void Cg_ArtilleryDestroyed(const Vec3 origin) {
 
-  Cg_Burst(origin, 1.f);
+  Cg_Burst(origin, 1.f, true);
 
   // its ammunition goes up after it, in fireballs
   for (int32_t i = 0; i < 4; i++) {

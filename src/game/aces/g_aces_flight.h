@@ -68,6 +68,98 @@
 #define PM_GUN_CONVERGENCE 100.f
 
 /**
+ * @brief How much of its gas, as a fraction of what it holds whole, each point of damage lets out of an airship's hull: a
+ * bullet's ten, 0.3%. The hole does not close.
+ */
+#define G_AIRSHIP_LEAK .0003f
+
+/**
+ * @brief How much damage a section has taken in a short time that sets it alight, and how fast, in damage a second, it
+ * cools: a hit is not lost for some seconds, so that a burst sets it alight, and a few hits in a minute do not.
+ */
+#define G_AIRSHIP_IGNITE 100.f
+#define G_AIRSHIP_COOL 6.f
+
+/**
+ * @brief How long, in seconds, a section burns, and how much of it has burnt by the time it lights its neighbours: the
+ * fire goes from section to section, along the hull, and a section's gas is gone as it burns.
+ */
+#define G_AIRSHIP_BURN 20.f
+#define G_AIRSHIP_SPREAD .3f
+
+/**
+ * @brief How much of its hull, as a share of the whole, has burnt when it breaks: its back is broken, what gas is left
+ * goes, and it falls, burning, as a wreck.
+ */
+#define G_AIRSHIP_BREAK .5f
+
+/**
+ * @brief An airship's hull: how much of its gas it has lost, and each section's heat and burning.
+ */
+typedef struct {
+
+  /**
+   * @brief The share of its gas that its holes have let out, from 0 to 1.
+   */
+  float leaked;
+
+  /**
+   * @brief The damage that each section has taken lately, which cools.
+   */
+  float heat[G_AIRSHIP_SECTIONS];
+
+  /**
+   * @brief How much of each section has burnt, from 0, whole, to 1, burnt out; and whether it burns, which is
+   * `burnt > 0`, so that the smallest that a fire has is a hundredth.
+   */
+  float burnt[G_AIRSHIP_SECTIONS];
+} GameAirshipHull;
+
+/**
+ * @brief Tears a hole in the hull, where an aircraft struck it, which lets out a section's worth of its gas.
+ */
+void G_AirshipTear(GameAirshipHull *hull);
+
+/**
+ * @return The section of the airship's hull that a point at `x` metres along it, its nose positive, is in, the
+ * nose's the first.
+ */
+int32_t G_AirshipSection(const PMoveAircraft *a, float x);
+
+/**
+ * @brief Lets gas out of the hull, and heats the section, for a hit of the damage.
+ * @return True if it sets the section alight.
+ */
+bool G_AirshipHit(GameAirshipHull *hull, int32_t section, float damage);
+
+/**
+ * @brief Cools the hull's sections, burns those that burn, and sets alight what they spread to, for `dt` seconds.
+ */
+void G_AirshipBurn(GameAirshipHull *hull, float dt);
+
+/**
+ * @return The share of the gas that the hull still holds, from 0 to 1: what its holes have left, less what its
+ * fire has burnt.
+ */
+float G_AirshipGas(const GameAirshipHull *hull);
+
+/**
+ * @return Which of the hull's sections burn, a bit for each, the nose's the lowest.
+ */
+int32_t G_AirshipBurning(const GameAirshipHull *hull);
+
+/**
+ * @return Which of the hull's sections have been set alight, burnt out or burning, a bit for each, the nose's the
+ * lowest.
+ */
+int32_t G_AirshipLit(const GameAirshipHull *hull);
+
+/**
+ * @return True if the fire has burnt through enough of the hull to break it.
+ */
+bool G_AirshipBroken(const GameAirshipHull *hull);
+
+/**
  * @return The aircraft's mass, in kilograms, with its crew, the fuel in litres and the bullets that it
  * carries, and its bombs, which weigh `bombs` kilograms.
  */
@@ -81,9 +173,10 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 
 /**
  * @brief The most, in degrees, that a bot on the ground turns from the way it was set down to take off
- * into the wind: its field lies ahead of it, and its sheds behind.
+ * into the wind: its field lies ahead of it, and its sheds behind. Turned further, several aircraft tip
+ * a wing into the ground as their run gathers speed.
  */
-#define PM_FLY_WIND_TAKEOFF_TURN 45.f
+#define PM_FLY_WIND_TAKEOFF_TURN 30.f
 
 /**
  * @brief Works the stick, as a pilot flying the aircraft in the state toward `direction` would: it
@@ -98,6 +191,46 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
  * where the nose should point: for a course to be made good over the ground, see `Pm_CrabCourse`.
  */
 void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls);
+
+/**
+ * @brief Works the stick as `Pm_FlyTowardInWind` does, but in the air banks no further than `maxBank`,
+ * in radians, or as far as it takes if that is 0. Held at that bank, it pulls to hold its flight path as
+ * steep as the direction asks, rather than after the direction, which it can not bank toward, but no
+ * further than flies it level a margin above its stall.
+ * @details `handling`, from 0, a novice's, to 1, an ace's, sets how near the stall's edge the stick pulls and
+ * how briskly the ailerons turn it: a novice flies wide of the edge, and an ace right on it. `panic`, from 0 to
+ * 1, is the share of a frightened pilot's haul on the stick, back past the stall, with the rudder kicked into
+ * the turn, which stalls the aircraft and may spin it.
+ */
+void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, float maxBank,
+                        float handling, float panic, PMoveControls *controls);
+
+/**
+ * @return The bank, in radians, that the aircraft, at the altitude and the airspeed, with its engines in
+ * `condition` from 0 to 1, holds a turn at without sinking: its banked wing lifts more for the same
+ * weight, and the drag of that lift may take no more than half the power that it has to spare to climb,
+ * nor bring its stall near its airspeed. A heavy bomber holds little, and no aircraft less than a gentle
+ * turn, which it needs to turn at all.
+ */
+float Pm_BankLimit(const PMoveAircraft *a, float altitude, float airspeed, float condition);
+
+/**
+ * @return The elevation, in radians, at which to point the aircraft of the movement's state, in the wind, so
+ * that it comes to sink at `sink` metres per second, its wing carrying its weight: its nose above that path
+ * by the angle that its wing needs, raised further the faster than that it sinks. So a pilot flares with no
+ * power to hold the aircraft off.
+ */
+float Pm_FlareAngle(const PMoveAircraft *a, const PMoveState *s, const Vec3 wind, float sink);
+
+/**
+ * @brief Works the rudder, the elevator and the throttle, as the helmsman of an airship in the state would, to make good the
+ * `course` over the ground, at the `height` and the airspeed: it turns toward the course, crabbed into the wind by
+ * `Pm_CrabCourse`, at a rate that goes slack as it comes round; it holds its height by its elevator against the height at
+ * which its gas, at its mass, settles; and it holds its speed by its throttle. It needs no ballast, and none of its other
+ * controls. An airship is never steered by `Pm_FlyTowardInWind`.
+ */
+void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, float gas, const Vec3 course, const Vec3 wind,
+                      float height, float speed, PMoveControls *controls);
 
 /**
  * @return The direction to point the nose, to make good the course over the ground, in a wind, at the
@@ -200,6 +333,11 @@ typedef struct {
  * `speed`, and less of it banked, or slower, where a nose held high climbs it into a stall.
  */
 float Pm_ClimbTrim(const PMoveState *s, const Vec3 wind, float speed, const PMoveClimb *c);
+
+/**
+ * @brief The steepest flight path, in radians, at which Pm_ClimbAngle comes down to an altitude below it.
+ */
+#define PM_CLIMB_DESCENT .1f
 
 /**
  * @return The angle, in radians, toward which to fly the aircraft in the state, for it to climb to
@@ -319,10 +457,10 @@ float Pm_BalloonFall(float speed, float dt);
 float Pm_BalloonClimb(uint32_t elapsed, float height);
 
 /**
- * @return The index of the greatest of the `count` amounts of damage, which is who is credited with downing the
- * balloon, or destroying the artillery piece, or -1 if none is above zero. The first wins a tie.
+ * @return The index of the greatest of the `count` amounts of damage, whose pilot is credited with what they
+ * brought down or destroyed, or -1 if none is above zero. The first wins a tie.
  */
-int32_t Pm_BalloonCredit(const float *damage, int32_t count);
+int32_t Pm_MostDamage(const float *damage, int32_t count);
 
 /**
  * @brief The closing speeds of a collision, in metres per second, at which what it does changes.
@@ -371,6 +509,12 @@ typedef enum {
    */
   PM_PART_WING,
   PM_PART_TAIL,
+
+  /**
+   * @brief An airship's hull, which its gas fills: fabric, which tears and lets the gas out, and which no aircraft
+   * destroys by meeting it, as one does another aeroplane.
+   */
+  PM_PART_HULL,
 } PMoveCollisionPart;
 
 /**
@@ -397,6 +541,11 @@ typedef enum {
    */
   PM_LOSE_PILOT = 1 << 3,
   PM_LOSE_GUNNER = 1 << 4,
+
+  /**
+   * @brief The hull of an airship is torn, and loses the gas of the section that was struck.
+   */
+  PM_LOSE_GAS = 1 << 5,
 } PMoveCollisionLoss;
 
 /**
@@ -441,6 +590,14 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
 bool Pm_HitBoxGone(const PMoveAircraft *a, int32_t box, const Vec3 point, int32_t broken);
 
 /**
+ * @brief The structure of the airframe that a round strikes at the point, in the aircraft's own space: aft of the
+ * forward edge of its tail's own parts, the tail; otherwise the wings on the side that it is on, and the fuselage's
+ * centre, which is on neither, the side that `other` says.
+ * @return 0 for the left wing, 1 for the right and 2 for the tail, as `GameAircraftState::strain` has them.
+ */
+int32_t Pm_AirframeStructure(const PMoveAircraft *a, const Vec3 point, bool other);
+
+/**
  * @return What a collision at the closing speed costs an aircraft that it meets in the part, met by
  * the other's part, as `PMoveCollisionLoss`. A touch costs nothing. Two hard parts that crush, or any
  * two that meet more nearly head on than across, are destroyed: the pilot is killed, the engine
@@ -479,7 +636,7 @@ typedef enum {
 typedef struct {
   /**
    * @brief Its name, which is its model's directory's, its model, and what a marker calls it unnamed.
-   * A gun that fires at aircraft has no model of its own yet: a field gun's stands in for it.
+   * A gun that fires at aircraft is drawn in three parts, and its model is its base.
    */
   const char *name;
   const char *model;
@@ -492,10 +649,15 @@ typedef struct {
 
   /**
    * @brief Its hit box, in metres, about its origin, which is the middle of its footprint on the ground,
-   * facing +x, as its model is; and its muzzle, the middle of its barrel's end, in the same axes.
+   * facing +x, as its model is; and its muzzle, the middle of its barrel's end, in the same axes, its barrel level.
    */
   Box3 bounds;
   Vec3 muzzle;
+
+  /**
+   * @brief For a gun whose barrel is seen to tilt, the height of its trunnions, about which it does, in metres.
+   */
+  float trunnions;
 
   /**
    * @brief Its calibre, in metres.

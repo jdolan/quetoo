@@ -94,6 +94,23 @@ START_TEST(check_Cm_BoxOnPlaneSide_general_back) {
 } END_TEST
 
 /**
+ * @brief A plane that leans off an axis by a hair is not axial, and a box far out along it may
+ * straddle it though the box's extent on that axis is wholly to one side.
+ */
+START_TEST(check_Cm_BoxOnPlaneSide_nearlyAxial) {
+
+  const Vec3 lean = Vec3_Normalize(MakeVec3(-.0003f, 1.f, 0.f));
+  const CollisionPlane plane = Cm_Plane(lean, Vec3_Dot(MakeVec3(0.f, 2438.f, 0.f), lean));
+
+  ck_assert_int_eq(PLANE_ANY_Y, plane.type);
+
+  // at x = -6000 the plane is at y = 2436.2
+  ck_assert_int_eq(SIDE_BOTH, Cm_BoxOnPlaneSide(MakeBox3(MakeVec3(-6001.f, 2435.f, 0.f), MakeVec3(-5999.f, 2437.f, 1.f)), &plane));
+  ck_assert_int_eq(SIDE_FRONT, Cm_BoxOnPlaneSide(MakeBox3(MakeVec3(-6001.f, 2437.f, 0.f), MakeVec3(-5999.f, 2437.5f, 1.f)), &plane));
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -109,6 +126,7 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Cm_BoxOnPlaneSide_axial_back);
     tcase_add_test(tcase, check_Cm_BoxOnPlaneSide_general_front);
     tcase_add_test(tcase, check_Cm_BoxOnPlaneSide_general_back);
+    tcase_add_test(tcase, check_Cm_BoxOnPlaneSide_nearlyAxial);
     suite_add_tcase(suite, tcase);
   }
 

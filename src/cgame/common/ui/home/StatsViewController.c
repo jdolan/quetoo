@@ -139,7 +139,7 @@ static void fetchStats(StatsViewController *this) {
   }
 
   char url[MAX_STRING_CHARS];
-  Str_Format(url, sizeof(url), QUETOO_STATS_URL "/%s", guidHash);
+  Str_Format(url, sizeof(url), QUETOO_STATS_URL "/%s?product=" GAME_PRODUCT, guidHash);
 
   $(cgi.restClient, getAsync, url, NULL, fetchStatsComplete, NULL);
 }

@@ -41,10 +41,19 @@
 #define G_FIRE_CHANCE .08f
 
 /**
- * @brief How much of the airframe a point of a bullet's damage breaks, so that it takes some sixty
- * hits on the wings and the fuselage to break it up: fabric and wood took a great many holes.
+ * @brief How much of the airframe a point of a bullet's damage breaks of a Sopwith Camel's, so that it takes some
+ * sixty hits on the wings and the fuselage to break it up: fabric and wood took a great many holes. Each aircraft's
+ * own `robustness` is how many times as many its airframe takes.
  */
 #define G_AIRFRAME_DAMAGE .0015f
+
+/**
+ * @brief How far a round runs through an aircraft before it begins to lose its force, and how far it then runs for
+ * each time it loses the half of it that is left: through the tanks, bays, frames and fabric of a fuselage that no
+ * fighter has, so that a bomber's crew, shot from astern along its length, are struck by what is left of the round.
+ */
+#define G_BULLET_FREE_DEPTH 8.f
+#define G_BULLET_LOSS_DEPTH 8.f
 
 /**
  * @brief How long, in milliseconds, two aircraft that touched must have been apart to collide again:
@@ -273,6 +282,7 @@ static int32_t G_ContactRank(PMoveZone zone) {
     case PM_ZONE_RUDDER:
       return 1;
     case PM_ZONE_AIRFRAME:
+    case PM_ZONE_GAS:
       break;
   }
 
@@ -297,6 +307,8 @@ static const char *G_ContactName(const GameContact *c) {
       return c->structure == PM_LOST_WING_LEFT ? "left wing" : "right wing";
     case PM_PART_TAIL:
       return "tail";
+    case PM_PART_HULL:
+      return "hull";
   }
 
   return "?";
@@ -308,7 +320,7 @@ static const char *G_ContactName(const GameContact *c) {
  */
 static void G_CollisionLossNames(const GameContact *c, int32_t losses, char *names, size_t size) {
 
-  const char *lossNames[] = { G_ContactName(c), "both wings", "propeller", "pilot", "gunner" };
+  const char *lossNames[] = { G_ContactName(c), "both wings", "propeller", "pilot", "gunner", "gas" };
 
   names[0] = '\0';
 
@@ -401,6 +413,11 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 
   if (losses & PM_LOSE_GUNNER) {
     s->gunners[b->aircraft->hitZones[c->box] - PM_ZONE_GUNNER].health = 0.f;
+  }
+
+  // a hole in the hull lets out the gas of a section's worth
+  if (losses & PM_LOSE_GAS) {
+    G_AirshipTear(&s->hull);
   }
 
   if ((losses & PM_LOSE_PILOT) && !s->killTime) {
@@ -767,9 +784,11 @@ void G_ReportDamage(GameClient *cl, GameAircraftState *s) {
 }
 
 /**
- * @see g_aces.h
+ * @brief Finds the parts that the line of an attack meets, in the order that it meets them, as `G_AircraftZones` does.
+ * @param depths If not null, how far in metres the line ran inside the aircraft, from its first box to each part's.
+ * @param airframePoint If not null, where the line first meets a box of the airframe, in the aircraft's space.
  */
-int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
+static int32_t G_AircraftStrike(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones, float *depths, Vec3 *airframePoint) {
 
   if (Vec3_Equal(dir, Vec3_Zero())) {
     return 0;
@@ -794,6 +813,7 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
   PMoveZone parts[MAX_AIRCRAFT_HIT_BOXES];
   int32_t numParts = 0;
   bool airframe = false;
+  float first = 1.f, struck = 1.f;
 
   const int32_t broken = gameAircraft[target->client->ps.client].broken;
 
@@ -808,8 +828,11 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
       continue;
     }
 
+    first = Minf(first, fraction);
+
     if (a->hitZones[i] == PM_ZONE_AIRFRAME) {
       airframe = true;
+      struck = Minf(struck, fraction);
       continue;
     }
 
@@ -823,8 +846,17 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
     parts[j] = a->hitZones[i];
   }
 
+  if (airframePoint) {
+    *airframePoint = Vec3_Mix(localStart, localEnd, struck);
+  }
+
+  const float length = Vec3_Distance(localStart, localEnd);
+
   int32_t count = 0;
   for (int32_t i = 0; i < numParts; i++) {
+    if (depths) {
+      depths[count] = (fractions[i] - first) * length;
+    }
     zones[count++] = parts[i];
     if (parts[i] == PM_ZONE_ENGINE) {
       break;
@@ -832,10 +864,20 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
   }
 
   if (!count && airframe) {
+    if (depths) {
+      depths[count] = 0.f;
+    }
     zones[count++] = PM_ZONE_AIRFRAME;
   }
 
   return count;
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 dir, PMoveZone *zones) {
+  return G_AircraftStrike(target, point, dir, zones, NULL, NULL);
 }
 
 /**
@@ -862,41 +904,6 @@ void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
   gi.WritePosition(velocity);
   gi.WriteShort(entity);
   gi.Multicast(origin, MULTICAST_PHS);
-}
-
-/**
- * @brief The structure of the airframe that an attack at the point strikes, from where it strikes it, in
- * the aircraft's space: aft of the tail's own parts, the tail; otherwise the wings on the side it is on,
- * and the fuselage's centre, which is on neither, a side by chance.
- * @return The index of the structure, in the order of `GameAircraftState::strain`.
- */
-static int32_t G_AircraftStructure(const GameEntity *target, const Vec3 point) {
-
-  const PMoveAircraft *a = Pm_Aircraft(gameAircraft[target->client->ps.client].index);
-
-  Vec3 forward, right, up;
-  Vec3_Vectors(target->s.angles, &forward, &right, &up);
-
-  const Vec3 d = Vec3_Subtract(point, target->s.origin);
-  const Vec3 local = MakeVec3(Vec3_Dot(d, forward), -Vec3_Dot(d, right), Vec3_Dot(d, up));
-
-  // the tail begins where the boxes of its elevator and rudder do
-  float tail = -FLT_MAX;
-  for (int32_t i = 0; i < a->numHitBoxes; i++) {
-    if (a->hitZones[i] == PM_ZONE_ELEVATOR || a->hitZones[i] == PM_ZONE_RUDDER) {
-      tail = Maxf(tail, a->hitBoxes[i].maxs.x);
-    }
-  }
-
-  if (local.x < tail) {
-    return 2;
-  }
-
-  if (fabsf(local.y) < .1f) {
-    return Randomf() < .5f ? 0 : 1;
-  }
-
-  return local.y > 0.f ? 0 : 1;
 }
 
 /**
@@ -961,25 +968,45 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  // an airship's own gunners do it no damage: its box is some 200 m across, so their rounds meet it as they fly
+  // away from it, and the line of one runs back through its gas
+  if (dmg->attacker == dmg->target && Pm_Aircraft(s->index)->airship) {
+    dmg->damage = 0;
+    return;
+  }
+
   // a pilot's aircraft throws debris, not blood
   dmg->flags |= DMG_NO_BLOOD;
 
   PMoveZone zones[MAX_AIRCRAFT_HIT_BOXES];
-  const int32_t count = G_AircraftZones(dmg->target, dmg->point, dmg->dir, zones);
+  float depths[MAX_AIRCRAFT_HIT_BOXES];
+  Vec3 airframePoint = Vec3_Zero();
+  const int32_t count = G_AircraftStrike(dmg->target, dmg->point, dmg->dir, zones, depths, &airframePoint);
   if (!count) {
     dmg->damage = 0;
     return;
   }
 
   // a god's aircraft is struck, but takes no damage in any part, and does not catch fire
-  const float damage = god ? 0.f : dmg->damage;
+  const float blow = god ? 0.f : dmg->damage;
 
   bool pilot = false;
+  float pilotForce = 1.f;
+
+  const PMoveAircraft *aircraft = Pm_Aircraft(s->index);
+  const float engines = (float) Maxi(1, aircraft->numPropellers);
+  const float robustness = aircraft->robustness;
 
   for (int32_t i = 0; i < count; i++) {
+
+    // the round has lost some of its force by the time it has run so far through the aircraft
+    const float force = depths[i] > G_BULLET_FREE_DEPTH ? exp2f(-(depths[i] - G_BULLET_FREE_DEPTH) / G_BULLET_LOSS_DEPTH) : 1.f;
+    const float damage = blow * force;
+
     switch (zones[i]) {
       case PM_ZONE_PILOT:
         pilot = true;
+        pilotForce = force;
         s->damageReport[G_DAMAGE_PILOT] += damage;
         break;
       case PM_ZONE_GUNNER:
@@ -988,28 +1015,43 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
         // a bullet through a gunner kills him in a few, and silences his gun
         s->gunners[zones[i] - PM_ZONE_GUNNER].health -= damage;
         break;
+      case PM_ZONE_GAS:
+        // a bullet through the hull lets gas out, and heats its section, which burns when it has had enough
+        if (!god) {
+          Vec3 forward, right, up;
+          Vec3_Vectors(dmg->target->s.angles, &forward, &right, &up);
+
+          const float x = Vec3_Dot(Vec3_Subtract(dmg->point, dmg->target->s.origin), forward);
+          if (G_AirshipHit(&s->hull, G_AirshipSection(Pm_Aircraft(s->index), x), damage)) {
+            s->arsonist = dmg->attacker;
+          }
+        }
+        s->damageReport[G_DAMAGE_AIRFRAME] += damage;
+        break;
       case PM_ZONE_ENGINE:
-        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE);
+        // an aircraft's engines are one engine's health between them, each the share of a round that strikes it, and
+        // a fire in one of several is a share of the chance; an airship's engines do not catch fire
+        s->engine = Maxf(0.f, s->engine - damage * G_ENGINE_DAMAGE / (engines * robustness));
         s->damageReport[G_DAMAGE_ENGINE] += damage;
-        if (!god && !s->fire && Randomf() < G_FIRE_CHANCE) {
+        if (!god && !s->fire && !Pm_Aircraft(s->index)->airship && Randomf() < G_FIRE_CHANCE / (engines * robustness)) {
           s->fire = true;
           s->arsonist = dmg->attacker;
         }
         break;
       case PM_ZONE_ELEVATOR:
-        s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE);
+        s->elevator = Maxf(0.f, s->elevator - damage * G_SURFACE_DAMAGE / robustness);
         break;
       case PM_ZONE_AILERONS:
-        s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE);
+        s->ailerons = Maxf(0.f, s->ailerons - damage * G_SURFACE_DAMAGE / robustness);
         break;
       case PM_ZONE_RUDDER:
-        s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE);
+        s->rudder = Maxf(0.f, s->rudder - damage * G_SURFACE_DAMAGE / robustness);
         break;
       case PM_ZONE_AIRFRAME:
-        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE);
+        s->airframe = Maxf(0.f, s->airframe - damage * G_AIRFRAME_DAMAGE / robustness);
         s->damageReport[G_DAMAGE_AIRFRAME] += damage;
         if (!s->broken) {
-          const int32_t structure = G_AircraftStructure(dmg->target, dmg->point);
+          const int32_t structure = Pm_AirframeStructure(aircraft, airframePoint, Randomf() < .5f);
           s->strain[structure] += damage;
 
           // broken up, a structure separates, and the pilot flies on in what is left of it, in a
@@ -1022,14 +1064,20 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     }
   }
 
-  if (damage > 0.f) {
+  if (blow > 0.f) {
     s->damageReportTime = gameLevel.time;
   }
 
   G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
 
-  // the pilot takes the bullet's damage if it passed through them; the parts took their own
-  if (!pilot) {
+  // the pilot takes the bullet's damage if it passed through them; the parts took their own. An airship's crew is many,
+  // and no bullet through one of them brings it down
+  if (!pilot || Pm_Aircraft(s->index)->airship) {
     dmg->damage = 0;
+  } else {
+    // with a second pilot at the controls, the round's damage is shared out among them: each takes the controls
+    // from the one before, so it takes as many more rounds to kill the last
+    const int32_t pilots = Maxi(1, aircraft->pilots);
+    dmg->damage = Maxi(1, (int32_t) ceilf(pilotForce * dmg->damage / pilots));
   }
 }

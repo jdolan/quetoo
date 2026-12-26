@@ -12,9 +12,10 @@ keeps the punchlist. Jay talks with any agent directly, by switching to it in th
 
 | Milestone | Agent | Owns |
 |---|---|---|
-| Aces: Aircraft | `aces-aircraft` (Aircraft & Flight Models) | Aircraft imports, models, liveries, the pilot, flight models, damage |
+| Aces: Aircraft | `aces-aircraft` (Aircraft) | Artwork and assets: aircraft imports, models, liveries, cockpits, the pilot, props and buildings, and each aircraft's published figures |
+| Aces: Flight | `aces-flight` (Flight) | The flight model, engines, damage, the wind and propeller wakes, and whether each aircraft flies to its figures |
 | Aces: World | `aces-maps` (Maps & Charts) | Maps, terrain, scenery, the chart and the front, seasons, sky and the ground's look |
-| Aces: Missions | `aces-scenarios` (Scenarios) | Scenarios, objectives and scoring, AI bombers and recon on routes, what a match is played for |
+| Aces: Missions | `aces-scenarios` (Scenarios) | Scenarios, objectives and scoring, how bots fly and fight, AI bombers and recon on routes, what a match is played for |
 | Aces: Interface | none yet: the main session | Menus, HUD, markers |
 | Aces: Release | none yet: the main session | Packaging, CI, the website, stats, licences before release |
 
@@ -47,8 +48,10 @@ them breaks them.
   - A commit MUST NOT carry a `Co-Authored-By` or any Claude or agent trailer.
   - **Never push.** A push to aces-data `main` publishes to the S3 bucket, and Jay batches pushes.
 - **Game launches.**
-  - Before launching or installing anything, run `pgrep -x quetoo`. If it prints anything, Jay is
-    playing: don't.
+  - Before launching or installing anything, run `pgrep -x quetoo` and `pgrep -x aces`. If either
+    prints anything, Jay is playing: don't.
+  - Launch at `r_windowWidth 1920` and `r_windowHeight 1080`, never lower: the menus don't render
+    correctly at any lower resolution. Set them in the scratch write directory's `aces.cfg`.
   - Pick the module with `+game aces`, never `+set game`, and never `+set` an archived cvar.
   - Prefer a scratch write directory (`-w`). Without one, back up
     `~/Library/Application Support/WickedOldGames/Quetoo/default/aces.cfg` and restore it after.
@@ -105,12 +108,12 @@ them breaks them.
   - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
   - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
 - **The agents' sessions.** Each bucket runs as a Claude Code session of its own, in its own
-  Terminal tab, named for its bucket: **Aircraft**, **Maps** and **Scenarios**. Jay switches
+  Terminal tab, named for its bucket: **Aircraft**, **Flight**, **Maps** and **Scenarios**. Jay switches
   between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
   `SendMessage`).
   - Open them with
-    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [maps] [scenarios]` (all three
-    by default). It skips a bucket whose session is running, unless `--restart`, which ends that
+    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [flight] [maps] [scenarios]` (all
+    four by default). It skips a bucket whose session is running, unless `--restart`, which ends that
     session and closes its tab first.
   - Each tab runs just `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name>`, with no
     prompt. Terminal labels a tab with the running command and its arguments, and a prompt there
@@ -121,8 +124,13 @@ them breaks them.
   - On another terminal or OS, run that command by hand in a tab of your own.
   - Use these sessions rather than in-process subagents. A subagent drops out of the agent panel
     when it finishes, and its final report never shows in its own view.
+- **Polishing sessions.** An aircraft that is polished toward the standard has a session of its own, `Polish <name>`,
+  on Fable or Sonnet, as an `aces-polish` agent. Open one with
+  `.claude/skills/aces-team/open-polish.sh <fable|sonnet> "<name>"`. It has Remote Control on, so that Jay sees it at
+  claude.ai/code and in the app: never run these as subagents, which can't be seen there. The checklist that they're
+  reviewed against, the playbook and their handover notes are in `~/Coding/aces-sources/plans/aircraft-polish/`.
 - **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
-  (`aircraft`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
+  (`aircraft`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
   updates its note before a session ends, and a new agent for the bucket starts by reading it.
 - **Merging.** The coordinating session is the traffic cop: when an agent says a branch is ready,

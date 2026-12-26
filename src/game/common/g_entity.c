@@ -139,6 +139,24 @@ const char *G_LevelString(const char *key, const char **source) {
 }
 
 /**
+ * @return True if `entity`, the key that `source` gives a setting by, holds a value for it, from 0 to `INT16_MAX`.
+ * A negative one leaves it unset, and so does one too large, which is a mistake, and is told of.
+ */
+static bool G_LevelOption_isSet(const Entity *entity, const char *key, const char *source) {
+
+  if (!entity || !(entity->parsed & ENTITY_FLOAT) || entity->value < 0.f) {
+    return false;
+  }
+
+  if (entity->value > INT16_MAX) {
+    G_Warn("The %s's %s is %s, and at most %d: ignored\n", source, key, entity->string, INT16_MAX);
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * @brief Resolves what the level requests for a numeric setting: its map list
  * entry, then its worldspawn, then Quetoo's built-in value. A value outside 0 to
  * `INT16_MAX` is unset. Prints the value in effect, and where it came from, which may be the cvar.
@@ -149,12 +167,12 @@ float G_LevelOption(const GameEntity *worldspawn, const Cvar *cvar, const char *
   *requested = builtin;
 
   const Entity *entry = G_MapListEntryValue(key);
-  if (entry && (entry->parsed & ENTITY_FLOAT) && entry->value >= 0.f && entry->value <= INT16_MAX) {
+  if (G_LevelOption_isSet(entry, key, "map list")) {
     source = "map list";
     *requested = entry->value;
   } else {
     const Entity *def = gi.EntityValue(worldspawn->def, key);
-    if ((def->parsed & ENTITY_FLOAT) && def->value >= 0.f && def->value <= INT16_MAX) {
+    if (G_LevelOption_isSet(def, key, "worldspawn")) {
       source = "worldspawn";
       *requested = def->value;
     }

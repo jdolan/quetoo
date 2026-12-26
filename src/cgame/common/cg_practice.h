@@ -47,7 +47,7 @@
 /**
  * @brief The most entries of a tier.
  */
-#define PRACTICE_MAX_TIER_ENTRIES 6
+#define PRACTICE_MAX_TIER_ENTRIES 16
 
 /**
  * @brief The most AI players of an entry.
@@ -80,6 +80,12 @@ typedef struct {
    * among the others.
    */
   int32_t numTeams;
+
+  /**
+   * @brief The most players that a match of the ladder holds, as the file's `title` entity sets it, for the
+   * matches whose scenarios bring players of their own, beyond those that they name; or 0.
+   */
+  int32_t maxClients;
 } CGamePracticeLadder;
 
 /**

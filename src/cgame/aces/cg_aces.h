@@ -25,6 +25,7 @@
 #include "bg_aircraft.h"
 #include "bg_flight.h"
 #include "bg_clouds.h"
+#include "cg_aces_units.h"
 #include "cg_parts.h"
 
 #include <ObjectivelyMVC.h>
@@ -130,12 +131,20 @@ extern Cvar *cg_vegetationDensity;
 extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
 extern Cvar *cg_grassDistance;
+extern Cvar *cg_objectDistance;
+extern Cvar *cg_shadowDistance;
 
 extern Cvar *cg_markers;
 extern Cvar *cg_chart;
 extern Cvar *cg_chartAlpha;
 extern Cvar *cg_chartSize;
 extern Cvar *cg_chartZoom;
+
+/**
+ * @brief The units that the HUD shows its measures in, a `CGameUnits`.
+ */
+extern Cvar *cg_units;
+
 extern Cvar *cg_stickCentering;
 extern Cvar *cg_stickRange;
 
@@ -218,8 +227,9 @@ Box3 Cg_AircraftPreviewBounds(int32_t index);
  * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
  * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
  * the livery, by its name, or the default if it has no such livery.
+ * @param cockpit Whether its pilot is out of it, and its cockpit is drawn as they see it.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, const Vec3 origin, const Vec3 angles, float propeller);
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller);
 
 /**
  * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
@@ -259,15 +269,23 @@ void Cg_LoadCrew(void);
  * `EF_SELF` says; and in the rest its crew, as the default pilot. The pilot runs the sequences the server
  * sends for the entity, `ent`; the crew, and the pilot of a preview, which has no entity and is the
  * player as they dress themselves, run those the client game chooses: at ease, at their guns, which
- * shake them as they fire, and dead in a wreck.
+ * shake them as they fire, and dead in a wreck. A gunner holds his gun, where his airframe does not, in
+ * the aircraft's livery.
  */
-void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent);
+void Cg_AddCrew(RenderView *view, int32_t index, const RenderEntity *aircraft, ClientEntity *ent,
+                const CGameModelSkin *livery);
 
 /**
  * @brief Notes that the entity's aircraft fired the gun at its mount, its bullet at `velocity`: its
  * recoil shakes its gunner, who turns to face the way it fires.
  */
 void Cg_CrewFired(const ClientEntity *ent, int32_t mount, const Vec3 velocity);
+
+/**
+ * @return Where the gun of the aircraft's mount has its muzzle, in the aircraft's space, as it is drawn:
+ * in its gunner's hands, or where its mount has it, if its airframe holds it.
+ */
+Vec3 Cg_CrewMuzzle(const ClientEntity *ent, int32_t index, int32_t mount);
 
 /**
  * @return The propeller's blades, and what turns with them but its blades, as loaded for this level,
@@ -305,6 +323,18 @@ const RenderModel *Cg_BalloonModel(void);
  * @return True if the entity is one of them, and is drawn.
  */
 bool Cg_AddBalloon(ClientEntity *ent);
+
+/**
+ * @return How bright the fabric of an airship's hull is, from 1, whole, down as its sections burn and char.
+ */
+float Cg_AirshipChar(const ClientEntity *ent);
+
+/**
+ * @brief The burning of an airship's hull, or of its wreck, along each section of it that is alight: flames that wrap
+ * its sides and stand off its back, black smoke, and the light of it.
+ * @param time When the airship's fire is next due, which is its own.
+ */
+void Cg_AirshipFire(ClientEntity *ent, const PMoveAircraft *a, uint32_t *time, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
 
 /**
  * @brief A balloon striking the ground, burning: a bomb's burst and its crater, and more: fireballs
@@ -389,7 +419,14 @@ void Cg_AddFlakTrails(void);
 void Cg_ShellBurst(const Vec3 point, int32_t calibre, bool earth);
 
 /**
- * @brief The opacity of water thrown up, by a shell or a crash, which covers what is behind it, as spray
+ * @brief A column of spray, thrown up from the surface of water at the point by a shell or a bomb bursting
+ * there, white, as the spray of a crash in water is. It rises 20 m at most at a scale of 1, a 4.5 inch
+ * shell's or a 20 lb bomb's, and as many times that as its scale.
+ */
+void Cg_WaterSpray(const Vec3 point, float scale);
+
+/**
+ * @brief The opacity of water thrown up, by a shell, a bomb or a crash, which covers what is behind it, as spray
  * does, rather than adding light to it.
  */
 #define CG_SPRAY_OPACITY .85f
@@ -732,10 +769,10 @@ void Cg_AddPieces(void);
 void Cg_AddFires(void);
 
 /**
- * @brief A bomb bursting: a flash, a fireball, and a column of earth and smoke, `scale` times as large as
- * a 20 lb bomb's, its `Pm_BombScale`.
+ * @brief A bomb bursting, `scale` times as large as a 20 lb bomb, its `Pm_BombScale`: on the ground, a
+ * flash, a fireball, and a column of earth and smoke; on the water, a column of spray.
  */
-void Cg_Burst(const Vec3 origin, float scale);
+void Cg_Burst(const Vec3 origin, float scale, bool earth);
 
 /**
  * @brief An aircraft crashing, as violently as the velocity it struck at: a flash and a fireball of its
@@ -790,6 +827,71 @@ void Cg_ClearEngines(void);
 void Cg_LoadEngineSound(int32_t i);
 
 /**
+ * @brief Draws a soft, round glow, for this frame alone. A sprite that lives as briefly as it may still stays while the
+ * game is paused, and each frame's would add to the last.
+ */
+void Cg_AddGlow(const Vec3 origin, float size, const Vec3 color);
+
+/**
+ * @brief Loads a searchlight's models, and the picture of its beam.
+ */
+void Cg_LoadSearchlights(void);
+
+/**
+ * @brief Draws a searchlight, its trailer, its yoke and its drum, as its entity points, and by night its beam, and lights
+ * the aircraft that the beam falls on.
+ * @return True if the entity is one, and is drawn.
+ */
+bool Cg_AddSearchlight(const ClientEntity *ent);
+
+/**
+ * @brief A wake that blows the grass, as it lies now, carried aft and downwind, from `start`, its older end, to
+ * `end`, its newer. The air in it blows along `direction`, aft, at `startSpeed` at one end and `endSpeed` at the
+ * other, in metres per second, within the radii, in metres; and it spins about it at `swirl`, in radians per second.
+ * They are in metres, not the view's units.
+ */
+typedef struct {
+  Vec3 start, end, direction;
+  float startRadius, endRadius, startSpeed, endSpeed, swirl;
+  int32_t owner;
+} CGameWake;
+
+/**
+ * @brief Forgets every wake, as a level begins.
+ */
+void Cg_ClearWakes(void);
+
+/**
+ * @brief Reads the wakes that the server tells of, `SV_CMD_WAKES`.
+ */
+void Cg_ParseWakes(void);
+
+/**
+ * @brief Notes the wakes that the aircraft's running propellers are leaving, from where they are drawn, which the
+ * server has not yet closed, so that the air the aircraft predicts through reaches up to them. `owner` is the
+ * client that flies it.
+ */
+void Cg_AddWakeHeads(int32_t owner, const PMoveAircraft *aircraft, bool running, const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up);
+
+/**
+ * @brief Gives the flight model, and everything that reads the wind, the wakes as they lie at the client's time. It
+ * does nothing if they are as they were.
+ */
+void Cg_UpdateWakes(void);
+
+/**
+ * @brief Finds the wakes nearest the point, within the distance of it, in metres, and no more than `max` of
+ * them, nearest first, into `wakes`. The wake of the aircraft that is viewed is among them.
+ * @return How many it found.
+ */
+int32_t Cg_NearestWakes(const Vec3 point, float distance, CGameWake *wakes, int32_t max);
+
+/**
+ * @brief The `wakes` command: reports the wakes that are held, and the nearest to the view.
+ */
+void Cg_Wakes_f(void);
+
+/**
  * @brief The slipstream of an aircraft's propellers this frame, which spins the way each turns: the
  * aircraft's forward axis, and each propeller's hub, its disc's radius and its slipstream's rate, in
  * radians per second, from `Pm_SlipstreamSwirl`. What its engines trail, and the dust it raises, twist
@@ -827,17 +929,16 @@ CGameSprite *Cg_AddPropwashSprite(const CGamePropwash *propwash, const CGameSpri
 void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forward, float rpm, float distance, float density, const CGamePropwash *propwash);
 
 /**
- * @brief Loads the sprites of the droplets of castor oil that a rotary throws onto its pilot's goggles.
+ * @brief Loads the sprites of the raindrops that land on a pilot's goggles.
  */
-void Cg_LoadOilSprites(RenderAtlas *atlas);
+void Cg_LoadRaindrops(RenderAtlas *atlas);
 
 /**
- * @brief Showers the goggles of a pilot whose rotary runs with its castor oil, as its total-loss
- * lubrication throws it out: a few faint droplets every few frames, the more the faster it turns, each
- * wiped away by the wind in a moment. Seen from the cockpit alone; a damaged engine's spatters are the
- * `GogglesView`'s.
+ * @brief Lands raindrops on the goggles of a pilot who flies through rain, the more the harder it rains and the
+ * faster they fly, each of which the wind runs off in a moment. Seen from the cockpit alone; the oil that a
+ * damaged engine spatters on them is the `GogglesView`'s.
  */
-void Cg_AddOilShower(void);
+void Cg_AddRaindrops(void);
 
 /**
  * @brief Dust that an aircraft raises from the ground under it, beside its wheels: tan, larger
@@ -906,6 +1007,18 @@ void Cg_EngineKnockSound(const ClientEntity *ent, int32_t index, const Vec3 engi
  * the balloons, over the client game's hooks.
  */
 void Cg_InstallEntities(void);
+
+/**
+ * @return The distance, in units, to which hangars and guns are drawn, as `cg_objectDistance` sets it,
+ * or 0 for any distance.
+ */
+float Cg_ObjectDistance(void);
+
+/**
+ * @return True if the origin is farther from the eye than `cg_shadowDistance`, so that what stands
+ * there casts no shadow.
+ */
+bool Cg_BeyondShadows(const Vec3 origin);
 
 /**
  * @brief Forgets what was kept of each entity of the last level, by its number: when its exhaust,
@@ -984,6 +1097,23 @@ void Cg_UpdateWind(void);
 Vec3 Cg_WindAt_Aces(const Vec3 point);
 
 /**
+ * @return The wind at an aircraft at the point, in metres per second, by its height above the ground
+ * beneath it, as the game has it: what its instruments and its slipstream are read by.
+ */
+Vec3 Cg_AircraftWind(const Vec3 origin);
+
+/**
+ * @return True if the player reads their measures in imperial units, by `cg_units`, and by the aircraft that they
+ * fly or follow, or are to fly, where the setting leaves it to the aircraft.
+ */
+bool Cg_ImperialUnits(void);
+
+/**
+ * @return The speed of the aircraft that is viewed through the air, in metres per second, worked out once a frame.
+ */
+float Cg_Airspeed(void);
+
+/**
  * @brief Adds a sprite that the wind carries, a puff of smoke, steam, dust or fire: it starts with the
  * wind's velocity, and what slows it, its friction, leaves it drifting downwind, as it fades.
  * @return The sprite, or `NULL` if there was no room for it.
@@ -1041,6 +1171,11 @@ typedef enum {
 } CGameTeamRelation;
 
 /**
+ * @brief Plays a pilot the music of the team that they fly for, and a spectator, or a pilot of no team, both teams'.
+ */
+void Cg_UpdateMusic(void);
+
+/**
  * @return How the team stands to the player in view.
  */
 CGameTeamRelation Cg_TeamRelation(const CGameTeamInfo *team);
@@ -1076,12 +1211,6 @@ bool Cg_TeamColor(const CGameTeamInfo *team, const CGameTeamColors *colors, SDL_
  * foe, and a spectator who follows a pilot sees as that pilot does, as the rest of the HUD does.
  */
 CGameTeamRelation Cg_ClientRelation(const CGameClientInfo *client);
-
-/**
- * @brief Resolves the color of a pilot's name as the player in view sees it, by Cg_ClientRelation.
- * @return True with the color, or false for a pilot who is neither friend nor foe.
- */
-bool Cg_ClientColor(const CGameClientInfo *client, const CGameTeamColors *colors, SDL_Color *color);
 
 /**
  * @brief Draws the blue and red color escapes, which Cg_TintNames names friend and foe with, in the
@@ -1124,11 +1253,6 @@ typedef struct {
    * @brief Its name, which the chart labels it, and the `spawn` setting chooses it by.
    */
   char name[MAX_QPATH];
-
-  /**
-   * @brief What the menu titles it once it is chosen: its name, and for one aloft, its altitude.
-   */
-  char title[MAX_QPATH];
 
   /**
    * @brief The middle of its brush, in the world, which bounds its field, or its place aloft.
@@ -1192,8 +1316,26 @@ typedef struct RespawnViewController RespawnViewController;
 RespawnViewController *Cg_Respawn(void);
 
 /**
- * @brief The main menu's Finish Flight, or Fly: flying, asks the game to end the flight; not, flies
- * where, and in what, the respawn menu has chosen.
+ * @brief What the flight that the pilot has finished did, as the server tells it.
+ */
+typedef struct {
+  GameFlightEnd end;
+  char name[MAX_QPATH * 2]; // the aerodrome, or who shot them down
+  char aircraft[MAX_QPATH];
+  uint32_t time;
+  int32_t points, objectives, kills, assists;
+  bool last; // whether they fly no more, having had a single life
+} CGameDebrief;
+
+/**
+ * @brief Leaves the debrief for the respawn menu.
+ */
+void Cg_EndDebrief(void);
+
+/**
+ * @brief The main menu's Finish Flight, Continue or Fly: flying, asks the game to end the flight; at the
+ * debrief of a flight, goes on to the respawn menu; and else flies where, and in what, that menu has chosen.
+ * Once the match, or a single life, is over, it does nothing, and tells when the next begins.
  */
 void Cg_FlyOrFinishFlight(void);
 

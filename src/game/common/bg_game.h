@@ -132,7 +132,7 @@
 
 /**
  * @brief A team's players wear its colors, whatever their own: its effect color, and its shirt, pants
- * and helmet.
+ * and helmet; and its spawn points are ringed in its color.
  */
 #ifndef G_TEAM_COLORS
 #define G_TEAM_COLORS 1

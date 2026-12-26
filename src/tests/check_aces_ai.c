@@ -40,7 +40,8 @@ START_TEST(check_Aces_AutoLevel) {
     MakeVec3(-25.f, 0.f, -45.f),
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     for (size_t j = 0; j < lengthof(attitudes); j++) {
       Test_Flight t;
       Test_Launch(&t, i, .8f * Pm_Aircraft(i)->maxSpeed, 0.f, 1500.f);
@@ -89,7 +90,8 @@ START_TEST(check_Aces_FlyToward) {
     { "a 20 degree dive", { { .94f, 0.f, -.342f } }, 10 },
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     for (size_t j = 0; j < lengthof(cases); j++) {
       Test_Flight t;
       Test_Launch(&t, i, .8f * Pm_Aircraft(i)->maxSpeed, 0.f, 1500.f);
@@ -120,6 +122,178 @@ START_TEST(check_Aces_FlyToward) {
       ck_assert_float_lt(off, 10.f);
       if (j < 2) {
         ck_assert_float_lt(fabsf(t.pm.s.origin.z - 1500.f), 200.f);
+      }
+    }
+  }
+} END_TEST
+
+/**
+ * @brief Each aircraft, asked over and over for a level course across its nose, as a bot low among hills
+ * is, and banked no further than Pm_BankLimit gives it, holds its height, without stalling or spinning: a
+ * heavy bomber, banked to a right angle after such a course, sank into the ground. The height that each
+ * loses unheld is reported.
+ */
+START_TEST(check_Aces_BankLimit) {
+
+  Test_ForEachAeroplane(i) {
+
+    for (int32_t held = 1; held >= 0; held--) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_ClimbSpeed(Pm_Aircraft(i), 300.f), 0.f, 300.f);
+      t.controls.throttle = 1.f;
+
+      float bank = 0.f, over = 0.f;
+      for (int32_t k = 0; k < 30 * 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_CRASHED); k++) {
+        Vec3 forward, right, up;
+        Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
+        const Vec3 across = Vec3_Normalize(MakeVec3(-forward.y, forward.x, 0.f));
+
+        bank = held ? Pm_BankLimit(t.aircraft, t.pm.s.origin.z, Test_Speed(&t), 1.f) : 0.f;
+        Pm_FlyTowardInBank(t.aircraft, &t.pm.s, across, Vec3_Zero(), bank, 1.f, 0.f, &t.controls);
+        Test_Step(&t);
+
+        if (held) {
+          // once rolled in, it is banked no further than the limit, but for the little it swings past
+          if (k * TEST_MSEC > 5000) {
+            over = Maxf(over, fabsf(Pm_Roll(right, up)) - Degrees(bank));
+          }
+          ck_assert_msg(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)), "%s stalled or crashed",
+                        t.aircraft->name);
+        }
+      }
+
+      Test_Report("%s, %s: %.0f degrees of bank, %.0f m after 30 s at %.0f m/s\n", t.aircraft->name,
+                  held ? "held" : "unheld", Degrees(bank), t.pm.s.origin.z - 300.f, Test_Speed(&t));
+
+      if (held) {
+        ck_assert_float_gt(t.pm.s.origin.z, 270.f);
+        ck_assert_float_lt(over, 10.f);
+      }
+    }
+  }
+} END_TEST
+
+/**
+ * @brief A novice's handling, 0, turns an aircraft wider than an ace's, 1, and never stalls it, as a bot flies it:
+ * the turn rate that each aircraft holds, level, at its climbing speed, is reported. A panic, a haul on the stick
+ * past the stall with the rudder kicked in, stalls it.
+ */
+START_TEST(check_Aces_FlyHandling) {
+
+  int32_t stalled = 0, spun = 0, total = 0;
+  float worst = 0.f;
+
+  Test_ForEachAeroplane(i) {
+
+    float rate[2];
+    for (int32_t ace = 0; ace <= 1; ace++) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_ClimbSpeed(Pm_Aircraft(i), 1500.f), 0.f, 1500.f);
+      t.controls.throttle = 1.f;
+
+      float turned = 0.f, last = t.pm.s.viewAngles.y;
+      for (int32_t k = 0; k < 20 * 1000 / TEST_MSEC; k++) {
+        Vec3 forward;
+        Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+        const Vec3 across = Vec3_Normalize(MakeVec3(-forward.y, forward.x, 0.f));
+
+        Pm_FlyTowardInBank(t.aircraft, &t.pm.s, across, Vec3_Zero(), 0.f, (float) ace, 0.f, &t.controls);
+        Test_Step(&t);
+
+        turned += fabsf(AngleDelta(t.pm.s.viewAngles.y, last));
+        last = t.pm.s.viewAngles.y;
+
+        ck_assert_msg(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)), "%s stalled or crashed, at a handling of %d",
+                      t.aircraft->name, ace);
+      }
+      rate[ace] = turned / 20.f;
+    }
+
+    Test_Report("%s: a novice turns %.1f degrees a second, an ace %.1f\n", Pm_Aircraft(i)->name, rate[0], rate[1]);
+    ck_assert_float_lt(rate[0], .85f * rate[1]);
+    ck_assert_float_gt(rate[0], .6f * rate[1]);
+
+    // a panic, held for 1.5 s, and then flown out of as a bot does: a spin with the throttle shut, the rudder
+    // against it and the stick forward; a stall with the auto-level on; and, once it flies, level
+    Test_Flight t;
+    Test_Launch(&t, i, Pm_ClimbSpeed(Pm_Aircraft(i), 1500.f), 0.f, 1500.f);
+    t.controls.throttle = 1.f;
+
+    bool stall = false, spin = false;
+    float lowest = t.pm.s.origin.z;
+    int32_t flying = 0;
+    for (int32_t k = 0; k < 60 * 1000 / TEST_MSEC && flying < 1000 / TEST_MSEC && !(t.pm.s.flags & PMF_CRASHED); k++) {
+      const bool panic = k * TEST_MSEC < 1500;
+      Pm_FlyTowardInBank(t.aircraft, &t.pm.s, MakeVec3(1.f, 0.f, 0.f), Vec3_Zero(), 0.f, 0.f, panic ? 1.f : 0.f, &t.controls);
+
+      t.stats[STAT_AUTO_LEVEL] = 0;
+      if (t.pm.s.flags & PMF_SPINNING) {
+        t.controls.throttle = 0.f;
+        t.controls.rudder = (t.pm.s.flags & PMF_SPIN_RIGHT) ? -1.f : 1.f;
+        t.controls.elevator = -1.f;
+        t.controls.aileron = 0.f;
+      } else if ((t.pm.s.flags & PMF_STALLED) && !panic) {
+        t.stats[STAT_AUTO_LEVEL] = 1;
+      } else if (!panic) {
+        t.controls.throttle = 1.f;
+      }
+
+      Test_Step(&t);
+      stall |= (t.pm.s.flags & (PMF_STALLED | PMF_SPINNING)) != 0;
+      spin |= (t.pm.s.flags & PMF_SPINNING) != 0;
+      lowest = Minf(lowest, t.pm.s.origin.z);
+      flying = (!panic && !(t.pm.s.flags & (PMF_STALLED | PMF_SPINNING))) ? flying + 1 : 0;
+    }
+    const float lost = 1500.f - lowest;
+    if (Pm_Aircraft(i)->numGuns > 0) {
+      worst = Maxf(worst, lost);
+    }
+    Test_Report("%s in a panic: lost %.0f m before it flew again%s\n", Pm_Aircraft(i)->name, lost, spin ? " (spun)" : "");
+    total++;
+    spun += spin;
+    stalled += stall;
+  }
+
+  Test_Report("%d of %d stalled in a panic, %d of them spinning; the worst fighter lost %.0f m\n", stalled, total, spun, worst);
+  ck_assert_int_gt(stalled * 2, total);
+} END_TEST
+
+/**
+ * @brief Held to a bank wider than it can sustain, as a bot between its clearance and twice it may be, an
+ * aircraft asked to turn and climb one way and then the other neither stalls nor winds into a spiral dive.
+ */
+START_TEST(check_Aces_BankReversals) {
+
+  Test_ForEachAeroplane(i) {
+
+    for (int32_t fade = 0; fade <= 2; fade++) {
+      Test_Flight t;
+      Test_Launch(&t, i, Pm_ClimbSpeed(Pm_Aircraft(i), 250.f), 0.f, 250.f);
+      t.controls.throttle = 1.f;
+
+      float lowest = t.pm.s.origin.z;
+      for (int32_t k = 0; k < 60 * 1000 / TEST_MSEC; k++) {
+        Vec3 forward;
+        Vec3_Vectors(t.pm.s.viewAngles, &forward, NULL, NULL);
+        const float side = (k * TEST_MSEC / 4000) & 1 ? -1.f : 1.f;
+        const Vec3 across = Vec3_Normalize(MakeVec3(-side * forward.y, side * forward.x, .4f));
+
+        const float limit = Pm_BankLimit(t.aircraft, t.pm.s.origin.z, Test_Speed(&t), 1.f);
+        Pm_FlyTowardInBank(t.aircraft, &t.pm.s, across, Vec3_Zero(), Mixf(limit, (float) M_PI_2, fade * .25f),
+                           1.f, 0.f, &t.controls);
+        Test_Step(&t);
+        lowest = Minf(lowest, t.pm.s.origin.z);
+
+        ck_assert_msg(!(t.pm.s.flags & (PMF_CRASHED | PMF_STALLED | PMF_SPINNING)), "%s stalled or crashed",
+                      t.aircraft->name);
+      }
+
+      Test_Report("%s, %d quarters of the way from its limit to a right angle: %.0f m at its lowest\n", t.aircraft->name,
+                  fade, lowest);
+
+      // wider than it can sustain by much, it loses height, but by no more than this it must not
+      if (fade < 2) {
+        ck_assert_float_gt(lowest, 200.f);
       }
     }
   }
@@ -223,10 +397,15 @@ static const struct {
   { "airco-dh2", "caproni-ca3" },
   { "fokker-e3", "albatros-b2" },
   { "breguet-14", "spad-s7" },
+  { "sopwith-strutter", "nieuport-17" },
+  { "sopwith-dolphin", "raf-se5a" },
+  { "sopwith-pup", "nieuport-17" },
+  { "sopwith-snipe", "sopwith-camel" },
   { "fokker-d7f", "siemens-schuckert-d4" },
   { "ansaldo-sva5", "raf-se5a" },
   { "sopwith-camel", "fokker-dr1" },
   { "spad-s13", "fokker-d7" },
+  { "fokker-d8", "fokker-d7" },
   { "nieuport-28", "spad-s13" },
   { "nieuport-17", "albatros-d3" },
   { "airco-dh2", "albatros-d1" },
@@ -239,6 +418,9 @@ static const struct {
   { "raf-be12", "nieuport-17" },
   { "caudron-g3", "caudron-g4" },
   { "albatros-c3", "caudron-g4" },
+  { "rumpler-c4", "albatros-d1" },
+  { "aeg-g4", "gotha-g5" },
+  { "handley-page-o400", "staaken-r6" },
   { "handley-page-o400", "gotha-g5" },
 };
 
@@ -247,7 +429,8 @@ static const struct {
  */
 static int32_t Test_AircraftIndex(const char *name) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     if (!strcmp(Pm_Aircraft(i)->name, name)) {
       return i;
     }
@@ -324,7 +507,8 @@ START_TEST(check_Aces_Formation) {
 
   ck_assert_msg(failures == 0, "%d of %d formations failed, the first %s beside %s", failures, flown, failedWing, failedLeader);
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     if (!inFlight[i]) {
       Test_Report("%s is in no formation pair\n", Pm_Aircraft(i)->name);
     }
@@ -439,7 +623,8 @@ START_TEST(check_Aces_FormationInWind) {
   int32_t flown = 0, failures = 0;
   const char *failed = NULL, *failedWind = NULL;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     const float cruise = Pm_FormationSpeed(a->maxSpeed, a->stallSpeed);
@@ -628,6 +813,62 @@ START_TEST(check_Aces_BotTakeOffIntoWind) {
 } END_TEST
 
 /**
+ * @brief No aircraft crashes on its take-off as it turns on the field as far as a bot turns into a wind,
+ * its wings held level with its ailerons and its stick centred until it has the speed to fly, as a bot
+ * holds them, in the winds that its field lies across. Turned further, the S.E.5a, the Camel, the
+ * SPAD XIII and the S.V.A. 5 dropped a wingtip into the ground.
+ */
+START_TEST(check_Aces_BotTakeOffTurn) {
+
+  const float turn = Radians(PM_FLY_WIND_TAKEOFF_TURN);
+  const Vec3 runway = MakeVec3(cosf(turn), sinf(turn), 0.f);
+  const float angles[] = { 270.f, 250.f };
+
+  for (int32_t index = 0; index < Pm_NumAircraft(); index++) {
+    const PMoveAircraft *a = Pm_Aircraft(index);
+
+    for (size_t i = 0; i < lengthof(angles); i++) {
+      for (float speed = 3.f; speed <= 6.f; speed += 3.f) {
+        const PMoveWind wind = { .speed = speed, .angle = angles[i] };
+        Pm_SetWind(&wind);
+
+        Test_Flight t;
+        Test_Ground(&t, index, 0.f);
+
+        for (int32_t j = 0; j < 40 * 1000 / TEST_MSEC; j++) {
+          if (t.pm.s.flags & PMF_ON_GROUND) {
+            Pm_FlyTowardInWind(t.aircraft, &t.pm.s, runway, Vec3_Zero(), &t.controls);
+
+            Vec3 right, up;
+            Vec3_Vectors(t.pm.s.viewAngles, NULL, &right, &up);
+            t.controls.aileron = Clampf(-Pm_Roll(right, up) / (a->rollRate * .4f) -
+                                        t.pm.s.angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
+
+            if (Vec3_Length(Vec3_Subtract(t.pm.s.velocity, Pm_WindAt(t.pm.s.origin, 2.f))) < 1.3f * a->stallSpeed) {
+              t.controls.elevator = 0.f;
+            }
+          } else {
+            Test_HoldWings(&t);
+            t.controls.rudder = 0.f;
+          }
+
+          Test_Step(&t);
+
+          ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s crashed taking off in a %g m/s wind toward %g",
+                        a->name, speed, angles[i]);
+
+          if (!(t.pm.s.flags & PMF_ON_GROUND) && t.pm.s.origin.z > 15.f) {
+            break;
+          }
+        }
+
+        Pm_SetWind(NULL);
+      }
+    }
+  }
+} END_TEST
+
+/**
  * @return The seconds the aircraft takes to climb from one altitude to another at its climbing speed
  * and full throttle, as Pm_ClimbRate gives its climb at each height, or FLT_MAX if it can not.
  */
@@ -660,7 +901,8 @@ START_TEST(check_Aces_BotPatrolClimb) {
   const int32_t decide = 100 / TEST_MSEC;
   const int32_t turn = 120 * 1000 / TEST_MSEC;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -844,8 +1086,12 @@ void Test_AddAiTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FormationClimb);
   tcase_add_test(tcase, check_Aces_BotCrab);
   tcase_add_test(tcase, check_Aces_BotTakeOffIntoWind);
+    tcase_add_test(tcase, check_Aces_BotTakeOffTurn);
   tcase_add_test(tcase, check_Aces_AutoLevel);
   tcase_add_test(tcase, check_Aces_FlyToward);
+  tcase_add_test(tcase, check_Aces_BankLimit);
+  tcase_add_test(tcase, check_Aces_BankReversals);
+  tcase_add_test(tcase, check_Aces_FlyHandling);
   tcase_add_test(tcase, check_Aces_Formation);
   tcase_add_test(tcase, check_Aces_FormationInWind);
 }

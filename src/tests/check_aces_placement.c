@@ -353,6 +353,44 @@ START_TEST(check_Cg_ColorMapShrink) {
 } END_TEST
 
 /**
+ * @brief Grass is mown to its own heights on an aerodrome's field, by its `mins` and `maxs` or its brush's model,
+ * to its very edge, and stands taller anywhere else, a hangar's ground and the ground under an air start included.
+ */
+START_TEST(check_Cg_GrassHeightScale) {
+
+  List *defs = Entity_LoadAll(
+    "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
+    "{ \"classname\" \"misc_hangar\" \"origin\" \"5000 5000 100\" }\n");
+
+  Entity *entities[8];
+  int32_t n = 0;
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    entities[n++] = node->element;
+  }
+
+  const Box3 models[2] = { Box3_Null(), MakeBox3(MakeVec3(100.f, 100.f, 0.f), MakeVec3(200.f, 300.f, 20.f)) };
+
+  Box3 fields[8];
+  const int32_t count = Cg_AerodromeFields(entities, n, models, 2, Entity_Value, fields, 8);
+  ck_assert_int_eq(2, count);
+
+  ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(1000.f, 2000.f)));
+  ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(1300.f, 2150.f)));
+  ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(150.f, 200.f)));
+  ck_assert_float_eq(GRASS_UNMOWN_SCALE, Cg_GrassHeightScale(fields, count, MakeVec2(1301.f, 2000.f)));
+  ck_assert_float_eq(GRASS_UNMOWN_SCALE, Cg_GrassHeightScale(fields, count, MakeVec2(-4000.f, 0.f)));
+  ck_assert_float_eq(GRASS_UNMOWN_SCALE, Cg_GrassHeightScale(fields, count, MakeVec2(5000.f, 5000.f)));
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+} END_TEST
+
+/**
  * @brief The boxes that the vegetation keeps clear of are the level's entities', as the scenario overlays them: a
  * field's, by its `mins` and `maxs` about its origin, or by its brush's inline model, with 30 m to spare; a hangar,
  * a gun, a windsock and the player's start, by a box about each. An air start, which is aloft and has no box, and
@@ -412,6 +450,14 @@ START_TEST(check_Cg_VegetationScenarioBoxes) {
  * @brief The grid answers whether a point stands within a box's plan, and its clearance of one; no boxes, or a point
  * beyond the grid, answer no.
  */
+START_TEST(check_Cg_VegetationKeepsClearOf) {
+
+  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/buildings/chapel/chapel.obj"));
+  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj"));
+  ck_assert(!Cg_VegetationKeepsClearOf("models/mapobjects/streets/verdun/m3_1.obj"));
+
+} END_TEST
+
 START_TEST(check_Cg_VegetationOccupied) {
 
   CGameVegetationOccupants occupants;
@@ -458,6 +504,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, teardown);
 
   tcase_add_test(tcase, check_Cg_SplitMix);
+  tcase_add_test(tcase, check_Cg_VegetationKeepsClearOf);
   tcase_add_test(tcase, check_Cg_GrassHash);
   tcase_add_test(tcase, check_Cg_GrassTile);
   tcase_add_test(tcase, check_Cg_GrassSample);
@@ -469,6 +516,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ColorMapSample);
   tcase_add_test(tcase, check_Cg_ColorMapSize);
   tcase_add_test(tcase, check_Cg_ColorMapShrink);
+  tcase_add_test(tcase, check_Cg_GrassHeightScale);
   tcase_add_test(tcase, check_Cg_VegetationScenarioBoxes);
   tcase_add_test(tcase, check_Cg_VegetationOccupied);
 

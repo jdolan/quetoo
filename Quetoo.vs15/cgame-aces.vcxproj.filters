@@ -327,11 +327,11 @@
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.h">
       <Filter>src\aces\ui\hud</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.h">
-      <Filter>src\aces\ui\hud</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.h">
       <Filter>src\aces\ui\hud</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\ui\respawn\DebriefViewController.h">
+      <Filter>src\aces\ui\respawn</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\aces\ui\respawn\RespawnViewController.h">
       <Filter>src\aces\ui\respawn</Filter>
@@ -585,6 +585,9 @@
     <ClInclude Include="..\src\cgame\aces\cg_aces_goggles.h">
       <Filter>src\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\cgame\aces\cg_aces_units.h">
+      <Filter>src\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\cgame\aces\cg_aces_names.h">
       <Filter>src\aces</Filter>
     </ClInclude>
@@ -641,6 +644,9 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_goggles.c">
       <Filter>src\aces</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_units.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_names.c">
       <Filter>src\aces</Filter>
     </ClCompile>
@@ -669,6 +675,9 @@
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_balloon.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\cg_aces_searchlight.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\cg_aces_artillery.c">
@@ -755,11 +764,11 @@
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTeamScoreView.c">
       <Filter>src\aces\ui\hud</Filter>
     </ClCompile>
-    <ClCompile Include="..\src\cgame\aces\ui\hud\AcesTargetNameView.c">
-      <Filter>src\aces\ui\hud</Filter>
-    </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\hud\AcesScoreboardView.c">
       <Filter>src\aces\ui\hud</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\aces\ui\respawn\DebriefViewController.c">
+      <Filter>src\aces\ui\respawn</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\aces\ui\respawn\RespawnViewController.c">
       <Filter>src\aces\ui\respawn</Filter>

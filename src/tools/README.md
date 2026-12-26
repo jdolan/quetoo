@@ -32,6 +32,7 @@ Run any of the installed commands:
 - `md3fu`
 - `tintfu`
 - `objfu`
+- `aofu`
 - `skyfu`
 - `symbolicate-dmp`
 - `verify-projects`
@@ -57,9 +58,11 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
+- `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
+- `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
@@ -78,6 +81,7 @@ what they cannot find there.
 - `playerfu.py`: normalize a third-party Quake III player model into Quetoo's
   `players/<name>/` layout
 - `objfu.py`: OBJ viewer, muzzle helper and world/link/view configuration editor
+- `aofu.py`: Bake a model's ambient occlusion into its vertices
 - `skyfu.py`: Skybox cubemap packer
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
@@ -185,6 +189,7 @@ lists a subcommand's options.
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
+| `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -596,6 +601,49 @@ dark water in them, forest floor under the woods, pale dirt roads, and bare chal
 slopes. No light is painted in, since the engine lights the ground; colours vary only gently. Edges are
 smoothed over a texel, so that strips and fields do not step.
 
+The `alpine` preset paints mountains: farmland in the valley floors, giving way above them, and on the steeper
+slopes, to pasture, bare rock on the cliffs, firs among the woods, and beech woods still bare high up in spring. A
+faint blue in its terrain map, under half and so no water, is the shingle of a river's bed. `--snowline METRES` lays
+snow above that height in spring, in any preset, and 600 higher in autumn; summer has none, and winter's covers all:
+
+```sh
+terrainfu ground heights.png ground.jpg --size 20000 20000 --z-range 0 2000 --terrain terrain.png \
+  --preset alpine --snowline 1350 --season spring
+```
+
+The `picardy` preset paints the Somme's chalk as photographs of the war and of the country today show it, and is
+Cappy's: narrow strips with pale cart tracks beside some of their edges, chalk showing on rises and drawn out down the
+slopes, damp darker ground in the hollows and blotches in a crop, a village square worn into grass, and a front whose
+spoil and shell holes are chalk-white, with a ragged edge and single holes in the fields behind it. It has no sprayer's
+tramlines. With `--map`, the generated `.map`, and `--buildings`, their manifest, it paints
+yards and kitchen gardens about the buildings and, about a village, paddocks and orchards with hedges and paths.
+`--keep-off` names scenario files whose airfields and guns no hole or paddock is painted on; holes keep off roads,
+rivers and buildings too:
+
+```sh
+terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png \
+  --front front.png --preset picardy --pixels 8192 --relief-pixels 4096 --normalmap ground_norm.jpg \
+  --map cappy.map --buildings buildings.json --keep-off _aerodromes.ent _guns.ent
+```
+
+The `flanders` preset paints the Ypres salient and its hinterland, and is Flanders': strips cut across into small
+fields, a ditch along most of the lines between them, brown-grey clay and no chalk, shell holes brimming with muddy
+water, ponds by the farms, rubble about the ruins, footpaths and duckboards about the front, and in autumn and winter
+water over the low ground by the becks. It takes `--map`, `--buildings` and `--keep-off` as `picardy` does.
+
+The `argonne`, `st-mihiel` and `verdun` presets paint the country of the Meuse, one country with each map's own soil:
+narrow strips in furlongs with no hedge between them, meadows down the valley floors with old river courses in them,
+pale marl on the rises and no chalk. Saint-Mihiel's Woevre lies in raised beds on the plain below 258 m, its villages'
+fruit trees run far out in strips and its ponds have reeds; Verdun's front is rim against rim. The `vosges` preset is
+the mountain preset's, with a plain of narrow strips below, vineyards on walled terraces at the foot of the slopes,
+and open summits mottled with heath and grey stone; `grappa`'s has the Piave's braided gravel, a plain planted with
+rows of vine-bearing pollards, terraces, and bare karst, white limestone ledges and round cattle ponds. Each paints
+about the buildings with `--map`, `--buildings` and `--keep-off`.
+
+What a preset paints besides the fields is `country.py`'s, and a preset without its keys is painted as it was. A
+preset's `greens` is the saturation that every green of the finished ground keeps of what it is written with, its
+lightness unchanged: 0.8, for every preset.
+
 The same seed paints the same land at any `--pixels`, the finer the sharper: fields, hedges, woods and craters lie
 in the same places at 4096 as at 8192. A finer texture also shows what a coarser one cannot hold without aliasing,
 each detail fading in as its texels grow fine enough: sharper rows, a balk of grass between a field's strips, a
@@ -626,7 +674,7 @@ is asked for, as quemap's are, for there is no `ground.jpg`.
 where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. `--relief-pixels`
 writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
 under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
-nearest, and warns that it does, so they save disk and download, not video memory.
+bilinearly, and warns that it does, so they save disk and download, not video memory.
 
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
@@ -639,9 +687,9 @@ A map's gun positions, as a pilot found batteries from the air, are painted in i
 of trampled earth about the pieces, the track worn to it from the road and the spoil of their pits. So they are
 painted as roads are, and kept clear of woods and grass.
 
-A material's texture is four layers of its size, uncompressed, so a 4096 texture costs about 340 MB of
-video memory, and an 8192 one four times that, 1.4 GB with its mipmaps. Painting cappy's at 8192 takes about two
-and a half minutes a season and 14 GB of memory, 19 GB for autumn's turned woods; at 4096, 40 seconds and 4 GB.
+A ground's material is three layers of its size, which the engine compresses as it first loads them: a 4096 one
+takes about 64 MB of video memory, and an 8192 one 256 MB. Painting cappy's at 8192 takes about three minutes a season
+and 15 GB of memory; at 4096, 50 seconds and 4 GB.
 A material stage can lay a small tiling texture over the mega-map for the grain seen up close.
 
 ### terrainfu front
@@ -681,6 +729,27 @@ terrainfu mask cappy-terrain.png cappy-grass.png
 - The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
   (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
   `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+
+It needs numpy, scipy and Pillow.
+
+### terrainfu teams
+
+Makes the grid that the game reads to tell whose ground a place is on: no man's land, team 1's or team 2's.
+
+```sh
+terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/verdun/sortie-template.ent \
+  --chart chart.jpg --picture verdun-teams.jpg
+```
+
+- The front's mask cuts the map in two, and the teams' aerodromes in the scenario (`func_aerodrome_team1` and
+  `func_aerodrome_team2`) say whose each part is. A front that leaves any other number of parts, a part with no
+  aerodrome, or both teams' aerodromes in one part, is an error: change the painting, or the scenario.
+- The grid is `--cells` squares a side (default 512), a byte to a square and nothing else in the file: `0` in no man's
+  land, `1` on team 1's ground and `2` on team 2's. Its rows run from the north, and each from the west, over the whole
+  terrain, as the chart's do.
+- No man's land is where the mask is at least half: the band between the trenches, and half of what it fades over
+  beyond them.
+- `--picture` paints the grid over the `--chart`, team 1's ground blue and team 2's red, to be looked at.
 
 It needs numpy, scipy and Pillow.
 
@@ -761,7 +830,10 @@ far their walls reach below the ground.
 - `--weight KIND VILLAGE COUNTRYSIDE` sets how often a kind is drawn in each; by default houses fill the
   villages and farms and barns the countryside. A kind with no weight is never drawn.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
-  stand in the way of new ones. `--max-slope`, `--margin`, `--keep-out` and `--seed` apply to them all: the steepest ground to
+  stand in the way of new ones. `--fields ENT`, repeatable, reads a scenario of the map, and keeps every building off its
+  aerodromes' fields and `--field-margin` (default 100) about them: the roads of a real map cross its fields, and
+  buildings line roads. Every other building stands where it would without. `--max-slope`, `--margin`, `--keep-out`
+  and `--seed` apply to them all: the steepest ground to
   stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
   repeatable) to stand nothing, and the random seed (default 0).
 - A building stands on the ground at its middle, but no higher than its `foundation` above the lowest
@@ -812,11 +884,79 @@ terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
 - Its sides map into `--atlas`, which it writes: a patch of one colour for each model's walls and one for its roof,
   the means of its textures over them, so that one texture draws every stand-in. `--texture` is its name in the map,
   `aces/buildings-standin` by default.
-- A ruin, which is not solid, and a mill, which stands on its post, keep a hull of clip of their own.
+- A ruin has no roof, and is open between its walls, so it is a box in each stretch of wall that it has left, six at most
+  (`WALLS`), and of what is left of its floors. A place is wall if the first of the mesh's surfaces above the ground there
+  faces up. The boxes keep 0.05 inside the walls and 0.25 below their tops, and stop below any hole in a wall that they
+  would be seen through from outside. Aircraft and shots pass between them, and the ground there is drawn, which a hull
+  would bury.
+- A mill, which stands on its post, keeps a hull of clip of its own.
 - `--sheet` draws each model's side and end, its mesh in grey and its stand-in in red, to check the fits by eye.
 - `--game` is the directory the manifest's models are in, by default the nearest above the manifest that holds them.
 
 It needs numpy and Pillow.
+
+## blockfu
+
+Stands each street block of a painted city as one solid brush, for a city too large to build house by house, such as
+London, which is seen from high above. It takes the place of sceneryfu:
+
+```sh
+terrainfu brushes ... | blockfu --terrain london-terrain.png --city london-city.png \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o london.map
+blockfu --paint textures/aces/roofs.jpg
+```
+
+- A block is what the city mask holds between the terrain map's roads, rivers and woods. Its brush stands on its convex
+  outline, cut in two along its length, and in two again, until each part's outline holds little but the block.
+- Its flat top is painted by `--paint` with rows of roofs as they are seen from above, along its longest side, and its
+  walls show terracefu's house fronts. Each block stands `--heights` above the highest of its ground.
+- The blocks of each square of the town 1500 units wide are a `func_wall`, as terraces are.
+- `--bridges` lays a deck wherever a road crosses water, so paint the water under it.
+- `--landmarks` takes a JSON list of buildings, each a few convex solids, as `blockfu.py` says at its top, which no
+  block stands on.
+
+## terracefu
+
+Builds a painted city up in terraces: houses joined wall to wall down both sides of its streets, with yards behind, each
+terrace one solid brush with a pitched roof, those of each square of the town 500 units wide a `func_wall`, so that the
+ground is not cut along every building that meets it. It runs after sceneryfu, whose buildings in the city it takes out, and
+before standinfu, which stands the rest:
+
+```sh
+terrainfu brushes ... | sceneryfu --buildings buildings.json ... \
+  | terracefu --terrain verdun-terrain.png --city verdun-city.png --buildings buildings.json --cobbles --walls --models models/mapobjects/streets/verdun \
+      --trees charts/verdun/trees.png \
+  | standinfu --buildings buildings.json --atlas textures/aces/buildings-standin.png -o verdun.map
+terracefu --paint textures/aces/terraces.jpg
+```
+
+- The terrain map and the city mask are read as `brushes`, `ground` and `chart` read such an image: the centres of its
+  corner pixels on the terrain's corners (`toolcommon.Extent`).
+- The streets are the terrain map's roads inside the city mask. Each straight stretch gets terraces 8 to 10 deep on both
+  sides, as near as they fit, none on a road, water, woods, another terrace or a building that stays.
+- A landmark in the city (`church`, `chapel`, `hall` and the rest of sceneryfu's `LANDMARKS`) stays, and the terraces
+  keep clear of it. `--landmark NAME X Y YAW` stands a building of the manifest where it is asked for.
+- `--fields` takes a scenario, whose aerodromes' fields, and `--field-margin` about them, no terrace stands on.
+  `--keep-out X Y R` keeps them off anything else that stands in the town, such as a balloon's winch.
+- `--cobbles` cobbles the streets, 7 units wide, cut to the ground's facets and just above them, and `--walls` walls
+  a back yard in behind each terrace that has room for one, on every side but the house's. Both are written under
+  `--models`, a directory under the game data's `models/`, as `misc_model`s, one to a square of the town 500 units
+  wide, with their cobbles' material and textures beside them. A square's model that an earlier run wrote there, and
+  this one does not, is removed; nothing else in the directory is touched. As brushes, thin ones close over the ground, quemap
+  would drop faces of the ground beside them and compile a map several times the size.
+- `--trees IMAGE` writes a mask, over the ground's extent, of clumps of trees in the open ground of the city. A
+  `misc_vegetation` with `"mask" "charts/<map>/trees"` plants it.
+- `--paint` draws their texture, 4096 square over 56 units: fronts of three storeys and of two, backs, a tiled and a
+  slated roof and gable ends, with its `_norm` map and both again as `-winter`. Its material is the game data's, with
+  `roughness 1` for the normal map.
+- `terrainfu ground --gardens` paints the city's open ground as back gardens, with a pavement beside each street.
+- Where the painted city takes in the cores of villages too, `terrainfu town city.png town.png --size 18000 18000
+  --at X Y` keeps of it the town at X Y alone. Give that mask to `terracefu --city` and `terrainfu mask --city`, and
+  to `terrainfu ground --gardens town.png` beside `--city city.png`, so that the villages are left as they are.
+- `terrainfu chart` draws each terrace's footprint as a building's. A terraced map gives `terrainfu mask` its city with
+  `--city`, or grass grows on the roofs: it grows on anything solid that is drawn.
+
+It needs numpy, Pillow and scikit-image.
 
 ## grassfu
 
@@ -981,6 +1121,25 @@ written.
 `--screenshot` of a surface at full travel. A `--screenshot` renders into a hidden window. The
 wheels, which the game turns by the distance an aircraft rolls on the ground, and the wings and tail
 it breaks into, are drawn at rest.
+
+## aofu
+
+Finds how much of the light from all about reaches each vertex of an OBJ, past the rest of the model, and writes it as the
+vertex's color, a grey, `v x y z r g b`. The renderer keeps that much of the ambient light from the model, as the Ambient
+occlusion setting (`r_ambientOcclusion`) has it, and no other light. A model with no colors is lit as if it stood in the
+open. **Bake a model last**, once its shape and its materials are done, and again after any change to either.
+
+```sh
+aofu.py target/default/models/weapons/*/tris.obj
+```
+
+- Each model is written over, and casts on itself alone. `--together` bakes those given as parts of one, which cast on each
+  other, and `--with` names a model that casts on them and is not written. They must share their axes.
+- `-o DIR` writes there instead, each model by its name, or, where two share one, as the weapons' `tris.obj` do, under
+  its own directory's name: `DIR/shotgun/tris.obj`.
+- Glass, a material whose `surface` is a `blend_`, casts nothing. An `alpha_test` one casts where its picture is solid.
+- Bounced light reaches everywhere: no vertex is darker than `BOUNCED`, 33%, or an open cockpit's gauges could not be read.
+- The shade is by vertex, so a large flat face with no vertex near a corner shows none there.
 
 ## objfu
 

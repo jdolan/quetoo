@@ -147,8 +147,39 @@ START_TEST(check_Aces_Balloon) {
   ck_assert_float_eq(speed, PM_BALLOON_TERMINAL);
 
   const float damage[4] = { 10.f, 0.f, 30.f, 30.f };
-  ck_assert_int_eq(2, Pm_BalloonCredit(damage, 4));
-  ck_assert_int_eq(-1, Pm_BalloonCredit((const float[2]) { 0.f, 0.f }, 2));
+  ck_assert_int_eq(2, Pm_MostDamage(damage, 4));
+  ck_assert_int_eq(-1, Pm_MostDamage((const float[2]) { 0.f, 0.f }, 2));
+} END_TEST
+
+/**
+ * @brief The structure of the airframe that a round strains is the one that it strikes: the tail behind the forward
+ * edge of the tail's own parts, the wing on the side that it meets, and either wing at the fuselage's centre, as
+ * the other says. It was once the one where the round entered the cube that the entity is, so that every round
+ * from astern strained the tail, and one from below strained whichever the cube's face it met.
+ */
+START_TEST(check_Aces_AirframeStructure) {
+
+  Test_ForEachAeroplane(i) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    float tail = -FLT_MAX;
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      if (a->hitZones[j] == PM_ZONE_ELEVATOR || a->hitZones[j] == PM_ZONE_RUDDER) {
+        tail = fmaxf(tail, a->hitBoxes[j].maxs.x);
+      }
+    }
+    ck_assert_msg(tail > -FLT_MAX, "%s has no tail", a->name);
+
+    ck_assert_int_eq(2, Pm_AirframeStructure(a, MakeVec3(tail - .1f, 0.f, 0.f), false));
+    ck_assert_int_eq(2, Pm_AirframeStructure(a, MakeVec3(tail - .1f, 3.f, 1.f), true));
+
+    ck_assert_int_eq(0, Pm_AirframeStructure(a, MakeVec3(tail + .5f, 3.f, 1.f), false));
+    ck_assert_int_eq(1, Pm_AirframeStructure(a, MakeVec3(tail + .5f, -3.f, 1.f), true));
+
+    ck_assert_int_eq(0, Pm_AirframeStructure(a, MakeVec3(tail + .5f, 0.f, 0.f), false));
+    ck_assert_int_eq(1, Pm_AirframeStructure(a, MakeVec3(tail + .5f, 0.f, 0.f), true));
+  }
 } END_TEST
 
 /**
@@ -168,7 +199,7 @@ START_TEST(check_Aces_BalloonDamage) {
   }
 
   ck_assert_int_eq(25, hits);
-  ck_assert_int_eq(0, Pm_BalloonCredit(damage, 3));
+  ck_assert_int_eq(0, Pm_MostDamage(damage, 3));
   ck_assert(damage[0] > damage[2] && damage[2] > 0.f && damage[1] == 0.f);
 
 } END_TEST
@@ -270,7 +301,8 @@ START_TEST(check_Aces_WreckFlies) {
 
       uint32_t seed = 7 + (uint32_t) (si * 10 + ai);
 
-      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      Test_ForEachAeroplane(i) {
+
         for (int32_t k = 0; k < 6; k++) {
           const PMoveAircraft *a = Pm_Aircraft(i);
           const Test_WreckResult r = Test_Wreck(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, altitudes[ai], 0, &seed);
@@ -328,7 +360,8 @@ START_TEST(check_Aces_WreckFlies) {
     float seconds = 0.f, angle = 0.f, speed = 0.f;
     uint32_t seed = 99 + (uint32_t) di;
 
-    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+    Test_ForEachAeroplane(i) {
+
       for (size_t ai = 0; ai < lengthof(altitudes); ai++) {
         const PMoveAircraft *a = Pm_Aircraft(i);
         const Test_WreckResult r = Test_Wreck(i, .75f * a->maxSpeed, 0.f, 0.f, altitudes[ai], damaged[di].lost, &seed);
@@ -491,7 +524,8 @@ START_TEST(check_Aces_LostSurfaces) {
       int32_t n = 0, down = 0, lived = 0, spins = 0;
       float seconds = 0.f, sink = 0.f;
 
-      for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+      Test_ForEachAeroplane(i) {
+
         const PMoveAircraft *a = Pm_Aircraft(i);
         const Test_PilotResult r = Test_Pilot(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, 300.f, cases[ci].lost);
 
@@ -654,7 +688,8 @@ START_TEST(check_Aces_BrokenUp) {
         int32_t n = 0, down = 0, kept = 0;
         float seconds = 0.f, longest = 0.f, fall = 0.f, bank = 0.f, pitch = 0.f;
 
-        for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+        Test_ForEachAeroplane(i) {
+
           const PMoveAircraft *a = Pm_Aircraft(i);
           const Test_BreakResult r = Test_Break(i, states[si].speed * a->maxSpeed, states[si].pitch, states[si].bank, cases[ci].broken, wreck);
 
@@ -757,7 +792,8 @@ START_TEST(check_Aces_Shimmy) {
 
   Test_Report("\n%-24s %6s %7s %7s %7s %7s\n", "aircraft", "health", "bank", "roll/s", "pitch/s", "strayed");
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     const float speed = .75f * a->maxSpeed;
 
@@ -814,7 +850,8 @@ START_TEST(check_Aces_ShimmyBots) {
     { "a 20 degree dive", { { .94f, 0.f, -.342f } }, 10 },
   };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     for (size_t j = 0; j < lengthof(cases); j++) {
       Test_Flight t;
       Test_Launch(&t, i, .8f * Pm_Aircraft(i)->maxSpeed, 0.f, 1500.f);
@@ -874,8 +911,7 @@ START_TEST(check_Aces_WoundCurves) {
 
 /**
  * @brief A whole engine throws no spatters of oil, and a damaged one throws them oftener and thicker the
- * worse it is damaged; a rotary showers its pilot in droplets of castor oil as it runs, a few every few
- * frames; the wind wipes the oil away faster the faster the aircraft flies; and a spatter lands, clings
+ * worse it is damaged; rain lands on the goggles of who flies through it; the wind wipes the oil away faster the faster the aircraft flies; and a spatter lands, clings
  * and is wiped away until none is left.
  */
 START_TEST(check_Aces_OilCurves) {
@@ -891,19 +927,19 @@ START_TEST(check_Aces_OilCurves) {
     ck_assert(Cg_OilThickness(Cg_OilLeak(e)) >= Cg_OilThickness(Cg_OilLeak(e + .05f)));
   }
 
-  // a rotary throws none at rest or turning over, and at its rated speed, one to three droplets at a
-  // time, a few every few frames of sixty a second: a burst at least every ten
+  // an engine throws none at rest or turning over
   ck_assert(!Cg_OilTurning(0.f));
   ck_assert(!Cg_OilTurning(.2f));
   ck_assert(Cg_OilTurning(.5f));
-  ck_assert_float_eq(Cg_OilShower(0.f), 0.f);
-  ck_assert_float_eq(Cg_OilShower(.2f), 0.f);
-  ck_assert(Cg_OilShower(.4f) > 0.f);
-  ck_assert(2.f / Cg_OilShower(1.f) < 10.f / 60.f);
-  ck_assert(Cg_OilShower(1.f) < 60.f);
 
-  for (float rpm = .3f; rpm <= 1.5f; rpm += .05f) {
-    ck_assert(Cg_OilShower(rpm) >= Cg_OilShower(rpm - .05f));
+  // rain lands none in the dry, some on an aircraft at rest, and the more the harder it falls and the faster one flies
+  ck_assert_float_eq(Cg_RainShower(0.f, 50.f), 0.f);
+  ck_assert(Cg_RainShower(1.f, 0.f) > 0.f);
+
+  for (float rain = .1f; rain <= 1.f; rain += .1f) {
+    ck_assert(Cg_RainShower(rain, 40.f) > Cg_RainShower(rain - .1f, 40.f));
+    ck_assert(Cg_RainShower(rain, 40.f) > Cg_RainShower(rain, 20.f));
+    ck_assert(Cg_RainShower(rain, 200.f) < 60.f);
   }
 
   ck_assert_uint_ge(Cg_OilInterval(0.f), 8000);
@@ -1086,7 +1122,8 @@ START_TEST(check_Aces_CollisionPart) {
 
   int32_t structure;
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     for (int32_t j = 0; j < a->numHitBoxes; j++) {
@@ -1114,6 +1151,7 @@ START_TEST(check_Aces_CollisionPart) {
                         "%s's aileron is part %d, structure %d", a->name, part, structure);
           break;
         case PM_ZONE_AIRFRAME:
+        case PM_ZONE_GAS:
           break;
       }
     }
@@ -1218,6 +1256,7 @@ void Test_AddDamageTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Slump);
   tcase_add_test(tcase, check_Aces_Balloon);
   tcase_add_test(tcase, check_Aces_BalloonDamage);
+  tcase_add_test(tcase, check_Aces_AirframeStructure);
   tcase_add_test(tcase, check_Aces_BalloonHaul);
   tcase_add_test(tcase, check_Aces_WreckFlies);
   tcase_add_test(tcase, check_Aces_LostSurfaces);

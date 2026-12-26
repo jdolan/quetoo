@@ -138,15 +138,54 @@ class Canvas:
     return tuple((pixel_noise(self.rng, self.pixels, self.pixels, scale) - 0.5) * 4 * amplitude for _ in range(2))
 
 
+def terrace_building(lines):
+  """A terrace's brush as a building, ("terrace", x, y, z, yaw, (length, depth)): the rectangle of its base."""
+  corners = mapfile.brush_vertices(mapfile.brush_planes(lines))
+  low = min(c[2] for c in corners)
+  base = [c for c in corners if c[2] < low + 1e-2]
+  if len(base) != 4:
+    return ("landmark",) + block_building(lines)[1:]  # one of blockfu's, round or many-sided
+  x, y = (sum(c[k] for c in base) / len(base) for k in (0, 1))
+  first = base[0]
+  # of the three other corners, the farthest lies across it, and the longer of the rest down its length
+  _, side, end = sorted(base[1:], key=lambda c: -math.dist(c[:2], first[:2]))
+  length, depth = math.dist(side[:2], first[:2]), math.dist(end[:2], first[:2])
+  yaw = math.degrees(math.atan2(side[1] - first[1], side[0] - first[0]))
+  return "terrace", x, y, low, yaw, (length, depth)
+
+
+def block_building(lines):
+  """A block's brush as a building, ("block", x, y, z, yaw, (length, depth)): the rectangle about its outline that
+  lies along its longest side."""
+  corners = mapfile.brush_vertices(mapfile.brush_planes(lines))
+  low = min(c[2] for c in corners)
+  base = sorted({(round(c[0], 3), round(c[1], 3)) for c in corners if c[2] < low + 1e-2})
+  cx, cy = (sum(p[k] for p in base) / len(base) for k in (0, 1))
+  ring = sorted(base, key=lambda p: math.atan2(p[1] - cy, p[0] - cx))
+  a, b = max(zip(ring, ring[1:] + ring[:1]), key=lambda e: math.dist(*e))
+  yaw = math.atan2(b[1] - a[1], b[0] - a[0])
+  u = [(p[0] - cx) * math.cos(yaw) + (p[1] - cy) * math.sin(yaw) for p in base]
+  v = [(p[1] - cy) * math.cos(yaw) - (p[0] - cx) * math.sin(yaw) for p in base]
+  mu, mv = (max(u) + min(u)) / 2, (max(v) + min(v)) / 2
+  x, y = cx + mu * math.cos(yaw) - mv * math.sin(yaw), cy + mu * math.sin(yaw) + mv * math.cos(yaw)
+  return "block", x, y, low, math.degrees(yaw), (max(u) - min(u), max(v) - min(v))
+
+
 def read_buildings(map_path, manifest_path):
   """The buildings in a generated map, as (name, x, y, z, yaw, (length, width)): the misc_models of the buildings
-  manifest's directory, with the footprints the manifest gives them."""
+  manifest's directory, with the footprints the manifest gives them, the terraces that terracefu stood and the blocks
+  that blockfu did."""
+  import blockfu
   import sceneryfu
+  import terracefu
 
   out = []
   try:
     sizes = {b.name: (b.depth, b.width) for b in sceneryfu.load_manifest(manifest_path)}
     for entity in mapfile.read_map(map_path):
+      out += [terrace_building(b) for b in entity.brushes if any(f" {terracefu.TEXTURE} " in line for line in b)
+              and not any(f" {blockfu.TEXTURE} " in line for line in b)]
+      out += [block_building(b) for b in entity.brushes if any(f" {blockfu.TEXTURE} " in line for line in b)]
       model = entity.keys.get("model", "")
       if entity.classname != "misc_model" or not model.startswith(BUILDINGS_MODELS):
         continue
@@ -404,13 +443,14 @@ def roads(cv, rgb, terrain, grain):
   return mix(rgb, ROAD_FILL, inner * 0.8)
 
 
-def blocks_of(cv, built):
-  """A mask of buildings' footprints, a little larger than life so that a village reads, drawn at twice the chart's size."""
+def blocks_of(cv, built, larger=2.2):
+  """A mask of buildings' footprints, `larger` than life, drawn at twice the chart's size: a house a little larger
+  than it is, so that a village reads."""
   from PIL import Image, ImageDraw
   w = h = cv.pixels
   blocks = Image.new("L", (w * 2, h * 2), 0)
   draw = ImageDraw.Draw(blocks)
-  s = 2.2 / cv.mpp * 2
+  s = larger / cv.mpp * 2
   for _, x, y, _, yaw, (length, width) in built:
     px, py = cv.px(x, y)
     a = math.radians(yaw)
@@ -425,11 +465,18 @@ def blocks_of(cv, built):
 
 def buildings(cv, rgb, built, grain):
   """The buildings, in black, and a faint red over the villages, which are the dense clusters among them. A farm
-  along a road is not shaded."""
+  along a road is not shaded. A town's blocks, which stand too thick for either, are drawn true to size in a thinner
+  ink, so that its streets and its river show."""
   from scipy import ndimage
-  blocks = blocks_of(cv, built)
+  town = [b for b in built if b[0] == "block"]
+  if town:
+    rgb = ink(rgb, INK, blocks_of(cv, town, 1.0) * 0.45, grain)
+    built = [b for b in built if b[0] != "block"]
+  # what else a town of blocks holds are its landmarks, which are true to size too
+  larger = 1.0 if town else 2.2
+  blocks = blocks_of(cv, built, larger)
   clustered = [built[i] for cluster in villages([(b[1], b[2]) for b in built]) for i in cluster]
-  inside = blocks_of(cv, clustered)
+  inside = blocks_of(cv, clustered, larger)
   tint = ndimage.gaussian_filter(ndimage.maximum_filter(inside, size=int(12 * 4 / cv.mpp)), 3 * 4 / cv.mpp)
   rgb = mix(rgb, BUILT, np.clip(tint * 1.6, 0, 1) * 0.3)
   return ink(rgb, INK, blocks * 1.05, grain)
