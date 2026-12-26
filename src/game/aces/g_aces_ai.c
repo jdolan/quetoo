@@ -559,6 +559,25 @@ typedef struct {
   int32_t evadeMillis;
 
   /**
+   * @brief The skill at which a pilot flies its aircraft as well as it can be flown, to the stall's edge:
+   * below it, the stick stays further wide of the stall, as a novice's does, in proportion. The roster's
+   * pilots, and so every pilot that flew before, are at it or above it.
+   */
+  float handlingSkill;
+
+  /**
+   * @brief A frightened pilot's panic: the skill below which a fighter's pilot may, with an enemy on its
+   * tail, haul the stick back past the stall and kick its rudder; how near that enemy must be, in metres,
+   * and how nearly its nose must point at the pilot, as a cosine; the chance each second, at a skill of 0,
+   * that it does, falling to nothing at that skill; for how many milliseconds the panic lasts; and the
+   * height above the ground below which it keeps its head, and the height below which it flies as well as
+   * it can be flown, for the ground does not forgive a novice's wide turn.
+   */
+  float panicSkill, panicRange, panicAim, panicRate;
+  int32_t panicMillis;
+  float panicHeight, carefulHeight;
+
+  /**
    * @brief How a bot lands: how far from where it touches down it joins its final, the line of its approach; the slope
    * of its glide, which is its tangent; the height above the ground from which it flares; how far from its
    * field's middle it touches down, as a share of the half of its length; and how many milliseconds it has
@@ -771,6 +790,14 @@ static const GameAiDoctrine doctrine = {
   .evadeRange = 1200.f,
   .evadeTurn = 45.f,
   .evadeMillis = 3000,
+  .handlingSkill = .45f,
+  .panicSkill = .45f,
+  .panicRange = 250.f,
+  .panicAim = .94f,
+  .panicRate = .2f,
+  .panicMillis = 1500,
+  .panicHeight = 300.f,
+  .carefulHeight = 450.f,
   .finalRange = 1800.f,
   .glide = .085f,
   .flareHeight = 8.f,
@@ -5218,6 +5245,109 @@ static void G_Ai_FlyAirship(GameClient *cl, GameAiPilot *p, const PMoveAircraft 
 }
 
 /**
+ * @return The enemy fighter that has the bot in its sights, or NULL: the nearest armed enemy aircraft that
+ * the bot sees within the panic range, behind it, with its nose on it.
+ */
+static const GameClient *G_Ai_Hunter(const GameClient *cl) {
+
+  const GameClient *hunter = NULL;
+  float nearest = doctrine.panicRange;
+
+  const Vec3 forward = G_Ai_Forward(cl);
+
+  G_ForEachClient(other, {
+    if (other == cl || G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || G_Ai_Aircraft(other)->numGuns == 0) {
+      continue;
+    }
+
+    const Vec3 to = Vec3_Subtract(cl->entity->s.origin, other->entity->s.origin);
+    const float distance = Vec3_Length(to);
+    if (distance >= nearest || !G_Ai_Sees(cl, other)) {
+      continue;
+    }
+
+    // it lies behind the bot, and points its nose at it
+    const Vec3 dir = Vec3_Scale(to, 1.f / Maxf(distance, 1.f));
+    if (Vec3_Dot(dir, forward) < 0.f) {
+      continue;
+    }
+
+    if (Vec3_Dot(dir, G_Ai_Forward(other)) > doctrine.panicAim) {
+      nearest = distance;
+      hunter = other;
+    }
+  });
+
+  return hunter;
+}
+
+/**
+ * @return The height of the bot's aircraft above the ground, or water, beneath it.
+ */
+static float G_Ai_Height(const GameClient *cl) {
+
+  const Vec3 origin = cl->entity->s.origin, below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+  return gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+}
+
+/**
+ * @return The handling that the bot flies its aircraft with, from 0, a novice's, to 1, an ace's: its skill's,
+ * but an ace's wherever it is near the ground, with the ground ahead, or coming in to land, whose room was
+ * tuned for the best that its aircraft does.
+ */
+static float G_Ai_Handling(const GameClient *cl, const GameAiPilot *p) {
+
+  // a pilot at the skill that flies it as well as it can be flown always does, and need look no further
+  if (G_Ai_Skill(cl) >= doctrine.handlingSkill) {
+    return 1.f;
+  }
+
+  if (p->landing != G_AI_LANDING_NONE || (cl->ps.pmState.flags & PMF_ON_GROUND) || p->rolling ||
+      G_Ai_Height(cl) < doctrine.carefulHeight) {
+    return 1.f;
+  }
+
+  const Vec3 origin = cl->entity->s.origin, ahead = Vec3_Fmaf(origin, doctrine.lookAhead, cl->ps.pmState.velocity);
+  if (gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f) {
+    return 1.f;
+  }
+
+  return Clampf01(G_Ai_Skill(cl) / doctrine.handlingSkill);
+}
+
+/**
+ * @return How far a frightened pilot hauls the stick back, from 0 to 1: a fighter's pilot, below the skill
+ * that keeps a head, with an enemy on its tail, high above the ground, may panic, as often as its skill is
+ * low, and holds the stick back for a moment, which stalls it and may spin it.
+ */
+static float G_Ai_Panic(const GameClient *cl, GameAiPilot *p) {
+
+  if (gameLevel.time < p->panicUntil) {
+    return 1.f;
+  }
+
+  if (gameLevel.time < p->panicCheck || (cl->ps.pmState.flags & PMF_ON_GROUND) || p->landing != G_AI_LANDING_NONE ||
+      G_Ai_Aircraft(cl)->numGuns == 0) {
+    return 0.f;
+  }
+
+  p->panicCheck = gameLevel.time + 250;
+
+  const float skill = G_Ai_Skill(cl);
+  if (skill >= doctrine.panicSkill || !G_Ai_Hunter(cl) || G_Ai_Height(cl) < doctrine.panicHeight) {
+    return 0.f;
+  }
+
+  if (Randomf() < .25f * doctrine.panicRate * (1.f - skill / doctrine.panicSkill)) {
+    p->panicUntil = gameLevel.time + doctrine.panicMillis;
+    G_Ai_Profile_Event(cl->ps.client, "PANIC", "skill=%.2f height=%d", skill, (int32_t) G_Ai_Height(cl));
+    return 1.f;
+  }
+
+  return 0.f;
+}
+
+/**
  * @see g_aces.h
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
@@ -5325,7 +5455,9 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   // line, which it left crabbing into a wind from the side
   const bool rolling = cl->ps.pmState.flags & PMF_ON_GROUND;
   const bool onLine = !Vec3_Equal(p->runway, Vec3_Zero()) || p->landing >= G_AI_LANDING_FINAL;
-  Pm_FlyTowardInBank(a, &cl->ps.pmState, direction, rolling && onLine ? Vec3_Zero() : wind, p->bankLimit, &controls);
+  const float panic = G_Ai_Panic(cl, p);
+  Pm_FlyTowardInBank(a, &cl->ps.pmState, direction, rolling && onLine ? Vec3_Zero() : wind, p->bankLimit,
+                     G_Ai_Handling(cl, p), panic, &controls);
 
   // coming down to land, it pulls a damaged elevator further for the same turn of its nose, as a pilot does:
   // left as it was, an elevator half shot away could not raise the nose to break its fall as it flared
@@ -5373,8 +5505,9 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
   cmd->muzzle = seen ? Pm_LookPoint(Vec3_Subtract(seen->s.origin, cl->entity->s.origin)) : Vec3_Zero();
 
   // a bot never switches its magnetos off: it starts its engine by opening the throttle; and it
-  // engages the auto-level while it is stalled, short of a spin
-  const bool stalled = (cl->ps.pmState.flags & PMF_STALLED) && !(cl->ps.pmState.flags & PMF_SPINNING);
+  // engages the auto-level while it is stalled, short of a spin, and not in a panic, which holds the
+  // stick back through the stall
+  const bool stalled = (cl->ps.pmState.flags & PMF_STALLED) && !(cl->ps.pmState.flags & PMF_SPINNING) && panic == 0.f;
   G_SetSwitches(cl, true, stalled);
 
   if (p->fire) {

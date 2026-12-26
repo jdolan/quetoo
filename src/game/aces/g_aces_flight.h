@@ -197,9 +197,13 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
  * in radians, or as far as it takes if that is 0. Held at that bank, it pulls to hold its flight path as
  * steep as the direction asks, rather than after the direction, which it can not bank toward, but no
  * further than flies it level a margin above its stall.
+ * @details `handling`, from 0, a novice's, to 1, an ace's, sets how near the stall's edge the stick pulls and
+ * how briskly the ailerons turn it: a novice flies wide of the edge, and an ace right on it. `panic`, from 0 to
+ * 1, is the share of a frightened pilot's haul on the stick, back past the stall, with the rudder kicked into
+ * the turn, which stalls the aircraft and may spin it.
  */
 void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, float maxBank,
-                        PMoveControls *controls);
+                        float handling, float panic, PMoveControls *controls);
 
 /**
  * @return The bank, in radians, that the aircraft, at the altitude and the airspeed, with its engines in

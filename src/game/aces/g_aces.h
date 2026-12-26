@@ -349,6 +349,12 @@ typedef struct {
   float bankLimit;
 
   /**
+   * @brief A frightened pilot's panic: the level time, in milliseconds, that it lasts until, and when it
+   * next may start, which a novice under an enemy's guns is prone to.
+   */
+  uint32_t panicUntil, panicCheck;
+
+  /**
    * @brief The leader of the flight the bot is a wingman in, or NULL.
    */
   const GameClient *leader;

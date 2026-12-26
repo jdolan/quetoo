@@ -3227,6 +3227,70 @@ END_TEST
 
 static CollisionTrace Test_TraceGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents);
 
+/**
+ * @brief A novice fighter pilot with an enemy on its tail, nose on it, high up, panics now and then, and holds the
+ * stick back for a moment; an ace in the same place keeps its head, and so does a novice with the enemy ahead of it,
+ * or looking away, or low down, or a bomber's.
+ */
+START_TEST(novice_panics_under_the_guns)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    int32_t bomber = -1;
+    Test_ForEachAeroplane(i) {
+      if (Pm_Aircraft(i)->numGuns == 0 && bomber < 0) {
+        bomber = i;
+      }
+    }
+    ck_assert_int_ge(bomber, 0);
+
+    const struct {
+      const char *name;
+      float skill, enemyX, enemyYaw, height;
+      int32_t aircraft;
+      bool panics;
+    } cases[] = {
+      { "a novice with an enemy on its tail", 0.f, -100.f, 0.f, 1500.f, armed, true },
+      { "an ace with an enemy on its tail", .9f, -100.f, 0.f, 1500.f, armed, false },
+      { "a pilot of today's lowest skill", .45f, -100.f, 0.f, 1500.f, armed, false },
+      { "a novice with the enemy ahead, facing it", 0.f, 100.f, 180.f, 1500.f, armed, false },
+      { "a novice with the enemy on its tail, looking away", 0.f, -100.f, 180.f, 1500.f, armed, false },
+      { "a novice low down", 0.f, -100.f, 0.f, 200.f, armed, false },
+      { "a novice bomber's pilot", 0.f, -100.f, 0.f, 1500.f, bomber, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], cases[c].aircraft, MakeVec3(0.f, 0.f, cases[c].height));
+      Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(cases[c].enemyX, 10.f, cases[c].height));
+      clients[1].ps.pmState.viewAngles = MakeVec3(0.f, cases[c].enemyYaw, 0.f);
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_NoKey;
+      gi.Bsp = Test_NoBsp;
+
+      GameAi bot = { .personality = { .skill = cases[c].skill } };
+      clients[0].ai = &bot;
+      clients[0].inventory[AMMO_BULLETS] = INT16_MAX;
+      gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+      gi.Trace = cases[c].height < 1000.f ? Test_TraceGround : Test_OpenTrace;
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time = 5000;
+      p->panicUntil = p->panicCheck = 0;
+
+      int32_t panics = 0;
+      for (int32_t i = 0; i < 600; i++) {
+        gameLevel.time += 100;
+        G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+        panics += p->panicUntil == gameLevel.time + 1500;
+      }
+      clients[0].ai = NULL;
+
+      ck_assert_msg((panics > 0) == cases[c].panics, "%s: %d panics", cases[c].name, panics);
+    }
+  }
+END_TEST
+
+static CollisionTrace Test_TraceGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents);
+
 static const Entity chartBounds = { .string = "-8000 -8000 8000 8000" };
 
 static const Entity *Test_ChartBounds(const Entity *entity, const char *key) {
@@ -9509,6 +9573,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
   tcase_add_test(tcase, bot_looks_back_at_its_tail);
+  tcase_add_test(tcase, novice_panics_under_the_guns);
   tcase_add_test(tcase, bot_fires_as_far_off_as_its_aggression);
   tcase_add_test(tcase, bot_leaves_a_burning_aircraft);
   tcase_add_test(tcase, artillery_destroyed_scores_once);
