@@ -549,6 +549,14 @@ typedef enum {
 bool Cg_Allows(GameRealism realism);
 
 /**
+ * @brief Tells a player who asks for something that the match has turned off that it is turned off: a key that does
+ * nothing looks broken.
+ * @param things What it is, and its verb, as in "chart is".
+ * @return True if it is turned off.
+ */
+bool Cg_IsTurnedOff(GameRealism realism, const char *things);
+
+/**
  * @return True if the player flies an aircraft, and not a spectator, a corpse or a demo.
  */
 bool Cg_IsFlying(void);
@@ -682,6 +690,11 @@ void Cg_Attack3_down_f(void);
 void Cg_Attack3_up_f(void);
 void Cg_Attack4_down_f(void);
 void Cg_Attack4_up_f(void);
+
+/**
+ * @brief Does nothing, for a command of Quetoo's that a config may still bind, and Aces has no use for.
+ */
+void Cg_NoCommand_f(void);
 
 /**
  * @return How far, in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's
@@ -1403,6 +1416,7 @@ const char *Cg_Season(void);
  */
 extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscVegetation;
+extern const CGameEntityClass cgameMiscTerraces;
 
 /**
  * @brief Writes the path of one of the level's own files, `<dir>/<map>/<file>`: its chart and its masks

@@ -83,7 +83,7 @@ static GameRealismSetting realismSettings[] = {
   },
   {
     .name = "g_allowChart", .key = "allow_chart", .title = "Chart", .bit = REALISM_CHART, .allowed = true,
-    .help = "Whether the pilots may view the chart of the level, in flight and behind the spawn menu, which without it shows only where they may spawn. \"default\" defers to the level, else 1.",
+    .help = "Whether the pilots may view the chart of the level in flight. The spawn menu shows it still. \"default\" defers to the level, else 1.",
   },
 };
 
@@ -527,7 +527,7 @@ bool G_CheckCvars_Aces(void) {
  allow_auto_mixture : Whether pilots may hold a mixture lever at its ideal, as g_allowAutoMixture; unset, 1.
  allow_auto_radiator : Whether pilots may hold a radiator at its automatic setting, as g_allowAutoRadiator; unset, 1.
  allow_auto_level : Whether pilots may engage the auto-level, as g_allowAutoLevel; unset, 1.
- allow_chart : Whether pilots may view the chart of the level, as g_allowChart; unset, 1.
+ allow_chart : Whether pilots may view the chart of the level in flight, as g_allowChart; unset, 1.
  wind_speed : The speed of the wind at 10 m above the ground, in metres per second, which grows with height, as g_windSpeed; unset, calm.
  wind_angle : The angle the wind blows toward, in degrees of yaw as an entity's angle (0 is east, 90 is north), as g_windAngle; unset, 0.
  wind_gust : The peak of the gusts about the wind's speed, in metres per second, as g_windGust; unset, none.
@@ -728,11 +728,11 @@ static const char *quetooClasses[] = {
 };
 
 /**
- * @brief Aces's entities that the client game alone makes, its grass and its trees, which the server has
- * no part in, and frees as it spawns them.
+ * @brief Aces's entities that the client game alone makes, its grass, its trees and a town's terraces, which
+ * the server has no part in, and frees as it spawns them.
  */
 static const char *clientClasses[] = {
-  "misc_grass", "misc_vegetation", "misc_windsock",
+  "misc_grass", "misc_terraces", "misc_vegetation", "misc_windsock",
 };
 
 /**

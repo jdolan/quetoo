@@ -234,6 +234,19 @@ bool Cg_Allows(GameRealism realism) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+bool Cg_IsTurnedOff(GameRealism realism, const char *things) {
+
+  if (Cg_Allows(realism)) {
+    return false;
+  }
+
+  cgi.Print("The %s turned off in this match\n", things);
+  return true;
+}
+
+/**
  * @brief Notices the realism that the server has withdrawn since the last check, and says so once
  * for each. A mixture or radiator held at its automatic setting stays where it is, as `Cg_SetLevers`
  * no longer moves it, and the pilot is told so. An engaged auto-level the server releases itself.
@@ -721,8 +734,7 @@ void Cg_AutoLevel_f(void) {
     return;
   }
 
-  if (!Cg_Allows(REALISM_AUTO_LEVEL)) {
-    cgi.Print("The server does not allow the auto-level\n");
+  if (Cg_IsTurnedOff(REALISM_AUTO_LEVEL, "auto-level is")) {
     return;
   }
 
@@ -825,8 +837,7 @@ void Cg_AutoMixture_f(void) {
     return;
   }
 
-  if (!Cg_Allows(REALISM_AUTO_MIXTURE)) {
-    cgi.Print("The server does not allow the automatic mixture\n");
+  if (Cg_IsTurnedOff(REALISM_AUTO_MIXTURE, "automatic mixture is")) {
     return;
   }
 
@@ -844,8 +855,7 @@ void Cg_AutoRadiator_f(void) {
     return;
   }
 
-  if (!Cg_Allows(REALISM_AUTO_RADIATOR)) {
-    cgi.Print("The server does not allow the automatic radiator\n");
+  if (Cg_IsTurnedOff(REALISM_AUTO_RADIATOR, "automatic radiator is")) {
     return;
   }
 
@@ -911,6 +921,12 @@ void Cg_Attack3_down_f(void) { cgi.KeyDown(&module.attack3); }
 void Cg_Attack3_up_f(void) { cgi.KeyUp(&module.attack3); }
 void Cg_Attack4_down_f(void) { cgi.KeyDown(&module.attack4); }
 void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_NoCommand_f(void) {
+}
 
 /**
  * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of

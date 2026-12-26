@@ -69,15 +69,16 @@
 
 /**
  * @brief How much of its gas, as a fraction of what it holds whole, each point of damage lets out of an airship's hull: a
- * bullet's ten, 0.3%. The hole does not close.
+ * bullet's ten, 0.05%. The hole does not close.
  */
-#define G_AIRSHIP_LEAK .0003f
+#define G_AIRSHIP_LEAK .00005f
 
 /**
- * @brief How much damage a section has taken in a short time that sets it alight, and how fast, in damage a second, it
- * cools: a hit is not lost for some seconds, so that a burst sets it alight, and a few hits in a minute do not.
+ * @brief How much damage a section has taken in a short time that sets it alight, sixty bullets', and how fast, in
+ * damage a second, it cools: a hit is not lost for some minutes, so that passes at the one place set it alight, three
+ * seconds of them from two guns, and a few hits in a minute do not.
  */
-#define G_AIRSHIP_IGNITE 100.f
+#define G_AIRSHIP_IGNITE 600.f
 #define G_AIRSHIP_COOL 6.f
 
 /**

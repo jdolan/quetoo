@@ -109,6 +109,16 @@ class BlockTest(unittest.TestCase):
         self.assertFalse(min(p[0] for p in c) < 85 and max(p[0] for p in c) > 75 and
                          min(p[1] for p in c) < 90 and max(p[1] for p in c) > 70, "no block on it")
 
+  def test_a_hidden_block_is_solid_wears_nothing_and_is_on_the_chart(self):
+    from terrainfu.chart import block_building
+    entities = ground_map()
+    terrain, city = town()
+    blockfu.build(entities, terrain, city, hide=[(0, 0, 200, 200)])
+    brushes = [b for e in entities if e.classname == "func_wall" for b in e.brushes]
+    hidden = [b for b in brushes if all(f" {mapfile.CAULK} " in line for line in b)]
+    self.assertEqual((len(brushes), len(hidden)), (4, 1))
+    self.assertEqual(block_building(hidden[0])[0], "block")
+
   def test_the_chart_reads_each_block_as_a_building(self):
     from terrainfu.chart import block_building
     brush = blockfu.block([(0, 0), (30, 40), (22, 46), (-8, 6)], 0, 12, __import__("random").Random(1))

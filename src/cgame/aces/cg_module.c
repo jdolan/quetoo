@@ -1024,12 +1024,13 @@ static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
 
   if (!numClasses) {
     const CGameEntityClass *const *quetoo = previous.EntityClasses(&numClasses);
-    assert(numClasses + 2 <= lengthof(classes));
+    assert(numClasses + 3 <= lengthof(classes));
 
     memcpy(classes, quetoo, numClasses * sizeof(*classes));
 
     classes[numClasses++] = &cgameMiscGrass;
     classes[numClasses++] = &cgameMiscVegetation;
+    classes[numClasses++] = &cgameMiscTerraces;
   }
 
   *count = numClasses;
@@ -1241,6 +1242,11 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("-attack3", Cg_Attack3_up_f, CMD_CGAME, NULL);
   cgi.AddCmd("+attack4", Cg_Attack4_down_f, CMD_CGAME, "Fire a signal flare, one each press.");
   cgi.AddCmd("-attack4", Cg_Attack4_up_f, CMD_CGAME, NULL);
+
+  // Quetoo's walk, which nothing here does. A config that began as Quetoo's binds Shift to it, and Shift is held for
+  // chords: unknown, it went to the server at each press, which said so
+  cgi.AddCmd("+speed", Cg_NoCommand_f, CMD_CGAME, NULL);
+  cgi.AddCmd("-speed", Cg_NoCommand_f, CMD_CGAME, NULL);
   cgi.AddCmd("seatUp", Cg_SeatUp_f, CMD_CGAME, "Raise the pilot's seat, and keep it there in this aircraft.");
   cgi.AddCmd("seatDown", Cg_SeatDown_f, CMD_CGAME, "Lower the pilot's seat, and keep it there in this aircraft.");
   cgi.AddCmd("seatForward", Cg_SeatForward_f, CMD_CGAME, "Move the pilot's seat forward, and keep it there in this aircraft.");

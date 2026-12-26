@@ -39,6 +39,11 @@ static const float chartRanges[] = { 2500.f, 5000.f, 10000.f, 0.f };
 #define CG_CHART_MARGIN 24
 
 /**
+ * @brief How far, in points, below the top of the blank sheet its notice is.
+ */
+#define CG_CHART_NOTICE 48
+
+/**
  * @brief How far, in points, the pointer may move while it is pressed on the spawn menu's chart, and
  * still choose the place it is on, rather than drag the chart.
  */
@@ -79,6 +84,11 @@ static const char *chartIcons[] = {
  * @see ChartView.h
  */
 void Cg_Chart_f(void) {
+
+  if (Cg_IsTurnedOff(REALISM_CHART, "chart is")) {
+    return;
+  }
+
   cgi.SetCvarInteger(cg_chart->name, !cg_chart->integer);
 }
 
@@ -314,6 +324,14 @@ static void keepOnChart(const ChartView *self, int32_t w, int32_t h, float scale
   *y = b[3] - b[1] > 2.f * halfHeight ? Clampf(*y, b[1] + halfHeight, b[3] - halfHeight) : (b[1] + b[3]) * .5f;
 }
 
+/**
+ * @return True if the chart may be shown: always on the spawn menu, but to a pilot who looks at that in flight, whose
+ * chart the match may have turned off.
+ */
+static bool isAllowed(const ChartView *self) {
+  return Cg_Allows(REALISM_CHART) || (self->fullscreen && !Cg_IsFlying());
+}
+
 #pragma mark - View
 
 /**
@@ -384,6 +402,12 @@ static View *init(View *self) {
       $(this->sheet, addSubview, (View *) this->labels[i]);
       release(this->labels[i]);
     }
+
+    this->notice = $(alloc(Text), initWithText, "The chart is turned off in this match", NULL);
+    $((View *) this->notice, addClassName, "notice");
+    $((View *) this->notice, setVisibility, ViewVisibilityHidden);
+    $(this->sheet, addSubview, (View *) this->notice);
+    release(this->notice);
 
     self->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/hud/aces/chart.css");
   }
@@ -462,8 +486,8 @@ static void render(View *self, Renderer *renderer) {
   this->scale = scale;
 
   // the chart's rectangle on the sheet, cut to it, and the region of the image beneath that, where the
-  // server allows the chart; else the sheet is blank
-  const bool charted = Cg_Allows(REALISM_CHART);
+  // chart may be shown; else the sheet is blank
+  const bool charted = isAllowed(this);
 
   const float left = (b[0] - x) * scale + sheet.w * .5f, top = (y - b[3]) * scale + sheet.h * .5f;
   const float width = (b[2] - b[0]) * scale, height = (b[3] - b[1]) * scale;
@@ -480,6 +504,10 @@ static void render(View *self, Renderer *renderer) {
   } else {
     ((View *) this->chart)->frame = MakeRect(0, 0, 0, 0);
   }
+
+  // the blank sheet says why it is blank, or it would look as if the chart had failed to load
+  $((View *) this->notice, setVisibility, charted ? ViewVisibilityHidden : ViewVisibilityVisible);
+  placeView((View *) this->notice, sheet.w * .5f, CG_CHART_NOTICE, false);
 
   // the combat air patrols, across the sheet, where the server allows the chart's things
   ((View *) this->caps)->frame = MakeRect(0, 0, sheet.w, sheet.h);
@@ -804,8 +832,7 @@ static void updateBindings(View *self, ident data) {
   load(this);
 
   // in flight, the chart, where there is one and it is allowed; on the spawn menu, the sheet, always
-  const bool allowed = Cg_Allows(REALISM_CHART);
-  const bool charted = allowed && this->chart->image;
+  const bool charted = isAllowed(this) && this->chart->image;
   const bool shown = this->loaded && (this->fullscreen || (charted && data && cg_chart->integer));
 
   $(self, setVisibility, shown ? ViewVisibilityVisible : ViewVisibilityHidden);

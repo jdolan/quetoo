@@ -265,7 +265,7 @@ changed mid-level takes effect at once, and every pilot is told.
 | `g_allowAutoMixture` | `allow_auto_mixture` | Holds a mixture lever at its ideal until you move it, and `autoMixture`. An aircraft whose carburettor sets its own mixture is unaffected |
 | `g_allowAutoRadiator` | `allow_auto_radiator` | Holds the radiator at its automatic setting until you move it, and `autoRadiator` |
 | `g_allowAutoLevel` | `allow_auto_level` | The auto-level, and `autoLevel` |
-| `g_allowChart` | `allow_chart` | The chart of the level in flight, which `cg_chart` shows or hides, and behind the spawn menu, which without it shows only where you may spawn |
+| `g_allowChart` | `allow_chart` | The chart of the level in flight, which `cg_chart` shows or hides. The spawn menu shows it still, but to a pilot in flight |
 
 A disallowed aid is withheld on your client, which the server cannot tell from your own hand. A lever
 whose aid is withdrawn in flight stays where it is, and an engaged auto-level is released.
@@ -482,11 +482,16 @@ gray and even, without shadows, so that the snow still reads white. They are set
 
 A match is played for points, which a pilot scores by kills, assists and what they destroy, and their team
 with them; and, where the level sets them, for objectives, which score **objective points**, each pilot's
-and each team's, on a count of their own. A match ends at the time limit, at the score limit, or when a
+and each team's, on a count of their own. A match ends at the time limit, or is won at the score limit, or when a
 team reaches the objective limit, `objective_limit` in the level's worldspawn, its map list entry or its
 scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing, and a level that has objectives warns the operator at load. At
 the time limit, the team ahead on objectives wins, where the level plays for them, with the points to break
 a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
+
+A match that is won at a limit is flown on for a **last minute**, which the clock counts down whatever time was left:
+everyone is told who won, the winners to stay alive and the losers to get even. The result stands: what a pilot
+scores then is their own, and adds nothing to their team's. A mission that is won or lost with its player in the air
+has a last minute too, which ends with their flight, and being shot down in it does not lose a mission that was won.
 
 Each team's card beside the clock shows its objective points where the level plays for objectives, else its points, as
 the server decides; beneath it, its points and the objective limit, in a smaller font. The scoreboard shows each pilot's beside their points, and each
@@ -550,7 +555,7 @@ completes the objective, and everyone is told once.
 
 A member's own points, its destruction's or its field's, go to the player's score as they always did, whether or
 not it counts toward an objective. Objective points are a separate count: a pilot can have the highest score and
-still lose on objectives. Completing an objective ends nothing by itself. Only the objective limit ends a match
+still lose on objectives. Completing an objective ends nothing by itself. Only the objective limit wins a match
 for objectives, as the level's worldspawn, map list or scenario sets it.
 
 Bots fly by the clouds as a pilot would. A bot looks 900 m ahead and skirts a cloud that lies across
@@ -648,9 +653,9 @@ and the wind carries it. Its elevator gives a little lift, so that a bot holds a
 no gear, no roll and no ground. Its mass is written to the clients in units of two kilograms, as it would not
 fit.
 
-Its hull is cut into eight sections along its length, and a bullet that hits it lets gas out of the one total, 0.3% for
-a bullet's ten points, for good: a tenth lost sinks it a kilometre. A burst into one section, 100 points in the few seconds
-before it cools, sets it alight, and the fire goes from section to section along the hull, to the neighbours after 6 s
+Its hull is cut into eight sections along its length, and a bullet that hits it lets gas out of the one total, 0.05% for
+a bullet's ten points, for good: a tenth lost sinks it a kilometre. Fire kept up at one section, 600 points, sixty
+bullets, in the minute or two before it cools, sets it alight, and the fire goes from section to section along the hull, to the neighbours after 6 s
 and theirs after 6 more, each burning for 20 s and its gas with it: by about 20 s the gas is half gone, and its back breaks.
 What gas is left goes, its crew dies of the fire, credited to whoever lit it, and it falls. The sections that are alight, and stay so, are the
 bits of the `AIRCRAFT_BURNING` field of its entity, the mixture's, which it has none to show. A gondola's engine takes its sixth of the engines' health for the
@@ -1224,7 +1229,8 @@ the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds
 outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
 so `voxels 0` skips them and lighting runs without the grid.
 
-A map holds no entity but its worldspawn and its buildings, which stand in it, in their brushes. Everything
+A map holds no entity but its worldspawn, its buildings, which stand in it, in their brushes, and a
+`misc_terraces`, where its town is too large for them, as London's is. Everything
 else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the
 Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
 hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
@@ -1241,6 +1247,11 @@ size, and from how much of it is forest, and a map that paints more hedgerows, o
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
 trees, and a lower `cg_vegetationDensity` places the first of them.
 
+A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
+`src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls
+and roofs to the entity's `distance` in metres, 6000 without it, and their chimneys and yards to
+`cg_buildingDistance`. Those beyond `r_shadowDirectionalDistance` cast no shadow. Nothing strikes them, so the map holds a solid where they stand, which is not drawn.
+
 A map's files are kept by kind, each kind in a directory of the map's name, as `scenarios/<map>/` and
 `mapshots/<map>/` are:
 
@@ -1250,6 +1261,7 @@ A map's files are kept by kind, each kind in a directory of the map's name, as `
 | `charts/<map>/chart.jpg` | the chart, which the chart and the spawn menu draw over `chart_bounds` |
 | `charts/<map>/terrain.png` | the terrain map: roads (red), woods (green) and rivers (blue). The trees grow in its green |
 | `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
+| `charts/<map>/terraces.dat` | where a `misc_terraces`'s terraces stand |
 | `charts/<map>/teams.dat` | whose ground each place is on: 512 by 512 bytes over `chart_bounds`, rows from the north, `0` in no man's land, `1` and `2` on team 1's and team 2's |
 | `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
 | `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |

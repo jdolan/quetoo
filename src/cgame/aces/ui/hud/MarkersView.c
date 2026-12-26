@@ -37,6 +37,10 @@
  */
 void Cg_Markers_f(void) {
 
+  if (Cg_IsTurnedOff(REALISM_ICONS, "markers are")) {
+    return;
+  }
+
   cgi.SetCvarInteger(cg_markers->name, !cg_markers->integer);
 
   cgi.Print("Markers %s\n", cg_markers->integer ? "shown" : "hidden");

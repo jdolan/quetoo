@@ -186,6 +186,8 @@ def read_buildings(map_path, manifest_path):
       out += [terrace_building(b) for b in entity.brushes if any(f" {terracefu.TEXTURE} " in line for line in b)
               and not any(f" {blockfu.TEXTURE} " in line for line in b)]
       out += [block_building(b) for b in entity.brushes if any(f" {blockfu.TEXTURE} " in line for line in b)]
+      if entity.classname == "func_wall":  # blocks that blockfu did not draw, which londonfu built over
+        out += [block_building(b) for b in entity.brushes if all(f" {mapfile.CAULK} " in line for line in b)]
       model = entity.keys.get("model", "")
       if entity.classname != "misc_model" or not model.startswith(BUILDINGS_MODELS):
         continue

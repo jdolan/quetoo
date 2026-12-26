@@ -157,7 +157,7 @@
                           "labelFormat": "%0.0f°",
                           "min": 90,
                           "max": 130,
-                          "step": 5
+                          "step": 1
                         }
                       }
                     ]
