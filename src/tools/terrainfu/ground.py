@@ -263,11 +263,11 @@ PRESETS["picardy"]["seasons"] = {
 # photograph's, as every preset's are
 PRESETS["flanders"] = {
   **PRESETS["farmland"],
-  "strips": 0.85,
-  "strip_width": (34.0, 84.0),
-  "lengths": (80.0, 210.0),  # the pieces a strip is cut into, along it
+  "strips": 0.96,
+  "strip_width": (28.0, 66.0),
+  "lengths": (70.0, 180.0),  # the pieces a strip is cut into, along it
   "strip_turn": 0.2,
-  "main_crop": 0.45,
+  "main_crop": 0.25,
   "crops": (
     ((64, 108, 30), 0.25, 0.2, 0.15),  # pasture
     ((56, 98, 28), 0.07, 0.4, 0.3),  # clover
@@ -301,7 +301,7 @@ PRESETS["flanders"] = {
   },
   # a ditch along most lines between fields, with a margin of grass: its half-width and the margin's width in units,
   # how far up the noise the ditches begin, its depth, and how much it shines, as water
-  "ditch": {"half": 1.2, "margin_width": 2.4, "on": -0.02, "depth": 0.8, "wet": 0.35,
+  "ditch": {"half": 1.2, "margin_width": 2.4, "on": -0.16, "depth": 0.8, "wet": 0.35,
             "water": (62, 66, 50), "margin": (94, 114, 48), "margin_strength": 0.5},
   # ponds by the farms: the square that makes one farm's buildings, the share of farms with one, and its radius
   "ponds": {"farm": 70.0, "share": 0.4, "radius": (6.0, 13.0), "water": (78, 80, 66), "bank": (128, 108, 78)},
