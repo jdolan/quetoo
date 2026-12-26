@@ -580,9 +580,14 @@ def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int):
   del n
   old = np.clip(_enlarge(old, pixels), 0.0, 1.0) * under
   tone = np.array(settings["old"], dtype=np.float32) / 255.0
+  rng = _stream(seed, 18)
+  # grazed and mown meadows are not one green: paler and darker patches, and a finer unevenness
+  uneven = (0.11 * _smooth_noise(rng, pixels, max(size), 95.0)
+            + 0.07 * _smooth_noise(rng, pixels, max(size), 28.0)).astype(np.float32)
   for row in range(0, pixels, 512):
     band = slice(row, row + 512)
     colour[band] += (tone - colour[band]) * (old[band] * 0.85)[..., None]
+    colour[band] *= 1.0 + (uneven[band] * under[band])[..., None]
 
 
 def reeds(colour, water_edge, size, preset: dict, seed: int):

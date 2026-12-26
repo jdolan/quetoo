@@ -452,7 +452,8 @@ PRESETS["flanders"]["seasons"] = {
 # on the rises and damp in the hollows, and no chalk
 _MEUSE = {
   **PRESETS["picardy"],
-  "strips": 0.88,
+  "strips": 0.96,
+  "main_crop": 0.25,
   "strip_width": (14.0, 46.0),
   "lengths": (110.0, 340.0),
   "strip_turn": 0.7,
