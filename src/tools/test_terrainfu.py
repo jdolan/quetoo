@@ -1521,6 +1521,29 @@ class CountryTest(unittest.TestCase):
     for key in ("lie", "girdle", "scatter", "tracks", "squares", "row_breaks"):
       self.assertIn(key, self.preset)
 
+  def test_every_preset_keeps_the_parcels_that_the_hedgerows_were_planted_along(self):
+    for name, preset in ground.PRESETS.items():
+      self.assertEqual(preset["parcel"], ground.PRESETS["farmland"]["parcel"], name)
+      self.assertEqual(preset["seed"], ground.PRESETS["farmland"]["seed"], name)
+
+  def test_a_strip_is_cut_unevenly_and_some_not_at_all(self):
+    preset = ground.PRESETS["flanders"]
+    farm = ground.Fields(np.random.default_rng(3), self.SIZE, preset)
+    run = np.arange(-4000.0, 4000.0, 1.0, dtype=np.float32)
+    cx = np.full(run.shape, 3, dtype=np.int32)
+    lengths, whole = [], 0
+    for strip in range(40):
+      piece, _, _ = farm.pieces(cx, cx, np.full(run.shape, strip, dtype=np.int64), run)
+      cuts = run[1:][np.diff(piece) != 0]
+      if not len(cuts):
+        whole += 1
+        continue
+      self.assertTrue((np.diff(piece) >= 0).all(), "the pieces come in turn")
+      lengths += list(np.diff(cuts))
+    self.assertGreater(whole, 2)
+    self.assertLess(whole, 20)
+    self.assertGreater(np.std(lengths), 0.25 * np.mean(lengths))
+
   def test_flanders_cuts_its_strips_into_short_fields(self):
     preset = ground.PRESETS["flanders"]
     farm = ground.Fields(np.random.default_rng(3), self.SIZE, preset)

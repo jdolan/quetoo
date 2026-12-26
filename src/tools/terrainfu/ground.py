@@ -50,7 +50,9 @@ PRESETS = {
   "farmland": {
     "seed": 1918,
     "front": FRONT,
-    "parcel": 520.0,  # the spacing of the parcels of land, in units
+    # the spacing of the parcels of land, in units. `terrainfu detail` plants a map's hedgerows along their edges, by
+    # this and the seed, so a preset that paints a map so planted keeps both, and cuts what it needs within them
+    "parcel": 520.0,
     "strips": 0.6,  # the share of parcels farmed in strips
     "strip_width": (40.0, 120.0),
     "strip_turn": 0.3,  # how far, in radians, a parcel's strips turn from the run of the land's
@@ -261,7 +263,6 @@ PRESETS["picardy"]["seasons"] = {
 # photograph's, as every preset's are
 PRESETS["flanders"] = {
   **PRESETS["farmland"],
-  "parcel": 300.0,
   "strips": 0.85,
   "strip_width": (34.0, 84.0),
   "lengths": (80.0, 210.0),  # the pieces a strip is cut into, along it
@@ -451,7 +452,6 @@ PRESETS["flanders"]["seasons"] = {
 # on the rises and damp in the hollows, and no chalk
 _MEUSE = {
   **PRESETS["picardy"],
-  "parcel": 400.0,
   "strips": 0.88,
   "strip_width": (14.0, 46.0),
   "lengths": (110.0, 340.0),
@@ -544,7 +544,6 @@ for _name in ("argonne", "st-mihiel", "verdun"):
 # heath and grey stone. No chalk
 PRESETS["vosges"] = {
   **PRESETS["alpine"],
-  "parcel": 360.0,
   "strips": 0.85,
   "strip_width": (12.0, 40.0),
   "lengths": (100.0, 320.0),
@@ -1007,17 +1006,32 @@ class Fields(Parcels):
 
   def pieces(self, cx, cy, strip, run):
     """Of the strip of a parcel at each point `run` units along it, where a preset has "lengths": the piece of it
-    there and the piece beside, how much of the texel is the first's, and the distance to the cut between them."""
+    there and the piece beside, and the distance to the cut between them. The cuts fall unevenly, so that no two
+    pieces are alike and no row of them steps like courses of brick, and some strips are not cut at all."""
     lo, hi = self.preset["lengths"]
     parcel = cy.astype(np.int64) * self.span[0] + cx
     h = ((parcel * 2654435761) ^ ((strip + 7919) * 83492791)) & 0x7fffffff
     length = (lo + (hi - lo) * ((h % 977) / 976.0)).astype(np.float32)
     at = run / length + ((h // 977) % 991) / 990.0
-    piece = np.floor(at)
-    frac = (at - piece).astype(np.float32)
-    piece = piece.astype(np.int64)
-    beside = np.where(frac < 0.5, piece - 1, piece + 1)
-    return piece, beside, (np.minimum(frac, 1 - frac) * length).astype(np.float32)
+    cell = np.floor(at).astype(np.int64)
+
+    def cut(n):
+      # where the cut before the n-th piece falls, in lengths: up to 0.4 of one either side of even
+      j = ((h ^ ((n + 104729) * 19349663)) * 1274126177) & 0x7fffffff
+      return n + ((j >> 11) % 1009 / 1008.0 - 0.5) * 0.8
+
+    before, after = cut(cell), cut(cell + 1)
+    piece = np.where(at < before, cell - 1, np.where(at >= after, cell + 1, cell))
+    start = np.where(at < before, cut(cell - 1), np.where(at >= after, after, before))
+    end = np.where(at < before, before, np.where(at >= after, cut(cell + 2), after))
+    past, short = (at - start) * length, (end - at) * length
+    beside = np.where(past < short, piece - 1, piece + 1)
+    # one strip in four runs the whole of its parcel
+    whole = (h >> 7) % 4 == 0
+    piece = np.where(whole, 0, piece)
+    beside = np.where(whole, 0, beside)
+    near = np.where(whole, 1e4, np.minimum(past, short))
+    return piece, beside, near.astype(np.float32)
 
   def cut(self, cx, cy, x, y, texel):
     """As `parcel`, for a preset with "lengths", whose strips are cut across into pieces, each of one crop: the colour,
