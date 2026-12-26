@@ -684,6 +684,11 @@ void Cg_Attack4_down_f(void);
 void Cg_Attack4_up_f(void);
 
 /**
+ * @brief Does nothing, for a command of Quetoo's that a config may still bind, and Aces has no use for.
+ */
+void Cg_NoCommand_f(void);
+
+/**
  * @return How far, in degrees of pitch and yaw, the mouse has turned the pilot's head, while a stick's
  * axes fly the aircraft, and a hit's kick has, which eases back to nothing.
  */

@@ -913,6 +913,12 @@ void Cg_Attack4_down_f(void) { cgi.KeyDown(&module.attack4); }
 void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
 
 /**
+ * @see cg_aces.h
+ */
+void Cg_NoCommand_f(void) {
+}
+
+/**
  * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of
  * Quetoo's walk and hook, whose bits two of them take, and where the pilot looks. A press shorter than a
  * command still fires once.
