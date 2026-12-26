@@ -202,9 +202,10 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
     recorded[cl->ps.client] = gameLevel.time;
     // what it has worn since it spawned, by cause, apart from what bullets and fire took of it
     G_Ai_Profile_Event(cl->ps.client, "ENGINE", "aircraft=%s temp=%d max=%d power=%.2f health=%.2f starved=%.2f rpm=%d fuel=%d "
-                       "overspeed=%.3f heat=%.3f cold=%.3f lean=%.3f rich=%.3f detonation=%.3f",
+                       "rounds=%d fired=%d overspeed=%.3f heat=%.3f cold=%.3f lean=%.3f rich=%.3f detonation=%.3f",
                        a->name, (int32_t) s->temperature, (int32_t) a->temperatureMax, s->power, s->engine, s->starved,
-                       (int32_t) s->rpm, cl->inventory[AMMO_FUEL] / 10, s->worn[G_WEAR_OVERSPEED], s->worn[G_WEAR_HEAT],
+                       (int32_t) s->rpm, cl->inventory[AMMO_FUEL] / 10, cl->inventory[AMMO_BULLETS],
+                       a->bullets * a->numGuns - cl->inventory[AMMO_BULLETS], s->worn[G_WEAR_OVERSPEED], s->worn[G_WEAR_HEAT],
                        s->worn[G_WEAR_COLD], s->worn[G_WEAR_LEAN], s->worn[G_WEAR_RICH], s->worn[G_WEAR_DETONATION]);
   }
 }

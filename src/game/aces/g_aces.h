@@ -419,6 +419,11 @@ typedef struct {
   bool bomb;
 
   /**
+   * @brief Whether an enemy has attacked it with bombs aboard, which it then lets go, all of them.
+   */
+  bool jettison;
+
+  /**
    * @brief The section of an enemy airship's hull that the bot aims at on this pass, where none is hotter.
    */
   int32_t section;
