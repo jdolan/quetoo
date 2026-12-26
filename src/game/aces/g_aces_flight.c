@@ -190,6 +190,14 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 #define PM_FLY_STALL_MARGIN .85f
 
 /**
+ * @brief What Pm_FlyTowardInBank's `handling` takes from an ace's, at a handling of 0, a novice's: the share of
+ * the stalling angle that the stick pulls to, which is wide of the stall's edge, and the share of the roll
+ * rate that the ailerons ask, which is a clumsy turn.
+ */
+#define PM_FLY_STALL_MARGIN_NOVICE .55f
+#define PM_FLY_ROLL_NOVICE .7f
+
+/**
  * @brief The multiple of its stalling speed that the stick keeps an aircraft's stall below its airspeed by in
  * a turn that it holds to a bank, and that Pm_BankLimit keeps a turn to.
  */
@@ -279,7 +287,9 @@ void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, f
  * @see g_aces_flight.h
  */
 void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, float maxBank,
-                        PMoveControls *controls) {
+                        float handling, float panic, PMoveControls *controls) {
+
+  const float margin = Mixf(PM_FLY_STALL_MARGIN_NOVICE, PM_FLY_STALL_MARGIN, Clampf01(handling));
 
   Vec3 forward, right, up;
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
@@ -351,7 +361,8 @@ void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   // an aircraft that turns by inertia is aimed with its rates as well as its errors, as a pilot leads
   // it, so that it comes onto the direction rather than swinging through it and back
   const float quick = Clampf01((a->rollRate - PM_FLY_QUICK_FROM) / PM_FLY_QUICK_RANGE);
-  controls->aileron = Clampf(Degrees(rollError) / (a->rollRate * Mixf(PM_FLY_ROLL, PM_FLY_ROLL_FAST, quick)) - quick * PM_FLY_DAMP_ROLL * s->angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
+  const float roller = Mixf(PM_FLY_ROLL_NOVICE, 1.f, Clampf01(handling));
+  controls->aileron = roller * Clampf(Degrees(rollError) / (a->rollRate * Mixf(PM_FLY_ROLL, PM_FLY_ROLL_FAST, quick)) - quick * PM_FLY_DAMP_ROLL * s->angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
 
   // the elevator, short of the stall at the speed, pulls toward the direction as the wings come
   // round to it, and pushes, more gently, for a direction below the nose
@@ -359,7 +370,7 @@ void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * speed * speed;
   const float liftLimit = a->gLimit * a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
   const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
-  const float ceiling = Clampf((PM_FLY_STALL_MARGIN * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
+  const float ceiling = Clampf((margin * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
 
   const float pitchError = dx < 0.f ? error : atan2f(dz, dx);
   const float aligned = cosf(Clampf(rollError, -(float) M_PI_2, (float) M_PI_2));
@@ -388,21 +399,27 @@ void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   // a spiral
   if (maxBank > 0.f && speed < PM_FLY_ROLL_SLOW * a->stallSpeed && fabsf(roll) > PM_FLY_ROLL_BANK &&
       controls->aileron * roll < 0.f) {
-    const float margin = PM_FLY_STALL_MARGIN - PM_FLY_ROLL_EASE * fabsf(controls->aileron);
+    const float eased = margin - PM_FLY_ROLL_EASE * fabsf(controls->aileron);
     controls->elevator = Minf(controls->elevator,
-                              Maxf(0.f, (margin * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f)));
+                              Maxf(0.f, (eased * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f)));
   }
 
   // and it coordinates the turn with the rudder, which holds the nose to the roll against the yaw
   // that the ailerons make
   controls->rudder = Clampf(PM_FLY_COORDINATE * Radians(a->rollRate) * controls->aileron, -.7f, .7f);
+
+  // a pilot in a panic hauls the stick back, past the stall, and kicks the rudder into the turn
+  if (panic > 0.f) {
+    controls->elevator = Mixf(controls->elevator, 1.f, Clampf01(panic));
+    controls->rudder = Mixf(controls->rudder, roll < 0.f ? -1.f : 1.f, Clampf01(panic));
+  }
 }
 
 /**
  * @see g_aces_flight.h
  */
 void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
-  Pm_FlyTowardInBank(a, s, direction, wind, 0.f, controls);
+  Pm_FlyTowardInBank(a, s, direction, wind, 0.f, 1.f, 0.f, controls);
 }
 
 /**
