@@ -5148,13 +5148,12 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team) {
 }
 
 /**
- * @brief The draw of the level's AI players: its `aces` and `airmen` keys, and the match's one ace, chosen as
- * the first AI player is drawn that may be them.
+ * @brief The draw of the level's AI players: its `aces` and `airmen` keys, and each team's ace, chosen as the
+ * first AI player of the team is drawn that may be them.
  */
 static struct {
   char aces[MAX_STRING_CHARS], airmen[MAX_STRING_CHARS];
-  const GameAiRoster *ace;
-  bool chosen;
+  const GameAiRoster *ace[MAX_TEAMS];
 } draw;
 
 /**
@@ -5210,61 +5209,44 @@ static bool G_Ai_Liveried(const GameAiRoster *entry, const GameTeam *team, char 
 }
 
 /**
- * @brief Chooses the match's ace: a named pilot, of either team at random. One who flies a livery of their own
- * from a field of their team's comes before any other, so that players can tell the ace apart; and of those,
- * one that the level's `aces` names before any other. One that it names may be the ace though no field keeps
- * their aircraft.
+ * @brief Chooses a team's ace: one of its pilots whom the level's `aces` names, or, where the level has no
+ * `aces`, any named pilot of the team who flies its aircraft. One who flies a livery of their own from a field
+ * of the team's comes before any other, so that players can tell the ace apart.
+ * @return The ace, or NULL if the team has none.
  */
-static const GameAiRoster *G_Ai_ChooseAce(void) {
+static const GameAiRoster *G_Ai_ChooseAce(const GameTeam *team) {
 
+  // without a livery, and with one
   const GameAiRoster *pick[2] = { NULL, NULL };
-  int32_t best[2] = { -1, -1 };
   uint32_t count[2] = { 0, 0 };
 
   for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
     const GameAiRoster *entry = G_Ai_RosterAt(i);
 
-    const GameTeam *team = *entry->team ? G_TeamByName(entry->team) : NULL;
-    if (*entry->group || !team || !G_Ai_IsAllowed(entry)) {
+    if (*entry->group || G_TeamByName(entry->team) != team || !G_Ai_IsAllowed(entry) ||
+        !(*draw.aces ? G_Ai_Lists(draw.aces, entry->name) : G_Ai_RosterFlies(entry, team))) {
       continue;
     }
 
     char choices[MAX_INFO_STRING_VALUE];
-    const bool liveried = G_Ai_Liveried(entry, team, choices, sizeof(choices));
-    const bool named = G_Ai_Lists(draw.aces, entry->name);
-    if (!liveried && !named && !G_Ai_RosterFlies(entry, team)) {
-      continue;
-    }
+    const int32_t liveried = G_Ai_Liveried(entry, team, choices, sizeof(choices));
 
-    const int32_t t = team == &gameTeamList[TEAM_BLUE];
-    const int32_t rank = 2 * liveried + named;
-    if (rank < best[t]) {
-      continue;
-    }
-    if (rank > best[t]) {
-      best[t] = rank;
-      count[t] = 0;
-    }
-    if (RandomRangeu(0, ++count[t]) == 0) {
-      pick[t] = entry;
+    // each of its kind is as likely as another
+    if (RandomRangeu(0, ++count[liveried]) == 0) {
+      pick[liveried] = entry;
     }
   }
 
-  // of either team at random, but of the one team whose ace flies a livery of their own, if only one's does
-  if ((best[0] >= 2) != (best[1] >= 2)) {
-    return best[0] >= 2 ? pick[0] : pick[1];
-  }
-
-  return pick[RandomRangeu(0, 2)] ?: pick[0] ?: pick[1];
+  return pick[1] ?: pick[0];
 }
 
 /**
- * @return True if a named pilot, one of no group, flies already, who is the match's ace.
+ * @return True if a named pilot, one of no group, flies for the team already, who is its ace.
  */
-static bool G_Ai_AceFlies(void) {
+static bool G_Ai_AceFlies(const GameTeam *team) {
 
   G_ForEachClient(cl, {
-    if (cl->ai && cl->ai->roster && !*cl->ai->roster->group) {
+    if (cl->ai && cl->ai->roster && !*cl->ai->roster->group && G_TeamByName(cl->ai->roster->team) == team) {
       return true;
     }
   });
@@ -5337,16 +5319,14 @@ const GameAiRoster *G_Ai_DrawRoster_Aces(const GameClient *cl, const GameTeam *t
     return gamePrevious.DrawRoster(cl, team, info);
   }
 
-  // the ace joins with the first draw of their team, unless a named pilot flies, as one that a player or the
+  // the team's ace joins with its first draw, unless a named pilot flies for it, as one that a player or the
   // level names; a mission draws none, as its flights name its aces
+  const GameAiRoster **ace = &draw.ace[wanted - gameTeamList];
   const GameAiRoster *entry = NULL;
-  if (!G_MissionTeam() && !G_Ai_AceFlies()) {
-    if (!draw.chosen) {
-      draw.ace = G_Ai_ChooseAce();
-      draw.chosen = true;
-    }
-    if (draw.ace && G_TeamByName(draw.ace->team) == wanted && G_Ai_SeatSuits(cl, draw.ace)) {
-      entry = draw.ace;
+  if (!G_MissionTeam() && !G_Ai_AceFlies(wanted)) {
+    *ace = *ace ?: G_Ai_ChooseAce(wanted);
+    if (*ace && G_Ai_SeatSuits(cl, *ace)) {
+      entry = *ace;
     }
   }
 
@@ -5359,7 +5339,7 @@ const GameAiRoster *G_Ai_DrawRoster_Aces(const GameClient *cl, const GameTeam *t
 
   // the ace flies their own livery, and so spawns at a field that keeps an aircraft of it
   char choices[MAX_INFO_STRING_VALUE];
-  if (entry == draw.ace && G_Ai_Liveried(entry, wanted, choices, sizeof(choices))) {
+  if (entry == *ace && G_Ai_Liveried(entry, wanted, choices, sizeof(choices))) {
     InfoString_Set(info, "aircraft", choices);
   }
 

@@ -993,22 +993,23 @@ list entry's key, else the worldspawn's, which is the scenario's where it sets o
 
 ### A match's pilots
 
-A match's bots are airmen that nobody would know, of the nations at its front, but for one ace: a named pilot of
-`ai.lst`, on either team. The airmen come from the groups that the worldspawn's `airmen` key names, as
+A match's bots are airmen that nobody would know, of the nations at its front, but for one ace a team, a named
+pilot of `ai.lst`. The airmen come from the groups that the worldspawn's `airmen` key names, as
 `"airmen-france airmen-germany"`, or, once none of those is free, or where it names none, from any group of their
 team. Half of them are new to it, a third average, and none better than .7.
 
-The ace is chosen once a level, as the first bot who may be them joins. A named pilot who flies a livery of their own
-from a field of their team's comes before any other, and flies it, so that players can tell who is who; of those, one
-whom the worldspawn's `aces` key names comes before the rest, and one it names may be the ace in another aircraft
-than theirs. A named pilot whom a player picked, or whom the `ai` key names, is the ace, and no other joins them. A
+A team's ace is chosen from the pilots whom the worldspawn's `aces` key names, as the first bot who may be them
+joins. One who flies a livery of their own from a field of the team's comes first, and flies it, so that players can
+tell who is who. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
+night raid does; with no `aces` at all, the ace is any named pilot of the team's who flies its aircraft. A named
+pilot whom a player picked, or whom the `ai` key names, is their team's ace, and no other joins them. A
 [mission](#objectives) draws no ace: it names its own.
 
 A bot flies the livery that its `ai.lst` entry names for the aircraft it flies, and the aircraft as modelled where it
 names none, so that the pilots with their own stand out. A player wears any that they choose.
 
-The scenarios set `min_clients` to as many as their `aces` and a player, so a match with no one else in it has that
-many bots, and each human who joins takes a bot's place.
+A match with aces sets `min_clients` to 8, four a side: an ace and three airmen. Each human who joins takes a bot's
+place.
 
 ### Editing a scenario
 
@@ -1065,7 +1066,7 @@ cold came out of the northeast, and reversed it.
 Each is built out in full, which is to say that every key of the worldspawn was considered, and the
 balloons and the AI pilots chosen to suit. `multiplayer-summer-1915` and `multiplayer-winter-1917` set the kite balloons, which are
 two each, at the height their season hung them, and name the pilots of the day, in the `aces` key; `multiplayer-night-1918` flies none, as they
-were hauled down at night, and names no ace of its own, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
+were hauled down at night, and has no ace, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
 mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which
