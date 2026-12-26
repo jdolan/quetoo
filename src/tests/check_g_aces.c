@@ -6168,7 +6168,7 @@ static bool Test_BotComesDown(const PMoveAircraft *a) {
   cl->ps.stats[STAT_HEALTH] = cl->entity->health;
   gameLevel.time = 10000;
 
-  for (int32_t i = 0; i < 600 * 1000 / QUETOO_TICK_MILLIS; i++) {
+  for (int32_t i = 0; i < 900 * 1000 / QUETOO_TICK_MILLIS; i++) {
     gameLevel.time += QUETOO_TICK_MILLIS;
 
     PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
@@ -6242,6 +6242,113 @@ START_TEST(bot_lands_with_a_damaged_elevator)
       p->touchdown = Vec3_Zero();
 
       ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
+    }
+  }
+END_TEST
+
+/**
+ * @brief Flat ground, and a hangar in the way of a run over it toward the west.
+ */
+static CollisionTrace Test_TraceHangarWest(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = Test_TraceGround(start, end, bounds, skip, contents);
+
+  if (start.z == end.z && end.x < start.x) {
+    tr.fraction = .5f;
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief With no wind, a bot lands from the side it comes on, unless its final would then start off the map, as
+ * from that side of a field near the edge, or a hangar would stand in the way of its roll out: it lands the other way.
+ */
+START_TEST(bot_lands_from_within_the_map)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameEntity field;
+    field = (GameEntity) { .inUse = true };
+    memset(gameAerodromes, 0, sizeof(gameAerodromes));
+    gameAerodromes[0].entity = &field;
+    gameNumAerodromes = 1;
+
+    // in the middle of the map, and by its eastern edge, coming on each from the east
+    const float middles[] = { 0.f, 6500.f };
+    for (int32_t i = 0; i < 2; i++) {
+      field.absBounds = MakeBox3(MakeVec3(middles[i] - 400.f, -100.f, 0.f), MakeVec3(middles[i] + 400.f, 100.f, 10.f));
+
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(middles[i] + 700.f, 0.f, 800.f));
+      memset(p, 0, sizeof(*p));
+      gi.Trace = Test_TraceGround;
+
+      ck_assert(G_Ai_LandHome(&clients[0]));
+      ck_assert_float_eq(p->approach.x, i ? 1.f : -1.f);
+      ck_assert_float_gt((p->touchdown.x - middles[i]) * p->approach.x, -400.f);
+    }
+
+    // coming from the east again, but with a hangar at the western end
+    field.absBounds = MakeBox3(MakeVec3(-400.f, -100.f, 0.f), MakeVec3(400.f, 100.f, 10.f));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(700.f, 0.f, 800.f));
+    memset(p, 0, sizeof(*p));
+    gi.Trace = Test_TraceHangarWest;
+
+    ck_assert(G_Ai_LandHome(&clients[0]));
+    ck_assert_float_eq(p->approach.x, 1.f);
+
+    clients[0].ai = NULL;
+  }
+END_TEST
+
+/**
+ * @brief A bot sent home from high over its field turns out to its approach, comes down, and lands, whatever it
+ * flies, the heavy bombers too.
+ */
+START_TEST(bot_lands_from_over_its_field)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      GameAiPilot *p = Test_LandingBot(i, MakeVec3(600.f, 0.f, 1200.f), 1.5f * a->stallSpeed);
+
+      p->landing = G_AI_LANDING_JOIN;
+      p->approach = MakeVec3(0.f, 1.f, 0.f);
+      p->touchdown = Vec3_Zero();
+
+      ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
+    }
+  }
+END_TEST
+
+/**
+ * @brief A bot that comes to its field from far out, and fast, slows before its final, and so stops on it.
+ */
+START_TEST(bot_slows_before_its_final)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      GameAiPilot *p = Test_LandingBot(i, MakeVec3(900.f, -3500.f, 500.f), 2.f * a->stallSpeed);
+
+      p->landing = G_AI_LANDING_JOIN;
+      p->approach = MakeVec3(0.f, 1.f, 0.f);
+      p->touchdown = Vec3_Zero();
+
+      ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
+
+      // a field is 750 m, and it touches down aiming well in along it
+      const float past = Vec3_Dot(clients[0].entity->s.origin, p->approach);
+      ck_assert_msg(past < 650.f, "%s stopped %.0f m past its aim point", a->name, past);
     }
   }
 END_TEST
@@ -7230,6 +7337,89 @@ START_TEST(flight_flies_once_or_respawns)
     G_RunFlights();
     ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
     ck_assert_int_eq(flight->launchTime, 50000 + 180000);
+  }
+END_TEST
+
+static int32_t testKicks;
+
+static void Test_CountKicks(const char *text) {
+  testKicks += !strncmp(text, "kick ", 5);
+}
+
+/**
+ * @brief A flight that is home flies on to land at a friendly field, and ends its sortie once none of it is in the
+ * air; a crew leaves as it lands. With no field to go to, the sortie ends at once.
+ */
+START_TEST(flight_lands_once_home)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_CountKicks;
+
+    // a home crew's field is chosen within the map, whose bounds these give
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.Bsp = Test_NoBsp;
+
+    for (int32_t field = 0; field < 2; field++) {
+      Test_FlightLevel();
+      GameInfoFlight *flight = &gameScenario.flights[0];
+
+      GameEntity *aerodrome = gameAerodromes[0].entity;
+      aerodrome->inUse = field;
+      aerodrome->absBounds = MakeBox3(MakeVec3(800.f, 1900.f, 0.f), MakeVec3(1200.f, 2100.f, 10.f));
+
+      const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+      GameAiPilot *a = Test_FlightBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(1000.f, 2000.f, 1000.f));
+      GameAiPilot *b = Test_FlightBot(1, &gameTeamList[TEAM_RED], gotha, MakeVec3(3000.f, 2000.f, 1000.f));
+      memset(a, 0, sizeof(*a));
+      memset(b, 0, sizeof(*b));
+
+      flight->crews[0] = &clients[0];
+      flight->crews[1] = &clients[1];
+      flight->state = G_FLIGHT_FLYING;
+      G_Flight_Home(flight, &clients[0]);
+      G_Flight_Home(flight, &clients[1]);
+
+      gi.Trace = Test_TraceGround;
+
+      testKicks = 0;
+      G_RunFlights();
+
+      if (!field) {
+        ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+        ck_assert_int_eq(testKicks, 2);
+        continue;
+      }
+
+      ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+      ck_assert_int_eq(testKicks, 0);
+      ck_assert_int_eq(a->landing, G_AI_LANDING_JOIN);
+      ck_assert_int_eq(b->landing, G_AI_LANDING_JOIN);
+
+      // shot down on its way, one asks for no other aeroplane, where a crew not home would
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      clients[1].entity->dead = true;
+      gameLevel.frameNum = 1;
+      G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+      ck_assert_int_eq(cmd.buttons & BUTTON_ATTACK, 0);
+      clients[1].entity->dead = false;
+
+      // one comes to rest, and leaves, while the other is still on its way down
+      ck_assert(G_Flight_Landed(&clients[0]));
+      ck_assert_ptr_null(flight->crews[0]);
+      ck_assert_int_eq(testKicks, 1);
+      G_RunFlights();
+      ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+
+      // the other is shot down on the way, and the sortie ends
+      clients[1].entity->dead = true;
+      G_RunFlights();
+      ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+      ck_assert_int_eq(testKicks, 2);
+    }
+
+    clients[0].ai = clients[1].ai = NULL;
   }
 END_TEST
 
@@ -9367,6 +9557,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, flight_parses_its_route);
   tcase_add_test(tcase, flight_without_a_target_flies_free);
   tcase_add_test(tcase, flight_flies_once_or_respawns);
+  tcase_add_test(tcase, flight_lands_once_home);
   tcase_add_test(tcase, flight_reserves_its_crews_slots);
   tcase_add_test(tcase, flight_crew_evades_an_attacker);
   tcase_add_test(tcase, bot_climbs_away_from_the_edge);
@@ -9390,6 +9581,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
+  tcase_add_test(tcase, bot_lands_from_over_its_field);
+  tcase_add_test(tcase, bot_slows_before_its_final);
+  tcase_add_test(tcase, bot_lands_from_within_the_map);
   tcase_add_test(tcase, bot_glides_down_with_a_dead_engine);
   tcase_add_test(tcase, bot_puts_down_too_weak_to_stay_up);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);

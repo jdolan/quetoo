@@ -580,11 +580,9 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 
 /**
  * @brief Pm_ClimbAngle's flight path, in radians for each metre that the aircraft is short of its
- * altitude, so that it levels off over a hundred metres or so; and the steepest, in radians, at which
- * it comes down to an altitude below it.
+ * altitude, so that it levels off over a hundred metres or so.
  */
 #define PM_CLIMB_LEVEL .002f
-#define PM_CLIMB_DESCENT .1f
 
 /**
  * @brief The rate, per second, at which Pm_ClimbAngle learns the angle by which the stick leaves the

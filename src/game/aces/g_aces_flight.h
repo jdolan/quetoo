@@ -331,6 +331,11 @@ typedef struct {
 float Pm_ClimbTrim(const PMoveState *s, const Vec3 wind, float speed, const PMoveClimb *c);
 
 /**
+ * @brief The steepest flight path, in radians, at which Pm_ClimbAngle comes down to an altitude below it.
+ */
+#define PM_CLIMB_DESCENT .1f
+
+/**
  * @return The angle, in radians, toward which to fly the aircraft in the state, for it to climb to
  * the altitude and hold it: no steeper than Pm_ClimbLimit, levelling off as it nears it, and coming
  * down gently to one below, its flight path held there by what it learns in `c`. It runs every `dt`
