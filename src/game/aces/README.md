@@ -87,9 +87,11 @@ that is low over rising ground turns away from a hill that its aircraft can not 
 ground it banks no more steeply than its aircraft turns without sinking, so that a heavy bomber turns
 gently.
 A bot whose pilot is wounded, or whose aircraft is damaged, goes home to land at its field, as does one
-that has little more fuel than its way there takes, and one that has nothing left to fight with: its guns
-out of rounds, no gunner alive, and no bomb with anything to drop it on. A fighter with empty guns and
-bombs aboard bombs the enemy's guns first, as a bomber does. One whose engine stops in the air, or is too
+that has little more fuel than its way there takes, and one that has nothing left to fight with: the guns
+of its pilot out of rounds, whatever its gunners have, and no bomb with anything to drop it on. A fighter
+with empty guns and bombs aboard bombs the enemy's guns first, as a bomber does, and a crew of a flight with
+a route finishes its bombing and its observing, and takes home what it has seen, before it goes. A bomber
+whose pilot has no gun is never sent home for it. One whose engine stops in the air, or is too
 weak to hold it up as far as its field, puts down on flat ground ahead, into the wind if it lies that
 way. One that is down with no fuel, or with its engine dead, gives its aircraft up after half a minute
 with no enemy near, as a pilot may, and takes its next.

@@ -3940,24 +3940,15 @@ static float G_Ai_SinkRate(const GameClient *cl, const PMoveAircraft *a, float h
 }
 
 /**
- * @return True if the bot has nothing left to fight with: the guns of its pilot are out of rounds, no gunner of
- * its lives, and it has no bomb with somewhere to drop it, which for a crew of a flight with a route is a
- * waypoint ahead that it bombs, and for any other bot a gun of the enemy's. One with no gun for its pilot is
- * not: its work is not its pilot's to shoot.
+ * @return True if the bot has nothing left to fight with: the guns of its pilot are out of rounds, whatever its
+ * gunners have, and it has no work left without them. A flight with a route finishes its bombing and its
+ * observing first, and takes home what it has seen; any other bot first drops its bombs on a gun of the
+ * enemy's. One with no gun for its pilot is not: its work is not its pilot's to shoot.
  */
 static bool G_Ai_IsSpent(const GameClient *cl) {
 
-  const PMoveAircraft *a = G_Ai_Aircraft(cl);
-
-  if (a->numGuns == 0 || G_Ai_HasRounds(cl)) {
+  if (G_Ai_Aircraft(cl)->numGuns == 0 || G_Ai_HasRounds(cl)) {
     return false;
-  }
-
-  // a gunner changes his drum and fires on for as long as he lives
-  for (int32_t i = 0; i < a->numMounts; i++) {
-    if (gameAircraft[cl->ps.client].gunners[i].health > 0.f) {
-      return false;
-    }
   }
 
   const GameInfoFlight *flight = G_Flight(cl);
@@ -3965,11 +3956,15 @@ static bool G_Ai_IsSpent(const GameClient *cl) {
     return !G_Ai_IsBomber(cl);
   }
 
-  if (cl->inventory[AMMO_BOMBS] > 0) {
-    for (int32_t i = flight->waypoint, n = 0; i >= 0 && n < gameScenario.numWaypoints; i = gameScenario.waypoints[i].next, n++) {
-      if (gameScenario.waypoints[i].flags & G_WAYPOINT_BOMB) {
-        return false;
-      }
+  // a route with no waypoint left takes it home as it is, and what it has seen counts only once it is there
+  if (flight->waypoint < 0 || flight->spotted > 0) {
+    return false;
+  }
+
+  const int32_t work = G_WAYPOINT_SPOT | (cl->inventory[AMMO_BOMBS] > 0 ? G_WAYPOINT_BOMB : 0);
+  for (int32_t i = flight->waypoint, n = 0; i >= 0 && n < gameScenario.numWaypoints; i = gameScenario.waypoints[i].next, n++) {
+    if (gameScenario.waypoints[i].flags & work) {
+      return false;
     }
   }
 

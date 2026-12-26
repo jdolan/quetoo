@@ -6158,10 +6158,10 @@ START_TEST(bot_goes_home_with_empty_guns)
 END_TEST
 
 /**
- * @brief A two-seater with no round left to its pilot flies on while its gunner lives, and goes home once he is
- * dead; a bomber, whose pilot has no gun, is not sent home.
+ * @brief A two-seater with no round left to its pilot goes home, though its gunner lives; a bomber, whose pilot
+ * has no gun, is not sent home.
  */
-START_TEST(bot_with_a_gunner_flies_on_with_empty_guns)
+START_TEST(bot_with_a_gunner_goes_home_with_empty_guns)
   {
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
@@ -6185,13 +6185,8 @@ START_TEST(bot_with_a_gunner_flies_on_with_empty_guns)
     gameLevel.time = 10000;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
     G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
-    ck_assert_int_eq(p->landing, G_AI_LANDING_NONE);
-    ck_assert_int_eq(bomber->landing, G_AI_LANDING_NONE);
-
-    gameAircraft[0].gunners[0].health = 0.f;
-    gameLevel.time += 1000;
-    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
     ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+    ck_assert_int_eq(bomber->landing, G_AI_LANDING_NONE);
   }
 END_TEST
 
@@ -7894,39 +7889,56 @@ START_TEST(flight_lands_once_home)
 END_TEST
 
 /**
- * @brief A crew of a flight with a route and empty guns flies on while the route has a waypoint ahead to bomb
- * and it has bombs for it, and else goes home.
+ * @brief A crew of a flight with a route and empty guns flies on while the route has work left: a waypoint to
+ * observe, one to bomb with bombs for it, or what it has seen to take home; and once the route is flown, which
+ * takes it home as it is. Else it goes home.
  */
-START_TEST(flight_crew_with_empty_guns_flies_to_its_bombing)
+START_TEST(flight_crew_with_empty_guns_finishes_its_work)
   {
-    gi.EntityValue = Entity_Value;
     gi.Warn = Test_Warn;
     gi.BroadcastPrint = Test_BroadcastPrint;
     gi.Worldspawn = Test_NoWorldspawn;
     gi.Bsp = Test_NoBsp;
 
-    for (int32_t c = 0; c < 3; c++) {
+    // the route observes at its first waypoint, and bombs at its second, which is its last
+    const struct {
+      int32_t at, bombs, spotted;
+      bool flies;
+    } cases[] = {
+      { 0, 4, 0, true },
+      { 0, 0, 0, true },
+      { 1, 4, 0, true },
+      { 1, 0, 0, false },
+      { 1, 0, 7, true },
+      { -1, 0, 0, true },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      gi.EntityValue = Entity_Value;
       Test_FlightLevel();
       GameInfoFlight *flight = &gameScenario.flights[0];
+      ck_assert_int_eq(flight->route, 0);
+      ck_assert_int_eq(gameScenario.waypoints[0].flags, G_WAYPOINT_SPOT);
+      ck_assert_int_eq(gameScenario.waypoints[1].flags, G_WAYPOINT_BOMB);
       gi.EntityValue = Test_ChartBounds;
 
       GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Pm_AircraftIndex("raf-se5a"), MakeVec3(-1500.f, 0.f, 1000.f));
       memset(p, 0, sizeof(*p));
       Test_Heading(0, p);
       clients[0].inventory[AMMO_BULLETS] = 0;
+      clients[0].inventory[AMMO_BOMBS] = cases[c].bombs;
 
       flight->crews[0] = &clients[0];
       flight->state = G_FLIGHT_FLYING;
-
-      // bombs for the waypoint ahead; none; and bombs, but on its way home, past it
-      clients[0].inventory[AMMO_BOMBS] = c == 1 ? 0 : 4;
-      flight->waypoint = c == 2 ? -1 : flight->route;
+      flight->spotted = cases[c].spotted;
+      flight->waypoint = cases[c].at == 0 ? flight->route :
+        cases[c].at == 1 ? gameScenario.waypoints[flight->route].next : -1;
 
       PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
       gameLevel.time = 10000;
       G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
-      ck_assert_msg((p->landing == G_AI_LANDING_NONE) == (c == 0), "case %d: landing %d", c, p->landing);
+      ck_assert_msg((p->landing == G_AI_LANDING_NONE) == cases[c].flies, "case %d: landing %d", (int32_t) c, p->landing);
     }
 
     clients[0].ai = NULL;
@@ -10158,9 +10170,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
   tcase_add_test(tcase, bot_goes_home_with_empty_guns);
-  tcase_add_test(tcase, bot_with_a_gunner_flies_on_with_empty_guns);
+  tcase_add_test(tcase, bot_with_a_gunner_goes_home_with_empty_guns);
   tcase_add_test(tcase, bot_with_empty_guns_bombs_before_it_goes_home);
-  tcase_add_test(tcase, flight_crew_with_empty_guns_flies_to_its_bombing);
+  tcase_add_test(tcase, flight_crew_with_empty_guns_finishes_its_work);
   tcase_add_test(tcase, bot_drops_its_bombs_when_attacked);
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
