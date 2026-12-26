@@ -622,6 +622,42 @@ START_TEST(spawn_point_taken_this_frame_lifted) {
 } END_TEST
 
 /**
+ * @brief A pilot who spawned a moment ago, and has flown a little way at the height that they were lifted
+ * to, still holds their spawn point: the next is lifted to the same height, and would spawn into them.
+ */
+START_TEST(spawn_point_taken_a_moment_ago) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[1].s.origin = MakeVec3(500.f, 0.f, 1000.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  const int32_t index = Pm_AircraftIndex("sopwith-camel");
+  ck_assert_int_ge(index, 0);
+
+  GameClient *first = Test_Client(0, NULL, NULL);
+  first->ps.pmState.type = PM_NORMAL;
+  gameAircraft[0].index = index;
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = MakeVec3(2.f, 0.f, 1000.f + PM_STEP_HEIGHT);
+  entities[0].velocity = MakeVec3(50.f, 0.f, 0.f);
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], index, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+} END_TEST
+
+/**
  * @brief A spawn point that an aircraft flying through is about to pass is not clear, though it is far
  * from it now: the pilot is given the one that it will not pass, every time; and with none clear, the
  * spawn is still given, along the one that is clearest.
@@ -2377,6 +2413,11 @@ START_TEST(aircraft_swap_in_flight)
 
     ck_assert_int_eq(lroundf(a->fuel * 10.f), cl->inventory[AMMO_FUEL]);
     ck_assert_int_eq(a->bullets * a->numGuns, cl->inventory[AMMO_BULLETS]);
+
+    for (int32_t i = 0; i < a->numMounts; i++) {
+      ck_assert_int_eq(a->mounts[i].gunType->drum, s->gunners[i].rounds);
+      ck_assert_int_eq(PM_GUNNER_ROUNDS, s->gunners[i].rounds + s->gunners[i].spare);
+    }
 
     ck_assert(!entities[0].dead);
     ck_assert_int_eq(12, cl->persistent.score);
@@ -7044,6 +7085,69 @@ START_TEST(gunner_faces_before_he_fires) {
 } END_TEST
 
 /**
+ * @brief A gunner fires what is in his drum, and then what is left for another, and no more: his gun is
+ * silent, though his target is still before it.
+ */
+START_TEST(gunner_runs_out_of_rounds) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+
+  gameLevel.teams = true;
+
+  int32_t index = -1;
+  for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numMounts && a->mounts[0].gunType) {
+      index = i;
+    }
+  }
+  ck_assert_int_ge(index, 0);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+
+  const Vec3 origin = Vec3_Fmaf(balloonEntity.s.origin, -200.f, Test_GunnerDirection(a));
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], origin, Vec3_Zero());
+  gameAircraft[0].index = index;
+  gameAircraft[0].gunners[0] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = 3, .spare = 5 };
+  const GameGunner *g = &gameAircraft[0].gunners[0];
+
+  gameLevel.time = 10000;
+
+  int32_t fired = 0;
+  uint32_t changed = 0, last = 0;
+  for (int32_t i = 0; i < 60000 / QUETOO_TICK_MILLIS; i++) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+
+    const int32_t left = g->rounds + g->spare;
+    G_RunGunners(cl);
+
+    if (g->rounds + g->spare < left) {
+      ck_assert_int_eq(left - 1, g->rounds + g->spare);
+      fired++;
+      last = gameLevel.time;
+    }
+
+    if (fired == 3 && !changed) {
+      changed = gameLevel.time;
+      ck_assert_int_eq(5, g->rounds);
+      ck_assert_int_eq(0, g->spare);
+    } else if (fired == 4) {
+      ck_assert_uint_ge(last, changed + a->mounts[0].gunType->reload);
+    }
+  }
+
+  ck_assert_int_eq(8, fired);
+  ck_assert_int_eq(0, g->rounds);
+  ck_assert_int_eq(0, g->burst.rounds);
+  ck_assert_ptr_null(g->target);
+} END_TEST
+
+/**
  * @brief An objective scores the pilot and their team; the team that reaches the objective limit wins,
  * and the team's state carries its objectives and the limit after its points.
  */
@@ -9603,6 +9707,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, NULL);
   tcase_set_timeout(tcase, 60);
 
+  tcase_add_test(tcase, spawn_point_taken_a_moment_ago);
   tcase_add_test(tcase, spawn_point_in_the_way);
   tcase_add_test(tcase, spawn_names_aerodrome);
   tcase_add_test(tcase, spawn_point_taken_this_frame);
@@ -9668,6 +9773,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, gunner_engages_balloons_when_free);
   tcase_add_test(tcase, gunner_faces_before_he_fires);
+  tcase_add_test(tcase, gunner_runs_out_of_rounds);
   tcase_add_test(tcase, destruction_scores_by_damage);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);

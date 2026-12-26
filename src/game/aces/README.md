@@ -1298,7 +1298,8 @@ has the `"direction": [x, y, z]` it fires along, in its space. The Bristol Scout
 both. The guns share their bullets, `bullets` for each.
 
 Its **mounts** are its gunners' flexible guns, each a gun of `guns/` at its muzzle, with the arcs it
-may fire through and its gunner's hit boxes:
+may fire through and its gunner's hit boxes. Each gunner has 1,000 rounds (`PM_GUNNER_ROUNDS`), in drums that take
+him a moment to change, and his gun is silent once they are gone:
 `"mounts": [ { "gun": "lewis", "muzzle": [x, y, z], "bearing": [least, most], "elevation": [low, high], "hitBoxes": [ ... ] }, ... ]`.
 The bearings are from the nose, to either side. A mount may also hold up to four `"masks"`, each
 `[least bearing, most bearing, low elevation, high elevation]`, the rectangles of those arcs that its own aircraft hides
@@ -1450,5 +1451,7 @@ straight engine's manifold is; or `sides`, as a vee's banks are, the Hispano-Sui
 and the Rolls-Royce's.
 
 A **gun**'s `spread` is in radians, either way: 0.006 is about a third of a degree. Its `interval`
-is in milliseconds: 133 is 450 rounds a minute. A pilot's guns fire together, as fast as the slowest
-of them. Every gun starts with the values that every gun had in code, so that none yet differs.
+is in milliseconds: 100 is 600 rounds a minute, which every gun fires, synchronized or not and at
+any engine speed. It SHOULD be a multiple of 25, the server's step, or the gun fires slower than it
+says. A pilot's guns fire together, as fast as the slowest of them. No gun's values yet differ from
+another's.

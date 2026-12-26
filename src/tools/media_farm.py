@@ -69,7 +69,8 @@ class Game:
 
         self.log_path = Path(log)
         self.log = open(self.log_path, 'w')
-        self.proc = subprocess.Popen([ACES, '-w', str(write), '+game', 'aces', *args],
+        # our runs are no player's, so they report no session to the analytics
+        self.proc = subprocess.Popen([ACES, '-w', str(write), '+set', 'cl_analyticsUrl', '0', '+game', 'aces', *args],
                                      stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT,
                                      text=True)
         self.caffeinate = subprocess.Popen(['caffeinate', '-dims', '-w', str(self.proc.pid)])

@@ -375,6 +375,11 @@ Vec3 Pm_GunDirection(const PMoveAircraft *a, int32_t gun, const Vec3 forward, co
 #define PM_GUNNER_HEALTH 30.f
 
 /**
+ * @brief The rounds that a gunner sets out with, as many as most pilots have for two guns.
+ */
+#define PM_GUNNER_ROUNDS 1000
+
+/**
  * @return The half angle, in radians, of the cone about the aim that a gunner of the skill, from 0
  * to 1, puts his bursts in: his dispersion, from the bounce of his aircraft and the work of
  * following a target.
