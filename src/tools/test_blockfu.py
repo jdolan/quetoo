@@ -109,6 +109,16 @@ class BlockTest(unittest.TestCase):
         self.assertFalse(min(p[0] for p in c) < 85 and max(p[0] for p in c) > 75 and
                          min(p[1] for p in c) < 90 and max(p[1] for p in c) > 70, "no block on it")
 
+  def test_no_block_stands_in_what_is_left_to_another_tool(self):
+    entities = ground_map()
+    terrain, city = town()
+    stood = blockfu.build(entities, terrain, city, leave=[(0, 0, 200, 200)])
+    self.assertEqual(stood, 3)
+    for e in entities:
+      for brush in e.brushes if e.classname == "func_wall" else []:
+        corners = mapfile.brush_vertices(mapfile.brush_planes(brush))
+        self.assertFalse(max(p[0] for p in corners) > 6 and max(p[1] for p in corners) > 6)
+
   def test_the_chart_reads_each_block_as_a_building(self):
     from terrainfu.chart import block_building
     brush = blockfu.block([(0, 0), (30, 40), (22, 46), (-8, 6)], 0, 12, __import__("random").Random(1))

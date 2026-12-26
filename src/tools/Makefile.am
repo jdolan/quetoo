@@ -8,6 +8,8 @@ EXTRA_DIST = \
 	aircraftfu.py \
 	test_aircraftfu.py \
 	blockfu.py \
+	londonfu.py \
+	test_londonfu.py \
 	brushfu.py \
 	test_blockfu.py \
 	test_brushfu.py \

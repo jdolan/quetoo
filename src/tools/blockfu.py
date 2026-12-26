@@ -279,9 +279,9 @@ def decks(terrain, ground, extent, rng, keep_out=()):
            solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False):
-  """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; returns how many
-  blocks."""
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, leave=()):
+  """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; no block stands
+  within the rectangles of `leave`, each (x0, y0, x1, y1), which another tool builds. Returns how many blocks."""
   import numpy as np
   from scipy import ndimage
   if entities[0].classname != "worldspawn":
@@ -302,6 +302,8 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       keep_out.append(outline)
       clear(free, outline)
     squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
+  for x0, y0, x1, y1 in leave:
+    clear(free, [((x - extent.x0) / extent.dx, (extent.y1 - y) / extent.dy) for x, y in ((x0, y1), (x1, y1), (x1, y0), (x0, y0))])
   labels, _ = ndimage.label(free)
   stood = 0
   wet = terrain[..., 2] > 127
@@ -407,6 +409,8 @@ def parse_args(argv=None):
   p.add_argument("--landmarks", metavar="JSON", help="a list of landmarks to stand, as the top of this says")
   p.add_argument("--bridges", action="store_true", help="lay a deck wherever a road crosses water, which the terrain "
                                                        "map paints both")
+  p.add_argument("--leave", type=float, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
+                 help="stand no block within this rectangle, which another tool builds; repeatable")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
@@ -431,7 +435,7 @@ def main(argv=None) -> int:
     if not entities:
       raise BlockError(f"{args.input or 'the input'} holds no map")
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
-    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges)
+    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.leave)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)
