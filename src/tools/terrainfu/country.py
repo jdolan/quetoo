@@ -719,10 +719,13 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
     turns = level / 11.0 + 0.35 * bands + 0.12 * broken
     ledge = np.clip(1.0 - np.abs(turns - np.floor(turns) - 0.5) / 0.08, 0.0, 1.0)
     ledge *= smoothstep(0.5 - 2.0 * share, 0.9 - 2.0 * share, broken + 0.6 * bands) * smoothstep(0.08, 0.3, steep)
-    patch = smoothstep(0.95 - share, 1.15 - share, _smooth_noise(rng, pixels, big, 30.0) + 0.4 * bands)
+    # and patches of it where the turf is worn, drawn out along the slope as the ledges are, not round
+    course = np.clip(1.0 - np.abs(level / 23.0 + 0.5 * bands - np.floor(level / 23.0 + 0.5 * bands) - 0.5) / 0.17, 0.0, 1.0)
+    patch = smoothstep(0.85 - share, 1.1 - share, _smooth_noise(rng, pixels, big, 30.0) + 0.4 * bands) * course
+    del course
     grit = _smooth_noise(rng, pixels, big, 6.0)
     lumps = smoothstep(0.85, 1.05, grit) * smoothstep(0.0, 0.5, bands)
-    amount = np.clip(np.maximum(ledge, patch) + lumps * 0.4, 0.0, 1.0) * high
+    amount = np.clip(np.maximum(ledge, patch) + lumps * 0.25, 0.0, 1.0) * high
     del ledge, patch, broken, turns
     tone = np.array(settings["stone"]["colour"], dtype=np.float32) / 255.0
     colour += (tone * (1.0 + 0.14 * grit)[..., None] - colour) * (amount * 0.9)[..., None]
@@ -743,7 +746,7 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
         where, dy, dx = stamp
         d = np.hypot(dy, dx) * texel
         inside = np.clip((radius - d) / texel + 0.5, 0.0, 1.0).astype(np.float32)
-        rim = np.clip((radius + 6.0 - d) / texel + 0.5, 0.0, 1.0).astype(np.float32) - inside
+        rim = np.clip((radius + 3.5 - d) / texel + 0.5, 0.0, 1.0).astype(np.float32) - inside
         colour[where] += (ring - colour[where]) * (rim * 0.95)[..., None]
         colour[where] += (wet - colour[where]) * inside[..., None]
         np.maximum(water[where], inside, out=water[where])

@@ -633,7 +633,7 @@ PRESETS["grappa"] = {
   "squares": ((104, 112, 62), 0.75),
   "girdle": {**PRESETS["picardy"]["girdle"], "orchards": 0.5, "reach": (9.0, 26.0, 160.0), "hedged": 0.4},
   "summits": {"above": 1150.0, "blotch": (122, 112, 70), "stone": {"share": 0.08, "colour": (178, 172, 154)},
-              "ponds": {"per_km2": 2.5, "ring": (208, 200, 178), "water": (48, 38, 34)}},
+              "ponds": {"per_km2": 1.5, "ring": (176, 168, 148), "water": (58, 48, 40)}},
   "front": {**PRESETS["picardy"]["front"], "earth": ((156, 148, 130), (116, 104, 84), (164, 160, 150), (96, 86, 70)),
             "mud": (92, 82, 68), "chalk": (196, 190, 172), "lime": (1.4, 1.3), "water": (88, 90, 78), "pools": 0.1},
   "scatter": {**PRESETS["picardy"]["scatter"], "pale": (192, 186, 170), "dark": (90, 80, 64)},
