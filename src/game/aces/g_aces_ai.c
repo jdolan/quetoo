@@ -591,6 +591,12 @@ typedef struct {
   float panicHeight, carefulHeight;
 
   /**
+   * @brief The height above the ground, in metres, below which a fighter that is attacked holds its bombs,
+   * whose blast would reach it.
+   */
+  float jettisonHeight;
+
+  /**
    * @brief How a bot lands: how far from where it touches down it joins its final, the line of its approach; the slope
    * of its glide, which is its tangent; the height above the ground from which it flares; how far from its
    * field's middle it touches down, as a share of the half of its length; and how many milliseconds it has
@@ -819,6 +825,7 @@ static const GameAiDoctrine doctrine = {
   .panicMillis = 1500,
   .panicHeight = 300.f,
   .carefulHeight = 450.f,
+  .jettisonHeight = 60.f,
   .finalRange = 1800.f,
   .glide = .085f,
   .flareHeight = 8.f,
@@ -5479,6 +5486,35 @@ static float G_Ai_Panic(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @brief A fighter that an enemy attacks, by hitting it or by coming onto its tail, lets its bombs go, all of
+ * them, one release after another, to fight the lighter and the nimbler. It holds them over its own side of the
+ * lines, where they would fall among its own, and near the ground.
+ * @return True if the bot releases a bomb.
+ */
+static bool G_Ai_Jettison(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) {
+
+  // a fighter is flown by one man, with guns of his own: a two-seater's bombs, and a bomber's, are what it flies
+  // to drop
+  if (a->numGuns == 0 || a->numMounts > 0 || cl->inventory[AMMO_BOMBS] < 1 || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+    return false;
+  }
+
+  if (!p->jettison) {
+    const bool hit = Pm_MostDamage(gameAircraft[cl->ps.client].damage, MAX_CLIENTS) >= 0;
+    if (!hit && !G_Ai_Hunter(cl)) {
+      return false;
+    }
+
+    p->jettison = true;
+    G_Ai_Profile_Event(cl->ps.client, "JETTISON", "bombs=%d hit=%d", cl->inventory[AMMO_BOMBS], hit);
+  }
+
+  const bool home = cl->persistent.team && G_GroundTeam(cl->entity->s.origin) == cl->persistent.team->id + 1;
+
+  return !home && G_Ai_Height(cl) >= doctrine.jettisonHeight;
+}
+
+/**
  * @see g_aces.h
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
@@ -5643,6 +5679,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   if (p->fire) {
     cmd->buttons |= BUTTON_ATTACK;
+  }
+
+  if (G_Ai_Jettison(cl, p, a)) {
+    p->bomb = true;
   }
 
   // a bomb is released by a press of its button, which the command after lets go of

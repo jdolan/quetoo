@@ -93,6 +93,9 @@ bombs aboard bombs the enemy's guns first, as a bomber does. One whose engine st
 weak to hold it up as far as its field, puts down on flat ground ahead, into the wind if it lies that
 way. One that is down with no fuel, or with its engine dead, gives its aircraft up after half a minute
 with no enemy near, as a pilot may, and takes its next.
+A fighter with bombs aboard that an enemy attacks, by hitting it or by coming onto its tail, lets them
+all go to fight the lighter, but holds them over its own side of the lines, and within 60 m of the
+ground.
 They defend their team's balloons, aerodromes and artillery, its anti-aircraft guns and machine gun
 nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
