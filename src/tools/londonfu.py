@@ -1,39 +1,37 @@
 #!/usr/bin/env python3
-"""Builds a rectangle of London house by house: terraces of houses along its streets, with chimneys, back additions and
-yards behind them.
+"""Builds London house by house, as a list of where each terrace stands, which the aces client game draws.
 
-  ... | blockfu.py ... --leave X0 Y0 X1 Y1 | londonfu.py --terrain IMAGE --city MASK --within X0 Y0 X1 Y1
-      --models DIR | standinfu.py ... -o map.map
-  londonfu.py --paint textures/aces/terraces-london.jpg
+  ... | blockfu.py ... --hide X0 Y0 X1 Y1 | londonfu.py --terrain IMAGE --city MASK --list charts/london/terraces.dat
+      --models models/mapobjects/london [--within X0 Y0 X1 Y1] | standinfu.py ... -o map.map
 
-A terrace is terracefu's brush, a whole number of houses long, its texture laid so that each house has a front of its
-own between its party walls. They are the map's func_walls, one to each square of the town, as terracefu's are. The
-chimney stacks on the party walls, the houses' back additions, the walls, gardens and flagged fronts, and the streets'
-setts are models, so that none of them adds to the BSP. It keeps off what already stands in a func_wall, a landmark or
-a bridge.
+Terraces of two to five houses line the streets of the city mask, then grow back to back into its blocks behind their
+yards, with sheds in what ground is left. There are too many for the BSP, so they are not the map's brushes: each is
+one of a few designs, a mesh that the client game draws wherever the list says, its walls and roof at any distance and
+its chimneys, back additions, yard walls and garden near the aircraft. The map gains a misc_terraces entity that names
+the list. blockfu's blocks stay as they are, undrawn, for aircraft to strike and the chart to show.
 """
 
 import argparse
 import math
 import os
 import random
+import struct
 import sys
 
 import sceneryfu
 import terracefu
-from mapfile import Entity, brush_planes, brush_vertices, read_map, write_map
+from mapfile import CAULK, Entity, brush_planes, brush_vertices, read_map, write_map
 from toolcommon import Extent, normal_map, save_picture, tiling_noise
 
-TEXTURE = "aces/terraces-london"
 HOUSE = 5.6  # a house's width: ten to the texture's span
-HOUSES = (3, 9)  # a terrace's, wished for
-FEWEST = 2
-DEPTH = (7.6, 9.0)  # no deeper than its roof's band covers at its steepest
+HOUSES = (2, 5)  # a terrace's
+STOREYS = (2, 3)
+# the designs: a terrace's houses and storeys. A shed is the model after them
+DESIGNS = [(houses, storeys) for houses in range(HOUSES[0], HOUSES[1] + 1) for storeys in STOREYS]
+DEPTH = 8.4  # no deeper than its roof's band covers
+EAVE_OVER = 0.25  # a design's eaves above its storeys
 SETBACKS = tuple(range(6, 13))  # from a street's middle to a terrace's front, the nearest first
-THREE_STOREYS = 0.45  # the share of terraces of three storeys, the rest of two
-PARAPET = 0.5  # how much one terrace's eaves may stand above another's of as many storeys
-PITCH = (32.0, 42.0)  # a roof's, in degrees
-SLATE = 0.82  # the share of slate roofs, the rest tiled
+THREE_STOREYS = 0.45  # the share of the streets' terraces of three storeys; a third of it behind them
 WAY_THROUGH = 0.2  # the share of terraces with a gap after them
 STACK = (0.25, 0.7)  # a chimney stack's half-width along its terrace, and across it
 STACK_OVER = (0.9, 1.6)  # how far it stands above the ridge
@@ -41,145 +39,49 @@ POT = (0.14, 0.45)  # a pot's half-width and height
 ANNEX = 2.5  # a back addition's half-width, which two houses share
 ANNEX_LONG = (3.5, 5.0)
 ANNEX_RISE = 1.1  # how far its roof falls from the house to its end
-YARDS = (11.0, 9.0, 7.0, 5.5, 4.0)  # how deep a yard is, the deepest that is free
+YARD = 7.0  # how deep a yard is, where it is free
 # how far within a yard's edges its ground is tried, so that the grid's cells that its house and its neighbours' yards
 # take along those edges do not count against it
 INSET = 1.2
 BACK_TO_BACK = (1.5, 4.0)  # the passage between a yard and the terrace behind it
-SHED_GRID = 7.0  # the spacing of the places where a workshop or a shed may stand in what ground is left
-FLOOR = 12.0  # the tiles that the block's ground is laid in
-# each model material's span in metres, and its texture's size in pixels
-MATERIALS = {"brick": (4.0, 512), "slate": (4.0, 512), "pot": (1.0, 128), "garden": (16.0, 1024), "flags": (4.0, 512),
-             "yard": (32.0, 1024)}
+SHED = (6.0, 5.0, 3.6)  # a shed's width, depth and height
+SHED_GRID = 9.0  # the spacing of the places where a shed may stand in what ground is left
+TILE = 1000.0  # the city is built a square of this width at a time, each apart from the others
+# each model material's span in metres, and its texture's size in pixels; the details' texture holds them in quarters,
+# each QUARTER metres square
+MATERIALS = {"brick": (4.0, 512), "slate": (4.0, 512), "pot": (1.0, 128), "garden": (16.0, 1024)}
+QUARTERS = {"brick": (0, 0), "slate": (1, 0), "pot": (0, 1), "garden": (1, 1)}
+QUARTER = 16.0
+# the list: a header, the models' paths, then a record to each terrace: where its middle stands, its turn in 65536ths
+# of a circle, and the models it wears at any distance and near by, NONE for none
+MAGIC = b"TERR"
+VERSION = 1
+HEADER = "<4siii"
+NAME = 64
+RECORD = "<fffHBB"
+NONE = 255
 
 
 class LondonError(ValueError):
   pass
 
 
-def terrace_row(start, along, away, houses, depth, ground, rng, three):
+# where the terraces stand
+
+
+def terrace_row(start, along, away, houses, ground, rng, three):
   """A row of houses from `start`, `three` of them in ten of three storeys, or None where there is no ground."""
   long = houses * HOUSE
   ends = [start, (start[0] + along[0] * long, start[1] + along[1] * long)]
-  corners = ends + [(e[0] + away[0] * depth, e[1] + away[1] * depth) for e in reversed(ends)]
+  corners = ends + [(e[0] + away[0] * DEPTH, e[1] + away[1] * DEPTH) for e in reversed(ends)]
   if (corners[1][0] - corners[0][0]) * (corners[2][1] - corners[0][1]) \
       - (corners[1][1] - corners[0][1]) * (corners[2][0] - corners[0][0]) < 0:
     corners.reverse()
   low = ground.lowest([(round(x, 3), round(y, 3)) for x, y in corners])
-  under = [hit[0] for hit in (ground.at(*c) for c in corners) if hit]
-  if low is None or not under:
+  if low is None:
     return None
-  storeys = 3 if rng.random() < three else 2
-  return {"start": start, "along": along, "away": away, "houses": houses, "depth": depth, "low": low,
-          "high": max(under), "eave": max(under) + terracefu.STOREYS[storeys] + rng.uniform(0, PARAPET),
-          "pitch": math.radians(rng.uniform(*PITCH)), "roof": "slate" if rng.random() < SLATE else "tile",
-          "storeys": storeys, "setback": None, "yard": 0.0}
-
-
-def give_yard(grid, row):
-  """The deepest yard that is free behind a row."""
-  long = row["houses"] * HOUSE
-  for yard in YARDS:
-    if grid.clear(at(row, INSET, row["depth"] + INSET), row["along"], row["away"], long - 2 * INSET, yard - INSET):
-      grid.take(at(row, 0, row["depth"]), row["along"], row["away"], long, yard)
-      row["yard"] = yard
-      return
-
-
-def fill(grid, rows, ground, rng):
-  """Gives each row its yard, then grows the block's inside from the rows: a terrace behind one, its yard behind it,
-  or one beyond either end, as long as any fits. Adds them to `rows`."""
-  for row in rows:
-    give_yard(grid, row)
-  queue = list(rows)
-  i = 0
-  while i < len(queue):
-    row = queue[i]
-    i += 1
-    along, away = row["along"], row["away"]
-    gap = rng.uniform(*BACK_TO_BACK)
-    places = (("behind", 0.0, row["depth"] + row["yard"] + gap), ("beyond", row["houses"] * HOUSE + gap, 0.0),
-              ("before", None, 0.0))
-    for where, u, w in places:
-      for houses in (row["houses"], max(FEWEST, row["houses"] // 2), FEWEST):
-        start = at(row, u if u is not None else -houses * HOUSE - gap, w)
-        depth = rng.uniform(*DEPTH)
-        if grid.clear(start, along, away, houses * HOUSE, depth):
-          new = terrace_row(start, along, away, houses, depth, ground, rng, THREE_STOREYS / 3)
-          if new:
-            grid.take(start, along, away, houses * HOUSE, depth)
-            give_yard(grid, new)
-            rows.append(new)
-            queue.append(new)
-          break
-
-
-def sheds(grid, rows, ground, rng):
-  """Workshops and sheds in what ground is left, turned as the nearest row is. Returns their faces."""
-  import numpy as np
-  from scipy.spatial import cKDTree
-  if not rows:
-    return []
-  middles = cKDTree([at(r, r["houses"] * HOUSE / 2, r["depth"] / 2) for r in rows])
-  faces = []
-  step = int(SHED_GRID / terracefu.CELL)
-  rows_, cols = np.nonzero(~grid.blocked[::step, ::step])
-  for i, j in zip(rows_, cols):
-    x = grid.x0 + (j * step + 0.5) * terracefu.CELL + rng.uniform(-1.5, 1.5)
-    y = grid.y1 - (i * step + 0.5) * terracefu.CELL + rng.uniform(-1.5, 1.5)
-    row = rows[middles.query((x, y))[1]]
-    along, away = row["along"], row["away"]
-    wide, deep = rng.uniform(4.0, 9.0), rng.uniform(3.5, 6.5)
-    start = (x - along[0] * wide / 2 - away[0] * deep / 2, y - along[1] * wide / 2 - away[1] * deep / 2)
-    cells = grid.points(start, along, away, wide, deep, 0.3, 0.8)
-    if cells is None or grid.blocked[cells].any():
-      continue
-    under = ground.at(x, y)
-    if not under:
-      continue
-    grid.take(start, along, away, wide, deep)
-    shed = {"start": start, "along": along, "away": away}
-    top = under[0] + rng.uniform(2.6, 5.0)
-    walls = box(shed, wide / 2, deep / 2, wide / 2, deep / 2, under[0] - 0.4, top, "brick")
-    faces += walls[:-1] + [("slate", walls[-1][1], walls[-1][2], MATERIALS["slate"][0])]
-  return faces
-
-
-def lay(grid, segments, ground, rng):
-  """Stands terraces along the segments, the longest first. Returns each one's row of houses: the corner of its front
-  where it starts, the way along it and to its back, how many houses, its depth, the ground under it, its eaves' height,
-  its roof's pitch and band, its storeys and its setback."""
-  rows = []
-  for p, q in sorted(segments, key=lambda s: -math.dist(*s)):
-    length = math.dist(p, q)
-    along = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
-    for side in (1, -1):
-      away = (-along[1] * side, along[0] * side)
-      t = rng.uniform(0, 3)
-      while t < length - FEWEST * HOUSE / 2:
-        depth, wish = rng.uniform(*DEPTH), rng.randint(*HOUSES)
-        found = None
-        for setback in SETBACKS:
-          start = (p[0] + along[0] * t + away[0] * setback, p[1] + along[1] * t + away[1] * setback)
-          for houses in (wish, max(FEWEST, wish * 2 // 3), FEWEST):
-            long = houses * HOUSE
-            if t + long <= length + 4 and grid.clear(start, along, away, long, depth):
-              found = setback, start, houses
-              break
-          if found:
-            break
-        if not found:
-          t += 3
-          continue
-        setback, start, houses = found
-        long = houses * HOUSE
-        row = terrace_row(start, along, away, houses, depth, ground, rng, THREE_STOREYS)
-        if row:
-          row["setback"] = setback
-          rows.append(row)
-          grid.take(start, along, away, long, depth)
-        t += long + (rng.uniform(2, 5) if rng.random() < WAY_THROUGH else 0)
-  return rows
+  return {"start": start, "along": along, "away": away, "houses": houses, "low": low,
+          "storeys": 3 if rng.random() < three else 2, "yard": False}
 
 
 def at(row, u, w):
@@ -188,203 +90,403 @@ def at(row, u, w):
           row["start"][1] + row["along"][1] * u + row["away"][1] * w)
 
 
-def brush(row, rng):
-  """A row's terrace, its texture's houses between its party walls."""
-  origin = at(row, 0, row["depth"] / 2)
-  texel = terracefu.SPAN / terracefu.PIXELS
-  first = rng.randrange(10) * terracefu.PIXELS / 10
-  offset = (first - (origin[0] * row["along"][0] + origin[1] * row["along"][1]) / texel) % terracefu.PIXELS
-  faces = (f"front{row['storeys']}", "rear", row["roof"], row["storeys"])
-  return terracefu.terrace(origin, row["along"], (-row["away"][0], -row["away"][1]), row["houses"] * HOUSE, row["depth"],
-                           math.floor(row["low"] - 1), row["eave"], faces, offset, TEXTURE, row["pitch"])
+def lay(grid, segments, ground, rng):
+  """Stands terraces along the segments, the longest first; returns their rows."""
+  rows = []
+  for p, q in sorted(segments, key=lambda s: -math.dist(*s)):
+    length = math.dist(p, q)
+    along = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
+    for side in (1, -1):
+      away = (-along[1] * side, along[0] * side)
+      t = rng.uniform(0, 3)
+      while t < length - HOUSES[0] * HOUSE / 2:
+        wish = rng.randint(*HOUSES)
+        found = None
+        for setback in SETBACKS:
+          start = (p[0] + along[0] * t + away[0] * setback, p[1] + along[1] * t + away[1] * setback)
+          for houses in (wish, max(HOUSES[0], wish * 2 // 3), HOUSES[0]):
+            long = houses * HOUSE
+            if t + long <= length + 4 and grid.clear(start, along, away, long, DEPTH):
+              found = start, houses
+              break
+          if found:
+            break
+        if not found:
+          t += 3
+          continue
+        start, houses = found
+        row = terrace_row(start, along, away, houses, ground, rng, THREE_STOREYS)
+        if row:
+          rows.append(row)
+          grid.take(start, along, away, houses * HOUSE, DEPTH)
+        t += houses * HOUSE + (rng.uniform(2, 5) if rng.random() < WAY_THROUGH else 0)
+  return rows
 
 
-def box(row, u, w, half_u, half_w, z0, z1, material):
-  """The faces of a box that stands about a point of a row, turned with it: its four sides and its top."""
-  ring = [(*at(row, u + du * half_u, w + dw * half_w),) for du, dw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-  along, away = row["along"], row["away"]
-  normals = ((-away[0], -away[1]), (along[0], along[1]), (away[0], away[1]), (-along[0], -along[1]))
-  span = MATERIALS[material][0]
-  faces = []
-  for i, (nx, ny) in enumerate(normals):
-    a, b = ring[i], ring[(i + 1) % 4]
-    faces.append((material, [(*a, z0), (*b, z0), (*b, z1), (*a, z1)], (nx, ny, 0.0), span))
-  faces.append((material, [(*p, z1) for p in ring], (0.0, 0.0, 1.0), span))
-  return faces
-
-
-def chimneys(row, rng):
-  """A stack astride the ridge on each party wall of a row and at its ends, each with its pots."""
-  ridge = row["eave"] + row["depth"] / 2 * math.tan(row["pitch"])
-  half_u, half_w = STACK
+def give_yard(grid, row):
+  """A yard behind a row, where one is free."""
   long = row["houses"] * HOUSE
-  faces = []
-  for k in range(row["houses"] + 1):
-    u = min(max(k * HOUSE, half_u), long - half_u)
-    top = ridge + rng.uniform(*STACK_OVER)
-    faces += box(row, u, row["depth"] / 2, half_u, half_w, ridge - half_w * math.tan(row["pitch"]) - 0.3, top, "brick")
-    for side in (-0.36, 0.36):
-      faces += box(row, u, row["depth"] / 2 + side, POT[0], POT[0], top, top + POT[1] * rng.uniform(0.8, 1.2), "pot")
-  return faces
+  if grid.clear(at(row, INSET, DEPTH + INSET), row["along"], row["away"], long - 2 * INSET, YARD - INSET):
+    grid.take(at(row, 0, DEPTH), row["along"], row["away"], long, YARD)
+    row["yard"] = True
 
 
-def annex(row, k, rng, yard):
-  """The back addition that two houses share, astride the party wall `k` of a row, its roof falling from the house."""
-  long = min(rng.uniform(*ANNEX_LONG), yard - 1.5)
-  u, w0 = k * HOUSE, row["depth"]
-  w1 = w0 + long
-  eave = row["high"] + (4.4 if row["storeys"] == 2 else 5.4)
-  head = eave + ANNEX_RISE
-  foot = row["low"] - 0.5
-  near, far = [at(row, u + du, w0) for du in (-ANNEX, ANNEX)], [at(row, u + du, w1) for du in (-ANNEX, ANNEX)]
-  (ax, ay), (wx, wy) = row["along"], row["away"]
-  span = MATERIALS["brick"][0]
-  faces = [("brick", [(*far[0], foot), (*far[1], foot), (*far[1], eave), (*far[0], eave)], (wx, wy, 0.0), span)]
-  for side, sign in ((0, -1), (1, 1)):
-    faces.append(("brick", [(*near[side], foot), (*far[side], foot), (*far[side], eave), (*near[side], head)],
-                  (ax * sign, ay * sign, 0.0), span))
-  faces.append(("slate", [(*near[0], head), (*near[1], head), (*far[1], eave), (*far[0], eave)], (0.0, 0.0, 1.0),
-                MATERIALS["slate"][0]))
-  faces += box(row, u, w0 + long - 0.6, 0.3, 0.3, eave - 0.1, eave + 1.1, "brick")  # the scullery's chimney
-  return faces
-
-
-class Floors:
-  """Lays flat pieces on the ground, cut along its own facets."""
-
-  def __init__(self, tops):
-    self.near = {}
-    for outline, plane in tops:
-      xs, ys = [p[0] for p in outline], [p[1] for p in outline]
-      for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
-        for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
-          self.near.setdefault((i, j), []).append((outline, plane))
-
-  def lay(self, quad, lift, material):
-    """The faces of a convex quad of points, `lift` above the ground."""
-    area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(quad, quad[1:] + quad[:1]))
-    if area < 0:
-      quad = quad[::-1]
-    xs, ys = [c[0] for c in quad], [c[1] for c in quad]
-    facets = {}
-    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
-      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
-        for outline, plane in self.near.get((i, j), ()):
-          facets[id(outline)] = outline, plane
-    faces = []
-    for outline, ((nx, ny, nz), dist) in facets.values():
-      piece = terracefu.clip(quad, outline)
-      if piece:
-        faces.append((material, [(x, y, (dist - nx * x - ny * y) / nz + lift) for x, y in piece], (0.0, 0.0, 1.0),
-                      MATERIALS[material][0]))
-    return faces
-
-
-def yards(rows, ground, floors, rng):
-  """Each row's yard, a wall at its end and between each two houses, a garden's ground and the houses' back additions,
-  and flags from a street's terrace to the street. Returns the faces."""
-  faces, segments = [], []
+def fill(grid, rows, ground, rng):
+  """Gives each row its yard, then grows the block's inside from the rows: a terrace behind one, or one beyond either
+  end, as long as any fits. Adds them to `rows`."""
   for row in rows:
-    depth, yard = row["depth"], row["yard"]
-    if row["setback"]:
-      pavement = row["setback"] - terracefu.CARRIAGE / 2
-      for k in range(row["houses"]):
-        faces += floors.lay([at(row, k * HOUSE, -pavement), at(row, (k + 1) * HOUSE, -pavement), at(row, (k + 1) * HOUSE, 0),
-                             at(row, k * HOUSE, 0)], 0.15, "flags")
-    if not yard:
-      continue
-    walls = [(at(row, k * HOUSE, depth + yard), at(row, (k + 1) * HOUSE, depth + yard)) for k in range(row["houses"])]
-    walls += [(at(row, k * HOUSE, depth), at(row, k * HOUSE, depth + yard)) for k in range(row["houses"] + 1)]
-    for a, b in walls:
-      if not terracefu.stands_on(segments, a, b):
-        segments.append((a, b))
-    for k in range(row["houses"]):
-      faces += floors.lay([at(row, k * HOUSE, depth), at(row, (k + 1) * HOUSE, depth), at(row, (k + 1) * HOUSE, depth + yard),
-                           at(row, k * HOUSE, depth + yard)], 0.12, "garden")
-    if yard >= 5:
-      for k in range(1, row["houses"], 2):
-        faces += annex(row, k, rng, yard)
-  for a, b in segments:
-    faces += [("brick", corners, normal, MATERIALS["brick"][0]) for corners, normal in terracefu.wall(a, b, ground)]
-  return faces
+    give_yard(grid, row)
+  i = 0
+  while i < len(rows):
+    row = rows[i]
+    i += 1
+    along, away = row["along"], row["away"]
+    gap = rng.uniform(*BACK_TO_BACK)
+    behind = DEPTH + (YARD if row["yard"] else 0) + gap
+    for u, w in ((0.0, behind), (row["houses"] * HOUSE + gap, 0.0), (None, 0.0)):
+      for houses in (row["houses"], max(HOUSES[0], row["houses"] // 2), HOUSES[0]):
+        start = at(row, u if u is not None else -houses * HOUSE - gap, w)
+        if grid.clear(start, along, away, houses * HOUSE, DEPTH):
+          new = terrace_row(start, along, away, houses, ground, rng, THREE_STOREYS / 3)
+          if new:
+            grid.take(start, along, away, houses * HOUSE, DEPTH)
+            give_yard(grid, new)
+            rows.append(new)
+          break
 
 
-def paving(inside, extent, floors):
-  """The ground of the blocks, laid in tiles over the city within the square. Returns the faces."""
+def sheds(grid, rows, ground, rng):
+  """Sheds in what ground is left, turned as the nearest row is: each as its middle, height and way."""
   import numpy as np
-  rows_, cols = np.nonzero(inside)
-  xs, ys = extent.world(cols, rows_)
-  tiles = {(int(x), int(y)) for x, y in zip(np.floor(xs / FLOOR), np.floor(ys / FLOOR))}
-  faces = []
-  for i, j in sorted(tiles):
-    x, y = i * FLOOR, j * FLOOR
-    faces += floors.lay([(x, y), (x + FLOOR, y), (x + FLOOR, y + FLOOR), (x, y + FLOOR)], 0.06, "yard")
-  return faces
+  from scipy.spatial import cKDTree
+  if not rows:
+    return []
+  middles = cKDTree([at(r, r["houses"] * HOUSE / 2, DEPTH / 2) for r in rows])
+  out = []
+  step = int(SHED_GRID / terracefu.CELL)
+  wide, deep, _ = SHED
+  for i, j in zip(*np.nonzero(~grid.blocked[::step, ::step])):
+    x = grid.x0 + (j * step + 0.5) * terracefu.CELL + rng.uniform(-1.5, 1.5)
+    y = grid.y1 - (i * step + 0.5) * terracefu.CELL + rng.uniform(-1.5, 1.5)
+    row = rows[middles.query((x, y))[1]]
+    along, away = row["along"], row["away"]
+    start = (x - along[0] * wide / 2 - away[0] * deep / 2, y - along[1] * wide / 2 - away[1] * deep / 2)
+    cells = grid.points(start, along, away, wide, deep, 0.3, 0.8)
+    if cells is None or grid.blocked[cells].any():
+      continue
+    under = ground.at(x, y)
+    if under:
+      grid.take(start, along, away, wide, deep)
+      out.append((x, y, under[0], along))
+  return out
+
+
+def turn_of(along, away):
+  """The turn, in 65536ths of a circle, that lays a design, built along x with its back toward y, along a row."""
+  way = math.atan2(along[1], along[0])
+  if along[0] * away[1] - along[1] * away[0] < 0:
+    way += math.pi  # its back would lie the other way: turned about, the design's ends change places
+  return int(round(way / (2 * math.pi) * 65536)) % 65536
+
+
+def records(rows, shed_list):
+  """The list's records of the rows and sheds."""
+  out = []
+  for row in rows:
+    design = DESIGNS.index((row["houses"], row["storeys"]))
+    near = model_names().index(("near" if row["yard"] else "stacks") + str(design))
+    x, y = at(row, row["houses"] * HOUSE / 2, DEPTH / 2)
+    out.append((x, y, row["low"], turn_of(row["along"], row["away"]), design, near))
+  shed = model_names().index("shed")
+  for x, y, z, along in shed_list:
+    out.append((x, y, z, turn_of(along, (-along[1], along[0])), shed, NONE))
+  return out
+
+
+def model_names():
+  """The models' names, in the order that the list names them: the designs' from any distance, the shed, then each
+  design's near by with its yard, and without."""
+  return ([f"far{i}" for i in range(len(DESIGNS))] + ["shed"] + [f"near{i}" for i in range(len(DESIGNS))] +
+          [f"stacks{i}" for i in range(len(DESIGNS))])
+
+
+def write_list(path: str, names, terraces):
+  """Writes the list of the terraces, their models named by `names`, paths under the game data."""
+  os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+  with open(path, "wb") as f:
+    f.write(struct.pack(HEADER, MAGIC, VERSION, len(names), len(terraces)))
+    for name in names:
+      if len(name.encode()) >= NAME:
+        raise LondonError(f"the model's path is too long for the list: {name}")
+      f.write(name.encode().ljust(NAME, b"\0"))
+    for record in terraces:
+      f.write(struct.pack(RECORD, *record))
 
 
 def standing(entities):
-  """The boxes of what already stands in the map's func_walls."""
+  """The boxes of what stands in the map's func_walls, but for blockfu's undrawn blocks."""
   for e in entities:
     if e.classname != "func_wall":
       continue
     for lines in e.brushes:
+      if all(f" {CAULK} " in line for line in lines):
+        continue
       corners = brush_vertices(brush_planes(lines))
       if corners:
         xs, ys = [c[0] for c in corners], [c[1] for c in corners]
         yield min(xs), min(ys), max(xs), max(ys)
 
 
-def build(entities, terrain, city, within, seed=1916, models=None, trees=None):
-  """Stands London house by house in the map, inside the rectangle `within`, and writes its models under `models` and,
-  to `trees`, the mask of clumps of trees in what ground is left. Returns (terraces, houses, the streets' length)."""
-  import numpy as np
-  if entities[0].classname != "worldspawn":
-    raise LondonError("the map does not begin with its worldspawn")
-  if terrain.shape[:2] != city.shape:
-    raise LondonError("the city mask and the terrain map differ in size")
-  if not models:
-    raise LondonError("chimneys and yards are models, which need a directory to be written to")
-  ground = sceneryfu.Ground(entities)
-  bounds = ground.bounds
-  extent = Extent(bounds, city.shape)
-  x0, y0, x1, y1 = within
-  cols, lines = np.meshgrid(np.arange(city.shape[1]), np.arange(city.shape[0]))
-  xs, ys = extent.world(cols, lines)
-  inside = city & (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
+shared = None  # the images, the ground and what stands, which the workers that build the tiles inherit
 
-  grid = terracefu.Grid(terrain, inside, bounds)
-  for bx0, by0, bx1, by1 in standing(entities):
+
+def build_tile(tile):
+  """The rows and sheds of one tile of the city."""
+  import numpy as np
+  terrain, city, ground, barred, within, seed, extent = shared
+  i, j = tile
+  x0, y0 = max(i * TILE, within[0]), max(j * TILE, within[1])
+  x1, y1 = min((i + 1) * TILE, within[2]), min((j + 1) * TILE, within[3])
+  c0, r1 = (int(v) for v in np.floor(extent.pixel(x0, y0)))
+  c1, r0 = (int(v) for v in np.ceil(extent.pixel(x1, y1)))
+  inside = np.zeros_like(city)
+  cols, lines = np.arange(max(c0, 0), min(c1 + 1, city.shape[1])), np.arange(max(r0, 0), min(r1 + 1, city.shape[0]))
+  if not len(cols) or not len(lines):
+    return [], []
+  xs, ys = extent.world(cols[None, :], lines[:, None])
+  within_tile = (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
+  part = city[lines[0]:lines[-1] + 1, cols[0]:cols[-1] + 1] & within_tile
+  if not part.any():
+    return [], []
+  inside[lines[0]:lines[-1] + 1, cols[0]:cols[-1] + 1] = part
+  grid = terracefu.Grid(terrain, inside, ground.bounds)
+  for bx0, by0, bx1, by1 in barred:
     if bx1 > x0 - 40 and bx0 < x1 + 40 and by1 > y0 - 40 and by0 < y1 + 40:
       grid.bar(bx0, by0, bx1, by1)
-  segments = terracefu.streets((terrain[..., 0] > 127) & inside, bounds)
-  rng = random.Random(seed)
+  roads = (terrain[..., 0] > 127) & inside
+  segments = terracefu.streets(roads, ground.bounds) if roads.any() else []
+  rng = random.Random(f"{seed} {i} {j}")
   rows = lay(grid, segments, ground, rng)
-  tops = list(terracefu.ground_tops(entities[0]))
-  floors = Floors(tops)
   fill(grid, rows, ground, rng)
-  faces = yards(rows, ground, floors, rng)
-  faces += sheds(grid, rows, ground, rng)
-  faces += paving(inside & (terrain[..., 0] < 128), extent, floors)  # not the streets and the wide viaducts
-  for row in rows:
-    faces += chimneys(row, rng)
+  return rows, sheds(grid, rows, ground, rng)
 
-  if trees:
-    from PIL import Image
-    mask, _ = terracefu.clumps(grid, bounds, random.Random(seed + 1))
-    Image.fromarray(mask).save(trees)
 
-  squares = {}
-  for row in rows:
-    x, y = at(row, row["houses"] * HOUSE / 2, row["depth"] / 2)
-    squares.setdefault((math.floor(x / terracefu.SQUARE), math.floor(y / terracefu.SQUARE)), []).append(brush(row, rng))
-  for _, held in sorted(squares.items()):
-    wall = Entity({"classname": "func_wall"})
-    wall.brushes = held
-    entities.append(wall)
-  entities += terracefu.write_models(models, terracefu.pave(segments, tops), [], seed, faces)
-  for name in MATERIALS:
-    paint_material(models, name, seed)
-  return len(rows), sum(r["houses"] for r in rows), sum(math.dist(*s) for s in segments)
+def place(entities, terrain, city, within=None, seed=1916, jobs=1):
+  """The rows of houses and the sheds of the city, within the rectangle `within` or all of it."""
+  global shared
+  import multiprocessing
+  import numpy as np
+  ground = sceneryfu.Ground(entities)
+  extent = Extent(ground.bounds, city.shape)
+  within = within or ground.bounds
+  rows_, cols = np.nonzero(city)
+  xs, ys = extent.world(cols, rows_)
+  keep = (xs >= within[0]) & (xs < within[2]) & (ys >= within[1]) & (ys < within[3])
+  tiles = sorted({(int(a), int(b)) for a, b in zip(np.floor(xs[keep] / TILE), np.floor(ys[keep] / TILE))})
+  shared = terrain, city, ground, list(standing(entities)), within, seed, extent
+  if jobs > 1 and len(tiles) > 1:
+    with multiprocessing.get_context("fork").Pool(jobs) as pool:
+      built = pool.map(build_tile, tiles, chunksize=1)
+  else:
+    built = [build_tile(tile) for tile in tiles]
+  shared = None
+  return [row for rows, _ in built for row in rows], [shed for _, held in built for shed in held]
+
+
+# the designs' models
+
+
+def design_row(houses, storeys):
+  """A design's terrace, built about the origin along x, its front to the south."""
+  return {"start": (-houses * HOUSE / 2, -DEPTH / 2), "along": (1.0, 0.0), "away": (0.0, 1.0), "houses": houses,
+          "storeys": storeys, "eave": terracefu.STOREYS[storeys] + EAVE_OVER}
+
+
+def shell(houses, storeys, rng):
+  """A design's walls, gables and roof, as terracefu's brush has them: each face's corners in turn, its normal and its
+  texture coordinates."""
+  import numpy as np
+  import re
+  row = design_row(houses, storeys)
+  origin = at(row, 0, DEPTH / 2)
+  texel = terracefu.SPAN / terracefu.PIXELS
+  offset = (rng.randrange(10) * terracefu.PIXELS / 10 - origin[0] / texel) % terracefu.PIXELS
+  faces = (f"front{storeys}", "rear", "slate" if rng.random() < 0.8 else "tile", storeys)
+  lines = terracefu.terrace(origin, row["along"], (0.0, -1.0), houses * HOUSE, DEPTH, -1, row["eave"], faces, offset,
+                            "shell")
+  planes = brush_planes(lines)
+  corners = brush_vertices(planes)
+  out = []
+  for line, plane in zip(lines, planes):
+    if " shell " not in line:
+      continue  # the caulked foot
+    axes = [[float(v) for v in m.split()] for m in re.findall(r"\[ ([^\]]+) \]", line)]
+    scale = float(line.split()[-1])
+    n = np.array(plane.normal)
+    on = [np.array(c) for c in corners if abs(n @ np.array(c) - plane.dist) < 1e-2]
+    middle = sum(on) / len(on)
+    u = (on[0] - middle) / np.linalg.norm(on[0] - middle)
+    v = np.cross(n, u)
+    on.sort(key=lambda p: math.atan2((p - middle) @ v, (p - middle) @ u))
+    uvs = [tuple((p @ np.array(axis[:3]) / scale + axis[3]) / terracefu.PIXELS for axis in axes) for p in on]
+    out.append(([tuple(p) for p in on], tuple(n), uvs))
+  return out
+
+
+def box(row, u, w, half_u, half_w, z0, z1, material):
+  """The faces of a box that stands about a point of a row, turned with it: its four sides and its top."""
+  ring = [at(row, u + du * half_u, w + dw * half_w) for du, dw in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+  along, away = row["along"], row["away"]
+  normals = ((-away[0], -away[1]), (along[0], along[1]), (away[0], away[1]), (-along[0], -along[1]))
+  faces = []
+  for i, (nx, ny) in enumerate(normals):
+    a, b = ring[i], ring[(i + 1) % 4]
+    faces.append((material, [(*a, z0), (*b, z0), (*b, z1), (*a, z1)], (nx, ny, 0.0)))
+  faces.append((material, [(*p, z1) for p in ring], (0.0, 0.0, 1.0)))
+  return faces
+
+
+def chimneys(row, rng):
+  """A stack astride the ridge on each party wall of a row and at its ends, each with its pots."""
+  ridge = row["eave"] + DEPTH / 2 * math.tan(terracefu.PITCH)
+  half_u, half_w = STACK
+  long = row["houses"] * HOUSE
+  faces = []
+  for k in range(row["houses"] + 1):
+    u = min(max(k * HOUSE, half_u), long - half_u)
+    top = ridge + rng.uniform(*STACK_OVER)
+    faces += box(row, u, DEPTH / 2, half_u, half_w, ridge - half_w * math.tan(terracefu.PITCH) - 0.3, top, "brick")
+    for side in (-0.36, 0.36):
+      faces += box(row, u, DEPTH / 2 + side, POT[0], POT[0], top, top + POT[1] * rng.uniform(0.8, 1.2), "pot")
+  return faces
+
+
+def annex(row, k, rng):
+  """The back addition that two houses share, astride the party wall `k` of a row, its roof falling from the house."""
+  u, w0 = k * HOUSE, DEPTH
+  w1 = w0 + min(rng.uniform(*ANNEX_LONG), YARD - 1.5)
+  eave = 4.4 if row["storeys"] == 2 else 5.4
+  head = eave + ANNEX_RISE
+  foot = -0.5
+  near, far = [at(row, u + du, w0) for du in (-ANNEX, ANNEX)], [at(row, u + du, w1) for du in (-ANNEX, ANNEX)]
+  (ax, ay), (wx, wy) = row["along"], row["away"]
+  faces = [("brick", [(*far[0], foot), (*far[1], foot), (*far[1], eave), (*far[0], eave)], (wx, wy, 0.0))]
+  for side, sign in ((0, -1), (1, 1)):
+    faces.append(("brick", [(*near[side], foot), (*far[side], foot), (*far[side], eave), (*near[side], head)],
+                  (ax * sign, ay * sign, 0.0)))
+  faces.append(("slate", [(*near[0], head), (*near[1], head), (*far[1], eave), (*far[0], eave)], (0.0, 0.0, 1.0)))
+  faces += box(row, u, w1 - 0.6, 0.3, 0.3, eave - 0.1, eave + 1.1, "brick")  # the scullery's chimney
+  return faces
+
+
+class Flat:
+  """Level ground, which a design stands on."""
+
+  def at(self, x, y):
+    return 0.0, (0, 0, 1)
+
+
+def near_faces(houses, storeys, yard, rng):
+  """What stands about a design: its chimneys, and with `yard` its back additions, yard walls and garden."""
+  row = design_row(houses, storeys)
+  faces = chimneys(row, rng)
+  if not yard:
+    return faces
+  for k in range(1, houses, 2):
+    faces += annex(row, k, rng)
+  walls = [(at(row, k * HOUSE, DEPTH + YARD), at(row, (k + 1) * HOUSE, DEPTH + YARD)) for k in range(houses)]
+  walls += [(at(row, k * HOUSE, DEPTH), at(row, k * HOUSE, DEPTH + YARD)) for k in range(houses + 1)]
+  for a, b in walls:
+    faces += [("brick", corners, normal) for corners, normal in terracefu.wall(a, b, Flat())]
+  for k in range(houses):
+    faces.append(("garden", [(*at(row, k * HOUSE, DEPTH), 0.1), (*at(row, (k + 1) * HOUSE, DEPTH), 0.1),
+                             (*at(row, (k + 1) * HOUSE, DEPTH + YARD), 0.1), (*at(row, k * HOUSE, DEPTH + YARD), 0.1)],
+                  (0.0, 0.0, 1.0)))
+  return faces
+
+
+def quartered(material, corners, normal):
+  """A face's texture coordinates within its material's quarter of the details' texture."""
+  nx, ny, nz = normal
+  flat = [(x, y) for x, y, z in corners] if nz > 0.5 else [(y * nx - x * ny, -z) for x, y, z in corners]
+  u0, v0 = min(p[0] for p in flat), min(p[1] for p in flat)
+  qu, qv = QUARTERS[material]
+  return [(qu / 2 + (0.25 + u - u0) / (2 * QUARTER), qv / 2 + (0.25 + v - v0) / (2 * QUARTER)) for u, v in flat]
+
+
+def shed_faces():
+  """A shed, its walls in the backs' band of the terraces' texture and its roof in the slates'."""
+  wide, deep, high = SHED
+  row = {"start": (-wide / 2, -deep / 2), "along": (1.0, 0.0), "away": (0.0, 1.0)}
+  tops = {name: terracefu.band(name)[0] / terracefu.PIXELS for name in ("rear", "slate")}
+  faces = []
+  for _, corners, normal in box(row, wide / 2, deep / 2, wide / 2, deep / 2, -1.0, high, "brick"):
+    top = normal[2] > 0.5
+    nx, ny, _ = normal
+    flat = [(x, y) for x, y, z in corners] if top else [(y * nx - x * ny, high - z) for x, y, z in corners]
+    u0, v0 = min(p[0] for p in flat), min(p[1] for p in flat)
+    band = tops["slate" if top else "rear"] + 0.5 / terracefu.SPAN
+    faces.append((corners, normal, [((u - u0) / terracefu.SPAN, band + (v - v0) / terracefu.SPAN) for u, v in flat]))
+  return faces
+
+
+def write_model(path: str, material: str, faces):
+  """Writes a mesh of one material, its faces each (corners, normal, texture coordinates from the top left)."""
+  lines = [f"usemtl {material}"]
+  vertexes = normals = 0
+  for corners, normal, uvs in faces:
+    a, b, c = corners[0], corners[1], corners[2]
+    u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+    turn = ((u[1] * v[2] - u[2] * v[1]) * normal[0] + (u[2] * v[0] - u[0] * v[2]) * normal[1] +
+            (u[0] * v[1] - u[1] * v[0]) * normal[2])
+    # aces's models wind clockwise, seen from the way they face
+    order = range(len(corners)) if turn < 0 else range(len(corners) - 1, -1, -1)
+    low = min(p[2] for p in corners)
+    for k in order:
+      x, y, z = corners[k]
+      shade = " 0.55 0.55 0.55" if abs(normal[2]) < 0.5 and z <= low + 0.01 else ""  # a wall's foot
+      lines.append(f"v {x:.2f} {z:.2f} {y:.2f}{shade}")
+      lines.append(f"vt {uvs[k][0]:.5f} {-uvs[k][1]:.5f}")  # the loader turns v over
+    lines.append(f"vn {normal[0]:.4f} {normal[2]:.4f} {normal[1]:.4f}")
+    normals += 1
+    for k in range(1, len(corners) - 1):
+      lines.append("f " + " ".join(f"{vertexes + m + 1}/{vertexes + m + 1}/{normals}" for m in (0, k, k + 1)))
+    vertexes += len(corners)
+  with open(path, "w") as f:
+    f.write("\n".join(lines) + "\n")
+
+
+def models_root(directory: str) -> str:
+  """A models' directory as the game names it, from models/ on."""
+  full = os.path.abspath(directory).replace(os.sep, "/")
+  if "/models/" not in full:
+    raise LondonError(f"{directory} is not under a game data's models/")
+  return full[full.index("/models/") + 1:]
+
+
+def write_models(directory: str, seed: int = 1916):
+  """Writes the designs' models and their two textures under `directory`, a game data's models/... directory. Returns
+  the models' paths, as the list names them."""
+  os.makedirs(directory, exist_ok=True)
+  root = models_root(directory)
+  material = root[len("models/"):]
+  rng = random.Random(seed)
+  for i, (houses, storeys) in enumerate(DESIGNS):
+    write_model(os.path.join(directory, f"far{i}.obj"), f"{material}/terraces", shell(houses, storeys, rng))
+    for name, yard in (("near", True), ("stacks", False)):
+      faces = near_faces(houses, storeys, yard, random.Random(seed + i))
+      write_model(os.path.join(directory, f"{name}{i}.obj"), f"{material}/details",
+                  [(corners, normal, quartered(m, corners, normal)) for m, corners, normal in faces])
+  write_model(os.path.join(directory, "shed.obj"), f"{material}/terraces", shed_faces())
+  paint(os.path.join(directory, "terraces.jpg"), seed)
+  paint_details(os.path.join(directory, "details.jpg"), seed)
+  for name in ("terraces", "details"):
+    with open(os.path.join(directory, f"{name}.mat"), "w") as f:
+      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity 0.15\n}}\n")
+  return [f"{root}/{name}.obj" for name in model_names()]
+
+
+# the textures
 
 
 class Canvas:
@@ -607,8 +709,8 @@ def write_texture(path, colour, height, snow, texels_per_metre):
   save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), texels_per_metre) * 255, f"{stem}-winter_norm{extension}")
 
 
-def paint_material(directory: str, name: str, seed: int = 1916):
-  """Draws a model material's texture, and writes its .mat, in the models' directory."""
+def material(name: str, seed: int = 1916):
+  """A model material's colours, height in metres and snow."""
   import numpy as np
   span, pixels = MATERIALS[name]
   rng = random.Random(seed + len(name))
@@ -631,7 +733,7 @@ def paint_material(directory: str, name: str, seed: int = 1916):
     canvas.colour[:] = (176, 98, 66)
     canvas.shade(0, 0, span, 0.12, 0.55)
     snow[:] = 0.2
-  elif name == "garden":
+  else:  # garden
     canvas.colour[:] = (106, 92, 68)  # earth
     grass = np.clip((broad + 0.7 * patchy - 0.1) * 2, 0, 1)[..., None]
     canvas.colour += (np.array((86, 100, 54), np.float32) - canvas.colour) * grass
@@ -641,58 +743,70 @@ def paint_material(directory: str, name: str, seed: int = 1916):
     for _ in range(50):
       canvas.rect(rng.uniform(0, span), rng.uniform(0, span - 1), rng.uniform(0.3, 0.8), rng.uniform(0.2, 0.5),
                   (206, 204, 196))
-  elif name == "yard":
-    canvas.colour[:] = (92, 84, 72)  # sooty earth and paving, seen between the buildings
-    worn = np.clip((broad + 0.6 * patchy) * 1.5, 0, 1)[..., None]
-    canvas.colour += (np.array((116, 108, 94), np.float32) - canvas.colour) * worn
-    for _ in range(420):
-      x, y, w, h = rng.uniform(0, span), rng.uniform(0, span - 3), rng.uniform(0.6, 2.8), rng.uniform(0.6, 2.4)
-      canvas.rect(x, y, w, h, rng.choice(((128, 122, 108), (70, 64, 56), (98, 72, 60), (64, 66, 70), (84, 90, 58))))
-    snow[:] = 0.7
-  else:  # flags
-    for i in range(int(span / 0.6) + 1):
-      x = -(i % 2) * 0.4
-      while x < span:
-        canvas.rect(x, i * 0.6, 0.78, 0.58, np.array((146, 138, 122), np.float32) * rng.uniform(0.88, 1.1), 0.0)
-        canvas.rect(x + 0.78, i * 0.6, 0.02, 0.6, (90, 84, 74), -0.008)
-        x += 0.8
-      canvas.rect(0, i * 0.6 + 0.58, span, 0.02, (90, 84, 74), -0.008)
   colour = canvas.colour * (1 + 0.07 * fine + 0.06 * broad + 0.05 * patchy)[..., None]
-  write_texture(os.path.join(directory, f"{name}.jpg"), colour, canvas.height + 0.002 * fine, snow + 0.1 * broad,
-                pixels / span)
-  at_ = os.path.abspath(directory).replace(os.sep, "/")
-  root = at_[at_.index("/models/") + len("/models/"):]
-  with open(os.path.join(directory, f"{name}.mat"), "w") as f:
-    f.write(f"{{\n\tdiffusemap {root}/{name}\n\troughness 1.4\n\thardness 1\n\tspecularity 0.2\n}}\n")
+  return colour, canvas.height + 0.002 * fine, snow + 0.1 * broad
+
+
+def paint_details(path: str, seed: int = 1916):
+  """Draws the details' texture at `path`, the materials each tiled over a quarter of it."""
+  import numpy as np
+  from PIL import Image
+  per_metre = 64
+  half = int(QUARTER * per_metre)
+  sheets = [np.zeros((2 * half, 2 * half, 3), np.float32), np.zeros((2 * half, 2 * half), np.float32),
+            np.zeros((2 * half, 2 * half), np.float32)]
+  for name, (qu, qv) in QUARTERS.items():
+    span = MATERIALS[name][0]
+    size = int(span * per_metre)
+    for sheet, part in zip(sheets, material(name, seed)):
+      bands = part[..., None] if part.ndim == 2 else part
+      small = np.stack([np.asarray(Image.fromarray(bands[..., c]).resize((size, size), Image.BOX))
+                        for c in range(bands.shape[2])], axis=-1)
+      tiled = np.tile(small, (int(QUARTER / span), int(QUARTER / span), 1))
+      sheet[qv * half:(qv + 1) * half, qu * half:(qu + 1) * half] = tiled[..., 0] if part.ndim == 2 else tiled
+  write_texture(path, *sheets, per_metre)
+
+
+# the command
+
+
+def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1):
+  """Places the city's terraces, writes their models under `models` and their list to `list_path`, and names the list in
+  the map. Returns (terraces, houses, sheds)."""
+  if entities[0].classname != "worldspawn":
+    raise LondonError("the map does not begin with its worldspawn")
+  if terrain.shape[:2] != city.shape:
+    raise LondonError("the city mask and the terrain map differ in size")
+  full = os.path.abspath(list_path).replace(os.sep, "/")
+  if "/charts/" not in full:
+    raise LondonError(f"{list_path} is not under a game data's charts/")
+  rows, held = place(entities, terrain, city, within, seed, jobs)
+  names = write_models(models, seed)
+  write_list(list_path, names, records(rows, held))
+  entities.append(Entity({"classname": "misc_terraces", "list": full[full.index("/charts/") + 1:], "origin": "0 0 1000"}))
+  return len(rows), sum(r["houses"] for r in rows), len(held)
 
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
-  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map over the ground's extent, of roads (R), woods (G) "
-                                                    "and water (B)")
-  p.add_argument("--city", metavar="MASK", help="the city, white inside it, the same size as --terrain")
-  p.add_argument("--within", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="the rectangle to build")
-  p.add_argument("--models", metavar="DIR", help="where to write the models and their textures, a directory under the "
-                                                 "game data's models/")
-  p.add_argument("--trees", metavar="IMAGE", help="write the mask of the clumps of trees in the ground that is left here")
+  p.add_argument("--terrain", metavar="IMAGE", required=True, help="the terrain map over the ground's extent, of roads "
+                                                                   "(R), woods (G) and water (B)")
+  p.add_argument("--city", metavar="MASK", required=True, help="the city, white inside it, the same size as --terrain")
+  p.add_argument("--list", metavar="FILE", required=True, help="where to write the list of the terraces, under the game "
+                                                               "data's charts/")
+  p.add_argument("--models", metavar="DIR", required=True, help="where to write the designs' models and textures, under "
+                                                                "the game data's models/")
+  p.add_argument("--within", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="build this rectangle alone")
+  p.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many tiles to build at once")
   p.add_argument("--seed", type=int, default=1916)
-  p.add_argument("--paint", metavar="IMAGE", help="paint the terraces' texture here, with its normal map and winter's, "
-                                                  "and do nothing else")
-  args = p.parse_args(argv)
-  if not args.paint and not (args.terrain and args.city and args.within and args.models):
-    p.error("--terrain, --city, --within and --models are needed, or --paint")
-  return args
+  return p.parse_args(argv)
 
 
 def main(argv=None) -> int:
   args = parse_args(argv)
   try:
-    if args.paint:
-      paint(args.paint, args.seed)
-      print(f"londonfu: painted {args.paint}", file=sys.stderr)
-      return 0
     import numpy as np
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -701,12 +815,12 @@ def main(argv=None) -> int:
     entities = read_map(args.input)
     if not entities:
       raise LondonError(f"{args.input or 'the input'} holds no map")
-    stood, houses, length = build(entities, terrain, city, args.within, args.seed, args.models, args.trees)
+    stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs)
     write_map(entities, args.output)
   except (LondonError, terracefu.TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"londonfu: {e}", file=sys.stderr)
     return 1
-  print(f"londonfu: stood {stood} terraces of {houses} houses along {length / 1000:.1f} km of street", file=sys.stderr)
+  print(f"londonfu: stood {stood} terraces of {houses} houses, and {held} sheds", file=sys.stderr)
   return 0
 
 

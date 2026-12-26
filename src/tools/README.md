@@ -63,7 +63,7 @@ what they cannot find there.
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
 - `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
-- `londonfu.py`: build a rectangle of such a town house by house, as London was built (a trial, jdolan/quetoo#1356)
+- `londonfu.py`: build London house by house, as a list of terraces that the aces client game draws
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
 - `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
@@ -915,26 +915,28 @@ blockfu --paint textures/aces/roofs.jpg
 - `--bridges` lays a deck wherever a road crosses water, so paint the water under it.
 - `--landmarks` takes a JSON list of buildings, each a few convex solids, as `blockfu.py` says at its top, which no
   block stands on.
-- `--leave X0 Y0 X1 Y1` stands no block in a rectangle, which londonfu builds.
+- `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
+  the chart shows them.
 
 ## londonfu
 
-A trial of London house by house, over one rectangle of the town (jdolan/quetoo#1356). It runs after blockfu, which
-leaves the rectangle to it, and before standinfu:
+Builds London house by house, as a list of where each terrace stands, which the aces client game draws by its
+`misc_terraces` entity. It runs after blockfu, whose blocks it builds over, and before standinfu:
 
 ```sh
-terrainfu brushes ... | blockfu ... --leave -1000 -850 0 150 \
-  | londonfu --terrain london-terrain.png --city london-city.png --within -1000 -850 0 150 \
-      --models models/mapobjects/streets/london --trees charts/london/trees.png \
+terrainfu brushes ... | blockfu ... --hide -9000 -9000 9000 9000 \
+  | londonfu --terrain london-terrain.png --city london-city.png --list charts/london/terraces.dat \
+      --models models/mapobjects/london \
   | standinfu ... -o london.map
-londonfu --paint textures/aces/terraces-london.jpg
 ```
 
-- Terraces of three to nine houses line the streets, each house 5.6 wide with a front of its own, then grow back to
-  back into the blocks behind their yards. Each terrace is terracefu's brush, so it adds to the BSP as its own do.
-- Chimney stacks, back additions, yard walls, sheds and the ground between are models, so that they add nothing to
-  the BSP, but they are large: 39 MB of OBJ for the trial's square. The whole city could not be built this way.
-- Paint the texture's `.mat` as `terraces.mat` is, naming `aces/terraces-london`.
+- Terraces of two to five houses line the city mask's streets, then grow back to back into its blocks behind their
+  yards, with sheds in what ground is left. They are far too many to be brushes: by a trial's square of them, the
+  whole city would have held twice the vertexes that a map can (jdolan/quetoo#1356).
+- Each is one of eight designs, by its houses and storeys, whose walls and roof are drawn to the entity's distance,
+  and whose chimneys, back additions, yard walls and garden to `cg_buildingDistance`. Both wear one texture apiece.
+- The list, the models and their textures are written together. `--within` builds one rectangle alone, and `--jobs`
+  sets how many of the city's squares are built at once.
 
 ## terracefu
 

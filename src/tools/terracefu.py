@@ -75,18 +75,18 @@ def band(name: str):
   raise KeyError(name)
 
 
-def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE, pitch=PITCH):
+def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE):
   """A terrace's brush. `origin` is the middle of one end, `along` the unit vector down its length, `out` the one that
   its front faces; `base` and `eave` are heights, `faces` names the bands of its front, back and roof, and `offset` is
-  where its pattern starts along the texture, in texels; `pitch` is its roof's, in radians."""
+  where its pattern starts along the texture, in texels."""
   import numpy as np
   o = np.array([origin[0], origin[1], 0.0])
   a = np.array([along[0], along[1], 0.0])
   f = np.array([out[0], out[1], 0.0])
   z = np.array([0.0, 0.0, 1.0])
   front, back, roof, storeys = faces
-  sin, cos = math.sin(pitch), math.cos(pitch)
-  ridge = eave + depth / 2 * math.tan(pitch)
+  sin, cos = math.sin(PITCH), math.cos(PITCH)
+  ridge = eave + depth / 2 * math.tan(PITCH)
   texel = SPAN / PIXELS
   centre = o + a * length / 2 + z * (base + eave) / 2
   lines = []
@@ -253,47 +253,11 @@ def wall_in(grid, terraces, ground):
   return [face for a, b in segments for face in wall(a, b, ground)]
 
 
-def obj_face(lines, counts, corners, normal, span, centre):
-  """Appends a face to an OBJ model's `lines`, about its `centre`, its texture `span` units a repeat. `counts` holds how
-  many vertexes and normals the model has, and is added to."""
-  nx, ny, nz = normal
-  if nz > 0.5:  # a top, or the ground: its pattern lies as the world does, so that pieces that overlap agree
-    uv = [(x / span, y / span) for x, y, z in corners]
-    a, b, c = corners[0], corners[1], corners[2]
-    u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
-    n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-    length = math.hypot(*n)
-    nx, ny, nz = (k / length * (1 if n[2] > 0 else -1) for k in n)
-  else:
-    uv = [((y * nx - x * ny) / span, z / span) for x, y, z in corners]
-  # aces's models wind clockwise, seen from the way they face
-  a, b, c = corners[0], corners[1], corners[2]
-  u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
-  turn = (u[1] * v[2] - u[2] * v[1]) * nx + (u[2] * v[0] - u[0] * v[2]) * ny + (u[0] * v[1] - u[1] * v[0]) * nz
-  order = range(len(corners)) if turn < 0 else range(len(corners) - 1, -1, -1)
-  low = min(z for x, y, z in corners)
-  cx, cy = centre
-  index = counts[0]
-  for k in order:
-    x, y, z = corners[k]
-    # a wall's foot is shaded, as the light there is: the colour of a vertex is how open it is. The loader takes y
-    # for up, and centimetres are fine enough
-    shade = " 0.55 0.55 0.55" if abs(normal[2]) < 0.5 and z <= low + 0.01 else ""
-    lines.append(f"v {x - cx:.2f} {z:.2f} {y - cy:.2f}{shade}")
-    lines.append(f"vt {uv[k][0]:.3f} {uv[k][1]:.3f}")
-  lines.append(f"vn {fmt(nx, PLACES)} {fmt(nz, PLACES)} {fmt(ny, PLACES)}")
-  counts[1] += 1
-  for k in range(1, len(corners) - 1):
-    lines.append("f " + " ".join(f"{index + m + 1}/{index + m + 1}/{counts[1]}" for m in (0, k, k + 1)))
-  counts[0] += len(corners)
-
-
-def write_models(directory: str, pieces, walls, seed: int = 1916, extra=()):
+def write_models(directory: str, pieces, walls, seed: int = 1916):
   """Writes the streets' cobbles and the yards' walls as models under `directory`, a game data's models/... directory,
   one to each SQUARE of the town that has any, with the cobbles' material and textures beside them. A square's model
-  that an earlier run wrote there, and that this one does not, is removed, and nothing else is. `extra` holds faces of other materials, each (material,
-  corners, normal, span), a material that the directory has beside the cobbles'. Returns their entities, each standing at
-  its square's middle."""
+  that an earlier run wrote there, and that this one does not, is removed, and nothing else is. Returns their entities,
+  each standing at its square's middle."""
   at = os.path.abspath(directory).replace(os.sep, "/")
   if "/models/" not in at:
     raise TerraceError(f"{directory} is not under a game data's models/")
@@ -309,28 +273,49 @@ def write_models(directory: str, pieces, walls, seed: int = 1916, extra=()):
 
   squares = {}
 
-  def add(corners, normal, span, material=None):
+  def add(corners, normal, span):
     key = (int(math.floor(corners[0][0] / SQUARE)), int(math.floor(corners[0][1] / SQUARE)))
-    squares.setdefault(key, []).append((corners, normal, span, material))
+    squares.setdefault(key, []).append((corners, normal, span))
 
   for piece in pieces:
     add(piece, (0.0, 0.0, 1.0), COBBLE_SPAN)
   for corners, normal in walls:
     add(corners, normal, WALL_SPAN)
-  for material, corners, normal, span in sorted(extra, key=lambda face: face[0]):
-    add(corners, normal, span, material)
 
   entities = []
   for (i, j), faces in sorted(squares.items()):
     cx, cy = (i + 0.5) * SQUARE, (j + 0.5) * SQUARE
     lines = [first]
-    counts = [0, 0]
-    current = None
-    for corners, normal, span, material in faces:
-      if material != current:  # the cobbles' faces and the walls', which name none, come first
-        current = material
-        lines.append(f"usemtl {name[len('models/'):]}/{material}")
-      obj_face(lines, counts, corners, normal, span, (cx, cy))
+    index = 0
+    for corners, normal, span in faces:
+      nx, ny, nz = normal
+      if nz > 0.5:  # a top, or the ground: its pattern lies as the world does, so that pieces that overlap agree
+        uv = [(x / span, y / span) for x, y, z in corners]
+        a, b, c = corners[0], corners[1], corners[2]
+        u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        length = math.hypot(*n)
+        nx, ny, nz = (k / length * (1 if n[2] > 0 else -1) for k in n)
+      else:
+        uv = [((y * nx - x * ny) / span, z / span) for x, y, z in corners]
+      # aces's models wind clockwise, seen from the way they face
+      a, b, c = corners[0], corners[1], corners[2]
+      u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+      turn = (u[1] * v[2] - u[2] * v[1]) * nx + (u[2] * v[0] - u[0] * v[2]) * ny + (u[0] * v[1] - u[1] * v[0]) * nz
+      order = range(len(corners)) if turn < 0 else range(len(corners) - 1, -1, -1)
+      low = min(z for x, y, z in corners)
+      for k in order:
+        x, y, z = corners[k]
+        # a wall's foot is shaded, as the light there is: the colour of a vertex is how open it is. The loader takes y
+        # for up, and centimetres are fine enough
+        shade = " 0.55 0.55 0.55" if abs(normal[2]) < 0.5 and z <= low + 0.01 else ""
+        lines.append(f"v {x - cx:.2f} {z:.2f} {y - cy:.2f}{shade}")
+        lines.append(f"vt {uv[k][0]:.3f} {uv[k][1]:.3f}")
+      lines.append(f"vn {fmt(nx, PLACES)} {fmt(nz, PLACES)} {fmt(ny, PLACES)}")
+      normals = sum(1 for line in lines if line.startswith("vn "))
+      for k in range(1, len(corners) - 1):
+        lines.append("f " + " ".join(f"{index + m + 1}/{index + m + 1}/{normals}" for m in (0, k, k + 1)))
+      index += len(corners)
     model = f"{i}_{j}".replace("-", "m")
     with open(os.path.join(directory, f"{model}.obj"), "w") as f:
       f.write("\n".join(lines) + "\n")

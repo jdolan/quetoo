@@ -28,11 +28,12 @@ import json
 import math
 import os
 import random
+import re
 import sys
 
 import sceneryfu
 import terracefu
-from mapfile import Entity, caulked, read_map, textured_face, write_map
+from mapfile import CAULK, Entity, caulked, read_map, textured_face, write_map
 from toolcommon import Extent, normal_map, save_picture, tiling_noise
 
 TEXTURE = "aces/roofs"
@@ -155,8 +156,9 @@ def length_of(polygon):
   return (b[0] - a[0]) / d, (b[1] - a[1]) / d
 
 
-def block(outline, bottom, top, rng):
-  """A block's brush: `outline` counterclockwise in the world, from the level `bottom` to the flat `top`."""
+def block(outline, bottom, top, rng, hidden=False):
+  """A block's brush: `outline` counterclockwise in the world, from the level `bottom` to the flat `top`. With `hidden`,
+  none of it is drawn: aircraft strike it, and the chart shows it."""
   import numpy as np
   lines = []
   z = np.array([0.0, 0.0, 1.0])
@@ -176,6 +178,8 @@ def block(outline, bottom, top, rng):
     lines.append(textured_face(normal, a, terracefu.TEXTURE, edge, -z, rng.randrange(terracefu.PIXELS),
                                band + (spare + top) / texel, texel))
   lines.append(caulked(-z, np.array([outline[0][0], outline[0][1], bottom])))
+  if hidden:
+    lines = [re.sub(rf" ({TEXTURE}|{terracefu.TEXTURE}) ", f" {CAULK} ", line) for line in lines]
   return lines
 
 
@@ -279,9 +283,10 @@ def decks(terrain, ground, extent, rng, keep_out=()):
            solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, leave=()):
-  """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; no block stands
-  within the rectangles of `leave`, each (x0, y0, x1, y1), which another tool builds. Returns how many blocks."""
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=()):
+  """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; a block whose
+  middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Returns how
+  many blocks."""
   import numpy as np
   from scipy import ndimage
   if entities[0].classname != "worldspawn":
@@ -302,8 +307,6 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       keep_out.append(outline)
       clear(free, outline)
     squares.setdefault((math.floor(mark["at"][0] / SQUARE), math.floor(mark["at"][1] / SQUARE)), []).extend(brushes)
-  for x0, y0, x1, y1 in leave:
-    clear(free, [((x - extent.x0) / extent.dx, (extent.y1 - y) / extent.dy) for x, y in ((x0, y1), (x1, y1), (x1, y0), (x0, y0))])
   labels, _ = ndimage.label(free)
   stood = 0
   wet = terrain[..., 2] > 127
@@ -317,7 +320,8 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       under = [hit[0] for hit in (ground.at(x, y) for x, y in outline + [(cx, cy)]) if hit]
       if not under:
         continue
-      brush = block(outline, math.floor(min(under) - 1), max(under) + rng.uniform(*heights), rng)
+      hidden = any(x0 <= cx < x1 and y0 <= cy < y1 for x0, y0, x1, y1 in hide)
+      brush = block(outline, math.floor(min(under) - 1), max(under) + rng.uniform(*heights), rng, hidden)
       squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
       stood += 1
   if bridges:
@@ -409,8 +413,8 @@ def parse_args(argv=None):
   p.add_argument("--landmarks", metavar="JSON", help="a list of landmarks to stand, as the top of this says")
   p.add_argument("--bridges", action="store_true", help="lay a deck wherever a road crosses water, which the terrain "
                                                        "map paints both")
-  p.add_argument("--leave", type=float, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
-                 help="stand no block within this rectangle, which another tool builds; repeatable")
+  p.add_argument("--hide", type=float, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
+                 help="do not draw the blocks within this rectangle, which londonfu builds over; repeatable")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
@@ -435,7 +439,7 @@ def main(argv=None) -> int:
     if not entities:
       raise BlockError(f"{args.input or 'the input'} holds no map")
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
-    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.leave)
+    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)
