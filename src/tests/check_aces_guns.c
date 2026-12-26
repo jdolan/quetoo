@@ -349,7 +349,7 @@ START_TEST(check_Aces_MountArcs) {
   }
 
   Test_Report("arcs: %d mounts, %d rays, none strikes its own aircraft\n", mounts, rays);
-  ck_assert_int_eq(mounts, 17);
+  ck_assert_int_eq(mounts, 18);
 } END_TEST
 
 /**
@@ -484,7 +484,7 @@ START_TEST(check_Aces_GunnerLead) {
 START_TEST(check_Aces_GunnerChoose) {
 
   const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("gotha-g5"));
-  ck_assert_int_eq(a->numMounts, 2);
+  ck_assert_int_eq(a->numMounts, 3);
 
   // the rear gunner's
   const PMoveMount *rear = &a->mounts[1];
@@ -537,13 +537,13 @@ START_TEST(check_Aces_GunnerChoose) {
 START_TEST(check_Aces_GunnerWatch) {
 
   const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("gotha-g5"));
-  ck_assert_int_eq(a->numMounts, 2);
+  ck_assert_int_eq(a->numMounts, 3);
 
-  // each of the Gotha's gunners works his own gun, and the pilot none
+  // each of the Gotha's gunners works his own gun, and the rear one its belly gun too, and the pilot none
   for (int32_t m = 0; m < a->numMounts; m++) {
     const int32_t seat = Pm_MountSeat(a, m);
     ck_assert_int_gt(seat, 0);
-    ck_assert_int_eq(Pm_SeatMount(a, seat), m);
+    ck_assert_int_eq(Pm_SeatMount(a, seat), Pm_MountGunner(a, m));
   }
   ck_assert_int_ne(Pm_MountSeat(a, 0), Pm_MountSeat(a, 1));
   ck_assert_int_eq(Pm_SeatMount(a, 0), -1);
