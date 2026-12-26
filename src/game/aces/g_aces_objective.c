@@ -191,28 +191,103 @@ void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size) {
 }
 
 /**
+ * @brief How long, in milliseconds, a match is flown on once it is decided.
+ */
+#define G_LAST_MINUTE_MILLIS 60000
+
+/**
+ * @brief The teams' objectives and points as the match was decided, which are its result: the last minute adds
+ * to a pilot's own, and not to these.
+ */
+static struct {
+  int16_t objectives, frags;
+} result[MAX_TEAMS];
+
+/**
+ * @brief Decides the match, and begins its last minute, which the clock counts down: the winners have it to stay
+ * alive in, and the losers to get even.
+ */
+static void G_BeginLastMinute(void) {
+
+  gameLevel.decided = true;
+  gameLevel.timeLimit = (int32_t) gameLevel.time + G_LAST_MINUTE_MILLIS;
+
+  for (int32_t i = 0; i < MAX_TEAMS; i++) {
+    result[i].objectives = gameTeamList[i].objectives;
+    result[i].frags = gameTeamList[i].frags;
+  }
+}
+
+/**
+ * @brief Tells everyone that the team, or the pilot without teams, has won the match, and begins its last minute.
+ */
+static void G_WinMatch(const char *limit, const GameTeam *team, const GameClient *pilot) {
+
+  G_BeginLastMinute();
+
+  if (pilot) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s limit hit: %s wins. One minute left\n", limit, pilot->persistent.netName);
+    return;
+  }
+
+  gi.BroadcastPrint(PRINT_HIGH, "%s limit hit: the %s win. One minute left\n", limit, team->name);
+
+  for (int32_t i = 0; i < gameLevel.numTeams; i++) {
+    G_TeamCenterPrint(&gameTeamList[i], "The %s win!\n%s", team->name,
+                      &gameTeamList[i] == team ? "One minute left: stay alive" : "One minute left: get even");
+  }
+}
+
+/**
+ * @return True if the last minute of the decided match is over. The result stands meanwhile, whatever is shot down.
+ */
+static bool G_CheckLastMinute(void) {
+
+  for (int32_t i = 0; i < MAX_TEAMS; i++) {
+    gameTeamList[i].objectives = result[i].objectives;
+    gameTeamList[i].frags = result[i].frags;
+  }
+
+  // a frame before the clock runs out, which would announce the time limit
+  return gameLevel.time + QUETOO_TICK_MILLIS >= (uint32_t) gameLevel.timeLimit;
+}
+
+/**
  * @see g_aces.h
  */
 bool G_CheckWinner_Aces(void) {
 
-  // a mission is decided by what its player does, not by any score
+  if (gameLevel.decided) {
+    return G_CheckLastMinute() || G_MissionFlightOver();
+  }
+
+  // a mission is decided by what its player does, not by any score. One whose flight is over has no last minute to fly
   if (G_MissionTeam()) {
-    return G_CheckMission();
+    if (!G_CheckMission()) {
+      return false;
+    }
+
+    if (G_MissionFlightOver()) {
+      return true;
+    }
+
+    G_BeginLastMinute();
+    return false;
   }
 
   if (gameLevel.objectiveLimit) {
     if (gameLevel.teams) {
       for (int32_t i = 0; i < gameLevel.numTeams; i++) {
         if (gameTeamList[i].objectives >= gameLevel.objectiveLimit) {
-          gi.BroadcastPrint(PRINT_HIGH, "Objective limit hit: the %s win\n", gameTeamList[i].name);
-          return true;
+          G_WinMatch("Objective", &gameTeamList[i], NULL);
+          return false;
         }
       }
     } else {
       G_ForEachClient(cl, {
         if (cl->persistent.objectives >= (uint32_t) gameLevel.objectiveLimit) {
-          gi.BroadcastPrint(PRINT_HIGH, "Objective limit hit: %s wins\n", cl->persistent.netName);
-          return true;
+          G_WinMatch("Objective", NULL, cl);
+          return false;
         }
       });
     }
@@ -225,15 +300,15 @@ bool G_CheckWinner_Aces(void) {
   if (gameLevel.teams) {
     for (int32_t i = 0; i < gameLevel.numTeams; i++) {
       if (gameTeamList[i].frags >= gameLevel.scoreLimit) {
-        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: the %s win\n", gameTeamList[i].name);
-        return true;
+        G_WinMatch("Score", &gameTeamList[i], NULL);
+        return false;
       }
     }
   } else {
     G_ForEachClient(cl, {
       if (cl->persistent.score >= gameLevel.scoreLimit) {
-        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: %s wins\n", cl->persistent.netName);
-        return true;
+        G_WinMatch("Score", NULL, cl);
+        return false;
       }
     });
   }

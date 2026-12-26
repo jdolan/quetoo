@@ -95,6 +95,19 @@ bool G_Ai_Profile_Recording(void) {
 }
 
 /**
+ * @brief What each team was last told on their screens.
+ */
+static char centerPrinted[MAX_TEAMS][MAX_STRING_CHARS];
+
+void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) {
+
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(centerPrinted[team - gameTeamList], sizeof(centerPrinted[0]), fmt, args);
+  va_end(args);
+}
+
+/**
  * @brief The entities that the tests' guns fire, which G_AllocEntity hands out in turn, and how many it
  * has handed out.
  */
@@ -7399,17 +7412,71 @@ START_TEST(objective_score_and_limit)
     G_FormatTeamState_Aces(&gameTeamList[TEAM_RED], state, sizeof(state));
     ck_assert_str_eq(state, "8:34 points, 10 to win");
 
+    // at the limit the match is won, and flown on
     G_ScoreObjective(pilot, 2);
-    ck_assert(G_CheckWinner_Aces());
-    ck_assert_str_eq(broadcast, "Objective limit hit: the Entente win\n");
+    ck_assert(!G_CheckWinner_Aces());
+    ck_assert(gameLevel.decided);
+    ck_assert_str_eq(broadcast, "Objective limit hit: the Entente win. One minute left\n");
 
-    // the points still end a match at their own limit
+    // the points still decide a match at their own limit
+    gameLevel.decided = false;
     gameLevel.objectiveLimit = 0;
     gameLevel.scoreLimit = 30;
-    ck_assert(G_CheckWinner_Aces());
-    ck_assert_str_eq(broadcast, "Score limit hit: the Entente win\n");
+    ck_assert(!G_CheckWinner_Aces());
+    ck_assert(gameLevel.decided);
+    ck_assert_str_eq(broadcast, "Score limit hit: the Entente win. One minute left\n");
   }
 END_TEST
+
+/**
+ * @brief A match that is won is flown on for a minute, by the clock, whatever time it had left: each team is told
+ * who won, and what is left to it; what is scored then is the pilot's, and does not change the result.
+ */
+START_TEST(last_minute_of_a_match) {
+
+  gi.BroadcastPrint = Test_BroadcastPrint;
+
+  gameLevel.teams = true;
+  gameLevel.numTeams = 2;
+  gameLevel.objectiveLimit = 10;
+  Str_Copy(gameTeamList[TEAM_RED].name, "Entente", sizeof(gameTeamList[TEAM_RED].name));
+
+  GameClient *loser = Test_Client(0, NULL, NULL);
+  loser->persistent.team = &gameTeamList[TEAM_BLUE];
+
+  static const int32_t limits[] = { 0, 1800000, 510000 };
+
+  for (size_t i = 0; i < lengthof(limits); i++) {
+    gameLevel.time = 500000;
+    gameLevel.timeLimit = limits[i];
+    gameLevel.decided = false;
+
+    gameTeamList[TEAM_RED].objectives = 10;
+    gameTeamList[TEAM_BLUE].objectives = 9;
+    gameTeamList[TEAM_BLUE].frags = 20;
+    loser->persistent.objectives = 0;
+
+    ck_assert(!G_CheckWinner_Aces());
+    ck_assert_int_eq(gameLevel.timeLimit, 560000);
+    ck_assert_str_eq(centerPrinted[TEAM_RED], "The Entente win!\nOne minute left: stay alive");
+    ck_assert_str_eq(centerPrinted[TEAM_BLUE], "The Entente win!\nOne minute left: get even");
+
+    // the losers pass the limit too, and too late
+    gameLevel.time += 30000;
+    G_ScoreObjective(loser, 5);
+    G_ScorePoints(loser, 5);
+    ck_assert(!G_CheckWinner_Aces());
+    ck_assert_int_eq(loser->persistent.objectives, 5);
+    ck_assert_int_eq(gameTeamList[TEAM_BLUE].objectives, 9);
+    ck_assert_int_eq(gameTeamList[TEAM_BLUE].frags, 20);
+
+    // it ends a frame before the clock would, which announces a time limit
+    gameLevel.time = 560000 - 2 * QUETOO_TICK_MILLIS;
+    ck_assert(!G_CheckWinner_Aces());
+    gameLevel.time += QUETOO_TICK_MILLIS;
+    ck_assert(G_CheckWinner_Aces());
+  }
+} END_TEST
 
 /**
  * @brief At the time limit, the team ahead on objectives wins, where the level plays for them, the
@@ -9707,9 +9774,26 @@ START_TEST(mission_wins_by_its_downs) {
   cl->persistent.frags = 1;
   ck_assert(!G_CheckWinner_Aces());
 
+  // it is won, and the player has a last minute to fly
   cl->persistent.frags = 2;
+  ck_assert(!G_CheckWinner_Aces());
+  ck_assert(gameLevel.decided);
+  ck_assert_str_eq(Test_MissionValue("won"), "1");
+  ck_assert_str_eq(centerPrinted[TEAM_RED], "Mission accomplished");
+
+  // which their flight's end cuts short, and does not lose them the mission
+  G_MissionFlightEnded(cl, FLIGHT_KILLED);
   ck_assert(G_CheckWinner_Aces());
   ck_assert_str_eq(Test_MissionValue("won"), "1");
+
+  // one that is won as they land is over at once
+  gameLevel.decided = false;
+  cl = Test_Mission("\"mission_team\" \"Entente\" \"mission_downs\" \"2\" \"mission_home\" \"1\"");
+  cl->persistent.frags = 2;
+  ck_assert(!G_CheckWinner_Aces());
+  ck_assert(!gameLevel.decided);
+  G_MissionFlightEnded(cl, FLIGHT_HOME);
+  ck_assert(G_CheckWinner_Aces());
 
 } END_TEST
 
@@ -10143,6 +10227,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airship_wreck_lies_on_a_roof_under_its_stern);
   tcase_add_test(tcase, crash_wreck_sinks);
   tcase_add_test(tcase, objective_score_and_limit);
+  tcase_add_test(tcase, last_minute_of_a_match);
   tcase_add_test(tcase, time_limit_winner);
   tcase_add_test(tcase, cap_spawns_as_a_cylinder);
   tcase_add_test(tcase, cap_held_by_the_greater_number);
