@@ -591,6 +591,12 @@ typedef struct {
   float panicHeight, carefulHeight;
 
   /**
+   * @brief The height above the ground, in metres, below which a fighter that is attacked holds its bombs,
+   * whose blast would reach it.
+   */
+  float jettisonHeight;
+
+  /**
    * @brief How a bot lands: how far from where it touches down it joins its final, the line of its approach; the slope
    * of its glide, which is its tangent; the height above the ground from which it flares; how far from its
    * field's middle it touches down, as a share of the half of its length; and how many milliseconds it has
@@ -819,6 +825,7 @@ static const GameAiDoctrine doctrine = {
   .panicMillis = 1500,
   .panicHeight = 300.f,
   .carefulHeight = 450.f,
+  .jettisonHeight = 60.f,
   .finalRange = 1800.f,
   .glide = .085f,
   .flareHeight = 8.f,
@@ -1117,13 +1124,14 @@ static bool G_Ai_IsAirship(const GameClient *cl) {
  * it strafes, in passes, as it does a gun. One that burns is left to burn, as the pilots of the day left
  * it: it is going down, and its arsonist has the credit for it, so a bot that hounds it wastes its rounds
  * on it, and its time. One whose fire a dive blows out is hunted again. An airship's hull, once a section
- * of it burns, burns until it breaks.
+ * of it burns, burns until it breaks. One that only passes by is no one's to hunt.
  */
 static bool G_Ai_Quarry(const GameClient *enemy) {
 
   const GameAircraftState *s = &gameAircraft[enemy->ps.client];
 
-  return G_Ai_IsAirborne(enemy) && !s->fire && !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
+  return G_Ai_IsAirborne(enemy) && !s->fire && !G_Flight_Passes(enemy) &&
+         !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
 }
 
 /**
@@ -1158,12 +1166,20 @@ static Vec3 G_Ai_Hull(const GameClient *ship, const Vec3 point) {
 }
 
 /**
- * @return True if the client's aircraft is a bomber with its bombs aboard: one with no guns of its own,
- * whose work is to bomb the enemy's guns, while one of them stands.
+ * @return True if the client's aircraft has a gun for its pilot, and a round left for it. Its guns draw on the
+ * one count of rounds, so that no gun is empty before the others are.
+ */
+static bool G_Ai_HasRounds(const GameClient *cl) {
+  return G_Ai_Aircraft(cl)->numGuns > 0 && cl->inventory[AMMO_BULLETS] > 0;
+}
+
+/**
+ * @return True if the client's aircraft is a bomber with its bombs aboard: one with no guns of its own, or
+ * none with a round left, whose work is to bomb the enemy's guns, while one of them stands.
  */
 static bool G_Ai_IsBomber(const GameClient *cl) {
 
-  if (G_Ai_Aircraft(cl)->numGuns > 0 || cl->inventory[AMMO_BOMBS] < 1) {
+  if (G_Ai_HasRounds(cl) || cl->inventory[AMMO_BOMBS] < 1) {
     return false;
   }
 
@@ -1350,6 +1366,7 @@ static bool G_Ai_IsClear(const GameClient *cl) {
 static bool G_Ai_MayEscort(const GameClient *cl, const GameClient *other) {
 
   if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || !G_Ai_IsCrewed(other) ||
+      G_Flight_Passes(other) ||
       gamePilots[other->ps.client].leader || gamePilots[other->ps.client].landing ||
       Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) >= doctrine.escortRange ||
       G_Ai_FlightSpeed(other, G_Ai_Aircraft(cl)) == 0.f) {
@@ -2590,7 +2607,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   // that is shot at turns on its attacker, and returns to its route. A free flight has no route, and hunts
   const GameInfoFlight *flight = G_Flight(cl);
   if (flight && !flight->free) {
-    if (G_Ai_IsObserver(cl) || G_Ai_Aircraft(cl)->numGuns == 0) {
+    if (!G_Ai_HasRounds(cl)) {
       return NULL;
     }
 
@@ -2601,6 +2618,16 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   // an observer, with no guns, and no battery to bomb, fights nothing: it goes about its work, G_Ai_Observe
   if (G_Ai_IsObserver(cl)) {
     return NULL;
+  }
+
+  // with its guns out of rounds a bot has nothing to shoot an aircraft or a balloon down with, and answers no
+  // alarm: what is left to it is what its bombs are for, alone as a bomber, or on a gun that its leader bombs
+  if (G_Ai_Aircraft(cl)->numGuns > 0 && !G_Ai_HasRounds(cl)) {
+    p->defend = 0;
+
+    const GameEntity *shared = p->leader ? gamePilots[p->leader->ps.client].target : NULL;
+    GameAiMark mark;
+    return G_Ai_Mark(cl, shared, &mark) && mark.piece >= 0 ? shared : G_Ai_Strike(cl, p);
   }
 
   // a bomber with its bombs aboard flies to bomb the enemy's guns, whatever flies about it: it has no guns
@@ -3913,23 +3940,61 @@ static float G_Ai_SinkRate(const GameClient *cl, const PMoveAircraft *a, float h
 }
 
 /**
- * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged, low on fuel or too weak to
- * hold itself up. It turns for its team's field, to land there, or, with none, for where its flight began, and
- * G_Ai_Decide then has it give up its flight and its work. This is decided apart from the flying there,
- * which keeping clear of the ground and of the map's edge comes before: a crippled aircraft that cannot climb
- * clear of either would otherwise never turn for home, and go on taking targets.
+ * @return True if the bot has nothing left to fight with: the guns of its pilot are out of rounds, whatever its
+ * gunners have, and it has no work left without them. A flight with a route finishes its bombing and its
+ * observing first, and takes home what it has seen; any other bot first drops its bombs on a gun of the
+ * enemy's. One with no gun for its pilot is not: its work is not its pilot's to shoot.
+ */
+static bool G_Ai_IsSpent(const GameClient *cl) {
+
+  if (G_Ai_Aircraft(cl)->numGuns == 0 || G_Ai_HasRounds(cl)) {
+    return false;
+  }
+
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (!flight || flight->free) {
+    return !G_Ai_IsBomber(cl);
+  }
+
+  // a route with no waypoint left takes it home as it is, and what it has seen counts only once it is there
+  if (flight->waypoint < 0 || flight->spotted > 0) {
+    return false;
+  }
+
+  const int32_t work = G_WAYPOINT_SPOT | (cl->inventory[AMMO_BOMBS] > 0 ? G_WAYPOINT_BOMB : 0);
+  for (int32_t i = flight->waypoint, n = 0; i >= 0 && n < gameScenario.numWaypoints; i = gameScenario.waypoints[i].next, n++) {
+    if (gameScenario.waypoints[i].flags & work) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged, low on fuel, too weak to
+ * hold itself up, or with nothing left to fight with. It turns for its team's field, to land there, or, with
+ * none, for where its flight began, and G_Ai_Decide then has it give up its flight and its work. This is decided
+ * apart from the flying there, which keeping clear of the ground and of the map's edge comes before: a crippled
+ * aircraft that cannot climb clear of either would otherwise never turn for home, and go on taking targets.
  */
 static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
 
-  if (p->landing || (!G_Ai_PilotIsWounded(cl) && !G_Ai_AircraftIsDamaged(cl) && !G_Ai_IsLowOnFuel(cl, p) &&
-                     !G_Ai_SinkRate(cl, a, height))) {
+  if (p->landing) {
+    return;
+  }
+
+  const char *reason = G_Ai_PilotIsWounded(cl) ? "wounded" : G_Ai_AircraftIsDamaged(cl) ? "damaged" :
+                       G_Ai_IsLowOnFuel(cl, p) ? "fuel" : G_Ai_SinkRate(cl, a, height) ? "sinking" :
+                       G_Ai_IsSpent(cl) ? "empty" : NULL;
+  if (!reason) {
     return;
   }
 
   p->departed = true;
   p->landing = G_Ai_HomeField(cl, p) ? G_AI_LANDING_JOIN : G_AI_LANDING_CIRCLE;
-  G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d low=%d", (int32_t) cl->entity->health,
-                     cl->inventory[AMMO_FUEL], G_Ai_IsLowOnFuel(cl, p));
+  G_Ai_Profile_Event(cl->ps.client, "HOME", "event=begin health=%d fuel=%d reason=%s", (int32_t) cl->entity->health,
+                     cl->inventory[AMMO_FUEL], reason);
 }
 
 /**
@@ -4622,7 +4687,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->defend = p->escort = p->hunt = p->patrol = 0;
     p->bomb = false;
 
-    const GameEntity *own = a->numGuns > 0 ? G_Ai_SelectTarget(cl, p) : NULL;
+    const GameEntity *own = G_Ai_HasRounds(cl) ? G_Ai_SelectTarget(cl, p) : NULL;
     p->target = own && own->client && Vec3_Distance(origin, own->s.origin) < doctrine.selfDefence ? own : NULL;
   } else if (cl->ps.pmState.flags & PMF_ON_GROUND) {
     p->leader = NULL;
@@ -5416,6 +5481,35 @@ static float G_Ai_Panic(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @brief A fighter that an enemy attacks, by hitting it or by coming onto its tail, lets its bombs go, all of
+ * them, one release after another, to fight the lighter and the nimbler. It holds them over its own side of the
+ * lines, where they would fall among its own, and near the ground.
+ * @return True if the bot releases a bomb.
+ */
+static bool G_Ai_Jettison(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) {
+
+  // a fighter is flown by one man, with guns of his own: a two-seater's bombs, and a bomber's, are what it flies
+  // to drop
+  if (a->numGuns == 0 || a->numMounts > 0 || cl->inventory[AMMO_BOMBS] < 1 || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+    return false;
+  }
+
+  if (!p->jettison) {
+    const bool hit = Pm_MostDamage(gameAircraft[cl->ps.client].damage, MAX_CLIENTS) >= 0;
+    if (!hit && !G_Ai_Hunter(cl)) {
+      return false;
+    }
+
+    p->jettison = true;
+    G_Ai_Profile_Event(cl->ps.client, "JETTISON", "bombs=%d hit=%d", cl->inventory[AMMO_BOMBS], hit);
+  }
+
+  const bool home = cl->persistent.team && G_GroundTeam(cl->entity->s.origin) == cl->persistent.team->id + 1;
+
+  return !home && G_Ai_Height(cl) >= doctrine.jettisonHeight;
+}
+
+/**
  * @see g_aces.h
  */
 void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
@@ -5580,6 +5674,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   if (p->fire) {
     cmd->buttons |= BUTTON_ATTACK;
+  }
+
+  if (G_Ai_Jettison(cl, p, a)) {
+    p->bomb = true;
   }
 
   // a bomb is released by a press of its button, which the command after lets go of

@@ -2976,6 +2976,7 @@ static GameAiPilot *Test_CloudBot(int32_t n, GameTeam *team, int32_t aircraft, c
   cl->entity->s.origin = origin;
   cl->entity->health = cl->entity->maxHealth = 100;
   cl->inventory[AMMO_FUEL] = INT16_MAX;
+  cl->inventory[AMMO_BULLETS] = Pm_Aircraft(aircraft)->bullets * Pm_Aircraft(aircraft)->numGuns;
 
   GameAircraftState *s = &gameAircraft[n];
   s->index = aircraft;
@@ -4059,6 +4060,36 @@ START_TEST(aaa_engages_the_enemy_in_the_air)
     enemy->entity->s.origin = MakeVec3(3500.f, 0.f, 1500.f);
     G_Antiaircraft_Think(a);
     ck_assert_ptr_eq(a->aircraft, clients[0].entity);
+  }
+END_TEST
+
+/**
+ * @brief No gun on the ground engages an aircraft of a flight that only passes by.
+ */
+START_TEST(aaa_lets_a_passing_flight_by)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_flak_team1\" \"range\" \"3000\" }", G_func_flak,
+                                     &gameTeamList[TEAM_RED]);
+    GameClient *enemy = Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(1500.f, 0.f, 1500.f), MakeVec3(0.f, 20.f, 0.f));
+    static GameAi bot;
+    enemy->ai = &bot;
+
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->crews[0] = enemy;
+    flight->count = 1;
+    gameScenario.numFlights = 1;
+
+    flight->passing = true;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_null(a->aircraft);
+
+    // one that does not pass by, they engage
+    flight->passing = false;
+    G_Antiaircraft_Think(a);
+    ck_assert_ptr_eq(a->aircraft, enemy->entity);
   }
 END_TEST
 
@@ -6082,6 +6113,184 @@ START_TEST(bot_turns_home_when_low)
 END_TEST
 
 /**
+ * @brief Makes the bot of the client one that has flown from its start, heading west, its aircraft whole.
+ */
+static void Test_Heading(int32_t n, GameAiPilot *p) {
+
+  p->flying = p->departed = true;
+  clients[n].angles = clients[n].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+  clients[n].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+  gameAircraft[n].elevator = gameAircraft[n].ailerons = gameAircraft[n].rudder = 1.f;
+}
+
+/**
+ * @brief A bot with a round left to its guns fights on; with none, it turns for home, and turns on no enemy at
+ * its elbow.
+ */
+START_TEST(bot_goes_home_with_empty_guns)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t se5a = Pm_AircraftIndex("raf-se5a");
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], se5a, MakeVec3(1500.f, 0.f, 1000.f));
+    Test_Heading(0, p);
+
+    Test_Flier(1, &gameTeamList[TEAM_RED], MakeVec3(1300.f, 0.f, 1000.f), MakeVec3(-40.f, 0.f, 0.f));
+    gameAircraft[1].index = se5a;
+    clients[1].entity->health = 100;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    clients[0].inventory[AMMO_BULLETS] = 1;
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_eq(p->landing, G_AI_LANDING_NONE);
+    ck_assert_ptr_eq(p->target, clients[1].entity);
+
+    clients[0].inventory[AMMO_BULLETS] = 0;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+    ck_assert_ptr_null(p->target);
+  }
+END_TEST
+
+/**
+ * @brief A two-seater with no round left to its pilot goes home, though its gunner lives; a bomber, whose pilot
+ * has no gun, is not sent home.
+ */
+START_TEST(bot_with_a_gunner_goes_home_with_empty_guns)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t strutter = Pm_AircraftIndex("sopwith-strutter");
+    ck_assert_int_gt(Pm_Aircraft(strutter)->numGuns, 0);
+    ck_assert_int_gt(Pm_Aircraft(strutter)->numMounts, 0);
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], strutter, MakeVec3(1500.f, 0.f, 1000.f));
+    Test_Heading(0, p);
+    clients[0].inventory[AMMO_BULLETS] = 0;
+    gameAircraft[0].gunners[0].health = PM_GUNNER_HEALTH;
+
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    GameAiPilot *bomber = Test_FlightBot(1, &gameTeamList[TEAM_BLUE], gotha, MakeVec3(1500.f, 2000.f, 1000.f));
+    Test_Heading(1, bomber);
+    ck_assert_int_eq(clients[1].inventory[AMMO_BULLETS], 0);
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 10000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    G_Ai_PrepareCommand_Aces(&clients[1], &cmd);
+    ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+    ck_assert_int_eq(bomber->landing, G_AI_LANDING_NONE);
+  }
+END_TEST
+
+/**
+ * @brief A fighter with empty guns and bombs aboard flies to bomb an enemy's gun, as a bomber does, and goes
+ * home once there is none to bomb.
+ */
+START_TEST(bot_with_empty_guns_bombs_before_it_goes_home)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_RED]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Pm_AircraftIndex("raf-se5a"), MakeVec3(1500.f, 0.f, 500.f));
+    Test_Heading(0, p);
+    clients[0].inventory[AMMO_BULLETS] = 0;
+    clients[0].inventory[AMMO_BOMBS] = 4;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+    ck_assert_int_eq(p->landing, G_AI_LANDING_NONE);
+    ck_assert_int_eq(p->strike, 1);
+    ck_assert_ptr_eq(p->target, &pieceEntity);
+
+    gameNumGroundGuns = 0;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+    ck_assert_int_ne(p->landing, G_AI_LANDING_NONE);
+  }
+END_TEST
+
+/**
+ * @brief A fighter bot with bombs aboard that an enemy attacks, by hitting it or by firing from its tail, lets
+ * them go; it holds them over its own side of the lines, and near the ground; and a two-seater keeps its own.
+ */
+START_TEST(bot_drops_its_bombs_when_attacked)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+    gi.LoadFile = Test_LoadGround;
+    gi.FreeFile = Test_FreeGround;
+    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+
+    // the west is team 1's, and the east team 2's
+    for (int32_t row = 0; row < 512; row++) {
+      for (int32_t col = 0; col < 512; col++) {
+        testGround[row * 512 + col] = col < 256 ? 1 : 2;
+      }
+    }
+
+    const struct {
+      const char *aircraft;
+      float x, z;
+      bool hit, tail, drops;
+    } cases[] = {
+      { "raf-se5a", 3000.f, 1000.f, false, false, false },
+      { "raf-se5a", 3000.f, 1000.f, true, false, true },
+      { "raf-se5a", 3000.f, 1000.f, false, true, true },
+      { "raf-se5a", -3000.f, 1000.f, true, false, false },
+      { "raf-se5a", 3000.f, 30.f, true, false, false },
+      { "sopwith-strutter", 3000.f, 1000.f, true, false, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Pm_AircraftIndex(cases[c].aircraft),
+                                      MakeVec3(cases[c].x, 0.f, cases[c].z));
+      memset(p, 0, sizeof(*p));
+      Test_Heading(0, p);
+      gi.Trace = Test_TraceGround;
+      clients[0].inventory[AMMO_BOMBS] = 4;
+      clients[0].buttons = 0;
+      memset(gameAircraft[0].damage, 0, sizeof(gameAircraft[0].damage));
+      gameAircraft[0].damage[1] = cases[c].hit ? 10.f : 0.f;
+
+      gameLevel.time = 10000 + (uint32_t) c * 1000;
+
+      // behind it, as it flies west, with its nose on it, and firing, so that its tracers tell of it
+      if (cases[c].tail) {
+        Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(cases[c].x + 100.f, 0.f, cases[c].z), MakeVec3(-40.f, 0.f, 0.f));
+        clients[1].angles = clients[1].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+        gameAircraft[1].index = Pm_AircraftIndex("fokker-d7");
+        gameAircraft[1].fireTime = gameLevel.time;
+      }
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+      ck_assert_msg(!!(cmd.buttons & BUTTON_ATTACK3) == cases[c].drops, "case %d: buttons %d", (int32_t) c, cmd.buttons);
+
+      if (cases[c].tail) {
+        clients[1].inUse = false;
+      }
+    }
+
+    clients[0].ai = NULL;
+  }
+END_TEST
+
+/**
  * @brief A bot on its way home is in no flight and hunts nothing, however often it decides, and no teammate
  * counts on it: a damaged wingman does not go on holding a place in its flight, or one of the two that may hunt
  * a balloon.
@@ -6523,6 +6732,9 @@ START_TEST(bot_slows_before_its_final)
       p->landing = G_AI_LANDING_JOIN;
       p->approach = MakeVec3(0.f, 1.f, 0.f);
       p->touchdown = Vec3_Zero();
+
+      // its guns are empty: with its rounds aboard, a Pup comes in too fast, and floats past its field's end
+      clients[0].inventory[AMMO_BULLETS] = 0;
 
       ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
 
@@ -7280,7 +7492,7 @@ static void Test_RunCap(GameCap *cap, uint32_t millis) {
  * @brief A scripted flight's route, as its entities spawn: a flight takes off from bertangles, flies a spotting
  * waypoint, then bombs one, and goes home. The entities are read, and the route resolved as the level configures.
  */
-static void Test_FlightLevel(void) {
+static void Test_FlightLevelOf(const char *aircraft, const char *keys) {
 
   gameLevel.time = 1000;
 
@@ -7295,12 +7507,12 @@ static void Test_FlightLevel(void) {
   memset(&gameScenario, 0, sizeof(gameScenario));
   gi.SetConfigString = Test_SetConfigString;
 
-  List *defs = Entity_LoadAll(
+  List *defs = Entity_LoadAll(va(
     "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"spot\"\n\"target\" \"bomb\"\n\"origin\" \"0 0 1500\"\n"
     "\"spawnflags\" \"2\"\n\"wait\" \"4\"\n\"points\" \"7\"\n}\n"
     "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"bomb\"\n\"origin\" \"500 0 1500\"\n\"spawnflags\" \"1\"\n\"radius\" \"100\"\n}\n"
     "{\n\"classname\" \"info_flight\"\n\"name\" \"the Gotha raid\"\n\"aerodrome\" \"bertangles\"\n\"target\" \"spot\"\n"
-    "\"aircraft\" \"gotha-g5 handley-page-o400\"\n\"count\" \"2\"\n\"delay\" \"30\"\n\"respawn\" \"-1\"\n}\n");
+    "\"aircraft\" \"%s\"\n\"count\" \"2\"\n\"delay\" \"30\"\n\"respawn\" \"-1\"\n%s}\n", aircraft, keys));
 
   static GameEntity ents[8];
   int32_t n = 0;
@@ -7322,6 +7534,13 @@ static void Test_FlightLevel(void) {
   }
 
   G_InitFlights();
+}
+
+/**
+ * @brief A raid's flight of two bombers, which spots at its route's first waypoint and bombs at its second.
+ */
+static void Test_FlightLevel(void) {
+  Test_FlightLevelOf("gotha-g5 handley-page-o400", "");
 }
 
 START_TEST(flight_parses_its_route)
@@ -7669,6 +7888,63 @@ START_TEST(flight_lands_once_home)
   }
 END_TEST
 
+/**
+ * @brief A crew of a flight with a route and empty guns flies on while the route has work left: a waypoint to
+ * observe, one to bomb with bombs for it, or what it has seen to take home; and once the route is flown, which
+ * takes it home as it is. Else it goes home.
+ */
+START_TEST(flight_crew_with_empty_guns_finishes_its_work)
+  {
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.Bsp = Test_NoBsp;
+
+    // the route observes at its first waypoint, and bombs at its second, which is its last
+    const struct {
+      int32_t at, bombs, spotted;
+      bool flies;
+    } cases[] = {
+      { 0, 4, 0, true },
+      { 0, 0, 0, true },
+      { 1, 4, 0, true },
+      { 1, 0, 0, false },
+      { 1, 0, 7, true },
+      { -1, 0, 0, true },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      gi.EntityValue = Entity_Value;
+      Test_FlightLevel();
+      GameInfoFlight *flight = &gameScenario.flights[0];
+      ck_assert_int_eq(flight->route, 0);
+      ck_assert_int_eq(gameScenario.waypoints[0].flags, G_WAYPOINT_SPOT);
+      ck_assert_int_eq(gameScenario.waypoints[1].flags, G_WAYPOINT_BOMB);
+      gi.EntityValue = Test_ChartBounds;
+
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Pm_AircraftIndex("raf-se5a"), MakeVec3(-1500.f, 0.f, 1000.f));
+      memset(p, 0, sizeof(*p));
+      Test_Heading(0, p);
+      clients[0].inventory[AMMO_BULLETS] = 0;
+      clients[0].inventory[AMMO_BOMBS] = cases[c].bombs;
+
+      flight->crews[0] = &clients[0];
+      flight->state = G_FLIGHT_FLYING;
+      flight->spotted = cases[c].spotted;
+      flight->waypoint = cases[c].at == 0 ? flight->route :
+        cases[c].at == 1 ? gameScenario.waypoints[flight->route].next : -1;
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time = 10000;
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+
+      ck_assert_msg((p->landing == G_AI_LANDING_NONE) == cases[c].flies, "case %d: landing %d", (int32_t) c, p->landing);
+    }
+
+    clients[0].ai = NULL;
+  }
+END_TEST
+
 START_TEST(flight_respawns_a_crew_shot_down)
   {
     gi.EntityValue = Entity_Value;
@@ -7782,6 +8058,74 @@ START_TEST(airship_flight_scores_its_bombs_once)
     // and the rest of the stick no more
     G_Flight_Bombed(cl->entity, MakeVec3(480.f, 0.f, 0.f));
     ck_assert_int_eq(cl->persistent.objectives, 5);
+  }
+END_TEST
+
+/**
+ * @brief An airship that only passes by comes in at its route's first waypoint, heading along the route, and leaves
+ * at its last, and no bot of the other team hunts it, nor one of its own escorts it. A flight of aeroplanes does not
+ * pass by.
+ */
+START_TEST(airship_passing_by_comes_and_goes)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.Bsp = Test_NoBsp;
+
+    Test_FlightLevelOf("gotha-g5", "\"passing\" \"1\"\n");
+    ck_assert(!gameScenario.flights[0].passing);
+
+    Test_FlightLevelOf("zeppelin-l30", "\"passing\" \"1\"\n");
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    ck_assert(flight->passing);
+    flight->count = 1;
+    gameLevel.teams = true;
+    gameAerodromes[0].team = &gameTeamList[TEAM_BLUE];
+
+    // from a field on the ground, it does not hold for humans to claim its seats
+    sv_maxClients->integer = TEST_CLIENTS;
+    flightCrewsAdded = 0;
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(flightCrewsAdded, 1);
+
+    gi.EntityValue = Test_ChartBounds;
+    const int32_t fighter = Test_ArmedAircraft();
+    Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Pm_AircraftIndex("zeppelin-l30"), MakeVec3(100.f, 0.f, 1500.f));
+    GameAiPilot *enemy = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-100.f, 0.f, 1500.f));
+    GameAiPilot *friendly = Test_FlightBot(2, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(100.f, 200.f, 1500.f));
+    flight->crews[0] = &clients[0];
+    flight->state = G_FLIGHT_FLYING;
+
+    GameClientSpawn spawn = { .angles = { .y = 90.f } };
+    ck_assert(G_Flight_ComesIn(&clients[0], &spawn));
+    ck_assert_float_eq(spawn.origin.x, 0.f);
+    ck_assert_float_eq(spawn.origin.z, 1500.f);
+    ck_assert_float_eq_tol(spawn.angles.y, 0.f, .01f);
+    ck_assert(!G_Flight_ComesIn(&clients[1], &spawn));
+
+    ck_assert_ptr_ne(G_Ai_SelectTarget(&clients[1], enemy), clients[0].entity);
+    G_Ai_UpdateEscort(&clients[2], friendly);
+    ck_assert_int_eq(friendly->escort, 0);
+
+    // one that does not pass by is hunted
+    flight->passing = false;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[1], enemy), clients[0].entity);
+    flight->passing = true;
+
+    // and past its last waypoint, wherever it is, it is home, and its sortie ends
+    flight->waypoint = -1;
+    G_RunFlights();
+    ck_assert(flight->home[0]);
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
+
+    clients[0].ai = clients[1].ai = clients[2].ai = NULL;
   }
 END_TEST
 
@@ -9246,8 +9590,10 @@ START_TEST(campaign_missions_can_be_won)
         Str_Copy(types, flight->aircraft, sizeof(types));
         for (char *word = strtok_r(types, " ", &type); word; word = strtok_r(NULL, " ", &type)) {
           char livery[MAX_QPATH];
-          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, livery, sizeof(livery)) &&
-                        Pm_AircraftAllowed(aircraft, flight->aerodrome->team->id),
+          ck_assert_msg(G_AircraftChoice(word, 0, &aircraft, livery, sizeof(livery)), "%s: no %s", path, word);
+          // an airship is no one's to choose, but a flight's to fly, and the Germans' alone
+          ck_assert_msg(Pm_Aircraft(aircraft)->airship ? flight->aerodrome->team->id == TEAM_BLUE
+                                                       : Pm_AircraftAllowed(aircraft, flight->aerodrome->team->id),
                         "%s: %s may not fly the %s", path, flight->name, word);
           ck_assert_msg(!*livery || !Str_Compare(livery, "default") ||
                         Fs_Exists(va("models/aircraft/%s/%s.skin", Pm_AircraftModel(Pm_Aircraft(aircraft)), livery)),
@@ -9778,6 +10124,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
   tcase_add_test(tcase, aaa_holds_fire_near_its_own);
+  tcase_add_test(tcase, aaa_lets_a_passing_flight_by);
   tcase_add_test(tcase, aaa_sees_by_the_light);
   tcase_add_test(tcase, level_music_is_shared_by_the_teams);
   tcase_add_test(tcase, searchlight_finds_and_holds);
@@ -9822,6 +10169,11 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_gives_up_a_stranded_aircraft);
   tcase_add_test(tcase, bot_comes_down_as_it_nears_home);
   tcase_add_test(tcase, bot_turns_home_when_low);
+  tcase_add_test(tcase, bot_goes_home_with_empty_guns);
+  tcase_add_test(tcase, bot_with_a_gunner_goes_home_with_empty_guns);
+  tcase_add_test(tcase, bot_with_empty_guns_bombs_before_it_goes_home);
+  tcase_add_test(tcase, flight_crew_with_empty_guns_finishes_its_work);
+  tcase_add_test(tcase, bot_drops_its_bombs_when_attacked);
   tcase_add_test(tcase, bot_going_home_leads_follows_and_answers_nothing);
   tcase_add_test(tcase, bot_keeps_station_on_a_player_who_leads);
   tcase_add_test(tcase, bots_share_out_the_balloons);
@@ -9864,6 +10216,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airship_flight_scores_its_bombs_once);
   tcase_add_test(tcase, airship_shot_down_is_not_replaced);
   tcase_add_test(tcase, airship_brought_down_scores_its_arsonist);
+  tcase_add_test(tcase, airship_passing_by_comes_and_goes);
   tcase_add_test(tcase, bot_holds_its_fire_for_a_friendly_airship);
   tcase_add_test(tcase, bot_climbs_wide_far_below_an_airship);
   tcase_add_test(tcase, flight_holds_on_its_field_before_its_roll);

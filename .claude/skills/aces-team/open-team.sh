@@ -5,6 +5,7 @@
 # titles a tab with the running command and its arguments: a prompt there would push the agent's
 # name out of the tab. Each agent reads its handoff note when it is first spoken to; the
 # coordinating session starts it with a message, by name.
+# Remote Control is on in each, so that Jay can reach it from another device.
 #
 # Usage: open-team.sh [--restart] [aircraft] [flight] [maps] [scenarios]    (all four by default)
 #
@@ -61,7 +62,7 @@ for bucket in "${buckets[@]}"; do
 		sleep 0.5
 	fi
 
-	command="cd '$repo' && claude --agent aces-$bucket -n $name"
+	command="cd '$repo' && claude --agent aces-$bucket -n $name --remote-control $name"
 
 	if osascript \
 		-e 'tell application "Terminal" to activate' \

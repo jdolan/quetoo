@@ -215,6 +215,7 @@ void G_info_waypoint(GameEntity *ent) {
  delay : How long, in seconds, after the level begins that it first takes off (default 120).
  respawn : How long, in seconds, after a sortie ends that it takes off again, or -1 to fly only once (default 180).
  single_life : Set to 1 for a flight whose crews, once shot down, do not fly again, as a named ace does not (default 0).
+ passing : Set to 1 for airships that pass by, a sight and no one's task: they come in at the route's first waypoint and leave at its last, rather than taking off and coming home, and the other team's bots leave them alone.
 */
 /**
  * @brief Forms a `info_flight`: a flight of up to four aircraft that a team sends from an aerodrome along
@@ -244,6 +245,7 @@ void G_info_flight(GameEntity *ent) {
   flight->free = !*flight->target;
   flight->respawn = (int32_t) Flight_Value(ent, "respawn", flight->free ? -1.f : 180.f);
   flight->singleLife = Flight_Value(ent, "single_life", 0.f) != 0.f;
+  flight->passing = Flight_Value(ent, "passing", 0.f) != 0.f;
 
   if (!*flight->name) {
     Str_Copy(flight->name, "the flight", sizeof(flight->name));
@@ -283,6 +285,11 @@ void G_InitFlights(void) {
 
     flight->route = Flight_Waypoint(flight->target);
 
+    if (flight->passing && (flight->free || !Flight_IsAirship(flight))) {
+      G_Warn("The flight %s is not an airship with a route, and does not pass by\n", flight->name);
+      flight->passing = false;
+    }
+
     if (!flight->aerodrome) {
       G_Warn("The flight %s takes off from %s, which is not an aerodrome of the level\n", flight->name, flight->aerodromeName);
     } else if (flight->route == -1 && !flight->free) {
@@ -297,6 +304,16 @@ void G_InitFlights(void) {
       flight->state = G_FLIGHT_DONE;
     }
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_Passes(const GameClient *cl) {
+
+  const GameInfoFlight *flight = G_Flight(cl);
+
+  return flight && flight->passing;
 }
 
 /**
@@ -590,7 +607,7 @@ static void Flight_Seat(GameInfoFlight *flight, int32_t place, GameClient *cl) {
  */
 static bool Flight_TakeOff(GameInfoFlight *flight) {
 
-  if (G_Aerodrome_IsClosed(flight->aerodrome)) {
+  if (!flight->passing && G_Aerodrome_IsClosed(flight->aerodrome)) {
     return false;
   }
 
@@ -638,7 +655,11 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
   flight->waitUntil = 0;
   flight->spotted = 0;
 
-  gi.BroadcastPrint(PRINT_HIGH, "%s takes off from %s\n", flight->name, flight->aerodrome->name);
+  if (flight->passing) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s is sighted over the front\n", flight->name);
+  } else {
+    gi.BroadcastPrint(PRINT_HIGH, "%s takes off from %s\n", flight->name, flight->aerodrome->name);
+  }
   return true;
 }
 
@@ -765,10 +786,11 @@ static void Flight_Run(GameInfoFlight *flight) {
     return;
   }
 
-  // on its way home, the flight is home when its leader is over its aerodrome, and each crew is struck off
+  // on its way home, the flight is home when its leader is over its aerodrome, or at once if it is only
+  // passing by, and each crew is struck off
   if (flight->waypoint < 0) {
     const Vec3 home = Flight_Middle(flight);
-    if (Vec2_Distance(Vec3_XY(leader->entity->s.origin), Vec3_XY(home)) < G_FLIGHT_HOME_RANGE) {
+    if (flight->passing || Vec2_Distance(Vec3_XY(leader->entity->s.origin), Vec3_XY(home)) < G_FLIGHT_HOME_RANGE) {
       for (int32_t i = 0; i < flight->count; i++) {
         if (flight->crews[i] && !flight->home[i]) {
           G_Flight_Home(flight, flight->crews[i]);
@@ -902,6 +924,27 @@ bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn) {
 /**
  * @see g_aces.h
  */
+bool G_Flight_ComesIn(const GameClient *cl, GameClientSpawn *spawn) {
+
+  const GameInfoFlight *flight = G_Flight(cl);
+  if (!flight || !flight->passing || flight->route < 0) {
+    return false;
+  }
+
+  const GameWaypoint *first = &gameScenario.waypoints[flight->route];
+  spawn->origin = first->origin;
+
+  if (first->next >= 0) {
+    const Vec3 course = Vec3_Subtract(gameScenario.waypoints[first->next].origin, first->origin);
+    spawn->angles = MakeVec3(0.f, Degrees(atan2f(course.y, course.x)), 0.f);
+  }
+
+  return true;
+}
+
+/**
+ * @see g_aces.h
+ */
 int32_t G_Flight_ReservedClients(void) {
 
   int32_t reserved = 0;
@@ -932,9 +975,9 @@ void G_RunFlights(void) {
     GameInfoFlight *flight = &gameScenario.flights[i];
 
     if (flight->state == G_FLIGHT_WAITING && gameLevel.time >= flight->launchTime) {
-      // a flight in the air takes off at once, and so does every flight of a practice game, which has no other
-      // human to hold its field for
-      if (flight->aerodrome->air || gameLevel.practice) {
+      // a flight in the air takes off at once, as does one that passes by, and every flight of a practice game,
+      // which has no other human to hold its field for
+      if (flight->aerodrome->air || flight->passing || gameLevel.practice) {
         if (!Flight_TakeOff(flight)) {
           flight->launchTime = gameLevel.time + G_FLIGHT_RETRY_MILLIS;
         }
