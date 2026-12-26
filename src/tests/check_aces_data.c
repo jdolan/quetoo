@@ -332,6 +332,114 @@ START_TEST(check_Aces_PartsData) {
 } END_TEST
 
 /**
+ * @return The box about a model's vertexes, in an aircraft's coordinates: an OBJ's are x ahead, y up and z left.
+ */
+static Box3 Test_ModelBounds(const char *path) {
+
+  void *buffer;
+  ck_assert_msg(Fs_Load(path, &buffer) > 0, "%s", path);
+
+  Box3 bounds = Box3_Null();
+  for (const char *line = buffer; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+    if (line[0] == 'v' && line[1] == ' ') {
+      char *c = (char *) line + 1;
+      const float ahead = strtof(c, &c);
+      const float up = strtof(c, &c);
+      const float left = strtof(c, &c);
+      bounds = Box3_Append(bounds, MakeVec3(ahead, left, up));
+    }
+  }
+  Fs_Free(buffer);
+
+  return bounds;
+}
+
+/**
+ * @brief The height of open air, in metres, that an aileron's hit box may take in above or below its ailerons.
+ */
+#define TEST_AILERON_GAP .15f
+
+/**
+ * @brief An aileron's hit box holds ailerons, and no open air: one box a side that spans two or three wings
+ * would let a round that passes between them damage an aileron. And each aileron lies in such a box. Where the
+ * models are not, as in CI, the aircraft are skipped.
+ */
+START_TEST(check_Aces_AileronBoxes) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  Test_ForEachAeroplane(i) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    const char *name = Pm_AircraftModel(a);
+
+    if (!Fs_Exists(va("models/aircraft/%s/%s.obj", name, name))) {
+      continue;
+    }
+
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", name));
+    ck_assert_msg(root != NULL, "%s", reader.error);
+
+    CGameParts parts;
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+    release(root);
+
+    Box3 ailerons[CG_MAX_PARTS];
+    int32_t numAilerons = 0;
+
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      const CGamePart *part = &parts.parts[j];
+      if (part->driver == CG_DEFLECTION_AILERON && *part->model) {
+        ailerons[numAilerons++] = Test_ModelBounds(va("models/aircraft/%s/%s", name, part->model));
+      }
+    }
+
+    int32_t numBoxed = 0;
+    bool boxed[CG_MAX_PARTS] = { false };
+
+    for (int32_t j = 0; j < a->numHitBoxes; j++) {
+      if (a->hitZones[j] != PM_ZONE_AILERONS) {
+        continue;
+      }
+
+      const Box3 box = a->hitBoxes[j];
+
+      // climb from the box's floor, over the ailerons within it, each no further above the last than the gap
+      float covered = box.mins.z;
+      for (bool climbed = true; climbed; ) {
+        climbed = false;
+
+        for (int32_t k = 0; k < numAilerons; k++) {
+          const Box3 b = ailerons[k];
+          if (Box3_Intersects(box, b) && b.mins.z <= covered + TEST_AILERON_GAP && b.maxs.z > covered) {
+            covered = b.maxs.z;
+            climbed = true;
+          }
+        }
+      }
+
+      ck_assert_msg(covered >= box.maxs.z - TEST_AILERON_GAP, "%s's aileron box from %g to %g up has open air above %g",
+                    a->name, box.mins.z, box.maxs.z, covered);
+
+      for (int32_t k = 0; k < numAilerons; k++) {
+        if (!boxed[k] && Box3_ContainsPoint(box, Box3_Center(ailerons[k]))) {
+          boxed[k] = true;
+          numBoxed++;
+        }
+      }
+    }
+
+    ck_assert_msg(numBoxed == numAilerons, "%s has %d of %d ailerons in a hit box", a->name, numBoxed, numAilerons);
+  }
+} END_TEST
+
+/**
  * @brief The roster is published in a few config strings, and read back from them whole and in order: a
  * full one, of the longest names there may be, and one that ends within a string.
  */
@@ -859,6 +967,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_RosterStrings);
   tcase_add_test(tcase, check_Aces_FlownControls);
   tcase_add_test(tcase, check_Aces_PartsData);
+  tcase_add_test(tcase, check_Aces_AileronBoxes);
   tcase_add_test(tcase, check_Aces_AircraftAllowed);
   tcase_add_test(tcase, check_Aces_AircraftKept);
   tcase_add_test(tcase, check_Aces_AircraftModel);
