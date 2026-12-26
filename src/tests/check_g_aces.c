@@ -6694,6 +6694,117 @@ START_TEST(bot_lands_from_within_the_map)
 END_TEST
 
 /**
+ * @brief The height of the ground that `Test_TraceTerrain` traces.
+ */
+static float (*testTerrain)(float x, float y);
+
+/**
+ * @brief The ground at the heights of `testTerrain`: a trace stops near where it goes beneath it.
+ */
+static CollisionTrace Test_TraceTerrain(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  for (int32_t i = 0; i <= 8000; i++) {
+    const Vec3 point = Vec3_Mix(start, end, i / 8000.f);
+    if (point.z < testTerrain(point.x, point.y)) {
+      tr.startSolid = i == 0;
+      tr.fraction = i / 8000.f;
+      tr.end = point;
+      break;
+    }
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A hill in the way of a final from the east, and another from the west too, about the first field.
+ */
+static float Test_HillEast(float x, float y) {
+  return x > 600.f && x < 1500.f && y < 1000.f ? 200.f : 0.f;
+}
+
+static float Test_HillsBoth(float x, float y) {
+  return fabsf(x) > 600.f && fabsf(x) < 1500.f && y < 1000.f ? 200.f : 0.f;
+}
+
+/**
+ * @brief A hill in the way of a final from the east, and a shed at the east end of the first field, where a
+ * landing from the west would roll into it.
+ */
+static float Test_HillAndShed(float x, float y) {
+  return x > 330.f && x < 390.f && y < 1000.f ? 30.f : Test_HillEast(x, y);
+}
+
+/**
+ * @brief The east end of the first field standing a little above the rest, as a sloping field does, which a
+ * glide from the east meets as it flares.
+ */
+static float Test_RisingEnd(float x, float y) {
+  return x > 340.f && x < 600.f && y < 1000.f ? 10.f : 0.f;
+}
+
+/**
+ * @brief Ground that stands too high to come down to a final 1.8 km out, but not one 2.4 km out.
+ */
+static float Test_Highlands(float x, float y) {
+  return fabsf(x) > 1500.f ? 80.f : 0.f;
+}
+
+/**
+ * @brief A bot lands at a field from where its final is clear of the ground: from the other end of its runway,
+ * or at another field, rather than into a hill; further out, where the ground stands high; and where no field
+ * has a clear one, at the nearest all the same. It does not turn about to roll out into a shed.
+ */
+START_TEST(bot_keeps_its_final_clear_of_the_ground)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameEntity fields[2];
+    fields[0] = (GameEntity) { .inUse = true, .absBounds = MakeBox3(MakeVec3(-400.f, -100.f, 0.f), MakeVec3(400.f, 100.f, 10.f)) };
+    fields[1] = (GameEntity) { .inUse = true, .absBounds = MakeBox3(MakeVec3(-400.f, 2900.f, 0.f), MakeVec3(400.f, 3100.f, 10.f)) };
+    memset(gameAerodromes, 0, sizeof(gameAerodromes));
+    gameAerodromes[0].entity = &fields[0];
+    gameAerodromes[1].entity = &fields[1];
+
+    // it comes from the east, and would land from there; with each, how many fields there are, the field it
+    // takes, the heading of its approach, and how far out its final starts
+    static const struct {
+      float (*terrain)(float x, float y);
+      int32_t numFields, field;
+      float heading, range;
+    } cases[] = {
+      { Test_HillEast, 2, 0, 1.f, 1800.f },
+      { Test_HillsBoth, 2, 1, -1.f, 1800.f },
+      { Test_HillsBoth, 1, 0, -1.f, 1800.f },
+      { Test_Highlands, 2, 0, -1.f, 2400.f },
+      { Test_RisingEnd, 2, 0, -1.f, 1800.f },
+      { Test_HillAndShed, 2, 1, -1.f, 1800.f },
+      { Test_HillAndShed, 1, 0, -1.f, 1800.f },
+    };
+
+    for (size_t i = 0; i < lengthof(cases); i++) {
+      gameNumAerodromes = cases[i].numFields;
+      testTerrain = cases[i].terrain;
+
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(700.f, 0.f, 800.f));
+      memset(p, 0, sizeof(*p));
+      gi.Trace = Test_TraceTerrain;
+
+      ck_assert(G_Ai_LandHome(&clients[0]));
+      ck_assert_float_eq_tol(p->touchdown.y, cases[i].field * 3000.f, 1.f);
+      ck_assert_float_eq(p->approach.x, cases[i].heading);
+      ck_assert_float_eq_tol(p->finalRange, cases[i].range, 1.f);
+    }
+
+    clients[0].ai = NULL;
+  }
+END_TEST
+
+/**
  * @brief A bot sent home from high over its field turns out to its approach, comes down, and lands, whatever it
  * flies, the heavy bombers too.
  */
@@ -6710,6 +6821,7 @@ START_TEST(bot_lands_from_over_its_field)
       p->landing = G_AI_LANDING_JOIN;
       p->approach = MakeVec3(0.f, 1.f, 0.f);
       p->touchdown = Vec3_Zero();
+      p->finalRange = 1800.f;
 
       ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
     }
@@ -6738,6 +6850,7 @@ START_TEST(bot_slows_before_its_final)
         p->landing = G_AI_LANDING_JOIN;
         p->approach = MakeVec3(0.f, 1.f, 0.f);
         p->touchdown = Vec3_Zero();
+        p->finalRange = 1800.f;
 
         ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
 
@@ -6830,6 +6943,7 @@ START_TEST(bot_comes_down_as_it_nears_home)
     p->landing = G_AI_LANDING_JOIN;
     p->touchdown = Vec3_Zero();
     p->approach = MakeVec3(1.f, 0.f, 0.f);
+    p->finalRange = 1800.f;
     gi.Trace = Test_TraceGround;
     clients[0].ps.pmState.origin = clients[0].entity->s.origin;
     clients[0].angles = clients[0].ps.pmState.viewAngles = MakeVec3(0.f, 270.f, 0.f);
@@ -10190,6 +10304,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_lands_from_over_its_field);
   tcase_add_test(tcase, bot_slows_before_its_final);
   tcase_add_test(tcase, bot_lands_from_within_the_map);
+  tcase_add_test(tcase, bot_keeps_its_final_clear_of_the_ground);
   tcase_add_test(tcase, bot_glides_down_with_a_dead_engine);
   tcase_add_test(tcase, bot_puts_down_too_weak_to_stay_up);
   tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
