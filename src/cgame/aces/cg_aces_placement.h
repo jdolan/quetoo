@@ -300,8 +300,8 @@ typedef struct {
 
 /**
  * @brief Reads a list of terraces.
- * @return True if the data is a whole list of this version, whose every model is named and every terrace's
- * models are among them.
+ * @return True if the data is a whole list of this version, whose every model is named, and every terrace's
+ * models are among them and its place within the world.
  */
 bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out);
 

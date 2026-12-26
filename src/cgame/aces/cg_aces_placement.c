@@ -511,6 +511,14 @@ bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out) {
     if ((t->far != CG_TERRACES_NONE && t->far >= numModels) || (t->near != CG_TERRACES_NONE && t->near >= numModels)) {
       return false;
     }
+
+    // a list may be a server's: a NaN, or a number too large for its cell, would be undefined to make an int of
+    const float at[] = { LittleFloat(t->x), LittleFloat(t->y), LittleFloat(t->z) };
+    for (size_t j = 0; j < lengthof(at); j++) {
+      if (!(fabsf(at[j]) <= MAX_WORLD_COORD)) {
+        return false;
+      }
+    }
   }
 
   return true;

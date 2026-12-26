@@ -535,6 +535,19 @@ START_TEST(check_Cg_ParseTerraces) {
   list.terraces[3].near = 2;
   ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
   list.terraces[3].near = 1;
+
+  const float nowhere[] = { NAN, INFINITY, -INFINITY, 1e30f };
+  float *const places[] = { &list.terraces[1].x, &list.terraces[1].y, &list.terraces[1].z };
+  for (size_t i = 0; i < lengthof(places); i++) {
+    const float was = *places[i];
+    for (size_t j = 0; j < lengthof(nowhere); j++) {
+      *places[i] = nowhere[j];
+      ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
+    }
+    *places[i] = was;
+  }
+  ck_assert(Cg_ParseTerraces(&list, sizeof(list), &terraces));
+
   list.header.magic[0] = 'X';
   ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
 
