@@ -620,7 +620,7 @@ PRESETS["grappa"] = {
   "shingle": (170, 162, 148),
   "tracks": ((198, 190, 176), 1.6, 0.2),
   "braids": {"run": 40.0, "water": (76, 110, 102), "scrub": (66, 78, 36)},
-  "planted": {"below": 260.0, "field": 130.0, "rows": 22.0, "trees": 6.0, "share": 0.75, "crown": (58, 74, 36)},
+  "planted": {"below": 260.0, "rows": 22.0, "trees": 6.0, "share": 0.75, "crown": (58, 74, 36)},
   "terraces": {"band": (180.0, 720.0), "slope": (14.0, 38.0), "step": 4.0, "parcel": 52.0, "walled": 0.75,
                "all_round": 0.35, "patches": (0.15, 0.4),
                "benches": ((106, 108, 66), (132, 114, 80), (90, 104, 56), (146, 128, 96), (78, 96, 50)),
