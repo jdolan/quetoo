@@ -635,9 +635,9 @@ def _land(heights, size, z_range, pixels: int, smooth: float = 8.0):
 
 
 def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
-  """Paints walled terraces on the slopes within a band of heights that face the sun: a dry stone wall along the contour
-  each few metres of height, its top pale and its foot in shadow, and on the benches vines in rows or their own crops,
-  a parcel at a time, in patches."""
+  """Paints terraced slopes within a band of heights that face the sun: small parcels, each its own crop, whose benches
+  are parted by dry stone walls along the contour, their tops pale and their feet in shadow. Not every parcel is
+  terraced, each steps at its own height, and the walls are broken, so that they do not read as a map's contours."""
   settings = preset["terraces"]
   pixels = colour.shape[0]
   texel = size[0] / pixels
@@ -652,31 +652,43 @@ def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, lan
   zone *= smoothstep(np.tan(np.radians(settings["slope"][0])), np.tan(np.radians(settings["slope"][0] + 3)), steep)
   zone *= 1.0 - smoothstep(np.tan(np.radians(settings["slope"][1])), np.tan(np.radians(settings["slope"][1] + 5)), steep)
   zone = (zone * faces * patches).astype(np.float32)
-  del faces, patches
+  del faces, patches, east, south
   if not (zone > 0.01).any():
     return
-  step = settings["step"]
   wobble = _smooth_noise(rng, pixels, max(size), 45.0)
-  turns = (level + 1.6 * wobble) / step
-  # the distance over the ground from the wall below each texel
-  across = (turns - np.floor(turns)) * step / np.maximum(steep, 0.05)
-  bench = np.floor(turns)
-  del turns, wobble, level, east, south
+  broken = _smooth_noise(rng, pixels, max(size), 22.0)
+  mottle = _smooth_noise(rng, pixels, max(size), 9.0)
+  closes = _Closes(_stream(seed, 19), size, settings["parcel"])
   tones = np.array(settings["benches"], dtype=np.float32) / 255.0
-  along = np.floor(_smooth_noise(rng, pixels, max(size), 70.0) * 4.0)
-  pick = (np.abs(bench.astype(np.int64) * 73856093 + along.astype(np.int64) * 19349663) // 1024) % len(tones)
-  del along, bench
-  for k in range(3):
-    colour[..., k] += (tones[pick, k] - colour[..., k]) * zone * 0.85
-  del pick
   wall = np.array(settings["wall"], dtype=np.float32) / 255.0
   top = np.array(settings["top"], dtype=np.float32) / 255.0
-  foot = np.clip((1.6 - across) / texel + 0.5, 0.0, 1.0) * zone
-  lip = np.clip((0.9 - np.abs(across - 2.4)) / texel + 0.5, 0.0, 1.0) * zone
-  del across, steep
-  colour += (wall - colour) * (foot * 0.85)[..., None]
-  colour += (top - colour) * (lip * 0.7)[..., None]
-  crops += foot * -0.8 + lip * 0.6
+  xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
+  ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
+  for row in range(0, pixels, 256):
+    band = slice(row, row + 256)
+    r, c = np.nonzero(zone[band] > 0.01)
+    if not len(c):
+      continue
+    edge, which, _ = closes.nearest_edge(xs[c], ys[row + r])
+    share = zone[band][r, c]
+    step = settings["step"] * (0.7 + 0.6 * ((which // 101) % 100) / 99.0).astype(np.float32)
+    turns = (level[band][r, c] + 1.6 * wobble[band][r, c]) / step
+    # the distance over the ground from the wall below each texel
+    across = (turns - np.floor(turns)) * step / np.maximum(steep[band][r, c], 0.05)
+    tone = tones[(which // 7 + np.floor(turns).astype(np.int64) * (which % 3 == 0)) % len(tones)]
+    tone = tone * (1.0 + 0.12 * mottle[band][r, c])[:, None]
+    walled = ((which // 1009) % 100 < settings["walled"] * 100) * smoothstep(-0.45, -0.1, broken[band][r, c])
+    foot = np.clip((1.6 - across) / texel + 0.5, 0.0, 1.0) * walled * share
+    lip = np.clip((0.9 - np.abs(across - 2.4)) / texel + 0.5, 0.0, 1.0) * walled * share
+    # a path or a gully's edge between one parcel and the next
+    between = np.clip((1.3 - edge) / texel + 0.5, 0.0, 1.0) * share
+    here = colour[band][r, c]
+    here += (tone - here) * (share * 0.82)[:, None]
+    here += (wall - here) * (foot * 0.7)[:, None]
+    here += (top - here) * (lip * 0.55)[:, None]
+    here += (top - here) * (between * 0.4)[:, None]
+    colour[band][r, c] = here
+    crops[band][r, c] += lip * 0.6 - foot * 0.8
 
 
 def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
