@@ -7,6 +7,17 @@ another paints.
   girdle    what lies about a village's buildings, which the map places: trodden yards, kitchen gardens in small plots,
             and paddocks and orchards with hedges and paths
   holes     single shell holes in the fields behind the front, thinning with the distance from it
+  ditch     water-filled ditches along the lines between fields
+  ponds     a pond by some farms
+  rubble    what a ruin stands in
+  paths     footpaths and duckboards about the front
+  flood     water over the low ground by the becks
+  meadows   unbroken meadow down the valley floors, with their rivers' old courses
+  reeds     belts of reeds about the ponds
+  terraces  walled benches along the contour on sunny slopes
+  summits   heath, stone ledges and cattle ponds on the high pasture
+  planted   rows of pollarded vine trees in a plain's fields
+  braids    the threads and scrub islands of a braided river
 """
 
 import numpy as np
@@ -326,14 +337,462 @@ def holes(colour, crops, front, keep, size, preset: dict, seed: int, through=Non
     lobes = 1.0 + 0.22 * np.sin(turn + phase[0, j]) + 0.1 * np.sin(3 * turn + phase[1, j]) \
         + 0.05 * np.sin(5 * turn + phase[2, j])
     ring = smoothstep(r * 1.75 * lobes, r * 0.7, d).astype(np.float32)
-    open_ = float(np.clip((radius[j] - 3.2) / 2.0, 0.0, 1.0)) * age[j]
+    open_ = float(np.clip((radius[j] - settings.get("open_from", 3.2)) / 2.0, 0.0, 1.0)) * age[j]
     middle = np.clip(r * 0.5 * (1.0 + 0.12 * np.sin(2 * turn + phase[1, j])) - d + 0.5, 0.0, 1.0)
     # an old hole's spoil has weathered into the field
     here = colour[y0:y1, x0:x1]
-    here += (pale - here) * (ring * (0.35 + 0.5 * age[j]))[..., None].astype(np.float32)
+    old, fresh = settings.get("ring", (0.35, 0.5))  # how plainly the thrown earth shows, and more so when new
+    here += (pale - here) * (ring * (old + fresh * age[j]))[..., None].astype(np.float32)
     here += (dark - here) * (middle * 0.8 * open_)[..., None].astype(np.float32)
     crops[y0:y1, x0:x1] += (ring * 0.2 - middle * 0.8 * (0.3 + open_)).astype(np.float32)
     if through is not None:
       # a fresh hole is dark in snow, and an old one filled
       shows = (np.maximum(middle * 0.95, ring * 0.55) * (0.35 + 0.65 * age[j])).astype(np.float32)
       np.maximum(through[y0:y1, x0:x1], shows, out=through[y0:y1, x0:x1])
+
+
+def _stamp(x: float, y: float, reach: float, pixels: int):
+  """The texels within `reach` of a point, in texels: their slices, and each one's offset from the point. None if
+  none are on the texture."""
+  y0, y1 = max(0, int(y - reach)), min(pixels, int(y + reach) + 2)
+  x0, x1 = max(0, int(x - reach)), min(pixels, int(x + reach) + 2)
+  if y1 <= y0 or x1 <= x0:
+    return None
+  yy, xx = np.ogrid[y0:y1, x0:x1]
+  return (slice(y0, y1), slice(x0, x1)), (yy + 0.5 - y).astype(np.float32), (xx + 0.5 - x).astype(np.float32)
+
+
+def ditches(colour, crops, edges, gaps, size, preset: dict, seed: int, through=None):
+  """Paints ditches along the lines between fields, `edges` and `gaps` being each texel's distance, in units, to its
+  parcel's edge and to its field's: water, with a margin of grass, but not along every line. Returns how much of each
+  texel is the water."""
+  settings = preset["ditch"]
+  pixels = colour.shape[0]
+  texel = size[0] / pixels
+  half, margin = settings["half"], settings["margin_width"]
+  on = smoothstep(settings["on"] - 0.08, settings["on"] + 0.08,
+                  _smooth_noise(_stream(seed, 6), pixels, max(size), 230.0)).astype(np.float32)
+
+  def covered(distance, width):
+    return np.clip((np.minimum(distance + 0.5 * texel, width) - np.maximum(distance - 0.5 * texel, -width))
+                   / texel, 0.0, None).astype(np.float32)
+
+  water = np.empty((pixels, pixels), dtype=np.float32)
+  grass = np.array(settings["margin"], dtype=np.float32) / 255.0
+  wet = np.array(settings["water"], dtype=np.float32) / 255.0
+  for row in range(0, pixels, 512):
+    band = slice(row, row + 512)
+    line = np.minimum(edges[band], gaps[band])
+    bank = covered(line - half - 0.5 * margin, 0.5 * margin) * on[band]
+    water[band] = covered(line, half) * on[band]
+    colour[band] += (grass - colour[band]) * (bank * settings.get("margin_strength", 0.75))[..., None]
+    colour[band] += (wet - colour[band]) * water[band][..., None]
+  crops -= water * settings["depth"]
+  if through is not None:
+    np.maximum(through, water * 0.9, out=through)
+  return water
+
+
+def ponds(colour, crops, buildings, size, preset: dict, seed: int):
+  """Paints a pond beside some of the knots of buildings, the farms: muddy water in a trodden bank, clear of every
+  building. Returns how much of each texel is the water."""
+  settings = preset["ponds"]
+  pixels = colour.shape[0]
+  texel = size[0] / pixels
+  water = np.zeros((pixels, pixels), dtype=np.float32)
+  if not buildings:
+    return water
+  # a farm is the buildings of one square of this many units
+  farms = {}
+  for building in buildings:
+    farms.setdefault((int(building[1] // settings["farm"]), int(building[2] // settings["farm"])), building)
+  built = footprints(buildings, size, 4096)
+  step = size[0] / 4096
+  rng = _stream(seed, 7)
+  pond = np.array(settings["water"], dtype=np.float32) / 255.0
+  bank = np.array(settings["bank"], dtype=np.float32) / 255.0
+  lo, hi = settings["radius"]
+  for key in sorted(farms):
+    chosen, radius, away, turn, long = rng.random(), rng.uniform(lo, hi), rng.uniform(14.0, 26.0), \
+        rng.uniform(0.0, 2.0 * np.pi), rng.uniform(1.0, 1.7)
+    if chosen >= settings["share"]:
+      continue
+    _, x, y = farms[key][:3]
+    px, py = x + np.cos(turn) * (away + radius), y + np.sin(turn) * (away + radius)
+    col, row = (px + size[0] / 2) / step, (size[1] / 2 - py) / step
+    reach = int(radius * long / step) + 3
+    if not (reach <= col < 4096 - reach and reach <= row < 4096 - reach):
+      continue
+    if built[int(row) - reach:int(row) + reach, int(col) - reach:int(col) + reach].any():
+      continue
+    at = _stamp((px + size[0] / 2) / texel, (size[1] / 2 - py) / texel, (radius * long + 5.0) / texel, pixels)
+    if at is None:
+      continue
+    where, dy, dx = at
+    cos, sin = np.cos(turn * 3.1), np.sin(turn * 3.1)
+    along, across = (dx * cos + dy * sin) * texel, (dy * cos - dx * sin) * texel
+    d = np.hypot(along / long, across) * (1.0 + 0.12 * np.sin(3 * np.arctan2(across, along) + turn))
+    inside = np.clip((radius - d) / texel + 0.5, 0.0, 1.0).astype(np.float32)
+    rim = np.clip((radius + 3.5 - d) / texel + 0.5, 0.0, 1.0).astype(np.float32) - inside
+    colour[where] += (bank - colour[where]) * (rim * 0.8)[..., None]
+    colour[where] += (pond - colour[where]) * inside[..., None]
+    np.maximum(water[where], inside, out=water[where])
+    crops[where] -= inside * 1.0
+  return water
+
+
+def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None):
+  """Paints what a ruin stands in: its own walls' and roof's fall, pale and speckled with brick, trodden about."""
+  from scipy.ndimage import distance_transform_edt
+  if not ruins:
+    return
+  settings = preset["rubble"]
+  pixels = colour.shape[0]
+  coarse = min(pixels, 4096)
+  step = size[0] / coarse
+  built = footprints(ruins, size, coarse)
+  if not built.any():
+    return
+  distance = distance_transform_edt(~built).astype(np.float32) * step
+  del built
+  rng = _stream(seed, 8)
+  ragged = _smooth_noise(rng, coarse, max(size), 24.0)
+  zone = np.clip((settings["reach"] * (1.0 + 0.8 * ragged) - distance) / (3.0 * step) + 0.5, 0.0, 1.0)
+  del distance, ragged
+  zone = _enlarge(zone.astype(np.float32), pixels)
+  grit = _smooth_noise(rng, pixels, max(size), 9.0)
+  brick = smoothstep(0.25, 0.65, _smooth_noise(rng, pixels, max(size), 14.0)).astype(np.float32)
+  stone = np.array(settings["colour"], dtype=np.float32) / 255.0
+  red = np.array(settings["brick"], dtype=np.float32) / 255.0
+  for row in range(0, pixels, 512):
+    band = slice(row, row + 512)
+    tone = stone + (red - stone) * brick[band][..., None]
+    tone = tone * (1.0 + 0.22 * grit[band])[..., None]
+    colour[band] += (tone - colour[band]) * (zone[band] * 0.85)[..., None]
+  crops += zone * np.clip(grit, -0.5, 1.0) * 0.6
+  if through is not None:
+    np.maximum(through, zone * 0.45, out=through)
+
+
+def paths(colour, front, size, preset: dict, seed: int):
+  """Paints the footpaths and duckboards that run over the ground about the front without heed of its fields: paths
+  behind the line, making for it, and boards across the shelled ground itself."""
+  from PIL import Image, ImageDraw
+  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  settings = preset["paths"]
+  pixels = colour.shape[0]
+  coarse = 1024
+  step = size[0] / coarse
+  index = ((np.arange(coarse) + 0.5) / coarse * front.shape[0]).astype(np.int64)
+  core = front[index][:, index] >= 0.5
+  if not core.any():
+    return
+  distance = distance_transform_edt(~core).astype(np.float32) * step
+  # toward the line, down the distance's slope
+  south, east = np.gradient(gaussian_filter(distance, 4.0))
+  rng = _stream(seed, 9)
+  texel = size[0] / pixels
+  image = Image.new("L", (pixels, pixels), 0)
+  boards = Image.new("L", (pixels, pixels), 0)
+  draw, plank = ImageDraw.Draw(image), ImageDraw.Draw(boards)
+
+  def walk(pen, row, col, heading, length, steer, wander, shade):
+    points = [(col * step / texel, row * step / texel)]
+    for _ in range(int(length / 14.0)):
+      r, c = int(row), int(col)
+      if not (0 <= r < coarse and 0 <= c < coarse):
+        break
+      if steer and not core[r, c]:
+        toward = np.arctan2(-south[r, c], -east[r, c])
+        heading += steer * np.angle(np.exp(1j * (toward - heading)))
+      heading += rng.normal(0.0, wander)
+      row += np.sin(heading) * 14.0 / step
+      col += np.cos(heading) * 14.0 / step
+      points.append((col * step / texel, row * step / texel))
+    if len(points) > 1:
+      pen.line(points, fill=shade, width=1, joint="curve")
+
+  for pen, zone, per, steer, wander in ((draw, ~core & (distance < settings["behind"]), settings["per_km2"], 0.22, 0.28),
+                                       (plank, core | (distance < 60.0), settings["boards_per_km2"], 0.0, 0.12)):
+    rows, cols = np.nonzero(zone)
+    if not len(rows):
+      continue
+    count = int(round(per * len(rows) * step * step / 1e6))
+    for _ in range(count):
+      k = rng.integers(len(rows))
+      walk(pen, rows[k] + rng.random(), cols[k] + rng.random(), rng.uniform(0.0, 2.0 * np.pi),
+           rng.uniform(*settings["length"]), steer, wander, int(rng.uniform(150, 255)))
+  for pen, tone, strength in ((image, settings["colour"], settings["strength"]),
+                             (boards, settings["board"], settings["strength"] * 1.2)):
+    amount = np.asarray(pen, dtype=np.float32) / 255.0 * min(strength, 1.0)
+    rgb = np.array(tone, dtype=np.float32) / 255.0
+    for k in range(3):
+      colour[..., k] += (rgb[k] - colour[..., k]) * amount
+
+
+def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int):
+  """Paints the water that stands over the low ground by the becks in a wet season. `rivers` are the terrain map's at
+  the texels. Returns how much of each texel is under it."""
+  from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+  settings = preset["flood"]
+  pixels = colour.shape[0]
+  lo, hi = z_range
+  land = (lo + (hi - lo) * heights).astype(np.float32)
+  spacing = size[0] / (land.shape[1] - 1)
+  low = gaussian_filter(land, settings["span"] / spacing) - gaussian_filter(land, 20.0 / spacing)
+  half = pixels // 2
+  k = ((np.arange(half) + 0.5) / half * (land.shape[0] - 1)).astype(np.float32)
+  r, c = np.meshgrid(k, k, indexing="ij")
+  low = map_coordinates(low, (r, c), order=1, mode="nearest").astype(np.float32)
+  del r, c, land
+  wet = rivers[::2, ::2] > 0.3
+  if not wet.any():
+    return np.zeros((pixels, pixels), dtype=np.float32)
+  far = distance_transform_edt(~wet).astype(np.float32) * (size[0] / half)
+  near = smoothstep(settings["reach"], 0.4 * settings["reach"], far).astype(np.float32)
+  del wet, far
+  rng = _stream(seed, 10)
+  ragged = 0.7 * _smooth_noise(rng, half, max(size), 130.0) + 0.45 * _smooth_noise(rng, half, max(size), 36.0)
+  # a sharp shore, broken into bays and fingers, as water finds a flat field
+  # the dip the map cuts for a beck is deep: held to a little, so that the noise shapes the shore
+  dip = np.clip(low - settings["depth"], -0.4, 0.2)
+  under = smoothstep(0.0, 0.07, dip + 0.75 * ragged - 0.5 * (1.0 - near)).astype(np.float32)
+  under *= smoothstep(0.0, 0.3, near)
+  del low, near, ragged
+  under = np.clip(_enlarge(under, pixels), 0.0, 1.0)
+  silt = np.array(settings["colour"], dtype=np.float32) / 255.0
+  for row in range(0, pixels, 512):
+    band = slice(row, row + 512)
+    colour[band] += (silt - colour[band]) * (under[band] * settings["opaque"])[..., None]
+  return under
+
+
+def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int):
+  """Paints the valley floors as unbroken meadow, the old courses of their rivers darker curving bands in it."""
+  settings = preset["meadows"]
+  pixels = colour.shape[0]
+  under = flood(colour, heights, rivers, size, z_range, {"flood": settings}, seed + 1)
+  if not under.any():
+    return
+  half = pixels // 2
+  n = _smooth_noise(_stream(seed, 11), half, max(size), 190.0)
+  old = np.clip(1.0 - np.abs(n - 0.12) / 0.045, 0.0, 1.0).astype(np.float32)
+  del n
+  old = np.clip(_enlarge(old, pixels), 0.0, 1.0) * under
+  tone = np.array(settings["old"], dtype=np.float32) / 255.0
+  for row in range(0, pixels, 512):
+    band = slice(row, row + 512)
+    colour[band] += (tone - colour[band]) * (old[band] * 0.85)[..., None]
+
+
+def reeds(colour, water_edge, size, preset: dict, seed: int):
+  """Paints a belt of reeds about the broad water, the ponds and lakes, ragged, `water_edge` being each texel's distance
+  from the water's edge, in units, negative within it."""
+  from scipy.ndimage import maximum_filter
+  settings = preset["reeds"]
+  pixels = colour.shape[0]
+  texel = size[0] / pixels
+  coarse = max(pixels // 4, 16)
+  k = pixels // coarse
+  inside = np.maximum(-water_edge, 0.0)[:coarse * k, :coarse * k].reshape(coarse, k, coarse, k).max(axis=(1, 3))
+  # broad where the water nearby reaches twenty units from its shore
+  broad = maximum_filter(inside, size=max(3, int(round(80.0 / (texel * k))) | 1)) > 20.0
+  del inside
+  if not broad.any():
+    return
+  broad = _enlarge(broad.astype(np.float32), pixels)
+  ragged = _smooth_noise(_stream(seed, 12), pixels, max(size), 45.0)
+  belt = np.clip((settings["width"] * (0.7 + 0.9 * ragged) - water_edge) / texel, 0.0, 1.0)
+  belt *= np.clip(water_edge / texel + 0.5, 0.0, 1.0)
+  amount = (belt * broad * (0.6 + 0.4 * _smooth_noise(_stream(seed, 13), pixels, max(size), 12.0))).astype(np.float32)
+  tone = np.array(settings["colour"], dtype=np.float32) / 255.0
+  colour += (tone - colour) * np.clip(amount, 0.0, 1.0)[..., None]
+
+
+def _land(heights, size, z_range, pixels: int, smooth: float = 8.0):
+  """The ground's height at a texture's texels, in metres, smoothed over `smooth` units, and its fall to the east and
+  to the south, a metre's drop to the metre."""
+  from scipy.ndimage import gaussian_filter, map_coordinates
+  lo, hi = z_range
+  land = (lo + (hi - lo) * heights).astype(np.float32)
+  spacing = size[0] / (land.shape[1] - 1)
+  land = gaussian_filter(land, smooth / spacing)
+  gy, gx = np.gradient(land, spacing)
+  k = ((np.arange(pixels) + 0.5) / pixels * (land.shape[0] - 1)).astype(np.float32)
+  out = []
+  for image in (land, gx, gy):
+    at = np.empty((pixels, pixels), dtype=np.float32)
+    for row in range(0, pixels, 512):
+      r, c = np.meshgrid(k[row:row + 512], k, indexing="ij")
+      at[row:row + 512] = map_coordinates(image, (r, c), order=1, mode="nearest")
+    out.append(at)
+  return out
+
+
+def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
+  """Paints walled terraces on the slopes within a band of heights that face the sun: a dry stone wall along the contour
+  each few metres of height, its top pale and its foot in shadow, and on the benches vines in rows or their own crops,
+  a parcel at a time, in patches."""
+  settings = preset["terraces"]
+  pixels = colour.shape[0]
+  texel = size[0] / pixels
+  level, east, south = land or _land(heights, size, z_range, pixels)
+  steep = np.hypot(east, south)
+  lo, hi = settings["band"]
+  # downhill is the way the slope faces: south, or east
+  faces = np.clip((-south * 0.8 - east * 0.3) / np.maximum(steep, 1e-6) + settings["all_round"], 0.0, 1.0)
+  rng = _stream(seed, 14)
+  patches = smoothstep(*settings["patches"], _smooth_noise(rng, pixels, max(size), 160.0)).astype(np.float32)
+  zone = smoothstep(lo - 20.0, lo + 20.0, level) * (1.0 - smoothstep(hi - 20.0, hi + 20.0, level))
+  zone *= smoothstep(np.tan(np.radians(settings["slope"][0])), np.tan(np.radians(settings["slope"][0] + 3)), steep)
+  zone *= 1.0 - smoothstep(np.tan(np.radians(settings["slope"][1])), np.tan(np.radians(settings["slope"][1] + 5)), steep)
+  zone = (zone * faces * patches).astype(np.float32)
+  del faces, patches
+  if not (zone > 0.01).any():
+    return
+  step = settings["step"]
+  wobble = _smooth_noise(rng, pixels, max(size), 45.0)
+  turns = (level + 1.6 * wobble) / step
+  # the distance over the ground from the wall below each texel
+  across = (turns - np.floor(turns)) * step / np.maximum(steep, 0.05)
+  bench = np.floor(turns)
+  del turns, wobble, level, east, south
+  tones = np.array(settings["benches"], dtype=np.float32) / 255.0
+  along = np.floor(_smooth_noise(rng, pixels, max(size), 70.0) * 4.0)
+  pick = (np.abs(bench.astype(np.int64) * 73856093 + along.astype(np.int64) * 19349663) // 1024) % len(tones)
+  del along, bench
+  for k in range(3):
+    colour[..., k] += (tones[pick, k] - colour[..., k]) * zone * 0.85
+  del pick
+  wall = np.array(settings["wall"], dtype=np.float32) / 255.0
+  top = np.array(settings["top"], dtype=np.float32) / 255.0
+  foot = np.clip((1.6 - across) / texel + 0.5, 0.0, 1.0) * zone
+  lip = np.clip((0.9 - np.abs(across - 2.4)) / texel + 0.5, 0.0, 1.0) * zone
+  del across, steep
+  colour += (wall - colour) * (foot * 0.85)[..., None]
+  colour += (top - colour) * (lip * 0.7)[..., None]
+  crops += foot * -0.8 + lip * 0.6
+
+
+def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
+  """Paints the high pasture as it is, not one green: dry blotches, patches of heath, bare white or grey stone in
+  patches and strewn lumps, and round stone-rimmed cattle ponds where it lies flat. Returns the ponds' water."""
+  settings = preset["summits"]
+  pixels = colour.shape[0]
+  texel = size[0] / pixels
+  level, east, south = land or _land(heights, size, z_range, pixels)
+  high = smoothstep(settings["above"] - 90.0, settings["above"] + 90.0, level).astype(np.float32)
+  water = np.zeros((pixels, pixels), dtype=np.float32)
+  if not (high > 0.01).any():
+    return water
+  steep = np.hypot(east, south)
+  rng = _stream(seed, 15)
+  big = max(size)
+  for key, wavelength, gate, strength in (("heath", 120.0, (0.1, 0.45), 0.75), ("blotch", 14.0, (0.15, 0.55), 0.6)):
+    if key in settings:
+      amount = smoothstep(*gate, _smooth_noise(rng, pixels, big, wavelength)) * high * strength
+      tone = np.array(settings[key], dtype=np.float32) / 255.0
+      colour += (tone - colour) * amount[..., None]
+      del amount
+  if "stone" in settings:
+    share = settings["stone"]["share"]
+    bands = _smooth_noise(rng, pixels, big, 90.0)
+    broken = _smooth_noise(rng, pixels, big, 17.0)
+    # ledges that run along the contour, where a bed of the stone comes out of the slope, broken into lengths
+    turns = level / 11.0 + 0.35 * bands + 0.12 * broken
+    ledge = np.clip(1.0 - np.abs(turns - np.floor(turns) - 0.5) / 0.11, 0.0, 1.0)
+    ledge *= smoothstep(0.5 - 2.0 * share, 0.9 - 2.0 * share, broken + 0.6 * bands) * smoothstep(0.08, 0.3, steep)
+    patch = smoothstep(0.95 - share, 1.15 - share, _smooth_noise(rng, pixels, big, 30.0) + 0.4 * bands)
+    grit = _smooth_noise(rng, pixels, big, 6.0)
+    lumps = smoothstep(0.85, 1.05, grit) * smoothstep(0.0, 0.5, bands)
+    amount = np.clip(np.maximum(ledge, patch) + lumps * 0.6, 0.0, 1.0) * high
+    del ledge, patch, broken, turns
+    tone = np.array(settings["stone"]["colour"], dtype=np.float32) / 255.0
+    colour += (tone * (1.0 + 0.14 * grit)[..., None] - colour) * (amount * 0.9)[..., None]
+    crops += amount * grit * 0.7
+    del amount, grit, lumps, bands
+  if "ponds" in settings:
+    wanted = int(round(settings["ponds"]["per_km2"] * float(high.mean()) * size[0] * size[1] / 1e6))
+    flat = np.flatnonzero(((high > 0.9) & (steep < 0.12)).ravel()[::1])
+    if len(flat) and wanted:
+      ring = np.array(settings["ponds"]["ring"], dtype=np.float32) / 255.0
+      wet = np.array(settings["ponds"]["water"], dtype=np.float32) / 255.0
+      for at in rng.choice(flat, min(wanted, len(flat)), replace=False):
+        row, col = divmod(int(at), pixels)
+        radius = rng.uniform(5.0, 10.0)
+        stamp = _stamp(col + 0.5, row + 0.5, (radius + 6.0) / texel, pixels)
+        if stamp is None:
+          continue
+        where, dy, dx = stamp
+        d = np.hypot(dy, dx) * texel
+        inside = np.clip((radius - d) / texel + 0.5, 0.0, 1.0).astype(np.float32)
+        rim = np.clip((radius + 3.5 - d) / texel + 0.5, 0.0, 1.0).astype(np.float32) - inside
+        colour[where] += (ring - colour[where]) * (rim * 0.9)[..., None]
+        colour[where] += (wet - colour[where]) * inside[..., None]
+        np.maximum(water[where], inside, out=water[where])
+        crops[where] -= inside * 1.0
+  return water
+
+
+def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
+  """Paints the planted fields of a low plain: in each field, rows of pollarded trees that carry vines, a row each few
+  strides, a crown each few paces along it."""
+  settings = preset["planted"]
+  pixels = colour.shape[0]
+  texel = size[0] / pixels
+  level = (land or _land(heights, size, z_range, pixels))[0]
+  low = 1.0 - smoothstep(settings["below"] - 30.0, settings["below"] + 30.0, level).astype(np.float32)
+  if not (low > 0.01).any():
+    return
+  closes = _Closes(_stream(seed, 16), size, settings["field"])
+  crown = np.array(settings["crown"], dtype=np.float32) / 255.0
+  xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
+  ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
+  apart, along_apart = settings["rows"], settings["trees"]
+  for row in range(0, pixels, 256):
+    band = slice(row, row + 256)
+    r_index, c_index = np.nonzero(low[band] > 0.01)
+    if not len(c_index):
+      continue
+    x, y = xs[c_index], ys[row + r_index]
+    edge, which, _ = closes.nearest_edge(x, y)
+    turn = (which % 628) / 100.0
+    u = x * np.cos(turn) + y * np.sin(turn)
+    v = y * np.cos(turn) - x * np.sin(turn)
+    off = np.abs(u / apart - np.round(u / apart)) * apart
+    step = np.abs(v / along_apart - np.round(v / along_apart)) * along_apart
+    tree = np.clip((2.3 - np.hypot(off, step * 0.8)) / texel + 0.5, 0.0, 1.0) * ((which // 7) % 100 < settings["share"] * 100)
+    tree = (tree * (edge > 3.0) * low[band][r_index, c_index]).astype(np.float32)
+    here = colour[band][r_index, c_index]
+    here += (crown - here) * (tree * 0.85)[:, None]
+    colour[band][r_index, c_index] = here
+    crops[band][r_index, c_index] += tree * 1.8
+
+
+def braids(colour, bed, size, preset: dict, seed: int):
+  """Paints a braided river's bed: pale bars, threads of water plaited through them and islands of scrub, drawn out the
+  way the river runs. `bed` is how much of each texel is the bed."""
+  settings = preset["braids"]
+  pixels = colour.shape[0]
+  big = max(size)
+  rng = _stream(seed, 17)
+  # noise drawn out along the river, which the preset gives, as an angle from east
+  from scipy.ndimage import map_coordinates
+  half = pixels // 2
+  field = _smooth_noise(rng, half, big, 60.0) + 0.5 * _smooth_noise(rng, half, big, 24.0)
+  turn = np.radians(settings["run"])
+  r, c = np.meshgrid(np.arange(half, dtype=np.float32), np.arange(half, dtype=np.float32), indexing="ij")
+  drawn = np.zeros((half, half), dtype=np.float32)
+  stretch = 26.0 / (size[0] / half)
+  for k in range(-4, 5):
+    drawn += map_coordinates(field, (r - np.float32(np.sin(turn) * k * stretch), c + np.float32(np.cos(turn) * k * stretch)),
+                             order=1, mode="wrap")
+  del field, r, c
+  drawn /= np.float32(drawn.std() * 2.5 + 1e-6)
+  drawn = _enlarge(drawn, pixels)
+  water = np.clip(1.0 - np.abs(drawn - 0.1) / 0.11, 0.0, 1.0) * bed
+  scrub = smoothstep(0.55, 0.8, -drawn + 0.3 * _enlarge(_smooth_noise(rng, half, big, 12.0), pixels)) * bed
+  del drawn
+  for tone, amount in ((settings["water"], water), (settings["scrub"], scrub)):
+    rgb = np.array(tone, dtype=np.float32) / 255.0
+    colour += (rgb - colour) * (amount * 0.92)[..., None]

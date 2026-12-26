@@ -15,7 +15,8 @@ is the shingle of a river's bed. --snowline lays snow above a height, in any pre
 
 No light is painted in: the engine lights the ground, and casts the sun's shadows on it. The colours are
 those of an aerial photograph of farmland (FlightGear's uk_countryside textures were measured for them):
-saturated greens, straw, and pinkish-brown earth, with wide differences of lightness from field to field.
+greens, straw, and pinkish-brown earth, with wide differences of lightness from field to field. A preset's "greens"
+turns the finished ground's greens down from how richly they are written.
 Each field has its own texture too: mottled patches, rows of crop or furrows that run with its strips,
 the pale tramlines of the sprayer, fine grain, and a hedge along most of its edges.
 
@@ -49,7 +50,9 @@ PRESETS = {
   "farmland": {
     "seed": 1918,
     "front": FRONT,
-    "parcel": 520.0,  # the spacing of the parcels of land, in units
+    # the spacing of the parcels of land, in units. `terrainfu detail` plants a map's hedgerows along their edges, by
+    # this and the seed, so a preset that paints a map so planted keeps both, and cuts what it needs within them
+    "parcel": 520.0,
     "strips": 0.6,  # the share of parcels farmed in strips
     "strip_width": (40.0, 120.0),
     "strip_turn": 0.3,  # how far, in radians, a parcel's strips turn from the run of the land's
@@ -77,6 +80,7 @@ PRESETS = {
     "chalk": (164, 156, 132),
     "bare_slope": (24.0, 40.0),  # degrees, from where the earth begins to show to where it is bare
     "variation": 0.09,  # the variation of colour across the land, and half of it from strip to strip
+    "greens": 0.8,  # the saturation of every green in the finished ground, lightness kept (Jay's choice)
     # the texture within a field: the mottling's strength, from patch to grain; the rows' and the
     # tramlines' strength; and the hedges' colour, half-width and height, in units
     "mottle": 0.17,
@@ -253,6 +257,404 @@ PRESETS["picardy"]["seasons"] = {
   },
 }
 
+# Flanders in the war, the Ypres salient's and its hinterland's: small fields cut in blocks, a ditch or a hedge on
+# nearly every edge of them, farms with their ponds and orchards scattered all over, and no chalk at all. Its clay is
+# brown-grey, its shell holes hold muddy water, and its low ground floods in winter. Greens are richer than a
+# photograph's, as every preset's are
+PRESETS["flanders"] = {
+  **PRESETS["farmland"],
+  "strips": 0.85,
+  "strip_width": (34.0, 84.0),
+  "lengths": (80.0, 210.0),  # the pieces a strip is cut into, along it
+  "strip_turn": 0.2,
+  "main_crop": 0.45,
+  "crops": (
+    ((64, 108, 30), 0.25, 0.2, 0.15),  # pasture
+    ((56, 98, 28), 0.07, 0.4, 0.3),  # clover
+    ((62, 100, 32), 0.10, 0.7, 0.6),  # oats and barley, green
+    ((47, 84, 21), 0.11, 0.4, 0.9),  # roots
+    ((172, 144, 94), 0.13, 1.0, 0.7),  # ripe wheat
+    ((154, 140, 100), 0.11, 0.1, 0.8),  # stubble
+    ((108, 112, 66), 0.07, 0.2, 0.2),  # rough grass
+    ((126, 106, 80), 0.11, 0.0, 1.0),  # plough
+    ((104, 86, 64), 0.05, 0.0, 1.0),  # clay turned up damp
+  ),
+  "variation": 0.08,
+  "mottle": 0.14,
+  "rows": 0.065,
+  "row_spacing": (6.0, 8.0),
+  "row_breaks": True,
+  "tramlines": 0.0,
+  "chalk": (150, 134, 106),  # the sandy loam of the steepest slopes
+  "road": (184, 170, 142),
+  "water": (68, 70, 56),
+  "wet_meadow": (66, 106, 40),
+  "hedge": ((36, 56, 24), 3.2, 2.6),
+  "tracks": ((176, 164, 136), 1.6, 0.16),
+  "squares": ((104, 112, 62), 0.75),
+  "detail": {
+    "verge": ((108, 118, 62), 3.0),
+    "bank": ((92, 88, 58), 3.0),
+    "balk": ((92, 112, 48), 0.8),
+    "headland": (10.0, 0.06),
+    "ruts": (0.16, 2.2),
+  },
+  # a ditch along most lines between fields, with a margin of grass: its half-width and the margin's width in units,
+  # how far up the noise the ditches begin, its depth, and how much it shines, as water
+  "ditch": {"half": 1.2, "margin_width": 2.4, "on": -0.02, "depth": 0.8, "wet": 0.35,
+            "water": (62, 66, 50), "margin": (94, 114, 48), "margin_strength": 0.5},
+  # ponds by the farms: the square that makes one farm's buildings, the share of farms with one, and its radius
+  "ponds": {"farm": 70.0, "share": 0.4, "radius": (6.0, 13.0), "water": (78, 80, 66), "bank": (128, 108, 78)},
+  "rubble": {"reach": 9.0, "colour": (152, 138, 118), "brick": (132, 86, 68)},
+  "paths": {"behind": 450.0, "per_km2": 30.0, "boards_per_km2": 18.0, "length": (90.0, 380.0),
+            "colour": (170, 154, 120), "board": (180, 170, 142), "strength": 0.45},
+  "lie": {
+    "chalk": (168, 150, 118),  # the dry sandy loam of its slight rises
+    "crop_chalk": (118, 112, 70),
+    "strength": (0.45, 0.2),
+    "span": 90.0,
+    "rise": (0.15, 1.2),
+    "hollow": (0.12, 1.0),
+    "damp": (0.82, 0.85, 0.80),
+    "blotches": 0.06,
+  },
+  "girdle": {
+    "village": (0.006, 0.05),
+    "reach": (10.0, 28.0, 110.0),
+    "close": 62.0,
+    "orchards": 0.55,
+    "trees": 9.0,
+    "hedged": 0.8,
+    "paths": 0.25,
+    "gardens": ((70, 102, 40), (86, 110, 50), (60, 92, 34), (108, 96, 68), (94, 106, 60), (116, 108, 78)),
+    "pasture": (92, 112, 46),
+    "orchard": (70, 104, 36),
+    "crown": (44, 66, 28),
+    "hedge": (46, 64, 30),
+    "path": (170, 156, 122),
+    "yard": (122, 100, 72),
+  },
+  "scatter": {
+    "cell": 12.0,
+    "share": 0.10,
+    "reach": 600.0,
+    "radius": (2.2, 4.8),
+    "pale": (152, 136, 104),
+    "dark": (72, 60, 46),
+    "open_from": 1.6,  # small holes show their dark middles too: the clay keeps them
+    "ring": (0.2, 0.4),
+  },
+  "front": {
+    **FRONT,
+    "earth": ((154, 136, 106), (88, 74, 54), (132, 118, 94), (68, 58, 44)),
+    "mud": (66, 58, 44),
+    "chalk": (172, 156, 122),  # what the shells throw out and the breastworks are heaped of: clay
+    "lime": (0.9, 1.0),
+    "parapet": (9.0, 1.4),  # built up, for the ground is wet
+    "water": (86, 84, 68),
+    "pools": 0.65,
+    "radii": ((2.2, 0.36), (3.4, 0.34), (5.0, 0.24), (7.5, 0.13), (12.0, 0.06)),
+    "depth": (0.17, 0.27),
+    "ragged": 0.45,
+    "shine": {"earth": 0.1, "mud": 0.3, "water": 0.92},
+  },
+}
+
+PRESETS["flanders"]["seasons"] = {
+  "autumn": {
+    "crops": (
+      ((80, 100, 52), 0.27, 0.2, 0.15),  # pasture
+      ((98, 112, 64), 0.08, 0.2, 0.5),  # sown again
+      ((86, 104, 48), 0.09, 0.4, 0.9),  # roots, late
+      ((158, 138, 102), 0.20, 0.1, 0.7),  # stubble
+      ((142, 124, 90), 0.10, 0.1, 0.7),  # stubble, rain-darkened
+      ((105, 88, 66), 0.18, 0.0, 1.0),  # plough
+      ((110, 112, 66), 0.08, 0.2, 0.2),  # rough grass
+    ),
+    "wet_meadow": (84, 98, 52),
+    "chalk": (142, 128, 102),
+    "road": (150, 134, 108),
+    "water": (92, 80, 60),
+    "hedge": ((66, 66, 30), 3.2, 2.6),
+    "squares": ((104, 98, 64), 0.7),
+    "ditch": {"wet": 0.6, "water": (96, 84, 62), "margin": (104, 108, 60)},
+    "flood": {"span": 420.0, "depth": 1.3, "reach": 130.0, "colour": (118, 106, 82), "opaque": 0.85},
+    "ponds": {"water": (100, 88, 66)},
+    "girdle": {
+      "pasture": (94, 102, 52),
+      "orchard": (104, 96, 46),
+      "crown": (112, 80, 34),
+      "hedge": (80, 66, 30),
+      "gardens": ((92, 92, 50), (110, 90, 60), (86, 68, 48), (126, 106, 78), (100, 96, 58), (130, 116, 86)),
+    },
+    "front": {"earth": ((128, 112, 88), (84, 72, 54), (110, 98, 80), (66, 58, 44)), "mud": (58, 50, 38),
+              "chalk": (150, 134, 104), "water": (116, 102, 78), "pools": 0.65,
+              "shine": {"earth": 0.14, "mud": 0.36, "water": 0.92}},
+  },
+  "winter": {
+    "crops": (
+      ((82, 94, 62), 0.32, 0.1, 0.1),  # dull pasture
+      ((108, 108, 76), 0.12, 0.1, 0.6),  # winter corn, thin over the soil
+      ((90, 76, 58), 0.26, 0.0, 1.0),  # wet plough
+      ((120, 108, 84), 0.14, 0.1, 0.8),  # stubble
+      ((102, 96, 72), 0.16, 0.1, 0.2),  # rough grass
+    ),
+    "snow": 0.6,  # less than the farmland's, so that the fields show
+    "chalk": (150, 140, 116),
+    "road": (96, 84, 68),
+    "water": (96, 90, 70),
+    "hedge": ((72, 62, 48), 3.2, 2.6),
+    "squares": ((166, 162, 154), 0.8),
+    # the reeds along the ditches stand buff out of the snow
+    "ditch": {"wet": 0.6, "water": (138, 126, 98), "margin": (164, 154, 126)},
+    "flood": {"span": 420.0, "depth": 0.9, "reach": 170.0, "colour": (140, 134, 116), "opaque": 0.92},
+    "ponds": {"water": (150, 158, 160)},
+    "scatter": {"pale": (150, 134, 108), "dark": (54, 46, 36)},
+    "girdle": {
+      "pasture": (100, 98, 74),
+      "orchard": (96, 90, 68),
+      "crown": (66, 56, 44),
+      "hedge": (64, 54, 42),
+      "yard": (112, 94, 72),
+      "gardens": ((96, 92, 72), (94, 80, 62), (78, 66, 52), (108, 96, 76), (100, 96, 78), (118, 108, 88)),
+    },
+    "front": {"chalk": (150, 136, 112), "lime": (0.7, 0.8), "water": (66, 62, 52), "pools": 0.55, "frozen": 0.3,
+              "snow": 0.3, "ice": (132, 140, 144)},
+  },
+  "spring": {
+    "crops": (
+      ((100, 126, 54), 0.30, 0.2, 0.15),  # pasture
+      ((88, 118, 52), 0.22, 0.2, 1.0),  # corn, its rows showing
+      ((112, 94, 72), 0.22, 0.0, 1.0),  # bare loam
+      ((150, 136, 108), 0.10, 0.0, 0.9),  # loam, drying
+      ((84, 128, 50), 0.08, 0.3, 0.3),  # clover
+      ((110, 108, 70), 0.08, 0.1, 0.2),  # rough grass
+    ),
+    "chalk": (168, 152, 124),
+    "road": (170, 156, 128),
+    "water": (92, 90, 70),
+    "hedge": ((88, 102, 52), 3.2, 2.6),
+    "squares": ((114, 134, 68), 0.75),
+    "ditch": {"wet": 0.55, "water": (90, 88, 70), "margin": (108, 134, 58)},
+    "girdle": {
+      "pasture": (108, 132, 60),
+      "orchard": (104, 134, 60),
+      "crown": (146, 166, 112),  # apple and pear in blossom
+      "hedge": (76, 100, 44),
+      "gardens": ((100, 142, 58), (128, 162, 84), (84, 120, 46), (112, 88, 62), (116, 144, 78), (140, 122, 94)),
+    },
+    "front": {"chalk": (172, 156, 124), "water": (112, 104, 82), "pools": 0.55},
+  },
+}
+
+# the country of the Meuse, the Argonne's, Saint-Mihiel's and Verdun's: narrow strips in furlongs at all angles with no
+# hedge between them, meadows unbroken down the valley floors with the old courses of their rivers in them, pale marl
+# on the rises and damp in the hollows, and no chalk
+_MEUSE = {
+  **PRESETS["picardy"],
+  "strips": 0.88,
+  "strip_width": (14.0, 46.0),
+  "lengths": (110.0, 340.0),
+  "strip_turn": 0.7,
+  "hedge": ((42, 60, 26), 2.0, 1.6),
+  "tracks": ((204, 194, 168), 1.7, 0.25),
+  "meadows": {"colour": (70, 106, 36), "old": (52, 88, 30), "span": 420.0, "depth": 1.0, "reach": 210.0,
+              "opaque": 0.92},
+}
+
+
+def _meuse(plough, wet, marl, spoil, **over):
+  """A map of the Meuse country, by the colour of its ploughland, dry and wet, of the marl on its rises and of what the
+  shells throw out."""
+  preset = {
+    **_MEUSE,
+    "crops": (
+      ((170, 150, 108), 0.17, 1.0, 0.5),  # ripe wheat
+      ((172, 158, 128), 0.14, 0.1, 0.7),  # stubble
+      ((62, 100, 32), 0.13, 0.6, 0.5),  # green corn
+      ((48, 84, 24), 0.08, 0.4, 0.8),  # roots
+      ((66, 108, 32), 0.11, 0.3, 0.1),  # meadow
+      ((118, 118, 78), 0.12, 0.2, 0.2),  # fallow
+      (plough, 0.16, 0.0, 1.0),
+      (wet, 0.07, 0.0, 1.0),
+      ((56, 96, 28), 0.07, 0.4, 0.3),  # clover
+    ),
+    "chalk": marl,
+    "lie": {"chalk": marl, "crop_chalk": (136, 136, 90), "strength": (0.55, 0.3), "span": 90.0,
+            "rise": (0.4, 3.0), "hollow": (0.5, 3.5), "damp": (0.80, 0.87, 0.84), "blotches": 0.07},
+    "scatter": {**PRESETS["picardy"]["scatter"], "pale": spoil, "dark": (80, 68, 52), "radius": (1.8, 4.6),
+                "ring": (0.25, 0.45), "open_from": 2.0},
+    "front": {**PRESETS["picardy"]["front"], "chalk": spoil, "lime": (1.1, 1.0), "water": (88, 90, 76),
+              "pools": 0.25},
+  }
+  for key, value in over.items():
+    preset[key] = {**preset[key], **value} if isinstance(value, dict) and key in preset else value
+  return preset
+
+
+PRESETS["argonne"] = _meuse((170, 156, 134), (132, 118, 100), (188, 180, 160), (182, 172, 150))
+PRESETS["st-mihiel"] = _meuse(
+  (150, 118, 102), (100, 84, 74), (186, 176, 152), (148, 136, 118),
+  # the Woevre's clay is drained by raised beds, on the plain; the Cotes' foot is a belt of fruit trees in strips; and
+  # its ponds have their reeds
+  ridges={"share": 0.35, "spacing": 10.0, "below": 258.0, "strength": 0.13},
+  girdle={"reach": (9.0, 30.0, 300.0), "orchards": 0.75, "hedged": 0.45},
+  reeds={"colour": (88, 100, 58), "width": 34.0})
+PRESETS["verdun"] = _meuse(
+  (142, 130, 108), (104, 94, 80), (196, 190, 172), (188, 180, 162),
+  # the heights about Verdun are destroyed by the square kilometre: holes rim against rim, thick far behind
+  front={"radii": ((1.8, 0.36), (3.0, 0.36), (4.5, 0.30), (7.0, 0.16), (12.0, 0.06)), "pools": 0.4,
+         "depth": (0.17, 0.27), "earth": ((150, 136, 112), (100, 88, 68), (134, 126, 108), (84, 72, 56)),
+         "mud": (74, 64, 50)},
+  scatter={"share": 0.17, "reach": 560.0})
+
+
+def _season(crops, meadow, old, marl, **over):
+  return {"crops": crops, "meadows": {"colour": meadow, "old": old}, "chalk": marl, **over}
+
+
+_AUTUMN = (((148, 126, 96), 0.22, 0.1, 0.7), ((112, 96, 74), 0.24, 0.0, 1.0), ((98, 110, 62), 0.10, 0.2, 0.5),
+           ((86, 102, 48), 0.10, 0.4, 0.9), ((100, 108, 56), 0.20, 0.2, 0.2), ((138, 120, 88), 0.14, 0.1, 0.6))
+_WINTER = (((126, 112, 88), 0.20, 0.1, 0.7), ((94, 80, 64), 0.30, 0.0, 1.0), ((106, 110, 76), 0.14, 0.1, 0.6),
+           ((112, 108, 80), 0.36, 0.1, 0.2))
+_SPRING = (((100, 130, 56), 0.20, 0.2, 0.2), ((90, 120, 54), 0.24, 0.2, 1.0), ((120, 102, 80), 0.22, 0.0, 1.0),
+           ((166, 154, 120), 0.12, 0.0, 0.9), ((84, 128, 50), 0.12, 0.3, 0.3), ((112, 110, 72), 0.10, 0.1, 0.2))
+for _name in ("argonne", "st-mihiel", "verdun"):
+  PRESETS[_name]["seasons"] = {
+    "autumn": _season(_AUTUMN, (92, 108, 52), (76, 92, 44), (166, 156, 134), water=(70, 70, 56),
+                      hedge=((74, 66, 30), 2.0, 1.6),
+                      girdle={**PRESETS["picardy"]["seasons"]["autumn"]["girdle"]}),
+    "winter": _season(_WINTER, (104, 100, 72), (90, 90, 70), (160, 154, 138), snow=0.64,
+                      hedge=((68, 58, 46), 2.0, 1.6),
+                      flood={"span": 420.0, "depth": 1.2, "reach": 160.0, "colour": (104, 108, 100), "opaque": 0.9},
+                      girdle={**PRESETS["picardy"]["seasons"]["winter"]["girdle"]},
+                      scatter={"pale": (150, 140, 120), "dark": (56, 48, 40)},
+                      front={"chalk": (160, 152, 134), "lime": (0.8, 0.8), "water": (64, 64, 56), "frozen": 0.35,
+                             "snow": 0.32}),
+    "spring": _season(_SPRING, (90, 130, 50), (70, 108, 42), (182, 174, 152),
+                      hedge=((80, 100, 48), 2.0, 1.6),
+                      girdle={**PRESETS["picardy"]["seasons"]["spring"]["girdle"]}),
+  }
+  if _name == "st-mihiel":
+    for _season_name, _colour in (("autumn", (112, 96, 60)), ("winter", (122, 104, 70)), ("spring", (126, 112, 76))):
+      PRESETS[_name]["seasons"][_season_name]["reeds"] = {"colour": _colour}
+
+# the southern Vosges and the Alsace plain under them, Thann-Soultz: a plain of narrow strips with many trees, meadows
+# in the valleys, vineyards on walled terraces at the foot of the slopes, forest, and above it open pasture mottled with
+# heath and grey stone. No chalk
+PRESETS["vosges"] = {
+  **PRESETS["alpine"],
+  "strips": 0.85,
+  "strip_width": (12.0, 40.0),
+  "lengths": (100.0, 320.0),
+  "strip_turn": 0.8,
+  "rows": 0.07,
+  "row_spacing": (6.0, 8.0),
+  "row_breaks": True,
+  "tramlines": 0.0,
+  "crops": (
+    ((166, 146, 104), 0.14, 1.0, 0.5),  # ripe wheat
+    ((174, 162, 134), 0.12, 0.1, 0.7),  # stubble
+    ((64, 102, 36), 0.14, 0.6, 0.5),  # green corn
+    ((52, 86, 30), 0.08, 0.4, 0.8),  # roots and hemp
+    ((74, 110, 38), 0.24, 0.3, 0.1),  # meadow
+    ((142, 142, 108), 0.10, 0.2, 0.3),  # mown meadow
+    ((150, 130, 108), 0.12, 0.0, 1.0),  # plough
+    ((112, 112, 74), 0.06, 0.2, 0.2),  # fallow
+  ),
+  "chalk": (146, 134, 122),
+  "hedge": ((40, 58, 28), 3.0, 2.4),
+  "tracks": ((196, 184, 162), 1.6, 0.18),
+  "squares": ((104, 112, 62), 0.75),
+  "detail": {**PRESETS["farmland"]["detail"], "headland": (11.0, 0.06), "balk": ((106, 114, 66), 0.5)},
+  "meadows": {"colour": (80, 112, 40), "old": (62, 94, 34), "span": 320.0, "depth": 3.0, "reach": 150.0,
+              "opaque": 0.85},
+  "lie": {"chalk": (168, 152, 128), "crop_chalk": (128, 128, 82), "strength": (0.4, 0.2), "span": 90.0,
+          "rise": (0.6, 4.0), "hollow": (0.6, 4.0), "damp": (0.82, 0.87, 0.84), "blotches": 0.07},
+  "girdle": {**PRESETS["picardy"]["girdle"], "orchards": 0.75, "reach": (9.0, 28.0, 230.0), "trees": 11.0},
+  "upland": {
+    **PRESETS["alpine"]["upland"],
+    "height": (520.0, 900.0),
+    "slope": (10.0, 20.0),
+    "pasture": ((82, 112, 46), (116, 110, 74)),
+    "high": (900.0, 1180.0),
+    "rock": (38.0, 52.0),
+    "rock_colour": (150, 148, 142),
+    "conifer": (36, 48, 36),
+    "conifers": (420.0, 700.0),
+  },
+  "summits": {"above": 1100.0, "heath": (100, 86, 74), "blotch": (146, 128, 92),
+              "stone": {"share": 0.05, "colour": (164, 160, 150)}},
+  "terraces": {"band": (290.0, 470.0), "slope": (7.0, 30.0), "step": 5.0, "all_round": 0.2, "patches": (0.0, 0.25),
+               "benches": ((92, 108, 62), (104, 112, 68), (84, 102, 54), (148, 126, 100), (110, 116, 72)),
+               "wall": (66, 58, 48), "top": (176, 164, 142)},
+  "front": {**PRESETS["picardy"]["front"], "earth": ((150, 138, 124), (110, 96, 82), (146, 142, 134), (92, 80, 66)),
+            "mud": (80, 68, 54), "chalk": (170, 160, 146), "lime": (0.8, 0.8), "water": (86, 84, 70), "pools": 0.12},
+  "scatter": {**PRESETS["picardy"]["scatter"], "pale": (162, 148, 130), "dark": (78, 66, 52), "ring": (0.25, 0.4)},
+}
+
+# Monte Grappa and the Piave: the river's white braided bed, a plain of fields planted with rows of vine-bearing trees,
+# walled terraces on the lower slopes, and high bare karst, white limestone through the turf, with round cattle ponds
+PRESETS["grappa"] = {
+  **PRESETS["alpine"],
+  "strips": 0.8,
+  "strip_width": (30.0, 80.0),
+  "lengths": (100.0, 300.0),
+  "tramlines": 0.0,
+  "rows": 0.075,
+  "row_spacing": (6.0, 8.0),
+  "row_breaks": True,
+  "crops": (
+    ((64, 104, 34), 0.26, 0.3, 0.1),  # meadow
+    ((58, 96, 30), 0.18, 0.7, 0.8),  # maize and corn
+    ((172, 152, 104), 0.14, 0.8, 0.6),  # ripe corn and stubble
+    ((132, 112, 92), 0.14, 0.0, 1.0),  # plough
+    ((112, 90, 62), 0.05, 0.3, 0.3),  # crimson clover
+    ((120, 122, 80), 0.12, 0.2, 0.2),  # fallow
+    ((148, 142, 122), 0.11, 0.0, 0.9),  # pale stony soil
+  ),
+  "chalk": (172, 166, 150),
+  "shingle": (190, 184, 174),
+  "tracks": ((198, 190, 176), 1.6, 0.2),
+  "braids": {"run": 40.0, "water": (84, 130, 118), "scrub": (66, 78, 36)},
+  "planted": {"below": 260.0, "field": 130.0, "rows": 22.0, "trees": 6.0, "share": 0.75, "crown": (58, 74, 36)},
+  "terraces": {"band": (180.0, 720.0), "slope": (14.0, 38.0), "step": 4.0, "all_round": 0.35, "patches": (0.15, 0.4),
+               "benches": ((106, 108, 66), (128, 112, 78), (96, 104, 60), (136, 120, 92), (90, 100, 56)),
+               "wall": (78, 70, 58), "top": (196, 188, 170)},
+  "upland": {
+    **PRESETS["alpine"]["upland"],
+    "pasture": ((86, 114, 46), (122, 118, 68)),
+    "rock_colour": (168, 164, 154),
+  },
+  "squares": ((104, 112, 62), 0.75),
+  "girdle": {**PRESETS["picardy"]["girdle"], "orchards": 0.5, "reach": (9.0, 26.0, 160.0), "hedged": 0.4},
+  "summits": {"above": 1150.0, "blotch": (122, 112, 70), "stone": {"share": 0.16, "colour": (186, 180, 162)},
+              "ponds": {"per_km2": 2.5, "ring": (188, 180, 160), "water": (48, 38, 34)}},
+  "front": {**PRESETS["picardy"]["front"], "earth": ((156, 148, 130), (116, 104, 84), (164, 160, 150), (96, 86, 70)),
+            "mud": (92, 82, 68), "chalk": (196, 190, 172), "lime": (1.4, 1.3), "water": (88, 90, 78), "pools": 0.1},
+  "scatter": {**PRESETS["picardy"]["scatter"], "pale": (192, 186, 170), "dark": (90, 80, 64)},
+}
+
+for _name in ("vosges", "grappa"):
+  PRESETS[_name]["seasons"] = {
+    "autumn": {"squares": ((100, 98, 62), 0.7),
+               "girdle": {**PRESETS["picardy"]["seasons"]["autumn"]["girdle"]},
+               "summits": {"blotch": (150, 112, 74), "heath": (112, 76, 56)} if _name == "vosges"
+                          else {"blotch": (150, 124, 72)}},
+    "winter": {"squares": ((166, 162, 154), 0.8), "snow": 0.68,
+               "girdle": {**PRESETS["picardy"]["seasons"]["winter"]["girdle"]},
+               "scatter": {"pale": (150, 140, 120), "dark": (56, 48, 40)},
+               "planted": {"crown": (74, 60, 46)},
+               "front": {"chalk": (168, 162, 150), "lime": (0.8, 0.8), "water": (64, 66, 60), "frozen": 0.35,
+                         "snow": 0.32}},
+    "spring": {"squares": ((114, 134, 68), 0.75),
+               "girdle": {**PRESETS["picardy"]["seasons"]["spring"]["girdle"]},
+               "planted": {"crown": (112, 118, 78)}},
+  }
+  if "planted" not in PRESETS[_name]:
+    for _season_name in ("winter", "spring"):
+      del PRESETS[_name]["seasons"][_season_name]["planted"]
+
 # what each season changes of the alpine preset's upland
 UPLAND_SEASONS = {
   "summer": {},
@@ -403,7 +805,7 @@ def season_preset(preset: dict, season: str) -> dict:
     out[k] = {**preset[k], **changes.get(k, {})}
   # a preset's own seasons, over these: the keys of its own, and what of the front's is its country's in any weather
   for key, value in preset.get("seasons", {}).get(season, {}).items():
-    out[key] = {**out[key], **value} if isinstance(value, dict) else value
+    out[key] = {**out.get(key, {}), **value} if isinstance(value, dict) else value
   if "upland" in preset:
     out.update(VALLEY_SEASONS.get(season, {}))
     out["upland"] = {**preset["upland"], **UPLAND_SEASONS[season]}
@@ -500,6 +902,22 @@ def shrink(image, k: int):
   return image.reshape(n, k, n, k, *image.shape[2:]).mean(axis=(1, 3), dtype=np.float32)
 
 
+def quieten(colour, amount: float):
+  """Turns down the saturation of the greens of `colour`, in place, to `amount` of what it is, keeping each texel's
+  lightness: all of it where green leads red by a fifth or more of the colour's own spread, none where red leads, so
+  that straw, earth and roofs keep theirs."""
+  if amount == 1.0:
+    return
+  weights = np.array((0.299, 0.587, 0.114), dtype=np.float32)
+  for row in range(0, colour.shape[0], 512):
+    band = colour[row:row + 512]
+    r, g, b = band[..., 0], band[..., 1], band[..., 2]
+    spread = np.maximum(band.max(axis=2) - band.min(axis=2), 1.0 / 255.0)
+    green = np.clip(((g - r) / spread + 0.05) / 0.3, 0.0, 1.0) * (g >= b)
+    lightness = (band * weights).sum(axis=2, keepdims=True)
+    band[...] = lightness + (band - lightness) * (1.0 - (1.0 - amount) * green[..., None])
+
+
 def ice_sheet(seed: int, pixels: int, big: float, share: float):
   """How much of the water is ice, from 0 to 1: patches of it, about `share` of the whole, the same for the texture
   and its specular map."""
@@ -586,9 +1004,68 @@ class Fields(Parcels):
     return np.concatenate((self.colours[crop] * shade[..., None], self.heights[crop][..., None],
                            self.rows[crop][..., None]), axis=-1)
 
+  def pieces(self, cx, cy, strip, run):
+    """Of the strip of a parcel at each point `run` units along it, where a preset has "lengths": the piece of it
+    there and the piece beside, and the distance to the cut between them. The cuts fall unevenly, so that no two
+    pieces are alike and no row of them steps like courses of brick, and some strips are not cut at all."""
+    lo, hi = self.preset["lengths"]
+    parcel = cy.astype(np.int64) * self.span[0] + cx
+    h = ((parcel * 2654435761) ^ ((strip + 7919) * 83492791)) & 0x7fffffff
+    length = (lo + (hi - lo) * ((h % 977) / 976.0)).astype(np.float32)
+    at = run / length + ((h // 977) % 991) / 990.0
+    cell = np.floor(at).astype(np.int64)
+
+    def cut(n):
+      # where the cut before the n-th piece falls, in lengths: up to 0.4 of one either side of even
+      j = ((h ^ ((n + 104729) * 19349663)) * 1274126177) & 0x7fffffff
+      return n + ((j >> 11) % 1009 / 1008.0 - 0.5) * 0.8
+
+    before, after = cut(cell), cut(cell + 1)
+    piece = np.where(at < before, cell - 1, np.where(at >= after, cell + 1, cell))
+    start = np.where(at < before, cut(cell - 1), np.where(at >= after, after, before))
+    end = np.where(at < before, before, np.where(at >= after, cut(cell + 2), after))
+    past, short = (at - start) * length, (end - at) * length
+    beside = np.where(past < short, piece - 1, piece + 1)
+    # one strip in four runs the whole of its parcel
+    whole = (h >> 7) % 4 == 0
+    piece = np.where(whole, 0, piece)
+    beside = np.where(whole, 0, beside)
+    near = np.where(whole, 1e4, np.minimum(past, short))
+    return piece, beside, near.astype(np.float32)
+
+  def cut(self, cx, cy, x, y, texel):
+    """As `parcel`, for a preset with "lengths", whose strips are cut across into pieces, each of one crop: the colour,
+    height and rows as RGBHR, and the distance, in units, to the nearest of the lines between pieces."""
+    theta = self.angle[cy, cx]
+    width = self.width[cy, cx]
+    along = (x * np.cos(theta) + y * np.sin(theta)) / width + self.phase[cy, cx]
+    strip = np.floor(along)
+    frac = along - strip
+    striped = self.striped[cy, cx]
+    strip = np.where(striped, strip, 0).astype(np.int64)
+    other = np.where(frac < 0.5, strip - 1, strip + 1)
+    gap = np.where(striped, np.minimum(frac, 1 - frac) * width, 1e4)
+    cover = np.where(striped, np.clip(0.5 + gap / texel, 0.5, 1.0), 1.0).astype(np.float32)
+    run = y * np.cos(theta) - x * np.sin(theta)
+    out, line = 0.0, gap.astype(np.float32)
+    for k, (lane, share) in enumerate(((strip, cover), (other, 1 - cover))):
+      piece, beside, near = self.pieces(cx, cy, lane, run)
+      # a parcel that isn't farmed in strips is left whole
+      near = np.where(striped, near, 1e4).astype(np.float32)
+      first = np.clip(0.5 + near / texel, 0.5, 1.0)
+      piece, beside = np.where(striped, piece, 0), np.where(striped, beside, 0)
+      here = self.crop(cx, cy, lane * 1009 + piece) * first[..., None] \
+          + self.crop(cx, cy, lane * 1009 + beside) * (1 - first[..., None])
+      out = out + here * share[..., None]
+      if k == 0:
+        line = np.minimum(line, near)
+    return out.astype(np.float32), line
+
   def parcel(self, cx, cy, x, y, texel):
     """The colour of a parcel at each point, its crops' height, and how plainly their rows show, as RGBHR,
     its strips' edges smoothed over a texel."""
+    if "lengths" in self.preset:
+      return self.cut(cx, cy, x, y, texel)[0]
     theta = self.angle[cy, cx]
     width = self.width[cy, cx]
     along = (x * np.cos(theta) + y * np.sin(theta)) / width + self.phase[cy, cx]
@@ -614,6 +1091,8 @@ class Fields(Parcels):
     width = self.width[cy1, cx1]
     frac = np.mod(across / width + self.phase[cy1, cx1], 1.0)
     gap = np.where(self.striped[cy1, cx1], np.minimum(frac, 1.0 - frac) * width, 1e4)
+    if "lengths" in self.preset:
+      gap = self.cut(cx1, cy1, x, y, texel)[1]
     one, two = cy1.astype(np.int64) * self.span[0] + cx1, cy2.astype(np.int64) * self.span[0] + cx2
     shared = (((np.minimum(one, two) * 73856093) ^ (np.maximum(one, two) * 19349663)) & 0x7fffffff) % 1000 / 1000.0
     extra = np.stack((edge, across, self.spacings[cy1, cx1], self.tint[cy1, cx1], gap,
@@ -714,6 +1193,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   headlands = np.empty((pixels, pixels), dtype=np.float32)
   tracks = preset.get("tracks")
   track = np.empty((pixels, pixels), dtype=np.float32) if tracks else None
+  gaps = np.empty((pixels, pixels), dtype=np.float32) if "ditch" in preset else None
+  raised = preset.get("ridges")
+  if raised:
+    low_ = at_texels(z_range[0] + (z_range[1] - z_range[0]) * heights, pixels) < raised["below"]
+    beds = np.zeros((pixels, pixels), dtype=np.float32)
   balk_colour, balk = detail["balk"]
   balk_colour = np.array(balk_colour, dtype=np.float32) / 255.0
   headland, paler = detail["headland"]
@@ -747,10 +1231,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if preset.get("row_breaks"):
       # rows closer than a texel can hold fade, rather than alias
       furrows[band] *= shows(f[..., 7], texel).astype(np.float32)
+    if raised:
+      # a share of the parcels of the low plain lie in raised beds, which run with their strips
+      bedded = low_[band] & (f[..., 8] < 2.0 * raised["share"] - 1.0) & (f[..., 5] > 4.0)
+      beds[band] = bedded * np.cos(2 * np.pi * f[..., 6] / raised["spacing"]) * shows(raised["spacing"], texel)
     if tracks:
       # a cart track a little way in from one side of the edge, where a hedge does not stand over it
       _, half, share = tracks
       track[band] = cover(f[..., 5] - 6.5, half, texel) * (f[..., 10] < share)
+    if gaps is not None:
+      gaps[band] = f[..., 9]
     # a balk of grass between strips, which a coarse texel shows faintly, or not at all
     lie = cover(f[..., 9], balk, texel) * 0.8
     colour[band] += (balk_colour - colour[band]) * lie[..., None]
@@ -788,6 +1278,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if preset.get("row_breaks"):
     furrows *= smoothstep(-0.45, 0.35, noise(own(6), pixels, big, 45.0))
   crops += preset["row_relief"] * furrows
+  if raised:
+    colour *= 1.0 + raised["strength"] * beds[..., None]
+    crops += 0.35 * beds
+    del beds, low_
   snow = preset.get("snow", 0.0)
   rows = furrows if snow else None
   del furrows, tramlines
@@ -803,6 +1297,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     paint(track * 0.85, tracks[0])
     crops *= 1.0 - 0.6 * track
     del track
+
+  wet_ditches = None
+  if gaps is not None:
+    wet_ditches = country.ditches(colour, crops, edges, gaps, size, preset, seed)
+    del gaps
 
   # a hedge along the edges of the parcels, with gaps; where the texels can hold them, its bushes swell and narrow it
   hedge_colour, half, tall = preset["hedge"]
@@ -866,6 +1365,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     strata = 1.0 + 0.13 * noise(urng, pixels, big, 45.0) + 0.08 * noise(urng, pixels, big, 12.0)
     mix(shade("rock_colour") * strata[..., None], rock * 0.95)
     del strata, pasture
+  high_water = None
+  if "terraces" in preset or "summits" in preset or "planted" in preset:
+    land_ = country._land(heights, size, z_range, pixels)
+    if "planted" in preset:
+      country.planted(colour, crops, heights, size, z_range, preset, seed, land_)
+    if "terraces" in preset:
+      country.terraces(colour, crops, heights, size, z_range, preset, seed, land_)
+    if "summits" in preset:
+      high_water = country.summits(colour, crops, heights, size, z_range, preset, seed, land_)
+    del land_
   if rise is not None:
     s = snowline + rise
     line = smoothstep(s - 180.0, s + 260.0, level + 190.0 * broad + 90.0 * rough + 260.0 * north).astype(np.float32)
@@ -897,11 +1406,21 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
   # what stands out of snow of the villages' ground and the shell holes
   through = np.zeros((pixels, pixels), dtype=np.float32) if snow and ("girdle" in preset or "scatter" in preset) else None
-  if "girdle" in preset and buildings:
+  if through is not None and wet_ditches is not None:
+    # the reeds along a ditch stand out of snow
+    np.maximum(through, wet_ditches * 0.9, out=through)
+  # a ruin has no yard or gardens of its own, where the preset paints what it stands in
+  whole, ruins = buildings, []
+  if buildings and "rubble" in preset:
+    whole = [b for b in buildings if not b[0].startswith("ruin_")]
+    ruins = [b for b in buildings if b[0].startswith("ruin_")]
+  if "girdle" in preset and whole:
     airfields = [b for b in boxes if b[2] - b[0] > 100.0]
     beds = {"wet_meadow": preset["girdle"]["gardens"][0], "crops": [(c,) for c in preset["girdle"]["gardens"][1:]]}
-    country.girdle(colour, crops, buildings, size, preset, seed, lambda x, y: gardens(x, y, beds, seed),
+    country.girdle(colour, crops, whole, size, preset, seed, lambda x, y: gardens(x, y, beds, seed),
                    kept_mask(airfields, size, 2048) if airfields else None, through)
+  if ruins:
+    country.rubble(colour, crops, ruins, size, preset, seed, through)
   if "scatter" in preset and front is not None:
     keep = kept_mask(boxes, size, 2048)
     if terrain is not None:
@@ -926,9 +1445,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
     paint(banks * 0.8, preset["wet_meadow"])
     del banks
+    if "meadows" in preset:
+      country.meadows(colour, heights, rivers, size, z_range, preset, seed)
     if "shingle" in preset:
       bed = smoothstep(0.1, 0.2, rivers) * (1.0 - smoothstep(0.42, 0.55, rivers))
       paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0)), preset["shingle"])
+      if "braids" in preset:
+        country.braids(colour, bed, size, preset, seed)
       del bed
     # a city of gardens has them in the fields' place, under any snow
     if garden_city is not None:
@@ -949,8 +1472,19 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     paint(cover(road_edge - verge / 2, verge / 2, texel) * 0.75, verge_colour)
     bank_colour, bank = detail["bank"]
     paint(cover(river_edge - bank / 2, bank / 2, texel) * 0.8, bank_colour)
+    if "reeds" in preset:
+      country.reeds(colour, river_edge, size, preset, seed)
     if lay_snow:
       lay_snow()
+    standing_water = None if wet_ditches is None else wet_ditches * preset["ditch"]["wet"]
+    if high_water is not None:
+      standing_water = high_water if standing_water is None else np.maximum(standing_water, high_water)
+    if "flood" in preset:
+      under = country.flood(colour, heights, rivers, size, z_range, preset, seed)
+      standing_water = under if standing_water is None else np.maximum(standing_water, under)
+    if "ponds" in preset and whole:
+      pond = country.ponds(colour, crops, whole, size, preset, seed)
+      standing_water = pond if standing_water is None else np.maximum(standing_water, pond)
     # the terrain map keeps its woods off the roads and rivers that cross them, but the forest floor runs
     # on under their edges, so that the water and the roads, painted over it, meet it without a seam
     from scipy.ndimage import maximum_filter
@@ -1020,6 +1554,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     paved = np.clip(0.5 - road_edge / texel, 0.0, 1.0)
     if front is not None:
       colour += (shelled.colour - colour) * shelled.alpha[..., None]
+      if standing_water is not None:
+        standing_water = standing_water * (1.0 - shelled.alpha)
+      if "paths" in preset:
+        country.paths(colour, front, size, preset, seed)
       if line is not None:  # snow lies on no man's land too, thinner, its craters showing through
         mix(white, shelled.alpha * line * 0.62)
       crops *= 1.0 - shelled.alpha
@@ -1063,10 +1601,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if preset.get("ice"):
       paint(wet * ice_sheet(seed, pixels, big, preset["ice"]), preset["ice_colour"])
     del wet, river_edge
+    if standing_water is not None:
+      rivers = np.maximum(rivers, standing_water)
     maps = (roads, woods, rivers) + ((shelled,) if front is not None else ())
-    return np.clip(colour, 0.0, 1.0), crops, maps
+    np.clip(colour, 0.0, 1.0, out=colour)
+    quieten(colour, preset["greens"])
+    return colour, crops, maps
 
-  return np.clip(colour, 0.0, 1.0), crops, None
+  np.clip(colour, 0.0, 1.0, out=colour)
+  quieten(colour, preset["greens"])
+  return colour, crops, None
 
 
 def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
