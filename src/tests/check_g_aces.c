@@ -6717,7 +6717,8 @@ START_TEST(bot_lands_from_over_its_field)
 END_TEST
 
 /**
- * @brief A bot that comes to its field from far out, and fast, slows before its final, and so stops on it.
+ * @brief A bot that comes to its field from far out, and fast, slows before its final, and so stops on it, with
+ * its rounds aboard, as one that goes home more often has them than not.
  */
 START_TEST(bot_slows_before_its_final)
   {
@@ -6725,22 +6726,25 @@ START_TEST(bot_slows_before_its_final)
     gi.EntityValue = Test_ChartBounds;
     gi.Bsp = Test_NoBsp;
 
-    Test_ForEachAeroplane(i) {
-      const PMoveAircraft *a = Pm_Aircraft(i);
-      GameAiPilot *p = Test_LandingBot(i, MakeVec3(900.f, -3500.f, 500.f), 2.f * a->stallSpeed);
+    // from far out and to one side, and from nearer, higher and faster still
+    static const float starts[][4] = { { 900.f, -3500.f, 500.f, 2.f }, { 0.f, -2600.f, 600.f, 2.5f } };
 
-      p->landing = G_AI_LANDING_JOIN;
-      p->approach = MakeVec3(0.f, 1.f, 0.f);
-      p->touchdown = Vec3_Zero();
+    for (size_t s = 0; s < lengthof(starts); s++) {
+      Test_ForEachAeroplane(i) {
+        const PMoveAircraft *a = Pm_Aircraft(i);
+        GameAiPilot *p = Test_LandingBot(i, MakeVec3(starts[s][0], starts[s][1], starts[s][2]),
+                                         starts[s][3] * a->stallSpeed);
 
-      // its guns are empty: with its rounds aboard, a Pup comes in too fast, and floats past its field's end
-      clients[0].inventory[AMMO_BULLETS] = 0;
+        p->landing = G_AI_LANDING_JOIN;
+        p->approach = MakeVec3(0.f, 1.f, 0.f);
+        p->touchdown = Vec3_Zero();
 
-      ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
+        ck_assert_msg(Test_BotComesDown(a), "%s did not land whole", a->name);
 
-      // a field is 750 m, and it touches down aiming well in along it
-      const float past = Vec3_Dot(clients[0].entity->s.origin, p->approach);
-      ck_assert_msg(past < 650.f, "%s stopped %.0f m past its aim point", a->name, past);
+        // a field is 750 m, and it touches down aiming well in along it
+        const float past = Vec3_Dot(clients[0].entity->s.origin, p->approach);
+        ck_assert_msg(past < 650.f, "%s stopped %.0f m past its aim point", a->name, past);
+      }
     }
   }
 END_TEST

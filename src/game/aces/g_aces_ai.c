@@ -597,10 +597,10 @@ typedef struct {
   float jettisonHeight;
 
   /**
-   * @brief How a bot lands: how far from where it touches down it joins its final, the line of its approach; the slope
-   * of its glide, which is its tangent; the height above the ground from which it flares; how far from its
-   * field's middle it touches down, as a share of the half of its length; and how many milliseconds it has
-   * not moved for once it has stopped.
+   * @brief How a bot lands: how far from where it touches down it joins its final, the line of its approach; the
+   * steepest slope of its glide, which is its tangent; the height above the ground from which it flares; how far from
+   * its field's middle it touches down, as a share of the half of its length; and how many milliseconds it has not
+   * moved for once it has stopped.
    */
   float finalRange, glide, flareHeight, touchdownShare;
   int32_t restMillis;
@@ -612,9 +612,10 @@ typedef struct {
   float descentThrottle;
 
   /**
-   * @brief The airspeed that a bot slows to as it comes to its final, as a multiple of its stall speed.
+   * @brief The airspeeds that a bot lands at, as multiples of its stall speed: that which it holds on its final; that
+   * which it slows to as it comes to it; and that below which one too clean to lose speed on it turns onto it.
    */
-  float joinSpeed;
+  float approachSpeed, joinSpeed, finalSpeed;
 
   /**
    * @brief How a bot that can not stay up puts down: the length of ground it rolls on, and the most that
@@ -831,7 +832,9 @@ static const GameAiDoctrine doctrine = {
   .flareHeight = 8.f,
   .touchdownShare = .7f,
   .descentThrottle = .2f,
+  .approachSpeed = 1.35f,
   .joinSpeed = 1.5f,
+  .finalSpeed = 1.7f,
   .restMillis = 2000,
   .forcedRun = 150.f,
   .forcedRough = 8.f,
@@ -4019,6 +4022,22 @@ bool G_Ai_LandHome(const GameClient *cl) {
 }
 
 /**
+ * @return The slope of an aircraft's final at the altitude, as its tangent: the doctrine's, or no steeper than it
+ * glides at the speed of its approach with its throttle closed, since on a steeper one it only gains speed, and
+ * floats far past its aim point. Few aeroplanes are so clean.
+ */
+static float G_Ai_Glide(const PMoveAircraft *a, float altitude) {
+
+  if (a->airship) {
+    return doctrine.glide;
+  }
+
+  const float speed = doctrine.approachSpeed * a->stallSpeed;
+
+  return Minf(doctrine.glide, -Pm_ClimbRate(a, altitude, speed, 0.f, 1.f) / speed);
+}
+
+/**
  * @brief Flies a bot home that has turned for it, which does not seek a fight on the way: to its team's field,
  * to land there, or to where its flight began, over which it circles. It may still defend itself: an enemy
  * that its nose happens to bear on within range, it fires on as it passes. A burning aircraft is not its concern:
@@ -4046,7 +4065,8 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
     // and comes down below the deck as it nears it: held at the deck, it circled there, too high to turn onto
     // its final
     const float distance = Vec2_Distance(Vec3_XY(origin), Vec3_XY(home));
-    const float slope = p->touchdown.z + doctrine.finalRange * doctrine.glide + .06f * Maxf(distance - 500.f, 0.f);
+    const float slope = p->touchdown.z + doctrine.finalRange * G_Ai_Glide(a, p->touchdown.z) +
+      .06f * Maxf(distance - 500.f, 0.f);
     const float floor = ground + Clampf(.1f * distance, doctrine.clearance, doctrine.deck);
     altitude = Minf(cruise, Maxf(slope, floor));
   }
@@ -4055,12 +4075,17 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
   const float range = Vec3_Length(course);
   course = range > 1.f ? Vec3_Scale(course, 1.f / range) : track;
 
-  // squared to its runway's line, within reach of its approach, it turns onto its final
+  // squared to its runway's line, within reach of its approach, it turns onto its final; but one so clean that it
+  // glides flatter than its final waits until it is slow, as it can not lose speed on it, and floated far past its
+  // aim point. The others lose it there, and some of them, held to the same, circled for good
+  const float airspeed = Vec3_Length(Vec3_Subtract(velocity, G_WindAt(origin)));
   if (p->landing == G_AI_LANDING_JOIN) {
     const Vec3 rel = MakeVec3(origin.x - p->touchdown.x, origin.y - p->touchdown.y, 0.f);
     const float along = Vec3_Dot(rel, p->approach), across = Vec3_Dot(rel, Vec3_Cross(p->approach, Vec3_Up()));
     const bool low = origin.z - p->touchdown.z < -along * PM_CLIMB_DESCENT + 2.f * doctrine.flareHeight;
-    if (low && (range < 500.f || (along < -800.f && along > -2.f * doctrine.finalRange && fabsf(across) < 300.f))) {
+    const bool slow = airspeed < doctrine.finalSpeed * a->stallSpeed ||
+      G_Ai_Glide(a, p->touchdown.z) == doctrine.glide;
+    if (low && slow && (range < 500.f || (along < -800.f && along > -2.f * doctrine.finalRange && fabsf(across) < 300.f))) {
       p->landing = G_AI_LANDING_FINAL;
       G_Ai_Profile_Event(cl->ps.client, "LAND", "event=final across=%d along=%d height=%d pos=%d,%d,%d aim=%d,%d,%d", (int32_t) across, (int32_t) along, (int32_t) (origin.z - p->touchdown.z),
                          (int32_t) origin.x, (int32_t) origin.y, (int32_t) origin.z, (int32_t) p->touchdown.x, (int32_t) p->touchdown.y, (int32_t) p->touchdown.z);
@@ -4078,7 +4103,6 @@ static bool G_Ai_FlyHome(const GameClient *cl, GameAiPilot *p, const PMoveAircra
     // and it loses its speed level, before its final: gliding down it, throttle closed, it barely slowed, and
     // came over its aim point so fast that it floated far past it, and ran off the end of its field
     if (range < doctrine.finalRange && origin.z > altitude - .5f * doctrine.cruiseBand) {
-      const float airspeed = Vec3_Length(Vec3_Subtract(velocity, G_WindAt(origin)));
       p->throttle = Minf(p->throttle, Clampf(.45f + .08f * (doctrine.joinSpeed * a->stallSpeed - airspeed), 0.f, 1.f));
     }
   }
@@ -4453,8 +4477,9 @@ static bool G_Ai_Land(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, fl
   }
 
   // down a glide to the aim point, held there by how far above or below it it is, and flared over the ground
-  const float desired = p->touchdown.z + Maxf(0.f, -along) * doctrine.glide + 10.f;
-  float path = -doctrine.glide + Clampf(.004f * (desired - origin.z), -.015f, .09f);
+  const float glide = G_Ai_Glide(a, p->touchdown.z);
+  const float desired = p->touchdown.z + Maxf(0.f, -along) * glide + 10.f;
+  float path = -glide + Clampf(.004f * (desired - origin.z), -.015f, .09f);
   if (height < doctrine.flareHeight) {
     path = -.02f;
   }
@@ -4471,7 +4496,7 @@ static bool G_Ai_Land(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, fl
     p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Scale(course, cosf(angle)), sinf(angle), Vec3_Up()));
   }
 
-  const float approach = 1.35f * a->stallSpeed;
+  const float approach = doctrine.approachSpeed * a->stallSpeed;
   const float airspeed = Vec3_Length(Vec3_Subtract(velocity, wind));
   p->throttle = height < doctrine.flareHeight ? 0.f : Clampf(.45f + .08f * (approach - airspeed) + Clampf((desired - origin.z) / 60.f, 0.f, .5f), 0.f, 1.f);
 
