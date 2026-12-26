@@ -885,14 +885,14 @@ GUNNER_GRIP = (0.15, 0.0, 0.58)
 
 
 def gunner_seats(aircraft):
-  """Each gunner's mount, by his seat: that of a seat within CREW_REACH of a mount's muzzle, and nearer it than any
+  """Each gunner's mount, by his seat, the first of his if he works two: that of a seat within CREW_REACH of a mount's muzzle, and nearer it than any
   other of the crew's, as Pm_SeatMount finds him."""
   gunners = {}
   for mount, gun in enumerate(aircraft.mounts):
     reach = [(sum((a - b) ** 2 for a, b in zip(aircraft.seats[i], gun)), i) for i in range(1, len(aircraft.seats))]
     reach = [r for r in reach if r[0] < CREW_REACH ** 2]
     if reach:
-      gunners[min(reach)[1]] = mount
+      gunners.setdefault(min(reach)[1], mount)
   return gunners
 
 

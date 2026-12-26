@@ -7521,6 +7521,13 @@ START_TEST(gunner_serves_two_guns) {
   ck_assert_int_eq(1, Pm_MountGunner(a, 1));
   ck_assert_int_eq(1, Pm_MountGunner(a, 2));
 
+  // one out of his reach is his only if it names his seat
+  a->mounts[2].gun = Vec3_Fmaf(a->seats[2].origin, -1.1f, Vec3_Up());
+  ck_assert_int_eq(-1, Pm_MountSeat(a, 2));
+  a->mounts[2].seat = 2;
+  ck_assert_int_eq(2, Pm_MountSeat(a, 2));
+  ck_assert_int_eq(1, Pm_MountGunner(a, 2));
+
   GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(0.f, 0.f, 3000.f), Vec3_Zero());
   gameAircraft[0].index = index;
 

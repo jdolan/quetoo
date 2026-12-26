@@ -904,7 +904,7 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     char name[MAX_QPATH] = "";
 
     Pm_ReadKeys(reader, mount, where,
-                (const char *[]) { "gun", "muzzle", "bearing", "elevation", "masks", "hitBoxes", "weapon", "post", "tip", "pivot", "hang", NULL });
+                (const char *[]) { "gun", "muzzle", "seat", "bearing", "elevation", "masks", "hitBoxes", "weapon", "post", "tip", "pivot", "hang", NULL });
     Pm_ReadString(reader, mount, where, "weapon", m->weapon, sizeof(m->weapon), false);
     Pm_ReadString(reader, mount, where, "post", m->post, sizeof(m->post), false);
     Pm_ReadVec3(reader, mount, where, "tip", &m->tip, *m->weapon);
@@ -912,6 +912,7 @@ static const Array *Pm_ReadMounts(PMoveReader *reader, const PMoveFiles *files, 
     Pm_ReadPair(reader, mount, where, "hang", &m->hangElevation, &m->hangSwing, *m->weapon);
     Pm_ReadString(reader, mount, where, "gun", name, sizeof(name), true);
     Pm_ReadVec3(reader, mount, where, "muzzle", &m->gun, true);
+    Pm_ReadInt(reader, mount, where, "seat", &m->seat, false);
     Pm_ReadPair(reader, mount, where, "bearing", &m->bearingMin, &m->bearingMax, true);
     Pm_ReadPair(reader, mount, where, "elevation", &m->elevationMin, &m->elevationMax, true);
 
@@ -1161,6 +1162,11 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
   const Array *mounts = Pm_ReadMounts(reader, files, root, a);
 
   Pm_ReadSeats(reader, root, a);
+  for (int32_t i = 0; i < a->numMounts; i++) {
+    Pm_ReadCheck(reader, a->mounts[i].seat >= 0 && a->mounts[i].seat < a->numSeats,
+                 "a mount's seat must be one of the aircraft's seats");
+  }
+
   a->hasBombSight = Pm_ReadVec3(reader, root, NULL, "bombSight", &a->bombSight, false);
 
   // its boxes: its own, then its parts', then its gunners'

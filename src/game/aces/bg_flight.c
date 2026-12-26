@@ -1640,6 +1640,10 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
     return -1;
   }
 
+  if (a->mounts[mount].seat) {
+    return a->mounts[mount].seat;
+  }
+
   int32_t nearest = -1;
   float best = PM_GUNNER_REACH * PM_GUNNER_REACH;
 
