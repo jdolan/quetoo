@@ -622,6 +622,42 @@ START_TEST(spawn_point_taken_this_frame_lifted) {
 } END_TEST
 
 /**
+ * @brief A pilot who spawned a moment ago, and has flown a little way at the height that they were lifted
+ * to, still holds their spawn point: the next is lifted to the same height, and would spawn into them.
+ */
+START_TEST(spawn_point_taken_a_moment_ago) {
+
+  GameEntity spots[2];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *pointers[] = { &spots[0], &spots[1] };
+  spots[0].s.origin = MakeVec3(0.f, 0.f, 1000.f);
+  spots[1].s.origin = MakeVec3(500.f, 0.f, 1000.f);
+
+  gameAerodromes[0].spawnPoints.count = lengthof(pointers);
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  const int32_t index = Pm_AircraftIndex("sopwith-camel");
+  ck_assert_int_ge(index, 0);
+
+  GameClient *first = Test_Client(0, NULL, NULL);
+  first->ps.pmState.type = PM_NORMAL;
+  gameAircraft[0].index = index;
+  entities[0].solid = SOLID_BOX;
+  entities[0].s.origin = MakeVec3(2.f, 0.f, 1000.f + PM_STEP_HEIGHT);
+  entities[0].velocity = MakeVec3(50.f, 0.f, 0.f);
+
+  GameClient *next = Test_Client(1, NULL, NULL);
+
+  for (int32_t i = 0; i < 32; i++) {
+    GameClientSpawn spawn;
+    memset(&spawn, 0, sizeof(spawn));
+
+    ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], index, &spawn), &gameAerodromes[0]);
+    ck_assert(Vec3_Equal(spawn.origin, spots[1].s.origin));
+  }
+} END_TEST
+
+/**
  * @brief A spawn point that an aircraft flying through is about to pass is not clear, though it is far
  * from it now: the pilot is given the one that it will not pass, every time; and with none clear, the
  * spawn is still given, along the one that is clearest.
@@ -9671,6 +9707,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, NULL);
   tcase_set_timeout(tcase, 60);
 
+  tcase_add_test(tcase, spawn_point_taken_a_moment_ago);
   tcase_add_test(tcase, spawn_point_in_the_way);
   tcase_add_test(tcase, spawn_names_aerodrome);
   tcase_add_test(tcase, spawn_point_taken_this_frame);

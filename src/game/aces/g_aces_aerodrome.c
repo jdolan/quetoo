@@ -346,9 +346,8 @@ static float G_SpawnSpeed(int32_t index) {
  * @details An aircraft flies from the moment it spawns, by its entity: its movement's type becomes
  * PM_NORMAL only with its first move, so that one spawned earlier in the same frame, already on its
  * spawn point, would otherwise leave that point free, and the two would spawn into one another. Nor has
- * it yet a velocity, so that its heading and its spawn speed stand for one. Until that move, it stands
- * the step height above its spawn point, as G_ClientSpawn lifts every spawn, and its entity's angles are
- * not yet its heading, which its movement's view angles are.
+ * it yet a velocity, so that its heading and its spawn speed stand for one, and its entity's angles are not
+ * yet its heading, which its movement's view angles are.
  */
 static float G_SpawnRoom(const GameClient *cl, const Vec3 point, const Vec3 angles, int32_t index) {
 
@@ -367,14 +366,13 @@ static float G_SpawnRoom(const GameClient *cl, const Vec3 point, const Vec3 angl
       const int32_t theirs = gameAircraft[other->ps.client].index;
       const float reach = .5f * (span + Pm_Wingspan(Pm_Aircraft(theirs)));
 
-      // one spawned this frame stands a step above its spawn point: the two are compared as spawned, or
-      // a step's height between them would pass for room, and the second be lifted onto the first
+      // G_ClientSpawn lifts every spawn by the step height, so that an aircraft takes up all from the point to there:
+      // one that spawned here, this frame or a moment ago, flies at the top of it, and one on its field stands at the
+      // foot. The step between them would pass for room, and the next be lifted onto the first
       Vec3 origin = ent->s.origin;
-      Vec3 heading = ent->s.angles;
-      if (other->ps.pmState.flags & PMF_TIME_TELEPORT) {
-        origin.z -= PM_STEP_HEIGHT;
-        heading = other->ps.pmState.viewAngles;
-      }
+      origin.z -= Clampf(origin.z - point.z, 0.f, PM_STEP_HEIGHT);
+
+      const Vec3 heading = (other->ps.pmState.flags & PMF_TIME_TELEPORT) ? other->ps.pmState.viewAngles : ent->s.angles;
 
       // one standing on its field goes nowhere yet; one flying goes as it is going, or as it will
       Vec3 v = ent->velocity;
