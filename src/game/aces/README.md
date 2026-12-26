@@ -1298,7 +1298,8 @@ has the `"direction": [x, y, z]` it fires along, in its space. The Bristol Scout
 both. The guns share their bullets, `bullets` for each.
 
 Its **mounts** are its gunners' flexible guns, each a gun of `guns/` at its muzzle, with the arcs it
-may fire through and its gunner's hit boxes:
+may fire through and its gunner's hit boxes. Each gunner has 1,000 rounds (`PM_GUNNER_ROUNDS`), in drums that take
+him a moment to change, and his gun is silent once they are gone:
 `"mounts": [ { "gun": "lewis", "muzzle": [x, y, z], "bearing": [least, most], "elevation": [low, high], "hitBoxes": [ ... ] }, ... ]`.
 The bearings are from the nose, to either side. A mount may also hold up to four `"masks"`, each
 `[least bearing, most bearing, low elevation, high elevation]`, the rectangles of those arcs that its own aircraft hides

@@ -232,7 +232,11 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
     const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
-    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = g ? g->drum : 0 };
+    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH };
+    if (g) {
+      s->gunners[i].rounds = Mini(g->drum, PM_GUNNER_ROUNDS);
+      s->gunners[i].spare = PM_GUNNER_ROUNDS - s->gunners[i].rounds;
+    }
   }
 }
 

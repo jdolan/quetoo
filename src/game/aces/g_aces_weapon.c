@@ -528,10 +528,10 @@ static void G_GunnerRest(GameGunner *g, float skill) {
  * @brief Works one gunner: he picks the nearest enemy aircraft that his gun bears on, in range, and
  * in the clear, or with none, the nearest such enemy balloon in the air, takes a moment to react to
  * it, and fires a burst at where it will be, with an error that his skill sets, then rests; and changes
- * his drum when it is spent. He turns all the while (`G_GunnerTurn`), and fires only the way he faces:
- * he opens fire once he has reacted and faces his target, and holds each round that he does not face
- * his aim for. Where he holds fire, a teammate in the line, or the target out of his arcs or out of the
- * fight, his burst ends.
+ * his drum when it is spent, until he has no more. He turns all the while (`G_GunnerTurn`), and fires
+ * only the way he faces: he opens fire once he has reacted and faces his target, and holds each round
+ * that he does not face his aim for. Where he holds fire, a teammate in the line, or the target out of
+ * his arcs or out of the fight, his burst ends.
  */
 static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, float skill, const GameGunnerTargets *enemies) {
 
@@ -546,7 +546,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
 
   G_GunnerTurn(cl, a, mount, g, muzzle, enemies);
 
-  if (gameLevel.time < g->reloadTime) {
+  if (g->rounds <= 0 || gameLevel.time < g->reloadTime) {
     return;
   }
 
@@ -587,9 +587,15 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
       g->rounds--;
 
       if (g->rounds <= 0) {
-        g->rounds = gun->drum;
+        g->rounds = Mini(gun->drum, g->spare);
+        g->spare -= g->rounds;
         g->reloadTime = gameLevel.time + gun->reload;
         g->burst.rounds = 0;
+
+        if (g->rounds <= 0) {
+          g->target = NULL;
+          G_Debug("%s's gunner %d is out of rounds\n", cl->persistent.netName, mount);
+        }
       }
 
       if (g->burst.rounds <= 0) {

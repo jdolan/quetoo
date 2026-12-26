@@ -96,9 +96,10 @@ typedef struct {
   float health;
 
   /**
-   * @brief The rounds left in his drum.
+   * @brief The rounds left in the drum on his gun, and in all of his others, `PM_GUNNER_ROUNDS` between them as he
+   * sets out. With none left, his gun is silent.
    */
-  int32_t rounds;
+  int32_t rounds, spare;
 
   /**
    * @brief The aircraft or balloon he is engaging, and when he opens fire on it, after his reaction.

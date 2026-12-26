@@ -2378,6 +2378,11 @@ START_TEST(aircraft_swap_in_flight)
     ck_assert_int_eq(lroundf(a->fuel * 10.f), cl->inventory[AMMO_FUEL]);
     ck_assert_int_eq(a->bullets * a->numGuns, cl->inventory[AMMO_BULLETS]);
 
+    for (int32_t i = 0; i < a->numMounts; i++) {
+      ck_assert_int_eq(a->mounts[i].gunType->drum, s->gunners[i].rounds);
+      ck_assert_int_eq(PM_GUNNER_ROUNDS, s->gunners[i].rounds + s->gunners[i].spare);
+    }
+
     ck_assert(!entities[0].dead);
     ck_assert_int_eq(12, cl->persistent.score);
     ck_assert_int_eq(3, cl->persistent.frags);
@@ -7044,6 +7049,69 @@ START_TEST(gunner_faces_before_he_fires) {
 } END_TEST
 
 /**
+ * @brief A gunner fires what is in his drum, and then what is left for another, and no more: his gun is
+ * silent, though his target is still before it.
+ */
+START_TEST(gunner_runs_out_of_rounds) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+
+  gameLevel.teams = true;
+
+  int32_t index = -1;
+  for (int32_t i = 0; i < Pm_NumAircraft() && index < 0; i++) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numMounts && a->mounts[0].gunType) {
+      index = i;
+    }
+  }
+  ck_assert_int_ge(index, 0);
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+
+  const Vec3 origin = Vec3_Fmaf(balloonEntity.s.origin, -200.f, Test_GunnerDirection(a));
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], origin, Vec3_Zero());
+  gameAircraft[0].index = index;
+  gameAircraft[0].gunners[0] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = 3, .spare = 5 };
+  const GameGunner *g = &gameAircraft[0].gunners[0];
+
+  gameLevel.time = 10000;
+
+  int32_t fired = 0;
+  uint32_t changed = 0, last = 0;
+  for (int32_t i = 0; i < 60000 / QUETOO_TICK_MILLIS; i++) {
+    gameLevel.time += QUETOO_TICK_MILLIS;
+
+    const int32_t left = g->rounds + g->spare;
+    G_RunGunners(cl);
+
+    if (g->rounds + g->spare < left) {
+      ck_assert_int_eq(left - 1, g->rounds + g->spare);
+      fired++;
+      last = gameLevel.time;
+    }
+
+    if (fired == 3 && !changed) {
+      changed = gameLevel.time;
+      ck_assert_int_eq(5, g->rounds);
+      ck_assert_int_eq(0, g->spare);
+    } else if (fired == 4) {
+      ck_assert_uint_ge(last, changed + a->mounts[0].gunType->reload);
+    }
+  }
+
+  ck_assert_int_eq(8, fired);
+  ck_assert_int_eq(0, g->rounds);
+  ck_assert_int_eq(0, g->burst.rounds);
+  ck_assert_ptr_null(g->target);
+} END_TEST
+
+/**
  * @brief An objective scores the pilot and their team; the team that reaches the objective limit wins,
  * and the team's state carries its objectives and the limit after its points.
  */
@@ -9668,6 +9736,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, balloon_friendly_fire);
   tcase_add_test(tcase, gunner_engages_balloons_when_free);
   tcase_add_test(tcase, gunner_faces_before_he_fires);
+  tcase_add_test(tcase, gunner_runs_out_of_rounds);
   tcase_add_test(tcase, destruction_scores_by_damage);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);
