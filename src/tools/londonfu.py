@@ -60,6 +60,27 @@ HEADER = "<4siii"
 NAME = 64
 RECORD = "<fffHBB"
 NONE = 255
+# the colour of the houses' brick by the atlas's ten houses, in runs: yellow stock, a rendered house, red brick and
+# stock gone brown with soot; and the house that each design's texture starts from, so that a terrace is of a piece
+HOUSE_STYLES = ("yellow",) * 4 + ("stucco",) + ("red",) * 3 + ("brown",) * 2
+DESIGN_STARTS = {(2, 2): 8, (3, 2): 5, (4, 2): 0, (5, 2): 0, (2, 3): 5, (3, 3): 8, (4, 3): 1, (5, 3): 8}
+BRICKS = {"yellow": ((180, 146, 88), (168, 134, 82), (188, 156, 100), (156, 128, 84)),
+          "red": ((150, 74, 50), (134, 64, 46), (162, 86, 56)),
+          "brown": ((112, 90, 68), (98, 80, 62), (126, 100, 74), (88, 76, 64)),
+          "stucco": ((214, 204, 178), (204, 190, 160), (190, 186, 172))}
+REARS = {"yellow": ((140, 116, 84), (150, 128, 92)), "red": ((132, 92, 70), (120, 86, 66)),
+         "brown": ((108, 90, 70), (96, 82, 66)), "stucco": ((150, 128, 92), (126, 106, 82))}
+# what each surface shines with, as its specular map says it: how brightly, and how sharply, from 0 to 1 of the
+# material's specularity
+WALL = (0.45, 0.02)  # a broad, soft sheen, which the moon shows a city by
+STONE = (0.45, 0.1)
+PAINT = (0.4, 0.3)
+GLASS = (0.9, 1.0)
+SLATE = (0.65, 0.12)
+TILES = (0.45, 0.05)
+LEAD = (0.55, 0.2)
+SOIL = (0.25, 0.0)
+SPECULARITY = 8.0  # the sharpest highlight, at a gloss of 1
 
 
 class LondonError(ValueError):
@@ -327,7 +348,7 @@ def shell(houses, storeys, rng):
   row = design_row(houses, storeys)
   origin = at(row, 0, DEPTH / 2)
   texel = terracefu.SPAN / terracefu.PIXELS
-  offset = (rng.randrange(10) * terracefu.PIXELS / 10 - origin[0] / texel) % terracefu.PIXELS
+  offset = (DESIGN_STARTS[houses, storeys] * terracefu.PIXELS / 10 - origin[0] / texel) % terracefu.PIXELS
   faces = (f"front{storeys}", "rear", "slate" if rng.random() < 0.8 else "tile", storeys)
   lines = terracefu.terrace(origin, row["along"], (0.0, -1.0), houses * HOUSE, DEPTH, -1, row["eave"], faces, offset,
                             "shell")
@@ -499,7 +520,7 @@ def write_models(directory: str, seed: int = 1916):
   paint_details(os.path.join(directory, "details.jpg"), seed)
   for name in ("terraces", "details"):
     with open(os.path.join(directory, f"{name}.mat"), "w") as f:
-      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity 0.15\n}}\n")
+      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity {SPECULARITY:g}\n}}\n")
   return [f"{root}/{name}.obj" for name in model_names()]
 
 
@@ -516,6 +537,7 @@ class Canvas:
     self.colour = np.zeros((pixels, pixels, 3), np.float32)
     self.height = np.zeros((pixels, pixels), np.float32)
     self.snow = np.zeros((pixels, pixels), np.float32)
+    self.shine = np.zeros((pixels, pixels, 2), np.float32) + np.array(WALL, np.float32)
 
   def cells(self, left, top, width, tall):
     """The rows' slice and the columns' slices of a rectangle in metres from the top left."""
@@ -525,7 +547,7 @@ class Canvas:
     spans = [(start, min(start + c1 - c0, self.pixels)), (0, max(start + c1 - c0 - self.pixels, 0))]
     return slice(r0, max(r1, r0)), [slice(a, b) for a, b in spans if b > a]
 
-  def rect(self, left, top, width, tall, value=None, lift=None, snow=None):
+  def rect(self, left, top, width, tall, value=None, lift=None, snow=None, shine=None):
     rows, columns = self.cells(left, top, width, tall)
     for cols in columns:
       if value is not None:
@@ -534,6 +556,8 @@ class Canvas:
         self.height[rows, cols] = lift
       if snow is not None:
         self.snow[rows, cols] = snow
+      if shine is not None:
+        self.shine[rows, cols] = shine
 
   def shade(self, left, top, width, tall, factor):
     rows, columns = self.cells(left, top, width, tall)
@@ -543,7 +567,7 @@ class Canvas:
   def bricks(self, left, top, width, tall, base, rng, course=0.15, length=0.24, mortar=(168, 158, 142)):
     import numpy as np
     base = np.array(base, np.float32)
-    self.rect(left, top, width, tall, mortar, -0.012)
+    self.rect(left, top, width, tall, mortar, -0.012, shine=WALL)
     for i in range(int(tall / course + 1)):
       y = top + i * course
       high = min(course, top + tall - y) - 0.022
@@ -559,19 +583,19 @@ class Canvas:
 
 def sash(canvas, x, y, w, h, rng, lintel):
   """A sash window: a stone sill, a brick or stone arch above, a white frame and two sashes of dark glass."""
-  canvas.rect(x - 0.09, y - 0.28, w + 0.18, 0.28, lintel, 0.035)
+  canvas.rect(x - 0.09, y - 0.28, w + 0.18, 0.28, lintel, 0.035, shine=STONE)
   for i in range(7):
     canvas.rect(x - 0.09 + i * (w + 0.18) / 7, y - 0.28, 0.018, 0.28, tuple(c * 0.8 for c in lintel), 0.015)
-  canvas.rect(x - 0.02, y - 0.02, w + 0.04, h + 0.04, (222, 218, 204), -0.05)
+  canvas.rect(x - 0.02, y - 0.02, w + 0.04, h + 0.04, (222, 218, 204), -0.05, shine=PAINT)
   blind = rng.random() < 0.3
   for half, (top, tall) in enumerate(((y + 0.07, h / 2 - 0.1), (y + h / 2 + 0.03, h / 2 - 0.1))):
     for i in range(6):
-      tone = 40 + 36 * (i + half * 6) / 12 + rng.uniform(-5, 5)
-      canvas.rect(x + 0.07, top + i * tall / 6, w - 0.14, tall / 6 + 0.012, (tone * 0.82, tone * 0.96, tone * 1.18), -0.12)
+      tone = 24 + 34 * (i + half * 6) / 12 + rng.uniform(-4, 4)
+      canvas.rect(x + 0.07, top + i * tall / 6, w - 0.14, tall / 6 + 0.012, (tone * 0.82, tone * 0.96, tone * 1.18), -0.12, shine=GLASS)
     if blind and not half:
       canvas.rect(x + 0.07, top, w - 0.14, tall * rng.uniform(0.3, 0.9), (196, 186, 158), -0.11)
-    canvas.rect(x + w / 2 - 0.022, top, 0.044, tall, (214, 210, 196), -0.09)
-  canvas.rect(x - 0.12, y + h + 0.02, w + 0.24, 0.11, (196, 188, 170), 0.09, snow=0.95)
+    canvas.rect(x + w / 2 - 0.022, top, 0.044, tall, (214, 210, 196), -0.09, shine=PAINT)
+  canvas.rect(x - 0.12, y + h + 0.02, w + 0.24, 0.11, (196, 188, 170), 0.09, snow=0.95, shine=STONE)
   canvas.shade(x - 0.12, y + h + 0.13, w + 0.24, 0.09, 0.72)
   canvas.shade(x - 0.02, y, w + 0.04, 0.09, 0.66)
 
@@ -586,9 +610,7 @@ def paint(path: str, seed: int = 1916):
   canvas = Canvas(terracefu.PIXELS, terracefu.SPAN)
   pixels, k = canvas.pixels, canvas.k
   fine, broad, patchy = (tiling_noise(noise_rng, pixels, scale) for scale in (3, 90, 24))
-  stock = ((178, 146, 94), (164, 134, 90), (150, 126, 92), (172, 150, 108), (136, 116, 88))
-  red = ((154, 82, 56), (138, 72, 52), (164, 94, 62))
-  stucco = ((214, 204, 178), (204, 190, 160), (190, 186, 172))
+  stucco = BRICKS["stucco"]
   doors = ((48, 76, 56), (116, 42, 36), (38, 52, 88), (44, 38, 34), (96, 62, 40))
 
   def front(name, storeys):
@@ -597,34 +619,33 @@ def paint(path: str, seed: int = 1916):
     ground = top + rows - terracefu.PLINTH
     for house in range(10):
       x = house * HOUSE
-      kind = rng.random()
-      plastered = kind > 0.86
-      base = rng.choice(stucco if plastered else red if kind > 0.68 else stock)
+      plastered = HOUSE_STYLES[house] == "stucco"
+      base = rng.choice(BRICKS[HOUSE_STYLES[house]])
       if plastered:
-        canvas.rect(x, top, HOUSE, rows, base, 0.0)
+        canvas.rect(x, top, HOUSE, rows, base, 0.0, shine=STONE)
       else:
         canvas.bricks(x, top, HOUSE, rows, base, rng)
       each = wall / storeys
       lintel = rng.choice(((174, 92, 60), (208, 198, 176), (190, 150, 110)))
       ground_floor = None if plastered or rng.random() < 0.45 else rng.choice(stucco)
       if ground_floor:
-        canvas.rect(x, ground - each, HOUSE, each, ground_floor, 0.03)
+        canvas.rect(x, ground - each, HOUSE, each, ground_floor, 0.03, shine=STONE)
         for y in np.arange(ground - each + 0.3, ground, 0.32):
           canvas.rect(x, y, HOUSE, 0.028, tuple(c * 0.78 for c in ground_floor), 0.0)
       left = house % 2 == 0  # doors lie in pairs
       door = x + (0.55 if left else HOUSE - 0.55 - 1.05)
-      canvas.rect(door - 0.18, ground - 2.95, 1.41, 2.95, (216, 208, 188), 0.06)
+      canvas.rect(door - 0.18, ground - 2.95, 1.41, 2.95, (216, 208, 188), 0.06, shine=STONE)
       colour = rng.choice(doors)
-      canvas.rect(door, ground - 2.3, 1.05, 2.3, colour, -0.1)
+      canvas.rect(door, ground - 2.3, 1.05, 2.3, colour, -0.1, shine=PAINT)
       for px, py, pw, ph in ((0.12, -2.15, 0.34, 0.85), (0.59, -2.15, 0.34, 0.85), (0.12, -1.12, 0.34, 0.9),
                              (0.59, -1.12, 0.34, 0.9)):
         canvas.rect(door + px, ground + py, pw, ph, tuple(c * 0.72 for c in colour), -0.14)
-      canvas.rect(door, ground - 2.75, 1.05, 0.38, (62, 74, 92), -0.1)
+      canvas.rect(door, ground - 2.75, 1.05, 0.38, (62, 74, 92), -0.1, shine=GLASS)
       canvas.rect(door + 0.5, ground - 2.75, 0.05, 0.38, (220, 216, 202), -0.08)
-      canvas.rect(door - 0.25, ground - 0.12, 1.55, 0.14, (188, 182, 168), 0.12, snow=0.9)
+      canvas.rect(door - 0.25, ground - 0.12, 1.55, 0.14, (188, 182, 168), 0.12, snow=0.9, shine=STONE)
       # a bay's two sashes beside the door
       bay = x + (2.3 if left else 0.55)
-      canvas.rect(bay - 0.15, ground - 2.95, 2.9, 2.35, (210, 202, 182), 0.07)
+      canvas.rect(bay - 0.15, ground - 2.95, 2.9, 2.35, (210, 202, 182), 0.07, shine=STONE)
       for wx in (bay + 0.08, bay + 1.45):
         sash(canvas, wx, ground - 2.55, 1.07, 1.75, rng, (214, 206, 186))
       canvas.rect(bay - 0.22, ground - 3.1, 3.04, 0.17, (196, 188, 168), 0.14, snow=0.95)
@@ -635,12 +656,12 @@ def paint(path: str, seed: int = 1916):
         for wx in (x + 0.85, x + HOUSE - 0.85 - 1.05):
           sash(canvas, wx, foot - 0.65 - tall, 1.05, tall, rng, lintel)
         canvas.rect(x, foot - 0.05, HOUSE, 0.1, (200, 190, 168), 0.05)
-      canvas.rect(x, ground - wall, HOUSE, 0.3, (192, 180, 156), 0.13, snow=0.8)  # the parapet's coping
+      canvas.rect(x, ground - wall, HOUSE, 0.3, (192, 180, 156), 0.13, snow=0.8, shine=STONE)  # the parapet's coping
       canvas.rect(x, ground - wall + 0.3, HOUSE, 0.06, (84, 70, 58), 0.05)
       canvas.shade(x, ground - wall + 0.36, HOUSE, 0.16, 0.72)
       canvas.shade(x, ground - wall + 0.52, HOUSE, 0.5, 0.9)  # soot under it
       canvas.rect(x, ground, HOUSE, terracefu.PLINTH, (108, 94, 76), 0.04)
-      canvas.rect(x + (1.9 if left else 1.0), ground + 0.25, 1.1, 0.55, (30, 32, 36), -0.12)  # the cellar's light
+      canvas.rect(x + (1.9 if left else 1.0), ground + 0.25, 1.1, 0.55, (30, 32, 36), -0.12, shine=GLASS)  # a light
       canvas.rect(x - 0.06, ground - wall, 0.12, wall, (56, 54, 52), 0.09)  # the pipe on the party wall
       canvas.shade(x + 0.06, ground - wall, 0.1, wall, 0.72)
 
@@ -649,18 +670,18 @@ def paint(path: str, seed: int = 1916):
     ground = top + rows - terracefu.PLINTH
     for house in range(10):
       x = house * HOUSE
-      canvas.bricks(x, top, HOUSE, rows, rng.choice(((140, 116, 84), (126, 106, 82), (150, 128, 92), (118, 96, 76))), rng)
+      canvas.bricks(x, top, HOUSE, rows, rng.choice(REARS[HOUSE_STYLES[house]]), rng)
       for floor in range(3):
         foot = ground - floor * 3.0
         sash(canvas, x + rng.uniform(0.5, 1.0), foot - 2.3, 0.95, 1.45, rng, (150, 84, 60))
         canvas.rect(x + 3.2, foot - 2.0, 0.7, 0.85, (214, 210, 198), -0.06)
-        canvas.rect(x + 3.26, foot - 1.94, 0.58, 0.73, (44, 52, 66), -0.1)
+        canvas.rect(x + 3.26, foot - 1.94, 0.58, 0.73, (44, 52, 66), -0.1, shine=GLASS)
       canvas.rect(x + 4.3, ground - 2.0, 0.9, 2.0, rng.choice(doors), -0.1)
       canvas.rect(x + 2.5, top, 0.1, rows, (58, 56, 54), 0.08)
       canvas.rect(x - 0.05, top, 0.1, rows, (90, 76, 60), 0.05)
       canvas.shade(x, top, HOUSE, rng.uniform(0.6, 1.6), 0.85)
 
-  def roof(name, base, spread, ridge, course, tile):
+  def roof(name, base, spread, ridge, course, tile, shine):
     top, rows = (v / k for v in terracefu.band(name))
     for i in range(int(rows / course) + 1):
       y = top + i * course
@@ -669,33 +690,34 @@ def paint(path: str, seed: int = 1916):
         break
       x = -(i % 2) * tile / 2
       while x < canvas.span - tile / 4:
-        canvas.rect(x, y, tile + 0.01, tall, np.array(base, np.float32) * (1 + rng.uniform(-spread, spread)), 0.0)
+        canvas.rect(x, y, tile + 0.01, tall, np.array(base, np.float32) * (1 + rng.uniform(-spread, spread)), 0.0,
+                    shine=shine)
         x += tile
       r0, r1 = int(round(y * k)), int(round((y + tall) * k))
       canvas.height[r0:r1] += np.linspace(0, 0.05, r1 - r0, dtype=np.float32)[:, None]
-      canvas.shade(0, y, canvas.span, 0.055, 0.68)
+      canvas.shade(0, y, canvas.span, 0.06, 0.46)
     r0, r1 = int(top * k), int((top + rows) * k)
     canvas.snow[r0:r1] = 0.86
     canvas.colour[r0:r1] *= (1 + 0.07 * broad[r0:r1] + 0.05 * patchy[r0:r1])[..., None]
     for x in np.arange(0, canvas.span - 0.01, 0.45):  # the ridge's tiles
-      canvas.rect(x, top, 0.43, 0.3, np.array(ridge, np.float32) * rng.uniform(0.9, 1.15), 0.12)
+      canvas.rect(x, top, 0.43, 0.3, np.array(ridge, np.float32) * rng.uniform(0.9, 1.15), 0.12, shine=LEAD)
     canvas.shade(0, top + 0.3, canvas.span, 0.09, 0.62)
     for house in range(10):  # the party walls, which stand above the roof with their coping
       x = house * HOUSE
-      canvas.rect(x - 0.17, top, 0.34, rows, (168, 152, 128), 0.16, snow=0.6)
+      canvas.rect(x - 0.17, top, 0.34, rows, (200, 188, 164), 0.16, snow=0.6, shine=STONE)
       for y in np.arange(top, top + rows - 0.6, 0.6):
         canvas.rect(x - 0.17, y, 0.34, 0.03, (112, 100, 84), 0.12)
-      canvas.shade(x + 0.17, top, 0.2, rows, 0.66)
+      canvas.shade(x + 0.17, top, 0.2, rows, 0.45)
       if rng.random() < 0.3:  # a skylight
         sx, sy = x + rng.uniform(1.0, 3.6), top + rng.uniform(1.6, 3.6)
         canvas.rect(sx, sy, 0.9, 0.8, (196, 192, 180), 0.08)
-        canvas.rect(sx + 0.08, sy + 0.08, 0.74, 0.64, (86, 108, 132), 0.05)
+        canvas.rect(sx + 0.08, sy + 0.08, 0.74, 0.64, (86, 108, 132), 0.05, shine=GLASS)
 
   front("front3", 3)
   front("front2", 2)
   rear("rear")
-  roof("tile", (138, 90, 72), 0.14, (120, 72, 56), 0.3, 0.25)
-  roof("slate", (84, 90, 108), 0.14, (168, 92, 62), 0.34, 0.32)
+  roof("tile", (150, 88, 64), 0.2, (124, 72, 54), 0.3, 0.25, TILES)
+  roof("slate", (66, 72, 92), 0.22, (176, 98, 66), 0.34, 0.32, SLATE)
   top, rows = (v / k for v in terracefu.band("gable"))
   for i in range(7):
     x = i * canvas.span / 7
@@ -709,14 +731,23 @@ def paint(path: str, seed: int = 1916):
   colour, height = canvas.colour, canvas.height
   colour *= (1 + 0.05 * fine + 0.06 * broad + 0.05 * patchy)[..., None]
   colour = terracefu.richer(colour, 1.15, 1.12)
+  # the roofs, rears and gables are what is seen from the air, and are flatter than the fronts: each is stretched
+  # about its own mean
+  for name, gain in (("rear", 1.35), ("tile", 1.5), ("slate", 1.6), ("gable", 1.5)):
+    top, rows = (v / k for v in terracefu.band(name))
+    part = colour[int(top * k):int((top + rows) * k)]
+    mean = part.mean(axis=(0, 1))
+    colour[int(top * k):int((top + rows) * k)] = np.clip(mean + (part - mean) * gain, 0, 255)
   height = ndimage.gaussian_filter(height, (1.2, 1.2), mode="wrap") * 1.8
   height += 0.0022 * ndimage.gaussian_filter(fine, 0.8) + 0.005 * ndimage.gaussian_filter(patchy, 2.0)
-  write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k)
+  write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k, canvas.shine)
 
 
-def write_texture(path, colour, height, snow, texels_per_metre):
-  """Writes a texture, its normal map and both again for winter."""
+def write_texture(path, colour, height, snow, texels_per_metre, shine):
+  """Writes a texture, its normal map and its specular map, and all three again for winter. The specular map's colour
+  is how brightly each texel shines, and its alpha how sharply."""
   import numpy as np
+  from PIL import Image
   stem, extension = os.path.splitext(path)
   save_picture(colour, path)
   save_picture(normal_map(height, texels_per_metre) * 255, f"{stem}_norm{extension}")
@@ -724,10 +755,13 @@ def write_texture(path, colour, height, snow, texels_per_metre):
   winter = colour * 0.93 * (1 - white) + np.array((222, 228, 236), np.float32) * white
   save_picture(winter, f"{stem}-winter{extension}")
   save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), texels_per_metre) * 255, f"{stem}-winter_norm{extension}")
+  for name, share in ((f"{stem}_spec.png", 1.0), (f"{stem}-winter_spec.png", 1.0 - white[..., 0])):
+    layers = [Image.fromarray(np.round(np.clip(shine[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
+    Image.merge("RGBA", (layers[0], layers[0], layers[0], layers[1])).save(name, optimize=True)
 
 
 def material(name: str, seed: int = 1916):
-  """A model material's colours, height in metres and snow."""
+  """A model material's colours, height in metres, snow and shine."""
   import numpy as np
   span, pixels = MATERIALS[name]
   rng = random.Random(seed + len(name))
@@ -761,7 +795,8 @@ def material(name: str, seed: int = 1916):
       canvas.rect(rng.uniform(0, span), rng.uniform(0, span - 1), rng.uniform(0.3, 0.8), rng.uniform(0.2, 0.5),
                   (206, 204, 196))
   colour = canvas.colour * (1 + 0.07 * fine + 0.06 * broad + 0.05 * patchy)[..., None]
-  return colour, canvas.height + 0.002 * fine, snow + 0.1 * broad
+  canvas.shine[:] = {"brick": WALL, "slate": SLATE, "pot": TILES, "garden": SOIL}[name]
+  return colour, canvas.height + 0.002 * fine, snow + 0.1 * broad, canvas.shine
 
 
 def paint_details(path: str, seed: int = 1916):
@@ -771,7 +806,7 @@ def paint_details(path: str, seed: int = 1916):
   per_metre = 64
   half = int(QUARTER * per_metre)
   sheets = [np.zeros((2 * half, 2 * half, 3), np.float32), np.zeros((2 * half, 2 * half), np.float32),
-            np.zeros((2 * half, 2 * half), np.float32)]
+            np.zeros((2 * half, 2 * half), np.float32), np.zeros((2 * half, 2 * half, 2), np.float32)]
   for name, (qu, qv) in QUARTERS.items():
     span = MATERIALS[name][0]
     size = int(span * per_metre)
@@ -781,7 +816,7 @@ def paint_details(path: str, seed: int = 1916):
                         for c in range(bands.shape[2])], axis=-1)
       tiled = np.tile(small, (int(QUARTER / span), int(QUARTER / span), 1))
       sheet[qv * half:(qv + 1) * half, qu * half:(qu + 1) * half] = tiled[..., 0] if part.ndim == 2 else tiled
-  write_texture(path, *sheets, per_metre)
+  write_texture(path, sheets[0], sheets[1], sheets[2], per_metre, sheets[3])
 
 
 # the command
