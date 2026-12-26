@@ -53,6 +53,8 @@ them breaks them.
   - Launch at `r_windowWidth 1920` and `r_windowHeight 1080`, never lower: the menus don't render
     correctly at any lower resolution. Set them in the scratch write directory's `aces.cfg`.
   - Pick the module with `+game aces`, never `+set game`, and never `+set` an archived cvar.
+  - Start every client with `+set cl_analyticsUrl 0`, so that our runs don't count as players' sessions. It
+    MUST be `0`: an empty string leaves the reports on.
   - Prefer a scratch write directory (`-w`). Without one, back up
     `~/Library/Application Support/WickedOldGames/Quetoo/default/aces.cfg` and restore it after.
 - **Licences.**
