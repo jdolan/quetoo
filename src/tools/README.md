@@ -615,7 +615,7 @@ The `picardy` preset paints the Somme's chalk as photographs of the war and of t
 Cappy's: narrow strips with pale cart tracks beside some of their edges, chalk showing on rises and drawn out down the
 slopes, damp darker ground in the hollows and blotches in a crop, a village square worn into grass, and a front whose
 spoil and shell holes are chalk-white, with a ragged edge and single holes in the fields behind it. It has no sprayer's
-tramlines. Its greens are `farmland`'s. With `--map`, the generated `.map`, and `--buildings`, their manifest, it paints
+tramlines. With `--map`, the generated `.map`, and `--buildings`, their manifest, it paints
 yards and kitchen gardens about the buildings and, about a village, paddocks and orchards with hedges and paths.
 `--keep-off` names scenario files whose airfields and guns no hole or paddock is painted on; holes keep off roads,
 rivers and buildings too:
@@ -626,7 +626,23 @@ terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --ter
   --map cappy.map --buildings buildings.json --keep-off _aerodromes.ent _guns.ent
 ```
 
-What it paints besides the fields is `country.py`'s, and a preset without its keys is painted as it was.
+The `flanders` preset paints the Ypres salient and its hinterland, and is Flanders': strips cut across into small
+fields, a ditch along most of the lines between them, brown-grey clay and no chalk, shell holes brimming with muddy
+water, ponds by the farms, rubble about the ruins, footpaths and duckboards about the front, and in autumn and winter
+water over the low ground by the becks. It takes `--map`, `--buildings` and `--keep-off` as `picardy` does.
+
+The `argonne`, `st-mihiel` and `verdun` presets paint the country of the Meuse, one country with each map's own soil:
+narrow strips in furlongs with no hedge between them, meadows down the valley floors with old river courses in them,
+pale marl on the rises and no chalk. Saint-Mihiel's Woevre lies in raised beds on the plain below 258 m, its villages'
+fruit trees run far out in strips and its ponds have reeds; Verdun's front is rim against rim. The `vosges` preset is
+the mountain preset's, with a plain of narrow strips below, vineyards on walled terraces at the foot of the slopes,
+and open summits mottled with heath and grey stone; `grappa`'s has the Piave's braided gravel, a plain planted with
+rows of vine-bearing pollards, terraces, and bare karst, white limestone ledges and round cattle ponds. Each paints
+about the buildings with `--map`, `--buildings` and `--keep-off`.
+
+What a preset paints besides the fields is `country.py`'s, and a preset without its keys is painted as it was. A
+preset's `greens` is the saturation that every green of the finished ground keeps of what it is written with, its
+lightness unchanged: 0.8, for every preset.
 
 The same seed paints the same land at any `--pixels`, the finer the sharper: fields, hedges, woods and craters lie
 in the same places at 4096 as at 8192. A finer texture also shows what a coarser one cannot hold without aliasing,

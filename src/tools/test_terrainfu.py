@@ -1515,9 +1515,163 @@ class CountryTest(unittest.TestCase):
     self.assertFalse(through[:40, :40].any())
 
   def test_the_farmland_preset_has_none_of_them(self):
-    for key in ("lie", "girdle", "scatter", "tracks", "squares", "row_breaks"):
+    for key in ("lie", "girdle", "scatter", "tracks", "squares", "row_breaks", "lengths", "ditch", "ponds", "rubble",
+                "paths", "flood", "meadows", "ridges", "reeds", "summits", "terraces", "planted", "braids"):
       self.assertNotIn(key, ground.PRESETS["farmland"])
+    for key in ("lie", "girdle", "scatter", "tracks", "squares", "row_breaks"):
       self.assertIn(key, self.preset)
+
+  def test_flanders_cuts_its_strips_into_short_fields(self):
+    preset = ground.PRESETS["flanders"]
+    farm = ground.Fields(np.random.default_rng(3), self.SIZE, preset)
+    x, y = np.meshgrid(np.linspace(-500, 500, 400, dtype=np.float32), np.linspace(-500, 500, 400, dtype=np.float32))
+    cut = farm.colour(x, y, 2.5)[..., 9]
+    whole = dict(preset)
+    del whole["lengths"]
+    uncut = ground.Fields(np.random.default_rng(3), self.SIZE, whole).colour(x, y, 2.5)[..., 9]
+    self.assertTrue((cut <= uncut + 1e-3).all(), "a cut is never farther than the strip's edge")
+    self.assertGreater((cut < 2.0).mean(), 1.2 * (uncut < 2.0).mean(), "and there are cuts across the strips")
+
+  def test_ditches_run_along_the_lines_between_fields(self):
+    preset = ground.PRESETS["flanders"]
+    edges = np.full((self.PIXELS, self.PIXELS), 100.0, dtype=np.float32)
+    edges[:, 200:202] = 0.0
+    gaps = np.full_like(edges, 1e4)
+    colour, crops = self.flat(), np.zeros_like(edges)
+    before = colour.copy()
+    water = self.country.ditches(colour, crops, edges, gaps, self.SIZE, preset, 1)
+    self.assertGreater(water[:, 200:202].max(), 0.4)
+    self.assertFalse(water[:, :190].any())
+    self.assertTrue((crops[water > 0] < 0).all(), "a ditch is sunk")
+    self.assertFalse((np.abs(colour - before).sum(axis=2) > 0.01)[:, :190].any())
+
+  def test_ponds_lie_by_farms_and_clear_of_their_buildings(self):
+    preset = dict(ground.PRESETS["flanders"])
+    preset["ponds"] = {**preset["ponds"], "share": 1.0}
+    farms = [("farmhouse", x, y, 0.0, 0.0, (12.0, 8.0)) for x in (-500, 0, 500) for y in (-500, 0, 500)]
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    water = self.country.ponds(colour, crops, farms, self.SIZE, preset, 1)
+    built = self.country.footprints(farms, self.SIZE, self.PIXELS)
+    self.assertGreater((water > 0.5).sum(), 20)
+    self.assertFalse((water > 0.5)[built].any())
+
+  def test_rubble_lies_about_ruins_alone(self):
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    before = colour.copy()
+    self.country.rubble(colour, crops, [("ruin_stonehouse", 0.0, 0.0, 0.0, 0.0, (10.0, 8.0))], self.SIZE,
+                        ground.PRESETS["flanders"], 1)
+    changed = np.abs(colour - before).sum(axis=2) > 0.05
+    self.assertTrue(changed[252:260, 252:260].mean() > 0.5)
+    self.assertFalse(changed[:200].any())
+
+  def test_paths_are_about_the_front_and_not_far_behind_it(self):
+    front = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    front[:, :64] = 1.0
+    colour = self.flat()
+    before = colour.copy()
+    self.country.paths(colour, front, self.SIZE, ground.PRESETS["flanders"], 1)
+    changed = np.abs(colour - before).sum(axis=2) > 0.01
+    self.assertTrue(changed[:, :200].any())
+    self.assertFalse(changed[:, 420:].any())
+
+  def test_a_flood_stands_in_the_low_ground_by_the_becks(self):
+    preset = ground.season_preset(ground.PRESETS["flanders"], "winter")
+    x = np.mgrid[0:129, 0:129][1]
+    heights = (0.5 - 0.3 * np.exp(-((x - 32) / 8.0) ** 2) - 0.3 * np.exp(-((x - 96) / 8.0) ** 2)).astype(np.float32)
+    rivers = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    rivers[:, 127:130] = 1.0  # a beck down the west valley, and none down the east
+    colour = self.flat()
+    under = self.country.flood(colour, heights, rivers, self.SIZE, (0, 20), preset, 1)
+    self.assertGreater(under[:, 100:160].mean(), 0.3)
+    self.assertLess(under[:, 360:420].mean(), 0.02)
+
+  def test_reeds_stand_about_broad_water_and_not_along_a_beck(self):
+    preset = ground.PRESETS["st-mihiel"]
+    x = (np.arange(self.PIXELS) + 0.5) * self.SIZE[0] / self.PIXELS
+    y, x = np.meshgrid(x, x, indexing="ij")
+    pond = 150.0 - np.hypot(x - 512, y - 512)  # units within a pond's shore, or minus those outside it
+    beck = 6.0 - np.abs(x - 1700)
+    edge = -np.maximum(pond, beck).astype(np.float32)
+    colour = self.flat()
+    before = colour.copy()
+    self.country.reeds(colour, edge, self.SIZE, preset, 1)
+    changed = np.abs(colour - before).sum(axis=2) > 0.02
+    ring = (edge > 1.0) & (edge < 15.0)
+    self.assertGreater(changed[ring & (x < 900)].mean(), 0.5)
+    self.assertLess(changed[ring & (x > 1500)].mean(), 0.05)
+
+  def test_terraces_wall_the_slopes_of_their_band_alone(self):
+    preset = ground.PRESETS["grappa"]
+    # flat, then a slope falling to the south across the band, then flat again
+    rows = np.clip((np.arange(129) - 40) / 48.0, 0.0, 1.0)
+    heights = (0.3 - 0.2 * rows)[:, None].repeat(129, 1).astype(np.float32)
+    settings = {**preset["terraces"], "patches": (-9.0, -8.0)}
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    before = colour.copy()
+    self.country.terraces(colour, crops, heights, self.SIZE, (0, 2000), {"terraces": settings}, 1)
+    changed = np.abs(colour - before).sum(axis=2) > 0.05
+    self.assertGreater(changed[200:300].mean(), 0.5)
+    self.assertFalse(changed[:100].any())
+    self.assertFalse(changed[420:].any())
+
+  def test_the_summit_is_painted_above_its_height_and_holds_its_ponds(self):
+    preset = ground.PRESETS["grappa"]
+    heights = np.full((65, 65), 0.2, dtype=np.float32)
+    heights[:, 32:] = 0.7  # a high plateau in the east
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    before = colour.copy()
+    water = self.country.summits(colour, crops, heights, self.SIZE, (0, 2000), preset, 1)
+    changed = np.abs(colour - before).sum(axis=2) > 0.02
+    self.assertTrue(changed[:, 320:].any())
+    self.assertFalse(changed[:, :200].any())
+    self.assertTrue((water > 0.5).any())
+    self.assertFalse((water > 0.5)[:, :200].any())
+
+  def test_the_plain_is_planted_and_the_hills_are_not(self):
+    preset = ground.PRESETS["grappa"]
+    heights = np.full((65, 65), 0.05, dtype=np.float32)
+    heights[:, 32:] = 0.5
+    colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    self.country.planted(colour, crops, heights, self.SIZE, (0, 2000), preset, 1)
+    self.assertGreater((crops[:, :220] > 0).mean(), 0.01)
+    self.assertFalse((crops[:, 300:] > 0).any())
+
+  def test_a_braided_bed_is_painted_within_its_banks(self):
+    bed = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+    bed[200:300] = 1.0
+    colour = self.flat((0.7, 0.68, 0.65))
+    before = colour.copy()
+    self.country.braids(colour, bed, self.SIZE, ground.PRESETS["grappa"], 1)
+    changed = np.abs(colour - before).sum(axis=2) > 0.05
+    self.assertGreater(changed[200:300].mean(), 0.1)
+    self.assertFalse(changed[:200].any() or changed[300:].any())
+
+  def test_every_preset_of_a_country_paints_in_every_season(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[30:34, :, 0] = 1.0
+    terrain[:, 40:42, 2] = 1.0
+    front = np.zeros((65, 65))
+    front[:, :12] = 1.0
+    buildings = [("house", 200.0, 200.0, 0.0, 0.0, (10.0, 8.0)), ("ruin_stonehouse", -200.0, 0.0, 0.0, 0.0, (10.0, 8.0))]
+    for name, base in ground.PRESETS.items():
+      if "girdle" not in base:
+        continue
+      for season in ground.SEASONS:
+        preset = ground.season_preset(base, season)
+        rgb, crops, maps = ground.ground(np.zeros((33, 33)), terrain, self.SIZE, (0, 100), 256, preset, 3, front,
+                                         buildings=buildings)
+        self.assertTrue(np.isfinite(rgb).all() and np.isfinite(crops).all(), (name, season))
+        self.assertTrue(np.isfinite(maps[2]).all(), (name, season))
+
+  def test_quieten_turns_down_greens_alone_and_keeps_their_lightness(self):
+    colour = np.array([[[0.20, 0.40, 0.10], [0.70, 0.60, 0.40], [0.50, 0.50, 0.50], [0.90, 0.92, 0.95]]],
+                      dtype=np.float32)
+    before = colour.copy()
+    ground.quieten(colour, 0.8)
+    weights = np.array((0.299, 0.587, 0.114), dtype=np.float32)
+    self.assertLess(np.ptp(colour[0, 0]), 0.81 * np.ptp(before[0, 0]))
+    self.assertAlmostEqual(float(colour[0, 0] @ weights), float(before[0, 0] @ weights), places=5)
+    np.testing.assert_allclose(colour[0, 1:3], before[0, 1:3], atol=1e-6)
 
   def test_picardy_paints_in_every_season(self):
     terrain = np.zeros((65, 65, 3))
