@@ -3973,10 +3973,10 @@ static bool G_Ai_IsSpent(const GameClient *cl) {
 
 /**
  * @brief Turns a bot for home whose pilot is wounded, or whose aircraft is damaged, low on fuel, too weak to
- * hold itself up, or with nothing left to fight with. It turns for its team's field, to land there, or, with none, for where its flight began, and
- * G_Ai_Decide then has it give up its flight and its work. This is decided apart from the flying there,
- * which keeping clear of the ground and of the map's edge comes before: a crippled aircraft that cannot climb
- * clear of either would otherwise never turn for home, and go on taking targets.
+ * hold itself up, or with nothing left to fight with. It turns for its team's field, to land there, or, with
+ * none, for where its flight began, and G_Ai_Decide then has it give up its flight and its work. This is decided
+ * apart from the flying there, which keeping clear of the ground and of the map's edge comes before: a crippled
+ * aircraft that cannot climb clear of either would otherwise never turn for home, and go on taking targets.
  */
 static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircraft *a, float height) {
 
