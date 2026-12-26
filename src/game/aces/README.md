@@ -1450,5 +1450,7 @@ straight engine's manifold is; or `sides`, as a vee's banks are, the Hispano-Sui
 and the Rolls-Royce's.
 
 A **gun**'s `spread` is in radians, either way: 0.006 is about a third of a degree. Its `interval`
-is in milliseconds: 133 is 450 rounds a minute. A pilot's guns fire together, as fast as the slowest
-of them. Every gun starts with the values that every gun had in code, so that none yet differs.
+is in milliseconds: 100 is 600 rounds a minute, which every gun fires, synchronized or not and at
+any engine speed. It SHOULD be a multiple of 25, the server's step, or the gun fires slower than it
+says. A pilot's guns fire together, as fast as the slowest of them. No gun's values yet differ from
+another's.
