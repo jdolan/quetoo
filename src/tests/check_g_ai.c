@@ -32,6 +32,7 @@ GameImport gi;
 GameExport ge;
 GameLevel gameLevel;
 Cvar *sv_maxClients;
+GameTeam gameTeamList[MAX_TEAMS];
 
 GameTeam *G_TeamByName(const char *c) {
   return NULL;
@@ -55,8 +56,8 @@ static int64_t Test_LoadFile(const char *filename, void **buffer) {
   return (int64_t) strlen(rosterString);
 }
 
-static GameClient clients[4];
-static GameAi ais[4];
+static GameClient clients[24];
+static GameAi ais[24];
 
 /**
  * @brief Puts an AI player of the roster in the game.
@@ -91,7 +92,7 @@ static void setup(void) {
   for (size_t i = 0; i < lengthof(clients); i++) {
     ge.clients[i] = &clients[i];
   }
-  sv_maxClients = Cvar_Add("sv_maxClients", "4", 0, "");
+  sv_maxClients = Cvar_Add("sv_maxClients", "24", 0, "");
 
   memset(&gameLevel, 0, sizeof(gameLevel));
 
@@ -151,6 +152,111 @@ START_TEST(a_group_is_drawn_when_asked_for)
   }
 END_TEST
 
+/**
+ * @brief Puts a bot of the roster, or a human if `name` is NULL, in the game on a team: an added bot, which the
+ * population control neither counts nor kicks, if `added`.
+ */
+static void Test_JoinTeam(int32_t slot, const char *name, int32_t team, bool added) {
+  if (name) {
+    Test_Join(slot, name);
+    ais[slot].added = added;
+  } else {
+    clients[slot].ai = NULL;
+    clients[slot].inUse = true;
+  }
+  clients[slot].persistent.team = &gameTeamList[team];
+}
+
+/**
+ * @brief Each team of eight bots, filled in turn, so that the last to connect is on the second team. @return The
+ * team of the bot that the population control kicks once a human has joined the first team, or the second.
+ */
+static int32_t Test_Kicked(int32_t humanTeam, int32_t flights) {
+
+  gameLevel.teams = true;
+
+  for (int32_t i = 0; i < 16; i++) {
+    Test_JoinTeam(i, "Fonck", TEAM_RED + (i & 1), false);
+  }
+  for (int32_t i = 0; i < flights; i++) {
+    Test_JoinTeam(17 + i, "Fonck", TEAM_BLUE, true);
+  }
+  Test_JoinTeam(16, NULL, humanTeam, false);
+
+  const GameClient *kick = G_Ai_KickChoice();
+  ck_assert_ptr_nonnull(kick);
+  ck_assert_ptr_nonnull(kick->ai);
+  ck_assert(!kick->ai->added);
+
+  return (int32_t) (kick->persistent.team - gameTeamList);
+}
+
+/**
+ * @brief A human who joins a team of eight against eight takes a bot of the team that they join, whichever it
+ * is, and the teams are level again; the scripted flights on top of a team never make it look the larger.
+ */
+START_TEST(a_human_who_joins_takes_a_bot_of_their_team)
+  {
+    ck_assert_int_eq(Test_Kicked(TEAM_RED, 0), TEAM_RED);
+    ck_assert_int_eq(Test_Kicked(TEAM_BLUE, 0), TEAM_BLUE);
+
+    // three flights of the blue team's, which the population control does not count
+    ck_assert_int_eq(Test_Kicked(TEAM_RED, 3), TEAM_RED);
+    ck_assert_int_eq(Test_Kicked(TEAM_BLUE, 3), TEAM_BLUE);
+  }
+END_TEST
+
+/**
+ * @brief With no teams, the last bot to connect goes, as it did.
+ */
+START_TEST(a_match_without_teams_kicks_the_last_bot)
+  {
+    for (int32_t i = 0; i < 4; i++) {
+      Test_Join(i, "Fonck");
+    }
+    Test_JoinTeam(4, NULL, TEAM_RED, false);
+
+    ck_assert_ptr_eq(G_Ai_KickChoice(), &clients[3]);
+
+    // a level's named pilot goes last
+    Str_Copy(gameLevel.ai, "Guynemer", sizeof(gameLevel.ai));
+    Test_Join(3, "Guynemer");
+    ck_assert_ptr_eq(G_Ai_KickChoice(), &clients[2]);
+  }
+END_TEST
+
+/**
+ * @brief The largest team gives up a bot that its level does not name before one that it does; when it has no bot
+ * to give, the other team's does; and a bot that the server no longer allows goes first, whichever its team.
+ */
+START_TEST(the_largest_team_gives_up_an_unnamed_bot_first)
+  {
+    gameLevel.teams = true;
+    Str_Copy(gameLevel.ai, "Guynemer", sizeof(gameLevel.ai));
+
+    // red: a named bot and an unnamed one, then a human; blue: two unnamed bots
+    Test_JoinTeam(0, "Guynemer", TEAM_RED, false);
+    Test_JoinTeam(1, "Fonck", TEAM_RED, false);
+    Test_JoinTeam(2, NULL, TEAM_RED, false);
+    Test_JoinTeam(3, "Fonck", TEAM_BLUE, false);
+    Test_JoinTeam(4, "Fonck", TEAM_BLUE, false);
+    ck_assert_ptr_eq(G_Ai_KickChoice(), &clients[1]);
+
+    // red is the larger, and has only its named bot left to go
+    Test_JoinTeam(1, NULL, TEAM_RED, false);
+    ck_assert_ptr_eq(G_Ai_KickChoice(), &clients[0]);
+
+    // red is larger still, and has no bots at all
+    Test_JoinTeam(0, NULL, TEAM_RED, false);
+    ck_assert_ptr_eq(G_Ai_KickChoice(), &clients[4]);
+
+    // level teams: the last of the two goes, as it did
+    Test_JoinTeam(5, NULL, TEAM_BLUE, false);
+    Test_JoinTeam(6, NULL, TEAM_BLUE, false);
+    ck_assert_ptr_eq(G_Ai_KickChoice(), &clients[4]);
+  }
+END_TEST
+
 int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
@@ -161,6 +267,9 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, teardown);
   tcase_add_test(tcase, a_group_is_never_drawn);
   tcase_add_test(tcase, a_group_is_drawn_when_asked_for);
+  tcase_add_test(tcase, a_human_who_joins_takes_a_bot_of_their_team);
+  tcase_add_test(tcase, a_match_without_teams_kicks_the_last_bot);
+  tcase_add_test(tcase, the_largest_team_gives_up_an_unnamed_bot_first);
   suite_add_tcase(suite, tcase);
 
   int32_t failed = Test_Run(suite);

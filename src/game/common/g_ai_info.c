@@ -620,6 +620,68 @@ int32_t G_Ai_LevelRosterCount(void) {
 }
 
 /**
+ * @brief Chooses the AI player that the population control kicks when there are more clients than the level
+ * wants. A bot that the server no longer allows goes first, of whichever team. Otherwise, with teams on, it
+ * is one of the team with the most players, so that a human who joins takes a place on a team that is no
+ * larger for it; where two teams are level, or the largest has no bot that may go, any may. Of those, a bot that
+ * the level does not name goes before one that it does, and the last of its kind before the first. Players are
+ * counted as `G_Ai_CountClients` counts them against the number the level wants: the humans playing, and the bots
+ * that the population control adds, so that the scripted flights, which come on top, never make a team look larger.
+ * @return The client to kick, or NULL if there is no bot that may go.
+ */
+const GameClient *G_Ai_KickChoice(void) {
+
+  G_ForEachClient(cl, {
+    if (cl->ai && !cl->ai->added && !G_Ai_IsAllowed(cl->ai->roster)) {
+      return cl;
+    }
+  });
+
+  const GameTeam *largest = NULL;
+  if (gameLevel.teams) {
+    int32_t sizes[MAX_TEAMS] = { 0 };
+
+    G_ForEachClient(cl, {
+      const bool counted = cl->ai ? !cl->ai->added : !cl->persistent.spectator;
+      const ptrdiff_t index = cl->persistent.team - gameTeamList;
+      if (counted && cl->persistent.team && index >= 0 && index < MAX_TEAMS) {
+        sizes[index]++;
+      }
+    });
+
+    int32_t most = 0, numMost = 0;
+    for (int32_t i = 0; i < MAX_TEAMS; i++) {
+      if (sizes[i] > most) {
+        most = sizes[i];
+        numMost = 1;
+        largest = &gameTeamList[i];
+      } else if (most && sizes[i] == most) {
+        numMost++;
+      }
+    }
+
+    if (numMost != 1) {
+      largest = NULL;
+    }
+  }
+
+  for (int32_t pass = 0; pass < 2; pass++) {
+    const GameClient *kick = NULL;
+    G_ForEachClient(cl, {
+      if (cl->ai && !cl->ai->added && (pass || !largest || cl->persistent.team == largest) &&
+          (!kick || !G_Ai_IsLevelRoster(cl->ai->roster))) {
+        kick = cl;
+      }
+    });
+    if (kick || !largest) {
+      return kick;
+    }
+  }
+
+  return NULL;
+}
+
+/**
  * @return True if the level's `ai` key names the roster entry.
  */
 bool G_Ai_IsLevelRoster(const GameAiRoster *entry) {

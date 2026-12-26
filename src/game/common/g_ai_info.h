@@ -86,6 +86,7 @@ bool G_Ai_IsAnyAllowed(void);
 uint32_t G_Ai_RosterCount(void);
 int32_t G_Ai_LevelRosterCount(void);
 bool G_Ai_IsLevelRoster(const GameAiRoster *entry);
+const GameClient *G_Ai_KickChoice(void);
 void G_Ai_CheckLevelRoster(void);
 void G_Ai_PrintRoster(void);
 #endif
