@@ -993,16 +993,17 @@ list entry's key, else the worldspawn's, which is the scenario's where it sets o
 
 ### A match's pilots
 
-A match's bots are airmen that nobody would know, of the nations at its front, but for one ace a team, a named
-pilot of `ai.lst`. The airmen come from the groups that the worldspawn's `airmen` key names, as
+A match's bots are airmen that nobody would know, of the nations at its front, but for its aces, named pilots of
+`ai.lst`: roughly one in eight of a team's bots, and one at least, so two from twelve a team and three from twenty.
+The airmen come from the groups that the worldspawn's `airmen` key names, as
 `"airmen-france airmen-germany"`, or, once none of those is free, or where it names none, from any group of their
 team. Half of them are new to it, a third average, and none better than .7.
 
-A team's ace is chosen from the pilots whom the worldspawn's `aces` key names, as the first bot who may be them
-joins. One who flies a livery of their own from a field of the team's comes first, and flies it, so that players can
-tell who is who. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
-night raid does; with no `aces` at all, the ace is any named pilot of the team's who flies its aircraft. A named
-pilot whom a player picked, or whom the `ai` key names, is their team's ace, and no other joins them. A
+A team's aces are chosen from the pilots whom the worldspawn's `aces` key names, as bots who may be them join.
+One who flies a livery of their own from a field of the team's comes first, and flies it, so that players can tell
+who is who. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
+night raid does; with no `aces` at all, an ace is any named pilot of the team's who flies its aircraft. A named
+pilot whom a player picked, or whom the `ai` key names, counts as one of their team's aces. A
 [mission](#objectives) draws no ace: it names its own.
 
 A bot flies the livery that its `ai.lst` entry names for the aircraft it flies, and the aircraft as modelled where it

@@ -1627,9 +1627,9 @@ static void Test_Pilot(GameAiRoster *entry, const char *name, const GameTeam *te
 }
 
 /**
- * @brief A match's bots are airmen of the groups at its front, but for one named ace a team, who flies a
- * livery of their own where one of the team's named has one, and is the only one though a named pilot flies
- * already. A level's `aces` names the pilots whom the aces are of; a mission draws none.
+ * @brief A match's bots are airmen of the groups at its front, but for one named ace a team in a small match,
+ * who flies a livery of their own where one of the team's named has one; a named pilot who flies already is
+ * that ace. A level's `aces` names the pilots whom the aces are of; a mission draws none.
  */
 START_TEST(match_draws_airmen_and_an_ace_a_team)
   {
@@ -1712,9 +1712,62 @@ START_TEST(match_draws_airmen_and_an_ace_a_team)
 END_TEST
 
 /**
+ * @brief Roughly one bot in eight of a team is an ace: one up to eleven of them, two from twelve, and three from
+ * twenty, those with liveries of their own first.
+ */
+START_TEST(one_bot_in_eight_is_an_ace)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+    Test_Crowd();
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+    const char *ours = Pm_Aircraft(Test_TeamAircraft(entente, central))->name;
+
+    gameAerodromes[0].team = entente;
+    Str_Copy(gameAerodromes[0].aircraft, ours, sizeof(gameAerodromes[0].aircraft));
+    gameNumAerodromes = 1;
+
+    static GameAiRoster roster[32];
+    for (int32_t i = 0; i < (int32_t) lengthof(roster); i++) {
+      const bool named = i < 4;
+      Test_Pilot(&roster[i], va("%s %d", named ? "Ace" : "Sgt", i), entente, named ? "" : "airmen-britain",
+                 named ? va(i == 3 ? "%s" : "%s/red", ours) : NULL);
+    }
+    testRoster = roster;
+    testRosterCount = lengthof(roster);
+
+    static GameEntity world;
+    List *defs = Entity_LoadAll("{ \"classname\" \"worldspawn\" }");
+    world.def = defs->head->element;
+    ge.entities[0] = &world;
+    gi.EntityValue = Entity_Value;
+    G_Ai_InitDraw();
+
+    int32_t aces = 0;
+    for (int32_t i = 0; i < 24; i++) {
+      char aircraft[MAX_INFO_STRING_VALUE];
+      const GameAiRoster *entry = Test_Draw(i, entente, aircraft, sizeof(aircraft));
+      ck_assert_ptr_nonnull(entry);
+
+      if (!*entry->group) {
+        aces++;
+        ck_assert_ptr_ne(&roster[3], entry);
+      }
+
+      ck_assert_int_eq(i + 1 < 12 ? 1 : i + 1 < 20 ? 2 : 3, aces);
+    }
+
+    testRoster = NULL;
+    testRosterCount = 0;
+    Entity_Free(defs->head->element);
+    release(defs);
+  }
+END_TEST
+
+/**
  * @brief Over every match of the roster of aces-data, a full server of 16 a team draws airmen of the groups
- * that its front names, and one named ace a team, of the pilots that its `aces` names; a team that it names
- * none of has none.
+ * that its front names, and two named aces a team, of the pilots that its `aces` names, or as many as it names of
+ * the team.
  */
 START_TEST(matches_draw_airmen_and_an_ace_a_team)
   {
@@ -1766,8 +1819,8 @@ START_TEST(matches_draw_airmen_and_an_ace_a_team)
       const char *aces = Entity_Value(world.def, "aces")->string;
       ck_assert_msg(*airmen && *aces, "%s names no airmen, or no aces", matches.paths[s]);
 
-      // the teams that the match names an ace of, each of whom the roster has
-      bool listed[2] = { false, false };
+      // how many of each team the match names, each of whom the roster has
+      int32_t listed[2] = { 0, 0 };
       char names[MAX_STRING_CHARS];
       Str_Copy(names, aces, sizeof(names));
       char *save;
@@ -1782,7 +1835,7 @@ START_TEST(matches_draw_airmen_and_an_ace_a_team)
           }
         }
         ck_assert_msg(ace && !*ace->group, "%s: %s is no named pilot of the roster", matches.paths[s], name);
-        listed[!Str_CaseCompare(ace->team, "Central Powers")] = true;
+        listed[!Str_CaseCompare(ace->team, "Central Powers")]++;
       }
 
       gameNumAerodromes = 0;
@@ -1820,7 +1873,7 @@ START_TEST(matches_draw_airmen_and_an_ace_a_team)
             named[i & 1]++;
           }
         }
-        ck_assert_msg(named[0] == listed[0] && named[1] == listed[1], "%s drew %d and %d aces",
+        ck_assert_msg(named[0] == Mini(listed[0], 2) && named[1] == Mini(listed[1], 2), "%s drew %d and %d aces",
                       matches.paths[s], named[0], named[1]);
       }
 
@@ -10389,6 +10442,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, airship_is_flown_by_a_flight_alone);
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, match_draws_airmen_and_an_ace_a_team);
+  tcase_add_test(tcase, one_bot_in_eight_is_an_ace);
   tcase_add_test(tcase, matches_draw_airmen_and_an_ace_a_team);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, spawn_aircraft_clears_wakes);

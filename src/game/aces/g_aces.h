@@ -1856,14 +1856,14 @@ void G_LevelMusic(void);
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 
 /**
- * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from, and forgets the
- * last level's aces.
+ * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from.
  */
 void G_Ai_InitDraw(void);
 
 /**
  * @brief `G_Ai_DrawRoster` for aces: a match's pilots are airmen that nobody would know, of the nations at
- * its front, but for one named ace a team. A mission draws airmen alone, as its flights name its aces.
+ * its front, but for roughly one in eight, a named ace, and one a team at least. A mission draws airmen
+ * alone, as its flights name its aces.
  */
 const GameAiRoster *G_Ai_DrawRoster_Aces(const GameClient *cl, const GameTeam *team, char *info);
 
