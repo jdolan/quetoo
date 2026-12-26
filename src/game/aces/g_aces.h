@@ -152,6 +152,12 @@ typedef struct {
   float power;
 
   /**
+   * @brief When a mishap on the ground, a wingtip, its fuselage or its propeller against it, last held the aircraft
+   * there, which counts as being on it to a bot that has to know whether it is stranded.
+   */
+  uint32_t mishapTime;
+
+  /**
    * @brief How far the engine is starved of fuel, from 0, fed, to 1, out of it: how much of what its
    * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
    */

@@ -22,6 +22,8 @@
 #include "g_aces.h"
 #include "bg_aircraft.h"
 
+static void G_AircraftMishap(const GameClient *cl);
+
 /**
  * @file
  * @brief An aircraft in flight, which the server keeps for each client: the one its pilot asked for
@@ -448,6 +450,8 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
     G_CollideAircraft(cl);
   }
 
+  G_AircraftMishap(cl);
+
   // a crash kills its pilot, and is credited as any death is, to whoever did them the most damage; their
   // wreck crashes at once, where it struck, at the speed it struck at, which the move has taken
   if ((cl->ps.pmState.flags & PMF_CRASHED) && !ent->dead) {
@@ -465,6 +469,54 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
       .mod = MOD_FALLING,
     });
   }
+}
+
+/**
+ * @brief The least of its airframe that a mishap on the ground leaves an aircraft: it takes its damage, and a bullet
+ * or a crash is what breaks it up.
+ */
+#define G_MISHAP_AIRFRAME_FLOOR .15f
+
+/**
+ * @brief What a mishap on the ground costs an aircraft, as the move left it: a hard landing its airframe, a wingtip or
+ * its fuselage dragging along the ground that and its ailerons by the distance, and a propeller's striking it, its
+ * engine, whole. None of them kills its pilot.
+ */
+static void G_AircraftMishap(const GameClient *cl) {
+
+  float landing, scrape;
+  const int32_t mishaps = Pm_Mishap(&landing, &scrape);
+  if (!mishaps || (cl->ps.pmState.flags & PMF_CRASHED)) {
+    return;
+  }
+
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  G_Ai_Profile_Event(cl->ps.client, "MISHAP", "kinds=%d landing=%.2f scrape=%.2f", mishaps, landing, scrape);
+
+  if (mishaps & (PM_MISHAP_WINGTIP | PM_MISHAP_FUSELAGE | PM_MISHAP_PROPELLER)) {
+    s->mishapTime = gameLevel.time;
+  }
+
+  float airframe = 0.f;
+
+  if (mishaps & PM_MISHAP_GEAR) {
+    airframe += .4f * landing;
+  }
+
+  if (mishaps & (PM_MISHAP_WINGTIP | PM_MISHAP_FUSELAGE)) {
+    airframe += .01f * scrape;
+  }
+
+  if (mishaps & PM_MISHAP_WINGTIP) {
+    s->ailerons = Maxf(0.f, s->ailerons - .02f * scrape);
+  }
+
+  if (mishaps & PM_MISHAP_PROPELLER) {
+    s->engine = 0.f;
+  }
+
+  s->airframe = Maxf(Minf(s->airframe, G_MISHAP_AIRFRAME_FLOOR), s->airframe - airframe);
 }
 
 /**

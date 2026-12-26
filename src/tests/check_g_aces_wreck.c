@@ -175,12 +175,12 @@ START_TEST(crash_sent_at_impact)
     Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
 
-      const float pitches[] = { 15.f, 30.f, 60.f };
+      const float pitches[] = { 30.f, 45.f, 60.f };
       for (size_t p = 0; p < lengthof(pitches); p++) {
         GameClient *cl = Test_Client(0, NULL, NULL);
 
         Test_Crash crash;
-        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, -FLT_MAX, 1000, &crash), "%s did not crash", a->name);
+        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, -FLT_MAX, 1000, &crash), "%s did not crash at %.0f", a->name, pitches[p]);
         ck_assert_msg(crash.sent, "%s crashed, but no crash was sent", a->name);
 
         Test_Report("%s, %.0f degrees nose down at 42 m/s: struck with its middle %.2f m up, at %.1f m/s; its crash is sent "

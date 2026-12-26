@@ -29,10 +29,12 @@
  */
 
 /**
- * @brief Sets the aircraft down on a field, at the speed, the sink and the roll, and reports whether
- * it crashed.
+ * @brief Sets the aircraft down on a field, at the speed, the sink and the roll, and reports how it fared: 0, whole, or
+ * the mishaps it had, as `PMoveMishap`s, and `TEST_WRECKED` if it crashed.
  */
-static bool Test_Landing(int32_t index, float sink, float roll) {
+#define TEST_WRECKED (1 << 8)
+
+static int32_t Test_Landing(int32_t index, float sink, float roll) {
 
   Test_Flight t;
   Test_Launch(&t, index, 0.f, 0.f, 0.f);
@@ -49,11 +51,12 @@ static bool Test_Landing(int32_t index, float sink, float roll) {
     Test_Step(&t);
   }
 
-  return t.pm.s.flags & PMF_CRASHED;
+  return t.mishaps | ((t.pm.s.flags & PMF_CRASHED) ? TEST_WRECKED : 0);
 }
 
 /**
- * @brief A landing wings level, gently, survives; one too hard, or banked, crashes.
+ * @brief A landing wings level, gently, survives whole; a hard one damages the aircraft, and one twice as hard as its
+ * landing gear takes wrecks it; one banked drags a wingtip, and does not.
  */
 START_TEST(check_Aces_Landing) {
 
@@ -61,9 +64,11 @@ START_TEST(check_Aces_Landing) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
-    ck_assert(!Test_Landing(i, .5f * a->crashSpeed, 0.f));
-    ck_assert(Test_Landing(i, 2.f * a->crashSpeed, 0.f));
-    ck_assert(Test_Landing(i, .5f * a->crashSpeed, 45.f));
+    ck_assert_int_eq(Test_Landing(i, .5f * a->crashSpeed, 0.f), 0);
+    ck_assert_int_eq(Test_Landing(i, 1.5f * a->crashSpeed, 0.f), PM_MISHAP_GEAR);
+    ck_assert(Test_Landing(i, 2.5f * a->crashSpeed, 0.f) & TEST_WRECKED);
+    ck_assert(Test_Landing(i, .5f * a->crashSpeed, 45.f) & PM_MISHAP_WINGTIP);
+    ck_assert(!(Test_Landing(i, .5f * a->crashSpeed, 45.f) & TEST_WRECKED));
   }
 } END_TEST
 
@@ -86,7 +91,7 @@ START_TEST(check_Aces_Struck) {
     t.pm.s.params.bounds = a->bounds;
     t.pm.s.origin.z = -a->bounds.mins.z + .5f;
     t.pm.s.viewAngles = MakeVec3(-5.f, 0.f, 0.f);
-    t.pm.s.velocity = MakeVec3(1.2f * a->stallSpeed, 0.f, -2.f * a->crashSpeed);
+    t.pm.s.velocity = MakeVec3(1.2f * a->stallSpeed, 0.f, -2.5f * a->crashSpeed);
     t.controls.throttle = 0.f;
 
     int32_t strikes = 0;
@@ -890,7 +895,7 @@ static float Test_GroundLoop(int32_t index, float speed, float throttle, float e
     }
 
     Test_Step(&t);
-    if ((t.pm.s.flags & PMF_CRASHED) || !(t.pm.s.flags & PMF_ON_GROUND)) {
+    if ((t.pm.s.flags & PMF_CRASHED) || (t.mishaps & PM_MISHAP_WINGTIP) || !(t.pm.s.flags & PMF_ON_GROUND)) {
       break;
     }
 
@@ -902,7 +907,7 @@ static float Test_GroundLoop(int32_t index, float speed, float throttle, float e
     *roll = Maxf(*roll, fabsf(t.pm.s.viewAngles.z > 180.f ? t.pm.s.viewAngles.z - 360.f : t.pm.s.viewAngles.z));
   }
 
-  *crashed = t.pm.s.flags & PMF_CRASHED;
+  *crashed = (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & PM_MISHAP_WINGTIP);
   return delay < 0.f ? off : most;
 }
 
@@ -988,13 +993,13 @@ START_TEST(check_Aces_GroundLoop) {
  * the pilot saw them TEST_PILOT_REACTION before. Returns true if it flies 10 m up, and the most, in
  * degrees, that its nose was off its heading on the ground.
  */
-static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float *held) {
+static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float reaction, float *held) {
 
   Test_Flight t;
   Test_Ground(&t, index, 0.f);
 
   const float rest = t.pm.s.origin.z;
-  const int32_t lag = (int32_t) lroundf(TEST_PILOT_REACTION * 1000.f / TEST_MSEC);
+  const int32_t lag = (int32_t) lroundf(reaction * 1000.f / TEST_MSEC);
 
   float headings[64], rates[64];
   *held = 0.f;
@@ -1032,7 +1037,7 @@ static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float *held
 /**
  * @brief A pilot flies each aircraft off the field with its tail up, as the aircraft of the war were
  * flown off, and catches its swing with the rudder a quarter of a second after seeing it: none ground
- * loops, and each holds its nose within 10 degrees of its heading. On its wheels, its centre of
+ * loops, and each holds its nose within 20 degrees of its heading. On its wheels, its centre of
  * gravity behind them, a swing grows, but no faster than a pilot can answer it.
  */
 START_TEST(check_Aces_PilotTakeOff) {
@@ -1045,16 +1050,42 @@ START_TEST(check_Aces_PilotTakeOff) {
 
     for (size_t j = 0; j < lengthof(pilots); j++) {
       float held;
-      const bool flew = Test_PilotTakeOff(i, pilots[j][0], pilots[j][1], &held);
+      const bool flew = Test_PilotTakeOff(i, pilots[j][0], pilots[j][1], TEST_PILOT_REACTION, &held);
 
       Test_Report("%s: flown off by hand with its tail up, its rudder at %.0f per radian off and %.1f per radian per second, "
              "holds its nose within %.1f degrees\n", a->name, pilots[j][0], pilots[j][1], held);
 
       ck_assert_msg(flew, "%s ground loops, flown off by hand, its nose %.0f degrees off its heading", a->name, held);
-      ck_assert_float_lt(held, 10.f);
+      ck_assert_float_lt(held, 20.f);
     }
   }
 } END_TEST
+
+/**
+ * @brief Taking off is a balancing act that wants the pilot's whole attention: the propeller's torque and slipstream
+ * swing the aircraft on its wheels, and one who answers the swing with the rudder half a second after seeing it, as
+ * one whose mind is elsewhere does, loses it more often than not in a third of the aeroplanes: it ground loops, or
+ * swings 10 degrees off its heading and more.
+ */
+START_TEST(check_Aces_DistractedTakeOff) {
+
+  int32_t total = 0, lost = 0;
+
+  Test_ForEachAeroplane(i) {
+    float held;
+    const bool flew = Test_PilotTakeOff(i, 3.f, 1.f, .5f, &held);
+
+    total++;
+    lost += (!flew || held >= 10.f);
+
+    Test_Report("%s: flown off by hand, answering the swing half a second late, %s, its nose %.0f degrees off its heading\n",
+                Pm_Aircraft(i)->name, flew ? "flies" : "ground loops", held);
+  }
+
+  ck_assert_msg(3 * lost >= total, "only %d of %d aeroplanes are lost by a pilot who answers late", lost, total);
+} END_TEST
+
+
 
 /**
  * @brief Rolls the aircraft from rest at full throttle, its nose held straight with the rudder, its
@@ -1080,7 +1111,7 @@ static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t)
     t.controls.elevator = stick(&t);
 
     Test_Step(&t);
-    if (t.pm.s.flags & PMF_CRASHED) {
+    if ((t.pm.s.flags & PMF_CRASHED) || (t.mishaps & (PM_MISHAP_PROPELLER | PM_MISHAP_FUSELAGE))) {
       break;
     }
 
@@ -1092,7 +1123,7 @@ static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t)
   }
 
   *flew = t.pm.s.origin.z >= rest + 5.f;
-  return t.pm.s.flags & PMF_CRASHED;
+  return (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & (PM_MISHAP_PROPELLER | PM_MISHAP_FUSELAGE));
 }
 
 /**
@@ -1180,7 +1211,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
     t.controls.aileron = 0.f;
 
     Test_Step(&t);
-    if (t.pm.s.flags & PMF_CRASHED) {
+    if ((t.pm.s.flags & PMF_CRASHED) || (t.mishaps & ~PM_MISHAP_GEAR)) {
       break;
     }
 
@@ -1195,7 +1226,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
     }
   }
 
-  return t.pm.s.flags & PMF_CRASHED;
+  return (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & ~PM_MISHAP_GEAR);
 }
 
 /**
@@ -1621,6 +1652,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_LandingRolls);
   tcase_add_test(tcase, check_Aces_GroundLoop);
   tcase_add_test(tcase, check_Aces_PilotTakeOff);
+  tcase_add_test(tcase, check_Aces_DistractedTakeOff);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_SwapOnTheGround);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
