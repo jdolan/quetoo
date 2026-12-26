@@ -349,6 +349,12 @@ typedef struct {
   float bankLimit;
 
   /**
+   * @brief A frightened pilot's panic: the level time, in milliseconds, that it lasts until, and when it
+   * next may start, which a novice under an enemy's guns is prone to.
+   */
+  uint32_t panicUntil, panicCheck;
+
+  /**
    * @brief The leader of the flight the bot is a wingman in, or NULL.
    */
   const GameClient *leader;
@@ -1763,9 +1769,21 @@ void G_Flight_Advance(GameInfoFlight *flight);
 
 /**
  * @brief The crew is home, over their aerodrome, at the end of their route: they score what their flight
- * spotted, and are struck off, as though they landed, leaving the level.
+ * spotted, and are struck off the flight's route. A bot then flies on to land (`G_Ai_LandHome`).
  */
 void G_Flight_Home(GameInfoFlight *flight, GameClient *cl);
+
+/**
+ * @return True if the client is a bot that crews a flight and has got home.
+ */
+bool G_Flight_IsHome(const GameClient *cl);
+
+/**
+ * @brief A bot has landed and come to rest. A crew whose flight has come home leaves the level, until the
+ * flight flies again.
+ * @return True if it was such a crew.
+ */
+bool G_Flight_Landed(GameClient *cl);
 
 /**
  * @return The aircraft that the client flies for their flight, the next of its `aircraft` by their place
@@ -1827,6 +1845,13 @@ void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p);
  * @return True if it breaks away, and has its direction and throttle, rather than flying its route.
  */
 bool G_Ai_UpdateEvade(const GameClient *cl, GameAiPilot *p, float ground);
+
+/**
+ * @brief Sends the bot to land at the nearest friendly field, as a crew whose flight has come home does, unless
+ * it has turned for home already.
+ * @return True if it has a field to land at.
+ */
+bool G_Ai_LandHome(const GameClient *cl);
 
 /**
  * @brief Keeps the bot's flight: the leader that it flies on, if any.

@@ -591,7 +591,7 @@ route again; a bomber with its bombs aboard holds its course, which its gunners 
 A flight takes off `delay` seconds after the level begins, which is 120 unless it says otherwise, so that humans
 joining the server have time to take the place; and it takes off again `respawn` seconds after each sortie, which
 is 180, or never with -1. A crew that is shot down respawns at its aerodrome, in the same aircraft, as a player does, and
-rejoins its flight; the enemy scores each time it goes down. The crews of a flight with `single_life` set do not fly again once shot down, as a mission's named ace should not; the sortie ends once their wrecks have had time to fall. A crew that gets home lands, and scores what its flight spotted. The bots are added as
+rejoins its flight; the enemy scores each time it goes down. The crews of a flight with `single_life` set do not fly again once shot down, as a mission's named ace should not; the sortie ends once their wrecks have had time to fall. A flight is home once its leader is over its aerodrome: each crew scores what the flight spotted, then flies on to the nearest friendly field, lands, and leaves the game. An airship, and a crew with no friendly field to go to, leaves at once. A crew shot down on its way there does not fly again, and the sortie ends once none is left in the air. The bots are added as
 the level's roster would add them; the `ai` key names any it should crew first, a seat each.
 
 The `ai` key may also name a group of the roster, such as `airmen-britain`: each seat that comes to it takes one of

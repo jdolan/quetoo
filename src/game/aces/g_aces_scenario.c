@@ -428,6 +428,32 @@ void G_Flight_Home(GameInfoFlight *flight, GameClient *cl) {
 /**
  * @see g_aces.h
  */
+bool G_Flight_IsHome(const GameClient *cl) {
+
+  const GameInfoFlight *flight = G_Flight(cl);
+
+  return flight && flight->home[G_Flight_Crew(flight, cl)];
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Flight_Landed(GameClient *cl) {
+
+  if (!G_Flight_IsHome(cl)) {
+    return false;
+  }
+
+  // its seat empties now, so that whoever next takes its client slot is not taken for the crew
+  GameInfoFlight *flight = G_Flight(cl);
+  flight->crews[G_Flight_Crew(flight, cl)] = NULL;
+  gi.Cbuf(va("kick %d\n", cl->ps.client));
+  return true;
+}
+
+/**
+ * @see g_aces.h
+ */
 int32_t G_Flight_Aircraft(const GameInfoFlight *flight, const GameClient *cl, char *livery, size_t size) {
 
   const int32_t place = G_Flight_Crew(flight, cl);
@@ -641,8 +667,8 @@ static void Flight_Refill(GameInfoFlight *flight) {
 }
 
 /**
- * @brief Each frame, for a flight in the air: leaves the crews that disconnect or land, and
- * ends the sortie when none are left, or takes the leader on along its route.
+ * @brief Each frame, for a flight in the air: leaves the crews that disconnect, sends those that are home on
+ * to land, and ends the sortie when none are left in the air, or takes the leader on along its route.
  */
 static void Flight_Run(GameInfoFlight *flight) {
 
@@ -650,7 +676,20 @@ static void Flight_Run(GameInfoFlight *flight) {
 
   for (int32_t i = 0; i < flight->count; i++) {
     GameClient *cl = flight->crews[i];
-    if (!cl || flight->home[i]) {
+    if (!cl) {
+      continue;
+    }
+
+    // a bot that is home flies on to land at a friendly field, and its flight ends its sortie once it has, or at
+    // once if there is none; one shot down on the way does not fly again before then
+    if (flight->home[i]) {
+      if (cl->inUse && cl->ai) {
+        if (!cl->entity || cl->entity->dead) {
+          cl->forceRespawnTime = 0;
+        } else if (!Flight_IsAirship(flight) && G_IsFlying(cl) && G_Ai_LandHome(cl)) {
+          airborne = true;
+        }
+      }
       continue;
     }
 
