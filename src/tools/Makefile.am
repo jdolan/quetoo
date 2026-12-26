@@ -33,6 +33,7 @@ EXTRA_DIST = \
 	terrainfu/grade.py \
 	terrainfu/ground.py \
 	terrainfu/heights.py \
+	terrainfu/london.py \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/roadmap.py \

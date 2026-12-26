@@ -58,6 +58,14 @@ class LondonTest(unittest.TestCase):
   def tearDownClass(cls):
     cls.directory.cleanup()
 
+  def test_the_list_reads_back_as_written(self):
+    names, records = londonfu.read_list(str(self.list))
+    self.assertEqual(names, self.names)
+    self.assertEqual(len(records), self.count)
+    self.assertEqual(tuple(records[0]), self.records[0])
+    with self.assertRaises(londonfu.LondonError):
+      londonfu.read_list(str(self.models / "far0.obj"))
+
   def test_the_list_holds_every_terrace_and_shed(self):
     stood, houses, sheds = self.built
     self.assertEqual(self.header, (londonfu.MAGIC, londonfu.VERSION))
@@ -108,6 +116,51 @@ class LondonTest(unittest.TestCase):
       self.assertAlmostEqual(min(ys), -max(ys), places=1)
       self.assertEqual(min(zs), -1)
 
+
+@unittest.skipUnless(londonfu, "londonfu needs numpy, Pillow, scipy and scikit-image")
+class LondonGroundTest(unittest.TestCase):
+  """`terrainfu ground --preset london`, over the town: a park in its north-east, and its east and west street a main
+  road."""
+
+  @classmethod
+  def setUpClass(cls):
+    from terrainfu import ground, london
+    terrain, city = town()
+    city[30:70, 120:165] = False  # the park
+    with tempfile.TemporaryDirectory() as directory:
+      path = Path(directory) / "charts" / "london" / "terraces.dat"
+      londonfu.build(ground_map(), terrain, city, str(path), str(Path(directory) / "models" / "london"))
+      survey = np.zeros((400, 400), np.uint8)
+      survey[60:140, 240:330] = london.PARK
+      survey[192:208, :] = london.ROAD
+      cls.records = londonfu.read_list(str(path))[1]
+      cls.colour, cls.crops, _ = ground.ground(
+          np.zeros((16, 16)), terrain.astype(np.float32) / 255.0, (400, 400), (0, 100), 400, ground.PRESETS["london"], 1,
+          city=city.astype(np.float32), survey=survey, houses=str(path))
+
+  def at(self, x, y):
+    """The colour and the crops' height at a point, at a texel a unit, the mean of the nine about it."""
+    row, col = int(200 - y), int(x + 200)
+    part = slice(row - 1, row + 2), slice(col - 1, col + 2)
+    return self.colour[part].mean(axis=(0, 1)), float(self.crops[part].max())
+
+  def test_a_roof_lies_where_each_terrace_stands(self):
+    for record in self.records[:40]:
+      if record["near"] != londonfu.NONE:
+        (red, green, blue), crops = self.at(float(record["x"]), float(record["y"]))
+        self.assertLess(max(red, green, blue), 0.65)
+        self.assertLess(green, red + 0.05)  # no grass or crop
+        self.assertLess(crops, 0.05)
+
+  def test_a_park_is_grass(self):
+    (red, green, blue), crops = self.at(85.0, 100.0)
+    self.assertGreater(green, blue)
+    self.assertLess(crops, 0.05)
+
+  def test_a_main_road_is_darker_than_a_side_street(self):
+    main, _ = self.at(-60.0, 0.0)
+    side, _ = self.at(0.0, 60.0)
+    self.assertLess(float(main.sum()), float(side.sum()) - 0.1)
 
 if __name__ == "__main__":
   unittest.main()
