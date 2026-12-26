@@ -56,6 +56,9 @@ CLUMPS = 22.0  # the spacing of the places where a clump of trees may stand
 CLUMP = 3.0  # a clump's radius, in the trees' mask
 TREE_PIXELS = 4096  # the trees' mask's width and height, over the ground's extent
 SQUARE_MODEL = re.compile(r"m?\d+_m?\d+\.obj")  # a square's model, named by its column and row
+# the terraces' colours' saturation, and their contrast about the texture's mean, over how the fronts and roofs are
+# drawn (Jay's choice)
+RICHNESS = (1.55, 1.2)
 
 
 class TerraceError(ValueError):
@@ -595,6 +598,16 @@ WALLS = ((214, 198, 165), (196, 160, 108), (190, 172, 156), (168, 160, 146), (15
 SHUTTERS = ((92, 112, 92), (120, 124, 128), (110, 80, 60), (86, 100, 126), (150, 150, 138))
 
 
+def richer(colour, saturation: float, contrast: float):
+  """A picture, from 0 to 255, with its colours' saturation turned by `saturation`, and their contrast about the
+  picture's mean by `contrast`."""
+  import numpy as np
+  colour = np.clip(colour, 0.0, 255.0)
+  mean = colour.reshape(-1, 3).mean(axis=0)
+  light = (colour * np.array((0.299, 0.587, 0.114), np.float32)).sum(axis=2, keepdims=True)
+  return (mean + (light + (colour - light) * saturation - mean) * contrast).astype(np.float32)
+
+
 def paint(path: str, seed: int = 1916):
   """Draws the terraces' texture at `path`, its normal map beside it as <name>_norm, and both again for winter, as
   <name>-winter."""
@@ -781,6 +794,7 @@ def paint(path: str, seed: int = 1916):
     x += width
 
   colour *= (1 + 0.04 * fine + 0.05 * broad + 0.04 * patchy)[..., None]
+  colour = richer(colour, *RICHNESS)
   height = ndimage.gaussian_filter(height, (1.3, 1.3), mode="wrap") * 1.8
   height += 0.0025 * ndimage.gaussian_filter(fine, 0.8) + 0.006 * ndimage.gaussian_filter(patchy, 2.0)
 
