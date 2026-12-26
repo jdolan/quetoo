@@ -115,6 +115,70 @@ PRESETS = {
 }
 
 
+# London: the farmland about it, and in its city the colours that `london` paints, with --survey and --houses. Its
+# streets are granite setts, and its main roads wood block and tar
+PRESETS["london"] = {
+  **PRESETS["farmland"],
+  "road": (140, 135, 124),
+  # the river's walls and wharves, in place of a bank of reeds
+  "detail": {**PRESETS["farmland"]["detail"], "bank": ((122, 114, 100), 4.0)},
+  "london": {
+    "main": (112, 101, 90),
+    "plot": 6.0,  # the width of a yard's plot, where no house's lies
+    # the open ground of the inner city that no park holds: its middle, in units, and how far out it reaches; farther,
+    # the fields are fields
+    "inner": (-1500.0, 0.0, 5500.0, 8000.0),
+    "waste": ((136, 124, 100), (90, 82, 70), (108, 112, 72)),  # trodden earth, cinders and rough grass
+    "plots": {
+      "pavement": (156, 149, 135), "lawn": (96, 122, 62), "grass": (118, 132, 72), "vegetables": (80, 108, 50),
+      "beds": (108, 102, 60), "earth": (112, 92, 68), "flags": (128, 120, 106), "shrubs": (52, 72, 38),
+      "shed": (96, 88, 78), "slate": (78, 80, 86), "brown": (94, 80, 68), "tile": (132, 80, 60),
+    },
+    "grass": ((104, 122, 66), (126, 126, 76), (88, 108, 56)),
+    "path": (178, 164, 130),
+    "crown": (50, 70, 36),
+    "shadow": (30, 42, 24),
+    "bank": (86, 90, 56),
+    "ballast": (94, 86, 76),
+    "line": (156, 150, 136),
+  },
+}
+
+# London's own seasons, over the farmland's: its streets and river walls, and its yards and greens as they turn
+PRESETS["london"]["seasons"] = {
+  "autumn": {
+    "road": (132, 126, 114),
+    "detail": {"bank": ((112, 104, 90), 4.0)},
+    "london": {
+      "plots": {**PRESETS["london"]["london"]["plots"], "lawn": (106, 116, 62), "grass": (130, 122, 72),
+                "vegetables": (108, 88, 60), "beds": (116, 92, 58), "shrubs": (104, 78, 40)},
+      "grass": ((112, 118, 66), (136, 120, 74), (96, 102, 54)),
+      "crown": (112, 80, 36),
+    },
+  },
+  "winter": {
+    "road": (108, 104, 100),
+    "detail": {"bank": ((104, 100, 92), 4.0)},
+    "london": {
+      # the pavements are swept and trodden through the snow
+      "plots": {**PRESETS["london"]["london"]["plots"], "pavement": (188, 190, 196)},
+      "main": (92, 84, 76), "path": (196, 196, 200), "crown": (80, 70, 60), "ballast": (112, 108, 106),
+      "line": (70, 66, 64),
+    },
+  },
+  "spring": {
+    "road": (144, 138, 126),
+    "detail": {"bank": ((122, 114, 100), 4.0)},
+    "london": {
+      "plots": {**PRESETS["london"]["london"]["plots"], "lawn": (106, 140, 66), "grass": (126, 148, 74),
+                "vegetables": (122, 100, 74), "beds": (112, 96, 68), "shrubs": (78, 108, 46)},
+      "grass": ((112, 144, 68), (134, 146, 80), (96, 130, 58)),
+      "crown": (102, 122, 58),
+    },
+  },
+}
+
+
 # mountains: farmland where the ground is low and gentle, and above that the upland's keys, heights in metres
 PRESETS["alpine"] = {
   **PRESETS["farmland"],
@@ -1154,7 +1218,7 @@ def kept_mask(boxes, size, pixels: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None, snowline=None, buildings=None, boxes=()):
+           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1171,7 +1235,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
   `snowline` is the height in metres above which snow lies in spring; the season's preset raises it, or has none.
   `buildings`, as `chart.read_buildings` reads them from the .map, and `boxes`, as `keep_off` reads the airfields and
-  gun pits, are for a preset that paints what lies about a village and behind the front (see `country`)."""
+  gun pits, are for a preset that paints what lies about a village and behind the front (see `country`). `survey`, the
+  survey's classes, and `houses`, the path of a list of terraces, are for the london preset (see `london`)."""
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
@@ -1457,6 +1522,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       if "braids" in preset:
         country.braids(colour, bed, size, preset, seed)
       del bed
+    # London's yards, greens and houses' plots take the fields' place in its city, under any snow
+    town = None
+    if "london" in preset and survey is not None and houses is not None and city is not None:
+      from .london import City
+      town = City(survey, houses, city, size, pixels, preset, seed)
+      town.land(colour, crops, woods, rivers)
     # a city of gardens has them in the fields' place, under any snow
     if garden_city is not None:
       inside = at_texels(garden_city, pixels)
@@ -1508,7 +1579,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
     # the rest of the city, where only a part of it is gardens
-    paved = None if city is None or garden_city is city else city if garden_city is None else \
+    paved = None if city is None or garden_city is city or town else city if garden_city is None else \
         np.where(garden_city > 0.5, 0.0, city)
     if garden_city is not None:
       # its pavements, along the streets, trodden clear of most of any snow
@@ -1590,6 +1661,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0)),
                       1.15 - preset["ruts"], 1.15)
     colour += (road * worn[..., None] - colour) * track[..., None]
+    if town:
+      town.streets(colour, track, road_edge, woods, rivers)
     if "girdle" in preset:
       # a road is flat where it runs through a village's closes, whose hedges and trees would else shade it
       crops *= 1.0 - np.clip(track, 0.0, 1.0)
@@ -1718,6 +1791,10 @@ def add_arguments(p):
                  help="the ground's season (default summer, the preset as it is): autumn, with stubble, fresh ploughland "
                       "and turned woods; winter, under snow; or spring, in fresh greens. The fields lie where they do in summer")
   p.add_argument("--seed", type=int, help="the random seed (default: the preset's)")
+  p.add_argument("--survey", metavar="IMAGE",
+                 help="the london preset's classes of the survey: its main roads, railways and open greens")
+  p.add_argument("--houses", metavar="LIST",
+                 help="the london preset's list of terraces, as londonfu writes it, whose yards and pavements it paints")
   p.add_argument("--map", help="the generated .map, whose buildings the preset paints yards, gardens and paddocks about")
   p.add_argument("--buildings", help="the buildings' manifest, buildings.json, which --map needs")
   p.add_argument("--keep-off", nargs="+", default=[], metavar="ENT",
@@ -1769,9 +1846,14 @@ def run(args) -> int:
         raise GroundError("--map needs --buildings, the manifest that gives the buildings' footprints")
       from .chart import read_buildings
       built = read_buildings(args.map, args.buildings)
+    survey = None
+    if getattr(args, "survey", None):
+      from PIL import Image
+      Image.MAX_IMAGE_PIXELS = None
+      survey = np.asarray(Image.open(args.survey))
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
-                               keep_off(getattr(args, "keep_off", [])))
+                               keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None))
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap:

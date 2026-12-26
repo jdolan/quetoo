@@ -612,6 +612,19 @@ terrainfu ground heights.png ground.jpg --size 20000 20000 --z-range 0 2000 --te
   --preset alpine --snowline 1350 --season spring
 ```
 
+The `london` preset paints farmland about a city that `londonfu` builds house by house, and takes two inputs of its own.
+`--houses LIST` is londonfu's list of terraces: each gets a roof, a garden or yard behind each of its houses and a
+pavement before it, and the ground between is small plots, mostly green. `--survey IMAGE` is a grey image of classes,
+which aces-data's `scripts/aces/london_survey.py` draws from Ordnance Survey's open data: main roads, painted as wood
+block and tar among the side streets' setts; railways' ballast and tracks, with green banks; squares with paths and
+trees, parks of grass with paths from gate to gate, cemeteries and allotments. The open ground of the inner city that no
+park holds is works' yards and waste. It needs `--city`:
+
+```sh
+terrainfu ground heights.png ground.jpg --size 18000 18000 --z-range -20 180 --terrain terrain.png --city city.png \
+  --preset london --survey london-survey.png --houses charts/london/terraces.dat --pixels 8192
+```
+
 The `picardy` preset paints the Somme's chalk as photographs of the war and of the country today show it, and is
 Cappy's: narrow strips with pale cart tracks beside some of their edges, chalk showing on rises and drawn out down the
 slopes, damp darker ground in the hollows and blotches in a crop, a village square worn into grass, and a front whose

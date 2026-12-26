@@ -223,6 +223,23 @@ def write_list(path: str, names, terraces):
       f.write(struct.pack(RECORD, *record))
 
 
+def read_list(path: str):
+  """The list at `path`, as write_list writes it: its models' names, and its records as an array of x, y, z, turn, far
+  and near."""
+  import numpy as np
+  with open(path, "rb") as f:
+    data = f.read()
+  head = struct.calcsize(HEADER)
+  if len(data) < head or data[:4] != MAGIC:
+    raise LondonError(f"{path} is not a list of terraces")
+  _, version, models, count = struct.unpack_from(HEADER, data)
+  if version != VERSION or len(data) != head + models * NAME + count * struct.calcsize(RECORD):
+    raise LondonError(f"{path} is not a list of terraces of version {VERSION}")
+  names = [data[head + i * NAME:head + (i + 1) * NAME].split(b"\0")[0].decode() for i in range(models)]
+  kinds = [("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("turn", "<u2"), ("far", "u1"), ("near", "u1")]
+  return names, np.frombuffer(data, dtype=kinds, offset=head + models * NAME, count=count)
+
+
 def standing(entities):
   """The boxes of what stands in the map's func_walls, but for blockfu's undrawn blocks."""
   for e in entities:
