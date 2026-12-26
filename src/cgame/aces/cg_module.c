@@ -1024,12 +1024,13 @@ static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
 
   if (!numClasses) {
     const CGameEntityClass *const *quetoo = previous.EntityClasses(&numClasses);
-    assert(numClasses + 2 <= lengthof(classes));
+    assert(numClasses + 3 <= lengthof(classes));
 
     memcpy(classes, quetoo, numClasses * sizeof(*classes));
 
     classes[numClasses++] = &cgameMiscGrass;
     classes[numClasses++] = &cgameMiscVegetation;
+    classes[numClasses++] = &cgameMiscTerraces;
   }
 
   *count = numClasses;

@@ -723,11 +723,11 @@ static const char *quetooClasses[] = {
 };
 
 /**
- * @brief Aces's entities that the client game alone makes, its grass and its trees, which the server has
- * no part in, and frees as it spawns them.
+ * @brief Aces's entities that the client game alone makes, its grass, its trees and a town's terraces, which
+ * the server has no part in, and frees as it spawns them.
  */
 static const char *clientClasses[] = {
-  "misc_grass", "misc_vegetation", "misc_windsock",
+  "misc_grass", "misc_terraces", "misc_vegetation", "misc_windsock",
 };
 
 /**

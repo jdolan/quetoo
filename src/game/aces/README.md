@@ -1209,7 +1209,8 @@ the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds
 outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
 so `voxels 0` skips them and lighting runs without the grid.
 
-A map holds no entity but its worldspawn and its buildings, which stand in it, in their brushes. Everything
+A map holds no entity but its worldspawn, its buildings, which stand in it, in their brushes, and a
+`misc_terraces`, where its town is too large for them, as London's is. Everything
 else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the
 Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
 hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
@@ -1226,6 +1227,11 @@ size, and from how much of it is forest, and a map that paints more hedgerows, o
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
 trees, and a lower `cg_vegetationDensity` places the first of them.
 
+A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
+`src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls
+and roofs to the entity's `distance` in metres, 6000 without it, and their chimneys and yards to
+`cg_buildingDistance`. Those beyond `r_shadowDirectionalDistance` cast no shadow. Nothing strikes them, so the map holds a solid where they stand, which is not drawn.
+
 A map's files are kept by kind, each kind in a directory of the map's name, as `scenarios/<map>/` and
 `mapshots/<map>/` are:
 
@@ -1235,6 +1241,7 @@ A map's files are kept by kind, each kind in a directory of the map's name, as `
 | `charts/<map>/chart.jpg` | the chart, which the chart and the spawn menu draw over `chart_bounds` |
 | `charts/<map>/terrain.png` | the terrain map: roads (red), woods (green) and rivers (blue). The trees grow in its green |
 | `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
+| `charts/<map>/terraces.dat` | where a `misc_terraces`'s terraces stand |
 | `charts/<map>/teams.dat` | whose ground each place is on: 512 by 512 bytes over `chart_bounds`, rows from the north, `0` in no man's land, `1` and `2` on team 1's and team 2's |
 | `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
 | `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |

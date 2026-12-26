@@ -90,6 +90,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_placement.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_menu.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_turf.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_terraces.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_vegetation.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_engine.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_debris.c" />
