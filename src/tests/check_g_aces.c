@@ -3086,6 +3086,80 @@ START_TEST(bot_leader_escorts_a_crew)
 END_TEST
 
 /**
+ * @brief A bot notices what lies behind its tail or under its wings only as it glances there, as often and as
+ * far as its awareness bids, or as that one fires from close by, and keeps it in mind for a while. What lies
+ * ahead it sees at once, and a crew with a gunner alive misses nothing.
+ */
+START_TEST(bot_looks_behind_by_its_awareness)
+  {
+    int32_t scout = -1, gunship = -1;
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      if (scout < 0 && a->numGuns > 0 && a->numMounts == 0) {
+        scout = i;
+      }
+      if (gunship < 0 && a->numMounts > 0) {
+        gunship = i;
+      }
+    }
+    ck_assert_int_ge(scout, 0);
+    ck_assert_int_ge(gunship, 0);
+
+    // a bot of no awareness glances in the first 600 ms of every ten seconds
+    const struct {
+      const char *name;
+      float awareness, x, z;
+      uint32_t time, fired;
+      bool gunner, dead, seen;
+    } cases[] = {
+      { "ahead", 0.f, 200.f, 0.f, 5000, 0, false, false, true },
+      { "behind, not looking", 0.f, -200.f, 0.f, 5000, 0, false, false, false },
+      { "behind, glancing", 0.f, -200.f, 0.f, 10100, 0, false, false, true },
+      { "behind, glancing, too far to make out", 0.f, -400.f, 0.f, 10100, 0, false, false, false },
+      { "behind an ace", 1.f, -400.f, 0.f, 5000, 0, false, false, true },
+      { "underneath, not looking", 0.f, 0.f, -200.f, 5000, 0, false, false, false },
+      { "behind, firing", 0.f, -200.f, 0.f, 5000, 4500, false, false, true },
+      { "behind, having fired a while ago", 0.f, -200.f, 0.f, 5000, 2000, false, false, false },
+      { "behind a gunner", 0.f, -200.f, 0.f, 5000, 0, true, false, true },
+      { "behind a dead gunner", 0.f, -200.f, 0.f, 5000, 0, true, true, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], cases[c].gunner ? gunship : scout,
+                                     MakeVec3(0.f, 0.f, 1000.f));
+      Test_CloudBot(1, &gameTeamList[TEAM_BLUE], scout, MakeVec3(cases[c].x, 0.f, 1000.f + cases[c].z));
+
+      GameAi bot = { .personality = { .awareness = cases[c].awareness } };
+      clients[0].ai = &bot;
+      gameAircraft[0].gunners[0].health = cases[c].gunner && !cases[c].dead ? PM_GUNNER_HEALTH : 0.f;
+      gameAircraft[1].fireTime = cases[c].fired;
+      memset(p->noticed, 0, sizeof(p->noticed));
+      gameLevel.time = cases[c].time;
+
+      ck_assert_msg((G_Ai_SelectTarget(&clients[0], p) == clients[1].entity) == cases[c].seen, "%s", cases[c].name);
+      clients[0].ai = NULL;
+    }
+
+    // one that it has noticed it keeps in mind for eight seconds
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], scout, MakeVec3(0.f, 0.f, 1000.f));
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], scout, MakeVec3(-200.f, 0.f, 1000.f));
+
+    GameAi bot = { .personality = { .awareness = 0.f } };
+    clients[0].ai = &bot;
+    gameAircraft[1].fireTime = 0;
+    memset(p->noticed, 0, sizeof(p->noticed));
+
+    gameLevel.time = 10100;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), clients[1].entity);
+    gameLevel.time = 15100;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&clients[0], p), clients[1].entity);
+    gameLevel.time = 19100;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&clients[0], p));
+    clients[0].ai = NULL;
+  }
+END_TEST
+
+/**
  * @brief In a cloud a bot holds its fire and its bombs, and the longer it is there, the further it strays.
  */
 START_TEST(bot_is_lost_in_a_cloud)
@@ -3203,7 +3277,7 @@ static const CollisionBsp *Test_NoBsp(void) {
 }
 
 /**
- * @brief A bot with an enemy on its tail looks back at it, as its pilot's head shows others.
+ * @brief A bot with an enemy on its tail, firing at it, looks back at it, as its pilot's head shows others.
  */
 START_TEST(bot_looks_back_at_its_tail)
   {
@@ -3218,6 +3292,7 @@ START_TEST(bot_looks_back_at_its_tail)
 
     PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
     gameLevel.time = 5000;
+    gameAircraft[1].fireTime = gameLevel.time;
     G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
     const Vec3 look = Pm_Look(clients[0].angles, cmd.muzzle);
@@ -7294,7 +7369,10 @@ START_TEST(flight_crew_evades_an_attacker)
     flight->crews[0] = &clients[0];
     flight->state = G_FLIGHT_FLYING;
 
-    // the enemy is astern, its nose on it
+    // the enemy is astern, its nose on it, where the rear gunner sees it
+    for (int32_t i = 0; i < Pm_Aircraft(gotha)->numMounts; i++) {
+      gameAircraft[0].gunners[i].health = PM_GUNNER_HEALTH;
+    }
     Test_CloudBot(1, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(-300.f, 0.f, 1000.f));
     clients[1].ps.pmState.viewAngles = Vec3_Zero();
 
@@ -9569,6 +9647,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, nest_swings_at_the_rate_its_mount_allows);
   tcase_add_test(tcase, nest_loses_an_aircraft_that_crosses_close);
   tcase_add_test(tcase, bot_leader_escorts_a_crew);
+  tcase_add_test(tcase, bot_looks_behind_by_its_awareness);
   tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);
   tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);

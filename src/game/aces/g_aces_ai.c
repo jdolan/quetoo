@@ -139,6 +139,19 @@ typedef struct {
   float gunflashSight;
 
   /**
+   * @brief A pilot's lookout. What lies ahead, to either side or above he sees as he flies; what lies behind
+   * his tail or under his wings, where the cosine of its bearing from his nose is below `lookoutAft`, or of
+   * its bearing from his lift below `lookoutBelow`, only as he looks there. By his awareness, he looks every
+   * `glanceEvery` milliseconds, for `glanceMillis`, and makes out what is within `glanceRange` metres. An
+   * aircraft that fires within `tracerRange` metres of him, in the last `tracerMillis`, he notices without
+   * looking; and one that he has noticed he keeps in mind for `noticeMillis`.
+   */
+  float lookoutAft, lookoutBelow;
+  GameAiSkilled glanceEvery, glanceRange;
+  int32_t glanceMillis, noticeMillis, tracerMillis;
+  float tracerRange;
+
+  /**
    * @brief How far about a burning flare it lights the night as the day, in metres: an aircraft within
    * it is seen as far as by day, and so is the pilot who fires it.
    */
@@ -670,6 +683,14 @@ static const GameAiDoctrine doctrine = {
   .nightSight = .08f,
   .gunflashMillis = 2000,
   .gunflashSight = .7f,
+  .lookoutAft = -.5f,
+  .lookoutBelow = -.5f,
+  .glanceEvery = { 10000.f, 600.f },
+  .glanceRange = { 250.f, 1500.f },
+  .glanceMillis = 600,
+  .noticeMillis = 8000,
+  .tracerMillis = 1000,
+  .tracerRange = 300.f,
   .flareReach = 300.f,
   .fireRange = 350.f,
   .clearance = 150.f,
@@ -998,8 +1019,55 @@ static float G_Ai_Sight(const GameClient *other) {
 }
 
 /**
+ * @return True if the bot notices the other aircraft, which is where it could see it. In the air, one that
+ * lies behind its tail or under its wings it notices as it glances there, which it does the more often, and
+ * sees the farther, the higher its awareness; or as the other fires from close by; and it keeps in mind for
+ * a while one that it has noticed. A crew with a gunner alive has eyes aft, and misses nothing.
+ */
+static bool G_Ai_Notices(const GameClient *cl, const GameClient *other) {
+
+  uint32_t *noticed = &gamePilots[cl->ps.client].noticed[other->ps.client];
+
+  const Vec3 offset = Vec3_Subtract(other->entity->s.origin, cl->entity->s.origin);
+  const float distance = Vec3_Length(offset);
+
+  Vec3 forward, up;
+  Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, &up);
+
+  const Vec3 dir = Vec3_Normalize(offset);
+  bool hidden = !(other->ps.pmState.flags & PMF_ON_GROUND) &&
+    (Vec3_Dot(dir, forward) < doctrine.lookoutAft || Vec3_Dot(dir, up) < doctrine.lookoutBelow);
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+  for (int32_t i = 0; hidden && i < Pm_Aircraft(s->index)->numMounts; i++) {
+    hidden = s->gunners[i].health <= 0.f;
+  }
+
+  if (hidden) {
+    const float awareness = cl->ai ? Clampf01(cl->ai->personality.awareness) : .5f;
+    const uint32_t every = (uint32_t) G_Ai_Skilled(&doctrine.glanceEvery, awareness);
+
+    // each bot glances at moments of its own
+    const bool glances = (gameLevel.time + cl->ps.client * 1103u) % every < (uint32_t) doctrine.glanceMillis &&
+      distance < G_Ai_Skilled(&doctrine.glanceRange, awareness);
+
+    const uint32_t fired = gameAircraft[other->ps.client].fireTime;
+    const bool tracers = fired && gameLevel.time - fired < (uint32_t) doctrine.tracerMillis &&
+      distance < doctrine.tracerRange;
+
+    if (!glances && !tracers) {
+      return *noticed && gameLevel.time - *noticed < (uint32_t) doctrine.noticeMillis;
+    }
+  }
+
+  *noticed = gameLevel.time;
+  return true;
+}
+
+/**
  * @return True if the bot sees the other aircraft: near enough, by day or by the light of the night,
- * with nothing solid between them, and the weather clear enough between them, as a player's would be.
+ * with nothing solid between them, and the weather clear enough between them, as a player's would be;
+ * and looking its way, or having looked, as `G_Ai_Notices` tells.
  */
 static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
 
@@ -1013,7 +1081,7 @@ static bool G_Ai_Sees(const GameClient *cl, const GameClient *other) {
     return false;
   }
 
-  return gi.Trace(a, b, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f;
+  return gi.Trace(a, b, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f && G_Ai_Notices(cl, other);
 }
 
 /**

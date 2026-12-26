@@ -510,6 +510,12 @@ typedef struct {
    */
   float spacing, independence;
   bool abreast;
+
+  /**
+   * @brief The level time, in milliseconds, when it last noticed each of the others, by their client number,
+   * or 0 if it has not.
+   */
+  uint32_t noticed[MAX_CLIENTS];
 } GameAiPilot;
 
 /**

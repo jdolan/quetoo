@@ -400,6 +400,13 @@ of the moon, or under an overcast. An aircraft that gives itself away is seen fa
 its guns, for two seconds after it fires them, as far as 2.1 km, and a burning aircraft, or one within
 300 m of a burning flare, as far as by day, so that a pilot who fires a flare shows himself.
 
+A bot can be taken by surprise. It sees what is ahead of it, to either side and above as it flies, but
+what is behind its tail or under its wings only as it looks there. Its `awareness`, in `ai.lst`, sets how
+often it looks, every ten seconds at 0 and without pause at 1, and how far off it makes an aircraft out
+when it does, from 250 m to 1,500 m. It notices an aircraft that fires within 300 m of it without
+looking, and keeps in mind for eight seconds one that it has noticed. A two-seater or a bomber with a
+gunner alive has eyes aft, and misses nothing.
+
 ### Skies
 
 A level's `sky`, in its worldspawn or its scenario's, names its sky: one painted sky, `sky/<sky>`, which is
