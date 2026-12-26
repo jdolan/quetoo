@@ -717,12 +717,12 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
     broken = _smooth_noise(rng, pixels, big, 17.0)
     # ledges that run along the contour, where a bed of the stone comes out of the slope, broken into lengths
     turns = level / 11.0 + 0.35 * bands + 0.12 * broken
-    ledge = np.clip(1.0 - np.abs(turns - np.floor(turns) - 0.5) / 0.11, 0.0, 1.0)
+    ledge = np.clip(1.0 - np.abs(turns - np.floor(turns) - 0.5) / 0.08, 0.0, 1.0)
     ledge *= smoothstep(0.5 - 2.0 * share, 0.9 - 2.0 * share, broken + 0.6 * bands) * smoothstep(0.08, 0.3, steep)
     patch = smoothstep(0.95 - share, 1.15 - share, _smooth_noise(rng, pixels, big, 30.0) + 0.4 * bands)
     grit = _smooth_noise(rng, pixels, big, 6.0)
     lumps = smoothstep(0.85, 1.05, grit) * smoothstep(0.0, 0.5, bands)
-    amount = np.clip(np.maximum(ledge, patch) + lumps * 0.6, 0.0, 1.0) * high
+    amount = np.clip(np.maximum(ledge, patch) + lumps * 0.4, 0.0, 1.0) * high
     del ledge, patch, broken, turns
     tone = np.array(settings["stone"]["colour"], dtype=np.float32) / 255.0
     colour += (tone * (1.0 + 0.14 * grit)[..., None] - colour) * (amount * 0.9)[..., None]
@@ -743,17 +743,19 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
         where, dy, dx = stamp
         d = np.hypot(dy, dx) * texel
         inside = np.clip((radius - d) / texel + 0.5, 0.0, 1.0).astype(np.float32)
-        rim = np.clip((radius + 3.5 - d) / texel + 0.5, 0.0, 1.0).astype(np.float32) - inside
-        colour[where] += (ring - colour[where]) * (rim * 0.9)[..., None]
+        rim = np.clip((radius + 6.0 - d) / texel + 0.5, 0.0, 1.0).astype(np.float32) - inside
+        colour[where] += (ring - colour[where]) * (rim * 0.95)[..., None]
         colour[where] += (wet - colour[where]) * inside[..., None]
         np.maximum(water[where], inside, out=water[where])
         crops[where] -= inside * 1.0
   return water
 
 
-def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
-  """Paints the planted fields of a low plain: in each field, rows of pollarded trees that carry vines, a row each few
-  strides, a crown each few paces along it."""
+def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None):
+  """Paints the planted fields of a low plain: in a share of the fields, rows of pollarded trees that carry vines along
+  the field's own strips, a row each few strides, a crown each few paces along it. `farm` is the fields that the ground
+  is cut into, so that the rows run as their strips do."""
+  from .ground import Fields
   settings = preset["planted"]
   pixels = colour.shape[0]
   texel = size[0] / pixels
@@ -761,7 +763,7 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   low = 1.0 - smoothstep(settings["below"] - 30.0, settings["below"] + 30.0, level).astype(np.float32)
   if not (low > 0.01).any():
     return
-  closes = _Closes(_stream(seed, 16), size, settings["field"])
+  farm = farm or Fields(np.random.default_rng(seed), size, preset)
   crown = np.array(settings["crown"], dtype=np.float32) / 255.0
   xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
   ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
@@ -772,13 +774,14 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
     if not len(c_index):
       continue
     x, y = xs[c_index], ys[row + r_index]
-    edge, which, _ = closes.nearest_edge(x, y)
-    turn = (which % 628) / 100.0
-    u = x * np.cos(turn) + y * np.sin(turn)
-    v = y * np.cos(turn) - x * np.sin(turn)
+    (cx, cy, _, _), _, edge = farm.nearest(x, y)
+    theta = farm.angle[cy, cx]
+    u = x * np.cos(theta) + y * np.sin(theta)
+    v = y * np.cos(theta) - x * np.sin(theta)
     off = np.abs(u / apart - np.round(u / apart)) * apart
     step = np.abs(v / along_apart - np.round(v / along_apart)) * along_apart
-    tree = np.clip((2.3 - np.hypot(off, step * 0.8)) / texel + 0.5, 0.0, 1.0) * ((which // 7) % 100 < settings["share"] * 100)
+    chosen = ((cx.astype(np.int64) * 73856093) ^ (cy.astype(np.int64) * 19349663)) % 100 < settings["share"] * 100
+    tree = np.clip((2.3 - np.hypot(off, step * 0.8)) / texel + 0.5, 0.0, 1.0) * chosen
     tree = (tree * (edge > 3.0) * low[band][r_index, c_index]).astype(np.float32)
     here = colour[band][r_index, c_index]
     here += (crown - here) * (tree * 0.85)[:, None]
