@@ -667,6 +667,13 @@ night they see it half as far as they see by day. Far below it, as they are when
 climb in a wide circle that goes along with it, rather than nose up at it. Its own team's bots hold their fire while
 its hull lies in their line of fire.
 
+An `info_flight` of airships with `passing` set is no raid to stop but a sight to come across: it comes in at its
+route's first waypoint, where it floats already, flies the route, and leaves at its last, so that the field it
+names serves only to give it its team. The bots of the other team
+leave it alone, and its own do not escort it, so that it draws no one from the match, and no anti-aircraft gun
+nor machine gun nest fires on it, so that it crosses whole. Its gunners still fire on whoever comes near, and
+whoever sets it alight scores as above.
+
 ### Bombing an aerodrome
 
 The enemy's bombs that fall on a team's field, or within a bomb's blast of its edge, damage it, and its own

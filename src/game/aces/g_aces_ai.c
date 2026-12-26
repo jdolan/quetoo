@@ -1117,13 +1117,14 @@ static bool G_Ai_IsAirship(const GameClient *cl) {
  * it strafes, in passes, as it does a gun. One that burns is left to burn, as the pilots of the day left
  * it: it is going down, and its arsonist has the credit for it, so a bot that hounds it wastes its rounds
  * on it, and its time. One whose fire a dive blows out is hunted again. An airship's hull, once a section
- * of it burns, burns until it breaks.
+ * of it burns, burns until it breaks. One that only passes by is no one's to hunt.
  */
 static bool G_Ai_Quarry(const GameClient *enemy) {
 
   const GameAircraftState *s = &gameAircraft[enemy->ps.client];
 
-  return G_Ai_IsAirborne(enemy) && !s->fire && !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
+  return G_Ai_IsAirborne(enemy) && !s->fire && !G_Flight_Passes(enemy) &&
+         !(G_Ai_IsAirship(enemy) && G_AirshipBurning(&s->hull));
 }
 
 /**
@@ -1350,6 +1351,7 @@ static bool G_Ai_IsClear(const GameClient *cl) {
 static bool G_Ai_MayEscort(const GameClient *cl, const GameClient *other) {
 
   if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other) || !G_Ai_IsCrewed(other) ||
+      G_Flight_Passes(other) ||
       gamePilots[other->ps.client].leader || gamePilots[other->ps.client].landing ||
       Vec3_Distance(cl->entity->s.origin, other->entity->s.origin) >= doctrine.escortRange ||
       G_Ai_FlightSpeed(other, G_Ai_Aircraft(cl)) == 0.f) {

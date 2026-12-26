@@ -809,6 +809,12 @@ typedef struct {
   bool singleLife;
 
   /**
+   * @brief Whether it is an airship passing by, a sight and no one's task: it comes in at its route's first
+   * waypoint and leaves at its last, and the bots of the other team leave it alone.
+   */
+  bool passing;
+
+  /**
    * @brief Whether each seat lost its human pilot in the air, and needs a bot in its place.
    */
   bool refill[G_MAX_FLIGHT_CREWS];
@@ -1816,6 +1822,17 @@ bool G_Flight_Release(GameClient *cl);
  * @return True if the client spawns in the air, in a plane taken over.
  */
 bool G_Flight_TakeOver(const GameClient *cl, GameClientSpawn *spawn);
+
+/**
+ * @return True if the client is of a flight that only passes by, which no one hunts, escorts or shells.
+ */
+bool G_Flight_Passes(const GameClient *cl);
+
+/**
+ * @brief Moves a passing flight's spawn to its route's first waypoint, heading along the route.
+ * @return True if the client's is a passing flight, which arrives in the air there.
+ */
+bool G_Flight_ComesIn(const GameClient *cl, GameClientSpawn *spawn);
 
 /**
  * @brief Sets the level's music, where the map names none: as many of each team's tracks as of the other's, for a level
