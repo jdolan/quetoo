@@ -617,9 +617,9 @@ PRESETS["grappa"] = {
     ((148, 142, 122), 0.11, 0.0, 0.9),  # pale stony soil
   ),
   "chalk": (172, 166, 150),
-  "shingle": (190, 184, 174),
+  "shingle": (170, 162, 148),
   "tracks": ((198, 190, 176), 1.6, 0.2),
-  "braids": {"run": 40.0, "water": (84, 130, 118), "scrub": (66, 78, 36)},
+  "braids": {"run": 40.0, "water": (76, 110, 102), "scrub": (66, 78, 36)},
   "planted": {"below": 260.0, "field": 130.0, "rows": 22.0, "trees": 6.0, "share": 0.75, "crown": (58, 74, 36)},
   "terraces": {"band": (180.0, 720.0), "slope": (14.0, 38.0), "step": 4.0, "parcel": 52.0, "walled": 0.75,
                "all_round": 0.35, "patches": (0.15, 0.4),
@@ -632,8 +632,8 @@ PRESETS["grappa"] = {
   },
   "squares": ((104, 112, 62), 0.75),
   "girdle": {**PRESETS["picardy"]["girdle"], "orchards": 0.5, "reach": (9.0, 26.0, 160.0), "hedged": 0.4},
-  "summits": {"above": 1150.0, "blotch": (122, 112, 70), "stone": {"share": 0.16, "colour": (186, 180, 162)},
-              "ponds": {"per_km2": 2.5, "ring": (188, 180, 160), "water": (48, 38, 34)}},
+  "summits": {"above": 1150.0, "blotch": (122, 112, 70), "stone": {"share": 0.08, "colour": (178, 172, 154)},
+              "ponds": {"per_km2": 1.5, "ring": (176, 168, 148), "water": (58, 48, 40)}},
   "front": {**PRESETS["picardy"]["front"], "earth": ((156, 148, 130), (116, 104, 84), (164, 160, 150), (96, 86, 70)),
             "mud": (92, 82, 68), "chalk": (196, 190, 172), "lime": (1.4, 1.3), "water": (88, 90, 78), "pools": 0.1},
   "scatter": {**PRESETS["picardy"]["scatter"], "pale": (192, 186, 170), "dark": (90, 80, 64)},
@@ -1373,7 +1373,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if "terraces" in preset or "summits" in preset or "planted" in preset:
     land_ = country._land(heights, size, z_range, pixels)
     if "planted" in preset:
-      country.planted(colour, crops, heights, size, z_range, preset, seed, land_)
+      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm)
     if "terraces" in preset:
       country.terraces(colour, crops, heights, size, z_range, preset, seed, land_)
     if "summits" in preset:
