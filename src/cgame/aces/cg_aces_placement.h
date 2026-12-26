@@ -252,3 +252,63 @@ void Cg_VegetationOccupantsFree(CGameVegetationOccupants *occupants, void (*deal
  * @return True if a box of the grid stands within `clearance` of the point, in plan.
  */
 bool Cg_VegetationOccupied(const CGameVegetationOccupants *occupants, const Vec3 point, float clearance);
+
+/**
+ * @brief The list of a town's terraces that londonfu writes, for `misc_terraces`: a header, the paths of the models
+ * that they wear, `CG_TERRACES_NAME` bytes each, and a record to each terrace, all little-endian.
+ */
+#define CG_TERRACES_MAGIC "TERR"
+#define CG_TERRACES_VERSION 1
+#define CG_TERRACES_NAME 64
+#define CG_TERRACES_NONE 0xff
+
+/**
+ * @brief The list's header.
+ */
+typedef struct {
+  char magic[4];
+  int32_t version, numModels, numTerraces;
+} CGameTerracesHeader;
+
+/**
+ * @brief A terrace of the list: where its middle stands, its turn in 65536ths of a circle, and the models that it
+ * wears at any distance and near by, or `CG_TERRACES_NONE`.
+ */
+typedef struct {
+  float x, y, z;
+  uint16_t turn;
+  byte far, near;
+} CGameTerrace;
+
+_Static_assert(sizeof(CGameTerrace) == 16, "a terrace of the list is 16 bytes");
+
+/**
+ * @brief A list that `Cg_ParseTerraces` has found sound, its parts within the data it was read from.
+ */
+typedef struct {
+  int32_t numModels, numTerraces;
+  const char *models;
+  const CGameTerrace *terraces;
+} CGameTerraces;
+
+/**
+ * @brief A terrace, as one of those drawn together: the model it wears, the cell it stands in and its index.
+ */
+typedef struct {
+  int32_t model, cx, cy, terrace;
+} CGameTerraceRef;
+
+/**
+ * @brief Reads a list of terraces.
+ * @return True if the data is a whole list of this version, whose every model is named and every terrace's
+ * models are among them.
+ */
+bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out);
+
+/**
+ * @brief Orders the terraces that wear a model at the level, near by or at any distance, by their model and then by
+ * the cell of `cell` units that they stand in, so that each run of one model and cell is drawn together.
+ * @param refs Room for a reference to every terrace.
+ * @return The count of references written.
+ */
+int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool near, float cell, CGameTerraceRef *refs);

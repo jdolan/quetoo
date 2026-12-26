@@ -129,6 +129,7 @@ cgame_la_SOURCES = \
 	cg_aces_menu.h \
 	cg_aces_placement.c \
 	cg_aces_placement.h \
+	cg_aces_terraces.c \
 	cg_aces_units.c \
 	cg_aces_units.h \
 	cg_aces_wind.c \

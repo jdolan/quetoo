@@ -496,6 +496,50 @@ START_TEST(check_Cg_VegetationOccupied) {
 /**
  * @brief Test entry point.
  */
+/**
+ * @brief A list of terraces is read only whole, and its terraces are ordered by model and then by cell.
+ */
+START_TEST(check_Cg_ParseTerraces) {
+
+  struct {
+    CGameTerracesHeader header;
+    char models[2][CG_TERRACES_NAME];
+    CGameTerrace terraces[4];
+  } list = {
+    .header = { { 'T', 'E', 'R', 'R' }, CG_TERRACES_VERSION, 2, 4 },
+    .models = { "models/far.obj", "models/near.obj" },
+    .terraces = {
+      { .x = 600.f, .far = 0, .near = 1 },
+      { .x = 10.f, .far = 1, .near = CG_TERRACES_NONE },
+      { .x = -10.f, .far = 0, .near = 1 },
+      { .x = 20.f, .far = 0, .near = 1 },
+    },
+  };
+
+  CGameTerraces terraces;
+  ck_assert(Cg_ParseTerraces(&list, sizeof(list), &terraces));
+  ck_assert_int_eq(terraces.numModels, 2);
+  ck_assert_int_eq(terraces.numTerraces, 4);
+  ck_assert_str_eq(terraces.models + CG_TERRACES_NAME, "models/near.obj");
+
+  CGameTerraceRef refs[4];
+  ck_assert_int_eq(Cg_SortTerraces(&terraces, false, 512.f, refs), 4);
+  const int32_t far[] = { 2, 3, 0, 1 };
+  for (int32_t i = 0; i < 4; i++) {
+    ck_assert_int_eq(refs[i].terrace, far[i]);
+  }
+  ck_assert_int_eq(refs[0].cx, -1);
+  ck_assert_int_eq(Cg_SortTerraces(&terraces, true, 512.f, refs), 3);
+
+  ck_assert(!Cg_ParseTerraces(&list, sizeof(list) - 1, &terraces));
+  list.terraces[3].near = 2;
+  ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
+  list.terraces[3].near = 1;
+  list.header.magic[0] = 'X';
+  ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
+
+} END_TEST
+
 int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
@@ -519,6 +563,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_GrassHeightScale);
   tcase_add_test(tcase, check_Cg_VegetationScenarioBoxes);
   tcase_add_test(tcase, check_Cg_VegetationOccupied);
+  tcase_add_test(tcase, check_Cg_ParseTerraces);
 
   Suite *suite = suite_create("check_aces_placement");
   suite_add_tcase(suite, tcase);

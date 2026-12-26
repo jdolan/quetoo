@@ -473,3 +473,89 @@ void Cg_VegetationOccupantsBuild(CGameVegetationOccupants *occupants, const Box3
     deallocate(next);
   }
 }
+
+/**
+ * @see cg_aces_placement.h
+ */
+bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out) {
+
+  if (size < (int64_t) sizeof(CGameTerracesHeader)) {
+    return false;
+  }
+
+  CGameTerracesHeader header;
+  memcpy(&header, data, sizeof(header));
+
+  const int32_t numModels = LittleLong(header.numModels);
+  const int32_t numTerraces = LittleLong(header.numTerraces);
+
+  if (memcmp(header.magic, CG_TERRACES_MAGIC, sizeof(header.magic)) || LittleLong(header.version) != CG_TERRACES_VERSION ||
+      numModels < 1 || numModels >= CG_TERRACES_NONE || numTerraces < 0 ||
+      size != (int64_t) sizeof(header) + numModels * CG_TERRACES_NAME + (int64_t) numTerraces * (int64_t) sizeof(CGameTerrace)) {
+    return false;
+  }
+
+  out->numModels = numModels;
+  out->numTerraces = numTerraces;
+  out->models = (const char *) data + sizeof(header);
+  out->terraces = (const CGameTerrace *) (out->models + numModels * CG_TERRACES_NAME);
+
+  for (int32_t i = 0; i < numModels; i++) {
+    if (!memchr(out->models + i * CG_TERRACES_NAME, '\0', CG_TERRACES_NAME)) {
+      return false;
+    }
+  }
+
+  for (int32_t i = 0; i < numTerraces; i++) {
+    const CGameTerrace *t = &out->terraces[i];
+    if ((t->far != CG_TERRACES_NONE && t->far >= numModels) || (t->near != CG_TERRACES_NONE && t->near >= numModels)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief Orders references by model, then by cell, then by terrace.
+ */
+static int Cg_SortTerraces_compare(const void *a, const void *b) {
+
+  const CGameTerraceRef *r = a, *s = b;
+
+  if (r->model != s->model) {
+    return r->model - s->model;
+  }
+  if (r->cx != s->cx) {
+    return r->cx - s->cx;
+  }
+  if (r->cy != s->cy) {
+    return r->cy - s->cy;
+  }
+  return r->terrace - s->terrace;
+}
+
+/**
+ * @see cg_aces_placement.h
+ */
+int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool near, float cell, CGameTerraceRef *refs) {
+
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < terraces->numTerraces; i++) {
+    const CGameTerrace *t = &terraces->terraces[i];
+    const byte model = near ? t->near : t->far;
+
+    if (model != CG_TERRACES_NONE) {
+      refs[count++] = (CGameTerraceRef) {
+        .model = model,
+        .cx = (int32_t) floorf(LittleFloat(t->x) / cell),
+        .cy = (int32_t) floorf(LittleFloat(t->y) / cell),
+        .terrace = i,
+      };
+    }
+  }
+
+  qsort(refs, count, sizeof(*refs), Cg_SortTerraces_compare);
+  return count;
+}

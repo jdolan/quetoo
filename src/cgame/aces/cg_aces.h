@@ -1403,6 +1403,7 @@ const char *Cg_Season(void);
  */
 extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscVegetation;
+extern const CGameEntityClass cgameMiscTerraces;
 
 /**
  * @brief Writes the path of one of the level's own files, `<dir>/<map>/<file>`: its chart and its masks
