@@ -603,8 +603,7 @@ the level's roster would add them; the `ai` key names any it should crew first, 
 
 The `ai` key may also name a group of the roster, such as `airmen-britain`: each seat that comes to it takes one of
 the group, at random. So `"ai" "Richthofen airmen-germany"` is Richthofen and men that nobody would know. An entry of
-`ai.lst` is in a group by its `group` key, and joins only when it is asked for, by its name or its group: matches
-never draw it.
+`ai.lst` is in a group by its `group` key: the airmen, whom [a match's pilots](#a-matchs-pilots) are drawn from too.
 
 An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
 as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
@@ -992,6 +991,25 @@ left out. A scenario that cannot be loaded at all is warned of, and the map is p
 The level's settings are resolved as ever: the server's setting, if it is not `default`, else the map
 list entry's key, else the worldspawn's, which is the scenario's where it sets one, else the built-in.
 
+### A match's pilots
+
+A match's bots are airmen that nobody would know, of the nations at its front, but for one ace: a named pilot of
+`ai.lst`, on either team. The airmen come from the groups that the worldspawn's `airmen` key names, as
+`"airmen-france airmen-germany"`, or, once none of those is free, or where it names none, from any group of their
+team. Half of them are new to it, a third average, and none better than .7.
+
+The ace is chosen once a level, as the first bot who may be them joins. A named pilot who flies a livery of their own
+from a field of their team's comes before any other, and flies it, so that players can tell who is who; of those, one
+whom the worldspawn's `aces` key names comes before the rest, and one it names may be the ace in another aircraft
+than theirs. A named pilot whom a player picked, or whom the `ai` key names, is the ace, and no other joins them. A
+[mission](#objectives) draws no ace: it names its own.
+
+A bot flies the livery that its `ai.lst` entry names for the aircraft it flies, and the aircraft as modelled where it
+names none, so that the pilots with their own stand out. A player wears any that they choose.
+
+The scenarios set `min_clients` to as many as their `aces` and a player, so a match with no one else in it has that
+many bots, and each human who joins takes a bot's place.
+
 ### Editing a scenario
 
 The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy multiplayer-summer-1915`
@@ -1046,8 +1064,8 @@ cold came out of the northeast, and reversed it.
 
 Each is built out in full, which is to say that every key of the worldspawn was considered, and the
 balloons and the AI pilots chosen to suit. `multiplayer-summer-1915` and `multiplayer-winter-1917` set the kite balloons, which are
-two each, at the height their season hung them, and name the pilots of the day, in the `ai` key; `multiplayer-night-1918` flies none, as they
-were hauled down at night, and names no pilot, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
+two each, at the height their season hung them, and name the pilots of the day, in the `aces` key; `multiplayer-night-1918` flies none, as they
+were hauled down at night, and names no ace of its own, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
 mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which

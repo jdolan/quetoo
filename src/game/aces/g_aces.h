@@ -555,6 +555,7 @@ typedef struct {
   GameClientWillChangeUserInfoHook ClientWillChangeUserInfo;
   GameClientDidChangeUserInfoHook ClientDidChangeUserInfo;
   GameFrameDidEndHook FrameDidEnd;
+  GameAiDrawRosterHook DrawRoster;
 } GameAcesHooks;
 
 extern GameAcesHooks gamePrevious;
@@ -1853,6 +1854,19 @@ void G_LevelMusic(void);
  * it is given, and is as good as any.
  */
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
+
+/**
+ * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from, and forgets the
+ * last level's ace.
+ */
+void G_Ai_InitDraw(void);
+
+/**
+ * @brief `G_Ai_DrawRoster` for aces: a match's pilots are airmen that nobody would know, of the nations at
+ * its front, but for one named ace in the whole match, on either team. A mission draws airmen alone, as
+ * its flights name its aces.
+ */
+const GameAiRoster *G_Ai_DrawRoster_Aces(const GameClient *cl, const GameTeam *team, char *info);
 
 /**
  * @brief Flies the bot by the clouds, once it has decided: it skirts those ahead, holds its fire and

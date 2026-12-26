@@ -47,6 +47,17 @@ typedef bool (*GameAiRosterFliesHook)(const GameAiRoster *entry, const GameTeam 
 extern GameAiRosterFliesHook G_Ai_RosterFlies;
 
 /**
+ * @brief Draws the roster entry of a bot that joins with none named, for the team, or for whichever has
+ * the fewest players if none is given, and writes its user info.
+ * @details Replaceable. A game whose levels draw their bots from a pool of their own answers here, and
+ * passes on what it does not. The default draws from the entries of no group.
+ * @return The roster entry, or NULL if the roster has none to give.
+ */
+typedef const GameAiRoster *(*GameAiDrawRosterHook)(const GameClient *cl, const GameTeam *team, char *info);
+
+extern GameAiDrawRosterHook G_Ai_DrawRoster;
+
+/**
  * @brief Gives the prefix of an AI player's name the color of its team: the prefix's red, which
  * `g_aiNamePrefix` documents, becomes the team's. Outside team play, or for any other client, or
  * when the name no longer begins with the prefix, it leaves the name as it is.
