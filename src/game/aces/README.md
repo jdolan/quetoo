@@ -482,11 +482,16 @@ gray and even, without shadows, so that the snow still reads white. They are set
 
 A match is played for points, which a pilot scores by kills, assists and what they destroy, and their team
 with them; and, where the level sets them, for objectives, which score **objective points**, each pilot's
-and each team's, on a count of their own. A match ends at the time limit, at the score limit, or when a
+and each team's, on a count of their own. A match ends at the time limit, or is won at the score limit, or when a
 team reaches the objective limit, `objective_limit` in the level's worldspawn, its map list entry or its
 scenario, or `g_objectiveLimit` on the server; without one, objectives still score, and end nothing, and a level that has objectives warns the operator at load. At
 the time limit, the team ahead on objectives wins, where the level plays for them, with the points to break
 a tie, or else the team ahead on points: "The Entente win on objectives, 15 to 10".
+
+A match that is won at a limit is flown on for a **last minute**, which the clock counts down whatever time was left:
+everyone is told who won, the winners to stay alive and the losers to get even. The result stands: what a pilot
+scores then is their own, and adds nothing to their team's. A mission that is won or lost with its player in the air
+has a last minute too, which ends with their flight, and being shot down in it does not lose a mission that was won.
 
 Each team's card beside the clock shows its objective points where the level plays for objectives, else its points, as
 the server decides; beneath it, its points and the objective limit, in a smaller font. The scoreboard shows each pilot's beside their points, and each
@@ -550,7 +555,7 @@ completes the objective, and everyone is told once.
 
 A member's own points, its destruction's or its field's, go to the player's score as they always did, whether or
 not it counts toward an objective. Objective points are a separate count: a pilot can have the highest score and
-still lose on objectives. Completing an objective ends nothing by itself. Only the objective limit ends a match
+still lose on objectives. Completing an objective ends nothing by itself. Only the objective limit wins a match
 for objectives, as the level's worldspawn, map list or scenario sets it.
 
 Bots fly by the clouds as a pilot would. A bot looks 900 m ahead and skirts a cloud that lies across

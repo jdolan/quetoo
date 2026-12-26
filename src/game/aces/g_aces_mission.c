@@ -291,6 +291,13 @@ void G_MissionFlightEnded(const GameClient *cl, GameFlightEnd end) {
 }
 
 /**
+ * @see g_aces.h
+ */
+bool G_MissionFlightOver(void) {
+  return module.team && module.ended;
+}
+
+/**
  * @return The player of the mission, or NULL while none has joined its team.
  */
 static const GameClient *G_MissionPlayer(void) {
@@ -315,8 +322,14 @@ static void G_DecideMission(bool won, const char *reason) {
 
   G_PublishMission();
 
-  gi.BroadcastPrint(PRINT_HIGH, "%s%s%s\n", won ? "Mission accomplished" : "Mission failed", reason ? ": " : "",
-                    reason ?: "");
+  const char *outcome = won ? "Mission accomplished" : "Mission failed";
+
+  gi.BroadcastPrint(PRINT_HIGH, "%s%s%s\n", outcome, reason ? ": " : "", reason ?: "");
+
+  // still in the air, the player has the last minute to fly
+  if (!module.ended) {
+    G_TeamCenterPrint(module.team, "%s%s%s", outcome, reason ? "\n" : "", reason ?: "");
+  }
 }
 
 /**

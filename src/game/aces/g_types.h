@@ -1411,6 +1411,12 @@ typedef struct {
   int32_t objectiveLimit;
 
   /**
+   * @brief True once the match is won, or its mission decided: it is flown on for a last minute, whose fighting
+   * no longer changes the result.
+   */
+  bool decided;
+
+  /**
    * @brief True if the player of a practice match flies once, as in a Sortie: once their flight is over, so is
    * their match.
    */

@@ -1581,7 +1581,8 @@ void G_ScoreTeamObjective(const GameTeam *team, int32_t points);
 /**
  * @brief Plays for objectives and points rather than frags, and so does not defer to previous. The
  * first team to reach the objective limit, or the score limit, wins, and in a free-for-all the first
- * pilot. The intermission announces the winner, as it does for any other limit.
+ * pilot. The match, or the mission that is decided with its player in the air, is then flown on for a last minute.
+ * @return True once the match is over.
  */
 bool G_CheckWinner_Aces(void);
 
@@ -1600,6 +1601,11 @@ const GameTeam *G_MissionTeam(void);
  * @brief Tells the mission how the player's flight ended.
  */
 void G_MissionFlightEnded(const GameClient *cl, GameFlightEnd end);
+
+/**
+ * @return True if the level is a mission, and its player's flight is over.
+ */
+bool G_MissionFlightOver(void);
 
 /**
  * @return Whether the mission leaves what counts toward the named objective to its player, so that the bots of
