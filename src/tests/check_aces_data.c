@@ -736,18 +736,21 @@ START_TEST(check_Aces_AircraftInvariants) {
     ck_assert_msg(zones[PM_ZONE_AILERONS] >= 1, "%s has no aileron zone", name);
     ck_assert_msg(zones[PM_ZONE_RUDDER] >= 1, "%s has no rudder zone", name);
 
-    // a gunner at each mount, and at no other
+    // a gunner at each mount, but where the gunner of another works it, and at no other
     ck_assert_int_le(a->numMounts, MAX_AIRCRAFT_MOUNTS);
+    int32_t men = 0;
     for (int32_t j = 0; j < MAX_AIRCRAFT_MOUNTS; j++) {
       const int32_t gunners = zones[PM_ZONE_GUNNER + j];
       if (j < a->numMounts) {
-        ck_assert_msg(gunners >= 1, "%s has no gunner zone for mount %d", name, j);
+        const bool own = Pm_MountGunner(a, j) == j;
+        men += own;
+        ck_assert_msg(own ? gunners >= 1 : gunners == 0, "%s has %d gunner zones for mount %d", name, gunners, j);
         ck_assert_msg(a->mounts[j].gunType, "%s's mount %d has no gun", name, j);
       } else {
         ck_assert_msg(gunners == 0, "%s has a gunner zone for mount %d, which it has not", name, j);
       }
     }
-    ck_assert_msg(a->crew > a->numMounts, "%s has a crew of %d for a pilot and %d gunners", name, a->crew, a->numMounts);
+    ck_assert_msg(a->crew > men, "%s has a crew of %d for a pilot and %d gunners", name, a->crew, men);
 
     // a gun drawn in its gunner's hands is drawn where it fires from: over its arcs, the tracers from its
     // drawn muzzle run within half a metre of the server's bullets, which start at the mount's

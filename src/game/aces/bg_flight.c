@@ -1657,6 +1657,16 @@ int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount) {
 /**
  * @see bg_flight.h
  */
+int32_t Pm_MountGunner(const PMoveAircraft *a, int32_t mount) {
+
+  const int32_t seat = Pm_MountSeat(a, mount);
+
+  return seat == -1 ? mount : Pm_SeatMount(a, seat);
+}
+
+/**
+ * @see bg_flight.h
+ */
 uint32_t Pm_GunnerBit(const PMoveAircraft *a, int32_t seat) {
 
   if (Pm_SeatMount(a, seat) == -1) {

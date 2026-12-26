@@ -102,6 +102,11 @@ typedef struct {
   int32_t rounds, spare;
 
   /**
+   * @brief The mount whose gun he serves, of those that he works.
+   */
+  int32_t mount;
+
+  /**
    * @brief The aircraft or balloon he is engaging, and when he opens fire on it, after his reaction.
    */
   const GameEntity *target;

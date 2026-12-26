@@ -1798,6 +1798,12 @@ int32_t Pm_SeatMount(const PMoveAircraft *a, int32_t seat);
 int32_t Pm_MountSeat(const PMoveAircraft *a, int32_t mount);
 
 /**
+ * @return The first of the mounts that the mount's gunner works, by which he is known: the mount itself, but for a
+ * second gun within reach of one seat, as a bomber's belly gun is, which the one man serves in turn with his first.
+ */
+int32_t Pm_MountGunner(const PMoveAircraft *a, int32_t mount);
+
+/**
  * @return The bit that stands for the gunner at the seat among the aircraft's gunners, in the order of
  * their seats, or 0 if the seat works no mount.
  */

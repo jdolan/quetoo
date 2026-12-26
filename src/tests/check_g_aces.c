@@ -7491,6 +7491,79 @@ START_TEST(gunner_runs_out_of_rounds) {
 } END_TEST
 
 /**
+ * @brief A gunner with a second gun within his reach, as a bomber's in its belly, is one man: he serves the gun that
+ * bears, one at a time, from one supply of rounds, and with him dead neither fires.
+ */
+START_TEST(gunner_serves_two_guns) {
+
+  gi.LinkEntity = Test_LinkEntity;
+  gi.WriteByte = Test_WriteByte;
+  gi.WriteShort = Test_WriteShort;
+  gi.WritePosition = Test_WritePosition;
+  gi.Multicast = Test_Multicast;
+  gi.Trace = Test_OpenTrace;
+
+  gameLevel.teams = true;
+
+  // the Gotha, whose rear gunner is given a gun that fires down and back
+  const int32_t index = Pm_AircraftIndex("gotha-g5");
+  ck_assert_int_ge(index, 0);
+  PMoveAircraft *a = (PMoveAircraft *) Pm_Aircraft(index);
+
+  a->numMounts = 3;
+  a->mounts[2] = (PMoveMount) {
+    .gunType = a->mounts[1].gunType,
+    .gun = Vec3_Fmaf(a->seats[2].origin, -.4f, Vec3_Up()),
+    .bearingMin = 120.f, .bearingMax = 180.f, .elevationMin = -80.f, .elevationMax = -30.f,
+  };
+
+  ck_assert_int_eq(0, Pm_MountGunner(a, 0));
+  ck_assert_int_eq(1, Pm_MountGunner(a, 1));
+  ck_assert_int_eq(1, Pm_MountGunner(a, 2));
+
+  GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(0.f, 0.f, 3000.f), Vec3_Zero());
+  gameAircraft[0].index = index;
+
+  // an enemy behind, above, and then below
+  const Vec3 behind[] = { MakeVec3(-150.f, 0.f, 80.f), MakeVec3(-100.f, 0.f, -120.f) };
+
+  for (int32_t k = 0; k < 2; k++) {
+    Test_Flier(1, &gameTeamList[TEAM_BLUE], Vec3_Add(cl->entity->s.origin, behind[k]), Vec3_Zero());
+    gameAircraft[1].index = index;
+
+    memset(gameAircraft[0].gunners, 0, sizeof(gameAircraft[0].gunners));
+    GameGunner *g = &gameAircraft[0].gunners[1];
+    *g = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = 20, .spare = 0, .mount = 1 };
+
+    gameLevel.time = 10000;
+    int32_t fired = 0;
+
+    for (int32_t i = 0; i < 20000 / QUETOO_TICK_MILLIS; i++) {
+      gameLevel.time += QUETOO_TICK_MILLIS;
+
+      const int32_t left = g->rounds;
+      G_RunGunners(cl);
+      if (g->rounds < left) {
+        ck_assert_int_eq(left - 1, g->rounds);
+        ck_assert_int_eq(k ? 2 : 1, g->mount);
+        fired++;
+      }
+    }
+
+    ck_assert_int_eq(20, fired);
+    ck_assert_int_eq(0, gameAircraft[0].gunners[2].burst.rounds);
+
+    // killed, he serves neither
+    *g = (GameGunner) { .rounds = 20, .mount = 1 };
+    for (int32_t i = 0; i < 5000 / QUETOO_TICK_MILLIS; i++) {
+      gameLevel.time += QUETOO_TICK_MILLIS;
+      G_RunGunners(cl);
+    }
+    ck_assert_int_eq(20, g->rounds);
+  }
+} END_TEST
+
+/**
  * @brief An objective scores the pilot and their team; the team that reaches the objective limit wins,
  * and the team's state carries its objectives and the limit after its points.
  */
@@ -10322,6 +10395,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, gunner_engages_balloons_when_free);
   tcase_add_test(tcase, gunner_faces_before_he_fires);
   tcase_add_test(tcase, gunner_runs_out_of_rounds);
+  tcase_add_test(tcase, gunner_serves_two_guns);
   tcase_add_test(tcase, destruction_scores_by_damage);
   tcase_add_test(tcase, aaa_stands_as_artillery);
   tcase_add_test(tcase, aaa_engages_the_enemy_in_the_air);

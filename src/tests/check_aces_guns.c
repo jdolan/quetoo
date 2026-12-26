@@ -305,7 +305,13 @@ START_TEST(check_Aces_MountArcs) {
         gunners++;
       }
     }
-    ck_assert_msg(gunners == a->numMounts, "%s: %d gunners for %d mounts", a->name, gunners, a->numMounts);
+
+    // a gunner may work a second gun, which has no gunner of its own
+    int32_t men = 0;
+    for (int32_t m = 0; m < a->numMounts; m++) {
+      men += Pm_MountGunner(a, m) == m;
+    }
+    ck_assert_msg(gunners == men, "%s: %d gunners' boxes for %d gunners", a->name, gunners, men);
 
     for (int32_t m = 0; m < a->numMounts; m++) {
       const PMoveMount *mount = &a->mounts[m];

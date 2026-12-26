@@ -231,8 +231,14 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->damageReportTime = 0;
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
+    // a gunner is his first mount's, and there is none at another that he works
+    if (i < a->numMounts && Pm_MountGunner(a, i) != i) {
+      s->gunners[i] = (GameGunner) { 0 };
+      continue;
+    }
+
     const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
-    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH };
+    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .mount = i };
     if (g) {
       s->gunners[i].rounds = Mini(g->drum, PM_GUNNER_ROUNDS);
       s->gunners[i].spare = PM_GUNNER_ROUNDS - s->gunners[i].rounds;
