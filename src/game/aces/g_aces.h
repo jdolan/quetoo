@@ -472,10 +472,11 @@ typedef struct {
   /**
    * @brief How far a bot whose pilot is wounded, or whose aircraft is damaged, has got on its way home to land;
    * the point of its runway that it means to touch down at, on the ground, and the heading of its approach,
-   * into the wind; and since when it has been at rest.
+   * into the wind; how far short of that point its final starts; and since when it has been at rest.
    */
   GameAiLanding landing;
   Vec3 touchdown, approach;
+  float finalRange;
   uint32_t restSince;
 
   /**
