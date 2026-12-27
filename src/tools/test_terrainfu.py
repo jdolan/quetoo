@@ -1144,7 +1144,7 @@ class GroundTest(unittest.TestCase):
     terrain[:, :20, 1] = 1.0  # woods in the west
     terrain[:, 40:45, 2] = 1.0  # a river running north and south
     _, crops, masks = ground.ground(np.zeros((16, 16)), terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
-    normal, specular, height = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
+    normal, specular, height, _ = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
                                                self.preset, 4)
     self.assertEqual((normal.shape, specular.shape, height.shape), ((128, 128, 3), (128, 128, 3), (128, 128)))
     # the height runs from 0 to 1, the river sunk into the ground below the woods' floor
@@ -1171,12 +1171,12 @@ class GroundTest(unittest.TestCase):
     terrain[:, :20, 1] = 1.0  # woods in the west
     terrain[:, 40:45, 2] = 1.0  # a river running north and south
     _, crops, masks = ground.ground(flat, terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
-    normal, _, height = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+    normal, _, height, _ = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
 
     bare = np.zeros((65, 65, 3))
     bare[:, 40:45, 2] = 1.0  # the same river, and no woods
     _, crops2, masks2 = ground.ground(flat, bare, (6400, 6400), (0, 100), 128, self.preset, 4)
-    normal2, _, height2 = ground.relief(flat, crops2, masks2, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+    normal2, _, height2, _ = ground.relief(flat, crops2, masks2, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
 
     # the canopy is in the normal map, where it shades, and not in the height, where parallax would shift it: the
     # woods' floor is as high as the same ground without woods
@@ -1205,17 +1205,45 @@ class GroundTest(unittest.TestCase):
         for bad in (["50", "50"], ["60", "40"], ["-1", "99"], ["1", "101"]):
           self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-range", *bad]), 1)
 
+  def test_main_writes_the_normal_specular_and_height_at_the_textures_size(self):
+    import tempfile, os
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+      heights = os.path.join(d, "heights.png")
+      Image.fromarray((np.tile(np.linspace(0, 255, 16), (16, 1))).astype(np.uint8), "L").save(heights)
+      out, norm, spec, height = (os.path.join(d, n) for n in ("ground.jpg", "ground_norm.jpg", "ground_spec.jpg",
+                                                              "ground_height.png"))
+      base = ["ground", heights, out, "--size", "1000", "1000", "--z-range", "0", "100", "--pixels", "64"]
+      self.assertEqual(terrainfu.main(base + ["--normalmap", norm, "--specularmap", spec, "--height-image", height]), 0)
+      for path in (out, norm, spec, height):
+        self.assertEqual(read_image(path).size, (64, 64))
+      # any one of them alone, and none is smaller, as there is no option to ask it
+      os.remove(height)
+      self.assertEqual(terrainfu.main(base + ["--height-image", height]), 0)
+      self.assertEqual(read_image(height).size, (64, 64))
+      with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+        terrainfu.main(base + ["--relief-pixels", "32"])
+
+  def test_true_parallax_is_the_depth_in_texels_squared(self):
+    # a height 8 m from black to white, 2 m a texel: 4 texels deep, which is the parallax 2, squared
+    self.assertAlmostEqual(ground.true_parallax((-3.0, 5.0), 2.0), 2.0)
+    self.assertAlmostEqual(ground.true_parallax((1.0, 1.0), 2.0), 0.0)
+    _, _, _, depth = ground.relief(np.zeros((16, 16)), np.zeros((64, 64), np.float32), None, (6400, 6400), (0, 100), 184.0,
+                                  64, self.preset, 4)
+    self.assertLess(depth[0], depth[1])
+
   def test_relief_height_range_clips_the_extremes(self):
     flat = np.zeros((16, 16))
     terrain = np.zeros((65, 65, 3))
     terrain[:, 40:45, 2] = 1.0  # a river sunk below the rest of the ground
     _, crops, masks = ground.ground(flat, terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
-    _, _, whole = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
-    _, _, clipped = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4, (5.0, 95.0))
+    _, _, whole, whole_depth = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+    _, _, clipped, depth = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4, (5.0, 95.0))
     # the whole runs from 0 to 1; the clipped does too, with a twentieth of the texels at each end, and its middle
     # has more of the range
     self.assertEqual((float(whole.min()), float(whole.max())), (0.0, 1.0))
     self.assertEqual((float(clipped.min()), float(clipped.max())), (0.0, 1.0))
+    self.assertLess(depth[1] - depth[0], whole_depth[1] - whole_depth[0])
     self.assertGreaterEqual(float((clipped == 0.0).mean()), 0.05 - 0.002)
     self.assertGreaterEqual(float((clipped == 1.0).mean()), 0.05 - 0.002)
     middle = (whole > np.percentile(whole, 25)) & (whole < np.percentile(whole, 75))
@@ -1240,15 +1268,6 @@ class GroundTest(unittest.TestCase):
       for path in maps:
         self.assertEqual(read_image(path).size, (64, 64))
 
-      # the normal and specular maps may be smaller than the texture, by a divisor of its size
-      self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--relief-pixels", "32", "--normalmap", maps[0],
-                                              "--specularmap", maps[1]]), 0)
-      self.assertEqual(read_image(out).size, (64, 64))
-      for path in maps:
-        self.assertEqual(read_image(path).size, (32, 32))
-      with contextlib.redirect_stderr(io.StringIO()):
-        for relief in ("24", "8"):
-          self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--relief-pixels", relief, "--normalmap", maps[0]]), 1)
 
   def test_the_same_seed_paints_the_same_land_at_any_size(self):
     terrain = np.zeros((65, 65, 3), dtype=np.float32)
@@ -1364,7 +1383,7 @@ class FrontTest(unittest.TestCase):
 
   def test_craters_fill_with_water_that_shines(self):
     _, crops, masks = self.painted()
-    _, specular, _ = ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, self.PIXELS, self.preset, 5)
+    _, specular, _, _ = ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, self.PIXELS, self.preset, 5)
     shine = self.preset["front"]["shine"]
     pool = masks[-1].water > 0.9
     self.assertGreater(int(pool.sum()), 20)
@@ -1834,8 +1853,8 @@ class SeasonTest(unittest.TestCase):
     def made(season):
       preset, _, crops, masks = self.painted(season)
       return preset, ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, 192, preset, 3)
-    _, (summer_normal, summer_specular, _) = made("summer")
-    preset, (winter_normal, winter_specular, _) = made("winter")
+    _, (summer_normal, summer_specular, _, _) = made("summer")
+    preset, (winter_normal, winter_specular, _, _) = made("winter")
     # the fields' rows and hedges are filled in
     rough = lambda n: float(np.abs(np.diff(n[10:100, 80:170, 0], axis=1)).mean())
     self.assertLess(rough(winter_normal), 0.6 * rough(summer_normal))
@@ -1845,7 +1864,7 @@ class SeasonTest(unittest.TestCase):
     self.assertLess(float(winter_specular[river][..., 0].mean()), float(summer_specular[river][..., 0].mean()))
     self.assertLessEqual(float(winter_specular[..., 0].max()), preset["shine"]["water"] + 1e-6)
     # autumn's wet earth shines more than summer's
-    _, (_, autumn_specular, _) = made("autumn")
+    _, (_, autumn_specular, _, _) = made("autumn")
     self.assertGreater(float(autumn_specular[10:100, 90:110, 0].mean()), float(summer_specular[10:100, 90:110, 0].mean()))
 
   def test_the_front_takes_each_season(self):
