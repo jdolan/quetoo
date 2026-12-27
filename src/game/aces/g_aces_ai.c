@@ -420,6 +420,27 @@ typedef struct {
   float pursuitRange, attackCone, deck;
 
   /**
+   * @brief How many seconds of closing speed ahead of its target a bot breaks off from it, at the least
+   * `breakOffRange`: a fast pull-down at it breaks sooner than a slow chase.
+   */
+  float breakOffTime;
+
+  /**
+   * @brief The skill below which a bot has no foresight, and from which it has all of it, evenly between: it
+   * judges where the others will be by the turns that they make and it makes, rather than by straight lines,
+   * and attacks within range of its guns at any bearing, rather than within `attackCone`.
+   */
+  float turnJudgeNone, turnJudgeAll;
+
+  /**
+   * @brief The height above the ground from which a bot with foresight attacks a target within range of its guns
+   * whatever its bearing, and so pulls down at one below it, rather than hold level, or climb, with
+   * its nose off it: the fight is a circle, in which the shots come to the pilot whose nose is on it.
+   * Below it, a bot attacks only within the cone, as it does near the deck.
+   */
+  float turnOnHeight;
+
+  /**
    * @brief The steepest that a bot dives on its target, as the sine of the angle, below the height
    * above the ground from which it can pull out of a steeper one, and above it; and the share of its
    * never-exceed speed from which it eases out of a dive, and throttles back, until at the speed it
@@ -821,6 +842,10 @@ static const GameAiDoctrine doctrine = {
   .approachHeight = 200.f,
   .pursuitRange = 500.f,
   .attackCone = 60.f,
+  .breakOffTime = 1.5f,
+  .turnJudgeNone = .35f,
+  .turnJudgeAll = .85f,
+  .turnOnHeight = 450.f,
   .deck = 600.f,
   .diveLimit = .4f,
   .diveHeight = 600.f,
@@ -3134,6 +3159,76 @@ static Vec3 G_Ai_Avoid(const GameClient *cl) {
 }
 
 /**
+ * @return How the aircraft's velocity turns, in radians a second about an axis, from its last moves.
+ */
+static Vec3 G_Ai_Turning(const GameClient *cl) {
+
+  GameAiPilot *p = &gamePilots[cl->ps.client];
+  const Vec3 velocity = cl->ps.pmState.velocity;
+
+  if (gameLevel.time - p->turnTime >= 200) {
+    const float seconds = (gameLevel.time - p->turnTime) * .001f;
+    if (seconds < 1.f && Vec3_Dot(p->lastVelocity, p->lastVelocity) > 1.f && Vec3_Dot(velocity, velocity) > 1.f) {
+      p->turn = Vec3_Scale(Vec3_Cross(p->lastVelocity, velocity), 1.f / (Vec3_Dot(velocity, velocity) * seconds));
+    } else {
+      p->turn = Vec3_Zero();
+    }
+    p->lastVelocity = velocity;
+    p->turnTime = gameLevel.time;
+  }
+
+  return p->turn;
+}
+
+/**
+ * @return How much foresight the bot has, from 0, none, for a new pilot, to 1, all of it, for an ace.
+ */
+static float G_Ai_Foresight(const GameClient *cl) {
+  return Clampf01((G_Ai_Skill(cl) - doctrine.turnJudgeNone) / (doctrine.turnJudgeAll - doctrine.turnJudgeNone));
+}
+
+/**
+ * @brief Where the bot and the other come nearest, each carried on at the turn that it makes, as much of it as
+ * the bot's skill carries on, rather than straight on.
+ * @param when In, the time of their nearest approach on straight lines; out, on the turns, or unchanged if the
+ * bot carries on none.
+ * @param miss In and out, where the other lies from the bot then.
+ */
+static void G_Ai_TurnedApproach(const GameClient *cl, const GameClient *other, float horizon, float *when, Vec3 *miss) {
+
+  const float share = G_Ai_Foresight(cl);
+  if (share <= 0.f) {
+    return;
+  }
+
+  Vec3 pa = cl->entity->s.origin, pb = other->entity->s.origin;
+  Vec3 va = cl->ps.pmState.velocity, vb = other->ps.pmState.velocity;
+  const float la = Vec3_Length(va), lb = Vec3_Length(vb);
+  const Vec3 wa = Vec3_Scale(G_Ai_Turning(cl), share), wb = Vec3_Scale(G_Ai_Turning(other), share);
+
+  float best = Vec3_Distance(pa, pb), bestTime = 0.f;
+  Vec3 bestMiss = Vec3_Subtract(pb, pa);
+
+  const float step = .1f;
+  for (float u = step; u <= horizon; u += step) {
+    va = Vec3_Scale(Vec3_Normalize(Vec3_Fmaf(va, step, Vec3_Cross(wa, va))), la);
+    vb = Vec3_Scale(Vec3_Normalize(Vec3_Fmaf(vb, step, Vec3_Cross(wb, vb))), lb);
+    pa = Vec3_Fmaf(pa, step, va);
+    pb = Vec3_Fmaf(pb, step, vb);
+
+    const float distance = Vec3_Distance(pa, pb);
+    if (distance < best) {
+      best = distance;
+      bestTime = u;
+      bestMiss = Vec3_Subtract(pb, pa);
+    }
+  }
+
+  *when = bestTime;
+  *miss = bestMiss;
+}
+
+/**
  * @brief Looks for an aircraft, of any team, that the bot will strike if neither turns. The closest
  * approach of two aircraft that fly straight on is where their relative position, along their relative
  * velocity, is least: at `t = -(r . v) / (v . v)` seconds, by as much as `|r + v t|`. If that is within a
@@ -3209,16 +3304,19 @@ static bool G_Ai_Collision(const GameClient *cl, GameAiPilot *p, float height, V
       continue;
     }
 
-    if (t <= 0.f || t >= soonest || t >= horizon) {
+    float when = t;
+    Vec3 m = Vec3_Fmaf(r, t, v);
+    G_Ai_TurnedApproach(cl, other, horizon, &when, &m);
+
+    if (when <= 0.f || when >= soonest || when >= horizon) {
       continue;
     }
 
-    const Vec3 m = Vec3_Fmaf(r, t, v);
     const float margin = G_Ai_Skilled(&doctrine.collisionSpans, s) * Maxf(span, Pm_Wingspan(G_Ai_Aircraft(other))) +
       G_Ai_Skilled(&doctrine.collisionLag, s) * sqrtf(vv);
 
     if (Vec3_Length(m) < margin) {
-      soonest = t;
+      soonest = when;
       miss = m;
       imminent = true;
       threat = other;
@@ -5534,12 +5632,20 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     const Vec3 lead = Pm_GunLead(origin, velocity, p->target->s.origin, targetVelocity);
 
     // too near, and closing, it breaks away to its side and up, rather than colliding, as near as its
-    // skill lets it pass its target
+    // skill lets it pass its target, and no nearer than it closes in a second and a half
     const Vec3 toward = Vec3_Normalize(Vec3_Subtract(p->target->s.origin, origin));
     const Vec3 approach = Vec3_Subtract(velocity, targetVelocity);
-    const float breakOff = G_Ai_Skilled(&doctrine.breakOffRange, G_Ai_PassSkill(cl, p->target->client, approach));
-    if (distance < breakOff && Vec3_Dot(approach, toward) > 0.f) {
-      p->direction = Vec3_Normalize(Vec3_Fmaf(Vec3_Cross(toward, Vec3_Up()), .5f, Vec3_Up()));
+    const float closing = Vec3_Dot(approach, toward);
+    const float breakOff = Maxf(G_Ai_Skilled(&doctrine.breakOffRange, G_Ai_PassSkill(cl, p->target->client, approach)),
+                                doctrine.breakOffTime * closing);
+    if (distance < breakOff && closing > 0.f) {
+
+      // up, and to the side that passes astern of the target, rather than across its nose
+      Vec3 side = Vec3_Cross(toward, Vec3_Up());
+      if (p->target->client && Vec3_Dot(side, G_Ai_Forward(p->target->client)) > 0.f) {
+        side = Vec3_Negate(side);
+      }
+      p->direction = Vec3_Normalize(Vec3_Fmaf(side, .5f, Vec3_Up()));
       p->direction = Vec3_Normalize(Vec3_Fmaf(p->direction, doctrine.avoidGain, G_Ai_Avoid(cl)));
       p->throttle = 1.f;
       return;
@@ -5556,10 +5662,13 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
     // near, and ahead of it, it attacks, and flies onto the target's lead, down to it if it must, and up
     // to it no more steeply than its speed carries it: zooming when it is fast, and when it is not,
-    // turning as it climbs, so that it does not stall below its enemy. Below the deck, it attacks only
-    // within range of its guns, and otherwise climbs as it turns
+    // turning as it climbs, so that it does not stall below its enemy. Within range of its guns, and clear
+    // of the ground, it does so whatever its bearing. Below the deck, it attacks only within range of its
+    // guns, and otherwise climbs as it turns
     const float pursuit = height < doctrine.deck ? doctrine.fireRange : doctrine.pursuitRange;
-    if (!leaving && distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.attackCone))) {
+    const bool turnsOn = distance < doctrine.fireRange && height >= doctrine.turnOnHeight;
+    const float cone = turnsOn ? Mixf(doctrine.attackCone, 180.f, G_Ai_Foresight(cl)) : doctrine.attackCone;
+    if (!leaving && distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(cone))) {
       p->direction = lead;
 
       const float zoom = doctrine.zoom * Clampf01((speed - climbSpeed) / doctrine.zoomSpeed);

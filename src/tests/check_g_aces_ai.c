@@ -2325,6 +2325,194 @@ START_TEST(pilot_flying_out_of_a_circle_still_breaks_from_a_collision)
 END_TEST
 
 /**
+ * @brief A flat ground, at the height that `raisedGround` gives.
+ */
+static float raisedGround;
+
+static CollisionTrace Test_TraceRaisedGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  if (start.z < raisedGround) {
+    tr.startSolid = true;
+    tr.fraction = 0.f;
+    tr.end = start;
+  } else if (end.z < raisedGround) {
+    tr.fraction = (start.z - raisedGround) / (start.z - end.z);
+    tr.end = Vec3_Mix(start, end, tr.fraction);
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A pilot with an enemy within range of its guns, close below it and behind it, outside its cone, pulls down
+ * at it, as the fight is a circle that its nose must come onto the enemy to win; out of range of its guns, or low,
+ * it does not, but holds its height or climbs, to come in above the enemy, as it did.
+ */
+START_TEST(pilot_pulls_down_at_an_enemy_close_below)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    const struct {
+      const char *name;
+      float skill, height, above, enemyX, enemyY;
+      bool pullsDown;
+    } cases[] = {
+      { "an ace, an enemy close below and abeam, 1500 m up", .9f, 1500.f, 1500.f, 40.f, 70.f, true },
+      { "an ace, an enemy close below and abeam, 500 m up", .9f, 1500.f, 500.f, 40.f, 70.f, true },
+      { "an ace, an enemy close below and abeam, 400 m up", .9f, 1500.f, 400.f, 40.f, 70.f, false },
+      { "a new pilot, an enemy close below and abeam, 1500 m up", .1f, 1500.f, 1500.f, 40.f, 70.f, false },
+      { "an ace, an enemy below and abeam, out of range of its guns", .9f, 1500.f, 1500.f, 100.f, 600.f, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      memset(gamePilots, 0, 2 * sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, cases[c].height));
+      testGameAi.personality.skill = cases[c].skill;
+      Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(cases[c].enemyX, cases[c].enemyY, cases[c].height - 60.f));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_TraceRaisedGround;
+      raisedGround = cases[c].height - cases[c].above;
+
+      gameLevel.time = 100000;
+      gameAircraft[1].fireTime = gameLevel.time;
+      p->flying = p->departed = true;
+      p->target = NULL;
+      for (int32_t i = 0; i < 2; i++) {
+        testClients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+        gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+      }
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+      ck_assert_msg(p->target == testClients[1].entity, "%s: no target", cases[c].name);
+      if (cases[c].pullsDown) {
+        ck_assert_msg(p->direction.z < -.1f, "%s: direction.z %.2f", cases[c].name, p->direction.z);
+      } else {
+        ck_assert_msg(p->direction.z > -.05f, "%s: direction.z %.2f", cases[c].name, p->direction.z);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief A pilot closing fast on the enemy that it hunts breaks off sooner than a slow one, and to the side that
+ * passes astern of the enemy, rather than across its nose.
+ */
+START_TEST(pilot_breaks_off_a_fast_close_astern)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    const struct {
+      const char *name;
+      float speed, enemyHeading;
+      bool breaks, astern;
+    } cases[] = {
+      { "a fast closer, the enemy flying to the left", 150.f, 90.f, true, true },
+      { "a fast closer, the enemy flying to the right", 150.f, -90.f, true, true },
+      { "a slow closer at the same range", 40.f, 90.f, false, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      memset(gamePilots, 0, 2 * sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1500.f));
+      Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(100.f, 90.f, 1500.f));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_OpenTrace;
+
+      GameAi bot = { .personality = { .skill = .9f } };
+      testClients[0].ai = &bot;
+      testClients[0].inventory[AMMO_BULLETS] = testClients[0].inventory[AMMO_FUEL] = INT16_MAX;
+      testClients[0].entity->health = testClients[0].entity->maxHealth = 100;
+      gameAircraft[0].engine = gameAircraft[0].power = gameAircraft[0].airframe = gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      gameLevel.time = 100000;
+      p->flying = p->departed = true;
+      testClients[0].ps.pmState.velocity = MakeVec3(cases[c].speed, 0.f, 0.f);
+
+      // the enemy flies across, to its left or its right
+      testClients[1].ps.pmState.viewAngles = MakeVec3(0.f, cases[c].enemyHeading, 0.f);
+      testClients[1].ps.pmState.velocity = Vec3_Scale(Vec3_Normalize(MakeVec3(0.f, cases[c].enemyHeading > 0.f ? 1.f : -1.f, 0.f)), 20.f);
+      gameAircraft[1].fireTime = gameLevel.time;
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+      testClients[0].ai = NULL;
+
+      ck_assert_msg(p->target == testClients[1].entity, "%s: no target", cases[c].name);
+
+      const bool breaks = p->direction.z > .3f;
+      ck_assert_msg(breaks == cases[c].breaks, "%s: direction %.2f %.2f %.2f", cases[c].name, p->direction.x, p->direction.y, p->direction.z);
+
+      // astern of the enemy is against the way that it flies
+      if (cases[c].astern) {
+        ck_assert_msg(p->direction.y * (cases[c].enemyHeading > 0.f ? 1.f : -1.f) < -.3f, "%s: direction %.2f %.2f %.2f",
+                      cases[c].name, p->direction.x, p->direction.y, p->direction.z);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief An ace judges the pilot that turns toward its path by the turn that it makes, and breaks away from it where
+ * a straight line would miss it by far; a new pilot, who carries on no turn, flies on.
+ */
+START_TEST(ace_avoids_a_pilot_turning_into_its_path)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    const struct {
+      const char *name;
+      float skill, turn;
+      bool breaks;
+    } cases[] = {
+      { "an ace, the other turning", .9f, -.5f, true },
+      { "an ace, the other flying straight", .9f, 0.f, false },
+      { "a new pilot, the other turning", .1f, -.5f, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      memset(gamePilots, 0, 2 * sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1500.f));
+      Test_FlightBot(1, &gameTeamList[TEAM_RED], armed, MakeVec3(120.f, 60.f, 1500.f));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_OpenTrace;
+
+      GameAi bot = { .personality = { .skill = cases[c].skill } };
+      testClients[0].ai = &bot;
+      testClients[0].inventory[AMMO_BULLETS] = testClients[0].inventory[AMMO_FUEL] = INT16_MAX;
+      testClients[0].entity->health = testClients[0].entity->maxHealth = 100;
+      gameAircraft[0].engine = gameAircraft[0].power = gameAircraft[0].airframe = gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      gameLevel.time = 100000;
+      p->flying = p->departed = true;
+      testClients[0].ps.pmState.velocity = MakeVec3(60.f, 0.f, 0.f);
+      testClients[1].ps.pmState.velocity = MakeVec3(0.f, -60.f, 0.f);
+
+      // the other turns hard, toward the bot's path, as its last moves show
+      gamePilots[1].turn = MakeVec3(0.f, 0.f, cases[c].turn);
+      gamePilots[1].lastVelocity = testClients[1].ps.pmState.velocity;
+      gamePilots[1].turnTime = gameLevel.time;
+      gamePilots[0].turnTime = gameLevel.time;
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+      testClients[0].ai = NULL;
+
+      ck_assert_msg((p->breakUntil > gameLevel.time) == cases[c].breaks, "%s: breakUntil %u", cases[c].name, p->breakUntil);
+    }
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameAiTests(TCase *tcase) {
@@ -2367,4 +2555,7 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, pilot_leaves_a_circle_that_gains_nothing);
   tcase_add_test(tcase, pilot_flies_out_of_a_circle_when_slow_and_low);
   tcase_add_test(tcase, pilot_flying_out_of_a_circle_still_breaks_from_a_collision);
+  tcase_add_test(tcase, pilot_pulls_down_at_an_enemy_close_below);
+  tcase_add_test(tcase, pilot_breaks_off_a_fast_close_astern);
+  tcase_add_test(tcase, ace_avoids_a_pilot_turning_into_its_path);
 }

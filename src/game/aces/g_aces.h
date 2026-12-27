@@ -466,6 +466,13 @@ typedef struct {
   Vec3 breakDirection;
 
   /**
+   * @brief How the bot's velocity turns, in radians a second about an axis, as its last moves show, which the
+   * bots about it read to judge where it will be: the velocity it had, when it had it, and the turn.
+   */
+  Vec3 lastVelocity, turn;
+  uint32_t turnTime;
+
+  /**
    * @brief How the bot fares with the clouds: when it flew into one, or 0 if it is clear of them; the
    * side that it turned to skirt one, which it keeps, rather than dither; how sound it was when it last
    * decided, until when it counts itself pursued and shot at, and so breaks for cover in a cloud, and
