@@ -694,10 +694,29 @@ START_TEST(mission_escorts_a_flight) {
 } END_TEST
 
 /**
+ * @brief A practice game, which a sortie and a campaign mission are, announces no one's coming or going, bots'
+ * or the player's, and a match of several players announces every one's.
+ */
+START_TEST(practice_game_announces_no_one) {
+
+  GameClient bot = { .ai = (GameAi *) &bot }, player = { 0 };
+
+  gameLevel.practice = true;
+  ck_assert(!G_ClientAnnounced_Aces(&bot));
+  ck_assert(!G_ClientAnnounced_Aces(&player));
+
+  gameLevel.practice = false;
+  ck_assert(G_ClientAnnounced_Aces(&bot));
+  ck_assert(G_ClientAnnounced_Aces(&player));
+
+} END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameMissionTests(TCase *tcase) {
 
+  tcase_add_test(tcase, practice_game_announces_no_one);
   tcase_add_test(tcase, bots_leave_a_missions_balloon_to_its_player);
   tcase_add_test(tcase, mission_names_a_livery);
   tcase_add_test(tcase, mission_is_a_single_life);

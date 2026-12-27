@@ -2275,6 +2275,13 @@ void G_ClientWillDisconnect_Aces(GameClient *cl);
 bool G_AutoJoin_Aces(const GameClient *cl);
 
 /**
+ * @return False in a practice game, which is a sortie or a campaign mission: the player's own, whose
+ * bots come and go as their level brings them and sends them home, and who have no one to be told of
+ * them. A match of several players announces whoever joins and leaves.
+ */
+bool G_ClientAnnounced_Aces(const GameClient *cl);
+
+/**
  * @brief A pilot who asks for another team, by their `team`, joins it as they next spawn, from the
  * respawn menu, with the aircraft they choose there. Changing teams in the air would leave them
  * flying the other team's aircraft.

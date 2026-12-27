@@ -521,6 +521,13 @@ bool G_AutoJoin_Aces(const GameClient *cl) {
 /**
  * @see g_aces.h
  */
+bool G_ClientAnnounced_Aces(const GameClient *cl) {
+  return !gameLevel.practice;
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ClientRequestTeam_Aces(GameClient *cl) {
 }
 

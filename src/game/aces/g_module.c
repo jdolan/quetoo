@@ -128,6 +128,8 @@ void G_Module_Init(void) {
 
     G_AutoJoin = G_AutoJoin_Aces;
 
+    G_ClientAnnounced = G_ClientAnnounced_Aces;
+
     G_ClientSpawnEffect = G_ClientSpawnEffect_Aces;
 
     G_ClientPainEffect = G_ClientPainEffect_Aces;
