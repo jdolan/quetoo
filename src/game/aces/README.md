@@ -610,8 +610,7 @@ the level's roster would add them; the `ai` key names any it should crew first, 
 
 The `ai` key may also name a group of the roster, such as `airmen-britain`: each seat that comes to it takes one of
 the group, at random. So `"ai" "Richthofen airmen-germany"` is Richthofen and men that nobody would know. An entry of
-`ai.lst` is in a group by its `group` key, and joins only when it is asked for, by its name or its group: matches
-never draw it.
+`ai.lst` is in a group by its `group` key: the airmen, whom [a match's pilots](#a-matchs-pilots) are drawn from too.
 
 An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
 as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
@@ -999,6 +998,28 @@ left out. A scenario that cannot be loaded at all is warned of, and the map is p
 The level's settings are resolved as ever: the server's setting, if it is not `default`, else the map
 list entry's key, else the worldspawn's, which is the scenario's where it sets one, else the built-in.
 
+### A match's pilots
+
+A match's bots are airmen that nobody would know, of the nations at its front, but for its aces, named pilots of
+`ai.lst`: roughly one in eight of a team's bots, and one at least, so two from twelve a team and three from twenty.
+The airmen come from the groups that the worldspawn's `airmen` key names, as
+`"airmen-france airmen-germany"`, or, once none of those is free, or where it names none, from any group of their
+team. Half of them are new to it, a third average, and none better than .7.
+
+A team's aces are chosen from the pilots whom the worldspawn's `aces` key names, as bots who may be them join.
+One who flies a livery of their own from a field of the team's comes first, and flies it, so that players can tell
+who is who. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
+night raid does; with no `aces` at all, an ace is any named pilot of the team's who flies its aircraft. A named
+pilot whom a player picked, or whom the `ai` key names, counts as one of their team's aces. A
+[mission](#objectives) draws no ace: it names its own.
+
+A bot flies the livery that its `ai.lst` entry names for the aircraft it flies, and the aircraft as modelled where it
+names none, so that the pilots with their own stand out. A player wears any that they choose.
+
+A match sets `min_clients` to 16, eight a side, and a flight that its scenario flies joins on top. About one AI in
+eight is an ace, and so is at least one a side where the scenario lists any for its front and year, and the rest are
+airmen. Each human who joins takes a bot's place.
+
 ### Editing a scenario
 
 The in-game editor edits the scenario that the level plays, if it plays one, as `map cappy multiplayer-summer-1915`
@@ -1053,8 +1074,8 @@ cold came out of the northeast, and reversed it.
 
 Each is built out in full, which is to say that every key of the worldspawn was considered, and the
 balloons and the AI pilots chosen to suit. `multiplayer-summer-1915` and `multiplayer-winter-1917` set the kite balloons, which are
-two each, at the height their season hung them, and name the pilots of the day, in the `ai` key; `multiplayer-night-1918` flies none, as they
-were hauled down at night, and names no pilot, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
+two each, at the height their season hung them, and name the pilots of the day, in the `aces` key; `multiplayer-night-1918` flies none, as they
+were hauled down at night, and has no ace, as none of the roster flew by night. `multiplayer-autumn-1917` places its own three balloons a team, so that they stand differently from mission to
 mission. Each names its
 sky's family, `overcast` where it rains or snows, and `clear` where it is fair. Each scenario file begins
 with its history, a line for each aircraft it keeps, and its mission: the objectives it plays for, which

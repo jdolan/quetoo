@@ -152,49 +152,6 @@ static void setBotCount(AcesCreateServerViewController *self, size_t count) {
 }
 
 /**
- * @brief Selects `count` bots at random, by turns from each team, that the teams are even.
- */
-static void selectBots(AcesCreateServerViewController *self, size_t count) {
-
-  CollectionView *lists[] = { (CollectionView *) self->entente, (CollectionView *) self->centralPowers };
-
-  size_t *candidates[lengthof(lists)];
-  size_t numCandidates[lengthof(lists)];
-
-  for (size_t i = 0; i < lengthof(lists); i++) {
-    $(lists[i], deselectAll);
-
-    numCandidates[i] = lists[i]->dataSource.numberOfItems(lists[i]);
-
-    candidates[i] = calloc(Maxi(1, (int32_t) numCandidates[i]), sizeof(size_t));
-    assert(candidates[i]);
-
-    for (size_t j = 0; j < numCandidates[i]; j++) {
-      candidates[i][j] = j;
-    }
-  }
-
-  size_t team = Randomu() % lengthof(lists);
-
-  for (size_t picked = 0; picked < count && (numCandidates[0] || numCandidates[1]); team ^= 1) {
-    if (numCandidates[team]) {
-      const size_t j = Randomu() % numCandidates[team];
-
-      IndexPath *indexPath = $(alloc(IndexPath), initWithIndex, candidates[team][j]);
-      $(lists[team], selectItemAtIndexPath, indexPath);
-      release(indexPath);
-
-      candidates[team][j] = candidates[team][--numCandidates[team]];
-      picked++;
-    }
-  }
-
-  for (size_t i = 0; i < lengthof(lists); i++) {
-    free(candidates[i]);
-  }
-}
-
-/**
  * @brief FsEnumerator for the maps that the map Select offers: those made for aces.
  */
 static void enumerateMaps(const char *path, void *data) {
@@ -245,24 +202,20 @@ static void botsDidModifySelection(CollectionView *collectionView, const Array *
 }
 
 /**
- * @brief TextViewDelegate for the Bots field, which selects as many bots, of both teams. An empty
- * field defers to the level, and selects none.
+ * @brief TextViewDelegate for the Bots field, which asks for as many bots as the game draws them, airmen and an
+ * ace, and selects none. An empty field defers to the level.
  */
 static void aiCountDidEndEditing(TextView *textView) {
 
   AcesCreateServerViewController *this = textView->delegate.self;
 
+  $((CollectionView *) this->entente, deselectAll);
+  $((CollectionView *) this->centralPowers, deselectAll);
+
   const String *string = (String *) textView->attributedText;
   if (string->length) {
-    const size_t available = this->entente->numAi;
-    const size_t count = Mini(Maxi(0, atoi(string->chars)), (int32_t) available);
-
-    selectBots(this, count);
-    setBotCount(this, count);
+    setBotCount(this, Mini(Maxi(0, atoi(string->chars)), MAX_CLIENTS - 1));
   } else {
-    $((CollectionView *) this->entente, deselectAll);
-    $((CollectionView *) this->centralPowers, deselectAll);
-
     cgi.SetCvarString("sv_minClients", "0");
     $(textView, setDefaultText, NULL);
   }

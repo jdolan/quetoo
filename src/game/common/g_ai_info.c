@@ -441,30 +441,22 @@ static const GameAiRoster *G_Ai_GetRoster_level(const GameTeam *team) {
 }
 
 /**
- * @brief Create the user info for the specified bot and return its roster entry.
+ * @brief The tail of the `G_Ai_DrawRoster` chain.
  *
  * @details Only the entries of no group that `g_aiMaxSkill` allows (`G_Ai_IsAllowed`) are drawn. Assigns
- * the level's first allowed AI player, by the `ai` key, that is not in the game. Once none is left,
- * assigns the next allowed roster entry from a shuffled order that is not in the game, so that
- * entries are handed out in a random sequence without repeating until every entry has been used,
- * at which point the order is reshuffled. If every allowed entry is in the game, one repeats.
+ * the next of them from a shuffled order that is not in the game, so that entries are handed out in a
+ * random sequence without repeating until every entry has been used, at which point the order is
+ * reshuffled. If every allowed entry is in the game, one repeats.
  *
  * In team play, an entry that names a team joins it, so the next is one for the team given, or for the
  * one with the fewest players if none is, or one that names none: one of another team's only if none is
- * left, and a repeat of the team's own before that. A team given also keeps the level's AI players to
- * its own.
- * @return The roster entry, or NULL if the roster has no entry that `g_aiMaxSkill` allows.
+ * left, and a repeat of the team's own before that.
  */
-const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info) {
-
-  if (aiRosterCount == 0) {
-    return NULL;
-  }
+static const GameAiRoster *G_Ai_DrawRoster_Common(const GameClient *cl, const GameTeam *team, char *info) {
 
   const GameTeam *wanted = gameLevel.teams ? (team ?: G_SmallestTeam()) : NULL;
 
-  const GameAiRoster *entry = G_Ai_GetRoster_level(gameLevel.teams ? team : NULL);
-  const GameAiRoster *repeat = NULL, *other = NULL, *otherRepeat = NULL;
+  const GameAiRoster *entry = NULL, *repeat = NULL, *other = NULL, *otherRepeat = NULL;
 
   bool reshuffled = false;
 
@@ -523,6 +515,30 @@ const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, c
   G_Ai_GetRosterInfo(cl, entry, info);
 
   return entry;
+}
+
+GameAiDrawRosterHook G_Ai_DrawRoster = G_Ai_DrawRoster_Common;
+
+/**
+ * @brief Create the user info for the specified bot and return its roster entry.
+ *
+ * @details The level's first AI player, by the `ai` key, that `g_aiMaxSkill` allows, that may play for
+ * the team given and that is not in the game; once none is left, one that `G_Ai_DrawRoster` draws.
+ * @return The roster entry, or NULL if the roster has none to give.
+ */
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info) {
+
+  if (aiRosterCount == 0) {
+    return NULL;
+  }
+
+  const GameAiRoster *entry = G_Ai_GetRoster_level(gameLevel.teams ? team : NULL);
+  if (entry) {
+    G_Ai_GetRosterInfo(cl, entry, info);
+    return entry;
+  }
+
+  return G_Ai_DrawRoster(cl, team, info);
 }
 
 /**
@@ -601,6 +617,68 @@ int32_t G_Ai_LevelRosterCount(void) {
   }
 
   return count;
+}
+
+/**
+ * @brief Chooses the AI player that the population control kicks when there are more clients than the level
+ * wants. A bot that the server no longer allows goes first, of whichever team. Otherwise, with teams on, it
+ * is one of the team with the most players, so that a human who joins takes a place on a team that is no
+ * larger for it; where two teams are level, or the largest has no bot that may go, any may. Of those, a bot that
+ * the level does not name goes before one that it does, and the last of its kind before the first. Players are
+ * counted as `G_Ai_CountClients` counts them against the number the level wants: the humans playing, and the bots
+ * that the population control adds, so that the scripted flights, which come on top, never make a team look larger.
+ * @return The client to kick, or NULL if there is no bot that may go.
+ */
+const GameClient *G_Ai_KickChoice(void) {
+
+  G_ForEachClient(cl, {
+    if (cl->ai && !cl->ai->added && !G_Ai_IsAllowed(cl->ai->roster)) {
+      return cl;
+    }
+  });
+
+  const GameTeam *largest = NULL;
+  if (gameLevel.teams) {
+    int32_t sizes[MAX_TEAMS] = { 0 };
+
+    G_ForEachClient(cl, {
+      const bool counted = cl->ai ? !cl->ai->added : !cl->persistent.spectator;
+      const ptrdiff_t index = cl->persistent.team - gameTeamList;
+      if (counted && cl->persistent.team && index >= 0 && index < MAX_TEAMS) {
+        sizes[index]++;
+      }
+    });
+
+    int32_t most = 0, numMost = 0;
+    for (int32_t i = 0; i < MAX_TEAMS; i++) {
+      if (sizes[i] > most) {
+        most = sizes[i];
+        numMost = 1;
+        largest = &gameTeamList[i];
+      } else if (most && sizes[i] == most) {
+        numMost++;
+      }
+    }
+
+    if (numMost != 1) {
+      largest = NULL;
+    }
+  }
+
+  for (int32_t pass = 0; pass < 2; pass++) {
+    const GameClient *kick = NULL;
+    G_ForEachClient(cl, {
+      if (cl->ai && !cl->ai->added && (pass || !largest || cl->persistent.team == largest) &&
+          (!kick || !G_Ai_IsLevelRoster(cl->ai->roster))) {
+        kick = cl;
+      }
+    });
+    if (kick || !largest) {
+      return kick;
+    }
+  }
+
+  return NULL;
 }
 
 /**

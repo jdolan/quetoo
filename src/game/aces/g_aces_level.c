@@ -510,6 +510,8 @@ bool G_CheckCvars_Aces(void) {
  chart_bounds : The rectangle of the world that the level's chart, charts/<map>/chart.jpg, covers, as four numbers, min x, min y, max x, max y, in metres (e.g. -8112 -8112 8112 8112). The map's build writes it, with the chart: do not set it by hand. The client game places the chart, the aerodromes and the landmarks by it, and the bots keep to it. Unset, the level has no chart, and the world model's bounds stand in.
  min_clients : The number of clients, humans and AI, the game fills to; unset, 0.
  ai : The AI players, by name and separated by spaces, that join the level first. They always join, even beyond min_clients; any others that min_clients asks for are picked at random.
+ aces : The named pilots of ai.lst, by name and separated by spaces, whom a match's aces are chosen from; a team that it names none of has no ace; unset, any named pilot of the team.
+ airmen : The groups of ai.lst, separated by spaces, that a match's other AI players come from, as airmen-france airmen-germany; unset, any of their team.
  time_limit : The time limit in minutes; unset, 20.
  objective_limit : The objective points that end a match, when a team, or a pilot without teams, has scored them, as g_objectiveLimit; unset, none. A scenario that plays objectives sets it.
  single_life : Set to 1 for a practice match in which the player flies once, as a Sortie does: shot down, or landed, they see how they did, and may play it again; unset, 0. It has no effect on a server.
@@ -636,6 +638,9 @@ void G_ConfigureLevel_Aces(void) {
   G_PublishClouds();
 
   G_InitAerodromes();
+
+  // the match's bots are drawn from the level's airmen and aces
+  G_Ai_InitDraw();
 
   // the flights take off from the aerodromes, and fly their waypoints
   G_InitFlights();
