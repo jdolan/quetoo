@@ -222,8 +222,24 @@ check_filesystem_LDADD = \
 
 check_g_aces_SOURCES = \
 	check_g_aces.c \
+	check_g_aces_ai.c \
+	check_g_aces_ai_landing.c \
+	check_g_aces_balloon.c \
+	check_g_aces_engine.c \
+	check_g_aces_flight.c \
+	check_g_aces_ground_guns.c \
+	check_g_aces_mission.c \
+	check_g_aces_objective.c \
+	check_g_aces_roster.c \
+	check_g_aces_scenario.c \
+	check_g_aces_score.c \
+	check_g_aces_spawn.c \
+	check_g_aces_weapon.c \
+	check_g_aces_wreck.c \
 	tests_aces.c \
 	tests_aces.h \
+	tests_g_aces.c \
+	tests_g_aces.h \
 	$(top_srcdir)/src/game/aces/bg_aircraft.c \
 	$(top_srcdir)/src/game/aces/bg_clouds.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
