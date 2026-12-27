@@ -466,6 +466,12 @@ static void G_Flak_Burst(GameEntity *shell, const Vec3 point, const CollisionTra
     gi.WriteByte(AE_FLAK_BURST);
     gi.WritePosition(point);
     gi.Multicast(point, MULTICAST_ALL);
+
+    // and it tells its gun's team, who watch the sky for the enemy, where to look: not the enemy, to whom a gun is no sign
+    const GameGroundGun *a = G_GroundGun(shell->owner);
+    if (a && a->team) {
+      G_Ai_Sign(point, a->team, -1);
+    }
   }
 
   G_Flak_Fragments(shell, point);

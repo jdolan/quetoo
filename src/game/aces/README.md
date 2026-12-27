@@ -139,7 +139,8 @@ own right in a head-on pass, as they close for a shot, as their skill bids: a no
 wide, hard and long, and an ace one second, a span clear and briefly, as it presses an attack from
 behind; but none closer than a pilot of middling skill to a teammate, or to an aircraft that it meets
 head on or across its path. With nothing else to do, they patrol a [combat air patrol](#combat-air-patrols),
-one that their team does not hold before one that it does. `sv_minClients` fills a match with them.
+one that their team does not hold before one that it does, and go to look at a [sign in the sky](#signs-in-the-sky)
+of a fight, a flare or their own team's flak. `sv_minClients` fills a match with them.
 
 ## Features
 
@@ -612,6 +613,20 @@ is the chart's, the markers' and the messages', "the Proyart CAP". A level holds
 The bots fly to them: a fighter with nothing else to do, no enemy in the air to fight, no alarm to answer
 and no gun to strike, patrols the nearest that its team does not hold, or with none such, the nearest,
 which it keeps, from point to point within it, at a height within it.
+
+### Signs in the sky
+
+A fighter with nothing else to do, which would patrol, or hunt a balloon, looks into what it makes out of the sky
+beyond its sight. Three things are signs: an aircraft's guns, where one fires; a signal flare, where it burns;
+and an anti-aircraft gun's flak, where it bursts, which is a sign to the gun's own team alone, to whom it shows where
+the enemy flies, and draws the enemy to nothing. A bot makes out a sign within 6 km, as it would an aircraft that
+stood there, not from within a cloud, nor through weather, nor the ground; it sets out for one made in the last
+30 s, the nearest, unless its own flight made it, or it is one it is already within a kilometre of. The signs of one
+fight are one sign, which its firing keeps fresh and carries with it. No more go to a sign than answer an alarm, a
+flight counting as all its aircraft. A flight that has set out goes to the place, whatever becomes of the sign, and gives
+it up as it comes within a kilometre of it and finds nothing, not to be drawn to the same place again for 30 s; an
+enemy that it makes out on the way is its target as any other is, and an alarm, a fight or the way home takes it from
+its course. It is not handed what it finds there. An escort holds to its station, and a scripted flight to its route.
 
 ### Scripted flights
 

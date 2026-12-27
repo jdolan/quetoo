@@ -164,6 +164,14 @@ typedef struct {
   float flareReach;
 
   /**
+   * @brief The signs in the sky that a bot with nothing else to do flies to look into: how far off it
+   * makes one out, in metres; how near the place it must come, in metres, to find nothing there, and for
+   * how near a sign they are one; and how long, in milliseconds, a sign is worth setting out for.
+   */
+  float signRange, signNear;
+  int32_t signMillis;
+
+  /**
    * @brief How near a bot fires at an aircraft, before its aggression widens or narrows it.
    */
   float fireRange;
@@ -752,6 +760,9 @@ static const GameAiDoctrine doctrine = {
   .tracerMillis = 1000,
   .tracerRange = 300.f,
   .flareReach = 300.f,
+  .signRange = 6000.f,
+  .signNear = 1000.f,
+  .signMillis = 30000,
   .fireRange = 350.f,
   .clearance = 150.f,
   .lookAhead = 4.f,
@@ -1048,25 +1059,38 @@ static Box3 G_Ai_Inside(void) {
 static struct {
   uint32_t time;
   Vec3 origins[64];
+  int32_t owners[64];
   int32_t count;
 } flares = { .time = UINT32_MAX };
+
+/**
+ * @brief Gathers the signal flares burning this frame, and the clients who fired them, once a frame.
+ */
+static void G_Ai_CollectFlares(void) {
+
+  if (flares.time == gameLevel.time) {
+    return;
+  }
+
+  flares.time = gameLevel.time;
+  flares.count = 0;
+
+  for (int32_t i = 0; i < sv_maxEntities->integer && flares.count < (int32_t) lengthof(flares.origins); i++) {
+    const GameEntity *ent = ge.entities[i];
+    if (ent && ent->inUse && (ent->s.effects & EF_FLARE)) {
+      flares.origins[flares.count] = ent->s.origin;
+      flares.owners[flares.count] = ent->owner && ent->owner->client ? ent->owner->client->ps.client : -1;
+      flares.count++;
+    }
+  }
+}
 
 /**
  * @return True if a burning flare lights the point.
  */
 static bool G_Ai_FlareLit(const Vec3 point) {
 
-  if (flares.time != gameLevel.time) {
-    flares.time = gameLevel.time;
-    flares.count = 0;
-
-    for (int32_t i = 0; i < sv_maxEntities->integer && flares.count < (int32_t) lengthof(flares.origins); i++) {
-      const GameEntity *ent = ge.entities[i];
-      if (ent && ent->inUse && (ent->s.effects & EF_FLARE)) {
-        flares.origins[flares.count++] = ent->s.origin;
-      }
-    }
-  }
+  G_Ai_CollectFlares();
 
   for (int32_t i = 0; i < flares.count; i++) {
     if (Vec3_DistanceSquared(flares.origins[i], point) < doctrine.flareReach * doctrine.flareReach) {
@@ -2558,6 +2582,203 @@ static const GameBalloon *G_Ai_Hunt(const GameClient *cl, GameAiPilot *p) {
   }
 
   return best;
+}
+
+/**
+ * @brief A sign in the sky, which a bot with nothing else to do flies to look into: where an aircraft's guns
+ * were last fired, or a flare burns, or a battery's flak bursts. A place and when, kept for the few that the
+ * sky holds at once. A sign is every team's, but for flak, which is the gun's own team's alone, who are told
+ * by it where the enemy flies; its maker is the client who fired, or -1, whose own flight does not go to it.
+ */
+typedef struct {
+  bool used;
+  Vec3 origin;
+  uint32_t time;
+  const GameTeam *team;
+  int32_t maker;
+} GameAiSign;
+
+static struct {
+  GameAiSign signs[8];
+  uint32_t time;
+} signs;
+
+/**
+ * @see g_aces.h
+ */
+void G_Ai_Sign(const Vec3 point, const GameTeam *team, int32_t maker) {
+
+  // one fight is one sign, which is kept up by its firing, and follows it
+  GameAiSign *sign = NULL;
+  for (size_t i = 0; i < lengthof(signs.signs); i++) {
+    GameAiSign *s = &signs.signs[i];
+
+    if (s->used && s->team == team && Vec3_Distance(s->origin, point) < doctrine.signNear) {
+      sign = s;
+      break;
+    }
+
+    if (!sign || (sign->used && (!s->used || s->time < sign->time))) {
+      sign = s;
+    }
+  }
+
+  // or it takes a free place, or the oldest
+  sign->used = true;
+  sign->origin = point;
+  sign->time = gameLevel.time;
+  sign->team = team;
+  sign->maker = maker;
+}
+
+/**
+ * @brief Makes this frame's signs: where an aircraft has fired since the last, and where a flare burns.
+ */
+static void G_Ai_UpdateSigns(void) {
+
+  if (signs.time == gameLevel.time) {
+    return;
+  }
+
+  const uint32_t since = signs.time;
+  signs.time = gameLevel.time;
+
+  G_ForEachClient(cl, {
+    if (G_IsFlying(cl) && gameAircraft[cl->ps.client].fireTime > since) {
+      G_Ai_Sign(cl->entity->s.origin, NULL, cl->ps.client);
+    }
+  });
+
+  G_Ai_CollectFlares();
+
+  for (int32_t i = 0; i < flares.count; i++) {
+    G_Ai_Sign(flares.origins[i], NULL, flares.owners[i]);
+  }
+}
+
+/**
+ * @return True if the sign is its own flight's: that the bot, a leader or a bot alone, or one of its wingmen, made.
+ */
+static bool G_Ai_OwnSign(const GameClient *cl, const GameAiSign *sign) {
+
+  if (sign->maker < 0) {
+    return false;
+  }
+
+  if (sign->maker == cl->ps.client) {
+    return true;
+  }
+
+  const GameClient *maker = ge.clients[sign->maker];
+  return maker->ai && gamePilots[sign->maker].leader == cl;
+}
+
+/**
+ * @return True if the bot makes out the place in the sky, as it would an aircraft that stood there: not from
+ * within a cloud, nor through weather or the ground, and within the range of a sign.
+ */
+static bool G_Ai_SeesSign(const GameClient *cl, const Vec3 point) {
+
+  const Vec3 eye = cl->entity->s.origin;
+  if (G_CloudDensity(eye) > doctrine.cloudInside) {
+    return false;
+  }
+
+  if (Vec3_Distance(eye, point) > doctrine.signRange || !G_WeatherClear(eye, point)) {
+    return false;
+  }
+
+  return gi.Trace(eye, point, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID).fraction == 1.f;
+}
+
+/**
+ * @brief Whether the bot flies to look into a sign in the sky, and where: the nearest that it makes out, that
+ * is not its own flight's, nor the team's enemy's flak, and has been made in the last `signMillis`, and that
+ * fewer than the doctrine's alarms' base of its team's aircraft, each flight counting as all of its aircraft,
+ * already fly to. It is not handed what it finds there: it sees it, or does not, as it would anywhere. Once
+ * it has set out, it flies to the place whatever becomes of the sign, and gives it up as it comes within
+ * `signNear` of it, and finds nothing; or as a fight, an alarm or the flight home takes it from its course.
+ * A fighter does, a leader or a bot alone, with nothing else to do.
+ * @param p The bot's pilot, whose `signing` and `sign` are set to where it flies, or cleared.
+ * @return True if it flies to a sign.
+ */
+static bool G_Ai_Investigate(const GameClient *cl, GameAiPilot *p) {
+
+  G_Ai_UpdateSigns();
+
+  Vec3 route;
+  float altitude;
+  bool bomb;
+  if (p->leader || p->defend || !cl->persistent.team || G_Ai_Aircraft(cl)->numGuns == 0 ||
+      G_Flight_Leg(cl, &route, &altitude, &bomb)) {
+    return false;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+
+  if (p->signing) {
+    if (Vec2_Distance(Vec3_XY(origin), Vec3_XY(p->sign)) >= doctrine.signNear) {
+      return true;
+    }
+
+    p->signing = false;
+    p->signGone = gameLevel.time;
+    G_Ai_Profile_Event(cl->ps.client, "SIGN", "event=end reason=arrived distance=0");
+    return false;
+  }
+
+  const GameAiSign *best = NULL;
+  float nearest = FLT_MAX;
+
+  for (size_t i = 0; i < lengthof(signs.signs); i++) {
+    const GameAiSign *sign = &signs.signs[i];
+
+    if (!sign->used || gameLevel.time - sign->time > (uint32_t) doctrine.signMillis ||
+        (sign->team && sign->team != cl->persistent.team) || G_Ai_OwnSign(cl, sign)) {
+      continue;
+    }
+
+    // not one that it has just been to, and found nothing at
+    if (p->signGone && gameLevel.time - p->signGone < (uint32_t) doctrine.signMillis &&
+        Vec2_Distance(Vec3_XY(p->sign), Vec3_XY(sign->origin)) < doctrine.signNear) {
+      continue;
+    }
+
+    // nor one that it is already at: it is there, and sees what is
+    const float distance = Vec3_Distance(origin, sign->origin);
+    if (distance >= nearest || Vec2_Distance(Vec3_XY(origin), Vec3_XY(sign->origin)) < doctrine.signNear ||
+        !G_Ai_SeesSign(cl, sign->origin)) {
+      continue;
+    }
+
+    // as for an alarm, its flight counting in full, only so many go
+    int32_t before = 0;
+
+    G_ForEachClient(other, {
+      const GameAiPilot *q = &gamePilots[other->ps.client];
+      if (other != cl && other->ai && G_OnSameTeam(cl, other) && q->signing && !q->leader &&
+          Vec2_Distance(Vec3_XY(q->sign), Vec3_XY(sign->origin)) < doctrine.signNear) {
+        const GameClient *wingmen[G_AI_FLIGHT_SIZE];
+        before += 1 + G_Ai_Wingmen(other, wingmen);
+      }
+    });
+
+    if (before < doctrine.defendBase) {
+      best = sign;
+      nearest = distance;
+    }
+  }
+
+  if (!best) {
+    return false;
+  }
+
+  p->signing = true;
+  p->sign = best->origin;
+
+  G_Ai_Profile_Event(cl->ps.client, "SIGN", "event=begin x=%d y=%d distance=%d maker=%d", (int32_t) best->origin.x,
+                     (int32_t) best->origin.y, (int32_t) nearest, best->maker);
+  return true;
 }
 
 /**
@@ -5207,14 +5428,23 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const GameCap *patrol = NULL;
   const GameBalloon *hunt = NULL;
   const GameClient *escortee = NULL;
+  bool sign = false;
   if (!p->target && !piece && !p->landing) {
     escortee = G_Ai_Escorted(p);
     if (!escortee) {
+      sign = G_Ai_Investigate(cl, p);
+    }
+    if (!escortee && !sign) {
       hunt = G_Ai_Hunt(cl, p);
     }
-    if (!escortee && !hunt) {
+    if (!escortee && !sign && !hunt) {
       patrol = G_Ai_Patrol(cl, p);
     }
+  }
+
+  if (!sign && p->signing) {
+    G_Ai_Profile_Event(cl->ps.client, "SIGN", "event=end reason=left distance=0");
+    p->signing = false;
   }
 
   if (!hunt && p->hunt) {
@@ -5426,6 +5656,10 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
     // and otherwise it flies to it
     p->waypoint = MakeVec3(escortee->entity->s.origin.x, escortee->entity->s.origin.y, 0.f);
+  } else if (sign) {
+
+    // and to the sign in the sky that it saw, which it looks into as it comes
+    p->waypoint = MakeVec3(p->sign.x, p->sign.y, 0.f);
   } else if (hunt) {
 
     // and to the balloon that it hunts, which it attacks as it sees it
@@ -5454,7 +5688,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   // and flat out to an objective that it answers for
-  const float throttle = (p->defend || escortee || hunt) ? doctrine.climbThrottle : climbing ? (count > 0 ? doctrine.flightThrottle : doctrine.climbThrottle) : doctrine.cruiseThrottle;
+  const float throttle = (p->defend || escortee || sign || hunt) ? doctrine.climbThrottle : climbing ? (count > 0 ? doctrine.flightThrottle : doctrine.climbThrottle) : doctrine.cruiseThrottle;
 
   float climbSpeed, rate;
   G_Ai_FlightClimb(cl, origin.z, throttle, &climbSpeed, &rate);
@@ -6426,6 +6660,8 @@ void G_Ai_ClearLevel(void) {
 
   memset(&flares, 0, sizeof(flares));
   flares.time = UINT32_MAX;
+
+  memset(&signs, 0, sizeof(signs));
 
   memset(&follow, 0, sizeof(follow));
 }

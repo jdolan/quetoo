@@ -413,6 +413,14 @@ typedef struct {
   int32_t hunt;
 
   /**
+   * @brief Whether the bot, with nothing else to do, flies to a sign in the sky that it saw, a fight or a
+   * battery's bursts, and where; and when it gave up the last, which it does not set out for again at once.
+   */
+  bool signing;
+  Vec3 sign;
+  uint32_t signGone;
+
+  /**
    * @brief The bomber or observation plane that the bot, a flight's leader, escorts, by its client's number,
    * plus one: 0 if it escorts none.
    */
@@ -1947,6 +1955,16 @@ void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p);
  * @brief Keeps the bomber or observation plane that the bot escorts, if it leads a flight, or flies alone.
  */
 void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p);
+
+/**
+ * @brief Makes a sign in the sky at the point, which the bots with nothing else to do may fly to look into
+ * for a while: an aircraft that fires, a flare that burns, flak that bursts. A sign made again within a
+ * kilometre of one made, by the same team, is the same sign, and keeps it fresh.
+ * @param team The team that is told of it, or NULL for every team: the team of the gun, for flak, which draws
+ * its own team's to the enemy, and the enemy's to nothing.
+ * @param maker The client who made it, whose own flight does not go to it, or -1.
+ */
+void G_Ai_Sign(const Vec3 point, const GameTeam *team, int32_t maker);
 
 /**
  * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
