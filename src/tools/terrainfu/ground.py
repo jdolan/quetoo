@@ -1690,9 +1690,14 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   return colour, crops, None
 
 
-def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
+def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int,
+           span=(0.0, 100.0)):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
   height, from 0, the lowest, to 1, the highest, which parallax reads from a normal map's alpha.
+
+  `span` is the percentiles of the height that are 0 and 1, by default its lowest and highest. A few texels, a river's
+  deepest bed or one crater's rim, may stand far from the rest and take the range that the ground needs: a span of 0.1
+  to 99.9 clips them, and the ground has more of it.
 
   The normal map is in the texture's space, its red along the texture's s, east, and its green along
   its t, south, down the image, as the engine's tangents run. Its relief is the land's finer than its
@@ -1748,8 +1753,8 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   normal = np.dstack((-east, -south, np.ones_like(east)))
   normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-  lowest, highest = float(bare.min()), float(bare.max())
-  bare = ((bare - lowest) / (highest - lowest)) if highest > lowest else np.zeros_like(bare)
+  lowest, highest = (float(v) for v in np.percentile(bare, span))
+  bare = np.clip((bare - lowest) / (highest - lowest), 0.0, 1.0) if highest > lowest else np.zeros_like(bare)
 
   return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), bare.astype(np.float32)
 
@@ -1767,11 +1772,15 @@ def shrink_maps(maps, k: int):
   return out
 
 
-def save_with_height(normal, height, path: str) -> None:
-  """Writes a normal map as a PNG with the height in its alpha, as matfu merges them, where parallax reads it."""
+def save_height(height, path: str, quality: int) -> None:
+  """Writes the relief's height as a grayscale image, a PNG or, by any other extension, a JPEG, which the engine writes
+  into a normal map's alpha as the material loads, where parallax reads it."""
   from PIL import Image
-  rgba = np.dstack((normal, height))
-  Image.fromarray(np.round(np.clip(rgba, 0.0, 1.0) * 255).astype(np.uint8), "RGBA").save(path, optimize=True)
+  image = Image.fromarray(np.round(np.clip(height, 0.0, 1.0) * 255).astype(np.uint8), "L")
+  if path.lower().endswith(".png"):
+    image.save(path, optimize=True)
+  else:
+    image.save(path, quality=quality, optimize=True)
 
 EPILOG = ("The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
           "lies. Stretch it over the terrain with `terrainfu brushes --texture-span`.")
@@ -1810,10 +1819,16 @@ def add_arguments(p):
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
-  p.add_argument("--normalmap", metavar="IMAGE",
-                 help="also write the mega-map's normal map: a PNG holds the relief's height in its alpha, which "
-                      "parallax reads, as matfu merges a heightmap into a normal map; a JPEG holds none")
+  p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
+  p.add_argument("--height-image", metavar="IMAGE",
+                 help="also write the relief's height, a grayscale image that the engine writes into the normal map's "
+                      "alpha, where parallax reads it: name it for the ground's diffusemap, as `ground_height.jpg` for "
+                      "every season, or `ground-winter_height.jpg` for one's own. The woods' canopy is left out of it")
+  p.add_argument("--height-range", type=float, nargs=2, default=(0.0, 100.0), metavar=("LOW", "HIGH"),
+                 help="the percentiles of the height that are black and white (default 0 100, its lowest and highest); "
+                      "0.1 99.9 clips the few texels that stand far from the rest, and the ground has more of the range")
+  p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
   p.add_argument("--relief-pixels", type=int, metavar="PIXELS",
                  help="the normal map's and the specular map's width and height, which --pixels must be a multiple of: "
                       "each of their texels is the texture's under it, averaged (default --pixels)")
@@ -1835,6 +1850,8 @@ def run(args) -> int:
       raise GroundError("the texture needs at least 16 pixels across")
     if args.cell <= 0:
       raise GroundError("the cell must be larger than 0")
+    if not 0.0 <= args.height_range[0] < args.height_range[1] <= 100.0:
+      raise GroundError("the height's range must be two percentiles, the low below the high, from 0 to 100")
     coarse = args.pixels if args.relief_pixels is None else args.relief_pixels
     if coarse < 16 or args.pixels % coarse:
       raise GroundError(f"the normal and specular maps need at least 16 pixels across, and {args.pixels} must be a "
@@ -1861,21 +1878,22 @@ def run(args) -> int:
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None))
     save(rgb, args.output, args.quality)
     del rgb
-    if args.normalmap or args.specularmap:
+    if args.normalmap or args.specularmap or args.height_image:
       k = args.pixels // coarse
       crops, masks = shrink(crops, k), shrink_maps(masks, k)
-      normal, specular, height = relief(heights, crops, masks, args.size, args.z_range, args.cell, coarse, preset, seed)
+      normal, specular, height = relief(heights, crops, masks, args.size, args.z_range, args.cell, coarse, preset, seed,
+                                        tuple(args.height_range))
       if args.normalmap:
-        if args.normalmap.lower().endswith(".png"):
-          save_with_height(normal, height, args.normalmap)
-        else:
-          save(normal, args.normalmap, args.quality)
+        save(normal, args.normalmap, args.quality)
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
+      if args.height_image:
+        save_height(height, args.height_image, args.height_quality)
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
-  maps = f", its normal and specular maps {coarse} x {coarse}" if (args.normalmap or args.specularmap) and coarse != args.pixels else ""
+  maps = (f", its normal and specular maps and height {coarse} x {coarse}"
+          if (args.normalmap or args.specularmap or args.height_image) and coarse != args.pixels else "")
   print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}{maps}, {args.preset}, {args.season}, seed {seed}",
         file=sys.stderr)
   return 0

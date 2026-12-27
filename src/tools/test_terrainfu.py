@@ -1183,21 +1183,43 @@ class GroundTest(unittest.TestCase):
     self.assertGreater(float(np.abs(normal[10:100, 5:15] - normal2[10:100, 5:15]).mean()), 0.001)
     np.testing.assert_allclose(height[10:100, 5:15].mean(), height2[10:100, 5:15].mean(), atol=0.05)
 
-  def test_main_writes_the_height_into_a_png_normal_map(self):
+  def test_main_writes_the_height_as_an_image_of_its_own(self):
     import tempfile, os
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
       heights = os.path.join(d, "heights.png")
       Image.fromarray((np.tile(np.linspace(0, 255, 16), (16, 1))).astype(np.uint8), "L").save(heights)
-      png, jpg = os.path.join(d, "ground_norm.png"), os.path.join(d, "ground_norm.jpg")
-      for normalmap in (png, jpg):
-        self.assertEqual(terrainfu.main(["ground", heights, os.path.join(d, "ground.jpg"), "--size", "1000",
-                                         "1000", "--z-range", "0", "100", "--pixels", "64", "--normalmap", normalmap]), 0)
-      # the PNG holds the height in its alpha, from the lowest to the highest; the JPEG holds none
-      alpha = np.asarray(read_image(png))[..., 3]
-      self.assertEqual(read_image(png).mode, "RGBA")
-      self.assertEqual((int(alpha.min()), int(alpha.max())), (0, 255))
-      self.assertEqual(read_image(jpg).mode, "RGB")
+      out, jpg, png, norm = (os.path.join(d, n) for n in ("ground.jpg", "ground_height.jpg", "ground_height.png",
+                                                          "ground_norm.jpg"))
+      base = ["ground", heights, out, "--size", "1000", "1000", "--z-range", "0", "100", "--pixels", "64"]
+      self.assertEqual(terrainfu.main(base + ["--normalmap", norm, "--height-image", jpg]), 0)
+      self.assertEqual(terrainfu.main(base + ["--height-image", png]), 0)
+      # the height is a grayscale image, from the lowest to the highest, and the normal map holds none of it
+      self.assertEqual(read_image(jpg).mode, "L")
+      self.assertEqual(read_image(png).mode, "L")
+      levels = np.asarray(read_image(png))
+      self.assertEqual((int(levels.min()), int(levels.max())), (0, 255))
+      self.assertEqual(read_image(norm).mode, "RGB")
+      # the range is two percentiles, the low below the high
+      with contextlib.redirect_stderr(io.StringIO()):
+        for bad in (["50", "50"], ["60", "40"], ["-1", "99"], ["1", "101"]):
+          self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-range", *bad]), 1)
+
+  def test_relief_height_range_clips_the_extremes(self):
+    flat = np.zeros((16, 16))
+    terrain = np.zeros((65, 65, 3))
+    terrain[:, 40:45, 2] = 1.0  # a river sunk below the rest of the ground
+    _, crops, masks = ground.ground(flat, terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
+    _, _, whole = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+    _, _, clipped = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4, (5.0, 95.0))
+    # the whole runs from 0 to 1; the clipped does too, with a twentieth of the texels at each end, and its middle
+    # has more of the range
+    self.assertEqual((float(whole.min()), float(whole.max())), (0.0, 1.0))
+    self.assertEqual((float(clipped.min()), float(clipped.max())), (0.0, 1.0))
+    self.assertGreaterEqual(float((clipped == 0.0).mean()), 0.05 - 0.002)
+    self.assertGreaterEqual(float((clipped == 1.0).mean()), 0.05 - 0.002)
+    middle = (whole > np.percentile(whole, 25)) & (whole < np.percentile(whole, 75))
+    self.assertGreater(float(np.ptp(clipped[middle])), float(np.ptp(whole[middle])))
 
   def test_main_writes_a_jpeg(self):
     with tempfile.TemporaryDirectory() as d:
