@@ -682,7 +682,9 @@ patches of ice, and the roads as dark, rutted lines; spring, fresh bright greens
 brown ploughland. The front takes each season too: mud in autumn, winter and spring, and in winter the craters'
 water frozen or snowed over. Snow smooths the normal map and shines the specular map; wet earth shines more than dry.
 Name the files for their season, summer's too, as the engine finds them: `ground-summer.jpg`, `ground-winter.jpg`,
-`ground-winter_norm.png`; and give the ground's material `variant summer`, the season its textures are where none
+`ground-winter_spec.jpg`; the normal map and the height are one for all four seasons, `ground_norm.jpg` and
+`ground_height.jpg` (the engine looks for a season's own, as `ground-winter_norm.jpg`, and then for the one without a season,
+and the seasons' normal maps differ from summer's in a few texels: winter's snow softens the banks of the rivers); and give the ground's material `variant summer`, the season its textures are where none
 is asked for, as quemap's are, for there is no `ground.jpg`.
 
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
