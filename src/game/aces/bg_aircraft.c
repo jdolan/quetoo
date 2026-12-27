@@ -1185,7 +1185,7 @@ static void Pm_ReadAircraft(PMoveReader *reader, const PMoveFiles *files, PMoveA
                "mass and emptyMass must be positive, emptyMass no more than mass");
   Pm_ReadCheck(reader, a->crew > 0 && a->bullets >= 0, "crew must be positive, and bullets not negative");
   Pm_ReadCheck(reader, a->numSeats <= a->crew, "seats must be no more than its crew");
-  Pm_ReadCheck(reader, !a->heavyFighter || a->numSeats > 1, "heavyFighter is for a two-seater: it must have more than one seat");
+  Pm_ReadCheck(reader, !a->heavyFighter || a->numSeats == 2, "heavyFighter is for an aircraft with two seats");
   Pm_ReadCheck(reader, (!wing || a->wingArea > 0.f) && a->power > 0.f && a->fuel > 0.f,
                "wingArea, power and fuel must be positive");
   Pm_ReadCheck(reader, a->fuel * 10.f <= INT16_MAX, "fuel must be no more than 3,276 litres, which are counted by the decilitre");
