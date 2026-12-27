@@ -695,9 +695,11 @@ The height is the relief's fine part. The shader takes white as the surface of t
 so the land's broad swells in the height would slide the ground against the houses, trees and trench models that stand on it,
 by as many metres as they are deep, and most of a map's relief is swells. `--height-detail` is the sigma, in metres, of the blur
 that is taken away from the relief (default 60), and `--height-range LOW HIGH` the metres of what is left that are black and white
-(default -2.5 2.5), clipped beyond: parallax is for the trenches, craters, banks and furrows, and a step of the 255 is 2 cm.
+(default -5 2), clipped beyond: parallax is for the trenches, craters, banks and furrows, and a step of the 255 is 3 cm. The range
+lies mostly below zero because the shader shifts the texture down from white: the ground's median is near the surface, and slides
+little, and the craters, which go down, have the room.
 It prints the shares of the texels that are clipped, and the `parallax` at which the ground shifts as deep as the range:
-a material's `parallax` is the depth in texels, squared, so it is the square root of the range over the texel (1.59 at Cappy's
+a material's `parallax` is the depth in texels, squared, so it is the square root of the range over the texel (1.88 at Cappy's
 1.98 m). The normal map keeps every slope, and the height leaves out the woods' canopy, which the normal map shades: the trees
 are models, and a canopy that parallax shifted would swim beneath them. `--height-quality` is the height's JPEG quality.
 The normal map, the specular map and the height are the texture's size, as the engine loads them (it stretches any smaller

@@ -1228,8 +1228,8 @@ class GroundTest(unittest.TestCase):
     # a height 8 m from black to white, 2 m a texel: 4 texels deep, which is the parallax 2, squared
     self.assertAlmostEqual(ground.true_parallax((-3.0, 5.0), 2.0), 2.0)
     self.assertAlmostEqual(ground.true_parallax((1.0, 1.0), 2.0), 0.0)
-    # and the band's 5 m, at the 1.98 m of Cappy's texel, is 1.59
-    self.assertAlmostEqual(ground.true_parallax((-2.5, 2.5), 16224 / 8192), 1.59, places=2)
+    # and the default band's 7 m, at the 1.98 m of Cappy's texel, is 1.88
+    self.assertAlmostEqual(ground.true_parallax((-5.0, 2.0), 16224 / 8192), 1.88, places=2)
 
   def test_relief_height_is_the_fine_relief_in_a_band_of_metres(self):
     flat = np.zeros((16, 16))

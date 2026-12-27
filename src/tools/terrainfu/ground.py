@@ -1692,7 +1692,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
 
 def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int,
-           detail: float = 60.0, band=(-2.5, 2.5)):
+           detail: float = 60.0, band=(-5.0, 2.0)):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
   height, from 0 to 1, which parallax reads from a normal map's alpha.
 
@@ -1700,7 +1700,10 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   from the `band`'s low, black, to its high, white, and clipped beyond. The shader takes white as the surface of the
   mesh, and shifts the texture down from it, so a height with the land's broad swells in it would slide the ground
   against everything that stands on it, by as many metres as the swells are deep: parallax is for the trenches, the
-  craters, the banks and the furrows. The normal map keeps all of the slopes. The fourth value is the band, so that
+  craters, the banks and the furrows. The band lies mostly below zero, so that the ground's median is near the surface
+  and slides little, and the craters, which go down, have the room: on Cappy 6.5% of the texels are more than a metre
+  below the blur, a tenth of them deeper than 2.5 m, and 7% are above it, which a bank or a rim may be without going
+  higher than the mesh. The normal map keeps all of the slopes. The fourth value is the band, so that
   parallax can be set to the depth that the height shows (see `true_parallax`).
 
   The normal map is in the texture's space, its red along the texture's s, east, and its green along
@@ -1827,8 +1830,9 @@ def add_arguments(p):
   p.add_argument("--height-detail", type=float, default=60.0, metavar="METRES",
                  help="the height is the relief less its blur of this many metres, sigma (default 60): the broad swells "
                       "would slide the ground against what stands on it, and parallax is for the trenches and craters")
-  p.add_argument("--height-range", type=float, nargs=2, default=(-2.5, 2.5), metavar=("LOW", "HIGH"),
-                 help="the metres, of the relief that is left, that are black and white (default -2.5 2.5), the rest clipped")
+  p.add_argument("--height-range", type=float, nargs=2, default=(-5.0, 2.0), metavar=("LOW", "HIGH"),
+                 help="the metres, of the relief that is left, that are black and white (default -5 2), the rest clipped: "
+                      "the shader shifts the texture down from white, so most of the range is below the ground's median")
   p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
