@@ -383,6 +383,8 @@ bool G_CheckMission(void) {
   // shot down, or taken prisoner, the mission is lost, and the player's debrief offers to fly it again
   if (module.ended && (module.end == FLIGHT_KILLED || module.end == FLIGHT_CAPTURED)) {
     G_DecideMission(false, NULL);
+
+    // lost, but the level goes on, here and below, so that the player keeps their view and their debrief
     return false;
   }
 
