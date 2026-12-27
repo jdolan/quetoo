@@ -1088,7 +1088,8 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   // (an airship's field is the sections of its hull that are alight, not a mixture)
   const float excess = !running || a->airship ? 0.f : flying ? Cg_OwnMixtureExcess(a) : ent->current.AIRCRAFT_MIXTURE;
   const float soot = Clampf01((excess - CG_SOOT_FROM) / (1.f - CG_SOOT_FROM));
-  const float rough = Clampf01((fabsf(excess) - CG_MISFIRE_FROM) / (1.f - CG_MISFIRE_FROM));
+  const float roughFrom = excess < 0.f ? CG_MISFIRE_LEAN_FROM : CG_MISFIRE_FROM;
+  const float rough = Clampf01((fabsf(excess) - roughFrom) / (1.f - roughFrom));
 
   // its exhaust, its steam and its soot are laid along its path, as much farther apart as their
   // puffs are larger with distance

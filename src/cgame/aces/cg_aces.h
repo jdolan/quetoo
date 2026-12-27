@@ -76,6 +76,12 @@
  * CG_MISFIRE_INTERVAL_END, each a little sooner or later, until it stops.
  */
 #define CG_MISFIRE_FROM .6f
+
+/**
+ * @brief A lean engine coughs from CG_MISFIRE_LEAN_FROM of the way to its lean end, as soon as the lean mixture
+ * would begin to wear it, where a rich one smokes first and coughs only near its end.
+ */
+#define CG_MISFIRE_LEAN_FROM .15f
 #define CG_MISFIRE_INTERVAL 1600
 #define CG_MISFIRE_INTERVAL_END 250
 

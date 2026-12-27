@@ -66,6 +66,52 @@ static View *init(View *self) {
 #pragma mark - CounterView
 
 /**
+ * @brief Sets or clears the class on the view.
+ */
+static void setClassName(View *view, const char *className, bool on) {
+
+  if (on && !$(view, hasClassName, className)) {
+    $(view, addClassName, className);
+  } else if (!on && $(view, hasClassName, className)) {
+    $(view, removeClassName, className);
+  }
+}
+
+/**
+ * @brief Tints the engine's readings for the stylesheet: the RPM `rich` or `lean`, as the mixture lever sets it
+ * once the engine runs, from where its smoke and its cough begin; and the temperature `hot` or `cold`, outside
+ * the engine's band. Slight, and gone when the engine is right, so that a pilot reads the fault before the
+ * engine is damaged by it. The other instruments have none.
+ */
+static void tintEngineReadings(CounterView *self, const PlayerState *ps) {
+
+  const InstrumentView *this = (InstrumentView *) self;
+  View *view = (View *) self;
+
+  bool rich = false, lean = false, hot = false, cold = false;
+
+  const bool own = !ps->stats[STAT_SPECTATOR] && !ps->stats[STAT_CHASE];
+  if (own && Cg_HasInstruments(ps) && ps->stats[STAT_ENGINE_RPM] > 0) {
+    const PMoveAircraft *a = Pm_Aircraft(ps->stats[STAT_AIRCRAFT]);
+
+    if (this->instrument == INSTRUMENT_RPM) {
+      const float excess = Cg_OwnMixtureExcess(a);
+      rich = excess > CG_SOOT_FROM;
+      lean = excess < -CG_MISFIRE_LEAN_FROM;
+    } else if (this->instrument == INSTRUMENT_TEMPERATURE) {
+      const float temperature = ps->stats[STAT_ENGINE_TEMPERATURE] / 10.f;
+      hot = temperature > a->temperatureMax;
+      cold = temperature < a->temperatureMin;
+    }
+  }
+
+  setClassName(view, "rich", rich);
+  setClassName(view, "lean", lean);
+  setClassName(view, "hot", hot);
+  setClassName(view, "cold", cold);
+}
+
+/**
  * @brief Reads the instrument, in the units that the player reads: the airspeed, the compass heading in
  * degrees from north, the altitude, the bullets or the bombs left, the fuel left, the engine's speed in
  * RPM, or its temperature. The engine's health and the pilot's are never shown: a failing
@@ -114,6 +160,8 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
       snprintf(self->text, sizeof(self->text), "%d", ps->stats[STAT_SCORE]);
       break;
   }
+
+  tintEngineReadings(self, ps);
 
   return self->text;
 }

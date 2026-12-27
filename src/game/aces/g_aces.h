@@ -170,6 +170,14 @@ typedef struct {
   float worn[G_WEAR_CAUSES];
 
   /**
+   * @brief How long, in seconds, each cause has been wearing the engine without a break: an engine takes no
+   * wear from a wrong lever, or from heat or cold, until its cause has shown for G_WEAR_GRACE, long enough for
+   * the pilot to see, hear and read it and put it right. It runs back down at the same rate once the cause is
+   * gone. Bullets and fire, and an engine over its speed, have none.
+   */
+  float abused[G_WEAR_CAUSES];
+
+  /**
    * @brief True while the engine burns, the entity that set it alight, and the burns its pilot has
    * taken that do not yet add up to a point of damage.
    */
