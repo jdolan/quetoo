@@ -47,6 +47,7 @@ typedef struct {
   char event[8];
   char token[33];
   char sessionId[37];
+  char product[MAX_QPATH];
   char version[64];
   char build[64];
   char buildNumber[32];
@@ -74,6 +75,7 @@ static struct {
   char url[MAX_STRING_CHARS];
   char token[33];
   char sessionId[37];
+  char product[MAX_QPATH];
   uint32_t startTicks;
   int32_t maps;
 } module;
@@ -133,6 +135,7 @@ static void Cl_PostAnalytics(bool start) {
       MakeJSONProperty(ClientAnalyticsStart, event,       JSONSerializeCharacters, NULL, NULL),
       MakeJSONProperty(ClientAnalyticsStart, token,       JSONSerializeCharacters, NULL, NULL),
       MakeJSONProperty(ClientAnalyticsStart, sessionId,   JSONSerializeCharacters, NULL, NULL),
+      MakeJSONProperty(ClientAnalyticsStart, product,     JSONSerializeCharacters, NULL, NULL),
       MakeJSONProperty(ClientAnalyticsStart, version,     JSONSerializeCharacters, NULL, NULL),
       MakeJSONProperty(ClientAnalyticsStart, build,       JSONSerializeCharacters, NULL, NULL),
       MakeJSONProperty(ClientAnalyticsStart, buildNumber, JSONSerializeCharacters, NULL, NULL),
@@ -152,6 +155,7 @@ static void Cl_PostAnalytics(bool start) {
     Str_Copy(payload.event, "start", sizeof(payload.event));
     Str_Copy(payload.token, module.token, sizeof(payload.token));
     Str_Copy(payload.sessionId, module.sessionId, sizeof(payload.sessionId));
+    Str_Copy(payload.product, module.product, sizeof(payload.product));
     Str_Copy(payload.version, VERSION, sizeof(payload.version));
     Str_Copy(payload.build, BUILD, sizeof(payload.build));
     Str_Copy(payload.buildNumber, BUILD_NUMBER, sizeof(payload.buildNumber));
@@ -208,10 +212,12 @@ void Cl_AnalyticsMap(void) {
 }
 
 /**
- * @brief Begins an analytics session, and reports the client build and hardware.
+ * @brief Begins an analytics session, and reports the product, and the client build and hardware.
+ * @param product The product that the session begins in, `quetoo` or `aces`. A change of game may change it
+ * later, and the session remains this one's.
  * @remarks This must run after `Cl_InitGuid` and after `R_Init`, because it reads both.
  */
-void Cl_InitAnalytics(void) {
+void Cl_InitAnalytics(const char *product) {
 
   cl_analyticsUrl = Cvar_Add("cl_analyticsUrl", "https://giblets.quetoo.org", CVAR_DEVELOPER, "URL to POST anonymous session analytics to. Set to 0 to disable.");
 
@@ -222,6 +228,7 @@ void Cl_InitAnalytics(void) {
   }
 
   module.startTicks = quetoo.ticks;
+  Str_Copy(module.product, product, sizeof(module.product));
 
   char base[MAX_STRING_CHARS];
   Str_Copy(base, cl_analyticsUrl->string, sizeof(base));

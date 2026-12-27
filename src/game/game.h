@@ -204,6 +204,24 @@ typedef struct {
 } GameCapture;
 
 /**
+ * @brief A human player's result of a match, submitted to the stats service at intermission: their line of
+ * the scoreboard as the match ended, or as they left it.
+ */
+typedef struct {
+  char     level[MAX_QPATH];
+  char     player[MAX_QPATH];
+  char     playerGuid[MAX_QPATH];
+  char     team[MAX_QPATH];
+  int32_t  points;
+  int32_t  objectives;
+  int32_t  frags;
+  int32_t  assists;
+  int32_t  deaths;
+  int32_t  duration; // the seconds that they were in play
+  uint32_t time;
+} GameResult;
+
+/**
  * @brief The game import provides engine functionality and core configuration
  * such as frame intervals to the game module.
  */
@@ -750,6 +768,12 @@ typedef struct {
    * @details This is best-effort delivery only; failures are silently discarded.
    */
   void (*PostStats)(const GameFrag *frags, size_t fragsLen, const GameCapture *captures, size_t capturesLen);
+
+  /**
+   * @brief Submit the players' results of a match to the stats service, which ranks them by their points.
+   * @details For a module whose matches are played for points. It is sent as `PostStats` is.
+   */
+  void (*PostResults)(const GameResult *results, size_t resultsLen);
 
   /**
    * @}

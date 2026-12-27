@@ -2283,6 +2283,111 @@ START_TEST(kill_credit_team_and_self)
   }
 END_TEST
 
+static GameResult posted[TEST_CLIENTS * 2];
+static size_t numPosted, posts;
+
+static void Test_PostResults(const GameResult *results, size_t resultsLen) {
+
+  ck_assert_uint_le(resultsLen, lengthof(posted));
+  memcpy(posted, results, resultsLen * sizeof(*results));
+
+  numPosted = resultsLen;
+  posts++;
+}
+
+static void Test_NoClientHook(GameClient *cl) {
+}
+
+/**
+ * @brief A match's results are its human pilots', once: those in it as it ends, and those who left it, or went to
+ * spectate, before. A bot has none, nor has one who never flew, or has no guid, and the next match starts with none.
+ */
+START_TEST(results_are_posted_once)
+  {
+    gi.PostResults = Test_PostResults;
+    gamePrevious.ClientWillDisconnect = Test_NoClientHook;
+    gamePrevious.ClientWillResetStats = Test_NoClientHook;
+    posts = 0;
+
+    Str_Copy(gameLevel.name, "cappy", sizeof(gameLevel.name));
+    Str_Copy(gameTeamList[TEAM_BLUE].name, "Entente", sizeof(gameTeamList[TEAM_BLUE].name));
+
+    G_ClearResults();
+
+    static const char *const pilots[TEST_CLIENTS] = { "Hawker", "Udet", "Idle", "Leaver", "Nobody" };
+    for (int32_t i = 0; i < TEST_CLIENTS; i++) {
+      GameClient *cl = Test_Client(i, NULL, NULL);
+      cl->persistent.team = &gameTeamList[TEAM_BLUE];
+      Str_Copy(cl->persistent.netName, pilots[i], sizeof(cl->persistent.netName));
+      if (i != 4) {
+        Str_Copy(cl->persistent.guid, pilots[i], sizeof(cl->persistent.guid));
+      }
+      if (i != 2) {
+        cl->persistent.flightTime = 61500;
+      }
+    }
+
+    GameAi ai = { 0 };
+    clients[1].ai = &ai;
+
+    clients[0].persistent.score = 17;
+    clients[0].persistent.objectives = 4;
+    clients[0].persistent.frags = 2;
+    clients[0].persistent.assists = 3;
+    clients[0].persistent.deaths = 1;
+
+    // one leaves the match, and one goes to spectate and comes back to fly again
+    G_ClientWillDisconnect_Aces(&clients[3]);
+    clients[3].inUse = false;
+
+    G_ClientWillResetStats_Aces(&clients[0]);
+    clients[0].persistent.score = 5;
+
+    G_PostResults();
+    ck_assert_uint_eq(posts, 1);
+    ck_assert_uint_eq(numPosted, 3);
+    ck_assert_str_eq(posted[0].player, "Leaver");
+
+    const GameResult *r = &posted[1];
+    ck_assert_str_eq(r->player, "Hawker");
+    ck_assert_str_eq(r->playerGuid, "Hawker");
+    ck_assert_str_eq(r->level, "cappy");
+    ck_assert_str_eq(r->team, "Entente");
+    ck_assert_int_eq(r->points, 17);
+    ck_assert_int_eq(r->objectives, 4);
+    ck_assert_int_eq(r->frags, 2);
+    ck_assert_int_eq(r->assists, 3);
+    ck_assert_int_eq(r->deaths, 1);
+    ck_assert_int_eq(r->duration, 61);
+
+    ck_assert_str_eq(posted[2].player, "Hawker");
+    ck_assert_int_eq(posted[2].points, 5);
+
+    // through the intermission, no more are sent, and one who leaves it adds none to the next match
+    G_PostResults();
+    G_ClientWillDisconnect_Aces(&clients[0]);
+    clients[0].inUse = false;
+    ck_assert_uint_eq(posts, 1);
+
+    G_ClearResults();
+    G_PostResults();
+    ck_assert_uint_eq(posts, 2);
+    ck_assert_uint_eq(numPosted, 0);
+  }
+END_TEST
+
+/**
+ * @brief The stats name what brings an aircraft down as a pilot would.
+ */
+START_TEST(weapons_have_their_own_names)
+  {
+    ck_assert_str_eq(G_WeaponName_Aces(MOD_MACHINEGUN), "Machine gun");
+    ck_assert_str_eq(G_WeaponName_Aces(MOD_FIREBALL), "Fire");
+    ck_assert_str_eq(G_WeaponName_Aces(MOD_FALLING), "Crash");
+    ck_assert_str_eq(G_WeaponName_Aces(MOD_EXPLOSIVE | MOD_FRIENDLY_FIRE), "Explosion");
+  }
+END_TEST
+
 /**
  * @brief A client is flying if it is connected, with an aircraft in the world that is alive and moves
  * as one: not one mid-disconnect, nor one that is dead, nor one that is spectating.
@@ -10739,6 +10844,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, kill_and_assist_credit);
   tcase_add_test(tcase, no_assist_against_a_teammate);
   tcase_add_test(tcase, kill_credit_team_and_self);
+  tcase_add_test(tcase, results_are_posted_once);
+  tcase_add_test(tcase, weapons_have_their_own_names);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
   tcase_add_test(tcase, engine_starves_under_negative_g);

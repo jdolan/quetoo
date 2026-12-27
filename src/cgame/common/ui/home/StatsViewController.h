@@ -45,6 +45,7 @@ typedef struct {
  */
 typedef struct {
   int32_t rank;
+  int32_t points;
   int32_t frags;
   int32_t deaths;
   int32_t captures;
@@ -85,11 +86,13 @@ struct StatsViewController {
   StatsResponse stats;
 
   /**
-   * @brief Stat tile labels.
+   * @brief Stat tile labels. A module without `GAME_RESULTS` has no points, nor a tile for them.
    */
   Label *name;
   Label *rank;
+  Label *points;
   Label *frags;
+  Label *fragsCaption;
   Label *deaths;
   Label *kd;
   Label *time;

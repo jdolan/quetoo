@@ -1783,12 +1783,6 @@ void G_ClientRespawn(GameClient *cl, bool voluntary) {
 
   // clear scores on voluntary changes
   if (cl->persistent.spectator && voluntary) {
-    cl->persistent.frags = cl->persistent.score = cl->persistent.deaths = 0;
-#if defined(G_CTF)
-    cl->persistent.captures = cl->persistent.assists = 0;
-    memset(&cl->persistent.ctf, 0, sizeof(cl->persistent.ctf));
-#endif
-
     G_ClientResetStats(cl);
   }
 

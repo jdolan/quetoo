@@ -675,6 +675,14 @@ typedef void (*GameFormatObituaryHook)(const GameClient *cl, const GameEntity *a
 extern GameFormatObituaryHook G_FormatObituary;
 
 /**
+ * @return The name of the weapon, or the cause, that the means of death is, as the stats service keeps it.
+ * @details Chainable. A feature names its own means of death, and defers to previous for the rest.
+ */
+typedef const char *(*GameWeaponNameHook)(uint32_t mod);
+
+extern GameWeaponNameHook G_WeaponName;
+
+/**
  * @brief Scores the client's death, which `attacker`, as `G_ClientKiller` credits it, is
  * credited with: by default a frag and a point to them, and their team, or from them for a
  * teammate; or from the client and their team for a suicide.
@@ -809,6 +817,15 @@ extern GameWriteScoreHook G_WriteScore;
 typedef void (*GameWriteTeamScoreHook)(const GameTeam *team, GameScore *s);
 
 extern GameWriteTeamScoreHook G_WriteTeamScore;
+
+/**
+ * @brief The client's score and match stats are about to be cleared, as a level loads, as the match is
+ * restarted, or as they leave play to spectate: a feature that keeps them takes them now.
+ * @details Notification; the tail does nothing.
+ */
+typedef void (*GameClientWillResetStatsHook)(GameClient *cl);
+
+extern GameClientWillResetStatsHook G_ClientWillResetStats;
 
 /**
  * @brief The client's match stats have been cleared: a feature clears the counts of its own that

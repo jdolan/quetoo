@@ -31,7 +31,9 @@
 
 static const char *columnRank = "Rank";
 static const char *columnPlayer = "Player";
-static const char *columnFrags = "Frags";
+static const char *columnPoints = "Points";
+static const char *columnFrags = GAME_FRAGS_NAME;
+static const char *columnAssists = "Assists";
 static const char *columnDeaths = "Deaths";
 static const char *columnKd = "KD";
 static const char *columnTimePlayed = "Time";
@@ -40,7 +42,9 @@ static const JSONProperty leaderboardEntryFields[] = {
   MakeJSONProperty(LeaderboardEntry, rank, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(LeaderboardEntry, name, NULL, JSONDeserializeCharacters, NULL),
   MakeJSONProperty(LeaderboardEntry, guid, NULL, JSONDeserializeCharacters, NULL),
+  MakeJSONProperty(LeaderboardEntry, points, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(LeaderboardEntry, frags, NULL, JSONDeserializeInt32, NULL),
+  MakeJSONProperty(LeaderboardEntry, assists, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(LeaderboardEntry, deaths, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(LeaderboardEntry, captures, NULL, JSONDeserializeInt32, NULL),
   MakeJSONPropertyWithKey(LeaderboardEntry, timePlayed, "time_played", NULL, JSONDeserializeInt32, NULL),
@@ -58,7 +62,9 @@ static const JSONProperties leaderboardEntryProperties = {
  */
 static const char *sortParamForColumn(const char *identifier) {
   if (Str_Compare(identifier, columnPlayer) == 0) return "name";
+  if (Str_Compare(identifier, columnPoints) == 0) return "points";
   if (Str_Compare(identifier, columnFrags) == 0) return "frags";
+  if (Str_Compare(identifier, columnAssists) == 0) return "assists";
   if (Str_Compare(identifier, columnDeaths) == 0) return "deaths";
   if (Str_Compare(identifier, columnKd) == 0) return "kd";
   if (Str_Compare(identifier, columnTimePlayed) == 0) return "time_played";
@@ -192,8 +198,12 @@ static TableCellView *cellForColumnAndRow(const TableView *tableView, const Tabl
     $(cell->text, setText, va("%d", entry->rank));
   } else if (Str_Compare(column->identifier, columnPlayer) == 0) {
     $(cell->text, setText, entry->name);
+  } else if (Str_Compare(column->identifier, columnPoints) == 0) {
+    $(cell->text, setText, va("%d", entry->points));
   } else if (Str_Compare(column->identifier, columnFrags) == 0) {
     $(cell->text, setText, va("%d", entry->frags));
+  } else if (Str_Compare(column->identifier, columnAssists) == 0) {
+    $(cell->text, setText, va("%d", entry->assists));
   } else if (Str_Compare(column->identifier, columnDeaths) == 0) {
     $(cell->text, setText, va("%d", entry->deaths));
   } else if (Str_Compare(column->identifier, columnKd) == 0) {
@@ -239,7 +249,13 @@ static void loadView(ViewController *self) {
 
   $(this->leaderboard, addColumnWithIdentifier, columnRank);
   $(this->leaderboard, addColumnWithIdentifier, columnPlayer);
+  if (GAME_RESULTS) {
+    $(this->leaderboard, addColumnWithIdentifier, columnPoints);
+  }
   $(this->leaderboard, addColumnWithIdentifier, columnFrags);
+  if (GAME_RESULTS) {
+    $(this->leaderboard, addColumnWithIdentifier, columnAssists);
+  }
   $(this->leaderboard, addColumnWithIdentifier, columnDeaths);
   $(this->leaderboard, addColumnWithIdentifier, columnKd);
   $(this->leaderboard, addColumnWithIdentifier, columnTimePlayed);

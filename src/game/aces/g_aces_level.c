@@ -376,6 +376,10 @@ void G_FrameDidEnd_Aces(void) {
     G_AnnounceTimeLimit();
   }
 
+  if (gameLevel.intermission.time) {
+    G_PostResults();
+  }
+
   G_Ai_ProfilePasses();
 
   G_RunAerodromes();
@@ -605,7 +609,9 @@ void G_ConfigureLevel_Aces(void) {
   const char *brief = gi.EntityValue(ge.entities[0]->def, "brief")->nullableString;
   gi.SetConfigString(CS_BRIEF, brief ?: "");
 
-  // a match begun, or begun again, has scored no objective yet
+  // a match begun, or begun again, has no results, and has scored no objective yet
+  G_ClearResults();
+
   for (int32_t i = 0; i < MAX_TEAMS; i++) {
     gameTeamList[i].objectives = 0;
   }

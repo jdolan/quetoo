@@ -41,6 +41,21 @@
 #endif
 
 /**
+ * @brief 1 for a module whose matches are played for points, which posts them to the stats service with
+ * `gi.PostResults`: its leaderboard is by points, and shows them.
+ */
+#ifndef GAME_RESULTS
+#define GAME_RESULTS 0
+#endif
+
+/**
+ * @brief What the leaderboard and the player's stats call a frag.
+ */
+#ifndef GAME_FRAGS_NAME
+#define GAME_FRAGS_NAME "Frags"
+#endif
+
+/**
  * @brief The player model that a client wears by default, and wears when its own cannot be loaded.
  */
 #ifndef DEFAULT_PLAYER_MODEL

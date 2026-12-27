@@ -130,9 +130,28 @@ static bool G_IsEnemy(const GameEntity *attacker, const GameEntity *target) {
 }
 
 /**
- * @brief Clears the client's match stats.
+ * @brief The tail of the `G_ClientWillResetStats` chain: a notification, so it does nothing.
+ */
+static void G_ClientWillResetStats_Common(GameClient *cl) {
+}
+
+GameClientWillResetStatsHook G_ClientWillResetStats = G_ClientWillResetStats_Common;
+
+/**
+ * @brief Clears the client's score and match stats.
  */
 void G_ClientResetStats(GameClient *cl) {
+
+  G_ClientWillResetStats(cl);
+
+  cl->persistent.frags = 0;
+  cl->persistent.score = 0;
+#if defined(G_CTF)
+  cl->persistent.captures = 0;
+  cl->persistent.assists = 0;
+  memset(&cl->persistent.ctf, 0, sizeof(cl->persistent.ctf));
+#endif
+  cl->persistent.deaths = 0;
 
   memset(cl->persistent.weaponStats, 0, sizeof(cl->persistent.weaponStats));
 

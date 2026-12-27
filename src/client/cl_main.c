@@ -1098,7 +1098,7 @@ void Cl_Init(void) {
 
   Cl_InitGuid();
 
-  Cl_InitAnalytics();
+  Cl_InitAnalytics(currentProduct);
 
   Ui_Init();
 

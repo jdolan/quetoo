@@ -546,7 +546,9 @@ typedef struct {
   GameWriteStatsHook WriteStats;
   GameWriteScoreHook WriteScore;
   GameWriteTeamScoreHook WriteTeamScore;
+  GameClientWillResetStatsHook ClientWillResetStats;
   GameClientDidResetStatsHook ClientDidResetStats;
+  GameWeaponNameHook WeaponName;
   GameLocateDamageHook LocateDamage;
   GameConfigureLevelHook ConfigureLevel;
   GameLevelWillSpawnHook LevelWillSpawn;
@@ -2091,6 +2093,26 @@ void G_WriteScore_Aces(const GameClient *cl, GameScore *s);
  * kills.
  */
 void G_WriteTeamScore_Aces(const GameTeam *team, GameScore *s);
+
+/**
+ * @brief Forgets the results of the last match, as another is configured.
+ */
+void G_ClearResults(void);
+
+/**
+ * @brief Posts each human pilot's result of the match to the stats service, once, as its intermission begins.
+ */
+void G_PostResults(void);
+
+/**
+ * @brief `G_ClientWillResetStats` for aces: a pilot who leaves play for the spectators keeps what they scored.
+ */
+void G_ClientWillResetStats_Aces(GameClient *cl);
+
+/**
+ * @brief `G_WeaponName` for aces: what brings an aircraft down.
+ */
+const char *G_WeaponName_Aces(uint32_t mod);
 
 /**
  * @brief Clears the client's assists, objective points and time aloft with their match stats.

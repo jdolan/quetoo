@@ -106,6 +106,98 @@ void G_WriteTeamScore_Aces(const GameTeam *team, GameScore *s) {
 }
 
 /**
+ * @brief The results of the match so far, of the pilots who left it, or NULL once they are posted: a pilot's
+ * score stays on the scoreboard through the intermission, and is no part of the next match.
+ */
+static Vector *results;
+
+/**
+ * @brief Adds the pilot's result to the match's, as their score stands. A bot has none, nor has one who
+ * has not flown.
+ */
+static void G_AddResult(const GameClient *cl) {
+
+  const GameClientPersistent *p = &cl->persistent;
+
+  if (!results || cl->ai || !*p->guid || !(p->flightTime || p->score || p->deaths)) {
+    return;
+  }
+
+  GameResult result = {
+    .points = p->score,
+    .objectives = (int32_t) p->objectives,
+    .frags = p->frags,
+    .assists = p->assists,
+    .deaths = p->deaths,
+    .duration = (int32_t) (p->flightTime / 1000),
+    .time = (uint32_t) time(NULL),
+  };
+
+  Str_Copy(result.level, gameLevel.name, sizeof(result.level));
+  Str_Copy(result.player, p->netName, sizeof(result.player));
+  Str_Copy(result.playerGuid, p->guid, sizeof(result.playerGuid));
+  Str_Copy(result.team, p->team ? p->team->name : "", sizeof(result.team));
+
+  $(results, add, &result);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClearResults(void) {
+
+  release(results);
+  results = $(alloc(Vector), initWithSize, sizeof(GameResult));
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_PostResults(void) {
+
+  if (!results) {
+    return;
+  }
+
+  G_ForEachClient(cl, {
+    G_AddResult(cl);
+  });
+
+  gi.PostResults((const GameResult *) results->elements, results->count);
+
+  results = release(results);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ClientWillResetStats_Aces(GameClient *cl) {
+
+  gamePrevious.ClientWillResetStats(cl);
+
+  G_AddResult(cl);
+}
+
+/**
+ * @see g_aces.h
+ */
+const char *G_WeaponName_Aces(uint32_t mod) {
+
+  switch (mod & ~MOD_FRIENDLY_FIRE) {
+    case MOD_MACHINEGUN:
+      return "Machine gun";
+    case MOD_FIREBALL:
+      return "Fire";
+    case MOD_FALLING:
+      return "Crash";
+    case MOD_EXPLOSIVE:
+      return "Explosion";
+    default:
+      return gamePrevious.WeaponName(mod);
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_ClientDidResetStats_Aces(GameClient *cl) {
@@ -394,6 +486,8 @@ void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uin
 void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   gamePrevious.ClientWillDisconnect(cl);
+
+  G_AddResult(cl);
 
   G_Flight_ClientWillDisconnect(cl);
 

@@ -336,15 +336,6 @@ static void G_RestartGame(bool teamz) {
 
   G_ForEachClient(cl, {
 
-    cl->persistent.frags = 0;
-    cl->persistent.score = 0;
-#if defined(G_CTF)
-    cl->persistent.captures = 0;
-    cl->persistent.assists = 0;
-    memset(&cl->persistent.ctf, 0, sizeof(cl->persistent.ctf));
-#endif
-    cl->persistent.deaths = 0;
-
     G_ClientResetStats(cl);
 
     if (teamz) { // reset teams

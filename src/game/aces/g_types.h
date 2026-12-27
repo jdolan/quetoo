@@ -100,6 +100,12 @@
 /** @} */
 
 /**
+ * @brief A match is played for points, for kills, objectives and patrols held, as the scoreboard has them.
+ */
+#define GAME_RESULTS 1
+#define GAME_FRAGS_NAME "Kills"
+
+/**
  * @brief The minutes a level is played for, when neither `g_timeLimit` nor the level gives its own.
  * An hour, as a sortie is long and a scenario is played through rather than to a score.
  */

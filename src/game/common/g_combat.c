@@ -44,9 +44,9 @@ bool G_OnSameTeam(const GameClient *a, const GameClient *b) {
 }
 
 /**
- * @brief Returns a human-readable weapon name for a means of death, for stats recording.
+ * @brief The tail of the `G_WeaponName` chain: Quetoo's weapons.
  */
-static const char *G_WeaponNameForMod(GameMeansOfDeath mod) {
+static const char *G_WeaponName_Common(uint32_t mod) {
 
   switch (mod & ~MOD_FRIENDLY_FIRE) {
     case MOD_QUAKE2_BLASTER:
@@ -191,6 +191,8 @@ static const char *G_WeaponNameForMod(GameMeansOfDeath mod) {
       return "Unknown";
   }
 }
+
+GameWeaponNameHook G_WeaponName = G_WeaponName_Common;
 
 /**
  * @see g_combat.h
@@ -605,8 +607,11 @@ void G_Damage(const GameDamage *dmg) {
         G_ClientKillStats(attacker, target, mod);
       }
 
-      if (attacker->client && target->client) {
-        const bool attackerAi = attacker->client->ai != NULL;
+      // the frag is the one's credited with the death, as the obituary and the score are
+      const GameEntity *killer = client ? G_ClientKiller(client, attacker, mod) : attacker;
+
+      if (killer->client && client) {
+        const bool attackerAi = killer->client->ai != NULL;
         const bool targetAi = target->client->ai != NULL;
 
         if (!attackerAi || !targetAi) { // drop ai-on-ai frags
@@ -617,11 +622,11 @@ void G_Damage(const GameDamage *dmg) {
             .targetAi = targetAi,
           };
           Str_Copy(frag.level, gameLevel.name, sizeof(frag.level));
-          Str_Copy(frag.attacker, attacker->client->persistent.netName, sizeof(frag.attacker));
-          Str_Copy(frag.attackerGuid, attacker->client->persistent.guid, sizeof(frag.attackerGuid));
+          Str_Copy(frag.attacker, killer->client->persistent.netName, sizeof(frag.attacker));
+          Str_Copy(frag.attackerGuid, killer->client->persistent.guid, sizeof(frag.attackerGuid));
           Str_Copy(frag.target, target->client->persistent.netName, sizeof(frag.target));
           Str_Copy(frag.targetGuid, target->client->persistent.guid, sizeof(frag.targetGuid));
-          Str_Copy(frag.weapon, G_WeaponNameForMod(mod), sizeof(frag.weapon));
+          Str_Copy(frag.weapon, G_WeaponName(mod), sizeof(frag.weapon));
 
           if (frag.attackerGuid[0] && frag.targetGuid[0]) {
             $(gameLevel.frags, add, &frag);
