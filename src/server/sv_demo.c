@@ -116,7 +116,7 @@ void Sv_LoadDemo(void) {
   // cannot read a single message of it. Refusing here is the difference between one clear line
   // and a client that drops itself part way through the setup
   if (sv.demoHeader.protocolMajor != PROTOCOL_MAJOR) {
-    Com_Warn("%s was recorded with protocol %d; this is Quetoo protocol %d\n",
+    Com_Warn("%s was recorded with protocol %d; this is " PRODUCT_SHORT_NAME " protocol %d\n",
              sv.name, sv.demoHeader.protocolMajor, PROTOCOL_MAJOR);
     Fs_Close(sv.demoFile);
     sv.demoFile = NULL;
