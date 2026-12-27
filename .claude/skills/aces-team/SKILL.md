@@ -58,8 +58,9 @@ them breaks them.
     each to minutes, decide beforehand what would settle it, and stop when it's settled.
   - Never play a `timeDemo` over and over to judge a change. If a change may cost frame time, say so as you hand
     it over, and Jay will feel it. One play before and one after is the most, and only when Jay asks for a figure.
-  - Open no game window while Jay is at the Mac, for a picture, a timing or a check: it takes the focus from
-    whatever Jay is typing in. Jay gives a time for it, or looks for himself.
+  - Start every game client that you do need with `SDL_MAC_BACKGROUND_APP=1` in its environment, which keeps it
+    behind what Jay is typing in: without it, a launch takes the focus. Even so, keep them few. Most of what a
+    picture or a timing would tell you, Jay sees for himself in the game.
   - Never wait for the machine, nor ask another agent to keep it quiet. If a test needs that, hand the change
     over without it.
   - Make each change easy to take back: one commit or one branch for one thing, and a cvar where there is a

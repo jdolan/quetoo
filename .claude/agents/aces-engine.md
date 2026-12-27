@@ -33,7 +33,7 @@ of its rules that fail silently are about your part of the code.
 - **Shaders.** The compiled variants are committed. After any change to a `.glsl` file, run
   `make -C src/client/renderer/shaders shaders`, and commit all that changes.
 - **Hand it over, and let Jay judge it in the game.** Read the testing rule in the `aces-team` skill: no `timeDemo`
-  loops, no game windows while Jay is at the Mac, and no waiting for a quiet machine. Reckon from the code what a
+  loops, few game launches, and no waiting for a quiet machine. Reckon from the code what a
   change costs, and to whom, and say that. If Jay asks for a figure, play a demo once before and once after, and report
   milliseconds.
 - **Say that you haven't seen it,** where you haven't. A build that passes its tests can still draw the wrong thing,
