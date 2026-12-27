@@ -211,14 +211,14 @@ void G_info_waypoint(GameEntity *ent) {
  target : The targetname of its first waypoint.
  aircraft : The aircraft that its crews fly, each `<aircraft>[/<livery>]`, separated by spaces: the leader the first, and each wingman the next in turn.
  ai : The AI players who crew it first, by name, separated by spaces; the rest are chosen at random from the roster.
- count : How many aircraft it flies, from 1 to 4 (default 1).
+ count : How many aircraft it flies, from 1 to 8 (default 1).
  delay : How long, in seconds, after the level begins that it first takes off (default 120).
  respawn : How long, in seconds, after a sortie ends that it takes off again, or -1 to fly only once (default 180).
  single_life : Set to 1 for a flight whose crews, once shot down, do not fly again, as a named ace does not (default 0).
  passing : Set to 1 for airships that pass by, a sight and no one's task: they come in at the route's first waypoint and leave at its last, rather than taking off and coming home, and the other team's bots leave them alone.
 */
 /**
- * @brief Forms a `info_flight`: a flight of up to four aircraft that a team sends from an aerodrome along
+ * @brief Forms a `info_flight`: a flight of up to eight aircraft that a team sends from an aerodrome along
  * a route of waypoints, with its respawn rules. Its crews are bots, which fly its aircraft in turn, and
  * the AI players named in its `ai` key come first. The entity is not needed once it is read.
  */
@@ -543,6 +543,9 @@ static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
  */
 static void Flight_Publish(void) {
 
+  // a client's number, a space after it, for each of them at the most
+  _Static_assert(MAX_CLIENTS * 4 <= MAX_STRING_CHARS, "the planes that may be taken over fit in a config string");
+
   char planes[MAX_STRING_CHARS] = "";
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
     const GameInfoFlight *flight = &gameScenario.flights[i];
@@ -634,6 +637,24 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 
   if (free < bots) {
     return false;
+  }
+
+  // and a place to stand for each of them, on its team's fields, which another flight may fill: aircraft that spawn
+  // where there is none spawn on one another, and collide. The flight waits for those ahead of it to be gone, unless
+  // there are no places for it at the fields at all, however empty they are, which waiting does not mend
+  if (!flight->passing && bots > 0) {
+    char choice[MAX_INFO_STRING_VALUE];
+    int32_t index = -1;
+
+    if (Flight_Word(flight->aircraft, 0, choice, sizeof(choice))) {
+      G_AircraftChoice(choice, 0, &index, NULL, 0);
+    }
+
+    const GameTeam *team = flight->aerodrome->team;
+    if (index >= 0 && G_SpawnPlaces(team, flight->aerodrome, index, true) < bots &&
+        G_SpawnPlaces(team, flight->aerodrome, index, false) >= bots) {
+      return false;
+    }
   }
 
   for (int32_t i = 0; i < flight->count; i++) {

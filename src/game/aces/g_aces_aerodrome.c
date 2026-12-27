@@ -476,7 +476,7 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
     float best = G_SpawnRoom(cl, spawn->origin, spawn->angles, index);
     Vec3 origin = spawn->origin;
 
-    for (int32_t i = 1; i <= 8 && best < G_SPAWN_ROOM; i++) {
+    for (int32_t i = 1; i <= MAX_CLIENTS && best < G_SPAWN_ROOM; i++) {
       const Vec3 astern = Vec3_Fmaf(spot->s.origin, -step * i, forward);
       const float room = G_SpawnRoom(cl, astern, spawn->angles, index);
       if (room > best) {
@@ -491,6 +491,42 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
   G_Debug("%s spawns with %.1f m of room\n", cl->persistent.netName, G_SpawnRoom(cl, spawn->origin, spawn->angles, index));
 
   return taken;
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_SpawnPlaces(const GameTeam *team, const GameAerodrome *aerodrome, int32_t index, bool clear) {
+
+  int32_t places = 0;
+
+  // the aerodrome's own, and then those of its team's that keep the aircraft, as G_SpawnChoice looks for them
+  for (int32_t n = -1; n < gameNumAerodromes; n++) {
+    const GameAerodrome *a = n < 0 ? aerodrome : &gameAerodromes[n];
+
+    if (n >= 0 && (a == aerodrome || !Pm_AircraftKept(a->aircraft, index))) {
+      continue;
+    }
+
+    if (!a->spawnPoints.count || G_Aerodrome_IsClosed(a) || (gameLevel.teams && team && a->team && a->team != team)) {
+      continue;
+    }
+
+    // a place aloft holds as many as come, in a line astern
+    if (a->air) {
+      return INT32_MAX;
+    }
+
+    for (uint32_t i = 0; i < a->spawnPoints.count; i++) {
+      const GameEntity *spot = a->spawnPoints.spots[i];
+
+      if (!clear || G_SpawnRoom(NULL, spot->s.origin, spot->s.angles, index) >= G_SPAWN_ROOM) {
+        places++;
+      }
+    }
+  }
+
+  return places;
 }
 
 /*QUAKED func_aerodrome (0 .5 0) ?

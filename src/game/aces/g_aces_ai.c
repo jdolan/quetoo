@@ -39,10 +39,10 @@
 GameAiPilot gamePilots[MAX_CLIENTS];
 
 /**
- * @brief How many fly in a flight: a leader and its wingmen. It sizes the arrays that hold them, and so
- * is not one of the doctrine's numbers.
+ * @brief The most that fly in a flight: a leader and its wingmen, as many as a scripted flight has crews. It sizes the
+ * arrays that hold them, and so is not one of the doctrine's numbers; how many a leader takes is.
  */
-#define G_AI_FLIGHT_SIZE 4
+#define G_AI_FLIGHT_SIZE MAX_FLIGHT_CREWS
 
 /**
  * @brief What a bot keeps clear of, beneath it and ahead of it: the ground, and water, which wrecks its
@@ -310,6 +310,12 @@ typedef struct {
    * @brief How far a bot looks for a flight to join.
    */
   float joinRange;
+
+  /**
+   * @brief How many fly in a flight that forms in the air, the leader and its wingmen: a bot joins the nearest
+   * leader that has room. A leader of a flight that a scenario or a sortie wrote has room for all of its crews.
+   */
+  int32_t flightSize;
 
   /**
    * @brief How far from its leader a wingman is before it gives the flight up.
@@ -818,6 +824,7 @@ static const GameAiDoctrine doctrine = {
   .waypointMargin = .85f,
   .waypointReach = 400.f,
   .joinRange = 4500.f,
+  .flightSize = 4,
   .flightBreak = 5500.f,
   .escortRange = 12000.f,
   .escortEngage = 1200.f,
@@ -1599,6 +1606,17 @@ static bool G_Ai_MayFlyOn(const GameClient *cl, const GameClient *other) {
 }
 
 /**
+ * @return How many wingmen the leader takes: a flight that forms in the air is a few, and one that a scenario or a
+ * sortie wrote flies as many as it has crews.
+ */
+static int32_t G_Ai_WingmenWanted(const GameClient *leader) {
+
+  const GameInfoFlight *flight = G_Flight(leader);
+
+  return Mini(Maxi(doctrine.flightSize, flight ? flight->count : 0), G_AI_FLIGHT_SIZE) - 1;
+}
+
+/**
  * @return The leader whose flight the bot should join, or NULL. It is the nearest teammate bot in the
  * air that leads or flies alone, has room, and flies at a speed the bot can keep. Two bots on their own
  * would each wait to join the other, so the lower numbered of them leads, and the higher joins it, but a
@@ -1619,7 +1637,7 @@ static const GameClient *G_Ai_FindLeader(const GameClient *cl) {
     const GameClient *wingmen[G_AI_FLIGHT_SIZE];
     const int32_t count = G_Ai_Wingmen(other, wingmen);
 
-    if (count >= G_AI_FLIGHT_SIZE - 1) {
+    if (count >= G_Ai_WingmenWanted(other)) {
       continue;
     }
 

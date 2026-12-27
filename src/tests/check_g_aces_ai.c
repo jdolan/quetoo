@@ -118,6 +118,56 @@ START_TEST(bot_leader_escorts_a_crew)
 END_TEST
 
 /**
+ * @brief Bots that form up in the air make a flight of four, a leader and three wingmen; the crews of a flight that
+ * a sortie wrote form up whole, as many as it has, up to eight.
+ */
+START_TEST(bot_flight_forms_up_as_large_as_its_crews)
+  {
+    const int32_t fighter = Test_ArmedAircraft();
+
+    GameAiPilot *pilots[5];
+    for (int32_t i = 0; i < 5; i++) {
+      pilots[i] = Test_FlightBot(i, &gameTeamList[TEAM_RED], fighter, MakeVec3(-100.f * i, 0.f, 1000.f));
+    }
+
+    // bots with no flight of their own: the leader and three wingmen, and the fifth is left to itself
+    for (int32_t i = 0; i < 5; i++) {
+      G_Ai_UpdateFlight(&testClients[i], pilots[i]);
+    }
+
+    ck_assert_ptr_null(pilots[0]->leader);
+    for (int32_t i = 1; i < 4; i++) {
+      ck_assert_ptr_eq(pilots[i]->leader, &testClients[0]);
+    }
+    ck_assert_ptr_null(pilots[4]->leader);
+
+    // but five who crew one flight, which a sortie wrote, fly as five
+    for (int32_t i = 1; i < 5; i++) {
+      pilots[i]->leader = NULL;
+    }
+
+    gameScenario.numFlights = 1;
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    memset(flight, 0, sizeof(*flight));
+    flight->free = true;
+    flight->count = 5;
+    flight->state = G_FLIGHT_FLYING;
+    for (int32_t i = 0; i < 5; i++) {
+      flight->crews[i] = &testClients[i];
+    }
+
+    for (int32_t i = 0; i < 5; i++) {
+      G_Ai_UpdateFlight(&testClients[i], pilots[i]);
+    }
+
+    ck_assert_ptr_null(pilots[0]->leader);
+    for (int32_t i = 1; i < 5; i++) {
+      ck_assert_ptr_eq(pilots[i]->leader, &testClients[0]);
+    }
+  }
+END_TEST
+
+/**
  * @brief A bot notices what lies behind its tail or under its wings only as it glances there, as often and as
  * far as its awareness bids, or as that one fires from close by, and keeps it in mind for a while. What lies
  * ahead it sees at once, and a crew with a gunner alive misses nothing.
@@ -2664,6 +2714,7 @@ END_TEST
 void Test_AddGameAiTests(TCase *tcase) {
 
   tcase_add_test(tcase, bot_leader_escorts_a_crew);
+  tcase_add_test(tcase, bot_flight_forms_up_as_large_as_its_crews);
   tcase_add_test(tcase, bot_looks_behind_by_its_awareness);
   tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
   tcase_add_test(tcase, bot_is_lost_in_a_cloud);

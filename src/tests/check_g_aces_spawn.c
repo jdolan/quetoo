@@ -185,6 +185,111 @@ START_TEST(spawn_point_in_the_way) {
 } END_TEST
 
 /**
+ * @brief The places that a team's aircraft may spawn at are the spawn points of the aerodrome, and of the other open
+ * aerodromes of its team's that keep the aircraft, each counted once; a field that is not clear has its places
+ * taken; and an aerodrome aloft has as many as come.
+ */
+START_TEST(spawn_places_are_the_points_of_the_fields) {
+
+  GameEntity spots[5];
+  memset(spots, 0, sizeof(spots));
+  GameEntity *first[] = { &spots[0], &spots[1], &spots[2] };
+  GameEntity *second[] = { &spots[3], &spots[4] };
+
+  for (int32_t i = 0; i < 5; i++) {
+    spots[i].s.origin = MakeVec3(500.f * (i % 3), i < 3 ? 0.f : 2000.f, 0.f);
+  }
+
+  gameNumAerodromes = 2;
+  gameAerodromes[0].spawnPoints.count = lengthof(first);
+  gameAerodromes[0].spawnPoints.spots = first;
+  gameAerodromes[1].spawnPoints.count = lengthof(second);
+  gameAerodromes[1].spawnPoints.spots = second;
+  Str_Copy(gameAerodromes[1].aircraft, PM_AIRCRAFT_ALL, sizeof(gameAerodromes[1].aircraft));
+
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], 0, false), 5);
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], 0, true), 5);
+
+  // an aircraft standing on one of them takes its place, though the field has it still
+  Test_Client(0, NULL, NULL);
+  testEntities[0].solid = SOLID_BOX;
+  testEntities[0].s.origin = spots[1].s.origin;
+  testClients[0].ps.pmState.flags = PMF_ON_GROUND;
+
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], 0, true), 4);
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], 0, false), 5);
+
+  // the other aerodrome is the team's, or none is
+  gameLevel.teams = true;
+  gameAerodromes[1].team = &gameTeamList[TEAM_RED];
+  ck_assert_int_eq(G_SpawnPlaces(&gameTeamList[TEAM_RED], &gameAerodromes[0], 0, false), 5);
+  ck_assert_int_eq(G_SpawnPlaces(&gameTeamList[TEAM_BLUE], &gameAerodromes[0], 0, false), 3);
+
+  // and a field that keeps no such aircraft is not counted
+  Str_Copy(gameAerodromes[1].aircraft, Pm_Aircraft(1)->name, sizeof(gameAerodromes[1].aircraft));
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], 0, false), 3);
+
+  // an aerodrome aloft holds all that come, in a line astern
+  gameAerodromes[0].air = true;
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], 0, true), INT32_MAX);
+} END_TEST
+
+/**
+ * @brief At an aerodrome aloft, aircraft that find no room at its point spawn back along its heading in a line astern,
+ * as far back as there is need: the first of a long line took a place that a dozen others already held.
+ */
+START_TEST(spawn_line_astern_is_as_long_as_it_needs) {
+
+  GameEntity spot;
+  memset(&spot, 0, sizeof(spot));
+  spot.s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+  GameEntity *pointers[] = { &spot };
+  gameNumAerodromes = 1;
+  gameAerodromes[0].air = true;
+  gameAerodromes[0].spawnPoints.count = 1;
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  // the smallest aircraft arrives behind the biggest, whose wingspan keeps it a few places off, each side
+  int32_t small = 0, big = 0;
+  Test_ForEachAeroplane(i) {
+    if (Pm_Wingspan(Pm_Aircraft(i)) < Pm_Wingspan(Pm_Aircraft(small))) {
+      small = i;
+    }
+    if (Pm_Wingspan(Pm_Aircraft(i)) > Pm_Wingspan(Pm_Aircraft(big))) {
+      big = i;
+    }
+  }
+
+  const float step = Pm_Wingspan(Pm_Aircraft(small)) + 5.f;
+  const float reach = .5f * (Pm_Wingspan(Pm_Aircraft(small)) + Pm_Wingspan(Pm_Aircraft(big)));
+  const int32_t blocked = (int32_t) ceilf((reach + 5.f) / step) - 1;
+
+  // four of them, each a few places from the next, fill the places from the point to the ninth astern, or beyond
+  ck_assert_int_ge(blocked, 2);
+
+  for (int32_t n = 0; n < 4; n++) {
+    Test_Client(n, NULL, NULL);
+    testEntities[n].solid = SOLID_BOX;
+    testEntities[n].s.origin = MakeVec3(-step * blocked * n, 0.f, 1000.f);
+    testEntities[n].velocity = MakeVec3(1.2f * Pm_Aircraft(small)->stallSpeed, 0.f, 0.f);
+    gameAircraft[n].index = big;
+  }
+
+  GameClient *next = Test_Client(4, NULL, NULL);
+
+  GameClientSpawn spawn;
+  memset(&spawn, 0, sizeof(spawn));
+  ck_assert_ptr_eq(G_SpawnChoice(next, &gameAerodromes[0], small, &spawn), &gameAerodromes[0]);
+
+  // it is behind them all, and clear of each
+  ck_assert_float_lt(spawn.origin.x, testEntities[3].s.origin.x);
+  for (int32_t n = 0; n < 4; n++) {
+    ck_assert_float_ge(Vec3_Distance(spawn.origin, testEntities[n].s.origin), reach + 5.f);
+  }
+} END_TEST
+
+/**
  * @brief A pilot's `spawn` setting names an aerodrome, whatever its case, and gets it.
  */
 START_TEST(spawn_names_aerodrome)
@@ -903,6 +1008,8 @@ void Test_AddGameSpawnTests(TCase *tcase) {
 
   tcase_add_test(tcase, spawn_point_taken_a_moment_ago);
   tcase_add_test(tcase, spawn_point_in_the_way);
+  tcase_add_test(tcase, spawn_places_are_the_points_of_the_fields);
+  tcase_add_test(tcase, spawn_line_astern_is_as_long_as_it_needs);
   tcase_add_test(tcase, spawn_names_aerodrome);
   tcase_add_test(tcase, spawn_point_taken_this_frame);
   tcase_add_test(tcase, spawn_point_taken_this_frame_lifted);

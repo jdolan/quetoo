@@ -574,8 +574,12 @@ static void fly(Button *button) {
       cgi.SetCvarString("team", teamOption->title->text);
     }
 
-    // the flights are the only AI, and the game is the player's: practice, which can be paused
+    // the flights are the only AI, and the game is the player's: practice, which can be paused. Every client of every
+    // flight has a slot, which a practice ladder's game, or the Create Server menu, would have left too few of
+    _Static_assert(CGAME_SCENARIO_MAX_FLIGHTS * MAX_FLIGHT_CREWS <= MAX_CLIENTS, "the form asks for no more than there are slots");
+
     cgi.SetCvarString("sv_minClients", "0");
+    cgi.SetCvarInteger("sv_maxClients", MAX_CLIENTS);
     cgi.SetCvarInteger("sv_practice", 1);
     cgi.Cbuf(va("map %s %s\n", map, CGAME_SCENARIO_PLAYED));
   } else {
