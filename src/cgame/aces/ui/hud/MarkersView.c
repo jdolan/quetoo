@@ -473,6 +473,8 @@ static void updateBindings(View *self, ident data) {
 
   count = group(this, markers, distances, count, size, region);
 
+  const bool imperial = Cg_ImperialUnits();
+
   for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
 
     if (i >= count) {
@@ -496,9 +498,9 @@ static void updateBindings(View *self, ident data) {
     char text[sizeof(this->texts[i])];
     const int32_t color = colorOf(marker);
     if (color < 0) {
-      snprintf(text, sizeof(text), "%s %s", marker->name, Cg_DistanceText(distances[i], Cg_ImperialUnits()));
+      snprintf(text, sizeof(text), "%s %s", marker->name, Cg_DistanceText(distances[i], imperial));
     } else {
-      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, Cg_DistanceText(distances[i], Cg_ImperialUnits()));
+      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, Cg_DistanceText(distances[i], imperial));
     }
 
     if (Str_Compare(text, this->texts[i])) {

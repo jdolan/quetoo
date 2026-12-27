@@ -913,12 +913,21 @@ static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const
 }
 
 /**
+ * @return The height of the bot's aircraft above the ground, or water, beneath it.
+ */
+static float G_Ai_Height(const GameClient *cl) {
+
+  const Vec3 origin = cl->entity->s.origin, below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
+  return gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+}
+
+/**
  * @brief The rectangle that G_Ai_Edge reads, and whether it has read it.
  */
 static struct {
   Box3 box;
   bool read;
-} edge;
+} levelEdge;
 
 /**
  * @return The rectangle that a bot keeps to, in the level's x and y: the chart bounds that the level's
@@ -928,27 +937,27 @@ static struct {
  */
 static Box3 G_Ai_Edge(void) {
 
-  if (!edge.read) {
-    edge.read = true;
+  if (!levelEdge.read) {
+    levelEdge.read = true;
 
     float b[4];
     const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
 
     if (chart && sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4 && b[2] > b[0] && b[3] > b[1]) {
-      edge.box = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
+      levelEdge.box = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
     } else {
       const CollisionBsp *bsp = gi.Bsp();
       const Box3 world = bsp && bsp->numModels ? bsp->models[0].bounds : Box3_Null();
 
       if (world.maxs.x > world.mins.x && world.maxs.y > world.mins.y) {
-        edge.box = world;
+        levelEdge.box = world;
       } else {
-        edge.box = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
+        levelEdge.box = MakeBox3(MakeVec3(-6500.f, -6500.f, 0.f), MakeVec3(6500.f, 6500.f, 0.f));
       }
     }
   }
 
-  return edge.box;
+  return levelEdge.box;
 }
 
 /**
@@ -4773,9 +4782,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     return;
   }
 
-  // the ground beneath it
-  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+  const float height = G_Ai_Height(cl);
 
   // taking off from a field, it holds its runway, and climbs out along it, before all else; and otherwise it
   // turns for home if it is wounded, damaged or low on fuel, however low or near the map's edge it is, which
@@ -5482,8 +5489,7 @@ static void G_Ai_ProfileRoll(const GameClient *cl, GameAiPilot *p, const PMoveCo
   Vec3 forward, right, up;
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
 
-  const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+  const float height = G_Ai_Height(cl);
 
   G_Ai_Profile_Event(cl->ps.client, "ROLL", "pos=%d,%d,%d ground=%d height=%.1f speed=%.1f air=%.1f climb=%.1f yaw=%d track=%d "
                      "steer=%d pitch=%.1f roll=%.1f swing=%.1f headwind=%.1f crosswind=%.1f throttle=%.2f rudder=%.2f "
@@ -5510,8 +5516,6 @@ static Vec3 G_Ai_Yaw(const Vec3 direction, float radians) {
  * side that it turned to before, and it flies into one only to hide, when it has been hit, in the nearest
  * within reach. And in a cloud, it loses its bearings, as a pilot without instruments did: the longer it
  * is there, the further it wanders from its course, its nose falling as it does.
- */
-/**
  * @see g_aces.h
  */
 void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
@@ -5613,8 +5617,7 @@ void G_Ai_Clouds(const GameClient *cl, GameAiPilot *p) {
     const float t = gameLevel.time * .001f, phase = cl->ps.client * 1.7f;
     const float wander = sinf(t * .9f + phase) * .6f + sinf(t * 2.3f + 2.f * phase) * .4f;
 
-    const Vec3 below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-    const float height = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+    const float height = G_Ai_Height(cl);
 
     if (height > doctrine.cloudHeight) {
       Vec3 lose = G_Ai_Yaw(p->direction, lost * Radians(doctrine.cloudYaw) * wander);
@@ -5721,15 +5724,6 @@ static const GameClient *G_Ai_Hunter(const GameClient *cl) {
   });
 
   return hunter;
-}
-
-/**
- * @return The height of the bot's aircraft above the ground, or water, beneath it.
- */
-static float G_Ai_Height(const GameClient *cl) {
-
-  const Vec3 origin = cl->entity->s.origin, below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  return gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
 }
 
 /**
@@ -6116,7 +6110,7 @@ void G_Ai_ProfilePasses(void) {
  */
 void G_Ai_ClearLevel(void) {
 
-  memset(&edge, 0, sizeof(edge));
+  memset(&levelEdge, 0, sizeof(levelEdge));
 
   memset(objectives, 0, sizeof(objectives));
   objectivesTime = UINT32_MAX;

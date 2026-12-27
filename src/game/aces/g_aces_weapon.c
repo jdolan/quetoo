@@ -595,7 +595,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t gunner, fl
 
         if (g->rounds <= 0) {
           g->target = NULL;
-          G_Debug("%s's gunner %d is out of rounds\n", cl->persistent.netName, mount);
+          G_Debug("%s's gunner %d is out of rounds\n", cl->persistent.netName, gunner);
         }
       }
 
