@@ -238,8 +238,9 @@ dnl                           the repository's latest release; any other lists t
 dnl                           takes the newest whose tag begins with it
 dnl   PRODUCT_DATA_URL        where its game data is published, file by file, as <url>/<game>/
 dnl   PRODUCT_DATA_REPO       the GitHub repository whose latest release carries its data archives
-dnl   PRODUCT_DATA_ARCHIVES   those archives, which a fresh installation starts from. GitHub holds
-dnl                           each file of a release to 2 GiB
+dnl   PRODUCT_DATA_ARCHIVES   those archives, which a fresh installation unpacks in this order. GitHub
+dnl                           holds each file of a release to 2 GiB. The one that holds manifest.mf
+dnl                           MUST be last: with a manifest the installer takes the data as whole
 dnl   PRODUCT_DATA_GAMES      the game directories whose data it syncs, the archives' first
 
 AC_MSG_CHECKING(which product to build)
@@ -289,7 +290,7 @@ case "$PRODUCT" in
 		dnl The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/
 		PRODUCT_DATA_URL="https://wickedoldgames-aces-data.s3.amazonaws.com"
 		PRODUCT_DATA_REPO="jdolan/aces-data"
-		PRODUCT_DATA_ARCHIVES="aces-data.zip aces-data-maps.zip"
+		PRODUCT_DATA_ARCHIVES="aces-data-maps.zip aces-data.zip"
 		PRODUCT_DATA_GAMES="aces"
 		dnl aces-data stands alone: an Aces installation has none of quetoo-data's default or ctf
 		PRODUCT_QUETOO_DATA=0

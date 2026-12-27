@@ -90,7 +90,7 @@
   /* The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/ */
   #define PRODUCT_DATA_URL "https://wickedoldgames-aces-data.s3.amazonaws.com"
   #define PRODUCT_DATA_REPO "jdolan/aces-data"
-  #define PRODUCT_DATA_ARCHIVES "aces-data.zip", "aces-data-maps.zip"
+  #define PRODUCT_DATA_ARCHIVES "aces-data-maps.zip", "aces-data.zip"
   #define PRODUCT_DATA_GAMES "aces"
   #define PRODUCT_QUETOO_DATA 0
 #else

@@ -118,6 +118,7 @@ static const char *installerGames[] = { PRODUCT_DATA_GAMES };
 
 /**
  * @brief The archives of the product's data, in the order that a fresh installation unpacks them.
+ * @remarks The last holds the manifest. An installation that is killed before it has none, and starts again.
  */
 static const char *installerArchives[] = { PRODUCT_DATA_ARCHIVES };
 

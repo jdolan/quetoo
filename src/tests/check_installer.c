@@ -172,7 +172,7 @@ START_TEST(check_Installer_product) {
     ck_assert_str_eq("https://wickedoldgames-aces-data.s3.amazonaws.com", INSTALLER_DATA_URL);
     ck_assert_str_eq("https://api.github.com/repos/jdolan/aces-data/releases/latest",
                      INSTALLER_DATA_RELEASE_URL);
-    ck_assert_str_eq("aces-data.zip aces-data-maps.zip", archives);
+    ck_assert_str_eq("aces-data-maps.zip aces-data.zip", archives);
 
   } else {
     ck_abort_msg("Unknown product %s", PRODUCT);
