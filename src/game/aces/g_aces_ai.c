@@ -453,6 +453,12 @@ typedef struct {
   float coverRange;
 
   /**
+   * @brief How near an enemy comes to a bomber or an observation plane, in metres, for it to be a threat to
+   * it, hit or not: it calls its team's fighters as an enemy that comes near a balloon calls them.
+   */
+  float coverClose;
+
+  /**
    * @brief How many aircraft answer an alarm, at the most: a base, and more for each threat beyond
    * the first, and the most however many; and how many more answer for an objective that is lost.
    */
@@ -496,6 +502,14 @@ typedef struct {
    * lost.
    */
   int32_t damagedMillis, alarmMillis, lostMillis;
+
+  /**
+   * @brief How long, in milliseconds, an enemy that has hit a bomber or an observation plane is a threat to
+   * it, which is how long its alarm sounds: for as long as that enemy is a threat, and no longer, so that a
+   * fighter that answers it has the enemy for its target through the seconds between its passes, and is not
+   * left to guard the aircraft once the enemy is gone.
+   */
+  int32_t coverMillis;
 
   /**
    * @brief How many of a team's aircraft strike the enemy's artillery at once, at the most, each flight
@@ -787,6 +801,7 @@ static const GameAiDoctrine doctrine = {
   .clusterRange = 700.f,
   .defendRange = 4000.f,
   .coverRange = 6000.f,
+  .coverClose = 1000.f,
   .defendBase = 2,
   .defendPerThreat = 2,
   .defendMax = 6,
@@ -811,6 +826,7 @@ static const GameAiDoctrine doctrine = {
   .damagedMillis = 10000,
   .alarmMillis = 20000,
   .lostMillis = 30000,
+  .coverMillis = 30000,
   .strikeMax = 2,
   .groundRange = 1500.f,
   .groundGrace = 60000,
@@ -1441,12 +1457,17 @@ static const GameClient *G_Ai_Escorted(const GameAiPilot *p) {
  */
 void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p) {
 
+  // one that answers an alarm, which only an escort does for a crew's, keeps the one it escorts, to go back to it
+  if (p->defend) {
+    return;
+  }
+
   const int32_t previous = p->escort;
 
   const GameClient *best = NULL;
 
   // the choice is the leader's, and its wingmen follow it
-  if (!p->leader && !p->defend && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
+  if (!p->leader && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
 
     // an escort holds to the flight that it has, whichever of its aircraft comes to lead it
     const GameClient *current = G_Ai_Escorted(p);
@@ -2178,9 +2199,10 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
     }
 
     // the one that has damaged it lately, or that burned it, or else the one that attacks it: of an aircraft,
-    // an enemy that only flies near it is no threat, where the fighters in a fight about a bomber are all near
-    const bool damaged = (o->damagedAt[c] && now - o->damagedAt[c] < (uint32_t) doctrine.damagedMillis) || (lost && o->culprit == c);
-    if (!damaged && (crewed >= 0 || !G_Ai_Attacking(o, enemy))) {
+    // the one that has hit it, for as long as the alarm lasts, or any that comes within a kilometre of it
+    const uint32_t hit = crewed >= 0 ? doctrine.coverMillis : doctrine.damagedMillis;
+    const bool damaged = (o->damagedAt[c] && now - o->damagedAt[c] < hit) || (lost && o->culprit == c);
+    if (!damaged && (crewed >= 0 ? distance >= doctrine.coverClose : !G_Ai_Attacking(o, enemy))) {
       continue;
     }
 
@@ -2194,7 +2216,11 @@ static void G_Ai_UpdateObjective(GameObjective *o, int32_t slot) {
     }
   });
 
-  if (o->threats) {
+  // an aircraft's alarm sounds while the enemy that hit it is a threat, which is the whole of it: there is no
+  // guarding it after, and an enemy that is shot down, or gone out of range, ends it at once
+  if (crewed >= 0) {
+    o->until = o->threats ? now + 1 : 0;
+  } else if (o->threats) {
     o->until = now + doctrine.alarmMillis;
   }
   if (lost) {
@@ -2269,6 +2295,10 @@ static void G_Ai_UpdateObjectives(void) {
 
       // it is one only from the moment it flies, and takes no account of what was done to it before
       if (valid != o->valid) {
+        if (o->sounding) {
+          G_Ai_Profile_Event(-1, "ALARM", "event=clear objective=%d kind=aircraft team=%d lost=0 threats=0 cap=0 threat=-1", i,
+                             o->team ? (int32_t) o->team->id : -1);
+        }
         *o = (GameObjective) { 0 };
         if (valid) {
           memcpy(o->damage, gameAircraft[j].damage, sizeof(o->damage));
