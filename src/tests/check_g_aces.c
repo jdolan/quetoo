@@ -6978,12 +6978,113 @@ START_TEST(bot_banks_gently_near_the_ground)
       G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
 
       if (i) {
-        ck_assert_float_eq(p->bankLimit, 0.f);
+        // high above it, it banks as its crew does, which a bomber's is gently, and no more than that
+        ck_assert_float_eq_tol(p->bankLimit, Radians(30.f), 1e-5f);
       } else {
         ck_assert_float_gt(p->bankLimit, 0.f);
         ck_assert_float_lt(p->bankLimit, Radians(45.f));
       }
     }
+  }
+END_TEST
+
+/**
+ * @brief A trace that meets a hill ahead of a bot, high above open ground: it hits whatever goes forward along x
+ * from where it starts, and nothing that goes down.
+ */
+static CollisionTrace Test_TraceHillAhead(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+  return (CollisionTrace) { .fraction = end.x > start.x + 10.f ? .5f : 1.f, .end = end };
+}
+
+/**
+ * @brief The pilot of an aircraft with a crew banks it no further than its crew's limit, which is less the
+ * more of them there are, and wider as it turns from an enemy on its tail or the ground; a scout's pilot is
+ * not limited, nor is a heavy fighter's, which a bot flies as one, and the key is all that tells it from the
+ * two-seater that is not.
+ */
+START_TEST(bot_banks_a_crew_gently)
+  {
+    const int32_t scout = Pm_AircraftIndex("sopwith-camel");
+    const int32_t twoSeater = Pm_AircraftIndex("albatros-c3");
+    const int32_t bomber = Pm_AircraftIndex("gotha-g5");
+    ck_assert_int_ge(scout, 0);
+    ck_assert_int_ge(twoSeater, 0);
+    ck_assert_int_ge(bomber, 0);
+
+    PMoveAircraft *heavy = (PMoveAircraft *) Pm_Aircraft(twoSeater);
+    const bool kept = heavy->heavyFighter;
+
+    const struct {
+      const char *name;
+      int32_t aircraft;
+      bool heavyFighter;
+      float height, enemyX;
+      float bank;
+      bool urgent, clearing, hill;
+    } cases[] = {
+      { "a scout", scout, false, 1500.f, 0.f, 0.f, false, false, false },
+      { "a scout with an enemy on its tail", scout, false, 1500.f, -100.f, 0.f, false, false, false },
+      { "a two-seater", twoSeater, false, 1500.f, 0.f, 45.f, false, false, false },
+      { "a two-seater with an enemy on its tail", twoSeater, false, 1500.f, -100.f, 60.f, false, false, false },
+      { "a two-seater with an enemy ahead of it", twoSeater, false, 1500.f, 100.f, 45.f, false, false, false },
+      { "a heavy fighter", twoSeater, true, 1500.f, 0.f, 0.f, false, false, false },
+      { "a heavy fighter with an enemy on its tail", twoSeater, true, 1500.f, -100.f, 0.f, false, false, false },
+      { "a bomber", bomber, false, 1500.f, 0.f, 30.f, false, false, false },
+      { "a bomber with an enemy on its tail", bomber, false, 1500.f, -100.f, 45.f, false, false, false },
+      { "a two-seater turning from the ground", twoSeater, false, 100.f, 0.f, 90.f, false, true, false },
+      { "a two-seater turning from a hill ahead", twoSeater, false, 1200.f, 0.f, 0.f, false, true, true },
+      { "a bomber turning from a hill ahead", bomber, false, 1200.f, 0.f, 0.f, false, true, true },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      heavy->heavyFighter = cases[c].heavyFighter;
+
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], cases[c].aircraft, MakeVec3(0.f, 0.f, cases[c].height));
+      const int32_t armed = Test_ArmedAircraft();
+      if (cases[c].enemyX) {
+        Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(cases[c].enemyX, 10.f, cases[c].height));
+        clients[1].ps.pmState.viewAngles = MakeVec3(0.f, cases[c].enemyX < 0.f ? 0.f : 180.f, 0.f);
+      } else {
+        Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(50000.f, 50000.f, 1500.f));
+      }
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_NoKey;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = cases[c].hill ? Test_TraceHillAhead : cases[c].height < 1000.f ? Test_TraceGround : Test_OpenTrace;
+      clients[0].ps.pmState.velocity = MakeVec3(60.f, 0.f, 0.f);
+
+      GameAi bot = { .personality = { .skill = .9f } };
+      clients[0].ai = &bot;
+      clients[0].inventory[AMMO_BULLETS] = INT16_MAX;
+      gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      // its gunners are alive, and watch its tail
+      for (int32_t i = 0; i < Pm_Aircraft(cases[c].aircraft)->numMounts; i++) {
+        gameAircraft[0].gunners[i].health = 100.f;
+      }
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time = 5000;
+      p->nextDecision = 0;
+      G_Ai_PrepareCommand_Aces(&clients[0], &cmd);
+      clients[0].ai = NULL;
+
+      ck_assert_msg(p->urgent == cases[c].urgent, "%s: urgent is %d", cases[c].name, p->urgent);
+      ck_assert_msg(p->clearing == cases[c].clearing, "%s: clearing is %d", cases[c].name, p->clearing);
+
+      // near the ground, the ground's limit may be the lesser
+      if (cases[c].bank == 0.f) {
+        ck_assert_msg(p->bankLimit == 0.f, "%s: banks to %g degrees", cases[c].name, Degrees(p->bankLimit));
+      } else if (cases[c].height < 1000.f) {
+        ck_assert_msg(p->bankLimit > 0.f && p->bankLimit <= Radians(cases[c].bank) + 1e-5f,
+                      "%s: banks to %g degrees", cases[c].name, Degrees(p->bankLimit));
+      } else {
+        ck_assert_msg(fabsf(p->bankLimit - Radians(cases[c].bank)) < 1e-5f, "%s: banks to %g degrees, not %g",
+                      cases[c].name, Degrees(p->bankLimit), cases[c].bank);
+      }
+    }
+
+    heavy->heavyFighter = kept;
   }
 END_TEST
 
@@ -10958,6 +11059,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bots_decide_beside_a_player_still_loading);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
+  tcase_add_test(tcase, bot_banks_a_crew_gently);
   tcase_add_test(tcase, bot_comes_down_whole_with_a_dead_engine);
   tcase_add_test(tcase, bot_lands_with_a_damaged_elevator);
   tcase_add_test(tcase, bot_lands_from_over_its_field);

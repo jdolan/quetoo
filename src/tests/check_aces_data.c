@@ -823,6 +823,21 @@ static bool Test_ReadSeats(const char *text, PMoveAircraft *a, char *error, size
 }
 
 /**
+ * @brief Only a two-seater is a heavy fighter: an aircraft of one seat that says so is refused, so that the key,
+ * which a bot reads as "fly it as a scout is flown", is never one a single-seater carries, and no aircraft with
+ * three seats or more, whose gunners it is flown for, may have it.
+ */
+START_TEST(check_Aces_HeavyFighters) {
+
+  Test_ForEachAeroplane(i) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_msg(!a->heavyFighter || a->numSeats == 2, "%s is a heavy fighter, with %d seats", a->name, a->numSeats);
+  }
+} END_TEST
+
+/**
  * @brief Every aircraft says how many Camels' gunfire its airframe takes, which is as strong as its size
  * would have it, from a third of it to six times it: a bomber is not as fragile as a fighter, a fighter that
  * history gave a name for weakness or strength is not out of the run of them, and a figure above that is a typo
@@ -979,6 +994,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Nations);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_AircraftRobustness);
+  tcase_add_test(tcase, check_Aces_HeavyFighters);
   tcase_add_test(tcase, check_Aces_BombLoads);
   tcase_add_test(tcase, check_Aces_BombSights);
   tcase_add_test(tcase, check_Aces_SeatsConfig);

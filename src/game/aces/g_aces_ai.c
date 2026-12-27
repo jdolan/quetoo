@@ -573,6 +573,16 @@ typedef struct {
   int32_t evadeMillis;
 
   /**
+   * @brief The furthest, in degrees, that a pilot banks an aircraft with a crew: a two-seater's, and a
+   * bomber's, which has three seats or more. They bank less in an ordinary turn, and as far as the first of
+   * each pair in one that is pressed, turning from another aircraft, or from an enemy on their tail, which they
+   * may not wait to turn gently from. A single-seater's, and a heavy fighter's, which is flown as one, is not
+   * limited, but by the ground, which turning from it is limited by alone.
+   */
+  float twoSeatBank, twoSeatPressedBank;
+  float bomberBank, bomberPressedBank;
+
+  /**
    * @brief The skill at which a pilot flies its aircraft as well as it can be flown, to the stall's edge:
    * below it, the stick stays further wide of the stall, as a novice's does, in proportion. The roster's
    * pilots, and so every pilot that flew before, are at it or above it.
@@ -819,6 +829,10 @@ static const GameAiDoctrine doctrine = {
   .evadeRange = 1200.f,
   .evadeTurn = 45.f,
   .evadeMillis = 3000,
+  .twoSeatBank = 45.f,
+  .twoSeatPressedBank = 60.f,
+  .bomberBank = 30.f,
+  .bomberPressedBank = 45.f,
   .handlingSkill = .45f,
   .panicSkill = .45f,
   .panicRange = 250.f,
@@ -1354,10 +1368,12 @@ static Vec3 G_Ai_Climb(const GameClient *cl, GameAiPilot *p, const Vec3 course, 
 
 /**
  * @return True if the client's aircraft carries a crew: a bomber or an observation plane, which fighters
- * escort.
+ * escort. A heavy fighter carries one, but is flown as a single-seater is, and is not one.
  */
 static bool G_Ai_IsCrewed(const GameClient *cl) {
-  return G_Ai_Aircraft(cl)->numSeats > 1;
+
+  const PMoveAircraft *a = G_Ai_Aircraft(cl);
+  return a->numSeats > 1 && !a->heavyFighter;
 }
 
 /**
@@ -4777,6 +4793,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
 
   p->fire = false;
   p->bankLimit = 0.f;
+  p->urgent = p->clearing = false;
 
   if (G_Ai_Abandon(cl, p)) {
     return;
@@ -4879,6 +4896,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   // bot's own aircraft, and its pilot's own life, that it has to save
   if (height >= clearance && !closing && G_Ai_Collision(cl, p, height, &p->direction)) {
     p->throttle = 1.f;
+    p->urgent = true;
 
     // and it fires as it goes into the break, while its guns still bear on its target: the pass that it
     // breaks from is the one it fires on
@@ -4901,6 +4919,8 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   const bool nearEdge = origin.x < inside.mins.x || origin.x > inside.maxs.x || origin.y < inside.mins.y || origin.y > inside.maxs.y;
 
   if (height < clearance || closing) {
+    p->clearing = true;
+
     // it turns away from a hill that rises faster than its aircraft climbs from the first, while there is
     // room to turn gently: left until it was half way down to the ground, a slow aircraft flew into the
     // hill, or banked so steeply to turn from it that it dived in. It turns for the middle only well past
@@ -5784,6 +5804,30 @@ static float G_Ai_Panic(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @return The furthest, in radians, that the pilot of the bot's aircraft banks it, or 0 for as far as its
+ * aircraft takes: an aircraft with a crew is not thrown about as a scout is, and the more of them it carries
+ * the gentler it is flown. A single-seater's pilot is not limited, nor is a heavy fighter's, which is flown as
+ * one, nor an airship's, which does not bank, nor any pilot's turning from the ground ahead, which no crew's
+ * limit may cost it: a Gotha limited to 45 degrees there flew into the hills that it cleared before. The limit
+ * is the wider when the pilot is pressed, turning from another aircraft or with an enemy on its tail: it may not
+ * turn gently from them.
+ */
+static float G_Ai_CrewBank(const GameClient *cl, const GameAiPilot *p) {
+
+  const PMoveAircraft *a = G_Ai_Aircraft(cl);
+  if (a->airship || !G_Ai_IsCrewed(cl) || p->clearing) {
+    return 0.f;
+  }
+
+  const bool pressed = p->urgent || G_Ai_Hunter(cl);
+  if (a->numSeats > 2) {
+    return Radians(pressed ? doctrine.bomberPressedBank : doctrine.bomberBank);
+  }
+
+  return Radians(pressed ? doctrine.twoSeatPressedBank : doctrine.twoSeatBank);
+}
+
+/**
  * @brief A fighter that an enemy attacks, by hitting it or by coming onto its tail, lets its bombs go, all of
  * them, one release after another, to fight the lighter and the nimbler. It holds them over its own side of the
  * lines, where they would fall among its own, and near the ground.
@@ -5869,6 +5913,12 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   if (gameLevel.time >= p->nextDecision || lifting) {
     G_Ai_Decide(cl, p, a);
+
+    // it banks no further than its crew's limit, or the ground's, whichever is the less
+    const float crewBank = G_Ai_CrewBank(cl, p);
+    if (crewBank > 0.f && (p->bankLimit <= 0.f || crewBank < p->bankLimit)) {
+      p->bankLimit = crewBank;
+    }
 
     if (!(cl->ps.pmState.flags & PMF_ON_GROUND) && Vec3_Equal(p->runway, Vec3_Zero())) {
       G_Ai_Clouds(cl, p);
