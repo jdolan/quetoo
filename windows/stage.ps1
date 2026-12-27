@@ -56,7 +56,7 @@ foreach ($module in $Modules) {
   # Its UI resources, at the paths the module loads them from: the default game's are the common UI
   $uiSource = "src\cgame\$module\ui"
   if ($module -ne "default" -and (Test-Path $uiSource)) {
-    Get-ChildItem -Path $uiSource -Include "*.css","*.json" -Recurse -File | ForEach-Object {
+    Get-ChildItem -Path $uiSource -Include "*.css","*.json","*.jpg","*.png","*.ttf","*.txt" -Recurse -File | ForEach-Object {
       $relativePath = $_.FullName.Substring((Resolve-Path $uiSource).Path.Length).TrimStart('\')
       $destPath = Join-Path "$staging\lib\$module\ui" $relativePath
       $destDir = Split-Path $destPath -Parent
