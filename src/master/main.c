@@ -94,6 +94,7 @@ typedef struct {
   bool validated;
   char hostname[256];
   char map[64];
+  char product[32];
   int32_t protocol;
   int32_t numClients;
   int32_t maxClients;
@@ -162,7 +163,8 @@ static void Ms_JsonEscape(const char *src, char *buf, size_t bufSize) {
 }
 
 /**
- * @brief Posts a Discord webhook notification for a player joining a server.
+ * @brief Posts a Discord webhook notification for a player joining a server, with a link to the join page of its
+ * product's site, which opens the game there.
  */
 static void Ms_DiscordNotify(const MasterServer *server, const char *playerName, int32_t numClients) {
   if (!discordWebhook) {
@@ -176,15 +178,19 @@ static void Ms_DiscordNotify(const MasterServer *server, const char *playerName,
   Ms_JsonEscape(server->hostname, escapedHost, sizeof(escapedHost));
   Ms_JsonEscape(server->map, escapedMap, sizeof(escapedMap));
 
+  const char *joinUrl = Str_Compare(server->product, "aces")
+    ? "https://quetoo.org/join/"
+    : "https://wickedoldgames.com/aces/join/";
+
   const char *ip = inet_ntoa(server->addr.sin_addr);
   const int32_t port = ntohs(server->addr.sin_port);
 
   char json[1024];
   Str_Format(json, sizeof(json),
-    "{\"embeds\":[{\"description\":\"\xF0\x9F\x8E\xAE **%s** joined **%s** on **%s** \xC2\xB7 %d/%d players \xC2\xB7 [Join](https://quetoo.org/join/?%s:%d)\",\"color\":3066993}]}",
+    "{\"embeds\":[{\"description\":\"\xF0\x9F\x8E\xAE **%s** joined **%s** on **%s** \xC2\xB7 %d/%d players \xC2\xB7 [Join](%s?%s:%d)\",\"color\":3066993}]}",
     escapedPlayer, escapedHost, escapedMap,
     numClients, server->maxClients,
-    ip, port);
+    joinUrl, ip, port);
 
   Data *body = $$(Data, dataWithBytes, (const uint8_t *) json, Str_Length(json));
   $($$(RESTClient, sharedInstance), postAsync, discordWebhook, body, NULL, NULL, NULL);
@@ -206,6 +212,12 @@ static void Ms_ParseStatusString(MasterServer *server, const char *status) {
 
   if (Ms_InfoValue(status, "sv_protocol", val, sizeof(val))) {
     server->protocol = atoi(val);
+  }
+
+  if (Ms_InfoValue(status, "product", val, sizeof(val)) && val[0]) {
+    Str_Copy(server->product, val, sizeof(server->product));
+  } else {
+    Str_Copy(server->product, UNNAMED_PRODUCT, sizeof(server->product));
   }
 
   server->maxClients = 0;
@@ -583,6 +595,7 @@ static MasterServer *Ms_AddServer(struct sockaddr_in *from) {
   server->registered = time(NULL);
   server->lastHeartbeat = server->registered;
   server->numClients = -1;
+  Str_Copy(server->product, UNNAMED_PRODUCT, sizeof(server->product));
 
   if (!serverList) {
     serverList = $(alloc(List), init);
@@ -641,30 +654,37 @@ static void Ms_Frame(void) {
 
 /**
  * @brief Send the servers list to the specified client address.
+ * @details The query is `getservers [protocol] [product]`, e.g. `getservers 2040 aces`, or `getservers aces`. One that
+ * names no protocol gets the current one, so that a stale server is never offered to a client that could not join it.
+ * One that names no product gets Quetoo's, as every client from before products were named is Quetoo's. A protocol less
+ * than one means every protocol, for enumerating the registry, and every product too unless it names one. A number that
+ * we cannot parse falls back to the current protocol rather than dumping the whole list.
  */
 static void Ms_GetServers(struct sockaddr_in *from, const char *cmd) {
   MemBuf buf;
   byte buffer[0xffff];
 
-  // parse optional protocol version from command (e.g. "getservers 2035"). A query
-  // that names no protocol gets the current one, so that a stale server is never
-  // offered to a client that could not join it. Anything less than one means every
-  // protocol, for enumerating the registry. An argument we cannot parse falls back
-  // to the current protocol rather than dumping the whole list.
   int32_t protocol = PROTOCOL_MAJOR;
-  const char *p = cmd + Str_Length("getservers");
-  while (isspace((unsigned char) *p)) p++;
-  if (*p) {
+  const char *product = NULL;
+
+  char args[128], *save = NULL;
+  Str_Copy(args, cmd + Str_Length("getservers"), sizeof(args));
+
+  for (char *arg = Str_Tokenize(args, " \t\r\n", &save); arg; arg = Str_Tokenize(NULL, " \t\r\n", &save)) {
     char *end;
     errno = 0;
-    const long requested = strtol(p, &end, 10);
-    const bool parsed = end != p;
-    while (isspace((unsigned char) *end)) end++;
-    if (!parsed || *end || errno == ERANGE || requested > INT32_MAX || requested < INT32_MIN) {
-      Com_Warn("Invalid protocol '%.32s' from %s\n", p, Ms_AddrToString(from));
+    const long requested = strtol(arg, &end, 10);
+    if (end == arg) {
+      product = arg;
+    } else if (*end || errno == ERANGE || requested > INT32_MAX || requested < INT32_MIN) {
+      Com_Warn("Invalid protocol '%.32s' from %s\n", arg, Ms_AddrToString(from));
     } else {
       protocol = requested > 0 ? (int32_t) requested : 0;
     }
+  }
+
+  if (!product && protocol) {
+    product = UNNAMED_PRODUCT;
   }
 
   Mem_InitBuffer(&buf, buffer, sizeof(buffer));
@@ -675,7 +695,7 @@ static void Ms_GetServers(struct sockaddr_in *from, const char *cmd) {
   uint32_t i = 0;
   for (const ListNode *s = serverList ? serverList->head : NULL; s; s = s->next) {
     const MasterServer *server = (MasterServer *) s->element;
-    if (server->validated && (protocol == 0 || server->protocol == protocol)) {
+    if (server->validated && (protocol == 0 || server->protocol == protocol) && (!product || !Str_Compare(server->product, product))) {
       Mem_WriteBuffer(&buf, &server->addr.sin_addr, sizeof(server->addr.sin_addr));
       Mem_WriteBuffer(&buf, &server->addr.sin_port, sizeof(server->addr.sin_port));
       i++;
@@ -685,7 +705,7 @@ static void Ms_GetServers(struct sockaddr_in *from, const char *cmd) {
   if ((sendto(sock, (const char *) buf.data, (int32_t) buf.size, 0, (struct sockaddr *) from, sizeof(*from))) == -1) {
     Com_Warn("%s: %s\n", Ms_AddrToString(from), strerror(errno));
   } else {
-    Com_Verbose("Sent %d servers (protocol %d) to %s\n", i, protocol, Ms_AddrToString(from));
+    Com_Verbose("Sent %d servers (protocol %d, product %.32s) to %s\n", i, protocol, product ?: "any", Ms_AddrToString(from));
   }
 }
 

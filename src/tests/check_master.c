@@ -245,8 +245,7 @@ START_TEST(check_Ms_GetServers) {
   ck_assert_int_eq(Test_QueryServers("getservers 0"), 3);
   ck_assert_int_eq(Test_QueryServers("getservers -1"), 3);
 
-  // an argument we cannot parse must not be mistaken for that wildcard
-  ck_assert_int_eq(Test_QueryServers("getservers abc"), 1);
+  // a number we cannot parse must not be mistaken for that wildcard
   ck_assert_int_eq(Test_QueryServers(va("getservers %dx", PROTOCOL_MAJOR)), 1);
 
   // nor may one we cannot represent wrap onto a live protocol, or onto nothing
@@ -270,6 +269,63 @@ START_TEST(check_Ms_GetServers) {
 
   ck_assert_int_eq(Test_QueryServers("getservers"), 1);
   ck_assert_int_eq(Test_QueryServers("getservers 0"), 3);
+
+} END_TEST
+
+/**
+ * @brief Has the server at the given address report the given status.
+ */
+static void Test_ReportStatus(const char *ip, uint16_t port, const char *status) {
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+
+  *(in_addr_t *) &addr.sin_addr = inet_addr(ip);
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+
+  Ms_ParseStatusString(Ms_GetServer(&addr), status);
+}
+
+START_TEST(check_Ms_GetServers_product) {
+
+  // two servers of Quetoo's, of which the older names no product, and three of Aces', of which one is stale
+  for (uint16_t i = 0; i < 5; i++) {
+    Test_AddValidatedServer("192.168.1.1", PORT_SERVER + i, 0);
+  }
+
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 0, va("\\sv_protocol\\%d\n", PROTOCOL_MAJOR));
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 1, va("\\sv_protocol\\%d\\product\\quetoo\n", PROTOCOL_MAJOR));
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 2, va("\\sv_protocol\\%d\\product\\aces\n", PROTOCOL_MAJOR));
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 3, va("\\sv_protocol\\%d\\product\\aces\n", PROTOCOL_MAJOR));
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 4, va("\\sv_protocol\\%d\\product\\aces\n", PROTOCOL_MAJOR - 1));
+
+  // a client from before products were named is Quetoo's, and is offered no server of Aces'
+  ck_assert_int_eq(Test_QueryServers("getservers"), 2);
+  ck_assert_int_eq(Test_QueryServers(va("getservers %d", PROTOCOL_MAJOR)), 2);
+
+  ck_assert_int_eq(Test_QueryServers("getservers quetoo"), 2);
+  ck_assert_int_eq(Test_QueryServers("getservers aces"), 2);
+  ck_assert_int_eq(Test_QueryServers(va("getservers %d quetoo", PROTOCOL_MAJOR)), 2);
+  ck_assert_int_eq(Test_QueryServers(va("getservers %d aces", PROTOCOL_MAJOR)), 2);
+  ck_assert_int_eq(Test_QueryServers(va("getservers %d aces", PROTOCOL_MAJOR - 1)), 1);
+  ck_assert_int_eq(Test_QueryServers(va("getservers  aces  %d \n", PROTOCOL_MAJOR)), 2);
+
+  // a product that no server is of gets none, and a part of one's name is not its name
+  ck_assert_int_eq(Test_QueryServers("getservers abc"), 0);
+  ck_assert_int_eq(Test_QueryServers("getservers ace"), 0);
+
+  // the whole registry is every product's, unless the query names one
+  ck_assert_int_eq(Test_QueryServers("getservers 0"), 5);
+  ck_assert_int_eq(Test_QueryServers("getservers 0 aces"), 3);
+
+  // a server that changes its game moves with it
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 1, va("\\sv_protocol\\%d\\product\\aces\n", PROTOCOL_MAJOR));
+  ck_assert_int_eq(Test_QueryServers("getservers"), 1);
+  ck_assert_int_eq(Test_QueryServers("getservers aces"), 3);
+
+  // and a player's name can not move it
+  Test_ReportStatus("192.168.1.1", PORT_SERVER + 1, va("\\sv_protocol\\%d\n\\name\\\\product\\aces\n", PROTOCOL_MAJOR));
+  ck_assert_int_eq(Test_QueryServers("getservers aces"), 2);
 
 } END_TEST
 
@@ -333,6 +389,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Ms_AddServer);
   tcase_add_test(tcase, check_Ms_BlacklistServer);
   tcase_add_test(tcase, check_Ms_GetServers);
+  tcase_add_test(tcase, check_Ms_GetServers_product);
   tcase_add_test(tcase, check_Ms_ParseMessage);
   tcase_add_test(tcase, check_Ms_InfoValue);
 

@@ -1160,12 +1160,23 @@ void G_Init(void) {
   gi.Print("Game module initialization...\n");
 
   const char *s = va("%s %s", VERSION, BUILD);
-  Cvar *gameVersion = gi.AddCvar("gameVersion", s, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
 
-  gi.Print("  Version:    ^2%s^7\n", gameVersion->string);
+  gi.Print("  Version:    ^2%s^7\n", s);
 
-  gi.AddCvar("gameName", GAME_NAME, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
-  gi.AddCvar("gameDate", __DATE__, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
+  // these outlast the game that adds them, so each game sets its own over the last one's
+  const struct {
+    const char *name, *value;
+  } info[] = {
+    { "gameVersion", s },
+    { "gameName", GAME_NAME },
+    { "gameDate", __DATE__ },
+    { "product", GAME_PRODUCT },
+  };
+
+  for (size_t i = 0; i < lengthof(info); i++) {
+    gi.AddCvar(info[i].name, info[i].value, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
+    gi.ForceSetCvarString(info[i].name, info[i].value);
+  }
 
   g_adminPassword = gi.AddCvar("g_adminPassword", "", CVAR_LATCH, "Password to authenticate as an admin.");
   g_cheats = gi.AddCvar("g_cheats",
