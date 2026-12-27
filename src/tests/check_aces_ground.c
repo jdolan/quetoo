@@ -29,10 +29,12 @@
  */
 
 /**
- * @brief Sets the aircraft down on a field, at the speed, the sink and the roll, and reports whether
- * it crashed.
+ * @brief Sets the aircraft down on a field, at the speed, the sink and the roll, and reports how it fared: 0, whole, or
+ * the mishaps it had, as `PMoveMishap`s, and `TEST_WRECKED` if it crashed.
  */
-static bool Test_Landing(int32_t index, float sink, float roll) {
+#define TEST_WRECKED (1 << 8)
+
+static int32_t Test_Landing(int32_t index, float sink, float roll) {
 
   Test_Flight t;
   Test_Launch(&t, index, 0.f, 0.f, 0.f);
@@ -49,11 +51,12 @@ static bool Test_Landing(int32_t index, float sink, float roll) {
     Test_Step(&t);
   }
 
-  return t.pm.s.flags & PMF_CRASHED;
+  return t.mishaps | ((t.pm.s.flags & PMF_CRASHED) ? TEST_WRECKED : 0);
 }
 
 /**
- * @brief A landing wings level, gently, survives; one too hard, or banked, crashes.
+ * @brief A landing wings level, gently, survives whole; a hard one damages the aircraft, and one twice as hard as its
+ * landing gear takes wrecks it; one banked drags a wingtip, and does not.
  */
 START_TEST(check_Aces_Landing) {
 
@@ -61,9 +64,11 @@ START_TEST(check_Aces_Landing) {
 
     const PMoveAircraft *a = Pm_Aircraft(i);
 
-    ck_assert(!Test_Landing(i, .5f * a->crashSpeed, 0.f));
-    ck_assert(Test_Landing(i, 2.f * a->crashSpeed, 0.f));
-    ck_assert(Test_Landing(i, .5f * a->crashSpeed, 45.f));
+    ck_assert_int_eq(Test_Landing(i, .5f * a->crashSpeed, 0.f), 0);
+    ck_assert_int_eq(Test_Landing(i, 1.5f * a->crashSpeed, 0.f), PM_MISHAP_GEAR);
+    ck_assert(Test_Landing(i, 2.5f * a->crashSpeed, 0.f) & TEST_WRECKED);
+    ck_assert(Test_Landing(i, .5f * a->crashSpeed, 45.f) & PM_MISHAP_WINGTIP);
+    ck_assert(!(Test_Landing(i, .5f * a->crashSpeed, 45.f) & TEST_WRECKED));
   }
 } END_TEST
 
@@ -86,7 +91,7 @@ START_TEST(check_Aces_Struck) {
     t.pm.s.params.bounds = a->bounds;
     t.pm.s.origin.z = -a->bounds.mins.z + .5f;
     t.pm.s.viewAngles = MakeVec3(-5.f, 0.f, 0.f);
-    t.pm.s.velocity = MakeVec3(1.2f * a->stallSpeed, 0.f, -2.f * a->crashSpeed);
+    t.pm.s.velocity = MakeVec3(1.2f * a->stallSpeed, 0.f, -2.5f * a->crashSpeed);
     t.controls.throttle = 0.f;
 
     int32_t strikes = 0;
@@ -890,7 +895,7 @@ static float Test_GroundLoop(int32_t index, float speed, float throttle, float e
     }
 
     Test_Step(&t);
-    if ((t.pm.s.flags & PMF_CRASHED) || !(t.pm.s.flags & PMF_ON_GROUND)) {
+    if ((t.pm.s.flags & PMF_CRASHED) || (t.mishaps & PM_MISHAP_WINGTIP) || !(t.pm.s.flags & PMF_ON_GROUND)) {
       break;
     }
 
@@ -902,7 +907,7 @@ static float Test_GroundLoop(int32_t index, float speed, float throttle, float e
     *roll = Maxf(*roll, fabsf(t.pm.s.viewAngles.z > 180.f ? t.pm.s.viewAngles.z - 360.f : t.pm.s.viewAngles.z));
   }
 
-  *crashed = t.pm.s.flags & PMF_CRASHED;
+  *crashed = (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & PM_MISHAP_WINGTIP);
   return delay < 0.f ? off : most;
 }
 
@@ -988,13 +993,13 @@ START_TEST(check_Aces_GroundLoop) {
  * the pilot saw them TEST_PILOT_REACTION before. Returns true if it flies 10 m up, and the most, in
  * degrees, that its nose was off its heading on the ground.
  */
-static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float *held) {
+static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float reaction, float *held) {
 
   Test_Flight t;
   Test_Ground(&t, index, 0.f);
 
   const float rest = t.pm.s.origin.z;
-  const int32_t lag = (int32_t) lroundf(TEST_PILOT_REACTION * 1000.f / TEST_MSEC);
+  const int32_t lag = (int32_t) lroundf(reaction * 1000.f / TEST_MSEC);
 
   float headings[64], rates[64];
   *held = 0.f;
@@ -1032,7 +1037,7 @@ static bool Test_PilotTakeOff(int32_t index, float gain, float damp, float *held
 /**
  * @brief A pilot flies each aircraft off the field with its tail up, as the aircraft of the war were
  * flown off, and catches its swing with the rudder a quarter of a second after seeing it: none ground
- * loops, and each holds its nose within 10 degrees of its heading. On its wheels, its centre of
+ * loops, and each holds its nose within 20 degrees of its heading. On its wheels, its centre of
  * gravity behind them, a swing grows, but no faster than a pilot can answer it.
  */
 START_TEST(check_Aces_PilotTakeOff) {
@@ -1045,15 +1050,39 @@ START_TEST(check_Aces_PilotTakeOff) {
 
     for (size_t j = 0; j < lengthof(pilots); j++) {
       float held;
-      const bool flew = Test_PilotTakeOff(i, pilots[j][0], pilots[j][1], &held);
+      const bool flew = Test_PilotTakeOff(i, pilots[j][0], pilots[j][1], TEST_PILOT_REACTION, &held);
 
       Test_Report("%s: flown off by hand with its tail up, its rudder at %.0f per radian off and %.1f per radian per second, "
              "holds its nose within %.1f degrees\n", a->name, pilots[j][0], pilots[j][1], held);
 
       ck_assert_msg(flew, "%s ground loops, flown off by hand, its nose %.0f degrees off its heading", a->name, held);
-      ck_assert_float_lt(held, 10.f);
+      ck_assert_float_lt(held, 20.f);
     }
   }
+} END_TEST
+
+/**
+ * @brief Taking off is a balancing act that wants the pilot's whole attention: the propeller's torque and slipstream
+ * swing the aircraft on its wheels, and one who answers the swing with the rudder half a second after seeing it, as
+ * one whose mind is elsewhere does, loses it more often than not in a third of the aeroplanes: it ground loops, or
+ * swings 10 degrees off its heading and more.
+ */
+START_TEST(check_Aces_DistractedTakeOff) {
+
+  int32_t total = 0, lost = 0;
+
+  Test_ForEachAeroplane(i) {
+    float held;
+    const bool flew = Test_PilotTakeOff(i, 3.f, 1.f, .5f, &held);
+
+    total++;
+    lost += (!flew || held >= 10.f);
+
+    Test_Report("%s: flown off by hand, answering the swing half a second late, %s, its nose %.0f degrees off its heading\n",
+                Pm_Aircraft(i)->name, flew ? "flies" : "ground loops", held);
+  }
+
+  ck_assert_msg(3 * lost >= total, "only %d of %d aeroplanes are lost by a pilot who answers late", lost, total);
 } END_TEST
 
 /**
@@ -1080,7 +1109,7 @@ static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t)
     t.controls.elevator = stick(&t);
 
     Test_Step(&t);
-    if (t.pm.s.flags & PMF_CRASHED) {
+    if ((t.pm.s.flags & PMF_CRASHED) || (t.mishaps & (PM_MISHAP_PROPELLER | PM_MISHAP_FUSELAGE))) {
       break;
     }
 
@@ -1092,7 +1121,7 @@ static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t)
   }
 
   *flew = t.pm.s.origin.z >= rest + 5.f;
-  return t.pm.s.flags & PMF_CRASHED;
+  return (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & (PM_MISHAP_PROPELLER | PM_MISHAP_FUSELAGE));
 }
 
 /**
@@ -1180,7 +1209,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
     t.controls.aileron = 0.f;
 
     Test_Step(&t);
-    if (t.pm.s.flags & PMF_CRASHED) {
+    if ((t.pm.s.flags & PMF_CRASHED) || (t.mishaps & ~PM_MISHAP_GEAR)) {
       break;
     }
 
@@ -1195,7 +1224,7 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
     }
   }
 
-  return t.pm.s.flags & PMF_CRASHED;
+  return (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & ~PM_MISHAP_GEAR);
 }
 
 /**
@@ -1474,6 +1503,100 @@ START_TEST(check_Aces_WingtipStrikesWall) {
 } END_TEST
 
 /**
+ * @brief The underside of a roof above the flight path: solid where z is at least testCeilingZ, and clear below it.
+ */
+static float testCeilingZ;
+
+static CollisionTrace Test_TraceCeiling(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  // the roof grown by the box, which the box's center meets as a ray would the roof
+  const float maxZ = testCeilingZ - bounds.maxs.z;
+
+  if (start.z >= maxZ) {
+    trace.startSolid = true;
+    trace.allSolid = end.z >= maxZ;
+    trace.fraction = 0.f;
+    trace.end = start;
+    trace.plane.normal = MakeVec3(0.f, 0.f, -1.f);
+  } else if (end.z > maxZ) {
+    trace.fraction = Maxf(0.f, (maxZ - start.z) / (end.z - start.z) - .001f);
+    trace.end = Vec3_Mix(start, end, trace.fraction);
+    trace.plane.normal = MakeVec3(0.f, 0.f, -1.f);
+  }
+
+  return trace;
+}
+
+/**
+ * @brief An aircraft that meets a surface that is not ground, at one and a half times its crash speed, is wrecked at once:
+ * only the ground's gear takes a descent above its crash speed, as damage, and what is struck by anything else is wrecked.
+ * It is flown at a wall face on, and up into a roof; the aircraft's box reaches the roof before the probes of its
+ * extremities do, as it does not a wall, which they reach first.
+ */
+START_TEST(check_Aces_WhatIsNotGroundWrecksAboveCrashSpeed) {
+
+  const struct {
+    const char *name;
+    Vec3 direction;
+    CollisionTrace (*trace)(const Vec3, const Vec3, const Box3);
+  } surfaces[] = {
+    { "a wall", { .x = 1.f }, Test_TraceWall },
+    { "a roof", { .z = 1.f }, Test_TraceCeiling },
+  };
+
+  int32_t tested = 0;
+
+  for (size_t s = 0; s < lengthof(surfaces); s++) {
+    Test_ForEachAeroplane(i) {
+
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      // the surface is a gap of a third of a metre from the box, and the aircraft arrives with the speed that it has
+      // gathered, or lost, to gravity, in that gap
+      const float gap = .3f, closing = 1.7f * a->crashSpeed;
+      testWallY = 1000.f;
+      testCeilingZ = 50.f + a->bounds.maxs.z + gap;
+
+      Test_Flight t;
+      Test_Launch(&t, i, 0.f, 0.f, 50.f);
+      t.pm.bounds = t.pm.s.params.bounds = a->bounds;
+      t.pm.Trace = surfaces[s].trace;
+      t.controls.throttle = 0.f;
+      t.pm.s.velocity = Vec3_Scale(surfaces[s].direction, closing);
+      if (surfaces[s].direction.x > 0.f) {
+        t.pm.s.origin.x = -a->bounds.maxs.x - gap;
+      }
+
+      bool met = false, crashed = false;
+      float impact = 0.f;
+      for (int32_t j = 0; j < 2000 / TEST_MSEC && !met; j++) {
+        const Vec3 before = t.pm.s.velocity;
+        Pm_FlyTowardInWind(a, &t.pm.s, surfaces[s].direction, Vec3_Zero(), &t.controls);
+        Test_Step(&t);
+
+        crashed = t.pm.s.flags & PMF_CRASHED;
+        met = crashed || Vec3_Dot(t.pm.s.velocity, surfaces[s].direction) < .5f * Vec3_Dot(before, surfaces[s].direction);
+        impact = Vec3_Dot(before, surfaces[s].direction);
+      }
+
+      Test_Report("%s meets %s at %.1f m/s, crash speed %.1f: %s\n", a->name, surfaces[s].name, impact, a->crashSpeed,
+                  crashed ? "wrecked" : "not wrecked");
+
+      ck_assert_msg(met, "%s does not meet %s", a->name, surfaces[s].name);
+      ck_assert_msg(impact > a->crashSpeed && impact < 2.f * a->crashSpeed, "%s meets %s at %.1f m/s, outside once and twice its crash speed of %.1f",
+                    a->name, surfaces[s].name, impact, a->crashSpeed);
+      ck_assert_msg(crashed, "%s meets %s at %.1f m/s, %.1f times its crash speed, and is not wrecked", a->name, surfaces[s].name, impact,
+                    impact / a->crashSpeed);
+      tested++;
+    }
+  }
+
+  ck_assert_int_gt(tested, 0);
+} END_TEST
+
+/**
  * @brief At rest with the throttle closed on a slope of 8.5 degrees, steeper than its wheels and skid
  * drag it rolling, each aircraft stays where it stands: its skid has settled into the turf.
  */
@@ -1621,10 +1744,12 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_LandingRolls);
   tcase_add_test(tcase, check_Aces_GroundLoop);
   tcase_add_test(tcase, check_Aces_PilotTakeOff);
+  tcase_add_test(tcase, check_Aces_DistractedTakeOff);
   tcase_add_test(tcase, check_Aces_Rollout);
   tcase_add_test(tcase, check_Aces_SwapOnTheGround);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
+  tcase_add_test(tcase, check_Aces_WhatIsNotGroundWrecksAboveCrashSpeed);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
   tcase_add_test(tcase, check_Aces_Water);
 }

@@ -4390,7 +4390,11 @@ static bool G_Ai_IsComingDown(const GameClient *cl, const GameAiPilot *p, const 
  */
 static bool G_Ai_Abandon(GameClient *cl, GameAiPilot *p) {
 
-  bool stranded = (cl->ps.pmState.flags & PMF_ON_GROUND) &&
+  // down on a wingtip or its nose, it is as much on the ground as on its wheels
+  const uint32_t mishap = gameAircraft[cl->ps.client].mishapTime;
+  const bool down = (cl->ps.pmState.flags & PMF_ON_GROUND) || (mishap && gameLevel.time - mishap < 500);
+
+  bool stranded = down &&
     Vec3_Length(cl->ps.pmState.velocity) < doctrine.groundRest &&
     G_Ai_IsGliding(cl);
 

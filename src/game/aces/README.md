@@ -150,6 +150,16 @@ one that their team does not hold before one that it does. `sv_minClients` fills
   more slowly than a fighter. It is hardly stirred at a walk, jolted plainly in a fast taxi and through
   its take-off roll, and less as its wing takes its weight. It is how an aircraft is drawn, our own and
   our view from it, and every other: it does not change how it rolls.
+- **Mistakes on the ground.** The propeller's swing is strong, and the take-off roll needs the rudder: a
+  pilot who answers it half a second late is off the runway in many types. A mistake costs the aircraft,
+  and not the pilot. A touchdown harder than the aircraft's crash speed damages its airframe by how much
+  harder; banked over 30 degrees it drags a wingtip, and with the nose more than 15 degrees down it strikes
+  the propeller and the fuselage, and an aircraft slower than 1.6 times its stalling speed only scrapes, and
+  slows. A scraped wingtip or fuselage costs airframe for each metre, and a wingtip its ailerons; a propeller
+  that strikes the ground costs the engine, all of it. A mishap never takes the airframe below 15 percent.
+  What still wrecks the aircraft, and kills its pilot: a touchdown at twice its crash speed, a wingtip, nose
+  or propeller on the ground faster than 1.6 times its stalling speed, and anything that is not the ground,
+  a wall, a roof or a hill, struck faster than its crash speed.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine wounds its pilot.
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is

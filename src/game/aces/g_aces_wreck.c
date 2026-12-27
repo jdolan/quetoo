@@ -617,10 +617,12 @@ static void G_Wreck_Fly(GameEntity *ent) {
 
   gi.LinkEntity(ent);
 
-  // it ends where it strikes the ground or the world, or comes down in water, or lies on its wheels
+  // it ends where it strikes the ground or the world, or comes down in water, or lies on its wheels; and where it touches
+  // the ground with anything else, or lands harder than its gear takes: a pilot's aircraft is damaged by what it
+  // scrapes along and lands on, and a wreck has no pilot to spare, and would scrape on, held up by it, until it fell
   const float speed = Vec3_Length(pm.s.velocity);
 
-  bool ends = pm.s.flags & PMF_CRASHED;
+  bool ends = (pm.s.flags & PMF_CRASHED) || Pm_Mishap(NULL, NULL);
 
   if (pm.s.flags & PMF_ON_GROUND) {
     if (!flight->groundTime) {
