@@ -29,10 +29,26 @@
 
 /**
  * @brief Blends full fragment lighting down to vertex lighting beyond lightingDistance.
+ * @remarks Must match r_types.h.
  */
 #define LIGHTING_LOD_BLEND_DIST 128.0
 
+/**
+ * @brief The distance beyond lightingDistance over which the parallax's relief flattens. It is not the lighting's
+ * blend, and must not be joined to it again. A relief that ends within a few pixels is seen as a ring about the
+ * viewer, as its texture jumps by the whole of its shift; per-pixel lighting that ends as quickly is not, by day,
+ * and a blend this wide costs every lit fragment within it. The relief needs no per-pixel point lights to be drawn.
+ */
+#define PARALLAX_FADE_DIST 512.0
+
 #if defined(FRAGMENT_SHADER)
+/**
+ * @return The parallax's relief at the fragment: 1 up to lightingDistance, flattening to 0 over PARALLAX_FADE_DIST.
+ */
+float parallaxRelief(in CommonFragment f) {
+  return 1.0 - clamp((f.viewDist - lightingDistance) / PARALLAX_FADE_DIST, 0.0, 1.0);
+}
+
 /**
  * @brief 2D Poisson disk samples for PCF soft shadows.
  */
