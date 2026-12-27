@@ -686,10 +686,15 @@ Name the files for their season, summer's too, as the engine finds them: `ground
 is asked for, as quemap's are, for there is no `ground.jpg`.
 
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
-`ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
-where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. The height leaves out the
-woods' canopy, which the normal map shades: the trees are models, and a canopy that parallax shifted would swim beneath
-them. `--relief-pixels`
+`ground_norm.jpg` and `ground_spec.jpg` beside it. `--height-image` writes the relief's height, which parallax reads and
+a JPEG normal map has no alpha to hold: a grayscale image, black at the lowest and white at the highest, that the engine
+writes into the normal map's alpha as the material loads. Name it for the ground's diffusemap, `ground_height.jpg` for every
+season or `ground-winter_height.jpg` for one's own, and it is found as the `_norm` is (an engine before that never looks for
+it, and draws the ground flat). `--height-range LOW HIGH` sets which percentiles of the height are black and white, by
+default its lowest and highest; a few texels far from the rest, a river's deepest bed or a crater's rim, take the range
+that the ground needs, and `0.1 99.9` clips them. `--height-quality` is its JPEG quality. The height leaves out the woods'
+canopy, which the normal map shades: the trees are models, and a canopy that parallax shifted would swim beneath them.
+`--relief-pixels`
 writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
 under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
 bilinearly, and warns that it does, so they save disk and download, not video memory.
