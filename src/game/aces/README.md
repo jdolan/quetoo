@@ -92,7 +92,10 @@ it is not limited by its crew at all, but by the ground's limit above alone, as 
 there flew into hills that it cleared before. A two-seater
 that was flown as a fighter says `"heavyFighter": true` in its `aircraft.json`, as the Strutter does, and its
 bot flies it as it does a scout, banked as steeply, chasing as a scout does, and no one escorts it; its gunner
-is a bonus. The key is refused on an aircraft with one seat, or three or more.
+is a bonus. The key is refused on an aircraft with one seat, or three or more. A two-seater without it that has a
+gun of its pilot's, the Albatros C.III and the Rumpler C.IV, chases no one, as a crew on a route does not: it fights
+an enemy within 600 m of it, and flies on from one that is not, its gunner defending it; and it neither answers an
+alarm nor flies to look into a [sign in the sky](#signs-in-the-sky).
 A bot whose pilot is wounded, or whose aircraft is damaged, goes home to land at its field, as does one
 that has little more fuel than its way there takes, and one that has nothing left to fight with: the guns
 of its pilot out of rounds, whatever its gunners have, and no bomb with anything to drop it on. A fighter

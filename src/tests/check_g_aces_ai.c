@@ -1256,6 +1256,73 @@ START_TEST(bot_going_home_holds_no_sign)
 END_TEST
 
 /**
+ * @brief An armed two-seater, which is no heavy fighter, does not chase: it fights an enemy that is at its elbow,
+ * as a crew on a route does, and flies on its way from one that is not. A scout, and a heavy fighter, which a bot
+ * flies as one, take an enemy as far as they see it.
+ */
+START_TEST(armed_two_seater_fights_only_at_its_elbow)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t scout = Pm_AircraftIndex("sopwith-camel");
+    const int32_t twoSeater = Pm_AircraftIndex("albatros-c3");
+    ck_assert_int_ge(scout, 0);
+    ck_assert_int_ge(twoSeater, 0);
+
+    PMoveAircraft *aircraft = (PMoveAircraft *) Pm_Aircraft(twoSeater);
+    ck_assert_int_gt(aircraft->numGuns, 0);
+    ck_assert_int_gt(aircraft->numSeats, 1);
+
+    const bool kept = aircraft->heavyFighter;
+
+    const struct {
+      const char *name;
+      int32_t aircraft;
+      bool heavyFighter;
+      float distance;
+      bool fights;
+    } cases[] = {
+      { "a scout", scout, false, 1500.f, true },
+      { "a two-seater, far", twoSeater, false, 1500.f, false },
+      { "a two-seater, at its elbow", twoSeater, false, 400.f, true },
+      { "a heavy fighter", twoSeater, true, 1500.f, true },
+    };
+
+    uint32_t time = 60000;
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      aircraft->heavyFighter = cases[c].heavyFighter;
+
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], cases[c].aircraft, MakeVec3(0.f, 0.f, 1000.f));
+      p->flying = p->departed = true;
+      testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(cases[c].distance, 0.f, 1000.f), MakeVec3(-40.f, 0.f, 0.f));
+      gameAircraft[1].index = Pm_AircraftIndex("fokker-d7");
+
+      Test_Decide(0, time += 1000);
+
+      ck_assert_msg((p->target == testClients[1].entity) == cases[c].fights, "%s: target %p", cases[c].name, (void *) p->target);
+
+      // nor is it one to fly to look into a fight, that a scout flies to: there is a sign, and no enemy to take
+      testClients[1].inUse = false;
+      p->signing = false;
+      G_Ai_Sign(MakeVec3(1000.f, 3500.f, 1000.f), NULL, 3);
+
+      Test_Decide(0, time += 1000);
+
+      const bool crew = c == 1 || c == 2;
+      ck_assert_msg(p->signing == !crew, "%s: signing %d", cases[c].name, p->signing);
+    }
+
+    aircraft->heavyFighter = kept;
+  }
+END_TEST
+
+/**
  * @brief Makes a fighter of the red team, in the air at the point, that flies on its own.
  */
 static GameAiPilot *Test_CoverFighter(int32_t n, int32_t aircraft, const Vec3 origin) {
@@ -2540,6 +2607,7 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, old_fire_is_no_sign);
   tcase_add_test(tcase, fire_is_seen_when_it_is_fired);
   tcase_add_test(tcase, bot_going_home_holds_no_sign);
+  tcase_add_test(tcase, armed_two_seater_fights_only_at_its_elbow);
   tcase_add_test(tcase, bots_come_to_the_aid_of_a_crew_shot_at);
   tcase_add_test(tcase, bot_stays_on_the_attacker_of_a_crew_between_passes);
   tcase_add_test(tcase, bot_escort_holds_to_its_station_for_a_crews_alarm);

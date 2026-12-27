@@ -2730,7 +2730,8 @@ static bool G_Ai_SeesSign(const GameClient *cl, const Vec3 point) {
  * already fly to. It is not handed what it finds there: it sees it, or does not, as it would anywhere. Once
  * it has set out, it flies to the place whatever becomes of the sign, and gives it up as it comes within
  * `signNear` of it, and finds nothing; or as a fight, an alarm or the flight home takes it from its course.
- * A fighter does, a leader or a bot alone, with nothing else to do.
+ * A fighter does, a leader or a bot alone, with nothing else to do; a crew does not, which fights only what is at its
+ * elbow, and is no one to fly to a fight.
  * @param p The bot's pilot, whose `signing` and `sign` are set to where it flies, or cleared.
  * @return True if it flies to a sign.
  */
@@ -2739,7 +2740,7 @@ static bool G_Ai_Investigate(const GameClient *cl, GameAiPilot *p) {
   Vec3 route;
   float altitude;
   bool bomb;
-  if (p->leader || p->defend || !cl->persistent.team || G_Ai_Aircraft(cl)->numGuns == 0 ||
+  if (p->leader || p->defend || !cl->persistent.team || G_Ai_Aircraft(cl)->numGuns == 0 || G_Ai_IsCrewed(cl) ||
       G_Flight_Leg(cl, &route, &altitude, &bomb)) {
     return false;
   }
@@ -3001,7 +3002,7 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   // a crew of a scripted flight flies its route, and fights nothing on it but what is at its elbow: a fighter
   // that is shot at turns on its attacker, and returns to its route. A free flight has no route, and hunts
   const GameInfoFlight *flight = G_Flight(cl);
-  if (flight && !flight->free) {
+  if ((flight && !flight->free) || (G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0)) {
     if (!G_Ai_HasRounds(cl)) {
       return NULL;
     }
