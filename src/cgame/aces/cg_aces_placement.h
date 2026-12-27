@@ -277,7 +277,7 @@ typedef struct {
 typedef struct {
   float x, y, z;
   uint16_t turn;
-  byte far, near;
+  byte farModel, nearModel;
 } CGameTerrace;
 
 _Static_assert(sizeof(CGameTerrace) == 16, "a terrace of the list is 16 bytes");
@@ -311,4 +311,4 @@ bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out);
  * @param refs Room for a reference to every terrace.
  * @return The count of references written.
  */
-int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool near, float cell, CGameTerraceRef *refs);
+int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool isNear, float cell, CGameTerraceRef *refs);

@@ -56,7 +56,7 @@
 typedef struct {
   RenderEntity entity;
   Box3 bounds; // of where they stand
-  bool near;
+  bool isNear;
 } CGameTerraceGroup;
 
 /**
@@ -153,7 +153,7 @@ static void Cg_misc_terraces_build(CGameEntity *self, const CGameTerraces *town)
           .instances = cgi.CreateInstanceBuffer(instances, next - i),
         },
         .bounds = bounds,
-        .near = level,
+        .isNear = level,
       };
     }
 
@@ -220,7 +220,7 @@ static void Cg_misc_terraces_Think(CGameEntity *self) {
 
   CGameTerraceGroup *group = terraces->groups;
   for (int32_t i = 0; i < terraces->numGroups; i++, group++) {
-    const float fade = fades[group->near];
+    const float fade = fades[group->isNear];
 
     const float distance = Vec3_Distance(Box3_ClampPoint(group->bounds, cgi.view->origin), cgi.view->origin);
     if (distance > fade + CG_TERRACES_REACH * cgameUnitsPerMetre) {

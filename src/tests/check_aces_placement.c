@@ -509,10 +509,10 @@ START_TEST(check_Cg_ParseTerraces) {
     .header = { { 'T', 'E', 'R', 'R' }, CG_TERRACES_VERSION, 2, 4 },
     .models = { "models/far.obj", "models/near.obj" },
     .terraces = {
-      { .x = 600.f, .far = 0, .near = 1 },
-      { .x = 10.f, .far = 1, .near = CG_TERRACES_NONE },
-      { .x = -10.f, .far = 0, .near = 1 },
-      { .x = 20.f, .far = 0, .near = 1 },
+      { .x = 600.f, .farModel = 0, .nearModel = 1 },
+      { .x = 10.f, .farModel = 1, .nearModel = CG_TERRACES_NONE },
+      { .x = -10.f, .farModel = 0, .nearModel = 1 },
+      { .x = 20.f, .farModel = 0, .nearModel = 1 },
     },
   };
 
@@ -532,9 +532,9 @@ START_TEST(check_Cg_ParseTerraces) {
   ck_assert_int_eq(Cg_SortTerraces(&terraces, true, 512.f, refs), 3);
 
   ck_assert(!Cg_ParseTerraces(&list, sizeof(list) - 1, &terraces));
-  list.terraces[3].near = 2;
+  list.terraces[3].nearModel = 2;
   ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
-  list.terraces[3].near = 1;
+  list.terraces[3].nearModel = 1;
 
   const float nowhere[] = { NAN, INFINITY, -INFINITY, 1e30f };
   float *const places[] = { &list.terraces[1].x, &list.terraces[1].y, &list.terraces[1].z };
