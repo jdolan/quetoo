@@ -1,16 +1,16 @@
 [Unit]
-Description=Quetoo Dedicated Server (%i)
+Description=@PRODUCT_SHORT_NAME@ Dedicated Server (%i)
 After=network.target
-Documentation=https://github.com/jdolan/quetoo
+Documentation=https://github.com/@PRODUCT_RELEASES@
 
 [Service]
 Type=forking
-User=quetoo
-Group=quetoo
+User=@PRODUCT@
+Group=@PRODUCT@
 # Runs inside a named screen session so admins can attach:
-#   screen -r quetoo-%i
-ExecStart=/usr/bin/screen -dmS quetoo-%i /usr/lib/quetoo/bin/quetoo-dedicated-start %i
-ExecStop=/usr/bin/screen -S quetoo-%i -X quit
+#   screen -r @PRODUCT@-%i
+ExecStart=/usr/bin/screen -dmS @PRODUCT@-%i /usr/lib/@PRODUCT@/bin/@PRODUCT@-dedicated-start %i
+ExecStop=/usr/bin/screen -S @PRODUCT@-%i -X quit
 KillMode=control-group
 Restart=always
 RestartSec=5s

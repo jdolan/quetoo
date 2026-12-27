@@ -1,12 +1,12 @@
 #!/bin/bash
-# Docker entrypoint for quetoo-dedicated.
-# Reads /etc/quetoo-dedicated/<instance>.cfg and passes each non-blank,
+# Docker entrypoint for the dedicated server of $PRODUCT, which the image sets: quetoo or aces.
+# Reads /etc/$PRODUCT-dedicated/<instance>.cfg and passes each non-blank,
 # non-comment line as a +command argument to the binary.
-# On bare-metal installs the systemd unit calls quetoo-dedicated-start instead.
+# On bare-metal installs the systemd unit calls <product>-dedicated-start instead.
 
 INSTANCE="${1:-default}"
-CFG="/etc/quetoo-dedicated/${INSTANCE}.cfg"
-BINARY="/usr/lib/quetoo/bin/quetoo-dedicated"
+CFG="/etc/${PRODUCT}-dedicated/${INSTANCE}.cfg"
+BINARY="/usr/lib/${PRODUCT}/bin/${PRODUCT}-dedicated"
 
 OPTS=()
 if [ -f "${CFG}" ]; then
