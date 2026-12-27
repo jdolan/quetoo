@@ -241,7 +241,7 @@ static void enumerateMaps(const char *path, void *data) {
  */
 static int32_t countOf(const TextView *textView) {
 
-  return Maxi(0, atoi(textView->attributedText->chars ?: ""));
+  return Mini(Maxi(0, atoi(textView->attributedText->chars ?: "")), MAX_FLIGHT_CREWS);
 }
 
 /**
@@ -426,8 +426,10 @@ static void didEditCount(TextView *textView) {
  */
 static void didEndEditingCount(TextView *textView) {
 
-  if (!textView->attributedText->length) {
-    $(textView, setAttributedText, "0");
+  // what the field shows is what flies: a flight has no more crews than the game gives one
+  const char *text = textView->attributedText->chars ?: "";
+  if (!*text || atoi(text) > MAX_FLIGHT_CREWS || atoi(text) < 0) {
+    $(textView, setAttributedText, va("%d", countOf(textView)));
   }
 
   *countBefore = '\0';
