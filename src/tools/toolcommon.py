@@ -56,6 +56,21 @@ def load_rgb(path, error, what="image", dtype=None):
   return np.asarray(open_image(path, error, what).convert("RGB"), dtype=dtype) / 255.0
 
 
+def add_city_arguments(p, required=False, terrain_note=""):
+  """Adds `--terrain` and `--city`, the images that the tools laying a city read, to the parser `p`."""
+  p.add_argument("--terrain", metavar="IMAGE", required=required,
+                 help="the terrain map over the ground's extent, of roads (R), woods (G) and water (B)" + terrain_note)
+  p.add_argument("--city", metavar="MASK", required=required, help="the city, white inside it, the same size as --terrain")
+
+
+def load_city_images(terrain, city, error):
+  """The terrain map at the path `terrain`, as an array of its red, green and blue from 0 to 255, and the city's mask at
+  `city`, as booleans, true where it is white. Raises `error` as `open_image` does."""
+  import numpy as np
+  return (np.asarray(open_image(terrain, error, "terrain map").convert("RGB")),
+          np.asarray(open_image(city, error, "city mask").convert("L")) > 127)
+
+
 class Extent:
   """Where the pixels of an image over a terrain's extent lie, as those of the heightmap, the terrain map and the city's
   and the front's masks do: the centres of its corner pixels on the corners of the bounds, its first row to the north.
@@ -123,6 +138,28 @@ def save_picture(array, path):
   import numpy as np
   from PIL import Image
   Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(path, quality=90)
+
+
+def write_texture(path, colour, height, snow, texels_per_metre, shine=None):
+  """Writes a texture, its normal map, and both again for winter, to `path`, `_norm` beside it, `-winter` and
+  `-winter_norm`. `colour` is from 0 to 255, `height` in metres, and `snow` how much of each texel winter whitens, from 0
+  to 1: where it lies the relief is softened too. With `shine`, an array whose first two layers say how brightly and how
+  sharply each texel shines, from 0 to 1, also the specular maps `_spec.png` and `-winter_spec.png`: brightness in
+  their red, green and blue, and gloss in their alpha."""
+  import os
+  import numpy as np
+  stem, extension = os.path.splitext(path)
+  save_picture(colour, path)
+  save_picture(normal_map(height, texels_per_metre) * 255, f"{stem}_norm{extension}")
+  white = np.clip(snow, 0, 0.96)[..., None]
+  winter = colour * 0.93 * (1 - white) + np.array((222, 228, 236), np.float32) * white
+  save_picture(winter, f"{stem}-winter{extension}")
+  save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), texels_per_metre) * 255, f"{stem}-winter_norm{extension}")
+  if shine is not None:
+    from PIL import Image
+    for name, share in ((f"{stem}_spec.png", 1.0), (f"{stem}-winter_spec.png", 1.0 - white[..., 0])):
+      layers = [Image.fromarray(np.round(np.clip(shine[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
+      Image.merge("RGBA", (layers[0], layers[0], layers[0], layers[1])).save(name, optimize=True)
 
 
 def smoothstep(e0, e1, x):

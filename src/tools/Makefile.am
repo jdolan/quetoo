@@ -67,6 +67,7 @@ EXTRA_DIST = \
 	skyfu.py \
 	tintfu.py \
 	toolcommon.py \
+	test_toolcommon.py \
 	symbolicate_dmp.py \
 	verify_projects.py \
 	check_published_maps.py

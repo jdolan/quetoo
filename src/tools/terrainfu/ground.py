@@ -40,7 +40,7 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import load_gray, load_rgb, smoothstep
+from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
 from . import country
 from .front import FRONT, Front
@@ -1848,9 +1848,7 @@ def run(args) -> int:
       built = read_buildings(args.map, args.buildings)
     survey = None
     if getattr(args, "survey", None):
-      from PIL import Image
-      Image.MAX_IMAGE_PIXELS = None
-      survey = np.asarray(Image.open(args.survey))
+      survey = np.asarray(open_image(args.survey, GroundError, "survey"))
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None))

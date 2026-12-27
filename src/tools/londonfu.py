@@ -20,8 +20,8 @@ import sys
 
 import sceneryfu
 import terracefu
-from mapfile import CAULK, Entity, brush_planes, brush_vertices, read_map, write_map
-from toolcommon import Extent, normal_map, save_picture, tiling_noise
+from mapfile import CAULK, Entity, add_pipe_arguments, brush_planes, brush_vertices, read_piped_map, write_map
+from toolcommon import Extent, add_city_arguments, load_city_images, tiling_noise, write_texture
 
 HOUSE = 5.6  # a house's width: ten to the texture's span
 HOUSES = (2, 5)  # a terrace's
@@ -114,33 +114,23 @@ def at(row, u, w):
 def lay(grid, segments, ground, rng):
   """Stands terraces along the segments, the longest first; returns their rows."""
   rows = []
-  for p, q in sorted(segments, key=lambda s: -math.dist(*s)):
-    length = math.dist(p, q)
-    along = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
-    for side in (1, -1):
-      away = (-along[1] * side, along[0] * side)
-      t = rng.uniform(0, 3)
-      while t < length - HOUSES[0] * HOUSE / 2:
-        wish = rng.randint(*HOUSES)
-        found = None
-        for setback in SETBACKS:
-          start = (p[0] + along[0] * t + away[0] * setback, p[1] + along[1] * t + away[1] * setback)
-          for houses in (wish, max(HOUSES[0], wish * 2 // 3), HOUSES[0]):
-            long = houses * HOUSE
-            if t + long <= length + 4 and grid.clear(start, along, away, long, DEPTH):
-              found = start, houses
-              break
-          if found:
-            break
-        if not found:
-          t += 3
-          continue
-        start, houses = found
-        row = terrace_row(start, along, away, houses, ground, rng, THREE_STOREYS)
-        if row:
-          rows.append(row)
-          grid.take(start, along, away, houses * HOUSE, DEPTH)
-        t += houses * HOUSE + (rng.uniform(2, 5) if rng.random() < WAY_THROUGH else 0)
+
+  def draw():
+    return rng.randint(*HOUSES)
+
+  def sizes(wish):
+    return [(houses * HOUSE, DEPTH, houses) for houses in (wish, max(HOUSES[0], wish * 2 // 3), HOUSES[0])]
+
+  def gap():  # at times a way through
+    return rng.uniform(2, 5) if rng.random() < WAY_THROUGH else 0
+
+  sites = terracefu.street_sites(grid, segments, rng, setbacks=SETBACKS, shortest=HOUSES[0] * HOUSE, miss=3, draw=draw,
+                                 sizes=sizes, gap=gap)
+  for start, along, away, _, long, _, houses in sites:
+    row = terrace_row(start, along, away, houses, ground, rng, THREE_STOREYS)
+    if row:
+      rows.append(row)
+      grid.take(start, along, away, long, DEPTH)
   return rows
 
 
@@ -743,23 +733,6 @@ def paint(path: str, seed: int = 1916):
   write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k, canvas.shine)
 
 
-def write_texture(path, colour, height, snow, texels_per_metre, shine):
-  """Writes a texture, its normal map and its specular map, and all three again for winter. The specular map's colour
-  is how brightly each texel shines, and its alpha how sharply."""
-  import numpy as np
-  from PIL import Image
-  stem, extension = os.path.splitext(path)
-  save_picture(colour, path)
-  save_picture(normal_map(height, texels_per_metre) * 255, f"{stem}_norm{extension}")
-  white = np.clip(snow, 0, 0.96)[..., None]
-  winter = colour * 0.93 * (1 - white) + np.array((222, 228, 236), np.float32) * white
-  save_picture(winter, f"{stem}-winter{extension}")
-  save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), texels_per_metre) * 255, f"{stem}-winter_norm{extension}")
-  for name, share in ((f"{stem}_spec.png", 1.0), (f"{stem}-winter_spec.png", 1.0 - white[..., 0])):
-    layers = [Image.fromarray(np.round(np.clip(shine[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
-    Image.merge("RGBA", (layers[0], layers[0], layers[0], layers[1])).save(name, optimize=True)
-
-
 def material(name: str, seed: int = 1916):
   """A model material's colours, height in metres, snow and shine."""
   import numpy as np
@@ -841,11 +814,8 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
-  p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
-  p.add_argument("--terrain", metavar="IMAGE", required=True, help="the terrain map over the ground's extent, of roads "
-                                                                   "(R), woods (G) and water (B)")
-  p.add_argument("--city", metavar="MASK", required=True, help="the city, white inside it, the same size as --terrain")
+  add_pipe_arguments(p)
+  add_city_arguments(p, required=True)
   p.add_argument("--list", metavar="FILE", required=True, help="where to write the list of the terraces, under the game "
                                                                "data's charts/")
   p.add_argument("--models", metavar="DIR", required=True, help="where to write the designs' models and textures, under "
@@ -859,14 +829,8 @@ def parse_args(argv=None):
 def main(argv=None) -> int:
   args = parse_args(argv)
   try:
-    import numpy as np
-    from PIL import Image
-    Image.MAX_IMAGE_PIXELS = None
-    terrain = np.asarray(Image.open(args.terrain).convert("RGB"))
-    city = np.asarray(Image.open(args.city).convert("L")) > 127
-    entities = read_map(args.input)
-    if not entities:
-      raise LondonError(f"{args.input or 'the input'} holds no map")
+    terrain, city = load_city_images(args.terrain, args.city, LondonError)
+    entities = read_piped_map(args.input, LondonError)
     stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs)
     write_map(entities, args.output)
   except (LondonError, terracefu.TerraceError, sceneryfu.SceneryError, OSError) as e:

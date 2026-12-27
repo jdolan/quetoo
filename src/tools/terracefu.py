@@ -23,10 +23,11 @@ import random
 import re
 import sys
 
-from mapfile import HULL, PLACES, Entity, brush_planes, brush_vertices, caulked, fmt, read_map, textured_face, \
-  write_map
+from mapfile import HULL, PLACES, Entity, add_pipe_arguments, brush_planes, brush_vertices, caulked, fmt, \
+  read_piped_map, textured_face, write_map
 import sceneryfu
-from toolcommon import Extent, normal_map, save_picture, tiling_noise
+from toolcommon import Extent, add_city_arguments, load_city_images, normal_map, save_picture, tiling_noise, \
+  write_texture
 
 TEXTURE = "aces/terraces"
 PIXELS = 4096  # the texture's width and height
@@ -454,49 +455,73 @@ def streets(roads, bounds):
   return out
 
 
-def lay(grid, segments, ground, rng, stood=None):
-  """Stands terraces along the segments, the longest first; returns their brushes. Each one's place is added to
-  `stood`: the middle and the run of its front, the way to its back, its length and its depth."""
-  brushes = []
+def street_sites(grid, segments, rng, *, setbacks, shortest, miss, draw, sizes, gap):
+  """Walks the segments, the longest first, down each of their sides, and yields where a terrace fits along them, as
+  (start, along, away, side, long, depth, choice): where its front's run begins, the unit vectors along that run and away
+  from the street, which side of the street it is on, and the terrace's length and depth. The caller stands it, and takes
+  its ground from `grid`.
+
+  Each try, `draw()` makes a wish, with `rng`'s numbers, and `sizes(wish)` lists the (long, depth, choice) to try for it,
+  the best first, at each of the `setbacks` from the street in turn. A try that fits none moves `miss` metres on. After a
+  terrace, `gap()` is the way through to the yards that is left at times; no terrace is shorter than `shortest`."""
   for p, q in sorted(segments, key=lambda s: -math.dist(*s)):
     length = math.dist(p, q)
     along = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
     for side in (1, -1):
       away = (-along[1] * side, along[0] * side)
       t = rng.uniform(0, 3)
-      while t < length - SHORTEST / 2:
-        depth, wish = rng.uniform(*DEPTH), rng.uniform(*LENGTH)
+      while t < length - shortest / 2:
+        wish = draw()
         found = None
-        for setback in SETBACKS:
+        for setback in setbacks:
           start = (p[0] + along[0] * t + away[0] * setback, p[1] + along[1] * t + away[1] * setback)
-          for long in (wish, wish * 0.6, SHORTEST):
-            long = max(SHORTEST, long)
+          for long, depth, choice in sizes(wish):
             if t + long <= length + 4 and grid.clear(start, along, away, long, depth):
-              found = setback, start, long
+              found = start, long, depth, choice
               break
           if found:
             break
         if not found:
-          t += 4
+          t += miss
           continue
-        _, start, long = found
-        ends = [start, (start[0] + along[0] * long, start[1] + along[1] * long)]
-        corners = ends + [(e[0] + away[0] * depth, e[1] + away[1] * depth) for e in reversed(ends)]
-        if side < 0:
-          corners.reverse()
-        low = ground.lowest([(round(x, 3), round(y, 3)) for x, y in corners])
-        under = [ground.at(*c) for c in corners]
-        under = [hit[0] for hit in under if hit]
-        if low is not None and under:
-          storeys = 3 if rng.random() < 0.4 else 2
-          middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
-          faces = (f"front{storeys}", "rear", "tile" if rng.random() < 0.65 else "slate", storeys)
-          brushes.append(terrace(middle, along, (-away[0], -away[1]), long, depth, math.floor(low - 1),
-                                 max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS)))
-          grid.take(start, along, away, long, depth)
-          if stood is not None:
-            stood.append((start, along, away, long, depth))
-        t += long + (3 if rng.random() < 0.2 else 0)  # mostly wall to wall, at times a way through to the yards
+        start, long, depth, choice = found
+        yield start, along, away, side, long, depth, choice
+        t += long + gap()
+
+
+def lay(grid, segments, ground, rng, stood=None):
+  """Stands terraces along the segments, the longest first; returns their brushes. Each one's place is added to
+  `stood`: the middle and the run of its front, the way to its back, its length and its depth."""
+  brushes = []
+
+  def draw():
+    return rng.uniform(*DEPTH), rng.uniform(*LENGTH)
+
+  def sizes(wish):
+    depth, long = wish
+    return [(max(SHORTEST, v), depth, None) for v in (long, long * 0.6, SHORTEST)]
+
+  def gap():  # mostly wall to wall, at times a way through to the yards
+    return 3 if rng.random() < 0.2 else 0
+
+  sites = street_sites(grid, segments, rng, setbacks=SETBACKS, shortest=SHORTEST, miss=4, draw=draw, sizes=sizes, gap=gap)
+  for start, along, away, side, long, depth, _ in sites:
+    ends = [start, (start[0] + along[0] * long, start[1] + along[1] * long)]
+    corners = ends + [(e[0] + away[0] * depth, e[1] + away[1] * depth) for e in reversed(ends)]
+    if side < 0:
+      corners.reverse()
+    low = ground.lowest([(round(x, 3), round(y, 3)) for x, y in corners])
+    under = [ground.at(*c) for c in corners]
+    under = [hit[0] for hit in under if hit]
+    if low is not None and under:
+      storeys = 3 if rng.random() < 0.4 else 2
+      middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
+      faces = (f"front{storeys}", "rear", "tile" if rng.random() < 0.65 else "slate", storeys)
+      brushes.append(terrace(middle, along, (-away[0], -away[1]), long, depth, math.floor(low - 1),
+                             max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS)))
+      grid.take(start, along, away, long, depth)
+      if stood is not None:
+        stood.append((start, along, away, long, depth))
   return brushes
 
 
@@ -798,13 +823,7 @@ def paint(path: str, seed: int = 1916):
   height = ndimage.gaussian_filter(height, (1.3, 1.3), mode="wrap") * 1.8
   height += 0.0025 * ndimage.gaussian_filter(fine, 0.8) + 0.006 * ndimage.gaussian_filter(patchy, 2.0)
 
-  stem, extension = os.path.splitext(path)
-  save_picture(colour, path)
-  save_picture(normal_map(height, k) * 255, f"{stem}_norm{extension}")
-  white = np.clip(snow * (1 + 0.1 * broad), 0, 0.96)[..., None]
-  winter = colour * 0.93 * (1 - white) + np.array((222, 228, 236), np.float32) * white
-  save_picture(winter, f"{stem}-winter{extension}")
-  save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), k) * 255, f"{stem}-winter_norm{extension}")
+  write_texture(path, colour, height, snow * (1 + 0.1 * broad), k)
 
 
 def paint_cobbles(path: str, seed: int = 1916):
@@ -864,11 +883,8 @@ def paint_cobbles(path: str, seed: int = 1916):
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
-  p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
-  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map over the ground's extent, of roads (R), woods (G) "
-                                                    "and water (B)")
-  p.add_argument("--city", metavar="MASK", help="the city, white inside it, the same size as --terrain")
+  add_pipe_arguments(p)
+  add_city_arguments(p)
   p.add_argument("--buildings", metavar="MANIFEST", help="sceneryfu's manifest, whose buildings in the city are removed")
   p.add_argument("--fields", metavar="ENT", action="append", default=[],
                  help="a scenario of the map, on whose aerodromes' fields no terrace stands, nor close about them; repeatable")
@@ -900,14 +916,9 @@ def main(argv=None) -> int:
       paint(args.paint, args.seed)
       print(f"terracefu: painted {args.paint}, {PIXELS} x {PIXELS}", file=sys.stderr)
       return 0
-    import numpy as np
-    from PIL import Image
-    terrain = np.asarray(Image.open(args.terrain).convert("RGB"))
-    city = np.asarray(Image.open(args.city).convert("L")) > 127
+    terrain, city = load_city_images(args.terrain, args.city, TerraceError)
     manifest = sceneryfu.load_manifest(args.buildings)
-    entities = read_map(args.input)
-    if not entities:
-      raise TerraceError(f"{args.input or 'the input'} holds no map")
+    entities = read_piped_map(args.input, TerraceError)
     removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.landmark,
                                    sceneryfu.aerodrome_fields(args.fields), args.field_margin, args.keep_out,
                                    args.cobbles, args.walls, args.trees, args.models)
