@@ -848,6 +848,10 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
 
       G_Nest_Fire(a, muzzle, dir);
 
+      // its tracers tell every team's bots where an aircraft is fired at, as an aircraft's do where it fires; but
+      // not the bursts that it fires across the lines, which are no one's fight
+      G_Ai_Sign(origin, NULL, target->ps.client);
+
       G_Burst_Fired(&a->burst);
 
       a->nextFire += interval;

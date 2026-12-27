@@ -851,6 +851,100 @@ START_TEST(machine_gun_nest_fires_bursts)
 END_TEST
 
 /**
+ * @brief A bot with nothing else to do, far off, in the sky: a red fighter alone, at 4 km, that makes out a sign
+ * within the range of one, and flies on.
+ */
+static GameAiPilot *Test_SignWatcher(const Vec3 origin) {
+
+  GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), origin);
+  p->flying = p->departed = true;
+  testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+  gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+  return p;
+}
+
+/**
+ * @brief Steps the bot's decision, with the level clock at the time.
+ */
+static void Test_WatcherDecides(uint32_t time) {
+
+  PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+  gameLevel.time = time;
+  G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+}
+
+/**
+ * @brief A machine gun nest that fires at an aircraft shows the bots where, as its tracers do, to every team's:
+ * a bot with nothing else to do, a few kilometres off, sets out for it. The bursts that it fires across the lines
+ * at ground level, which are no one's fight, show them nothing.
+ */
+START_TEST(machine_gun_nest_fire_is_a_sign_only_at_an_aircraft)
+  {
+    gameLevel.teams = true;
+    gameLevel.time = 10000;
+
+    GameGroundGun *a = Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest,
+                                     &gameTeamList[TEAM_RED]);
+
+    gi.Trace = Test_GroundTrace;
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+    gi.LoadFile = Test_LoadGround;
+    gi.FreeFile = Test_FreeGround;
+    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+
+    // the enemy's ground begins 500 m to the east, and the nest fires bursts across the front
+    for (int32_t i = 0; i < (int32_t) sizeof(testGround); i++) {
+      testGround[i] = i % 512 < 240 ? 1 : i % 512 < 272 ? 0 : 2;
+    }
+
+    GameAiPilot *p = Test_SignWatcher(MakeVec3(0.f, 4000.f, 1000.f));
+    gi.Trace = Test_GroundTrace;
+
+    int32_t bursts = 0;
+
+    for (int32_t i = 0; i < 4000 && bursts < 3; i++) {
+      gameLevel.time = Maxi(gameLevel.time + 1, testPieceEntity.nextThink);
+
+      const bool sweeping = a->sweeping;
+      G_Antiaircraft_Think(a);
+
+      bursts += sweeping && !a->sweeping;
+
+      // and the bot, near enough to make out a sign of it, sees none
+      if (sweeping && i % 10 == 0) {
+        Test_WatcherDecides(gameLevel.time);
+        ck_assert(!p->signing);
+      }
+    }
+
+    ck_assert_int_eq(bursts, 3);
+
+    // but at an aircraft, its crew fire a burst, and it is a sign
+    Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(300.f, 0.f, 150.f), MakeVec3(0.f, 50.f, 0.f));
+    testClients[1].ps.pmState.velocity = MakeVec3(0.f, 5.f, 0.f);
+    gameAircraft[1].index = Pm_AircraftIndex("fokker-d7");
+    a->sweeping = false;
+    a->burst.rounds = 0;
+    a->restTime = 0;
+
+    for (int32_t i = 0; i < 200 && !p->signing; i++) {
+      gameLevel.time = Maxi(gameLevel.time + 1, testPieceEntity.nextThink);
+      G_Antiaircraft_Think(a);
+
+      if (i % 10 == 0) {
+        Test_WatcherDecides(gameLevel.time);
+      }
+    }
+
+    ck_assert(p->signing);
+    ck_assert_float_eq_tol(p->sign.x, 300.f, 100.f);
+  }
+END_TEST
+
+/**
  * @brief The common game's obituary, which aces defers to for every death that no gun on the ground dealt.
  */
 static void Test_FormatObituary(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
@@ -948,6 +1042,7 @@ void Test_AddGameGroundGunTests(TCase *tcase) {
   tcase_add_test(tcase, aaa_spares_its_own);
   tcase_add_test(tcase, burst_errs_whichever_way_it_points);
   tcase_add_test(tcase, machine_gun_nest_fires_bursts);
+  tcase_add_test(tcase, machine_gun_nest_fire_is_a_sign_only_at_an_aircraft);
   tcase_add_test(tcase, machine_gun_nest_fires_across_the_front);
   tcase_add_test(tcase, artillery_obituary);
 }

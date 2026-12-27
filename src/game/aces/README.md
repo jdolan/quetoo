@@ -620,9 +620,12 @@ which it keeps, from point to point within it, at a height within it.
 ### Signs in the sky
 
 A fighter with nothing else to do, which would patrol, or hunt a balloon, looks into what it makes out of the sky
-beyond its sight. Three things are signs: an aircraft's guns, where one fires; a signal flare, where it burns;
-and an anti-aircraft gun's flak, where it bursts, which is a sign to the gun's own team alone, to whom it shows where
-the enemy flies, and draws the enemy to nothing. A bot makes out a sign within 6 km, as it would an aircraft that
+beyond its sight. Four things are signs: an aircraft's guns, where one fires; a signal flare, where it burns;
+a machine gun nest's tracers, where it fires at an aircraft, which is a sign to every team, as an aircraft's guns are,
+and, for the aircraft it fires at, no sign of its own; and an anti-aircraft gun's flak, where it bursts, which is a sign
+to the gun's own team alone, to whom it shows where the enemy flies, and draws the enemy to nothing. The bursts that a
+nest fires across the lines at ground level, which stand for the war going on, are no one's fight, and signs of
+nothing. A bot makes out a sign within 6 km, as it would an aircraft that
 stood there, not from within a cloud, nor through weather, nor the ground; it sets out for one made in the last
 30 s, the nearest, unless its own flight made it, or it is one it is already within a kilometre of. The signs of one
 fight are one sign, which its firing keeps fresh and carries with it. No more go to a sign than answer an alarm, a
