@@ -1488,17 +1488,12 @@ static const GameClient *G_Ai_Escorted(const GameAiPilot *p) {
  */
 void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p) {
 
-  // one that answers an alarm, which only an escort does for a crew's, keeps the one it escorts, to go back to it
-  if (p->defend) {
-    return;
-  }
-
   const int32_t previous = p->escort;
 
   const GameClient *best = NULL;
 
   // the choice is the leader's, and its wingmen follow it
-  if (!p->leader && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
+  if (!p->leader && !p->defend && !G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0 && cl->persistent.team) {
 
     // an escort holds to the flight that it has, whichever of its aircraft comes to lead it
     const GameClient *current = G_Ai_Escorted(p);
@@ -2369,31 +2364,12 @@ static bool G_Ai_Locked(const GameClient *cl, const GameAiPilot *p, const GameOb
 }
 
 /**
- * @return The leader of the client's flight: the client itself, that leads it or flies alone.
- */
-static int32_t G_Ai_FlightLeader(int32_t client) {
-
-  const GameClient *leader = gamePilots[client].leader;
-  return leader ? leader->ps.client : client;
-}
-
-/**
  * @return True if the pilot may answer the objective's alarm: none answers for its own aircraft, and an escort
- * does not leave its station to answer for any but a crew's, and of those its charge's flight's alone, the
- * leader's and its wingmen's, or a bomber in a melee draws the escorts of every other off their charges.
- * One with no charge answers any.
+ * never does, which holds to its station, and has the enemy that comes to its charge to fight there. An enemy
+ * that a bomber's escorts met on their way in would otherwise draw them off it, and reach it behind them.
  */
 static bool G_Ai_MayAnswer(const GameAiPilot *p, int32_t client, int32_t slot) {
-
-  if (slot == G_AI_CREW_FIRST + client) {
-    return false;
-  }
-
-  if (!p->escort) {
-    return true;
-  }
-
-  return slot >= G_AI_CREW_FIRST && G_Ai_FlightLeader(slot - G_AI_CREW_FIRST) == G_Ai_FlightLeader(p->escort - 1);
+  return !p->escort && slot != G_AI_CREW_FIRST + client;
 }
 
 /**
@@ -2403,8 +2379,8 @@ static bool G_Ai_MayAnswer(const GameAiPilot *p, int32_t client, int32_t slot) {
  * could answer, only the nearest, as many as the alarm's cap allows, do, each flight counting as all of
  * its aircraft, so that the sky is not emptied of escorts for one enemy, and a bot that is already
  * answering holds its place. A bot in a fight it can not leave does not answer, a wingman follows its
- * leader, one with no guns of its own, a bomber or an observer, has none to answer with, and an escort
- * answers for its charge's flight, and for no other.
+ * leader, one with no guns of its own, a bomber or an observer, has none to answer with, and an escort holds to
+ * its station.
  * @param p The bot's pilot, whose `defend` is set to the objective it answers, or cleared.
  * @return The enemy to go after, or NULL: with none, it flies to the objective, and guards it.
  */
@@ -2430,9 +2406,7 @@ static const GameEntity *G_Ai_Defend(const GameClient *cl, GameAiPilot *p) {
         continue;
       }
 
-      // an escort does not leave its station to answer an alarm, but for its charge's flight's: that is what it is
-      // there for, and an escort that has not come up with the one it escorts is of no use to it while it holds to
-      // its station far off
+      // an escort does not leave its station to answer an alarm
       if (!G_Ai_MayAnswer(p, cl->ps.client, i)) {
         continue;
       }

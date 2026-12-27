@@ -1038,9 +1038,9 @@ static GameAiPilot *Test_CoverFighter(int32_t n, int32_t aircraft, const Vec3 or
 
 /**
  * @brief A bomber that an enemy shoots at, or that one comes within a kilometre of, is answered by the fighters
- * near enough to come, as many as an alarm allows, one flight at a time, and each goes for that enemy: an escort
- * too, as it is for that. An enemy farther off that has not hit it is no threat, nor is damage that was done
- * before it flew, nor is a bomber on the ground, nor does a fighter beyond reach come.
+ * near enough to come, as many as an alarm allows, one flight at a time, and each goes for that enemy: but not an
+ * escort, which holds to its station. An enemy farther off that has not hit it is no threat, nor is damage that was
+ * done before it flew, nor is a bomber on the ground, nor does a fighter beyond reach come.
  */
 START_TEST(bots_come_to_the_aid_of_a_crew_shot_at)
   {
@@ -1054,9 +1054,10 @@ START_TEST(bots_come_to_the_aid_of_a_crew_shot_at)
     const int32_t fighter = Test_ArmedAircraft();
     const int32_t crewed = Test_CrewedAircraft(fighter);
 
-    // a bomber, an enemy two kilometres from it, flying at it, and three fighters of its team, three, five and a
-    // half and seven kilometres from it, each of a flight of its own
+    // a bomber, a player's, which no bot escorts, an enemy two kilometres from it, flying at it, and three fighters
+    // of its team, three, five and a half and seven kilometres from it, each of a flight of its own
     Test_FlightBot(0, &gameTeamList[TEAM_RED], crewed, MakeVec3(0.f, 0.f, 1000.f));
+    testClients[0].ai = NULL;
     Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(2000.f, 0.f, 1000.f));
     testClients[3].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
 
@@ -1120,16 +1121,21 @@ START_TEST(bots_come_to_the_aid_of_a_crew_shot_at)
     ck_assert_ptr_eq(mid->target, testClients[3].entity);
     ck_assert_int_eq(far->defend, 0);
 
-    // a fighter that escorts it comes too, as it is not at its station to leave but to be of use
+    // a fighter that escorts it does not come, but holds to its station, and in the count of those that may answer is
+    // no one: the one behind it comes, as if it had been the nearest
+    testClients[0].ai = &testGameAi;
     near->defend = mid->defend = 0;
     near->escort = 1;
     gameLevel.time += 1000;
     gameAircraft[0].damage[3] += 10.f;
 
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_ne(near->defend, 0);
-    ck_assert_ptr_eq(near->target, testClients[3].entity);
+    G_Ai_PrepareCommand_Aces(&testClients[2], &cmd);
+    ck_assert_int_eq(near->defend, 0);
+    ck_assert_int_eq(near->escort, 1);
+    ck_assert_int_ne(mid->defend, 0);
     near->escort = 0;
+    testClients[0].ai = NULL;
 
     // with more fighters than the alarm allows, the nearest answer, and the rest keep to the air: the fourth, within
     // reach, but not the first of the team's flights to be, is left
@@ -1174,8 +1180,8 @@ static const Entity *Test_WideChartBounds(const Entity *entity, const char *key)
 
 /**
  * @brief The fighter that answers for a crew goes after the enemy that shot at it for as long as the alarm sounds,
- * through the seconds between the passes of an enemy that comes round again, and keeps the one it escorts: and
- * when that enemy is shot down, or is gone, the alarm ends at once and it goes back to its charge.
+ * through the seconds between the passes of an enemy that comes round again: and when that enemy is shot down, or is
+ * gone, the alarm ends at once. The escort that the bomber has is not drawn off it.
  */
 START_TEST(bot_stays_on_the_attacker_of_a_crew_between_passes)
   {
@@ -1193,45 +1199,51 @@ START_TEST(bot_stays_on_the_attacker_of_a_crew_between_passes)
     Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(2000.f, 0.f, 1000.f));
     testClients[3].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
 
-    GameAiPilot *escort = Test_CoverFighter(1, fighter, MakeVec3(-3000.f, 0.f, 1000.f));
+    // a fighter that escorts the bomber, and another, more than a flight's reach from it, that has none to escort
+    GameAiPilot *guard = Test_CoverFighter(2, fighter, MakeVec3(-300.f, 0.f, 1000.f));
+    GameAiPilot *answerer = Test_CoverFighter(1, fighter, MakeVec3(0.f, 5200.f, 1000.f));
 
     PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
     gameLevel.time = 60000;
 
-    // it escorts the bomber, with no enemy to answer for
+    // the first escorts the bomber, with no enemy to answer for, and the other finds it escorted
+    G_Ai_PrepareCommand_Aces(&testClients[2], &cmd);
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_eq(escort->escort, 1);
-    ck_assert_int_eq(escort->defend, 0);
+    ck_assert_int_eq(guard->escort, 1);
+    ck_assert_int_eq(answerer->escort, 0);
+    ck_assert_int_eq(answerer->defend, 0);
 
-    // the enemy hits it, and the escort answers, and keeps the bomber for its charge as it does
+    // the enemy hits it, and the other answers, and the escort does not
     gameAircraft[0].damage[3] += 10.f;
     gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[2], &cmd);
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_ne(escort->defend, 0);
-    ck_assert_ptr_eq(escort->target, testClients[3].entity);
-    ck_assert_int_eq(escort->escort, 1);
+    ck_assert_int_ne(answerer->defend, 0);
+    ck_assert_ptr_eq(answerer->target, testClients[3].entity);
+    ck_assert_int_eq(guard->defend, 0);
+    ck_assert_int_eq(guard->escort, 1);
 
     // the enemy flies out and comes round, and in the seconds between its passes is still the one it goes after
     for (int32_t seconds = 5; seconds <= 25; seconds += 5) {
       gameLevel.time += 5000;
+      G_Ai_PrepareCommand_Aces(&testClients[2], &cmd);
       G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-      ck_assert_int_ne(escort->defend, 0);
-      ck_assert_ptr_eq(escort->target, testClients[3].entity);
-      ck_assert_int_eq(escort->escort, 1);
+      ck_assert_int_ne(answerer->defend, 0);
+      ck_assert_ptr_eq(answerer->target, testClients[3].entity);
+      ck_assert_int_eq(guard->defend, 0);
     }
 
     // its next pass is in time: the alarm has not lapsed, and the fighter has not let it go
     gameAircraft[0].damage[3] += 10.f;
     gameLevel.time += 5000;
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_ptr_eq(escort->target, testClients[3].entity);
+    ck_assert_ptr_eq(answerer->target, testClients[3].entity);
 
-    // it is shot down: the alarm ends at once, and the fighter has its charge again, as before
+    // it is shot down: the alarm ends at once
     testClients[3].entity->dead = true;
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_eq(escort->defend, 0);
-    ck_assert_int_eq(escort->escort, 1);
+    ck_assert_int_eq(answerer->defend, 0);
 
     // an enemy that has gone too far from it is no more its business, whatever time the alarm had
     testClients[3].entity->dead = false;
@@ -1239,44 +1251,41 @@ START_TEST(bot_stays_on_the_attacker_of_a_crew_between_passes)
     gameAircraft[0].damage[3] += 10.f;
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_eq(escort->defend, 0);
-    ck_assert_int_eq(escort->escort, 1);
+    ck_assert_int_eq(answerer->defend, 0);
 
     // and one that has not hit it for half a minute, and is not near it, is none at all
     testClients[3].entity->s.origin = MakeVec3(2000.f, 0.f, 1000.f);
     gameAircraft[0].damage[3] += 10.f;
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_ne(escort->defend, 0);
+    ck_assert_int_ne(answerer->defend, 0);
 
     gameLevel.time += 31000;
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_eq(escort->defend, 0);
-    ck_assert_int_eq(escort->escort, 1);
+    ck_assert_int_eq(answerer->defend, 0);
 
     // while one within a kilometre of it is a threat for as long as it is there, hit or not, and no longer
     testClients[3].entity->s.origin = MakeVec3(900.f, 0.f, 1000.f);
     for (int32_t i = 0; i < 4; i++) {
       gameLevel.time += 20000;
       G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-      ck_assert_int_ne(escort->defend, 0);
-      ck_assert_ptr_eq(escort->target, testClients[3].entity);
+      ck_assert_int_ne(answerer->defend, 0);
+      ck_assert_ptr_eq(answerer->target, testClients[3].entity);
     }
 
     testClients[3].entity->s.origin = MakeVec3(1500.f, 0.f, 1000.f);
     gameLevel.time += 1000;
     G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
-    ck_assert_int_eq(escort->defend, 0);
-    ck_assert_int_eq(escort->escort, 1);
+    ck_assert_int_eq(answerer->defend, 0);
   }
 END_TEST
 
 /**
- * @brief An escort holds to its station for any alarm but its charge's flight's, which is the leader's and its
- * wingmen's, and a fighter with no charge answers any: so a bomber in a melee does not draw the escorts of the
- * others away from them.
+ * @brief An escort holds to its station for any alarm, its charge's too, and a fighter with no charge answers: an
+ * escort that went to meet the enemy would be passed by it, and leave the bomber to it, and one that answered for
+ * another's would leave its own.
  */
-START_TEST(bot_escort_answers_for_its_charges_flight_alone)
+START_TEST(bot_escort_holds_to_its_station_for_a_crews_alarm)
   {
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
@@ -1323,7 +1332,7 @@ START_TEST(bot_escort_answers_for_its_charges_flight_alone)
     ck_assert_int_eq(escort->defend, 0);
     ck_assert_int_eq(escort->escort, 1);
 
-    // it hits the one that the escort escorts: the escort answers, and the free fighter too
+    // it hits the one that the escort escorts: the free fighter answers, and the escort keeps its station
     gameLevel.time += 60000;
     G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
     G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
@@ -1334,25 +1343,10 @@ START_TEST(bot_escort_answers_for_its_charges_flight_alone)
     G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
     G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
 
-    ck_assert_int_ne(escort->defend, 0);
-    ck_assert_ptr_eq(escort->target, testClients[2].entity);
-    ck_assert_int_ne(free->defend, 0);
-
-    // the other bomber joins the escorted one's flight, as its wingman: its alarm is the escort's to answer
-    gameLevel.time += 60000;
-    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
-    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
     ck_assert_int_eq(escort->defend, 0);
     ck_assert_int_eq(escort->escort, 1);
-
-    gamePilots[1].leader = &testClients[0];
-    gameAircraft[1].damage[2] += 10.f;
-    gameLevel.time += 1000;
-    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
-    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
-
-    ck_assert_int_ne(escort->defend, 0);
-    ck_assert_ptr_eq(escort->target, testClients[2].entity);
+    ck_assert_int_ne(free->defend, 0);
+    ck_assert_ptr_eq(free->target, testClients[2].entity);
   }
 END_TEST
 
@@ -2122,7 +2116,7 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bots_share_out_the_balloons);
   tcase_add_test(tcase, bots_come_to_the_aid_of_a_crew_shot_at);
   tcase_add_test(tcase, bot_stays_on_the_attacker_of_a_crew_between_passes);
-  tcase_add_test(tcase, bot_escort_answers_for_its_charges_flight_alone);
+  tcase_add_test(tcase, bot_escort_holds_to_its_station_for_a_crews_alarm);
   tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_banks_a_crew_gently);
