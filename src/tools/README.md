@@ -687,7 +687,9 @@ is asked for, as quemap's are, for there is no `ground.jpg`.
 
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
 `ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
-where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. `--relief-pixels`
+where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. The height leaves out the
+woods' canopy, which the normal map shades: the trees are models, and a canopy that parallax shifted would swim beneath
+them. `--relief-pixels`
 writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
 under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
 bilinearly, and warns that it does, so they save disk and download, not video memory.

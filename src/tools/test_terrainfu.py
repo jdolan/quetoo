@@ -1147,7 +1147,7 @@ class GroundTest(unittest.TestCase):
     normal, specular, height = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
                                                self.preset, 4)
     self.assertEqual((normal.shape, specular.shape, height.shape), ((128, 128, 3), (128, 128, 3), (128, 128)))
-    # the height runs from 0 to 1, the woods standing above the river sunk into the ground
+    # the height runs from 0 to 1, the river sunk into the ground below the woods' floor
     self.assertAlmostEqual(float(height.min()), 0.0)
     self.assertAlmostEqual(float(height.max()), 1.0)
     self.assertGreater(float(height[10:100, 5:15].mean()), float(height[10:100, 84:86].mean()))
@@ -1164,6 +1164,24 @@ class GroundTest(unittest.TestCase):
     self.assertAlmostEqual(float(specular[10:100, 84:86, 0].mean()), shine["water"], delta=0.05)
     self.assertAlmostEqual(float(specular[10:100, 10:30, 0].mean()), shine["woods"], delta=0.02)
     self.assertLess(specular[10:100, 60:70, 0].mean(), shine["roads"])
+
+  def test_relief_leaves_the_woods_canopy_out_of_the_height(self):
+    flat = np.zeros((16, 16))
+    terrain = np.zeros((65, 65, 3))
+    terrain[:, :20, 1] = 1.0  # woods in the west
+    terrain[:, 40:45, 2] = 1.0  # a river running north and south
+    _, crops, masks = ground.ground(flat, terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
+    normal, _, height = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+
+    bare = np.zeros((65, 65, 3))
+    bare[:, 40:45, 2] = 1.0  # the same river, and no woods
+    _, crops2, masks2 = ground.ground(flat, bare, (6400, 6400), (0, 100), 128, self.preset, 4)
+    normal2, _, height2 = ground.relief(flat, crops2, masks2, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+
+    # the canopy is in the normal map, where it shades, and not in the height, where parallax would shift it: the
+    # woods' floor is as high as the same ground without woods
+    self.assertGreater(float(np.abs(normal[10:100, 5:15] - normal2[10:100, 5:15]).mean()), 0.001)
+    np.testing.assert_allclose(height[10:100, 5:15].mean(), height2[10:100, 5:15].mean(), atol=0.05)
 
   def test_main_writes_the_height_into_a_png_normal_map(self):
     import tempfile, os
