@@ -65,9 +65,11 @@ what they cannot find there.
 - `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
 - `londonfu.py`: build London house by house, as a list of terraces that the aces client game draws
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
-- `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
-- `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
-  `MAX_QPATH` and `UNITS_PER_METRE`
+- `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools, and the `-i` and `-o` of
+  those that pipe a map
+- `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, the city tools' `--terrain` and
+  `--city`, writing a painted texture with its normal map and winter's, `smoothstep`, and the engine's `MAX_QPATH` and
+  `UNITS_PER_METRE`
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
 - `check_tools.sh`: what `make check` runs, to run the tests below
