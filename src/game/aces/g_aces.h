@@ -1079,6 +1079,16 @@ const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *ae
                                    GameClientSpawn *spawn);
 
 /**
+ * @brief Counts the places that aircraft of the index may spawn at, as `G_SpawnChoice` would find them: the spawn
+ * points of the aerodrome, and of the other open aerodromes of the team that keep the aircraft.
+ * @param team The team that the aircraft fly for, or `NULL` for any.
+ * @param clear If true, only the places with G_SPAWN_ROOM about an aircraft's wingtips, now, and if false, all.
+ * @return The number of places, or `INT32_MAX` if one is an aerodrome aloft, where aircraft spawn in a line astern, as
+ * many as come.
+ */
+int32_t G_SpawnPlaces(const GameTeam *team, const GameAerodrome *aerodrome, int32_t index, bool clear);
+
+/**
  * @return True if the aerodrome is closed, bombed out, until it is repaired: no one spawns at it.
  */
 bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);

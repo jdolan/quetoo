@@ -325,10 +325,10 @@ typedef enum {
 #define MAX_AIRCRAFT 64
 
 /**
- * @brief The most crews that a scripted flight flies: a leader and its wingmen. The sortie's form asks no more of a
- * flight than this, which the game would cut to it in silence.
+ * @brief The most crews that a flight flies: a leader and its wingmen. The sortie's form asks no more of a flight than
+ * this, which the game would cut to it in silence.
  */
-#define MAX_FLIGHT_CREWS 4
+#define MAX_FLIGHT_CREWS 8
 
 /**
  * @brief The liveries of one aircraft that a pilot or a bot chooses among, its default included: the

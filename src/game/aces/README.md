@@ -665,6 +665,16 @@ An `info_flight` with no `target` flies **free**: it has no route, so its crews 
 as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
 unless it says a `respawn`, and a crew shot down respawns at its field. The Sortie menu writes these.
 
+A flight has from one to eight crews. Bots that form up in the air make flights of four, a leader and three wingmen; the
+crews of a flight that a scenario or the Sortie menu wrote form up whole, as many as it has, the wingmen each in a
+place of their own to the leader's right and left, further out and back with each rank.
+
+A flight takes off only if there is a place to stand for each crew on its team's fields: the spawn points of its
+aerodrome, and of the team's other open aerodromes that keep its aircraft, as the bots spread over them, each at least
+5 m clear of any other aircraft's wingtips. A flight whose crews would stand on one another waits for the flights ahead of it to
+be gone and tries again every five seconds, unless its team's fields have too few places for it however empty they are,
+when it takes off as it is. An aerodrome aloft has as many places as come, in a line astern of its spawn point.
+
 The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
 population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their
 field, and a bot over the line leaves, as it does when a human joins; else a server whose minimum reached its maximum
