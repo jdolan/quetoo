@@ -79,7 +79,7 @@ the sixteen missions of the British campaign.
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
 leader escorts, once it is clear of the ground, and keeps station off it, its wingmen with it, leaving
-only for an enemy that comes near either of them, and answering no alarms meanwhile.
+only for an enemy that comes near either of them, and answering no alarm meanwhile but a crew's, below.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out. One
@@ -109,7 +109,10 @@ They defend their team's balloons, aerodromes and artillery, its anti-aircraft g
 nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
 within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
-or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strafe an enemy
+or a battery lost, and for 30 seconds after. So do a bomber and an observation plane in the air, a player's
+too, once an enemy has hit it: the nearest fighters of its team within 6 km, escorts among them, go after that
+enemy, as many as the threat warrants as for a balloon, for 20 seconds after its last hit; one that only
+flies near it is no threat, and a fighter in a fight it can not leave stays in it. With no enemy in the air to fight, they strafe an enemy
 aircraft on the ground that they come upon, within 1.5 km, as they strafe a field gun below. A pilot who
 has just spawned has a fair chance to get away: an aircraft is let alone for a minute after it spawns, and
 while it rolls, unless it has fired; no more than three of a team attack one field's aircraft at once; and
