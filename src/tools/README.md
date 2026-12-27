@@ -638,7 +638,7 @@ rivers and buildings too:
 
 ```sh
 terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png \
-  --front front.png --preset picardy --pixels 8192 --relief-pixels 4096 --normalmap ground_norm.jpg \
+  --front front.png --preset picardy --pixels 8192 --normalmap ground_norm.jpg \
   --map cappy.map --buildings buildings.json --keep-off _aerodromes.ent _guns.ent
 ```
 
@@ -692,12 +692,12 @@ writes into the normal map's alpha as the material loads. Name it for the ground
 season or `ground-winter_height.jpg` for one's own, and it is found as the `_norm` is (an engine before that never looks for
 it, and draws the ground flat). `--height-range LOW HIGH` sets which percentiles of the height are black and white, by
 default its lowest and highest; a few texels far from the rest, a river's deepest bed or a crater's rim, take the range
-that the ground needs, and `0.1 99.9` clips them. `--height-quality` is its JPEG quality. The height leaves out the woods'
-canopy, which the normal map shades: the trees are models, and a canopy that parallax shifted would swim beneath them.
-`--relief-pixels`
-writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
-under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
-bilinearly, and warns that it does, so they save disk and download, not video memory.
+that the ground needs, and `0.1 99.9` clips them. `--height-quality` is its JPEG quality. The normal map, the specular map and the height are the texture's size, as the
+engine loads them (it stretches any smaller to the diffuse's): parallax and its self-shadow read the height, so it is as
+fine as the texture. `--height-image` prints the height's black and white in metres, and the `parallax` at which the
+ground shifts as deep as the normal map's slopes show, from the square root of their difference over the texel, since a
+material's `parallax` is the depth in texels, squared. The height leaves out the woods' canopy, which the normal map
+shades: the trees are models, and a canopy that parallax shifted would swim beneath them.
 
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them

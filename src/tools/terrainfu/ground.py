@@ -963,7 +963,8 @@ def resample(image, pixels: int):
 
 
 def shrink(image, k: int):
-  """An image at a texture's texels, each square of k by k of them averaged, for a texture k times coarser."""
+  """An image at a texture's texels, each square of k by k of them averaged: the texture k times coarser, to compare a
+  finer one with a coarser."""
   if k == 1:
     return image
   n = image.shape[0] // k
@@ -1697,7 +1698,8 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
 
   `span` is the percentiles of the height that are 0 and 1, by default its lowest and highest. A few texels, a river's
   deepest bed or one crater's rim, may stand far from the rest and take the range that the ground needs: a span of 0.1
-  to 99.9 clips them, and the ground has more of it.
+  to 99.9 clips them, and the ground has more of it. The fourth value is the height's black and white in metres, so that
+  parallax can be set to the depth that the normal map's slopes show (see `true_parallax`).
 
   The normal map is in the texture's space, its red along the texture's s, east, and its green along
   its t, south, down the image, as the engine's tangents run. Its relief is the land's finer than its
@@ -1756,20 +1758,15 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   lowest, highest = (float(v) for v in np.percentile(bare, span))
   bare = np.clip((bare - lowest) / (highest - lowest), 0.0, 1.0) if highest > lowest else np.zeros_like(bare)
 
-  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), bare.astype(np.float32)
+  return (normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), bare.astype(np.float32),
+          (lowest, highest))
 
 
-def shrink_maps(maps, k: int):
-  """The terrain's maps that `ground` returns, for `relief`, each square of k by k texels averaged, for a normal map and
-  a specular map k times coarser than the texture: the roads, woods and rivers, and of the front only what `relief`
-  reads, how much of each texel it is and its shine."""
-  if maps is None or k == 1:
-    return maps
-  from types import SimpleNamespace
-  out = tuple(shrink(m, k) for m in maps[:3])
-  if len(maps) > 3:
-    out += (SimpleNamespace(alpha=shrink(maps[3].alpha, k), specular=shrink(maps[3].specular, k)),)
-  return out
+def true_parallax(depth, texel: float) -> float:
+  """The material's `parallax` at which the height's range, black to white, in metres, is as deep as the normal map's slopes
+  show it: parallax shifts the texture by its square, in texels of the material, for the height's whole range."""
+  low, high = depth
+  return float(np.sqrt(max(high - low, 0.0) / texel))
 
 
 def save_height(height, path: str, quality: int) -> None:
@@ -1829,9 +1826,6 @@ def add_arguments(p):
                  help="the percentiles of the height that are black and white (default 0 100, its lowest and highest); "
                       "0.1 99.9 clips the few texels that stand far from the rest, and the ground has more of the range")
   p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
-  p.add_argument("--relief-pixels", type=int, metavar="PIXELS",
-                 help="the normal map's and the specular map's width and height, which --pixels must be a multiple of: "
-                      "each of their texels is the texture's under it, averaged (default --pixels)")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -1852,10 +1846,6 @@ def run(args) -> int:
       raise GroundError("the cell must be larger than 0")
     if not 0.0 <= args.height_range[0] < args.height_range[1] <= 100.0:
       raise GroundError("the height's range must be two percentiles, the low below the high, from 0 to 100")
-    coarse = args.pixels if args.relief_pixels is None else args.relief_pixels
-    if coarse < 16 or args.pixels % coarse:
-      raise GroundError(f"the normal and specular maps need at least 16 pixels across, and {args.pixels} must be a "
-                        f"multiple of their {coarse}")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
@@ -1879,22 +1869,23 @@ def run(args) -> int:
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:
-      k = args.pixels // coarse
-      crops, masks = shrink(crops, k), shrink_maps(masks, k)
-      normal, specular, height = relief(heights, crops, masks, args.size, args.z_range, args.cell, coarse, preset, seed,
-                                        tuple(args.height_range))
+      # the normal map, the specular map and the height are the texture's size, as the engine loads them
+      normal, specular, height, depth = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels,
+                                               preset, seed, tuple(args.height_range))
       if args.normalmap:
         save(normal, args.normalmap, args.quality)
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
+      del normal, specular
       if args.height_image:
         save_height(height, args.height_image, args.height_quality)
+        texel = args.size[0] / args.pixels
+        print(f"terrainfu ground: the height's black is {depth[0]:+.1f} m and its white {depth[1]:+.1f} m: `parallax "
+              f"{true_parallax(depth, texel):.2f}` shifts the ground as deep, at {texel:.2f} m a texel", file=sys.stderr)
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
-  maps = (f", its normal and specular maps and height {coarse} x {coarse}"
-          if (args.normalmap or args.specularmap or args.height_image) and coarse != args.pixels else "")
-  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}{maps}, {args.preset}, {args.season}, seed {seed}",
+  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, {args.season}, seed {seed}",
         file=sys.stderr)
   return 0
 
