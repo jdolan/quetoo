@@ -70,11 +70,11 @@ There are currently 39 flyable aircraft, 22 Entente and 17 Central Powers:
 The AEG G.IV, the Gotha G.V and the Handley Page O/400 are bombers: big, slow targets that draw fighters
 to them, which players and bots alike may fly. None carries a gun for its pilot; they carry bombs.
 
-There is one map so far, **cappy**: rolling farmland on the Somme, 16 km across, with woods, villages,
-rivers and an aerodrome at each end (Bertangles for the Entente, Cappy for the Central Powers). Each
-team's pilots start on their own field or in the air above it, according to their `spawn` setting.
-It is played as it was built, and as fourteen [scenarios](#scenarios), one for each quarter of the air
-war from the summer of 1915 to the autumn of 1918.
+There are eight maps, from 12 to 20 km across: **cappy**, on the Somme, **verdun**, **argonne**, **vosges**,
+**flanders**, **st-mihiel**, **grappa**, in Italy, and **london**, by night. Each team's pilots start at an
+aerodrome that it holds, on the field or in the air above it, according to their `spawn` setting. Between them
+the maps have thirty [scenarios](#scenarios) for a match, from the spring of 1915 to the autumn of 1918, and
+the sixteen missions of the British campaign.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
