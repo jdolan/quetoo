@@ -85,7 +85,14 @@ they fight above the deck, 600 m above the ground, rather than chase an enemy do
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out. One
 that is low over rising ground turns away from a hill that its aircraft can not climb over. Near the
 ground it banks no more steeply than its aircraft turns without sinking, so that a heavy bomber turns
-gently.
+gently. An aircraft with a crew is not thrown about as a scout is, wherever it is: a two-seater's pilot banks
+it to 45 degrees, and a bomber's, which has three seats or more, to 30. Turning from an enemy on its tail or
+another aircraft, which it may not turn gently from, it banks to 60 and 45; and turning from the ground ahead
+it is not limited by its crew at all, but by the ground's limit above alone, as a Gotha limited to 45 degrees
+there flew into hills that it cleared before. A two-seater
+that was flown as a fighter says `"heavyFighter": true` in its `aircraft.json`, as the Strutter does, and its
+bot flies it as it does a scout, banked as steeply, chasing as a scout does, and no one escorts it; its gunner
+is a bonus. The key is refused on an aircraft with one seat, or three or more.
 A bot whose pilot is wounded, or whose aircraft is damaged, goes home to land at its field, as does one
 that has little more fuel than its way there takes, and one that has nothing left to fight with: the guns
 of its pilot out of rounds, whatever its gunners have, and no bomb with anything to drop it on. A fighter
@@ -1338,6 +1345,10 @@ aircraft's space: `"seats": [ { "origin": [x, y, z] }, ... ]`, one at least and 
 their `skin` dresses them, and is left out of the view from their own cockpit. Every other seat,
 an observer's or a gunner's, is the default pilot's, `pilot/default`, whom the pilot sees from the
 cockpit too.
+
+Its **heavyFighter**, which is false if left out, is `true` of a two-seater that was flown as a fighter, which
+a bot flies as it does a single-seater: the Sopwith Strutter, a Bristol Fighter. A two-seater without it, which
+flew as an observer or a light bomber, a bot flies gently, and its gunner defends it.
 
 Its **guns** are its pilot's, each a gun of `guns/` at its muzzle, in its space:
 `"guns": [ { "gun": "vickers", "muzzle": [x, y, z] }, ... ]`. They fire together on `+attack`, and

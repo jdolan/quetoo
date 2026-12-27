@@ -657,6 +657,12 @@ typedef struct {
   int32_t crew;
 
   /**
+   * @brief Whether it is a two-seater that was flown as a fighter, as the Strutter was, which a bot flies as it does
+   * a single-seater: banked as steeply, and chasing as one does, its gunner no more than a bonus. False for the rest.
+   */
+  bool heavyFighter;
+
+  /**
    * @brief The bullets in each of its guns.
    */
   int32_t bullets;

@@ -349,10 +349,16 @@ typedef struct {
   bool fire;
 
   /**
-   * @brief The furthest, in radians, that it banks to fly its direction, low over the ground, or 0 for as
-   * far as it takes.
+   * @brief The furthest, in radians, that it banks to fly its direction, low over the ground, or as its crew
+   * would, or 0 for as far as it takes: the less of them.
    */
   float bankLimit;
+
+  /**
+   * @brief Whether it is turning from another aircraft, which it may not wait to turn gently from; and
+   * whether from the ground ahead, which it banks as steeply as its aircraft allows to clear, as it did.
+   */
+  bool urgent, clearing;
 
   /**
    * @brief A frightened pilot's panic: the level time, in milliseconds, that it lasts until, and when it
