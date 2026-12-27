@@ -49,6 +49,22 @@ them breaks them.
     when done).
   - A commit MUST NOT carry a `Co-Authored-By` or any Claude or agent trailer.
   - **Never push.** A push to aces-data `main` publishes to the S3 bucket, and Jay batches pushes.
+- **Testing: merge first, and let Jay try it.** Jay decided this on 2026-12-27, when nothing was being merged
+  because each agent was waiting to have the machine to itself for half an hour. All that we do here is easily
+  reverted, and Jay tries several changes in one flight.
+  - Hand a change over as soon as it builds and its unit tests pass. Say in a line what you haven't tried, and
+    in another what to look at in the game. Don't hold a branch back for proof, or for one more run.
+  - Headless server matches, to try a change to the flight model or the bots, are good: go on with them. Keep
+    each to minutes, decide beforehand what would settle it, and stop when it's settled.
+  - Never play a `timeDemo` over and over to judge a change. If a change may cost frame time, say so as you hand
+    it over, and Jay will feel it. One play before and one after is the most, and only when Jay asks for a figure.
+  - Open no game window while Jay is at the Mac, for a picture, a timing or a check: it takes the focus from
+    whatever Jay is typing in. Jay gives a time for it, or looks for himself.
+  - Never wait for the machine, nor ask another agent to keep it quiet. If a test needs that, hand the change
+    over without it.
+  - Make each change easy to take back: one commit or one branch for one thing, and a cvar where there is a
+    natural one.
+  - This doesn't loosen what a revert can't undo: pushes, releases, data that players' copies sync, and licences.
 - **Game launches.**
   - Before launching or installing anything, run `pgrep -x quetoo` and `pgrep -x aces`. If either
     prints anything, Jay is playing: don't.
@@ -82,7 +98,8 @@ them breaks them.
   - A new source file goes into all three build systems (see `AGENTS.md`, "Building").
   - The player owns the controls. Never engage a flight aid for them.
 - **Assets.**
-  - Full detail: no decimation and no dropped visible parts.
+  - Full detail, up to 250,000 triangles an aircraft: no dropped visible parts. One that is over it loses first what
+    nobody can see (aces-data's `scripts/aces/acthin.py`), and is decimated only if that isn't enough.
   - Textures at most 2048.
   - Every file under 100 MB, GitHub's limit.
   - Rebuild from a script in aces-data `scripts/aces/`, never by hand-editing generated files.
@@ -98,7 +115,7 @@ them breaks them.
     handing back.
 
 **Hand-back** (an agent's final message), kept short:
-- what's built and how it was verified, with screenshot paths for anything visual;
+- what's built, what you haven't tried, and what Jay should look at in the game;
 - the branches and commit SHAs in each repo;
 - the open questions.
 
@@ -142,6 +159,9 @@ them breaks them.
   - Give it a light review first: the commits it names, the shared code it touches, new files in
     all three build systems, and the rules above. Send back anything that blocks, and merge when
     nothing does.
+  - Merge the same day, several at a time, and don't send a branch back for measurements or pictures: a fault in
+    the code blocks a merge, and a missing figure doesn't. Then build, run the unit tests once for them all, install,
+    and give Jay one list of what to look at. What he doesn't like is reverted, with `git revert -m 1 <merge>`.
   - Merge only the commits the agent named as ready, onto `aces` (quetoo) and `main` (aces-data),
     so later work on the same branch waits for its own word.
   - Don't merge into aces-data while a game runs if the merge renames or removes files, since the

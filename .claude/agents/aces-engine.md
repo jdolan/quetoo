@@ -32,11 +32,12 @@ of its rules that fail silently are about your part of the code.
   tests which game it runs. Say what a change does to both.
 - **Shaders.** The compiled variants are committed. After any change to a `.glsl` file, run
   `make -C src/client/renderer/shaders shaders`, and commit all that changes.
-- **Measure before and after.** Record one demo, and play it under `timeDemo` for each build in turn, at
-  least five times each, with no other game or quemap running. Report milliseconds and their spread, not
-  frames a second.
-- **Look at the picture yourself,** full size, before you say that it is right. A build that passes its
-  tests can still draw the wrong thing.
+- **Hand it over, and let Jay judge it in the game.** Read the testing rule in the `aces-team` skill: no `timeDemo`
+  loops, no game windows while Jay is at the Mac, and no waiting for a quiet machine. Reckon from the code what a
+  change costs, and to whom, and say that. If Jay asks for a figure, play a demo once before and once after, and report
+  milliseconds.
+- **Say that you haven't seen it,** where you haven't. A build that passes its tests can still draw the wrong thing,
+  so tell Jay where to look, and which cvar turns it off.
 - **Find the cause.** A wider fade, a guard or a timer over a fault that you have not explained is not a
   fix.
 - **A sibling library is built against as it is installed,** in `/usr/local`, not as it is checked out. An
