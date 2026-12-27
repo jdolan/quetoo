@@ -430,6 +430,99 @@ START_TEST(airship_wreck_lies_on_a_roof_under_its_stern)
 END_TEST
 
 /**
+ * @brief A wreck that comes down on anything but its wheels ends where it touches: a wingtip, its nose or its propeller
+ * that scrape along the ground slowly do not wreck an aircraft that a pilot flies, but a wreck has no pilot to spare,
+ * and does not scrape on for the time that it takes to burn out, held up by the ground that it drags on.
+ */
+START_TEST(wreck_ends_where_it_touches_with_more_than_its_wheels)
+  {
+    const struct {
+      const char *name;
+      float pitch, bank;
+    } cases[] = {
+      { "on a wingtip", 0.f, 50.f },
+      { "on its nose", -30.f, 0.f },
+    };
+
+    int32_t tested = 0;
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      Test_ForEachAeroplane(i) {
+
+        const PMoveAircraft *a = Pm_Aircraft(i);
+
+        GameClient *cl = Test_Client(0, NULL, NULL);
+        GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+        Test_Flood(-FLT_MAX);
+        gi.Trace = Test_TraceFloorBox;
+        gi.PointContents = Test_PointContents;
+        gi.BoxContents = Test_BoxContents;
+        gi.LinkEntity = Test_LinkEntity;
+        gi.WriteByte = Test_WriteByte;
+        gi.WriteShort = Test_WriteShort;
+        gi.WritePosition = Test_WritePosition;
+        gi.WriteDir = Test_WriteDir;
+        gi.Multicast = Test_Multicast;
+        gamePrevious.ClientDidMove = Test_NoClientDidMove;
+
+        *s = (GameAircraftState) { .index = i, .rpm = a->rpm, .engine = 1.f, .power = 1.f, .airframe = 1.f, .magnetos = true };
+
+        // it is slower than a wreck that scrapes may be
+        const float speed = 1.3f * a->stallSpeed;
+        cl->inventory[AMMO_FUEL] = 1000;
+        cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+        cl->ps.pmState.params.gravity = PM_GRAVITY;
+        cl->ps.pmState.params.bounds = a->bounds;
+        cl->ps.pmState.viewAngles = MakeVec3(cases[c].pitch, 0.f, cases[c].bank);
+
+        Vec3 forward;
+        Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
+        cl->ps.pmState.velocity = Vec3_Scale(forward, speed);
+
+        GameEntity *ent = cl->entity;
+
+        // its lowest extremity is within half a metre of the ground, so that it touches it soon, and slowly
+        Vec3 right, up;
+        Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+
+        float lowest = FLT_MAX;
+        for (int32_t k = 0; k < a->numExtremities; k++) {
+          lowest = Minf(lowest, Pm_BodyOffset(a->extremities[k], forward, right, up).z);
+        }
+        ent->s.origin = MakeVec3(0.f, 0.f, .4f - lowest);
+        ent->s.angles = cl->ps.pmState.viewAngles;
+        ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius));
+        ent->dead = true;
+        G_WriteAircraftStats(cl);
+
+        gameLevel.time = 1000;
+        memset(&testCrash, 0, sizeof(testCrash));
+        G_ClientLeaveBody_Aces(cl, MOD_MACHINEGUN, cl->ps.pmState.velocity);
+
+        ck_assert_ptr_nonnull(cl->corpse);
+
+        // it ends well within the time that a wreck is let to fly on, and does not scrape on to the end of it
+        int32_t j = 0;
+        for (; j < 30 * QUETOO_TICK_RATE && !testCrash.count; j++) {
+          gameLevel.time += QUETOO_TICK_MILLIS;
+          Test_RunThinks();
+        }
+
+        Test_Report("%s's wreck, %s at %.0f m/s: %s after %.1f s\n", a->name, cases[c].name, speed,
+                    testCrash.count ? "ends" : "scrapes on", (float) j / QUETOO_TICK_RATE);
+
+        ck_assert_msg(testCrash.count, "%s's wreck, %s at %.0f m/s, scrapes on for %d s and does not end", a->name, cases[c].name, speed,
+                      j / QUETOO_TICK_RATE);
+        tested++;
+      }
+    }
+
+    ck_assert_int_gt(tested, 0);
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameWreckTests(TCase *tcase) {
@@ -438,4 +531,5 @@ void Test_AddGameWreckTests(TCase *tcase) {
   tcase_add_test(tcase, crash_wreck_settles);
   tcase_add_test(tcase, airship_wreck_lies_on_a_roof_under_its_stern);
   tcase_add_test(tcase, crash_wreck_sinks);
+  tcase_add_test(tcase, wreck_ends_where_it_touches_with_more_than_its_wheels);
 }
