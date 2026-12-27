@@ -48,7 +48,8 @@ $password = ConvertTo-SecureString "Aa1-$([guid]::NewGuid())" -AsPlainText -Forc
 New-LocalUser "pilot" -Password $password | Out-Null
 Add-LocalGroupMember -SID "S-1-5-32-545" -Member "pilot"
 
-$update = @"
+$update = "$env:PUBLIC\update.ps1"
+Set-Content $update @"
 `$ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory '$app\.$Product-pending\bin' | Out-Null
 Copy-Item '$app\bin\$Product.exe' '$app\.$Product-pending\bin\$Product.exe'
@@ -58,10 +59,10 @@ Remove-Item '$app\bin\$Product.exe.old'
 New-Item -ItemType Directory '$app\share\$Product' | Out-Null
 Set-Content '$app\share\$Product\manifest.mf' 'content'
 "@
-$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($update))
 $player = Start-Process powershell.exe -Wait -PassThru -WorkingDirectory $app `
-  -Credential ([pscredential]::new("pilot", $password)) -ArgumentList "-NoProfile", "-EncodedCommand", $encoded
+  -Credential ([pscredential]::new("pilot", $password)) -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $update
 Remove-LocalUser "pilot"
+Remove-Item $update
 Assert ($player.ExitCode -eq 0 -and (Test-Path "$app\share\$Product\manifest.mf")) `
   "a user who is no administrator can update it"
 
