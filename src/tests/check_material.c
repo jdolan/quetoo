@@ -41,16 +41,6 @@ void teardown(void) {
 	Mem_Shutdown();
 }
 
-/**
- * @brief Helper to write raw text to a file.
- */
-static void Test_WriteFile(const char *path, const char *content) {
-	File *file = Fs_OpenWrite(path);
-	ck_assert_msg(file != NULL, "Failed to open %s for writing", path);
-	Fs_Print(file, "%s", content);
-	Fs_Close(file);
-}
-
 START_TEST(check_Material_Load_light) {
 
 	Test_WriteFile("check_light.mat",

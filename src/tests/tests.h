@@ -56,6 +56,10 @@ int Test_Run(Suite *suite);
  */
 CollisionTrace Test_TraceFloor(const Vec3 start, const Vec3 end, const Box3 bounds);
 
+/**
+ * @brief Writes the file, in the tests' own user directory.
+ */
+void Test_WriteFile(const char *path, const char *content);
 
 /**
  * @brief Points the cvar at a stub of the given value, which the test may change through `stub`.

@@ -998,11 +998,6 @@ static void teardownFilesystem(void) {
 }
 
 /**
- * @brief Forward declaration of `Test_WriteFile`.
- */
-static void Test_WriteFile(const char *path, const char *content);
-
-/**
  * @brief A scenario's title is its worldspawn's message, as one plain line, which the vote and the
  * Create Server tile both show.
  */
@@ -1026,18 +1021,6 @@ START_TEST(check_Cm_ScenarioTitle) {
   ck_assert_str_eq("", title);
 }
 END_TEST
-
-/**
- * @brief Writes text to a file.
- */
-static void Test_WriteFile(const char *path, const char *content) {
-
-  File *file = Fs_OpenWrite(path);
-  ck_assert_msg(file != NULL, "Failed to open %s for writing", path);
-
-  Fs_Print(file, "%s", content);
-  Fs_Close(file);
-}
 
 /**
  * @brief Writes a BSP of the map's entities, with nothing to collide with but a brush of the first
