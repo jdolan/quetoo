@@ -141,6 +141,12 @@ START_TEST(check_Installer_product) {
 
   ck_assert_uint_ge(lengthof(installerGames), 1);
 
+  char archives[MAX_STRING_CHARS] = "";
+  for (size_t i = 0; i < lengthof(installerArchives); i++) {
+    Str_Append(archives, i ? " " : "", sizeof(archives));
+    Str_Append(archives, installerArchives[i], sizeof(archives));
+  }
+
   if (!Str_Compare(PRODUCT, "quetoo")) {
 
     ck_assert_uint_eq(lengthof(installerGames), 2);
@@ -153,7 +159,7 @@ START_TEST(check_Installer_product) {
     ck_assert_str_eq("https://quetoo-data.s3.amazonaws.com", INSTALLER_DATA_URL);
     ck_assert_str_eq("https://api.github.com/repos/jdolan/quetoo-data/releases/latest",
                      INSTALLER_DATA_RELEASE_URL);
-    ck_assert_str_eq("quetoo-data.zip", PRODUCT_DATA_ARCHIVE);
+    ck_assert_str_eq("quetoo-data.zip", archives);
 
   } else if (!Str_Compare(PRODUCT, "aces")) {
 
@@ -161,12 +167,12 @@ START_TEST(check_Installer_product) {
     ck_assert_str_eq("aces", installerGames[0]);
 
     ck_assert_str_eq("aces-", PRODUCT_RELEASE_PREFIX);
-    ck_assert_str_eq("https://api.github.com/repos/jdolan/quetoo/releases?per_page=20",
+    ck_assert_str_eq("https://api.github.com/repos/jdolan/quetoo/releases?per_page=100",
                      INSTALLER_RELEASES_LIST_URL);
     ck_assert_str_eq("https://wickedoldgames-aces-data.s3.amazonaws.com", INSTALLER_DATA_URL);
     ck_assert_str_eq("https://api.github.com/repos/jdolan/aces-data/releases/latest",
                      INSTALLER_DATA_RELEASE_URL);
-    ck_assert_str_eq("aces-data.zip", PRODUCT_DATA_ARCHIVE);
+    ck_assert_str_eq("aces-data.zip aces-data-maps.zip", archives);
 
   } else {
     ck_abort_msg("Unknown product %s", PRODUCT);

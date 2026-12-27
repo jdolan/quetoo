@@ -225,6 +225,11 @@ dnl game modules it builds by default. Every product is built from the same
 dnl engine; only this identity differs. The MSVC build has no configure, and
 dnl spells the same identity in Quetoo.vs15/src/config.h.
 dnl
+dnl The Linux packages, which linux/Makefile builds, also take:
+dnl
+dnl   PRODUCT_URL             its website
+dnl   PRODUCT_APP_ID          the ID that it has in Linux software centers, which names its metainfo
+dnl
 dnl The product also names where its installer finds it (#1226):
 dnl
 dnl   PRODUCT_RELEASES        the GitHub repository whose releases carry its builds
@@ -232,9 +237,10 @@ dnl   PRODUCT_RELEASE_PREFIX  what its release tags begin with, before v<version
 dnl                           the repository's latest release; any other lists the releases and
 dnl                           takes the newest whose tag begins with it
 dnl   PRODUCT_DATA_URL        where its game data is published, file by file, as <url>/<game>/
-dnl   PRODUCT_DATA_REPO       the GitHub repository whose latest release carries its data archive
-dnl   PRODUCT_DATA_ARCHIVE    that archive, which a fresh installation starts from
-dnl   PRODUCT_DATA_GAMES      the game directories whose data it syncs, the archive's first
+dnl   PRODUCT_DATA_REPO       the GitHub repository whose latest release carries its data archives
+dnl   PRODUCT_DATA_ARCHIVES   those archives, which a fresh installation starts from. GitHub holds
+dnl                           each file of a release to 2 GiB
+dnl   PRODUCT_DATA_GAMES      the game directories whose data it syncs, the archives' first
 
 AC_MSG_CHECKING(which product to build)
 
@@ -255,14 +261,16 @@ case "$PRODUCT" in
 		PRODUCT_NAME="Quetoo"
 		PRODUCT_SHORT_NAME="Quetoo"
 		PRODUCT_DESCRIPTION="Free, open-source arena first-person shooter"
+		PRODUCT_URL="https://quetoo.org"
 		PRODUCT_BUNDLE_ID="org.quetoo.quetoo"
+		PRODUCT_APP_ID="org.quetoo.Quetoo"
 		PRODUCT_GAME="default"
 		PRODUCT_GAMES="ctf default lithium race"
 		PRODUCT_RELEASES="jdolan/quetoo"
 		PRODUCT_RELEASE_PREFIX=""
 		PRODUCT_DATA_URL="https://quetoo-data.s3.amazonaws.com"
 		PRODUCT_DATA_REPO="jdolan/quetoo-data"
-		PRODUCT_DATA_ARCHIVE="quetoo-data.zip"
+		PRODUCT_DATA_ARCHIVES="quetoo-data.zip"
 		PRODUCT_DATA_GAMES="default ctf"
 		PRODUCT_QUETOO_DATA=1
 		;;
@@ -270,16 +278,18 @@ case "$PRODUCT" in
 		PRODUCT_NAME="Aces: Wind in the Wires"
 		PRODUCT_SHORT_NAME="Aces"
 		PRODUCT_DESCRIPTION="Free, open-source First World War air combat"
+		PRODUCT_URL="https://wickedoldgames.com/aces"
 		PRODUCT_BUNDLE_ID="com.wickedoldgames.aces"
+		PRODUCT_APP_ID="com.wickedoldgames.Aces"
 		PRODUCT_GAME="aces"
 		PRODUCT_GAMES="aces"
-		dnl Aces is released beside Quetoo, from the same tag: v1.2.3 and aces-v1.2.3
+		dnl Aces is released from the same repository, by tags of its own: aces-v0.1.0
 		PRODUCT_RELEASES="jdolan/quetoo"
 		PRODUCT_RELEASE_PREFIX="aces-"
 		dnl The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/
 		PRODUCT_DATA_URL="https://wickedoldgames-aces-data.s3.amazonaws.com"
 		PRODUCT_DATA_REPO="jdolan/aces-data"
-		PRODUCT_DATA_ARCHIVE="aces-data.zip"
+		PRODUCT_DATA_ARCHIVES="aces-data.zip aces-data-maps.zip"
 		PRODUCT_DATA_GAMES="aces"
 		dnl aces-data stands alone: an Aces installation has none of quetoo-data's default or ctf
 		PRODUCT_QUETOO_DATA=0
@@ -316,14 +326,15 @@ AC_DEFINE_UNQUOTED(PRODUCT_DATA_URL, "${PRODUCT_DATA_URL}",
 	[Where the product's game data is published, file by file, as <url>/<game>/]
 )
 AC_DEFINE_UNQUOTED(PRODUCT_DATA_REPO, "${PRODUCT_DATA_REPO}",
-	[The GitHub repository whose latest release carries the product's data archive]
+	[The GitHub repository whose latest release carries the product's data archives]
 )
-AC_DEFINE_UNQUOTED(PRODUCT_DATA_ARCHIVE, "${PRODUCT_DATA_ARCHIVE}",
-	[The archive of the product's game data, which a fresh installation starts from]
+PRODUCT_DATA_ARCHIVES_LIST=`echo "${PRODUCT_DATA_ARCHIVES}" | sed -e 's/[[^ ]][[^ ]]*/"&"/g' -e 's/  */, /g'`
+AC_DEFINE_UNQUOTED(PRODUCT_DATA_ARCHIVES, ${PRODUCT_DATA_ARCHIVES_LIST},
+	[The archives of the product's game data, which a fresh installation starts from, as a list of strings]
 )
 PRODUCT_DATA_GAMES_LIST=`echo "${PRODUCT_DATA_GAMES}" | sed -e 's/[[^ ]][[^ ]]*/"&"/g' -e 's/  */, /g'`
 AC_DEFINE_UNQUOTED(PRODUCT_DATA_GAMES, ${PRODUCT_DATA_GAMES_LIST},
-	[The game directories whose data the installer syncs, the archive's first, as a list of strings]
+	[The game directories whose data the installer syncs, the archives' first, as a list of strings]
 )
 AC_DEFINE_UNQUOTED(PRODUCT_QUETOO_DATA, ${PRODUCT_QUETOO_DATA},
 	[1 when the product installs quetoo-data, whose shared content, such as the players' footsteps,
@@ -334,8 +345,13 @@ AC_SUBST(PRODUCT)
 AC_SUBST(PRODUCT_NAME)
 AC_SUBST(PRODUCT_SHORT_NAME)
 AC_SUBST(PRODUCT_DESCRIPTION)
+AC_SUBST(PRODUCT_URL)
+AC_SUBST(PRODUCT_APP_ID)
 AC_SUBST(PRODUCT_BUNDLE_ID)
 AC_SUBST(PRODUCT_GAME)
+AC_SUBST(PRODUCT_RELEASES)
+AC_SUBST(PRODUCT_RELEASE_PREFIX)
+AC_SUBST(PRODUCT_DATA_REPO)
 
 AM_CONDITIONAL([PRODUCT_ACES], [test "x$PRODUCT" = "xaces"])
 
@@ -588,7 +604,7 @@ Automatic configuration OK.
   Installer:
     Releases: .......... $PRODUCT_RELEASES, tagged ${PRODUCT_RELEASE_PREFIX}v<version>
     Game data: ......... $PRODUCT_DATA_GAMES, from $PRODUCT_DATA_URL
-    Data archive: ...... $PRODUCT_DATA_ARCHIVE, from $PRODUCT_DATA_REPO
+    Data archives: ..... $PRODUCT_DATA_ARCHIVES, from $PRODUCT_DATA_REPO
 
   Installation directories:
     Program: ........... $BINDIR

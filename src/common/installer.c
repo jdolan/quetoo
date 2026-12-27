@@ -83,12 +83,13 @@
 
 /**
  * @brief The repository's newest releases, among which a product whose tags take a prefix finds
- * its own. The products are released together, so each one's newest is among the newest few.
+ * its own. Each product is released when it is ready, so its newest may be older than many of the
+ * other's: this is as many as GitHub lists at once.
  */
-#define INSTALLER_RELEASES_LIST_URL INSTALLER_RELEASES_URL "?per_page=20"
+#define INSTALLER_RELEASES_LIST_URL INSTALLER_RELEASES_URL "?per_page=100"
 
 /**
- * @brief The latest release of the product's data, which carries the data archive.
+ * @brief The latest release of the product's data, which carries the data archives.
  */
 #define INSTALLER_DATA_RELEASE_URL INSTALLER_API_URL "/repos/" PRODUCT_DATA_REPO "/releases/latest"
 
@@ -109,11 +110,16 @@ typedef struct {
 
 /**
  * @brief The games whose data the product syncs, in order, whichever game is active. The first is
- * the one whose missing manifest has a fresh installation start from the data archive.
+ * the one whose missing manifest has a fresh installation start from the data archives.
  * @remarks A game module that ships data MUST be listed in its product's `PRODUCT_DATA_GAMES`, in
  * configure.ac and in Quetoo.vs15/src/config.h, or players never receive it.
  */
 static const char *installerGames[] = { PRODUCT_DATA_GAMES };
+
+/**
+ * @brief The archives of the product's data, in the order that a fresh installation unpacks them.
+ */
+static const char *installerArchives[] = { PRODUCT_DATA_ARCHIVES };
 
 /**
  * @brief The module type.
@@ -901,9 +907,45 @@ static HashTable *Installer_ReadManifest(void) {
 }
 
 /**
- * @brief Installs the whole game data set from its release archive.
+ * @brief Downloads the named archive of the latest data release, and unpacks it.
+ */
+static bool Installer_InstallArchive(const char *name) {
+
+  InstallerStatus *in = &module.status;
+
+  InstallerRelease data;
+  if (!Installer_FetchRelease(INSTALLER_DATA_RELEASE_URL, NULL, name, &data)) {
+    return false;
+  }
+
+  char archive[MAX_OS_PATH];
+  Str_Format(archive, sizeof(archive), "%s/%s", Fs_DataDir(), name);
+
+  SDL_LockMutex(module.mutex);
+  const bool cancelled = in->state == INSTALLER_CANCELLED;
+  if (!cancelled) {
+    in->state = INSTALLER_INSTALLING_DATA;
+    in->kbytesDone = 0;
+    in->kbytesTotal = 0;
+    Str_Copy(in->currentFile, data.asset, sizeof(in->currentFile));
+  }
+  SDL_UnlockMutex(module.mutex);
+
+  if (cancelled) {
+    return false;
+  }
+
+  const bool success = Installer_DownloadToFile(data.url, archive) && Archive_Extract(archive, Fs_DataDir());
+
+  SDL_RemovePath(archive);
+
+  return success;
+}
+
+/**
+ * @brief Installs the whole game data set from its release archives.
  * @details A fresh install would otherwise pull eleven thousand files one at a
- * time from S3. The archive is published on GitHub Releases, whose egress is
+ * time from S3. The archives are published on GitHub Releases, whose egress is
  * free, so the cold start costs nothing to serve; the per-file sync is left to
  * carry the small differences between releases.
  * @remarks A partial extraction is left in place rather than unwound, but its
@@ -914,33 +956,15 @@ static bool Installer_InstallData(void) {
 
   InstallerStatus *in = &module.status;
 
-  InstallerRelease data;
-  if (!Installer_FetchRelease(INSTALLER_DATA_RELEASE_URL, NULL, PRODUCT_DATA_ARCHIVE, &data)) {
-    return false;
-  }
-
-  char archive[MAX_OS_PATH];
-  Str_Format(archive, sizeof(archive), "%s/%s", Fs_DataDir(), PRODUCT_DATA_ARCHIVE);
-
   if (!SDL_CreateDirectory(Fs_DataDir())) {
     Com_Warn("Failed to create %s: %s\n", Fs_DataDir(), SDL_GetError());
     return false;
   }
 
-  SDL_LockMutex(module.mutex);
-  in->state = INSTALLER_INSTALLING_DATA;
-  in->kbytesDone = 0;
-  in->kbytesTotal = 0;
-  Str_Copy(in->currentFile, data.asset, sizeof(in->currentFile));
-  SDL_UnlockMutex(module.mutex);
-
-  bool success = Installer_DownloadToFile(data.url, archive);
-
-  if (success) {
-    success = Archive_Extract(archive, Fs_DataDir());
+  bool success = true;
+  for (size_t i = 0; i < lengthof(installerArchives) && success; i++) {
+    success = Installer_InstallArchive(installerArchives[i]);
   }
-
-  SDL_RemovePath(archive);
 
   if (!success) {
     for (size_t i = 0; i < lengthof(installerGames); i++) {
@@ -1704,7 +1728,7 @@ void Installer_Init(InstallerFrameFunc frame) {
   }
 
 #if defined(__linux__)
-  if (Str_Compare(Fs_BinDir(), "/usr/lib/quetoo/bin") == 0) {
+  if (Str_Compare(Fs_BinDir(), "/usr/lib/" PRODUCT "/bin") == 0) {
     Com_Print("Package-managed installation; auto-updates disabled.\n");
     return;
   }

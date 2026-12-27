@@ -822,7 +822,7 @@ int32_t Sv_InstallerFrame(const InstallerStatus *in) {
         break;
       case INSTALLER_BIN_AVAILABLE:
         Com_Warn("A new version of " PRODUCT_SHORT_NAME " is available.\n"
-                 "Run quetoo-update to install it.\n"
+                 "Run " PRODUCT "-update to install it.\n"
                  "Your server will not be public until you do.\n");
         Cvar_ForceSetInteger("sv_public", 0);
         Installer_Consent(false);

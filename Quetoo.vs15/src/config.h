@@ -84,13 +84,13 @@
   #define PRODUCT_SHORT_NAME "Aces"
   #define PRODUCT_DESCRIPTION "Free, open-source First World War air combat"
   #define PRODUCT_GAME "aces"
-  /* Aces is released beside Quetoo, from the same tag: v1.2.3 and aces-v1.2.3 */
+  /* Aces is released from the same repository, by tags of its own: aces-v0.1.0 */
   #define PRODUCT_RELEASES "jdolan/quetoo"
   #define PRODUCT_RELEASE_PREFIX "aces-"
   /* The S3 bucket wickedoldgames-aces-data, to which aces-data publishes its target/ */
   #define PRODUCT_DATA_URL "https://wickedoldgames-aces-data.s3.amazonaws.com"
   #define PRODUCT_DATA_REPO "jdolan/aces-data"
-  #define PRODUCT_DATA_ARCHIVE "aces-data.zip"
+  #define PRODUCT_DATA_ARCHIVES "aces-data.zip", "aces-data-maps.zip"
   #define PRODUCT_DATA_GAMES "aces"
   #define PRODUCT_QUETOO_DATA 0
 #else
@@ -103,7 +103,7 @@
   #define PRODUCT_RELEASE_PREFIX ""
   #define PRODUCT_DATA_URL "https://quetoo-data.s3.amazonaws.com"
   #define PRODUCT_DATA_REPO "jdolan/quetoo-data"
-  #define PRODUCT_DATA_ARCHIVE "quetoo-data.zip"
+  #define PRODUCT_DATA_ARCHIVES "quetoo-data.zip"
   #define PRODUCT_DATA_GAMES "default", "ctf"
   #define PRODUCT_QUETOO_DATA 1
 #endif
