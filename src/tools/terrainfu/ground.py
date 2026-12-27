@@ -1699,10 +1699,8 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   cells, whose faces show the rest, and what stands on it or is sunk into it: the crops, the woods,
   and the rivers and roads.
 
-  The height is the same but for the woods' canopy, which shades the normal map and is left out of the height. The
-  trees are models, and a canopy that parallax shifted would swim beneath them; and the canopy, at 10 m or so, is
-  the highest thing on the map, so it would take the range that the craters and trenches need: with the woods in it,
-  the ground used a third of the height's range on Cappy.
+  The height is the same but for the woods' canopy, which shades the normal map and is left out of the height: the
+  trees are models, and a canopy that parallax shifted would swim beneath them.
   """
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed + 1)
