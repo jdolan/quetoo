@@ -785,7 +785,7 @@ typedef struct {
 /**
  * @brief The most crews that a scripted flight flies: a leader and its wingmen.
  */
-#define G_MAX_FLIGHT_CREWS 4
+#define G_MAX_FLIGHT_CREWS MAX_FLIGHT_CREWS
 
 /**
  * @brief What a scripted flight is doing: waiting to take off, holding on its field for humans to claim its
