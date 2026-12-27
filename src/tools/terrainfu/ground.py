@@ -1698,6 +1698,11 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   its t, south, down the image, as the engine's tangents run. Its relief is the land's finer than its
   cells, whose faces show the rest, and what stands on it or is sunk into it: the crops, the woods,
   and the rivers and roads.
+
+  The height is the same but for the woods' canopy, which shades the normal map and is left out of the height. The
+  trees are models, and a canopy that parallax shifted would swim beneath them; and the canopy, at 10 m or so, is
+  the highest thing on the map, so it would take the range that the craters and trenches need: with the woods in it,
+  the ground used a third of the height's range on Cappy.
   """
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed + 1)
@@ -1719,13 +1724,17 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   shine = preset["shine"]
   specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
 
+  bare = height  # the height that parallax reads, which is without the woods' canopy
+
   if terrain is not None:
     roads, woods, rivers = terrain[:3]
     stand, lumps, crown = preset["canopy"]
     canopy = gaussian_filter(smoothstep(0.3, 0.7, woods), 1.5)
-    height += canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown))
-    height -= gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
-    height -= gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"]
+    dug = (gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
+           + gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"])
+    bare = height - dug
+    height = height + canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown)) - dug
+    del dug
 
     specular += (shine["woods"] - specular) * canopy
     specular += (shine["roads"] - specular) * smoothstep(0.25, 0.75, roads)
@@ -1741,10 +1750,10 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   normal = np.dstack((-east, -south, np.ones_like(east)))
   normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-  lowest, highest = float(height.min()), float(height.max())
-  height = ((height - lowest) / (highest - lowest)) if highest > lowest else np.zeros_like(height)
+  lowest, highest = float(bare.min()), float(bare.max())
+  bare = ((bare - lowest) / (highest - lowest)) if highest > lowest else np.zeros_like(bare)
 
-  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), height.astype(np.float32)
+  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), bare.astype(np.float32)
 
 
 def shrink_maps(maps, k: int):
