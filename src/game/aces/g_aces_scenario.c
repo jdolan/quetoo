@@ -255,11 +255,21 @@ void G_info_flight(GameEntity *ent) {
 }
 
 /**
+ * @brief The planes that `CS_FLIGHTS` holds, to publish again only what changes. The level's own config strings
+ * begin empty, so G_InitFlights empties it too: a module that stays loaded between games, as this one does where
+ * thread-local data keeps its library from unloading, would otherwise find the last game's planes the same as this
+ * game's and never send them.
+ */
+static char published[MAX_STRING_CHARS];
+
+/**
  * @brief Resolves each waypoint's next, and each flight's aerodrome and first waypoint, and schedules each
  * flight's first take-off. A flight that cannot find its aerodrome, or its route, is warned of, and does
  * not fly.
  */
 void G_InitFlights(void) {
+
+  *published = '\0';
 
   for (int32_t i = 0; i < gameScenario.numWaypoints; i++) {
     GameWaypoint *waypoint = &gameScenario.waypoints[i];
@@ -532,8 +542,6 @@ static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
  * @brief Publishes the planes that a human may take over, in `CS_FLIGHTS`, when they change.
  */
 static void Flight_Publish(void) {
-
-  static char published[MAX_STRING_CHARS];
 
   char planes[MAX_STRING_CHARS] = "";
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {

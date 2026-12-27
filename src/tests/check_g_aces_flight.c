@@ -1130,6 +1130,43 @@ START_TEST(flight_publishes_the_planes_a_human_may_take)
   }
 END_TEST
 
+/**
+ * @brief The next game, whose config strings begin empty, is told of its planes though they are the last game's,
+ * as flying the same sortie twice makes them.
+ */
+START_TEST(flight_publishes_its_planes_again_in_the_next_game)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    static GameAi botAi;
+
+    for (int32_t game = 0; game < 2; game++) {
+      Test_FlightLevel();
+      GameInfoFlight *flight = &gameScenario.flights[0];
+
+      // the game's config strings are empty, as the server clears them
+      *testFlightsString = '\0';
+
+      GameClient *first = Test_Client(0, NULL, NULL);
+      GameClient *second = Test_Client(1, NULL, NULL);
+      first->ai = second->ai = &botAi;
+      first->entity->dead = second->entity->dead = false;
+      first->entity->s.origin = second->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+      flight->state = G_FLIGHT_FLYING;
+      flight->crews[0] = first;
+      flight->crews[1] = second;
+      flight->waypoint = 0;
+
+      G_RunFlights();
+      ck_assert_str_eq(testFlightsString, "0 1");
+    }
+  }
+END_TEST
+
 START_TEST(flight_leader_flies_its_route)
   {
     gi.EntityValue = Entity_Value;
@@ -1477,6 +1514,7 @@ void Test_AddGameFlightTests(TCase *tcase) {
   tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);
   tcase_add_test(tcase, flight_human_takes_over_a_bot_in_the_air);
   tcase_add_test(tcase, flight_publishes_the_planes_a_human_may_take);
+  tcase_add_test(tcase, flight_publishes_its_planes_again_in_the_next_game);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 }
