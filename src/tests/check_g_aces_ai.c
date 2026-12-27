@@ -1581,6 +1581,85 @@ START_TEST(bot_stays_on_the_attacker_of_a_crew_between_passes)
 END_TEST
 
 /**
+ * @brief A crewed bomber, escorted, that an enemy has just shot at, and a fighter of the aircraft's that has no
+ * charge and is 5 km from it: what the fighter does about the alarm.
+ * @return The fighter's pilot, and the enemy by `enemy`.
+ */
+static GameAiPilot *Test_AlarmAnswerer(int32_t aircraft, const GameEntity **enemy) {
+
+  gi.Worldspawn = Test_NoWorldspawn;
+  gi.EntityValue = Test_ChartBounds;
+  gi.Bsp = Test_NoBsp;
+
+  static Cvar noEntities = { .integer = 0 };
+  sv_maxEntities = &noEntities;
+
+  const int32_t fighter = Test_ArmedAircraft();
+  const int32_t crewed = Test_CrewedAircraft(fighter);
+
+  Test_FlightBot(0, &gameTeamList[TEAM_RED], crewed, MakeVec3(0.f, 0.f, 1000.f));
+  Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(2000.f, 0.f, 1000.f));
+  testClients[3].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+
+  // a fighter that escorts the bomber, which holds to its station for any alarm
+  GameAiPilot *guard = Test_CoverFighter(2, fighter, MakeVec3(-300.f, 0.f, 1000.f));
+  GameAiPilot *answerer = Test_CoverFighter(1, aircraft, MakeVec3(0.f, 5200.f, 1000.f));
+
+  PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+  gameLevel.time = 60000;
+
+  G_Ai_PrepareCommand_Aces(&testClients[2], &cmd);
+  G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
+  ck_assert_int_eq(guard->escort, 1);
+  ck_assert_int_eq(answerer->escort, 0);
+  ck_assert_int_eq(answerer->defend, 0);
+
+  // the enemy hits the bomber
+  gameAircraft[0].damage[3] += 10.f;
+  gameLevel.time += 1000;
+  G_Ai_PrepareCommand_Aces(&testClients[2], &cmd);
+  G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
+
+  *enemy = testClients[3].entity;
+  return answerer;
+}
+
+/**
+ * @brief A bomber that an enemy shoots at is answered by a Sopwith Strutter, which is a heavy fighter and flies as
+ * a scout does.
+ */
+START_TEST(heavy_fighter_answers_an_alarm)
+  {
+    const int32_t strutter = Pm_AircraftIndex("sopwith-strutter");
+    ck_assert_int_ge(strutter, 0);
+    ck_assert(Pm_Aircraft(strutter)->heavyFighter);
+
+    const GameEntity *enemy = NULL;
+    const GameAiPilot *p = Test_AlarmAnswerer(strutter, &enemy);
+
+    ck_assert_int_ne(p->defend, 0);
+    ck_assert_ptr_eq(p->target, enemy);
+  }
+END_TEST
+
+/**
+ * @brief and not by an Albatros C.III, a recon two-seater whose gun is for what comes near it.
+ */
+START_TEST(armed_two_seater_answers_no_alarm)
+  {
+    const int32_t twoSeater = Pm_AircraftIndex("albatros-c3");
+    ck_assert_int_ge(twoSeater, 0);
+    ck_assert(!Pm_Aircraft(twoSeater)->heavyFighter);
+
+    const GameEntity *enemy = NULL;
+    const GameAiPilot *p = Test_AlarmAnswerer(twoSeater, &enemy);
+
+    ck_assert_int_eq(p->defend, 0);
+    ck_assert_ptr_eq(p->target, NULL);
+  }
+END_TEST
+
+/**
  * @brief An escort holds to its station for any alarm, its charge's too, and a fighter with no charge answers: an
  * escort that went to meet the enemy would be passed by it, and leave the bomber to it, and one that answered for
  * another's would leave its own.
@@ -2610,6 +2689,8 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, armed_two_seater_fights_only_at_its_elbow);
   tcase_add_test(tcase, bots_come_to_the_aid_of_a_crew_shot_at);
   tcase_add_test(tcase, bot_stays_on_the_attacker_of_a_crew_between_passes);
+  tcase_add_test(tcase, heavy_fighter_answers_an_alarm);
+  tcase_add_test(tcase, armed_two_seater_answers_no_alarm);
   tcase_add_test(tcase, bot_escort_holds_to_its_station_for_a_crews_alarm);
   tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
