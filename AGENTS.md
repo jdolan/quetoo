@@ -211,11 +211,18 @@ Changing these breaks something this repository cannot see.
   names them (`PRODUCT_RELEASES`, `PRODUCT_RELEASE_PREFIX` and `PRODUCT_DATA_*`). Quetoo updates
   from `jdolan/quetoo`'s latest release, and syncs `default` and `ctf` from the `quetoo-data` bucket,
   starting from `quetoo-data.zip`. Aces updates from the newest `aces-v*` release of the same
-  repository, which `release.yml` cuts beside each `v*` and never marks latest, and syncs `aces` from
-  the bucket `wickedoldgames-aces-data`, starting from `aces-data.zip`; `aces-data` publishes both.
+  repository, which `release.yml` never marks latest, and syncs `aces` from the bucket
+  `wickedoldgames-aces-data`, starting from `aces-data.zip` and `aces-data-maps.zip`, which are two
+  because GitHub refuses a release file of 2 GiB; `aces-data` publishes them all. Each product has
+  versions of its own: a tag `v*` releases Quetoo, and `aces-v*` releases Aces, from the same workflow.
   The installer looks up a release asset by its name, `<product>-<platform>` (`INSTALLER_ASSET`), and
   a game's files at `<url>/<game>/manifest.mf`. Rename an asset, a tag prefix or a bucket in a
   workflow, and installed copies stop updating without a word.
+- **The Linux packages and their scripts are templates.** `linux/Makefile` fills in the product, as
+  `@PRODUCT@`, in everything under `linux/quetoo`, and names the installed files for it: Aces' packages
+  hold `aces-update`, `aces-status` and `aces-dedicated@.service`. Dedicated servers update
+  themselves with that script, on a timer, so a fault in it stops their updates. Try a change to it by
+  updating an older release's package, in a container.
 
 ## Ordering that no call site shows
 
