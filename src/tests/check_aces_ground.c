@@ -1085,8 +1085,6 @@ START_TEST(check_Aces_DistractedTakeOff) {
   ck_assert_msg(3 * lost >= total, "only %d of %d aeroplanes are lost by a pilot who answers late", lost, total);
 } END_TEST
 
-
-
 /**
  * @brief Rolls the aircraft from rest at full throttle, its nose held straight with the rudder, its
  * stick worked by `stick` from its state, until it flies 5 m up, crashes, or a minute passes.
