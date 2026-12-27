@@ -159,6 +159,11 @@ void Test_StepFor(Test_Flight *t, uint8_t msec) {
 
   Pm_Move(&t->pm);
 
+  float landing, scrape;
+  t->mishaps |= Pm_Mishap(&landing, &scrape);
+  t->landing = Maxf(t->landing, landing);
+  t->scrape += scrape;
+
   // the game runs the engine after the move, which the move's load factor starves of fuel, and the
   // move reads its power and its speed as of the last frame
   const PMoveAircraft *a = t->aircraft;

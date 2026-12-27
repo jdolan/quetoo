@@ -1181,6 +1181,25 @@ float Pm_LoadFactor(void);
 bool Pm_Struck(Vec3 *velocity);
 
 /**
+ * @brief What the last `Pm_Move` did to the aircraft on the ground short of wrecking it: it landed hard, a wingtip or
+ * its fuselage scraped along the ground, or its propeller struck it. A wreck is `Pm_Struck`'s.
+ */
+typedef enum {
+  PM_MISHAP_GEAR = 1 << 0,
+  PM_MISHAP_WINGTIP = 1 << 1,
+  PM_MISHAP_PROPELLER = 1 << 2,
+  PM_MISHAP_FUSELAGE = 1 << 3,
+} PMoveMishap;
+
+/**
+ * @return The mishaps of the last `Pm_Move`, as `PMoveMishap`s, none for most moves.
+ * @param landing If not `NULL`, receives how much harder than its landing gear takes it that the aircraft landed, in
+ * crash speeds: 0 to 1, a landing at twice its crash speed wrecks it.
+ * @param scrape If not `NULL`, receives how far, in metres, its wingtip or fuselage dragged along the ground.
+ */
+int32_t Pm_Mishap(float *landing, float *scrape);
+
+/**
  * @brief The control surfaces an aircraft has lost, shot or torn away, and the structures it has
  * broken up into, as a mask. A wing that separates takes its ailerons with it, and the tail its
  * elevator and rudder, so a broken structure's surfaces are lost as well.

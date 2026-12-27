@@ -152,6 +152,12 @@ typedef struct {
   float power;
 
   /**
+   * @brief When a mishap on the ground, a wingtip, its fuselage or its propeller against it, last held the aircraft
+   * there, which counts as being on it to a bot that has to know whether it is stranded.
+   */
+  uint32_t mishapTime;
+
+  /**
    * @brief How far the engine is starved of fuel, from 0, fed, to 1, out of it: how much of what its
    * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
    */
@@ -528,6 +534,23 @@ typedef struct {
    */
   float spacing, independence;
   bool abreast;
+
+  /**
+   * @brief When the bot's guns last struck an enemy, or 0 if they never have, which is a gain on it; since when it
+   * has fought with no gain, and when it was last in range of an enemy, or 0; and when it last judged its fight,
+   * the heading of its track then, how fast it has been turning, in radians a second to its left, and how far, in
+   * radians, since it began to leave a fight that gained it nothing.
+   */
+  uint32_t hitTime, noGainSince, noGainSeen, circleTime;
+  float circleYaw, circleRate, circleSwing;
+
+  /**
+   * @brief How the bot is leaving a fight that has gained it nothing, as a `GameAiCircleMove`, since when, and which
+   * way it turns, 1 to its left and -1 to its right.
+   */
+  int32_t circleMove;
+  uint32_t circleMoveSince;
+  float circleSide;
 
   /**
    * @brief The level time, in milliseconds, when it last noticed each of the others, by their client number,
@@ -1874,6 +1897,12 @@ void G_LevelMusic(void);
  * it is given, and is as good as any.
  */
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
+
+/**
+ * @brief How long, in seconds, a bot flies before it turns for home, for trials of take-offs and landings: 0, the
+ * default, leaves it to its fuel and its fights.
+ */
+extern Cvar *g_aiSortie;
 
 /**
  * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from.

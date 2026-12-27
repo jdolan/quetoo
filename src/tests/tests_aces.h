@@ -61,6 +61,13 @@ typedef struct {
 
   float integral;
   float trim;
+
+  /**
+   * @brief The mishaps of the steps since it was launched, as `PMoveMishap`s, the hardest landing, in crash speeds,
+   * and the distance, in metres, that it scraped along the ground.
+   */
+  int32_t mishaps;
+  float landing, scrape;
 } Test_Flight;
 
 /**
