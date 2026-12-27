@@ -408,7 +408,12 @@ static void G_AircraftMishap(const GameClient *cl) {
     s->ailerons = Maxf(0.f, s->ailerons - .02f * scrape);
   }
 
+  // a pilot is told once that the engine is gone for good: it will not turn over, and, with no health left, it
+  // does not cough and say why
   if (mishaps & PM_MISHAP_PROPELLER) {
+    if (s->engine > 0.f && !cl->ai) {
+      gi.ClientPrint(cl, PRINT_MEDIUM, "Your propeller struck the ground, and your engine is wrecked\n");
+    }
     s->engine = 0.f;
   }
 
