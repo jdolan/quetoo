@@ -1103,7 +1103,7 @@ static int Installer_Thread(void *unused) {
                      Installer_CompareVersions(module.release.version, version->string) > 0) {
             if (writable) {
               in->state = INSTALLER_BIN_AVAILABLE;
-              Str_Copy(in->currentFile, module.release.asset, sizeof(in->currentFile));
+              Str_Copy(in->currentFile, module.release.version, sizeof(in->currentFile));
             } else {
               in->state = INSTALLER_CHECKING_DATA;
               if (!managed) {

@@ -556,6 +556,15 @@
 		ACE500000000000000000107 /* cg_view.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D57F1C5C58C300CD0B13 /* cg_view.h */; };
 		ACE500000000000000000108 /* cg_weapon.h in Headers */ = {isa = PBXBuildFile; fileRef = CE4DCF04256DCCA100FECAFC /* cg_weapon.h */; };
 		ACE5A11E0000000000000002 /* aces.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000001 /* aces.css */; };
+		ACE5A11E0000000000000102 /* linen.jpg in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000101 /* linen.jpg */; };
+		ACE5A11E0000000000000104 /* loading.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000103 /* loading.png */; };
+		ACE5A11E0000000000000106 /* updating.jpg in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000105 /* updating.jpg */; };
+		ACE5A11E0000000000000108 /* wordmark.png in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000107 /* wordmark.png */; };
+		ACE5A11E000000000000010A /* LibreFranklin-OFL.txt in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000109 /* LibreFranklin-OFL.txt */; };
+		ACE5A11E000000000000010C /* LibreFranklin-Regular.ttf in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E000000000000010B /* LibreFranklin-Regular.ttf */; };
+		ACE5A11E000000000000010E /* LibreFranklin-SemiBold.ttf in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E000000000000010D /* LibreFranklin-SemiBold.ttf */; };
+		ACE5A11E0000000000000110 /* StardosStencil-Bold.ttf in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E000000000000010F /* StardosStencil-Bold.ttf */; };
+		ACE5A11E0000000000000112 /* StardosStencil-OFL.txt in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5A11E0000000000000111 /* StardosStencil-OFL.txt */; };
 		ACE5D1000000000000000005 /* shadow_directional_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000002 /* shadow_directional_fs.metal */; };
 		ACE5D1000000000000000006 /* shadow_directional_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000004 /* shadow_directional_vs.metal */; };
 		ACE5D1000000000000000009 /* shadow_directional_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5D1000000000000000007 /* shadow_directional_fs_alpha_test.metal */; };
@@ -2930,6 +2939,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		ACE5A11E0000000000000113 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = aces/ui/fonts;
+			dstSubfolderSpec = 16;
+			files = (
+				ACE5A11E000000000000010A /* LibreFranklin-OFL.txt in CopyFiles */,
+				ACE5A11E000000000000010C /* LibreFranklin-Regular.ttf in CopyFiles */,
+				ACE5A11E000000000000010E /* LibreFranklin-SemiBold.ttf in CopyFiles */,
+				ACE5A11E0000000000000110 /* StardosStencil-Bold.ttf in CopyFiles */,
+				ACE5A11E0000000000000112 /* StardosStencil-OFL.txt in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ACE5A11E0000000000000003 /* CopyFiles */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -2937,6 +2960,10 @@
 			dstSubfolderSpec = 16;
 			files = (
 				ACE5A11E0000000000000002 /* aces.css in CopyFiles */,
+				ACE5A11E0000000000000102 /* linen.jpg in CopyFiles */,
+				ACE5A11E0000000000000104 /* loading.png in CopyFiles */,
+				ACE5A11E0000000000000106 /* updating.jpg in CopyFiles */,
+				ACE5A11E0000000000000108 /* wordmark.png in CopyFiles */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3551,6 +3578,15 @@
 		ACE50000000000000000000F /* game-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "game-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE500000000000000000067 /* cgame-aces.so */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "cgame-aces.so"; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE5A11E0000000000000001 /* aces.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = aces.css; sourceTree = "<group>"; };
+		ACE5A11E0000000000000101 /* linen.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = linen.jpg; sourceTree = "<group>"; };
+		ACE5A11E0000000000000103 /* loading.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = loading.png; sourceTree = "<group>"; };
+		ACE5A11E0000000000000105 /* updating.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = updating.jpg; sourceTree = "<group>"; };
+		ACE5A11E0000000000000107 /* wordmark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = wordmark.png; sourceTree = "<group>"; };
+		ACE5A11E0000000000000109 /* LibreFranklin-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "LibreFranklin-OFL.txt"; sourceTree = "<group>"; };
+		ACE5A11E000000000000010B /* LibreFranklin-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "LibreFranklin-Regular.ttf"; sourceTree = "<group>"; };
+		ACE5A11E000000000000010D /* LibreFranklin-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "LibreFranklin-SemiBold.ttf"; sourceTree = "<group>"; };
+		ACE5A11E000000000000010F /* StardosStencil-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "StardosStencil-Bold.ttf"; sourceTree = "<group>"; };
+		ACE5A11E0000000000000111 /* StardosStencil-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "StardosStencil-OFL.txt"; sourceTree = "<group>"; };
 		ACE5D1000000000000000001 /* shadow_directional_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_fs.glsl; sourceTree = "<group>"; };
 		ACE5D1000000000000000002 /* shadow_directional_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_directional_fs.metal; sourceTree = "<group>"; };
 		ACE5D1000000000000000003 /* shadow_directional_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = shadow_directional_vs.glsl; sourceTree = "<group>"; };
@@ -5550,10 +5586,27 @@
 			path = hud;
 			sourceTree = "<group>";
 		};
+		ACE5A11E0000000000000114 /* fonts */ = {
+			isa = PBXGroup;
+			children = (
+				ACE5A11E0000000000000109 /* LibreFranklin-OFL.txt */,
+				ACE5A11E000000000000010B /* LibreFranklin-Regular.ttf */,
+				ACE5A11E000000000000010D /* LibreFranklin-SemiBold.ttf */,
+				ACE5A11E000000000000010F /* StardosStencil-Bold.ttf */,
+				ACE5A11E0000000000000111 /* StardosStencil-OFL.txt */,
+			);
+			path = fonts;
+			sourceTree = "<group>";
+		};
 		ACE5E000000000000000000A /* ui */ = {
 			isa = PBXGroup;
 			children = (
 				ACE5A11E0000000000000001 /* aces.css */,
+				ACE5A11E0000000000000101 /* linen.jpg */,
+				ACE5A11E0000000000000103 /* loading.png */,
+				ACE5A11E0000000000000105 /* updating.jpg */,
+				ACE5A11E0000000000000107 /* wordmark.png */,
+				ACE5A11E0000000000000114 /* fonts */,
 				ACE5E0000000000000000060 /* controls */,
 				ACE5E0000000000000000009 /* hud */,
 				ACE7C5E00000000000004004 /* main */,
@@ -7931,6 +7984,7 @@
 			buildConfigurationList = ACE500000000000000000064 /* Build configuration list for PBXNativeTarget "cgame-aces" */;
 			buildPhases = (
 				ACE5A11E0000000000000003 /* CopyFiles */,
+				ACE5A11E0000000000000113 /* CopyFiles */,
 				ACE5E0000000000000000005 /* CopyFiles */,
 				ACE5E0000000000000000018 /* CopyFiles */,
 				ACE5E0000000000000000061 /* CopyFiles */,

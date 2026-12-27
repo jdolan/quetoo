@@ -42,7 +42,21 @@ cguidir = \
 	@PKGLIBDIR@/aces/ui
 
 cgui_DATA = \
-	ui/aces.css
+	ui/aces.css \
+	ui/linen.jpg \
+	ui/loading.png \
+	ui/updating.jpg \
+	ui/wordmark.png
+
+cguifontsdir = \
+	@PKGLIBDIR@/aces/ui/fonts
+
+cguifonts_DATA = \
+	ui/fonts/LibreFranklin-OFL.txt \
+	ui/fonts/LibreFranklin-Regular.ttf \
+	ui/fonts/LibreFranklin-SemiBold.ttf \
+	ui/fonts/StardosStencil-Bold.ttf \
+	ui/fonts/StardosStencil-OFL.txt
 
 cguihudacesdir = \
 	@PKGLIBDIR@/aces/ui/hud/aces

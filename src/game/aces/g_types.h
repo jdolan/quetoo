@@ -49,6 +49,11 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The picture behind the update screen, in place of Quetoo's hero images.
+ */
+#define GAME_UPDATE_BACKGROUND "ui/updating.jpg"
+
+/**
  * @brief The cells, in metres, in which a map's buildings are instanced together: a block of a map is over
  * a kilometre wide, and a building is drawn to `cg_buildingDistance`, 512 m. Cells of 128 m are no
  * faster, and Verdun's would be more entities than a view holds, were they drawn at any distance.

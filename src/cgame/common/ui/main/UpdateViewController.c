@@ -31,6 +31,14 @@
 #define QUETOO_HERO_BASE_URL  "https://quetoo.s3.amazonaws.com/hero-images/"
 #define QUETOO_HERO_LIST_URL  "https://quetoo.s3.amazonaws.com/?prefix=hero-images/&delimiter=/"
 
+/**
+ * @brief The picture behind the update screen. A module names one of its own, which MUST ship with the
+ * engine, as the game's data may be yet to download. Without one, the screen shows Quetoo's hero images.
+ */
+#ifndef GAME_UPDATE_BACKGROUND
+  #define GAME_UPDATE_BACKGROUND NULL
+#endif
+
 #pragma mark - Delegates
 
 /**
@@ -168,7 +176,16 @@ static void loadView(ViewController *self) {
 
 	$(this->logo, setImageWithResourceName, "ui/loading.png");
 
-	$(cgi.threadPool, detach, fetchHeroImages, retain(this->heroImages));
+	const char *background = GAME_UPDATE_BACKGROUND;
+	if (background) {
+		Image *image = $$(Image, imageWithResourceName, background, 1.f);
+		if (image) {
+			$(this->slideShow, addImage, image);
+		}
+		release(image);
+	} else {
+		$(cgi.threadPool, detach, fetchHeroImages, retain(this->heroImages));
+	}
 }
 
 #pragma mark - UpdateViewController

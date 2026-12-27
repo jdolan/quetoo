@@ -1159,9 +1159,13 @@ void Fs_Init(const uint32_t flags) {
   Str_Copy(module.libDir, PKGLIBDIR, MAX_OS_PATH);
   Str_Copy(module.dataDir, PKGDATADIR, MAX_OS_PATH);
 
-  const char *path = Sys_ExecutablePath();
-  if (path) {
+  const char *executablePath = Sys_ExecutablePath();
+  if (executablePath) {
     char *c;
+
+    // a copy, as it is cut short below, and Sys_Relaunch needs the whole of it
+    char path[MAX_OS_PATH];
+    Str_Copy(path, executablePath, sizeof(path));
 
     Com_Debug(DEBUG_FILESYSTEM, "Resolved executable path: %s\n", path);
 
