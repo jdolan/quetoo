@@ -28,7 +28,7 @@
 Releases of _Quetoo_ for all platforms are available on the [GitHub Releases](https://github.com/jdolan/quetoo/releases) page:
 
  * **macOS**: a signed and notarized disk image for Apple Silicon
- * **Windows**: a zip archive for x86_64
+ * **Windows**: an installer and a zip archive for x86_64
  * **Linux**: `.tar.gz` archives, and `.deb` and `.rpm` client and server packages, for x86_64 and aarch64
 
 On first launch, _Quetoo_ will automatically download and install the game data.

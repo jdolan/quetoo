@@ -85,6 +85,14 @@ Get-ChildItem `
   "..\ObjectivelyMVC\ObjectivelyMVC.vs15\libs\SDL3_ttf-*\lib\x64\*.dll" |
   Copy-Item -Destination "$staging\bin\"
 
+# The Visual C++ runtime, which a new PC may lack. Microsoft lets a program ship these beside itself
+$visualStudio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+$runtime = Get-ChildItem "$visualStudio\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+  Sort-Object { [version] $_.Parent.Parent.Name } | Select-Object -Last 1
+foreach ($library in @("vcruntime140", "vcruntime140_1", "msvcp140")) {
+  Copy-Item "$($runtime.FullName)\$library.dll" "$staging\bin\"
+}
+
 # Shaders
 Copy-Item -Path "src\client\renderer\shaders\*" -Destination "$staging\lib\default\shaders\" -Recurse
 

@@ -526,6 +526,24 @@ jobs:
         name: ${{ needs.product.outputs.product }}-x86_64-pc-windows
         path: quetoo/${{ needs.product.outputs.product }}-x86_64-pc-windows.zip
 
+    # For a new player. The archive stays, as an installed game updates itself from it
+    - name: Create installer
+      working-directory: ${{ github.workspace }}/quetoo
+      env:
+        PRODUCT: ${{ needs.product.outputs.product }}
+        NAME: ${{ needs.product.outputs.name }}
+        VERSION: ${{ needs.product.outputs.version }}
+      run: |
+        & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DProduct=$env:PRODUCT" "/DName=$env:NAME" "/DVersion=$env:VERSION" windows\setup.iss
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        ./windows/check-setup.ps1 -Product $env:PRODUCT -Name $env:NAME
+
+    - name: Upload installer
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ needs.product.outputs.product }}-x86_64-pc-windows-setup
+        path: quetoo/windows/target/${{ needs.product.outputs.product }}-x86_64-pc-windows-setup.exe
+
   release:
     needs: [product, build-macos, build-linux, build-windows]
     if: ${{ !inputs.dry_run }}
@@ -571,6 +589,7 @@ jobs:
         assets=(
           $PRODUCT-arm64-apple-darwin/$PRODUCT-arm64-apple-darwin.dmg
           $PRODUCT-x86_64-pc-windows/$PRODUCT-x86_64-pc-windows.zip
+          $PRODUCT-x86_64-pc-windows-setup/$PRODUCT-x86_64-pc-windows-setup.exe
         )
 
         # The packages take names without a version, so that a link to one holds from release to release
@@ -608,7 +627,8 @@ jobs:
 
         | Type | Link |
         |---|---|
-        | Download | [$PRODUCT-x86_64-pc-windows.zip]($url/$PRODUCT-x86_64-pc-windows.zip) |
+        | Installer | [$PRODUCT-x86_64-pc-windows-setup.exe]($url/$PRODUCT-x86_64-pc-windows-setup.exe) |
+        | Archive | [$PRODUCT-x86_64-pc-windows.zip]($url/$PRODUCT-x86_64-pc-windows.zip) |
 
         ## ![macOS](https://img.shields.io/badge/-%20-A2AAAD?style=flat-square&logo=apple&logoColor=white) macOS
 
