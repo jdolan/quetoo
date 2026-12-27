@@ -129,8 +129,10 @@ static int32_t mishaps;
 static float mishapLanding, mishapScrape;
 
 /**
- * @brief The descent, in multiples of an aircraft's crash speed, that wrecks its landing gear, and the share of its
- * crash speed that its gear can take without a mishap of its own, which a hard landing is.
+ * @brief The descent, in multiples of an aircraft's crash speed, above which its landing gear is wrecked, and the
+ * aircraft with it. A descent to its crash speed costs it nothing, and one between the two is a hard landing, which
+ * damages the airframe. The ground alone is taken by the gear: anything else struck wrecks the aircraft above its
+ * crash speed.
  */
 #define PM_WRECK_LANDING 2.f
 
@@ -884,12 +886,14 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
   }
 
   // its landing gear takes a descent to its crash speed, and a harder one damages the airframe, but wrecks the
-  // aircraft only at twice that
-  if (impact > PM_WRECK_LANDING * a->crashSpeed) {
+  // aircraft only at twice that: it is the ground that its gear takes, and whatever else it strikes, a wall or a roof,
+  // wrecks it above its crash speed
+  const bool ground = normal.z > PM_STEP_NORMAL;
+  if (impact > (ground ? PM_WRECK_LANDING : 1.f) * a->crashSpeed) {
     return true;
   }
 
-  if (impact > a->crashSpeed && normal.z > PM_STEP_NORMAL) {
+  if (impact > a->crashSpeed && ground) {
     mishaps |= PM_MISHAP_GEAR;
     mishapLanding = Maxf(mishapLanding, impact / a->crashSpeed - 1.f);
   }
@@ -958,8 +962,8 @@ static bool Pm_PropellerLowest(const PMovePropeller *propeller, const Vec3 forwa
 
 /**
  * @return True if the trace to the point struck the ground, which only damages an aircraft, and not a wall. A trace
- * that starts in the world has no plane to tell by: the point is in the ground if the world ends within twice the aircraft's reach above it, and in a wall, or a
- * building, if it does not.
+ * that starts in the world has no plane to tell by: the point is in the ground if the world ends within twice the
+ * aircraft's reach above it, and in a wall, or a building, if it does not.
  */
 static bool Pm_IsGround(const PMoveAircraft *a, const CollisionTrace trace, const Vec3 point) {
 

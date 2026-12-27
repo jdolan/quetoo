@@ -1505,6 +1505,100 @@ START_TEST(check_Aces_WingtipStrikesWall) {
 } END_TEST
 
 /**
+ * @brief The underside of a roof above the flight path: solid where z is at least testCeilingZ, and clear below it.
+ */
+static float testCeilingZ;
+
+static CollisionTrace Test_TraceCeiling(const Vec3 start, const Vec3 end, const Box3 bounds) {
+
+  CollisionTrace trace = { .fraction = 1.f, .end = end };
+
+  // the roof grown by the box, which the box's center meets as a ray would the roof
+  const float maxZ = testCeilingZ - bounds.maxs.z;
+
+  if (start.z >= maxZ) {
+    trace.startSolid = true;
+    trace.allSolid = end.z >= maxZ;
+    trace.fraction = 0.f;
+    trace.end = start;
+    trace.plane.normal = MakeVec3(0.f, 0.f, -1.f);
+  } else if (end.z > maxZ) {
+    trace.fraction = Maxf(0.f, (maxZ - start.z) / (end.z - start.z) - .001f);
+    trace.end = Vec3_Mix(start, end, trace.fraction);
+    trace.plane.normal = MakeVec3(0.f, 0.f, -1.f);
+  }
+
+  return trace;
+}
+
+/**
+ * @brief An aircraft that meets a surface that is not ground, at one and a half times its crash speed, is wrecked at once:
+ * only the ground's gear takes a descent above its crash speed, as damage, and what is struck by anything else is wrecked.
+ * It is flown at a wall face on, and up into a roof; the aircraft's box reaches the roof before the probes of its
+ * extremities do, as it does not a wall, which they reach first.
+ */
+START_TEST(check_Aces_WhatIsNotGroundWrecksAboveCrashSpeed) {
+
+  const struct {
+    const char *name;
+    Vec3 direction;
+    CollisionTrace (*trace)(const Vec3, const Vec3, const Box3);
+  } surfaces[] = {
+    { "a wall", { .x = 1.f }, Test_TraceWall },
+    { "a roof", { .z = 1.f }, Test_TraceCeiling },
+  };
+
+  int32_t tested = 0;
+
+  for (size_t s = 0; s < lengthof(surfaces); s++) {
+    Test_ForEachAeroplane(i) {
+
+      const PMoveAircraft *a = Pm_Aircraft(i);
+
+      // the surface is a gap of a third of a metre from the box, and the aircraft arrives with the speed that it has
+      // gathered, or lost, to gravity, in that gap
+      const float gap = .3f, closing = 1.7f * a->crashSpeed;
+      testWallY = 1000.f;
+      testCeilingZ = 50.f + a->bounds.maxs.z + gap;
+
+      Test_Flight t;
+      Test_Launch(&t, i, 0.f, 0.f, 50.f);
+      t.pm.bounds = t.pm.s.params.bounds = a->bounds;
+      t.pm.Trace = surfaces[s].trace;
+      t.controls.throttle = 0.f;
+      t.pm.s.velocity = Vec3_Scale(surfaces[s].direction, closing);
+      if (surfaces[s].direction.x > 0.f) {
+        t.pm.s.origin.x = -a->bounds.maxs.x - gap;
+      }
+
+      bool met = false, crashed = false;
+      float impact = 0.f;
+      for (int32_t j = 0; j < 2000 / TEST_MSEC && !met; j++) {
+        const Vec3 before = t.pm.s.velocity;
+        Pm_FlyTowardInWind(a, &t.pm.s, surfaces[s].direction, Vec3_Zero(), &t.controls);
+        Test_Step(&t);
+
+        crashed = t.pm.s.flags & PMF_CRASHED;
+        met = crashed || Vec3_Dot(t.pm.s.velocity, surfaces[s].direction) < .5f * Vec3_Dot(before, surfaces[s].direction);
+        impact = Vec3_Dot(before, surfaces[s].direction);
+      }
+
+      Test_Report("%s meets %s at %.1f m/s, crash speed %.1f: %s\n", a->name, surfaces[s].name, impact, a->crashSpeed,
+                  crashed ? "wrecked" : "not wrecked");
+
+      ck_assert_msg(met, "%s does not meet %s", a->name, surfaces[s].name);
+      ck_assert_msg(impact > a->crashSpeed && impact < 2.f * a->crashSpeed, "%s meets %s at %.1f m/s, outside once and twice its crash speed of %.1f",
+                    a->name, surfaces[s].name, impact, a->crashSpeed);
+      ck_assert_msg(crashed, "%s meets %s at %.1f m/s, %.1f times its crash speed, and is not wrecked", a->name, surfaces[s].name, impact,
+                    impact / a->crashSpeed);
+      tested++;
+    }
+  }
+
+  ck_assert_int_gt(tested, 0);
+} END_TEST
+
+/**
  * @brief At rest with the throttle closed on a slope of 8.5 degrees, steeper than its wheels and skid
  * drag it rolling, each aircraft stays where it stands: its skid has settled into the turf.
  */
@@ -1657,6 +1751,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_SwapOnTheGround);
   tcase_add_test(tcase, check_Aces_HoldOnSlope);
   tcase_add_test(tcase, check_Aces_WingtipStrikesWall);
+  tcase_add_test(tcase, check_Aces_WhatIsNotGroundWrecksAboveCrashSpeed);
   tcase_add_test(tcase, check_Aces_WingtipStrike);
   tcase_add_test(tcase, check_Aces_Water);
 }
