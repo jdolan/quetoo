@@ -399,6 +399,7 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
 
   for (int32_t i = 0; i < MAX_CLIENTS; i++) {
     gameAircraft[i].damage[cl->ps.client] = 0.f;
+    gamePilots[i].noticed[cl->ps.client] = 0;
   }
 
   for (int32_t i = 0; i < MAX_AERODROMES; i++) {
