@@ -172,6 +172,11 @@ of a fight, a flare or their own team's flak. `sv_minClients` fills a match with
   a wall, a roof or a hill, struck faster than its crash speed.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine wounds its pilot.
+- **Warned before worn.** A mixture too rich or too lean, an engine too hot or too cold, or one that knocks, takes
+  no wear until its cause has shown for 20 seconds, though its power falls at once. A rich engine smokes black, a lean
+  one coughs, and a hot inline's radiator steams, from the first moment; the RPM reading tints slightly red when the
+  mixture is too rich and blue when too lean, and the engine's temperature red when it is too hot and blue when too cold.
+  A cause that is put right counts back down at the same rate. An engine over its speed has no grace.
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet

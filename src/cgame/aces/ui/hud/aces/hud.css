@@ -299,6 +299,21 @@
   min-width: 65;
 }
 
+/*
+ * The engine's readings are tinted slightly when it is not right, by InstrumentView's classes: red for a mixture
+ * too rich and an engine too hot, blue for a mixture too lean and an engine too cold.
+ */
+
+#hud #instruments #rpm.rich > .value,
+#hud #instruments #temperature.hot > .value {
+  color: #ff8a80;
+}
+
+#hud #instruments #rpm.lean > .value,
+#hud #instruments #temperature.cold > .value {
+  color: #8ab8ff;
+}
+
 /* the wind's arrow, inline before its speed: it points the way the wind blows, relative to the nose */
 
 #hud #instruments WindView > .reading {

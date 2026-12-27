@@ -41,6 +41,14 @@
 #define G_DETONATION_WEAR .05f
 
 /**
+ * @brief How long, in seconds, a wrong mixture, an overheated or a cold engine, or a knocking one, must go on
+ * before it wears the engine at all. The smoke, the steam, the cough and the readings that tell it begin
+ * with it, so that a pilot is warned for this long before any harm is done. Its power falls at once, as
+ * it did.
+ */
+#define G_WEAR_GRACE 20.f
+
+/**
  * @brief How long, in milliseconds, an engine runs on, whatever the mixture, after it is swapped for
  * another in flight: the pilot's commands carry the last aircraft's mixture until their client hears
  * of the swap, which would starve it.
@@ -183,6 +191,24 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
 
   if (running) {
     wear[G_WEAR_DETONATION] = G_DETONATION_WEAR * Pm_Detonation(a, controls, altitude);
+  }
+
+  // what the pilot can put right wears the engine only once it has gone on for the grace, and not at all
+  // before: the cause counts up while it shows, and back down when it is gone
+  for (int32_t i = 0; i < G_WEAR_CAUSES; i++) {
+    if (i == G_WEAR_OVERSPEED) {
+      continue;
+    }
+
+    if (wear[i] > 0.f) {
+      s->abused[i] = Minf(s->abused[i] + dt, 2.f * G_WEAR_GRACE);
+    } else {
+      s->abused[i] = Maxf(s->abused[i] - dt, 0.f);
+    }
+
+    if (s->abused[i] < G_WEAR_GRACE) {
+      wear[i] = 0.f;
+    }
   }
 
   // a god's engine runs hot and loses power as any other, but never wears
