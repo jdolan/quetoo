@@ -111,6 +111,11 @@ typedef struct GameAiAttack {
 } GameAiAttack;
 
 /**
+ * @see g_aces.h
+ */
+Cvar *g_aiSortie;
+
+/**
  * @brief The numbers a bot pilot decides by: the distances, angles and timings of its doctrine. Metres
  * unless a field says otherwise.
  */
@@ -4013,9 +4018,13 @@ static void G_Ai_TurnHome(const GameClient *cl, GameAiPilot *p, const PMoveAircr
     return;
   }
 
+  // a trial of take-offs and landings sends it home after its sortie, whatever it is about
+  const float sortie = g_aiSortie->value * (.5f + .1f * (cl->ps.client % 8)) * 1000.f;
+  const bool sorties = sortie > 0.f && !a->airship && p->lifted && gameLevel.time - p->liftedTime > (uint32_t) sortie;
+
   const char *reason = G_Ai_PilotIsWounded(cl) ? "wounded" : G_Ai_AircraftIsDamaged(cl) ? "damaged" :
                        G_Ai_IsLowOnFuel(cl, p) ? "fuel" : G_Ai_SinkRate(cl, a, height) ? "sinking" :
-                       G_Ai_IsSpent(cl) ? "empty" : NULL;
+                       G_Ai_IsSpent(cl) ? "empty" : sorties ? "sortie" : NULL;
   if (!reason) {
     return;
   }

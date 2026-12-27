@@ -516,6 +516,9 @@ static GameEntity *spawnPointers[3][1];
  */
 void Test_SetUpGame(void) {
 
+  static Cvar aiSortie = { .name = "g_aiSortie" };
+  g_aiSortie = &aiSortie;
+
   memset(&gi, 0, sizeof(gi));
   gi.Debug = Test_Debug;
   memset(&gameLevel, 0, sizeof(gameLevel));

@@ -1876,6 +1876,12 @@ void G_LevelMusic(void);
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 
 /**
+ * @brief How long, in seconds, a bot flies before it turns for home, for trials of take-offs and landings: 0, the
+ * default, leaves it to its fuel and its fights.
+ */
+extern Cvar *g_aiSortie;
+
+/**
  * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from.
  */
 void G_Ai_InitDraw(void);

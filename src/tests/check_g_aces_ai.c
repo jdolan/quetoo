@@ -1443,6 +1443,55 @@ START_TEST(bot_fires_as_far_off_as_its_aggression)
 END_TEST
 
 /**
+ * @brief A bot turns for home once it has flown the sortie that g_aiSortie asks of it, which a trial of take-offs and
+ * landings sets, and not before; with it at 0, it flies on.
+ */
+START_TEST(bot_turns_for_home_after_its_sortie)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    const struct {
+      float sortie;
+      uint32_t flown;
+      bool home;
+    } cases[] = {
+      { 60.f, 20000, false },
+      { 60.f, 40000, true },
+      { 0.f, 400000, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      memset(gamePilots, 0, sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1500.f));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_OpenTrace;
+
+      GameAi bot = { .personality = { .skill = .5f } };
+      testClients[0].ai = &bot;
+      testClients[0].inventory[AMMO_BULLETS] = testClients[0].inventory[AMMO_FUEL] = INT16_MAX;
+      testClients[0].entity->health = testClients[0].entity->maxHealth = 100;
+      gameAircraft[0].engine = gameAircraft[0].power = gameAircraft[0].airframe = gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      g_aiSortie->value = cases[c].sortie;
+
+      gameLevel.time = 500000;
+      p->flying = p->departed = p->lifted = true;
+      p->liftedTime = gameLevel.time - cases[c].flown;
+      testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+      testClients[0].ai = NULL;
+      g_aiSortie->value = 0.f;
+
+      ck_assert_msg((p->landing != 0) == cases[c].home, "sortie %g, flown %u: landing %d", cases[c].sortie, cases[c].flown, p->landing);
+    }
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameAiTests(TCase *tcase) {
@@ -1473,4 +1522,5 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
   tcase_add_test(tcase, bot_rejoins_within_its_climb);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
+  tcase_add_test(tcase, bot_turns_for_home_after_its_sortie);
 }
