@@ -136,7 +136,7 @@ static void AddSound(const char *sound) {
  * @brief Attempts to add the specified image in any available format.
  */
 static void AddImage(const char *image) {
-	const char *imageExtensions[] = { "tga", "png", "jpg", NULL };
+	const char *imageExtensions[] = { "tga", "png", "jpg", "jxl", NULL };
 
 	if (!AddFirstWithExtensions(image, imageExtensions)) {
 		Com_Warn("Failed to add %s\n", image);

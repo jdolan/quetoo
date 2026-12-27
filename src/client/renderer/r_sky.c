@@ -339,7 +339,7 @@ void R_DrawSky(const RenderView *view, RenderPass *pass) {
  */
 bool R_SkyExists(const char *name) {
 
-  const char *extensions[] = { "svg", "png", "jpg", "tga" };
+  const char *extensions[] = { "svg", "png", "jpg", "tga", "jxl" };
 
   for (size_t i = 0; i < lengthof(extensions); i++) {
     if (Fs_Exists(va("%s.%s", name, extensions[i]))) {

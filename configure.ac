@@ -154,6 +154,32 @@ case "$host" in
 		;;
 esac
 
+dnl ----------------
+dnl Check for libjxl
+dnl ----------------
+dnl The engine decodes JPEG-XL itself, so that SDL3_image need not be built with it. Releases link a
+dnl static libjxl, which needs the private libraries that its .pc files name.
+
+AC_ARG_WITH(jxl,
+	AS_HELP_STRING([--without-jxl],
+		[build without JPEG-XL: textures in that format will not load]
+	),
+	[],
+	[with_jxl=yes]
+)
+
+if test "x$with_jxl" != "xno"; then
+	PKG_CHECK_MODULES_STATIC([JXL], [libjxl >= 0.7], [], [
+		AC_MSG_ERROR([Could not find libjxl >= 0.7, which JPEG-XL textures need. Install it, or configure --without-jxl])
+	])
+	AC_DEFINE([HAVE_JXL], [1], [Define to 1 to decode JPEG-XL images with libjxl])
+else
+	AC_MSG_WARN([Building without JPEG-XL: textures in that format will not load])
+fi
+
+AC_SUBST([JXL_CFLAGS])
+AC_SUBST([JXL_LIBS])
+
 dnl --------------------
 dnl Check for libsndfile
 dnl --------------------

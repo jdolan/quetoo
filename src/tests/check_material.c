@@ -20,6 +20,7 @@
  */
 
 #include "tests.h"
+#include "common/image.h"
 #include "common/material.h"
 
 Quetoo quetoo;
@@ -509,6 +510,125 @@ START_TEST(check_Material_ResolveVariant_preferred) {
 
 } END_TEST
 
+START_TEST(check_Material_Load_jxl) {
+
+	Test_WriteFile("check_jxl.jxl", "x");
+	Test_WriteFile("check_jxl_norm.jxl", "x");
+
+	Material *m = Material_Load("check_jxl", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+
+	ck_assert_str_eq(m->diffusemap.path, "check_jxl.jxl");
+	ck_assert_str_eq(m->normalmap.path, "check_jxl_norm.jxl");
+
+	Material_Free(m);
+
+} END_TEST
+
+START_TEST(check_Material_Load_jxl_last) {
+
+	// a name that has another format as well loads as it did: JPEG-XL is the last that is tried. These files are
+	// the test home's for good, so no other test is given these names.
+	Test_WriteFile("check_jxl_last.jxl", "x");
+	Test_WriteFile("check_jxl_last.jpg", "x");
+	Test_WriteFile("check_jxl_last_norm.jxl", "x");
+	Test_WriteFile("check_jxl_last_norm.png", "x");
+
+	Material *m = Material_Load("check_jxl_last", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+
+	ck_assert_str_eq(m->diffusemap.path, "check_jxl_last.jpg");
+	ck_assert_str_eq(m->normalmap.path, "check_jxl_last_norm.png");
+
+	Material_Free(m);
+
+} END_TEST
+
+/**
+ * @brief A JPEG-XL image of 4 by 2, lossless: a row of opaque red above one of half-transparent green, whose last
+ * texel is transparent blue.
+ */
+static const uint8_t jxl[] = {
+	0xff, 0x0a, 0x08, 0x70, 0xb0, 0x12, 0x08, 0x00, 0x10, 0x00, 0x74, 0x00, 0x4b, 0x18, 0x8b, 0x15, 0xc2, 0x49, 0x43,
+	0x4a, 0x0c, 0x21, 0x02, 0xc6, 0x15, 0xcd, 0xbc, 0x05, 0x44, 0x00, 0x90, 0x7f, 0x4e, 0xf5, 0x17, 0x21, 0x80, 0x58,
+	0x0e, 0x23, 0x26
+};
+
+/**
+ * @brief Writes `len` bytes of a JPEG-XL image to the test home, and loads it as the engine would.
+ */
+static SDL_Surface *Test_LoadJXL(const char *name, const uint8_t *data, size_t len) {
+
+	File *file = Fs_OpenWrite(va("%s.jxl", name));
+	ck_assert_ptr_nonnull(file);
+	ck_assert_int_eq(Fs_Write(file, data, 1, len), len);
+	Fs_Close(file);
+
+	return Img_LoadSurface(name);
+}
+
+START_TEST(check_Img_LoadSurface_jxl) {
+
+	SDL_Surface *surf = Test_LoadJXL("check_jxl_image", jxl, sizeof(jxl));
+
+#if defined(HAVE_JXL)
+	ck_assert_ptr_nonnull(surf);
+	ck_assert_int_eq(surf->w, 4);
+	ck_assert_int_eq(surf->h, 2);
+	ck_assert_int_eq(surf->format, SDL_PIXELFORMAT_RGBA32);
+
+	const uint8_t *pixels = surf->pixels;
+	const uint8_t red[] = { 255, 0, 0, 255 }, green[] = { 0, 255, 0, 128 }, blue[] = { 0, 0, 255, 0 };
+
+	ck_assert_mem_eq(pixels, red, 4);
+	ck_assert_mem_eq(pixels + 3 * 4, red, 4);
+	ck_assert_mem_eq(pixels + surf->pitch, green, 4);
+	ck_assert_mem_eq(pixels + surf->pitch + 3 * 4, blue, 4);
+
+	SDL_DestroySurface(surf);
+#else
+	ck_assert_ptr_null(surf);
+	ck_assert_ptr_nonnull(strstr(SDL_GetError(), "does not support JPEG-XL"));
+#endif
+
+} END_TEST
+
+#if defined(HAVE_JXL)
+START_TEST(check_Img_LoadSurface_jxl_truncated) {
+
+	for (size_t len = 0; len < sizeof(jxl); len++) {
+		ck_assert_ptr_null(Test_LoadJXL("check_jxl_truncated", jxl, len));
+	}
+
+} END_TEST
+
+START_TEST(check_Img_LoadSurface_jxl_corrupt) {
+
+	// any result is good but a crash: the format has no checksum, so some of these do decode
+	for (size_t i = 0; i < sizeof(jxl) * 8; i++) {
+		uint8_t corrupt[sizeof(jxl)];
+		memcpy(corrupt, jxl, sizeof(jxl));
+		corrupt[i / 8] ^= 1 << (i % 8);
+		SDL_DestroySurface(Test_LoadJXL("check_jxl_corrupt", corrupt, sizeof(corrupt)));
+	}
+
+} END_TEST
+
+START_TEST(check_Img_LoadSurface_jxl_absurd) {
+
+	// the headers of square images of 16385 and of 2^30 pixels a side, which no image follows
+	const uint8_t large[] = { 0xff, 0x0a, 0x06, 0x00, 0x02, 0x00, 0xf2, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+	const uint8_t largest[] = { 0xff, 0x0a, 0xfe, 0xff, 0xff, 0xff, 0xf3, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+
+	ck_assert_ptr_null(Test_LoadJXL("check_jxl_large", large, sizeof(large)));
+	ck_assert_str_eq(SDL_GetError(), "16385x16385 exceeds 16384 pixels a side");
+
+	ck_assert_ptr_null(Test_LoadJXL("check_jxl_largest", largest, sizeof(largest)));
+	ck_assert_str_eq(SDL_GetError(), "1073741824x1073741824 exceeds 16384 pixels a side");
+
+} END_TEST
+#endif
+
 START_TEST(check_Material_ResolveVariant_fallback) {
 
 	Test_WriteFile("check_fall.png", "x");
@@ -799,6 +919,14 @@ int32_t main(int32_t argc, char **argv) {
 	tcase_add_test(tcase, check_Material_AddStage_RemoveStage);
 	tcase_add_test(tcase, check_Material_VariantName);
 	tcase_add_test(tcase, check_Material_ResolveVariant_preferred);
+	tcase_add_test(tcase, check_Material_Load_jxl);
+	tcase_add_test(tcase, check_Material_Load_jxl_last);
+	tcase_add_test(tcase, check_Img_LoadSurface_jxl);
+#if defined(HAVE_JXL)
+	tcase_add_test(tcase, check_Img_LoadSurface_jxl_truncated);
+	tcase_add_test(tcase, check_Img_LoadSurface_jxl_corrupt);
+	tcase_add_test(tcase, check_Img_LoadSurface_jxl_absurd);
+#endif
 	tcase_add_test(tcase, check_Material_ResolveVariant_fallback);
 	tcase_add_test(tcase, check_Material_ResolveVariant_none);
 	tcase_add_test(tcase, check_Material_ResolveVariant_named);

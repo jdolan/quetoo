@@ -21,6 +21,130 @@
 
 #include "image.h"
 
+#if defined(HAVE_JXL)
+#include <jxl/decode.h>
+#include <jxl/thread_parallel_runner.h>
+
+/**
+ * @brief The most pixels that either side of a JPEG-XL image may have: no texture may be larger, and a
+ * small file from any server can claim a size that would exhaust memory.
+ */
+#define MAX_JXL_SIZE 16384
+
+/**
+ * @brief The fewest parts of an image, each of 256 pixels square, that are worth starting threads for.
+ */
+#define MIN_JXL_THREADED_PARTS 16
+
+/**
+ * @brief The JxlParallelRunner that shares an image's parts among threads, once it has enough of them.
+ * @details `opaque` is where the threads are kept, for the one image. Most textures are small, and
+ * a material's are decoded in parallel already, so those start none.
+ */
+static JxlParallelRetCode Img_RunJXL(void *opaque, void *decoder, JxlParallelRunInit init, JxlParallelRunFunction func,
+                                     uint32_t start, uint32_t end) {
+  void **threads = opaque;
+
+  if (end - start >= MIN_JXL_THREADED_PARTS) {
+    if (!*threads) {
+      *threads = JxlThreadParallelRunnerCreate(NULL, SDL_GetNumLogicalCPUCores());
+    }
+    if (*threads) {
+      return JxlThreadParallelRunner(*threads, decoder, init, func, start, end);
+    }
+  }
+
+  const JxlParallelRetCode ret = init(decoder, 1);
+  if (ret == JXL_PARALLEL_RET_SUCCESS) {
+    for (uint32_t i = start; i < end; i++) {
+      func(decoder, i, 0);
+    }
+  }
+
+  return ret;
+}
+
+/**
+ * @brief Decodes a JPEG-XL image, the first frame if it is animated, to `SDL_PIXELFORMAT_RGBA32`.
+ * @return The surface, or NULL, with the error that `SDL_GetError` gives.
+ */
+static SDL_Surface *Img_DecodeJXL(const void *data, size_t len) {
+
+  JxlDecoder *decoder = JxlDecoderCreate(NULL);
+  if (!decoder) {
+    SDL_SetError("Failed to create a JPEG-XL decoder");
+    return NULL;
+  }
+
+  const JxlPixelFormat format = {
+    .num_channels = 4,
+    .data_type = JXL_TYPE_UINT8,
+    .endianness = JXL_NATIVE_ENDIAN
+  };
+
+  void *threads = NULL;
+  JxlDecoderSetParallelRunner(decoder, Img_RunJXL, &threads);
+
+  JxlDecoderSubscribeEvents(decoder, JXL_DEC_BASIC_INFO | JXL_DEC_FULL_IMAGE);
+  JxlDecoderSetUnpremultiplyAlpha(decoder, JXL_TRUE);
+  JxlDecoderSetInput(decoder, data, len);
+  JxlDecoderCloseInput(decoder);
+
+  SDL_Surface *surf = NULL;
+  JxlDecoderStatus status;
+
+  while ((status = JxlDecoderProcessInput(decoder)) != JXL_DEC_FULL_IMAGE) {
+
+    if (status == JXL_DEC_BASIC_INFO) {
+
+      JxlBasicInfo info;
+      JxlDecoderGetBasicInfo(decoder, &info);
+
+      if (info.xsize > MAX_JXL_SIZE || info.ysize > MAX_JXL_SIZE) {
+        SDL_SetError("%ux%u exceeds %d pixels a side", info.xsize, info.ysize, MAX_JXL_SIZE);
+        break;
+      }
+
+      // SDL pads no row of 4 byte pixels, so the surface's pitch is also libjxl's
+      if (!(surf = SDL_CreateSurface(info.xsize, info.ysize, SDL_PIXELFORMAT_RGBA32))) {
+        break;
+      }
+    } else if (status == JXL_DEC_NEED_IMAGE_OUT_BUFFER) {
+
+      if (JxlDecoderSetImageOutBuffer(decoder, &format, surf->pixels, (size_t) surf->pitch * surf->h) != JXL_DEC_SUCCESS) {
+        SDL_SetError("Unexpected size");
+        break;
+      }
+    } else {
+      SDL_SetError("Corrupt or truncated JPEG-XL data");
+      break;
+    }
+  }
+
+  if (status != JXL_DEC_FULL_IMAGE) {
+    SDL_DestroySurface(surf);
+    surf = NULL;
+  }
+
+  JxlDecoderDestroy(decoder);
+
+  if (threads) {
+    JxlThreadParallelRunnerDestroy(threads);
+  }
+
+  return surf;
+}
+#else
+
+/**
+ * @brief Fails, as this build has no libjxl.
+ */
+static SDL_Surface *Img_DecodeJXL(const void *data, size_t len) {
+  SDL_SetError("This build of " PRODUCT_NAME " does not support JPEG-XL");
+  return NULL;
+}
+#endif
+
 /**
  * @brief Loads the specified image from the game filesystem.
  */
@@ -37,8 +161,10 @@ static SDL_Surface *Img_LoadSurface_(const char *name, const char *type) {
     SDL_IOStream *rw;
     if ((rw = SDL_IOFromConstMem(buf, (int32_t) len))) {
 
+      const bool jxl = !Str_Compare(type, "jxl");
+
       SDL_Surface *s;
-      if ((s = IMG_LoadTyped_IO(rw, 0, type))) {
+      if ((s = jxl ? Img_DecodeJXL(buf, len) : IMG_LoadTyped_IO(rw, 0, type))) {
 
         if (s->format != SDL_PIXELFORMAT_RGBA32) {
           surf = SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32);
@@ -46,6 +172,9 @@ static SDL_Surface *Img_LoadSurface_(const char *name, const char *type) {
         } else {
           surf = s;
         }
+      } else if (jxl) {
+        // a build without libjxl would otherwise read as a texture that is missing
+        Com_Warn("Failed to decode %s: %s\n", path, SDL_GetError());
       }
       SDL_CloseIO(rw);
     }
@@ -56,9 +185,10 @@ static SDL_Surface *Img_LoadSurface_(const char *name, const char *type) {
 }
 
 /**
- * @brief The formats that `Img_LoadSurface` tries, in order.
+ * @brief The formats that `Img_LoadSurface` tries, in order. JPEG-XL is last, so that a name that has
+ * one of the others loads as it did.
  */
-static const char *imageExtensions[] = { "svg", "png", "jpg", "tga" };
+static const char *imageExtensions[] = { "svg", "png", "jpg", "tga", "jxl" };
 
 /**
  * @brief Loads the specified image from the game filesystem, trying all supported formats.
