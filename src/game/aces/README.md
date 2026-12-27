@@ -79,7 +79,7 @@ the sixteen missions of the British campaign.
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
 leader escorts, once it is clear of the ground, and keeps station off it, its wingmen with it, leaving
-only for an enemy that comes near either of them, and answering no alarm meanwhile but a crew's, below.
+only for an enemy that comes near either of them, and answering no alarm meanwhile but its charge's flight's, below.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out. One
@@ -112,7 +112,8 @@ within 4 km break off and go after it, as many as the threat warrants and no mor
 or a battery lost, and for 30 seconds after. So do a bomber and an observation plane in the air, which is
 any aircraft with more than one seat that is not flown as a fighter, a player's too: an enemy within a
 kilometre of it, or that has hit it in the last 30 seconds, is a threat, and the nearest fighters of its team
-within 6 km, escorts among them, go after it, as many as the threat warrants as for a balloon. The alarm
+within 6 km go after it, as many as the threat warrants as for a balloon. An escort goes for the flight that
+it escorts, and for no other, which has its own escorts; a fighter that escorts none goes for any. The alarm
 sounds for as long as such an enemy is there, and no longer: with it shot down, or gone, the fighters go back
 to their escort or their own target. A fighter in a fight it can not leave stays in it. With no enemy in the air to fight, they strafe an enemy
 aircraft on the ground that they come upon, within 1.5 km, as they strafe a field gun below. A pilot who

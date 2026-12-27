@@ -1272,6 +1272,91 @@ START_TEST(bot_stays_on_the_attacker_of_a_crew_between_passes)
 END_TEST
 
 /**
+ * @brief An escort holds to its station for any alarm but its charge's flight's, which is the leader's and its
+ * wingmen's, and a fighter with no charge answers any: so a bomber in a melee does not draw the escorts of the
+ * others away from them.
+ */
+START_TEST(bot_escort_answers_for_its_charges_flight_alone)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    const int32_t crewed = Test_CrewedAircraft(fighter);
+
+    // a bomber, and another, a player's, four kilometres to the side of it, which no bot escorts, and an enemy two
+    // kilometres from each
+    Test_FlightBot(0, &gameTeamList[TEAM_RED], crewed, MakeVec3(0.f, 0.f, 1000.f));
+    Test_FlightBot(1, &gameTeamList[TEAM_RED], crewed, MakeVec3(0.f, 4000.f, 1000.f));
+    testClients[1].ai = NULL;
+    Test_FlightBot(2, &gameTeamList[TEAM_BLUE], fighter, MakeVec3(0.f, 2000.f, 1000.f));
+    testClients[2].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+
+    // a fighter that escorts the first, and another, a flight of its own, that has none to escort
+    GameAiPilot *escort = Test_CoverFighter(3, fighter, MakeVec3(-3000.f, 0.f, 1000.f));
+    GameAiPilot *free = Test_CoverFighter(4, fighter, MakeVec3(3000.f, 2000.f, 1000.f));
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+
+    for (int32_t round = 0; round < 2; round++) {
+      G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
+      G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
+      gameLevel.time += 1000;
+    }
+
+    ck_assert_int_eq(escort->escort, 1);
+    ck_assert_int_eq(free->escort, 0);
+
+    // the enemy hits the other bomber: the free fighter answers, and the escort keeps to its station
+    gameAircraft[1].damage[2] += 10.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
+    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
+
+    ck_assert_int_ne(free->defend, 0);
+    ck_assert_ptr_eq(free->target, testClients[2].entity);
+    ck_assert_int_eq(escort->defend, 0);
+    ck_assert_int_eq(escort->escort, 1);
+
+    // it hits the one that the escort escorts: the escort answers, and the free fighter too
+    gameLevel.time += 60000;
+    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
+    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
+    ck_assert_int_eq(free->defend, 0);
+
+    gameAircraft[0].damage[2] += 10.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
+    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
+
+    ck_assert_int_ne(escort->defend, 0);
+    ck_assert_ptr_eq(escort->target, testClients[2].entity);
+    ck_assert_int_ne(free->defend, 0);
+
+    // the other bomber joins the escorted one's flight, as its wingman: its alarm is the escort's to answer
+    gameLevel.time += 60000;
+    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
+    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
+    ck_assert_int_eq(escort->defend, 0);
+    ck_assert_int_eq(escort->escort, 1);
+
+    gamePilots[1].leader = &testClients[0];
+    gameAircraft[1].damage[2] += 10.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[3], &cmd);
+    G_Ai_PrepareCommand_Aces(&testClients[4], &cmd);
+
+    ck_assert_int_ne(escort->defend, 0);
+    ck_assert_ptr_eq(escort->target, testClients[2].entity);
+  }
+END_TEST
+
+/**
  * @brief A new level forgets the last one's edge: a bot near it turns for the middle, and in a wider level of
  * the same name it flies on.
  */
@@ -2037,6 +2122,7 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bots_share_out_the_balloons);
   tcase_add_test(tcase, bots_come_to_the_aid_of_a_crew_shot_at);
   tcase_add_test(tcase, bot_stays_on_the_attacker_of_a_crew_between_passes);
+  tcase_add_test(tcase, bot_escort_answers_for_its_charges_flight_alone);
   tcase_add_test(tcase, bot_forgets_the_last_level_edge);
   tcase_add_test(tcase, bot_banks_gently_near_the_ground);
   tcase_add_test(tcase, bot_banks_a_crew_gently);
