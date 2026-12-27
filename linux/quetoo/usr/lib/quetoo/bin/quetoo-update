@@ -1,13 +1,13 @@
 #!/bin/bash
-# quetoo-update — update installed quetoo-client/quetoo-server and game data packages.
+# @PRODUCT@-update — update installed @PRODUCT@-client/@PRODUCT@-server and game data packages.
 #
 # Usage:
-#   quetoo-update                  Update immediately and restart all instances.
+#   @PRODUCT@-update                  Update immediately and restart all instances.
 #                                  The master server is restarted too, if configured.
-#   quetoo-update --wait-for-empty Defer until all instances have no human clients.
+#   @PRODUCT@-update --wait-for-empty Defer until all instances have no human clients.
 #
 # Recommended crontab (every 15 minutes, restart as soon as server empties):
-#   */15 * * * * root /usr/lib/quetoo/bin/quetoo-update --wait-for-empty >> /var/log/quetoo-update.log 2>&1
+#   */15 * * * * root /usr/lib/@PRODUCT@/bin/@PRODUCT@-update --wait-for-empty >> /var/log/@PRODUCT@-update.log 2>&1
 
 set -euo pipefail
 
@@ -37,9 +37,10 @@ if command -v dpkg &>/dev/null && command -v apt &>/dev/null; then
       | awk -F'\t' '{n = split($1, s, " "); if (s[n] == "installed") print $2}'
   }
 
-  CLIENT_VERSION=$(deb_version quetoo-client)
-  SERVER_VERSION=$(deb_version quetoo-server)
-  DATA_VERSION=$(deb_version quetoo-data)
+  CLIENT_VERSION=$(deb_version @PRODUCT@-client)
+  SERVER_VERSION=$(deb_version @PRODUCT@-server)
+
+  installed_version() { deb_version "$1"; }
 elif command -v rpm &>/dev/null && command -v dnf &>/dev/null; then
   PKG_MANAGER=rpm
 
@@ -51,33 +52,66 @@ elif command -v rpm &>/dev/null && command -v dnf &>/dev/null; then
     rpm -q --queryformat '%{VERSION}' "$1" 2>/dev/null
   }
 
-  CLIENT_VERSION=$(rpm_version quetoo-client)
-  SERVER_VERSION=$(rpm_version quetoo-server)
-  DATA_VERSION=$(rpm_version quetoo-data)
+  CLIENT_VERSION=$(rpm_version @PRODUCT@-client)
+  SERVER_VERSION=$(rpm_version @PRODUCT@-server)
+
+  installed_version() { rpm_version "$1"; }
 else
   echo "error: no supported package manager found (apt or dnf required)" >&2
   exit 1
 fi
 
 if [[ -z "$CLIENT_VERSION" && -z "$SERVER_VERSION" ]]; then
-  echo "error: neither quetoo-client nor quetoo-server is installed" >&2
+  echo "error: neither @PRODUCT@-client nor @PRODUCT@-server is installed" >&2
   exit 1
 fi
 
+# Prints the version of the repository's latest release or, where another product's releases share
+# the repository, of the newest whose tag begins with the prefix, as the engine's installer does.
 gh_latest() {
-  curl -fsSL "https://api.github.com/repos/jdolan/$1/releases/latest" \
-    | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'].lstrip('v'))"
+  local releases="https://api.github.com/repos/$1/releases" prefix="$2"
+
+  if [[ -n "$prefix" ]]; then
+    releases="$releases?per_page=100"
+  else
+    releases="$releases/latest"
+  fi
+
+  curl -fsSL "$releases" | python3 -c '
+import json, sys
+prefix = sys.argv[1] + "v"
+releases = json.load(sys.stdin)
+if isinstance(releases, dict):
+    releases = [releases]
+versions = [r["tag_name"][len(prefix):] for r in releases
+            if r["tag_name"].startswith(prefix) and not r["draft"] and not r["prerelease"]]
+print(max(versions, key=lambda version: [int(n) for n in version.split(".")], default=""))
+' "$prefix"
 }
 
-LATEST=$(gh_latest quetoo)
-DATA_LATEST=$(gh_latest quetoo-data)
+# Prints a line for each data package that the repository's latest release carries: its name, its
+# version and its URL. The data may be one package, or several with a version each, which changes
+# only when that package does.
+gh_data_packages() {
+  curl -fsSL "https://api.github.com/repos/$1/releases/latest" | python3 -c '
+import json, re, sys
+pattern = {"deb": r"(.+)_([^_]+)_all\.deb", "rpm": r"(.+)-([^-]+)-[^-]+\.noarch\.rpm"}[sys.argv[1]]
+for asset in json.load(sys.stdin)["assets"]:
+    match = re.fullmatch(pattern, asset["name"])
+    if match:
+        print(match[1], match[2], asset["browser_download_url"])
+' "$PKG_MANAGER"
+}
+
+LATEST=$(gh_latest "@PRODUCT_RELEASES@" "@PRODUCT_RELEASE_PREFIX@")
+DATA_PACKAGES=$(gh_data_packages "@PRODUCT_DATA_REPO@")
 
 if [[ -z "$LATEST" ]]; then
-  echo "error: could not determine latest quetoo release version" >&2
+  echo "error: could not determine latest @PRODUCT@ release version" >&2
   exit 1
 fi
-if [[ -z "$DATA_LATEST" ]]; then
-  echo "error: could not determine latest quetoo-data release version" >&2
+if [[ -z "$DATA_PACKAGES" ]]; then
+  echo "error: could not determine latest @PRODUCT@-data release version" >&2
   exit 1
 fi
 
@@ -86,32 +120,38 @@ UPDATE_SERVER=0
 NEED_UPDATE=0
 
 if [[ -n "$CLIENT_VERSION" && "$CLIENT_VERSION" != "$LATEST" ]]; then
-  echo "quetoo-client update available: $CLIENT_VERSION -> $LATEST"
+  echo "@PRODUCT@-client update available: $CLIENT_VERSION -> $LATEST"
   UPDATE_CLIENT=1
   NEED_UPDATE=1
 fi
 if [[ -n "$SERVER_VERSION" && "$SERVER_VERSION" != "$LATEST" ]]; then
-  echo "quetoo-server update available: $SERVER_VERSION -> $LATEST"
+  echo "@PRODUCT@-server update available: $SERVER_VERSION -> $LATEST"
   UPDATE_SERVER=1
   NEED_UPDATE=1
 fi
-if [[ "$DATA_VERSION" != "$DATA_LATEST" ]]; then
-  echo "quetoo-data update available: $DATA_VERSION -> $DATA_LATEST"
-  NEED_UPDATE=1
-fi
+
+DATA_URLS=()
+while read -r package latest url; do
+  installed=$(installed_version "$package")
+  if [[ "$installed" != "$latest" ]]; then
+    echo "$package update available: ${installed:-not installed} -> $latest"
+    DATA_URLS+=("$url")
+    NEED_UPDATE=1
+  fi
+done <<< "$DATA_PACKAGES"
 
 if [[ $NEED_UPDATE -eq 0 ]]; then
-  echo "quetoo-client ${CLIENT_VERSION:-not installed}, quetoo-server ${SERVER_VERSION:-not installed}, and quetoo-data $DATA_VERSION are already up to date."
+  echo "@PRODUCT@-client ${CLIENT_VERSION:-not installed}, @PRODUCT@-server ${SERVER_VERSION:-not installed}, and @PRODUCT@-data are already up to date."
   exit 0
 fi
 
 if [[ -n "$SERVER_VERSION" && $WAIT_FOR_EMPTY -eq 1 ]]; then
-  for cfg in /etc/quetoo-dedicated/*.cfg; do
+  for cfg in /etc/@PRODUCT@-dedicated/*.cfg; do
     instance=$(basename "$cfg" .cfg)
     port=$(grep -E '^set net_port[[:space:]]' "$cfg" 2>/dev/null | head -1 | awk '{print $3}' | tr -d '"' || true)
     port="${port:-1998}"
 
-    humans=$(quetoo-status --num-humans "127.0.0.1:$port")
+    humans=$(@PRODUCT@-status --num-humans "127.0.0.1:$port")
     if [[ "$humans" -gt 0 ]]; then
       echo "Instance '$instance' (port $port) has $humans human client(s). Deferring update."
       exit 0
@@ -124,12 +164,12 @@ INSTANCES=()
 ENABLED_INSTANCES=()
 
 if [[ -n "$SERVER_VERSION" ]]; then
-  if systemctl is-active --quiet quetoo-master.service ||
-     systemctl is-enabled --quiet quetoo-master.service; then
+  if systemctl is-active --quiet @PRODUCT@-master.service ||
+     systemctl is-enabled --quiet @PRODUCT@-master.service; then
     RESTART_MASTER=1
   fi
 
-  # quetoo-server's preremove stops and disables quetoo-dedicated@* on every
+  # @PRODUCT@-server's preremove stops and disables @PRODUCT@-dedicated@* on every
   # upgrade (dpkg/rpm run it as part of the upgrade transaction, not just on
   # removal), so capture which instances were enabled now and re-enable them
   # after install — otherwise they come back up today but silently fail to
@@ -137,8 +177,8 @@ if [[ -n "$SERVER_VERSION" ]]; then
   while IFS= read -r unit; do
     ENABLED_INSTANCES+=("${unit}")
   done < <(
-    systemctl list-unit-files --plain --no-legend 'quetoo-dedicated@*.service' \
-      | awk '$1 ~ /^quetoo-dedicated@.+\.service$/ && $2 == "enabled" {print $1}'
+    systemctl list-unit-files --plain --no-legend '@PRODUCT@-dedicated@*.service' \
+      | awk '$1 ~ /^@PRODUCT@-dedicated@.+\.service$/ && $2 == "enabled" {print $1}'
   )
 
   while IFS= read -r unit; do
@@ -148,8 +188,8 @@ if [[ -n "$SERVER_VERSION" ]]; then
       if [[ ${#ENABLED_INSTANCES[@]} -gt 0 ]]; then
         printf '%s\n' "${ENABLED_INSTANCES[@]}"
       fi
-      systemctl list-units --all --plain --no-legend 'quetoo-dedicated@*.service' \
-        | awk '$1 ~ /^quetoo-dedicated@.+\.service$/ {print $1}'
+      systemctl list-units --all --plain --no-legend '@PRODUCT@-dedicated@*.service' \
+        | awk '$1 ~ /^@PRODUCT@-dedicated@.+\.service$/ {print $1}'
     } | sort -u
   )
 fi
@@ -157,59 +197,56 @@ fi
 TMPDIR=$(mktemp -d -p /var/tmp)
 trap 'rm -rf "$TMPDIR"' EXIT
 
-QUETOO_BASE="https://github.com/jdolan/quetoo/releases/download/v${LATEST}"
-DATA_BASE="https://github.com/jdolan/quetoo-data/releases/download/v${DATA_LATEST}"
+RELEASE_BASE="https://github.com/@PRODUCT_RELEASES@/releases/download/@PRODUCT_RELEASE_PREFIX@v${LATEST}"
 
 echo "Downloading updates..."
 
 PACKAGES=()
 
+for url in "${DATA_URLS[@]}"; do
+  package="$TMPDIR/$(basename "$url")"
+  curl -fsSL -o "$package" "$url"
+  PACKAGES+=("$package")
+done
+
 if [[ "$PKG_MANAGER" == "deb" ]]; then
   if [[ $UPDATE_CLIENT -eq 1 ]]; then
-    curl -fsSL -o "$TMPDIR/quetoo-client.deb" "$QUETOO_BASE/quetoo-client-${BUILD}.deb"
-    PACKAGES+=("$TMPDIR/quetoo-client.deb")
+    curl -fsSL -o "$TMPDIR/@PRODUCT@-client.deb" "$RELEASE_BASE/@PRODUCT@-client-${BUILD}.deb"
+    PACKAGES+=("$TMPDIR/@PRODUCT@-client.deb")
   fi
   if [[ $UPDATE_SERVER -eq 1 ]]; then
-    curl -fsSL -o "$TMPDIR/quetoo-server.deb" "$QUETOO_BASE/quetoo-server-${BUILD}.deb"
-    PACKAGES+=("$TMPDIR/quetoo-server.deb")
-  fi
-  if [[ "$DATA_VERSION" != "$DATA_LATEST" ]]; then
-    curl -fsSL -o "$TMPDIR/quetoo-data.deb" "$DATA_BASE/quetoo-data_${DATA_LATEST}_all.deb"
-    PACKAGES+=("$TMPDIR/quetoo-data.deb")
+    curl -fsSL -o "$TMPDIR/@PRODUCT@-server.deb" "$RELEASE_BASE/@PRODUCT@-server-${BUILD}.deb"
+    PACKAGES+=("$TMPDIR/@PRODUCT@-server.deb")
   fi
   apt install -y "${PACKAGES[@]}"
 else
   if [[ $UPDATE_CLIENT -eq 1 ]]; then
-    curl -fsSL -o "$TMPDIR/quetoo-client.rpm" "$QUETOO_BASE/quetoo-client-${BUILD}.rpm"
-    PACKAGES+=("$TMPDIR/quetoo-client.rpm")
+    curl -fsSL -o "$TMPDIR/@PRODUCT@-client.rpm" "$RELEASE_BASE/@PRODUCT@-client-${BUILD}.rpm"
+    PACKAGES+=("$TMPDIR/@PRODUCT@-client.rpm")
   fi
   if [[ $UPDATE_SERVER -eq 1 ]]; then
-    curl -fsSL -o "$TMPDIR/quetoo-server.rpm" "$QUETOO_BASE/quetoo-server-${BUILD}.rpm"
-    PACKAGES+=("$TMPDIR/quetoo-server.rpm")
-  fi
-  if [[ "$DATA_VERSION" != "$DATA_LATEST" ]]; then
-    curl -fsSL -o "$TMPDIR/quetoo-data.rpm" "$DATA_BASE/quetoo-data-${DATA_LATEST}-1.noarch.rpm"
-    PACKAGES+=("$TMPDIR/quetoo-data.rpm")
+    curl -fsSL -o "$TMPDIR/@PRODUCT@-server.rpm" "$RELEASE_BASE/@PRODUCT@-server-${BUILD}.rpm"
+    PACKAGES+=("$TMPDIR/@PRODUCT@-server.rpm")
   fi
   dnf install -y "${PACKAGES[@]}"
 fi
 
 if [[ $RESTART_MASTER -eq 1 ]]; then
-  echo "Restarting quetoo-master..."
-  systemctl reset-failed quetoo-master.service 2>/dev/null || true
-  systemctl restart quetoo-master.service || true
+  echo "Restarting @PRODUCT@-master..."
+  systemctl reset-failed @PRODUCT@-master.service 2>/dev/null || true
+  systemctl restart @PRODUCT@-master.service || true
 fi
 
 for unit in "${INSTANCES[@]}"; do
-  instance="${unit#quetoo-dedicated@}"
+  instance="${unit#@PRODUCT@-dedicated@}"
   instance="${instance%.service}"
-  echo "Restarting quetoo-dedicated@${instance}..."
-  systemctl reset-failed "quetoo-dedicated@${instance}" 2>/dev/null || true
-  systemctl restart "quetoo-dedicated@${instance}" || true
+  echo "Restarting @PRODUCT@-dedicated@${instance}..."
+  systemctl reset-failed "@PRODUCT@-dedicated@${instance}" 2>/dev/null || true
+  systemctl restart "@PRODUCT@-dedicated@${instance}" || true
 done
 
 for unit in "${ENABLED_INSTANCES[@]}"; do
   systemctl enable "${unit}" 2>/dev/null || true
 done
 
-echo "Quetoo updated to $LATEST (data: $DATA_LATEST)."
+echo "@PRODUCT_SHORT_NAME@ updated to $LATEST."

@@ -1,29 +1,35 @@
 # syntax=docker/dockerfile:1
 # See linux/docker/README.md for usage.
 
+# The product whose server the image runs: quetoo or aces.
+ARG PRODUCT=quetoo
+
 FROM quetoo-build AS builder
+ARG PRODUCT
 COPY . /src
-RUN /usr/local/bin/build-pkgs.sh \
-  && cp /src/linux/target/quetoo-server_*.deb /tmp/quetoo-server.deb
+RUN PRODUCT=${PRODUCT} /usr/local/bin/build-pkgs.sh \
+  && cp /src/linux/target/${PRODUCT}-server_*.deb /tmp/server.deb
 
 FROM debian:bookworm-slim
-COPY --from=builder /tmp/quetoo-server.deb /tmp/quetoo-server.deb
+ARG PRODUCT
+ENV PRODUCT=${PRODUCT}
+COPY --from=builder /tmp/server.deb /tmp/server.deb
 RUN apt-get update \
-  && apt-get install -y /tmp/quetoo-server.deb \
-  && rm -rf /var/lib/apt/lists/* /tmp/quetoo-server.deb
+  && apt-get install -y /tmp/server.deb \
+  && rm -rf /var/lib/apt/lists/* /tmp/server.deb
 
-VOLUME ["/usr/lib/quetoo/share/quetoo/default"]
-VOLUME ["/etc/quetoo-dedicated"]
+VOLUME ["/usr/lib/${PRODUCT}/share/quetoo"]
+VOLUME ["/etc/${PRODUCT}-dedicated"]
 
 EXPOSE 1998/udp
 
-COPY linux/docker/entrypoint.sh /usr/local/bin/quetoo-entrypoint
-RUN chmod +x /usr/local/bin/quetoo-entrypoint
+COPY linux/docker/entrypoint.sh /usr/local/bin/entrypoint
+RUN chmod +x /usr/local/bin/entrypoint
 
-# Run as quetoo user (created by package postinstall).
+# Run as the product's user (created by package postinstall).
 # systemd is not available in Docker; the entrypoint parses the instance
-# config directly and execs quetoo-dedicated.  For crash recovery, use
+# config directly and execs the server.  For crash recovery, use
 # Docker's own restart policy (e.g. --restart=on-failure).
-USER quetoo
-ENTRYPOINT ["/usr/local/bin/quetoo-entrypoint"]
+USER ${PRODUCT}
+ENTRYPOINT ["/usr/local/bin/entrypoint"]
 CMD ["default"]
