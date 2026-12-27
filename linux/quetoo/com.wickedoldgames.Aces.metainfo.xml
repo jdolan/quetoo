@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.wickedoldgames.Aces</id>
+  <launchable type="desktop-id">aces.desktop</launchable>
+  <name>Aces: Wind in the Wires</name>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0+</project_license>
+  <developer id="com.wickedoldgames">
+    <name>Wicked Old Games</name>
+  </developer>
+  <branding>
+    <color type="primary" scheme_preference="light">#d9c9a3</color>
+    <color type="primary" scheme_preference="dark">#4a3f2b</color>
+  </branding>
+  <summary>First World War air combat for Mac, PC and Linux</summary>
+  <description>
+    <p>
+      Aces: Wind in the Wires is the open source First World War flight combat sim.
+      Pick a team, strap into a Camel, an Albatros or a SPAD, and go hunting over the front.
+    </p>
+    <ul>
+      <li>Fighters, two-seaters and bombers of the Entente and the Central Powers</li>
+      <li>Engines, propellers, wind and wings that behave like the real thing, and damage that means it</li>
+      <li>Multiplayer matches with bots in the empty seats, sorties and campaigns</li>
+      <li>Keyboard and mouse, joysticks, HOTAS and head tracking</li>
+      <li>100% free to download, play and modify. Source code licensed under GPL v2.</li>
+    </ul>
+  </description>
+  <url type="homepage">https://wickedoldgames.com/aces</url>
+  <url type="bugtracker">https://github.com/jdolan/quetoo/issues</url>
+  <url type="vcs-browser">https://github.com/jdolan/quetoo</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A low furball into the setting sun</caption>
+      <image>https://wickedoldgames.com/media/aces/furball-sunset.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Gothas climb away from their aerodrome</caption>
+      <image>https://wickedoldgames.com/media/aces/gothas-climb-out.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>A furball tumbles out of a cloud bank</caption>
+      <image>https://wickedoldgames.com/media/aces/furball-cloud-bank.jpg</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-realistic">intense</content_attribute>
+    <content_attribute id="violence-bloodshed">moderate</content_attribute>
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="@VERSION@" date="@RELEASE_DATE@"/>
+  </releases>
+</component>

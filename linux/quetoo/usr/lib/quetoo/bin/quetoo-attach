@@ -1,10 +1,10 @@
 #!/bin/bash
-# quetoo-attach — attach to a running quetoo dedicated server console.
+# @PRODUCT@-attach — attach to a running @PRODUCT@ dedicated server console.
 #
 # Usage:
-#   quetoo-attach [instance]   Attach to the named instance (default: "default").
+#   @PRODUCT@-attach [instance]   Attach to the named instance (default: "default").
 #
 # Detach with Ctrl-A D.
 
 instance="${1:-default}"
-exec sudo -u quetoo screen -r "quetoo-${instance}"
+exec sudo -u @PRODUCT@ screen -r "@PRODUCT@-${instance}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Query a Quetoo dedicated server status."""
+"""Query a @PRODUCT_SHORT_NAME@ dedicated server status."""
 
 import argparse
 import socket
@@ -56,7 +56,7 @@ def parse_address(addr):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Query a Quetoo server status.')
+    parser = argparse.ArgumentParser(description='Query a @PRODUCT_SHORT_NAME@ server status.')
     parser.add_argument('address', nargs='?', default=DEFAULT_ADDRESS,
                         metavar='host:port',
                         help=f'Server address (default: {DEFAULT_ADDRESS})')

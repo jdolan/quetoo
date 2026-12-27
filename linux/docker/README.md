@@ -28,7 +28,8 @@ docker run --rm \
   quetoo-build
 ```
 
-Packages are written to `/out/` (and also left in `linux/target/`).
+Packages are written to `/out/` (and also left in `linux/target/`). They are Quetoo's, or those of
+Aces: Wind in the Wires with `-e PRODUCT=aces`.
 
 ## Dedicated server image (`Dockerfile.dedicated`)
 
@@ -43,6 +44,9 @@ Builds quetoo internally using `quetoo-build` as a build stage:
 ```sh
 docker build -t quetoo-dedicated -f linux/docker/Dockerfile.dedicated .
 ```
+
+For an Aces server, add `--build-arg PRODUCT=aces`, and read `aces` for `quetoo` in the paths below,
+but for the data directory's own name: `/usr/lib/aces/share/quetoo/aces`.
 
 ### Run the server
 

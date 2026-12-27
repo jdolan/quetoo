@@ -230,13 +230,25 @@ jobs:
       working-directory: aces/linux
       run: |
         export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH}"
-        make archive
+        make archive deb rpm
 
     - name: Upload Aces archive artifact
       uses: actions/upload-artifact@v7
       with:
         name: aces-x86_64-pc-linux-archive
         path: aces/linux/target/aces-x86_64-pc-linux.tar.gz
+
+    - name: Upload Aces .deb artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: aces-x86_64-pc-linux-deb
+        path: aces/linux/target/aces-*_amd64.deb
+
+    - name: Upload Aces .rpm artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: aces-x86_64-pc-linux-rpm
+        path: aces/linux/target/aces-*.x86_64.rpm
 
   build-windows:
     needs: resolve-deps
