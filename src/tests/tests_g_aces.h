@@ -173,7 +173,6 @@ void Test_WritePosition(const Vec3 pos);
 void Test_WriteDir(const Vec3 dir);
 void Test_Multicast(const Vec3 org, Multicast to);
 void Test_Warn(const char *func, const char *fmt, ...);
-void Test_Cbuf(const char *text);
 
 /**
  * @brief These keep what they are given: see `testClientPrinted`, `testBroadcast` and `testConfigStrings`.
