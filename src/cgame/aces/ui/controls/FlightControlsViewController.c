@@ -20,6 +20,7 @@
  */
 
 #include "cg_local.h"
+#include "cg_aces_units.h"
 
 #include "FlightControlsViewController.h"
 
@@ -100,8 +101,9 @@ static View *loadTab(const char *name) {
  * needs no code of its own: a command added to aces is a row in its tab's JSON.
  * @param boxes The boxes of other ViewControllers that the tab takes into its columns.
  * @param count The number of boxes.
+ * @return The tab's view.
  */
-static void addTab(TabViewController *tabViewController, const char *name, const FlightControlsBox *boxes, size_t count) {
+static View *addTab(TabViewController *tabViewController, const char *name, const FlightControlsBox *boxes, size_t count) {
 
   View *view = loadTab(name);
 
@@ -123,6 +125,51 @@ static void addTab(TabViewController *tabViewController, const char *name, const
 
   $((ViewController *) tabViewController, addChildViewController, viewController);
   release(viewController);
+
+  return view;
+}
+
+/**
+ * @brief Lays the rows of the head tracking box out in two columns, side by side, rather than in one, twice
+ * as tall as the mouse's box beside it.
+ */
+static void splitHeadTracking(View *view) {
+
+  Box *box = (Box *) $(view, descendantWithIdentifier, "headTracking");
+  assert(box);
+
+  View *contentView = (View *) box->contentView;
+
+  Array *rows = $$(Array, arrayWithArray, (Array *) contentView->subviews);
+  assert(rows);
+
+  StackView *columns = $(alloc(StackView), initWithFrame, NULL);
+  assert(columns);
+
+  $((View *) columns, addClassName, "trackingColumns");
+
+  for (size_t i = 0; i < 2; i++) {
+    StackView *column = $(alloc(StackView), initWithFrame, NULL);
+    assert(column);
+
+    $((View *) column, addClassName, "trackingColumn");
+
+    const size_t half = (rows->count + 1) / 2;
+    for (size_t j = i * half; j < min(rows->count, (i + 1) * half); j++) {
+      View *row = $(rows, objectAtIndex, j);
+
+      $(row, removeFromSuperview);
+      $((View *) column, addSubview, row);
+    }
+
+    $((View *) columns, addSubview, (View *) column);
+    release(column);
+  }
+
+  $(contentView, addSubview, (View *) columns);
+  release(columns);
+
+  release(rows);
 }
 
 /**
@@ -155,6 +202,8 @@ static void addDevicesTab(TabViewController *tabViewController) {
 
   adoptBox(view, joystick->view, "joystickAxes", "joystickRow");
   adoptBox(view, headTracking->view, "headTracking", "headTrackingColumn");
+
+  splitHeadTracking(view);
 
   release(headTracking);
 
@@ -197,22 +246,28 @@ static void loadView(ViewController *self) {
   this->tabViewController = $(alloc(TabViewController), init);
   assert(this->tabViewController);
 
-  addTab(this->tabViewController, "ui/controls/FlightTab.json", NULL, 0);
-  addTab(this->tabViewController, "ui/controls/ViewTab.json", NULL, 0);
-
-  addDevicesTab(this->tabViewController);
-
   // the common communication, vote and capture boxes are the pilot's as much as a marine's, so the
-  // General tab takes them into its columns rather than copying their rows
+  // Flight tab takes them into its columns, beneath the aircraft's, rather than copying their rows
   ViewController *communication = $((ViewController *) alloc(CommunicationCaptureViewController), init);
   assert(communication);
 
-  addTab(this->tabViewController, "ui/controls/GeneralTab.json", (const FlightControlsBox []) {
-    { communication, "communication", "communicationColumn" },
-    { communication, "vote", "communicationColumn" },
-    { communication, "capture", "captureColumn" },
+  addTab(this->tabViewController, "ui/controls/FlightTab.json", (const FlightControlsBox []) {
+    { communication, "capture", "stickColumn" },
+    { communication, "communication", "engineColumn" },
+    { communication, "vote", "engineColumn" },
   }, 3);
   release(communication);
+
+  View *viewTab = addTab(this->tabViewController, "ui/controls/ViewTab.json", NULL, 0);
+
+  Select *units = (Select *) $(viewTab, descendantWithIdentifier, "units");
+  assert(units);
+
+  $(units, addOption, "The aircraft's own", (ident) CG_UNITS_AIRCRAFT);
+  $(units, addOption, "Metric", (ident) CG_UNITS_METRIC);
+  $(units, addOption, "Imperial", (ident) CG_UNITS_IMPERIAL);
+
+  addDevicesTab(this->tabViewController);
 
   ViewController *tabViewController = (ViewController *) this->tabViewController;
 

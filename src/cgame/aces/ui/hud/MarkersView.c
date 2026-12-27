@@ -37,6 +37,10 @@
  */
 void Cg_Markers_f(void) {
 
+  if (Cg_IsTurnedOff(REALISM_ICONS, "markers are")) {
+    return;
+  }
+
   cgi.SetCvarInteger(cg_markers->name, !cg_markers->integer);
 
   cgi.Print("Markers %s\n", cg_markers->integer ? "shown" : "hidden");
@@ -94,9 +98,6 @@ int32_t Cg_FindCaps(CGameCap *caps) {
 
     InfoString_Get(info, "height", value, sizeof(value));
     cap->height = strtof(value, NULL);
-
-    InfoString_Get(info, "points", value, sizeof(value));
-    cap->points = (int32_t) strtol(value, NULL, 10);
 
     InfoString_Get(info, "team", value, sizeof(value));
     cap->team = *value ? teamById((int32_t) strtol(value, NULL, 10)) : NULL;
@@ -263,13 +264,6 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
   }
 
   return count;
-}
-
-/**
- * @return The distance, in metres below a kilometre, and in kilometres above it.
- */
-static const char *distanceText(float distance) {
-  return distance < 1000.f ? va("%d m", (int32_t) lroundf(distance)) : va("%.1f km", distance / 1000.f);
 }
 
 /**
@@ -479,6 +473,8 @@ static void updateBindings(View *self, ident data) {
 
   count = group(this, markers, distances, count, size, region);
 
+  const bool imperial = Cg_ImperialUnits();
+
   for (int32_t i = 0; i < CG_MAX_MARKERS; i++) {
 
     if (i >= count) {
@@ -502,9 +498,9 @@ static void updateBindings(View *self, ident data) {
     char text[sizeof(this->texts[i])];
     const int32_t color = colorOf(marker);
     if (color < 0) {
-      snprintf(text, sizeof(text), "%s %s", marker->name, distanceText(distances[i]));
+      snprintf(text, sizeof(text), "%s %s", marker->name, Cg_DistanceText(distances[i], imperial));
     } else {
-      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, distanceText(distances[i]));
+      snprintf(text, sizeof(text), "^%d%s %s", color, marker->name, Cg_DistanceText(distances[i], imperial));
     }
 
     if (Str_Compare(text, this->texts[i])) {

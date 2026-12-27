@@ -61,8 +61,8 @@ void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) __attribute__
 
 #define G_ForEachClient(var, block) \
 { \
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) { \
-    GameClient *var = ge.clients[i]; \
+  for (int32_t var##Index = 0; var##Index < sv_maxClients->integer; var##Index++) { \
+    GameClient *var = ge.clients[var##Index]; \
     if (var->inUse) { \
       block; \
     } \
@@ -71,8 +71,8 @@ void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) __attribute__
 
 #define G_ForEachFreeClient(var, block) \
 { \
-  for (int32_t i = 0; i < sv_maxClients->integer; i++) { \
-    GameClient *var = ge.clients[i]; \
+  for (int32_t var##Index = 0; var##Index < sv_maxClients->integer; var##Index++) { \
+    GameClient *var = ge.clients[var##Index]; \
     if (!var->inUse) { \
       block; \
     } \
@@ -81,8 +81,8 @@ void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) __attribute__
 
 #define G_ForEachEntity(var, block) \
 { \
-  for (int32_t i = 0; i < sv_maxEntities->integer; i++) { \
-    GameEntity *var = ge.entities[i]; \
+  for (int32_t var##Index = 0; var##Index < sv_maxEntities->integer; var##Index++) { \
+    GameEntity *var = ge.entities[var##Index]; \
     if (var->inUse) { \
       block; \
     } \
@@ -91,8 +91,8 @@ void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) __attribute__
 
 #define G_ForEachFreeEntity(var, block) \
 { \
-  for (int32_t i = 0; i < sv_maxEntities->integer; i++) { \
-    GameEntity *var = ge.entities[i]; \
+  for (int32_t var##Index = 0; var##Index < sv_maxEntities->integer; var##Index++) { \
+    GameEntity *var = ge.entities[var##Index]; \
     if (!var->inUse) { \
       block; \
     } \

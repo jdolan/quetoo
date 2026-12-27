@@ -41,16 +41,6 @@ void teardown(void) {
 	Mem_Shutdown();
 }
 
-/**
- * @brief Helper to write raw text to a file.
- */
-static void Test_WriteFile(const char *path, const char *content) {
-	File *file = Fs_OpenWrite(path);
-	ck_assert_msg(file != NULL, "Failed to open %s for writing", path);
-	Fs_Print(file, "%s", content);
-	Fs_Close(file);
-}
-
 START_TEST(check_Material_Load_light) {
 
 	Test_WriteFile("check_light.mat",
@@ -138,6 +128,10 @@ START_TEST(check_Material_Load_envmap) {
 		"		envmap 0.2\n"
 		"		color 1 1 1 .5\n"
 		"	}\n"
+		"	{\n"
+		"		envmap sky\n"
+		"		color 1 1 1 .75\n"
+		"	}\n"
 		"}\n"
 	);
 
@@ -158,6 +152,15 @@ START_TEST(check_Material_Load_envmap) {
 	ck_assert(s->flags & STAGE_REFLECT);
 	ck_assert(s->flags & STAGE_COLOR);
 	ck_assert_float_eq(s->envmap.amount, .2f);
+
+	// the sky's reflection names no texture, and is drawn
+	s = s->next;
+	ck_assert_ptr_nonnull(s);
+	ck_assert(s->flags & STAGE_ENVMAP);
+	ck_assert(s->flags & STAGE_ENVMAP_SKY);
+	ck_assert(s->flags & STAGE_DRAW);
+	ck_assert(!(s->flags & STAGE_TEXTURE));
+	ck_assert_float_eq(s->color.a, .75f);
 
 	ck_assert(Material_Save(m));
 	Material_Free(m);

@@ -1,3 +1,40 @@
+/* Three columns to a tab, where the common tabs have two: each is as wide as a column of the Controls */
+
+.settingsTab .columns > .column {
+  min-width: 464;
+  max-width: 464;
+}
+
+.settingsTab .column Input > Label {
+  min-width: 156;
+}
+
+.settingsTab .column Slider {
+  min-width: 270;
+  max-width: 270;
+}
+
+/* The effects' names are long, and their sliders short, and the picture's above them the same */
+
+.settingsTab .column.picture Input > Label {
+  min-width: 212;
+}
+
+.settingsTab .column.picture Slider {
+  min-width: 214;
+  max-width: 214;
+}
+
+/* The microphone's meter, in the colors of the linen */
+
+.settingsTab CaptureLevelView {
+  width: 270;
+  -clipping-color: #a8261d;
+  -level-color: #22346a;
+  -threshold-color: #a8261d;
+  -track-color: #d8c8a2;
+}
+
 /* A box's note: what a setting does */
 
 .settingsTab .hint > Text {

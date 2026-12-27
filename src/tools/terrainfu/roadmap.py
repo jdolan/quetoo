@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from toolcommon import load_rgb, open_image
+from toolcommon import Extent, load_rgb, open_image
 
 from .terrainmap import TerrainMapError
 
@@ -25,7 +25,8 @@ class RoadMap:
     self.rgb = np.asarray(rgb, dtype=np.float64)
     self.bounds = bounds
     self.h, self.w = self.rgb.shape[:2]
-    self.unit = (bounds[2] - bounds[0]) / (self.w - 1)
+    self.extent = Extent(bounds, self.rgb.shape)
+    self.unit = self.extent.dx
     # the city, where the roads are built as villages' are, and the unbuilt ground is filled: a mask the size of the map
     self.city = None if city is None else np.asarray(city, dtype=bool)
 
@@ -75,20 +76,15 @@ class RoadMap:
     """True if (x, y) lies inside the city, whose roads are built up as villages' are."""
     if self.city is None:
         return False
-    x0, y0, x1, y1 = self.bounds
-    col, row = round((x - x0) / (x1 - x0) * (self.w - 1)), round((y1 - y) / (y1 - y0) * (self.h - 1))
-    if not (0 <= col < self.w and 0 <= row < self.h):
-        return False
-    return bool(self.city[row, col])
+    at = self.extent.nearest(x, y)
+    return bool(at and self.city[at])
 
   def world(self, col, row):
-    x0, y0, x1, y1 = self.bounds
-    return x0 + col / (self.w - 1) * (x1 - x0), y1 - row / (self.h - 1) * (y1 - y0)
+    return self.extent.world(col, row)
 
   def sample(self, x, y):
     """The channels at (x, y), bilinearly; zero off the map."""
-    x0, y0, x1, y1 = self.bounds
-    px, py = (x - x0) / (x1 - x0) * (self.w - 1), (y1 - y) / (y1 - y0) * (self.h - 1)
+    px, py = self.extent.pixel(x, y)
     if not (0 <= px <= self.w - 1 and 0 <= py <= self.h - 1):
       return (0.0, 0.0, 0.0)
     c0, r0 = min(int(px), self.w - 2), min(int(py), self.h - 2)

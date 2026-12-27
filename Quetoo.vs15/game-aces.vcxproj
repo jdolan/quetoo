@@ -42,12 +42,14 @@
     <ClCompile Include="..\src\game\aces\g_aces_wreck.c" />
     <ClCompile Include="..\src\game\aces\g_aces_weapon.c" />
     <ClCompile Include="..\src\game\aces\g_aces_level.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_mission.c" />
     <ClCompile Include="..\src\game\aces\g_aces_objective.c" />
     <ClCompile Include="..\src\game\aces\g_aces_scenario.c" />
     <ClCompile Include="..\src\game\aces\g_aces_engine.c" />
     <ClCompile Include="..\src\game\aces\g_aces_damage.c" />
     <ClCompile Include="..\src\game\aces\g_aces_client.c" />
     <ClCompile Include="..\src\game\aces\g_aces_balloon.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_searchlight.c" />
     <ClCompile Include="..\src\game\aces\g_aces_artillery.c" />
     <ClCompile Include="..\src\game\aces\g_aces_antiaircraft.c" />
     <ClCompile Include="..\src\game\aces\g_aces_aircraft.c" />

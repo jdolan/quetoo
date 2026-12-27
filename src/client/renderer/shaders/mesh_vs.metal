@@ -278,6 +278,7 @@ struct main0_out
     float3 vertex0_ambient [[user(locn9)]];
     float3 vertex0_diffuse [[user(locn10)]];
     float vertex0_caustics [[user(locn11)]];
+    float outOcclusion [[user(locn13)]];
     float4 gl_Position [[position, invariant]];
 };
 
@@ -292,6 +293,7 @@ struct main0_in
     float3 inNextNormal [[attribute(6)]];
     float3 inNextTangent [[attribute(7)]];
     float3 inNextBitangent [[attribute(8)]];
+    float inOcclusion [[attribute(12)]];
 };
 
 static inline __attribute__((always_inline))
@@ -633,6 +635,7 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _233 [[
     vertex0.tangent = fast::normalize(float3((_964.viewModel * tangent).xyz));
     vertex0.bitangent = fast::normalize(float3((_964.viewModel * bitangent).xyz));
     vertex0.diffusemap = in.inDiffusemap;
+    out.outOcclusion = in.inOcclusion;
     float3 param_4 = float3((_964.model * position).xyz);
     vertex0.voxel = voxelUvw(param_4, _233);
     vertex0.color = _964.color;
@@ -648,9 +651,9 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _233 [[
     CommonVertex param_11 = vertex0;
     vertexLighting(param_11, material, _233, _596, _613, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _926, _957, _964);
     vertex0 = param_11;
-    float4x4 _1218 = _233.projection3D * _964.viewModel;
-    float4 _1220 = _1218 * position;
-    out.gl_Position = _1220;
+    float4x4 _1222 = _233.projection3D * _964.viewModel;
+    float4 _1224 = _1222 * position;
+    out.gl_Position = _1224;
     out.vertex0_modelPosition = vertex0.modelPosition;
     out.vertex0_modelNormal = vertex0.modelNormal;
     out.vertex0_position = vertex0.position;

@@ -348,30 +348,6 @@ static void CalcNodeBounds(Node *node) {
 }
 
 /**
- * @brief Whether a node's volume is a sliver, which loses all of its portals as small: less than a unit
- * of volume, or thinner than `ON_EPSILON`, its volume over its broadest side. Planes that cross at a
- * shallow angle, as the diagonals of a terrain's neighbouring cells do, leave a sliver between them that
- * spans a whole cell, and holds many units at a millimetre thick.
- */
-static bool VolumeIsSliver(CsgBrush *volume) {
-
-  const float v = BrushVolume(volume);
-  if (v < 1.f) {
-    return true;
-  }
-
-  float broadest = 0.f;
-  for (int32_t i = 0; i < volume->numBrushSides; i++) {
-    const Winding *w = volume->brushSides[i].winding;
-    if (w) {
-      broadest = Maxf(broadest, Winding_Area(w));
-    }
-  }
-
-  return v < broadest * ON_EPSILON;
-}
-
-/**
  * @brief Recursively generates portals for all nodes in the tree, then propagates bounds upward.
  */
 static void MakeTreePortals_r(Node *node) {
@@ -379,7 +355,7 @@ static void MakeTreePortals_r(Node *node) {
   CalcNodeBounds(node);
 
   // a sliver loses all of its portals as small, which is no cause to warn
-  if (node->bounds.mins.x >= node->bounds.maxs.x && (!node->volume || !VolumeIsSliver(node->volume))) {
+  if (node->bounds.mins.x >= node->bounds.maxs.x && (!node->volume || !BrushIsSliver(node->volume))) {
     Com_Warn("Node without a volume, is your map centered?\n");
   }
 

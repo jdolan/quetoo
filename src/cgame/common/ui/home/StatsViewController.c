@@ -32,7 +32,7 @@
 #define QUETOO_STATS_URL "https://giblets.quetoo.org/api/stats"
 
 static const char *columnWeapon = "Weapon";
-static const char *columnFrags = "Frags";
+static const char *columnFrags = GAME_FRAGS_NAME;
 
 #pragma mark - JSON deserialization
 
@@ -84,6 +84,7 @@ static const JSONArrayProperties killsByWeaponArrayProperties = {
 
 static const JSONProperty statsResponseFields[] = {
   MakeJSONProperty(StatsResponse, rank, NULL, JSONDeserializeInt32, NULL),
+  MakeJSONProperty(StatsResponse, points, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(StatsResponse, frags, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(StatsResponse, deaths, NULL, JSONDeserializeInt32, NULL),
   MakeJSONProperty(StatsResponse, captures, NULL, JSONDeserializeInt32, NULL),
@@ -139,7 +140,7 @@ static void fetchStats(StatsViewController *this) {
   }
 
   char url[MAX_STRING_CHARS];
-  Str_Format(url, sizeof(url), QUETOO_STATS_URL "/%s", guidHash);
+  Str_Format(url, sizeof(url), QUETOO_STATS_URL "/%s?product=" GAME_PRODUCT, guidHash);
 
   $(cgi.restClient, getAsync, url, NULL, fetchStatsComplete, NULL);
 }
@@ -200,7 +201,9 @@ static void loadView(ViewController *self) {
   Outlet outlets[] = MakeOutlets(
     MakeOutlet("name", &this->name),
     MakeOutlet("rank", &this->rank),
+    MakeOutlet("points", &this->points),
     MakeOutlet("frags", &this->frags),
+    MakeOutlet("fragsCaption", &this->fragsCaption),
     MakeOutlet("deaths", &this->deaths),
     MakeOutlet("kd", &this->kd),
     MakeOutlet("time", &this->time),
@@ -213,6 +216,13 @@ static void loadView(ViewController *self) {
 
   self->view->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/home/StatsViewController.css");
   assert(self->view->stylesheet);
+
+  $(this->fragsCaption->text, setText, GAME_FRAGS_NAME);
+
+  if (!GAME_RESULTS) {
+    $(((View *) this->points)->superview, removeFromSuperview);
+    this->points = NULL;
+  }
 
   $(this->weapons, addColumnWithIdentifier, columnWeapon);
   $(this->weapons, addColumnWithIdentifier, columnFrags);
@@ -239,6 +249,9 @@ static bool respondToEvent(ViewController *self, const SDL_Event *event) {
 
       $(this->name->text, setText, cgi.GetCvarString("name"));
       $(this->rank->text, setText, s->rank ? va("#%d", s->rank) : "—");
+      if (this->points) {
+        $(this->points->text, setText, s->points ? va("%d", s->points) : "—");
+      }
       $(this->frags->text, setText, s->frags ? va("%d", s->frags) : "—");
       $(this->deaths->text, setText, s->deaths ? va("%d", s->deaths) : "—");
 

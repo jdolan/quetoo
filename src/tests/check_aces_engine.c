@@ -45,7 +45,8 @@ static const PMoveAircraft *Test_Aircraft(const char *name) {
  */
 START_TEST(check_Aces_EngineOverspeeds) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     ck_assert_float_eq_tol(Pm_EngineRpm(a, true, 1.f, a->maxSpeed), a->rpm, 1.f);
@@ -99,7 +100,8 @@ START_TEST(check_Aces_Controls) {
  */
 START_TEST(check_Aces_WoundedPilot) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     float rolled[2];
     for (int32_t j = 0; j < 2; j++) {
       Test_Flight t;
@@ -125,7 +127,8 @@ START_TEST(check_Aces_WoundedPilot) {
  */
 START_TEST(check_Aces_EngineOff) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
     t.controls.throttle = 1.f;
@@ -152,7 +155,8 @@ START_TEST(check_Aces_EngineOff) {
  */
 START_TEST(check_Aces_Blip) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     Test_Flight t;
     Test_Ground(&t, i, 0.f);
     t.controls.throttle = 1.f;
@@ -256,7 +260,8 @@ START_TEST(check_Aces_MixtureExcess) {
  */
 START_TEST(check_Aces_SlipstreamSwirl) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     Test_Report("%s: its slipstream spins at %.1f rad/s standing, %.1f at %.0f m/s\n", a->name,
                 Pm_SlipstreamSwirl(a, 0, a->rpm, 0.f, 0.f), Pm_SlipstreamSwirl(a, 0, a->rpm, a->maxSpeed, 0.f), a->maxSpeed);
@@ -291,7 +296,8 @@ START_TEST(check_Aces_SlipstreamSwirl) {
  */
 START_TEST(check_Aces_Exhaust) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (a->engine != PM_ENGINE_INLINE) {
       ck_assert_msg(a->powerplant->exhaust == PM_EXHAUST_BOTTOM, "%s's rotary exhausts from its side", a->name);
@@ -318,7 +324,7 @@ START_TEST(check_Aces_Exhaust) {
 START_TEST(check_Aces_AutoMixtureAircraft) {
 
   const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5", "halberstadt-d3" };
-  const char *manual[] = { "fokker-dr1", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
+  const char *manual[] = { "fokker-dr1", "fokker-d8", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
 
   for (size_t i = 0; i < lengthof(automatic); i++) {
     ck_assert_msg(Test_Aircraft(automatic[i])->autoMixture, "%s has a mixture lever", automatic[i]);
@@ -437,6 +443,40 @@ static float Test_TimeToHeight(const PMoveAircraft *a, float altitude) {
 }
 
 /**
+ * @brief The Fokker D.VIII flies the Dr.I's engine on one wing, as Gray and Thetford and Grosz and Koos
+ * publish it: 605 kg, 10.7 m^2, 204 km/h, and 1,000 m in 2 min, 2,000 m in 4 min 30 s, 3,000 m in 7 min
+ * 30 s, 4,000 m in 10 min 45 s and 5,000 m in 15 min, to within a sixth at each height. It climbs far
+ * faster than the Dr.I, and is faster, but carries its weight on less wing, so it stalls faster.
+ */
+START_TEST(check_Aces_FokkerD8) {
+
+  const PMoveAircraft *d8 = Test_Aircraft("fokker-d8"), *dr1 = Test_Aircraft("fokker-dr1");
+
+  ck_assert_str_eq(Pm_AircraftModel(d8), "fokker-d8");
+  ck_assert_str_eq(d8->title, "Fokker D.VIII");
+  ck_assert_int_eq(d8->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(d8->maxSpeed, 204.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(d8->wingArea, 10.7f, .01f);
+  ck_assert_float_eq_tol(d8->mass, 605.f, .01f);
+
+  const struct { float altitude, seconds; } published[] = {
+    { 1000.f, 120.f }, { 2000.f, 270.f }, { 3000.f, 450.f }, { 4000.f, 645.f }, { 5000.f, 900.f }
+  };
+  for (size_t i = 0; i < lengthof(published); i++) {
+    const float seconds = Test_TimeToHeight(d8, published[i].altitude);
+    Test_Report("fokker-d8: climbs to %.0f m in %.1f min, published %.1f\n", published[i].altitude,
+                seconds / 60.f, published[i].seconds / 60.f);
+
+    ck_assert_msg(fabsf(seconds - published[i].seconds) < published[i].seconds / 6.f, "%.0f m in %.0f s",
+                  published[i].altitude, seconds);
+  }
+
+  ck_assert_float_lt(Test_TimeToHeight(d8, 3000.f), Test_TimeToHeight(dr1, 3000.f));
+  ck_assert_float_gt(d8->maxSpeed, dr1->maxSpeed);
+  ck_assert_float_gt(d8->stallSpeed, dr1->stallSpeed);
+} END_TEST
+
+/**
  * @brief The Albatros D.III is its own aircraft with a model of its own, which climbs to
  * 1,000 m in its best published 3 min 18 s to 3 min 20 s, and flies a little behind the D.Va: a
  * little slower, and a little slower to every height.
@@ -464,6 +504,162 @@ START_TEST(check_Aces_AlbatrosD3) {
   ck_assert_float_lt(d3->maxSpeed, d5->maxSpeed);
   ck_assert_float_lt(d3->ceiling, d5->ceiling);
   ck_assert_float_lt(d3->mass, d5->mass);
+} END_TEST
+
+/**
+ * @brief The Rumpler C.IV climbs as Gray and Lamberton publish it, to 1,000 m in 3 min 45 s, to 2,000 m in 8 min
+ * 24 s and to 3,000 m in 14 min 15 s, to within a tenth at each height, and flies its published mass, wing area
+ * and ceiling.
+ */
+START_TEST(check_Aces_RumplerC4) {
+
+  const PMoveAircraft *c4 = Test_Aircraft("rumpler-c4");
+
+  ck_assert_int_eq(c4->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(c4->mass, 1530.f, .01f);
+  ck_assert_float_eq_tol(c4->wingArea, 33.5f, .01f);
+  ck_assert_float_eq_tol(c4->ceiling, 6400.f, .01f);
+
+  const float heights[] = { 1000.f, 2000.f, 3000.f }, published[] = { 225.f, 504.f, 855.f };
+
+  for (size_t i = 0; i < lengthof(heights); i++) {
+    const float seconds = Test_TimeToHeight(c4, heights[i]);
+
+    Test_Report("rumpler-c4: climbs to %.0f m in %.1f min, published %.1f min\n", heights[i], seconds / 60.f,
+                published[i] / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i]) < .1f * published[i], "%.0f m in %.0f s, published %.0f s",
+                  heights[i], seconds, published[i]);
+  }
+} END_TEST
+
+/**
+ * @brief The AEG G.IV climbs as Gray and Thetford publish it, to 1,000 m in 5 min, to within a tenth, and flies
+ * its published mass, wing area and ceiling.
+ */
+START_TEST(check_Aces_AegG4) {
+
+  const PMoveAircraft *g4 = Test_Aircraft("aeg-g4");
+
+  ck_assert_int_eq(g4->faction, PM_FACTION_CENTRAL);
+  ck_assert_float_eq_tol(g4->mass, 3630.f, .01f);
+  ck_assert_float_eq_tol(g4->wingArea, 67.f, .01f);
+  ck_assert_float_eq_tol(g4->ceiling, 4500.f, .01f);
+
+  const float seconds = Test_TimeToHeight(g4, 1000.f);
+  Test_Report("aeg-g4: climbs to 1000 m in %.1f min, published 5.0 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 300.f) < 30.f, "1,000 m in %.0f s", seconds);
+} END_TEST
+
+/**
+ * @brief The Sopwith 1 1/2 Strutter climbs as Bruce publishes it, to 6,500 ft in 9 min 10 s, to within a
+ * tenth, and flies its published mass, wing area and ceiling, its pilot with a Vickers and his observer with
+ * a Lewis.
+ */
+START_TEST(check_Aces_SopwithStrutter) {
+
+  const PMoveAircraft *s = Test_Aircraft("sopwith-strutter");
+
+  ck_assert_str_eq(s->title, "Sopwith 1 1/2 Strutter");
+  ck_assert_int_eq(s->faction, PM_FACTION_ENTENTE);
+  ck_assert_int_eq(s->crew, 2);
+  ck_assert_int_eq(s->numGuns, 1);
+  ck_assert_int_eq(s->numMounts, 1);
+  ck_assert_float_eq_tol(s->mass, 975.f, .01f);
+  ck_assert_float_eq_tol(s->wingArea, 32.1f, .01f);
+  ck_assert_float_eq_tol(s->ceiling, 4700.f, .01f);
+
+  const float seconds = Test_TimeToHeight(s, 1981.f);
+  Test_Report("sopwith-strutter: climbs to 1981 m in %.1f min, published 9.2 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 550.f) < 55.f, "1,981 m in %.0f s, published 550 s", seconds);
+} END_TEST
+
+/**
+ * @brief The Sopwith Dolphin climbs as historyofwar publishes it, to 10,000 ft in 12 min 5 s, to within a
+ * tenth, and flies its published mass, wing area and ceiling, with two Vickers and two Lewis aimed up,
+ * which fire on the second trigger.
+ */
+START_TEST(check_Aces_SopwithDolphin) {
+
+  const PMoveAircraft *d = Test_Aircraft("sopwith-dolphin");
+
+  ck_assert_int_eq(d->faction, PM_FACTION_ENTENTE);
+  ck_assert_float_eq_tol(d->mass, 903.f, .01f);
+  ck_assert_float_eq_tol(d->wingArea, 24.4f, .01f);
+  ck_assert_float_eq_tol(d->ceiling, 6400.f, .01f);
+
+  ck_assert_int_eq(d->numGuns, 4);
+  for (int32_t i = 0; i < d->numGuns; i++) {
+    ck_assert_int_eq(d->gunTriggers[i], i < 2 ? 1 : 2);
+  }
+  ck_assert_float_eq_tol(Degrees(atan2f(d->gunDirections[2].z, d->gunDirections[2].x)), 35.f, 1.f);
+
+  const float seconds = Test_TimeToHeight(d, 3048.f);
+  Test_Report("sopwith-dolphin: climbs to 3048 m in %.1f min, published 12.1 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 725.f) < 72.f, "3,048 m in %.0f s, published 725 s", seconds);
+} END_TEST
+
+/**
+ * @brief The Sopwith Pup climbs as Thetford publishes it, to 10,000 ft in 14 min, to within a tenth, and flies
+ * its published speed, mass, wing area and ceiling.
+ */
+START_TEST(check_Aces_SopwithPup) {
+
+  const PMoveAircraft *pup = Test_Aircraft("sopwith-pup");
+
+  ck_assert_int_eq(pup->faction, PM_FACTION_ENTENTE);
+  ck_assert_int_eq(pup->numGuns, 1);
+  ck_assert_float_eq_tol(pup->mass, 556.f, .01f);
+  ck_assert_float_eq_tol(pup->wingArea, 23.6f, .01f);
+  ck_assert_float_eq_tol(pup->maxSpeed, 180.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(pup->ceiling, 5300.f, .01f);
+
+  const float seconds = Test_TimeToHeight(pup, 3048.f);
+  Test_Report("sopwith-pup: climbs to 3048 m in %.1f min, published 14 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 840.f) < 84.f, "3,048 m in %.0f s, published 840 s", seconds);
+} END_TEST
+
+/**
+ * @brief The Sopwith Snipe climbs as Bruce publishes it, to 6,500 ft in 5 min 10 s, to within a tenth, on its
+ * Bentley B.R.2, with its published mass, wing area and ceiling and its two Vickers.
+ */
+START_TEST(check_Aces_SopwithSnipe) {
+
+  const PMoveAircraft *snipe = Test_Aircraft("sopwith-snipe");
+
+  ck_assert_int_eq(snipe->faction, PM_FACTION_ENTENTE);
+  ck_assert_int_eq(snipe->numGuns, 2);
+  ck_assert_float_eq_tol(snipe->mass, 916.f, .01f);
+  ck_assert_float_eq_tol(snipe->wingArea, 25.2f, .01f);
+  ck_assert_float_eq_tol(snipe->ceiling, 5900.f, .01f);
+
+  const float seconds = Test_TimeToHeight(snipe, 1981.f);
+  Test_Report("sopwith-snipe: climbs to 1981 m in %.1f min, published 5.2 min\n", seconds / 60.f);
+  ck_assert_msg(fabsf(seconds - 310.f) < 31.f, "1,981 m in %.0f s, published 310 s", seconds);
+} END_TEST
+
+/**
+ * @brief The Staaken R.VI climbs as Haddow and Grosz publish it, to 1,000 m in 10 min and to 2,000 m in 23,
+ * each to within a tenth, and flies its published mass, wing area, speed and ceiling on its four engines.
+ */
+START_TEST(check_Aces_StaakenR6) {
+
+  const PMoveAircraft *r6 = Test_Aircraft("staaken-r6");
+
+  ck_assert_int_eq(r6->faction, PM_FACTION_CENTRAL);
+  ck_assert_int_eq(r6->numPropellers, 4);
+  ck_assert_float_eq_tol(r6->mass, 11848.f, .01f);
+  ck_assert_float_eq_tol(r6->wingArea, 332.f, .01f);
+  ck_assert_float_eq_tol(r6->maxSpeed, 135.f / 3.6f, .1f);
+  ck_assert_float_eq_tol(r6->ceiling, 4320.f, .01f);
+
+  const float heights[] = { 1000.f, 2000.f }, published[] = { 600.f, 1380.f };
+  for (int32_t i = 0; i < (int32_t) lengthof(heights); i++) {
+    const float seconds = Test_TimeToHeight(r6, heights[i]);
+    Test_Report("staaken-r6: climbs to %.0f m in %.1f min, published %.0f min\n", heights[i], seconds / 60.f,
+                published[i] / 60.f);
+    ck_assert_msg(fabsf(seconds - published[i]) < .1f * published[i], "%.0f m in %.0f s, published %.0f s",
+                  heights[i], seconds, published[i]);
+  }
 } END_TEST
 
 /**
@@ -888,7 +1084,8 @@ static float Test_Recovery(const PMoveAircraft *a, float rpm) {
  */
 START_TEST(check_Aces_BlipSpool) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     if (a->engine != PM_ENGINE_ROTARY) {
       continue;
@@ -928,7 +1125,8 @@ START_TEST(check_Aces_BlipSpool) {
  */
 START_TEST(check_Aces_ThrustFollowsRpm) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
     const float speed = .6f * a->maxSpeed;
 
@@ -973,7 +1171,8 @@ START_TEST(check_Aces_ThrustFollowsRpm) {
  */
 START_TEST(check_Aces_RotaryInertia) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *rotary = Pm_Aircraft(i);
     if (rotary->engine != PM_ENGINE_ROTARY) {
       continue;
@@ -1025,7 +1224,8 @@ START_TEST(check_Aces_InvertedStarves) {
 
   float stopped[2] = { 0.f, 0.f };
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -1100,7 +1300,8 @@ START_TEST(check_Aces_InvertedStarves) {
  */
 START_TEST(check_Aces_BarrelRollFeeds) {
 
-  for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
+  Test_ForEachAeroplane(i) {
+
     const PMoveAircraft *a = Pm_Aircraft(i);
 
     Test_Flight t;
@@ -1146,6 +1347,13 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_AutoMixtureRuns);
   tcase_add_test(tcase, check_Aces_FokkerD7F);
   tcase_add_test(tcase, check_Aces_AlbatrosD3);
+  tcase_add_test(tcase, check_Aces_RumplerC4);
+  tcase_add_test(tcase, check_Aces_AegG4);
+  tcase_add_test(tcase, check_Aces_StaakenR6);
+  tcase_add_test(tcase, check_Aces_SopwithStrutter);
+  tcase_add_test(tcase, check_Aces_SopwithDolphin);
+  tcase_add_test(tcase, check_Aces_SopwithPup);
+  tcase_add_test(tcase, check_Aces_SopwithSnipe);
   tcase_add_test(tcase, check_Aces_AlbatrosD1);
   tcase_add_test(tcase, check_Aces_AlbatrosC3);
   tcase_add_test(tcase, check_Aces_AlbatrosAndPfalz);
@@ -1154,6 +1362,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_SE5aAndD7);
   tcase_add_test(tcase, check_Aces_NieuportD28);
   tcase_add_test(tcase, check_Aces_HalberstadtD3);
+  tcase_add_test(tcase, check_Aces_FokkerD8);
   tcase_add_test(tcase, check_Aces_AltitudeThrottlePower);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleDetonates);
   tcase_add_test(tcase, check_Aces_AltitudeThrottleClimb);

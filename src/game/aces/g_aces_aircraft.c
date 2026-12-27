@@ -91,7 +91,8 @@ int32_t G_AircraftIndex(const GameClient *cl) {
   InfoString_Get(cl->persistent.userInfo, "aircraft", aircraft, sizeof(aircraft));
 
   int32_t index = 0;
-  if (!G_AircraftChoice(aircraft, 0, &index, NULL, 0) || index < 0) {
+  // no one chooses an airship, which a scripted flight names and is given
+  if (!G_AircraftChoice(aircraft, 0, &index, NULL, 0) || index < 0 || Pm_Aircraft(index)->airship) {
     index = Pm_AircraftIndex(NULL);
   }
 
@@ -106,6 +107,9 @@ void G_PrepareMove_Aces(GameClient *cl, PMove *pm) {
   gamePrevious.PrepareMove(cl, pm);
 
   Pm_SetWindTime(gameLevel.time);
+
+  // an aircraft never feels its own wake
+  Pm_SetWakeOwner(cl->ps.client);
 
   const PMoveAircraft *a = Pm_Aircraft(gameAircraft[cl->ps.client].index);
 
@@ -157,20 +161,14 @@ void G_WriteAircraftStats(GameClient *cl) {
 
   const float bombs = cl->inventory[AMMO_BOMBS] * G_Bomb(s)->mass;
 
-  cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], bombs));
+  cl->ps.stats[STAT_MASS] = (int16_t) lroundf(Pm_AircraftMass(a, fuel, cl->inventory[AMMO_BULLETS], bombs) / (a->airship ? PM_AIRSHIP_MASS_UNIT : 1.f));
+  cl->ps.stats[STAT_GAS_LOST] = (int16_t) lroundf((1.f - G_AirshipGas(&s->hull)) * 1000.f);
 }
 
 /**
  * @see g_aces.h
  */
 void G_ClientSpawnEffect_Aces(GameClient *cl) {
-  (void) cl;
-}
-
-/**
- * @see g_aces.h
- */
-void G_ClientDepartEffect_Aces(GameClient *cl) {
   (void) cl;
 }
 
@@ -207,6 +205,11 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->rpm = running ? a->rpm : 0.f;
   s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
   s->engine = 1.f;
+  memset(s->worn, 0, sizeof(s->worn));
+
+  // the last aircraft's wakes were laid from where it flew, which this one does not fly on from
+  memset(s->wakes, 0, sizeof(s->wakes));
+
   s->elevator = s->ailerons = s->rudder = 1.f;
   s->fuelBurned = 0.f;
   s->power = running ? 1.f : 0.f;
@@ -215,6 +218,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
 
   s->arsonist = NULL;
   s->burns = 0.f;
+  memset(&s->hull, 0, sizeof(s->hull));
   s->airframe = 1.f;
   memset(s->strain, 0, sizeof(s->strain));
   s->broken = 0;
@@ -227,8 +231,18 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->damageReportTime = 0;
 
   for (int32_t i = 0; i < MAX_AIRCRAFT_MOUNTS; i++) {
+    // a gunner is his first mount's, and there is none at another that he works
+    if (i < a->numMounts && Pm_MountGunner(a, i) != i) {
+      s->gunners[i] = (GameGunner) { 0 };
+      continue;
+    }
+
     const PMoveGun *g = i < a->numMounts ? a->mounts[i].gunType : NULL;
-    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .rounds = g ? g->drum : 0 };
+    s->gunners[i] = (GameGunner) { .health = PM_GUNNER_HEALTH, .mount = i };
+    if (g) {
+      s->gunners[i].rounds = Mini(g->drum, PM_GUNNER_ROUNDS);
+      s->gunners[i].spare = PM_GUNNER_ROUNDS - s->gunners[i].rounds;
+    }
   }
 }
 
@@ -247,8 +261,9 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
   spawn->killBox = false;
   aerodrome = G_SpawnChoice(cl, aerodrome, s->index, spawn);
 
-  // a pilot who takes over a plane in the air arrives where it flies, with its engine running
-  if (G_Flight_TakeOver(cl, spawn)) {
+  // a pilot who takes over a plane in the air arrives where it flies, and an airship passing by where its
+  // route begins, with its engine running
+  if (G_Flight_TakeOver(cl, spawn) || G_Flight_ComesIn(cl, spawn)) {
     aerodrome = NULL;
   }
 
@@ -282,6 +297,12 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 
   gamePilots[cl->ps.client] = (GameAiPilot) { 0 };
 
+  s->sortie.flightTime = cl->persistent.flightTime;
+  s->sortie.score = cl->persistent.score;
+  s->sortie.objectives = cl->persistent.objectives;
+  s->sortie.kills = cl->persistent.frags;
+  s->sortie.assists = cl->persistent.assists;
+
   // the respawn has cleared the statistics, from which the movement reads the aircraft, and they
   // are not written again until the frame ends: without them, the moves until then fly aircraft 0,
   // and settle the new arrival on that one's landing gear, which may bury another's in the ground
@@ -289,15 +310,21 @@ void G_PrepareSpawn_Aces(GameClient *cl, GameClientSpawn *spawn) {
 }
 
 /**
- * @brief Flown faster than it must ever be, the aircraft's control surfaces flutter and tear.
+ * @see g_aces.h
  */
-static void G_RunAirframe(GameClient *cl, GameAircraftState *s, float dt) {
+float G_Airspeed(const GameClient *cl) {
+  return Vec3_Distance(cl->entity->velocity, G_WindAt(cl->entity->s.origin));
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_RunAirframe(GameAircraftState *s, float airspeed, float dt) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
 
-  const float speed = Vec3_Length(cl->entity->velocity);
-  if (speed > a->vne) {
-    const float flutter = (speed / a->vne - 1.f) * dt;
+  if (airspeed > a->vne) {
+    const float flutter = (airspeed / a->vne - 1.f) * dt;
     s->elevator = Maxf(0.f, s->elevator - flutter);
     s->ailerons = Maxf(0.f, s->ailerons - flutter);
     s->rudder = Maxf(0.f, s->rudder - flutter);
@@ -347,6 +374,9 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientDidMove(cl, cmd);
 
+  // what reads the wind after the move is no aircraft's
+  Pm_SetWakeOwner(-1);
+
   // a dead pilot's aircraft is their wreck, which falls on its own
   if (cl->ps.pmState.type != PM_NORMAL || cl->entity->dead) {
     return;
@@ -358,9 +388,11 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   const float dt = cmd->msec / 1000.f;
 
   G_TakeControls(s, cmd);
-  G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), dt);
-  G_RunAirframe(cl, s, dt);
-  G_RunFire(cl, s, dt);
+  const float airspeed = G_Airspeed(cl);
+  G_RunEngine(cl, s, &s->controls, s->ignition, Pm_LoadFactor(), airspeed, dt);
+  G_RunAirframe(s, airspeed, dt);
+  G_RunFire(cl, s, airspeed, dt);
+  G_RunAirship(cl, s, dt);
 
   G_FireFlarePistol(cl, s, cmd);
   G_DropBomb(cl, s);
@@ -387,6 +419,14 @@ void G_ClientDidMove_Aces(GameClient *cl, const PMoveCmd *cmd) {
   // moves it, not every frame
   const float excess = s->power > 0.f ? Pm_StarvedExcess(Pm_MixtureExcess(a, &s->controls, ent->s.origin.z), s->starved) : 0.f;
   ent->s.AIRCRAFT_MIXTURE = roundf(Clampf(excess, -1.f, 1.f) * 20.f) / 20.f;
+
+  // an airship burns along its hull, which every client lights; it has no mixture to show, in that field
+  if (a->airship) {
+    ent->s.AIRCRAFT_BURNING = (float) G_AirshipLit(&s->hull);
+    if (G_AirshipBurning(&s->hull)) {
+      ent->s.effects |= EF_ENGINE_FIRE;
+    }
+  }
 
   // the engine's condition is one state at a time: an engine that is out neither steams nor needs
   // the darker smoke told apart, and its smoke, if any, is told by EF_ENGINE_SMOKE
@@ -464,40 +504,27 @@ void G_LoadAircraft(void) {
     G_Error("No aircraft: none of models/aircraft/*/aircraft.json loaded\n");
   }
 
-  for (int32_t i = 0; i < MAX_AIRCRAFT; i++) {
-    gi.SetConfigString(CS_AIRCRAFT + i, i < count ? names[i] : "");
+  for (int32_t i = 0; i < MAX_AIRCRAFT_STRINGS; i++) {
+    char string[MAX_STRING_CHARS];
+    Pm_FormatRoster(names, count, i, string, sizeof(string));
+
+    gi.SetConfigString(CS_AIRCRAFT + i, string);
   }
 }
 
 /**
- * @brief The liveries of one aircraft: its default, and then those of its `.skin` files.
+ * @return True if the choices, as an `aircraft` of a user info or of a roster entry, name a livery for the
+ * aircraft, which is copied to `livery`.
  */
-typedef struct {
-  char names[MAX_AIRCRAFT_LIVERIES][MAX_QPATH];
-  int32_t count;
-  const PMoveAircraft *aircraft;
-} GameLiveries;
+static bool G_AircraftLivery_named(const char *choices, const PMoveAircraft *a, char *livery, size_t size) {
 
-/**
- * @return True if a roster entry flies the livery as its own, in an aircraft of this one's model: a
- * pilot's livery, which no other pilot flies.
- */
-static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery) {
+  int32_t index;
+  char named[MAX_QPATH];
 
-  for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
-    const GameAiRoster *entry = G_Ai_RosterAt(i);
-
-    char aircraft[MAX_INFO_STRING_VALUE];
-    InfoString_Get(entry->info, "aircraft", aircraft, sizeof(aircraft));
-
-    int32_t index;
-    char named[MAX_QPATH];
-
-    for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, named, sizeof(named)); n++) {
-      if (index >= 0 && !Str_CaseCompare(named, livery) &&
-          !Str_Compare(Pm_AircraftModel(Pm_Aircraft(index)), Pm_AircraftModel(a))) {
-        return true;
-      }
+  for (int32_t n = 0; G_AircraftChoice(choices, n, &index, named, sizeof(named)); n++) {
+    if (index >= 0 && !Str_CaseCompare(Pm_Aircraft(index)->name, a->name) && *named) {
+      Str_Copy(livery, named, size);
+      return true;
     }
   }
 
@@ -505,69 +532,32 @@ static bool G_AircraftLivery_reserved(const PMoveAircraft *a, const char *livery
 }
 
 /**
- * @brief `FsEnumerator` for `G_AircraftLivery`, which adds each `.skin` file's livery. A file named
- * for the default is not another.
- */
-static void G_AircraftLivery_enumerate(const char *path, void *data) {
-
-  GameLiveries *liveries = data;
-  if (liveries->count == MAX_AIRCRAFT_LIVERIES) {
-    return;
-  }
-
-  char name[MAX_QPATH];
-  StripExtension(Basename(path), name, sizeof(name));
-
-  if (*name && Str_CaseCompare(name, "default") && !G_AircraftLivery_reserved(liveries->aircraft, name)) {
-    Str_Copy(liveries->names[liveries->count++], name, MAX_QPATH);
-  }
-}
-
-/**
- * @brief Orders liveries by name, so that a bot's choice does not hang on the order the files are
- * found in.
- */
-static int G_AircraftLivery_comparator(const void *a, const void *b) {
-  return Str_Compare(a, b);
-}
-
-/**
  * @brief The livery an aircraft is flown in, which a client game draws from the aircraft's
  * `<livery>.skin`, or `default`, which is the aircraft as modelled and needs no file. A pilot flies
  * the livery that their user info's aircraft names, as `<aircraft>/<livery>`, if it is of the
- * aircraft they fly: a player chooses it in the respawn menu, and a roster entry's `aircraft` may
- * name it, as Goering's `fokker-d7f/goring`. A bot with none, or flying another aircraft than the one
- * its entry names, flies one of its aircraft's liveries that no pilot of the roster has as their own,
- * a scheme of the type's units or factory: chosen by its slot, so that it keeps its livery from one
- * flight to the next, and the bots that fly one type are spread over its liveries.
+ * aircraft they fly: a player chooses it in the respawn menu. A bot with none there, as a crew whose
+ * flight names its seat's aircraft alone, flies the one that its roster entry names for the aircraft,
+ * as Goering's `fokker-d7f/goring`. Else it flies the default, so that the pilots with liveries of
+ * their own stand out among the rest.
  */
 static void G_AircraftLivery(const GameClient *cl, const char *userInfo, const PMoveAircraft *a, char *livery, size_t size) {
-
-  Str_Copy(livery, "default", size);
 
   char aircraft[MAX_INFO_STRING_VALUE];
   InfoString_Get(userInfo, "aircraft", aircraft, sizeof(aircraft));
 
-  // the livery of the first of the aircraft they ask for that is the one they fly
-  int32_t index;
-  char named[MAX_QPATH];
+  if (G_AircraftLivery_named(aircraft, a, livery, size)) {
+    return;
+  }
 
-  for (int32_t n = 0; G_AircraftChoice(aircraft, n, &index, named, sizeof(named)); n++) {
-    if (index >= 0 && !Str_CaseCompare(Pm_Aircraft(index)->name, a->name) && *named) {
-      Str_Copy(livery, named, size);
+  if (cl->ai && cl->ai->roster) {
+    InfoString_Get(cl->ai->roster->info, "aircraft", aircraft, sizeof(aircraft));
+
+    if (G_AircraftLivery_named(aircraft, a, livery, size)) {
       return;
     }
   }
 
-  if (cl->ai) {
-    GameLiveries liveries = { .count = 1, .aircraft = a };
-    Str_Copy(liveries.names[0], "default", MAX_QPATH);
-
-    gi.EnumerateFiles(va("models/aircraft/%s/*.skin", Pm_AircraftModel(a)), G_AircraftLivery_enumerate, &liveries);
-    qsort(liveries.names + 1, liveries.count - 1, MAX_QPATH, G_AircraftLivery_comparator);
-
-    Str_Copy(livery, liveries.names[cl->ps.client % liveries.count], size);
-  }
+  Str_Copy(livery, "default", size);
 }
 
 /**

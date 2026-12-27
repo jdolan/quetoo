@@ -1,0 +1,167 @@
+{
+  "class": "View",
+  "identifier": "debrief",
+  "subviews": [
+    {
+      "class": "AcesScoreboardView",
+      "identifier": "scoreboard",
+      "layout": "table",
+      "paper": true
+    },
+    {
+      "class": "StackView",
+      "identifier": "head",
+      "subviews": [
+        {
+          "class": "StackView",
+          "identifier": "headline",
+          "subviews": [
+            {
+              "class": "Label",
+              "identifier": "result"
+            },
+            {
+              "class": "Label",
+              "identifier": "detail"
+            }
+          ]
+        },
+        {
+          "class": "StackView",
+          "identifier": "stats",
+          "subviews": [
+            {
+              "class": "StackView",
+              "identifier": "pointsStat",
+              "classNames": [
+                "stat"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "points",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Points"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "objectivesStat",
+              "classNames": [
+                "stat"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "objectives",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Objectives"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "killsStat",
+              "classNames": [
+                "stat"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "kills",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Kills"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "assistsStat",
+              "classNames": [
+                "stat"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "assists",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Assists"
+                  }
+                }
+              ]
+            },
+            {
+              "class": "StackView",
+              "identifier": "deathsStat",
+              "classNames": [
+                "stat"
+              ],
+              "subviews": [
+                {
+                  "class": "Label",
+                  "identifier": "deaths",
+                  "classNames": [
+                    "value"
+                  ]
+                },
+                {
+                  "class": "Label",
+                  "classNames": [
+                    "caption"
+                  ],
+                  "text": {
+                    "text": "Deaths"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "class": "StackView",
+      "identifier": "choices"
+    }
+  ]
+}

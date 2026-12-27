@@ -25,7 +25,7 @@
 #include "collision/cm_types.h"
 #include <Objectively/Vector.h>
 
-#define GAME_API_VERSION 51
+#define GAME_API_VERSION 52
 
 /**
  * @brief Server flags for `GameEntity`.
@@ -202,6 +202,24 @@ typedef struct {
   char     team[MAX_QPATH];
   uint32_t time;
 } GameCapture;
+
+/**
+ * @brief A human player's result of a match, submitted to the stats service at intermission: their line of
+ * the scoreboard as the match ended, or as they left it.
+ */
+typedef struct {
+  char     level[MAX_QPATH];
+  char     player[MAX_QPATH];
+  char     playerGuid[MAX_QPATH];
+  char     team[MAX_QPATH];
+  int32_t  points;
+  int32_t  objectives;
+  int32_t  frags;
+  int32_t  assists;
+  int32_t  deaths;
+  int32_t  duration; // the seconds that they were in play
+  uint32_t time;
+} GameResult;
 
 /**
  * @brief The game import provides engine functionality and core configuration
@@ -752,6 +770,12 @@ typedef struct {
   void (*PostStats)(const GameFrag *frags, size_t fragsLen, const GameCapture *captures, size_t capturesLen);
 
   /**
+   * @brief Submit the players' results of a match to the stats service, which ranks them by their points.
+   * @details For a module whose matches are played for points. It is sent as `PostStats` is.
+   */
+  void (*PostResults)(const GameResult *results, size_t resultsLen);
+
+  /**
    * @}
    */
 } GameImport;
@@ -770,6 +794,12 @@ typedef struct {
    * @brief Minor protocol version; must match that of `cgame`.
    */
   int32_t protocol;
+
+  /**
+   * @brief The product this game belongs to, `GAME_PRODUCT`, e.g. `"quetoo"`, as its client game's is. The server names it
+   * to the stats service, which keeps each product's apart.
+   */
+  const char *product;
 
   /**
    * @brief The client game module this game pairs with, e.g. `"default"`.

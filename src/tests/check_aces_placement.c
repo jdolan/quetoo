@@ -353,6 +353,44 @@ START_TEST(check_Cg_ColorMapShrink) {
 } END_TEST
 
 /**
+ * @brief Grass is mown to its own heights on an aerodrome's field, by its `mins` and `maxs` or its brush's model,
+ * to its very edge, and stands taller anywhere else, a hangar's ground and the ground under an air start included.
+ */
+START_TEST(check_Cg_GrassHeightScale) {
+
+  List *defs = Entity_LoadAll(
+    "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
+    "{ \"classname\" \"misc_hangar\" \"origin\" \"5000 5000 100\" }\n");
+
+  Entity *entities[8];
+  int32_t n = 0;
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    entities[n++] = node->element;
+  }
+
+  const Box3 models[2] = { Box3_Null(), MakeBox3(MakeVec3(100.f, 100.f, 0.f), MakeVec3(200.f, 300.f, 20.f)) };
+
+  Box3 fields[8];
+  const int32_t count = Cg_AerodromeFields(entities, n, models, 2, Entity_Value, fields, 8);
+  ck_assert_int_eq(2, count);
+
+  ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(1000.f, 2000.f)));
+  ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(1300.f, 2150.f)));
+  ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(150.f, 200.f)));
+  ck_assert_float_eq(GRASS_UNMOWN_SCALE, Cg_GrassHeightScale(fields, count, MakeVec2(1301.f, 2000.f)));
+  ck_assert_float_eq(GRASS_UNMOWN_SCALE, Cg_GrassHeightScale(fields, count, MakeVec2(-4000.f, 0.f)));
+  ck_assert_float_eq(GRASS_UNMOWN_SCALE, Cg_GrassHeightScale(fields, count, MakeVec2(5000.f, 5000.f)));
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+} END_TEST
+
+/**
  * @brief The boxes that the vegetation keeps clear of are the level's entities', as the scenario overlays them: a
  * field's, by its `mins` and `maxs` about its origin, or by its brush's inline model, with 30 m to spare; a hangar,
  * a gun, a windsock and the player's start, by a box about each. An air start, which is aloft and has no box, and
@@ -412,6 +450,14 @@ START_TEST(check_Cg_VegetationScenarioBoxes) {
  * @brief The grid answers whether a point stands within a box's plan, and its clearance of one; no boxes, or a point
  * beyond the grid, answer no.
  */
+START_TEST(check_Cg_VegetationKeepsClearOf) {
+
+  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/buildings/chapel/chapel.obj"));
+  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj"));
+  ck_assert(!Cg_VegetationKeepsClearOf("models/mapobjects/streets/verdun/m3_1.obj"));
+
+} END_TEST
+
 START_TEST(check_Cg_VegetationOccupied) {
 
   CGameVegetationOccupants occupants;
@@ -450,6 +496,63 @@ START_TEST(check_Cg_VegetationOccupied) {
 /**
  * @brief Test entry point.
  */
+/**
+ * @brief A list of terraces is read only whole, and its terraces are ordered by model and then by cell.
+ */
+START_TEST(check_Cg_ParseTerraces) {
+
+  struct {
+    CGameTerracesHeader header;
+    char models[2][CG_TERRACES_NAME];
+    CGameTerrace terraces[4];
+  } list = {
+    .header = { { 'T', 'E', 'R', 'R' }, CG_TERRACES_VERSION, 2, 4 },
+    .models = { "models/far.obj", "models/near.obj" },
+    .terraces = {
+      { .x = 600.f, .farModel = 0, .nearModel = 1 },
+      { .x = 10.f, .farModel = 1, .nearModel = CG_TERRACES_NONE },
+      { .x = -10.f, .farModel = 0, .nearModel = 1 },
+      { .x = 20.f, .farModel = 0, .nearModel = 1 },
+    },
+  };
+
+  CGameTerraces terraces;
+  ck_assert(Cg_ParseTerraces(&list, sizeof(list), &terraces));
+  ck_assert_int_eq(terraces.numModels, 2);
+  ck_assert_int_eq(terraces.numTerraces, 4);
+  ck_assert_str_eq(terraces.models + CG_TERRACES_NAME, "models/near.obj");
+
+  CGameTerraceRef refs[4];
+  ck_assert_int_eq(Cg_SortTerraces(&terraces, false, 512.f, refs), 4);
+  const int32_t far[] = { 2, 3, 0, 1 };
+  for (int32_t i = 0; i < 4; i++) {
+    ck_assert_int_eq(refs[i].terrace, far[i]);
+  }
+  ck_assert_int_eq(refs[0].cx, -1);
+  ck_assert_int_eq(Cg_SortTerraces(&terraces, true, 512.f, refs), 3);
+
+  ck_assert(!Cg_ParseTerraces(&list, sizeof(list) - 1, &terraces));
+  list.terraces[3].nearModel = 2;
+  ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
+  list.terraces[3].nearModel = 1;
+
+  const float nowhere[] = { NAN, INFINITY, -INFINITY, 1e30f };
+  float *const places[] = { &list.terraces[1].x, &list.terraces[1].y, &list.terraces[1].z };
+  for (size_t i = 0; i < lengthof(places); i++) {
+    const float was = *places[i];
+    for (size_t j = 0; j < lengthof(nowhere); j++) {
+      *places[i] = nowhere[j];
+      ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
+    }
+    *places[i] = was;
+  }
+  ck_assert(Cg_ParseTerraces(&list, sizeof(list), &terraces));
+
+  list.header.magic[0] = 'X';
+  ck_assert(!Cg_ParseTerraces(&list, sizeof(list), &terraces));
+
+} END_TEST
+
 int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
@@ -458,6 +561,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, teardown);
 
   tcase_add_test(tcase, check_Cg_SplitMix);
+  tcase_add_test(tcase, check_Cg_VegetationKeepsClearOf);
   tcase_add_test(tcase, check_Cg_GrassHash);
   tcase_add_test(tcase, check_Cg_GrassTile);
   tcase_add_test(tcase, check_Cg_GrassSample);
@@ -469,8 +573,10 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ColorMapSample);
   tcase_add_test(tcase, check_Cg_ColorMapSize);
   tcase_add_test(tcase, check_Cg_ColorMapShrink);
+  tcase_add_test(tcase, check_Cg_GrassHeightScale);
   tcase_add_test(tcase, check_Cg_VegetationScenarioBoxes);
   tcase_add_test(tcase, check_Cg_VegetationOccupied);
+  tcase_add_test(tcase, check_Cg_ParseTerraces);
 
   Suite *suite = suite_create("check_aces_placement");
   suite_add_tcase(suite, tcase);

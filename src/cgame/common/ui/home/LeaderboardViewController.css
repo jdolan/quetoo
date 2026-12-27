@@ -15,7 +15,19 @@
   min-width: 320;
 }
 
+#leaderboard #Points {
+  min-width: 100;
+}
+
 #leaderboard #Frags {
+  min-width: 100;
+}
+
+#leaderboard #Kills {
+  min-width: 100;
+}
+
+#leaderboard #Assists {
   min-width: 100;
 }
 

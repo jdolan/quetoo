@@ -319,12 +319,17 @@ void Cl_ParseServerInfo(void) {
   char movement[sizeof(server->movement)];
   char guid[sizeof(server->guid)];
   char game[sizeof(server->game)];
+  char product[sizeof(server->product)];
 
   InfoString_Get(string, "sv_hostname", hostname, sizeof(hostname));
   InfoString_Get(string, "sv_map", name, sizeof(name));
   InfoString_Get(string, "sv_scenario", scenario, sizeof(scenario));
   InfoString_Get(string, "sv_guid", guid, sizeof(guid));
   InfoString_Get(string, "gameName", game, sizeof(game));
+
+  if (InfoString_Get(string, "product", product, sizeof(product)) <= 0) {
+    Str_Copy(product, UNNAMED_PRODUCT, sizeof(product));
+  }
 
   char val[MAX_INFO_STRING_VALUE];
   const bool sequenced = InfoString_Get(string, "sequence", val, sizeof(val)) > 0;
@@ -376,6 +381,7 @@ void Cl_ParseServerInfo(void) {
     Str_Copy(server->gameplay, gameplay, sizeof(server->gameplay));
     Str_Copy(server->movement, movement, sizeof(server->movement));
     Str_Copy(server->game, game, sizeof(server->game));
+    Str_Copy(server->product, product, sizeof(server->product));
     server->maxClients = maxClients;
 
     server->clients = 0;
@@ -428,6 +434,7 @@ void Cl_ParseServerInfo(void) {
     server->gameplay[0] = '\0';
     server->movement[0] = '\0';
     server->game[0] = '\0';
+    server->product[0] = '\0';
 
     server->clients = 0;
     server->maxClients = 0;
@@ -560,10 +567,10 @@ void Cl_Servers_f(void) {
   addr.type = NA_DATAGRAM;
   addr.port = htons(PORT_MASTER);
 
-  Com_Debug(DEBUG_CLIENT, "Requesting servers from %s (%s) for protocol %d\n",
-            HOST_MASTER, Net_NetaddrToString(&addr), PROTOCOL_MAJOR);
+  Com_Debug(DEBUG_CLIENT, "Requesting %s servers from %s (%s) for protocol %d\n",
+            Cl_Product(), HOST_MASTER, Net_NetaddrToString(&addr), PROTOCOL_MAJOR);
 
-  NetChan_OutOfBandPrint(NS_UDP_CLIENT, &addr, "getservers %d", PROTOCOL_MAJOR);
+  NetChan_OutOfBandPrint(NS_UDP_CLIENT, &addr, "getservers %d %s", PROTOCOL_MAJOR, Cl_Product());
 
   Cl_SendBroadcast();
 }
@@ -578,8 +585,8 @@ void Cl_ParseServers(void) {
             Net_NetaddrToString(&netFrom), (uintptr_t) netMessage.size);
 
   if (netMessage.size <= 12) {
-    Com_Debug(DEBUG_CLIENT, "Servers list is empty (the master knows of no servers "
-              "for protocol %d)\n", PROTOCOL_MAJOR);
+    Com_Debug(DEBUG_CLIENT, "Servers list is empty (the master knows of no %s servers "
+              "for protocol %d)\n", Cl_Product(), PROTOCOL_MAJOR);
     return;
   }
 

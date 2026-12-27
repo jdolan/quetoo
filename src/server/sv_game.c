@@ -204,22 +204,22 @@ static void Sv_WriteAngles(const Vec3 angles) {
 static void *handle;
 
 /**
- * @brief `RESTClientCompletion` for `Sv_PostStats`.
+ * @brief `RESTClientCompletion` for `Sv_PostEvents`.
  */
-static void Sv_PostStatsCallback(int32_t status, Data *data, void *userData) {
-  const char *url = userData;
+static void Sv_PostEventsCallback(int32_t status, Data *data, void *userData) {
+  const char *endpoint = userData;
 
   if (status < 200 || status >= 300) {
-    Com_Warn("Sv_PostStatsCallback: POST to %s failed (HTTP %d): %.*s\n", url, status,
+    Com_Warn("Failed to POST %s (HTTP %d): %.*s\n", endpoint, status,
              data ? (int) data->length : 0, data ? (const char *) data->bytes : "");
   } else {
-    Com_Print("POST to %s: HTTP %d\n", url, status);
+    Com_Print("POST of %s: HTTP %d\n", endpoint, status);
   }
 }
 
 /**
- * @brief Serializes frag events from the game module to JSON and POSTs them
- * asynchronously to `sv_statsUrl`. Gated on `sv_public` and on the URL naming an endpoint.
+ * @brief Serializes events from the game module to JSON and POSTs them asynchronously to the endpoint of
+ * `sv_statsUrl`. Gated on `sv_public` and on the URL naming a service.
  *
  * @remarks `0` disables stats, and so does the empty string. The empty string cannot actually be
  * typed: `Cvar_Set_f` wants three tokens and an empty quoted argument does not produce one, so
@@ -228,11 +228,14 @@ static void Sv_PostStatsCallback(int32_t status, Data *data, void *userData) {
  * Each request also carries `X-Quetoo-Port` and `X-Quetoo-Hostname` headers so
  * that the stats service can disambiguate multiple server instances sharing a
  * single public IP, which it cannot otherwise distinguish (payloads only ever
- * identify a player, not the reporting server).
+ * identify a player, not the reporting server); and `X-Quetoo-Product`, the product
+ * that the game module belongs to, whose means of death and weapons these are.
+ *
+ * @param endpoint The endpoint's name, a string literal, as the completion reads it.
  */
-static void Sv_PostStats(const GameFrag *frags, size_t fragsLen, const GameCapture *captures, size_t capturesLen) {
+static void Sv_PostEvents(const char *endpoint, const JSONProperties *properties, const void *events, size_t len) {
 
-  if (!sv_statsUrl->string[0] || !Str_Compare(sv_statsUrl->string, "0") || sv_public->integer <= 0) {
+  if (!len || !sv_statsUrl->string[0] || !Str_Compare(sv_statsUrl->string, "0") || sv_public->integer <= 0) {
     return;
   }
 
@@ -241,62 +244,76 @@ static void Sv_PostStats(const GameFrag *frags, size_t fragsLen, const GameCaptu
   const char *headers[] = {
     "X-Quetoo-Port",     netPort->string,
     "X-Quetoo-Hostname", sv_hostname->string,
+    "X-Quetoo-Product",  svs.game->product,
     NULL
   };
 
-  if (fragsLen) {
+  char url[MAX_STRING_CHARS];
+  Str_Format(url, sizeof(url), "%s/api/%s", sv_statsUrl->string, endpoint);
 
-    const JSONProperties fragProperties = MakeJSONProperties(GameFrag,
-      MakeJSONProperty(GameFrag, level,         JSONSerializeCharacters, NULL, NULL),
-      MakeJSONProperty(GameFrag, attacker,      JSONSerializeCharacters, NULL, NULL),
-      MakeJSONPropertyWithKey(GameFrag, attackerGuid, "attacker_guid", JSONSerializeCharacters, NULL, NULL),
-      MakeJSONPropertyWithKey(GameFrag, attackerAi,   "attacker_ai",   JSONSerializeBoole,      NULL, NULL),
-      MakeJSONProperty(GameFrag, target,        JSONSerializeCharacters, NULL, NULL),
-      MakeJSONPropertyWithKey(GameFrag, targetGuid,   "target_guid",   JSONSerializeCharacters, NULL, NULL),
-      MakeJSONPropertyWithKey(GameFrag, targetAi,     "target_ai",     JSONSerializeBoole,      NULL, NULL),
-      MakeJSONProperty(GameFrag, weapon,        JSONSerializeCharacters, NULL, NULL),
-      MakeJSONProperty(GameFrag, mod,           JSONSerializeInt32,      NULL, NULL),
-      MakeJSONProperty(GameFrag, time,          JSONSerializeInt32,      NULL, NULL)
-    );
+  JSONContext *ctx = $(alloc(JSONContext), init);
+  Data *data = $(ctx, dataFromStructs, properties, (ident) events, len);
+  release(ctx);
+  assert(data);
 
-    static char fragsUrl[MAX_STRING_CHARS];
-    Str_Format(fragsUrl, sizeof(fragsUrl), "%s/api/frags", sv_statsUrl->string);
+  Com_Print("POSTing %zd %s to %s\n", len, endpoint, url);
+  $($$(RESTClient, sharedInstance), postAsync, url, data, headers, Sv_PostEventsCallback, (ident) endpoint);
 
-    JSONContext *ctx = $(alloc(JSONContext), init);
-    Data *data = $(ctx, dataFromStructs, &fragProperties, (ident) frags, fragsLen);
-    release(ctx);
-    assert(data);
+  release(data);
+}
 
-    Com_Print("POSTing %zd frags to %s\n", fragsLen, fragsUrl);
-    $($$(RESTClient, sharedInstance), postAsync, fragsUrl, data, headers, Sv_PostStatsCallback, fragsUrl);
+/**
+ * @brief Posts the match's frags and captures.
+ */
+static void Sv_PostStats(const GameFrag *frags, size_t fragsLen, const GameCapture *captures, size_t capturesLen) {
 
-    release(data);
-  }
+  const JSONProperties fragProperties = MakeJSONProperties(GameFrag,
+    MakeJSONProperty(GameFrag, level,         JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameFrag, attacker,      JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameFrag, attackerGuid, "attacker_guid", JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameFrag, attackerAi,   "attacker_ai",   JSONSerializeBoole,      NULL, NULL),
+    MakeJSONProperty(GameFrag, target,        JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameFrag, targetGuid,   "target_guid",   JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameFrag, targetAi,     "target_ai",     JSONSerializeBoole,      NULL, NULL),
+    MakeJSONProperty(GameFrag, weapon,        JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameFrag, mod,           JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameFrag, time,          JSONSerializeInt32,      NULL, NULL)
+  );
 
-  if (capturesLen) {
+  Sv_PostEvents("frags", &fragProperties, frags, fragsLen);
 
-    const JSONProperties captureProperties = MakeJSONProperties(GameCapture,
-      MakeJSONProperty(GameCapture, level,       JSONSerializeCharacters, NULL, NULL),
-      MakeJSONProperty(GameCapture, player,      JSONSerializeCharacters, NULL, NULL),
-      MakeJSONPropertyWithKey(GameCapture, playerGuid, "player_guid", JSONSerializeCharacters, NULL, NULL),
-      MakeJSONPropertyWithKey(GameCapture, playerAi,   "player_ai",   JSONSerializeBoole,      NULL, NULL),
-      MakeJSONProperty(GameCapture, team,        JSONSerializeCharacters, NULL, NULL),
-      MakeJSONProperty(GameCapture, time,        JSONSerializeInt32,      NULL, NULL)
-    );
+  const JSONProperties captureProperties = MakeJSONProperties(GameCapture,
+    MakeJSONProperty(GameCapture, level,       JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameCapture, player,      JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameCapture, playerGuid, "player_guid", JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameCapture, playerAi,   "player_ai",   JSONSerializeBoole,      NULL, NULL),
+    MakeJSONProperty(GameCapture, team,        JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameCapture, time,        JSONSerializeInt32,      NULL, NULL)
+  );
 
-    static char capturesUrl[MAX_STRING_CHARS];
-    Str_Format(capturesUrl, sizeof(capturesUrl), "%s/api/captures", sv_statsUrl->string);
+  Sv_PostEvents("captures", &captureProperties, captures, capturesLen);
+}
 
-    JSONContext *ctx = $(alloc(JSONContext), init);
-    Data *data = $(ctx, dataFromStructs, &captureProperties, (ident) captures, capturesLen);
-    release(ctx);
-    assert(data);
+/**
+ * @brief Posts the players' results of the match.
+ */
+static void Sv_PostResults(const GameResult *results, size_t resultsLen) {
 
-    Com_Print("POSTing %zd captures to %s\n", capturesLen, capturesUrl);
-    $($$(RESTClient, sharedInstance), postAsync, capturesUrl, data, headers, Sv_PostStatsCallback, capturesUrl);
+  const JSONProperties properties = MakeJSONProperties(GameResult,
+    MakeJSONProperty(GameResult, level,       JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameResult, player,      JSONSerializeCharacters, NULL, NULL),
+    MakeJSONPropertyWithKey(GameResult, playerGuid, "player_guid", JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameResult, team,        JSONSerializeCharacters, NULL, NULL),
+    MakeJSONProperty(GameResult, points,      JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameResult, objectives,  JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameResult, frags,       JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameResult, assists,     JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameResult, deaths,      JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameResult, duration,    JSONSerializeInt32,      NULL, NULL),
+    MakeJSONProperty(GameResult, time,        JSONSerializeInt32,      NULL, NULL)
+  );
 
-    release(data);
-  }
+  Sv_PostEvents("results", &properties, results, resultsLen);
 }
 
 /**
@@ -409,6 +426,7 @@ void Sv_InitGame(void) {
   import.ClientPrint = Sv_ClientPrint;
 
   import.PostStats = Sv_PostStats;
+  import.PostResults = Sv_PostResults;
 
   const char *dir = Sys_LibraryDir(Com_Game(), "game");
   if (!dir) {

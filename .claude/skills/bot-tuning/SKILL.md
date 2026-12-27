@@ -137,7 +137,7 @@ limit off, or the level ends at a team's 100 points, the rotation loads the next
 map, and its log overwrites the first:
 
 ```sh
-python3 src/tools/ai_profile.py run cappy --module aces --scenario autumn-1918 --clients 16 --seconds 150 \
+python3 src/tools/ai_profile.py run cappy --module aces --scenario multiplayer-night-1918 --clients 16 --seconds 150 \
     --out "$TMPDIR/a1" +set g_scoreLimit 0
 python3 src/tools/ai_profile.py aircraft "$TMPDIR/a1/write/ai_profile_cappy.log" --list
 python3 src/tools/ai_profile.py heights "$TMPDIR/a1/write/ai_profile_cappy.log"

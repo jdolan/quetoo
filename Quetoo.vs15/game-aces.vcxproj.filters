@@ -299,6 +299,9 @@
     <ClCompile Include="..\src\game\aces\g_aces_level.c">
       <Filter>src\aces</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\game\aces\g_aces_mission.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\game\aces\g_aces_objective.c">
       <Filter>src\aces</Filter>
     </ClCompile>
@@ -315,6 +318,9 @@
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\g_aces_balloon.c">
+      <Filter>src\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\aces\g_aces_searchlight.c">
       <Filter>src\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\g_aces_artillery.c">

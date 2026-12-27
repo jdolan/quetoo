@@ -32,6 +32,11 @@
 SDL_Surface *Img_LoadSurface(const char *name);
 
 /**
+ * @brief Stats the file that `Img_LoadSurface` would load for the specified name.
+ */
+bool Img_StatSurface(const char *name, int64_t *size, int64_t *modified);
+
+/**
  * @brief Loads an image from the specified constant memory.
  */
 SDL_Surface *Img_LoadSurfaceFromData(const void *data, size_t len);

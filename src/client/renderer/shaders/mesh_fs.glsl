@@ -72,6 +72,11 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform samp
 
 layout (location = 0) in CommonVertex vertex;
 
+/**
+ * @brief The share of the ambient light that the model itself keeps from the fragment, as it was baked.
+ */
+layout (location = 13) in float inOcclusion;
+
 layout (location = 0) out vec4 outColor;
 
 layout (location = 1) out float outDepth;
@@ -81,9 +86,11 @@ CommonFragment fragment;
 /**
  * @brief Computes per-fragment mesh lighting, blending down to vertex
  * lighting as distance from the camera increases (see fragmentLightingLod).
+ * The model's baked occlusion keeps the ambient light alone from it, near or far.
  */
 void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment) {
   fragmentLightingLod(vertex, fragment);
+  fragment.ambient *= 1.0 - inOcclusion * ambientOcclusion;
 }
 
 /**
@@ -146,7 +153,11 @@ void main(void) {
 
   } else {
 
-    fragment.diffuseSample = sampleMaterialStage(fragment.parallax) * vertex.color;
+    if ((material.flags & STAGE_ENVMAP_SKY) == STAGE_ENVMAP_SKY) {
+      fragment.diffuseSample = skyReflection(vertex.modelPosition, vertex.modelNormal) * vertex.color;
+    } else {
+      fragment.diffuseSample = sampleMaterialStage(fragment.parallax) * vertex.color;
+    }
 
     if (drawVoxels == 2) {
       fragment.diffuseSample.rgb = voxelHeatTint(vertex.modelPosition, fragment.diffuseSample.rgb);

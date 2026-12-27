@@ -187,14 +187,9 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
   }
 
   // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
-  const GameGroundGun *gun = dmg->attacker ? G_GroundGun(dmg->attacker) : NULL;
-  const GameTeam *team = attacker ? attacker->persistent.team : gun ? gun->team : NULL;
-
-  if (gameLevel.teams && b->team && team == b->team) {
-    damage = (int32_t) ceilf(damage * Clampf(g_friendlyFire->value, 0.f, 1.f));
-    if (damage <= 0) {
-      return;
-    }
+  damage = (int32_t) ceilf(damage * G_FriendlyFire(b->team, G_AttackerTeam(dmg->attacker)));
+  if (damage <= 0) {
+    return;
   }
 
   if (attacker && damage > 0) {
@@ -424,7 +419,7 @@ void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
   b->state = G_BALLOON_HANGING;
 
   // its livery is its team's
-  ent->s.BALLOON_LIVERY = team == &gameTeamList[TEAM_RED] ? 1 : team == &gameTeamList[TEAM_BLUE] ? 2 : 0;
+  ent->s.BALLOON_LIVERY = team ? team->id + 1 : 0;
 
   ent->s.model1 = b->model;
   ent->s.BALLOON_WINCH = b->ground;

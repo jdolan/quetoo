@@ -108,8 +108,12 @@ static uint32_t rideTimes[MAX_ENTITIES];
  * @brief The most a propeller turns in a frame, in degrees. Any faster, its blades step so far
  * between frames that they strobe, or seem to turn slowly backward, as on film. So it turns no
  * faster than this, and a trail of fainter blades behind them shows its speed instead.
+ *
+ * A rotary engine turns with its propeller, and its nine cylinders look alike every 40 degrees, so it
+ * seems to run backward past 20 degrees between the frames that are seen. This stays under half of
+ * that, for a display that shows only every other frame drawn.
  */
-#define CG_PROPELLER_STEP 12.f
+#define CG_PROPELLER_STEP 7.f
 
 /**
  * @brief The arc, in degrees, that our own propeller's trail of fainter blades covers at speed, and
@@ -173,7 +177,7 @@ typedef struct {
  * which its misfire and its dust are next due.
  */
 static CGameTrail exhaustTrails[MAX_ENTITIES], steamTrails[MAX_ENTITIES], sootTrails[MAX_ENTITIES];
-static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES];
+static uint32_t misfireTimes[MAX_ENTITIES], dustTimes[MAX_ENTITIES], hullFireTimes[MAX_ENTITIES];
 
 /**
  * @brief A flare's light, in metres, by day and by night, when it lights the dark about it farther and
@@ -216,6 +220,7 @@ void Cg_ClearEntities(void) {
   memset(sootTrails, 0, sizeof(sootTrails));
   memset(misfireTimes, 0, sizeof(misfireTimes));
   memset(dustTimes, 0, sizeof(dustTimes));
+  memset(hullFireTimes, 0, sizeof(hullFireTimes));
 
   // and the rest are the last level's entities', whose numbers this level's take
   memset(surfaces, 0, sizeof(surfaces));
@@ -607,6 +612,19 @@ static void Cg_AddFlareSmoke(const Vec3 origin) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+void Cg_AddGlow(const Vec3 origin, float size, const Vec3 color) {
+
+  cgi.AddSprite(cgi.view, &(const RenderSprite) {
+    .media = (RenderMedia *) cgameMedia.sprites.particle,
+    .origin = origin,
+    .size = size,
+    .color = color,
+  });
+}
+
+/**
  * @brief Presents a signal flare: a light, burning and sputtering, that trails grey smoke, in its pilot's own
  * color, or red. Not their team's: a team has no color of its own in aces.
  */
@@ -637,21 +655,8 @@ static void Cg_AddFlare(ClientEntity *ent) {
 
   const float corona = Mixf(1.6f, 2.6f, Cg_Darkness()) * pulse * RandomRangef(.92f, 1.08f) * (.7f + .3f * brightness);
 
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.particle,
-    .origin = ent->origin,
-    .lifetime = 1,
-    .size = corona,
-    .color = Vec3_Scale(color, .8f * brightness),
-  });
-
-  Cg_AddSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.particle,
-    .origin = ent->origin,
-    .lifetime = 1,
-    .size = corona * RandomRangef(.25f, .35f),
-    .color = Vec3_Scale(Vec3_Mix(color, Vec3_One(), .7f), brightness),
-  });
+  Cg_AddGlow(ent->origin, corona, Vec3_Scale(color, .8f * brightness));
+  Cg_AddGlow(ent->origin, corona * RandomRangef(.25f, .35f), Vec3_Scale(Vec3_Mix(color, Vec3_One(), .7f), brightness));
 
   // its smoke, a puff every so many centimetres of the path it burned since the last, anywhere within each
   Vec3 *trail = &ent->trailOrigins[TRAIL_PRIMARY];
@@ -926,11 +931,55 @@ static void Cg_AddSurfaces(const ClientEntity *ent, int32_t index, const RenderE
 }
 
 /**
+ * @see cg_aces.h
+ */
+float Cg_ObjectDistance(void) {
+  return Maxf(cg_objectDistance->value, 0.f) * cgameUnitsPerMetre;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_BeyondShadows(const Vec3 origin) {
+  return cg_shadowDistance->value > 0.f &&
+         Vec3_Distance(cgi.view->origin, origin) > cg_shadowDistance->value * cgameUnitsPerMetre;
+}
+
+/**
+ * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`.
+ * @return False if it is another kind of entity, which is not added.
+ */
+static bool Cg_AddObject(ClientEntity *ent) {
+
+  const EntityState *s = &ent->current;
+  const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
+
+  if (!IS_MESH_MODEL(model) || s->effects || s->trail) {
+    return false;
+  }
+
+  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+    .id = ent,
+    .model = model,
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .bounds = ent->bounds,
+    .absBounds = ent->absBounds,
+    .lerp = 1.f,
+    .color = Vec4_One(),
+    .fadeDistance = Cg_ObjectDistance(),
+  });
+
+  return true;
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
  */
-static void Cg_AddEntity_Aces(ClientEntity *ent) {
+static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
   if (ent->current.effects & EF_FLARE) {
     Cg_AddFlare(ent);
@@ -943,7 +992,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent)) {
+    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddSearchlight(ent) && !Cg_AddObject(ent)) {
       previous.AddEntity(ent);
     }
     return;
@@ -996,13 +1045,19 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     Cg_RideAircraft(ent, a, &e.origin, &e.angles);
   }
 
+  // an airship's hull chars as it burns
+  if (a->airship) {
+    const float char_ = Cg_AirshipChar(ent);
+    e.color = MakeVec4(char_, char_, char_, 1.f);
+  }
+
   Cg_ApplyModelSkin(livery, &e);
 
   cgi.AddEntity(cgi.view, &e);
 
   // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
   // and the rest of its crew, whom they see from the cockpit too
-  Cg_AddCrew(cgi.view, index, &e, ent);
+  Cg_AddCrew(cgi.view, index, &e, ent, livery);
 
   Cg_AddSurfaces(ent, index, &e, livery);
 
@@ -1020,12 +1075,18 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
   const bool firing = (ent->current.effects & EF_ENGINE_STATE) != EF_ENGINE_OUT && (!flying || Cg_OwnIgnition(a));
   const bool running = firing && rpm > 0.f;
 
-  const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | EF_ENGINE_FIRE)) &&
+  // an airship's fire is its hull's, and not its engines'
+  if (a->airship) {
+    Cg_AirshipFire(ent, a, &hullFireTimes[ent->current.number], e.origin, forward, right, up);
+  }
+
+  const bool smoke = (ent->current.effects & (EF_ENGINE_SMOKE | (a->airship ? 0 : EF_ENGINE_FIRE))) &&
                      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL);
 
   // its mixture: our own as our levers set it, another's as the game tells it. A rich engine smokes
   // black, thicker the richer, and near either end of its mixture an engine misfires
-  const float excess = !running ? 0.f : flying ? Cg_OwnMixtureExcess(a) : ent->current.AIRCRAFT_MIXTURE;
+  // (an airship's field is the sections of its hull that are alight, not a mixture)
+  const float excess = !running || a->airship ? 0.f : flying ? Cg_OwnMixtureExcess(a) : ent->current.AIRCRAFT_MIXTURE;
   const float soot = Clampf01((excess - CG_SOOT_FROM) / (1.f - CG_SOOT_FROM));
   const float rough = Clampf01((fabsf(excess) - CG_MISFIRE_FROM) / (1.f - CG_MISFIRE_FROM));
 
@@ -1064,11 +1125,17 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
     Cg_TellMisfire(a, running ? excess : 0.f);
   }
 
+  // the wakes its propellers are leaving, which the server has not yet told of. A wreck leaves none, and its client
+  // is its corpse's slot, which is another pilot's number
+  if (!(ent->current.effects & EF_CORPSE)) {
+    Cg_AddWakeHeads(ent->current.client, a, running, e.origin, forward, right, up);
+  }
+
   // its trails and its dust twist in its propellers' slipstream, which spins as they turn
   const Vec3 moved = Cg_EntityVelocity(ent);
 
   CGamePropwash propwash;
-  Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, running ? rpm : 0.f, Vec3_Length(moved));
+  Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, running ? rpm : 0.f, Vec3_Distance(moved, Cg_WindAt(e.origin)));
 
   // each engine smokes and burns from its own part, and the first sounds for them all
   bool sounded = false;
@@ -1211,6 +1278,24 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
       e.effects = effects;
 
       cgi.AddEntity(cgi.view, &e);
+    }
+  }
+}
+
+/**
+ * @brief Adds the entity, and takes the shadows from all that it adds, parts and crew among it, if it is
+ * far off, but never from our own aircraft or the one we follow. Its shadow goes all at once, by the
+ * entity's own distance.
+ */
+static void Cg_AddEntity_Aces(ClientEntity *ent) {
+
+  const int32_t first = cgi.view->numEntities;
+
+  Cg_AddEntity_Aces_parts(ent);
+
+  if (ent != cgi.client->entity && Cg_BeyondShadows(ent->origin)) {
+    for (int32_t i = first; i < cgi.view->numEntities; i++) {
+      cgi.view->entities[i].effects |= EF_NO_SHADOW;
     }
   }
 }

@@ -193,6 +193,61 @@ START_TEST(check_Winding_Clip_jagged) {
 
 } END_TEST
 
+/**
+ * @brief A plane that leans off an axis by less than `FLT_EPSILON` shows in its largest component
+ * is not axial: a point cut by it must not be moved to its distance.
+ */
+START_TEST(check_Winding_nearlyAxial) {
+
+  // a street's side that runs all but east to west, far enough out that its lean is a unit and more
+  const Vec3 lean = Vec3_Normalize(MakeVec3(-.0003f, 1.f, 0.f));
+  const double leanDist = Vec3_Dot(MakeVec3(0.f, 2438.f, 0.f), lean);
+
+  // the plane at y = 2438, clipped behind the leaning one, keeps every point on itself
+  const WindingClipPlane clip = { .normal = Vec3_Negate(lean), .dist = -leanDist };
+
+  Winding *w = Winding_ForPlaneClipped(MakeVec3(0.f, 1.f, 0.f), 2438.0, &clip, 1, SIDE_EPSILON);
+  ck_assert_ptr_nonnull(w);
+
+  for (int32_t i = 0; i < w->numPoints; i++) {
+    ck_assert_float_eq_tol(w->points[i].y, 2438.f, .01f);
+  }
+  Winding_Free(w);
+
+  // and a floor that the leaning plane splits is cut along it
+  w = Winding_Alloc(4);
+  w->numPoints = 4;
+  w->points[0] = MakeVec3(-6000.f, 2430.f, 0.f);
+  w->points[1] = MakeVec3(-6000.f, 2450.f, 0.f);
+  w->points[2] = MakeVec3(-5000.f, 2450.f, 0.f);
+  w->points[3] = MakeVec3(-5000.f, 2430.f, 0.f);
+
+  Winding *front, *back;
+  Winding_Split(w, lean, leanDist, SIDE_EPSILON, &front, &back);
+  ck_assert_ptr_nonnull(front);
+  ck_assert_ptr_nonnull(back);
+
+  for (int32_t i = 0; i < front->numPoints; i++) {
+    ck_assert(Vec3_Dot(front->points[i], lean) - leanDist > -.01);
+  }
+  for (int32_t i = 0; i < back->numPoints; i++) {
+    ck_assert(Vec3_Dot(back->points[i], lean) - leanDist < .01);
+  }
+
+  // the same by clipping in place
+  Winding_Clip(&w, lean, leanDist, SIDE_EPSILON);
+  ck_assert_ptr_nonnull(w);
+
+  for (int32_t i = 0; i < w->numPoints; i++) {
+    ck_assert(Vec3_Dot(w->points[i], lean) - leanDist > -.01);
+  }
+
+  Winding_Free(w);
+  Winding_Free(front);
+  Winding_Free(back);
+
+} END_TEST
+
 START_TEST(check_Winding_Split_jagged) {
 
   Winding *w = Test_JaggedWinding();
@@ -1046,6 +1101,7 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_Winding_Clip_on);
     tcase_add_test(tcase, check_Winding_Clip_jagged);
     tcase_add_test(tcase, check_Winding_Split_jagged);
+    tcase_add_test(tcase, check_Winding_nearlyAxial);
     suite_add_tcase(suite, tcase);
   }
 

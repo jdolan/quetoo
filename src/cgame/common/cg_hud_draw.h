@@ -88,8 +88,6 @@ extern Cvar *cg_chatTime;
 extern Cvar *cg_notifyLines;
 extern Cvar *cg_notifyTime;
 
-bool Cg_AttemptSelectWeapon(const PlayerState *ps);
-void Cg_TrackWeapon(const PlayerState *ps);
 void Cg_ParseCenterPrint(void);
 void Cg_InitHud(void);
 void Cg_LoadHudMedia(void);

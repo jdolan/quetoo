@@ -83,6 +83,12 @@ void G_Module_Init(void) {
     gamePrevious.WriteTeamScore = G_WriteTeamScore;
     G_WriteTeamScore = G_WriteTeamScore_Aces;
 
+    gamePrevious.ClientWillResetStats = G_ClientWillResetStats;
+    G_ClientWillResetStats = G_ClientWillResetStats_Aces;
+
+    gamePrevious.WeaponName = G_WeaponName;
+    G_WeaponName = G_WeaponName_Aces;
+
     gamePrevious.ClientDidResetStats = G_ClientDidResetStats;
     G_ClientDidResetStats = G_ClientDidResetStats_Aces;
 
@@ -124,8 +130,6 @@ void G_Module_Init(void) {
 
     G_ClientSpawnEffect = G_ClientSpawnEffect_Aces;
 
-    G_ClientDepartEffect = G_ClientDepartEffect_Aces;
-
     G_ClientPainEffect = G_ClientPainEffect_Aces;
 
     G_ClientRequestTeam = G_ClientRequestTeam_Aces;
@@ -151,6 +155,9 @@ void G_Module_Init(void) {
 
     G_Ai_PrepareCommand = G_Ai_PrepareCommand_Aces;
     G_Ai_RosterFlies = G_Ai_RosterFlies_Aces;
+
+    gamePrevious.DrawRoster = G_Ai_DrawRoster;
+    G_Ai_DrawRoster = G_Ai_DrawRoster_Aces;
     G_Ai_ReservedClients = G_Flight_ReservedClients;
 
     G_InitInventory = G_InitInventory_Aces;

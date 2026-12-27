@@ -69,7 +69,8 @@ class Game:
 
         self.log_path = Path(log)
         self.log = open(self.log_path, 'w')
-        self.proc = subprocess.Popen([ACES, '-w', str(write), '+game', 'aces', *args],
+        # our runs are no player's, so they report no session to the analytics
+        self.proc = subprocess.Popen([ACES, '-w', str(write), '+set', 'cl_analyticsUrl', '0', '+game', 'aces', *args],
                                      stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT,
                                      text=True)
         self.caffeinate = subprocess.Popen(['caffeinate', '-dims', '-w', str(self.proc.pid)])
@@ -138,8 +139,16 @@ def cmd_record(args):
     try:
         game.wait_for(r'Client game initialized', timeout=300)
         time.sleep(10)  # the bots join, and the spectator settles on one to chase
-        game.send(f'record {args.demo}')
-        game.wait_for(r'Recording to')
+        # the client refuses until it is in the level, which a first load of its ground delays, so ask until it takes
+        deadline = time.time() + 300
+        while True:
+            game.send(f'record {args.demo}')
+            try:
+                game.wait_for(r'Recording to|Already recording', timeout=2)
+                break
+            except TimeoutError:
+                if time.time() > deadline:
+                    raise
         end = time.time() + args.minutes * 60 + 60
         next_chase = time.time() + args.chase
         while time.time() < end:

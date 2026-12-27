@@ -38,6 +38,11 @@
 #define GRASS_TILE_METRES 64.f
 
 /**
+ * @brief How many times as tall the grass stands off an aerodrome's field, where nobody mows it.
+ */
+#define GRASS_UNMOWN_SCALE 2.f
+
+/**
  * @return The finished value of the splitmix64 generator for `z`, which is a good hash of it.
  */
 uint64_t Cg_Mix64(uint64_t z);
@@ -198,6 +203,21 @@ typedef struct {
 } CGameVegetationOccupants;
 
 /**
+ * @brief Collects the bounds of the level's aerodrome fields, by its entities as the scenario overlays them, as
+ * `Cg_VegetationScenarioBoxes` finds them, with nothing to spare. A place aloft has no field.
+ * @param value Reads an entity's key, as `Entity_Value` does.
+ * @return The number of boxes written to `boxes`.
+ */
+int32_t Cg_AerodromeFields(Entity *const *entities, int32_t numEntities, const Box3 *models, int32_t numModels,
+                           const Entity *(*value)(const Entity *, const char *), Box3 *boxes, int32_t max);
+
+/**
+ * @return How many times its `misc_grass`'s height a clump at `point` stands: as tall as it says on one of the
+ * fields, whose grass is mown, and `GRASS_UNMOWN_SCALE` times as tall anywhere else.
+ */
+float Cg_GrassHeightScale(const Box3 *fields, int32_t numFields, const Vec2 point);
+
+/**
  * @brief Collects the boxes that the level's entities stand in, which the vegetation keeps clear of: a field, by
  * the box it bounds, whether a brush's inline model (from `models`, by its index) or its `mins` and `maxs` about its
  * origin, with 30 m to spare; a gun, a nest, a windsock, a balloon, a hangar and the player's start, by a box about
@@ -209,6 +229,13 @@ typedef struct {
 int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities, const Box3 *models,
                                    int32_t numModels, const Entity *(*value)(const Entity *, const char *),
                                    Box3 *boxes, int32_t max);
+
+/**
+ * @return True if the vegetation and the grass keep clear of the map's model of this name, by its bounds. Not of a
+ * city's streets, under `models/mapobjects/streets/`, whose cobbles and yard walls are one model to a square: its
+ * bounds are the square.
+ */
+bool Cg_VegetationKeepsClearOf(const char *model);
 
 /**
  * @brief Sorts `count` boxes into a grid, whose arrays come from `allocate`; `deallocate` frees its scratch.
@@ -225,3 +252,63 @@ void Cg_VegetationOccupantsFree(CGameVegetationOccupants *occupants, void (*deal
  * @return True if a box of the grid stands within `clearance` of the point, in plan.
  */
 bool Cg_VegetationOccupied(const CGameVegetationOccupants *occupants, const Vec3 point, float clearance);
+
+/**
+ * @brief The list of a town's terraces that londonfu writes, for `misc_terraces`: a header, the paths of the models
+ * that they wear, `CG_TERRACES_NAME` bytes each, and a record to each terrace, all little-endian.
+ */
+#define CG_TERRACES_MAGIC "TERR"
+#define CG_TERRACES_VERSION 1
+#define CG_TERRACES_NAME 64
+#define CG_TERRACES_NONE 0xff
+
+/**
+ * @brief The list's header.
+ */
+typedef struct {
+  char magic[4];
+  int32_t version, numModels, numTerraces;
+} CGameTerracesHeader;
+
+/**
+ * @brief A terrace of the list: where its middle stands, its turn in 65536ths of a circle, and the models that it
+ * wears at any distance and near by, or `CG_TERRACES_NONE`.
+ */
+typedef struct {
+  float x, y, z;
+  uint16_t turn;
+  byte farModel, nearModel;
+} CGameTerrace;
+
+_Static_assert(sizeof(CGameTerrace) == 16, "a terrace of the list is 16 bytes");
+
+/**
+ * @brief A list that `Cg_ParseTerraces` has found sound, its parts within the data it was read from.
+ */
+typedef struct {
+  int32_t numModels, numTerraces;
+  const char *models;
+  const CGameTerrace *terraces;
+} CGameTerraces;
+
+/**
+ * @brief A terrace, as one of those drawn together: the model it wears, the cell it stands in and its index.
+ */
+typedef struct {
+  int32_t model, cx, cy, terrace;
+} CGameTerraceRef;
+
+/**
+ * @brief Reads a list of terraces.
+ * @return True if the data is a whole list of this version, whose every model is named, and every terrace's
+ * models are among them and its place within the world.
+ */
+bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out);
+
+/**
+ * @brief Orders the terraces that wear a model at the level, near by or at any distance, by their model and then by
+ * the cell of `cell` units that they stand in, so that each run of one model and cell is drawn together.
+ * @param refs Room for a reference to every terrace.
+ * @return The count of references written.
+ */
+int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool isNear, float cell, CGameTerraceRef *refs);

@@ -29,6 +29,134 @@
 /**
  * @see g_aces_flight.h
  */
+void G_AirshipTear(GameAirshipHull *hull) {
+  hull->leaked = Clampf01(hull->leaked + 1.f / G_AIRSHIP_SECTIONS);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t G_AirshipSection(const PMoveAircraft *a, float x) {
+
+  const Box3 gas = Pm_AirshipGas(a);
+
+  const float length = Maxf(gas.maxs.x - gas.mins.x, FLT_EPSILON);
+  const int32_t section = (int32_t) floorf((gas.maxs.x - x) / length * G_AIRSHIP_SECTIONS);
+
+  return Maxi(0, Mini(section, G_AIRSHIP_SECTIONS - 1));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+bool G_AirshipHit(GameAirshipHull *hull, int32_t section, float damage) {
+
+  hull->leaked = Clampf01(hull->leaked + damage * G_AIRSHIP_LEAK);
+
+  // a section that burns is past heating
+  if (hull->burnt[section] > 0.f) {
+    return false;
+  }
+
+  hull->heat[section] += damage;
+  if (hull->heat[section] < G_AIRSHIP_IGNITE) {
+    return false;
+  }
+
+  hull->heat[section] = 0.f;
+  hull->burnt[section] = .01f;
+  return true;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void G_AirshipBurn(GameAirshipHull *hull, float dt) {
+
+  float burnt[G_AIRSHIP_SECTIONS];
+  memcpy(burnt, hull->burnt, sizeof(burnt));
+
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+
+    hull->heat[i] = Maxf(0.f, hull->heat[i] - G_AIRSHIP_COOL * dt);
+
+    if (burnt[i] <= 0.f) {
+      continue;
+    }
+
+    hull->burnt[i] = Minf(1.f, burnt[i] + dt / G_AIRSHIP_BURN);
+
+    // it lights the sections either side of it, once enough of it has burnt
+    if (burnt[i] >= G_AIRSHIP_SPREAD) {
+      for (int32_t j = i - 1; j <= i + 1; j += 2) {
+        if (j >= 0 && j < G_AIRSHIP_SECTIONS && hull->burnt[j] <= 0.f) {
+          hull->burnt[j] = .01f;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * @return The share of the hull that has burnt away, 0 to 1: its sections' burnt, over their number.
+ */
+static float G_AirshipBurnt(const GameAirshipHull *hull) {
+
+  float burnt = 0.f;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    burnt += hull->burnt[i];
+  }
+
+  return burnt / G_AIRSHIP_SECTIONS;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float G_AirshipGas(const GameAirshipHull *hull) {
+  return (1.f - hull->leaked) * (1.f - G_AirshipBurnt(hull));
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t G_AirshipBurning(const GameAirshipHull *hull) {
+
+  int32_t burning = 0;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    if (hull->burnt[i] > 0.f && hull->burnt[i] < 1.f) {
+      burning |= 1 << i;
+    }
+  }
+
+  return burning;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t G_AirshipLit(const GameAirshipHull *hull) {
+
+  int32_t lit = 0;
+  for (int32_t i = 0; i < G_AIRSHIP_SECTIONS; i++) {
+    if (hull->burnt[i] > 0.f) {
+      lit |= 1 << i;
+    }
+  }
+
+  return lit;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+bool G_AirshipBroken(const GameAirshipHull *hull) {
+  return G_AirshipBurnt(hull) >= G_AIRSHIP_BREAK;
+}
+
+/**
+ * @see g_aces_flight.h
+ */
 float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float bombs) {
 
   return a->emptyMass + a->crew * PM_CREW_MASS + fuel * PM_FUEL_DENSITY + bullets * PM_BULLET_MASS + bombs;
@@ -62,6 +190,29 @@ float Pm_AircraftMass(const PMoveAircraft *a, float fuel, int32_t bullets, float
 #define PM_FLY_STALL_MARGIN .85f
 
 /**
+ * @brief What Pm_FlyTowardInBank's `handling` takes from an ace's, at a handling of 0, a novice's: the share of
+ * the stalling angle that the stick pulls to, which is wide of the stall's edge, and the share of the roll
+ * rate that the ailerons ask, which is a clumsy turn.
+ */
+#define PM_FLY_STALL_MARGIN_NOVICE .55f
+#define PM_FLY_ROLL_NOVICE .7f
+
+/**
+ * @brief The multiple of its stalling speed that the stick keeps an aircraft's stall below its airspeed by in
+ * a turn that it holds to a bank, and that Pm_BankLimit keeps a turn to.
+ */
+#define PM_BANK_STALL 1.15f
+
+/**
+ * @brief The share of its stalling angle that the stick's pull is eased by, near the ground, with the ailerons
+ * fully over against the bank; the multiple of its stalling speed below which it is; and the bank, in degrees,
+ * beyond which.
+ */
+#define PM_FLY_ROLL_EASE .25f
+#define PM_FLY_ROLL_SLOW 1.5f
+#define PM_FLY_ROLL_BANK 20.f
+
+/**
  * @brief On the ground, Pm_FlyTowardInWind's rudder, as a share of its travel, for each radian that the
  * nose points off the direction, which holds the propeller's swing, and against each radian per
  * second that it swings, which catches a swing before it grows; and its elevator, as a share of its
@@ -91,9 +242,54 @@ Vec3 Pm_CrabCourse(const Vec3 direction, const Vec3 wind, float airspeed) {
 }
 
 /**
+ * @brief The angle, in degrees, of a heading that the helmsman's rudder is slack at, and the vertical speed, in metres a second,
+ * that he asks of his height's error, for each metre of it, within the limit.
+ */
+#define PM_AIRSHIP_HELM 8.f
+#define PM_AIRSHIP_HEIGHT_GAIN .03f
+#define PM_AIRSHIP_HEIGHT_RATE 2.f
+
+/**
  * @see g_aces_flight.h
  */
-void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
+void Pm_AirshipCourse(const PMoveAircraft *a, const PMoveState *s, float mass, float gas, const Vec3 course, const Vec3 wind,
+                      float height, float speed, PMoveControls *controls) {
+
+  *controls = (PMoveControls) { 0 };
+
+  // the heading to point the nose, to make the course good, and the rudder to turn toward it: a left turn is a left rudder
+  const Vec3 heading = Pm_CrabCourse(MakeVec3(course.x, course.y, 0.f), MakeVec3(wind.x, wind.y, 0.f), speed);
+  const float wanted = Degrees(atan2f(heading.y, heading.x));
+  const float error = AngleDelta(s->viewAngles.y, wanted);
+
+  controls->rudder = -Clampf(error / PM_AIRSHIP_HELM, -1.f, 1.f);
+
+  // the speed that its throttle holds it to: the cube of it, over the thin air's drag, from full power at its top speed
+  // (what its engines give for a throttle at its height, by `Pm_EngineOutput`)
+  const float cube = powf(Clampf(speed / Maxf(a->maxSpeed, 1.f), 0.f, 1.f), 3.f);
+
+  PMoveControls full = { .throttle = 1.f, .radiator = 1.f, .mixture = Pm_IdealMixture(a, s->origin.z) };
+  const float output = Pm_EngineOutput(a, &full, s->origin.z, 1.f);
+
+  controls->throttle = Clampf01(cube * Pm_AirDensity(s->origin.z) / Maxf(output, .1f));
+  controls->radiator = 1.f;
+  controls->mixture = full.mixture;
+
+  // its height: the vertical speed that its error asks, less what its gas already gives it, by its elevator
+  const float rise = Clampf((height - s->origin.z) * PM_AIRSHIP_HEIGHT_GAIN, -PM_AIRSHIP_HEIGHT_RATE, PM_AIRSHIP_HEIGHT_RATE);
+  const float settle = Clampf((Pm_AirshipHeight(a, mass, gas) - s->origin.z) / PM_AIRSHIP_SETTLE, -PM_AIRSHIP_CLIMB, PM_AIRSHIP_CLIMB);
+
+  const float flow = Clampf01(Vec3_Length(Vec3_Subtract(s->velocity, MakeVec3(wind.x, wind.y, 0.f))) / Maxf(a->maxSpeed, 1.f));
+  controls->elevator = Clampf((rise - settle) / (PM_AIRSHIP_ELEVATOR * Maxf(flow * flow, .1f)), -1.f, 1.f);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FlyTowardInBank(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, float maxBank,
+                        float handling, float panic, PMoveControls *controls) {
+
+  const float margin = Mixf(PM_FLY_STALL_MARGIN_NOVICE, PM_FLY_STALL_MARGIN, Clampf01(handling));
 
   Vec3 forward, right, up;
   Vec3_Vectors(s->viewAngles, &forward, &right, &up);
@@ -155,10 +351,18 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
     rollError = Radians(side * PM_FLY_HARD_BANK - roll);
   }
 
+  // held to a bank, it banks no further, whatever the direction
+  const float banked = Radians(roll) + rollError;
+  const bool held = maxBank > 0.f && fabsf(banked) > maxBank;
+  if (held) {
+    rollError = copysignf(maxBank, banked) - Radians(roll);
+  }
+
   // an aircraft that turns by inertia is aimed with its rates as well as its errors, as a pilot leads
   // it, so that it comes onto the direction rather than swinging through it and back
   const float quick = Clampf01((a->rollRate - PM_FLY_QUICK_FROM) / PM_FLY_QUICK_RANGE);
-  controls->aileron = Clampf(Degrees(rollError) / (a->rollRate * Mixf(PM_FLY_ROLL, PM_FLY_ROLL_FAST, quick)) - quick * PM_FLY_DAMP_ROLL * s->angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
+  const float roller = Mixf(PM_FLY_ROLL_NOVICE, 1.f, Clampf01(handling));
+  controls->aileron = roller * Clampf(Degrees(rollError) / (a->rollRate * Mixf(PM_FLY_ROLL, PM_FLY_ROLL_FAST, quick)) - quick * PM_FLY_DAMP_ROLL * s->angularVelocity.z / Radians(a->rollRate), -1.f, 1.f);
 
   // the elevator, short of the stall at the speed, pulls toward the direction as the wings come
   // round to it, and pushes, more gently, for a direction below the nose
@@ -166,15 +370,56 @@ void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 
   const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * speed * speed;
   const float liftLimit = a->gLimit * a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE);
   const float alphaUp = Minf(PM_ELEVATOR_STALL * a->stallAngle, liftLimit);
-  const float ceiling = Clampf((PM_FLY_STALL_MARGIN * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
+  const float ceiling = Clampf((margin * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f), 0.f, 1.f);
 
   const float pitchError = dx < 0.f ? error : atan2f(dz, dx);
   const float aligned = cosf(Clampf(rollError, -(float) M_PI_2, (float) M_PI_2));
-  controls->elevator = Clampf(pitchError * PM_FLY_PULL * aligned, -.6f, ceiling);
+  float elevator = pitchError * PM_FLY_PULL * aligned;
+
+  // held to its bank, it pulls as its turn takes, to lift its weight across its bank, and against how far
+  // its flight path is off as steep as the direction, rather than round after the direction, which would
+  // climb it into a stall. It pulls its wing no further than flies it level a margin above its stall, and
+  // less while its wings have yet to come round: at the stall's edge it wound into a spiral that its
+  // ailerons could not lift it out of
+  if (held) {
+    const Vec3 air = Vec3_Subtract(s->velocity, wind);
+    const float path = asinf(Clampf(air.z / Maxf(speed, 1.f), -1.f, 1.f));
+    const float lift = a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE * Maxf(cosf(Radians(roll)), .2f));
+    const float slow = PM_BANK_STALL * a->stallSpeed;
+    const float most = a->mass * PM_GRAVITY /
+      (.5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * slow * slow * a->wingArea * PM_LIFT_SLOPE);
+    elevator = (lift - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f) +
+      (asinf(Clampf(dir.z, -1.f, 1.f)) - path) * PM_FLY_PULL;
+    elevator = Minf(elevator, (most - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f)) * aligned;
+  }
+  controls->elevator = Clampf(elevator, -.6f, ceiling);
+
+  // near the ground and slow, the further it holds its ailerons over against its bank, the less it pulls:
+  // rolling against a wake or a gust at the stall's edge, it dropped the wing that it lifted, and wound into
+  // a spiral
+  if (maxBank > 0.f && speed < PM_FLY_ROLL_SLOW * a->stallSpeed && fabsf(roll) > PM_FLY_ROLL_BANK &&
+      controls->aileron * roll < 0.f) {
+    const float eased = margin - PM_FLY_ROLL_EASE * fabsf(controls->aileron);
+    controls->elevator = Minf(controls->elevator,
+                              Maxf(0.f, (eased * a->stallAngle - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f)));
+  }
 
   // and it coordinates the turn with the rudder, which holds the nose to the roll against the yaw
   // that the ailerons make
   controls->rudder = Clampf(PM_FLY_COORDINATE * Radians(a->rollRate) * controls->aileron, -.7f, .7f);
+
+  // a pilot in a panic hauls the stick back, past the stall, and kicks the rudder into the turn
+  if (panic > 0.f) {
+    controls->elevator = Mixf(controls->elevator, 1.f, Clampf01(panic));
+    controls->rudder = Mixf(controls->rudder, roll < 0.f ? -1.f : 1.f, Clampf01(panic));
+  }
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_FlyTowardInWind(const PMoveAircraft *a, const PMoveState *s, const Vec3 direction, const Vec3 wind, PMoveControls *controls) {
+  Pm_FlyTowardInBank(a, s, direction, wind, 0.f, 1.f, 0.f, controls);
 }
 
 /**
@@ -352,11 +597,9 @@ void Pm_FormationCourse(const PMoveAircraft *a, const PMoveState *s, const Vec3 
 
 /**
  * @brief Pm_ClimbAngle's flight path, in radians for each metre that the aircraft is short of its
- * altitude, so that it levels off over a hundred metres or so; and the steepest, in radians, at which
- * it comes down to an altitude below it.
+ * altitude, so that it levels off over a hundred metres or so.
  */
 #define PM_CLIMB_LEVEL .002f
-#define PM_CLIMB_DESCENT .1f
 
 /**
  * @brief The rate, per second, at which Pm_ClimbAngle learns the angle by which the stick leaves the
@@ -473,6 +716,60 @@ void Pm_FlightClimb(const PMoveAircraft *const *aircraft, const float *condition
       *rate = r;
     }
   }
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_FlareAngle(const PMoveAircraft *a, const PMoveState *s, const Vec3 wind, float sink) {
+
+  const Vec3 air = Vec3_Subtract(s->velocity, wind);
+  const float airspeed = Maxf(Vec3_Length(air), 1.f);
+
+  const float wanted = asinf(Clampf(-sink / airspeed, -1.f, 0.f));
+  const float path = asinf(Clampf(air.z / airspeed, -1.f, 1.f));
+
+  // the angle at which its wing carries its weight, short of the stall
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(s->origin.z) * airspeed * airspeed;
+  const float carries = Minf(a->mass * PM_GRAVITY / (Maxf(pressure, 1.f) * a->wingArea * PM_LIFT_SLOPE),
+                             PM_FLY_STALL_MARGIN * a->stallAngle);
+
+  // and the stick, which works by how far the nose is off the direction, holds that angle with the nose
+  // short of it by so much
+  const float alphaUp = PM_ELEVATOR_STALL * a->stallAngle;
+  const float shortBy = (carries - PM_TRIM_ANGLE) / Maxf(alphaUp - PM_TRIM_ANGLE, .01f) / PM_FLY_PULL;
+
+  return wanted + (wanted - path) + carries + shortBy;
+}
+
+/**
+ * @brief Pm_BankLimit's share of an aircraft's spare power that a turn may take, the rest to climb by; and
+ * the least bank, in radians, that it gives, which any aircraft needs to turn at all.
+ */
+#define PM_BANK_SPARE .5f
+#define PM_BANK_LEAST .35f
+
+/**
+ * @see g_aces_flight.h
+ */
+float Pm_BankLimit(const PMoveAircraft *a, float altitude, float airspeed, float condition) {
+
+  const float climbSpeed = Pm_ClimbSpeed(a, altitude);
+  const float rate = Maxf(0.f, Pm_ClimbRate(a, altitude, climbSpeed, 1.f, condition));
+
+  // the drag that its wing's lift makes, level, which grows with the square of the lift, and the force
+  // that its spare power would spend on more of it
+  const float weight = a->mass * PM_GRAVITY;
+  const float pressure = .5f * PM_AIR_DENSITY * Pm_AirDensity(altitude) * airspeed * airspeed;
+  const float drag = a->dragInduced * weight * weight / Maxf(pressure * a->wingArea, 1.f);
+  const float spare = PM_BANK_SPARE * rate * weight / Maxf(airspeed, 1.f);
+
+  // the lift that it may make, as a multiple of its weight: what that spare power holds, and no more
+  // than its wing gives short of the stall, whose speed grows with the root of the lift
+  const float margin = airspeed / (PM_BANK_STALL * a->stallSpeed);
+  const float load = Maxf(1.f, Minf(sqrtf(1.f + spare / Maxf(drag, 1.f)), margin * margin));
+
+  return Maxf(PM_BANK_LEAST, acosf(1.f / load));
 }
 
 /**
@@ -798,7 +1095,7 @@ float Pm_BalloonClimb(uint32_t elapsed, float height) {
 /**
  * @see g_aces_flight.h
  */
-int32_t Pm_BalloonCredit(const float *damage, int32_t count) {
+int32_t Pm_MostDamage(const float *damage, int32_t count) {
 
   int32_t credit = -1;
   float most = 0.f;
@@ -819,6 +1116,30 @@ int32_t Pm_BalloonCredit(const float *damage, int32_t count) {
  * boxes that met overlap, which for a wing struck at its trailing edge is that edge.
  */
 #define PM_COLLISION_MARGIN .25f
+
+/**
+ * @see g_aces_flight.h
+ */
+int32_t Pm_AirframeStructure(const PMoveAircraft *a, const Vec3 point, bool other) {
+
+  // the tail begins where the boxes of its elevator and rudder do
+  float tail = -FLT_MAX;
+  for (int32_t i = 0; i < a->numHitBoxes; i++) {
+    if (a->hitZones[i] == PM_ZONE_ELEVATOR || a->hitZones[i] == PM_ZONE_RUDDER) {
+      tail = Maxf(tail, a->hitBoxes[i].maxs.x);
+    }
+  }
+
+  if (point.x < tail) {
+    return 2;
+  }
+
+  if (fabsf(point.y) < .1f) {
+    return other ? 1 : 0;
+  }
+
+  return point.y > 0.f ? 0 : 1;
+}
 
 /**
  * @see g_aces_flight.h
@@ -860,6 +1181,8 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
     case PM_ZONE_AILERONS:
       *structure = side;
       return PM_PART_WING;
+    case PM_ZONE_GAS:
+      return PM_PART_HULL;
     case PM_ZONE_AIRFRAME:
       break;
   }
@@ -945,7 +1268,7 @@ PMoveCollisionPart Pm_CollisionPart(const PMoveAircraft *a, int32_t box, const V
  * @return True if the part is hard: a nose, a cockpit, or the fuselage about them.
  */
 static bool Pm_CollisionHard(PMoveCollisionPart part) {
-  return part != PM_PART_WING && part != PM_PART_TAIL;
+  return part != PM_PART_WING && part != PM_PART_TAIL && part != PM_PART_HULL;
 }
 
 /**
@@ -965,6 +1288,11 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
     return 0;
   }
 
+  // an airship's hull is torn, and no more, by whatever flies into it
+  if (part == PM_PART_HULL) {
+    return PM_LOSE_GAS;
+  }
+
   if (Pm_CollisionDestroys(part, other, speed)) {
     return PM_LOSE_PILOT | PM_LOSE_ENGINE | (Pm_CollisionHard(part) ? PM_LOSE_WINGS : PM_LOSE_STRUCTURE);
   }
@@ -977,6 +1305,7 @@ int32_t Pm_CollisionLosses(PMoveCollisionPart part, PMoveCollisionPart other, fl
     case PM_PART_GUNNER:
       return PM_LOSE_GUNNER;
     case PM_PART_FUSELAGE:
+    case PM_PART_HULL:
       return 0;
     case PM_PART_WING:
     case PM_PART_TAIL:
@@ -1019,8 +1348,8 @@ PMoveCollisionContact Pm_CollisionContact(PMoveCollisionPart a, PMoveCollisionPa
  * the 18-pounder's, 1.8 kg in the 4.5-inch's and 4.5 to 9 kg in the 6-inch's, beside the 2 kg of a 20 lb
  * bomb, whose 200 damage reaches 30 m.
  *
- * And the guns that fire at aircraft, which have no models of their own yet, so that the 18-pounder's
- * stands in for each, and its box and its muzzle with it:
+ * And the guns that fire at aircraft, whose models, bounds and muzzles are those of aces-data's
+ * scripts/aces/groundguns.py:
  *
  * - The anti-aircraft gun, "Archie" to the pilots it fired at, stands for the 3-inch guns that every army
  *   had by 1916: the British 13-pounder 9 cwt, an 18-pounder's barrel lined down to 76.2 mm on a high
@@ -1086,11 +1415,12 @@ static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
   },
   [PM_ARTILLERY_AA_GUN] = {
     .name = "aa-gun",
-    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .model = FLAK_MODEL,
     .title = "Anti-Aircraft Gun",
     .role = ARTILLERY_FLAK,
-    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
-    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .bounds = { .mins = { .x = -1.50f, .y = -1.30f, .z = 0.f }, .maxs = { .x = 1.50f, .y = 1.30f, .z = 1.85f } },
+    .muzzle = { .x = 1.75f, .y = 0.f, .z = FLAK_TRUNNIONS },
+    .trunnions = FLAK_TRUNNIONS,
     .calibre = .0762f,
     .velocity = PM_FLAK_VELOCITY,
     .drag = PM_FLAK_DRAG,
@@ -1107,11 +1437,12 @@ static const PMoveArtillery pmArtillery[PM_NUM_ARTILLERY] = {
   },
   [PM_ARTILLERY_MACHINE_GUN] = {
     .name = "machine-gun",
-    .model = "models/mapobjects/artillery/light-gun/light-gun.obj",
+    .model = NEST_MODEL,
     .title = "Machine Gun",
     .role = ARTILLERY_MACHINE_GUN,
-    .bounds = { .mins = { .x = -2.20f, .y = -1.03f, .z = 0.f }, .maxs = { .x = 2.20f, .y = 1.03f, .z = 1.63f } },
-    .muzzle = { .x = 2.20f, .y = 0.f, .z = 1.47f },
+    .bounds = { .mins = { .x = -1.20f, .y = -1.20f, .z = 0.f }, .maxs = { .x = 1.20f, .y = 1.20f, .z = 2.00f } },
+    .muzzle = { .x = .76f, .y = 0.f, .z = NEST_TRUNNIONS },
+    .trunnions = NEST_TRUNNIONS,
     .calibre = .0077f,
     .velocity = PM_BULLET_SPEED,
     .drag = PM_BULLET_DRAG,

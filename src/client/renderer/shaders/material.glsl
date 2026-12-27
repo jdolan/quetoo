@@ -67,6 +67,7 @@
 #define STAGE_MASK_SUBVIEW  (STAGE_PORTAL | STAGE_REFLECT)
 
 #define STAGE_FADE          (1 << 24)
+#define STAGE_ENVMAP_SKY    (1 << 25)
 #define STAGE_DRAW          (1 << 30)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
@@ -144,15 +145,40 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube te
 
 #if defined(FRAGMENT_SHADER)
 /**
- * @return The sky's color behind a point, along the line of sight from the eye, as the sky is
- * drawn there, tinted, veiled and hazed toward the horizon, without the sun's disc: its cubemap is
- * addressed with x mirrored (see skyProjection). The world fades into it at the horizon, so it
- * must be hazed as sky_fs hazes it, or the far land stands out against the sky behind it.
+ * @return The sky's color in the direction, as the sky is drawn there, tinted, veiled and hazed
+ * toward the horizon, without the sun's disc: its cubemap is addressed with x mirrored (see
+ * skyProjection).
  */
-vec3 skyColor(in vec3 position) {
-  const vec3 dir = normalize(position - viewOrigin());
+vec3 skyColorToward(in vec3 dir) {
   const vec3 sky = skyLight(texture(textureSky, vec3(-dir.x, dir.y, dir.z)).rgb, dir);
   return mix(sky, fogColor.rgb, skyFogFactor(dir));
+}
+
+/**
+ * @return The sky's color behind a point, along the line of sight from the eye. The world fades into
+ * it at the horizon, so it must be hazed as sky_fs hazes it, or the far land stands out against the
+ * sky behind it.
+ */
+vec3 skyColor(in vec3 position) {
+  return skyColorToward(normalize(position - viewOrigin()));
+}
+
+/**
+ * @brief The share of the light that a pane of glass reflects of what stands straight before it: 4% at
+ * each of its two faces.
+ */
+#define GLASS_REFLECTANCE 0.08
+
+/**
+ * @return The sky as a pane of glass at the point reflects it to the eye, and in alpha how much of it: a
+ * little of what stands straight before the glass, and all of it along the glass, by Schlick's law. Its two
+ * faces reflect alike, so the normal may point to either.
+ */
+vec4 skyReflection(in vec3 position, in vec3 normal) {
+  const vec3 dir = normalize(position - viewOrigin());
+  const vec3 n = faceforward(normalize(normal), dir, normal);
+  const float c = clamp(1.0 + dot(n, dir), 0.0, 1.0);
+  return vec4(skyColorToward(reflect(dir, n)), mix(GLASS_REFLECTANCE, 1.0, c * c * c * c * c));
 }
 #endif
 
@@ -440,7 +466,9 @@ vec3 sampleMaterialNormal(in vec2 texcoord, in mat3 tbn) {
  * An opaque map, a JPEG's or one that the renderer derives from the diffusemap, shines at the
  * material's specularity throughout, as every map did before the alpha was read. The alpha is in
  * the sample that the color is, so the gloss costs no fetch: it is filtered and mipmapped with
- * the color, and Toksvig then lowers the exponent it gives where the normalmap varies.
+ * the color, and Toksvig then lowers the exponent it gives where the normalmap varies, as far as it does
+ * in the mip level that is on the screen: the ripples of water that a pixel far below spans average to a
+ * normal that hardly tilts, and under a sharp highlight it flips the pixel from bright to dark each frame.
  */
 vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
@@ -450,7 +478,8 @@ vec4 sampleMaterialSpecular(in vec2 texcoord) {
 
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
   vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
-  vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), 1.0).xyz * 2.0 - 1.0) * roughness;
+  const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
+  vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
 
   float power = pow(1.0 + material.specularity * texel.a, 4.0);
   specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
@@ -483,9 +512,14 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
 }
 
 /**
- * @brief Samples the material tint map.
+ * @brief Samples the material tint map, which is empty for a material without its layer.
  */
 vec4 sampleMaterialTint(in vec2 texcoord) {
+
+  if (textureSize(textureMaterial, 0).z < 4) {
+    return vec4(0.0);
+  }
+
   return texture(textureMaterial, vec3(texcoord, 3));
 }
 

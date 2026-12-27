@@ -42,6 +42,15 @@ typedef struct {
   Vector *f;
 } RenderObjGroup;
 
+/**
+ * @brief The position of an OBJ vertex, and its baked occlusion, which `v x y z r g b` gives as a grey:
+ * the share of the ambient light that reaches it, as Blender and others write a vertex's color.
+ */
+typedef struct {
+  Vec3 position;
+  float occlusion;
+} RenderObjVertex;
+
 typedef struct {
   Vector *v;
   Vector *vt;
@@ -124,7 +133,7 @@ static bool R_LoadObjModel(RenderModel *mod, void *buffer) {
   out->numFrames = 1;
 
   RenderObj obj = {
-    .v = $(alloc(Vector), initWithSize, sizeof(Vec3)),
+    .v = $(alloc(Vector), initWithSize, sizeof(RenderObjVertex)),
     .vt = $(alloc(Vector), initWithSize, sizeof(Vec2)),
     .vn = $(alloc(Vector), initWithSize, sizeof(Vec3)),
     .g = $(alloc(Vector), initWithSize, sizeof(RenderObjGroup)),
@@ -141,10 +150,15 @@ static bool R_LoadObjModel(RenderModel *mod, void *buffer) {
 
     Vec3 vec;
     if (Str_CompareN("v ", line, Str_Length("v ")) == 0) {
-      if (Parse_QuickPrimitive(line + Str_Length("v "), PARSER_NO_COMMENTS, PARSE_DEFAULT, PARSE_FLOAT, &vec, 3) == 3) {
-        vec = MakeVec3(vec.x, vec.z, vec.y);
-        mod->bounds = Box3_Append(mod->bounds, vec);
-        $(obj.v, add, &vec);
+      float v[6];
+      const size_t count = Parse_QuickPrimitive(line + Str_Length("v "), PARSER_NO_COMMENTS, PARSE_DEFAULT, PARSE_FLOAT, v, lengthof(v));
+      if (count >= 3) {
+        const RenderObjVertex vertex = {
+          .position = MakeVec3(v[0], v[2], v[1]),
+          .occlusion = count == lengthof(v) ? 1.f - Clampf01((v[3] + v[4] + v[5]) / 3.f) : 0.f,
+        };
+        mod->bounds = Box3_Append(mod->bounds, vertex.position);
+        $(obj.v, add, (ident) &vertex);
       }
     } else if (Str_CompareN("vt ", line, Str_Length("vt ")) == 0) {
       if (Parse_QuickPrimitive(line + Str_Length("vt "), PARSER_NO_COMMENTS, PARSE_DEFAULT, PARSE_FLOAT, &vec, 2) == 2) {
@@ -280,9 +294,10 @@ static bool R_LoadObjModel(RenderModel *mod, void *buffer) {
         }
 
         const RenderMeshVertex v = {
-          .position = VectorValue(obj.v, Vec3, fv->v - 1),
+          .position = VectorElement(obj.v, RenderObjVertex, fv->v - 1)->position,
           .diffusemap = fv->vt ? VectorValue(obj.vt, Vec2, fv->vt - 1) : Vec2_Zero(),
           .normal = VectorValue(obj.vn, Vec3, fv->vn - 1),
+          .occlusion = VectorElement(obj.v, RenderObjVertex, fv->v - 1)->occlusion,
         };
 
         fv->el = R_FindOrAppendObjVertex(face, &table, &v);

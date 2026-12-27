@@ -63,6 +63,18 @@ CollisionTrace Test_TraceFloor(const Vec3 start, const Vec3 end, const Box3 boun
 }
 
 /**
+ * @see tests.h
+ */
+void Test_WriteFile(const char *path, const char *content) {
+
+  File *file = Fs_OpenWrite(path);
+  ck_assert_msg(file != NULL, "Failed to open %s for writing", path);
+
+  Fs_Print(file, "%s", content);
+  Fs_Close(file);
+}
+
+/**
  * @brief Stands a cvar in for the one that a test's subsystem has not registered.
  */
 void Test_StubCvar(TestCvarStub *stub, Cvar **variable, float value) {

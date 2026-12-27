@@ -546,17 +546,6 @@ typedef void (*GameClientSpawnEffectHook)(GameClient *cl);
 extern GameClientSpawnEffectHook G_ClientSpawnEffect;
 
 /**
- * @brief Shows a client leaving play, as they disconnect or turn spectator: by default, a burst of
- * gibs where they were, sent as the muzzle flash `MZ_LOGOUT`.
- * @details Replaceable. A feature whose players leave otherwise, as aircraft that are simply gone,
- * shows it its own way, or not at all. A module without `G_WEAPONS`, whose client game does not
- * parse muzzle flashes, replaces it.
- */
-typedef void (*GameClientDepartEffectHook)(GameClient *cl);
-
-extern GameClientDepartEffectHook G_ClientDepartEffect;
-
-/**
  * @brief Shows the pain of a client who took damage this frame: by default, a pain sound by their
  * health, at most one each 700 ms.
  * @details Replaceable. A feature whose players are hurt otherwise, as pilots whose aircraft are
@@ -684,6 +673,14 @@ extern GameClientKillerHook G_ClientKiller;
 typedef void (*GameFormatObituaryHook)(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
 
 extern GameFormatObituaryHook G_FormatObituary;
+
+/**
+ * @return The name of the weapon, or the cause, that the means of death is, as the stats service keeps it.
+ * @details Chainable. A feature names its own means of death, and defers to previous for the rest.
+ */
+typedef const char *(*GameWeaponNameHook)(uint32_t mod);
+
+extern GameWeaponNameHook G_WeaponName;
 
 /**
  * @brief Scores the client's death, which `attacker`, as `G_ClientKiller` credits it, is
@@ -820,6 +817,15 @@ extern GameWriteScoreHook G_WriteScore;
 typedef void (*GameWriteTeamScoreHook)(const GameTeam *team, GameScore *s);
 
 extern GameWriteTeamScoreHook G_WriteTeamScore;
+
+/**
+ * @brief The client's score and match stats are about to be cleared, as a level loads, as the match is
+ * restarted, or as they leave play to spectate: a feature that keeps them takes them now.
+ * @details Notification; the tail does nothing.
+ */
+typedef void (*GameClientWillResetStatsHook)(GameClient *cl);
+
+extern GameClientWillResetStatsHook G_ClientWillResetStats;
 
 /**
  * @brief The client's match stats have been cleared: a feature clears the counts of its own that

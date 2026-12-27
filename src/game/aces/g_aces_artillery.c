@@ -328,7 +328,7 @@ static void G_GroundGun_Destroy(GameGroundGun *a, GameClient *blow) {
 
   G_Ai_Profile_Event(blow ? blow->ps.client : -1, "ARTILLERY", "event=destroyed piece=%d team=%d credit=%d",
                      (int32_t) (a - gameGroundGuns), a->team ? (int32_t) a->team->id : -1,
-                     Pm_BalloonCredit(a->damage, MAX_CLIENTS));
+                     Pm_MostDamage(a->damage, MAX_CLIENTS));
 }
 
 /**
@@ -343,14 +343,9 @@ static void G_GroundGun_Damage_(GameGroundGun *a, const GameEntity *attacker, fl
 
   GameClient *cl = attacker ? attacker->client : NULL;
 
-  const GameGroundGun *gun = attacker ? G_GroundGun(attacker) : NULL;
-  const GameTeam *team = cl ? cl->persistent.team : gun ? gun->team : NULL;
-
-  if (gameLevel.teams && a->team && team == a->team) {
-    damage *= Clampf(g_friendlyFire->value, 0.f, 1.f);
-    if (damage <= 0.f) {
-      return;
-    }
+  damage *= G_FriendlyFire(a->team, G_AttackerTeam(attacker));
+  if (damage <= 0.f) {
+    return;
   }
 
   if (cl) {
@@ -383,11 +378,7 @@ static void G_GroundGun_Strafe(GameGroundGun *a, const GameEntity *attacker) {
     return;
   }
 
-  const GameClient *cl = attacker->client;
-  const GameGroundGun *gun = G_GroundGun(attacker);
-  const GameTeam *team = cl ? cl->persistent.team : gun ? gun->team : NULL;
-
-  if (team == a->team) {
+  if (G_AttackerTeam(attacker) == a->team) {
     return;
   }
 
@@ -419,6 +410,11 @@ void G_GroundGun_Damage(GameGroundGun *a, GameDamage *dmg) {
 
   // a blast reaches it by G_GroundGun_Blast, which sees it past its own box
   if (dmg->flags & DMG_RADIUS) {
+    return;
+  }
+
+  // the machine guns that fire across the lines keep the enemy's heads down, and do its guns no harm
+  if (dmg->attacker && G_GroundGun(dmg->attacker) && (dmg->flags & DMG_BULLET)) {
     return;
   }
 
@@ -487,14 +483,9 @@ static void G_Shell_Splash(GameEntity *shell, GameEntity *attacker, const GameTe
       continue;
     }
 
-    float scale = 1.f;
-
-    const GameTeam *own = ent->client ? ent->client->persistent.team : balloon->team;
-    if (gameLevel.teams && team && own == team) {
-      scale = Clampf(g_friendlyFire->value, 0.f, 1.f);
-      if (scale <= 0.f) {
-        continue;
-      }
+    const float scale = G_FriendlyFire(ent->client ? ent->client->persistent.team : balloon->team, team);
+    if (scale <= 0.f) {
+      continue;
     }
 
     // an aircraft's entity is a cube of its reach, mostly air: its middle is what the blast must reach
@@ -530,6 +521,13 @@ static void G_Shell_Splash(GameEntity *shell, GameEntity *attacker, const GameTe
 }
 
 /**
+ * @see g_aces.h
+ */
+bool G_ThrowsEarth(const CollisionTrace *trace) {
+  return !(trace->contents & CONTENTS_MASK_LIQUID) && !(gi.PointContents(trace->end) & CONTENTS_MASK_LIQUID);
+}
+
+/**
  * @brief The shell bursts where it struck: on the ground, which it throws up and leaves a crater in, or
  * on the water, which it throws up; and it damages what is about it. One that leaves the world through
  * the sky is gone.
@@ -548,7 +546,7 @@ static void G_Shell_Burst(GameEntity *shell, const CollisionTrace *trace) {
   shell->s.origin = trace->end;
   gi.LinkEntity(shell);
 
-  const bool earth = !(trace->contents & CONTENTS_MASK_LIQUID) && !(gi.PointContents(trace->end) & CONTENTS_MASK_LIQUID);
+  const bool earth = G_ThrowsEarth(trace);
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_SHELL_BURST);

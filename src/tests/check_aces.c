@@ -48,7 +48,9 @@ int32_t main(int32_t argc, char **argv) {
   }
 
   TCase *tcase = tcase_create("check_aces");
-  tcase_set_timeout(tcase, 60);
+
+  // a test flies the whole fleet, which GitHub's runners take several times as long over as a desktop does
+  tcase_set_timeout(tcase, 240);
 
   Test_AddEngineTests(tcase);
   Test_AddHandlingTests(tcase);
@@ -58,11 +60,13 @@ int32_t main(int32_t argc, char **argv) {
   Test_AddGunTests(tcase);
   Test_AddGroundTests(tcase);
   Test_AddWindTests(tcase);
+  Test_AddAirshipTests(tcase);
   Test_AddWeatherTests(tcase);
   Test_AddAiTests(tcase);
   Test_AddDamageTests(tcase);
   Test_AddNamesTests(tcase);
   Test_AddTurfTests(tcase);
+  Test_AddUnitsTests(tcase);
 
   Suite *suite = suite_create("check_aces");
   suite_add_tcase(suite, tcase);

@@ -182,8 +182,12 @@ Changing these breaks something this repository cannot see.
 - **Cvar names flagged `CVAR_USER_INFO` or `CVAR_SERVER_INFO` are wire keys.** They are read by
   literal key through `InfoString_Get` and `Ms_InfoValue`, not through `Cvar_Get`, and they compare
   case-sensitively. `src/master/main.c` parses `sv_hostname`, `sv_protocol`,
-  `sv_maxClients` and `sv_map`, and the master is deployed separately. Renaming one requires
+  `sv_maxClients`, `sv_map` and `product`, and the master is deployed separately. Renaming one requires
   redeploying the master, and servers are missing from listings until they upgrade.
+- **One master lists every product's servers.** A client asks for its own product's,
+  `getservers <protocol> <product>`; a server or a query that names no product is Quetoo's, as all were
+  before products were named. quetoo-stats asks the master which servers may post results, so it MUST ask
+  for each product by name.
 - **Material keywords are a content format.** `alpha_test`, `no_draw`, `phong` and the rest in
   `surfaceHints` and the `Material_Load` parser are how every `.mat` file in `quetoo-data` and
   in user maps is written. They are not identifiers and MUST NOT be renamed with code.
@@ -246,6 +250,8 @@ Changing these breaks something this repository cannot see.
 - `clang-tidy` rewrites code, never comments. A rename leaves every doc comment naming the old
   identifier.
 - Macro arguments and `_Static_assert(offsetof(...))` at file scope are not rewritten either.
+- **`near`, `far` and `small` are macros in Windows' headers.** Nothing in C that Windows builds may
+  take one for a name: a member, a parameter or a local. macOS and Linux build it without a word.
 
 ## Building
 
@@ -255,7 +261,7 @@ Changing these breaks something this repository cannot see.
 autoreconf -i
 ./configure                      # add --with-tests for the unit tests
 make -j8
-make check                       # 22 Check suites under src/tests
+make check                       # the Check suites under src/tests
 ```
 
 `--with-product` picks what is built: Quetoo (the default), or `aces`, which builds Aces: Wind in

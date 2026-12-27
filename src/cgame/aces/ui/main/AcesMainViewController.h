@@ -62,6 +62,11 @@ struct AcesMainViewController {
    * to fly. The menu retains it.
    */
   Button *fly;
+
+  /**
+   * @brief The secondary menu's Disconnect button, which a practice match has not. The menu retains it.
+   */
+  Button *disconnect;
 };
 
 /**

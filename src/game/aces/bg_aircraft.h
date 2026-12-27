@@ -61,6 +61,17 @@ typedef struct {
 int32_t Pm_EnumerateAircraft(const PMoveFiles *files, char names[MAX_AIRCRAFT][MAX_QPATH]);
 
 /**
+ * @brief Writes the names that the roster's config string of the index holds, `CS_AIRCRAFT`.
+ */
+void Pm_FormatRoster(const char *const *names, int32_t count, int32_t index, char *string, size_t size);
+
+/**
+ * @brief Reads the names that a config string of the roster holds, and adds them to those before it.
+ * @return The number of names.
+ */
+int32_t Pm_ParseRoster(const char *string, char names[MAX_AIRCRAFT][MAX_QPATH], int32_t count);
+
+/**
  * @brief Loads the roster, replacing the one before it: the aircraft named, in order, from their
  * files, with the engines and guns they name, and solves each one's coefficients. An aircraft whose
  * files do not load is reported, and takes the first one's place that did, under its own name, so

@@ -77,11 +77,21 @@ extern const CGameRealismSetting cgameRealismSettings[];
 extern const size_t cgameNumRealismSettings;
 
 /**
- * @brief The scenario that the Sortie tab starts from, `scenarios/<map>/<template>.ent`, which holds all that its map
- * can have, and the scenario that it writes to play, which the menu lists for no map. The played one is a scenario of
- * the map, as any other, and so cannot begin with the underscore that marks a part of one.
+ * @brief The team that is ahead of every other, as the game reckons it: on objective points, where they
+ * differ, which they do only where the level plays for them, or else on points.
+ * @param points Each team's points.
+ * @param objectives Each team's objective points.
+ * @param count The number of teams.
+ * @param onObjectives Set to true if it is ahead on objective points.
+ * @return The index of the team, or -1 if the match is drawn.
  */
-#define CGAME_SCENARIO_TEMPLATE "sortie"
+int32_t Cg_LeadingTeam(const int32_t *points, const int32_t *objectives, size_t count, bool *onObjectives);
+
+/**
+ * @brief The scenario that the Sortie tab starts from, `scenarios/<map>/sortie-template.ent`, which holds all that its
+ * map can have, and the scenario that it writes to play. Both are sorties by name, which no other menu lists.
+ */
+#define CGAME_SCENARIO_TEMPLATE "sortie-template"
 #define CGAME_SCENARIO_PLAYED "sortie-tmp"
 
 /**
@@ -110,13 +120,14 @@ typedef struct {
   bool air;
 
   /**
-   * @brief The aircraft that it keeps, by name, and separated by spaces.
+   * @brief The aircraft that it keeps, by name, and separated by spaces, or `PM_AIRCRAFT_ALL`.
    */
   char aircraft[512];
 } CGameScenarioAerodrome;
 
 /**
- * @brief Reads the aerodromes of a scenario's entities, in the order they are defined.
+ * @brief Reads the aerodromes of a scenario's entities, in the order they are defined, but for those that it leaves
+ * idle, which keep no aircraft.
  * @param entities The scenario's entities, a List of `Entity *`, as the template of `CGAME_SCENARIO_TEMPLATE` loads.
  * @param value Reads an entity's key, as `Entity_Value` does, which this file, in a module, can not link.
  * @param aerodromes The aerodromes.

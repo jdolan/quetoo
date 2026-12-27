@@ -59,6 +59,10 @@ static MapListCollectionItemView *initWithFrame(MapListCollectionItemView *self,
     assert(self->mapshot);
 
     CollectionItemView *item = (CollectionItemView *) self;
+
+    // no stylesheet can turn wrapping on, but one can say where: a title wraps only if it has a max-width
+    item->text->lineWrap = true;
+
     $((View *) self, addSubviewRelativeTo, (View *) self->mapshot, (View *) item->imageView, ViewPositionAfter);
     release(self->mapshot);
   }

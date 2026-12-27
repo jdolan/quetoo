@@ -79,6 +79,12 @@
 #define HOST_MASTER "master.quetoo.org"
 
 /**
+ * @brief The product of a server that names none in its status, and of a query to the master that names
+ * none. Every build from before products were named is one of Quetoo's, whichever product this build is.
+ */
+#define UNNAMED_PRODUCT "quetoo"
+
+/**
  * @brief Default port for the master server.
  */
 #define PORT_MASTER 1996

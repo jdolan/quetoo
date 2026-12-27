@@ -160,7 +160,7 @@ static void loadMenus(MainViewController *self) {
     .data = _VoteViewController()
   });
 
-  $(self, secondaryButton, "Disconnect", &(const ButtonDelegate) {
+  this->disconnect = $(self, secondaryButton, "Disconnect", &(const ButtonDelegate) {
     .didClick = didClickDisconnect,
     .self = self
   });

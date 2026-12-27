@@ -25,7 +25,7 @@
 
 #if defined(__CL_LOCAL_H__)
 
-void Cl_InitAnalytics(void);
+void Cl_InitAnalytics(const char *product);
 void Cl_AnalyticsMap(void);
 void Cl_ShutdownAnalytics(void);
 

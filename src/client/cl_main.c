@@ -598,6 +598,13 @@ static const char *Cl_Username(void) {
 static char currentProduct[MAX_QPATH];
 
 /**
+ * @return The product that the client plays, `quetoo` or `aces`, which its game names.
+ */
+const char *Cl_Product(void) {
+  return currentProduct;
+}
+
+/**
  * @brief Moves the config `filename`, just written to the write directory, to the directory that
  * the default game writes to, where every product's config lives whichever game is current.
  */
@@ -1098,7 +1105,7 @@ void Cl_Init(void) {
 
   Cl_InitGuid();
 
-  Cl_InitAnalytics();
+  Cl_InitAnalytics(currentProduct);
 
   Ui_Init();
 

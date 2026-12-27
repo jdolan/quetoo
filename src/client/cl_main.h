@@ -59,6 +59,7 @@ extern SoundStage clientStage;
 extern Client cl;
 extern ClientStatic cls;
 
+const char *Cl_Product(void);
 void Cl_SetProduct(const char *product);
 void Cl_SendDisconnect(void);
 void Cl_Reconnect_f(void);

@@ -69,11 +69,7 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
   }
 
   // the wind at the aircraft's own position and height above the ground
-  const Vec3 origin = ps->pmState.origin;
-  const CollisionTrace ground = cgi.Trace(origin, Vec3_Fmaf(origin, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
-
-  Pm_SetWindTime(cgi.client->time);
-  const Vec3 wind = Pm_WindAt(origin, ground.startSolid ? 0.f : ground.fraction * 300.f);
+  const Vec3 wind = Cg_AircraftWind(ps->pmState.origin);
 
   if (this->primed) {
     const float dt = cgi.client->frameMsec / 1000.f;
@@ -95,7 +91,7 @@ static const char *textForFrame(CounterView *self, const ClientFrame *frame) {
   const float blowing = atan2f(this->wind.y, this->wind.x);
   this->arrow->angle = blowing - Radians(ps->pmState.viewAngles.y);
 
-  snprintf(self->text, sizeof(self->text), "%d km/h", (int32_t) lroundf(speed * 3.6f));
+  Str_Copy(self->text, Cg_SpeedText(speed, Cg_ImperialUnits()), sizeof(self->text));
   return self->text;
 }
 

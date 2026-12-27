@@ -115,6 +115,22 @@ typedef struct {
 void Cg_ParseSun(void);
 
 /**
+ * @brief The light of a clear summer's day at an hour of it, for a view that no level lights: the direction toward
+ * the sun, or by night the moon; the color and the strength of its light, from 0 to 1, a high sun's; and the tints
+ * of the ambient light, of the sky, and of the sky's glow about the sun.
+ */
+typedef struct {
+  Vec3 direction, color;
+  float intensity;
+  Vec3 ambient, sky, glow;
+} CGameDaylight;
+
+/**
+ * @return The light of a clear summer's day at the hour, from 0 to 24.
+ */
+CGameDaylight Cg_ClearDaylight(float hours);
+
+/**
  * @return The sun this frame.
  */
 const CGameSun *Cg_Sun(void);
@@ -171,5 +187,11 @@ void Cg_UpdateWeather(void);
  * the ash about the eye, and their sounds.
  */
 void Cg_AddWeather(void);
+
+/**
+ * @return How hard it rains at the eye, from 0, not at all, to 1, a downpour: none above what it falls from, nor
+ * beneath a roof.
+ */
+float Cg_RainAtEye(void);
 
 #endif

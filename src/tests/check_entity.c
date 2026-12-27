@@ -998,11 +998,6 @@ static void teardownFilesystem(void) {
 }
 
 /**
- * @brief Forward declaration of `Test_WriteFile`.
- */
-static void Test_WriteFile(const char *path, const char *content);
-
-/**
  * @brief A scenario's title is its worldspawn's message, as one plain line, which the vote and the
  * Create Server tile both show.
  */
@@ -1026,18 +1021,6 @@ START_TEST(check_Cm_ScenarioTitle) {
   ck_assert_str_eq("", title);
 }
 END_TEST
-
-/**
- * @brief Writes text to a file.
- */
-static void Test_WriteFile(const char *path, const char *content) {
-
-  File *file = Fs_OpenWrite(path);
-  ck_assert_msg(file != NULL, "Failed to open %s for writing", path);
-
-  Fs_Print(file, "%s", content);
-  Fs_Close(file);
-}
 
 /**
  * @brief Writes a BSP of the map's entities, with nothing to collide with but a brush of the first
@@ -1101,6 +1084,24 @@ START_TEST(check_Cm_ScenarioPath) {
 
   char small[24];
   ck_assert(!Cm_ScenarioPath("maps/cappy.bsp", "summer-1916", small, sizeof(small)));
+
+} END_TEST
+
+/**
+ * @brief A scenario's name says its kind, which each list of scenarios asks: a sortie's, a campaign's and a part's
+ * names begin so, and every other name, a player's own and the empty one of a map as it was built, is a
+ * multiplayer match's.
+ */
+START_TEST(check_Cm_ScenarioKind) {
+
+  ck_assert_int_eq(SCENARIO_PART, Cm_ScenarioKind("_guns"));
+  ck_assert_int_eq(SCENARIO_SORTIE, Cm_ScenarioKind("sortie-template"));
+  ck_assert_int_eq(SCENARIO_SORTIE, Cm_ScenarioKind("sortie-tmp"));
+  ck_assert_int_eq(SCENARIO_CAMPAIGN, Cm_ScenarioKind("campaign-britain-1916-09"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind("multiplayer-summer-1918"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind("summer-1918"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind("sortie"));
+  ck_assert_int_eq(SCENARIO_MULTIPLAYER, Cm_ScenarioKind(""));
 
 } END_TEST
 
@@ -1319,6 +1320,7 @@ int32_t main(int32_t argc, char **argv) {
     TCase *tcase = tcase_create("Cm_LoadModel");
     tcase_add_checked_fixture(tcase, setupFilesystem, teardownFilesystem);
     tcase_add_test(tcase, check_Cm_ScenarioPath);
+    tcase_add_test(tcase, check_Cm_ScenarioKind);
     tcase_add_test(tcase, check_Cm_ScenarioTitle);
     tcase_add_test(tcase, check_Cm_LoadModel_scenario);
     tcase_add_test(tcase, check_Cm_LoadModel_scenarioHash);

@@ -84,13 +84,16 @@ static int32_t flyingFor(const AcesSortieViewController *self) {
 }
 
 /**
- * @brief Fills the aircraft Select of a flight with the aircraft that its aerodrome keeps, and selects the player's
- * own aircraft for their flight, else the first.
+ * @brief Fills the aircraft Select of a flight with the aircraft of its aerodrome's team that the aerodrome keeps, and
+ * selects the one that the flight had, else the player's own aircraft for their flight, else the first.
  */
 static void fillAircraft(AcesSortieViewController *self, size_t flight) {
 
   Select *select = self->flights[flight].aircraft;
   const Option *aerodromeOption = $(self->flights[flight].aerodrome, selectedOption);
+
+  const Option *aircraftOption = $(select, selectedOption);
+  const ident had = aircraftOption ? aircraftOption->value : NULL;
 
   self->filling = true;
   $(select, removeAllOptions);
@@ -102,37 +105,30 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
     Str_Copy(own, cgi.GetCvar("aircraft")->string, sizeof(own));
     own[strcspn(own, "/")] = '\0';
 
-    ident first = NULL, owned = NULL;
+    ident first = NULL, owned = NULL, kept = NULL;
 
-    const char *s = aerodrome->aircraft;
-    while (*s) {
-      s += strspn(s, " \t");
+    for (int32_t i = 0; i < Pm_NumAircraft(); i++) {
 
-      char name[MAX_QPATH];
-      const size_t length = strcspn(s, " \t");
-      Str_Copy(name, s, Mini((int32_t) sizeof(name), (int32_t) length + 1));
-      s += length;
-
-      if (!*name) {
+      // the scenario's teams are 1 and 2
+      if (!Pm_AircraftAllowed(i, aerodrome->team - 1) || !Pm_AircraftKept(aerodrome->aircraft, i)) {
         continue;
       }
 
-      const int32_t index = Pm_AircraftIndex(name);
-      const PMoveAircraft *a = Pm_Aircraft(index);
-      if (Str_CaseCompare(a->name, name)) {
-        continue;
-      }
+      const PMoveAircraft *a = Pm_Aircraft(i);
 
-      const ident value = (ident) (intptr_t) (index + 1);
+      const ident value = (ident) (intptr_t) (i + 1);
       $(select, addOption, a->title, value);
 
       first = first ?: value;
       if (!Str_CaseCompare(a->name, own)) {
         owned = value;
       }
+      if (value == had) {
+        kept = value;
+      }
     }
 
-    $(select, selectOptionWithValue, (flight == 0 && owned) ? owned : first);
+    $(select, selectOptionWithValue, kept ?: (flight == 0 && owned) ? owned : first);
   }
 
   self->filling = false;
@@ -140,7 +136,8 @@ static void fillAircraft(AcesSortieViewController *self, size_t flight) {
 
 /**
  * @brief Fills the aerodrome Select of a flight with the aerodromes of its team, which is the player's for their
- * flights and the other's for the enemy's, and selects its `nth` field.
+ * flights and the other's for the enemy's, and selects its `nth` field, or its last where it has fewer; and for a team
+ * that has none on the map, as the raiders of London, the `nth` of the places aloft that it starts from.
  */
 static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t nth) {
 
@@ -150,8 +147,8 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
   self->filling = true;
   $(select, removeAllOptions);
 
-  ident chosen = NULL;
-  size_t fields = 0;
+  ident field = NULL, aloft = NULL;
+  size_t fields = 0, starts = 0;
 
   for (size_t i = 0; i < self->numAerodromes; i++) {
     const CGameScenarioAerodrome *aerodrome = &self->aerodromes[i];
@@ -159,13 +156,15 @@ static void fillAerodromes(AcesSortieViewController *self, size_t flight, size_t
     if (aerodrome->team == team) {
       $(select, addOption, aerodrome->name, (ident) aerodrome);
 
-      if (!aerodrome->air && fields++ == nth) {
-        chosen = (ident) aerodrome;
+      if (aerodrome->air) {
+        aloft = starts++ <= nth ? (ident) aerodrome : aloft;
+      } else {
+        field = fields++ <= nth ? (ident) aerodrome : field;
       }
     }
   }
 
-  $(select, selectOptionWithValue, chosen);
+  $(select, selectOptionWithValue, field ?: aloft);
   self->filling = false;
 
   fillAircraft(self, flight);
@@ -238,12 +237,11 @@ static void enumerateMaps(const char *path, void *data) {
 }
 
 /**
- * @return The number in the text of `textView`, or else in its default text.
+ * @return The number in the text of `textView`, or none if it is empty.
  */
 static int32_t countOf(const TextView *textView) {
 
-  const String *string = textView->attributedText;
-  return Maxi(0, atoi(string->length ? string->chars : textView->defaultText));
+  return Maxi(0, atoi(textView->attributedText->chars ?: ""));
 }
 
 /**
@@ -370,11 +368,12 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
     const CGameScenarioFlight *flight = flights[i];
     const int32_t count = (flight ? flight->count : 0) + (i == 0 ? 1 : 0);
 
-    $(self->flights[i].count, setDefaultText, va("%d", count));
+    $(self->flights[i].count, setAttributedText, va("%d", count));
 
     const CGameScenarioAerodrome *aerodrome = flight ? aerodromeNamed(self, flight->aerodrome) : i == 0 ? own : NULL;
     if (aerodrome && $(self->flights[i].aerodrome, optionWithValue, (ident) aerodrome)) {
       $(self->flights[i].aerodrome, selectOptionWithValue, (ident) aerodrome);
+      fillAircraft(self, i);
     }
 
     if (flight) {
@@ -391,14 +390,47 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
 #pragma mark - Delegates
 
 /**
- * @brief TextViewDelegate for a flight's count, which clears to be typed over, and comes back if nothing is typed.
+ * @brief The count that the field being edited had as it was clicked, until its first key, or empty.
+ */
+static char countBefore[16];
+
+/**
+ * @brief TextViewDelegate for a flight's count, which is taken whole as it is clicked, as if it were selected.
  */
 static void didBeginEditing(TextView *textView) {
 
-  if (textView->attributedText->length) {
-    $(textView, setDefaultText, textView->attributedText->chars);
-    $(textView, setAttributedText, "");
+  Str_Copy(countBefore, textView->attributedText->chars, sizeof(countBefore));
+  textView->position = textView->attributedText->length;
+}
+
+/**
+ * @brief TextViewDelegate for a flight's count: the first key types over it, or deletes it.
+ */
+static void didEditCount(TextView *textView) {
+
+  if (*countBefore) {
+    const size_t length = strlen(countBefore);
+
+    char typed[16];
+    Str_Copy(typed, textView->attributedText->length > length ? textView->attributedText->chars + length : "", sizeof(typed));
+
+    $(textView, setAttributedText, typed);
+    textView->position = textView->attributedText->length;
+
+    *countBefore = '\0';
   }
+}
+
+/**
+ * @brief TextViewDelegate for a flight's count, which is none if it is left empty.
+ */
+static void didEndEditingCount(TextView *textView) {
+
+  if (!textView->attributedText->length) {
+    $(textView, setAttributedText, "0");
+  }
+
+  *countBefore = '\0';
 }
 
 /**
@@ -502,17 +534,22 @@ static void fly(Button *button) {
   appendKeys(this->weather, world);
   appendKeys(this->realism, world);
 
+  // a sortie is a single flight
+  $(world, appendCharacters, "\tsingle_life 1\n");
+
   scenario.world = world->chars;
 
   char *rewritten = Cg_ScenarioRewrite(this->entities, cgi.EntityValue, &scenario);
 
+  bool written = false;
+
   File *file = cgi.OpenFileWrite(va("scenarios/%s/%s.ent", map, CGAME_SCENARIO_PLAYED));
   if (file) {
-    if (cgi.WriteFile(file, rewritten, strlen(rewritten), 1) == -1) {
-      Cg_Warn("Failed to write the sortie of %s\n", map);
-    }
-
+    written = cgi.WriteFile(file, rewritten, strlen(rewritten), 1) != -1;
     cgi.CloseFile(file);
+  }
+
+  if (written) {
 
     // the player starts where their flight does, in its aircraft, and keeps the livery that they wore of it
     char livery[MAX_QPATH];
@@ -528,6 +565,12 @@ static void fly(Button *button) {
 
     cgi.SetCvarString("aircraft", livery);
     cgi.SetCvarString("spawn", aerodromes[0]->name);
+
+    // an aerodrome is chosen with its team, without which the respawn menu asks for it again
+    const Option *teamOption = $(this->team, selectedOption);
+    if (teamOption) {
+      cgi.SetCvarString("team", teamOption->title->text);
+    }
 
     // the flights are the only AI, and the game is the player's: practice, which can be paused
     cgi.SetCvarString("sv_minClients", "0");
@@ -661,8 +704,10 @@ static void loadView(ViewController *self) {
   }
 
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
-    $(this->flights[i].count, setDefaultText, sortieFlightCounts[i]);
+    $(this->flights[i].count, setAttributedText, sortieFlightCounts[i]);
     this->flights[i].count->delegate.didBeginEditing = didBeginEditing;
+    this->flights[i].count->delegate.didEdit = didEditCount;
+    this->flights[i].count->delegate.didEndEditing = didEndEditingCount;
 
     this->flights[i].aerodrome->delegate.self = this;
     this->flights[i].aerodrome->delegate.didSelectOption = didSelectOption;

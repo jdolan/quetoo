@@ -30,6 +30,17 @@
  */
 
 /**
+ * @brief Where the throttle rests as a flight begins with its engine stopped: a crack, above the tenth that
+ * an engine needs to catch (`Pm_EngineCatches`), so that it idles when started and does not run away.
+ */
+#define CG_START_THROTTLE .15f
+
+/**
+ * @brief Where it rests as a flight begins with its engine running, in the air: cruising.
+ */
+#define CG_CRUISE_THROTTLE .8f
+
+/**
  * @brief The rate at which the throttle opens and closes, in its travel per second.
  */
 #define CG_THROTTLE_RATE .5f
@@ -220,6 +231,19 @@ static int32_t Cg_Realism(void) {
  */
 bool Cg_Allows(GameRealism realism) {
   return (Cg_Realism() & realism) != 0;
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_IsTurnedOff(GameRealism realism, const char *things) {
+
+  if (Cg_Allows(realism)) {
+    return false;
+  }
+
+  cgi.Print("The %s turned off in this match\n", things);
+  return true;
 }
 
 /**
@@ -434,6 +458,11 @@ static void Cg_Look_Aces(PMoveCmd *cmd) {
     // server allows no automatic mixture is not starved of fuel before touching it
     const PMoveAircraft *a = Pm_Aircraft(cgi.client->frame.ps.stats[STAT_AIRCRAFT]);
     module.controls.mixture = Pm_IdealMixture(a, cgi.client->predictedState.view.origin.z);
+
+    // and its throttle cracked, just enough to catch and idle, where it stands with its engine stopped: left at
+    // the lever's default, which is most of the way open, the engine starts at once at 1,000 rpm and takes the
+    // aircraft off across the field. One that is running, in the air, is at cruise
+    module.controls.throttle = cgi.client->frame.ps.stats[STAT_ENGINE_RPM] == 0 ? CG_START_THROTTLE : CG_CRUISE_THROTTLE;
 
     module.time = time;
   }
@@ -705,8 +734,7 @@ void Cg_AutoLevel_f(void) {
     return;
   }
 
-  if (!Cg_Allows(REALISM_AUTO_LEVEL)) {
-    cgi.Print("The server does not allow the auto-level\n");
+  if (Cg_IsTurnedOff(REALISM_AUTO_LEVEL, "auto-level is")) {
     return;
   }
 
@@ -809,8 +837,7 @@ void Cg_AutoMixture_f(void) {
     return;
   }
 
-  if (!Cg_Allows(REALISM_AUTO_MIXTURE)) {
-    cgi.Print("The server does not allow the automatic mixture\n");
+  if (Cg_IsTurnedOff(REALISM_AUTO_MIXTURE, "automatic mixture is")) {
     return;
   }
 
@@ -828,8 +855,7 @@ void Cg_AutoRadiator_f(void) {
     return;
   }
 
-  if (!Cg_Allows(REALISM_AUTO_RADIATOR)) {
-    cgi.Print("The server does not allow the automatic radiator\n");
+  if (Cg_IsTurnedOff(REALISM_AUTO_RADIATOR, "automatic radiator is")) {
     return;
   }
 
@@ -895,6 +921,12 @@ void Cg_Attack3_down_f(void) { cgi.KeyDown(&module.attack3); }
 void Cg_Attack3_up_f(void) { cgi.KeyUp(&module.attack3); }
 void Cg_Attack4_down_f(void) { cgi.KeyDown(&module.attack4); }
 void Cg_Attack4_up_f(void) { cgi.KeyUp(&module.attack4); }
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_NoCommand_f(void) {
+}
 
 /**
  * @brief Sets the second guns' trigger, the bomb release and the flare pistol's trigger, in place of

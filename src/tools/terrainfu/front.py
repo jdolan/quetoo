@@ -27,7 +27,7 @@ import sys
 
 import numpy as np
 
-from toolcommon import load_rgb, open_image, smoothstep
+from toolcommon import at_pixels, load_rgb, open_image, smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
@@ -159,9 +159,8 @@ def clear_woods(terrain, front):
   """The terrain map with its woods thinned out of the front, so that no tree is planted there: where the
   mask is 1 the green is 0, and it comes back as the mask fades. The mask is any size; it is sampled at the
   terrain map's pixels, which lie on the same extent."""
-  from .ground import at_texels
   out = np.array(terrain, copy=True)
-  out[..., 1] *= standing(at_texels(front, terrain.shape[0]))
+  out[..., 1] *= standing(at_pixels(front, terrain.shape))
   return out
 
 
@@ -357,7 +356,9 @@ class Front:
     cavity = height - gaussian_filter(height, 2.5 / texel * 2.0)
     tone *= (1.0 + 0.4 * np.tanh(cavity / 1.4))[..., None]
     chalk = np.array(p["chalk"], dtype=np.float32) / 255.0
-    lime = np.clip(pale * 0.7 + spoil * 0.9, 0.0, 0.9) * (0.7 + 0.3 * noise(rng, pixels, big, 12.0))
+    # how plainly the thrown-out earth and the parapets show the ground's own colour beneath: more on chalk
+    rim, heaped = p.get("lime", (0.7, 0.9))
+    lime = np.clip(pale * rim + spoil * heaped, 0.0, 0.9) * (0.7 + 0.3 * noise(rng, pixels, big, 12.0))
     tone += (chalk - tone) * lime[..., None]
     mud = np.array(p["mud"], dtype=np.float32) / 255.0
     tone += (mud * 0.9 - tone) * trench[..., None]
@@ -394,7 +395,13 @@ class Front:
       height += self.stumps * 1.2
       self.height = height
 
-    self.alpha = np.maximum.reduce([self.alpha, trench, wire])
+    # a ragged edge, where the preset has one: the fields show between the shell holes for some way in, not up to a line
+    if p.get("ragged"):
+      edge = np.random.default_rng([seed, 7, 1])
+      patchy = noise(edge, pixels, big, 110.0) + 0.7 * noise(edge, pixels, big, 34.0)
+      self.alpha *= smoothstep(0.0, 1.0, mask * 1.6 + p["ragged"] * patchy).astype(np.float32)
+      self.alpha = np.where(mask >= p["level"], np.maximum(self.alpha, smoothstep(p["level"], 0.9, mask)), self.alpha)
+    self.alpha = np.maximum.reduce([self.alpha, trench, wire]).astype(np.float32)
     self.colour = np.clip(tone, 0.0, 1.0).astype(np.float32)
     shine = p["shine"]
     specular = np.full(mask.shape, shine["earth"], dtype=np.float32)

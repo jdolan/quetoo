@@ -1,0 +1,1476 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "tests_g_aces.h"
+
+/**
+ * @file
+ * @brief Tests of how the bots fight: whom they attack, how, and what they keep clear of.
+ */
+
+/**
+ * @brief A bot flies clear of a cloud that lies across its course, and not at all out of its way for clear sky.
+ */
+START_TEST(bot_skirts_a_cloud_across_its_course)
+  {
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1000.f));
+
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_eq(p->direction.x, 1.f);
+
+    testCloudCenter = MakeVec3(600.f, 0.f, 1000.f);
+    testCloudRadius = 200.f;
+
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_lt(p->direction.x, .99f);
+    ck_assert_float_eq(G_CloudDepth(MakeVec3(0.f, 0.f, 1000.f), Vec3_Fmaf(MakeVec3(0.f, 0.f, 1000.f), 900.f, p->direction)), 0.f);
+
+    // it keeps the side that it turned to, rather than dither across the cloud's face
+    const float side = p->direction.y;
+    p->direction = MakeVec3(1.f, 0.f, 0.f);
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert(p->direction.y * side > 0.f);
+
+    // and a wingman holds its leader's company, and does not turn from one
+    GameAiPilot *w = Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1000.f));
+    w->leader = &testClients[0];
+    G_Ai_Clouds(&testClients[1], w);
+    ck_assert_float_eq(w->direction.x, 1.f);
+  }
+END_TEST
+
+/**
+ * @brief A flight's leader alone chooses a bomber or observation plane to escort, one that no other leader
+ * has, and holds it; its wingmen follow their leader, and no fighter flies on the escorted aircraft.
+ */
+START_TEST(bot_leader_escorts_a_crew)
+  {
+    const int32_t fighter = Test_ArmedAircraft();
+    const int32_t crewed = Test_CrewedAircraft(fighter);
+
+    GameAiPilot *bomber = Test_FlightBot(0, &gameTeamList[TEAM_RED], crewed, MakeVec3(0.f, 0.f, 1000.f));
+    GameAiPilot *leader = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-1000.f, 0.f, 1000.f));
+    GameAiPilot *wingman = Test_FlightBot(2, &gameTeamList[TEAM_RED], fighter, MakeVec3(-1100.f, 0.f, 1000.f));
+
+    // a fighter does not fly on the bomber: a lone one with no other fighter to lead it has no leader
+    G_Ai_UpdateFlight(&testClients[1], leader);
+    ck_assert_ptr_null(leader->leader);
+
+    G_Ai_UpdateEscort(&testClients[1], leader);
+    ck_assert_int_eq(leader->escort, 1);
+
+    // the second fighter joins the one that escorts, and leaves the choice to it
+    G_Ai_UpdateFlight(&testClients[2], wingman);
+    ck_assert_ptr_eq(wingman->leader, &testClients[1]);
+    G_Ai_UpdateEscort(&testClients[2], wingman);
+    ck_assert_int_eq(wingman->escort, 0);
+
+    // and both stay as they are, thought after thought
+    for (int32_t i = 0; i < 3; i++) {
+      G_Ai_UpdateFlight(&testClients[1], leader);
+      G_Ai_UpdateEscort(&testClients[1], leader);
+      G_Ai_UpdateFlight(&testClients[2], wingman);
+      ck_assert_ptr_null(leader->leader);
+      ck_assert_int_eq(leader->escort, 1);
+      ck_assert_ptr_eq(wingman->leader, &testClients[1]);
+    }
+
+    // another leader does not take a bomber that has its escort
+    GameAiPilot *other = Test_FlightBot(3, &gameTeamList[TEAM_RED], fighter, MakeVec3(-200.f, 0.f, 1000.f));
+    G_Ai_UpdateEscort(&testClients[3], other);
+    ck_assert_int_eq(other->escort, 0);
+
+    // and one that begins to fly home gives the bomber up to it
+    leader->landing = 1;
+    G_Ai_UpdateEscort(&testClients[3], other);
+    ck_assert_int_eq(other->escort, 1);
+
+    // the escort goes with the bomber's flight as its lead passes to another
+    *wingman = (GameAiPilot) { 0 };
+    Test_FlightBot(2, &gameTeamList[TEAM_RED], crewed, MakeVec3(100.f, 0.f, 1000.f));
+    bomber->leader = &testClients[2];
+    G_Ai_UpdateEscort(&testClients[3], other);
+    ck_assert_int_eq(other->escort, 3);
+    bomber->leader = NULL;
+
+    // the bomber itself escorts nothing
+    G_Ai_UpdateEscort(&testClients[0], bomber);
+    ck_assert_int_eq(bomber->escort, 0);
+  }
+END_TEST
+
+/**
+ * @brief A bot notices what lies behind its tail or under its wings only as it glances there, as often and as
+ * far as its awareness bids, or as that one fires from close by, and keeps it in mind for a while. What lies
+ * ahead it sees at once, and a crew with a gunner alive misses nothing.
+ */
+START_TEST(bot_looks_behind_by_its_awareness)
+  {
+    int32_t scout = -1, gunship = -1;
+    Test_ForEachAeroplane(i) {
+      const PMoveAircraft *a = Pm_Aircraft(i);
+      if (scout < 0 && a->numGuns > 0 && a->numMounts == 0) {
+        scout = i;
+      }
+      if (gunship < 0 && a->numMounts > 0) {
+        gunship = i;
+      }
+    }
+    ck_assert_int_ge(scout, 0);
+    ck_assert_int_ge(gunship, 0);
+
+    // a bot of no awareness glances in the first 600 ms of every ten seconds
+    const struct {
+      const char *name;
+      float awareness, x, z;
+      uint32_t time, fired;
+      bool gunner, dead, seen;
+    } cases[] = {
+      { "ahead", 0.f, 200.f, 0.f, 5000, 0, false, false, true },
+      { "behind, not looking", 0.f, -200.f, 0.f, 5000, 0, false, false, false },
+      { "behind, glancing", 0.f, -200.f, 0.f, 10100, 0, false, false, true },
+      { "behind, glancing, too far to make out", 0.f, -400.f, 0.f, 10100, 0, false, false, false },
+      { "behind an ace", 1.f, -400.f, 0.f, 5000, 0, false, false, true },
+      { "underneath, not looking", 0.f, 0.f, -200.f, 5000, 0, false, false, false },
+      { "behind, firing", 0.f, -200.f, 0.f, 5000, 4500, false, false, true },
+      { "behind, having fired a while ago", 0.f, -200.f, 0.f, 5000, 2000, false, false, false },
+      { "behind a gunner", 0.f, -200.f, 0.f, 5000, 0, true, false, true },
+      { "behind a dead gunner", 0.f, -200.f, 0.f, 5000, 0, true, true, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], cases[c].gunner ? gunship : scout,
+                                     MakeVec3(0.f, 0.f, 1000.f));
+      Test_CloudBot(1, &gameTeamList[TEAM_BLUE], scout, MakeVec3(cases[c].x, 0.f, 1000.f + cases[c].z));
+
+      GameAi bot = { .personality = { .awareness = cases[c].awareness } };
+      testClients[0].ai = &bot;
+      gameAircraft[0].gunners[0].health = cases[c].gunner && !cases[c].dead ? PM_GUNNER_HEALTH : 0.f;
+      gameAircraft[1].fireTime = cases[c].fired;
+      memset(p->noticed, 0, sizeof(p->noticed));
+      gameLevel.time = cases[c].time;
+
+      ck_assert_msg((G_Ai_SelectTarget(&testClients[0], p) == testClients[1].entity) == cases[c].seen, "%s", cases[c].name);
+      testClients[0].ai = NULL;
+    }
+
+    // one that it has noticed it keeps in mind for eight seconds
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], scout, MakeVec3(0.f, 0.f, 1000.f));
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], scout, MakeVec3(-200.f, 0.f, 1000.f));
+
+    GameAi bot = { .personality = { .awareness = 0.f } };
+    testClients[0].ai = &bot;
+    gameAircraft[1].fireTime = 0;
+    memset(p->noticed, 0, sizeof(p->noticed));
+
+    gameLevel.time = 10100;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&testClients[0], p), testClients[1].entity);
+    gameLevel.time = 15100;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&testClients[0], p), testClients[1].entity);
+    gameLevel.time = 19100;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&testClients[0], p));
+    testClients[0].ai = NULL;
+  }
+END_TEST
+
+/**
+ * @brief In a cloud a bot holds its fire and its bombs, and the longer it is there, the further it strays.
+ */
+START_TEST(bot_is_lost_in_a_cloud)
+  {
+    testCloudCenter = MakeVec3(0.f, 0.f, 1000.f);
+    testCloudRadius = 400.f;
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), testCloudCenter);
+    p->fire = p->bomb = true;
+
+    gameLevel.time = 1000;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert(!p->fire);
+    ck_assert(!p->bomb);
+    ck_assert_int_ne(p->cloudSince, 0);
+
+    // it has only just gone in, and keeps its course, so far as it can find the way out
+    const Vec3 east = MakeVec3(1.f, 0.f, 0.f);
+    ck_assert_float_gt(Vec3_Dot(Vec3_Normalize(p->direction), east), .9f);
+
+    // and later it is off it, and its nose is down, at some moment
+    float most = 0.f, lowest = 0.f;
+    for (int32_t t = 0; t < 40; t++) {
+      gameLevel.time = 17000 + t * 500;
+      p->direction = east;
+      G_Ai_Clouds(&testClients[0], p);
+      most = Maxf(most, acosf(Clampf(Vec3_Dot(Vec3_Normalize(p->direction), east), -1.f, 1.f)));
+      lowest = Minf(lowest, p->direction.z);
+    }
+
+    ck_assert_float_gt(most, Radians(25.f));
+    ck_assert_float_lt(lowest, -.05f);
+
+    // out of the cloud, it is itself again
+    Vec3 clear = MakeVec3(5000.f, 0.f, 1000.f);
+    testClients[0].entity->s.origin = clear;
+    p->direction = east;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_int_eq(p->cloudSince, 0);
+    ck_assert_float_eq(p->direction.x, 1.f);
+  }
+END_TEST
+
+/**
+ * @brief A bot hit with an armed enemy on its tail breaks for a cloud, for a few seconds, and does not
+ * again for a good while. A bot hit with no enemy near does not.
+ */
+START_TEST(bot_breaks_for_a_cloud_only_when_chased)
+  {
+    testCloudCenter = MakeVec3(0.f, 3000.f, 1000.f);
+    testCloudRadius = 300.f;
+
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(-300.f, 0.f, 1000.f));
+
+    const Vec3 east = MakeVec3(1.f, 0.f, 0.f);
+
+    gameLevel.time = 5000;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_eq(p->direction.x, 1.f);
+
+    // hit, with the enemy on its tail, it turns for the cloud, to the north
+    testClients[0].entity->health = 70;
+    gameLevel.time += 100;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_gt(p->direction.y, .8f);
+    ck_assert_float_eq(p->throttle, 1.f);
+
+    // but only for a few seconds, and then it is let go, and is not drawn back for a good while
+    gameLevel.time += 6000;
+    p->direction = east;
+    testClients[0].entity->health = 40;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    gameLevel.time += 20000;
+    testClients[0].entity->health = 20;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    // and with the enemy far off, a hit sends it nowhere
+    testClients[1].entity->s.origin = MakeVec3(-5000.f, 0.f, 1000.f);
+    gameLevel.time += 60000;
+    p->direction = east;
+    testClients[0].entity->health = 10;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_eq(p->direction.y, 0.f);
+
+    // near again, once its cooldown is done, and hit again, it breaks again
+    testClients[1].entity->s.origin = MakeVec3(-300.f, 0.f, 1000.f);
+    testClients[0].entity->health = 5;
+    G_Ai_Clouds(&testClients[0], p);
+    ck_assert_float_gt(p->direction.y, .8f);
+  }
+END_TEST
+
+static const Entity *Test_NoKey(const Entity *entity, const char *key) {
+  return &testNoKeys;
+}
+
+/**
+ * @brief A bot with an enemy on its tail, firing at it, looks back at it, as its pilot's head shows others.
+ */
+START_TEST(bot_looks_back_at_its_tail)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 origin = MakeVec3(0.f, 0.f, 1000.f);
+
+    Test_CloudBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(-100.f, 10.f, 1000.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_NoKey;
+    gi.Bsp = Test_NoBsp;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    gameAircraft[1].fireTime = gameLevel.time;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    const Vec3 look = Pm_Look(testClients[0].angles, cmd.muzzle);
+    ck_assert_float_gt(fabsf(look.y), 170.f);
+  }
+END_TEST
+
+/**
+ * @brief A novice fighter pilot with an enemy on its tail, nose on it, high up, panics now and then, and holds the
+ * stick back for a moment; an ace in the same place keeps its head, and so does a novice with the enemy ahead of it,
+ * or looking away, or low down, or a bomber's.
+ */
+START_TEST(novice_panics_under_the_guns)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    int32_t bomber = -1;
+    Test_ForEachAeroplane(i) {
+      if (Pm_Aircraft(i)->numGuns == 0 && bomber < 0) {
+        bomber = i;
+      }
+    }
+    ck_assert_int_ge(bomber, 0);
+
+    const struct {
+      const char *name;
+      float skill, enemyX, enemyYaw, height;
+      int32_t aircraft;
+      bool panics;
+    } cases[] = {
+      { "a novice with an enemy on its tail", 0.f, -100.f, 0.f, 1500.f, armed, true },
+      { "an ace with an enemy on its tail", .9f, -100.f, 0.f, 1500.f, armed, false },
+      { "a pilot of today's lowest skill", .45f, -100.f, 0.f, 1500.f, armed, false },
+      { "a novice with the enemy ahead, facing it", 0.f, 100.f, 180.f, 1500.f, armed, false },
+      { "a novice with the enemy on its tail, looking away", 0.f, -100.f, 180.f, 1500.f, armed, false },
+      { "a novice low down", 0.f, -100.f, 0.f, 200.f, armed, false },
+      { "a novice bomber's pilot", 0.f, -100.f, 0.f, 1500.f, bomber, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], cases[c].aircraft, MakeVec3(0.f, 0.f, cases[c].height));
+      Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(cases[c].enemyX, 10.f, cases[c].height));
+      testClients[1].ps.pmState.viewAngles = MakeVec3(0.f, cases[c].enemyYaw, 0.f);
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_NoKey;
+      gi.Bsp = Test_NoBsp;
+
+      GameAi bot = { .personality = { .skill = cases[c].skill } };
+      testClients[0].ai = &bot;
+      testClients[0].inventory[AMMO_BULLETS] = INT16_MAX;
+      gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+      gi.Trace = cases[c].height < 1000.f ? Test_TraceGround : Test_OpenTrace;
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time = 5000;
+      p->panicUntil = p->panicCheck = 0;
+
+      int32_t panics = 0;
+      for (int32_t i = 0; i < 600; i++) {
+        gameLevel.time += 100;
+        G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+        panics += p->panicUntil == gameLevel.time + 1500;
+      }
+      testClients[0].ai = NULL;
+
+      ck_assert_msg((panics > 0) == cases[c].panics, "%s: %d panics", cases[c].name, panics);
+    }
+  }
+END_TEST
+
+/**
+ * @brief A bot low by the map's edge, as one just off a field beside it is, turns for the middle as it climbs
+ * away from the ground; one low in the middle climbs straight ahead.
+ */
+START_TEST(bot_climbs_away_from_the_edge)
+  {
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameAi ai;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+
+    for (int32_t i = 0; i < 2; i++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(i ? 0.f : -7800.f, -1000.f, 60.f));
+      gi.Trace = Test_TraceGround;
+      testClients[0].ai = &ai;
+      testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+      testClients[0].ps.pmState.velocity = MakeVec3(-30.f, 0.f, 0.f);
+      p->departed = true;
+      p->direction = MakeVec3(-1.f, 0.f, 0.f);
+
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+      if (i) {
+        ck_assert_float_lt(fabsf(p->direction.y), .01f);
+      } else {
+        ck_assert_float_gt(fabsf(p->direction.y), .1f);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief A bot with a balloon abeam and overhead, inside its turn, flies on and climbs rather than circle
+ * under it, and turns back for its pass once it is out, and level with it.
+ */
+START_TEST(bot_attacks_a_balloon_in_passes)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const Vec3 balloon = testBalloonEntity.s.origin;
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(),
+                                    Vec3_Add(balloon, MakeVec3(0.f, -100.f, -200.f)));
+    p->flying = p->departed = true;
+    testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_ptr_eq(p->target, &testBalloonEntity);
+    ck_assert_float_gt(p->direction.x, .9f);
+    ck_assert(p->away);
+
+    testClients[0].entity->s.origin = Vec3_Add(balloon, MakeVec3(0.f, -700.f, 20.f));
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 270.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(0.f, -40.f, 0.f);
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->away);
+    ck_assert_float_gt(p->direction.y, .9f);
+  }
+END_TEST
+
+/**
+ * @brief Ground that rises 1 m in 5 to the east of x = 200, and lies flat before it.
+ */
+static CollisionTrace Test_TraceHillEast(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip,
+                             const int32_t contents) {
+
+  CollisionTrace tr = { .fraction = 1.f, .end = end };
+
+  for (int32_t i = 0; i <= 4096; i++) {
+    const Vec3 p = Vec3_Mix(start, end, i / 4096.f);
+    if (p.z < Maxf(p.x - 200.f, 0.f) / 5.f) {
+      tr.fraction = i / 4096.f;
+      tr.end = p;
+      break;
+    }
+  }
+
+  return tr;
+}
+
+/**
+ * @brief A bot that climbs out from its take-off turns away from ground that rises faster than it climbs,
+ * once its wingtips are clear of the ground, and holds its heading until then.
+ */
+START_TEST(bot_climbs_out_away_from_a_hill)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t index = Pm_AircraftIndex("handley-page-o400");
+    ck_assert_int_ge(index, 0);
+
+    // just off the ground, climbing toward the hill
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], index, MakeVec3(0.f, 0.f, 30.f));
+    gi.Trace = Test_TraceHillEast;
+    gameAircraft[0].power = 1.f;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(-8.f, 0.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(29.f, 0.f, 1.5f);
+    p->runway = MakeVec3(1.f, 0.f, 0.f);
+    p->flying = true;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    // still climbing out, turned from the hill
+    ck_assert(!p->departed);
+    ck_assert_float_gt(fabsf(p->direction.y), .2f);
+
+    // low down, it does not bank for the hill, which would put a wingtip into the ground
+    testClients[0].entity->s.origin.z = 3.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_float_lt(fabsf(p->direction.y), .01f);
+  }
+END_TEST
+
+/**
+ * @brief A bot flying low turns away from a hill ahead that rises faster than it climbs as soon as it is
+ * below its clearance, while it still has room to turn gently.
+ */
+START_TEST(bot_turns_early_from_a_hill)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t index = Pm_AircraftIndex("gotha-g5");
+    ck_assert_int_ge(index, 0);
+
+    // below its clearance, but more than half way up to it, flying toward the hill
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], index, MakeVec3(0.f, 0.f, 100.f));
+    gi.Trace = Test_TraceHillEast;
+    gameAircraft[0].power = 1.f;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = Vec3_Zero();
+    testClients[0].ps.pmState.velocity = MakeVec3(30.f, 0.f, 0.f);
+    p->flying = true;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_float_gt(fabsf(p->direction.y), .2f);
+  }
+END_TEST
+
+/**
+ * @brief The bots of a field take off along runways alike in a gusty wind: each turns into the level's
+ * mean wind, and not into the gust where it stands, which turned their runs into each other.
+ */
+START_TEST(bots_of_a_field_take_off_alike)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1.f));
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 186.f, 0.f);
+    testClients[0].ps.pmState.flags |= PMF_ON_GROUND;
+    gameAircraft[0].power = 1.f;
+    gi.Trace = Test_TraceGround;
+
+    Pm_SetWind(&(PMoveWind) { .speed = 4.f, .angle = 0.f, .gust = 2.f, .turbulence = 1.2f });
+    Pm_SetWindTime(0);
+
+    // each place on the field has its own gust
+    testGusts = true;
+    Vec3 runway = Vec3_Zero();
+    for (int32_t i = 0; i < 8; i++) {
+      testClients[0].entity->s.origin = MakeVec3(i * 37.f, i * 53.f, 1.f);
+      p->runway = Vec3_Zero();
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+      ck_assert_float_gt(Vec3_Length(p->runway), .9f);
+      if (i == 0) {
+        runway = p->runway;
+      }
+      ck_assert_float_lt(Vec3_Distance(p->runway, runway), .001f);
+    }
+
+    testGusts = false;
+    Pm_SetWind(NULL);
+  }
+END_TEST
+
+/**
+ * @brief A bot with only its guns strafes a field gun in passes: it runs in low and throttled back until the gun
+ * lies at its angle of dive below it, dives on it, pulls out close to it, and flies out before it comes round.
+ */
+START_TEST(bot_strafes_a_field_gun_in_passes)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, &gameTeamList[TEAM_RED]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 150.f));
+    p->flying = p->departed = true;
+    testClients[0].inventory[AMMO_BULLETS] = 100;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    // far out, it runs in at its height, throttled back
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_ptr_eq(p->target, &testPieceEntity);
+    ck_assert(!p->diving);
+    ck_assert_float_lt(p->direction.x, -.9f);
+
+    // within the distance that it flies out to, it throttles back
+    testClients[0].entity->s.origin = MakeVec3(750.f, 0.f, 150.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert_float_lt(p->throttle, .5f);
+
+    // the gun at its angle of dive below it, but far off its nose, it turns for it rather than dive
+    testClients[0].entity->s.origin = MakeVec3(600.f, 0.f, 150.f);
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 90.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(0.f, 40.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert(!p->away);
+    ck_assert_float_lt(p->direction.x, -.9f);
+
+    // with the gun at its angle of dive below it, and near its nose, it dives on it, its guns on it, shallow
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(p->diving);
+    ck_assert(p->aiming);
+    ck_assert_float_lt(p->direction.z, -.15f);
+    ck_assert_float_gt(p->direction.z, -.35f);
+    ck_assert_float_lt(p->throttle, .5f);
+
+    // close to it, it pulls out
+    testClients[0].entity->s.origin = MakeVec3(100.f, 0.f, 25.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(p->away);
+    ck_assert(!p->diving);
+
+    // past it, it flies on
+    testClients[0].entity->s.origin = MakeVec3(-500.f, 0.f, 150.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(p->away);
+    ck_assert_float_lt(p->direction.x, -.9f);
+
+    // and far enough out, it comes round
+    testClients[0].entity->s.origin = MakeVec3(-1100.f, 0.f, 150.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->away);
+
+    // too high above the gun to dive at it, it flies out, to come in lower
+    testClients[0].entity->s.origin = MakeVec3(-300.f, 0.f, 250.f);
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(p->away);
+    ck_assert(!p->diving);
+    ck_assert_float_gt(p->direction.x, .9f);
+
+    // and on, past where a level pass would turn back, until a dive from its height can reach the gun
+    testClients[0].entity->s.origin = MakeVec3(900.f, 0.f, 250.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(p->away);
+    ck_assert_float_gt(p->direction.x, .9f);
+
+    // far enough out for its height, it comes round
+    testClients[0].entity->s.origin = MakeVec3(2400.f, 0.f, 500.f);
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->away);
+    ck_assert(!p->diving);
+
+    // far out above its dive, it does not dive yet: so long a dive would carry it past its speed
+    testClients[0].entity->s.origin = MakeVec3(2000.f, 0.f, 500.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert(!p->away);
+
+    // near, but steeply above the gun, it flies out again
+    testClients[0].entity->s.origin = MakeVec3(900.f, 0.f, 400.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(!p->diving);
+    ck_assert(p->away);
+
+    // and near, at its angle of dive, it dives on it
+    p->away = false;
+    testClients[0].entity->s.origin = MakeVec3(900.f, 0.f, 250.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert(p->diving);
+    ck_assert_float_lt(p->direction.z, -.15f);
+  }
+END_TEST
+
+/**
+ * @brief A bot holds the gun that it strikes while it may strike it, though another comes nearer, as the other gun
+ * of its battery does as it flies past; and with that gun destroyed, it strikes the other.
+ */
+START_TEST(bot_holds_the_gun_that_it_strikes)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, &gameTeamList[TEAM_RED]);
+
+    static GameEntity other;
+    other = testPieceEntity;
+    other.s.origin = MakeVec3(0.f, 200.f, 0.f);
+    other.absBounds = MakeBox3(other.s.origin, other.s.origin);
+    gameGroundGuns[1] = gameGroundGuns[0];
+    gameGroundGuns[1].ent = &other;
+    gameNumGroundGuns = 2;
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 50.f, 150.f));
+    p->flying = p->departed = true;
+    testClients[0].inventory[AMMO_BULLETS] = 100;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 1);
+
+    testClients[0].entity->s.origin = MakeVec3(1500.f, 150.f, 150.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 1);
+    ck_assert_ptr_eq(p->target, &testPieceEntity);
+
+    gameGroundGuns[0].destroyed = true;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 2);
+    ck_assert_ptr_eq(p->target, &other);
+
+    // on its way home, it strikes none
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+    ck_assert_ptr_null(p->target);
+  }
+END_TEST
+
+/**
+ * @brief A bot strafes an enemy's aircraft on the ground that it comes upon, once its pilot has had a
+ * minute to get away and it stands, or it has fired: not one that has just spawned, or that rolls, and not
+ * where three of its team already do. A player who is still loading the map has no aircraft to strafe.
+ */
+START_TEST(bot_strafes_an_aircraft_on_the_ground)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 0.f, 1.f));
+    testClients[1].ps.pmState.flags = PMF_ON_GROUND;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(900.f, 0.f, 250.f));
+    p->flying = p->departed = true;
+    testClients[0].inventory[AMMO_BULLETS] = 100;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    // a player who is loading the map is connected, and has no entity yet
+    testClients[4].inUse = true;
+    testClients[4].entity = NULL;
+
+    // it has just spawned, and is let alone
+    gameLevel.time = 30000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+
+    // it rolls, and is let alone, however long ago it spawned
+    testClients[1].ps.pmState.velocity = MakeVec3(10.f, 0.f, 0.f);
+    gameLevel.time = 90000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+
+    // it has fired, and is not
+    gameAircraft[1].fireTime = 89000;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &testEntities[1]);
+
+    // it stands, having spawned long ago, and the bot dives on it
+    p->target = NULL;
+    gameAircraft[1].fireTime = 0;
+    testClients[1].ps.pmState.velocity = Vec3_Zero();
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &testEntities[1]);
+    ck_assert(p->diving);
+    ck_assert_float_lt(p->direction.z, -.15f);
+
+    // turned for home in mid-dive, it gives the aircraft up, and its dive
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    ck_assert(!p->diving);
+    p->landing = G_AI_LANDING_NONE;
+
+    // as does a wingman on its way home, whose leader strafes it
+    Test_FlightBot(2, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(950.f, 0.f, 260.f));
+    gamePilots[2].target = &testEntities[1];
+    p->leader = &testClients[2];
+    p->landing = G_AI_LANDING_CIRCLE;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    ck_assert(!p->diving);
+    p->landing = G_AI_LANDING_NONE;
+    p->leader = NULL;
+    testClients[2].inUse = false;
+    gamePilots[2].target = NULL;
+
+    // once it is off the ground, it is fought as any enemy in the air
+    testClients[1].ps.pmState.flags = 0;
+    testClients[1].entity->s.origin = MakeVec3(0.f, 0.f, 200.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &testEntities[1]);
+    ck_assert(!p->diving);
+
+    // and three of its team on that field are enough
+    testClients[4].entity = &testEntities[4];
+    testClients[1].ps.pmState.flags = PMF_ON_GROUND;
+    testClients[1].entity->s.origin = MakeVec3(0.f, 0.f, 1.f);
+    for (int32_t i = 2; i < 5; i++) {
+      Test_FlightBot(i, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(-6000.f, i * 1000.f, 1000.f))->target = &testEntities[1];
+    }
+    p->target = NULL;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+  }
+END_TEST
+
+/**
+ * @brief A fighter bot with bombs aboard that an enemy attacks, by hitting it or by firing from its tail, lets
+ * them go; it holds them over its own side of the lines, and near the ground; and a two-seater keeps its own.
+ */
+START_TEST(bot_drops_its_bombs_when_attacked)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+    gi.LoadFile = Test_LoadGround;
+    gi.FreeFile = Test_FreeGround;
+    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+
+    // the west is team 1's, and the east team 2's
+    for (int32_t row = 0; row < 512; row++) {
+      for (int32_t col = 0; col < 512; col++) {
+        testGround[row * 512 + col] = col < 256 ? 1 : 2;
+      }
+    }
+
+    const struct {
+      const char *aircraft;
+      float x, z;
+      bool hit, tail, drops;
+    } cases[] = {
+      { "raf-se5a", 3000.f, 1000.f, false, false, false },
+      { "raf-se5a", 3000.f, 1000.f, true, false, true },
+      { "raf-se5a", 3000.f, 1000.f, false, true, true },
+      { "raf-se5a", -3000.f, 1000.f, true, false, false },
+      { "raf-se5a", 3000.f, 30.f, true, false, false },
+      { "sopwith-strutter", 3000.f, 1000.f, true, false, false },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Pm_AircraftIndex(cases[c].aircraft),
+                                      MakeVec3(cases[c].x, 0.f, cases[c].z));
+      memset(p, 0, sizeof(*p));
+      Test_Heading(0, p);
+      gi.Trace = Test_TraceGround;
+      testClients[0].inventory[AMMO_BOMBS] = 4;
+      testClients[0].buttons = 0;
+      memset(gameAircraft[0].damage, 0, sizeof(gameAircraft[0].damage));
+      gameAircraft[0].damage[1] = cases[c].hit ? 10.f : 0.f;
+
+      gameLevel.time = 10000 + (uint32_t) c * 1000;
+
+      // behind it, as it flies west, with its nose on it, and firing, so that its tracers tell of it
+      if (cases[c].tail) {
+        Test_Flier(1, &gameTeamList[TEAM_BLUE], MakeVec3(cases[c].x + 100.f, 0.f, cases[c].z), MakeVec3(-40.f, 0.f, 0.f));
+        testClients[1].angles = testClients[1].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+        gameAircraft[1].index = Pm_AircraftIndex("fokker-d7");
+        gameAircraft[1].fireTime = gameLevel.time;
+      }
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+      ck_assert_msg(!!(cmd.buttons & BUTTON_ATTACK3) == cases[c].drops, "case %d: buttons %d", (int32_t) c, cmd.buttons);
+
+      if (cases[c].tail) {
+        testClients[1].inUse = false;
+      }
+    }
+
+    testClients[0].ai = NULL;
+  }
+END_TEST
+
+/**
+ * @brief No more than two living bots hunt a balloon, and those that defend one already answer for it before
+ * one that is a little nearer.
+ */
+START_TEST(bots_share_out_the_balloons)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    // the balloon is too far to be seen, and no flare lights it
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const Vec3 start = Vec3_Add(testBalloonEntity.s.origin, MakeVec3(-5000.f, 0.f, 0.f));
+    const int32_t fighter = Test_ArmedAircraft();
+
+    for (int32_t i = 1; i < 3; i++) {
+      Test_FlightBot(i, &gameTeamList[TEAM_RED], fighter, Vec3_Add(start, MakeVec3(0.f, 500.f * i, 0.f)))->hunt = 1;
+    }
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+    p->flying = p->departed = true;
+    testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 60000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->hunt, 0);
+
+    // the two are shot down, and keep no place in the hunt while they wait to fly again
+    for (int32_t i = 1; i < 3; i++) {
+      testClients[i].entity->dead = true;
+      G_Ai_PrepareCommand_Aces(&testClients[i], &cmd);
+    }
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->hunt, 1);
+
+    for (int32_t i = 1; i < 3; i++) {
+      testClients[i].entity->dead = false;
+    }
+
+    // its own balloon, which an enemy has damaged, and which two others farther from it already defend
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    gameBalloons[0].damage[3] = 10.f;
+    Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(testBalloonEntity.s.origin, MakeVec3(300.f, 0.f, 0.f)));
+
+    for (int32_t i = 0; i < 3; i++) {
+      testClients[i].entity->s.origin = Vec3_Add(testBalloonEntity.s.origin, MakeVec3(i ? -2000.f : -1500.f, 300.f * i, 0.f));
+      gamePilots[i].defend = i ? 1 : 0;
+      gamePilots[i].hunt = 0;
+    }
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->defend, 0);
+
+    // and with them gone, it answers
+    gamePilots[1].defend = gamePilots[2].defend = 0;
+    testClients[1].entity->s.origin = testClients[2].entity->s.origin = Vec3_Add(testBalloonEntity.s.origin, MakeVec3(-3900.f, 2000.f, 0.f));
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->defend, 1);
+  }
+END_TEST
+
+static const Entity wideChartBounds = { .string = "-30000 -30000 30000 30000" };
+
+static const Entity *Test_WideChartBounds(const Entity *entity, const char *key) {
+  return strcmp(key, "chart_bounds") ? &testNoKeys : &wideChartBounds;
+}
+
+/**
+ * @brief A new level forgets the last one's edge: a bot near it turns for the middle, and in a wider level of
+ * the same name it flies on.
+ */
+START_TEST(bot_forgets_the_last_level_edge)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(-7700.f, -1000.f, 1000.f));
+    p->flying = p->departed = true;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+    p->waypoint = MakeVec3(-20000.f, -1000.f, 0.f);
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_float_gt(p->direction.x, -.99f);
+
+    gi.EntityValue = Test_WideChartBounds;
+    G_Ai_ClearLevel();
+
+    p->direction = MakeVec3(-1.f, 0.f, 0.f);
+    p->waypoint = MakeVec3(-20000.f, -1000.f, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.x, -.99f);
+  }
+END_TEST
+
+/**
+ * @brief A bot low over the ground holds its bank to what its aircraft turns at without sinking, a heavy
+ * bomber gently; high above it, it banks as it likes.
+ */
+START_TEST(bot_banks_gently_near_the_ground)
+  {
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameAi ai;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+
+    for (int32_t i = 0; i < 2; i++) {
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], gotha, MakeVec3(0.f, 0.f, i ? 1000.f : 60.f));
+      gi.Trace = Test_TraceGround;
+      testClients[0].ai = &ai;
+      testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+      testClients[0].ps.pmState.velocity = MakeVec3(-30.f, 0.f, 0.f);
+      p->departed = true;
+
+      gameLevel.time += 1000;
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+      if (i) {
+        // high above it, it banks as its crew does, which a bomber's is gently, and no more than that
+        ck_assert_float_eq_tol(p->bankLimit, Radians(30.f), 1e-5f);
+      } else {
+        ck_assert_float_gt(p->bankLimit, 0.f);
+        ck_assert_float_lt(p->bankLimit, Radians(45.f));
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief A trace that meets a hill ahead of a bot, high above open ground: it hits whatever goes forward along x
+ * from where it starts, and nothing that goes down.
+ */
+static CollisionTrace Test_TraceHillAhead(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
+  return (CollisionTrace) { .fraction = end.x > start.x + 10.f ? .5f : 1.f, .end = end };
+}
+
+/**
+ * @brief The pilot of an aircraft with a crew banks it no further than its crew's limit, which is less the
+ * more of them there are, and wider as it turns from an enemy on its tail or the ground; a scout's pilot is
+ * not limited, nor is a heavy fighter's, which a bot flies as one, and the key is all that tells it from the
+ * two-seater that is not.
+ */
+START_TEST(bot_banks_a_crew_gently)
+  {
+    const int32_t scout = Pm_AircraftIndex("sopwith-camel");
+    const int32_t twoSeater = Pm_AircraftIndex("albatros-c3");
+    const int32_t bomber = Pm_AircraftIndex("gotha-g5");
+    ck_assert_int_ge(scout, 0);
+    ck_assert_int_ge(twoSeater, 0);
+    ck_assert_int_ge(bomber, 0);
+
+    PMoveAircraft *heavy = (PMoveAircraft *) Pm_Aircraft(twoSeater);
+    const bool kept = heavy->heavyFighter;
+
+    const struct {
+      const char *name;
+      int32_t aircraft;
+      bool heavyFighter;
+      float height, enemyX;
+      float bank;
+      bool urgent, clearing, hill;
+    } cases[] = {
+      { "a scout", scout, false, 1500.f, 0.f, 0.f, false, false, false },
+      { "a scout with an enemy on its tail", scout, false, 1500.f, -100.f, 0.f, false, false, false },
+      { "a two-seater", twoSeater, false, 1500.f, 0.f, 45.f, false, false, false },
+      { "a two-seater with an enemy on its tail", twoSeater, false, 1500.f, -100.f, 60.f, false, false, false },
+      { "a two-seater with an enemy ahead of it", twoSeater, false, 1500.f, 100.f, 45.f, false, false, false },
+      { "a heavy fighter", twoSeater, true, 1500.f, 0.f, 0.f, false, false, false },
+      { "a heavy fighter with an enemy on its tail", twoSeater, true, 1500.f, -100.f, 0.f, false, false, false },
+      { "a bomber", bomber, false, 1500.f, 0.f, 30.f, false, false, false },
+      { "a bomber with an enemy on its tail", bomber, false, 1500.f, -100.f, 45.f, false, false, false },
+      { "a two-seater turning from the ground", twoSeater, false, 100.f, 0.f, 90.f, false, true, false },
+      { "a two-seater turning from a hill ahead", twoSeater, false, 1200.f, 0.f, 0.f, false, true, true },
+      { "a bomber turning from a hill ahead", bomber, false, 1200.f, 0.f, 0.f, false, true, true },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      heavy->heavyFighter = cases[c].heavyFighter;
+
+      GameAiPilot *p = Test_CloudBot(0, &gameTeamList[TEAM_RED], cases[c].aircraft, MakeVec3(0.f, 0.f, cases[c].height));
+      const int32_t armed = Test_ArmedAircraft();
+      if (cases[c].enemyX) {
+        Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(cases[c].enemyX, 10.f, cases[c].height));
+        testClients[1].ps.pmState.viewAngles = MakeVec3(0.f, cases[c].enemyX < 0.f ? 0.f : 180.f, 0.f);
+      } else {
+        Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(50000.f, 50000.f, 1500.f));
+      }
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_NoKey;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = cases[c].hill ? Test_TraceHillAhead : cases[c].height < 1000.f ? Test_TraceGround : Test_OpenTrace;
+      testClients[0].ps.pmState.velocity = MakeVec3(60.f, 0.f, 0.f);
+
+      GameAi bot = { .personality = { .skill = .9f } };
+      testClients[0].ai = &bot;
+      testClients[0].inventory[AMMO_BULLETS] = INT16_MAX;
+      gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      // its gunners are alive, and watch its tail
+      for (int32_t i = 0; i < Pm_Aircraft(cases[c].aircraft)->numMounts; i++) {
+        gameAircraft[0].gunners[i].health = 100.f;
+      }
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      gameLevel.time = 5000;
+      p->nextDecision = 0;
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+      testClients[0].ai = NULL;
+
+      ck_assert_msg(p->urgent == cases[c].urgent, "%s: urgent is %d", cases[c].name, p->urgent);
+      ck_assert_msg(p->clearing == cases[c].clearing, "%s: clearing is %d", cases[c].name, p->clearing);
+
+      // near the ground, the ground's limit may be the lesser
+      if (cases[c].bank == 0.f) {
+        ck_assert_msg(p->bankLimit == 0.f, "%s: banks to %g degrees", cases[c].name, Degrees(p->bankLimit));
+      } else if (cases[c].height < 1000.f) {
+        ck_assert_msg(p->bankLimit > 0.f && p->bankLimit <= Radians(cases[c].bank) + 1e-5f,
+                      "%s: banks to %g degrees", cases[c].name, Degrees(p->bankLimit));
+      } else {
+        ck_assert_msg(fabsf(p->bankLimit - Radians(cases[c].bank)) < 1e-5f, "%s: banks to %g degrees, not %g",
+                      cases[c].name, Degrees(p->bankLimit), cases[c].bank);
+      }
+    }
+
+    heavy->heavyFighter = kept;
+  }
+END_TEST
+
+/**
+ * @brief A bot bombs the enemy's machine guns with bombs aboard, a fighter and a bomber alike, and never
+ * strafes them: with its bombs gone, it leaves them.
+ */
+START_TEST(bot_bombs_a_nest_and_never_strafes_it)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team1\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_RED]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(1500.f, 0.f, 300.f));
+    p->flying = p->departed = true;
+    testClients[0].inventory[AMMO_BULLETS] = 100;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+
+    testClients[0].inventory[AMMO_BOMBS] = 4;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 1);
+    ck_assert_ptr_eq(p->target, &testPieceEntity);
+
+    testClients[0].inventory[AMMO_BOMBS] = 0;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_int_eq(p->strike, 0);
+    ck_assert_ptr_null(p->target);
+
+    // a bomber, whose pilot has no gun, finds it, too, though it is no battery
+    const int32_t gotha = Pm_AircraftIndex("gotha-g5");
+    GameAiPilot *bomber = Test_FlightBot(1, &gameTeamList[TEAM_BLUE], gotha, MakeVec3(1500.f, 0.f, 500.f));
+    bomber->flying = bomber->departed = true;
+    testClients[1].inventory[AMMO_BOMBS] = 6;
+    testClients[1].angles = testClients[1].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[1].ps.pmState.velocity = MakeVec3(-30.f, 0.f, 0.f);
+    gameAircraft[1].elevator = gameAircraft[1].ailerons = gameAircraft[1].rudder = 1.f;
+
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
+
+    ck_assert_int_eq(bomber->strike, 1);
+    ck_assert_ptr_eq(bomber->target, &testPieceEntity);
+  }
+END_TEST
+
+/**
+ * @brief A bot comes to a balloon that hangs low within a machine gun nest's reach across the line between
+ * them, rather than over the nest; to one that hangs above the nest's reach, it flies straight.
+ */
+START_TEST(bot_comes_to_a_low_balloon_clear_of_a_nest)
+  {
+    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"150\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team2\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const Vec3 balloon = testBalloonEntity.s.origin;
+    testPieceEntity.s.origin = MakeVec3(balloon.x + 300.f, balloon.y, 0.f);
+    testPieceEntity.absBounds = MakeBox3(testPieceEntity.s.origin, testPieceEntity.s.origin);
+
+    // from beyond the nest, and a little to one side of the line, it flies for that side
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], Test_ArmedAircraft(),
+                                    Vec3_Add(balloon, MakeVec3(1000.f, 100.f, 100.f)));
+    p->flying = p->departed = true;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_ptr_eq(p->target, &testBalloonEntity);
+    ck_assert_float_gt(p->direction.y, .3f);
+
+    // with the nest gone, it flies for the balloon
+    gameGroundGuns[0].destroyed = true;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+    ck_assert_float_lt(p->direction.x, -.9f);
+  }
+END_TEST
+
+/**
+ * @brief A bot keeps a balloon that is its target though it can not see it, as when it flies out from it
+ * by night; an enemy that it sees takes it off the balloon, and so do the balloon's burning and a
+ * distance that it could not see it from by day.
+ */
+START_TEST(bot_keeps_a_balloon_that_it_loses_sight_of)
+  {
+    GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t armed = Test_ArmedAircraft();
+    const Vec3 balloon = testBalloonEntity.s.origin;
+    const Vec3 origin = Vec3_Add(balloon, MakeVec3(0.f, -700.f, 0.f));
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, origin);
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&testClients[0], p), &testBalloonEntity);
+
+    // night falls, with no flares alight, and it sees no farther than 240 m: one that had not the balloon
+    // has it no longer
+    static Cvar noEntities;
+    sv_maxEntities = &noEntities;
+    testLight = 0.f;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&testClients[0], p));
+    p->target = &testBalloonEntity;
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&testClients[0], p), &testBalloonEntity);
+
+    Test_CloudBot(1, &gameTeamList[TEAM_BLUE], armed, Vec3_Add(origin, MakeVec3(150.f, 0.f, 0.f)));
+    ck_assert_ptr_eq(G_Ai_SelectTarget(&testClients[0], p), &testEntities[1]);
+    gameAircraft[1].fire = true;
+
+    testClients[0].entity->s.origin = Vec3_Add(balloon, MakeVec3(0.f, -3500.f, 0.f));
+    ck_assert_ptr_null(G_Ai_SelectTarget(&testClients[0], p));
+    testClients[0].entity->s.origin = origin;
+
+    b->state = G_BALLOON_BURNING;
+    ck_assert_ptr_null(G_Ai_SelectTarget(&testClients[0], p));
+  }
+END_TEST
+
+/**
+ * @brief A wingman far below its leader climbs toward it no more steeply than its aircraft holds its
+ * speed, rather than pitching straight up at it, and stalling.
+ */
+START_TEST(bot_rejoins_within_its_climb)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    GameAiPilot *leader = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 2000.f));
+    GameAiPilot *p = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-100.f, 60.f, 1000.f));
+    leader->flying = leader->departed = p->flying = p->departed = true;
+    testClients[0].ps.pmState.velocity = testClients[1].ps.pmState.velocity = MakeVec3(25.f, 0.f, 0.f);
+    testClients[1].ps.pmState.origin = testClients[1].entity->s.origin;
+    gameAircraft[1].elevator = gameAircraft[1].ailerons = gameAircraft[1].rudder = 1.f;
+    gameAircraft[1].power = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
+
+    const PMoveAircraft *a = Pm_Aircraft(fighter);
+    const float speed = Pm_ClimbSpeed(a, 1000.f);
+    const float limit = Pm_ClimbLimit(&testClients[1].ps.pmState, Vec3_Zero(), speed, Pm_ClimbRate(a, 1000.f, speed, 1.f, 1.f));
+
+    ck_assert_ptr_eq(p->leader, &testClients[0]);
+    ck_assert_float_le(p->direction.z, sinf(limit) + .001f);
+  }
+END_TEST
+
+/**
+ * @brief A wingman left far above its leader comes down to it no more steeply than it would after an
+ * enemy, and near its never-exceed speed not at all, its throttle closed, and turning gently.
+ */
+START_TEST(bot_rejoins_within_its_dive)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    GameAiPilot *leader = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 0.f, 1000.f));
+    GameAiPilot *p = Test_FlightBot(1, &gameTeamList[TEAM_RED], fighter, MakeVec3(-100.f, 60.f, 2500.f));
+    leader->flying = leader->departed = p->flying = p->departed = true;
+    testClients[0].ps.pmState.velocity = testClients[1].ps.pmState.velocity = MakeVec3(25.f, 0.f, 0.f);
+    testClients[1].ps.pmState.origin = testClients[1].entity->s.origin;
+    gameAircraft[1].elevator = gameAircraft[1].ailerons = gameAircraft[1].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 5000;
+    G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
+
+    ck_assert_ptr_eq(p->leader, &testClients[0]);
+    ck_assert_float_lt(p->direction.z, -.5f);
+    ck_assert_float_ge(p->direction.z, -.71f);
+
+    // at that speed, and crossing its leader's heading
+    testClients[1].ps.pmState.velocity = MakeVec3(0.f, Pm_Aircraft(fighter)->vne, 0.f);
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[1], &cmd);
+
+    ck_assert_float_ge(p->direction.z, -.01f);
+    ck_assert_float_eq(p->throttle, 0.f);
+    ck_assert_float_gt(p->direction.y / Vec2_Length(Vec3_XY(p->direction)), .96f);
+  }
+END_TEST
+
+/**
+ * @brief A pilot's aggression, which its roster entry gives it, is how far off it fires.
+ */
+START_TEST(bot_fires_as_far_off_as_its_aggression)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    // beyond the range at which the cautious fire, and within that at which the reckless do
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1000.f));
+    Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(340.f, 0.f, 1000.f));
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    gameLevel.time = 100000;
+    p->flying = p->departed = true;
+    for (int32_t i = 0; i < 2; i++) {
+      testClients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    testGameAi.personality.aggression = 0.f;
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, testClients[1].entity);
+    ck_assert(!p->fire);
+
+    testGameAi.personality.aggression = 1.f;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, testClients[1].entity);
+    ck_assert(p->fire);
+  }
+END_TEST
+
+/**
+ * @see tests_g_aces.h
+ */
+void Test_AddGameAiTests(TCase *tcase) {
+
+  tcase_add_test(tcase, bot_leader_escorts_a_crew);
+  tcase_add_test(tcase, bot_looks_behind_by_its_awareness);
+  tcase_add_test(tcase, bot_skirts_a_cloud_across_its_course);
+  tcase_add_test(tcase, bot_is_lost_in_a_cloud);
+  tcase_add_test(tcase, bot_breaks_for_a_cloud_only_when_chased);
+  tcase_add_test(tcase, bot_looks_back_at_its_tail);
+  tcase_add_test(tcase, novice_panics_under_the_guns);
+  tcase_add_test(tcase, bot_fires_as_far_off_as_its_aggression);
+  tcase_add_test(tcase, bot_climbs_away_from_the_edge);
+  tcase_add_test(tcase, bot_attacks_a_balloon_in_passes);
+  tcase_add_test(tcase, bot_climbs_out_away_from_a_hill);
+  tcase_add_test(tcase, bot_turns_early_from_a_hill);
+  tcase_add_test(tcase, bots_of_a_field_take_off_alike);
+  tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
+  tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
+  tcase_add_test(tcase, bot_strafes_an_aircraft_on_the_ground);
+  tcase_add_test(tcase, bot_drops_its_bombs_when_attacked);
+  tcase_add_test(tcase, bots_share_out_the_balloons);
+  tcase_add_test(tcase, bot_forgets_the_last_level_edge);
+  tcase_add_test(tcase, bot_banks_gently_near_the_ground);
+  tcase_add_test(tcase, bot_banks_a_crew_gently);
+  tcase_add_test(tcase, bot_bombs_a_nest_and_never_strafes_it);
+  tcase_add_test(tcase, bot_comes_to_a_low_balloon_clear_of_a_nest);
+  tcase_add_test(tcase, bot_keeps_a_balloon_that_it_loses_sight_of);
+  tcase_add_test(tcase, bot_rejoins_within_its_climb);
+  tcase_add_test(tcase, bot_rejoins_within_its_dive);
+}

@@ -3332,7 +3332,7 @@ static void G_turret_Use(GameEntity *ent, GameEntity *other, GameEntity *activat
  * @brief Common initialization for both roles, applying the balance defaults the mapper did not
  * override.
  */
-static void G_Ballistics_Init(GameEntity *ent, const GameBallisticsType *type) {
+static void G_Ballistics_InitEntity(GameEntity *ent, const GameBallisticsType *type) {
 
   ent->ballistics = type;
 
@@ -3443,7 +3443,7 @@ bool G_ballistics(GameEntity *ent) {
     return true;
   }
 
-  G_Ballistics_Init(ent, type);
+  G_Ballistics_InitEntity(ent, type);
 
   if (turret) {
     ent->Use = G_turret_Use;
@@ -3464,7 +3464,7 @@ bool G_ballistics(GameEntity *ent) {
 /**
  * @brief Registers the console variables that balance the weapons.
  */
-void G_InitBallistics(void) {
+void G_Ballistics_Init(void) {
   g_balanceBfgDamage = gi.AddCvar("g_balanceBfgDamage", "220", 0, NULL);
   g_balanceBfgKnockback = gi.AddCvar("g_balanceBfgKnockback", "140", 0, NULL);
   g_balanceBfgPrefire = gi.AddCvar("g_balanceBfgPrefire", "1", 0, "The prefire warmup delay for the BFG10K in seconds.");

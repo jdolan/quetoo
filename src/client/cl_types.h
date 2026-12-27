@@ -892,6 +892,11 @@ typedef struct {
   char game[32];
 
   /**
+   * @brief The product that its game belongs to, `quetoo` or `aces`, or empty until it answers.
+   */
+  char product[32];
+
+  /**
    * @brief Error string if the server could not be queried.
    */
   char error[128];

@@ -321,10 +321,12 @@ void G_ResetSpawnPoints(void) {
     G_ResetTeamSpawnPoints(&gameTeamList[t].spawnPoints, 0, 0);
   }
 
+#if G_TEAM_COLORS
   // then apply team-based trails, this is done twice so neutrality gets applied properly
   for (int32_t t = 0; t < MAX_TEAMS; t++) {
     G_ResetTeamSpawnPoints(&gameTeamList[t].spawnPoints, TRAIL_PLAYER_SPAWN, t);
   }
+#endif
 }
 
 /**
@@ -333,15 +335,6 @@ void G_ResetSpawnPoints(void) {
 static void G_RestartGame(bool teamz) {
 
   G_ForEachClient(cl, {
-
-    cl->persistent.frags = 0;
-    cl->persistent.score = 0;
-#if defined(G_CTF)
-    cl->persistent.captures = 0;
-    cl->persistent.assists = 0;
-    memset(&cl->persistent.ctf, 0, sizeof(cl->persistent.ctf));
-#endif
-    cl->persistent.deaths = 0;
 
     G_ClientResetStats(cl);
 
@@ -1167,12 +1160,23 @@ void G_Init(void) {
   gi.Print("Game module initialization...\n");
 
   const char *s = va("%s %s", VERSION, BUILD);
-  Cvar *gameVersion = gi.AddCvar("gameVersion", s, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
 
-  gi.Print("  Version:    ^2%s^7\n", gameVersion->string);
+  gi.Print("  Version:    ^2%s^7\n", s);
 
-  gi.AddCvar("gameName", GAME_NAME, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
-  gi.AddCvar("gameDate", __DATE__, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
+  // these outlast the game that adds them, so each game sets its own over the last one's
+  const struct {
+    const char *name, *value;
+  } info[] = {
+    { "gameVersion", s },
+    { "gameName", GAME_NAME },
+    { "gameDate", __DATE__ },
+    { "product", GAME_PRODUCT },
+  };
+
+  for (size_t i = 0; i < lengthof(info); i++) {
+    gi.AddCvar(info[i].name, info[i].value, CVAR_SERVER_INFO | CVAR_NO_SET, NULL);
+    gi.ForceSetCvarString(info[i].name, info[i].value);
+  }
 
   g_adminPassword = gi.AddCvar("g_adminPassword", "", CVAR_LATCH, "Password to authenticate as an admin.");
   g_cheats = gi.AddCvar("g_cheats",
@@ -1199,7 +1203,7 @@ void G_Init(void) {
   g_spectatorChat = gi.AddCvar("g_spectatorChat", "1", CVAR_SERVER_INFO, "If enabled, spectators can only talk to other spectators.");
   g_timeLimit = gi.AddCvar("g_timeLimit", "default", CVAR_SERVER_INFO, "The time limit per level in minutes: \"default\" defers to the level, else the game's own.");
 #if G_WEAPONS
-  G_InitBallistics();
+  G_Ballistics_Init();
   g_weaponRespawnTime = gi.AddCvar("g_weaponRespawnTime", "5", CVAR_SERVER_INFO, "Weapon respawn interval in seconds.");
   g_weaponStay = gi.AddCvar("g_weaponStay", "0", CVAR_SERVER_INFO, "If enabled, weapons will remain when picked up rather than respawn with delay.");
 #endif
@@ -1384,6 +1388,7 @@ GameExport *G_LoadGame(GameImport *import) {
 
   ge.apiVersion = GAME_API_VERSION;
   ge.protocol = PROTOCOL_MINOR;
+  ge.product = GAME_PRODUCT;
   ge.cgame = GAME_NAME;
 
   ge.Init = G_Init;

@@ -28,7 +28,7 @@
 #pragma mark - Private
 
 /**
- * @return The gameplay that the campaign is played in: its theater's, which is team deathmatch.
+ * @return The gameplay that the campaign is played in: its nation's ladder's, which is team deathmatch.
  */
 static const char *gameplay(const PracticeViewController *self) {
 
@@ -42,7 +42,7 @@ static const char *gameplay(const PracticeViewController *self) {
 }
 
 /**
- * @return The index of the first match of the theater that the player has not cleared, or -1 if
+ * @return The index of the first mission of the nation that the player has not cleared, or -1 if
  * they have cleared them all.
  */
 static int32_t firstUncleared(const PracticeViewController *self) {
@@ -63,10 +63,24 @@ static int32_t firstUncleared(const PracticeViewController *self) {
 
 /**
  * @see PracticeViewController::titleForTier(const PracticeViewController *, int32_t)
- * @remarks A theater's tiers are the years of the war.
+ * @remarks A campaign is one ladder, of one tier.
  */
 static String *titleForTier(const PracticeViewController *self, int32_t tier) {
-  return str("%d", tier);
+  return str("Missions");
+}
+
+/**
+ * @see PracticeViewController::isLocked(const PracticeViewController *, int32_t)
+ * @remarks A campaign's missions are flown in order: each opens as the one before it is won. A mission won stays
+ * open, and so does the one after it, wherever in the campaign a later version puts another.
+ */
+static bool isLocked(const PracticeViewController *self, int32_t index) {
+
+  size_t count;
+  const CGamePracticeEntry *ladder = Cg_Practice_Ladder(&count);
+
+  return index > 0 && !Cg_Practice_IsCleared(&ladder[index], gameplay(self)) &&
+         !Cg_Practice_IsCleared(&ladder[index - 1], gameplay(self));
 }
 
 #pragma mark - ViewController
@@ -85,14 +99,14 @@ static void loadView(ViewController *self) {
 
   $(campaign->label->text, setText, "Campaign");
 
-  // a ladder is a theater, a map
-  Input *theater = (Input *) ((View *) this->ladder)->superview;
-  $(theater->label->text, setText, "Theater");
+  // a ladder is a nation
+  Input *nation = (Input *) ((View *) this->ladder)->superview;
+  $(nation->label->text, setText, "Nation");
 
   // which plays team deathmatch
   $(((View *) this->gameplay)->superview, setVisibility, ViewVisibilityHidden);
 
-  // four years of the war stand one above another, so each year's row is shorter than a tier's
+  // a campaign's missions stand in one grid, not in a row that scrolls
   View *tiers = (View *) this->tiers;
 
   tiers->stylesheet = $$(Stylesheet, stylesheetWithResourceName, "ui/play/AcesCampaignViewController.css");
@@ -125,6 +139,7 @@ static void initialize(Class *clazz) {
   ((ViewControllerInterface *) clazz->interface)->viewWillAppear = viewWillAppear;
 
   ((PracticeViewControllerInterface *) clazz->interface)->titleForTier = titleForTier;
+  ((PracticeViewControllerInterface *) clazz->interface)->isLocked = isLocked;
 }
 
 /**

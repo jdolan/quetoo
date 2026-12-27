@@ -4147,7 +4147,7 @@ static void G_Ai_Connect(GameClient *cl, const GameAiRoster *roster) {
   if (roster) {
     G_Ai_GetRosterInfo(cl, roster, userInfo);
   } else {
-    roster = G_Ai_GetRoster(cl, userInfo);
+    roster = G_Ai_GetRoster(cl, NULL, userInfo);
   }
 
   if (!roster) {
@@ -4395,18 +4395,7 @@ void G_Ai_Frame(void) {
         break;
       });
     } else if (activeClients > desiredClients) {
-      const GameClient *kick = NULL;
-      G_ForEachClient(cl, {
-        if (cl->ai && !cl->ai->added && (!kick || !G_Ai_IsLevelRoster(cl->ai->roster))) {
-          kick = cl;
-        }
-      });
-      G_ForEachClient(cl, {
-        if (cl->ai && !cl->ai->added && !G_Ai_IsAllowed(cl->ai->roster)) {
-          kick = cl;
-          break;
-        }
-      });
+      const GameClient *kick = G_Ai_KickChoice();
       if (kick) {
         gi.Cbuf(va("kick %d\n", kick->ps.client));
       }

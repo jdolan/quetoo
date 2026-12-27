@@ -52,6 +52,13 @@
   border-color: #8fc7dc;
 }
 
+/* An entry that may not be played yet is dimmed */
+
+.practiceTier .locked > .selectionOverlay {
+  background-color: #000000b0;
+  visibility: visible;
+}
+
 .practiceDetails > Text {
   min-width: 444;
 }

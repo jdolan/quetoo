@@ -25,8 +25,10 @@
 void G_Ai_InitSkins(void);
 void G_Ai_ShutdownSkins(void);
 void G_Ai_GetRosterInfo(const GameClient *cl, const GameAiRoster *entry, char *info);
-const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, char *info);
+const GameAiRoster *G_Ai_GetRoster(const GameClient *cl, const GameTeam *team, char *info);
 const GameAiRoster *G_Ai_FindRoster(const char *name);
+const GameAiRoster *G_Ai_FindGroupRoster(const char *group);
+bool G_Ai_RosterInGame(const GameAiRoster *entry);
 
 /**
  * @return The roster entry at the index, in the order of the roster file, or NULL past its end.
@@ -43,6 +45,17 @@ const GameAiRoster *G_Ai_RosterAt(uint32_t index);
 typedef bool (*GameAiRosterFliesHook)(const GameAiRoster *entry, const GameTeam *team);
 
 extern GameAiRosterFliesHook G_Ai_RosterFlies;
+
+/**
+ * @brief Draws the roster entry of a bot that joins with none named, for the team, or for whichever has
+ * the fewest players if none is given, and writes its user info.
+ * @details Replaceable. A game whose levels draw their bots from a pool of their own answers here, and
+ * passes on what it does not. The default draws from the entries of no group.
+ * @return The roster entry, or NULL if the roster has none to give.
+ */
+typedef const GameAiRoster *(*GameAiDrawRosterHook)(const GameClient *cl, const GameTeam *team, char *info);
+
+extern GameAiDrawRosterHook G_Ai_DrawRoster;
 
 /**
  * @brief Gives the prefix of an AI player's name the color of its team: the prefix's red, which
@@ -67,12 +80,13 @@ float G_Ai_MaxSkill(void);
 bool G_Ai_IsAllowed(const GameAiRoster *entry);
 
 /**
- * @return True if a roster entry MAY join (`G_Ai_IsAllowed`).
+ * @return True if a roster entry MAY be drawn: one of no group that MAY join (`G_Ai_IsAllowed`).
  */
 bool G_Ai_IsAnyAllowed(void);
 uint32_t G_Ai_RosterCount(void);
 int32_t G_Ai_LevelRosterCount(void);
 bool G_Ai_IsLevelRoster(const GameAiRoster *entry);
+const GameClient *G_Ai_KickChoice(void);
 void G_Ai_CheckLevelRoster(void);
 void G_Ai_PrintRoster(void);
 #endif

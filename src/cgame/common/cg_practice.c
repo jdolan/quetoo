@@ -113,9 +113,9 @@ static void Cg_Practice_FreeEntities(List *entities) {
 }
 
 /**
- * @brief Loads the ladder. The `title` entity, an entry without a map or AI players, an entry
- * with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its tier's
- * `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
+ * @brief Loads the ladder. The `title` entity, an entry without a map, or without AI players or a
+ * scenario, an entry with no tier or a tier past the ladder's `PRACTICE_MAX_TIERS`, an entry past its
+ * tier's `PRACTICE_MAX_TIER_ENTRIES`, and an entry with more than `PRACTICE_MAX_AI` AI players, are
  * skipped.
  */
 static void Cg_Practice_LoadLadder(void) {
@@ -164,8 +164,8 @@ static void Cg_Practice_LoadLadder(void) {
       entry->numTeams = ladder->numTeams;
     }
 
-    if (entry->tier < 1 || !*entry->name || !*entry->ai) {
-      Cg_Warn("Skipping %s entry with no tier, map or AI players\n", module.ladderPath);
+    if (entry->tier < 1 || !*entry->name || (!*entry->ai && !*entry->scenario)) {
+      Cg_Warn("Skipping %s entry with no tier, map, or AI players or scenario\n", module.ladderPath);
       continue;
     }
 
@@ -206,7 +206,7 @@ static void Cg_Practice_LoadLadder(void) {
 
     tierEntries[tier]++;
 
-    module.maxClients = Maxi(module.maxClients, numAi + 1);
+    module.maxClients = Maxi(module.maxClients, Maxi(numAi + 1, ladder ? ladder->maxClients : 0));
     module.ladderLength++;
   }
 
@@ -347,6 +347,7 @@ static void Cg_Practice_LoadLadders_enumerate(const char *path, void *data) {
       if (*title) {
         Str_Copy(ladder.title, title, sizeof(ladder.title));
         ladder.numTeams = Cg_Practice_Integer(node->element, "num_teams");
+        ladder.maxClients = Cg_Practice_Integer(node->element, "max_clients");
 
         const char *games = cgi.EntityValue(node->element, "games")->string;
         if (*games) {
@@ -635,7 +636,9 @@ bool Cg_Practice_IsCleared(const CGamePracticeEntry *entry, const char *gameplay
  */
 const CGamePracticeEntry *Cg_Practice_Current(void) {
 
-  if (!cgameState.nextMap.practice) {
+  // a server of our own that is private is a practice match's, as it is flown too, before the server says so
+  // at its end
+  if (!cgi.GetCvarInteger("sv_practice")) {
     return NULL;
   }
 
@@ -686,26 +689,39 @@ static int32_t Cg_Practice_TeamPoints(const GameScore *score) {
 }
 
 /**
- * @brief True if the team with index `team` holds the top team score alone.
+ * @brief The tail of `Cg_WinningTeam`: the team that holds the top team score alone.
+ */
+static int32_t Cg_WinningTeam_Common(const GameScore *teams, size_t count) {
+
+  int32_t winner = -1, best = INT32_MIN;
+
+  for (size_t i = 0; i < count; i++) {
+    const int32_t points = Cg_Practice_TeamPoints(&teams[i]);
+
+    if (points > best) {
+      best = points;
+      winner = (int32_t) i;
+    } else if (points == best) {
+      winner = -1;
+    }
+  }
+
+  return winner;
+}
+
+CGameWinningTeamHook Cg_WinningTeam = Cg_WinningTeam_Common;
+
+/**
+ * @brief True if the team with index `team` has won.
  */
 static bool Cg_Practice_TeamWon(int32_t team) {
 
   size_t count;
   const GameScore *scores = Cg_TeamScores(&count);
 
-  int32_t self = INT32_MIN, best = INT32_MIN;
+  const int32_t winner = Cg_WinningTeam(scores, count);
 
-  for (size_t i = 0; i < count; i++) {
-    const GameScore *score = &scores[i];
-
-    if ((score->flags & ~SCORE_AGGREGATE) == team) {
-      self = Cg_Practice_TeamPoints(score);
-    } else {
-      best = Maxi(best, Cg_Practice_TeamPoints(score));
-    }
-  }
-
-  return self > best;
+  return winner != -1 && (scores[winner].flags & ~SCORE_AGGREGATE) == team;
 }
 
 /**

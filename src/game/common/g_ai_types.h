@@ -506,6 +506,12 @@ typedef struct {
   char team[MAX_QPATH];
 
   /**
+   * @brief The group of the AI player, or empty. One of a group is never drawn at random: it joins
+   * only when it is asked for, by its name or by its group.
+   */
+  char group[MAX_QPATH];
+
+  /**
    * @brief The effect hue, from 0 to 360, or empty for a random one.
    */
   char color[8];

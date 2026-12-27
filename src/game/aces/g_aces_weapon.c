@@ -525,28 +525,29 @@ static void G_GunnerRest(GameGunner *g, float skill) {
 }
 
 /**
- * @brief Works one gunner: he picks the nearest enemy aircraft that his gun bears on, in range, and
+ * @brief Works one gunner, by his first mount: he picks the nearest enemy aircraft that his gun bears on, in range, and
  * in the clear, or with none, the nearest such enemy balloon in the air, takes a moment to react to
  * it, and fires a burst at where it will be, with an error that his skill sets, then rests; and changes
- * his drum when it is spent. He turns all the while (`G_GunnerTurn`), and fires only the way he faces:
- * he opens fire once he has reacted and faces his target, and holds each round that he does not face
- * his aim for. Where he holds fire, a teammate in the line, or the target out of his arcs or out of the
- * fight, his burst ends.
+ * his drum when it is spent, until he has no more. He turns all the while (`G_GunnerTurn`), and fires
+ * only the way he faces: he opens fire once he has reacted and faces his target, and holds each round
+ * that he does not face his aim for. Where he holds fire, a teammate in the line, or the target out of
+ * his arcs or out of the fight, his burst ends.
  */
-static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, float skill, const GameGunnerTargets *enemies) {
+static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t gunner, float skill, const GameGunnerTargets *enemies) {
 
   const PMoveAircraft *a = Pm_Aircraft(s->index);
-  GameGunner *g = &s->gunners[mount];
+  GameGunner *g = &s->gunners[gunner];
 
   if (g->health <= 0.f) {
     return;
   }
 
-  const Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
+  int32_t mount = g->mount;
+  Vec3 muzzle = G_AircraftPoint(cl, a->mounts[mount].gun);
 
   G_GunnerTurn(cl, a, mount, g, muzzle, enemies);
 
-  if (gameLevel.time < g->reloadTime) {
+  if (g->rounds <= 0 || gameLevel.time < g->reloadTime) {
     return;
   }
 
@@ -587,9 +588,15 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
       g->rounds--;
 
       if (g->rounds <= 0) {
-        g->rounds = gun->drum;
+        g->rounds = Mini(gun->drum, g->spare);
+        g->spare -= g->rounds;
         g->reloadTime = gameLevel.time + gun->reload;
         g->burst.rounds = 0;
+
+        if (g->rounds <= 0) {
+          g->target = NULL;
+          G_Debug("%s's gunner %d is out of rounds\n", cl->persistent.netName, gunner);
+        }
       }
 
       if (g->burst.rounds <= 0) {
@@ -603,20 +610,35 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
     return;
   }
 
-  // the nearest enemy aircraft that his gun bears on, or with none, the nearest such enemy balloon
-  GameGunnerTargets t = *enemies;
-  const GameEntity *target = G_GunnerChoose(cl, a, mount, muzzle, t.targets, t.positions, t.count);
+  // the nearest enemy aircraft that a gun of his bears on, the first of them that does, or with none, the nearest
+  // such enemy balloon
+  const GameEntity *target = NULL;
 
-  if (!target) {
-    t.count = 0;
+  for (int32_t balloons = 0; balloons < 2 && !target; balloons++) {
+    GameGunnerTargets all = *enemies;
 
-    for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
-      if (G_GunnerBalloon(cl, &gameBalloons[i])) {
-        G_AddGunnerTarget(cl, &t, gameBalloons[i].ent);
+    if (balloons) {
+      all.count = 0;
+
+      for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
+        if (G_GunnerBalloon(cl, &gameBalloons[i])) {
+          G_AddGunnerTarget(cl, &all, gameBalloons[i].ent);
+        }
       }
     }
 
-    target = G_GunnerChoose(cl, a, mount, muzzle, t.targets, t.positions, t.count);
+    for (int32_t i = gunner; i < a->numMounts && !target; i++) {
+      if (Pm_MountGunner(a, i) == gunner) {
+        GameGunnerTargets t = all;
+        const Vec3 at = G_AircraftPoint(cl, a->mounts[i].gun);
+
+        target = G_GunnerChoose(cl, a, i, at, t.targets, t.positions, t.count);
+        if (target) {
+          mount = g->mount = i;
+          muzzle = at;
+        }
+      }
+    }
   }
 
   if (!target || !G_GunnerTarget(cl, target, &origin, &motion)) {
@@ -646,8 +668,7 @@ static void G_RunGunner(GameClient *cl, GameAircraftState *s, int32_t mount, flo
  */
 void G_RunGunners(GameClient *cl) {
 
-  if (!cl->inUse || !cl->entity || !cl->entity->inUse || cl->entity->dead || cl->ps.pmState.type != PM_NORMAL ||
-      (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+  if (!G_IsAirborne(cl)) {
     return;
   }
 
@@ -677,7 +698,9 @@ void G_RunGunners(GameClient *cl) {
   });
 
   for (int32_t i = 0; i < a->numMounts; i++) {
-    G_RunGunner(cl, s, i, skill, &enemies);
+    if (Pm_MountGunner(a, i) == i) {
+      G_RunGunner(cl, s, i, skill, &enemies);
+    }
   }
 }
 
@@ -777,10 +800,10 @@ void G_FireFlarePistol(GameClient *cl, GameAircraftState *s, const PMoveCmd *cmd
 }
 
 /**
- * @brief Bursts the bomb where it is, with the damage of its mass and the blast of its scale. Its
- * entity's `data` is its type's index.
+ * @brief Bursts the bomb where it is, on what it struck, with the damage of its mass and the blast of its
+ * scale. Its entity's `data` is its type's index.
  */
-static void G_BombExplode(GameEntity *ent) {
+static void G_BombExplode(GameEntity *ent, const CollisionTrace *trace) {
 
   const PMoveBomb *bomb = Pm_Bomb((int32_t) ent->s.data);
 
@@ -799,6 +822,7 @@ static void G_BombExplode(GameEntity *ent) {
   gi.WriteByte(AE_BURST);
   gi.WritePosition(ent->s.origin);
   gi.WriteByte((int32_t) ent->s.data);
+  gi.WriteByte(G_ThrowsEarth(trace));
   gi.Multicast(ent->s.origin, MULTICAST_PHS);
 
   G_FreeEntity(ent);
@@ -811,7 +835,7 @@ static void G_BombThink(GameEntity *ent) {
 
   CollisionTrace trace;
   if (G_ProjectileMove(ent, PM_BOMB_DRAG, &trace)) {
-    G_BombExplode(ent);
+    G_BombExplode(ent, &trace);
     return;
   }
 
@@ -878,8 +902,8 @@ void G_DropBomb(GameClient *cl, GameAircraftState *s) {
   bomb->s.angles = cl->angles;
   bomb->velocity = cl->ps.pmState.velocity;
   bomb->bounds = Box3f(.25f, .25f, .25f);
-  // a bomb meets the world; an aircraft's entity is a cube of its reach, mostly empty air
-  bomb->clipMask = CONTENTS_MASK_SOLID;
+  // a bomb meets the world, and water; an aircraft's entity is a cube of its reach, mostly empty air
+  bomb->clipMask = CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID;
   bomb->s.effects = EF_BOMB;
   bomb->s.data = (uint32_t) Pm_BombIndex(G_Bomb(s));
   bomb->Think = G_BombThink;
@@ -909,7 +933,7 @@ bool G_BombImpact(const GameClient *cl, Vec3 *impact) {
       Pm_ProjectileMoveInAir(&origin, &velocity, PM_BOMB_DRAG, QUETOO_TICK_SECONDS, wind);
     }
 
-    const CollisionTrace tr = gi.Trace(start, origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID);
+    const CollisionTrace tr = gi.Trace(start, origin, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID);
     if (tr.startSolid || tr.fraction < 1.f) {
       *impact = tr.end;
       return true;

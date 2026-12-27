@@ -893,7 +893,8 @@ static void Sv_WaitForPackets(const uint32_t msec) {
   // that can land behind us
   uint32_t elapsed = 0;
 
-  while (elapsed < msec) {
+  // a remote command may shut the server down, and close the socket with it
+  while (elapsed < msec && svs.state != SV_UNINITIALIZED) {
 
     // block until a packet arrives or the budget elapses
     Net_Sleep(msec - elapsed);

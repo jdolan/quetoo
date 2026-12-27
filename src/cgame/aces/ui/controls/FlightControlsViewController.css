@@ -11,6 +11,46 @@
   min-width: 130;
 }
 
+/* A slider takes the width of a bind field, and its value with it; but head tracking's leaves room for
+   the switch that inverts its axis */
+
+.viewControls Box > .contentView > Input > Slider {
+  min-width: 296;
+  max-width: 296;
+}
+
+.viewControls HeadTrackingAxisView > Slider {
+  min-width: 190;
+  max-width: 190;
+}
+
+/* The head tracking's rows are in two columns of its box, each as wide as another's rows */
+
+.viewControls .trackingColumns {
+  autoresizing-mask: contain;
+  axis: horizontal;
+  spacing: 24;
+}
+
+.viewControls .trackingColumn {
+  autoresizing-mask: contain;
+  min-width: 448;
+  max-width: 448;
+  spacing: 12;
+}
+
+.viewControls .trackingColumn > Input {
+  autoresizing-mask: contain | width;
+}
+
+.viewControls .trackingColumn > Input > Label {
+  min-width: 130;
+}
+
+.viewControls .trackingColumn > Input > TextView {
+  stretch: true;
+}
+
 /* A box's note: what its controls do, or when they apply */
 
 .flightControls .hint > Text,

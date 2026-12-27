@@ -195,6 +195,7 @@ static bool R_AddSubview(RenderView *view, RenderSubview *subview, const Vec3 or
   pooled->depthRange = view->depthRange;
   pooled->ticks = view->ticks;
   pooled->ambient = view->ambient;
+  pooled->wind = view->wind;
 
   // the world seen in a mirror or through a portal is fogged as the outer view's is, or it would
   // show clear where the view around it is hazed. A mirror's eye is this one's reflection, so

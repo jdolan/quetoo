@@ -354,7 +354,7 @@ static void G_Drop_f(GameClient *cl) {
 /**
  * @brief Kills the client via suicide, respecting rate limiting and spectator state.
  */
-static void G_Kill_f(GameClient *cl) {
+void G_Kill_f(GameClient *cl) {
 
   if ((gameLevel.time - cl->respawnTime) < 1000) {
     return;

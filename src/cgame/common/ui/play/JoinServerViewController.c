@@ -258,7 +258,8 @@ static void restoreSelection(JoinServerViewController *self) {
 }
 
 /**
- * @brief Returns a new list of the known servers that the filters do not hide.
+ * @brief Returns a new list of the known servers of this product that the filters do not hide.
+ * @details The master lists this product's alone, but a server on the local network answers whoever asks.
  */
 static PointerArray *filteredServers(void) {
 
@@ -273,6 +274,13 @@ static PointerArray *filteredServers(void) {
 
   for (size_t i = 0; i < count; i++) {
     ClientServerInfo *server = $(servers, get, i);
+
+    if (server->product[0] && Str_Compare(server->product, GAME_PRODUCT)) {
+      Cg_Debug("Hiding %s: a server of %s\n", server->hostname, server->product);
+
+      hidden++;
+      continue;
+    }
 
     const int32_t clients = cg_joinServerHideBots->value ? server->clients - server->bots : server->clients;
 

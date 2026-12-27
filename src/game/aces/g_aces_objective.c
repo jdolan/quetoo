@@ -117,6 +117,11 @@ static bool G_TeamAhead(const GameTeam *a, const GameTeam *b, bool objectives) {
  */
 void G_AnnounceTimeLimit(void) {
 
+  if (G_MissionTeam()) {
+    G_MissionTimeLimit();
+    return;
+  }
+
   const bool objectives = G_PlaysObjectives();
 
   if (gameLevel.teams) {
@@ -186,23 +191,103 @@ void G_FormatTeamState_Aces(const GameTeam *team, char *state, size_t size) {
 }
 
 /**
+ * @brief How long, in milliseconds, a match is flown on once it is decided.
+ */
+#define G_LAST_MINUTE_MILLIS 60000
+
+/**
+ * @brief The teams' objectives and points as the match was decided, which are its result: the last minute adds
+ * to a pilot's own, and not to these.
+ */
+static struct {
+  int16_t objectives, frags;
+} result[MAX_TEAMS];
+
+/**
+ * @brief Decides the match, and begins its last minute, which the clock counts down: the winners have it to stay
+ * alive in, and the losers to get even.
+ */
+static void G_BeginLastMinute(void) {
+
+  gameLevel.decided = true;
+  gameLevel.timeLimit = (int32_t) gameLevel.time + G_LAST_MINUTE_MILLIS;
+
+  for (int32_t i = 0; i < MAX_TEAMS; i++) {
+    result[i].objectives = gameTeamList[i].objectives;
+    result[i].frags = gameTeamList[i].frags;
+  }
+}
+
+/**
+ * @brief Tells everyone that the team, or the pilot without teams, has won the match, and begins its last minute.
+ */
+static void G_WinMatch(const char *limit, const GameTeam *team, const GameClient *pilot) {
+
+  G_BeginLastMinute();
+
+  if (pilot) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s limit hit: %s wins. One minute left\n", limit, pilot->persistent.netName);
+    return;
+  }
+
+  gi.BroadcastPrint(PRINT_HIGH, "%s limit hit: the %s win. One minute left\n", limit, team->name);
+
+  for (int32_t i = 0; i < gameLevel.numTeams; i++) {
+    G_TeamCenterPrint(&gameTeamList[i], "The %s win!\n%s", team->name,
+                      &gameTeamList[i] == team ? "One minute left: stay alive" : "One minute left: get even");
+  }
+}
+
+/**
+ * @return True if the last minute of the decided match is over. The result stands meanwhile, whatever is shot down.
+ */
+static bool G_CheckLastMinute(void) {
+
+  for (int32_t i = 0; i < MAX_TEAMS; i++) {
+    gameTeamList[i].objectives = result[i].objectives;
+    gameTeamList[i].frags = result[i].frags;
+  }
+
+  // a frame before the clock runs out, which would announce the time limit
+  return gameLevel.time + QUETOO_TICK_MILLIS >= (uint32_t) gameLevel.timeLimit;
+}
+
+/**
  * @see g_aces.h
  */
 bool G_CheckWinner_Aces(void) {
+
+  if (gameLevel.decided) {
+    return G_CheckLastMinute() || G_MissionFlightOver();
+  }
+
+  // a mission is decided by what its player does, not by any score. One whose flight is over has no last minute to fly
+  if (G_MissionTeam()) {
+    if (!G_CheckMission()) {
+      return false;
+    }
+
+    if (G_MissionFlightOver()) {
+      return true;
+    }
+
+    G_BeginLastMinute();
+    return false;
+  }
 
   if (gameLevel.objectiveLimit) {
     if (gameLevel.teams) {
       for (int32_t i = 0; i < gameLevel.numTeams; i++) {
         if (gameTeamList[i].objectives >= gameLevel.objectiveLimit) {
-          gi.BroadcastPrint(PRINT_HIGH, "Objective limit hit: the %s win\n", gameTeamList[i].name);
-          return true;
+          G_WinMatch("Objective", &gameTeamList[i], NULL);
+          return false;
         }
       }
     } else {
       G_ForEachClient(cl, {
         if (cl->persistent.objectives >= (uint32_t) gameLevel.objectiveLimit) {
-          gi.BroadcastPrint(PRINT_HIGH, "Objective limit hit: %s wins\n", cl->persistent.netName);
-          return true;
+          G_WinMatch("Objective", NULL, cl);
+          return false;
         }
       });
     }
@@ -215,15 +300,15 @@ bool G_CheckWinner_Aces(void) {
   if (gameLevel.teams) {
     for (int32_t i = 0; i < gameLevel.numTeams; i++) {
       if (gameTeamList[i].frags >= gameLevel.scoreLimit) {
-        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: the %s win\n", gameTeamList[i].name);
-        return true;
+        G_WinMatch("Score", &gameTeamList[i], NULL);
+        return false;
       }
     }
   } else {
     G_ForEachClient(cl, {
       if (cl->persistent.score >= gameLevel.scoreLimit) {
-        gi.BroadcastPrint(PRINT_HIGH, "Score limit hit: %s wins\n", cl->persistent.netName);
-        return true;
+        G_WinMatch("Score", NULL, cl);
+        return false;
       }
     });
   }
@@ -271,7 +356,7 @@ bool G_Cap_Contains(const GameCap *cap, const Vec3 point) {
  */
 bool G_Cap_Counts(const GameCap *cap, const GameClient *cl) {
 
-  if (!G_IsFlying(cl) || !cl->persistent.team || (cl->ps.pmState.flags & PMF_ON_GROUND)) {
+  if (!G_IsAirborne(cl) || !cl->persistent.team) {
     return false;
   }
 
@@ -331,7 +416,6 @@ static void G_Cap_Publish(GameCap *cap) {
   InfoString_Set(info, "origin", va("%.0f %.0f %.0f", cap->origin.x, cap->origin.y, cap->origin.z));
   InfoString_Set(info, "radius", va("%.0f", cap->radius));
   InfoString_Set(info, "height", va("%.0f", cap->height));
-  InfoString_Set(info, "points", va("%d", G_Objective_Points(cap->objective)));
   InfoString_Set(info, "team", va("%d", cap->holder ? cap->holder->id : TEAM_NONE));
   InfoString_Set(info, "held", va("%d", cap->published));
 
@@ -495,14 +579,18 @@ void G_Objective_Event(const char *name, const GameTeam *team, GameClient *pilot
 
   objective->progress[team->id]++;
 
+  G_MissionObjectiveEvent(name, pilot);
+
   if (pilot) {
     G_ScoreObjective(pilot, objective->points);
   } else {
     G_ScoreTeamObjective(team, objective->points);
   }
 
-  // announced once, by the first team to complete it
-  if (!objective->winner && objective->progress[team->id] >= objective->count) {
+  // announced once, by the first team to complete it. In a mission only the player's team has an objective to meet:
+  // told that the enemy had completed it, the player would take the mission for lost, which it is not
+  const GameTeam *player = G_MissionTeam();
+  if (!objective->winner && (!player || team == player) && objective->progress[team->id] >= objective->count) {
     objective->winner = team;
     gi.BroadcastPrint(PRINT_HIGH, "The %s complete the %s objective\n", team->name, objective->name);
   }
@@ -525,8 +613,8 @@ void G_ResetObjectives(void) {
 void G_InitObjectives(void) {
 
   // a level with objectives ends on none of them, unless its scenario, its map list entry or the
-  // server sets an objective limit: tell the operator
-  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit) {
+  // server sets an objective limit: tell the operator. A mission is not won on points.
+  if ((gameNumCaps || gameNumObjectives) && !gameLevel.objectiveLimit && !G_MissionTeam()) {
     G_Warn("This level has objectives, and no objective limit: set g_objectiveLimit, or the scenario's objective_limit\n");
   }
 

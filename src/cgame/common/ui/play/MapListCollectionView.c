@@ -202,13 +202,13 @@ static void enumerateScenarios(const char *path, void *data) {
 
   const ScenarioEnumeration *scenarios = data;
 
-  // a file whose name begins with an underscore is a part for the editor to import, and no scenario to play
-  if (*Basename(path) == '_') {
-    return;
-  }
-
   char scenario[MAX_QPATH];
   StripExtension(Basename(path), scenario, sizeof(scenario));
+
+  // a host offers the scenarios of a match: parts, sorties and campaign missions have pages of their own
+  if (Cm_ScenarioKind(scenario) != SCENARIO_MULTIPLAYER) {
+    return;
+  }
 
   MapListItemInfo *info = calloc(1, sizeof(*info));
   assert(info);

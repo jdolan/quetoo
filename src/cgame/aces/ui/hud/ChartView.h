@@ -50,8 +50,8 @@ typedef struct ChartViewInterface ChartViewInterface;
  * On the spawn menu, configured in JSON as `fullscreen`, it fills its bounds, and the pointer drags it and
  * its wheel zooms it. In team play, it offers the places to spawn at, the teams' aerodromes, on the ground
  * and aloft, which the pointer chooses, and which choose the pilot's team. Where the level has
- * no chart, or the server forbids it, it is a blank sheet, of the level's extent, on which the places to
- * spawn at stand alone.
+ * no chart, or the pilot is in flight and the server forbids it, it is a blank sheet, of the level's extent, on which
+ * the places to spawn at stand alone.
  * @extends View
  */
 struct ChartView {
@@ -84,6 +84,11 @@ struct ChartView {
    * @brief The combat air patrols, over the chart and under the icons and the labels, across the sheet.
    */
   CapsView *caps;
+
+  /**
+   * @brief What the blank sheet says where the match has turned the chart off.
+   */
+  Text *notice;
 
   /**
    * @brief The level the chart was loaded for, by its BSP's name, whether there is a chart, and the world
