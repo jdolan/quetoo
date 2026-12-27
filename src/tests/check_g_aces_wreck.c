@@ -438,10 +438,10 @@ START_TEST(wreck_ends_where_it_touches_with_more_than_its_wheels)
   {
     const struct {
       const char *name;
-      float pitch, bank;
+      float pitch, bank, speed;
     } cases[] = {
-      { "on a wingtip", 0.f, 50.f },
-      { "on its nose", -30.f, 0.f },
+      { "on a wingtip", 0.f, 50.f, 1.3f },
+      { "on its nose", 17.f, 0.f, .6f },
     };
 
     int32_t tested = 0;
@@ -468,8 +468,8 @@ START_TEST(wreck_ends_where_it_touches_with_more_than_its_wheels)
 
         *s = (GameAircraftState) { .index = i, .rpm = a->rpm, .engine = 1.f, .power = 1.f, .airframe = 1.f, .magnetos = true };
 
-        // it is slower than a wreck that scrapes may be
-        const float speed = 1.3f * a->stallSpeed;
+        // slower than a wreck that scrapes may be, and sinking by less than its crash speed, else it crashes
+        const float speed = cases[c].speed * a->stallSpeed;
         cl->inventory[AMMO_FUEL] = 1000;
         cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
         cl->ps.pmState.params.gravity = PM_GRAVITY;
