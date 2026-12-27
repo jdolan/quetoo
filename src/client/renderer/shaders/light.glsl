@@ -472,6 +472,12 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
   bool isLiquid = bool(material.surface & SURF_LIQUID);
   bool isStage = bool(material.flags != STAGE_NONE);
 
+#if defined(PARALLAX_SELF_SHADOW)
+  // the relief's own shadow flattens with the relief: the sun lights every fragment, near or far, and would
+  // otherwise march the height map to the horizon, for a relief that is not drawn there
+  const float relief = parallaxRelief(f);
+#endif
+
   for (int i = 0; i < numDirectionalLights; i++) {
 
     // the light is read in place, not copied, as sampleDirectionalShadow explains
@@ -500,6 +506,15 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
     shadow *= sampleDirectionalShadow(i, v.modelPosition, normalize(v.modelNormal));
     if (shadow <= 0.0) {
       continue;
+    }
+#endif
+
+#if defined(PARALLAX_SELF_SHADOW)
+    if (!isStage && parallaxShadow != 0 && material.parallax != 0.0 && relief > 0.0) {
+      shadow *= mix(1.0, parallaxSelfShadow(dir, v, f), relief);
+      if (shadow <= 0.0) {
+        continue;
+      }
     }
 #endif
 
