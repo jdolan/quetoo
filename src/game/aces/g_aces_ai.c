@@ -2632,7 +2632,10 @@ void G_Ai_Sign(const Vec3 point, const GameTeam *team, int32_t maker) {
 }
 
 /**
- * @brief Makes this frame's signs: where an aircraft has fired since the last, and where a flare burns.
+ * @brief Makes this frame's signs: where an aircraft has fired since the last, and where a flare burns. It is
+ * called from every bot's decision, busy or not, so that what is fired is seen when it is, and a bot that comes
+ * to it idle, long after, is not shown a sign of it, dated now, at where the aircraft has flown to since. Fire
+ * older than a decision's span is no one's to see now, whatever the gap since the last scan.
  */
 static void G_Ai_UpdateSigns(void) {
 
@@ -2640,7 +2643,11 @@ static void G_Ai_UpdateSigns(void) {
     return;
   }
 
-  const uint32_t since = signs.time;
+  uint32_t since = signs.time;
+  if (gameLevel.time > (uint32_t) doctrine.decisionMillis && gameLevel.time - since > (uint32_t) doctrine.decisionMillis) {
+    since = gameLevel.time - (uint32_t) doctrine.decisionMillis;
+  }
+
   signs.time = gameLevel.time;
 
   G_ForEachClient(cl, {
@@ -2704,8 +2711,6 @@ static bool G_Ai_SeesSign(const GameClient *cl, const Vec3 point) {
  */
 static bool G_Ai_Investigate(const GameClient *cl, GameAiPilot *p) {
 
-  G_Ai_UpdateSigns();
-
   Vec3 route;
   float altitude;
   bool bomb;
@@ -2756,8 +2761,8 @@ static bool G_Ai_Investigate(const GameClient *cl, GameAiPilot *p) {
 
     G_ForEachClient(other, {
       const GameAiPilot *q = &gamePilots[other->ps.client];
-      if (other != cl && other->ai && G_OnSameTeam(cl, other) && q->signing && !q->leader &&
-          Vec2_Distance(Vec3_XY(q->sign), Vec3_XY(sign->origin)) < doctrine.signNear) {
+      if (other != cl && other->ai && G_OnSameTeam(cl, other) && G_Ai_IsAirborne(other) && q->signing &&
+          !q->landing && !q->leader && Vec2_Distance(Vec3_XY(q->sign), Vec3_XY(sign->origin)) < doctrine.signNear) {
         const GameClient *wingmen[G_AI_FLIGHT_SIZE];
         before += 1 + G_Ai_Wingmen(other, wingmen);
       }
@@ -5264,6 +5269,8 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   p->bankLimit = 0.f;
   p->urgent = p->clearing = false;
 
+  G_Ai_UpdateSigns();
+
   if (G_Ai_Abandon(cl, p)) {
     return;
   }
@@ -5291,6 +5298,7 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     p->leader = NULL;
     p->formation = (PMoveFormation) { 0 };
     p->defend = p->escort = p->hunt = p->patrol = 0;
+    p->signing = false;
     p->bomb = false;
 
     const GameEntity *own = G_Ai_HasRounds(cl) ? G_Ai_SelectTarget(cl, p) : NULL;
