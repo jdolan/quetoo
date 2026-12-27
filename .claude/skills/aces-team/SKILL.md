@@ -16,15 +16,17 @@ keeps the punchlist. Jay talks with any agent directly, by switching to it in th
 | Aces: Flight | `aces-flight` (Flight) | The flight model, engines, damage, the wind and propeller wakes, and whether each aircraft flies to its figures |
 | Aces: World | `aces-maps` (Maps & Charts) | Maps, terrain, scenery, the chart and the front, seasons, sky and the ground's look |
 | Aces: Missions | `aces-scenarios` (Scenarios) | Scenarios, objectives and scoring, how bots fly and fight, AI bombers and recon on routes, what a match is played for |
+| none: the shared engine | `aces-engine` (Engine) | The renderer and its shaders, textures and image formats, sound, networking, quemap, frame rate, and the Objectively libraries |
 | Aces: Interface | none yet: the main session | Menus, HUD, markers |
 | Aces: Release | none yet: the main session | Packaging, CI, the website, stats, licences before release |
 
-Work that is not aces, or that crosses buckets (a renderer change two agents need), stays with the
-main session. Renderer and shader work is not for Sonnet.
+Engine work goes to Engine, whichever agent needs it, and for Quetoo as well as aces. Other work that is
+not aces, or that crosses buckets, stays with the main session. Renderer and shader work is not for Sonnet.
 
-Every agent runs on Sonnet, never Haiku. Its `.claude/agents` file says so (`model: sonnet`); a file
-without that line left the session to whatever model the defaults gave it. A session already running
-keeps its model until it is restarted, or switched with `/model sonnet` in its tab.
+Every agent runs on Sonnet, but for Engine, which runs on Opus, and none on Haiku. Its `.claude/agents`
+file says so (`model: sonnet`); a file without that line left the session to whatever model the defaults
+gave it. A session already running keeps its model until it is restarted, or switched with `/model` in
+its tab.
 
 ## Rules every aces agent follows
 
@@ -110,12 +112,12 @@ them breaks them.
   - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
   - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
 - **The agents' sessions.** Each bucket runs as a Claude Code session of its own, in its own
-  Terminal tab, named for its bucket: **Aircraft**, **Flight**, **Maps** and **Scenarios**. Jay switches
-  between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
+  Terminal tab, named for its bucket: **Aircraft**, **Engine**, **Flight**, **Maps** and **Scenarios**. Jay
+  switches between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
   `SendMessage`).
   - Open them with
-    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [flight] [maps] [scenarios]` (all
-    four by default). It skips a bucket whose session is running, unless `--restart`, which ends that
+    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [engine] [flight] [maps] [scenarios]` (all
+    five by default). It skips a bucket whose session is running, unless `--restart`, which ends that
     session and closes its tab first.
   - Each tab runs just `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name>`, with no
     prompt. Terminal labels a tab with the running command and its arguments, and a prompt there
@@ -132,7 +134,7 @@ them breaks them.
   claude.ai/code and in the app: never run these as subagents, which can't be seen there. The checklist that they're
   reviewed against, the playbook and their handover notes are in `~/Coding/aces-sources/plans/aircraft-polish/`.
 - **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
-  (`aircraft`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
+  (`aircraft`, `engine`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
   updates its note before a session ends, and a new agent for the bucket starts by reading it.
 - **Merging.** The coordinating session is the traffic cop: when an agent says a branch is ready,

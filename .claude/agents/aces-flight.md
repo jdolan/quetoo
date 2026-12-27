@@ -24,7 +24,7 @@ says of the flight model, the engines, the wind and the damage.
   speed, the never-exceed speed and the like. A published figure is changed only for a better source.
 - **How bots fly and fight is the Scenarios agent's:** `g_aces_ai.c`. If a change of yours alters how
   an aircraft handles, tell that agent, since its bots fly by the same numbers.
-- **The renderer is the coordinating session's.** Agree with it on what data it is given.
+- **The renderer is the Engine agent's.** Agree with it on what data it is given.
 - `g_aces_weapon.c` is the coordinating session's. Don't open it.
 
 ## What you need to know
