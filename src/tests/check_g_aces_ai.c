@@ -1602,6 +1602,174 @@ START_TEST(pilot_leaves_a_circle_that_gains_nothing)
 END_TEST
 
 /**
+ * @brief A pilot that has fought for the time that it is given, and is slow and near the deck, flies straight out of the
+ * fight, away from its nearest enemy, rather than turning the other way, which it has not the speed for; it is out of the
+ * fight when it has the speed and the height to turn back in from above, or has tried long enough.
+ */
+START_TEST(pilot_flies_out_of_a_circle_when_slow_and_low)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+    const PMoveAircraft *a = Pm_Aircraft(armed);
+
+    enum { REVERSE = 1, EXTEND = 2 };
+
+    // the height and the speed, as a share of its best climbing speed, that the bot circles at, and then flies at
+    const struct {
+      const char *name;
+      float height, share;
+      float thenHeight, thenShare, thenSeconds;
+      int32_t move, then;
+    } cases[] = {
+      { "slow and low", 400.f, 1.f, 400.f, 1.f, 5.f, EXTEND, EXTEND },
+      { "slow, just within the margin of the deck", 740.f, 1.f, 740.f, 1.f, 5.f, EXTEND, EXTEND },
+      { "slow, just beyond the margin of the deck", 760.f, 1.f, 760.f, 1.f, 9.f, REVERSE, 0 },
+      { "slow and high", 1500.f, 1.f, 1500.f, 1.f, 9.f, REVERSE, 0 },
+      { "fast and low", 400.f, 2.f, 400.f, 2.f, 9.f, REVERSE, 0 },
+      { "out of it, fast and high", 400.f, 1.f, 900.f, 2.f, 1.f, EXTEND, 0 },
+      { "fast, but not high", 400.f, 1.f, 400.f, 2.f, 5.f, EXTEND, EXTEND },
+      { "high, but not fast", 400.f, 1.f, 900.f, 1.f, 5.f, EXTEND, EXTEND },
+      { "it has tried long enough", 400.f, 1.f, 400.f, 1.f, 13.f, EXTEND, 0 },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      memset(gamePilots, 0, 3 * sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, cases[c].height));
+      Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(0.f, 0.f, cases[c].height));
+      Test_FlightBot(2, &gameTeamList[TEAM_BLUE], armed, MakeVec3(0.f, 0.f, cases[c].height));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_TraceGround;
+
+      GameAi bot = { .personality = { .skill = .5f } };
+      testClients[0].ai = &bot;
+      testClients[1].ai = testClients[2].ai = NULL;
+      testClients[0].inventory[AMMO_BULLETS] = testClients[0].inventory[AMMO_FUEL] = INT16_MAX;
+      testClients[0].entity->health = testClients[0].entity->maxHealth = 100;
+      gameAircraft[0].engine = gameAircraft[0].power = gameAircraft[0].airframe = gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+      p->flying = p->departed = true;
+
+      const float climb = Pm_ClimbSpeed(a, cases[c].height);
+
+      int32_t move = 0, then = 0;
+      float yaw = 0.f, away = 0.f;
+      float height = cases[c].height, share = cases[c].share;
+
+      // it circles to its left, its enemy abeam of it, for as long as it takes to be told to leave
+      gameLevel.time = 100000;
+      for (float t = 0.f; t < 60.f; t += .1f) {
+        gameLevel.time += 100;
+        yaw += Radians(20.f) * .1f;
+
+        const Vec3 track = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+        const Vec3 left = MakeVec3(-sinf(yaw), cosf(yaw), 0.f);
+        const Vec3 mine = MakeVec3(0.f, 0.f, height);
+
+        testClients[0].ps.pmState.velocity = Vec3_Scale(track, share * climb);
+        testClients[0].ps.pmState.viewAngles = Vec3_Euler(track);
+        testClients[0].entity->s.origin = mine;
+
+        testClients[1].ps.pmState.velocity = testClients[2].ps.pmState.velocity = testClients[0].ps.pmState.velocity;
+        testClients[1].ps.pmState.viewAngles = testClients[2].ps.pmState.viewAngles = testClients[0].ps.pmState.viewAngles;
+        testClients[1].entity->s.origin = Vec3_Add(mine, Vec3_Scale(left, 150.f));
+        testClients[2].entity->s.origin = Vec3_Add(mine, MakeVec3(0.f, 0.f, 6000.f));
+
+        PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+        G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+        move = p->circleMove;
+        if (move) {
+          away = Vec3_Dot(p->direction, left);
+          break;
+        }
+      }
+
+      // and then it flies as it does
+      if (move) {
+        height = cases[c].thenHeight;
+        share = cases[c].thenShare;
+
+        for (float t = 0.f; t < cases[c].thenSeconds; t += .1f) {
+          gameLevel.time += 100;
+          yaw += Radians(20.f) * .1f;
+
+          const Vec3 track = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+          const Vec3 left = MakeVec3(-sinf(yaw), cosf(yaw), 0.f);
+          const Vec3 mine = MakeVec3(0.f, 0.f, height);
+
+          testClients[0].ps.pmState.velocity = Vec3_Scale(track, share * climb);
+          testClients[0].ps.pmState.viewAngles = Vec3_Euler(track);
+          testClients[0].entity->s.origin = mine;
+          testClients[1].ps.pmState.velocity = testClients[0].ps.pmState.velocity;
+          testClients[1].entity->s.origin = Vec3_Add(mine, Vec3_Scale(left, 150.f));
+          testClients[2].entity->s.origin = Vec3_Add(mine, MakeVec3(0.f, 0.f, 6000.f));
+
+          PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+          G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+        }
+        then = p->circleMove;
+      }
+      testClients[0].ai = NULL;
+
+      ck_assert_msg(move == cases[c].move, "%s: left it by %d, not %d", cases[c].name, move, cases[c].move);
+      ck_assert_msg(then == cases[c].then, "%s: later it is leaving by %d, not %d", cases[c].name, then, cases[c].then);
+
+      // it flies out of the fight away from its enemy, and turns the other way into it
+      if (move == EXTEND) {
+        ck_assert_msg(away < 0.f, "%s: flies %g toward its enemy", cases[c].name, away);
+      }
+    }
+  }
+END_TEST
+
+/**
+ * @brief A pilot that is flying out of a fight still breaks from an aircraft that it is about to strike: leaving a circle is
+ * no reason to fly into an enemy that closes head-on.
+ */
+START_TEST(pilot_flying_out_of_a_circle_still_breaks_from_a_collision)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    for (int32_t extending = 0; extending <= 1; extending++) {
+      memset(gamePilots, 0, 3 * sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 400.f));
+      Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(45.f, 0.f, 400.f));
+      Test_FlightBot(2, &gameTeamList[TEAM_BLUE], armed, MakeVec3(0.f, 0.f, 6400.f));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_TraceGround;
+
+      GameAi bot = { .personality = { .skill = .5f } };
+      testClients[0].ai = &bot;
+      testClients[1].ai = testClients[2].ai = NULL;
+      testClients[0].inventory[AMMO_BULLETS] = testClients[0].inventory[AMMO_FUEL] = INT16_MAX;
+      testClients[0].entity->health = testClients[0].entity->maxHealth = 100;
+      gameAircraft[0].engine = gameAircraft[0].power = gameAircraft[0].airframe = gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+      p->flying = p->departed = true;
+
+      // the bot flies out of a fight, its speed low, and an enemy closes on it head-on
+      gameLevel.time = 100000;
+      p->circleTime = gameLevel.time - 100;
+      p->circleMove = extending ? 2 : 0;
+      p->circleMoveSince = gameLevel.time - 1000;
+
+      testClients[0].ps.pmState.velocity = MakeVec3(25.f, 0.f, 0.f);
+      testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 0.f, 0.f);
+      testClients[1].ps.pmState.velocity = MakeVec3(-50.f, 0.f, 0.f);
+      testClients[1].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+
+      PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+      G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+      testClients[0].ai = NULL;
+
+      ck_assert_msg(p->urgent, "extending %d: it does not break from the enemy that closes on it", extending);
+      ck_assert_msg(p->breakUntil > gameLevel.time, "extending %d: it makes no break", extending);
+    }
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameAiTests(TCase *tcase) {
@@ -1634,4 +1802,6 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, bot_turns_for_home_after_its_sortie);
   tcase_add_test(tcase, pilot_leaves_a_circle_that_gains_nothing);
+  tcase_add_test(tcase, pilot_flies_out_of_a_circle_when_slow_and_low);
+  tcase_add_test(tcase, pilot_flying_out_of_a_circle_still_breaks_from_a_collision);
 }
