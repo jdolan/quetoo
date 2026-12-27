@@ -35,6 +35,11 @@ GameAcesHooks gamePrevious;
  * @see tests_g_aces.h
  */
 Cvar testMaxClients = { .name = "sv_maxClients" };
+
+/**
+ * @brief The entities that the tests scan for what the bots look at: none, as no test fills the list.
+ */
+static Cvar testMaxEntities = { .name = "sv_maxEntities" };
 static GameItem items[16];
 
 /**
@@ -541,6 +546,7 @@ void Test_SetUpGame(void) {
 
   testMaxClients.integer = TEST_CLIENTS;
   sv_maxClients = &testMaxClients;
+  sv_maxEntities = &testMaxEntities;
 
   gameItems = items;
   gamePrevious.ClientScoreKill = Test_ScoreKill;

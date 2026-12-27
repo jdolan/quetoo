@@ -1023,6 +1023,239 @@ START_TEST(bots_share_out_the_balloons)
 END_TEST
 
 /**
+ * @brief Steps the bot's decision, with the level clock at the time.
+ */
+static void Test_Decide(int32_t n, uint32_t time) {
+
+  PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+  gameLevel.time = time;
+  G_Ai_PrepareCommand_Aces(&testClients[n], &cmd);
+}
+
+/**
+ * @brief A bot with nothing else to do flies to a sign in the sky that it makes out: a fight, a flare, or its
+ * own team's flak. Not one that its own flight made, nor the enemy's flak, nor one too far or too old to set out
+ * for; once it has set out, it flies to the place whatever becomes of the sign, and gives it up when it is there.
+ */
+START_TEST(bot_flies_to_a_sign_in_the_sky)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    const Vec3 start = MakeVec3(0.f, 0.f, 1000.f);
+    const Vec3 sign = MakeVec3(4000.f, 500.f, 1000.f);
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+    p->flying = p->departed = true;
+    testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    uint32_t time = 60000;
+
+    // none in the sky, it flies on as it did
+    Test_Decide(0, time);
+    ck_assert(!p->signing);
+
+    // its own made, or the enemy's flak, it does not go to; nor one beyond what it makes out
+    G_Ai_Sign(sign, NULL, 0);
+    G_Ai_Sign(Vec3_Add(sign, MakeVec3(0.f, 5000.f, 0.f)), &gameTeamList[TEAM_BLUE], -1);
+    G_Ai_Sign(Vec3_Add(sign, MakeVec3(4000.f, 0.f, 0.f)), NULL, 3);
+    Test_Decide(0, time += 1000);
+    ck_assert(!p->signing);
+
+    // a fight that another made, near enough, it does
+    G_Ai_Sign(Vec3_Add(sign, MakeVec3(0.f, 2000.f, 0.f)), NULL, 3);
+    Test_Decide(0, time += 1000);
+    ck_assert(p->signing);
+    ck_assert_float_eq_tol(p->sign.x, sign.x, 1.f);
+    ck_assert_float_eq_tol(p->sign.y, sign.y + 2000.f, 1.f);
+
+    // and its own team's flak, as it does the fight
+    p->signing = false;
+    gamePilots[0].signGone = 0;
+    G_Ai_Sign(Vec3_Add(sign, MakeVec3(0.f, -1500.f, 0.f)), &gameTeamList[TEAM_RED], -1);
+    Test_Decide(0, time += 1000);
+    ck_assert(p->signing);
+
+    // it holds to its place when the sign is old
+    const Vec3 place = p->sign;
+    Test_Decide(0, time += 60000);
+    ck_assert(p->signing);
+    ck_assert_float_eq_tol(p->sign.x, place.x, 1.f);
+
+    // and it comes to the place, finds nothing, gives it up, and does not go to it again while it is fresh
+    testClients[0].entity->s.origin = Vec3_Add(place, MakeVec3(-500.f, 0.f, 0.f));
+    Test_Decide(0, time += 1000);
+    ck_assert(!p->signing);
+    ck_assert(p->signGone);
+
+    G_Ai_Sign(Vec3_Add(place, MakeVec3(300.f, 0.f, 0.f)), NULL, 3);
+    Test_Decide(0, time += 1000);
+    ck_assert(!p->signing);
+  }
+END_TEST
+
+/**
+ * @brief No more aircraft fly to a sign than answer an alarm, each flight counting as all of its aircraft.
+ */
+START_TEST(bots_share_out_the_signs)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static Cvar noEntities = { .integer = 0 };
+    sv_maxEntities = &noEntities;
+
+    const int32_t fighter = Test_ArmedAircraft();
+    const Vec3 sign = MakeVec3(4000.f, 500.f, 1000.f);
+
+    for (int32_t i = 0; i < 3; i++) {
+      // the others far off, that it joins no flight of theirs
+      GameAiPilot *p = Test_FlightBot(i, &gameTeamList[TEAM_RED], fighter, MakeVec3(0.f, 14000.f * i, 1000.f));
+      p->flying = p->departed = true;
+      testClients[i].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+      gameAircraft[i].elevator = gameAircraft[i].ailerons = gameAircraft[i].rudder = 1.f;
+    }
+
+    // two have set out for it, and the third, as near, does not
+    gamePilots[1].signing = gamePilots[2].signing = true;
+    gamePilots[1].sign = gamePilots[2].sign = sign;
+
+    gameLevel.time = 60000;
+    G_Ai_Sign(sign, NULL, 3);
+    Test_Decide(0, 60000);
+    ck_assert(!gamePilots[0].signing);
+
+    // with one of them gone, it goes
+    gamePilots[2].signing = false;
+    Test_Decide(0, 61000);
+    ck_assert(gamePilots[0].signing);
+  }
+END_TEST
+
+/**
+ * @brief Sets up the bot that the sign tests fly: a red fighter alone at the start, in the air, and an enemy that
+ * flies at the point, whose fire is the sign.
+ */
+static GameAiPilot *Test_SignBot(const Vec3 start, const Vec3 enemy) {
+
+  gi.Worldspawn = Test_NoWorldspawn;
+  gi.EntityValue = Test_ChartBounds;
+  gi.Bsp = Test_NoBsp;
+
+  const int32_t fighter = Test_ArmedAircraft();
+
+  GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], fighter, start);
+  p->flying = p->departed = true;
+  testClients[0].ps.pmState.velocity = MakeVec3(40.f, 0.f, 0.f);
+  gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+  // a player's, whose fire no bot's flight made
+  Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, enemy);
+  testClients[3].ai = NULL;
+
+  return p;
+}
+
+/**
+ * @brief Fire that is old is no sign, to a bot that comes to it idle long after: not after a gap in which no bot
+ * decided, nor after one in which every bot was busy with something else, for the sign is of where the aircraft
+ * was, which it has left, and not of where it is now.
+ */
+START_TEST(old_fire_is_no_sign)
+  {
+    const Vec3 enemy = MakeVec3(4000.f, 500.f, 1000.f);
+    GameAiPilot *p = Test_SignBot(MakeVec3(0.f, 0.f, 1000.f), enemy);
+
+    Test_Decide(0, 60000);
+    ck_assert(!p->signing);
+
+    // it fires, and fresh fire is a sign, which a bot that is idle sets out for
+    gameAircraft[3].fireTime = 61000;
+    Test_Decide(0, 61050);
+    ck_assert(p->signing);
+
+    // but with no bot to decide for 40 s, fire that is not fresh is none
+    p->signing = false;
+    p->signGone = 0;
+    memset(&gamePilots[0].sign, 0, sizeof(gamePilots[0].sign));
+    gameAircraft[3].fireTime = 62000;
+    Test_Decide(0, 102000);
+    ck_assert(!p->signing);
+  }
+END_TEST
+
+/**
+ * @brief Fire is seen as it is fired, whether or not a bot is idle to look into it: one that comes idle after
+ * a minute busy with its own fight, or its way home, does not find it fresh.
+ */
+START_TEST(fire_is_seen_when_it_is_fired)
+  {
+    const Vec3 enemy = MakeVec3(4000.f, 500.f, 1000.f);
+    GameAiPilot *p = Test_SignBot(MakeVec3(0.f, 0.f, 1000.f), enemy);
+
+    // it is busy, on its way home, and decides every second, while the enemy fires, once
+    p->landing = G_AI_LANDING_CIRCLE;
+    p->origin = MakeVec3(-3000.f, 0.f, 1000.f);
+
+    uint32_t time = 60000;
+    Test_Decide(0, time);
+
+    gameAircraft[3].fireTime = time + 500;
+    for (int32_t i = 0; i < 40; i++) {
+      Test_Decide(0, time += 1000);
+      ck_assert(!p->signing);
+    }
+
+    // and idle at last, it finds the fire a minute old
+    p->landing = G_AI_LANDING_NONE;
+    Test_Decide(0, time += 1000);
+    ck_assert(!p->signing);
+  }
+END_TEST
+
+/**
+ * @brief A bot on its way home holds no place at a sign, nor takes one, and the others do not count it.
+ */
+START_TEST(bot_going_home_holds_no_sign)
+  {
+    const Vec3 sign = MakeVec3(4000.f, 500.f, 1000.f);
+    GameAiPilot *p = Test_SignBot(MakeVec3(0.f, 0.f, 1000.f), sign);
+
+    // on its way home it takes no sign, and gives up one that it had
+    p->landing = G_AI_LANDING_CIRCLE;
+    p->origin = MakeVec3(-3000.f, 0.f, 1000.f);
+    p->signing = true;
+    p->sign = sign;
+
+    gameLevel.time = 60000;
+    G_Ai_Sign(sign, NULL, 3);
+    Test_Decide(0, 60500);
+    ck_assert(!p->signing);
+
+    // and another, as near, is not counted against the two that may go to a sign
+    p->landing = G_AI_LANDING_NONE;
+    for (int32_t i = 1; i < 3; i++) {
+      GameAiPilot *q = Test_FlightBot(i, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(0.f, 14000.f * i, 1000.f));
+      q->flying = q->departed = true;
+      q->signing = true;
+      q->sign = sign;
+    }
+    gamePilots[2].landing = G_AI_LANDING_CIRCLE;
+
+    G_Ai_Sign(sign, NULL, 3);
+    Test_Decide(0, 61500);
+    ck_assert(p->signing);
+  }
+END_TEST
+
+/**
  * @brief Makes a fighter of the red team, in the air at the point, that flies on its own.
  */
 static GameAiPilot *Test_CoverFighter(int32_t n, int32_t aircraft, const Vec3 origin) {
@@ -2114,6 +2347,11 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bot_strafes_an_aircraft_on_the_ground);
   tcase_add_test(tcase, bot_drops_its_bombs_when_attacked);
   tcase_add_test(tcase, bots_share_out_the_balloons);
+  tcase_add_test(tcase, bot_flies_to_a_sign_in_the_sky);
+  tcase_add_test(tcase, bots_share_out_the_signs);
+  tcase_add_test(tcase, old_fire_is_no_sign);
+  tcase_add_test(tcase, fire_is_seen_when_it_is_fired);
+  tcase_add_test(tcase, bot_going_home_holds_no_sign);
   tcase_add_test(tcase, bots_come_to_the_aid_of_a_crew_shot_at);
   tcase_add_test(tcase, bot_stays_on_the_attacker_of_a_crew_between_passes);
   tcase_add_test(tcase, bot_escort_holds_to_its_station_for_a_crews_alarm);
