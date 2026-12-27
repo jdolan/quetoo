@@ -118,8 +118,15 @@ static uint32_t balloonTouchTimes[MAX_CLIENTS][G_MAX_BALLOONS];
  */
 static void G_AircraftDamage(GameClient *cl, const GameClient *attacker, float damage, bool god) {
 
+  if (damage > 0.f) {
+    G_Ai_Profile_Event(cl->ps.client, "STRUCK", "attacker=%d damage=%.1f", attacker ? attacker->ps.client : -1, damage);
+  }
+
   if (attacker && attacker != cl && !G_OnSameTeam(attacker, cl) && damage > 0.f && !god) {
     gameAircraft[cl->ps.client].damage[attacker->ps.client] += damage;
+
+    // a hit is a gain, to a bot that is circling an enemy
+    gamePilots[attacker->ps.client].hitTime = gameLevel.time;
   }
 }
 
