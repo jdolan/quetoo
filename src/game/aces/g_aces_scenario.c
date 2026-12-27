@@ -648,7 +648,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
   }
 
   flight->runs++;
-  flight->lostUntil = 0;
+  memset(flight->lostUntil, 0, sizeof(flight->lostUntil));
   flight->bombed = 0;
   flight->state = G_FLIGHT_FLYING;
   flight->waypoint = flight->route;
@@ -727,7 +727,7 @@ static void Flight_Run(GameInfoFlight *flight) {
     if (!cl->entity || cl->entity->dead) {
       if (!flight->down[i]) {
         flight->down[i] = true;
-        flight->lostUntil = gameLevel.time + G_FLIGHT_FALL_MILLIS;
+        flight->lostUntil[i] = gameLevel.time + G_FLIGHT_FALL_MILLIS;
 
         if (*flight->objective && flight->aerodrome->team && gameLevel.teams) {
           const GameTeam *enemy = &gameTeamList[flight->aerodrome->team->id == TEAM_RED ? TEAM_BLUE : TEAM_RED];
@@ -740,7 +740,7 @@ static void Flight_Run(GameInfoFlight *flight) {
       if (Flight_IsAirship(flight) || flight->singleLife) {
         cl->forceRespawnTime = 0;
 
-        if (gameLevel.time >= flight->lostUntil) {
+        if (gameLevel.time >= flight->lostUntil[i]) {
           flight->home[i] = true;
         } else {
           airborne = true;

@@ -230,7 +230,7 @@ void Cg_UpdateWind(void) {
   Cg_UpdateWakes();
 
   const Vec3 eye = cgi.view->origin;
-  const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -300.f, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
+  const CollisionTrace ground = cgi.Trace(eye, Vec3_Fmaf(eye, -PM_WIND_PROBE, Vec3_Up()), Box3_Zero(), NULL, CONTENTS_MASK_SOLID);
   module.windGround = ground.startSolid ? eye.z : ground.end.z;
 
   const PMoveState *flight = &cgi.client->frame.ps.pmState;

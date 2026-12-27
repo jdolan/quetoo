@@ -508,7 +508,8 @@ bool Cg_ParseTerraces(const void *data, int64_t size, CGameTerraces *out) {
 
   for (int32_t i = 0; i < numTerraces; i++) {
     const CGameTerrace *t = &out->terraces[i];
-    if ((t->far != CG_TERRACES_NONE && t->far >= numModels) || (t->near != CG_TERRACES_NONE && t->near >= numModels)) {
+    if ((t->farModel != CG_TERRACES_NONE && t->farModel >= numModels) ||
+        (t->nearModel != CG_TERRACES_NONE && t->nearModel >= numModels)) {
       return false;
     }
 
@@ -546,13 +547,13 @@ static int Cg_SortTerraces_compare(const void *a, const void *b) {
 /**
  * @see cg_aces_placement.h
  */
-int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool near, float cell, CGameTerraceRef *refs) {
+int32_t Cg_SortTerraces(const CGameTerraces *terraces, bool isNear, float cell, CGameTerraceRef *refs) {
 
   int32_t count = 0;
 
   for (int32_t i = 0; i < terraces->numTerraces; i++) {
     const CGameTerrace *t = &terraces->terraces[i];
-    const byte model = near ? t->near : t->far;
+    const byte model = isNear ? t->nearModel : t->farModel;
 
     if (model != CG_TERRACES_NONE) {
       refs[count++] = (CGameTerraceRef) {

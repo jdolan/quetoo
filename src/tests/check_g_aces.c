@@ -8749,10 +8749,24 @@ START_TEST(flight_of_a_single_life_does_not_respawn)
     ck_assert(!gameAircraft[crew->ps.client].respawn);
     ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
 
-    // the wreck has fallen: the sortie is over, and this one flies only once
-    gameLevel.time = flight->lostUntil;
+    // another crew goes down after it, which has its own time to fall
+    GameClient *second = Test_Client(1, NULL, NULL);
+    second->entity->dead = true;
+    flight->crews[1] = second;
+    gameLevel.time += 1000;
+    G_RunFlights();
+    ck_assert_uint_eq(flight->lostUntil[1], flight->lostUntil[0] + 1000);
+
+    gameLevel.time = flight->lostUntil[0];
     G_RunFlights();
     ck_assert(flight->home[0]);
+    ck_assert(!flight->home[1]);
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+
+    // both wrecks have fallen: the sortie is over, and this one flies only once
+    gameLevel.time = flight->lostUntil[1];
+    G_RunFlights();
+    ck_assert(flight->home[1]);
     ck_assert_int_eq(flight->state, G_FLIGHT_DONE);
   }
 END_TEST

@@ -847,9 +847,9 @@ typedef struct {
   uint32_t holdUntil;
 
   /**
-   * @brief When the crew last brought down, of airships or of a flight of a single life, has had time to fall; or 0.
+   * @brief When each crew brought down, of airships or of a flight of a single life, has had time to fall; or 0.
    */
-  uint32_t lostUntil;
+  uint32_t lostUntil[G_MAX_FLIGHT_CREWS];
 
   /**
    * @brief The bombing waypoints that its bombs have fallen on this sortie, a bit each, by their index.

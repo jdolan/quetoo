@@ -246,6 +246,8 @@ Changing these breaks something this repository cannot see.
 - `clang-tidy` rewrites code, never comments. A rename leaves every doc comment naming the old
   identifier.
 - Macro arguments and `_Static_assert(offsetof(...))` at file scope are not rewritten either.
+- **`near`, `far` and `small` are macros in Windows' headers.** Nothing in C that Windows builds may
+  take one for a name: a member, a parameter or a local. macOS and Linux build it without a word.
 
 ## Building
 
