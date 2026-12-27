@@ -109,8 +109,12 @@ void parallaxOcclusionMapping(in CommonVertex vertex, inout CommonFragment fragm
 
   fragment.parallax = vertex.diffusemap;
 
-  if (material.parallax == 0.0 ||
-      fragment.viewDist >= lightingDistance + LIGHTING_LOD_BLEND_DIST) {
+  if (material.parallax == 0.0) {
+    return;
+  }
+
+  const float relief = parallaxRelief(fragment);
+  if (relief <= 0.0) {
     return;
   }
 
@@ -119,7 +123,7 @@ void parallaxOcclusionMapping(in CommonVertex vertex, inout CommonFragment fragm
   vec2 offset = (dir.xy / max(dir.z, 0.1)) * material.parallax * material.parallax;
 
   float sweep = length(offset) / exp2(fragment.texLod);
-  float fade = linearstep(PARALLAX_FADE_MIN_PIXELS, PARALLAX_FADE_MAX_PIXELS, sweep);
+  float fade = linearstep(PARALLAX_FADE_MIN_PIXELS, PARALLAX_FADE_MAX_PIXELS, sweep) * relief;
   if (fade <= 0.0) {
     return;
   }
