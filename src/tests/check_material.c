@@ -260,6 +260,71 @@ START_TEST(check_Material_Load_fade) {
 
 } END_TEST
 
+START_TEST(check_Material_Load_heightmap) {
+
+	Test_WriteFile("check_height.mat",
+		"{\n"
+		"	diffusemap check_height\n"
+		"	heightmap textures/other/ground_height\n"
+		"}\n"
+	);
+
+	Material *m = Material_Load("check_height", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->heightmap.name, "textures/other/ground_height");
+
+	// a heightmap named apart from the material is written back as it was read
+	ck_assert(Material_Save(m));
+	Material_Free(m);
+
+	m = Material_Load("check_height", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->heightmap.name, "textures/other/ground_height");
+
+	Material_Free(m);
+
+} END_TEST
+
+START_TEST(check_Material_Resolve_heightmap) {
+
+	Test_WriteFile("check_plain.png", "x");
+	Test_WriteFile("check_plain_height.png", "x");
+
+	// a heightmap beside the diffusemap is found as a normalmap is
+	Material *m = Material_Load("check_plain", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->heightmap.path, "check_plain_height.png");
+	Material_Free(m);
+
+	// and a ground's, whose maps are each named for a season, as the ground's normalmap is: one height
+	// for every season, or a season's own
+	Test_WriteFile("check_land.mat",
+		"{\n"
+		"	diffusemap check_land\n"
+		"	variant summer\n"
+		"}\n"
+	);
+	Test_WriteFile("check_land-summer.png", "x");
+	Test_WriteFile("check_land-summer_norm.png", "x");
+	Test_WriteFile("check_land_height.png", "x");
+	Test_WriteFile("check_land-winter.png", "x");
+	Test_WriteFile("check_land-winter_height.png", "x");
+
+	m = Material_Load("check_land", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->normalmap.path, "check_land-summer_norm.png");
+	ck_assert_str_eq(m->heightmap.path, "check_land_height.png");
+
+	Material_ResolveVariant(m, "winter");
+	ck_assert_str_eq(m->heightmap.path, "check_land-winter_height.png");
+
+	Material_ResolveVariant(m, "autumn");
+	ck_assert_str_eq(m->heightmap.path, "check_land_height.png");
+
+	Material_Free(m);
+
+} END_TEST
+
 START_TEST(check_Material_ResolveStageFlags) {
 
 	Test_WriteFile("check_flags.mat",
@@ -604,6 +669,8 @@ int32_t main(int32_t argc, char **argv) {
 
 	tcase_add_test(tcase, check_Material_Load_light);
 	tcase_add_test(tcase, check_Material_Save_light);
+	tcase_add_test(tcase, check_Material_Load_heightmap);
+	tcase_add_test(tcase, check_Material_Resolve_heightmap);
 	tcase_add_test(tcase, check_Material_Load_envmap);
 	tcase_add_test(tcase, check_Material_Load_pulse_drift_ignored);
 	tcase_add_test(tcase, check_Material_Load_fade);
