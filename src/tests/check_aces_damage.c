@@ -942,6 +942,10 @@ START_TEST(check_Aces_OilCurves) {
     ck_assert(Cg_RainShower(rain, 200.f) < 60.f);
   }
 
+  ck_assert_uint_lt(Cg_RainWipe(60.f), Cg_RainWipe(30.f));
+  ck_assert_uint_le(Cg_RainWipe(0.f), 4500);
+  ck_assert_uint_ge(Cg_RainWipe(200.f), 900);
+
   ck_assert_uint_ge(Cg_OilInterval(0.f), 8000);
   ck_assert_uint_le(Cg_OilInterval(1.f), 2000);
 

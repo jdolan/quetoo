@@ -974,13 +974,12 @@ void Cg_AddSky(void) {
 
 /**
  * @brief The least and the most that the wind runs a raindrop out from the middle of the goggles, in the
- * screen's half heights, by the time that it is gone; and the least and the most of the time that the wind
- * takes to wipe a spatter of oil away that it takes to run a raindrop off.
+ * screen's half heights, by the time that it is gone; and the least of `Cg_RainWipe`, the slowest one's time,
+ * that it takes to run one off.
  */
 #define CG_RAINDROP_RUN_LEAST .05f
 #define CG_RAINDROP_RUN_MOST .22f
-#define CG_RAINDROP_WIPE_LEAST .4f
-#define CG_RAINDROP_WIPE_MOST .9f
+#define CG_RAINDROP_WIPE_LEAST .45f
 
 /**
  * @brief How far in front of the eye a raindrop is drawn, in the view's near distances: just beyond the
@@ -1074,7 +1073,7 @@ void Cg_AddRaindrops(void) {
   }
 
   const float aspect = tanf(Radians(cgi.view->fov.x)) / tanf(Radians(cgi.view->fov.y));
-  const uint32_t wipe = Cg_OilWipe(Cg_Airspeed());
+  const uint32_t wipe = Cg_RainWipe(Cg_Airspeed());
 
   raindrops.due -= MILLIS_TO_SECONDS(cgi.client->worldMsec);
 
@@ -1090,7 +1089,7 @@ void Cg_AddRaindrops(void) {
 
     Cg_AddSprite(&(CGameSprite) {
       .atlasImage = raindrops.images[RandomRangeu(0, lengthof(raindrops.images))],
-      .lifetime = (uint32_t) (wipe * Mixf(CG_RAINDROP_WIPE_LEAST, CG_RAINDROP_WIPE_MOST, Randomf())),
+      .lifetime = (uint32_t) (wipe * Mixf(CG_RAINDROP_WIPE_LEAST, 1.f, Randomf())),
       .color = color,
       .endColor = color,
       .opacity = CG_RAINDROP_OPACITY,

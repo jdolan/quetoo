@@ -76,6 +76,12 @@ bool Cg_OilTurning(float rpm);
 float Cg_RainShower(float rain, float speed);
 
 /**
+ * @param speed The speed of the air past the aircraft, in metres per second.
+ * @return The time, in milliseconds, in which the wind runs the slowest raindrop off the goggles.
+ */
+uint32_t Cg_RainWipe(float speed);
+
+/**
  * @param leak How badly the engine leaks, as `Cg_OilLeak`.
  * @return The mean time, in milliseconds, between the spatters of oil that the engine throws onto the
  * pilot's goggles: some seconds while it leaks a little, and half of one as it leaks its worst.

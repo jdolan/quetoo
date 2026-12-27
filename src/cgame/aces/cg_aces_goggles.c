@@ -46,6 +46,14 @@
 #define CG_RAIN_SHOWER_REST .15f
 
 /**
+ * @brief The air, in metres, that must pass the goggles to run the slowest raindrop off them, and the least and
+ * the most milliseconds that it takes.
+ */
+#define CG_RAIN_WIPE_AIR 54.f
+#define CG_RAIN_WIPE_MIN 900
+#define CG_RAIN_WIPE_MAX 4500
+
+/**
  * @brief The share of its rated speed, its speed at full throttle in level flight, that an engine must
  * turn at to throw any oil: one that has stopped, or only windmills, throws none.
  */
@@ -121,6 +129,16 @@ bool Cg_OilTurning(float rpm) {
  */
 float Cg_RainShower(float rain, float speed) {
   return CG_RAIN_SHOWER * Clampf01(rain) * Mixf(CG_RAIN_SHOWER_REST, 1.f, Clampf01(speed / CG_RAIN_SHOWER_SPEED));
+}
+
+/**
+ * @see cg_aces_goggles.h
+ */
+uint32_t Cg_RainWipe(float speed) {
+
+  const float wipe = 1000.f * CG_RAIN_WIPE_AIR / Maxf(speed, 1.f);
+
+  return (uint32_t) Clampf(wipe, CG_RAIN_WIPE_MIN, CG_RAIN_WIPE_MAX);
 }
 
 /**
