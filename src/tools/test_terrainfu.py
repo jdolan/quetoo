@@ -1147,9 +1147,8 @@ class GroundTest(unittest.TestCase):
     normal, specular, height, _ = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
                                                self.preset, 4)
     self.assertEqual((normal.shape, specular.shape, height.shape), ((128, 128, 3), (128, 128, 3), (128, 128)))
-    # the height runs from 0 to 1, the river sunk into the ground below the woods' floor
-    self.assertAlmostEqual(float(height.min()), 0.0)
-    self.assertAlmostEqual(float(height.max()), 1.0)
+    # the height is from 0 to 1, the river sunk into the ground below the woods' floor
+    self.assertTrue(0.0 <= float(height.min()) and float(height.max()) <= 1.0)
     self.assertGreater(float(height[10:100, 5:15].mean()), float(height[10:100, 84:86].mean()))
     n = normal * 2 - 1
     np.testing.assert_allclose(np.linalg.norm(n, axis=2), 1.0, atol=1e-5)
@@ -1194,16 +1193,17 @@ class GroundTest(unittest.TestCase):
       base = ["ground", heights, out, "--size", "1000", "1000", "--z-range", "0", "100", "--pixels", "64"]
       self.assertEqual(terrainfu.main(base + ["--normalmap", norm, "--height-image", jpg]), 0)
       self.assertEqual(terrainfu.main(base + ["--height-image", png]), 0)
-      # the height is a grayscale image, from the lowest to the highest, and the normal map holds none of it
+      # the height is a grayscale image, and the normal map holds none of it
       self.assertEqual(read_image(jpg).mode, "L")
       self.assertEqual(read_image(png).mode, "L")
       levels = np.asarray(read_image(png))
-      self.assertEqual((int(levels.min()), int(levels.max())), (0, 255))
+      self.assertGreater(int(levels.max()), int(levels.min()))
       self.assertEqual(read_image(norm).mode, "RGB")
       # the range is two percentiles, the low below the high
       with contextlib.redirect_stderr(io.StringIO()):
-        for bad in (["50", "50"], ["60", "40"], ["-1", "99"], ["1", "101"]):
+        for bad in (["2", "2"], ["3", "-3"]):
           self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-range", *bad]), 1)
+        self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-detail", "0"]), 1)
 
   def test_main_writes_the_normal_specular_and_height_at_the_textures_size(self):
     import tempfile, os
@@ -1228,26 +1228,30 @@ class GroundTest(unittest.TestCase):
     # a height 8 m from black to white, 2 m a texel: 4 texels deep, which is the parallax 2, squared
     self.assertAlmostEqual(ground.true_parallax((-3.0, 5.0), 2.0), 2.0)
     self.assertAlmostEqual(ground.true_parallax((1.0, 1.0), 2.0), 0.0)
-    _, _, _, depth = ground.relief(np.zeros((16, 16)), np.zeros((64, 64), np.float32), None, (6400, 6400), (0, 100), 184.0,
-                                  64, self.preset, 4)
-    self.assertLess(depth[0], depth[1])
+    # and the band's 5 m, at the 1.98 m of Cappy's texel, is 1.59
+    self.assertAlmostEqual(ground.true_parallax((-2.5, 2.5), 16224 / 8192), 1.59, places=2)
 
-  def test_relief_height_range_clips_the_extremes(self):
+  def test_relief_height_is_the_fine_relief_in_a_band_of_metres(self):
     flat = np.zeros((16, 16))
-    terrain = np.zeros((65, 65, 3))
-    terrain[:, 40:45, 2] = 1.0  # a river sunk below the rest of the ground
-    _, crops, masks = ground.ground(flat, terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
-    _, _, whole, whole_depth = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
-    _, _, clipped, depth = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4, (5.0, 95.0))
-    # the whole runs from 0 to 1; the clipped does too, with a twentieth of the texels at each end, and its middle
-    # has more of the range
-    self.assertEqual((float(whole.min()), float(whole.max())), (0.0, 1.0))
-    self.assertEqual((float(clipped.min()), float(clipped.max())), (0.0, 1.0))
-    self.assertLess(depth[1] - depth[0], whole_depth[1] - whole_depth[0])
-    self.assertGreaterEqual(float((clipped == 0.0).mean()), 0.05 - 0.002)
-    self.assertGreaterEqual(float((clipped == 1.0).mean()), 0.05 - 0.002)
-    middle = (whole > np.percentile(whole, 25)) & (whole < np.percentile(whole, 75))
-    self.assertGreater(float(np.ptp(clipped[middle])), float(np.ptp(whole[middle])))
+    pixels, size = 128, 6400  # 50 m a texel: a blur of 60 m is a texel or so wide
+    x = np.arange(pixels)[None, :] * np.ones((pixels, 1))
+    swell = (8.0 * np.sin(x / pixels * 2 * np.pi * 2)).astype(np.float32)  # 8 m high and 3200 m between crests
+    pit = np.zeros((pixels, pixels), np.float32)
+    pit[60:63, 40:43] = -3.0  # a crater, 150 m across and 3 m deep
+    _, _, height, band = ground.relief(flat, swell + pit, None, (size, size), (0, 100), 184.0, pixels, self.preset, 4, 100.0,
+                                       (-2.5, 2.5))
+    self.assertEqual(band, (-2.5, 2.5))
+    self.assertEqual(height.shape, (pixels, pixels))
+    # the broad swell is not in it: a crest and a trough stand at the same height, give or take the undulation, but the
+    # crater is far below them
+    crest, trough = float(height[:, 28:36].mean()), float(height[:, 92:100].mean())
+    self.assertLess(abs(crest - trough), 0.1)
+    self.assertLess(float(height[60:63, 40:43].mean()), crest - 0.25)
+    # the band is clipped at both ends
+    _, _, narrow, _ = ground.relief(flat, swell + pit, None, (size, size), (0, 100), 184.0, pixels, self.preset, 4, 100.0,
+                                    (-0.5, 0.5))
+    self.assertGreater(float((narrow <= 0).mean()), float((height <= 0).mean()))
+    self.assertEqual((float(narrow.min()), float(narrow.max())), (0.0, 1.0))
 
   def test_main_writes_a_jpeg(self):
     with tempfile.TemporaryDirectory() as d:
