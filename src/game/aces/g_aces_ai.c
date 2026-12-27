@@ -439,6 +439,14 @@ typedef struct {
   GameAiSkilled breakOffRange;
 
   /**
+   * @brief How long, in milliseconds, a bot may fight an enemy within gun range with no gain on it, which is a hit
+   * or its nose within how many degrees of the enemy, before it leaves the fight; for how long, in milliseconds, it may
+   * be out of range of every enemy before the fight is over, and counted again from the next; and, as it leaves the fight
+   * by turning the other way, how many degrees round, and at the longest how many milliseconds.
+   */
+  float noGainMillis, gainNose, fightGapMillis, reverseOut, reverseMillis;
+
+  /**
    * @brief How near to an enemy another enemy is for the two to count as flying together, which makes either a harder target.
    */
   float clusterRange;
@@ -782,6 +790,11 @@ static const GameAiDoctrine doctrine = {
   .zoomSpeed = 12.f,
   .edgeMargin = 600.f,
   .breakOffRange = { 100.f, 40.f },
+  .noGainMillis = 30000.f,
+  .gainNose = 10.f,
+  .fightGapMillis = 3000.f,
+  .reverseOut = 120.f,
+  .reverseMillis = 8000.f,
   .clusterRange = 700.f,
   .defendRange = 4000.f,
   .defendBase = 2,
@@ -4778,6 +4791,112 @@ static bool G_Ai_TakeOff(const GameClient *cl, GameAiPilot *p, const PMoveAircra
 }
 
 /**
+ * @brief How a bot leaves a fight that has gained it nothing.
+ */
+typedef enum {
+  G_AI_CIRCLE_NONE,
+  G_AI_CIRCLE_REVERSE
+} GameAiCircleMove;
+
+/**
+ * @return The nearest enemy aircraft in flight to the bot, or NULL if there is none.
+ */
+static const GameClient *G_Ai_NearestEnemy(const GameClient *cl) {
+
+  const GameClient *nearest = NULL;
+  float nearestDistance = FLT_MAX;
+
+  G_ForEachClient(other, {
+    if (other != cl && G_IsFlying(other) && !G_OnSameTeam(cl, other)) {
+      const float distance = Vec3_Distance(cl->entity->s.origin, other->entity->s.origin);
+      if (distance < nearestDistance) {
+        nearest = other;
+        nearestDistance = distance;
+      }
+    }
+  });
+
+  return nearest;
+}
+
+/**
+ * @brief Judges whether the bot is circling to no end, and if it is, takes it out of the circle.
+ *
+ * A fight is an enemy within gun range, whoever the bot has chosen to go after, and the bot gains in it when its
+ * guns hit an enemy, or its nose comes within a few degrees of one. A bot that has fought as long as `noGainMillis`
+ * with no gain is circling to no end, however it has weaved: the long fights are many
+ * aircraft turning both ways, whose net turn never comes to two circles, and a count of the turn does not find them.
+ * It leaves by turning the other way, which breaks the circle and sets the fight up afresh.
+ *
+ * @param course Receives the course of the way out of the circle.
+ * @return The way out of the circle that the bot is taking, or `G_AI_CIRCLE_NONE`.
+ */
+static GameAiCircleMove G_Ai_Circle(const GameClient *cl, GameAiPilot *p, const Vec3 forward, const Vec3 track, const Vec3 toward,
+                                    float distance, Vec3 *course) {
+
+  const uint32_t now = gameLevel.time;
+  const uint32_t elapsed = p->circleTime ? now - p->circleTime : 0;
+
+  // the way that it has turned since it last judged it, to its left, which is positive, as its track has
+  const float yaw = atan2f(track.y, track.x);
+  const float turned = elapsed && elapsed < 500 && Vec3_Length(track) > 0.f ? remainderf(yaw - p->circleYaw, 2.f * (float) M_PI) : 0.f;
+  p->circleYaw = yaw;
+  p->circleTime = now;
+
+  // the fight begins again when the bot has been out of range of every enemy for a moment, or has gained
+  const GameClient *nearest = G_Ai_NearestEnemy(cl);
+  if (nearest && Vec3_Distance(cl->entity->s.origin, nearest->entity->s.origin) < doctrine.fireRange) {
+    p->noGainSeen = now;
+  }
+
+  const bool gained = distance < doctrine.fireRange && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.gainNose));
+  if (!p->noGainSince || now - p->noGainSeen > (uint32_t) doctrine.fightGapMillis || gained) {
+    p->noGainSince = now;
+  }
+  if (p->hitTime > p->noGainSince) {
+    p->noGainSince = p->hitTime;
+  }
+
+  // a bot that has not judged for a moment is not leaving a fight, and has not turned
+  if (!elapsed || elapsed >= 2000) {
+    p->circleMove = G_AI_CIRCLE_NONE;
+    p->circleRate = p->circleSwing = 0.f;
+    return G_AI_CIRCLE_NONE;
+  }
+
+  // how fast it is turning now, smoothed over a second, and how far it has turned since it began to leave
+  p->circleRate = Mixf(p->circleRate, turned / (elapsed / 1000.f), Clampf01(elapsed / 1000.f));
+  p->circleSwing += turned;
+
+  // it is leaving the fight until it has turned round or the time is up
+  if (p->circleMove != G_AI_CIRCLE_NONE) {
+    *course = Vec3_Fmaf(Vec3_Scale(track, .3f), p->circleSide, Vec3_Cross(Vec3_Up(), track));
+
+    if (p->circleSwing * p->circleSide < Radians(doctrine.reverseOut) && now - p->circleMoveSince < (uint32_t) doctrine.reverseMillis) {
+      return (GameAiCircleMove) p->circleMove;
+    }
+
+    p->circleMove = G_AI_CIRCLE_NONE;
+    p->noGainSince = now;
+    return G_AI_CIRCLE_NONE;
+  }
+
+  if (now - p->noGainSince <= (uint32_t) doctrine.noGainMillis) {
+    return G_AI_CIRCLE_NONE;
+  }
+
+  // it has fought as long as it may with nothing gained: it turns the other way from the way that it has been turning
+  G_Ai_Profile_Event(cl->ps.client, "CIRCLE", "event=reverse distance=%d", (int32_t) distance);
+
+  p->circleMove = G_AI_CIRCLE_REVERSE;
+  p->circleMoveSince = now;
+  p->circleSide = p->circleRate > 0.f ? -1.f : 1.f;
+  p->circleSwing = 0.f;
+  p->noGainSince = now;
+  return G_AI_CIRCLE_REVERSE;
+}
+
+/**
  * @brief Decides where the bot flies, how fast, and whether it fires: away from the ground first,
  * then back from the map's edge, then after the enemy its flight hunts, and otherwise in formation
  * with its leader, or on patrol with its wingmen, or by itself. With nothing to fight, it climbs to
@@ -5072,12 +5191,17 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
     const float climbSpeed = Pm_ClimbSpeed(a, origin.z);
     const float rate = Pm_ClimbRate(a, origin.z, climbSpeed, 1.f, gameAircraft[cl->ps.client].power);
 
+    // circling to no end, it leaves the circle, but for a shot at its target that it has
+    Vec3 circleCourse = Vec3_Zero();
+    const GameAiCircleMove circle = G_Ai_Circle(cl, p, forward, track, toward, distance, &circleCourse);
+    const bool leaving = circle != G_AI_CIRCLE_NONE && !(distance < doctrine.fireRange && Vec3_Dot(forward, toward) > cosf(Radians(15.f)));
+
     // near, and ahead of it, it attacks, and flies onto the target's lead, down to it if it must, and up
     // to it no more steeply than its speed carries it: zooming when it is fast, and when it is not,
     // turning as it climbs, so that it does not stall below its enemy. Below the deck, it attacks only
     // within range of its guns, and otherwise climbs as it turns
     const float pursuit = height < doctrine.deck ? doctrine.fireRange : doctrine.pursuitRange;
-    if (distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.attackCone))) {
+    if (!leaving && distance < pursuit && Vec3_Dot(forward, toward) > cosf(Radians(doctrine.attackCone))) {
       p->direction = lead;
 
       const float zoom = doctrine.zoom * Clampf01((speed - climbSpeed) / doctrine.zoomSpeed);
@@ -5096,6 +5220,11 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
       Vec3 course = lead;
       if (height < doctrine.deck && Vec3_Length(track) > 0.f) {
         course = Pm_LimitTurn(track, Vec3_Normalize(MakeVec3(lead.x, lead.y, 0.f)), doctrine.climbingTurn);
+      }
+
+      // or it leaves a circle
+      if (leaving) {
+        course = circleCourse;
       }
 
       p->direction = G_Ai_Climb(cl, p, course, above, climbSpeed, rate);

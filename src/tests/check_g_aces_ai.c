@@ -1492,6 +1492,116 @@ START_TEST(bot_turns_for_home_after_its_sortie)
 END_TEST
 
 /**
+ * @brief A pilot that has fought for the time that it is given, an enemy within gun range and nothing gained, turns the
+ * other way, however it has weaved, and whoever it has turned after; a hit on an enemy, its nose upon one, or a spell out of
+ * range of every enemy begins the time again.
+ */
+START_TEST(pilot_leaves_a_circle_that_gains_nothing)
+  {
+    const int32_t armed = Test_ArmedAircraft();
+
+    enum { HIT = 1, NOSE = 2, SWAP = 4, FAR = 8 };
+
+    // each segment flies at a rate, in degrees a second, to its left, for as many seconds, and what happens at its start
+    typedef struct {
+      float rate, seconds;
+      int32_t what;
+    } Segment;
+
+    const struct {
+      const char *name;
+      Segment segments[4];
+      int32_t move;
+      float side;
+    } cases[] = {
+      { "round and round", { { 20.f, 38.f, 0 } }, 1, -1.f },
+      { "a circle that has barely begun", { { 20.f, 20.f, 0 } }, 0, 0.f },
+      { "its guns hit", { { 20.f, 19.f, 0 }, { 20.f, 19.f, HIT } }, 0, 0.f },
+      { "its nose comes upon its enemy", { { 20.f, 19.f, 0 }, { 20.f, 19.f, NOSE } }, 0, 0.f },
+      { "it changes its target", { { 20.f, 19.f, 0 }, { 20.f, 19.f, SWAP } }, 1, 0.f },
+      { "it flies straight a while", { { 20.f, 19.f, 0 }, { 0.f, 3.f, 0 }, { 20.f, 19.f, 0 } }, 1, 0.f },
+      { "it turns the other way", { { 20.f, 19.f, 0 }, { -20.f, 19.f, 0 } }, 1, 0.f },
+      { "it weaves both ways for a minute", { { 20.f, 12.f, 0 }, { -20.f, 12.f, 0 }, { 20.f, 12.f, 0 }, { -20.f, 12.f, 0 } }, 1, 0.f },
+      { "it weaves both ways and lands a hit", { { 20.f, 12.f, 0 }, { -20.f, 12.f, 0 }, { 20.f, 12.f, HIT }, { -20.f, 12.f, 0 } }, 0, 0.f },
+      { "its enemy is out of range for a while", { { 20.f, 20.f, 0 }, { 20.f, 5.f, FAR }, { 20.f, 20.f, 0 } }, 0, 0.f },
+    };
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      memset(gamePilots, 0, 3 * sizeof(gamePilots[0]));
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_RED], armed, MakeVec3(0.f, 0.f, 1500.f));
+      Test_FlightBot(1, &gameTeamList[TEAM_BLUE], armed, MakeVec3(0.f, 0.f, 1500.f));
+      Test_FlightBot(2, &gameTeamList[TEAM_BLUE], armed, MakeVec3(0.f, 0.f, 1500.f));
+      gi.Worldspawn = Test_NoWorldspawn;
+      gi.EntityValue = Test_ChartBounds;
+      gi.Bsp = Test_NoBsp;
+      gi.Trace = Test_TraceGround;
+
+      GameAi bot = { .personality = { .skill = .5f } };
+      testClients[0].ai = &bot;
+      testClients[1].ai = testClients[2].ai = NULL;
+      testClients[0].inventory[AMMO_BULLETS] = testClients[0].inventory[AMMO_FUEL] = INT16_MAX;
+      testClients[0].entity->health = testClients[0].entity->maxHealth = 100;
+      gameAircraft[0].engine = gameAircraft[0].power = gameAircraft[0].airframe = gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+      p->flying = p->departed = true;
+
+      // the enemy flies abeam of the bot to its left, as it would in a circle that neither wins
+      int32_t move = 0, enemy = 1;
+      float yaw = 0.f;
+
+      gameLevel.time = 100000;
+      for (size_t i = 0; i < lengthof(cases[c].segments) && !move; i++) {
+        const Segment *segment = &cases[c].segments[i];
+        if (segment->seconds == 0.f) {
+          break;
+        }
+
+        if (segment->what & HIT) {
+          p->hitTime = gameLevel.time;
+        }
+        if (segment->what & SWAP) {
+          enemy = 2;
+        }
+
+        for (float t = 0.f; t < segment->seconds && !move; t += .1f) {
+          gameLevel.time += 100;
+          yaw += Radians(segment->rate) * .1f;
+
+          const Vec3 track = MakeVec3(cosf(yaw), sinf(yaw), 0.f);
+          const Vec3 left = MakeVec3(-sinf(yaw), cosf(yaw), 0.f);
+          const Vec3 mine = MakeVec3(0.f, 0.f, 1500.f);
+
+          testClients[0].ps.pmState.velocity = Vec3_Scale(track, 50.f);
+          testClients[0].ps.pmState.viewAngles = Vec3_Euler(track);
+          testClients[0].entity->s.origin = mine;
+
+          for (int32_t other = 1; other < 3; other++) {
+            Vec3 where = MakeVec3(0.f, 0.f, 1500.f + 6000.f);
+            if (other == enemy) {
+              where = Vec3_Add(mine, Vec3_Scale((segment->what & NOSE) && t == 0.f ? track : left, (segment->what & FAR) ? 1000.f : 150.f));
+            }
+
+            testClients[other].ps.pmState.velocity = testClients[0].ps.pmState.velocity;
+            testClients[other].ps.pmState.viewAngles = testClients[0].ps.pmState.viewAngles;
+            testClients[other].entity->s.origin = where;
+          }
+
+          PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+          G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+
+          move = p->circleMove;
+        }
+      }
+      testClients[0].ai = NULL;
+
+      ck_assert_msg(move == cases[c].move, "%s: left it by %d, not %d", cases[c].name, move, cases[c].move);
+      if (cases[c].side < 0.f) {
+        ck_assert_float_lt(p->circleSide, 0.f);
+      }
+    }
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameAiTests(TCase *tcase) {
@@ -1523,4 +1633,5 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bot_rejoins_within_its_climb);
   tcase_add_test(tcase, bot_rejoins_within_its_dive);
   tcase_add_test(tcase, bot_turns_for_home_after_its_sortie);
+  tcase_add_test(tcase, pilot_leaves_a_circle_that_gains_nothing);
 }

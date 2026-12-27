@@ -124,6 +124,9 @@ static void G_AircraftDamage(GameClient *cl, const GameClient *attacker, float d
 
   if (attacker && attacker != cl && !G_OnSameTeam(attacker, cl) && damage > 0.f && !god) {
     gameAircraft[cl->ps.client].damage[attacker->ps.client] += damage;
+
+    // a hit is a gain, to a bot that is circling an enemy
+    gamePilots[attacker->ps.client].hitTime = gameLevel.time;
   }
 }
 
