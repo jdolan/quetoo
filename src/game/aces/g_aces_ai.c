@@ -5958,16 +5958,49 @@ static bool G_Ai_SeatSuits(const GameClient *cl, const GameAiRoster *ace) {
 }
 
 /**
+ * @return True if every one of the roster entry's liveries is one that an ace of the team's, in the game
+ * already, may fly: two aces whose schemes are the same, as Scaroni's and Piccio's Nieuport are, cannot be told
+ * apart by it.
+ */
+static bool G_Ai_SchemeTaken(const GameAiRoster *entry, const GameTeam *team, const char *choices) {
+
+  char taken[MAX_INFO_STRING_VALUE] = "";
+
+  G_ForEachClient(cl, {
+    const GameAiRoster *other = cl->ai ? cl->ai->roster : NULL;
+    char theirs[MAX_INFO_STRING_VALUE];
+
+    if (other && other != entry && !*other->group && G_TeamByName(other->team) == team &&
+        G_Ai_Liveried(other, team, theirs, sizeof(theirs))) {
+      Str_Append(taken, va("%s%s", *taken ? " " : "", theirs), sizeof(taken));
+    }
+  });
+
+  char words[MAX_INFO_STRING_VALUE];
+  Str_Copy(words, choices, sizeof(words));
+
+  char *save;
+  for (char *w = Str_Tokenize(words, " \t", &save); w; w = Str_Tokenize(NULL, " \t", &save)) {
+    if (!G_Ai_Lists(taken, w)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * @brief Chooses an ace for the client: a pilot of the team that is not in the game, whom the level's `aces`
  * names, or, where the level has no `aces`, any named one who flies its aircraft. One who flies a livery of
- * their own from a field of the team's comes before any other, so that players can tell an ace apart.
+ * their own from a field of the team's comes before any other, so that players can tell an ace apart, and, of
+ * those, one whose livery no other ace in the game flies before one whose livery is flown already.
  * @return The ace, or NULL if the team has none to give.
  */
 static const GameAiRoster *G_Ai_ChooseAce(const GameClient *cl, const GameTeam *team) {
 
-  // without a livery, and with one
-  const GameAiRoster *pick[2] = { NULL, NULL };
-  uint32_t count[2] = { 0, 0 };
+  // without a livery, with one that another ace flies, and with one that none does
+  const GameAiRoster *pick[3] = { NULL, NULL, NULL };
+  uint32_t count[3] = { 0, 0, 0 };
 
   for (uint32_t i = 0; i < G_Ai_RosterCount(); i++) {
     const GameAiRoster *entry = G_Ai_RosterAt(i);
@@ -5979,7 +6012,9 @@ static const GameAiRoster *G_Ai_ChooseAce(const GameClient *cl, const GameTeam *
     }
 
     char choices[MAX_INFO_STRING_VALUE];
-    const int32_t liveried = G_Ai_Liveried(entry, team, choices, sizeof(choices));
+    const int32_t liveried = G_Ai_Liveried(entry, team, choices, sizeof(choices))
+                                 ? 1 + !G_Ai_SchemeTaken(entry, team, choices)
+                                 : 0;
 
     // each of its kind is as likely as another
     if (RandomRangeu(0, ++count[liveried]) == 0) {
@@ -5987,7 +6022,7 @@ static const GameAiRoster *G_Ai_ChooseAce(const GameClient *cl, const GameTeam *
     }
   }
 
-  return pick[1] ?: pick[0];
+  return pick[2] ?: pick[1] ?: pick[0];
 }
 
 /**

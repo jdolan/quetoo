@@ -1049,7 +1049,8 @@ team. Half of them are new to it, a third average, and none better than .7.
 
 A team's aces are chosen from the pilots whom the worldspawn's `aces` key names, as bots who may be them join.
 One who flies a livery of their own from a field of the team's comes first, and flies it, so that players can tell
-who is who. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
+who is who, and, of those, one whose livery no other of the team's aces flies, as Scaroni's and Piccio's Nieuport are
+the same, comes before one whose livery is flown already. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
 night raid does; with no `aces` at all, an ace is any named pilot of the team's who flies its aircraft. A named
 pilot whom a player picked, or whom the `ai` key names, counts as one of their team's aces. A
 [mission](#objectives) draws no ace: it names its own.
