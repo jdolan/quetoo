@@ -39,11 +39,17 @@ jobs:
       solution: ${{ steps.product.outputs.solution }}
       windows-build: ${{ steps.product.outputs.windows-build }}
       windows-modules: ${{ steps.product.outputs.windows-modules }}
+      windows-data-space: ${{ steps.product.outputs.windows-data-space }}
     steps:
     - name: Resolve the product from the tag
       id: product
       env:
         TAG: ${{ github.event.inputs.version || github.ref_name }}
+      # windows-data-space is what the installed game downloads after the installer, in bytes, which the installer asks
+      # the disk for as well: the data archives unpacked, and the last archive beside them as it is unpacked, as
+      # windows/zipsize.py reads them from the data's latest release, rounded up to the next 100 MB. Measured 28 Dec
+      # 2026: quetoo-data 1.0.81 1,216,629,605 unpacked and 1,130,984,245 packed; aces-data 0.1.2 2,959,044,163
+      # unpacked, the last archive 976,935,993. Measure again when the data grows by more than the rounding.
       run: |
         case "$TAG" in
           v[0-9]*)
@@ -57,6 +63,7 @@ jobs:
         solution=Quetoo.vs15/quetoo_all.sln
         windows-build=x64Release
         windows-modules=default,ctf,lithium,race
+        windows-data-space=2400000000
         EOF
             ;;
           aces-v[0-9]*)
@@ -70,6 +77,7 @@ jobs:
         solution=Quetoo.vs15/aces.sln
         windows-build=x64ReleaseAces
         windows-modules=aces
+        windows-data-space=4000000000
         EOF
             ;;
           *)
@@ -533,8 +541,9 @@ jobs:
         PRODUCT: ${{ needs.product.outputs.product }}
         NAME: ${{ needs.product.outputs.name }}
         VERSION: ${{ needs.product.outputs.version }}
+        DATA_SPACE: ${{ needs.product.outputs.windows-data-space }}
       run: |
-        & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DProduct=$env:PRODUCT" "/DName=$env:NAME" "/DVersion=$env:VERSION" windows\setup.iss
+        & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DProduct=$env:PRODUCT" "/DName=$env:NAME" "/DVersion=$env:VERSION" "/DDataSpace=$env:DATA_SPACE" windows\setup.iss
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         ./windows/check-setup.ps1 -Product $env:PRODUCT -Name $env:NAME
 
