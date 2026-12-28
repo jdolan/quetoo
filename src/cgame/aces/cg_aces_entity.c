@@ -116,11 +116,19 @@ static uint32_t rideTimes[MAX_ENTITIES];
 #define CG_PROPELLER_STEP 7.f
 
 /**
- * @brief The arc, in degrees, that our own propeller's trail of fainter blades covers at speed, and
- * how many blades it has.
+ * @brief The time, in seconds, whose turn a propeller's trail and its blur show, as a camera's
+ * exposure would. They show how fast it turns, so they MUST NOT follow the frame's own time: its
+ * blades would turn solid as the frame rate rose, and whenever the world is paused.
+ */
+#define CG_PROPELLER_EXPOSURE (1.f / 60.f)
+
+/**
+ * @brief The arc, in degrees, that a propeller's trail of fainter blades covers at speed, how many
+ * blades it has, and how near the eye, in meters, another's aircraft shows its own.
  */
 #define CG_PROPELLER_TRAIL 30.f
 #define CG_PROPELLER_GHOSTS 6
+#define CG_PROPELLER_TRAIL_RANGE 40.f
 
 /**
  * @brief How much of a propeller's opacity its blades lose at speed, where they blur, so that its
@@ -1222,12 +1230,13 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   }
 
   // the propellers turn no faster than they can be drawn without strobing, and trail their speed
-  const float speed = rpm * 6.f * cgi.client->worldMsec / 1000.f;
-  const float trail = Minf(speed, CG_PROPELLER_TRAIL);
-  const float blur = CG_PROPELLER_BLUR * Smoothf(speed, CG_PROPELLER_STEP, 2.f * CG_PROPELLER_TRAIL);
+  const float speed = rpm * 6.f;
+  const float turn = speed * CG_PROPELLER_EXPOSURE;
+  const float trail = Minf(turn, CG_PROPELLER_TRAIL);
+  const float blur = CG_PROPELLER_BLUR * Smoothf(turn, CG_PROPELLER_STEP, 2.f * CG_PROPELLER_TRAIL);
 
   float *phase = &propellerAngles[ent->current.number];
-  *phase = fmodf(*phase + Minf(speed, CG_PROPELLER_STEP), 360.f);
+  *phase = fmodf(*phase + Minf(speed * cgi.client->worldMsec / 1000.f, CG_PROPELLER_STEP), 360.f);
 
   const Vec3 origin = e.origin, angles = e.angles;
   const int32_t effects = e.effects;
@@ -1253,10 +1262,11 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
     e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
     e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
 
-    // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Only
-    // our own propeller trails: it is the one seen close, from the cockpit or the chase camera, and the
-    // trail is six more entities and draws for each propeller, which other aircraft cannot spare
-    const int32_t ghosts = trail < 1.f || ent != cgi.client->entity ? 0 : CG_PROPELLER_GHOSTS;
+    // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Our
+    // own propeller trails, and those near the eye: the trail is six more entities and draws for each
+    // propeller, which a sky full of aircraft cannot spare, and it is too faint to be seen from afar
+    const bool trails = trail >= 1.f && (ent == cgi.client->entity || distance < CG_PROPELLER_TRAIL_RANGE);
+    const int32_t ghosts = trails ? CG_PROPELLER_GHOSTS : 0;
     for (int32_t j = 0; j <= ghosts; j++) {
       e.angles = angles;
       e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
