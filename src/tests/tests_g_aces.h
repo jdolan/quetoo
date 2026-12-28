@@ -364,6 +364,11 @@ void Test_AddGameBalloonTests(TCase *tcase);
 void Test_AddGameParkedTests(TCase *tcase);
 
 /**
+ * @brief Adds the tests of the vehicles, the cars of trains and the vessels, in check_g_aces_vehicle.c, to the test case.
+ */
+void Test_AddGameVehicleTests(TCase *tcase);
+
+/**
  * @brief Adds the tests of crashes and their wrecks, in check_g_aces_wreck.c, to the test case.
  */
 void Test_AddGameWreckTests(TCase *tcase);

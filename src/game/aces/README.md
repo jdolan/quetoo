@@ -1043,6 +1043,49 @@ section at the end of each scenario's file, between two marker lines, which the 
 parts and its sortie alone. Run it again when a field's `aircraft` or hangars change: `check_g_aces`'s scenario test fails
 on a parked aircraft that its field does not keep, and on a scenario with fields and none parked.
 
+## Vehicles, trains and vessels
+
+A `func_vehicle` is a lorry, a staff car or a horse wagon on a road; a `func_train` is a car of a train on a rail; and a
+`func_vessel` is a barge on a river. They are scenery that makes the roads, the rails and the rivers seem lived in, and
+a prize beside a mission's objective. Each belongs to the Entente (`_team1`), the Central Powers (`_team2`), or neither,
+which is a civilian's. They are placed at rest today: they do not yet drive, steam or sail. Quetoo's `func_train`, a
+platform that follows `path_corner`s, is not Aces's, which has no use for it and takes its name.
+
+What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, which an entity names with its `vehicle` key.
+
+| File | What it holds |
+|---|---|
+| `<name>.obj` | The model, a metre to a unit, as aircraft are: x forward, y to the left, z up, its origin at the ground between its wheels, or at the waterline amidships |
+| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second) |
+| `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross |
+
+The game stands a vehicle on the ground under each of its wheels, the `wheelbase` and `track` apart: its origin at their
+mean height, pitched and rolled to the slope, turned to its `angle`. A vessel floats on the water's surface, level.
+It is solid to bullets and bombs and in no one's way: an aircraft taxis and flies through it. Each entity wears its type's
+model and its team's skin, its roof marked, so that a pilot knows a lorry that is a prize from one that is a bystander.
+
+Its damage is a parked aircraft's. A bullet that strikes it, or a bomb that bursts within its blast, damages it; under half its
+`health` it smokes, and when the health is gone it goes up, burns half a minute in the wreck's skin, smoulders, and is
+cleared away at a minute. An own team's fire damages it no more than `g_friendlyFire` allows.
+Destroying a team's scores the enemy pilot who did it the most damage its `points`, an assist's point to any other, and costs a
+pilot who destroys their own team's what a team kill does: "Udet destroyed an enemy staff car". **A civilian's scores no one
+anything and costs no one anything**, but the game tells everyone, "Udet destroyed a civilian péniche barge", and its
+destruction counts toward the `func_objective` that its `objective` key names, as a gun's and a balloon's do.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `vehicle` | The type, by its directory's name, e.g. `lorry`, whose `kind` must be its class's: a road for `func_vehicle`, a rail for `func_train`, water for `func_vessel`. Required | |
+| `angle` | The heading of its front or its bow, in degrees | `0` |
+| `health` | The damage it takes before it goes up | its type's |
+| `points` | The points that destroying it scores an enemy pilot, a whole number, 0 or more | its type's |
+| `objective` | The `func_objective` that its destruction counts toward, by its name | none |
+
+An entity with no `vehicle`, one that names no type, or one of another kind than its class, or one whose model is not there,
+is dropped and warned of; one that its type's `teams` do not list for its team stands, and is warned of; a vessel on dry
+land, a vehicle with no ground beneath it or one that stands at more than 40 degrees, is warned of. A level holds up to
+128 vehicles. The stand-in models in aces-data, plain boxes that a script writes (`scripts/aces/vehicle_standins.py`), are
+there until real ones are: a model with the same files replaces one without a change to the game.
+
 ## Scenarios
 
 A map can host several scenarios, each with its own entities and settings, without being built again.

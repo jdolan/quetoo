@@ -945,6 +945,12 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  GameVehicle *vehicle = G_Vehicle(dmg->target);
+  if (vehicle) {
+    G_Vehicle_Damage(vehicle, dmg);
+    return;
+  }
+
   GameClient *cl = dmg->target->client;
   if (!cl || cl->ps.pmState.type != PM_NORMAL) {
     return;

@@ -698,6 +698,8 @@ void G_LevelWillSpawn_Aces(void) {
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));
   memset(gameParkedAircraft, 0, sizeof(gameParkedAircraft));
+  memset(gameVehicles, 0, sizeof(gameVehicles));
+  Pm_ClearVehicles();
 
   // as do its combat air patrols
   memset(gameCaps, 0, sizeof(gameCaps));
@@ -720,6 +722,9 @@ static const struct {
 } teamClasses[] = {
   { "func_balloon", G_func_balloon },
   { "func_aircraft", G_func_aircraft },
+  { "func_vehicle", G_func_vehicle },
+  { "func_train", G_func_train_Aces },
+  { "func_vessel", G_func_vessel },
   { "func_searchlight", G_func_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },
@@ -733,7 +738,7 @@ static const struct {
  */
 static const char *quetooClasses[] = {
   "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
-  "func_plat", "func_rotating", "func_timer", "func_train", "func_water",
+  "func_plat", "func_rotating", "func_timer", "func_water",
   "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
   "target_light", "target_string",
   "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",
