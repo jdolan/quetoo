@@ -535,9 +535,16 @@ static void Cg_FragmentStrike(CGameFragment *f, const Vec3 r, const Vec3 n) {
 }
 
 /**
+ * @brief How many times as long as its box is wide a fragment is that does not stand on its end, as a wing on its
+ * tip and a propeller on its blade, but topples; and how long, in seconds, it takes to topple through a right angle.
+ */
+#define CG_FRAGMENT_SLENDER 1.5f
+#define CG_FRAGMENT_TOPPLE .9f
+
+/**
  * @brief Brings the fragment to rest where it lies on the ground of the normal, beneath its middle at
- * `ground`, and readies the turn that lays it flat: the face of its box that is most nearly down
- * turns down onto the ground, the least way.
+ * `ground`, and readies the turn that lays it flat: the face of its box that is most nearly down, of those
+ * that it can stand on, turns down onto the ground, the least way.
  */
 static void Cg_FragmentRest(CGameFragment *f, const Vec3 ground, const Vec3 n) {
 
@@ -554,7 +561,15 @@ static void Cg_FragmentRest(CGameFragment *f, const Vec3 ground, const Vec3 n) {
 
   Vec3 face = f->axes[0];
   float best = -FLT_MAX;
+  const Vec3 size = Box3_Size(f->bounds);
+
   for (int32_t j = 0; j < 3; j++) {
+
+    // it topples from an end that is small for its length
+    if (size.xyz[j] > CG_FRAGMENT_SLENDER * Maxf(size.xyz[(j + 1) % 3], size.xyz[(j + 2) % 3])) {
+      continue;
+    }
+
     const float d = Vec3_Dot(f->axes[j], down);
     if (fabsf(d) > best) {
       best = fabsf(d);
@@ -579,7 +594,7 @@ static void Cg_FragmentSettle(CGameFragment *f, float seconds) {
     return;
   }
 
-  f->settled = Minf(1.f, f->settled + seconds / CG_FRAGMENT_SETTLE);
+  f->settled = Minf(1.f, f->settled + seconds / Maxf(CG_FRAGMENT_SETTLE, CG_FRAGMENT_TOPPLE * f->settleAngle / Radians(90.f)));
 
   const float t = 1.f - (1.f - f->settled) * (1.f - f->settled);
   for (int32_t j = 0; j < 3; j++) {
