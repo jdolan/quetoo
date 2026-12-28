@@ -360,6 +360,29 @@ class RoadnetTest(unittest.TestCase):
     self.assertEqual(squeezed["report"].errors, [])
     self.assertTrue(all(fn.road(c.x, c.y) > 0.9 for c in squeezed["corners"]))
 
+  def test_a_stretch_that_buildings_shut_is_left_off_and_the_roads_either_side_end_short_of_it(self):
+    f = fields_of(terrain([[(-450, 0), (450, 0)]], width=3))
+    # two houses that stand across the road, with no more than a unit between their walls and the line
+    wall = [roadnet.Footprint(0.0, Y0 + 5.5, 0.0, 6.0, 5.0), roadnet.Footprint(0.0, Y0 - 5.5, 0.0, 6.0, 5.0)]
+    open_road = roadnet.build(f, spec(), whole=True)
+    self.assertEqual(open_road["shut"], 0)
+    got = roadnet.build(f, spec(), whole=True, footprints=wall)
+    self.assertEqual(got["report"].errors, [])
+    self.assertEqual(got["shut"], 1)
+    self.assertIn("buildings shut", roadnet.format_file(got, spec(), "m", ""))
+    # no corner stands in them, and no straight crosses them; the road is two pieces, ending short of the houses
+    by = named(got["corners"])
+    for c in got["corners"]:
+      self.assertGreaterEqual(min(float(h.clearance(np.array([[c.x, c.y]]))[0][0]) for h in wall), roadnet.BLOCKED, (c.x, c.y))
+      if c.target:
+        q = by[c.target][0]
+        along = np.linspace(0.0, 1.0, 100)
+        points = np.column_stack((c.x + (q.x - c.x) * along, c.y + (q.y - c.y) * along))
+        for h in wall:
+          self.assertGreaterEqual(float(h.clearance(points)[0].min()), roadnet.BLOCKED * 0.5, (c.x, q.x))
+    self.assertEqual(len(got["report"].pieces), 2)
+    self.assertTrue(all(abs(c.x) > 5.0 for c in got["corners"]))
+
   def test_a_footprints_clearance_is_the_distance_to_its_wall_and_points_away_from_it(self):
     house = roadnet.Footprint(10.0, 20.0, math.radians(90.0), 6.0, 2.0)  # 12 long along y, 4 wide along x
     dist, away = house.clearance(np.array([[10.0 + 5.0, 20.0], [10.0, 20.0 + 9.0], [10.0, 20.0]]))
