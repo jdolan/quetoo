@@ -324,6 +324,14 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 #define CG_VEHICLE_DUST_INTERVAL 90
 
 /**
+ * @brief The dust is blended, and not added as an aircraft's is: a convoy raises dust all along its length, and a sum of
+ * additive puffs of one tan passes 1, where the bloom takes it for a glow of peach. A blended puff cannot be brighter than its
+ * colour, a dull tan, which the light that falls on it dims at dusk, as it does the road.
+ */
+#define CG_VEHICLE_DUST_COLOR MakeVec3(.55f, .47f, .35f)
+#define CG_VEHICLE_DUST_OPACITY .16f
+
+/**
  * @brief Beyond this far, in metres, from the view, a wheel is a few pixels across: the vehicle is drawn whole, with its wheels
  * where they stand, as 40 vehicles of four to six wheels each would be some 200 more things to draw and to shadow.
  */
@@ -378,7 +386,11 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
     .sizeVelocity = 1.2f + 1.6f * thickness,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.3f, .3f),
-    .color = Vec3_Scale(CG_DUST_COLOR, .3f + .7f * thickness),
+    .color = CG_VEHICLE_DUST_COLOR,
+    .endColor = CG_VEHICLE_DUST_COLOR,
+    .lighting = 1.f,
+    .opacity = CG_VEHICLE_DUST_OPACITY * (.4f + .6f * thickness),
+    .flags = SPRITE_BLEND,
   });
 }
 
@@ -396,6 +408,12 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
 #define CG_VESSEL_WAKE_INTERVAL 140
 #define CG_VESSEL_WAKE_RANGE 1200.f
 #define CG_VESSEL_WAKE_ANGLE .355f
+
+/**
+ * @brief How opaque the foam of a wake is where it is laid, from 0 to 1. All of it is blended, as the arms are: foam that is added
+ * to the river grows brighter than the ship where it overlaps, and the bloom takes it for a glow, and does so more at dusk.
+ */
+#define CG_VESSEL_FOAM_OPACITY .22f
 
 static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
 
@@ -483,9 +501,11 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
       .sizeVelocity = .25f * speed,
       .rotation = RandomRadian(),
       .lifetime = 1800,
-      .color = Vec3_Scale(spray, .4f * thickness),
+      .color = spray,
+      .endColor = spray,
       .lighting = 1.f,
-      .flags = SPRITE_SURFACE,
+      .opacity = CG_VESSEL_FOAM_OPACITY * thickness,
+      .flags = SPRITE_BLEND | SPRITE_SURFACE,
     });
   }
 
@@ -499,9 +519,11 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
     .sizeVelocity = .1f * speed,
     .rotation = RandomRadian(),
     .lifetime = RandomRangeu(12000, 17000),
-    .color = Vec3_Scale(spray, .3f * thickness),
+    .color = spray,
+    .endColor = spray,
     .lighting = 1.f,
-    .flags = SPRITE_SURFACE,
+    .opacity = CG_VESSEL_FOAM_OPACITY * thickness,
+    .flags = SPRITE_BLEND | SPRITE_SURFACE,
   });
 
   // the white water of the screws, at its head
