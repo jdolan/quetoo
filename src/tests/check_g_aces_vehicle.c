@@ -481,19 +481,26 @@ static char testOddity[512];
 
 static const char *Test_OddityJson(const char *name) {
 
-  const char *handling = "";
+  const char *handling = "", *teams = "civilian";
   if (!strcmp(name, "models/vehicles/oddity/vehicle.json")) {
     handling = ", \"radius\": 12, \"gap\": 0, \"accel\": 1.5, \"brake\": 2";
   } else if (!strcmp(name, "models/vehicles/oddity-slow/vehicle.json")) {
     handling = ", \"accel\": 0";
+  } else if (!strcmp(name, "models/vehicles/oddity-varied/vehicle.json")) {
+    handling = ", \"variants\": 3, \"hull\": \"hull.obj\", \"parts\": []";
+    teams = "civilian entente";
+  } else if (!strcmp(name, "models/vehicles/oddity-toomany/vehicle.json")) {
+    handling = ", \"variants\": 9";
+  } else if (!strcmp(name, "models/vehicles/oddity-central/vehicle.json")) {
+    teams = "central";
   } else if (strcmp(name, "models/vehicles/oddity-plain/vehicle.json")) {
     return NULL;
   }
 
   snprintf(testOddity, sizeof(testOddity),
-           "{ \"title\": \"oddity\", \"kind\": \"road\", \"served\": [1914, 1918], \"teams\": \"civilian\", \"health\": 10, "
+           "{ \"title\": \"oddity\", \"kind\": \"road\", \"served\": [1914, 1918], \"teams\": \"%s\", \"health\": 10, "
            "\"points\": 1, \"mins\": [-3, -1, 0], \"maxs\": [3, 1, 2], \"wheelbase\": 3, \"track\": 1.5, \"length\": 6, "
-           "\"speed\": 5%s }", handling);
+           "\"speed\": 5%s }", teams, handling);
 
   return testOddity;
 }
@@ -1641,6 +1648,48 @@ START_TEST(handling_is_the_kinds_unless_the_file_says) {
 END_TEST
 
 /**
+ * @brief A type has the skins of the teams that used it, and a wreck's, and no more, and may come in a few other bodies, up to
+ * a limit; and a file's wheels and hull are the client game's, and the game reads past them.
+ */
+START_TEST(type_has_the_skins_of_its_teams) {
+
+  Test_DriveSetup();
+  Pm_ClearVehicles();
+
+  const PMoveFiles files = {
+    .LoadFile = gi.LoadFile,
+    .FreeFile = gi.FreeFile,
+    .EnumerateFiles = gi.EnumerateFiles,
+    .Warn = gi.Warn,
+  };
+
+  // a civilian's has the model as it stands, and a wreck's
+  const PMoveVehicle *plain = Pm_LoadVehicle("oddity-plain", &files);
+  ck_assert_ptr_nonnull(plain);
+  ck_assert(!Pm_VehicleHasSkin(plain, 1));
+  ck_assert(!Pm_VehicleHasSkin(plain, 2));
+  ck_assert(Pm_VehicleHasSkin(plain, 3));
+  ck_assert_int_eq(plain->variants, 0);
+
+  // the Entente's is its own, and not the Central Powers'; and the file's bodies are counted
+  const PMoveVehicle *varied = Pm_LoadVehicle("oddity-varied", &files);
+  ck_assert_ptr_nonnull(varied);
+  ck_assert(Pm_VehicleHasSkin(varied, 1));
+  ck_assert(!Pm_VehicleHasSkin(varied, 2));
+  ck_assert(Pm_VehicleHasSkin(varied, 3));
+  ck_assert_int_eq(varied->variants, 3);
+
+  const PMoveVehicle *central = Pm_LoadVehicle("oddity-central", &files);
+  ck_assert_ptr_nonnull(central);
+  ck_assert(!Pm_VehicleHasSkin(central, 1));
+  ck_assert(Pm_VehicleHasSkin(central, 2));
+
+  // more bodies than the client game keeps are refused
+  ck_assert_ptr_null(Pm_LoadVehicle("oddity-toomany", &files));
+}
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameVehicleTests(TCase *tcase) {
@@ -1668,6 +1717,7 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, tow_bobs_and_a_destroyed_vessel_sinks);
   tcase_add_test(tcase, long_vessel_is_hit_where_it_lies);
   tcase_add_test(tcase, handling_is_the_kinds_unless_the_file_says);
+  tcase_add_test(tcase, type_has_the_skins_of_its_teams);
   tcase_add_test(tcase, vehicles_move_every_fourth_frame);
   tcase_add_test(tcase, vehicle_is_drawn_between_its_states);
 }

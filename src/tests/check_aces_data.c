@@ -350,8 +350,10 @@ static void Test_VehicleDirectory(const char *path, void *data) {
 
 /**
  * @brief Each vehicle type's `vehicle.json` reads, and is of the First World War: it served in 1914 to 1918 at the
- * widest. Where its model is present, which in CI it is not, it has its three skins, `team1.skin`, `team2.skin` and
- * `wreck.skin`, and every material that they replace by is there.
+ * widest. Where its model is present, which in CI it is not, it has the skins of the teams that its `teams` lists, `team1.skin`
+ * for the Entente's and `team2.skin` for the Central Powers', and `wreck.skin`, and the `variant<n>.skin` of each of its
+ * `variants`, and every material that they replace by is there; and where it has wheels, its `parts` read as an aircraft's do,
+ * its `hull` is there, and each wheel's model, and each wheel is a tyre's, within the box of the model.
  */
 START_TEST(check_Aces_VehicleData) {
 
@@ -390,8 +392,20 @@ START_TEST(check_Aces_VehicleData) {
       continue;
     }
 
-    static const char *skins[] = { "team1", "team2", "wreck" };
-    for (size_t j = 0; j < lengthof(skins); j++) {
+    // the skins of the teams that used it, and a wreck's, and no more; and the variants'
+    char skins[2 + PM_MAX_VEHICLE_VARIANTS + 1][MAX_QPATH];
+    size_t numSkins = 0;
+    static const char *teamSkins[] = { NULL, "team1", "team2", "wreck" };
+    for (int32_t j = 1; j <= 3; j++) {
+      if (Pm_VehicleHasSkin(v, j)) {
+        Str_Copy(skins[numSkins++], teamSkins[j], MAX_QPATH);
+      }
+    }
+    for (int32_t j = 1; j <= v->variants; j++) {
+      Str_Format(skins[numSkins++], MAX_QPATH, "variant%d", j);
+    }
+
+    for (size_t j = 0; j < numSkins; j++) {
 
       const char *path = va("models/vehicles/%s/%s.skin", name, skins[j]);
 
@@ -419,6 +433,36 @@ START_TEST(check_Aces_VehicleData) {
       Mem_Free(text);
 
       ck_assert_msg(lines >= 1, "%s replaces no material", path);
+    }
+
+    // its wheels, which are models of their own, and the hull that is left of the whole
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/vehicles/%s/vehicle.json", name));
+    ck_assert_msg(root != NULL, "%s", reader.error);
+
+    CGameParts parts;
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+
+    char hull[MAX_QPATH] = "";
+    Pm_ReadString(&reader, root, NULL, "hull", hull, sizeof(hull), false);
+    release(root);
+
+    ck_assert_msg(!parts.numParts || *hull, "%s has wheels and no hull", name);
+
+    if (*hull) {
+      ck_assert_msg(Fs_Exists(va("models/vehicles/%s/%s", name, hull)), "%s's hull, %s, is missing", name, hull);
+      ck_assert_msg(parts.numParts, "%s has a hull and no wheels", name);
+    }
+
+    const Box3 box = Box3_Expand(v->bounds, .1f);
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      const CGamePart *part = &parts.parts[j];
+      ck_assert_msg(part->wheels, "%s's %s is no wheels: a vehicle's parts are its wheels", name, part->name);
+      ck_assert_msg(*part->model && Fs_Exists(va("models/vehicles/%s/%s", name, part->model)), "%s's %s: %s is missing", name,
+                    part->name, part->model);
+      ck_assert_msg(Box3_ContainsPoint(box, part->pivot), "%s's %s turns about a pivot outside the vehicle", name, part->name);
+      ck_assert_msg(part->pivot.z >= part->radius * .8f && part->pivot.z <= part->radius * 1.2f, "%s's %s is not a wheel of its radius on the ground",
+                    name, part->name);
     }
   }
 

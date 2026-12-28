@@ -85,7 +85,7 @@ static void Pm_ReadVehicle(PMoveReader *reader, const PMoveFiles *files, PMoveVe
 
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
     "title", "kind", "served", "teams", "health", "points", "mins", "maxs", "wheelbase", "track", "length", "speed",
-    "radius", "gap", "accel", "brake", NULL
+    "radius", "gap", "accel", "brake", "variants", "hull", "parts", NULL
   });
 
   Pm_ReadString(reader, root, NULL, "title", v->title, sizeof(v->title), true);
@@ -165,6 +165,13 @@ static void Pm_ReadVehicle(PMoveReader *reader, const PMoveFiles *files, PMoveVe
     Pm_ReadError(reader, "radius, accel and brake are more than 0, and gap is not less");
   }
 
+  // its wheels, in `parts`, and the hull that they are drawn with, are the client game's to read
+  Pm_ReadInt(reader, root, NULL, "variants", &v->variants, false);
+
+  if (v->variants < 0 || v->variants > PM_MAX_VEHICLE_VARIANTS) {
+    Pm_ReadError(reader, "variants: %d is not from 0 to %d", v->variants, PM_MAX_VEHICLE_VARIANTS);
+  }
+
   release(root);
 }
 
@@ -217,6 +224,23 @@ void Pm_ClearVehicles(void) {
  */
 bool Pm_VehicleServes(const PMoveVehicle *v, int32_t team) {
   return (v->teams & (team == TEAM_NONE ? PM_VEHICLE_CIVILIAN : 1 << team)) != 0;
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+bool Pm_VehicleHasSkin(const PMoveVehicle *v, int32_t skin) {
+
+  switch (skin) {
+    case 1:
+      return v->teams & (1 << TEAM_RED);
+    case 2:
+      return v->teams & (1 << TEAM_BLUE);
+    case 3:
+      return true;
+    default:
+      return false;
+  }
 }
 
 /**

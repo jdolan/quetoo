@@ -1057,13 +1057,23 @@ What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, whi
 | File | What it holds |
 |---|---|
 | `<name>.obj` | The model, a metre to a unit, as aircraft are: x forward, y to the left, z up, its origin at the ground between its wheels, or at the waterline amidships |
-| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second). Its handling, if it differs from its kind's, which are a lorry's, a train's and a barge's: `radius` (the metres of the curve that rounds a corner: 5, 80 or 40), `gap` (the metres that it keeps behind the one before it: 3, 0.8 or 6), `accel` and `brake` (metres a second a second: 2.5 and 4, 0.8 and 1.5, or 0.25 and 0.5) |
-| `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross |
+| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second). Its handling, if it differs from its kind's, which are a lorry's, a train's and a barge's: `radius` (the metres of the curve that rounds a corner: 5, 80 or 40), `gap` (the metres that it keeps behind the one before it: 3, 0.8 or 6), `accel` and `brake` (metres a second a second: 2.5 and 4, 0.8 and 1.5, or 0.25 and 0.5). `variants` (how many other bodies it comes in, up to 8). The client game reads its `hull` and `parts`, which the game does not |
+| `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross. A type has the skins of the teams that its `teams` lists, `team1.skin` for the Entente and `team2.skin` for the Central Powers, and a wreck's, and no more: a civilian's is the model as it stands |
+| `variant1.skin` to `variantN.skin` | The other bodies that it comes in, `N` being its `variants`: a skin of its own, which the client wears a vehicle in by a hash of its entity's number, in place of its team's or the civilian's, so that a train's cars are not all of one colour. A wreck is burnt black in all |
+| `hull.obj`, `wheels_<axle>.obj` | A type that has wheels that turn: its model without them, and a model of each axle's. `parts` lists them as an aircraft's `aircraft.json` does its parts, each a `driver` of `wheels`, with the `pivot` of its axle, its `axis` of `[0, 1, 0]` and the `radius` of its tyres. `scripts/aces/vehicle_glb.py` cuts them out of a model |
 
 The game stands a vehicle on the ground under each of its wheels, the `wheelbase` and `track` apart: its origin at their
 mean height, pitched and rolled to the slope, turned to its `angle`. A vessel floats on the water's surface, level.
 It is solid to bullets and bombs and in no one's way: an aircraft taxis and flies through it. Each entity wears its type's
 model and its team's skin, its roof marked, so that a pilot knows a lorry that is a prize from one that is a bystander.
+
+A vehicle is drawn within 150 metres of the view as its hull and its wheels, which turn by the distance that the vehicle is
+drawn to have moved along its heading, so that they neither slip nor step at the ten times a second that its states come; farther
+off it is the whole model, as a wheel is a few pixels there and forty vehicles of four to six wheels would be some two hundred more
+things to draw and to shadow. A road vehicle that is moving raises dust from beneath its rear wheels, which hangs where it is left
+and trails it, thicker as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy by its dust from
+afar. It is raised no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a
+train and a vessel raise none; nor does any in rain or snow, when the roads are wet.
 
 Its damage is a parked aircraft's. A bullet that strikes it, or a bomb that bursts within its blast, damages it; under half its
 `health` it smokes, and when the health is gone it goes up, burns half a minute in the wreck's skin, smoulders, and is
