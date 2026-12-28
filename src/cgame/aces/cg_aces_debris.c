@@ -788,7 +788,7 @@ void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
     .decay = 1200,
   });
 
-  // fireballs, over the whole of its footprint, and above it
+  // fireballs, over the whole of its footprint, and above it: each is dim, as they lie over one another, and their light adds
   for (int32_t i = 0; i < 5 + (int32_t) (4.f * k); i++) {
     Cg_AddWindSprite(&(CGameSprite) {
       .animation = cgameMedia.sprites.explosion,
@@ -798,7 +798,7 @@ void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
       .size = RandomRangef(8.f, 13.f) * k,
       .sizeVelocity = RandomRangef(4.f, 8.f),
       .rotation = RandomRadian(),
-      .color = MakeVec3(1.f, 1.f, 1.f),
+      .color = MakeVec3(.5f, .3f, .16f),
     });
   }
 
@@ -850,8 +850,9 @@ void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.2f, .2f),
       .lifetime = RandomRangeu(smoke ? 9000 : 5000, smoke ? 14000 : 8000),
-      .color = smoke ? MakeVec3(.05f, .045f, .04f) : MakeVec3(.5f, .46f, .4f),
-      .endColor = Vec3_One(),
+      .color = smoke ? MakeVec3(.05f, .045f, .04f) : MakeVec3(.3f, .27f, .22f),
+      .endColor = smoke ? Vec3_One() : Vec3_Zero(),
+      .lighting = smoke ? 0.f : 1.f,
       .flags = smoke ? SPRITE_DARKEN : 0,
     });
   }

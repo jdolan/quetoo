@@ -979,13 +979,16 @@ bool Cg_BeyondShadows(const Vec3 origin) {
  */
 static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
 
-  if (!Cg_TrailDue(&ent->timestamp, burning ? 140 : 450)) {
+  if (!Cg_TrailDue(&ent->timestamp, burning ? 90 : 450)) {
     return;
   }
 
   const Vec3 center = Box3_Center(ent->absBounds);
   const Vec3 size = Box3_Size(ent->absBounds);
   const Vec3 floor = MakeVec3(center.x, center.y, ent->absBounds.mins.z + 1.f);
+
+  // a hangar of 30 by 23 m is 1, and the bombers' of 45 by 52 m is 1.8
+  const float k = Clampf(sqrtf(size.x * size.y) / 26.f, 1.f, 2.f);
 
   const Vec3 at = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 0.f));
 
@@ -998,14 +1001,14 @@ static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
       .decay = 300,
     });
 
-    for (int32_t i = 0; i < 2; i++) {
+    for (int32_t i = 0; i < 3; i++) {
       Cg_AddSprite(&(CGameSprite) {
         .atlasImage = cgameMedia.sprites.flame,
-        .origin = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 0.f)),
+        .origin = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 1.f)),
         .velocity = MakeVec3(RandomRangef(-.8f, .8f), RandomRangef(-.8f, .8f), RandomRangef(3.f, 7.f)),
         .lifetime = RandomRangeu(600, 1200),
-        .size = RandomRangef(2.f, 4.f),
-        .sizeVelocity = -2.f,
+        .size = RandomRangef(4.f, 8.f) * k,
+        .sizeVelocity = -4.f * k,
         .rotation = RandomRadian(),
         .color = ColorHSV(RandomRangef(15.f, 45.f), 1.f, 1.f).vec3,
       });
@@ -1016,8 +1019,8 @@ static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(at, MakeVec3(0.f, 0.f, 2.f)),
     .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), burning ? RandomRangef(6.f, 12.f) : RandomRangef(2.f, 4.f)),
-    .size = burning ? RandomRangef(4.f, 7.f) : RandomRangef(2.f, 4.f),
-    .sizeVelocity = burning ? 2.f : 1.f,
+    .size = burning ? RandomRangef(9.f, 14.f) * k : RandomRangef(3.f, 6.f) * k,
+    .sizeVelocity = burning ? 3.f * k : 1.5f,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.2f, .2f),
     .lifetime = burning ? RandomRangeu(9000, 14000) : RandomRangeu(5000, 9000),
