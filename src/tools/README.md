@@ -720,16 +720,20 @@ to the diffuse's).
 
 `--road-width BACK [MAIN]` paints the roads narrower than the terrain map draws them, and leaves its red as it is: the woods,
 the houses and the vehicles keep the corridor that it draws, and a map's `roads` layer is not touched. A road is drawn
-half the width to each side of its middle, the skeleton of the painted road, so that it keeps one width where the painting
-varies along it (5.9 to 17.6 units on one road of Verdun's), never wider than it is painted, and a square or a roundabout,
-painted wider than `--road-square` (20 units), as it is. A branch of road, from crossing to crossing, is a main road, MAIN
-wide, if it is painted wider than `--road-main-over` (12) along most of it, and a back road, BACK wide, if not; with one
-width, every road is that wide, and `--road-main-over 0` makes every road a main road, for a map whose roads are drawn
-alike. `--main-roads TERRAIN` is the terrain map without the roads that are back roads whatever their width, the
-aerodromes' (`<map>-houses.png`, which `terrainfu xcf` writes): what `--terrain` has and it has not is back roads. The
-verge and the ruts go in proportion to the width, down to 45% of 11 units, and the relief and the specular map take the
-road where it is painted. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to 7.3
-units) is not a clean edge. `terrainfu roadnet` takes the same three options and writes each corner's `width` (units).
+half the width to each side of roadnet's own line for it (`terrainfu/roadwidths.py`: the painted road thinned at the terrain
+map's pixels, its spurs under 40 units pruned, its crossings joined, smoothed and centred on the road), which is what a
+vehicle drives, so that a road keeps one width where the painting varies along it (5.9 to 17.6 units on one road of Verdun's),
+leaves no prong at a crossing and no jog along it, and a lorry keeps its lane. It is never wider than the road is painted,
+measured at the ground's texels and smoothed over ten units, and a square or a roundabout, a place that a disc twice as wide
+as the map's roads mostly are fits in (`--road-square`, 2), is painted as it is drawn. A branch of road, from crossing to
+crossing, is a main road, MAIN wide, if it is painted wider than `--road-main-over` (12 units) along most of it, and a back
+road, BACK wide, if not; with one width, every road is that wide, and `--road-main-over 0` makes every road a main road,
+for a map whose roads are drawn alike. `--main-roads TERRAIN` is the terrain map without the roads that are back roads
+whatever their width, the aerodromes' (`<map>-houses.png`, which `terrainfu xcf` writes): what `--terrain` has and it has not
+is back roads. The verge and the ruts go in proportion to the width, down to 45% of 11 units, and the relief and the specular
+map take the road where it is painted. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
+7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
+lines are the same with them and without.
 
 `--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
 (the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for

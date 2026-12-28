@@ -19,6 +19,8 @@ ROAD_NOMINAL = 11.0
 ROAD_SQUARE = 2.0
 # a branch of road painted wider than this along most of it is a main road, if the map has roads of two widths
 ROAD_MAIN_OVER = 12.0
+# the ground's pixels, which the road's width is measured at, as `terrainfu ground` paints it: every map's is this
+ROAD_PIXELS = 8192
 # the lines are sampled this far apart, and the ground's texels are measured from them
 SAMPLE = 0.25
 
@@ -42,11 +44,14 @@ def apart_of(terrain_red, main_red):
   return np.clip(np.asarray(terrain_red, dtype=np.float32) - np.asarray(main_red, dtype=np.float32), 0.0, 1.0)
 
 
-def road_lines(edge, size: float):
-  """roadnet's graph of the road that the signed distance `edge`, negative within it, encloses, its lines thinned, pruned of spurs,
-  smoothed and centred on the road, and the fields that it was made from."""
+def road_lines(red, size: float):
+  """roadnet's graph of the roads that a terrain map's `red` draws, over `size` units, its lines thinned at the terrain map's own
+  pixels, pruned of spurs, smoothed and centred on the road, and the fields that it was made from: roadnet makes the same, for the
+  vehicles to drive, and so the ground paints about what they drive."""
   from . import roadnet
-  pixels = edge.shape[0]
+  from .ground import road_edge_distance
+  pixels = red.shape[0]
+  edge = road_edge_distance(np.asarray(red, dtype=np.float32), pixels, size / pixels)
   fields = roadnet.Fields((-edge).astype(np.float32), np.full(edge.shape, 1e4, dtype=np.float32), size, pixels)
   g = roadnet.mask_graph(fields.inside > 0.0, fields)
   if g.edges:
@@ -57,27 +62,36 @@ def road_lines(edge, size: float):
   return g, fields
 
 
-def branch_widths(g, fields, widths: RoadWidths, apart=None):
-  """The width that each edge of `g` is painted, in units, by the painted road's own depth along it and `apart`, the map's
-  aerodromes' roads at the ground's texels, if any."""
+def deep_fields(edge, size: float):
+  """The road as the ground paints it, at its texels: `edge`, its signed distance to the road's edge, negative within, as the
+  fields that `branch_widths` measures the road's depth in."""
+  from . import roadnet
+  return roadnet.Fields((-edge).astype(np.float32), np.zeros((2, 2), dtype=np.float32), size, edge.shape[0])
+
+
+def branch_widths(g, deep, widths: RoadWidths):
+  """The width that each edge of `g`, a graph of roads drawn on a terrain map, is painted, in units: by the painted road's depth
+  along it, measured in `deep`, the road at the ground's texels, and `widths.apart`, the aerodromes' roads at the terrain map's pixels."""
+  apart = widths.apart
   out = {}
   for e, edge in g.edges.items():
     x, y = edge.pts[:, 0], edge.pts[:, 1]
-    typical = 2.0 * float(np.median(fields.road(x, y)))
+    typical = 2.0 * float(np.median(deep.road(x, y)))
     width = widths.main if typical > widths.main_over else widths.back
     if apart is not None:
-      rows = np.clip(((fields.size / 2 - y) / fields.texel).astype(int), 0, apart.shape[0] - 1)
-      cols = np.clip(((x + fields.size / 2) / fields.texel).astype(int), 0, apart.shape[1] - 1)
+      texel = deep.size / apart.shape[0]
+      rows = np.clip(((deep.size / 2 - y) / texel).astype(int), 0, apart.shape[0] - 1)
+      cols = np.clip(((x + deep.size / 2) / texel).astype(int), 0, apart.shape[1] - 1)
       if float(np.mean(apart[rows, cols] > 0.3)) > 0.5:
         width = widths.back
     out[e] = min(width, max(typical, 1.0))
   return out
 
 
-def narrowed_roads(edge, size: float, widths: RoadWidths, apart=None):
+def narrowed_roads(edge, red, size: float, widths: RoadWidths):
   """The edge distance of the roads painted as `widths` says, in units and negative within, and the width at each texel, about
   roadnet's lines for them: each texel's distance to the nearest of a line's points, less half that line's width. `edge` is the
-  signed distance to the road as the terrain map draws it, `apart` the aerodromes' roads at the same texels, or None."""
+  signed distance to the road as the terrain map `red` draws it, at the ground's texels, over `size` units."""
   from scipy import ndimage
   from scipy.spatial import cKDTree
   pixels = edge.shape[0]
@@ -85,11 +99,12 @@ def narrowed_roads(edge, size: float, widths: RoadWidths, apart=None):
   nominal = np.full(edge.shape, ROAD_NOMINAL, dtype=np.float32)
   if not (edge < 0).any():
     return edge, nominal
-  g, fields = road_lines(edge, size)
+  g, fields = road_lines(red, size)
   if not g.edges:
     return edge, nominal
-  by_edge = branch_widths(g, fields, widths, apart)
-  usual = float(np.median(np.concatenate([fields.road(e.pts[:, 0], e.pts[:, 1]) for e in g.edges.values()])))
+  deep = deep_fields(edge, size)
+  by_edge = branch_widths(g, deep, widths)
+  usual = float(np.median(np.concatenate([deep.road(e.pts[:, 0], e.pts[:, 1]) for e in g.edges.values()])))
   points, wide = [], []
   for e, line in g.edges.items():
     pts = line.pts
@@ -99,7 +114,7 @@ def narrowed_roads(edge, size: float, widths: RoadWidths, apart=None):
     t = np.linspace(0.0, s[-1], max(2, int(np.ceil(s[-1] / SAMPLE)) + 1))
     along = np.column_stack((np.interp(t, s, pts[:, 0]), np.interp(t, s, pts[:, 1])))
     # never wider than the road is where it narrows, its depth smoothed over some ten units so that a jog of the mask does not show
-    local = 2.0 * ndimage.gaussian_filter1d(fields.road(along[:, 0], along[:, 1]), 10.0 / SAMPLE, mode="nearest")
+    local = 2.0 * ndimage.gaussian_filter1d(deep.road(along[:, 0], along[:, 1]), 10.0 / SAMPLE, mode="nearest")
     points.append(along)
     wide.append(np.minimum(by_edge[e], np.maximum(local, 1.0)).astype(np.float32))
   if not points:
@@ -124,7 +139,7 @@ def narrowed_roads(edge, size: float, widths: RoadWidths, apart=None):
   reach = float(W.max()) / 2.0 + max(8.0, 4.0 * texel)
   band = np.flatnonzero((far < reach).ravel())
   r, c = np.unravel_index(band, edge.shape)
-  x, y = fields.xy(r, c)
+  x, y = deep.xy(r, c)
   d, nearest = tree.query(np.column_stack((x, y)))
   out = far - np.float32(W.max()) / 2.0
   out.ravel()[band] = (d - W[nearest] / 2.0).astype(np.float32)
@@ -138,8 +153,9 @@ def narrowed_roads(edge, size: float, widths: RoadWidths, apart=None):
   core = ndimage.distance_transform_edt(inside, sampling=texel) > half
   if core.any():
     squares = (ndimage.distance_transform_edt(~core, sampling=texel) <= half) & inside
-    if apart is not None:
-      squares &= ~ndimage.binary_dilation(apart > 0.3, iterations=max(1, int(round(half / texel))))
+    if widths.apart is not None:
+      from .ground import at_texels
+      squares &= ~ndimage.binary_dilation(at_texels(widths.apart, pixels, order=1) > 0.3, iterations=max(1, int(round(half / texel))))
     out = np.where(squares, edge, out).astype(np.float32)
     width = np.where(squares, np.maximum(width, 2.0 * half), width).astype(np.float32)
   return out, width

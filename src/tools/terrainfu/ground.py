@@ -986,8 +986,7 @@ def painted_road_edges(red, pixels: int, texel: float, widths: RoadWidths = None
   edge = road_edge_distance(red, pixels, texel)
   if widths is None:
     return edge, None
-  apart = None if widths.apart is None else at_texels(widths.apart, pixels, order=1)
-  return narrowed_roads(edge, texel * pixels, widths, apart)
+  return narrowed_roads(edge, red, texel * pixels, widths)
 
 
 def river_edge_distance(blue, pixels: int, texel: float):
