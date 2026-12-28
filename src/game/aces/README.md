@@ -675,13 +675,15 @@ A flight has from one to eight crews. Bots that form up in the air make flights 
 crews of a flight that a scenario or the Sortie menu wrote form up whole, as many as it has, the wingmen each in a
 place of their own to the leader's right and left, further out and back with each rank.
 
-A flight takes off only if there is a place to stand for each crew on its team's fields: the spawn points of its
-aerodrome, and of the team's other open aerodromes that keep its aircraft, as the bots spread over them, each at least
-5 m clear of any other aircraft's wingtips. A flight whose crews would stand on one another waits for the flights ahead of
-it to be gone and tries again every five seconds, unless its team's fields have too few places for it however empty they are,
-when it takes off as it is. An aircraft that never leaves its place, a human's idling on it, would hold it on the ground for
-good, so it waits for 30 seconds at the most, and then takes off with as many crews as there are places for; the rest follow
-as places clear. An aerodrome aloft has as many places as come, in a line astern of its spawn point.
+A flight takes off only if there is a place to stand for each crew on its team's fields: the spawn points of its aerodrome,
+and of the team's other open aerodromes that keep its aircraft, as the bots spread over them, each at least 5 m clear of any
+other aircraft's wingtips. A place is for an aircraft: in a flight of more than one type, a Gotha's crew needs more room than
+a Camel's, so each crew counts the places for its own, less those that the crews before it take. A flight whose crews would
+stand on one another waits for the flights ahead of it to be gone and tries again every five seconds, unless its team's
+fields have too few places for it however empty they are, when it takes off as it is. An aircraft that never leaves its
+place, a human's idling on it, would hold it on the ground for good, so it waits for 30 seconds at the most, and then takes
+off with as many crews as there are places for; the rest follow as places clear. An aerodrome aloft has as many places as
+come, in a line astern of its spawn point.
 
 The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
 population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their
