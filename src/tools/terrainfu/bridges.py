@@ -40,8 +40,10 @@ CORNER_SPACING = 90.0
 # a river is bridged to this width, in units of water along the road, and any road under SMALL that plainly goes on at the far bank
 LIMIT = 210.0
 SMALL = 40.0
-# a road that wanders farther than this from the straight line between its two banks is not bridged by one deck
+# a road that wanders farther than this from the straight line between its two banks, or than BEND of the water's width, is not bridged by
+# one deck: over water the road is not painted, so a wide river's road may bow a little, and the deck is straight
 LATERAL = 3.0
+BEND = 0.08
 # a road is said to go on at a bank when it runs this far before the next water or fork, or meets a fork
 GOES_ON = 40.0
 # the kinds, and each one's width, as the file gives it where it names none
@@ -259,42 +261,50 @@ def find(result: dict, fields, widths_of=None, limit: float = LIMIT, small: floa
   for x in result["crossings"]:
     f = Found(x, needed=bool(x.get("needed")))
     pts, wet = x["pts"], x["wet_pts"]
-    a, b = wet[0], wet[-1]
+    # the deck runs between the road's points EXTRA before the first water and after the last, a straight between them
+    arc = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))))
+    first = int(np.argmin(np.hypot(*(pts - wet[0]).T)))
+    last = int(np.argmin(np.hypot(*(pts - wet[-1]).T)))
+    i0 = int(np.searchsorted(arc, max(arc[first] - EXTRA, 0.0)))
+    i1 = min(int(np.searchsorted(arc, arc[last] + EXTRA)), len(pts) - 1)
+    a, b = pts[i0], pts[i1]
     chord = b - a
     span = float(np.hypot(*chord))
-    f.water = span
-    if span < 1.0:
+    f.water = float(arc[last] - arc[first])
+    if span < 2 * EXTRA + 1.0:
       f.why = "the water is under a unit across"
       found.append(f)
       continue
     # the line's wander from its chord over the water
     unit = chord / span
     side = (wet[:, 0] - a[0]) * -unit[1] + (wet[:, 1] - a[1]) * unit[0]
-    if float(np.abs(side).max()) > LATERAL:
-      f.why = f"the road bends {float(np.abs(side).max()):.0f} units from the straight over the water"
+    bend = float(np.abs(side).max())
+    if bend > max(LATERAL, BEND * f.water):
+      f.why = f"the road bends {bend:.0f} units from the straight over the water"
       found.append(f)
       continue
     if blue is not None:
-      row, col = (fields.size / 2 - (a[1] + b[1]) / 2) / texel, ((a[0] + b[0]) / 2 + fields.size / 2) / texel
+      mid = (wet[0] + wet[-1]) / 2
+      row, col = (fields.size / 2 - mid[1]) / texel, (mid[0] + fields.size / 2) / texel
       f.kind_of_water, mean, ratio = water_class(blue, texel, (row, col))
       if f.kind_of_water != "river":
         f.why = f"a lake or flooded land (water {mean:.0f} units wide on the average, {ratio:.1f} widths long)"
         found.append(f)
         continue
-    if span > limit:
-      f.why = f"{span:.0f} units of water is over the limit of {limit:g}"
+    if f.water > limit:
+      f.why = f"{f.water:.0f} units of water is over the limit of {limit:g}"
       found.append(f)
       continue
     goes_on = x.get("goes_on", (True, True))
-    if not f.needed and not (span <= small and all(goes_on)):
-      f.why = "not on a hub's route, and " + ("over " + f"{small:g} wide" if span > small else "the road does not go on at the far bank")
+    if not f.needed and not (f.water <= small and all(goes_on)):
+      f.why = "not on a hub's route, and " + ("over " + f"{small:g} wide" if f.water > small else "the road does not go on at the far bank")
       found.append(f)
       continue
     n += 1
     width = widths_of(x) if widths_of else KINDS["road"]
-    mid = (a + b) / 2
-    f.bridge = Bridge(f"{name}{n}", "road", float(mid[0]), float(mid[1]), math.degrees(math.atan2(chord[1], chord[0])) % 360.0,
-                      span + 2 * EXTRA, float(width))
+    centre = (a + b) / 2
+    f.bridge = Bridge(f"{name}{n}", "road", float(centre[0]), float(centre[1]), math.degrees(math.atan2(chord[1], chord[0])) % 360.0,
+                      span, float(width))
     found.append(f)
   return found
 
@@ -357,7 +367,9 @@ def run(args) -> int:
     del terrain
     result = roadnet.build(fields, spec, None, (0.0, 0.0), False, args.bank if args.bank is not None else roadnet.BANK, False,
                            args.edge if args.edge is not None else roadnet.EDGE, (), widths, deep)
-    widths_of = (lambda x: x.get("width") or KINDS["road"])
+    # a deck is never narrower than a side road, as a town's lane that the painted streets make a little narrower than one is
+    floor = float(args.road_width[0]) if args.road_width else 0.0
+    widths_of = (lambda x: max(x.get("width") or KINDS["road"], floor))
     found = find(result, fields, widths_of, args.limit, args.small, blue)
   except (BridgeError, roadnet.RoadnetError, OSError) as e:
     print(f"terrainfu bridges: {e}", file=sys.stderr)
