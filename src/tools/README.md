@@ -58,7 +58,7 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `bridges`, `aerodromes` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `bridges`, `railnet`, `aerodromes` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
@@ -197,6 +197,7 @@ lists a subcommand's options.
 | `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
 | `terrainfu aerodromes` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
 | `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
+| `terrainfu railnet` | a railway for each team, the flattest way between points chosen by hand, as one chain of `path_corner` a line, which trains run both ways | the heightmap, terrain map and front's mask, and a points file |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -971,6 +972,54 @@ terrainfu bridges cappy-terrain.png cappy-bridges.json --hubs vehicles/cappy.jso
   grade of 0.08 joins each end to the ground.
 - `roadnet --bridges FILE --map MAP` does not cut a road that a bridge covers, and puts corners on the deck: at both ends, as many between
   as the straights of 90 units want, and at the foot of each ramp, at the deck's heights. A net that the water split joins up again.
+
+### terrainfu railnet
+
+Lays a map's railways: a line or two for each team, from the back edge in to a railhead, or parallel to the front, which serve the
+front from their side. A line is a short list of points, in `scripts/aces/vehicles/<map>-rails.json`, that an engineer would
+give: its first is where it comes in, its last the railhead, and the points between draw the way. The tool finds the flattest line
+from the first to the last that stays within the line's `corridor` of the polyline the points draw, and measures it. The track
+itself is painted by `terrainfu ground`, `chart` and `mask` (`--rails`, `terrainfu/rails.py`), from the `_rails.ent` that this writes.
+
+```sh
+terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/images --size 16224 --z-range 0 800 \
+  --aerodromes scenarios/cappy/_aerodromes.ent --map build/aces/maps/cappy.map --buildings models/mapobjects/buildings/buildings.json \
+  --keep-off scenarios/cappy/_guns.ent scenarios/cappy/_nests.ent \
+  --chart charts/cappy/chart.jpg --picture cappy-rails.jpg --json cappy-rails.json --ent scenarios/cappy/_rails.ent
+```
+
+```json
+{ "lines": [
+  { "name": "west", "team": 1, "points": [[-7962, 3487], [-6900, 3000], [-4700, 2000], [-3337, 587]], "corridor": 250,
+    "band": [1400, 20000], "radius": 300, "edge": 1500 }
+] }
+```
+
+- The file is JSON with `//` comments. A line has a `name` (the corner names are built on it), a `team`, at least two `points`
+  in world units, and optionally a `corridor` (units from the polyline within which the line may move to flatter ground; none
+  means the whole map), a `band` (`[near, far]`, units from the front, on the side of its first point; the first point and the
+  last must lie within it), a `radius` (the tightest curve, 300 by default; 200 in a valley) and an `edge` (units kept from the
+  map's edge, 1500 by default; 0 for none). A line that runs off the map's edge may begin or end there: ground within `edge`
+  units of such an end is open, for the line to come in square.
+- The router works on a grid of 25 units. A move goes 125 units on one of sixteen headings and turns no more than one heading, so
+  that a curve is 300 units across or more; it costs its length times the ground's cost times the grade it climbs, which grows
+  steeply beyond a hundredth. The heights are smoothed over 30 units first, as a cutting and an embankment would. Walls: water and
+  50 units beside it, the front and 350 beside it, ground steeper than 14 degrees, aerodromes' landing grounds and the lines their
+  aircraft take off along, villages (200), buildings (40), guns and nests (100) and 60 units at the edge. A road is crossed
+  square and costs a good deal to run along; a wood costs, for a cutting is made through it. Bridges are not laid: a line goes
+  round.
+- The rule that a line is measured against, `breaks_rule`: its worst grade over any 200 units is 4% at the most and its mean 2%; it
+  is 3 km long at least; it stays 1500 units from the front. The report adds how far from the front it lies (between 1500
+  and 7000 is where it serves), its tightest curve, what it crosses and how square, and the villages and aerodromes that it passes
+  within 700. A line that breaks the rule is a warning, and is still written.
+- A line that cannot be laid says how far it got and where, and an end that lies on kept-off ground or outside its band is said:
+  `terrainfu railnet` exits 1 for any of them.
+- `--picture` draws the lines over the chart, green to 2% a window, yellow to 4%, red above, the grade written along them every
+  2.5 km, and the rule's verdict in the head. `--json` writes each line's points, length and grades. `--ent` writes
+  `_rails.ent`: one chain of `path_corner` a line, named `<line><k>`, each with `target` the next and the last with none, `net "rail"`,
+  z the ground's; a corner is no more than 100 units from the next, and on a curve close enough that a chord lies within a third of a
+  unit of its arc (15 to 29 units on a 300-unit curve).
+- `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file.
 
 ### terrainfu chart
 
