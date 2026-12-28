@@ -1692,7 +1692,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
 
 def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int,
-           detail: float = 60.0, band=(-5.0, 2.0)):
+           detail: float = 60.0, band=(-5.0, 2.0), roughness: float = 1.0):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
   height, from 0 to 1, which parallax reads from a normal map's alpha.
 
@@ -1713,6 +1713,11 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
 
   The height is the same but for the woods' canopy, which shades the normal map and is left out of the height: the
   trees are models, and a canopy that parallax shifted would swim beneath them.
+
+  The material's `roughness` multiplies the normal map's slopes as it is drawn, and the land's relief, which is faint, is
+  painted for it. The canopy's lumps are the crowns' own relief, in metres, and so they are painted that much shallower:
+  without it a crown a few metres high reads as a face that is all but upright, and half of them are black in a low sun,
+  beyond where the trees are drawn, which foreshortens them into stripes along the slopes.
   """
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed + 1)
@@ -1743,7 +1748,7 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
     dug = (gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
            + gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"])
     bare = height - dug
-    height = height + canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown)) - dug
+    height = height + canopy * (stand + lumps / roughness * noise(rng, pixels, max(sx, sy), crown)) - dug
     del dug
 
     specular += (shine["woods"] - specular) * canopy
@@ -1834,6 +1839,9 @@ def add_arguments(p):
                  help="the metres, of the relief that is left, that are black and white (default -5 2), the rest clipped: "
                       "the shader shifts the texture down from white, so most of the range is below the ground's median")
   p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
+  p.add_argument("--roughness", type=float, default=1.0, metavar="R",
+                 help="the `roughness` of the ground's material, which multiplies the normal map's slopes as it is drawn "
+                      "(default 1): the woods' canopy is painted R times shallower, to show as its own relief")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -1856,6 +1864,8 @@ def run(args) -> int:
       raise GroundError("the height's range must be two heights in metres, the low below the high")
     if args.height_detail <= 0:
       raise GroundError("the height's detail must be larger than 0 metres")
+    if args.roughness <= 0:
+      raise GroundError("the material's roughness must be larger than 0")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
@@ -1881,7 +1891,7 @@ def run(args) -> int:
     if args.normalmap or args.specularmap or args.height_image:
       # the normal map, the specular map and the height are the texture's size, as the engine loads them
       normal, specular, height, depth = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels,
-                                               preset, seed, args.height_detail, tuple(args.height_range))
+                                               preset, seed, args.height_detail, tuple(args.height_range), args.roughness)
       if args.normalmap:
         save(normal, args.normalmap, args.quality)
       if args.specularmap:
