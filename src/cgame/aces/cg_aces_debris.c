@@ -198,6 +198,26 @@ static CGamePiece *Cg_AllocPiece(void) {
 }
 
 /**
+ * @return The box of the model that a piece lies on, which its rigging's wires reach out of.
+ */
+static Box3 Cg_PieceBounds(const RenderModel *model) {
+
+  const RenderMeshModel *mesh = model->mesh;
+  CGameSolid solid = { .bounds = model->bounds };
+
+  for (int32_t i = 0; mesh && i < mesh->numFaces; i++) {
+    const RenderMeshFace *face = &mesh->faces[i];
+
+    for (int32_t j = 0; j + 2 < face->numElements; j += 3) {
+      const uint32_t *e = &face->elements[j];
+      Cg_SolidTriangle(&solid, face->vertexes[e[0]].position, face->vertexes[e[1]].position, face->vertexes[e[2]].position);
+    }
+  }
+
+  return Cg_SolidBounds(&solid);
+}
+
+/**
  * @brief Readies the piece, whose members are placed about the pivot, in the axes: its fragment's box is
  * its members' models' box, whose middle it tumbles about, and from which its members are placed again.
  * It begins where that is, or short of it if that is in the world, as seen from `from`, which is not.
@@ -211,7 +231,7 @@ static void Cg_ReadyPiece(CGamePiece *piece, const Vec3 from, const Vec3 pivot, 
     const CGamePieceMember *member = &piece->members[i];
 
     Vec3 corners[8];
-    Box3_ToPoints(member->e.model->bounds, corners);
+    Box3_ToPoints(Cg_PieceBounds(member->e.model), corners);
 
     for (size_t j = 0; j < lengthof(corners); j++) {
       const Vec3 c = corners[j];

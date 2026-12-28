@@ -401,6 +401,66 @@ float Cg_SmoothDeflection(float current, float target, float seconds) {
 #define CG_FRAGMENT_BURIED 1.f
 
 /**
+ * @brief The share of a model's surface that the box it lies on leaves out at each end of each axis: more than
+ * any aircraft's wires and fittings are of its wing's, and an eighth of what the skin of a biplane's lower wing is,
+ * so that a wing lies within a few centimetres of its skin.
+ */
+#define CG_SOLID_SHARE .03f
+
+/**
+ * @see cg_parts.h
+ */
+void Cg_SolidTriangle(CGameSolid *solid, const Vec3 a, const Vec3 b, const Vec3 c) {
+
+  const float area = .5f * Vec3_Length(Vec3_Cross(Vec3_Subtract(b, a), Vec3_Subtract(c, a)));
+  const Vec3 size = Box3_Size(solid->bounds);
+  const Vec3 corners[] = { a, b, c };
+
+  for (size_t i = 0; i < lengthof(corners); i++) {
+    for (int32_t j = 0; j < 3; j++) {
+      const float f = size.xyz[j] > 0.f ? (corners[i].xyz[j] - solid->bounds.mins.xyz[j]) / size.xyz[j] : 0.f;
+      solid->area[j][Mini(Maxi((int32_t) (f * CG_SOLID_SLABS), 0), CG_SOLID_SLABS - 1)] += area / 3.f;
+    }
+  }
+}
+
+/**
+ * @see cg_parts.h
+ */
+Box3 Cg_SolidBounds(const CGameSolid *solid) {
+
+  Box3 box = solid->bounds;
+  const Vec3 size = Box3_Size(box);
+
+  for (int32_t j = 0; j < 3; j++) {
+
+    float total = 0.f;
+    for (int32_t i = 0; i < CG_SOLID_SLABS; i++) {
+      total += solid->area[j][i];
+    }
+
+    if (total <= 0.f) {
+      continue;
+    }
+
+    const float least = CG_SOLID_SHARE * total;
+
+    int32_t first = 0, last = CG_SOLID_SLABS - 1;
+    for (float area = solid->area[j][first]; area < least; area += solid->area[j][first]) {
+      first++;
+    }
+    for (float area = solid->area[j][last]; area < least; area += solid->area[j][last]) {
+      last--;
+    }
+
+    box.mins.xyz[j] = solid->bounds.mins.xyz[j] + size.xyz[j] * first / CG_SOLID_SLABS;
+    box.maxs.xyz[j] = solid->bounds.mins.xyz[j] + size.xyz[j] * (last + 1) / CG_SOLID_SLABS;
+  }
+
+  return box;
+}
+
+/**
  * @return The offset from the fragment's middle, in the world, of the corner of its box at the axes
  * that reaches farthest along `dir`.
  */
