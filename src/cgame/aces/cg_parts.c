@@ -535,10 +535,11 @@ static void Cg_FragmentStrike(CGameFragment *f, const Vec3 r, const Vec3 n) {
 }
 
 /**
- * @brief How many times as long as its box is wide a fragment is that does not stand on its end, as a wing on its
- * tip and a propeller on its blade, but topples; and how long, in seconds, it takes to topple through a right angle.
+ * @brief How many times as high as its box is wide, on the face that it came down on, a fragment is that does not
+ * stand on it, as a wing on its tip and a propeller on its rim, but topples; and how long, in seconds, it takes to
+ * topple through a right angle.
  */
-#define CG_FRAGMENT_SLENDER 1.5f
+#define CG_FRAGMENT_SLENDER 2.f
 #define CG_FRAGMENT_TOPPLE .9f
 
 /**
@@ -565,8 +566,8 @@ static void Cg_FragmentRest(CGameFragment *f, const Vec3 ground, const Vec3 n) {
 
   for (int32_t j = 0; j < 3; j++) {
 
-    // it topples from an end that is small for its length
-    if (size.xyz[j] > CG_FRAGMENT_SLENDER * Maxf(size.xyz[(j + 1) % 3], size.xyz[(j + 2) % 3])) {
+    // it topples from a face that is narrow for how high it stands on it
+    if (size.xyz[j] > CG_FRAGMENT_SLENDER * Minf(size.xyz[(j + 1) % 3], size.xyz[(j + 2) % 3])) {
       continue;
     }
 
