@@ -709,9 +709,12 @@ to the diffuse's).
 
 `--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
 (the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for
-that, but the woods' canopy is a crown's own relief in metres, so it is painted R times shallower. Without it a crown
-reads as a face that is all but upright, and in a low sun a third of the woods that lie beyond where the trees are drawn are
-black, foreshortened into stripes along the slopes.
+that, but the woods' canopy, the fields' furrows and Grappa's rows of vine trees are their own relief in metres, so they are painted R times shallower.
+Without it a crown reads as a face that is all but upright, and in a low sun a third of the woods that lie beyond where the
+trees are drawn are black, foreshortened into stripes along the slopes; and a furrow, or a row of vine trees, is a black band. A row that repeats
+in under 3.5 texels is not in the relief at all, and one under 5 is only partly: such a wave is drawn, where the texels are large,
+as lattices of squares whose edges a low sun thresholds into stair steps. Its colour, in the diffuse, is as it was; the vine
+trees' crowns, a texel or two across, are softened by a texel in the relief for the same reason.
 
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
