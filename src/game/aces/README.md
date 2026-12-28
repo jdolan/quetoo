@@ -277,7 +277,7 @@ forward, left and up (default `0 0 0`).
 | `cg_vegetationDensity` | `3` | The density of trees and plants, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `3` |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_buildingDistance` | `512` | The distance in metres to which a map's buildings, its models under `models/mapobjects/buildings/`, and its windsocks are drawn, dissolving over the last eighth of it; `0` for any distance. Low, Medium and High in Graphics settings are `256`, `512` and `1024` |
-| `cg_objectDistance` | `2048` | The distance in metres to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, as `cg_buildingDistance`; `0` for any distance. Balloons and parked aircraft are drawn four times as far, for pilots seek them from kilometres off. A gun's flash, shells and smoke, a burning balloon's fire, and the marks on the chart and the screen are seen from any distance, as are aircraft. Low, Medium and High are `1024`, `2048` and `4096` |
+| `cg_objectDistance` | `2048` | The distance in metres to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, as `cg_buildingDistance`; `0` for any distance. Balloons are drawn four times as far, for pilots seek them from kilometres off. A gun's flash, shells and smoke, a burning balloon's fire, and the marks on the chart and the screen are seen from any distance, as are aircraft. Low, Medium and High are `1024`, `2048` and `4096` |
 | `cg_shadowDistance` | `2048` | The distance in metres to which aircraft, wrecks, hangars, guns and balloons cast shadows; `0` for any distance. Your own aircraft, and the one you follow, always casts its own, and the land and its buildings keep theirs at any distance. Low, Medium and High are `1024`, `2048` and `4096` |
 | `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance. Low, Medium and High are `512`, `1024` and `2048` |
 | `cg_grassDistance` | `128` | The distance in metres to which grass is grown and drawn around the camera, and the height above the ground below which it is grown; `0` for none. Low, Medium and High are `64`, `128` and `256` |
@@ -995,6 +995,9 @@ the aerodrome keeps, as a scenario's aerodromes list them: a field with Camels o
 team. The game sets it down on the ground beneath its origin, on its wheels and its tail skid, at the aircraft's
 three-point attitude, facing its `angle`, in the aircraft's own model at its default livery, its propellers stopped
 where each entity's number left them. It stands in no one's way: an aircraft taxis and flies through it.
+The client game loads each aircraft that the level's models name with the level, wings, propellers, guns and engine
+sounds with its fuselage, so that none is loaded in a frame of play, and draws it as far as a hangar, to
+`cg_objectDistance`.
 
 It can be shot, and bombed. Each bullet that strikes its box does it its damage, as a bullet does an aircraft
 or a balloon, and a bomb that bursts within its blast, in its line of sight, does it the whole of the bomb's: a 20 lb

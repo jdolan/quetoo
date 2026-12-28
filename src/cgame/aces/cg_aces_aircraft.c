@@ -1561,6 +1561,34 @@ void Cg_LoadAircraftByInfo(int32_t index) {
 /**
  * @see cg_aces.h
  */
+void Cg_LoadParkedAircraft(void) {
+
+  static const char prefix[] = "models/aircraft/";
+
+  for (int32_t i = 0; i < MAX_MODELS; i++) {
+
+    const char *path = cgi.ConfigString(CS_MODELS + i);
+    if (!Str_HasPrefix(path, prefix)) {
+      continue;
+    }
+
+    // the aircraft's model is `models/aircraft/<directory>/<directory>.obj`, and several of the roster's
+    // aircraft may share the directory, each its own aircraft that the one model is
+    const char *directory = path + sizeof(prefix) - 1;
+    const size_t length = strcspn(directory, "/");
+
+    for (int32_t j = 0; j < Pm_NumAircraft(); j++) {
+      const char *model = Pm_AircraftModel(Pm_Aircraft(j));
+      if (strlen(model) == length && !strncmp(model, directory, length)) {
+        Cg_LoadAircraft(j);
+      }
+    }
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
 void Cg_LoadRoster(void) {
 
   const PMoveFiles files = {

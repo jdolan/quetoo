@@ -248,6 +248,13 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 void Cg_LoadAircraftByInfo(int32_t index);
 
 /**
+ * @brief Loads the aircraft that the level's models name, as a `misc_aircraft` parked on a field does, with the
+ * level, rather than as the frame that first draws one: its wings, tail, control surfaces, propellers, guns and
+ * engine sounds are many files.
+ */
+void Cg_LoadParkedAircraft(void);
+
+/**
  * @brief Loads the roster: the server's, in its order, once a level's configstrings publish it, so
  * that every aircraft index is the server's; and, before any level, every aircraft in the files.
  */
