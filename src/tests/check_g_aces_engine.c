@@ -415,6 +415,58 @@ static float Test_EngineAfterAbuse(int32_t index, float seconds, float *abused) 
 }
 
 /**
+ * @return How much of the engine's health a mixture the error from its ideal, plus rich and minus lean, wears away
+ * in a minute at full throttle at the ground, for the cause that the mixture's side is, which is `cause`.
+ */
+static float Test_MixtureWear(int32_t index, float error, int32_t cause) {
+
+  GameClient *cl = Test_Client(0, NULL, NULL);
+  cl->ps.pmState.type = PM_NORMAL;
+  cl->inventory[AMMO_FUEL] = 30000;
+
+  GameAircraftState *s = &gameAircraft[0];
+  memset(s->worn, 0, sizeof(s->worn));
+  memset(s->abused, 0, sizeof(s->abused));
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+  s->index = index;
+  s->engine = s->power = 1.f;
+  s->rpm = a->rpm;
+  s->temperature = .5f * (a->temperatureMin + a->temperatureMax);
+
+  testEntities[0].s.origin = MakeVec3(0.f, 0.f, 10.f);
+  testEntities[0].velocity = MakeVec3(Pm_ClimbSpeed(a, 10.f), 0.f, 0.f);
+
+  const PMoveControls controls = { .throttle = 1.f, .mixture = Pm_IdealMixture(a, 10.f) + error, .radiator = 1.f };
+
+  for (float t = 0.f; t < 60.f; t += .1f) {
+    G_RunEngine(cl, s, &controls, true, 1.f, G_Airspeed(cl), .1f);
+  }
+
+  return s->worn[cause];
+}
+
+/**
+ * @brief The mixture wears the engine from PM_WEAR_LEAN lean and PM_WEAR_RICH rich of its ideal, and not before, which
+ * is where the smoke, the cough and the tint that warn of it begin: they read the same figures, as excesses.
+ */
+START_TEST(mixture_wears_from_where_it_warns)
+  {
+    const int32_t camel = Pm_AircraftIndex("sopwith-camel");
+    ck_assert_int_ge(camel, 0);
+
+    ck_assert_float_eq(Test_MixtureWear(camel, -.9f * PM_WEAR_LEAN, G_WEAR_LEAN), 0.f);
+    ck_assert_float_gt(Test_MixtureWear(camel, -1.1f * PM_WEAR_LEAN, G_WEAR_LEAN), 0.f);
+
+    ck_assert_float_eq(Test_MixtureWear(camel, .9f * PM_WEAR_RICH, G_WEAR_RICH), 0.f);
+    ck_assert_float_gt(Test_MixtureWear(camel, 1.1f * PM_WEAR_RICH, G_WEAR_RICH), 0.f);
+
+    ck_assert_float_eq(PM_WEAR_LEAN_EXCESS, PM_WEAR_LEAN / PM_MIXTURE_LEAN);
+    ck_assert_float_lt(PM_WEAR_LEAN_EXCESS, .15f);
+  }
+END_TEST
+
+/**
  * @brief A wrong lever, or a closed radiator, wears no engine until its cause has shown for twenty seconds, long
  * enough to see its smoke or steam and put it right; it wears it after, and the count of the cause runs back down once
  * the pilot has.
@@ -689,6 +741,7 @@ void Test_AddGameEngineTests(TCase *tcase) {
 
   tcase_add_test(tcase, wreck_windmills_with_the_air);
   tcase_add_test(tcase, engine_is_warned_before_it_is_worn);
+  tcase_add_test(tcase, mixture_wears_from_where_it_warns);
   tcase_add_test(tcase, pilot_sits_at_ease);
   tcase_add_test(tcase, is_flying);
   tcase_add_test(tcase, engine_stopped_for_good);
