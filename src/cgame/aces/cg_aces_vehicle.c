@@ -218,12 +218,12 @@ const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number
  * @brief What the client keeps of each entity that is a vehicle, by its number: how it is drawn between its states, the model
  * that it had and the frame it was last drawn in, which tell a new vehicle in the slot, or one that has come back into
  * the frame, from one that has gone on; and how it rolls: where it was drawn, how fast it was going, and the turn of each of its
- * wheels, in degrees, by part, and when it last raised dust.
+ * wheels, in degrees, by part, and when it last raised dust, or laid its wake.
  */
 static struct {
   PMoveVehicleSmooth smooth;
   int32_t model, frameNum;
-  uint32_t time, dustTime;
+  uint32_t time, dustTime, wakeTime;
   Vec3 origin;
   float speed;
   float degrees[CG_MAX_PARTS];
@@ -383,6 +383,147 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
 }
 
 /**
+ * @brief The wake of a vessel under way, thickest at CG_VESSEL_WAKE_SPEED metres a second, and none below CG_VESSEL_WAKE_MIN of that:
+ * a bow wave, which throws its spray out to each side and rings the stem with foam; the arms of the wake, foam laid on the
+ * surface beside the stem that spreads out sideways as the vessel goes on, so that it is left in a V, at the angle that
+ * a ship's always makes, 19.5 degrees to its track; and the turbulent water astern, which widens as it ages, and the white
+ * water of the screws at its head. The foam lies on the surface, and so is not softened where it meets it, as a sprite is that
+ * meets what it stands in. It is laid every CG_VESSEL_WAKE_INTERVAL milliseconds near, and wider with distance,
+ * within CG_VESSEL_WAKE_RANGE metres: a pilot sees it from the air more than the ship, and sees where a vessel has been.
+ */
+#define CG_VESSEL_WAKE_SPEED 8.f
+#define CG_VESSEL_WAKE_MIN .1f
+#define CG_VESSEL_WAKE_INTERVAL 140
+#define CG_VESSEL_WAKE_RANGE 1200.f
+#define CG_VESSEL_WAKE_ANGLE .355f
+
+static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
+
+  const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
+
+  const float thickness = Clampf01(draw->speed / CG_VESSEL_WAKE_SPEED);
+
+  if (type->type->kind != PM_VEHICLE_WATER || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK ||
+      thickness <= CG_VESSEL_WAKE_MIN || distance > CG_VESSEL_WAKE_RANGE * cgameUnitsPerMetre) {
+    return;
+  }
+
+  uint32_t *due = &vehicleDraws[ent->current.number].wakeTime;
+  const uint32_t interval = Cg_TrailInterval(CG_VESSEL_WAKE_INTERVAL, distance / cgameUnitsPerMetre);
+  if (!Cg_TrailDue(due, interval)) {
+    return;
+  }
+
+  // where they come farther apart, the foam is as much larger, so that it runs together, and is not seen in patches
+  const float spread = (float) interval / CG_VESSEL_WAKE_INTERVAL;
+
+  Vec3 forward;
+  Vec3_Vectors(e->angles, &forward, NULL, NULL);
+
+  const Vec3 heading = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+  const Vec3 side = MakeVec3(heading.y, -heading.x, 0.f);
+
+  const float length = type->type->bounds.maxs.x - type->type->bounds.mins.x;
+  const float beam = type->type->bounds.maxs.y - type->type->bounds.mins.y;
+  const float speed = draw->speed;
+
+  const Vec3 spray = CG_SPRAY_COLOR;
+  const Vec3 surface = Vec3_Add(e->origin, MakeVec3(0.f, 0.f, .1f));
+  const Vec3 stem = Vec3_Fmaf(surface, .46f * length, heading);
+  const Vec3 stern = Vec3_Fmaf(surface, -.48f * length, heading);
+
+  for (int32_t i = 0; i < 2; i++) {
+    const float s = i ? 1.f : -1.f;
+
+    // the bow wave: spray off the stem, out to the side and back, which falls again
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Add(Vec3_Fmaf(stem, s * .3f * beam, side), MakeVec3(0.f, 0.f, .4f)),
+      .velocity = Vec3_Fmaf(Vec3_Scale(heading, .5f * speed), s * (1.2f + .22f * speed) * RandomRangef(.6f, 1.f), side),
+      .acceleration.z = -.5f * PM_GRAVITY,
+      .friction = 1.f,
+      .size = RandomRangef(.12f, .2f) * beam * (.5f + .5f * thickness),
+      .sizeVelocity = .3f * beam / 9.f + .5f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.8f, .8f),
+      .lifetime = RandomRangeu(700, 1100),
+      .color = spray,
+      .endColor = spray,
+      .lighting = 1.f,
+      .opacity = .25f + .35f * thickness,
+      .flags = SPRITE_BLEND,
+    });
+
+    // the arm of the wake: foam on the surface, which goes out to the side as the vessel goes on, at its angle
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.puffCloud,
+      .origin = Vec3_Fmaf(stem, s * .4f * beam, side),
+      .dir = Vec3_Up(),
+      .velocity = Vec3_Scale(side, s * CG_VESSEL_WAKE_ANGLE * speed),
+      .size = RandomRangef(.4f, .6f) * beam * spread,
+      .sizeVelocity = .05f * speed,
+      .rotation = RandomRadian(),
+      .lifetime = RandomRangeu(9000, 13000),
+      .color = spray,
+      .endColor = spray,
+      .lighting = 1.f,
+      .opacity = .4f * thickness,
+      .endOpacity = 0.f,
+      .flags = SPRITE_BLEND | SPRITE_SURFACE,
+    });
+  }
+
+  // the stem's own foam, ringed, on every other
+  if (RandomRangef(0.f, 1.f) < .5f) {
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.waterRing,
+      .origin = stem,
+      .dir = Vec3_Up(),
+      .size = .6f * beam * spread,
+      .sizeVelocity = .25f * speed,
+      .rotation = RandomRadian(),
+      .lifetime = 1800,
+      .color = Vec3_Scale(spray, .4f * thickness),
+      .lighting = 1.f,
+      .flags = SPRITE_SURFACE,
+    });
+  }
+
+  // the turbulent water astern, which widens as it ages
+  Cg_AddSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.waterCircle,
+    .origin = Vec3_Fmaf(stern, RandomRangef(-.25f, .25f) * beam, side),
+    .dir = Vec3_Up(),
+    .velocity = Vec3_Scale(side, RandomRangef(-.03f, .03f) * speed),
+    .size = RandomRangef(.7f, 1.1f) * beam * spread,
+    .sizeVelocity = .1f * speed,
+    .rotation = RandomRadian(),
+    .lifetime = RandomRangeu(12000, 17000),
+    .color = Vec3_Scale(spray, .3f * thickness),
+    .lighting = 1.f,
+    .flags = SPRITE_SURFACE,
+  });
+
+  // the white water of the screws, at its head
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.puffCloud,
+    .origin = Vec3_Add(Vec3_Fmaf(stern, RandomRangef(-.2f, .2f) * beam, side), MakeVec3(0.f, 0.f, .3f)),
+    .velocity = Vec3_Add(Vec3_Scale(heading, -.15f * speed), MakeVec3(RandomRangef(-.4f, .4f), RandomRangef(-.4f, .4f), RandomRangef(.6f, 1.4f))),
+    .friction = 1.f,
+    .size = RandomRangef(.2f, .32f) * beam * (.5f + .5f * thickness),
+    .sizeVelocity = .6f,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.6f, .6f),
+    .lifetime = RandomRangeu(900, 1500),
+    .color = spray,
+    .endColor = spray,
+    .lighting = 1.f,
+    .opacity = .2f + .3f * thickness,
+    .flags = SPRITE_BLEND,
+  });
+}
+
+/**
  * @see cg_aces.h
  */
 bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
@@ -426,6 +567,7 @@ bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
   }
 
   Cg_VehicleDust(ent, type, e, distance);
+  Cg_VesselWake(ent, type, e, distance);
 
   return true;
 }

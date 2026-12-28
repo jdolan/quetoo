@@ -1077,6 +1077,14 @@ and trails it, thicker as it goes faster, and carried up and back by its speed, 
 afar. It is raised no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a
 train and a vessel raise none; nor does any in rain or snow, when the roads are wet.
 
+A vessel that is under way leaves a wake, which a pilot sees from the air more than the ship: spray thrown out to either side
+of the stem and a ring of foam about it, foam laid on the water beside the stem that spreads out as the vessel goes on, so that
+it is left in a V at the angle that every ship's is, 19.5 degrees to its track, and the churned white water of its screws astern,
+which hangs for up to seventeen seconds. All are thicker as it goes faster, and none below a tenth of eight metres a second.
+They are laid as often as dust is, within 1200 metres, and the foam is as much larger as they are farther apart, so that it runs
+together. The foam is sprites that lie on the surface, with `SPRITE_SURFACE`: a sprite that lies on what it meets is otherwise
+softened to nothing where it meets it. A vessel that is a wreck, or stopped, leaves none.
+
 Its damage is a parked aircraft's. A bullet that strikes it, or a bomb that bursts within its blast, damages it; under half its
 `health` it smokes, and when the health is gone it goes up, burns half a minute in the wreck's skin, smoulders, and is
 cleared away at a minute. An own team's fire damages it no more than `g_friendlyFire` allows.
