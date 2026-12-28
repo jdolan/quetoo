@@ -1260,7 +1260,8 @@ def kept_mask(boxes, size, pixels: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None):
+           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None,
+           rails=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1714,6 +1715,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       # a road in snow is a dark, trodden line, ruts darker and lighter by turns
       worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0)),
                       1.15 - preset["ruts"], 1.15)
+    if rails:
+      # a railway's bed is laid before the roads, which cross it: the pale crossing is the road's own
+      from .rails import paint as paint_rails
+      paint_rails(rails, colour, 1.0 if snow else 0.0, white if snow else (1.0, 1.0, 1.0))
+      crops *= 1.0 - rails.bed
+      crops += rails.raised / np.float32(roughness)
     colour += (road * worn[..., None] - colour) * track[..., None]
     if town:
       town.streets(colour, track, road_edge, woods, rivers)
@@ -1860,6 +1867,9 @@ def add_arguments(p):
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS",
                  help="a place that a disc this many times as wide as the map's roads mostly are fits in is a square or a roundabout, "
                       "and is painted as it is drawn (default %(default)g)")
+  p.add_argument("--rails", metavar="MASK",
+                 help="the railway's mask over the --terrain map's extent, white, `<map>-rails.png`: a single track is painted about its "
+                      "lines, ballast and sleepers, under the roads that cross it")
   p.add_argument("--main-roads", metavar="TERRAIN",
                  help="the --terrain map without the roads that are back roads whatever their width, which `terrainfu xcf` writes "
                       "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is back roads")
@@ -1951,6 +1961,10 @@ def run(args) -> int:
         apart = apart_of(terrain[..., 0], main[..., 0])
         del main
       road_widths = RoadWidths(args.road_width[0], args.road_width[-1], args.road_main_over, apart, args.road_square)
+    rails = None
+    if getattr(args, "rails", None):
+      from .rails import Rails
+      rails = Rails(load_gray(args.rails, GroundError), args.size[0], args.pixels)
     front = load_gray(args.front, GroundError) if args.front else None
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
     gardens_ = getattr(args, "gardens", None)
@@ -1967,7 +1981,7 @@ def run(args) -> int:
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
-                               args.roughness, road_widths)
+                               args.roughness, road_widths, rails)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:

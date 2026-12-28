@@ -735,6 +735,13 @@ map take the road where it is painted. A gap between two bands of road narrower 
 7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
 lines are the same with them and without.
 
+`--rails MASK` paints a railway (`terrainfu/rails.py`): MASK is `<map>-rails.png`, white, the track's middle, a line two of the terrain map's
+pixels wide, whose lines are found as the roads' are (thinned at its own pixels, spurs pruned, smoothed). A single track is a bed of grey
+ballast about 4 units wide with a darker band of sleepers and rails 2.4 wide down it, standing 0.3 units over the ground (divided by the
+roughness, as the other relief of the crops is), laid before the roads, which cross it as they cross anything. A texel of the 8k ground is
+1.5 to 2.4 units, so the bed is two texels and the sleepers one: from a few hundred units it reads as a dark line with a pale fringe.
+The woods are cleared from under it by `terrainfu xcf`, not here.
+
 `--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
 (the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for
 that, but the woods' canopy, the fields' furrows and Grappa's rows of vine trees are their own relief in metres, so they are painted R times shallower.
@@ -952,6 +959,8 @@ terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range
   it the source terrain map, not the one with its woods cleared: the chart clears them itself, and draws what stood.
   Both teams' trenches are in the same black ink, as the chart is the same image for both; the game draws friend and
   foe over it in blue and red. Beyond the front the chart is the chart without it, pixel for pixel.
+- `--rails MASK` draws the railway (`terrainfu/rails.py`, `<map>-rails.png`: white, the track's middle, two terrain-map pixels wide) as
+  a heavy black line with a cross-tie every few pixels, over the roads, as a trench map's railways are.
 - The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
   origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
 - `--grid` sets the grid squares' side in units (default 1000), and `--quality` (default 90) is a JPEG's quality;
