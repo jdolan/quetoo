@@ -497,6 +497,13 @@ const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number
 bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e);
 
 /**
+ * @brief Plays the sounds of the vehicles that Cg_AddVehicle has found running and in earshot this frame: a loop each, at one
+ * pitch whatever the speed, from the vehicle that is the loudest, up to `CG_VEHICLE_SOUNDS` of them, so that a convoy does not
+ * take every channel. Once a frame, after the entities are added.
+ */
+void Cg_AddVehicleSounds(void);
+
+/**
  * @brief Places an entity that is a vehicle where it is drawn, and turns it as it is: the game sends a driving vehicle's
  * state every `PM_VEHICLE_INTERVAL`, which this draws it smoothly between, as the engine's interpolation cannot, the
  * frames between two states being the same. It is drawn that far behind the game's. One that has jumped, or has just come

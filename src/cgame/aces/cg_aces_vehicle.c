@@ -30,8 +30,8 @@
 /**
  * @brief What the client game keeps of each type of vehicle that the level has, by the path of its model: the type, its skins,
  * which are those of the teams that used it, its variants' and a wreck's, at the index that the game gives an entity's
- * `VEHICLE_SKIN`, the hull that it is drawn with where its wheels are seen to turn, and its wheels, each an axle's. The
- * civilian's skin, which is 0, is the model as it stands, and has none.
+ * `VEHICLE_SKIN`, the hull that it is drawn with where its wheels are seen to turn, and its wheels, each an axle's, and the sound
+ * that it makes as it runs, if it makes one. The civilian's skin, which is 0, is the model as it stands, and has none.
  */
 static struct {
   char model[MAX_QPATH];
@@ -42,6 +42,7 @@ static struct {
   const RenderModel *hull;
   CGameParts parts;
   const RenderModel *partModels[CG_MAX_PARTS];
+  SoundSample *sample;
 } vehicleTypes[PM_MAX_VEHICLE_TYPES];
 
 static int32_t numVehicleTypes;
@@ -51,6 +52,21 @@ static int32_t numVehicleTypes;
  * vehicle's, so that an entity is known for one by its `model1` and no name is compared.
  */
 static int8_t vehicleModels[MAX_MODELS];
+
+/**
+ * @brief The vehicles heard this frame, loudest first, which Cg_AddVehicleSounds plays: a lorry's idle is a channel, and a
+ * convoy would take them all.
+ */
+#define CG_VEHICLE_SOUNDS 8
+
+static struct {
+  const ClientEntity *ent;
+  SoundSample *sample;
+  Vec3 origin, velocity;
+  float gain;
+} vehicleSounds[CG_VEHICLE_SOUNDS];
+
+static int32_t numVehicleSounds;
 
 static void Cg_ForgetVehicleDraws(void);
 
@@ -106,6 +122,7 @@ void Cg_LoadVehicles(void) {
   memset(vehicleTypes, 0, sizeof(vehicleTypes));
   memset(vehicleModels, -1, sizeof(vehicleModels));
   numVehicleTypes = 0;
+  numVehicleSounds = 0;
 
   Cg_ForgetVehicleDraws();
 
@@ -172,6 +189,10 @@ void Cg_LoadVehicles(void) {
 
     Cg_LoadVehicleWheels(t, name, &files);
 
+    if (*type->sound) {
+      vehicleTypes[t].sample = cgi.LoadSample(type->sound, ASSET_CONTEXT_SOUNDS);
+    }
+
     numVehicleTypes++;
   }
 }
@@ -218,7 +239,8 @@ const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number
  * @brief What the client keeps of each entity that is a vehicle, by its number: how it is drawn between its states, the model
  * that it had and the frame it was last drawn in, which tell a new vehicle in the slot, or one that has come back into
  * the frame, from one that has gone on; and how it rolls: where it was drawn, how fast it was going, and the turn of each of its
- * wheels, in degrees, by part, and when it last raised dust, or laid its wake.
+ * wheels, in degrees, by part, and when it last raised dust, or laid its wake; and whether it has been seen to move, which is how
+ * one that is running is known from one that is parked: a convoy that waits at a corner goes on running.
  */
 static struct {
   PMoveVehicleSmooth smooth;
@@ -226,6 +248,7 @@ static struct {
   uint32_t time, dustTime, wakeTime;
   Vec3 origin;
   float speed;
+  bool running;
   float degrees[CG_MAX_PARTS];
 } vehicleDraws[MAX_ENTITIES];
 
@@ -250,6 +273,12 @@ static void Cg_ForgetVehicleDraws(void) {
 #define CG_VEHICLE_SPEED_TIME .25f
 
 /**
+ * @brief How fast, in metres a second, a vehicle is drawn to move for it to be running: a lorry that has been seen to drive has
+ * its engine on, and keeps it on where it stops at a corner.
+ */
+#define CG_VEHICLE_RUN_SPEED .5f
+
+/**
  * @see cg_aces.h
  */
 void Cg_InterpolateVehicle(ClientEntity *ent) {
@@ -270,6 +299,10 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 
   draw->model = model;
   draw->frameNum = frameNum;
+
+  if (fresh) {
+    draw->running = false;
+  }
 
   // a state is stamped with the server's time of the frame it came in, and drawn at the client's time, which runs
   // smoothly between the frames', so that the network's jitter is none of its glide
@@ -300,6 +333,8 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
     }
 
     draw->speed = Mixf(draw->speed, fabsf(distance) / seconds, 1.f - expf(-seconds / CG_VEHICLE_SPEED_TIME));
+
+    draw->running |= draw->speed > CG_VEHICLE_RUN_SPEED;
   }
 
   draw->origin = origin;
@@ -597,6 +632,77 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
 }
 
 /**
+ * @brief The least gain that is worth a channel, from 0 to 1.
+ */
+#define CG_VEHICLE_SOUND_MIN .02f
+
+/**
+ * @brief Offers a vehicle's sound for this frame, if it is running and in earshot: only the loudest `CG_VEHICLE_SOUNDS` are
+ * played. A wreck makes none, nor a vehicle that was never seen to move, nor one of a type that has no sound.
+ */
+static void Cg_VehicleSound(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
+
+  const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
+
+  if (!draw->running || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK || !type->sample || !type->sample->buffer) {
+    return;
+  }
+
+  const float gain = Pm_VehicleSoundGain(type->type, distance / cgameUnitsPerMetre);
+  if (gain < CG_VEHICLE_SOUND_MIN) {
+    return;
+  }
+
+  // the loudest of them are kept, in order, and the quietest of a full list is let go
+  int32_t i = numVehicleSounds;
+  if (i == CG_VEHICLE_SOUNDS) {
+    if (gain <= vehicleSounds[--i].gain) {
+      return;
+    }
+  } else {
+    numVehicleSounds++;
+  }
+
+  for (; i > 0 && vehicleSounds[i - 1].gain < gain; i--) {
+    vehicleSounds[i] = vehicleSounds[i - 1];
+  }
+
+  Vec3 forward;
+  Vec3_Vectors(e->angles, &forward, NULL, NULL);
+
+  // from above its box, so that nothing of its own, nor the ground that it stands on, stands between it and the listener
+  vehicleSounds[i] = (typeof(vehicleSounds[0])) {
+    .ent = ent,
+    .sample = type->sample,
+    .origin = Vec3_Fmaf(e->origin, type->type->bounds.maxs.z + 1.f, Vec3_Up()),
+    .velocity = Vec3_Scale(forward, draw->speed),
+    .gain = gain,
+  };
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddVehicleSounds(void) {
+
+  for (int32_t i = 0; i < numVehicleSounds; i++) {
+
+    // it is the vehicle's own channel, by its entity, which an ambient sound that the user may cull is, and which starts
+    // where it is in the loop, so that two of one sound beside each other are not in step
+    Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+      .sample = vehicleSounds[i].sample,
+      .origin = vehicleSounds[i].origin,
+      .velocity = vehicleSounds[i].velocity,
+      .flags = S_PLAY_AMBIENT | S_PLAY_LOOP | S_PLAY_FRAME,
+      .gain = vehicleSounds[i].gain,
+      .data = (void *) vehicleSounds[i].ent,
+    });
+  }
+
+  numVehicleSounds = 0;
+}
+
+/**
  * @see cg_aces.h
  */
 bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
@@ -641,6 +747,7 @@ bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
 
   Cg_VehicleDust(ent, type, e, distance);
   Cg_VesselWake(ent, type, e, distance);
+  Cg_VehicleSound(ent, type, e, distance);
 
   return true;
 }
