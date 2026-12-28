@@ -177,6 +177,19 @@ class LayTest(unittest.TestCase):
     # and steepness is no more than the quadratic cost's below it
     self.assertLess(cost(aerodromes.STEEP - 1.0) - cost(aerodromes.STEEP - 2.0), 10.0)
 
+  def test_ground_steeper_than_the_wall_is_one_to_a_road_that_an_old_road_on_it_is_not(self):
+    fields = aerodromes.read_fields(part(self.FIELD))
+    grid = aerodromes.Grid(PIXELS, SIZE)
+    cell = SIZE / (PIXELS - 1)
+    terrain = np.zeros((PIXELS, PIXELS, 3))
+    terrain[:, PIXELS // 2 + 100, 0] = 1.0  # an old road up the ramp
+    for degrees, wall in ((aerodromes.STEEP_WALL - 1.0, False), (aerodromes.STEEP_WALL + 1.0, True)):
+      z = np.tile(np.arange(PIXELS) * cell * math.tan(math.radians(degrees)), (PIXELS, 1))
+      _, forbidden = aerodromes.cost_grid(terrain, z, grid, fields)
+      self.assertEqual(bool(forbidden[PIXELS // 2, PIXELS // 2 - 100]), wall)
+      # an old road is where it is, and a road that joins it may end on it
+      self.assertFalse(forbidden[PIXELS // 2, PIXELS // 2 + 100])
+
   def test_it_keeps_out_of_the_landing_ground_and_does_not_cross_its_line(self):
     fields = aerodromes.read_fields(part(self.FIELD))
     _, (t,) = lay(self.road(), fields)

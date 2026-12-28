@@ -826,6 +826,8 @@ terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --previ
   than `--spur` (300 units), a lane to a farm or a gun. A field's road is one that the next field may join.
   Ground steeper than 15 degrees costs a cell 150 more, so that a road goes a little round it where there is a way, and
   it says how many units of each road are over 15 degrees, and the steepest.
+- Ground steeper than 35 degrees (the gradient, not the grade along the road) is a wall to it, as the water is, and where a field is
+  reached by none else it is left without a road; between 15 and 35 it costs a cell 150 more.
 - The front is a wall to it, as a river is (the mask `terrainfu xcf` makes from the `front*` layers, from a half up: the band
   as it is painted, and its fade costs a cell more): no army's lorries cross the trenches, and a pilot who follows a road home
   is not led over the lines. A field that no road reaches without crossing the water or the front is said, `left without a
