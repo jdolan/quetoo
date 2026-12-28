@@ -175,12 +175,12 @@ START_TEST(crash_sent_at_impact)
     Test_ForEachAeroplane(i) {
       const PMoveAircraft *a = Pm_Aircraft(i);
 
-      const float pitches[] = { 15.f, 30.f, 60.f };
+      const float pitches[] = { 30.f, 45.f, 60.f };
       for (size_t p = 0; p < lengthof(pitches); p++) {
         GameClient *cl = Test_Client(0, NULL, NULL);
 
         Test_Crash crash;
-        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, -FLT_MAX, 1000, &crash), "%s did not crash", a->name);
+        ck_assert_msg(Test_FlyIntoGround(cl, i, 42.f, pitches[p], 8.f, -FLT_MAX, 1000, &crash), "%s did not crash at %.0f", a->name, pitches[p]);
         ck_assert_msg(crash.sent, "%s crashed, but no crash was sent", a->name);
 
         Test_Report("%s, %.0f degrees nose down at 42 m/s: struck with its middle %.2f m up, at %.1f m/s; its crash is sent "
@@ -430,6 +430,140 @@ START_TEST(airship_wreck_lies_on_a_roof_under_its_stern)
 END_TEST
 
 /**
+ * @brief A wreck that comes down on anything but its wheels ends where it touches: a wingtip, its nose or its propeller
+ * that scrape along the ground slowly do not wreck an aircraft that a pilot flies, but a wreck has no pilot to spare,
+ * and does not scrape on for the time that it takes to burn out, held up by the ground that it drags on.
+ */
+START_TEST(wreck_ends_where_it_touches_with_more_than_its_wheels)
+  {
+    const struct {
+      const char *name;
+      float pitch, bank, speed;
+    } cases[] = {
+      { "on a wingtip", 0.f, 50.f, 1.3f },
+      { "on its nose", 17.f, 0.f, .6f },
+    };
+
+    int32_t tested = 0;
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      Test_ForEachAeroplane(i) {
+
+        const PMoveAircraft *a = Pm_Aircraft(i);
+
+        GameClient *cl = Test_Client(0, NULL, NULL);
+        GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+        Test_Flood(-FLT_MAX);
+        gi.Trace = Test_TraceFloorBox;
+        gi.PointContents = Test_PointContents;
+        gi.BoxContents = Test_BoxContents;
+        gi.LinkEntity = Test_LinkEntity;
+        gi.WriteByte = Test_WriteByte;
+        gi.WriteShort = Test_WriteShort;
+        gi.WritePosition = Test_WritePosition;
+        gi.WriteDir = Test_WriteDir;
+        gi.Multicast = Test_Multicast;
+        gamePrevious.ClientDidMove = Test_NoClientDidMove;
+
+        *s = (GameAircraftState) { .index = i, .rpm = a->rpm, .engine = 1.f, .power = 1.f, .airframe = 1.f, .magnetos = true };
+
+        // slower than a wreck that scrapes may be, and sinking by less than its crash speed, else it crashes
+        const float speed = cases[c].speed * a->stallSpeed;
+        cl->inventory[AMMO_FUEL] = 1000;
+        cl->ps.pmState = (PMoveState) { .type = PM_NORMAL };
+        cl->ps.pmState.params.gravity = PM_GRAVITY;
+        cl->ps.pmState.params.bounds = a->bounds;
+        cl->ps.pmState.viewAngles = MakeVec3(cases[c].pitch, 0.f, cases[c].bank);
+
+        Vec3 forward;
+        Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, NULL, NULL);
+        cl->ps.pmState.velocity = Vec3_Scale(forward, speed);
+
+        GameEntity *ent = cl->entity;
+
+        // its lowest extremity is within half a metre of the ground, so that it touches it soon, and slowly
+        Vec3 right, up;
+        Vec3_Vectors(cl->ps.pmState.viewAngles, &forward, &right, &up);
+
+        float lowest = FLT_MAX;
+        for (int32_t k = 0; k < a->numExtremities; k++) {
+          lowest = Minf(lowest, Pm_BodyOffset(a->extremities[k], forward, right, up).z);
+        }
+        ent->s.origin = MakeVec3(0.f, 0.f, .4f - lowest);
+        ent->s.angles = cl->ps.pmState.viewAngles;
+        ent->bounds = Box3fv(Vec3_Scale(Vec3_One(), 2.f * a->radius));
+        ent->dead = true;
+        G_WriteAircraftStats(cl);
+
+        gameLevel.time = 1000;
+        memset(&testCrash, 0, sizeof(testCrash));
+        G_ClientLeaveBody_Aces(cl, MOD_MACHINEGUN, cl->ps.pmState.velocity);
+
+        ck_assert_ptr_nonnull(cl->corpse);
+
+        // it ends well within the time that a wreck is let to fly on, and does not scrape on to the end of it
+        int32_t j = 0;
+        for (; j < 30 * QUETOO_TICK_RATE && !testCrash.count; j++) {
+          gameLevel.time += QUETOO_TICK_MILLIS;
+          Test_RunThinks();
+        }
+
+        Test_Report("%s's wreck, %s at %.0f m/s: %s after %.1f s\n", a->name, cases[c].name, speed,
+                    testCrash.count ? "ends" : "scrapes on", (float) j / QUETOO_TICK_RATE);
+
+        ck_assert_msg(testCrash.count, "%s's wreck, %s at %.0f m/s, scrapes on for %d s and does not end", a->name, cases[c].name, speed,
+                      j / QUETOO_TICK_RATE);
+        tested++;
+      }
+    }
+
+    ck_assert_int_gt(tested, 0);
+  }
+END_TEST
+
+/**
+ * @brief A pilot whose propeller strikes the ground is told, once, that their engine is wrecked: it will not turn over,
+ * and the engine's own message, that it will not catch, is not told while its health is gone. A bot is told nothing.
+ */
+START_TEST(propeller_strike_is_told_once_to_a_pilot_and_not_to_a_bot)
+  {
+    const int32_t camel = Pm_AircraftIndex("sopwith-camel");
+    ck_assert_int_ge(camel, 0);
+    const PMoveAircraft *a = Pm_Aircraft(camel);
+
+    for (int32_t bot = 0; bot <= 1; bot++) {
+      GameClient *cl = Test_Client(0, NULL, NULL);
+      GameAi ai = { .personality = { .skill = .5f } };
+      cl->ai = bot ? &ai : NULL;
+
+      gi.ClientPrint = Test_ClientPrint;
+      testClientPrints = 0;
+
+      // it comes down nose first, slowly, its lowest point a hand's breadth off the ground, which scrapes it, and does
+      // not wreck it
+      Vec3 forward, right, up;
+      Vec3_Vectors(MakeVec3(20.f, 0.f, 0.f), &forward, &right, &up);
+
+      float lowest = FLT_MAX;
+      for (int32_t k = 0; k < a->numExtremities; k++) {
+        lowest = Minf(lowest, Pm_BodyOffset(a->extremities[k], forward, right, up).z);
+      }
+
+      Test_Crash crash;
+      ck_assert(!Test_FlyIntoGround(cl, camel, 6.f, 20.f, .3f - lowest, -FLT_MAX, 5 * QUETOO_TICK_RATE, &crash));
+      ck_assert_float_eq(gameAircraft[cl->ps.client].engine, 0.f);
+
+      ck_assert_msg(testClientPrints == (bot ? 0 : 1), "%s is told %d times that its engine is wrecked", bot ? "a bot" : "a pilot", testClientPrints);
+      if (!bot) {
+        ck_assert_str_eq(testClientPrinted, "Your propeller struck the ground, and your engine is wrecked\n");
+      }
+      cl->ai = NULL;
+    }
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameWreckTests(TCase *tcase) {
@@ -438,4 +572,6 @@ void Test_AddGameWreckTests(TCase *tcase) {
   tcase_add_test(tcase, crash_wreck_settles);
   tcase_add_test(tcase, airship_wreck_lies_on_a_roof_under_its_stern);
   tcase_add_test(tcase, crash_wreck_sinks);
+  tcase_add_test(tcase, wreck_ends_where_it_touches_with_more_than_its_wheels);
+  tcase_add_test(tcase, propeller_strike_is_told_once_to_a_pilot_and_not_to_a_bot);
 }

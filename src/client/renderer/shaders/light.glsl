@@ -29,10 +29,26 @@
 
 /**
  * @brief Blends full fragment lighting down to vertex lighting beyond lightingDistance.
+ * @remarks Must match r_types.h.
  */
 #define LIGHTING_LOD_BLEND_DIST 128.0
 
+/**
+ * @brief The distance beyond lightingDistance over which the parallax's relief flattens. It is not the lighting's
+ * blend, and must not be joined to it again. A relief that ends within a few pixels is seen as a ring about the
+ * viewer, as its texture jumps by the whole of its shift; per-pixel lighting that ends as quickly is not, by day,
+ * and a blend this wide costs every lit fragment within it. The relief needs no per-pixel point lights to be drawn.
+ */
+#define PARALLAX_FADE_DIST 512.0
+
 #if defined(FRAGMENT_SHADER)
+/**
+ * @return The parallax's relief at the fragment: 1 up to lightingDistance, flattening to 0 over PARALLAX_FADE_DIST.
+ */
+float parallaxRelief(in CommonFragment f) {
+  return 1.0 - clamp((f.viewDist - lightingDistance) / PARALLAX_FADE_DIST, 0.0, 1.0);
+}
+
 /**
  * @brief 2D Poisson disk samples for PCF soft shadows.
  */
@@ -456,6 +472,12 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
   bool isLiquid = bool(material.surface & SURF_LIQUID);
   bool isStage = bool(material.flags != STAGE_NONE);
 
+#if defined(PARALLAX_SELF_SHADOW)
+  // the relief's own shadow flattens with the relief: the sun lights every fragment, near or far, and would
+  // otherwise march the height map to the horizon, for a relief that is not drawn there
+  const float relief = parallaxRelief(f);
+#endif
+
   for (int i = 0; i < numDirectionalLights; i++) {
 
     // the light is read in place, not copied, as sampleDirectionalShadow explains
@@ -484,6 +506,15 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
     shadow *= sampleDirectionalShadow(i, v.modelPosition, normalize(v.modelNormal));
     if (shadow <= 0.0) {
       continue;
+    }
+#endif
+
+#if defined(PARALLAX_SELF_SHADOW)
+    if (!isStage && parallaxShadow != 0 && material.parallax != 0.0 && relief > 0.0) {
+      shadow *= mix(1.0, parallaxSelfShadow(dir, v, f), relief);
+      if (shadow <= 0.0) {
+        continue;
+      }
     }
 #endif
 

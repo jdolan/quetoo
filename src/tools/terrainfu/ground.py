@@ -40,7 +40,7 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import load_gray, load_rgb, smoothstep
+from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
 from . import country
 from .front import FRONT, Front
@@ -963,7 +963,8 @@ def resample(image, pixels: int):
 
 
 def shrink(image, k: int):
-  """An image at a texture's texels, each square of k by k of them averaged, for a texture k times coarser."""
+  """An image at a texture's texels, each square of k by k of them averaged: the texture k times coarser, to compare a
+  finer one with a coarser."""
   if k == 1:
     return image
   n = image.shape[0] // k
@@ -1690,14 +1691,28 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   return colour, crops, None
 
 
-def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int):
+def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int,
+           detail: float = 60.0, band=(-5.0, 2.0)):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
-  height, from 0, the lowest, to 1, the highest, which parallax reads from a normal map's alpha.
+  height, from 0 to 1, which parallax reads from a normal map's alpha.
+
+  The height is the relief's fine part: what is left of it, in metres, when its blur of `detail` metres is taken away,
+  from the `band`'s low, black, to its high, white, and clipped beyond. The shader takes white as the surface of the
+  mesh, and shifts the texture down from it, so a height with the land's broad swells in it would slide the ground
+  against everything that stands on it, by as many metres as the swells are deep: parallax is for the trenches, the
+  craters, the banks and the furrows. The band lies mostly below zero, so that the ground's median is near the surface
+  and slides little, and the craters, which go down, have the room: on Cappy 6.5% of the texels are more than a metre
+  below the blur, a tenth of them deeper than 2.5 m, and 7% are above it, which a bank or a rim may be without going
+  higher than the mesh. The normal map keeps all of the slopes. The fourth value is the band, so that
+  parallax can be set to the depth that the height shows (see `true_parallax`).
 
   The normal map is in the texture's space, its red along the texture's s, east, and its green along
   its t, south, down the image, as the engine's tangents run. Its relief is the land's finer than its
   cells, whose faces show the rest, and what stands on it or is sunk into it: the crops, the woods,
   and the rivers and roads.
+
+  The height is the same but for the woods' canopy, which shades the normal map and is left out of the height: the
+  trees are models, and a canopy that parallax shifted would swim beneath them.
   """
   from scipy.ndimage import gaussian_filter
   rng = np.random.default_rng(seed + 1)
@@ -1719,13 +1734,17 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   shine = preset["shine"]
   specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
 
+  bare = height  # the height that parallax reads, which is without the woods' canopy
+
   if terrain is not None:
     roads, woods, rivers = terrain[:3]
     stand, lumps, crown = preset["canopy"]
     canopy = gaussian_filter(smoothstep(0.3, 0.7, woods), 1.5)
-    height += canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown))
-    height -= gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
-    height -= gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"]
+    dug = (gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
+           + gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"])
+    bare = height - dug
+    height = height + canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown)) - dug
+    del dug
 
     specular += (shine["woods"] - specular) * canopy
     specular += (shine["roads"] - specular) * smoothstep(0.25, 0.75, roads)
@@ -1741,30 +1760,29 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   normal = np.dstack((-east, -south, np.ones_like(east)))
   normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-  lowest, highest = float(height.min()), float(height.max())
-  height = ((height - lowest) / (highest - lowest)) if highest > lowest else np.zeros_like(height)
+  black, white = band
+  fine = bare - gaussian_filter(bare, detail / texel, mode="nearest")
+  fine = np.clip((fine - black) / (white - black), 0.0, 1.0)
 
-  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), height.astype(np.float32)
-
-
-def shrink_maps(maps, k: int):
-  """The terrain's maps that `ground` returns, for `relief`, each square of k by k texels averaged, for a normal map and
-  a specular map k times coarser than the texture: the roads, woods and rivers, and of the front only what `relief`
-  reads, how much of each texel it is and its shine."""
-  if maps is None or k == 1:
-    return maps
-  from types import SimpleNamespace
-  out = tuple(shrink(m, k) for m in maps[:3])
-  if len(maps) > 3:
-    out += (SimpleNamespace(alpha=shrink(maps[3].alpha, k), specular=shrink(maps[3].specular, k)),)
-  return out
+  return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), fine.astype(np.float32), (black, white)
 
 
-def save_with_height(normal, height, path: str) -> None:
-  """Writes a normal map as a PNG with the height in its alpha, as matfu merges them, where parallax reads it."""
+def true_parallax(depth, texel: float) -> float:
+  """The material's `parallax` at which the height's range, black to white, in metres, is as deep as the normal map's slopes
+  show it: parallax shifts the texture by its square, in texels of the material, for the height's whole range."""
+  low, high = depth
+  return float(np.sqrt(max(high - low, 0.0) / texel))
+
+
+def save_height(height, path: str, quality: int) -> None:
+  """Writes the relief's height as a grayscale image, a PNG or, by any other extension, a JPEG, which the engine writes
+  into a normal map's alpha as the material loads, where parallax reads it."""
   from PIL import Image
-  rgba = np.dstack((normal, height))
-  Image.fromarray(np.round(np.clip(rgba, 0.0, 1.0) * 255).astype(np.uint8), "RGBA").save(path, optimize=True)
+  image = Image.fromarray(np.round(np.clip(height, 0.0, 1.0) * 255).astype(np.uint8), "L")
+  if path.lower().endswith(".png"):
+    image.save(path, optimize=True)
+  else:
+    image.save(path, quality=quality, optimize=True)
 
 EPILOG = ("The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
           "lies. Stretch it over the terrain with `terrainfu brushes --texture-span`.")
@@ -1803,13 +1821,19 @@ def add_arguments(p):
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
-  p.add_argument("--normalmap", metavar="IMAGE",
-                 help="also write the mega-map's normal map: a PNG holds the relief's height in its alpha, which "
-                      "parallax reads, as matfu merges a heightmap into a normal map; a JPEG holds none")
+  p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
-  p.add_argument("--relief-pixels", type=int, metavar="PIXELS",
-                 help="the normal map's and the specular map's width and height, which --pixels must be a multiple of: "
-                      "each of their texels is the texture's under it, averaged (default --pixels)")
+  p.add_argument("--height-image", metavar="IMAGE",
+                 help="also write the relief's height, a grayscale image that the engine writes into the normal map's "
+                      "alpha, where parallax reads it: name it for the ground's diffusemap, as `ground_height.jpg` for "
+                      "every season, or `ground-winter_height.jpg` for one's own. The woods' canopy is left out of it")
+  p.add_argument("--height-detail", type=float, default=60.0, metavar="METRES",
+                 help="the height is the relief less its blur of this many metres, sigma (default 60): the broad swells "
+                      "would slide the ground against what stands on it, and parallax is for the trenches and craters")
+  p.add_argument("--height-range", type=float, nargs=2, default=(-5.0, 2.0), metavar=("LOW", "HIGH"),
+                 help="the metres, of the relief that is left, that are black and white (default -5 2), the rest clipped: "
+                      "the shader shifts the texture down from white, so most of the range is below the ground's median")
+  p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -1828,10 +1852,10 @@ def run(args) -> int:
       raise GroundError("the texture needs at least 16 pixels across")
     if args.cell <= 0:
       raise GroundError("the cell must be larger than 0")
-    coarse = args.pixels if args.relief_pixels is None else args.relief_pixels
-    if coarse < 16 or args.pixels % coarse:
-      raise GroundError(f"the normal and specular maps need at least 16 pixels across, and {args.pixels} must be a "
-                        f"multiple of their {coarse}")
+    if not args.height_range[0] < args.height_range[1]:
+      raise GroundError("the height's range must be two heights in metres, the low below the high")
+    if args.height_detail <= 0:
+      raise GroundError("the height's detail must be larger than 0 metres")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
@@ -1848,30 +1872,32 @@ def run(args) -> int:
       built = read_buildings(args.map, args.buildings)
     survey = None
     if getattr(args, "survey", None):
-      from PIL import Image
-      Image.MAX_IMAGE_PIXELS = None
-      survey = np.asarray(Image.open(args.survey))
+      survey = np.asarray(open_image(args.survey, GroundError, "survey"))
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None))
     save(rgb, args.output, args.quality)
     del rgb
-    if args.normalmap or args.specularmap:
-      k = args.pixels // coarse
-      crops, masks = shrink(crops, k), shrink_maps(masks, k)
-      normal, specular, height = relief(heights, crops, masks, args.size, args.z_range, args.cell, coarse, preset, seed)
+    if args.normalmap or args.specularmap or args.height_image:
+      # the normal map, the specular map and the height are the texture's size, as the engine loads them
+      normal, specular, height, depth = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels,
+                                               preset, seed, args.height_detail, tuple(args.height_range))
       if args.normalmap:
-        if args.normalmap.lower().endswith(".png"):
-          save_with_height(normal, height, args.normalmap)
-        else:
-          save(normal, args.normalmap, args.quality)
+        save(normal, args.normalmap, args.quality)
       if args.specularmap:
         save(specular, args.specularmap, args.quality)
+      del normal, specular
+      if args.height_image:
+        save_height(height, args.height_image, args.height_quality)
+        texel = args.size[0] / args.pixels
+        print(f"terrainfu ground: the height is the relief less its {args.height_detail:g} m blur, from {depth[0]:+g} m "
+              f"(black, {100 * float((height <= 0).mean()):.1f}% of it) to {depth[1]:+g} m (white, "
+              f"{100 * float((height >= 1).mean()):.1f}%): `parallax {true_parallax(depth, texel):.2f}` shifts the ground "
+              f"as deep, at {texel:.2f} m a texel", file=sys.stderr)
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1
-  maps = f", its normal and specular maps {coarse} x {coarse}" if (args.normalmap or args.specularmap) and coarse != args.pixels else ""
-  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}{maps}, {args.preset}, {args.season}, seed {seed}",
+  print(f"terrainfu ground: wrote {args.output}, {args.pixels} x {args.pixels}, {args.preset}, {args.season}, seed {seed}",
         file=sys.stderr)
   return 0
 

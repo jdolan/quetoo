@@ -122,6 +122,35 @@ static bool struck;
 static Vec3 struckVelocity;
 
 /**
+ * @brief What the last move did to the aircraft on the ground that did not wreck it: the mishaps, how hard it landed,
+ * and how far it scraped along the ground. See `Pm_Mishap`.
+ */
+static int32_t mishaps;
+static float mishapLanding, mishapScrape;
+
+/**
+ * @brief The descent, in multiples of an aircraft's crash speed, above which its landing gear is wrecked, and the
+ * aircraft with it. A descent to its crash speed costs it nothing, and one between the two is a hard landing, which
+ * damages the airframe. The ground alone is taken by the gear: anything else struck wrecks the aircraft above its
+ * crash speed.
+ */
+#define PM_WRECK_LANDING 2.f
+
+/**
+ * @brief How hard a wingtip or the fuselage dragging along the ground slows an aircraft, and a propeller striking it,
+ * as the share of its speed lost in a second.
+ */
+#define PM_SCRAPE_DRAG 1.2f
+#define PM_PROPELLER_DRAG 3.f
+
+/**
+ * @brief The speed, as a multiple of an aircraft's stalling speed, above which a wingtip, its nose or its propeller
+ * striking the ground wrecks it, rather than damaging it: a landing's speed drags along the ground, and a flight's
+ * cartwheels it.
+ */
+#define PM_SCRAPE_WRECK 1.6f
+
+/**
  * @brief The load factor that the last move pulled, in g along the aircraft's up axis, which the fuel
  * in its engine's carburettor feels: 1 standing still or flying level, and 1 for a move that flew none.
  */
@@ -462,7 +491,7 @@ static Vec3 wingWakes[2];
  * propeller; the speed, in metres per second, at which the spiral has fallen to half; and the share
  * of the swing that the tail skid's friction resists with the tail down.
  */
-#define PM_SWING_RATE .2f
+#define PM_SWING_RATE .9f
 #define PM_SWING_TORQUE .35f
 #define PM_SWING_SPIRAL .4f
 #define PM_SWING_PFACTOR .25f
@@ -560,7 +589,7 @@ static Vec3 wingWakes[2];
  * back up, when it lands faster than PM_GEAR_BOUNCE, in metres per second, so that a firm landing
  * bounces.
  */
-#define PM_GEAR_RESTITUTION .5f
+#define PM_GEAR_RESTITUTION .6f
 #define PM_GEAR_BOUNCE .5f
 
 /**
@@ -856,8 +885,17 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
     return true;
   }
 
-  if (impact > a->crashSpeed) {
+  // its landing gear takes a descent to its crash speed, and a harder one damages the airframe, but wrecks the
+  // aircraft only at twice that: it is the ground that its gear takes, and whatever else it strikes, a wall or a roof,
+  // wrecks it above its crash speed
+  const bool ground = normal.z > PM_STEP_NORMAL;
+  if (impact > (ground ? PM_WRECK_LANDING : 1.f) * a->crashSpeed) {
     return true;
+  }
+
+  if (impact > a->crashSpeed && ground) {
+    mishaps |= PM_MISHAP_GEAR;
+    mishapLanding = Maxf(mishapLanding, impact / a->crashSpeed - 1.f);
   }
 
   if (rolledOn) {
@@ -865,13 +903,30 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
   }
 
   // the attitude is read from the axes, because the view angles arrive from the network in
-  // [0, 360), where a level wing may read 359 degrees
+  // [0, 360), where a level wing may read 359 degrees. Down on a wing, or nose first, it lands on that, and
+  // drags along on it
   if (normal.z > PM_STEP_NORMAL) {
     Vec3 forward, right, up;
     Vec3_Vectors(pm->s.viewAngles, &forward, &right, &up);
 
-    const float roll = Pm_Roll(right, up);
-    return fabsf(roll) > 30.f || forward.z < -sinf(Radians(15.f));
+    const bool fast = Vec3_Length(pm->s.velocity) > PM_SCRAPE_WRECK * a->stallSpeed;
+
+    if (fabsf(Pm_Roll(right, up)) > 30.f) {
+      if (fast) {
+        return true;
+      }
+      mishaps |= PM_MISHAP_WINGTIP;
+    }
+
+    if (forward.z < -sinf(Radians(15.f))) {
+      if (fast) {
+        return true;
+      }
+
+      // its nose and its belly meet the ground, whatever the aircraft: whether a propeller does is for the trace of the
+      // blades' lowest tip, in Pm_StrikesWorld, since a pusher's is behind it
+      mishaps |= PM_MISHAP_FUSELAGE;
+    }
   }
 
   return false;
@@ -909,6 +964,20 @@ static bool Pm_PropellerLowest(const PMovePropeller *propeller, const Vec3 forwa
 }
 
 /**
+ * @return True if the trace to the point struck the ground, which only damages an aircraft, and not a wall. A trace
+ * that starts in the world has no plane to tell by: the point is in the ground if the world ends within twice the
+ * aircraft's reach above it, and in a wall, or a building, if it does not.
+ */
+static bool Pm_IsGround(const PMoveAircraft *a, const CollisionTrace trace, const Vec3 point) {
+
+  if (trace.startSolid) {
+    return !pm->Trace(point, Vec3_Fmaf(point, 2.f * a->radius, Vec3_Up()), Box3_Zero()).allSolid;
+  }
+
+  return trace.plane.normal.z > PM_STEP_NORMAL;
+}
+
+/**
  * @return True if an extremity of the aircraft, its nose, a wingtip or its tail, or the lowest tip
  * of a propeller's blades, is in the world, as a wingtip is that banks into the ground, or a
  * propeller as its nose goes over: traced from its middle to each, which it reaches through. None
@@ -942,7 +1011,21 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
 
     const CollisionTrace trace = pm->Trace(origin, point, Box3_Zero());
     if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > PM_STEP_NORMAL)) {
-      return true;
+
+      // a wall wrecks it, and the ground only damages it: a wingtip drags along it, and its nose or tail
+      // scrapes, or a hub strikes it
+      if (!Pm_IsGround(a, trace, point) || Vec3_Length(pm->s.velocity) > PM_SCRAPE_WRECK * a->stallSpeed ||
+          (!trace.startSolid && -Vec3_Dot(pm->s.velocity, trace.plane.normal) > a->crashSpeed)) {
+        return true;
+      }
+
+      const Vec3 local = a->extremities[i];
+      bool hub = false;
+      for (int32_t j = 0; j < a->numPropellers; j++) {
+        hub = hub || Vec3_Distance(local, a->propellers[j].hub) < .1f;
+      }
+
+      mishaps |= hub ? PM_MISHAP_PROPELLER : fabsf(local.y) > .25f * Pm_Wingspan(a) ? PM_MISHAP_WINGTIP : PM_MISHAP_FUSELAGE;
     }
   }
 
@@ -957,7 +1040,12 @@ static bool Pm_StrikesWorld(const PMoveAircraft *a) {
 
     const CollisionTrace trace = pm->Trace(origin, tip, Box3_Zero());
     if (trace.fraction < 1.f && !(landing && trace.plane.normal.z > PM_STEP_NORMAL)) {
-      return true;
+      if (!Pm_IsGround(a, trace, tip) || Vec3_Length(pm->s.velocity) > PM_SCRAPE_WRECK * a->stallSpeed ||
+          (!trace.startSolid && -Vec3_Dot(pm->s.velocity, trace.plane.normal) > a->crashSpeed)) {
+        return true;
+      }
+
+      mishaps |= PM_MISHAP_PROPELLER;
     }
   }
 
@@ -1248,6 +1336,26 @@ static float Pm_ThrustLever(const PMoveAircraft *a) {
 }
 
 /**
+ * @brief A wingtip or its fuselage dragging along the ground, or a propeller striking it, slows the aircraft, holds it up
+ * where it drags, and the distance that it drags is the damage that it does.
+ */
+static void Pm_Scrape(void) {
+
+  if ((pm->s.flags & PMF_CRASHED) || !(mishaps & (PM_MISHAP_WINGTIP | PM_MISHAP_FUSELAGE | PM_MISHAP_PROPELLER))) {
+    return;
+  }
+
+  const float speed = Vec3_Length(pm->s.velocity);
+  const float drag = (mishaps & PM_MISHAP_PROPELLER) ? PM_PROPELLER_DRAG : PM_SCRAPE_DRAG;
+
+  mishapScrape += speed * pmoveLocals.time;
+
+  // and what drags on the ground holds it up, rather than letting it fall through
+  pm->s.velocity.z = Maxf(pm->s.velocity.z, 0.f);
+  pm->s.velocity = Vec3_Scale(pm->s.velocity, Clampf01(1.f - drag * pmoveLocals.time));
+}
+
+/**
  * @brief Moves the aircraft along its velocity, sliding along what it strikes, slowing as it rolls
  * on the ground, and wrecked if it strikes it badly, or with its nose, a wingtip or its tail, or
  * if it meets water.
@@ -1293,6 +1401,7 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
         pm->s.flags |= PMF_CRASHED;
         pm->s.velocity = Vec3_Zero();
       }
+      Pm_Scrape();
       return;
     }
 
@@ -1355,6 +1464,8 @@ static void Pm_FlightClipMove_(const PMoveAircraft *a, float rolling, float driv
     pm->s.flags |= PMF_CRASHED;
     pm->s.velocity = Vec3_Zero();
   }
+
+  Pm_Scrape();
 }
 
 /**
@@ -2242,6 +2353,22 @@ bool Pm_Struck(Vec3 *velocity) {
 }
 
 /**
+ * @see bg_flight.h
+ */
+int32_t Pm_Mishap(float *landing, float *scrape) {
+
+  if (landing) {
+    *landing = Minf(mishapLanding, 1.f);
+  }
+
+  if (scrape) {
+    *scrape = mishapScrape;
+  }
+
+  return mishaps;
+}
+
+/**
  * @brief Called by the game and the client game to update the player's
  * authoritative or predicted movement state, respectively.
  */
@@ -2254,6 +2381,8 @@ void Pm_Move(PMove *move) {
 
   struck = false;
   struckVelocity = Vec3_Zero();
+  mishaps = 0;
+  mishapLanding = mishapScrape = 0.f;
 
   const bool crashed = (pm->s.flags & PMF_CRASHED) && !(pm->s.flags & PMF_TIME_TELEPORT);
   const bool teleported = pm->s.flags & PMF_TIME_TELEPORT;

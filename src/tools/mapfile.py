@@ -246,6 +246,20 @@ def read_map(path: str = None) -> list:
     return parse_map(f.read())
 
 
+def add_pipe_arguments(p):
+  """Adds `-i` and `-o`, the .map that a tool reads and writes, to the parser `p`; each is a pipe's end if omitted."""
+  p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
+  p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
+
+
+def read_piped_map(path, error) -> list:
+  """The entities of the .map at `path`, or on standard input if it is None; raises `error` if there are none."""
+  entities = read_map(path)
+  if not entities:
+    raise error(f"{path or 'the input'} holds no map")
+  return entities
+
+
 def aerodromes(path: str) -> list:
   """The aerodromes of the scenario at `path`: its `func_aerodrome` entities, of either team or none."""
   return [e for e in read_map(path) if e.classname.startswith("func_aerodrome")]

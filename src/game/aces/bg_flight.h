@@ -1181,6 +1181,25 @@ float Pm_LoadFactor(void);
 bool Pm_Struck(Vec3 *velocity);
 
 /**
+ * @brief What the last `Pm_Move` did to the aircraft on the ground short of wrecking it: it landed hard, a wingtip or
+ * its fuselage scraped along the ground, or its propeller struck it. A wreck is `Pm_Struck`'s.
+ */
+typedef enum {
+  PM_MISHAP_GEAR = 1 << 0,
+  PM_MISHAP_WINGTIP = 1 << 1,
+  PM_MISHAP_PROPELLER = 1 << 2,
+  PM_MISHAP_FUSELAGE = 1 << 3,
+} PMoveMishap;
+
+/**
+ * @return The mishaps of the last `Pm_Move`, as `PMoveMishap`s, none for most moves.
+ * @param landing If not `NULL`, receives how much harder than its landing gear takes it that the aircraft landed, in
+ * crash speeds: 0 to 1, a landing at twice its crash speed wrecks it.
+ * @param scrape If not `NULL`, receives how far, in metres, its wingtip or fuselage dragged along the ground.
+ */
+int32_t Pm_Mishap(float *landing, float *scrape);
+
+/**
  * @brief The control surfaces an aircraft has lost, shot or torn away, and the structures it has
  * broken up into, as a mask. A wing that separates takes its ailerons with it, and the tail its
  * elevator and rudder, so a broken structure's surfaces are lost as well.
@@ -1480,6 +1499,23 @@ float Pm_WindProfile(float height);
  * there.
  */
 float Pm_WindGust(const Vec3 origin, float height, float *mean);
+
+/**
+ * @brief How far the mixture lever runs from the altitude's ideal before the engine stops: a lean
+ * charge no longer fires, and a rich one chokes it.
+ */
+#define PM_MIXTURE_LEAN .35f
+#define PM_MIXTURE_RICH .4f
+
+/**
+ * @brief How far the mixture lever runs from the ideal, lean or rich, before it wears the engine, and the same as
+ * Pm_MixtureExcess reads it. The smoke, the cough and the tint that warn of it begin at these, and no later, so
+ * that a pilot is told before the engine is worn.
+ */
+#define PM_WEAR_LEAN .05f
+#define PM_WEAR_RICH .15f
+#define PM_WEAR_LEAN_EXCESS (PM_WEAR_LEAN / PM_MIXTURE_LEAN)
+#define PM_WEAR_RICH_EXCESS (PM_WEAR_RICH / PM_MIXTURE_RICH)
 
 /**
  * @return The mixture the aircraft's engine runs best on at the altitude, in metres. For an engine

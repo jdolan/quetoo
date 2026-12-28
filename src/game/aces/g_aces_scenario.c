@@ -31,6 +31,13 @@ GameScenario gameScenario;
 #define G_FLIGHT_RETRY_MILLIS 5000
 
 /**
+ * @brief How long, in milliseconds, a flight waits for the aircraft ahead of it to leave its team's fields, to
+ * have a place for each of its crews, before it takes off with as many as there are places for. One that does not
+ * leave, a human's idling on its place or a bot's stranded there, would hold it on the ground for good.
+ */
+#define G_FLIGHT_CROWD_MILLIS 30000
+
+/**
  * @brief How long before a flight takes off its crews' client slots are held back from the population's top-up.
  */
 #define G_FLIGHT_RESERVE_MILLIS 30000
@@ -211,14 +218,14 @@ void G_info_waypoint(GameEntity *ent) {
  target : The targetname of its first waypoint.
  aircraft : The aircraft that its crews fly, each `<aircraft>[/<livery>]`, separated by spaces: the leader the first, and each wingman the next in turn.
  ai : The AI players who crew it first, by name, separated by spaces; the rest are chosen at random from the roster.
- count : How many aircraft it flies, from 1 to 4 (default 1).
+ count : How many aircraft it flies, from 1 to 8 (default 1).
  delay : How long, in seconds, after the level begins that it first takes off (default 120).
  respawn : How long, in seconds, after a sortie ends that it takes off again, or -1 to fly only once (default 180).
  single_life : Set to 1 for a flight whose crews, once shot down, do not fly again, as a named ace does not (default 0).
  passing : Set to 1 for airships that pass by, a sight and no one's task: they come in at the route's first waypoint and leave at its last, rather than taking off and coming home, and the other team's bots leave them alone.
 */
 /**
- * @brief Forms a `info_flight`: a flight of up to four aircraft that a team sends from an aerodrome along
+ * @brief Forms a `info_flight`: a flight of up to eight aircraft that a team sends from an aerodrome along
  * a route of waypoints, with its respawn rules. Its crews are bots, which fly its aircraft in turn, and
  * the AI players named in its `ai` key come first. The entity is not needed once it is read.
  */
@@ -255,11 +262,21 @@ void G_info_flight(GameEntity *ent) {
 }
 
 /**
+ * @brief The planes that `CS_FLIGHTS` holds, to publish again only what changes. The level's own config strings
+ * begin empty, so G_InitFlights empties it too: a module that stays loaded between games, as this one does where
+ * thread-local data keeps its library from unloading, would otherwise find the last game's planes the same as this
+ * game's and never send them.
+ */
+static char published[MAX_STRING_CHARS];
+
+/**
  * @brief Resolves each waypoint's next, and each flight's aerodrome and first waypoint, and schedules each
  * flight's first take-off. A flight that cannot find its aerodrome, or its route, is warned of, and does
  * not fly.
  */
 void G_InitFlights(void) {
+
+  *published = '\0';
 
   for (int32_t i = 0; i < gameScenario.numWaypoints; i++) {
     GameWaypoint *waypoint = &gameScenario.waypoints[i];
@@ -533,7 +550,8 @@ static bool Flight_Claimable(const GameInfoFlight *flight, int32_t place) {
  */
 static void Flight_Publish(void) {
 
-  static char published[MAX_STRING_CHARS];
+  // a client's number, a space after it, for each of them at the most
+  _Static_assert(MAX_CLIENTS * 4 <= MAX_STRING_CHARS, "the planes that may be taken over fit in a config string");
 
   char planes[MAX_STRING_CHARS] = "";
   for (int32_t i = 0; i < gameScenario.numFlights; i++) {
@@ -550,6 +568,23 @@ static void Flight_Publish(void) {
     Str_Copy(published, planes, sizeof(published));
     gi.SetConfigString(CS_FLIGHTS, planes);
   }
+}
+
+/**
+ * @return The places that a seat's crew has on its team's fields, as G_SpawnPlaces counts them, `clear` or all, or
+ * INT32_MAX if the seat names no aircraft that it may fly.
+ */
+static int32_t Flight_Places(const GameInfoFlight *flight, int32_t place, bool clear) {
+
+  char choice[MAX_INFO_STRING_VALUE];
+  int32_t index = -1;
+
+  const int32_t count = Flight_Count(flight->aircraft);
+  if (count && Flight_Word(flight->aircraft, place % count, choice, sizeof(choice))) {
+    G_AircraftChoice(choice, 0, &index, NULL, 0);
+  }
+
+  return index < 0 ? INT32_MAX : G_SpawnPlaces(flight->aerodrome->team, flight->aerodrome, index, clear);
 }
 
 /**
@@ -628,10 +663,45 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
     return false;
   }
 
+  // and a place to stand for each of them, on its team's fields, which another flight may fill: aircraft that spawn
+  // where there is none spawn on one another, and collide. The flight waits for those ahead of it to be gone, unless
+  // there are no places for it at the fields at all, however empty they are, which waiting does not mend. An aircraft
+  // that does not leave its place, a human's idling there, would hold it on the ground for good, so it waits so long,
+  // and then takes off with as many as it has places for; the rest follow as places clear
+  int32_t seats = bots;
+
+  if (!flight->passing && bots > 0) {
+    const int32_t clear = Flight_Places(flight, 0, true);
+
+    if (clear >= bots || Flight_Places(flight, 0, false) < bots) {
+      flight->crowdedSince = 0;
+    } else {
+      if (!flight->crowdedSince) {
+        flight->crowdedSince = gameLevel.time;
+      }
+
+      if (gameLevel.time - flight->crowdedSince < G_FLIGHT_CROWD_MILLIS || clear < 1) {
+        return false;
+      }
+
+      seats = clear;
+    }
+  }
+
   for (int32_t i = 0; i < flight->count; i++) {
 
     if (Flight_Held(flight, i)) {
       flight->down[i] = false;
+      continue;
+    }
+
+    // a seat that has no place waits for one, and its bot spawns on the field, as Flight_Refill finds it
+    if (seats-- < 1) {
+      flight->crews[i] = NULL;
+      flight->home[i] = false;
+      flight->down[i] = false;
+      flight->refill[i] = true;
+      flight->takeOver[i] = false;
       continue;
     }
 
@@ -648,6 +718,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
   }
 
   flight->runs++;
+  flight->crowdedSince = 0;
   memset(flight->lostUntil, 0, sizeof(flight->lostUntil));
   flight->bombed = 0;
   flight->state = G_FLIGHT_FLYING;
@@ -664,13 +735,29 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 }
 
 /**
- * @brief Seats a bot in each seat that a human left in the air, if a client slot is free for it.
+ * @brief Seats a bot in each seat that needs one, if a client slot is free for it: where a human left in the air, or,
+ * where the flight took off without it, on the field, once there is a place for it there.
  */
 static void Flight_Refill(GameInfoFlight *flight) {
+
+  int32_t places = -1;
 
   for (int32_t i = 0; i < flight->count; i++) {
     if (!flight->refill[i]) {
       continue;
+    }
+
+    // a bot that spawns on its field, as one does that the flight took off without, waits for a place there to clear
+    const bool field = !flight->takeOver[i];
+
+    if (field) {
+      if (places < 0) {
+        places = Flight_Places(flight, i, true);
+      }
+
+      if (places < 1) {
+        continue;
+      }
     }
 
     GameClient *cl = NULL;
@@ -682,7 +769,12 @@ static void Flight_Refill(GameInfoFlight *flight) {
 
     if (cl) {
       Flight_Seat(flight, i, cl);
-      gi.BroadcastPrint(PRINT_HIGH, "A bot takes the seat of a pilot who left %s\n", flight->name);
+
+      if (field) {
+        places--;
+      } else {
+        gi.BroadcastPrint(PRINT_HIGH, "A bot takes the seat of a pilot who left %s\n", flight->name);
+      }
     }
   }
 }

@@ -120,8 +120,8 @@ static ident R_LoadMaterialSurface(Thread *thread) {
 /**
  * @brief Decodes the named material surfaces, one ThreadPool job per surface.
  * @details Image decode is the dominant cost of a material load, and it touches
- * neither the GPU nor the media cache, so the diffusemap, normalmap, specularmap
- * and tintmap are decoded concurrently.
+ * neither the GPU nor the media cache, so the diffusemap, normalmap, specularmap,
+ * tintmap and heightmap are decoded concurrently.
  */
 static void R_LoadMaterialSurfaces(RenderMaterialSurface *surfaces, size_t count) {
 
@@ -306,7 +306,7 @@ static bool R_MaterialTextureCompression(void) {
 static void R_MaterialTexturePath(const RenderMaterial *material, char *path, size_t size) {
 
   const Material *def = material->def;
-  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->heightmap, &def->specularmap, &def->tintmap };
 
   bool variant = false;
   for (size_t i = 0; i < lengthof(maps) && *material->variant; i++) {
@@ -328,7 +328,7 @@ static void R_MaterialTexturePath(const RenderMaterial *material, char *path, si
  */
 static bool R_MaterialTextureKey(const Material *def, byte key[16]) {
 
-  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap, &def->heightmap };
 
   Md5Context md5;
   Md5_Init(&md5);
@@ -337,6 +337,11 @@ static bool R_MaterialTextureKey(const Material *def, byte key[16]) {
   Md5_Update(&md5, &version, sizeof(version));
 
   for (size_t i = 0; i < lengthof(maps); i++) {
+
+    // a material without a heightmap keeps the key, and so the saved texture, that it had before there were any
+    if (maps[i] == &def->heightmap && !*maps[i]->path) {
+      continue;
+    }
 
     int64_t size = -1, modified = -1;
     if (*maps[i]->path && !Img_StatSurface(maps[i]->path, &size, &modified)) {
@@ -464,7 +469,7 @@ static Texture *R_SaveMaterialTexture(const RenderMaterial *material, const char
 
 /**
  * @brief Loads the material's texture, from the diffusemap, normalmap, specularmap and tintmap that
- * its collision material resolves, in place of any it had.
+ * its collision material resolves, with its heightmap in the normalmap's alpha, in place of any it had.
  */
 static void R_LoadMaterialTexture(RenderMaterial *material) {
 
@@ -495,6 +500,7 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
     { .asset = &def->normalmap },
     { .asset = &def->specularmap },
     { .asset = &def->tintmap },
+    { .asset = &def->heightmap },
   };
 
   R_LoadMaterialSurfaces(surfaces, layered ? lengthof(surfaces) : 1);
@@ -547,6 +553,30 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
       }
     } else {
       normalmap = R_CreateMaterialSurface(w, h, MakeColor32(127, 127, 255, 255));
+    }
+
+    // a heightmap of its own is the height that parallax reads, in the normalmap's alpha: a JPEG
+    // normalmap has no alpha to hold it
+    if (*def->heightmap.path) {
+      SDL_Surface *heightmap = surfaces[4].surface;
+      if (heightmap == NULL) {
+        Com_Warn("Failed to load heightmap %s for %s\n", def->heightmap.path, def->basename);
+      } else {
+        heightmap = R_ResizeMaterialSurface(heightmap, w, h, def->heightmap.path);
+
+        if (!R_IsOpaqueSurface(normalmap)) {
+          Com_Warn("Heightmap %s replaces the height in normalmap %s for %s\n",
+                   def->heightmap.path, def->normalmap.path, def->basename);
+        }
+
+        Color32 *out = normalmap->pixels;
+        const Color32 *in = heightmap->pixels;
+        for (int32_t i = 0; i < w * h; i++) {
+          out[i].a = in[i].r;
+        }
+
+        SDL_DestroySurface(heightmap);
+      }
     }
 
     R_NormalizeMaterialHeightmap(normalmap);
@@ -693,20 +723,20 @@ static void R_ReloadMaterialStageImages(RenderMaterial *material) {
 /**
  * @brief Resolves the textures of a material kept from a load pass in another variant again in this
  * one, and loads again those that resolve to other paths: its texture, if its diffusemap, normalmap,
- * specularmap or tintmap does, and the image of each stage that does. The material is kept, and so
+ * heightmap, specularmap or tintmap does, and the image of each stage that does. The material is kept, and so
  * are the models that hold it, and a material with no variant loads nothing.
  */
 static void R_ResolveMaterialVariant(RenderMaterial *material) {
 
   Material *def = material->def;
 
-  const Asset maps[] = { def->diffusemap, def->normalmap, def->specularmap, def->tintmap };
+  const Asset maps[] = { def->diffusemap, def->normalmap, def->heightmap, def->specularmap, def->tintmap };
 
   const int32_t count = Material_ResolveVariant(def, module.variant);
 
   Str_Copy(material->variant, module.variant, sizeof(material->variant));
 
-  const Asset *resolved[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+  const Asset *resolved[] = { &def->diffusemap, &def->normalmap, &def->heightmap, &def->specularmap, &def->tintmap };
 
   for (size_t i = 0; i < lengthof(maps); i++) {
     if (Str_Compare(maps[i].path, resolved[i]->path)) {

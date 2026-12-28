@@ -24,7 +24,7 @@ says of the flight model, the engines, the wind and the damage.
   speed, the never-exceed speed and the like. A published figure is changed only for a better source.
 - **How bots fly and fight is the Scenarios agent's:** `g_aces_ai.c`. If a change of yours alters how
   an aircraft handles, tell that agent, since its bots fly by the same numbers.
-- **The renderer is the coordinating session's.** Agree with it on what data it is given.
+- **The renderer is the Engine agent's.** Agree with it on what data it is given.
 - `g_aces_weapon.c` is the coordinating session's. Don't open it.
 
 ## What you need to know
@@ -41,6 +41,7 @@ says of the flight model, the engines, the wind and the damage.
   - `vne` must leave the engine within `rpmMax` at `vne` (`check_Aces_EngineOverspeeds`).
 - **Tests.** Run `ACES_VERBOSE=1 CK_FORK=no ./check_aces` in `src/tests` to see `Test_Report`'s output.
   Each new aircraft whose figures are firm has a test of them, as `check_Aces_FokkerD8` is.
-- **Measure before and after.** Headless trials with bots (`aces-dedicated`, a scratch `-w` directory,
-  `net_port` 31000 or above, `sv_public 0`, niced) show what a change does to the fights.
+- **Try it headless, briefly.** Trials with bots (`aces-dedicated`, a scratch `-w` directory, `net_port` 31000 or
+  above, `sv_public 0`, niced) show what a change does to the fights. Keep them to minutes, as the testing rule in the
+  `aces-team` skill says, and then hand the change over for Jay to fly.
 - **The player owns the controls.** Never fly the aircraft for them, or engage an aid.

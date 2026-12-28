@@ -70,12 +70,21 @@
 #define CG_ENGINE_TRAIL_RANGE 3000.f
 #define CG_SOOT_FROM .15f
 
+_Static_assert(CG_SOOT_FROM <= PM_WEAR_RICH_EXCESS, "a rich engine smokes before it is worn");
+
 /**
  * @brief An engine misfires from CG_MISFIRE_FROM of the way to either end of its mixture, coughing
  * every CG_MISFIRE_INTERVAL milliseconds there, and more often toward the end, where it coughs every
  * CG_MISFIRE_INTERVAL_END, each a little sooner or later, until it stops.
  */
 #define CG_MISFIRE_FROM .6f
+
+/**
+ * @brief A lean engine coughs from CG_MISFIRE_LEAN_FROM of the way to its lean end, as soon as the lean mixture
+ * would begin to wear it, where a rich one smokes first and coughs only near its end. It is the wear's own figure,
+ * so that the two cannot drift apart.
+ */
+#define CG_MISFIRE_LEAN_FROM PM_WEAR_LEAN_EXCESS
 #define CG_MISFIRE_INTERVAL 1600
 #define CG_MISFIRE_INTERVAL_END 250
 

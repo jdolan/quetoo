@@ -336,6 +336,78 @@ START_TEST(one_bot_in_eight_is_an_ace)
 END_TEST
 
 /**
+ * @brief Of the aces that fly a livery of their own, a team's second is one whose livery no other ace in the game
+ * flies, as Scaroni's and Piccio's Nieuport are the same, while there is one; and when there is none, one of a
+ * livery that is flown already comes before one that has none.
+ */
+START_TEST(second_ace_flies_a_livery_of_its_own)
+  {
+    ck_assert_int_gt(Pm_NumAircraft(), 2);
+    Test_Crowd();
+
+    GameTeam *entente = &gameTeamList[TEAM_RED], *central = &gameTeamList[TEAM_BLUE];
+    const char *ours = Pm_Aircraft(Test_TeamAircraft(entente, central))->name;
+
+    gameAerodromes[0].team = entente;
+    Str_Copy(gameAerodromes[0].aircraft, ours, sizeof(gameAerodromes[0].aircraft));
+    gameNumAerodromes = 1;
+
+    static GameAiRoster roster[28];
+    Test_Pilot(&roster[0], "Ball", entente, "", va("%s/red", ours));
+    Test_Pilot(&roster[1], "Bishop", entente, "", va("%s/red", ours));
+    Test_Pilot(&roster[2], "Mannock", entente, "", va("%s/blue", ours));
+    Test_Pilot(&roster[3], "Plain", entente, "", ours);
+    for (int32_t i = 4; i < (int32_t) lengthof(roster); i++) {
+      Test_Pilot(&roster[i], va("Sgt %d", i), entente, "airmen-britain", NULL);
+    }
+    testRoster = roster;
+    testRosterCount = lengthof(roster);
+
+    static GameEntity world;
+    List *defs = Entity_LoadAll("{ \"classname\" \"worldspawn\" }");
+    world.def = defs->head->element;
+    ge.entities[0] = &world;
+    gi.EntityValue = Entity_Value;
+
+    for (int32_t trial = 0; trial < 40; trial++) {
+      Test_Crowd();
+      G_Ai_InitDraw();
+
+      const GameAiRoster *aces[3] = { NULL, NULL, NULL };
+      int32_t numAces = 0;
+
+      for (int32_t i = 0; i < 20; i++) {
+        char aircraft[MAX_INFO_STRING_VALUE];
+        const GameAiRoster *entry = Test_Draw(i, entente, aircraft, sizeof(aircraft));
+        ck_assert_ptr_nonnull(entry);
+
+        if (!*entry->group) {
+          ck_assert_int_lt(numAces, 3);
+          aces[numAces++] = entry;
+
+          // the second is not the first's twin, while there is one that is not
+          if (numAces == 2) {
+            ck_assert(!(aces[0] == &roster[0] && aces[1] == &roster[1]));
+            ck_assert(!(aces[0] == &roster[1] && aces[1] == &roster[0]));
+          }
+        }
+      }
+
+      // and the third, of a livery that is flown already, or the only one left, comes before the plain
+      ck_assert_int_eq(numAces, 3);
+      for (int32_t i = 0; i < 3; i++) {
+        ck_assert_ptr_ne(&roster[3], aces[i]);
+      }
+    }
+
+    testRoster = NULL;
+    testRosterCount = 0;
+    Entity_Free(defs->head->element);
+    release(defs);
+  }
+END_TEST
+
+/**
  * @brief Over every match of the roster of aces-data, a full server of 16 a team draws airmen of the groups
  * that its front names, and two named aces a team, of the pilots that its `aces` names, or as many as it names of
  * the team.
@@ -473,6 +545,7 @@ void Test_AddGameRosterTests(TCase *tcase) {
   tcase_add_test(tcase, roster_flies_where_offered);
   tcase_add_test(tcase, match_draws_airmen_and_an_ace_a_team);
   tcase_add_test(tcase, one_bot_in_eight_is_an_ace);
+  tcase_add_test(tcase, second_ace_flies_a_livery_of_its_own);
   tcase_add_test(tcase, matches_draw_airmen_and_an_ace_a_team);
   tcase_add_test(tcase, bot_prefers_its_machines);
 }

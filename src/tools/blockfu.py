@@ -33,8 +33,8 @@ import sys
 
 import sceneryfu
 import terracefu
-from mapfile import CAULK, Entity, caulked, read_map, textured_face, write_map
-from toolcommon import Extent, normal_map, save_picture, tiling_noise
+from mapfile import CAULK, Entity, add_pipe_arguments, caulked, read_piped_map, textured_face, write_map
+from toolcommon import Extent, add_city_arguments, load_city_images, normal_map, save_picture, tiling_noise
 
 TEXTURE = "aces/roofs"
 PIXELS = 2048  # the roofs' texture's width and height
@@ -403,11 +403,8 @@ def paint(path: str, seed: int = 1916):
 
 def parse_args(argv=None):
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-  p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
-  p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
-  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map over the ground's extent, of roads (R), woods (G) "
-                                                    "and water (B), which bound the blocks")
-  p.add_argument("--city", metavar="MASK", help="the city, white inside it, the same size as --terrain")
+  add_pipe_arguments(p)
+  add_city_arguments(p, terrain_note=", which bound the blocks")
   p.add_argument("--heights", type=float, nargs=2, default=HEIGHTS, metavar=("LOW", "HIGH"),
                  help=f"a block's height above the highest of its ground (default {HEIGHTS[0]:g} {HEIGHTS[1]:g})")
   p.add_argument("--landmarks", metavar="JSON", help="a list of landmarks to stand, as the top of this says")
@@ -431,13 +428,8 @@ def main(argv=None) -> int:
       paint(args.paint, args.seed)
       print(f"blockfu: painted {args.paint}, {PIXELS} x {PIXELS}", file=sys.stderr)
       return 0
-    import numpy as np
-    from PIL import Image
-    terrain = np.asarray(Image.open(args.terrain).convert("RGB"))
-    city = np.asarray(Image.open(args.city).convert("L")) > 127
-    entities = read_map(args.input)
-    if not entities:
-      raise BlockError(f"{args.input or 'the input'} holds no map")
+    terrain, city = load_city_images(args.terrain, args.city, BlockError)
+    entities = read_piped_map(args.input, BlockError)
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
     stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide)
     write_map(entities, args.output)

@@ -79,7 +79,7 @@ the sixteen missions of the British campaign.
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
 leader escorts, once it is clear of the ground, and keeps station off it, its wingmen with it, leaving
-only for an enemy that comes near either of them, and answering no alarms meanwhile.
+only for an enemy that comes near either of them, and answering no alarm meanwhile but its charge's flight's, below.
 With nothing to fight they climb to between 2 and 3 km, as high as their aircraft will take them, and
 they fight above the deck, 600 m above the ground, rather than chase an enemy down to the treetops.
 They leave an aircraft that burns to burn, and hunt it again only if a dive blows its fire out. One
@@ -92,7 +92,10 @@ it is not limited by its crew at all, but by the ground's limit above alone, as 
 there flew into hills that it cleared before. A two-seater
 that was flown as a fighter says `"heavyFighter": true` in its `aircraft.json`, as the Strutter does, and its
 bot flies it as it does a scout, banked as steeply, chasing as a scout does, and no one escorts it; its gunner
-is a bonus. The key is refused on an aircraft with one seat, or three or more.
+is a bonus. The key is refused on an aircraft with one seat, or three or more. A two-seater without it that has a
+gun of its pilot's, the Albatros C.III and the Rumpler C.IV, chases no one, as a crew on a route does not: it fights
+an enemy within 600 m of it, and flies on from one that is not, its gunner defending it; and it neither answers an
+alarm nor flies to look into a [sign in the sky](#signs-in-the-sky).
 A bot whose pilot is wounded, or whose aircraft is damaged, goes home to land at its field, as does one
 that has little more fuel than its way there takes, and one that has nothing left to fight with: the guns
 of its pilot out of rounds, whatever its gunners have, and no bomb with anything to drop it on. A fighter
@@ -109,7 +112,13 @@ They defend their team's balloons, aerodromes and artillery, its anti-aircraft g
 nests among it: an enemy that shoots at a balloon or a battery, burns or destroys it, or comes within a
 kilometre of a balloon, or flies low over a field or a battery, raises an alarm, and the nearest bots
 within 4 km break off and go after it, as many as the threat warrants and no more, more for a balloon
-or a battery lost, and for 30 seconds after. With no enemy in the air to fight, they strafe an enemy
+or a battery lost, and for 30 seconds after. So do a bomber and an observation plane in the air, which is
+any aircraft with more than one seat that is not flown as a fighter, a player's too: an enemy within a
+kilometre of it, or that has hit it in the last 30 seconds, is a threat, and the nearest fighters of its team
+within 6 km go after it, as many as the threat warrants as for a balloon. An escort holds to its station, as it
+does for a balloon, and fights what comes to its charge there, but a fighter that escorts none goes. The alarm
+sounds for as long as such an enemy is there, and no longer: with it shot down, or gone, the fighters go back
+to their own target. A fighter in a fight it can not leave stays in it. With no enemy in the air to fight, they strafe an enemy
 aircraft on the ground that they come upon, within 1.5 km, as they strafe a field gun below. A pilot who
 has just spawned has a fair chance to get away: an aircraft is let alone for a minute after it spawns, and
 while it rolls, unless it has fired; no more than three of a team attack one field's aircraft at once; and
@@ -133,7 +142,8 @@ own right in a head-on pass, as they close for a shot, as their skill bids: a no
 wide, hard and long, and an ace one second, a span clear and briefly, as it presses an attack from
 behind; but none closer than a pilot of middling skill to a teammate, or to an aircraft that it meets
 head on or across its path. With nothing else to do, they patrol a [combat air patrol](#combat-air-patrols),
-one that their team does not hold before one that it does. `sv_minClients` fills a match with them.
+one that their team does not hold before one that it does, and go to look at a [sign in the sky](#signs-in-the-sky)
+of a fight, a flare or their own team's flak. `sv_minClients` fills a match with them.
 
 ## Features
 
@@ -150,8 +160,23 @@ one that their team does not hold before one that it does. `sv_minClients` fills
   more slowly than a fighter. It is hardly stirred at a walk, jolted plainly in a fast taxi and through
   its take-off roll, and less as its wing takes its weight. It is how an aircraft is drawn, our own and
   our view from it, and every other: it does not change how it rolls.
+- **Mistakes on the ground.** The propeller's swing is strong, and the take-off roll needs the rudder: a
+  pilot who answers it half a second late is off the runway in many types. A mistake costs the aircraft,
+  and not the pilot. A touchdown harder than the aircraft's crash speed damages its airframe by how much
+  harder; banked over 30 degrees it drags a wingtip, and with the nose more than 15 degrees down it strikes
+  the propeller and the fuselage, and an aircraft slower than 1.6 times its stalling speed only scrapes, and
+  slows. A scraped wingtip or fuselage costs airframe for each metre, and a wingtip its ailerons; a propeller
+  that strikes the ground costs the engine, all of it. A mishap never takes the airframe below 15 percent.
+  What still wrecks the aircraft, and kills its pilot: a touchdown at twice its crash speed, a wingtip, nose
+  or propeller on the ground faster than 1.6 times its stalling speed, and anything that is not the ground,
+  a wall, a roof or a hill, struck faster than its crash speed.
 - **Damage.** Bullets break airframes. Engines wear, steam and catch fire, and trail smoke and flame
   as they fail; a burning engine wounds its pilot.
+- **Warned before worn.** A mixture too rich or too lean, an engine too hot or too cold, or one that knocks, takes
+  no wear until its cause has shown for 20 seconds, though its power falls at once. A rich engine smokes black, a lean
+  one coughs, and a hot inline's radiator steams, from the first moment; the RPM reading tints slightly red when the
+  mixture is too rich and blue when too lean, and the engine's temperature red when it is too hot and blue when too cold.
+  A cause that is put right counts back down at the same rate. An engine over its speed has no grace.
 - **Collisions.** Aircraft that meet in the air break up by what met: a wing or the tail that is
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
@@ -597,6 +622,23 @@ The bots fly to them: a fighter with nothing else to do, no enemy in the air to 
 and no gun to strike, patrols the nearest that its team does not hold, or with none such, the nearest,
 which it keeps, from point to point within it, at a height within it.
 
+### Signs in the sky
+
+A fighter with nothing else to do, which would patrol, or hunt a balloon, looks into what it makes out of the sky
+beyond its sight. Four things are signs: an aircraft's guns, where one fires; a signal flare, where it burns;
+a machine gun nest's tracers, where it fires at an aircraft, which is a sign to every team, as an aircraft's guns are,
+and, for the aircraft it fires at, no sign of its own; and an anti-aircraft gun's flak, where it bursts, which is a sign
+to the gun's own team alone, to whom it shows where the enemy flies, and draws the enemy to nothing. The bursts that a
+nest fires across the lines at ground level, which stand for the war going on, are no one's fight, and signs of
+nothing. A bot makes out a sign within 6 km, as it would an aircraft that
+stood there, not from within a cloud, nor through weather, nor the ground; it sets out for one made in the last
+30 s, the nearest, unless its own flight made it, or it is one it is already within a kilometre of. The signs of one
+fight are one sign, which its firing keeps fresh and carries with it. No more go to a sign than answer an alarm, a
+flight counting as all its aircraft. A flight that has set out goes to the place, whatever becomes of the sign, and gives
+it up as it comes within a kilometre of it and finds nothing, not to be drawn to the same place again for 30 s; an
+enemy that it makes out on the way is its target as any other is, and an alarm, a fight or the way home takes it from
+its course. It is not handed what it finds there. An escort holds to its station, and a scripted flight to its route.
+
 ### Scripted flights
 
 A scenario can fly a team's aircraft along a route of its own, as a raid or a sortie: an `info_flight` takes off
@@ -622,6 +664,18 @@ the group, at random. So `"ai" "Richthofen airmen-germany"` is Richthofen and me
 An `info_flight` with no `target` flies **free**: it has no route, so its crews take off from the aerodrome and hunt
 as any bot does, forming up on one another as bots do, with no leader to fly on and no home to go to. It flies once
 unless it says a `respawn`, and a crew shot down respawns at its field. The Sortie menu writes these.
+
+A flight has from one to eight crews. Bots that form up in the air make flights of four, a leader and three wingmen; the
+crews of a flight that a scenario or the Sortie menu wrote form up whole, as many as it has, the wingmen each in a
+place of their own to the leader's right and left, further out and back with each rank.
+
+A flight takes off only if there is a place to stand for each crew on its team's fields: the spawn points of its
+aerodrome, and of the team's other open aerodromes that keep its aircraft, as the bots spread over them, each at least
+5 m clear of any other aircraft's wingtips. A flight whose crews would stand on one another waits for the flights ahead of
+it to be gone and tries again every five seconds, unless its team's fields have too few places for it however empty they are,
+when it takes off as it is. An aircraft that never leaves its place, a human's idling on it, would hold it on the ground for
+good, so it waits for 30 seconds at the most, and then takes off with as many crews as there are places for; the rest follow
+as places clear. An aerodrome aloft has as many places as come, in a line astern of its spawn point.
 
 The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
 population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their
@@ -1015,7 +1069,8 @@ team. Half of them are new to it, a third average, and none better than .7.
 
 A team's aces are chosen from the pilots whom the worldspawn's `aces` key names, as bots who may be them join.
 One who flies a livery of their own from a field of the team's comes first, and flies it, so that players can tell
-who is who. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
+who is who, and, of those, one whose livery no other of the team's aces flies, as Scaroni's and Piccio's Nieuport are
+the same, comes before one whose livery is flown already. A list that names none of a team's pilots, as `"none"` does, has that team fly without an ace, as a
 night raid does; with no `aces` at all, an ace is any named pilot of the team's who flies its aircraft. A named
 pilot whom a player picked, or whom the `ai` key names, counts as one of their team's aces. A
 [mission](#objectives) draws no ace: it names its own.
@@ -1273,7 +1328,7 @@ A map's files are kept by kind, each kind in a directory of the map's name, as `
 | `charts/<map>/grass.png` | the mask of the fields, which the grass grows in |
 | `charts/<map>/terraces.dat` | where a `misc_terraces`'s terraces stand |
 | `charts/<map>/teams.dat` | whose ground each place is on: 512 by 512 bytes over `chart_bounds`, rows from the north, `0` in no man's land, `1` and `2` on team 1's and team 2's |
-| `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_norm` and `_spec` |
+| `textures/<map>/ground.mat` | the ground's material, `<map>/ground`, and its texture in each season, `ground-<season>.jpg`, with its `_spec`, and the `ground_norm.jpg` and `ground_height.jpg` that every season shares |
 | `scenarios/<map>/` | the scenarios, and `_vegetation.ent`, the trees and grass they share |
 | `docs/maps-<map>.txt` | the map's credits, which quemap writes |
 

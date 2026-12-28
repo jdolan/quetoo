@@ -16,15 +16,17 @@ keeps the punchlist. Jay talks with any agent directly, by switching to it in th
 | Aces: Flight | `aces-flight` (Flight) | The flight model, engines, damage, the wind and propeller wakes, and whether each aircraft flies to its figures |
 | Aces: World | `aces-maps` (Maps & Charts) | Maps, terrain, scenery, the chart and the front, seasons, sky and the ground's look |
 | Aces: Missions | `aces-scenarios` (Scenarios) | Scenarios, objectives and scoring, how bots fly and fight, AI bombers and recon on routes, what a match is played for |
+| none: the shared engine | `aces-engine` (Engine) | The renderer and its shaders, textures and image formats, sound, networking, quemap, frame rate, and the Objectively libraries |
 | Aces: Interface | none yet: the main session | Menus, HUD, markers |
 | Aces: Release | none yet: the main session | Packaging, CI, the website, stats, licences before release |
 
-Work that is not aces, or that crosses buckets (a renderer change two agents need), stays with the
-main session. Renderer and shader work is not for Sonnet.
+Engine work goes to Engine, whichever agent needs it, and for Quetoo as well as aces. Other work that is
+not aces, or that crosses buckets, stays with the main session. Renderer and shader work is not for Sonnet.
 
-Every agent runs on Sonnet, never Haiku. Its `.claude/agents` file says so (`model: sonnet`); a file
-without that line left the session to whatever model the defaults gave it. A session already running
-keeps its model until it is restarted, or switched with `/model sonnet` in its tab.
+Every agent runs on Sonnet, but for Engine, which runs on Opus, and none on Haiku. Its `.claude/agents`
+file says so (`model: sonnet`); a file without that line left the session to whatever model the defaults
+gave it. A session already running keeps its model until it is restarted, or switched with `/model` in
+its tab.
 
 ## Rules every aces agent follows
 
@@ -47,6 +49,23 @@ them breaks them.
     when done).
   - A commit MUST NOT carry a `Co-Authored-By` or any Claude or agent trailer.
   - **Never push.** A push to aces-data `main` publishes to the S3 bucket, and Jay batches pushes.
+- **Testing: merge first, and let Jay try it.** Jay decided this on 2026-12-27, when nothing was being merged
+  because each agent was waiting to have the machine to itself for half an hour. All that we do here is easily
+  reverted, and Jay tries several changes in one flight.
+  - Hand a change over as soon as it builds and its unit tests pass. Say in a line what you haven't tried, and
+    in another what to look at in the game. Don't hold a branch back for proof, or for one more run.
+  - Headless server matches, to try a change to the flight model or the bots, are good: go on with them. Keep
+    each to minutes, decide beforehand what would settle it, and stop when it's settled.
+  - Never play a `timeDemo` over and over to judge a change. If a change may cost frame time, say so as you hand
+    it over, and Jay will feel it. One play before and one after is the most, and only when Jay asks for a figure.
+  - Start every game client that you do need with `SDL_MAC_BACKGROUND_APP=1` in its environment, which keeps it
+    behind what Jay is typing in: without it, a launch takes the focus. Even so, keep them few. Most of what a
+    picture or a timing would tell you, Jay sees for himself in the game.
+  - Never wait for the machine, nor ask another agent to keep it quiet. If a test needs that, hand the change
+    over without it.
+  - Make each change easy to take back: one commit or one branch for one thing, and a cvar where there is a
+    natural one.
+  - This doesn't loosen what a revert can't undo: pushes, releases, data that players' copies sync, and licences.
 - **Game launches.**
   - Before launching or installing anything, run `pgrep -x quetoo` and `pgrep -x aces`. If either
     prints anything, Jay is playing: don't.
@@ -80,7 +99,8 @@ them breaks them.
   - A new source file goes into all three build systems (see `AGENTS.md`, "Building").
   - The player owns the controls. Never engage a flight aid for them.
 - **Assets.**
-  - Full detail: no decimation and no dropped visible parts.
+  - Full detail, up to 250,000 triangles an aircraft: no dropped visible parts. One that is over it loses first what
+    nobody can see (aces-data's `scripts/aces/acthin.py`), and is decimated only if that isn't enough.
   - Textures at most 2048.
   - Every file under 100 MB, GitHub's limit.
   - Rebuild from a script in aces-data `scripts/aces/`, never by hand-editing generated files.
@@ -96,7 +116,7 @@ them breaks them.
     handing back.
 
 **Hand-back** (an agent's final message), kept short:
-- what's built and how it was verified, with screenshot paths for anything visual;
+- what's built, what you haven't tried, and what Jay should look at in the game;
 - the branches and commit SHAs in each repo;
 - the open questions.
 
@@ -110,12 +130,12 @@ them breaks them.
   - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
   - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
 - **The agents' sessions.** Each bucket runs as a Claude Code session of its own, in its own
-  Terminal tab, named for its bucket: **Aircraft**, **Flight**, **Maps** and **Scenarios**. Jay switches
-  between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
+  Terminal tab, named for its bucket: **Aircraft**, **Engine**, **Flight**, **Maps** and **Scenarios**. Jay
+  switches between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
   `SendMessage`).
   - Open them with
-    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [flight] [maps] [scenarios]` (all
-    four by default). It skips a bucket whose session is running, unless `--restart`, which ends that
+    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [engine] [flight] [maps] [scenarios]` (all
+    five by default). It skips a bucket whose session is running, unless `--restart`, which ends that
     session and closes its tab first.
   - Each tab runs just `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name>`, with no
     prompt. Terminal labels a tab with the running command and its arguments, and a prompt there
@@ -132,7 +152,7 @@ them breaks them.
   claude.ai/code and in the app: never run these as subagents, which can't be seen there. The checklist that they're
   reviewed against, the playbook and their handover notes are in `~/Coding/aces-sources/plans/aircraft-polish/`.
 - **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
-  (`aircraft`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
+  (`aircraft`, `engine`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
   updates its note before a session ends, and a new agent for the bucket starts by reading it.
 - **Merging.** The coordinating session is the traffic cop: when an agent says a branch is ready,
@@ -140,6 +160,9 @@ them breaks them.
   - Give it a light review first: the commits it names, the shared code it touches, new files in
     all three build systems, and the rules above. Send back anything that blocks, and merge when
     nothing does.
+  - Merge the same day, several at a time, and don't send a branch back for measurements or pictures: a fault in
+    the code blocks a merge, and a missing figure doesn't. Then build, run the unit tests once for them all, install,
+    and give Jay one list of what to look at. What he doesn't like is reverted, with `git revert -m 1 <merge>`.
   - Merge only the commits the agent named as ready, onto `aces` (quetoo) and `main` (aces-data),
     so later work on the same branch waits for its own word.
   - Don't merge into aces-data while a game runs if the merge renames or removes files, since the

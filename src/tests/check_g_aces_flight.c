@@ -37,7 +37,7 @@ static void Test_Cbuf(const char *text) {
  * @brief A scripted flight's route, as its entities spawn: a flight takes off from bertangles, flies a spotting
  * waypoint, then bombs one, and goes home. The entities are read, and the route resolved as the level configures.
  */
-static void Test_FlightLevelOf(const char *aircraft, const char *keys) {
+static void Test_FlightLevelOfCount(const char *aircraft, const char *keys, int32_t count) {
 
   gameLevel.time = 1000;
 
@@ -57,7 +57,7 @@ static void Test_FlightLevelOf(const char *aircraft, const char *keys) {
     "\"spawnflags\" \"2\"\n\"wait\" \"4\"\n\"points\" \"7\"\n}\n"
     "{\n\"classname\" \"info_waypoint\"\n\"targetname\" \"bomb\"\n\"origin\" \"500 0 1500\"\n\"spawnflags\" \"1\"\n\"radius\" \"100\"\n}\n"
     "{\n\"classname\" \"info_flight\"\n\"name\" \"the Gotha raid\"\n\"aerodrome\" \"bertangles\"\n\"target\" \"spot\"\n"
-    "\"aircraft\" \"%s\"\n\"count\" \"2\"\n\"delay\" \"30\"\n\"respawn\" \"-1\"\n%s}\n", aircraft, keys));
+    "\"aircraft\" \"%s\"\n\"count\" \"%d\"\n\"delay\" \"30\"\n\"respawn\" \"-1\"\n%s}\n", aircraft, count, keys));
 
   static GameEntity ents[8];
   int32_t n = 0;
@@ -79,6 +79,10 @@ static void Test_FlightLevelOf(const char *aircraft, const char *keys) {
   }
 
   G_InitFlights();
+}
+
+static void Test_FlightLevelOf(const char *aircraft, const char *keys) {
+  Test_FlightLevelOfCount(aircraft, keys, 2);
 }
 
 /**
@@ -1130,6 +1134,229 @@ START_TEST(flight_publishes_the_planes_a_human_may_take)
   }
 END_TEST
 
+/**
+ * @brief A flight has as many crews as it asks, up to eight, and no more.
+ */
+START_TEST(flight_flies_up_to_eight_crews)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevelOfCount("sopwith-camel", "", 8);
+    ck_assert_int_eq(gameScenario.flights[0].count, 8);
+    ck_assert_int_eq(lengthof(gameScenario.flights[0].crews), 8);
+
+    Test_FlightLevelOfCount("sopwith-camel", "", 9);
+    ck_assert_int_eq(gameScenario.flights[0].count, 8);
+  }
+END_TEST
+
+/**
+ * @brief A flight of a field takes off when every crew has a place to stand on its team's fields, and waits for the
+ * flights ahead of it to be gone when it has not: aircraft that spawn where there is no place spawn on one another.
+ * If the fields have too few places for it however empty they are, waiting would mend nothing, and it takes off.
+ */
+START_TEST(flight_waits_for_places_on_its_field)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevelOfCount("sopwith-camel", "", 2);
+    sv_maxClients->integer = TEST_CLIENTS;
+    gameLevel.practice = true;
+
+    // a field of three places, 100 m apart, and the flight's two crews
+    static GameEntity spots[3];
+    static GameEntity *pointers[3];
+    memset(spots, 0, sizeof(spots));
+    for (int32_t i = 0; i < 3; i++) {
+      spots[i].s.origin = MakeVec3(1000.f + 100.f * i, 2000.f, 0.f);
+      pointers[i] = &spots[i];
+    }
+
+    gameAerodromes[0].spawnPoints.count = 3;
+    gameAerodromes[0].spawnPoints.spots = pointers;
+
+    GameInfoFlight *flight = &gameScenario.flights[0];
+
+    // two aircraft stand on two of its places: one is left, for two crews
+    int32_t camel = -1;
+    G_AircraftChoice("sopwith-camel", 0, &camel, NULL, 0);
+    for (int32_t n = 2; n < 4; n++) {
+      Test_Client(n, NULL, NULL);
+      testEntities[n].solid = SOLID_BOX;
+      testEntities[n].s.origin = spots[n - 2].s.origin;
+      testClients[n].ps.pmState.flags = PMF_ON_GROUND;
+      gameAircraft[n].index = camel;
+    }
+
+    testFlightCrewsAdded = 0;
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+    gameLevel.time = 1000;
+    G_RunFlights();
+
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(testFlightCrewsAdded, 0);
+    ck_assert_int_gt(flight->launchTime, 1000);
+
+    // they take off, and it does, once the field has the places
+    testEntities[3].inUse = false;
+    testClients[3].inUse = false;
+    gameLevel.time = flight->launchTime;
+    G_RunFlights();
+
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(testFlightCrewsAdded, 2);
+
+    // and a flight that its fields could never hold takes off all the same
+    Test_FlightLevelOfCount("sopwith-camel", "", 4);
+    gameAerodromes[0].spawnPoints.count = 3;
+    gameAerodromes[0].spawnPoints.spots = pointers;
+    testClients[2].inUse = testClients[3].inUse = false;
+    sv_maxClients->integer = TEST_CLIENTS;
+
+    testFlightCrewsAdded = 0;
+    gameScenario.flights[0].state = G_FLIGHT_WAITING;
+    gameScenario.flights[0].launchTime = 0;
+    gameLevel.time = 1000;
+    G_RunFlights();
+
+    ck_assert_int_eq(gameScenario.flights[0].state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(testFlightCrewsAdded, 4);
+  }
+END_TEST
+
+/**
+ * @brief An aircraft that stays on its place, a human's idling there, does not hold a flight on the ground for good:
+ * after a while the flight takes off with as many crews as there are places for, and the rest follow as the places clear.
+ */
+START_TEST(flight_takes_off_with_the_places_it_has)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevelOfCount("sopwith-camel", "", 4);
+    sv_maxClients->integer = TEST_CLIENTS;
+    gameLevel.practice = true;
+
+    // a field of four places, for the flight's four crews: one by itself, and three side by side, that one aircraft
+    // standing on them fills
+    static GameEntity spots[4];
+    static GameEntity *pointers[4];
+    memset(spots, 0, sizeof(spots));
+    for (int32_t i = 0; i < 4; i++) {
+      spots[i].s.origin = MakeVec3(i ? 1100.f + i : 1000.f, 2000.f, 0.f);
+      pointers[i] = &spots[i];
+    }
+
+    gameAerodromes[0].spawnPoints.count = 4;
+    gameAerodromes[0].spawnPoints.spots = pointers;
+
+    // and a human idling on one of them
+    int32_t camel = -1;
+    G_AircraftChoice("sopwith-camel", 0, &camel, NULL, 0);
+    Test_Client(4, NULL, NULL);
+    testEntities[4].solid = SOLID_BOX;
+    testEntities[4].s.origin = spots[0].s.origin;
+    testClients[4].ps.pmState.flags = PMF_ON_GROUND;
+    gameAircraft[4].index = camel;
+
+    // its crews need only fly, for this
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->free = true;
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+
+    testFlightCrewsAdded = 0;
+    gameLevel.time = 1000;
+    G_RunFlights();
+
+    // it waits for the aircraft ahead of it to be gone
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(testFlightCrewsAdded, 0);
+
+    // but not for good: it tries again every few seconds, and takes off with the three crews that have places
+    for (int32_t tries = 0; tries < 100 && flight->state == G_FLIGHT_WAITING; tries++) {
+      gameLevel.time = flight->launchTime;
+      G_RunFlights();
+    }
+
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(testFlightCrewsAdded, 3);
+    ck_assert(!flight->crews[3]);
+    ck_assert(flight->refill[3]);
+
+    // one of its crews stands on the three places that are not the human's, as bots spawn: its fourth waits, with
+    // no place to spawn at, and the flight flies on
+    Test_Client(0, NULL, NULL);
+    testEntities[0].solid = SOLID_NOT;
+
+    Test_Client(1, NULL, NULL);
+    testEntities[1].solid = SOLID_BOX;
+    testEntities[1].s.origin = spots[1].s.origin;
+    testClients[1].ps.pmState.flags = PMF_ON_GROUND;
+    gameAircraft[1].index = camel;
+
+    gameLevel.time += 10000;
+    G_RunFlights();
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(testFlightCrewsAdded, 3);
+
+    // and follows when the human leaves it
+    testClients[4].inUse = false;
+    testEntities[4].inUse = false;
+    gameLevel.time += 1000;
+    G_RunFlights();
+    ck_assert_int_eq(testFlightCrewsAdded, 4);
+    ck_assert(flight->crews[3]);
+    ck_assert(!flight->refill[3]);
+  }
+END_TEST
+
+/**
+ * @brief The next game, whose config strings begin empty, is told of its planes though they are the last game's,
+ * as flying the same sortie twice makes them.
+ */
+START_TEST(flight_publishes_its_planes_again_in_the_next_game)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    static GameAi botAi;
+
+    for (int32_t game = 0; game < 2; game++) {
+      Test_FlightLevel();
+      GameInfoFlight *flight = &gameScenario.flights[0];
+
+      // the game's config strings are empty, as the server clears them
+      *testFlightsString = '\0';
+
+      GameClient *first = Test_Client(0, NULL, NULL);
+      GameClient *second = Test_Client(1, NULL, NULL);
+      first->ai = second->ai = &botAi;
+      first->entity->dead = second->entity->dead = false;
+      first->entity->s.origin = second->entity->s.origin = MakeVec3(0.f, 0.f, 1000.f);
+
+      flight->state = G_FLIGHT_FLYING;
+      flight->crews[0] = first;
+      flight->crews[1] = second;
+      flight->waypoint = 0;
+
+      G_RunFlights();
+      ck_assert_str_eq(testFlightsString, "0 1");
+    }
+  }
+END_TEST
+
 START_TEST(flight_leader_flies_its_route)
   {
     gi.EntityValue = Entity_Value;
@@ -1477,6 +1704,10 @@ void Test_AddGameFlightTests(TCase *tcase) {
   tcase_add_test(tcase, flight_refills_a_seat_a_human_leaves);
   tcase_add_test(tcase, flight_human_takes_over_a_bot_in_the_air);
   tcase_add_test(tcase, flight_publishes_the_planes_a_human_may_take);
+  tcase_add_test(tcase, flight_publishes_its_planes_again_in_the_next_game);
+  tcase_add_test(tcase, flight_flies_up_to_eight_crews);
+  tcase_add_test(tcase, flight_waits_for_places_on_its_field);
+  tcase_add_test(tcase, flight_takes_off_with_the_places_it_has);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 }

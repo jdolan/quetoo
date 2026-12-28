@@ -153,6 +153,8 @@ void G_InitLevelSettings(void) {
   g_objectiveLimit = gi.AddCvar("g_objectiveLimit", "default", CVAR_SERVER_INFO, "The objective limit per level, in objective points: \"default\" defers to the level, else none.");
   g_objectiveLimit->modified = false;
 
+  g_aiSortie = gi.AddCvar("g_aiSortie", "0", CVAR_DEVELOPER, "How long, in seconds, a bot flies before it turns for home, for trials of take-offs and landings: each flies from half to one and a fifth times as long, by its client number, so that eight of them do not land together. 0 leaves it to its fuel and its fights.");
+
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
 

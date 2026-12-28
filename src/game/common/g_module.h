@@ -704,6 +704,16 @@ typedef bool (*GameAutoJoinHook)(const GameClient *cl);
 extern GameAutoJoinHook G_AutoJoin;
 
 /**
+ * @return True if the client's coming and going are announced to everyone, as "connected" and
+ * "disconnected": by default every client's are.
+ * @details Replaceable. A module whose games are the player's own, with bots that its level brings
+ * and sends home as it plays, has nothing to announce, and answers false for them.
+ */
+typedef bool (*GameClientAnnouncedHook)(const GameClient *cl);
+
+extern GameClientAnnouncedHook G_ClientAnnounced;
+
+/**
  * @brief A client in the game asked for another team, by their `team` user info,
  * which `G_RequestedTeam` resolves: by default they join it and respawn on it, at
  * once. A connecting client is answered as they begin, by `G_AutoJoin`.

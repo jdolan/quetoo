@@ -1144,12 +1144,11 @@ class GroundTest(unittest.TestCase):
     terrain[:, :20, 1] = 1.0  # woods in the west
     terrain[:, 40:45, 2] = 1.0  # a river running north and south
     _, crops, masks = ground.ground(np.zeros((16, 16)), terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
-    normal, specular, height = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
+    normal, specular, height, _ = ground.relief(np.zeros((16, 16)), crops, masks, (6400, 6400), (0, 100), 184.0, 128,
                                                self.preset, 4)
     self.assertEqual((normal.shape, specular.shape, height.shape), ((128, 128, 3), (128, 128, 3), (128, 128)))
-    # the height runs from 0 to 1, the woods standing above the river sunk into the ground
-    self.assertAlmostEqual(float(height.min()), 0.0)
-    self.assertAlmostEqual(float(height.max()), 1.0)
+    # the height is from 0 to 1, the river sunk into the ground below the woods' floor
+    self.assertTrue(0.0 <= float(height.min()) and float(height.max()) <= 1.0)
     self.assertGreater(float(height[10:100, 5:15].mean()), float(height[10:100, 84:86].mean()))
     n = normal * 2 - 1
     np.testing.assert_allclose(np.linalg.norm(n, axis=2), 1.0, atol=1e-5)
@@ -1165,21 +1164,94 @@ class GroundTest(unittest.TestCase):
     self.assertAlmostEqual(float(specular[10:100, 10:30, 0].mean()), shine["woods"], delta=0.02)
     self.assertLess(specular[10:100, 60:70, 0].mean(), shine["roads"])
 
-  def test_main_writes_the_height_into_a_png_normal_map(self):
+  def test_relief_leaves_the_woods_canopy_out_of_the_height(self):
+    flat = np.zeros((16, 16))
+    terrain = np.zeros((65, 65, 3))
+    terrain[:, :20, 1] = 1.0  # woods in the west
+    terrain[:, 40:45, 2] = 1.0  # a river running north and south
+    _, crops, masks = ground.ground(flat, terrain, (6400, 6400), (0, 100), 128, self.preset, 4)
+    normal, _, height, _ = ground.relief(flat, crops, masks, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+
+    bare = np.zeros((65, 65, 3))
+    bare[:, 40:45, 2] = 1.0  # the same river, and no woods
+    _, crops2, masks2 = ground.ground(flat, bare, (6400, 6400), (0, 100), 128, self.preset, 4)
+    normal2, _, height2, _ = ground.relief(flat, crops2, masks2, (6400, 6400), (0, 100), 184.0, 128, self.preset, 4)
+
+    # the canopy is in the normal map, where it shades, and not in the height, where parallax would shift it: the
+    # woods' floor is as high as the same ground without woods
+    self.assertGreater(float(np.abs(normal[10:100, 5:15] - normal2[10:100, 5:15]).mean()), 0.001)
+    np.testing.assert_allclose(height[10:100, 5:15].mean(), height2[10:100, 5:15].mean(), atol=0.05)
+
+  def test_main_writes_the_height_as_an_image_of_its_own(self):
     import tempfile, os
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
       heights = os.path.join(d, "heights.png")
       Image.fromarray((np.tile(np.linspace(0, 255, 16), (16, 1))).astype(np.uint8), "L").save(heights)
-      png, jpg = os.path.join(d, "ground_norm.png"), os.path.join(d, "ground_norm.jpg")
-      for normalmap in (png, jpg):
-        self.assertEqual(terrainfu.main(["ground", heights, os.path.join(d, "ground.jpg"), "--size", "1000",
-                                         "1000", "--z-range", "0", "100", "--pixels", "64", "--normalmap", normalmap]), 0)
-      # the PNG holds the height in its alpha, from the lowest to the highest; the JPEG holds none
-      alpha = np.asarray(read_image(png))[..., 3]
-      self.assertEqual(read_image(png).mode, "RGBA")
-      self.assertEqual((int(alpha.min()), int(alpha.max())), (0, 255))
-      self.assertEqual(read_image(jpg).mode, "RGB")
+      out, jpg, png, norm = (os.path.join(d, n) for n in ("ground.jpg", "ground_height.jpg", "ground_height.png",
+                                                          "ground_norm.jpg"))
+      base = ["ground", heights, out, "--size", "1000", "1000", "--z-range", "0", "100", "--pixels", "64"]
+      self.assertEqual(terrainfu.main(base + ["--normalmap", norm, "--height-image", jpg]), 0)
+      self.assertEqual(terrainfu.main(base + ["--height-image", png]), 0)
+      # the height is a grayscale image, and the normal map holds none of it
+      self.assertEqual(read_image(jpg).mode, "L")
+      self.assertEqual(read_image(png).mode, "L")
+      levels = np.asarray(read_image(png))
+      self.assertGreater(int(levels.max()), int(levels.min()))
+      self.assertEqual(read_image(norm).mode, "RGB")
+      # the range is two percentiles, the low below the high
+      with contextlib.redirect_stderr(io.StringIO()):
+        for bad in (["2", "2"], ["3", "-3"]):
+          self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-range", *bad]), 1)
+        self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-detail", "0"]), 1)
+
+  def test_main_writes_the_normal_specular_and_height_at_the_textures_size(self):
+    import tempfile, os
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+      heights = os.path.join(d, "heights.png")
+      Image.fromarray((np.tile(np.linspace(0, 255, 16), (16, 1))).astype(np.uint8), "L").save(heights)
+      out, norm, spec, height = (os.path.join(d, n) for n in ("ground.jpg", "ground_norm.jpg", "ground_spec.jpg",
+                                                              "ground_height.png"))
+      base = ["ground", heights, out, "--size", "1000", "1000", "--z-range", "0", "100", "--pixels", "64"]
+      self.assertEqual(terrainfu.main(base + ["--normalmap", norm, "--specularmap", spec, "--height-image", height]), 0)
+      for path in (out, norm, spec, height):
+        self.assertEqual(read_image(path).size, (64, 64))
+      # any one of them alone, and none is smaller, as there is no option to ask it
+      os.remove(height)
+      self.assertEqual(terrainfu.main(base + ["--height-image", height]), 0)
+      self.assertEqual(read_image(height).size, (64, 64))
+      with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+        terrainfu.main(base + ["--relief-pixels", "32"])
+
+  def test_true_parallax_is_the_depth_in_texels_squared(self):
+    # a height 8 m from black to white, 2 m a texel: 4 texels deep, which is the parallax 2, squared
+    self.assertAlmostEqual(ground.true_parallax((-3.0, 5.0), 2.0), 2.0)
+    self.assertAlmostEqual(ground.true_parallax((1.0, 1.0), 2.0), 0.0)
+    # and the default band's 7 m, at the 1.98 m of Cappy's texel, is 1.88
+    self.assertAlmostEqual(ground.true_parallax((-5.0, 2.0), 16224 / 8192), 1.88, places=2)
+
+  def test_relief_height_is_the_fine_relief_in_a_band_of_metres(self):
+    flat = np.zeros((16, 16))
+    pixels, size = 128, 6400  # 50 m a texel: a blur of 60 m is a texel or so wide
+    x = np.arange(pixels)[None, :] * np.ones((pixels, 1))
+    swell = (8.0 * np.sin(x / pixels * 2 * np.pi * 2)).astype(np.float32)  # 8 m high and 3200 m between crests
+    pit = np.zeros((pixels, pixels), np.float32)
+    pit[60:63, 40:43] = -3.0  # a crater, 150 m across and 3 m deep
+    _, _, height, band = ground.relief(flat, swell + pit, None, (size, size), (0, 100), 184.0, pixels, self.preset, 4, 100.0,
+                                       (-2.5, 2.5))
+    self.assertEqual(band, (-2.5, 2.5))
+    self.assertEqual(height.shape, (pixels, pixels))
+    # the broad swell is not in it: a crest and a trough stand at the same height, give or take the undulation, but the
+    # crater is far below them
+    crest, trough = float(height[:, 28:36].mean()), float(height[:, 92:100].mean())
+    self.assertLess(abs(crest - trough), 0.1)
+    self.assertLess(float(height[60:63, 40:43].mean()), crest - 0.25)
+    # the band is clipped at both ends
+    _, _, narrow, _ = ground.relief(flat, swell + pit, None, (size, size), (0, 100), 184.0, pixels, self.preset, 4, 100.0,
+                                    (-0.5, 0.5))
+    self.assertGreater(float((narrow <= 0).mean()), float((height <= 0).mean()))
+    self.assertEqual((float(narrow.min()), float(narrow.max())), (0.0, 1.0))
 
   def test_main_writes_a_jpeg(self):
     with tempfile.TemporaryDirectory() as d:
@@ -1200,15 +1272,6 @@ class GroundTest(unittest.TestCase):
       for path in maps:
         self.assertEqual(read_image(path).size, (64, 64))
 
-      # the normal and specular maps may be smaller than the texture, by a divisor of its size
-      self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--relief-pixels", "32", "--normalmap", maps[0],
-                                              "--specularmap", maps[1]]), 0)
-      self.assertEqual(read_image(out).size, (64, 64))
-      for path in maps:
-        self.assertEqual(read_image(path).size, (32, 32))
-      with contextlib.redirect_stderr(io.StringIO()):
-        for relief in ("24", "8"):
-          self.assertEqual(terrainfu.main(args + ["--pixels", "64", "--relief-pixels", relief, "--normalmap", maps[0]]), 1)
 
   def test_the_same_seed_paints_the_same_land_at_any_size(self):
     terrain = np.zeros((65, 65, 3), dtype=np.float32)
@@ -1324,7 +1387,7 @@ class FrontTest(unittest.TestCase):
 
   def test_craters_fill_with_water_that_shines(self):
     _, crops, masks = self.painted()
-    _, specular, _ = ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, self.PIXELS, self.preset, 5)
+    _, specular, _, _ = ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, self.PIXELS, self.preset, 5)
     shine = self.preset["front"]["shine"]
     pool = masks[-1].water > 0.9
     self.assertGreater(int(pool.sum()), 20)
@@ -1794,8 +1857,8 @@ class SeasonTest(unittest.TestCase):
     def made(season):
       preset, _, crops, masks = self.painted(season)
       return preset, ground.relief(np.zeros((16, 16)), crops, masks, self.SIZE, (0, 100), 184.0, 192, preset, 3)
-    _, (summer_normal, summer_specular, _) = made("summer")
-    preset, (winter_normal, winter_specular, _) = made("winter")
+    _, (summer_normal, summer_specular, _, _) = made("summer")
+    preset, (winter_normal, winter_specular, _, _) = made("winter")
     # the fields' rows and hedges are filled in
     rough = lambda n: float(np.abs(np.diff(n[10:100, 80:170, 0], axis=1)).mean())
     self.assertLess(rough(winter_normal), 0.6 * rough(summer_normal))
@@ -1805,7 +1868,7 @@ class SeasonTest(unittest.TestCase):
     self.assertLess(float(winter_specular[river][..., 0].mean()), float(summer_specular[river][..., 0].mean()))
     self.assertLessEqual(float(winter_specular[..., 0].max()), preset["shine"]["water"] + 1e-6)
     # autumn's wet earth shines more than summer's
-    _, (_, autumn_specular, _) = made("autumn")
+    _, (_, autumn_specular, _, _) = made("autumn")
     self.assertGreater(float(autumn_specular[10:100, 90:110, 0].mean()), float(summer_specular[10:100, 90:110, 0].mean()))
 
   def test_the_front_takes_each_season(self):

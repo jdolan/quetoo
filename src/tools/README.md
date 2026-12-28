@@ -65,9 +65,11 @@ what they cannot find there.
 - `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
 - `londonfu.py`: build London house by house, as a list of terraces that the aces client game draws
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
-- `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools
-- `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, `smoothstep`, and the engine's
-  `MAX_QPATH` and `UNITS_PER_METRE`
+- `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools, and the `-i` and `-o` of
+  those that pipe a map
+- `toolcommon.py`: what the map tools also share: reading an image, as a grayscale or RGB array, the city tools' `--terrain` and
+  `--city`, writing a painted texture with its normal map and winter's, `smoothstep`, and the engine's `MAX_QPATH` and
+  `UNITS_PER_METRE`
 - `matfu.py`: Quetoo material authoring GUI
 - `unpak.py`: Quake PAK extraction
 - `check_tools.sh`: what `make check` runs, to run the tests below
@@ -636,7 +638,7 @@ rivers and buildings too:
 
 ```sh
 terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png \
-  --front front.png --preset picardy --pixels 8192 --relief-pixels 4096 --normalmap ground_norm.jpg \
+  --front front.png --preset picardy --pixels 8192 --normalmap ground_norm.jpg \
   --map cappy.map --buildings buildings.json --keep-off _aerodromes.ent _guns.ent
 ```
 
@@ -680,15 +682,30 @@ patches of ice, and the roads as dark, rutted lines; spring, fresh bright greens
 brown ploughland. The front takes each season too: mud in autumn, winter and spring, and in winter the craters'
 water frozen or snowed over. Snow smooths the normal map and shines the specular map; wet earth shines more than dry.
 Name the files for their season, summer's too, as the engine finds them: `ground-summer.jpg`, `ground-winter.jpg`,
-`ground-winter_norm.png`; and give the ground's material `variant summer`, the season its textures are where none
+`ground-winter_spec.jpg`; the normal map and the height are one for all four seasons, `ground_norm.jpg` and
+`ground_height.jpg` (the engine looks for a season's own, as `ground-winter_norm.jpg`, and then for the one without a season,
+and the seasons' normal maps differ from summer's in a few texels: winter's snow softens the banks of the rivers); and give the ground's material `variant summer`, the season its textures are where none
 is asked for, as quemap's are, for there is no `ground.jpg`.
 
 `--normalmap` and `--specularmap` also write the mega-map's normal and specular maps: name them
-`ground_norm.png` and `ground_spec.jpg` beside it. A PNG normal map holds the relief's height in its alpha,
-where parallax reads it, as matfu merges a heightmap into a normal map; a JPEG one holds none. `--relief-pixels`
-writes them smaller than the texture, a divisor of `--pixels`, each of their texels the average of the texture's
-under it: an 8192 texture with 4096 maps, say. The engine stretches them to the texture's size as it loads them,
-bilinearly, and warns that it does, so they save disk and download, not video memory.
+`ground_norm.jpg` and `ground_spec.jpg` beside it. `--height-image` writes the relief's height, which parallax reads and
+a JPEG normal map has no alpha to hold: a grayscale image that the engine writes into the normal map's alpha as the material
+loads. Name it for the ground's diffusemap, `ground_height.jpg` for every season or `ground-winter_height.jpg` for one's own,
+and it is found as the `_norm` is (an engine before that never looks for it, and draws the ground flat).
+
+The height is the relief's fine part. The shader takes white as the surface of the mesh and shifts the texture down from it,
+so the land's broad swells in the height would slide the ground against the houses, trees and trench models that stand on it,
+by as many metres as they are deep, and most of a map's relief is swells. `--height-detail` is the sigma, in metres, of the blur
+that is taken away from the relief (default 60), and `--height-range LOW HIGH` the metres of what is left that are black and white
+(default -5 2), clipped beyond: parallax is for the trenches, craters, banks and furrows, and a step of the 255 is 3 cm. The range
+lies mostly below zero because the shader shifts the texture down from white: the ground's median is near the surface, and slides
+little, and the craters, which go down, have the room.
+It prints the shares of the texels that are clipped, and the `parallax` at which the ground shifts as deep as the range:
+a material's `parallax` is the depth in texels, squared, so it is the square root of the range over the texel (1.88 at Cappy's
+1.98 m). The normal map keeps every slope, and the height leaves out the woods' canopy, which the normal map shades: the trees
+are models, and a canopy that parallax shifted would swim beneath them. `--height-quality` is the height's JPEG quality.
+The normal map, the specular map and the height are the texture's size, as the engine loads them (it stretches any smaller
+to the diffuse's).
 
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them

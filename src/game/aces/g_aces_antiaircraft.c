@@ -466,6 +466,12 @@ static void G_Flak_Burst(GameEntity *shell, const Vec3 point, const CollisionTra
     gi.WriteByte(AE_FLAK_BURST);
     gi.WritePosition(point);
     gi.Multicast(point, MULTICAST_ALL);
+
+    // and it tells its gun's team, who watch the sky for the enemy, where to look: not the enemy, to whom a gun is no sign
+    const GameGroundGun *a = G_GroundGun(shell->owner);
+    if (a && a->team) {
+      G_Ai_Sign(point, a->team, -1);
+    }
   }
 
   G_Flak_Fragments(shell, point);
@@ -841,6 +847,10 @@ static void G_Antiaircraft_MachineGun(GameGroundGun *a) {
       }
 
       G_Nest_Fire(a, muzzle, dir);
+
+      // its tracers tell every team's bots where an aircraft is fired at, as an aircraft's do where it fires; but
+      // not the bursts that it fires across the lines, which are no one's fight
+      G_Ai_Sign(origin, NULL, target->ps.client);
 
       G_Burst_Fired(&a->burst);
 

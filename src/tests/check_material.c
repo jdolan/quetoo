@@ -260,6 +260,106 @@ START_TEST(check_Material_Load_fade) {
 
 } END_TEST
 
+START_TEST(check_Material_Load_heightmap) {
+
+	Test_WriteFile("check_height.mat",
+		"{\n"
+		"	diffusemap check_height\n"
+		"	heightmap textures/other/ground_height\n"
+		"}\n"
+	);
+
+	Material *m = Material_Load("check_height", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->heightmap.name, "textures/other/ground_height");
+
+	// a heightmap named apart from the material is written back as it was read
+	ck_assert(Material_Save(m));
+	Material_Free(m);
+
+	m = Material_Load("check_height", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->heightmap.name, "textures/other/ground_height");
+
+	Material_Free(m);
+
+} END_TEST
+
+START_TEST(check_Material_Resolve_heightmap) {
+
+	Test_WriteFile("check_plain.png", "x");
+	Test_WriteFile("check_plain_height.png", "x");
+
+	// a heightmap beside the diffusemap is found as a normalmap is
+	Material *m = Material_Load("check_plain", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->heightmap.path, "check_plain_height.png");
+	Material_Free(m);
+
+	// and a ground's, whose maps are each named for a season, as the ground's normalmap is: one height
+	// for every season, or a season's own
+	Test_WriteFile("check_land.mat",
+		"{\n"
+		"	diffusemap check_land\n"
+		"	variant summer\n"
+		"}\n"
+	);
+	Test_WriteFile("check_land-summer.png", "x");
+	Test_WriteFile("check_land-summer_norm.png", "x");
+	Test_WriteFile("check_land_height.png", "x");
+	Test_WriteFile("check_land-winter.png", "x");
+	Test_WriteFile("check_land-winter_height.png", "x");
+
+	m = Material_Load("check_land", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_str_eq(m->normalmap.path, "check_land-summer_norm.png");
+	ck_assert_str_eq(m->heightmap.path, "check_land_height.png");
+
+	Material_ResolveVariant(m, "winter");
+	ck_assert_str_eq(m->heightmap.path, "check_land-winter_height.png");
+
+	Material_ResolveVariant(m, "autumn");
+	ck_assert_str_eq(m->heightmap.path, "check_land_height.png");
+
+	Material_Free(m);
+
+} END_TEST
+
+START_TEST(check_Material_Resolve_one_normalmap_for_every_season) {
+
+	// a ground that has one normal map and one height, named for its diffuse, for its four seasons: each has its own diffuse
+	// and specular map. These files are the test home's for good, so no other test is given these names.
+	Test_WriteFile("check_year.mat",
+		"{\n"
+		"	diffusemap check_year\n"
+		"	variant summer\n"
+		"}\n"
+	);
+	Test_WriteFile("check_year_norm.jpg", "x");
+	Test_WriteFile("check_year_height.jpg", "x");
+
+	const char *seasons[] = { "summer", "autumn", "spring", "winter" };
+	for (size_t i = 0; i < lengthof(seasons); i++) {
+		Test_WriteFile(va("check_year-%s.jpg", seasons[i]), "x");
+		Test_WriteFile(va("check_year-%s_spec.jpg", seasons[i]), "x");
+	}
+
+	Material *m = Material_Load("check_year", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+
+	for (size_t i = 0; i < lengthof(seasons); i++) {
+		Material_ResolveVariant(m, seasons[i]);
+
+		ck_assert_str_eq(m->diffusemap.path, va("check_year-%s.jpg", seasons[i]));
+		ck_assert_str_eq(m->specularmap.path, va("check_year-%s_spec.jpg", seasons[i]));
+		ck_assert_str_eq(m->normalmap.path, "check_year_norm.jpg");
+		ck_assert_str_eq(m->heightmap.path, "check_year_height.jpg");
+	}
+
+	Material_Free(m);
+
+} END_TEST
+
 START_TEST(check_Material_ResolveStageFlags) {
 
 	Test_WriteFile("check_flags.mat",
@@ -604,6 +704,9 @@ int32_t main(int32_t argc, char **argv) {
 
 	tcase_add_test(tcase, check_Material_Load_light);
 	tcase_add_test(tcase, check_Material_Save_light);
+	tcase_add_test(tcase, check_Material_Load_heightmap);
+	tcase_add_test(tcase, check_Material_Resolve_heightmap);
+	tcase_add_test(tcase, check_Material_Resolve_one_normalmap_for_every_season);
 	tcase_add_test(tcase, check_Material_Load_envmap);
 	tcase_add_test(tcase, check_Material_Load_pulse_drift_ignored);
 	tcase_add_test(tcase, check_Material_Load_fade);

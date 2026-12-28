@@ -152,6 +152,12 @@ typedef struct {
   float power;
 
   /**
+   * @brief When a mishap on the ground, a wingtip, its fuselage or its propeller against it, last held the aircraft
+   * there, which counts as being on it to a bot that has to know whether it is stranded.
+   */
+  uint32_t mishapTime;
+
+  /**
    * @brief How far the engine is starved of fuel, from 0, fed, to 1, out of it: how much of what its
    * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
    */
@@ -162,6 +168,14 @@ typedef struct {
    * what it wore of itself from what bullets and fire took.
    */
   float worn[G_WEAR_CAUSES];
+
+  /**
+   * @brief How long, in seconds, each cause has been wearing the engine without a break: an engine takes no
+   * wear from a wrong lever, or from heat or cold, until its cause has shown for G_WEAR_GRACE, long enough for
+   * the pilot to see, hear and read it and put it right. It runs back down at the same rate once the cause is
+   * gone. Bullets and fire, and an engine over its speed, have none.
+   */
+  float abused[G_WEAR_CAUSES];
 
   /**
    * @brief True while the engine burns, the entity that set it alight, and the burns its pilot has
@@ -407,6 +421,14 @@ typedef struct {
   int32_t hunt;
 
   /**
+   * @brief Whether the bot, with nothing else to do, flies to a sign in the sky that it saw, a fight or a
+   * battery's bursts, and where; and when it gave up the last, which it does not set out for again at once.
+   */
+  bool signing;
+  Vec3 sign;
+  uint32_t signGone;
+
+  /**
    * @brief The bomber or observation plane that the bot, a flight's leader, escorts, by its client's number,
    * plus one: 0 if it escorts none.
    */
@@ -450,6 +472,13 @@ typedef struct {
    */
   uint32_t breakUntil;
   Vec3 breakDirection;
+
+  /**
+   * @brief How the bot's velocity turns, in radians a second about an axis, as its last moves show, which the
+   * bots about it read to judge where it will be: the velocity it had, when it had it, and the turn.
+   */
+  Vec3 lastVelocity, turn;
+  uint32_t turnTime;
 
   /**
    * @brief How the bot fares with the clouds: when it flew into one, or 0 if it is clear of them; the
@@ -528,6 +557,23 @@ typedef struct {
    */
   float spacing, independence;
   bool abreast;
+
+  /**
+   * @brief When the bot's guns last struck an enemy, or 0 if they never have, which is a gain on it; since when it
+   * has fought with no gain, and when it was last in range of an enemy, or 0; and when it last judged its fight,
+   * the heading of its track then, how fast it has been turning, in radians a second to its left, and how far, in
+   * radians, since it began to leave a fight that gained it nothing.
+   */
+  uint32_t hitTime, noGainSince, noGainSeen, circleTime;
+  float circleYaw, circleRate, circleSwing;
+
+  /**
+   * @brief How the bot is leaving a fight that has gained it nothing, as a `GameAiCircleMove`, since when, and which
+   * way it turns, 1 to its left and -1 to its right.
+   */
+  int32_t circleMove;
+  uint32_t circleMoveSince;
+  float circleSide;
 
   /**
    * @brief The level time, in milliseconds, when it last noticed each of the others, by their client number,
@@ -739,7 +785,7 @@ typedef struct {
 /**
  * @brief The most crews that a scripted flight flies: a leader and its wingmen.
  */
-#define G_MAX_FLIGHT_CREWS 4
+#define G_MAX_FLIGHT_CREWS MAX_FLIGHT_CREWS
 
 /**
  * @brief What a scripted flight is doing: waiting to take off, holding on its field for humans to claim its
@@ -815,6 +861,12 @@ typedef struct {
   uint32_t launchTime;
 
   /**
+   * @brief Since when it has waited to take off for want of places on its team's fields for all its crews, or 0
+   * if it has not.
+   */
+  uint32_t crowdedSince;
+
+  /**
    * @brief The clients who crew it on this sortie, the first its leader while it flies, each NULL once
    * they leave; whether each has landed, and is leaving; and whether each is down, shot down and waiting
    * for its pilot to respawn at the aerodrome, as a player does.
@@ -835,7 +887,8 @@ typedef struct {
   bool passing;
 
   /**
-   * @brief Whether each seat lost its human pilot in the air, and needs a bot in its place.
+   * @brief Whether each seat needs a bot in its place: one that lost its human pilot in the air, or one that the
+   * flight took off without, for want of a place on its field, and takes off as one clears.
    */
   bool refill[G_MAX_FLIGHT_CREWS];
 
@@ -1031,6 +1084,16 @@ const GameAerodrome *G_SpawnAerodrome(const GameClient *cl);
  */
 const GameAerodrome *G_SpawnChoice(const GameClient *cl, const GameAerodrome *aerodrome, int32_t index,
                                    GameClientSpawn *spawn);
+
+/**
+ * @brief Counts the places that aircraft of the index may spawn at, as `G_SpawnChoice` would find them: the spawn
+ * points of the aerodrome, and of the other open aerodromes of the team that keep the aircraft.
+ * @param team The team that the aircraft fly for, or `NULL` for any.
+ * @param clear If true, only the places with G_SPAWN_ROOM about an aircraft's wingtips, now, and if false, all.
+ * @return The number of places, or `INT32_MAX` if one is an aerodrome aloft, where aircraft spawn in a line astern, as
+ * many as come.
+ */
+int32_t G_SpawnPlaces(const GameTeam *team, const GameAerodrome *aerodrome, int32_t index, bool clear);
 
 /**
  * @return True if the aerodrome is closed, bombed out, until it is repaired: no one spawns at it.
@@ -1876,6 +1939,12 @@ void G_LevelMusic(void);
 bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
 
 /**
+ * @brief How long, in seconds, a bot flies before it turns for home, for trials of take-offs and landings: 0, the
+ * default, leaves it to its fuel and its fights.
+ */
+extern Cvar *g_aiSortie;
+
+/**
  * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from.
  */
 void G_Ai_InitDraw(void);
@@ -1918,6 +1987,16 @@ void G_Ai_UpdateFlight(const GameClient *cl, GameAiPilot *p);
  * @brief Keeps the bomber or observation plane that the bot escorts, if it leads a flight, or flies alone.
  */
 void G_Ai_UpdateEscort(const GameClient *cl, GameAiPilot *p);
+
+/**
+ * @brief Makes a sign in the sky at the point, which the bots with nothing else to do may fly to look into
+ * for a while: an aircraft that fires, a flare that burns, flak that bursts. A sign made again within a
+ * kilometre of one made, by the same team, is the same sign, and keeps it fresh.
+ * @param team The team that is told of it, or NULL for every team: the team of the gun, for flak, which draws
+ * its own team's to the enemy, and the enemy's to nothing.
+ * @param maker The client who made it, whose own flight does not go to it, or -1.
+ */
+void G_Ai_Sign(const Vec3 point, const GameTeam *team, int32_t maker);
 
 /**
  * @return The enemy aircraft the bot's flight is best to hunt that the bot sees, or NULL. With none,
@@ -2211,6 +2290,13 @@ void G_ClientWillDisconnect_Aces(GameClient *cl);
  * menu, by their `team`.
  */
 bool G_AutoJoin_Aces(const GameClient *cl);
+
+/**
+ * @return False in a practice game, which is a sortie or a campaign mission: the player's own, whose
+ * bots come and go as their level brings them and sends them home, and who have no one to be told of
+ * them. A match of several players announces whoever joins and leaves.
+ */
+bool G_ClientAnnounced_Aces(const GameClient *cl);
 
 /**
  * @brief A pilot who asks for another team, by their `team`, joins it as they next spawn, from the

@@ -1907,6 +1907,15 @@ static bool G_AutoJoin_Common(const GameClient *cl) {
 }
 
 /**
+ * @brief The tail of the `G_ClientAnnounced` hook: every client is announced.
+ */
+static bool G_ClientAnnounced_Common(const GameClient *cl) {
+  return true;
+}
+
+GameClientAnnouncedHook G_ClientAnnounced = G_ClientAnnounced_Common;
+
+/**
  * @brief The tail of the `G_ClientRequestTeam` chain: the client joins the team they
  * asked for, and respawns on it, as soon as they ask.
  */
@@ -2251,7 +2260,9 @@ bool G_ClientConnect(GameClient *cl, char *userInfo) {
 
   cl->inUse = true;
 
-  gi.BroadcastPrint(PRINT_HIGH, "%s connected\n", cl->persistent.netName);
+  if (G_ClientAnnounced(cl)) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s connected\n", cl->persistent.netName);
+  }
 
   return true;
 }
@@ -2283,7 +2294,9 @@ void G_ClientDisconnect(GameClient *cl) {
 
   cl->inUse = false;
 
-  gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
+  if (G_ClientAnnounced(cl)) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s disconnected\n", cl->persistent.netName);
+  }
 
   if (G_IsMeat(cl->entity)) {
     G_ClientDepartEffect(cl);
