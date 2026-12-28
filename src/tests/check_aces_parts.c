@@ -1031,8 +1031,8 @@ START_TEST(check_Aces_FragmentRestsWhereItLands) {
 } END_TEST
 
 /**
- * @brief A wing that comes down on its tip topples, and lies on its skin or its edge: it once stood on its tip, as a
- * post does.
+ * @brief A wing that comes down on its tip topples, and lies on its skin or its edge, and a propeller on its rim, and
+ * lies flat: each once stood there, as a post does.
  */
 START_TEST(check_Aces_FragmentTopples) {
 
@@ -1055,6 +1055,15 @@ START_TEST(check_Aces_FragmentTopples) {
     ck_assert(f.resting);
     ck_assert_float_lt(fabsf(f.axes[1].z), .01f);
     ck_assert_float_lt(fabsf(lowest), .01f);
+
+    // and a propeller, dropped on its rim, which is as wide as it is high, and thin
+    Test_Fragment(&f, MakeVec3(0.f, 0.f, 6.f), Vec3_Zero(), MakeVec3(.02f * j, 0.f, 0.f), Vec3_Up());
+    f.bounds = MakeBox3(MakeVec3(-.1f, -1.2f, -1.2f), MakeVec3(.1f, 1.2f, 1.2f));
+
+    Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+    ck_assert(f.resting);
+    ck_assert_float_gt(fabsf(f.axes[0].z), .99f);
   }
 } END_TEST
 
