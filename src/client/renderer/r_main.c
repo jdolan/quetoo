@@ -197,6 +197,22 @@ static Mat4 R_ObliqueProjection(Mat4 projection, const Vec4 plane) {
 }
 
 /**
+ * @return The view's horizon, `fog_horizon`: the distances from the eye at which the world begins to
+ * fade into the sky behind it, and at which it is lost in it, or zero for none. `r_horizonDistance`
+ * may bring it nearer or push it farther, its near distance in proportion, or remove it. A map without
+ * one gets none: its sky was not chosen to meet the land.
+ */
+Vec2 R_ViewHorizon(const RenderView *view) {
+
+  Vec2 horizon = view->fogHorizon;
+  if (horizon.y > horizon.x && r_horizonDistance->value >= 0.f) {
+    horizon = Vec2_Scale(horizon, r_horizonDistance->value / horizon.y);
+  }
+
+  return horizon.y > horizon.x ? horizon : Vec2_Zero();
+}
+
+/**
  * @brief Updates the global uniform buffer object with view and projection matrices for the current frame.
  */
 void R_UpdateUniforms(const RenderView *view) {
@@ -261,12 +277,7 @@ void R_UpdateUniforms(const RenderView *view) {
     const bool distanceFog = view->fogFar > view->fogNear && fogFar > fogNear;
     const bool edgeFog = view->fogEdge > 0.f && renderModels.world;
 
-    // the map's horizon, which the cvar may bring nearer or push farther, its near distance in
-    // proportion, or remove. A map without one gets none: its sky was not chosen to meet the land
-    Vec2 horizon = view->fogHorizon;
-    if (horizon.y > horizon.x && r_horizonDistance->value >= 0.f) {
-      horizon = Vec2_Scale(horizon, r_horizonDistance->value / horizon.y);
-    }
+    const Vec2 horizon = R_ViewHorizon(view);
     const bool horizonFog = horizon.y > horizon.x;
 
     const bool fog = distanceFog || edgeFog || horizonFog;

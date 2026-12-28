@@ -300,9 +300,14 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
  * @return Whether @p block is visible, culled or occluded when drawing @p view.
  * @details The main view has hardware occlusion queries, which subsume frustum culling. A
  * subview cannot use them at all -- they were resolved for a camera somewhere else
- * entirely -- so it culls its own frustum and nothing more.
+ * entirely -- so it culls its own frustum and nothing more. Either is culled by its horizon, to
+ * the faces that it draws: its query's box is its node's, which reaches up into the sky.
  */
 static inline RenderVisibility R_CullBspBlock(const RenderView *view, const RenderBspBlock *block) {
+
+  if (r_cull->value && R_CullHorizon(view, block->visibleBounds)) {
+    return VISIBILITY_CULLED;
+  }
 
   if (view->type == VIEW_SUBVIEW) {
     return R_CullBox(view, block->visibleBounds) ? VISIBILITY_CULLED : VISIBILITY_VISIBLE;

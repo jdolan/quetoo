@@ -63,7 +63,13 @@ static struct {
    * @brief The pipeline.
    */
   GraphicsPipeline *pipeline;
-  
+
+  /**
+   * @brief The pipeline that draws the sky at the far depth, over the whole view, wherever nothing
+   * nearer is drawn.
+   */
+  GraphicsPipeline *farPipeline;
+
   /**
    * @brief Repeating linear sampler, for tiled stage textures.
    */
@@ -273,6 +279,20 @@ void R_DrawSky(const RenderView *view, RenderPass *pass) {
     { .texture = renderContext.nullTexture->texture, .sampler = module.repeatSampler->sampler },
     { .texture = renderContext.nullTexture->texture, .sampler = module.repeatSampler->sampler },
   }, 2);
+
+  // where the world is culled beyond its horizon, nothing is left behind it but the clear color: the
+  // sky's faces are its walls and its ceiling, and the land hides none of them. So the sky is drawn
+  // first at the far depth, as the world faded into it would have shown it, but for the sun's and
+  // the moon's discs, which the faded land hid
+  if (r_cull->value && R_HorizonDistance(view) < FLT_MAX) {
+
+    $(pass, bindPipeline, module.farPipeline);
+
+    const RenderMaterialUniforms material = { .flags = STAGE_NONE };
+    $(pass->commands, pushUniformData, SKY_UNIFORMS_MATERIAL, &material, sizeof(material));
+
+    $(pass, drawPrimitives, 3, 1, 0, 0);
+  }
 
   const RenderBspInlineModel *world = bsp->inlineModels;
   const RenderBspBlock *block = world->blocks;
@@ -639,6 +659,48 @@ static void R_InitSkyPipeline(void) {
 }
 
 /**
+ * @brief Builds the pipeline that draws the sky at the far depth: one triangle over the view, with
+ * no vertex input, which passes the depth test only where the depth is still clear.
+ */
+static void R_InitSkyFarPipeline(void) {
+
+  SDL_GPUGraphicsPipelineCreateInfo info = GPU_GraphicsPipeline3D;
+  info.multisample_state.sample_count = renderSceneSamples;
+  info.depth_stencil_state.compare_op = DEPTH_TEST;
+  info.depth_stencil_state.enable_depth_write = false;
+
+  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+  info.rasterizer_state.fill_mode = R_FillMode();
+
+  info.vertex_input_state = (SDL_GPUVertexInputState) { 0 };
+
+  info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
+    .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
+      R_ViewColorTarget(GPU_BlendStateOpaque),
+      {
+        .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
+        .blend_state = GPU_BlendStateOpaque,
+      },
+    },
+    .num_color_targets = 2,
+    .depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+    .has_depth_stencil_target = true,
+  };
+
+  module.farPipeline = $(renderContext.device, loadGraphicsPipeline,
+    "shaders/sky_far_vs", &(SDL_GPUShaderCreateInfo) {
+      .stage = SDL_GPU_SHADERSTAGE_VERTEX,
+      .num_uniform_buffers = 1,
+    },
+    "shaders/sky_fs", &(SDL_GPUShaderCreateInfo) {
+      .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+      .num_samplers = SKY_NUM_SAMPLERS,
+      .num_uniform_buffers = SKY_NUM_UNIFORMS,
+    },
+    &info);
+}
+
+/**
  * @brief Initializes the sky subsystem and sky pipeline.
  */
 void R_InitSky(void) {
@@ -646,6 +708,8 @@ void R_InitSky(void) {
   memset(&module, 0, sizeof(module));
 
   R_InitSkyPipeline();
+
+  R_InitSkyFarPipeline();
 
   R_InitSkyBlendPipeline();
 }
@@ -656,6 +720,7 @@ void R_InitSky(void) {
 void R_ShutdownSky(void) {
 
   module.pipeline = release(module.pipeline);
+  module.farPipeline = release(module.farPipeline);
   module.blendPipeline = release(module.blendPipeline);
   module.clampSampler = release(module.clampSampler);
   module.repeatSampler = release(module.repeatSampler);
