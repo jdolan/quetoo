@@ -197,9 +197,11 @@ def smooth(values, sigma: float):
   return np.apply_along_axis(lambda col: np.convolve(col, kernel, mode="valid"), 0, padded)[:values.shape[0], :values.shape[1]]
 
 
-def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0) -> dict:
+def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None) -> dict:
   """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
-  image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units."""
+  image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units. `rails`, the lines of the
+  map's railway (`terrainfu/rails.py`), have the woods cleared from under them, as a road's are, a texel to each side, in the terrain
+  map and not in the houses image."""
   import numpy as np
   from PIL import Image
   from .front import from_band
@@ -228,6 +230,13 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   if forest in groups:
     # and the trees that line them stand where they are laid, as the woods do
     terrain[..., 1] = np.maximum(terrain[..., 1], np.round(opacity(forest) * 255).astype(np.uint8))
+  if rails:
+    # a railway is cut through a wood as wide as a road, and no tree stands on it or a texel from its edge; it is never written in
+    # red, which is the roads'
+    from scipy.ndimage import maximum_filter
+    from .rails import GRASS_KEEP, raster
+    clear = np.clip(maximum_filter(raster(rails, size, terrain.shape[0], GRASS_KEEP), size=3) * 2.0, 0.0, 1.0)
+    terrain[..., 1] = np.round(terrain[..., 1] * (1.0 - clear)).astype(np.uint8)
   city = opacity("city") >= 0.5
   front = from_band(opacity("front") >= 0.5, size, fade)
 
@@ -268,6 +277,8 @@ def add_arguments(p):
                       "for one of 8 bits, 0 for one of 16 or more)")
   p.add_argument("--fade", type=float, default=450.0,
                  help="how far the front's mask fades across its painted edges, as `terrainfu front --fade` (default 450)")
+  p.add_argument("--rails", metavar="FILE", help="the railway, the corners of its `_rails.ent` or its mask over the same extent: its lines "
+                                                 "have the woods of the terrain map cleared from under them, as wide as a road's")
   p.add_argument("--keep", metavar="DIR", help="keeps GIMP's raw layers in this directory, for a look")
 
 
@@ -283,7 +294,15 @@ def run(args) -> int:
     sizes, bits = render(args.xcf, directory)
     groups = {group: load(directory, group, size) for group, size in sizes.items()}
     sigma = args.smooth if args.smooth is not None else (1.0 if bits == 8 else 0.0)
-    made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade)
+    rails = None
+    if args.rails:
+      from .rails import read as read_rails
+      try:
+        rails = read_rails(args.rails, args.size)
+      except ValueError as e:
+        print(f"terrainfu xcf: {e}", file=sys.stderr)
+        return 1
+    made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade, rails)
     for suffix, image in made.items():
       path = os.path.join(args.output, f"{name}-{suffix}.png")
       image.save(path, optimize=True)

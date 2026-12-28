@@ -1867,9 +1867,10 @@ def add_arguments(p):
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS",
                  help="a place that a disc this many times as wide as the map's roads mostly are fits in is a square or a roundabout, "
                       "and is painted as it is drawn (default %(default)g)")
-  p.add_argument("--rails", metavar="MASK",
-                 help="the railway's mask over the --terrain map's extent, white, `<map>-rails.png`: a single track is painted about its "
-                      "lines, ballast and sleepers, under the roads that cross it")
+  p.add_argument("--rails", metavar="FILE",
+                 help="the railway: the corners of its `_rails.ent`, whose straights a train drives, or its mask over the --terrain map's "
+                      "extent, white, `<map>-rails.png`; a single track is painted about its lines, ballast and sleepers, under the roads "
+                      "that cross it")
   p.add_argument("--main-roads", metavar="TERRAIN",
                  help="the --terrain map without the roads that are back roads whatever their width, which `terrainfu xcf` writes "
                       "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is back roads")
@@ -1963,8 +1964,8 @@ def run(args) -> int:
       road_widths = RoadWidths(args.road_width[0], args.road_width[-1], args.road_main_over, apart, args.road_square)
     rails = None
     if getattr(args, "rails", None):
-      from .rails import Rails
-      rails = Rails(load_gray(args.rails, GroundError), args.size[0], args.pixels)
+      from .rails import Rails, read as read_rails
+      rails = Rails(read_rails(args.rails, args.size[0], GroundError), args.size[0], args.pixels)
     front = load_gray(args.front, GroundError) if args.front else None
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
     gardens_ = getattr(args, "gardens", None)

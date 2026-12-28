@@ -148,9 +148,10 @@ class FindTest(unittest.TestCase):
     return river_fields(blue, self.SIZE)
 
   def crossing(self, span=40.0, needed=False, goes_on=(True, True), y=0.0, wander=0.0):
-    xs = np.arange(-span / 2, span / 2 + 0.5, 1.0)
-    wet = np.column_stack((xs, y + wander * np.sin(xs / 6.0)))
-    return {"in": wet[0] - [12, 0], "out": wet[-1] + [12, 0], "length": span + 24, "wet": span, "wet_pts": wet, "pts": wet,
+    xs = np.arange(-span / 2 - 12, span / 2 + 12.5, 1.0)
+    pts = np.column_stack((xs, y + wander * np.sin(np.pi * (xs + span / 2) / span) * (np.abs(xs) <= span / 2)))
+    wet = pts[np.abs(xs) <= span / 2]
+    return {"in": pts[0], "out": pts[-1], "length": span + 24, "wet": span, "wet_pts": wet, "pts": pts,
             "goes_on": goes_on, "needed": needed, "width": 8.0}
 
   def blue_river(self):
@@ -199,6 +200,10 @@ class FindTest(unittest.TestCase):
     f = self.find(self.crossing(span=60.0, needed=True, wander=12.0), self.blue_river())
     self.assertIsNone(f.bridge)
     self.assertIn("bends", f.why)
+
+  def test_a_wide_river_s_road_may_bow_a_little_over_the_water_that_the_ground_does_not_paint(self):
+    f = self.find(self.crossing(span=160.0, needed=True, wander=8.0), self.blue_river())
+    self.assertIsNotNone(f.bridge, f.why)
 
   def test_the_kind_of_water_is_told_by_its_shape(self):
     texel = self.SIZE / self.PIXELS

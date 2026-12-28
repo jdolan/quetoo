@@ -501,7 +501,8 @@ def grid(cv, rgb, spacing, grain):
 def chart(heights, terrain, built, size, z_range, pixels, seed, spacing=1000.0, front=None, rails=None):
   """The chart of a terrain, as an array of `pixels` square of RGB bytes.
 
-  `rails`, if given, is the railway's mask over the terrain's extent, `<map>-rails.png`: a heavy line with cross-ties, over the roads.
+  `rails`, if given, is the railway's lines, or its mask over the terrain's extent, `<map>-rails.png`: a heavy line with cross-ties,
+  over the roads.
   `front`, if given, is a mask of no man's land over the terrain's extent, as `terrainfu front` draws, and the
   chart draws the front by it. Its ink comes from a random stream of its own, so that the chart beyond the front
   is the chart without it, pixel for pixel: it changes only where the mask is above 0, and the few pixels that a
@@ -547,7 +548,8 @@ def add_arguments(p):
   p.add_argument("--buildings", required=True, help="the buildings' manifest, buildings.json, which gives their footprints")
   p.add_argument("--front", metavar="MASK", help="a front's mask over the same extent, as `terrainfu front` draws: its "
                                                  "trenches, wire and shelled ground are drawn, and its woods cleared")
-  p.add_argument("--rails", metavar="MASK", help="the railway's mask over the same extent, white, `<map>-rails.png`: it is drawn as a heavy line with cross-ties")
+  p.add_argument("--rails", metavar="FILE", help="the railway: the corners of its `_rails.ent`, or its mask over the same extent, white, "
+                                                 "`<map>-rails.png`: it is drawn as a heavy line with cross-ties")
   p.add_argument("--pixels", type=int, default=4096, help="the chart's width and height (default 4096)")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
   p.add_argument("--grid", type=float, default=1000.0, help="the grid's squares' sides, in units (default 1000)")
@@ -566,7 +568,8 @@ def run(args) -> int:
     heights = load_gray(args.heightmap, ChartError)
     terrain = load_rgb(args.terrain, ChartError, dtype=np.float32)
     front = load_gray(args.front, ChartError) if args.front else None
-    rails = load_gray(args.rails, ChartError) if args.rails else None
+    from .rails import read as read_rails
+    rails = read_rails(args.rails, args.size[0], ChartError) if args.rails else None
     built = read_buildings(args.map, args.buildings)
     rgb = chart(heights, terrain, built, args.size[0], args.z_range, args.pixels, args.seed, args.grid, front, rails)
     Image.fromarray(rgb, "RGB").save(args.output, quality=args.quality, optimize=True)

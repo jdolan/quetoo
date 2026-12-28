@@ -235,6 +235,9 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   when the file has such a layer. A map that has them sets `<map>_AERODROMES` in aces-data's maps Makefile, which reads
   houses where the map's buildings are stood. The end of the name is the one exception to a layer belonging to a group by
   its start, and `APART` in `xcf.py` is the one place it is kept.
+- `--rails FILE`, a railway's corners (`scenarios/<map>/_rails.ent`) or its mask, cuts the woods of the terrain map through under its
+  lines, as wide as a road is painted and a texel to each side, so that no tree stands on a track. It is never written in red, which is
+  the roads', and `NAME-houses.png` has no cutting.
 - The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
   is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
   `terrainfu front` draws from points fades, so the front-line trenches, where the mask is 0.8, lie about a fifth of
@@ -736,10 +739,12 @@ map take the road where it is painted. A gap between two bands of road narrower 
 7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
 lines are the same with them and without.
 
-`--rails MASK` paints a railway (`terrainfu/rails.py`): MASK is `<map>-rails.png`, white, the track's middle, a line two of the terrain map's
-pixels wide, whose lines are found as the roads' are (thinned at its own pixels, spurs pruned, smoothed). A single track is a bed of pale grey
-ballast 5 units wide with a dark band of sleepers and rails 2.2 wide down it, each at its own colour all along the line, whatever field it
-crosses, standing 0.3 units over the ground (divided by the roughness, as the other relief of the crops is), laid before the roads, which
+`--rails FILE` paints a railway (`terrainfu/rails.py`): FILE is the `path_corner`s of the map's `_rails.ent`, whose straights between corners
+are what a train drives, painted dead straight (corners no more than about 30 m apart on a curve), or, where a map has none yet,
+`<map>-rails.png`, white, the track's middle, a line two of the terrain map's pixels wide, whose lines are found as the roads' are (thinned at
+its own pixels, spurs pruned, smoothed), and follow its steps a little. A single track is a bed of pale grey
+ballast 5 units wide with a dark band of sleepers and rails 3 wide down it, each at its own colour all along the line, whatever field it
+crosses, counted in sixteen parts of each texel so that it is as dark all along as it is wide, standing 0.3 units over the ground (divided by the roughness, as the other relief of the crops is), laid before the roads, which
 cross it as they cross anything. A texel of the 8k ground is 1.5 to 2.4 units, so the bed is two or three texels and the sleepers one or
 two: from a few hundred units it reads as a dark line with a pale fringe.
 The woods are cleared from under it by `terrainfu xcf`, not here.
@@ -806,6 +811,8 @@ terrainfu mask cappy-terrain.png cappy-grass.png
 - The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
   (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
   `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+- `--rails FILE --size UNITS` takes a railway out too (the corners of `_rails.ent`, or its mask), drawn two pixels wide as a road is, and with
+  the same margin: a train does not stand in grass to its axles.
 
 It needs numpy, scipy and Pillow.
 
@@ -987,8 +994,8 @@ terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range
   it the source terrain map, not the one with its woods cleared: the chart clears them itself, and draws what stood.
   Both teams' trenches are in the same black ink, as the chart is the same image for both; the game draws friend and
   foe over it in blue and red. Beyond the front the chart is the chart without it, pixel for pixel.
-- `--rails MASK` draws the railway (`terrainfu/rails.py`, `<map>-rails.png`: white, the track's middle, two terrain-map pixels wide) as
-  a heavy black line with a cross-tie every few pixels, over the roads, as a trench map's railways are.
+- `--rails FILE` draws the railway (`terrainfu/rails.py`, the corners of `_rails.ent` or `<map>-rails.png`: white, the track's middle, two
+  terrain-map pixels wide) as a heavy black line with a cross-tie every few pixels, over the roads, as a trench map's railways are.
 - The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
   origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
 - `--grid` sets the grid squares' side in units (default 1000), and `--quality` (default 90) is a JPEG's quality;
