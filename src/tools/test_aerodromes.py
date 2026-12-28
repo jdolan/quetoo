@@ -54,8 +54,9 @@ def world(roads=(), water=(), woods=()):
   return t
 
 
-def lay(terrain, fields, **kw):
-  heights = np.zeros((64, 64))
+def lay(terrain, fields, heights=None, **kw):
+  if heights is None:
+    heights = np.zeros((64, 64))
   return aerodromes.lay(terrain, heights, SIZE, (0, 100), fields, **kw)
 
 
@@ -117,6 +118,22 @@ class LayTest(unittest.TestCase):
     self.assertLess(abs(t.join[0] - 1000), 8.0)
     self.assertGreater(t.length, 2500.0)
     self.assertGreater(float(laid.max()), 0.9)
+
+  def test_ground_steeper_than_fifteen_degrees_costs_a_road_a_good_deal_more(self):
+    fields = aerodromes.read_fields(part(self.FIELD))
+    grid = aerodromes.Grid(PIXELS, SIZE)
+    cell = SIZE / (PIXELS - 1)
+    terrain = np.zeros((PIXELS, PIXELS, 3))
+
+    def cost(degrees):
+      # a ramp up from west to east at this slope
+      z = np.tile(np.arange(PIXELS) * cell * math.tan(math.radians(degrees)), (PIXELS, 1))
+      free, _ = aerodromes.cost_grid(terrain, z, grid, fields)
+      return float(free[PIXELS // 2, PIXELS // 2 + 100])
+
+    self.assertGreater(cost(aerodromes.STEEP + 1.0) - cost(aerodromes.STEEP - 1.0), aerodromes.STEEP_COST)
+    # and steepness is no more than the quadratic cost's below it
+    self.assertLess(cost(aerodromes.STEEP - 1.0) - cost(aerodromes.STEEP - 2.0), 10.0)
 
   def test_it_keeps_out_of_the_landing_ground_and_does_not_cross_its_line(self):
     fields = aerodromes.read_fields(part(self.FIELD))

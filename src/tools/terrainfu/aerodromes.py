@@ -80,8 +80,9 @@ BUILDING_MARGIN = 8.0
 POINT_RADIUS = 40.0  # a gun's or a nest's
 # a branch of the roads shorter than this, in units, is a lane to a farm or a gun, and is not reached for
 SPUR = 300.0
-# a slope that a road is reported for, in degrees
+# a slope that a road is reported for, in degrees, and what a cell of it costs a road more, so that it goes a little round
 STEEP = 15.0
+STEEP_COST = 150.0
 # the path of cells is smoothed by a Gaussian of this many cells, its ends held where they are, which rounds its bends
 # by a few units and no more
 SMOOTH = 3.0
@@ -248,7 +249,8 @@ def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=()):
   landing ground and along its line, and by a building, a gun or a nest."""
   from scipy.ndimage import binary_dilation, gaussian_filter
   cell = (grid.size / (grid.pixels - 1),) * 2
-  out = 1.0 + 4.0 * (slopes(z, cell) / 10.0) ** 2
+  slope = slopes(z, cell)
+  out = 1.0 + 4.0 * (slope / 10.0) ** 2 + STEEP_COST * (slope > STEEP)
   green = terrain[..., 1]
   out += WOOD_COST * (green > 0.5)
   # a wood's heart costs more than the hedge rows between the fields, which a road passes through by a gap
