@@ -707,6 +707,12 @@ are models, and a canopy that parallax shifted would swim beneath them. `--heigh
 The normal map, the specular map and the height are the texture's size, as the engine loads them (it stretches any smaller
 to the diffuse's).
 
+`--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
+(the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for
+that, but the woods' canopy is a crown's own relief in metres, so it is painted R times shallower. Without it a crown
+reads as a face that is all but upright, and in a low sun a third of the woods that lie beyond where the trees are drawn are
+black, foreshortened into stripes along the slopes.
+
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
 holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along both edges of the mask's core

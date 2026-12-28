@@ -1182,6 +1182,25 @@ class GroundTest(unittest.TestCase):
     self.assertGreater(float(np.abs(normal[10:100, 5:15] - normal2[10:100, 5:15]).mean()), 0.001)
     np.testing.assert_allclose(height[10:100, 5:15].mean(), height2[10:100, 5:15].mean(), atol=0.05)
 
+  def test_relief_paints_the_canopy_that_much_shallower_for_the_materials_roughness(self):
+    # the material multiplies the normal map's slopes as it draws them, and the land's faint relief is painted for that; a
+    # crown's lumps are its own relief in metres, so a roughness of 4 paints them a quarter as steep, or they are black
+    flat = np.zeros((16, 16))
+    woods = np.zeros((128, 128), dtype=np.float32)
+    woods[:, :64] = 1.0
+    masks = (np.zeros_like(woods), woods, np.zeros_like(woods))
+    preset = {**self.preset, "undulation": (0.0, 40.0)}  # so that the lumps are all that tilts the woods
+
+    def slope(roughness):
+      normal, _, _, _ = ground.relief(flat, np.zeros_like(woods), masks, (512, 512), (0, 100), 184.0, 128, preset, 4,
+                                      roughness=roughness)
+      n = normal[10:100, 12:50] * 2 - 1
+      return float((np.hypot(n[..., 0], n[..., 1]) / n[..., 2]).mean())
+
+    plain, rough = slope(1.0), slope(4.0)
+    self.assertGreater(plain, 0.02)
+    self.assertAlmostEqual(plain / rough, 4.0, delta=0.12)
+
   def test_main_writes_the_height_as_an_image_of_its_own(self):
     import tempfile, os
     from PIL import Image
@@ -1204,6 +1223,7 @@ class GroundTest(unittest.TestCase):
         for bad in (["2", "2"], ["3", "-3"]):
           self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-range", *bad]), 1)
         self.assertEqual(terrainfu.main(base + ["--height-image", png, "--height-detail", "0"]), 1)
+        self.assertEqual(terrainfu.main(base + ["--normalmap", norm, "--roughness", "0"]), 1)
 
   def test_main_writes_the_normal_specular_and_height_at_the_textures_size(self):
     import tempfile, os
