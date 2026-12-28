@@ -412,8 +412,8 @@ START_TEST(vehicle_is_found_by_its_entity) {
 /**
  * @brief A road of three roads that meet at a junction, in the maps tool's format: road 1 runs east from a dead end at
  * x = 0 to the junction at x = 400, road 2 north from it to a dead end at y = 200, and road 3 east to a dead end at
- * x = 600; each lane a direction, on the right, 1.5 m from the road's middle, and every lane that leaves the junction
- * starts with a corner named `j2`, and every lane that arrives ends with the target `j2`.
+ * x = 600; each one chain, on the road's middle, and every road that leaves the junction starts with a corner named `j2`,
+ * at its centre, and every road that arrives ends with the target `j2`.
  */
 static char testRoads[1 << 21];
 static size_t testRoadsLength;
@@ -424,7 +424,7 @@ static size_t testRoadsLength;
  */
 static float testRoadsSlope;
 
-static void Test_RoadsAdd(const char *name, const char *target, const char *reverse, float x, float y) {
+static void Test_RoadsAdd(const char *name, const char *target, float x, float y) {
 
   char *out = testRoads + testRoadsLength;
   const size_t room = sizeof(testRoads) - testRoadsLength;
@@ -433,10 +433,6 @@ static void Test_RoadsAdd(const char *name, const char *target, const char *reve
 
   if (*target) {
     n += (size_t) snprintf(out + n, room - n, "\"target\" \"%s\" ", target);
-  }
-
-  if (*reverse) {
-    n += (size_t) snprintf(out + n, room - n, "\"reverse\" \"%s\" ", reverse);
   }
 
   n += (size_t) snprintf(out + n, room - n, "\"origin\" \"%g %g %g\" }\n", x, y, testRoadsSlope * x);
@@ -449,33 +445,22 @@ static void Test_RoadsFixture(void) {
   testRoadsLength = 0;
   testRoads[0] = '\0';
 
-  // road 1: the east-bound lane, then the west-bound, whose first corner is the junction's
-  Test_RoadsAdd("r1f0", "r1f1", "r1b4", 0.f, -1.5f);
-  Test_RoadsAdd("r1f1", "r1f2", "r1b3", 100.f, -1.5f);
-  Test_RoadsAdd("r1f2", "r1f3", "r1b2", 200.f, -1.5f);
-  Test_RoadsAdd("r1f3", "r1f4", "r1b1", 300.f, -1.5f);
-  Test_RoadsAdd("r1f4", "j2", "r1b1", 398.f, -1.5f);
-  Test_RoadsAdd("j2", "r1b1", "r1f4", 398.f, 1.5f);
-  Test_RoadsAdd("r1b1", "r1b2", "r1f3", 300.f, 1.5f);
-  Test_RoadsAdd("r1b2", "r1b3", "r1f2", 200.f, 1.5f);
-  Test_RoadsAdd("r1b3", "r1b4", "r1f1", 100.f, 1.5f);
-  Test_RoadsAdd("r1b4", "", "r1f0", 0.f, 1.5f);
+  // road 1, from its dead end to the junction
+  Test_RoadsAdd("r1f0", "r1f1", 0.f, 0.f);
+  Test_RoadsAdd("r1f1", "r1f2", 100.f, 0.f);
+  Test_RoadsAdd("r1f2", "r1f3", 200.f, 0.f);
+  Test_RoadsAdd("r1f3", "r1f4", 300.f, 0.f);
+  Test_RoadsAdd("r1f4", "j2", 380.f, 0.f);
 
-  // road 2: north-bound on the east side, south-bound on the west
-  Test_RoadsAdd("j2", "r2f1", "r2b2", 401.5f, 2.f);
-  Test_RoadsAdd("r2f1", "r2f2", "r2b1", 401.5f, 100.f);
-  Test_RoadsAdd("r2f2", "", "r2b0", 401.5f, 200.f);
-  Test_RoadsAdd("r2b0", "r2b1", "r2f2", 398.5f, 200.f);
-  Test_RoadsAdd("r2b1", "r2b2", "r2f1", 398.5f, 100.f);
-  Test_RoadsAdd("r2b2", "j2", "r2f1", 398.5f, 2.f);
+  // road 2, north from the junction
+  Test_RoadsAdd("j2", "r2f1", 400.f, 0.f);
+  Test_RoadsAdd("r2f1", "r2f2", 400.f, 100.f);
+  Test_RoadsAdd("r2f2", "", 400.f, 200.f);
 
-  // road 3: east-bound on the south side, west-bound on the north
-  Test_RoadsAdd("j2", "r3f1", "r3b2", 402.f, -1.5f);
-  Test_RoadsAdd("r3f1", "r3f2", "r3b1", 500.f, -1.5f);
-  Test_RoadsAdd("r3f2", "", "r3b0", 600.f, -1.5f);
-  Test_RoadsAdd("r3b0", "r3b1", "r3f2", 600.f, 1.5f);
-  Test_RoadsAdd("r3b1", "r3b2", "r3f1", 500.f, 1.5f);
-  Test_RoadsAdd("r3b2", "j2", "r3f1", 402.f, 1.5f);
+  // road 3, east from it
+  Test_RoadsAdd("j2", "r3f1", 400.f, 0.f);
+  Test_RoadsAdd("r3f1", "r3f2", 500.f, 0.f);
+  Test_RoadsAdd("r3f2", "", 600.f, 0.f);
 }
 
 static int64_t Test_RoadsLoadFile(const char *name, void **buffer) {
@@ -637,10 +622,28 @@ static void Test_DriveFrames(int32_t frames, void (*each)(void)) {
 }
 
 /**
- * @brief The corners that the maps tool wrote are read into a table, and not spawned: their names are linked to one
- * another, a name that several share is the first of them with the others chained after it, in the order they were read,
- * a lane's end has no next, and a link to a name that is none's is warned of, once. A scenario's own corner joins the same
- * table, with its speed, its wait and its net, and its entity is freed. A level holds no more than its cap.
+ * @return True if the place `a` leads to the place `b`, and `b` leads back.
+ */
+static bool Test_Linked(int32_t a, int32_t b) {
+
+  bool there = false, back = false;
+
+  for (int32_t i = 0; i < gameCorners[a].numLinks; i++) {
+    there |= gameCorners[a].links[i] == b;
+  }
+  for (int32_t i = 0; i < gameCorners[b].numLinks; i++) {
+    back |= gameCorners[b].links[i] == a;
+  }
+
+  return there && back;
+}
+
+/**
+ * @brief The corners that the maps tool wrote are read into a table, and not spawned: a road is one chain, and each
+ * corner leads to the one that it targets and to the one that targets it, so that it is driven either way. The corners
+ * that share a name are one place, a junction, which the first of them is, and the roads that meet there are all its links.
+ * A link to a name that is none's is warned of, once. A scenario's own corner joins the same table, with its speed, its
+ * wait and its net, and its entity is freed. A level holds no more than its cap.
  */
 START_TEST(road_table_links_the_corners) {
 
@@ -650,34 +653,40 @@ START_TEST(road_table_links_the_corners) {
   G_LoadRoads();
   G_InitRoads();
 
-  ck_assert_int_eq(gameNumCorners, 22);
+  ck_assert_int_eq(gameNumCorners, 11);
   ck_assert_int_eq(testVehicleWarnings, 0);
 
+  // a corner of the road's middle leads to the one before it and the one after
   const int32_t f1 = G_Corner("r1f1");
   ck_assert_int_ge(f1, 0);
-  ck_assert_int_eq(gameCorners[f1].next, G_Corner("r1f2"));
-  ck_assert_int_eq(gameCorners[f1].reverse, G_Corner("r1b3"));
+  ck_assert_int_eq(gameCorners[f1].numLinks, 2);
+  ck_assert(Test_Linked(f1, G_Corner("r1f0")));
+  ck_assert(Test_Linked(f1, G_Corner("r1f2")));
   ck_assert_float_eq(gameCorners[f1].origin.x, 100.f);
-  ck_assert_float_eq(gameCorners[f1].origin.y, -1.5f);
+  ck_assert_float_eq(gameCorners[f1].origin.y, 0.f);
   ck_assert_int_eq(gameCorners[f1].net, G_NET_ROAD);
 
-  // a dead end has no next, and is turned round by its reverse
-  const int32_t end = G_Corner("r1b4");
-  ck_assert_int_eq(gameCorners[end].next, -1);
-  ck_assert_int_eq(gameCorners[end].reverse, G_Corner("r1f0"));
+  // a dead end leads back, and only back
+  const int32_t end = G_Corner("r2f2");
+  ck_assert_int_eq(gameCorners[end].numLinks, 1);
+  ck_assert(Test_Linked(end, G_Corner("r2f1")));
 
-  // the junction is three corners, in the order of the file, and the lane that arrives names the first of them
+  // the junction is one place, the first of its corners, which the road that arrives names, and the two that leave lead from
   const int32_t j2 = G_Corner("j2");
-  ck_assert_int_eq(gameCorners[G_Corner("r1f4")].next, j2);
+  ck_assert_int_eq(gameCorners[j2].numLinks, 3);
+  ck_assert(Test_Linked(j2, G_Corner("r1f4")));
+  ck_assert(Test_Linked(j2, G_Corner("r2f1")));
+  ck_assert(Test_Linked(j2, G_Corner("r3f1")));
+  ck_assert_float_eq(gameCorners[j2].origin.x, 400.f);
 
   int32_t joined = 0;
-  for (int32_t i = j2; i != -1; i = gameCorners[i].same) {
-    ck_assert_str_eq(gameCorners[i].name, "j2");
-    joined++;
+  for (int32_t i = 0; i < gameNumCorners; i++) {
+    if (!strcmp(gameCorners[i].name, "j2")) {
+      joined++;
+      ck_assert(i == j2 || gameCorners[i].numLinks == 0);
+    }
   }
-  ck_assert_int_eq(joined, 3);
-  ck_assert_float_eq(gameCorners[j2].origin.x, 398.f);
-  ck_assert_float_eq(gameCorners[gameCorners[j2].same].origin.x, 401.5f);
+  ck_assert_int_eq(joined, 2);
 
   ck_assert_int_eq(G_Corner("nothing"), -1);
   ck_assert_int_eq(G_Corner(""), -1);
@@ -693,14 +702,14 @@ START_TEST(road_table_links_the_corners) {
   release(defs);
 
   ck_assert_ptr_eq(testFreed, &ent);
-  ck_assert_int_eq(gameNumCorners, 23);
+  ck_assert_int_eq(gameNumCorners, 12);
 
   testVehicleWarnings = 0;
   G_InitRoads();
   ck_assert_int_eq(testVehicleWarnings, 1);
 
   const GameCorner *quay = &gameCorners[G_Corner("quay")];
-  ck_assert_int_eq(quay->next, -1);
+  ck_assert_int_eq(quay->numLinks, 0);
   ck_assert_float_eq(quay->speed, 2.f);
   ck_assert_uint_eq(quay->wait, 3000);
   ck_assert_int_eq(quay->net, G_NET_RAIL);
@@ -709,7 +718,7 @@ START_TEST(road_table_links_the_corners) {
   // sixteen thousand corners and some are a level's
   testRoadsLength = 0;
   for (int32_t i = 0; i < G_MAX_CORNERS + 6; i++) {
-    Test_RoadsAdd(va("c%d", i), i + 1 < G_MAX_CORNERS ? va("c%d", i + 1) : "", "", (float) i, 0.f);
+    Test_RoadsAdd(va("c%d", i), i + 1 < G_MAX_CORNERS ? va("c%d", i + 1) : "", (float) i, 0.f);
   }
 
   testVehicleWarnings = 0;
@@ -719,7 +728,7 @@ START_TEST(road_table_links_the_corners) {
 
   ck_assert_int_eq(gameNumCorners, G_MAX_CORNERS);
   ck_assert_int_eq(testVehicleWarnings, 1);
-  ck_assert_int_eq(gameCorners[G_Corner("c16000")].next, G_Corner("c16001"));
+  ck_assert(Test_Linked(G_Corner("c16000"), G_Corner("c16001")));
 } END_TEST
 
 /**
@@ -740,7 +749,7 @@ START_TEST(vehicle_follows_the_road_over_the_ground) {
 
   Test_RoadsFixture();
 
-  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -1.5 -9\" \"target\" \"r1f1\"");
+  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -2.5 -9\" \"target\" \"r1f1\"");
   ck_assert_ptr_nonnull(v);
 
   // put 9 metres into the hill, it is stood on the ground by the spawn
@@ -781,14 +790,15 @@ START_TEST(vehicle_follows_the_road_over_the_ground) {
 } END_TEST
 
 /**
- * @brief A vehicle that has a corner to drive to drives the road: down the lane, in the lane, on the ground, at its
- * speed, and round the corners that it comes to by a curve that it steers by no faster than its wheels turn.
+ * @brief A vehicle that has a corner to drive to drives the road: down its right side, a lane to the right of the
+ * corners, on the ground, at its speed, and round the corners that it comes to by a curve that it steers by no faster
+ * than its wheels turn.
  */
 START_TEST(vehicle_drives_the_lane) {
 
   Test_DriveSetup();
 
-  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -1.5 0\" \"target\" \"r1f1\"");
+  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -2.5 0\" \"target\" \"r1f1\"");
   ck_assert_ptr_nonnull(v);
   Test_DriveStart();
   ck_assert(v->driving);
@@ -804,7 +814,7 @@ START_TEST(vehicle_drives_the_lane) {
 
     // on the first road, in the lane, until it nears the junction
     if (ent->s.origin.x < 380.f) {
-      maxOff = Maxf(maxOff, fabsf(ent->s.origin.y + 1.5f));
+      maxOff = Maxf(maxOff, fabsf(ent->s.origin.y + v->lane));
     }
 
     maxTurn = Maxf(maxTurn, fabsf(AngleDelta(yaw, ent->s.angles.y)));
@@ -826,17 +836,17 @@ START_TEST(vehicle_drives_the_lane) {
 } END_TEST
 
 /**
- * @brief A vehicle that comes to a fork takes either of the roads on, and never the lane that leads back the way that it
+ * @brief A vehicle that comes to a fork takes either of the roads on, and never the one that leads back the way that it
  * came, or it would turn round at every junction.
  */
-START_TEST(fork_never_takes_the_lane_back) {
+START_TEST(fork_never_turns_back) {
 
   int32_t north = 0, east = 0, back = 0;
 
   for (int32_t trial = 0; trial < 32; trial++) {
 
     Test_DriveSetup();
-    Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"300 -1.5 0\" \"target\" \"r1f4\"");
+    Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"300 -2.5 0\" \"target\" \"r1f4\"");
     Test_DriveStart();
 
     // far enough to have taken the fork, and gone some way up the road that it took
@@ -859,13 +869,111 @@ START_TEST(fork_never_takes_the_lane_back) {
 END_TEST
 
 /**
- * @brief Where a road ends, a vehicle stops, comes about on the spot, and drives back down the other lane.
+ * @brief A vehicle drives to the right of the road's middle, so that those that meet pass one another with the width of
+ * two lanes between them, and neither slows: there is no sensing in it, but where they drive. Set down on the middle, it
+ * steers onto its lane.
+ */
+START_TEST(oncoming_vehicles_pass_on_their_right) {
+
+  Test_DriveSetup();
+
+  GameVehicle *east = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 0 0\" \"target\" \"r1f1\"");
+  GameVehicle *west = Test_DriveSpawn(1, "func_vehicle", NULL, "\"origin\" \"300 0 0\" \"angle\" \"180\" \"target\" \"r1f2\"");
+  Test_DriveStart();
+
+  ck_assert(east->driving);
+  ck_assert(west->driving);
+  ck_assert_float_eq(east->lane, G_VEHICLE_LANE);
+
+  const GameEntity *a = &testDriveEntities[0], *b = &testDriveEntities[1];
+
+  float closest = FLT_MAX, slowest = FLT_MAX;
+  bool passed = false;
+
+  for (int32_t i = 0; i < 4 * 20 * 14; i++) {
+    Test_DriveFrames(1, NULL);
+
+    // before the junction, which is 380 m on
+    if (a->s.origin.x < 360.f) {
+      closest = Minf(closest, Vec3_Distance(a->s.origin, b->s.origin));
+    }
+
+    // the two, a few seconds after they have set off
+    if (i > 4 * 20 * 4 && a->s.origin.x < b->s.origin.x + 60.f) {
+      slowest = Minf(slowest, Minf(east->speed, west->speed));
+    }
+
+    passed |= a->s.origin.x > b->s.origin.x;
+  }
+
+  ck_assert(passed);
+  ck_assert_float_ge(closest, 4.8f);
+  ck_assert_float_gt(slowest, 2.f);
+}
+END_TEST
+
+/**
+ * @brief A vehicle rounds the corner that its own line makes, a lane to the right of the road's: inside the corner of a
+ * right turn, outside a left, and on its line down the straights between them.
+ */
+START_TEST(vehicle_rounds_its_own_corner) {
+
+  Test_DriveSetup();
+
+  // east, a right turn to the south, a left turn to the east again
+  testRoadsLength = 0;
+  Test_RoadsAdd("p0", "p1", 0.f, 0.f);
+  Test_RoadsAdd("p1", "p2", 100.f, 0.f);
+  Test_RoadsAdd("p2", "p3", 100.f, -100.f);
+  Test_RoadsAdd("p3", "p4", 200.f, -100.f);
+  Test_RoadsAdd("p4", "", 300.f, -100.f);
+
+  Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -2.5 0\" \"target\" \"p1\"");
+  Test_DriveStart();
+
+  const GameEntity *ent = &testDriveEntities[0];
+
+  float maxX = -FLT_MAX, apex = FLT_MAX, southOff = 0.f, eastOff = 0.f;
+
+  for (int32_t i = 0; i < 4 * 20 * 60 && ent->s.origin.x < 290.f; i++) {
+    Test_DriveFrames(1, NULL);
+
+    const Vec3 at = ent->s.origin;
+
+    // inside the right turn, the road's corner is at (100, 0) and its line's at (97.5, -2.5)
+    if (at.y > -12.f && at.x > 80.f && at.x < 110.f) {
+      apex = Minf(apex, Vec3_Distance(at, MakeVec3(97.5f, -2.5f, 0.f)));
+      maxX = Maxf(maxX, at.x);
+    }
+
+    // down the south leg, which has the west side of its road, and the east leg after it the south
+    if (at.y < -12.f && at.y > -90.f) {
+      southOff = Maxf(southOff, fabsf(at.x - 97.5f));
+    }
+    if (at.x > 115.f && at.x < 190.f) {
+      eastOff = Maxf(eastOff, fabsf(at.y + 102.5f));
+    }
+  }
+
+  ck_assert_float_gt(ent->s.origin.x, 250.f);
+  ck_assert_float_lt(southOff, .05f);
+  ck_assert_float_lt(eastOff, .05f);
+
+  // it never goes outside the line of the road's right, nor farther from the line's corner than a curve that cuts it
+  ck_assert_float_lt(maxX, 97.6f);
+  ck_assert_float_gt(apex, 1.5f);
+  ck_assert_float_lt(apex, 2.f);
+}
+END_TEST
+
+/**
+ * @brief Where a road ends, a vehicle stops, comes about on the spot, and drives back on its right, across the road.
  */
 START_TEST(road_end_turns_the_vehicle_round) {
 
   Test_DriveSetup();
 
-  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"40 1.5 0\" \"angle\" \"180\" \"target\" \"r1b4\"");
+  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"40 2.5 0\" \"angle\" \"180\" \"target\" \"r1f0\"");
   Test_DriveStart();
   ck_assert(v->driving);
 
@@ -908,7 +1016,7 @@ START_TEST(team_vehicle_turns_round_at_the_front) {
   }
   Test_DriveGround();
 
-  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle_team1", &gameTeamList[TEAM_RED], "\"origin\" \"0 -1.5 0\" \"target\" \"r1f1\"");
+  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle_team1", &gameTeamList[TEAM_RED], "\"origin\" \"0 -2.5 0\" \"target\" \"r1f1\"");
   Test_DriveStart();
   ck_assert(v->driving);
   ck_assert_int_eq(v->ground, 1);
@@ -942,7 +1050,7 @@ START_TEST(team_vehicle_turns_round_at_the_front) {
   Test_DriveGround();
 
   // west-bound at x = 300, it comes to the corner at x = 200, whose next is on the first team's ground, and turns
-  v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"300 1.5 0\" \"angle\" \"180\" \"target\" \"r1b2\"");
+  v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"300 2.5 0\" \"angle\" \"180\" \"target\" \"r1f2\"");
   Test_DriveStart();
   ck_assert_int_eq(v->ground, 2);
 
@@ -969,8 +1077,8 @@ START_TEST(wreck_holds_the_road) {
   red->persistent.team = &gameTeamList[TEAM_RED];
   gameLevel.teams = true;
 
-  GameVehicle *wreck = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"150 -1.5 0\" \"health\" \"10\"");
-  GameVehicle *v = Test_DriveSpawn(1, "func_vehicle", NULL, "\"origin\" \"0 -1.5 0\" \"target\" \"r1f1\"");
+  GameVehicle *wreck = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"150 -2.5 0\" \"health\" \"10\"");
+  GameVehicle *v = Test_DriveSpawn(1, "func_vehicle", NULL, "\"origin\" \"0 -2.5 0\" \"target\" \"r1f1\"");
   Test_DriveStart();
   ck_assert(!wreck->driving);
   ck_assert(v->driving);
@@ -1001,8 +1109,8 @@ START_TEST(convoy_keeps_its_gap) {
 
   Test_DriveSetup();
 
-  GameVehicle *leader = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"60 -1.5 0\" \"target\" \"r1f1\" \"group\" \"supply\" \"speed\" \"3\"");
-  GameVehicle *follower = Test_DriveSpawn(1, "func_vehicle", NULL, "\"origin\" \"0 -1.5 0\" \"target\" \"r1f1\" \"group\" \"supply\"");
+  GameVehicle *leader = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"60 -2.5 0\" \"target\" \"r1f1\" \"group\" \"supply\" \"speed\" \"3\"");
+  GameVehicle *follower = Test_DriveSpawn(1, "func_vehicle", NULL, "\"origin\" \"0 -2.5 0\" \"target\" \"r1f1\" \"group\" \"supply\"");
   Test_DriveStart();
 
   ck_assert_int_eq(leader->ahead, -1);
@@ -1032,7 +1140,7 @@ START_TEST(vehicles_move_every_fourth_frame) {
   Test_DriveSetup();
 
   for (int32_t i = 0; i < 4; i++) {
-    Test_DriveSpawn(i, "func_vehicle", NULL, va("\"origin\" \"%d -1.5 0\" \"target\" \"r1f%d\"", i * 100 + (i ? 0 : 0), i + 1));
+    Test_DriveSpawn(i, "func_vehicle", NULL, va("\"origin\" \"%d -2.5 0\" \"target\" \"r1f%d\"", i * 100, i + 1));
   }
   Test_DriveStart();
 
@@ -1179,7 +1287,9 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, road_table_links_the_corners);
   tcase_add_test(tcase, vehicle_drives_the_lane);
   tcase_add_test(tcase, vehicle_follows_the_road_over_the_ground);
-  tcase_add_test(tcase, fork_never_takes_the_lane_back);
+  tcase_add_test(tcase, fork_never_turns_back);
+  tcase_add_test(tcase, oncoming_vehicles_pass_on_their_right);
+  tcase_add_test(tcase, vehicle_rounds_its_own_corner);
   tcase_add_test(tcase, road_end_turns_the_vehicle_round);
   tcase_add_test(tcase, team_vehicle_turns_round_at_the_front);
   tcase_add_test(tcase, wreck_holds_the_road);

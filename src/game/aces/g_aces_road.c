@@ -31,15 +31,14 @@
  */
 
 /**
- * @brief The names that a corner's links name, which are resolved to the corners' indices once they have all been
+ * @brief The names that a corner's `target`s name, which are resolved to the corners' indices once they have all been
  * read, and are of no use after.
  */
 static char targets[G_MAX_CORNERS][G_CORNER_NAME];
-static char reverses[G_MAX_CORNERS][G_CORNER_NAME];
 
 /**
  * @brief The first corner of each name, by a hash of it: open addressing, over twice the corners, each slot a corner's
- * index plus one, or 0 for none. Corners of one name are chained by `same`, in the order they were read.
+ * index plus one, or 0 for none. The first corner of a name is the place that all of that name are.
  */
 #define G_CORNER_SLOTS (G_MAX_CORNERS * 2)
 static int32_t slots[G_CORNER_SLOTS];
@@ -89,14 +88,12 @@ void G_ClearRoads(void) {
 
   memset(gameCorners, 0, sizeof(gameCorners));
   memset(targets, 0, sizeof(targets));
-  memset(reverses, 0, sizeof(reverses));
   memset(slots, 0, sizeof(slots));
   gameNumCorners = 0;
 }
 
 /**
- * @brief Adds a corner, which the entity defines: its `targetname`, `target`, `reverse`, `origin`, `speed`, `wait` and
- * `net`.
+ * @brief Adds a corner, which the entity defines: its `targetname`, `target`, `origin`, `speed`, `wait` and `net`.
  * @param where What it was read from, which a warning names.
  * @return False if the table is full.
  */
@@ -109,7 +106,7 @@ static bool G_Corner_Add(const Entity *def, const char *where) {
   const int32_t i = gameNumCorners++;
   GameCorner *c = &gameCorners[i];
 
-  *c = (GameCorner) { .next = -1, .same = -1, .reverse = -1 };
+  *c = (GameCorner) { 0 };
 
   const char *name = gi.EntityValue(def, "targetname")->string;
   if (Str_Length(name) >= G_CORNER_NAME) {
@@ -118,7 +115,6 @@ static bool G_Corner_Add(const Entity *def, const char *where) {
 
   Str_Copy(c->name, name, sizeof(c->name));
   Str_Copy(targets[i], gi.EntityValue(def, "target")->string, sizeof(targets[i]));
-  Str_Copy(reverses[i], gi.EntityValue(def, "reverse")->string, sizeof(reverses[i]));
 
   const Entity *origin = gi.EntityValue(def, "origin");
   if (origin->parsed & ENTITY_VEC3) {
@@ -179,13 +175,12 @@ void G_LoadRoads(void) {
 }
 
 /*QUAKED path_corner (.3 .7 .3) (-8 -8 -8) (8 8 8)
- Aces: a corner of a route that a vehicle drives: a point, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`: a vehicle drives to the corner that its own `target` names, and from each to the one that that corner's names. Where several corners share a targetname, as the lanes that leave a junction do, it takes one of them, and never the one whose `reverse` is the corner it comes from, which is the lane back. A road is two chains, one a lane each way, a metre and a half from the road's middle on the right, and a vehicle turns round, at the front and where a road ends, by a corner's `reverse`.
+ Aces: a corner of a route that a vehicle drives: a point on the middle of a road, a railway or a river, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`, and a vehicle drives the chain either way: it drives to the corner that its own `target` names, and on along the chain, from each corner to the one that it leads to, the one that targets it, or at a junction either of the others. The corners that share a targetname are one place, as the roads that start at a junction do; they should be at the same origin. A road is one chain, and a vehicle drives on its right, two and a half metres from the corners, and comes about, at the front and where a road ends, on its own.
  -------- KEYS --------
- targetname : Its name, which the corner before it, and a vehicle's `target`, chain to it. Up to 31 characters. A name that several corners share is a fork's.
- target : The targetname of the corner that it leads to; unset, the road ends here.
- reverse : The targetname of the corner beside it in the other lane, by which a vehicle turns round: at a dead end, the other lane's first corner; at the last corner before a junction, the corner after the junction's in the lane back.
- speed : How fast the leg that leaves it is driven, in metres a second, where that is slower than the vehicle's own (default the vehicle's).
- wait : How long a vehicle stops here, in seconds (default none).
+ targetname : Its name, which the corner before it, and a vehicle's `target`, chain to it. Up to 31 characters. The corners that share one are one place, a junction.
+ target : The targetname of the corner that it leads to, which leads back to it; unset, the chain ends here, or is only led to.
+ speed : How fast the legs that meet it are driven, in metres a second, where that is slower than the vehicle's own (default the vehicle's).
+ wait : How long a vehicle stops here, in seconds, whichever way it comes (default none).
  net : Which kind of vehicle drives it: road, river or rail (default road).
  hub : The maps tool's: the nearest hub of the road net. The game does not read it.
 */
@@ -205,15 +200,45 @@ void G_path_corner(GameEntity *ent) {
 }
 
 /**
+ * @brief Links two places, both ways.
+ * @return False if either has no room for another.
+ */
+static bool G_Corner_Link(int32_t a, int32_t b) {
+
+  if (a == b) {
+    return true;
+  }
+
+  GameCorner *ca = &gameCorners[a], *cb = &gameCorners[b];
+
+  for (int32_t i = 0; i < ca->numLinks; i++) {
+    if (ca->links[i] == b) {
+      return true;
+    }
+  }
+
+  if (ca->numLinks == G_CORNER_LINKS || cb->numLinks == G_CORNER_LINKS) {
+    return false;
+  }
+
+  ca->links[ca->numLinks++] = b;
+  cb->links[cb->numLinks++] = a;
+
+  return true;
+}
+
+/**
  * @see g_aces.h
  */
 void G_InitRoads(void) {
 
   memset(slots, 0, sizeof(slots));
 
-  // last to first, so that each name's corners chain from its first, in the order they were read
-  for (int32_t i = gameNumCorners - 1; i >= 0; i--) {
+  // the first corner of each name is its place
+  for (int32_t i = 0; i < gameNumCorners; i++) {
     GameCorner *c = &gameCorners[i];
+    c->numLinks = 0;
+
     if (!*c->name) {
       continue;
     }
@@ -223,25 +248,43 @@ void G_InitRoads(void) {
       slot = (slot + 1) & (G_CORNER_SLOTS - 1);
     }
 
-    c->same = slots[slot] ? slots[slot] - 1 : -1;
-    slots[slot] = i + 1;
+    if (!slots[slot]) {
+      slots[slot] = i + 1;
+    }
   }
 
-  int32_t lost = 0;
+  // a corner leads to the one that it targets, and the one that it targets leads back: a road is one chain, driven in
+  // either direction, and the corners of one name, which is a junction, are one place that each road joins
+  int32_t lost = 0, full = 0;
   for (int32_t i = 0; i < gameNumCorners; i++) {
-    GameCorner *c = &gameCorners[i];
 
-    if (*targets[i]) {
-      c->next = G_Corner(targets[i]);
-      if (c->next == -1 && lost++ < 4) {
-        G_Warn("The corner %s @ %s targets %s, which no corner is named\n", c->name, vtos(c->origin), targets[i]);
+    GameCorner *c = &gameCorners[i];
+    const int32_t place = G_Corner(c->name) != -1 ? G_Corner(c->name) : i;
+
+    // a place is as slow, and waits as long, as the slowest of its corners
+    if (place != i) {
+      GameCorner *p = &gameCorners[place];
+      if (c->speed > 0.f && (p->speed <= 0.f || c->speed < p->speed)) {
+        p->speed = c->speed;
+      }
+      if (c->wait > p->wait) {
+        p->wait = c->wait;
       }
     }
 
-    if (*reverses[i]) {
-      c->reverse = G_Corner(reverses[i]);
-      if (c->reverse == -1 && lost++ < 4) {
-        G_Warn("The corner %s @ %s reverses to %s, which no corner is named\n", c->name, vtos(c->origin), reverses[i]);
+    if (!*targets[i]) {
+      continue;
+    }
+
+    const int32_t to = G_Corner(targets[i]);
+    if (to == -1) {
+      if (lost++ < 4) {
+        G_Warn("The corner %s @ %s targets %s, which no corner is named\n", c->name, vtos(c->origin), targets[i]);
+      }
+    } else if (!G_Corner_Link(place, to)) {
+      if (full++ < 4) {
+        G_Warn("The corner %s @ %s is one of more than %d that meet at %s\n", c->name, vtos(c->origin), G_CORNER_LINKS,
+               gameCorners[to].name);
       }
     }
   }

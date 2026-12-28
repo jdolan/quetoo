@@ -1099,16 +1099,17 @@ table of up to 16,384 corners, and frees every entity that it spawns for one. A 
 
 | Key | Meaning |
 |---|---|
-| `targetname` | Its name. Up to 31 characters; a name that several corners share is a fork's |
-| `target` | The corner that it leads to. A lane that arrives at a junction names the junction's, `j<node>`, which every lane that leaves it starts with; a lane's last corner at a dead end names none |
-| `reverse` | The corner beside it in the other lane, by which a vehicle turns round. At a dead end it is the other lane's first corner; at a junction's last corner, the corner after the junction's, in the lane back |
-| `origin` | Where it is. Its height is a hint: a vehicle finds the ground beneath it |
-| `speed`, `wait` | The speed of the leg that leaves it, in metres a second, where it is slower than the vehicle's own; and how long, in seconds, the vehicle stops there |
+| `targetname` | Its name. Up to 31 characters; the corners that share one are one place, a junction |
+| `target` | The corner that it leads to, which leads back to it: a road is driven either way. A road that arrives at a junction ends with the junction's name, `j<node>`, and a road that leaves it starts with a corner of that name; a road's last corner at a dead end names none |
+| `origin` | Where it is, on the road's middle. Its height is a hint: a vehicle finds the ground beneath it. The corners of one name have the same origin, where the first of them is the place |
+| `speed`, `wait` | The speed of the legs that meet it, in metres a second, where it is slower than the vehicle's own; and how long, in seconds, the vehicle stops there, whichever way it comes |
 | `net` | `road` (unset), `river` or `rail`: which kind of vehicle drives it |
 
-A road is two chains of corners, one a lane in each direction, a metre and a half from the road's middle on the country's
-right. A vehicle drives the chain from its `target`, a leg at a time, rounding each corner by a curve of five metres'
-radius and slowing for the sharper bends, and stands on the ground there. It thinks and moves every 100 ms
+A road is one chain of corners, on its middle. A vehicle drives the chain from its `target`, a leg at a time, on its
+right: along the line that is two and a half metres to the right of the corners, so that two that meet
+pass with five metres between them, on the painted road's sixteen, and neither slows or senses the other. A rail and a river
+have no lane. The line, and not the middle, is rounded: its corners are where the lines of two legs meet, and the curve of
+five metres' radius that rounds each, slowing for the sharper bends, is its own. The vehicle stands on the ground there. It thinks and moves every 100 ms
 (`PM_VEHICLE_INTERVAL`, shared with the client game), and each on a frame of its own, so that the server sends a quarter of
 them in every frame: 22 bytes a vehicle that moves, 10 times a second, wherever the pilots are, and nothing for one that
 stands. Its box is square, as wide as it is long, and never changes, so that its turning is never sent. The client game
@@ -1123,10 +1124,11 @@ level's ground is a few metres off the road net's here and there. Where it finds
 than 40 degrees, as the top of a tree's trunk would, it keeps the road's height and is level, and drives through, as it
 drives through anything but a wreck. One that is put where its author has it looks as far as 24 metres above and 64 below.
 
-At a fork it takes one of the lanes on, at random, and never the one whose `reverse` is the corner that it is leaving, which
-is the lane back. A team's vehicle keeps to its team's ground, as the chart's `teams.dat` has it, and a civilian to the
-ground that it began on: where the next corner is another's, or the road ends, it stops, comes about on the spot over
-three seconds, and drives back down the other lane. A vehicle waits behind the one before it, braking so as to stop short
+At a fork it takes one of the roads on, at random, and never the one that it came by. A vehicle that is set down looks to
+have come from the corner that lies most behind it. A team's vehicle keeps to its team's ground, as the chart's `teams.dat`
+has it, and a civilian to the ground that it began on: where the next corner is another's, or the road ends, it stops,
+comes about on the spot over three seconds, to the left, as a driver turns, and drives back on its right, across the road.
+A vehicle waits behind the one before it, braking so as to stop short
 of it with a gap of three metres between their bumpers, and behind a wreck until it is cleared away;
 one that has waited fifteen seconds behind another that moves drives on. A corner's `wait` stops it there.
 
