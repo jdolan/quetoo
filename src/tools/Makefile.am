@@ -38,6 +38,7 @@ EXTRA_DIST = \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/roadmap.py \
+	terrainfu/railnet.py \
 	terrainfu/roadnet.py \
 	terrainfu/roads.py \
 	terrainfu/streets.py \
@@ -48,6 +49,7 @@ EXTRA_DIST = \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
 	test_roadnet.py \
+	test_railnet.py \
 	test_aerodromes.py \
 	test_dem.py \
 	tools-env.sh \
