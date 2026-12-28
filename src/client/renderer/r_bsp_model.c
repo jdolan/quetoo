@@ -275,21 +275,27 @@ static void R_LoadBspDrawElements(RenderBspModel *bsp) {
     out->elements = (void *) (in->firstElement * sizeof(uint32_t));
     out->numElements = in->numElements;
 
+    Vec2 stMins = Vec2_Mins();
+    Vec2 stMaxs = Vec2_Maxs();
+
+    const uint32_t *e = bsp->elements + in->firstElement;
+    for (int32_t j = 0; j < out->numElements; j++, e++) {
+      const RenderBspVertex *v = &bsp->vertexes[*e];
+
+      stMins = Vec2_Minf(stMins, v->diffusemap);
+      stMaxs = Vec2_Maxf(stMaxs, v->diffusemap);
+    }
+
     if (out->material && out->material->def->stageFlags & (STAGE_STRETCH | STAGE_ROTATE)) {
-
-      Vec2 stMins = Vec2_Mins();
-      Vec2 stMaxs = Vec2_Maxs();
-
-      const uint32_t *e = bsp->elements + in->firstElement;
-      for (int32_t j = 0; j < out->numElements; j++, e++) {
-        const RenderBspVertex *v = &bsp->vertexes[*e];
-
-        stMins = Vec2_Minf(stMins, v->diffusemap);
-        stMaxs = Vec2_Maxf(stMaxs, v->diffusemap);
-      }
-
       out->stOrigin = Vec2_Scale(Vec2_Add(stMins, stMaxs), .5f);
     }
+
+    // within its texture, clamping changes nothing but its edges, which no longer wrap; the
+    // tolerance is a texel of the largest texture, to take in the rounding of the compiler
+    const float epsilon = 1.f / 8192.f;
+    out->clamp = out->numElements &&
+                 stMins.x >= -epsilon && stMins.y >= -epsilon &&
+                 stMaxs.x <= 1.f + epsilon && stMaxs.y <= 1.f + epsilon;
   }
 }
 
