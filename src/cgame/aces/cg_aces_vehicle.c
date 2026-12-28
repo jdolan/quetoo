@@ -40,6 +40,12 @@ static struct {
 static int32_t numVehicleSkins;
 
 /**
+ * @brief The entry of `vehicleSkins` of each model, by its index in the level's models, or -1 for a model that is not a
+ * vehicle's, so that an entity is known for one by its `model1` and no name is compared.
+ */
+static int8_t vehicleModels[MAX_MODELS];
+
+/**
  * @see cg_aces.h
  */
 void Cg_LoadVehicles(void) {
@@ -48,6 +54,7 @@ void Cg_LoadVehicles(void) {
   static const char *names[] = { NULL, "team1", "team2", "wreck" };
 
   memset(vehicleSkins, 0, sizeof(vehicleSkins));
+  memset(vehicleModels, -1, sizeof(vehicleModels));
   numVehicleSkins = 0;
 
   for (int32_t i = 0; i < MAX_MODELS; i++) {
@@ -68,6 +75,7 @@ void Cg_LoadVehicles(void) {
 
     // a model's media name is its path without the extension, which is how the renderer names it
     StripExtension(path, vehicleSkins[numVehicleSkins].model, sizeof(vehicleSkins[0].model));
+    vehicleModels[i] = (int8_t) numVehicleSkins;
 
     for (int32_t j = 1; j < (int32_t) lengthof(names); j++) {
       const char *skin = va("%s%.*s/%s.skin", prefix, (int32_t) length, directory, names[j]);
@@ -83,19 +91,64 @@ void Cg_LoadVehicles(void) {
 /**
  * @see cg_aces.h
  */
-const CGameModelSkin *Cg_VehicleSkin(const RenderModel *model, int32_t skin) {
+const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin) {
 
-  if (skin <= VEHICLE_SKIN_CIVILIAN || skin > VEHICLE_SKIN_WRECK) {
+  if (skin <= VEHICLE_SKIN_CIVILIAN || skin > VEHICLE_SKIN_WRECK || model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0) {
     return NULL;
   }
 
-  for (int32_t i = 0; i < numVehicleSkins; i++) {
-    if (!strcmp(vehicleSkins[i].model, model->media.name)) {
-      return &vehicleSkins[i].skins[skin];
-    }
+  return &vehicleSkins[vehicleModels[model]].skins[skin];
+}
+
+/**
+ * @brief What the client keeps of each entity that is a vehicle, by its number: how it is drawn between its states, the model
+ * that it had and the frame it was last drawn in, which tell a new vehicle in the slot, or one that has come back into
+ * the frame, from one that has gone on.
+ */
+static struct {
+  PMoveVehicleSmooth smooth;
+  int32_t model, frameNum;
+} vehicleDraws[MAX_ENTITIES];
+
+/**
+ * @brief How many frames a vehicle may be missing from the client's before it is a new one: a quarter of a second at
+ * the game's tick rate, which a dropped packet or two do not make.
+ */
+#define CG_VEHICLE_ABSENT 10
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_InterpolateVehicle(ClientEntity *ent) {
+
+  const int32_t model = ent->current.model1;
+  const int32_t number = ent->current.number;
+
+  if (model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0 || number < 0 || number >= MAX_ENTITIES) {
+    return;
   }
 
-  return NULL;
+  const int32_t frameNum = cgi.client->frame.frameNum;
+
+  typeof(*vehicleDraws) *draw = &vehicleDraws[number];
+
+  // a new entity in the slot, or the same come back into the frame, or a demo that has sought to another time
+  const bool fresh = draw->model != model || frameNum < draw->frameNum || frameNum - draw->frameNum > CG_VEHICLE_ABSENT;
+
+  draw->model = model;
+  draw->frameNum = frameNum;
+
+  // a state is stamped with the server's time of the frame it came in, and drawn at the client's time, which runs
+  // smoothly between the frames', so that the network's jitter is none of its glide
+  Vec3 origin, angles;
+  Pm_VehicleSmooth(&draw->smooth, ent->current.origin, ent->current.angles, cgi.client->frame.time, cgi.client->time, fresh,
+                   &origin, &angles);
+
+  // what is drawn, and what is aimed at, culled by and followed, is there; the box that traces use is the game's, and
+  // is moved with it, as the scene's culling reads it
+  ent->absBounds = Box3_Translate(ent->absBounds, Vec3_Subtract(origin, ent->current.origin));
+  ent->origin = origin;
+  ent->angles = angles;
 }
 
 /**

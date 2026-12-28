@@ -47,6 +47,7 @@ game_la_SOURCES = \
 	g_aces_mission.c \
 	g_aces_objective.c \
 	g_aces_scenario.c \
+	g_aces_road.c \
 	g_aces_vehicle.c \
 	g_aces_weapon.c \
 	g_aces_wreck.c \

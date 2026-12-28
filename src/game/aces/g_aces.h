@@ -760,10 +760,58 @@ extern GameHangar gameHangars[G_MAX_HANGARS];
 extern int32_t gameNumHangars;
 
 /**
+ * @brief The nets that corners make: a road for the vehicles, a river for the vessels and a railway for the trains.
+ */
+typedef enum {
+  G_NET_ROAD,
+  G_NET_RIVER,
+  G_NET_RAIL,
+} GameNet;
+
+/**
+ * @brief The longest name that a corner has, with its terminator. A longer one is cut short.
+ */
+#define G_CORNER_NAME 32
+
+/**
+ * @brief A corner of a road, a river or a railway, a `path_corner`: where a vehicle drives to next, one chain a lane.
+ * Its name, its origin (whose height is a hint, for the ground is found beneath the vehicle), the corner that it
+ * leads to, or the first of those that its `target` names, if several share the name, as the lanes that leave a
+ * junction do, or -1 at the end of a lane; the next of the corners that share its name, or -1; the corner beside
+ * it in the other lane, by which a vehicle turns round, or -1; the speed that it drives from here at, in metres a
+ * second, or 0 for its type's; how long it stops here, in milliseconds; and which net it is of.
+ */
+typedef struct {
+  char name[G_CORNER_NAME];
+  Vec3 origin;
+  int32_t next, same, reverse;
+  float speed;
+  uint32_t wait;
+  uint8_t net;
+} GameCorner;
+
+/**
+ * @brief The most corners that a level holds, and the level's: its map's `_roads.ent` and its scenario's.
+ */
+#define G_MAX_CORNERS 16384
+extern GameCorner gameCorners[G_MAX_CORNERS];
+extern int32_t gameNumCorners;
+
+/**
  * @brief A ground vehicle, a car of a train or a vessel, a `func_vehicle`, a `func_train` or a `func_vessel`: a prop
  * of a type, `vehicle.json`, which may be destroyed. Its own state, which the entity has no room for: its team, or
  * none for a civilian's, its type, what destroying it scores, the objective it counts toward, whether it is
  * destroyed, since when, and the damage each client has done it, for the credit.
+ *
+ * One that has a corner to drive to, its `target`, drives the corners' chain: it thinks and moves every
+ * `PM_VEHICLE_INTERVAL`, each on its own frame. Its `group`, a convoy's name, and the one of its group that drives
+ * before it, by its index, or -1; the speed that it drives at, in metres a second, and the ground that it keeps to, a
+ * team's by its id plus one, or -1 for any. A leg is a straight run from where it began, `a`, to the corner `to`, and
+ * the corner that it rounds `to` toward is `then`: it has gone `d` of the `len`, and rounds the corner by a curve, the
+ * `fillet`, from `f0` by `f1` to `f2`, a parameter `u` along it, for the last `exit` metres of its leg; a corner that
+ * it turns round at, or stops at, has none. It drives the leg at its `leg` speed, and slows to its `bend` by the corner. It is `driving` until it reaches the end of its road, or is destroyed;
+ * its `speed` now; when it last moved, and until when it waits at a corner; and when it turned round, if it is
+ * `turning`, from where and which way, and the way that it faces.
  */
 typedef struct {
   GameEntity *ent;
@@ -774,6 +822,26 @@ typedef struct {
   bool destroyed;
   uint32_t time;
   float damage[MAX_CLIENTS];
+
+  char target[G_CORNER_NAME], group[G_CORNER_NAME];
+  int32_t ahead;
+  float cruise;
+  int32_t ground;
+
+  bool driving, started;
+  int32_t from, to, then;
+  Vec3 a, dir;
+  float len, d, exit, leg, bend;
+  bool fillet, turnRound;
+  Vec3 f0, f1, f2;
+  float u;
+  float speed, yaw;
+  uint32_t moved, waitUntil, blockedSince;
+
+  bool turning;
+  uint32_t turnStart;
+  Vec3 turnFrom;
+  float yawFrom, yawDelta;
 } GameVehicle;
 
 /**
@@ -781,6 +849,33 @@ typedef struct {
  */
 #define G_MAX_VEHICLES 128
 extern GameVehicle gameVehicles[G_MAX_VEHICLES];
+
+/**
+ * @brief Forgets the corners, as a level's are not the next's.
+ */
+void G_ClearRoads(void);
+
+/**
+ * @brief Reads the corners of the level's map from `scenarios/<map>/_roads.ent`, which the maps tool writes. They are
+ * not spawned: each is a row of the table.
+ */
+void G_LoadRoads(void);
+
+/**
+ * @brief Adds a scenario's `path_corner`, which it places by hand, to the table, and frees its entity.
+ */
+void G_path_corner(GameEntity *ent);
+
+/**
+ * @brief Links the corners to one another, by the names that their `target` and `reverse` give, once every corner has
+ * been read, the scenario's included.
+ */
+void G_InitRoads(void);
+
+/**
+ * @return The first corner of the name, or -1 for none: a name that several corners share is a fork's.
+ */
+int32_t G_Corner(const char *name);
 
 /**
  * @brief A combat air patrol's own state, which the entity has no room for: its name, its cylinder of
@@ -1224,6 +1319,13 @@ void G_Vehicle_Think(GameEntity *ent);
 void G_func_vehicle(GameEntity *ent, const GameTeam *team);
 void G_func_train_Aces(GameEntity *ent, const GameTeam *team);
 void G_func_vessel(GameEntity *ent, const GameTeam *team);
+
+/**
+ * @brief Starts each vehicle that has a `target` driving, once every entity has spawned and the corners are linked: the
+ * first corner that it drives to, and the one that it rounds it toward. A convoy's members each find the one of their
+ * group that drives before them.
+ */
+void G_InitVehicles(void);
 
 /**
  * @brief Repairs each closed aerodrome whose time is up, and tells everyone that it is open again.

@@ -37,17 +37,52 @@
 #define G_VEHICLE_WRECK_MILLIS 60000
 
 /**
- * @brief How far, in metres, above and below its origin the game looks for the ground beneath a wheel: the origin of
- * a vehicle is placed on the ground, and a wheel on a slope is a metre above or below it. A trace from higher up would
- * find a roof or a tree's crown, and carry the vehicle up on it.
+ * @brief How far, in metres, above and below the height that the road gives it the game looks for the ground beneath a
+ * wheel, the first that finds it all round the vehicle's four. The road's corners carry the height of the ground that
+ * they were laid on, but the level's is a few metres off it here and there, and a trace from a long way above would find a
+ * roof or a tree's crown, and carry the vehicle up on it: it looks the least that it can. One that is put where its author
+ * has it, which may be a little off the ground there, looks as high as it takes.
  */
-#define G_VEHICLE_REACH_UP 1.5f
-#define G_VEHICLE_REACH_DOWN 4.f
+static const struct {
+  float up, down;
+} G_VEHICLE_REACHES[] = {
+  { 1.5f, 4.f },
+  { 6.f, 16.f },
+  { 24.f, 64.f },
+};
+
+#define G_VEHICLE_REACHES_DRIVING 2
 
 /**
- * @brief The steepest, in degrees, that a vehicle is stood: a steeper one is a wheel on a roof or in a ditch.
+ * @brief The steepest, in degrees, that a vehicle is stood, nose up or down or rolled to a side: a steeper one is a
+ * wheel on a roof, or the top of a tree's trunk, and there is no ground there.
  */
 #define G_VEHICLE_MAX_PITCH 40.f
+
+/**
+ * @brief How a vehicle drives, in metres and seconds: the radius that it rounds a corner by, how fast it speeds up and
+ * slows down, how fast it turns on its wheels, and how long it takes to turn round where it must.
+ */
+#define G_VEHICLE_TURN_RADIUS 5.f
+#define G_VEHICLE_ACCEL 2.5f
+#define G_VEHICLE_BRAKE 4.f
+#define G_VEHICLE_TURN_RATE 120.f
+#define G_VEHICLE_TURN_MILLIS 3000
+
+/**
+ * @brief How far apart, in metres, the corners of the two lanes of a road are, at the most, where a vehicle may cross
+ * from one to the other: a lane is three metres from the next, and a junction's mouth a few more.
+ */
+#define G_VEHICLE_LANES 12.f
+
+/**
+ * @brief How it keeps clear of the one before it: the gap that it leaves between their bumpers, how far ahead it looks
+ * for one, and how long it waits behind one that is moving, in milliseconds, before it drives on regardless, as a jam
+ * of two that block one another at a crossing must end. A wreck is waited behind until it is cleared away.
+ */
+#define G_VEHICLE_GAP 3.f
+#define G_VEHICLE_LOOK 40.f
+#define G_VEHICLE_PATIENCE 15000
 
 /**
  * @see g_aces.h
@@ -89,17 +124,18 @@ static PMoveFiles G_Vehicle_Files(void) {
  * @brief Stands the vehicle on what is under it, and turns it to the angle. A vehicle on wheels or on a rail stands on
  * the ground under each of its four wheels, at the height of their mean, and pitches and rolls to meet them; a vessel
  * floats level on the water's surface.
+ * @param up How far above its origin to look for the ground from, and `down` how far below it to.
  * @return False if there is nothing under it.
  */
-static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float yaw) {
+static bool G_Vehicle_Settle_reach(GameEntity *ent, const PMoveVehicle *type, float yaw, float up, float down) {
 
   const bool water = type->kind == PM_VEHICLE_WATER;
   const int32_t mask = water ? CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID : CONTENTS_MASK_SOLID;
 
   const Vec3 origin = ent->s.origin;
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(MakeVec3(0.f, yaw, 0.f), &forward, &right, &up);
+  Vec3 forward, right, above;
+  Vec3_Vectors(MakeVec3(0.f, yaw, 0.f), &forward, &right, &above);
 
   // its wheels, front left and right, and rear left and right: a vessel has one place, and is level
   const float ahead = type->wheelbase * .5f, abeam = type->track * .5f;
@@ -112,8 +148,7 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
   for (int32_t i = 0; i < 4; i++) {
     const Vec3 point = Vec3_Fmaf(Vec3_Fmaf(origin, x[i], forward), -y[i], right);
 
-    const CollisionTrace tr = gi.Trace(Vec3_Fmaf(point, G_VEHICLE_REACH_UP, up), Vec3_Fmaf(point, -G_VEHICLE_REACH_DOWN, up),
-                                       Box3_Zero(), ent, mask);
+    const CollisionTrace tr = gi.Trace(Vec3_Fmaf(point, up, above), Vec3_Fmaf(point, -down, above), Box3_Zero(), ent, mask);
     if (tr.fraction == 1.f || tr.startSolid) {
       return false;
     }
@@ -127,10 +162,9 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
     sum += tr.end.z;
   }
 
-  ent->s.origin.z = sum * .25f;
-  ent->s.angles = MakeVec3(0.f, yaw, 0.f);
-
   if (water) {
+    ent->s.origin.z = sum * .25f;
+    ent->s.angles = MakeVec3(0.f, yaw, 0.f);
     return true;
   }
 
@@ -146,13 +180,35 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
   r = Vec3_Normalize(Vec3_Fmaf(r, -Vec3_Dot(r, f), f));
   const Vec3 u = Vec3_Cross(r, f);
 
-  ent->s.angles = Vec3_EulerVectors(f, r, u);
+  const Vec3 angles = Vec3_EulerVectors(f, r, u);
 
-  if (fabsf(ent->s.angles.x) > G_VEHICLE_MAX_PITCH) {
-    G_Warn("%s @ %s stands at %.0f degrees\n", ent->classname, vtos(origin), ent->s.angles.x);
+  if (fabsf(angles.x) > G_VEHICLE_MAX_PITCH || fabsf(angles.z) > G_VEHICLE_MAX_PITCH) {
+    return false;
   }
 
+  ent->s.origin.z = sum * .25f;
+  ent->s.angles = angles;
+
   return true;
+}
+
+/**
+ * @brief Stands the vehicle on what is under it, as near as there is: the first reach in `G_VEHICLE_REACHES` that finds
+ * the ground under every wheel.
+ * @param spawning True for a vehicle that is put where its author has it, which may look as high as it takes.
+ * @return False if there is nothing under it, within the longest.
+ */
+static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float yaw, bool spawning) {
+
+  const int32_t reaches = spawning ? (int32_t) lengthof(G_VEHICLE_REACHES) : G_VEHICLE_REACHES_DRIVING;
+
+  for (int32_t i = 0; i < reaches; i++) {
+    if (G_Vehicle_Settle_reach(ent, type, yaw, G_VEHICLE_REACHES[i].up, G_VEHICLE_REACHES[i].down)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -218,6 +274,10 @@ static void G_Vehicle_Destroy(GameVehicle *v, GameClient *blow) {
   v->destroyed = true;
   v->time = gameLevel.time;
 
+  // a wreck stops where it was, and those behind it stop, until it is cleared
+  v->driving = v->turning = false;
+  v->speed = 0.f;
+
   // it is no more to be shot at, nor to be scored again, and is as a wreck is
   ent->solid = SOLID_NOT;
   ent->takeDamage = false;
@@ -268,12 +328,467 @@ void G_Vehicle_Damage(GameVehicle *v, GameDamage *dmg) {
 }
 
 /**
+ * @return The vector from one point to another, along the ground: level.
+ */
+static Vec3 G_Vehicle_Flat(const Vec3 from, const Vec3 to) {
+
+  Vec3 d = Vec3_Subtract(to, from);
+  d.z = 0.f;
+
+  return d;
+}
+
+/**
+ * @return True if the vehicle may drive to the point: it keeps to the ground that it began on, its team's, and turns
+ * round at the front, as a team's vehicles did. Where the chart has no ground, it keeps to none.
+ */
+static bool G_Vehicle_Allowed(const GameVehicle *v, const Vec3 point) {
+
+  if (v->ground < 0) {
+    return true;
+  }
+
+  const int32_t ground = G_GroundTeam(point);
+
+  return ground < 0 || ground == v->ground;
+}
+
+/**
+ * @return The corner that the vehicle drives to after the corner, which its `target` names: one of those that share the
+ * name, if it names a fork's, but never the lane back along the road that it came by, which is the one whose `reverse`
+ * is this corner, or it would turn round at every one. None that is on the enemy's ground is taken, or if there is
+ * none else, or the road ends, it turns round, by the corner beside this in the other lane; and if there is no such
+ * corner, it has reached the end of its road: -1.
+ */
+static int32_t G_Vehicle_Pick(const GameVehicle *v, int32_t at) {
+
+  const GameCorner *c = &gameCorners[at];
+
+  int32_t onward[16], back[16], numOnward = 0, numBack = 0;
+
+  for (int32_t i = c->next; i != -1; i = gameCorners[i].same) {
+
+    if (!G_Vehicle_Allowed(v, gameCorners[i].origin)) {
+      continue;
+    }
+
+    if (gameCorners[i].reverse == at) {
+      if (numBack < (int32_t) lengthof(back)) {
+        back[numBack++] = i;
+      }
+    } else if (numOnward < (int32_t) lengthof(onward)) {
+      onward[numOnward++] = i;
+    }
+  }
+
+  if (numOnward) {
+    return onward[Mini((int32_t) (Randomf() * numOnward), numOnward - 1)];
+  }
+
+  // the front, or a dead end: it turns round, by the lane that leads back from a junction, or the corner beside it in the
+  // other lane, which is within a lane's breadth; the corner that a junction's last corner names is further on
+  if (numBack) {
+    return back[Mini((int32_t) (Randomf() * numBack), numBack - 1)];
+  }
+
+  if (c->reverse != -1 && Vec3_Distance(c->origin, gameCorners[c->reverse].origin) < G_VEHICLE_LANES &&
+      G_Vehicle_Allowed(v, gameCorners[c->reverse].origin)) {
+    return c->reverse;
+  }
+
+  return -1;
+}
+
+/**
+ * @brief Lays out the leg that the vehicle has begun, from `a` to the corner `to`: its length and its heading; the
+ * speed that it drives it at; and how it rounds the corner, which it does by a curve of the radius that it turns by,
+ * a quadratic's, from the last metres of the leg to the first of the next, and slows for by how sharp it is. It
+ * rounds none that it stops at, waits at or turns round at, but comes to rest there.
+ */
+static void G_Vehicle_Plan(GameVehicle *v) {
+
+  const GameCorner *to = &gameCorners[v->to];
+
+  v->fillet = v->turnRound = false;
+  v->exit = v->d = v->u = v->bend = 0.f;
+
+  // a corner's speed is that of the leg that leaves it, where it is slower than the vehicle's own
+  v->leg = v->from != -1 && gameCorners[v->from].speed > 0.f ? Minf(gameCorners[v->from].speed, v->cruise) : v->cruise;
+
+  const Vec3 ab = G_Vehicle_Flat(v->a, to->origin);
+  v->len = Vec3_Length(ab);
+
+  if (v->len > .001f) {
+    v->dir = Vec3_Scale(ab, 1.f / v->len);
+  } else {
+    v->dir = MakeVec3(cosf(Radians(v->yaw)), sinf(Radians(v->yaw)), 0.f);
+  }
+
+  if (v->then == -1 || to->wait) {
+    return;
+  }
+
+  const GameCorner *then = &gameCorners[v->then];
+
+  // beside it, in the other lane: it turns round
+  v->turnRound = to->reverse == v->then || then->reverse == v->to;
+  if (v->turnRound) {
+    return;
+  }
+
+  const Vec3 bc = G_Vehicle_Flat(to->origin, then->origin);
+  const float lenBC = Vec3_Length(bc);
+  if (lenBC < .001f) {
+    v->bend = v->leg;
+    return;
+  }
+
+  const Vec3 dirBC = Vec3_Scale(bc, 1.f / lenBC);
+  const float theta = acosf(Clampf(Vec3_Dot(v->dir, dirBC), -1.f, 1.f));
+
+  // the corner is rounded within half of each leg, that it has room to round the next
+  const float exit = Minf(G_VEHICLE_TURN_RADIUS * tanf(theta * .5f), Minf(v->len, lenBC) * .5f);
+
+  v->bend = v->leg * Clampf(1.f - theta / Radians(100.f), .3f, 1.f);
+
+  if (exit > .1f) {
+    v->exit = exit;
+    v->f0 = Vec3_Fmaf(to->origin, -exit, v->dir);
+    v->f1 = to->origin;
+    v->f2 = Vec3_Fmaf(to->origin, exit, dirBC);
+  } else {
+    v->bend = v->leg;
+  }
+}
+
+/**
+ * @brief The vehicle has reached the corner that it was driving to: it waits there if that corner makes it, turns round
+ * there if it must, and otherwise begins its next leg from where the curve that rounded it ended.
+ */
+static void G_Vehicle_Arrive(GameVehicle *v) {
+
+  const GameCorner *to = &gameCorners[v->to];
+  const Vec3 here = v->fillet ? v->f2 : to->origin;
+
+  v->from = v->to;
+  v->fillet = false;
+
+  if (to->wait) {
+    v->waitUntil = gameLevel.time + to->wait;
+  }
+
+  // the end of its road
+  if (v->then == -1) {
+    v->driving = false;
+    v->speed = 0.f;
+    return;
+  }
+
+  if (v->turnRound) {
+    const GameCorner *beside = &gameCorners[v->then];
+    const Vec3 origin = v->ent->s.origin;
+
+    v->turning = true;
+    v->turnStart = gameLevel.time;
+    v->turnFrom = origin;
+    v->yawFrom = v->yaw;
+    v->speed = 0.f;
+
+    // it faces the way that the lane it turns into runs
+    float yaw = v->yaw + 180.f;
+    if (beside->next != -1) {
+      const Vec3 lane = G_Vehicle_Flat(beside->origin, gameCorners[beside->next].origin);
+      if (Vec3_Length(lane) > .01f) {
+        yaw = Degrees(atan2f(lane.y, lane.x));
+      }
+    }
+
+    // and turns toward the side that the lane lies on, which is the way a driver turns it
+    const Vec3 side = G_Vehicle_Flat(origin, beside->origin);
+    const float cross = cosf(Radians(v->yaw)) * side.y - sinf(Radians(v->yaw)) * side.x;
+
+    float delta = AngleDelta(v->yaw, yaw);
+    if (cross > 0.f && delta < 0.f) {
+      delta += 360.f;
+    } else if (cross < 0.f && delta > 0.f) {
+      delta -= 360.f;
+    }
+
+    v->yawDelta = delta;
+    return;
+  }
+
+  v->a = here;
+  v->to = v->then;
+  v->then = G_Vehicle_Pick(v, v->to);
+
+  G_Vehicle_Plan(v);
+}
+
+/**
+ * @brief Drives the vehicle on `ds` metres along its legs, round the corners that it reaches, and as far as the next
+ * that it must wait or turn at.
+ */
+static void G_Vehicle_Advance(GameVehicle *v, float ds) {
+
+  while (ds > 0.f && v->driving && !v->turning && gameLevel.time >= v->waitUntil) {
+
+    if (!v->fillet) {
+
+      // down the straight, to where it rounds the corner, or to it
+      const float room = v->len - v->exit - v->d;
+      if (room > ds) {
+        v->d += ds;
+        return;
+      }
+
+      v->d = v->len - v->exit;
+      ds -= Maxf(room, 0.f);
+
+      if (v->exit > 0.f) {
+        v->fillet = true;
+        v->u = 0.f;
+      } else {
+        G_Vehicle_Arrive(v);
+      }
+      continue;
+    }
+
+    // round the curve, by its parameter: the metres a unit of it covers is its tangent's length
+    const float u = v->u;
+    const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->f1, v->f0), 2.f * (1.f - u)),
+                                  Vec3_Scale(Vec3_Subtract(v->f2, v->f1), 2.f * u));
+    const float metres = Maxf(Vec3_Length(tangent), .5f);
+
+    if (u + ds / metres < 1.f) {
+      v->u += ds / metres;
+      return;
+    }
+
+    ds -= (1.f - u) * metres;
+    v->u = 1.f;
+
+    G_Vehicle_Arrive(v);
+  }
+}
+
+/**
+ * @return Where the vehicle is along its leg or its curve, and the way that it heads there.
+ */
+static Vec3 G_Vehicle_Position(const GameVehicle *v, Vec3 *heading) {
+
+  if (!v->fillet) {
+    *heading = v->dir;
+
+    // along the leg, and up or down it as the road's corners are
+    Vec3 point = Vec3_Fmaf(v->a, v->d, v->dir);
+    if (v->to != -1) {
+      point.z = Mixf(v->a.z, gameCorners[v->to].origin.z, v->len > .001f ? Clampf(v->d / v->len, 0.f, 1.f) : 1.f);
+    }
+
+    return point;
+  }
+
+  const float u = v->u;
+
+  const Vec3 p0 = Vec3_Scale(v->f0, (1.f - u) * (1.f - u));
+  const Vec3 p1 = Vec3_Scale(v->f1, 2.f * (1.f - u) * u);
+  const Vec3 p2 = Vec3_Scale(v->f2, u * u);
+
+  const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->f1, v->f0), 2.f * (1.f - u)),
+                                Vec3_Scale(Vec3_Subtract(v->f2, v->f1), 2.f * u));
+
+  *heading = Vec3_Normalize(tangent);
+
+  return Vec3_Add(Vec3_Add(p0, p1), p2);
+}
+
+/**
+ * @brief Stands the vehicle at the point, facing the yaw, on the ground there: where the ground is found within reach of
+ * the point's height, which the road gives it, and at that height, level, where it is not, as a vehicle that drives into
+ * a tree's trunk does not climb it.
+ */
+static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
+
+  GameEntity *ent = v->ent;
+
+  ent->s.origin = point;
+
+  if (!G_Vehicle_Settle(ent, v->type, yaw, false)) {
+    ent->s.angles = MakeVec3(0.f, yaw, 0.f);
+  }
+
+  gi.LinkEntity(ent);
+}
+
+/**
+ * @return The speed that the vehicle may drive at, in metres a second, for what is before it: that from which it
+ * could still stop short of the vehicle ahead, or a wreck, in the gap that is left between them. `wreck` says whether it is
+ * a wreck that holds it.
+ */
+static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck) {
+
+  const Vec3 origin = v->ent->s.origin;
+  const Vec3 forward = MakeVec3(cosf(Radians(v->yaw)), sinf(Radians(v->yaw)), 0.f);
+
+  float limit = FLT_MAX;
+  *wreck = false;
+
+  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
+
+    const GameVehicle *w = &gameVehicles[i];
+    if (w == v || !w->ent || !w->ent->inUse || w->ent->Think != G_Vehicle_Think || (!w->driving && !w->destroyed)) {
+      continue;
+    }
+
+    const Vec3 rel = G_Vehicle_Flat(origin, w->ent->s.origin);
+    const float ahead = Vec3_Dot(rel, forward);
+    if (ahead <= 0.f || ahead > G_VEHICLE_LOOK) {
+      continue;
+    }
+
+    // one in front, in its lane, and going its way, or the one that drives before it in its convoy, which it keeps to
+    // round a bend; a wreck in its lane holds it whichever way that faced
+    if (i != v->ahead) {
+      const float across = fabsf(rel.x * forward.y - rel.y * forward.x);
+      if (across > Minf(1.7f + .12f * ahead, 4.f)) {
+        continue;
+      }
+
+      if (!w->destroyed && cosf(Radians(w->yaw)) * forward.x + sinf(Radians(w->yaw)) * forward.y < .5f) {
+        continue;
+      }
+    }
+
+    const float gap = ahead - (v->type->length + w->type->length) * .5f - G_VEHICLE_GAP;
+    const float allowed = sqrtf((w->destroyed ? 0.f : w->speed * w->speed) + 2.f * G_VEHICLE_BRAKE * Maxf(gap, 0.f));
+
+    if (allowed < limit) {
+      limit = allowed;
+      *wreck = w->destroyed;
+    }
+  }
+
+  return limit;
+}
+
+/**
+ * @brief Turns the vehicle round where it must, on the spot: over a few seconds, it comes about and moves across to the
+ * lane that leads back, and drives on from there.
+ */
+static void G_Vehicle_Turn(GameVehicle *v) {
+
+  const GameCorner *beside = &gameCorners[v->then];
+
+  const float k = Clampf((float) (gameLevel.time - v->turnStart) / G_VEHICLE_TURN_MILLIS, 0.f, 1.f);
+  const float s = k * k * (3.f - 2.f * k);
+
+  v->yaw = AngleMod(v->yawFrom + v->yawDelta * s);
+  G_Vehicle_Place(v, Vec3_Mix(v->turnFrom, beside->origin, s), v->yaw);
+
+  if (k < 1.f) {
+    return;
+  }
+
+  // it has come about, and is at the corner that it turned to: it drives on from there
+  v->turning = false;
+  v->speed = 0.f;
+  v->from = v->then;
+  v->a = beside->origin;
+  v->to = G_Vehicle_Pick(v, v->from);
+
+  if (v->to == -1) {
+    v->driving = false;
+    return;
+  }
+
+  v->then = G_Vehicle_Pick(v, v->to);
+  G_Vehicle_Plan(v);
+}
+
+/**
+ * @brief A driving vehicle's tick, every `PM_VEHICLE_INTERVAL`: it speeds up or slows down, as the leg, the corner ahead
+ * and the traffic allow, drives on that far, and stands on the ground there.
+ */
+static void G_Vehicle_Drive(GameVehicle *v) {
+
+  const float dt = Clampf((float) (gameLevel.time - v->moved) / 1000.f, 0.f, .25f);
+  v->moved = gameLevel.time;
+
+  if (v->turning) {
+    G_Vehicle_Turn(v);
+    return;
+  }
+
+  if (gameLevel.time < v->waitUntil) {
+    v->speed = 0.f;
+    return;
+  }
+
+  // the corner ahead sets the speed that it must have by the time it is there
+  float limit = v->leg;
+  if (v->fillet) {
+    limit = Minf(limit, v->bend);
+  } else {
+    const float room = Maxf(v->len - v->exit - v->d, 0.f);
+    limit = Minf(limit, sqrtf(v->bend * v->bend + 2.f * G_VEHICLE_BRAKE * room));
+  }
+
+  // and what is before it, though a moving vehicle that has held it for long enough is driven through
+  bool wreck;
+  float clear = G_Vehicle_Clearance(v, &wreck);
+
+  if (clear < .3f && !wreck) {
+    if (!v->blockedSince) {
+      v->blockedSince = gameLevel.time;
+    }
+    if (gameLevel.time - v->blockedSince > G_VEHICLE_PATIENCE) {
+      clear = FLT_MAX;
+    }
+  } else if (clear >= .3f) {
+    v->blockedSince = 0;
+  }
+
+  limit = Minf(limit, clear);
+
+  const float before = v->speed;
+  v->speed = Clampf(limit, before - G_VEHICLE_BRAKE * dt, before + G_VEHICLE_ACCEL * dt);
+
+  G_Vehicle_Advance(v, (before + v->speed) * .5f * dt);
+
+  if (!v->driving || v->turning) {
+    return;
+  }
+
+  Vec3 heading;
+  const Vec3 point = G_Vehicle_Position(v, &heading);
+
+  // it follows the way it heads, as fast as its wheels turn it
+  const float yaw = Degrees(atan2f(heading.y, heading.x));
+  const float turn = G_VEHICLE_TURN_RATE * dt;
+  v->yaw = AngleMod(v->yaw + Clampf(AngleDelta(v->yaw, yaw), -turn, turn));
+
+  G_Vehicle_Place(v, point, v->yaw);
+}
+
+/**
  * @see g_aces.h
  */
 void G_Vehicle_Think(GameEntity *ent) {
 
-  const GameVehicle *v = G_Vehicle(ent);
-  if (!v || !v->destroyed) {
+  GameVehicle *v = G_Vehicle(ent);
+  if (!v) {
+    return;
+  }
+
+  if (!v->destroyed) {
+    if (v->driving) {
+      G_Vehicle_Drive(v);
+
+      if (v->driving) {
+        ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL;
+      }
+    }
     return;
   }
 
@@ -359,8 +874,18 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   Str_Copy(v->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(v->objective));
   G_Objective_Ref(v->objective);
 
-  if (!G_Vehicle_Settle(ent, type, ent->s.angles.y)) {
-    G_Warn("%s @ %s has no %s beneath it\n", ent->classname, vtos(ent->s.origin), type->kind == PM_VEHICLE_WATER ? "water" : "ground");
+  // where it drives, and how fast, if it does: the corner that it drives to first, and its convoy
+  Str_Copy(v->target, gi.EntityValue(ent->def, "target")->string, sizeof(v->target));
+  Str_Copy(v->group, gi.EntityValue(ent->def, "group")->string, sizeof(v->group));
+
+  const Entity *speed = gi.EntityValue(ent->def, "speed");
+  v->cruise = (speed->parsed & ENTITY_FLOAT) && speed->value > 0.f ? speed->value : type->speed;
+  v->ahead = v->from = v->to = v->then = v->ground = -1;
+  v->yaw = ent->s.angles.y;
+
+  if (!G_Vehicle_Settle(ent, type, ent->s.angles.y, true)) {
+    G_Warn("%s @ %s has no %s, or none that is level, beneath it\n", ent->classname, vtos(ent->s.origin),
+           type->kind == PM_VEHICLE_WATER ? "water" : "ground");
     ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
   }
 
@@ -382,6 +907,87 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   G_Debug("%s @ %s is a %s, entity %d\n", ent->classname, vtos(ent->s.origin), type->title, (int32_t) ent->s.number);
 }
 
+/**
+ * @brief The corner that a vehicle drives to first: the one that its `target` names, or if several share the name, the
+ * one nearest to it, which is in the lane that it stands in.
+ */
+static int32_t G_Vehicle_First(const GameVehicle *v) {
+
+  int32_t first = G_Corner(v->target);
+
+  for (int32_t i = first; i != -1; i = gameCorners[i].same) {
+    if (Vec3_Distance(v->ent->s.origin, gameCorners[i].origin) < Vec3_Distance(v->ent->s.origin, gameCorners[first].origin)) {
+      first = i;
+    }
+  }
+
+  return first;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_InitVehicles(void) {
+
+  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
+
+    GameVehicle *v = &gameVehicles[i];
+    if (!v->ent || !v->ent->inUse || v->ent->Think != G_Vehicle_Think || v->started) {
+      continue;
+    }
+
+    v->started = true;
+
+    GameEntity *ent = v->ent;
+
+    // the one that drives before it in its convoy is the nearest before it in the table, of its group
+    if (*v->group) {
+      for (int32_t j = i - 1; j >= 0 && v->ahead == -1; j--) {
+        if (gameVehicles[j].ent && gameVehicles[j].ent->inUse && !Str_Compare(gameVehicles[j].group, v->group)) {
+          v->ahead = j;
+        }
+      }
+    }
+
+    if (!*v->target) {
+      continue;
+    }
+
+    const int32_t first = G_Vehicle_First(v);
+    if (first == -1) {
+      G_Warn("%s @ %s drives to %s, which no corner is named: it is parked\n", ent->classname, vtos(ent->s.origin), v->target);
+      continue;
+    }
+
+    static const GameNet nets[] = { G_NET_ROAD, G_NET_RAIL, G_NET_RIVER };
+    if (gameCorners[first].net != nets[v->type->kind]) {
+      G_Warn("%s @ %s is a %s, which does not drive on the net of %s: it is parked\n", ent->classname, vtos(ent->s.origin),
+             v->type->title, v->target);
+      continue;
+    }
+
+    // a team's vehicle keeps to its team's ground, and a civilian to the ground that it began on
+    v->ground = v->team ? v->team->id + 1 : G_GroundTeam(ent->s.origin);
+
+    v->driving = true;
+    v->from = -1;
+    v->a = ent->s.origin;
+    v->to = first;
+    v->then = G_Vehicle_Pick(v, first);
+    G_Vehicle_Plan(v);
+
+    // as it turns, a box that is as wide as it is long holds it, which is never sent again
+    const Box3 b = v->type->bounds;
+    const float half = Maxf(Maxf(-b.mins.x, b.maxs.x), Maxf(-b.mins.y, b.maxs.y));
+    ent->bounds = MakeBox3(MakeVec3(-half, -half, b.mins.z), MakeVec3(half, half, b.maxs.z));
+    gi.LinkEntity(ent);
+
+    // each on its own frame of four, so that each carries a quarter of them
+    v->moved = gameLevel.time;
+    ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL + (i % 4) * (PM_VEHICLE_INTERVAL / 4);
+  }
+}
+
 /*QUAKED func_vehicle (0 .5 .5) (-3 -1.2 0) (3 1.2 2.6)
  Aces: a vehicle on a road: a lorry, a staff car or a horse wagon, as scenery that makes the roads and the villages seem lived in, and a prize. Place it on the ground, and name its `vehicle`, the type of `models/vehicles/<name>/vehicle.json`: the game stands it on the ground under each of its wheels, and turns it to its angle. This one is a civilian's, and its destruction scores for no one, but it is told; func_vehicle_team1 is the Entente's and func_vehicle_team2 the Central Powers', each in its army's colour, with its team's marking on its roof, so that a pilot knows them from a civilian's at a glance. It is in no one's way: an aircraft taxis and flies through it. A bullet that strikes it damages it, as does a bomb that bursts within its blast, and when its health is gone it goes up, burns for half a minute, smoulders, and is cleared away after a minute. Under half its health it smokes. Destroying one of a team's scores for the enemy pilot who did it the most damage, its type's points or its own `points`, and an assist's for any other enemy pilot who damaged it, and costs a pilot who destroys their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. It may count toward an objective by its `objective` key.
 
@@ -391,6 +997,9 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name: each destruction by an enemy pilot or team is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
+ target : The targetname of the path_corner that it drives to first: it drives the road that the corners make, one lane a direction, on the right, round every corner and slowing for the bends, stops at a corner that has a wait, and takes one of the lanes at a fork. Unset, it is parked. It keeps to its team's ground, as the chart's teams.dat has it, and turns round at the front, and where its road ends, by the `reverse` of the corner; a civilian keeps to the ground that it began on. It waits behind a vehicle that is before it, and behind a wreck until it is cleared away.
+ group : The name of its convoy: the vehicles of one group that drive one road, the first in the file at the head, each keeping its gap to the one before it, which it follows round a bend.
+ speed : How fast it drives on its way, in metres a second (default its type's).
 */
 void G_func_vehicle(GameEntity *ent, const GameTeam *team) {
   G_Vehicle_Spawn(ent, team, PM_VEHICLE_ROAD);

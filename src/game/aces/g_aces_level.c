@@ -656,6 +656,11 @@ void G_ConfigureLevel_Aces(void) {
   // a mission names a field, a flight and an objective
   G_InitMission();
 
+  // the corners are named, now that the scenario's have been read as well as the map's, and the vehicles that drive
+  // them set off
+  G_InitRoads();
+  G_InitVehicles();
+
   // after every member has spawned, so each one's objective is known
   G_InitObjectives();
 
@@ -701,6 +706,10 @@ void G_LevelWillSpawn_Aces(void) {
   memset(gameVehicles, 0, sizeof(gameVehicles));
   Pm_ClearVehicles();
 
+  // and the corners that they drive between: the map's, which are not spawned, and the scenario's, which are
+  G_ClearRoads();
+  G_LoadRoads();
+
   // as do its combat air patrols
   memset(gameCaps, 0, sizeof(gameCaps));
   gameNumCaps = 0;
@@ -739,7 +748,7 @@ static const struct {
 static const char *quetooClasses[] = {
   "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
   "func_plat", "func_rotating", "func_timer", "func_water",
-  "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
+  "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest",
   "target_light", "target_string",
   "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",
   "trigger_relay", "trigger_teleporter",
@@ -801,6 +810,12 @@ bool G_InitEntity_Aces(GameEntity *ent) {
 
   if (!Str_Compare(ent->classname, "info_landmark")) {
     G_info_landmark(ent);
+    return true;
+  }
+
+  // a corner of a route, read into the table and freed
+  if (!Str_Compare(ent->classname, "path_corner")) {
+    G_path_corner(ent);
     return true;
   }
 

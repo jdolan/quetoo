@@ -262,6 +262,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_objective.c \
 	$(top_srcdir)/src/game/aces/g_aces_scenario.c \
 	$(top_srcdir)/src/game/aces/g_aces_searchlight.c \
+	$(top_srcdir)/src/game/aces/g_aces_road.c \
 	$(top_srcdir)/src/game/aces/g_aces_vehicle.c \
 	$(top_srcdir)/src/game/aces/g_aces_weapon.c \
 	$(top_srcdir)/src/game/aces/g_aces_wreck.c

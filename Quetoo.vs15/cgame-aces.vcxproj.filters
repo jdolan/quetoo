@@ -1094,6 +1094,9 @@
     <ClCompile Include="..\src\game\aces\bg_aircraft.c">
       <Filter>src\game\aces</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\game\aces\bg_vehicle.c">
+      <Filter>src\game\aces</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_flight.c">
       <Filter>src\game\aces</Filter>
     </ClCompile>

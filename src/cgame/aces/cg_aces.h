@@ -479,9 +479,20 @@ void Cg_LoadVehicles(void);
 
 /**
  * @return The skin that a vehicle's model wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
- * Central Powers' or a wreck's, or `NULL` for the civilian's, which is the model as it stands.
+ * Central Powers' or a wreck's, or `NULL` for the civilian's, which is the model as it stands, or if the model is not a
+ * vehicle's.
+ * @param model The model's index, the entity's `model1`.
  */
-const CGameModelSkin *Cg_VehicleSkin(const RenderModel *model, int32_t skin);
+const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin);
+
+/**
+ * @brief Places an entity that is a vehicle where it is drawn, and turns it as it is: the game sends a driving vehicle's
+ * state every `PM_VEHICLE_INTERVAL`, which this draws it smoothly between, as the engine's interpolation cannot, the
+ * frames between two states being the same. It is drawn that far behind the game's. One that has jumped, or has just come
+ * into the frame, is drawn where it is. It sets the entity's `origin`, `angles` and `absBounds`, once a frame, before
+ * what reads them: its `current`, `prev` and `matrix` are the game's, which traces use.
+ */
+void Cg_InterpolateVehicle(ClientEntity *ent);
 
 /**
  * @brief A vehicle, a car of a train or a vessel destroyed, about its middle, half its extent east to west and north to
