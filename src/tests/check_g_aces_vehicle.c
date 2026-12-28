@@ -32,6 +32,11 @@
  */
 static GameEntity testVehicleEntity;
 static float testVehicleSlope;
+
+/**
+ * @brief A wall in that ground, as a tree's trunk is: from `x` to `x`, `height` metres above it, if any.
+ */
+static float testVehicleWallFrom, testVehicleWallTo, testVehicleWallHeight;
 static bool testVehicleWater;
 
 /**
@@ -51,13 +56,23 @@ static bool Test_VehicleExists(const char *path) {
 }
 
 /**
- * @brief A trace through a level whose ground is the plane `z = slope * x`, and open above it, whose ground is the
- * surface of a river if `testVehicleWater`.
+ * @return The height of the level's ground at `x`.
+ */
+static float Test_VehicleHeight(const float x) {
+
+  const bool wall = x >= testVehicleWallFrom && x < testVehicleWallTo;
+
+  return testVehicleSlope * x + (wall ? testVehicleWallHeight : 0.f);
+}
+
+/**
+ * @brief A trace through a level whose ground is the plane `z = slope * x`, with a wall in it if there is one, and open
+ * above it, whose ground is the surface of a river if `testVehicleWater`.
  */
 static CollisionTrace Test_VehicleGround(const Vec3 start, const Vec3 end, const Box3 bounds, const GameEntity *skip, int32_t contents) {
 
-  const float above = start.z - testVehicleSlope * start.x;
-  const float below = end.z - testVehicleSlope * end.x;
+  const float above = start.z - Test_VehicleHeight(start.x);
+  const float below = end.z - Test_VehicleHeight(end.x);
 
   if (above > 0.f && below < 0.f) {
     const float fraction = above / (above - below);
@@ -403,6 +418,12 @@ START_TEST(vehicle_is_found_by_its_entity) {
 static char testRoads[1 << 21];
 static size_t testRoadsLength;
 
+/**
+ * @brief The height of the corners that follow: the ground's, as the road net's are, at `testRoadsSlope` metres a metre
+ * east, which is the level's own where a test sets the same slope.
+ */
+static float testRoadsSlope;
+
 static void Test_RoadsAdd(const char *name, const char *target, const char *reverse, float x, float y) {
 
   char *out = testRoads + testRoadsLength;
@@ -418,7 +439,7 @@ static void Test_RoadsAdd(const char *name, const char *target, const char *reve
     n += (size_t) snprintf(out + n, room - n, "\"reverse\" \"%s\" ", reverse);
   }
 
-  n += (size_t) snprintf(out + n, room - n, "\"origin\" \"%g %g 0\" }\n", x, y);
+  n += (size_t) snprintf(out + n, room - n, "\"origin\" \"%g %g %g\" }\n", x, y, testRoadsSlope * x);
 
   testRoadsLength += n;
 }
@@ -497,6 +518,8 @@ static void Test_DriveSetup(void) {
 
   testVehicleSlope = 0.f;
   testVehicleWater = false;
+  testVehicleWallFrom = testVehicleWallTo = testVehicleWallHeight = 0.f;
+  testRoadsSlope = 0.f;
 
   gi.EntityValue = Entity_Value;
   gi.Trace = Test_VehicleGround;
@@ -697,6 +720,64 @@ START_TEST(road_table_links_the_corners) {
   ck_assert_int_eq(gameNumCorners, G_MAX_CORNERS);
   ck_assert_int_eq(testVehicleWarnings, 1);
   ck_assert_int_eq(gameCorners[G_Corner("c16000")].next, G_Corner("c16001"));
+} END_TEST
+
+/**
+ * @brief A vehicle drives at the road's height, and stands on the ground that it finds within reach of it: up a hill that
+ * the road climbs, and level past a wall that is in its way. The road's own height is its guide, and not the height that
+ * it was last stood at, which would leave it ten metres inside the hill when the wall is past. One that is put a little
+ * off the ground is stood on it.
+ */
+START_TEST(vehicle_follows_the_road_over_the_ground) {
+
+  Test_DriveSetup();
+
+  // a hill of one in six that the road is laid up, and a wall of 12 metres across the road, and 60 along it, as a long barn is
+  testVehicleSlope = testRoadsSlope = 1.f / 6.f;
+  testVehicleWallFrom = 100.f;
+  testVehicleWallTo = 160.f;
+  testVehicleWallHeight = 12.f;
+
+  Test_RoadsFixture();
+
+  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -1.5 -9\" \"target\" \"r1f1\"");
+  ck_assert_ptr_nonnull(v);
+
+  // put 9 metres into the hill, it is stood on the ground by the spawn
+  ck_assert_float_eq_tol(testDriveEntities[0].s.origin.z, 0.f, .001f);
+  ck_assert_int_eq(testVehicleWarnings, 0);
+
+  Test_DriveStart();
+
+  const GameEntity *ent = &testDriveEntities[0];
+
+  float maxOff = 0.f, maxPitch = 0.f;
+  bool onTheTrunk = false;
+
+  for (int32_t i = 0; ent->s.origin.x < 300.f && i < 4 * 20 * 90; i++) {
+    Test_DriveFrames(1, NULL);
+
+    const float x = ent->s.origin.x;
+    const float road = testRoadsSlope * x;
+
+    maxPitch = Maxf(maxPitch, fabsf(ent->s.angles.x));
+
+    // it is on the ground, or at the road's height where there is a wall in the way: never on top of it, nor in the hill
+    if (x < 90.f || x > 170.f) {
+      maxOff = Maxf(maxOff, fabsf(ent->s.origin.z - road));
+    } else {
+      onTheTrunk |= ent->s.origin.z > road + 6.f;
+    }
+  }
+
+  ck_assert_float_ge(ent->s.origin.x, 300.f);
+  ck_assert_float_lt(maxOff, .1f);
+  ck_assert(!onTheTrunk);
+
+  // nose up the hill, and no more than the hill's one in six
+  ck_assert_float_lt(maxPitch, 12.f);
+  ck_assert_float_ge(maxPitch, 8.f);
+  ck_assert_int_eq(testVehicleWarnings, 0);
 } END_TEST
 
 /**
@@ -1097,6 +1178,7 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, vehicle_is_found_by_its_entity);
   tcase_add_test(tcase, road_table_links_the_corners);
   tcase_add_test(tcase, vehicle_drives_the_lane);
+  tcase_add_test(tcase, vehicle_follows_the_road_over_the_ground);
   tcase_add_test(tcase, fork_never_takes_the_lane_back);
   tcase_add_test(tcase, road_end_turns_the_vehicle_round);
   tcase_add_test(tcase, team_vehicle_turns_round_at_the_front);

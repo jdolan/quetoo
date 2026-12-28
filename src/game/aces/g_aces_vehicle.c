@@ -37,15 +37,25 @@
 #define G_VEHICLE_WRECK_MILLIS 60000
 
 /**
- * @brief How far, in metres, above and below its origin the game looks for the ground beneath a wheel: the origin of
- * a vehicle is placed on the ground, and a wheel on a slope is a metre above or below it. A trace from higher up would
- * find a roof or a tree's crown, and carry the vehicle up on it.
+ * @brief How far, in metres, above and below the height that the road gives it the game looks for the ground beneath a
+ * wheel, the first that finds it all round the vehicle's four. The road's corners carry the height of the ground that
+ * they were laid on, but the level's is a few metres off it here and there, and a trace from a long way above would find a
+ * roof or a tree's crown, and carry the vehicle up on it: it looks the least that it can. One that is put where its author
+ * has it, which may be a little off the ground there, looks as high as it takes.
  */
-#define G_VEHICLE_REACH_UP 1.5f
-#define G_VEHICLE_REACH_DOWN 4.f
+static const struct {
+  float up, down;
+} G_VEHICLE_REACHES[] = {
+  { 1.5f, 4.f },
+  { 6.f, 16.f },
+  { 24.f, 64.f },
+};
+
+#define G_VEHICLE_REACHES_DRIVING 2
 
 /**
- * @brief The steepest, in degrees, that a vehicle is stood: a steeper one is a wheel on a roof or in a ditch.
+ * @brief The steepest, in degrees, that a vehicle is stood, nose up or down or rolled to a side: a steeper one is a
+ * wheel on a roof, or the top of a tree's trunk, and there is no ground there.
  */
 #define G_VEHICLE_MAX_PITCH 40.f
 
@@ -114,17 +124,18 @@ static PMoveFiles G_Vehicle_Files(void) {
  * @brief Stands the vehicle on what is under it, and turns it to the angle. A vehicle on wheels or on a rail stands on
  * the ground under each of its four wheels, at the height of their mean, and pitches and rolls to meet them; a vessel
  * floats level on the water's surface.
+ * @param up How far above its origin to look for the ground from, and `down` how far below it to.
  * @return False if there is nothing under it.
  */
-static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float yaw) {
+static bool G_Vehicle_Settle_reach(GameEntity *ent, const PMoveVehicle *type, float yaw, float up, float down) {
 
   const bool water = type->kind == PM_VEHICLE_WATER;
   const int32_t mask = water ? CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID : CONTENTS_MASK_SOLID;
 
   const Vec3 origin = ent->s.origin;
 
-  Vec3 forward, right, up;
-  Vec3_Vectors(MakeVec3(0.f, yaw, 0.f), &forward, &right, &up);
+  Vec3 forward, right, above;
+  Vec3_Vectors(MakeVec3(0.f, yaw, 0.f), &forward, &right, &above);
 
   // its wheels, front left and right, and rear left and right: a vessel has one place, and is level
   const float ahead = type->wheelbase * .5f, abeam = type->track * .5f;
@@ -137,8 +148,7 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
   for (int32_t i = 0; i < 4; i++) {
     const Vec3 point = Vec3_Fmaf(Vec3_Fmaf(origin, x[i], forward), -y[i], right);
 
-    const CollisionTrace tr = gi.Trace(Vec3_Fmaf(point, G_VEHICLE_REACH_UP, up), Vec3_Fmaf(point, -G_VEHICLE_REACH_DOWN, up),
-                                       Box3_Zero(), ent, mask);
+    const CollisionTrace tr = gi.Trace(Vec3_Fmaf(point, up, above), Vec3_Fmaf(point, -down, above), Box3_Zero(), ent, mask);
     if (tr.fraction == 1.f || tr.startSolid) {
       return false;
     }
@@ -152,10 +162,9 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
     sum += tr.end.z;
   }
 
-  ent->s.origin.z = sum * .25f;
-  ent->s.angles = MakeVec3(0.f, yaw, 0.f);
-
   if (water) {
+    ent->s.origin.z = sum * .25f;
+    ent->s.angles = MakeVec3(0.f, yaw, 0.f);
     return true;
   }
 
@@ -171,13 +180,35 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
   r = Vec3_Normalize(Vec3_Fmaf(r, -Vec3_Dot(r, f), f));
   const Vec3 u = Vec3_Cross(r, f);
 
-  ent->s.angles = Vec3_EulerVectors(f, r, u);
+  const Vec3 angles = Vec3_EulerVectors(f, r, u);
 
-  if (fabsf(ent->s.angles.x) > G_VEHICLE_MAX_PITCH) {
-    G_Warn("%s @ %s stands at %.0f degrees\n", ent->classname, vtos(origin), ent->s.angles.x);
+  if (fabsf(angles.x) > G_VEHICLE_MAX_PITCH || fabsf(angles.z) > G_VEHICLE_MAX_PITCH) {
+    return false;
   }
 
+  ent->s.origin.z = sum * .25f;
+  ent->s.angles = angles;
+
   return true;
+}
+
+/**
+ * @brief Stands the vehicle on what is under it, as near as there is: the first reach in `G_VEHICLE_REACHES` that finds
+ * the ground under every wheel.
+ * @param spawning True for a vehicle that is put where its author has it, which may look as high as it takes.
+ * @return False if there is nothing under it, within the longest.
+ */
+static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float yaw, bool spawning) {
+
+  const int32_t reaches = spawning ? (int32_t) lengthof(G_VEHICLE_REACHES) : G_VEHICLE_REACHES_DRIVING;
+
+  for (int32_t i = 0; i < reaches; i++) {
+    if (G_Vehicle_Settle_reach(ent, type, yaw, G_VEHICLE_REACHES[i].up, G_VEHICLE_REACHES[i].down)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -548,7 +579,14 @@ static Vec3 G_Vehicle_Position(const GameVehicle *v, Vec3 *heading) {
 
   if (!v->fillet) {
     *heading = v->dir;
-    return Vec3_Fmaf(v->a, v->d, v->dir);
+
+    // along the leg, and up or down it as the road's corners are
+    Vec3 point = Vec3_Fmaf(v->a, v->d, v->dir);
+    if (v->to != -1) {
+      point.z = Mixf(v->a.z, gameCorners[v->to].origin.z, v->len > .001f ? Clampf(v->d / v->len, 0.f, 1.f) : 1.f);
+    }
+
+    return point;
   }
 
   const float u = v->u;
@@ -566,16 +604,17 @@ static Vec3 G_Vehicle_Position(const GameVehicle *v, Vec3 *heading) {
 }
 
 /**
- * @brief Stands the vehicle at the point, facing the yaw, on the ground there.
+ * @brief Stands the vehicle at the point, facing the yaw, on the ground there: where the ground is found within reach of
+ * the point's height, which the road gives it, and at that height, level, where it is not, as a vehicle that drives into
+ * a tree's trunk does not climb it.
  */
 static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
 
   GameEntity *ent = v->ent;
 
-  ent->s.origin.x = point.x;
-  ent->s.origin.y = point.y;
+  ent->s.origin = point;
 
-  if (!G_Vehicle_Settle(ent, v->type, yaw)) {
+  if (!G_Vehicle_Settle(ent, v->type, yaw, false)) {
     ent->s.angles = MakeVec3(0.f, yaw, 0.f);
   }
 
@@ -844,8 +883,9 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   v->ahead = v->from = v->to = v->then = v->ground = -1;
   v->yaw = ent->s.angles.y;
 
-  if (!G_Vehicle_Settle(ent, type, ent->s.angles.y)) {
-    G_Warn("%s @ %s has no %s beneath it\n", ent->classname, vtos(ent->s.origin), type->kind == PM_VEHICLE_WATER ? "water" : "ground");
+  if (!G_Vehicle_Settle(ent, type, ent->s.angles.y, true)) {
+    G_Warn("%s @ %s has no %s, or none that is level, beneath it\n", ent->classname, vtos(ent->s.origin),
+           type->kind == PM_VEHICLE_WATER ? "water" : "ground");
     ent->s.angles = MakeVec3(0.f, ent->s.angles.y, 0.f);
   }
 

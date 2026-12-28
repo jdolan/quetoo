@@ -1086,7 +1086,7 @@ destruction counts toward the `func_objective` that its `objective` key names, a
 
 An entity with no `vehicle`, one that names no type, or one of another kind than its class, or one whose model is not there,
 is dropped and warned of; one that its type's `teams` do not list for its team stands, and is warned of; a vessel on dry
-land, a vehicle with no ground beneath it or one that stands at more than 40 degrees, is warned of. A level holds up to
+land, a vehicle with no level ground beneath it, that does not stand within 40 degrees, is warned of. A level holds up to
 128 vehicles. The stand-in models in aces-data, plain boxes that a script writes (`scripts/aces/vehicle_standins.py`), are
 there until real ones are: a model with the same files replaces one without a change to the game.
 
@@ -1116,6 +1116,12 @@ draws it on the line through the last states that it was sent, each at the time 
 a delay of 125 ms behind it (an interval, and a frame for the client's time to lag by): the engine's own interpolation is
 between two frames, and would hold it for three and jump it on the fourth. A state that jumps further than a vehicle
 drives in a second, or one that has come back into the frame, or a demo that has sought, is drawn as it stands.
+
+A vehicle that drives is as high as its road: a leg's height runs from one corner's to the next's, and the game stands it
+on the ground that it finds within a metre and a half above that and four below, or six above and sixteen below, as the
+level's ground is a few metres off the road net's here and there. Where it finds none, or one that would stand it at more
+than 40 degrees, as the top of a tree's trunk would, it keeps the road's height and is level, and drives through, as it
+drives through anything but a wreck. One that is put where its author has it looks as far as 24 metres above and 64 below.
 
 At a fork it takes one of the lanes on, at random, and never the one whose `reverse` is the corner that it is leaving, which
 is the lane back. A team's vehicle keeps to its team's ground, as the chart's `teams.dat` has it, and a civilian to the
