@@ -88,6 +88,9 @@ SPUR = 300.0
 # a slope that a road is reported for, in degrees, and what a cell of it costs a road more, so that it goes a little round
 STEEP = 15.0
 STEEP_COST = 150.0
+# and ground steeper than this, the gradient and not the grade along the road, is a wall to it as the water is: no lorry's road
+# crosses ground at 35 degrees, and a road that Grappa's mountain ground would take at 60 is no road
+STEEP_WALL = 35.0
 # the path of cells is smoothed by a Gaussian of this many cells, its ends held where they are, which rounds its bends
 # by a few units and no more
 SMOOTH = 3.0
@@ -273,7 +276,7 @@ def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=(), front=Non
   out[terrain[..., 0] > 0.5] = ROAD_COST
   water = terrain[..., 2] > 0.25
   out += RIVER_COST * water
-  forbidden = binary_dilation(water, iterations=WATER_MARGIN)
+  forbidden = binary_dilation(water, iterations=WATER_MARGIN) | ((slope > STEEP_WALL) & (terrain[..., 0] <= 0.5))
   for f in fields:
     soft = np.zeros(out.shape, dtype=bool)
     fill(grid, soft, f.zone())
