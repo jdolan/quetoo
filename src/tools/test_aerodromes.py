@@ -187,6 +187,8 @@ class LayTest(unittest.TestCase):
       z = np.tile(np.arange(PIXELS) * cell * math.tan(math.radians(degrees)), (PIXELS, 1))
       _, forbidden = aerodromes.cost_grid(terrain, z, grid, fields)
       self.assertEqual(bool(forbidden[PIXELS // 2, PIXELS // 2 - 100]), wall)
+      _, lower = aerodromes.cost_grid(terrain, z, grid, fields, steep_wall=aerodromes.STEEP_WALL - 5.0)
+      self.assertEqual(bool(lower[PIXELS // 2, PIXELS // 2 - 100]), degrees > aerodromes.STEEP_WALL - 5.0)
       # an old road is where it is, and a road that joins it may end on it
       self.assertFalse(forbidden[PIXELS // 2, PIXELS // 2 + 100])
 
