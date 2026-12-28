@@ -37,6 +37,7 @@ EXTRA_DIST = \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/roadmap.py \
+	terrainfu/roadnet.py \
 	terrainfu/roads.py \
 	terrainfu/streets.py \
 	terrainfu/teams.py \
@@ -45,6 +46,7 @@ EXTRA_DIST = \
 	terrainfu/water.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
+	test_roadnet.py \
 	test_dem.py \
 	tools-env.sh \
 	matfu.py \
@@ -70,7 +72,8 @@ EXTRA_DIST = \
 	test_toolcommon.py \
 	symbolicate_dmp.py \
 	verify_projects.py \
-	check_published_maps.py
+	check_published_maps.py \
+	check_roads.py
 
 .PHONY: install-tools
 install-tools:

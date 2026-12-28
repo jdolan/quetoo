@@ -962,6 +962,28 @@ def edge_distance(density, texel: float, level: float = 0.5):
   return gaussian_filter(d, 0.5) * np.float32(texel)
 
 
+# the terrain map's red is blurred over this many of its pixels, and a road is where that reaches this level: the road's
+# width as it is painted, which `ground` paints and `roadnet` drives
+ROAD_BLUR = 0.75
+ROAD_LEVEL = 0.36
+
+
+def road_edge_distance(red, pixels: int, texel: float):
+  """The distance, in units, of each texel of a ground `pixels` across from the edge of the road that the terrain map's
+  `red` paints: negative within it. The terrain map draws a road a pixel or two wide, which at a texel a few units across
+  shows its steps, and narrows where it falls between two columns or rows of pixels: blurred over three quarters of a
+  pixel, and taken where that is 0.36, it runs smoothly, as wide whichever way it runs, a little wider than where the
+  map's red is a half: 11 units at cappy's 2048 pixels."""
+  from scipy.ndimage import gaussian_filter
+  return edge_distance(at_texels(gaussian_filter(red, ROAD_BLUR), pixels, order=3), texel, ROAD_LEVEL)
+
+
+def river_edge_distance(blue, pixels: int, texel: float):
+  """The same for the water: the rivers are wide enough to keep a half of their blue, where `terrainfu brushes` carves
+  their water."""
+  return edge_distance(at_texels(blue, pixels, order=3), texel)
+
+
 def resample(image, pixels: int):
   """An image at a texture's texels, bilinearly at the texels of another, `pixels` square, over the same extent."""
   from scipy.ndimage import map_coordinates
@@ -1552,13 +1574,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
         colour[band] += (gardens(xs, ys[band], preset, seed) / 255.0 - colour[band]) * (inside[band] * 0.92)[..., None]
       del inside
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
-    # runs along the roads and reeds and mud along the rivers, under any snow. The terrain map draws a road a pixel or
-    # two wide, which at a texel a few units across shows its steps, and narrows where it falls between two columns
-    # or rows of pixels: blurred over three quarters of a pixel, and taken where that is 0.36, it runs smoothly, as
-    # wide whichever way it runs, a little wider than where the map's red is a half: 11 units at cappy's 2048 pixels.
-    # The rivers are wide enough to keep a half of their blue, where `terrainfu brushes` carves their water
-    road_edge = edge_distance(at_texels(gaussian_filter(terrain[..., 0], 0.75), pixels, order=3), texel, 0.36)
-    river_edge = edge_distance(at_texels(terrain[..., 2], pixels, order=3), texel)
+    # runs along the roads and reeds and mud along the rivers, under any snow, as `road_edge_distance` says
+    road_edge = road_edge_distance(terrain[..., 0], pixels, texel)
+    river_edge = river_edge_distance(terrain[..., 2], pixels, texel)
     verge_colour, verge = detail["verge"]
     paint(cover(road_edge - verge / 2, verge / 2, texel) * 0.75, verge_colour)
     bank_colour, bank = detail["bank"]
