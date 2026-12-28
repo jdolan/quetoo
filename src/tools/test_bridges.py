@@ -1,0 +1,351 @@
+"""Tests for the bridges: the file, the deck's heights, which crossings are bridged, and the brushes bridgefu makes."""
+
+import json
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+  import numpy as np
+  import scipy  # noqa: F401
+  import skimage  # noqa: F401
+  import bridgefu
+  from terrainfu import bridges, roadnet
+except ImportError:
+  np = bridgefu = bridges = roadnet = None
+
+import mapfile
+
+
+def river_map(bank=10.0, water=8.0, half=20.0, bed=2.0):
+  """A ground 400 across, its banks at `bank`, a river down its middle `2 * half` wide, its bed at `bed` and its water's top at `water`."""
+  world = mapfile.Entity({"classname": "worldspawn"})
+  world.brushes = [
+    mapfile.box_brush((-200, -200, 0), (-half, 200, bank), ["test/ground"] * 6, 1.0),
+    mapfile.box_brush((half, -200, 0), (200, 200, bank), ["test/ground"] * 6, 1.0),
+    mapfile.box_brush((-half, -200, 0), (half, 200, bed), ["test/ground"] * 6, 1.0),
+    mapfile.box_brush((-half, -200, bed), (half, 200, water), ["aces/water"] * 6, 1.0),
+  ]
+  return [world]
+
+
+class FlatGround:
+  """What `sceneryfu.Ground.at` tells, for a test: `top(x, y)` is the height, and the normal is up."""
+
+  def __init__(self, top):
+    self.top = top
+
+  def at(self, x, y):
+    return (self.top(x, y), (0.0, 0.0, 1.0))
+
+
+def river_fields(blue, size):
+  """The roadnet fields of a picture of water: the road is everywhere, and the water's signed distance is real, negative within it."""
+  from scipy import ndimage
+  texel = size / blue.shape[0]
+  water = (ndimage.distance_transform_edt(~blue) - ndimage.distance_transform_edt(blue)) * texel
+  return roadnet.Fields(np.full(blue.shape, 50.0, np.float32), water.astype(np.float32), size, blue.shape[0])
+
+
+def bridge(**kw):
+  return bridges.Bridge(**{"name": "b1", "kind": "road", "x": 0.0, "y": 0.0, "heading": 0.0, "length": 56.0, "width": 8.0, **kw})
+
+
+@unittest.skipUnless(bridges, "bridges needs numpy, scipy and scikit-image")
+class FileTest(unittest.TestCase):
+
+  def test_a_file_is_read_with_its_comments_and_written_again_the_same(self):
+    b = bridge(x=-3700.4, y=-5012.3, heading=242.3, length=64.2)
+    text = bridges.format_file([b], "Left cut: none")
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "x-bridges.json"
+      path.write_text(text)
+      (back,) = bridges.read(str(path))
+    self.assertEqual((back.name, back.kind, back.x, back.y, back.heading, back.length, back.width),
+                     ("b1", "road", -3700.4, -5012.3, 242.3, 64.2, 8.0))
+    self.assertEqual(json.loads("\n".join(l for l in text.splitlines() if not l.startswith("//")))["bridges"][0]["at"], [-3700.4, -5012.3])
+
+  def test_a_rail_has_a_track_s_width_where_the_file_names_none(self):
+    (rail,) = bridges.parse({"bridges": [{"kind": "rail", "at": [0, 0], "heading": 90, "length": 60}]})
+    self.assertEqual((rail.kind, rail.width), ("rail", 4.0))
+
+  def test_a_bad_file_is_refused_and_says_why(self):
+    bad = ({"bridges": [{"kind": "ferry", "at": [0, 0], "heading": 0, "length": 60}]},
+           {"bridges": [{"at": [0, 0], "heading": 0, "length": 10}]},
+           {"bridges": [{"name": "a", "at": [0, 0], "heading": 0, "length": 60}, {"name": "a", "at": [9, 9], "heading": 0, "length": 60}]},
+           {"bridges": [{"at": [0], "heading": 0, "length": 60}]},
+           [])
+    for spec in bad:
+      with self.assertRaises(bridges.BridgeError, msg=str(spec)):
+        bridges.parse(spec)
+
+  def test_a_point_is_along_and_across_the_deck_by_its_heading(self):
+    b = bridge(x=100.0, y=50.0, heading=90.0)
+    u, v = b.local(100.0, 80.0)
+    self.assertAlmostEqual(u, 30.0)
+    self.assertAlmostEqual(v, 0.0)
+    x, y = b.world(10.0, 3.0)
+    self.assertAlmostEqual(x, 97.0)
+    self.assertAlmostEqual(y, 60.0)
+    self.assertTrue(b.covers(100.0, 60.0))
+    self.assertFalse(b.covers(100.0, 90.0))
+    self.assertFalse(b.covers(110.0, 60.0))
+
+
+@unittest.skipUnless(bridges, "bridges needs numpy, scipy and scikit-image")
+class LevelsTest(unittest.TestCase):
+
+  def over(self, bank, water, half=20.0):
+    """A river `half` either side of the middle, banks at `bank`, the water at `water`."""
+    return FlatGround(lambda x, y: water if abs(x) < half else bank)
+
+  def test_a_deck_over_high_banks_is_level_with_both_and_needs_no_ramp(self):
+    deck = bridges.levels(bridge(), self.over(10.0, 5.0))
+    self.assertAlmostEqual(deck.za, 10.0)
+    self.assertAlmostEqual(deck.zb, 10.0)
+    self.assertAlmostEqual(deck.water, 5.0)
+    self.assertEqual((deck.ramp_a, deck.ramp_b), (0.0, 0.0))
+
+  def test_a_deck_slopes_where_the_banks_differ(self):
+    ground = FlatGround(lambda x, y: 5.0 if abs(x) < 20 else (10.0 if x < 0 else 14.0))
+    deck = bridges.levels(bridge(), ground)
+    self.assertAlmostEqual(deck.top(-28.0), 10.0)
+    self.assertAlmostEqual(deck.top(28.0), 14.0)
+    self.assertAlmostEqual(deck.top(0.0), 12.0)
+
+  def test_banks_too_near_the_water_lift_the_deck_and_a_ramp_meets_the_ground_at_each_end(self):
+    deck = bridges.levels(bridge(), self.over(8.5, 8.0))
+    self.assertGreaterEqual(deck.top(-20.0), 8.0 + bridges.CLEAR - 1e-6)
+    self.assertGreaterEqual(deck.top(20.0), 8.0 + bridges.CLEAR - 1e-6)
+    lift = deck.za - 8.5
+    self.assertGreater(lift, 0.0)
+    self.assertAlmostEqual(deck.ramp_a, lift / bridges.GRADE)
+    self.assertEqual(deck.ground_a, 8.5)
+    profile = deck.profile()
+    self.assertEqual(profile[0], (-28.0 - deck.ramp_a, 8.5))
+    self.assertEqual(profile[-1], (28.0 + deck.ramp_b, 8.5))
+
+  def test_a_long_deck_has_a_corner_every_so_far_for_the_roads_straights(self):
+    deck = bridges.levels(bridge(length=216.0), self.over(10.0, 5.0, half=100.0))
+    profile = deck.profile()
+    self.assertGreaterEqual(len(profile), 3)
+    gaps = [b[0] - a[0] for a, b in zip(profile, profile[1:])]
+    self.assertLessEqual(max(gaps), bridges.CORNER_SPACING + 1e-6)
+    self.assertEqual((profile[0][0], profile[-1][0]), (-108.0, 108.0))
+
+  def test_no_ground_under_an_end_is_an_error(self):
+    with self.assertRaises(bridges.BridgeError):
+      bridges.levels(bridge(), type("Nothing", (), {"at": lambda self, x, y: None})())
+
+
+@unittest.skipUnless(bridges, "bridges needs numpy, scipy and scikit-image")
+class FindTest(unittest.TestCase):
+  SIZE = 2048.0
+  PIXELS = 512
+
+  def fields(self, blue):
+    return river_fields(blue, self.SIZE)
+
+  def crossing(self, span=40.0, needed=False, goes_on=(True, True), y=0.0, wander=0.0):
+    xs = np.arange(-span / 2, span / 2 + 0.5, 1.0)
+    wet = np.column_stack((xs, y + wander * np.sin(xs / 6.0)))
+    return {"in": wet[0] - [12, 0], "out": wet[-1] + [12, 0], "length": span + 24, "wet": span, "wet_pts": wet, "pts": wet,
+            "goes_on": goes_on, "needed": needed, "width": 8.0}
+
+  def blue_river(self):
+    """A river 8 pixels (32 units) wide, east and west across the whole picture, so a river by its shape."""
+    blue = np.zeros((self.PIXELS, self.PIXELS), bool)
+    blue[self.PIXELS // 2 - 4:self.PIXELS // 2 + 4, :] = True
+    return blue
+
+  def blue_lake(self):
+    blue = np.zeros((self.PIXELS, self.PIXELS), bool)
+    yy, xx = np.mgrid[:self.PIXELS, :self.PIXELS]
+    blue[(yy - 256) ** 2 + (xx - 256) ** 2 < 120 ** 2] = True
+    return blue
+
+  def find(self, crossing, blue, **kw):
+    return bridges.find({"crossings": [crossing]}, self.fields(blue), None, blue=blue, **kw)[0]
+
+  def test_a_river_on_a_hubs_route_is_bridged_by_a_deck_that_reaches_beyond_its_banks(self):
+    f = self.find(self.crossing(needed=True), self.blue_river())
+    self.assertIsNotNone(f.bridge, f.why)
+    self.assertAlmostEqual(f.bridge.length, 40.0 + 2 * bridges.EXTRA, delta=1.5)
+    self.assertAlmostEqual(f.bridge.heading % 360.0, 0.0, delta=1.0)
+    self.assertEqual(f.bridge.width, 8.0)
+
+  def test_a_narrow_crossing_that_goes_on_at_the_far_bank_is_bridged_though_no_route_needs_it(self):
+    self.assertIsNotNone(self.find(self.crossing(span=30.0), self.blue_river()).bridge)
+
+  def test_a_crossing_that_no_route_needs_and_that_is_wide_or_ends_at_a_bank_is_left_cut(self):
+    wide = self.find(self.crossing(span=80.0), self.blue_river())
+    self.assertIsNone(wide.bridge)
+    self.assertIn("wide", wide.why)
+    dead = self.find(self.crossing(span=30.0, goes_on=(True, False)), self.blue_river())
+    self.assertIsNone(dead.bridge)
+    self.assertIn("far bank", dead.why)
+
+  def test_a_lake_or_flooded_land_is_never_bridged_however_narrow_or_needed(self):
+    f = self.find(self.crossing(span=30.0, needed=True), self.blue_lake())
+    self.assertIsNone(f.bridge)
+    self.assertIn("lake", f.why)
+
+  def test_a_river_over_the_limit_is_left_cut_and_one_under_it_is_not(self):
+    self.assertIsNone(self.find(self.crossing(span=230.0, needed=True), self.blue_river()).bridge)
+    self.assertIsNotNone(self.find(self.crossing(span=200.0, needed=True), self.blue_river(), limit=210.0).bridge)
+
+  def test_a_road_that_bends_over_the_water_is_not_one_deck(self):
+    f = self.find(self.crossing(span=60.0, needed=True, wander=12.0), self.blue_river())
+    self.assertIsNone(f.bridge)
+    self.assertIn("bends", f.why)
+
+  def test_the_kind_of_water_is_told_by_its_shape(self):
+    texel = self.SIZE / self.PIXELS
+    kind, mean, ratio = bridges.water_class(self.blue_river(), texel, (self.PIXELS // 2, self.PIXELS // 2))
+    self.assertEqual(kind, "river")
+    self.assertAlmostEqual(mean, 32.0, delta=8.0)
+    kind, _, _ = bridges.water_class(self.blue_lake(), texel, (256, 256))
+    self.assertEqual(kind, "lake")
+
+
+@unittest.skipUnless(bridgefu, "bridgefu needs numpy, scipy and scikit-image")
+class BuildTest(unittest.TestCase):
+
+  def stand(self, **kw):
+    entities = river_map(**kw)
+    decks = bridgefu.build(entities, [bridge()])
+    walls = [e for e in entities if e.classname == "func_wall"]
+    return entities, decks, walls
+
+  def solids(self, wall):
+    return [mapfile.brush_vertices(mapfile.brush_planes(b)) for b in wall.brushes]
+
+  def test_a_bridge_is_one_func_wall_of_a_slab_two_parapets_and_piers(self):
+    entities, decks, walls = self.stand()
+    self.assertEqual(len(walls), 1)
+    self.assertEqual(len(decks), 1)
+    # 40 of water: 4 spans of 10, none longer than 13, and so 3 piers, besides the slab and a parapet each side
+    self.assertEqual(len(walls[0].brushes), 1 + 2 + 3)
+    self.assertFalse(entities[0].brushes[4:], "none in the world")
+
+  def test_the_deck_is_level_with_the_banks_and_as_wide_as_the_road_with_a_parapet_each_side(self):
+    _, decks, walls = self.stand()
+    slab = self.solids(walls[0])[0]
+    xs, ys, zs = ([p[k] for p in slab] for k in range(3))
+    self.assertAlmostEqual(max(zs), 10.0, places=3)
+    self.assertAlmostEqual(min(zs), 10.0 - bridges.THICK, places=3)
+    self.assertAlmostEqual(min(xs), -28.0, places=3)
+    self.assertAlmostEqual(max(xs), 28.0, places=3)
+    self.assertAlmostEqual(max(ys) - min(ys), 8.0 + 2 * bridges.PARAPET, places=3)
+    parapet = self.solids(walls[0])[1]
+    self.assertAlmostEqual(max(p[2] for p in parapet), 10.0 + bridges.PARAPET_HEIGHT, places=3)
+
+  def test_the_piers_stand_on_the_river_bed_under_the_deck(self):
+    _, decks, walls = self.stand()
+    piers = self.solids(walls[0])[3:]
+    self.assertEqual(len(piers), 3)
+    for pier in piers:
+      zs = [p[2] for p in pier]
+      self.assertLess(min(zs), 2.0, "reaches the bed")
+      self.assertLessEqual(max(zs), 10.0 - bridges.THICK + 0.2 + 1e-6)
+
+  def test_banks_too_near_the_water_have_a_ramp_to_the_ground_at_each_end(self):
+    _, decks, walls = self.stand(bank=8.5, water=8.0)
+    self.assertGreater(decks[0].ramp_a, 0.0)
+    solids = self.solids(walls[0])
+    ramp = solids[-1]
+    xs = [p[0] for p in ramp]
+    self.assertAlmostEqual(max(xs), 28.0 + decks[0].ramp_b, places=2)
+    self.assertAlmostEqual(min(p[2] for p in ramp), 8.5 - bridgefu.RAMP_SINK, places=3)
+
+  def test_the_deck_is_stone_with_the_road_s_metal_on_top_and_each_texture_is_to_the_metre(self):
+    _, _, walls = self.stand()
+    text = "\n".join(line for b in walls[0].brushes for line in b)
+    self.assertIn(" aces/bridge-road ", text)
+    self.assertIn(" aces/bridge-stone ", text)
+    scales = {line.split()[-1] for b in walls[0].brushes for line in b}
+    self.assertEqual(scales, {mapfile.fmt(bridgefu.SPAN / bridgefu.PIXELS, mapfile.PLACES)})
+
+  def test_the_textures_are_painted_with_their_normal_and_specular_maps(self):
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+      bridgefu.paint(d)
+      for name in ("bridge-stone", "bridge-road"):
+        for suffix in (".jpg", "_norm.jpg", "_spec.jpg", ".mat"):
+          self.assertTrue((Path(d) / (name + suffix)).exists(), name + suffix)
+        with Image.open(Path(d) / (name + ".jpg")) as picture:
+          self.assertEqual(picture.size, (bridgefu.PIXELS, bridgefu.PIXELS))
+      self.assertIn("diffusemap aces/bridge-stone", (Path(d) / "bridge-stone.mat").read_text())
+
+
+@unittest.skipUnless(roadnet, "roadnet needs numpy, scipy and scikit-image")
+class DecksTest(unittest.TestCase):
+
+  def corners(self, xs):
+    out = [roadnet.Corner(f"r1f{k}", x, 0.0, 10.0, width=8.0) for k, x in enumerate(xs)]
+    for a, b in zip(out, out[1:]):
+      a.target = b.name
+    return out
+
+  def deck(self, **kw):
+    return bridges.levels(bridge(**kw), FlatGround(lambda x, y: 5.0 if abs(x) < 20 else 10.0))
+
+  def test_the_corners_on_a_deck_are_replaced_by_the_deck_s_own_at_its_heights(self):
+    corners = self.corners([-150, -100, -50, 0, 50, 100, 150])
+    carried, unused = roadnet.lay_decks(corners, [self.deck()])
+    self.assertEqual(unused, [])
+    names = [c.name for c in corners]
+    self.assertEqual(names[:3], ["r1f0", "r1f1", "r1f2"])
+    self.assertEqual(names[-3:], ["r1f4", "r1f5", "r1f6"])
+    deck = [c for c in corners if c.name in carried]
+    self.assertEqual([round(c.x, 1) for c in deck], [-28.0, 0.0, 28.0])
+    self.assertEqual([c.z for c in deck], [10.0, 10.0, 10.0])
+    by = {c.name: c for c in corners}
+    for a in corners[:-1]:
+      self.assertIn(a.target, by, "every straight is linked on")
+    self.assertEqual(by["r1f2"].target, deck[0].name)
+    self.assertEqual(deck[-1].target, by["r1f4"].name)
+
+  def test_a_road_that_runs_the_other_way_is_carried_in_its_own_direction(self):
+    corners = self.corners([150, 100, 50, 0, -50, -100, -150])
+    roadnet.lay_decks(corners, [self.deck()])
+    deck = [c for c in corners if c.name.startswith("b1")]
+    self.assertEqual([round(c.x, 1) for c in deck], [28.0, 0.0, -28.0])
+
+  def test_a_lifted_deck_is_a_ramp_up_and_a_ramp_down_and_the_road_follows_it(self):
+    corners = self.corners([-150, -100, -50, 0, 50, 100, 150])
+    deck = bridges.levels(bridge(), FlatGround(lambda x, y: 8.0 if abs(x) < 20 else 8.5))
+    carried, _ = roadnet.lay_decks(corners, [deck])
+    laid = [c for c in corners if c.name in carried]
+    self.assertEqual(len(laid), len(deck.profile()))
+    self.assertAlmostEqual(laid[0].z, 8.5)
+    self.assertGreater(laid[1].z, 8.5)
+    self.assertAlmostEqual(laid[-1].z, 8.5)
+
+  def test_a_bridge_that_no_road_crosses_is_reported_unused(self):
+    corners = self.corners([-150, -100, -50])
+    corners = [roadnet.Corner(c.name, c.x, c.y + 400.0, c.z, c.target) for c in corners]
+    _, unused = roadnet.lay_decks(corners, [self.deck()])
+    self.assertEqual(unused, ["b1"])
+
+  def test_a_road_whose_water_a_bridge_covers_is_not_cut_and_one_it_does_not_is(self):
+    g = roadnet.Graph()
+    a, b = g.add_node((-100.0, 0.0)), g.add_node((100.0, 0.0))
+    g.add_edge(a, b, np.column_stack((np.arange(-100.0, 100.5, 1.0), np.zeros(201))))
+    blue = np.zeros((512, 512), bool)
+    blue[:, 252:260] = True  # a river, 32 units wide, at x = 0, in a ground 2048 across
+    fields = river_fields(blue, 2048.0)
+    # the water lies about x = 4 + 4 * 252 - 1024 = -12 to 20: a bridge there covers it
+    covered = g.copy()
+    crossings = roadnet.cut_water(covered, fields, bridges=[bridge(x=4.0, length=60.0)])
+    self.assertEqual([x.get("bridge") for x in crossings], ["b1"])
+    self.assertEqual(len(covered.edges), 1, "the road is whole")
+    cut = g.copy()
+    crossings = roadnet.cut_water(cut, fields, bridges=[bridge(x=300.0, length=60.0)])
+    self.assertIsNone(crossings[0].get("bridge"))
+    self.assertEqual(len(cut.edges), 2, "cut in two, the water between them left off")
+
+
+if __name__ == "__main__":
+  unittest.main()
