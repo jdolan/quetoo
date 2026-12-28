@@ -483,7 +483,11 @@ static void Cg_UpdateRespawn(void) {
     $(module.debrief, update);
   }
 
-  $(respawn, update);
+  // behind the debrief it may never have shown, and so have no view yet, as after an `r_restart` in flight, which makes
+  // it anew. It updates as it appears
+  if (Cg_MenuIsOpen((ViewController *) respawn)) {
+    $(respawn, update);
+  }
 }
 
 /**
