@@ -55,7 +55,7 @@ static void Pm_ReadVehicleTeams(PMoveReader *reader, const Dictionary *root, PMo
   }
 
   char *save = NULL;
-  for (const char *word = strtok_r(teams, " ", &save); word; word = strtok_r(NULL, " ", &save)) {
+  for (const char *word = Str_Tokenize(teams, " ", &save); word; word = Str_Tokenize(NULL, " ", &save)) {
     if (!strcmp(word, "civilian")) {
       v->teams |= PM_VEHICLE_CIVILIAN;
     } else if (!strcmp(word, "entente")) {
