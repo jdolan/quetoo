@@ -737,10 +737,17 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 /**
  * @brief Seats a bot in each seat that needs one, if a client slot is free for it: where a human left in the air, or,
  * where the flight took off without it, on the field, once there is a place for it there.
+ * @details A place is for an aircraft: a flight may fly more than one type, and one needs more room than another, or is
+ * kept at fewer fields. So each seat that waits for the field counts the places for its own aircraft, and those that the
+ * seats seated before it this frame will take, of whatever aircraft, are spent from them: those bots have not spawned yet.
  */
 static void Flight_Refill(GameInfoFlight *flight) {
 
-  int32_t places = -1;
+  // the places for each aircraft that the flight flies, counted when the first seat that flies it waits
+  int32_t places[G_MAX_FLIGHT_CREWS];
+  memset(places, -1, sizeof(places));
+
+  int32_t seated = 0;
 
   for (int32_t i = 0; i < flight->count; i++) {
     if (!flight->refill[i]) {
@@ -751,11 +758,13 @@ static void Flight_Refill(GameInfoFlight *flight) {
     const bool field = !flight->takeOver[i];
 
     if (field) {
-      if (places < 0) {
-        places = Flight_Places(flight, i, true);
+      const int32_t aircraft = i % Flight_Count(flight->aircraft);
+
+      if (places[aircraft] < 0) {
+        places[aircraft] = Flight_Places(flight, i, true);
       }
 
-      if (places < 1) {
+      if (places[aircraft] - seated < 1) {
         continue;
       }
     }
@@ -771,7 +780,7 @@ static void Flight_Refill(GameInfoFlight *flight) {
       Flight_Seat(flight, i, cl);
 
       if (field) {
-        places--;
+        seated++;
       } else {
         gi.BroadcastPrint(PRINT_HIGH, "A bot takes the seat of a pilot who left %s\n", flight->name);
       }

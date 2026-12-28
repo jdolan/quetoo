@@ -681,7 +681,8 @@ aerodrome, and of the team's other open aerodromes that keep its aircraft, as th
 it to be gone and tries again every five seconds, unless its team's fields have too few places for it however empty they are,
 when it takes off as it is. An aircraft that never leaves its place, a human's idling on it, would hold it on the ground for
 good, so it waits for 30 seconds at the most, and then takes off with as many crews as there are places for; the rest follow
-as places clear. An aerodrome aloft has as many places as come, in a line astern of its spawn point.
+as places clear, each when there is a place for its own aircraft, as a flight of more than one type has them: a Gotha needs
+more room than a Camel. An aerodrome aloft has as many places as come, in a line astern of its spawn point.
 
 The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
 population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their

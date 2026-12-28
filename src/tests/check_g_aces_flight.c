@@ -1321,6 +1321,84 @@ START_TEST(flight_takes_off_with_the_places_it_has)
 END_TEST
 
 /**
+ * @brief A flight that flies more than one type refills each seat by the places for its own aircraft: a Gotha needs more
+ * room than a Camel, so that a field that has places for a Camel's seat may have none for the Gotha's.
+ */
+START_TEST(flight_refills_each_seat_by_the_places_of_its_own_aircraft)
+  {
+    gi.EntityValue = Entity_Value;
+    gi.Warn = Test_Warn;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+    gi.Cbuf = Test_Cbuf;
+
+    Test_FlightLevelOfCount("sopwith-camel gotha-g5", "", 2);
+    sv_maxClients->integer = TEST_CLIENTS;
+    gameLevel.practice = true;
+
+    int32_t camel = -1, gotha = -1;
+    G_AircraftChoice("sopwith-camel", 0, &camel, NULL, 0);
+    G_AircraftChoice("gotha-g5", 0, &gotha, NULL, 0);
+
+    // a Camel stands between two places, so far from each that there is room about a Camel at them, and not about a
+    // Gotha: G_SPAWN_ROOM of 5 m beyond the half of both their wingspans
+    const float camelRoom = Pm_Wingspan(Pm_Aircraft(camel)) + 5.f;
+    const float gothaRoom = .5f * (Pm_Wingspan(Pm_Aircraft(gotha)) + Pm_Wingspan(Pm_Aircraft(camel))) + 5.f;
+    ck_assert_float_lt(camelRoom, gothaRoom);
+
+    const float apart = .5f * (camelRoom + gothaRoom);
+
+    static GameEntity spots[2];
+    static GameEntity *pointers[2];
+    memset(spots, 0, sizeof(spots));
+    spots[0].s.origin = MakeVec3(1000.f, 2000.f + apart, 0.f);
+    spots[1].s.origin = MakeVec3(1000.f, 2000.f - apart, 0.f);
+    pointers[0] = &spots[0];
+    pointers[1] = &spots[1];
+
+    gameAerodromes[0].spawnPoints.count = 2;
+    gameAerodromes[0].spawnPoints.spots = pointers;
+
+    Test_Client(4, NULL, NULL);
+    testEntities[4].solid = SOLID_BOX;
+    testEntities[4].s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+    testClients[4].ps.pmState.flags = PMF_ON_GROUND;
+    gameAircraft[4].index = camel;
+
+    ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], camel, true), 2);
+    ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], gotha, true), 0);
+
+    GameInfoFlight *flight = &gameScenario.flights[0];
+    flight->free = true;
+    flight->state = G_FLIGHT_FLYING;
+    flight->refill[0] = flight->refill[1] = true;
+
+    testFlightCrewsAdded = 0;
+    G_RunFlights();
+
+    // the Camel's seat has its place, and the Gotha's waits, though two places are clear for a Camel
+    ck_assert_int_eq(testFlightCrewsAdded, 1);
+    ck_assert(flight->crews[0]);
+    ck_assert(!flight->refill[0]);
+    ck_assert(!flight->crews[1]);
+    ck_assert(flight->refill[1]);
+
+    // and takes it when there is room for a Gotha: the Camel's bot is in the air, away from the field, and the human leaves
+    Test_Client(0, NULL, NULL);
+    testEntities[0].solid = SOLID_NOT;
+    flight->state = G_FLIGHT_FLYING;
+    flight->home[0] = false;
+
+    testClients[4].inUse = false;
+    testEntities[4].inUse = false;
+    G_RunFlights();
+
+    ck_assert_int_eq(testFlightCrewsAdded, 2);
+    ck_assert(flight->crews[1]);
+    ck_assert(!flight->refill[1]);
+  }
+END_TEST
+
+/**
  * @brief The next game, whose config strings begin empty, is told of its planes though they are the last game's,
  * as flying the same sortie twice makes them.
  */
@@ -1708,6 +1786,7 @@ void Test_AddGameFlightTests(TCase *tcase) {
   tcase_add_test(tcase, flight_flies_up_to_eight_crews);
   tcase_add_test(tcase, flight_waits_for_places_on_its_field);
   tcase_add_test(tcase, flight_takes_off_with_the_places_it_has);
+  tcase_add_test(tcase, flight_refills_each_seat_by_the_places_of_its_own_aircraft);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 }
