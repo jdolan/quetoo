@@ -72,67 +72,94 @@ class RoadnetTest(unittest.TestCase):
   def whole(self, t, **kw):
     return roadnet.build(fields_of(t), spec(), whole=True, **kw)
 
-  def test_a_straight_road_is_two_lanes_whose_corners_are_never_more_than_the_gap_apart(self):
+  def test_a_straight_road_is_one_chain_on_its_centre_that_is_never_more_than_the_gap_apart(self):
     result = self.whole(terrain([[(-450, 0), (450, 0)]]))
     corners = result["corners"]
     self.assertEqual(result["report"].errors, [])
-    self.assertGreaterEqual(len(corners), 18)
+    # nine straights of 100 units cover the road's 880, and a corner is dropped that the straight between its neighbours does without
+    self.assertGreaterEqual(len(corners), 9)
+    self.assertLessEqual(len(corners), 12)
     by = named(corners)
     for c in corners:
+      self.assertLess(abs(c.y - Y0), 1.0)
       if c.target:
         t = by[c.target][0]
         self.assertLessEqual(math.hypot(t.x - c.x, t.y - c.y), roadnet.GAP + 1e-6)
     self.assertGreater(result["report"].kilometres, 0.8)
+    self.assertLess(result["report"].kilometres, 0.95)
 
-  def test_lanes_keep_to_the_right_of_their_travel_and_to_the_left_where_the_country_drives_on_it(self):
-    for drive, sign in (("right", -1), ("left", 1)):
-      result = roadnet.build(fields_of(terrain([[(-450, 0), (450, 0)]])), spec(drive=drive), whole=True)
-      corners = result["corners"]
-      by = named(corners)
-      east = [c for c in corners if c.target and by[c.target][0].x > c.x]
-      west = [c for c in corners if c.target and by[c.target][0].x < c.x]
-      self.assertTrue(east and west)
-      # heading east, the right is south
-      self.assertTrue(all(sign * (c.y - Y0) > 0.5 for c in east), drive)
-      self.assertTrue(all(-sign * (c.y - Y0) > 0.5 for c in west), drive)
-      self.assertAlmostEqual(abs(np.mean([c.y - Y0 for c in east])), roadnet.LANE, delta=0.3)
-
-  def test_the_corners_beside_one_another_are_each_others_reverse_where_it_is_unambiguous(self):
+  def test_a_road_has_no_lane_and_no_reverse_and_two_ends_that_nothing_goes_beyond(self):
     result = self.whole(terrain([[(-450, 0), (450, 0)]]))
     by = named(result["corners"])
-    for c in result["corners"]:
-      self.assertEqual(len(by[c.reverse]), 1, c.name)
-      beside = by[c.reverse][0]
-      self.assertLess(math.hypot(beside.x - c.x, beside.y - c.y), 4.0)
-    # a road with two dead ends is a chain of two lanes, whose ends turn round and go no further
-    self.assertEqual(sum(1 for c in result["corners"] if not c.target), 2)
+    self.assertFalse(any(c.reverse for c in result["corners"]))
+    self.assertNotIn("reverse", roadnet.format_file(result, spec(), "m", ""))
+    self.assertTrue(all(len(group) == 1 for group in by.values()))
+    # the chain is read in one direction only: one corner has no target, and one is targeted by none
+    targeted = {c.target for c in result["corners"]}
+    self.assertEqual(sum(1 for c in result["corners"] if not c.target), 1)
+    self.assertEqual(sum(1 for c in result["corners"] if c.name not in targeted), 1)
+    self.assertEqual(result["report"].dead_ends, 2)
+    self.assertEqual(len(result["report"].pieces), 1)
 
-  def test_a_crossroads_is_one_junction_whose_outgoing_lanes_share_a_name(self):
+  def test_the_side_a_country_drives_on_is_the_headers_to_tell_and_changes_no_corner(self):
+    t = terrain([[(-450, 0), (450, 0)]])
+    right = roadnet.build(fields_of(t), spec(drive="right"), whole=True)
+    left = roadnet.build(fields_of(t), spec(drive="left"), whole=True)
+    self.assertEqual([(c.name, c.x, c.y) for c in right["corners"]], [(c.name, c.x, c.y) for c in left["corners"]])
+    self.assertIn("on the left of its travel", roadnet.format_file(left, spec(drive="left"), "m", ""))
+    self.assertIn("on the right of its travel", roadnet.format_file(right, spec(drive="right"), "m", ""))
+
+  def test_a_crossroads_is_one_place_whose_roads_come_to_it_by_name(self):
     t = terrain([[(-450, 0), (450, 0)], [(0, -450), (0, 450)]])
     result = self.whole(t)
     self.assertEqual(result["report"].errors, [])
     self.assertEqual(result["junctions"], 1)
+    self.assertEqual(result["report"].junctions, 1)
     by = named(result["corners"])
-    shared = [n for n, group in by.items() if len(group) > 1]
-    self.assertEqual(len(shared), 1)
-    out = by[shared[0]]
-    self.assertEqual(len(out), 4)
-    # each lane that comes to the junction ends by naming it
-    coming = [c for c in result["corners"] if c.target == shared[0]]
-    self.assertEqual(len(coming), 4)
-    for last in coming:
-      # exactly one of the lanes that leave is the one back the way it came: the one whose reverse is the corner it is leaving
-      back = [c for c in out if c.reverse == last.name]
-      self.assertEqual(len(back), 1)
-      self.assertLess(math.hypot(back[0].x - last.x, back[0].y - last.y), 12.0)
-      # and the reverse of the last corner is a corner of its own, one that no other shares
-      self.assertEqual(len(by[last.reverse]), 1)
+    junction = [n for n in by if n.startswith("j")]
+    self.assertEqual(len(junction), 1)
+    name = junction[0]
+    # each road that begins there begins with a corner of that name, all at one origin, and each that ends there targets it
+    begin, end = by[name], [c for c in result["corners"] if c.target == name]
+    self.assertEqual(len(begin) + len(end), 4)
+    self.assertTrue(len(begin) >= 1 or len(end) == 4)
+    for c in begin[1:]:
+      self.assertEqual((c.x, c.y), (begin[0].x, begin[0].y))
+    # and every corner of the junction's name stands at the roads' crossing
+    for c in begin:
+      self.assertLess(math.hypot(c.x, c.y - Y0), 3.0)
+    # the roads come to it from the four ways
+    near = {c.name for c in result["corners"] if c.target == name} | {c.target for c in begin}
+    self.assertEqual(len(near - {name}), 4)
+    text = roadnet.format_file(result, spec(), "m", "")
+    self.assertEqual(text.count(f'"targetname" "{name}"'), len(begin))
+
+  def test_a_junction_that_no_road_begins_at_has_a_corner_of_its_own(self):
+    t = terrain([[(-450, 0), (450, 0)], [(0, -450), (0, 0)]])
+    f = fields_of(t)
+    g = roadnet.mask_graph(f.inside > 0.0, f)
+    roadnet.prune_spurs(g)
+    roadnet.contract(g)
+    roadnet.smooth_edges(g)
+    roadnet.centre_edges(g, f)
+    inc = g.incident()
+    node = next(n for n, ends in inc.items() if len(ends) == 3)
+    # turn every edge that begins at the junction round, so that all three end there
+    for e, edge in list(g.edges.items()):
+      if edge.a == node:
+        g.edges[e] = roadnet.Edge(edge.b, edge.a, edge.pts[::-1].copy(), [])
+    corners, off, _ = roadnet.chains(g, f)
+    by = named(corners)
+    self.assertEqual(len(by[f"j{node}"]), 1)
+    self.assertEqual(by[f"j{node}"][0].target, "")
+    self.assertEqual(len([c for c in corners if c.target == f"j{node}"]), 3)
+    self.assertEqual(roadnet.verify(corners, f).errors, [])
 
   def test_every_straight_lies_inside_the_painted_road_round_a_bend(self):
     t = terrain([[(-450, -300), (-100, -300), (100, -100), (100, 300), (450, 300)]])
     result = self.whole(t)
     self.assertEqual(result["report"].errors, [])
-    self.assertGreater(len(result["corners"]), 20)
+    self.assertGreater(len(result["corners"]), 12)
     f = fields_of(t)
     by = named(result["corners"])
     for c in result["corners"]:
@@ -142,7 +169,7 @@ class RoadnetTest(unittest.TestCase):
   def test_a_corner_is_dropped_where_the_straight_between_its_neighbours_does_without_it(self):
     f = fields_of(terrain([[(-450, 0), (450, 0)]]))
     D = np.column_stack((np.linspace(-400.0, 400.0, 801), np.zeros(801)))
-    idx = roadnet.place_corners(D, f, 1.5)
+    idx = roadnet.place_corners(D, f)
     self.assertEqual(idx[0], 0)
     self.assertEqual(idx[-1], 800)
     # eight straights of 100 units, as long as one may be, cover 800
@@ -156,11 +183,11 @@ class RoadnetTest(unittest.TestCase):
     self.assertLess(crossing["in"][0], -30)
     self.assertGreater(crossing["out"][0], 30)
     self.assertGreater(crossing["wet"], 40)
-    # no corner is within the bank of the water, and each side's lanes end there
+    # no corner is within the bank of the water, and each side's road ends there
     f = fields_of(t)
     for c in result["corners"]:
       self.assertGreater(f.wet(c.x, c.y), roadnet.BANK - 3.0)
-    self.assertEqual(sum(1 for c in result["corners"] if not c.target), 4)
+    self.assertEqual(result["report"].dead_ends, 4)
     self.assertEqual(len(result["report"].pieces), 2)
 
   def test_with_fords_the_road_runs_on_through_the_water(self):
@@ -187,12 +214,8 @@ class RoadnetTest(unittest.TestCase):
     self.assertLess(max(ys), 20)  # the branch to the north is left out
     labelled = {h for c in result["corners"] for h in c.hub}
     self.assertEqual(labelled, {"west", "east", "south"})
-    # each hub's corner is beside another, in the other lane, that carries it too
-    by = named(result["corners"])
-    for c in result["corners"]:
-      if c.hub:
-        partner = by[c.reverse][0]
-        self.assertTrue(set(c.hub) & set(partner.hub))
+    # each hub is on one corner alone
+    self.assertEqual(sorted(h for c in result["corners"] for h in c.hub), ["east", "south", "west"])
 
   def test_a_hub_beyond_its_reach_stops_the_tool_unless_it_is_optional(self):
     t = terrain([[(-450, 0), (450, 0)]])
@@ -218,13 +241,14 @@ class RoadnetTest(unittest.TestCase):
     # the district reaches 150 units, to the next junction or end of the road, and no farther
     self.assertEqual({h for c in near["corners"] for h in c.hub}, {"w", "e"})
 
-  def test_a_dead_end_is_trimmed_back_to_where_the_road_holds_two_lanes(self):
+  def test_a_dead_end_stops_short_of_the_roads_tip_so_that_no_corner_is_off_the_road(self):
     # the road ends in a taper: it is 2 units across and no more
     t = terrain([[(-450, 0), (200, 0)]], width=1)
     result = self.whole(t)
     self.assertEqual(result["report"].errors, [])
     self.assertTrue(all(c.name for c in result["corners"]))
-    self.assertEqual(sum(1 for c in result["corners"] if not c.target), 2)
+    self.assertEqual(result["report"].dead_ends, 2)
+    self.assertEqual(sum(1 for c in result["corners"] if not c.target), 1)
 
   def test_the_file_reads_back_as_the_corners_that_were_written(self):
     t = terrain([[(-450, 0), (450, 0)], [(0, -450), (0, 450)]])
@@ -233,7 +257,7 @@ class RoadnetTest(unittest.TestCase):
     self.assertTrue(text.startswith("// a map's roads"))
     back = roadnet.parse_corners(mapfile.parse_map(text))
     self.assertEqual([(c.name, c.target, c.reverse) for c in back],
-                     [(c.name, c.target, c.reverse) for c in result["corners"]])
+                     [(c.name, c.target, "") for c in result["corners"]])
     for a, b in zip(back, result["corners"]):
       self.assertAlmostEqual(a.x, b.x, places=1)
       self.assertAlmostEqual(a.y, b.y, places=1)
@@ -264,6 +288,35 @@ class RoadnetTest(unittest.TestCase):
     self.assertAlmostEqual(low.z, 5.0, delta=2.0)
     self.assertAlmostEqual(high.z, 95.0, delta=2.0)
 
+  def hill(self, height):
+    """A heightmap, 0 to 100 m, of a plain at 50 m and, over the road's middle, a hill `height` high, 60 units wide."""
+    xs = np.linspace(-SIZE / 2, SIZE / 2, 129)
+    row = (50.0 + height * np.exp(-(xs / 60.0) ** 2)) / 100.0
+    return np.tile(row.astype(np.float32), (129, 1))
+
+  def test_a_crest_takes_corners_that_even_ground_does_without(self):
+    t = terrain([[(-450, 0), (450, 0)]])
+    f = fields_of(t)
+    flat = roadnet.build(f, spec(), heights=self.hill(0.0), z_range=(0.0, 100.0), whole=True)["corners"]
+    ridge = roadnet.build(f, spec(), heights=self.hill(30.0), z_range=(0.0, 100.0), whole=True)["corners"]
+    near = lambda corners: sum(1 for c in corners if abs(c.x) < 150)
+    # on even ground a corner stands every 100 units, and over the hill more
+    self.assertEqual(len(flat), 10)
+    self.assertGreater(len(ridge), len(flat) + 2)
+    self.assertGreater(near(ridge), near(flat) + 2)
+    # every straight lies within a unit of the ground, tested on its own sampling of the ground and not the tool's
+    ground = roadnet.Ground(self.hill(30.0), (0.0, 100.0), SIZE)
+    by = named(ridge)
+    for c in ridge:
+      if c.target:
+        t = by[c.target][0]
+        self.assertLessEqual(roadnet.ground_deviation(ground, (c.x, c.y), (t.x, t.y), c.z, t.z), roadnet.ZEPS + 0.05, c.name)
+    # the corners of even ground, with the hill's heights, are a fault that verify finds, and the tool's own are none
+    self.assertEqual(roadnet.verify(ridge, f, ground=ground).errors, [])
+    roadnet.heights_at(flat, ground)
+    errors = roadnet.verify(flat, f, ground=ground).errors
+    self.assertTrue(any("from the ground" in e for e in errors), errors)
+
   def test_a_hubs_file_is_json_with_comments_and_says_what_is_wrong(self):
     with tempfile.TemporaryDirectory() as d:
       path = os.path.join(d, "hubs.json")
@@ -292,15 +345,23 @@ class RoadnetTest(unittest.TestCase):
     self.assertLess(steps.max(), 1.2)
     self.assertLess(np.abs(out[:, 1]).max(), 3.0)
 
-  def test_lanes_lie_the_offset_from_the_centre_whichever_way_the_road_turns(self):
-    centre = np.array([[0.0, 0.0], [50.0, 0.0], [100.0, 50.0], [100.0, 120.0]])
-    for side in (-1, 1):
-      lane = roadnet.lane_points(centre, 1.5, side)
-      d = np.array([np.hypot(*(lane[k] - centre[k])) for k in range(4)])
-      self.assertAlmostEqual(d[0], 1.5, places=6)
-      self.assertAlmostEqual(d[-1], 1.5, places=6)
-      self.assertGreaterEqual(d[1], 1.5)
-      self.assertLessEqual(d[1], 3.0)
+  def test_a_file_of_the_old_format_is_an_error_to_make_again(self):
+    t = terrain([[(-450, 0), (450, 0)]])
+    f = fields_of(t)
+    corners = self.whole(t)["corners"]
+    corners[2].reverse = corners[3].name
+    errors = roadnet.verify(corners, f).errors
+    self.assertTrue(any("old format" in e for e in errors), errors)
+
+  def test_the_corners_of_a_junctions_name_that_stand_apart_are_an_error(self):
+    t = terrain([[(-450, 0), (450, 0)], [(0, -450), (0, 450)]])
+    f = fields_of(t)
+    corners = self.whole(t)["corners"]
+    begin = [c for c in corners if c.name.startswith("j")]
+    if len(begin) < 2:
+      self.skipTest("this net's roads all come to its junction, and none begins there")
+    begin[1].x += 1.0
+    self.assertTrue(any("one place" in e for e in roadnet.verify(corners, f).errors))
 
   def test_a_net_that_the_tool_writes_is_one_that_check_roads_passes(self):
     import check_roads
@@ -313,7 +374,7 @@ class RoadnetTest(unittest.TestCase):
         json.dump({"hubs": [{"name": "a", "at": [-400, 0]}, {"name": "b", "at": [400, 0]}, {"name": "c", "at": [0, 400]}],
                    "links": [["a", "b"]]}, f)
       args = type("Args", (), {"terrain": png, "output": ent, "hubs": hubs, "size": SIZE, "heights": None, "z_range": (0, 0),
-                               "pixels": PIXELS, "drive": None, "whole": False, "lane": roadnet.LANE, "bank": roadnet.BANK,
+                               "pixels": PIXELS, "drive": None, "whole": False, "bank": roadnet.BANK,
                                "fords": False, "reach": roadnet.REACH})()
       err = io.StringIO()
       with contextlib.redirect_stderr(err):
