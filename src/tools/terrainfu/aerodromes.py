@@ -12,6 +12,10 @@ river, skirts the woods and runs on along any road that it meets. What it adds t
   the other fields too, the buildings that the map stands, and the guns and nests, which keep off their own.
 - It is made at the terrain map's own pixels, and its ends are where they are asked, not at the nearest of a coarse grid's
   cells.
+- The front is a wall, as a river is: no army's lorries drive across the trenches, and a pilot who follows a road home must
+  not be led over the lines. The road keeps out of the front's mask where it is a half or more, the band as it is painted, and
+  the shelled ground's fade beyond it costs more. A field that no road reaches without crossing the water or the front is said,
+  and left without one.
 - It joins the roads that lead to villages, not a lane to a gun, nor to a farm: a branch of the roads shorter than
   --spur is left out of the roads that it reaches for.
 - It is a layer of its own in the `.xcf`, `roads-aerodromes`: a road as any other of the group `roads`, the terrain map's
@@ -99,9 +103,19 @@ VERGES_REACH = 20.0
 # by this many cells beyond what it may not stand on
 PADS = (1, 2, 3, 5)
 
+# the front is a wall to a road, as a river is: no army's lorries drive across the trenches, and a pilot who follows a road home
+# must not be led over the lines. A road keeps out of the front's mask from FRONT_WALL up, the band as it is painted (the mask is
+# a half where the painted band's edge is), and the shelled ground's fade beyond it costs a cell FRONT_COST for all of its mask
+FRONT_WALL = 0.5
+FRONT_COST = 30.0
+
 
 class AerodromesError(TerrainMapError):
   pass
+
+
+class Unreachable(AerodromesError):
+  """No road that the field could join is within reach, without crossing water or the front, or keeping off the landing grounds."""
 
 
 @dataclass
@@ -243,10 +257,10 @@ def road_targets(old, grid: Grid, spur: float = SPUR):
   return prune_spurs(skeleton, spur * grid.unit) if spur > 0 else skeleton
 
 
-def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=()):
+def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=(), front=None):
   """What each pixel costs a road: the ground's slope, woods and rivers as `terrainfu roads` reckons them, and a road a
   little less than level fields; and a mask of where it may not run: in the water and a little from it, in a field's
-  landing ground and along its line, and by a building, a gun or a nest."""
+  landing ground and along its line, and by a building, a gun or a nest, and in the front, whose fade costs it more."""
   from scipy.ndimage import binary_dilation, gaussian_filter
   cell = (grid.size / (grid.pixels - 1),) * 2
   slope = slopes(z, cell)
@@ -271,6 +285,9 @@ def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=()):
     disc(grid, forbidden, x, y, radius)
   for x, y in points:
     disc(grid, forbidden, x, y, POINT_RADIUS)
+  if front is not None:
+    out += FRONT_COST * front
+    forbidden |= front >= FRONT_WALL
   forbidden[[0, -1], :] = True
   forbidden[:, [0, -1]] = True
   return out, forbidden
@@ -324,7 +341,7 @@ def route(grid: Grid, costs, targets, field: Field):
   total, _ = mcp.find_costs(starts)
   reach = np.where(targets, total, np.inf)
   if not np.isfinite(reach).any():
-    raise AerodromesError(f"{field.name}: no road that it could join is within reach")
+    raise Unreachable(f"{field.name}: no road that it could join is within reach, with the water and the front a wall")
   end = np.unravel_index(int(np.argmin(reach)), reach.shape)
   path = [tuple(int(v) for v in p) for p in mcp.traceback(end)]
   if path[0] not in starts:
@@ -333,11 +350,12 @@ def route(grid: Grid, costs, targets, field: Field):
 
 
 def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(), width: float = WIDTH, spur: float = SPUR,
-        only=None):
+        only=None, front=None, left=None):
   """The approaches laid from each of `fields`, a layer of road: the opacity of the new roads, over the map as it is, and
   one `Approach` for each, in the order of the fields. `terrain` is the terrain map's R, G and B as floats from 0 to 1,
   `heights` the heightmap as floats from 0 to 1, over `size`. An approach whose line still breaks a rule after the widest
-  margin has its faults in `problems`."""
+  margin has its faults in `problems`. `front`, if given, is the front's mask as floats from 0 to 1, a wall to a road. A field that
+  no road reaches is an error, or, if `left` is a list, is put on it as (name, why) and has no road."""
   from PIL import Image, ImageDraw
   from scipy.ndimage import binary_dilation
   terrain = np.asarray(terrain, dtype=np.float64)
@@ -347,7 +365,9 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
   z = lo + (hi - lo) * resample(heights, pixels)
   cell = (size / (pixels - 1),) * 2
   slope = slopes(z, cell)
-  free, forbidden = cost_grid(terrain, z, grid, fields, buildings, points)
+  if front is not None:
+    front = np.clip(resample(np.asarray(front, dtype=np.float64), pixels), 0.0, 1.0)
+  free, forbidden = cost_grid(terrain, z, grid, fields, buildings, points, front)
   old = terrain[..., 0] > 0.5
   targets = road_targets(old, grid, spur)
   canvas = Image.new("F", (2 * pixels, 2 * pixels), 0.0)
@@ -367,10 +387,17 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
       costs = np.where(blocked, np.inf, free)
       try:
         path = route(grid, costs, targets, f)
-      except AerodromesError:
+      except Unreachable as e:
+        if attempt is None and left is not None:
+          left.append((f.name, str(e)))
+          break
         if attempt is None:
           raise
         break  # no way is left with so wide a margin: the last road laid stands, with its faults
+      except AerodromesError:
+        if attempt is None:
+          raise
+        break
       cells = [(c, r) for r, c in path]
       end = min(f.ends(), key=lambda p: math.dist(p, grid.world(*cells[0])))
       line = smooth_path([grid.pixel(*end)] + cells[1:])
@@ -380,11 +407,13 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
       approach = Approach(f.name, world[0], world[-1], line, sum(math.dist(a, b) for a, b in zip(world, world[1:])),
                     float(slope[rows, cols].max()), int(np.count_nonzero(terrain[rows, cols, 1] > 0.5)),
                     float(np.count_nonzero(old[rows, cols]) / grid.unit), path)
-      approach.problems = violations(approach, f, fields, grid, terrain, buildings)
+      approach.problems = violations(approach, f, fields, grid, terrain, buildings, front=front)
       approach.steep = float(np.count_nonzero(slope[rows, cols] > STEEP)) / max(len(rows), 1) * approach.length
       attempt = approach
       if not approach.problems:
         break
+    if attempt is None:
+      continue  # no road reaches it: it is on `left`
     draw.line([(2 * c, 2 * r) for c, r in attempt.points], fill=1.0, width=line_width, joint="curve")
     approaches.append(attempt)
     # the next field finds this road as easy going as the old ones, and may join it
@@ -397,9 +426,9 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
   return laid, approaches
 
 
-def violations(approach: Approach, f: Field, fields, grid: Grid, terrain, buildings=(), step: float = 2.0):
+def violations(approach: Approach, f: Field, fields, grid: Grid, terrain, buildings=(), step: float = 2.0, front=None):
   """What a laid approach breaks: the places along its line, a unit or two apart, where it stands in a field's landing
-  ground or across a field's line, in the water or on a building. Empty if it is sound."""
+  ground or across a field's line, in the water, in the front or on a building. Empty if it is sound."""
   world = [grid.world(c, r) for c, r in approach.points]
   out = []
   samples = []
@@ -430,6 +459,12 @@ def violations(approach: Approach, f: Field, fields, grid: Grid, terrain, buildi
     if terrain[r, c, 2] > 0.25:
       out.append(f"stands in the water at {x:.0f} {y:.0f}")
       break
+  if front is not None:
+    for x, y in samples[::5]:
+      r, c = grid.cell(x, y)
+      if front[r, c] >= FRONT_WALL:
+        out.append(f"stands in the front at {x:.0f} {y:.0f}")
+        break
   for bx, by, radius in buildings:
     if any(math.hypot(x - bx, y - by) < radius - BUILDING_MARGIN for x, y in samples[::3]):
       out.append(f"runs over a building at {bx:.0f} {by:.0f}")
@@ -617,10 +652,14 @@ def run(args) -> int:
     terrain = np.asarray(made["terrain"], dtype=np.float64) / 255.0
     heights = np.asarray(made["heightmap"], dtype=np.float64) / 65535.0
     del groups
+    front = np.asarray(made["front"], dtype=np.float64) / 255.0
+    left = []
     laid, approaches = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
-                       set(args.only) if args.only else None)
+                           set(args.only) if args.only else None, front, left)
+    for name, why in left:
+      print(f"terrainfu aerodromes: {name}: left without a road: {why}", file=sys.stderr)
     seed = args.seed if args.seed is not None else PRESETS[args.preset]["seed"]
-    lined = verges(terrain, np.asarray(made["city"]) >= 128, np.asarray(made["front"], dtype=np.float64) / 255.0, laid,
+    lined = verges(terrain, np.asarray(made["city"]) >= 128, front, laid,
                    args.size, seed, fields, footprints, points, args.verges, args.village_spur, [t.points for t in approaches])
 
     problems = [f"{t.name} {v}" for t in approaches for v in t.problems]

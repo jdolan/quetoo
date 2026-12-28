@@ -119,6 +119,48 @@ class LayTest(unittest.TestCase):
     self.assertGreater(t.length, 2500.0)
     self.assertGreater(float(laid.max()), 0.9)
 
+  def band(self, gap=None):
+    """The front: a band of mask 1 from x -500 to -300, between the field and the road, the whole height of the map, or but for
+    a gap between y = `gap`'s two ends."""
+    front = np.zeros((PIXELS, PIXELS))
+    col = lambda x: int((x + SIZE / 2) / SIZE * PIXELS)
+    row = lambda y: int((SIZE / 2 - y) / SIZE * PIXELS)
+    front[:, col(-500):col(-300)] = 1.0
+    if gap:
+      front[row(gap[1]):row(gap[0]), col(-500):col(-300)] = 0.0
+    return front
+
+  def test_the_front_is_a_wall_that_the_road_goes_round_as_it_goes_round_a_river(self):
+    fields = aerodromes.read_fields(part(self.FIELD))
+    _, (straight,) = lay(self.road(), fields)
+    front = self.band(gap=(2300, 2900))
+    _, (round_it,) = lay(self.road(), fields, front=front)
+    self.assertEqual(round_it.problems, [])
+    grid = aerodromes.Grid(PIXELS, SIZE)
+    for c, r in round_it.points:
+      x, y = grid.world(c, r)
+      self.assertLess(front[int(round(r)), int(round(c))], aerodromes.FRONT_WALL, (x, y))
+    self.assertTrue(any(grid.world(*p)[1] > 2300 for p in round_it.points))
+    self.assertGreater(round_it.length, straight.length + 1000.0)
+
+  def test_a_field_that_the_front_shuts_in_is_left_without_a_road_and_said(self):
+    fields = aerodromes.read_fields(part(self.FIELD))
+    shut = self.band()
+    with self.assertRaisesRegex(aerodromes.Unreachable, "^a: no road that it could join is within reach"):
+      lay(self.road(), fields, front=shut)
+    left = []
+    laid, made = lay(self.road(), fields, front=shut, left=left)
+    self.assertEqual(made, [])
+    self.assertEqual([name for name, _ in left], ["a"])
+    self.assertIn("front", left[0][1])
+    self.assertEqual(float(laid.max()), 0.0)
+    # one field on each side of it: the one that the road is beside has its road, the other none
+    both = aerodromes.read_fields(part(self.FIELD, ("b", 2, 1500, 600, 180)))
+    left = []
+    _, made = lay(self.road(), both, front=shut, left=left)
+    self.assertEqual([(t.name) for t in made], ["b"])
+    self.assertEqual([name for name, _ in left], ["a"])
+
   def test_ground_steeper_than_fifteen_degrees_costs_a_road_a_good_deal_more(self):
     fields = aerodromes.read_fields(part(self.FIELD))
     grid = aerodromes.Grid(PIXELS, SIZE)
