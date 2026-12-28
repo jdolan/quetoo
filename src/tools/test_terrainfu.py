@@ -1412,9 +1412,10 @@ class GroundTest(unittest.TestCase):
     self.assertAlmostEqual(classes[2], 9.0, delta=1.5)
     # none are main roads where the map's roads are drawn alike, and none is wider than it was painted
     alike = self.runs(self.narrowed(red, ground.RoadWidths(5.0, 9.0, 0.0))[0], 600)
-    self.assertEqual([round(w) for w in alike], [min(9, w) for w in plain])
+    for width, was in zip(alike, plain):
+      self.assertAlmostEqual(width, min(9, was), delta=1.5)
     for was, width in zip(plain, self.runs(self.narrowed(red, ground.RoadWidths(40.0, 60.0, 100.0))[0], 600)):
-      self.assertAlmostEqual(width, was, delta=1.5)
+      self.assertTrue(was - 3 <= width <= was, (was, width))
 
   def test_a_road_painted_wider_in_places_has_one_width_along_it_and_a_narrow_place_stays_narrow(self):
     red = np.zeros((257, 257), dtype=np.float32)
@@ -1426,7 +1427,7 @@ class GroundTest(unittest.TestCase):
     # the branch is a main road, over 9 as painted along most of its length, so it is 12 wide where it is painted wider than that
     edge, width = self.narrowed(red, ground.RoadWidths(6.0, 12.0, 9.0))
     self.assertAlmostEqual(self.runs(edge, 300)[0], 12.0, delta=1.5)
-    self.assertAlmostEqual(self.runs(edge, 900)[0], float(now[1]), delta=1.5)
+    self.assertTrue(now[1] - 3 <= self.runs(edge, 900)[0] <= now[1], (now, self.runs(edge, 900)))
     self.assertAlmostEqual(float(width[512, 300]), 12.0, delta=0.5)
 
   def test_a_narrowed_road_is_as_narrow_beside_a_crossing_and_a_square_is_kept(self):

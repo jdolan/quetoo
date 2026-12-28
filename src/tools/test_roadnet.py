@@ -336,28 +336,32 @@ class RoadnetTest(unittest.TestCase):
       self.assertLessEqual(roadnet.ground_deviation(ground, D[a], D[b], z[a], z[b]), roadnet.ZEPS + roadnet.ZSLACK)
 
   def test_each_corner_has_the_width_that_its_road_is_painted(self):
-    from terrainfu.ground import RoadWidths
-    # a road of 3 pixels and one of 5, and a third that the map of main roads lacks, of 5 too
-    t = terrain([[(-450, -300), (450, -300)]], width=3)
-    t = np.maximum(t, terrain([[(-450, 0), (450, 0)]], width=5))
-    t = np.maximum(t, terrain([[(-450, 300), (450, 300)]], width=5))
-    f = fields_of(t)
-    thin, thick = 2 * f.road(0.0, -300.0), 2 * f.road(0.0, 0.0)
-    self.assertLess(thin, thick)
-    main = fields_of(terrain([[(-450, -300), (450, -300)]], width=3) + terrain([[(-450, 0), (450, 0)]], width=5))
-    widths = RoadWidths(4.0, 7.0, (thin + thick) / 2)
-    corners = roadnet.build(f, spec(), whole=True, widths=widths, main=main)["corners"]
+    from terrainfu.roadwidths import RoadWidths
+    # a road of 3 pixels and one of 5, and a third of 5 that the map of main roads lacks
+    thin = terrain([[(-450, -300), (450, -300)]], width=3)
+    thick = terrain([[(-450, 0), (450, 0)]], width=5)
+    apart = terrain([[(-450, 300), (450, 300)]], width=5)
+    t = np.maximum(np.maximum(thin, thick), apart)
+    plain = fields_of(t)
+    over = (2 * plain.road(0.0, -300.0) + 2 * plain.road(0.0, 0.0)) / 2
+    widths = RoadWidths(4.0, 7.0, over, apart[..., 0])
+    f = roadnet.read_fields(t, SIZE, PIXELS, widths)
+    corners = roadnet.build(f, spec(), whole=True, widths=widths)["corners"]
     around = lambda y: {c.width for c in corners if abs(c.y - y) < 20}
     self.assertEqual(around(-300), {4.0})
     self.assertEqual(around(0), {7.0})
     self.assertEqual(around(300), {4.0})
+    # the road is read as it is painted, narrower than the terrain map draws it, and the line stays on its middle
+    self.assertLess(float(f.road(0.0, 0.0)), float(plain.road(0.0, 0.0)) - 1.0)
+    for c in corners:
+      self.assertLess(min(abs(c.y - y) for y in (-300.0, 0.0, 300.0)), 2.5, c.name)
     # written and read back
     again = roadnet.parse_corners(mapfile.parse_map("".join(roadnet.corner_text(c) for c in corners)))
     self.assertEqual({c.width for c in again}, {4.0, 7.0})
     # without widths, no corner has one, and none is written
-    plain = roadnet.build(f, spec(), whole=True)["corners"]
-    self.assertEqual({c.width for c in plain}, {0.0})
-    self.assertNotIn('"width"', "".join(roadnet.corner_text(c) for c in plain))
+    unwidthed = roadnet.build(plain, spec(), whole=True)["corners"]
+    self.assertEqual({c.width for c in unwidthed}, {0.0})
+    self.assertNotIn('"width"', "".join(roadnet.corner_text(c) for c in unwidthed))
 
   def test_a_road_is_cut_where_it_comes_within_the_edge_margin_of_the_charts_edge(self):
     t = terrain([[(-498, 0), (498, 0)]])

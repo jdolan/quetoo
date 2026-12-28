@@ -44,6 +44,7 @@ from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
 from . import country
 from .front import FRONT, Front
+from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, apart_of, narrowed_roads
 
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
@@ -968,29 +969,6 @@ ROAD_BLUR = 0.75
 ROAD_LEVEL = 0.36
 
 
-# the width that the verge and the ruts are drawn for: the roads as the terrain map draws them, cappy's, 11 units
-ROAD_NOMINAL = 11.0
-# a road painted wider than this is a village's square or a roundabout, and is painted as it is drawn
-ROAD_SQUARE = 20.0
-# a branch of road painted wider than this along most of it is a main road, if the map has roads of two widths
-ROAD_MAIN_OVER = 12.0
-
-
-class RoadWidths:
-  """How wide the roads are painted, as `terrainfu ground --road-width` asks: `back` units for a back road and `main` for a
-  main road, which is a road whose branch (from a crossing to the next) is painted wider than `main_over` as the terrain
-  map draws it, taking the width the branch has along most of its length. With `apart`, the roads that the terrain map has
-  and the map `apart` has not (the aerodromes', in the houses image's terms) are back roads whatever their width. A
-  `main_over` of 0 makes every road a main road, for a map whose roads are all drawn alike."""
-
-  def __init__(self, back: float, main: float = None, main_over: float = ROAD_MAIN_OVER, apart=None, square: float = ROAD_SQUARE):
-    self.back = back
-    self.main = back if main is None else main
-    self.main_over = main_over
-    self.apart = apart
-    self.square = square
-
-
 def road_edge_distance(red, pixels: int, texel: float):
   """The distance, in units, of each texel of a ground `pixels` across from the edge of the road that the terrain map's
   `red` paints: negative within it. The terrain map draws a road a pixel or two wide, which at a texel a few units across
@@ -1003,70 +981,13 @@ def road_edge_distance(red, pixels: int, texel: float):
 
 def painted_road_edges(red, pixels: int, texel: float, widths: RoadWidths = None):
   """`road_edge_distance` of the road as it is painted, and the width, in units, that is painted about each texel's road, or
-  both of them None without `widths`, which paint the roads as narrow as `terrainfu ground --road-width` asks: the terrain
-  map's red keeps the corridor that the woods, the houses and the vehicles keep off."""
+  both of them None without `widths`, which paint the roads as narrow as `terrainfu ground --road-width` asks, about roadnet's
+  lines for them: the terrain map's red keeps the corridor that the woods, the houses and the vehicles keep off."""
   edge = road_edge_distance(red, pixels, texel)
   if widths is None:
     return edge, None
-  return narrowed_roads(edge, texel, widths, None if widths.apart is None else at_texels(widths.apart, pixels, order=1))
-
-
-def narrowed_roads(edge, texel: float, widths: RoadWidths, apart=None):
-  """The edge distance of roads painted as `widths` says, and the width at each texel, about the middles of the roads:
-  the skeleton of what `edge` encloses, drawn half the width to each side of it, whatever the road's painted width does
-  along its length; but never wider than the road is, so that it stays within the corridor, and a square as it is."""
-  from scipy import ndimage
-  from skimage.morphology import skeletonize
-  inside = edge < 0
-  if not inside.any():
-    return edge, np.full(edge.shape, ROAD_NOMINAL, dtype=np.float32)
-  skeleton = skeletonize(inside)
-  del inside
-  # less the specks of two pixels or fewer, as `terrainfu streets` does
-  labels, _ = ndimage.label(skeleton, structure=np.ones((3, 3), bool))
-  skeleton &= np.bincount(labels.ravel())[labels] > 2
-  if not skeleton.any():
-    return edge, np.full(edge.shape, ROAD_NOMINAL, dtype=np.float32)
-  # a crossing is a skeleton texel with three or more beside it; the branches are what lies between the crossings
-  beside = ndimage.convolve(skeleton.astype(np.uint8), np.ones((3, 3), dtype=np.uint8), mode="constant") - skeleton
-  crossing = skeleton & (beside >= 3)
-  branches = skeleton & ~ndimage.binary_dilation(crossing, structure=np.ones((3, 3), bool))
-  labels, count = ndimage.label(branches, structure=np.ones((3, 3), bool))
-  del branches, beside
-  now = (2.0 * np.maximum(-edge, 0.0)).astype(np.float32)  # the width painted, at each texel's distance from the edge
-  rows, columns = np.nonzero(labels)
-  label = labels[rows, columns]
-  del labels
-  # each branch's width is the middle of the widths along it, and it is a back road if it is one by width or most of it is apart
-  order = np.lexsort((now[rows, columns], label))
-  first = np.searchsorted(label[order], np.arange(1, count + 1))
-  last = np.searchsorted(label[order], np.arange(1, count + 1), side="right")
-  typical = now[rows, columns][order][(first + last - 1) // 2]
-  want = np.where(typical > widths.main_over, widths.main, widths.back).astype(np.float32)
-  if apart is not None:
-    share = np.bincount(label, weights=(apart[rows, columns] > 0.3).astype(np.float64), minlength=count + 1)[1:] / np.maximum(
-      np.bincount(label, minlength=count + 1)[1:], 1)
-    want = np.where(share > 0.5, widths.back, want)
-  painted = np.zeros(edge.shape, dtype=np.float32)
-  painted[rows, columns] = want[label - 1]
-  del rows, columns, label, order
-  # a crossing and the texels about it are as wide as the widest road that meets it, and a lone piece of road, a main road
-  wide = ndimage.maximum_filter(painted, size=5)
-  painted = np.where(skeleton & (painted == 0.0), wide, painted)
-  del wide, crossing
-  painted = np.where(skeleton & (painted == 0.0), widths.main, painted)
-  # but never wider than the road is, whatever it is asked, and a texel of a square is kept as it is drawn
-  painted = np.where(skeleton, np.minimum(painted, np.maximum(now, 1.0)), painted)
-  square = skeleton & (now > widths.square)
-  far, nearest = ndimage.distance_transform_edt(~skeleton, return_indices=True)
-  at = (nearest[0], nearest[1])
-  width = painted[at]
-  kept = square[at]
-  del nearest, painted, skeleton, square
-  new = far.astype(np.float32) * np.float32(texel) - width / 2.0
-  del far
-  new = ndimage.gaussian_filter(new, 0.5)
-  return np.where(kept, edge, new).astype(np.float32), np.where(kept, np.maximum(now, width), width).astype(np.float32)
+  apart = None if widths.apart is None else at_texels(widths.apart, pixels, order=1)
+  return narrowed_roads(edge, texel * pixels, widths, apart)
 
 
 def river_edge_distance(blue, pixels: int, texel: float):
@@ -1938,7 +1859,8 @@ def add_arguments(p):
                  help="a road whose branch is painted wider than this along most of it is a main road, as painted now; 0 for a map "
                       "whose roads are all drawn alike, which are all main roads (default %(default)g)")
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS",
-                 help="a road painted wider than this is a square or a roundabout, and is painted as it is (default %(default)g)")
+                 help="a place that a disc this many times as wide as the map's roads mostly are fits in is a square or a roundabout, "
+                      "and is painted as it is drawn (default %(default)g)")
   p.add_argument("--main-roads", metavar="TERRAIN",
                  help="the --terrain map without the roads that are back roads whatever their width, which `terrainfu xcf` writes "
                       "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is back roads")
@@ -2027,7 +1949,7 @@ def run(args) -> int:
         main = load_rgb(args.main_roads, GroundError, dtype=np.float32)
         if main.shape != terrain.shape:
           raise GroundError("--main-roads must be a terrain map as large as --terrain")
-        apart = np.clip(terrain[..., 0] - main[..., 0], 0.0, 1.0)
+        apart = apart_of(terrain[..., 0], main[..., 0])
         del main
       road_widths = RoadWidths(args.road_width[0], args.road_width[-1], args.road_main_over, apart, args.road_square)
     front = load_gray(args.front, GroundError) if args.front else None
