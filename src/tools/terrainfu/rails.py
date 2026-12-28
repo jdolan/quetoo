@@ -4,24 +4,25 @@ A map's railway is a mask over the terrain map's extent, `<map>-rails.png`: whit
 map's pixels wide. Its lines are found as the roads' are (`roadwidths.road_lines`: the mask thinned at its own pixels, its spurs
 pruned, its bends smoothed), and a single track is drawn about them, at the ground's texels:
 
-  the bed        ballast about 4 units wide, grey, over the fields, standing a little above them
-  the sleepers   their ends and the rails, a darker band down the middle of it, about 2.4 wide
+  the bed        pale grey ballast 5 units wide, over the fields, standing a little above them
+  the sleepers   their ends and the rails, a dark band down the middle of it, about 2.2 wide
   a road         painted after it, so that where a road crosses, the track is a road's pale crossing
 
-A texel of the ground is 1.5 to 2.4 units, so the bed is two texels and the sleepers one, and a rail cannot be told from a sleeper:
-the bed is dark in the middle, and ends in a soft edge, which is what a track is from the air at a few hundred units.
+A texel of the ground is 1.5 to 2.4 units, so the bed is two or three texels and the sleepers one or two, and a rail cannot be told from a
+sleeper: a pale line with a dark core, which is what a track is from the air at a few hundred units. Both are laid at their full
+colour, as ballast is one stone all along the line: the field that they lie on does not tint them, but at the soft edge of the texels.
 
 On the chart a railway is a heavy black line with a cross-tie every few pixels, as a trench map's railways are.
 """
 import numpy as np
 
 # how wide the bed is, the sleepers (and the rails among them) are, and how far the bed stands over the ground, in units
-BALLAST = 4.0
-SLEEPERS = 2.4
+BALLAST = 5.0
+SLEEPERS = 2.2
 BED = 0.3
 # the bed's colour, the sleepers', and how far snow whitens the bed: a train keeps its line clear, but a bed in snow is paler
-BALLAST_COLOUR = (122, 116, 106)
-SLEEPER_COLOUR = (62, 55, 48)
+BALLAST_COLOUR = (158, 154, 146)
+SLEEPER_COLOUR = (50, 45, 40)
 SNOW_SHARE = 0.3
 # the chart's line is this many of its pixels wide, its cross-ties this many apart along it, and reach this many to each side
 CHART_LINE = 1.8
@@ -109,8 +110,8 @@ def paint(rails: Rails, colour, snow: float = 0.0, white=(1.0, 1.0, 1.0)):
   sleepers = np.asarray(SLEEPER_COLOUR, dtype=np.float32) / 255.0
   if snow:
     ballast = ballast + (np.asarray(white, dtype=np.float32) - ballast) * SNOW_SHARE * snow
-  colour += (ballast - colour) * (rails.bed * 0.92)[..., None]
-  colour += (sleepers - colour) * (rails.sleepers * 0.62)[..., None]
+  colour += (ballast - colour) * rails.bed[..., None]
+  colour += (sleepers - colour) * rails.sleepers[..., None]
 
 
 def chart_lines(rails_mask, cv, grain, rgb, ink_colour):

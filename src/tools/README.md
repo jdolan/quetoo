@@ -736,10 +736,11 @@ map take the road where it is painted. A gap between two bands of road narrower 
 lines are the same with them and without.
 
 `--rails MASK` paints a railway (`terrainfu/rails.py`): MASK is `<map>-rails.png`, white, the track's middle, a line two of the terrain map's
-pixels wide, whose lines are found as the roads' are (thinned at its own pixels, spurs pruned, smoothed). A single track is a bed of grey
-ballast about 4 units wide with a darker band of sleepers and rails 2.4 wide down it, standing 0.3 units over the ground (divided by the
-roughness, as the other relief of the crops is), laid before the roads, which cross it as they cross anything. A texel of the 8k ground is
-1.5 to 2.4 units, so the bed is two texels and the sleepers one: from a few hundred units it reads as a dark line with a pale fringe.
+pixels wide, whose lines are found as the roads' are (thinned at its own pixels, spurs pruned, smoothed). A single track is a bed of pale grey
+ballast 5 units wide with a dark band of sleepers and rails 2.2 wide down it, each at its own colour all along the line, whatever field it
+crosses, standing 0.3 units over the ground (divided by the roughness, as the other relief of the crops is), laid before the roads, which
+cross it as they cross anything. A texel of the 8k ground is 1.5 to 2.4 units, so the bed is two or three texels and the sleepers one or
+two: from a few hundred units it reads as a dark line with a pale fringe.
 The woods are cleared from under it by `terrainfu xcf`, not here.
 
 `--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
