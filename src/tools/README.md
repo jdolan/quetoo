@@ -731,7 +731,7 @@ road, BACK wide, if not; with one width, every road is that wide, and `--road-ma
 for a map whose roads are drawn alike. `--main-roads TERRAIN` is the terrain map without the roads that are back roads
 whatever their width, the aerodromes' (`<map>-houses.png`, which `terrainfu xcf` writes): what `--terrain` has and it has not
 is back roads. The verge and the ruts go in proportion to the width, down to 45% of 11 units, and the relief and the specular
-map take the road where it is painted. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
+map take the road where it is painted. A gap between two bands of road narrower than 3 texels, and a hole in them of less than the wider road's width squared (64 square units), is filled: where two roads meet at a sharp angle they would leave a notch and a thin pale line beyond it. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
 7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
 lines are the same with them and without.
 

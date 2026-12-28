@@ -1446,7 +1446,7 @@ class GroundTest(unittest.TestCase):
     self.assertLess(float(edge[840, 820]), -30.0)
     self.assertLess(abs(self.runs(edge, 820)[-1] - self.runs(plain, 820)[-1]), 3)
 
-  def test_a_gap_of_under_three_texels_and_a_hole_under_a_back_roads_width_squared_are_filled(self):
+  def test_a_gap_of_under_three_texels_and_a_hole_under_a_roads_width_squared_are_filled(self):
     from terrainfu.roadwidths import fill_slivers
 
     def edge(mask):
@@ -1456,21 +1456,21 @@ class GroundTest(unittest.TestCase):
     mask = np.zeros((60, 60), dtype=bool)
     mask[10:20, :] = mask[22:32, :] = True
     mask[40:50, :] = mask[53:58, :] = True
-    out = fill_slivers(edge(mask), 1.0, 6.0)
+    out = fill_slivers(edge(mask), 1.0, 36.0)
     self.assertTrue((out[20:22, 5:55] < 0).all())
     self.assertTrue((out[50:53, 5:55] > 0).all())
-    # a hole of 4 by 4 at a texel a unit is 16 square units, which a back road of 6 would not hold, and one of 8 by 8 is 64
+    # a hole of 4 by 4 at a texel a unit is 16 square units, under a road of 6's 36, and one of 8 by 8 is 64
     mask = np.zeros((80, 80), dtype=bool)
     mask[10:70, 10:70] = True
     mask[20:24, 20:24] = False
     mask[40:48, 40:48] = False
-    out = fill_slivers(edge(mask), 1.0, 6.0)
+    out = fill_slivers(edge(mask), 1.0, 36.0)
     self.assertTrue((out[20:24, 20:24] < 0).all())
     self.assertTrue((out[41:47, 41:47] > 0).all())  # its corners are rounded a texel
     # what is not a gap or a hole is as it was, and an open end is not closed
     mask = np.zeros((60, 60), dtype=bool)
     mask[20:30, 10:50] = True
-    self.assertTrue(np.array_equal(fill_slivers(edge(mask), 1.0, 6.0), edge(mask)))
+    self.assertTrue(np.array_equal(fill_slivers(edge(mask), 1.0, 36.0), edge(mask)))
 
   def test_the_roads_that_the_main_map_lacks_are_back_roads_whatever_their_width(self):
     # two roads of 4 pixels: the second is the one that the map of main roads does not have

@@ -21,7 +21,7 @@ ROAD_SQUARE = 2.0
 ROAD_MAIN_OVER = 12.0
 # the ground's pixels, which the road's width is measured at, as `terrainfu ground` paints it: every map's is this
 ROAD_PIXELS = 8192
-# a gap in the painted road narrower than this many texels is filled, as is a hole in it smaller than the back road's width squared
+# a gap in the painted road narrower than this many texels is filled, as is a hole in it smaller than the main road's width squared
 GAP_TEXELS = 3
 # the lines are sampled this far apart, and the ground's texels are measured from them
 SAMPLE = 0.25
@@ -90,10 +90,10 @@ def branch_widths(g, deep, widths: RoadWidths):
   return out
 
 
-def fill_slivers(out, texel: float, back: float):
+def fill_slivers(out, texel: float, hole: float):
   """`out`, the edge distance of the painted roads, negative within, with each sliver of the ground between two bands of road filled,
-  where two roads meet at a sharp angle or one bends: a gap narrower than `GAP_TEXELS` texels, and a hole smaller than `back` units
-  squared, which are seen from a low pass or from a lorry as a notch and a thin pale line beyond it, and are not road or ground."""
+  where two roads meet at a sharp angle or one bends: a gap narrower than `GAP_TEXELS` texels, and a hole of less than `hole` square
+  units, which are seen from a low pass or from a lorry as a notch and a thin pale line beyond it, and are not road or ground."""
   from scipy import ndimage
   road = out < 0
   if not road.any():
@@ -103,7 +103,7 @@ def fill_slivers(out, texel: float, back: float):
   if count:
     area = np.bincount(holes.ravel(), minlength=count + 1) * texel * texel
     edge_labels = np.unique(np.concatenate((holes[0], holes[-1], holes[:, 0], holes[:, -1])))
-    small = area < back * back
+    small = area < hole
     small[0] = False
     small[edge_labels] = False
     closed |= small[holes]
@@ -184,4 +184,4 @@ def narrowed_roads(edge, red, size: float, widths: RoadWidths):
       squares &= ~ndimage.binary_dilation(at_texels(widths.apart, pixels, order=1) > 0.3, iterations=max(1, int(round(half / texel))))
     out = np.where(squares, edge, out).astype(np.float32)
     width = np.where(squares, np.maximum(width, 2.0 * half), width).astype(np.float32)
-  return fill_slivers(out, texel, widths.back), width
+  return fill_slivers(out, texel, max(widths.back, widths.main) ** 2), width
