@@ -1373,6 +1373,51 @@ START_TEST(armed_two_seater_fights_only_at_its_elbow)
 END_TEST
 
 /**
+ * @brief A free armed two-seater with its bombs aboard, and no enemy at its elbow, flies to bomb the enemy's gun, with
+ * rounds left or none; with neither bombs nor rounds it has no gun to go for, and a crew on a scripted route holds
+ * to its route as it did.
+ */
+START_TEST(free_armed_two_seater_bombs_the_artillery)
+  {
+    Test_SpawnGun("{ \"classname\" \"func_artillery_team1\" }", G_func_artillery, &gameTeamList[TEAM_RED]);
+
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    const int32_t twoSeater = Pm_AircraftIndex("albatros-c3");
+    ck_assert_int_ge(twoSeater, 0);
+
+    const struct {
+      const char *name;
+      int32_t bombs, rounds;
+      bool strikes;
+    } cases[] = {
+      { "bombs and rounds", 4, 100, true },
+      { "bombs, no rounds", 4, 0, true },
+      { "neither", 0, 0, false },
+    };
+
+    uint32_t time = 60000;
+
+    for (size_t c = 0; c < lengthof(cases); c++) {
+      GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], twoSeater, MakeVec3(1500.f, 0.f, 400.f));
+      p->flying = p->departed = true;
+      p->strike = 0;
+      testClients[0].inventory[AMMO_BOMBS] = cases[c].bombs;
+      testClients[0].inventory[AMMO_BULLETS] = cases[c].rounds;
+      testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+      testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+      gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+      Test_Decide(0, time += 1000);
+
+      ck_assert_msg((p->target == &testPieceEntity) == cases[c].strikes, "%s: target %p", cases[c].name, (void *) p->target);
+    }
+  }
+END_TEST
+
+/**
  * @brief Makes a fighter of the red team, in the air at the point, that flies on its own.
  */
 static GameAiPilot *Test_CoverFighter(int32_t n, int32_t aircraft, const Vec3 origin) {
@@ -2738,6 +2783,7 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, fire_is_seen_when_it_is_fired);
   tcase_add_test(tcase, bot_going_home_holds_no_sign);
   tcase_add_test(tcase, armed_two_seater_fights_only_at_its_elbow);
+  tcase_add_test(tcase, free_armed_two_seater_bombs_the_artillery);
   tcase_add_test(tcase, bots_come_to_the_aid_of_a_crew_shot_at);
   tcase_add_test(tcase, bot_stays_on_the_attacker_of_a_crew_between_passes);
   tcase_add_test(tcase, heavy_fighter_answers_an_alarm);

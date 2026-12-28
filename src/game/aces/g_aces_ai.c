@@ -3020,13 +3020,16 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   // a crew of a scripted flight flies its route, and fights nothing on it but what is at its elbow: a fighter
   // that is shot at turns on its attacker, and returns to its route. A free flight has no route, and hunts
   const GameInfoFlight *flight = G_Flight(cl);
-  if ((flight && !flight->free) || (G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0)) {
-    if (!G_Ai_HasRounds(cl)) {
-      return NULL;
+  const bool scripted = flight && !flight->free;
+  if (scripted || (G_Ai_IsCrewed(cl) && G_Ai_Aircraft(cl)->numGuns > 0)) {
+    const GameEntity *own = G_Ai_HasRounds(cl) ? G_Ai_SelectTarget(cl, p) : NULL;
+    if (own && Vec3_Distance(cl->entity->s.origin, own->s.origin) < doctrine.selfDefence) {
+      return own;
     }
 
-    const GameEntity *own = G_Ai_SelectTarget(cl, p);
-    return own && Vec3_Distance(cl->entity->s.origin, own->s.origin) < doctrine.selfDefence ? own : NULL;
+    // a free crew with its bombs aboard has work of its own, the enemy's guns, that it flies to with no one at its
+    // elbow; one with neither rounds nor bombs has none, and goes home
+    return !scripted && cl->inventory[AMMO_BOMBS] > 0 ? G_Ai_Strike(cl, p) : NULL;
   }
 
   // an observer, with no guns, and no battery to bomb, fights nothing: it goes about its work, G_Ai_Observe

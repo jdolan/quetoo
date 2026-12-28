@@ -181,12 +181,12 @@ void G_RunEngine(GameClient *cl, GameAircraftState *s, const PMoveControls *cont
     wear[G_WEAR_COLD] = .0005f * (a->temperatureMin - s->temperature) * 2.f * (output - .5f);
   }
 
-  if (lean > .05f && output > .5f) {
-    wear[G_WEAR_LEAN] = .2f * (lean - .05f) * output;
+  if (lean > PM_WEAR_LEAN && output > .5f) {
+    wear[G_WEAR_LEAN] = .2f * (lean - PM_WEAR_LEAN) * output;
   }
 
-  if (rich > .15f) {
-    wear[G_WEAR_RICH] = .05f * (rich - .15f);
+  if (rich > PM_WEAR_RICH) {
+    wear[G_WEAR_RICH] = .05f * (rich - PM_WEAR_RICH);
   }
 
   if (running) {

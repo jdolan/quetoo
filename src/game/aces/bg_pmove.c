@@ -922,7 +922,10 @@ static bool Pm_Crashes(const PMoveAircraft *a, const Vec3 normal, float impact) 
       if (fast) {
         return true;
       }
-      mishaps |= PM_MISHAP_PROPELLER | PM_MISHAP_FUSELAGE;
+
+      // its nose and its belly meet the ground, whatever the aircraft: whether a propeller does is for the trace of the
+      // blades' lowest tip, in Pm_StrikesWorld, since a pusher's is behind it
+      mishaps |= PM_MISHAP_FUSELAGE;
     }
   }
 

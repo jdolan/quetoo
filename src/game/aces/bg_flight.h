@@ -1501,6 +1501,23 @@ float Pm_WindProfile(float height);
 float Pm_WindGust(const Vec3 origin, float height, float *mean);
 
 /**
+ * @brief How far the mixture lever runs from the altitude's ideal before the engine stops: a lean
+ * charge no longer fires, and a rich one chokes it.
+ */
+#define PM_MIXTURE_LEAN .35f
+#define PM_MIXTURE_RICH .4f
+
+/**
+ * @brief How far the mixture lever runs from the ideal, lean or rich, before it wears the engine, and the same as
+ * Pm_MixtureExcess reads it. The smoke, the cough and the tint that warn of it begin at these, and no later, so
+ * that a pilot is told before the engine is worn.
+ */
+#define PM_WEAR_LEAN .05f
+#define PM_WEAR_RICH .15f
+#define PM_WEAR_LEAN_EXCESS (PM_WEAR_LEAN / PM_MIXTURE_LEAN)
+#define PM_WEAR_RICH_EXCESS (PM_WEAR_RICH / PM_MIXTURE_RICH)
+
+/**
  * @return The mixture the aircraft's engine runs best on at the altitude, in metres. For an engine
  * with a full-throttle height, the lever is its altitude throttle's, closed at the lever's richest
  * and opened as it leans, to .3 below that at the height.

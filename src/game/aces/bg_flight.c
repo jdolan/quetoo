@@ -32,13 +32,6 @@
 #define PM_START_MIXTURE .6f
 
 /**
- * @brief How far the mixture lever runs from the altitude's ideal before the engine stops: a lean
- * charge no longer fires, and a rich one chokes it.
- */
-#define PM_MIXTURE_LEAN .35f
-#define PM_MIXTURE_RICH .4f
-
-/**
  * @brief Detonation, the knock of an over-compressed engine whose altitude throttle is opened below
  * the height that asks for it. Its cylinders stand a lever .08 leaner than the altitude's ideal, a
  * quarter of the valve's travel, and knock fully by .2, two thirds; they knock only under load, from
