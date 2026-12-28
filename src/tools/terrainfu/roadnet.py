@@ -1129,7 +1129,7 @@ def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
   for n, deck in enumerate(decks, 1):
     b = deck.bridge
     reach = b.half + max(deck.ramp_a, deck.ramp_b)
-    inside = [i for i, c in enumerate(corners) if abs(b.local(c.x, c.y)[0]) <= reach + 0.01 and abs(b.local(c.x, c.y)[1]) <= b.width / 2 + 1.0]
+    inside = [i for i, c in enumerate(corners) if abs(b.local(c.x, c.y)[0]) <= reach + 0.01 and abs(b.local(c.x, c.y)[1]) <= b.width / 2 + 1.0 + b.bow]
     if not inside or inside[-1] - inside[0] + 1 != len(inside) or any(re.fullmatch(r"j\d+", corners[i].name) for i in inside):
       unused.append(b.name)
       continue
@@ -1267,13 +1267,14 @@ def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hu
         if run > gap + 1.0:
           long_straight.append(c.name)
         depth = chord_depth(fields, (c.x, c.y), (t.x, t.y))
-        if depth < margin:
+        # over a deck the road is not painted, the water is: its own straights are left out of the test
+        if depth < margin and not (c.name in decks and t.name in decks):
           (off_straight if depth < margin - SLACK else pinched).append((c.name, c.target))
         if ground is not None and c.name not in decks and t.name not in decks \
             and ground_deviation(ground, (c.x, c.y), (t.x, t.y), c.z, t.z) > ZEPS + ZSLACK:
           off_ground.append(c.name)
     depth = fields.road(c.x, c.y)
-    if depth < margin:
+    if depth < margin and not (c.name in decks and fields.wet(c.x, c.y) < BANK):
       (off_corner if depth < margin - SLACK else pinched).append(c.name)
   for name, group in by_name.items():
     for c in group[1:]:

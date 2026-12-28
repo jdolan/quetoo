@@ -83,9 +83,14 @@ class Bridge:
     c, s = self.frame()
     return self.x + u * c - v * s, self.y + u * s + v * c
 
+  @property
+  def bow(self) -> float:
+    """How far the road that the deck replaces may lie from its straight: the water's width over BEND, and at least LATERAL."""
+    return max(LATERAL, BEND * max(self.length - 2 * EXTRA, 0.0))
+
   def covers(self, x, y, slack: float = 0.0) -> bool:
     u, v = self.local(x, y)
-    return abs(u) <= self.half + slack and abs(v) <= self.width / 2 + PARAPET + slack
+    return abs(u) <= self.half + slack and abs(v) <= self.width / 2 + PARAPET + slack + self.bow
 
   def to_json(self) -> dict:
     return {"name": self.name, "kind": self.kind, "at": [round(self.x, 1), round(self.y, 1)], "heading": round(self.heading % 360.0, 1),

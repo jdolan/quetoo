@@ -312,6 +312,16 @@ class DecksTest(unittest.TestCase):
     self.assertEqual(by["r1f2"].target, deck[0].name)
     self.assertEqual(deck[-1].target, by["r1f4"].name)
 
+  def test_a_road_that_bows_from_the_deck_over_a_wide_river_is_still_carried_over_it(self):
+    corners = self.corners([-150, -100, -50, 0, 50, 100, 150])
+    corners[3].y = 6.0  # the painted road, which the ground leaves unpainted over water, a little off the deck's straight
+    carried, unused = roadnet.lay_decks(corners, [self.deck()])
+    self.assertEqual(unused, [])
+    self.assertEqual(len(carried), 3)
+    self.assertFalse(any(c.y == 6.0 for c in corners), "the bowed corner is the deck's now")
+    self.assertTrue(bridge().covers(0.0, 6.0, 2.0))
+    self.assertFalse(bridge().covers(0.0, 20.0, 2.0))
+
   def test_a_road_that_runs_the_other_way_is_carried_in_its_own_direction(self):
     corners = self.corners([150, 100, 50, 0, -50, -100, -150])
     roadnet.lay_decks(corners, [self.deck()])
