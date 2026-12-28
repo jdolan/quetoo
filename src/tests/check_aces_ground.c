@@ -1090,6 +1090,8 @@ START_TEST(check_Aces_DistractedTakeOff) {
  * stick worked by `stick` from its state, until it flies 5 m up, crashes, or a minute passes.
  * Returns true if it crashed, and its lowest pitch, in degrees, while on the ground.
  */
+static int32_t takeOffMishaps;
+
 static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t), bool *flew, float *lowest) {
 
   Test_Flight t;
@@ -1121,6 +1123,7 @@ static bool Test_TakeOffRoll(int32_t index, float (*stick)(const Test_Flight *t)
   }
 
   *flew = t.pm.s.origin.z >= rest + 5.f;
+  takeOffMishaps = t.mishaps;
   return (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & (PM_MISHAP_PROPELLER | PM_MISHAP_FUSELAGE));
 }
 
@@ -1168,6 +1171,14 @@ START_TEST(check_Aces_NoseOver) {
 
     ck_assert(over);
     ck_assert(!flew);
+
+    // a single tractor goes over onto its propeller, as its nose goes down: the blades' lowest tip meets the ground
+    // before its nose does, as they did before the touchdown of a pusher was told apart from it
+    const PMoveAircraft *a = Pm_Aircraft(i);
+    if (a->numPropellers == 1 && a->propellers[0].hub.x >= a->wheels.x) {
+      ck_assert_msg(takeOffMishaps & PM_MISHAP_PROPELLER, "%s noses over without striking its propeller, mishaps %d", a->name, takeOffMishaps);
+    }
+
     // a long nose with a big propeller (the Rumpler's: 14 cm of blade) noses over in a few degrees; no aircraft in a
     // dozen of them does it in fewer than four
     ck_assert_float_lt(pushed, -4.f);
@@ -1226,6 +1237,64 @@ static bool Test_SetDown(int32_t index, float speed, float sink, float pitch, fl
 
   return (t.pm.s.flags & PMF_CRASHED) || (t.mishaps & ~PM_MISHAP_GEAR);
 }
+
+/**
+ * @brief Sets the aircraft down slowly on the field, its nose twenty degrees down and its throttle closed,, and
+ * returns what it struck as it goes over: which mishaps it met, and whether it crashed, its stick held forward so that it goes over.
+ */
+static int32_t Test_NoseDownTouch(int32_t index, bool *crashed) {
+
+  Test_Flight t;
+  Test_Launch(&t, index, 0.f, 20.f, -Pm_Aircraft(index)->wheels.z + .3f);
+
+  t.pm.Trace = Test_TraceFloor;
+  t.pm.bounds = t.aircraft->bounds;
+  t.pm.s.params.bounds = t.aircraft->bounds;
+  t.pm.s.velocity = MakeVec3(.8f * t.aircraft->stallSpeed, 0.f, -1.f);
+  t.controls.throttle = 0.f;
+
+  // the stick forward, so that a tractor goes over onto its propeller
+  t.controls.elevator = -1.f;
+
+  int32_t mishaps = 0;
+  for (int32_t j = 0; j < 10 * 1000 / TEST_MSEC; j++) {
+    Test_Step(&t);
+    mishaps |= t.mishaps;
+    if (t.pm.s.flags & PMF_CRASHED) {
+      break;
+    }
+  }
+
+  *crashed = t.pm.s.flags & PMF_CRASHED;
+  return mishaps;
+}
+
+/**
+ * @brief An aircraft that touches down slowly with its nose well down scrapes its nose or belly, whatever it is; but
+ * its propeller is struck only if it is the first to meet the ground, as a tractor's is, at the nose, and not a
+ * pusher's, which is behind the wing.
+ */
+START_TEST(check_Aces_NoseDownTouchdownStrikesWhatLeads) {
+
+  Test_ForEachAeroplane(i) {
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    bool crashed;
+    const int32_t mishaps = Test_NoseDownTouch(i, &crashed);
+
+    bool pusher = a->numPropellers > 0;
+    for (int32_t j = 0; j < a->numPropellers; j++) {
+      pusher = pusher && a->propellers[j].hub.x < a->wheels.x;
+    }
+
+    Test_Report("%s: touching down nose 20 degrees down, mishaps %d%s, %s\n", a->name, mishaps, crashed ? " (crashed)" : "",
+                pusher ? "a pusher" : "not a pusher");
+
+    if (pusher && !crashed) {
+      ck_assert_msg(!(mishaps & PM_MISHAP_PROPELLER), "%s: a pusher's propeller strikes at a nose-down touchdown", a->name);
+    }
+  }
+} END_TEST
 
 /**
  * @brief Each aircraft set down in a three-point landing, at its stalling speed with the stick back,
@@ -1742,6 +1811,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_TakeOffSwing);
   tcase_add_test(tcase, check_Aces_NoseOver);
   tcase_add_test(tcase, check_Aces_LandingRolls);
+  tcase_add_test(tcase, check_Aces_NoseDownTouchdownStrikesWhatLeads);
   tcase_add_test(tcase, check_Aces_GroundLoop);
   tcase_add_test(tcase, check_Aces_PilotTakeOff);
   tcase_add_test(tcase, check_Aces_DistractedTakeOff);
