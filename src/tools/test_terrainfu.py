@@ -1320,6 +1320,27 @@ class GroundTest(unittest.TestCase):
         self.assertEqual(read_image(path).size, (64, 64))
 
 
+  def test_main_takes_the_road_widths_and_refuses_what_it_cannot_use(self):
+    with tempfile.TemporaryDirectory() as d:
+      heights, terrain, main, small, out = (str(Path(d) / n) for n in ("heights.png", "terrain.png", "main.png", "small.png", "ground.jpg"))
+      Image.fromarray(np.zeros((8, 8), dtype=np.uint8), "L").save(heights)
+      red = np.zeros((65, 65, 3), dtype=np.uint8)
+      red[30:34, :, 0] = 255
+      red[50:54, :, 0] = 255
+      Image.fromarray(red, "RGB").save(terrain)
+      lacking = red.copy()
+      lacking[48:56, :, 0] = 0
+      Image.fromarray(lacking, "RGB").save(main)
+      Image.fromarray(red[:32, :32], "RGB").save(small)
+      args = ["ground", heights, out, "--size", "1000", "1000", "--z-range", "0", "50", "--pixels", "256"]
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args + ["--terrain", terrain, "--road-width", "5", "9", "--main-roads", main]), 0)
+        self.assertEqual(terrainfu.main(args + ["--terrain", terrain, "--road-width", "6", "--road-main-over", "0"]), 0)
+        for bad in (["--terrain", terrain, "--road-width", "0"], ["--terrain", terrain, "--road-width", "5", "6", "7"],
+                    ["--terrain", terrain, "--road-width", "6", "--road-main-over", "-1"],
+                    ["--terrain", terrain, "--road-width", "6", "--main-roads", small], ["--road-width", "6"]):
+          self.assertEqual(terrainfu.main(args + bad), 1, bad)
+
   def test_the_same_seed_paints_the_same_land_at_any_size(self):
     terrain = np.zeros((65, 65, 3), dtype=np.float32)
     terrain[5:25, 5:25, 1] = 1.0  # a wood

@@ -1998,10 +1998,6 @@ def save(rgb, path: str, quality: int):
   Image.fromarray(np.round(np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(path, quality=quality, optimize=True)
 
 
-def road_widths_wanted(args) -> bool:
-  return bool(getattr(args, "road_width", None))
-
-
 def run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
   seed = preset["seed"] if args.seed is None else args.seed
@@ -2016,17 +2012,16 @@ def run(args) -> int:
       raise GroundError("the height's detail must be larger than 0 metres")
     if args.roughness <= 0:
       raise GroundError("the material's roughness must be larger than 0")
-    road_widths = None
-    if getattr(args, "road_width", None):
-      if len(args.road_width) > 2 or min(args.road_width) <= 0 or args.road_main_over < 0:
-        raise GroundError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
-      if not args.terrain:
-        raise GroundError("--road-width narrows the roads of the --terrain map")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
-    if road_widths_wanted(args):
+    road_widths = None
+    if getattr(args, "road_width", None):
+      if len(args.road_width) > 2 or min(args.road_width) <= 0 or args.road_main_over < 0:
+        raise GroundError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
+      if terrain is None:
+        raise GroundError("--road-width narrows the roads of the --terrain map")
       apart = None
       if getattr(args, "main_roads", None):
         main = load_rgb(args.main_roads, GroundError, dtype=np.float32)
