@@ -521,6 +521,42 @@ class BuildingsTest(unittest.TestCase):
     self.assertEqual([e.keys for e in placed], kept)
     self.assertEqual(counts["fields"], len(self.placed) - len(kept))
 
+  @unittest.skipUnless(Image, "Pillow is not installed")
+  def test_nothing_stands_on_a_railway_or_beside_its_bed_and_all_else_stays_where_it_was(self):
+    # a line across the road, east of the village's middle: its corners as `_rails.ent` gives them
+    line = [(100.0, -300.0), (110.0, 0.0), (140.0, 300.0)]
+    placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, rails=[line]))
+    by_model = {b.model: b for b in self.manifest}
+    reach = sceneryfu.RAIL_MARGIN + 2.5
+
+    def clear(entity):
+      outline, _ = sceneryfu.footprint(entity, by_model[entity.keys["model"]])
+      # measured by sampling the line every unit, which is finer than the margin
+      for a, b in zip(line, line[1:]):
+        n = int(math.hypot(b[0] - a[0], b[1] - a[1]))
+        for i in range(n + 1):
+          x, y = a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n
+          if all((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) >= -reach * math.hypot(q[0] - p[0], q[1] - p[1])
+                 for p, q in zip(outline, outline[1:] + outline[:1])):
+            return False
+      return True
+
+    kept = [e.keys for e in self.placed if clear(e)]
+    self.assertGreater(len(self.placed) - len(kept), 0, "some stood there")
+    self.assertGreater(len(kept), 20, "and most did not")
+    self.assertEqual([e.keys for e in placed], kept)
+    self.assertEqual(counts["rails"], len(self.placed) - len(kept))
+
+  def test_a_footprint_is_near_a_line_that_crosses_it_or_passes_within_reach(self):
+    outline = [(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)]
+    self.assertTrue(sceneryfu.near_line(outline, [(-5.0, 3.0), (15.0, 3.0)], 0.0), "through it")
+    self.assertTrue(sceneryfu.near_line(outline, [(4.0, 2.0), (6.0, 4.0)], 0.0), "wholly inside it")
+    self.assertTrue(sceneryfu.near_line(outline, [(-5.0, 8.0), (15.0, 8.0)], 2.5), "beside its side, in reach")
+    self.assertFalse(sceneryfu.near_line(outline, [(-5.0, 8.0), (15.0, 8.0)], 1.5), "beside it, out of reach")
+    self.assertTrue(sceneryfu.near_line(outline, [(12.0, 8.0), (20.0, 20.0)], 3.0), "past a corner, in reach")
+    self.assertFalse(sceneryfu.near_line(outline, [(40.0, 40.0), (50.0, 50.0)], 3.0), "far away")
+
   def test_a_scenario_gives_its_fields_and_not_its_air_starts(self):
     with tempfile.TemporaryDirectory() as d:
       path = Path(d) / "sortie-template.ent"

@@ -198,6 +198,7 @@ lists a subcommand's options.
 | `terrainfu aerodromes` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
 | `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
 | `terrainfu railnet` | a railway for each team, the flattest way between points chosen by hand, as one chain of `path_corner` a line, which trains run both ways | the heightmap, terrain map and front's mask, and a points file |
+| `terrainfu raillayer` | a map's railway, as a layer of its `.xcf` to look at, named for no group that `terrainfu xcf` reads | a layered `.xcf` and `_rails.ent` |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -1020,6 +1021,25 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   z the ground's; a corner is no more than 100 units from the next, and on a curve close enough that a chord lies within a third of a
   unit of its arc (15 to 29 units on a 300-unit curve).
 - `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file.
+
+### terrainfu raillayer
+
+Draws a map's railway, `scenarios/<map>/_rails.ent`, as a layer of its layered GIMP file named `rails`, over all the others: dark, two of
+the terrain map's pixels wide as a road is, for the painter to see where the track runs and what it crosses. Nothing reads it.
+`terrainfu xcf` takes a layer into a group by the start of its name (`forest`, `roads`, `water`, `city`, `front`, `heightmap`), and
+`rails` starts none of them, so it never goes into the heightmap, the terrain map, the city or the front; the woods cleared from under the
+track are cleared from the `_rails.ent` by `terrainfu xcf --rails`. Run again, it replaces the layer and leaves every other as it is.
+
+```sh
+terrainfu raillayer cappy.xcf cappy.xcf --rails scenarios/cappy/_rails.ent --size 16224 --like build/aces/images/cappy-terrain.png
+```
+
+`--like` names an image of the export, whose size the layer takes: the pass stops where the .xcf is another size. GIMP 3 reads and writes
+the file, as `terrainfu detail` and `aerodromes` do.
+
+`sceneryfu --rails ENT` (repeatable) takes the buildings off a railway as `--fields` takes them off an aerodrome: from the buildings
+drawn, so that every other one stays where it stood, those whose footprint comes within `--rail-margin` (4 units) of the bed, which
+is 2.5 units to each side of the line.
 
 ### terrainfu chart
 
