@@ -80,6 +80,8 @@ BUILDING_MARGIN = 8.0
 POINT_RADIUS = 40.0  # a gun's or a nest's
 # a branch of the roads shorter than this, in units, is a lane to a farm or a gun, and is not reached for
 SPUR = 300.0
+# a slope that a road is reported for, in degrees
+STEEP = 15.0
 # the path of cells is smoothed by a Gaussian of this many cells, its ends held where they are, which rounds its bends
 # by a few units and no more
 SMOOTH = 3.0
@@ -302,6 +304,7 @@ class Track:
   shared: float  # units of it that run along a road that an earlier track laid
   cells: list = field(default_factory=list)  # (row, col) of the path of least cost, before it was smoothed
   problems: list = field(default_factory=list)  # what the line breaks, which is a fault
+  steep: float = 0.0  # units of the path on a slope of more than STEEP degrees
 
 
 def route(grid: Grid, costs, targets, field: Field):
@@ -376,6 +379,7 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
                     float(slope[rows, cols].max()), int(np.count_nonzero(terrain[rows, cols, 1] > 0.5)),
                     float(np.count_nonzero(old[rows, cols]) / grid.unit), path)
       track.problems = violations(track, f, fields, grid, terrain, buildings)
+      track.steep = float(np.count_nonzero(slope[rows, cols] > STEEP)) / max(len(rows), 1) * track.length
       attempt = track
       if not track.problems:
         break
@@ -620,7 +624,8 @@ def run(args) -> int:
     problems = [f"{t.name} {v}" for t in tracks for v in t.problems]
     for t in tracks:
       print(f"terrainfu tracks: {t.name}: {t.length:.0f} units from the apron at {t.end[0]:.0f} {t.end[1]:.0f} to the road at "
-            f"{t.join[0]:.0f} {t.join[1]:.0f}, steepest {t.steepest:.1f} degrees, {t.woods} cells through woods, "
+            f"{t.join[0]:.0f} {t.join[1]:.0f}, steepest {t.steepest:.1f} degrees ({t.steep:.0f} units of it over {STEEP:g}), "
+            f"{t.woods} cells through woods, "
             f"{t.shared:.0f} units along roads already laid", file=sys.stderr)
     for problem in problems:
       print(f"terrainfu tracks: ERROR: {problem}", file=sys.stderr)
