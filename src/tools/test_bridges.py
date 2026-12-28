@@ -187,6 +187,14 @@ class FindTest(unittest.TestCase):
     self.assertIsNone(dead.bridge)
     self.assertIn("far bank", dead.why)
 
+  def test_a_crossing_named_by_a_point_is_bridged_as_if_a_route_needed_it(self):
+    wide = self.crossing(span=80.0)
+    self.assertIsNone(self.find(wide, self.blue_river()).bridge)
+    named = bridges.find({"crossings": [wide]}, self.fields(self.blue_river()), None, blue=self.blue_river(), also=[(-38.0, 2.0)])[0]
+    self.assertIsNotNone(named.bridge, named.why)
+    elsewhere = bridges.find({"crossings": [wide]}, self.fields(self.blue_river()), None, blue=self.blue_river(), also=[(500.0, 0.0)])[0]
+    self.assertIsNone(elsewhere.bridge)
+
   def test_a_lake_or_flooded_land_is_never_bridged_however_narrow_or_needed(self):
     f = self.find(self.crossing(span=30.0, needed=True), self.blue_lake())
     self.assertIsNone(f.bridge)
@@ -196,10 +204,21 @@ class FindTest(unittest.TestCase):
     self.assertIsNone(self.find(self.crossing(span=230.0, needed=True), self.blue_river()).bridge)
     self.assertIsNotNone(self.find(self.crossing(span=200.0, needed=True), self.blue_river(), limit=210.0).bridge)
 
-  def test_a_road_that_bends_over_the_water_is_not_one_deck(self):
+  def test_a_road_that_turns_a_corner_in_the_water_is_bridged_by_a_deck_that_cuts_it(self):
     f = self.find(self.crossing(span=60.0, needed=True, wander=12.0), self.blue_river())
+    self.assertIsNotNone(f.bridge, f.why)
+
+  def test_a_road_that_bends_over_the_water_by_more_than_a_third_of_the_deck_is_not_one_deck(self):
+    f = self.find(self.crossing(span=60.0, needed=True, wander=40.0), self.blue_river())
     self.assertIsNone(f.bridge)
     self.assertIn("bends", f.why)
+
+  def test_a_road_that_runs_along_the_bank_in_and_out_of_the_water_is_no_crossing(self):
+    along = self.crossing(span=60.0, needed=True, wander=12.0)
+    along["wet"] = 30.0  # wet for half of the way between its first wet point and its last
+    f = self.find(along, self.blue_river())
+    self.assertIsNone(f.bridge)
+    self.assertIn("along the bank", f.why)
 
   def test_a_wide_river_s_road_may_bow_a_little_over_the_water_that_the_ground_does_not_paint(self):
     f = self.find(self.crossing(span=160.0, needed=True, wander=8.0), self.blue_river())
