@@ -213,38 +213,54 @@ static Vec3 Pm_VehicleSmooth_angles(Vec3 from, Vec3 to, float fraction) {
 }
 
 /**
- * @return Where the vehicle is drawn, between its states, at the time.
- */
-static void Pm_VehicleSmooth_draw(const PMoveVehicleSmooth *s, uint32_t time, Vec3 *origin, Vec3 *angles) {
-
-  const float fraction = Clampf((float) (int32_t) (time - s->start) / PM_VEHICLE_INTERVAL, 0.f, 1.f);
-
-  *origin = Vec3_Mix(s->fromOrigin, s->toOrigin, fraction);
-  *angles = Pm_VehicleSmooth_angles(s->fromAngles, s->toAngles, fraction);
-}
-
-/**
  * @see bg_vehicle.h
  */
-void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t time, bool fresh, Vec3 *drawOrigin,
-                      Vec3 *drawAngles) {
+void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t stamp, uint32_t now, bool fresh,
+                      Vec3 *drawOrigin, Vec3 *drawAngles) {
 
-  if (!s->valid || fresh || Vec3_Distance(origin, s->toOrigin) > PM_VEHICLE_SNAP) {
-    *s = (PMoveVehicleSmooth) {
-      .fromOrigin = origin, .toOrigin = origin, .fromAngles = angles, .toAngles = angles, .start = time, .valid = true,
-    };
-  } else if (!Vec3_Equal(origin, s->toOrigin) || !Vec3_Equal(angles, s->toAngles)) {
-
-    // a new state: from where it is drawn now, which is where the last ended, give or take, to where it has it
-    Vec3 nowOrigin, nowAngles;
-    Pm_VehicleSmooth_draw(s, time, &nowOrigin, &nowAngles);
-
-    s->fromOrigin = nowOrigin;
-    s->fromAngles = nowAngles;
-    s->toOrigin = origin;
-    s->toAngles = angles;
-    s->start = time;
+  // a first state, a new entity or one come back, and a jump are taken as they stand
+  if (fresh || (s->count && Vec3_Distance(origin, s->states[s->count - 1].origin) > PM_VEHICLE_SNAP)) {
+    s->count = 0;
   }
 
-  Pm_VehicleSmooth_draw(s, time, drawOrigin, drawAngles);
+  const bool known = s->count && Vec3_Equal(origin, s->states[s->count - 1].origin) &&
+                     Vec3_Equal(angles, s->states[s->count - 1].angles);
+
+  if (!known) {
+    if (s->count && (int32_t) (stamp - s->states[s->count - 1].stamp) <= 0) {
+      // a frame that is not later than the last takes the place of the state that it follows
+      s->count--;
+    } else if (s->count == PM_VEHICLE_HISTORY) {
+      memmove(&s->states[0], &s->states[1], sizeof(s->states[0]) * (PM_VEHICLE_HISTORY - 1));
+      s->count--;
+    }
+
+    s->states[s->count].origin = origin;
+    s->states[s->count].angles = angles;
+    s->states[s->count].stamp = stamp;
+    s->count++;
+  }
+
+  // it is drawn where the states had it a delay ago: before the first that it knows, or after the last, where that was;
+  // between two, on the line through them
+  const uint32_t time = now - PM_VEHICLE_DELAY;
+
+  int32_t i = 0;
+  while (i + 1 < s->count && (int32_t) (s->states[i + 1].stamp - time) <= 0) {
+    i++;
+  }
+
+  const int32_t late = (int32_t) (time - s->states[i].stamp);
+
+  if (i + 1 == s->count || late <= 0) {
+    *drawOrigin = s->states[i].origin;
+    *drawAngles = s->states[i].angles;
+    return;
+  }
+
+  const float span = (float) (int32_t) (s->states[i + 1].stamp - s->states[i].stamp);
+  const float fraction = Clampf((float) late / span, 0.f, 1.f);
+
+  *drawOrigin = Vec3_Mix(s->states[i].origin, s->states[i + 1].origin, fraction);
+  *drawAngles = Pm_VehicleSmooth_angles(s->states[i].angles, s->states[i + 1].angles, fraction);
 }

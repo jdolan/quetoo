@@ -995,73 +995,91 @@ START_TEST(vehicles_move_every_fourth_frame) {
 END_TEST
 
 /**
- * @brief The client game draws a vehicle between its states, which come every `PM_VEHICLE_INTERVAL`: a line from where it
- * was drawn to where the new state has it, over the interval, the angles the short way round. A state that jumps, a new
- * entity, or one that has come back into the frame is drawn as it stands, so that a demo that seeks does not smear a
- * vehicle across the map.
+ * @brief The client game draws a vehicle on the line through its states, which come every `PM_VEHICLE_INTERVAL`, each at the
+ * time of the server's frame that it came in, a `PM_VEHICLE_DELAY` behind: the angles the short way round, a state that
+ * has not changed is no new one, and one that jumps, a new entity, or one that has come back into the frame is drawn as it
+ * stands, so that a demo that seeks does not smear a vehicle across the map.
  */
 START_TEST(vehicle_is_drawn_between_its_states) {
 
   PMoveVehicleSmooth s = { 0 };
   Vec3 origin, angles;
 
-  // the first state is drawn as it is
-  Pm_VehicleSmooth(&s, MakeVec3(10.f, 0.f, 0.f), MakeVec3(0.f, 90.f, 0.f), 1000, false, &origin, &angles);
+  const Vec3 s0 = MakeVec3(10.f, 0.f, 0.f), s1 = MakeVec3(10.6f, 0.f, 0.f), s2 = MakeVec3(11.2f, 0.f, 0.f);
+  const Vec3 a0 = MakeVec3(0.f, 90.f, 0.f), a1 = MakeVec3(0.f, 100.f, 0.f);
+
+  // the first state is drawn as it is, whenever
+  Pm_VehicleSmooth(&s, s0, a0, 1000, 1000, false, &origin, &angles);
   ck_assert_float_eq(origin.x, 10.f);
   ck_assert_float_eq(angles.y, 90.f);
 
-  // a new state comes 100 ms later, and is glided to over the interval
-  Pm_VehicleSmooth(&s, MakeVec3(10.6f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1100, false, &origin, &angles);
-  ck_assert_float_eq_tol(origin.x, 10.f, .001f);
+  // the second comes an interval later; the line through them is drawn a delay behind, and before it begins, the first is
+  Pm_VehicleSmooth(&s, s1, a1, 1100, 1100, false, &origin, &angles);
+  ck_assert_float_eq(origin.x, 10.f);
 
-  Pm_VehicleSmooth(&s, MakeVec3(10.6f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1150, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, s1, a1, 1100, 1100 + PM_VEHICLE_DELAY - PM_VEHICLE_INTERVAL / 2, false, &origin, &angles);
   ck_assert_float_eq_tol(origin.x, 10.3f, .001f);
   ck_assert_float_eq_tol(angles.y, 95.f, .001f);
 
-  Pm_VehicleSmooth(&s, MakeVec3(10.6f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1200, false, &origin, &angles);
+  // and it is at the state a delay after the frame that it came in
+  Pm_VehicleSmooth(&s, s1, a1, 1100, 1100 + PM_VEHICLE_DELAY, false, &origin, &angles);
   ck_assert_float_eq_tol(origin.x, 10.6f, .001f);
 
-  // and holds there if nothing comes
-  Pm_VehicleSmooth(&s, MakeVec3(10.6f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1500, false, &origin, &angles);
+  // after the newest it holds there, for as long as no state comes
+  Pm_VehicleSmooth(&s, s1, a1, 1100, 1100 + PM_VEHICLE_DELAY + 100, false, &origin, &angles);
   ck_assert_float_eq_tol(origin.x, 10.6f, .001f);
 
-  // the next, which comes while it is still gliding, glides on from where it is drawn, and not from where it was
-  Pm_VehicleSmooth(&s, MakeVec3(11.2f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1600, false, &origin, &angles);
-  Pm_VehicleSmooth(&s, MakeVec3(11.2f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1630, false, &origin, &angles);
-  ck_assert_float_eq_tol(origin.x, 10.6f + .6f * .3f, .001f);
-  Pm_VehicleSmooth(&s, MakeVec3(11.8f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1630, false, &origin, &angles);
-  ck_assert_float_eq_tol(origin.x, 10.78f, .001f);
-  Pm_VehicleSmooth(&s, MakeVec3(11.8f, 0.f, 0.f), MakeVec3(0.f, 100.f, 0.f), 1730, false, &origin, &angles);
-  ck_assert_float_eq_tol(origin.x, 11.8f, .001f);
+  // the next comes; the line goes on through it
+  Pm_VehicleSmooth(&s, s2, a1, 1200, 1200 + PM_VEHICLE_DELAY - PM_VEHICLE_INTERVAL / 2, false, &origin, &angles);
+  ck_assert_float_eq_tol(origin.x, 10.9f, .001f);
+
+  // no frame draws one backwards: the drawn origin only grows with the time
+  float last = 0.f;
+  for (uint32_t now = 1275; now < 1275 + 3 * PM_VEHICLE_INTERVAL; now += 7) {
+    Pm_VehicleSmooth(&s, s2, a1, 1200, now, false, &origin, &angles);
+    ck_assert_float_ge(origin.x, last);
+    last = origin.x;
+  }
+  ck_assert_float_eq_tol(origin.x, 11.2f, .001f);
 
   // a yaw from 350 to 10 passes through 0, and not through 180
   s = (PMoveVehicleSmooth) { 0 };
-  Pm_VehicleSmooth(&s, Vec3_Zero(), MakeVec3(0.f, 350.f, 0.f), 0, false, &origin, &angles);
-  Pm_VehicleSmooth(&s, MakeVec3(.6f, 0.f, 0.f), MakeVec3(0.f, 10.f, 0.f), 100, false, &origin, &angles);
-  Pm_VehicleSmooth(&s, MakeVec3(.6f, 0.f, 0.f), MakeVec3(0.f, 10.f, 0.f), 150, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, Vec3_Zero(), MakeVec3(0.f, 350.f, 0.f), 0, 0, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(.6f, 0.f, 0.f), MakeVec3(0.f, 10.f, 0.f), 100, 100, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(.6f, 0.f, 0.f), MakeVec3(0.f, 10.f, 0.f), 100, 100 + PM_VEHICLE_DELAY - 50, false, &origin, &angles);
   ck_assert_float_lt(fabsf(AngleDelta(angles.y, 0.f)), .001f);
 
-  // a jump of more than a vehicle can drive, a new entity, and one that has come back into the frame are drawn where
-  // they are, and so is a seek in a demo, in either direction
+  // a state that is not a jump is glided to; one that is, a new entity, and one that has come back into the frame are drawn
+  // where they are, and so is a seek in a demo, in either direction
   s = (PMoveVehicleSmooth) { 0 };
-  Pm_VehicleSmooth(&s, Vec3_Zero(), Vec3_Zero(), 0, false, &origin, &angles);
-  Pm_VehicleSmooth(&s, MakeVec3(PM_VEHICLE_SNAP - 1.f, 0.f, 0.f), Vec3_Zero(), 100, false, &origin, &angles);
-  ck_assert_float_eq(origin.x, 0.f);
+  Pm_VehicleSmooth(&s, Vec3_Zero(), Vec3_Zero(), 0, 0, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(PM_VEHICLE_SNAP - 1.f, 0.f, 0.f), Vec3_Zero(), 100, 100 + PM_VEHICLE_DELAY - 50, false, &origin, &angles);
+  ck_assert_float_eq_tol(origin.x, (PM_VEHICLE_SNAP - 1.f) * .5f, .001f);
 
-  Pm_VehicleSmooth(&s, MakeVec3(2000.f, 300.f, 0.f), MakeVec3(0.f, 33.f, 0.f), 200, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(2000.f, 300.f, 0.f), MakeVec3(0.f, 33.f, 0.f), 200, 200, false, &origin, &angles);
   ck_assert_float_eq(origin.x, 2000.f);
   ck_assert_float_eq(angles.y, 33.f);
 
-  Pm_VehicleSmooth(&s, MakeVec3(-500.f, 0.f, 0.f), Vec3_Zero(), 300, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(-500.f, 0.f, 0.f), Vec3_Zero(), 300, 300, false, &origin, &angles);
   ck_assert_float_eq(origin.x, -500.f);
 
-  Pm_VehicleSmooth(&s, MakeVec3(-499.f, 0.f, 0.f), Vec3_Zero(), 400, true, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(-499.f, 0.f, 0.f), Vec3_Zero(), 400, 400, true, &origin, &angles);
   ck_assert_float_eq(origin.x, -499.f);
 
   // then it is a state like any other, and the next is glided to
-  Pm_VehicleSmooth(&s, MakeVec3(-498.4f, 0.f, 0.f), Vec3_Zero(), 500, false, &origin, &angles);
-  Pm_VehicleSmooth(&s, MakeVec3(-498.4f, 0.f, 0.f), Vec3_Zero(), 550, false, &origin, &angles);
+  Pm_VehicleSmooth(&s, MakeVec3(-498.4f, 0.f, 0.f), Vec3_Zero(), 500, 500 + PM_VEHICLE_DELAY - 50, false, &origin, &angles);
   ck_assert_float_eq_tol(origin.x, -498.7f, .001f);
+
+  // a frame no later than the last takes the place of its state, and more states than it keeps push out the oldest
+  s = (PMoveVehicleSmooth) { 0 };
+  for (int32_t k = 0; k < 7; k++) {
+    Pm_VehicleSmooth(&s, MakeVec3((float) k * .6f, 0.f, 0.f), Vec3_Zero(), 100 * (uint32_t) k, 100 * (uint32_t) k, false, &origin, &angles);
+  }
+  ck_assert_int_eq(s.count, PM_VEHICLE_HISTORY);
+
+  Pm_VehicleSmooth(&s, MakeVec3(3.7f, 0.f, 0.f), Vec3_Zero(), 600, 600, false, &origin, &angles);
+  ck_assert_int_eq(s.count, PM_VEHICLE_HISTORY);
+  ck_assert_float_eq_tol(s.states[PM_VEHICLE_HISTORY - 1].origin.x, 3.7f, .001f);
 }
 END_TEST
 

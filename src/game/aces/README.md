@@ -1112,9 +1112,10 @@ radius and slowing for the sharper bends, and stands on the ground there. It thi
 (`PM_VEHICLE_INTERVAL`, shared with the client game), and each on a frame of its own, so that the server sends a quarter of
 them in every frame: 22 bytes a vehicle that moves, 10 times a second, wherever the pilots are, and nothing for one that
 stands. Its box is square, as wide as it is long, and never changes, so that its turning is never sent. The client game
-draws it between its states, a line over the 100 ms from where it was drawn to where the new one has it, which is drawn
-that far behind the server's; a state that jumps further than a vehicle drives in a second, or one that has come back into
-the frame, or a demo that has sought, is drawn as it stands.
+draws it on the line through the last states that it was sent, each at the time of the server's frame that it came in, and
+a delay of 125 ms behind it (an interval, and a frame for the client's time to lag by): the engine's own interpolation is
+between two frames, and would hold it for three and jump it on the fourth. A state that jumps further than a vehicle
+drives in a second, or one that has come back into the frame, or a demo that has sought, is drawn as it stands.
 
 At a fork it takes one of the lanes on, at random, and never the one whose `reverse` is the corner that it is leaving, which
 is the lane back. A team's vehicle keeps to its team's ground, as the chart's `teams.dat` has it, and a civilian to the

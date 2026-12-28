@@ -140,7 +140,10 @@ bool Cg_VehicleDraw(const ClientEntity *ent, const RenderModel *model, Vec3 *ori
   draw->model = ent->current.model1;
   draw->frameNum = frameNum;
 
-  Pm_VehicleSmooth(&draw->smooth, ent->current.origin, ent->current.angles, cgi.client->unclampedTime, fresh, origin, angles);
+  // a state is stamped with the server's time of the frame it came in, and drawn at the client's time, which runs
+  // smoothly between the frames', so that the network's jitter is none of its glide
+  Pm_VehicleSmooth(&draw->smooth, ent->current.origin, ent->current.angles, cgi.client->frame.time, cgi.client->time, fresh,
+                   origin, angles);
 
   return true;
 }
