@@ -178,6 +178,17 @@ void G_LoadRoads(void) {
   }
 }
 
+/*QUAKED path_corner (.3 .7 .3) (-8 -8 -8) (8 8 8)
+ Aces: a corner of a route that a vehicle drives: a point, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`: a vehicle drives to the corner that its own `target` names, and from each to the one that that corner's names. Where several corners share a targetname, as the lanes that leave a junction do, it takes one of them, and never the one whose `reverse` is the corner it comes from, which is the lane back. A road is two chains, one a lane each way, a metre and a half from the road's middle on the right, and a vehicle turns round, at the front and where a road ends, by a corner's `reverse`.
+ -------- KEYS --------
+ targetname : Its name, which the corner before it, and a vehicle's `target`, chain to it. Up to 31 characters. A name that several corners share is a fork's.
+ target : The targetname of the corner that it leads to; unset, the road ends here.
+ reverse : The targetname of the corner beside it in the other lane, by which a vehicle turns round: at a dead end, the other lane's first corner; at the last corner before a junction, the corner after the junction's in the lane back.
+ speed : How fast the leg that leaves it is driven, in metres a second, where that is slower than the vehicle's own (default the vehicle's).
+ wait : How long a vehicle stops here, in seconds (default none).
+ net : Which kind of vehicle drives it: road, river or rail (default road).
+ hub : The maps tool's: the nearest hub of the road net. The game does not read it.
+*/
 /**
  * @see g_aces.h
  */
