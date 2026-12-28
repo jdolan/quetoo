@@ -28,6 +28,12 @@
 #include "cg_parts.h"
 
 /**
+ * @brief The most materials that the client reads in a model's skin: its `CG_MAX_MODEL_SKIN_MAPS`, in `cg_client.h`, which a
+ * test does not include. The lines after it are ignored, with a warning in the log.
+ */
+#define TEST_MAX_MODEL_SKIN_MAPS 64
+
+/**
  * @file
  * @brief Aircraft data tests: each aircraft's model, team and aerodrome in the roster, the parts
  * that its model ships with, its seats, and the entity data that tells the other clients how it flies.
@@ -433,6 +439,8 @@ START_TEST(check_Aces_VehicleData) {
       Mem_Free(text);
 
       ck_assert_msg(lines >= 1, "%s replaces no material", path);
+      ck_assert_msg(lines <= TEST_MAX_MODEL_SKIN_MAPS, "%s replaces %d materials, and the client reads %d", path, lines,
+                    TEST_MAX_MODEL_SKIN_MAPS);
     }
 
     // its wheels, which are models of their own, and the hull that is left of the whole
