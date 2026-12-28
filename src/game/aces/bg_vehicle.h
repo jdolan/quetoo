@@ -123,6 +123,14 @@ typedef struct {
    * @brief How fast it drives on its way, in metres a second.
    */
   float speed;
+
+  /**
+   * @brief How it handles, in metres and seconds, as its kind does unless the file says: the radius that it rounds a
+   * corner by, the gap that it leaves between its bumper and the one before it in a convoy, and how fast it speeds up
+   * and slows down. A lorry rounds a corner in five metres, a train in eighty, and a barge in forty; a lorry
+   * leaves three metres, a car of a train under one and a barge under tow six.
+   */
+  float radius, gap, accel, brake;
 } PMoveVehicle;
 
 /**
