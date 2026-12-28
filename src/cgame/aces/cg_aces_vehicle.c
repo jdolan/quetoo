@@ -24,26 +24,76 @@
 /**
  * @file
  * @brief The vehicles, the cars of trains and the vessels: a model in the skin of its team, or a civilian's, or a
- * wreck's, and the blast that destroys one.
+ * wreck's, whose wheels turn as it rolls and raise dust, and the blast that destroys one.
  */
 
 /**
- * @brief The skins of each type of vehicle that the level has, by its model's path: the Entente's, the Central Powers'
- * and a wreck's, at the index that the game gives an entity's `VEHICLE_SKIN`. The civilian's, which is 0, is the model as it stands,
- * and has none.
+ * @brief What the client game keeps of each type of vehicle that the level has, by the path of its model: the type, its skins,
+ * which are those of the teams that used it, its variants' and a wreck's, at the index that the game gives an entity's
+ * `VEHICLE_SKIN`, the hull that it is drawn with where its wheels are seen to turn, and its wheels, each an axle's. The
+ * civilian's skin, which is 0, is the model as it stands, and has none.
  */
 static struct {
   char model[MAX_QPATH];
+  const PMoveVehicle *type;
+  bool has[VEHICLE_SKIN_WRECK + 1];
   CGameModelSkin skins[VEHICLE_SKIN_WRECK + 1];
-} vehicleSkins[PM_MAX_VEHICLE_TYPES];
+  CGameModelSkin variants[PM_MAX_VEHICLE_VARIANTS];
+  const RenderModel *hull;
+  CGameParts parts;
+  const RenderModel *partModels[CG_MAX_PARTS];
+} vehicleTypes[PM_MAX_VEHICLE_TYPES];
 
-static int32_t numVehicleSkins;
+static int32_t numVehicleTypes;
 
 /**
- * @brief The entry of `vehicleSkins` of each model, by its index in the level's models, or -1 for a model that is not a
+ * @brief The entry of `vehicleTypes` of each model, by its index in the level's models, or -1 for a model that is not a
  * vehicle's, so that an entity is known for one by its `model1` and no name is compared.
  */
 static int8_t vehicleModels[MAX_MODELS];
+
+static void Cg_ForgetVehicleDraws(void);
+
+/**
+ * @brief Reads the wheels of a type from its `vehicle.json`, and the hull that is drawn with them, and loads their models.
+ */
+static void Cg_LoadVehicleWheels(int32_t i, const char *name, const PMoveFiles *files) {
+
+  PMoveReader reader = { 0 };
+  Dictionary *root = Pm_ReadFile(&reader, files, va("models/vehicles/%s/vehicle.json", name));
+
+  char hull[MAX_QPATH] = "";
+  if (root) {
+    Pm_ReadString(&reader, root, NULL, "hull", hull, sizeof(hull), false);
+  }
+
+  if (root && Cg_ReadParts(&reader, root, &vehicleTypes[i].parts) && (!vehicleTypes[i].parts.numParts || *hull)) {
+
+    vehicleTypes[i].hull = *hull ? cgi.LoadModel(va("models/vehicles/%s/%s", name, hull)) : NULL;
+    if (*hull && !vehicleTypes[i].hull) {
+      Cg_Warn("Failed to load the hull of %s\n", name);
+    }
+
+    for (int32_t j = 0; j < vehicleTypes[i].parts.numParts; j++) {
+      const CGamePart *part = &vehicleTypes[i].parts.parts[j];
+      vehicleTypes[i].partModels[j] = *part->model ? cgi.LoadModel(va("models/vehicles/%s/%s", name, part->model)) : NULL;
+      if (*part->model && !vehicleTypes[i].partModels[j]) {
+        Cg_Warn("Failed to load the %s of %s\n", part->name, name);
+      }
+    }
+  } else {
+    Cg_Warn("%s\n", *reader.error ? reader.error : va("models/vehicles/%s/vehicle.json: parts without a hull", name));
+    memset(&vehicleTypes[i].parts, 0, sizeof(vehicleTypes[i].parts));
+    vehicleTypes[i].hull = NULL;
+  }
+
+  release(root);
+
+  // wheels that are drawn without their hull would be drawn twice, or the hull's holes unfilled
+  if (!vehicleTypes[i].hull) {
+    memset(&vehicleTypes[i].parts, 0, sizeof(vehicleTypes[i].parts));
+  }
+}
 
 /**
  * @see cg_aces.h
@@ -53,9 +103,20 @@ void Cg_LoadVehicles(void) {
   static const char prefix[] = "models/vehicles/";
   static const char *names[] = { NULL, "team1", "team2", "wreck" };
 
-  memset(vehicleSkins, 0, sizeof(vehicleSkins));
+  memset(vehicleTypes, 0, sizeof(vehicleTypes));
   memset(vehicleModels, -1, sizeof(vehicleModels));
-  numVehicleSkins = 0;
+  numVehicleTypes = 0;
+
+  Cg_ForgetVehicleDraws();
+
+  const PMoveFiles files = {
+    .LoadFile = cgi.LoadFile,
+    .FreeFile = cgi.FreeFile,
+    .EnumerateFiles = cgi.EnumerateFiles,
+    .Warn = cgi.Warn,
+  };
+
+  Pm_ClearVehicles();
 
   for (int32_t i = 0; i < MAX_MODELS; i++) {
 
@@ -64,7 +125,7 @@ void Cg_LoadVehicles(void) {
       continue;
     }
 
-    if (numVehicleSkins == PM_MAX_VEHICLE_TYPES) {
+    if (numVehicleTypes == PM_MAX_VEHICLE_TYPES) {
       Cg_Warn("More than %d types of vehicle: %s is not skinned\n", PM_MAX_VEHICLE_TYPES, path);
       continue;
     }
@@ -73,48 +134,120 @@ void Cg_LoadVehicles(void) {
     const char *directory = path + sizeof(prefix) - 1;
     const size_t length = strcspn(directory, "/");
 
-    // a model's media name is its path without the extension, which is how the renderer names it
-    StripExtension(path, vehicleSkins[numVehicleSkins].model, sizeof(vehicleSkins[0].model));
-    vehicleModels[i] = (int8_t) numVehicleSkins;
+    char name[MAX_QPATH];
+    Str_Copy(name, directory, length + 1 < sizeof(name) ? length + 1 : sizeof(name));
 
+    const PMoveVehicle *type = Pm_LoadVehicle(name, &files);
+    if (!type) {
+      continue;
+    }
+
+    const int32_t t = numVehicleTypes;
+
+    // a model's media name is its path without the extension, which is how the renderer names it
+    StripExtension(path, vehicleTypes[t].model, sizeof(vehicleTypes[0].model));
+    vehicleTypes[t].type = type;
+    vehicleModels[i] = (int8_t) t;
+
+    // the skins of the teams that used it, and a wreck's, and no more
     for (int32_t j = 1; j < (int32_t) lengthof(names); j++) {
-      const char *skin = va("%s%.*s/%s.skin", prefix, (int32_t) length, directory, names[j]);
-      if (!Cg_LoadModelSkin(skin, &vehicleSkins[numVehicleSkins].skins[j])) {
+      if (!Pm_VehicleHasSkin(type, j)) {
+        continue;
+      }
+      const char *skin = va("%s%s/%s.skin", prefix, name, names[j]);
+      if (Cg_LoadModelSkin(skin, &vehicleTypes[t].skins[j])) {
+        vehicleTypes[t].has[j] = true;
+      } else {
         Cg_Warn("Failed to load the vehicle skin %s\n", skin);
       }
     }
 
-    numVehicleSkins++;
+    // and the other bodies that it comes in
+    for (int32_t j = 0; j < type->variants; j++) {
+      const char *skin = va("%s%s/variant%d.skin", prefix, name, j + 1);
+      if (!Cg_LoadModelSkin(skin, &vehicleTypes[t].variants[j])) {
+        Cg_Warn("Failed to load the vehicle skin %s\n", skin);
+      }
+    }
+
+    Cg_LoadVehicleWheels(t, name, &files);
+
+    numVehicleTypes++;
   }
+}
+
+/**
+ * @return The body that the vehicle of the entity wears, of those that its type comes in: 0 for its team's own, as it was
+ * made, or from 1 a variant, by a hash of the entity's number, which every client draws alike, so that the cars of a train are
+ * of a few colours and no pattern. A wreck is burnt black in all.
+ */
+static int32_t Cg_VehicleVariant(int32_t type, int32_t skin, int32_t number) {
+
+  const int32_t count = vehicleTypes[type].type->variants;
+  if (!count || skin == VEHICLE_SKIN_WRECK) {
+    return 0;
+  }
+
+  return (int32_t) ((((uint32_t) number * 2654435761u) >> 16) % (uint32_t) (count + 1));
 }
 
 /**
  * @see cg_aces.h
  */
-const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin) {
+const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number) {
 
-  if (skin <= VEHICLE_SKIN_CIVILIAN || skin > VEHICLE_SKIN_WRECK || model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0) {
+  if (model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0) {
     return NULL;
   }
 
-  return &vehicleSkins[vehicleModels[model]].skins[skin];
+  const int32_t type = vehicleModels[model];
+
+  const int32_t variant = Cg_VehicleVariant(type, skin, number);
+  if (variant) {
+    return &vehicleTypes[type].variants[variant - 1];
+  }
+
+  if (skin <= VEHICLE_SKIN_CIVILIAN || skin > VEHICLE_SKIN_WRECK || !vehicleTypes[type].has[skin]) {
+    return NULL;
+  }
+
+  return &vehicleTypes[type].skins[skin];
 }
 
 /**
  * @brief What the client keeps of each entity that is a vehicle, by its number: how it is drawn between its states, the model
  * that it had and the frame it was last drawn in, which tell a new vehicle in the slot, or one that has come back into
- * the frame, from one that has gone on.
+ * the frame, from one that has gone on; and how it rolls: where it was drawn, how fast it was going, and the turn of each of its
+ * wheels, in degrees, by part, and when it last raised dust.
  */
 static struct {
   PMoveVehicleSmooth smooth;
   int32_t model, frameNum;
+  uint32_t time, dustTime;
+  Vec3 origin;
+  float speed;
+  float degrees[CG_MAX_PARTS];
 } vehicleDraws[MAX_ENTITIES];
+
+/**
+ * @brief Forgets how each vehicle of the last level was drawn: the next level's entities take the same numbers, and the
+ * times that its dust was due were of the last level's clock.
+ */
+static void Cg_ForgetVehicleDraws(void) {
+  memset(vehicleDraws, 0, sizeof(vehicleDraws));
+}
 
 /**
  * @brief How many frames a vehicle may be missing from the client's before it is a new one: a quarter of a second at
  * the game's tick rate, which a dropped packet or two do not make.
  */
 #define CG_VEHICLE_ABSENT 10
+
+/**
+ * @brief How long, in seconds, the speed that a vehicle's dust is made by takes to catch up with how fast it is drawn to move:
+ * it is the distance that it moved in a frame, and a frame is not always as long as the one before.
+ */
+#define CG_VEHICLE_SPEED_TIME .25f
 
 /**
  * @see cg_aces.h
@@ -144,11 +277,157 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
   Pm_VehicleSmooth(&draw->smooth, ent->current.origin, ent->current.angles, cgi.client->frame.time, cgi.client->time, fresh,
                    &origin, &angles);
 
+  // its wheels turn by the distance that it is drawn to have moved along its heading, so that they neither slip nor step at the
+  // rate that its states come; a move of more than it drives in a frame is a jump, which is no roll
+  const typeof(vehicleTypes[0]) *type = &vehicleTypes[vehicleModels[model]];
+  const float seconds = cgi.client->worldMsec / 1000.f;
+  const Vec3 moved = Vec3_Subtract(origin, draw->origin);
+
+  if (fresh || Vec3_Length(moved) > PM_VEHICLE_SNAP) {
+    draw->speed = 0.f;
+    memset(draw->degrees, 0, sizeof(draw->degrees));
+  } else if (seconds > 0.f && cgi.client->unclampedTime != draw->time) {
+
+    Vec3 forward;
+    Vec3_Vectors(angles, &forward, NULL, NULL);
+
+    const float distance = Vec3_Dot(moved, forward);
+
+    for (int32_t i = 0; i < type->parts.numParts; i++) {
+      if (type->parts.parts[i].wheels) {
+        draw->degrees[i] = fmodf(draw->degrees[i] + Cg_WheelDegrees(&type->parts.parts[i], distance), 360.f);
+      }
+    }
+
+    draw->speed = Mixf(draw->speed, fabsf(distance) / seconds, 1.f - expf(-seconds / CG_VEHICLE_SPEED_TIME));
+  }
+
+  draw->origin = origin;
+  draw->time = cgi.client->unclampedTime;
+
   // what is drawn, and what is aimed at, culled by and followed, is there; the box that traces use is the game's, and
   // is moved with it, as the scene's culling reads it
   ent->absBounds = Box3_Translate(ent->absBounds, Vec3_Subtract(origin, ent->current.origin));
   ent->origin = origin;
   ent->angles = angles;
+}
+
+/**
+ * @brief The dust that a vehicle on a road raises: puffs from beneath its rear wheels, which stay where they are left as it
+ * drives on, so that they trail it, thickest at CG_VEHICLE_DUST_SPEED metres a second, and none below CG_VEHICLE_DUST_MIN of
+ * that. They come every CG_VEHICLE_DUST_INTERVAL milliseconds near, and wider with distance as an aircraft's do, as far
+ * as its exhaust is seen. Neither a vehicle that is stopped nor a wreck raises any, nor does one on a road that rain or snow
+ * has wet.
+ */
+#define CG_VEHICLE_DUST_SPEED 8.f
+#define CG_VEHICLE_DUST_MIN .1f
+#define CG_VEHICLE_DUST_INTERVAL 90
+
+/**
+ * @brief Beyond this far, in metres, from the view, a wheel is a few pixels across: the vehicle is drawn whole, with its wheels
+ * where they stand, as 40 vehicles of four to six wheels each would be some 200 more things to draw and to shadow.
+ */
+#define CG_VEHICLE_WHEELS_RANGE 150.f
+
+/**
+ * @brief The least that rain or snow has to be for the roads to be wet, from 0 to 1.
+ */
+#define CG_VEHICLE_WET .05f
+
+/**
+ * @brief Raises the dust of a vehicle's wheels, if it is due.
+ */
+static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
+
+  const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
+
+  const float thickness = Clampf01(draw->speed / CG_VEHICLE_DUST_SPEED);
+
+  if (type->type->kind != PM_VEHICLE_ROAD || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK ||
+      thickness <= CG_VEHICLE_DUST_MIN || distance > CG_EXHAUST_RANGE * cgameUnitsPerMetre) {
+    return;
+  }
+
+  const WeatherPrecipitation *precipitation = Cg_Precipitation();
+  if (precipitation->rain > CG_VEHICLE_WET || precipitation->snow > CG_VEHICLE_WET) {
+    return;
+  }
+
+  uint32_t *due = &vehicleDraws[ent->current.number].dustTime;
+  if (!Cg_TrailDue(due, Cg_TrailInterval(CG_VEHICLE_DUST_INTERVAL, distance / cgameUnitsPerMetre))) {
+    return;
+  }
+
+  Vec3 forward, right;
+  Vec3_Vectors(e->angles, &forward, &right, NULL);
+
+  // from beneath its rear axle, which is the ground, a wheel's width either way
+  const Vec3 heading = Vec3_Normalize(MakeVec3(forward.x, forward.y, 0.f));
+  Vec3 origin = Vec3_Fmaf(e->origin, -.5f * type->type->wheelbase, forward);
+  origin = Vec3_Fmaf(origin, RandomRangef(-.5f, .5f) * type->type->track, right);
+  origin = Vec3_Add(Vec3_Fmaf(origin, .3f, Vec3_Up()), Vec3_RandomRange(-.15f, .15f));
+
+  // a puff that rises and spreads as it hangs, thicker the faster it was raised, and drifts on the wind
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = origin,
+    .velocity = Vec3_Add(Vec3_Scale(heading, -.15f * draw->speed), MakeVec3(RandomRangef(-.4f, .4f), RandomRangef(-.4f, .4f), RandomRangef(.3f, .6f) + .12f * draw->speed)),
+    .friction = 1.f,
+    .lifetime = CG_DUST_LIFETIME + (uint32_t) (Randomf() * 800.f + 400.f * thickness),
+    .size = RandomRangef(1.2f, 1.9f) * (.6f + .4f * thickness),
+    .sizeVelocity = 1.2f + 1.6f * thickness,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.3f, .3f),
+    .color = Vec3_Scale(CG_DUST_COLOR, .3f + .7f * thickness),
+  });
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
+
+  const EntityState *s = &ent->current;
+
+  if (s->model1 < 0 || s->model1 >= MAX_MODELS || vehicleModels[s->model1] < 0) {
+    return false;
+  }
+
+  const typeof(vehicleTypes[0]) *type = &vehicleTypes[vehicleModels[s->model1]];
+  const CGameModelSkin *skin = Cg_VehicleSkin(s->model1, s->VEHICLE_SKIN, s->number);
+
+  // near, it is its hull and its wheels, which turn; afar, it is whole
+  const float distance = Vec3_Distance(e->origin, cgi.view->origin);
+  const bool wheels = type->hull && type->parts.numParts && distance < CG_VEHICLE_WHEELS_RANGE * cgameUnitsPerMetre;
+
+  RenderEntity body = *e;
+  if (wheels) {
+    body.model = type->hull;
+  }
+
+  Cg_ApplyModelSkin(skin, &body);
+  cgi.AddEntity(cgi.view, &body);
+
+  if (wheels) {
+    const float still[CG_NUM_DEFLECTIONS] = { 0 };
+
+    for (int32_t i = 0; i < type->parts.numParts; i++) {
+      if (!type->partModels[i]) {
+        continue;
+      }
+
+      RenderEntity part = *e;
+      part.model = type->partModels[i];
+      Cg_ApplyModelSkin(skin, &part);
+      Cg_PartPose(&type->parts, i, still, vehicleDraws[s->number].degrees, e->origin, e->angles, &part.origin, &part.angles);
+
+      cgi.AddEntity(cgi.view, &part);
+    }
+  }
+
+  Cg_VehicleDust(ent, type, e, distance);
+
+  return true;
 }
 
 /**

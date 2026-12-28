@@ -1046,24 +1046,36 @@ on a parked aircraft that its field does not keep, and on a scenario with fields
 ## Vehicles, trains and vessels
 
 A `func_vehicle` is a lorry, a staff car or a horse wagon on a road; a `func_train` is a car of a train on a rail; and a
-`func_vessel` is a barge on a river. They are scenery that makes the roads, the rails and the rivers seem lived in, and
-a prize beside a mission's objective. Each belongs to the Entente (`_team1`), the Central Powers (`_team2`), or neither,
-which is a civilian's. A `func_vehicle` with a `target` drives (below); a train and a vessel are placed at rest today, and do
-not yet steam or sail. Quetoo's `func_train`, a platform that follows `path_corner`s, is not Aces's, which has no use for
-it and takes its name.
+`func_vessel` is a barge or a tug on a river. They are scenery that makes the roads, the rails and the rivers seem lived in,
+and a prize beside a mission's objective. Each belongs to the Entente (`_team1`), the Central Powers (`_team2`), or neither,
+which is a civilian's. Each with a `target` drives (below): a lorry on the roads, a train on the rails and a vessel on the
+rivers, each on the corners of its own net. Quetoo's `func_train`, a platform that follows `path_corner`s, is not Aces's,
+which has no use for it and takes its name.
 
 What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, which an entity names with its `vehicle` key.
 
 | File | What it holds |
 |---|---|
 | `<name>.obj` | The model, a metre to a unit, as aircraft are: x forward, y to the left, z up, its origin at the ground between its wheels, or at the waterline amidships |
-| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second) |
-| `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross |
+| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second). Its handling, if it differs from its kind's, which are a lorry's, a train's and a barge's: `radius` (the metres of the curve that rounds a corner: 5, 80 or 40), `gap` (the metres that it keeps behind the one before it: 3, 0.8 or 6), `accel` and `brake` (metres a second a second: 2.5 and 4, 0.8 and 1.5, or 0.25 and 0.5). `variants` (how many other bodies it comes in, up to 8). The client game reads its `hull` and `parts`, which the game does not |
+| `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross. A type has the skins of the teams that its `teams` lists, `team1.skin` for the Entente and `team2.skin` for the Central Powers, and a wreck's, and no more: a civilian's is the model as it stands |
+| `variant1.skin` to `variantN.skin` | The other bodies that it comes in, `N` being its `variants`: a skin of its own, which the client wears a vehicle in by a hash of its entity's number, in place of its team's or the civilian's, so that a train's cars are not all of one colour. A wreck is burnt black in all |
+| `hull.obj`, `wheels_<axle>.obj` | A type that has wheels that turn: its model without them, and a model of each axle's. `parts` lists them as an aircraft's `aircraft.json` does its parts, each a `driver` of `wheels`, with the `pivot` of its axle, its `axis` of `[0, 1, 0]` and the `radius` of its tyres. `scripts/aces/vehicle_glb.py` cuts them out of a model |
 
 The game stands a vehicle on the ground under each of its wheels, the `wheelbase` and `track` apart: its origin at their
 mean height, pitched and rolled to the slope, turned to its `angle`. A vessel floats on the water's surface, level.
 It is solid to bullets and bombs and in no one's way: an aircraft taxis and flies through it. Each entity wears its type's
-model and its team's skin, its roof marked, so that a pilot knows a lorry that is a prize from one that is a bystander.
+model and its team's skin. A truck is one team's, and has its own model: the Entente's are on the Entente's side of the front and
+the Central Powers' on theirs, so a pilot knows them by their shape; a civilian's are in the towns and the villages, with models of
+their own.
+
+A vehicle is drawn within 150 metres of the view as its hull and its wheels, which turn by the distance that the vehicle is
+drawn to have moved along its heading, so that they neither slip nor step at the ten times a second that its states come; farther
+off it is the whole model, as a wheel is a few pixels there and forty vehicles of four to six wheels would be some two hundred more
+things to draw and to shadow. A road vehicle that is moving raises dust from beneath its rear wheels, which hangs where it is left
+and trails it, thicker as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy by its dust from
+afar. It is raised no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a
+train and a vessel raise none; nor does any in rain or snow, when the roads are wet.
 
 Its damage is a parked aircraft's. A bullet that strikes it, or a bomb that bursts within its blast, damages it; under half its
 `health` it smokes, and when the health is gone it goes up, burns half a minute in the wreck's skin, smoulders, and is
@@ -1080,9 +1092,10 @@ destruction counts toward the `func_objective` that its `objective` key names, a
 | `health` | The damage it takes before it goes up | its type's |
 | `points` | The points that destroying it scores an enemy pilot, a whole number, 0 or more | its type's |
 | `objective` | The `func_objective` that its destruction counts toward, by its name | none |
+| `consist` | `func_train` and `func_vessel`: the types of a train's or a tow's cars, in order, separated by spaces, e.g. `locomotive railcar railcar`. The first is this entity, and the rest stand behind it, a coupling's gap apart, each an entity of its own, destroyed and scored apart, with this one's team, `objective`, `target` and `speed`. `vehicle` is then not needed | none |
 | `target` | The `targetname` of the `path_corner` that it drives to first; unset, it is parked | none |
 | `group` | A convoy's name: the vehicles of one group that drive one road, the first in the file at the head, each holding its gap to the one before it | none |
-| `speed` | How fast it drives on its way, in metres a second | its type's |
+| `speed` | How fast it drives on its way, in metres a second. A consist drives at the pace of its slowest car, unless this says | its type's |
 
 An entity with no `vehicle`, one that names no type, or one of another kind than its class, or one whose model is not there,
 is dropped and warned of; one that its type's `teams` do not list for its team stands, and is warned of; a vessel on dry
@@ -1112,7 +1125,11 @@ have no lane. The line, and not the middle, is rounded: its corners are where th
 five metres' radius that rounds each, slowing for the sharper bends, is its own. The vehicle stands on the ground there. It thinks and moves every 100 ms
 (`PM_VEHICLE_INTERVAL`, shared with the client game), and each on a frame of its own, so that the server sends a quarter of
 them in every frame: 22 bytes a vehicle that moves, 10 times a second, wherever the pilots are, and nothing for one that
-stands. Its box is square, as wide as it is long, and never changes, so that its turning is never sent. The client game
+stands. Its box is its hull's, turned to its heading and a few degrees to each side of it, so that a barge of thirty-eight
+metres is hit where it lies, and not in a square of its length; it is made again, and sent again, only when the heading goes
+on to the next fifteen degrees, which a bend takes a few times and a straight run never. A box is sent as its six 16-bit
+numbers, 12 bytes added to that frame's state, so that forty vehicles on Cappy's roads, which make one new box a second between
+them, cost each client 13 bytes a second, against the 7 KB a second of their states. The client game
 draws it on the line through the last states that it was sent, each at the time of the server's frame that it came in, and
 a delay of 125 ms behind it (an interval, and a frame for the client's time to lag by): the engine's own interpolation is
 between two frames, and would hold it for three and jump it on the fourth. A state that jumps further than a vehicle
@@ -1129,8 +1146,32 @@ have come from the corner that lies most behind it. A team's vehicle keeps to it
 has it, and a civilian to the ground that it began on: where the next corner is another's, or the road ends, it stops,
 comes about on the spot over three seconds, to the left, as a driver turns, and drives back on its right, across the road.
 A vehicle waits behind the one before it, braking so as to stop short
-of it with a gap of three metres between their bumpers, and behind a wreck until it is cleared away;
-one that has waited fifteen seconds behind another that moves drives on. A corner's `wait` stops it there.
+of it with a gap of its type's between their bumpers, and behind a wreck until it is cleared away, which it stops
+for at once, and does not brake for;
+one that has waited fifteen seconds behind another that moves, which is not its own, drives on. A corner's `wait` stops it there.
+
+### Trains and tows
+
+A train is a `func_train` with a `consist`, `locomotive railcar railcar`: one entity a car, so that each is shot at,
+destroyed and scored apart. The first is the one that was placed, and the cars stand behind it, along the line that it
+faces, a coupling's gap from one another, on the rail that its `target` begins. A tow, `tug barge barge`, is the same on a
+river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
+the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
+an eighty-metre curve, and a barge's towline stays the same length. The cars take the way that the car before them took
+at a switch, and a train never turns round, nor a tow: where its rail or river ends, it stops, a car behind another. When a
+car is destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from
+the wreck, and stay where they stand for the match, whether the wreck is cleared away or not, for a boxcar with no engine
+does not roll, nor a barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes
+up behind them waits, as it does for a wreck. The cars before the one destroyed go on. A consist is at most sixteen cars,
+and 255 characters of the key; a longer one is cut short, and the log warns of it.
+
+A vessel that makes way bobs on the water, a few centimetres, and rolls and pitches by a degree or less; one that is
+destroyed goes down by the head over twenty seconds, listing, and lies under the surface, its flames put out at thirty
+seconds, as a wreck is.
+
+How a vehicle handles is its kind's, unless its `vehicle.json` says: the radius of the curve that rounds a corner (a
+lorry 5 metres, a train 80, a barge 40), its gap, and how fast it speeds up and brakes: a river's and a rail's bends are
+gentler than a road's, and a train is a long time stopping.
 
 ## Scenarios
 

@@ -479,11 +479,22 @@ void Cg_LoadVehicles(void);
 
 /**
  * @return The skin that a vehicle's model wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
- * Central Powers' or a wreck's, or `NULL` for the civilian's, which is the model as it stands, or if the model is not a
- * vehicle's.
+ * Central Powers' or a wreck's, or one of the other bodies that its type comes in, which the entity's number chooses, in place
+ * of the Entente's, the Central Powers' or the civilian's; or `NULL` for the civilian's, which is the model as it stands, or if
+ * the model is not a vehicle's.
  * @param model The model's index, the entity's `model1`.
+ * @param number The entity's number.
  */
-const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin);
+const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number);
+
+/**
+ * @brief Adds an entity that is a vehicle, in the skin that it wears. Within `CG_VEHICLE_WHEELS_RANGE` of the view it is its hull and
+ * its wheels, each axle's a model of its own, turned by the distance that the vehicle has been drawn to roll, and farther off it
+ * is whole. A road vehicle that is driving raises dust, unless the roads are wet.
+ * @param e The entity, as a model and nothing more, in the vehicle's place.
+ * @return False if the entity is not a vehicle, which is not added.
+ */
+bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e);
 
 /**
  * @brief Places an entity that is a vehicle where it is drawn, and turns it as it is: the game sends a driving vehicle's
@@ -1102,6 +1113,12 @@ void Cg_LoadBomb(void);
  * the time of the one after.
  */
 bool Cg_TrailDue(uint32_t *time, uint32_t interval);
+
+/**
+ * @return The interval, in milliseconds, at which a trail of the near interval leaves its puffs, which widens with the distance,
+ * in metres, that it is seen from.
+ */
+uint32_t Cg_TrailInterval(uint32_t interval, float distance);
 
 /**
  * @return The point, in the aircraft's own frame, where the client game draws it: our own where we

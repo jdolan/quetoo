@@ -35,6 +35,11 @@
 #define PM_MAX_VEHICLE_TYPES 32
 
 /**
+ * @brief The most bodies, apart from its team's, that a type may come in.
+ */
+#define PM_MAX_VEHICLE_VARIANTS 8
+
+/**
  * @brief How often a driving vehicle thinks, moves and is sent to the clients, in milliseconds: a quarter of the
  * frames, each vehicle on its own, staggered by its index, so that each frame carries a quarter of them. The server's
  * frames are 25 ms, and a vehicle that moves and turns costs 22 bytes each time it is sent: 40 of them at 10 Hz, 8.8 KB/s
@@ -123,6 +128,21 @@ typedef struct {
    * @brief How fast it drives on its way, in metres a second.
    */
   float speed;
+
+  /**
+   * @brief How it handles, in metres and seconds, as its kind does unless the file says: the radius that it rounds a
+   * corner by, the gap that it leaves between its bumper and the one before it in a convoy, and how fast it speeds up
+   * and slows down. A lorry rounds a corner in five metres, a train in eighty, and a barge in forty; a lorry
+   * leaves three metres, a car of a train under one and a barge under tow six.
+   */
+  float radius, gap, accel, brake;
+
+  /**
+   * @brief How many bodies it comes in besides its team's, `variant1.skin` to `variant<n>.skin`: a hue of its paint, which
+   * the client draws each vehicle in by its entity's number, in place of its team's or the civilian's, so that a train's cars
+   * are not all of a colour. None for most.
+   */
+  int32_t variants;
 } PMoveVehicle;
 
 /**
@@ -145,6 +165,14 @@ bool Pm_VehicleServes(const PMoveVehicle *v, int32_t team);
  * @return The path of the type's model.
  */
 const char *Pm_VehicleModel(const PMoveVehicle *v);
+
+/**
+ * @brief Whether the type has the skin that a vehicle of it may wear: those of the teams that used it, `team1.skin` for the
+ * Entente's and `team2.skin` for the Central Powers', and a wreck's, `wreck.skin`, which every type has. The civilian's is
+ * the model as it stands, and has none.
+ * @param skin 1 for the Entente's, 2 for the Central Powers' and 3 for the wreck's, as the game tells an entity.
+ */
+bool Pm_VehicleHasSkin(const PMoveVehicle *v, int32_t skin);
 
 /**
  * @brief What the client game keeps of a vehicle that it draws smoothly, by its entity's number: the last states that

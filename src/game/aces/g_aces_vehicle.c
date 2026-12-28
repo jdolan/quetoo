@@ -60,23 +60,47 @@ static const struct {
 #define G_VEHICLE_MAX_PITCH 40.f
 
 /**
- * @brief How a vehicle drives, in metres and seconds: the radius that it rounds a corner by, how fast it speeds up and
- * slows down, how fast it turns on its wheels, and how long it takes to turn round where it must.
+ * @brief How a vehicle drives, in metres and seconds. How fast it speeds up and slows down, how tightly it rounds a
+ * corner and how close it keeps to the one before it are its type's, which `vehicle.json` says, and its kind's if it
+ * does not. How fast it turns on its wheels is the same for them all, and how long it takes to turn round where it must
+ * is a few seconds, and more for a long one: a second and a half for each four metres of its length.
  */
-#define G_VEHICLE_TURN_RADIUS 5.f
-#define G_VEHICLE_ACCEL 2.5f
-#define G_VEHICLE_BRAKE 4.f
 #define G_VEHICLE_TURN_RATE 120.f
 #define G_VEHICLE_TURN_MILLIS 3000
+#define G_VEHICLE_TURN_MILLIS_PER_METRE 400
 
 /**
- * @brief How it keeps clear of the one before it: the gap that it leaves between their bumpers, how far ahead it looks
- * for one, and how long it waits behind one that is moving, in milliseconds, before it drives on regardless, as a jam
- * of two that block one another at a crossing must end. A wreck is waited behind until it is cleared away.
+ * @brief How a vessel bobs on the water as it makes way, in metres and degrees, and the periods of its heave, pitch and
+ * roll, in seconds, which are not a multiple of one another. A vessel that is destroyed settles, over `G_VESSEL_SINK_MILLIS`,
+ * by this part of its height, listing to one side by this many degrees.
  */
-#define G_VEHICLE_GAP 3.f
+#define G_VESSEL_HEAVE .08f
+#define G_VESSEL_PITCH .5f
+#define G_VESSEL_ROLL 1.f
+#define G_VESSEL_SINK_MILLIS 20000
+#define G_VESSEL_SINK_DEPTH .55f
+#define G_VESSEL_SINK_LIST 8.f
+
+/**
+ * @brief How many degrees of its heading a vehicle may turn before the box that it is hit by is made again: its box is
+ * the union of its type's, turned to each yaw that rounds to the same step, so that a long one is not hit by shots
+ * that pass beside it, and the box is only sent again when it is made again.
+ */
+#define G_VEHICLE_BOUNDS_STEP 15.f
+
+/**
+ * @brief How it keeps clear of the one before it: how far ahead it looks for one, at the least, and how long it waits
+ * behind one that is not its own, in milliseconds, before it drives on regardless, as a jam of two that block one another
+ * at a crossing must end. A wreck, or the vehicle that it follows, is waited behind until it is cleared away or drives on.
+ */
 #define G_VEHICLE_LOOK 40.f
 #define G_VEHICLE_PATIENCE 15000
+
+/**
+ * @brief How fast, in metres a second for each metre of its gap too wide or too narrow, a car of a consist closes up on the
+ * one that it is coupled to, or falls back from it.
+ */
+#define G_VEHICLE_COUPLING 0.5f
 
 /**
  * @see g_aces.h
@@ -279,6 +303,12 @@ static void G_Vehicle_Destroy(GameVehicle *v, GameClient *blow) {
   ent->s.effects = EF_ENGINE_FIRE | EF_ENGINE_SMOKE;
   ent->nextThink = gameLevel.time + G_VEHICLE_FIRE_MILLIS;
 
+  // a vessel settles in the water, and the box that holds it is sent no more
+  if (v->type->kind == PM_VEHICLE_WATER) {
+    v->floated = ent->s.origin;
+    ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL;
+  }
+
   gi.LinkEntity(ent);
 
   G_Vehicle_Blast(ent);
@@ -353,7 +383,7 @@ static bool G_Vehicle_Allowed(const GameVehicle *v, const Vec3 point) {
  * a road or at the front, it turns round and drives back to `from`. If it has come from none, and there is no way on, it
  * has reached the end of its road: -1.
  */
-static int32_t G_Vehicle_Pick(const GameVehicle *v, int32_t from, int32_t at) {
+static int32_t G_Vehicle_Pick(GameVehicle *v, int32_t from, int32_t at) {
 
   const GameCorner *c = &gameCorners[at];
 
@@ -368,7 +398,43 @@ static int32_t G_Vehicle_Pick(const GameVehicle *v, int32_t from, int32_t at) {
   }
 
   if (numOnward) {
-    return onward[Mini((int32_t) (Randomf() * numOnward), numOnward - 1)];
+
+    int32_t pick = -1;
+
+    // the vehicle that drives before it in its convoy went one way, and it goes that way, or a train would part
+    if (numOnward > 1 && v->ahead != -1) {
+      const GameVehicle *w = &gameVehicles[v->ahead];
+
+      for (int32_t i = 0; i < w->numPicks && pick == -1; i++) {
+        for (int32_t j = 0; j < numOnward && w->picks[i].at == at; j++) {
+          if (onward[j] == w->picks[i].pick) {
+            pick = onward[j];
+          }
+        }
+      }
+    }
+
+    if (pick == -1) {
+      pick = onward[Mini((int32_t) (Randomf() * numOnward), numOnward - 1)];
+    }
+
+    // and the choice is for those behind it to take, which it keeps for a few of its forks
+    if (numOnward > 1) {
+      if (v->numPicks == (int32_t) lengthof(v->picks)) {
+        memmove(&v->picks[0], &v->picks[1], sizeof(v->picks[0]) * (lengthof(v->picks) - 1));
+        v->numPicks--;
+      }
+      v->picks[v->numPicks].at = at;
+      v->picks[v->numPicks].pick = pick;
+      v->numPicks++;
+    }
+
+    return pick;
+  }
+
+  // a train cannot turn round on its rails, nor a tow in its river, and the cars of one are not to turn about
+  if (v->type->kind == PM_VEHICLE_RAIL || v->consist || v->head != -1) {
+    return -1;
   }
 
   return from;
@@ -464,7 +530,7 @@ static void G_Vehicle_Plan(GameVehicle *v) {
   const float theta = acosf(Clampf(Vec3_Dot(in, out), -1.f, 1.f));
 
   // the corner is rounded within half of each leg, that it has room to round the next
-  const float exit = Minf(G_VEHICLE_TURN_RADIUS * tanf(theta * .5f), Minf(v->len, lenBC) * .5f);
+  const float exit = Minf(v->type->radius * tanf(theta * .5f), Minf(v->len, lenBC) * .5f);
 
   v->bend = v->leg * Clampf(1.f - theta / Radians(100.f), .3f, 1.f);
 
@@ -608,9 +674,35 @@ static Vec3 G_Vehicle_Position(const GameVehicle *v, Vec3 *heading) {
 }
 
 /**
+ * @brief Makes the box that the vehicle is hit by, if its heading has gone on to another step of
+ * `G_VEHICLE_BOUNDS_STEP` degrees since it was made: the box of its type's, turned to each of the yaws that round to
+ * the step, as one box for them all, so that the box is not made, nor sent, again for every degree that it turns.
+ */
+static void G_Vehicle_Bounds(GameVehicle *v, float yaw) {
+
+  const float step = roundf(yaw / G_VEHICLE_BOUNDS_STEP) * G_VEHICLE_BOUNDS_STEP;
+  if (v->boundsSet && step == v->boundsYaw) {
+    return;
+  }
+
+  v->boundsSet = true;
+  v->boundsYaw = step;
+
+  Box3 bounds = Box3_Null();
+
+  for (int32_t i = -3; i <= 3; i++) {
+    const Vec3 angles = MakeVec3(0.f, step + G_VEHICLE_BOUNDS_STEP * i / 6.f, 0.f);
+    bounds = Box3_Union(bounds, Mat4_TransformBounds(Mat4_FromRotationTranslationScale(angles, Vec3_Zero(), 1.f), v->type->bounds));
+  }
+
+  // a slope pitches it a little, and the box is not turned for that
+  v->ent->bounds = Box3_Expand3(bounds, MakeVec3(.3f, .3f, 0.f));
+}
+
+/**
  * @brief Stands the vehicle at the point, facing the yaw, on the ground there: where the ground is found within reach of
  * the point's height, which the road gives it, and at that height, level, where it is not, as a vehicle that drives into
- * a tree's trunk does not climb it.
+ * a tree's trunk does not climb it. A vessel that makes way bobs on the water.
  */
 static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
 
@@ -622,32 +714,85 @@ static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
     ent->s.angles = MakeVec3(0.f, yaw, 0.f);
   }
 
+  if (v->type->kind == PM_VEHICLE_WATER && v->speed > .05f) {
+    const float t = (float) gameLevel.time * .001f + v->phase;
+
+    ent->s.origin.z += G_VESSEL_HEAVE * sinf(t * 2.f * (float) M_PI / 6.f);
+    ent->s.angles.x += G_VESSEL_PITCH * sinf(t * 2.f * (float) M_PI / 5.f + 1.f);
+    ent->s.angles.z += G_VESSEL_ROLL * sinf(t * 2.f * (float) M_PI / 4.3f + 2.f);
+  }
+
+  G_Vehicle_Bounds(v, yaw);
+
   gi.LinkEntity(ent);
+}
+
+/**
+ * @return The car that the vehicle is coupled to, if it is a car of a consist, and the one before it has not been destroyed
+ * or cleared away: it drives at that one's pace, and not by the road's bends, which that one has driven by.
+ */
+static const GameVehicle *G_Vehicle_Coupled(const GameVehicle *v) {
+
+  if (v->head == -1 || v->ahead == -1) {
+    return NULL;
+  }
+
+  const GameVehicle *w = &gameVehicles[v->ahead];
+  return w->ent && w->ent->inUse && w->ent->Think == G_Vehicle_Think && !w->destroyed ? w : NULL;
+}
+
+/**
+ * @return True if the vehicle is a car of a consist that is cut off from its head: the head or a car between it and the head
+ * has been destroyed, or cleared away since. A boxcar with no engine does not roll, and a barge with no tug does not drift.
+ */
+static bool G_Vehicle_Cut(const GameVehicle *v) {
+
+  for (const GameVehicle *w = v; w->head != -1 && w->ahead != -1;) {
+
+    const GameVehicle *before = &gameVehicles[w->ahead];
+    if (!before->ent || !before->ent->inUse || before->ent->Think != G_Vehicle_Think || before->destroyed) {
+      return true;
+    }
+
+    w = before;
+  }
+
+  return false;
 }
 
 /**
  * @return The speed that the vehicle may drive at, in metres a second, for what is before it: that from which it
  * could still stop short of the vehicle ahead, or a wreck, in the gap that is left between them. `wreck` says whether it is
- * a wreck that holds it.
+ * a wreck that holds it, and `firm` whether what holds it is one that it is not to drive through, however long it waits:
+ * a wreck, or the vehicle that it follows.
  */
-static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck) {
+static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck, bool *firm) {
 
   const Vec3 origin = v->ent->s.origin;
   const Vec3 forward = MakeVec3(cosf(Radians(v->yaw)), sinf(Radians(v->yaw)), 0.f);
 
+  // it looks as far as it needs to stop in: a train at speed cannot stop short of what is forty metres ahead
+  const float look = Maxf(G_VEHICLE_LOOK, v->cruise * v->cruise / (2.f * v->type->brake) + 10.f);
+
   float limit = FLT_MAX;
-  *wreck = false;
+  *wreck = *firm = false;
 
   for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
 
     const GameVehicle *w = &gameVehicles[i];
-    if (w == v || !w->ent || !w->ent->inUse || w->ent->Think != G_Vehicle_Think || (!w->driving && !w->destroyed)) {
+    if (w == v || !w->ent || !w->ent->inUse || w->ent->Think != G_Vehicle_Think) {
+      continue;
+    }
+
+    // one that is parked is no one's way, but the one before it in its convoy is, where it has come to the end of its road,
+    // and a car that was cut off from its engine is, where it stands
+    if (!w->driving && !w->destroyed && !w->stranded && i != v->ahead) {
       continue;
     }
 
     const Vec3 rel = G_Vehicle_Flat(origin, w->ent->s.origin);
     const float ahead = Vec3_Dot(rel, forward);
-    if (ahead <= 0.f || ahead > G_VEHICLE_LOOK) {
+    if (ahead <= 0.f || ahead > look) {
       continue;
     }
 
@@ -659,21 +804,36 @@ static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck) {
         continue;
       }
 
-      if (!w->destroyed && cosf(Radians(w->yaw)) * forward.x + sinf(Radians(w->yaw)) * forward.y < .5f) {
+      if (!w->destroyed && !w->stranded && cosf(Radians(w->yaw)) * forward.x + sinf(Radians(w->yaw)) * forward.y < .5f) {
         continue;
       }
     }
 
-    const float gap = ahead - (v->type->length + w->type->length) * .5f - G_VEHICLE_GAP;
-    const float allowed = sqrtf((w->destroyed ? 0.f : w->speed * w->speed) + 2.f * G_VEHICLE_BRAKE * Maxf(gap, 0.f));
+    const float gap = ahead - (v->type->length + w->type->length) * .5f - v->type->gap;
+    float allowed = sqrtf((w->destroyed ? 0.f : w->speed * w->speed) + 2.f * v->type->brake * Maxf(gap, 0.f));
+
+    // a car that is coupled drives at the pace of the one before it, closing up on it or falling back to its gap, which
+    // it keeps after its own step, as the one before it takes its steps on its own tick
+    if (w == G_Vehicle_Coupled(v)) {
+      const float step = v->speed * PM_VEHICLE_INTERVAL * .001f;
+      allowed = Minf(allowed, Maxf(w->speed + G_VEHICLE_COUPLING * (gap - step), 0.f));
+    }
 
     if (allowed < limit) {
       limit = allowed;
       *wreck = w->destroyed;
+      *firm = w->destroyed || w->stranded || i == v->ahead;
     }
   }
 
   return limit;
+}
+
+/**
+ * @return How long, in milliseconds, the vehicle takes to turn round on the spot.
+ */
+static float G_Vehicle_TurnMillis(const GameVehicle *v) {
+  return Maxf((float) G_VEHICLE_TURN_MILLIS, v->type->length * (float) G_VEHICLE_TURN_MILLIS_PER_METRE);
 }
 
 /**
@@ -682,7 +842,7 @@ static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck) {
  */
 static void G_Vehicle_Turn(GameVehicle *v) {
 
-  const float k = Clampf((float) (gameLevel.time - v->turnStart) / G_VEHICLE_TURN_MILLIS, 0.f, 1.f);
+  const float k = Clampf((float) (gameLevel.time - v->turnStart) / G_Vehicle_TurnMillis(v), 0.f, 1.f);
   const float s = k * k * (3.f - 2.f * k);
 
   v->yaw = AngleMod(v->yawFrom + v->yawDelta * s);
@@ -720,20 +880,26 @@ static void G_Vehicle_Drive(GameVehicle *v) {
     return;
   }
 
-  // the corner ahead sets the speed that it must have by the time it is there
+  // a car that is cut off from its head has nothing to pull it: it comes to a stand where it is, and stays for the match
+  const bool cut = G_Vehicle_Cut(v);
+
+  // the corner ahead sets the speed that it must have by the time it is there, unless it is coupled to a car that has
+  // driven it
   float limit = v->leg;
-  if (v->fillet) {
-    limit = Minf(limit, v->bend);
-  } else {
-    const float room = Maxf(v->len - v->exit - v->d, 0.f);
-    limit = Minf(limit, sqrtf(v->bend * v->bend + 2.f * G_VEHICLE_BRAKE * room));
+  if (!cut && !G_Vehicle_Coupled(v)) {
+    if (v->fillet) {
+      limit = Minf(limit, v->bend);
+    } else {
+      const float room = Maxf(v->len - v->exit - v->d, 0.f);
+      limit = Minf(limit, sqrtf(v->bend * v->bend + 2.f * v->type->brake * room));
+    }
   }
 
   // and what is before it, though a moving vehicle that has held it for long enough is driven through
-  bool wreck;
-  float clear = G_Vehicle_Clearance(v, &wreck);
+  bool wreck, firm;
+  float clear = G_Vehicle_Clearance(v, &wreck, &firm);
 
-  if (clear < .3f && !wreck) {
+  if (clear < .3f && !firm) {
     if (!v->blockedSince) {
       v->blockedSince = gameLevel.time;
     }
@@ -744,10 +910,13 @@ static void G_Vehicle_Drive(GameVehicle *v) {
     v->blockedSince = 0;
   }
 
-  limit = Minf(limit, clear);
+  // it stops at once for a wreck that it has come up on, as for a wall, and not as it brakes for the traffic; and a car
+  // that is cut off from its head stops at once too, with the cars before and behind it close, rather than run on into them
+  const bool crash = (wreck || cut) && clear < limit;
+  limit = cut ? 0.f : Minf(limit, clear);
 
   const float before = v->speed;
-  v->speed = Clampf(limit, before - G_VEHICLE_BRAKE * dt, before + G_VEHICLE_ACCEL * dt);
+  v->speed = crash ? limit : Clampf(limit, before - v->type->brake * dt, before + v->type->accel * dt);
 
   G_Vehicle_Advance(v, (before + v->speed) * .5f * dt);
 
@@ -764,6 +933,12 @@ static void G_Vehicle_Drive(GameVehicle *v) {
   v->yaw = AngleMod(v->yaw + Clampf(AngleDelta(v->yaw, yaw), -turn, turn));
 
   G_Vehicle_Place(v, point, v->yaw);
+
+  // it has stopped: a target, and a wreck's kin to the traffic that comes up behind it
+  if (cut && v->speed <= 0.f) {
+    v->stranded = true;
+    v->driving = false;
+  }
 }
 
 /**
@@ -787,6 +962,29 @@ void G_Vehicle_Think(GameEntity *ent) {
     return;
   }
 
+  // a vessel goes down by the head, listing, for a time, and then lies there
+  if (v->type->kind == PM_VEHICLE_WATER && gameLevel.time - v->time < G_VESSEL_SINK_MILLIS) {
+
+    const float k = (float) (gameLevel.time - v->time) / G_VESSEL_SINK_MILLIS;
+    const float s = k * k * (3.f - 2.f * k);
+    const float height = v->type->bounds.maxs.z - v->type->bounds.mins.z;
+
+    ent->s.origin.z = v->floated.z - G_VESSEL_SINK_DEPTH * height * s;
+    ent->s.angles.z = ((ent->s.number & 1) ? 1.f : -1.f) * G_VESSEL_SINK_LIST * s;
+    ent->s.angles.x = G_VESSEL_SINK_LIST * .5f * s;
+    gi.LinkEntity(ent);
+
+    ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL;
+    return;
+  }
+
+  // the sinking is done: its flames are put out at their time
+  if (v->type->kind == PM_VEHICLE_WATER && ent->nextThink <= gameLevel.time && (ent->s.effects & EF_ENGINE_FIRE) &&
+      gameLevel.time - v->time < G_VEHICLE_FIRE_MILLIS) {
+    ent->nextThink = v->time + G_VEHICLE_FIRE_MILLIS;
+    return;
+  }
+
   // its flames die, and it smoulders on until it is cleared away
   if (ent->s.effects & EF_ENGINE_FIRE) {
     ent->s.effects &= ~EF_ENGINE_FIRE;
@@ -798,9 +996,11 @@ void G_Vehicle_Think(GameEntity *ent) {
 }
 
 /**
- * @brief Spawns a vehicle of the kind that its class stands for, of the type its `vehicle` key names.
+ * @brief Makes a vehicle of the kind that its class stands for, of the type that `name` names, of the entity: one car of
+ * a consist, or the whole of a vehicle that is on its own. The entity is freed if it is dropped.
+ * @return The vehicle, or `NULL` if it was dropped.
  */
-static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleKind kind) {
+static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveVehicleKind kind, const char *name) {
 
   // an entry of an earlier level, or of this entity's own, is not this vehicle's
   GameVehicle *v = NULL;
@@ -819,14 +1019,13 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   if (!v) {
     G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
     G_FreeEntity(ent);
-    return;
+    return NULL;
   }
 
-  const char *name = gi.EntityValue(ent->def, "vehicle")->string;
   if (!*name) {
     G_Warn("%s @ %s has no vehicle: dropped\n", ent->classname, vtos(ent->s.origin));
     G_FreeEntity(ent);
-    return;
+    return NULL;
   }
 
   const PMoveFiles files = G_Vehicle_Files();
@@ -835,7 +1034,7 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   if (!type) {
     G_Warn("%s @ %s: no vehicle by the name %s: dropped\n", ent->classname, vtos(ent->s.origin), name);
     G_FreeEntity(ent);
-    return;
+    return NULL;
   }
 
   // a class is what its type stands on
@@ -844,7 +1043,7 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
     G_Warn("%s @ %s is a %s, which stands on %s: dropped\n", ent->classname, vtos(ent->s.origin), type->title,
            stands[type->kind]);
     G_FreeEntity(ent);
-    return;
+    return NULL;
   }
 
   const int32_t teamId = team ? team->id : TEAM_NONE;
@@ -857,7 +1056,7 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   if (!gi.FileExists(model)) {
     G_Warn("%s @ %s has no model, %s: dropped\n", ent->classname, vtos(ent->s.origin), model);
     G_FreeEntity(ent);
-    return;
+    return NULL;
   }
 
   memset(v, 0, sizeof(*v));
@@ -875,9 +1074,10 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
 
   const Entity *speed = gi.EntityValue(ent->def, "speed");
   v->cruise = (speed->parsed & ENTITY_FLOAT) && speed->value > 0.f ? speed->value : type->speed;
-  v->ahead = v->from = v->to = v->then = v->ground = -1;
+  v->ahead = v->head = v->from = v->to = v->then = v->ground = -1;
   v->yaw = ent->s.angles.y;
   v->lane = type->kind == PM_VEHICLE_ROAD ? G_VEHICLE_LANE : 0.f;
+  v->phase = (float) ent->s.number * 1.7f;
 
   if (!G_Vehicle_Settle(ent, type, ent->s.angles.y, true)) {
     G_Warn("%s @ %s has no %s, or none that is level, beneath it\n", ent->classname, vtos(ent->s.origin),
@@ -901,6 +1101,108 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   gi.LinkEntity(ent);
 
   G_Debug("%s @ %s is a %s, entity %d\n", ent->classname, vtos(ent->s.origin), type->title, (int32_t) ent->s.number);
+
+  return v;
+}
+
+/**
+ * @brief The most cars in a consist.
+ */
+#define G_MAX_CARS 16
+
+/**
+ * @brief Spawns a vehicle of the kind that its class stands for, of the type its `vehicle` key names, or the cars of
+ * the train or the tow that its `consist` names, each an entity of its own: the first is this one, and the rest stand
+ * behind it, their bumpers a gap apart, along the way that it faces, and each keeps its gap to the one before it as it drives.
+ */
+static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleKind kind) {
+
+  char consist[256];
+  Str_Copy(consist, gi.EntityValue(ent->def, "consist")->string, sizeof(consist));
+
+  if (strlen(gi.EntityValue(ent->def, "consist")->string) >= sizeof(consist)) {
+    G_Warn("%s @ %s: the consist is longer than %d characters, and is cut short\n", ent->classname, vtos(ent->s.origin),
+           (int32_t) sizeof(consist) - 1);
+  }
+
+  const char *names[G_MAX_CARS];
+  int32_t numNames = 0;
+
+  char *save = NULL;
+  char *word = Str_Tokenize(consist, " ", &save);
+  for (; word && numNames < G_MAX_CARS; word = Str_Tokenize(NULL, " ", &save)) {
+    names[numNames++] = word;
+  }
+
+  if (word) {
+    G_Warn("%s @ %s: the consist has more than %d cars, and the rest are left off\n", ent->classname, vtos(ent->s.origin),
+           G_MAX_CARS);
+  }
+
+  if (!numNames) {
+    names[numNames++] = gi.EntityValue(ent->def, "vehicle")->string;
+  }
+
+  GameVehicle *head = G_Vehicle_Make(ent, team, kind, names[0]);
+  if (!head || numNames == 1) {
+    return;
+  }
+
+  head->consist = true;
+
+  Vec3 forward;
+  Vec3_Vectors(MakeVec3(0.f, ent->s.angles.y, 0.f), &forward, NULL, NULL);
+
+  // each car stands behind the last, along the line that the first faces, a coupling or a towline apart
+  const int32_t slot = (int32_t) (head - gameVehicles);
+  GameVehicle *cars[G_MAX_CARS] = { head };
+  int32_t numCars = 1;
+  float offset = 0.f;
+
+  for (int32_t i = 1; i < numNames; i++) {
+
+    const GameVehicle *before = cars[numCars - 1];
+
+    GameEntity *car = G_AllocEntity(ent->classname);
+    car->def = ent->def;
+    car->s.angles = ent->s.angles;
+
+    // how far behind it will be is known by its type, which Make has not yet read
+    const PMoveFiles files = G_Vehicle_Files();
+    const PMoveVehicle *type = Pm_LoadVehicle(names[i], &files);
+    if (type) {
+      offset += (before->type->length + type->length) * .5f + type->gap;
+    }
+
+    car->s.origin = Vec3_Fmaf(ent->s.origin, -offset, forward);
+
+    GameVehicle *v = G_Vehicle_Make(car, team, kind, names[i]);
+    if (!v) {
+      offset -= type ? (before->type->length + type->length) * .5f + type->gap : 0.f;
+      continue;
+    }
+
+    // the keys of health and points are the first's, and each car has its type's
+    car->maxHealth = car->health = type->health;
+    v->points = type->points;
+
+    v->head = slot;
+    v->ahead = (int32_t) (before - gameVehicles);
+    v->offset = offset;
+    cars[numCars++] = v;
+  }
+
+  // a train runs at the pace of its slowest car, and a tow of its slowest, unless the scenario says how fast
+  const Entity *speed = gi.EntityValue(ent->def, "speed");
+  if (!((speed->parsed & ENTITY_FLOAT) && speed->value > 0.f)) {
+    float cruise = FLT_MAX;
+    for (int32_t i = 0; i < numCars; i++) {
+      cruise = Minf(cruise, cars[i]->cruise);
+    }
+    for (int32_t i = 0; i < numCars; i++) {
+      cars[i]->cruise = cruise;
+    }
+  }
 }
 
 /**
@@ -969,12 +1271,6 @@ void G_InitVehicles(void) {
     v->then = G_Vehicle_Pick(v, v->from, first);
     G_Vehicle_Plan(v);
 
-    // as it turns, a box that is as wide as it is long holds it, which is never sent again
-    const Box3 b = v->type->bounds;
-    const float half = Maxf(Maxf(-b.mins.x, b.maxs.x), Maxf(-b.mins.y, b.maxs.y));
-    ent->bounds = MakeBox3(MakeVec3(-half, -half, b.mins.z), MakeVec3(half, half, b.maxs.z));
-    gi.LinkEntity(ent);
-
     // each on its own frame of four, so that each carries a quarter of them
     v->moved = gameLevel.time;
     ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL + (i % 4) * (PM_VEHICLE_INTERVAL / 4);
@@ -1002,11 +1298,15 @@ void G_func_vehicle(GameEntity *ent, const GameTeam *team) {
  Aces: a car or a locomotive of a train, which stands on a rail: a box wagon, in the type that its `vehicle` names. Place it on the rail, its origin on the rail's head midway between its axles: the game stands it on the ground under each of its wheels and turns it to its angle. This one is a civilian's, and its destruction scores for no one, but it is told; func_train_team1 is the Entente's and func_train_team2 the Central Powers'. It is as func_vehicle is in everything else: shot and bombed, destroyed, burning, scored and counted toward its `objective`. Quetoo's func_train, a platform that follows path_corners, is not Aces's, which has no use for one, and takes its name.
 
  -------- Keys --------
- vehicle : The type, by the name of its directory, e.g. "railcar". It must be one that stands on a rail. Required.
+ vehicle : The type, by the name of its directory, e.g. "railcar". It must be one that stands on a rail. Required, unless `consist` names the types.
  angle : The way its front points, in degrees (default 0, east).
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name. Unset, it counts toward none.
+ consist : The types of a train's cars in order, separated by spaces, e.g. "locomotive railcar railcar": the first is this entity, which the others stand behind, a coupling's gap apart along the way that it faces, each an entity of its own, destroyed and scored apart, with this one's team, objective, target and speed. A train runs at the pace of its slowest car, and keeps its gap round a bend; it never turns round, and stops where its rail ends. When a car is destroyed the cars behind it are cut off from the locomotive: they stop at once, and stay where they stand, targets, for the match, whether the wreck is cleared away or not, as a boxcar with no engine does not roll; the cars before it drive on, and another train that comes up behind waits, as it does for a wreck. A consist is sixteen cars or fewer, and no more than 255 characters: a longer one is cut short, with a warning in the log. "vehicle" is then not needed.
+ target : The targetname of the path_corner that it drives to first, on the net of rails: it drives the chain, stops at a corner that has a wait, and takes one of the rails at a switch, but never the one that it came by. Unset, it stands.
+ group : The name of its convoy, for cars that are not a consist's.
+ speed : How fast it drives, in metres a second (default the slowest car's type's).
 */
 void G_func_train_Aces(GameEntity *ent, const GameTeam *team) {
   G_Vehicle_Spawn(ent, team, PM_VEHICLE_RAIL);
@@ -1016,11 +1316,15 @@ void G_func_train_Aces(GameEntity *ent, const GameTeam *team) {
  Aces: a vessel on a river or a canal: a barge, a tug or a steamer, moored. Place it on the water, its origin on the waterline amidships, and name its `vehicle`: the game floats it on the water's surface, turned to its angle. This one is a civilian's, and its destruction scores for no one, but it is told; func_vessel_team1 is the Entente's and func_vessel_team2 the Central Powers'. It is as func_vehicle is in everything else: shot and bombed, destroyed, burning, scored and counted toward its `objective`, so that a convoy of barges on a river is a mission.
 
  -------- Keys --------
- vehicle : The type, by the name of its directory, e.g. "barge". It must be one that floats. Required.
+ vehicle : The type, by the name of its directory, e.g. "barge". It must be one that floats. Required, unless `consist` names the types.
  angle : The way its bow points, in degrees (default 0, east).
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name. Unset, it counts toward none.
+ consist : The types of a tow in order, separated by spaces, e.g. "tug barge barge": the first is this entity, and the others lie behind it along the way that it faces, a towline apart, each an entity of its own, destroyed and scored apart. A tow sails at the pace of its slowest vessel, and never turns round. When a vessel is destroyed, those behind it are cut off from the tug: they stop at once, and stay where they lie for the match, as a barge with no tug does not drift. A consist is sixteen vessels or fewer, and no more than 255 characters: a longer one is cut short, with a warning in the log. "vehicle" is then not needed.
+ target : The targetname of the path_corner that it sails to first, on the net of rivers: it follows the chain and takes one of the branches where the river forks, but never the one that it came by; a lone vessel turns round at a river's end, slowly. Unset, it is moored.
+ group : The name of its convoy, for vessels that are not a consist's.
+ speed : How fast it sails, in metres a second (default its type's). It bobs as it makes way, and goes down by the head, over twenty seconds, when it is destroyed.
 */
 void G_func_vessel(GameEntity *ent, const GameTeam *team) {
   G_Vehicle_Spawn(ent, team, PM_VEHICLE_WATER);

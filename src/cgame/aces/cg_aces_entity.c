@@ -267,10 +267,9 @@ bool Cg_TrailDue(uint32_t *time, uint32_t interval) {
 }
 
 /**
- * @return The interval, in milliseconds, at which a trail of the near interval leaves its puffs,
- * which widens with the distance it is seen from.
+ * @see cg_aces.h
  */
-static uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
+uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
   return distance < CG_EXHAUST_NEAR ? interval : distance < CG_EXHAUST_FAR ? 2 * interval : 3 * interval;
 }
 
@@ -1063,9 +1062,9 @@ static bool Cg_AddObject(ClientEntity *ent) {
   };
 
   // a vehicle wears its team's skin, or a wreck's; the civilian's is the model as it stands
-  Cg_ApplyModelSkin(Cg_VehicleSkin(s->model1, s->VEHICLE_SKIN), &e);
-
-  cgi.AddEntity(cgi.view, &e);
+  if (!Cg_AddVehicle(ent, &e)) {
+    cgi.AddEntity(cgi.view, &e);
+  }
 
   // its fire and its smoke are seen from farther off than it is
   if (s->effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) {

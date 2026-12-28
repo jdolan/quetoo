@@ -24,9 +24,9 @@
 #include "cg_types.h"
 
 /**
- * @brief The most materials a model skin replaces.
+ * @brief The most materials a model skin replaces. A ship's has dozens: a destroyer's wreck is black in every one.
  */
-#define CG_MAX_MODEL_SKIN_MAPS 32
+#define CG_MAX_MODEL_SKIN_MAPS 64
 
 /**
  * @brief A `.skin` file for a model that is not a player's: the materials it replaces, each with the

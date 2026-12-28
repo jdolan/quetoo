@@ -828,6 +828,12 @@ extern int32_t gameNumCorners;
  * speed, and slows to its `bend` by the corner. It is `driving` until it reaches the end of its road, or is destroyed;
  * its `speed` now; when it last moved, and until when it waits at a corner; and when it turned round, if it is
  * `turning`, from where, to where and which way, and the way that it faces.
+ *
+ * A train or a tow is a consist: one entity a car, the first of them the `head`, and each car that is not behind a
+ * car's `offset` metres, which keeps the gap to the car that is `ahead` of it as a convoy's vehicles do, and takes the
+ * lanes that it took, which it remembers, a few `picks` of a corner and the one that it chose there, for those behind to
+ * take. A vessel that drives bobs on the water, by its `phase`, and one that is destroyed sinks from where it floated,
+ * `floated`. The box that it is hit by is the one of the yaw that it was last snapped to, `boundsYaw`.
  */
 typedef struct {
   GameEntity *ent;
@@ -859,6 +865,21 @@ typedef struct {
   uint32_t turnStart;
   Vec3 turnFrom, turnTo;
   float yawFrom, yawDelta;
+
+  int32_t head;
+  bool consist;
+  bool stranded;
+  float offset;
+
+  struct {
+    int32_t at, pick;
+  } picks[4];
+  int32_t numPicks;
+
+  float phase;
+  Vec3 floated;
+  float boundsYaw;
+  bool boundsSet;
 } GameVehicle;
 
 /**
