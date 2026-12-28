@@ -355,7 +355,44 @@ def mask_graph(mask, fields: Fields) -> Graph:
       pts.append(g.nodes[b])
     g.add_edge(a, b, pts)
   g.drop_bare_nodes()
+  snap_pieces(g)
   return g
+
+
+# two pieces of the skeleton whose nearest nodes lie closer than this, in units, are the one road: where a thick road bends, the
+# thinning leaves its middle in two lines that touch without a junction between them
+SNAP = 12.0
+
+
+def snap_pieces(g: Graph, snap: float = SNAP):
+  """Joins the pieces of a graph whose nodes lie within `snap` of each other, by a straight edge between the nearest two."""
+  from scipy.spatial import cKDTree
+  if not g.nodes:
+    return
+  names = list(g.nodes)
+  index = {n: i for i, n in enumerate(names)}
+  parent = list(range(len(names)))
+
+  def find(i):
+    while parent[i] != i:
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    return i
+
+  for edge in g.edges.values():
+    parent[find(index[edge.a])] = find(index[edge.b])
+  points = np.array([g.nodes[n] for n in names])
+  best = {}
+  for i, j in cKDTree(points).query_pairs(snap):
+    ri, rj = find(i), find(j)
+    if ri == rj:
+      continue
+    key = (min(ri, rj), max(ri, rj))
+    d = float(np.hypot(*(points[i] - points[j])))
+    if key not in best or d < best[key][0]:
+      best[key] = (d, i, j)
+  for d, i, j in best.values():
+    g.add_edge(names[i], names[j], [points[i], points[j]])
 
 
 def prune_spurs(g: Graph, spur: float = SPUR):
@@ -1149,6 +1186,21 @@ def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
     for k, (u, z) in enumerate(profile):
       x, y = b.world(u)
       made.append(Corner(f"b{n}{chr(97 + k) if k < 26 else k}", x, y, z, net=net, width=wide))
+    if len(profile) > 2 and (deck.ramp_a or deck.ramp_b):
+      # a ramp's foot lies on the painted road, which the straight through the deck's ends leaves where the road bends near a bank:
+      # on the road that the corners taken out made, as far from the deck's end as the ramp is long
+      path = np.array(([(before.x, before.y)] if before else []) + [(c.x, c.y) for c in corners[first:last + 1]] + ([(after.x, after.y)] if after else []))
+      along = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(path, axis=0).T))))
+      if len(path) >= 2 and along[-1] > 1.0:
+        feet = (made[0], made[-1])
+        ends = (b.world(-b.half if forward else b.half), b.world(b.half if forward else -b.half))
+        ramps = (deck.ramp_a if forward else deck.ramp_b, deck.ramp_b if forward else deck.ramp_a)
+        for k, (foot, end, ramp) in enumerate(zip(feet, ends, ramps)):
+          if not ramp:
+            continue
+          where = float(along[int(np.argmin(np.hypot(path[:, 0] - end[0], path[:, 1] - end[1])))])
+          at = float(np.clip(where - ramp if k == 0 else where + ramp, 0.0, along[-1]))
+          foot.x, foot.y = float(np.interp(at, along, path[:, 0])), float(np.interp(at, along, path[:, 1]))
     # between a corner that stays and the deck's first, and the deck's last and the next that stays
     head, rear = [], []
     if before is not None and fields is not None:

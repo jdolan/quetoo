@@ -341,6 +341,21 @@ class DecksTest(unittest.TestCase):
     self.assertTrue(bridge().covers(0.0, 6.0, 2.0))
     self.assertFalse(bridge().covers(0.0, 20.0, 2.0))
 
+  def test_a_ramp_s_foot_lies_on_the_road_that_the_corners_made_where_it_bends_near_the_bank(self):
+    # the road bends north-east from x = -60 on: the straight through the deck's ends, extended by its ramp, would leave it
+    corners = [roadnet.Corner(f"r1f{k}", x, y, 10.0, width=8.0) for k, (x, y) in
+               enumerate([(-150, 40), (-100, 40), (-60, 20), (-30, 0), (0, 0), (30, 0), (60, 0), (100, -20), (150, -20)])]
+    for a, b in zip(corners, corners[1:]):
+      a.target = b.name
+    deck = bridges.levels(bridge(), FlatGround(lambda x, y: 8.0 if abs(x) < 20 else 8.5))
+    self.assertGreater(deck.ramp_a, 5.0)
+    roadnet.lay_decks(corners, [deck])
+    foot = next(c for c in corners if c.name == "b1a")
+    # the road from (-100, 40) to (-60, 20) to (-30, 0): the foot lies on one of its straights, not on the line y = 0
+    on = lambda p, a, b: abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / math.hypot(b[0] - a[0], b[1] - a[1]) < 0.01  # noqa: E731
+    path = [(-100, 40), (-60, 20), (-30, 0)]
+    self.assertTrue(any(on((foot.x, foot.y), a, b) for a, b in zip(path, path[1:])), (foot.x, foot.y))
+
   def test_a_road_that_runs_the_other_way_is_carried_in_its_own_direction(self):
     corners = self.corners([150, 100, 50, 0, -50, -100, -150])
     roadnet.lay_decks(corners, [self.deck()])
