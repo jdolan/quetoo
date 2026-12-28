@@ -317,6 +317,24 @@ class RoadnetTest(unittest.TestCase):
     errors = roadnet.verify(flat, f, ground=ground).errors
     self.assertTrue(any("from the ground" in e for e in errors), errors)
 
+  def test_a_straight_is_tested_against_the_ground_under_it_and_not_under_the_road_it_stands_for(self):
+    f = fields_of(terrain([[(-450, 0), (450, 0)]]))
+    # a road on a bank, the bank's crest bowing 1.8 units to one side, as much as a straight may stray from the road: the
+    # ground under the road is level, and the ground under the straight, which leaves the bank, is three units lower
+    x = np.linspace(-50.0, 50.0, 101)
+    D = np.column_stack((x, 1.8 * np.sin(np.pi * (x + 50.0) / 100.0)))
+    n = 2049
+    X, Y = np.meshgrid(np.linspace(-SIZE / 2, SIZE / 2, n), np.linspace(SIZE / 2, -SIZE / 2, n))
+    crest = 1.8 * np.sin(np.pi * (X + 50.0) / 100.0)
+    ground = roadnet.Ground((np.float32(50.0) + 3.0 * np.exp(-(((Y - crest) / 0.8) ** 2)).astype(np.float32)) / 100.0, (0.0, 100.0), SIZE)
+    z = ground.at(D[:, 0], D[:, 1])
+    self.assertLess(float(np.ptp(z)), 0.5)
+    self.assertEqual(len(roadnet.place_corners(D, f, z=z)), 2)
+    idx = roadnet.place_corners(D, f, z=z, ground=ground)
+    self.assertGreater(len(idx), 2)
+    for a, b in zip(idx, idx[1:]):
+      self.assertLessEqual(roadnet.ground_deviation(ground, D[a], D[b], z[a], z[b]), roadnet.ZEPS + roadnet.ZSLACK)
+
   def test_a_road_is_cut_where_it_comes_within_the_edge_margin_of_the_charts_edge(self):
     t = terrain([[(-498, 0), (498, 0)]])
     f = fields_of(t)

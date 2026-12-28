@@ -907,11 +907,13 @@ def ground_deviation(ground: Ground, p, q, zp: float, zq: float) -> float:
   return float(np.abs(z - (zp + (zq - zp) * t)).max())
 
 
-def straight_sound(D, i, j, fields: Fields, gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None, zeps: float = ZEPS):
+def straight_sound(D, i, j, fields: Fields, gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None, zeps: float = ZEPS,
+                   ground=None):
   """Whether one straight from D[i] to D[j] will do for the road between them: no longer than `gap`, within `eps` of the
   road's centre-line at every point, on the painted road, and, given `z`, the ground's height at each of D's points, no more
-  than `zeps` from the line between its heights at the two corners. If not, and it is the centre-line that it leaves, the
-  index of the point farthest from it."""
+  than `zeps` from the line between its heights at the two corners, and, given the `ground` itself, the same of the ground
+  under the straight, which is up to `eps` to one side of the road's and is what a vehicle drives on. If not, and it is the
+  centre-line that it leaves, the index of the point farthest from it."""
   p, q = D[i], D[j]
   v = q - p
   run = float(np.hypot(*v))
@@ -931,14 +933,19 @@ def straight_sound(D, i, j, fields: Fields, gap: float = GAP, eps: float = EPS, 
     off = np.abs(z[i:j + 1] - (z[i] + (z[j] - z[i]) * along))
     if off.max() > zeps:
       return False, int(i + np.argmax(off))
+    if ground is not None:
+      under = ground.at(p[0] + v[0] * along, p[1] + v[1] * along)
+      if np.abs(under - (z[i] + (z[j] - z[i]) * along)).max() > zeps:
+        return False, None
   return True, None
 
 
 def place_corners(D, fields: Fields, pins=(), gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None,
-                  zeps: float = ZEPS):
+                  zeps: float = ZEPS, ground=None):
   """The indices, into the polyline `D` drawn a unit apart, of the corners that a road turns on: the ends, the pins, and
   between them as few as keep each straight within `eps` of the road's centre-line, no more than `gap` long, and on the
-  painted road, and, given `z`, the ground's height along `D`, with the ground within `zeps` of the line between its corners.
+  painted road, and, given `z`, the ground's height along `D`, with the ground within `zeps` of the line between its corners,
+  under the straight as well as under `D`, given the `ground`.
   From each corner the next is the farthest along the road that one straight reaches: a straight road is
   corners `gap` apart, and a bend takes a corner where the straight would leave `eps`."""
   D = np.asarray(D, dtype=np.float64)
@@ -947,7 +954,7 @@ def place_corners(D, fields: Fields, pins=(), gap: float = GAP, eps: float = EPS
   for end in marks[1:]:
     i = idx[-1]
     while i < end:
-      if straight_sound(D, i, end, fields, gap, eps, margin, z, zeps)[0]:
+      if straight_sound(D, i, end, fields, gap, eps, margin, z, zeps, ground)[0]:
         j = end
       else:
         # the farthest corner that one straight reaches: a straight from i to the next point always does, and the search
@@ -955,7 +962,7 @@ def place_corners(D, fields: Fields, pins=(), gap: float = GAP, eps: float = EPS
         lo, hi = i + 1, end
         while hi - lo > 1:
           mid = (lo + hi) // 2
-          if straight_sound(D, i, mid, fields, gap, eps, margin, z, zeps)[0]:
+          if straight_sound(D, i, mid, fields, gap, eps, margin, z, zeps, ground)[0]:
             lo = mid
           else:
             hi = mid
@@ -994,7 +1001,7 @@ def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, ground=No
   sub = D[i0:i1 + 1]
   pinned = [(i - i0, name) for i, name in edge.pins if i0 <= i <= i1]
   z = ground.at(sub[:, 0], sub[:, 1]) if ground is not None else None
-  idx = place_corners(sub, fields, [k for k, _ in pinned], eps=eps, z=z)
+  idx = place_corners(sub, fields, [k for k, _ in pinned], eps=eps, z=z, ground=ground)
   c = sub[idx]
   off = sum(1 for k in range(len(c) - 1) if not chord_inside(fields, c[k], c[k + 1]))
   return Chain(edge.a, edge.b, c, [(idx.index(k), name) for k, name in pinned], off)
