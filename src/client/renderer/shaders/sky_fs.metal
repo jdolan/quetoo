@@ -140,7 +140,7 @@ struct materialBlock
     float neutralAlpha;
 };
 
-constant spvUnsafeArray<float, 8> _845 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _862 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -335,57 +335,58 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _65 [
         out.outColor.x = _673.x;
         out.outColor.y = _673.y;
         out.outColor.z = _673.z;
+        float level0 = fast::clamp((dir.z / fast::max(fwidth(dir.z), 9.9999999747524270787835121154785e-07)) + 0.5, 0.0, 1.0);
         float c = dot(dir, _65.sunDirection.xyz);
         float limb = (1.0 - _65.sunDirection.w) * 0.1500000059604644775390625;
         float disc = smoothstep(_65.sunDirection.w - limb, _65.sunDirection.w + limb, c);
-        float4 _715 = out.outColor;
-        float3 _717 = _715.xyz + (_65.sunColor.xyz * (disc + (0.0199999995529651641845703125 * powr(fast::max(c, 0.0), 4096.0))));
-        out.outColor.x = _717.x;
-        out.outColor.y = _717.y;
-        out.outColor.z = _717.z;
+        float4 _728 = out.outColor;
+        float3 _730 = _728.xyz + ((_65.sunColor.xyz * (disc + (0.0199999995529651641845703125 * powr(fast::max(c, 0.0), 4096.0)))) * level0);
+        out.outColor.x = _730.x;
+        out.outColor.y = _730.y;
+        out.outColor.z = _730.z;
         if (((_65.moonColor.x + _65.moonColor.y) + _65.moonColor.z) > 0.0)
         {
             float3 param_2 = dir;
-            float4 _738 = out.outColor;
-            float3 _740 = _738.xyz + moonLight(param_2, _65);
-            out.outColor.x = _740.x;
-            out.outColor.y = _740.y;
-            out.outColor.z = _740.z;
+            float4 _753 = out.outColor;
+            float3 _755 = _753.xyz + (moonLight(param_2, _65) * level0);
+            out.outColor.x = _755.x;
+            out.outColor.y = _755.y;
+            out.outColor.z = _755.z;
             if (_65.moonColor.w > 0.0)
             {
                 float param_3 = dot(dir, _65.moonDirection.xyz);
-                float4 _759 = out.outColor;
-                float3 _761 = _759.xyz + moonHalo(param_3, _65);
-                out.outColor.x = _761.x;
-                out.outColor.y = _761.y;
-                out.outColor.z = _761.z;
+                float4 _776 = out.outColor;
+                float3 _778 = _776.xyz + (moonHalo(param_3, _65) * level0);
+                out.outColor.x = _778.x;
+                out.outColor.y = _778.y;
+                out.outColor.z = _778.z;
             }
         }
-        float4 _768 = out.outColor;
+        float4 _785 = out.outColor;
         float3 param_4 = in.cubemapCoord;
-        float3 _777 = mix(_768.xyz, _65.fogColor.xyz, float3(skyFogFactor(param_4, _65)));
-        out.outColor.x = _777.x;
-        out.outColor.y = _777.y;
-        out.outColor.z = _777.z;
+        float3 _794 = mix(_785.xyz, _65.fogColor.xyz, float3(skyFogFactor(param_4, _65)));
+        out.outColor.x = _794.x;
+        out.outColor.y = _794.y;
+        out.outColor.z = _794.z;
     }
     else
     {
         float3 param_5 = fast::normalize(in.cubemapCoord);
         float2 st = directionToAzimuthalEquidistant(param_5);
         float2 param_6 = st;
-        float2 _792 = transformStageUv(param_6, _65, material);
-        st = _792;
+        float2 _809 = transformStageUv(param_6, _65, material);
+        st = _809;
         float2 param_7 = st;
         out.outColor = sampleMaterialStage(param_7, material, textureStage, textureStageSmplr, textureStageNext, textureStageNextSmplr) * in.stageColor;
         float3 param_8 = in.cubemapCoord;
         float haze = hazeFactor(param_8, _65);
         if (material.neutralColor < 0.0)
         {
-            float4 _809 = out.outColor;
-            float3 _816 = mix(_809.xyz, _65.fogColor.xyz, float3(haze));
-            out.outColor.x = _816.x;
-            out.outColor.y = _816.y;
-            out.outColor.z = _816.z;
+            float4 _826 = out.outColor;
+            float3 _833 = mix(_826.xyz, _65.fogColor.xyz, float3(haze));
+            out.outColor.x = _833.x;
+            out.outColor.y = _833.y;
+            out.outColor.z = _833.z;
         }
         else
         {
