@@ -2432,8 +2432,34 @@ class XcfTest(unittest.TestCase):
     self.assertEqual(tuple(terrain[5, 5]), (0, 0, 255))
 
   def test_tracks_are_an_optional_group_that_a_render_may_lack(self):
-    self.assertEqual(terrainfu.xcf.OPTIONAL, ("tracks",))
+    self.assertEqual(terrainfu.xcf.OPTIONAL, ("tracks", "verges"))
     self.assertNotIn("tracks", terrainfu.xcf.GROUPS)
+    self.assertNotIn("verges", terrainfu.xcf.GROUPS)
+
+  def test_verges_are_woods_laid_beside_the_tracks_and_are_left_out_of_the_houses_image(self):
+    import numpy as np
+    groups = self.groups()
+    groups["tracks"] = np.zeros((8, 8, 4), np.uint8)
+    groups["tracks"][4, 1:7] = (255, 0, 0, 255)
+    groups["verges"] = np.zeros((8, 8, 4), np.uint8)
+    groups["verges"][3, 1:7] = (110, 170, 40, 255)
+    groups["verges"][5, 3] = (110, 170, 40, 128)
+    made = terrainfu.xcf.images(groups, 0, 0, self.SIZE)
+    terrain, houses = np.asarray(made["terrain"]), np.asarray(made["houses"])
+    plain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
+    self.assertTrue(np.array_equal(houses, plain))
+    # the row of trees stands where the woods were cleared beside the road, over a texel of it
+    self.assertEqual(int(terrain[3, 4, 1]), 255)
+    self.assertEqual(int(houses[3, 4, 1]), 0)
+    # faintly laid, faintly green
+    self.assertEqual(int(terrain[5, 3, 1]), 128)
+    # and verges alone are no roads
+    only = self.groups()
+    only["verges"] = groups["verges"]
+    alone = terrainfu.xcf.images(only, 0, 0, self.SIZE)
+    self.assertEqual(int(np.asarray(alone["terrain"])[3, 4, 0]), 0)
+    self.assertEqual(int(np.asarray(alone["terrain"])[3, 4, 1]), 255)
+    self.assertTrue(np.array_equal(np.asarray(alone["houses"]), plain))
 
   def test_the_city_mask_is_the_city_layer(self):
     import numpy as np

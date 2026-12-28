@@ -89,6 +89,34 @@ def share_of(values, where, share: float):
   return float(np.quantile(values[where], 1.0 - share))
 
 
+def distance_outside(mask, texel: float):
+  """The distance from the edge of `mask`, in units, outside it, as far as from a pixel's edge."""
+  from scipy.ndimage import distance_transform_edt
+  if not mask.any():
+    return np.full(mask.shape, 1e6, np.float32)
+  return np.maximum(distance_transform_edt(~mask).astype(np.float32) * texel - 0.5 * texel, 0.0)
+
+
+def roadside_noise(seed: int, pixels: int, size: float):
+  """The noise that picks the stretches of road that are lined with trees: about 900 units long, from -1 to 1."""
+  return noise(np.random.default_rng([seed, 83, 1]), pixels, size, 900.0)
+
+
+def roadside_layer(road_d, water_d, open_land, streets, along, texel: float, share: float, where=None):
+  """Trees lining a share of the roads at their edges, in long stretches, outside the villages: the layer's opacity, from 0
+  to 1, and the level of `along`, the noise, above which a stretch is lined. `road_d` and `water_d` are the distances
+  from the roads' and the water's edges in units, `open_land` where trees may stand, `streets` the villages' and `texel`
+  the units a pixel is across. `share` of the land beside the road is lined, where `where` is true if it is given: it
+  picks the level from that part of the roads alone, as for a road laid later than the others."""
+  half = max(2.0, 0.5 * ROW_TEXELS * texel)
+  line = cover(road_d - 2.0 - half, half, texel)
+  beside = (road_d > 0) & (road_d < 2.0 + 2.0 * half) & open_land & ~streets
+  if where is not None:
+    beside &= where
+  level = share_of(along, beside, share)
+  return line * (along > level) * open_land * ~streets * (water_d > 4.0), level
+
+
 def villages(terrain, size: float, spur: float, given=()):
   """The villages' centers, as `sceneryfu` finds them on the terrain map, `size` units across: its squares and the
   meetings of its roads, but where dead ends shorter than `spur` units meet them; or the villages `given`."""
@@ -140,10 +168,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   ys = (size / 2 - (np.arange(n) + 0.5) * texel).astype(np.float32)
 
   def away(mask):
-    """The distance from the edge of `mask`, in units, outside it, as far as from a pixel's edge."""
-    if not mask.any():
-      return np.full(mask.shape, 1e6, np.float32)
-    return np.maximum(distance_transform_edt(~mask).astype(np.float32) * texel - 0.5 * texel, 0.0)
+    return distance_outside(mask, texel)
 
   # the water's from the outer edge of its paint, which a river painted with a soft brush fades to
   road_d, water_d, woods_d = away(roads >= 0.3), away(water >= 0.05), away(woods >= 0.5)
@@ -203,11 +228,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   del hedge, share, region
 
   # trees lining a share of the roads at their edges, in long stretches, outside the villages
-  along = noise(own(1), n, size, 900.0)
-  half = row_half(2.0)
-  line = cover(road_d - 2.0 - half, half, texel)
-  level = share_of(along, (road_d > 0) & (road_d < 2.0 + 2.0 * half) & open_land & ~streets, roadside)
-  out["forest-roadside"] = line * (along > level) * open_land * ~streets * (water_d > 4.0)
+  out["forest-roadside"], _ = roadside_layer(road_d, water_d, open_land, streets, roadside_noise(seed, n, size), texel, roadside)
 
   # and the rivers', thicker, along their banks
   along = noise(own(2), n, size, 350.0)

@@ -20,8 +20,14 @@ river, skirts the woods and runs on along any road that it meets. What it adds t
   without the tracks as `<map>-houses.png`, for it to read. The woods are cleared from the tracks, a texel beyond their
   edges, in the terrain map that the rest reads.
 
-The layer is the painter's from then on, to keep, change or delete as any layer is. Run again, the pass replaces its layer
-and routes anew, reading the map as it was painted without it. GIMP 3 renders and writes the .xcf, as `terrainfu detail`
+- Trees line its sides, as they line a share of the other roads, in long stretches: the layer `verges-aerodromes`, in the
+  group `verges`, the terrain map's green, laid by `terrainfu detail`'s own rule for the roads' roadside trees, from the
+  same noise, so that a track has hedges along 55% of its length and none along the rest, and they show from the air as the
+  old roads' do, each road by itself. None stands within 300 units of a landing ground or of the ends of the line aircraft
+  take off along, nor by a building, a gun or a nest, in the woods, the villages, the water or the front.
+
+The layers are the painter's from then on, to keep, change or delete as any layer is. Run again, the pass replaces them
+and routes anew, reading the map as it was painted without them. GIMP 3 renders and writes the .xcf, as `terrainfu detail`
 does; the rest needs numpy, scipy, scikit-image and Pillow.
 """
 
@@ -36,10 +42,15 @@ import numpy as np
 
 import mapfile
 
+from .detail import distance_outside, rings, roadside_layer, roadside_noise, villages
+from .ground import PRESETS
 from .roads import RIVER_COST, ROAD_COST, WOOD_COST
 from .terrainmap import TerrainMapError, resample, slopes
 
 LAYER = "tracks-aerodromes"
+VERGES_LAYER = "verges-aerodromes"
+# the colour that `terrainfu detail` paints its roadside trees in, so that the painter sees what they are
+VERGES_COLOUR = (110, 170, 40)
 
 # a road's width, in units: the other main roads of the maps are two texels of 2048 across
 WIDTH = 16.0
@@ -72,6 +83,15 @@ SPUR = 300.0
 # the path of cells is smoothed by a Gaussian of this many cells, its ends held where they are, which rounds its bends
 # by a few units and no more
 SMOOTH = 3.0
+# the share of the tracks' length lined with trees, as `terrainfu detail --roadside` has it
+VERGES = 0.55
+# no trees within this many units of a landing ground and the line aircraft take off along, nor this many from a building's
+# walls, which a tree's crown would reach; a gun's and a nest's are POINT_RADIUS
+VERGES_CLEAR = 300.0
+VERGES_BUILDING = 10.0
+# only beside the tracks: a road's verge that lies within this many units of the new roads
+VERGES_REACH = 20.0
+
 # a road is laid again, more clear of what it must keep off, if the line that is smoothed from its cells strays on to it:
 # by this many cells beyond what it may not stand on
 PADS = (1, 2, 3, 5)
@@ -411,10 +431,76 @@ def violations(track: Track, f: Field, fields, grid: Grid, terrain, buildings=()
   return out
 
 
-def rgba(laid):
-  """The layer's raw RGBA bytes: red, as opaque as the road."""
+def verges(terrain, city, front, laid, size: float, seed: int, fields, footprints=(), points=(), share: float = VERGES,
+           spur: float = 0.0, lines=()):
+  """The trees that line the new roads' sides, a layer's opacity from 0 to 1, as the pass of `terrainfu detail` lines a
+  share of the old roads', by the same rule and from the same noise: in long stretches, in a row a texel and a half across
+  that begins 2 units from the road's edge, on open land but not in a village, nor on a road nor in the water.
+
+  `terrain` is the terrain map as it was, floats from 0 to 1, `city` and `front` the city's mask and the front's, `laid`
+  the new roads, `seed` the ground's. None stands within VERGES_CLEAR units of a field's landing ground or of either end
+  of its line, a building's footprint (`footprints`, each (x, y, radius)) and VERGES_BUILDING units, or a gun's or a nest's
+  (`points`). `share` of the land beside the new roads is lined, of each road by itself if `lines` gives their pixels, each
+  a list of (col, row), as the tracks' `points` are, and of them all together if not: the noise that picks the stretches
+  runs a good way across the country, and a road that lay in a hollow of it would have none."""
+  pixels = terrain.shape[0]
+  texel = size / pixels
+  grid = Grid(pixels, size)
+  roads = terrain[..., 0] >= 0.3
+  new = (laid >= 0.3) & ~roads
+  if not new.any() or share <= 0.0:
+    return np.zeros(terrain.shape[:2], np.float32)
+  both = roads | (laid >= 0.3)
+  road_d, new_d = distance_outside(both, texel), distance_outside(new, texel)
+  water_d = distance_outside(terrain[..., 2] >= 0.05, texel)
+  centers = villages(terrain, size, spur)
+  streets = rings(centers, roads.shape, size, 220.0) if centers else np.zeros(roads.shape, bool)
+  built = city | (streets & (road_d < 60.0))
+  open_land = (terrain[..., 1] < 0.5) & ~built & (front < 0.2)
+  # the landing grounds, and the ends of the lines that aircraft take off and land along, where they are low, a good way
+  # round, which no trees may stand in
+  landing = np.zeros(roads.shape, dtype=bool)
+  ends = np.zeros(roads.shape, dtype=bool)
+  for f in fields:
+    fill(grid, landing, f.zone())
+    u = f.half_length + FRONT + LINE
+    for end in (-u, u):
+      disc(grid, ends, *f.world(end, 0.0), VERGES_CLEAR)
+  open_land &= (distance_outside(landing, texel) >= VERGES_CLEAR) & ~ends
+  keep = np.zeros(roads.shape, dtype=bool)
+  for x, y, radius in footprints:
+    disc(grid, keep, x, y, radius + VERGES_BUILDING)
+  for x, y in points:
+    disc(grid, keep, x, y, POINT_RADIUS)
+  open_land &= ~keep
+  along = roadside_noise(seed, pixels, size)
+  beside = new_d < VERGES_REACH
+  if lines:
+    # each road by itself: the share of its own sides, the nearest road's to each pixel
+    from PIL import Image, ImageDraw
+    from scipy.ndimage import distance_transform_edt
+    canvas = Image.new("I", (pixels, pixels), 0)
+    draw = ImageDraw.Draw(canvas)
+    for k, line in enumerate(lines, 1):
+      draw.line([(c, r) for c, r in line], fill=k, width=3, joint="curve")
+    label = np.asarray(canvas)
+    _, (rows, cols) = distance_transform_edt(label == 0, return_indices=True)
+    nearest = label[rows, cols]
+    layer = np.zeros(roads.shape, np.float32)
+    for k in range(1, len(lines) + 1):
+      mine = nearest == k
+      part, _ = roadside_layer(road_d, water_d, open_land, streets, along, texel, share, where=beside & mine)
+      layer += part * mine
+  else:
+    layer, _ = roadside_layer(road_d, water_d, open_land, streets, along, texel, share, where=beside)
+  dry = (terrain[..., 2] < 0.05) & ~both
+  return np.clip(layer * (new_d < VERGES_REACH) * dry, 0.0, 1.0).astype(np.float32)
+
+
+def rgba(laid, colour=(255, 0, 0)):
+  """The layer's raw RGBA bytes: `colour`, as opaque as the road, which is red."""
   out = np.zeros(laid.shape + (4,), dtype=np.uint8)
-  out[..., 0] = 255
+  out[..., :3] = colour
   out[..., 3] = np.round(laid * 255).astype(np.uint8)
   return out
 
@@ -431,7 +517,7 @@ work, source = os.environ["TRACKS_WORK"], os.environ["TRACKS_XCF"]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
 removed = []
 for layer in image.get_layers():
-  if layer.get_name().lower().startswith("tracks"):
+  if layer.get_name().lower().startswith(("tracks", "verges")):
     removed.append(layer.get_name())
     image.remove_layer(layer)
 open(os.path.join(work, "removed.txt"), "w").write("\n".join(removed))
@@ -440,7 +526,7 @@ open(os.path.join(work, "done"), "w").write("done")
 Gimp.quit()
 '''
 
-# then lays the pass's layer above all the others
+# then lays the pass's layers above all the others, each named and read from a raw file in the work directory
 APPLY_SCRIPT = r'''
 import os
 import gi
@@ -448,14 +534,16 @@ gi.require_version("Gimp", "3.0")
 gi.require_version("Gegl", "0.4")
 from gi.repository import Gegl, Gimp, Gio
 
-work, out, name = os.environ["TRACKS_WORK"], os.environ["TRACKS_OUT"], os.environ["TRACKS_LAYER"]
+work, out = os.environ["TRACKS_WORK"], os.environ["TRACKS_OUT"]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")))
 w, h = image.get_width(), image.get_height()
-layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
-image.insert_layer(layer, None, 0)
-buffer = layer.get_buffer()
-buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, "tracks.raw"), "rb").read())
-buffer.flush()
+for pair in os.environ["TRACKS_LAYERS"].split(","):
+  name, raw = pair.split(":")
+  layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
+  image.insert_layer(layer, None, 0)
+  buffer = layer.get_buffer()
+  buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, raw), "rb").read())
+  buffer.flush()
 Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(out), None)
 open(os.path.join(work, "done"), "w").write("done")
 Gimp.quit()
@@ -475,6 +563,15 @@ def add_arguments(p):
   p.add_argument("--keep-off", nargs="*", default=[], metavar="ENT",
                  help="scenario parts whose entities the roads keep 40 units from, its guns and nests")
   p.add_argument("--only", nargs="*", metavar="NAME", help="lay the roads of these fields alone")
+  p.add_argument("--preset", default="farmland", choices=sorted(PRESETS),
+                 help="the preset `terrainfu ground` paints the ground with, whose seed picks the trees' stretches")
+  p.add_argument("--seed", type=int, help="the seed `terrainfu ground` paints the ground with (default: the preset's)")
+  p.add_argument("--verges", type=float, default=VERGES,
+                 help=f"the share of the new roads' length lined with trees, as `terrainfu detail --roadside` (default "
+                      f"{VERGES:g}; 0 lays none)")
+  p.add_argument("--village-spur", type=float, default=0.0,
+                 help="as sceneryfu's: dead ends shorter than this, in units, make no village, whose streets keep the trees "
+                      "off (default 0)")
   p.add_argument("--width", type=float, default=WIDTH, help=f"a road's width in units (default {WIDTH:g})")
   p.add_argument("--spur", type=float, default=SPUR,
                  help=f"a branch of the roads shorter than this, in units, is not joined (default {SPUR:g})")
@@ -493,13 +590,13 @@ def run(args) -> int:
   try:
     with open(args.aerodromes, encoding="utf-8") as f:
       fields = read_fields(mapfile.parse_map(f.read()))
-    buildings = []
+    buildings, footprints = [], []
     if args.map:
       if not args.buildings:
         raise TracksError("--map needs --buildings, the manifest that gives the buildings' footprints")
       from .chart import read_buildings
-      buildings = [(x, y, math.hypot(*size) / 2 + BUILDING_MARGIN + args.width / 2)
-                   for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
+      footprints = [(x, y, math.hypot(*size) / 2) for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
+      buildings = [(x, y, radius + BUILDING_MARGIN + args.width / 2) for x, y, radius in footprints]
     points = []
     for path in args.keep_off:
       with open(path, encoding="utf-8") as f:
@@ -516,6 +613,9 @@ def run(args) -> int:
     del groups
     laid, tracks = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
                        set(args.only) if args.only else None)
+    seed = args.seed if args.seed is not None else PRESETS[args.preset]["seed"]
+    lined = verges(terrain, np.asarray(made["city"]) >= 128, np.asarray(made["front"], dtype=np.float64) / 255.0, laid,
+                   args.size, seed, fields, footprints, points, args.verges, args.village_spur, [t.points for t in tracks])
 
     problems = [f"{t.name} {v}" for t in tracks for v in t.problems]
     for t in tracks:
@@ -527,16 +627,23 @@ def run(args) -> int:
     if args.preview:
       over = np.clip(terrain * 255, 0, 255).astype(np.uint8)
       over[..., 0] = np.maximum(over[..., 0], (laid * 255).astype(np.uint8))
-      over[..., 1] = np.where(laid > 0.5, 160, over[..., 1])
+      over[..., 1] = np.where(laid > 0.5, 160, np.maximum(over[..., 1], (lined * 255).astype(np.uint8)))
       Image.fromarray(over, "RGB").save(args.preview, optimize=True)
     if problems:
       return 1
     if args.dry_run:
       return 0
     rgba(laid).tofile(os.path.join(work, "tracks.raw"))
-    run_gimp(APPLY_SCRIPT, dict(TRACKS_WORK=work, TRACKS_OUT=os.path.abspath(args.output), TRACKS_LAYER=LAYER), work, 1800)
+    layers = [f"{LAYER}:tracks.raw"]
+    if lined.any():
+      rgba(lined, VERGES_COLOUR).tofile(os.path.join(work, "verges.raw"))
+      layers.append(f"{VERGES_LAYER}:verges.raw")
+    run_gimp(APPLY_SCRIPT, dict(TRACKS_WORK=work, TRACKS_OUT=os.path.abspath(args.output), TRACKS_LAYERS=",".join(layers)),
+             work, 1800)
     print(f"terrainfu tracks: wrote {args.output}, with the layer {LAYER}: {len(tracks)} roads of "
-          f"{sum(t.length for t in tracks) / 1000:.1f} km", file=sys.stderr)
+          f"{sum(t.length for t in tracks) / 1000:.1f} km" +
+          (f", and {VERGES_LAYER}: trees along some {float(lined.sum()) / 3.0 * args.size / lined.shape[0] / 1000:.1f} km of their sides"
+           if lined.any() else ""), file=sys.stderr)
   except (TerrainMapError, OSError, mapfile.MapError) as e:
     print(f"terrainfu tracks: {e}", file=sys.stderr)
     return 1

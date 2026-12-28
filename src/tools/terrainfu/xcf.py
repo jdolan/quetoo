@@ -19,6 +19,9 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
                left out of `<map>-houses.png`, the terrain map as it is without them, which `sceneryfu` reads, because
                it stands its farms along every road's edge at random, and one road more would move every one of them.
                The group is optional.
+  verges*      the trees along such tracks, the terrain map's green, laid for them as `terrainfu detail` lays them along
+               the other roads: hedges that no house stands among, and so left out of `<map>-houses.png` too. A tree
+               stands on a green of a half or more, as the woods' do. The group is optional.
 
 `terrainfu pack` makes such a file from a map's images, the other way, each layer in its colour: forest green, roads
 red, the city yellow, water blue and the front brown, over the gray heightmap.
@@ -39,7 +42,7 @@ import time
 from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
-OPTIONAL = ("tracks",)
+OPTIONAL = ("tracks", "verges")
 
 # runs inside GIMP, which has no other way to be told what to do than its environment. The heightmap is read in 16
 # bits, which an 8 bit file fills exactly; the masks in 8
@@ -198,16 +201,21 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # levels; the city and the front are where they are painted over half
   terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
   houses = None
-  if "tracks" in groups:
-    # tracks are roads, red, and no tree stands on one or a texel from its edge; but the map as it was without them is
-    # kept for sceneryfu, which stands the houses and farms by the roads' edges
-    from scipy.ndimage import maximum_filter
+  if "tracks" in groups or "verges" in groups:
+    # the map as it was without them is kept for sceneryfu, which stands the houses and farms by the roads' edges, and by
+    # its woods
     houses = terrain
+    terrain = terrain.copy()
+  if "tracks" in groups:
+    # tracks are roads, red, and no tree stands on one or a texel from its edge
+    from scipy.ndimage import maximum_filter
     tracks = opacity("tracks")
     clear = np.clip(maximum_filter(tracks, size=3) * 2.0, 0.0, 1.0)
-    terrain = terrain.copy()
     terrain[..., 0] = np.maximum(houses[..., 0], np.round(tracks * 255).astype(np.uint8))
     terrain[..., 1] = np.round(houses[..., 1] * (1.0 - clear)).astype(np.uint8)
+  if "verges" in groups:
+    # and the trees that line them stand where they are laid, as the woods do
+    terrain[..., 1] = np.maximum(terrain[..., 1], np.round(opacity("verges") * 255).astype(np.uint8))
   city = opacity("city") >= 0.5
   front = from_band(opacity("front") >= 0.5, size, fade)
 

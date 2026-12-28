@@ -211,6 +211,112 @@ class LayTest(unittest.TestCase):
     self.assertEqual(tracks.violations(around, f, fields, grid, np.zeros_like(water)), [])
 
 
+@unittest.skipIf(tracks is None, "needs numpy, scipy and scikit-image")
+class VergesTest(unittest.TestCase):
+  FIELD = ("a", 1, -1500, 0, 0)
+
+  def setUp(self):
+    self.fields = tracks.read_fields(part(self.FIELD))
+    self.texel = SIZE / PIXELS
+    self.xs = -SIZE / 2 + (np.arange(PIXELS) + 0.5) * self.texel
+    self.ys = SIZE / 2 - (np.arange(PIXELS) + 0.5) * self.texel
+
+  def verges(self, laid_roads, old_roads=(), **kw):
+    terrain = world(roads=old_roads, woods=kw.pop("woods", ()), water=kw.pop("water", ()))
+    laid = world(roads=laid_roads)[..., 0]
+    zero = np.zeros((PIXELS, PIXELS))
+    return tracks.verges(terrain, zero > 0, zero, laid, SIZE, 1918, self.fields, kw.pop("footprints", ()),
+                         kw.pop("points", ()), **kw)
+
+  def test_beside_the_lines_middle_trees_stand_as_far_as_the_landing_ground_allows(self):
+    f = self.fields[0]
+    # 350 units from the box's side and past its end, where the line runs on for 300: beyond the 300 that the box is kept
+    # clear by, and 400 from the line's ends
+    y = f.half_width + 25 + 350
+    layer = self.verges([[(f.x - 200, y), (f.x + 200, y)]], share=1.0)
+    self.assertTrue(self.where(layer, f.x - 300, y - 40, f.x + 300, y + 40).any())
+
+  def where(self, layer, x0, y0, x1, y1):
+    """The layer's pixels inside a rectangle of the world."""
+    cols = (self.xs >= x0) & (self.xs <= x1)
+    rows = (self.ys >= y0) & (self.ys <= y1)
+    return layer[np.ix_(rows, cols)]
+
+  def test_trees_line_the_new_roads_sides_a_little_off_the_road_and_nowhere_else(self):
+    layer = self.verges([[(-2800, 2000), (2800, 2000)]])
+    self.assertGreater(float((layer >= 0.5).sum()), 100)
+    yy, xx = np.nonzero(layer >= 0.5)
+    ys = self.ys[yy]
+    # the road's two rows of pixels are drawn at 1996 and 1988, its middle at 1992: the trees stand from the pixels beside
+    # it to a dozen units beyond, and none on it
+    along = np.abs(self.xs[xx]) < 2780
+    self.assertTrue(np.all(np.abs(ys - 1992.2)[along] > 7.0))
+    self.assertTrue(np.all(np.abs(ys - 1992.2) < 28.0))
+    # the road's end is rounded by the row, and nothing goes on beyond it
+    self.assertTrue(np.all(np.abs(self.xs[xx]) < 2850))
+
+  def test_a_share_of_the_road_is_lined_in_long_stretches(self):
+    layer = self.verges([[(-2800, 2000), (2800, 2000)]], share=0.55)
+    strip = self.where(layer, -2800, 1960, 2800, 2040)
+    # the share of the columns along the road, with a tree beside it on either side
+    column = (strip >= 0.5).any(axis=0)
+    self.assertGreater(float(column.mean()), 0.35)
+    self.assertLess(float(column.mean()), 0.75)
+    # in stretches, and not at random: the changes between lined and bare are few
+    self.assertLess(int(np.count_nonzero(np.diff(column.astype(int)))), 16)
+    none = self.verges([[(-2800, 2000), (2800, 2000)]], share=0.0)
+    self.assertFalse(none.any())
+
+  def test_none_is_laid_beside_an_old_road_or_where_no_road_is_new(self):
+    layer = self.verges([[(1000, -2800), (1000, 2800)]], old_roads=[[(1000, -2800), (1000, 2800)]])
+    self.assertFalse(layer.any())
+    self.assertFalse(self.verges([]).any())
+
+  def test_none_within_300_of_the_landing_ground_nor_of_the_ends_of_the_line(self):
+    f = self.fields[0]
+    near_box = [(f.x - 300, 420), (f.x + 300, 420)]
+    layer = self.verges([near_box, [(-2600, 150), (-2300, 150)], [(-2450, 700), (-2050, 700)]])
+    self.assertFalse(self.where(layer, -2700, 100, -2200, 200).any())
+    self.assertFalse(self.where(layer, f.x - 320, 380, f.x + 320, 460).any())
+    # a road farther than that from the line is lined, as it would be anywhere
+    self.assertTrue(self.where(layer, -2500, 650, -2000, 750).any())
+
+  def test_none_in_the_woods_the_water_or_by_a_building_a_gun_or_a_nest(self):
+    road = [[(-2800, 2000), (2800, 2000)]]
+    full = self.verges(road, share=1.0)
+    self.assertGreater(float(self.where(full, 300, 1960, 500, 2040).sum()), 10.0)
+    woods = self.verges(road, share=1.0, woods=[(300, 1900, 500, 2100)])
+    self.assertFalse(self.where(woods, 300, 1900, 500, 2100).any())
+    wet = self.verges(road, share=1.0, water=[(300, 1900, 500, 2100)])
+    self.assertFalse(self.where(wet, 300, 1900, 500, 2100).any())
+    # a building's footprint, 30 across by its radius, with a tree's reach about it
+    built = self.verges(road, share=1.0, footprints=[(400, 2020, 30.0)])
+    self.assertFalse(self.where(built, 400 - 38, 2020 - 38, 400 + 38, 2020 + 38).any())
+    self.assertTrue(self.where(built, 600, 1960, 800, 2040).any())
+    gun = self.verges(road, share=1.0, points=[(400, 2020)])
+    self.assertFalse(self.where(gun, 400 - 38, 2020 - 38, 400 + 38, 2020 + 38).any())
+
+  def test_each_road_is_lined_by_its_own_share_when_the_lines_are_given(self):
+    grid = tracks.Grid(PIXELS, SIZE)
+    roads = [[(-2800, 2000), (-1700, 2000)], [(200, 2000), (1300, 2000)], [(1700, -2000), (2800, -2000)]]
+    lines = [[grid.pixel(*p) for p in road] for road in roads]
+    layer = self.verges(roads, share=0.55, lines=lines)
+    for (x0, y), (x1, _) in roads:
+      strip = self.where(layer, x0 + 40, y - 40, x1 - 40, y + 40)
+      lined = float((strip >= 0.5).any(axis=0).mean())
+      self.assertGreater(lined, 0.3, (x0, y))
+      self.assertLess(lined, 0.8, (x0, y))
+
+  def test_the_level_is_found_from_the_new_roads_alone(self):
+    # a short road, lined by the same share as a long one, as its own length
+    a = self.verges([[(-2800, 2000), (2800, 2000)]], share=0.55)
+    b = self.verges([[(-2800, 2000), (-1800, 2000)]], share=0.55)
+    ca = (self.where(a, -2800, 1960, -1800, 2040) >= 0.5).any(axis=0).mean()
+    cb = (self.where(b, -2800, 1960, -1800, 2040) >= 0.5).any(axis=0).mean()
+    self.assertGreater(cb, 0.3)
+    self.assertNotEqual(round(float(ca), 3), round(float(cb), 3))
+
+
 def grid_point(track, fraction):
   """The world point a fraction of the way along a track's line."""
   grid = tracks.Grid(PIXELS, SIZE)

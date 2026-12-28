@@ -232,6 +232,8 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   sceneryfu reads: it stands its farms along every road's edge at random, and one road more would move all of them, and
   so bake the whole map and its pk3 again. It is written only when the file has tracks. A map that has them sets
   `<map>_TRACKS` in aces-data's maps Makefile, which reads houses where the map's buildings are stood.
+- `verges*` is another optional group: the trees along the tracks, green in the terrain map, which `terrainfu tracks`
+  lays as `terrainfu detail` lays the roadside trees along the other roads. The houses image leaves them out too.
 - The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
   is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
   `terrainfu front` draws from points fades, so the front-line trenches, where the mask is 0.8, lie about a fifth of
@@ -809,7 +811,8 @@ A lorry unloads at the hangars, and a pilot who is lost follows a road home, so 
 
 ```sh
 terrainfu tracks cappy.xcf cappy.xcf --size 16224 --z-range 0 800 --aerodromes scenarios/cappy/_aerodromes.ent \
-  --map cappy.map --buildings buildings.json --keep-off scenarios/cappy/_guns.ent scenarios/cappy/_nests.ent
+  --preset picardy --village-spur 300 --map cappy.map --buildings buildings.json \
+  --keep-off scenarios/cappy/_guns.ent scenarios/cappy/_nests.ent
 terrainfu tracks cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview tracks.png    # to look
 ```
 
@@ -829,8 +832,16 @@ terrainfu tracks cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview t
 - The line is the Gaussian mean of the path's cells, its ends held, `--width` (16 units, two texels of 2048) across. If
   it strays on to what it must keep off, it is laid again by a wider margin, to 5 pixels. It exits 1 and names any road
   that still breaks a rule, as its fault.
-- The group `tracks*` is optional in `terrainfu xcf`, which adds it to the terrain map's red, clears the woods from it,
-  and writes the map as it was without it as `NAME-houses.png`, for sceneryfu.
+- Trees line it, as they line the other roads, in a second layer, `verges-aerodromes`: `terrainfu detail`'s own rule
+  for the roads' roadside trees (a row a texel and a half across, from 2 units beyond the road's edge, in stretches of a
+  few hundred units, over `--verges` of the land beside the road, 55% as there), from the same noise, which the ground's
+  `--preset` or `--seed` picks. They stand on open land only, none in a wood, a village, the water or the front, and none
+  within 300 units of a landing ground or of the ends of its line, nor 10 units from a building's footprint, nor 40 from
+  a gun or a nest. The share is of the land beside each new road by itself, so that a short road is lined as a long one is, and a road in a hollow of the noise is not left bare.
+  `--village-spur`, as sceneryfu's, finds the villages whose streets are kept free of them. `--verges 0` lays none.
+- The groups `tracks*` and `verges*` are optional in `terrainfu xcf`, which adds the first to the terrain map's red, clears
+  the woods from it, adds the second to its green, and writes the map as it was without them as `NAME-houses.png`, for
+  sceneryfu.
 
 It needs numpy, scipy, scikit-image and Pillow, and GIMP 3.
 
