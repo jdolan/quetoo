@@ -503,6 +503,8 @@ static const char *Test_OddityJson(const char *name) {
     handling = ", \"variants\": 9";
   } else if (!strcmp(name, "models/vehicles/oddity-central/vehicle.json")) {
     teams = "central";
+  } else if (!strcmp(name, "models/vehicles/oddity-loud/vehicle.json")) {
+    handling = ", \"sound\": \"vehicles/oddity\", \"hull\": \"hull.obj\", \"parts\": []";
   } else if (strcmp(name, "models/vehicles/oddity-plain/vehicle.json")) {
     return NULL;
   }
@@ -1819,6 +1821,73 @@ START_TEST(handling_is_the_kinds_unless_the_file_says) {
 END_TEST
 
 /**
+ * @brief A type names the sound that it makes as it runs, which the game reads past, and has none if its file names none; and
+ * it is heard as far as its kind carries, loud at its side and dying away to nothing at its range, a locomotive's farther than
+ * a lorry's.
+ */
+START_TEST(type_names_the_sound_that_it_makes) {
+
+  Test_DriveSetup();
+  Pm_ClearVehicles();
+
+  const PMoveFiles files = {
+    .LoadFile = gi.LoadFile,
+    .FreeFile = gi.FreeFile,
+    .EnumerateFiles = gi.EnumerateFiles,
+    .Warn = gi.Warn,
+  };
+
+  const PMoveVehicle *plain = Pm_LoadVehicle("oddity-plain", &files);
+  const PMoveVehicle *loud = Pm_LoadVehicle("oddity-loud", &files);
+  ck_assert_ptr_nonnull(plain);
+  ck_assert_ptr_nonnull(loud);
+  ck_assert_str_eq(plain->sound, "");
+  ck_assert_str_eq(loud->sound, "vehicles/oddity");
+
+  // by its kind: a lorry's idle is not heard as far as a train's chuffs, or a ship's engine
+  const PMoveVehicle *lorry = Pm_LoadVehicle("lorry", &files);
+  const PMoveVehicle *train = Pm_LoadVehicle("locomotive", &files);
+  const PMoveVehicle *barge = Pm_LoadVehicle("barge", &files);
+  ck_assert_ptr_nonnull(lorry);
+  ck_assert_ptr_nonnull(train);
+  ck_assert_ptr_nonnull(barge);
+
+  ck_assert_float_gt(Pm_VehicleSoundRange(train), Pm_VehicleSoundRange(barge));
+  ck_assert_float_gt(Pm_VehicleSoundRange(barge), Pm_VehicleSoundRange(lorry));
+
+  const PMoveVehicle *types[] = { lorry, train, barge };
+
+  for (size_t i = 0; i < lengthof(types); i++) {
+    const float range = Pm_VehicleSoundRange(types[i]);
+
+    // loud at its side, and louder than at any distance; no louder than full
+    const float near = Pm_VehicleSoundGain(types[i], 0.f);
+    ck_assert_float_gt(near, .1f);
+    ck_assert_float_le(near, 1.f);
+    ck_assert_float_eq(Pm_VehicleSoundGain(types[i], -5.f), near);
+
+    // it dies away with the distance, and the square of what is left of the range
+    float last = near;
+    for (float d = range / 10.f; d < range; d += range / 10.f) {
+      const float gain = Pm_VehicleSoundGain(types[i], d);
+      ck_assert_float_lt(gain, last);
+      ck_assert_float_gt(gain, 0.f);
+      last = gain;
+    }
+    ck_assert_float_eq_tol(Pm_VehicleSoundGain(types[i], .5f * range), .25f * near, 1e-6f);
+
+    // and is none at the range, and beyond it
+    ck_assert_float_eq(Pm_VehicleSoundGain(types[i], range), 0.f);
+    ck_assert_float_eq(Pm_VehicleSoundGain(types[i], 10.f * range), 0.f);
+  }
+
+  // what a lorry's range is to a lorry, a train has still at
+  ck_assert_float_eq(Pm_VehicleSoundGain(lorry, Pm_VehicleSoundRange(lorry)), 0.f);
+  ck_assert_float_gt(Pm_VehicleSoundGain(train, Pm_VehicleSoundRange(lorry)), .05f);
+}
+END_TEST
+
+/**
  * @brief A type has the skins of the teams that used it, and a wreck's, and no more, and may come in a few other bodies, up to
  * a limit; and a file's wheels and hull are the client game's, and the game reads past them.
  */
@@ -1893,6 +1962,7 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, long_vessel_is_hit_where_it_lies);
   tcase_add_test(tcase, handling_is_the_kinds_unless_the_file_says);
   tcase_add_test(tcase, type_has_the_skins_of_its_teams);
+  tcase_add_test(tcase, type_names_the_sound_that_it_makes);
   tcase_add_test(tcase, vehicles_move_every_fourth_frame);
   tcase_add_test(tcase, vehicle_is_drawn_between_its_states);
 }

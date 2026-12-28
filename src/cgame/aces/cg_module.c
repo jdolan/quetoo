@@ -509,6 +509,8 @@ static void Cg_SceneDidPopulate_Aces(const ClientFrame *frame) {
 
   Cg_AddWindsocks();
 
+  Cg_AddVehicleSounds();
+
   Cg_AddWindSound();
 
   Cg_AddSky();

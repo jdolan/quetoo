@@ -85,7 +85,7 @@ static void Pm_ReadVehicle(PMoveReader *reader, const PMoveFiles *files, PMoveVe
 
   Pm_ReadKeys(reader, root, NULL, (const char *[]) {
     "title", "kind", "served", "teams", "health", "points", "mins", "maxs", "wheelbase", "track", "length", "speed",
-    "radius", "gap", "accel", "brake", "variants", "hull", "parts", NULL
+    "radius", "gap", "accel", "brake", "variants", "sound", "hull", "parts", NULL
   });
 
   Pm_ReadString(reader, root, NULL, "title", v->title, sizeof(v->title), true);
@@ -172,7 +172,37 @@ static void Pm_ReadVehicle(PMoveReader *reader, const PMoveFiles *files, PMoveVe
     Pm_ReadError(reader, "variants: %d is not from 0 to %d", v->variants, PM_MAX_VEHICLE_VARIANTS);
   }
 
+  Pm_ReadString(reader, root, NULL, "sound", v->sound, sizeof(v->sound), false);
+
   release(root);
+}
+
+/**
+ * @brief What each kind's sound is heard from, and how loud it is beside it.
+ */
+static const struct {
+  float range, gain;
+} sounds[] = {
+  [PM_VEHICLE_ROAD] = { 400.f, .7f },
+  [PM_VEHICLE_RAIL] = { 800.f, .9f },
+  [PM_VEHICLE_WATER] = { 600.f, .8f },
+};
+
+/**
+ * @see bg_vehicle.h
+ */
+float Pm_VehicleSoundRange(const PMoveVehicle *v) {
+  return sounds[v->kind].range;
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+float Pm_VehicleSoundGain(const PMoveVehicle *v, float distance) {
+
+  const float left = 1.f - Maxf(distance, 0.f) / sounds[v->kind].range;
+
+  return left > 0.f ? sounds[v->kind].gain * left * left : 0.f;
 }
 
 /**

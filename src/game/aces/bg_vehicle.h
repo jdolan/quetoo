@@ -143,7 +143,27 @@ typedef struct {
    * are not all of a colour. None for most.
    */
   int32_t variants;
+
+  /**
+   * @brief The sound that it makes as it runs, a loop that is played at one pitch whatever its speed: a path under `sounds/`,
+   * without its extension, e.g. `vehicles/lorry`. Empty for one that has no engine, as a horse wagon, or a car of a train.
+   */
+  char sound[MAX_QPATH];
 } PMoveVehicle;
+
+/**
+ * @brief How far, in metres, a vehicle of the type is heard from, as its kind's engine carries: a lorry's idle a few hundred
+ * metres, a locomotive's chuffs and a ship's engine, which are louder, more.
+ */
+float Pm_VehicleSoundRange(const PMoveVehicle *v);
+
+/**
+ * @brief How loud the sound of a vehicle of the type is at a distance, from 0 to 1: the kind's own level at its side, and as
+ * the square of what is left of its range with each metre, so that it dies away quickly, to nothing at the range, and past it.
+ * The sound stage's own attenuation, which is linear to its far distance, is applied to it.
+ * @param distance The distance from the vehicle, in metres.
+ */
+float Pm_VehicleSoundGain(const PMoveVehicle *v, float distance);
 
 /**
  * @brief Loads the type of that name, once a level: the files' `models/vehicles/<name>/vehicle.json`.

@@ -1059,7 +1059,7 @@ What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, whi
 | File | What it holds |
 |---|---|
 | `<name>.obj` | The model, a metre to a unit, as aircraft are: x forward, y to the left, z up, its origin at the ground between its wheels, or at the waterline amidships |
-| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second). Its handling, if it differs from its kind's, which are a lorry's, a train's and a barge's: `radius` (the metres of the curve that rounds a corner: 5, 80 or 40), `gap` (the metres that it keeps behind the one before it: 3, 0.8 or 6), `accel` and `brake` (metres a second a second: 2.5 and 4, 0.8 and 1.5, or 0.25 and 0.5). `variants` (how many other bodies it comes in, up to 8). The client game reads its `hull` and `parts`, which the game does not |
+| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second). Its handling, if it differs from its kind's, which are a lorry's, a train's and a barge's: `radius` (the metres of the curve that rounds a corner: 5, 80 or 40), `gap` (the metres that it keeps behind the one before it: 3, 0.8 or 6), `accel` and `brake` (metres a second a second: 2.5 and 4, 0.8 and 1.5, or 0.25 and 0.5). `variants` (how many other bodies it comes in, up to 8). `sound` (the loop that it makes as it runs, a path under `sounds/` without its extension, e.g. `vehicles/lorry`; none for a type with no engine, a horse wagon or the car of a train). The client game reads its `hull`, `parts` and `sound`, which the game does not |
 | `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross. A type has the skins of the teams that its `teams` lists, `team1.skin` for the Entente and `team2.skin` for the Central Powers, and a wreck's, and no more: a civilian's is the model as it stands |
 | `variant1.skin` to `variantN.skin` | The other bodies that it comes in, `N` being its `variants`: a skin of its own, which the client wears a vehicle in by a hash of its entity's number, in place of its team's or the civilian's, so that a train's cars are not all of one colour. A wreck is burnt black in all |
 | `hull.obj`, `wheels_<axle>.obj` | A type that has wheels that turn: its model without them, and a model of each axle's. `parts` lists them as an aircraft's `aircraft.json` does its parts, each a `driver` of `wheels`, with the `pivot` of its axle, its `axis` of `[0, 1, 0]` and the `radius` of its tyres. `scripts/aces/vehicle_glb.py` cuts them out of a model |
@@ -1084,6 +1084,16 @@ It lies on the surface, with `SPRITE_SURFACE`, as the foam does: a puff that han
 nothing against it, as a pilot above looks down on it, and he sees no convoy by its dust. It is raised
 no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a train and a vessel
 raise none; nor does any in rain or snow, when the roads are wet.
+
+A vehicle that is running makes its type's `sound`, one loop at one pitch whatever its speed: the idle of a lorry's engine
+for a lorry or a staff car, a locomotive's chuffs at line speed for a train's engine, and a steam engine's for every vessel,
+a tug, a barge or a destroyer, steam or not. It is running from the first that the client sees it move, and goes on running
+where it stops at a corner or waits behind another; one that it never saw move, a parked lorry, makes none, nor does a wreck,
+a horse wagon or the car of a train, which has no engine. Each is heard as far as its kind carries, 400 metres for a road
+vehicle, 800 for a train and 600 for a vessel, and as the square of what is left of that, so that it is loud at its side and
+dies away quickly, with the stage's own attenuation over it. The loudest eight in earshot are played, a channel each, ambient
+sounds, which a player may turn down, and each starts where it is in the loop at random, so that two lorries side by side are
+not in step. The sounds are in `sounds/vehicles/`, with their sources.
 
 A vessel that is under way leaves a wake, which a pilot sees from the air more than the ship: spray thrown out to either side
 of the stem and a ring of foam about it, foam laid on the water beside the stem that spreads out as the vessel goes on, so that

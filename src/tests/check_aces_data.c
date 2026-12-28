@@ -393,6 +393,27 @@ START_TEST(check_Aces_VehicleData) {
     ck_assert_int_le(v->until, 1918);
     ck_assert_msg(v->teams, "%s is used by no one", name);
 
+    // the sound that it makes as it runs: those with an engine make one, which is a loop that is there, a lorry's, a locomotive's
+    // or a ship's, and a horse wagon and the cars of a train, which have none, make none
+    static const struct {
+      const char *name, *sound;
+    } sounds[] = {
+      { "lorry", "vehicles/lorry" }, { "german-lorry", "vehicles/lorry" }, { "liberty-truck", "vehicles/lorry" },
+      { "staff-car", "vehicles/lorry" }, { "locomotive", "vehicles/locomotive" }, { "jinty", "vehicles/locomotive" },
+      { "barge", "vehicles/ship" }, { "tug", "vehicles/ship" }, { "v-class-destroyer", "vehicles/ship" },
+      { "wagon", "" }, { "railcar", "" }, { "closed-rail-car", "" },
+    };
+
+    for (size_t j = 0; j < lengthof(sounds); j++) {
+      if (!strcmp(name, sounds[j].name)) {
+        ck_assert_msg(!strcmp(v->sound, sounds[j].sound), "%s's sound is \"%s\", not \"%s\"", name, v->sound, sounds[j].sound);
+      }
+    }
+
+    if (*v->sound) {
+      ck_assert_msg(Fs_Exists(va("sounds/%s.wav", v->sound)), "%s's sound, sounds/%s.wav, is missing", name, v->sound);
+    }
+
     if (!Fs_Exists(Pm_VehicleModel(v))) {
       numSkipped++;
       continue;
