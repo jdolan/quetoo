@@ -197,6 +197,14 @@
     </Link>
   </ItemDefinitionGroup>
 
+  <!-- Every executable runs in the UTF-8 code page, which the engine's paths are written in: see windows\utf-8.manifest.
+       Only an executable's manifest sets it, for the whole process, so the libraries go without. -->
+  <ItemDefinitionGroup Condition="'$(ConfigurationType)'=='Application'">
+    <Manifest>
+      <AdditionalManifestFiles>$(MSBuildThisFileDirectory)..\windows\utf-8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
       <BuildMacro Include="QuetooOutDir"><Value>$(QuetooOutDir)</Value></BuildMacro>
       <BuildMacro Include="QuetooIntDir"><Value>$(QuetooIntDir)</Value></BuildMacro>

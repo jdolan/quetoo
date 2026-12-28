@@ -7,6 +7,7 @@
 *.la
 *.lo
 *.manifest
+!windows/utf-8.manifest
 *.o
 *.swp
 *.pyc
