@@ -93,6 +93,8 @@ REACH = 300.0
 NEAR = 2
 # a hub that no other hub's road reaches takes the roads within this far of it, by road, to the next junction
 DISTRICT = 600.0
+# a road goes on at a bank when it runs this far dry to the next water, or meets a fork
+GOES_ON = 40.0
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -462,10 +464,14 @@ def centre_edges(g: Graph, fields: Fields, reach: float = 15.0, taper: float = 1
     edge.pts = P + normal * (shift * ramp * ramp * (3 - 2 * ramp))[:, None]
 
 
-def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPUR):
+def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPUR, bridges=()):
   """Cuts each edge where it comes within `bank` of the water, the road there left off, and returns the crossings:
-  each a dict of where the road enters the water's bank, and where it leaves."""
+  each a dict of where the road enters the water's bank, and where it leaves, the points between, the water's own, how far the
+  road goes on dry at each side, and `bridge`, the name of the bridge that carries it, if one of `bridges` (as `bridges.Bridge`) covers
+  all of its water: that road is left whole."""
+  from scipy.ndimage import label
   crossings = []
+  inc = g.incident()
   for e in list(g.edges):
     edge = g.edges[e]
     depth = fields.wet(edge.pts[:, 0], edge.pts[:, 1])
@@ -473,25 +479,42 @@ def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPU
       # a road that runs by the water without entering it is left as it is
       continue
     # the road that is cut is each stretch within `bank` of the water that goes into it: one that goes no nearer is dry ground
-    from scipy.ndimage import label
     near, count = label(depth < bank)
     wet = np.zeros(len(depth), dtype=bool)
+    carried = []
     for k in range(1, count + 1):
       if (depth[near == k] < 0).any():
-        wet |= near == k
+        under = edge.pts[(near == k) & (depth < 0)]
+        bridge = next((b for b in bridges if all(b.covers(x, y, 2.0) for x, y in under)), None)
+        if bridge is not None:
+          carried.append((bridge, np.flatnonzero((near == k) & (depth < 0))))
+        else:
+          wet |= near == k
+    for bridge, at in carried:
+      crossings.append({"in": edge.pts[max(at[0] - 1, 0)].copy(), "out": edge.pts[min(at[-1] + 1, len(depth) - 1)].copy(),
+                        "length": length(edge.pts[max(at[0] - 1, 0):min(at[-1] + 1, len(depth) - 1) + 1]),
+                        "wet": float(len(at)) * STEP, "open": False, "bridge": bridge.name, "edge": e,
+                        "pts": edge.pts[at[0]:at[-1] + 1].copy(), "wet_pts": edge.pts[at].copy()})
+    if not wet.any():
+      continue
     del g.edges[e]
     # the runs, wet and dry, of the edge's points
     change = np.flatnonzero(np.diff(wet.astype(np.int8))) + 1
     starts = np.concatenate(([0], change))
     ends = np.concatenate((change, [len(wet)]))
     pieces = []
-    for s, t in zip(starts, ends):
+    for r, (s, t) in enumerate(zip(starts, ends)):
       if wet[s]:
         # a crossing: from the last dry point before it to the first dry point after it
+        before = (length(edge.pts[starts[r - 1]:ends[r - 1]]), starts[r - 1] == 0 and len(inc[edge.a]) >= 2) if r else (0.0, False)
+        after = (length(edge.pts[starts[r + 1]:ends[r + 1]]), ends[r + 1] == len(wet) and len(inc[edge.b]) >= 2) \
+          if r + 1 < len(starts) else (0.0, False)
         crossings.append({"in": edge.pts[max(s - 1, 0)].copy(), "out": edge.pts[min(t, len(wet) - 1)].copy(),
                           "length": length(edge.pts[max(s - 1, 0):min(t, len(wet) - 1) + 1]),
                           "wet": float(np.count_nonzero(fields.wet(*edge.pts[s:t].T) < 0)) * STEP,
-                          "open": bool(s == 0 or t == len(wet))})
+                          "open": bool(s == 0 or t == len(wet)), "edge": e, "pts": edge.pts[s:t].copy(),
+                          "wet_pts": edge.pts[s:t][depth[s:t] < 0].copy(),
+                          "goes_on": (before[0] >= GOES_ON or before[1], after[0] >= GOES_ON or after[1])})
       else:
         pieces.append((s, t))
     for s, t in pieces:
@@ -1082,6 +1105,68 @@ def label_hubs(corners, hub_places: dict):
   return where
 
 
+def between(p, q, fields: Fields, ground=None) -> list:
+  """The corners that a straight from the corner `p` to the corner `q` needs to be no longer than GAP, on the painted road, and
+  within ZEPS of the ground, given the `ground`: points, in order, that lie on it, without its ends."""
+  d = math.hypot(q.x - p.x, q.y - p.y)
+  if d < 1.0:
+    return []
+  n = int(math.ceil(d / STEP)) + 1
+  t = np.linspace(0.0, 1.0, n)
+  D = np.column_stack((p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t))
+  z = ground.at(D[:, 0], D[:, 1]) if ground is not None else None
+  idx = place_corners(D, fields, (), z=z, ground=ground)
+  return [tuple(D[i]) for i in idx[1:-1]]
+
+
+def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
+  """Carries the roads of `corners` over `decks`, each a `bridges.Deck`: the corners that stand on a deck, or on a ramp to it, are
+  taken out of the chain, and the deck's own put in their place at the deck's heights, in the road's direction, named `b<n><k>`, and as
+  many between them and the corners that stay as GAP and the ground want (`b<n>x<k>`). Returns the names of the corners laid, and the
+  names of the bridges that no road crossed. A bridge that a fork stands on, or that the chain does not run over in one piece, is left
+  to be reported unused."""
+  placed, unused = set(), []
+  for n, deck in enumerate(decks, 1):
+    b = deck.bridge
+    reach = b.half + max(deck.ramp_a, deck.ramp_b)
+    inside = [i for i, c in enumerate(corners) if abs(b.local(c.x, c.y)[0]) <= reach + 0.01 and abs(b.local(c.x, c.y)[1]) <= b.width / 2 + 1.0]
+    if not inside or inside[-1] - inside[0] + 1 != len(inside) or any(re.fullmatch(r"j\d+", corners[i].name) for i in inside):
+      unused.append(b.name)
+      continue
+    first, last = inside[0], inside[-1]
+    tail = corners[last].target
+    wide, net = corners[first].width, corners[first].net
+    before = corners[first - 1] if first > 0 and corners[first - 1].target == corners[first].name else None
+    after = next((c for c in corners if c.name == tail), None) if tail else None
+    # the road's direction over the deck: from the corner before it to the one after, or by the corners taken out
+    start, end = (before or corners[first]), (after or corners[last])
+    forward = b.local(end.x, end.y)[0] >= b.local(start.x, start.y)[0]
+    profile = deck.profile() if forward else deck.profile()[::-1]
+    if len(profile) < 2:
+      unused.append(b.name)
+      continue
+    made = []
+    for k, (u, z) in enumerate(profile):
+      x, y = b.world(u)
+      made.append(Corner(f"b{n}{chr(97 + k) if k < 26 else k}", x, y, z, net=net, width=wide))
+    # between a corner that stays and the deck's first, and the deck's last and the next that stays
+    head, rear = [], []
+    if before is not None and fields is not None:
+      head = [Corner(f"b{n}x{k}", x, y, float(ground.at(x, y)) if ground is not None else 0.0, net=net, width=wide)
+              for k, (x, y) in enumerate(between(before, made[0], fields, ground))]
+    if after is not None and fields is not None:
+      rear = [Corner(f"b{n}y{k}", x, y, float(ground.at(x, y)) if ground is not None else 0.0, net=net, width=wide)
+              for k, (x, y) in enumerate(between(made[-1], after, fields, ground))]
+    run = head + made + rear
+    for k, c in enumerate(run):
+      c.target = run[k + 1].name if k + 1 < len(run) else tail
+    if before is not None:
+      before.target = run[0].name
+    corners[first:last + 1] = run
+    placed.update(c.name for c in run)
+  return placed, unused
+
+
 def heights_at(corners, ground: Ground):
   """Writes each corner's z, the ground's."""
   if not corners:
@@ -1138,7 +1223,7 @@ class Report:
   junctions: int = 0
 
 
-def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hubs=None, links=(), ground=None) -> Report:
+def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hubs=None, links=(), ground=None, decks=()) -> Report:
   """Checks a net of corners against the painted road: each corner on the road, each straight between two corners inside it
   and none longer than `gap`, given the `ground`, none more than `ZEPS` (and the file's tenth of a unit) off it, every `target` a corner of the file, the corners of one name one place, no `reverse` (an old
   file's), and the pieces that the chains make; and, given the hubs and links, that each link's two hubs are joined."""
@@ -1184,7 +1269,8 @@ def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hu
         depth = chord_depth(fields, (c.x, c.y), (t.x, t.y))
         if depth < margin:
           (off_straight if depth < margin - SLACK else pinched).append((c.name, c.target))
-        if ground is not None and ground_deviation(ground, (c.x, c.y), (t.x, t.y), c.z, t.z) > ZEPS + ZSLACK:
+        if ground is not None and c.name not in decks and t.name not in decks \
+            and ground_deviation(ground, (c.x, c.y), (t.x, t.y), c.z, t.z) > ZEPS + ZSLACK:
           off_ground.append(c.name)
     depth = fields.road(c.x, c.y)
     if depth < margin:
@@ -1280,9 +1366,13 @@ def header(title: str, result, spec, args_text: str) -> str:
     lines.append(f"//\n// {result['shifted']} roads are moved from the buildings within {CLEARANCE:g} units of their middle, where the painting has room")
   if result["shut"]:
     lines.append(f"//\n// {result['shut']} stretches of road that buildings shut, within {BLOCKED:g} unit of a wall, are left off")
-  if result["crossings"]:
-    lines.append("//\n// crossings of water, where the roads are cut, and the net stops at the banks: no road but London's has a bridge")
-    for k, x in enumerate(result["crossings"], 1):
+  cut = [x for x in result["crossings"] if not x.get("bridge")]
+  if result["carried"]:
+    lines.append("//\n// bridges, which carry the roads over water on decks, as the map's bridges file lists them: "
+                 + ", ".join(sorted({x["bridge"] for x in result["crossings"] if x.get("bridge")})))
+  if cut:
+    lines.append("//\n// crossings of water, where the roads are cut, and the net stops at the banks: they have no bridge")
+    for k, x in enumerate(cut, 1):
       lines.append(f"//   {k:>3}  from {x['in'][0]:7.0f} {x['in'][1]:7.0f}  to {x['out'][0]:7.0f} {x['out'][1]:7.0f}  "
                    f"{x['length']:5.0f} units, {x['wet']:4.0f} of them wet{'  (needed by a hub route)' if x.get('needed') else ''}")
   return "\n".join(lines) + "\n\n"
@@ -1303,10 +1393,13 @@ def assign_widths(corners, road_of, g: Graph, deep: Fields, widths: RoadWidths):
 
 
 def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
-          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Fields = None) -> dict:
+          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Fields = None,
+          decks=()) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Given `widths`, as `terrainfu ground` takes them, and `deep`, the road at the ground's texels, each corner has the
-  width that its road is painted. Returns the corners and what was found."""
+  width that its road is painted. Given `decks`, each a `bridges.Deck`, a road that goes over the water where one of them lies is
+  carried over it, with a corner at each end, as many between as its length wants, and at the foot of each ramp, at the deck's heights.
+  Returns the corners and what was found."""
   g = mask_graph(fields.inside > 0.0, fields)
   if not g.edges:
     raise RoadnetError("the terrain map's red holds no road")
@@ -1322,7 +1415,11 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     places, _ = attach_hubs(free, hubs)
     keep, _ = routes(free, [h for h in hubs if h.name in places], {n: v[1] for n, v in places.items()}, spec["links"], spec["near"])
     needed = np.vstack([free.edges[e].pts for e in keep]) if keep else np.zeros((0, 2))
-  crossings = [] if fords else cut_water(g, fields, bank)
+  by_edge = branch_widths(g, deep, widths) if widths is not None and deep is not None else {}
+  crossings = [] if fords else cut_water(g, fields, bank, bridges=[d.bridge for d in decks])
+  for x in crossings:
+    if by_edge.get(x.get("edge")):
+      x["width"] = by_edge[x["edge"]]
   edged = cut_edge(g, fields.size, edge) if edge > 0 else 0
   if needed is not None and len(needed):
     from scipy.spatial import cKDTree
@@ -1349,7 +1446,10 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
   where = label_hubs(corners, hub_places)
   if ground is not None:
     heights_at(corners, ground)
-  rep = verify(corners, fields, hubs=[h.name for h in hubs] if not whole else None, links=spec["links"], ground=ground)
+  carried, unused = lay_decks(corners, decks, fields, ground)
+  rep = verify(corners, fields, hubs=[h.name for h in hubs] if not whole else None, links=spec["links"], ground=ground, decks=carried)
+  if unused:
+    rep.warnings.append(f"{len(unused)} bridges carry no road of the net, which the hubs do not need or that is cut: " + ", ".join(unused))
   if lonely:
     rep.warnings.append(f"{len(lonely)} hubs are joined to no other hub, no road between them surviving the water or being painted, "
                         f"and have the roads within {spec['district']:g} units of them instead: {', '.join(lonely)}")
@@ -1357,7 +1457,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     rep.warnings.append(f"{len(skipped)} optional hubs have no road within reach and are left out: "
                         + ", ".join(f"{n} ({d:.0f} units)" for n, d in skipped.items()))
   junctions = sum(1 for ends in net.incident().values() if len(ends) >= 3)
-  return {"corners": corners, "report": rep, "crossings": crossings, "hubs": {n: (places[n][0], where[n][0]) for n in where},
+  return {"corners": corners, "report": rep, "crossings": crossings, "carried": sorted(carried), "hubs": {n: (places[n][0], where[n][0]) for n in where},
           "junctions": junctions, "edged": edged, "shifted": len(moved), "shut": shut, "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
 
 
@@ -1401,6 +1501,8 @@ def add_arguments(p):
   p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS", help="as `terrainfu ground` takes it")
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS", help="as `terrainfu ground` takes it")
   p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are back roads")
+  p.add_argument("--bridges", metavar="JSON", help="the map's bridges file, `<map>-bridges.json`, as `terrainfu bridges` writes it: a road that "
+                                                    "goes over water where a bridge lies is carried over its deck, whose heights come from --map")
 
 
 def run(args) -> int:
@@ -1441,17 +1543,36 @@ def run(args) -> int:
       deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.map else []
-    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep)
+    decks = []
+    if getattr(args, "bridges", None):
+      from . import bridges as bridges_module
+      import sceneryfu
+      if not args.map:
+        raise RoadnetError("--bridges takes the decks' heights from the --map, whose water and banks they lie on")
+      ground = sceneryfu.Ground(mapfile.read_map(args.map))
+      decks = [bridges_module.levels(b, ground) for b in bridges_module.read(args.bridges) if b.kind == "road"]
+      del ground
+    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep, decks)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, OSError, mapfile.MapError) as e:
     print(f"terrainfu roadnet: {e}", file=sys.stderr)
     return 1
+  except Exception as e:  # noqa: BLE001 -- a bridge that the map's ground cannot place is told as the tool's own error
+    from .bridges import BridgeError
+    if not isinstance(e, BridgeError):
+      raise
+    print(f"terrainfu roadnet: {e}", file=sys.stderr)
+    return 1
   rep = result["report"]
   print(f"terrainfu roadnet: wrote {args.output}: " + "\n  ".join(describe(rep)), file=sys.stderr)
-  if result["crossings"]:
-    need = sum(1 for x in result["crossings"] if x.get("needed"))
-    print(f"  {len(result['crossings'])} crossings of water left off, {need} of them on roads the hubs would use", file=sys.stderr)
+  cut = [x for x in result["crossings"] if not x.get("bridge")]
+  if result["carried"]:
+    print(f"  {len(result['carried'])} corners carry the roads over {len({x['bridge'] for x in result['crossings'] if x.get('bridge')})} bridges",
+          file=sys.stderr)
+  if cut:
+    need = sum(1 for x in cut if x.get("needed"))
+    print(f"  {len(cut)} crossings of water left off, {need} of them on roads the hubs would use", file=sys.stderr)
   for w in rep.warnings:
     print(f"  warning: {w}", file=sys.stderr)
   for e in rep.errors:

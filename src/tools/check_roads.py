@@ -23,6 +23,7 @@ It exits 1 if it finds an error, and 0 with warnings, and needs numpy, scipy, sc
 """
 
 import argparse
+import re
 import sys
 
 import mapfile
@@ -46,7 +47,8 @@ def check(roads_path, terrain_path, size, pixels=8192, hubs_path=None, out=sys.s
     print(f"check_roads: {e}", file=out)
     return 1
   report = roadnet.verify(corners, fields, hubs=[h.name for h in spec["hubs"] if h.optional is False] if spec else None,
-                          links=spec["links"] if spec else (), ground=ground)
+                          links=spec["links"] if spec else (), ground=ground,
+                          decks={c.name for c in corners if re.fullmatch(r"b\d+[a-z]\d*", c.name)})
   print(f"{roads_path}: " + "\n  ".join(roadnet.describe(report)), file=out)
   if others:
     report.warnings.append(f"the file holds entities that are no path_corner: {', '.join(others)}")

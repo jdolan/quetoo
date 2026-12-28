@@ -58,11 +58,12 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `aerodromes` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `bridges`, `aerodromes` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
 - `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
+- `bridgefu.py`: stand the decks that carry a map's roads over its rivers, from its bridges file
 - `londonfu.py`: build London house by house, as a list of terraces that the aces client game draws
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools, and the `-i` and `-o` of
@@ -940,6 +941,30 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
 
 It needs numpy, scipy, scikit-image and Pillow.
 
+### terrainfu bridges
+
+Lists where a map's roads go over its rivers, in a small file that a person may edit, `<map>-bridges.json`, which `bridgefu` makes the
+decks from and `terrainfu roadnet --bridges` drives the roads over. A road that crosses water has no ground to drive on, so without a deck
+the net is cut at the banks and a map's roads fall into pieces.
+
+```sh
+terrainfu bridges cappy-terrain.png cappy-bridges.json --hubs vehicles/cappy.json --size 16224 --road-width 6 8
+```
+
+- It runs `roadnet` as the roads are made, and takes of its crossings of water each that is of a **river** (a lake, a pond or flooded land
+  is never bridged: the water's shape tells, its mean width over the length of its skeleton and how many widths long it is), of no more than
+  `--limit` units of water (210), over which the road keeps straight to within 3 units, and that is on the way of a route between the hubs
+  or no more than `--small` wide (40) with the road gone on beyond the far bank. What it leaves cut is reported with the reason, and listed
+  in the file's head.
+- Each bridge is its middle, its heading (degrees from east), its length from bank to bank (the water and 8 units beyond it each side,
+  sunk into the banks), its width (the road's, 6 or 8) and its `kind`, `road` or `rail`. A railway's bridge is named in the same file by
+  whoever lays the rails.
+- The deck's heights are the map's: level with the ground at both ends and sloped between, at least 2 units over the water, which the
+  map's own brushes tell (`terrainfu/bridges.py`, `levels`). Where the banks stand lower than that, the deck is lifted, and a ramp at a
+  grade of 0.08 joins each end to the ground.
+- `roadnet --bridges FILE --map MAP` does not cut a road that a bridge covers, and puts corners on the deck: at both ends, as many between
+  as the straights of 90 units want, and at the foot of each ramp, at the deck's heights. A net that the water split joins up again.
+
 ### terrainfu chart
 
 Paints the chart the game's map draws over, as a hand-drawn trench map of the First World War.
@@ -1105,6 +1130,23 @@ blockfu --paint textures/aces/roofs.jpg
   block stands on.
 - `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
   the chart shows them.
+
+## bridgefu
+
+Stands each of a map's bridges as a `func_wall` of its own, in the map's pipe, after sceneryfu and before standinfu. It reads
+`<map>-bridges.json` (see `terrainfu bridges`) and the map's own ground, and its water, from the worldspawn.
+
+```sh
+terrainfu brushes ... | sceneryfu ... | bridgefu --bridges cappy-bridges.json | standinfu ... -o cappy.map
+bridgefu --paint textures/aces
+```
+
+- A deck is a slab of stone as wide as the road and a parapet of a unit each side, its top level with the ground at both ends and sloped
+  between, and a pier on the river bed wherever a span would be longer than 13 units. A lifted deck has a ramp of road at each end. A vehicle
+  rests on whatever is solid beneath it, and needs no more.
+- Its top is `aces/bridge-road` and the rest `aces/bridge-stone`, each 4 units across its 1024 pixels, so that a block is a mason's and the
+  gravel a road-maker's. `--paint DIR` draws both, with their `_norm` and `_spec` maps and `.mat`s.
+- A map that sets `<map>_BRIDGES` in the Makefile has the step; the bridges file is a source, and `make bridges-<map>` writes it.
 
 ## londonfu
 

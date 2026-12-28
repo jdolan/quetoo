@@ -14,6 +14,7 @@
   ground      paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front       draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
   roadnet     writes a map's roads between its hubs as path_corner chains for the vehicles that drive on them
+  bridges     finds where those roads go over rivers, and lists the decks that carry them, for bridgefu and roadnet
   aerodromes  lays a road from each aerodrome to the nearest road, as a layer of the map's layered GIMP file
   mask        makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
   teams       makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
@@ -48,6 +49,7 @@ COMMANDS = {
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
   "roadnet": ("roadnet", "Write the roads between a map's hubs as chains of path_corner, one a road, for its vehicles."),
+  "bridges": ("bridges", "List the decks that carry a map's roads over its rivers, for `bridgefu` to make and `roadnet` to drive over."),
   "aerodromes": ("aerodromes", "Lay a road from each aerodrome's hangars to the nearest road, as a layer of a map's .xcf."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
   "teams": ("teams", "Make the grid of which team holds the ground at each place, from the front's mask and the teams' "
