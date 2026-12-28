@@ -667,14 +667,15 @@ static float Cg_SunVisibility(void) {
 
   const CGameSun *sun = Cg_Sun();
 
-  if (sun->elevation < -1.f) {
+  if (sun->elevation <= -R_SUN_RADIUS) {
     return 0.f;
   }
 
   const Vec3 eye = cgi.view->origin;
   const Vec3 end = Vec3_Fmaf(eye, MAX_WORLD_DIST, sun->direction);
 
-  float visibility = Clampf01((sun->elevation + 1.f) / 2.f);
+  // its glare goes out as its disc sets behind the level, and is full a degree above it
+  float visibility = Clampf01((sun->elevation + R_SUN_RADIUS) / (1.f + R_SUN_RADIUS));
 
   // the clouds dim it, as far as their vapor is thick between, to a twentieth where it hides the land
   const float depth = Weather_CloudDepth(&cloudField, eye, Vec3_Fmaf(eye, 16000.f, sun->direction));
