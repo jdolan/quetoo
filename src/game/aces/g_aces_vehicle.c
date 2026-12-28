@@ -453,6 +453,15 @@ static Vec3 G_Vehicle_Run(const Vec3 from, const Vec3 to, const Vec3 fallback) {
 }
 
 /**
+ * @return How far to the right of the corner the vehicle drives there, in metres: a quarter of the width that the corner
+ * names for its road, or the vehicle's own lane, which is the default, where it names none. A vehicle with no lane, on a
+ * rail or a river, drives on the corners.
+ */
+static float G_Vehicle_Lane(const GameVehicle *v, const GameCorner *corner) {
+  return v->lane > 0.f && corner->width > 0.f ? corner->width * .25f : v->lane;
+}
+
+/**
  * @return The point on the line that the vehicle drives, `lane` metres to the right of the road's middle, by the corner
  * that the road makes from the way `in` to the way `out`: where the lines of the two legs meet, which is farther from the
  * middle than `lane` is, the sharper the corner, and no farther than twice. A road that ends, or a vehicle that turns
@@ -501,7 +510,7 @@ static void G_Vehicle_Plan(GameVehicle *v) {
 
   const Vec3 out = v->then == -1 || v->turnRound ? in : G_Vehicle_Run(to->origin, gameCorners[v->then].origin, in);
 
-  v->end = G_Vehicle_Line(to->origin, in, out, v->lane);
+  v->end = G_Vehicle_Line(to->origin, in, out, G_Vehicle_Lane(v, to));
   v->end.z = to->origin.z;
 
   const Vec3 ab = G_Vehicle_Flat(v->a, v->end);
@@ -573,7 +582,7 @@ static void G_Vehicle_Arrive(GameVehicle *v) {
     const GameCorner *back = &gameCorners[v->then];
     const Vec3 run = G_Vehicle_Run(to->origin, back->origin, MakeVec3(-v->dir.x, -v->dir.y, 0.f));
 
-    v->turnTo = G_Vehicle_Line(to->origin, run, run, v->lane);
+    v->turnTo = G_Vehicle_Line(to->origin, run, run, G_Vehicle_Lane(v, to));
     v->turnTo.z = to->origin.z;
 
     v->turning = true;
@@ -1286,7 +1295,7 @@ void G_InitVehicles(void) {
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name: each destruction by an enemy pilot or team is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
- target : The targetname of the path_corner that it drives to first: it drives the road that the corners make, on its right, two and a half metres from the corners, round every corner and slowing for the bends, stops at a corner that has a wait, and takes one of the roads at a fork, but never the one that it came by. Unset, it is parked. It keeps to its team's ground, as the chart's teams.dat has it, and comes about, to drive back, at the front and where its road ends; a civilian keeps to the ground that it began on. It waits behind a vehicle that is before it, and behind a wreck until it is cleared away.
+ target : The targetname of the path_corner that it drives to first: it drives the road that the corners make, on its right, a quarter of the corners' `width` from them (default two and a half metres), round every corner and slowing for the bends, stops at a corner that has a wait, and takes one of the roads at a fork, but never the one that it came by. Unset, it is parked. It keeps to its team's ground, as the chart's teams.dat has it, and comes about, to drive back, at the front and where its road ends; a civilian keeps to the ground that it began on. It waits behind a vehicle that is before it, and behind a wreck until it is cleared away.
  group : The name of its convoy: the vehicles of one group that drive one road, the first in the file at the head, each keeping its gap to the one before it, which it follows round a bend.
  speed : How fast it drives on its way, in metres a second (default its type's).
 */

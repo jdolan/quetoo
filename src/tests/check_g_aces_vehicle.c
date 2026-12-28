@@ -429,6 +429,11 @@ static float testRoadsSlope;
  */
 static const char *testRoadsNet;
 
+/**
+ * @brief The width that `Test_RoadsAdd` gives its corner, in metres; 0 names none.
+ */
+static float testRoadsWidth;
+
 static void Test_RoadsAdd(const char *name, const char *target, float x, float y) {
 
   char *out = testRoads + testRoadsLength;
@@ -444,6 +449,10 @@ static void Test_RoadsAdd(const char *name, const char *target, float x, float y
     n += (size_t) snprintf(out + n, room - n, "\"net\" \"%s\" ", testRoadsNet);
   }
 
+  if (testRoadsWidth > 0.f) {
+    n += (size_t) snprintf(out + n, room - n, "\"width\" \"%g\" ", testRoadsWidth);
+  }
+
   n += (size_t) snprintf(out + n, room - n, "\"origin\" \"%g %g %g\" }\n", x, y, testRoadsSlope * x);
 
   testRoadsLength += n;
@@ -454,6 +463,7 @@ static void Test_RoadsFixture(void) {
   testRoadsLength = 0;
   testRoads[0] = '\0';
   testRoadsNet = NULL;
+  testRoadsWidth = 0.f;
 
   // road 1, from its dead end to the junction
   Test_RoadsAdd("r1f0", "r1f1", 0.f, 0.f);
@@ -897,6 +907,76 @@ START_TEST(vehicle_drives_the_lane) {
   // however sharp the junction, it is never turned faster than its wheels turn it: 120 degrees a second, 12 in a move
   ck_assert_float_le(maxTurn, 12.5f);
 } END_TEST
+
+/**
+ * @brief A quarter of a corner's `width` is how far to the right of it a vehicle drives there: a straight road of corners that
+ * name 6 is driven 1.5 metres from its middle, and one that names none, 2.5.
+ */
+START_TEST(corner_width_sets_the_lane) {
+
+  Test_DriveSetup();
+  Test_RoadsFixture();
+
+  testRoadsWidth = 6.f;
+  Test_RoadsAdd("l0", "l1", 0.f, 0.f);
+  Test_RoadsAdd("l1", "l2", 100.f, 0.f);
+  Test_RoadsAdd("l2", "l3", 200.f, 0.f);
+  testRoadsWidth = 0.f;
+  Test_RoadsAdd("l3", "l4", 300.f, 0.f);
+  Test_RoadsAdd("l4", "", 400.f, 0.f);
+
+  GameVehicle *v = Test_DriveSpawn(0, "func_vehicle", NULL, "\"origin\" \"0 -1.5 0\" \"target\" \"l1\"");
+  ck_assert_ptr_nonnull(v);
+  Test_DriveStart();
+
+  const GameEntity *ent = &testDriveEntities[0];
+
+  float narrow = 0.f, wide = 0.f;
+  for (int32_t i = 0; i < 4 * 20 * 60 && v->driving && ent->s.origin.x < 380.f; i++) {
+    Test_DriveFrames(1, NULL);
+
+    if (ent->s.origin.x > 20.f && ent->s.origin.x < 180.f) {
+      narrow = Maxf(narrow, fabsf(ent->s.origin.y + 1.5f));
+    }
+    if (ent->s.origin.x > 340.f) {
+      wide = Maxf(wide, fabsf(ent->s.origin.y + G_VEHICLE_LANE));
+    }
+  }
+
+  ck_assert_float_gt(ent->s.origin.x, 340.f);
+  ck_assert_float_lt(narrow, .05f);
+  ck_assert_float_lt(wide, .05f);
+}
+END_TEST
+
+/**
+ * @brief A junction is as wide as the widest of the roads that meet it, whichever of its corners names it: a vehicle there
+ * drives a quarter of that to the right.
+ */
+START_TEST(junction_is_as_wide_as_its_widest_road) {
+
+  Test_DriveSetup();
+  Test_RoadsFixture();
+
+  testRoadsWidth = 6.f;
+  Test_RoadsAdd("w0", "j9", 0.f, 0.f);
+  Test_RoadsAdd("j9", "w1", 100.f, 0.f);
+  testRoadsWidth = 8.f;
+  Test_RoadsAdd("j9", "w2", 100.f, 0.f);
+  testRoadsWidth = 6.f;
+  Test_RoadsAdd("w1", "", 200.f, 0.f);
+  testRoadsWidth = 8.f;
+  Test_RoadsAdd("w2", "", 100.f, 100.f);
+
+  G_ClearRoads();
+  G_LoadRoads();
+  G_InitRoads();
+
+  ck_assert_float_eq(gameCorners[G_Corner("j9")].width, 8.f);
+  ck_assert_float_eq(gameCorners[G_Corner("w0")].width, 6.f);
+  ck_assert_float_eq(gameCorners[G_Corner("w2")].width, 8.f);
+}
+END_TEST
 
 /**
  * @brief A vehicle that comes to a fork takes either of the roads on, and never the one that leads back the way that it
@@ -1794,6 +1874,8 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, vehicle_is_found_by_its_entity);
   tcase_add_test(tcase, road_table_links_the_corners);
   tcase_add_test(tcase, vehicle_drives_the_lane);
+  tcase_add_test(tcase, corner_width_sets_the_lane);
+  tcase_add_test(tcase, junction_is_as_wide_as_its_widest_road);
   tcase_add_test(tcase, vehicle_follows_the_road_over_the_ground);
   tcase_add_test(tcase, fork_never_turns_back);
   tcase_add_test(tcase, oncoming_vehicles_pass_on_their_right);

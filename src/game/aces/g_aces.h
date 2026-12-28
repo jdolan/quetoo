@@ -783,7 +783,8 @@ typedef enum {
  * road is one chain of them, and a vehicle drives it either way. Its name, its origin (whose height is a hint, for the
  * ground is found beneath the vehicle), the places that it leads to, those that it targets and those that target it,
  * and how many; the speed that the legs that meet it are driven at, in metres a second, or 0 for its type's; how long
- * it stops here, in milliseconds; and which net it is of.
+ * it stops here, in milliseconds; which net it is of; and the width that its road is painted, in metres, or 0 where it has
+ * none: a vehicle on a road drives a quarter of it to the right of the corner, and `G_VEHICLE_LANE` if it is none.
  *
  * The corners that share a name are one place, a junction, and the first of them is it: the others lead nowhere.
  */
@@ -794,6 +795,7 @@ typedef struct {
   float speed;
   uint32_t wait;
   uint8_t net;
+  float width;
 } GameCorner;
 
 /**
@@ -804,9 +806,9 @@ extern GameCorner gameCorners[G_MAX_CORNERS];
 extern int32_t gameNumCorners;
 
 /**
- * @brief How far, in metres, a vehicle on a road drives to the right of the road's middle, which the corners are on, so
- * that those that meet pass with five metres between them: the painted roads are sixteen wide. A rail or a river has no
- * lane.
+ * @brief How far, in metres, a vehicle on a road drives to the right of the road's middle, which the corners are on, where
+ * a corner names no width for its road, a quarter of which is its lane, so that those that meet pass with five metres between them: the painted roads are
+ * sixteen wide. A rail or a river has no lane.
  */
 #define G_VEHICLE_LANE 2.5f
 

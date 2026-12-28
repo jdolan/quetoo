@@ -123,8 +123,9 @@ static bool G_Corner_Add(const Entity *def, const char *where) {
     G_Warn("%s: the corner %s has no origin\n", where, c->name);
   }
 
-  const Entity *speed = gi.EntityValue(def, "speed"), *wait = gi.EntityValue(def, "wait");
+  const Entity *speed = gi.EntityValue(def, "speed"), *wait = gi.EntityValue(def, "wait"), *width = gi.EntityValue(def, "width");
   c->speed = speed->parsed & ENTITY_FLOAT ? Maxf(speed->value, 0.f) : 0.f;
+  c->width = width->parsed & ENTITY_FLOAT ? Maxf(width->value, 0.f) : 0.f;
   c->wait = wait->parsed & ENTITY_FLOAT ? (uint32_t) (Maxf(wait->value, 0.f) * 1000.f) : 0;
 
   const char *net = gi.EntityValue(def, "net")->string;
@@ -175,13 +176,14 @@ void G_LoadRoads(void) {
 }
 
 /*QUAKED path_corner (.3 .7 .3) (-8 -8 -8) (8 8 8)
- Aces: a corner of a route that a vehicle drives: a point on the middle of a road, a railway or a river, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`, and a vehicle drives the chain either way: it drives to the corner that its own `target` names, and on along the chain, from each corner to the one that it leads to, the one that targets it, or at a junction either of the others. The corners that share a targetname are one place, as the roads that start at a junction do; they should be at the same origin. A road is one chain, and a vehicle drives on its right, two and a half metres from the corners, and comes about, at the front and where a road ends, on its own.
+ Aces: a corner of a route that a vehicle drives: a point on the middle of a road, a railway or a river, which nothing draws, and which the level reads into a table and frees as it spawns. A map's own corners are in scenarios/<map>/_roads.ent, which the maps tool writes; a scenario adds its own, for a convoy's route. The corners are chained by `target`, and a vehicle drives the chain either way: it drives to the corner that its own `target` names, and on along the chain, from each corner to the one that it leads to, the one that targets it, or at a junction either of the others. The corners that share a targetname are one place, as the roads that start at a junction do; they should be at the same origin. A road is one chain, and a vehicle drives on its right, a quarter of the width that the corners name for the road, two and a half metres where they name none, from the corners, and comes about, at the front and where a road ends, on its own.
  -------- KEYS --------
  targetname : Its name, which the corner before it, and a vehicle's `target`, chain to it. Up to 31 characters. The corners that share one are one place, a junction.
  target : The targetname of the corner that it leads to, which leads back to it; unset, the chain ends here, or is only led to.
  speed : How fast the legs that meet it are driven, in metres a second, where that is slower than the vehicle's own (default the vehicle's).
  wait : How long a vehicle stops here, in seconds, whichever way it comes (default none).
  net : Which kind of vehicle drives it: road, river or rail (default road).
+ width : The width that its road is painted, in metres, the maps tool's: a vehicle on a road drives a quarter of it to the right of the corner, which is its lane, and its line runs from one corner's lane to the next's. A main road is wider than a back road. The widest of the corners that share a name sets it for the place; unset, the lane is two and a half metres.
  hub : The maps tool's: the nearest hub of the road net. The game does not read it.
 */
 /**
@@ -261,9 +263,10 @@ void G_InitRoads(void) {
     GameCorner *c = &gameCorners[i];
     const int32_t place = G_Corner(c->name) != -1 ? G_Corner(c->name) : i;
 
-    // a place is as slow, and waits as long, as the slowest of its corners
+    // a place is as slow, and waits as long, as the slowest of its corners, and as wide as the widest of the roads that meet it
     if (place != i) {
       GameCorner *p = &gameCorners[place];
+      p->width = Maxf(p->width, c->width);
       if (c->speed > 0.f && (p->speed <= 0.f || c->speed < p->speed)) {
         p->speed = c->speed;
       }
