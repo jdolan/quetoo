@@ -754,10 +754,16 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   return water
 
 
-def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None):
+def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None, roughness: float = 1.0):
   """Paints the planted fields of a low plain: in a share of the fields, rows of pollarded trees that carry vines along
   the field's own strips, a row each few strides, a crown each few paces along it. `farm` is the fields that the ground
-  is cut into, so that the rows run as their strips do."""
+  is cut into, so that the rows run as their strips do.
+
+  The crowns are metres high, and the ground material's `roughness` multiplies the normal map's slopes as it is drawn:
+  in the relief they are that much shallower, or each row is a wall of black in a low sun. They are a texel or two
+  across, too, and a relief that small is drawn as squares whose edges the sun thresholds into stair steps, so it is
+  softened by a texel."""
+  from scipy.ndimage import gaussian_filter
   from .ground import Fields
   settings = preset["planted"]
   pixels = colour.shape[0]
@@ -771,6 +777,7 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
   ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
   apart, along_apart = settings["rows"], settings["trees"]
+  bump = np.zeros((pixels, pixels), dtype=np.float32)
   for row in range(0, pixels, 256):
     band = slice(row, row + 256)
     r_index, c_index = np.nonzero(low[band] > 0.01)
@@ -789,7 +796,8 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
     here = colour[band][r_index, c_index]
     here += (crown - here) * (tree * 0.85)[:, None]
     colour[band][r_index, c_index] = here
-    crops[band][r_index, c_index] += tree * 1.8
+    bump[band][r_index, c_index] = tree * 1.8
+  crops += gaussian_filter(bump, 1.0) / np.float32(roughness)
 
 
 def braids(colour, bed, size, preset: dict, seed: int):

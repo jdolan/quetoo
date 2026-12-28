@@ -1201,6 +1201,33 @@ class GroundTest(unittest.TestCase):
     self.assertGreater(plain, 0.02)
     self.assertAlmostEqual(plain / rough, 4.0, delta=0.12)
 
+  def test_rows_enter_the_relief_for_the_materials_roughness_and_where_the_texels_hold_them(self):
+    flat = np.zeros((16, 16))
+
+    def furrows(period, roughness):
+      # what the rows add to the crops' height: the crops with the roughness 1, less those with the roughness asked
+      preset = {**self.preset, "row_spacing": (period, period)}
+      args = (flat, None, (1024, 1024), (0, 100), 128, preset, 3)
+      return ground.ground(*args)[1] - ground.ground(*args, roughness=roughness)[1]
+
+    # 8 m texels: a row every 48 m is 6 texels, which they hold, and every 24 m is 3, which they do not
+    held, lost = furrows(48.0, 4.0), furrows(24.0, 4.0)
+    self.assertGreater(float(held.std()), 0.01)
+    self.assertLess(float(lost.std()), 1e-6)
+    # a roughness of 4 leaves a quarter of the depth, and 2 a half: 3/4 and 1/2 are taken away
+    self.assertAlmostEqual(float(held.std() / furrows(48.0, 2.0).std()), 1.5, delta=0.02)
+    # and the colours are not touched by either
+    colours = [ground.ground(flat, None, (1024, 1024), (0, 100), 128, {**self.preset, "row_spacing": (p, p)}, 3,
+                             roughness=r)[0] for p, r in ((24.0, 1.0), (24.0, 4.0))]
+    np.testing.assert_array_equal(colours[0], colours[1])
+
+  def test_holds_fades_a_wave_in_from_three_and_a_half_texels_to_five(self):
+    self.assertEqual(float(ground.holds(2.5, 1.0)), 0.0)
+    self.assertEqual(float(ground.holds(3.5, 1.0)), 0.0)
+    self.assertAlmostEqual(float(ground.holds(4.25, 1.0)), 0.5, places=6)
+    self.assertEqual(float(ground.holds(5.0, 1.0)), 1.0)
+    self.assertEqual(float(ground.holds(40.0, 8.0)), 1.0)
+
   def test_main_writes_the_height_as_an_image_of_its_own(self):
     import tempfile, os
     from PIL import Image
@@ -1741,6 +1768,24 @@ class CountryTest(unittest.TestCase):
     self.country.planted(colour, crops, heights, self.SIZE, (0, 2000), preset, 1)
     self.assertGreater((crops[:, :220] > 0).mean(), 0.01)
     self.assertFalse((crops[:, 300:] > 0).any())
+
+  def test_the_planted_crowns_are_painted_for_the_materials_roughness_and_softened_a_texel(self):
+    preset = ground.PRESETS["grappa"]
+    heights = np.full((65, 65), 0.05, dtype=np.float32)
+
+    def crowns(roughness):
+      colour, crops = self.flat(), np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)
+      self.country.planted(colour, crops, heights, self.SIZE, (0, 2000), preset, 1, roughness=roughness)
+      return crops, colour
+
+    plain, _ = crowns(1.0)
+    rough, colour = crowns(4.0)
+    # the roughness 4 paints a quarter of the height, the same crowns
+    np.testing.assert_allclose(rough, plain / 4.0, rtol=1e-5, atol=1e-7)
+    # a crown's relief is spread: it is higher than the whole of one crown's own 1.8 only nowhere, and no texel is a
+    # hard step from its neighbour
+    self.assertLess(float(plain.max()), 1.8)
+    self.assertLess(float(np.abs(np.diff(plain, axis=1)).max()), 1.2)
 
   def test_a_braided_bed_is_painted_within_its_banks(self):
     bed = np.zeros((self.PIXELS, self.PIXELS), dtype=np.float32)

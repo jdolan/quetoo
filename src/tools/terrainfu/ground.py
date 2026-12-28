@@ -924,6 +924,14 @@ def shows(period, texel: float):
   return smoothstep(2.5, 3.5, period / texel)
 
 
+def holds(period, texel: float):
+  """How cleanly a texture holds, in its relief, a wave that repeats every `period` units in texels `texel` units across,
+  from 0 to 1: not at all within 3.5 texels, and fully from 5. `shows` is for colours, which a texel may carry from 2.5
+  texels a period; a relief is lit, and a wave of three texels a period is drawn, where the texels are large, as lattices of
+  squares, whose edges a low sun thresholds into black stair steps, worst where the rows run on the diagonal."""
+  return smoothstep(3.5, 5.0, period / texel)
+
+
 def cover(distance, half: float, texel: float):
   """How much of a texel `texel` units across a line covers, `half` units either side of its middle, at the texel's
   distance from its middle, in units: their overlap, so that a line narrower than a texel covers it only in part."""
@@ -1219,7 +1227,7 @@ def kept_mask(boxes, size, pixels: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None):
+           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1233,6 +1241,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   one can not hold, as `shows` fades it in: finer mottling, sharper rows, balks between the strips, headlands,
   bushes and trees along the hedges, crowns in the woods, verges along the roads, ruts in them and reeds along the
   rivers. At 8192 over cappy's 16 km, a texel is 2 units across.
+
+  `roughness` is the ground material's, which multiplies the normal map's slopes as it is drawn (see `relief`): the rows'
+  relief, a furrow's own depth in metres, is painted that much shallower, and only where the texels hold its rows
+  cleanly (see `holds`). The colours of the rows are not changed by either.
 
   `snowline` is the height in metres above which snow lies in spring; the season's preset raises it, or has none.
   `buildings`, as `chart.read_buildings` reads them from the .map, and `boxes`, as `keep_off` reads the airfields and
@@ -1259,6 +1271,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   amplitude = np.empty((pixels, pixels), dtype=np.float32)
   edges = np.empty((pixels, pixels), dtype=np.float32)
   furrows = np.empty((pixels, pixels), dtype=np.float32)
+  held = np.empty((pixels, pixels), dtype=np.float32)  # how cleanly the texels hold the rows' relief
   tramlines = np.empty((pixels, pixels), dtype=np.float32)
   headlands = np.empty((pixels, pixels), dtype=np.float32)
   tracks = preset.get("tracks")
@@ -1298,6 +1311,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     tramlines[band] = (f[..., 4] * smoothstep(0.9, 1.0, np.cos(2 * np.pi * turns / 8)) * np.minimum(1.0, f[..., 3] * 2)
                        * (1 - head))
     headlands[band] = head
+    held[band] = holds(f[..., 7], texel)
     if preset.get("row_breaks"):
       # rows closer than a texel can hold fade, rather than alias
       furrows[band] *= shows(f[..., 7], texel).astype(np.float32)
@@ -1347,7 +1361,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   del mottle, grain, light, warm, headlands
   if preset.get("row_breaks"):
     furrows *= smoothstep(-0.45, 0.35, noise(own(6), pixels, big, 45.0))
-  crops += preset["row_relief"] * furrows
+  crops += preset["row_relief"] / roughness * furrows * held
+  del held
   if raised:
     colour *= 1.0 + raised["strength"] * beds[..., None]
     crops += 0.35 * beds
@@ -1439,7 +1454,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if "terraces" in preset or "summits" in preset or "planted" in preset:
     land_ = country._land(heights, size, z_range, pixels)
     if "planted" in preset:
-      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm)
+      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm, roughness)
     if "terraces" in preset:
       country.terraces(colour, crops, heights, size, z_range, preset, seed, land_)
     if "summits" in preset:
@@ -1715,7 +1730,8 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   trees are models, and a canopy that parallax shifted would swim beneath them.
 
   The material's `roughness` multiplies the normal map's slopes as it is drawn, and the land's relief, which is faint, is
-  painted for it. The canopy's lumps are the crowns' own relief, in metres, and so they are painted that much shallower:
+  painted for it. The canopy's lumps (and the fields' rows, in `ground`) are the crowns' own relief, in metres, and so they are
+  painted that much shallower:
   without it a crown a few metres high reads as a face that is all but upright, and half of them are black in a low sun,
   beyond where the trees are drawn, which foreshortens them into stripes along the slopes.
   """
@@ -1841,7 +1857,7 @@ def add_arguments(p):
   p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
   p.add_argument("--roughness", type=float, default=1.0, metavar="R",
                  help="the `roughness` of the ground's material, which multiplies the normal map's slopes as it is drawn "
-                      "(default 1): the woods' canopy is painted R times shallower, to show as its own relief")
+                      "(default 1): the woods' canopy and the fields' rows are painted R times shallower, to show as their own relief")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -1885,7 +1901,8 @@ def run(args) -> int:
       survey = np.asarray(open_image(args.survey, GroundError, "survey"))
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
-                               keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None))
+                               keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
+                               args.roughness)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:
