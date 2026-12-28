@@ -401,7 +401,8 @@ void Cg_PopulateEditorScene(const ClientFrame *frame) {
         .model = edit->model
       });
 
-      if (isSelected || Str_Compare(classname, "worldspawn")) {
+      // one the renderer did not add, as past its horizon, has no matrix to outline it by
+      if (e && (isSelected || Str_Compare(classname, "worldspawn"))) {
         const Color color = isSelected ? COLOR_RGB_RED : Color4fv(debugColor);
         for (uint32_t j = 0; j < edit->brushes->count; j++) {
           const CollisionBrush *brush = VectorValue(edit->brushes, CollisionBrush *, j);
@@ -425,7 +426,7 @@ void Cg_PopulateEditorScene(const ClientFrame *frame) {
       if (isSelected) {
         cgi.Draw3DBox(Box3_Expand(ent->absBounds, 2.f), COLOR_RGB_RED, true);
 
-        if (edit->model && IS_MESH_MODEL(edit->model)) {
+        if (e && edit->model && IS_MESH_MODEL(edit->model)) {
           const RenderMeshConfig *view = &edit->model->mesh->config.view;
           if (!Vec3_Equal(Vec3_Zero(), view->muzzle)) {
             const Vec3 muzzle = Mat4_Transform(e->matrix, view->muzzle);

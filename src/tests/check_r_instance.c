@@ -27,7 +27,7 @@ Quetoo quetoo;
 Cvar *developer;
 Cvar *editor;
 
-static TestCvarStub alphaTest, lightingDistance, shadows;
+static TestCvarStub alphaTest, lightingDistance, shadows, fog, horizonDistance;
 
 /**
  * @brief Setup fixture.
@@ -43,6 +43,8 @@ void setup(void) {
   Test_StubCvar(&alphaTest, &r_alphaTest, 1.f);
   Test_StubCvar(&lightingDistance, &r_lightingDistance, 2048.f);
   Test_StubCvar(&shadows, &r_shadows, 1.f);
+  Test_StubCvar(&fog, &r_fog, 1.f);
+  Test_StubCvar(&horizonDistance, &r_horizonDistance, -1.f);
 
   R_InitMedia();
 }
@@ -57,6 +59,8 @@ void teardown(void) {
   Test_RestoreCvar(&alphaTest);
   Test_RestoreCvar(&lightingDistance);
   Test_RestoreCvar(&shadows);
+  Test_RestoreCvar(&fog);
+  Test_RestoreCvar(&horizonDistance);
 
   Mem_Shutdown();
 }
@@ -304,6 +308,156 @@ START_TEST(check_R_AddEntityFade) {
 } END_TEST
 
 /**
+ * @brief An entity wholly past the view's horizon, where the draw would cull it, is not added, and takes no room in the
+ * view, nor casts a shadow. What the draw never culls is added however far it is.
+ */
+START_TEST(check_R_AddEntityHorizon) {
+  RenderMeshModel mesh = { 0 };
+  RenderModel *model = Test_Model(&mesh);
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+  view.type = VIEW_MAIN;
+  view.fogHorizon = MakeVec2(4096.f, 8192.f);
+
+  RenderEntity ent = {
+    .model = model,
+    .scale = 1.f,
+    .color = Vec4_One(),
+    .effects = EF_NO_SHADOW,
+  };
+
+  // within the horizon, added; wholly past it, not, and the view keeps its room
+  ent.origin = MakeVec3(8000.f, 0.f, 0.f);
+  const RenderEntity *within = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(within);
+
+  const int32_t numEntities = view.numEntities;
+  ent.origin = MakeVec3(9000.f, 0.f, 0.f);
+  ck_assert_ptr_null(R_AddEntity(&view, &ent));
+  ck_assert_int_eq(numEntities, view.numEntities);
+
+  // the instances of one entity, all of them past it
+  const RenderInstance placements[] = {
+    { .origin = MakeVec3(9000.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+    { .origin = MakeVec3(9500.f, 500.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+  };
+  RenderEntity instanced = ent;
+  instanced.instances = Test_Buffer(placements, lengthof(placements));
+  ck_assert_ptr_null(R_AddEntity(&view, &instanced));
+
+  // with fog that r_fog thins, the world beyond still shows, and so does it
+  r_fog->value = .5f;
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  r_fog->value = 1.f;
+
+  // with no horizon, at any distance, as in every map of Quetoo's
+  view.fogHorizon = Vec2_Zero();
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  view.fogHorizon = MakeVec2(4096.f, 8192.f);
+
+  // what the draw never culls: a child, which goes with its parent, the view's own, and a player model view's
+  ent.parent = within;
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  ent.parent = NULL;
+
+  ent.effects = EF_NO_SHADOW | EF_SELF;
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  ent.effects = EF_NO_SHADOW;
+
+  view.type = VIEW_PLAYER_MODEL;
+  ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  view.type = VIEW_MAIN;
+
+  // one that casts a shadow is no different: its shadow falls where the horizon hides the land as well
+  ent.effects = 0;
+  ck_assert_ptr_null(R_AddEntity(&view, &ent));
+} END_TEST
+
+static char warned[MAX_PRINT_MSG];
+static int32_t numWarned;
+
+/**
+ * @brief Catches the warnings, to count them and read the last.
+ */
+static void Test_Warn(const char *msg) {
+  Str_Copy(warned, msg, sizeof(warned));
+  numWarned++;
+}
+
+/**
+ * @brief A full view refuses what more it is offered, and tells of it at the next frame, with how many: once a level,
+ * since a view at the edge of full fits and fills by turns. What the horizon hides is not refused, and not counted.
+ */
+START_TEST(check_R_AddEntityFull) {
+  RenderMeshModel mesh = { 0 };
+  RenderModel *model = Test_Model(&mesh);
+
+  RenderMeshModel ground = { 0 };
+  RenderModel *world = Test_Model(&ground);
+  renderModels.world = world;
+
+  quetoo.Warn = Test_Warn;
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+  view.type = VIEW_MAIN;
+  view.fogHorizon = MakeVec2(4096.f, 8192.f);
+
+  const RenderEntity ent = {
+    .model = model,
+    .scale = 1.f,
+    .color = Vec4_One(),
+    .effects = EF_NO_SHADOW,
+  };
+
+  RenderEntity beyond = ent;
+  beyond.origin = MakeVec3(9000.f, 0.f, 0.f);
+
+  for (int32_t i = 0; i < MAX_VIEW_ENTITIES; i++) {
+    ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+  }
+
+  for (int32_t i = 0; i < 3; i++) {
+    ck_assert_ptr_null(R_AddEntity(&view, &ent));
+  }
+  ck_assert_ptr_null(R_AddEntity(&view, &beyond));
+  ck_assert_int_eq(MAX_VIEW_ENTITIES, view.numEntities);
+
+  // nothing is told of as it is refused, but once, at the next frame
+  ck_assert_int_eq(0, numWarned);
+
+  R_InitViewEntities(&view);
+  ck_assert_int_eq(0, view.numEntities);
+  ck_assert_int_eq(1, numWarned);
+  ck_assert_ptr_nonnull(strstr(warned, "MAX_VIEW_ENTITIES: 3 entities not drawn"));
+
+  // full again in the same level, it says nothing more
+  for (int32_t i = 0; i < MAX_VIEW_ENTITIES + 2; i++) {
+    R_AddEntity(&view, &ent);
+  }
+  R_InitViewEntities(&view);
+  ck_assert_int_eq(1, numWarned);
+
+  // a frame that fits tells of nothing
+  R_AddEntity(&view, &ent);
+  R_InitViewEntities(&view);
+  ck_assert_int_eq(1, numWarned);
+
+  // in the next level, it is told of again
+  world->media.seed++;
+  for (int32_t i = 0; i < MAX_VIEW_ENTITIES + 5; i++) {
+    R_AddEntity(&view, &ent);
+  }
+  R_InitViewEntities(&view);
+  ck_assert_int_eq(2, numWarned);
+  ck_assert_ptr_nonnull(strstr(warned, "MAX_VIEW_ENTITIES: 5 entities not drawn"));
+
+  quetoo.Warn = NULL;
+  renderModels.world = NULL;
+} END_TEST
+
+/**
  * @brief A light caches its shadow tile while its hash holds still, so the hash must change with
  * whatever an instanced caster draws: its buffer, the placements in it, and how many.
  */
@@ -470,6 +624,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_InstanceMatrix);
   tcase_add_test(tcase, check_R_AddInstancedEntity);
   tcase_add_test(tcase, check_R_AddEntityFade);
+  tcase_add_test(tcase, check_R_AddEntityHorizon);
+  tcase_add_test(tcase, check_R_AddEntityFull);
   tcase_add_test(tcase, check_R_InstanceShadowHash);
   tcase_add_test(tcase, check_R_ViewMatrix);
   tcase_add_test(tcase, check_R_ModelViewMatrix);
