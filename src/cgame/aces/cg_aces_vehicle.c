@@ -327,10 +327,13 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
  * @brief The dust is blended, and not added as an aircraft's is: a convoy raises dust all along its length, and a sum of
  * additive puffs of one tan passes 1, where the bloom takes it for a glow of peach. A blended puff cannot be brighter than its
  * color, which is the pale of dust in the sun, a little paler than the road it hangs over, and which the light that falls on it
- * dims at dusk as it does the road.
+ * dims at dusk as it does the road. The puff is the cloud's, a neutral gray of about half, as CG_SPRAY_COLOR's is, so that a color
+ * above 1 brings it up to that: the smoke's image is a brown of (108, 94, 73), which the color multiplies, and no color can make
+ * that paler than the road. And it is SPRITE_SURFACE: a puff that hangs a metre above the ground is otherwise softened to nothing
+ * against it, by the depth of the scene behind it, which a pilot above looks down on, so that he sees no dust from the air.
  */
-#define CG_VEHICLE_DUST_COLOR MakeVec3(.97f, .92f, .79f)
-#define CG_VEHICLE_DUST_OPACITY .16f
+#define CG_VEHICLE_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
+#define CG_VEHICLE_DUST_OPACITY .3f
 
 /**
  * @brief Beyond this far, in metres, from the view, a wheel is a few pixels across: the vehicle is drawn whole, with its wheels
@@ -378,7 +381,7 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
 
   // a puff that rises and spreads as it hangs, thicker the faster it was raised, and drifts on the wind
   Cg_AddWindSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.smoke,
+    .atlasImage = cgameMedia.sprites.puffCloud,
     .origin = origin,
     .velocity = Vec3_Add(Vec3_Scale(heading, -.15f * draw->speed), MakeVec3(RandomRangef(-.4f, .4f), RandomRangef(-.4f, .4f), RandomRangef(.3f, .6f) + .12f * draw->speed)),
     .friction = 1.f,
@@ -391,7 +394,7 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
     .endColor = CG_VEHICLE_DUST_COLOR,
     .lighting = 1.f,
     .opacity = CG_VEHICLE_DUST_OPACITY * (.4f + .6f * thickness),
-    .flags = SPRITE_BLEND,
+    .flags = SPRITE_BLEND | SPRITE_SURFACE,
   });
 }
 

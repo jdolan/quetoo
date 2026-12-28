@@ -1076,8 +1076,10 @@ things to draw and to shadow. A road vehicle that is moving raises dust from ben
 and trails it, thicker as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy by its dust from
 afar. It is blended, in the pale of dust in the sun, a little paler than the road it hangs over, and lit by the light that it is in so
 that it dims at dusk as the road does, and not added to the scene as an aircraft's is: tan added three or four times over, where a
-convoy's clouds overlap, passes white and the bloom turns it into a peach glow; and a blended puff that is darker than the road
-is a stain. It is raised
+convoy's clouds overlap, passes white and the bloom turns it into a peach glow. A puff is the cloud's neutral gray with a color above
+1, as the water's spray is, and not the smoke's brown image, which the color multiplies and which stays darker than the road, a stain.
+It lies on the surface, with `SPRITE_SURFACE`, as the foam does: a puff that hangs a metre above the ground is otherwise softened to
+nothing against it, as a pilot above looks down on it, and he sees no convoy by its dust. It is raised
 no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a train and a vessel
 raise none; nor does any in rain or snow, when the roads are wet.
 
