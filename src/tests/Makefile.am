@@ -230,6 +230,7 @@ check_g_aces_SOURCES = \
 	check_g_aces_ground_guns.c \
 	check_g_aces_mission.c \
 	check_g_aces_objective.c \
+	check_g_aces_parked.c \
 	check_g_aces_roster.c \
 	check_g_aces_scenario.c \
 	check_g_aces_score.c \

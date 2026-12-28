@@ -939,6 +939,12 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
     return;
   }
 
+  GameParkedAircraft *parked = G_ParkedAircraft(dmg->target);
+  if (parked) {
+    G_ParkedAircraft_Damage(parked, dmg);
+    return;
+  }
+
   GameClient *cl = dmg->target->client;
   if (!cl || cl->ps.pmState.type != PM_NORMAL) {
     return;

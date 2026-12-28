@@ -694,6 +694,7 @@ void G_LevelWillSpawn_Aces(void) {
 
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));
+  memset(gameParkedAircraft, 0, sizeof(gameParkedAircraft));
 
   // as do its combat air patrols
   memset(gameCaps, 0, sizeof(gameCaps));
@@ -715,6 +716,7 @@ static const struct {
   void (*Spawn)(GameEntity *ent, const GameTeam *team);
 } teamClasses[] = {
   { "misc_balloon", G_misc_balloon },
+  { "misc_aircraft", G_misc_aircraft },
   { "misc_searchlight", G_misc_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },

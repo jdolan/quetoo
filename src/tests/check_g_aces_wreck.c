@@ -27,23 +27,6 @@
  */
 
 /**
- * @brief The crashes that the game sent: where the last was, at what velocity, whose wreck, and how
- * many it has sent.
- */
-static struct {
-  Vec3 origin, velocity;
-  int32_t entity;
-  int32_t count;
-} testCrash;
-
-void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
-  testCrash.origin = origin;
-  testCrash.velocity = velocity;
-  testCrash.entity = entity;
-  testCrash.count++;
-}
-
-/**
  * @brief Where and how an aircraft struck the ground: the time of the frame that first carries its
  * wreck, its velocity as the move that crashed it began, where that move left it, and the time of the
  * frame that carries its crash, or 0.

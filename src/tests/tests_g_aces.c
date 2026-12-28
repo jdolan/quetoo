@@ -167,10 +167,25 @@ void G_CollideAircraft(GameClient *cl) {
 void G_ForgetTouches(const GameClient *cl) {
 }
 
-static int32_t aircraftHits;
+/**
+ * @see tests_g_aces.h
+ */
+int32_t testAircraftHits;
 
 void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 normal) {
-  aircraftHits++;
+  testAircraftHits++;
+}
+
+/**
+ * @see tests_g_aces.h
+ */
+TestCrashEvent testCrash;
+
+void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
+  testCrash.origin = origin;
+  testCrash.velocity = velocity;
+  testCrash.entity = entity;
+  testCrash.count++;
 }
 
 /**
@@ -196,7 +211,10 @@ bool G_FireWeapon(GameClient *cl) {
   return false;
 }
 
+GameEntity *testFreed;
+
 void G_FreeEntity(GameEntity *ent) {
+  testFreed = ent;
 }
 
 void G_RadiusDamage(GameEntity *inflictor, GameEntity *attacker, GameEntity *ignore, int32_t damage,

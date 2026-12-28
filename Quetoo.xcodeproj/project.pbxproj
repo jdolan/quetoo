@@ -741,6 +741,7 @@
 		ACE7E5000000000000000C06 /* check_g_aces_ground_guns.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B06 /* check_g_aces_ground_guns.c */; };
 		ACE7E5000000000000000C07 /* check_g_aces_mission.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B07 /* check_g_aces_mission.c */; };
 		ACE7E5000000000000000C08 /* check_g_aces_objective.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B08 /* check_g_aces_objective.c */; };
+		ACE7E5000000000000000C10 /* check_g_aces_parked.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B10 /* check_g_aces_parked.c */; };
 		ACE7E5000000000000000C09 /* check_g_aces_roster.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B09 /* check_g_aces_roster.c */; };
 		ACE7E5000000000000000C0A /* check_g_aces_scenario.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0A /* check_g_aces_scenario.c */; };
 		ACE7E5000000000000000C0B /* check_g_aces_score.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0B /* check_g_aces_score.c */; };
@@ -3712,6 +3713,7 @@
 		ACE7E5000000000000000B06 /* check_g_aces_ground_guns.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_ground_guns.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B07 /* check_g_aces_mission.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_mission.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B08 /* check_g_aces_objective.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_objective.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000B10 /* check_g_aces_parked.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_parked.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B09 /* check_g_aces_roster.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_roster.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0A /* check_g_aces_scenario.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_scenario.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0B /* check_g_aces_score.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_score.c; sourceTree = "<group>"; };
@@ -6332,6 +6334,7 @@
 				ACE7E5000000000000000B06 /* check_g_aces_ground_guns.c */,
 				ACE7E5000000000000000B07 /* check_g_aces_mission.c */,
 				ACE7E5000000000000000B08 /* check_g_aces_objective.c */,
+				ACE7E5000000000000000B10 /* check_g_aces_parked.c */,
 				ACE7E5000000000000000B09 /* check_g_aces_roster.c */,
 				ACE7E5000000000000000B0A /* check_g_aces_scenario.c */,
 				ACE7E5000000000000000B0B /* check_g_aces_score.c */,
@@ -9611,6 +9614,7 @@
 				ACE7E5000000000000000C06 /* check_g_aces_ground_guns.c in Sources */,
 				ACE7E5000000000000000C07 /* check_g_aces_mission.c in Sources */,
 				ACE7E5000000000000000C08 /* check_g_aces_objective.c in Sources */,
+				ACE7E5000000000000000C10 /* check_g_aces_parked.c in Sources */,
 				ACE7E5000000000000000C09 /* check_g_aces_roster.c in Sources */,
 				ACE7E5000000000000000C0A /* check_g_aces_scenario.c in Sources */,
 				ACE7E5000000000000000C0B /* check_g_aces_score.c in Sources */,
