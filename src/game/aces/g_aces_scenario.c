@@ -588,6 +588,48 @@ static int32_t Flight_Places(const GameInfoFlight *flight, int32_t place, bool c
 }
 
 /**
+ * @brief Places the seats that `want`, in order, on their team's fields. A place is for an aircraft: a flight may fly more
+ * than one type, and one needs more room than another, or is kept at fewer fields. So each seat counts the places for
+ * its own aircraft, as Flight_Places, and the seats before it that have a place spend those of them that they take, of
+ * whatever aircraft, as the bots that fill them have not spawned yet, and the fields do not show them.
+ * @param want The seats that need a place.
+ * @param clear As Flight_Places.
+ * @param fits If not NULL, set for each seat of the flight, true for each that `want` and has a place.
+ * @return The number of seats that have one.
+ */
+static int32_t Flight_Fit(const GameInfoFlight *flight, const bool *want, bool clear, bool *fits) {
+
+  // the places for each aircraft that the flight flies, counted when the first seat that flies it is placed
+  int32_t places[G_MAX_FLIGHT_CREWS];
+  memset(places, -1, sizeof(places));
+
+  const int32_t count = Flight_Count(flight->aircraft);
+  int32_t fit = 0;
+
+  for (int32_t i = 0; i < flight->count; i++) {
+
+    bool has = false;
+
+    if (want[i]) {
+      const int32_t aircraft = i % count;
+
+      if (places[aircraft] < 0) {
+        places[aircraft] = Flight_Places(flight, i, clear);
+      }
+
+      has = places[aircraft] - fit >= 1;
+      fit += has;
+    }
+
+    if (fits) {
+      fits[i] = has;
+    }
+  }
+
+  return fit;
+}
+
+/**
  * @brief Seats a bot in a seat of a flight: the bot of the roster its flight names first, or else one of its
  * team's, flying the aircraft that its seat names, as a connection does. The seat is the client's own before
  * the bot connects.
@@ -664,17 +706,29 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
   }
 
   // and a place to stand for each of them, on its team's fields, which another flight may fill: aircraft that spawn
-  // where there is none spawn on one another, and collide. The flight waits for those ahead of it to be gone, unless
-  // there are no places for it at the fields at all, however empty they are, which waiting does not mend. An aircraft
-  // that does not leave its place, a human's idling there, would hold it on the ground for good, so it waits so long,
-  // and then takes off with as many as it has places for; the rest follow as places clear
-  int32_t seats = bots;
+  // where there is none spawn on one another, and collide. Each has a place for its own aircraft, as Flight_Fit finds
+  // them. The flight waits for those ahead of it to be gone, unless there are no places for it at the fields at all,
+  // however empty they are, which waiting does not mend. An aircraft that does not leave its place, a human's idling
+  // there, would hold it on the ground for good, so it waits so long, and then takes off with the seats that have
+  // places; the rest follow as places clear
+  bool want[G_MAX_FLIGHT_CREWS] = { false };
+  bool fits[G_MAX_FLIGHT_CREWS];
+
+  for (int32_t i = 0; i < flight->count; i++) {
+    want[i] = !Flight_Held(flight, i);
+    fits[i] = true;
+  }
 
   if (!flight->passing && bots > 0) {
-    const int32_t clear = Flight_Places(flight, 0, true);
+    const int32_t clear = Flight_Fit(flight, want, true, fits);
 
-    if (clear >= bots || Flight_Places(flight, 0, false) < bots) {
+    if (clear >= bots || Flight_Fit(flight, want, false, NULL) < bots) {
       flight->crowdedSince = 0;
+
+      // it takes off whole: it is not crowded, or waiting would not mend it
+      for (int32_t i = 0; i < flight->count; i++) {
+        fits[i] = true;
+      }
     } else {
       if (!flight->crowdedSince) {
         flight->crowdedSince = gameLevel.time;
@@ -683,8 +737,6 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
       if (gameLevel.time - flight->crowdedSince < G_FLIGHT_CROWD_MILLIS || clear < 1) {
         return false;
       }
-
-      seats = clear;
     }
   }
 
@@ -696,7 +748,7 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
     }
 
     // a seat that has no place waits for one, and its bot spawns on the field, as Flight_Refill finds it
-    if (seats-- < 1) {
+    if (!fits[i]) {
       flight->crews[i] = NULL;
       flight->home[i] = false;
       flight->down[i] = false;
@@ -736,37 +788,27 @@ static bool Flight_TakeOff(GameInfoFlight *flight) {
 
 /**
  * @brief Seats a bot in each seat that needs one, if a client slot is free for it: where a human left in the air, or,
- * where the flight took off without it, on the field, once there is a place for it there.
- * @details A place is for an aircraft: a flight may fly more than one type, and one needs more room than another, or is
- * kept at fewer fields. So each seat that waits for the field counts the places for its own aircraft, and those that the
- * seats seated before it this frame will take, of whatever aircraft, are spent from them: those bots have not spawned yet.
+ * where the flight took off without it, on the field, once there is a place for it there, as Flight_Fit finds it.
  */
 static void Flight_Refill(GameInfoFlight *flight) {
 
-  // the places for each aircraft that the flight flies, counted when the first seat that flies it waits
-  int32_t places[G_MAX_FLIGHT_CREWS];
-  memset(places, -1, sizeof(places));
-
-  int32_t seated = 0;
+  // a bot that spawns on its field, as one does that the flight took off without, waits for a place there to clear
+  bool want[G_MAX_FLIGHT_CREWS] = { false };
+  bool field = false;
 
   for (int32_t i = 0; i < flight->count; i++) {
-    if (!flight->refill[i]) {
+    want[i] = flight->refill[i] && !flight->takeOver[i];
+    field |= want[i];
+  }
+
+  bool fits[G_MAX_FLIGHT_CREWS] = { false };
+  if (field) {
+    Flight_Fit(flight, want, true, fits);
+  }
+
+  for (int32_t i = 0; i < flight->count; i++) {
+    if (!flight->refill[i] || (want[i] && !fits[i])) {
       continue;
-    }
-
-    // a bot that spawns on its field, as one does that the flight took off without, waits for a place there to clear
-    const bool field = !flight->takeOver[i];
-
-    if (field) {
-      const int32_t aircraft = i % Flight_Count(flight->aircraft);
-
-      if (places[aircraft] < 0) {
-        places[aircraft] = Flight_Places(flight, i, true);
-      }
-
-      if (places[aircraft] - seated < 1) {
-        continue;
-      }
     }
 
     GameClient *cl = NULL;
@@ -779,9 +821,7 @@ static void Flight_Refill(GameInfoFlight *flight) {
     if (cl) {
       Flight_Seat(flight, i, cl);
 
-      if (field) {
-        seated++;
-      } else {
+      if (!want[i]) {
         gi.BroadcastPrint(PRINT_HIGH, "A bot takes the seat of a pilot who left %s\n", flight->name);
       }
     }
