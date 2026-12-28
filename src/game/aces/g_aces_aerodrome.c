@@ -77,6 +77,12 @@ GameAerodrome gameAerodromes[MAX_AERODROMES];
 int32_t gameNumAerodromes;
 
 /**
+ * @see g_aces.h
+ */
+GameHangar gameHangars[G_MAX_HANGARS];
+int32_t gameNumHangars;
+
+/**
  * @return True if the client may fly the aircraft from the aerodrome: in team play, only one their own
  * team flew, and only one the aerodrome keeps.
  */
@@ -796,6 +802,9 @@ void G_InitAerodromes(void) {
 
     G_Aerodrome_Publish(aerodrome);
   }
+
+  // each hangar to the field it stands at
+  G_InitHangars();
 }
 
 /**
@@ -846,6 +855,9 @@ static void G_Aerodrome_Close(GameAerodrome *aerodrome, const GameEntity *attack
   }
 
   G_Aerodrome_Publish(aerodrome);
+
+  // its field's hangars go up with it, and stand ruined until it is repaired
+  G_Hangars_Blow((int32_t) (aerodrome - gameAerodromes));
 }
 
 /**
@@ -914,6 +926,8 @@ void G_RunAerodromes(void) {
 
       gi.BroadcastPrint(PRINT_HIGH, "%s is repaired, and open again\n", aerodrome->name);
       G_Aerodrome_Publish(aerodrome);
+
+      G_Hangars_Repair(i);
     }
   }
 }
@@ -967,12 +981,13 @@ static void G_SettleHangar(GameEntity *ent) {
 }
 
 /*QUAKED func_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 8.1)
- Aces: a timber hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be damaged. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger. It comes in three sizes, each its model and its box: hangar.obj, 8.1 m to the ridge and the default; hangar-medium.obj, 10.8 m on the same footprint; and hangar-large.obj, 45 by 52 m, for the bombers. aces-data's scripts/aces/place_hangars.py gives each field its sizes.
+ Aces: a timber hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; shots and bombs do it no harm. The client game draws its model. When the aerodrome whose field it stands at is bombed out, it is blown up, one after another with the field's others over about three seconds, and is a ruin, burning for two minutes and smoking on, a heap of rubble that stands 3.5 m at most, until the aerodrome is repaired and open again, when the hangar stands as it was. A hangar that stands at no field of a team's, or at one that the scenario does not use, is never blown up. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger. It comes in three sizes, each its model and its box: hangar.obj, 8.1 m to the ridge and the default; hangar-medium.obj, 10.8 m on the same footprint; and hangar-large.obj, 45 by 52 m, for the bombers. aces-data's scripts/aces/place_hangars.py gives each field its sizes.
 
  -------- Keys --------
  origin : The middle of its floor. It is set down on the highest ground under its footprint, within 10 m of here.
  angle : The way its doors face, in degrees (default 0, east).
  model : The hangar (default models/mapobjects/buildings/hangar/hangar.obj).
+ ruin : Its ruin, which its model is when it is blown up (default its model's name with -ruin before the .obj: hangar-ruin.obj, hangar-medium-ruin.obj, hangar-large-ruin.obj).
  mins : Its box, about its origin as it faces east (default -14.97 -11.36 0).
  maxs : Its box, about its origin as it faces east (default 14.97 11.36 8.1).
 */
@@ -994,6 +1009,194 @@ void G_func_hangar(GameEntity *ent) {
   G_SettleHangar(ent);
 
   gi.LinkEntity(ent);
+
+  // its ruin, if its model has one, which it is blown up to when its aerodrome is bombed out
+  char ruinName[MAX_QPATH];
+  const char *ruin = gi.EntityValue(ent->def, "ruin")->nullableString;
+  if (!ruin) {
+    const char *path = model ?: "models/mapobjects/buildings/hangar/hangar.obj";
+    const char *dot = strrchr(path, '.');
+    Str_Format(ruinName, sizeof(ruinName), "%.*s-ruin.obj", (int32_t) (dot ? dot - path : (ptrdiff_t) Str_Length(path)), path);
+    ruin = ruinName;
+  }
+
+  if (gameNumHangars == G_MAX_HANGARS) {
+    G_Warn("%s is one more than the %d hangars a level blows up, and stands for good\n", etos(ent), G_MAX_HANGARS);
+    return;
+  }
+
+  if (!gi.FileExists(ruin)) {
+    G_Warn("%s has no ruin, %s, and stands for good\n", etos(ent), ruin);
+    return;
+  }
+
+  GameHangar *h = &gameHangars[gameNumHangars++];
+  *h = (GameHangar) {
+    .ent = ent,
+    .aerodrome = -1,
+    .model = ent->s.model1,
+    .ruinModel = gi.ModelIndex(ruin),
+    .bounds = ent->bounds,
+  };
+}
+
+/**
+ * @brief How far, in metres, outside a field's box a hangar still stands at it: the scenarios stand them at the back,
+ * within it or a few metres beyond.
+ */
+#define G_HANGAR_REACH 60.f
+
+/**
+ * @brief How long, in milliseconds, the hangars of an aerodrome that is bombed out are blown up over, one after
+ * another; how long a ruin burns, flames and black smoke, before it smoulders on, which is until its aerodrome
+ * is repaired; and how high, in metres, it is solid to, a heap of rubble and a few standing walls.
+ */
+#define G_HANGAR_BLAST_MILLIS 3000
+#define G_HANGAR_BURN_MILLIS 120000
+#define G_HANGAR_RUIN_HEIGHT 3.5f
+
+/**
+ * @see g_aces.h
+ */
+void G_InitHangars(void) {
+
+  for (int32_t i = 0; i < gameNumHangars; i++) {
+    GameHangar *h = &gameHangars[i];
+    const Vec3 at = h->ent->s.origin;
+
+    for (int32_t j = 0; j < gameNumAerodromes && h->aerodrome < 0; j++) {
+      const GameAerodrome *aerodrome = &gameAerodromes[j];
+
+      if (aerodrome->air || !aerodrome->entity || !aerodrome->entity->inUse) {
+        continue;
+      }
+
+      const Box3 field = aerodrome->entity->absBounds;
+      if (at.x >= field.mins.x - G_HANGAR_REACH && at.x <= field.maxs.x + G_HANGAR_REACH &&
+          at.y >= field.mins.y - G_HANGAR_REACH && at.y <= field.maxs.y + G_HANGAR_REACH) {
+        h->aerodrome = j;
+      }
+    }
+
+    G_Debug("func_hangar @ %s belongs to %s\n", vtos(at), h->aerodrome < 0 ? "no aerodrome" : gameAerodromes[h->aerodrome].name);
+  }
+}
+
+/**
+ * @return The hangar that an entity is, or NULL.
+ */
+static GameHangar *G_Hangar(const GameEntity *ent) {
+
+  for (int32_t i = 0; i < gameNumHangars; i++) {
+    if (gameHangars[i].ent == ent) {
+      return &gameHangars[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @brief Blows the hangar up: a ruin in its place, burning, whose solid box is a heap of rubble, and a blast that
+ * the client game draws.
+ */
+static void G_Hangar_Blow(GameHangar *h) {
+
+  GameEntity *ent = h->ent;
+
+  h->blowAt = 0;
+  h->blownAt = Maxui64(gameLevel.time, 1);
+
+  G_Debug("func_hangar @ %s is blown up\n", vtos(ent->s.origin));
+
+  const Vec3 middle = Box3_Center(ent->absBounds);
+  const Vec3 half = Vec3_Scale(Box3_Size(ent->absBounds), .5f);
+
+  ent->s.model1 = h->ruinModel;
+  ent->s.effects |= EF_ENGINE_FIRE | EF_ENGINE_SMOKE;
+  ent->bounds.maxs.z = Minf(h->bounds.maxs.z, G_HANGAR_RUIN_HEIGHT);
+
+  gi.LinkEntity(ent);
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(AE_HANGAR_DESTROYED);
+  gi.WritePosition(middle);
+  gi.WriteByte((int32_t) Clampf(half.x, 1.f, 255.f));
+  gi.WriteByte((int32_t) Clampf(half.y, 1.f, 255.f));
+  gi.Multicast(middle, MULTICAST_PHS);
+}
+
+/**
+ * @brief Blows the hangar up when its time comes, and puts its flames out when its two minutes are up, leaving
+ * it to smoulder.
+ */
+static void G_Hangar_Think(GameEntity *ent) {
+
+  GameHangar *h = G_Hangar(ent);
+  if (!h) {
+    return;
+  }
+
+  if (h->blowAt && gameLevel.time >= h->blowAt) {
+    G_Hangar_Blow(h);
+  }
+
+  if (h->blownAt && (ent->s.effects & EF_ENGINE_FIRE) && gameLevel.time - h->blownAt >= G_HANGAR_BURN_MILLIS) {
+    ent->s.effects &= ~EF_ENGINE_FIRE;
+  }
+
+  if (h->blowAt) {
+    ent->nextThink = h->blowAt;
+  } else if (h->blownAt && (ent->s.effects & EF_ENGINE_FIRE)) {
+    ent->nextThink = h->blownAt + G_HANGAR_BURN_MILLIS;
+  } else {
+    ent->nextThink = 0;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Hangars_Blow(int32_t aerodrome) {
+
+  for (int32_t i = 0; i < gameNumHangars; i++) {
+    GameHangar *h = &gameHangars[i];
+
+    if (h->aerodrome != aerodrome || !h->ent->inUse || h->blowAt || h->blownAt) {
+      continue;
+    }
+
+    // the field's hangars go up in a rolling blast, not in one
+    h->blowAt = gameLevel.time + (uint32_t) (Randomf() * G_HANGAR_BLAST_MILLIS) + QUETOO_TICK_MILLIS;
+
+    h->ent->Think = G_Hangar_Think;
+    h->ent->nextThink = h->blowAt;
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Hangars_Repair(int32_t aerodrome) {
+
+  for (int32_t i = 0; i < gameNumHangars; i++) {
+    GameHangar *h = &gameHangars[i];
+
+    if (h->aerodrome != aerodrome || !h->ent->inUse || (!h->blowAt && !h->blownAt)) {
+      continue;
+    }
+
+    GameEntity *ent = h->ent;
+
+    h->blowAt = h->blownAt = 0;
+
+    ent->s.model1 = h->model;
+    ent->s.effects &= ~(EF_ENGINE_FIRE | EF_ENGINE_SMOKE);
+    ent->bounds = h->bounds;
+    ent->nextThink = 0;
+
+    gi.LinkEntity(ent);
+  }
 }
 
 /**

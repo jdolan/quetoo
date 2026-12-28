@@ -768,6 +768,96 @@ void Cg_Burst(const Vec3 origin, float scale, bool earth) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
+
+  // a hangar of 30 by 23 m is 1.3, and the bombers' of 45 by 52 m is 2.1
+  const float k = Clampf(sqrtf(halfX * halfY) / 12.f, 1.f, 3.f);
+
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = middle,
+    .sample = cgameMedia.sounds.explosion,
+  });
+
+  Cg_AddLight(&(const CGameLight) {
+    .origin = middle,
+    .radius = 70.f * k,
+    .color = MakeVec3(1.f, .6f, .3f),
+    .intensity = 3.f,
+    .decay = 1200,
+  });
+
+  // fireballs, over the whole of its footprint, and above it
+  for (int32_t i = 0; i < 5 + (int32_t) (4.f * k); i++) {
+    Cg_AddWindSprite(&(CGameSprite) {
+      .animation = cgameMedia.sprites.explosion,
+      .origin = Vec3_Add(middle, MakeVec3(RandomRangef(-.8f, .8f) * halfX, RandomRangef(-.8f, .8f) * halfY, RandomRangef(-2.f, 3.f))),
+      .velocity = MakeVec3(0.f, 0.f, RandomRangef(2.f, 8.f)),
+      .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosion, RandomRangef(16.f, 28.f)),
+      .size = RandomRangef(8.f, 13.f) * k,
+      .sizeVelocity = RandomRangef(4.f, 8.f),
+      .rotation = RandomRadian(),
+      .color = MakeVec3(1.f, 1.f, 1.f),
+    });
+  }
+
+  // its shock races out along the ground, to a little beyond its walls
+  Cg_AddWindSprite(&(CGameSprite) {
+    .animation = cgameMedia.sprites.explosionRing02,
+    .origin = Vec3_Add(middle, MakeVec3(0.f, 0.f, -2.5f)),
+    .lifetime = Cg_AnimationLifetime(cgameMedia.sprites.explosionRing02, 20),
+    .size = 10.f * k,
+    .sizeVelocity = 220.f * k,
+    .sizeAcceleration = -220.f * k,
+    .rotation = RandomRadian(),
+    .dir = Vec3_Up(),
+    .color = MakeVec3(.6f, .55f, .5f),
+  });
+
+  // its timbers and the scraps of its roof, thrown up and out, to fall back across the field
+  for (int32_t i = 0; i < 30 + (int32_t) (30.f * k); i++) {
+    const bool canvas = Randomf() < .3f;
+    const Vec3 out = MakeVec3(RandomRangef(-1.f, 1.f) * halfX, RandomRangef(-1.f, 1.f) * halfY, 0.f);
+
+    Cg_AddSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.particle,
+      .origin = Vec3_Add(middle, Vec3_Scale(out, .6f)),
+      .velocity = Vec3_Add(Vec3_Scale(out, RandomRangef(.5f, 1.4f)), MakeVec3(0.f, 0.f, RandomRangef(14.f, 34.f))),
+      .acceleration.z = -PM_GRAVITY,
+      .friction = canvas ? 1.5f : .15f,
+      .size = canvas ? RandomRangef(.5f, 1.4f) : RandomRangef(.3f, 1.1f),
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-5.f, 5.f),
+      .lifetime = RandomRangeu(2000, 4500),
+      .color = canvas ? MakeVec3(.5f, .45f, .33f) : MakeVec3(.28f, .2f, .13f),
+      .lighting = 1.f,
+    });
+  }
+
+  // dust, and the first of its black smoke, which a burning ruin goes on making
+  for (int32_t i = 0; i < 8 + (int32_t) (8.f * k); i++) {
+    const bool smoke = i & 1;
+
+    Cg_AddWindSprite(&(CGameSprite) {
+      .atlasImage = cgameMedia.sprites.smoke,
+      .origin = Vec3_Add(middle, MakeVec3(RandomRangef(-.7f, .7f) * halfX, RandomRangef(-.7f, .7f) * halfY, RandomRangef(-2.f, 2.f))),
+      .velocity = MakeVec3(RandomRangef(-4.f, 4.f), RandomRangef(-4.f, 4.f), smoke ? RandomRangef(8.f, 18.f) : RandomRangef(3.f, 8.f)),
+      .friction = 1.f,
+      .size = RandomRangef(8.f, 14.f) * k,
+      .sizeVelocity = smoke ? 3.f * k : 5.f * k,
+      .sizeAcceleration = -.1f,
+      .rotation = RandomRadian(),
+      .rotationVelocity = RandomRangef(-.2f, .2f),
+      .lifetime = RandomRangeu(smoke ? 9000 : 5000, smoke ? 14000 : 8000),
+      .color = smoke ? MakeVec3(.05f, .045f, .04f) : MakeVec3(.5f, .46f, .4f),
+      .endColor = Vec3_One(),
+      .flags = smoke ? SPRITE_DARKEN : 0,
+    });
+  }
+}
+
+/**
  * @brief The fireball of a crash: its fuel goes up at once, in a flash, and the burning spray of it is
  * flung on along the way the aircraft was going.
  */

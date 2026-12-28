@@ -761,6 +761,12 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       Cg_AircraftCrash(origin, velocity, cgi.ReadShort());
       break;
     }
+    case AE_HANGAR_DESTROYED: {
+      const Vec3 middle = cgi.ReadPosition();
+      const float halfX = cgi.ReadByte();
+      Cg_HangarDestroyed(middle, halfX, cgi.ReadByte());
+      break;
+    }
     default:
       Cg_Error("Bad aircraft effect %d\n", effect);
   }

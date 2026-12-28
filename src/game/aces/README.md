@@ -327,8 +327,14 @@ stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map'
 
 A field's hangars, its `func_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
 in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
-turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
-can not be damaged. It is set down on the highest ground under its footprint, its walls running on below its
+turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. Shots and
+bombs do it no harm, but **when the aerodrome whose field it stands at is bombed out, it is blown up**: its field's
+hangars go up one after another over about three seconds, in a blast of fire, dust and flung timber, and each is a ruin,
+burning for two minutes and smoking on, a heap of rubble that stands at most 3.5 m, until the aerodrome is repaired and open
+again, when the hangar stands as it was. A hangar belongs to the ground aerodrome whose field holds it, within 60 m;
+one that stands at no field of a team's, or at a field that the scenario does not use, is never blown up. A ruin is its
+model's name with `-ruin` before the `.obj`, or its `ruin` key's (`hangar-ruin.obj`, `hangar-medium-ruin.obj` and
+`hangar-large-ruin.obj`, which aces-data's `scripts/aces/hangar_ruin.py` makes from the hangar's own mesh). It is set down on the highest ground under its footprint, its walls running on below its
 floor, so that it never floats on a slope. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
 hangar's footprint. The client game draws its model. It comes in three sizes, each its `model` and its `mins` and
 `maxs`: `hangar.obj`, 8.1 m to the ridge and the default, `hangar-medium.obj`, 10.8 m on the same footprint, and

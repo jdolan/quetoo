@@ -973,7 +973,64 @@ bool Cg_BeyondShadows(const Vec3 origin) {
 }
 
 /**
- * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`.
+ * @brief The flames and the smoke of a hangar that is blown up: while it burns, flames over its ruin, its light, and
+ * a column of black smoke that a pilot sees from kilometres, which marks a field that is bombed out; then, until its
+ * aerodrome is repaired, a thin grey smoke from the embers.
+ */
+static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
+
+  if (!Cg_TrailDue(&ent->timestamp, burning ? 140 : 450)) {
+    return;
+  }
+
+  const Vec3 center = Box3_Center(ent->absBounds);
+  const Vec3 size = Box3_Size(ent->absBounds);
+  const Vec3 floor = MakeVec3(center.x, center.y, ent->absBounds.mins.z + 1.f);
+
+  const Vec3 at = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 0.f));
+
+  if (burning) {
+    Cg_AddLight(&(const CGameLight) {
+      .origin = Vec3_Add(floor, MakeVec3(0.f, 0.f, 3.f)),
+      .radius = .8f * Maxf(size.x, size.y),
+      .color = MakeVec3(1.f, .55f, .25f),
+      .intensity = 1.5f,
+      .decay = 300,
+    });
+
+    for (int32_t i = 0; i < 2; i++) {
+      Cg_AddSprite(&(CGameSprite) {
+        .atlasImage = cgameMedia.sprites.flame,
+        .origin = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 0.f)),
+        .velocity = MakeVec3(RandomRangef(-.8f, .8f), RandomRangef(-.8f, .8f), RandomRangef(3.f, 7.f)),
+        .lifetime = RandomRangeu(600, 1200),
+        .size = RandomRangef(2.f, 4.f),
+        .sizeVelocity = -2.f,
+        .rotation = RandomRadian(),
+        .color = ColorHSV(RandomRangef(15.f, 45.f), 1.f, 1.f).vec3,
+      });
+    }
+  }
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(at, MakeVec3(0.f, 0.f, 2.f)),
+    .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), burning ? RandomRangef(6.f, 12.f) : RandomRangef(2.f, 4.f)),
+    .size = burning ? RandomRangef(4.f, 7.f) : RandomRangef(2.f, 4.f),
+    .sizeVelocity = burning ? 2.f : 1.f,
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.2f, .2f),
+    .lifetime = burning ? RandomRangeu(9000, 14000) : RandomRangeu(5000, 9000),
+    .color = burning ? MakeVec3(.06f, .055f, .05f) : MakeVec3(.3f, .29f, .27f),
+    .endColor = burning ? Vec3_One() : Vec3_Zero(),
+    .lighting = burning ? 0.f : 1.f,
+    .flags = burning ? SPRITE_DARKEN : 0,
+  });
+}
+
+/**
+ * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`. A hangar
+ * that is blown up burns and smokes.
  * @return False if it is another kind of entity, which is not added.
  */
 static bool Cg_AddObject(ClientEntity *ent) {
@@ -981,7 +1038,7 @@ static bool Cg_AddObject(ClientEntity *ent) {
   const EntityState *s = &ent->current;
   const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
 
-  if (!IS_MESH_MODEL(model) || s->effects || s->trail) {
+  if (!IS_MESH_MODEL(model) || (s->effects & ~(EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) || s->trail) {
     return false;
   }
 
@@ -997,6 +1054,11 @@ static bool Cg_AddObject(ClientEntity *ent) {
     .color = Vec4_One(),
     .fadeDistance = Cg_ObjectDistance(),
   });
+
+  // its fire and its smoke are seen from farther off than it is
+  if (s->effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) {
+    Cg_HangarRuin(ent, s->effects & EF_ENGINE_FIRE);
+  }
 
   return true;
 }
