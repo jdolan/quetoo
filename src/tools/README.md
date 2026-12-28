@@ -58,7 +58,7 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `tracks` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `aerodromes` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
@@ -194,7 +194,7 @@ lists a subcommand's options.
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
 | `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
-| `terrainfu tracks` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
+| `terrainfu aerodromes` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
 | `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
@@ -226,14 +226,14 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   density, and none where it is less, so a wood painted faintly has no trees at all: paint a wood as green as a wood.
 - The city is wherever its layer is painted over half opaque, as `terrainfu ground --city` and sceneryfu's `--city`
   read its mask.
-- `tracks*` is an optional group: roads that the map and its ground draw but that carry no houses, as the road to each
-  aerodrome that `terrainfu tracks` lays. They are red in the terrain map as the roads are, and the woods are cleared from
-  them and a texel beyond their edges. `NAME-houses.png` is the terrain map as it is without them, which is what
-  sceneryfu reads: it stands its farms along every road's edge at random, and one road more would move all of them, and
-  so bake the whole map and its pk3 again. It is written only when the file has tracks. A map that has them sets
-  `<map>_TRACKS` in aces-data's maps Makefile, which reads houses where the map's buildings are stood.
-- `verges*` is another optional group: the trees along the tracks, green in the terrain map, which `terrainfu tracks`
-  lays as `terrainfu detail` lays the roadside trees along the other roads. The houses image leaves them out too.
+- A layer of `roads*` or `forest*` whose name ends in `-aerodromes` is the road that `terrainfu aerodromes` lays to each
+  aerodrome, or the trees along it. It is a road, or woods, as any other of its group: red in the terrain map, or green,
+  and the woods are cleared from the road and a texel beyond its edges. But it carries no houses: `NAME-houses.png` is the
+  terrain map as it is without such layers, which is what sceneryfu reads, since it stands its farms along every road's
+  edge at random, and one road more would move all of them, and so bake the whole map and its pk3 again. It is written only
+  when the file has such a layer. A map that has them sets `<map>_AERODROMES` in aces-data's maps Makefile, which reads
+  houses where the map's buildings are stood. The end of the name is the one exception to a layer belonging to a group by
+  its start, and `APART` in `xcf.py` is the one place it is kept.
 - The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
   is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
   `terrainfu front` draws from points fades, so the front-line trenches, where the mask is 0.8, lie about a fifth of
@@ -804,19 +804,19 @@ terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/ver
 
 It needs numpy, scipy and Pillow.
 
-### terrainfu tracks
+### terrainfu aerodromes
 
-Lays a road from each of a map's aerodromes to the nearest road that the map has, as a layer of its `.xcf`, `tracks-aerodromes`.
+Lays a road from each of a map's aerodromes to the nearest road that the map has, as a layer of its `.xcf`, `roads-aerodromes`.
 A lorry unloads at the hangars, and a pilot who is lost follows a road home, so it is as wide as the other main roads.
 
 ```sh
-terrainfu tracks cappy.xcf cappy.xcf --size 16224 --z-range 0 800 --aerodromes scenarios/cappy/_aerodromes.ent \
+terrainfu aerodromes cappy.xcf cappy.xcf --size 16224 --z-range 0 800 --aerodromes scenarios/cappy/_aerodromes.ent \
   --preset picardy --village-spur 300 --map cappy.map --buildings buildings.json \
   --keep-off scenarios/cappy/_guns.ent scenarios/cappy/_nests.ent
-terrainfu tracks cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview tracks.png    # to look
+terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview aerodromes.png    # to look
 ```
 
-- It reads the map from the `.xcf` as `terrainfu xcf` does, without any `tracks*` layer, and routes anew each time, so it
+- It reads the map from the `.xcf` as `terrainfu xcf` does, without any layer that ends in `-aerodromes`, and routes anew each time, so it
   is run again as often as the fields or the painting change, and replaces its layer. GIMP 3 renders and writes the
   file, as for `terrainfu detail`; with `--dry-run` it writes none.
 - A road is the path of least effort at the terrain map's own pixels, as `terrainfu roads` finds one: it climbs little,
@@ -832,16 +832,17 @@ terrainfu tracks cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview t
 - The line is the Gaussian mean of the path's cells, its ends held, `--width` (16 units, two texels of 2048) across. If
   it strays on to what it must keep off, it is laid again by a wider margin, to 5 pixels. It exits 1 and names any road
   that still breaks a rule, as its fault.
-- Trees line it, as they line the other roads, in a second layer, `verges-aerodromes`: `terrainfu detail`'s own rule
+- Trees line it, as they line the other roads, in a second layer, `forest-aerodromes`: `terrainfu detail`'s own rule
   for the roads' roadside trees (a row a texel and a half across, from 2 units beyond the road's edge, in stretches of a
   few hundred units, over `--verges` of the land beside the road, 55% as there), from the same noise, which the ground's
   `--preset` or `--seed` picks. They stand on open land only, none in a wood, a village, the water or the front, and none
   within 300 units of a landing ground or of the ends of its line, nor 10 units from a building's footprint, nor 40 from
   a gun or a nest. The share is of the land beside each new road by itself, so that a short road is lined as a long one is, and a road in a hollow of the noise is not left bare.
   `--village-spur`, as sceneryfu's, finds the villages whose streets are kept free of them. `--verges 0` lays none.
-- The groups `tracks*` and `verges*` are optional in `terrainfu xcf`, which adds the first to the terrain map's red, clears
-  the woods from it, adds the second to its green, and writes the map as it was without them as `NAME-houses.png`, for
-  sceneryfu.
+- The layers are named for the groups they belong to, `roads*` and `forest*`, so that the painter treats them as any other
+  road and woods. `terrainfu xcf` adds the first to the terrain map's red, clears the woods from it, adds the second to its
+  green, and writes the map as it was without layers that end in `-aerodromes` as `NAME-houses.png`, for sceneryfu.
+  `terrainfu detail` leaves the second alone: it takes no mask, and what it lays goes above the woods only.
 
 It needs numpy, scipy, scikit-image and Pillow, and GIMP 3.
 
@@ -888,7 +889,7 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   names a hub on its nearest corner, the first of a junction's, and `net` is `road` where it is absent, and `river` and
   `rail` are for nets to come.
 - A vehicle keeps 2 to 2.5 units to the right of the line, and is 1.2 wide beyond that, so: a road is cut `--edge` (10 units)
-  inside the terrain's edge, where the sky box's walls stand; and, given `--map` and `--buildings` (as `terrainfu tracks`
+  inside the terrain's edge, where the sky box's walls stand; and, given `--map` and `--buildings` (as `terrainfu aerodromes`
   takes them), the line is moved from a building that stands within 4 units of it, toward the free side, as far as the
   painted road has room (the line stays 2 units inside its edge, or where the road is narrower no nearer than it was). The
   move is smooth, tapers to nothing at the ends, and takes the corners closer along it so that the straights follow it.

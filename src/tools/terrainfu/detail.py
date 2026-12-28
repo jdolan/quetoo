@@ -9,7 +9,9 @@ these are trees where real country has them, painted as green as the woods.
 The pass runs once. Its layers join the forest group, above the woods, each in a colour of its own so that the painter
 can tell them apart, and are the painter's from then on, to keep, change or delete as any layer is: the .xcf stays the
 map's one source, and `terrainfu xcf` makes the terrain map from it as ever. Run again, it replaces its own layers and
-mask, and reads the woods as they were painted.
+mask, and reads the woods as they were painted. The layer `forest-aerodromes`, and any other of the forest group whose name
+ends in `-aerodromes`, is `terrainfu aerodromes`' trees along the roads to the aerodromes, and this leaves it alone: it
+is not the woods, takes no mask, and the layers laid here do not go above it.
 
   forest-orchards    plots of orchard behind the villages' houses and yards, in rows
   forest-copses      copses in the fields, the more near the woods
@@ -329,13 +331,14 @@ from gi.repository import Gimp, Gio
 
 work, source = os.environ["DETAIL_WORK"], os.environ["DETAIL_XCF"]
 ours = os.environ["DETAIL_LAYERS"].split(",")
+apart = os.environ["DETAIL_APART"]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
 refused = []
 for layer in image.get_layers():
   name = layer.get_name()
   if name in ours:
     image.remove_layer(layer)
-  elif name.lower().startswith("forest") and layer.get_mask() is not None:
+  elif name.lower().startswith("forest") and not name.lower().endswith(apart) and layer.get_mask() is not None:
     if layer.get_parasite("terrainfu-detail") is None:
       refused.append(name)
     else:
@@ -361,7 +364,10 @@ work, out = os.environ["DETAIL_WORK"], os.environ["DETAIL_OUT"]
 layers = [line.split("\t") for line in open(os.path.join(work, "layers.tsv")).read().splitlines()]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")))
 w, h = image.get_width(), image.get_height()
-woods = [layer for layer in image.get_layers() if layer.get_name().lower().startswith("forest")]
+apart = os.environ["DETAIL_APART"]
+# the aerodromes' trees are `terrainfu aerodromes`' own: no mask of the woods', and the pass's layers go above the woods alone
+woods = [layer for layer in image.get_layers()
+         if layer.get_name().lower().startswith("forest") and not layer.get_name().lower().endswith(apart)]
 
 path = os.path.join(work, "mask.raw")
 mask = open(path, "rb").read() if os.path.exists(path) else None
@@ -425,7 +431,7 @@ def add_arguments(p):
 
 def run(args) -> int:
   from .front import from_band
-  from .xcf import load, render, run_gimp
+  from .xcf import APART, load, render, run_gimp
 
   if not os.path.isfile(args.xcf):
     print(f"terrainfu detail: no such file: {args.xcf}", file=sys.stderr)
@@ -434,7 +440,7 @@ def run(args) -> int:
   seed = args.seed if args.seed is not None else preset["seed"]
   work = tempfile.mkdtemp(prefix="terrainfu-detail-")
   try:
-    run_gimp(STRIP_SCRIPT, dict(DETAIL_WORK=work, DETAIL_XCF=os.path.abspath(args.xcf),
+    run_gimp(STRIP_SCRIPT, dict(DETAIL_WORK=work, DETAIL_XCF=os.path.abspath(args.xcf), DETAIL_APART=APART,
                                 DETAIL_LAYERS=",".join(name for name, _ in LAYERS)), work, 1800)
     if os.path.exists(os.path.join(work, "refused.txt")):
       with open(os.path.join(work, "refused.txt")) as f:
@@ -475,7 +481,7 @@ def run(args) -> int:
     mask8 = np.round(mask * 255).astype(np.uint8)
     if (mask8 < 255).any():
       mask8.tofile(os.path.join(work, "mask.raw"))
-    run_gimp(APPLY_SCRIPT, dict(DETAIL_WORK=work, DETAIL_OUT=os.path.abspath(args.output)), work, 1800)
+    run_gimp(APPLY_SCRIPT, dict(DETAIL_WORK=work, DETAIL_OUT=os.path.abspath(args.output), DETAIL_APART=APART), work, 1800)
 
     # misc_vegetation plants trees where the green is a half or more
     before, after = float((painted >= 0.5).mean()), float((stack(woods, layers, mask) >= 0.5).mean())

@@ -23,6 +23,7 @@ EXTRA_DIST = \
 	test_standinfu.py \
 	terracefu.py \
 	test_terracefu.py \
+	terrainfu/aerodromes.py \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
@@ -43,12 +44,11 @@ EXTRA_DIST = \
 	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
 	terrainfu/town.py \
-	terrainfu/tracks.py \
 	terrainfu/water.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
 	test_roadnet.py \
-	test_tracks.py \
+	test_aerodromes.py \
 	test_dem.py \
 	tools-env.sh \
 	matfu.py \

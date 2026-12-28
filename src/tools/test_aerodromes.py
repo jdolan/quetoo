@@ -8,9 +8,9 @@ try:
   import scipy  # noqa: F401
   import skimage  # noqa: F401
   from skimage.draw import line as draw_line
-  from terrainfu import tracks
+  from terrainfu import aerodromes
 except ImportError:
-  np = tracks = None
+  np = aerodromes = None
 
 SIZE = 6000.0  # the world's extent, in units
 PIXELS = 768  # 7.8 units to a pixel
@@ -56,14 +56,14 @@ def world(roads=(), water=(), woods=()):
 
 def lay(terrain, fields, **kw):
   heights = np.zeros((64, 64))
-  return tracks.lay(terrain, heights, SIZE, (0, 100), fields, **kw)
+  return aerodromes.lay(terrain, heights, SIZE, (0, 100), fields, **kw)
 
 
-@unittest.skipIf(tracks is None, "needs numpy, scipy and scikit-image")
+@unittest.skipIf(aerodromes is None, "needs numpy, scipy and scikit-image")
 class FieldsTest(unittest.TestCase):
 
   def test_a_field_is_read_with_its_heading_its_spawns_and_the_hangars_nearest_it(self):
-    fields = {f.name: f for f in tracks.read_fields(part(("a", 1, -1500, 0, 0), ("b", 2, 1500, 400, 180)))}
+    fields = {f.name: f for f in aerodromes.read_fields(part(("a", 1, -1500, 0, 0), ("b", 2, 1500, 400, 180)))}
     self.assertEqual(set(fields), {"a", "b"})
     self.assertEqual(fields["a"].heading, 0.0)
     self.assertEqual(fields["b"].heading, 180.0)
@@ -74,33 +74,33 @@ class FieldsTest(unittest.TestCase):
 
   def test_the_road_ends_behind_the_end_hangars_whichever_way_the_field_faces(self):
     for heading, sign in ((0, 1), (180, -1)):
-      f = tracks.read_fields(part(("a", 1, 100, 200, heading)))[0]
+      f = aerodromes.read_fields(part(("a", 1, 100, 200, heading)))[0]
       ends = f.ends()
       self.assertEqual(len(ends), 2)
       for x, y in ends:
         u, v = f.local(x, y)
         # the back wall is 355 + the hangar's depth behind the origin, and the apron 22 beyond it
-        self.assertAlmostEqual(u, -(355 + tracks.HANGAR_DEPTH + tracks.APRON), places=3)
+        self.assertAlmostEqual(u, -(355 + aerodromes.HANGAR_DEPTH + aerodromes.APRON), places=3)
         self.assertAlmostEqual(abs(v), 105.0, places=3)
-      self.assertAlmostEqual(ends[0][0], 100 - sign * (355 + tracks.HANGAR_DEPTH + tracks.APRON), places=3)
+      self.assertAlmostEqual(ends[0][0], 100 - sign * (355 + aerodromes.HANGAR_DEPTH + aerodromes.APRON), places=3)
 
   def test_the_zone_and_the_line_hold_the_landing_ground_and_the_axis_beyond_it(self):
-    f = tracks.read_fields(part(("a", 1, 0, 0, 0)))[0]
+    f = aerodromes.read_fields(part(("a", 1, 0, 0, 0)))[0]
     xs = [p[0] for p in f.zone()]
     ys = [p[1] for p in f.zone()]
-    self.assertAlmostEqual(max(xs), 368.73 + tracks.FRONT)
-    self.assertAlmostEqual(max(ys), 184.36 + tracks.SIDE)
-    self.assertLess(min(xs), -368.73 - tracks.REAR + 1e-6)
+    self.assertAlmostEqual(max(xs), 368.73 + aerodromes.FRONT)
+    self.assertAlmostEqual(max(ys), 184.36 + aerodromes.SIDE)
+    self.assertLess(min(xs), -368.73 - aerodromes.REAR + 1e-6)
     line = f.line()
-    self.assertAlmostEqual(max(p[0] for p in line), 368.73 + tracks.FRONT + tracks.LINE)
-    self.assertAlmostEqual(max(p[1] for p in line), tracks.LINE_WIDTH)
+    self.assertAlmostEqual(max(p[0] for p in line), 368.73 + aerodromes.FRONT + aerodromes.LINE)
+    self.assertAlmostEqual(max(p[1] for p in line), aerodromes.LINE_WIDTH)
 
   def test_no_aerodrome_is_an_error(self):
-    with self.assertRaisesRegex(tracks.TracksError, "no func_aerodrome"):
-      tracks.read_fields(mapfile.parse_map('{\n"classname" "info_null"\n"origin" "0 0 0"\n}\n'))
+    with self.assertRaisesRegex(aerodromes.AerodromesError, "no func_aerodrome"):
+      aerodromes.read_fields(mapfile.parse_map('{\n"classname" "info_null"\n"origin" "0 0 0"\n}\n'))
 
 
-@unittest.skipIf(tracks is None, "needs numpy, scipy and scikit-image")
+@unittest.skipIf(aerodromes is None, "needs numpy, scipy and scikit-image")
 class LayTest(unittest.TestCase):
   FIELD = ("a", 1, -1500, 0, 0)
 
@@ -109,7 +109,7 @@ class LayTest(unittest.TestCase):
     return world(roads=[[(1000, -2800), (1000, 2800)]], **kw)
 
   def test_a_road_goes_from_behind_the_hangars_to_the_nearest_road_and_ends_there(self):
-    fields = tracks.read_fields(part(self.FIELD))
+    fields = aerodromes.read_fields(part(self.FIELD))
     laid, made = lay(self.road(), fields)
     (t,) = made
     self.assertEqual(t.problems, [])
@@ -119,104 +119,104 @@ class LayTest(unittest.TestCase):
     self.assertGreater(float(laid.max()), 0.9)
 
   def test_it_keeps_out_of_the_landing_ground_and_does_not_cross_its_line(self):
-    fields = tracks.read_fields(part(self.FIELD))
+    fields = aerodromes.read_fields(part(self.FIELD))
     _, (t,) = lay(self.road(), fields)
-    grid = tracks.Grid(PIXELS, SIZE)
+    grid = aerodromes.Grid(PIXELS, SIZE)
     f = fields[0]
     sides = set()
     for c, r in t.points:
       x, y = grid.world(c, r)
       u, v = f.local(x, y)
       self.assertFalse(-f.half_length < u < f.half_length and abs(v) < f.half_width, (x, y))
-      if abs(u) < f.half_length + tracks.FRONT + tracks.LINE:
+      if abs(u) < f.half_length + aerodromes.FRONT + aerodromes.LINE:
         sides.add(v > 0)
     # all of it, where it runs beside the line, is on one side of it
     self.assertEqual(len(sides), 1)
 
   def test_it_is_drawn_two_texels_wide_by_the_width_it_is_given(self):
-    fields = tracks.read_fields(part(self.FIELD))
+    fields = aerodromes.read_fields(part(self.FIELD))
     narrow, _ = lay(self.road(), fields, width=8.0)
     wide, _ = lay(self.road(), fields, width=24.0)
     self.assertGreater(float((wide > 0.5).sum()), 1.8 * float((narrow > 0.5).sum()))
 
   def test_it_will_not_cross_a_river_and_says_which_field_has_no_road_to_join(self):
-    fields = tracks.read_fields(part(self.FIELD))
+    fields = aerodromes.read_fields(part(self.FIELD))
     river = world(roads=[[(1000, -2800), (1000, 2800)]], water=[(-400, -3000, -300, 3000)])
-    with self.assertRaisesRegex(tracks.TracksError, "^a: no road that it could join"):
+    with self.assertRaisesRegex(aerodromes.AerodromesError, "^a: no road that it could join"):
       lay(river, fields)
 
   def test_it_goes_round_a_building_on_its_way(self):
-    fields = tracks.read_fields(part(("a", 1, -1500, 0, 0)))
+    fields = aerodromes.read_fields(part(("a", 1, -1500, 0, 0)))
     _, (free,) = lay(self.road(), fields)
     # a building on the way, just where the free road passes
     x, y = grid_point(free, 0.55)
     _, (round_it,) = lay(self.road(), fields, buildings=[(x, y, 80.0)])
-    grid = tracks.Grid(PIXELS, SIZE)
+    grid = aerodromes.Grid(PIXELS, SIZE)
     for c, r in round_it.points:
       self.assertGreaterEqual(math.dist(grid.world(c, r), (x, y)), 80.0 - 1.0)
     self.assertEqual(round_it.problems, [])
 
   def test_a_second_field_joins_the_first_ones_road_where_that_is_nearer(self):
-    fields = tracks.read_fields(part(("a", 1, -1500, 0, 0), ("b", 1, -1500, -900, 0)))
+    fields = aerodromes.read_fields(part(("a", 1, -1500, 0, 0), ("b", 1, -1500, -900, 0)))
     _, (a, b) = lay(self.road(), fields)
     self.assertEqual(a.problems + b.problems, [])
     self.assertGreater(b.shared, 0.0)
 
   def test_only_the_fields_asked_for_are_laid(self):
-    fields = tracks.read_fields(part(self.FIELD))
+    fields = aerodromes.read_fields(part(self.FIELD))
     _, (t,) = lay(self.road(), fields, only={"a"})
     _, none = lay(self.road(), fields, only={"zzz"})
     self.assertEqual(none, [])
     self.assertEqual(t.name, "a")
 
   def test_buildings_all_about_the_apron_leave_no_place_to_end_a_road(self):
-    fields = tracks.read_fields(part(self.FIELD))
+    fields = aerodromes.read_fields(part(self.FIELD))
     # buildings all about the apron: no road may end there
     ends = fields[0].ends()
     around = [(x + dx, y + dy, 40.0) for x, y in ends for dx in (-30, 0, 30) for dy in (-30, 0, 30)]
-    with self.assertRaises(tracks.TracksError):
+    with self.assertRaises(aerodromes.AerodromesError):
       lay(self.road(), fields, buildings=around)
 
   def test_smoothing_keeps_the_ends_and_rounds_a_corner_by_a_few_cells(self):
     corner = [(float(i), 0.0) for i in range(30)] + [(29.0, float(j)) for j in range(1, 30)]
-    out = np.array(tracks.smooth_path(corner))
+    out = np.array(aerodromes.smooth_path(corner))
     np.testing.assert_allclose(out[0], corner[0])
     np.testing.assert_allclose(out[-1], corner[-1])
     self.assertEqual(len(out), len(corner))
     # the corner's tip is cut, by less than the smoothing's own few cells
     cut = math.dist(out[29], (29.0, 0.0))
     self.assertGreater(cut, 0.5)
-    self.assertLess(cut, 3.0 * tracks.SMOOTH)
+    self.assertLess(cut, 3.0 * aerodromes.SMOOTH)
 
   def test_a_line_in_the_landing_ground_across_the_line_or_in_the_water_is_reported(self):
-    fields = tracks.read_fields(part(self.FIELD))
-    grid = tracks.Grid(PIXELS, SIZE)
+    fields = aerodromes.read_fields(part(self.FIELD))
+    grid = aerodromes.Grid(PIXELS, SIZE)
     water = world(water=[(0, -100, 200, 100)])
     f = fields[0]
 
     def through(points):
-      return tracks.Track("a", points[0], points[-1], [grid.pixel(*p) for p in points], 0.0, 0.0, 0, 0.0)
+      return aerodromes.Approach("a", points[0], points[-1], [grid.pixel(*p) for p in points], 0.0, 0.0, 0, 0.0)
 
     inside = through([(f.x - 100, f.y), (f.x + 100, f.y)])
-    self.assertTrue(any("landing ground" in v for v in tracks.violations(inside, f, fields, grid, np.zeros_like(water))))
+    self.assertTrue(any("landing ground" in v for v in aerodromes.violations(inside, f, fields, grid, np.zeros_like(water))))
     across = through([(f.x - 600, f.y - 100), (f.x - 600, f.y + 100)])
-    self.assertTrue(any("line" in v for v in tracks.violations(across, f, fields, grid, np.zeros_like(water))))
+    self.assertTrue(any("line" in v for v in aerodromes.violations(across, f, fields, grid, np.zeros_like(water))))
     wet = through([(-100, 0), (300, 0)])
-    self.assertTrue(any("water" in v for v in tracks.violations(wet, f, fields, grid, water)))
+    self.assertTrue(any("water" in v for v in aerodromes.violations(wet, f, fields, grid, water)))
     clean = through([(f.x - 900, f.y + 400), (f.x + 900, f.y + 400)])
-    self.assertEqual(tracks.violations(clean, f, fields, grid, np.zeros_like(water)), [])
+    self.assertEqual(aerodromes.violations(clean, f, fields, grid, np.zeros_like(water)), [])
     # round the wall's end, a road comes back on the far side without crossing it
-    tip = f.half_length + tracks.FRONT + tracks.LINE + 100
+    tip = f.half_length + aerodromes.FRONT + aerodromes.LINE + 100
     around = through([(f.x - tip, f.y - 100), (f.x - tip, f.y + 100)])
-    self.assertEqual(tracks.violations(around, f, fields, grid, np.zeros_like(water)), [])
+    self.assertEqual(aerodromes.violations(around, f, fields, grid, np.zeros_like(water)), [])
 
 
-@unittest.skipIf(tracks is None, "needs numpy, scipy and scikit-image")
+@unittest.skipIf(aerodromes is None, "needs numpy, scipy and scikit-image")
 class VergesTest(unittest.TestCase):
   FIELD = ("a", 1, -1500, 0, 0)
 
   def setUp(self):
-    self.fields = tracks.read_fields(part(self.FIELD))
+    self.fields = aerodromes.read_fields(part(self.FIELD))
     self.texel = SIZE / PIXELS
     self.xs = -SIZE / 2 + (np.arange(PIXELS) + 0.5) * self.texel
     self.ys = SIZE / 2 - (np.arange(PIXELS) + 0.5) * self.texel
@@ -225,7 +225,7 @@ class VergesTest(unittest.TestCase):
     terrain = world(roads=old_roads, woods=kw.pop("woods", ()), water=kw.pop("water", ()))
     laid = world(roads=laid_roads)[..., 0]
     zero = np.zeros((PIXELS, PIXELS))
-    return tracks.verges(terrain, zero > 0, zero, laid, SIZE, 1918, self.fields, kw.pop("footprints", ()),
+    return aerodromes.verges(terrain, zero > 0, zero, laid, SIZE, 1918, self.fields, kw.pop("footprints", ()),
                          kw.pop("points", ()), **kw)
 
   def test_beside_the_lines_middle_trees_stand_as_far_as_the_landing_ground_allows(self):
@@ -297,7 +297,7 @@ class VergesTest(unittest.TestCase):
     self.assertFalse(self.where(gun, 400 - 38, 2020 - 38, 400 + 38, 2020 + 38).any())
 
   def test_each_road_is_lined_by_its_own_share_when_the_lines_are_given(self):
-    grid = tracks.Grid(PIXELS, SIZE)
+    grid = aerodromes.Grid(PIXELS, SIZE)
     roads = [[(-2800, 2000), (-1700, 2000)], [(200, 2000), (1300, 2000)], [(1700, -2000), (2800, -2000)]]
     lines = [[grid.pixel(*p) for p in road] for road in roads]
     layer = self.verges(roads, share=0.55, lines=lines)
@@ -317,11 +317,11 @@ class VergesTest(unittest.TestCase):
     self.assertNotEqual(round(float(ca), 3), round(float(cb), 3))
 
 
-def grid_point(track, fraction):
-  """The world point a fraction of the way along a track's line."""
-  grid = tracks.Grid(PIXELS, SIZE)
-  k = int(len(track.points) * fraction)
-  return grid.world(*track.points[k])
+def grid_point(approach, fraction):
+  """The world point a fraction of the way along an approach's line."""
+  grid = aerodromes.Grid(PIXELS, SIZE)
+  k = int(len(approach.points) * fraction)
+  return grid.world(*approach.points[k])
 
 
 if __name__ == "__main__":

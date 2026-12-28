@@ -14,14 +14,14 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
   front*       the front, the shelled ground as it shows from the air, wherever it is painted over half opaque, which
                the mask fades out beyond, as `terrainfu front` draws one
   heightmap*   the heightmap, the stack of layers read as gray: white is the highest ground
-  tracks*      roads that are drawn on the map and the ground but carry no houses, as the road to each aerodrome that
-               `terrainfu tracks` lays: red in the terrain map as the roads are, with the woods cleared from them, and
-               left out of `<map>-houses.png`, the terrain map as it is without them, which `sceneryfu` reads, because
-               it stands its farms along every road's edge at random, and one road more would move every one of them.
-               The group is optional.
-  verges*      the trees along such tracks, the terrain map's green, laid for them as `terrainfu detail` lays them along
-               the other roads: hedges that no house stands among, and so left out of `<map>-houses.png` too. A tree
-               stands on a green of a half or more, as the woods' do. The group is optional.
+
+A layer of `roads*` or `forest*` whose name ends in `-aerodromes` is the road that `terrainfu aerodromes` lays to each
+aerodrome, or the trees along it. It is a road, or woods, as any other of its group, but for this: it is left out of
+`<map>-houses.png`, the terrain map as it is without such layers, which `sceneryfu` reads instead of the terrain map,
+because it stands its farms along every road's edge at random, and one road more would move every one of them, and the map
+and its pk3 would be baked again for nothing. The woods are cleared from under such a road, and a texel beyond its edges.
+`<map>-houses.png` is written only when the file has such a layer. This is the one exception to a layer belonging to a
+group by the start of its name, kept in one place: `APART`, below.
 
 `terrainfu pack` makes such a file from a map's images, the other way, each layer in its colour: forest green, roads
 red, the city yellow, water blue and the front brown, over the gray heightmap.
@@ -42,7 +42,11 @@ import time
 from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
-OPTIONAL = ("tracks", "verges")
+# a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
+# map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
+APART = "-aerodromes"
+APART_OF = ("roads", "forest")
+APART_GROUPS = tuple(group + APART for group in APART_OF)
 
 # runs inside GIMP, which has no other way to be told what to do than its environment. The heightmap is read in 16
 # bits, which an 8 bit file fills exactly; the masks in 8
@@ -55,6 +59,8 @@ from gi.repository import Gegl, Gimp, Gio
 
 source, out = os.environ["TERRAINFU_XCF"], os.environ["TERRAINFU_OUT"]
 groups = os.environ["TERRAINFU_GROUPS"].split(",")
+apart = os.environ["TERRAINFU_APART"]
+apart_of = os.environ["TERRAINFU_APART_OF"].split(",")
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
 names = [layer.get_name() for layer in image.get_layers()]
 with open(os.path.join(out, "layers.txt"), "w") as f:
@@ -62,10 +68,14 @@ with open(os.path.join(out, "layers.txt"), "w") as f:
 with open(os.path.join(out, "precision.txt"), "w") as f:
   f.write(str(image.get_precision()))
 for group in groups:
+  # `roads` is the layers of `roads*` that do not end in `-aerodromes`, and `roads-aerodromes` those that do
+  by_end = group.endswith(apart) and group[:-len(apart)] in apart_of
+  prefix = group[:-len(apart)] if by_end else group
   copy = image.duplicate()
   members = 0
   for layer in copy.get_layers():
-    member = layer.get_name().lower().startswith(group)
+    name = layer.get_name().lower()
+    member = name.startswith(prefix) and (prefix not in apart_of or name.endswith(apart) == by_end)
     layer.set_visible(member)
     members += member
   if not members:
@@ -146,18 +156,19 @@ def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
     if name.endswith((".size", ".rgba")):
       os.remove(os.path.join(directory, name))
   run_gimp(GIMP_SCRIPT, dict(TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory,
-                             TERRAINFU_GROUPS=",".join(GROUPS + OPTIONAL)), directory, timeout)
+                             TERRAINFU_GROUPS=",".join(GROUPS + APART_GROUPS), TERRAINFU_APART=APART,
+                             TERRAINFU_APART_OF=",".join(APART_OF)), directory, timeout)
   with open(os.path.join(directory, "layers.txt")) as f:
     for layer in f.read().split("\n"):
-      if not layer.lower().startswith(GROUPS + OPTIONAL):
+      if not layer.lower().startswith(GROUPS):
         print(f"terrainfu xcf: the layer {layer!r} is in no group, and is not used", file=sys.stderr)
   with open(os.path.join(directory, "precision.txt")) as f:
     bits = 8 if "U8" in f.read().upper() else 16
   sizes = {}
-  for group in GROUPS + OPTIONAL:
+  for group in GROUPS + APART_GROUPS:
     path = os.path.join(directory, group + ".size")
     if not os.path.exists(path):
-      if group in OPTIONAL:
+      if group in APART_GROUPS:
         continue
       raise SystemExit(f"terrainfu xcf: the .xcf has no layer named {group}*, which the map needs")
     with open(path) as f:
@@ -201,21 +212,22 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # levels; the city and the front are where they are painted over half
   terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
   houses = None
-  if "tracks" in groups or "verges" in groups:
+  roads, forest = (group + APART for group in APART_OF)
+  if roads in groups or forest in groups:
     # the map as it was without them is kept for sceneryfu, which stands the houses and farms by the roads' edges, and by
     # its woods
     houses = terrain
     terrain = terrain.copy()
-  if "tracks" in groups:
-    # tracks are roads, red, and no tree stands on one or a texel from its edge
+  if roads in groups:
+    # these are roads, red, and no tree stands on one or a texel from its edge
     from scipy.ndimage import maximum_filter
-    tracks = opacity("tracks")
-    clear = np.clip(maximum_filter(tracks, size=3) * 2.0, 0.0, 1.0)
-    terrain[..., 0] = np.maximum(houses[..., 0], np.round(tracks * 255).astype(np.uint8))
+    laid = opacity(roads)
+    clear = np.clip(maximum_filter(laid, size=3) * 2.0, 0.0, 1.0)
+    terrain[..., 0] = np.maximum(houses[..., 0], np.round(laid * 255).astype(np.uint8))
     terrain[..., 1] = np.round(houses[..., 1] * (1.0 - clear)).astype(np.uint8)
-  if "verges" in groups:
+  if forest in groups:
     # and the trees that line them stand where they are laid, as the woods do
-    terrain[..., 1] = np.maximum(terrain[..., 1], np.round(opacity("verges") * 255).astype(np.uint8))
+    terrain[..., 1] = np.maximum(terrain[..., 1], np.round(opacity(forest) * 255).astype(np.uint8))
   city = opacity("city") >= 0.5
   front = from_band(opacity("front") >= 0.5, size, fade)
 

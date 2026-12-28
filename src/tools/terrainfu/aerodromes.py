@@ -12,17 +12,16 @@ river, skirts the woods and runs on along any road that it meets. What it adds t
   the other fields too, the buildings that the map stands, and the guns and nests, which keep off their own.
 - It is made at the terrain map's own pixels, and its ends are where they are asked, not at the nearest of a coarse grid's
   cells.
-- It joins the roads that lead to villages, not a lane to a gun, nor a track to a farm: a branch of the roads shorter than
+- It joins the roads that lead to villages, not a lane to a gun, nor to a farm: a branch of the roads shorter than
   --spur is left out of the roads that it reaches for.
-- It is a layer of its own in the `.xcf`, `tracks-aerodromes`, in the group `tracks`: the map's roads, the terrain map's red,
-  wherever they are, but not where `sceneryfu` stands its houses and farms. Those stand at random along the edges of the
+- It is a layer of its own in the `.xcf`, `roads-aerodromes`: a road as any other of the group `roads`, the terrain map's
+  red, wherever it is, but not where `sceneryfu` stands its houses and farms. Those stand at random along the edges of the
   roads, and a road more would change where every one of them stands, so that `terrainfu xcf` writes the terrain map
-  without the tracks as `<map>-houses.png`, for it to read. The woods are cleared from the tracks, a texel beyond their
-  edges, in the terrain map that the rest reads.
-
-- Trees line its sides, as they line a share of the other roads, in long stretches: the layer `verges-aerodromes`, in the
-  group `verges`, the terrain map's green, laid by `terrainfu detail`'s own rule for the roads' roadside trees, from the
-  same noise, so that a track has hedges along 55% of its length and none along the rest, and they show from the air as the
+  without the layers that end in `-aerodromes` as `<map>-houses.png`, for it to read. The woods are cleared from the road, a
+  texel beyond its edges, in the terrain map that the rest reads.
+- Trees line its sides, as they line a share of the other roads, in long stretches: the layer `forest-aerodromes`, of the
+  group `forest`, the terrain map's green, laid by `terrainfu detail`'s own rule for the roads' roadside trees, from the
+  same noise, so that a road has hedges along 55% of its length and none along the rest, and they show from the air as the
   old roads' do, each road by itself. None stands within 300 units of a landing ground or of the ends of the line aircraft
   take off along, nor by a building, a gun or a nest, in the woods, the villages, the water or the front.
 
@@ -46,9 +45,10 @@ from .detail import distance_outside, rings, roadside_layer, roadside_noise, vil
 from .ground import PRESETS
 from .roads import RIVER_COST, ROAD_COST, WOOD_COST
 from .terrainmap import TerrainMapError, resample, slopes
+from .xcf import APART
 
-LAYER = "tracks-aerodromes"
-VERGES_LAYER = "verges-aerodromes"
+LAYER = "roads" + APART
+VERGES_LAYER = "forest" + APART
 # the colour that `terrainfu detail` paints its roadside trees in, so that the painter sees what they are
 VERGES_COLOUR = (110, 170, 40)
 
@@ -85,13 +85,13 @@ STEEP = 15.0
 # the path of cells is smoothed by a Gaussian of this many cells, its ends held where they are, which rounds its bends
 # by a few units and no more
 SMOOTH = 3.0
-# the share of the tracks' length lined with trees, as `terrainfu detail --roadside` has it
+# the share of the approaches' length lined with trees, as `terrainfu detail --roadside` has it
 VERGES = 0.55
 # no trees within this many units of a landing ground and the line aircraft take off along, nor this many from a building's
 # walls, which a tree's crown would reach; a gun's and a nest's are POINT_RADIUS
 VERGES_CLEAR = 300.0
 VERGES_BUILDING = 10.0
-# only beside the tracks: a road's verge that lies within this many units of the new roads
+# only beside the approaches: a road's verge that lies within this many units of the new roads
 VERGES_REACH = 20.0
 
 # a road is laid again, more clear of what it must keep off, if the line that is smoothed from its cells strays on to it:
@@ -99,7 +99,7 @@ VERGES_REACH = 20.0
 PADS = (1, 2, 3, 5)
 
 
-class TracksError(TerrainMapError):
+class AerodromesError(TerrainMapError):
   pass
 
 
@@ -173,11 +173,11 @@ def read_fields(entities) -> list:
         origin, mins, maxs = vec(k["origin"]), vec(k["mins"]), vec(k["maxs"])
         name = k["targetname"]
       except (KeyError, ValueError) as err:
-        raise TracksError(f"an aerodrome lacks its targetname, origin, mins or maxs: {err!r}") from err
+        raise AerodromesError(f"an aerodrome lacks its targetname, origin, mins or maxs: {err!r}") from err
       fields[name] = Field(name, e.classname[-1], origin[0], origin[1], max(abs(mins[0]), abs(maxs[0])),
                            max(abs(mins[1]), abs(maxs[1])), 0.0)
   if not fields:
-    raise TracksError("no func_aerodrome_team1 or _team2 in the file")
+    raise AerodromesError("no func_aerodrome_team1 or _team2 in the file")
   headings = {}
   for e in entities:
     k = e.keys
@@ -291,7 +291,7 @@ def smooth_path(cells, sigma: float = SMOOTH):
 
 
 @dataclass
-class Track:
+class Approach:
   """A road laid to a field: where it ends, where it meets the roads, the points it is drawn through (pixels), its
   length in units and the facts that the report gives."""
   name: str
@@ -301,7 +301,7 @@ class Track:
   length: float
   steepest: float  # degrees
   woods: int  # cells of its path that cross a wood
-  shared: float  # units of it that run along a road that an earlier track laid
+  shared: float  # units of it that run along a road that an earlier approach laid
   cells: list = field(default_factory=list)  # (row, col) of the path of least cost, before it was smoothed
   problems: list = field(default_factory=list)  # what the line breaks, which is a fault
   steep: float = 0.0  # units of the path on a slope of more than STEEP degrees
@@ -317,12 +317,12 @@ def route(grid: Grid, costs, targets, field: Field):
     if np.isfinite(costs[r, c]):
       starts.append((r, c))
   if not starts:
-    raise TracksError(f"{field.name}: no road may end behind its hangars: the ground there is in the way")
+    raise AerodromesError(f"{field.name}: no road may end behind its hangars: the ground there is in the way")
   mcp = MCP_Geometric(costs)
   total, _ = mcp.find_costs(starts)
   reach = np.where(targets, total, np.inf)
   if not np.isfinite(reach).any():
-    raise TracksError(f"{field.name}: no road that it could join is within reach")
+    raise AerodromesError(f"{field.name}: no road that it could join is within reach")
   end = np.unravel_index(int(np.argmin(reach)), reach.shape)
   path = [tuple(int(v) for v in p) for p in mcp.traceback(end)]
   if path[0] not in starts:
@@ -332,9 +332,9 @@ def route(grid: Grid, costs, targets, field: Field):
 
 def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(), width: float = WIDTH, spur: float = SPUR,
         only=None):
-  """The tracks laid from each of `fields`, a layer of road: the opacity of the new roads, over the map as it is, and
-  one `Track` for each, in the order of the fields. `terrain` is the terrain map's R, G and B as floats from 0 to 1,
-  `heights` the heightmap as floats from 0 to 1, over `size`. A track whose line still breaks a rule after the widest
+  """The approaches laid from each of `fields`, a layer of road: the opacity of the new roads, over the map as it is, and
+  one `Approach` for each, in the order of the fields. `terrain` is the terrain map's R, G and B as floats from 0 to 1,
+  `heights` the heightmap as floats from 0 to 1, over `size`. An approach whose line still breaks a rule after the widest
   margin has its faults in `problems`."""
   from PIL import Image, ImageDraw
   from scipy.ndimage import binary_dilation
@@ -351,7 +351,7 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
   canvas = Image.new("F", (2 * pixels, 2 * pixels), 0.0)
   draw = ImageDraw.Draw(canvas)
   line_width = max(1, round(2 * width * grid.unit))
-  tracks = []
+  approaches = []
   for f in fields:
     if only and f.name not in only:
       continue
@@ -365,7 +365,7 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
       costs = np.where(blocked, np.inf, free)
       try:
         path = route(grid, costs, targets, f)
-      except TracksError:
+      except AerodromesError:
         if attempt is None:
           raise
         break  # no way is left with so wide a margin: the last road laid stands, with its faults
@@ -375,16 +375,16 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
       rows = np.array([r for r, _ in path])
       cols = np.array([c for _, c in path])
       world = [grid.world(c, r) for c, r in line]
-      track = Track(f.name, world[0], world[-1], line, sum(math.dist(a, b) for a, b in zip(world, world[1:])),
+      approach = Approach(f.name, world[0], world[-1], line, sum(math.dist(a, b) for a, b in zip(world, world[1:])),
                     float(slope[rows, cols].max()), int(np.count_nonzero(terrain[rows, cols, 1] > 0.5)),
                     float(np.count_nonzero(old[rows, cols]) / grid.unit), path)
-      track.problems = violations(track, f, fields, grid, terrain, buildings)
-      track.steep = float(np.count_nonzero(slope[rows, cols] > STEEP)) / max(len(rows), 1) * track.length
-      attempt = track
-      if not track.problems:
+      approach.problems = violations(approach, f, fields, grid, terrain, buildings)
+      approach.steep = float(np.count_nonzero(slope[rows, cols] > STEEP)) / max(len(rows), 1) * approach.length
+      attempt = approach
+      if not approach.problems:
         break
     draw.line([(2 * c, 2 * r) for c, r in attempt.points], fill=1.0, width=line_width, joint="curve")
-    tracks.append(attempt)
+    approaches.append(attempt)
     # the next field finds this road as easy going as the old ones, and may join it
     rows = np.array([r for r, _ in attempt.cells])
     cols = np.array([c for _, c in attempt.cells])
@@ -392,13 +392,13 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
     targets[rows, cols] = True
     old[rows, cols] = True
   laid = np.clip(np.asarray(canvas.reduce(2), dtype=np.float64), 0.0, 1.0)
-  return laid, tracks
+  return laid, approaches
 
 
-def violations(track: Track, f: Field, fields, grid: Grid, terrain, buildings=(), step: float = 2.0):
-  """What a laid track breaks: the places along its line, a unit or two apart, where it stands in a field's landing
+def violations(approach: Approach, f: Field, fields, grid: Grid, terrain, buildings=(), step: float = 2.0):
+  """What a laid approach breaks: the places along its line, a unit or two apart, where it stands in a field's landing
   ground or across a field's line, in the water or on a building. Empty if it is sound."""
-  world = [grid.world(c, r) for c, r in track.points]
+  world = [grid.world(c, r) for c, r in approach.points]
   out = []
   samples = []
   for (ax, ay), (bx, by) in zip(world, world[1:]):
@@ -445,7 +445,7 @@ def verges(terrain, city, front, laid, size: float, seed: int, fields, footprint
   the new roads, `seed` the ground's. None stands within VERGES_CLEAR units of a field's landing ground or of either end
   of its line, a building's footprint (`footprints`, each (x, y, radius)) and VERGES_BUILDING units, or a gun's or a nest's
   (`points`). `share` of the land beside the new roads is lined, of each road by itself if `lines` gives their pixels, each
-  a list of (col, row), as the tracks' `points` are, and of them all together if not: the noise that picks the stretches
+  a list of (col, row), as the approaches' `points` are, and of them all together if not: the noise that picks the stretches
   runs a good way across the country, and a road that lay in a hollow of it would have none."""
   pixels = terrain.shape[0]
   texel = size / pixels
@@ -517,11 +517,11 @@ import gi
 gi.require_version("Gimp", "3.0")
 from gi.repository import Gimp, Gio
 
-work, source = os.environ["TRACKS_WORK"], os.environ["TRACKS_XCF"]
+work, source = os.environ["AERODROMES_WORK"], os.environ["AERODROMES_XCF"]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
 removed = []
 for layer in image.get_layers():
-  if layer.get_name().lower().startswith(("tracks", "verges")):
+  if layer.get_name().lower().startswith(("approaches", "verges")):
     removed.append(layer.get_name())
     image.remove_layer(layer)
 open(os.path.join(work, "removed.txt"), "w").write("\n".join(removed))
@@ -538,10 +538,10 @@ gi.require_version("Gimp", "3.0")
 gi.require_version("Gegl", "0.4")
 from gi.repository import Gegl, Gimp, Gio
 
-work, out = os.environ["TRACKS_WORK"], os.environ["TRACKS_OUT"]
+work, out = os.environ["AERODROMES_WORK"], os.environ["AERODROMES_OUT"]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")))
 w, h = image.get_width(), image.get_height()
-for pair in os.environ["TRACKS_LAYERS"].split(","):
+for pair in os.environ["AERODROMES_LAYERS"].split(","):
   name, raw = pair.split(":")
   layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
   image.insert_layer(layer, None, 0)
@@ -588,16 +588,16 @@ def run(args) -> int:
   from .xcf import images, load, render, run_gimp
 
   if not os.path.isfile(args.xcf):
-    print(f"terrainfu tracks: no such file: {args.xcf}", file=sys.stderr)
+    print(f"terrainfu aerodromes: no such file: {args.xcf}", file=sys.stderr)
     return 1
-  work = tempfile.mkdtemp(prefix="terrainfu-tracks-")
+  work = tempfile.mkdtemp(prefix="terrainfu-aerodromes-")
   try:
     with open(args.aerodromes, encoding="utf-8") as f:
       fields = read_fields(mapfile.parse_map(f.read()))
     buildings, footprints = [], []
     if args.map:
       if not args.buildings:
-        raise TracksError("--map needs --buildings, the manifest that gives the buildings' footprints")
+        raise AerodromesError("--map needs --buildings, the manifest that gives the buildings' footprints")
       from .chart import read_buildings
       footprints = [(x, y, math.hypot(*size) / 2) for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
       buildings = [(x, y, radius + BUILDING_MARGIN + args.width / 2) for x, y, radius in footprints]
@@ -607,7 +607,7 @@ def run(args) -> int:
         points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read())
                    if "origin" in e.keys]
 
-    run_gimp(STRIP_SCRIPT, dict(TRACKS_WORK=work, TRACKS_XCF=os.path.abspath(args.xcf)), work, 1800)
+    run_gimp(STRIP_SCRIPT, dict(AERODROMES_WORK=work, AERODROMES_XCF=os.path.abspath(args.xcf), AERODROMES_APART=APART), work, 1800)
     stripped = os.path.join(work, "stripped.xcf")
     sizes, _ = render(stripped, work)
     groups = {g: load(work, g, sizes[g]) for g in sizes}
@@ -615,20 +615,20 @@ def run(args) -> int:
     terrain = np.asarray(made["terrain"], dtype=np.float64) / 255.0
     heights = np.asarray(made["heightmap"], dtype=np.float64) / 65535.0
     del groups
-    laid, tracks = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
+    laid, approaches = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
                        set(args.only) if args.only else None)
     seed = args.seed if args.seed is not None else PRESETS[args.preset]["seed"]
     lined = verges(terrain, np.asarray(made["city"]) >= 128, np.asarray(made["front"], dtype=np.float64) / 255.0, laid,
-                   args.size, seed, fields, footprints, points, args.verges, args.village_spur, [t.points for t in tracks])
+                   args.size, seed, fields, footprints, points, args.verges, args.village_spur, [t.points for t in approaches])
 
-    problems = [f"{t.name} {v}" for t in tracks for v in t.problems]
-    for t in tracks:
-      print(f"terrainfu tracks: {t.name}: {t.length:.0f} units from the apron at {t.end[0]:.0f} {t.end[1]:.0f} to the road at "
+    problems = [f"{t.name} {v}" for t in approaches for v in t.problems]
+    for t in approaches:
+      print(f"terrainfu aerodromes: {t.name}: {t.length:.0f} units from the apron at {t.end[0]:.0f} {t.end[1]:.0f} to the road at "
             f"{t.join[0]:.0f} {t.join[1]:.0f}, steepest {t.steepest:.1f} degrees ({t.steep:.0f} units of it over {STEEP:g}), "
             f"{t.woods} cells through woods, "
             f"{t.shared:.0f} units along roads already laid", file=sys.stderr)
     for problem in problems:
-      print(f"terrainfu tracks: ERROR: {problem}", file=sys.stderr)
+      print(f"terrainfu aerodromes: ERROR: {problem}", file=sys.stderr)
     if args.preview:
       over = np.clip(terrain * 255, 0, 255).astype(np.uint8)
       over[..., 0] = np.maximum(over[..., 0], (laid * 255).astype(np.uint8))
@@ -638,19 +638,19 @@ def run(args) -> int:
       return 1
     if args.dry_run:
       return 0
-    rgba(laid).tofile(os.path.join(work, "tracks.raw"))
-    layers = [f"{LAYER}:tracks.raw"]
+    rgba(laid).tofile(os.path.join(work, "approaches.raw"))
+    layers = [f"{LAYER}:approaches.raw"]
     if lined.any():
       rgba(lined, VERGES_COLOUR).tofile(os.path.join(work, "verges.raw"))
       layers.append(f"{VERGES_LAYER}:verges.raw")
-    run_gimp(APPLY_SCRIPT, dict(TRACKS_WORK=work, TRACKS_OUT=os.path.abspath(args.output), TRACKS_LAYERS=",".join(layers)),
+    run_gimp(APPLY_SCRIPT, dict(AERODROMES_WORK=work, AERODROMES_OUT=os.path.abspath(args.output), AERODROMES_LAYERS=",".join(layers)),
              work, 1800)
-    print(f"terrainfu tracks: wrote {args.output}, with the layer {LAYER}: {len(tracks)} roads of "
-          f"{sum(t.length for t in tracks) / 1000:.1f} km" +
+    print(f"terrainfu aerodromes: wrote {args.output}, with the layer {LAYER}: {len(approaches)} roads of "
+          f"{sum(t.length for t in approaches) / 1000:.1f} km" +
           (f", and {VERGES_LAYER}: trees along some {float(lined.sum()) / 3.0 * args.size / lined.shape[0] / 1000:.1f} km of their sides"
            if lined.any() else ""), file=sys.stderr)
   except (TerrainMapError, OSError, mapfile.MapError) as e:
-    print(f"terrainfu tracks: {e}", file=sys.stderr)
+    print(f"terrainfu aerodromes: {e}", file=sys.stderr)
     return 1
   finally:
     shutil.rmtree(work, ignore_errors=True)
