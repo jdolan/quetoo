@@ -25,6 +25,30 @@ class ToolError(ValueError):
 
 
 @unittest.skipUnless(terracefu, "the city tools need numpy, Pillow and scikit-image")
+class OpenImageTest(unittest.TestCase):
+
+  def test_an_image_larger_than_pillows_limit_is_read(self):
+    # a survey of 16384 pixels square is past the 179 million that Pillow refuses, so lower the limit instead of making one
+    self.addCleanup(setattr, Image, "MAX_IMAGE_PIXELS", Image.MAX_IMAGE_PIXELS)
+    with tempfile.TemporaryDirectory() as directory:
+      path = Path(directory) / "big.png"
+      Image.fromarray(np.zeros((16, 16), np.uint8)).save(path)
+      Image.MAX_IMAGE_PIXELS = 100  # 256 pixels are more than twice that
+      with self.assertRaises(Image.DecompressionBombError):
+        Image.open(path)
+      image = toolcommon.open_image(str(path), ToolError)
+    self.assertEqual(image.size, (16, 16))
+
+  def test_an_image_that_cannot_be_read_is_the_tools_own_error(self):
+    with tempfile.TemporaryDirectory() as directory:
+      path = Path(directory) / "broken.png"
+      path.write_bytes(b"not an image")
+      with self.assertRaises(ToolError) as caught:
+        toolcommon.open_image(str(path), ToolError, "survey")
+    self.assertIn("cannot read survey", str(caught.exception))
+
+
+@unittest.skipUnless(terracefu, "the city tools need numpy, Pillow and scikit-image")
 class CityImagesTest(unittest.TestCase):
 
   def test_the_city_images_are_read_as_bytes_and_a_mask(self):

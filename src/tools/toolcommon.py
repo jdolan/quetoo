@@ -18,10 +18,13 @@ def open_image(path, error, what="image"):
     from PIL import Image
   except ImportError:
     raise error(f"reading {path} needs Pillow, which is not installed: pip install pillow") from None
+  # the maps' images are large on purpose, a ground 8192 pixels square and a survey 16384, past the 179 million at which
+  # Pillow refuses an image as a decompression bomb. They are the project's own files, not an upload
+  Image.MAX_IMAGE_PIXELS = None
   try:
     image = Image.open(path)
     image.load()
-  except (OSError, Image.DecompressionBombError) as e:
+  except OSError as e:
     raise error(f"cannot read {what} {path}: {e}") from e
   return image
 
