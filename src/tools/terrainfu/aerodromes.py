@@ -555,11 +555,12 @@ import gi
 gi.require_version("Gimp", "3.0")
 from gi.repository import Gimp, Gio
 
-work, source = os.environ["AERODROMES_WORK"], os.environ["AERODROMES_XCF"]
+work, source, apart = os.environ["AERODROMES_WORK"], os.environ["AERODROMES_XCF"], os.environ["AERODROMES_APART"]
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
 removed = []
 for layer in image.get_layers():
-  if layer.get_name().lower().startswith(("approaches", "verges")):
+  name = layer.get_name().lower()
+  if name.endswith(apart) and name.startswith(("roads", "forest")):
     removed.append(layer.get_name())
     image.remove_layer(layer)
 open(os.path.join(work, "removed.txt"), "w").write("\n".join(removed))
