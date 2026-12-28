@@ -1002,6 +1002,12 @@ static bool Cg_AddObject(ClientEntity *ent) {
 }
 
 /**
+ * @brief How many times as far as `cg_objectDistance` a parked aircraft is drawn, as a balloon is: they are there
+ * for a pilot to see a field by from kilometres off.
+ */
+#define CG_PARKED_DISTANCE 4.f
+
+/**
  * @brief How far, in metres, a burning parked aircraft's engines smoke and flame are seen from: as an aircraft's
  * engine's are.
  */
@@ -1037,7 +1043,7 @@ static bool Cg_AddParkedAircraft(ClientEntity *ent) {
     .scale = 1.f,
     .lerp = 1.f,
     .color = MakeVec4(shade, shade, shade, 1.f),
-    .fadeDistance = Cg_ObjectDistance(),
+    .fadeDistance = Cg_ObjectDistance() * CG_PARKED_DISTANCE,
   };
 
   cgi.AddEntity(cgi.view, &e);
