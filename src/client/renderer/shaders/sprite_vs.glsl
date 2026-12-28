@@ -121,7 +121,8 @@ float spriteDirectionalShadow(in int index, in vec3 position) {
   for (int c = 0; c < directionalLights[index].cascades; c++) {
 
     const vec4 clip = directionalLights[index].shadows[c] * vec4(position, 1.0);
-    const vec3 coord = vec3(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5, clip.z);
+    // beyond the cascade's depth, at its far plane, as `directionalShadowCascade` explains
+    const vec3 coord = vec3(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5, clamp(clip.z, 0.0, 1.0));
 
     if (any(lessThan(coord.xy, vec2(0.0))) || any(greaterThan(coord.xy, vec2(1.0)))) {
       continue;

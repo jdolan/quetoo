@@ -252,7 +252,7 @@ bool directionalShadowCascade(thread const int& index, thread const int& c, thre
 {
     float texel = _131.directionalLights[index].texels[c / 4][spvSMod(c, 4)];
     float4 clip = _131.directionalLights[index].shadows[c] * float4(position + (normal * texel), 1.0);
-    coord = float3((clip.x * 0.5) + 0.5, 0.5 - (clip.y * 0.5), clip.z);
+    coord = float3((clip.x * 0.5) + 0.5, 0.5 - (clip.y * 0.5), fast::clamp(clip.z, 0.0, 1.0));
     edge = fast::min(fast::min(coord.x, coord.y), fast::min(1.0 - coord.x, 1.0 - coord.y)) - (size.x * 2.0);
     return edge >= 0.0;
 }
@@ -266,8 +266,8 @@ float sampleDirectionalCascade(thread const int& index, thread const int& c, thr
     {
         for (int y = -1; y <= 1; y++)
         {
-            float4 _543 = float4(coord.xy + (float2(float(x), float(y)) * size), layer, coord.z);
-            lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _543.xy, uint(rint(_543.z)), _543.w);
+            float4 _544 = float4(coord.xy + (float2(float(x), float(y)) * size), layer, coord.z);
+            lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _544.xy, uint(rint(_544.z)), _544.w);
         }
     }
     return lit / 9.0;
@@ -293,10 +293,10 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
         float3 param_2 = position;
         float3 param_3 = normal;
         float2 param_4 = size;
-        bool _597 = directionalShadowCascade(param, param_1, param_2, param_3, param_4, param_5, param_6, _131);
+        bool _598 = directionalShadowCascade(param, param_1, param_2, param_3, param_4, param_5, param_6, _131);
         float3 coord = param_5;
         float edge = param_6;
-        if (!_597)
+        if (!_598)
         {
             continue;
         }
@@ -306,27 +306,27 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
         float2 param_10 = size;
         float lit = sampleDirectionalCascade(param_7, param_8, param_9, param_10, _131, textureDirectionalShadows, textureDirectionalShadowsSmplr);
         float blend = edge / 0.100000001490116119384765625;
-        bool _619 = blend < 1.0;
-        bool _626;
-        if (_619)
+        bool _620 = blend < 1.0;
+        bool _627;
+        if (_620)
         {
-            _626 = (c + 1) < cascades;
+            _627 = (c + 1) < cascades;
         }
         else
         {
-            _626 = _619;
+            _627 = _620;
         }
-        if (_626)
+        if (_627)
         {
             int param_11 = index;
             int param_12 = c + 1;
             float3 param_13 = position;
             float3 param_14 = normal;
             float2 param_15 = size;
-            bool _644 = directionalShadowCascade(param_11, param_12, param_13, param_14, param_15, param_16, param_17, _131);
+            bool _645 = directionalShadowCascade(param_11, param_12, param_13, param_14, param_15, param_16, param_17, _131);
             float3 next = param_16;
             float nextEdge = param_17;
-            if (_644)
+            if (_645)
             {
                 int param_18 = index;
                 int param_19 = c + 1;
@@ -430,7 +430,7 @@ float3 toGamma(thread const float3& color)
     return powr(fast::max(color, float3(0.0)), float3(0.4545454680919647216796875));
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _131 [[buffer(0)]], constant decalLocalsBlock& _890 [[buffer(1)]], const device bspLightsBlock& _849 [[buffer(2)]], const device dynamicLightsBlock& _883 [[buffer(3)]], const device voxelLightDataBlock& _201 [[buffer(4)]], const device voxelLightIndicesBlock& _220 [[buffer(5)]], texture2d<float> textureDiffusemap [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], depth2d_array<float> textureDirectionalShadows [[texture(3)]], texture2d<float> textureCloudShadows [[texture(4)]], sampler textureDiffusemapSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]], sampler textureDirectionalShadowsSmplr [[sampler(3)]], sampler textureCloudShadowsSmplr [[sampler(4)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _131 [[buffer(0)]], constant decalLocalsBlock& _891 [[buffer(1)]], const device bspLightsBlock& _850 [[buffer(2)]], const device dynamicLightsBlock& _884 [[buffer(3)]], const device voxelLightDataBlock& _201 [[buffer(4)]], const device voxelLightIndicesBlock& _220 [[buffer(5)]], texture2d<float> textureDiffusemap [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], depth2d_array<float> textureDirectionalShadows [[texture(3)]], texture2d<float> textureCloudShadows [[texture(4)]], sampler textureDiffusemapSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]], sampler textureDirectionalShadowsSmplr [[sampler(3)]], sampler textureCloudShadowsSmplr [[sampler(4)]])
 {
     main0_out out = {};
     float4 diffuse = textureDiffusemap.sample(textureDiffusemapSmplr, in.inTexcoord);
@@ -449,43 +449,43 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _131 
     for (int i = 0; i < data.y; i++)
     {
         int param_7 = data.x + i;
-        int _855 = voxelLightIndex(param_7, _220);
-        param_8.origin = _849.bspLights[_855].origin;
-        param_8.color = _849.bspLights[_855].color;
-        param_8.tile = _849.bspLights[_855].tile;
+        int _856 = voxelLightIndex(param_7, _220);
+        param_8.origin = _850.bspLights[_856].origin;
+        param_8.color = _850.bspLights[_856].color;
+        param_8.tile = _850.bspLights[_856].tile;
         float3 param_9 = normal;
         light += decalLight(param_8, param_9, _131, in.inModelPosition);
     }
     spvUnsafeArray<uint4, 4> param_10;
     Light param_12;
-    for (int j = 0; j < _883.numDynamicLights; j++)
+    for (int j = 0; j < _884.numDynamicLights; j++)
     {
-        param_10[0] = _890.activeDynamicLights[0];
-        param_10[1] = _890.activeDynamicLights[1];
-        param_10[2] = _890.activeDynamicLights[2];
-        param_10[3] = _890.activeDynamicLights[3];
+        param_10[0] = _891.activeDynamicLights[0];
+        param_10[1] = _891.activeDynamicLights[1];
+        param_10[2] = _891.activeDynamicLights[2];
+        param_10[3] = _891.activeDynamicLights[3];
         int param_11 = j;
         if (dynamicLightActive(param_10, param_11))
         {
-            param_12.origin = _883.dynamicLights[j].origin;
-            param_12.color = _883.dynamicLights[j].color;
-            param_12.tile = _883.dynamicLights[j].tile;
+            param_12.origin = _884.dynamicLights[j].origin;
+            param_12.color = _884.dynamicLights[j].color;
+            param_12.tile = _884.dynamicLights[j].tile;
             float3 param_13 = normal;
             light += decalLight(param_12, param_13, _131, in.inModelPosition);
         }
     }
     out.outColor = diffuse * in.inColor;
     float3 param_14 = light;
-    float4 _936 = out.outColor;
-    float3 _938 = _936.xyz * toGamma(param_14);
-    out.outColor.x = _938.x;
-    out.outColor.y = _938.y;
-    out.outColor.z = _938.z;
-    float4 _946 = out.outColor;
-    float3 _955 = mix(_946.xyz, _131.fogColor.xyz, float3(in.inFog));
-    out.outColor.x = _955.x;
-    out.outColor.y = _955.y;
-    out.outColor.z = _955.z;
+    float4 _937 = out.outColor;
+    float3 _939 = _937.xyz * toGamma(param_14);
+    out.outColor.x = _939.x;
+    out.outColor.y = _939.y;
+    out.outColor.z = _939.z;
+    float4 _947 = out.outColor;
+    float3 _956 = mix(_947.xyz, _131.fogColor.xyz, float3(in.inFog));
+    out.outColor.x = _956.x;
+    out.outColor.y = _956.y;
+    out.outColor.z = _956.z;
     out.outColor.w *= (1.0 - in.inHorizon);
     return out;
 }
