@@ -1074,8 +1074,10 @@ drawn to have moved along its heading, so that they neither slip nor step at the
 off it is the whole model, as a wheel is a few pixels there and forty vehicles of four to six wheels would be some two hundred more
 things to draw and to shadow. A road vehicle that is moving raises dust from beneath its rear wheels, which hangs where it is left
 and trails it, thicker as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy by its dust from
-afar. It is blended, in the road's own tan and lit by the light that it is in, and not added to the scene as an aircraft's is: tan
-added three or four times over, where a convoy's clouds overlap, passes white and the bloom turns it into a peach glow. It is raised
+afar. It is blended, in the pale of dust in the sun, a little paler than the road it hangs over, and lit by the light that it is in so
+that it dims at dusk as the road does, and not added to the scene as an aircraft's is: tan added three or four times over, where a
+convoy's clouds overlap, passes white and the bloom turns it into a peach glow; and a blended puff that is darker than the road
+is a stain. It is raised
 no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a train and a vessel
 raise none; nor does any in rain or snow, when the roads are wet.
 

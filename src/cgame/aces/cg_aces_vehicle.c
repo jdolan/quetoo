@@ -326,9 +326,10 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 /**
  * @brief The dust is blended, and not added as an aircraft's is: a convoy raises dust all along its length, and a sum of
  * additive puffs of one tan passes 1, where the bloom takes it for a glow of peach. A blended puff cannot be brighter than its
- * colour, a dull tan, which the light that falls on it dims at dusk, as it does the road.
+ * color, which is the pale of dust in the sun, a little paler than the road it hangs over, and which the light that falls on it
+ * dims at dusk as it does the road.
  */
-#define CG_VEHICLE_DUST_COLOR MakeVec3(.55f, .47f, .35f)
+#define CG_VEHICLE_DUST_COLOR MakeVec3(.97f, .92f, .79f)
 #define CG_VEHICLE_DUST_OPACITY .16f
 
 /**
