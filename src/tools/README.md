@@ -58,7 +58,7 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
@@ -89,6 +89,7 @@ what they cannot find there.
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
 - `check_published_maps.py`: Check that the engine loads the maps that players download, before a release
+- `check_roads.py`: Check a map's `_roads.ent`, from `terrainfu roadnet`, against its painted roads
 
 ## brushfu
 
@@ -193,6 +194,7 @@ lists a subcommand's options.
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
 | `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
+| `terrainfu roadnet` | a map's roads between its hubs, as chains of `path_corner` for vehicles, a lane each way | the terrain map, and the heightmap and a hubs file |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -792,6 +794,49 @@ terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/ver
 - `--picture` paints the grid over the `--chart`, team 1's ground blue and team 2's red, to be looked at.
 
 It needs numpy, scipy and Pillow.
+
+### terrainfu roadnet
+
+Writes a map's roads as chains of `path_corner`, for the vehicles that drive them: a lane each way, each a few metres from
+the road's centre, joined at the junctions, and running between the hubs that a small file of the map's names.
+
+```sh
+terrainfu roadnet cappy-terrain.png scenarios/cappy/_roads.ent --size 16224 --hubs vehicles/cappy.json \
+  --heights cappy-heightmap.png --z-range 0 800
+terrainfu roadnet verdun-terrain.png verdun_all.ent --size 12000 --whole      # the whole network, to count it
+check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs vehicles/cappy.json
+```
+
+- The centre-lines are the terrain map's red, read as `terrainfu ground` paints it (`ground.road_edge_distance`: the same
+  blur and threshold), so that a corner lies under the painted road. The road is thinned to a skeleton at `--pixels`
+  (default 8192, as the ground), its spurs shorter than 40 m pruned and its junctions that lie within 25 m joined, smoothed,
+  and moved to midway between its two painted edges.
+- A road is two chains: lane `f` runs from the edge's first end to its last, and `b` back, each offset to the side its
+  country drives on, `"drive": "right"` in the hubs' file, or `"left"` as in London. The offset is a lane's `--lane`
+  (1.5 units), less where the painting is narrower. A corner is placed at each bend and no more than 100 units apart, and a
+  straight of either lane lies inside the painted road: corners are the fewest that keep each within 2 units of the
+  centre-line.
+- The hubs' file lists the places a vehicle goes: `{"drive", "hubs": [{"name", "kind", "at": [x, y], "reach", "optional"}],
+  "links": [[a, b], ...], "near", "district"}`, with `//` comment lines. Each hub stands on the nearest road within its
+  `reach` (300 units), and the roads kept are the shortest tree between all the hubs, each hub also joined to its `near` (2)
+  nearest, and the `links` listed. A hub that no road comes within reach of stops the tool, unless it is `optional`, when it
+  is left out and named in the file's head. A hub that no other can reach, because water or no painted road lies between,
+  has the roads within `district` (600) of it, by road. `--whole` keeps every road instead.
+- Where a road enters water it is cut `--bank` (12 units) short of it, and the crossing is listed in the file's head: no
+  map but London's has a bridge, and the ground is carved into the river's bed there. `--fords` keeps the roads that run
+  through it, to see what they would reach.
+- The game reads the file as a whole, and not through the scenario overlay, which merges what has one name. At a junction,
+  the lanes that leave begin with a corner of one name, `j<n>`, and each that comes to it ends with a `target` of that name;
+  the lane that goes back the way a vehicle came is the one whose `reverse` is the corner it is leaving. A lane that ends
+  has no `target`, and its `reverse` is the corner beside it, to turn round by. `hub` names a hub on its nearest corner and
+  on its neighbour in the other lane; `net` is `road` where it is absent, and `river` and `rail` are for nets to come.
+- The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
+- It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
+  (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
+  `target` or `reverse` names nothing. `check_roads.py` reads the file back and does the same without the tool's working,
+  and, with the hubs, that each link joins its hubs.
+
+It needs numpy, scipy, scikit-image and Pillow.
 
 ### terrainfu chart
 
