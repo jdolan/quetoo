@@ -275,6 +275,30 @@ typedef struct {
 } CGameFragment;
 
 /**
+ * @brief The slabs that a model's box is cut into along each of its axes, to find where its surface is.
+ */
+#define CG_SOLID_SLABS 128
+
+/**
+ * @brief How much of a model's surface, in square metres, is in each slab of its box, along each axis.
+ */
+typedef struct {
+  Box3 bounds;
+  float area[3][CG_SOLID_SLABS];
+} CGameSolid;
+
+/**
+ * @brief Adds a triangle of the model's surface, which is within its box, to the slabs that its corners are in.
+ */
+void Cg_SolidTriangle(CGameSolid *solid, const Vec3 a, const Vec3 b, const Vec3 c);
+
+/**
+ * @return The box that the model lies on: its own, less the ends of each axis that hold next to none of its
+ * surface, as its rigging's wires do, which reach nearly a metre below a biplane's wing, and would hold it up.
+ */
+Box3 Cg_SolidBounds(const CGameSolid *solid);
+
+/**
  * @brief Traces a point through the world, as a fragment meets it.
  */
 typedef CollisionTrace (*CGameFragmentTracer)(const Vec3 start, const Vec3 end);
