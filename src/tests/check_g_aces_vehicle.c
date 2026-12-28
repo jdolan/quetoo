@@ -424,6 +424,11 @@ static size_t testRoadsLength;
  */
 static float testRoadsSlope;
 
+/**
+ * @brief The `net` of the corners that follow, `rail` or `river`, or `NULL` for a road's.
+ */
+static const char *testRoadsNet;
+
 static void Test_RoadsAdd(const char *name, const char *target, float x, float y) {
 
   char *out = testRoads + testRoadsLength;
@@ -435,6 +440,10 @@ static void Test_RoadsAdd(const char *name, const char *target, float x, float y
     n += (size_t) snprintf(out + n, room - n, "\"target\" \"%s\" ", target);
   }
 
+  if (testRoadsNet) {
+    n += (size_t) snprintf(out + n, room - n, "\"net\" \"%s\" ", testRoadsNet);
+  }
+
   n += (size_t) snprintf(out + n, room - n, "\"origin\" \"%g %g %g\" }\n", x, y, testRoadsSlope * x);
 
   testRoadsLength += n;
@@ -444,6 +453,7 @@ static void Test_RoadsFixture(void) {
 
   testRoadsLength = 0;
   testRoads[0] = '\0';
+  testRoadsNet = NULL;
 
   // road 1, from its dead end to the junction
   Test_RoadsAdd("r1f0", "r1f1", 0.f, 0.f);
@@ -463,7 +473,38 @@ static void Test_RoadsFixture(void) {
   Test_RoadsAdd("r3f2", "", 600.f, 0.f);
 }
 
+/**
+ * @brief The `vehicle.json` of the types that only the handling test knows: the same lorry, with the handling that the
+ * suffix of its name gives it.
+ */
+static char testOddity[512];
+
+static const char *Test_OddityJson(const char *name) {
+
+  const char *handling = "";
+  if (!strcmp(name, "models/vehicles/oddity/vehicle.json")) {
+    handling = ", \"radius\": 12, \"gap\": 0, \"accel\": 1.5, \"brake\": 2";
+  } else if (!strcmp(name, "models/vehicles/oddity-slow/vehicle.json")) {
+    handling = ", \"accel\": 0";
+  } else if (strcmp(name, "models/vehicles/oddity-plain/vehicle.json")) {
+    return NULL;
+  }
+
+  snprintf(testOddity, sizeof(testOddity),
+           "{ \"title\": \"oddity\", \"kind\": \"road\", \"served\": [1914, 1918], \"teams\": \"civilian\", \"health\": 10, "
+           "\"points\": 1, \"mins\": [-3, -1, 0], \"maxs\": [3, 1, 2], \"wheelbase\": 3, \"track\": 1.5, \"length\": 6, "
+           "\"speed\": 5%s }", handling);
+
+  return testOddity;
+}
+
 static int64_t Test_RoadsLoadFile(const char *name, void **buffer) {
+
+  const char *oddity = Test_OddityJson(name);
+  if (oddity) {
+    *buffer = testOddity;
+    return (int64_t) strlen(oddity);
+  }
 
   if (!strcmp(name, "scenarios/test/_roads.ent")) {
     *buffer = testRoads;
@@ -479,7 +520,7 @@ static int64_t Test_RoadsLoadFile(const char *name, void **buffer) {
 
 static void Test_RoadsFreeFile(void *buffer) {
 
-  if (buffer != testRoads && buffer != testGround) {
+  if (buffer != testRoads && buffer != testGround && buffer != testOddity) {
     Fs_Free(buffer);
   }
 }
@@ -534,6 +575,8 @@ static void Test_DriveSetup(void) {
 
   memset(gameVehicles, 0, sizeof(gameVehicles));
   memset(testDriveEntities, 0, sizeof(testDriveEntities));
+  memset(testAllocatedEntities, 0, sizeof(testAllocatedEntities));
+  testNumAllocatedEntities = 0;
 
   Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
   gameLevel.time = 10000;
@@ -575,7 +618,7 @@ static GameVehicle *Test_DriveSpawn(int32_t n, const char *classname, const Game
 
   GameEntity *ent = &testDriveEntities[n];
 
-  const char *string = va("{ \"classname\" \"%s\" \"vehicle\" \"lorry\" %s }", classname, keys);
+  const char *string = va("{ \"classname\" \"%s\" %s %s }", classname, strstr(keys, "\"vehicle\"") || strstr(keys, "\"consist\"") ? "" : "\"vehicle\" \"lorry\"", keys);
 
   *ent = (GameEntity) { .inUse = true };
   ent->s.number = 40 + n;
@@ -586,10 +629,22 @@ static GameVehicle *Test_DriveSpawn(int32_t n, const char *classname, const Game
   ent->s.origin = Entity_Value(ent->def, "origin")->vec3;
   ent->s.angles = MakeVec3(0.f, Entity_Value(ent->def, "angle")->value, 0.f);
 
-  G_func_vehicle(ent, team);
+  if (!strcmp(classname, "func_train")) {
+    G_func_train_Aces(ent, team);
+  } else if (!strcmp(classname, "func_vessel")) {
+    G_func_vessel(ent, team);
+  } else {
+    G_func_vehicle(ent, team);
+  }
 
+  // the cars of a consist, which the game allocated, shared the entity's keys, which are gone
   ent->def = NULL;
   ent->classname = NULL;
+
+  for (int32_t i = 0; i < testNumAllocatedEntities; i++) {
+    testAllocatedEntities[i].def = NULL;
+    testAllocatedEntities[i].classname = NULL;
+  }
 
   Entity_Free(defs->head->element);
   release(defs);
@@ -606,9 +661,10 @@ static void Test_DriveFrames(int32_t frames, void (*each)(void)) {
 
     gameLevel.time += 25;
 
-    for (size_t i = 0; i < lengthof(testDriveEntities); i++) {
+    // the vehicles that were set down, and the cars that a consist made
+    for (size_t i = 0; i < lengthof(testDriveEntities) + lengthof(testAllocatedEntities); i++) {
 
-      GameEntity *ent = &testDriveEntities[i];
+      GameEntity *ent = i < lengthof(testDriveEntities) ? &testDriveEntities[i] : &testAllocatedEntities[i - lengthof(testDriveEntities)];
       if (ent->inUse && ent->nextThink && ent->nextThink <= gameLevel.time + 1) {
         ent->nextThink = 0;
         ent->Think(ent);
@@ -1133,7 +1189,8 @@ END_TEST
 
 /**
  * @brief Each vehicle thinks and moves every fourth frame, and each on its own frame of the four: of four, one moves in
- * every frame, so that the server sends a quarter of them in each. Their boxes are fixed: they are never sent again.
+ * every frame, so that the server sends a quarter of them in each. Their boxes are made as they begin, and on a straight
+ * road are never sent again.
  */
 START_TEST(vehicles_move_every_fourth_frame) {
 
@@ -1146,17 +1203,11 @@ START_TEST(vehicles_move_every_fourth_frame) {
 
   Box3 bounds[4];
   Vec3 origins[4];
-  for (int32_t i = 0; i < 4; i++) {
-    bounds[i] = testDriveEntities[i].bounds;
-    origins[i] = testDriveEntities[i].s.origin;
-  }
-
-  // a square, that it never turns out of
-  ck_assert_float_eq(bounds[0].maxs.x, bounds[0].maxs.y);
 
   // after the first few frames each has begun; then, in every frame, exactly one of the four has moved
   Test_DriveFrames(8, NULL);
   for (int32_t i = 0; i < 4; i++) {
+    bounds[i] = testDriveEntities[i].bounds;
     origins[i] = testDriveEntities[i].s.origin;
   }
 
@@ -1273,6 +1324,323 @@ START_TEST(vehicle_is_drawn_between_its_states) {
 END_TEST
 
 /**
+ * @brief A train's chain of rails, from its start east to a bend to the north and on to its end, and the three cars of the
+ * train that stands on it: a locomotive and two box wagons.
+ */
+static GameVehicle *Test_TrainOnItsRail(GameVehicle *cars[3], float length) {
+
+  testRoadsNet = "rail";
+  Test_RoadsAdd("t0", "t1", 0.f, 0.f);
+  Test_RoadsAdd("t1", "t2", 400.f, 0.f);
+  Test_RoadsAdd("t2", "t3", 400.f, length);
+  Test_RoadsAdd("t3", "", 400.f, length + 100.f);
+
+  GameVehicle *head = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"target\" \"t1\" \"consist\" \"locomotive railcar railcar\"");
+  Test_DriveStart();
+
+  cars[0] = head;
+  cars[1] = G_Vehicle(&testAllocatedEntities[0]);
+  cars[2] = G_Vehicle(&testAllocatedEntities[1]);
+
+  return head;
+}
+
+/**
+ * @brief A train is one entity a car, and each car keeps its gap to the one before it, in a line along the rail and
+ * round the bend: it never runs into it, nor is strung out behind it, and the whole runs at the pace of the slowest.
+ */
+START_TEST(train_keeps_its_cars_together) {
+
+  Test_DriveSetup();
+
+  GameVehicle *cars[3];
+  Test_TrainOnItsRail(cars, 800.f);
+
+  ck_assert_int_eq(testNumAllocatedEntities, 2);
+  ck_assert(cars[0]->consist);
+  ck_assert_int_eq(cars[1]->head, (int32_t) (cars[0] - gameVehicles));
+  ck_assert_int_eq(cars[2]->ahead, (int32_t) (cars[1] - gameVehicles));
+
+  // behind the locomotive along the way that it faces, a coupling's gap from the car before; the first of them is not a car
+  ck_assert_float_eq_tol(cars[1]->offset, (cars[0]->type->length + cars[1]->type->length) * .5f + cars[1]->type->gap, .01f);
+  ck_assert_float_eq_tol(testAllocatedEntities[0].s.origin.x, 40.f - cars[1]->offset, .01f);
+
+  // a train runs at the pace of its slowest car, a box wagon's, and not a locomotive's
+  ck_assert_float_eq(cars[0]->cruise, cars[1]->type->speed);
+  ck_assert_float_lt(cars[1]->type->speed, cars[0]->type->speed);
+
+  const GameEntity *ent[3] = { &testDriveEntities[0], &testAllocatedEntities[0], &testAllocatedEntities[1] };
+
+  float least = FLT_MAX, most = 0.f;
+  for (int32_t i = 0; i < 4 * 20 * 80; i++) {
+    Test_DriveFrames(1, NULL);
+
+    // bumper to bumper, once they have all set off
+    if (i > 4 * 20 * 6) {
+      for (int32_t j = 1; j < 3; j++) {
+        const float gap = Vec3_Distance(ent[j - 1]->s.origin, ent[j]->s.origin) - (cars[j - 1]->type->length + cars[j]->type->length) * .5f;
+        least = Minf(least, gap);
+        most = Maxf(most, gap);
+      }
+    }
+  }
+
+  // eighty seconds on, it has gone round the bend, all three cars, and on the rails, nowhere else
+  ck_assert_float_gt(ent[0]->s.origin.y, 150.f);
+  ck_assert_float_gt(ent[2]->s.origin.y, 100.f);
+  ck_assert_float_gt(cars[0]->speed, cars[1]->type->speed - .5f);
+  ck_assert_float_gt(least, cars[1]->type->gap - .3f);
+  ck_assert_float_lt(most, cars[1]->type->gap + 1.f);
+}
+END_TEST
+
+/**
+ * @brief A car that is destroyed is a wreck on the rails: the cars behind it stop short of it, and the cars before it drive on;
+ * and when the wreck is cleared away those behind it drive on again.
+ */
+START_TEST(wrecked_car_holds_the_cars_behind) {
+
+  Test_DriveSetup();
+
+  GameClient *red = Test_Client(0, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+
+  GameVehicle *cars[3];
+  Test_TrainOnItsRail(cars, 800.f);
+
+  Test_DriveFrames(4 * 20 * 15, NULL);
+  ck_assert_float_gt(testDriveEntities[0].s.origin.x, 100.f);
+
+  const Vec3 wreck = testAllocatedEntities[0].s.origin;
+  G_Vehicle_Damage(cars[1], &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert(cars[1]->destroyed);
+
+  Test_DriveFrames(4 * 20 * 40, NULL);
+
+  // the locomotive has gone on, and the car behind the wreck has stopped short of it, a coupling's gap from it
+  ck_assert_float_gt(Vec3_Distance(testDriveEntities[0].s.origin, wreck), 100.f);
+  ck_assert_float_lt(cars[2]->speed, .1f);
+
+  const float gap = Vec3_Distance(wreck, testAllocatedEntities[1].s.origin) - cars[1]->type->length;
+  ck_assert_float_gt(gap, 0.f);
+  ck_assert_float_lt(gap, cars[2]->type->gap + 1.f);
+
+  // and it is held there as long as the wreck is, however long that is
+  Test_DriveFrames(4 * 20 * 40, NULL);
+  ck_assert_float_lt(cars[2]->speed, .1f);
+
+  testAllocatedEntities[0].inUse = false;
+  Test_DriveFrames(4 * 20 * 15, NULL);
+  ck_assert_float_gt(cars[2]->speed, 1.f);
+  ck_assert_float_gt(Vec3_Distance(wreck, testAllocatedEntities[1].s.origin), 20.f);
+}
+END_TEST
+
+/**
+ * @brief A train stops where its rail ends, in a line, and does not turn round, as a vehicle on a road does: nor does a
+ * lone wagon.
+ */
+START_TEST(train_stops_at_the_end_of_its_rail) {
+
+  Test_DriveSetup();
+
+  GameVehicle *cars[3];
+  Test_TrainOnItsRail(cars, 100.f);
+
+  Test_DriveFrames(4 * 20 * 120, NULL);
+
+  // the locomotive has stopped at the end, and the wagons behind it, held by their gaps, stand
+  ck_assert(!cars[0]->driving);
+  for (int32_t i = 0; i < 3; i++) {
+    ck_assert(!cars[i]->turning);
+    ck_assert_float_lt(cars[i]->speed, .01f);
+  }
+
+  // it faces as it was going, at the end of its rail, the locomotive first and the wagons in a line behind it
+  const GameEntity *loco = &testDriveEntities[0];
+  ck_assert_float_gt(loco->s.origin.y, 150.f);
+  ck_assert_float_eq_tol(AngleDelta(loco->s.angles.y, 90.f), 0.f, 2.f);
+  ck_assert_float_gt(loco->s.origin.y, testAllocatedEntities[0].s.origin.y);
+  ck_assert_float_gt(testAllocatedEntities[0].s.origin.y, testAllocatedEntities[1].s.origin.y);
+
+  // a lone wagon that is set down at the end of its rail faces back along it, and does not come about
+  Test_DriveSetup();
+  testRoadsNet = "rail";
+  Test_RoadsAdd("t0", "t1", 0.f, 0.f);
+  Test_RoadsAdd("t1", "", 100.f, 0.f);
+
+  GameVehicle *wagon = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"vehicle\" \"railcar\" \"target\" \"t1\"");
+  Test_DriveStart();
+  Test_DriveFrames(4 * 20 * 60, NULL);
+
+  ck_assert(!wagon->driving);
+  ck_assert(!wagon->turning);
+  ck_assert_float_gt(testDriveEntities[0].s.origin.x, 90.f);
+  ck_assert_float_eq_tol(AngleDelta(testDriveEntities[0].s.angles.y, 0.f), 0.f, 2.f);
+}
+END_TEST
+
+/**
+ * @brief A tow on a river: the tug and the barge it tows sail at the tug's pace or the barge's, whichever is the slower,
+ * keep the towline's length between them, bob as they make way, and a barge that is destroyed goes down by the head,
+ * listing, over twenty seconds, while the tug sails on.
+ */
+START_TEST(tow_bobs_and_a_destroyed_vessel_sinks) {
+
+  Test_DriveSetup();
+  testVehicleWater = true;
+
+  GameClient *red = Test_Client(0, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+
+  testRoadsNet = "river";
+  Test_RoadsAdd("w0", "w1", 0.f, 0.f);
+  Test_RoadsAdd("w1", "w2", 600.f, 0.f);
+  Test_RoadsAdd("w2", "", 600.f, 400.f);
+
+  GameVehicle *tug = Test_DriveSpawn(0, "func_vessel", NULL, "\"origin\" \"60 0 0\" \"target\" \"w1\" \"consist\" \"tug barge\"");
+  Test_DriveStart();
+  GameVehicle *barge = G_Vehicle(&testAllocatedEntities[0]);
+
+  ck_assert(tug->consist);
+  ck_assert_float_eq(tug->cruise, barge->type->speed);
+
+  // it bobs and rolls a little, as it makes way, and no more than a little
+  float heave = 0.f, roll = 0.f;
+  for (int32_t i = 0; i < 4 * 20 * 40; i++) {
+    Test_DriveFrames(1, NULL);
+
+    heave = Maxf(heave, fabsf(testAllocatedEntities[0].s.origin.z));
+    roll = Maxf(roll, fabsf(testAllocatedEntities[0].s.angles.z));
+  }
+
+  ck_assert_float_gt(heave, .02f);
+  ck_assert_float_lt(heave, .1f);
+  ck_assert_float_gt(roll, .3f);
+  ck_assert_float_lt(roll, 1.2f);
+  ck_assert_float_gt(barge->speed, 1.f);
+
+  // the barge is destroyed, and goes down over twenty seconds, bows first and listing, to well under the water, and lies there
+  G_Vehicle_Damage(barge, &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert(barge->destroyed);
+
+  Test_DriveFrames(4 * 20 * 10, NULL);
+  const float half = testAllocatedEntities[0].s.origin.z;
+  ck_assert_float_lt(half, -.3f);
+
+  Test_DriveFrames(4 * 20 * 12, NULL);
+  const float height = barge->type->bounds.maxs.z - barge->type->bounds.mins.z;
+  ck_assert_float_lt(testAllocatedEntities[0].s.origin.z, -.5f * height);
+  ck_assert_float_gt(fabsf(testAllocatedEntities[0].s.angles.z), 5.f);
+
+  Test_DriveFrames(4 * 20 * 5, NULL);
+  ck_assert_float_lt(testAllocatedEntities[0].s.origin.z, -.5f * height);
+
+  // and the tug sails on
+  ck_assert_float_gt(tug->speed, .5f);
+}
+END_TEST
+
+/**
+ * @brief A long vessel is hit where it lies: its box is its hull's, turned to its heading, and not a square of its length,
+ * and it is made again only as its heading goes on to another step, and not as it turns by every degree.
+ */
+START_TEST(long_vessel_is_hit_where_it_lies) {
+
+  Test_DriveSetup();
+  testVehicleWater = true;
+
+  GameVehicle *barge = Test_DriveSpawn(0, "func_vessel", NULL, "\"origin\" \"0 0 0\" \"vehicle\" \"barge\"");
+  ck_assert_float_lt(testDriveEntities[0].bounds.maxs.y - testDriveEntities[0].bounds.mins.y, 8.f);
+  ck_assert_float_gt(testDriveEntities[0].bounds.maxs.x - testDriveEntities[0].bounds.mins.x, 36.f);
+
+  barge = Test_DriveSpawn(1, "func_vessel", NULL, "\"origin\" \"0 100 0\" \"angle\" \"90\" \"vehicle\" \"barge\"");
+  ck_assert_float_gt(testDriveEntities[1].bounds.maxs.y - testDriveEntities[1].bounds.mins.y, 36.f);
+  ck_assert_float_lt(testDriveEntities[1].bounds.maxs.x - testDriveEntities[1].bounds.mins.x, 8.f);
+
+  // under way round a quarter turn, it is made again at each step of its heading, and no oftener
+  Test_DriveSetup();
+  testVehicleWater = true;
+
+  testRoadsNet = "river";
+  Test_RoadsAdd("w0", "w1", 0.f, 0.f);
+  Test_RoadsAdd("w1", "w2", 300.f, 0.f);
+  Test_RoadsAdd("w2", "w3", 300.f, 300.f);
+  Test_RoadsAdd("w3", "", 300.f, 400.f);
+
+  barge = Test_DriveSpawn(0, "func_vessel", NULL, "\"origin\" \"40 0 0\" \"vehicle\" \"barge\" \"target\" \"w1\"");
+  Test_DriveStart();
+
+  Box3 last = testDriveEntities[0].bounds;
+  int32_t changes = 0;
+
+  for (int32_t i = 0; i < 4 * 20 * 240; i++) {
+    Test_DriveFrames(1, NULL);
+
+    if (memcmp(&last, &testDriveEntities[0].bounds, sizeof(Box3))) {
+      last = testDriveEntities[0].bounds;
+      changes++;
+    }
+  }
+
+  ck_assert_float_gt(testDriveEntities[0].s.origin.y, 150.f);
+  ck_assert_float_gt(last.maxs.y - last.mins.y, 36.f);
+  ck_assert_float_lt(last.maxs.x - last.mins.x, 12.f);
+  ck_assert_int_ge(changes, 5);
+  ck_assert_int_le(changes, 9);
+  (void) barge;
+}
+END_TEST
+
+/**
+ * @brief How a vehicle handles is its kind's, unless its file says: a lorry rounds a corner in a few metres, a train in
+ * eighty, and a barge in forty; and a file that gives a handling that cannot be driven is refused.
+ */
+START_TEST(handling_is_the_kinds_unless_the_file_says) {
+
+  Test_DriveSetup();
+  Pm_ClearVehicles();
+
+  const PMoveFiles files = {
+    .LoadFile = gi.LoadFile,
+    .FreeFile = gi.FreeFile,
+    .EnumerateFiles = gi.EnumerateFiles,
+    .Warn = gi.Warn,
+  };
+
+  const PMoveVehicle *lorry = Pm_LoadVehicle("lorry", &files);
+  const PMoveVehicle *train = Pm_LoadVehicle("locomotive", &files);
+  const PMoveVehicle *barge = Pm_LoadVehicle("barge", &files);
+  ck_assert_ptr_nonnull(lorry);
+  ck_assert_ptr_nonnull(train);
+  ck_assert_ptr_nonnull(barge);
+
+  ck_assert_float_eq(lorry->radius, 5.f);
+  ck_assert_float_eq(train->radius, 80.f);
+  ck_assert_float_eq(barge->radius, 40.f);
+  ck_assert_float_lt(train->accel, lorry->accel);
+  ck_assert_float_lt(barge->accel, train->accel);
+  ck_assert_float_gt(barge->gap, lorry->gap);
+
+  // a file that names a handling has it, and the rest are its kind's
+  const PMoveVehicle *oddity = Pm_LoadVehicle("oddity", &files);
+  ck_assert_ptr_nonnull(oddity);
+  ck_assert_float_eq(oddity->radius, 12.f);
+  ck_assert_float_eq(oddity->gap, 0.f);
+  ck_assert_float_eq(oddity->accel, 1.5f);
+  ck_assert_float_eq(oddity->brake, 2.f);
+
+  const PMoveVehicle *plain = Pm_LoadVehicle("oddity-plain", &files);
+  ck_assert_ptr_nonnull(plain);
+  ck_assert_float_eq(plain->radius, lorry->radius);
+  ck_assert_float_eq(plain->brake, lorry->brake);
+
+  // a vehicle that cannot speed up cannot be driven
+  ck_assert_ptr_null(Pm_LoadVehicle("oddity-slow", &files));
+}
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameVehicleTests(TCase *tcase) {
@@ -1294,6 +1662,12 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, team_vehicle_turns_round_at_the_front);
   tcase_add_test(tcase, wreck_holds_the_road);
   tcase_add_test(tcase, convoy_keeps_its_gap);
+  tcase_add_test(tcase, train_keeps_its_cars_together);
+  tcase_add_test(tcase, wrecked_car_holds_the_cars_behind);
+  tcase_add_test(tcase, train_stops_at_the_end_of_its_rail);
+  tcase_add_test(tcase, tow_bobs_and_a_destroyed_vessel_sinks);
+  tcase_add_test(tcase, long_vessel_is_hit_where_it_lies);
+  tcase_add_test(tcase, handling_is_the_kinds_unless_the_file_says);
   tcase_add_test(tcase, vehicles_move_every_fourth_frame);
   tcase_add_test(tcase, vehicle_is_drawn_between_its_states);
 }
