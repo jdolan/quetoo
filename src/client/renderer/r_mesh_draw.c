@@ -452,6 +452,14 @@ static void R_BindMeshEntityFace(const RenderView *view, const RenderEntity *e, 
 }
 
 /**
+ * @return The sampler for the entity's material: clamped for a skirt, whose texture's edges would otherwise take on
+ * the colour of their opposite edges at its lower mipmaps, and repeating for all else.
+ */
+static Sampler *R_MeshEntityMaterialSampler(const RenderEntity *e) {
+  return (e->effects & EF_SKIRT) ? module.clampSampler : module.repeatSampler;
+}
+
+/**
  * @brief Draws a single mesh face.
  */
 static void R_DrawMeshEntityFace(const RenderView *view,
@@ -464,7 +472,7 @@ static void R_DrawMeshEntityFace(const RenderView *view,
 
   $(pass, bindFragmentSamplers, R_SAMPLER_MATERIAL, &(SDL_GPUTextureSamplerBinding) {
     .texture = material->texture->texture->texture,
-    .sampler = module.repeatSampler->sampler,
+    .sampler = R_MeshEntityMaterialSampler(e)->sampler,
   }, 1);
 
   RenderMeshMaterialUniforms materialUniforms;
@@ -515,7 +523,7 @@ static void R_DrawMeshEntityFaceMaterialStages(const RenderView *view,
 
   $(pass, bindFragmentSamplers, R_SAMPLER_MATERIAL, &(SDL_GPUTextureSamplerBinding) {
     .texture = material->texture->texture->texture,
-    .sampler = module.repeatSampler->sampler,
+    .sampler = R_MeshEntityMaterialSampler(e)->sampler,
   }, 1);
 
   R_BindMeshEntityFace(view, e, mesh, face, pass);

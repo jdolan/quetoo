@@ -61,6 +61,11 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
     return R_CullBox(view, e->absModelBounds) ? VISIBILITY_CULLED : VISIBILITY_VISIBLE;
   }
 
+  // a skirt lies beyond the world, in no block, so the queries would hide it all
+  if (e->effects & EF_SKIRT) {
+    return R_CullBox(view, e->absModelBounds) ? VISIBILITY_CULLED : VISIBILITY_VISIBLE;
+  }
+
   return R_CulludeBox(view, e->absModelBounds);
 }
 

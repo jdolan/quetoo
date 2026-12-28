@@ -236,6 +236,21 @@ static void R_DrawSkyDrawElementsMaterialStages(const RenderView *view,
 }
 
 /**
+ * @return True if the view holds a skirt, land beyond the world's bounds, which the sky's faces must not hide.
+ */
+static bool R_ViewHasSkirt(const RenderView *view) {
+
+  const RenderEntity *e = view->entities;
+  for (int32_t i = 0; i < view->numEntities; i++, e++) {
+    if (e->effects & EF_SKIRT) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Draws world sky surfaces with the active sky cubemap.
  */
 void R_DrawSky(const RenderView *view, RenderPass *pass) {
@@ -283,8 +298,11 @@ void R_DrawSky(const RenderView *view, RenderPass *pass) {
   // where the world is culled beyond its horizon, nothing is left behind it but the clear color: the
   // sky's faces are its walls and its ceiling, and the land hides none of them. So the sky is drawn
   // first at the far depth, as the world faded into it would have shown it, but for the sun's and
-  // the moon's discs, which the faded land hid
-  if (r_cull->value && R_HorizonDistance(view) < FLT_MAX) {
+  // the moon's discs, which the faded land hid. Where the view holds a skirt, the land beyond the
+  // world, the sky is drawn there alone, for its faces would hide the skirt behind them
+  const bool skirt = R_ViewHasSkirt(view);
+
+  if (skirt || (r_cull->value && R_HorizonDistance(view) < FLT_MAX)) {
 
     $(pass, bindPipeline, module.farPipeline);
 
@@ -292,6 +310,10 @@ void R_DrawSky(const RenderView *view, RenderPass *pass) {
     $(pass->commands, pushUniformData, SKY_UNIFORMS_MATERIAL, &material, sizeof(material));
 
     $(pass, drawPrimitives, 3, 1, 0, 0);
+  }
+
+  if (skirt) {
+    return;
   }
 
   const RenderBspInlineModel *world = bsp->inlineModels;
