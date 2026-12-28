@@ -208,3 +208,25 @@ class PointsTest(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+@unittest.skipUnless(np, "terrainfu raillayer needs numpy, scipy, scikit-image and Pillow")
+class RaillayerTest(unittest.TestCase):
+  def test_the_layer_is_the_lines_two_pixels_wide_in_one_colour(self):
+    from terrainfu import raillayer
+    line = [np.array([[-300.0, 0.0], [300.0, 0.0]])]
+    layer = raillayer.rgba(line, 1024.0, 256)
+    self.assertEqual(layer.shape, (256, 256, 4))
+    self.assertEqual(layer[0, 0, 3], 0)
+    column = layer[:, 128, 3].astype(float) / 255.0
+    self.assertAlmostEqual(float(column.sum()), raillayer.WIDTH, delta=0.3)
+    row = int(np.argmax(column))
+    self.assertEqual(tuple(layer[row, 128, :3]), raillayer.COLOUR)
+    # it ends where the line does: 300 units of 4 to a pixel from the middle
+    self.assertEqual(layer[row, 128 + 90, 3], 0)
+    self.assertGreater(layer[row, 128 + 70, 3], 200)
+
+  def test_the_layer_is_named_for_no_group_that_terrainfu_xcf_reads(self):
+    from terrainfu import raillayer
+    from terrainfu.xcf import GROUPS
+    self.assertFalse(raillayer.LAYER.lower().startswith(GROUPS))
