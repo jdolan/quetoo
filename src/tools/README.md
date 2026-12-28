@@ -835,7 +835,7 @@ terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --previ
   hangars' wall for its back), nor any other field's, and does not cross the line that aircraft take off and land
   along: the box's axis, carried 300 units beyond it at either end, which a road goes round. It keeps off buildings
   (their footprints, `--map` and `--buildings`), and 40 units from each entity in `--keep-off`.
-- The line is the Gaussian mean of the path's cells, its ends held, `--width` (16 units, two texels of 2048) across. If
+- The line is the Gaussian mean of the path's cells, its ends held, `--width` (12 units, as wide as the maps' own roads are at their median, which a road that joins one is never wider than) across. If
   it strays on to what it must keep off, it is laid again by a wider margin, to 5 pixels. It exits 1 and names any road
   that still breaks a rule, as its fault.
 - Trees line it, as they line the other roads, in a second layer, `forest-aerodromes`: `terrainfu detail`'s own rule

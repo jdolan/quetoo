@@ -56,8 +56,9 @@ VERGES_LAYER = "forest" + APART
 # the colour that `terrainfu detail` paints its roadside trees in, so that the painter sees what they are
 VERGES_COLOUR = (110, 170, 40)
 
-# a road's width, in units: the other main roads of the maps are two texels of 2048 across
-WIDTH = 16.0
+# a road's width, in units: as wide as the maps' own roads are at their median, which is 12 (measured on Argonne's, 12.4, and Verdun's,
+# 11.7); a road that joins another is never wider than it
+WIDTH = 12.0
 
 # a hangar's half depth and half width, as the entities give them (hangar-medium: mins -14.97 -11.36, maxs 14.97 11.36)
 HANGAR_DEPTH = 15.0
