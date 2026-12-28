@@ -657,7 +657,7 @@ def run(args) -> int:
     laid, approaches = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
                            set(args.only) if args.only else None, front, left)
     for name, why in left:
-      print(f"terrainfu aerodromes: {name}: left without a road: {why}", file=sys.stderr)
+      print(f"terrainfu aerodromes: {why}: {name} is left without a road", file=sys.stderr)
     seed = args.seed if args.seed is not None else PRESETS[args.preset]["seed"]
     lined = verges(terrain, np.asarray(made["city"]) >= 128, front, laid,
                    args.size, seed, fields, footprints, points, args.verges, args.village_spur, [t.points for t in approaches])
