@@ -583,6 +583,18 @@ typedef void (*CGameAddEntityHook)(ClientEntity *ent);
 extern CGameAddEntityHook Cg_AddEntity;
 
 /**
+ * @brief Places an entity the server sent, once a frame, before anything reads where it is: the sounds and events that
+ * the frame brings, the camera of a demo, the effects that are added to it and the scene's culling. The engine has set
+ * its `origin`, `angles` and `absBounds` by the interpolation of its last two server frames, which a module may replace
+ * with where it draws the entity instead, for one whose states come less often than frames. Its `current`, `prev` and
+ * `matrix`, which the traces of the client and of its prediction use, are the server's, and are left as they are.
+ * @details Chainable. The default places nothing; a feature that draws an entity elsewhere calls previous first.
+ */
+typedef void (*CGameInterpolateEntityHook)(ClientEntity *ent);
+
+extern CGameInterpolateEntityHook Cg_InterpolateEntity;
+
+/**
  * @brief Augments the renderer entity for an entity the server sent, from its
  * effects: rotation, bobbing, lights, the shells. The default maps the effects
  * common knows.

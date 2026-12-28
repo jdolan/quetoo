@@ -214,6 +214,7 @@ static float bombScale;
 
 static struct {
   CGameAddEntityHook AddEntity;
+  CGameInterpolateEntityHook InterpolateEntity;
 } previous;
 
 /**
@@ -1048,15 +1049,11 @@ static bool Cg_AddObject(ClientEntity *ent) {
     return false;
   }
 
-  // a vehicle is drawn smoothly between the states that the game sends it, which come but a few times a second
-  Vec3 origin = ent->origin, angles = ent->angles;
-  Cg_VehicleDraw(ent, model, &origin, &angles);
-
   RenderEntity e = {
     .id = ent,
     .model = model,
-    .origin = origin,
-    .angles = angles,
+    .origin = ent->origin,
+    .angles = ent->angles,
     .scale = 1.f,
     .bounds = ent->bounds,
     .absBounds = ent->absBounds,
@@ -1066,7 +1063,7 @@ static bool Cg_AddObject(ClientEntity *ent) {
   };
 
   // a vehicle wears its team's skin, or a wreck's; the civilian's is the model as it stands
-  Cg_ApplyModelSkin(Cg_VehicleSkin(model, s->VEHICLE_SKIN), &e);
+  Cg_ApplyModelSkin(Cg_VehicleSkin(s->model1, s->VEHICLE_SKIN), &e);
 
   cgi.AddEntity(cgi.view, &e);
 
@@ -1491,6 +1488,16 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 }
 
 /**
+ * @brief Places a vehicle where it is drawn, between the states that the game sends it, before anything reads where it is.
+ */
+static void Cg_InterpolateEntity_Aces(ClientEntity *ent) {
+
+  previous.InterpolateEntity(ent);
+
+  Cg_InterpolateVehicle(ent);
+}
+
+/**
  * @brief Adds the entity, and takes the shadows from all that it adds, parts and crew among it, if it is
  * far off, but never from our own aircraft or the one we follow. Its shadow goes all at once, by the
  * entity's own distance.
@@ -1515,4 +1522,7 @@ void Cg_InstallEntities(void) {
 
   previous.AddEntity = Cg_AddEntity;
   Cg_AddEntity = Cg_AddEntity_Aces;
+
+  previous.InterpolateEntity = Cg_InterpolateEntity;
+  Cg_InterpolateEntity = Cg_InterpolateEntity_Aces;
 }
