@@ -861,6 +861,12 @@ typedef struct {
   uint32_t launchTime;
 
   /**
+   * @brief Since when it has waited to take off for want of places on its team's fields for all its crews, or 0
+   * if it has not.
+   */
+  uint32_t crowdedSince;
+
+  /**
    * @brief The clients who crew it on this sortie, the first its leader while it flies, each NULL once
    * they leave; whether each has landed, and is leaving; and whether each is down, shot down and waiting
    * for its pilot to respawn at the aerodrome, as a player does.
@@ -881,7 +887,8 @@ typedef struct {
   bool passing;
 
   /**
-   * @brief Whether each seat lost its human pilot in the air, and needs a bot in its place.
+   * @brief Whether each seat needs a bot in its place: one that lost its human pilot in the air, or one that the
+   * flight took off without, for want of a place on its field, and takes off as one clears.
    */
   bool refill[G_MAX_FLIGHT_CREWS];
 
