@@ -203,8 +203,11 @@ int32_t G_SpawnAircraft(const GameClient *cl, const GameAerodrome *aerodrome) {
     }
   }
 
+  // or, for a player that named none, the roster's first, if it may fly it: a bot that named none is drawn
+  // one below, as it is among those that it did, or its team's bots would all fly the roster's first, as
+  // the Central Powers' did the AEG G.IV
   const int32_t chosen = G_AircraftIndex(cl);
-  if (G_AircraftAllowed(cl, aerodrome, chosen)) {
+  if (!cl->ai && G_AircraftAllowed(cl, aerodrome, chosen)) {
     return chosen;
   }
 

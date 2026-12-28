@@ -561,6 +561,40 @@ START_TEST(bot_crews_two_seater)
 END_TEST
 
 /**
+ * @brief A bot that names no aircraft is drawn one that its field keeps, as a bot whose own it does not keep
+ * is, and is not given the roster's first for its team's field keeping it: the Central Powers' bots on a map
+ * played as it was built all flew the AEG G.IV, which sorts first. A player that named none still is.
+ */
+START_TEST(bot_without_aircraft_is_drawn_one)
+  {
+    const int32_t first = 0;
+    const int32_t armed = Test_ArmedAircraft();
+    ck_assert_int_ne(first, armed);
+
+    Str_Format(gameAerodromes[0].aircraft, sizeof(gameAerodromes[0].aircraft), "%s %s", Pm_Aircraft(first)->name,
+               Pm_Aircraft(armed)->name);
+
+    // one other bot flies the first, so that it is not a two-seater that this one is short of
+    struct GameAi bots[4];
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ai = &bots[0];
+
+    for (int32_t i = 1; i < 4; i++) {
+      Test_Client(i, NULL, NULL)->ai = &bots[i];
+      gameAircraft[i].index = i == 1 ? first : armed;
+    }
+
+    for (int32_t i = 0; i < 20; i++) {
+      ck_assert_int_eq(armed, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    }
+
+    // a player that asked for none is given the first
+    cl->ai = NULL;
+    ck_assert_int_eq(first, G_SpawnAircraft(cl, &gameAerodromes[0]));
+  }
+END_TEST
+
+/**
  * @brief In team play, a pilot is not given an aircraft that the other team flew.
  */
 START_TEST(spawn_aircraft_is_the_teams)
@@ -1020,6 +1054,7 @@ void Test_AddGameSpawnTests(TCase *tcase) {
   tcase_add_test(tcase, client_info_is_the_aircraft);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, bot_crews_two_seater);
+  tcase_add_test(tcase, bot_without_aircraft_is_drawn_one);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, spawn_aircraft_clears_wakes);
