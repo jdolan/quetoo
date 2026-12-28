@@ -47,6 +47,8 @@ import numpy as np
 
 from toolcommon import load_rgb
 
+from .roadwidths import ROAD_MAIN_OVER, ROAD_PIXELS, ROAD_SQUARE, RoadWidths, apart_of, branch_widths, deep_fields
+
 
 class RoadnetError(ValueError):
   pass
@@ -1017,6 +1019,7 @@ class Corner:
   hub: list = field(default_factory=list)
   net: str = "road"
   reverse: str = ""  # no corner of today's format has one: a file that does is an old one, and `verify` says so
+  width: float = 0.0  # how wide its road is painted, in units, or 0 if the ground paints it as the terrain map draws it
 
 
 def chains(g: Graph, fields: Fields, net: str = "road", first: int = 1, ground=None, tight=()) -> tuple:
@@ -1101,6 +1104,8 @@ def corner_text(c: Corner) -> str:
     keys.append(("net", c.net))
   if c.hub:
     keys.append(("hub", " ".join(c.hub)))
+  if c.width:
+    keys.append(("width", f"{c.width:g}"))
   keys.append(("origin", f"{c.x:.1f} {c.y:.1f} {c.z:.1f}"))
   return "{\n" + "".join(f'\t"{k}" "{v}"\n' for k, v in keys) + "}\n"
 
@@ -1117,7 +1122,7 @@ def parse_corners(entities) -> list:
     except (KeyError, ValueError) as err:
       raise RoadnetError(f"path_corner {k.get('targetname', '?')} has no origin of x y z: {err!r}") from err
     corners.append(Corner(k.get("targetname", ""), x, y, z, k.get("target", ""), k.get("hub", "").split(), k.get("net", "road"),
-                          k.get("reverse", "")))
+                          k.get("reverse", ""), float(k.get("width", 0) or 0)))
   return corners
 
 
@@ -1283,10 +1288,25 @@ def header(title: str, result, spec, args_text: str) -> str:
   return "\n".join(lines) + "\n\n"
 
 
+def assign_widths(corners, road_of, g: Graph, deep: Fields, widths: RoadWidths):
+  """Writes each corner's `width`, how wide its road is painted by `terrainfu ground --road-width`, which `deep`, the road at
+  the ground's texels, tells: the class's width, and less where the road is narrower, as `terrainfu ground` measures it. A
+  junction is as wide as the widest road that meets it."""
+  by_edge = branch_widths(g, deep, widths)
+  by_name = {}
+  for c in corners:
+    by_name.setdefault(c.name, []).append(c)
+  for e, (road, chain, names) in road_of.items():
+    for name in (*names, f"j{g.edges[e].b}"):
+      for c in by_name.get(name, ()):
+        c.width = max(c.width, by_edge[e])
+
+
 def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
-          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=()) -> dict:
+          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Fields = None) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
-  `whole`. Returns the corners and what was found."""
+  `whole`. Given `widths`, as `terrainfu ground` takes them, and `deep`, the road at the ground's texels, each corner has the
+  width that its road is painted. Returns the corners and what was found."""
   g = mask_graph(fields.inside > 0.0, fields)
   if not g.edges:
     raise RoadnetError("the terrain map's red holds no road")
@@ -1323,7 +1343,9 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
   ground = Ground(heights, z_range, fields.size) if heights is not None else None
   moved = clear_buildings(net, fields, footprints)
   shut = cut_blocked(net, footprints)
-  corners, off, _ = chains(net, fields, ground=ground, tight=moved)
+  corners, off, road_of = chains(net, fields, ground=ground, tight=moved)
+  if widths is not None:
+    assign_widths(corners, road_of, net, deep, widths)
   where = label_hubs(corners, hub_places)
   if ground is not None:
     heights_at(corners, ground)
@@ -1373,6 +1395,12 @@ def add_arguments(p):
                                                f"{CLEARANCE:g} units of one and the painted road has room")
   p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
+  p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
+                 help="how wide the ground paints a back road, or a back road and a main road, as `terrainfu ground --road-width` takes "
+                      "them: each corner then has a `width`, its road's painted width, for the vehicles' lanes")
+  p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS", help="as `terrainfu ground` takes it")
+  p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS", help="as `terrainfu ground` takes it")
+  p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are back roads")
 
 
 def run(args) -> int:
@@ -1393,10 +1421,27 @@ def run(args) -> int:
       raise RoadnetError("--hubs names the map's hubs, or --whole writes the whole network")
     terrain = load_rgb(args.terrain, RoadnetError, "terrain map", np.float32)
     heights = load_gray(args.heights, RoadnetError, "heightmap") if args.heights else None
+    widths = None
+    if getattr(args, "road_width", None):
+      over = getattr(args, "road_main_over", ROAD_MAIN_OVER)
+      if len(args.road_width) > 2 or min(args.road_width) <= 0 or over < 0:
+        raise RoadnetError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
+      apart = None
+      if getattr(args, "main_roads", None):
+        main = load_rgb(args.main_roads, RoadnetError, "main roads' terrain map", np.float32)
+        if main.shape != terrain.shape:
+          raise RoadnetError("--main-roads must be a terrain map as large as the terrain map")
+        apart = apart_of(terrain[..., 0], main[..., 0])
+        del main
+      widths = RoadWidths(args.road_width[0], args.road_width[-1], over, apart, getattr(args, "road_square", ROAD_SQUARE))
     fields = read_fields(terrain, args.size, args.pixels)
+    deep = None
+    if widths is not None:
+      from .ground import road_edge_distance
+      deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.map else []
-    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints)
+    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, OSError, mapfile.MapError) as e:

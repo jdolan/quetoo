@@ -718,6 +718,23 @@ are models, and a canopy that parallax shifted would swim beneath them. `--heigh
 The normal map, the specular map and the height are the texture's size, as the engine loads them (it stretches any smaller
 to the diffuse's).
 
+`--road-width BACK [MAIN]` paints the roads narrower than the terrain map draws them, and leaves its red as it is: the woods,
+the houses and the vehicles keep the corridor that it draws, and a map's `roads` layer is not touched. A road is drawn
+half the width to each side of roadnet's own line for it (`terrainfu/roadwidths.py`: the painted road thinned at the terrain
+map's pixels, its spurs under 40 units pruned, its crossings joined, smoothed and centred on the road), which is what a
+vehicle drives, so that a road keeps one width where the painting varies along it (5.9 to 17.6 units on one road of Verdun's),
+leaves no prong at a crossing and no jog along it, and a lorry keeps its lane. It is never wider than the road is painted,
+measured at the ground's texels and smoothed over ten units, and a square or a roundabout, a place that a disc twice as wide
+as the map's roads mostly are fits in (`--road-square`, 2), is painted as it is drawn. A branch of road, from crossing to
+crossing, is a main road, MAIN wide, if it is painted wider than `--road-main-over` (12 units) along most of it, and a back
+road, BACK wide, if not; with one width, every road is that wide, and `--road-main-over 0` makes every road a main road,
+for a map whose roads are drawn alike. `--main-roads TERRAIN` is the terrain map without the roads that are back roads
+whatever their width, the aerodromes' (`<map>-houses.png`, which `terrainfu xcf` writes): what `--terrain` has and it has not
+is back roads. The verge and the ruts go in proportion to the width, down to 45% of 11 units, and the relief and the specular
+map take the road where it is painted. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
+7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
+lines are the same with them and without.
+
 `--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
 (the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for
 that, but the woods' canopy, the fields' furrows and Grappa's rows of vine trees are their own relief in metres, so they are painted R times shallower.
@@ -896,6 +913,10 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   corner that no `target` leaves, and no other junction's, is a dead end. There is no `reverse` and no second lane: `hub`
   names a hub on its nearest corner, the first of a junction's, and `net` is `road` where it is absent, and `river` and
   `rail` are for nets to come.
+- Given `--road-width`, `--road-main-over` and `--main-roads` (as `terrainfu ground` takes them), every corner has a `width`, the
+  units that its road is painted: the road's own painted width along most of it says main or back, a road most of which the
+  `--main-roads` map lacks is back, and a junction is as wide as the widest road that meets it. A vehicle's lane is a quarter of
+  it from the middle (1.5 on a road of 6, 2 on one of 8). Without them no corner has a `width`.
 - A vehicle keeps 2 to 2.5 units to the right of the line, and is 1.2 wide beyond that, so: a road is cut `--edge` (10 units)
   inside the terrain's edge, where the sky box's walls stand; and, given `--map` and `--buildings` (as `terrainfu aerodromes`
   takes them), the line is moved from a building that stands within 4 units of it, toward the free side, as far as the

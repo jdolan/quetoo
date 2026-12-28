@@ -335,6 +335,33 @@ class RoadnetTest(unittest.TestCase):
     for a, b in zip(idx, idx[1:]):
       self.assertLessEqual(roadnet.ground_deviation(ground, D[a], D[b], z[a], z[b]), roadnet.ZEPS + roadnet.ZSLACK)
 
+  def test_each_corner_has_the_width_that_its_road_is_painted(self):
+    from terrainfu.ground import road_edge_distance
+    from terrainfu.roadwidths import RoadWidths, deep_fields
+    # a road of 3 pixels and one of 5, and a third of 5 that the map of main roads lacks
+    thin = terrain([[(-450, -300), (450, -300)]], width=3)
+    thick = terrain([[(-450, 0), (450, 0)]], width=5)
+    apart = terrain([[(-450, 300), (450, 300)]], width=5)
+    t = np.maximum(np.maximum(thin, thick), apart)
+    plain = fields_of(t)
+    over = (2 * plain.road(0.0, -300.0) + 2 * plain.road(0.0, 0.0)) / 2
+    widths = RoadWidths(4.0, 7.0, over, apart[..., 0])
+    deep = deep_fields(road_edge_distance(t[..., 0], PIXELS, SIZE / PIXELS), SIZE)
+    corners = roadnet.build(plain, spec(), whole=True, widths=widths, deep=deep)["corners"]
+    around = lambda y: {c.width for c in corners if abs(c.y - y) < 20}
+    self.assertEqual(around(-300), {4.0})
+    self.assertEqual(around(0), {7.0})
+    self.assertEqual(around(300), {4.0})
+    # the lines are the painted road's, as when no width is asked
+    plain_corners = roadnet.build(plain, spec(), whole=True)["corners"]
+    self.assertEqual([(c.name, c.x, c.y) for c in corners], [(c.name, c.x, c.y) for c in plain_corners])
+    # written and read back
+    again = roadnet.parse_corners(mapfile.parse_map("".join(roadnet.corner_text(c) for c in corners)))
+    self.assertEqual({c.width for c in again}, {4.0, 7.0})
+    # without widths, no corner has one, and none is written
+    self.assertEqual({c.width for c in plain_corners}, {0.0})
+    self.assertNotIn('"width"', "".join(roadnet.corner_text(c) for c in plain_corners))
+
   def test_a_road_is_cut_where_it_comes_within_the_edge_margin_of_the_charts_edge(self):
     t = terrain([[(-498, 0), (498, 0)]])
     f = fields_of(t)
