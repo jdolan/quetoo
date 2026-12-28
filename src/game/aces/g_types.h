@@ -201,6 +201,13 @@ typedef enum {
 #define BALLOON_WINCH termination
 
 /**
+ * @brief The field of `EntityState` that an aircraft parked on a field, a `misc_aircraft`, carries which aircraft it
+ * is in: its index in the roster, plus one, so that none is 0. The client game draws it as that aircraft, at rest,
+ * from its model, which is its entity's `model1`.
+ */
+#define PARKED_AIRCRAFT animation1
+
+/**
  * @brief The field of `EntityState` that an aircraft carries where its pilot looks in, as `Pm_Look` has
  * it, so that every client sees them turn their head: the pitch in `x`, and the bearing in `y`. Its `z`
  * is `AIRCRAFT_MIXTURE`.

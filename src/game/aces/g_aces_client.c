@@ -508,6 +508,10 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
     gameGroundGuns[i].damage[cl->ps.client] = 0.f;
   }
 
+  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT; i++) {
+    gameParkedAircraft[i].damage[cl->ps.client] = 0.f;
+  }
+
   G_ForgetTouches(cl);
 }
 

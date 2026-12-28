@@ -143,6 +143,24 @@ extern GameEntity testTargetEntities[3];
 extern GameEntity testBalloonEntity;
 
 /**
+ * @brief The crashes that the game sent, as `G_AircraftCrash` was told of them: where the last was, at what velocity,
+ * whose wreck, and how many it has sent; and how many bullet hits on aircraft, `G_AircraftHit`, it was told of.
+ */
+typedef struct {
+  Vec3 origin, velocity;
+  int32_t entity;
+  int32_t count;
+} TestCrashEvent;
+
+extern TestCrashEvent testCrash;
+extern int32_t testAircraftHits;
+
+/**
+ * @brief The entity that `G_FreeEntity` was last asked to free, which the stub frees nothing of, or `NULL`.
+ */
+extern GameEntity *testFreed;
+
+/**
  * @brief The bot that `Test_FlightBot` makes of a client.
  */
 extern GameAi testGameAi;
@@ -339,6 +357,11 @@ void Test_AddGameGroundGunTests(TCase *tcase);
  * @brief Adds the tests of the balloons, in check_g_aces_balloon.c, to the test case.
  */
 void Test_AddGameBalloonTests(TCase *tcase);
+
+/**
+ * @brief Adds the tests of the aircraft parked on the fields, in check_g_aces_parked.c, to the test case.
+ */
+void Test_AddGameParkedTests(TCase *tcase);
 
 /**
  * @brief Adds the tests of crashes and their wrecks, in check_g_aces_wreck.c, to the test case.

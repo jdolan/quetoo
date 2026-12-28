@@ -995,3 +995,293 @@ void G_misc_hangar(GameEntity *ent) {
 
   gi.LinkEntity(ent);
 }
+
+/**
+ * @brief How much damage an aircraft parked on a field takes before it is destroyed, unless its `health` says
+ * otherwise: some fifteen bullets, or a 20 lb bomb that bursts within a few dozen metres, as it was wood and fabric.
+ */
+#define G_PARKED_HEALTH 150
+
+/**
+ * @brief What destroying a parked aircraft scores, unless its `points` says otherwise: a small prize beside a
+ * field's 5.
+ */
+#define G_PARKED_POINTS 2
+
+/**
+ * @brief How far, in metres, the ground beneath a parked aircraft's origin may be above or below it before the game warns of it.
+ */
+#define G_PARKED_SLOPE 3.f
+
+/**
+ * @brief How long, in milliseconds, a parked aircraft that is destroyed burns where it stood, as a wreck does,
+ * before it is cleared away.
+ */
+#define G_PARKED_BURN_MILLIS 30000
+
+/**
+ * @brief How fast, in metres per second, an aircraft is said to strike the ground that it is destroyed on,
+ * which sets how great the fire and the wreckage that the client game throws are: that of a crash at speed.
+ */
+#define G_PARKED_CRASH_SPEED 42.f
+
+/**
+ * @see g_aces.h
+ */
+GameParkedAircraft gameParkedAircraft[G_MAX_PARKED_AIRCRAFT];
+
+/**
+ * @see g_aces.h
+ */
+GameParkedAircraft *G_ParkedAircraft(const GameEntity *ent) {
+
+  if (ent->Think != G_ParkedAircraft_Think) {
+    return NULL;
+  }
+
+  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT; i++) {
+    if (gameParkedAircraft[i].ent == ent) {
+      return &gameParkedAircraft[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @return How far, in metres, below its origin an aircraft at the angles rests: the lowest of its wheels and its tail
+ * skid.
+ */
+static float G_ParkedAircraft_Depth(const PMoveAircraft *a, const Vec3 angles) {
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(angles, &forward, &right, &up);
+
+  const Vec3 contacts[] = {
+    MakeVec3(a->wheels.x, .5f * a->track, a->wheels.z),
+    MakeVec3(a->wheels.x, -.5f * a->track, a->wheels.z),
+    a->skid,
+  };
+
+  float depth = 0.f;
+  for (size_t i = 0; i < lengthof(contacts); i++) {
+    depth = Maxf(depth, -(forward.z * contacts[i].x - right.z * contacts[i].y + up.z * contacts[i].z));
+  }
+
+  return depth;
+}
+
+/**
+ * @return The box about an aircraft's origin that bullets and blasts meet it by: those of its hit boxes, turned to
+ * the angles, and kept to the world's axes, as an entity's bounds are.
+ */
+static Box3 G_ParkedAircraft_Bounds(const PMoveAircraft *a, const Vec3 angles) {
+
+  Box3 box = a->numHitBoxes ? a->hitBoxes[0] : Box3f(2.f, 2.f, 1.f);
+  for (int32_t i = 1; i < a->numHitBoxes; i++) {
+    box = Box3_Union(box, a->hitBoxes[i]);
+  }
+
+  return Mat4_TransformBounds(Mat4_FromRotationTranslationScale(angles, Vec3_Zero(), 1.f), box);
+}
+
+/**
+ * @brief Scores the aircraft's destruction. The enemy pilot who did it the most damage is credited, with its
+ * points, and every other enemy pilot who damaged it with an assist's. If one of its own team destroyed it, with no
+ * enemy's hand in it, it costs them what a team kill does.
+ */
+static void G_ParkedAircraft_Score(const GameParkedAircraft *p, GameClient *blow) {
+
+  bool own;
+  GameClient *cl = G_ScoreDestruction(p->damage, p->team, p->points, blow, &own);
+  if (!cl) {
+    return;
+  }
+
+  const char *title = Pm_Aircraft(p->aircraft)->title;
+
+  if (own) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed their own team's %s on the ground\n", cl->persistent.netName, title);
+  } else {
+    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed %s %s on the ground\n", cl->persistent.netName,
+                      p->team ? "an enemy" : "a", title);
+
+    G_Objective_Event(p->objective, cl->persistent.team, cl);
+  }
+}
+
+/**
+ * @brief Destroys the aircraft: it explodes, as one that crashes does, and burns where it stands. Its destruction
+ * is scored, once.
+ */
+static void G_ParkedAircraft_Destroy(GameParkedAircraft *p, GameClient *blow) {
+
+  GameEntity *ent = p->ent;
+
+  p->destroyed = true;
+  p->time = gameLevel.time;
+
+  // it is no more to be shot at, nor to be scored again, and its wings and tail are thrown from it by the explosion
+  ent->solid = SOLID_NOT;
+  ent->takeDamage = false;
+  ent->s.effects = EF_CORPSE | EF_ENGINE_FIRE | EF_ENGINE_OUT;
+  ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+
+  gi.LinkEntity(ent);
+
+  G_AircraftCrash(ent->s.origin, MakeVec3(0.f, 0.f, -G_PARKED_CRASH_SPEED), ent->s.number);
+
+  G_ParkedAircraft_Score(p, blow);
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ParkedAircraft_Damage(GameParkedAircraft *p, GameDamage *dmg) {
+
+  GameEntity *ent = p->ent;
+  GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
+
+  int32_t damage = dmg->damage;
+  dmg->damage = 0;
+
+  if (p->destroyed) {
+    return;
+  }
+
+  // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
+  damage = (int32_t) ceilf(damage * G_FriendlyFire(p->team, G_AttackerTeam(dmg->attacker)));
+  if (damage <= 0) {
+    return;
+  }
+
+  if (attacker) {
+    p->damage[attacker->ps.client] += damage;
+  }
+
+  if (dmg->flags & DMG_BULLET) {
+    G_AircraftHit(dmg->inflictor, dmg->point, dmg->normal);
+  }
+
+  ent->health -= damage;
+
+  if (ent->health <= 0) {
+    G_ParkedAircraft_Destroy(p, attacker);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_ParkedAircraft_Think(GameEntity *ent) {
+
+  const GameParkedAircraft *p = G_ParkedAircraft(ent);
+  if (!p || !p->destroyed) {
+    return;
+  }
+
+  if (gameLevel.time - p->time >= G_PARKED_BURN_MILLIS) {
+    G_FreeEntity(ent);
+    return;
+  }
+
+  ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
+}
+
+/*QUAKED misc_aircraft (0 .5 .5) (-4 -4 0) (4 4 3)
+ Aces: an aircraft parked on a field, as scenery that makes an aerodrome easier to see from afar, and a small prize. Place it beside a func_aerodrome, and name an `aircraft` that the aerodrome keeps: the game sets it down on the ground beneath its origin, on its wheels and its tail skid, at its three-point attitude, facing its angle. This one belongs to no team, and scores for any pilot who destroys it; misc_aircraft_team1 is the Entente's, and misc_aircraft_team2 the Central Powers'. It is in no one's way: an aircraft taxis and flies through it. A bullet that strikes it damages it, as does a bomb that bursts within its blast, and when its health is gone it explodes, as an aircraft that crashes does, throws its wings and its tail, and burns where it stood for half a minute before it is cleared away. Destroying it scores for the enemy pilot who did it the most damage, two points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who destroys their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. It may count toward an objective by its `objective` key, as a field's bombing does. aces-data's scripts/aces/place_parked_aircraft.py parks one in front of each hangar of each field that a scenario flies from.
+
+ -------- Keys --------
+ aircraft : The aircraft it is, by its name, e.g. "sopwith-camel": one that the aerodrome it stands at keeps, and that its team flew. Required.
+ angle : The way its nose points, in degrees (default 0, east).
+ health : How much damage it takes before it is destroyed (default 150; a bullet does 10, give or take a quarter, and a 20 lb bomb that bursts in reach of it, 185 or more).
+ points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default 2; an aircraft scores 5): more for one that is well defended, or that a mission needs destroyed.
+ objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
+*/
+void G_misc_aircraft(GameEntity *ent, const GameTeam *team) {
+
+  // an entry of an earlier level, or of this entity's own, is not this aircraft's
+  GameParkedAircraft *p = NULL;
+  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT; i++) {
+    if (gameParkedAircraft[i].ent == ent) {
+      memset(&gameParkedAircraft[i], 0, sizeof(gameParkedAircraft[i]));
+    }
+  }
+  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT && !p; i++) {
+    const GameParkedAircraft *q = &gameParkedAircraft[i];
+    if (!q->ent || !q->ent->inUse || q->ent->Think != G_ParkedAircraft_Think) {
+      p = &gameParkedAircraft[i];
+    }
+  }
+
+  if (!p) {
+    G_Warn("Too many parked aircraft: %s @ %s\n", ent->classname, vtos(ent->s.origin));
+    G_FreeEntity(ent);
+    return;
+  }
+
+  const char *name = gi.EntityValue(ent->def, "aircraft")->string;
+
+  int32_t index = -1;
+  if (!*name || !G_AircraftChoice(name, 0, &index, NULL, 0) || index < 0) {
+    G_Warn("%s @ %s has no aircraft%s%s: dropped\n", ent->classname, vtos(ent->s.origin), *name ? " by the name " : "", name);
+    G_FreeEntity(ent);
+    return;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+
+  // an airship is not parked on a field, and an aircraft of the other team's is not this one's to keep
+  if (a->airship) {
+    G_Warn("%s @ %s is an airship, which is not parked on a field: dropped\n", ent->classname, vtos(ent->s.origin));
+    G_FreeEntity(ent);
+    return;
+  }
+
+  if (team && gameLevel.teams && !Pm_AircraftAllowed(index, team->id)) {
+    G_Warn("%s @ %s is a %s, which its team did not fly\n", ent->classname, vtos(ent->s.origin), a->name);
+  }
+
+  memset(p, 0, sizeof(*p));
+  p->ent = ent;
+  p->team = team;
+  p->aircraft = index;
+  p->points = G_EntityPoints(ent, G_PARKED_POINTS);
+
+  Str_Copy(p->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(p->objective));
+  G_Objective_Ref(p->objective);
+
+  const Entity *health = gi.EntityValue(ent->def, "health");
+
+  // it stands on its wheels and its tail skid, at its three-point attitude, on the ground beneath its origin
+  const float yaw = ent->s.angles.y;
+  ent->s.angles = MakeVec3(-a->groundPitch, yaw, 0.f);
+
+  const Vec3 origin = ent->s.origin;
+  const CollisionTrace tr = gi.Trace(Vec3_Fmaf(origin, 30.f, Vec3_Up()), Vec3_Fmaf(origin, -200.f, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+  if (tr.fraction == 1.f || tr.startSolid) {
+    G_Warn("%s @ %s has no ground beneath it\n", ent->classname, vtos(origin));
+  } else {
+    // a field is flat, and so its parked aircraft's ground is its origin's: where it is not, it is on a roof, or in a ditch
+    if (fabsf(tr.end.z - origin.z) > G_PARKED_SLOPE) {
+      G_Warn("%s @ %s stands %.1f m %s its origin\n", ent->classname, vtos(origin), fabsf(tr.end.z - origin.z),
+             tr.end.z > origin.z ? "above" : "below");
+    }
+
+    ent->s.origin = Vec3_Fmaf(tr.end, G_ParkedAircraft_Depth(a, ent->s.angles), Vec3_Up());
+  }
+
+  ent->s.model1 = gi.ModelIndex(va("models/aircraft/%s/%s.obj", Pm_AircraftModel(a), Pm_AircraftModel(a)));
+  ent->s.PARKED_AIRCRAFT = (uint8_t) (index + 1);
+  ent->s.data = Pm_PackAircraftData(&(const PMoveControls) { 0 }, 0.f, 0);
+
+  ent->bounds = G_ParkedAircraft_Bounds(a, ent->s.angles);
+  ent->solid = SOLID_DEAD;
+  ent->moveType = MOVE_TYPE_NONE;
+  ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : G_PARKED_HEALTH;
+  ent->takeDamage = true;
+  ent->Think = G_ParkedAircraft_Think;
+  ent->nextThink = 0;
+
+  gi.LinkEntity(ent);
+}

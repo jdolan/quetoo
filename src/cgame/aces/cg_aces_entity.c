@@ -488,19 +488,38 @@ static Vec3 Cg_ScatterSpin(float k) {
 }
 
 /**
+ * @return The index of the aircraft that the entity is, if it is one parked on a field, as a `misc_aircraft` is, or -1:
+ * it is no client, it names an aircraft of the roster, and its model is that aircraft's.
+ */
+static int32_t Cg_ParkedAircraft(const ClientEntity *ent) {
+
+  const EntityState *s = &ent->current;
+  const int32_t index = (int32_t) s->PARKED_AIRCRAFT - 1;
+
+  if ((s->effects & EF_CLIENT) || index < 0 || index >= Pm_NumAircraft() || !s->model1) {
+    return -1;
+  }
+
+  const RenderModel *model = cgi.client->models[s->model1];
+  return model && Str_HasPrefix(model->media.name, "models/aircraft/") ? index : -1;
+}
+
+/**
  * @see cg_aces.h
  */
 int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity, bool wet) {
 
-  const int32_t index = Cg_AircraftIndex(ent);
-  if (index < 0 || !Cg_AircraftModel(index)) {
+  // a parked aircraft is the aircraft that it says, in its default livery; a pilot's is the one their client info does
+  const int32_t parked = Cg_ParkedAircraft(ent);
+  const int32_t index = parked >= 0 ? parked : Cg_AircraftIndex(ent);
+  if (index < 0 || !Cg_LoadAircraftModel(index)) {
     return 0;
   }
 
   const PMoveAircraft *a = Pm_Aircraft(index);
   const CGameParts *parts = Cg_AircraftParts(index);
   const RenderModel *const *models = Cg_PartModels(index);
-  const CGameModelSkin *livery = Cg_AircraftLivery(ent);
+  const CGameModelSkin *livery = parked >= 0 ? NULL : Cg_AircraftLivery(ent);
   const int32_t number = ent->current.number;
 
   PMoveControls controls;
@@ -983,6 +1002,106 @@ static bool Cg_AddObject(ClientEntity *ent) {
 }
 
 /**
+ * @brief How far, in metres, a burning parked aircraft's engines smoke and flame are seen from: as an aircraft's
+ * engine's are.
+ */
+#define CG_PARKED_FIRE_RANGE 1500.f
+
+/**
+ * @brief Adds an aircraft parked on a field, as a `misc_aircraft` is: the aircraft that it names, at rest, in the
+ * livery it was modelled in, with its propellers where they stopped, and its control surfaces and wheels as they
+ * stand. A destroyed one is charred, and has lost the wings and the tail that its crash threw, and its engines burn.
+ * @return False if it is another kind of entity, which is not added.
+ */
+static bool Cg_AddParkedAircraft(ClientEntity *ent) {
+
+  const int32_t index = Cg_ParkedAircraft(ent);
+  if (index < 0) {
+    return false;
+  }
+
+  const RenderModel *model = Cg_LoadAircraftModel(index);
+  if (!model) {
+    return false;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+  const bool burning = ent->current.effects & EF_ENGINE_FIRE;
+  const float shade = burning ? .3f : 1.f;
+
+  RenderEntity e = {
+    .id = ent,
+    .model = model,
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = MakeVec4(shade, shade, shade, 1.f),
+    .fadeDistance = Cg_ObjectDistance(),
+  };
+
+  cgi.AddEntity(cgi.view, &e);
+
+  Cg_AddSurfaces(ent, index, &e, NULL);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(e.angles, &forward, &right, &up);
+
+  // its propellers stand where they stopped, each aircraft's at an angle of its own, and are gone with a crash's
+  const int32_t apart = surfaces[ent->current.number].scattered;
+  const float stopped = (float) ((ent->current.number * 37) % 360);
+
+  for (int32_t i = 0; i < a->numPropellers && !(apart & CG_SCATTERED_PROPELLERS); i++) {
+    const PMovePropeller *propeller = &a->propellers[i];
+
+    // an engine on a wing that has gone goes with it
+    if ((propeller->hub.y > CG_WING_ENGINE && (apart & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (apart & PM_LOST_WING_RIGHT))) {
+      continue;
+    }
+
+    RenderEntity p = e;
+    p.origin = Vec3_Fmaf(e.origin, propeller->hub.x, forward);
+    p.origin = Vec3_Fmaf(p.origin, -propeller->hub.y, right);
+    p.origin = Vec3_Fmaf(p.origin, propeller->hub.z, up);
+    p.angles.z += propeller->spin * stopped;
+
+    if (Cg_PropellerModel(index, i)) {
+      p.model = Cg_PropellerModel(index, i);
+      cgi.AddEntity(cgi.view, &p);
+    }
+
+    if (Cg_PropellerHubModel(index, i)) {
+      p.model = Cg_PropellerHubModel(index, i);
+      cgi.AddEntity(cgi.view, &p);
+    }
+  }
+
+  // a burning one smokes and flames from its engines, as a wreck's do
+  if (burning && Vec3_Distance(e.origin, cgi.view->origin) < CG_PARKED_FIRE_RANGE * cgameUnitsPerMetre &&
+      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL)) {
+
+    CGamePropwash propwash;
+    Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, 0.f, 0.f);
+
+    for (int32_t i = 0; i < a->numHitBoxes; i++) {
+      if (a->hitZones[i] != PM_ZONE_ENGINE) {
+        continue;
+      }
+
+      const Vec3 c = Box3_Center(a->hitBoxes[i]);
+
+      Vec3 engine = Vec3_Fmaf(e.origin, c.x, forward);
+      engine = Vec3_Fmaf(engine, -c.y, right);
+      engine = Vec3_Fmaf(engine, c.z, up);
+
+      Cg_EngineTrail(ent, engine, &propwash);
+    }
+  }
+
+  return true;
+}
+
+/**
  * @brief Presents a player as the aircraft they fly, at the angles it flies at, with its propeller
  * spinning. Our own is where the camera was placed from, so that the two never part, and is drawn
  * around the cockpit as well as from behind.
@@ -1000,7 +1119,8 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddSearchlight(ent) && !Cg_AddObject(ent)) {
+    if (!Cg_AddParkedAircraft(ent) && !Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddSearchlight(ent) &&
+        !Cg_AddObject(ent)) {
       previous.AddEntity(ent);
     }
     return;

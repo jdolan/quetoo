@@ -714,6 +714,29 @@ typedef struct {
 extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
 /**
+ * @brief An aircraft parked on a field, a `misc_aircraft`: a prop that stands for the aircraft its aerodrome keeps,
+ * and may be destroyed. Its own state, which the entity has no room for: its team, which aircraft it is, what
+ * destroying it scores, the objective it counts toward, whether it is destroyed, since when it has burned, and the
+ * damage each client has done it, for the credit.
+ */
+typedef struct {
+  GameEntity *ent;
+  const GameTeam *team;
+  int32_t aircraft;
+  int32_t points;
+  char objective[MAX_QPATH];
+  bool destroyed;
+  uint32_t time;
+  float damage[MAX_CLIENTS];
+} GameParkedAircraft;
+
+/**
+ * @brief The most aircraft that a level parks, and the level's.
+ */
+#define G_MAX_PARKED_AIRCRAFT 64
+extern GameParkedAircraft gameParkedAircraft[G_MAX_PARKED_AIRCRAFT];
+
+/**
  * @brief A combat air patrol's own state, which the entity has no room for: its name, its cylinder of
  * sky, and the objective that a minute's hold counts toward; the team that holds it now, by flying more aircraft in it than the
  * other, or NULL, and since when, toward its next minute's points; the last team that took it, which
@@ -1108,6 +1131,29 @@ bool G_Aerodrome_IsClosed(const GameAerodrome *aerodrome);
  * points.
  */
 void G_Aerodrome_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t damage, float radius);
+
+/**
+ * @return The aircraft parked on a field that the entity is, or NULL.
+ */
+GameParkedAircraft *G_ParkedAircraft(const GameEntity *ent);
+
+/**
+ * @brief A hit on a parked aircraft, which the damage that reaches it is spent on: the debris that a bullet throws,
+ * and the damage to be credited to whoever did it. At its health's end it is destroyed, and scored. Nothing of the
+ * damage is left for the generic code: it has no pain, and bleeds nothing.
+ */
+void G_ParkedAircraft_Damage(GameParkedAircraft *p, GameDamage *dmg);
+
+/**
+ * @brief A parked aircraft's tick: once it is destroyed, it burns where it stands, and is cleared away.
+ */
+void G_ParkedAircraft_Think(GameEntity *ent);
+
+/**
+ * @brief An aircraft parked on a field, of the team's or of no team's, as its entity spawns. Its QUAKED comment
+ * describes it.
+ */
+void G_misc_aircraft(GameEntity *ent, const GameTeam *team);
 
 /**
  * @brief Repairs each closed aerodrome whose time is up, and tells everyone that it is open again.

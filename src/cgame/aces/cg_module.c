@@ -951,7 +951,7 @@ static void Cg_LoadDecals_Aces(RenderAtlas *atlas) {
 }
 
 /**
- * @brief Loads the aircraft that the level's clients and wrecks are, their crews, the bomb, the
+ * @brief Loads the aircraft that the level's clients, wrecks and parked aircraft are, their crews, the bomb, the
  * balloons, the windsocks and the weather.
  */
 static void Cg_MediaDidLoad_Aces(void) {
@@ -963,8 +963,8 @@ static void Cg_MediaDidLoad_Aces(void) {
 
   Cg_LoadRoster();
 
-  // the level's media are new: only the aircraft its clients and its wrecks are, are loaded, and the
-  // pilot model that their crews wear
+  // the level's media are new: only the aircraft its clients, its wrecks and its parked aircraft are, are loaded,
+  // and the pilot model that their crews wear
   Cg_ClearAircraft();
   Cg_ClearEngines();
   Cg_LoadCrew();
@@ -976,6 +976,8 @@ static void Cg_MediaDidLoad_Aces(void) {
   for (int32_t i = 0; i < MAX_CORPSES; i++) {
     Cg_LoadAircraftByInfo(CS_CORPSES + i);
   }
+
+  Cg_LoadParkedAircraft();
 
   Cg_ClearBullets();
   Cg_ClearWakes();
@@ -1197,7 +1199,7 @@ void Cg_Module_Init(void) {
   cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
   cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
-  cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft are drawn at any distance.");
+  cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft that fly are drawn at any distance.");
   cg_shadowDistance = cgi.AddCvar("cg_shadowDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which aircraft, wrecks, hangars, guns and balloons cast shadows, or 0 for any distance. Your own aircraft, and the one you follow, always casts its own; the land and its buildings keep theirs.");
   cg_vegetationDistance = cgi.AddCvar("cg_vegetationDistance", "1024", CVAR_ARCHIVE, "The distance, in metres, to which the trees and plants a map scatters (misc_vegetation) are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   cg_grassDistance = cgi.AddCvar("cg_grassDistance", "128", CVAR_ARCHIVE, "The distance, in metres, to which the grass a map grows around the camera (misc_grass) is drawn, dissolving over the last eighth of it, or 0 for none.");

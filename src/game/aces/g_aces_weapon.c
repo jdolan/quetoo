@@ -166,8 +166,9 @@ static void G_BulletThink(GameEntity *ent) {
 
   if (strikes) {
 
-    // an aircraft's hit is told by its damage, as only that knows the part it struck
-    if (!((const GameEntity *) trace.ent)->client && !G_Balloon(trace.ent)) {
+    // an aircraft's hit is told by its damage, as only that knows the part it struck, and a balloon's, and an
+    // aircraft parked on a field's
+    if (!((const GameEntity *) trace.ent)->client && !G_Balloon(trace.ent) && !G_ParkedAircraft(trace.ent)) {
       G_BulletImpact(ent, &trace);
     }
 

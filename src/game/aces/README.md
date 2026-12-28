@@ -986,6 +986,57 @@ Its keys, in `misc_balloon`'s entity definition:
 Place a balloon with its origin higher than the highest terrain beneath it: the game finds the ground
 beneath it, and warns of a balloon that has none. A level holds up to 16 balloons; the rest are dropped, and warned of.
 
+## Parked aircraft
+
+A `misc_aircraft` is an aircraft parked on a field: scenery that makes an aerodrome easier to see from afar,
+and a small prize beside the field's objective. Place one beside a `func_aerodrome`, and give it an `aircraft` that
+the aerodrome keeps, as a scenario's aerodromes list them: a field with Camels on it, parked Camels. Its team's own
+`misc_aircraft_team1` or `misc_aircraft_team2` belongs to the Entente or the Central Powers, one with neither to no
+team. The game sets it down on the ground beneath its origin, on its wheels and its tail skid, at the aircraft's
+three-point attitude, facing its `angle`, in the aircraft's own model at its default livery, its propellers stopped
+where each entity's number left them. It stands in no one's way: an aircraft taxis and flies through it.
+The client game loads each aircraft that the level's models name with the level, wings, propellers, guns and engine
+sounds with its fuselage, so that none is loaded in a frame of play, and draws it as far as a hangar, to
+`cg_objectDistance`.
+
+It can be shot, and bombed. Each bullet that strikes its box does it its damage, as a bullet does an aircraft
+or a balloon, and a bomb that bursts within its blast, in its line of sight, does it the whole of the bomb's: a 20 lb
+bomb does 200 up to a few metres short of its 30 m radius, so that one bomb on a field destroys every aircraft parked
+within the reach of its blast. When its damage reaches its `health`, 150 unless it says otherwise, some fifteen bullets, it explodes, as
+an aircraft that crashes does: the fire and smoke of the crash, its wings and tail thrown from it, and its engines
+burning where it stood, charred, for half a minute before it is cleared away. It cannot be damaged or scored
+again while it burns. An aircraft's own team's fire damages it as it does a balloon, no more than `g_friendlyFire`
+allows.
+
+Destroying it scores the enemy pilot who did it the most damage its `points`, 2 unless it says otherwise, to their
+score, as a destruction does, and every other enemy pilot who damaged it an assist's point; the game tells everyone,
+"Udet destroyed an enemy Sopwith Camel on the ground". A parked aircraft of no team scores for any pilot, and a pilot
+who destroys their own team's pays what a team kill costs. Where it is a scenario's reward as well, its `objective`
+key names the `func_objective` that its destruction counts toward, as an aerodrome's, a balloon's or a gun's do, and the
+objective scores its own points once it is met. The scenarios leave it unset, so that an aerodrome's parked aircraft are
+a prize in the frag score and no more: the objective that a raid is for is the field's.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `aircraft` | The aircraft it is, by its name, e.g. `sopwith-camel`: one that the aerodrome keeps, and that its team flew. Required | |
+| `angle` | The heading of its nose, in degrees | `0` |
+| `health` | The damage it takes before it explodes | `150` |
+| `points` | The points that destroying it scores an enemy pilot: a whole number, 0 or more | `2` |
+| `objective` | The `func_objective` that its destruction counts toward, by its name | none |
+
+An entity with no `aircraft`, one that is not an aircraft of the game, or an airship, which is moored and not parked,
+is dropped and warned of; one that is the other team's, which its team did not fly, stands, and is warned of; and one with
+no ground beneath it, or with the ground more than 3 m above or below its origin, as a field is flat, is warned of, and stands
+where it was set, or on that ground. A level holds up to 64 parked aircraft; the rest are
+dropped, and warned of. No bot attacks one for itself, and no gunner fires on one: it is for the bombs that fall on the field, and for strafing passes.
+
+The scenarios park them: aces-data's `scripts/aces/place_parked_aircraft.py` stands one in front of each hangar of
+each field that a scenario flies from, between the hangars' doors and the field's spawn points, nose to the field, of an
+aircraft that the field keeps; the field's large hangar, which is for its bombers, has the largest of them. It writes a
+section at the end of each scenario's file, between two marker lines, which the next run replaces, and leaves a scenario's
+parts and its sortie alone. Run it again when a field's `aircraft` or hangars change: `check_g_aces`'s scenario test fails
+on a parked aircraft that its field does not keep, and on a scenario with fields and none parked.
+
 ## Scenarios
 
 A map can host several scenarios, each with its own entities and settings, without being built again.
