@@ -1023,8 +1023,16 @@ a prize in the frag score and no more: the objective that a raid is for is the f
 
 An entity with no `aircraft`, one that is not an aircraft of the game, or an airship, which is moored and not parked,
 is dropped and warned of; one that is the other team's, which its team did not fly, stands, and is warned of; and one with
-no ground beneath it is warned of and stands where it was set. A level holds up to 64 parked aircraft; the rest are
+no ground beneath it, or with the ground more than 3 m above or below its origin, as a field is flat, is warned of, and stands
+where it was set, or on that ground. A level holds up to 64 parked aircraft; the rest are
 dropped, and warned of. No bot attacks one for itself, and no gunner fires on one: it is for the bombs that fall on the field, and for strafing passes.
+
+The scenarios park them: aces-data's `scripts/aces/place_parked_aircraft.py` stands one in front of each hangar of
+each field that a scenario flies from, between the hangars' doors and the field's spawn points, nose to the field, of an
+aircraft that the field keeps; the field's large hangar, which is for its bombers, has the largest of them. It writes a
+section at the end of each scenario's file, between two marker lines, which the next run replaces, and leaves a scenario's
+parts and its sortie alone. Run it again when a field's `aircraft` or hangars change: `check_g_aces`'s scenario test fails
+on a parked aircraft that its field does not keep, and on a scenario with fields and none parked.
 
 ## Scenarios
 

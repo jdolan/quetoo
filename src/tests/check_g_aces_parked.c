@@ -205,6 +205,29 @@ START_TEST(parked_aircraft_needs_an_aircraft) {
 } END_TEST
 
 /**
+ * @brief A field is flat, so the ground beneath a parked aircraft is at its origin's height: one with its ground some
+ * metres from it is warned of, though it stands where the ground is.
+ */
+START_TEST(parked_aircraft_warns_of_ground_that_is_not_the_fields) {
+
+  const int32_t index = Test_ArmedAircraft();
+
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"origin\" \"0 0 2\""), NULL);
+  ck_assert_ptr_nonnull(p);
+  ck_assert_int_eq(testParkedWarnings, 0);
+
+  p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"origin\" \"0 0 9\""), NULL);
+  ck_assert_ptr_nonnull(p);
+  ck_assert_int_eq(testParkedWarnings, 1);
+
+  // it stands on the ground, whatever its origin said
+  const PMoveAircraft *a = Pm_Aircraft(index);
+  ck_assert_float_lt(testParkedEntity.s.origin.z, 9.f);
+  ck_assert_float_gt(testParkedEntity.s.origin.z, 0.f);
+  ck_assert_float_lt(testParkedEntity.s.origin.z, 4.f + a->wheels.z * -1.f);
+} END_TEST
+
+/**
  * @brief An aircraft parked is destroyed when the damage reaches its health, and scores for the enemy pilot who did it
  * the most damage, once: it explodes, as an aircraft that crashes does, burns where it stood, is no more to be shot,
  * and is cleared away after it has burned.
@@ -358,6 +381,7 @@ void Test_AddGameParkedTests(TCase *tcase) {
 
   tcase_add_test(tcase, parked_aircraft_rests_on_its_wheels);
   tcase_add_test(tcase, parked_aircraft_needs_an_aircraft);
+  tcase_add_test(tcase, parked_aircraft_warns_of_ground_that_is_not_the_fields);
   tcase_add_test(tcase, parked_aircraft_explodes_and_scores_once);
   tcase_add_test(tcase, parked_aircraft_of_no_team_scores_for_anyone);
   tcase_add_test(tcase, parked_aircraft_friendly_fire);

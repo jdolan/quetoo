@@ -1009,6 +1009,11 @@ void G_misc_hangar(GameEntity *ent) {
 #define G_PARKED_POINTS 2
 
 /**
+ * @brief How far, in metres, the ground beneath a parked aircraft's origin may be above or below it before the game warns of it.
+ */
+#define G_PARKED_SLOPE 3.f
+
+/**
  * @brief How long, in milliseconds, a parked aircraft that is destroyed burns where it stood, as a wreck does,
  * before it is cleared away.
  */
@@ -1183,14 +1188,14 @@ void G_ParkedAircraft_Think(GameEntity *ent) {
   ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 }
 
-/*QUAKED misc_aircraft (0 .5 .5) (-5 -5 0) (5 5 3)
- Aces: an aircraft parked on a field, as scenery that makes an aerodrome easier to see from afar, and a prize. Place it beside a func_aerodrome, and name an `aircraft` that the aerodrome keeps: the game sets it down on the ground beneath it, on its wheels and its tail skid, at its three-point attitude, facing its angle. It is not in anyone's way: an aircraft flies and taxis through it. A bullet that strikes it damages it, as does a bomb that bursts near it, and when its health is gone it explodes, as an aircraft that crashes does, throws its wings and its tail, and burns where it stood for half a minute before it is cleared away. Destroying it scores for the enemy pilot who did it the most damage, 2 points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who destroys their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. This one belongs to no team, and scores for any pilot who destroys it; misc_aircraft_team1 is the Entente's, and misc_aircraft_team2 the Central Powers'. It is a prize beside an objective, as a field's bombing is, and may count toward one, by its `objective` key.
+/*QUAKED misc_aircraft (0 .5 .5) (-4 -4 0) (4 4 3)
+ Aces: an aircraft parked on a field, as scenery that makes an aerodrome easier to see from afar, and a small prize. Place it beside a func_aerodrome, and name an `aircraft` that the aerodrome keeps: the game sets it down on the ground beneath its origin, on its wheels and its tail skid, at its three-point attitude, facing its angle. This one belongs to no team, and scores for any pilot who destroys it; misc_aircraft_team1 is the Entente's, and misc_aircraft_team2 the Central Powers'. It is in no one's way: an aircraft taxis and flies through it. A bullet that strikes it damages it, as does a bomb that bursts within its blast, and when its health is gone it explodes, as an aircraft that crashes does, throws its wings and its tail, and burns where it stood for half a minute before it is cleared away. Destroying it scores for the enemy pilot who did it the most damage, two points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who destroys their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. It may count toward an objective by its `objective` key, as a field's bombing does. aces-data's scripts/aces/place_parked_aircraft.py parks one in front of each hangar of each field that a scenario flies from.
 
  -------- Keys --------
- aircraft : The aircraft it is, by its name, e.g. "sopwith-camel": one that the aerodrome it stands at keeps, and, where it is a team's, one that its team flew. Required.
+ aircraft : The aircraft it is, by its name, e.g. "sopwith-camel": one that the aerodrome it stands at keeps, and that its team flew. Required.
  angle : The way its nose points, in degrees (default 0, east).
- health : How much damage it takes before it is destroyed (default 150; a bullet does 10, give or take a quarter, and a 20 lb bomb bursting within a few dozen metres, some 190).
- points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default 2): more for one that is well defended, or that a mission needs destroyed.
+ health : How much damage it takes before it is destroyed (default 150; a bullet does 10, give or take a quarter, and a 20 lb bomb that bursts in reach of it, 185 or more).
+ points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default 2; an aircraft scores 5): more for one that is well defended, or that a mission needs destroyed.
  objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
 */
 void G_misc_aircraft(GameEntity *ent, const GameTeam *team) {
@@ -1253,10 +1258,16 @@ void G_misc_aircraft(GameEntity *ent, const GameTeam *team) {
   ent->s.angles = MakeVec3(-a->groundPitch, yaw, 0.f);
 
   const Vec3 origin = ent->s.origin;
-  const CollisionTrace tr = gi.Trace(Vec3_Fmaf(origin, 4.f, Vec3_Up()), Vec3_Fmaf(origin, -200.f, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
+  const CollisionTrace tr = gi.Trace(Vec3_Fmaf(origin, 30.f, Vec3_Up()), Vec3_Fmaf(origin, -200.f, Vec3_Up()), Box3_Zero(), ent, CONTENTS_MASK_SOLID);
   if (tr.fraction == 1.f || tr.startSolid) {
     G_Warn("%s @ %s has no ground beneath it\n", ent->classname, vtos(origin));
   } else {
+    // a field is flat, and so its parked aircraft's ground is its origin's: where it is not, it is on a roof, or in a ditch
+    if (fabsf(tr.end.z - origin.z) > G_PARKED_SLOPE) {
+      G_Warn("%s @ %s stands %.1f m %s its origin\n", ent->classname, vtos(origin), fabsf(tr.end.z - origin.z),
+             tr.end.z > origin.z ? "above" : "below");
+    }
+
     ent->s.origin = Vec3_Fmaf(tr.end, G_ParkedAircraft_Depth(a, ent->s.angles), Vec3_Up());
   }
 
