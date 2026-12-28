@@ -2556,6 +2556,24 @@ class XcfTest(unittest.TestCase):
   def test_without_aerodromes_layers_there_is_no_houses_image(self):
     self.assertNotIn("houses", terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE))
 
+  def test_a_railway_is_cut_through_a_wood_as_wide_as_a_road_and_never_written_in_red(self):
+    import numpy as np
+    groups = self.groups()
+    groups["forest"][:, :] = (0, 255, 0, 255)  # a wood across all of it
+    plain = np.asarray(terrainfu.xcf.images(groups, 0, 0, self.SIZE)["terrain"])
+    # a line along row 5, over the 800 units: the pixel is 100 units
+    line = [np.array([[-380.0, -100.0], [380.0, -100.0]])]
+    made = terrainfu.xcf.images(groups, 0, 0, self.SIZE, rails=line)
+    cleared = np.asarray(made["terrain"])
+    row = 4 + 1  # y = -100 is 5 pixels down
+    self.assertEqual(int(plain[row, 4, 1]), 255)
+    self.assertEqual(int(cleared[row, 4, 1]), 0)
+    self.assertLess(int(cleared[row - 1, 4, 1]), 255, "a texel beyond")
+    self.assertEqual(int(cleared[row - 4, 4, 1]), 255, "and no more")
+    # nothing else is changed, and no red is written
+    self.assertTrue(np.array_equal(cleared[..., 0], plain[..., 0]))
+    self.assertTrue(np.array_equal(cleared[..., 2], plain[..., 2]))
+
   def test_the_aerodromes_roads_have_the_woods_cleared_a_texel_from_them_and_are_left_out_of_the_houses_image(self):
     import numpy as np
     groups = self.groups()

@@ -95,5 +95,116 @@ class RailsTest(unittest.TestCase):
     self.assertGreater(int(thickness.max()), int(thickness.min()) + 3)
 
 
+def corners(*chains):
+  """Corners of a railway's net, each chain a list of (x, y) points, named n<chain>_<i> and leading to the next of its chain."""
+  from terrainfu.roadnet import Corner
+  out = []
+  for n, chain in enumerate(chains):
+    for i, (x, y) in enumerate(chain):
+      out.append(Corner(f"n{n}_{i}", float(x), float(y), 0.0, f"n{n}_{i + 1}" if i + 1 < len(chain) else "", [], "rail", "", 0.0))
+  return out
+
+
+@unittest.skipUnless(np, "terrainfu rails needs numpy, scipy, scikit-image and Pillow")
+class PointsTest(unittest.TestCase):
+  SIZE = 1024.0
+  PIXELS = 512  # texels of two units
+
+  def test_a_chain_of_corners_is_a_line_through_them_and_a_junction_is_a_point_of_two(self):
+    found = rails.corner_lines(corners([(-400, 0), (0, 0), (400, 0)]))
+    self.assertEqual(len(found), 1)
+    self.assertEqual(found[0].tolist(), [[-400, 0], [0, 0], [400, 0]])
+    # a branch that leads into the main line's middle ends there
+    from terrainfu.roadnet import Corner
+    net = corners([(-400, 0), (0, 0), (400, 0)])
+    net.append(Corner("b0", 0.0, 300.0, 0.0, "n0_1", [], "rail", "", 0.0))
+    found = rails.corner_lines(net)
+    self.assertEqual(len(found), 2)
+    self.assertEqual(sorted(len(f) for f in found), [2, 3])
+    ends = [f[-1].tolist() for f in found if len(f) == 2]
+    self.assertEqual(ends, [[0.0, 0.0]])
+
+  def test_the_corners_that_share_a_name_are_a_junction_that_each_branch_goes_through_once(self):
+    from terrainfu.roadnet import Corner
+
+    def corner(name, x, y, target):
+      return Corner(name, float(x), float(y), 0.0, target, [], "rail", "", 0.0)
+
+    net = [corner("a0", -300, 0, "a1"), corner("a1", -150, 0, "j1"),
+           corner("j1", 0, 0, "b0"), corner("b0", 150, 60, "b1"), corner("b1", 300, 120, ""),
+           corner("j1", 0, 0, "c0"), corner("c0", 150, -60, "c1"), corner("c1", 300, -120, "")]
+    found = rails.corner_lines(net)
+    covered = {tuple(p) for line in found for p in line.tolist()}
+    self.assertEqual(covered, {(-300, 0), (-150, 0), (0, 0), (150, 60), (300, 120), (150, -60), (300, -120)})
+    # every straight of the net is in some line
+    for a, b in [((-150, 0), (0, 0)), ((0, 0), (150, 60)), ((0, 0), (150, -60))]:
+      self.assertTrue(any(any(tuple(l[k]) == a and tuple(l[k + 1]) == b for k in range(len(l) - 1)) for l in found), (a, b))
+
+  def test_a_file_of_corners_is_read_from_its_path_corners(self):
+    import tempfile
+    from pathlib import Path
+    text = "".join('{\n"classname" "path_corner"\n"targetname" "n%d"\n"target" "%s"\n"origin" "%d %d 0"\n}\n'
+                    % (i, "n%d" % (i + 1) if i < 2 else "", x, y) for i, (x, y) in enumerate([(-300, 10), (0, 50), (300, 90)]))
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "_rails.ent"
+      path.write_text(text)
+      found = rails.read(str(path), self.SIZE)
+      self.assertEqual(len(found), 1)
+      self.assertEqual(found[0].tolist(), [[-300, 10], [0, 50], [300, 90]])
+      path.write_text("{\n\"classname\" \"worldspawn\"\n}\n")
+      with self.assertRaises(ValueError):
+        rails.read(str(path), self.SIZE)
+
+  def test_the_track_painted_from_corners_is_as_straight_as_the_line_between_them(self):
+    # a run of 700 units that the staircase of a mask would wander from by a few units
+    r = rails.Rails(rails.corner_lines(corners([(-350, -120), (350, 120)])), self.SIZE, self.PIXELS)
+    xs = np.arange(100, self.PIXELS - 100)
+    worst = 0.0
+    for col in xs:
+      weights = r.bed[:, col]
+      if weights.sum() < 1e-3:
+        continue
+      row = float((weights * np.arange(self.PIXELS)).sum() / weights.sum())
+      x = -self.SIZE / 2 + (col + 0.5) * 2.0
+      y = self.SIZE / 2 - (row + 0.5) * 2.0
+      worst = max(worst, abs(y - 120.0 / 350.0 * x))
+    self.assertLess(worst, 0.35)
+
+  def test_the_core_is_as_dark_all_along_a_line_wherever_it_falls_among_the_texels(self):
+    for width in (3.0, 1.2):
+      sums = []
+      for offset in (0.0, 0.25, 0.5, 0.75, 1.0, 1.4):
+        pts = [(-400, offset), (400, offset)]
+        r = rails.Rails(rails.corner_lines(corners(pts)), self.SIZE, self.PIXELS)
+        sums.append(float(r.sleepers[:, 256].sum()) * 2.0)
+      self.assertAlmostEqual(min(sums), max(sums), delta=0.2, msg=f"{width}: {sums}")
+      self.assertAlmostEqual(sums[0], rails.SLEEPERS, delta=0.2)
+    # and along a slant, its coverage down a column is its width over the cosine of its angle, all along
+    r = rails.Rails(rails.corner_lines(corners([(-400, -170), (400, 170)])), self.SIZE, self.PIXELS)
+    columns = np.array([float(r.sleepers[:, c].sum()) * 2.0 for c in range(80, 430)])
+    expect = rails.SLEEPERS / np.cos(np.arctan(170.0 / 400.0))
+    self.assertAlmostEqual(float(columns.mean()), expect, delta=0.1)
+    self.assertLess(float(columns.std()), 0.12)
+
+  def test_a_railway_is_drawn_into_pixels_as_wide_as_a_road_is(self):
+    drawn = rails.raster(rails.corner_lines(corners([(-400, 3), (400, 3)])), self.SIZE, 256, 2.0)
+    self.assertAlmostEqual(float(drawn[:, 128].sum()), 2.0, delta=0.15)
+    self.assertEqual(float(drawn[:100, :].max()), 0.0)
+
+  def test_no_grass_grows_on_a_railway_as_none_grows_on_a_road(self):
+    from terrainfu import mask as grass
+    terrain = np.zeros((256, 256, 3), dtype=np.float32)
+    terrain[100:102, 20:-20, 0] = 1.0  # a road, two pixels wide
+    drawn = rails.raster(rails.corner_lines(corners([(-400, -200), (400, -200)])), self.SIZE, 256, rails.GRASS_KEEP)
+    plain = grass.fields(terrain, 1)
+    with_track = grass.fields(terrain, 1, rails=drawn)
+    row = int(np.argmax(drawn[:, 128]))
+    self.assertGreater(float(plain[row, 128]), 0.9)
+    self.assertLess(float(with_track[row, 128]), 0.05)
+    self.assertLess(float(with_track[100, 128]), 0.05)
+    # it keeps clear of it as it keeps clear of the road: a pixel either side
+    self.assertEqual(float(with_track[row - 6, 128]), float(plain[row - 6, 128]))
+
+
 if __name__ == "__main__":
   unittest.main()
