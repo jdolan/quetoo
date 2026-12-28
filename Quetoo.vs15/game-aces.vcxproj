@@ -24,6 +24,7 @@
   <ItemGroup>
     <ClInclude Include="..\src\game\game.h" />
     <ClInclude Include="..\src\game\aces\bg_aircraft.h" />
+    <ClInclude Include="..\src\game\aces\bg_vehicle.h" />
     <ClInclude Include="..\src\game\aces\g_aces_flight.h" />
     <ClInclude Include="..\src\game\aces\g_aces.h" />
     <ClInclude Include="..\src\game\aces\bg_flight.h" />
@@ -34,11 +35,13 @@
   <ItemGroup>
     <ClCompile Include="..\src\game\aces\bg_item.c" />
     <ClCompile Include="..\src\game\aces\bg_aircraft.c" />
+    <ClCompile Include="..\src\game\aces\bg_vehicle.c" />
     <ClCompile Include="..\src\game\aces\bg_flight.c" />
     <ClCompile Include="..\src\game\aces\bg_clouds.c" />
     <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\aces\g_module.c" />
     <ClCompile Include="..\src\game\aces\g_aces_flight.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_vehicle.c" />
     <ClCompile Include="..\src\game\aces\g_aces_wreck.c" />
     <ClCompile Include="..\src\game\aces\g_aces_weapon.c" />
     <ClCompile Include="..\src\game\aces\g_aces_level.c" />

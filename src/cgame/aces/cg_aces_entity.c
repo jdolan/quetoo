@@ -973,11 +973,12 @@ bool Cg_BeyondShadows(const Vec3 origin) {
 }
 
 /**
- * @brief The flames and the smoke of a hangar that is blown up: while it burns, flames over its ruin, its light, and
- * a column of black smoke that a pilot sees from kilometres, which marks a field that is bombed out; then, until its
- * aerodrome is repaired, a thin grey smoke from the embers.
+ * @brief The flames and the smoke of a model that is blown up, which a hangar's ruin is, and a vehicle's wreck: while it
+ * burns, flames over it, its light, and a column of black smoke that a pilot sees from kilometres, which marks a field
+ * that is bombed out or a road that is raided; then, for a hangar, until its aerodrome is repaired, and for a wreck,
+ * until it is cleared away, a thin grey smoke from the embers. They are as large as it is, up to a hangar's.
  */
-static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
+static void Cg_Smoulder(ClientEntity *ent, bool burning) {
 
   if (!Cg_TrailDue(&ent->timestamp, burning ? 90 : 450)) {
     return;
@@ -987,8 +988,10 @@ static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
   const Vec3 size = Box3_Size(ent->absBounds);
   const Vec3 floor = MakeVec3(center.x, center.y, ent->absBounds.mins.z + 1.f);
 
-  // a hangar of 30 by 23 m is 1, and the bombers' of 45 by 52 m is 1.8
-  const float k = Clampf(sqrtf(size.x * size.y) / 26.f, 1.f, 2.f);
+  // a hangar of 30 by 23 m is 1, and the bombers' of 45 by 52 m is 1.8; a lorry is a quarter, and a barge half; the smoke,
+  // which a pilot looks for, is never less than three quarters
+  const float k = Clampf(sqrtf(size.x * size.y) / 26.f, .25f, 2.f);
+  const float smoke = Maxf(k, .75f);
 
   const Vec3 at = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 0.f));
 
@@ -1019,8 +1022,8 @@ static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
     .atlasImage = cgameMedia.sprites.smoke,
     .origin = Vec3_Add(at, MakeVec3(0.f, 0.f, 2.f)),
     .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), burning ? RandomRangef(6.f, 12.f) : RandomRangef(2.f, 4.f)),
-    .size = burning ? RandomRangef(9.f, 14.f) * k : RandomRangef(3.f, 6.f) * k,
-    .sizeVelocity = burning ? 3.f * k : 1.5f,
+    .size = burning ? RandomRangef(9.f, 14.f) * smoke : RandomRangef(3.f, 6.f) * smoke,
+    .sizeVelocity = burning ? 3.f * smoke : 1.5f * Minf(k, 1.f),
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.2f, .2f),
     .lifetime = burning ? RandomRangeu(9000, 14000) : RandomRangeu(5000, 9000),
@@ -1032,8 +1035,8 @@ static void Cg_HangarRuin(ClientEntity *ent, bool burning) {
 }
 
 /**
- * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`. A hangar
- * that is blown up burns and smokes.
+ * @brief Adds an entity that is a model and nothing more, as a hangar and a vehicle are, as far as `cg_objectDistance`:
+ * a vehicle in its team's skin. A hangar that is blown up burns and smokes, and a vehicle that is destroyed.
  * @return False if it is another kind of entity, which is not added.
  */
 static bool Cg_AddObject(ClientEntity *ent) {
@@ -1045,7 +1048,7 @@ static bool Cg_AddObject(ClientEntity *ent) {
     return false;
   }
 
-  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+  RenderEntity e = {
     .id = ent,
     .model = model,
     .origin = ent->origin,
@@ -1056,11 +1059,16 @@ static bool Cg_AddObject(ClientEntity *ent) {
     .lerp = 1.f,
     .color = Vec4_One(),
     .fadeDistance = Cg_ObjectDistance(),
-  });
+  };
+
+  // a vehicle wears its team's skin, or a wreck's; the civilian's is the model as it stands
+  Cg_ApplyModelSkin(Cg_VehicleSkin(model, s->VEHICLE_SKIN), &e);
+
+  cgi.AddEntity(cgi.view, &e);
 
   // its fire and its smoke are seen from farther off than it is
   if (s->effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) {
-    Cg_HangarRuin(ent, s->effects & EF_ENGINE_FIRE);
+    Cg_Smoulder(ent, s->effects & EF_ENGINE_FIRE);
   }
 
   return true;

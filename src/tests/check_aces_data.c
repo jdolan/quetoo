@@ -24,6 +24,7 @@
 #include <Objectively/Data.h>
 #include <Objectively/JSONContext.h>
 
+#include "bg_vehicle.h"
 #include "cg_parts.h"
 
 /**
@@ -329,6 +330,106 @@ START_TEST(check_Aces_PartsData) {
     fprintf(stderr, "check_Aces_PartsData: SKIPPED the model files of %d of %d aircraft: their .obj files are not in ACES_DATA\n",
             numSkipped, Pm_NumAircraft());
   }
+} END_TEST
+
+/**
+ * @brief The directories of `models/vehicles`, as `Fs_Enumerate` finds them.
+ */
+typedef struct {
+  char names[PM_MAX_VEHICLE_TYPES][MAX_QPATH];
+  int32_t count;
+} Test_VehicleDirectories;
+
+static void Test_VehicleDirectory(const char *path, void *data) {
+  Test_VehicleDirectories *directories = data;
+
+  if (directories->count < PM_MAX_VEHICLE_TYPES) {
+    Str_Copy(directories->names[directories->count++], path, MAX_QPATH);
+  }
+}
+
+/**
+ * @brief Each vehicle type's `vehicle.json` reads, and is of the First World War: it served in 1914 to 1918 at the
+ * widest. Where its model is present, which in CI it is not, it has its three skins, `team1.skin`, `team2.skin` and
+ * `wreck.skin`, and every material that they replace by is there.
+ */
+START_TEST(check_Aces_VehicleData) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  Pm_ClearVehicles();
+
+  static Test_VehicleDirectories directories;
+  memset(&directories, 0, sizeof(directories));
+  Fs_Enumerate("models/vehicles/*", Test_VehicleDirectory, &directories);
+
+  int32_t numTypes = 0, numSkipped = 0;
+
+  for (int32_t i = 0; i < directories.count; i++) {
+    const char *name = Basename(directories.names[i]);
+
+    if (!Fs_Exists(va("models/vehicles/%s/vehicle.json", name))) {
+      continue;
+    }
+
+    const PMoveVehicle *v = Pm_LoadVehicle(name, &files);
+    ck_assert_msg(v != NULL, "%s did not load", name);
+    numTypes++;
+
+    ck_assert_int_ge(v->from, 1914);
+    ck_assert_int_le(v->until, 1918);
+    ck_assert_msg(v->teams, "%s is used by no one", name);
+
+    if (!Fs_Exists(Pm_VehicleModel(v))) {
+      numSkipped++;
+      continue;
+    }
+
+    static const char *skins[] = { "team1", "team2", "wreck" };
+    for (size_t j = 0; j < lengthof(skins); j++) {
+
+      const char *path = va("models/vehicles/%s/%s.skin", name, skins[j]);
+
+      void *buffer;
+      const int64_t length = Fs_Load(path, &buffer);
+      ck_assert_msg(length > 0, "%s is missing", path);
+
+      char *text = Mem_Malloc((size_t) length + 1);
+      memcpy(text, buffer, (size_t) length);
+      text[length] = '\0';
+      Fs_Free(buffer);
+
+      int32_t lines = 0;
+      char *save = NULL;
+      for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (*line == '#') {
+          continue;
+        }
+
+        const char *to = strchr(line, ',');
+        ck_assert_msg(to, "%s: %s replaces nothing", path, line);
+        ck_assert_msg(Fs_Exists(va("models/%s.mat", to + 1)), "%s: models/%s.mat is missing", path, to + 1);
+        lines++;
+      }
+      Mem_Free(text);
+
+      ck_assert_msg(lines >= 1, "%s replaces no material", path);
+    }
+  }
+
+  ck_assert_msg(numTypes > 0, "no models/vehicles/*/vehicle.json: aces-data has no vehicles");
+
+  if (numSkipped) {
+    fprintf(stderr, "check_Aces_VehicleData: SKIPPED the skins of %d of %d types: their models are not in ACES_DATA\n",
+            numSkipped, numTypes);
+  }
+
+  Pm_ClearVehicles();
 } END_TEST
 
 /**
@@ -992,6 +1093,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_Nations);
+  tcase_add_test(tcase, check_Aces_VehicleData);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_AircraftRobustness);
   tcase_add_test(tcase, check_Aces_HeavyFighters);

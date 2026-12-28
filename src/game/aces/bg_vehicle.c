@@ -1,0 +1,203 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or(at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#include "bg_vehicle.h"
+
+#include <Objectively/Dictionary.h>
+
+static PMoveVehicle types[PM_MAX_VEHICLE_TYPES];
+static int32_t numTypes;
+
+/**
+ * @return True if the name is a directory's: letters, digits, dashes and underscores, and no longer than a path.
+ */
+static bool Pm_ValidVehicleName(const char *name) {
+
+  if (!*name || strlen(name) >= MAX_QPATH) {
+    return false;
+  }
+
+  for (const char *c = name; *c; c++) {
+    if (!isalnum((unsigned char) *c) && *c != '-' && *c != '_') {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * @brief Reads the `teams` string, a list of `civilian`, `entente` and `central`, as the mask of who used it.
+ */
+static void Pm_ReadVehicleTeams(PMoveReader *reader, const Dictionary *root, PMoveVehicle *v) {
+
+  char teams[MAX_QPATH] = "";
+  if (!Pm_ReadString(reader, root, NULL, "teams", teams, sizeof(teams), true)) {
+    return;
+  }
+
+  char *save = NULL;
+  for (const char *word = strtok_r(teams, " ", &save); word; word = strtok_r(NULL, " ", &save)) {
+    if (!strcmp(word, "civilian")) {
+      v->teams |= PM_VEHICLE_CIVILIAN;
+    } else if (!strcmp(word, "entente")) {
+      v->teams |= 1 << TEAM_RED;
+    } else if (!strcmp(word, "central")) {
+      v->teams |= 1 << TEAM_BLUE;
+    } else {
+      Pm_ReadError(reader, "teams: \"%s\" is none of civilian, entente or central", word);
+      return;
+    }
+  }
+
+  if (!v->teams) {
+    Pm_ReadError(reader, "teams: it has none");
+  }
+}
+
+/**
+ * @brief Reads a type's file, `models/vehicles/<name>/vehicle.json`.
+ */
+static void Pm_ReadVehicle(PMoveReader *reader, const PMoveFiles *files, PMoveVehicle *v) {
+
+  Dictionary *root = Pm_ReadFile(reader, files, va("models/vehicles/%s/vehicle.json", v->name));
+  if (root == NULL) {
+    return;
+  }
+
+  Pm_ReadKeys(reader, root, NULL, (const char *[]) {
+    "title", "kind", "served", "teams", "health", "points", "mins", "maxs", "wheelbase", "track", "length", "speed", NULL
+  });
+
+  Pm_ReadString(reader, root, NULL, "title", v->title, sizeof(v->title), true);
+
+  static const char *kinds[] = { "road", "rail", "water" };
+  int32_t kind = 0;
+  Pm_ReadEnum(reader, root, NULL, "kind", kinds, lengthof(kinds), &kind, true);
+  v->kind = (PMoveVehicleKind) kind;
+
+  float from = 0.f, until = 0.f;
+  if (Pm_ReadPair(reader, root, NULL, "served", &from, &until, true)) {
+    v->from = (int32_t) from;
+    v->until = (int32_t) until;
+    if (v->from > v->until) {
+      Pm_ReadError(reader, "served: from %d is after until %d", v->from, v->until);
+    }
+  }
+
+  Pm_ReadVehicleTeams(reader, root, v);
+
+  Pm_ReadInt(reader, root, NULL, "health", &v->health, true);
+  Pm_ReadInt(reader, root, NULL, "points", &v->points, true);
+
+  if (v->health < 1) {
+    Pm_ReadError(reader, "health: %d is less than 1", v->health);
+  }
+
+  if (v->points < 0) {
+    Pm_ReadError(reader, "points: %d is less than 0", v->points);
+  }
+
+  Pm_ReadVec3(reader, root, NULL, "mins", &v->bounds.mins, true);
+  Pm_ReadVec3(reader, root, NULL, "maxs", &v->bounds.maxs, true);
+
+  if (v->bounds.mins.x >= v->bounds.maxs.x || v->bounds.mins.y >= v->bounds.maxs.y || v->bounds.mins.z >= v->bounds.maxs.z) {
+    Pm_ReadError(reader, "mins and maxs: the box has no volume");
+  }
+
+  const bool wheels = v->kind != PM_VEHICLE_WATER;
+  Pm_ReadFloat(reader, root, NULL, "wheelbase", &v->wheelbase, wheels);
+  Pm_ReadFloat(reader, root, NULL, "track", &v->track, wheels);
+  Pm_ReadFloat(reader, root, NULL, "length", &v->length, true);
+  Pm_ReadFloat(reader, root, NULL, "speed", &v->speed, true);
+
+  if (wheels && (v->wheelbase <= 0.f || v->track <= 0.f)) {
+    Pm_ReadError(reader, "wheelbase and track: a vehicle on wheels has both");
+  }
+
+  if (v->length <= 0.f) {
+    Pm_ReadError(reader, "length: %g is not more than 0", v->length);
+  }
+
+  if (v->speed < 0.f) {
+    Pm_ReadError(reader, "speed: %g is less than 0", v->speed);
+  }
+
+  release(root);
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+const PMoveVehicle *Pm_LoadVehicle(const char *name, const PMoveFiles *files) {
+
+  for (int32_t i = 0; i < numTypes; i++) {
+    if (!strcmp(types[i].name, name)) {
+      return &types[i];
+    }
+  }
+
+  PMoveReader reader = { 0 };
+
+  if (numTypes == PM_MAX_VEHICLE_TYPES) {
+    Pm_ReadError(&reader, "\"%s\" is more types than a level may load, %d", name, PM_MAX_VEHICLE_TYPES);
+  } else if (!Pm_ValidVehicleName(name)) {
+    Pm_ReadError(&reader, "\"%s\" may not name a vehicle", name);
+  }
+
+  PMoveVehicle v = { 0 };
+
+  if (!*reader.error) {
+    Str_Copy(v.name, name, sizeof(v.name));
+    Pm_ReadVehicle(&reader, files, &v);
+  }
+
+  if (*reader.error) {
+    files->Warn(__func__, "%s\n", reader.error);
+    return NULL;
+  }
+
+  types[numTypes] = v;
+  return &types[numTypes++];
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+void Pm_ClearVehicles(void) {
+
+  memset(types, 0, sizeof(types));
+  numTypes = 0;
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+bool Pm_VehicleServes(const PMoveVehicle *v, int32_t team) {
+  return (v->teams & (team == TEAM_NONE ? PM_VEHICLE_CIVILIAN : 1 << team)) != 0;
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+const char *Pm_VehicleModel(const PMoveVehicle *v) {
+  return va("models/vehicles/%s/%s.obj", v->name, v->name);
+}

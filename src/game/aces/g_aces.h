@@ -24,6 +24,7 @@
 #include "g_local.h"
 #include "g_aces_flight.h"
 #include "bg_clouds.h"
+#include "bg_vehicle.h"
 
 /**
  * @file
@@ -759,6 +760,29 @@ extern GameHangar gameHangars[G_MAX_HANGARS];
 extern int32_t gameNumHangars;
 
 /**
+ * @brief A ground vehicle, a car of a train or a vessel, a `func_vehicle`, a `func_train` or a `func_vessel`: a prop
+ * of a type, `vehicle.json`, which may be destroyed. Its own state, which the entity has no room for: its team, or
+ * none for a civilian's, its type, what destroying it scores, the objective it counts toward, whether it is
+ * destroyed, since when, and the damage each client has done it, for the credit.
+ */
+typedef struct {
+  GameEntity *ent;
+  const GameTeam *team;
+  const PMoveVehicle *type;
+  int32_t points;
+  char objective[MAX_QPATH];
+  bool destroyed;
+  uint32_t time;
+  float damage[MAX_CLIENTS];
+} GameVehicle;
+
+/**
+ * @brief The most vehicles, cars and vessels that a level stands, and the level's.
+ */
+#define G_MAX_VEHICLES 128
+extern GameVehicle gameVehicles[G_MAX_VEHICLES];
+
+/**
  * @brief A combat air patrol's own state, which the entity has no room for: its name, its cylinder of
  * sky, and the objective that a minute's hold counts toward; the team that holds it now, by flying more aircraft in it than the
  * other, or NULL, and since when, toward its next minute's points; the last team that took it, which
@@ -1176,6 +1200,30 @@ void G_ParkedAircraft_Think(GameEntity *ent);
  * describes it.
  */
 void G_func_aircraft(GameEntity *ent, const GameTeam *team);
+
+/**
+ * @return The vehicle, car or vessel that an entity is, or `NULL`.
+ */
+GameVehicle *G_Vehicle(const GameEntity *ent);
+
+/**
+ * @brief Damages a vehicle, as a bullet or a blast does: the damage is taken here, and none is left for the generic code.
+ * Its destruction is scored.
+ */
+void G_Vehicle_Damage(GameVehicle *v, GameDamage *dmg);
+
+/**
+ * @brief A vehicle's tick: once it is destroyed, its flames die, and it is cleared away.
+ */
+void G_Vehicle_Think(GameEntity *ent);
+
+/**
+ * @brief A vehicle, a car of a train, or a vessel, of the team's or of no team's, as its entity spawns. Their QUAKED
+ * comments describe them. Aces's `func_train` takes its own name, for Quetoo's is a platform that follows corners.
+ */
+void G_func_vehicle(GameEntity *ent, const GameTeam *team);
+void G_func_train_Aces(GameEntity *ent, const GameTeam *team);
+void G_func_vessel(GameEntity *ent, const GameTeam *team);
 
 /**
  * @brief Repairs each closed aerodrome whose time is up, and tells everyone that it is open again.

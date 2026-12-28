@@ -127,6 +127,7 @@ cgame_la_SOURCES = \
 	cg_aces_ambience.h \
 	cg_aces_artillery.c \
 	cg_aces_balloon.c \
+	cg_aces_vehicle.c \
 	cg_aces_searchlight.c \
 	cg_aces_bullet.c \
 	cg_aces_controls.c \

@@ -767,6 +767,12 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       Cg_HangarDestroyed(middle, halfX, cgi.ReadByte());
       break;
     }
+    case AE_VEHICLE_DESTROYED: {
+      const Vec3 middle = cgi.ReadPosition();
+      const float halfX = cgi.ReadByte();
+      Cg_VehicleDestroyed(middle, halfX, cgi.ReadByte());
+      break;
+    }
     default:
       Cg_Error("Bad aircraft effect %d\n", effect);
   }
@@ -998,6 +1004,7 @@ static void Cg_MediaDidLoad_Aces(void) {
   Cg_ClearControls();
 
   Cg_LoadBalloons();
+  Cg_LoadVehicles();
 
   Pm_SetWindTime(cgi.client->time);
   Cg_LoadWindsocks();

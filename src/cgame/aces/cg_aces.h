@@ -24,6 +24,7 @@
 #include "cg_local.h"
 #include "bg_aircraft.h"
 #include "bg_flight.h"
+#include "bg_vehicle.h"
 #include "bg_clouds.h"
 #include "cg_aces_units.h"
 #include "cg_parts.h"
@@ -470,6 +471,23 @@ void Cg_ArtilleryDestroyed(const Vec3 origin);
  * flash and fireballs over its whole footprint, its timbers and canvas flung, dust and black smoke.
  */
 void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY);
+
+/**
+ * @brief Loads the skins of the level's vehicles, the cars of its trains and its vessels, which its models name.
+ */
+void Cg_LoadVehicles(void);
+
+/**
+ * @return The skin that a vehicle's model wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
+ * Central Powers' or a wreck's, or `NULL` for the civilian's, which is the model as it stands.
+ */
+const CGameModelSkin *Cg_VehicleSkin(const RenderModel *model, int32_t skin);
+
+/**
+ * @brief A vehicle, a car of a train or a vessel destroyed, about its middle, half its extent east to west and north to
+ * south as given, in metres: a flash and fireballs, its metal thrown, and black smoke.
+ */
+void Cg_VehicleDestroyed(const Vec3 middle, float halfX, float halfY);
 
 /**
  * @brief Plays the reports whose sound has reached the listener: the speed of sound carries each from
