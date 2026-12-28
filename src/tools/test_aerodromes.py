@@ -47,6 +47,7 @@ def world(roads=(), water=(), woods=()):
       rr, cc = draw_line(ra, ca, rb, cb)
       for d in (0, 1):
         t[np.clip(rr + d, 0, PIXELS - 1), cc, 0] = 1.0
+        t[rr, np.clip(cc + d, 0, PIXELS - 1), 0] = 1.0
   for channel, rects in ((2, water), (1, woods)):
     for x0, y0, x1, y1 in rects:
       (r1, c0), (r0, c1) = pixel(x0, y0), pixel(x1, y1)
@@ -228,6 +229,18 @@ class LayTest(unittest.TestCase):
     with self.assertRaisesRegex(aerodromes.AerodromesError, "^a: no road that it could join"):
       lay(river, fields)
 
+  def test_a_field_named_to_wade_has_its_road_through_the_river_that_cuts_it_off(self):
+    fields = aerodromes.read_fields(part(self.FIELD))
+    river = world(roads=[[(1000, -2800), (1000, 2800)]], water=[(-400, -3000, -300, 3000)])
+    left = []
+    _, none = lay(river, fields, left=left)
+    self.assertEqual(none, [])
+    laid, (t,) = lay(river, fields, wade={"a"})
+    self.assertEqual(t.problems, [])
+    self.assertGreater(t.wet, 60.0)
+    self.assertLess(t.wet, 200.0)
+    self.assertGreater(float(laid.max()), 0.9)
+
   def test_it_goes_round_a_building_on_its_way(self):
     fields = aerodromes.read_fields(part(("a", 1, -1500, 0, 0)))
     _, (free,) = lay(self.road(), fields)
@@ -292,6 +305,98 @@ class LayTest(unittest.TestCase):
     tip = f.half_length + aerodromes.FRONT + aerodromes.LINE + 100
     around = through([(f.x - tip, f.y - 100), (f.x - tip, f.y + 100)])
     self.assertEqual(aerodromes.violations(around, f, fields, grid, np.zeros_like(water)), [])
+
+
+@unittest.skipIf(aerodromes is None, "needs numpy, scipy and scikit-image")
+class LinkTest(unittest.TestCase):
+  """A road that joins a piece that the painting leaves apart from the net."""
+  FIELD = ("a", 1, -2400, 1500, 0)
+
+  def apart(self, **kw):
+    """The net, a road from north to south at x = 1500, and a piece, a road from west to east at y = -1500, from x = -2000 to -800."""
+    return world(roads=[[(1500, -2800), (1500, 2800)], [(-2000, -1500), (-800, -1500)]], **kw)
+
+  def link(self, terrain, a=(-800, -1500), b=(1500, 0), **kw):
+    return lay(terrain, [], links=[(a, b)], **kw)
+
+  def test_a_link_runs_from_the_piece_to_the_net_and_ends_on_each(self):
+    laid, (t,) = self.link(self.apart())
+    self.assertEqual(t.problems, [])
+    self.assertLess(abs(t.join[0] - 1500), 10.0)
+    self.assertLess(abs(t.end[1] + 1500), 10.0)
+    self.assertGreater(t.length, 2200.0)
+    self.assertGreater(float(laid.max()), 0.9)
+
+  def test_it_starts_from_the_whole_of_the_piece_and_so_from_the_nearest_end_of_it(self):
+    # the point is at the piece's far, western end; the link leaves its eastern, near one
+    _, (t,) = self.link(self.apart(), a=(-2000, -1500))
+    self.assertGreater(t.end[0], -900.0)
+
+  def test_it_goes_round_a_river_and_does_not_cross_it(self):
+    river = self.apart(water=[(-500, -2000, -400, 600)])
+    _, (t,) = self.link(river)
+    grid = aerodromes.Grid(PIXELS, SIZE)
+    self.assertEqual(t.problems, [])
+    for c, r in t.points:
+      x, y = grid.world(c, r)
+      self.assertFalse(-500 <= x <= -400 and -2000 <= y <= 600, (x, y))
+
+  def test_a_river_that_leaves_no_way_is_said_and_the_link_left_off(self):
+    wall = self.apart(water=[(-500, -3000, -400, 3000)])
+    left = []
+    laid, none = self.link(wall, left=left)
+    self.assertEqual(none, [])
+    self.assertEqual(float(laid.max()), 0.0)
+    self.assertRegex(left[0][1], "no road that it could join")
+    with self.assertRaisesRegex(aerodromes.AerodromesError, "no road that it could join"):
+      self.link(wall)
+
+  def test_it_meets_the_road_and_not_the_tip_of_a_stub_the_roadnet_cuts_back_as_a_spur(self):
+    # a stub of 30 units branches from the net's road, east, at y = 0, and a piece lies further east: nearest the piece is the stub's tip
+    terrain = world(roads=[[(1500, -2800), (1500, 2800)], [(1500, 0), (1530, 0)], [(2300, 0), (2800, 0)]])
+    _, (t,) = self.link(terrain, a=(2800, 0), b=(1500, 1500))
+    self.assertLess(t.join[0], 1500 + 12.0)
+
+  def test_a_crossing_goes_through_the_water_where_a_link_will_not(self):
+    # a river 100 units wide across the whole map, but for a ford 40 wide at y = -1000
+    river = self.apart(water=[(-500, -3000, -400, -1050), (-500, -950, -400, 3000), (-500, -1050, -400, -950)])
+    left = []
+    _, none = self.link(river, left=left)
+    self.assertEqual(none, [])
+    laid, (t,) = lay(river, [], links=[((-800, -1500), (1500, 0), True)])
+    self.assertEqual(t.problems, [])
+    self.assertTrue(t.name.startswith("cross"))
+    grid = aerodromes.Grid(PIXELS, SIZE)
+    wet = [grid.world(c, r) for c, r in t.points if -500 <= grid.world(c, r)[0] <= -400]
+    self.assertTrue(wet)
+    self.assertGreater(float(laid.max()), 0.9)
+
+  def test_two_points_on_one_road_are_a_road_laid_over_it_that_heals_a_pinch(self):
+    left = []
+    laid, (t,) = self.link(self.apart(), a=(1500, -1000), b=(1500, 1000), left=left)
+    self.assertEqual(left, [])
+    self.assertLess(abs(t.length - 2000.0), 60.0)
+    self.assertGreater(float(laid.max()), 0.9)
+
+  def test_two_points_too_near_on_one_road_are_no_road(self):
+    left = []
+    _, none = self.link(self.apart(), a=(1500, -10), b=(1500, 10), left=left)
+    self.assertEqual(none, [])
+    self.assertRegex(left[0][1], "one already")
+
+  def test_a_point_far_from_any_road_is_no_link(self):
+    left = []
+    _, none = self.link(self.apart(), a=(-1500, 2500), left=left)
+    self.assertEqual(none, [])
+    self.assertRegex(left[0][1], "no road within")
+
+  def test_a_road_that_a_river_cuts_is_two_pieces_and_is_linked_round_the_water(self):
+    # one painted road, but for its crossing of the water: the two halves are not one road, as the roadnet cuts them
+    cut = world(roads=[[(-2000, -1500), (2000, -1500)]], water=[(-100, -1700, 0, -1300)])
+    left = []
+    _, (t,) = self.link(cut, a=(-1000, -1500), b=(1000, -1500), left=left)
+    self.assertEqual(left, [])
+    self.assertEqual(t.problems, [])
 
 
 @unittest.skipIf(aerodromes is None, "needs numpy, scipy and scikit-image")
