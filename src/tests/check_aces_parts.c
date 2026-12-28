@@ -1031,6 +1031,34 @@ START_TEST(check_Aces_FragmentRestsWhereItLands) {
 } END_TEST
 
 /**
+ * @brief A wing that comes down on its tip topples, and lies on its skin or its edge: it once stood on its tip, as a
+ * post does.
+ */
+START_TEST(check_Aces_FragmentTopples) {
+
+  for (int32_t j = 0; j < 8; j++) {
+    CGameFragment f;
+    Test_Fragment(&f, MakeVec3(0.f, 0.f, 6.f), Vec3_Zero(), Vec3_Zero(), Vec3_Up());
+
+    // as long as a biplane's wing, along its own second axis, and dropped with its tip down
+    f.bounds = MakeBox3(MakeVec3(-.8f, -2.f, -.7f), MakeVec3(.8f, 2.f, .7f));
+    f.axes[0] = MakeVec3(1.f, 0.f, 0.f);
+    f.axes[1] = MakeVec3(0.f, sinf(.02f * j), -cosf(.02f * j));
+    f.axes[2] = Vec3_Cross(f.axes[0], f.axes[1]);
+
+    Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+    const float lowest = f.origin.z - Cg_FragmentDepth(f.bounds, f.axes, Vec3_Up());
+    Test_Report("a wing dropped on its tip, %.0f degrees off, lies %.2f from level, its lowest corner %.3f m up\n",
+                Degrees(.02f * j), fabsf(f.axes[1].z), lowest);
+
+    ck_assert(f.resting);
+    ck_assert_float_lt(fabsf(f.axes[1].z), .01f);
+    ck_assert_float_lt(fabsf(lowest), .01f);
+  }
+} END_TEST
+
+/**
  * @brief Adds a flat rectangle, `size` across, about the middle, to the solid, as a wing's skin is.
  */
 static void Test_SolidSkin(CGameSolid *solid, const Vec3 middle, const Vec2 size) {
@@ -1279,6 +1307,7 @@ void Test_AddPartsTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_FragmentRestsOnGround);
   tcase_add_test(tcase, check_Aces_FragmentFallsAndClimbs);
+  tcase_add_test(tcase, check_Aces_FragmentTopples);
   tcase_add_test(tcase, check_Aces_SolidLeavesWiresOut);
   tcase_add_test(tcase, check_Aces_FragmentRestsOnSlope);
   tcase_add_test(tcase, check_Aces_FragmentSkids);
