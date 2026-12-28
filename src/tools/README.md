@@ -901,7 +901,7 @@ Buildings need numpy, scipy and scikit-image, as the other image tools do.
 ### Aerodromes
 
 sceneryfu stands none: a map holds no aerodrome of its own, and each scenario lays its fields out where it likes,
-most often on the flat ground the map's heightmap is painted with, and stands their hangars (`misc_hangar`) and
+most often on the flat ground the map's heightmap is painted with, and stands their hangars (`func_hangar`) and
 windsocks itself. A manifest entry of the `aerodrome` kind is passed over, without a word.
 
 ## standinfu

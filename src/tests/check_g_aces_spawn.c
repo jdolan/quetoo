@@ -950,13 +950,13 @@ START_TEST(hangar_slope)
   gi.LinkEntity = Test_LinkEntity;
   gi.Trace = Test_TraceSlope;
 
-  List *defs = Entity_LoadAll("{ \"classname\" \"misc_hangar\" \"origin\" \"100 200 300\" }\n");
+  List *defs = Entity_LoadAll("{ \"classname\" \"func_hangar\" \"origin\" \"100 200 300\" }\n");
 
   GameEntity ent = { .inUse = true, .s.origin = MakeVec3(100.f, 200.f, 300.f) };
   ent.def = defs->head->element;
-  ent.classname = "misc_hangar";
+  ent.classname = "func_hangar";
 
-  G_misc_hangar(&ent);
+  G_func_hangar(&ent);
   ck_assert_float_eq_tol(301.497f, ent.s.origin.z, .01f);
   ck_assert_float_eq_tol(-2.994f, ent.bounds.mins.z, .01f);
   ck_assert_float_eq_tol(8.1f, ent.bounds.maxs.z, .01f);
@@ -980,14 +980,14 @@ START_TEST(hangar_box)
   const float angles[] = { 0.f, 90.f, 180.f, 270.f };
   for (size_t i = 0; i < lengthof(angles); i++) {
 
-    List *defs = Entity_LoadAll("{ \"classname\" \"misc_hangar\" \"origin\" \"100 200 300\" }\n");
+    List *defs = Entity_LoadAll("{ \"classname\" \"func_hangar\" \"origin\" \"100 200 300\" }\n");
 
     GameEntity ent = { .inUse = true };
     ent.def = defs->head->element;
-    ent.classname = "misc_hangar";
+    ent.classname = "func_hangar";
     ent.s.angles = MakeVec3(0.f, angles[i], 0.f);
 
-    G_misc_hangar(&ent);
+    G_func_hangar(&ent);
     ck_assert_int_eq(SOLID_BOX, ent.solid);
     ck_assert_int_ne(0, ent.s.model1);
 

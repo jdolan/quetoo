@@ -615,7 +615,7 @@ START_TEST(scenario_parked_aircraft_stand_at_their_fields)
         const Entity *e = node->element;
         const char *classname = Entity_Value(e, "classname")->string;
 
-        if (Str_CompareN(classname, "misc_aircraft", 13)) {
+        if (Str_CompareN(classname, "func_aircraft", 13)) {
           continue;
         }
 
@@ -640,7 +640,7 @@ START_TEST(scenario_parked_aircraft_stand_at_their_fields)
         }
 
         const char *fieldClass = Entity_Value(field, "classname")->string;
-        const char *kind = classname + strlen("misc_aircraft"), *fieldKind = fieldClass + strlen("func_aerodrome");
+        const char *kind = classname + strlen("func_aircraft"), *fieldKind = fieldClass + strlen("func_aerodrome");
         if (Str_Compare(kind, fieldKind)) {
           fprintf(stderr, "%s: %s at %s belongs to %s, not %s's team\n", scenarios.paths[i], name, vtos(origin),
                   *kind ? kind + 1 : "no team", Entity_Value(field, "name")->string);

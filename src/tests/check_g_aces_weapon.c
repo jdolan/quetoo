@@ -458,7 +458,7 @@ START_TEST(gunner_engages_balloons_when_free) {
   ck_assert_int_ge(index, 0);
   const PMoveAircraft *a = Pm_Aircraft(index);
 
-  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"func_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
 
   const Vec3 dir = Test_GunnerDirection(a);
 
@@ -525,7 +525,7 @@ START_TEST(gunner_faces_before_he_fires) {
   ck_assert_int_ge(index, 0);
   const PMoveAircraft *a = Pm_Aircraft(index);
 
-  Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+  Test_SpawnBalloon("{ \"classname\" \"func_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
 
   const Vec3 dir = Test_GunnerDirection(a);
   const float face = Pm_GunnerFace(a, 0, Pm_Bearing(dir));
@@ -580,7 +580,7 @@ START_TEST(gunner_runs_out_of_rounds) {
   ck_assert_int_ge(index, 0);
   const PMoveAircraft *a = Pm_Aircraft(index);
 
-  Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
+  Test_SpawnBalloon("{ \"classname\" \"func_balloon\" \"height\" \"500\" }", &gameTeamList[TEAM_BLUE]);
 
   const Vec3 origin = Vec3_Fmaf(testBalloonEntity.s.origin, -200.f, Test_GunnerDirection(a));
   GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], origin, Vec3_Zero());

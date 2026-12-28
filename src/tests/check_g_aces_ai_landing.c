@@ -211,7 +211,7 @@ END_TEST
  */
 START_TEST(bot_going_home_leads_follows_and_answers_nothing)
   {
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
 
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;

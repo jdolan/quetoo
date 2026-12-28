@@ -966,7 +966,7 @@ static void G_SettleHangar(GameEntity *ent) {
   }
 }
 
-/*QUAKED misc_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 8.1)
+/*QUAKED func_hangar (.5 .55 .4) (-15 -11.4 0) (15 11.4 8.1)
  Aces: a timber hangar at an aerodrome, which the scenario stands, and not the map: the map compiles in only the buildings whose box hulls it needs. The game makes it solid, as a box that does not turn, the box about the hangar's footprint turned to its angle, so that an aircraft that strikes it crashes, and shots and bombs stop on it; it can not be damaged. The client game draws its model. Stand it at the back of a field, its doors toward the field, at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the hangar: at another angle the box, which does not turn, holds the hangar's corners, and is larger. It comes in three sizes, each its model and its box: hangar.obj, 8.1 m to the ridge and the default; hangar-medium.obj, 10.8 m on the same footprint; and hangar-large.obj, 45 by 52 m, for the bombers. aces-data's scripts/aces/place_hangars.py gives each field its sizes.
 
  -------- Keys --------
@@ -976,7 +976,7 @@ static void G_SettleHangar(GameEntity *ent) {
  mins : Its box, about its origin as it faces east (default -14.97 -11.36 0).
  maxs : Its box, about its origin as it faces east (default 14.97 11.36 8.1).
 */
-void G_misc_hangar(GameEntity *ent) {
+void G_func_hangar(GameEntity *ent) {
 
   const char *model = gi.EntityValue(ent->def, "model")->nullableString;
 
@@ -1188,8 +1188,8 @@ void G_ParkedAircraft_Think(GameEntity *ent) {
   ent->nextThink = gameLevel.time + QUETOO_TICK_MILLIS;
 }
 
-/*QUAKED misc_aircraft (0 .5 .5) (-4 -4 0) (4 4 3)
- Aces: an aircraft parked on a field, as scenery that makes an aerodrome easier to see from afar, and a small prize. Place it beside a func_aerodrome, and name an `aircraft` that the aerodrome keeps: the game sets it down on the ground beneath its origin, on its wheels and its tail skid, at its three-point attitude, facing its angle. This one belongs to no team, and scores for any pilot who destroys it; misc_aircraft_team1 is the Entente's, and misc_aircraft_team2 the Central Powers'. It is in no one's way: an aircraft taxis and flies through it. A bullet that strikes it damages it, as does a bomb that bursts within its blast, and when its health is gone it explodes, as an aircraft that crashes does, throws its wings and its tail, and burns where it stood for half a minute before it is cleared away. Destroying it scores for the enemy pilot who did it the most damage, two points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who destroys their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. It may count toward an objective by its `objective` key, as a field's bombing does. aces-data's scripts/aces/place_parked_aircraft.py parks one in front of each hangar of each field that a scenario flies from.
+/*QUAKED func_aircraft (0 .5 .5) (-4 -4 0) (4 4 3)
+ Aces: an aircraft parked on a field, as scenery that makes an aerodrome easier to see from afar, and a small prize. Place it beside a func_aerodrome, and name an `aircraft` that the aerodrome keeps: the game sets it down on the ground beneath its origin, on its wheels and its tail skid, at its three-point attitude, facing its angle. This one belongs to no team, and scores for any pilot who destroys it; func_aircraft_team1 is the Entente's, and func_aircraft_team2 the Central Powers'. It is in no one's way: an aircraft taxis and flies through it. A bullet that strikes it damages it, as does a bomb that bursts within its blast, and when its health is gone it explodes, as an aircraft that crashes does, throws its wings and its tail, and burns where it stood for half a minute before it is cleared away. Destroying it scores for the enemy pilot who did it the most damage, two points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who destroys their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. It may count toward an objective by its `objective` key, as a field's bombing does. aces-data's scripts/aces/place_parked_aircraft.py parks one in front of each hangar of each field that a scenario flies from.
 
  -------- Keys --------
  aircraft : The aircraft it is, by its name, e.g. "sopwith-camel": one that the aerodrome it stands at keeps, and that its team flew. Required.
@@ -1198,7 +1198,7 @@ void G_ParkedAircraft_Think(GameEntity *ent) {
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default 2; an aircraft scores 5): more for one that is well defended, or that a mission needs destroyed.
  objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
 */
-void G_misc_aircraft(GameEntity *ent, const GameTeam *team) {
+void G_func_aircraft(GameEntity *ent, const GameTeam *team) {
 
   // an entry of an earlier level, or of this entity's own, is not this aircraft's
   GameParkedAircraft *p = NULL;

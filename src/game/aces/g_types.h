@@ -201,7 +201,7 @@ typedef enum {
 #define BALLOON_WINCH termination
 
 /**
- * @brief The field of `EntityState` that an aircraft parked on a field, a `misc_aircraft`, carries which aircraft it
+ * @brief The field of `EntityState` that an aircraft parked on a field, a `func_aircraft`, carries which aircraft it
  * is in: its index in the roster, plus one, so that none is 0. The client game draws it as that aircraft, at rest,
  * from its model, which is its entity's `model1`.
  */

@@ -312,7 +312,7 @@ void Test_Heading(int32_t n, GameAiPilot *p);
 GameGroundGun *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity *ent, const GameTeam *team), const GameTeam *team);
 
 /**
- * @return The level's only balloon, which `G_misc_balloon` stands as the entity string describes it, of the
+ * @return The level's only balloon, which `G_func_balloon` stands as the entity string describes it, of the
  * team, in the open air.
  */
 GameBalloon *Test_SpawnBalloon(const char *string, const GameTeam *team);

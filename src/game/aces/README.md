@@ -321,11 +321,11 @@ still in a breeze and its gusts, held by its wheels and its tail skid, which has
 only a gale abeam breaks it out, from 17 m/s at 10 m for the lightest and the largest to 26 m/s for the
 heaviest fighters, and swings it into the wind.
 
-Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place and height, gusts and
+Each aerodrome's windsock, a `func_windsock`, shows the wind at its own place and height, gusts and
 all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and
 stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map's entities.
 
-A field's hangars, its `misc_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
+A field's hangars, its `func_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
 in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
 turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
 can not be damaged. It is set down on the highest ground under its footprint, its walls running on below its
@@ -916,8 +916,8 @@ turns and tilts as its crew swings it.
 
 ## Searchlights
 
-A level's searchlights, `misc_searchlight_team1` for the Entente and `misc_searchlight_team2` for the Central
-Powers, or `misc_searchlight` for neither, light the enemy's aircraft by night. By day they are out. An aircraft
+A level's searchlights, `func_searchlight_team1` for the Entente and `func_searchlight_team2` for the Central
+Powers, or `func_searchlight` for neither, light the enemy's aircraft by night. By day they are out. An aircraft
 in a beam is seen as by day, by the crews of the guns and the nests and by the bots, for as long as the beam is on
 it.
 
@@ -932,8 +932,8 @@ metres, 4,500 by default. It cannot be destroyed yet. A level has 64 at most.
 
 ## Kite balloons
 
-A level's kite balloons, `misc_balloon_team1` for the Entente, `misc_balloon_team2` for the Central
-Powers, or `misc_balloon` for neither, hang over the lines on their tethers, as the war's observers
+A level's kite balloons, `func_balloon_team1` for the Entente, `func_balloon_team2` for the Central
+Powers, or `func_balloon` for neither, hang over the lines on their tethers, as the war's observers
 did: a Caquot type, 28 m from nose to fins, its basket beneath it. A balloon hangs where its `height`
 puts it above the ground beneath its origin, 1,000 m unless it says otherwise, and sways at its tether,
 heaving, rolling and wandering about it with the wind's gusts, with its nose along its `angle`, into the
@@ -974,7 +974,7 @@ fuselage at the same speed would, and the balloon burns, and is credited to the 
 bullets and the shells that strike it meet the least box about the turned one, along the world's axes, as
 every entity's is, which is larger than the balloon is at its nose and its fins.
 
-Its keys, in `misc_balloon`'s entity definition:
+Its keys, in `func_balloon`'s entity definition:
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -988,10 +988,10 @@ beneath it, and warns of a balloon that has none. A level holds up to 16 balloon
 
 ## Parked aircraft
 
-A `misc_aircraft` is an aircraft parked on a field: scenery that makes an aerodrome easier to see from afar,
+A `func_aircraft` is an aircraft parked on a field: scenery that makes an aerodrome easier to see from afar,
 and a small prize beside the field's objective. Place one beside a `func_aerodrome`, and give it an `aircraft` that
 the aerodrome keeps, as a scenario's aerodromes list them: a field with Camels on it, parked Camels. Its team's own
-`misc_aircraft_team1` or `misc_aircraft_team2` belongs to the Entente or the Central Powers, one with neither to no
+`func_aircraft_team1` or `func_aircraft_team2` belongs to the Entente or the Central Powers, one with neither to no
 team. The game sets it down on the ground beneath its origin, on its wheels and its tail skid, at the aircraft's
 three-point attitude, facing its `angle`, in the aircraft's own model at its default livery, its propellers stopped
 where each entity's number left them. It stands in no one's way: an aircraft taxis and flies through it.
@@ -1349,7 +1349,7 @@ A map holds no entity but its worldspawn, its buildings, which stand in it, in t
 `misc_terraces`, where its town is too large for them, as London's is. Everything
 else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the
 Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
-hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
+hangars (`func_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
 `misc_vegetation` for each species of tree, scattered by the client game as the level loads from the terrain map
 beside the map, and a `misc_grass`, which grows grass around the camera where the mask says, to its `height` on the
 aerodromes' fields, which are mown, and twice that anywhere else. See [Scenarios](#scenarios),

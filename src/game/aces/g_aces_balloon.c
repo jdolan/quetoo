@@ -23,7 +23,7 @@
 
 /**
  * @file
- * @brief Kite balloons: placed by `misc_balloon`, they hang over the lines on their tethers, which
+ * @brief Kite balloons: placed by `func_balloon`, they hang over the lines on their tethers, which
  * the winch at the foot of each hauls them up on. A bullet that strikes one damages it, and sets it
  * alight by chance, as a bomb's blast does for certain; there is no incendiary ammunition to model, but
  * a balloon of hydrogen needed little to burn. It burns from the top, and falls, burning, onto the
@@ -360,8 +360,8 @@ void G_Balloon_Think(GameEntity *ent) {
   }
 }
 
-/*QUAKED misc_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
- Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; misc_balloon_team1 is the Entente's, with the British roundel, and misc_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who burns their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
+/*QUAKED func_balloon (0 .5 .5) (-12 -12 -6) (12 12 5)
+ Aces: a kite balloon, a Caquot type 28 m long, that hangs over the lines at the end of its tether, to be shot down in flames. Place it anywhere over the ground it is to hang above, with its origin higher than the highest terrain beneath it: the game finds the ground beneath it, and hangs the balloon above that. This one belongs to no team, wears no mark, and scores for any pilot who brings it down; func_balloon_team1 is the Entente's, with the British roundel, and func_balloon_team2 the Central Powers', with the Iron Cross. A bullet that strikes it damages it, and about twenty-five of them burn it, as a bomb does at once; it burns from the top, and it falls, burning, and crashes in a great fire. Downing it scores for the pilot who did it the most damage, three points or its points, and an assist's for any other enemy pilot who damaged it, and costs a pilot who burns their own team's what a team kill does, so far as g_friendlyFire lets their fire damage it. Two minutes after it crashes, its winch hauls up another, which takes about three and a half minutes to reach its height, and may be shot while it rises.
 
  -------- Keys --------
  height : How high, in metres, it hangs above the ground beneath its origin (default 1000).
@@ -370,7 +370,7 @@ void G_Balloon_Think(GameEntity *ent) {
  points : The points that downing it scores an enemy pilot, a whole number, 0 or more (default 3; an aircraft scores 5): more for one that is well defended, or that a mission needs downed.
  objective : The name of the func_objective that it counts toward, by its name: each event of it that an enemy pilot or team scores is progress toward the objective, which scores the objective's points. Unset, it counts toward none.
 */
-void G_misc_balloon(GameEntity *ent, const GameTeam *team) {
+void G_func_balloon(GameEntity *ent, const GameTeam *team) {
 
   // an entry of an earlier level, or of this entity's own, is not this balloon's
   GameBalloon *b = NULL;
