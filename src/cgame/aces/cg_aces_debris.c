@@ -1043,6 +1043,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
       .lifetime = i ? 3200 : 2400,
       .color = Vec3_Scale(spray, .5f),
       .lighting = 1.f,
+      .flags = SPRITE_SURFACE,
     });
   }
 
@@ -1056,6 +1057,7 @@ static void Cg_CrashSplash(const Vec3 point, const Vec3 heading, float k) {
     .lifetime = 5000,
     .color = Vec3_Scale(spray, .35f),
     .lighting = 1.f,
+    .flags = SPRITE_SURFACE,
   });
 
   // the mist that hangs over it, and drifts

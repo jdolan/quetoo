@@ -324,6 +324,18 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 #define CG_VEHICLE_DUST_INTERVAL 90
 
 /**
+ * @brief The dust is blended, and not added as an aircraft's is: a convoy raises dust all along its length, and a sum of
+ * additive puffs of one tan passes 1, where the bloom takes it for a glow of peach. A blended puff cannot be brighter than its
+ * color, which is the pale of dust in the sun, a little paler than the road it hangs over, and which the light that falls on it
+ * dims at dusk as it does the road. The puff is the cloud's, a neutral gray of about half, as CG_SPRAY_COLOR's is, so that a color
+ * above 1 brings it up to that: the smoke's image is a brown of (108, 94, 73), which the color multiplies, and no color can make
+ * that paler than the road. And it is SPRITE_SURFACE: a puff that hangs a metre above the ground is otherwise softened to nothing
+ * against it, by the depth of the scene behind it, which a pilot above looks down on, so that he sees no dust from the air.
+ */
+#define CG_VEHICLE_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
+#define CG_VEHICLE_DUST_OPACITY .3f
+
+/**
  * @brief Beyond this far, in metres, from the view, a wheel is a few pixels across: the vehicle is drawn whole, with its wheels
  * where they stand, as 40 vehicles of four to six wheels each would be some 200 more things to draw and to shadow.
  */
@@ -369,7 +381,7 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
 
   // a puff that rises and spreads as it hangs, thicker the faster it was raised, and drifts on the wind
   Cg_AddWindSprite(&(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.smoke,
+    .atlasImage = cgameMedia.sprites.puffCloud,
     .origin = origin,
     .velocity = Vec3_Add(Vec3_Scale(heading, -.15f * draw->speed), MakeVec3(RandomRangef(-.4f, .4f), RandomRangef(-.4f, .4f), RandomRangef(.3f, .6f) + .12f * draw->speed)),
     .friction = 1.f,
@@ -378,7 +390,11 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
     .sizeVelocity = 1.2f + 1.6f * thickness,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.3f, .3f),
-    .color = Vec3_Scale(CG_DUST_COLOR, .3f + .7f * thickness),
+    .color = CG_VEHICLE_DUST_COLOR,
+    .endColor = CG_VEHICLE_DUST_COLOR,
+    .lighting = 1.f,
+    .opacity = CG_VEHICLE_DUST_OPACITY * (.4f + .6f * thickness),
+    .flags = SPRITE_BLEND | SPRITE_SURFACE,
   });
 }
 
@@ -396,6 +412,12 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
 #define CG_VESSEL_WAKE_INTERVAL 140
 #define CG_VESSEL_WAKE_RANGE 1200.f
 #define CG_VESSEL_WAKE_ANGLE .355f
+
+/**
+ * @brief How opaque the foam of a wake is where it is laid, from 0 to 1. All of it is blended, as the arms are: foam that is added
+ * to the river grows brighter than the ship where it overlaps, and the bloom takes it for a glow, and does so more at dusk.
+ */
+#define CG_VESSEL_FOAM_OPACITY .22f
 
 static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
 
@@ -483,9 +505,11 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
       .sizeVelocity = .25f * speed,
       .rotation = RandomRadian(),
       .lifetime = 1800,
-      .color = Vec3_Scale(spray, .4f * thickness),
+      .color = spray,
+      .endColor = spray,
       .lighting = 1.f,
-      .flags = SPRITE_SURFACE,
+      .opacity = CG_VESSEL_FOAM_OPACITY * thickness,
+      .flags = SPRITE_BLEND | SPRITE_SURFACE,
     });
   }
 
@@ -499,9 +523,11 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
     .sizeVelocity = .1f * speed,
     .rotation = RandomRadian(),
     .lifetime = RandomRangeu(12000, 17000),
-    .color = Vec3_Scale(spray, .3f * thickness),
+    .color = spray,
+    .endColor = spray,
     .lighting = 1.f,
-    .flags = SPRITE_SURFACE,
+    .opacity = CG_VESSEL_FOAM_OPACITY * thickness,
+    .flags = SPRITE_BLEND | SPRITE_SURFACE,
   });
 
   // the white water of the screws, at its head
