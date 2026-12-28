@@ -177,6 +177,7 @@ typedef enum {
   AE_ARTILLERY_DESTROYED, // [position] origin: an artillery piece destroyed, and its ammunition
   AE_FLAK_BURST, // [position] point: an anti-aircraft gun's shell bursting in the air
   AE_GROUND_GUNFIRE, // [position] muzzle, [short] bullet, [position] the bullet's velocity: a machine gun on the ground firing
+  AE_HANGAR_DESTROYED, // [position] its middle, [byte] half its extent east to west in metres, [byte] half its extent north to south: a hangar blown up
 } GameAircraftEffect;
 
 /**

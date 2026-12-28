@@ -737,6 +737,28 @@ typedef struct {
 extern GameParkedAircraft gameParkedAircraft[G_MAX_PARKED_AIRCRAFT];
 
 /**
+ * @brief A hangar, a `func_hangar`, which is blown up when the aerodrome whose field it stands on is bombed out,
+ * and stands again when it is repaired. Its own state, which the entity has no room for: the aerodrome it belongs
+ * to by its index, or -1 for none; its model as it is built, and as a ruin; the box that it is solid by as it is
+ * built; when it is to be blown up, while its aerodrome's blast rolls over its field, or 0; and when it was, or 0
+ * while it stands.
+ */
+typedef struct {
+  GameEntity *ent;
+  int32_t aerodrome;
+  int32_t model, ruinModel;
+  Box3 bounds;
+  uint32_t blowAt, blownAt;
+} GameHangar;
+
+/**
+ * @brief The most hangars that a level stands (a scenario stands up to 32), and the level's.
+ */
+#define G_MAX_HANGARS 64
+extern GameHangar gameHangars[G_MAX_HANGARS];
+extern int32_t gameNumHangars;
+
+/**
  * @brief A combat air patrol's own state, which the entity has no room for: its name, its cylinder of
  * sky, and the objective that a minute's hold counts toward; the team that holds it now, by flying more aircraft in it than the
  * other, or NULL, and since when, toward its next minute's points; the last team that took it, which
@@ -1177,6 +1199,18 @@ void G_func_aerodrome(GameEntity *ent);
  * @brief Spawns a `func_hangar`: a hangar that the scenario stands, as a solid box that does not turn.
  */
 void G_func_hangar(GameEntity *ent);
+
+/**
+ * @brief Gives each hangar its aerodrome, the field that it stands on, once every entity has spawned.
+ */
+void G_InitHangars(void);
+
+/**
+ * @brief Blows up the hangars of an aerodrome that is bombed out, one after another over about three seconds, and
+ * stands them again when it is repaired.
+ */
+void G_Hangars_Blow(int32_t aerodrome);
+void G_Hangars_Repair(int32_t aerodrome);
 void G_info_landmark(GameEntity *ent);
 
 // g_aces_aircraft.c

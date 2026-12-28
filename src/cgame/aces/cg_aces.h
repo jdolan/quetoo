@@ -466,6 +466,12 @@ void Cg_FlakBurst(const Vec3 point);
 void Cg_ArtilleryDestroyed(const Vec3 origin);
 
 /**
+ * @brief A hangar blown up, about its middle, half its extent east to west and north to south as given, in metres: a
+ * flash and fireballs over its whole footprint, its timbers and canvas flung, dust and black smoke.
+ */
+void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY);
+
+/**
  * @brief Plays the reports whose sound has reached the listener: the speed of sound carries each from
  * where it was made, across the ground, as the listener flies.
  */
