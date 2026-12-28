@@ -165,19 +165,25 @@ void main(void) {
 
     outColor.rgb = skyLight(outColor.rgb, dir);
 
+    // the sun and the moon go out below the level, a pixel's width softened, as behind a sea's
+    // horizon: the land of a flat world, carried on, meets the sky there and hides them. Faded into
+    // the sky, the land shows the sky without them, and so must what stands where it would, beyond
+    // it: the sky's walls, and the far sky behind land that is culled beyond the horizon
+    const float level = clamp(dir.z / max(fwidth(dir.z), 1e-6) + 0.5, 0.0, 1.0);
+
     // the sun's disc, its limb softened over a fraction of its radius, and the corona about it,
     // which blooms; the fog veils them as it does the sky behind them
     const float c = dot(dir, sunDirection.xyz);
     const float limb = (1.0 - sunDirection.w) * .15;
     const float disc = smoothstep(sunDirection.w - limb, sunDirection.w + limb, c);
-    outColor.rgb += sunColor.rgb * (disc + .02 * pow(max(c, 0.0), 4096.0));
+    outColor.rgb += sunColor.rgb * (disc + .02 * pow(max(c, 0.0), 4096.0)) * level;
 
     // and the moon's, where there is one, and its halo
     if (moonColor.r + moonColor.g + moonColor.b > 0.0) {
-      outColor.rgb += moonLight(dir);
+      outColor.rgb += moonLight(dir) * level;
 
       if (moonColor.w > 0.0) {
-        outColor.rgb += moonHalo(dot(dir, moonDirection.xyz));
+        outColor.rgb += moonHalo(dot(dir, moonDirection.xyz)) * level;
       }
     }
 

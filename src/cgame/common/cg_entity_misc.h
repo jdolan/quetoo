@@ -60,6 +60,7 @@ int64_t Cg_EntityInstancedKey(const Vec3 point, float cell);
 extern const CGameEntityClass cgameMiscDust;
 extern const CGameEntityClass cgameMiscFlame;
 extern const CGameEntityClass cgameMiscModel;
+extern const CGameEntityClass cgameMiscSkirt;
 extern const CGameEntityClass cgameMiscSound;
 extern const CGameEntityClass cgameMiscSparks;
 extern const CGameEntityClass cgameMiscSprite;

@@ -98,7 +98,8 @@ static struct {
   Sampler *repeatSampler;
 
   /**
-   * @brief Clamped linear sampler, for voxel and sky textures.
+   * @brief Clamped linear sampler, for voxel and sky textures, and for the material textures of
+   * draw elements that lie within them (`RenderBspDrawElements::clamp`).
    */
   Sampler *clampSampler;
 
@@ -112,6 +113,7 @@ static struct {
    */
   const RenderMaterial *material;
   int32_t surface;
+  bool clamp;
 
   /**
    * @brief The locals as last pushed, so that the subview layer can be updated alone.
@@ -178,9 +180,10 @@ static inline void R_BindBspDrawElements(const RenderView *view,
                                          GraphicsPipeline *pipeline,
                                          RenderPass *pass) {
 
-  if (draw->material != module.material || draw->surface != module.surface) {
+  if (draw->material != module.material || draw->surface != module.surface || draw->clamp != module.clamp) {
     module.material = draw->material;
     module.surface = draw->surface;
+    module.clamp = draw->clamp;
 
     if (pipeline) {
       $(pass, bindPipeline, pipeline);
@@ -188,7 +191,7 @@ static inline void R_BindBspDrawElements(const RenderView *view,
 
     $(pass, bindFragmentSamplers, R_SAMPLER_MATERIAL, &(SDL_GPUTextureSamplerBinding) {
       .texture = draw->material->texture->texture->texture,
-      .sampler = module.repeatSampler->sampler,
+      .sampler = draw->clamp ? module.clampSampler->sampler : module.repeatSampler->sampler,
     }, 1);
 
     RenderMaterialUniforms material;
@@ -367,13 +370,14 @@ static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
     return;
   }
 
-  if (draw->material != module.material || draw->surface != module.surface) {
+  if (draw->material != module.material || draw->surface != module.surface || draw->clamp != module.clamp) {
     module.material = draw->material;
     module.surface = draw->surface;
+    module.clamp = draw->clamp;
 
     $(pass, bindFragmentSamplers, R_SAMPLER_MATERIAL, &(SDL_GPUTextureSamplerBinding) {
       .texture = draw->material->texture->texture->texture,
-      .sampler = module.repeatSampler->sampler,
+      .sampler = draw->clamp ? module.clampSampler->sampler : module.repeatSampler->sampler,
     }, 1);
   }
 

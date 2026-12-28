@@ -654,6 +654,13 @@ typedef struct {
   Vec2 stOrigin;
 
   /**
+   * @brief True if the material's textures are sampled clamped, not repeated: every texture
+   * coordinate of the elements lies within the texture, as on a ground that one texture spans,
+   * whose edges would otherwise take on the colour of the opposite edges.
+   */
+  bool clamp;
+
+  /**
    * @brief The subview these elements show, or `NULL` if they show none.
    */
   struct RenderSubview *subview;
@@ -2049,6 +2056,15 @@ typedef struct {
 #define EF_BLEND     (1 << 26)
 #define EF_NO_SHADOW (1 << 27)
 #define EF_NO_DRAW   (1 << 28)
+
+/**
+ * @brief Land that lies beyond the world's bounds, around it: a map's skirt, which carries its ground on toward the
+ * horizon. The block queries are the world's alone, so it is culled by the frustum and the horizon, and never occluded;
+ * and the sky's faces, which stand between it and the world, are not drawn where a view holds one: the sky is drawn
+ * behind it all, at the far depth. Its textures are sampled clamped, so that their edges do not take on the colour of
+ * their opposite edges.
+ */
+#define EF_SKIRT     (1 << 29)
 
 /**
  * @brief An entity that no subview draws: not a mirror's or water's reflection, nor a portal's view.

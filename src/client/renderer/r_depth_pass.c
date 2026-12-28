@@ -57,7 +57,9 @@ void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
 
   // where the view has a horizon, the world beyond it is culled, and its depth must go with it, or the
   // sky would not be drawn over the depth that it left. So the opaque faces that the lumped entry holds
-  // are drawn a block at a time, culled as the passes that test against them cull them
+  // are drawn a block at a time, culled as the passes that test against them cull them. The lumped entry
+  // also leaves out the faces of CONTENTS_MIST, which a block's draw elements do not mark: no map with a
+  // horizon has mist today, but one that does will have its mist in the depth until they are marked
   if (r_cull->value && R_HorizonDistance(view) < FLT_MAX) {
 
     const RenderBspBlock *block = world->blocks;
