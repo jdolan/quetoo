@@ -1083,6 +1083,37 @@ class TerrainMapTest(unittest.TestCase):
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class FieldLayoutTest(unittest.TestCase):
+  """The fields' layout is frozen: a map's ground is committed, and the land beyond its edge (#1368) is to go on from it without a
+  pixel of it changing. The layout is what a seed draws, in this order, for a size: the tables of `Fields`. Whoever changes what is
+  drawn, or its order, or what `size` shapes, repaints every map's fields: change these hashes only on purpose."""
+
+  @staticmethod
+  def hashed(array):
+    import hashlib
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()[:16]
+
+  def layout(self, size):
+    fields = terrainfu.ground.Fields(np.random.default_rng(1918), size, terrainfu.ground.PRESETS["farmland"])
+    return (fields.lo, fields.span, [self.hashed(getattr(fields, name)) for name in
+                                     ("jitter", "width", "striped", "phase", "tint", "spacings", "grown")])
+
+  def test_cappy_s_fields_are_those_that_its_ground_was_painted_with(self):
+    self.assertEqual(self.layout((16224.0, 16224.0)),
+                     ((-18, -18), (37, 37), ["3bc145067f66cc13", "e9d5b361dc7660b9", "8617fa990c73fbb5", "43d5525c1a66cab1",
+                                             "77032619d57320c9", "06d9c0e9d8ad7c8a", "bcb63e0efe0fc467"]))
+
+  def test_a_smaller_map_s_fields_are_its_own(self):
+    self.assertEqual(self.layout((4000.0, 3000.0)),
+                     ((-6, -5), (13, 11), ["c7907a2258abb991", "09e6499d75509a35", "2ea928b87fe15de0", "a3acef02c748a11a",
+                                           "945dd9843d61bcc3", "e76633e544ebfe00", "6af634ec8bfd1445"]))
+
+  def test_the_farmland_preset_keeps_its_parcel_and_its_seed(self):
+    self.assertEqual(terrainfu.ground.PRESETS["farmland"]["parcel"], 520.0)
+    self.assertEqual(terrainfu.ground.PRESETS["farmland"]["seed"], 1918)
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
 class GroundTest(unittest.TestCase):
   @classmethod
   def setUpClass(cls):

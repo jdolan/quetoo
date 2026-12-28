@@ -44,6 +44,12 @@ SMALL = 40.0
 # one deck: over water the road is not painted, so a wide river's road may bow a little, and the deck is straight
 LATERAL = 3.0
 BEND = 0.08
+# a crossing that is water all the way (at least SOLID of the road's length between its first wet point and its last) may turn so far from
+# the deck's straight, a corner in the water, that the deck cuts: this share of its length. A road that runs along a bank, in and out of
+# the water, is no crossing and is left cut
+ALSO = 30.0
+SOLID = 0.75
+CUT = 0.4
 # a road is said to go on at a bank when it runs this far before the next water or fork, or meets a fork
 GOES_ON = 40.0
 # the kinds, and each one's width, as the file gives it where it names none
@@ -256,15 +262,17 @@ def water_class(blue, texel: float, at, narrow: float = 260.0, slender: float = 
   return ("river" if mean <= narrow and ratio >= slender else "lake"), mean, ratio
 
 
-def find(result: dict, fields, widths_of=None, limit: float = LIMIT, small: float = SMALL, blue=None, name: str = "b") -> list:
+def find(result: dict, fields, widths_of=None, limit: float = LIMIT, small: float = SMALL, blue=None, name: str = "b", also=()) -> list:
   """The bridges a roadnet `result`'s crossings call for, each a Found: a river (not a lake or flooded land) of no more than `limit`
   units of water, on the way of a hub's route or no more than `small` wide and plainly gone on from at the far bank, and not so bent
-  that one straight deck will not do. `widths_of(crossing)` gives the road's width there."""
+  that one straight deck will not do. `widths_of(crossing)` gives the road's width there. Each of `also`, a point (x, y), names a
+  crossing whose water begins within ALSO units of it, which is bridged as if a hub's route needed it: where it is all that keeps an
+  aerodrome's road from the net, say."""
   import numpy as np
   texel = fields.texel
   found, n = [], 0
   for x in result["crossings"]:
-    f = Found(x, needed=bool(x.get("needed")))
+    f = Found(x, needed=bool(x.get("needed")) or any(math.hypot(*(np.asarray(x["wet_pts"][0]) - p)) <= ALSO for p in also))
     pts, wet = x["pts"], x["wet_pts"]
     # the deck runs between the road's points EXTRA before the first water and after the last, a straight between them
     arc = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))))
@@ -284,8 +292,10 @@ def find(result: dict, fields, widths_of=None, limit: float = LIMIT, small: floa
     unit = chord / span
     side = (wet[:, 0] - a[0]) * -unit[1] + (wet[:, 1] - a[1]) * unit[0]
     bend = float(np.abs(side).max())
-    if bend > max(LATERAL, BEND * f.water):
-      f.why = f"the road bends {bend:.0f} units from the straight over the water"
+    solid = float(x.get("wet", f.water)) / max(f.water, 1.0) >= SOLID
+    if bend > max(LATERAL, BEND * f.water, CUT * span if solid else 0.0):
+      f.why = (f"the road bends {bend:.0f} units from the straight over the water" if solid
+               else f"the road runs along the bank, in the water for {x.get('wet', 0.0):.0f} of {f.water:.0f} units, and bends {bend:.0f} from the straight")
       found.append(f)
       continue
     if blue is not None:
@@ -334,6 +344,8 @@ def add_arguments(p):
   p.add_argument("--hubs", metavar="JSON", required=True, help="the file of the map's hubs, as `terrainfu roadnet` takes it")
   p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units")
   p.add_argument("--pixels", type=int, default=8192, help="the texels the roads are read at, as `terrainfu roadnet` takes it (default 8192)")
+  p.add_argument("--also", type=float, nargs=2, action="append", metavar=("X", "Y"), default=[],
+                 help=f"bridge the crossing whose water begins within {ALSO:g} units of this point, as if a hub's route needed it (repeatable)")
   p.add_argument("--limit", type=float, default=LIMIT, help=f"the most water a river is bridged over, in units (default {LIMIT:g})")
   p.add_argument("--small", type=float, default=SMALL,
                  help=f"a crossing no wider than this is bridged if the road goes on at the far bank, though no route needs it (default {SMALL:g})")
@@ -375,7 +387,7 @@ def run(args) -> int:
     # a deck is never narrower than a side road, as a town's lane that the painted streets make a little narrower than one is
     floor = float(args.road_width[0]) if args.road_width else 0.0
     widths_of = (lambda x: max(x.get("width") or KINDS["road"], floor))
-    found = find(result, fields, widths_of, args.limit, args.small, blue)
+    found = find(result, fields, widths_of, args.limit, args.small, blue, also=[tuple(p) for p in args.also])
   except (BridgeError, roadnet.RoadnetError, OSError) as e:
     print(f"terrainfu bridges: {e}", file=sys.stderr)
     return 1
