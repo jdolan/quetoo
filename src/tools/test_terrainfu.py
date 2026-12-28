@@ -1352,6 +1352,104 @@ class GroundTest(unittest.TestCase):
     self.assertLess(float(np.ptp(coarse[y < 5].mean(axis=1))), 1e-6)
     self.assertLess(float(coarse[(y > 6) & (y < 12), 2].max()), 0.6)
 
+  @staticmethod
+  def runs(edge, column):
+    """The lengths, in texels, of the stretches of a column that lie within a road, from the north."""
+    inside = np.concatenate(([False], np.asarray(edge[:, column]) < 0, [False]))
+    steps = np.flatnonzero(np.diff(inside.astype(int)))
+    return [int(b - a) for a, b in zip(steps[::2], steps[1::2])]
+
+  @staticmethod
+  def narrowed(red, widths, apart=None):
+    """The edge distances of the roads of a terrain map of red 257 pixels across, 4 units each, at a texel a unit, and the
+    widths that are painted."""
+    widths.apart = apart
+    return ground.painted_road_edges(red, 1024, 1.0, widths)
+
+  def three_roads(self):
+    """Three east-west roads of 3, 2 and 4 pixels, 4 units each, which come to different widths as painted."""
+    red = np.zeros((257, 257), dtype=np.float32)
+    for top, width in ((30, 3), (70, 2), (110, 4)):
+      red[top:top + width, :] = 1.0
+    return red
+
+  def test_a_road_is_painted_as_narrow_as_asked_and_never_wider_than_it_is(self):
+    red = self.three_roads()
+    plain = self.runs(ground.road_edge_distance(red, 1024, 1.0), 600)
+    self.assertEqual(len(plain), 3)
+    self.assertTrue(plain[1] < plain[0] < plain[2], plain)
+    # all of them 6 wide
+    narrow = self.runs(self.narrowed(red, ground.RoadWidths(6.0))[0], 600)
+    self.assertEqual(len(narrow), 3)
+    for width in narrow:
+      self.assertAlmostEqual(width, 6.0, delta=1.5)
+    # back roads 5 wide, and main roads, those painted wider than the narrowest one, 9, as painted
+    classes = self.runs(self.narrowed(red, ground.RoadWidths(5.0, 9.0, plain[1] + 1.0))[0], 600)
+    self.assertEqual(len(classes), 3)
+    self.assertAlmostEqual(classes[0], 9.0, delta=1.5)
+    self.assertAlmostEqual(classes[1], 5.0, delta=1.5)
+    self.assertAlmostEqual(classes[2], 9.0, delta=1.5)
+    # none are main roads where the map's roads are drawn alike, and none is wider than it was painted
+    alike = self.runs(self.narrowed(red, ground.RoadWidths(5.0, 9.0, 0.0))[0], 600)
+    self.assertEqual([round(w) for w in alike], [min(9, w) for w in plain])
+    for was, width in zip(plain, self.runs(self.narrowed(red, ground.RoadWidths(40.0, 60.0, 100.0))[0], 600)):
+      self.assertAlmostEqual(width, was, delta=1.5)
+
+  def test_a_road_painted_wider_in_places_has_one_width_along_it_and_a_narrow_place_stays_narrow(self):
+    red = np.zeros((257, 257), dtype=np.float32)
+    red[126:130, :200] = 1.0  # four pixels wide, 16 units, for the first 800 units
+    red[127:129, 200:] = 1.0  # then two, 8, to the end
+    plain = ground.road_edge_distance(red, 1024, 1.0)
+    now = [self.runs(plain, c)[0] for c in (300, 900)]
+    self.assertLess(now[1], now[0] - 4)
+    # the branch is a main road, over 9 as painted along most of its length, so it is 12 wide where it is painted wider than that
+    edge, width = self.narrowed(red, ground.RoadWidths(6.0, 12.0, 9.0))
+    self.assertAlmostEqual(self.runs(edge, 300)[0], 12.0, delta=1.5)
+    self.assertAlmostEqual(self.runs(edge, 900)[0], float(now[1]), delta=1.5)
+    self.assertAlmostEqual(float(width[512, 300]), 12.0, delta=0.5)
+
+  def test_a_narrowed_road_is_as_narrow_beside_a_crossing_and_a_square_is_kept(self):
+    red = np.zeros((257, 257), dtype=np.float32)
+    red[126:129, :] = 1.0  # east and west, the middle of the map
+    red[:, 60:63] = 1.0  # north and south, 240 units from its west edge
+    red[190:230, 180:230] = 1.0  # a square, 200 units by 160, in the south east
+    plain = ground.road_edge_distance(red, 1024, 1.0)
+    edge, _ = self.narrowed(red, ground.RoadWidths(6.0))
+    # the east-west road, 60 and 400 units from the crossing, and the north-south one, 150 units north of it, are 6 wide
+    for column in (300, 650):
+      self.assertAlmostEqual(self.runs(edge, column)[0], 6.0, delta=1.5)
+    across = [int(w) for w in self.runs(edge.T, 150)]
+    self.assertAlmostEqual(across[0], 6.0, delta=1.5)
+    # the square is as it was drawn, its middle deep within, and its extent that of the plain edge
+    self.assertLess(float(edge[840, 820]), -30.0)
+    self.assertLess(abs(self.runs(edge, 820)[-1] - self.runs(plain, 820)[-1]), 3)
+
+  def test_the_roads_that_the_main_map_lacks_are_back_roads_whatever_their_width(self):
+    # two roads of 4 pixels: the second is the one that the map of main roads does not have
+    red = np.zeros((257, 257), dtype=np.float32)
+    red[30:34, :] = 1.0
+    red[110:114, :] = 1.0
+    main = red.copy()
+    main[100:120, :] = 0.0
+    classes = self.runs(self.narrowed(red, ground.RoadWidths(5.0, 9.0, 0.0), np.clip(red - main, 0.0, 1.0))[0], 600)
+    self.assertEqual(len(classes), 2)
+    self.assertAlmostEqual(classes[0], 9.0, delta=1.5)
+    self.assertAlmostEqual(classes[1], 5.0, delta=1.5)
+
+  def test_a_narrowed_road_is_painted_and_sunk_where_it_is_narrow(self):
+    terrain = np.zeros((257, 257, 3), dtype=np.float32)
+    terrain[127:130, :, 0] = 1.0  # three pixels, 12 units, east and west across the middle
+    preset = {**self.preset, "detail": {**self.preset["detail"], "verge": ((0, 0, 255), 3.0)}}
+    heights = np.zeros((16, 16))
+    road = np.array(preset["road"]) / 255.0
+    painted = lambda rgb: int((np.abs(rgb[:, 512] - road).sum(axis=1) < 0.12).sum())
+    plain, _, wide = ground.ground(heights, terrain, (1024, 1024), (0, 100), 1024, preset, 3)
+    thin, _, narrow = ground.ground(heights, terrain, (1024, 1024), (0, 100), 1024, preset, 3, road_widths=ground.RoadWidths(6.0))
+    # the colour is painted narrower, and the mask that the relief sinks and shines is as narrow as the road is painted
+    self.assertLess(painted(thin), painted(plain) - 3)
+    self.assertAlmostEqual(float((narrow[0][:, 512] > 0.5).sum()), 6.0, delta=1.5)
+    self.assertGreater(float((wide[0][:, 512] > 0.5).sum()), 9.0)
+
 
 @unittest.skipUnless(front, "terrainfu front needs numpy, scipy and Pillow")
 class FrontTest(unittest.TestCase):

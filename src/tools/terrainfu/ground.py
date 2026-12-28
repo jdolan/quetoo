@@ -968,6 +968,29 @@ ROAD_BLUR = 0.75
 ROAD_LEVEL = 0.36
 
 
+# the width that the verge and the ruts are drawn for: the roads as the terrain map draws them, cappy's, 11 units
+ROAD_NOMINAL = 11.0
+# a road painted wider than this is a village's square or a roundabout, and is painted as it is drawn
+ROAD_SQUARE = 20.0
+# a branch of road painted wider than this along most of it is a main road, if the map has roads of two widths
+ROAD_MAIN_OVER = 12.0
+
+
+class RoadWidths:
+  """How wide the roads are painted, as `terrainfu ground --road-width` asks: `back` units for a back road and `main` for a
+  main road, which is a road whose branch (from a crossing to the next) is painted wider than `main_over` as the terrain
+  map draws it, taking the width the branch has along most of its length. With `apart`, the roads that the terrain map has
+  and the map `apart` has not (the aerodromes', in the houses image's terms) are back roads whatever their width. A
+  `main_over` of 0 makes every road a main road, for a map whose roads are all drawn alike."""
+
+  def __init__(self, back: float, main: float = None, main_over: float = ROAD_MAIN_OVER, apart=None, square: float = ROAD_SQUARE):
+    self.back = back
+    self.main = back if main is None else main
+    self.main_over = main_over
+    self.apart = apart
+    self.square = square
+
+
 def road_edge_distance(red, pixels: int, texel: float):
   """The distance, in units, of each texel of a ground `pixels` across from the edge of the road that the terrain map's
   `red` paints: negative within it. The terrain map draws a road a pixel or two wide, which at a texel a few units across
@@ -976,6 +999,74 @@ def road_edge_distance(red, pixels: int, texel: float):
   map's red is a half: 11 units at cappy's 2048 pixels."""
   from scipy.ndimage import gaussian_filter
   return edge_distance(at_texels(gaussian_filter(red, ROAD_BLUR), pixels, order=3), texel, ROAD_LEVEL)
+
+
+def painted_road_edges(red, pixels: int, texel: float, widths: RoadWidths = None):
+  """`road_edge_distance` of the road as it is painted, and the width, in units, that is painted about each texel's road, or
+  both of them None without `widths`, which paint the roads as narrow as `terrainfu ground --road-width` asks: the terrain
+  map's red keeps the corridor that the woods, the houses and the vehicles keep off."""
+  edge = road_edge_distance(red, pixels, texel)
+  if widths is None:
+    return edge, None
+  return narrowed_roads(edge, texel, widths, None if widths.apart is None else at_texels(widths.apart, pixels, order=1))
+
+
+def narrowed_roads(edge, texel: float, widths: RoadWidths, apart=None):
+  """The edge distance of roads painted as `widths` says, and the width at each texel, about the middles of the roads:
+  the skeleton of what `edge` encloses, drawn half the width to each side of it, whatever the road's painted width does
+  along its length; but never wider than the road is, so that it stays within the corridor, and a square as it is."""
+  from scipy import ndimage
+  from skimage.morphology import skeletonize
+  inside = edge < 0
+  if not inside.any():
+    return edge, np.full(edge.shape, ROAD_NOMINAL, dtype=np.float32)
+  skeleton = skeletonize(inside)
+  del inside
+  # less the specks of two pixels or fewer, as `terrainfu streets` does
+  labels, _ = ndimage.label(skeleton, structure=np.ones((3, 3), bool))
+  skeleton &= np.bincount(labels.ravel())[labels] > 2
+  if not skeleton.any():
+    return edge, np.full(edge.shape, ROAD_NOMINAL, dtype=np.float32)
+  # a crossing is a skeleton texel with three or more beside it; the branches are what lies between the crossings
+  beside = ndimage.convolve(skeleton.astype(np.uint8), np.ones((3, 3), dtype=np.uint8), mode="constant") - skeleton
+  crossing = skeleton & (beside >= 3)
+  branches = skeleton & ~ndimage.binary_dilation(crossing, structure=np.ones((3, 3), bool))
+  labels, count = ndimage.label(branches, structure=np.ones((3, 3), bool))
+  del branches, beside
+  now = (2.0 * np.maximum(-edge, 0.0)).astype(np.float32)  # the width painted, at each texel's distance from the edge
+  rows, columns = np.nonzero(labels)
+  label = labels[rows, columns]
+  del labels
+  # each branch's width is the middle of the widths along it, and it is a back road if it is one by width or most of it is apart
+  order = np.lexsort((now[rows, columns], label))
+  first = np.searchsorted(label[order], np.arange(1, count + 1))
+  last = np.searchsorted(label[order], np.arange(1, count + 1), side="right")
+  typical = now[rows, columns][order][(first + last - 1) // 2]
+  want = np.where(typical > widths.main_over, widths.main, widths.back).astype(np.float32)
+  if apart is not None:
+    share = np.bincount(label, weights=(apart[rows, columns] > 0.3).astype(np.float64), minlength=count + 1)[1:] / np.maximum(
+      np.bincount(label, minlength=count + 1)[1:], 1)
+    want = np.where(share > 0.5, widths.back, want)
+  painted = np.zeros(edge.shape, dtype=np.float32)
+  painted[rows, columns] = want[label - 1]
+  del rows, columns, label, order
+  # a crossing and the texels about it are as wide as the widest road that meets it, and a lone piece of road, a main road
+  wide = ndimage.maximum_filter(painted, size=5)
+  painted = np.where(skeleton & (painted == 0.0), wide, painted)
+  del wide, crossing
+  painted = np.where(skeleton & (painted == 0.0), widths.main, painted)
+  # but never wider than the road is, whatever it is asked, and a texel of a square is kept as it is drawn
+  painted = np.where(skeleton, np.minimum(painted, np.maximum(now, 1.0)), painted)
+  square = skeleton & (now > widths.square)
+  far, nearest = ndimage.distance_transform_edt(~skeleton, return_indices=True)
+  at = (nearest[0], nearest[1])
+  width = painted[at]
+  kept = square[at]
+  del nearest, painted, skeleton, square
+  new = far.astype(np.float32) * np.float32(texel) - width / 2.0
+  del far
+  new = ndimage.gaussian_filter(new, 0.5)
+  return np.where(kept, edge, new).astype(np.float32), np.where(kept, np.maximum(now, width), width).astype(np.float32)
 
 
 def river_edge_distance(blue, pixels: int, texel: float):
@@ -1249,7 +1340,7 @@ def kept_mask(boxes, size, pixels: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0):
+           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1575,9 +1666,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       del inside
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
     # runs along the roads and reeds and mud along the rivers, under any snow, as `road_edge_distance` says
-    road_edge = road_edge_distance(terrain[..., 0], pixels, texel)
+    road_edge, road_width = painted_road_edges(terrain[..., 0], pixels, texel, road_widths)
+    # a narrowed road has its verge and its ruts in proportion to its width, and is where it is painted: the relief sinks it
+    # and the specular map shines it there, not in the corridor that the terrain map draws
+    scale = None if road_width is None else np.clip(road_width / ROAD_NOMINAL, 0.45, 1.0).astype(np.float32)
+    if road_widths:
+      roads_painted = np.clip(0.5 - road_edge / texel, 0.0, 1.0).astype(np.float32)
     river_edge = river_edge_distance(terrain[..., 2], pixels, texel)
     verge_colour, verge = detail["verge"]
+    if scale is not None:
+      verge = verge * scale
     paint(cover(road_edge - verge / 2, verge / 2, texel) * 0.75, verge_colour)
     bank_colour, bank = detail["bank"]
     paint(cover(river_edge - bank / 2, bank / 2, texel) * 0.8, bank_colour)
@@ -1682,8 +1780,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     road = np.array(preset["road"], dtype=np.float32) / 255.0
     darker, inset = detail["ruts"]
     worn = np.ones(track.shape, dtype=np.float32)
+    if scale is not None:
+      inset = inset * scale
     rutted = smoothstep(1.5, 1.0, texel / inset)
-    if rutted > 0:
+    if np.any(rutted > 0):
       widest = maximum_filter(np.maximum(-road_edge, 0.0), size=max(3, int(round(12.0 / texel)) | 1))
       lanes = smoothstep(9.0, 6.5, widest) * rutted
       del widest
@@ -1706,7 +1806,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       patch = smoothstep(-0.35, 0.45, noise(own(7), pixels, big, 13.0) + 0.5 * noise(own(8), pixels, big, 5.0))
       paint((square * track * patch * share).astype(np.float32), grass)
       del square, patch
-    del worn, road_edge
+    del worn, road_edge, road_width, scale
     wet = np.clip(0.5 - river_edge / texel, 0.0, 1.0)
     paint(wet, preset["water"])
     if preset.get("ice"):
@@ -1714,7 +1814,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     del wet, river_edge
     if standing_water is not None:
       rivers = np.maximum(rivers, standing_water)
-    maps = (roads, woods, rivers) + ((shelled,) if front is not None else ())
+    maps = (roads_painted if road_widths else roads, woods, rivers) + ((shelled,) if front is not None else ())
     np.clip(colour, 0.0, 1.0, out=colour)
     quieten(colour, preset["greens"])
     return colour, crops, maps
@@ -1830,6 +1930,18 @@ EPILOG = ("The texture's first texel lies at the terrain's north-west corner, wh
 def add_arguments(p):
   p.add_argument("--city", metavar="MASK",
                  help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
+  p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
+                 help="paint the roads this wide, as BACK, or as BACK MAIN, for the roads painted wider than --road-main-over: the "
+                      "terrain map's red keeps the corridor that the woods, the houses and the vehicles keep off, and a road is "
+                      "never painted wider than it is")
+  p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS",
+                 help="a road whose branch is painted wider than this along most of it is a main road, as painted now; 0 for a map "
+                      "whose roads are all drawn alike, which are all main roads (default %(default)g)")
+  p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS",
+                 help="a road painted wider than this is a square or a roundabout, and is painted as it is (default %(default)g)")
+  p.add_argument("--main-roads", metavar="TERRAIN",
+                 help="the --terrain map without the roads that are back roads whatever their width, which `terrainfu xcf` writes "
+                      "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is back roads")
   p.add_argument("--gardens", nargs="?", const=True, metavar="MASK",
                  help="the --city, or with a MASK that part of it, is back gardens with pavements beside its streets, not "
                       "paving: for a town built up in terraces")
@@ -1886,6 +1998,10 @@ def save(rgb, path: str, quality: int):
   Image.fromarray(np.round(np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(path, quality=quality, optimize=True)
 
 
+def road_widths_wanted(args) -> bool:
+  return bool(getattr(args, "road_width", None))
+
+
 def run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
   seed = preset["seed"] if args.seed is None else args.seed
@@ -1900,10 +2016,25 @@ def run(args) -> int:
       raise GroundError("the height's detail must be larger than 0 metres")
     if args.roughness <= 0:
       raise GroundError("the material's roughness must be larger than 0")
+    road_widths = None
+    if getattr(args, "road_width", None):
+      if len(args.road_width) > 2 or min(args.road_width) <= 0 or args.road_main_over < 0:
+        raise GroundError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
+      if not args.terrain:
+        raise GroundError("--road-width narrows the roads of the --terrain map")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+    if road_widths_wanted(args):
+      apart = None
+      if getattr(args, "main_roads", None):
+        main = load_rgb(args.main_roads, GroundError, dtype=np.float32)
+        if main.shape != terrain.shape:
+          raise GroundError("--main-roads must be a terrain map as large as --terrain")
+        apart = np.clip(terrain[..., 0] - main[..., 0], 0.0, 1.0)
+        del main
+      road_widths = RoadWidths(args.road_width[0], args.road_width[-1], args.road_main_over, apart, args.road_square)
     front = load_gray(args.front, GroundError) if args.front else None
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
     gardens_ = getattr(args, "gardens", None)
@@ -1920,7 +2051,7 @@ def run(args) -> int:
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
-                               args.roughness)
+                               args.roughness, road_widths)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:
