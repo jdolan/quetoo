@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Merged into every executable's manifest (Quetoo.vs15/build_settings.props). The engine's strings, and so its paths,
+  are UTF-8, as SDL and PhysFS give them; this makes the process's code page UTF-8, so that the C runtime and the
+  Windows ANSI calls read them as such. Windows 10 1903 and later honor it; earlier ones ignore it.
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>
