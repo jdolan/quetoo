@@ -731,7 +731,7 @@ road, BACK wide, if not; with one width, every road is that wide, and `--road-ma
 for a map whose roads are drawn alike. `--main-roads TERRAIN` is the terrain map without the roads that are back roads
 whatever their width, the aerodromes' (`<map>-houses.png`, which `terrainfu xcf` writes): what `--terrain` has and it has not
 is back roads. The verge and the ruts go in proportion to the width, down to 45% of 11 units, and the relief and the specular
-map take the road where it is painted. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
+map take the road where it is painted. A gap between two bands of road narrower than 3 texels, and a hole in them of less than the wider road's width squared (64 square units), is filled: where two roads meet at a sharp angle they would leave a notch and a thin pale line beyond it. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
 7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
 lines are the same with them and without.
 
@@ -843,7 +843,7 @@ terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --previ
   than `--spur` (300 units), a lane to a farm or a gun. A field's road is one that the next field may join.
   Ground steeper than 15 degrees costs a cell 150 more, so that a road goes a little round it where there is a way, and
   it says how many units of each road are over 15 degrees, and the steepest.
-- Ground steeper than 35 degrees (the gradient, not the grade along the road) is a wall to it, as the water is, and where a field is
+- Ground steeper than `--steep-wall` (35 degrees; the gradient, not the grade along the road) is a wall to it, as the water is, and where a field is
   reached by none else it is left without a road; between 15 and 35 it costs a cell 150 more.
 - The front is a wall to it, as a river is (the mask `terrainfu xcf` makes from the `front*` layers, from a half up: the band
   as it is painted, and its fade costs a cell more): no army's lorries cross the trenches, and a pilot who follows a road home

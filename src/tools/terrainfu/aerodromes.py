@@ -261,7 +261,7 @@ def road_targets(old, grid: Grid, spur: float = SPUR):
   return prune_spurs(skeleton, spur * grid.unit) if spur > 0 else skeleton
 
 
-def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=(), front=None):
+def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=(), front=None, steep_wall: float = STEEP_WALL):
   """What each pixel costs a road: the ground's slope, woods and rivers as `terrainfu roads` reckons them, and a road a
   little less than level fields; and a mask of where it may not run: in the water and a little from it, in a field's
   landing ground and along its line, and by a building, a gun or a nest, and in the front, whose fade costs it more."""
@@ -276,7 +276,7 @@ def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=(), front=Non
   out[terrain[..., 0] > 0.5] = ROAD_COST
   water = terrain[..., 2] > 0.25
   out += RIVER_COST * water
-  forbidden = binary_dilation(water, iterations=WATER_MARGIN) | ((slope > STEEP_WALL) & (terrain[..., 0] <= 0.5))
+  forbidden = binary_dilation(water, iterations=WATER_MARGIN) | ((slope > steep_wall) & (terrain[..., 0] <= 0.5))
   for f in fields:
     soft = np.zeros(out.shape, dtype=bool)
     fill(grid, soft, f.zone())
@@ -354,7 +354,7 @@ def route(grid: Grid, costs, targets, field: Field):
 
 
 def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(), width: float = WIDTH, spur: float = SPUR,
-        only=None, front=None, left=None):
+        only=None, front=None, left=None, steep_wall: float = STEEP_WALL):
   """The approaches laid from each of `fields`, a layer of road: the opacity of the new roads, over the map as it is, and
   one `Approach` for each, in the order of the fields. `terrain` is the terrain map's R, G and B as floats from 0 to 1,
   `heights` the heightmap as floats from 0 to 1, over `size`. An approach whose line still breaks a rule after the widest
@@ -371,7 +371,7 @@ def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(),
   slope = slopes(z, cell)
   if front is not None:
     front = np.clip(resample(np.asarray(front, dtype=np.float64), pixels), 0.0, 1.0)
-  free, forbidden = cost_grid(terrain, z, grid, fields, buildings, points, front)
+  free, forbidden = cost_grid(terrain, z, grid, fields, buildings, points, front, steep_wall)
   old = terrain[..., 0] > 0.5
   targets = road_targets(old, grid, spur)
   canvas = Image.new("F", (2 * pixels, 2 * pixels), 0.0)
@@ -619,6 +619,8 @@ def add_arguments(p):
                  help="as sceneryfu's: dead ends shorter than this, in units, make no village, whose streets keep the trees "
                       "off (default 0)")
   p.add_argument("--width", type=float, default=WIDTH, help=f"a road's width in units (default {WIDTH:g})")
+  p.add_argument("--steep-wall", type=float, default=STEEP_WALL, metavar="DEGREES",
+                 help=f"ground steeper than this is a wall to a road, as the water is (default {STEEP_WALL:g}); lower, a road goes round")
   p.add_argument("--spur", type=float, default=SPUR,
                  help=f"a branch of the roads shorter than this, in units, is not joined (default {SPUR:g})")
   p.add_argument("--preview", metavar="PNG", help="writes the roads over the terrain, a texel to a pixel, to look at")
@@ -660,7 +662,7 @@ def run(args) -> int:
     front = np.asarray(made["front"], dtype=np.float64) / 255.0
     left = []
     laid, approaches = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
-                           set(args.only) if args.only else None, front, left)
+                           set(args.only) if args.only else None, front, left, args.steep_wall)
     for name, why in left:
       print(f"terrainfu aerodromes: {why}: {name} is left without a road", file=sys.stderr)
     seed = args.seed if args.seed is not None else PRESETS[args.preset]["seed"]
