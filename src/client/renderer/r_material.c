@@ -306,7 +306,7 @@ static bool R_MaterialTextureCompression(void) {
 static void R_MaterialTexturePath(const RenderMaterial *material, char *path, size_t size) {
 
   const Material *def = material->def;
-  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+  const Asset *maps[] = { &def->diffusemap, &def->normalmap, &def->heightmap, &def->specularmap, &def->tintmap };
 
   bool variant = false;
   for (size_t i = 0; i < lengthof(maps) && *material->variant; i++) {
@@ -469,7 +469,7 @@ static Texture *R_SaveMaterialTexture(const RenderMaterial *material, const char
 
 /**
  * @brief Loads the material's texture, from the diffusemap, normalmap, specularmap and tintmap that
- * its collision material resolves, in place of any it had.
+ * its collision material resolves, with its heightmap in the normalmap's alpha, in place of any it had.
  */
 static void R_LoadMaterialTexture(RenderMaterial *material) {
 
@@ -723,20 +723,20 @@ static void R_ReloadMaterialStageImages(RenderMaterial *material) {
 /**
  * @brief Resolves the textures of a material kept from a load pass in another variant again in this
  * one, and loads again those that resolve to other paths: its texture, if its diffusemap, normalmap,
- * specularmap or tintmap does, and the image of each stage that does. The material is kept, and so
+ * heightmap, specularmap or tintmap does, and the image of each stage that does. The material is kept, and so
  * are the models that hold it, and a material with no variant loads nothing.
  */
 static void R_ResolveMaterialVariant(RenderMaterial *material) {
 
   Material *def = material->def;
 
-  const Asset maps[] = { def->diffusemap, def->normalmap, def->specularmap, def->tintmap };
+  const Asset maps[] = { def->diffusemap, def->normalmap, def->heightmap, def->specularmap, def->tintmap };
 
   const int32_t count = Material_ResolveVariant(def, module.variant);
 
   Str_Copy(material->variant, module.variant, sizeof(material->variant));
 
-  const Asset *resolved[] = { &def->diffusemap, &def->normalmap, &def->specularmap, &def->tintmap };
+  const Asset *resolved[] = { &def->diffusemap, &def->normalmap, &def->heightmap, &def->specularmap, &def->tintmap };
 
   for (size_t i = 0; i < lengthof(maps); i++) {
     if (Str_Compare(maps[i].path, resolved[i]->path)) {
