@@ -1091,6 +1091,10 @@ They are laid as often as dust is, within 1200 metres, and the foam is as much l
 together. The foam is sprites that lie on the surface, with `SPRITE_SURFACE`: a sprite that lies on what it meets is otherwise
 softened to nothing where it meets it. It is blended too, at an opacity that reads as foam, since foam added to the water astern
 sums past white and blooms into a lamp, brighter than the hull; a ship's flat foam in the Thames reads as foam at dusk as at noon.
+The foam at the bow is the least and the finest, since the eye is on the bow: the spray, the ring about the stem and the first of
+each arm, which begins a third of the hull's length aft of the stem, under its flare, are smaller and fainter than what lies
+astern. Each is born at the stem, where nothing hides it, and would appear there whole at every pulse, so each comes in from
+nothing by its opacity over half a second (`CG_VESSEL_FOAM_FADE_IN`), and is seen to rise from the water.
 The splash of an aircraft ditched in water lies on the surface in the same way. A vessel that is a wreck, or stopped, leaves none.
 
 Its damage is a parked aircraft's. A bullet that strikes it, or a bomb that bursts within its blast, damages it; under half its
