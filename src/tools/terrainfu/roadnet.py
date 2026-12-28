@@ -66,6 +66,8 @@ BANK = 12.0
 # a vehicle keeps to the right of the line, 2.5 units, and is 1.2 wide: a building closer to the line than this is moved
 # from, if the painted road has room: the line may go no nearer the road's edge than MIN_DEPTH
 CLEARANCE = 4.0
+# a road's line within this of a building's wall is shut by it: that stretch of road is left off
+BLOCKED = 1.0
 MIN_DEPTH = 2.0
 # a road is cut this far inside the chart's edge: a vehicle keeps to the right of its line, and the sky box's walls stand at the edge
 EDGE = 10.0
@@ -504,32 +506,39 @@ def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPU
   return crossings
 
 
+def cut_stretches(g: Graph, e: int, out) -> int:
+  """Cuts the edge `e` where `out` is true for its points, the road there left off, and keeps the stretches between. Returns
+  how many it left off. A hub at an end that is cut off goes with it."""
+  edge = g.edges.pop(e)
+  change = np.flatnonzero(np.diff(out.astype(np.int8))) + 1
+  starts = np.concatenate(([0], change))
+  ends = np.concatenate((change, [len(out)]))
+  cut = 0
+  for s, t in zip(starts, ends):
+    if out[s]:
+      cut += 1
+      continue
+    a = edge.a if s == 0 else g.add_node(edge.pts[s])
+    b = edge.b if t == len(out) else g.add_node(edge.pts[t - 1])
+    pins = [(i - s, h) for i, h in edge.pins if s <= i < t]
+    if t - s >= 2:
+      g.add_edge(a, b, edge.pts[s:t], pins)
+  for n, gone in ((edge.a, out[0]), (edge.b, out[-1])):
+    if gone:
+      g.hubs.pop(n, None)
+  return cut
+
+
 def cut_edge(g: Graph, size: float, margin: float = EDGE, minimum: float = SPUR):
   """Cuts each edge where it comes within `margin` of the terrain's edge, the road there left off. Returns how many stretches
   of road it left off."""
   half = size / 2 - margin
   cut = 0
   for e in list(g.edges):
-    edge = g.edges[e]
-    out = (np.abs(edge.pts[:, 0]) > half) | (np.abs(edge.pts[:, 1]) > half)
-    if not out.any():
-      continue
-    del g.edges[e]
-    change = np.flatnonzero(np.diff(out.astype(np.int8))) + 1
-    starts = np.concatenate(([0], change))
-    ends = np.concatenate((change, [len(out)]))
-    for s, t in zip(starts, ends):
-      if out[s]:
-        cut += 1
-        continue
-      a = edge.a if s == 0 else g.add_node(edge.pts[s])
-      b = edge.b if t == len(out) else g.add_node(edge.pts[t - 1])
-      pins = [(i - s, h) for i, h in edge.pins if s <= i < t]
-      if t - s >= 2:
-        g.add_edge(a, b, edge.pts[s:t], pins)
-    for n in (edge.a, edge.b):
-      if n in g.hubs and n in g.nodes and (np.abs(g.nodes[n]) > half).any():
-        g.hubs.pop(n, None)
+    pts = g.edges[e].pts
+    out = (np.abs(pts[:, 0]) > half) | (np.abs(pts[:, 1]) > half)
+    if out.any():
+      cut += cut_stretches(g, e, out)
   g.drop_bare_nodes()
   prune_spurs(g, minimum)
   return cut
@@ -574,6 +583,18 @@ def read_footprints(map_path: str, manifest_path: str) -> list:
     raise RoadnetError(str(e)) from e
 
 
+def building_clearance(tree, footprints, reach: float, pts):
+  """For each of `pts`, how far it is from the nearest base of `footprints` within `reach` of it (`inf` where none), and the
+  unit vector away from that wall; `tree` is a k-d tree of the bases' middles."""
+  best = np.full(len(pts), np.inf)
+  away = np.zeros((len(pts), 2))
+  for i in sorted({i for lists in tree.query_ball_point(pts, reach) for i in lists}):
+    dist, vec = footprints[i].clearance(pts)
+    closer = dist < best
+    best[closer], away[closer] = dist[closer], vec[closer]
+  return best, away
+
+
 def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
                     taper: float = 12.0, sigma: float = 4.0) -> int:
   """Moves each edge's line away from the buildings that stand within `clear` of it, where the painted road has room: the
@@ -588,15 +609,7 @@ def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARAN
   moved = set()
   for e, edge in g.edges.items():
     pts = edge.pts
-    near = sorted({i for lists in tree.query_ball_point(pts, reach) for i in lists})
-    if not near:
-      continue
-    best = np.full(len(pts), np.inf)
-    away = np.zeros((len(pts), 2))
-    for i in near:
-      dist, vec = footprints[i].clearance(pts)
-      closer = dist < best
-      best[closer], away[closer] = dist[closer], vec[closer]
+    best, away = building_clearance(tree, footprints, reach, pts)
     want = np.where(best < clear, clear - best, 0.0)[:, None] * away
     if not want.any():
       continue
@@ -629,6 +642,25 @@ def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARAN
       edge.pts = new
       moved.add(e)
   return moved
+
+
+def cut_blocked(g: Graph, footprints, blocked: float = BLOCKED) -> int:
+  """Cuts each edge where its line comes within `blocked` of a building's wall or goes through one, which no move cleared: a
+  lane between two houses that stand across it. The road there is left off, and the roads either side end short of it.
+  Returns how many stretches of road it left off."""
+  from scipy.spatial import cKDTree
+  if not footprints:
+    return 0
+  tree = cKDTree([(f.x, f.y) for f in footprints])
+  reach = max(f.radius for f in footprints) + blocked
+  cut = 0
+  for e in list(g.edges):
+    best, _ = building_clearance(tree, footprints, reach, g.edges[e].pts)
+    out = best < blocked
+    if out.any():
+      cut += cut_stretches(g, e, out)
+  g.drop_bare_nodes()
+  return cut
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1234,6 +1266,8 @@ def header(title: str, result, spec, args_text: str) -> str:
     lines.append(f"//\n// {result['edged']} stretches of road within {EDGE:g} units of the chart's edge are left off, where the sky box's walls stand")
   if result["shifted"]:
     lines.append(f"//\n// {result['shifted']} roads are moved from the buildings within {CLEARANCE:g} units of their middle, where the painting has room")
+  if result["shut"]:
+    lines.append(f"//\n// {result['shut']} stretches of road that buildings shut, within {BLOCKED:g} unit of a wall, are left off")
   if result["crossings"]:
     lines.append("//\n// crossings of water, where the roads are cut, and the net stops at the banks: no road but London's has a bridge")
     for k, x in enumerate(result["crossings"], 1):
@@ -1281,6 +1315,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     net = keep_edges(g, keep)
   ground = Ground(heights, z_range, fields.size) if heights is not None else None
   moved = clear_buildings(net, fields, footprints)
+  shut = cut_blocked(net, footprints)
   corners, off, _ = chains(net, fields, ground=ground, tight=moved)
   where = label_hubs(corners, hub_places)
   if ground is not None:
@@ -1294,7 +1329,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
                         + ", ".join(f"{n} ({d:.0f} units)" for n, d in skipped.items()))
   junctions = sum(1 for ends in net.incident().values() if len(ends) >= 3)
   return {"corners": corners, "report": rep, "crossings": crossings, "hubs": {n: (places[n][0], where[n][0]) for n in where},
-          "junctions": junctions, "edged": edged, "shifted": len(moved), "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
+          "junctions": junctions, "edged": edged, "shifted": len(moved), "shut": shut, "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
 
 
 def format_file(result: dict, spec: dict, title: str, args_text: str) -> str:
