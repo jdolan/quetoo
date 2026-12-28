@@ -1159,8 +1159,11 @@ river. The whole drives at the pace of the slowest car, unless the entity's `spe
 the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
 an eighty-metre curve, and a barge's towline stays the same length. The cars take the way that the car before them took
 at a switch, and a train never turns round, nor a tow: where its rail or river ends, it stops, a car behind another. When a
-car is destroyed the cars behind it stop short of the wreck at once, and the cars before it go on; when the wreck is cleared
-away the cars behind drive on.
+car is destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from
+the wreck, and stay where they stand for the match, whether the wreck is cleared away or not, for a boxcar with no engine
+does not roll, nor a barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes
+up behind them waits, as it does for a wreck. The cars before the one destroyed go on. A consist is at most sixteen cars,
+and 255 characters of the key; a longer one is cut short, and the log warns of it.
 
 A vessel that makes way bobs on the water, a few centimetres, and rolls and pitches by a degree or less; one that is
 destroyed goes down by the head over twenty seconds, listing, and lies under the surface, its flames put out at thirty

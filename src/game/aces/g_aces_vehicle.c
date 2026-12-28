@@ -742,6 +742,25 @@ static const GameVehicle *G_Vehicle_Coupled(const GameVehicle *v) {
 }
 
 /**
+ * @return True if the vehicle is a car of a consist that is cut off from its head: the head or a car between it and the head
+ * has been destroyed, or cleared away since. A boxcar with no engine does not roll, and a barge with no tug does not drift.
+ */
+static bool G_Vehicle_Cut(const GameVehicle *v) {
+
+  for (const GameVehicle *w = v; w->head != -1 && w->ahead != -1;) {
+
+    const GameVehicle *before = &gameVehicles[w->ahead];
+    if (!before->ent || !before->ent->inUse || before->ent->Think != G_Vehicle_Think || before->destroyed) {
+      return true;
+    }
+
+    w = before;
+  }
+
+  return false;
+}
+
+/**
  * @return The speed that the vehicle may drive at, in metres a second, for what is before it: that from which it
  * could still stop short of the vehicle ahead, or a wreck, in the gap that is left between them. `wreck` says whether it is
  * a wreck that holds it, and `firm` whether what holds it is one that it is not to drive through, however long it waits:
@@ -765,8 +784,9 @@ static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck, bool *firm) 
       continue;
     }
 
-    // one that is parked is no one's way, but the one before it in its convoy is, where it has come to the end of its road
-    if (!w->driving && !w->destroyed && i != v->ahead) {
+    // one that is parked is no one's way, but the one before it in its convoy is, where it has come to the end of its road,
+    // and a car that was cut off from its engine is, where it stands
+    if (!w->driving && !w->destroyed && !w->stranded && i != v->ahead) {
       continue;
     }
 
@@ -784,7 +804,7 @@ static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck, bool *firm) 
         continue;
       }
 
-      if (!w->destroyed && cosf(Radians(w->yaw)) * forward.x + sinf(Radians(w->yaw)) * forward.y < .5f) {
+      if (!w->destroyed && !w->stranded && cosf(Radians(w->yaw)) * forward.x + sinf(Radians(w->yaw)) * forward.y < .5f) {
         continue;
       }
     }
@@ -802,7 +822,7 @@ static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck, bool *firm) 
     if (allowed < limit) {
       limit = allowed;
       *wreck = w->destroyed;
-      *firm = w->destroyed || i == v->ahead;
+      *firm = w->destroyed || w->stranded || i == v->ahead;
     }
   }
 
@@ -860,10 +880,13 @@ static void G_Vehicle_Drive(GameVehicle *v) {
     return;
   }
 
+  // a car that is cut off from its head has nothing to pull it: it comes to a stand where it is, and stays for the match
+  const bool cut = G_Vehicle_Cut(v);
+
   // the corner ahead sets the speed that it must have by the time it is there, unless it is coupled to a car that has
   // driven it
   float limit = v->leg;
-  if (!G_Vehicle_Coupled(v)) {
+  if (!cut && !G_Vehicle_Coupled(v)) {
     if (v->fillet) {
       limit = Minf(limit, v->bend);
     } else {
@@ -887,9 +910,10 @@ static void G_Vehicle_Drive(GameVehicle *v) {
     v->blockedSince = 0;
   }
 
-  // it stops at once for a wreck that it has come up on, as for a wall, and not as it brakes for the traffic
-  const bool crash = wreck && clear < limit;
-  limit = Minf(limit, clear);
+  // it stops at once for a wreck that it has come up on, as for a wall, and not as it brakes for the traffic; and a car
+  // that is cut off from its head stops at once too, with the cars before and behind it close, rather than run on into them
+  const bool crash = (wreck || cut) && clear < limit;
+  limit = cut ? 0.f : Minf(limit, clear);
 
   const float before = v->speed;
   v->speed = crash ? limit : Clampf(limit, before - v->type->brake * dt, before + v->type->accel * dt);
@@ -909,6 +933,12 @@ static void G_Vehicle_Drive(GameVehicle *v) {
   v->yaw = AngleMod(v->yaw + Clampf(AngleDelta(v->yaw, yaw), -turn, turn));
 
   G_Vehicle_Place(v, point, v->yaw);
+
+  // it has stopped: a target, and a wreck's kin to the traffic that comes up behind it
+  if (cut && v->speed <= 0.f) {
+    v->stranded = true;
+    v->driving = false;
+  }
 }
 
 /**
@@ -1090,12 +1120,23 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   char consist[256];
   Str_Copy(consist, gi.EntityValue(ent->def, "consist")->string, sizeof(consist));
 
+  if (strlen(gi.EntityValue(ent->def, "consist")->string) >= sizeof(consist)) {
+    G_Warn("%s @ %s: the consist is longer than %d characters, and is cut short\n", ent->classname, vtos(ent->s.origin),
+           (int32_t) sizeof(consist) - 1);
+  }
+
   const char *names[G_MAX_CARS];
   int32_t numNames = 0;
 
   char *save = NULL;
-  for (char *word = Str_Tokenize(consist, " ", &save); word && numNames < G_MAX_CARS; word = Str_Tokenize(NULL, " ", &save)) {
+  char *word = Str_Tokenize(consist, " ", &save);
+  for (; word && numNames < G_MAX_CARS; word = Str_Tokenize(NULL, " ", &save)) {
     names[numNames++] = word;
+  }
+
+  if (word) {
+    G_Warn("%s @ %s: the consist has more than %d cars, and the rest are left off\n", ent->classname, vtos(ent->s.origin),
+           G_MAX_CARS);
   }
 
   if (!numNames) {
@@ -1262,7 +1303,7 @@ void G_func_vehicle(GameEntity *ent, const GameTeam *team) {
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name. Unset, it counts toward none.
- consist : The types of a train's cars in order, separated by spaces, e.g. "locomotive railcar railcar": the first is this entity, which the others stand behind, a coupling's gap apart along the way that it faces, each an entity of its own, destroyed and scored apart, with this one's team, objective, target and speed. A train runs at the pace of its slowest car, and keeps its gap round a bend; it never turns round, and stops where its rail ends. When a car is destroyed the cars behind it stop until its wreck is cleared away, and the cars before it drive on. "vehicle" is then not needed.
+ consist : The types of a train's cars in order, separated by spaces, e.g. "locomotive railcar railcar": the first is this entity, which the others stand behind, a coupling's gap apart along the way that it faces, each an entity of its own, destroyed and scored apart, with this one's team, objective, target and speed. A train runs at the pace of its slowest car, and keeps its gap round a bend; it never turns round, and stops where its rail ends. When a car is destroyed the cars behind it are cut off from the locomotive: they stop at once, and stay where they stand, targets, for the match, whether the wreck is cleared away or not, as a boxcar with no engine does not roll; the cars before it drive on, and another train that comes up behind waits, as it does for a wreck. A consist is sixteen cars or fewer, and no more than 255 characters: a longer one is cut short, with a warning in the log. "vehicle" is then not needed.
  target : The targetname of the path_corner that it drives to first, on the net of rails: it drives the chain, stops at a corner that has a wait, and takes one of the rails at a switch, but never the one that it came by. Unset, it stands.
  group : The name of its convoy, for cars that are not a consist's.
  speed : How fast it drives, in metres a second (default the slowest car's type's).
@@ -1280,7 +1321,7 @@ void G_func_train_Aces(GameEntity *ent, const GameTeam *team) {
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name. Unset, it counts toward none.
- consist : The types of a tow in order, separated by spaces, e.g. "tug barge barge": the first is this entity, and the others lie behind it along the way that it faces, a towline apart, each an entity of its own, destroyed and scored apart. A tow sails at the pace of its slowest vessel, and never turns round. "vehicle" is then not needed.
+ consist : The types of a tow in order, separated by spaces, e.g. "tug barge barge": the first is this entity, and the others lie behind it along the way that it faces, a towline apart, each an entity of its own, destroyed and scored apart. A tow sails at the pace of its slowest vessel, and never turns round. When a vessel is destroyed, those behind it are cut off from the tug: they stop at once, and stay where they lie for the match, as a barge with no tug does not drift. A consist is sixteen vessels or fewer, and no more than 255 characters: a longer one is cut short, with a warning in the log. "vehicle" is then not needed.
  target : The targetname of the path_corner that it sails to first, on the net of rivers: it follows the chain and takes one of the branches where the river forks, but never the one that it came by; a lone vessel turns round at a river's end, slowly. Unset, it is moored.
  group : The name of its convoy, for vessels that are not a consist's.
  speed : How fast it sails, in metres a second (default its type's). It bobs as it makes way, and goes down by the head, over twenty seconds, when it is destroyed.

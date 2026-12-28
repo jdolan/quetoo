@@ -1402,8 +1402,9 @@ START_TEST(train_keeps_its_cars_together) {
 END_TEST
 
 /**
- * @brief A car that is destroyed is a wreck on the rails: the cars behind it stop short of it, and the cars before it drive on;
- * and when the wreck is cleared away those behind it drive on again.
+ * @brief A car that is destroyed is a wreck on the rails: the cars behind it are cut off from the locomotive, and stop short of
+ * it, a coupling's gap from the wreck, and the cars before it drive on. They stay where they stand, as targets, for the match,
+ * when the wreck is cleared away as well: a boxcar with no engine does not roll.
  */
 START_TEST(wrecked_car_holds_the_cars_behind) {
 
@@ -1432,14 +1433,104 @@ START_TEST(wrecked_car_holds_the_cars_behind) {
   ck_assert_float_gt(gap, 0.f);
   ck_assert_float_lt(gap, cars[2]->type->gap + 1.f);
 
-  // and it is held there as long as the wreck is, however long that is
+  // it has no engine: it stands, and does not drive again, whether the wreck is there or not
+  ck_assert(cars[2]->stranded);
+  ck_assert(!cars[2]->driving);
+  ck_assert(!cars[0]->stranded);
+
+  const Vec3 stands = testAllocatedEntities[1].s.origin;
+
   Test_DriveFrames(4 * 20 * 40, NULL);
   ck_assert_float_lt(cars[2]->speed, .1f);
 
   testAllocatedEntities[0].inUse = false;
+  Test_DriveFrames(4 * 20 * 40, NULL);
+  ck_assert_float_lt(cars[2]->speed, .1f);
+  ck_assert_float_lt(Vec3_Distance(stands, testAllocatedEntities[1].s.origin), .1f);
+
+  // and it is still a target: destroying it leaves a wreck of its own
+  G_Vehicle_Damage(cars[2], &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert(cars[2]->destroyed);
+}
+END_TEST
+
+/**
+ * @brief A locomotive that is destroyed leaves every car behind it cut off: they all stop, and none drives on.
+ */
+START_TEST(destroyed_locomotive_strands_its_train) {
+
+  Test_DriveSetup();
+
+  GameClient *red = Test_Client(0, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+
+  GameVehicle *cars[3];
+  Test_TrainOnItsRail(cars, 800.f);
+
   Test_DriveFrames(4 * 20 * 15, NULL);
-  ck_assert_float_gt(cars[2]->speed, 1.f);
-  ck_assert_float_gt(Vec3_Distance(wreck, testAllocatedEntities[1].s.origin), 20.f);
+  ck_assert_float_gt(cars[1]->speed, 1.f);
+
+  G_Vehicle_Damage(cars[0], &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert(cars[0]->destroyed);
+
+  Test_DriveFrames(4 * 20 * 20, NULL);
+
+  ck_assert(cars[1]->stranded);
+  ck_assert(cars[2]->stranded);
+  ck_assert_float_lt(cars[1]->speed, .1f);
+  ck_assert_float_lt(cars[2]->speed, .1f);
+
+  // however long the wreck of the locomotive stands, or after it is cleared away
+  testDriveEntities[0].inUse = false;
+  const Vec3 first = testAllocatedEntities[0].s.origin, second = testAllocatedEntities[1].s.origin;
+  Test_DriveFrames(4 * 20 * 60, NULL);
+  ck_assert_float_lt(Vec3_Distance(first, testAllocatedEntities[0].s.origin), .1f);
+  ck_assert_float_lt(Vec3_Distance(second, testAllocatedEntities[1].s.origin), .1f);
+
+  // the cars do not overlap
+  const float gap = Vec3_Distance(testAllocatedEntities[0].s.origin, testAllocatedEntities[1].s.origin) - cars[1]->type->length;
+  ck_assert_float_gt(gap, 0.f);
+}
+END_TEST
+
+/**
+ * @brief A consist of more than `G_MAX_CARS` cars, or of more than 255 characters, is cut short, and says so once: one of
+ * sixteen cars, or of a short string, says nothing.
+ */
+START_TEST(long_consist_is_warned_of) {
+
+  Test_DriveSetup();
+
+  Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"0 0 0\" \"consist\" \"locomotive railcar railcar railcar\"");
+  ck_assert_int_eq(testVehicleWarnings, 0);
+
+  Test_DriveSetup();
+
+  // sixteen cars, which is the most there are, and no more
+  char cars[256] = "locomotive";
+  for (int32_t i = 1; i < 16; i++) {
+    Str_Append(cars, " railcar", sizeof(cars));
+  }
+  Test_DriveSpawn(0, "func_train", NULL, va("\"origin\" \"0 0 0\" \"consist\" \"%s\"", cars));
+  ck_assert_int_eq(testVehicleWarnings, 0);
+
+  Test_DriveSetup();
+
+  // a seventeenth is left off, with a warning
+  Str_Append(cars, " railcar", sizeof(cars));
+  Test_DriveSpawn(0, "func_train", NULL, va("\"origin\" \"0 0 0\" \"consist\" \"%s\"", cars));
+  ck_assert_int_eq(testVehicleWarnings, 1);
+
+  Test_DriveSetup();
+
+  // and a string of more than 255 characters is cut off there, with a warning, whatever the cars that are left of it
+  char padded[400];
+  memset(padded, ' ', sizeof(padded));
+  padded[sizeof(padded) - 1] = '\0';
+  memcpy(padded, "locomotive", 10);
+  memcpy(padded + 300, "railcar", 7);
+  Test_DriveSpawn(0, "func_train", NULL, va("\"origin\" \"0 0 0\" \"consist\" \"%s\"", padded));
+  ck_assert_int_eq(testVehicleWarnings, 1);
 }
 END_TEST
 
@@ -1713,6 +1804,8 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, convoy_keeps_its_gap);
   tcase_add_test(tcase, train_keeps_its_cars_together);
   tcase_add_test(tcase, wrecked_car_holds_the_cars_behind);
+  tcase_add_test(tcase, destroyed_locomotive_strands_its_train);
+  tcase_add_test(tcase, long_consist_is_warned_of);
   tcase_add_test(tcase, train_stops_at_the_end_of_its_rail);
   tcase_add_test(tcase, tow_bobs_and_a_destroyed_vessel_sinks);
   tcase_add_test(tcase, long_vessel_is_hit_where_it_lies);

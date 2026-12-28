@@ -868,6 +868,7 @@ typedef struct {
 
   int32_t head;
   bool consist;
+  bool stranded;
   float offset;
 
   struct {
