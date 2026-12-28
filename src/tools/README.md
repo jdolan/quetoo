@@ -887,6 +887,11 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   corner that no `target` leaves, and no other junction's, is a dead end. There is no `reverse` and no second lane: `hub`
   names a hub on its nearest corner, the first of a junction's, and `net` is `road` where it is absent, and `river` and
   `rail` are for nets to come.
+- A vehicle keeps 2 to 2.5 units to the right of the line, and is 1.2 wide beyond that, so: a road is cut `--edge` (10 units)
+  inside the terrain's edge, where the sky box's walls stand; and, given `--map` and `--buildings` (as `terrainfu tracks`
+  takes them), the line is moved from a building that stands within 4 units of it, toward the free side, as far as the
+  painted road has room (the line stays 2 units inside its edge, or where the road is narrower no nearer than it was). The
+  move is smooth, tapers to nothing at the ends, and takes the corners closer along it so that the straights follow it.
 - The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
 - It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
   (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a

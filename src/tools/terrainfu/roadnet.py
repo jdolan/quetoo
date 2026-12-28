@@ -55,12 +55,20 @@ class RoadnetError(ValueError):
 # the most between two corners, and how far a straight between them may lie from the road's centre-line
 GAP = 100.0
 EPS = 2.0
+# and on a road that was moved from a building, which the straights must follow more closely
+TIGHT = 0.4
 # how far inside the road's edge a corner and a straight must stay: not at all, but for the half unit of verge that is painted along it; a corner
 # or a straight that is farther off than that but within SLACK is where the painting pinches the road, which is reported and
 # not stopped for; and the road beside the water that is left off
 MARGIN = -0.5
 SLACK = 3.0
 BANK = 12.0
+# a vehicle keeps to the right of the line, 2.5 units, and is 1.2 wide: a building closer to the line than this is moved
+# from, if the painted road has room: the line may go no nearer the road's edge than MIN_DEPTH
+CLEARANCE = 4.0
+MIN_DEPTH = 2.0
+# a road is cut this far inside the chart's edge: a vehicle keeps to the right of its line, and the sky box's walls stand at the edge
+EDGE = 10.0
 # a branch of a junction that ends in nothing and is shorter than this is the painting's noise, and two junctions this
 # close are one; a loop shorter than LOOP is a blot
 SPUR = 40.0
@@ -496,6 +504,133 @@ def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPU
   return crossings
 
 
+def cut_edge(g: Graph, size: float, margin: float = EDGE, minimum: float = SPUR):
+  """Cuts each edge where it comes within `margin` of the terrain's edge, the road there left off. Returns how many stretches
+  of road it left off."""
+  half = size / 2 - margin
+  cut = 0
+  for e in list(g.edges):
+    edge = g.edges[e]
+    out = (np.abs(edge.pts[:, 0]) > half) | (np.abs(edge.pts[:, 1]) > half)
+    if not out.any():
+      continue
+    del g.edges[e]
+    change = np.flatnonzero(np.diff(out.astype(np.int8))) + 1
+    starts = np.concatenate(([0], change))
+    ends = np.concatenate((change, [len(out)]))
+    for s, t in zip(starts, ends):
+      if out[s]:
+        cut += 1
+        continue
+      a = edge.a if s == 0 else g.add_node(edge.pts[s])
+      b = edge.b if t == len(out) else g.add_node(edge.pts[t - 1])
+      pins = [(i - s, h) for i, h in edge.pins if s <= i < t]
+      if t - s >= 2:
+        g.add_edge(a, b, edge.pts[s:t], pins)
+    for n in (edge.a, edge.b):
+      if n in g.hubs and n in g.nodes and (np.abs(g.nodes[n]) > half).any():
+        g.hubs.pop(n, None)
+  g.drop_bare_nodes()
+  prune_spurs(g, minimum)
+  return cut
+
+
+@dataclass
+class Footprint:
+  """A building's base: its middle, the yaw of its front, and its half depth (along the front's way) and half width."""
+  x: float
+  y: float
+  yaw: float
+  hx: float
+  hy: float
+
+  @property
+  def radius(self) -> float:
+    return math.hypot(self.hx, self.hy)
+
+  def clearance(self, pts):
+    """For each of the points, how far it is from the base (0 within it), and the unit vector from the base's nearest place
+    to it, or from its middle where it is within."""
+    d = np.asarray(pts, dtype=np.float64) - (self.x, self.y)
+    c, s = math.cos(self.yaw), math.sin(self.yaw)
+    u = d[:, 0] * c + d[:, 1] * s
+    v = -d[:, 0] * s + d[:, 1] * c
+    qu, qv = u - np.clip(u, -self.hx, self.hx), v - np.clip(v, -self.hy, self.hy)
+    dist = np.hypot(qu, qv)
+    inside = dist < 1e-9
+    qu = np.where(inside, u, qu)
+    qv = np.where(inside, v, qv)
+    norm = np.maximum(np.hypot(qu, qv), 1e-9)
+    away = np.stack(((qu * c - qv * s) / norm, (qu * s + qv * c) / norm), axis=-1)
+    return dist, away
+
+
+def read_footprints(map_path: str, manifest_path: str) -> list:
+  """The bases of a generated map's buildings, as `chart.read_buildings` reads them."""
+  from .chart import ChartError, read_buildings
+  try:
+    return [Footprint(x, y, math.radians(yaw), size[0] / 2, size[1] / 2) for _, x, y, _, yaw, size in read_buildings(map_path, manifest_path)]
+  except ChartError as e:
+    raise RoadnetError(str(e)) from e
+
+
+def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
+                    taper: float = 12.0, sigma: float = 4.0) -> int:
+  """Moves each edge's line away from the buildings that stand within `clear` of it, where the painted road has room: the
+  line may go no nearer its edge than `min_depth`. The move is smoothed along the line, and tapers to nothing at the ends,
+  where junctions are. Returns the ids of the edges that moved."""
+  from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+  from scipy.spatial import cKDTree
+  if not footprints:
+    return set()
+  tree = cKDTree([(f.x, f.y) for f in footprints])
+  reach = max(f.radius for f in footprints) + clear
+  moved = set()
+  for e, edge in g.edges.items():
+    pts = edge.pts
+    near = sorted({i for lists in tree.query_ball_point(pts, reach) for i in lists})
+    if not near:
+      continue
+    best = np.full(len(pts), np.inf)
+    away = np.zeros((len(pts), 2))
+    for i in near:
+      dist, vec = footprints[i].clearance(pts)
+      closer = dist < best
+      best[closer], away[closer] = dist[closer], vec[closer]
+    want = np.where(best < clear, clear - best, 0.0)[:, None] * away
+    if not want.any():
+      continue
+    # the move reaches a little along the line each way, and is as smooth as the line
+    size = np.hypot(want[:, 0], want[:, 1])
+    width = int(2 * sigma / STEP) * 2 + 1
+    held = maximum_filter1d(size, size=width)
+    spread = np.where(size[:, None] > 0, want, 0.0)
+    nearest = np.zeros_like(want)
+    # each point takes the largest move within the reach
+    for k in range(len(pts)):
+      lo, hi = max(0, k - width // 2), min(len(pts), k + width // 2 + 1)
+      nearest[k] = spread[lo + int(np.argmax(size[lo:hi]))]
+    del held
+    shift = gaussian_filter1d(nearest, sigma / STEP, axis=0, mode="nearest")
+    s = arclength(pts)
+    ramp = np.clip(np.minimum(s, s[-1] - s) / taper, 0.0, 1.0)
+    shift *= ramp[:, None]
+    # each point takes as much of the move as leaves the line on the road: `min_depth` inside its edge, or where the road is
+    # narrower than that no nearer than it was
+    floor = np.minimum(min_depth, fields.road(pts[:, 0], pts[:, 1])) - 0.05
+    scale = np.zeros(len(pts))
+    for part in (0.25, 0.5, 0.75, 1.0):
+      moved_to = pts + shift * part
+      scale = np.where(fields.road(moved_to[:, 0], moved_to[:, 1]) >= floor, part, scale)
+    scale = gaussian_filter1d(scale, sigma / STEP, mode="nearest")
+    new = pts + shift * scale[:, None]
+    new = np.where((fields.road(new[:, 0], new[:, 1]) >= floor)[:, None], new, pts)
+    if np.abs(new - pts).max() > 0.05:
+      edge.pts = new
+      moved.add(e)
+  return moved
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # hubs, and the roads between them
 
@@ -812,7 +947,7 @@ def arclength(pts):
   return np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))))
 
 
-def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, ground=None) -> Chain:
+def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, ground=None, eps: float = EPS) -> Chain:
   """The corners of an edge, from `a_set` along it to `b_set` before its end. The edge's points are a unit or so apart
   already."""
   D = edge.pts
@@ -827,7 +962,7 @@ def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, ground=No
   sub = D[i0:i1 + 1]
   pinned = [(i - i0, name) for i, name in edge.pins if i0 <= i <= i1]
   z = ground.at(sub[:, 0], sub[:, 1]) if ground is not None else None
-  idx = place_corners(sub, fields, [k for k, _ in pinned], z=z)
+  idx = place_corners(sub, fields, [k for k, _ in pinned], eps=eps, z=z)
   c = sub[idx]
   off = sum(1 for k in range(len(c) - 1) if not chord_inside(fields, c[k], c[k + 1]))
   return Chain(edge.a, edge.b, c, [(idx.index(k), name) for k, name in pinned], off)
@@ -845,7 +980,7 @@ class Corner:
   reverse: str = ""  # no corner of today's format has one: a file that does is an old one, and `verify` says so
 
 
-def chains(g: Graph, fields: Fields, net: str = "road", first: int = 1, ground=None) -> tuple:
+def chains(g: Graph, fields: Fields, net: str = "road", first: int = 1, ground=None, tight=()) -> tuple:
   """The corners of every edge, one chain a road on its centre-line, named and joined as the file describes. A node that
   two or more roads meet at is a junction, `j<n>`, one place: the roads that begin there begin with a corner of its name, at
   the node, and those that end there end with a `target` of it. Returns the corners, in the order of the file, how many
@@ -860,7 +995,8 @@ def chains(g: Graph, fields: Fields, net: str = "road", first: int = 1, ground=N
   road_of = {}
   for road, e in enumerate(order, first):
     edge = g.edges[e]
-    chain = make_chain(edge, 0.0 if joined[edge.a] else DEAD_END, 0.0 if joined[edge.b] else DEAD_END, fields, ground)
+    chain = make_chain(edge, 0.0 if joined[edge.a] else DEAD_END, 0.0 if joined[edge.b] else DEAD_END, fields, ground,
+                       TIGHT if e in tight else EPS)
     off += chain.off
     m = len(chain.centre)
     names = [f"r{road}f{k}" for k in range(m)]
@@ -1094,6 +1230,10 @@ def header(title: str, result, spec, args_text: str) -> str:
   if result["skipped"]:
     lines.append("//\n// hubs with no road within their reach, left out: "
                  + ", ".join(f"{n} {d:.0f} units away" for n, d in result["skipped"].items()))
+  if result["edged"]:
+    lines.append(f"//\n// {result['edged']} stretches of road within {EDGE:g} units of the chart's edge are left off, where the sky box's walls stand")
+  if result["shifted"]:
+    lines.append(f"//\n// {result['shifted']} roads are moved from the buildings within {CLEARANCE:g} units of their middle, where the painting has room")
   if result["crossings"]:
     lines.append("//\n// crossings of water, where the roads are cut, and the net stops at the banks: no road but London's has a bridge")
     for k, x in enumerate(result["crossings"], 1):
@@ -1103,7 +1243,7 @@ def header(title: str, result, spec, args_text: str) -> str:
 
 
 def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
-          bank: float = BANK, fords: bool = False) -> dict:
+          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=()) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Returns the corners and what was found."""
   g = mask_graph(fields.inside > 0.0, fields)
@@ -1122,6 +1262,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     keep, _ = routes(free, [h for h in hubs if h.name in places], {n: v[1] for n, v in places.items()}, spec["links"], spec["near"])
     needed = np.vstack([free.edges[e].pts for e in keep]) if keep else np.zeros((0, 2))
   crossings = [] if fords else cut_water(g, fields, bank)
+  edged = cut_edge(g, fields.size, edge) if edge > 0 else 0
   if needed is not None and len(needed):
     from scipy.spatial import cKDTree
     tree = cKDTree(needed)
@@ -1139,7 +1280,8 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     keep, lonely = routes(g, hubs, {n: v[1] for n, v in places.items()}, spec["links"], spec["near"], spec["district"])
     net = keep_edges(g, keep)
   ground = Ground(heights, z_range, fields.size) if heights is not None else None
-  corners, off, _ = chains(net, fields, ground=ground)
+  moved = clear_buildings(net, fields, footprints)
+  corners, off, _ = chains(net, fields, ground=ground, tight=moved)
   where = label_hubs(corners, hub_places)
   if ground is not None:
     heights_at(corners, ground)
@@ -1152,7 +1294,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
                         + ", ".join(f"{n} ({d:.0f} units)" for n, d in skipped.items()))
   junctions = sum(1 for ends in net.incident().values() if len(ends) >= 3)
   return {"corners": corners, "report": rep, "crossings": crossings, "hubs": {n: (places[n][0], where[n][0]) for n in where},
-          "junctions": junctions, "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
+          "junctions": junctions, "edged": edged, "shifted": len(moved), "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
 
 
 def format_file(result: dict, spec: dict, title: str, args_text: str) -> str:
@@ -1183,6 +1325,11 @@ def add_arguments(p):
   p.add_argument("--bank", type=float, default=BANK,
                  help=f"how far from the water's edge a road is cut (default {BANK:g})")
   p.add_argument("--fords", action="store_true", help="leave the roads through the water, to see what they would reach")
+  p.add_argument("--edge", type=float, default=EDGE,
+                 help=f"how far inside the chart's edge a road is cut: a vehicle keeps to the right of the line (default {EDGE:g}; 0 cuts none)")
+  p.add_argument("--map", metavar="MAP", help="the generated .map, whose buildings the line is moved from where it is within "
+                                               f"{CLEARANCE:g} units of one and the painted road has room")
+  p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
 
 
@@ -1193,8 +1340,10 @@ def run(args) -> int:
   try:
     if args.pixels < 256 or args.pixels % 2:
       raise RoadnetError("--pixels is an even number, 256 or more")
-    if args.bank < 0:
-      raise RoadnetError("--bank is not negative")
+    if args.bank < 0 or args.edge < 0:
+      raise RoadnetError("--bank and --edge are not negative")
+    if bool(args.map) != bool(args.buildings):
+      raise RoadnetError("--map and --buildings go together: the manifest gives the buildings' footprints")
     spec = read_spec(args.hubs, args.reach) if args.hubs else {"drive": "right", "hubs": [], "links": [], "near": NEAR}
     if args.drive:
       spec["drive"] = args.drive
@@ -1204,7 +1353,8 @@ def run(args) -> int:
     heights = load_gray(args.heights, RoadnetError, "heightmap") if args.heights else None
     fields = read_fields(terrain, args.size, args.pixels)
     del terrain
-    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords)
+    footprints = read_footprints(args.map, args.buildings) if args.map else []
+    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, OSError, mapfile.MapError) as e:

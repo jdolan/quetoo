@@ -317,6 +317,58 @@ class RoadnetTest(unittest.TestCase):
     errors = roadnet.verify(flat, f, ground=ground).errors
     self.assertTrue(any("from the ground" in e for e in errors), errors)
 
+  def test_a_road_is_cut_where_it_comes_within_the_edge_margin_of_the_charts_edge(self):
+    t = terrain([[(-498, 0), (498, 0)]])
+    f = fields_of(t)
+    kept = roadnet.build(f, spec(), whole=True, edge=0)
+    self.assertGreater(max(abs(c.x) for c in kept["corners"]), 485)
+    cut = roadnet.build(f, spec(), whole=True, edge=40.0)
+    self.assertEqual(cut["report"].errors, [])
+    self.assertLessEqual(max(abs(c.x) for c in cut["corners"]), SIZE / 2 - 40.0)
+    self.assertEqual(cut["edged"], 2)
+    self.assertIn("left off, where the sky box", roadnet.format_file(cut, spec(), "m", ""))
+    # a road that runs along the edge is left out whole
+    along = roadnet.build(fields_of(terrain([[(-300, -497), (300, -497)], [(-400, 0), (400, 0)]])), spec(), whole=True)
+    self.assertTrue(all(abs(c.y) < 20 for c in along["corners"]))
+
+  def test_the_line_moves_from_a_building_within_a_few_units_of_it_where_the_road_has_room(self):
+    t = terrain([[(-450, 0), (450, 0)]], width=5)
+    f = fields_of(t)
+    plain = roadnet.build(f, spec(), whole=True)
+    self.assertEqual(plain["shifted"], 0)
+    base = min(abs(c.y - Y0) for c in plain["corners"])
+    # a house just north of the line, whose near wall is 3 units from it
+    house = roadnet.Footprint(0.0, Y0 + 3.0 + 2.0, 0.0, 6.0, 2.0)
+    moved = roadnet.build(f, spec(), whole=True, footprints=[house])
+    self.assertEqual(moved["report"].errors, [])
+    self.assertEqual(moved["shifted"], 1)
+    # every straight past the house keeps farther from it than the road's own line did, and the corners follow the move
+    by = named(moved["corners"])
+    for c in moved["corners"]:
+      if c.target and abs(c.x) < 60:
+        q = by[c.target][0]
+        along = np.linspace(0.0, 1.0, 50)
+        points = np.column_stack((c.x + (q.x - c.x) * along, c.y + (q.y - c.y) * along))
+        self.assertGreater(float(house.clearance(points)[0].min()), 3.0 + 0.4, (c.x, q.x))
+    self.assertTrue(any(abs(c.x) < 30 and c.y < Y0 - 0.5 for c in moved["corners"]))
+    # and it comes back to the road's own line away from the house
+    far = [c for c in moved["corners"] if abs(c.x) > 100]
+    self.assertTrue(all(abs(c.y - Y0) < 0.6 for c in far))
+    # no more than the road has room for: on a narrow road the line stays well inside the painting
+    fn = fields_of(terrain([[(-450, 0), (450, 0)]], width=1))
+    squeezed = roadnet.build(fn, spec(), whole=True, footprints=[house])
+    self.assertEqual(squeezed["report"].errors, [])
+    self.assertTrue(all(fn.road(c.x, c.y) > 0.9 for c in squeezed["corners"]))
+
+  def test_a_footprints_clearance_is_the_distance_to_its_wall_and_points_away_from_it(self):
+    house = roadnet.Footprint(10.0, 20.0, math.radians(90.0), 6.0, 2.0)  # 12 long along y, 4 wide along x
+    dist, away = house.clearance(np.array([[10.0 + 5.0, 20.0], [10.0, 20.0 + 9.0], [10.0, 20.0]]))
+    self.assertAlmostEqual(float(dist[0]), 3.0, places=6)
+    np.testing.assert_allclose(away[0], (1.0, 0.0), atol=1e-9)
+    self.assertAlmostEqual(float(dist[1]), 3.0, places=6)
+    np.testing.assert_allclose(away[1], (0.0, 1.0), atol=1e-9)
+    self.assertEqual(float(dist[2]), 0.0)
+
   def test_a_hubs_file_is_json_with_comments_and_says_what_is_wrong(self):
     with tempfile.TemporaryDirectory() as d:
       path = os.path.join(d, "hubs.json")
@@ -374,7 +426,8 @@ class RoadnetTest(unittest.TestCase):
         json.dump({"hubs": [{"name": "a", "at": [-400, 0]}, {"name": "b", "at": [400, 0]}, {"name": "c", "at": [0, 400]}],
                    "links": [["a", "b"]]}, f)
       args = type("Args", (), {"terrain": png, "output": ent, "hubs": hubs, "size": SIZE, "heights": None, "z_range": (0, 0),
-                               "pixels": PIXELS, "drive": None, "whole": False, "bank": roadnet.BANK,
+                               "pixels": PIXELS, "drive": None, "whole": False, "bank": roadnet.BANK, "edge": roadnet.EDGE,
+                               "map": None, "buildings": None,
                                "fords": False, "reach": roadnet.REACH})()
       err = io.StringIO()
       with contextlib.redirect_stderr(err):
