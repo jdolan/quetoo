@@ -5,24 +5,26 @@ across, and cannot say which way to turn at a junction. This reads the roads onc
 and threshold that `terrainfu ground` paints them with, so that its corners lie under the painted road, and writes them
 as the chains of corners that the game's vehicles follow:
 
-- a road is two chains of corners, a lane each, each about a lane's width from the road's centre on the right of its
-  travel, or on the left where the country drives on it (`--drive left`); the corners of the two lanes lie two by two,
-  and each corner's `reverse` is the one beside it in the other lane, where a vehicle turns round;
+- a road is one chain of corners, on its centre-line, in the direction it was read; the game drives it both ways, keeping to
+  the right of its travel (or to the left, where the country drives on it: the hubs' file says), and turns round at a
+  dead end by itself. No chain has a `reverse`, and there is no lane;
 - a corner stands at each bend, and no two are more than `--gap` apart, so that a straight run between two corners lies
-  within the road's width: each straight of each lane is tested against the painted road;
-- where roads meet, every lane that leaves the junction begins with a corner of the same name, `j<n>`, and every lane
-  that comes to it ends with a `target` of that name: Quetoo's choice among the corners of one name is the fork. A lane
-  that comes to a dead end has no `target`, and a vehicle turns there by its `reverse`;
+  within the road's width: each straight is tested against the painted road;
+- where roads meet, the junction is one place, and the corners that stand at it share a name, `j<n>`, and an origin: each
+  road that begins there begins with a corner of that name, and each that ends there ends with a corner whose `target` is
+  that name. A junction no road begins at has a corner of its name of its own, with no `target`. The game joins the
+  corners that are one place, and Quetoo's choice among a corner's neighbours is the fork. A road's end with no junction is
+  a corner with no `target` and nothing else on its far side: a dead end;
 - only the roads between a map's **hubs**, the places that its file of hubs lists, are written, and not the whole
-  network, which is a corner every 50 m in two lanes: a map's 75 to 430 kilometres of road would be 3,000 to 17,000
-  corners. Each hub's nearest corners carry its name in `hub`, and the roads between hubs are the shortest, a spanning
+  network, which is a corner every 50 m: a map's 75 to 430 kilometres of road would be 1,500 to 8,500
+  corners. Each hub's nearest corner carries its name in `hub`, and the roads between hubs are the shortest, a spanning
   tree of them and each hub's few nearest neighbours, and any pair that the file links;
 - a road is cut where it comes to water, the river's bank and `--bank` more, as no map's roads but London's have bridges:
   the chains end there, and the crossings are listed in the file's head.
 
 The file is a map's `scenarios/<map>/_roads.ent`, which the game reads whole, and never through the scenario overlay, which
 would merge the corners of one name. The same reading of a mask as a net of chains, `mask_graph`, and the corners laid along
-one, `lanes`, serve rivers and railways, which want the same: a river's lane is a direction, and a vessel takes either.
+one, `chains`, serve rivers and railways, which want the same: a river is one chain, and a vessel takes either way.
 
 The file of hubs is JSON, with `//` comments allowed:
 
@@ -50,17 +52,23 @@ class RoadnetError(ValueError):
   pass
 
 
-# a lane's distance from its road's centre, in units
-LANE = 1.5
 # the most between two corners, and how far a straight between them may lie from the road's centre-line
 GAP = 100.0
 EPS = 2.0
-# how far inside the road's edge a lane must stay: not at all, but for the half unit of verge that is painted along it; a corner
+# and on a road that was moved from a building, which the straights must follow more closely
+TIGHT = 0.4
+# how far inside the road's edge a corner and a straight must stay: not at all, but for the half unit of verge that is painted along it; a corner
 # or a straight that is farther off than that but within SLACK is where the painting pinches the road, which is reported and
 # not stopped for; and the road beside the water that is left off
 MARGIN = -0.5
 SLACK = 3.0
 BANK = 12.0
+# a vehicle keeps to the right of the line, 2.5 units, and is 1.2 wide: a building closer to the line than this is moved
+# from, if the painted road has room: the line may go no nearer the road's edge than MIN_DEPTH
+CLEARANCE = 4.0
+MIN_DEPTH = 2.0
+# a road is cut this far inside the chart's edge: a vehicle keeps to the right of its line, and the sky box's walls stand at the edge
+EDGE = 10.0
 # a branch of a junction that ends in nothing and is shorter than this is the painting's noise, and two junctions this
 # close are one; a loop shorter than LOOP is a blot
 SPUR = 40.0
@@ -69,12 +77,12 @@ LOOP = 60.0
 # the centre-line is made smooth over this, a sigma in units, and drawn at this spacing
 SMOOTH = 6.0
 STEP = 1.0
-# how far from a junction's centre its lanes begin, the first that lets every straight across it lie on the road
-SETBACKS = (8.0, 6.0, 4.0, 2.5, 1.0)
-# a dead end's lanes stop this far short of the road's end
+# how far the ground under a straight may lie from the line between its two corners, in units: the game takes a vehicle's height
+# from that line and looks for the ground a little above and below it, so on a crest or in a dip the corners come closer
+ZEPS = 1.0
+ZSLACK = 0.25  # and a file's heights are of a tenth of a unit
+# a dead end's last corner stands this far short of the road's end: its tip is rounded, and a corner at it is off the road
 DEAD_END = 4.0
-# the corner that follows a junction's first corner stands about this far from it
-NEAR_GATE = 10.0
 # a hub reaches this far for a road
 REACH = 300.0
 # each hub is joined to this many of its nearest hubs, besides a spanning tree of them all
@@ -496,6 +504,133 @@ def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPU
   return crossings
 
 
+def cut_edge(g: Graph, size: float, margin: float = EDGE, minimum: float = SPUR):
+  """Cuts each edge where it comes within `margin` of the terrain's edge, the road there left off. Returns how many stretches
+  of road it left off."""
+  half = size / 2 - margin
+  cut = 0
+  for e in list(g.edges):
+    edge = g.edges[e]
+    out = (np.abs(edge.pts[:, 0]) > half) | (np.abs(edge.pts[:, 1]) > half)
+    if not out.any():
+      continue
+    del g.edges[e]
+    change = np.flatnonzero(np.diff(out.astype(np.int8))) + 1
+    starts = np.concatenate(([0], change))
+    ends = np.concatenate((change, [len(out)]))
+    for s, t in zip(starts, ends):
+      if out[s]:
+        cut += 1
+        continue
+      a = edge.a if s == 0 else g.add_node(edge.pts[s])
+      b = edge.b if t == len(out) else g.add_node(edge.pts[t - 1])
+      pins = [(i - s, h) for i, h in edge.pins if s <= i < t]
+      if t - s >= 2:
+        g.add_edge(a, b, edge.pts[s:t], pins)
+    for n in (edge.a, edge.b):
+      if n in g.hubs and n in g.nodes and (np.abs(g.nodes[n]) > half).any():
+        g.hubs.pop(n, None)
+  g.drop_bare_nodes()
+  prune_spurs(g, minimum)
+  return cut
+
+
+@dataclass
+class Footprint:
+  """A building's base: its middle, the yaw of its front, and its half depth (along the front's way) and half width."""
+  x: float
+  y: float
+  yaw: float
+  hx: float
+  hy: float
+
+  @property
+  def radius(self) -> float:
+    return math.hypot(self.hx, self.hy)
+
+  def clearance(self, pts):
+    """For each of the points, how far it is from the base (0 within it), and the unit vector from the base's nearest place
+    to it, or from its middle where it is within."""
+    d = np.asarray(pts, dtype=np.float64) - (self.x, self.y)
+    c, s = math.cos(self.yaw), math.sin(self.yaw)
+    u = d[:, 0] * c + d[:, 1] * s
+    v = -d[:, 0] * s + d[:, 1] * c
+    qu, qv = u - np.clip(u, -self.hx, self.hx), v - np.clip(v, -self.hy, self.hy)
+    dist = np.hypot(qu, qv)
+    inside = dist < 1e-9
+    qu = np.where(inside, u, qu)
+    qv = np.where(inside, v, qv)
+    norm = np.maximum(np.hypot(qu, qv), 1e-9)
+    away = np.stack(((qu * c - qv * s) / norm, (qu * s + qv * c) / norm), axis=-1)
+    return dist, away
+
+
+def read_footprints(map_path: str, manifest_path: str) -> list:
+  """The bases of a generated map's buildings, as `chart.read_buildings` reads them."""
+  from .chart import ChartError, read_buildings
+  try:
+    return [Footprint(x, y, math.radians(yaw), size[0] / 2, size[1] / 2) for _, x, y, _, yaw, size in read_buildings(map_path, manifest_path)]
+  except ChartError as e:
+    raise RoadnetError(str(e)) from e
+
+
+def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
+                    taper: float = 12.0, sigma: float = 4.0) -> int:
+  """Moves each edge's line away from the buildings that stand within `clear` of it, where the painted road has room: the
+  line may go no nearer its edge than `min_depth`. The move is smoothed along the line, and tapers to nothing at the ends,
+  where junctions are. Returns the ids of the edges that moved."""
+  from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+  from scipy.spatial import cKDTree
+  if not footprints:
+    return set()
+  tree = cKDTree([(f.x, f.y) for f in footprints])
+  reach = max(f.radius for f in footprints) + clear
+  moved = set()
+  for e, edge in g.edges.items():
+    pts = edge.pts
+    near = sorted({i for lists in tree.query_ball_point(pts, reach) for i in lists})
+    if not near:
+      continue
+    best = np.full(len(pts), np.inf)
+    away = np.zeros((len(pts), 2))
+    for i in near:
+      dist, vec = footprints[i].clearance(pts)
+      closer = dist < best
+      best[closer], away[closer] = dist[closer], vec[closer]
+    want = np.where(best < clear, clear - best, 0.0)[:, None] * away
+    if not want.any():
+      continue
+    # the move reaches a little along the line each way, and is as smooth as the line
+    size = np.hypot(want[:, 0], want[:, 1])
+    width = int(2 * sigma / STEP) * 2 + 1
+    held = maximum_filter1d(size, size=width)
+    spread = np.where(size[:, None] > 0, want, 0.0)
+    nearest = np.zeros_like(want)
+    # each point takes the largest move within the reach
+    for k in range(len(pts)):
+      lo, hi = max(0, k - width // 2), min(len(pts), k + width // 2 + 1)
+      nearest[k] = spread[lo + int(np.argmax(size[lo:hi]))]
+    del held
+    shift = gaussian_filter1d(nearest, sigma / STEP, axis=0, mode="nearest")
+    s = arclength(pts)
+    ramp = np.clip(np.minimum(s, s[-1] - s) / taper, 0.0, 1.0)
+    shift *= ramp[:, None]
+    # each point takes as much of the move as leaves the line on the road: `min_depth` inside its edge, or where the road is
+    # narrower than that no nearer than it was
+    floor = np.minimum(min_depth, fields.road(pts[:, 0], pts[:, 1])) - 0.05
+    scale = np.zeros(len(pts))
+    for part in (0.25, 0.5, 0.75, 1.0):
+      moved_to = pts + shift * part
+      scale = np.where(fields.road(moved_to[:, 0], moved_to[:, 1]) >= floor, part, scale)
+    scale = gaussian_filter1d(scale, sigma / STEP, mode="nearest")
+    new = pts + shift * scale[:, None]
+    new = np.where((fields.road(new[:, 0], new[:, 1]) >= floor)[:, None], new, pts)
+    if np.abs(new - pts).max() > 0.05:
+      edge.pts = new
+      moved.add(e)
+  return moved
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # hubs, and the roads between them
 
@@ -689,7 +824,7 @@ def keep_edges(g: Graph, keep) -> Graph:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# lanes and corners
+# chains and corners
 
 def left(v):
   """The unit vector a quarter turn left of v (a row, or rows)."""
@@ -713,35 +848,38 @@ def chord_inside(fields: Fields, p, q, margin: float = MARGIN) -> bool:
   return chord_depth(fields, p, q) >= margin
 
 
-def lane_points(centres, offset: float, side: int):
-  """The lane that runs alongside the corners `centres`, `offset` from them on `side` (+1 their left, -1 their right), each
-  point along the bisector of the two chords that meet there, as far out as keeps the lane `offset` from both."""
-  c = np.asarray(centres, dtype=np.float64)
-  n = len(c)
-  offset = np.broadcast_to(np.asarray(offset, dtype=np.float64), (n,))[:, None]
-  if n < 2:
-    return c.copy()
-  d = np.diff(c, axis=0)
-  nl = left(d)
-  normal = np.empty_like(c)
-  scale = np.ones(n)
-  normal[0], normal[-1] = nl[0], nl[-1]
-  if n > 2:
-    bis = nl[:-1] + nl[1:]
-    norm = np.hypot(bis[:, 0], bis[:, 1])
-    ok = norm > 1e-9
-    bis[ok] /= norm[ok][:, None]
-    bis[~ok] = nl[1:][~ok]
-    normal[1:-1] = bis
-    cos = np.maximum((bis * nl[1:]).sum(axis=1), 0.5)
-    scale[1:-1] = 1.0 / cos
-  return c + side * offset * (normal * scale[:, None])
+class Ground:
+  """The ground's height, from a heightmap whose corner pixels' centres lie on the terrain's corners, over `size` units, its
+  black and white standing for the heights `z_range`."""
+
+  def __init__(self, heights, z_range, size: float):
+    self.heights = heights
+    self.z_range = z_range
+    self.size = size
+
+  def at(self, x, y):
+    from scipy.ndimage import map_coordinates
+    h, w = self.heights.shape
+    rows = (self.size / 2 - np.asarray(y, dtype=np.float64)) / self.size * (h - 1)
+    cols = (np.asarray(x, dtype=np.float64) + self.size / 2) / self.size * (w - 1)
+    v = map_coordinates(self.heights, (np.atleast_1d(rows), np.atleast_1d(cols)), order=1, mode="nearest")
+    out = self.z_range[0] + v * (self.z_range[1] - self.z_range[0])
+    return float(out[0]) if np.ndim(x) == 0 and np.ndim(y) == 0 else out
 
 
-def straight_sound(D, i, j, fields: Fields, offset, gap: float = GAP, eps: float = EPS, margin: float = MARGIN):
+def ground_deviation(ground: Ground, p, q, zp: float, zq: float) -> float:
+  """How far the ground lies from the line between the corners p and q, whose z are zp and zq, at its worst, tested every unit."""
+  d = float(np.hypot(q[0] - p[0], q[1] - p[1]))
+  t = np.linspace(0.0, 1.0, max(2, int(math.ceil(d / STEP)) + 1))
+  z = ground.at(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+  return float(np.abs(z - (zp + (zq - zp) * t)).max())
+
+
+def straight_sound(D, i, j, fields: Fields, gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None, zeps: float = ZEPS):
   """Whether one straight from D[i] to D[j] will do for the road between them: no longer than `gap`, within `eps` of the
-  road's centre-line at every point, and with the straights of both lanes, each `offset` out, on the painted road. If not,
-  and it is the centre-line that it leaves, the index of the point farthest from it."""
+  road's centre-line at every point, on the painted road, and, given `z`, the ground's height at each of D's points, no more
+  than `zeps` from the line between its heights at the two corners. If not, and it is the centre-line that it leaves, the
+  index of the point farthest from it."""
   p, q = D[i], D[j]
   v = q - p
   run = float(np.hypot(*v))
@@ -754,74 +892,64 @@ def straight_sound(D, i, j, fields: Fields, offset, gap: float = GAP, eps: float
     deviation = np.abs(seg[:, 0] * v[1] - seg[:, 1] * v[0]) / run
   if deviation.max() > eps:
     return False, int(i + np.argmax(deviation))
-  if run >= 1e-9:
-    nl = left(v)
-    off = float(offset[i:j + 1].min())
-    for side in (-1, 1):
-      if not chord_inside(fields, p + side * off * nl, q + side * off * nl, margin):
-        return False, None
+  if run >= 1e-9 and not chord_inside(fields, p, q, margin):
+    return False, None
+  if z is not None and run >= 1e-9:
+    along = np.clip((seg[:, 0] * v[0] + seg[:, 1] * v[1]) / (run * run), 0.0, 1.0)
+    off = np.abs(z[i:j + 1] - (z[i] + (z[j] - z[i]) * along))
+    if off.max() > zeps:
+      return False, int(i + np.argmax(off))
   return True, None
 
 
-def place_corners(D, fields: Fields, offset, pins=(), gap: float = GAP, eps: float = EPS, margin: float = MARGIN):
-  """The indices, into the polyline `D` drawn a unit apart, of the corners that a road's lanes turn on: the ends, the pins,
-  and as many bends between as keep each straight within `eps` of the road's centre-line, no more than `gap` long, and
-  with both lanes' straights on the painted road. The road is split where it strays most, and then each corner is dropped
-  that the straight between its neighbours does without, so that there are no more than the road wants."""
+def place_corners(D, fields: Fields, pins=(), gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None,
+                  zeps: float = ZEPS):
+  """The indices, into the polyline `D` drawn a unit apart, of the corners that a road turns on: the ends, the pins, and
+  between them as few as keep each straight within `eps` of the road's centre-line, no more than `gap` long, and on the
+  painted road, and, given `z`, the ground's height along `D`, with the ground within `zeps` of the line between its corners.
+  From each corner the next is the farthest along the road that one straight reaches: a straight road is
+  corners `gap` apart, and a bend takes a corner where the straight would leave `eps`."""
   D = np.asarray(D, dtype=np.float64)
-  offset = np.broadcast_to(np.asarray(offset, dtype=np.float64), (len(D),))
   marks = sorted({0, len(D) - 1} | set(int(i) for i in pins))
-  chosen = set(marks)
-  stack = [(a, b) for a, b in zip(marks[:-1], marks[1:])]
-  while stack:
-    i, j = stack.pop()
-    if j - i <= 1:
-      continue
-    good, at = straight_sound(D, i, j, fields, offset, gap, eps, margin)
-    if good:
-      continue
-    k = at if at is not None and i < at < j else (i + j) // 2
-    chosen.add(k)
-    stack.append((i, k))
-    stack.append((k, j))
-  idx = sorted(chosen)
-  held = set(marks)
-  k = 1
-  while k < len(idx) - 1:
-    if idx[k] not in held and straight_sound(D, idx[k - 1], idx[k + 1], fields, offset, gap, eps, margin)[0]:
-      del idx[k]
-    else:
-      k += 1
+  idx = [marks[0]]
+  for end in marks[1:]:
+    i = idx[-1]
+    while i < end:
+      if straight_sound(D, i, end, fields, gap, eps, margin, z, zeps)[0]:
+        j = end
+      else:
+        # the farthest corner that one straight reaches: a straight from i to the next point always does, and the search
+        # is for where one stops doing
+        lo, hi = i + 1, end
+        while hi - lo > 1:
+          mid = (lo + hi) // 2
+          if straight_sound(D, i, mid, fields, gap, eps, margin, z, zeps)[0]:
+            lo = mid
+          else:
+            hi = mid
+        j = lo
+      idx.append(j)
+      i = j
   return idx
-
-
-def straights_off(fields: Fields, lane, margin: float = MARGIN):
-  return [k for k in range(len(lane) - 1) if not chord_inside(fields, lane[k], lane[k + 1], margin)]
 
 
 @dataclass
 class Chain:
-  """A road between two nodes as the corners of its lanes: `forward` runs from a to b, `back` from b to a, and the two are
-  the corners beside one another, in the same order."""
+  """A road between two nodes as the corners on its centre-line, from a to b."""
   a: int
   b: int
-  centre: np.ndarray  # the corners on the road's centre-line
-  forward: np.ndarray
-  back: np.ndarray
+  centre: np.ndarray
   pins: list  # (corner index, hub name)
   off: int = 0  # how many straights are off the road
-  offset: float = LANE
 
 
 def arclength(pts):
   return np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))))
 
 
-def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, side: int, lane: float = LANE, near=(False, False),
-               dead=(False, False)) -> Chain:
-  """The lanes of an edge, from `a_set` along it to `b_set` before its end, each up to `lane` from its centre, and nearer
-  where the road is narrow. `side` is where its forward lane lies against its travel: -1 to the right. The edge's points
-  are a unit or so apart already."""
+def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, ground=None, eps: float = EPS) -> Chain:
+  """The corners of an edge, from `a_set` along it to `b_set` before its end. The edge's points are a unit or so apart
+  already."""
   D = edge.pts
   s = arclength(D)
   total = s[-1]
@@ -831,77 +959,13 @@ def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, side: int
   i1 = int(np.searchsorted(s, total - b_set, side="right")) - 1
   if i1 - i0 < 1:
     i0, i1 = 0, len(D) - 1
-  # a road that ends in a point, or in a taper, is no road for two lanes where it is narrower than they are
-  if dead[0] or dead[1]:
-    wide = fields.road(D[:, 0], D[:, 1]) >= 1.5
-    while dead[0] and i0 < i1 - 2 and not wide[i0]:
-      i0 += 1
-    while dead[1] and i1 > i0 + 2 and not wide[i1]:
-      i1 -= 1
   sub = D[i0:i1 + 1]
-  here = offsets_along(fields, sub, lane)
   pinned = [(i - i0, name) for i, name in edge.pins if i0 <= i <= i1]
-  # at a junction's end the second corner stands close to the first, which is what a lane that turns round there goes to
-  close = []
-  if near[0]:
-    close.append(int(np.searchsorted(s, s[i0] + NEAR_GATE)))
-  if near[1]:
-    close.append(int(np.searchsorted(s, s[i1] - NEAR_GATE)))
-  close = [k - i0 for k in close if 0 < k - i0 < i1 - i0]
-  idx = place_corners(sub, fields, here, [k for k, _ in pinned] + close)
-  for _ in range(8):
-    c = sub[idx]
-    f, b = lane_points(c, here[idx], side), lane_points(c, here[idx], -side)
-    bad = sorted(set(straights_off(fields, f)) | set(straights_off(fields, b)))
-    more = {(idx[k] + idx[k + 1]) // 2 for k in bad if idx[k + 1] - idx[k] > 1}
-    if not more:
-      break
-    idx = sorted(set(idx) | more)
+  z = ground.at(sub[:, 0], sub[:, 1]) if ground is not None else None
+  idx = place_corners(sub, fields, [k for k, _ in pinned], eps=eps, z=z)
   c = sub[idx]
-  f, b = lane_points(c, here[idx], side), lane_points(c, here[idx], -side)
-  bad = len(set(straights_off(fields, f)) | set(straights_off(fields, b)))
-  return Chain(edge.a, edge.b, c, f, b, [(idx.index(k), name) for k, name in pinned], bad, float(here.mean()))
-
-
-def offsets_along(fields: Fields, pts, lane: float = LANE):
-  """A lane's distance from its road's centre at each of the points: `lane`, or less where the road is too narrow for two
-  lanes that far apart, a road being as narrow as the painted road's depth at its centre is."""
-  pts = np.asarray(pts, dtype=np.float64).reshape(-1, 2)
-  return np.clip(0.45 * fields.road(pts[:, 0], pts[:, 1]), 0.15, lane)
-
-
-def setbacks(g: Graph, fields: Fields, drive: str, lane: float = LANE) -> dict:
-  """How far from each junction's centre the lanes that meet there begin: the first of `SETBACKS` for which every straight
-  from a lane that comes to the junction to one that leaves it lies on the painted road. A dead end is a node that begins
-  at the end of the road."""
-  out_side = -1 if drive == "right" else 1
-  inc = g.incident()
-  result = {}
-  for n, ends in inc.items():
-    if len(ends) < 3:
-      # a road's end is rounded, and a lane at its very tip is off it
-      result[n] = DEAD_END
-      continue
-    best, best_bad = SETBACKS[-1], None
-    for s in SETBACKS:
-      arrive, leave = [], []
-      for e, end in ends:
-        edge = g.edges[e]
-        D = edge.pts if end == 0 else edge.pts[::-1]
-        along = arclength(D)
-        i = min(int(np.searchsorted(along, min(s, along[-1] / 2))), len(D) - 2)
-        j = min(int(np.searchsorted(along, along[i] + 4.0)), len(D) - 1)
-        away = left(D[j] - D[i]) if j > i else left(D[-1] - D[0])
-        off = float(offsets_along(fields, D[i], lane)[0])
-        leave.append(D[i] + out_side * off * away)
-        arrive.append(D[i] - out_side * off * away)
-      bad = sum(1 for i, p in enumerate(arrive) for j, q in enumerate(leave) if i != j and not chord_inside(fields, p, q))
-      if best_bad is None or bad < best_bad:
-        best, best_bad = s, bad
-      if bad == 0:
-        break
-    result[n] = best
-  return result
+  off = sum(1 for k in range(len(c) - 1) if not chord_inside(fields, c[k], c[k + 1]))
+  return Chain(edge.a, edge.b, c, [(idx.index(k), name) for k, name in pinned], off)
 
 
 @dataclass
@@ -911,84 +975,78 @@ class Corner:
   y: float
   z: float = 0.0
   target: str = ""
-  reverse: str = ""
   hub: list = field(default_factory=list)
   net: str = "road"
+  reverse: str = ""  # no corner of today's format has one: a file that does is an old one, and `verify` says so
 
 
-def lanes(g: Graph, fields: Fields, drive: str = "right", lane: float = LANE, net: str = "road", first: int = 1) -> tuple:
-  """The corners of every edge's two lanes, named and joined as the file describes. Returns the corners, in the order of the
-  file, and how many straights lie off the road. The graph's edges are ordered by where they begin, so that a net drawn
+def chains(g: Graph, fields: Fields, net: str = "road", first: int = 1, ground=None, tight=()) -> tuple:
+  """The corners of every edge, one chain a road on its centre-line, named and joined as the file describes. A node that
+  two or more roads meet at is a junction, `j<n>`, one place: the roads that begin there begin with a corner of its name, at
+  the node, and those that end there end with a `target` of it. Returns the corners, in the order of the file, how many
+  straights lie off the road, and each edge's chain. The graph's edges are ordered by where they begin, so that a net drawn
   twice is named alike."""
-  side = -1 if drive == "right" else 1
   inc = g.incident()
-  junction = {n: len(ends) >= 3 for n, ends in inc.items()}
-  back = setbacks(g, fields, drive, lane)
+  joined = {n: len(ends) >= 2 for n, ends in inc.items()}
   order = sorted(g.edges, key=lambda e: (round(float(g.edges[e].pts[0][0]), 1), round(float(g.edges[e].pts[0][1]), 1),
                                          round(float(g.edges[e].pts[-1][0]), 1), round(float(g.edges[e].pts[-1][1]), 1)))
   corners, off = [], 0
+  started = set()
   road_of = {}
   for road, e in enumerate(order, first):
     edge = g.edges[e]
-    chain = make_chain(edge, back[edge.a], back[edge.b], fields, side, lane,
-                       (junction[edge.a], junction[edge.b]), (len(inc[edge.a]) == 1, len(inc[edge.b]) == 1))
+    chain = make_chain(edge, 0.0 if joined[edge.a] else DEAD_END, 0.0 if joined[edge.b] else DEAD_END, fields, ground,
+                       TIGHT if e in tight else EPS)
     off += chain.off
     m = len(chain.centre)
-    fwd = [f"r{road}f{k}" for k in range(m)]
-    bwd = [f"r{road}b{k}" for k in range(m)]
-    if junction[edge.a]:
-      fwd[0] = f"j{edge.a}"
-    if junction[edge.b]:
-      bwd[m - 1] = f"j{edge.b}"
-    road_of[e] = (road, chain, fwd, bwd)
-    unique_f, unique_b = [f"r{road}f{k}" for k in range(m)], [f"r{road}b{k}" for k in range(m)]
-    for k in range(m):
-      cf = Corner(fwd[k], *chain.forward[k], net=net)
-      cb = Corner(bwd[k], *chain.back[k], net=net)
-      cf.target = fwd[k + 1] if k + 1 < m else (f"j{edge.b}" if junction[edge.b] else "")
-      cb.target = bwd[k - 1] if k > 0 else (f"j{edge.a}" if junction[edge.a] else "")
-      # the corner beside it, but where that is a junction's shared name, the one after it
-      cf.reverse = unique_b[k] if not (k == m - 1 and junction[edge.b]) else unique_b[max(m - 2, 0)]
-      cb.reverse = unique_f[k] if not (k == 0 and junction[edge.a]) else unique_f[min(1, m - 1)]
-      corners.extend((cf, cb))
-    # a corner of the one name is a single place for each hub: they are labelled below
+    names = [f"r{road}f{k}" for k in range(m)]
+    at = [tuple(p) for p in chain.centre]
+    if joined[edge.a]:
+      names[0] = f"j{edge.a}"
+      at[0] = tuple(g.nodes[edge.a])
+      started.add(edge.a)
+    # a road's end at a junction is the junction's own corner, which the corner before it targets
+    emitted = m - 1 if joined[edge.b] else m
+    for k in range(emitted):
+      if k + 1 < emitted:
+        target = names[k + 1]
+      else:
+        target = f"j{edge.b}" if joined[edge.b] else ""
+      corners.append(Corner(names[k], at[k][0], at[k][1], target=target, net=net))
+    road_of[e] = (road, chain, names)
+  # a junction that no road begins at has a corner of its own, which they come to
+  for n, ok in joined.items():
+    if ok and n not in started:
+      corners.append(Corner(f"j{n}", float(g.nodes[n][0]), float(g.nodes[n][1]), net=net))
   return corners, off, road_of
 
 
 def label_hubs(corners, hub_places: dict):
-  """Writes each hub's name on the nearest corner to it, and on the corner beside that, in the other lane."""
+  """Writes each hub's name on the corner nearest it: on the first, in the file, of the corners that a junction's name makes
+  one place."""
   from scipy.spatial import cKDTree
   if not corners:
     return {}
   tree = cKDTree([(c.x, c.y) for c in corners])
-  by_name = {}
+  first = {}
   for c in corners:
-    by_name.setdefault(c.name, []).append(c)
+    first.setdefault(c.name, c)
   where = {}
   for name, (x, y) in hub_places.items():
     d, k = tree.query([x, y])
-    c = corners[int(k)]
+    c = first[corners[int(k)].name]
     c.hub.append(name)
-    partner = by_name.get(c.reverse, [None])[0]
-    if partner is not None and partner is not c:
-      partner.hub.append(name)
     where[name] = (c.name, float(d))
   return where
 
 
-def heights_at(corners, heights, z_range, size: float):
-  """Writes each corner's z, from a heightmap whose corner pixels' centres lie on the terrain's corners."""
-  from scipy.ndimage import map_coordinates
+def heights_at(corners, ground: Ground):
+  """Writes each corner's z, the ground's."""
   if not corners:
     return
-  h, w = heights.shape
-  x = np.array([c.x for c in corners])
-  y = np.array([c.y for c in corners])
-  rows = (size / 2 - y) / size * (h - 1)
-  cols = (x + size / 2) / size * (w - 1)
-  v = map_coordinates(heights, (rows, cols), order=1, mode="nearest")
-  for c, z in zip(corners, z_range[0] + v * (z_range[1] - z_range[0])):
-    c.z = float(z)
+  z = ground.at(np.array([c.x for c in corners]), np.array([c.y for c in corners]))
+  for c, v in zip(corners, z):
+    c.z = float(v)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1019,8 +1077,8 @@ def parse_corners(entities) -> list:
       x, y, z = (float(v) for v in k["origin"].split())
     except (KeyError, ValueError) as err:
       raise RoadnetError(f"path_corner {k.get('targetname', '?')} has no origin of x y z: {err!r}") from err
-    corners.append(Corner(k.get("targetname", ""), x, y, z, k.get("target", ""), k.get("reverse", ""),
-                          k.get("hub", "").split(), k.get("net", "road")))
+    corners.append(Corner(k.get("targetname", ""), x, y, z, k.get("target", ""), k.get("hub", "").split(), k.get("net", "road"),
+                          k.get("reverse", "")))
   return corners
 
 
@@ -1036,10 +1094,10 @@ class Report:
   junctions: int = 0
 
 
-def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hubs=None, links=()) -> Report:
+def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hubs=None, links=(), ground=None) -> Report:
   """Checks a net of corners against the painted road: each corner on the road, each straight between two corners inside it
-  and none longer than `gap` (a junction's straights are short), every `target` and `reverse` a corner of the file, and
-  the pieces that the lanes make; and, given the hubs and links, that each link's two hubs are joined by lanes."""
+  and none longer than `gap`, given the `ground`, none more than `ZEPS` (and the file's tenth of a unit) off it, every `target` a corner of the file, the corners of one name one place, no `reverse` (an old
+  file's), and the pieces that the chains make; and, given the hubs and links, that each link's two hubs are joined."""
   rep = Report(corners=len(corners))
   by_name = {}
   for c in corners:
@@ -1056,56 +1114,61 @@ def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hu
   def union(i, j):
     parent[find(i)] = find(j)
 
-  off_corner, off_straight, long_straight, pinched = [], [], [], []
+  neighbours = {}
+  old, off_corner, off_straight, long_straight, pinched, off_ground = [], [], [], [], [], []
   total = 0.0
   for c in corners:
     if not c.name:
       rep.errors.append(f"a corner at {c.x:.0f} {c.y:.0f} has no targetname")
       continue
-    if not c.target and not c.reverse:
-      rep.errors.append(f"corner {c.name} has neither a target nor a reverse")
-    if not c.target:
-      rep.dead_ends += 1
+    neighbours.setdefault(c.name, set())
+    if c.reverse:
+      old.append(c.name)
     if c.target:
       if c.target not in by_name:
         rep.errors.append(f"corner {c.name} targets {c.target}, which no corner is named")
       else:
-        ahead = by_name[c.target]
-        if len(ahead) > 1:
-          rep.junctions += 1
-        for t in ahead:
-          union(index[id(c)], index[id(t)])
-          run = math.hypot(t.x - c.x, t.y - c.y)
-          if len(ahead) == 1:
-            total += run
-            rep.longest = max(rep.longest, run)
-            if run > gap + 1.0:
-              long_straight.append(c.name)
-          depth = chord_depth(fields, (c.x, c.y), (t.x, t.y))
-          if depth < margin:
-            (off_straight if depth < margin - SLACK else pinched).append((c.name, t.name))
-    if c.reverse:
-      beside = by_name.get(c.reverse)
-      if beside is None:
-        rep.errors.append(f"corner {c.name} reverses to {c.reverse}, which no corner is named")
-      elif len(beside) > 1:
-        rep.errors.append(f"corner {c.name} reverses to {c.reverse}, which {len(beside)} corners are named")
-      else:
-        union(index[id(c)], index[id(beside[0])])
-        if math.hypot(beside[0].x - c.x, beside[0].y - c.y) > 30.0:
-          rep.errors.append(f"corner {c.name} is more than 30 units from the corner {c.reverse} that it reverses to")
+        neighbours[c.name].add(c.target)
+        neighbours.setdefault(c.target, set()).add(c.name)
+        t = by_name[c.target][0]
+        union(index[id(c)], index[id(t)])
+        run = math.hypot(t.x - c.x, t.y - c.y)
+        total += run
+        rep.longest = max(rep.longest, run)
+        if run > gap + 1.0:
+          long_straight.append(c.name)
+        depth = chord_depth(fields, (c.x, c.y), (t.x, t.y))
+        if depth < margin:
+          (off_straight if depth < margin - SLACK else pinched).append((c.name, c.target))
+        if ground is not None and ground_deviation(ground, (c.x, c.y), (t.x, t.y), c.z, t.z) > ZEPS + ZSLACK:
+          off_ground.append(c.name)
     depth = fields.road(c.x, c.y)
     if depth < margin:
       (off_corner if depth < margin - SLACK else pinched).append(c.name)
   for name, group in by_name.items():
-    if len(group) > 1 and not re.fullmatch(r"j\d+", name):
-      rep.errors.append(f"{len(group)} corners are named {name}, which is no junction's")
+    for c in group[1:]:
+      union(index[id(c)], index[id(group[0])])
+    if len(group) > 1:
+      if not re.fullmatch(r"j\d+", name):
+        rep.errors.append(f"{len(group)} corners are named {name}, which is no junction's")
+      elif any(math.hypot(c.x - group[0].x, c.y - group[0].y) > 0.15 for c in group[1:]):
+        rep.errors.append(f"the {len(group)} corners named {name} do not stand in one place, as a junction's do")
+  for name, near in neighbours.items():
+    if not near:
+      rep.errors.append(f"corner {name} targets nothing and nothing targets it")
+    elif len(near) == 1:
+      rep.dead_ends += 1
+    elif len(near) >= 3:
+      rep.junctions += 1
   at = {c.name: c for c in corners}
 
   def place(name):
     c = at.get(name)
     return f"{name} ({c.x:.0f} {c.y:.0f})" if c else name
 
+  if old:
+    rep.errors.append(f"{len(old)} corners have a reverse, as {', '.join(old[:4])}: the file is of the old format, with a lane each "
+                      "way, and is to be made again")
   if off_corner:
     rep.errors.append(f"{len(off_corner)} corners are off the painted road, as {', '.join(place(n) for n in off_corner[:4])}")
   if off_straight:
@@ -1117,7 +1180,10 @@ def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hu
                         + ", ".join(f"{x:.0f} {y:.0f}" for x, y in spots[:6]))
   if long_straight:
     rep.errors.append(f"{len(long_straight)} straights are longer than {gap:g}, as {', '.join(long_straight[:4])}")
-  rep.kilometres = total / 2000.0
+  if off_ground:
+    rep.errors.append(f"{len(off_ground)} straights lie more than {ZEPS:g} unit from the ground, as "
+                      f"{', '.join(place(n) for n in off_ground[:4])}")
+  rep.kilometres = total / 1000.0
   groups = {}
   for i, c in enumerate(corners):
     groups.setdefault(find(i), []).append(c)
@@ -1125,9 +1191,9 @@ def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hu
     run = 0.0
     for c in group:
       ahead = by_name.get(c.target, [])
-      if len(ahead) == 1:
+      if ahead:
         run += math.hypot(ahead[0].x - c.x, ahead[0].y - c.y)
-    rep.pieces.append((len(group), run / 2000.0, sorted({h for c in group for h in c.hub})))
+    rep.pieces.append((len(group), run / 1000.0, sorted({h for c in group for h in c.hub})))
   rep.pieces.sort(key=lambda p: -p[0])
   if hubs is not None:
     where = {}
@@ -1139,20 +1205,22 @@ def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hu
         rep.warnings.append(f"hub {h} is on no corner")
     for a, b in links:
       if a in where and b in where and not set(where[a]) & set(where[b]):
-        rep.warnings.append(f"hubs {a} and {b} are linked but no lane joins them")
+        rep.warnings.append(f"hubs {a} and {b} are linked but no road joins them")
   return rep
 
 
 def header(title: str, result, spec, args_text: str) -> str:
   rep = result["report"]
-  lines = [f"// {title}'s roads, as chains of path_corner for the vehicles that drive on them: a lane each way, each {result['lane']:g} units",
-           f"// from the road's centre on the {spec['drive']} of its travel. Made by `terrainfu roadnet {args_text}`: do not edit it, but its",
+  side = spec["drive"]
+  lines = [f"// {title}'s roads, as chains of path_corner for the vehicles that drive on them: one chain a road, on the road's middle, that a",
+           f"// vehicle drives both ways, on the {side} of its travel. Made by `terrainfu roadnet {args_text}`: do not edit it, but its",
            "// hubs' file, and make it again. The game reads this whole, and not through the scenario overlay, which would merge",
-           "// the corners of one name. Every lane that leaves a junction begins with a corner named j<n>; every lane that comes to",
-           "// one ends with a target of that name; a corner with no target turns round by its reverse.",
+           "// the corners of one name. Where roads meet, the junction is one place, named j<n>: each road that begins there begins",
+           "// with a corner of that name, all at one origin, and each that ends there ends with a target of it. A corner with no target",
+           "// and nothing past it is a dead end, where a vehicle turns round.",
            "//",
            f"// {rep.corners} corners, {rep.kilometres:.1f} km of road in {len(rep.pieces)} piece{'s' * (len(rep.pieces) != 1)}, the longest straight "
-           f"{rep.longest:.0f} units, {result['junctions']} junctions, {rep.dead_ends} lanes that end"]
+           f"{rep.longest:.0f} units, {result['junctions']} junctions, {rep.dead_ends} dead ends"]
   if result["hubs"]:
     lines.append("//\n// hubs, and how far from its road each stands, and the corner nearest it:")
     for h in result["hub_list"]:
@@ -1162,6 +1230,10 @@ def header(title: str, result, spec, args_text: str) -> str:
   if result["skipped"]:
     lines.append("//\n// hubs with no road within their reach, left out: "
                  + ", ".join(f"{n} {d:.0f} units away" for n, d in result["skipped"].items()))
+  if result["edged"]:
+    lines.append(f"//\n// {result['edged']} stretches of road within {EDGE:g} units of the chart's edge are left off, where the sky box's walls stand")
+  if result["shifted"]:
+    lines.append(f"//\n// {result['shifted']} roads are moved from the buildings within {CLEARANCE:g} units of their middle, where the painting has room")
   if result["crossings"]:
     lines.append("//\n// crossings of water, where the roads are cut, and the net stops at the banks: no road but London's has a bridge")
     for k, x in enumerate(result["crossings"], 1):
@@ -1170,8 +1242,8 @@ def header(title: str, result, spec, args_text: str) -> str:
   return "\n".join(lines) + "\n\n"
 
 
-def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False, lane: float = LANE,
-          bank: float = BANK, fords: bool = False) -> dict:
+def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
+          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=()) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Returns the corners and what was found."""
   g = mask_graph(fields.inside > 0.0, fields)
@@ -1190,6 +1262,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     keep, _ = routes(free, [h for h in hubs if h.name in places], {n: v[1] for n, v in places.items()}, spec["links"], spec["near"])
     needed = np.vstack([free.edges[e].pts for e in keep]) if keep else np.zeros((0, 2))
   crossings = [] if fords else cut_water(g, fields, bank)
+  edged = cut_edge(g, fields.size, edge) if edge > 0 else 0
   if needed is not None and len(needed):
     from scipy.spatial import cKDTree
     tree = cKDTree(needed)
@@ -1206,11 +1279,13 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     hub_places = {name: tuple(g.nodes[n]) for name, (_, n) in places.items()}
     keep, lonely = routes(g, hubs, {n: v[1] for n, v in places.items()}, spec["links"], spec["near"], spec["district"])
     net = keep_edges(g, keep)
-  corners, off, _ = lanes(net, fields, spec["drive"], lane)
+  ground = Ground(heights, z_range, fields.size) if heights is not None else None
+  moved = clear_buildings(net, fields, footprints)
+  corners, off, _ = chains(net, fields, ground=ground, tight=moved)
   where = label_hubs(corners, hub_places)
-  if heights is not None:
-    heights_at(corners, heights, z_range, fields.size)
-  rep = verify(corners, fields, hubs=[h.name for h in hubs] if not whole else None, links=spec["links"])
+  if ground is not None:
+    heights_at(corners, ground)
+  rep = verify(corners, fields, hubs=[h.name for h in hubs] if not whole else None, links=spec["links"], ground=ground)
   if lonely:
     rep.warnings.append(f"{len(lonely)} hubs are joined to no other hub, no road between them surviving the water or being painted, "
                         f"and have the roads within {spec['district']:g} units of them instead: {', '.join(lonely)}")
@@ -1219,7 +1294,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
                         + ", ".join(f"{n} ({d:.0f} units)" for n, d in skipped.items()))
   junctions = sum(1 for ends in net.incident().values() if len(ends) >= 3)
   return {"corners": corners, "report": rep, "crossings": crossings, "hubs": {n: (places[n][0], where[n][0]) for n in where},
-          "lane": lane, "junctions": junctions, "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
+          "junctions": junctions, "edged": edged, "shifted": len(moved), "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
 
 
 def format_file(result: dict, spec: dict, title: str, args_text: str) -> str:
@@ -1228,7 +1303,7 @@ def format_file(result: dict, spec: dict, title: str, args_text: str) -> str:
 
 def describe(rep: Report) -> list:
   lines = [f"{rep.corners} corners, {rep.kilometres:.1f} km of road, the longest straight {rep.longest:.0f} units, "
-           f"{rep.junctions} forks, {rep.dead_ends} lanes that end"]
+           f"{rep.junctions} forks, {rep.dead_ends} dead ends"]
   for k, (n, km, hubs) in enumerate(rep.pieces[:8], 1):
     lines.append(f"  piece {k}: {n} corners, {km:.1f} km" + (f", hubs {', '.join(hubs)}" if hubs else ""))
   if len(rep.pieces) > 8:
@@ -1247,10 +1322,14 @@ def add_arguments(p):
   p.add_argument("--pixels", type=int, default=8192, help="the texels the roads are read at, as the ground's (default 8192)")
   p.add_argument("--drive", choices=("right", "left"), help="the side the country drives on; the hubs' file says, else right")
   p.add_argument("--whole", action="store_true", help="write every road and not the hubs', to see how many corners that is")
-  p.add_argument("--lane", type=float, default=LANE, help=f"a lane's distance from its road's centre (default {LANE:g})")
   p.add_argument("--bank", type=float, default=BANK,
                  help=f"how far from the water's edge a road is cut (default {BANK:g})")
   p.add_argument("--fords", action="store_true", help="leave the roads through the water, to see what they would reach")
+  p.add_argument("--edge", type=float, default=EDGE,
+                 help=f"how far inside the chart's edge a road is cut: a vehicle keeps to the right of the line (default {EDGE:g}; 0 cuts none)")
+  p.add_argument("--map", metavar="MAP", help="the generated .map, whose buildings the line is moved from where it is within "
+                                               f"{CLEARANCE:g} units of one and the painted road has room")
+  p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
 
 
@@ -1261,8 +1340,10 @@ def run(args) -> int:
   try:
     if args.pixels < 256 or args.pixels % 2:
       raise RoadnetError("--pixels is an even number, 256 or more")
-    if args.lane <= 0 or args.bank < 0:
-      raise RoadnetError("--lane is more than 0 and --bank is not negative")
+    if args.bank < 0 or args.edge < 0:
+      raise RoadnetError("--bank and --edge are not negative")
+    if bool(args.map) != bool(args.buildings):
+      raise RoadnetError("--map and --buildings go together: the manifest gives the buildings' footprints")
     spec = read_spec(args.hubs, args.reach) if args.hubs else {"drive": "right", "hubs": [], "links": [], "near": NEAR}
     if args.drive:
       spec["drive"] = args.drive
@@ -1272,7 +1353,8 @@ def run(args) -> int:
     heights = load_gray(args.heights, RoadnetError, "heightmap") if args.heights else None
     fields = read_fields(terrain, args.size, args.pixels)
     del terrain
-    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.lane, args.bank, args.fords)
+    footprints = read_footprints(args.map, args.buildings) if args.map else []
+    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, OSError, mapfile.MapError) as e:

@@ -195,7 +195,7 @@ lists a subcommand's options.
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
 | `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
 | `terrainfu tracks` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
-| `terrainfu roadnet` | a map's roads between its hubs, as chains of `path_corner` for vehicles, a lane each way | the terrain map, and the heightmap and a hubs file |
+| `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -847,8 +847,9 @@ It needs numpy, scipy, scikit-image and Pillow, and GIMP 3.
 
 ### terrainfu roadnet
 
-Writes a map's roads as chains of `path_corner`, for the vehicles that drive them: a lane each way, each a few metres from
-the road's centre, joined at the junctions, and running between the hubs that a small file of the map's names.
+Writes a map's roads as chains of `path_corner`, for the vehicles that drive them: one chain a road, on its centre, joined
+at the junctions, and running between the hubs that a small file of the map's names. The game drives a chain both ways,
+keeping to the right of its travel, or the left where the country drives on it, and turns round at a dead end.
 
 ```sh
 terrainfu roadnet cappy-terrain.png scenarios/cappy/_roads.ent --size 16224 --hubs vehicles/cappy.json \
@@ -861,11 +862,15 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   blur and threshold), so that a corner lies under the painted road. The road is thinned to a skeleton at `--pixels`
   (default 8192, as the ground), its spurs shorter than 40 m pruned and its junctions that lie within 25 m joined, smoothed,
   and moved to midway between its two painted edges.
-- A road is two chains: lane `f` runs from the edge's first end to its last, and `b` back, each offset to the side its
-  country drives on, `"drive": "right"` in the hubs' file, or `"left"` as in London. The offset is a lane's `--lane`
-  (1.5 units), less where the painting is narrower. A corner is placed at each bend and no more than 100 units apart, and a
-  straight of either lane lies inside the painted road: corners are the fewest that keep each within 2 units of the
-  centre-line.
+- A road is one chain, `r<n>f<k>`, from the edge's first end to its last. A corner is placed at each bend and no more than
+  100 units apart, each the farthest along the road that one straight reaches while it lies within 2 units of the
+  centre-line and inside the painted road: a straight road is a corner every 100 units. A dead end's last corner is 4 units
+  short of the road's tip, which is rounded. The side a country drives on, `"drive": "right"` in the hubs' file, or `"left"`
+  as in London, is for the file's head to say: no corner depends on it. Given `--heights`, a corner is also placed wherever
+  the ground under the road lies more than 1 unit from the straight line between its neighbours' heights, as on a crest or
+  in a dip, for the game takes a vehicle's height from that line and looks for the ground only a little above and below
+  it: even ground keeps the wide spacing and a hill takes more corners. `check_roads.py` takes the same `--heights` and
+  `--z-range` and tests each straight against the ground.
 - The hubs' file lists the places a vehicle goes: `{"drive", "hubs": [{"name", "kind", "at": [x, y], "reach", "optional"}],
   "links": [[a, b], ...], "near", "district"}`, with `//` comment lines. Each hub stands on the nearest road within its
   `reach` (300 units), and the roads kept are the shortest tree between all the hubs, each hub also joined to its `near` (2)
@@ -875,15 +880,22 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
 - Where a road enters water it is cut `--bank` (12 units) short of it, and the crossing is listed in the file's head: no
   map but London's has a bridge, and the ground is carved into the river's bed there. `--fords` keeps the roads that run
   through it, to see what they would reach.
-- The game reads the file as a whole, and not through the scenario overlay, which merges what has one name. At a junction,
-  the lanes that leave begin with a corner of one name, `j<n>`, and each that comes to it ends with a `target` of that name;
-  the lane that goes back the way a vehicle came is the one whose `reverse` is the corner it is leaving. A lane that ends
-  has no `target`, and its `reverse` is the corner beside it, to turn round by. `hub` names a hub on its nearest corner and
-  on its neighbour in the other lane; `net` is `road` where it is absent, and `river` and `rail` are for nets to come.
+- The game reads the file as a whole, and not through the scenario overlay, which merges what has one name. A junction, a
+  node that two or more roads meet at, is one place, `j<n>`: each road that begins there begins with a corner of that name,
+  at the node, and each that ends there ends with a `target` of that name. A junction that no road begins at has a corner of
+  its name of its own, with no `target`. The corners of one name share an origin, to a tenth, and the game joins them. A
+  corner that no `target` leaves, and no other junction's, is a dead end. There is no `reverse` and no second lane: `hub`
+  names a hub on its nearest corner, the first of a junction's, and `net` is `road` where it is absent, and `river` and
+  `rail` are for nets to come.
+- A vehicle keeps 2 to 2.5 units to the right of the line, and is 1.2 wide beyond that, so: a road is cut `--edge` (10 units)
+  inside the terrain's edge, where the sky box's walls stand; and, given `--map` and `--buildings` (as `terrainfu tracks`
+  takes them), the line is moved from a building that stands within 4 units of it, toward the free side, as far as the
+  painted road has room (the line stays 2 units inside its edge, or where the road is narrower no nearer than it was). The
+  move is smooth, tapers to nothing at the ends, and takes the corners closer along it so that the straights follow it.
 - The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
 - It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
   (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
-  `target` or `reverse` names nothing. `check_roads.py` reads the file back and does the same without the tool's working,
+  `target` names nothing, the corners of a junction stand apart, or a corner has a `reverse` (an old file's). `check_roads.py` reads the file back and does the same without the tool's working,
   and, with the hubs, that each link joins its hubs.
 
 It needs numpy, scipy, scikit-image and Pillow.
