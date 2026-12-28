@@ -840,6 +840,8 @@ terrainfu aerodromes cappy.xcf cappy.xcf --size 16224 --z-range 0 800 --aerodrom
 terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview aerodromes.png    # to look
 ```
 
+- A `func_aerodrome_team*` with no `mins` and `maxs` is an air start, where bombers' streams begin in the sky (London's Central Powers'), and
+  has no ground to lay a road to: it is left out.
 - It reads the map from the `.xcf` as `terrainfu xcf` does, without any layer that ends in `-aerodromes`, and routes anew each time, so it
   is run again as often as the fields or the painting change, and replaces its layer. GIMP 3 renders and writes the
   file, as for `terrainfu detail`; with `--dry-run` it writes none.
