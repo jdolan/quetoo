@@ -419,6 +419,51 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
  */
 #define CG_VESSEL_FOAM_OPACITY .22f
 
+/**
+ * @brief The same for the ring of foam at the stem, which is fainter, as the bow is the part of a vessel that the eye is on.
+ */
+#define CG_VESSEL_STEM_OPACITY .12f
+
+/**
+ * @brief How long the foam at the bow takes to come in from nothing, in milliseconds. A sprite is born at the stem, where nothing
+ * hides it: at its full opacity it would appear there, whole, at every pulse, and the eye takes it for popping in. It comes in by
+ * its opacity, over this, and so is seen to rise from the water.
+ */
+#define CG_VESSEL_FOAM_FADE_IN 500.f
+
+/**
+ * @brief Raises a sprite's opacity from nothing to the one it was added with over CG_VESSEL_FOAM_FADE_IN milliseconds, on a smooth
+ * curve, and from then on leaves it to the sprite's own fade, as it was.
+ */
+static void Cg_VesselFoam_Think(CGameSprite *s, float life, float delta) {
+
+  const float opacity = *(const float *) s->data;
+  const float rise = Clampf01(life * s->lifetime / CG_VESSEL_FOAM_FADE_IN);
+
+  // the sprite goes on to fade by its life, toward its end opacity, from what this has raised it to
+  s->opacity = opacity * rise * rise * (3.f - 2.f * rise);
+
+  if (rise >= 1.f) {
+    s->opacity = opacity;
+    s->Think = NULL;
+  }
+}
+
+/**
+ * @brief Brings a sprite of the wake in from nothing.
+ * @param s The sprite just added, or NULL, if there was no room for it.
+ */
+static void Cg_VesselFoam(CGameSprite *s) {
+
+  if (s) {
+    float *opacity = cgi.Malloc(sizeof(float), MEM_TAG_CGAME);
+    *opacity = s->opacity;
+
+    s->data = opacity;
+    s->Think = Cg_VesselFoam_Think;
+  }
+}
+
 static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
 
   const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
@@ -452,65 +497,67 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
   const Vec3 spray = CG_SPRAY_COLOR;
   const Vec3 surface = Vec3_Add(e->origin, MakeVec3(0.f, 0.f, .1f));
   const Vec3 stem = Vec3_Fmaf(surface, .46f * length, heading);
+  const Vec3 arm = Vec3_Fmaf(surface, .34f * length, heading);
   const Vec3 stern = Vec3_Fmaf(surface, -.48f * length, heading);
 
   for (int32_t i = 0; i < 2; i++) {
     const float s = i ? 1.f : -1.f;
 
     // the bow wave: spray off the stem, out to the side and back, which falls again
-    Cg_AddWindSprite(&(CGameSprite) {
+    Cg_VesselFoam(Cg_AddWindSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.puffCloud,
       .origin = Vec3_Add(Vec3_Fmaf(stem, s * .3f * beam, side), MakeVec3(0.f, 0.f, .4f)),
       .velocity = Vec3_Fmaf(Vec3_Scale(heading, .5f * speed), s * (1.2f + .22f * speed) * RandomRangef(.6f, 1.f), side),
       .acceleration.z = -.5f * PM_GRAVITY,
       .friction = 1.f,
-      .size = RandomRangef(.12f, .2f) * beam * (.5f + .5f * thickness),
-      .sizeVelocity = .3f * beam / 9.f + .5f,
+      .size = RandomRangef(.07f, .12f) * beam * (.5f + .5f * thickness),
+      .sizeVelocity = .2f * beam / 9.f + .35f,
       .rotation = RandomRadian(),
       .rotationVelocity = RandomRangef(-.8f, .8f),
       .lifetime = RandomRangeu(700, 1100),
       .color = spray,
       .endColor = spray,
       .lighting = 1.f,
-      .opacity = .25f + .35f * thickness,
+      .opacity = .15f + .2f * thickness,
       .flags = SPRITE_BLEND,
-    });
+    }));
 
-    // the arm of the wake: foam on the surface, which goes out to the side as the vessel goes on, at its angle
-    Cg_AddSprite(&(CGameSprite) {
+    // the arm of the wake: foam on the surface, which goes out to the side as the vessel goes on, at its angle, and begins a little aft
+    // of the stem, under the hull's flare
+    Cg_VesselFoam(Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.puffCloud,
-      .origin = Vec3_Fmaf(stem, s * .4f * beam, side),
+      .origin = Vec3_Fmaf(arm, s * .4f * beam, side),
       .dir = Vec3_Up(),
       .velocity = Vec3_Scale(side, s * CG_VESSEL_WAKE_ANGLE * speed),
-      .size = RandomRangef(.4f, .6f) * beam * spread,
+      .size = RandomRangef(.28f, .42f) * beam * spread,
       .sizeVelocity = .05f * speed,
       .rotation = RandomRadian(),
       .lifetime = RandomRangeu(9000, 13000),
       .color = spray,
       .endColor = spray,
       .lighting = 1.f,
-      .opacity = .4f * thickness,
+      .opacity = .26f * thickness,
       .endOpacity = 0.f,
       .flags = SPRITE_BLEND | SPRITE_SURFACE,
-    });
+    }));
   }
 
   // the stem's own foam, ringed, on every other
   if (RandomRangef(0.f, 1.f) < .5f) {
-    Cg_AddSprite(&(CGameSprite) {
+    Cg_VesselFoam(Cg_AddSprite(&(CGameSprite) {
       .atlasImage = cgameMedia.sprites.waterRing,
       .origin = stem,
       .dir = Vec3_Up(),
-      .size = .6f * beam * spread,
-      .sizeVelocity = .25f * speed,
+      .size = .4f * beam * spread,
+      .sizeVelocity = .18f * speed,
       .rotation = RandomRadian(),
       .lifetime = 1800,
       .color = spray,
       .endColor = spray,
       .lighting = 1.f,
-      .opacity = CG_VESSEL_FOAM_OPACITY * thickness,
+      .opacity = CG_VESSEL_STEM_OPACITY * thickness,
       .flags = SPRITE_BLEND | SPRITE_SURFACE,
-    });
+    }));
   }
 
   // the turbulent water astern, which widens as it ages
