@@ -201,3 +201,50 @@ bool Pm_VehicleServes(const PMoveVehicle *v, int32_t team) {
 const char *Pm_VehicleModel(const PMoveVehicle *v) {
   return va("models/vehicles/%s/%s.obj", v->name, v->name);
 }
+
+/**
+ * @return The angles that are `fraction` of the way from one to another, each the short way round.
+ */
+static Vec3 Pm_VehicleSmooth_angles(Vec3 from, Vec3 to, float fraction) {
+
+  return MakeVec3(from.x + AngleDelta(from.x, to.x) * fraction,
+                  from.y + AngleDelta(from.y, to.y) * fraction,
+                  from.z + AngleDelta(from.z, to.z) * fraction);
+}
+
+/**
+ * @return Where the vehicle is drawn, between its states, at the time.
+ */
+static void Pm_VehicleSmooth_draw(const PMoveVehicleSmooth *s, uint32_t time, Vec3 *origin, Vec3 *angles) {
+
+  const float fraction = Clampf((float) (int32_t) (time - s->start) / PM_VEHICLE_INTERVAL, 0.f, 1.f);
+
+  *origin = Vec3_Mix(s->fromOrigin, s->toOrigin, fraction);
+  *angles = Pm_VehicleSmooth_angles(s->fromAngles, s->toAngles, fraction);
+}
+
+/**
+ * @see bg_vehicle.h
+ */
+void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t time, bool fresh, Vec3 *drawOrigin,
+                      Vec3 *drawAngles) {
+
+  if (!s->valid || fresh || Vec3_Distance(origin, s->toOrigin) > PM_VEHICLE_SNAP) {
+    *s = (PMoveVehicleSmooth) {
+      .fromOrigin = origin, .toOrigin = origin, .fromAngles = angles, .toAngles = angles, .start = time, .valid = true,
+    };
+  } else if (!Vec3_Equal(origin, s->toOrigin) || !Vec3_Equal(angles, s->toAngles)) {
+
+    // a new state: from where it is drawn now, which is where the last ended, give or take, to where it has it
+    Vec3 nowOrigin, nowAngles;
+    Pm_VehicleSmooth_draw(s, time, &nowOrigin, &nowAngles);
+
+    s->fromOrigin = nowOrigin;
+    s->fromAngles = nowAngles;
+    s->toOrigin = origin;
+    s->toAngles = angles;
+    s->start = time;
+  }
+
+  Pm_VehicleSmooth_draw(s, time, drawOrigin, drawAngles);
+}

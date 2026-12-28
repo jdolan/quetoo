@@ -99,6 +99,53 @@ const CGameModelSkin *Cg_VehicleSkin(const RenderModel *model, int32_t skin) {
 }
 
 /**
+ * @brief What the client keeps of each entity that is a vehicle, by its number: how it is drawn between its states, the model
+ * that it had and the frame it was last drawn in, which tell a new vehicle in the slot, or one that has come back into
+ * the frame, from one that has gone on.
+ */
+static struct {
+  PMoveVehicleSmooth smooth;
+  int32_t model, frameNum;
+} vehicleDraws[MAX_ENTITIES];
+
+/**
+ * @brief How many frames a vehicle may be missing from the client's before it is a new one: a quarter of a second at
+ * the game's tick rate, which a dropped packet or two do not make.
+ */
+#define CG_VEHICLE_ABSENT 10
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_VehicleDraw(const ClientEntity *ent, const RenderModel *model, Vec3 *origin, Vec3 *angles) {
+
+  bool vehicle = false;
+  for (int32_t i = 0; i < numVehicleSkins && !vehicle; i++) {
+    vehicle = !strcmp(vehicleSkins[i].model, model->media.name);
+  }
+
+  const int32_t number = ent->current.number;
+  if (!vehicle || number < 0 || number >= MAX_ENTITIES) {
+    return false;
+  }
+
+  const int32_t frameNum = cgi.client->frame.frameNum;
+
+  typeof(*vehicleDraws) *draw = &vehicleDraws[number];
+
+  // a new entity in the slot, or the same come back into the frame, or a demo that has sought to another time
+  const bool fresh = draw->model != ent->current.model1 || frameNum < draw->frameNum ||
+                     frameNum - draw->frameNum > CG_VEHICLE_ABSENT;
+
+  draw->model = ent->current.model1;
+  draw->frameNum = frameNum;
+
+  Pm_VehicleSmooth(&draw->smooth, ent->current.origin, ent->current.angles, cgi.client->unclampedTime, fresh, origin, angles);
+
+  return true;
+}
+
+/**
  * @see cg_aces.h
  */
 void Cg_VehicleDestroyed(const Vec3 middle, float halfX, float halfY) {

@@ -35,6 +35,21 @@
 #define PM_MAX_VEHICLE_TYPES 32
 
 /**
+ * @brief How often a driving vehicle thinks, moves and is sent to the clients, in milliseconds: a quarter of the
+ * frames, each vehicle on its own, staggered by its index, so that each frame carries a quarter of them. The server's
+ * frames are 25 ms, and a vehicle that moves and turns costs 22 bytes each time it is sent: 40 of them at 10 Hz, 8.8 KB/s
+ * a client wherever the pilots are, where at 40 Hz they cost 35. The client game draws one smoothly between its states
+ * over this interval, as `Pm_VehicleSmooth` does, so that it is drawn this far behind the server's.
+ */
+#define PM_VEHICLE_INTERVAL 100
+
+/**
+ * @brief The distance, in metres, that a vehicle's state may jump by and be drawn as moved: further than any of them
+ * drives in a second, and it has been put elsewhere, which is drawn at once.
+ */
+#define PM_VEHICLE_SNAP 30.f
+
+/**
  * @brief What a type stands on, which is the class of entity that it may be: a road for a `func_vehicle`, a rail
  * for a `func_train` and the water for a `func_vessel`.
  */
@@ -123,3 +138,32 @@ bool Pm_VehicleServes(const PMoveVehicle *v, int32_t team);
  * @return The path of the type's model.
  */
 const char *Pm_VehicleModel(const PMoveVehicle *v);
+
+/**
+ * @brief What the client game keeps of a vehicle that it draws smoothly, by its entity's number: the state it drew
+ * from, the state that it draws toward, and when the latter came.
+ */
+typedef struct {
+  Vec3 fromOrigin, toOrigin;
+  Vec3 fromAngles, toAngles;
+  uint32_t start;
+  bool valid;
+} PMoveVehicleSmooth;
+
+/**
+ * @brief Where a vehicle is drawn, and how it is turned, between its states, which come every `PM_VEHICLE_INTERVAL`:
+ * from where it was drawn when the last came, to where the new one has it, over the interval, in a straight line, the
+ * angles the short way round. A new state is one that differs from the last. One that jumps by more than
+ * `PM_VEHICLE_SNAP`, or the first, or one of an entity that is not the one drawn before, or has been out of the frame
+ * and is come back, which `fresh` says, is taken as it stands, so that a demo that seeks does not smear a vehicle across
+ * the map.
+ * @param s The vehicle's own state, which holds nothing until it is first called.
+ * @param origin The origin that the last frame gave the entity.
+ * @param angles The angles that the last frame gave it.
+ * @param time The client's time, in milliseconds.
+ * @param fresh True if it is a new entity, or has not been drawn for a while.
+ * @param drawOrigin Receives where it is drawn.
+ * @param drawAngles Receives how it is turned.
+ */
+void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t time, bool fresh, Vec3 *drawOrigin,
+                      Vec3 *drawAngles);

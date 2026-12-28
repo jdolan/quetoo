@@ -1048,8 +1048,9 @@ on a parked aircraft that its field does not keep, and on a scenario with fields
 A `func_vehicle` is a lorry, a staff car or a horse wagon on a road; a `func_train` is a car of a train on a rail; and a
 `func_vessel` is a barge on a river. They are scenery that makes the roads, the rails and the rivers seem lived in, and
 a prize beside a mission's objective. Each belongs to the Entente (`_team1`), the Central Powers (`_team2`), or neither,
-which is a civilian's. They are placed at rest today: they do not yet drive, steam or sail. Quetoo's `func_train`, a
-platform that follows `path_corner`s, is not Aces's, which has no use for it and takes its name.
+which is a civilian's. A `func_vehicle` with a `target` drives (below); a train and a vessel are placed at rest today, and do
+not yet steam or sail. Quetoo's `func_train`, a platform that follows `path_corner`s, is not Aces's, which has no use for
+it and takes its name.
 
 What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, which an entity names with its `vehicle` key.
 
@@ -1079,12 +1080,48 @@ destruction counts toward the `func_objective` that its `objective` key names, a
 | `health` | The damage it takes before it goes up | its type's |
 | `points` | The points that destroying it scores an enemy pilot, a whole number, 0 or more | its type's |
 | `objective` | The `func_objective` that its destruction counts toward, by its name | none |
+| `target` | The `targetname` of the `path_corner` that it drives to first; unset, it is parked | none |
+| `group` | A convoy's name: the vehicles of one group that drive one road, the first in the file at the head, each holding its gap to the one before it | none |
+| `speed` | How fast it drives on its way, in metres a second | its type's |
 
 An entity with no `vehicle`, one that names no type, or one of another kind than its class, or one whose model is not there,
 is dropped and warned of; one that its type's `teams` do not list for its team stands, and is warned of; a vessel on dry
 land, a vehicle with no ground beneath it or one that stands at more than 40 degrees, is warned of. A level holds up to
 128 vehicles. The stand-in models in aces-data, plain boxes that a script writes (`scripts/aces/vehicle_standins.py`), are
 there until real ones are: a model with the same files replaces one without a change to the game.
+
+### Roads, and driving
+
+The corners that a vehicle drives between are `path_corner`s, and are not entities. A map's own are in
+`scenarios/<map>/_roads.ent`, which the maps tool writes (`terrainfu roadnet`), one `path_corner` to a corner; a scenario
+adds its own by hand, for a convoy's route, and they join the same table. The game reads them at the level's start into one
+table of up to 16,384 corners, and frees every entity that it spawns for one. A corner's keys:
+
+| Key | Meaning |
+|---|---|
+| `targetname` | Its name. Up to 31 characters; a name that several corners share is a fork's |
+| `target` | The corner that it leads to. A lane that arrives at a junction names the junction's, `j<node>`, which every lane that leaves it starts with; a lane's last corner at a dead end names none |
+| `reverse` | The corner beside it in the other lane, by which a vehicle turns round. At a dead end it is the other lane's first corner; at a junction's last corner, the corner after the junction's, in the lane back |
+| `origin` | Where it is. Its height is a hint: a vehicle finds the ground beneath it |
+| `speed`, `wait` | The speed of the leg that leaves it, in metres a second, where it is slower than the vehicle's own; and how long, in seconds, the vehicle stops there |
+| `net` | `road` (unset), `river` or `rail`: which kind of vehicle drives it |
+
+A road is two chains of corners, one a lane in each direction, a metre and a half from the road's middle on the country's
+right. A vehicle drives the chain from its `target`, a leg at a time, rounding each corner by a curve of five metres'
+radius and slowing for the sharper bends, and stands on the ground there. It thinks and moves every 100 ms
+(`PM_VEHICLE_INTERVAL`, shared with the client game), and each on a frame of its own, so that the server sends a quarter of
+them in every frame: 22 bytes a vehicle that moves, 10 times a second, wherever the pilots are, and nothing for one that
+stands. Its box is square, as wide as it is long, and never changes, so that its turning is never sent. The client game
+draws it between its states, a line over the 100 ms from where it was drawn to where the new one has it, which is drawn
+that far behind the server's; a state that jumps further than a vehicle drives in a second, or one that has come back into
+the frame, or a demo that has sought, is drawn as it stands.
+
+At a fork it takes one of the lanes on, at random, and never the one whose `reverse` is the corner that it is leaving, which
+is the lane back. A team's vehicle keeps to its team's ground, as the chart's `teams.dat` has it, and a civilian to the
+ground that it began on: where the next corner is another's, or the road ends, it stops, comes about on the spot over
+three seconds, and drives back down the other lane. A vehicle waits behind the one before it, braking so as to stop short
+of it with a gap of three metres between their bumpers, and behind a wreck until it is cleared away;
+one that has waited fifteen seconds behind another that moves drives on. A corner's `wait` stops it there.
 
 ## Scenarios
 

@@ -1048,11 +1048,15 @@ static bool Cg_AddObject(ClientEntity *ent) {
     return false;
   }
 
+  // a vehicle is drawn smoothly between the states that the game sends it, which come but a few times a second
+  Vec3 origin = ent->origin, angles = ent->angles;
+  Cg_VehicleDraw(ent, model, &origin, &angles);
+
   RenderEntity e = {
     .id = ent,
     .model = model,
-    .origin = ent->origin,
-    .angles = ent->angles,
+    .origin = origin,
+    .angles = angles,
     .scale = 1.f,
     .bounds = ent->bounds,
     .absBounds = ent->absBounds,

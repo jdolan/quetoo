@@ -484,6 +484,19 @@ void Cg_LoadVehicles(void);
 const CGameModelSkin *Cg_VehicleSkin(const RenderModel *model, int32_t skin);
 
 /**
+ * @brief Where a vehicle is drawn, and how it is turned: the game sends a driving vehicle's state every
+ * `PM_VEHICLE_INTERVAL`, which this draws it smoothly between, as the engine's interpolation cannot, the frames
+ * between two states being the same. It is drawn that far behind the game's. One that has jumped, or has just come into
+ * the frame, is drawn where it is.
+ * @param ent The entity, whose state it reads: its last, not the engine's interpolation of it.
+ * @param model The entity's model, which it must be a vehicle's.
+ * @param origin Receives where it is drawn.
+ * @param angles Receives how it is turned.
+ * @return False if the model is not a vehicle's, and the entity is drawn as it stands.
+ */
+bool Cg_VehicleDraw(const ClientEntity *ent, const RenderModel *model, Vec3 *origin, Vec3 *angles);
+
+/**
  * @brief A vehicle, a car of a train or a vessel destroyed, about its middle, half its extent east to west and north to
  * south as given, in metres: a flash and fireballs, its metal thrown, and black smoke.
  */

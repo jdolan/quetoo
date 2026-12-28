@@ -41,6 +41,7 @@
     <ClCompile Include="..\src\game\aces\bg_pmove.c" />
     <ClCompile Include="..\src\game\aces\g_module.c" />
     <ClCompile Include="..\src\game\aces\g_aces_flight.c" />
+    <ClCompile Include="..\src\game\aces\g_aces_road.c" />
     <ClCompile Include="..\src\game\aces\g_aces_vehicle.c" />
     <ClCompile Include="..\src\game\aces\g_aces_wreck.c" />
     <ClCompile Include="..\src\game\aces\g_aces_weapon.c" />
