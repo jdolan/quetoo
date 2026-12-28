@@ -79,6 +79,7 @@ void R_DrawViewDepth(RenderView *view);
 void R_DrawMainView(RenderView *view);
 void R_DrawPlayerModelView(RenderView *view);
 void R_EndFrame(void);
+Vec2 R_ViewHorizon(const RenderView *view);
 void R_UpdateUniforms(const RenderView *view);
 Mat4 R_ViewMatrix(const RenderView *view);
 Mat4 R_ModelViewMatrix(const RenderView *view, const Mat4 model);

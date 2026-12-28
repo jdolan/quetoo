@@ -22,7 +22,36 @@
 #include "r_local.h"
 
 /**
- * @brief Tests whether a box is outside the view frustum.
+ * @return The distance from the eye beyond which the view's horizon hides everything, as the shaders
+ * fade the world into the sky behind it (horizonFactor), or `FLT_MAX` where it hides nothing: with no
+ * horizon, or with fog that `r_fog` thins, through which the world beyond still shows.
+ */
+float R_HorizonDistance(const RenderView *view) {
+
+  if (r_fog->value < 1.f) {
+    return FLT_MAX;
+  }
+
+  const Vec2 horizon = R_ViewHorizon(view);
+  return horizon.y > 0.f ? horizon.y : FLT_MAX;
+}
+
+/**
+ * @return Whether the whole of a box lies beyond the view's horizon, where the world is lost in the
+ * sky, so that nothing in it can be seen, though it lies within the frustum.
+ */
+bool R_CullHorizon(const RenderView *view, const Box3 bounds) {
+
+  const float distance = R_HorizonDistance(view);
+  if (distance == FLT_MAX) {
+    return false;
+  }
+
+  return Vec3_Distance(Box3_ClampPoint(bounds, view->origin), view->origin) > distance;
+}
+
+/**
+ * @brief Tests whether a box is outside the view: beyond its frustum, or its horizon.
  */
 bool R_CullBox(const RenderView *view, const Box3 bounds) {
 
@@ -32,6 +61,10 @@ bool R_CullBox(const RenderView *view, const Box3 bounds) {
 
   if (view->type == VIEW_PLAYER_MODEL) {
     return false;
+  }
+
+  if (R_CullHorizon(view, bounds)) {
+    return true;
   }
 
   const CollisionPlane *plane = view->frustum;

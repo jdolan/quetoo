@@ -53,9 +53,38 @@ void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
   $(pass, bindVertexBuffers, 0, &(SDL_GPUBufferBinding) { .buffer = bsp->vertexBuffer->buffer }, 1);
   $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) { .buffer = bsp->elementsBuffer->buffer }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
+  const RenderBspInlineModel *world = bsp->inlineModels;
+
+  // where the view has a horizon, the world beyond it is culled, and its depth must go with it, or the
+  // sky would not be drawn over the depth that it left. So the opaque faces that the lumped entry holds
+  // are drawn a block at a time, culled as the passes that test against them cull them
+  if (r_cull->value && R_HorizonDistance(view) < FLT_MAX) {
+
+    const RenderBspBlock *block = world->blocks;
+    for (int32_t i = 0; i < world->numBlocks; i++, block++) {
+
+      if (R_CullBox(view, block->visibleBounds)) {
+        continue;
+      }
+
+      const RenderBspDrawElements *draw = block->drawElements;
+      for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+        if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_ALPHA_TEST | SURF_LIQUID | SURF_MATERIAL)) {
+          continue;
+        }
+
+        const Uint32 firstIndex = (Uint32) ((uintptr_t) draw->elements / sizeof(uint32_t));
+        $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
+      }
+    }
+
+    pass = release(pass);
+    return;
+  }
+
   // The Z pre-pass has no sampler bindings, so only draw the lumped opaque entry (entry with
   // no material); alpha-tested faces are left to the color pass, same as before this refactor.
-  const RenderBspInlineModel *world = bsp->inlineModels;
   const RenderBspDrawElements *draw = world->depthPassElements;
   for (int32_t i = 0; i < world->numDepthPassElements; i++, draw++) {
 
