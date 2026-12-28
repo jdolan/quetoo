@@ -1,0 +1,545 @@
+"""Lay a road from each of a map's aerodromes to the nearest road, as a layer of its layered GIMP file.
+
+A map's aerodromes are flat fields with their hangars along the back, behind the line that aircraft spawn on and take off
+from. A lorry that unloads at the hangars wants a road, and a pilot who has lost his bearings wants one to follow home, as
+wide and as plain from the air as the other main roads. This lays one from each field to the nearest road that the map
+already has, as `terrainfu roads` lays a road: the path of least effort over the ground, which climbs little, crosses no
+river, skirts the woods and runs on along any road that it meets. What it adds to that:
+
+- The road ends behind the hangars, at a lorry's apron: 22 units behind the back wall of the end hangar of the row, and
+  never in the field. It does not enter a field's landing ground, beside the box that the aerodrome entity gives it and a
+  margin, or cross the line that aircraft take off and land along, the axis of that box carried on beyond it. It keeps off
+  the other fields too, the buildings that the map stands, and the guns and nests, which keep off their own.
+- It is made at the terrain map's own pixels, and its ends are where they are asked, not at the nearest of a coarse grid's
+  cells.
+- It joins the roads that lead to villages, not a lane to a gun, nor a track to a farm: a branch of the roads shorter than
+  --spur is left out of the roads that it reaches for.
+- It is a layer of its own in the `.xcf`, `tracks-aerodromes`, in the group `tracks`: the map's roads, the terrain map's red,
+  wherever they are, but not where `sceneryfu` stands its houses and farms. Those stand at random along the edges of the
+  roads, and a road more would change where every one of them stands, so that `terrainfu xcf` writes the terrain map
+  without the tracks as `<map>-houses.png`, for it to read. The woods are cleared from the tracks, a texel beyond their
+  edges, in the terrain map that the rest reads.
+
+The layer is the painter's from then on, to keep, change or delete as any layer is. Run again, the pass replaces its layer
+and routes anew, reading the map as it was painted without it. GIMP 3 renders and writes the .xcf, as `terrainfu detail`
+does; the rest needs numpy, scipy, scikit-image and Pillow.
+"""
+
+import math
+import os
+import shutil
+import sys
+import tempfile
+from dataclasses import dataclass, field
+
+import numpy as np
+
+import mapfile
+
+from .roads import RIVER_COST, ROAD_COST, WOOD_COST
+from .terrainmap import TerrainMapError, resample, slopes
+
+LAYER = "tracks-aerodromes"
+
+# a road's width, in units: the other main roads of the maps are two texels of 2048 across
+WIDTH = 16.0
+
+# a hangar's half depth and half width, as the entities give them (hangar-medium: mins -14.97 -11.36, maxs 14.97 11.36)
+HANGAR_DEPTH = 15.0
+HANGAR_WIDTH = 11.4
+# the road ends this far behind the back wall of the hangars, to leave a lorry room to turn
+APRON = 22.0
+# the landing ground, the box of the aerodrome, is kept clear this far beyond its sides and front, and its rear (the
+# hangars' back wall) this far
+SIDE = 25.0
+FRONT = 25.0
+REAR = 6.0
+# the line aircraft take off and land along, the box's axis, is kept uncrossed for this far beyond the box at either end,
+# and the wall that stands for it is this many units across to a side
+LINE = 300.0
+LINE_WIDTH = 12.0
+# the ground within this far of the landing ground costs a little more, so that a road keeps to it a distance
+KEEP_OFF = 60.0
+
+# what the ground costs a road: a river's banks, which a road may not stand in, and the woods that are thick, besides
+# `roads.cost`'s own
+WOODS_THICK = 60.0
+WATER_MARGIN = 1  # cells
+BUILDING_MARGIN = 8.0
+POINT_RADIUS = 40.0  # a gun's or a nest's
+# a branch of the roads shorter than this, in units, is a lane to a farm or a gun, and is not reached for
+SPUR = 300.0
+# the path of cells is smoothed by a Gaussian of this many cells, its ends held where they are, which rounds its bends
+# by a few units and no more
+SMOOTH = 3.0
+# a road is laid again, more clear of what it must keep off, if the line that is smoothed from its cells strays on to it:
+# by this many cells beyond what it may not stand on
+PADS = (1, 2, 3, 5)
+
+
+class TracksError(TerrainMapError):
+  pass
+
+
+@dataclass
+class Field:
+  """An aerodrome: its entity's origin and box, the heading its aircraft spawn on, its hangars and its spawn points."""
+  name: str
+  team: str
+  x: float
+  y: float
+  half_length: float  # the box's, along the heading
+  half_width: float
+  heading: float  # degrees, 0 along +x
+  hangars: list = field(default_factory=list)  # (x, y)
+  spawns: list = field(default_factory=list)
+
+  def axes(self):
+    """The unit vectors along the heading, and to its left."""
+    a = math.radians(self.heading)
+    return (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+
+  def local(self, x, y):
+    """(u, v) of a world point: along the heading and to its left, from the field's origin."""
+    (fx, fy), (nx, ny) = self.axes()
+    return (x - self.x) * fx + (y - self.y) * fy, (x - self.x) * nx + (y - self.y) * ny
+
+  def world(self, u, v):
+    (fx, fy), (nx, ny) = self.axes()
+    return self.x + u * fx + v * nx, self.y + u * fy + v * ny
+
+  def back(self):
+    """u of the hangars' back wall: the box's rear edge where a field has no hangars."""
+    if not self.hangars:
+      return -self.half_length
+    return min(self.local(x, y)[0] for x, y in self.hangars) - HANGAR_DEPTH
+
+  def ends(self):
+    """The two places that a road may end, behind the end hangars of the row, one to each side of the axis, as world
+    points. A field with no hangars ends behind the middle of its rear."""
+    u = self.back() - APRON
+    if not self.hangars:
+      return [self.world(u, 0.0)]
+    vs = [self.local(x, y)[1] for x, y in self.hangars]
+    return [self.world(u, min(vs)), self.world(u, max(vs))]
+
+  def zone(self):
+    """The corners, in the world, of the landing ground and the margin kept beyond it: the box, with the hangars' wall
+    for its back."""
+    rear = min(-self.half_length, self.back()) - REAR
+    front = self.half_length + FRONT
+    side = self.half_width + SIDE
+    return [self.world(rear, -side), self.world(front, -side), self.world(front, side), self.world(rear, side)]
+
+  def line(self):
+    """The corners of the thin wall that stands for the line aircraft take off and land along, beyond the box both ways."""
+    u = self.half_length + FRONT + LINE
+    return [self.world(-u, -LINE_WIDTH), self.world(u, -LINE_WIDTH), self.world(u, LINE_WIDTH), self.world(-u, LINE_WIDTH)]
+
+
+def read_fields(entities) -> list:
+  """The fields of a scenario part's parsed entities: each `func_aerodrome_team*`, its `info_aircraft_spawn`s by
+  `target`, and the hangars, which belong to the field they stand nearest."""
+  def vec(text):
+    return [float(v) for v in text.split()]
+
+  fields = {}
+  for e in entities:
+    if e.classname.startswith("func_aerodrome_team"):
+      k = e.keys
+      try:
+        origin, mins, maxs = vec(k["origin"]), vec(k["mins"]), vec(k["maxs"])
+        name = k["targetname"]
+      except (KeyError, ValueError) as err:
+        raise TracksError(f"an aerodrome lacks its targetname, origin, mins or maxs: {err!r}") from err
+      fields[name] = Field(name, e.classname[-1], origin[0], origin[1], max(abs(mins[0]), abs(maxs[0])),
+                           max(abs(mins[1]), abs(maxs[1])), 0.0)
+  if not fields:
+    raise TracksError("no func_aerodrome_team1 or _team2 in the file")
+  headings = {}
+  for e in entities:
+    k = e.keys
+    if e.classname == "info_aircraft_spawn" and k.get("target") in fields:
+      f = fields[k["target"]]
+      f.spawns.append(tuple(vec(k["origin"])[:2]))
+      headings.setdefault(f.name, []).append(round(vec(k.get("angles", "0 0 0"))[1]) % 360)
+  for name, angles in headings.items():
+    fields[name].heading = float(max(set(angles), key=angles.count))
+  for e in entities:
+    if e.classname == "func_hangar":
+      x, y = vec(e.keys["origin"])[:2]
+      nearest = min(fields.values(), key=lambda f: math.hypot(f.x - x, f.y - y))
+      nearest.hangars.append((x, y))
+  return list(fields.values())
+
+
+# -- the grid ----------------------------------------------------------------------------------------------------------
+
+class Grid:
+  """The terrain map's pixels over the terrain's extent, square, whose corner pixels' centers lie on the terrain's
+  corners, as the other tools have them."""
+
+  def __init__(self, pixels: int, size: float):
+    self.pixels, self.size = pixels, size
+    self.unit = (pixels - 1) / size  # pixels to a unit of the world
+
+  def cell(self, x, y):
+    """(row, col) of the pixel nearest a world point, kept on the map."""
+    col = (x + self.size / 2) * self.unit
+    row = (self.size / 2 - y) * self.unit
+    return (int(min(max(round(row), 0), self.pixels - 1)), int(min(max(round(col), 0), self.pixels - 1)))
+
+  def pixel(self, x, y):
+    """(col, row) of a world point, as a float."""
+    return (x + self.size / 2) * self.unit, (self.size / 2 - y) * self.unit
+
+  def world(self, col, row):
+    return col / self.unit - self.size / 2, self.size / 2 - row / self.unit
+
+
+def fill(grid: Grid, mask, polygon):
+  """Sets the pixels inside the polygon of world points."""
+  from skimage.draw import polygon as draw_polygon
+  cols, rows = zip(*(grid.pixel(x, y) for x, y in polygon))
+  rr, cc = draw_polygon(rows, cols, mask.shape)
+  mask[rr, cc] = True
+
+
+def disc(grid: Grid, mask, x, y, radius):
+  from skimage.draw import disk
+  col, row = grid.pixel(x, y)
+  rr, cc = disk((row, col), max(radius * grid.unit, 0.75), shape=mask.shape)
+  mask[rr, cc] = True
+
+
+def road_targets(old, grid: Grid, spur: float = SPUR):
+  """The pixels of the roads that a new road may join, the skeleton of the old ones less their short branches."""
+  from skimage.morphology import skeletonize
+  from .roadmap import prune_spurs
+  skeleton = skeletonize(old)
+  return prune_spurs(skeleton, spur * grid.unit) if spur > 0 else skeleton
+
+
+def cost_grid(terrain, z, grid: Grid, fields, buildings=(), points=()):
+  """What each pixel costs a road: the ground's slope, woods and rivers as `terrainfu roads` reckons them, and a road a
+  little less than level fields; and a mask of where it may not run: in the water and a little from it, in a field's
+  landing ground and along its line, and by a building, a gun or a nest."""
+  from scipy.ndimage import binary_dilation, gaussian_filter
+  cell = (grid.size / (grid.pixels - 1),) * 2
+  out = 1.0 + 4.0 * (slopes(z, cell) / 10.0) ** 2
+  green = terrain[..., 1]
+  out += WOOD_COST * (green > 0.5)
+  # a wood's heart costs more than the hedge rows between the fields, which a road passes through by a gap
+  out += WOODS_THICK * (gaussian_filter(green, 4.0) > 0.5)
+  out[terrain[..., 0] > 0.5] = ROAD_COST
+  water = terrain[..., 2] > 0.25
+  out += RIVER_COST * water
+  forbidden = binary_dilation(water, iterations=WATER_MARGIN)
+  for f in fields:
+    soft = np.zeros(out.shape, dtype=bool)
+    fill(grid, soft, f.zone())
+    fill(grid, forbidden, f.zone())
+    fill(grid, forbidden, f.line())
+    # the ground about the landing ground costs more, a road keeping some way from it
+    near = binary_dilation(soft, iterations=max(1, int(KEEP_OFF * grid.unit))) & ~soft
+    out[near] += 4.0
+  for x, y, radius in buildings:
+    disc(grid, forbidden, x, y, radius)
+  for x, y in points:
+    disc(grid, forbidden, x, y, POINT_RADIUS)
+  forbidden[[0, -1], :] = True
+  forbidden[:, [0, -1]] = True
+  return out, forbidden
+
+
+def smooth_path(cells, sigma: float = SMOOTH):
+  """A path of (col, row) cells, a step or a diagonal apart, as a smooth line from the first cell to the last: each point
+  the Gaussian mean of those about it, the path carried on past its ends in a straight line, so that they stay put."""
+  from scipy.ndimage import gaussian_filter1d
+  pts = np.asarray(cells, dtype=np.float64)
+  if len(pts) < 3 or sigma <= 0:
+    return [tuple(p) for p in pts]
+  pad = min(int(4 * sigma) + 1, len(pts) - 1)  # the filter reaches 4 sigma
+  head = 2 * pts[0] - pts[1:pad + 1][::-1]
+  tail = 2 * pts[-1] - pts[-pad - 1:-1][::-1]
+  padded = np.vstack((head, pts, tail))
+  out = gaussian_filter1d(padded, sigma, axis=0, mode="nearest")[pad:pad + len(pts)]
+  out[0], out[-1] = pts[0], pts[-1]
+  return [tuple(p) for p in out]
+
+
+@dataclass
+class Track:
+  """A road laid to a field: where it ends, where it meets the roads, the points it is drawn through (pixels), its
+  length in units and the facts that the report gives."""
+  name: str
+  end: tuple  # world (x, y), the apron behind the hangars
+  join: tuple  # world (x, y), where it meets a road
+  points: list  # (col, row) of the smoothed line
+  length: float
+  steepest: float  # degrees
+  woods: int  # cells of its path that cross a wood
+  shared: float  # units of it that run along a road that an earlier track laid
+  cells: list = field(default_factory=list)  # (row, col) of the path of least cost, before it was smoothed
+  problems: list = field(default_factory=list)  # what the line breaks, which is a fault
+
+
+def route(grid: Grid, costs, targets, field: Field):
+  """The path of least cost from the field's ends to the nearest of `targets`, as a list of (row, col) from the end to
+  the road, and the end it began from, in the world."""
+  from skimage.graph import MCP_Geometric
+  starts = []
+  for x, y in field.ends():
+    r, c = grid.cell(x, y)
+    if np.isfinite(costs[r, c]):
+      starts.append((r, c))
+  if not starts:
+    raise TracksError(f"{field.name}: no road may end behind its hangars: the ground there is in the way")
+  mcp = MCP_Geometric(costs)
+  total, _ = mcp.find_costs(starts)
+  reach = np.where(targets, total, np.inf)
+  if not np.isfinite(reach).any():
+    raise TracksError(f"{field.name}: no road that it could join is within reach")
+  end = np.unravel_index(int(np.argmin(reach)), reach.shape)
+  path = [tuple(int(v) for v in p) for p in mcp.traceback(end)]
+  if path[0] not in starts:
+    path.reverse()
+  return path
+
+
+def lay(terrain, heights, size: float, z_range, fields, buildings=(), points=(), width: float = WIDTH, spur: float = SPUR,
+        only=None):
+  """The tracks laid from each of `fields`, a layer of road: the opacity of the new roads, over the map as it is, and
+  one `Track` for each, in the order of the fields. `terrain` is the terrain map's R, G and B as floats from 0 to 1,
+  `heights` the heightmap as floats from 0 to 1, over `size`. A track whose line still breaks a rule after the widest
+  margin has its faults in `problems`."""
+  from PIL import Image, ImageDraw
+  from scipy.ndimage import binary_dilation
+  terrain = np.asarray(terrain, dtype=np.float64)
+  pixels = terrain.shape[0]
+  grid = Grid(pixels, size)
+  lo, hi = z_range
+  z = lo + (hi - lo) * resample(heights, pixels)
+  cell = (size / (pixels - 1),) * 2
+  slope = slopes(z, cell)
+  free, forbidden = cost_grid(terrain, z, grid, fields, buildings, points)
+  old = terrain[..., 0] > 0.5
+  targets = road_targets(old, grid, spur)
+  canvas = Image.new("F", (2 * pixels, 2 * pixels), 0.0)
+  draw = ImageDraw.Draw(canvas)
+  line_width = max(1, round(2 * width * grid.unit))
+  tracks = []
+  for f in fields:
+    if only and f.name not in only:
+      continue
+    # the apron's own ground is never padded away: the road ends there, a few cells from the landing ground's margin
+    apron = np.zeros(free.shape, dtype=bool)
+    for x, y in f.ends():
+      disc(grid, apron, x, y, 2.5 / grid.unit)
+    attempt = None
+    for pad in PADS:
+      blocked = binary_dilation(forbidden, structure=np.ones((3, 3), dtype=bool), iterations=pad) & ~apron
+      costs = np.where(blocked, np.inf, free)
+      try:
+        path = route(grid, costs, targets, f)
+      except TracksError:
+        if attempt is None:
+          raise
+        break  # no way is left with so wide a margin: the last road laid stands, with its faults
+      cells = [(c, r) for r, c in path]
+      end = min(f.ends(), key=lambda p: math.dist(p, grid.world(*cells[0])))
+      line = smooth_path([grid.pixel(*end)] + cells[1:])
+      rows = np.array([r for r, _ in path])
+      cols = np.array([c for _, c in path])
+      world = [grid.world(c, r) for c, r in line]
+      track = Track(f.name, world[0], world[-1], line, sum(math.dist(a, b) for a, b in zip(world, world[1:])),
+                    float(slope[rows, cols].max()), int(np.count_nonzero(terrain[rows, cols, 1] > 0.5)),
+                    float(np.count_nonzero(old[rows, cols]) / grid.unit), path)
+      track.problems = violations(track, f, fields, grid, terrain, buildings)
+      attempt = track
+      if not track.problems:
+        break
+    draw.line([(2 * c, 2 * r) for c, r in attempt.points], fill=1.0, width=line_width, joint="curve")
+    tracks.append(attempt)
+    # the next field finds this road as easy going as the old ones, and may join it
+    rows = np.array([r for r, _ in attempt.cells])
+    cols = np.array([c for _, c in attempt.cells])
+    free[rows, cols] = np.minimum(free[rows, cols], ROAD_COST)
+    targets[rows, cols] = True
+    old[rows, cols] = True
+  laid = np.clip(np.asarray(canvas.reduce(2), dtype=np.float64), 0.0, 1.0)
+  return laid, tracks
+
+
+def violations(track: Track, f: Field, fields, grid: Grid, terrain, buildings=(), step: float = 2.0):
+  """What a laid track breaks: the places along its line, a unit or two apart, where it stands in a field's landing
+  ground or across a field's line, in the water or on a building. Empty if it is sound."""
+  world = [grid.world(c, r) for c, r in track.points]
+  out = []
+  samples = []
+  for (ax, ay), (bx, by) in zip(world, world[1:]):
+    n = max(1, int(math.dist((ax, ay), (bx, by)) / step))
+    samples += [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(n)]
+  samples.append(world[-1])
+  half = WIDTH / 2
+  for other in fields:
+    for x, y in samples:
+      u, v = other.local(x, y)
+      if -other.half_length - REAR + half <= u <= other.half_length + FRONT - half and abs(v) <= other.half_width + SIDE - half:
+        out.append(f"enters the landing ground of {other.name} at {x:.0f} {y:.0f}")
+        break
+    side = None
+    for x, y in samples:
+      u, v = other.local(x, y)
+      if abs(u) > other.half_length + FRONT + LINE:
+        side = None  # round the end of the wall: the road starts again on whichever side it comes back
+        continue
+      s = v > 0
+      if side is not None and s != side and abs(v) < other.half_width + SIDE:
+        out.append(f"crosses the line of {other.name} at {x:.0f} {y:.0f}")
+        break
+      side = s
+  for x, y in samples[::5]:
+    r, c = grid.cell(x, y)
+    if terrain[r, c, 2] > 0.25:
+      out.append(f"stands in the water at {x:.0f} {y:.0f}")
+      break
+  for bx, by, radius in buildings:
+    if any(math.hypot(x - bx, y - by) < radius - BUILDING_MARGIN for x, y in samples[::3]):
+      out.append(f"runs over a building at {bx:.0f} {by:.0f}")
+      break
+  return out
+
+
+def rgba(laid):
+  """The layer's raw RGBA bytes: red, as opaque as the road."""
+  out = np.zeros(laid.shape + (4,), dtype=np.uint8)
+  out[..., 0] = 255
+  out[..., 3] = np.round(laid * 255).astype(np.uint8)
+  return out
+
+
+# runs inside GIMP: takes the layers of the group out of a copy of the file, so that a pass run again reads the map as it was
+# painted without them
+STRIP_SCRIPT = r'''
+import os
+import gi
+gi.require_version("Gimp", "3.0")
+from gi.repository import Gimp, Gio
+
+work, source = os.environ["TRACKS_WORK"], os.environ["TRACKS_XCF"]
+image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
+removed = []
+for layer in image.get_layers():
+  if layer.get_name().lower().startswith("tracks"):
+    removed.append(layer.get_name())
+    image.remove_layer(layer)
+open(os.path.join(work, "removed.txt"), "w").write("\n".join(removed))
+Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")), None)
+open(os.path.join(work, "done"), "w").write("done")
+Gimp.quit()
+'''
+
+# then lays the pass's layer above all the others
+APPLY_SCRIPT = r'''
+import os
+import gi
+gi.require_version("Gimp", "3.0")
+gi.require_version("Gegl", "0.4")
+from gi.repository import Gegl, Gimp, Gio
+
+work, out, name = os.environ["TRACKS_WORK"], os.environ["TRACKS_OUT"], os.environ["TRACKS_LAYER"]
+image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")))
+w, h = image.get_width(), image.get_height()
+layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
+image.insert_layer(layer, None, 0)
+buffer = layer.get_buffer()
+buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, "tracks.raw"), "rb").read())
+buffer.flush()
+Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(out), None)
+open(os.path.join(work, "done"), "w").write("done")
+Gimp.quit()
+'''
+
+
+def add_arguments(p):
+  p.add_argument("xcf", help="the layered GIMP file")
+  p.add_argument("output", help="the .xcf to write, which may be the one read")
+  p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units")
+  p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("LOW", "HIGH"),
+                 help="the heights that the heightmap's black and white stand for")
+  p.add_argument("--aerodromes", required=True, metavar="ENT",
+                 help="the scenario part that holds the fields, as scenarios/<map>/_aerodromes.ent does")
+  p.add_argument("--map", metavar="MAP", help="the generated .map, whose buildings the roads keep off")
+  p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints")
+  p.add_argument("--keep-off", nargs="*", default=[], metavar="ENT",
+                 help="scenario parts whose entities the roads keep 40 units from, its guns and nests")
+  p.add_argument("--only", nargs="*", metavar="NAME", help="lay the roads of these fields alone")
+  p.add_argument("--width", type=float, default=WIDTH, help=f"a road's width in units (default {WIDTH:g})")
+  p.add_argument("--spur", type=float, default=SPUR,
+                 help=f"a branch of the roads shorter than this, in units, is not joined (default {SPUR:g})")
+  p.add_argument("--preview", metavar="PNG", help="writes the roads over the terrain, a texel to a pixel, to look at")
+  p.add_argument("--dry-run", action="store_true", help="lays the roads and reports them, and writes no .xcf")
+
+
+def run(args) -> int:
+  from PIL import Image
+  from .xcf import images, load, render, run_gimp
+
+  if not os.path.isfile(args.xcf):
+    print(f"terrainfu tracks: no such file: {args.xcf}", file=sys.stderr)
+    return 1
+  work = tempfile.mkdtemp(prefix="terrainfu-tracks-")
+  try:
+    with open(args.aerodromes, encoding="utf-8") as f:
+      fields = read_fields(mapfile.parse_map(f.read()))
+    buildings = []
+    if args.map:
+      if not args.buildings:
+        raise TracksError("--map needs --buildings, the manifest that gives the buildings' footprints")
+      from .chart import read_buildings
+      buildings = [(x, y, math.hypot(*size) / 2 + BUILDING_MARGIN + args.width / 2)
+                   for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
+    points = []
+    for path in args.keep_off:
+      with open(path, encoding="utf-8") as f:
+        points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read())
+                   if "origin" in e.keys]
+
+    run_gimp(STRIP_SCRIPT, dict(TRACKS_WORK=work, TRACKS_XCF=os.path.abspath(args.xcf)), work, 1800)
+    stripped = os.path.join(work, "stripped.xcf")
+    sizes, _ = render(stripped, work)
+    groups = {g: load(work, g, sizes[g]) for g in sizes}
+    made = images(groups, 0, 0.0, args.size)
+    terrain = np.asarray(made["terrain"], dtype=np.float64) / 255.0
+    heights = np.asarray(made["heightmap"], dtype=np.float64) / 65535.0
+    del groups
+    laid, tracks = lay(terrain, heights, args.size, tuple(args.z_range), fields, buildings, points, args.width, args.spur,
+                       set(args.only) if args.only else None)
+
+    problems = [f"{t.name} {v}" for t in tracks for v in t.problems]
+    for t in tracks:
+      print(f"terrainfu tracks: {t.name}: {t.length:.0f} units from the apron at {t.end[0]:.0f} {t.end[1]:.0f} to the road at "
+            f"{t.join[0]:.0f} {t.join[1]:.0f}, steepest {t.steepest:.1f} degrees, {t.woods} cells through woods, "
+            f"{t.shared:.0f} units along roads already laid", file=sys.stderr)
+    for problem in problems:
+      print(f"terrainfu tracks: ERROR: {problem}", file=sys.stderr)
+    if args.preview:
+      over = np.clip(terrain * 255, 0, 255).astype(np.uint8)
+      over[..., 0] = np.maximum(over[..., 0], (laid * 255).astype(np.uint8))
+      over[..., 1] = np.where(laid > 0.5, 160, over[..., 1])
+      Image.fromarray(over, "RGB").save(args.preview, optimize=True)
+    if problems:
+      return 1
+    if args.dry_run:
+      return 0
+    rgba(laid).tofile(os.path.join(work, "tracks.raw"))
+    run_gimp(APPLY_SCRIPT, dict(TRACKS_WORK=work, TRACKS_OUT=os.path.abspath(args.output), TRACKS_LAYER=LAYER), work, 1800)
+    print(f"terrainfu tracks: wrote {args.output}, with the layer {LAYER}: {len(tracks)} roads of "
+          f"{sum(t.length for t in tracks) / 1000:.1f} km", file=sys.stderr)
+  except (TerrainMapError, OSError, mapfile.MapError) as e:
+    print(f"terrainfu tracks: {e}", file=sys.stderr)
+    return 1
+  finally:
+    shutil.rmtree(work, ignore_errors=True)
+  return 0

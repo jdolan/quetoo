@@ -14,6 +14,7 @@
   ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
   roadnet  writes a map's roads between its hubs as path_corner chains for the vehicles that drive on them
+  tracks   lays a road from each aerodrome to the nearest road, as a layer of the map's layered GIMP file
   mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
   teams    makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
   chart    paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings,
@@ -47,6 +48,7 @@ COMMANDS = {
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
   "roadnet": ("roadnet", "Write the roads between a map's hubs as chains of path_corner, a lane each way, for its vehicles."),
+  "tracks": ("tracks", "Lay a road from each aerodrome's hangars to the nearest road, as a layer of a map's .xcf."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
   "teams": ("teams", "Make the grid of which team holds the ground at each place, from the front's mask and the teams' "
                      "aerodromes."),

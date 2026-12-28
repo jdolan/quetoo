@@ -2407,6 +2407,34 @@ class XcfTest(unittest.TestCase):
     terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
     self.assertEqual(tuple(terrain[1, 2]), (255, 255, 0))
 
+  def test_without_tracks_there_is_no_houses_image(self):
+    self.assertNotIn("houses", terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE))
+
+  def test_tracks_are_roads_with_the_woods_cleared_a_texel_from_them_and_are_left_out_of_the_houses_image(self):
+    import numpy as np
+    groups = self.groups()
+    groups["tracks"] = np.zeros((8, 8, 4), np.uint8)
+    groups["tracks"][4, 1:7] = (255, 0, 0, 255)
+    made = terrainfu.xcf.images(groups, 0, 0, self.SIZE)
+    terrain, houses = np.asarray(made["terrain"]), np.asarray(made["houses"])
+    plain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
+    # the houses image is the map as it was, to the last level
+    self.assertTrue(np.array_equal(houses, plain))
+    self.assertEqual(tuple(terrain[4, 3]), (255, 0, 0))
+    self.assertEqual(int(houses[4, 3, 0]), 0)
+    # the wood at column 2 is cleared on the road and on the rows beside it, and stands two rows away
+    self.assertEqual(int(plain[4, 2, 1]), 255)
+    self.assertEqual(int(terrain[4, 2, 1]), 0)
+    self.assertEqual(int(terrain[3, 2, 1]), 0)
+    self.assertEqual(int(terrain[2, 2, 1]), 255)
+    # the roads that were painted stay, and so do the rivers
+    self.assertEqual(tuple(terrain[1, 0]), (255, 0, 0))
+    self.assertEqual(tuple(terrain[5, 5]), (0, 0, 255))
+
+  def test_tracks_are_an_optional_group_that_a_render_may_lack(self):
+    self.assertEqual(terrainfu.xcf.OPTIONAL, ("tracks",))
+    self.assertNotIn("tracks", terrainfu.xcf.GROUPS)
+
   def test_the_city_mask_is_the_city_layer(self):
     import numpy as np
     city = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["city"])

@@ -14,6 +14,11 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
   front*       the front, the shelled ground as it shows from the air, wherever it is painted over half opaque, which
                the mask fades out beyond, as `terrainfu front` draws one
   heightmap*   the heightmap, the stack of layers read as gray: white is the highest ground
+  tracks*      roads that are drawn on the map and the ground but carry no houses, as the road to each aerodrome that
+               `terrainfu tracks` lays: red in the terrain map as the roads are, with the woods cleared from them, and
+               left out of `<map>-houses.png`, the terrain map as it is without them, which `sceneryfu` reads, because
+               it stands its farms along every road's edge at random, and one road more would move every one of them.
+               The group is optional.
 
 `terrainfu pack` makes such a file from a map's images, the other way, each layer in its colour: forest green, roads
 red, the city yellow, water blue and the front brown, over the gray heightmap.
@@ -34,6 +39,7 @@ import time
 from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
+OPTIONAL = ("tracks",)
 
 # runs inside GIMP, which has no other way to be told what to do than its environment. The heightmap is read in 16
 # bits, which an 8 bit file fills exactly; the masks in 8
@@ -137,17 +143,19 @@ def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
     if name.endswith((".size", ".rgba")):
       os.remove(os.path.join(directory, name))
   run_gimp(GIMP_SCRIPT, dict(TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory,
-                             TERRAINFU_GROUPS=",".join(GROUPS)), directory, timeout)
+                             TERRAINFU_GROUPS=",".join(GROUPS + OPTIONAL)), directory, timeout)
   with open(os.path.join(directory, "layers.txt")) as f:
     for layer in f.read().split("\n"):
-      if not layer.lower().startswith(GROUPS):
+      if not layer.lower().startswith(GROUPS + OPTIONAL):
         print(f"terrainfu xcf: the layer {layer!r} is in no group, and is not used", file=sys.stderr)
   with open(os.path.join(directory, "precision.txt")) as f:
     bits = 8 if "U8" in f.read().upper() else 16
   sizes = {}
-  for group in GROUPS:
+  for group in GROUPS + OPTIONAL:
     path = os.path.join(directory, group + ".size")
     if not os.path.exists(path):
+      if group in OPTIONAL:
+        continue
       raise SystemExit(f"terrainfu xcf: the .xcf has no layer named {group}*, which the map needs")
     with open(path) as f:
       sizes[group] = tuple(int(n) for n in f.read().split())
@@ -189,6 +197,17 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # the terrain map's channels are as opaque as their layers, so that thin woods, and a road's soft edge, keep their
   # levels; the city and the front are where they are painted over half
   terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
+  houses = None
+  if "tracks" in groups:
+    # tracks are roads, red, and no tree stands on one or a texel from its edge; but the map as it was without them is
+    # kept for sceneryfu, which stands the houses and farms by the roads' edges
+    from scipy.ndimage import maximum_filter
+    houses = terrain
+    tracks = opacity("tracks")
+    clear = np.clip(maximum_filter(tracks, size=3) * 2.0, 0.0, 1.0)
+    terrain = terrain.copy()
+    terrain[..., 0] = np.maximum(houses[..., 0], np.round(tracks * 255).astype(np.uint8))
+    terrain[..., 1] = np.round(houses[..., 1] * (1.0 - clear)).astype(np.uint8)
   city = opacity("city") >= 0.5
   front = from_band(opacity("front") >= 0.5, size, fade)
 
@@ -205,12 +224,15 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     height = height.reshape(heightmap_pixels, step, heightmap_pixels, step).mean(axis=(1, 3))
   height = np.clip(smooth(height, sigma), 0.0, 1.0)
 
-  return {
+  made = {
     "heightmap": Image.fromarray(np.round(height * 65535).astype(np.uint16)),
     "terrain": Image.fromarray(terrain, "RGB"),
     "city": Image.fromarray(np.where(city, 255, 0).astype(np.uint8), "L"),
     "front": Image.fromarray(np.round(front * 255).astype(np.uint8), "L"),
   }
+  if houses is not None:
+    made["houses"] = Image.fromarray(houses, "RGB")
+  return made
 
 
 def add_arguments(p):
@@ -239,7 +261,7 @@ def run(args) -> int:
   os.makedirs(directory, exist_ok=True)
   try:
     sizes, bits = render(args.xcf, directory)
-    groups = {group: load(directory, group, sizes[group]) for group in GROUPS}
+    groups = {group: load(directory, group, size) for group, size in sizes.items()}
     sigma = args.smooth if args.smooth is not None else (1.0 if bits == 8 else 0.0)
     made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade)
     for suffix, image in made.items():
