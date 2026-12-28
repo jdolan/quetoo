@@ -248,7 +248,7 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 void Cg_LoadAircraftByInfo(int32_t index);
 
 /**
- * @brief Loads the aircraft that the level's models name, as a `misc_aircraft` parked on a field does, with the
+ * @brief Loads the aircraft that the level's models name, as a `func_aircraft` parked on a field does, with the
  * level, rather than as the frame that first draws one: its wings, tail, control surfaces, propellers, guns and
  * engine sounds are many files.
  */

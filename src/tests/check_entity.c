@@ -233,8 +233,8 @@ static const char *const mapEntities =
   "{ \"classname\" \"func_aerodrome_team2\" \"name\" \"Cappy\" \"targetname\" \"cappy\" \"model\" \"*2\" }\n"
   "{ \"classname\" \"info_aircraft_spawn\" \"target\" \"bertangles\" \"origin\" \"0 0 0\" }\n"
   "{ \"classname\" \"info_aircraft_spawn\" \"target\" \"cappy\" \"origin\" \"100 0 0\" }\n"
-  "{ \"classname\" \"misc_balloon_team1\" \"origin\" \"0 0 1500\" }\n"
-  "{ \"classname\" \"misc_balloon_team2\" \"origin\" \"100 0 1500\" }\n"
+  "{ \"classname\" \"func_balloon_team1\" \"origin\" \"0 0 1500\" }\n"
+  "{ \"classname\" \"func_balloon_team2\" \"origin\" \"100 0 1500\" }\n"
   "{ \"classname\" \"info_landmark\" \"name\" \"Frise\" \"origin\" \"50 50 0\" }\n";
 
 /**
@@ -361,7 +361,7 @@ START_TEST(check_Entity_Overlay_add) {
 
   Entity *before[8];
   List *entities = Test_Overlay(
-    "{ \"classname\" \"misc_balloon_team1\" \"origin\" \"200 0 1500\" }\n"
+    "{ \"classname\" \"func_balloon_team1\" \"origin\" \"200 0 1500\" }\n"
     "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n"
     "{ \"origin\" \"0 0 0\" }\n"
     "{ \"classname\" \"func_wall\" \"model\" \"*1\" }\n"
@@ -375,7 +375,7 @@ START_TEST(check_Entity_Overlay_add) {
   }
 
   const Entity *balloon = Test_EntityAt(entities, 8);
-  ck_assert_str_eq("misc_balloon_team1", Entity_Value(balloon, "classname")->string);
+  ck_assert_str_eq("func_balloon_team1", Entity_Value(balloon, "classname")->string);
   ck_assert(Vec3_Equal(MakeVec3(200.f, 0.f, 1500.f), Entity_Value(balloon, "origin")->vec3));
 
   // the map's balloon of the same class is still there, as it was
@@ -522,7 +522,7 @@ START_TEST(check_Entity_WriteOverlay_unedited) {
     "}\n"
     "\n"
     "{\n"
-    "\t\"classname\" \"misc_balloon_team2\"\n"
+    "\t\"classname\" \"func_balloon_team2\"\n"
     "\t\"remove\" \"1\"\n"
     "}\n"
     "\n"
@@ -536,7 +536,7 @@ START_TEST(check_Entity_WriteOverlay_unedited) {
     "\n"
     "// a balloon of its own\n"
     "{\n"
-    "  \"classname\" \"misc_balloon_team2\"\n"
+    "  \"classname\" \"func_balloon_team2\"\n"
     "  \"origin\" \"300 0 1500\"\n"
     "}\n"
     "\n"
@@ -546,7 +546,7 @@ START_TEST(check_Entity_WriteOverlay_unedited) {
 
   ck_assert_ptr_null(edited[6]);
   ck_assert_str_eq("Bray", Entity_Value(edited[8], "name")->string);
-  ck_assert_str_eq("misc_balloon_team2", Entity_Value(edited[9], "classname")->string);
+  ck_assert_str_eq("func_balloon_team2", Entity_Value(edited[9], "classname")->string);
 
   written = Test_WriteOverlay(entities, edited, numEdited, scenario, 0);
   ck_assert_str_eq(scenario, written);
@@ -746,7 +746,7 @@ START_TEST(check_Entity_WriteOverlay_add) {
   const Entity **edited = Test_Edit(mapEntities, NULL, &entities, &overlaid, 3, &numEdited);
 
   List *added = Entity_LoadAll(
-    "{ \"classname\" \"misc_balloon_team1\" \"origin\" \"200 0 1500\" }\n"
+    "{ \"classname\" \"func_balloon_team1\" \"origin\" \"200 0 1500\" }\n"
     "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n"
     "{ \"classname\" \"func_wall\" \"model\" \"*1\" }\n");
 
@@ -757,7 +757,7 @@ START_TEST(check_Entity_WriteOverlay_add) {
 
   ck_assert_str_eq(
     "{\n"
-    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"classname\" \"func_balloon_team1\"\n"
     "\t\"origin\" \"200 0 1500\"\n"
     "}\n"
     "\n"
@@ -842,7 +842,7 @@ START_TEST(check_Entity_WriteOverlay_order) {
   const char *scenario =
     "// a balloon of the scenario's\n"
     "{\n"
-    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"classname\" \"func_balloon_team1\"\n"
     "\t\"origin\" \"200 0 1500\"\n"
     "}\n"
     "\n"
@@ -864,7 +864,7 @@ START_TEST(check_Entity_WriteOverlay_order) {
 
   ck_assert_str_eq(
     "{\n"
-    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"classname\" \"func_balloon_team1\"\n"
     "\t\"remove\" \"1\"\n"
     "}\n"
     "\n"
@@ -877,7 +877,7 @@ START_TEST(check_Entity_WriteOverlay_order) {
     "\n"
     "// a balloon of the scenario's\n"
     "{\n"
-    "\t\"classname\" \"misc_balloon_team1\"\n"
+    "\t\"classname\" \"func_balloon_team1\"\n"
     "\t\"origin\" \"200 0 1500\"\n"
     "}\n", written);
 
@@ -1125,7 +1125,7 @@ START_TEST(check_Cm_LoadModel_scenario) {
     "  \"fog_color\" \"0.6 0.6 0.65\"\n"
     "}\n"
     "{ \"classname\" \"func_aerodrome_team1\" \"targetname\" \"bertangles\" \"aircraft\" \"raf-se5a\" }\n"
-    "{ \"classname\" \"misc_balloon_team2\" \"remove\" \"1\" }\n"
+    "{ \"classname\" \"func_balloon_team2\" \"remove\" \"1\" }\n"
     "{ \"classname\" \"info_landmark\" \"name\" \"Bray\" \"origin\" \"300 0 0\" }\n");
 
   // the server, with its map list entry's scenario

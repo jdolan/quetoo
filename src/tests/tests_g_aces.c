@@ -991,7 +991,7 @@ GameBalloon *Test_SpawnBalloon(const char *string, const GameTeam *team) {
   testBalloonEntity.def = defs->head->element;
   testBalloonEntity.classname = Entity_Value(testBalloonEntity.def, "classname")->string;
 
-  G_misc_balloon(&testBalloonEntity, team);
+  G_func_balloon(&testBalloonEntity, team);
 
   testBalloonEntity.def = NULL;
   testBalloonEntity.classname = NULL;

@@ -32,13 +32,13 @@
  */
 START_TEST(balloon_bounds_turn_with_its_heading) {
 
-  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"angle\" \"0\" }", NULL);
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"func_balloon\" \"angle\" \"0\" }", NULL);
   ck_assert_float_eq(b->heading, 0.f);
 
   Vec3 size = Box3_Size(testBalloonEntity.bounds);
   ck_assert_float_gt(size.x, 1.5f * size.y);
 
-  b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"angle\" \"90\" }", NULL);
+  b = Test_SpawnBalloon("{ \"classname\" \"func_balloon\" \"angle\" \"90\" }", NULL);
   ck_assert_float_eq(b->heading, 90.f);
 
   size = Box3_Size(testBalloonEntity.bounds);
@@ -64,7 +64,7 @@ START_TEST(balloon_burns_and_scores_once) {
   gameLevel.teams = true;
   testFriendlyFire.value = 0.f;
 
-  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" \"points\" \"7\" }",
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"health\" \"100\" \"points\" \"7\" }",
                                      &gameTeamList[TEAM_BLUE]);
   ck_assert_int_eq(b->points, 7);
   ck_assert_int_eq(testBalloonEntity.health, 100);
@@ -99,7 +99,7 @@ START_TEST(balloon_burns_and_scores_once) {
  */
 START_TEST(balloon_burns_where_it_caught) {
 
-  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon\" \"health\" \"100\" }", NULL);
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"func_balloon\" \"health\" \"100\" }", NULL);
 
   // half a minute into its haul, it is some hundreds of metres short of its height
   b->state = G_BALLOON_RISING;
@@ -141,7 +141,7 @@ START_TEST(balloon_friendly_fire) {
   blue->persistent.team = &gameTeamList[TEAM_BLUE];
   gameLevel.teams = true;
 
-  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
+  GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
 
   testFriendlyFire.value = 0.f;
   G_Balloon_Damage(b, &(GameDamage) { .attacker = &testEntities[1], .damage = 1000, .flags = DMG_BULLET });
@@ -165,7 +165,7 @@ START_TEST(balloon_friendly_fire) {
   red->persistent.team = &gameTeamList[TEAM_RED];
 
   testFriendlyFire.value = 0.f;
-  b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
+  b = Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"health\" \"100\" }", &gameTeamList[TEAM_BLUE]);
   G_Balloon_Damage(b, &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
   ck_assert_int_eq(b->state, G_BALLOON_BURNING);
 } END_TEST

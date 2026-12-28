@@ -488,7 +488,7 @@ static Vec3 Cg_ScatterSpin(float k) {
 }
 
 /**
- * @return The index of the aircraft that the entity is, if it is one parked on a field, as a `misc_aircraft` is, or -1:
+ * @return The index of the aircraft that the entity is, if it is one parked on a field, as a `func_aircraft` is, or -1:
  * it is no client, it names an aircraft of the roster, and its model is that aircraft's.
  */
 static int32_t Cg_ParkedAircraft(const ClientEntity *ent) {
@@ -1008,7 +1008,7 @@ static bool Cg_AddObject(ClientEntity *ent) {
 #define CG_PARKED_FIRE_RANGE 1500.f
 
 /**
- * @brief Adds an aircraft parked on a field, as a `misc_aircraft` is: the aircraft that it names, at rest, in the
+ * @brief Adds an aircraft parked on a field, as a `func_aircraft` is: the aircraft that it names, at rest, in the
  * livery it was modelled in, with its propellers where they stopped, and its control surfaces and wheels as they
  * stand. A destroyed one is charred, and has lost the wings and the tail that its crash threw, and its engines burn.
  * @return False if it is another kind of entity, which is not added.

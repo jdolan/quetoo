@@ -556,7 +556,7 @@ bool G_CheckCvars_Aces(void) {
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
 */
 
-/*QUAKED misc_windsock (.8 .7 .5) (-4 -4 0) (4 4 7)
+/*QUAKED func_windsock (.8 .7 .5) (-4 -4 0) (4 4 7)
  Aces: a windsock on a wooden pole 6 m tall, which shows the wind at an aerodrome: a sock of canvas on an iron hoop, which turns downwind and fills with the wind at its own place and height, gusts and all. In calm air it hangs limp; it fills a segment at a time as the wind rises, and stands straight out at 15 knots, 7.7 m/s. The client game draws it, from the map's entities, and the game has no use for it. Like a misc_model, it does not collide. Stand it at the field's edge, clear of the hangars and the take-off run, where it is seen from the field.
 
  -------- Keys --------
@@ -715,9 +715,9 @@ static const struct {
   const char *classname;
   void (*Spawn)(GameEntity *ent, const GameTeam *team);
 } teamClasses[] = {
-  { "misc_balloon", G_misc_balloon },
-  { "misc_aircraft", G_misc_aircraft },
-  { "misc_searchlight", G_misc_searchlight },
+  { "func_balloon", G_func_balloon },
+  { "func_aircraft", G_func_aircraft },
+  { "func_searchlight", G_func_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },
   { "func_machine_gun_nest", G_func_machine_gun_nest },
@@ -742,7 +742,7 @@ static const char *quetooClasses[] = {
  * the server has no part in, and frees as it spawns them.
  */
 static const char *clientClasses[] = {
-  "misc_grass", "misc_terraces", "misc_vegetation", "misc_windsock",
+  "misc_grass", "misc_terraces", "misc_vegetation", "func_windsock",
 };
 
 /**
@@ -816,8 +816,8 @@ bool G_InitEntity_Aces(GameEntity *ent) {
     return true;
   }
 
-  if (!Str_Compare(ent->classname, "misc_hangar")) {
-    G_misc_hangar(ent);
+  if (!Str_Compare(ent->classname, "func_hangar")) {
+    G_func_hangar(ent);
     return true;
   }
 

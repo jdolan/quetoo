@@ -11,7 +11,7 @@ all tool textures (common/, such as sky, caulk and clip) is not ground. So build
 brushes, not only on terrainfu's, and the extent is that of the ground brushes.
 
 Buildings stand along a terrain map's roads, whose channels are R for roads, G for woods and B for rivers. A map holds
-no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars (misc_hangar) and
+no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars (func_hangar) and
 windsocks. The manifest's "aerodrome" kind is drawn nowhere here.
 """
 

@@ -362,7 +362,7 @@ START_TEST(check_Cg_GrassHeightScale) {
     "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
     "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
     "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
-    "{ \"classname\" \"misc_hangar\" \"origin\" \"5000 5000 100\" }\n");
+    "{ \"classname\" \"func_hangar\" \"origin\" \"5000 5000 100\" }\n");
 
   Entity *entities[8];
   int32_t n = 0;
@@ -403,9 +403,9 @@ START_TEST(check_Cg_VegetationScenarioBoxes) {
     "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
     "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
     "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
-    "{ \"classname\" \"misc_hangar\" \"origin\" \"1000 2200 100\" }\n"
+    "{ \"classname\" \"func_hangar\" \"origin\" \"1000 2200 100\" }\n"
     "{ \"classname\" \"func_artillery_team1\" \"origin\" \"0 0 0\" }\n"
-    "{ \"classname\" \"misc_windsock\" \"origin\" \"50 50 0\" }\n"
+    "{ \"classname\" \"func_windsock\" \"origin\" \"50 50 0\" }\n"
     "{ \"classname\" \"info_player_start\" \"origin\" \"-500 -500 0\" }\n"
     "{ \"classname\" \"info_landmark\" \"origin\" \"9000 9000 0\" }\n");
 

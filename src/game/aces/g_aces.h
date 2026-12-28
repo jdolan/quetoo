@@ -714,7 +714,7 @@ typedef struct {
 extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
 /**
- * @brief An aircraft parked on a field, a `misc_aircraft`: a prop that stands for the aircraft its aerodrome keeps,
+ * @brief An aircraft parked on a field, a `func_aircraft`: a prop that stands for the aircraft its aerodrome keeps,
  * and may be destroyed. Its own state, which the entity has no room for: its team, which aircraft it is, what
  * destroying it scores, the objective it counts toward, whether it is destroyed, since when it has burned, and the
  * damage each client has done it, for the credit.
@@ -1153,7 +1153,7 @@ void G_ParkedAircraft_Think(GameEntity *ent);
  * @brief An aircraft parked on a field, of the team's or of no team's, as its entity spawns. Its QUAKED comment
  * describes it.
  */
-void G_misc_aircraft(GameEntity *ent, const GameTeam *team);
+void G_func_aircraft(GameEntity *ent, const GameTeam *team);
 
 /**
  * @brief Repairs each closed aerodrome whose time is up, and tells everyone that it is open again.
@@ -1174,9 +1174,9 @@ void G_InitAerodromes(void);
 void G_func_aerodrome(GameEntity *ent);
 
 /**
- * @brief Spawns a `misc_hangar`: a hangar that the scenario stands, as a solid box that does not turn.
+ * @brief Spawns a `func_hangar`: a hangar that the scenario stands, as a solid box that does not turn.
  */
-void G_misc_hangar(GameEntity *ent);
+void G_func_hangar(GameEntity *ent);
 void G_info_landmark(GameEntity *ent);
 
 // g_aces_aircraft.c
@@ -1529,7 +1529,7 @@ void G_Balloon_Think(GameEntity *ent);
 /**
  * @brief A kite balloon of the team's, or of no team's, as its entity spawns. Its QUAKED comment describes it.
  */
-void G_misc_balloon(GameEntity *ent, const GameTeam *team);
+void G_func_balloon(GameEntity *ent, const GameTeam *team);
 
 // g_aces_searchlight.c
 
@@ -1546,7 +1546,7 @@ bool G_SearchlightLit(const GameClient *cl);
 /**
  * @brief A searchlight of the team's, or of no team's, as its entity spawns. Its QUAKED comment describes it.
  */
-void G_misc_searchlight(GameEntity *ent, const GameTeam *team);
+void G_func_searchlight(GameEntity *ent, const GameTeam *team);
 
 // g_aces_artillery.c
 

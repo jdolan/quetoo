@@ -23,7 +23,7 @@
 
 /**
  * @file
- * @brief Tests of the aircraft parked on the fields, `misc_aircraft`.
+ * @brief Tests of the aircraft parked on the fields, `func_aircraft`.
  */
 
 /**
@@ -58,7 +58,7 @@ static CollisionTrace Test_ParkedGround(const Vec3 start, const Vec3 end, const 
 }
 
 /**
- * @return The level's only parked aircraft, which `G_misc_aircraft` stands as the entity string describes it, of the
+ * @return The level's only parked aircraft, which `G_func_aircraft` stands as the entity string describes it, of the
  * team, on flat ground, or NULL if it was dropped.
  */
 static GameParkedAircraft *Test_SpawnParked(const char *string, const GameTeam *team) {
@@ -91,7 +91,7 @@ static GameParkedAircraft *Test_SpawnParked(const char *string, const GameTeam *
   testParkedEntity.s.origin = Entity_Value(testParkedEntity.def, "origin")->vec3;
   testParkedEntity.s.angles = MakeVec3(0.f, Entity_Value(testParkedEntity.def, "angle")->value, 0.f);
 
-  G_misc_aircraft(&testParkedEntity, team);
+  G_func_aircraft(&testParkedEntity, team);
 
   testParkedEntity.def = NULL;
   testParkedEntity.classname = NULL;
@@ -121,7 +121,7 @@ START_TEST(parked_aircraft_rests_on_its_wheels) {
   const int32_t index = Test_ArmedAircraft();
   const PMoveAircraft *a = Pm_Aircraft(index);
 
-  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"origin\" \"100 200 3\" \"angle\" \"90\""), NULL);
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("func_aircraft", index, "\"origin\" \"100 200 3\" \"angle\" \"90\""), NULL);
   ck_assert_ptr_nonnull(p);
 
   ck_assert_int_eq(p->aircraft, index);
@@ -160,7 +160,7 @@ START_TEST(parked_aircraft_rests_on_its_wheels) {
   ck_assert_float_gt(size.z, 1.f);
 
   // the keys that it takes
-  p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"health\" \"40\" \"points\" \"7\" \"objective\" \"raid\""), NULL);
+  p = Test_SpawnParked(Test_ParkedString("func_aircraft", index, "\"health\" \"40\" \"points\" \"7\" \"objective\" \"raid\""), NULL);
   ck_assert_int_eq(testParkedEntity.health, 40);
   ck_assert_int_eq(testParkedEntity.maxHealth, 40);
   ck_assert_int_eq(p->points, 7);
@@ -172,10 +172,10 @@ START_TEST(parked_aircraft_rests_on_its_wheels) {
  */
 START_TEST(parked_aircraft_needs_an_aircraft) {
 
-  ck_assert_ptr_null(Test_SpawnParked("{ \"classname\" \"misc_aircraft\" }", NULL));
+  ck_assert_ptr_null(Test_SpawnParked("{ \"classname\" \"func_aircraft\" }", NULL));
   ck_assert_ptr_eq(testFreed, &testParkedEntity);
 
-  ck_assert_ptr_null(Test_SpawnParked("{ \"classname\" \"misc_aircraft\" \"aircraft\" \"no-such-aircraft\" }", NULL));
+  ck_assert_ptr_null(Test_SpawnParked("{ \"classname\" \"func_aircraft\" \"aircraft\" \"no-such-aircraft\" }", NULL));
   ck_assert_ptr_eq(testFreed, &testParkedEntity);
 
   int32_t airship = -1;
@@ -184,7 +184,7 @@ START_TEST(parked_aircraft_needs_an_aircraft) {
   }
 
   if (airship >= 0) {
-    ck_assert_ptr_null(Test_SpawnParked(Test_ParkedString("misc_aircraft", airship, ""), NULL));
+    ck_assert_ptr_null(Test_SpawnParked(Test_ParkedString("func_aircraft", airship, ""), NULL));
     ck_assert_ptr_eq(testFreed, &testParkedEntity);
   }
 
@@ -193,14 +193,14 @@ START_TEST(parked_aircraft_needs_an_aircraft) {
   const int32_t theirs = Test_TeamAircraft(&gameTeamList[TEAM_BLUE], &gameTeamList[TEAM_RED]);
   ck_assert_int_ge(theirs, 0);
 
-  ck_assert_ptr_nonnull(Test_SpawnParked(Test_ParkedString("misc_aircraft_team1", theirs, ""), &gameTeamList[TEAM_RED]));
+  ck_assert_ptr_nonnull(Test_SpawnParked(Test_ParkedString("func_aircraft_team1", theirs, ""), &gameTeamList[TEAM_RED]));
   ck_assert_int_eq(testParkedWarnings, 1);
 
   // and one of its own is not
   const int32_t ours = Test_TeamAircraft(&gameTeamList[TEAM_RED], &gameTeamList[TEAM_BLUE]);
   ck_assert_int_ge(ours, 0);
 
-  ck_assert_ptr_nonnull(Test_SpawnParked(Test_ParkedString("misc_aircraft_team1", ours, ""), &gameTeamList[TEAM_RED]));
+  ck_assert_ptr_nonnull(Test_SpawnParked(Test_ParkedString("func_aircraft_team1", ours, ""), &gameTeamList[TEAM_RED]));
   ck_assert_int_eq(testParkedWarnings, 0);
 } END_TEST
 
@@ -212,11 +212,11 @@ START_TEST(parked_aircraft_warns_of_ground_that_is_not_the_fields) {
 
   const int32_t index = Test_ArmedAircraft();
 
-  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"origin\" \"0 0 2\""), NULL);
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("func_aircraft", index, "\"origin\" \"0 0 2\""), NULL);
   ck_assert_ptr_nonnull(p);
   ck_assert_int_eq(testParkedWarnings, 0);
 
-  p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"origin\" \"0 0 9\""), NULL);
+  p = Test_SpawnParked(Test_ParkedString("func_aircraft", index, "\"origin\" \"0 0 9\""), NULL);
   ck_assert_ptr_nonnull(p);
   ck_assert_int_eq(testParkedWarnings, 1);
 
@@ -243,7 +243,7 @@ START_TEST(parked_aircraft_explodes_and_scores_once) {
   const int32_t ours = Test_TeamAircraft(&gameTeamList[TEAM_BLUE], &gameTeamList[TEAM_RED]);
   ck_assert_int_ge(ours, 0);
 
-  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft_team2", ours, "\"health\" \"100\" \"points\" \"3\""),
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("func_aircraft_team2", ours, "\"health\" \"100\" \"points\" \"3\""),
                                            &gameTeamList[TEAM_BLUE]);
   ck_assert_ptr_nonnull(p);
 
@@ -307,7 +307,7 @@ START_TEST(parked_aircraft_of_no_team_scores_for_anyone) {
 
   const int32_t index = Test_ArmedAircraft();
 
-  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft", index, "\"health\" \"10\""), NULL);
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("func_aircraft", index, "\"health\" \"10\""), NULL);
   G_ParkedAircraft_Damage(p, &(GameDamage) { .attacker = &testEntities[0], .damage = 10, .flags = DMG_BULLET });
 
   ck_assert(p->destroyed);
@@ -328,7 +328,7 @@ START_TEST(parked_aircraft_friendly_fire) {
   const int32_t ours = Test_TeamAircraft(&gameTeamList[TEAM_BLUE], &gameTeamList[TEAM_RED]);
   ck_assert_int_ge(ours, 0);
 
-  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft_team2", ours, "\"health\" \"100\""), &gameTeamList[TEAM_BLUE]);
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("func_aircraft_team2", ours, "\"health\" \"100\""), &gameTeamList[TEAM_BLUE]);
 
   testFriendlyFire.value = 0.f;
   G_ParkedAircraft_Damage(p, &(GameDamage) { .attacker = &testEntities[1], .damage = 1000, .flags = DMG_BULLET });
@@ -353,7 +353,7 @@ START_TEST(parked_aircraft_friendly_fire) {
   red->persistent.team = &gameTeamList[TEAM_RED];
 
   testFriendlyFire.value = 0.f;
-  p = Test_SpawnParked(Test_ParkedString("misc_aircraft_team2", ours, "\"health\" \"100\""), &gameTeamList[TEAM_BLUE]);
+  p = Test_SpawnParked(Test_ParkedString("func_aircraft_team2", ours, "\"health\" \"100\""), &gameTeamList[TEAM_BLUE]);
   G_ParkedAircraft_Damage(p, &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
   ck_assert(p->destroyed);
 } END_TEST
@@ -363,7 +363,7 @@ START_TEST(parked_aircraft_friendly_fire) {
  */
 START_TEST(parked_aircraft_is_found_by_its_entity) {
 
-  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("misc_aircraft", Test_ArmedAircraft(), ""), NULL);
+  GameParkedAircraft *p = Test_SpawnParked(Test_ParkedString("func_aircraft", Test_ArmedAircraft(), ""), NULL);
   ck_assert_ptr_eq(G_ParkedAircraft(&testParkedEntity), p);
 
   GameEntity other = { .inUse = true };

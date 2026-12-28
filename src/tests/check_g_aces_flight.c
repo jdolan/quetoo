@@ -1470,7 +1470,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     testClients[0].persistent.team = &gameTeamList[TEAM_BLUE];
 
     // a flight, an observer, and an enemy at them
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
     gi.Bsp = Test_NoBsp;
@@ -1512,7 +1512,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     ck_assert_ptr_eq(strafer->target, &testEntities[2]);
 
     // a balloon of theirs under attack, which one defends and one escorts a crew past
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
     gameBalloons[0].damage[4] = 10.f;
@@ -1527,7 +1527,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     ck_assert_int_eq(escort->escort, 3);
 
     // a balloon of the enemy's to hunt, and a combat air patrol
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
     G_Ai_ClearLevel();
