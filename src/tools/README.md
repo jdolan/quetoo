@@ -824,6 +824,8 @@ terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --previ
   never in the water or within a pixel of it, and is easier along a road that it meets, so that it runs on along the old
   one and joins it at a natural angle. The roads it reaches for are the skeleton of the old ones, less any branch shorter
   than `--spur` (300 units), a lane to a farm or a gun. A field's road is one that the next field may join.
+  Ground steeper than 15 degrees costs a cell 150 more, so that a road goes a little round it where there is a way, and
+  it says how many units of each road are over 15 degrees, and the steepest.
 - It starts behind the hangars: 22 units behind the back wall of an end hangar of the row, on whichever end is the
   cheaper. It does not enter a field's landing ground (the aerodrome's box with 25 units beyond its sides and front, and the
   hangars' wall for its back), nor any other field's, and does not cross the line that aircraft take off and land
