@@ -96,6 +96,15 @@ class FieldsTest(unittest.TestCase):
     self.assertAlmostEqual(max(p[0] for p in line), 368.73 + aerodromes.FRONT + aerodromes.LINE)
     self.assertAlmostEqual(max(p[1] for p in line), aerodromes.LINE_WIDTH)
 
+  def test_an_air_start_with_no_box_has_no_ground_and_is_left_out(self):
+    sky = ('{\n"classname" "func_aerodrome_team2"\n"targetname" "air"\n"origin" "8500 4500 3500"\n}\n'
+           '{\n"classname" "info_aircraft_spawn"\n"target" "air"\n"origin" "8500 4500 3500"\n"angles" "0 180 0"\n}\n')
+    fields = aerodromes.read_fields(list(mapfile.parse_map(sky)) + list(part(("a", 1, -1500, 0, 0))))
+    self.assertEqual([f.name for f in fields], ["a"])
+    # and a part with air starts alone has no field to lay a road to
+    with self.assertRaisesRegex(aerodromes.AerodromesError, "no func_aerodrome"):
+      aerodromes.read_fields(mapfile.parse_map(sky))
+
   def test_no_aerodrome_is_an_error(self):
     with self.assertRaisesRegex(aerodromes.AerodromesError, "no func_aerodrome"):
       aerodromes.read_fields(mapfile.parse_map('{\n"classname" "info_null"\n"origin" "0 0 0"\n}\n'))

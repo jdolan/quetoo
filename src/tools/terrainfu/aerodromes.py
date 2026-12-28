@@ -179,8 +179,9 @@ class Field:
 
 
 def read_fields(entities) -> list:
-  """The fields of a scenario part's parsed entities: each `func_aerodrome_team*`, its `info_aircraft_spawn`s by
-  `target`, and the hangars, which belong to the field they stand nearest."""
+  """The fields of a scenario part's parsed entities: each `func_aerodrome_team*` that has a box, its `info_aircraft_spawn`s by
+  `target`, and the hangars, which belong to the field they stand nearest. A `func_aerodrome_team*` with no `mins` and `maxs` is an
+  air start, in the sky, and is left out."""
   def vec(text):
     return [float(v) for v in text.split()]
 
@@ -188,6 +189,9 @@ def read_fields(entities) -> list:
   for e in entities:
     if e.classname.startswith("func_aerodrome_team"):
       k = e.keys
+      if "mins" not in k and "maxs" not in k and "targetname" in k:
+        # an air start, where a bomber's stream begins in the sky, has no box and no ground to lay a road to
+        continue
       try:
         origin, mins, maxs = vec(k["origin"]), vec(k["mins"]), vec(k["maxs"])
         name = k["targetname"]
