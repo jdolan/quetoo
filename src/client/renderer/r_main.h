@@ -188,11 +188,12 @@ typedef struct {
   int32_t layer;
 
   /**
-   * @brief How much of their shadows the clouds cast in its light, from 0, none, to 1, all, in the
-   * padding that aligns its shadows' transforms.
+   * @brief How much of their shadows the clouds cast in its light, from 0, none, to 1, all, and the
+   * share of its last cascade, in from each edge, across which its shadows fade out where that spans
+   * only a part of the world, or 0, in the padding that aligns its shadows' transforms.
    */
   float clouds;
-  int32_t padding;
+  float fade;
 
   /**
    * @brief The transforms from world space to each cascade's shadow map.
@@ -201,7 +202,8 @@ typedef struct {
 } RenderDirectionalLightUniform;
 
 _Static_assert(MAX_DIRECTIONAL_SHADOW_CASCADES % 4 == 0, "texels holds four cascades a vector");
-_Static_assert(offsetof(RenderDirectionalLightUniform, clouds) == 72 && offsetof(RenderDirectionalLightUniform, shadows) == 80,
+_Static_assert(offsetof(RenderDirectionalLightUniform, clouds) == 72 && offsetof(RenderDirectionalLightUniform, fade) == 76 &&
+               offsetof(RenderDirectionalLightUniform, shadows) == 80,
                "RenderDirectionalLightUniform must match DirectionalLight in uniforms.glsl");
 
 /**

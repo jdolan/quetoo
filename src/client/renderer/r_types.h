@@ -1362,6 +1362,13 @@ typedef struct {
   RenderSkyBlend skyBlend;
   bool skyBlended;
 
+  /**
+   * @brief The worldspawn's `shadow_bounds`, the part of the world that the sun's farthest shadow
+   * cascade spans, from the lowest to the highest of the world's land, or null where it spans the
+   * whole world.
+   */
+  Box3 shadowBounds;
+
 } RenderBspModel;
 
 /**

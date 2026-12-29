@@ -195,6 +195,24 @@ float sampleDirectionalCascade(in int index, in int c, in vec3 coord, in vec2 si
 }
 
 /**
+ * @brief Samples one of the light's cascades, and where it is the last, and spans only a part of the
+ * world, fades its shadows out across its outer band, so that they end on no line across the land.
+ * @param edge How far in the fragment lies from the nearest edge of the cascade's square.
+ * @return The fraction of the fragment that the light reaches.
+ */
+float sampleDirectionalCascadeFaded(in int index, in int c, in vec3 coord, in float edge, in vec2 size) {
+
+  float lit = sampleDirectionalCascade(index, c, coord, size);
+
+  const float fade = directionalLights[index].fade;
+  if (c + 1 == directionalLights[index].cascades && fade > 0.0) {
+    lit = mix(1.0, lit, clamp(edge / fade, 0.0, 1.0));
+  }
+
+  return lit;
+}
+
+/**
  * @brief Samples a directional light's shadow maps, in the first, and so the sharpest, of its
  * cascades that holds the fragment, faded into the next across the outer edge of its square.
  * @details The light is read where it lies in the uniforms, by its index, and never copied: a copy
@@ -220,15 +238,18 @@ float sampleDirectionalShadow(in int index, in vec3 position, in vec3 normal) {
       continue;
     }
 
-    float lit = sampleDirectionalCascade(index, c, coord, size);
+    float lit = sampleDirectionalCascadeFaded(index, c, coord, edge, size);
 
     const float blend = edge / DIRECTIONAL_SHADOW_BLEND;
     if (blend < 1.0 && c + 1 < cascades) {
 
+      // into the next, or, beyond the part of the world that the last spans, into no shadow at all
       vec3 next;
       float nextEdge;
       if (directionalShadowCascade(index, c + 1, position, normal, size, next, nextEdge)) {
-        lit = mix(sampleDirectionalCascade(index, c + 1, next, size), lit, blend);
+        lit = mix(sampleDirectionalCascadeFaded(index, c + 1, next, nextEdge, size), lit, blend);
+      } else if (directionalLights[index].fade > 0.0) {
+        lit = mix(1.0, lit, blend);
       }
     }
 
