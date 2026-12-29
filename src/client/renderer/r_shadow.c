@@ -74,7 +74,20 @@ typedef struct {
    * @brief The world size of a texel of each cascade.
    */
   float texels[MAX_DIRECTIONAL_SHADOW_CASCADES];
+
+  /**
+   * @brief The share of the last cascade, in from each of its edges, across which its shadows fade
+   * out, where it spans only the world's `shadow_bounds`; or 0, where it spans the whole world.
+   */
+  float fade;
 } RenderDirectionalCascades;
+
+/**
+ * @brief The width of the band beyond the world's `shadow_bounds`, as a share of their larger side,
+ * across the light, over which the sun's shadows fade out, so that they end on no line across the
+ * land beyond: a kilometre or so on a map 16 km across.
+ */
+#define R_SHADOW_BOUNDS_FADE (1.f / 16.f)
 
 /**
  * @brief The size of a player model view's directional shadow maps, whose one cascade spans only its
@@ -696,6 +709,7 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
   const Vec3 anchor = Mat4_Transform(out->view, view->shadowAnchor);
 
   out->cascades = R_DirectionalShadowCascades();
+  out->fade = 0.f;
 
   for (int32_t i = 0; i < out->cascades; i++) {
 
@@ -718,10 +732,15 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
       if (!Box3_IsNull(part)) {
         const Box3 across = Mat4_TransformBounds(out->view, part);
 
-        bounds.mins.x = across.mins.x;
-        bounds.mins.y = across.mins.y;
-        bounds.maxs.x = across.maxs.x;
-        bounds.maxs.y = across.maxs.y;
+        const Vec3 sides = Box3_Size(across);
+        const float band = Maxf(sides.x, sides.y) * R_SHADOW_BOUNDS_FADE;
+
+        bounds.mins.x = across.mins.x - band;
+        bounds.mins.y = across.mins.y - band;
+        bounds.maxs.x = across.maxs.x + band;
+        bounds.maxs.y = across.maxs.y + band;
+
+        out->fade = band / (Maxf(sides.x, sides.y) + 2.f * band);
       }
 
       const Vec3 extent = Box3_Size(bounds);
@@ -919,7 +938,7 @@ void R_UpdateDirectionalLights(const RenderView *view) {
 
     memset(out->texels, 0, sizeof(out->texels));
     out->cascades = out->layer = 0;
-    out->clouds = 0.f;
+    out->clouds = out->fade = 0.f;
 
     // a player model view casts its own, with or without a world
     if ((l->flags & R_LIGHT_NO_SHADOW) || (!renderModels.world && view->type != VIEW_PLAYER_MODEL)) {
@@ -949,6 +968,7 @@ void R_UpdateDirectionalLights(const RenderView *view) {
 
     out->cascades = cascades->cascades;
     out->layer = caster++ * cascades->cascades;
+    out->fade = cascades->fade;
     memcpy(out->shadows, cascades->shadows, sizeof(out->shadows));
   }
 }
