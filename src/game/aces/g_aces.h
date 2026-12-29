@@ -799,7 +799,7 @@ typedef struct {
 } GameCorner;
 
 /**
- * @brief The most corners that a level holds, and the level's: its map's `_roads.ent` and its scenario's.
+ * @brief The most corners that a level holds, and the level's: its map's `_roads.ent` and `_rails.ent`, and its scenario's.
  */
 #define G_MAX_CORNERS 16384
 extern GameCorner gameCorners[G_MAX_CORNERS];
@@ -896,8 +896,8 @@ extern GameVehicle gameVehicles[G_MAX_VEHICLES];
 void G_ClearRoads(void);
 
 /**
- * @brief Reads the corners of the level's map from `scenarios/<map>/_roads.ent`, which the maps tool writes. They are
- * not spawned: each is a row of the table.
+ * @brief Reads the corners of the level's map from `scenarios/<map>/_roads.ent` and `_rails.ent`, which the maps tool
+ * writes. They are not spawned: each is a row of the table.
  */
 void G_LoadRoads(void);
 
