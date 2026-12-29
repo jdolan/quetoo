@@ -1072,20 +1072,15 @@ the Central Powers' on theirs, so a pilot knows them by their shape; a civilian'
 their own.
 
 A vehicle is drawn within 150 metres of the view as its hull and its wheels, which turn by the distance that the vehicle is
-drawn to have moved along its heading, so that they neither slip nor step at the ten times a second that its states come; farther
-off it is the whole model, as a wheel is a few pixels there and forty vehicles of four to six wheels would be some two hundred more
-things to draw and to shadow. A road vehicle that is moving raises dust from beneath its rear wheels, which hangs where it is left and trails it, thicker
-as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy by its dust from afar. An aircraft
-raises it too, from beneath its wheels as it rolls, thickest at 25 m/s, and from the turf that its slipstream blows as it
-runs its engine up, and in the same way, but on turf, which is nearly the colour of dust as a road is not, so that its puffs are the more opaque, `CG_DUST_OPACITY` of .5 against a vehicle's .3, and show the less: a flight's dust is plain behind its wheels in the last of the roll, and a cloud that hides nothing, the aircraft behind it least. Both are blended, in the pale of dust in the sun, a little paler than the ground they
-hang over, and lit by the light that they are in so that they dim at dusk as the ground does, and are not added to the scene:
-tan added three or four times over, where a convoy's clouds or a flight's overlap, passes white and the bloom turns it into a
-peach glow, and a tan dark enough not to is not seen on turf in the sun. A puff is the cloud's neutral gray with a color
-above 1, as the water's spray is, and not the smoke's brown image, which the color multiplies and which stays darker than the
-ground, a stain. It lies on the surface, with `SPRITE_SURFACE`, as the foam does: a puff that hangs a metre above the ground
-is otherwise softened to nothing against it, as a pilot above looks down on it, and he sees no dust. A vehicle's is raised no
-farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a wreck, a train and a
-vessel raise none; nor does anything raise any in rain or snow, when the ground is wet or white, as `Cg_GroundWet` has it.
+drawn to have moved along its heading, so that they neither slip nor step at the ten times a second that its states come;
+farther off it is the whole model, as a wheel is a few pixels there and forty vehicles of four to six wheels would be some two
+hundred more things to draw and to shadow. A road vehicle that is moving raises dust from beneath its rear wheels, which hangs
+where it is left and trails it, thicker as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy
+by its dust from afar. An aircraft raises it too, from beneath its wheels as it rolls, thickest at 25 m/s, and from the turf
+that its slipstream blows as it runs its engine up, drawn as a vehicle's is (`CG_DUST_COLOR` says how and why) but the more
+opaque. It is raised no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a
+wreck, a train and a vessel raise none; nor does anything raise any in rain or snow, when the ground is wet or white, as
+`Cg_GroundWet` has it.
 
 A vehicle that is running makes its type's `sound`, one loop at one pitch whatever its speed: the idle of a lorry's engine
 for a lorry or a staff car, a locomotive's chuffs at line speed for a train's engine, and a steam engine's for every vessel,

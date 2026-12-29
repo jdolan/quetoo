@@ -359,8 +359,8 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 #define CG_VEHICLE_DUST_INTERVAL 90
 
 /**
- * @brief The opacity of the dust at its thickest: a road's is more than a field's, which is CG_DUST_OPACITY. Its color, blended,
- * lit and on the surface, are the aircraft's, which CG_DUST_COLOR has.
+ * @brief The opacity of the dust at its thickest, less than an aircraft's, which is `CG_DUST_OPACITY`: a road
+ * shows it more than turf does. Its color, blending and light are `CG_DUST_COLOR`'s.
  */
 #define CG_VEHICLE_DUST_OPACITY .3f
 

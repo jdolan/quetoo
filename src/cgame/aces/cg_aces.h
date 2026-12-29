@@ -90,23 +90,19 @@ _Static_assert(CG_SOOT_FROM <= PM_WEAR_RICH_EXCESS, "a rich engine smokes before
 #define CG_MISFIRE_INTERVAL_END 250
 
 /**
- * @brief The color of the dust that an aircraft or a road vehicle raises, and an aircraft's opacity at
- * its thickest (a vehicle's is `CG_VEHICLE_DUST_OPACITY`). An aircraft's is the greater, and shows the
- * less: turf is nearly the color of dust, as a road is not, so that a puff of the same opacity is
- * hardly seen on it, and a flight's dust is plain behind its wheels without hiding the aircraft behind
- * it. It is blended, and
- * not added to the scene: puffs that overlap, three or four deep where a convoy or a flight rolls,
- * add up past 1, where the bloom takes the sum for a glow of peach, and one dark enough not to do so
- * is not seen against the ground in the sun. A blended puff cannot be brighter than its color, which is
- * the pale of dust in the sun, a little paler than the ground it hangs over, and which the light that
- * falls on it dims at dusk as it does the ground. The puff is the cloud's, a neutral gray of about half,
- * as CG_SPRAY_COLOR's is, so that a color above 1 brings it up to that: the smoke's image is a brown of
- * (108, 94, 73), which the color multiplies, and no color can make that paler than the ground. And it
- * is SPRITE_SURFACE: a puff that hangs a metre above the ground is otherwise softened to nothing
- * against it, by the depth of the scene behind it, which a pilot above looks down on, so that he sees
- * no dust from the air.
+ * @brief The color of the dust that an aircraft or a road vehicle raises. It is blended, not added:
+ * puffs three or four deep add up past 1, and the bloom turns the sum to peach. It is above 1 because
+ * the puff is the cloud's neutral gray, as CG_SPRAY_COLOR's is: the smoke's brown cannot be made as
+ * pale as dust. The puff is lit, so that it dims at dusk with the ground, and SPRITE_SURFACE, or the
+ * scene's depth behind it softens it to nothing, seen from above.
  */
 #define CG_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
+
+/**
+ * @brief An aircraft's dust at its thickest, the greater of the two (a vehicle's is
+ * `CG_VEHICLE_DUST_OPACITY`) because turf is nearly the color of dust, and a road is not: it is
+ * plain behind a flight's wheels, and hides no aircraft behind it.
+ */
 #define CG_DUST_OPACITY .5f
 
 /**
