@@ -197,7 +197,8 @@ def lines(mask, size, level: float = LEVEL, rivers=None):
   - `reach`, from 0 to 1, how much of a trench or of the wire there is: it thins out in the rear as the mask
     does, and breaks at `rivers`, the terrain map's at the same texels, if they are given.
   `terrainfu ground` paints the trenches along them, and `terrainfu chart` draws them, so that they lie alike."""
-  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter
   pixels = mask.shape[0]
   sx, sy = size
   texel = sx / pixels
@@ -221,7 +222,7 @@ def lines(mask, size, level: float = LEVEL, rivers=None):
 
   break_at = np.ones(mask.shape, dtype=np.float32)
   if rivers is not None:
-    from scipy.ndimage import maximum_filter
+    from .par import maximum_filter
     near = maximum_filter(rivers, size=max(3, int(round(24.0 / texel)) | 1))
     break_at = 1.0 - smoothstep(0.1, 0.5, gaussian_filter(near, 1.0))
   return d, u, smoothstep(0.12, 0.35, mask) * break_at
@@ -269,7 +270,7 @@ class Front:
   """
 
   def __init__(self, front, size, pixels: int, preset: dict, seed: int, woods=None, rivers=None):
-    from scipy.ndimage import gaussian_filter
+    from .par import gaussian_filter
     from .ground import at_texels, noise, resample
     p = preset["front"]
     rng = np.random.default_rng(seed + 7)
