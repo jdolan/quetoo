@@ -474,6 +474,22 @@ class RoadnetTest(unittest.TestCase):
     for c in got["corners"]:
       self.assertGreaterEqual(float(tower[0].clearance(np.array([[c.x, c.y]]))[0][0]), roadnet.BLOCKED, (c.x, c.y))
 
+  def test_a_landmark_that_shuts_the_road_before_the_routes_are_chosen_sends_them_by_another_street(self):
+    # a short road straight between the hubs and a longer one round by the north, and a wall that stands across the short one
+    t = terrain([[(-400, 0), (400, 0)], [(-400, 0), (-300, 250), (300, 250), (400, 0)]], width=3)
+    hubs = spec(hub("a", -400, Y0), hub("b", 400, Y0))
+    wall = [roadnet.Footprint(0.0, Y0, 0.0, 8.0, 40.0)]
+    got = roadnet.build(fields_of(t), hubs, landmarks=wall)
+    self.assertEqual(got["report"].errors, [])
+    self.assertEqual(len(got["report"].pieces), 1)
+    self.assertGreater(max(c.y for c in got["corners"]), 150.0)
+    for c in got["corners"]:
+      self.assertGreaterEqual(float(wall[0].clearance(np.array([[c.x, c.y]]))[0][0]), roadnet.BLOCKED, (c.x, c.y))
+    # cut after the routes, as the buildings' footprints are, the short road is the route and is left in two pieces
+    after = roadnet.build(fields_of(t), hubs, footprints=wall)
+    self.assertEqual(len(after["report"].pieces), 2)
+    self.assertLess(max(c.y for c in after["corners"]), 20.0)
+
   def test_a_hubs_file_is_json_with_comments_and_says_what_is_wrong(self):
     with tempfile.TemporaryDirectory() as d:
       path = os.path.join(d, "hubs.json")

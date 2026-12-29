@@ -703,6 +703,21 @@ def building_clearance(tree, footprints, reach: float, pts):
   return best, away
 
 
+def near_buildings(g: Graph, footprints, within: float) -> set:
+  """The ids of the edges of `g` with a point within `within` of a base of `footprints`."""
+  from scipy.spatial import cKDTree
+  if not footprints:
+    return set()
+  tree = cKDTree([(f.x, f.y) for f in footprints])
+  reach = max(f.radius for f in footprints) + within
+  near = set()
+  for e, edge in g.edges.items():
+    best, _ = building_clearance(tree, footprints, reach, edge.pts)
+    if (best < within).any():
+      near.add(e)
+  return near
+
+
 def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
                     taper: float = 12.0, sigma: float = 4.0) -> int:
   """Moves each edge's line away from the buildings that stand within `clear` of it, where the painted road has room: the
@@ -1604,11 +1619,13 @@ def assign_widths(corners, road_of, g: Graph, deep: Fields, widths: RoadWidths):
 
 def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
           bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Fields = None,
-          decks=(), surface=None) -> dict:
+          decks=(), surface=None, landmarks=()) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Given `widths`, as `terrainfu ground` takes them, and `deep`, the road at the ground's texels, each corner has the
   width that its road is painted. Given `decks`, each a `bridges.Deck`, a road that goes over the water where one of them lies is
   carried over it, with a corner at each end, as many between as its length wants, and at the foot of each ramp, at the deck's heights.
+  `landmarks` are footprints that the roads are cleared of before they are routed, where `footprints` are cleared of the roads that
+  the hubs keep: a road that a landmark shuts is left off the graph, and the hubs' roads go by another street, where there is one.
   Returns the corners and what was found."""
   g = mask_graph(fields.inside > 0.0, fields)
   if not g.edges:
@@ -1636,6 +1653,8 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     tree = cKDTree(needed)
     for x in crossings:
       x["needed"] = bool(tree.query(x["in"])[0] < 3.0 and tree.query(x["out"])[0] < 3.0)
+  clear_buildings(g, fields, landmarks)
+  shut_first = cut_blocked(g, landmarks)
   lonely, places, hub_places, skipped = [], {}, {}, {}
   if whole or not hubs:
     net = g.copy()
@@ -1650,8 +1669,11 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
   ground = Ground(heights, z_range, fields.size) if heights is not None else None
   if surface is not None:
     ground = Surface(surface, ground)
-  moved = clear_buildings(net, fields, footprints)
-  shut = cut_blocked(net, footprints)
+  moved = clear_buildings(net, fields, [*footprints, *landmarks])
+  if landmarks:
+    # the lines that were moved before the routes were, whose merged edges hold the moves: they are simplified as closely
+    moved |= near_buildings(net, landmarks, CLEARANCE * 1.5)
+  shut = cut_blocked(net, [*footprints, *landmarks]) + shut_first
   corners, off, road_of = chains(net, fields, ground=ground, tight=moved)
   if widths is not None:
     assign_widths(corners, road_of, net, deep, widths)
@@ -1763,8 +1785,7 @@ def run(args) -> int:
       deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.buildings else []
-    if getattr(args, "landmarks", None):
-      footprints = footprints + landmark_footprints(args.landmarks)
+    landmarks = landmark_footprints(args.landmarks) if getattr(args, "landmarks", None) else []
     decks = []
     brushes = None
     if args.map and not getattr(args, "heightmap_heights", False) or getattr(args, "bridges", None):
@@ -1778,7 +1799,7 @@ def run(args) -> int:
     # the corners' heights are the baked ground's, which the brushes' tolerance moves from the heightmap's by metres
     surface = brushes if args.map and not getattr(args, "heightmap_heights", False) else None
     result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep, decks,
-                   surface)
+                   surface, landmarks)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, OSError, mapfile.MapError) as e:
