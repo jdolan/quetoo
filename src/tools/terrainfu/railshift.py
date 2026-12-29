@@ -23,13 +23,15 @@ REACH = 60.0  # units either side of the line that it may move
 OFFSET = 3.0  # the lattice's spacing across, a half of the heightmap's texels or so
 MOST_STEP = 2  # the most the offset moves between two stations, in lattice steps
 ROUNDS = 6
+WORKERS = 8  # processes that measure the swings of a place, which is most of the time
+STARTS = 3  # the lines that the swings begin from: the best that each penalty made, and the line as it was
 SWEEPS = 80  # the most swings
-END_TAPER = 150.0  # units over which a swing dies away before an end
+END_TAPER = 0.0  # units over which a swing dies away before an end, which then stays where it is (none: the ends move too, within the reach)
 PEAKS = 4  # the farthest places tried in turn, until a swing about one serves
 PEAK_APART = 150.0  # units between them
 WIDTHS = (100.0, 200.0, 400.0)  # the swings' widths along the line, in units
 AMOUNTS = (-48.0, -36.0, -24.0, -12.0, -6.0, 6.0, 12.0, 24.0, 36.0, 48.0)  # how far each swings it
-SCORE_EARTH = 2000.0  # square units of earth that count for a unit of the deepest departure
+SCORE_EARTH = 800.0  # square units of earth that count for a unit of the deepest departure
 PENALTIES = (0.4, 0.1, 0.02)  # square units of departure that a unit of sideways step squared costs, tried in turn
 ROAD_PENALTY = 6.0  # square units for a station on a road that the line was not on
 GAIN = 0.02  # the least that the deepest departure must fall by, in units, to count as less
@@ -69,6 +71,19 @@ def crossings(ground, path):
   return [c[2] for c in route.crossings], route.along_road
 
 
+# what a worker has of the job, set before it is forked and read there: the line's own functions, which are not passed through a pipe
+_job = {}
+
+
+def _try(o):
+  """One swing laid and measured, in a worker: (its measure, its path), or None where it is not allowed or has no profile."""
+  path = _job["lay"](o)
+  m = measure(_job["ground"], path)
+  if m is None or not _job["allowed"](path):
+    return None
+  return m, path
+
+
 def bump(t):
   """A raised cosine, 1 at t = 0 and 0 from |t| = 1 on."""
   return np.where(np.abs(t) < 1.0, np.cos(np.pi * t / 2.0) ** 2, 0.0)
@@ -99,9 +114,10 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
   barred[0, :] = barred[-1, :] = True
   barred[0, k0] = barred[-1, k0] = False
 
-  # the ends stay where they are: a swing dies away over END_TAPER units before either
+  # a swing may die away over END_TAPER units before either end, which then stays; by default the ends move with the rest, along the line's normal:
+  # sideways along the map's edge, and a railhead in open country
   at = np.arange(count) * railnet.STEP
-  taper = np.clip(np.minimum(at, at[-1] - at) / END_TAPER, 0.0, 1.0)
+  taper = np.clip(np.minimum(at, at[-1] - at) / END_TAPER, 0.0, 1.0) if END_TAPER > 0 else np.ones(count)
 
   def lay(o):
     eased, _ = railnet.ease(base + n * o[:, None], radius)
@@ -127,19 +143,39 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
   mark = np.zeros_like(shut)
   mark[r0, c0] = shut[r0, c0]
   shut_at_first = binary_dilation(mark, iterations=2) & shut  # the ground that it stood on that it should have kept off, and a cell about
+  start = crossings(ground, original)
+
+  # the workers that measure the swings of a place are forked here, before the first profile, and have the ground as it is
+  _job.update(lay=lay, allowed=allowed, ground=ground)
+  pool = None
+  if WORKERS > 1:
+    import multiprocessing
+    import warnings
+    with warnings.catch_warnings():
+      warnings.simplefilter("ignore", DeprecationWarning)
+      pool = multiprocessing.get_context("fork").Pool(WORKERS)
+  try:
+    return shift_with(pool, ground, base, n, count, k0, offset, offsets, heights, barred, road, taper, reach, lay, allowed, original, start, say)
+  finally:
+    if pool:
+      pool.terminate()
+
+
+def shift_with(pool, ground, base, n, count, k0, offset, offsets, heights, barred, road, taper, reach, lay, allowed, original, start, say):
   before = measure(ground, original)
   if before is None:
     raise ShiftError("the line cannot be graded as it is")
-  start = crossings(ground, original)
 
   def score(m):
     return m[0] + m[1] / SCORE_EARTH
 
-  best_o, best_m, best_path = here, before, original
+  best_o, best_m, best_path = np.zeros(count), before, original
 
-  # every station at once: the lattice's cheapest way across, from the profile of the line as it is
+  # every station at once: the lattice's cheapest way across, from the profile of the line as it is, for each penalty
+  starts = [(score(before), best_o, best_m, best_path)]
   for penalty in PENALTIES:
     current = np.full(count, k0)
+    kept = None
     for round_ in range(ROUNDS):
       g = heights[np.arange(count), current]
       try:
@@ -171,11 +207,26 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
         break
       if say:
         say(f"every station, penalty {penalty:g} round {round_ + 1}: deepest departure {m[0]:.2f}, earth {m[1]:.0f}")
-      if score(m) < score(best_m) - 1e-6:
-        best_o, best_m, best_path = o, m, path
+      if kept is None or score(m) < kept[0]:
+        kept = (score(m), o, m, path)
       current = moved
+    if kept is not None:
+      starts.append(kept)
 
-  # one place at a time: a swing of the offsets about a station where the profile is far from the ground, the farthest first
+  # one place at a time, from the line as it was and from the best that each penalty made: the swings find the nearest of many ways down
+  chosen = None
+  for k, (_, o, m, path) in enumerate(sorted(starts, key=lambda t: t[0])[:STARTS]):
+    if say:
+      say(f"swinging from start {k + 1}: deepest departure {m[0]:.2f}, earth {m[1]:.0f}")
+    o, m, path = swing(pool, ground, base, count, taper, reach, lay, allowed, score, o, m, path, say)
+    if chosen is None or score(m) < chosen[0]:
+      chosen = (score(m), m, path)
+  return chosen[2], before, chosen[1]
+
+
+def swing(pool, ground, base, count, taper, reach, lay, allowed, score, best_o, best_m, best_path, say):
+  """The offsets put right a place at a time: a swing of the offsets about a station where the profile is far from the ground, the farthest first,
+  kept if the score is less. Returns what the best offsets are, their measure and their path."""
   for sweep in range(SWEEPS):
     pts = railnet.resample(best_path, railnet.STEP)
     step = float(np.hypot(*np.diff(pts, axis=0).T).sum() / (len(pts) - 1))
@@ -191,17 +242,16 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
     for worst in peaks:
       # the base's station nearest to the path's
       centre = int(np.argmin(np.hypot(*(base - pts[worst]).T)))
+      swings = []
       for width in WIDTHS:
         for shift in range(centre - int(width / railnet.STEP), centre + int(width / railnet.STEP) + 1, max(1, int(width / 4 / railnet.STEP))):
           for amount in AMOUNTS:
             o = np.clip(best_o + amount * taper * bump((np.arange(count) - shift) * railnet.STEP / width), -reach, reach)
-            if np.array_equal(o, best_o):
-              continue
-            path = lay(o)
-            m = measure(ground, path)
-            if m is None or score(m) >= score(best_m) - 1e-6 or (tried is not None and score(m) >= tried[0]) or not allowed(path):
-              continue
-            tried = (score(m), o, m, path)
+            if not np.array_equal(o, best_o):
+              swings.append(o)
+      for o, found in zip(swings, pool.map(_try, swings, chunksize=2) if pool else map(_try, swings)):
+        if found is not None and score(found[0]) < score(best_m) - 1e-6 and (tried is None or score(found[0]) < tried[0]):
+          tried = (score(found[0]), o, found[0], found[1])
       if tried is not None:
         break
     if tried is None:
@@ -209,7 +259,7 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
     best_o, best_m, best_path = tried[1], tried[2], tried[3]
     if say:
       say(f"swing {sweep + 1}: deepest departure {best_m[0]:.2f}, earth {best_m[1]:.0f} (cut {best_m[2]:.1f}, bank {best_m[3]:.1f})")
-  return best_path, before, best_m
+  return best_o, best_m, best_path
 
 
 def read_lines(path, size):

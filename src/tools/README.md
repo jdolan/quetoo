@@ -1294,13 +1294,13 @@ railway's lines sideways, as a surveyor would, to where `terrainfu railgrade` ha
 `exact`), over images that were made without grading, and writes the lines as points, `{"lines": [[[x, y], ...]]}`, which `railnet --drawn` lays the
 track along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` in aces-data's Makefile).
 
-- Each line is carried by an offset at every station of its own, 10 units apart, at most `--reach` either side, and its ends stay put.
+- Each line is carried by an offset at every station of its own, 10 units apart, at most `--reach` either side, and its ends move with it, along the line's normal (a swing may be made to die away before an end with `END_TAPER`).
 - First, every station at once: the profile of least earthwork over the line as it is (`railgrade.profile`), and then the cheapest way across a lattice
   of offsets 3 apart, dynamic programming over the squares of how far the ground is from that profile, with a penalty for each step sideways, again with
-  the new line's profile, a few rounds, for each of three penalties.
+  the new line's profile, a few rounds, for each of three penalties, and the swings begin from the best three of those and of the line as it was.
 - Then one place at a time: a swing of the offsets, of a width of 100, 200 or 400 units, either way by 6 to 48, about the stations where the profile is
   farthest from the ground, the farthest first; the swing that most lessens the score, which is the deepest departure of the profile from the ground and,
-  at 2,000 square units of earth to the unit, the earth moved, is kept, and so on until none serves. A swing dies away over 150 units before an end.
+  at 800 square units of earth to the unit, the earth moved, is kept, and so on until none serves. A swing dies away over 150 units before an end.
 - Every candidate is eased (`railnet.ease`) so that no curve is tighter than `--radius` (300), and is kept only if it stands on nothing that `railnet`
   keeps lines off that the line did not, in the water or the front or at the edge, and crosses no more roads, nor more obliquely (under 55 degrees), nor
   runs along one for longer.

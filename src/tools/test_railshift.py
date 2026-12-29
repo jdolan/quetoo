@@ -57,11 +57,18 @@ class RailshiftTest(unittest.TestCase):
     self.assertGreater(float(near[:, 1].mean()), 15.0)
     self.assertLessEqual(float(np.abs(path[:, 1]).max()), railshift.REACH + 1e-6)
 
-  def test_the_ends_stay_where_they_are_and_no_curve_is_tighter_than_the_radius(self):
+  def test_the_ends_move_no_farther_than_the_reach_and_no_curve_is_tighter_than_the_radius(self):
     g, (path, before, after) = self.moved()
+    self.assertLessEqual(float(np.hypot(*(path[0] - (-700.0, 0.0)))), railshift.REACH + 1e-6)
+    self.assertLessEqual(float(np.hypot(*(path[-1] - (700.0, 0.0)))), railshift.REACH + 1e-6)
+    self.assertAlmostEqual(float(path[0][0]), -700.0, delta=0.5)  # across the line, along its normal
+    self.assertGreaterEqual(float(railnet.radii(path).min()), railnet.MIN_RADIUS * 0.95)
+
+  def test_with_an_end_taper_the_ends_stay_where_they_are(self):
+    with mock.patch.object(railshift, "END_TAPER", 200.0):
+      g, (path, before, after) = self.moved()
     self.assertEqual(tuple(np.round(path[0], 3)), (-700.0, 0.0))
     self.assertEqual(tuple(np.round(path[-1], 3)), (700.0, 0.0))
-    self.assertGreaterEqual(float(railnet.radii(path).min()), railnet.MIN_RADIUS * 0.95)
 
   def test_a_line_over_ground_that_serves_it_stays_put(self):
     g, (path, before, after) = self.moved(lambda x, y: 100.0 + 0.01 * x)
@@ -107,7 +114,7 @@ class RailshiftTest(unittest.TestCase):
       data = json.loads("".join(l for l in text.splitlines(True) if not l.startswith("//")))
       self.assertEqual(len(data["lines"]), 1)
       self.assertGreater(len(data["lines"][0]), 100)
-      self.assertEqual(data["lines"][0][0], [-700.0, 0.0])
+      self.assertAlmostEqual(data["lines"][0][0][0], -700.0, delta=0.5)
       self.assertIn("railshift", text.splitlines()[0])
       # and the file is one that railnet --drawn reads
       from terrainfu import rails
