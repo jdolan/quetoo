@@ -139,7 +139,7 @@ class Field:
   team: str
   x: float
   y: float
-  half_length: float  # the box's, along the heading
+  half_length: float  # of the rectangle along the heading that holds the box
   half_width: float
   heading: float  # degrees, 0 along +x
   hangars: list = field(default_factory=list)  # (x, y)
@@ -191,11 +191,16 @@ class Field:
 def read_fields(entities) -> list:
   """The fields of a scenario part's parsed entities: each `func_aerodrome_team*` that has a box, its `info_aircraft_spawn`s by
   `target`, and the hangars, which belong to the field they stand nearest. A `func_aerodrome_team*` with no `mins` and `maxs` is an
-  air start, in the sky, and is left out."""
+  air start, in the sky, and is left out.
+
+  A field's box lies along the world's axes, whichever way its aircraft face, so its half extents along the heading and across it are
+  those of the smallest rectangle along the heading that holds the box: for a heading `a` and a box of half extents (bx, by), the
+  length is bx |cos a| + by |sin a|, and the width bx |sin a| + by |cos a|. A road kept out of the field's zone is then kept out of the
+  box itself, which the box's x extent taken for the length is not for a field that faces along y or a little off an axis."""
   def vec(text):
     return [float(v) for v in text.split()]
 
-  fields = {}
+  fields, boxes = {}, {}
   for e in entities:
     if e.classname.startswith("func_aerodrome_team"):
       k = e.keys
@@ -207,8 +212,8 @@ def read_fields(entities) -> list:
         name = k["targetname"]
       except (KeyError, ValueError) as err:
         raise AerodromesError(f"an aerodrome lacks its targetname, origin, mins or maxs: {err!r}") from err
-      fields[name] = Field(name, e.classname[-1], origin[0], origin[1], max(abs(mins[0]), abs(maxs[0])),
-                           max(abs(mins[1]), abs(maxs[1])), 0.0)
+      boxes[name] = max(abs(mins[0]), abs(maxs[0])), max(abs(mins[1]), abs(maxs[1]))
+      fields[name] = Field(name, e.classname[-1], origin[0], origin[1], boxes[name][0], boxes[name][1], 0.0)
   if not fields:
     raise AerodromesError("no func_aerodrome_team1 or _team2 in the file")
   headings = {}
@@ -220,6 +225,10 @@ def read_fields(entities) -> list:
       headings.setdefault(f.name, []).append(round(vec(k.get("angles", "0 0 0"))[1]) % 360)
   for name, angles in headings.items():
     fields[name].heading = float(max(set(angles), key=angles.count))
+  for name, f in fields.items():
+    c, s = abs(math.cos(math.radians(f.heading))), abs(math.sin(math.radians(f.heading)))
+    (bx, by) = boxes[name]
+    f.half_length, f.half_width = bx * c + by * s, bx * s + by * c
   for e in entities:
     if e.classname == "func_hangar":
       x, y = vec(e.keys["origin"])[:2]

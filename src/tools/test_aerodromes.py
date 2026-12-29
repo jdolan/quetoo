@@ -16,13 +16,13 @@ SIZE = 6000.0  # the world's extent, in units
 PIXELS = 768  # 7.8 units to a pixel
 
 
-def part(*fields):
-  """A scenario part of aerodromes: each (name, team, x, y, heading), a box of 368.73 by 184.36, eight spawns along its
-  rear and four hangars behind them."""
+def part(*fields, box=(368.73, 184.36)):
+  """A scenario part of aerodromes: each (name, team, x, y, heading), a box whose half extents along x and y are `box`'s (the
+  box lies along the world's axes, whatever way the field faces), eight spawns along its rear and four hangars behind them."""
   text = []
   for name, team, x, y, heading in fields:
     text.append(f'{{\n"classname" "func_aerodrome_team{team}"\n"targetname" "{name}"\n"origin" "{x} {y} 10"\n'
-                f'"mins" "-368.73 -184.36 -5"\n"maxs" "368.73 184.36 25"\n}}\n')
+                f'"mins" "{-box[0]} {-box[1]} -5"\n"maxs" "{box[0]} {box[1]} 25"\n}}\n')
     sign = 1 if heading == 0 else -1
     for k in range(8):
       text.append(f'{{\n"classname" "info_aircraft_spawn"\n"target" "{name}"\n'
@@ -73,6 +73,26 @@ class FieldsTest(unittest.TestCase):
     self.assertEqual(len(fields["a"].hangars), 4)
     self.assertAlmostEqual(fields["a"].half_length, 368.73)
     self.assertAlmostEqual(fields["a"].half_width, 184.36)
+
+  def test_a_box_that_lies_across_the_heading_is_read_by_its_extent_along_it(self):
+    # the entity's box lies along the world's axes, so a field that faces north on a box 187.5 wide and 375 long, as Argonne's do, is 375 long
+    f = aerodromes.read_fields(part(("a", 1, 0, 0, 90), box=(187.5, 375.0)))[0]
+    self.assertAlmostEqual(f.half_length, 375.0)
+    self.assertAlmostEqual(f.half_width, 187.5)
+    f = aerodromes.read_fields(part(("a", 1, 0, 0, 270), box=(187.5, 375.0)))[0]
+    self.assertAlmostEqual(f.half_length, 375.0)
+    self.assertAlmostEqual(f.half_width, 187.5)
+
+  def test_the_zone_holds_the_whole_box_whatever_way_the_field_faces(self):
+    # a field that faces a little off the axes, as most do, has a box that no rectangle along its heading of the box's own size holds
+    for box in ((375.0, 187.5), (187.5, 375.0)):
+      for heading in (0, 8, 15, 20, 90, 110, 200, 340):
+        f = aerodromes.read_fields(part(("a", 1, 100, 200, heading), box=box))[0]
+        zone = f.zone()
+        for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+          x, y = 100 + sx * box[0], 200 + sy * box[1]
+          sides = [(bx - ax) * (y - ay) - (by - ay) * (x - ax) for (ax, ay), (bx, by) in zip(zone, zone[1:] + zone[:1])]
+          self.assertTrue(all(c >= -1e-6 for c in sides) or all(c <= 1e-6 for c in sides), (box, heading, sx, sy))
 
   def test_the_road_ends_behind_the_end_hangars_whichever_way_the_field_faces(self):
     for heading, sign in ((0, 1), (180, -1)):
