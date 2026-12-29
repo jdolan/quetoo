@@ -413,6 +413,21 @@ class DecksTest(unittest.TestCase):
     self.assertEqual(roadnet.ease_hairpins(chain([(21, 0), (0, 0), (11.5, -17.6), (13, -30)])[:3]), 1)
     self.assertEqual(roadnet.ease_hairpins(pins), 0)
 
+  def test_the_surface_is_the_brushes_top_where_there_is_one_and_the_heightmaps_where_not(self):
+    class Brushes:
+      def at(self, x, y):
+        return (7.0 + x / 100.0, (0, 0, 1)) if 0.0 <= x <= 100.0 else None
+    class Heightmap:  # as roadnet.Ground.at: a number, or an array
+      def at(self, x, y):
+        return np.full(np.shape(x), 3.0) if np.ndim(x) else 3.0
+    surface = roadnet.Surface(Brushes(), Heightmap())
+    self.assertEqual(surface.at(50.0, 0.0), 7.5)
+    self.assertEqual(surface.at(150.0, 0.0), 3.0)
+    got = surface.at(np.array([-10.0, 0.0, 50.0, 120.0]), np.zeros(4))
+    np.testing.assert_allclose(got, [3.0, 7.0, 7.5, 3.0])
+    self.assertEqual(got.shape, (4,))
+    self.assertEqual(surface.at(np.array([[10.0, 200.0]]), np.zeros((1, 2))).shape, (1, 2))
+
   def test_a_road_that_runs_the_other_way_is_carried_in_its_own_direction(self):
     corners = self.corners([150, 100, 50, 0, -50, -100, -150])
     roadnet.lay_decks(corners, [self.deck()])

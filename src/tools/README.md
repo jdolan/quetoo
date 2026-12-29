@@ -937,6 +937,9 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   and the road's end stands out past the join, is left out (`drop_hooks`), if the straight that is left lies within the painted road; `aces_lines.py net`
   finds the corners where a road turns back. The corner of a hairpin, where the legs are longer than that, is eased into two 4 units along the legs
   (`ease_hairpins`, named `<name>` and `<name>e`), so that the road turns by about half as much at each, if their straight lies within the painted road.
+- Given the `--map`, the corners' heights are the map's baked ground's, the tops of its brushes (`Surface`), and the straights lie within a unit of
+  it: the brushes simplify the heightmap by their `--tolerance`, which is up to 6 m on a steep bank, and a road at the heightmap's height lay that much
+  under the ground that a vehicle drives on, or over it. `--heightmap-heights` keeps the heightmap's. `check_roads.py --map` checks against the brushes.
 - A road is one chain, `r<n>f<k>`, from the edge's first end to its last. A corner is placed at each bend and no more than
   100 units apart, each the farthest along the road that one straight reaches while it lies within 2 units of the
   centre-line and inside the painted road: a straight road is a corner every 100 units. A dead end's last corner is 4 units
