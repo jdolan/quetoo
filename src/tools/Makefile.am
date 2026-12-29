@@ -26,10 +26,12 @@ EXTRA_DIST = \
 	terracefu.py \
 	test_terracefu.py \
 	terrainfu/aerodromes.py \
+	terrainfu/bridges.py \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
 	terrainfu/chart.py \
+	terrainfu/country.py \
 	terrainfu/dem.py \
 	terrainfu/detail.py \
 	terrainfu/front.py \
@@ -39,10 +41,14 @@ EXTRA_DIST = \
 	terrainfu/london.py \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
+	terrainfu/par.py \
+	terrainfu/raillayer.py \
 	terrainfu/roadmap.py \
 	terrainfu/railnet.py \
+	terrainfu/rails.py \
 	terrainfu/roadnet.py \
 	terrainfu/roads.py \
+	terrainfu/roadwidths.py \
 	terrainfu/streets.py \
 	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
@@ -52,8 +58,12 @@ EXTRA_DIST = \
 	test_terrainfu.py \
 	test_roadnet.py \
 	test_railnet.py \
+	test_rails.py \
+	test_bridges.py \
+	test_par.py \
 	test_aerodromes.py \
 	test_dem.py \
+	bridgefu.py \
 	tools-env.sh \
 	matfu.py \
 	test_matfu.py \
