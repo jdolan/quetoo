@@ -125,15 +125,15 @@ class BlockTest(unittest.TestCase):
     with mock.patch.object(blockfu, "LANE_PIXELS", 804):
       strips = blockfu.lanes(terrain, 400.0)
     clears = {c for _, _, c in strips}
-    self.assertEqual(clears, {4.0, 3.0})
-    along = [(a, b) for a, b, c in strips if c == 4.0]
+    self.assertEqual(clears, {4.0 + blockfu.LANE_SIMPLE, 3.0 + blockfu.LANE_SIMPLE})
+    along = [(a, b) for a, b, c in strips if c > 4.0]
     self.assertTrue(all(abs(a[1] - b[1]) < 1.0 for a, b in along), "the main road runs east")
     self.assertLessEqual(len(along), 3, "a straight street is a few strips, not one to a point of its line")
 
   def test_the_pieces_of_an_outline_are_convex_outside_the_strip_and_keep_to_the_hull(self):
     square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
     planes = blockfu.strip((10.0, -5.0), (10.0, 10.0), 3.0)
-    pieces = blockfu.kept_off(square, [(planes, (0.0, -10.0, 20.0, 15.0))])
+    pieces = blockfu.kept_off(square, blockfu.StripIndex([(planes, (0.0, -10.0, 20.0, 15.0))]))
     self.assertGreaterEqual(len(pieces), 2)
     for piece in pieces:
       self.assertGreater(blockfu.area(piece), 0.0, "counterclockwise")
@@ -149,7 +149,7 @@ class BlockTest(unittest.TestCase):
     self.assertAlmostEqual(total, 400.0 - 6.0 * 13.0, delta=0.5)
     # a strip that does not reach it leaves it whole
     far = blockfu.strip((100.0, 0.0), (100.0, 10.0), 3.0)
-    self.assertEqual(blockfu.kept_off(square, [(far, (90.0, -10.0, 110.0, 20.0))]), [square])
+    self.assertEqual(blockfu.kept_off(square, blockfu.StripIndex([(far, (90.0, -10.0, 110.0, 20.0))])), [square])
 
   def test_a_vault_is_one_solid_that_arches_from_its_sides_to_its_middle(self):
     entities = ground_map()
