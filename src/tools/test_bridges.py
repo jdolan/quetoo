@@ -412,6 +412,15 @@ class DecksTest(unittest.TestCase):
     self.assertEqual(roadnet.ease_hairpins(chain([(0, 0), (30, 0), (30, -30)])), 0)
     self.assertEqual(roadnet.ease_hairpins(chain([(21, 0), (0, 0), (11.5, -17.6), (13, -30)])[:3]), 1)
     self.assertEqual(roadnet.ease_hairpins(pins), 0)
+    # a street that turns back in a leg of 6 is eased by two fifths of it, as London's was (110.08 degrees, legs 5.7 and 14.8), and a leg under 5 is not
+    narrow = chain([(29.2, -8.7), (5.7, 0.2), (0, 0), (4.6, 14.1), (2.0, 25.3)])
+    self.assertEqual(roadnet.ease_hairpins(narrow), 1)
+    self.assertEqual([c.name for c in narrow], ["r1f0", "r1f1", "r1f2", "r1f2e", "r1f3", "r1f4"])
+    for a, b, c in zip(narrow, narrow[1:], narrow[2:]):
+      u, v = (a.x - b.x, a.y - b.y), (c.x - b.x, c.y - b.y)
+      turn = 180.0 - math.degrees(math.acos((u[0] * v[0] + u[1] * v[1]) / math.hypot(*u) / math.hypot(*v)))
+      self.assertLess(turn, 110.0, (a.name, b.name, c.name))
+    self.assertEqual(roadnet.ease_hairpins(chain([(29.2, -8.7), (4.0, 0.15), (0, 0), (4.6, 14.1), (2.0, 25.3)])), 0)
 
   def test_the_surface_is_the_brushes_top_where_there_is_one_and_the_heightmaps_where_not(self):
     class Brushes:

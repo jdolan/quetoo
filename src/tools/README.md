@@ -961,7 +961,7 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   meet, are joined by a straight edge, so that they are one net; what lies farther apart stays a piece of its own, and is said.
 - A corner at the tip of a hook, where the road turns back by more than 110 degrees in a leg of 15 units or less, as where two pieces were joined
   and the road's end stands out past the join, is left out (`drop_hooks`), if the straight that is left lies within the painted road; `aces_lines.py net`
-  finds the corners where a road turns back. The corner of a hairpin, where the legs are longer than that, is eased into two 4 units along the legs
+  finds the corners where a road turns back. The corner of a hairpin, where the legs are longer than that, is eased into two 4 units along the legs (two fifths of the shorter leg, where it is under 10 and no less than 5)
   (`ease_hairpins`, named `<name>` and `<name>e`), so that the road turns by about half as much at each, if their straight lies within the painted road.
 - Given the `--map`, the corners' heights are the map's baked ground's, the tops of its brushes (`Surface`), and the straights lie within a unit of
   it: the brushes simplify the heightmap by their `--tolerance`, which is up to 6 m on a steep bank, and a road at the heightmap's height lay that much
