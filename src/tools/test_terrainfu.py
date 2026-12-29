@@ -866,6 +866,62 @@ class WaterEndsTest(unittest.TestCase):
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class WaterStreamTest(unittest.TestCase):
+  """A stream, which is narrow, on a steep fall: its water keeps to the ground, where a river's lies a dozen metres under it."""
+
+  @staticmethod
+  def ground(slope):
+    return lambda x, y: 400.0 - slope * x
+
+  @staticmethod
+  def blue(rows):
+    blue = np.zeros((61, 101))
+    blue[30 - rows // 2:31 + rows // 2, 5:96] = 1.0
+    return blue
+
+  def plan(self, rows, slope, streams=True):
+    was = water.STREAM_SLOPE
+    if not streams:
+      water.STREAM_SLOPE = 1e9
+    try:
+      # a wide river on a steep fall is a canyon by the planner's own check, which this does not test
+      return water.plan_water(WaterSpec(self.blue(rows), max_below=1e9), self.ground(slope), (0, 1000), (0, 600), 20)
+    finally:
+      water.STREAM_SLOPE = was
+
+  def under(self, plan, slope):
+    """How far the water lies under the ground along the stream's middle."""
+    ground = self.ground(slope)
+    return [ground(x, 300) - plan.level_at(x, 300) for x in range(250, 800, 50)]
+
+  def test_a_stream_on_a_steep_fall_keeps_to_the_ground(self):
+    old, new = self.plan(3, 0.4, streams=False), self.plan(3, 0.4)
+    self.assertGreater(max(self.under(old, 0.4)), 8.0)
+    # a pixel's fall, which the bank takes the lowest of, and the freeboard
+    self.assertLessEqual(max(self.under(new, 0.4)), 5.0)
+    # and still falls downstream, never rising
+    levels = [new.level_at(x, 300) for x in range(100, 900, 50)]
+    self.assertEqual(levels, sorted(levels, reverse=True))
+
+  def test_a_wide_river_on_a_steep_fall_is_planned_as_it_was(self):
+    old, new = self.plan(9, 0.4, streams=False), self.plan(9, 0.4)
+    self.assertTrue(np.array_equal(old.bed, new.bed))
+    self.assertTrue(np.array_equal(old.level, new.level, equal_nan=True))
+
+  def test_a_stream_on_a_gentle_fall_is_planned_as_it_was(self):
+    old, new = self.plan(3, 0.05, streams=False), self.plan(3, 0.05)
+    self.assertTrue(np.array_equal(old.bed, new.bed))
+    self.assertTrue(np.array_equal(old.level, new.level, equal_nan=True))
+
+  def test_the_streams_are_the_narrow_steep_pixels(self):
+    body = self.blue(3) > 0
+    ground = np.fromfunction(lambda r, c: 400.0 - 0.4 * c * 10.0, body.shape)
+    self.assertTrue(water._streams(body, ground, 10.0, 10.0)[30, 40])
+    self.assertFalse(water._streams(self.blue(9) > 0, ground, 10.0, 10.0)[30, 40])
+    self.assertFalse(water._streams(body, ground * 0.1, 10.0, 10.0)[30, 40])
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
 class QuadtreeWaterTest(WaterTest):
   """The rivers and ponds of WaterTest, on terrain laid as quadtrees, whose finest leaves the water refines to."""
 
@@ -3222,9 +3278,10 @@ class GradeTest(unittest.TestCase):
     # the water lies a freeboard below its banks, and a little more where the river runs steep, as here it climbs
     # up to eight in a hundred, where `terrainfu brushes` lowers it toward the water just downstream
     before, after = self.water_above_banks(z, blue, 15), self.water_above_banks(graded, blue, 15)
-    # (the ripples are 40 high, more than a ridge that the water is cut through: it rises to them, from each end)
-    self.assertGreater(float(np.median(before)), 3)
-    self.assertGreater(float(before.max()), 5)
+    # (the ripples are 40 high, more than a ridge that the water is cut through: it rises to them, from each end; and the river is
+    # narrow, so that on the steep fall of a ripple the planner holds it to the ground that touches it, and it floats less above the banks)
+    self.assertGreater(float(np.median(before)), 2)
+    self.assertGreater(float(before.max()), 4)
     self.assertLess(float(np.median(after)), 1.6)
     self.assertLess(float(after.max()), 4)
     self.assertGreater(float(after.min()), 0)

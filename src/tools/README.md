@@ -525,6 +525,19 @@ is `--cell` / 2^n across, the nearest to `--finest`; a cell of 188 with `--fines
 or 24. A vertex inside the edge of a larger leaf takes the height on that edge's line, exactly, as a refined
 cell's seam does, so that no crack opens.
 
+A river's water is held under the lowest ground a few pixels about it, and averaged over the reach downstream, so that on a
+fall it lies under the ground by about 35 m of run to the unit of slope: a river in a valley, falling a hundredth, by a
+third of a metre, and a brook down a hillside of 0.4, by a dozen, in a trench whose sheer walls the finest leaves cannot
+grade. Where the water is no wider than `STREAM_WIDTH` (40 m) for `BANK_REACH` pixels about, and the ground under it falls at
+least `STREAM_SLOPE` (0.12), it is a stream's: held by the ground that touches it alone, and not averaged downstream, it
+keeps within a pixel's fall and the freeboard of the ground. Wide or gentle water is planned as it was, bit for bit, but for
+water below a stream, which may stand a quarter higher where the stream's own low water held it down.
+
+A stream cannot lose the rim: a dry vertex within a leaf and a half of the water takes the water's height, so the water
+lies under the ground of every vertex that near it, and a stream painted across a slope lies under its downhill ground by the
+slope across it times about 65 m. Paint a stream down the fall line. Cappy's south-west stream, painted across a hillside of
+0.2 to 0.5, lay 22.6 under the ground at its deepest; painted down the fall line it lies 2 to 5 under it, and 11 at the most.
+
 The shoreline is where the water's plane meets the ground's, a straight line across each triangle, so the
 leaves within `--shore-width` of the water's painted edge, either side, halve on down to `--shore`. The water is
 laid over the leaves that hold its carve, and `--water-margin` finest leaves more, whatever their size, and
