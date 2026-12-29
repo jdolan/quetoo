@@ -1138,9 +1138,10 @@ there until real ones are: a model with the same files replaces one without a ch
 ### Roads, and driving
 
 The corners that a vehicle drives between are `path_corner`s, and are not entities. A map's own are in
-`scenarios/<map>/_roads.ent`, which the maps tool writes (`terrainfu roadnet`), one `path_corner` to a corner; a scenario
-adds its own by hand, for a convoy's route, and they join the same table. The game reads them at the level's start into one
-table of up to 16,384 corners, and frees every entity that it spawns for one. A corner's keys:
+`scenarios/<map>/_roads.ent` and, where it has a railway, `_rails.ent`, which the maps tool writes (`terrainfu roadnet` and
+`railnet`), one `path_corner` to a corner; a scenario adds its own by hand, for a convoy's route, and they join the same
+table. The game reads them at the level's start into one table of up to 16,384 corners, and frees every entity that it spawns
+for one. A corner's keys:
 
 | Key | Meaning |
 |---|---|
