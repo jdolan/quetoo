@@ -948,9 +948,18 @@ def corners(ground: Ground, route: Route, first: int = 1) -> list:
 
 
 def ent_text(ground: Ground, routes, name: str, args_text: str) -> str:
-  """The map's `_rails.ent`: a head of comment lines, then every line's chain of `path_corner`."""
+  """The map's `_rails.ent`: a head of comment lines, then every line's chain of `path_corner`. A name that two corners have is refused: the
+  game reads a corner by its name, and a line `west` with a corner 21 and a line `west2` with a corner 1 have both `west21`."""
   from .roadnet import corner_text
   chains = [corners(ground, r) for r in routes]
+  owner, clashes = {}, {}
+  for route, chain in zip(routes, chains):
+    for c in chain:
+      if owner.setdefault(c.name, route.line.name) != route.line.name:
+        clashes.setdefault(c.name, {owner[c.name]}).add(route.line.name)
+  if clashes:
+    raise RailnetError("two lines have a corner of one name: " + "; ".join(f"{n} of {' and '.join(sorted(lines))}" for n, lines in sorted(clashes.items()))
+                       + ": name the lines so that none is another's name and digits")
   head = [f"// {name}'s railways, as chains of path_corner for the trains that run on them: one chain a line, in the order of the points file, from its",
           f"// first end to its last, which a train runs both ways and turns round at the end of. Made by `terrainfu railnet {args_text}`: do not edit it, but its",
           "// points file, and make it again. Corners stand no more than 100 units apart, and on a curve so that no chord lies",
@@ -1079,10 +1088,18 @@ def run(args) -> int:
       print("terrainfu railnet: --picture needs --chart", file=sys.stderr)
       return 1
     picture(ground, routes, args.chart, args.picture, args.name)
-  if args.ent:
-    with open(args.ent, "w", encoding="utf-8") as f:
-      f.write(ent_text(ground, routes, args.name, " ".join(sys.argv[2:])))
-  if args.json:
-    with open(args.json, "w", encoding="utf-8") as f:
-      json.dump(dict(map=args.name, size=args.size, lines=lines_json(routes)), f, indent=1)
-  return 1 if errors or any(r.problems for r in routes) else 0
+  if errors:
+    # a line that could not be laid is a track with a gap: the files the map is built from are left as they were, not written without it
+    if args.ent or args.json:
+      print(f"terrainfu railnet: {len(errors)} of {len(lines)} lines could not be laid, so {' and '.join(p for p in (args.ent, args.json) if p)} "
+            "is not written", file=sys.stderr)
+    return 1
+  try:
+    if args.ent:
+      mapfile.write_atomic(args.ent, ent_text(ground, routes, args.name, " ".join(sys.argv[2:])))
+    if args.json:
+      mapfile.write_atomic(args.json, json.dumps(dict(map=args.name, size=args.size, lines=lines_json(routes)), indent=1))
+  except (RailnetError, OSError) as e:
+    print(f"terrainfu railnet: {e}", file=sys.stderr)
+    return 1
+  return 1 if any(r.problems for r in routes) else 0
