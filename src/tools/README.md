@@ -1004,8 +1004,10 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   than half the routed roads' length lay within one, and 626 stretches were left off), leave `--buildings` off, with the `--map` for the
   heights alone, and the roads keep to the painted middle.
 - `--landmarks JSON` gives it the footprints of the landmarks that `blockfu --landmarks` stands, and only those (a box's and a vault's
-  rectangle turned with its landmark, a prism's circle about its outer corners): the line goes round them as it goes round a building,
-  and a stretch that goes through one no move clears is left off, so the net finds another street or stays in the pieces it was.
+  rectangle turned with its landmark, a prism's circle about its outer corners). Where a building's footprint is cleared from the roads
+  that the hubs keep, a landmark's is cleared from all the painted roads before the hubs' roads are chosen: the line goes round it
+  as it goes round a building, and a stretch that goes through one no move clears is left off the graph, so that the hubs' roads
+  go by another street, and the net is left in pieces only where no other street joins them.
 - The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
 - It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
   (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
