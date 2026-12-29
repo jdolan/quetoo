@@ -231,8 +231,7 @@ class Ground:
     self.forbidden = np.zeros((n, n), dtype=bool)
     self.cost = np.ones((n, n), dtype=np.float32)
     self.wall = self.front >= FRONT_WALL
-    self.sides = None
-    self.behind = None
+    self.territories = None  # label of the part of the map that lies between the front's walls, one for each team's, once the costs are made
     self.places = []  # (kind, x, y) of each village and aerodrome, which a line is said to pass
 
   def xy(self, row, col):
@@ -298,8 +297,8 @@ class Ground:
     cost += FRONT_COST * np.clip(1.0 - self.front_distance / FRONT_NEAR, 0.0, 1.0)
     self.cost = cost.astype(np.float32)
 
-    # which side of the front a cell is on, for a line that keeps to its team's
-    self.sides, _ = label(~self.wall)
+    # which territory a cell is in, the part of the map that a team stands on, cut off from the others' by the front, for a line that keeps to its team's
+    self.territories, _ = label(~self.wall)
 
   def snap(self, x, y, reach: int = 8):
     """The free cell nearest a point, within `reach` cells, and how far from the point it is, in units."""
@@ -568,14 +567,14 @@ def lay_line(ground: Ground, line: Line) -> Route:
     snapped.append((r, c))
     if off > 3 * ground.cell:
       route.said.append(f"the point {x:.0f} {y:.0f} is a wall, and the line starts {off:.0f} units from it")
-  # the side of the front that its team is on: the side of its first point
-  side = ground.sides[snapped[0]] if ground.sides is not None else 0
-  if side == 0 and ground.sides is not None:
+  # the territory that its team stands on: that of its first point
+  territory = ground.territories[snapped[0]] if ground.territories is not None else 0
+  if territory == 0 and ground.territories is not None:
     raise RailnetError(f"{line.name}: its first point is in the front")
   allowed = free.copy()
   if line.band is not None:
     near, far = line.band
-    allowed &= (ground.sides == side) & (ground.front_distance >= near) & (ground.front_distance <= far)
+    allowed &= (ground.territories == territory) & (ground.front_distance >= near) & (ground.front_distance <= far)
   # it keeps RULE_EDGE units from the map's edge, but for where it runs off: an end within a stride of the edge has that much of the line
   # about it to come in square
   if line.edge > 0:
