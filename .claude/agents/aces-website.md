@@ -22,7 +22,7 @@ launches and licences. Its worktrees are not for you: see below.
   - Never stash, reset, check out or reformat what you didn't write.
   - Commit your own changes, by path. Leave Jay's uncommitted edits for Jay, unless Jay says to commit them.
 - **Never push, and don't ask to.** A push to `main` is a deploy to the live site. Jay says when.
-- `~/Coding/quetoo-www` is quetoo.org, which still runs until it redirects here. Change it only when asked.
+- `~/Coding/quetoo-www` is quetoo.org, whose every page redirects here. Change it only when asked.
 - The coordinating session may be serving the site already, on http://localhost:1314. Look there before you start a
   server, and take a port of your own if you need one.
 
