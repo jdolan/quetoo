@@ -640,6 +640,48 @@ class Footprint:
     return dist, away
 
 
+@dataclass
+class Disc:
+  """A round base: a prism's, as a gasholder's, by its outer circle."""
+  x: float
+  y: float
+  r: float
+
+  @property
+  def radius(self) -> float:
+    return self.r
+
+  def clearance(self, pts):
+    """As `Footprint.clearance`."""
+    d = np.asarray(pts, dtype=np.float64) - (self.x, self.y)
+    far = np.hypot(d[:, 0], d[:, 1])
+    return np.maximum(far - self.r, 0.0), d / np.maximum(far, 1e-9)[:, None]
+
+
+def landmark_footprints(path: str) -> list:
+  """The bases of the landmarks that `blockfu --landmarks` stands, from the same JSON: a box's and a vault's rectangle, turned
+  with its landmark, and a prism's circle about its outer corners. Only these: the blocks that cover London's streets are not."""
+  try:
+    with open(path) as f:
+      marks = json.load(f)
+    out = []
+    for mark in marks:
+      x, y = mark["at"]
+      turn = math.radians(mark.get("angle", 0))
+      c, s = math.cos(turn), math.sin(turn)
+      for part in mark["parts"]:
+        px, py = part.get("at", (0, 0))
+        cx, cy = x + px * c - py * s, y + px * s + py * c
+        if "box" in part or "vault" in part:
+          w, d = part["box"] if "box" in part else part["vault"]
+          out.append(Footprint(cx, cy, turn, w / 2, d / 2))
+        else:
+          out.append(Disc(cx, cy, max(part["radius"])))
+    return out
+  except (OSError, ValueError, KeyError, TypeError) as e:
+    raise RoadnetError(f"{path}: not the landmarks of blockfu: {e}") from e
+
+
 def read_footprints(map_path: str, manifest_path: str) -> list:
   """The bases of a generated map's buildings, as `chart.read_buildings` reads them."""
   from .chart import ChartError, read_buildings
@@ -1667,6 +1709,8 @@ def add_arguments(p):
                                                f"is moved from, with --buildings, where it is within {CLEARANCE:g} units of one and the painted road has room")
   p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints: leave it off "
                                                       "where the footprints, the bounding boxes of the models, cover the streets (London's blocks)")
+  p.add_argument("--landmarks", metavar="JSON", help="the landmarks that blockfu stands, whose footprints the roads go round, or are cut "
+                                                      "by where they cannot: the buildings of London, which --buildings must leave off")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
                  help="how wide the ground paints a back road, or a back road and a main road, as `terrainfu ground --road-width` takes "
@@ -1719,6 +1763,8 @@ def run(args) -> int:
       deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.buildings else []
+    if getattr(args, "landmarks", None):
+      footprints = footprints + landmark_footprints(args.landmarks)
     decks = []
     brushes = None
     if args.map and not getattr(args, "heightmap_heights", False) or getattr(args, "bridges", None):

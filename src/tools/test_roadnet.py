@@ -437,6 +437,43 @@ class RoadnetTest(unittest.TestCase):
     np.testing.assert_allclose(away[1], (0.0, 1.0), atol=1e-9)
     self.assertEqual(float(dist[2]), 0.0)
 
+  def test_the_landmarks_of_blockfu_are_footprints_that_turn_with_them(self):
+    with tempfile.TemporaryDirectory() as d:
+      path = os.path.join(d, "landmarks.json")
+      with open(path, "w") as f:
+        json.dump([{"name": "Hall", "at": [100, 200], "angle": 90, "parts": [
+            {"box": [20, 10], "z": [0, 30]}, {"at": [30, 0], "vault": [8, 40], "z": [5, 12]},
+            {"at": [0, 20], "sides": 8, "radius": [6, 3], "z": [0, 50]}]}], f)
+      got = roadnet.landmark_footprints(path)
+      self.assertEqual(len(got), 3)
+      box, vault, round_ = got
+      # turned a quarter: the box's 20 runs along y, and the vault's part at (30, 0) stands at (100, 230), the round one at (80, 200)
+      self.assertAlmostEqual(box.x, 100.0)
+      self.assertAlmostEqual(box.y, 200.0)
+      self.assertAlmostEqual(float(box.clearance(np.array([[100.0, 215.0]]))[0][0]), 5.0, places=6)
+      self.assertAlmostEqual(float(box.clearance(np.array([[107.0, 200.0]]))[0][0]), 2.0, places=6)
+      self.assertAlmostEqual(vault.x, 100.0)
+      self.assertAlmostEqual(vault.y, 230.0)
+      self.assertAlmostEqual(round_.x, 80.0)
+      self.assertAlmostEqual(round_.y, 200.0)
+      self.assertEqual(round_.r, 6.0)
+      dist, away = round_.clearance(np.array([[80.0, 210.0], [80.0, 200.0]]))
+      self.assertAlmostEqual(float(dist[0]), 4.0, places=6)
+      np.testing.assert_allclose(away[0], (0.0, 1.0), atol=1e-9)
+      self.assertEqual(float(dist[1]), 0.0)
+      with open(path, "w") as f:
+        f.write("[{}]")
+      with self.assertRaises(roadnet.RoadnetError):
+        roadnet.landmark_footprints(path)
+
+  def test_a_road_that_runs_into_a_landmark_goes_round_it_or_is_cut(self):
+    f = fields_of(terrain([[(-450, 0), (450, 0)]], width=3))
+    tower = [roadnet.Disc(0.0, Y0 + 2.0, 6.0)]
+    got = roadnet.build(f, spec(), whole=True, footprints=tower)
+    self.assertEqual(got["report"].errors, [])
+    for c in got["corners"]:
+      self.assertGreaterEqual(float(tower[0].clearance(np.array([[c.x, c.y]]))[0][0]), roadnet.BLOCKED, (c.x, c.y))
+
   def test_a_hubs_file_is_json_with_comments_and_says_what_is_wrong(self):
     with tempfile.TemporaryDirectory() as d:
       path = os.path.join(d, "hubs.json")
