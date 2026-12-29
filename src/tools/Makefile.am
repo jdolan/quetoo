@@ -64,6 +64,7 @@ EXTRA_DIST = \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
 	test_roadnet.py \
+	test_railgrade.py \
 	test_railnet.py \
 	test_ring.py \
 	test_rails.py \
