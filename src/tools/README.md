@@ -1284,6 +1284,15 @@ blockfu --paint textures/aces/roofs.jpg
   block stands on.
 - `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
   the chart shows them.
+- `--along ROADS` and `--streets WIDTH` stand no block within a lane of a street's middle: `--lane MAIN SIDE` units, 4 and 3
+  by default, either side of a main road's (painted 3.5 units or more from its middle to its edge) or a side road's. A block's
+  outline is the hull of its pixels, which holds a street that bends round it, so that a lorry drove through a solid, and a pilot
+  struck a wall in the street's middle that nothing drew. Each outline is cut from the strips into convex pieces at its height;
+  no other block changes. `--along` takes the roads that vehicles drive, a `terrainfu roadnet` file (its straights, as they are),
+  and `--streets` the terrain map's painted streets of that half-width or more, from the same centre-lines that roadnet uses.
+  Not every painted street: London has 4,100 km of them, and a block is a convex solid, so clearing them all stands four
+  hundred thousand where there were twenty-eight thousand, past quemap's `MAX_BSP_PLANES` and a pk3's hundred megabytes.
+  Roads first, then the wide streets, until the map's plane and size budget is spent; the narrow streets stay in their blocks.
 
 ## bridgefu
 
