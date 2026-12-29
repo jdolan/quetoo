@@ -201,7 +201,7 @@ lists a subcommand's options.
 | `terrainfu aerodromes` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
 | `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
 | `terrainfu railnet` | a railway for each team, the flattest way between points chosen by hand, as one chain of `path_corner` a line, which trains run both ways | the heightmap, terrain map and front's mask, and a points file |
-| `terrainfu raillayer` | a map's railway, as a layer of its `.xcf` to look at, named for no group that `terrainfu xcf` reads | a layered `.xcf` and `_rails.ent` |
+| `terrainfu raillayer` | a map's first railway, drawn once as the layer `rails` of its `.xcf`, which the painter owns from then on | a layered `.xcf` and `_rails.ent` |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -1176,7 +1176,8 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   (its grades, what it crosses, how near the front, whether it stands in water or on kept-off ground, which are errors) and warns where
   it breaks the rule. A line drawn that no entry of the file is at, and an entry with no drawing, are errors that name them.
   Where there is no drawing, which is a map's first railway, `make rails-<map>` lays it from the points as before and draws it
-  as the layer (`terrainfu raillayer`), from which it is read from then on.
+  as the layer (`terrainfu raillayer`), from which it is read from then on: the search is the way a map's first railway is made, and it is
+  not run again, so that it never lays over what the painter has done to the layer.
 - `--check-only ENT --drawn PNG` lays nothing: it reads a `_rails.ent` back against the drawing and exits 1 where the track lies
   more than 120 units from the drawing, or the drawing from the track. aces-data's `make check-rails-<map>` runs it.
 - The file is JSON with `//` comments. A line has a `name` (the corner names are built on it), a `team`, at least two `points`
@@ -1208,18 +1209,23 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
 
 ### terrainfu raillayer
 
-Draws a map's railway, `scenarios/<map>/_rails.ent`, as a layer of its layered GIMP file named `rails`, over all the others: dark, two of
-the terrain map's pixels wide as a road is, for the painter to see where the track runs and what it crosses. Nothing reads it.
-`terrainfu xcf` takes a layer into a group by the start of its name (`forest`, `roads`, `water`, `city`, `front`, `heightmap`), and
-`rails` starts none of them, so it never goes into the heightmap, the terrain map, the city or the front; the woods cleared from under the
-track are cleared from the `_rails.ent` by `terrainfu xcf --rails`. Run again, it replaces the layer and leaves every other as it is.
+Draws a map's first railway, `scenarios/<map>/_rails.ent`, as a layer of its layered GIMP file named `rails`, over all the others: dark,
+two of the terrain map's pixels wide as a road is. From then on that layer is the railway: the painter moves it, `terrainfu xcf` writes it
+as `<map>-rails.png`, the woods are cleared from under it, and `terrainfu railnet --drawn` lays the track along it. `terrainfu railnet`'s
+search lays a map's first railway and is not run again after this; the layer is what is kept.
+So this seeds the layer once, and stops where the file has a layer of the name already, which is the painter's, unless `--replace` says to
+draw it again from `_rails.ent`, which loses what the painter has done to it. `terrainfu xcf` takes a layer into a group by the start of its
+name (`forest`, `roads`, `water`, `city`, `front`, `heightmap`), and `rails` starts none of them, so it never goes into the heightmap, the
+terrain map, the city or the front. Every other layer is left as it is.
 
 ```sh
 terrainfu raillayer cappy.xcf cappy.xcf --rails scenarios/cappy/_rails.ent --size 16224 --like build/aces/images/cappy-terrain.png
 ```
 
 `--like` names an image of the export, whose size the layer takes: the pass stops where the .xcf is another size. GIMP 3 reads and writes
-the file, as `terrainfu detail` and `aerodromes` do.
+the file, as `terrainfu detail` and `aerodromes` do, each by `xcf.add_layers`, the one pass of GIMP that takes layers out of a file and
+lays layers in. `test_terrainfu.py`'s `AddLayersTest` runs it on a small file, and takes two minutes, GIMP's own start being most of that:
+it is skipped where GIMP 3 is not installed.
 
 `sceneryfu --rails ENT` (repeatable) takes the buildings off a railway as `--fields` takes them off an aerodrome: from the buildings
 drawn, so that every other one stays where it stood, those whose footprint comes within `--rail-margin` (4 units) of the bed, which

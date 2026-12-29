@@ -693,52 +693,6 @@ def rgba(laid, colour=(255, 0, 0)):
   return out
 
 
-# runs inside GIMP: takes the layers of the group out of a copy of the file, so that a pass run again reads the map as it was
-# painted without them
-STRIP_SCRIPT = r'''
-import os
-import gi
-gi.require_version("Gimp", "3.0")
-from gi.repository import Gimp, Gio
-
-work, source, apart = os.environ["AERODROMES_WORK"], os.environ["AERODROMES_XCF"], os.environ["AERODROMES_APART"]
-image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
-removed = []
-for layer in image.get_layers():
-  name = layer.get_name().lower()
-  if name.endswith(apart) and name.startswith(("roads", "forest")):
-    removed.append(layer.get_name())
-    image.remove_layer(layer)
-open(os.path.join(work, "removed.txt"), "w").write("\n".join(removed))
-Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")), None)
-open(os.path.join(work, "done"), "w").write("done")
-Gimp.quit()
-'''
-
-# then lays the pass's layers above all the others, each named and read from a raw file in the work directory
-APPLY_SCRIPT = r'''
-import os
-import gi
-gi.require_version("Gimp", "3.0")
-gi.require_version("Gegl", "0.4")
-from gi.repository import Gegl, Gimp, Gio
-
-work, out = os.environ["AERODROMES_WORK"], os.environ["AERODROMES_OUT"]
-image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")))
-w, h = image.get_width(), image.get_height()
-for pair in os.environ["AERODROMES_LAYERS"].split(","):
-  name, raw = pair.split(":")
-  layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
-  image.insert_layer(layer, None, 0)
-  buffer = layer.get_buffer()
-  buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, raw), "rb").read())
-  buffer.flush()
-Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(out), None)
-open(os.path.join(work, "done"), "w").write("done")
-Gimp.quit()
-'''
-
-
 def add_arguments(p):
   p.add_argument("xcf", help="the layered GIMP file")
   p.add_argument("output", help="the .xcf to write, which may be the one read")
@@ -780,7 +734,7 @@ def add_arguments(p):
 
 def run(args) -> int:
   from PIL import Image
-  from .xcf import images, load, render, run_gimp
+  from .xcf import APART_OF, XcfError, add_layers, images, load, render
 
   if not os.path.isfile(args.xcf):
     print(f"terrainfu aerodromes: no such file: {args.xcf}", file=sys.stderr)
@@ -802,8 +756,9 @@ def run(args) -> int:
         points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read())
                    if "origin" in e.keys]
 
-    run_gimp(STRIP_SCRIPT, dict(AERODROMES_WORK=work, AERODROMES_XCF=os.path.abspath(args.xcf), AERODROMES_APART=APART), work, 1800)
+    # a copy without the pass's own layers, so that a pass run again reads the map as it was painted without them
     stripped = os.path.join(work, "stripped.xcf")
+    add_layers(args.xcf, stripped, directory=work, remove=tuple(f"{group}*{APART}" for group in APART_OF))
     sizes, _ = render(stripped, work)
     groups = {g: load(work, g, sizes[g]) for g in sizes}
     made = images(groups, 0, 0.0, args.size)
@@ -839,18 +794,13 @@ def run(args) -> int:
       return 1
     if args.dry_run:
       return 0
-    rgba(laid).tofile(os.path.join(work, "approaches.raw"))
-    layers = [f"{LAYER}:approaches.raw"]
-    if lined.any():
-      rgba(lined, VERGES_COLOUR).tofile(os.path.join(work, "verges.raw"))
-      layers.append(f"{VERGES_LAYER}:verges.raw")
-    run_gimp(APPLY_SCRIPT, dict(AERODROMES_WORK=work, AERODROMES_OUT=os.path.abspath(args.output), AERODROMES_LAYERS=",".join(layers)),
-             work, 1800)
+    layers = [(VERGES_LAYER, rgba(lined, VERGES_COLOUR))] if lined.any() else []
+    add_layers(stripped, args.output, layers + [(LAYER, rgba(laid))], work)
     print(f"terrainfu aerodromes: wrote {args.output}, with the layer {LAYER}: {len(approaches)} roads of "
           f"{sum(t.length for t in approaches) / 1000:.1f} km" +
           (f", and {VERGES_LAYER}: trees along some {float(lined.sum()) / 3.0 * args.size / lined.shape[0] / 1000:.1f} km of their sides"
            if lined.any() else ""), file=sys.stderr)
-  except (TerrainMapError, OSError, mapfile.MapError) as e:
+  except (TerrainMapError, XcfError, OSError, mapfile.MapError) as e:
     print(f"terrainfu aerodromes: {e}", file=sys.stderr)
     return 1
   finally:

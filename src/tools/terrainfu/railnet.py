@@ -20,6 +20,10 @@ first to the last that lies within the line's `corridor` of the points' polyline
 - A line that cannot be laid says how far it got, and what to move: a point may be on ground that is kept off, or on the far side
   of a river, or in a pocket.
 
+This search is how a map's first railway is made: its result, `--ent`, goes into the painter's `rails` layer (`terrainfu raillayer` draws it
+there, once), and the painter owns the railway from then on. It is not run again on a map that has a drawn railway, for it would lay lines of
+its own beside what is painted; `--drawn` lays the track along the layer instead.
+
 `--drawn MASK` takes the lines from what is drawn, which is the railway itself: the layer `rails` of the map's .xcf, which `terrainfu xcf`
 writes as `<map>-rails.png`. Each line of the file is then the line that is drawn from its first point (its ends may be as far as 1,200
 units from where the file puts them): the track follows the drawing, a little eased where a curve of it is sharper than the line's radius,
