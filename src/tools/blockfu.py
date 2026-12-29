@@ -190,7 +190,8 @@ def simplified(points, tolerance):
 def lanes(terrain, size, lane=LANE, main=MAIN, pixels=None):
   """The strips that no block may stand in, one to each straight of each street's centre-line: ((px, py), (qx, qy), clear), the
   centre-lines being those of `terrainfu roadnet` over the red of `terrain`, a map `size` units across, and `clear` how far
-  from them the strip reaches, `lane[0]` where the street is painted `main` or more from its middle to its edge, else `lane[1]`."""
+  from them the strip reaches: `lane[0]` where the street is painted `main` or more from its middle to its edge, else `lane[1]`, and
+  what the straights may stray from the line."""
   import numpy as np
   from terrainfu import roadnet
   fields = roadnet.read_fields(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
@@ -205,7 +206,7 @@ def lanes(terrain, size, lane=LANE, main=MAIN, pixels=None):
     for a, b in zip(pts, pts[1:]):
       middle = (a + b) / 2
       out.append(((float(a[0]), float(a[1])), (float(b[0]), float(b[1])),
-                  lane[0] if fields.road(middle[0], middle[1]) >= main else lane[1]))
+                  (lane[0] if fields.road(middle[0], middle[1]) >= main else lane[1]) + LANE_SIMPLE))
   return out
 
 
@@ -248,11 +249,36 @@ def without(polygon, planes, least=LEAST):
   return pieces
 
 
+class StripIndex:
+  """The strips of `street_strips` in a grid of cells, so that the few that lie near an outline are found without a look at them all."""
+
+  CELL = 100.0
+
+  def __init__(self, strips):
+    self.cells = {}
+    for k, (planes, (x0, y0, x1, y1)) in enumerate(strips):
+      for i in range(math.floor(x0 / self.CELL), math.floor(x1 / self.CELL) + 1):
+        for j in range(math.floor(y0 / self.CELL), math.floor(y1 / self.CELL) + 1):
+          self.cells.setdefault((i, j), []).append(k)
+    self.strips = list(strips)
+
+  def near(self, x0, y0, x1, y1):
+    """The strips whose boxes reach the box, once each, in the order they were given."""
+    found = set()
+    for i in range(math.floor(x0 / self.CELL), math.floor(x1 / self.CELL) + 1):
+      for j in range(math.floor(y0 / self.CELL), math.floor(y1 / self.CELL) + 1):
+        found.update(self.cells.get((i, j), ()))
+    return [self.strips[k] for k in sorted(found)]
+
+  def __bool__(self):
+    return bool(self.strips)
+
+
 def kept_off(polygon, strips, least=LEAST):
-  """The convex pieces of a block's outline that no strip of `strips` (the half-planes of `strip`, with their boxes) reaches: the outline
-  itself, where none does."""
+  """The convex pieces of a block's outline that no strip of the `StripIndex` `strips` reaches: the outline itself, where none does."""
+  xs, ys = [p[0] for p in polygon], [p[1] for p in polygon]
   pieces = [list(polygon)]
-  for planes, (x0, y0, x1, y1) in strips:
+  for planes, (x0, y0, x1, y1) in strips.near(min(xs), min(ys), max(xs), max(ys)):
     out = []
     for piece in pieces:
       xs, ys = [p[0] for p in piece], [p[1] for p in piece]
@@ -273,14 +299,14 @@ def kept_off(polygon, strips, least=LEAST):
 
 
 def street_strips(streets):
-  """The strips of `lanes`, as the half-planes of each with its box, those of a street's straight."""
+  """The `StripIndex` of the strips of `lanes`, each the half-planes of a street's straight with its box."""
   out = []
   for a, b, clear in streets:
     planes = strip(a, b, clear)
     if planes:
       reach = clear * 1.5
       out.append((planes, (min(a[0], b[0]) - reach, min(a[1], b[1]) - reach, max(a[0], b[0]) + reach, max(a[1], b[1]) + reach)))
-  return out
+  return StripIndex(out)
 
 
 def block(outline, bottom, top, rng, hidden=False):
