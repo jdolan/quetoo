@@ -795,6 +795,39 @@ class QuadtreeTest(unittest.TestCase):
     with self.assertRaises(TerrainError):
       build_terrain(self.groove, (1024, 1024), 256, (0, 200), tolerance=6, finest=32, shore=32, zones=zones, zone_finest=64)
 
+  def test_the_zones_of_a_graded_footprint_follow_its_pixels_a_run_to_a_row(self):
+    from terrainfu.brushes import footprint_zones
+    mask = np.zeros((11, 11), dtype=bool)
+    mask[3, 2:5] = True
+    mask[3, 7] = True
+    mask[8, 0:11] = True
+    zones = footprint_zones(mask, 100.0, 2.0, 0.5)
+    # two runs in the one row, one in the other: a pixel is 10 units across, and the runs cover their pixels and 2 more all round
+    self.assertEqual(len(zones), 3)
+    first = [z for z in zones if abs((z[1] + z[3]) / 2 - 20.0) < 1e-9]
+    self.assertEqual(len(first), 2)
+    x0, y0, x1, y1, tol = sorted(first)[0]
+    self.assertEqual((x0, x1, tol), (-30.0 - 5.0 - 2.0, -10.0 + 5.0 + 2.0, 0.5))
+    self.assertEqual((y1 - y0), 10.0 + 4.0)
+    whole = [z for z in zones if abs((z[1] + z[3]) / 2 + 30.0) < 1e-9][0]
+    self.assertEqual((whole[0], whole[2]), (-50.0 - 5.0 - 2.0, 50.0 + 5.0 + 2.0))
+
+  def test_main_lays_the_bed_of_a_railway_in_fine_leaves_where_a_footprint_says(self):
+    with tempfile.TemporaryDirectory() as d:
+      image = Path(d) / "groove.png"
+      Image.fromarray(np.array([[round(255 * self.groove(c / 63, 1 - r / 63)) for c in range(64)] for r in range(64)], dtype=np.uint8), "L").save(image)
+      mask = np.zeros((64, 64), dtype=np.uint8)
+      mask[30:33, 10:54] = 255  # the rows about y = 16 (the groove's bed), 16 units a pixel
+      Image.fromarray(mask, "L").save(Path(d) / "grade.png")
+      args = ["brushes", str(image), "--size", "1024", "1024", "--cell", "256", "--z-range", "0", "200", "--texture", TEXTURE,
+              "--tolerance", "6", "--finest", "32"]
+      plain, railed = Path(d) / "plain.map", Path(d) / "railed.map"
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args + ["-o", str(plain)]), 0)
+        self.assertEqual(terrainfu.main(args + ["--rail-footprint", str(Path(d) / "grade.png"), "--rail-finest", "8", "-o", str(railed)]), 0)
+        self.assertEqual(terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--texture", TEXTURE, "--rail-footprint", str(Path(d) / "grade.png")]), 1)
+      self.assertGreater(railed.stat().st_size, plain.stat().st_size)
+
   def test_main_lays_the_bed_of_a_railway_in_fine_leaves(self):
     with tempfile.TemporaryDirectory() as d:
       image = Path(d) / "groove.png"
@@ -3052,6 +3085,11 @@ class XcfTest(unittest.TestCase):
     self.assertGreater(int((wood_after == 0).sum()), int((wood_before == 0).sum()) + 100)
     self.assertEqual(int(wood_after[10, 10]), 255, "and none is cleared far from it")
     self.assertGreater(grade["report"]["lines"][0]["cut"], 3.0)
+    # the footprint is made as an image, at the heightmap's pixels, for the brushes
+    footprint = np.asarray(made["grade"]) > 127
+    self.assertEqual(footprint.shape, after.shape)
+    self.assertTrue(footprint[moved].all())
+    self.assertNotIn("grade", plain)
     # a map without the switch is made as it was
     again = terrainfu.xcf.images(groups, 0, 0, size, rails=line)
     self.assertTrue(np.array_equal(np.asarray(again["heightmap"]), np.asarray(plain["heightmap"])))

@@ -224,6 +224,23 @@ def rail_zones(straights, reach: float, tolerance: float, spacing: float = 20.0)
   return zones
 
 
+def footprint_zones(footprint, size: float, margin: float, tolerance: float) -> list:
+  """The zones that keep a railway's graded ground, from the mask of what grading moved (`terrainfu xcf --grade-rails`' NAME-grade.png, true where
+  a pixel of the heightmap is in it, whose corner pixels lie on the terrain's corners): each run of its pixels along a row, a pixel high, and
+  `margin` units more all round, each (x0, y0, x1, y1, tolerance), as `build_terrain` takes them."""
+  import numpy as np
+  rows, cols = footprint.shape
+  px, py = size / (cols - 1), size / (rows - 1)
+  zones = []
+  for r in range(rows):
+    on = np.concatenate(([False], footprint[r], [False]))
+    edges = np.flatnonzero(on[1:] != on[:-1])
+    for c0, c1 in zip(edges[::2], edges[1::2]):
+      y = size / 2 - r * py
+      zones.append((-size / 2 + (c0 - 0.5) * px - margin, y - py / 2 - margin, -size / 2 + (c1 - 0.5) * px + margin, y + py / 2 + margin, tolerance))
+  return zones
+
+
 def grid_lines(size: int, cell: int) -> list:
   """Integer grid lines across `size`, centered on zero, as near `cell` apart as divide it evenly."""
   count = max(1, round(size / cell))
@@ -1251,6 +1268,10 @@ def add_arguments(p):
   p.add_argument("--rails", metavar="RAILS", help="with --tolerance, a map's `_rails.ent`: the leaves within --rail-reach of its straights halve until "
                                                  "the ground is within --rail-tolerance of the heightmap's, down to --rail-finest, so that the brushes carry "
                                                  "a graded bed, which the --tolerance would not (`terrainfu railgrade`)")
+  p.add_argument("--rail-footprint", metavar="PNG", help="with --tolerance, the mask of what grading moved (`terrainfu xcf --grade-rails` writes NAME-grade.png): "
+                                                         "its pixels, and --rail-margin more all round, are the railway's zone, in place of --rails' reach either "
+                                                         "side of the track: only the bed and its slopes, and a leaf more, are laid fine")
+  p.add_argument("--rail-margin", type=float, default=6.0, metavar="UNITS", help="how far beyond the grading's footprint the leaves are fine (default 6, a leaf)")
   p.add_argument("--rail-tolerance", type=float, default=0.5, metavar="UNITS", help="how far the ground may stray from the heightmap's along a railway (default 0.5)")
   p.add_argument("--rail-finest", type=int, default=6, metavar="UNITS", help="the least a leaf halves to along a railway (default 6, about half a bed)")
   p.add_argument("--rail-reach", type=float, default=30.0, metavar="UNITS", help="how far either side of the track the leaves are fine (default 30: the bed and its slopes)")
@@ -1269,10 +1290,20 @@ def run(args) -> int:
       raise TerrainError("--water needs a --water-texture")
     if args.tolerance is None and (args.finest, args.shore, args.shore_width) != (None, None, None):
       raise TerrainError("--finest, --shore and --shore-width shape a quadtree, which --tolerance lays")
-    if args.rails and args.tolerance is None:
-      raise TerrainError("--rails is a zone of the quadtree, which --tolerance lays")
+    if (args.rails or args.rail_footprint) and args.tolerance is None:
+      raise TerrainError("--rails and --rail-footprint are zones of the quadtree, which --tolerance lays")
     zones, zone_finest = None, None
-    if args.rails:
+    if args.rail_footprint:
+      import numpy as np
+      from PIL import Image
+      Image.MAX_IMAGE_PIXELS = None
+      try:
+        mask = np.asarray(Image.open(args.rail_footprint).convert("L")) > 127
+      except OSError as e:
+        raise TerrainError(f"{args.rail_footprint}: {e}") from e
+      zones = footprint_zones(mask, float(args.size[0]), args.rail_margin, args.rail_tolerance)
+      zone_finest = args.rail_finest
+    elif args.rails:
       from . import rails as rails_module
       zones = rail_zones(rails_module.straights(args.rails, TerrainError), args.rail_reach, args.rail_tolerance)
       zone_finest = args.rail_finest

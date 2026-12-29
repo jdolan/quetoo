@@ -376,6 +376,7 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     from PIL import Image as _Image
     wide = np.asarray(_Image.fromarray(footprint.astype(np.uint8) * 255).resize((terrain.shape[1], terrain.shape[0]), _Image.NEAREST)) > 127
     terrain[..., 1] = np.where(wide, 0, terrain[..., 1])
+    grade["footprint"] = footprint
 
   made = {
     "heightmap": Image.fromarray(np.round(height * 65535).astype(np.uint16)),
@@ -387,6 +388,9 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     made["houses"] = Image.fromarray(houses, "RGB")
   if drawn is not None:
     made["rails"] = Image.fromarray(np.where(drawn, 255, 0).astype(np.uint8), "L")
+  if grade is not None:
+    # what the grading moved, and the ring about it, at the heightmap's pixels: the brushes lay it in fine leaves (`terrainfu brushes --rail-footprint`)
+    made["grade"] = Image.fromarray(np.where(grade["footprint"], 255, 0).astype(np.uint8), "L")
   return made
 
 

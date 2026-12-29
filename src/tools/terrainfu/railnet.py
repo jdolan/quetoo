@@ -689,17 +689,23 @@ def apart(a, b, reach: float = DRAWN_APART):
   return float(da[ka]), tuple(pa[ka]), float(db[kb]), tuple(pb[kb])
 
 
-def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
-  """One line laid along its drawing: the drawn points as they are, a STEP apart, smoothed no more than a curve needs to be no tighter
-  than the line's radius, and measured."""
-  route = Route(line, drawn=True)
-  radius = line.radius or MIN_RADIUS
+def ease(drawn, radius: float = MIN_RADIUS):
+  """A drawn polyline as points a STEP apart, smoothed no more than a curve needs to be no tighter than `radius`, and the smoothing's sigma."""
   pts = resample(drawn, STEP)
   sigma = SMOOTH * radius / MIN_RADIUS
   eased = smooth(pts, sigma)
   while float(radii(eased).min()) < radius * 0.95 and sigma < EASE_MOST:
     sigma += EASE_STEP
     eased = smooth(pts, sigma)
+  return eased, sigma
+
+
+def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
+  """One line laid along its drawing: the drawn points as they are, a STEP apart, smoothed no more than a curve needs to be no tighter
+  than the line's radius, and measured."""
+  route = Route(line, drawn=True)
+  radius = line.radius or MIN_RADIUS
+  eased, sigma = ease(drawn, radius)
   route.points = [tuple(p) for p in eased]
   analyse(ground, route, radii(eased), radius)
   away = apart([np.asarray(route.points)], [np.asarray(drawn)])
@@ -1083,6 +1089,28 @@ def check_only(args) -> int:
   return 0
 
 
+def build_ground(args, exact=None) -> Ground:
+  """The map's ground, with what a line keeps off (the fields, villages, buildings and kept-off points that `args` name) built, as `run` has it;
+  `exact` is --graded unless it says otherwise."""
+  ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell, args.graded if exact is None else exact)
+  fields, footprints, points = [], [], []
+  if args.aerodromes:
+    with open(args.aerodromes, encoding="utf-8") as f:
+      fields = read_fields(mapfile.parse_map(f.read()))
+  from .detail import villages
+  villages_found = villages(ground.terrain, args.size, args.village_spur)
+  if args.map:
+    if not args.buildings:
+      raise RailnetError("--map needs --buildings, the manifest that gives the buildings' footprints")
+    from .chart import read_buildings
+    footprints = [(x, y, math.hypot(*size) / 2) for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
+  for path in args.keep_off:
+    with open(path, encoding="utf-8") as f:
+      points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read()) if "origin" in e.keys]
+  ground.keep_off(fields, villages_found, footprints, points)
+  return ground
+
+
 def run(args) -> int:
   if args.check_only:
     return check_only(args)
@@ -1092,22 +1120,7 @@ def run(args) -> int:
       return 1
   try:
     lines, data = read_lines(args.points)
-    ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell, args.graded)
-    fields, villages_found, footprints, points = [], [], [], []
-    if args.aerodromes:
-      with open(args.aerodromes, encoding="utf-8") as f:
-        fields = read_fields(mapfile.parse_map(f.read()))
-    from .detail import villages
-    villages_found = villages(ground.terrain, args.size, args.village_spur)
-    if args.map:
-      if not args.buildings:
-        raise RailnetError("--map needs --buildings, the manifest that gives the buildings' footprints")
-      from .chart import read_buildings
-      footprints = [(x, y, math.hypot(*size) / 2) for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
-    for path in args.keep_off:
-      with open(path, encoding="utf-8") as f:
-        points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read()) if "origin" in e.keys]
-    ground.keep_off(fields, villages_found, footprints, points)
+    ground = build_ground(args)
     drawn = None
     if args.drawn:
       from . import rails as rails_module
