@@ -214,6 +214,49 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual([p[1] for p in problems if p[1] == 'undriven'], ['undriven'])
 
 
+class RailTest(unittest.TestCase):
+    """A railway of five corners, 100 m apart, along y = 500: a train begins at each end, as the plan stands them."""
+
+    def setUp(self):
+        self.net = lines.Net(chain('t', 5, net='rail', y=500))
+
+    def train(self, n, samples):
+        """The samples of a train: (time, x, from, to, state)."""
+        return [sample(t, n, state=state, a=a, b=b, kind='jinty', pos=(x, 500, 0)) for t, x, a, b, state in samples]
+
+    def reached(self, text):
+        return text[text.index('ends reached: '):].splitlines()[0]
+
+    def test_a_train_that_began_at_an_end_has_not_reached_it_and_an_unfinished_line_is_told(self):
+        west = self.train(1, [(0, 100, 't1', 't2', 'drive'), (500, 250, 't2', 't3', 'drive')])
+        east = self.train(2, [(0, 500, 't5', 't4', 'drive'), (500, 350, 't4', 't3', 'drive')])
+        text, problems = lines.report(self.net, [], 'test', west + east)
+        self.assertIn('t1 NO, t5 NO', self.reached(text))
+        self.assertEqual(sorted(p[2] for p in problems if p[1] == 'unfinished'),
+                         ['no train that began at t1 reached t5', 'no train that began at t5 reached t1'])
+
+    def test_a_train_that_came_to_the_other_end_has_reached_it(self):
+        west = self.train(1, [(0, 100, 't1', 't2', 'drive'), (9000, 500, 't5', 't5', 'end')])
+        east = self.train(2, [(0, 500, 't5', 't4', 'drive'), (9000, 100, 't1', 't1', 'end')])
+        text, problems = lines.report(self.net, [], 'test', west + east)
+        self.assertIn('t1 yes, t5 yes', self.reached(text))
+        self.assertEqual([p for p in problems if p[1] == 'unfinished'], [])
+
+    def test_the_end_that_one_train_reached_and_the_other_did_not_is_the_one_told(self):
+        west = self.train(1, [(0, 100, 't1', 't2', 'drive'), (9000, 500, 't5', 't5', 'end')])
+        east = self.train(2, [(0, 500, 't5', 't4', 'drive'), (500, 350, 't4', 't3', 'drive')])
+        text, problems = lines.report(self.net, [], 'test', west + east)
+        self.assertIn('t1 NO, t5 yes', self.reached(text))
+        self.assertEqual([p[2] for p in problems if p[1] == 'unfinished'], ['no train that began at t5 reached t1'])
+
+    def test_a_train_that_began_a_little_down_the_line_began_at_the_end_that_it_is_nearest(self):
+        # its first sample comes after it has driven off, onto the next leg
+        west = self.train(1, [(500, 112, 't2', 't3', 'drive'), (9000, 500, 't5', 't5', 'end')])
+        east = self.train(2, [(500, 488, 't4', 't3', 'drive'), (9000, 100, 't1', 't1', 'end')])
+        text, problems = lines.report(self.net, [], 'test', west + east)
+        self.assertIn('t1 yes, t5 yes', self.reached(text))
+
+
 class GroundTest(unittest.TestCase):
     """A road of eight corners, 100 m apart, along y = 0, with an aerodrome of the first team at its west end."""
 

@@ -447,6 +447,24 @@ def doublebacks(net):
     return problems
 
 
+def trains_began(net, found, piece, ends):
+    """The samples of each train of a rail line, by the end of the line that it began at: the end that its first sample is
+    nearest, since that sample is of a moment after it has set off, and its leg may be the next."""
+    by_train = collections.defaultdict(list)
+    for s in found:
+        if s['type'] == 'jinty' and s['head'] == -1:
+            by_train[s['n']].append(s)
+
+    began = {end: [] for end in ends}
+    for items in by_train.values():
+        items.sort(key=lambda s: s['t'])
+        first = items[0]
+        if ends and (first['a'] in piece or first['b'] in piece):
+            end = min(ends, key=lambda e: math.hypot(net.at[e][0] - first['pos'][0], net.at[e][1] - first['pos'][1]))
+            began[end].append(items)
+    return began
+
+
 def report(net, aerodromes, game_map, found, stands=None, grounds=None):
     problems, driven, reached, fronts, by_vehicle = analyze(net, found)
     problems.extend(doublebacks(net))
@@ -460,17 +478,16 @@ def report(net, aerodromes, game_map, found, stands=None, grounds=None):
         ends = sorted(n for n in piece if net.degree(n) == 1)
         legs = net.legs(piece)
         done = legs & driven
-        both = {end: any(end in (s['a'], s['b']) for s in found if s['type'] == 'jinty') for end in ends}
+        began = trains_began(net, found, piece, ends)
+        # an end is reached by a train that began at another end, and not by the one that began there
+        both = {end: any(s['a'] == end for other in ends if other != end for items in began[other] for s in items) for end in ends}
         length = sum(net.distance(a, b) for a, b in legs)
         out.append(f"rail line {ends[0]}..{ends[-1] if len(ends) > 1 else ends[0]}: {length / 1000:.1f} km, {len(piece)} corners, "
                    f"{len(done)} of {len(legs)} legs driven; ends reached: " + ', '.join(f"{e} {'yes' if v else 'NO'}" for e, v in both.items()))
         for end in ends:
-            ended = [s for s in found if s['type'] == 'jinty' and s['head'] == -1 and s['state'] == 'end' and s['a'] in ends and s['a'] != end]
-            if not ended:
-                # the train that began at this end has not come to the other
-                far = [e for e in ends if e != end]
-                if far and not any(far[0] in (s['a'], s['b']) for s in found if s['type'] == 'jinty'):
-                    problems.append((0, 'unfinished', f"no train that began at {end} reached {far[0]}"))
+            others = [e for e in ends if e != end]
+            if others and not both[end]:
+                problems.append((0, 'unfinished', f"no train that began at {', '.join(others)} reached {end}"))
 
     # the roads
     roads = net.nodes('road')
