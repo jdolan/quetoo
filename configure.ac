@@ -261,7 +261,7 @@ case "$PRODUCT" in
 		PRODUCT_NAME="Quetoo"
 		PRODUCT_SHORT_NAME="Quetoo"
 		PRODUCT_DESCRIPTION="Free, open-source arena first-person shooter"
-		PRODUCT_URL="https://quetoo.org"
+		PRODUCT_URL="https://wickedoldgames.com/quetoo"
 		PRODUCT_BUNDLE_ID="org.quetoo.quetoo"
 		PRODUCT_APP_ID="org.quetoo.Quetoo"
 		PRODUCT_GAME="default"
