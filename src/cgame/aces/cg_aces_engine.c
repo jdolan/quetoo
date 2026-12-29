@@ -255,6 +255,10 @@ void Cg_EngineExhaust(const PMoveAircraft *a, const Vec3 engine, const Vec3 forw
  */
 void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash, const CGamePropwash *propwash) {
 
+  if (Cg_GroundWet()) {
+    return;
+  }
+
   const float thickness = Maxf(roll, wash);
   const Vec3 side = MakeVec3(heading.y, -heading.x, 0.f);
 
@@ -262,7 +266,7 @@ void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash
   origin = Vec3_Add(Vec3_Fmaf(origin, .5f, Vec3_Up()), Vec3_RandomRange(-.2f, .2f));
 
   Cg_AddPropwashSprite(propwash, &(CGameSprite) {
-    .atlasImage = cgameMedia.sprites.smoke,
+    .atlasImage = cgameMedia.sprites.puffCloud,
     .origin = origin,
     .velocity = Vec3_Add(Vec3_Scale(heading, -6.f * wash), MakeVec3(RandomRangef(-.5f, .5f), RandomRangef(-.5f, .5f), RandomRangef(.2f, .6f))),
     .friction = 1.f,
@@ -271,7 +275,11 @@ void Cg_GroundDust(const Vec3 ground, const Vec3 heading, float roll, float wash
     .sizeVelocity = 1.5f + 1.5f * thickness,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.3f, .3f),
-    .color = Vec3_Scale(CG_DUST_COLOR, .3f + .7f * thickness),
+    .color = CG_DUST_COLOR,
+    .endColor = CG_DUST_COLOR,
+    .lighting = 1.f,
+    .opacity = CG_DUST_OPACITY * (.3f + .7f * thickness),
+    .flags = SPRITE_BLEND | SPRITE_SURFACE,
   });
 }
 

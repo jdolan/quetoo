@@ -90,15 +90,34 @@ _Static_assert(CG_SOOT_FROM <= PM_WEAR_RICH_EXCESS, "a rich engine smokes before
 #define CG_MISFIRE_INTERVAL_END 250
 
 /**
+ * @brief The color of the dust that an aircraft or a road vehicle raises, and an aircraft's opacity at
+ * its thickest (a vehicle's is `CG_VEHICLE_DUST_OPACITY`). An aircraft's is the greater, and shows the
+ * less: turf is nearly the color of dust, as a road is not, so that a puff of the same opacity is
+ * hardly seen on it, and a flight's dust is plain behind its wheels without hiding the aircraft behind
+ * it. It is blended, and
+ * not added to the scene: puffs that overlap, three or four deep where a convoy or a flight rolls,
+ * add up past 1, where the bloom takes the sum for a glow of peach, and one dark enough not to do so
+ * is not seen against the ground in the sun. A blended puff cannot be brighter than its color, which is
+ * the pale of dust in the sun, a little paler than the ground it hangs over, and which the light that
+ * falls on it dims at dusk as it does the ground. The puff is the cloud's, a neutral gray of about half,
+ * as CG_SPRAY_COLOR's is, so that a color above 1 brings it up to that: the smoke's image is a brown of
+ * (108, 94, 73), which the color multiplies, and no color can make that paler than the ground. And it
+ * is SPRITE_SURFACE: a puff that hangs a metre above the ground is otherwise softened to nothing
+ * against it, by the depth of the scene behind it, which a pilot above looks down on, so that he sees
+ * no dust from the air.
+ */
+#define CG_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
+#define CG_DUST_OPACITY .5f
+
+/**
  * @brief The dust an aircraft raises on the ground: from under its wheels as it rolls, thickest at
  * CG_DUST_SPEED metres per second, and from the turf its propeller's slipstream blows, at up to
  * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
  * CG_DUST_INTERVAL milliseconds near, wider apart with distance as the exhaust's are, while its
  * wheels are within CG_DUST_REACH metres of the ground, and last CG_DUST_LIFETIME milliseconds. A
- * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. It is CG_DUST_COLOR at its thickest,
- * tan, added to the scene, as lit dust lightens the ground it hangs over.
+ * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. None is raised where rain or snow
+ * has wet the ground, as `Cg_GroundWet` has it.
  */
-#define CG_DUST_COLOR MakeVec3(.3f, .25f, .17f)
 #define CG_DUST_SPEED 25.f
 #define CG_DUST_SPEED_MAX 100.f
 #define CG_DUST_WASH .7f
@@ -1522,6 +1541,17 @@ float Cg_PrecipitationCeiling_Aces(void);
  * `Cg_SkyOvercast`.
  */
 float Cg_SkyOvercast_Aces(void);
+
+/**
+ * @brief The least that rain or snow has to be for the ground to be wet or white, from 0 to 1.
+ */
+#define CG_GROUND_WET .05f
+
+/**
+ * @return True if the rain or the snow is enough to wet the ground: the dust of an aircraft's wheels and of a road
+ * vehicle's does not rise from it.
+ */
+bool Cg_GroundWet(void);
 
 /**
  * @brief The seasons in which an ambient `misc_sound` is heard, by its `seasons` key, and the engine
