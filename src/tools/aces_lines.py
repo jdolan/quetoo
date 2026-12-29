@@ -30,6 +30,7 @@ listed as one, with the number of such corners that there are to expect.
 
 import argparse
 import collections
+import heapq
 import math
 import re
 import signal
@@ -146,6 +147,30 @@ class Net:
 
     def distance(self, a, b):
         return math.hypot(self.at[a][0] - self.at[b][0], self.at[a][1] - self.at[b][1])
+
+    def between(self, a, b, limit):
+        """The legs of the shortest road from corner a to corner b, if it is no longer than the limit in metres:
+        none if there is no such road, or a and b are one corner."""
+        if a == b or a not in self.at or b not in self.at:
+            return []
+        dist, before, queue = {a: 0.0}, {a: None}, [(0.0, a)]
+        while queue:
+            d, n = heapq.heappop(queue)
+            if n == b:
+                break
+            if d > dist[n]:
+                continue
+            for m in self.links[n]:
+                nd = d + self.distance(n, m)
+                if nd <= limit and nd < dist.get(m, math.inf):
+                    dist[m], before[m] = nd, n
+                    heapq.heappush(queue, (nd, m))
+        legs = []
+        n = b if b in before else None
+        while n is not None and before[n] is not None:
+            legs.append(tuple(sorted((before[n], n))))
+            n = before[n]
+        return legs
 
     def walk(self, root):
         """The corners that can be reached from the root, by the metres of road to each, and the corner before each."""
@@ -341,10 +366,14 @@ def analyze(net, found):
             if s['a'] != '-' and s['b'] != '-' and s['a'] != s['b']:
                 driven.add(tuple(sorted((s['a'], s['b']))))
 
-            # a leg that is shorter than a vehicle drives in a sample's time is on none: the one between the end of the
-            # last sample's leg and the start of this one's
-            if i and items[i - 1]['b'] != '-' and s['a'] != '-' and s['a'] != items[i - 1]['b'] and s['a'] in net.links[items[i - 1]['b']]:
-                driven.add(tuple(sorted((items[i - 1]['b'], s['a']))))
+            # legs that are shorter than a vehicle drives in a sample's time are on none: those between the end of the
+            # last sample's leg and the start of this one's, which are the road from one to the other, if no longer
+            # than the vehicle can have driven
+            if i and items[i - 1]['b'] != '-' and s['a'] != '-' and s['a'] != items[i - 1]['b']:
+                reach = math.dist(items[i - 1]['pos'], s['pos']) * 1.5 + 6.0
+                for leg in net.between(items[i - 1]['b'], s['a'], reach):
+                    driven.add(leg)
+                    reached.update(leg)
 
         for run in runs(items, lambda s: s['state']):
             state, first, last = run[0]['state'], run[0], run[-1]

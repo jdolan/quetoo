@@ -27,6 +27,12 @@ class NetTest(unittest.TestCase):
         self.assertEqual(net.at['r2'], (200.0, 0.0, 0.0))
         self.assertIn('r1', net.links['r2'])
 
+    def test_the_road_between_two_corners_is_the_shortest_within_the_limit(self):
+        net = lines.Net(chain('r', 6, step=10))
+        self.assertEqual(sorted(net.between('r1', 'r4', 40)), [('r1', 'r2'), ('r2', 'r3'), ('r3', 'r4')])
+        self.assertEqual(net.between('r1', 'r4', 25), [])
+        self.assertEqual(net.between('r2', 'r2', 25), [])
+
     def test_pieces_are_of_one_kind_of_net(self):
         net = lines.Net(chain('r', 4) + chain('t', 3, net='rail', y=500))
         self.assertEqual(sorted(len(p) for p in net.pieces('road')), [4])
@@ -168,6 +174,18 @@ class AnalyzeTest(unittest.TestCase):
         found = [sample(0, 1, a='r1', b='r2'), sample(500, 1, a='r3', b='r4', pos=(300, 0, 0))]
         driven = lines.analyze(self.net, found)[1]
         self.assertIn(('r2', 'r3'), driven)
+
+    def test_the_short_legs_of_a_curve_between_two_samples_are_all_driven(self):
+        net = lines.Net(chain('c', 12, step=1))
+        found = [sample(0, 1, a='c1', b='c2', pos=(1, 0, 0)), sample(500, 1, a='c7', b='c8', pos=(7, 0, 0)),
+                 sample(1000, 1, a='c11', b='c12', pos=(11, 0, 0))]
+        driven = lines.analyze(net, found)[1]
+        self.assertEqual(driven, {tuple(sorted(('c%d' % i, 'c%d' % (i + 1)))) for i in range(1, 12)})
+
+    def test_legs_further_apart_than_a_vehicle_can_have_driven_are_not_driven(self):
+        found = [sample(0, 1, a='r1', b='r2', pos=(0, 0, 0)), sample(500, 1, a='r5', b='r6', pos=(3, 0, 0))]
+        driven = lines.analyze(self.net, found)[1]
+        self.assertNotIn(('r3', 'r4'), driven)
 
     def test_legs_between_corners_that_vehicles_turned_at_the_front_are_the_front_and_others_are_not(self):
         driven_legs = [('r1', 'r2'), ('r2', 'r3'), ('r6', 'r7'), ('r7', 'r8')]
