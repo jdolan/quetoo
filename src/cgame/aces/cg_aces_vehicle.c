@@ -359,15 +359,9 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 #define CG_VEHICLE_DUST_INTERVAL 90
 
 /**
- * @brief The dust is blended, and not added as an aircraft's is: a convoy raises dust all along its length, and a sum of
- * additive puffs of one tan passes 1, where the bloom takes it for a glow of peach. A blended puff cannot be brighter than its
- * color, which is the pale of dust in the sun, a little paler than the road it hangs over, and which the light that falls on it
- * dims at dusk as it does the road. The puff is the cloud's, a neutral gray of about half, as CG_SPRAY_COLOR's is, so that a color
- * above 1 brings it up to that: the smoke's image is a brown of (108, 94, 73), which the color multiplies, and no color can make
- * that paler than the road. And it is SPRITE_SURFACE: a puff that hangs a metre above the ground is otherwise softened to nothing
- * against it, by the depth of the scene behind it, which a pilot above looks down on, so that he sees no dust from the air.
+ * @brief The opacity of the dust at its thickest, less than an aircraft's, which is `CG_DUST_OPACITY`: a road
+ * shows it more than turf does. Its color, blending and light are `CG_DUST_COLOR`'s.
  */
-#define CG_VEHICLE_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
 #define CG_VEHICLE_DUST_OPACITY .3f
 
 /**
@@ -375,11 +369,6 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
  * where they stand, as 40 vehicles of four to six wheels each would be some 200 more things to draw and to shadow.
  */
 #define CG_VEHICLE_WHEELS_RANGE 150.f
-
-/**
- * @brief The least that rain or snow has to be for the roads to be wet, from 0 to 1.
- */
-#define CG_VEHICLE_WET .05f
 
 /**
  * @brief Raises the dust of a vehicle's wheels, if it is due.
@@ -395,8 +384,7 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
     return;
   }
 
-  const WeatherPrecipitation *precipitation = Cg_Precipitation();
-  if (precipitation->rain > CG_VEHICLE_WET || precipitation->snow > CG_VEHICLE_WET) {
+  if (Cg_GroundWet()) {
     return;
   }
 
@@ -425,8 +413,8 @@ static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]
     .sizeVelocity = 1.2f + 1.6f * thickness,
     .rotation = RandomRadian(),
     .rotationVelocity = RandomRangef(-.3f, .3f),
-    .color = CG_VEHICLE_DUST_COLOR,
-    .endColor = CG_VEHICLE_DUST_COLOR,
+    .color = CG_DUST_COLOR,
+    .endColor = CG_DUST_COLOR,
     .lighting = 1.f,
     .opacity = CG_VEHICLE_DUST_OPACITY * (.4f + .6f * thickness),
     .flags = SPRITE_BLEND | SPRITE_SURFACE,

@@ -90,15 +90,30 @@ _Static_assert(CG_SOOT_FROM <= PM_WEAR_RICH_EXCESS, "a rich engine smokes before
 #define CG_MISFIRE_INTERVAL_END 250
 
 /**
+ * @brief The color of the dust that an aircraft or a road vehicle raises. It is blended, not added:
+ * puffs three or four deep add up past 1, and the bloom turns the sum to peach. It is above 1 because
+ * the puff is the cloud's neutral gray, as CG_SPRAY_COLOR's is: the smoke's brown cannot be made as
+ * pale as dust. The puff is lit, so that it dims at dusk with the ground, and SPRITE_SURFACE, or the
+ * scene's depth behind it softens it to nothing, seen from above.
+ */
+#define CG_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
+
+/**
+ * @brief An aircraft's dust at its thickest, the greater of the two (a vehicle's is
+ * `CG_VEHICLE_DUST_OPACITY`) because turf is nearly the color of dust, and a road is not: it is
+ * plain behind a flight's wheels, and hides no aircraft behind it.
+ */
+#define CG_DUST_OPACITY .5f
+
+/**
  * @brief The dust an aircraft raises on the ground: from under its wheels as it rolls, thickest at
  * CG_DUST_SPEED metres per second, and from the turf its propeller's slipstream blows, at up to
  * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
  * CG_DUST_INTERVAL milliseconds near, wider apart with distance as the exhaust's are, while its
  * wheels are within CG_DUST_REACH metres of the ground, and last CG_DUST_LIFETIME milliseconds. A
- * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. It is CG_DUST_COLOR at its thickest,
- * tan, added to the scene, as lit dust lightens the ground it hangs over.
+ * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. None is raised where rain or snow
+ * has wet the ground, as `Cg_GroundWet` has it.
  */
-#define CG_DUST_COLOR MakeVec3(.3f, .25f, .17f)
 #define CG_DUST_SPEED 25.f
 #define CG_DUST_SPEED_MAX 100.f
 #define CG_DUST_WASH .7f
@@ -1522,6 +1537,17 @@ float Cg_PrecipitationCeiling_Aces(void);
  * `Cg_SkyOvercast`.
  */
 float Cg_SkyOvercast_Aces(void);
+
+/**
+ * @brief The least that rain or snow has to be for the ground to be wet or white, from 0 to 1.
+ */
+#define CG_GROUND_WET .05f
+
+/**
+ * @return True if the rain or the snow is enough to wet the ground: the dust of an aircraft's wheels and of a road
+ * vehicle's does not rise from it.
+ */
+bool Cg_GroundWet(void);
 
 /**
  * @brief The seasons in which an ambient `misc_sound` is heard, by its `seasons` key, and the engine

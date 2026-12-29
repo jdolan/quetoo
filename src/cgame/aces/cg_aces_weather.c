@@ -288,6 +288,16 @@ float Cg_SkyOvercast_Aces(void) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+bool Cg_GroundWet(void) {
+
+  const WeatherPrecipitation *precipitation = Cg_Precipitation();
+
+  return precipitation->rain > CG_GROUND_WET || precipitation->snow > CG_GROUND_WET;
+}
+
+/**
  * @brief The names of the variants of a puff's sprite that the directory holds, gathered to be sorted.
  */
 typedef struct {
