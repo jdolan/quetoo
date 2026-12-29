@@ -327,6 +327,24 @@ const RenderModel *Cg_PropellerModel(int32_t index, int32_t propeller);
 const RenderModel *Cg_PropellerHubModel(int32_t index, int32_t propeller);
 
 /**
+ * @return The client game's way to the files of the game's data, for the readers of `bg_aircraft.h` and `bg_vehicle.h`.
+ */
+PMoveFiles Cg_PMoveFiles(void);
+
+/**
+ * @brief Reads the parts that a model's `aircraft.json` or `vehicle.json` lists, and loads the model of each, from the
+ * directory that holds them. A part with no model of its own is drawn with its model's, so that its model is `NULL`.
+ * @param reader The reader that read the file, which says what is wrong with it.
+ * @param root The file's root, or `NULL` if it could not be read, which is as bad as parts that cannot be.
+ * @param directory The model's directory, which the parts' models are named from, e.g. `models/aircraft/sopwith-camel`.
+ * @param parts Receives the parts, none where it returns false.
+ * @param models Receives the models, by part.
+ * @return False if the parts could not be read.
+ */
+bool Cg_LoadPartModels(PMoveReader *reader, const Dictionary *root, const char *directory, CGameParts *parts,
+                       const RenderModel *models[CG_MAX_PARTS]);
+
+/**
  * @return The aircraft's parts, as its model's `aircraft.json` has them, and their models, by part,
  * as loaded for this level.
  */

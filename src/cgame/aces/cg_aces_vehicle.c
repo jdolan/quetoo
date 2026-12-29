@@ -103,31 +103,26 @@ static void Cg_LoadVehicleWheels(int32_t i, const char *name, const PMoveFiles *
     Pm_ReadString(&reader, root, NULL, "hull", hull, sizeof(hull), false);
   }
 
-  if (root && Cg_ReadParts(&reader, root, &vehicleTypes[i].parts) && (!vehicleTypes[i].parts.numParts || *hull)) {
+  CGameVehicleType *type = &vehicleTypes[i];
 
-    vehicleTypes[i].hull = *hull ? cgi.LoadModel(va("models/vehicles/%s/%s", name, hull)) : NULL;
-    if (*hull && !vehicleTypes[i].hull) {
+  if (Cg_LoadPartModels(&reader, root, va("models/vehicles/%s", name), &type->parts, type->partModels) &&
+      (!type->parts.numParts || *hull)) {
+
+    type->hull = *hull ? cgi.LoadModel(va("models/vehicles/%s/%s", name, hull)) : NULL;
+    if (*hull && !type->hull) {
       Cg_Warn("Failed to load the hull of %s\n", name);
-    }
-
-    for (int32_t j = 0; j < vehicleTypes[i].parts.numParts; j++) {
-      const CGamePart *part = &vehicleTypes[i].parts.parts[j];
-      vehicleTypes[i].partModels[j] = *part->model ? cgi.LoadModel(va("models/vehicles/%s/%s", name, part->model)) : NULL;
-      if (*part->model && !vehicleTypes[i].partModels[j]) {
-        Cg_Warn("Failed to load the %s of %s\n", part->name, name);
-      }
     }
   } else {
     Cg_Warn("%s\n", *reader.error ? reader.error : va("models/vehicles/%s/vehicle.json: parts without a hull", name));
-    memset(&vehicleTypes[i].parts, 0, sizeof(vehicleTypes[i].parts));
-    vehicleTypes[i].hull = NULL;
+    type->hull = NULL;
   }
 
   release(root);
 
   // wheels that are drawn without their hull would be drawn twice, or the hull's holes unfilled
-  if (!vehicleTypes[i].hull) {
-    memset(&vehicleTypes[i].parts, 0, sizeof(vehicleTypes[i].parts));
+  if (!type->hull) {
+    memset(&type->parts, 0, sizeof(type->parts));
+    memset(type->partModels, 0, sizeof(type->partModels));
   }
 }
 
@@ -146,12 +141,7 @@ void Cg_LoadVehicles(void) {
 
   Cg_ForgetVehicleDraws();
 
-  const PMoveFiles files = {
-    .LoadFile = cgi.LoadFile,
-    .FreeFile = cgi.FreeFile,
-    .EnumerateFiles = cgi.EnumerateFiles,
-    .Warn = cgi.Warn,
-  };
+  const PMoveFiles files = Cg_PMoveFiles();
 
   Pm_ClearVehicles();
 
