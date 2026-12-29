@@ -45,6 +45,8 @@ static void didSetValue(Slider *slider, double value) {
     this->material->def->specularity = slider->value;
   } else if (slider == this->parallax) {
     this->material->def->parallax = slider->value;
+  } else if (slider == this->parallaxPlane) {
+    this->material->def->parallaxPlane = slider->value;
   } else if (slider == this->alphaTest) {
     this->material->def->alphaTest = slider->value;
   } else {
@@ -184,6 +186,7 @@ static void loadView(ViewController *self) {
     MakeOutlet("hardness", &this->hardness),
     MakeOutlet("specularity", &this->specularity),
     MakeOutlet("parallax", &this->parallax),
+    MakeOutlet("parallaxPlane", &this->parallaxPlane),
     MakeOutlet("alphaTest", &this->alphaTest)
   );
 
@@ -204,6 +207,9 @@ static void loadView(ViewController *self) {
 
   this->parallax->delegate.self = self;
   this->parallax->delegate.didSetValue = didSetValue;
+
+  this->parallaxPlane->delegate.self = self;
+  this->parallaxPlane->delegate.didSetValue = didSetValue;
 
   this->alphaTest->delegate.self = self;
   this->alphaTest->delegate.didSetValue = didSetValue;
@@ -255,6 +261,7 @@ static void setMaterial(MaterialViewController *self, RenderMaterial *material) 
     $(self->hardness, setValue, (double) self->material->def->hardness);
     $(self->specularity, setValue, (double) self->material->def->specularity);
     $(self->parallax, setValue, (double) self->material->def->parallax);
+    $(self->parallaxPlane, setValue, (double) self->material->def->parallaxPlane);
     $(self->alphaTest, setValue, (double) self->material->def->alphaTest);
 
   } else {
@@ -267,6 +274,7 @@ static void setMaterial(MaterialViewController *self, RenderMaterial *material) 
     $(self->hardness, setValue, MATERIAL_HARDNESS);
     $(self->specularity, setValue, MATERIAL_SPECULARITY);
     $(self->parallax, setValue, MATERIAL_PARALLAX);
+    $(self->parallaxPlane, setValue, MATERIAL_PARALLAX_PLANE);
     $(self->alphaTest, setValue, MATERIAL_ALPHA_TEST);
   }
 

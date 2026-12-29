@@ -798,6 +798,7 @@ static Material *Material_Alloc(const char *name, AssetContext context) {
   mat->hardness = MATERIAL_HARDNESS;
   mat->specularity = MATERIAL_SPECULARITY;
   mat->parallax = MATERIAL_PARALLAX;
+  mat->parallaxPlane = MATERIAL_PARALLAX_PLANE;
   mat->alphaTest = MATERIAL_ALPHA_TEST;
 
   return mat;
@@ -966,6 +967,15 @@ Material *Material_Load(const char *name, AssetContext context) {
       } else if (m->parallax < 0.f) {
         Material_Warn(m, &parser, "Invalid parallax, must be >= 0.0");
         m->parallax = MATERIAL_PARALLAX;
+      }
+
+    } else if (!Str_Compare(token, "parallax_plane")) {
+
+      if (Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, &m->parallaxPlane, 1) != 1) {
+        Material_Warn(m, &parser, "No parallax plane specified");
+      } else if (m->parallaxPlane < 0.f || m->parallaxPlane > 1.f) {
+        Material_Warn(m, &parser, "Invalid parallax plane, must be between 0.0 and 1.0");
+        m->parallaxPlane = MATERIAL_PARALLAX_PLANE;
       }
 
     } else if (!Str_Compare(token, "shadow")) {
@@ -1598,6 +1608,9 @@ static void Material_Write(const Material *material, File *file) {
   }
   if (material->parallax != MATERIAL_PARALLAX) {
     Fs_Print(file, "\tparallax %0.2f\n", material->parallax);
+  }
+  if (material->parallaxPlane != MATERIAL_PARALLAX_PLANE) {
+    Fs_Print(file, "\tparallax_plane %0.3f\n", material->parallaxPlane);
   }
 
   if (material->contents) {

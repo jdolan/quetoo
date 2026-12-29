@@ -98,6 +98,11 @@ struct MaterialViewController {
   Slider *parallax;
 
   /**
+   * @brief The parallax plane slider: the height at which the surface lies.
+   */
+  Slider *parallaxPlane;
+
+  /**
    * @brief The alpha test threshold slider.
    */
   Slider *alphaTest;

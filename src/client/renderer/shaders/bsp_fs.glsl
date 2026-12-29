@@ -138,7 +138,11 @@ void parallaxOcclusionMapping(in CommonVertex vertex, inout CommonFragment fragm
   vec2 delta = offset * texel / numSamples;
   float layer = 1.0 / numSamples;
 
-  vec2 texcoord = vertex.diffusemap;
+  // the ray enters the top of the relief, toward the viewer, where it meets the face at a depth of
+  // 1 - parallaxPlane: a height of parallaxPlane is drawn where the face lies, what is higher
+  // rises above it and what is lower sinks below it. The offset has faded, and so the entry fades
+  // with it, back to the face itself
+  vec2 texcoord = vertex.diffusemap + offset * texel * (1.0 - material.parallaxPlane);
   float depth = 0.0;
   float displacement = sampleMaterialDisplacement(texcoord, fragment.texLod);
 
