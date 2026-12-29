@@ -94,6 +94,21 @@ class FieldsTest(unittest.TestCase):
           sides = [(bx - ax) * (y - ay) - (by - ay) * (x - ax) for (ax, ay), (bx, by) in zip(zone, zone[1:] + zone[:1])]
           self.assertTrue(all(c >= -1e-6 for c in sides) or all(c <= 1e-6 for c in sides), (box, heading, sx, sy))
 
+  def test_the_road_ends_beyond_the_zone_where_the_box_reaches_farther_back_than_the_hangars(self):
+    for heading in (0.0, 90.0, 180.0, 270.0):
+      f = aerodromes.Field("a", "1", 100.0, 200.0, 400.0, 100.0, heading)
+      # two hangars whose back wall is 215 along the heading behind the origin, and the box 400
+      f.hangars = [f.world(-200.0, -50.0), f.world(-200.0, 50.0)]
+      for end in f.ends():
+        u, _ = f.local(*end)
+        self.assertLess(u, -400.0 - aerodromes.REAR, heading)
+        self.assertAlmostEqual(u, -400.0 - aerodromes.APRON, places=6)
+      # and where the hangars stand behind the box's rear, as they have, the road ends behind them as it did
+      g = aerodromes.Field("b", "1", 0.0, 0.0, 100.0, 50.0, heading)
+      g.hangars = [g.world(-200.0, -20.0), g.world(-200.0, 20.0)]
+      for end in g.ends():
+        self.assertAlmostEqual(g.local(*end)[0], -200.0 - aerodromes.HANGAR_DEPTH - aerodromes.APRON, places=6)
+
   def test_the_road_ends_behind_the_end_hangars_whichever_way_the_field_faces(self):
     for heading, sign in ((0, 1), (180, -1)):
       f = aerodromes.read_fields(part(("a", 1, 100, 200, heading)))[0]
