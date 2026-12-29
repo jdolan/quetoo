@@ -33,7 +33,7 @@
  * `VEHICLE_SKIN`, the hull that it is drawn with where its wheels are seen to turn, and its wheels, each an axle's, and the sound
  * that it makes as it runs, if it makes one. The civilian's skin, which is 0, is the model as it stands, and has none.
  */
-static struct {
+typedef struct {
   char model[MAX_QPATH];
   const PMoveVehicle *type;
   bool has[VEHICLE_SKIN_WRECK + 1];
@@ -43,7 +43,9 @@ static struct {
   CGameParts parts;
   const RenderModel *partModels[CG_MAX_PARTS];
   SoundSample *sample;
-} vehicleTypes[PM_MAX_VEHICLE_TYPES];
+} CGameVehicleType;
+
+static CGameVehicleType vehicleTypes[PM_MAX_VEHICLE_TYPES];
 
 static int32_t numVehicleTypes;
 
@@ -59,12 +61,14 @@ static int8_t vehicleModels[MAX_MODELS];
  */
 #define CG_VEHICLE_SOUNDS 8
 
-static struct {
+typedef struct {
   const ClientEntity *ent;
   SoundSample *sample;
   Vec3 origin, velocity;
   float gain;
-} vehicleSounds[CG_VEHICLE_SOUNDS];
+} CGameVehicleSound;
+
+static CGameVehicleSound vehicleSounds[CG_VEHICLE_SOUNDS];
 
 static int32_t numVehicleSounds;
 
@@ -213,9 +217,14 @@ static int32_t Cg_VehicleVariant(int32_t type, int32_t skin, int32_t number) {
 }
 
 /**
- * @see cg_aces.h
+ * @return The skin that a vehicle's model wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
+ * Central Powers' or a wreck's, or one of the other bodies that its type comes in, which the entity's number chooses, in place
+ * of the Entente's, the Central Powers' or the civilian's; or `NULL` for the civilian's, which is the model as it stands, or if
+ * the model is not a vehicle's.
+ * @param model The model's index, the entity's `model1`.
+ * @param number The entity's number.
  */
-const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number) {
+static const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number) {
 
   if (model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0) {
     return NULL;
@@ -242,7 +251,7 @@ const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number
  * wheels, in degrees, by part, and when it last raised dust, or laid its wake; and whether it has been seen to move, which is how
  * one that is running is known from one that is parked: a convoy that waits at a corner goes on running.
  */
-static struct {
+typedef struct {
   PMoveVehicleSmooth smooth;
   int32_t model, frameNum;
   uint32_t time, dustTime, wakeTime;
@@ -250,7 +259,9 @@ static struct {
   float speed;
   bool running;
   float degrees[CG_MAX_PARTS];
-} vehicleDraws[MAX_ENTITIES];
+} CGameVehicleDraw;
+
+static CGameVehicleDraw vehicleDraws[MAX_ENTITIES];
 
 /**
  * @brief Forgets how each vehicle of the last level was drawn: the next level's entities take the same numbers, and the
@@ -292,7 +303,7 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 
   const int32_t frameNum = cgi.client->frame.frameNum;
 
-  typeof(*vehicleDraws) *draw = &vehicleDraws[number];
+  CGameVehicleDraw *draw = &vehicleDraws[number];
 
   // a new entity in the slot, or the same come back into the frame, or a demo that has sought to another time
   const bool fresh = draw->model != model || frameNum < draw->frameNum || frameNum - draw->frameNum > CG_VEHICLE_ABSENT;
@@ -312,7 +323,7 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 
   // its wheels turn by the distance that it is drawn to have moved along its heading, so that they neither slip nor step at the
   // rate that its states come; a move of more than it drives in a frame is a jump, which is no roll
-  const typeof(vehicleTypes[0]) *type = &vehicleTypes[vehicleModels[model]];
+  const CGameVehicleType *type = &vehicleTypes[vehicleModels[model]];
   const float seconds = cgi.client->worldMsec / 1000.f;
   const Vec3 moved = Vec3_Subtract(origin, draw->origin);
 
@@ -373,9 +384,9 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 /**
  * @brief Raises the dust of a vehicle's wheels, if it is due.
  */
-static void Cg_VehicleDust(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
+static void Cg_VehicleDust(const ClientEntity *ent, const CGameVehicleType *type, const RenderEntity *e, float distance) {
 
-  const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
+  const CGameVehicleDraw *draw = &vehicleDraws[ent->current.number];
 
   const float thickness = Clampf01(draw->speed / CG_VEHICLE_DUST_SPEED);
 
@@ -487,9 +498,9 @@ static void Cg_VesselFoam(CGameSprite *s) {
   }
 }
 
-static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
+static void Cg_VesselWake(const ClientEntity *ent, const CGameVehicleType *type, const RenderEntity *e, float distance) {
 
-  const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
+  const CGameVehicleDraw *draw = &vehicleDraws[ent->current.number];
 
   const float thickness = Clampf01(draw->speed / CG_VESSEL_WAKE_SPEED);
 
@@ -628,9 +639,9 @@ static void Cg_VesselWake(const ClientEntity *ent, const typeof(vehicleTypes[0])
  * @brief Offers a vehicle's sound for this frame, if it is running and in earshot: only the loudest `CG_VEHICLE_SOUNDS` are
  * played. A wreck makes none, nor a vehicle that was never seen to move, nor one of a type that has no sound.
  */
-static void Cg_VehicleSound(const ClientEntity *ent, const typeof(vehicleTypes[0]) *type, const RenderEntity *e, float distance) {
+static void Cg_VehicleSound(const ClientEntity *ent, const CGameVehicleType *type, const RenderEntity *e, float distance) {
 
-  const typeof(*vehicleDraws) *draw = &vehicleDraws[ent->current.number];
+  const CGameVehicleDraw *draw = &vehicleDraws[ent->current.number];
 
   if (!draw->running || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK || !type->sample || !type->sample->buffer) {
     return;
@@ -659,7 +670,7 @@ static void Cg_VehicleSound(const ClientEntity *ent, const typeof(vehicleTypes[0
   Vec3_Vectors(e->angles, &forward, NULL, NULL);
 
   // from above its box, so that nothing of its own, nor the ground that it stands on, stands between it and the listener
-  vehicleSounds[i] = (typeof(vehicleSounds[0])) {
+  vehicleSounds[i] = (CGameVehicleSound) {
     .ent = ent,
     .sample = type->sample,
     .origin = Vec3_Fmaf(e->origin, type->type->bounds.maxs.z + 1.f, Vec3_Up()),
@@ -701,7 +712,7 @@ bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
     return false;
   }
 
-  const typeof(vehicleTypes[0]) *type = &vehicleTypes[vehicleModels[s->model1]];
+  const CGameVehicleType *type = &vehicleTypes[vehicleModels[s->model1]];
   const CGameModelSkin *skin = Cg_VehicleSkin(s->model1, s->VEHICLE_SKIN, s->number);
 
   // near, it is its hull and its wheels, which turn; afar, it is whole
