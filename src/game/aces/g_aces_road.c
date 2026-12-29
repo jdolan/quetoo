@@ -32,12 +32,6 @@
  */
 
 /**
- * @brief The names that a corner's `target`s name, which are resolved to the corners' indices once they have all been
- * read, and are of no use after.
- */
-static char targets[G_MAX_CORNERS][G_CORNER_NAME];
-
-/**
  * @brief The first corner of each name, by a hash of it: open addressing, over twice the corners, each slot a corner's
  * index plus one, or 0 for none. The first corner of a name is the place that all of that name are.
  */
@@ -88,7 +82,6 @@ int32_t G_Corner(const char *name) {
 void G_ClearRoads(void) {
 
   memset(gameCorners, 0, sizeof(gameCorners));
-  memset(targets, 0, sizeof(targets));
   memset(slots, 0, sizeof(slots));
   gameNumCorners = 0;
 }
@@ -115,7 +108,7 @@ static bool G_Corner_Add(const Entity *def, const char *where) {
   }
 
   Str_Copy(c->name, name, sizeof(c->name));
-  Str_Copy(targets[i], gi.EntityValue(def, "target")->string, sizeof(targets[i]));
+  Str_Copy(c->target, gi.EntityValue(def, "target")->string, sizeof(c->target));
 
   const Entity *origin = gi.EntityValue(def, "origin");
   if (origin->parsed & ENTITY_VEC3) {
@@ -283,14 +276,14 @@ void G_InitRoads(void) {
       }
     }
 
-    if (!*targets[i]) {
+    if (!*c->target) {
       continue;
     }
 
-    const int32_t to = G_Corner(targets[i]);
+    const int32_t to = G_Corner(c->target);
     if (to == -1) {
       if (lost++ < 4) {
-        G_Warn("The corner %s @ %s targets %s, which no corner is named\n", c->name, vtos(c->origin), targets[i]);
+        G_Warn("The corner %s @ %s targets %s, which no corner is named\n", c->name, vtos(c->origin), c->target);
       }
     } else if (!G_Corner_Link(place, to)) {
       if (full++ < 4) {

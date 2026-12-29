@@ -786,15 +786,15 @@ typedef enum {
 /**
  * @brief A corner of a road, a river or a railway, a `path_corner`: a point on its middle, which a vehicle drives to. A
  * road is one chain of them, and a vehicle drives it either way. Its name, its origin (whose height is a hint, for the
- * ground is found beneath the vehicle), the places that it leads to, those that it targets and those that target it,
- * and how many; the speed that the legs that meet it are driven at, in metres a second, or 0 for its type's; how long
+ * ground is found beneath the vehicle), the name that it targets, which the level resolves, as it loads, into the places
+ * that it leads to, those that it targets and those that target it, and how many; the speed that the legs that meet it are driven at, in metres a second, or 0 for its type's; how long
  * it stops here, in milliseconds; which net it is of; and the width that its road is painted, in metres, or 0 where it has
  * none: a vehicle on a road drives a quarter of it to the right of the corner, and `G_VEHICLE_LANE` if it is none.
  *
  * The corners that share a name are one place, a junction, and the first of them is it: the others lead nowhere.
  */
 typedef struct {
-  char name[G_CORNER_NAME];
+  char name[G_CORNER_NAME], target[G_CORNER_NAME];
   Vec3 origin;
   int32_t links[G_CORNER_LINKS], numLinks;
   float speed;
@@ -853,7 +853,7 @@ typedef struct {
   float cruise;
   int32_t ground;
 
-  bool driving, started;
+  bool driving;
   float lane;
   int32_t from, to, then;
   Vec3 a, end, dir;

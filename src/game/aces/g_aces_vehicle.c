@@ -1239,11 +1239,9 @@ void G_InitVehicles(void) {
   for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
 
     GameVehicle *v = &gameVehicles[i];
-    if (!v->ent || !v->ent->inUse || v->ent->Think != G_Vehicle_Think || v->started) {
+    if (!G_Prop_IsInUse((const GameProp *) v, G_Vehicle_Think)) {
       continue;
     }
-
-    v->started = true;
 
     GameEntity *ent = v->ent;
 
