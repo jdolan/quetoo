@@ -511,6 +511,22 @@ class RoadnetTest(unittest.TestCase):
       self.assertGreater(check_roads.check(ent, png, SIZE, PIXELS, hubs, out), 0)
       self.assertIn("r1f99", out.getvalue())
 
+  def test_buildings_without_a_map_are_an_error_and_a_map_alone_leaves_the_buildings_out(self):
+    with tempfile.TemporaryDirectory() as d:
+      png = os.path.join(d, "terrain.png")
+      hubs = os.path.join(d, "hubs.json")
+      Image.fromarray((terrain([[(-450, 0), (450, 0)]]) * 255).astype(np.uint8)).save(png)
+      with open(hubs, "w") as f:
+        json.dump({"hubs": [{"name": "a", "at": [-400, 0]}, {"name": "b", "at": [400, 0]}]}, f)
+      args = type("Args", (), {"terrain": png, "output": os.path.join(d, "_roads.ent"), "hubs": hubs, "size": SIZE, "heights": None,
+                               "z_range": (0, 0), "pixels": PIXELS, "drive": None, "whole": False, "bank": roadnet.BANK,
+                               "edge": roadnet.EDGE, "map": None, "buildings": "buildings.json", "fords": False,
+                               "reach": roadnet.REACH})()
+      err = io.StringIO()
+      with contextlib.redirect_stderr(err):
+        self.assertEqual(roadnet.run(args), 1)
+      self.assertIn("name the --map too", err.getvalue())
+
 
 if __name__ == "__main__":
   unittest.main()
