@@ -160,16 +160,19 @@ void Net_WriteDir(NetMessage *msg, const Vec3 dir) {
 
 /**
  * @brief Writes an axis-aligned bounding box as six 16-bit integers (mins then maxs) to a network message buffer.
+ * @details An entity's box is about its origin, and small, but the world's own is as large as the world, and its
+ * edge may lie on the world's bound, past what 16 bits hold. The client takes a BSP model's box from the model, and
+ * not from this, so it is clamped to what they hold, and not cast beyond it.
  */
 void Net_WriteBounds(NetMessage *msg, const Box3 bounds) {
 
-  const Vec3s shortMins = Vec3_CastVec3s(bounds.mins);
+  const Vec3s shortMins = Vec3_CastVec3s(Vec3_Clampf(bounds.mins, INT16_MIN, INT16_MAX));
 
   Net_WriteShort(msg, shortMins.x);
   Net_WriteShort(msg, shortMins.y);
   Net_WriteShort(msg, shortMins.z);
 
-  const Vec3s shortMaxs = Vec3_CastVec3s(bounds.maxs);
+  const Vec3s shortMaxs = Vec3_CastVec3s(Vec3_Clampf(bounds.maxs, INT16_MIN, INT16_MAX));
 
   Net_WriteShort(msg, shortMaxs.x);
   Net_WriteShort(msg, shortMaxs.y);

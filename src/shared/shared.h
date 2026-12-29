@@ -254,10 +254,11 @@ typedef struct {
 } EntityState;
 
 /**
- * @brief Some constants for the hook movement
+ * @brief Some constants for the hook movement. The longest chain is the longest that
+ * `PMoveState::hookLength`, 16 bits, holds: paid out to the world's width, it would wrap to a short one.
  */
 #define PM_HOOK_MIN_DIST (32.0)
-#define PM_HOOK_MAX_DIST (MAX_WORLD_DIST)
+#define PM_HOOK_MAX_DIST (UINT16_MAX)
 #define PM_HOOK_DEF_DIST (2048.0)
 
 /**
