@@ -363,6 +363,8 @@ def mask_graph(mask, fields: Fields) -> Graph:
 # thinning leaves its middle in two lines that touch without a junction between them
 SNAP = 12.0
 EASE_LEAST = 2.0  # the least that a hairpin's corner is eased by, units along its legs: the shorter leg is 2.5 times it or more
+BACK = 72.0  # a road turns back where it turns by more than 180 less this, 108 degrees: the file keeps a tenth of a unit, which can move
+# a turn of 109.9 degrees, in a leg of 6 units, past the 110 that `aces_lines.py net` counts
 HOOK = 15.0  # a corner at the tip of a hook, whose one leg is no longer than this, and the road turns back on itself there, is left out
 
 
@@ -1183,7 +1185,7 @@ def between(p, q, fields: Fields, ground=None) -> list:
   return [tuple(D[i]) for i in idx[1:-1]]
 
 
-def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float = 70.0) -> int:
+def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float = BACK) -> int:
   """Leaves out the corner at the tip of each hook of a road: one whose road turns back by more than 180 - `back` degrees in a leg of
   `hook` units or less, as where two pieces were joined and the road's own end stands out past the join, which a vehicle drives to the tip
   and back from. The straight that is left, from the corner before the tip to the corner after it, must lie within the painted road,
@@ -1221,7 +1223,7 @@ def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float =
     cut += len(gone)
 
 
-def ease_hairpins(corners, fields: Fields = None, reach: float = 4.0, back: float = 70.0) -> int:
+def ease_hairpins(corners, fields: Fields = None, reach: float = 4.0, back: float = BACK) -> int:
   """Eases the corner of a hairpin, where a road turns back by more than 180 - `back` degrees between legs longer than a hook: it is replaced
   by two corners `reach` units along the legs from its place (and `<name>e` for the second), so that the road turns by about half as much
   at each, which a vehicle can drive. The two lie on the legs, within the painted road, and their straight must too, given `fields`; the
