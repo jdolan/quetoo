@@ -1036,7 +1036,7 @@ def quieten(colour, amount: float):
     band[...] = lightness + (band - lightness) * (1.0 - (1.0 - amount) * green[..., None])
 
 
-def deepen(colour, earth, snow_cover=None, front=None, front_earth=None):
+def deepen(colour, earth, snow_cover=None, front=None, front_earth=None, keep=None):
   """Deepens the earth of `colour`, in place: whatever is redder than green, the straw, the stubble, the ploughland, the mud and
   the chalk spoil, has its lightness raised to the power DARK, which darkens it, and its saturation about that lightness
   multiplied by SAT, `earth` being (DARK, SAT). The step between green and not green is soft, 0.06 of the range across, so that
@@ -1045,7 +1045,10 @@ def deepen(colour, earth, snow_cover=None, front=None, front_earth=None):
 
   `front`, from 0 to 1 at each texel, is how much of the ground there is shelled, no man's land; its earth, mud, spoil and craters
   take the pair `front_earth` in place of `earth`, and not on top of it, by that weight: a soft step between the two lies at its
-  edge. Either pair may be None, which is (1, 1)."""
+  edge. Either pair may be None, which is (1, 1).
+
+  `keep`, from 0 to 1 at each texel, is how much of what lies there is not earth, whatever its colour: a city's roofs,
+  pavements and gardens, painted before the pass, which has no business with them. It takes the pass off by that weight."""
   dark, saturation = earth or (1.0, 1.0)
   fdark, fsaturation = front_earth or (dark, saturation) if front is not None else (dark, saturation)
   if dark == 1.0 and saturation == 1.0 and fdark == 1.0 and fsaturation == 1.0:
@@ -1055,6 +1058,8 @@ def deepen(colour, earth, snow_cover=None, front=None, front_earth=None):
     weight = np.clip((band[..., 0] - band[..., 1]) / 0.06 + 0.5, 0.0, 1.0)
     if snow_cover is not None:
       weight *= 1.0 - snow_cover[row:row + 512]
+    if keep is not None:
+      weight *= 1.0 - keep[row:row + 512]
     if front is not None and (fdark, fsaturation) != (dark, saturation):
       shelled = front[row:row + 512][..., None]
       power, chroma = dark + (fdark - dark) * shelled, saturation + (fsaturation - saturation) * shelled
@@ -1737,9 +1742,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     del paved
     if preset.get("earth") or preset.get("front_earth"):
       # the earth is deepened before the roads, the rails and the squares are laid on it, which are not earth, and the water
-      # after it; the woods' turned crowns, redder than green, are earth to it, and no man's land's has a pair of its own
+      # after it; the woods' turned crowns, redder than green, are earth to it, and no man's land's has a pair of its own;
+      # London's roofs, pavements and gardens, which are painted already, are not
       deepen(colour, preset.get("earth"), cover_ if snow else None, shelled.alpha if front is not None else None,
-             preset.get("front_earth"))
+             preset.get("front_earth"), town.kept if town else None)
     # the wheels wear two darker lanes along a road, a little in from its edges, with its crown between them, where
     # the texels are finer than the lanes lie in from the edge; but not about a village's square, which is no road
     road = np.array(preset["road"], dtype=np.float32) / 255.0
