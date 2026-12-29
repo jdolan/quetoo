@@ -26,6 +26,8 @@ sceneryfu = "sceneryfu:main"
 standinfu = "standinfu:main"
 terracefu = "terracefu:main"
 blockfu = "blockfu:main"
+bridgefu = "bridgefu:main"
+check-roads = "check_roads:main"
 londonfu = "londonfu:main"
 terrainfu = "terrainfu:main"
 matfu = "matfu:main"
@@ -44,4 +46,4 @@ verify-projects = "verify_projects:main"
 
 [tool.setuptools]
 packages = ["terrainfu"]
-py-modules = ["ai_profile", "aofu", "aircraftfu", "blockfu", "londonfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]
+py-modules = ["aces_lines", "ai_profile", "aofu", "aircraftfu", "blockfu", "bridgefu", "check_roads", "londonfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]
