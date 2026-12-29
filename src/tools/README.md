@@ -759,6 +759,10 @@ written after its `parallax` line: the shader takes only white as the surface it
 the ploughland, the mud and the chalk spoil, takes its lightness to the power DARK and its saturation SAT times over (1.25 and 1.25 a little, 1.5 and
 1.45 much), where the greens and the water are left, and snow's white all but; it is done before the roads, the rails and the squares are laid on it, so that they
 keep their own colour, and as little as snow lies thick on it, so that winter has none. Colour alone: the normal map, the height and the layout are not moved.
+`--front-earth DARK SAT` (a preset's `"front_earth"`) gives no man's land a pair of its own, in place of the season's and not on top of it, by how much
+of the ground there is shelled, with a soft step at its edge, so that its earth, mud, spoil and craters read darker than the ploughland beside it.
+The eight maps' presets carry both, by season (`ground.EARTH` and `FRONT_EARTH`: summer 1.5 1.45 and 2.0 1.5, autumn 1.25 1.25 and 1.6 1.4, spring 1.25 1.22 and
+1.6 1.4, winter none); another preset has none until it is given one.
 
 `--front-relief GAIN` paints the front's craters and trenches GAIN times as steep in the normal map, and no deeper in the height that
 parallax reads (default 1): a lower roughness takes their depth from the front, which is painted in metres, and the old roughness over

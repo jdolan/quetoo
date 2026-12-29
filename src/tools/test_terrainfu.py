@@ -1258,6 +1258,45 @@ class GroundTest(unittest.TestCase):
     self.assertGreater(moved[-1], 0.05)
     self.assertTrue(np.all(np.diff(moved) >= -1e-6))
 
+  def test_no_mans_land_takes_its_own_earth_in_place_of_the_seasons_and_not_on_top_of_it(self):
+    straw = (0.72, 0.62, 0.42)
+    colour = np.array([[straw, straw, straw, straw]], dtype=np.float32)
+    shelled = np.array([[0.0, 0.5, 1.0, 1.0]], dtype=np.float32)
+    deep = colour.copy()
+    ground.deepen(deep, (1.5, 1.45), None, shelled, (2.0, 1.5))
+    # a texel that is all front is as the front's pair alone makes it, whatever the season's
+    alone = colour.copy()
+    ground.deepen(alone, (2.0, 1.5))
+    np.testing.assert_allclose(deep[0, 2], alone[0, 2], atol=1e-6)
+    np.testing.assert_allclose(deep[0, 3], alone[0, 3], atol=1e-6)
+    # none of it, and it is the season's alone
+    plain = colour.copy()
+    ground.deepen(plain, (1.5, 1.45))
+    np.testing.assert_allclose(deep[0, 0], plain[0, 0], atol=1e-6)
+    # half of it lies between the two, darker than the one and lighter than the other
+    self.assertLess(deep[0, 2].mean(), deep[0, 1].mean())
+    self.assertLess(deep[0, 1].mean(), deep[0, 0].mean())
+    # no pair of its own: the front is as the rest; and winter, none, leaves it all as it was
+    same = colour.copy()
+    ground.deepen(same, (1.5, 1.45), None, shelled, None)
+    np.testing.assert_allclose(same, np.broadcast_to(plain[0, 0], same.shape), atol=1e-6)
+    winter = colour.copy()
+    ground.deepen(winter, None, None, shelled, None)
+    np.testing.assert_array_equal(winter, colour)
+
+  def test_the_maps_presets_deepen_the_earth_by_season_and_winter_does_not(self):
+    for name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges", "grappa", "london"):
+      summer = ground.season_preset(ground.PRESETS[name], "summer")
+      self.assertEqual(summer["earth"], (1.5, 1.45), name)
+      self.assertEqual(summer["front_earth"], (2.0, 1.5), name)
+      self.assertEqual(ground.season_preset(ground.PRESETS[name], "autumn")["earth"], (1.25, 1.25), name)
+      self.assertEqual(ground.season_preset(ground.PRESETS[name], "spring")["front_earth"], (1.6, 1.4), name)
+      winter = ground.season_preset(ground.PRESETS[name], "winter")
+      self.assertIsNone(winter["earth"], name)
+      self.assertIsNone(winter["front_earth"], name)
+    # and the preset's own seasons kept what they had: picardy's autumn still has its girdle
+    self.assertIn("girdle", ground.season_preset(ground.PRESETS["picardy"], "autumn"))
+
   def test_a_presets_earth_deepens_the_fields_and_leaves_the_roads_to_their_colour(self):
     terrain = np.zeros((65, 65, 3))
     terrain[50:55, :, 0] = 1.0  # a road running east and west, in the south
@@ -1276,6 +1315,7 @@ class GroundTest(unittest.TestCase):
     ground.add_arguments(p)
     args = p.parse_args(["h.png", "o.jpg", "--size", "1", "1", "--z-range", "0", "1", "--earth", "1.5", "1.45"])
     self.assertEqual(args.earth, [1.5, 1.45])
+    self.assertEqual(p.parse_args(["h.png", "o.jpg", "--size", "1", "1", "--z-range", "0", "1", "--front-earth", "2", "1.5"]).front_earth, [2.0, 1.5])
     self.assertIsNone(p.parse_args(["h.png", "o.jpg", "--size", "1", "1", "--z-range", "0", "1"]).earth)
 
   def test_flat_ground_lies_at_the_bands_low_over_its_span_in_the_height_image(self):

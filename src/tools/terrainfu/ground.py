@@ -862,6 +862,19 @@ OVERRIDES = {
 }
 
 
+# The earth of the eight maps, as Jay chose it from the films of 28 Dec 2026: the lightness's power and the saturation's factor (see
+# `deepen`), and no man's land's own, deeper again, in place of it. Winter has none: the earth lies under snow, or is frozen dark.
+EARTH = {"summer": (1.5, 1.45), "autumn": (1.25, 1.25), "spring": (1.25, 1.22), "winter": None}
+FRONT_EARTH = {"summer": (2.0, 1.5), "autumn": (1.6, 1.4), "spring": (1.6, 1.4), "winter": None}
+for _name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges", "grappa", "london"):
+  PRESETS[_name]["earth"] = EARTH["summer"]
+  PRESETS[_name]["front_earth"] = FRONT_EARTH["summer"]
+  # a preset's own seasons are copied first: some share their dict with the preset they were made from
+  PRESETS[_name]["seasons"] = {k: {**v} for k, v in PRESETS[_name].get("seasons", {}).items()}
+  for _season in ("spring", "autumn", "winter"):
+    PRESETS[_name]["seasons"].setdefault(_season, {}).update(earth=EARTH[_season], front_earth=FRONT_EARTH[_season])
+
+
 def season_preset(preset: dict, season: str) -> dict:
   """A preset as it looks in a season: summer's is the preset itself. Another season's keeps the preset's seed,
   so that the fields lie where they do in summer."""
@@ -1028,22 +1041,32 @@ def quieten(colour, amount: float):
     band[...] = lightness + (band - lightness) * (1.0 - (1.0 - amount) * green[..., None])
 
 
-def deepen(colour, earth, snow_cover=None):
+def deepen(colour, earth, snow_cover=None, front=None, front_earth=None):
   """Deepens the earth of `colour`, in place: whatever is redder than green, the straw, the stubble, the ploughland, the mud and
   the chalk spoil, has its lightness raised to the power DARK, which darkens it, and its saturation about that lightness
-  multiplied by SAT. The step between green and not green is soft, 0.06 of the range across, so that no edge shows; greens and water
-  weigh nothing, and snow's bluish white next to nothing. `snow_cover`, from 0 to 1 at each texel, takes the pass off the earth that lies under snow, as much as
-  the snow lies thick, so that it deepens none in winter."""
-  dark, saturation = earth
-  if dark == 1.0 and saturation == 1.0:
+  multiplied by SAT, `earth` being (DARK, SAT). The step between green and not green is soft, 0.06 of the range across, so that
+  no edge shows; greens and water weigh nothing, and snow's bluish white next to nothing. `snow_cover`, from 0 to 1 at each
+  texel, takes the pass off the earth that lies under snow, as much as the snow lies thick, so that it deepens none in winter.
+
+  `front`, from 0 to 1 at each texel, is how much of the ground there is shelled, no man's land; its earth, mud, spoil and craters
+  take the pair `front_earth` in place of `earth`, and not on top of it, by that weight: a soft step between the two lies at its
+  edge. Either pair may be None, which is (1, 1)."""
+  dark, saturation = earth or (1.0, 1.0)
+  fdark, fsaturation = front_earth or (dark, saturation) if front is not None else (dark, saturation)
+  if dark == 1.0 and saturation == 1.0 and fdark == 1.0 and fsaturation == 1.0:
     return
   for row in range(0, colour.shape[0], 512):
     band = colour[row:row + 512]
     weight = np.clip((band[..., 0] - band[..., 1]) / 0.06 + 0.5, 0.0, 1.0)
     if snow_cover is not None:
       weight *= 1.0 - snow_cover[row:row + 512]
+    if front is not None and (fdark, fsaturation) != (dark, saturation):
+      shelled = front[row:row + 512][..., None]
+      power, chroma = dark + (fdark - dark) * shelled, saturation + (fsaturation - saturation) * shelled
+    else:
+      power, chroma = dark, saturation
     lightness = band.mean(axis=2, keepdims=True)
-    deeper = np.maximum(lightness, 0.0) ** dark / np.maximum(lightness, 1e-4) * (lightness + (band - lightness) * saturation)
+    deeper = np.maximum(lightness, 0.0) ** power / np.maximum(lightness, 1e-4) * (lightness + (band - lightness) * chroma)
     band += (deeper - band) * weight[..., None]
 
 
@@ -1715,10 +1738,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     else:
       track = paved
     del paved
-    if preset.get("earth"):
+    if preset.get("earth") or preset.get("front_earth"):
       # the earth is deepened before the roads, the rails and the squares are laid on it, which are not earth, and the water
-      # after it; the woods' turned crowns, redder than green, are earth to it
-      deepen(colour, preset["earth"], cover_ if snow else None)
+      # after it; the woods' turned crowns, redder than green, are earth to it, and no man's land's has a pair of its own
+      deepen(colour, preset.get("earth"), cover_ if snow else None, shelled.alpha if front is not None else None,
+             preset.get("front_earth"))
     # the wheels wear two darker lanes along a road, a little in from its edges, with its crown between them, where
     # the texels are finer than the lanes lie in from the edge; but not about a village's square, which is no road
     road = np.array(preset["road"], dtype=np.float32) / 255.0
@@ -1958,6 +1982,9 @@ def add_arguments(p):
                       "the chalk spoil, and not the greens, the roads, the rails or the water: its lightness to the power DARK (1.25 "
                       "darkens a little, 1.5 much) and its saturation SAT times as much (1.25, 1.45); under snow, as little as the "
                       "snow is thick. A preset's \"earth\" says the same (default: none)")
+  p.add_argument("--front-earth", type=float, nargs=2, metavar=("DARK", "SAT"),
+                 help="as --earth, for no man's land alone: its earth, mud, spoil and craters take this pair in place of --earth's, by "
+                      "how much of the ground there is shelled, with a soft step at its edge. A preset's \"front_earth\" says the same")
   p.add_argument("--front-relief", type=float, default=1.0, metavar="GAIN",
                  help="paint the front's craters and trenches this many times as steep in the normal map, and no deeper in the height: "
                       "a low --roughness takes their depth away, and GAIN of the old roughness over the new gives it back (default 1)")
@@ -1978,6 +2005,8 @@ def run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
   if getattr(args, "earth", None):
     preset = {**preset, "earth": tuple(args.earth)}
+  if getattr(args, "front_earth", None):
+    preset = {**preset, "front_earth": tuple(args.front_earth)}
   seed = preset["seed"] if args.seed is None else args.seed
   try:
     if args.pixels < 16:
