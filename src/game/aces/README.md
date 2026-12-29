@@ -1117,7 +1117,7 @@ destruction counts toward the `func_objective` that its `objective` key names, a
 Whether a map's roads and rails can be driven from end to end shows only when something drives them, and
 `src/tools/aces_lines.py <map>` does: it runs the map's dedicated server, unthrottled, with a scenario of its own that stands a
 train at each end of every rail line and lorries on the road from each aerodrome, and reads what the vehicles log (`g_vehicleLog
-<ms>`, a `VEHICLE` line each, in `quetoo.log`). It answers in seconds, for forty game minutes, with the legs where a vehicle
+<ms>`, a `VEHICLE` line each, in the game's log). It answers in seconds, for forty game minutes, with the legs where a vehicle
 stood still, turned back at a corner that is neither a dead end nor the front's edge, came to the end of its road at a corner
 that is not one, stood more than 2 m from the ground, or drove on a road whose own height is more than 4 m from it; and with the
 legs that no vehicle drove, other than the front's. `--data` names a data tree that is not the installed.

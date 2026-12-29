@@ -15,7 +15,7 @@ Usage:
     aces_lines.py report <map> <server.log> [--data DIR]
 
 `run` needs the tree built (`make -j8`, with the aces game), and prints the report; the exit status is 1 if it
-found anything. `report` reads the log of an earlier run, which `run` keeps in `<out>/write/quetoo.log`. The server
+found anything. `report` reads the log of an earlier run, which `run` keeps in `<out>/write`. The server
 runs a thousand times as fast as the game does, and a run of forty game minutes takes a few seconds.
 
 A lorry keeps to the ground that it began on (the chart's teams), and turns round at the front, so a road that
@@ -456,8 +456,9 @@ def cmd_run(args):
 
     (stage / 'scenarios' / args.map / 'lines.ent').write_text(scenario(args.map, vehicles))
 
-    # the game logs to the write directory's quetoo.log, and the server's own stdout holds none of it
-    log = write / 'quetoo.log'
+    # the game logs to the write directory, to a file named for the product that was built, and the server's own stdout holds
+    # none of it
+    log = write / (dedicated.name.split('-')[0] + '.log')
     if log.exists():
         log.unlink()
 
