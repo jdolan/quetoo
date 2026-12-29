@@ -62,7 +62,10 @@ FILL = 0.75  # the least of an outline that its block may fill, before it is cut
 DECK = (5.0, 1.5)  # a bridge's deck: how far its top stands above the water, and its thickness
 SMALLEST = 8  # pixels: less is no block
 LANE = (4.0, 3.0)  # how far from the middle of a main road, and of a side road, no block comes: a lane and a lorry's width
-MAIN = 3.5  # a street painted this far or more from its middle to its edge is a main road
+MAIN = 3.5  # a street painted this far or more from its middle to its edge, 7 units across, is a main road: the half width of the drawn terrain map at
+            # a street's middle, read at roadnet's own texels. It is not roadwidths' ROAD_MAIN_OVER, 12, the width at which the roads of a map drawn at
+            # two widths are told apart, nor bridges' 8, the width of a main road's deck, as `--road-width` paints it: London's streets are drawn alike
+            # and narrow, and this only says which of them a lorry's lane (LANE) is kept clear for
 LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as `terrainfu roadnet` does
 LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
 ALONG_PAD = 0.2  # what a vehicle's lane has to spare beyond the lane, in units

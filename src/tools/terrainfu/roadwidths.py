@@ -17,7 +17,9 @@ ROAD_NOMINAL = 11.0
 # a place that a disc this many times as wide as the map's roads mostly are fits in is a square or a roundabout, and is painted as it is
 # drawn: a road that is merely wider than the rest is not
 ROAD_SQUARE = 2.0
-# a branch of road painted wider than this along most of it is a main road, if the map has roads of two widths
+# a branch of road painted wider than this along most of it is a main road, if the map has roads of two widths: its width as the terrain map draws it,
+# which is wider than the road is painted. It is not blockfu's MAIN, the half width at which a London street keeps its lorries' lane clear, nor bridges'
+# KINDS road, 8, the width of a main road as it is painted (`--road-width SIDE 8`) and so of the deck that carries it
 ROAD_MAIN_OVER = 12.0
 # the ground's pixels, which the road's width is measured at, as `terrainfu ground` paints it: every map's is this
 ROAD_PIXELS = 8192

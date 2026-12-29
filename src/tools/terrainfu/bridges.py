@@ -52,7 +52,8 @@ SOLID = 0.75
 CUT = 0.4
 # a road is said to go on at a bank when it runs this far before the next water or fork, or meets a fork
 GOES_ON = 40.0
-# the kinds, and each one's width, as the file gives it where it names none
+# the kinds, and each one's width, as the file gives it where it names none: a road's is a main road's, as `terrainfu ground --road-width` paints it
+# (a side road's deck names its 6), not roadwidths' ROAD_MAIN_OVER, which tells main from side by the width the terrain map draws
 KINDS = {"road": 8.0, "rail": 4.0}
 
 
