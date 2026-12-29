@@ -1132,7 +1132,7 @@ net <map>` does that alone, with no game. `--data` names a data tree that is not
 | `health` | The damage it takes before it goes up | its type's |
 | `points` | The points that destroying it scores an enemy pilot, a whole number, 0 or more | its type's |
 | `objective` | The `func_objective` that its destruction counts toward, by its name | none |
-| `consist` | `func_train` and `func_vessel`: the types of a train's or a tow's cars, in order, separated by spaces, e.g. `locomotive railcar railcar`. The first is this entity, and the rest stand behind it, a coupling's gap apart, each an entity of its own, destroyed and scored apart, with this one's team, `objective`, `target` and `speed`. `vehicle` is then not needed | none |
+| `consist` | `func_train` and `func_vessel`: the types of a train's or a tow's cars, in order, separated by spaces, e.g. `locomotive railcar railcar`. The first is this entity, and the rest stand behind it, a coupling's gap apart, each an entity of its own, destroyed and scored apart, with this one's team, `objective`, `target` and `speed`. They start on a straight line behind it, and not along the track: place it at least the train's length from the end of its line, with straight track behind it (see Trains and tows). `vehicle` is then not needed | none |
 | `target` | The `targetname` of the `path_corner` that it drives to first; unset, it is parked | none |
 | `group` | A convoy's name: the vehicles of one group that drive one road, the first in the file at the head, each holding its gap to the one before it | none |
 | `speed` | How fast it drives on its way, in metres a second. A consist drives at the pace of its slowest car, unless this says | its type's |
@@ -1199,7 +1199,11 @@ one that has waited fifteen seconds behind another that moves, which is not its 
 A train is a `func_train` with a `consist`, `locomotive railcar railcar`: one entity a car, so that each is shot at,
 destroyed and scored apart. The first is the one that was placed, and the cars stand behind it, along the line that it
 faces, a coupling's gap from one another, on the rail that its `target` begins. A tow, `tug barge barge`, is the same on a
-river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
+river. The cars start on a straight line behind the first, along its `angle`, and not along the rail, and come onto it as the
+train drives, so the first stands at least the train's length from the end of its line, which is half its own length and the
+length and coupling gap of each car behind it, with straight track behind it for that length: a train placed nearer the end, or
+before a bend, begins with its cars off the rail, where there may be no ground. A tow is the same, with its vessels' lengths and
+towlines, and a straight reach of the river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
 the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
 an eighty-metre curve, and a barge's towline stays the same length. The cars take the way that the car before them took
 at a switch, and a train never turns round, nor a tow: where its rail or river ends, it stops, a car behind another. When a
