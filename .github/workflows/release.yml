@@ -688,9 +688,13 @@ jobs:
           moving=latest-$PRODUCT
           about="The files of [$NAME v$VERSION](https://github.com/$GH_REPO/releases/tag/$TAG), at an address that stays the same from release to release."
           if gh release view "$moving" >/dev/null 2>&1; then
+            # GitHub counts a file's downloads from zero when the file is replaced, so the count so far goes into the
+            # notes, where the website's download counter reads it
+            downloads=$(gh release view "$moving" --json assets,body --jq '([.assets[].downloadCount] | add // 0)
+              + (((.body | capture("<!-- downloads: (?<count>[0-9]+) -->") | .count) // "0") | tonumber)')
             gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$moving" -f sha="$SHA" -F force=true >/dev/null
             gh release upload "$moving" --clobber "${assets[@]}"
-            gh release edit "$moving" --notes "$about" --latest=false
+            gh release edit "$moving" --notes "$about"$'\n\n'"<!-- downloads: $downloads -->" --latest=false
           else
             gh release create "$moving" --target "$SHA" --title "$NAME, latest release" --notes "$about" --latest=false "${assets[@]}"
           fi
