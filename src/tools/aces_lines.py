@@ -41,9 +41,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 HEIGHT = 2.0
 
 # how far the road's own height may be from the ground, in metres, before it is reported: the game looks first for the ground
-# from 1.5 m above its height to 4 m below it, and then from 6 m above to 16 m below, and Cappy's own never differ by more
-# than 3.7 m, as the roads are laid at 100 m a corner on terrain that is not straight between them
-ROAD = 4.0
+# from 1.5 m above its height to 4 m below it, and then from 6 m above to 16 m below. A road is no fault while a vehicle finds
+# the ground, as they do; this is where the second look comes near its limit, and the list stays short enough to read. Cappy's
+# own never differ by more than 3.7 m, and St-Mihiel's by 5.5 m, as the roads are laid at 100 m a corner on terrain that is
+# not straight between them
+ROAD = 6.0
 
 # how long a vehicle may stand with nothing to hold it, and how long it may be held by traffic, in seconds
 STOPPED = 3.0

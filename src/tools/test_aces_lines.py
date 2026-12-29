@@ -123,7 +123,7 @@ class AnalyzeTest(unittest.TestCase):
     def test_a_road_that_is_far_from_the_ground_is_reported_though_the_vehicle_stood_on_it(self):
         found = [sample(500 * i, 1, rz=7.0, pos=(i, 0, 0)) for i in range(5)]
         self.assertEqual(self.kinds(found), ['road'])
-        self.assertEqual(self.kinds([sample(500 * i, 1, rz=3.5, pos=(i, 0, 0)) for i in range(5)]), [])
+        self.assertEqual(self.kinds([sample(500 * i, 1, rz=5.5, pos=(i, 0, 0)) for i in range(5)]), [])
 
     def test_a_leg_between_two_samples_is_driven(self):
         found = [sample(0, 1, a='r1', b='r2'), sample(500, 1, a='r3', b='r4', pos=(300, 0, 0))]
