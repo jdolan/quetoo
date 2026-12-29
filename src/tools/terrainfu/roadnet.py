@@ -362,6 +362,7 @@ def mask_graph(mask, fields: Fields) -> Graph:
 # two pieces of the skeleton whose nearest nodes lie closer than this, in units, are the one road: where a thick road bends, the
 # thinning leaves its middle in two lines that touch without a junction between them
 SNAP = 12.0
+EASE_LEAST = 2.0  # the least that a hairpin's corner is eased by, units along its legs: the shorter leg is 2.5 times it or more
 HOOK = 15.0  # a corner at the tip of a hook, whose one leg is no longer than this, and the road turns back on itself there, is left out
 
 
@@ -1224,7 +1225,9 @@ def ease_hairpins(corners, fields: Fields = None, reach: float = 4.0, back: floa
   """Eases the corner of a hairpin, where a road turns back by more than 180 - `back` degrees between legs longer than a hook: it is replaced
   by two corners `reach` units along the legs from its place (and `<name>e` for the second), so that the road turns by about half as much
   at each, which a vehicle can drive. The two lie on the legs, within the painted road, and their straight must too, given `fields`; the
-  road is 8 units wide at most, which is why a corner is eased so little. A junction's corner and a chain's ends stay. Returns how many."""
+  road is 8 units wide at most, which is why a corner is eased so little. Where the shorter leg is under 2.5 `reach`, down to 5 units,
+  the corners lie two fifths of it along the legs: London's narrow streets turn back in a leg of 6. A junction's corner and a chain's ends
+  stay. Returns how many."""
   by_name = {}
   for c in corners:
     by_name.setdefault(c.name, c)
@@ -1239,9 +1242,10 @@ def ease_hairpins(corners, fields: Fields = None, reach: float = 4.0, back: floa
     p, n = before[c.name][0], by_name[c.target]
     a, b = (p.x - c.x, p.y - c.y), (n.x - c.x, n.y - c.y)
     la, lb = math.hypot(*a), math.hypot(*b)
-    if min(la, lb) < 2.5 * reach or (a[0] * b[0] + a[1] * b[1]) / (la * lb) <= math.cos(math.radians(back)):
+    by = min(reach, min(la, lb) / 2.5)
+    if by < EASE_LEAST or (a[0] * b[0] + a[1] * b[1]) / (la * lb) <= math.cos(math.radians(back)):
       continue
-    first, second = (c.x + a[0] / la * reach, c.y + a[1] / la * reach), (c.x + b[0] / lb * reach, c.y + b[1] / lb * reach)
+    first, second = (c.x + a[0] / la * by, c.y + a[1] / la * by), (c.x + b[0] / lb * by, c.y + b[1] / lb * by)
     if fields is not None and not chord_inside(fields, first, second):
       continue
     eased.append((c, Corner(c.name + "e", second[0], second[1], c.z, c.target, net=c.net, width=c.width), first))
