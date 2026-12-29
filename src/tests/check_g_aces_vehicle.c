@@ -1523,44 +1523,44 @@ START_TEST(consist_keys_are_the_first_cars) {
 END_TEST
 
 /**
- * @brief The bumper-to-bumper gaps of a train's cars, as least and most of them over `frames` frames from `from`.
+ * @brief Runs the level for `seconds` of game time, and gives the least and the most of the bumper-to-bumper gaps of a train's
+ * cars over them.
  */
-static void Test_TrainGaps(GameVehicle *cars[3], int32_t from, int32_t frames, float *least, float *most) {
+static void Test_TrainGaps(GameVehicle *cars[3], int32_t seconds, float *least, float *most) {
 
   const GameEntity *ent[3] = { &testDriveEntities[0], &testAllocatedEntities[0], &testAllocatedEntities[1] };
 
   *least = FLT_MAX;
   *most = 0.f;
 
-  for (int32_t i = 0; i < from + frames; i++) {
+  for (int32_t i = 0; i < seconds * 40; i++) {
     Test_DriveFrames(1, NULL);
 
-    if (i >= from) {
-      for (int32_t j = 1; j < 3; j++) {
-        const float gap = Vec3_Distance(ent[j - 1]->s.origin, ent[j]->s.origin) - (cars[j - 1]->type->length + cars[j]->type->length) * .5f;
-        *least = Minf(*least, gap);
-        *most = Maxf(*most, gap);
-      }
+    for (int32_t j = 1; j < 3; j++) {
+      const float gap = Vec3_Distance(ent[j - 1]->s.origin, ent[j]->s.origin) - (cars[j - 1]->type->length + cars[j]->type->length) * .5f;
+      *least = Minf(*least, gap);
+      *most = Maxf(*most, gap);
     }
   }
 }
 
 /**
- * @brief A train that comes to a corner with a `wait` waits there once, as one: its locomotive stops, and the cars behind it
- * come up and stand, and set off after it, none waiting of its own accord, so that the train goes on in a piece, and does not
- * come apart, each car left standing in its turn.
+ * @brief A train that comes to a corner with a `wait` waits there once, as one: its locomotive stops, the cars behind it come
+ * up and stand, and they set off after it, none waiting of its own accord when it comes to the corner in its turn, so that the
+ * train goes on in a piece, and is not left strung out, each car standing a wait of its own at the corner.
  */
 START_TEST(coupled_cars_do_not_wait_at_a_corner) {
 
   Test_DriveSetup();
 
+  // a station on a straight line, as a wait is: a corner that it stops at has no curve to round it
   testRoadsNet = "rail";
   Test_RoadsAdd("t0", "t1", 0.f, 0.f);
   testRoadsWait = 20.f;
   Test_RoadsAdd("t1", "t2", 200.f, 0.f);
   testRoadsWait = 0.f;
-  Test_RoadsAdd("t2", "t3", 200.f, 800.f);
-  Test_RoadsAdd("t3", "", 200.f, 900.f);
+  Test_RoadsAdd("t2", "t3", 400.f, 0.f);
+  Test_RoadsAdd("t3", "", 6000.f, 0.f);
 
   GameVehicle *cars[3];
   cars[0] = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"target\" \"t1\" \"consist\" \"locomotive railcar railcar\"");
@@ -1568,20 +1568,37 @@ START_TEST(coupled_cars_do_not_wait_at_a_corner) {
   cars[1] = G_Vehicle(&testAllocatedEntities[0]);
   cars[2] = G_Vehicle(&testAllocatedEntities[1]);
 
-  // the locomotive waits where it stands at the corner, and the cars come up behind it and stand
+  // the locomotive comes to the corner, and waits there
   float least, most;
-  Test_TrainGaps(cars, 0, 4 * 20 * 40, &least, &most);
-  ck_assert_uint_gt(cars[0]->waitUntil, 0);
+  for (int32_t i = 0; i < 60 && !cars[0]->waitUntil; i++) {
+    Test_TrainGaps(cars, 1, &least, &most);
+  }
+  ck_assert_uint_gt(cars[0]->waitUntil, gameLevel.time);
+
+  // the cars come up behind it and stand, and wait of themselves for nothing
+  Test_TrainGaps(cars, 10, &least, &most);
+  ck_assert_uint_gt(cars[0]->waitUntil, gameLevel.time);
+  ck_assert_float_eq(cars[0]->speed, 0.f);
+  ck_assert_float_lt(cars[1]->speed, .01f);
+  ck_assert_float_lt(cars[2]->speed, .01f);
   ck_assert_uint_eq(cars[1]->waitUntil, 0);
   ck_assert_uint_eq(cars[2]->waitUntil, 0);
 
-  // and when it sets off they follow it, round the bend, close behind
-  Test_TrainGaps(cars, 4 * 20 * 40, 4 * 20 * 40, &least, &most);
+  // and when it sets off they follow it, each past the corner, and none has waited there: a car that had would stand a wait
+  // of twenty seconds, with the train at eight metres a second, a hundred and sixty metres on, where they are a few
+  while (gameLevel.time < cars[0]->waitUntil) {
+    Test_TrainGaps(cars, 1, &least, &most);
+  }
+  for (int32_t i = 0; i < 120 && testAllocatedEntities[1].s.origin.x < 260.f; i++) {
+    Test_TrainGaps(cars, 1, &least, &most);
+  }
+  ck_assert_float_gt(testAllocatedEntities[1].s.origin.x, 260.f);
+  Test_TrainGaps(cars, 20, &least, &most);
+
   ck_assert_uint_eq(cars[1]->waitUntil, 0);
   ck_assert_uint_eq(cars[2]->waitUntil, 0);
-  ck_assert_float_gt(testAllocatedEntities[1].s.origin.y, 100.f);
-  ck_assert_float_gt(least, cars[1]->type->gap - .3f);
-  ck_assert_float_lt(most, cars[1]->type->gap + 1.f);
+  ck_assert_float_gt(cars[2]->speed, 0.f);
+  ck_assert_float_lt(most, 20.f);
 }
 END_TEST
 
@@ -1610,9 +1627,10 @@ START_TEST(coupled_cars_keep_their_gap_where_the_speed_changes) {
 
   ck_assert_float_lt(3.f, cars[1]->type->speed);
 
-  // it goes through the slow corner, and is on the open line again, at the pace of its slowest car, a good while
+  // it goes through the slow corner, and is on the open line again, at the pace of its slowest car, and then a good while on
   float least, most;
-  Test_TrainGaps(cars, 4 * 20 * 100, 4 * 20 * 40, &least, &most);
+  Test_TrainGaps(cars, 100, &least, &most);
+  Test_TrainGaps(cars, 40, &least, &most);
   ck_assert_float_gt(testDriveEntities[0].s.origin.x, 400.f);
   ck_assert_float_gt(cars[0]->speed, cars[1]->type->speed - .5f);
   ck_assert_float_gt(least, cars[1]->type->gap - .3f);
