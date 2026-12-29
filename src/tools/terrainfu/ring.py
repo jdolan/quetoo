@@ -189,10 +189,38 @@ def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, nea
     d = (max(abs(x) - h, 0.0) ** 2 + max(abs(y) - h, 0.0) ** 2) ** 0.5
     return near + (far - near) * min(1.0, d / far_distance)
 
-  # the leaves on the map's edge are the finest, so that they have the vertices of the map's own there
+  # the leaves on the map's edge have the vertices of the map's own there: where the map's edge is a straight line between the corners of a
+  # leaf, the leaf is as large as the cell, and where it is not, the leaf halves until it is (or is the lattice's smallest)
   fine = [(-h, -h - 1, h, -h), (-h, h, h, h + 1), (-h - 1, -h, -h, h), (h, -h, h + 1, h)]
+  straight = edge_straightness(sample.profile, h) if sample.profile else None
+  # the lattice goes down to leaves of `edge` units, which only the map's edge asks for: any other leaf halves to `finest`, no further
   return build_terrain(sample, (2 * half, 2 * half), cell, ring_z, base, None, tolerance=tolerance, finest=finest,
-                       lines=(xs, xs), holes=holes, fine=fine)
+                       shore=min(finest, cell / 8) if straight else None, lines=(xs, xs), holes=holes, fine=fine, straight=straight)
+
+
+def edge_straightness(profile, h: float):
+  """A function of a leaf's (x0, y0, x1, y1) that stands on the map's edge: how far the map's edge strays, between the leaf's corners, from
+  the straight line that the leaf has between them, in units, where the heights of its corners are the profile's, to whole units;
+  0 for a leaf that does not stand on the edge. `profile` is as `RingSample` holds it, (s, z) arrays for each side."""
+  import numpy as np
+
+  def deviation(side, a, b):
+    s, z = profile[side]
+    z0, z1 = np.floor(np.interp(a, s, z) + 0.5), np.floor(np.interp(b, s, z) + 0.5)
+    inside = (s > a) & (s < b)
+    if not inside.any() or b <= a:
+      return 0.0
+    chord = z0 + (z1 - z0) * (s[inside] - a) / (b - a)
+    return float(np.abs(z[inside] - chord).max())
+
+  def straight(x0, y0, x1, y1):
+    for side, on, a, b in (("east", abs(x0 - h) < 0.5, y0, y1), ("west", abs(x1 + h) < 0.5, y0, y1),
+                           ("north", abs(y0 - h) < 0.5, x0, x1), ("south", abs(y1 + h) < 0.5, x0, x1)):
+      if on and side in profile and -h - 0.5 <= a and b <= h + 0.5:
+        return deviation(side, a, b)
+    return 0.0
+
+  return straight
 
 
 def add_arguments(p):

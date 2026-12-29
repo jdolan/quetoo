@@ -646,6 +646,10 @@ it leaves by (fitted over the last 1500 units) with a slow sway, none where it l
 WORLD-FRONT --front-coarse`: a texel of 8 units cannot hold a trench or a coil of wire, so the painter lays earth and the craters that a
 texel can hold, and the 64 km of the world cost 25 GB and a minute and a quarter, and not the raster of the world at 4 units a cell
 that the full painter makes (a texel of 4 units or less is the full painter's, bit for bit).
+The fields line up across the edge when the ring's paint is given the map's size for them, `--fields-size 16224 16224`: the parcel
+tables are drawn at that size, as the map's own are, and a point beyond them takes the cell that wraps round to it, so that each parcel on the
+edge has the same shape, strips and crop on both sides, and the fields repeat every 16 km further out (a texel that is inside the
+tables takes its own cell, so no existing ground moves).
 At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8: `terrainfu ground --edge-ring RING.jpg
 --edge-ease 350 --edge-soften 0.8` eases the map's ground, over its outermost 350 units, into the ring's colour (the ratio of their
 low passes, so that the map's own detail stays) and takes its sharpness 80% of the way to a texel of the ring's.
@@ -662,9 +666,12 @@ it. The ground is one texture over the whole world, `--texture`, `--texture-span
 crack and no sky at any angle: the ring's leaves along the edge are `--finest` wide, and the height of each vertex there is that of
 the map's own brushes, which `terrainfu ring` reads from their walls on the edge, and not of the heightmap, so that the two
 terrains meet to within half a unit, where a vertex of the ring's lies between two of the map's. What step is left shows earth: the
-walls of the map's edge brushes and of the ring's, which are otherwise `nodraw`, take the ring's texture. The cost is the ring's
+walls of the map's edge brushes and of the ring's, which are otherwise `nodraw`, take the ring's texture. The ring's leaves on the edge
+are the map's own: where the map's edge is a straight line between the corners of a ring leaf the leaf is the whole cell, and where
+it is not (more than 0.3 units off the chord, as the corners are whole units) the leaf halves, down to a lattice unit of `--cell` / 8, so that
+no step is left but where a river leaves the map, whose bed the ring has no part in yet. The cost is the ring's
 brushes: Cappy's at `--finest 23 --growth 1.3 --cap 2048 --tolerance 4 30` is 36,000, and at `--finest 92 --growth 2 --cap 4096
---tolerance 10 80`, which looks as well from 100, 1000 and 3000 metres, 12,000.
+--tolerance 10 80`, which looks as well from 100, 1000 and 3000 metres, 10,400.
 
 From Python, `RingSample` is the sample that `build_terrain` takes, the map's heights inside its extent and the ring's
 outside, and `ring_terrain` the `Terrain`.

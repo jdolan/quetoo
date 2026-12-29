@@ -223,6 +223,61 @@ class CoarseFrontTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class EdgeStraightnessTest(unittest.TestCase):
+
+  def test_a_leaf_on_the_edge_is_straight_when_the_map_is_between_its_corners(self):
+    from terrainfu import ring
+    h = 100.0
+    s = np.array([-100.0, 0.0, 100.0])
+    flat = {side: (s, np.array([10.0, 10.0, 20.0])) for side in ("east", "west", "north", "south")}
+    straight = ring.edge_straightness(flat, h)
+    # a leaf of the ring east of the edge, over the whole side: the bump at its middle is 5 off the chord
+    self.assertAlmostEqual(straight(h, -h, h + 50, h), 5.0)
+    # halves of it have no vertex of the map's inside them, so they are straight
+    self.assertEqual(straight(h, -h, h + 50, 0.0), 0.0)
+    self.assertEqual(straight(h, 0.0, h + 50, h), 0.0)
+    # a leaf that does not stand on the edge is nothing to it, and nor is one beyond its end
+    self.assertEqual(straight(h + 50, -h, h + 100, h), 0.0)
+    self.assertEqual(straight(h, h, h + 50, h + 50), 0.0)
+    # and the corners are rounded to whole units, as the vertices are: heights 10.4 and 10.4 are 10 and 10
+    fraction = {side: (s, np.array([10.4, 10.4, 10.4])) for side in flat}
+    self.assertAlmostEqual(ring.edge_straightness(fraction, h)(h, -h, h + 50, h), 0.4)
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class RingFieldsTest(unittest.TestCase):
+
+  def test_a_world_painted_from_the_maps_size_has_the_maps_own_fields_at_its_edge(self):
+    from terrainfu import ground
+    preset = ground.PRESETS["farmland"]
+    size = (1000.0, 1000.0)
+    farm = ground.Fields(np.random.default_rng(3), size, preset)
+    period = farm.span[0] * farm.spacing
+    x = np.linspace(-700.0, 700.0, 41, dtype=np.float32)
+    gx, gy = np.meshgrid(x, x)
+    (cx, cy, px, py), _, _ = farm.nearest(gx, gy)
+    # inside the map's tables, and a little past them, a point has its own cell, the same as in a Fields of the map alone
+    other = ground.Fields(np.random.default_rng(3), size, preset)
+    (ocx, ocy, _, _), _, _ = other.nearest(gx, gy)
+    self.assertTrue(np.array_equal(cx, ocx) and np.array_equal(cy, ocy))
+    self.assertTrue(((cx >= 0) & (cx < farm.span[0]) & (cy >= 0) & (cy < farm.span[1])).all())
+    # the parcels repeat past them, every `period` units, at the world's place
+    (cx2, cy2, px2, py2), _, _ = farm.nearest(gx + period, gy)
+    self.assertTrue(np.array_equal(cx, cx2) and np.array_equal(cy, cy2))
+    self.assertTrue(np.allclose(px2 - px, period / farm.spacing, atol=1e-4))
+
+  def test_the_painter_takes_the_fields_from_the_size_it_is_given(self):
+    from terrainfu import ground
+    preset = ground.PRESETS["farmland"]
+    heights = np.zeros((16, 16))
+    plain, _, _ = ground.ground(heights, None, (4000, 4000), (0, 100), 128, preset, 5)
+    same, _, _ = ground.ground(heights, None, (4000, 4000), (0, 100), 128, preset, 5, fields_size=(4000, 4000))
+    other, _, _ = ground.ground(heights, None, (4000, 4000), (0, 100), 128, preset, 5, fields_size=(1000, 1000))
+    self.assertTrue(np.array_equal(plain, same))
+    self.assertFalse(np.array_equal(plain, other))
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
 class RingEdgeTest(unittest.TestCase):
 
   def test_the_maps_ground_eases_into_the_rings_colour_at_the_edge_and_is_its_own_inside(self):

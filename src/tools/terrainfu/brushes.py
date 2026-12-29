@@ -60,6 +60,9 @@ WATER_SLIVER, WATER_ACROSS = 0.966, 40
 WATER_REFINE = 4
 WATER_MARGIN = 1
 
+# a leaf on the map's edge, where there is `Terrain.straight`, halves while the edge strays from its chord by more than this, in units
+STRAIGHT = 0.3
+
 # a quadtree leaf's error is measured at this many points across each of the finest cells, each way
 QUAD_SAMPLES = 4
 
@@ -98,7 +101,9 @@ class Terrain:
 
   `holes` are cells that hold no brushes, which another terrain stands in: the map's own, within the ring's grid.
   `fine` are rectangles, as (x0, y0, x1, y1), whose leaves all halve down to the finest, whatever the ground: where the ring
-  meets the map's edge.
+  meets the map's edge. With `straight`, a function of a leaf's (x0, y0, x1, y1) that gives how far the edge it stands on strays from
+  the straight line between its corners, they halve instead as long as that is more than STRAIGHT units, down to the lattice's
+  smallest leaf: a leaf that has the vertices of the map's own along the edge, and none between, meets it exactly.
   """
   xs: list
   ys: list
@@ -115,6 +120,7 @@ class Terrain:
   pins: dict = field(default_factory=dict)
   holes: set = field(default_factory=set)
   fine: list = field(default_factory=list)
+  straight: object = None
 
   def corner(self, i: int, j: int) -> tuple:
     x, y = self.moved.get((i, j), (self.xs[i], self.ys[j]))
@@ -211,7 +217,7 @@ def grid_lines(size: int, cell: int) -> list:
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
                   margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
-                  shore_width: float = None, lines=None, holes=None, fine=None) -> Terrain:
+                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -260,6 +266,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   terrain = Terrain(xs, ys, zs, flip, base)
   terrain.holes = set(holes or ())
   terrain.fine = list(fine or ())
+  terrain.straight = straight
   if tolerance is not None:
     grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
     quadtree_terrain(terrain, height, grid, water, tolerance, finest, margin, shore, shore_width)
@@ -452,7 +459,10 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       while stack:
         I0, J0, I1, J1 = stack.pop()
         size = I1 - I0
-        if size > 1 and (band[J0:J1, I0:I1].any() or (size > f and (edge[J0:J1, I0:I1].any() or error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1)))):
+        split = bool(band[J0:J1, I0:I1].any()) or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
+        if not split and edge[J0:J1, I0:I1].any():
+          split = size > f if terrain.straight is None else terrain.straight(gx[I0], gy[J0], gx[I1], gy[J1]) > STRAIGHT
+        if size > 1 and split:
           h = size // 2
           stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
         else:
