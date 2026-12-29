@@ -26,6 +26,9 @@ A landmark is a few convex solids, listed in a JSON file that --landmarks takes,
       {"box": [12, 12], "z": [0, 70]},
       {"at": [0, 0], "sides": 4, "radius": [8.5, 0], "z": [70, 96]}]}]
 
+A landmark's walls are the bridges' stone and its roofs slate, and a bridge's deck is the bridges' road and stone: the textures that the
+game has, each face laid within its own band of the terraces' atlas or tile of the stone, so that no band of another shows.
+
 A part stands about its own "at", within the landmark's, turned with it, its heights from the ground at the
 landmark's middle: a box of a width and depth; a prism of "sides" whose "radius" runs from that at its foot to that
 at its head, 0 for a point; or a "vault" of a width and length, as a station's shed, whose roof arches from the
@@ -46,6 +49,9 @@ from mapfile import CAULK, Entity, add_pipe_arguments, caulked, read_piped_map, 
 from toolcommon import Extent, add_city_arguments, load_city_images, normal_map, save_picture, tiling_noise
 
 TEXTURE = "aces/roofs"
+STONE = "aces/bridge-stone"  # a landmark's walls and a bridge's sides, as bridgefu's: 4 units across a 1024 texels' tile
+ROAD = "aces/bridge-road"  # a bridge's deck
+MASONRY = 4.0 / 1024  # units to a texel of those
 PIXELS = 2048  # the roofs' texture's width and height
 SPAN = 96.0  # the metres that they cover
 SQUARE = 1500.0  # the width of the town's squares, each a func_wall
@@ -402,9 +408,10 @@ def corners(part):
   return out
 
 
-def solid(points, rng, roof=0.3):
-  """The brush about the points, its faces that look upward by more than `roof` slated, and the rest a house's
-  fronts."""
+def solid(points, rng, roof=0.3, deck=False):
+  """The brush about the points. A landmark's faces that look upward by more than `roof` are slate, the band of terracefu's
+  atlas, which the face is stretched to fill and no more, so that no tile of another band shows; the rest are stone, as a
+  bridge's. A `deck`'s top is the road and the rest stone, as bridgefu's. Each face draws one number of `rng`, as ever."""
   import numpy as np
   from scipy.spatial import ConvexHull
   points = np.array(points, float)
@@ -420,9 +427,16 @@ def solid(points, rng, roof=0.3):
     u = np.cross((0.0, 0.0, 1.0), normal)
     u = np.array((1.0, 0.0, 0.0)) if np.linalg.norm(u) < 1e-6 else u / np.linalg.norm(u)
     v = np.cross(u, normal)  # down the face
-    band, _ = terracefu.band("slate" if normal[2] > roof else "front3")
-    lines.append(textured_face(normal, through, terracefu.TEXTURE, u, v, rng.randrange(terracefu.PIXELS),
-                               band - (v @ through) / texel, texel))
+    draw = rng.randrange(terracefu.PIXELS)
+    up = normal[2] > roof
+    if deck or not up:
+      lines.append(textured_face(normal, through, ROAD if deck and up else STONE, u, v, draw % 1024, (draw // 4) % 1024, MASONRY))
+      continue
+    top, high = terracefu.band("slate")
+    on = points[np.abs(points @ normal + eq[3]) < 1e-6] @ v
+    reach = float(on.max() - on.min())
+    scale = max(texel, reach / (0.9 * high))
+    lines.append(textured_face(normal, through, terracefu.TEXTURE, u, v, draw, top + 0.05 * high - float(on.min()) / scale, scale))
   return lines
 
 
@@ -475,7 +489,7 @@ def decks(terrain, ground, extent, rng, keep_out=()):
       continue
     top = hit[0] + DECK[0]
     yield ((math.floor(cx / SQUARE), math.floor(cy / SQUARE)),
-           solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng))
+           solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng, deck=True))
 
 
 def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=LANE, roads=None, least=None):

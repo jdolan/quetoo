@@ -184,6 +184,44 @@ class BlockTest(unittest.TestCase):
     far = blockfu.strip((100.0, 0.0), (100.0, 10.0), 3.0)
     self.assertEqual(blockfu.kept_off(square, blockfu.StripIndex([(far, (90.0, -10.0, 110.0, 20.0))])), [square])
 
+  def test_a_landmarks_walls_are_stone_and_its_roof_a_slate_that_stays_in_its_band(self):
+    import random
+    top = [(x, y, 80.0) for x, y in ((-10, -10), (10, -10), (10, 10), (-10, 10))]
+    foot = [(x, y, 0.0) for x, y in ((-10, -10), (10, -10), (10, 10), (-10, 10))]
+    ridge = [(x, 0.0, 95.0) for x in (-10.0, 10.0)]
+    rng = random.Random(3)
+    lines = blockfu.solid(foot + top + ridge, rng)
+    stone = [l for l in lines if f" {blockfu.STONE} " in l]
+    slate = [l for l in lines if f" {blockfu.terracefu.TEXTURE} " in l]
+    self.assertEqual(len(stone) + len(slate), len(lines))
+    self.assertEqual(len(stone), 5, "the two ends, the two long walls and the floor, which looks down")
+    self.assertEqual(len(slate), 2, "the two faces of the gabled roof")
+    # each roof face's texture rows, over the corners that lie in its plane, are within the slate band
+    top_row, high = blockfu.terracefu.band("slate")
+    corners = np.array(foot + top + ridge)
+    for line in slate:
+      plane = np.array([[float(c) for c in group.split()] for group in line.split(")")[:3] for group in [group.split("(")[-1]]])
+      normal = np.cross(plane[1] - plane[0], plane[2] - plane[0])
+      normal /= np.linalg.norm(normal)
+      axis = [float(c) for c in line.split("[")[2].split("]")[0].split()]
+      scale = float(line.split()[-1])
+      on = corners[np.abs((corners - plane[0]) @ normal) < 1e-6]
+      rows = on @ np.array(axis[:3]) / scale + axis[3]
+      self.assertGreaterEqual(rows.min(), top_row)
+      self.assertLessEqual(rows.max(), top_row + high)
+    # the draws are as they were: one number of the stream a face
+    again = random.Random(3)
+    for _ in range(len(lines)):
+      again.randrange(blockfu.terracefu.PIXELS)
+    self.assertEqual(rng.random(), again.random())
+
+  def test_a_bridges_deck_is_road_above_and_stone_about(self):
+    import random
+    pts = [(x, y, z) for z in (3.5, 5.0) for x, y in ((-40, -6), (40, -6), (40, 6), (-40, 6))]
+    lines = blockfu.solid(pts, random.Random(1), deck=True)
+    self.assertEqual([l for l in lines if f" {blockfu.ROAD} " in l].__len__(), 1)
+    self.assertEqual([l for l in lines if f" {blockfu.STONE} " in l].__len__(), 5)
+
   def test_a_sliver_of_an_outline_is_no_piece(self):
     square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
     # a strip whose edge leaves a sliver 1 unit wide, and 20 long, beside the square's side

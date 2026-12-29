@@ -1003,6 +1003,9 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   A building's footprint is the bounding box of its model: where those boxes cover the streets, as the boxes of London's blocks do (more
   than half the routed roads' length lay within one, and 626 stretches were left off), leave `--buildings` off, with the `--map` for the
   heights alone, and the roads keep to the painted middle.
+- `--landmarks JSON` gives it the footprints of the landmarks that `blockfu --landmarks` stands, and only those (a box's and a vault's
+  rectangle turned with its landmark, a prism's circle about its outer corners): the line goes round them as it goes round a building,
+  and a stretch that goes through one no move clears is left off, so the net finds another street or stays in the pieces it was.
 - The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
 - It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
   (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
@@ -1282,6 +1285,9 @@ blockfu --paint textures/aces/roofs.jpg
 - `--bridges` lays a deck wherever a road crosses water, so paint the water under it.
 - `--landmarks` takes a JSON list of buildings, each a few convex solids, as `blockfu.py` says at its top, which no
   block stands on.
+  A landmark's walls are the bridges' stone, `aces/bridge-stone`, and its roofs the slate band of the terraces' atlas, stretched
+  to fill that band and no more, so that no tile of another shows; a bridge's deck (`--bridges`) is the bridges' road above and stone about.
+  `terrainfu roadnet --landmarks` keeps the roads off the same buildings.
 - `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
   the chart shows them.
 - `--along ROADS` and `--streets WIDTH` stand no block within a lane of a street's middle: `--lane MAIN SIDE` units, 4 and 3
