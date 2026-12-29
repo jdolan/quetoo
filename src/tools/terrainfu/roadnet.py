@@ -1195,6 +1195,38 @@ def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float =
     cut += len(gone)
 
 
+def ease_hairpins(corners, fields: Fields = None, reach: float = 4.0, back: float = 70.0) -> int:
+  """Eases the corner of a hairpin, where a road turns back by more than 180 - `back` degrees between legs longer than a hook: it is replaced
+  by two corners `reach` units along the legs from its place (and `<name>e` for the second), so that the road turns by about half as much
+  at each, which a vehicle can drive. The two lie on the legs, within the painted road, and their straight must too, given `fields`; the
+  road is 8 units wide at most, which is why a corner is eased so little. A junction's corner and a chain's ends stay. Returns how many."""
+  by_name = {}
+  for c in corners:
+    by_name.setdefault(c.name, c)
+  before = {}
+  for c in corners:
+    if c.target:
+      before.setdefault(c.target, []).append(c)
+  eased = []
+  for c in corners:
+    if not c.target or c.target not in by_name or re.fullmatch(r"j\d+", c.name) or len(before.get(c.name, ())) != 1:
+      continue
+    p, n = before[c.name][0], by_name[c.target]
+    a, b = (p.x - c.x, p.y - c.y), (n.x - c.x, n.y - c.y)
+    la, lb = math.hypot(*a), math.hypot(*b)
+    if min(la, lb) < 2.5 * reach or (a[0] * b[0] + a[1] * b[1]) / (la * lb) <= math.cos(math.radians(back)):
+      continue
+    first, second = (c.x + a[0] / la * reach, c.y + a[1] / la * reach), (c.x + b[0] / lb * reach, c.y + b[1] / lb * reach)
+    if fields is not None and not chord_inside(fields, first, second):
+      continue
+    eased.append((c, Corner(c.name + "e", second[0], second[1], c.z, c.target, net=c.net, width=c.width), first))
+  for c, e, first in eased:
+    c.x, c.y = first
+    c.target = e.name
+    corners.insert(corners.index(c) + 1, e)
+  return len(eased)
+
+
 def along_nearest(path, along, p) -> float:
   """How far along the polyline `path`, whose corners lie `along` it, the point of it nearest `p` is: on a straight, and not at a corner."""
   a, d = path[:-1], np.diff(path, axis=0)
@@ -1549,6 +1581,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
   if widths is not None:
     assign_widths(corners, road_of, net, deep, widths)
   drop_hooks(corners, fields)
+  ease_hairpins(corners, fields)
   where = label_hubs(corners, hub_places)
   if ground is not None:
     heights_at(corners, ground)

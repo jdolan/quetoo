@@ -391,6 +391,28 @@ class DecksTest(unittest.TestCase):
     ends = chain([(0, 0), (5, 1)])
     self.assertEqual(roadnet.drop_hooks(ends), 0)
 
+  def test_a_hairpin_s_corner_is_eased_into_two_and_a_gentle_bend_is_left(self):
+    def chain(points):
+      out = [roadnet.Corner(f"r1f{k}", x, y, 0.0, width=8.0) for k, (x, y) in enumerate(points)]
+      for a, b in zip(out, out[1:]):
+        a.target = b.name
+      return out
+    # the road runs west 21 along y = 0, turns back 116 degrees and runs 21 on south-east
+    pins = chain([(21, 0), (0, 0), (11.5, -17.6), (13, -30)])
+    self.assertEqual(roadnet.ease_hairpins(pins), 1)
+    self.assertEqual([c.name for c in pins], ["r1f0", "r1f1", "r1f1e", "r1f2", "r1f3"])
+    self.assertEqual(pins[1].target, "r1f1e")
+    self.assertEqual(pins[2].target, "r1f2")
+    self.assertEqual(pins[2].width, 8.0)
+    for a, b, c in zip(pins, pins[1:], pins[2:]):
+      u, v = (a.x - b.x, a.y - b.y), (c.x - b.x, c.y - b.y)
+      turn = 180.0 - math.degrees(math.acos((u[0] * v[0] + u[1] * v[1]) / math.hypot(*u) / math.hypot(*v)))
+      self.assertLess(turn, 110.0, (a.name, b.name, c.name))
+    # a right angle is a bend, short legs are a hook's, and nothing happens twice
+    self.assertEqual(roadnet.ease_hairpins(chain([(0, 0), (30, 0), (30, -30)])), 0)
+    self.assertEqual(roadnet.ease_hairpins(chain([(21, 0), (0, 0), (11.5, -17.6), (13, -30)])[:3]), 1)
+    self.assertEqual(roadnet.ease_hairpins(pins), 0)
+
   def test_a_road_that_runs_the_other_way_is_carried_in_its_own_direction(self):
     corners = self.corners([150, 100, 50, 0, -50, -100, -150])
     roadnet.lay_decks(corners, [self.deck()])
