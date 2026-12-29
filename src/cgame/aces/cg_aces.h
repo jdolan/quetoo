@@ -482,6 +482,12 @@ void Cg_FlakBurst(const Vec3 point);
 void Cg_ArtilleryDestroyed(const Vec3 origin);
 
 /**
+ * @brief The report and the flash of a structure going up, at its middle: a hangar's, or a vehicle's.
+ * @param radius How far its light reaches, in metres, and `decay` how long it lasts, in milliseconds.
+ */
+void Cg_BlastFlash(const Vec3 middle, float radius, uint32_t decay);
+
+/**
  * @brief A hangar blown up, about its middle, half its extent east to west and north to south as given, in metres: a
  * flash and fireballs over its whole footprint, its timbers and canvas flung, dust and black smoke.
  */

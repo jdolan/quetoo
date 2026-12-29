@@ -284,6 +284,9 @@ START_TEST(vehicle_destroyed_scores_once) {
   ck_assert(v->destroyed);
   ck_assert_int_eq(v->time, 5000);
   ck_assert_int_eq(red->persistent.score, 4);
+  ck_assert_int_eq(testBlast.count, 1);
+  ck_assert_int_eq(testBlast.effect, AE_VEHICLE_DESTROYED);
+  ck_assert_ptr_eq(testBlast.entity, &testVehicleEntity);
   ck_assert(!testVehicleEntity.takeDamage);
   ck_assert_int_eq(testVehicleEntity.solid, SOLID_NOT);
   ck_assert_int_eq(testVehicleEntity.s.VEHICLE_SKIN, VEHICLE_SKIN_WRECK);

@@ -763,16 +763,16 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       Cg_AircraftCrash(origin, velocity, cgi.ReadShort());
       break;
     }
-    case AE_HANGAR_DESTROYED: {
-      const Vec3 middle = cgi.ReadPosition();
-      const float halfX = cgi.ReadByte();
-      Cg_HangarDestroyed(middle, halfX, cgi.ReadByte());
-      break;
-    }
+    case AE_HANGAR_DESTROYED:
     case AE_VEHICLE_DESTROYED: {
       const Vec3 middle = cgi.ReadPosition();
       const float halfX = cgi.ReadByte();
-      Cg_VehicleDestroyed(middle, halfX, cgi.ReadByte());
+      const float halfY = cgi.ReadByte();
+      if (effect == AE_HANGAR_DESTROYED) {
+        Cg_HangarDestroyed(middle, halfX, halfY);
+      } else {
+        Cg_VehicleDestroyed(middle, halfX, halfY);
+      }
       break;
     }
     default:

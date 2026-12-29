@@ -506,6 +506,9 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     gameLevel.time = closed + 3200;
     hangars[0].Think(&hangars[0]);
     ck_assert_int_eq(hangars[0].s.model1, 2);
+    ck_assert_int_eq(testBlast.count, 1);
+    ck_assert_int_eq(testBlast.effect, AE_HANGAR_DESTROYED);
+    ck_assert_ptr_eq(testBlast.entity, &hangars[0]);
     ck_assert((hangars[0].s.effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) == (EF_ENGINE_FIRE | EF_ENGINE_SMOKE));
     ck_assert_float_eq_tol(hangars[0].bounds.maxs.z, 3.5f, .001f);
     ck_assert_float_eq_tol(hangars[0].bounds.maxs.x, 15.f, .001f);

@@ -1109,21 +1109,14 @@ static void G_Hangar_Blow(GameHangar *h) {
 
   G_Debug("func_hangar @ %s is blown up\n", vtos(ent->s.origin));
 
-  const Vec3 middle = Box3_Center(ent->absBounds);
-  const Vec3 half = Vec3_Scale(Box3_Size(ent->absBounds), .5f);
+  // the blast is of the hangar as it stood
+  G_AircraftBlast(ent, AE_HANGAR_DESTROYED);
 
   ent->s.model1 = h->ruinModel;
   ent->s.effects |= EF_ENGINE_FIRE | EF_ENGINE_SMOKE;
   ent->bounds.maxs.z = Minf(h->bounds.maxs.z, G_HANGAR_RUIN_HEIGHT);
 
   gi.LinkEntity(ent);
-
-  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
-  gi.WriteByte(AE_HANGAR_DESTROYED);
-  gi.WritePosition(middle);
-  gi.WriteByte((int32_t) Clampf(half.x, 1.f, 255.f));
-  gi.WriteByte((int32_t) Clampf(half.y, 1.f, 255.f));
-  gi.Multicast(middle, MULTICAST_PHS);
 }
 
 /**

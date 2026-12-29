@@ -219,23 +219,6 @@ static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float ya
 }
 
 /**
- * @brief Tells the clients of a blast: the middle of the thing that went up, and its half extents east to west and north
- * to south.
- */
-static void G_Vehicle_Blast(const GameEntity *ent) {
-
-  const Vec3 middle = Box3_Center(ent->absBounds);
-  const Vec3 half = Vec3_Scale(Box3_Size(ent->absBounds), .5f);
-
-  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
-  gi.WriteByte(AE_VEHICLE_DESTROYED);
-  gi.WritePosition(middle);
-  gi.WriteByte((int32_t) Clampf(half.x, 1.f, 255.f));
-  gi.WriteByte((int32_t) Clampf(half.y, 1.f, 255.f));
-  gi.Multicast(middle, MULTICAST_PHS);
-}
-
-/**
  * @brief Scores the destruction. The enemy pilot who did the most damage is credited, with its points, and every other
  * enemy pilot who damaged it with an assist's; if one of its own team destroyed it, with no enemy's hand in it, it
  * costs them what a team kill does. A civilian's scores nothing, and costs nothing: its destruction is told, and counts
@@ -288,7 +271,7 @@ static void G_Vehicle_Destroy(GameVehicle *v, GameClient *blow) {
 
   gi.LinkEntity(ent);
 
-  G_Vehicle_Blast(ent);
+  G_AircraftBlast(ent, AE_VEHICLE_DESTROYED);
 
   G_Vehicle_Score(v, blow);
 }

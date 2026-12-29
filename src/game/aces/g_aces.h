@@ -1602,6 +1602,13 @@ void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal
 void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
 
 /**
+ * @brief A structure going up, a hangar or a vehicle: the effect, told of the middle of the entity's box, and its half extents
+ * east to west and north to south, in metres.
+ * @param effect `AE_HANGAR_DESTROYED` or `AE_VEHICLE_DESTROYED`, which the client game draws each its own way.
+ */
+void G_AircraftBlast(const GameEntity *ent, GameAircraftEffect effect);
+
+/**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts
  * that it passes through, up to the engine, which stops it: the pilot takes its damage, the engine
  * and the control surfaces their own, and the wings and the fuselage, struck where it meets no other

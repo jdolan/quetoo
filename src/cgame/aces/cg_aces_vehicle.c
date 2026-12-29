@@ -748,18 +748,7 @@ void Cg_VehicleDestroyed(const Vec3 middle, float halfX, float halfY) {
   // a staff car of 4 by 2 m is 1, a lorry 1.2, and a barge of 38 by 5 m is 3
   const float k = Clampf(sqrtf(halfX * halfY) / 1.8f, 1.f, 3.f);
 
-  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
-    .origin = middle,
-    .sample = cgameMedia.sounds.explosion,
-  });
-
-  Cg_AddLight(&(const CGameLight) {
-    .origin = middle,
-    .radius = 40.f * k,
-    .color = MakeVec3(1.f, .6f, .3f),
-    .intensity = 3.f,
-    .decay = 900,
-  });
+  Cg_BlastFlash(middle, 40.f * k, 900);
 
   // fireballs, over the whole of it
   for (int32_t i = 0; i < 2 + (int32_t) (3.f * k); i++) {
