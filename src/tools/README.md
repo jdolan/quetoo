@@ -882,6 +882,10 @@ terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --previ
   as it is painted, and its fade costs a cell more): no army's lorries cross the trenches, and a pilot who follows a road home
   is not led over the lines. A field that no road reaches without crossing the water or the front is said, `left without a
   road`, and has none; the other fields are laid as ever, and the command exits 0.
+- A field, or a village, that the painting leaves apart from the rest is joined by hand: `--link X1 Y1 X2 Y2` lays a road from the road at the first
+  point to the road at the second, by these rules, and `--cross X1 Y1 X2 Y2` the same through water at its narrowest, for a piece across a river from the net
+  that has no crossing painted (`terrainfu bridges --also X Y` then puts a deck over it); both repeat. `--wade NAME...` lets those fields' roads go
+  through water, where it is narrowest, because a river lies between them and every road. Each is a line of the map's `<map>_AERODROMES` in the Makefile.
 - It starts behind the hangars: 22 units behind the back wall of an end hangar of the row, on whichever end is the
   cheaper. It does not enter a field's landing ground (the aerodrome's box with 25 units beyond its sides and front, and the
   hangars' wall for its back), nor any other field's, and does not cross the line that aircraft take off and land
@@ -921,6 +925,8 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   blur and threshold), so that a corner lies under the painted road. The road is thinned to a skeleton at `--pixels`
   (default 8192, as the ground), its spurs shorter than 40 m pruned and its junctions that lie within 25 m joined, smoothed,
   and moved to midway between its two painted edges.
+- Pieces of the skeleton whose nodes lie within 12 units of each other, where the painting or the thinning left a hair's breadth between two roads that
+  meet, are joined by a straight edge, so that they are one net; what lies farther apart stays a piece of its own, and is said.
 - A road is one chain, `r<n>f<k>`, from the edge's first end to its last. A corner is placed at each bend and no more than
   100 units apart, each the farthest along the road that one straight reaches while it lies within 2 units of the
   centre-line and inside the painted road: a straight road is a corner every 100 units. A dead end's last corner is 4 units
@@ -978,6 +984,8 @@ terrainfu bridges cappy-terrain.png cappy-bridges.json --hubs vehicles/cappy.jso
   `--limit` units of water (210), over which the road keeps straight to within 3 units, and that is on the way of a route between the hubs
   or no more than `--small` wide (40) with the road gone on beyond the far bank. What it leaves cut is reported with the reason, and listed
   in the file's head.
+- `--also X Y` (repeatable) bridges the crossing whose water begins within 30 units of that point, as if a hub's route needed it: for a piece of
+  road across a river from the net, which `terrainfu aerodromes --cross` or the painting leaves cut at its water.
 - Each bridge is its middle, its heading (degrees from east), its length from bank to bank (the water and 8 units beyond it each side,
   sunk into the banks), its width (the road's, 6 or 8) and its `kind`, `road` or `rail`. A railway's bridge is named in the same file by
   whoever lays the rails.
