@@ -421,6 +421,9 @@ class DecksTest(unittest.TestCase):
       turn = 180.0 - math.degrees(math.acos((u[0] * v[0] + u[1] * v[1]) / math.hypot(*u) / math.hypot(*v)))
       self.assertLess(turn, 110.0, (a.name, b.name, c.name))
     self.assertEqual(roadnet.ease_hairpins(chain([(29.2, -8.7), (4.0, 0.15), (0, 0), (4.6, 14.1), (2.0, 25.3)])), 0)
+    # a turn of 109.5 degrees is eased too, for the file's tenths of a unit could make it 110.1, which the lines' check counts
+    self.assertEqual(roadnet.ease_hairpins(chain([(0, 0), (30, 0), (30 - 6 * math.cos(math.radians(70.5)), 6 * math.sin(math.radians(70.5))),
+                                                  (30 + 20, 20 * math.tan(math.radians(40)))])), 1)
 
   def test_the_surface_is_the_brushes_top_where_there_is_one_and_the_heightmaps_where_not(self):
     class Brushes:
