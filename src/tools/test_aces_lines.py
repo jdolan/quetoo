@@ -109,6 +109,14 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(text, [])
         self.assertEqual(stands[0][:2], ('air', 'g1'))
 
+    def test_a_road_with_fewer_corners_than_lorries_gets_a_lorry_at_each_corner_and_no_error(self):
+        net = lines.Net(chain('r', 3))
+        aerodromes = [{'classname': 'func_aerodrome_team1', 'targetname': 'field', 'origin': '10 40 0'}]
+        text, stands = lines.plan(net, aerodromes, 5, 1000, 12)
+        lorries = [s for s in stands if s[0] == 'lorry']
+        self.assertEqual(sorted(s[2] for s in lorries), ['r1', 'r2', 'r3'])
+        self.assertEqual(len(text), 3)
+
     def test_the_scenario_is_a_worldspawn_and_its_vehicles(self):
         text = lines.scenario('cappy', ['{\n}\n'])
         self.assertIn('"classname" "worldspawn"', text)

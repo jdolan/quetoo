@@ -259,7 +259,11 @@ def plan(net, aerodromes, lorries, spacing, lorry_speed):
             used = set()
             for k in range(lorries):
                 want = k * spacing
-                start = min((n for n in dist if n not in used and net.degree(n) > 0), key=lambda n: abs(dist[n] - want))
+                free = [n for n in dist if n not in used and net.degree(n) > 0]
+                if not free:
+                    # a road of fewer corners than lorries has one at each corner, and no more
+                    break
+                start = min(free, key=lambda n: abs(dist[n] - want))
                 used.add(start)
                 # it drives on away from the aerodrome, to the corner that is farther along the road, where there is one
                 onward = [m for m in sorted(net.links[start]) if before.get(m) == start] or sorted(net.links[start])
