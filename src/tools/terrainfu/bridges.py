@@ -9,7 +9,7 @@ road, degrees from east, counterclockwise), its length from bank to bank, its wi
 
   `kind`    "road" or "rail": a road's deck is as wide as the road and has a parapet each side, a rail's a track's width
   `length`  the deck's, from its sunk end on one bank to its sunk end on the other: the water, and EXTRA beyond it each side
-  `width`   the road's, in units (6 for a back road, 8 for a main road), or a rail's track, 4: the parapets are beyond it
+  `width`   the road's, in units (6 for a side road, 8 for a main road), or a rail's track, 4: the parapets are beyond it
 
 `terrainfu bridges` writes the file from a map's roads, where a river is crossed that a road plainly goes over; `bridgefu` makes the
 brushes from it, and `terrainfu roadnet --bridges` carries the road over the deck. Where a deck stands and how high, besides these, is
@@ -52,7 +52,8 @@ SOLID = 0.75
 CUT = 0.4
 # a road is said to go on at a bank when it runs this far before the next water or fork, or meets a fork
 GOES_ON = 40.0
-# the kinds, and each one's width, as the file gives it where it names none
+# the kinds, and each one's width, as the file gives it where it names none: a road's is a main road's, as `terrainfu ground --road-width` paints it
+# (a side road's deck names its 6), not roadwidths' ROAD_MAIN_OVER, which tells main from side by the width the terrain map draws
 KINDS = {"road": 8.0, "rail": 4.0}
 
 
@@ -361,25 +362,14 @@ def add_arguments(p):
 
 def run(args) -> int:
   import numpy as np
+  import mapfile
   from toolcommon import load_rgb
-  from . import roadnet
-  from .ground import road_edge_distance
-  from .roadwidths import RoadWidths, apart_of, deep_fields, branch_widths
+  from . import roadnet, roadwidths
   try:
     spec = roadnet.read_spec(args.hubs, args.reach or roadnet.REACH)
     terrain = load_rgb(args.terrain, BridgeError, "terrain map", np.float32)
-    widths = deep = None
-    if args.road_width:
-      apart = None
-      if args.main_roads:
-        main = load_rgb(args.main_roads, BridgeError, "main roads' terrain map", np.float32)
-        apart = apart_of(terrain[..., 0], main[..., 0])
-        del main
-      over = roadnet.ROAD_MAIN_OVER if args.road_main_over is None else args.road_main_over
-      widths = RoadWidths(args.road_width[0], args.road_width[-1], over, apart,
-                          roadnet.ROAD_SQUARE if args.road_square is None else args.road_square)
-      deep = deep_fields(road_edge_distance(terrain[..., 0], roadnet.ROAD_PIXELS, args.size / roadnet.ROAD_PIXELS), args.size)
-    fields = roadnet.read_fields(terrain, args.size, args.pixels)
+    widths, deep = roadwidths.from_arguments(args, terrain, BridgeError, args.size)
+    fields = roadnet.read_distances(terrain, args.size, args.pixels)
     blue = fields.water < 0
     del terrain
     result = roadnet.build(fields, spec, None, (0.0, 0.0), False, args.bank if args.bank is not None else roadnet.BANK, False,
@@ -398,8 +388,11 @@ def run(args) -> int:
             f"edited. `terrainfu roadnet --bridges` and `bridgefu` read it. See the head of terrainfu/bridges.py.\n"
             f"Left cut: " + (", ".join(f"({f.crossing['wet_pts'][0][0]:.0f}, {f.crossing['wet_pts'][0][1]:.0f})" for f in found if not f.bridge)
                               or "none"))
-    with open(args.output, "w", encoding="utf-8") as f:
-      f.write(format_file(bridges, head))
+    try:
+      mapfile.write_atomic(args.output, format_file(bridges, head))
+    except OSError as e:
+      print(f"terrainfu bridges: {e}", file=sys.stderr)
+      return 1
   print(f"terrainfu bridges: {len(bridges)} bridges of {len(found)} crossings" + ("" if args.dry_run else f", written to {args.output}"),
         file=sys.stderr)
   return 0

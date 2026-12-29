@@ -20,6 +20,10 @@ first to the last that lies within the line's `corridor` of the points' polyline
 - A line that cannot be laid says how far it got, and what to move: a point may be on ground that is kept off, or on the far side
   of a river, or in a pocket.
 
+This search is how a map's first railway is made: its result, `--ent`, goes into the painter's `rails` layer (`terrainfu raillayer` draws it
+there, once), and the painter owns the railway from then on. It is not run again on a map that has a drawn railway, for it would lay lines of
+its own beside what is painted; `--drawn` lays the track along the layer instead.
+
 `--drawn MASK` takes the lines from what is drawn, which is the railway itself: the layer `rails` of the map's .xcf, which `terrainfu xcf`
 writes as `<map>-rails.png`. Each line of the file is then the line that is drawn from its first point (its ends may be as far as 1,200
 units from where the file puts them): the track follows the drawing, a little eased where a curve of it is sharper than the line's radius,
@@ -231,8 +235,7 @@ class Ground:
     self.forbidden = np.zeros((n, n), dtype=bool)
     self.cost = np.ones((n, n), dtype=np.float32)
     self.wall = self.front >= FRONT_WALL
-    self.sides = None
-    self.behind = None
+    self.territories = None  # label of the part of the map that lies between the front's walls, one for each team's, once the costs are made
     self.places = []  # (kind, x, y) of each village and aerodrome, which a line is said to pass
 
   def xy(self, row, col):
@@ -298,8 +301,8 @@ class Ground:
     cost += FRONT_COST * np.clip(1.0 - self.front_distance / FRONT_NEAR, 0.0, 1.0)
     self.cost = cost.astype(np.float32)
 
-    # which side of the front a cell is on, for a line that keeps to its team's
-    self.sides, _ = label(~self.wall)
+    # which territory a cell is in, the part of the map that a team stands on, cut off from the others' by the front, for a line that keeps to its team's
+    self.territories, _ = label(~self.wall)
 
   def snap(self, x, y, reach: int = 8):
     """The free cell nearest a point, within `reach` cells, and how far from the point it is, in units."""
@@ -568,14 +571,14 @@ def lay_line(ground: Ground, line: Line) -> Route:
     snapped.append((r, c))
     if off > 3 * ground.cell:
       route.said.append(f"the point {x:.0f} {y:.0f} is a wall, and the line starts {off:.0f} units from it")
-  # the side of the front that its team is on: the side of its first point
-  side = ground.sides[snapped[0]] if ground.sides is not None else 0
-  if side == 0 and ground.sides is not None:
+  # the territory that its team stands on: that of its first point
+  territory = ground.territories[snapped[0]] if ground.territories is not None else 0
+  if territory == 0 and ground.territories is not None:
     raise RailnetError(f"{line.name}: its first point is in the front")
   allowed = free.copy()
   if line.band is not None:
     near, far = line.band
-    allowed &= (ground.sides == side) & (ground.front_distance >= near) & (ground.front_distance <= far)
+    allowed &= (ground.territories == territory) & (ground.front_distance >= near) & (ground.front_distance <= far)
   # it keeps RULE_EDGE units from the map's edge, but for where it runs off: an end within a stride of the edge has that much of the line
   # about it to come in square
   if line.edge > 0:
@@ -948,9 +951,18 @@ def corners(ground: Ground, route: Route, first: int = 1) -> list:
 
 
 def ent_text(ground: Ground, routes, name: str, args_text: str) -> str:
-  """The map's `_rails.ent`: a head of comment lines, then every line's chain of `path_corner`."""
+  """The map's `_rails.ent`: a head of comment lines, then every line's chain of `path_corner`. A name that two corners have is refused: the
+  game reads a corner by its name, and a line `west` with a corner 21 and a line `west2` with a corner 1 have both `west21`."""
   from .roadnet import corner_text
   chains = [corners(ground, r) for r in routes]
+  owner, clashes = {}, {}
+  for route, chain in zip(routes, chains):
+    for c in chain:
+      if owner.setdefault(c.name, route.line.name) != route.line.name:
+        clashes.setdefault(c.name, {owner[c.name]}).add(route.line.name)
+  if clashes:
+    raise RailnetError("two lines have a corner of one name: " + "; ".join(f"{n} of {' and '.join(sorted(lines))}" for n, lines in sorted(clashes.items()))
+                       + ": name the lines so that none is another's name and digits")
   head = [f"// {name}'s railways, as chains of path_corner for the trains that run on them: one chain a line, in the order of the points file, from its",
           f"// first end to its last, which a train runs both ways and turns round at the end of. Made by `terrainfu railnet {args_text}`: do not edit it, but its",
           "// points file, and make it again. Corners stand no more than 100 units apart, and on a curve so that no chord lies",
@@ -1079,10 +1091,18 @@ def run(args) -> int:
       print("terrainfu railnet: --picture needs --chart", file=sys.stderr)
       return 1
     picture(ground, routes, args.chart, args.picture, args.name)
-  if args.ent:
-    with open(args.ent, "w", encoding="utf-8") as f:
-      f.write(ent_text(ground, routes, args.name, " ".join(sys.argv[2:])))
-  if args.json:
-    with open(args.json, "w", encoding="utf-8") as f:
-      json.dump(dict(map=args.name, size=args.size, lines=lines_json(routes)), f, indent=1)
-  return 1 if errors or any(r.problems for r in routes) else 0
+  if errors:
+    # a line that could not be laid is a track with a gap: the files the map is built from are left as they were, not written without it
+    if args.ent or args.json:
+      print(f"terrainfu railnet: {len(errors)} of {len(lines)} lines could not be laid, so {' and '.join(p for p in (args.ent, args.json) if p)} "
+            "is not written", file=sys.stderr)
+    return 1
+  try:
+    if args.ent:
+      mapfile.write_atomic(args.ent, ent_text(ground, routes, args.name, " ".join(sys.argv[2:])))
+    if args.json:
+      mapfile.write_atomic(args.json, json.dumps(dict(map=args.name, size=args.size, lines=lines_json(routes)), indent=1))
+  except (RailnetError, OSError) as e:
+    print(f"terrainfu railnet: {e}", file=sys.stderr)
+    return 1
+  return 1 if any(r.problems for r in routes) else 0

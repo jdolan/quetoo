@@ -44,6 +44,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import mapfile  # noqa: E402
+
 # how far from the ground a vehicle may stand, in metres, before it is reported
 HEIGHT = 2.0
 
@@ -90,17 +92,15 @@ SAMPLE = re.compile(r'VEHICLE (\d+) (\d+) (\S+) (-?\d+) (-?[\d.]+) (-?[\d.]+) (-
 
 CORNER = re.compile(r'CORNER (\S+) (-?\d+)')
 
-ENTITY = re.compile(r'\{(.*?)\}', re.S)
-PAIR = re.compile(r'"([^"]*)"\s+"([^"]*)"')
-
-
 def read_entities(path):
-    """The entities of a .ent file, as dicts, or none if there is no such file."""
+    """The entities of a .ent file, as dicts of their keys, or none if there is no such file: read as every tool of the map reads one."""
     path = Path(path)
     if not path.exists():
         return []
-    text = '\n'.join(line for line in path.read_text().splitlines() if not line.lstrip().startswith('//'))
-    return [dict(PAIR.findall(block)) for block in ENTITY.findall(text)]
+    try:
+        return [e.keys for e in mapfile.parse_map(path.read_text())]
+    except mapfile.MapError as e:
+        raise SystemExit(f'{path}: {e}')
 
 
 def origin(entity):

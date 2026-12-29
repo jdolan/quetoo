@@ -235,6 +235,66 @@ class RailnetTest(unittest.TestCase):
       Image.fromarray(moved, "L").save(png)
       self.assertEqual(railnet.check_only(args), 1)
 
+  def run_on_images(self, water, folder):
+    """`railnet.run` on a map `m` of 201 pixels square whose one line, from (-2000, 0) to (2000, 0), crosses a strip of water if `water`: its exit, and
+    the paths of the --ent and --json it was given."""
+    import contextlib
+    import io
+    from PIL import Image
+    n = int(SIZE / CELL) + 1
+    terrain = np.zeros((n, n, 3), np.uint8)
+    if water:
+      terrain[:, n // 2 - 4:n // 2 + 5, 2] = 255
+    Image.fromarray(terrain).save(os.path.join(folder, "m-terrain.png"))
+    Image.fromarray(np.zeros((n, n), np.uint16)).save(os.path.join(folder, "m-heightmap.png"))
+    Image.fromarray(np.zeros((n, n), np.uint8)).save(os.path.join(folder, "m-front.png"))
+    points = os.path.join(folder, "m-rails.json")
+    with open(points, "w", encoding="utf-8") as f:
+      f.write('{"lines": [{"name": "a", "team": 1, "points": [[-2000, 0], [2000, 0]], "edge": 0}]}')
+    ent, out = os.path.join(folder, "_rails.ent"), os.path.join(folder, "rails.json")
+    args = argparse.Namespace(name="m", points=points, images=folder, size=SIZE, z_range=RANGE, drawn=None, check_only=None, aerodromes=None, map=None,
+                              buildings=None, keep_off=[], village_spur=300.0, chart=None, picture=None, json=out, ent=ent, cell=CELL)
+    with contextlib.redirect_stderr(io.StringIO()):
+      return railnet.run(args), ent, out
+
+  def test_a_line_that_cannot_be_laid_leaves_the_ent_and_the_json_as_they_were(self):
+    with tempfile.TemporaryDirectory() as folder:
+      code, ent, out = self.run_on_images(True, folder)
+      self.assertEqual(code, 1)
+      self.assertFalse(os.path.exists(ent))
+      self.assertFalse(os.path.exists(out))
+      # a track that was there stays whole: a failed run does not leave the map with none
+      with open(ent, "w", encoding="utf-8") as f:
+        f.write("// the last good track\n")
+      code, _, _ = self.run_on_images(True, folder)
+      self.assertEqual(code, 1)
+      with open(ent, encoding="utf-8") as f:
+        self.assertEqual(f.read(), "// the last good track\n")
+
+  def test_a_line_that_can_be_laid_writes_the_ent_and_the_json(self):
+    with tempfile.TemporaryDirectory() as folder:
+      code, ent, out = self.run_on_images(False, folder)
+      self.assertEqual(code, 0)
+      with open(ent, encoding="utf-8") as f:
+        self.assertIn("path_corner", f.read())
+      with open(out, encoding="utf-8") as f:
+        self.assertEqual(json.load(f)["lines"][0]["name"], "a")
+      self.assertEqual([n for n in os.listdir(folder) if n.endswith(".tmp")], [])
+
+  def test_two_lines_whose_corners_would_share_a_name_are_refused(self):
+    # `west` has a corner 21 and `west2` a corner 1, and both are `west21` to the game, which reads a path_corner by its name
+    g = ground()
+    long = railnet.lay_line(g, railnet.Line("west", 1, [(-2200, -1000), (1500, -1000)], edge=0))
+    short = railnet.lay_line(g, railnet.Line("west2", 1, [(-2200, 1000), (-1500, 1000)], edge=0))
+    self.assertGreater(len(railnet.corners(g, long)), 21)
+    with self.assertRaises(railnet.RailnetError) as caught:
+      railnet.ent_text(g, [long, short], "test", "test")
+    self.assertIn("west21", str(caught.exception))
+    self.assertIn("west2", str(caught.exception))
+    # lines whose names are not one another's beginning make no clash
+    other = railnet.lay_line(g, railnet.Line("east", 1, [(-2200, 1000), (-1500, 1000)], edge=0))
+    self.assertTrue(railnet.ent_text(g, [long, other], "test", "test"))
+
 
 if __name__ == "__main__":
   unittest.main()

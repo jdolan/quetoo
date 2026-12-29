@@ -47,7 +47,8 @@ import numpy as np
 
 from toolcommon import load_rgb
 
-from .roadwidths import ROAD_MAIN_OVER, ROAD_PIXELS, ROAD_SQUARE, RoadWidths, apart_of, branch_widths, deep_fields
+from . import bridges as bridges_module
+from .roadwidths import ROAD_MAIN_OVER, ROAD_SQUARE, RoadWidths, branch_widths, from_arguments
 
 
 class RoadnetError(ValueError):
@@ -103,14 +104,14 @@ GOES_ON = 40.0
 # the painted roads, as distances
 
 @dataclass
-class Fields:
+class Distances:
   """The signed distances, in units, to a map's painted road and water at the `pixels` texels of a ground `size` across:
   `inside` is how far within the road's edge, negative without, and `water` the distance from the water's edge, negative
-  within it."""
+  within it, or None where only the road is wanted: `wet` then says so."""
   inside: np.ndarray
-  water: np.ndarray
   size: float
   pixels: int
+  water: np.ndarray = None
 
   @property
   def texel(self) -> float:
@@ -130,6 +131,8 @@ class Fields:
     return self.at(self.inside, x, y)
 
   def wet(self, x, y):
+    if self.water is None:
+      raise ValueError("these distances were made without the water's")
     return self.at(self.water, x, y)
 
   def xy(self, rows, cols):
@@ -137,13 +140,13 @@ class Fields:
     return (-self.size / 2 + (np.asarray(cols) + 0.5) * self.texel, self.size / 2 - (np.asarray(rows) + 0.5) * self.texel)
 
 
-def read_fields(terrain, size: float, pixels: int) -> Fields:
+def read_distances(terrain, size: float, pixels: int) -> Distances:
   """The painted road and water of a terrain map, an array of its red, green and blue, 0 to 1, over `size` units."""
   from .ground import river_edge_distance, road_edge_distance
   texel = size / pixels
   inside = -road_edge_distance(terrain[..., 0].astype(np.float32), pixels, texel)
   water = river_edge_distance(terrain[..., 2].astype(np.float32), pixels, texel)
-  return Fields(inside, water, size, pixels)
+  return Distances(inside, size, pixels, water)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -266,7 +269,7 @@ class Graph:
     self.merge_through()
 
 
-def mask_graph(mask, fields: Fields) -> Graph:
+def mask_graph(mask, fields: Distances) -> Graph:
   """The net of roads a mask holds, as a graph: the mask thinned to a line a texel wide, its junctions' pixels each a node
   at their centre, its ends nodes, and the lines between them edges, as the units of the map."""
   from scipy import ndimage
@@ -460,7 +463,7 @@ def smooth_edges(g: Graph, sigma: float = SMOOTH):
     edge.pts = smooth(edge.pts, sigma)
 
 
-def centre_edges(g: Graph, fields: Fields, reach: float = 15.0, taper: float = 10.0, sigma: float = 5.0):
+def centre_edges(g: Graph, fields: Distances, reach: float = 15.0, taper: float = 10.0, sigma: float = 5.0):
   """Moves each edge onto the middle of the painted road that it runs along. A line thinned from a mask lies up to a texel
   off the road's centre, which is a lane's width on a narrow road: so across the road at each point, its two edges are
   found, as far as `reach`, and the point moved to halfway between them, the moves smoothed along the road and tapered to
@@ -507,7 +510,7 @@ def centre_edges(g: Graph, fields: Fields, reach: float = 15.0, taper: float = 1
     edge.pts = P + normal * (shift * ramp * ramp * (3 - 2 * ramp))[:, None]
 
 
-def cut_water(g: Graph, fields: Fields, bank: float = BANK, minimum: float = SPUR, bridges=()):
+def cut_water(g: Graph, fields: Distances, bank: float = BANK, minimum: float = SPUR, bridges=()):
   """Cuts each edge where it comes within `bank` of the water, the road there left off, and returns the crossings:
   each a dict of where the road enters the water's bank, and where it leaves, the points between, the water's own, how far the
   road goes on dry at each side, and `bridge`, the name of the bridge that carries it, if one of `bridges` (as `bridges.Bridge`) covers
@@ -755,7 +758,7 @@ def drop_islands(g: Graph, footprints, least: float = ISLAND, near: float = NEAR
   return dropped
 
 
-def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
+def clear_buildings(g: Graph, fields: Distances, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
                     taper: float = 12.0, sigma: float = 4.0) -> int:
   """Moves each edge's line away from the buildings that stand within `clear` of it, where the painted road has room: the
   line may go no nearer its edge than `min_depth`. The move is smoothed along the line, and tapers to nothing at the ends,
@@ -952,7 +955,7 @@ def routes(g: Graph, hubs, nodes: dict, links, near: int, district: float = 0.0)
   ids = {n: i for i, n in enumerate(g.nodes)}
   best = {}
   for e, edge in g.edges.items():
-    key = (ids[edge.a], ids[edge.b])
+    key = tuple(sorted((ids[edge.a], ids[edge.b])))  # two roads between two junctions are one hop, whichever way each is stored
     if key[0] != key[1] and (key not in best or edge.length < best[key][0]):
       best[key] = (edge.length, e)
   rows = [k[0] for k in best] + [k[1] for k in best]
@@ -964,7 +967,8 @@ def routes(g: Graph, hubs, nodes: dict, links, near: int, district: float = 0.0)
   dist, pred = dijkstra(matrix, directed=False, indices=sources, return_predecessors=True)
   pairs = set()
   for a, b in links:
-    pairs.add((a, b))
+    if a in names and b in names:  # a link to an optional hub that no road reaches goes with the hub, which is left out
+      pairs.add((a, b))
   hub_dist = np.array([[dist[i, sources[j]] for j in range(len(names))] for i in range(len(names))])
   finite = np.where(np.isfinite(hub_dist), hub_dist, 0.0)
   if len(names) > 1:
@@ -1026,7 +1030,7 @@ def left(v):
   return np.stack((-v[..., 1], v[..., 0]), axis=-1)
 
 
-def chord_depth(fields: Fields, p, q) -> float:
+def chord_depth(fields: Distances, p, q) -> float:
   """How far inside the painted road the straight from p to q goes at its worst, tested every unit: negative where it leaves."""
   d = float(np.hypot(*(np.asarray(q) - np.asarray(p))))
   t = np.linspace(0.0, 1.0, max(2, int(math.ceil(d / STEP)) + 1))
@@ -1035,12 +1039,12 @@ def chord_depth(fields: Fields, p, q) -> float:
   return float(fields.road(x, y).min())
 
 
-def chord_inside(fields: Fields, p, q, margin: float = MARGIN) -> bool:
+def chord_inside(fields: Distances, p, q, margin: float = MARGIN) -> bool:
   """Whether the straight from p to q lies within the painted road, `margin` inside its edge."""
   return chord_depth(fields, p, q) >= margin
 
 
-class Ground:
+class Heights:
   """The ground's height, from a heightmap whose corner pixels' centres lie on the terrain's corners, over `size` units, its
   black and white standing for the heights `z_range`."""
 
@@ -1061,10 +1065,10 @@ class Ground:
 
 class Surface:
   """The ground that a vehicle drives on: the top of the map's brushes, `brushes` (a `sceneryfu.Ground`), where there is one, and `fallback`'s
-  (the heightmap's, a `Ground`) where there is none. The brushes simplify the heightmap by their tolerance, up to 6 m on a steep bank, so
-  that a road at the heightmap's height lies as much under the baked ground, or over it. `at` takes a point or arrays of them, as `Ground.at`."""
+  (the heightmap's, a `Heights`) where there is none. The brushes simplify the heightmap by their tolerance, up to 6 m on a steep bank, so
+  that a road at the heightmap's height lies as much under the baked ground, or over it. `at` takes a point or arrays of them, as `Heights.at`."""
 
-  def __init__(self, brushes, fallback: Ground = None):
+  def __init__(self, brushes, fallback: Heights = None):
     self.brushes = brushes
     self.fallback = fallback
 
@@ -1084,7 +1088,7 @@ class Surface:
     return out
 
 
-def ground_deviation(ground: Ground, p, q, zp: float, zq: float) -> float:
+def ground_deviation(ground: Heights, p, q, zp: float, zq: float) -> float:
   """How far the ground lies from the line between the corners p and q, whose z are zp and zq, at its worst, tested every unit."""
   d = float(np.hypot(q[0] - p[0], q[1] - p[1]))
   t = np.linspace(0.0, 1.0, max(2, int(math.ceil(d / STEP)) + 1))
@@ -1092,7 +1096,7 @@ def ground_deviation(ground: Ground, p, q, zp: float, zq: float) -> float:
   return float(np.abs(z - (zp + (zq - zp) * t)).max())
 
 
-def straight_sound(D, i, j, fields: Fields, gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None, zeps: float = ZEPS,
+def straight_sound(D, i, j, fields: Distances, gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None, zeps: float = ZEPS,
                    ground=None):
   """Whether one straight from D[i] to D[j] will do for the road between them: no longer than `gap`, within `eps` of the
   road's centre-line at every point, on the painted road, and, given `z`, the ground's height at each of D's points, no more
@@ -1125,7 +1129,7 @@ def straight_sound(D, i, j, fields: Fields, gap: float = GAP, eps: float = EPS, 
   return True, None
 
 
-def place_corners(D, fields: Fields, pins=(), gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None,
+def place_corners(D, fields: Distances, pins=(), gap: float = GAP, eps: float = EPS, margin: float = MARGIN, z=None,
                   zeps: float = ZEPS, ground=None):
   """The indices, into the polyline `D` drawn a unit apart, of the corners that a road turns on: the ends, the pins, and
   between them as few as keep each straight within `eps` of the road's centre-line, no more than `gap` long, and on the
@@ -1171,7 +1175,7 @@ def arclength(pts):
   return np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))))
 
 
-def make_chain(edge: Edge, a_set: float, b_set: float, fields: Fields, ground=None, eps: float = EPS) -> Chain:
+def make_chain(edge: Edge, a_set: float, b_set: float, fields: Distances, ground=None, eps: float = EPS) -> Chain:
   """The corners of an edge, from `a_set` along it to `b_set` before its end. The edge's points are a unit or so apart
   already."""
   D = edge.pts
@@ -1205,7 +1209,7 @@ class Corner:
   width: float = 0.0  # how wide its road is painted, in units, or 0 if the ground paints it as the terrain map draws it
 
 
-def chains(g: Graph, fields: Fields, net: str = "road", first: int = 1, ground=None, tight=()) -> tuple:
+def chains(g: Graph, fields: Distances, net: str = "road", first: int = 1, ground=None, tight=()) -> tuple:
   """The corners of every edge, one chain a road on its centre-line, named and joined as the file describes. A node that
   two or more roads meet at is a junction, `j<n>`, one place: the roads that begin there begin with a corner of its name, at
   the node, and those that end there end with a `target` of it. Returns the corners, in the order of the file, how many
@@ -1265,7 +1269,7 @@ def label_hubs(corners, hub_places: dict):
   return where
 
 
-def between(p, q, fields: Fields, ground=None) -> list:
+def between(p, q, fields: Distances, ground=None) -> list:
   """The corners that a straight from the corner `p` to the corner `q` needs to be no longer than GAP, on the painted road, and
   within ZEPS of the ground, given the `ground`: points, in order, that lie on it, without its ends."""
   d = math.hypot(q.x - p.x, q.y - p.y)
@@ -1279,7 +1283,7 @@ def between(p, q, fields: Fields, ground=None) -> list:
   return [tuple(D[i]) for i in idx[1:-1]]
 
 
-def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float = BACK) -> int:
+def drop_hooks(corners, fields: Distances = None, hook: float = HOOK, back: float = BACK) -> int:
   """Leaves out the corner at the tip of each hook of a road: one whose road turns back by more than 180 - `back` degrees in a leg of
   `hook` units or less, as where two pieces were joined and the road's own end stands out past the join, which a vehicle drives to the tip
   and back from. The straight that is left, from the corner before the tip to the corner after it, must lie within the painted road,
@@ -1317,7 +1321,7 @@ def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float =
     cut += len(gone)
 
 
-def ease_hairpins(corners, fields: Fields = None, reach: float = 4.0, back: float = BACK) -> int:
+def ease_hairpins(corners, fields: Distances = None, reach: float = 4.0, back: float = BACK) -> int:
   """Eases the corner of a hairpin, where a road turns back by more than 180 - `back` degrees between legs longer than a hook: it is replaced
   by two corners `reach` units along the legs from its place (and `<name>e` for the second), so that the road turns by about half as much
   at each, which a vehicle can drive. The two lie on the legs, within the painted road, and their straight must too, given `fields`; the
@@ -1361,7 +1365,7 @@ def along_nearest(path, along, p) -> float:
   return float(along[k] + t[k] * math.sqrt(run[k]))
 
 
-def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
+def lay_decks(corners, decks, fields: Distances = None, ground=None) -> tuple:
   """Carries the roads of `corners` over `decks`, each a `bridges.Deck`: the corners that stand on a deck, or on a ramp to it, are
   taken out of the chain, and the deck's own put in their place at the deck's heights, in the road's direction, named `b<n><k>`, and as
   many between them and the corners that stay as GAP and the ground want (`b<n>x<k>`). Returns the names of the corners laid, and the
@@ -1428,7 +1432,7 @@ def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
   return placed, unused
 
 
-def heights_at(corners, ground: Ground):
+def heights_at(corners, ground: Heights):
   """Writes each corner's z, the ground's."""
   if not corners:
     return
@@ -1484,7 +1488,7 @@ class Report:
   junctions: int = 0
 
 
-def verify(corners, fields: Fields, margin: float = MARGIN, gap: float = GAP, hubs=None, links=(), ground=None, decks=()) -> Report:
+def verify(corners, fields: Distances, margin: float = MARGIN, gap: float = GAP, hubs=None, links=(), ground=None, decks=()) -> Report:
   """Checks a net of corners against the painted road: each corner on the road, each straight between two corners inside it
   and none longer than `gap`, given the `ground`, none more than `ZEPS` (and the file's tenth of a unit) off it, every `target` a corner of the file, the corners of one name one place, no `reverse` (an old
   file's), and the pieces that the chains make; and, given the hubs and links, that each link's two hubs are joined."""
@@ -1640,7 +1644,7 @@ def header(title: str, result, spec, args_text: str) -> str:
   return "\n".join(lines) + "\n\n"
 
 
-def assign_widths(corners, road_of, g: Graph, deep: Fields, widths: RoadWidths):
+def assign_widths(corners, road_of, g: Graph, deep: Distances, widths: RoadWidths):
   """Writes each corner's `width`, how wide its road is painted by `terrainfu ground --road-width`, which `deep`, the road at
   the ground's texels, tells: the class's width, and less where the road is narrower, as `terrainfu ground` measures it. A
   junction is as wide as the widest road that meets it."""
@@ -1654,8 +1658,8 @@ def assign_widths(corners, road_of, g: Graph, deep: Fields, widths: RoadWidths):
         c.width = max(c.width, by_edge[e])
 
 
-def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
-          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Fields = None,
+def build(fields: Distances, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
+          bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Distances = None,
           decks=(), surface=None, landmarks=()) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Given `widths`, as `terrainfu ground` takes them, and `deep`, the road at the ground's texels, each corner has the
@@ -1704,7 +1708,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     hub_places = {name: tuple(g.nodes[n]) for name, (_, n) in places.items()}
     keep, lonely = routes(g, hubs, {n: v[1] for n, v in places.items()}, spec["links"], spec["near"], spec["district"])
     net = keep_edges(g, keep)
-  ground = Ground(heights, z_range, fields.size) if heights is not None else None
+  ground = Heights(heights, z_range, fields.size) if heights is not None else None
   if surface is not None:
     ground = Surface(surface, ground)
   moved = clear_buildings(net, fields, [*footprints, *landmarks])
@@ -1773,11 +1777,11 @@ def add_arguments(p):
                                                       "by where they cannot: the buildings of London, which --buildings must leave off")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
-                 help="how wide the ground paints a back road, or a back road and a main road, as `terrainfu ground --road-width` takes "
+                 help="how wide the ground paints a side road, or a side road and a main road, as `terrainfu ground --road-width` takes "
                       "them: each corner then has a `width`, its road's painted width, for the vehicles' lanes")
   p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS", help="as `terrainfu ground` takes it")
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS", help="as `terrainfu ground` takes it")
-  p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are back roads")
+  p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are side roads")
   p.add_argument("--heightmap-heights", action="store_true",
                  help="the corners' heights are the heightmap's, not the --map's baked ground, which the brushes' tolerance lowers or raises "
                       "from the heightmap's by metres where a bank is steep (the default, with a --map)")
@@ -1803,24 +1807,8 @@ def run(args) -> int:
       raise RoadnetError("--hubs names the map's hubs, or --whole writes the whole network")
     terrain = load_rgb(args.terrain, RoadnetError, "terrain map", np.float32)
     heights = load_gray(args.heights, RoadnetError, "heightmap") if args.heights else None
-    widths = None
-    if getattr(args, "road_width", None):
-      over = getattr(args, "road_main_over", ROAD_MAIN_OVER)
-      if len(args.road_width) > 2 or min(args.road_width) <= 0 or over < 0:
-        raise RoadnetError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
-      apart = None
-      if getattr(args, "main_roads", None):
-        main = load_rgb(args.main_roads, RoadnetError, "main roads' terrain map", np.float32)
-        if main.shape != terrain.shape:
-          raise RoadnetError("--main-roads must be a terrain map as large as the terrain map")
-        apart = apart_of(terrain[..., 0], main[..., 0])
-        del main
-      widths = RoadWidths(args.road_width[0], args.road_width[-1], over, apart, getattr(args, "road_square", ROAD_SQUARE))
-    fields = read_fields(terrain, args.size, args.pixels)
-    deep = None
-    if widths is not None:
-      from .ground import road_edge_distance
-      deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
+    fields = read_distances(terrain, args.size, args.pixels)
+    widths, deep = from_arguments(args, terrain, RoadnetError, args.size)
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.buildings else []
     landmarks = landmark_footprints(args.landmarks) if getattr(args, "landmarks", None) else []
@@ -1832,7 +1820,6 @@ def run(args) -> int:
         raise RoadnetError("--bridges takes the decks' heights from the --map, whose water and banks they lie on")
       brushes = sceneryfu.Ground(mapfile.read_map(args.map))
     if getattr(args, "bridges", None):
-      from . import bridges as bridges_module
       decks = [bridges_module.levels(b, brushes) for b in bridges_module.read(args.bridges) if b.kind == "road"]
     # the corners' heights are the baked ground's, which the brushes' tolerance moves from the heightmap's by metres
     surface = brushes if args.map and not getattr(args, "heightmap_heights", False) else None
@@ -1840,13 +1827,7 @@ def run(args) -> int:
                    surface, landmarks)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
-  except (RoadnetError, OSError, mapfile.MapError) as e:
-    print(f"terrainfu roadnet: {e}", file=sys.stderr)
-    return 1
-  except Exception as e:  # noqa: BLE001 -- a bridge that the map's ground cannot place is told as the tool's own error
-    from .bridges import BridgeError
-    if not isinstance(e, BridgeError):
-      raise
+  except (RoadnetError, bridges_module.BridgeError, OSError, mapfile.MapError) as e:  # a bridge that the ground cannot place is told as the tool's own error
     print(f"terrainfu roadnet: {e}", file=sys.stderr)
     return 1
   rep = result["report"]

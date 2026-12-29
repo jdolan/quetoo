@@ -48,7 +48,7 @@ def terrain(roads=(), water=(), width=3):
 
 
 def fields_of(t):
-  return roadnet.read_fields(t, SIZE, PIXELS)
+  return roadnet.read_distances(t, SIZE, PIXELS)
 
 
 def hub(name, x, y, **keys):
@@ -226,6 +226,38 @@ class RoadnetTest(unittest.TestCase):
     self.assertEqual(set(result["skipped"]), {"far"})
     self.assertTrue(any("far" in w for w in result["report"].warnings))
 
+  def test_distances_made_without_the_water_say_so_when_asked_for_it(self):
+    d = roadnet.Distances(np.full((4, 4), -2.0, np.float32), 100.0, 4)
+    self.assertAlmostEqual(d.road(0.0, 0.0), -2.0)
+    with self.assertRaises(ValueError):
+      d.wet(0.0, 0.0)
+    self.assertAlmostEqual(roadnet.Distances(d.inside, 100.0, 4, np.full((4, 4), 7.0, np.float32)).wet(0.0, 0.0), 7.0, places=5)
+
+  def test_a_link_to_an_optional_hub_that_is_out_of_reach_is_left_out_with_the_hub(self):
+    t = terrain([[(-450, 0), (450, 0)]])
+    hubs = [hub("a", -400, 0), hub("b", 400, 0), hub("far", 0, 400, optional=True)]
+    result = roadnet.build(fields_of(t), spec(*hubs, links=[("a", "far"), ("far", "b"), ("a", "b")]))
+    self.assertEqual(set(result["skipped"]), {"far"})
+    self.assertEqual(result["report"].errors, [])
+    self.assertEqual({h for c in result["corners"] for h in c.hub}, {"a", "b"})
+
+  def test_two_roads_between_the_same_junctions_are_one_hop_by_the_shorter_whichever_way_each_is_stored(self):
+    g = roadnet.Graph()
+    a, b = g.add_node((0, 0)), g.add_node((1000, 0))
+    short = g.add_edge(a, b, [(0, 0), (1000, 0)])
+    g.add_edge(b, a, [(1000, 0), (500, 800), (0, 0)])  # the longer, stored the other way
+    keep, lonely = roadnet.routes(g, [hub("a", 0, 0), hub("b", 1000, 0)], {"a": a, "b": b}, [("a", "b")], near=1)
+    self.assertEqual(keep, {short})
+    self.assertEqual(lonely, [])
+    # and the same with the longer stored first, and no link: the nearest hub is by the shorter road
+    h = roadnet.Graph()
+    a, b, c = h.add_node((0, 0)), h.add_node((1000, 0)), h.add_node((0, 1500))
+    h.add_edge(b, a, [(1000, 0), (500, 800), (0, 0)])
+    short = h.add_edge(a, b, [(0, 0), (1000, 0)])
+    other = h.add_edge(a, c, [(0, 0), (0, 1500)])
+    keep, _ = roadnet.routes(h, [hub("a", 0, 0), hub("b", 1000, 0), hub("c", 0, 1500)], {"a": a, "b": b, "c": c}, [], near=1)
+    self.assertEqual(keep, {short, other})
+
   def test_a_hub_that_no_other_is_joined_to_takes_the_roads_about_it(self):
     # two roads that water divides, a hub on each: neither can reach the other
     t = terrain([[(-450, 0), (-50, 0), (-50, 300)], [(50, 0), (450, 0)]], water=[(-20, -450, 20, 450)])
@@ -305,7 +337,7 @@ class RoadnetTest(unittest.TestCase):
     self.assertGreater(len(ridge), len(flat) + 2)
     self.assertGreater(near(ridge), near(flat) + 2)
     # every straight lies within a unit of the ground, tested on its own sampling of the ground and not the tool's
-    ground = roadnet.Ground(self.hill(30.0), (0.0, 100.0), SIZE)
+    ground = roadnet.Heights(self.hill(30.0), (0.0, 100.0), SIZE)
     by = named(ridge)
     for c in ridge:
       if c.target:
@@ -326,7 +358,7 @@ class RoadnetTest(unittest.TestCase):
     n = 2049
     X, Y = np.meshgrid(np.linspace(-SIZE / 2, SIZE / 2, n), np.linspace(SIZE / 2, -SIZE / 2, n))
     crest = 1.8 * np.sin(np.pi * (X + 50.0) / 100.0)
-    ground = roadnet.Ground((np.float32(50.0) + 3.0 * np.exp(-(((Y - crest) / 0.8) ** 2)).astype(np.float32)) / 100.0, (0.0, 100.0), SIZE)
+    ground = roadnet.Heights((np.float32(50.0) + 3.0 * np.exp(-(((Y - crest) / 0.8) ** 2)).astype(np.float32)) / 100.0, (0.0, 100.0), SIZE)
     z = ground.at(D[:, 0], D[:, 1])
     self.assertLess(float(np.ptp(z)), 0.5)
     self.assertEqual(len(roadnet.place_corners(D, f, z=z)), 2)

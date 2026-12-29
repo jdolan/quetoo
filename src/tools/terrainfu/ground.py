@@ -44,7 +44,7 @@ from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
 from . import country, par
 from .front import FRONT, Front
-from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, apart_of, narrowed_roads
+from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, from_arguments, narrowed_roads
 
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
@@ -1928,7 +1928,7 @@ def add_arguments(p):
   p.add_argument("--city", metavar="MASK",
                  help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
-                 help="paint the roads this wide, as BACK, or as BACK MAIN, for the roads painted wider than --road-main-over: the "
+                 help="paint the roads this wide, as SIDE, or as SIDE MAIN, for the roads painted wider than --road-main-over: the "
                       "terrain map's red keeps the corridor that the woods, the houses and the vehicles keep off, and a road is "
                       "never painted wider than it is")
   p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS",
@@ -1942,8 +1942,8 @@ def add_arguments(p):
                       "extent, white, `<map>-rails.png`; a single track is painted about its lines, ballast and sleepers, under the roads "
                       "that cross it")
   p.add_argument("--main-roads", metavar="TERRAIN",
-                 help="the --terrain map without the roads that are back roads whatever their width, which `terrainfu xcf` writes "
-                      "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is back roads")
+                 help="the --terrain map without the roads that are side roads whatever their width, which `terrainfu xcf` writes "
+                      "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is side roads")
   p.add_argument("--gardens", nargs="?", const=True, metavar="MASK",
                  help="the --city, or with a MASK that part of it, is back gardens with pavements beside its streets, not "
                       "paving: for a town built up in terraces")
@@ -2061,20 +2061,9 @@ def run(args) -> int:
       map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
       belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], terrain.shape[0])
       terrain[..., 1] = np.maximum(terrain[..., 1], belt)
-    road_widths = None
-    if getattr(args, "road_width", None):
-      if len(args.road_width) > 2 or min(args.road_width) <= 0 or args.road_main_over < 0:
-        raise GroundError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
-      if terrain is None:
-        raise GroundError("--road-width narrows the roads of the --terrain map")
-      apart = None
-      if getattr(args, "main_roads", None):
-        main = load_rgb(args.main_roads, GroundError, dtype=np.float32)
-        if main.shape != terrain.shape:
-          raise GroundError("--main-roads must be a terrain map as large as --terrain")
-        apart = apart_of(terrain[..., 0], main[..., 0])
-        del main
-      road_widths = RoadWidths(args.road_width[0], args.road_width[-1], args.road_main_over, apart, args.road_square)
+    if getattr(args, "road_width", None) and terrain is None:
+      raise GroundError("--road-width narrows the roads of the --terrain map")
+    road_widths, _ = from_arguments(args, terrain, GroundError)
     rails = None
     if getattr(args, "rails", None):
       from .rails import Rails, read as read_rails

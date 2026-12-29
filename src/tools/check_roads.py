@@ -41,8 +41,8 @@ def check(roads_path, terrain_path, size, pixels=8192, hubs_path=None, out=sys.s
     others = sorted({e.classname for e in entities if e.classname != "path_corner"})
     spec = roadnet.read_spec(hubs_path) if hubs_path else None
     terrain = load_rgb(terrain_path, roadnet.RoadnetError, "terrain map", np.float32)
-    fields = roadnet.read_fields(terrain, size, pixels)
-    ground = roadnet.Ground(load_gray(heights_path, roadnet.RoadnetError, "heightmap"), tuple(z_range), size) if heights_path else None
+    fields = roadnet.read_distances(terrain, size, pixels)
+    ground = roadnet.Heights(load_gray(heights_path, roadnet.RoadnetError, "heightmap"), tuple(z_range), size) if heights_path else None
     if map_path:
       import sceneryfu
       ground = roadnet.Surface(sceneryfu.Ground(mapfile.read_map(map_path)), ground)

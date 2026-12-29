@@ -19,7 +19,7 @@
   roadnet     writes a map's roads between its hubs as path_corner chains for the vehicles that drive on them
   bridges     finds where those roads go over rivers, and lists the decks that carry them, for bridgefu and roadnet
   railnet     lays a railway for each team across a map, by the flattest way between points chosen by hand, as path_corner chains
-  raillayer   draws a map's railway as a layer of its layered GIMP file, to see there
+  raillayer   draws a map's first railway as the layer `rails` of its layered GIMP file, which the painter owns from then on
   aerodromes  lays a road from each aerodrome to the nearest road, as a layer of the map's layered GIMP file
   mask        makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
   teams       makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
@@ -62,7 +62,7 @@ COMMANDS = {
   "bridges": ("bridges", "List the decks that carry a map's roads over its rivers, for `bridgefu` to make and `roadnet` to drive over."),
   "railnet": ("railnet", "Lay a railway for each team across a map, the flattest way between points chosen by hand, as the "
                          "path_corner chains its trains follow."),
-  "raillayer": ("raillayer", "Draw a map's railway, its `_rails.ent`, as a layer of its .xcf to look at, which no group of `terrainfu xcf` takes."),
+  "raillayer": ("raillayer", "Draw a map's first railway, its `_rails.ent`, as the layer `rails` of its .xcf, which the painter owns from then on."),
   "aerodromes": ("aerodromes", "Lay a road from each aerodrome's hangars to the nearest road, as a layer of a map's .xcf."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
   "teams": ("teams", "Make the grid of which team holds the ground at each place, from the front's mask and the teams' "

@@ -62,7 +62,10 @@ FILL = 0.75  # the least of an outline that its block may fill, before it is cut
 DECK = (5.0, 1.5)  # a bridge's deck: how far its top stands above the water, and its thickness
 SMALLEST = 8  # pixels: less is no block
 LANE = (4.0, 3.0)  # how far from the middle of a main road, and of a side road, no block comes: a lane and a lorry's width
-MAIN = 3.5  # a street painted this far or more from its middle to its edge is a main road
+MAIN = 3.5  # a street painted this far or more from its middle to its edge, 7 units across, is a main road: the half width of the drawn terrain map at
+            # a street's middle, read at roadnet's own texels. It is not roadwidths' ROAD_MAIN_OVER, 12, the width at which the roads of a map drawn at
+            # two widths are told apart, nor bridges' 8, the width of a main road's deck, as `--road-width` paints it: London's streets are drawn alike
+            # and narrow, and this only says which of them a lorry's lane (LANE) is kept clear for
 LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as `terrainfu roadnet` does
 LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
 ALONG_PAD = 0.2  # what a vehicle's lane has to spare beyond the lane, in units
@@ -203,7 +206,7 @@ def lane_fields(terrain, size, pixels=None):
   """The painted road and water of the terrain map, as `terrainfu roadnet` reads them, over `size` units."""
   import numpy as np
   from terrainfu import roadnet
-  return roadnet.read_fields(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
+  return roadnet.read_distances(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
 
 
 def lane_of(fields, a, b, lane, main, pad):
@@ -236,19 +239,17 @@ def along(path, fields, lane=LANE, main=MAIN):
   """The strips of the roads that vehicles drive, a .ent of path_corner as `terrainfu roadnet` writes: one to each straight between
   two corners, the straights being what a vehicle drives."""
   import mapfile
+  from terrainfu import roadnet
   try:
     with open(path) as f:
-      entities = mapfile.parse_map(f.read())
-  except (OSError, mapfile.MapError) as e:
+      corners = roadnet.parse_corners(mapfile.parse_map(f.read()))
+  except (OSError, mapfile.MapError, roadnet.RoadnetError) as e:
     raise BlockError(f"{path}: {e}")
-  corners = {}
-  for e in entities:
-    if e.classname == "path_corner" and "targetname" in e.keys and "origin" in e.keys:
-      corners[e.keys["targetname"]] = tuple(float(v) for v in e.keys["origin"].split()[:2])
+  where = {c.name: (c.x, c.y) for c in corners if c.name}
   out = []
-  for e in entities:
-    if e.classname == "path_corner" and e.keys.get("target") in corners and "origin" in e.keys:
-      a, b = tuple(float(v) for v in e.keys["origin"].split()[:2]), corners[e.keys["target"]]
+  for c in corners:
+    if c.target in where:
+      a, b = (c.x, c.y), where[c.target]
       if a != b:
         out.append((a, b, lane_of(fields, a, b, lane, main, ALONG_PAD)))
   return out

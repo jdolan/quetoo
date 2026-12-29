@@ -1747,6 +1747,43 @@ class GroundTest(unittest.TestCase):
       red[top:top + width, :] = 1.0
     return red
 
+  def asked(self, **keys):
+    import argparse
+    return argparse.Namespace(**keys)
+
+  def test_the_widths_a_command_asks_for_are_made_in_one_place(self):
+    from terrainfu import roadwidths
+    red = np.zeros((16, 16, 3), dtype=np.float32)
+    red[4:6, :, 0] = 1.0
+    self.assertEqual(roadwidths.from_arguments(self.asked(), red, ValueError), (None, None))
+    self.assertEqual(roadwidths.from_arguments(self.asked(road_width=None), red, ValueError), (None, None))
+    widths, deep = roadwidths.from_arguments(self.asked(road_width=[6.0]), red, ValueError)
+    self.assertEqual((widths.side, widths.main, widths.main_over, widths.square), (6.0, 6.0, roadwidths.ROAD_MAIN_OVER, roadwidths.ROAD_SQUARE))
+    self.assertIsNone(widths.apart)
+    self.assertIsNone(deep)
+    widths, deep = roadwidths.from_arguments(self.asked(road_width=[6.0, 8.0], road_main_over=0.0, road_square=3.0), red, ValueError, 100.0)
+    self.assertEqual((widths.side, widths.main, widths.main_over, widths.square), (6.0, 8.0, 0.0, 3.0))
+    self.assertEqual((deep.size, deep.pixels), (100.0, roadwidths.ROAD_PIXELS))
+    self.assertIsNone(deep.water)
+
+  def test_the_widths_a_command_asks_for_are_refused_in_the_commands_own_error(self):
+    from PIL import Image
+    from terrainfu import roadwidths
+    red = np.zeros((16, 16, 3), dtype=np.float32)
+    for bad in ([6.0, 8.0, 9.0], [0.0], [-1.0]):
+      with self.assertRaisesRegex(KeyError, "larger than 0"):
+        roadwidths.from_arguments(self.asked(road_width=bad), red, KeyError)
+    with self.assertRaisesRegex(KeyError, "larger than 0"):
+      roadwidths.from_arguments(self.asked(road_width=[6.0], road_main_over=-1.0), red, KeyError)
+    with tempfile.TemporaryDirectory() as folder:
+      path = str(Path(folder) / "houses.png")
+      Image.new("RGB", (8, 8)).save(path)
+      with self.assertRaisesRegex(KeyError, "as large as the terrain map"):
+        roadwidths.from_arguments(self.asked(road_width=[6.0], main_roads=path), red, KeyError)
+      Image.new("RGB", (16, 16)).save(path)
+      widths, _ = roadwidths.from_arguments(self.asked(road_width=[6.0], main_roads=path), red, KeyError)
+      self.assertEqual(widths.apart.shape, (16, 16))
+
   def test_a_road_is_painted_as_narrow_as_asked_and_never_wider_than_it_is(self):
     red = self.three_roads()
     plain = self.runs(ground.road_edge_distance(red, 1024, 1.0), 600)
@@ -1757,7 +1794,7 @@ class GroundTest(unittest.TestCase):
     self.assertEqual(len(narrow), 3)
     for width in narrow:
       self.assertAlmostEqual(width, 6.0, delta=1.5)
-    # back roads 5 wide, and main roads, those painted wider than the narrowest one, 9, as painted
+    # side roads 5 wide, and main roads, those painted wider than the narrowest one, 9, as painted
     classes = self.runs(self.narrowed(red, ground.RoadWidths(5.0, 9.0, plain[1] + 1.0))[0], 600)
     self.assertEqual(len(classes), 3)
     self.assertAlmostEqual(classes[0], 9.0, delta=1.5)
@@ -3327,6 +3364,103 @@ class GradeTest(unittest.TestCase):
       graded = Image.open(out)
       self.assertEqual((graded.size, graded.mode), ((401, 401), "I;16"))
       self.assertFalse(np.array_equal(np.asarray(graded), np.asarray(Image.open(heights))))
+
+
+def gimp_installed():
+  try:
+    terrainfu.xcf.find_gimp()
+    return True
+  except SystemExit:
+    return False
+
+
+@unittest.skipUnless(np and gimp_installed(), "adding layers to an .xcf needs numpy and GIMP 3")
+class AddLayersTest(unittest.TestCase):
+  """GIMP's own passes over a small .xcf, which take a few seconds each: where GIMP 3 is not installed they are skipped."""
+
+  @classmethod
+  def setUpClass(cls):
+    from PIL import Image
+    cls.folder = tempfile.mkdtemp(prefix="terrainfu-test-xcf-")
+    folder = Path(cls.folder)
+    Image.fromarray(np.full((16, 16), 128, np.uint8)).save(folder / "heightmap.png")
+    Image.fromarray(np.zeros((16, 16, 3), np.uint8)).save(folder / "terrain.png")
+    cls.base = str(folder / "base.xcf")
+    with contextlib.redirect_stderr(io.StringIO()):
+      code = terrainfu.main(["pack", cls.base, "--heightmap", str(folder / "heightmap.png"), "--terrain", str(folder / "terrain.png")])
+    assert code == 0
+    # three layers, laid in under the first two of the file's, the first of them the top
+    cls.laid = str(folder / "laid.xcf")
+    work = tempfile.mkdtemp(dir=cls.folder)
+    terrainfu.xcf.add_layers(cls.base, cls.laid, [("Rails", cls.layer((1, 1))), ("rails-a", cls.layer((2, 2))), ("rails-b", cls.layer((3, 3)))],
+                             work, position=2)
+
+  @classmethod
+  def tearDownClass(cls):
+    import shutil
+    shutil.rmtree(cls.folder, ignore_errors=True)
+
+  def setUp(self):
+    self.work = tempfile.mkdtemp(dir=self.folder)
+
+  def names(self, xcf):
+    """The top level layers of an .xcf, top first."""
+    with contextlib.redirect_stderr(io.StringIO()):
+      terrainfu.xcf.render(xcf, self.work)
+    return Path(self.work, "layers.txt").read_text().split("\n")
+
+  @staticmethod
+  def layer(*pixels, colour=(255, 0, 0)):
+    out = np.zeros((16, 16, 4), np.uint8)
+    for x, y in pixels:
+      out[y, x] = colour + (255,)
+    return out
+
+  def test_layers_are_laid_in_at_the_position_asked_the_first_of_them_the_top(self):
+    with contextlib.redirect_stderr(io.StringIO()):
+      sizes, _ = terrainfu.xcf.render(self.laid, self.work)
+    self.assertEqual(Path(self.work, "layers.txt").read_text().split("\n"),
+                     ["forest", "roads", "Rails", "rails-a", "rails-b", "city", "water", "front", "heightmap"])
+    # the `rails` group is the three, over each other; the first was laid at (1, 1) and the last at (3, 3)
+    alpha = terrainfu.xcf.load(self.work, "rails", sizes["rails"])[..., 3]
+    self.assertEqual({(x, y) for y, x in zip(*np.nonzero(alpha))}, {(1, 1), (2, 2), (3, 3)})
+
+  def test_layers_named_are_taken_out_whatever_their_case_and_every_other_is_as_it_was(self):
+    xcf = str(Path(self.folder) / "out.xcf")
+    # a pattern with a star needs both ends: `forest*-aerodromes` is not `forest`, and a name alone is the whole name
+    terrainfu.xcf.add_layers(self.laid, xcf, directory=self.work, remove=["RAILS", "rails-*", "forest*-aerodromes", "road"])
+    self.assertEqual(self.names(xcf), ["forest", "roads", "city", "water", "front", "heightmap"])
+
+  def test_a_layer_of_the_wrong_size_and_a_step_that_stops_write_no_file(self):
+    xcf = str(Path(self.folder) / "never.xcf")
+    with self.assertRaisesRegex(terrainfu.xcf.XcfError, "the image is 16 x 16 pixels, not 8 x 8"):
+      terrainfu.xcf.add_layers(self.base, xcf, [("rails", np.zeros((8, 8, 4), np.uint8))], self.work)
+    with self.assertRaisesRegex(terrainfu.xcf.XcfError, "^stopped here$"):
+      terrainfu.xcf.add_layers(self.base, xcf, directory=self.work, also="error = extra['why']", extra=dict(why="stopped here"))
+    self.assertFalse(Path(xcf).exists())
+    with self.assertRaisesRegex(terrainfu.xcf.XcfError, "not an RGBA image"):
+      terrainfu.xcf.add_layers(self.base, xcf, [("a", self.layer()), ("b", np.zeros((8, 8, 4), np.uint8))], self.work)
+
+  def test_a_railway_is_drawn_once_and_a_second_time_only_where_it_is_asked_for(self):
+    folder = Path(self.folder)
+    ent = folder / "_rails.ent"
+    ent.write_text("".join(
+      f'{{\n"classname" "path_corner"\n"targetname" "r{i}"\n"target" "r{i + 1}"\n"origin" "{x} 0 0"\n"net" "rail"\n}}\n'
+      for i, x in enumerate((-300, -100, 100, 300))))
+    like = folder / "terrain.png"
+    xcf = str(folder / "railed.xcf")
+    args = ["raillayer", self.base, xcf, "--rails", str(ent), "--size", "1024", "--like", str(like)]
+    with contextlib.redirect_stderr(io.StringIO()):
+      self.assertEqual(terrainfu.main(args), 0)
+      # the file is the painter's now: drawn on, and not drawn over
+      again = str(folder / "again.xcf")
+      refused = io.StringIO()
+      with contextlib.redirect_stderr(refused):
+        self.assertEqual(terrainfu.main(["raillayer", xcf, again] + args[3:]), 1)
+      self.assertIn("--replace", refused.getvalue())
+      self.assertFalse(Path(again).exists())
+      self.assertEqual(terrainfu.main(["raillayer", xcf, again, "--replace"] + args[3:]), 0)
+    self.assertEqual(self.names(again).count("rails"), 1)
 
 
 if __name__ == "__main__":

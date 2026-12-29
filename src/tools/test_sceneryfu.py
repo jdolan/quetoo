@@ -548,6 +548,19 @@ class BuildingsTest(unittest.TestCase):
     self.assertEqual([e.keys for e in placed], kept)
     self.assertEqual(counts["rails"], len(self.placed) - len(kept))
 
+  def test_a_railway_is_read_from_the_corners_of_an_ent_and_from_nothing_else(self):
+    with tempfile.TemporaryDirectory() as folder:
+      ent = Path(folder) / "_rails.ent"
+      ent.write_text("".join(
+        f'{{\n"classname" "path_corner"\n"targetname" "r{i}"\n"target" "r{i + 1}"\n"origin" "{x} {y} 0"\n"net" "rail"\n}}\n'
+        for i, (x, y) in enumerate(((0, 0), (100, 0), (200, 50)))))
+      self.assertEqual(sceneryfu.railway_lines([str(ent)]), [[(0.0, 0.0), (100.0, 0.0), (200.0, 50.0)]])
+      # a mask is read over an extent, which is not told here: not read as lines of no extent
+      with self.assertRaisesRegex(SceneryError, "takes a map's `_rails.ent`"):
+        sceneryfu.railway_lines([str(Path(folder) / "cappy-rails.png")])
+      with self.assertRaisesRegex(SceneryError, "missing.ent"):
+        sceneryfu.railway_lines([str(Path(folder) / "missing.ent")])
+
   def test_a_footprint_is_near_a_line_that_crosses_it_or_passes_within_reach(self):
     outline = [(0.0, 0.0), (10.0, 0.0), (10.0, 6.0), (0.0, 6.0)]
     self.assertTrue(sceneryfu.near_line(outline, [(-5.0, 3.0), (15.0, 3.0)], 0.0), "through it")
