@@ -239,19 +239,17 @@ def along(path, fields, lane=LANE, main=MAIN):
   """The strips of the roads that vehicles drive, a .ent of path_corner as `terrainfu roadnet` writes: one to each straight between
   two corners, the straights being what a vehicle drives."""
   import mapfile
+  from terrainfu import roadnet
   try:
     with open(path) as f:
-      entities = mapfile.parse_map(f.read())
-  except (OSError, mapfile.MapError) as e:
+      corners = roadnet.parse_corners(mapfile.parse_map(f.read()))
+  except (OSError, mapfile.MapError, roadnet.RoadnetError) as e:
     raise BlockError(f"{path}: {e}")
-  corners = {}
-  for e in entities:
-    if e.classname == "path_corner" and "targetname" in e.keys and "origin" in e.keys:
-      corners[e.keys["targetname"]] = tuple(float(v) for v in e.keys["origin"].split()[:2])
+  where = {c.name: (c.x, c.y) for c in corners if c.name}
   out = []
-  for e in entities:
-    if e.classname == "path_corner" and e.keys.get("target") in corners and "origin" in e.keys:
-      a, b = tuple(float(v) for v in e.keys["origin"].split()[:2]), corners[e.keys["target"]]
+  for c in corners:
+    if c.target in where:
+      a, b = (c.x, c.y), where[c.target]
       if a != b:
         out.append((a, b, lane_of(fields, a, b, lane, main, ALONG_PAD)))
   return out
