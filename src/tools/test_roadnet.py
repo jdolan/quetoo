@@ -226,6 +226,31 @@ class RoadnetTest(unittest.TestCase):
     self.assertEqual(set(result["skipped"]), {"far"})
     self.assertTrue(any("far" in w for w in result["report"].warnings))
 
+  def test_a_link_to_an_optional_hub_that_is_out_of_reach_is_left_out_with_the_hub(self):
+    t = terrain([[(-450, 0), (450, 0)]])
+    hubs = [hub("a", -400, 0), hub("b", 400, 0), hub("far", 0, 400, optional=True)]
+    result = roadnet.build(fields_of(t), spec(*hubs, links=[("a", "far"), ("far", "b"), ("a", "b")]))
+    self.assertEqual(set(result["skipped"]), {"far"})
+    self.assertEqual(result["report"].errors, [])
+    self.assertEqual({h for c in result["corners"] for h in c.hub}, {"a", "b"})
+
+  def test_two_roads_between_the_same_junctions_are_one_hop_by_the_shorter_whichever_way_each_is_stored(self):
+    g = roadnet.Graph()
+    a, b = g.add_node((0, 0)), g.add_node((1000, 0))
+    short = g.add_edge(a, b, [(0, 0), (1000, 0)])
+    g.add_edge(b, a, [(1000, 0), (500, 800), (0, 0)])  # the longer, stored the other way
+    keep, lonely = roadnet.routes(g, [hub("a", 0, 0), hub("b", 1000, 0)], {"a": a, "b": b}, [("a", "b")], near=1)
+    self.assertEqual(keep, {short})
+    self.assertEqual(lonely, [])
+    # and the same with the longer stored first, and no link: the nearest hub is by the shorter road
+    h = roadnet.Graph()
+    a, b, c = h.add_node((0, 0)), h.add_node((1000, 0)), h.add_node((0, 1500))
+    h.add_edge(b, a, [(1000, 0), (500, 800), (0, 0)])
+    short = h.add_edge(a, b, [(0, 0), (1000, 0)])
+    other = h.add_edge(a, c, [(0, 0), (0, 1500)])
+    keep, _ = roadnet.routes(h, [hub("a", 0, 0), hub("b", 1000, 0), hub("c", 0, 1500)], {"a": a, "b": b, "c": c}, [], near=1)
+    self.assertEqual(keep, {short, other})
+
   def test_a_hub_that_no_other_is_joined_to_takes_the_roads_about_it(self):
     # two roads that water divides, a hub on each: neither can reach the other
     t = terrain([[(-450, 0), (-50, 0), (-50, 300)], [(50, 0), (450, 0)]], water=[(-20, -450, 20, 450)])

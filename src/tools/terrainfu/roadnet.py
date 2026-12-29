@@ -952,7 +952,7 @@ def routes(g: Graph, hubs, nodes: dict, links, near: int, district: float = 0.0)
   ids = {n: i for i, n in enumerate(g.nodes)}
   best = {}
   for e, edge in g.edges.items():
-    key = (ids[edge.a], ids[edge.b])
+    key = tuple(sorted((ids[edge.a], ids[edge.b])))  # two roads between two junctions are one hop, whichever way each is stored
     if key[0] != key[1] and (key not in best or edge.length < best[key][0]):
       best[key] = (edge.length, e)
   rows = [k[0] for k in best] + [k[1] for k in best]
@@ -964,7 +964,8 @@ def routes(g: Graph, hubs, nodes: dict, links, near: int, district: float = 0.0)
   dist, pred = dijkstra(matrix, directed=False, indices=sources, return_predecessors=True)
   pairs = set()
   for a, b in links:
-    pairs.add((a, b))
+    if a in names and b in names:  # a link to an optional hub that no road reaches goes with the hub, which is left out
+      pairs.add((a, b))
   hub_dist = np.array([[dist[i, sources[j]] for j in range(len(names))] for i in range(len(names))])
   finite = np.where(np.isfinite(hub_dist), hub_dist, 0.0)
   if len(names) > 1:
