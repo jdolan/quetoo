@@ -1381,6 +1381,49 @@ class GroundTest(unittest.TestCase):
     ground.deepen(winter, None, None, shelled, None)
     np.testing.assert_array_equal(winter, colour)
 
+  def test_the_earth_is_not_deepened_where_the_texels_are_kept(self):
+    straw = (0.72, 0.62, 0.42)
+    colour = np.array([[straw, straw, straw, straw]], dtype=np.float32)
+    keep = np.array([[0.0, 0.25, 1.0, 0.0]], dtype=np.float32)
+    deep, plain = colour.copy(), colour.copy()
+    ground.deepen(deep, (1.5, 1.45), None, None, None, keep)
+    ground.deepen(plain, (1.5, 1.45))
+    np.testing.assert_array_equal(deep[0, 2], colour[0, 2])  # a kept texel is as it was
+    np.testing.assert_array_equal(deep[0, 0], plain[0, 0])  # one that is not is deepened as it would be
+    np.testing.assert_allclose(deep[0, 1], colour[0, 1] + (plain[0, 1] - colour[0, 1]) * 0.75, atol=1e-5)
+    # with no keep the pass is the same as it was
+    none = colour.copy()
+    ground.deepen(none, (1.5, 1.45), None, None, None, None)
+    np.testing.assert_array_equal(none, plain)
+
+  def test_the_citys_terraces_keep_their_colours_through_the_earths_pass(self):
+    from unittest import mock
+    from terrainfu import london
+    pixels, size = 32, (320.0, 320.0)
+    preset = ground.season_preset(ground.PRESETS["london"], "summer")
+    drawn = np.zeros((pixels * london.SUPER, pixels * london.SUPER), dtype=np.uint8)
+    drawn[16:40, 16:40] = 1 + london.KINDS.index("tile")
+    town = london.City(np.zeros((pixels, pixels), dtype=np.uint8), "houses.list", np.ones((pixels, pixels), dtype=np.float32), size,
+                       pixels, preset, 7)
+    self.assertIsNone(town.kept)
+    colour = np.zeros((pixels, pixels, 3), dtype=np.float32)
+    with mock.patch.object(london, "plots", return_value=drawn):
+      town.land(colour, np.ones((pixels, pixels), dtype=np.float32), np.zeros((pixels, pixels), dtype=np.float32),
+                np.zeros((pixels, pixels), dtype=np.float32))
+    roof = np.array(preset["london"]["plots"]["tile"], dtype=np.float32) / 255.0
+    inside = colour[10:18, 10:18].copy()
+    self.assertEqual(town.kept.shape, (pixels, pixels))
+    self.assertTrue((town.kept[9:19, 9:19] > 0.99).all())
+    self.assertEqual(float(town.kept[0:4, 0:4].max()), 0.0)
+    before = colour.copy()
+    ground.deepen(colour, preset["earth"], None, None, None, town.kept)
+    np.testing.assert_array_equal(colour[10:18, 10:18], inside)  # the roofs are as painted, redder than green as they are
+    self.assertGreater(float((roof[0] - roof[1])), 0.0)
+    # without the keep the same pass would have darkened them
+    unkept = before.copy()
+    ground.deepen(unkept, preset["earth"])
+    self.assertLess(float(unkept[10:18, 10:18].mean()), float(inside.mean()))
+
   def test_the_maps_presets_deepen_the_earth_by_season_and_winter_does_not(self):
     for name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges", "grappa", "london"):
       summer = ground.season_preset(ground.PRESETS[name], "summer")
