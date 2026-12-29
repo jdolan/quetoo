@@ -1517,6 +1517,14 @@ environment. In the order the Makefile runs them:
 6. `grassfu` makes the grass models from a pack of grass cards.
 7. `quemap` compiles the `.map` into a BSP.
 
+What the ground looks like, a map's Makefile line `<map>_GROUND` and its `ground.mat` say. The material's `roughness` (1.5) multiplies the normal map's slopes
+as the shader draws them, and the painter is told the same (`--roughness`), so that the woods' canopy and the fields' rows are painted as shallow as they
+will be shown; `--front-relief` (3.55) paints the trenches and craters of no man's land that much steeper in the normal map alone, to keep their depth under it.
+`parallax_plane` is where flat ground lies in the height image, from 0 to 1, from the height's band: `terrainfu ground` prints it. The painter's preset deepens
+the earth by season (`earth`, and `front_earth` for no man's land: straw, stubble, plough, mud and spoil, never the greens, the roads or the water). A map's
+railways are a `rails` layer of its `.xcf`, from `<map>_RAILS`, and its roads' widths (`<map>_ROADS`: 6 m back, 8 m main) are painted into the ground and
+written to the corners of its `_roads.ent`.
+
 Every aces map sets `voxels 0` in its worldspawn. quemap's light voxels are a dense grid of 32 unit cells over
 the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds, at 16 km with its sky box,
 outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
