@@ -1232,6 +1232,17 @@ class GroundTest(unittest.TestCase):
     self.assertGreater(plain, 0.02)
     self.assertAlmostEqual(plain / rough, 4.0, delta=0.12)
 
+  def test_flat_ground_lies_at_the_bands_low_over_its_span_in_the_height_image(self):
+    # the parallax plane: where the relief less its blur is 0 m, of the band from black to white
+    self.assertAlmostEqual(ground.flat_height((-5.0, 2.0)), 5.0 / 7.0)
+    self.assertAlmostEqual(ground.flat_height((-6.0, 3.0)), 2.0 / 3.0)
+    self.assertAlmostEqual(ground.flat_height((-8.0, 3.0)), 8.0 / 11.0)
+    flat = np.zeros((16, 16))
+    pixels = 128
+    _, _, height, band = ground.relief(flat, np.zeros((pixels, pixels), dtype=np.float32), None, (512, 512), (0, 100), 184.0, pixels,
+                                       {**self.preset, "undulation": (0.0, 40.0), "relief": 0.0}, 4)
+    self.assertAlmostEqual(float(np.median(height)), ground.flat_height(band), delta=1.0 / 255)
+
   def test_the_fronts_relief_is_painted_steeper_in_the_normal_map_alone(self):
     # a low roughness takes the craters' depth from the front, and --front-relief gives it back to the normals, and not to the
     # height that parallax reads

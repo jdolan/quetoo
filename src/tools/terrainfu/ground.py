@@ -1838,6 +1838,14 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), fine.astype(np.float32), (black, white)
 
 
+def flat_height(depth) -> float:
+  """Where flat ground lies in the height image, from 0 to 1, which the material's `parallax_plane` is: the relief less its blur is 0 m there,
+  and the band's low, in metres, is black and its high white, so that it is -low / (high - low): 0.714 for the band -5 2, 0.667 for -6 3
+  and 0.727 for -8 3. The shader takes only white as the surface itself, and shifts the ground down from it."""
+  low, high = depth
+  return float(min(max(-low / (high - low), 0.0), 1.0))
+
+
 def true_parallax(depth, texel: float) -> float:
   """The material's `parallax` at which the height's range, black to white, in metres, is as deep as the normal map's slopes
   show it: parallax shifts the texture by its square, in texels of the material, for the height's whole range."""
@@ -2011,7 +2019,8 @@ def run(args) -> int:
         print(f"terrainfu ground: the height is the relief less its {args.height_detail:g} m blur, from {depth[0]:+g} m "
               f"(black, {100 * float((height <= 0).mean()):.1f}% of it) to {depth[1]:+g} m (white, "
               f"{100 * float((height >= 1).mean()):.1f}%): `parallax {true_parallax(depth, texel):.2f}` shifts the ground "
-              f"as deep, at {texel:.2f} m a texel", file=sys.stderr)
+              f"as deep, at {texel:.2f} m a texel; flat ground lies at {flat_height(depth):.3f} of it, `parallax_plane {flat_height(depth):.3f}`",
+              file=sys.stderr)
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1

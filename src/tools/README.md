@@ -751,6 +751,10 @@ cross it as they cross anything. A texel of the 8k ground is 1.5 to 2.4 units, s
 two: from a few hundred units it reads as a dark line with a pale fringe.
 The woods are cleared from under it by `terrainfu xcf`, not here.
 
+The height's band says where flat ground lies in it: black is the band's low, in metres, and white its high, so 0 m is at -low / (high - low) of the way
+up (0.714 for -5 2, 0.667 for -6 3, 0.727 for -8 3), and `terrainfu ground` prints it as the `parallax_plane` that the material takes, from 0 to 1,
+written after its `parallax` line: the shader takes only white as the surface itself, and shifts the ground down from it.
+
 `--front-relief GAIN` paints the front's craters and trenches GAIN times as steep in the normal map, and no deeper in the height that
 parallax reads (default 1): a lower roughness takes their depth from the front, which is painted in metres, and the old roughness over
 the new, 5.33 / 1.5, gives it back to the normals alone.
