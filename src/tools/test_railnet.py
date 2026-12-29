@@ -1,3 +1,4 @@
+import argparse
 import json
 import math
 import os
@@ -158,6 +159,81 @@ class RailnetTest(unittest.TestCase):
     self.assertEqual(out[0]["name"], "a")
     self.assertAlmostEqual(out[0]["length"], route.length, delta=1.0)
     json.dumps(out)
+
+  def test_a_drawn_line_is_laid_along_its_drawing_and_not_where_the_ground_is_flatter(self):
+    # a hill across the middle makes the flattest way go round; the drawing goes over it, and the track follows the drawing
+    def height(x, y):
+      return 60.0 * math.exp(-(x / 400.0) ** 2) * math.exp(-(y / 1500.0) ** 2)
+    g = ground(height)
+    drawn = np.array([[-2200.0, 0.0], [2200.0, 0.0]])
+    route = railnet.lay_drawn(g, line([(-2200, 0), (2200, 0)], edge=0), drawn)
+    self.assertLess(max(abs(y) for _, y in route.points), 1.0)
+    self.assertAlmostEqual(route.length, 4400, delta=5)
+    free = railnet.lay_line(g, line([(-2200, 0), (2200, 0)], edge=0))
+    self.assertGreater(max(abs(y) for _, y in free.points), 100, "the search goes round")
+
+  def test_a_drawn_curve_is_eased_to_the_radius_and_stays_near_the_drawing(self):
+    g = ground()
+    # a right angle at the origin, which no railway takes
+    drawn = np.array([[-2000.0, 0.0], [0.0, 0.0], [0.0, 2000.0]])
+    route = railnet.lay_drawn(g, line([(-2000, 0), (0, 2000)], edge=0), drawn)
+    self.assertGreaterEqual(route.radius, railnet.MIN_RADIUS * 0.95)
+    self.assertEqual([t for t in route.problems if "curves" in t], [])
+    away = railnet.apart([np.asarray(route.points)], [drawn])
+    self.assertLess(max(away[0], away[2]), railnet.DRAWN_APART * 2)
+
+  def test_drawings_are_paired_with_the_lines_that_start_nearest_them_whichever_way_they_are_drawn(self):
+    west = railnet.Line("west", 1, [(-2000.0, 0.0), (0.0, 0.0)])
+    east = railnet.Line("east", 2, [(2000.0, 500.0), (500.0, 500.0)])
+    drawn = [np.array([[500.0, 500.0], [2000.0, 520.0]]), np.array([[-1900.0, 30.0], [0.0, 0.0]])]
+    pairs = railnet.pair_drawn([west, east], drawn)
+    self.assertEqual([line.name for line, _ in pairs], ["west", "east"])
+    self.assertAlmostEqual(float(pairs[1][1][0][0]), 2000.0, delta=1)  # turned to start at the line's first point
+    self.assertAlmostEqual(float(pairs[0][1][0][0]), -1900.0, delta=1)
+
+  def test_a_drawing_that_no_line_is_at_and_a_line_that_is_not_drawn_are_errors(self):
+    west = railnet.Line("west", 1, [(-2000.0, 0.0), (0.0, 0.0)])
+    stray = np.array([[1000.0, 3000.0], [2000.0, 3000.0]])
+    drawn = [np.array([[-2000.0, 0.0], [0.0, 0.0]]), stray]
+    with self.assertRaises(railnet.RailnetError) as e:
+      railnet.pair_drawn([west], drawn)
+    self.assertIn("no line of the file is at", str(e.exception))
+    with self.assertRaises(railnet.RailnetError) as e:
+      railnet.pair_drawn([west, railnet.Line("east", 2, [(2000.0, 2500.0), (0.0, 2500.0)])], drawn[:1])
+    self.assertIn("nothing is drawn within", str(e.exception))
+    self.assertIn("east", str(e.exception))
+
+  def test_lay_with_drawings_reports_the_unpaired_as_errors(self):
+    g = ground()
+    west = railnet.Line("west", 1, [(-2000.0, 0.0), (0.0, 0.0)], edge=0.0)
+    routes, errors = railnet.lay(g, [west], [np.array([[-2000.0, 0.0], [0.0, 0.0]]), np.array([[1000.0, 3000.0], [2000.0, 3000.0]])])
+    self.assertEqual(routes, [])
+    self.assertEqual(len(errors), 1)
+    routes, errors = railnet.lay(g, [west], [np.array([[-2000.0, 0.0], [0.0, 0.0]])])
+    self.assertEqual((len(routes), errors), (1, []))
+
+  def test_an_ent_is_checked_against_its_drawing(self):
+    from PIL import Image
+    g = ground()
+    route = railnet.lay_line(g, line([(-2200, 0), (1500, 0)], edge=0))
+    pixels = 500
+    mask = np.zeros((pixels, pixels), np.uint8)
+    row = pixels // 2  # y = 0: a line two pixels wide, along x from -2200 to 1500
+    per = SIZE / pixels
+    mask[row - 1:row + 1, int((-2200 + SIZE / 2) / per):int((1500 + SIZE / 2) / per)] = 255
+    with tempfile.TemporaryDirectory() as folder:
+      ent = os.path.join(folder, "_rails.ent")
+      png = os.path.join(folder, "m-rails.png")
+      with open(ent, "w", encoding="utf-8") as f:
+        f.write(railnet.ent_text(g, [route], "m", "m"))
+      Image.fromarray(mask, "L").save(png)
+      args = argparse.Namespace(name="m", size=SIZE, drawn=png, check_only=ent)
+      self.assertEqual(railnet.check_only(args), 0)
+      # the layer is changed: the line is drawn 600 units north of the track
+      moved = np.zeros_like(mask)
+      moved[row - 61:row - 59, int((-2200 + SIZE / 2) / per):int((1500 + SIZE / 2) / per)] = 255
+      Image.fromarray(moved, "L").save(png)
+      self.assertEqual(railnet.check_only(args), 1)
 
 
 if __name__ == "__main__":

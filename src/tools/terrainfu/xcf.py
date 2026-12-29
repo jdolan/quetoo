@@ -14,6 +14,10 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
   front*       the front, the shelled ground as it shows from the air, wherever it is painted over half opaque, which
                the mask fades out beyond, as `terrainfu front` draws one
   heightmap*   the heightmap, the stack of layers read as gray: white is the highest ground
+  rails*       the railways, drawn as the line of each track's middle, two pixels wide or so, wherever it is painted over half
+               opaque (a map need not have one): it is the source of `terrainfu railnet --drawn`, which lays the trains' track
+               along it, and it is written as `<map>-rails.png`, and the woods are cleared from under it as from a road. The
+               layer is what a railway is, and it is read as it is painted
 
 A layer of `roads*` or `forest*` whose name ends in `-aerodromes` is the road that `terrainfu aerodromes` lays to each
 aerodrome, or the trees along it. It is a road, or woods, as any other of its group, but for this: it is left out of
@@ -42,6 +46,8 @@ import time
 from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
+# groups that a map may lack: a map without railways has no layer of them
+OPTIONAL = ("rails",)
 # a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
 # map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
 APART = "-aerodromes"
@@ -156,19 +162,19 @@ def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
     if name.endswith((".size", ".rgba")):
       os.remove(os.path.join(directory, name))
   run_gimp(GIMP_SCRIPT, dict(TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory,
-                             TERRAINFU_GROUPS=",".join(GROUPS + APART_GROUPS), TERRAINFU_APART=APART,
+                             TERRAINFU_GROUPS=",".join(GROUPS + OPTIONAL + APART_GROUPS), TERRAINFU_APART=APART,
                              TERRAINFU_APART_OF=",".join(APART_OF)), directory, timeout)
   with open(os.path.join(directory, "layers.txt")) as f:
     for layer in f.read().split("\n"):
-      if not layer.lower().startswith(GROUPS):
+      if not layer.lower().startswith(GROUPS + OPTIONAL):
         print(f"terrainfu xcf: the layer {layer!r} is in no group, and is not used", file=sys.stderr)
   with open(os.path.join(directory, "precision.txt")) as f:
     bits = 8 if "U8" in f.read().upper() else 16
   sizes = {}
-  for group in GROUPS + APART_GROUPS:
+  for group in GROUPS + OPTIONAL + APART_GROUPS:
     path = os.path.join(directory, group + ".size")
     if not os.path.exists(path):
-      if group in APART_GROUPS:
+      if group in APART_GROUPS or group in OPTIONAL:
         continue
       raise SystemExit(f"terrainfu xcf: the .xcf has no layer named {group}*, which the map needs")
     with open(path) as f:
@@ -201,7 +207,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
   image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units. `rails`, the lines of the
   map's railway (`terrainfu/rails.py`), have the woods cleared from under them, as a road's are, a texel to each side, in the terrain
-  map and not in the houses image."""
+  map and not in the houses image. A file's own `rails` layer is the railway, and `rails` is not read then: what is drawn there is cleared
+  from the woods, and it is written as a mask, `rails`, wherever it is painted over half opaque, if it is painted anywhere."""
   import numpy as np
   from PIL import Image
   from .front import from_band
@@ -230,7 +237,15 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   if forest in groups:
     # and the trees that line them stand where they are laid, as the woods do
     terrain[..., 1] = np.maximum(terrain[..., 1], np.round(opacity(forest) * 255).astype(np.uint8))
-  if rails:
+  drawn = None
+  if "rails" in groups:
+    drawn = opacity("rails") >= 0.5
+    if drawn.any():
+      # the layer is the railway, and the line that is laid is its: what it clears is the layer's, and not the last track's
+      rails = drawn
+    else:
+      drawn = None
+  if rails is not None and (not isinstance(rails, list) or rails):
     # a railway is cut through a wood as wide as a road, and no tree stands on it or a texel from its edge; it is never written in
     # red, which is the roads'
     from scipy.ndimage import maximum_filter
@@ -261,6 +276,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   }
   if houses is not None:
     made["houses"] = Image.fromarray(houses, "RGB")
+  if drawn is not None:
+    made["rails"] = Image.fromarray(np.where(drawn, 255, 0).astype(np.uint8), "L")
   return made
 
 

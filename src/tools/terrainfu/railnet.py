@@ -20,6 +20,14 @@ first to the last that lies within the line's `corridor` of the points' polyline
 - A line that cannot be laid says how far it got, and what to move: a point may be on ground that is kept off, or on the far side
   of a river, or in a pocket.
 
+`--drawn MASK` takes the lines from what is drawn, which is the railway itself: the layer `rails` of the map's .xcf, which `terrainfu xcf`
+writes as `<map>-rails.png`. Each line of the file is then the line that is drawn from its first point (its ends may be as far as 1,200
+units from where the file puts them): the track follows the drawing, a little eased where a curve of it is sharper than the line's radius,
+and the file says only what a drawing cannot, which team a line is, and its name. The search, the corridor and the rule's front are not
+used: a drawn line is as it is drawn, and is reported against the rule's grade and what it stands on. A line drawn that no line of the file
+is at, or one of the file's that is not drawn, is an error, so that a line that is painted is never left out without a word.
+`--check-only ENT` reads a `_rails.ent` back against the drawing and fails where they lie apart.
+
 It writes a report; a picture of the lines over the map's chart, each coloured by its grade, with the grade written along it; the
 lines as JSON; and `--ent`, a map's `_rails.ent`: one chain of `path_corner` a line, a corner no more than 100 units from the next
 and, on a curve, close enough that the straight between two lies within a third of a unit of the arc. `terrainfu ground`,
@@ -97,6 +105,13 @@ STRIDE = 125.0
 TURN_COST = 0.08
 # the route may end this far from the point asked
 END_REACH = 70.0
+# a drawn line (`--drawn`) belongs to the file's line whose first point is within DRAWN_REACH of one of its ends; the smoothing that eases
+# its curves to the line's radius grows by EASE_STEP up to EASE_MOST; and a track and its drawing agree where each lies within
+# DRAWN_APART of the other
+DRAWN_REACH = 1200.0
+EASE_STEP = 50.0
+EASE_MOST = 800.0
+DRAWN_APART = 120.0
 
 
 class RailnetError(TerrainMapError):
@@ -603,6 +618,76 @@ def finish(ground: Ground, route: Route, path, radius: float = MIN_RADIUS) -> Ro
   return route
 
 
+def pair_drawn(lines, drawn) -> list:
+  """The line of the file that each drawn line is, as [(line, points)] in the order of the file, the points from the end nearer the
+  line's first point: the nearest pairs first, none farther than DRAWN_REACH. A line of the file with no drawing, and a drawing that no
+  line is at, are errors that say what to do."""
+  drawn = [np.asarray(d, dtype=np.float64) for d in drawn]
+  costs = []
+  for i, line in enumerate(lines):
+    x, y = line.points[0]
+    for j, pts in enumerate(drawn):
+      costs.append((min(math.dist((x, y), pts[0]), math.dist((x, y), pts[-1])), i, j))
+  taken, used, out = {}, set(), {}
+  for cost, i, j in sorted(costs):
+    if cost > DRAWN_REACH:
+      break
+    if i in taken or j in used:
+      continue
+    taken[i] = j
+    used.add(j)
+  errors = []
+  for i, line in enumerate(lines):
+    if i not in taken:
+      errors.append(f"{line.name}: nothing is drawn within {DRAWN_REACH:.0f} units of its first point, {line.points[0][0]:.0f} {line.points[0][1]:.0f}: "
+                    f"draw it in the layer rails, or take it out of the file")
+  for j, pts in enumerate(drawn):
+    if j not in used:
+      a, b = pts[0], pts[-1]
+      errors.append(f"a line is drawn in the layer rails from {a[0]:.0f} {a[1]:.0f} to {b[0]:.0f} {b[1]:.0f} that no line of the file is at: add it to the file, "
+                    f"with its name and team and its first point (where a junction cuts a drawn line into pieces, each piece is a line)")
+  if errors:
+    raise RailnetError("; ".join(errors))
+  pairs = []
+  for i, line in enumerate(lines):
+    pts = drawn[taken[i]]
+    x, y = line.points[0]
+    if math.dist((x, y), pts[-1]) < math.dist((x, y), pts[0]):
+      pts = pts[::-1]
+    pairs.append((line, pts))
+  return pairs
+
+
+def apart(a, b, reach: float = DRAWN_APART):
+  """How far each of two sets of polylines lies from the other: the most any point of `a` is from `b`, and of `b` from `a`, and where."""
+  from scipy.spatial import cKDTree
+  def points(lines):
+    return np.vstack([resample(pts, 10.0) for pts in lines])
+  pa, pb = points(a), points(b)
+  da, ia = cKDTree(pb).query(pa)
+  db, ib = cKDTree(pa).query(pb)
+  ka, kb = int(np.argmax(da)), int(np.argmax(db))
+  return float(da[ka]), tuple(pa[ka]), float(db[kb]), tuple(pb[kb])
+
+
+def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
+  """One line laid along its drawing: the drawn points as they are, a STEP apart, smoothed no more than a curve needs to be no tighter
+  than the line's radius, and measured."""
+  route = Route(line)
+  radius = line.radius or MIN_RADIUS
+  pts = resample(drawn, STEP)
+  sigma = SMOOTH * radius / MIN_RADIUS
+  eased = smooth(pts, sigma)
+  while float(radii(eased).min()) < radius * 0.95 and sigma < EASE_MOST:
+    sigma += EASE_STEP
+    eased = smooth(pts, sigma)
+  route.points = [tuple(p) for p in eased]
+  analyse(ground, route, radii(eased), radius)
+  away = apart([np.asarray(route.points)], [np.asarray(drawn)])
+  route.said.append(f"laid along its drawing, the track at most {max(away[0], away[2]):.0f} units from it (eased by {sigma:g})")
+  return route
+
+
 def corridor(ground: Ground, a, b, width: float):
   """The cells within `width` units of the straight from `a` to `b`."""
   n = ground.n
@@ -888,9 +973,16 @@ def lines_json(routes, every: float = 100.0):
   return out
 
 
-def lay(ground: Ground, lines):
-  """Every line of a file laid, and what each that cannot be laid said, by name."""
+def lay(ground: Ground, lines, drawn=None):
+  """Every line of a file laid, and what each that cannot be laid said, by name. With `drawn`, the lines that are drawn (polylines in
+  units), each is laid along its drawing."""
   routes, errors = [], []
+  if drawn is not None:
+    try:
+      pairs = pair_drawn(lines, drawn)
+    except RailnetError as err:
+      return routes, [str(err)]
+    return [lay_drawn(ground, line, pts) for line, pts in pairs], errors
   for line in lines:
     try:
       routes.append(lay_line(ground, line))
@@ -901,12 +993,16 @@ def lay(ground: Ground, lines):
 
 def add_arguments(p):
   p.add_argument("name", help="the map's name, which its images are named for")
-  p.add_argument("--points", required=True, metavar="JSON", help="the map's file of rails: scripts/aces/vehicles/<map>-rails.json")
-  p.add_argument("--images", required=True, metavar="DIR", help="the folder of the map's baked images: <name>-terrain.png, "
-                                                                "-heightmap.png and -front.png")
+  p.add_argument("--points", metavar="JSON", help="the map's file of rails: scripts/aces/vehicles/<map>-rails.json")
+  p.add_argument("--images", metavar="DIR", help="the folder of the map's baked images: <name>-terrain.png, "
+                                                 "-heightmap.png and -front.png")
   p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units")
-  p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("LOW", "HIGH"),
+  p.add_argument("--z-range", type=float, nargs=2, metavar=("LOW", "HIGH"),
                  help="the heights that the heightmap's black and white stand for")
+  p.add_argument("--drawn", metavar="PNG", help="the railway as it is drawn, the layer rails of the map's .xcf, <name>-rails.png: each line of the "
+                                                "file is laid along its drawing, and a drawing that no line is at, or a line not drawn, is an error")
+  p.add_argument("--check-only", metavar="ENT", help="lays nothing: reads this _rails.ent back against the --drawn mask, and fails where they lie "
+                                                     f"more than {DRAWN_APART:g} units apart")
   p.add_argument("--aerodromes", metavar="ENT", help="the scenario part that holds the fields, scenarios/<map>/_aerodromes.ent")
   p.add_argument("--map", metavar="MAP", help="the generated .map, whose buildings the lines keep off")
   p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints")
@@ -920,7 +1016,35 @@ def add_arguments(p):
   p.add_argument("--cell", type=float, default=CELL, help=f"the work grid's cell, in units (default {CELL:g})")
 
 
+def check_only(args) -> int:
+  """Reads a `_rails.ent` back against the drawn layer."""
+  from . import rails as rails_module
+  if not args.drawn:
+    print("terrainfu railnet: --check-only needs --drawn", file=sys.stderr)
+    return 1
+  try:
+    laid = rails_module.read(args.check_only, args.size, RailnetError)
+    drawn = rails_module.read(args.drawn, args.size, RailnetError)
+  except RailnetError as e:
+    print(f"terrainfu railnet: {e}", file=sys.stderr)
+    return 1
+  a, at_a, b, at_b = apart(laid, drawn)
+  print(f"terrainfu railnet: {args.name}: the track lies at most {a:.0f} units from its drawing (at {at_a[0]:.0f} {at_a[1]:.0f}), "
+        f"and the drawing at most {b:.0f} from the track (at {at_b[0]:.0f} {at_b[1]:.0f})", file=sys.stderr)
+  if max(a, b) > DRAWN_APART:
+    print(f"terrainfu railnet: ERROR: {args.name}: {args.check_only} and the layer rails lie more than {DRAWN_APART:g} units apart: "
+          f"make the railway again, `make rails-{args.name}`", file=sys.stderr)
+    return 1
+  return 0
+
+
 def run(args) -> int:
+  if args.check_only:
+    return check_only(args)
+  for needed in ("points", "images", "z_range"):
+    if getattr(args, needed) is None:
+      print(f"terrainfu railnet: --{needed.replace('_', '-')} is needed", file=sys.stderr)
+      return 1
   try:
     lines, data = read_lines(args.points)
     ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell)
@@ -939,7 +1063,11 @@ def run(args) -> int:
       with open(path, encoding="utf-8") as f:
         points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read()) if "origin" in e.keys]
     ground.keep_off(fields, villages_found, footprints, points)
-    routes, errors = lay(ground, lines)
+    drawn = None
+    if args.drawn:
+      from . import rails as rails_module
+      drawn = rails_module.read(args.drawn, args.size, RailnetError)
+    routes, errors = lay(ground, lines, drawn)
   except (TerrainMapError, OSError, mapfile.MapError) as e:
     print(f"terrainfu railnet: {e}", file=sys.stderr)
     return 1
