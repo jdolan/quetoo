@@ -1928,7 +1928,7 @@ def add_arguments(p):
   p.add_argument("--city", metavar="MASK",
                  help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
-                 help="paint the roads this wide, as BACK, or as BACK MAIN, for the roads painted wider than --road-main-over: the "
+                 help="paint the roads this wide, as SIDE, or as SIDE MAIN, for the roads painted wider than --road-main-over: the "
                       "terrain map's red keeps the corridor that the woods, the houses and the vehicles keep off, and a road is "
                       "never painted wider than it is")
   p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS",
@@ -1942,8 +1942,8 @@ def add_arguments(p):
                       "extent, white, `<map>-rails.png`; a single track is painted about its lines, ballast and sleepers, under the roads "
                       "that cross it")
   p.add_argument("--main-roads", metavar="TERRAIN",
-                 help="the --terrain map without the roads that are back roads whatever their width, which `terrainfu xcf` writes "
-                      "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is back roads")
+                 help="the --terrain map without the roads that are side roads whatever their width, which `terrainfu xcf` writes "
+                      "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is side roads")
   p.add_argument("--gardens", nargs="?", const=True, metavar="MASK",
                  help="the --city, or with a MASK that part of it, is back gardens with pavements beside its streets, not "
                       "paving: for a town built up in terraces")

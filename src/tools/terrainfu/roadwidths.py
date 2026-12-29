@@ -2,11 +2,11 @@
 
 A terrain map draws a road in whole texels, 4 to 8 units across each, wider than a road was, and varying along it by twice; and its
 red keeps the corridor that the woods, the houses and the vehicles keep off. The ground paints its roads from their edge distances at
-its own texels, so it can paint them narrower, and this is how: each road is drawn `back` or `main` units wide, half to each side of
+its own texels, so it can paint them narrower, and this is how: each road is drawn `side` or `main` units wide, half to each side of
 roadnet's own line for it (the mask thinned, its spurs pruned, smoothed and centred on the painted road), so that the ground paints
 what a vehicle drives, and `roadnet` reads the narrowed road as the painted one, and a lorry keeps its lane.
 
-A branch of road is a main road if it is painted wider than `main_over` along most of it, and a back road if not, and a back road
+A branch of road is a main road if it is painted wider than `main_over` along most of it, and a side road if not, and a side road
 whatever its width where most of it is a road that the `apart` map lacks, the aerodromes'. It is never painted wider than it is. A
 village's square or a roundabout, a place twice as wide all round as the roads mostly are, is painted as it is drawn.
 """
@@ -28,14 +28,14 @@ SAMPLE = 0.25
 
 
 class RoadWidths:
-  """How wide the roads are painted, as `terrainfu ground --road-width` asks: `back` units for a back road and `main` for a
-  main road. `apart`, a terrain map's red where the roads that are back roads whatever their width are, and the others are not,
+  """How wide the roads are painted, as `terrainfu ground --road-width` asks: `side` units for a side road and `main` for a
+  main road. `apart`, a terrain map's red where the roads that are side roads whatever their width are, and the others are not,
   is at the terrain map's pixels, or None. A `main_over` of 0 makes every road a main road, for a map whose roads are all drawn
   alike."""
 
-  def __init__(self, back: float, main: float = None, main_over: float = ROAD_MAIN_OVER, apart=None, square: float = ROAD_SQUARE):
-    self.back = back
-    self.main = back if main is None else main
+  def __init__(self, side: float, main: float = None, main_over: float = ROAD_MAIN_OVER, apart=None, square: float = ROAD_SQUARE):
+    self.side = side
+    self.main = side if main is None else main
     self.main_over = main_over
     self.apart = apart
     self.square = square
@@ -79,13 +79,13 @@ def branch_widths(g, deep, widths: RoadWidths):
   for e, edge in g.edges.items():
     x, y = edge.pts[:, 0], edge.pts[:, 1]
     typical = 2.0 * float(np.median(deep.road(x, y)))
-    width = widths.main if typical > widths.main_over else widths.back
+    width = widths.main if typical > widths.main_over else widths.side
     if apart is not None:
       texel = deep.size / apart.shape[0]
       rows = np.clip(((deep.size / 2 - y) / texel).astype(int), 0, apart.shape[0] - 1)
       cols = np.clip(((x + deep.size / 2) / texel).astype(int), 0, apart.shape[1] - 1)
       if float(np.mean(apart[rows, cols] > 0.3)) > 0.5:
-        width = widths.back
+        width = widths.side
     out[e] = min(width, max(typical, 1.0))
   return out
 
@@ -184,4 +184,4 @@ def narrowed_roads(edge, red, size: float, widths: RoadWidths):
       squares &= ~ndimage.binary_dilation(at_texels(widths.apart, pixels, order=1) > 0.3, iterations=max(1, int(round(half / texel))))
     out = np.where(squares, edge, out).astype(np.float32)
     width = np.where(squares, np.maximum(width, 2.0 * half), width).astype(np.float32)
-  return fill_slivers(out, texel, max(widths.back, widths.main) ** 2), width
+  return fill_slivers(out, texel, max(widths.side, widths.main) ** 2), width

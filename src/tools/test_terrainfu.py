@@ -1757,7 +1757,7 @@ class GroundTest(unittest.TestCase):
     self.assertEqual(len(narrow), 3)
     for width in narrow:
       self.assertAlmostEqual(width, 6.0, delta=1.5)
-    # back roads 5 wide, and main roads, those painted wider than the narrowest one, 9, as painted
+    # side roads 5 wide, and main roads, those painted wider than the narrowest one, 9, as painted
     classes = self.runs(self.narrowed(red, ground.RoadWidths(5.0, 9.0, plain[1] + 1.0))[0], 600)
     self.assertEqual(len(classes), 3)
     self.assertAlmostEqual(classes[0], 9.0, delta=1.5)

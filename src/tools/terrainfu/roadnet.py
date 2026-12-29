@@ -1774,11 +1774,11 @@ def add_arguments(p):
                                                       "by where they cannot: the buildings of London, which --buildings must leave off")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
-                 help="how wide the ground paints a back road, or a back road and a main road, as `terrainfu ground --road-width` takes "
+                 help="how wide the ground paints a side road, or a side road and a main road, as `terrainfu ground --road-width` takes "
                       "them: each corner then has a `width`, its road's painted width, for the vehicles' lanes")
   p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS", help="as `terrainfu ground` takes it")
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS", help="as `terrainfu ground` takes it")
-  p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are back roads")
+  p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are side roads")
   p.add_argument("--heightmap-heights", action="store_true",
                  help="the corners' heights are the heightmap's, not the --map's baked ground, which the brushes' tolerance lowers or raises "
                       "from the heightmap's by metres where a bank is steep (the default, with a --map)")
