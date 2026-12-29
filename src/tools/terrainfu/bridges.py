@@ -362,24 +362,13 @@ def add_arguments(p):
 
 def run(args) -> int:
   import numpy as np
+  import mapfile
   from toolcommon import load_rgb
-  from . import roadnet
-  from .ground import road_edge_distance
-  from .roadwidths import RoadWidths, apart_of, deep_fields, branch_widths
+  from . import roadnet, roadwidths
   try:
     spec = roadnet.read_spec(args.hubs, args.reach or roadnet.REACH)
     terrain = load_rgb(args.terrain, BridgeError, "terrain map", np.float32)
-    widths = deep = None
-    if args.road_width:
-      apart = None
-      if args.main_roads:
-        main = load_rgb(args.main_roads, BridgeError, "main roads' terrain map", np.float32)
-        apart = apart_of(terrain[..., 0], main[..., 0])
-        del main
-      over = roadnet.ROAD_MAIN_OVER if args.road_main_over is None else args.road_main_over
-      widths = RoadWidths(args.road_width[0], args.road_width[-1], over, apart,
-                          roadnet.ROAD_SQUARE if args.road_square is None else args.road_square)
-      deep = deep_fields(road_edge_distance(terrain[..., 0], roadnet.ROAD_PIXELS, args.size / roadnet.ROAD_PIXELS), args.size)
+    widths, deep = roadwidths.from_arguments(args, terrain, BridgeError, args.size)
     fields = roadnet.read_distances(terrain, args.size, args.pixels)
     blue = fields.water < 0
     del terrain
@@ -399,8 +388,11 @@ def run(args) -> int:
             f"edited. `terrainfu roadnet --bridges` and `bridgefu` read it. See the head of terrainfu/bridges.py.\n"
             f"Left cut: " + (", ".join(f"({f.crossing['wet_pts'][0][0]:.0f}, {f.crossing['wet_pts'][0][1]:.0f})" for f in found if not f.bridge)
                               or "none"))
-    with open(args.output, "w", encoding="utf-8") as f:
-      f.write(format_file(bridges, head))
+    try:
+      mapfile.write_atomic(args.output, format_file(bridges, head))
+    except OSError as e:
+      print(f"terrainfu bridges: {e}", file=sys.stderr)
+      return 1
   print(f"terrainfu bridges: {len(bridges)} bridges of {len(found)} crossings" + ("" if args.dry_run else f", written to {args.output}"),
         file=sys.stderr)
   return 0

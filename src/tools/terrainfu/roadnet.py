@@ -47,7 +47,8 @@ import numpy as np
 
 from toolcommon import load_rgb
 
-from .roadwidths import ROAD_MAIN_OVER, ROAD_PIXELS, ROAD_SQUARE, RoadWidths, apart_of, branch_widths, deep_fields
+from . import bridges as bridges_module
+from .roadwidths import ROAD_MAIN_OVER, ROAD_SQUARE, RoadWidths, branch_widths, from_arguments
 
 
 class RoadnetError(ValueError):
@@ -1806,24 +1807,8 @@ def run(args) -> int:
       raise RoadnetError("--hubs names the map's hubs, or --whole writes the whole network")
     terrain = load_rgb(args.terrain, RoadnetError, "terrain map", np.float32)
     heights = load_gray(args.heights, RoadnetError, "heightmap") if args.heights else None
-    widths = None
-    if getattr(args, "road_width", None):
-      over = getattr(args, "road_main_over", ROAD_MAIN_OVER)
-      if len(args.road_width) > 2 or min(args.road_width) <= 0 or over < 0:
-        raise RoadnetError("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
-      apart = None
-      if getattr(args, "main_roads", None):
-        main = load_rgb(args.main_roads, RoadnetError, "main roads' terrain map", np.float32)
-        if main.shape != terrain.shape:
-          raise RoadnetError("--main-roads must be a terrain map as large as the terrain map")
-        apart = apart_of(terrain[..., 0], main[..., 0])
-        del main
-      widths = RoadWidths(args.road_width[0], args.road_width[-1], over, apart, getattr(args, "road_square", ROAD_SQUARE))
     fields = read_distances(terrain, args.size, args.pixels)
-    deep = None
-    if widths is not None:
-      from .ground import road_edge_distance
-      deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
+    widths, deep = from_arguments(args, terrain, RoadnetError, args.size)
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.buildings else []
     landmarks = landmark_footprints(args.landmarks) if getattr(args, "landmarks", None) else []
@@ -1835,7 +1820,6 @@ def run(args) -> int:
         raise RoadnetError("--bridges takes the decks' heights from the --map, whose water and banks they lie on")
       brushes = sceneryfu.Ground(mapfile.read_map(args.map))
     if getattr(args, "bridges", None):
-      from . import bridges as bridges_module
       decks = [bridges_module.levels(b, brushes) for b in bridges_module.read(args.bridges) if b.kind == "road"]
     # the corners' heights are the baked ground's, which the brushes' tolerance moves from the heightmap's by metres
     surface = brushes if args.map and not getattr(args, "heightmap_heights", False) else None
@@ -1843,13 +1827,7 @@ def run(args) -> int:
                    surface, landmarks)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
-  except (RoadnetError, OSError, mapfile.MapError) as e:
-    print(f"terrainfu roadnet: {e}", file=sys.stderr)
-    return 1
-  except Exception as e:  # noqa: BLE001 -- a bridge that the map's ground cannot place is told as the tool's own error
-    from .bridges import BridgeError
-    if not isinstance(e, BridgeError):
-      raise
+  except (RoadnetError, bridges_module.BridgeError, OSError, mapfile.MapError) as e:  # a bridge that the ground cannot place is told as the tool's own error
     print(f"terrainfu roadnet: {e}", file=sys.stderr)
     return 1
   rep = result["report"]

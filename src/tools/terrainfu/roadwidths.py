@@ -48,6 +48,34 @@ def apart_of(terrain_red, main_red):
   return np.clip(np.asarray(terrain_red, dtype=np.float32) - np.asarray(main_red, dtype=np.float32), 0.0, 1.0)
 
 
+def from_arguments(args, terrain, error, size: float = None):
+  """What `--road-width`, `--road-main-over`, `--road-square` and `--main-roads` of a command ask for, over `terrain`, the terrain map as an array of
+  red, green and blue, 0 to 1: the `RoadWidths`, and, given `size`, the terrain's extent in units, `deep_fields` of its roads at the ground's texels, which
+  roadnet and bridges measure the roads' painted depth in. `(None, None)` where there is no --road-width. `error` is the command's own error class,
+  raised for a width that is not above 0 and for a --main-roads map that is not as large as the terrain map."""
+  road_width = getattr(args, "road_width", None)
+  if not road_width:
+    return None, None
+  over, square = (getattr(args, "road_main_over", None), getattr(args, "road_square", None))
+  over, square = ROAD_MAIN_OVER if over is None else over, ROAD_SQUARE if square is None else square
+  if len(road_width) > 2 or min(road_width) <= 0 or over < 0:
+    raise error("--road-width takes one or two widths larger than 0, and --road-main-over is 0 or more")
+  apart = None
+  if getattr(args, "main_roads", None):
+    from toolcommon import load_rgb
+    main = load_rgb(args.main_roads, error, "main roads' terrain map", np.float32)
+    if main.shape != terrain.shape:
+      raise error("--main-roads must be a terrain map as large as the terrain map")
+    apart = apart_of(terrain[..., 0], main[..., 0])
+    del main
+  widths = RoadWidths(road_width[0], road_width[-1], over, apart, square)
+  deep = None
+  if size is not None:
+    from .ground import road_edge_distance
+    deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, size / ROAD_PIXELS), size)
+  return widths, deep
+
+
 def road_lines(red, size: float):
   """roadnet's graph of the roads that a terrain map's `red` draws, over `size` units, its lines thinned at the terrain map's own
   pixels, pruned of spurs, smoothed and centred on the road, and the fields that it was made from: roadnet makes the same, for the

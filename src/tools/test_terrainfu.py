@@ -1747,6 +1747,43 @@ class GroundTest(unittest.TestCase):
       red[top:top + width, :] = 1.0
     return red
 
+  def asked(self, **keys):
+    import argparse
+    return argparse.Namespace(**keys)
+
+  def test_the_widths_a_command_asks_for_are_made_in_one_place(self):
+    from terrainfu import roadwidths
+    red = np.zeros((16, 16, 3), dtype=np.float32)
+    red[4:6, :, 0] = 1.0
+    self.assertEqual(roadwidths.from_arguments(self.asked(), red, ValueError), (None, None))
+    self.assertEqual(roadwidths.from_arguments(self.asked(road_width=None), red, ValueError), (None, None))
+    widths, deep = roadwidths.from_arguments(self.asked(road_width=[6.0]), red, ValueError)
+    self.assertEqual((widths.side, widths.main, widths.main_over, widths.square), (6.0, 6.0, roadwidths.ROAD_MAIN_OVER, roadwidths.ROAD_SQUARE))
+    self.assertIsNone(widths.apart)
+    self.assertIsNone(deep)
+    widths, deep = roadwidths.from_arguments(self.asked(road_width=[6.0, 8.0], road_main_over=0.0, road_square=3.0), red, ValueError, 100.0)
+    self.assertEqual((widths.side, widths.main, widths.main_over, widths.square), (6.0, 8.0, 0.0, 3.0))
+    self.assertEqual((deep.size, deep.pixels), (100.0, roadwidths.ROAD_PIXELS))
+    self.assertIsNone(deep.water)
+
+  def test_the_widths_a_command_asks_for_are_refused_in_the_commands_own_error(self):
+    from PIL import Image
+    from terrainfu import roadwidths
+    red = np.zeros((16, 16, 3), dtype=np.float32)
+    for bad in ([6.0, 8.0, 9.0], [0.0], [-1.0]):
+      with self.assertRaisesRegex(KeyError, "larger than 0"):
+        roadwidths.from_arguments(self.asked(road_width=bad), red, KeyError)
+    with self.assertRaisesRegex(KeyError, "larger than 0"):
+      roadwidths.from_arguments(self.asked(road_width=[6.0], road_main_over=-1.0), red, KeyError)
+    with tempfile.TemporaryDirectory() as folder:
+      path = str(Path(folder) / "houses.png")
+      Image.new("RGB", (8, 8)).save(path)
+      with self.assertRaisesRegex(KeyError, "as large as the terrain map"):
+        roadwidths.from_arguments(self.asked(road_width=[6.0], main_roads=path), red, KeyError)
+      Image.new("RGB", (16, 16)).save(path)
+      widths, _ = roadwidths.from_arguments(self.asked(road_width=[6.0], main_roads=path), red, KeyError)
+      self.assertEqual(widths.apart.shape, (16, 16))
+
   def test_a_road_is_painted_as_narrow_as_asked_and_never_wider_than_it_is(self):
     red = self.three_roads()
     plain = self.runs(ground.road_edge_distance(red, 1024, 1.0), 600)
