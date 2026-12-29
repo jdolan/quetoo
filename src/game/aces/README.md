@@ -1120,7 +1120,10 @@ train at each end of every rail line and lorries on the road from each aerodrome
 <ms>`, a `VEHICLE` line each, in the game's log). It answers in seconds, for forty game minutes, with the legs where a vehicle
 stood still, turned back at a corner that is neither a dead end nor the front's edge, came to the end of its road at a corner
 that is not one, stood more than 2 m from the ground, or drove on a road whose own height is more than 6 m from it; and with the
-legs that no vehicle drove, other than the front's. `--data` names a data tree that is not the installed.
+legs that no vehicle drove, other than the front's and those that no aerodrome's lorries reach on their own ground. It checks the
+net itself too, which no vehicle need drive to show: a piece of road that no other joins, and a corner of two legs at which the road
+turns back by more than 110 degrees, as the approach to a bridge that doubles back does, named with its short leg. `aces_lines.py
+net <map>` does that alone, with no game. `--data` names a data tree that is not the installed.
 
 | Key | Meaning | Default |
 |---|---|---|

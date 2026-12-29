@@ -1,4 +1,5 @@
 import tempfile
+import math
 import unittest
 from pathlib import Path
 
@@ -34,6 +35,44 @@ class NetTest(unittest.TestCase):
     def test_a_gap_makes_two_pieces(self):
         corners = [c for c in chain('r', 6) if c['targetname'] != 'r3']
         self.assertEqual(len(lines.Net(corners).pieces('road')), 2)
+
+
+class TurnTest(unittest.TestCase):
+
+    def net(self, *points):
+        """A road through the points, as (x, y), named p1, p2 and on, and linked in order."""
+        return lines.Net([corner(f'p{i + 1}', f'p{i + 2}' if i + 1 < len(points) else '', x, y, 0) for i, (x, y) in enumerate(points)])
+
+    def test_a_straight_road_and_a_right_angle_are_no_fault(self):
+        self.assertEqual(self.net((0, 0), (100, 0), (200, 0)).turns(), [])
+        self.assertEqual(self.net((0, 0), (100, 0), (100, 100)).turns(), [])
+
+    def test_a_road_that_goes_back_the_way_it_came_is_a_fault_with_its_short_leg(self):
+        found = self.net((0, 0), (100, 0), (91, 3)).turns()
+        self.assertEqual([f[0] for f in found], ['p2'])
+        name, turn, legs = found[0]
+        self.assertGreater(turn, 160)
+        self.assertEqual([(round(length), n) for length, n in legs], [(9, 'p3'), (100, 'p1')])
+
+    def test_a_turn_is_a_fault_over_110_degrees_and_not_at_or_under(self):
+        # 100 degrees of turn, then 120
+        self.assertEqual(self.net((0, 0), (100, 0), (100 + 100 * math.cos(math.radians(100)), 100 * math.sin(math.radians(100)))).turns(), [])
+        self.assertEqual(len(self.net((0, 0), (100, 0), (100 + 100 * math.cos(math.radians(120)), 100 * math.sin(math.radians(120)))).turns()), 1)
+
+    def test_a_junction_is_not_checked_and_nor_is_a_dead_end(self):
+        junction = lines.Net([corner('a', 'b', 0, 0, 0), corner('b', '', 100, 0, 0), corner('c', 'b', 95, 5, 0), corner('d', 'b', 100, 100, 0)])
+        self.assertEqual(junction.turns(), [])
+
+    def test_a_copy_of_a_corner_at_the_same_place_is_not_a_neighbour(self):
+        net = lines.Net([corner('a', 'b', 0, 0, 0), corner('b', 'c', 100, 0, 0), corner('c', 'd', 100, 0.05, 0), corner('d', '', 200, 0, 0)])
+        self.assertEqual(net.turns(), [])
+
+    def test_the_report_names_it_with_no_game_log(self):
+        net = self.net((0, 0), (100, 0), (91, 3))
+        text, problems = lines.report(net, [], 'test', [])
+        self.assertEqual([p[1] for p in problems if p[1] == 'doubleback'], ['doubleback'])
+        self.assertIn('p2 turns the road back', text)
+        self.assertIn('the short leg is 9 m', text)
 
 
 class PlanTest(unittest.TestCase):
