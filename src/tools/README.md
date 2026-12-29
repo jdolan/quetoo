@@ -530,8 +530,12 @@ fall it lies under the ground by about 35 m of run to the unit of slope: a river
 third of a metre, and a brook down a hillside of 0.4, by a dozen, in a trench whose sheer walls the finest leaves cannot
 grade. Where the water is no wider than `STREAM_WIDTH` (40 m) for `BANK_REACH` pixels about, and the ground under it falls at
 least `STREAM_SLOPE` (0.12), it is a stream's: held by the ground that touches it alone, and not averaged downstream, it
-keeps within a pixel's fall and the freeboard of the ground. Wide or gentle water is planned as it was, bit for bit, but for
-water below a stream, which may stand a quarter higher where the stream's own low water held it down.
+keeps within a pixel's fall and the freeboard of the ground. A map opts in with `terrainfu brushes --water-streams`
+(Cappy's `<map>_WATER_STREAMS` in the Makefile); without it every river is planned as it was, bit for bit. The rule also moves
+water that is not a stream's: below a stream the chain that lets no water rise downstream carries its level on (a quarter of a metre
+in a river, now and then), and a reach of 40 to 60 m beside a stream takes its average with the stream's pixels, which on Verdun moves a
+few pixels by as much as 13 m (they are a dip that the old average made, filled), a thousand pixels of a million, which is why it is a
+choice of the map that makes the water, and not of every one.
 
 A stream cannot lose the rim: a dry vertex within a leaf and a half of the water takes the water's height, so the water
 lies under the ground of every vertex that near it, and a stream painted across a slope lies under its downhill ground by the

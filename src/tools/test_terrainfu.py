@@ -880,19 +880,20 @@ class WaterStreamTest(unittest.TestCase):
     return blue
 
   def plan(self, rows, slope, streams=True):
-    was = water.STREAM_SLOPE
-    if not streams:
-      water.STREAM_SLOPE = 1e9
-    try:
-      # a wide river on a steep fall is a canyon by the planner's own check, which this does not test
-      return water.plan_water(WaterSpec(self.blue(rows), max_below=1e9), self.ground(slope), (0, 1000), (0, 600), 20)
-    finally:
-      water.STREAM_SLOPE = was
+    # a wide river on a steep fall is a canyon by the planner's own check, which this does not test
+    return water.plan_water(WaterSpec(self.blue(rows), max_below=1e9, streams=streams), self.ground(slope), (0, 1000), (0, 600), 20)
 
   def under(self, plan, slope):
     """How far the water lies under the ground along the stream's middle."""
     ground = self.ground(slope)
     return [ground(x, 300) - plan.level_at(x, 300) for x in range(250, 800, 50)]
+
+  def test_without_the_map_asking_for_it_a_stream_is_planned_as_every_river_is(self):
+    plain = water.plan_water(WaterSpec(self.blue(3), max_below=1e9), self.ground(0.4), (0, 1000), (0, 600), 20)
+    old, new = self.plan(3, 0.4, streams=False), self.plan(3, 0.4)
+    self.assertTrue(np.array_equal(plain.bed, old.bed, equal_nan=True))
+    self.assertTrue(np.array_equal(plain.level, old.level, equal_nan=True))
+    self.assertFalse(np.array_equal(plain.level, new.level, equal_nan=True))
 
   def test_a_stream_on_a_steep_fall_keeps_to_the_ground(self):
     old, new = self.plan(3, 0.4, streams=False), self.plan(3, 0.4)
@@ -3278,10 +3279,9 @@ class GradeTest(unittest.TestCase):
     # the water lies a freeboard below its banks, and a little more where the river runs steep, as here it climbs
     # up to eight in a hundred, where `terrainfu brushes` lowers it toward the water just downstream
     before, after = self.water_above_banks(z, blue, 15), self.water_above_banks(graded, blue, 15)
-    # (the ripples are 40 high, more than a ridge that the water is cut through: it rises to them, from each end; and the river is
-    # narrow, so that on the steep fall of a ripple the planner holds it to the ground that touches it, and it floats less above the banks)
-    self.assertGreater(float(np.median(before)), 2)
-    self.assertGreater(float(before.max()), 4)
+    # (the ripples are 40 high, more than a ridge that the water is cut through: it rises to them, from each end)
+    self.assertGreater(float(np.median(before)), 3)
+    self.assertGreater(float(before.max()), 5)
     self.assertLess(float(np.median(after)), 1.6)
     self.assertLess(float(after.max()), 4)
     self.assertGreater(float(after.min()), 0)

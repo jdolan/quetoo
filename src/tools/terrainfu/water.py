@@ -123,7 +123,9 @@ class WaterSpec:
 
   Water is where the blue exceeds `threshold`. Away from its shores, a river's bed lies `river_depth` below
   its water at the densest blue, a pond's `pond_depth`. The water lies `freeboard` below the banks, and a bed
-  that lies more than `max_below` under the lowest ground beside it is an error, as a canyon is.
+  that lies more than `max_below` under the lowest ground beside it is an error, as a canyon is. With `streams`, a river
+  narrower than STREAM_WIDTH on a fall of STREAM_SLOPE or more keeps to the ground that touches it (a map opts in: `terrainfu
+  brushes --water-streams`, because the rule changes the water of the maps that have such streams, a little).
   """
   blue: np.ndarray
   threshold: float = 0.5
@@ -131,6 +133,7 @@ class WaterSpec:
   pond_depth: float = WATER_POND_DEPTH
   freeboard: float = WATER_FREEBOARD
   max_below: float = WATER_MAX_BELOW
+  streams: bool = False
 
 
 def read_blue(path: str) -> np.ndarray:
@@ -228,7 +231,7 @@ def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterP
     body = labels[r0:r1, c0:c1] == number
     density = blue[r0:r1, c0:c1]
     _carve_body(plan, body, density, (r0, c0), height, threshold, river_depth, pond_depth, freeboard, pool,
-                rim, margin, spec.max_below)
+                rim, margin, spec.max_below, spec.streams)
   if count:
     _, (nr, nc) = ndimage.distance_transform_edt(labels == 0, sampling=(sy, sx), return_indices=True)
     plan.level = level[nr, nc]
@@ -251,7 +254,7 @@ def _streams(body, ground, sx, sy) -> np.ndarray:
 
 
 def _carve_body(plan, body, density, origin, height, threshold, river_depth, pond_depth, freeboard, pool,
-                rim, margin, max_below):
+                rim, margin, max_below, streams_wanted=False):
   r0, c0 = origin
   dist, (nr, nc) = ndimage.distance_transform_edt(~body, return_indices=True)
   zone = dist <= margin
@@ -292,7 +295,7 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
 
   # a stream on a steep fall is held by the ground that touches it, not by the lowest ground a few pixels about it, which on
   # a slope lies a dozen metres lower, down the hill
-  streams = _streams(body, ground, plan.sx, plan.sy) if river else np.zeros(body.shape, dtype=bool)
+  streams = _streams(body, ground, plan.sx, plan.sy) if river and streams_wanted else np.zeros(body.shape, dtype=bool)
   if streams.any():
     touching = np.where(body, np.inf, np.where(dist <= STREAM_BANK_WIDTH, ground, np.inf))
     reach = int(STREAM_BANK_WIDTH)
