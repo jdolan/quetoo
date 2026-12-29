@@ -73,6 +73,9 @@ MAX_LOG = 600 << 20
 # how far from an aerodrome the road that serves it may end, in metres
 APRON = 700.0
 
+# how far above the nearest road an aerodrome may stand, in metres: one higher is an air start, which has no road
+AIR = 1000.0
+
 # where the game's data is installed
 INSTALLED = Path('/usr/local/share/quetoo/aces')
 
@@ -245,6 +248,9 @@ def plan(net, aerodromes, lorries, spacing, lorry_speed):
             root = net.nearest(at, roads)
             apron = math.hypot(net.at[root][0] - at[0], net.at[root][1] - at[1])
             name = aerodrome.get('targetname', '?')
+            if at[2] - net.at[root][2] > AIR:
+                stands.append(('air', name, at[2]))
+                continue
             if apron > APRON:
                 stands.append(('no road', name, apron))
                 continue

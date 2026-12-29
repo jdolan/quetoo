@@ -102,6 +102,13 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(text, [])
         self.assertEqual(stands[0][:2], ('no road', 'lost'))
 
+    def test_an_air_start_has_no_road_to_want(self):
+        net = lines.Net(chain('r', 4))
+        aerodromes = [{'classname': 'func_aerodrome_team2', 'targetname': 'g1', 'origin': '5000 5000 3500'}]
+        text, stands = lines.plan(net, aerodromes, 2, 1000, 12)
+        self.assertEqual(text, [])
+        self.assertEqual(stands[0][:2], ('air', 'g1'))
+
     def test_the_scenario_is_a_worldspawn_and_its_vehicles(self):
         text = lines.scenario('cappy', ['{\n}\n'])
         self.assertIn('"classname" "worldspawn"', text)
