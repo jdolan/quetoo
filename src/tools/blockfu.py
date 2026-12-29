@@ -61,6 +61,7 @@ LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as 
 LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
 ALONG_PAD = 0.2  # what a vehicle's lane has to spare beyond the lane, in units
 LEAST = 6.0  # the area, in units squared, under which a piece of a block is no block
+THIN = 1.5  # nor is one that is no wider than this, which is a sliver that quemap calls a microvolume
 
 
 class BlockError(ValueError):
@@ -272,15 +273,19 @@ def clipped(polygon, nx, ny, d):
   return out
 
 
+def perimeter(polygon):
+  return sum(math.dist(p, q) for p, q in zip(polygon, polygon[1:] + polygon[:1]))
+
+
 def without(polygon, planes, least=LEAST):
-  """The convex pieces of a convex polygon outside the convex region where all of `planes` hold, those of at least `least` in area: the
-  part beyond the first plane, then that within it and beyond the second, and so on."""
+  """The convex pieces of a convex polygon outside the convex region where all of `planes` hold, those of at least `least` in area and
+  more than `THIN` wide: the part beyond the first plane, then that within it and beyond the second, and so on."""
   pieces, rest = [], list(polygon)
   for nx, ny, d in planes:
     if len(rest) < 3:
       break
     beyond = clipped(rest, -nx, -ny, -d)
-    if len(beyond) >= 3 and abs(area(beyond)) >= least:
+    if len(beyond) >= 3 and abs(area(beyond)) >= least and 2 * abs(area(beyond)) >= THIN * perimeter(beyond):
       pieces.append(beyond)
     rest = clipped(rest, nx, ny, d)
   return pieces

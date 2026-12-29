@@ -184,6 +184,13 @@ class BlockTest(unittest.TestCase):
     far = blockfu.strip((100.0, 0.0), (100.0, 10.0), 3.0)
     self.assertEqual(blockfu.kept_off(square, blockfu.StripIndex([(far, (90.0, -10.0, 110.0, 20.0))])), [square])
 
+  def test_a_sliver_of_an_outline_is_no_piece(self):
+    square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
+    # a strip whose edge leaves a sliver 1 unit wide, and 20 long, beside the square's side
+    planes = blockfu.strip((-10.0, 11.0), (30.0, 11.0), 10.0)
+    pieces = blockfu.kept_off(square, blockfu.StripIndex([(planes, (-20.0, -5.0, 40.0, 30.0))]), least=1.0)
+    self.assertEqual(len(pieces), 0, "the strip leaves a sliver 1 wide, which is none")
+
   def test_a_vault_is_one_solid_that_arches_from_its_sides_to_its_middle(self):
     entities = ground_map()
     terrain, city = town()
