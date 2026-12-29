@@ -1657,9 +1657,10 @@ def add_arguments(p):
   p.add_argument("--fords", action="store_true", help="leave the roads through the water, to see what they would reach")
   p.add_argument("--edge", type=float, default=EDGE,
                  help=f"how far inside the chart's edge a road is cut: a vehicle keeps to the right of the line (default {EDGE:g}; 0 cuts none)")
-  p.add_argument("--map", metavar="MAP", help="the generated .map, whose buildings the line is moved from where it is within "
-                                               f"{CLEARANCE:g} units of one and the painted road has room")
-  p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints")
+  p.add_argument("--map", metavar="MAP", help="the generated .map, whose brushes give the corners' heights, and whose buildings the line "
+                                               f"is moved from, with --buildings, where it is within {CLEARANCE:g} units of one and the painted road has room")
+  p.add_argument("--buildings", metavar="JSON", help="the buildings' manifest, buildings.json, which gives their footprints: leave it off "
+                                                      "where the footprints, the bounding boxes of the models, cover the streets (London's blocks)")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
                  help="how wide the ground paints a back road, or a back road and a main road, as `terrainfu ground --road-width` takes "
@@ -1683,8 +1684,8 @@ def run(args) -> int:
       raise RoadnetError("--pixels is an even number, 256 or more")
     if args.bank < 0 or args.edge < 0:
       raise RoadnetError("--bank and --edge are not negative")
-    if bool(args.map) != bool(args.buildings):
-      raise RoadnetError("--map and --buildings go together: the manifest gives the buildings' footprints")
+    if args.buildings and not args.map:
+      raise RoadnetError("--buildings gives the footprints of the --map's buildings: name the --map too")
     spec = read_spec(args.hubs, args.reach) if args.hubs else {"drive": "right", "hubs": [], "links": [], "near": NEAR}
     if args.drive:
       spec["drive"] = args.drive
@@ -1711,7 +1712,7 @@ def run(args) -> int:
       from .ground import road_edge_distance
       deep = deep_fields(road_edge_distance(terrain[..., 0], ROAD_PIXELS, args.size / ROAD_PIXELS), args.size)
     del terrain
-    footprints = read_footprints(args.map, args.buildings) if args.map else []
+    footprints = read_footprints(args.map, args.buildings) if args.buildings else []
     decks = []
     brushes = None
     if args.map and not getattr(args, "heightmap_heights", False) or getattr(args, "bridges", None):

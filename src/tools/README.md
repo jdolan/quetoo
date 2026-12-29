@@ -998,6 +998,9 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   takes them), the line is moved from a building that stands within 4 units of it, toward the free side, as far as the
   painted road has room (the line stays 2 units inside its edge, or where the road is narrower no nearer than it was). The
   move is smooth, tapers to nothing at the ends, and takes the corners closer along it so that the straights follow it.
+  A building's footprint is the bounding box of its model: where those boxes cover the streets, as the boxes of London's blocks do (more
+  than half the routed roads' length lay within one, and 626 stretches were left off), leave `--buildings` off, with the `--map` for the
+  heights alone, and the roads keep to the painted middle.
 - The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
 - It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
   (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
