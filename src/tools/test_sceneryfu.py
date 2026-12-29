@@ -548,6 +548,45 @@ class BuildingsTest(unittest.TestCase):
     self.assertEqual([e.keys for e in placed], kept)
     self.assertEqual(counts["rails"], len(self.placed) - len(kept))
 
+  def test_nothing_stands_where_a_graded_railways_earthworks_are_nor_beside_them_and_all_else_stays_where_it_was(self):
+    import numpy as np
+    bx0, _, bx1, _ = self.ground.bounds
+    cols = 65  # a heightmap's pixels, the corner pixels' centres on the bounds' corners
+    mask = np.zeros((cols, cols), dtype=bool)
+    mask[:, 40:43] = True  # a strip running north and south, a little east of the middle
+    margin = 3.0
+    placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, graded=mask, graded_margin=margin))
+    by_model = {b.model: b for b in self.manifest}
+
+    def over(entity):
+      # a building's box and the margin, in pixels across: it takes in the strip's pixels, 40 to 42, if it comes within a pixel of their centres
+      outline, _ = sceneryfu.footprint(entity, by_model[entity.keys["model"]])
+      xs = [(p[0] - bx0) / (bx1 - bx0) * (cols - 1) for p in outline]
+      scale = (cols - 1) / (bx1 - bx0)
+      return max(xs) + margin * scale > 39 and min(xs) - margin * scale < 43
+
+    kept = [e.keys for e in self.placed if not over(e)]
+    self.assertGreater(len(self.placed) - len(kept), 0, "some stood there")
+    self.assertGreater(len(kept), 20, "and most did not")
+    self.assertEqual([e.keys for e in placed], kept)
+    self.assertEqual(counts["rails"], len(self.placed) - len(kept))
+
+  def test_a_footprint_mask_is_read_from_a_png_and_a_box_touches_it_by_the_pixels_that_it_covers(self):
+    import numpy as np
+    mask = np.zeros((11, 11), dtype=bool)
+    mask[5, 5] = True  # the middle pixel, at the bounds' middle
+    bounds = (-100.0, -100.0, 100.0, 100.0)  # 20 units a pixel
+    self.assertTrue(sceneryfu.mask_touches(mask, bounds, -1.0, -1.0, 1.0, 1.0))
+    self.assertTrue(sceneryfu.mask_touches(mask, bounds, 15.0, -5.0, 30.0, 5.0), "within a pixel of its centre")
+    self.assertFalse(sceneryfu.mask_touches(mask, bounds, 30.0, -5.0, 60.0, 5.0))
+    self.assertFalse(sceneryfu.mask_touches(mask, bounds, -500.0, -500.0, -300.0, -300.0), "wholly off the ground")
+    with tempfile.TemporaryDirectory() as folder:
+      Image.fromarray(np.where(mask, 255, 0).astype(np.uint8), "L").save(Path(folder) / "g.png")
+      self.assertEqual(sceneryfu.graded_footprint(str(Path(folder) / "g.png")).tolist(), mask.tolist())
+      with self.assertRaisesRegex(SceneryError, "missing.png"):
+        sceneryfu.graded_footprint(str(Path(folder) / "missing.png"))
+
   def test_a_railway_is_read_from_the_corners_of_an_ent_and_from_nothing_else(self):
     with tempfile.TemporaryDirectory() as folder:
       ent = Path(folder) / "_rails.ent"

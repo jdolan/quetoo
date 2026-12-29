@@ -1389,7 +1389,10 @@ far their walls reach below the ground.
 - Trees and other models standing where a building goes are cleared, and buildings already in the map
   stand in the way of new ones. `--fields ENT`, repeatable, reads a scenario of the map, and keeps every building off its
   aerodromes' fields and `--field-margin` (default 100) about them: the roads of a real map cross its fields, and
-  buildings line roads. Every other building stands where it would without. `--max-slope`, `--margin`, `--keep-out`
+  buildings line roads. Every other building stands where it would without. `--rails ENT` keeps them off a railway's bed and
+  `--rail-margin` (default 4) beside it; `--rail-footprint PNG`, a graded railway's earthworks (`NAME-grade.png`, which `terrainfu
+  xcf --grade-rails` writes), and `--rail-footprint-margin` (default 4) beyond its pixels: a cutting's slope would bury a house, and a bank
+  carry it up, and it says how many it took off. `--max-slope`, `--margin`, `--keep-out`
   and `--seed` apply to them all: the steepest ground to
   stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
   repeatable) to stand nothing, and the random seed (default 0).
