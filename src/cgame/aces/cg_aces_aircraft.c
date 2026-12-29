@@ -727,6 +727,11 @@ PMoveFiles Cg_PMoveFiles(void) {
 bool Cg_LoadPartModels(PMoveReader *reader, const Dictionary *root, const char *directory, CGameParts *parts,
                        const RenderModel *models[CG_MAX_PARTS]) {
 
+  // the caller's directory may be a va() string, which a part's model path, made by va() in the loop, goes round to
+  // and overwrites by the eighth part, so that it is a copy of its own that the loop reads
+  char base[MAX_QPATH];
+  Str_Copy(base, directory, sizeof(base));
+
   memset(parts, 0, sizeof(*parts));
   memset(models, 0, sizeof(models[0]) * CG_MAX_PARTS);
 
@@ -739,9 +744,9 @@ bool Cg_LoadPartModels(PMoveReader *reader, const Dictionary *root, const char *
     const CGamePart *part = &parts->parts[i];
 
     if (*part->model) {
-      models[i] = cgi.LoadModel(va("%s/%s", directory, part->model));
+      models[i] = cgi.LoadModel(va("%s/%s", base, part->model));
       if (!models[i]) {
-        Cg_Warn("Failed to load the %s of %s\n", part->name, directory);
+        Cg_Warn("Failed to load the %s of %s\n", part->name, base);
       }
     }
   }

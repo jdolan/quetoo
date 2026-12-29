@@ -778,10 +778,11 @@ extern int32_t gameNumHangars;
  * @brief A corner of a road, a river or a railway, a `path_corner`: a point on its middle, which a vehicle drives to. A
  * road is one chain of them, and a vehicle drives it either way. Its name, its origin (whose height is a hint, for the
  * ground is found beneath the vehicle), the name that it targets, which the level resolves, as it loads, into the places
- * that it leads to, those that it targets and those that target it, and how many; the speed that the legs that meet it are driven at, in metres a second, or 0 for its type's; how long
- * it stops here, in milliseconds; which kind of vehicle drives it, by its `net`: a road for the vehicles, a railway for the
- * trains and a river for the vessels; and the width that its road is painted, in metres, or 0 where it has
- * none: a vehicle on a road drives a quarter of it to the right of the corner, and `G_VEHICLE_LANE` if it is none.
+ * that it leads to, those that it targets and those that target it, and how many; the speed that the legs that meet it
+ * are driven at, in metres a second, or 0 for its type's; how long it stops here, in milliseconds; which kind of vehicle
+ * drives it, by its `net`: a road for the vehicles, a railway for the trains and a river for the vessels; and the width
+ * that its road is painted, in metres, or 0 where it has none: a vehicle on a road drives a quarter of it to the right of
+ * the corner, and `G_VEHICLE_LANE` if it is none.
  *
  * The corners that share a name are one place, a junction, and the first of them is it: the others lead nowhere.
  */
@@ -825,8 +826,9 @@ extern int32_t gameNumCorners;
  * curve, the `fillet`, from `filletPoints[0]` by `filletPoints[1]` to `filletPoints[2]`, a parameter `filletT` along it,
  * for the last `filletLength` metres of its leg; a corner that it turns round at, or stops at, has none, and where `then`
  * is `from` it turns round. It drives the leg at its `legSpeed`, and slows to its `bendSpeed` by the corner. It is
- * `driving` until it reaches the end of its road, or is destroyed; its `speed` now; when it last moved, and until when it waits at a corner; and when it turned round, if it is
- * `turning`, from where, to where and which way, and the way that it faces.
+ * `driving` until it reaches the end of its road, or is destroyed; its `speed` now; when it last moved, and until when it
+ * waits at a corner; and when it turned round, if it is `turning`, from where, to where and which way, and the way that
+ * it faces.
  *
  * A train or a tow is a consist: one entity a car, the first of them the `head`, and each car that is not behind a
  * car's `offset` metres, which keeps the gap to the car that is `ahead` of it as a convoy's vehicles do, and takes the
