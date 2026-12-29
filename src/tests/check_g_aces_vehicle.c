@@ -753,7 +753,7 @@ START_TEST(road_table_links_the_corners) {
   ck_assert(Test_Linked(f1, G_Corner("r1f2")));
   ck_assert_float_eq(gameCorners[f1].origin.x, 100.f);
   ck_assert_float_eq(gameCorners[f1].origin.y, 0.f);
-  ck_assert_int_eq(gameCorners[f1].net, G_NET_ROAD);
+  ck_assert_int_eq(gameCorners[f1].kind, PM_VEHICLE_ROAD);
 
   // a dead end leads back, and only back
   const int32_t end = G_Corner("r2f2");
@@ -801,7 +801,7 @@ START_TEST(road_table_links_the_corners) {
   ck_assert_int_eq(quay->numLinks, 0);
   ck_assert_float_eq(quay->speed, 2.f);
   ck_assert_uint_eq(quay->wait, 3000);
-  ck_assert_int_eq(quay->net, G_NET_RAIL);
+  ck_assert_int_eq(quay->kind, PM_VEHICLE_RAIL);
   ck_assert_float_eq(quay->origin.z, 7.f);
 
   // sixteen thousand corners and some are a level's
@@ -841,13 +841,13 @@ START_TEST(map_railway_joins_the_roads) {
   const int32_t west1 = G_Corner("west1"), west2 = G_Corner("west2");
   ck_assert_int_ge(west1, 0);
   ck_assert_int_ge(west2, 0);
-  ck_assert_int_eq(gameCorners[west1].net, G_NET_RAIL);
+  ck_assert_int_eq(gameCorners[west1].kind, PM_VEHICLE_RAIL);
   ck_assert_int_eq(gameCorners[west1].numLinks, 1);
   ck_assert(Test_Linked(west1, west2));
   ck_assert_int_eq(gameCorners[west2].numLinks, 1);
   ck_assert(Test_Linked(west2, west1));
 
-  ck_assert_int_eq(gameCorners[G_Corner("r1f1")].net, G_NET_ROAD);
+  ck_assert_int_eq(gameCorners[G_Corner("r1f1")].kind, PM_VEHICLE_ROAD);
 
 } END_TEST
 

@@ -45,7 +45,7 @@
  */
 static const struct {
   float up, down;
-} G_VEHICLE_REACHES[] = {
+} reaches[] = {
   { 1.5f, 4.f },
   { 6.f, 16.f },
   { 24.f, 64.f },
@@ -200,17 +200,17 @@ static bool G_Vehicle_Settle_reach(GameEntity *ent, const PMoveVehicle *type, fl
 }
 
 /**
- * @brief Stands the vehicle on what is under it, as near as there is: the first reach in `G_VEHICLE_REACHES` that finds
+ * @brief Stands the vehicle on what is under it, as near as there is: the first reach in `reaches` that finds
  * the ground under every wheel.
  * @param spawning True for a vehicle that is put where its author has it, which may look as high as it takes.
  * @return False if there is nothing under it, within the longest.
  */
 static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float yaw, bool spawning) {
 
-  const int32_t reaches = spawning ? (int32_t) lengthof(G_VEHICLE_REACHES) : G_VEHICLE_REACHES_DRIVING;
+  const int32_t numReaches = spawning ? (int32_t) lengthof(reaches) : G_VEHICLE_REACHES_DRIVING;
 
-  for (int32_t i = 0; i < reaches; i++) {
-    if (G_Vehicle_Settle_reach(ent, type, yaw, G_VEHICLE_REACHES[i].up, G_VEHICLE_REACHES[i].down)) {
+  for (int32_t i = 0; i < numReaches; i++) {
+    if (G_Vehicle_Settle_reach(ent, type, yaw, reaches[i].up, reaches[i].down)) {
       return true;
     }
   }
@@ -437,37 +437,37 @@ static void G_Vehicle_Plan(GameVehicle *v) {
   const GameCorner *to = &gameCorners[v->to];
 
   v->fillet = v->turnRound = false;
-  v->exit = v->d = v->u = v->bend = 0.f;
+  v->filletLength = v->legDistance = v->filletT = v->bendSpeed = 0.f;
 
   // a leg is as slow as the corners at its ends that have a speed say
-  v->leg = v->cruise;
+  v->legSpeed = v->cruise;
   if (to->speed > 0.f) {
-    v->leg = Minf(v->leg, to->speed);
+    v->legSpeed = Minf(v->legSpeed, to->speed);
   }
   if (v->from != -1 && gameCorners[v->from].speed > 0.f) {
-    v->leg = Minf(v->leg, gameCorners[v->from].speed);
+    v->legSpeed = Minf(v->legSpeed, gameCorners[v->from].speed);
   }
 
   // the way that the road runs along this leg, which is the way that it faces if the road does not say, and the way on
   const Vec3 facing = MakeVec3(cosf(Radians(v->yaw)), sinf(Radians(v->yaw)), 0.f);
-  const Vec3 in = G_Vehicle_Run(v->from != -1 ? gameCorners[v->from].origin : v->a, to->origin, facing);
+  const Vec3 in = G_Vehicle_Run(v->from != -1 ? gameCorners[v->from].origin : v->legStart, to->origin, facing);
 
   // it turns round at the corner where it has come back to the one it came from, and stops where there is no way on
   v->turnRound = v->then != -1 && v->then == v->from;
 
   const Vec3 out = v->then == -1 || v->turnRound ? in : G_Vehicle_Run(to->origin, gameCorners[v->then].origin, in);
 
-  v->end = G_Vehicle_Line(to->origin, in, out, G_Vehicle_Lane(v, to));
-  v->end.z = to->origin.z;
+  v->legEnd = G_Vehicle_Line(to->origin, in, out, G_Vehicle_Lane(v, to));
+  v->legEnd.z = to->origin.z;
 
-  const Vec3 ab = G_Vehicle_Flat(v->a, v->end);
-  v->len = Vec3_Length(ab);
+  const Vec3 ab = G_Vehicle_Flat(v->legStart, v->legEnd);
+  v->legLength = Vec3_Length(ab);
 
   // a corner that is behind it, as the lines of two short legs may leave it, is none to drive to
-  if (v->len > .001f && Vec3_Dot(ab, in) > 0.f) {
-    v->dir = Vec3_Scale(ab, 1.f / v->len);
+  if (v->legLength > .001f && Vec3_Dot(ab, in) > 0.f) {
+    v->dir = Vec3_Scale(ab, 1.f / v->legLength);
   } else {
-    v->len = 0.f;
+    v->legLength = 0.f;
     v->dir = in;
   }
 
@@ -479,24 +479,24 @@ static void G_Vehicle_Plan(GameVehicle *v) {
 
   const float lenBC = Vec3_Length(G_Vehicle_Flat(to->origin, then->origin));
   if (lenBC < .001f) {
-    v->bend = v->leg;
+    v->bendSpeed = v->legSpeed;
     return;
   }
 
   const float theta = acosf(Clampf(Vec3_Dot(in, out), -1.f, 1.f));
 
   // the corner is rounded within half of each leg, that it has room to round the next
-  const float exit = Minf(v->type->radius * tanf(theta * .5f), Minf(v->len, lenBC) * .5f);
+  const float filletLength = Minf(v->type->radius * tanf(theta * .5f), Minf(v->legLength, lenBC) * .5f);
 
-  v->bend = v->leg * Clampf(1.f - theta / Radians(100.f), .3f, 1.f);
+  v->bendSpeed = v->legSpeed * Clampf(1.f - theta / Radians(100.f), .3f, 1.f);
 
-  if (exit > .1f) {
-    v->exit = exit;
-    v->f0 = Vec3_Fmaf(v->end, -exit, v->dir);
-    v->f1 = v->end;
-    v->f2 = Vec3_Fmaf(v->end, exit, out);
+  if (filletLength > .1f) {
+    v->filletLength = filletLength;
+    v->filletPoints[0] = Vec3_Fmaf(v->legEnd, -filletLength, v->dir);
+    v->filletPoints[1] = v->legEnd;
+    v->filletPoints[2] = Vec3_Fmaf(v->legEnd, filletLength, out);
   } else {
-    v->bend = v->leg;
+    v->bendSpeed = v->legSpeed;
   }
 }
 
@@ -507,7 +507,7 @@ static void G_Vehicle_Plan(GameVehicle *v) {
 static void G_Vehicle_Arrive(GameVehicle *v) {
 
   const GameCorner *to = &gameCorners[v->to];
-  const Vec3 here = v->fillet ? v->f2 : v->end;
+  const Vec3 here = v->fillet ? v->filletPoints[2] : v->legEnd;
 
   v->from = v->to;
   v->fillet = false;
@@ -544,7 +544,7 @@ static void G_Vehicle_Arrive(GameVehicle *v) {
     return;
   }
 
-  v->a = here;
+  v->legStart = here;
   v->to = v->then;
   v->then = G_Vehicle_Pick(v, v->from, v->to);
 
@@ -562,18 +562,18 @@ static void G_Vehicle_Advance(GameVehicle *v, float ds) {
     if (!v->fillet) {
 
       // down the straight, to where it rounds the corner, or to it
-      const float room = v->len - v->exit - v->d;
+      const float room = v->legLength - v->filletLength - v->legDistance;
       if (room > ds) {
-        v->d += ds;
+        v->legDistance += ds;
         return;
       }
 
-      v->d = v->len - v->exit;
+      v->legDistance = v->legLength - v->filletLength;
       ds -= Maxf(room, 0.f);
 
-      if (v->exit > 0.f) {
+      if (v->filletLength > 0.f) {
         v->fillet = true;
-        v->u = 0.f;
+        v->filletT = 0.f;
       } else {
         G_Vehicle_Arrive(v);
       }
@@ -581,18 +581,18 @@ static void G_Vehicle_Advance(GameVehicle *v, float ds) {
     }
 
     // round the curve, by its parameter: the metres a unit of it covers is its tangent's length
-    const float u = v->u;
-    const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->f1, v->f0), 2.f * (1.f - u)),
-                                  Vec3_Scale(Vec3_Subtract(v->f2, v->f1), 2.f * u));
+    const float u = v->filletT;
+    const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->filletPoints[1], v->filletPoints[0]), 2.f * (1.f - u)),
+                                  Vec3_Scale(Vec3_Subtract(v->filletPoints[2], v->filletPoints[1]), 2.f * u));
     const float metres = Maxf(Vec3_Length(tangent), .5f);
 
     if (u + ds / metres < 1.f) {
-      v->u += ds / metres;
+      v->filletT += ds / metres;
       return;
     }
 
     ds -= (1.f - u) * metres;
-    v->u = 1.f;
+    v->filletT = 1.f;
 
     G_Vehicle_Arrive(v);
   }
@@ -607,22 +607,22 @@ static Vec3 G_Vehicle_Position(const GameVehicle *v, Vec3 *heading) {
     *heading = v->dir;
 
     // along the leg, and up or down it as the road's corners are
-    Vec3 point = Vec3_Fmaf(v->a, v->d, v->dir);
+    Vec3 point = Vec3_Fmaf(v->legStart, v->legDistance, v->dir);
     if (v->to != -1) {
-      point.z = Mixf(v->a.z, gameCorners[v->to].origin.z, v->len > .001f ? Clampf(v->d / v->len, 0.f, 1.f) : 1.f);
+      point.z = Mixf(v->legStart.z, gameCorners[v->to].origin.z, v->legLength > .001f ? Clampf(v->legDistance / v->legLength, 0.f, 1.f) : 1.f);
     }
 
     return point;
   }
 
-  const float u = v->u;
+  const float u = v->filletT;
 
-  const Vec3 p0 = Vec3_Scale(v->f0, (1.f - u) * (1.f - u));
-  const Vec3 p1 = Vec3_Scale(v->f1, 2.f * (1.f - u) * u);
-  const Vec3 p2 = Vec3_Scale(v->f2, u * u);
+  const Vec3 p0 = Vec3_Scale(v->filletPoints[0], (1.f - u) * (1.f - u));
+  const Vec3 p1 = Vec3_Scale(v->filletPoints[1], 2.f * (1.f - u) * u);
+  const Vec3 p2 = Vec3_Scale(v->filletPoints[2], u * u);
 
-  const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->f1, v->f0), 2.f * (1.f - u)),
-                                Vec3_Scale(Vec3_Subtract(v->f2, v->f1), 2.f * u));
+  const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->filletPoints[1], v->filletPoints[0]), 2.f * (1.f - u)),
+                                Vec3_Scale(Vec3_Subtract(v->filletPoints[2], v->filletPoints[1]), 2.f * u));
 
   *heading = Vec3_Normalize(tangent);
 
@@ -812,7 +812,7 @@ static void G_Vehicle_Turn(GameVehicle *v) {
   // it has come about, and is on the line that it turned to: it drives on from there, to the corner that it came from
   v->turning = false;
   v->speed = 0.f;
-  v->a = v->turnTo;
+  v->legStart = v->turnTo;
   v->to = v->then;
   v->then = G_Vehicle_Pick(v, v->from, v->to);
   G_Vehicle_Plan(v);
@@ -842,13 +842,13 @@ static void G_Vehicle_Drive(GameVehicle *v) {
 
   // the corner ahead sets the speed that it must have by the time it is there, unless it is coupled to a car that has
   // driven it
-  float limit = v->leg;
+  float limit = v->legSpeed;
   if (!cut && !G_Vehicle_Coupled(v)) {
     if (v->fillet) {
-      limit = Minf(limit, v->bend);
+      limit = Minf(limit, v->bendSpeed);
     } else {
-      const float room = Maxf(v->len - v->exit - v->d, 0.f);
-      limit = Minf(limit, sqrtf(v->bend * v->bend + 2.f * v->type->brake * room));
+      const float room = Maxf(v->legLength - v->filletLength - v->legDistance, 0.f);
+      limit = Minf(limit, sqrtf(v->bendSpeed * v->bendSpeed + 2.f * v->type->brake * room));
     }
   }
 
@@ -1264,8 +1264,7 @@ void G_InitVehicles(void) {
       continue;
     }
 
-    static const GameNet nets[] = { G_NET_ROAD, G_NET_RAIL, G_NET_RIVER };
-    if (gameCorners[first].net != nets[v->type->kind]) {
+    if (gameCorners[first].kind != v->type->kind) {
       G_Warn("%s @ %s is a %s, which does not drive on the net of %s: it is parked\n", ent->classname, vtos(ent->s.origin),
              v->type->title, v->target);
       continue;
@@ -1276,12 +1275,12 @@ void G_InitVehicles(void) {
 
     v->driving = true;
     // as it was set down it came from the corner that lies most behind it, if any does, and goes on from there
-    v->a = ent->s.origin;
+    v->legStart = ent->s.origin;
     v->to = first;
     v->from = -1;
 
     const GameCorner *c = &gameCorners[first];
-    const Vec3 ahead = G_Vehicle_Flat(v->a, c->origin);
+    const Vec3 ahead = G_Vehicle_Flat(v->legStart, c->origin);
     float behind = 0.f;
 
     for (int32_t j = 0; j < c->numLinks; j++) {

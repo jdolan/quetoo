@@ -124,11 +124,11 @@ static bool G_Corner_Add(const Entity *def, const char *where) {
 
   const char *net = gi.EntityValue(def, "net")->string;
   if (!Str_Compare(net, "river")) {
-    c->net = G_NET_RIVER;
+    c->kind = PM_VEHICLE_WATER;
   } else if (!Str_Compare(net, "rail")) {
-    c->net = G_NET_RAIL;
+    c->kind = PM_VEHICLE_RAIL;
   } else {
-    c->net = G_NET_ROAD;
+    c->kind = PM_VEHICLE_ROAD;
   }
 
   return true;

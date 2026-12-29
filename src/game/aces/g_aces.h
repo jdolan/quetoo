@@ -765,15 +765,6 @@ extern GameHangar gameHangars[G_MAX_HANGARS];
 extern int32_t gameNumHangars;
 
 /**
- * @brief The nets that corners make: a road for the vehicles, a river for the vessels and a railway for the trains.
- */
-typedef enum {
-  G_NET_ROAD,
-  G_NET_RIVER,
-  G_NET_RAIL,
-} GameNet;
-
-/**
  * @brief The longest name that a corner has, with its terminator. A longer one is cut short.
  */
 #define G_CORNER_NAME 32
@@ -788,7 +779,8 @@ typedef enum {
  * road is one chain of them, and a vehicle drives it either way. Its name, its origin (whose height is a hint, for the
  * ground is found beneath the vehicle), the name that it targets, which the level resolves, as it loads, into the places
  * that it leads to, those that it targets and those that target it, and how many; the speed that the legs that meet it are driven at, in metres a second, or 0 for its type's; how long
- * it stops here, in milliseconds; which net it is of; and the width that its road is painted, in metres, or 0 where it has
+ * it stops here, in milliseconds; which kind of vehicle drives it, by its `net`: a road for the vehicles, a railway for the
+ * trains and a river for the vessels; and the width that its road is painted, in metres, or 0 where it has
  * none: a vehicle on a road drives a quarter of it to the right of the corner, and `G_VEHICLE_LANE` if it is none.
  *
  * The corners that share a name are one place, a junction, and the first of them is it: the others lead nowhere.
@@ -799,7 +791,7 @@ typedef struct {
   int32_t links[G_CORNER_LINKS], numLinks;
   float speed;
   uint32_t wait;
-  uint8_t net;
+  PMoveVehicleKind kind;
   float width;
 } GameCorner;
 
@@ -828,12 +820,12 @@ extern int32_t gameNumCorners;
  * before it, by its index, or -1; the speed that it drives at, in metres a second, and the ground that it keeps to, a
  * team's by its id plus one, or -1 for any. It drives on the right: along the line that is `lane` metres to the right
  * of the corners' chain, which is the road's middle, where a rail or a river has none. A leg is a straight run from
- * where it began, `a`, from the corner `from` to the corner `to`, to `end`, the point of that line by `to`, and the
- * corner that it rounds `to` toward is `then`: it has gone `d` of the `len`, and rounds the corner by a curve, the
- * `fillet`, from `f0` by `f1` to `f2`, a parameter `u` along it, for the last `exit` metres of its leg; a corner that
- * it turns round at, or stops at, has none, and where `then` is `from` it turns round. It drives the leg at its `leg`
- * speed, and slows to its `bend` by the corner. It is `driving` until it reaches the end of its road, or is destroyed;
- * its `speed` now; when it last moved, and until when it waits at a corner; and when it turned round, if it is
+ * where it began, `legStart`, from the corner `from` to the corner `to`, to `legEnd`, the point of that line by `to`, and
+ * the corner that it rounds `to` toward is `then`: it has gone `legDistance` of the `legLength`, and rounds the corner by a
+ * curve, the `fillet`, from `filletPoints[0]` by `filletPoints[1]` to `filletPoints[2]`, a parameter `filletT` along it,
+ * for the last `filletLength` metres of its leg; a corner that it turns round at, or stops at, has none, and where `then`
+ * is `from` it turns round. It drives the leg at its `legSpeed`, and slows to its `bendSpeed` by the corner. It is
+ * `driving` until it reaches the end of its road, or is destroyed; its `speed` now; when it last moved, and until when it waits at a corner; and when it turned round, if it is
  * `turning`, from where, to where and which way, and the way that it faces.
  *
  * A train or a tow is a consist: one entity a car, the first of them the `head`, and each car that is not behind a
@@ -856,11 +848,11 @@ typedef struct {
   bool driving;
   float lane;
   int32_t from, to, then;
-  Vec3 a, end, dir;
-  float len, d, exit, leg, bend;
+  Vec3 legStart, legEnd, dir;
+  float legLength, legDistance, filletLength, legSpeed, bendSpeed;
   bool fillet, turnRound;
-  Vec3 f0, f1, f2;
-  float u;
+  Vec3 filletPoints[3];
+  float filletT;
   float speed, yaw;
   uint32_t moved, waitUntil, blockedSince, logged;
 
