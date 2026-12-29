@@ -68,25 +68,14 @@ GameBalloon gameBalloons[G_MAX_BALLOONS];
  * @see g_aces.h
  */
 GameBalloon *G_Balloon(const GameEntity *ent) {
-
-  if (ent->Think != G_Balloon_Think) {
-    return NULL;
-  }
-
-  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
-    if (gameBalloons[i].ent == ent) {
-      return &gameBalloons[i];
-    }
-  }
-
-  return NULL;
+  return (GameBalloon *) G_Prop_Find((GameProp *) gameBalloons, sizeof(*gameBalloons), G_MAX_BALLOONS, ent, G_Balloon_Think);
 }
 
 /**
  * @see g_aces.h
  */
 bool G_Balloon_IsInUse(const GameBalloon *b) {
-  return b->ent && b->ent->inUse && b->ent->Think == G_Balloon_Think;
+  return G_Prop_IsInUse((const GameProp *) b, G_Balloon_Think);
 }
 
 /**
@@ -125,28 +114,6 @@ static void G_Balloon_Sway(GameBalloon *b, const Vec3 point) {
 }
 
 /**
- * @brief Scores the balloon's downing. The enemy pilot who did it the most damage is credited, with its
- * points, and every other enemy pilot who damaged it with an assist's. If one of its own team burned it,
- * with no enemy's hand in it, it costs them what a team kill does.
- */
-static void G_Balloon_Score(const GameBalloon *b, GameClient *blow) {
-
-  bool own;
-  GameClient *cl = G_ScoreDestruction(b->damage, b->team, b->points, blow, &own);
-  if (!cl) {
-    return;
-  }
-
-  if (own) {
-    gi.BroadcastPrint(PRINT_HIGH, "%s burned their own team's balloon\n", cl->persistent.netName);
-  } else {
-    gi.BroadcastPrint(PRINT_HIGH, "%s burned an enemy balloon\n", cl->persistent.netName);
-
-    G_Objective_Event(b->objective, cl->persistent.team, cl);
-  }
-}
-
-/**
  * @brief Sets the balloon alight: its tether burns through, and its downing is scored, for it can not
  * be saved.
  */
@@ -164,7 +131,7 @@ static void G_Balloon_Ignite(GameBalloon *b, GameClient *blow) {
 
   gi.LinkEntity(ent);
 
-  G_Balloon_Score(b, blow);
+  G_Prop_Score((GameProp *) b, blow, "burned", "balloon", "");
 
   G_Ai_Profile_Event(-1, "BALLOON", "event=lost balloon=%d team=%d pos=%d,%d,%d", (int32_t) (b - gameBalloons),
                      b->team ? (int32_t) b->team->id : -1, (int32_t) ent->s.origin.x, (int32_t) ent->s.origin.y,
@@ -177,24 +144,14 @@ static void G_Balloon_Ignite(GameBalloon *b, GameClient *blow) {
 void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
 
   GameEntity *ent = b->ent;
-  const GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
+  GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
 
-  int32_t damage = dmg->damage;
-  dmg->damage = 0;
-
-  if (!G_Balloon_IsFlying(b)) {
+  const int32_t damage = G_Prop_Damage((GameProp *) b, dmg, G_Balloon_IsFlying(b));
+  if (!damage) {
     return;
   }
 
-  // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
-  damage = (int32_t) ceilf(damage * G_FriendlyFire(b->team, G_AttackerTeam(dmg->attacker)));
-  if (damage <= 0) {
-    return;
-  }
-
-  if (attacker && damage > 0) {
-    b->damage[attacker->ps.client] += damage;
-
+  if (attacker) {
     G_Ai_Profile_Event(attacker->ps.client, "BALLOON", "event=damaged balloon=%d team=%d pos=%d,%d,%d damage=%d",
                        (int32_t) (b - gameBalloons), b->team ? (int32_t) b->team->id : -1, (int32_t) ent->s.origin.x,
                        (int32_t) ent->s.origin.y, (int32_t) ent->s.origin.z, damage);
@@ -206,7 +163,7 @@ void G_Balloon_Damage(GameBalloon *b, GameDamage *dmg) {
   ent->health -= damage;
 
   if (ent->health <= 0) {
-    G_Balloon_Ignite(b, dmg->attacker ? dmg->attacker->client : NULL);
+    G_Balloon_Ignite(b, attacker);
   }
 }
 
@@ -372,19 +329,7 @@ void G_Balloon_Think(GameEntity *ent) {
 */
 void G_func_balloon(GameEntity *ent, const GameTeam *team) {
 
-  // an entry of an earlier level, or of this entity's own, is not this balloon's
-  GameBalloon *b = NULL;
-  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
-    if (gameBalloons[i].ent == ent) {
-      memset(&gameBalloons[i], 0, sizeof(gameBalloons[i]));
-    }
-  }
-  for (int32_t i = 0; i < G_MAX_BALLOONS && !b; i++) {
-    if (!G_Balloon_IsInUse(&gameBalloons[i])) {
-      b = &gameBalloons[i];
-    }
-  }
-
+  GameBalloon *b = (GameBalloon *) G_Prop_Slot((GameProp *) gameBalloons, sizeof(*gameBalloons), G_MAX_BALLOONS, ent, G_Balloon_Think);
   if (!b) {
     G_Warn("Too many balloons: %s @ %s\n", ent->classname, vtos(ent->s.origin));
     G_FreeEntity(ent);

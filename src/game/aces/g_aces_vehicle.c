@@ -45,7 +45,7 @@
  */
 static const struct {
   float up, down;
-} G_VEHICLE_REACHES[] = {
+} reaches[] = {
   { 1.5f, 4.f },
   { 6.f, 16.f },
   { 24.f, 64.f },
@@ -111,18 +111,7 @@ GameVehicle gameVehicles[G_MAX_VEHICLES];
  * @see g_aces.h
  */
 GameVehicle *G_Vehicle(const GameEntity *ent) {
-
-  if (ent->Think != G_Vehicle_Think) {
-    return NULL;
-  }
-
-  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
-    if (gameVehicles[i].ent == ent) {
-      return &gameVehicles[i];
-    }
-  }
-
-  return NULL;
+  return (GameVehicle *) G_Prop_Find((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
 }
 
 /**
@@ -211,39 +200,22 @@ static bool G_Vehicle_Settle_reach(GameEntity *ent, const PMoveVehicle *type, fl
 }
 
 /**
- * @brief Stands the vehicle on what is under it, as near as there is: the first reach in `G_VEHICLE_REACHES` that finds
+ * @brief Stands the vehicle on what is under it, as near as there is: the first reach in `reaches` that finds
  * the ground under every wheel.
  * @param spawning True for a vehicle that is put where its author has it, which may look as high as it takes.
  * @return False if there is nothing under it, within the longest.
  */
 static bool G_Vehicle_Settle(GameEntity *ent, const PMoveVehicle *type, float yaw, bool spawning) {
 
-  const int32_t reaches = spawning ? (int32_t) lengthof(G_VEHICLE_REACHES) : G_VEHICLE_REACHES_DRIVING;
+  const int32_t numReaches = spawning ? (int32_t) lengthof(reaches) : G_VEHICLE_REACHES_DRIVING;
 
-  for (int32_t i = 0; i < reaches; i++) {
-    if (G_Vehicle_Settle_reach(ent, type, yaw, G_VEHICLE_REACHES[i].up, G_VEHICLE_REACHES[i].down)) {
+  for (int32_t i = 0; i < numReaches; i++) {
+    if (G_Vehicle_Settle_reach(ent, type, yaw, reaches[i].up, reaches[i].down)) {
       return true;
     }
   }
 
   return false;
-}
-
-/**
- * @brief Tells the clients of a blast: the middle of the thing that went up, and its half extents east to west and north
- * to south.
- */
-static void G_Vehicle_Blast(const GameEntity *ent) {
-
-  const Vec3 middle = Box3_Center(ent->absBounds);
-  const Vec3 half = Vec3_Scale(Box3_Size(ent->absBounds), .5f);
-
-  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
-  gi.WriteByte(AE_VEHICLE_DESTROYED);
-  gi.WritePosition(middle);
-  gi.WriteByte((int32_t) Clampf(half.x, 1.f, 255.f));
-  gi.WriteByte((int32_t) Clampf(half.y, 1.f, 255.f));
-  gi.Multicast(middle, MULTICAST_PHS);
 }
 
 /**
@@ -267,19 +239,7 @@ static void G_Vehicle_Score(const GameVehicle *v, GameClient *blow) {
     return;
   }
 
-  bool own;
-  GameClient *cl = G_ScoreDestruction(v->damage, v->team, v->points, blow, &own);
-  if (!cl) {
-    return;
-  }
-
-  if (own) {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed their own team's %s\n", cl->persistent.netName, title);
-  } else {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed an enemy %s\n", cl->persistent.netName, title);
-
-    G_Objective_Event(v->objective, cl->persistent.team, cl);
-  }
+  G_Prop_Score((const GameProp *) v, blow, "destroyed", title, "");
 }
 
 /**
@@ -311,7 +271,7 @@ static void G_Vehicle_Destroy(GameVehicle *v, GameClient *blow) {
 
   gi.LinkEntity(ent);
 
-  G_Vehicle_Blast(ent);
+  G_AircraftBlast(ent, AE_VEHICLE_DESTROYED);
 
   G_Vehicle_Score(v, blow);
 }
@@ -322,29 +282,16 @@ static void G_Vehicle_Destroy(GameVehicle *v, GameClient *blow) {
 void G_Vehicle_Damage(GameVehicle *v, GameDamage *dmg) {
 
   GameEntity *ent = v->ent;
-  GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
 
-  int32_t damage = dmg->damage;
-  dmg->damage = 0;
-
-  if (v->destroyed) {
+  const int32_t damage = G_Prop_Damage((GameProp *) v, dmg, !v->destroyed);
+  if (!damage) {
     return;
-  }
-
-  // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
-  damage = (int32_t) ceilf(damage * G_FriendlyFire(v->team, G_AttackerTeam(dmg->attacker)));
-  if (damage <= 0) {
-    return;
-  }
-
-  if (attacker) {
-    v->damage[attacker->ps.client] += damage;
   }
 
   ent->health -= damage;
 
   if (ent->health <= 0) {
-    G_Vehicle_Destroy(v, attacker);
+    G_Vehicle_Destroy(v, dmg->attacker ? dmg->attacker->client : NULL);
   } else if (ent->health * 2 < ent->maxHealth) {
     // under half its health, it smokes
     ent->s.effects |= EF_ENGINE_SMOKE;
@@ -490,37 +437,37 @@ static void G_Vehicle_Plan(GameVehicle *v) {
   const GameCorner *to = &gameCorners[v->to];
 
   v->fillet = v->turnRound = false;
-  v->exit = v->d = v->u = v->bend = 0.f;
+  v->filletLength = v->legDistance = v->filletT = v->bendSpeed = 0.f;
 
   // a leg is as slow as the corners at its ends that have a speed say
-  v->leg = v->cruise;
+  v->legSpeed = v->cruise;
   if (to->speed > 0.f) {
-    v->leg = Minf(v->leg, to->speed);
+    v->legSpeed = Minf(v->legSpeed, to->speed);
   }
   if (v->from != -1 && gameCorners[v->from].speed > 0.f) {
-    v->leg = Minf(v->leg, gameCorners[v->from].speed);
+    v->legSpeed = Minf(v->legSpeed, gameCorners[v->from].speed);
   }
 
   // the way that the road runs along this leg, which is the way that it faces if the road does not say, and the way on
   const Vec3 facing = MakeVec3(cosf(Radians(v->yaw)), sinf(Radians(v->yaw)), 0.f);
-  const Vec3 in = G_Vehicle_Run(v->from != -1 ? gameCorners[v->from].origin : v->a, to->origin, facing);
+  const Vec3 in = G_Vehicle_Run(v->from != -1 ? gameCorners[v->from].origin : v->legStart, to->origin, facing);
 
   // it turns round at the corner where it has come back to the one it came from, and stops where there is no way on
   v->turnRound = v->then != -1 && v->then == v->from;
 
   const Vec3 out = v->then == -1 || v->turnRound ? in : G_Vehicle_Run(to->origin, gameCorners[v->then].origin, in);
 
-  v->end = G_Vehicle_Line(to->origin, in, out, G_Vehicle_Lane(v, to));
-  v->end.z = to->origin.z;
+  v->legEnd = G_Vehicle_Line(to->origin, in, out, G_Vehicle_Lane(v, to));
+  v->legEnd.z = to->origin.z;
 
-  const Vec3 ab = G_Vehicle_Flat(v->a, v->end);
-  v->len = Vec3_Length(ab);
+  const Vec3 ab = G_Vehicle_Flat(v->legStart, v->legEnd);
+  v->legLength = Vec3_Length(ab);
 
   // a corner that is behind it, as the lines of two short legs may leave it, is none to drive to
-  if (v->len > .001f && Vec3_Dot(ab, in) > 0.f) {
-    v->dir = Vec3_Scale(ab, 1.f / v->len);
+  if (v->legLength > .001f && Vec3_Dot(ab, in) > 0.f) {
+    v->dir = Vec3_Scale(ab, 1.f / v->legLength);
   } else {
-    v->len = 0.f;
+    v->legLength = 0.f;
     v->dir = in;
   }
 
@@ -532,25 +479,39 @@ static void G_Vehicle_Plan(GameVehicle *v) {
 
   const float lenBC = Vec3_Length(G_Vehicle_Flat(to->origin, then->origin));
   if (lenBC < .001f) {
-    v->bend = v->leg;
+    v->bendSpeed = v->legSpeed;
     return;
   }
 
   const float theta = acosf(Clampf(Vec3_Dot(in, out), -1.f, 1.f));
 
   // the corner is rounded within half of each leg, that it has room to round the next
-  const float exit = Minf(v->type->radius * tanf(theta * .5f), Minf(v->len, lenBC) * .5f);
+  const float filletLength = Minf(v->type->radius * tanf(theta * .5f), Minf(v->legLength, lenBC) * .5f);
 
-  v->bend = v->leg * Clampf(1.f - theta / Radians(100.f), .3f, 1.f);
+  v->bendSpeed = v->legSpeed * Clampf(1.f - theta / Radians(100.f), .3f, 1.f);
 
-  if (exit > .1f) {
-    v->exit = exit;
-    v->f0 = Vec3_Fmaf(v->end, -exit, v->dir);
-    v->f1 = v->end;
-    v->f2 = Vec3_Fmaf(v->end, exit, out);
+  if (filletLength > .1f) {
+    v->filletLength = filletLength;
+    v->filletPoints[0] = Vec3_Fmaf(v->legEnd, -filletLength, v->dir);
+    v->filletPoints[1] = v->legEnd;
+    v->filletPoints[2] = Vec3_Fmaf(v->legEnd, filletLength, out);
   } else {
-    v->bend = v->leg;
+    v->bendSpeed = v->legSpeed;
   }
+}
+
+/**
+ * @return The car that the vehicle is coupled to, if it is a car of a consist, and the one before it has not been destroyed
+ * or cleared away: it drives at that one's pace, and not by the road's bends, which that one has driven by.
+ */
+static const GameVehicle *G_Vehicle_Coupled(const GameVehicle *v) {
+
+  if (v->head == -1 || v->ahead == -1) {
+    return NULL;
+  }
+
+  const GameVehicle *w = &gameVehicles[v->ahead];
+  return w->ent && w->ent->inUse && w->ent->Think == G_Vehicle_Think && !w->destroyed ? w : NULL;
 }
 
 /**
@@ -560,12 +521,13 @@ static void G_Vehicle_Plan(GameVehicle *v) {
 static void G_Vehicle_Arrive(GameVehicle *v) {
 
   const GameCorner *to = &gameCorners[v->to];
-  const Vec3 here = v->fillet ? v->f2 : v->end;
+  const Vec3 here = v->fillet ? v->filletPoints[2] : v->legEnd;
 
   v->from = v->to;
   v->fillet = false;
 
-  if (to->wait) {
+  // a car that is coupled does not wait of its own accord: it follows the one before it, which has waited
+  if (to->wait && !G_Vehicle_Coupled(v)) {
     v->waitUntil = gameLevel.time + to->wait;
   }
 
@@ -597,7 +559,7 @@ static void G_Vehicle_Arrive(GameVehicle *v) {
     return;
   }
 
-  v->a = here;
+  v->legStart = here;
   v->to = v->then;
   v->then = G_Vehicle_Pick(v, v->from, v->to);
 
@@ -615,18 +577,18 @@ static void G_Vehicle_Advance(GameVehicle *v, float ds) {
     if (!v->fillet) {
 
       // down the straight, to where it rounds the corner, or to it
-      const float room = v->len - v->exit - v->d;
+      const float room = v->legLength - v->filletLength - v->legDistance;
       if (room > ds) {
-        v->d += ds;
+        v->legDistance += ds;
         return;
       }
 
-      v->d = v->len - v->exit;
+      v->legDistance = v->legLength - v->filletLength;
       ds -= Maxf(room, 0.f);
 
-      if (v->exit > 0.f) {
+      if (v->filletLength > 0.f) {
         v->fillet = true;
-        v->u = 0.f;
+        v->filletT = 0.f;
       } else {
         G_Vehicle_Arrive(v);
       }
@@ -634,18 +596,18 @@ static void G_Vehicle_Advance(GameVehicle *v, float ds) {
     }
 
     // round the curve, by its parameter: the metres a unit of it covers is its tangent's length
-    const float u = v->u;
-    const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->f1, v->f0), 2.f * (1.f - u)),
-                                  Vec3_Scale(Vec3_Subtract(v->f2, v->f1), 2.f * u));
+    const float u = v->filletT;
+    const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->filletPoints[1], v->filletPoints[0]), 2.f * (1.f - u)),
+                                  Vec3_Scale(Vec3_Subtract(v->filletPoints[2], v->filletPoints[1]), 2.f * u));
     const float metres = Maxf(Vec3_Length(tangent), .5f);
 
     if (u + ds / metres < 1.f) {
-      v->u += ds / metres;
+      v->filletT += ds / metres;
       return;
     }
 
     ds -= (1.f - u) * metres;
-    v->u = 1.f;
+    v->filletT = 1.f;
 
     G_Vehicle_Arrive(v);
   }
@@ -660,22 +622,22 @@ static Vec3 G_Vehicle_Position(const GameVehicle *v, Vec3 *heading) {
     *heading = v->dir;
 
     // along the leg, and up or down it as the road's corners are
-    Vec3 point = Vec3_Fmaf(v->a, v->d, v->dir);
+    Vec3 point = Vec3_Fmaf(v->legStart, v->legDistance, v->dir);
     if (v->to != -1) {
-      point.z = Mixf(v->a.z, gameCorners[v->to].origin.z, v->len > .001f ? Clampf(v->d / v->len, 0.f, 1.f) : 1.f);
+      point.z = Mixf(v->legStart.z, gameCorners[v->to].origin.z, v->legLength > .001f ? Clampf(v->legDistance / v->legLength, 0.f, 1.f) : 1.f);
     }
 
     return point;
   }
 
-  const float u = v->u;
+  const float u = v->filletT;
 
-  const Vec3 p0 = Vec3_Scale(v->f0, (1.f - u) * (1.f - u));
-  const Vec3 p1 = Vec3_Scale(v->f1, 2.f * (1.f - u) * u);
-  const Vec3 p2 = Vec3_Scale(v->f2, u * u);
+  const Vec3 p0 = Vec3_Scale(v->filletPoints[0], (1.f - u) * (1.f - u));
+  const Vec3 p1 = Vec3_Scale(v->filletPoints[1], 2.f * (1.f - u) * u);
+  const Vec3 p2 = Vec3_Scale(v->filletPoints[2], u * u);
 
-  const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->f1, v->f0), 2.f * (1.f - u)),
-                                Vec3_Scale(Vec3_Subtract(v->f2, v->f1), 2.f * u));
+  const Vec3 tangent = Vec3_Add(Vec3_Scale(Vec3_Subtract(v->filletPoints[1], v->filletPoints[0]), 2.f * (1.f - u)),
+                                Vec3_Scale(Vec3_Subtract(v->filletPoints[2], v->filletPoints[1]), 2.f * u));
 
   *heading = Vec3_Normalize(tangent);
 
@@ -735,20 +697,6 @@ static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
   G_Vehicle_Bounds(v, yaw);
 
   gi.LinkEntity(ent);
-}
-
-/**
- * @return The car that the vehicle is coupled to, if it is a car of a consist, and the one before it has not been destroyed
- * or cleared away: it drives at that one's pace, and not by the road's bends, which that one has driven by.
- */
-static const GameVehicle *G_Vehicle_Coupled(const GameVehicle *v) {
-
-  if (v->head == -1 || v->ahead == -1) {
-    return NULL;
-  }
-
-  const GameVehicle *w = &gameVehicles[v->ahead];
-  return w->ent && w->ent->inUse && w->ent->Think == G_Vehicle_Think && !w->destroyed ? w : NULL;
 }
 
 /**
@@ -865,7 +813,7 @@ static void G_Vehicle_Turn(GameVehicle *v) {
   // it has come about, and is on the line that it turned to: it drives on from there, to the corner that it came from
   v->turning = false;
   v->speed = 0.f;
-  v->a = v->turnTo;
+  v->legStart = v->turnTo;
   v->to = v->then;
   v->then = G_Vehicle_Pick(v, v->from, v->to);
   G_Vehicle_Plan(v);
@@ -894,14 +842,16 @@ static void G_Vehicle_Drive(GameVehicle *v) {
   const bool cut = G_Vehicle_Cut(v);
 
   // the corner ahead sets the speed that it must have by the time it is there, unless it is coupled to a car that has
-  // driven it
-  float limit = v->leg;
-  if (!cut && !G_Vehicle_Coupled(v)) {
+  // driven it: that one has driven the speed of the leg and the bend, and it follows at its pace, which the coupling holds
+  const bool coupled = G_Vehicle_Coupled(v) != NULL;
+
+  float limit = coupled ? v->cruise : v->legSpeed;
+  if (!cut && !coupled) {
     if (v->fillet) {
-      limit = Minf(limit, v->bend);
+      limit = Minf(limit, v->bendSpeed);
     } else {
-      const float room = Maxf(v->len - v->exit - v->d, 0.f);
-      limit = Minf(limit, sqrtf(v->bend * v->bend + 2.f * v->type->brake * room));
+      const float room = Maxf(v->legLength - v->filletLength - v->legDistance, 0.f);
+      limit = Minf(limit, sqrtf(v->bendSpeed * v->bendSpeed + 2.f * v->type->brake * room));
     }
   }
 
@@ -1068,31 +1018,21 @@ void G_Vehicle_Think(GameEntity *ent) {
 }
 
 /**
- * @brief Makes a vehicle of the kind that its class stands for, of the type that `name` names, of the entity: one car of
- * a consist, or the whole of a vehicle that is on its own. The entity is freed if it is dropped.
- * @return The vehicle, or `NULL` if it was dropped.
+ * @return The speed that the entity's `speed` key sets, in metres a second, or 0 if it sets none.
  */
-static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveVehicleKind kind, const char *name) {
+static float G_Vehicle_Speed(const GameEntity *ent) {
 
-  // an entry of an earlier level, or of this entity's own, is not this vehicle's
-  GameVehicle *v = NULL;
-  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
-    if (gameVehicles[i].ent == ent) {
-      memset(&gameVehicles[i], 0, sizeof(gameVehicles[i]));
-    }
-  }
-  for (int32_t i = 0; i < G_MAX_VEHICLES && !v; i++) {
-    const GameVehicle *q = &gameVehicles[i];
-    if (!q->ent || !q->ent->inUse || q->ent->Think != G_Vehicle_Think) {
-      v = &gameVehicles[i];
-    }
-  }
+  const Entity *speed = gi.EntityValue(ent->def, "speed");
 
-  if (!v) {
-    G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
-    G_FreeEntity(ent);
-    return NULL;
-  }
+  return (speed->parsed & ENTITY_FLOAT) && speed->value > 0.f ? speed->value : 0.f;
+}
+
+/**
+ * @brief Loads the type that `name` names, which stands on what the entity's class does. The entity is freed if there is
+ * none.
+ * @return The type, or `NULL` if the entity was dropped.
+ */
+static const PMoveVehicle *G_Vehicle_Type(GameEntity *ent, PMoveVehicleKind kind, const char *name) {
 
   if (!*name) {
     G_Warn("%s @ %s has no vehicle: dropped\n", ent->classname, vtos(ent->s.origin));
@@ -1118,6 +1058,25 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
     return NULL;
   }
 
+  return type;
+}
+
+/**
+ * @brief Makes a vehicle of the type, of the entity: one car of a consist, or the whole of a vehicle that is on its own. The
+ * entity is freed if it is dropped.
+ * @param first True for a vehicle that is on its own, or the first of a consist, which has the health and the points that
+ * the entity's keys give it; the cars behind it share its keys, and have their types'.
+ * @return The vehicle, or `NULL` if it was dropped.
+ */
+static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, const PMoveVehicle *type, bool first) {
+
+  GameVehicle *v = (GameVehicle *) G_Prop_Slot((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
+  if (!v) {
+    G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
+    G_FreeEntity(ent);
+    return NULL;
+  }
+
   const int32_t teamId = team ? team->id : TEAM_NONE;
   if (gameLevel.teams && !Pm_VehicleServes(type, teamId)) {
     G_Warn("%s @ %s is a %s, which %s did not use\n", ent->classname, vtos(ent->s.origin), type->title,
@@ -1135,7 +1094,7 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
   v->ent = ent;
   v->team = team;
   v->type = type;
-  v->points = G_EntityPoints(ent, type->points);
+  v->points = first ? G_EntityPoints(ent, type->points) : type->points;
 
   Str_Copy(v->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(v->objective));
   G_Objective_Ref(v->objective);
@@ -1144,8 +1103,8 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
   Str_Copy(v->target, gi.EntityValue(ent->def, "target")->string, sizeof(v->target));
   Str_Copy(v->group, gi.EntityValue(ent->def, "group")->string, sizeof(v->group));
 
-  const Entity *speed = gi.EntityValue(ent->def, "speed");
-  v->cruise = (speed->parsed & ENTITY_FLOAT) && speed->value > 0.f ? speed->value : type->speed;
+  const float speed = G_Vehicle_Speed(ent);
+  v->cruise = speed > 0.f ? speed : type->speed;
   v->ahead = v->head = v->from = v->to = v->then = v->ground = -1;
   v->yaw = ent->s.angles.y;
   v->lane = type->kind == PM_VEHICLE_ROAD ? G_VEHICLE_LANE : 0.f;
@@ -1165,7 +1124,7 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
   ent->bounds = Mat4_TransformBounds(Mat4_FromRotationTranslationScale(ent->s.angles, Vec3_Zero(), 1.f), type->bounds);
   ent->solid = SOLID_DEAD;
   ent->moveType = MOVE_TYPE_NONE;
-  ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : type->health;
+  ent->maxHealth = ent->health = first && (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : type->health;
   ent->takeDamage = true;
   ent->Think = G_Vehicle_Think;
   ent->nextThink = 0;
@@ -1215,7 +1174,9 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
     names[numNames++] = gi.EntityValue(ent->def, "vehicle")->string;
   }
 
-  GameVehicle *head = G_Vehicle_Make(ent, team, kind, names[0]);
+  const PMoveVehicle *type = G_Vehicle_Type(ent, kind, names[0]);
+
+  GameVehicle *head = type ? G_Vehicle_Make(ent, team, type, true) : NULL;
   if (!head || numNames == 1) {
     return;
   }
@@ -1238,25 +1199,22 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
     GameEntity *car = G_AllocEntity(ent->classname);
     car->def = ent->def;
     car->s.angles = ent->s.angles;
+    car->s.origin = ent->s.origin;
 
-    // how far behind it will be is known by its type, which Make has not yet read
-    const PMoveFiles files = G_Vehicle_Files();
-    const PMoveVehicle *type = Pm_LoadVehicle(names[i], &files);
-    if (type) {
-      offset += (before->type->length + type->length) * .5f + type->gap;
-    }
-
-    car->s.origin = Vec3_Fmaf(ent->s.origin, -offset, forward);
-
-    GameVehicle *v = G_Vehicle_Make(car, team, kind, names[i]);
-    if (!v) {
-      offset -= type ? (before->type->length + type->length) * .5f + type->gap : 0.f;
+    type = G_Vehicle_Type(car, kind, names[i]);
+    if (!type) {
       continue;
     }
 
-    // the keys of health and points are the first's, and each car has its type's
-    car->maxHealth = car->health = type->health;
-    v->points = type->points;
+    const float gap = (before->type->length + type->length) * .5f + type->gap;
+    car->s.origin = Vec3_Fmaf(ent->s.origin, -(offset + gap), forward);
+
+    GameVehicle *v = G_Vehicle_Make(car, team, type, false);
+    if (!v) {
+      continue;
+    }
+
+    offset += gap;
 
     v->head = slot;
     v->ahead = (int32_t) (before - gameVehicles);
@@ -1265,8 +1223,7 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   }
 
   // a train runs at the pace of its slowest car, and a tow of its slowest, unless the scenario says how fast
-  const Entity *speed = gi.EntityValue(ent->def, "speed");
-  if (!((speed->parsed & ENTITY_FLOAT) && speed->value > 0.f)) {
+  if (!G_Vehicle_Speed(ent)) {
     float cruise = FLT_MAX;
     for (int32_t i = 0; i < numCars; i++) {
       cruise = Minf(cruise, cars[i]->cruise);
@@ -1285,11 +1242,9 @@ void G_InitVehicles(void) {
   for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
 
     GameVehicle *v = &gameVehicles[i];
-    if (!v->ent || !v->ent->inUse || v->ent->Think != G_Vehicle_Think || v->started) {
+    if (!G_Prop_IsInUse((const GameProp *) v, G_Vehicle_Think)) {
       continue;
     }
-
-    v->started = true;
 
     GameEntity *ent = v->ent;
 
@@ -1312,8 +1267,7 @@ void G_InitVehicles(void) {
       continue;
     }
 
-    static const GameNet nets[] = { G_NET_ROAD, G_NET_RAIL, G_NET_RIVER };
-    if (gameCorners[first].net != nets[v->type->kind]) {
+    if (gameCorners[first].kind != v->type->kind) {
       G_Warn("%s @ %s is a %s, which does not drive on the net of %s: it is parked\n", ent->classname, vtos(ent->s.origin),
              v->type->title, v->target);
       continue;
@@ -1324,12 +1278,12 @@ void G_InitVehicles(void) {
 
     v->driving = true;
     // as it was set down it came from the corner that lies most behind it, if any does, and goes on from there
-    v->a = ent->s.origin;
+    v->legStart = ent->s.origin;
     v->to = first;
     v->from = -1;
 
     const GameCorner *c = &gameCorners[first];
-    const Vec3 ahead = G_Vehicle_Flat(v->a, c->origin);
+    const Vec3 ahead = G_Vehicle_Flat(v->legStart, c->origin);
     float behind = 0.f;
 
     for (int32_t j = 0; j < c->numLinks; j++) {

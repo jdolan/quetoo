@@ -319,6 +319,108 @@ START_TEST(destruction_scores_by_damage)
   }
 END_TEST
 
+/**
+ * @brief A kind of prop for the tests of what the kinds share: a table of them, and their `Think`.
+ */
+typedef struct {
+  GameProp;
+  int32_t extra;
+} TestProp;
+
+static void Test_PropThink(GameEntity *ent) {
+}
+
+/**
+ * @brief The props that may be destroyed are found, and made room for, alike, by the entity that is theirs and by the
+ * `Think` that marks their kind: the first entry that no live entity of that kind holds is a new one's, whole, and an
+ * entry of the entity's own is cleared; an entry of a freed entity, or of one that is another kind's, is free.
+ */
+START_TEST(props_are_found_and_made_room_for_alike)
+  {
+    static GameEntity entities[4];
+    memset(entities, 0, sizeof(entities));
+
+    for (int32_t i = 0; i < 4; i++) {
+      entities[i].inUse = true;
+      entities[i].Think = Test_PropThink;
+    }
+
+    TestProp props[3];
+    memset(props, 0, sizeof(props));
+    GameProp *table = (GameProp *) props;
+
+    for (int32_t i = 0; i < 3; i++) {
+      GameProp *slot = G_Prop_Slot(table, sizeof(*props), 3, &entities[i], Test_PropThink);
+      ck_assert_ptr_eq(slot, (GameProp *) &props[i]);
+      slot->ent = &entities[i];
+    }
+
+    // the table is full
+    ck_assert_ptr_null(G_Prop_Slot(table, sizeof(*props), 3, &entities[3], Test_PropThink));
+
+    // an entity's prop is found by it, if it is of the kind, and is none if it has not one
+    ck_assert_ptr_eq(G_Prop_Find(table, sizeof(*props), 3, &entities[1], Test_PropThink), (GameProp *) &props[1]);
+    ck_assert_ptr_null(G_Prop_Find(table, sizeof(*props), 3, &entities[3], Test_PropThink));
+
+    entities[1].Think = NULL;
+    ck_assert_ptr_null(G_Prop_Find(table, sizeof(*props), 3, &entities[1], Test_PropThink));
+    entities[1].Think = Test_PropThink;
+
+    // an entry of the entity's own is cleared, the whole of it, and is its again
+    props[1].points = 5;
+    props[1].extra = 7;
+    ck_assert_ptr_eq(G_Prop_Slot(table, sizeof(*props), 3, &entities[1], Test_PropThink), (GameProp *) &props[1]);
+    ck_assert_ptr_null(props[1].ent);
+    ck_assert_int_eq(props[1].points, 0);
+    ck_assert_int_eq(props[1].extra, 0);
+    ck_assert_ptr_eq(props[0].ent, &entities[0]);
+    props[1].ent = &entities[1];
+
+    // the entries of a freed entity, and of one of another kind, are free
+    entities[2].inUse = false;
+    ck_assert_ptr_eq(G_Prop_Slot(table, sizeof(*props), 3, &entities[3], Test_PropThink), (GameProp *) &props[2]);
+
+    entities[0].Think = NULL;
+    ck_assert_ptr_eq(G_Prop_Slot(table, sizeof(*props), 3, &entities[3], Test_PropThink), (GameProp *) &props[0]);
+  }
+END_TEST
+
+/**
+ * @brief The props that may be destroyed tell of it alike: an enemy's is "an enemy" one, and one of no team's "a", and the
+ * pilot who did the most damage is credited; destroyed by its own team alone, it is their own team's, and costs them.
+ */
+START_TEST(props_tell_of_their_destruction_alike)
+  {
+    GameClient *red = Test_Client(0, NULL, NULL), *blue = Test_Client(1, NULL, NULL);
+    red->persistent.team = &gameTeamList[TEAM_RED];
+    blue->persistent.team = &gameTeamList[TEAM_BLUE];
+    gameLevel.teams = true;
+    gi.BroadcastPrint = Test_BroadcastPrint;
+
+    GameProp prop;
+    memset(&prop, 0, sizeof(prop));
+    prop.team = &gameTeamList[TEAM_BLUE];
+    prop.points = 3;
+    prop.damage[0] = 50.f;
+
+    G_Prop_Score(&prop, blue, "destroyed", "lorry", "");
+    ck_assert_str_eq(testBroadcast, va("%s destroyed an enemy lorry\n", red->persistent.netName));
+    ck_assert_int_eq(red->persistent.score, 3);
+
+    prop.team = NULL;
+    G_Prop_Score(&prop, NULL, "burned", "balloon", "");
+    ck_assert_str_eq(testBroadcast, va("%s burned a balloon\n", red->persistent.netName));
+    ck_assert_int_eq(red->persistent.score, 6);
+
+    // its own team's alone: the blow costs them a team kill's, and the place is told
+    memset(prop.damage, 0, sizeof(prop.damage));
+    prop.team = &gameTeamList[TEAM_BLUE];
+    G_Prop_Score(&prop, blue, "destroyed", "Camel", " on the ground");
+    ck_assert_str_eq(testBroadcast, va("%s destroyed their own team's Camel on the ground\n", blue->persistent.netName));
+    ck_assert_int_eq(blue->persistent.score, -G_KILL_POINTS);
+  }
+END_TEST
+
 static void Test_NoStats(GameClient *cl) {
 }
 
@@ -528,7 +630,8 @@ START_TEST(leaver_takes_their_credit)
     GameClient *cl = Test_Flier(1, &gameTeamList[TEAM_RED], Vec3_Zero(), Vec3_Zero());
 
     gameAircraft[0].damage[1] = gameAerodromes[2].damage[1] = gameBalloons[3].damage[1] = gameGroundGuns[4].damage[1] = 50.f;
-    gameAerodromes[2].damage[0] = 20.f;
+    gameParkedAircraft[5].damage[1] = gameVehicles[6].damage[1] = 50.f;
+    gameAerodromes[2].damage[0] = gameVehicles[6].damage[0] = 20.f;
 
     G_ClientWillDisconnect_Aces(cl);
 
@@ -536,7 +639,10 @@ START_TEST(leaver_takes_their_credit)
     ck_assert_float_eq(gameAerodromes[2].damage[1], 0.f);
     ck_assert_float_eq(gameBalloons[3].damage[1], 0.f);
     ck_assert_float_eq(gameGroundGuns[4].damage[1], 0.f);
+    ck_assert_float_eq(gameParkedAircraft[5].damage[1], 0.f);
+    ck_assert_float_eq(gameVehicles[6].damage[1], 0.f);
     ck_assert_float_eq(gameAerodromes[2].damage[0], 20.f);
+    ck_assert_float_eq(gameVehicles[6].damage[0], 20.f);
   }
 END_TEST
 
@@ -617,6 +723,8 @@ void Test_AddGameScoreTests(TCase *tcase) {
   tcase_add_test(tcase, kill_credit_team_and_self);
   tcase_add_test(tcase, results_are_posted_once);
   tcase_add_test(tcase, destruction_scores_by_damage);
+  tcase_add_test(tcase, props_are_found_and_made_room_for_alike);
+  tcase_add_test(tcase, props_tell_of_their_destruction_alike);
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, single_life_is_flown_once);

@@ -284,6 +284,9 @@ START_TEST(vehicle_destroyed_scores_once) {
   ck_assert(v->destroyed);
   ck_assert_int_eq(v->time, 5000);
   ck_assert_int_eq(red->persistent.score, 4);
+  ck_assert_int_eq(testBlast.count, 1);
+  ck_assert_int_eq(testBlast.effect, AE_VEHICLE_DESTROYED);
+  ck_assert_ptr_eq(testBlast.entity, &testVehicleEntity);
   ck_assert(!testVehicleEntity.takeDamage);
   ck_assert_int_eq(testVehicleEntity.solid, SOLID_NOT);
   ck_assert_int_eq(testVehicleEntity.s.VEHICLE_SKIN, VEHICLE_SKIN_WRECK);
@@ -439,6 +442,11 @@ static const char *testRoadsNet;
  */
 static float testRoadsWidth;
 
+/**
+ * @brief The `wait`, in seconds, and the `speed`, in metres a second, that `Test_RoadsAdd` gives its corner; 0 names none.
+ */
+static float testRoadsWait, testRoadsSpeed;
+
 static void Test_RoadsAdd(const char *name, const char *target, float x, float y) {
 
   char *out = testRoads + testRoadsLength;
@@ -458,6 +466,14 @@ static void Test_RoadsAdd(const char *name, const char *target, float x, float y
     n += (size_t) snprintf(out + n, room - n, "\"width\" \"%g\" ", testRoadsWidth);
   }
 
+  if (testRoadsWait > 0.f) {
+    n += (size_t) snprintf(out + n, room - n, "\"wait\" \"%g\" ", testRoadsWait);
+  }
+
+  if (testRoadsSpeed > 0.f) {
+    n += (size_t) snprintf(out + n, room - n, "\"speed\" \"%g\" ", testRoadsSpeed);
+  }
+
   n += (size_t) snprintf(out + n, room - n, "\"origin\" \"%g %g %g\" }\n", x, y, testRoadsSlope * x);
 
   testRoadsLength += n;
@@ -469,6 +485,7 @@ static void Test_RoadsFixture(void) {
   testRoads[0] = '\0';
   testRoadsNet = NULL;
   testRoadsWidth = 0.f;
+  testRoadsWait = testRoadsSpeed = 0.f;
 
   // road 1, from its dead end to the junction
   Test_RoadsAdd("r1f0", "r1f1", 0.f, 0.f);
@@ -750,7 +767,7 @@ START_TEST(road_table_links_the_corners) {
   ck_assert(Test_Linked(f1, G_Corner("r1f2")));
   ck_assert_float_eq(gameCorners[f1].origin.x, 100.f);
   ck_assert_float_eq(gameCorners[f1].origin.y, 0.f);
-  ck_assert_int_eq(gameCorners[f1].net, G_NET_ROAD);
+  ck_assert_int_eq(gameCorners[f1].kind, PM_VEHICLE_ROAD);
 
   // a dead end leads back, and only back
   const int32_t end = G_Corner("r2f2");
@@ -798,7 +815,7 @@ START_TEST(road_table_links_the_corners) {
   ck_assert_int_eq(quay->numLinks, 0);
   ck_assert_float_eq(quay->speed, 2.f);
   ck_assert_uint_eq(quay->wait, 3000);
-  ck_assert_int_eq(quay->net, G_NET_RAIL);
+  ck_assert_int_eq(quay->kind, PM_VEHICLE_RAIL);
   ck_assert_float_eq(quay->origin.z, 7.f);
 
   // sixteen thousand corners and some are a level's
@@ -838,13 +855,13 @@ START_TEST(map_railway_joins_the_roads) {
   const int32_t west1 = G_Corner("west1"), west2 = G_Corner("west2");
   ck_assert_int_ge(west1, 0);
   ck_assert_int_ge(west2, 0);
-  ck_assert_int_eq(gameCorners[west1].net, G_NET_RAIL);
+  ck_assert_int_eq(gameCorners[west1].kind, PM_VEHICLE_RAIL);
   ck_assert_int_eq(gameCorners[west1].numLinks, 1);
   ck_assert(Test_Linked(west1, west2));
   ck_assert_int_eq(gameCorners[west2].numLinks, 1);
   ck_assert(Test_Linked(west2, west1));
 
-  ck_assert_int_eq(gameCorners[G_Corner("r1f1")].net, G_NET_ROAD);
+  ck_assert_int_eq(gameCorners[G_Corner("r1f1")].kind, PM_VEHICLE_ROAD);
 
 } END_TEST
 
@@ -1477,6 +1494,151 @@ static GameVehicle *Test_TrainOnItsRail(GameVehicle *cars[3], float length) {
 }
 
 /**
+ * @brief The keys of a consist's entity are its first car's: its health and its points are the keys', and the cars behind it
+ * have their types'; a speed that the keys give is every car's, and none is the slowest car's.
+ */
+START_TEST(consist_keys_are_the_first_cars) {
+
+  Test_DriveSetup();
+
+  GameVehicle *head = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"consist\" \"locomotive railcar\" \"health\" \"999\" \"points\" \"9\"");
+  GameVehicle *car = G_Vehicle(&testAllocatedEntities[0]);
+  ck_assert_ptr_nonnull(head);
+  ck_assert_ptr_nonnull(car);
+
+  ck_assert_int_eq(head->ent->health, 999);
+  ck_assert_int_eq(head->points, 9);
+  ck_assert_int_eq(car->ent->health, car->type->health);
+  ck_assert_int_eq(car->ent->maxHealth, car->type->health);
+  ck_assert_int_eq(car->points, car->type->points);
+
+  ck_assert_float_eq(head->cruise, car->cruise);
+  ck_assert_float_eq(head->cruise, car->type->speed);
+
+  head = Test_DriveSpawn(1, "func_train", NULL, "\"origin\" \"-400 0 0\" \"consist\" \"locomotive railcar\" \"speed\" \"7\"");
+  car = G_Vehicle(&testAllocatedEntities[1]);
+  ck_assert_float_eq(head->cruise, 7.f);
+  ck_assert_float_eq(car->cruise, 7.f);
+}
+END_TEST
+
+/**
+ * @brief Runs the level for `seconds` of game time, and gives the least and the most of the bumper-to-bumper gaps of a train's
+ * cars over them.
+ */
+static void Test_TrainGaps(GameVehicle *cars[3], int32_t seconds, float *least, float *most) {
+
+  const GameEntity *ent[3] = { &testDriveEntities[0], &testAllocatedEntities[0], &testAllocatedEntities[1] };
+
+  *least = FLT_MAX;
+  *most = 0.f;
+
+  for (int32_t i = 0; i < seconds * 40; i++) {
+    Test_DriveFrames(1, NULL);
+
+    for (int32_t j = 1; j < 3; j++) {
+      const float gap = Vec3_Distance(ent[j - 1]->s.origin, ent[j]->s.origin) - (cars[j - 1]->type->length + cars[j]->type->length) * .5f;
+      *least = Minf(*least, gap);
+      *most = Maxf(*most, gap);
+    }
+  }
+}
+
+/**
+ * @brief A train that comes to a corner with a `wait` waits there once, as one: its locomotive stops, the cars behind it come
+ * up and stand, and they set off after it, none waiting of its own accord when it comes to the corner in its turn, so that the
+ * train goes on in a piece, and is not left strung out, each car standing a wait of its own at the corner.
+ */
+START_TEST(coupled_cars_do_not_wait_at_a_corner) {
+
+  Test_DriveSetup();
+
+  // a station on a straight line, as a wait is: a corner that it stops at has no curve to round it
+  testRoadsNet = "rail";
+  Test_RoadsAdd("t0", "t1", 0.f, 0.f);
+  testRoadsWait = 20.f;
+  Test_RoadsAdd("t1", "t2", 200.f, 0.f);
+  testRoadsWait = 0.f;
+  Test_RoadsAdd("t2", "t3", 400.f, 0.f);
+  Test_RoadsAdd("t3", "", 6000.f, 0.f);
+
+  GameVehicle *cars[3];
+  cars[0] = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"target\" \"t1\" \"consist\" \"locomotive railcar railcar\"");
+  Test_DriveStart();
+  cars[1] = G_Vehicle(&testAllocatedEntities[0]);
+  cars[2] = G_Vehicle(&testAllocatedEntities[1]);
+
+  // the locomotive comes to the corner, and waits there
+  float least, most;
+  for (int32_t i = 0; i < 60 && !cars[0]->waitUntil; i++) {
+    Test_TrainGaps(cars, 1, &least, &most);
+  }
+  ck_assert_uint_gt(cars[0]->waitUntil, gameLevel.time);
+
+  // the cars come up behind it and stand, and wait of themselves for nothing
+  Test_TrainGaps(cars, 10, &least, &most);
+  ck_assert_uint_gt(cars[0]->waitUntil, gameLevel.time);
+  ck_assert_float_eq(cars[0]->speed, 0.f);
+  ck_assert_float_lt(cars[1]->speed, .01f);
+  ck_assert_float_lt(cars[2]->speed, .01f);
+  ck_assert_uint_eq(cars[1]->waitUntil, 0);
+  ck_assert_uint_eq(cars[2]->waitUntil, 0);
+
+  // and when it sets off they follow it, each past the corner, and none has waited there: a car that had would stand a wait
+  // of twenty seconds, with the train at eight metres a second, a hundred and sixty metres on, where they are a few
+  while (gameLevel.time < cars[0]->waitUntil) {
+    Test_TrainGaps(cars, 1, &least, &most);
+  }
+  for (int32_t i = 0; i < 120 && testAllocatedEntities[1].s.origin.x < 260.f; i++) {
+    Test_TrainGaps(cars, 1, &least, &most);
+  }
+  ck_assert_float_gt(testAllocatedEntities[1].s.origin.x, 260.f);
+  Test_TrainGaps(cars, 20, &least, &most);
+
+  ck_assert_uint_eq(cars[1]->waitUntil, 0);
+  ck_assert_uint_eq(cars[2]->waitUntil, 0);
+  ck_assert_float_gt(cars[2]->speed, 0.f);
+  ck_assert_float_lt(most, 20.f);
+}
+END_TEST
+
+/**
+ * @brief A train that comes through a corner of a slower speed than its own keeps its cars together: the cars behind its
+ * locomotive follow it at its pace, and are not held to the speed of their own legs, so that where the locomotive drives on
+ * to a leg that is faster, they are not left behind in a stretch that they never close.
+ */
+START_TEST(coupled_cars_keep_their_gap_where_the_speed_changes) {
+
+  Test_DriveSetup();
+
+  testRoadsNet = "rail";
+  Test_RoadsAdd("t0", "t1", 0.f, 0.f);
+  testRoadsSpeed = 3.f;
+  Test_RoadsAdd("t1", "t2", 150.f, 0.f);
+  testRoadsSpeed = 0.f;
+  Test_RoadsAdd("t2", "t3", 300.f, 0.f);
+  Test_RoadsAdd("t3", "", 3000.f, 0.f);
+
+  GameVehicle *cars[3];
+  cars[0] = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"target\" \"t1\" \"consist\" \"locomotive railcar railcar\"");
+  Test_DriveStart();
+  cars[1] = G_Vehicle(&testAllocatedEntities[0]);
+  cars[2] = G_Vehicle(&testAllocatedEntities[1]);
+
+  ck_assert_float_lt(3.f, cars[1]->type->speed);
+
+  // it goes through the slow corner, and is on the open line again, at the pace of its slowest car, and then a good while on
+  float least, most;
+  Test_TrainGaps(cars, 100, &least, &most);
+  Test_TrainGaps(cars, 40, &least, &most);
+  ck_assert_float_gt(testDriveEntities[0].s.origin.x, 400.f);
+  ck_assert_float_gt(cars[0]->speed, cars[1]->type->speed - .5f);
+  ck_assert_float_gt(least, cars[1]->type->gap - .3f);
+  ck_assert_float_lt(most, cars[1]->type->gap + 1.f);
+}
+END_TEST
+
+/**
  * @brief A train is one entity a car, and each car keeps its gap to the one before it, in a line along the rail and
  * round the bend: it never runs into it, nor is strung out behind it, and the whole runs at the pace of the slowest.
  */
@@ -1996,7 +2158,10 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, team_vehicle_turns_round_at_the_front);
   tcase_add_test(tcase, wreck_holds_the_road);
   tcase_add_test(tcase, convoy_keeps_its_gap);
+  tcase_add_test(tcase, consist_keys_are_the_first_cars);
   tcase_add_test(tcase, train_keeps_its_cars_together);
+  tcase_add_test(tcase, coupled_cars_do_not_wait_at_a_corner);
+  tcase_add_test(tcase, coupled_cars_keep_their_gap_where_the_speed_changes);
   tcase_add_test(tcase, wrecked_car_holds_the_cars_behind);
   tcase_add_test(tcase, destroyed_locomotive_strands_its_train);
   tcase_add_test(tcase, long_consist_is_warned_of);

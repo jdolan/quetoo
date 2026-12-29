@@ -1158,12 +1158,12 @@ for one. A corner's keys:
 | `origin` | Where it is, on the road's middle. Its height is a hint: a vehicle finds the ground beneath it. The corners of one name have the same origin, where the first of them is the place |
 | `speed`, `wait` | The speed of the legs that meet it, in metres a second, where it is slower than the vehicle's own; and how long, in seconds, the vehicle stops there, whichever way it comes |
 | `net` | `road` (unset), `river` or `rail`: which kind of vehicle drives it |
-| `width` | The width that its road is painted, in metres, the maps tool's: a vehicle on a road drives a quarter of it to the right of the corner, its lane; unset, the lane is 2.5. The widest of the corners that share a name sets it for the place. A main road is wider than a back road |
+| `width` | The width that its road is painted, in metres, the maps tool's: a vehicle on a road drives a quarter of it to the right of the corner, its lane; unset, the lane is 2.5 m. The widest of the corners that share a name sets it for the place. The maps tool paints a main road 8 m wide and a side road 6 m, so their lanes are 2 m and 1.5 m |
 
 A road is one chain of corners, on its middle. A vehicle drives the chain from its `target`, a leg at a time, on its
 right: along the line that is a quarter of the corners' `width` to the right of them, two and a half metres where they
-name none, so that two that meet pass with five metres between them, on the painted road's sixteen, and neither slows or
-senses the other. A corner's lane is the offset at that corner, and a leg runs from one corner's line to the next's, so that
+name none, so that on a main road, which is 8 m wide, two that meet pass 4 m apart, and on a side road of 6 m, 3 m, and neither
+slows or senses the other. A corner's lane is the offset at that corner, and a leg runs from one corner's line to the next's, so that
 a road that narrows has its traffic move across as it does. A rail and a river
 have no lane. The line, and not the middle, is rounded: its corners are where the lines of two legs meet, and the curve of
 five metres' radius that rounds each, slowing for the sharper bends, is its own. The vehicle stands on the ground there. It thinks and moves every 100 ms

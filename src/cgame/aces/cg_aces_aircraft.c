@@ -709,6 +709,52 @@ void Cg_PrevLivery_f(void) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+PMoveFiles Cg_PMoveFiles(void) {
+
+  return (PMoveFiles) {
+    .LoadFile = cgi.LoadFile,
+    .FreeFile = cgi.FreeFile,
+    .EnumerateFiles = cgi.EnumerateFiles,
+    .Warn = cgi.Warn,
+  };
+}
+
+/**
+ * @see cg_aces.h
+ */
+bool Cg_LoadPartModels(PMoveReader *reader, const Dictionary *root, const char *directory, CGameParts *parts,
+                       const RenderModel *models[CG_MAX_PARTS]) {
+
+  // the caller's directory may be a va() string, which a part's model path, made by va() in the loop, goes round to
+  // and overwrites by the eighth part, so that it is a copy of its own that the loop reads
+  char base[MAX_QPATH];
+  Str_Copy(base, directory, sizeof(base));
+
+  memset(parts, 0, sizeof(*parts));
+  memset(models, 0, sizeof(models[0]) * CG_MAX_PARTS);
+
+  if (!root || !Cg_ReadParts(reader, root, parts)) {
+    memset(parts, 0, sizeof(*parts));
+    return false;
+  }
+
+  for (int32_t i = 0; i < parts->numParts; i++) {
+    const CGamePart *part = &parts->parts[i];
+
+    if (*part->model) {
+      models[i] = cgi.LoadModel(va("%s/%s", base, part->model));
+      if (!models[i]) {
+        Cg_Warn("Failed to load the %s of %s\n", part->name, base);
+      }
+    }
+  }
+
+  return true;
+}
+
+/**
  * @brief Loads the aircraft's media, unless it is loaded: its model, its control surfaces, its
  * propellers and its engine's sounds. An aircraft is loaded as an entity that is it may first be
  * seen, as a client's or a corpse's info names it, rather than every one as the level loads.
@@ -736,28 +782,13 @@ static void Cg_LoadAircraft(int32_t i) {
   memset(aircraftMedia[i].partModels, 0, sizeof(aircraftMedia[i].partModels));
 
   // its parts are its model's, in the aircraft.json of its model's directory
-  const PMoveFiles files = {
-    .LoadFile = cgi.LoadFile,
-    .FreeFile = cgi.FreeFile,
-    .EnumerateFiles = cgi.EnumerateFiles,
-    .Warn = cgi.Warn,
-  };
+  const PMoveFiles files = Cg_PMoveFiles();
 
   PMoveReader reader = { 0 };
   Dictionary *root = Pm_ReadFile(&reader, &files, va("models/aircraft/%s/aircraft.json", directory));
-  if (root && Cg_ReadParts(&reader, root, &aircraftMedia[i].parts)) {
-    for (int32_t j = 0; j < aircraftMedia[i].parts.numParts; j++) {
-      const CGamePart *part = &aircraftMedia[i].parts.parts[j];
-      if (*part->model) {
-        aircraftMedia[i].partModels[j] = cgi.LoadModel(va("models/aircraft/%s/%s", directory, part->model));
-        if (!aircraftMedia[i].partModels[j]) {
-          Cg_Warn("Failed to load %s's %s\n", name, part->model);
-        }
-      }
-    }
-  } else {
+  if (!Cg_LoadPartModels(&reader, root, va("models/aircraft/%s", directory), &aircraftMedia[i].parts,
+                         aircraftMedia[i].partModels)) {
     Cg_Warn("%s\n", reader.error);
-    memset(&aircraftMedia[i].parts, 0, sizeof(aircraftMedia[i].parts));
   }
   release(root);
 
@@ -1591,12 +1622,7 @@ void Cg_LoadParkedAircraft(void) {
  */
 void Cg_LoadRoster(void) {
 
-  const PMoveFiles files = {
-    .LoadFile = cgi.LoadFile,
-    .FreeFile = cgi.FreeFile,
-    .EnumerateFiles = cgi.EnumerateFiles,
-    .Warn = cgi.Warn,
-  };
+  const PMoveFiles files = Cg_PMoveFiles();
 
   static char found[MAX_AIRCRAFT][MAX_QPATH];
   const char *names[MAX_AIRCRAFT];

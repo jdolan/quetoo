@@ -681,6 +681,21 @@ typedef struct {
 extern GameAerodrome gameAerodromes[MAX_AERODROMES];
 extern int32_t gameNumAerodromes;
 
+/**
+ * @brief What a prop that may be destroyed keeps, which its entity has no room for, and which a balloon, a parked
+ * aircraft, a ground vehicle and an artillery piece alike have: the entity, its team, or none, what destroying it
+ * scores, the objective that it counts toward, and the damage each client has done it, for the credit. Each embeds it
+ * as its first member, so that `G_Prop_Find`, `G_Prop_Slot`, `G_Prop_Damage`, `G_Prop_Score` and `G_Prop_Forget`
+ * serve every one of them, by the cast to it.
+ */
+typedef struct {
+  GameEntity *ent;
+  const GameTeam *team;
+  int32_t points;
+  char objective[MAX_QPATH];
+  float damage[MAX_CLIENTS];
+} GameProp;
+
 typedef enum {
   G_BALLOON_HANGING, // at its tether, swaying
   G_BALLOON_RISING, // a new one, hauled up from its winch
@@ -691,21 +706,16 @@ typedef enum {
 } GameBalloonState;
 
 /**
- * @brief A balloon's own state, which the entity has no room for: its team, what downing it scores, where
- * its winch is, where it hangs and where it is now, about which it sways, how it is turned, and the damage
- * each client has done it, for the credit.
+ * @brief A balloon's own state, beyond a prop's: where its winch is, where it hangs and where it is now, about which it
+ * sways, how it is turned, and since when it has been in its state.
  */
 typedef struct {
-  GameEntity *ent;
+  GameProp;
   GameBalloonState state;
-  const GameTeam *team;
-  int32_t points;
-  char objective[MAX_QPATH];
   Vec3 ground, rest, point;
   float heading, phase, fall;
   int32_t model;
   uint32_t time, respawn;
-  float damage[MAX_CLIENTS];
 } GameBalloon;
 
 /**
@@ -716,19 +726,14 @@ extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
 /**
  * @brief An aircraft parked on a field, a `func_aircraft`: a prop that stands for the aircraft its aerodrome keeps,
- * and may be destroyed. Its own state, which the entity has no room for: its team, which aircraft it is, what
- * destroying it scores, the objective it counts toward, whether it is destroyed, since when it has burned, and the
- * damage each client has done it, for the credit.
+ * and may be destroyed. Its own state, beyond a prop's: which aircraft it is, whether it is destroyed, and since
+ * when it has burned.
  */
 typedef struct {
-  GameEntity *ent;
-  const GameTeam *team;
+  GameProp;
   int32_t aircraft;
-  int32_t points;
-  char objective[MAX_QPATH];
   bool destroyed;
   uint32_t time;
-  float damage[MAX_CLIENTS];
 } GameParkedAircraft;
 
 /**
@@ -760,15 +765,6 @@ extern GameHangar gameHangars[G_MAX_HANGARS];
 extern int32_t gameNumHangars;
 
 /**
- * @brief The nets that corners make: a road for the vehicles, a river for the vessels and a railway for the trains.
- */
-typedef enum {
-  G_NET_ROAD,
-  G_NET_RIVER,
-  G_NET_RAIL,
-} GameNet;
-
-/**
  * @brief The longest name that a corner has, with its terminator. A longer one is cut short.
  */
 #define G_CORNER_NAME 32
@@ -781,20 +777,22 @@ typedef enum {
 /**
  * @brief A corner of a road, a river or a railway, a `path_corner`: a point on its middle, which a vehicle drives to. A
  * road is one chain of them, and a vehicle drives it either way. Its name, its origin (whose height is a hint, for the
- * ground is found beneath the vehicle), the places that it leads to, those that it targets and those that target it,
- * and how many; the speed that the legs that meet it are driven at, in metres a second, or 0 for its type's; how long
- * it stops here, in milliseconds; which net it is of; and the width that its road is painted, in metres, or 0 where it has
- * none: a vehicle on a road drives a quarter of it to the right of the corner, and `G_VEHICLE_LANE` if it is none.
+ * ground is found beneath the vehicle), the name that it targets, which the level resolves, as it loads, into the places
+ * that it leads to, those that it targets and those that target it, and how many; the speed that the legs that meet it
+ * are driven at, in metres a second, or 0 for its type's; how long it stops here, in milliseconds; which kind of vehicle
+ * drives it, by its `net`: a road for the vehicles, a railway for the trains and a river for the vessels; and the width
+ * that its road is painted, in metres, or 0 where it has none: a vehicle on a road drives a quarter of it to the right of
+ * the corner, and `G_VEHICLE_LANE` if it is none.
  *
  * The corners that share a name are one place, a junction, and the first of them is it: the others lead nowhere.
  */
 typedef struct {
-  char name[G_CORNER_NAME];
+  char name[G_CORNER_NAME], target[G_CORNER_NAME];
   Vec3 origin;
   int32_t links[G_CORNER_LINKS], numLinks;
   float speed;
   uint32_t wait;
-  uint8_t net;
+  PMoveVehicleKind kind;
   float width;
 } GameCorner;
 
@@ -807,29 +805,30 @@ extern int32_t gameNumCorners;
 
 /**
  * @brief How far, in metres, a vehicle on a road drives to the right of the road's middle, which the corners are on, where
- * a corner names no width for its road, a quarter of which is its lane, so that those that meet pass with five metres between them: the painted roads are
- * sixteen wide. A rail or a river has no lane.
+ * a corner names no width for its road, as a scenario's own do not. Where one does, the lane is a quarter of it: the maps
+ * tool paints a main road 8 m wide and a side road 6 m, so their lanes are 2 m and 1.5 m, and those that meet pass 4 m
+ * or 3 m apart. A rail or a river has no lane.
  */
 #define G_VEHICLE_LANE 2.5f
 
 /**
  * @brief A ground vehicle, a car of a train or a vessel, a `func_vehicle`, a `func_train` or a `func_vessel`: a prop
- * of a type, `vehicle.json`, which may be destroyed. Its own state, which the entity has no room for: its team, or
- * none for a civilian's, its type, what destroying it scores, the objective it counts toward, whether it is
- * destroyed, since when, and the damage each client has done it, for the credit.
+ * of a type, `vehicle.json`, which may be destroyed. Its own state, beyond a prop's, whose team is none for a
+ * civilian's: its type, whether it is destroyed, and since when.
  *
  * One that has a corner to drive to, its `target`, drives the corners' chain: it thinks and moves every
  * `PM_VEHICLE_INTERVAL`, each on its own frame. Its `group`, a convoy's name, and the one of its group that drives
  * before it, by its index, or -1; the speed that it drives at, in metres a second, and the ground that it keeps to, a
  * team's by its id plus one, or -1 for any. It drives on the right: along the line that is `lane` metres to the right
  * of the corners' chain, which is the road's middle, where a rail or a river has none. A leg is a straight run from
- * where it began, `a`, from the corner `from` to the corner `to`, to `end`, the point of that line by `to`, and the
- * corner that it rounds `to` toward is `then`: it has gone `d` of the `len`, and rounds the corner by a curve, the
- * `fillet`, from `f0` by `f1` to `f2`, a parameter `u` along it, for the last `exit` metres of its leg; a corner that
- * it turns round at, or stops at, has none, and where `then` is `from` it turns round. It drives the leg at its `leg`
- * speed, and slows to its `bend` by the corner. It is `driving` until it reaches the end of its road, or is destroyed;
- * its `speed` now; when it last moved, and until when it waits at a corner; and when it turned round, if it is
- * `turning`, from where, to where and which way, and the way that it faces.
+ * where it began, `legStart`, from the corner `from` to the corner `to`, to `legEnd`, the point of that line by `to`, and
+ * the corner that it rounds `to` toward is `then`: it has gone `legDistance` of the `legLength`, and rounds the corner by a
+ * curve, the `fillet`, from `filletPoints[0]` by `filletPoints[1]` to `filletPoints[2]`, a parameter `filletT` along it,
+ * for the last `filletLength` metres of its leg; a corner that it turns round at, or stops at, has none, and where `then`
+ * is `from` it turns round. It drives the leg at its `legSpeed`, and slows to its `bendSpeed` by the corner. It is
+ * `driving` until it reaches the end of its road, or is destroyed; its `speed` now; when it last moved, and until when it
+ * waits at a corner; and when it turned round, if it is `turning`, from where, to where and which way, and the way that
+ * it faces.
  *
  * A train or a tow is a consist: one entity a car, the first of them the `head`, and each car that is not behind a
  * car's `offset` metres, which keeps the gap to the car that is `ahead` of it as a convoy's vehicles do, and takes the
@@ -838,28 +837,24 @@ extern int32_t gameNumCorners;
  * `floated`. The box that it is hit by is the one of the yaw that it was last snapped to, `boundsYaw`.
  */
 typedef struct {
-  GameEntity *ent;
-  const GameTeam *team;
+  GameProp;
   const PMoveVehicle *type;
-  int32_t points;
-  char objective[MAX_QPATH];
   bool destroyed;
   uint32_t time;
-  float damage[MAX_CLIENTS];
 
   char target[G_CORNER_NAME], group[G_CORNER_NAME];
   int32_t ahead;
   float cruise;
   int32_t ground;
 
-  bool driving, started;
+  bool driving;
   float lane;
   int32_t from, to, then;
-  Vec3 a, end, dir;
-  float len, d, exit, leg, bend;
+  Vec3 legStart, legEnd, dir;
+  float legLength, legDistance, filletLength, legSpeed, bendSpeed;
   bool fillet, turnRound;
-  Vec3 f0, f1, f2;
-  float u;
+  Vec3 filletPoints[3];
+  float filletT;
   float speed, yaw;
   uint32_t moved, waitUntil, blockedSince, logged;
 
@@ -1164,19 +1159,15 @@ typedef struct {
 } GameArtilleryTarget;
 
 /**
- * @brief An artillery piece's own state, which the entity has no room for: the piece it is, its team and
- * its name, what destroying it scores, its rate of fire, whether it fires, its targets and the next of
- * them, and the damage each client has done it, for the credit. Every gun on the ground is one, whatever
+ * @brief An artillery piece's own state, beyond a prop's: the piece it is and its name, its rate of fire, whether it
+ * fires, its targets and the next of them. Every gun on the ground is one, whatever
  * its role, its piece's: a field gun or a howitzer, an anti-aircraft gun or a machine gun. They stand,
  * take damage, burn, score and are marked alike, and the bots defend those of their team's alike.
  */
 typedef struct {
-  GameEntity *ent;
+  GameProp;
   const PMoveArtillery *piece;
-  const GameTeam *team;
   char name[MAX_QPATH];
-  char objective[MAX_QPATH];
-  int32_t points;
   float rate;
   bool firing;
 
@@ -1231,8 +1222,6 @@ typedef struct {
   bool sweeping;
   Vec3 sweep;
   float sweepRate;
-
-  float damage[MAX_CLIENTS];
 } GameGroundGun;
 
 /**
@@ -1606,6 +1595,13 @@ void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal
  * wings and its tail. It is sent as it strikes, with the first frame that carries its wreck there.
  */
 void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
+
+/**
+ * @brief A structure going up, a hangar or a vehicle: the effect, told of the middle of the entity's box, and its half extents
+ * east to west and north to south, in metres.
+ * @param effect `AE_HANGAR_DESTROYED` or `AE_VEHICLE_DESTROYED`, which the client game draws each its own way.
+ */
+void G_AircraftBlast(const GameEntity *ent, GameAircraftEffect effect);
 
 /**
  * @brief An aircraft is not knocked about by what strikes it, and a bullet strikes each of its parts
@@ -2541,6 +2537,48 @@ float G_FriendlyFire(const GameTeam *team, const GameTeam *attacker);
  * @return The client credited, or NULL; and whether it was their own team's, in `own`.
  */
 GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_t points, GameClient *blow, bool *own);
+
+/**
+ * @return True if the prop is of a live entity of its kind, whose `Think` it is, and not a stale entry of an earlier level.
+ */
+bool G_Prop_IsInUse(const GameProp *prop, void (*Think)(GameEntity *ent));
+
+/**
+ * @return The entry of `props`, `count` of them, each `size` bytes, that is the entity's, if it is of the kind whose
+ * `Think` marks its entities, or NULL.
+ */
+GameProp *G_Prop_Find(GameProp *props, size_t size, int32_t count, const GameEntity *ent, void (*Think)(GameEntity *ent));
+
+/**
+ * @brief Finds the entry of `props`, `count` of them, each `size` bytes, that a prop of the entity is to be made in: the
+ * first that is not of a live entity of the kind whose `Think` marks its entities, as an entry of an earlier level
+ * is not. An entry of the entity's own is cleared first.
+ * @return The entry, which is not cleared, or NULL if the table is full.
+ */
+GameProp *G_Prop_Slot(GameProp *props, size_t size, int32_t count, const GameEntity *ent, void (*Think)(GameEntity *ent));
+
+/**
+ * @brief Takes a blow that the damage chain has found struck a prop. Its damage is the prop's, and the entity's is
+ * spent, so that `G_Damage` does the common game's sparks and blood no more for it: it is the prop's `Damage` that
+ * does it harm. The prop's own team's fire does it what `g_friendlyFire` allows, and the damage is credited to the
+ * client who did it.
+ * @param standing False if the prop is already destroyed, and takes none.
+ * @return The damage done it, which may be none.
+ */
+int32_t G_Prop_Damage(GameProp *prop, GameDamage *dmg, bool standing);
+
+/**
+ * @brief Scores the prop's destruction, and tells of it: "<pilot> <verb> an enemy <what><place>". The enemy pilot who did
+ * it the most damage is credited, with its points, and every other enemy pilot who damaged it with an assist's. If one
+ * of its own team destroyed it, with no enemy's hand in it, it costs them what a team kill does. An enemy's is counted
+ * toward the objective that it names. A prop of no team is "a", and not "an enemy".
+ */
+void G_Prop_Score(const GameProp *prop, GameClient *blow, const char *verb, const char *what, const char *place);
+
+/**
+ * @brief Forgets the damage that a client did the props, `count` of them, each `size` bytes, as they leave.
+ */
+void G_Prop_Forget(GameProp *props, size_t size, int32_t count, int32_t client);
 
 /**
  * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most damage, and an

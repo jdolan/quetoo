@@ -26,6 +26,7 @@
 
 #include "bg_vehicle.h"
 #include "cg_parts.h"
+#include "collision/entity.h"
 
 /**
  * @brief The most materials that the client reads in a model's skin: its `CG_MAX_MODEL_SKIN_MAPS`, in `cg_client.h`, which a
@@ -353,6 +354,116 @@ static void Test_VehicleDirectory(const char *path, void *data) {
     Str_Copy(directories->names[directories->count++], path, MAX_QPATH);
   }
 }
+
+/**
+ * @brief The year of a scenario, from its name, as `campaign-britain-1916-07-01` and `multiplayer-summer-1915` have it, or 0 for
+ * one that is of no year, as a part, `_roads`, and the `sortie-template` are.
+ */
+static int32_t Test_ScenarioYear(const char *name) {
+
+  const char *year = strstr(name, "-19");
+  if (!year || !isdigit(year[3]) || !isdigit(year[4])) {
+    return 0;
+  }
+
+  return atoi(year + 1);
+}
+
+/**
+ * @brief Holds the vehicles that a scenario places to the years that their types served: each of its `func_vehicle`s, `func_train`s
+ * and `func_vessel`s, and each car of a consist.
+ */
+static void Test_ScenarioVehicles(const char *path, void *data) {
+
+  const PMoveFiles *files = data;
+
+  const int32_t year = Test_ScenarioYear(Basename(path));
+  if (!year) {
+    return;
+  }
+
+  void *buffer;
+  if (Fs_Load(path, &buffer) <= 0) {
+    return;
+  }
+
+  List *defs = Entity_LoadAll(buffer);
+  Fs_Free(buffer);
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    const Entity *def = node->element;
+    const char *classname = Entity_Value(def, "classname")->string;
+
+    // func_vehicle, func_vehicle_team1 and the rest of its classes
+    if (Str_CompareN(classname, "func_vehicle", 12) && Str_CompareN(classname, "func_train", 10) &&
+        Str_CompareN(classname, "func_vessel", 11)) {
+      continue;
+    }
+
+    char names[256];
+    Str_Copy(names, *Entity_Value(def, "consist")->string ? Entity_Value(def, "consist")->string : Entity_Value(def, "vehicle")->string, sizeof(names));
+
+    char *save = NULL;
+    for (char *name = Str_Tokenize(names, " ", &save); name; name = Str_Tokenize(NULL, " ", &save)) {
+
+      const PMoveVehicle *v = Pm_LoadVehicle(name, files);
+      ck_assert_msg(v != NULL, "%s places a %s, which did not load", path, name);
+
+      ck_assert_msg(year >= v->from && year <= v->until, "%s places a %s in %d, which served from %d to %d", path, name, year,
+                    v->from, v->until);
+    }
+  }
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(defs);
+}
+
+/**
+ * @brief The map directories of `scenarios`, as `Fs_Enumerate` finds them.
+ */
+typedef struct {
+  char names[16][MAX_QPATH];
+  int32_t count;
+} Test_ScenarioMaps;
+
+static void Test_ScenarioMap(const char *path, void *data) {
+  Test_ScenarioMaps *maps = data;
+
+  if (maps->count < (int32_t) lengthof(maps->names)) {
+    Str_Copy(maps->names[maps->count++], path, MAX_QPATH);
+  }
+}
+
+/**
+ * @brief A scenario of a year places only the vehicles that served in it: its date is held to each type's `served`.
+ */
+START_TEST(check_Aces_ScenarioVehicles) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  Pm_ClearVehicles();
+
+  ck_assert_int_eq(Test_ScenarioYear("campaign-britain-1916-07-01.ent"), 1916);
+  ck_assert_int_eq(Test_ScenarioYear("multiplayer-summer-1915.ent"), 1915);
+  ck_assert_int_eq(Test_ScenarioYear("sortie-template.ent"), 0);
+  ck_assert_int_eq(Test_ScenarioYear("_roads.ent"), 0);
+
+  static Test_ScenarioMaps maps;
+  memset(&maps, 0, sizeof(maps));
+  Fs_Enumerate("scenarios/*", Test_ScenarioMap, &maps);
+
+  for (int32_t i = 0; i < maps.count; i++) {
+    Fs_Enumerate(va("%s/*.ent", maps.names[i]), Test_ScenarioVehicles, (void *) &files);
+  }
+} END_TEST
 
 /**
  * @brief Each vehicle type's `vehicle.json` reads, and is of the First World War: it served in 1914 to 1918 at the
@@ -1167,6 +1278,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_Nations);
   tcase_add_test(tcase, check_Aces_VehicleData);
+  tcase_add_test(tcase, check_Aces_ScenarioVehicles);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_AircraftRobustness);
   tcase_add_test(tcase, check_Aces_HeavyFighters);

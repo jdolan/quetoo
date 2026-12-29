@@ -179,6 +179,17 @@ void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 nor
 /**
  * @see tests_g_aces.h
  */
+TestBlastEvent testBlast;
+
+void G_AircraftBlast(const GameEntity *ent, GameAircraftEffect effect) {
+  testBlast.entity = ent;
+  testBlast.effect = effect;
+  testBlast.count++;
+}
+
+/**
+ * @see tests_g_aces.h
+ */
 TestCrashEvent testCrash;
 
 void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
@@ -561,6 +572,7 @@ void Test_SetUpGame(void) {
   testNumAllocatedEntities = 0;
   memset(testAllocatedEntities, 0, sizeof(testAllocatedEntities));
   testCrashKills = false;
+  memset(&testBlast, 0, sizeof(testBlast));
 
   gameTeamList[TEAM_RED].id = TEAM_RED;
   gameTeamList[TEAM_BLUE].id = TEAM_BLUE;

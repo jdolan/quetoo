@@ -327,6 +327,24 @@ const RenderModel *Cg_PropellerModel(int32_t index, int32_t propeller);
 const RenderModel *Cg_PropellerHubModel(int32_t index, int32_t propeller);
 
 /**
+ * @return The client game's way to the files of the game's data, for the readers of `bg_aircraft.h` and `bg_vehicle.h`.
+ */
+PMoveFiles Cg_PMoveFiles(void);
+
+/**
+ * @brief Reads the parts that a model's `aircraft.json` or `vehicle.json` lists, and loads the model of each, from the
+ * directory that holds them. A part with no model of its own is drawn with its model's, so that its model is `NULL`.
+ * @param reader The reader that read the file, which says what is wrong with it.
+ * @param root The file's root, or `NULL` if it could not be read, which is as bad as parts that cannot be.
+ * @param directory The model's directory, which the parts' models are named from, e.g. `models/aircraft/sopwith-camel`.
+ * @param parts Receives the parts, none where it returns false.
+ * @param models Receives the models, by part.
+ * @return False if the parts could not be read.
+ */
+bool Cg_LoadPartModels(PMoveReader *reader, const Dictionary *root, const char *directory, CGameParts *parts,
+                       const RenderModel *models[CG_MAX_PARTS]);
+
+/**
  * @return The aircraft's parts, as its model's `aircraft.json` has them, and their models, by part,
  * as loaded for this level.
  */
@@ -482,6 +500,12 @@ void Cg_FlakBurst(const Vec3 point);
 void Cg_ArtilleryDestroyed(const Vec3 origin);
 
 /**
+ * @brief The report and the flash of a structure going up, at its middle: a hangar's, or a vehicle's.
+ * @param radius How far its light reaches, in metres, and `decay` how long it lasts, in milliseconds.
+ */
+void Cg_BlastFlash(const Vec3 middle, float radius, uint32_t decay);
+
+/**
  * @brief A hangar blown up, about its middle, half its extent east to west and north to south as given, in metres: a
  * flash and fireballs over its whole footprint, its timbers and canvas flung, dust and black smoke.
  */
@@ -491,16 +515,6 @@ void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY);
  * @brief Loads the skins of the level's vehicles, the cars of its trains and its vessels, which its models name.
  */
 void Cg_LoadVehicles(void);
-
-/**
- * @return The skin that a vehicle's model wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
- * Central Powers' or a wreck's, or one of the other bodies that its type comes in, which the entity's number chooses, in place
- * of the Entente's, the Central Powers' or the civilian's; or `NULL` for the civilian's, which is the model as it stands, or if
- * the model is not a vehicle's.
- * @param model The model's index, the entity's `model1`.
- * @param number The entity's number.
- */
-const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number);
 
 /**
  * @brief Adds an entity that is a vehicle, in the skin that it wears. Within `CG_VEHICLE_WHEELS_RANGE` of the view it is its hull and

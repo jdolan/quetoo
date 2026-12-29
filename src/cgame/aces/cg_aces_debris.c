@@ -770,10 +770,7 @@ void Cg_Burst(const Vec3 origin, float scale, bool earth) {
 /**
  * @see cg_aces.h
  */
-void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
-
-  // a hangar of 30 by 23 m is 1.3, and the bombers' of 45 by 52 m is 2.1
-  const float k = Clampf(sqrtf(halfX * halfY) / 12.f, 1.f, 3.f);
+void Cg_BlastFlash(const Vec3 middle, float radius, uint32_t decay) {
 
   Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
     .origin = middle,
@@ -782,11 +779,22 @@ void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
 
   Cg_AddLight(&(const CGameLight) {
     .origin = middle,
-    .radius = 70.f * k,
+    .radius = radius,
     .color = MakeVec3(1.f, .6f, .3f),
     .intensity = 3.f,
-    .decay = 1200,
+    .decay = decay,
   });
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY) {
+
+  // a hangar of 30 by 23 m is 1.3, and the bombers' of 45 by 52 m is 2.1
+  const float k = Clampf(sqrtf(halfX * halfY) / 12.f, 1.f, 3.f);
+
+  Cg_BlastFlash(middle, 70.f * k, 1200);
 
   // fireballs, over the whole of its footprint, and above it: each is dim, as they lie over one another, and their light adds
   for (int32_t i = 0; i < 5 + (int32_t) (4.f * k); i++) {

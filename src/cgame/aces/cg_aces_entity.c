@@ -212,6 +212,23 @@ static float bombScale;
  */
 #define CG_WING_ENGINE 1.f
 
+/**
+ * @return The place in the world of a point in an aircraft's own frame, whose x is forward, y to its left and z up.
+ * @param origin Where the aircraft is, and `forward`, `right` and `up` the way that it faces.
+ */
+static Vec3 Cg_PointInFrame(const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up, const Vec3 point) {
+  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, point.x, forward), -point.y, right), point.z, up);
+}
+
+/**
+ * @return True if the propeller is on an engine out on a wing that is `lost`, which goes with it.
+ * @param lost The `PMoveLostSurfaces` of the aircraft, with what a crash has scattered.
+ */
+static bool Cg_PropellerLost(const PMovePropeller *propeller, int32_t lost) {
+  return (propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) ||
+         (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT));
+}
+
 static struct {
   CGameAddEntityHook AddEntity;
   CGameInterpolateEntityHook InterpolateEntity;
@@ -550,7 +567,6 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
 
   Vec3 forward, right, up;
   Vec3_Vectors(angles, &forward, &right, &up);
-  const Vec3 left = Vec3_Negate(right);
 
   // its wings and its tail, some of them alight with its fuel, unless it came down in water
   for (int32_t i = 0; i < parts->numParts; i++) {
@@ -561,7 +577,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
       continue;
     }
 
-    const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
+    const Vec3 center = Cg_PointInFrame(origin, forward, right, up, part->pivot);
     const uint32_t burn = !wet && Randomf() < .3f + .4f * Minf(k, 1.f) ? (uint32_t) (RandomRangef(4000.f, 12000.f) * Maxf(k, .5f)) : 0;
 
     Cg_SeparatePiece(parts, models, i, &aircraft, livery, deflections, NULL, Cg_ScatterVelocity(velocity, origin, center, k),
@@ -579,7 +595,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
         continue;
       }
 
-      if ((propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT))) {
+      if (Cg_PropellerLost(propeller, lost)) {
         continue;
       }
 
@@ -587,7 +603,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
       for (int32_t j = 0; j < 2; j++) {
         thrown[j] = aircraft;
         thrown[j].model = j ? Cg_PropellerHubModel(index, i) : Cg_PropellerModel(index, i);
-        thrown[j].origin = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, propeller->hub.x, forward), propeller->hub.y, left), propeller->hub.z, up);
+        thrown[j].origin = Cg_PointInFrame(origin, forward, right, up, propeller->hub);
         Cg_ApplyModelSkin(livery, &thrown[j]);
       }
 
@@ -1128,14 +1144,12 @@ static bool Cg_AddParkedAircraft(ClientEntity *ent) {
     const PMovePropeller *propeller = &a->propellers[i];
 
     // an engine on a wing that has gone goes with it
-    if ((propeller->hub.y > CG_WING_ENGINE && (apart & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (apart & PM_LOST_WING_RIGHT))) {
+    if (Cg_PropellerLost(propeller, apart)) {
       continue;
     }
 
     RenderEntity p = e;
-    p.origin = Vec3_Fmaf(e.origin, propeller->hub.x, forward);
-    p.origin = Vec3_Fmaf(p.origin, -propeller->hub.y, right);
-    p.origin = Vec3_Fmaf(p.origin, propeller->hub.z, up);
+    p.origin = Cg_PointInFrame(e.origin, forward, right, up, propeller->hub);
     p.angles.z += propeller->spin * stopped;
 
     if (Cg_PropellerModel(index, i)) {
@@ -1161,11 +1175,7 @@ static bool Cg_AddParkedAircraft(ClientEntity *ent) {
         continue;
       }
 
-      const Vec3 c = Box3_Center(a->hitBoxes[i]);
-
-      Vec3 engine = Vec3_Fmaf(e.origin, c.x, forward);
-      engine = Vec3_Fmaf(engine, -c.y, right);
-      engine = Vec3_Fmaf(engine, c.z, up);
+      const Vec3 engine = Cg_PointInFrame(e.origin, forward, right, up, Box3_Center(a->hitBoxes[i]));
 
       Cg_EngineTrail(ent, engine, &propwash);
     }
@@ -1346,11 +1356,7 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
       continue;
     }
 
-    const Vec3 c = Box3_Center(a->hitBoxes[i]);
-
-    Vec3 engine = Vec3_Fmaf(e.origin, c.x, forward);
-    engine = Vec3_Fmaf(engine, -c.y, right);
-    engine = Vec3_Fmaf(engine, c.z, up);
+    const Vec3 engine = Cg_PointInFrame(e.origin, forward, right, up, Box3_Center(a->hitBoxes[i]));
 
     const float behind = Vec3_Dot(Vec3_Subtract(cgi.view->origin, engine), forward) - CG_EXHAUST_BEHIND;
     const Vec3 aft = own ? Vec3_Fmaf(engine, behind, forward) : engine;
@@ -1445,15 +1451,13 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
     }
 
     // an engine out on a wing that has gone goes with it
-    if ((propeller->hub.y > CG_WING_ENGINE && (apart & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (apart & PM_LOST_WING_RIGHT))) {
+    if (Cg_PropellerLost(propeller, apart)) {
       continue;
     }
 
     e.model = Cg_PropellerModel(index, i);
     Cg_ApplyModelSkin(livery, &e);
-    e.origin = Vec3_Fmaf(origin, propeller->hub.x, forward);
-    e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
-    e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
+    e.origin = Cg_PointInFrame(origin, forward, right, up, propeller->hub);
 
     // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Our
     // own propeller trails, and those near the eye: the trail is six more entities and draws for each

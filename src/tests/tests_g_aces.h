@@ -156,6 +156,18 @@ extern TestCrashEvent testCrash;
 extern int32_t testAircraftHits;
 
 /**
+ * @brief The last structure that went up, a hangar or a vehicle, as `G_AircraftBlast` was told of it: whose it was, by which
+ * effect, and how many it has sent.
+ */
+typedef struct {
+  const GameEntity *entity;
+  GameAircraftEffect effect;
+  int32_t count;
+} TestBlastEvent;
+
+extern TestBlastEvent testBlast;
+
+/**
  * @brief The entity that `G_FreeEntity` was last asked to free, which the stub frees nothing of, or `NULL`.
  */
 extern GameEntity *testFreed;
