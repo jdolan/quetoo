@@ -501,6 +501,20 @@ static void G_Vehicle_Plan(GameVehicle *v) {
 }
 
 /**
+ * @return The car that the vehicle is coupled to, if it is a car of a consist, and the one before it has not been destroyed
+ * or cleared away: it drives at that one's pace, and not by the road's bends, which that one has driven by.
+ */
+static const GameVehicle *G_Vehicle_Coupled(const GameVehicle *v) {
+
+  if (v->head == -1 || v->ahead == -1) {
+    return NULL;
+  }
+
+  const GameVehicle *w = &gameVehicles[v->ahead];
+  return w->ent && w->ent->inUse && w->ent->Think == G_Vehicle_Think && !w->destroyed ? w : NULL;
+}
+
+/**
  * @brief The vehicle has reached the corner that it was driving to: it waits there if that corner makes it, turns round
  * there if it must, and otherwise begins its next leg from where the curve that rounded it ended.
  */
@@ -512,7 +526,8 @@ static void G_Vehicle_Arrive(GameVehicle *v) {
   v->from = v->to;
   v->fillet = false;
 
-  if (to->wait) {
+  // a car that is coupled does not wait of its own accord: it follows the one before it, which has waited
+  if (to->wait && !G_Vehicle_Coupled(v)) {
     v->waitUntil = gameLevel.time + to->wait;
   }
 
@@ -685,20 +700,6 @@ static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
 }
 
 /**
- * @return The car that the vehicle is coupled to, if it is a car of a consist, and the one before it has not been destroyed
- * or cleared away: it drives at that one's pace, and not by the road's bends, which that one has driven by.
- */
-static const GameVehicle *G_Vehicle_Coupled(const GameVehicle *v) {
-
-  if (v->head == -1 || v->ahead == -1) {
-    return NULL;
-  }
-
-  const GameVehicle *w = &gameVehicles[v->ahead];
-  return w->ent && w->ent->inUse && w->ent->Think == G_Vehicle_Think && !w->destroyed ? w : NULL;
-}
-
-/**
  * @return True if the vehicle is a car of a consist that is cut off from its head: the head or a car between it and the head
  * has been destroyed, or cleared away since. A boxcar with no engine does not roll, and a barge with no tug does not drift.
  */
@@ -841,9 +842,11 @@ static void G_Vehicle_Drive(GameVehicle *v) {
   const bool cut = G_Vehicle_Cut(v);
 
   // the corner ahead sets the speed that it must have by the time it is there, unless it is coupled to a car that has
-  // driven it
-  float limit = v->legSpeed;
-  if (!cut && !G_Vehicle_Coupled(v)) {
+  // driven it: that one has driven the speed of the leg and the bend, and it follows at its pace, which the coupling holds
+  const bool coupled = G_Vehicle_Coupled(v) != NULL;
+
+  float limit = coupled ? v->cruise : v->legSpeed;
+  if (!cut && !coupled) {
     if (v->fillet) {
       limit = Minf(limit, v->bendSpeed);
     } else {
