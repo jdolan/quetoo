@@ -374,35 +374,16 @@ START_TEST(check_R_AddEntityHorizon) {
   ck_assert_ptr_null(R_AddEntity(&view, &ent));
 } END_TEST
 
-static char warned[MAX_PRINT_MSG];
-static int32_t numWarned;
-
 /**
- * @brief Catches the warnings, to count them and read the last.
- */
-static void Test_Warn(const char *msg) {
-  Str_Copy(warned, msg, sizeof(warned));
-  numWarned++;
-}
-
-/**
- * @brief A full view refuses what more it is offered, and tells of it at the next frame, with how many: once a level,
- * since a view at the edge of full fits and fills by turns. What the horizon hides is not refused, and not counted.
+ * @brief A full view refuses what more it is offered, and keeps what it holds.
  */
 START_TEST(check_R_AddEntityFull) {
   RenderMeshModel mesh = { 0 };
   RenderModel *model = Test_Model(&mesh);
 
-  RenderMeshModel ground = { 0 };
-  RenderModel *world = Test_Model(&ground);
-  renderModels.world = world;
-
-  quetoo.Warn = Test_Warn;
-
   static RenderView view;
   memset(&view, 0, sizeof(view));
   view.type = VIEW_MAIN;
-  view.fogHorizon = MakeVec2(4096.f, 8192.f);
 
   const RenderEntity ent = {
     .model = model,
@@ -411,50 +392,12 @@ START_TEST(check_R_AddEntityFull) {
     .effects = EF_NO_SHADOW,
   };
 
-  RenderEntity beyond = ent;
-  beyond.origin = MakeVec3(9000.f, 0.f, 0.f);
-
   for (int32_t i = 0; i < MAX_VIEW_ENTITIES; i++) {
     ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
   }
 
-  for (int32_t i = 0; i < 3; i++) {
-    ck_assert_ptr_null(R_AddEntity(&view, &ent));
-  }
-  ck_assert_ptr_null(R_AddEntity(&view, &beyond));
+  ck_assert_ptr_null(R_AddEntity(&view, &ent));
   ck_assert_int_eq(MAX_VIEW_ENTITIES, view.numEntities);
-
-  // nothing is told of as it is refused, but once, at the next frame
-  ck_assert_int_eq(0, numWarned);
-
-  R_InitViewEntities(&view);
-  ck_assert_int_eq(0, view.numEntities);
-  ck_assert_int_eq(1, numWarned);
-  ck_assert_ptr_nonnull(strstr(warned, "MAX_VIEW_ENTITIES: 3 entities not drawn"));
-
-  // full again in the same level, it says nothing more
-  for (int32_t i = 0; i < MAX_VIEW_ENTITIES + 2; i++) {
-    R_AddEntity(&view, &ent);
-  }
-  R_InitViewEntities(&view);
-  ck_assert_int_eq(1, numWarned);
-
-  // a frame that fits tells of nothing
-  R_AddEntity(&view, &ent);
-  R_InitViewEntities(&view);
-  ck_assert_int_eq(1, numWarned);
-
-  // in the next level, it is told of again
-  world->media.seed++;
-  for (int32_t i = 0; i < MAX_VIEW_ENTITIES + 5; i++) {
-    R_AddEntity(&view, &ent);
-  }
-  R_InitViewEntities(&view);
-  ck_assert_int_eq(2, numWarned);
-  ck_assert_ptr_nonnull(strstr(warned, "MAX_VIEW_ENTITIES: 5 entities not drawn"));
-
-  quetoo.Warn = NULL;
-  renderModels.world = NULL;
 } END_TEST
 
 /**

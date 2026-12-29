@@ -481,7 +481,7 @@ void R_InitView(RenderView *view) {
   view->numBeams = 0;
   view->numSubviews = 0;
   view->clipPlane = Vec4_Zero();
-  R_InitViewEntities(view);
+  view->numEntities = 0;
   view->numLights = 0;
   view->numDirectionalLights = 0;
   view->numSprites = 0;

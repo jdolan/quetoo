@@ -34,11 +34,6 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *e);
 
 RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e);
 
-/**
- * @brief Empties the view's entities for a new frame, and tells, once a level, of the entities that its last frame had
- * no room for, and how many.
- */
-void R_InitViewEntities(RenderView *view);
 void R_UpdateEntities(RenderView *view, CopyPass *pass);
 void R_DrawEntities(const RenderView *view, RenderPass *pass);
 #endif

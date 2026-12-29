@@ -22,24 +22,6 @@
 #include "r_local.h"
 
 /**
- * @brief The view that last had no room for an entity, how many it was refused in its frame, and where an entity is
- * placed that a full view has no room for, to learn whether it would have been drawn.
- */
-static struct {
-  const RenderView *view;
-  int32_t refused;
-
-  /**
-   * @brief Whether a full view has been told of, and the world's seed when it was: once a level, since a view at the
-   * edge of full fits and fills by turns, frame by frame.
-   */
-  bool warned;
-  int32_t seed;
-
-  RenderEntity aside;
-} module;
-
-/**
  * @brief Updates the entity's world-space bounds.
  */
 static void R_SetEntityBounds(RenderEntity *e) {
@@ -97,40 +79,6 @@ static bool R_EntityBeyondHorizon(const RenderView *view, const RenderEntity *e)
 }
 
 /**
- * @brief Counts an entity that the view had no room for.
- */
-static void R_RefuseEntity(const RenderView *view) {
-
-  if (module.view != view) {
-    module.view = view;
-    module.refused = 0;
-  }
-
-  module.refused++;
-}
-
-/**
- * @see r_entity.h
- */
-void R_InitViewEntities(RenderView *view) {
-
-  if (module.view == view && module.refused) {
-
-    const int32_t seed = renderModels.world ? renderModels.world->media.seed : 0;
-    if (!module.warned || module.seed != seed) {
-      Com_Warn("MAX_VIEW_ENTITIES: %d entities not drawn\n", module.refused);
-
-      module.warned = true;
-      module.seed = seed;
-    }
-
-    module.refused = 0;
-  }
-
-  view->numEntities = 0;
-}
-
-/**
  * @brief Adds an entity with a buffer of instances to the view, to draw every instance in one
  * call, and returns the copied entry. The entity's own origin, angles and scale are ignored, and
  * its model is placed by the instances alone; it is culled as a whole, by the bounds of them all.
@@ -149,7 +97,12 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
     return NULL;
   }
 
-  RenderEntity *e = view->numEntities < MAX_VIEW_ENTITIES ? &view->entities[view->numEntities] : &module.aside;
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Debug(DEBUG_RENDERER, "MAX_VIEW_ENTITIES\n");
+    return NULL;
+  }
+
+  RenderEntity *e = &view->entities[view->numEntities];
   *e = *ent;
 
   e->matrix = Mat4_Identity();
@@ -171,11 +124,6 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
   e->dissolve = 0.f;
 
   if (R_EntityBeyondHorizon(view, e)) {
-    return NULL;
-  }
-
-  if (e == &module.aside) {
-    R_RefuseEntity(view);
     return NULL;
   }
 
@@ -212,7 +160,12 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
     dissolve = Clampf((distance - (ent->fadeDistance - band)) / band, 0.f, 1.f);
   }
 
-  RenderEntity *e = view->numEntities < MAX_VIEW_ENTITIES ? &view->entities[view->numEntities] : &module.aside;
+  if (view->numEntities == MAX_VIEW_ENTITIES) {
+    Com_Debug(DEBUG_RENDERER, "MAX_VIEW_ENTITIES\n");
+    return NULL;
+  }
+
+  RenderEntity *e = &view->entities[view->numEntities];
   *e = *ent;
 
   e->dissolve = dissolve;
@@ -233,11 +186,6 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
   R_SetEntityBounds(e);
 
   if (R_EntityBeyondHorizon(view, e)) {
-    return NULL;
-  }
-
-  if (e == &module.aside) {
-    R_RefuseEntity(view);
     return NULL;
   }
 
