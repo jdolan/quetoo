@@ -209,36 +209,104 @@ static const char *Installer_Game(void) {
 }
 
 /**
- * @brief Compares dotted release versions, e.g. `1.0.91` against `1.0.9`.
- * @details Compared component-wise rather than lexically, where `1.0.9` would
- * sort after `1.0.91`. A leading `v` is optional on either side: release tags
- * carry one and `--with-version` may or may not.
+ * @brief The release that a version names: its dotted number, past the product's tag prefix and
+ * the `v` of a tag.
+ * @details A release's tag is `v1.0.156`, or `aces-v0.1.2` with Aces' prefix, and release.yml
+ * builds it as its bare number, `0.1.2`. Any other build is named by `git describe`, as the
+ * product's last tag and the commits since it: `aces-v0.1.2-242-gd52aed7a4`.
+ * @return The dotted number and whatever follows it, or `NULL` where `version` names none of the
+ * product's releases: a bare commit hash, as `git describe --always` gives a build with no tag to
+ * describe, or another product's tag.
+ */
+static const char *Installer_VersionNumber(const char *version, const char *prefix) {
+
+  if (Str_HasPrefix(version, prefix)) {
+    version += Str_Length(prefix);
+  }
+
+  if (*version == 'v') {
+    version++;
+  }
+
+  const char *c = version;
+  while (isdigit((unsigned char) *c)) {
+    c++;
+  }
+
+  return (c > version && *c == '.') ? version : NULL;
+}
+
+/**
+ * @brief Reads the component of a dotted number at `*number`, and moves past it and its dot.
+ * @return The component, or 0 where `*number` holds no more, so that `1.1` reads as `1.1.0`.
+ */
+static long Installer_VersionComponent(const char **number) {
+
+  if (!isdigit((unsigned char) **number)) {
+    return 0;
+  }
+
+  char *end;
+  const long component = strtol(*number, &end, 10);
+
+  *number = *end == '.' ? end + 1 : end;
+  return component;
+}
+
+/**
+ * @brief The commits since its release that `git describe` appends to a version's number: 242 of
+ * `0.1.2-242-gd52aed7a4`, and 0 of `0.1.2`.
+ */
+static long Installer_VersionCommits(const char *rest) {
+
+  if (rest[0] == '-' && isdigit((unsigned char) rest[1])) {
+    return strtol(rest + 1, NULL, 10);
+  }
+
+  return 0;
+}
+
+/**
+ * @brief Compares two of the product's versions, e.g. `1.0.91` against `1.0.9`.
+ * @details Compared component-wise rather than lexically, where `1.0.9` would sort after
+ * `1.0.91`. Either may carry the product's tag prefix and a `v`, as `Installer_VersionNumber`
+ * reads them. A build that `git describe` names is past its release: `0.1.2-242-gd52aed7a4`
+ * orders after `0.1.2` and before `0.1.3`. A version that names no release orders before every
+ * one that does.
  * @return Negative, zero or positive as `a` orders before, with, or after `b`.
  */
-static int32_t Installer_CompareVersions(const char *a, const char *b) {
+static int32_t Installer_CompareVersions(const char *a, const char *b, const char *prefix) {
 
-  if (*a == 'v') { a++; }
-  if (*b == 'v') { b++; }
+  a = Installer_VersionNumber(a, prefix);
+  b = Installer_VersionNumber(b, prefix);
 
-  while (*a || *b) {
+  if (a == NULL || b == NULL) {
+    return (a != NULL) - (b != NULL);
+  }
 
-    char *ea = NULL, *eb = NULL;
-    const long x = strtol(a, &ea, 10);
-    const long y = strtol(b, &eb, 10);
+  while (isdigit((unsigned char) *a) || isdigit((unsigned char) *b)) {
+
+    const long x = Installer_VersionComponent(&a);
+    const long y = Installer_VersionComponent(&b);
 
     if (x != y) {
       return x < y ? -1 : 1;
     }
-
-    if (ea == a && eb == b) {
-      break;
-    }
-
-    a = *ea == '.' ? ea + 1 : ea;
-    b = *eb == '.' ? eb + 1 : eb;
   }
 
-  return 0;
+  const long x = Installer_VersionCommits(a);
+  const long y = Installer_VersionCommits(b);
+
+  return (x > y) - (x < y);
+}
+
+/**
+ * @brief Returns true if `release` is newer than this build's `version`, and so an update to it.
+ * @details A build whose version names none of the product's releases is offered nothing: that
+ * the release is newer cannot be said of it.
+ */
+static bool Installer_IsUpdate(const char *release, const char *version, const char *prefix) {
+  return Installer_VersionNumber(version, prefix) && Installer_CompareVersions(release, version, prefix) > 0;
 }
 
 /**
@@ -270,9 +338,7 @@ static bool Installer_IsFlagged(const Dictionary *release, const char *key) {
 static const Dictionary *Installer_NewestRelease(const Array *releases, const char *prefix) {
 
   const Dictionary *newest = NULL;
-  const char *newestVersion = NULL;
-
-  const size_t len = Str_Length(prefix);
+  const char *newestTag = NULL;
 
   for (size_t i = 0; i < releases->count; i++) {
 
@@ -290,9 +356,9 @@ static const Dictionary *Installer_NewestRelease(const Array *releases, const ch
       continue;
     }
 
-    if (newest == NULL || Installer_CompareVersions(tag->chars + len, newestVersion) > 0) {
+    if (newest == NULL || Installer_CompareVersions(tag->chars, newestTag, prefix) > 0) {
       newest = release;
-      newestVersion = tag->chars + len;
+      newestTag = tag->chars;
     }
   }
 
@@ -1100,7 +1166,7 @@ static int Installer_Thread(void *unused) {
             in->state = INSTALLER_ERROR;
             Str_Format(in->error, sizeof(in->error), "Failed to check for updates");
           } else if (*module.release.tag &&
-                     Installer_CompareVersions(module.release.version, version->string) > 0) {
+                     Installer_IsUpdate(module.release.version, version->string, PRODUCT_RELEASE_PREFIX)) {
             if (writable) {
               in->state = INSTALLER_BIN_AVAILABLE;
               Str_Copy(in->currentFile, module.release.version, sizeof(in->currentFile));

@@ -101,10 +101,9 @@ AC_ARG_WITH([build-number],
 AC_DEFINE_UNQUOTED(BUILD_NUMBER, "${BUILD_NUMBER}", [The monotonic build number, used by the installer])
 
 AC_ARG_WITH([version],
-  [AS_HELP_STRING([--with-version=X.Y.Z], [semantic version, e.g. the git tag (default: `git describe`)])],
+  [AS_HELP_STRING([--with-version=X.Y.Z], [semantic version, e.g. the git tag (default: `git describe` of the product's own tags)])],
   [VERSION=$withval],
-  [VERSION=`git describe --tags --always 2>/dev/null || echo $PACKAGE_VERSION`])
-AC_DEFINE_UNQUOTED(VERSION, "${VERSION}", [The semantic version])
+  [VERSION=""])
 
 AC_SUBST(ARCH)
 AC_SUBST(HOST)
@@ -355,6 +354,14 @@ AC_SUBST(PRODUCT_RELEASE_PREFIX)
 AC_SUBST(PRODUCT_DATA_REPO)
 
 AM_CONDITIONAL([PRODUCT_ACES], [test "x$PRODUCT" = "xaces"])
+
+dnl A build that is not a release is named by `git describe`, from the product's own last tag. Both
+dnl products' tags are in the history of main and aces, and the nearer may be the other product's,
+dnl which the installer cannot compare with this product's releases
+if test -z "$VERSION"; then
+	VERSION=`git describe --tags --always --match "${PRODUCT_RELEASE_PREFIX}v[[0-9]]*" 2>/dev/null || echo $PACKAGE_VERSION`
+fi
+AC_DEFINE_UNQUOTED(VERSION, "${VERSION}", [The semantic version])
 
 dnl ---------------------------------
 dnl Check which game modules to build
