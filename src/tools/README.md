@@ -933,6 +933,9 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   and moved to midway between its two painted edges.
 - Pieces of the skeleton whose nodes lie within 12 units of each other, where the painting or the thinning left a hair's breadth between two roads that
   meet, are joined by a straight edge, so that they are one net; what lies farther apart stays a piece of its own, and is said.
+- A corner at the tip of a hook, where the road turns back by more than 110 degrees in a leg of 15 units or less, as where two pieces were joined
+  and the road's end stands out past the join, is left out (`drop_hooks`), if the straight that is left lies within the painted road; `aces_lines.py net`
+  finds the corners where a road turns back.
 - A road is one chain, `r<n>f<k>`, from the edge's first end to its last. A corner is placed at each bend and no more than
   100 units apart, each the farthest along the road that one straight reaches while it lies within 2 units of the
   centre-line and inside the painted road: a straight road is a corner every 100 units. A dead end's last corner is 4 units
@@ -1000,6 +1003,9 @@ terrainfu bridges cappy-terrain.png cappy-bridges.json --hubs vehicles/cappy.jso
   grade of 0.08 joins each end to the ground.
 - `roadnet --bridges FILE --map MAP` does not cut a road that a bridge covers, and puts corners on the deck: at both ends, as many between
   as the straights of 90 units want, and at the foot of each ramp, at the deck's heights. A net that the water split joins up again.
+  A ramp's foot lies on the road that the corners taken out made, as far from the deck's end as the ramp is long, found from the point of that road
+  nearest the end, not the corner nearest it; and beyond the end, as the road runs, or else it stays on the deck's own straight, so that no chain
+  goes past a deck's end and returns to it.
 
 ### terrainfu railnet
 

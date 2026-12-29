@@ -362,6 +362,7 @@ def mask_graph(mask, fields: Fields) -> Graph:
 # two pieces of the skeleton whose nearest nodes lie closer than this, in units, are the one road: where a thick road bends, the
 # thinning leaves its middle in two lines that touch without a junction between them
 SNAP = 12.0
+HOOK = 15.0  # a corner at the tip of a hook, whose one leg is no longer than this, and the road turns back on itself there, is left out
 
 
 def snap_pieces(g: Graph, snap: float = SNAP):
@@ -1156,6 +1157,53 @@ def between(p, q, fields: Fields, ground=None) -> list:
   return [tuple(D[i]) for i in idx[1:-1]]
 
 
+def drop_hooks(corners, fields: Fields = None, hook: float = HOOK, back: float = 70.0) -> int:
+  """Leaves out the corner at the tip of each hook of a road: one whose road turns back by more than 180 - `back` degrees in a leg of
+  `hook` units or less, as where two pieces were joined and the road's own end stands out past the join, which a vehicle drives to the tip
+  and back from. The straight that is left, from the corner before the tip to the corner after it, must lie within the painted road,
+  given `fields`. A junction's corner, and the first and the last of a chain, stay. Returns how many were left out."""
+  by_name = {}
+  for c in corners:
+    by_name.setdefault(c.name, c)
+  cut = 0
+  while True:
+    before = {}
+    for c in corners:
+      if c.target:
+        before.setdefault(c.target, []).append(c)
+    gone = []
+    for c in corners:
+      if not c.target or c.target not in by_name or re.fullmatch(r"j\d+", c.name) or len(before.get(c.name, ())) != 1:
+        continue
+      p, n = before[c.name][0], by_name[c.target]
+      a, b = (p.x - c.x, p.y - c.y), (n.x - c.x, n.y - c.y)
+      la, lb = math.hypot(*a), math.hypot(*b)
+      if la < 1e-6 or lb < 1e-6 or min(la, lb) > hook:
+        continue
+      if (a[0] * b[0] + a[1] * b[1]) / (la * lb) <= math.cos(math.radians(back)):
+        continue
+      if fields is not None and not chord_inside(fields, (p.x, p.y), (n.x, n.y)):
+        continue
+      if any(g.name == p.name or g.name == n.name for g in gone):
+        continue  # one at a time along a chain: the next pass sees the new straight
+      gone.append(c)
+      p.target = n.name
+    if not gone:
+      return cut
+    dead = {id(c) for c in gone}
+    corners[:] = [c for c in corners if id(c) not in dead]
+    cut += len(gone)
+
+
+def along_nearest(path, along, p) -> float:
+  """How far along the polyline `path`, whose corners lie `along` it, the point of it nearest `p` is: on a straight, and not at a corner."""
+  a, d = path[:-1], np.diff(path, axis=0)
+  run = np.maximum((d * d).sum(axis=1), 1e-9)
+  t = np.clip(((np.asarray(p, dtype=np.float64) - a) * d).sum(axis=1) / run, 0.0, 1.0)
+  k = int(np.argmin(np.hypot(*(a + d * t[:, None] - np.asarray(p)).T)))
+  return float(along[k] + t[k] * math.sqrt(run[k]))
+
+
 def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
   """Carries the roads of `corners` over `decks`, each a `bridges.Deck`: the corners that stand on a deck, or on a ramp to it, are
   taken out of the chain, and the deck's own put in their place at the deck's heights, in the road's direction, named `b<n><k>`, and as
@@ -1198,9 +1246,13 @@ def lay_decks(corners, decks, fields: Fields = None, ground=None) -> tuple:
         for k, (foot, end, ramp) in enumerate(zip(feet, ends, ramps)):
           if not ramp:
             continue
-          where = float(along[int(np.argmin(np.hypot(path[:, 0] - end[0], path[:, 1] - end[1])))])
-          at = float(np.clip(where - ramp if k == 0 else where + ramp, 0.0, along[-1]))
-          foot.x, foot.y = float(np.interp(at, along, path[:, 0])), float(np.interp(at, along, path[:, 1]))
+          at = float(np.clip(along_nearest(path, along, end) + (-ramp if k == 0 else ramp), 0.0, along[-1]))
+          x, y = float(np.interp(at, along, path[:, 0])), float(np.interp(at, along, path[:, 1]))
+          # beyond the deck's end, as the road runs: a foot that the road's bend leaves on the deck, or behind its end, stays on the deck's
+          # own straight, or else the chain would go past the deck's end and come back to it
+          u = b.local(x, y)[0] * (1.0 if forward else -1.0)
+          if (u <= -b.half - 0.5) if k == 0 else (u >= b.half + 0.5):
+            foot.x, foot.y = x, y
     # between a corner that stays and the deck's first, and the deck's last and the next that stays
     head, rear = [], []
     if before is not None and fields is not None:
@@ -1496,6 +1548,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
   corners, off, road_of = chains(net, fields, ground=ground, tight=moved)
   if widths is not None:
     assign_widths(corners, road_of, net, deep, widths)
+  drop_hooks(corners, fields)
   where = label_hubs(corners, hub_places)
   if ground is not None:
     heights_at(corners, ground)

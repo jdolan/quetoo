@@ -356,6 +356,41 @@ class DecksTest(unittest.TestCase):
     path = [(-100, 40), (-60, 20), (-30, 0)]
     self.assertTrue(any(on((foot.x, foot.y), a, b) for a, b in zip(path, path[1:])), (foot.x, foot.y))
 
+  def test_a_road_never_turns_back_at_a_ramp_s_foot_whatever_the_corners_it_replaces(self):
+    """The foot of a ramp is the road's own point as far from the deck's end as the ramp is long, found by the point of the road nearest the
+    end, and not by the corner nearest it: with the corners far apart the nearest is one a long way off, and the foot lay on the deck or
+    behind its end, where the chain went past the deck and came back to it."""
+    deck = bridges.levels(bridge(), FlatGround(lambda x, y: 8.0 if abs(x) < 20 else 8.5))
+    self.assertGreater(deck.ramp_a, 5.0)
+    for xs in ([-200, -120, 0, 120, 200], [-200, -60, 10, 70, 200], [-150, -100, -50, 0, 50, 100, 150], [-90, 0, 40, 160]):
+      for flip in (1, -1):
+        corners = self.corners([flip * x for x in xs])
+        roadnet.lay_decks(corners, [deck])
+        run = [c for c in corners if c.name.startswith("b1")]
+        along = [flip * c.x for c in run]
+        self.assertEqual(along, sorted(along), f"{xs} {flip}: the chain goes on and does not return: {along}")
+        self.assertLessEqual(along[0], -deck.bridge.half - 0.5, f"{xs} {flip}: the first foot lies behind the deck's start")
+        self.assertGreaterEqual(along[-1], deck.bridge.half + 0.5, f"{xs} {flip}: the last foot lies behind the deck's end")
+
+  def test_the_tip_of_a_hook_is_left_out_and_a_junction_or_a_long_turn_is_not(self):
+    def chain(points, names=None):
+      out = [roadnet.Corner(n or f"r1f{k}", x, y, 0.0) for k, ((x, y), n) in enumerate(zip(points, names or [None] * len(points)))]
+      for a, b in zip(out, out[1:]):
+        a.target = b.name
+      return out
+    # the road runs east, goes 6 past the join and comes back 5 to turn south
+    hooked = chain([(0, 0), (30, 0), (36, 1), (31, -3), (30, -30)])
+    self.assertEqual(roadnet.drop_hooks(hooked), 1)
+    self.assertEqual([c.name for c in hooked], ["r1f0", "r1f1", "r1f3", "r1f4"])
+    self.assertEqual(hooked[1].target, "r1f3")
+    # a hairpin of long legs is a road's own turn, a right angle is not a hook, and a junction's corner is never left out
+    self.assertEqual(roadnet.drop_hooks(chain([(0, 0), (60, 0), (0, 5), (-40, 30)])), 0)
+    self.assertEqual(roadnet.drop_hooks(chain([(0, 0), (30, 0), (30, -6), (30, -40)])), 0)
+    self.assertEqual(roadnet.drop_hooks(chain([(0, 0), (30, 0), (36, 1), (31, -3), (30, -30)], [None, None, "j4", None, None])), 0)
+    # the ends of a chain stay
+    ends = chain([(0, 0), (5, 1)])
+    self.assertEqual(roadnet.drop_hooks(ends), 0)
+
   def test_a_road_that_runs_the_other_way_is_carried_in_its_own_direction(self):
     corners = self.corners([150, 100, 50, 0, -50, -100, -150])
     roadnet.lay_decks(corners, [self.deck()])
