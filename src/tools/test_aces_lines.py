@@ -81,6 +81,32 @@ class TurnTest(unittest.TestCase):
         self.assertIn('the short leg is 9 m', text)
 
 
+class MinutesTest(unittest.TestCase):
+
+    def line(self, metres):
+        """A rail line of two corners, `metres` long."""
+        return lines.Net([{'targetname': 'a', 'target': 'b', 'net': 'rail', 'origin': '0 0 0'},
+                          {'targetname': 'b', 'net': 'rail', 'origin': f'{metres} 0 0'}])
+
+    def test_a_short_line_runs_the_least(self):
+        self.assertEqual(lines.game_minutes(self.line(5000)), lines.MIN_MINUTES)
+        self.assertEqual(lines.game_minutes(lines.Net([])), lines.MIN_MINUTES)
+
+    def test_a_long_line_runs_for_the_train_to_drive_it_with_some_to_spare(self):
+        metres = 21600
+        minutes = lines.game_minutes(self.line(metres))
+        self.assertGreater(minutes, metres / lines.TRAIN_PACE / 60)
+        self.assertGreaterEqual(minutes / (metres / lines.TRAIN_PACE / 60), 1.2)
+        self.assertEqual(minutes, 57)
+
+    def test_the_longest_line_sets_it(self):
+        net = lines.Net([{'targetname': 'a', 'target': 'b', 'net': 'rail', 'origin': '0 0 0'},
+                         {'targetname': 'b', 'net': 'rail', 'origin': '5000 0 0'},
+                         {'targetname': 'c', 'target': 'd', 'net': 'rail', 'origin': '0 900 0'},
+                         {'targetname': 'd', 'net': 'rail', 'origin': '30000 900 0'}])
+        self.assertEqual(lines.game_minutes(net), 79)
+
+
 class PlanTest(unittest.TestCase):
 
     def test_a_train_stands_at_each_end_of_a_rail_line_and_lorries_at_each_aerodrome(self):

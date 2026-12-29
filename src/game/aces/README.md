@@ -1192,7 +1192,7 @@ comes about on the spot over three seconds, to the left, as a driver turns, and 
 A vehicle waits behind the one before it, braking so as to stop short
 of it with a gap of its type's between their bumpers, and behind a wreck until it is cleared away, which it stops
 for at once, and does not brake for;
-one that has waited fifteen seconds behind another that moves, which is not its own, drives on. A corner's `wait` stops it there.
+one that has waited fifteen seconds behind another that moves, which is not its own, drives on. A corner's `wait` stops it there, and a train that has stood at one sets off with its cars a few metres behind its locomotive and does not close up, so that no map uses it yet.
 
 ### Trains and tows
 
