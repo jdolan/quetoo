@@ -10,14 +10,15 @@ half second). It answers with the legs where a vehicle stopped, turned back at a
 or stood more than 2 m from the ground, and with the legs that no vehicle drove.
 
 Usage:
-    aces_lines.py run <map> [--tree DIR] [--data DIR] [--lorries 3] [--lorry-speed 12] [--game-minutes 40]
+    aces_lines.py run <map> [--tree DIR] [--data DIR] [--lorries 3] [--lorry-speed 12] [--game-minutes N]
                             [--spacing 1500] [--port 31790] [--out DIR]
     aces_lines.py report <map> <server.log> [--data DIR]
     aces_lines.py net <map> [--data DIR]
 
 `run` needs the tree built (`make -j8`, with the aces game), and prints the report; the exit status is 1 if it
 found anything. `report` reads the log of an earlier run, which `run` keeps in `<out>/write`. The server
-runs a thousand times as fast as the game does, and a run of forty game minutes takes a few seconds.
+runs a thousand times as fast as the game does, and a run of forty game minutes takes a few seconds. A run is as long as it takes
+a train to drive the longest rail line, with a quarter to spare, and forty game minutes at the least; `--game-minutes` sets it.
 
 The net itself is checked as well, which no vehicle need drive to show, and `net` does that alone, with no game: a corner with
 two neighbours at which the road turns back by more than 110 degrees, named with its place and the length of its short leg, as
@@ -69,6 +70,12 @@ INTERVAL = 500
 
 # the most that the log may grow to, in bytes, before the run is stopped
 MAX_LOG = 600 << 20
+
+# the pace of the train that `plan` sets, in metres a second: its slowest car's (a closed rail car's, 8: the jinty's own is 12), which a
+# consist drives at, and what a run is long enough for the longest rail line at, with a quarter to spare and 40 minutes at the least
+TRAIN_PACE = 8.0
+TRAIN_SPARE = 1.25
+MIN_MINUTES = 40.0
 
 # how far from an aerodrome the road that serves it may end, in metres
 APRON = 700.0
@@ -150,6 +157,10 @@ class Net:
 
     def distance(self, a, b):
         return math.hypot(self.at[a][0] - self.at[b][0], self.at[a][1] - self.at[b][1])
+
+    def length(self, piece):
+        """The length in metres, on the plan, of a piece of net."""
+        return sum(self.distance(a, b) for a, b in self.legs(piece))
 
     def between(self, a, b, limit):
         """The legs of the shortest road from corner a to corner b, if it is no longer than the limit in metres:
@@ -271,6 +282,13 @@ def plan(net, aerodromes, lorries, spacing, lorry_speed):
                 stands.append(('lorry', name, start))
 
     return text, stands
+
+
+def game_minutes(net):
+    """How long a run is, in minutes of game time, for a train to drive the map's longest rail line from end to end at the
+    consist's pace, with some to spare: 40 at the least, which the lorries' roads want."""
+    longest = max((net.length(piece) for piece in net.pieces('rail')), default=0.0)
+    return max(MIN_MINUTES, math.ceil(longest / TRAIN_PACE / 60 * TRAIN_SPARE))
 
 
 def scenario(game_map, vehicles):
@@ -481,7 +499,7 @@ def report(net, aerodromes, game_map, found, stands=None, grounds=None):
         began = trains_began(net, found, piece, ends)
         # an end is reached by a train that began at another end, and not by the one that began there
         both = {end: any(s['a'] == end for other in ends if other != end for items in began[other] for s in items) for end in ends}
-        length = sum(net.distance(a, b) for a, b in legs)
+        length = net.length(piece)
         out.append(f"rail line {ends[0]}..{ends[-1] if len(ends) > 1 else ends[0]}: {length / 1000:.1f} km, {len(piece)} corners, "
                    f"{len(done)} of {len(legs)} legs driven; ends reached: " + ', '.join(f"{e} {'yes' if v else 'NO'}" for e, v in both.items()))
         for end in ends:
@@ -613,10 +631,11 @@ def cmd_run(args):
         sys.exit(f'{args.map} has no corners in {args.data}/scenarios/{args.map}')
 
     vehicles, stands = plan(net, aerodromes, args.lorries, args.spacing, args.lorry_speed)
+    minutes = args.game_minutes if args.game_minutes is not None else game_minutes(net)
     trains = sum(1 for s in stands if s[0] == 'train')
     lorries = sum(1 for s in stands if s[0] == 'lorry')
     print(f'{args.map}: {trains} trains, one at each end of {len(net.pieces("rail"))} rail lines, and {lorries} lorries '
-          f'from {len(aerodromes)} aerodromes')
+          f'from {len(aerodromes)} aerodromes, for {minutes:g} game minutes')
 
     out = Path(args.out or tempfile.mkdtemp(prefix=f'aces_lines_{args.map}_')).resolve()
     stage = out / 'stage' / 'aces'
@@ -655,7 +674,7 @@ def cmd_run(args):
         server = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=server_log, stderr=subprocess.STDOUT, cwd=tree)
 
     # an unthrottled server plays a thousand game seconds in one of ours, and logs a hundred thousand lines in that
-    target = args.game_minutes * 60000
+    target = minutes * 60000
     started = time.time()
     try:
         ai_profile.wait_for_server(args.port, server)
@@ -714,7 +733,7 @@ def main():
     run.add_argument('--lorries', type=int, default=3, help='lorries from each aerodrome')
     run.add_argument('--lorry-speed', type=float, default=12.0, help="their speed in m/s: a lorry's own is 6, which takes long")
     run.add_argument('--spacing', type=float, default=1500.0, help='how far apart along the road each aerodrome\'s lorries begin, in metres')
-    run.add_argument('--game-minutes', type=float, default=40.0, help='how much game time to run')
+    run.add_argument('--game-minutes', type=float, default=None, help='how much game time to run: by default, for a train to drive the longest rail line, with some to spare, and 40 at the least')
     run.add_argument('--timeout', type=float, default=600.0, help='real seconds to run for, at most')
     run.add_argument('--port', type=int, default=31790)
     run.add_argument('--out', help='where the stage, the write directory and the log are kept (default a temporary directory)')
