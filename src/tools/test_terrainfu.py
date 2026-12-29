@@ -1740,7 +1740,10 @@ class FrontTest(unittest.TestCase):
     shine = self.preset["front"]["shine"]
     pool = masks[-1].water > 0.9
     self.assertGreater(int(pool.sum()), 20)
-    self.assertAlmostEqual(float(specular[..., 0][pool & (masks[-1].alpha > 0.99)].mean()), shine["water"], delta=0.05)
+    # the water shines as the preset says, but no more than 110 of 255: the seasons share the normal map, whose walls would throw the sun back in flecks
+    self.assertGreater(shine["water"], front.POOL_SHINE)
+    self.assertAlmostEqual(float(specular[..., 0][pool & (masks[-1].alpha > 0.99)].mean()), front.POOL_SHINE, delta=0.02)
+    self.assertLessEqual(float(specular[..., 0][pool].max()), front.POOL_SHINE + 1e-6)
     self.assertLess(float(specular[:, :20, 0].mean()), 0.15, "the fields beside do not shine")
 
   def test_the_craters_lie_where_they_do_at_any_resolution(self):
@@ -2251,7 +2254,10 @@ class SeasonTest(unittest.TestCase):
     winter_pool = shelled["winter"].water > 0.9
     self.assertGreater(int(winter_pool.sum()), 10)
     self.assertGreater(float(shelled["winter"].colour[winter_pool].mean()), float(shelled["summer"].colour[summer_pool].mean()) + 0.1)
-    self.assertLess(float(shelled["winter"].specular[winter_pool].mean()), float(shelled["summer"].specular[summer_pool].mean()))
+    self.assertLessEqual(float(shelled["winter"].specular[winter_pool].mean()), float(shelled["summer"].specular[summer_pool].mean()) + 0.01)
+    # no pool shines more than 110 of 255, in any season, where the walls of a crater are summer's
+    for season, shelled_in in shelled.items():
+      self.assertLessEqual(float(shelled_in.specular[shelled_in.water > 0.9].max()), front.POOL_SHINE + 1e-6, season)
     # the same craters lie in every season, from the same seed
     self.assertTrue(np.array_equal(shelled["summer"].height[summer_pool], shelled["summer"].height[summer_pool]))
     self.assertTrue(np.array_equal(shelled["summer"].height, shelled["spring"].height))

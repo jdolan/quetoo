@@ -31,6 +31,10 @@ from toolcommon import at_pixels, load_rgb, open_image, smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
+# how much, at most, the water of a crater shines in the specular map, 110 of 255 (Jay's film, 28 Dec 2026): the four seasons share
+# summer's normal map, where a crater that is flooded in autumn or spring, or frozen in winter, still has its walls, and a bright pool
+# throws the sun back in ragged white pieces, which the darker mud shows as flecks like snow
+POOL_SHINE = 110.0 / 255.0
 
 # the cells of the grid the craters are dealt to, in units: each falls anywhere within its cell, so that it lies in
 # the world, and not at a texel
@@ -406,7 +410,8 @@ class Front:
     shine = p["shine"]
     specular = np.full(mask.shape, shine["earth"], dtype=np.float32)
     specular += (shine["mud"] - specular) * np.maximum(bowl, trench * 0.6)
-    specular += (shine["water"] * thawed + shine.get("ice", shine["water"]) * (1.0 - thawed) - specular) * pool
+    pools = np.minimum(shine["water"] * thawed + shine.get("ice", shine["water"]) * (1.0 - thawed), POOL_SHINE)
+    specular += (pools - specular) * pool
     specular -= specular * 0.7 * wire
     self.specular = specular
     self.water = pool

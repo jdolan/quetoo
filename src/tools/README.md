@@ -763,6 +763,8 @@ keep their own colour, and as little as snow lies thick on it, so that winter ha
 of the ground there is shelled, with a soft step at its edge, so that its earth, mud, spoil and craters read darker than the ploughland beside it.
 The eight maps' presets carry both, by season (`ground.EARTH` and `FRONT_EARTH`: summer 1.5 1.45 and 2.0 1.5, autumn 1.25 1.25 and 1.6 1.4, spring 1.25 1.22 and
 1.6 1.4, winter none); another preset has none until it is given one.
+The water of a crater shines no more than 110 of 255 in the specular map, whatever the season's `shine`, frozen or not (`front.POOL_SHINE`): the four seasons
+share summer's normal map, whose crater walls would throw the sun back in ragged white pieces from a brighter pool.
 
 `--front-relief GAIN` paints the front's craters and trenches GAIN times as steep in the normal map, and no deeper in the height that
 parallax reads (default 1): a lower roughness takes their depth from the front, which is painted in metres, and the old roughness over
