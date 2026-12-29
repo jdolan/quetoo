@@ -4,8 +4,9 @@
 the relief that is finer than that. A surveyor walks the line sideways, a few tens of units either way, to where the ground serves it better.
 This does so for each line, on the heightmap at its own resolution: it lays the profile of least earthwork along the line, and moves the line, at each
 station, to the offset whose ground is nearest that profile, by dynamic programming over the offsets of a lattice with a penalty for each sideways
-step, and again with the new line's profile, for as long as the earthwork is less. It keeps each line's ends where they are, its curves no tighter
-than the line's radius (`railnet.ease`), and off the ground that `railnet` keeps lines off, and roads that it did not cross before.
+step, and again with the new line's profile, for as long as the earthwork is less. The ends move with it, along the line's normal, or stay where they are
+(`--end-taper`); on built ground, where a band is painted and houses stand, it may move a little (`--city`, `--built-reach`); it keeps its curves no tighter
+than the line's radius (`railnet.ease`), and off the ground that `railnet` keeps lines off, and off roads that it did not cross before.
 
 It writes the lines as points, `{"lines": [[[x, y], ...], ...]}`, which `terrainfu railnet --drawn` lays the track along and `raillayer` draws, as a
 surveyed line is: its heights are the heightmap's as it is made without grading, so run it over images that were made so.
@@ -27,6 +28,7 @@ WORKERS = 8  # processes that measure the swings of a place, which is most of th
 STARTS = 3  # the lines that the swings begin from: the best that each penalty made, and the line as it was
 SWEEPS = 80  # the most swings
 END_TAPER = 0.0  # units over which a swing dies away before an end, which then stays where it is (none: the ends move too, within the reach)
+BUILT_REACH = 10.0  # how far a line may move on built ground (`--city`): where a painted band or houses stand, a few units is all that they allow
 PEAKS = 4  # the farthest places tried in turn, until a swing about one serves
 PEAK_APART = 150.0  # units between them
 WIDTHS = (100.0, 200.0, 400.0)  # the swings' widths along the line, in units
@@ -89,12 +91,17 @@ def bump(t):
   return np.where(np.abs(t) < 1.0, np.cos(np.pi * t / 2.0) ** 2, 0.0)
 
 
-def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADIUS, say=None):
+def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADIUS, say=None, end_taper=None, built=None, built_reach=BUILT_REACH):
   """One line moved: (the new points, its measure before, its measure after). `line` is an array of (x, y). `say` is told each improvement.
 
   The line is carried by an offset at each station of its own, from its ends, which stay where they are; the offsets are put right, first at
   every station at once, by dynamic programming over a lattice of offsets, and then by moving one place at a time, as a surveyor would: a swing
-  of the line of some width sideways about the place where its profile is farthest from the ground, kept if the earthwork is less by `score`."""
+  of the line of some width sideways about the place where its profile is farthest from the ground, kept if the earthwork is less by `score`.
+
+  `end_taper` (default END_TAPER) is the length over which a swing dies away before an end, which stays where it is if it is any. `built`, a
+  function of points that says which stand on built ground, limits the line to `built_reach` of where it was there."""
+  if end_taper is None:
+    end_taper = END_TAPER
   base = railnet.resample(line, railnet.STEP)
   n = normals(base)
   offsets = np.arange(-reach, reach + offset / 2, offset)
@@ -110,6 +117,12 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
   barred |= ground.water[rows, cols]
   barred |= ground.wall[rows, cols]
   road = ground.road[rows, cols] & ~ground.road[rows[:, k0], cols[:, k0]][:, None]
+  # built ground: the line was drawn there, and its bed and its band are painted, and houses stand beside it: it may move a little, and no more
+  reach_at = np.full(count, float(reach))
+  if built is not None:
+    where = built(q.reshape(-1, 2)).reshape(count, len(offsets))
+    barred |= where & (np.abs(offsets)[None, :] > built_reach)
+    reach_at = np.where(built(base), min(built_reach, reach), float(reach))
   barred[:, k0] = False
   barred[0, :] = barred[-1, :] = True
   barred[0, k0] = barred[-1, k0] = False
@@ -117,7 +130,7 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
   # a swing may die away over END_TAPER units before either end, which then stays; by default the ends move with the rest, along the line's normal:
   # sideways along the map's edge, and a railhead in open country
   at = np.arange(count) * railnet.STEP
-  taper = np.clip(np.minimum(at, at[-1] - at) / END_TAPER, 0.0, 1.0) if END_TAPER > 0 else np.ones(count)
+  taper = np.clip(np.minimum(at, at[-1] - at) / end_taper, 0.0, 1.0) if end_taper > 0 else np.ones(count)
 
   def lay(o):
     eased, _ = railnet.ease(base + n * o[:, None], radius)
@@ -129,6 +142,11 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
     c = np.clip(np.round((path[:, 0] + ground.size / 2) / ground.cell).astype(int), 0, ground.n - 1)
     if (shut[r, c] & ~shut_at_first[r, c]).any():
       return False
+    if built is not None:
+      # on built ground, no farther from the original than built_reach (a little over, for the easing)
+      on = built(path)
+      if on.any() and (tree.query(path[on])[0] > built_reach + 2.0).any():
+        return False
     angles, along = crossings(ground, path)
     return (len(angles) <= len(start[0]) and sum(a < CROSSING_ANGLE for a in angles) <= sum(a < CROSSING_ANGLE for a in start[0])
             and along <= start[1] + 1e-6)
@@ -136,6 +154,9 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
   shut = ground.forbidden | ground.water | ground.wall
   here = np.zeros(count)
   original = lay(here)
+  if built is not None:
+    from scipy.spatial import cKDTree
+    tree = cKDTree(railnet.resample(original, 2.0))
   shut_at_first = np.zeros_like(shut)
   r0 = np.clip(np.round((ground.size / 2 - original[:, 1]) / ground.cell).astype(int), 0, ground.n - 1)
   c0 = np.clip(np.round((original[:, 0] + ground.size / 2) / ground.cell).astype(int), 0, ground.n - 1)
@@ -155,7 +176,7 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
       warnings.simplefilter("ignore", DeprecationWarning)
       pool = multiprocessing.get_context("fork").Pool(WORKERS)
   try:
-    return shift_with(pool, ground, base, n, count, k0, offset, offsets, heights, barred, road, taper, reach, lay, allowed, original, start, say)
+    return shift_with(pool, ground, base, n, count, k0, offset, offsets, heights, barred, road, taper, reach_at, lay, allowed, original, start, say)
   finally:
     if pool:
       pool.terminate()
@@ -262,6 +283,25 @@ def swing(pool, ground, base, count, taper, reach, lay, allowed, score, best_o, 
   return best_o, best_m, best_path
 
 
+def built_ground(path, size):
+  """A function of points that says which stand on the built ground of the mask at `path`, which covers `size` units (its pixels' centres at the corners')."""
+  from PIL import Image
+  try:
+    with Image.open(path) as image:
+      mask = np.asarray(image.convert("L")) > 127
+  except OSError as e:
+    raise ShiftError(f"{path}: {e}") from e
+  rows, cols = mask.shape
+
+  def built(pts):
+    pts = np.asarray(pts)
+    r = np.clip(np.round((size / 2 - pts[:, 1]) / size * (rows - 1)).astype(int), 0, rows - 1)
+    c = np.clip(np.round((pts[:, 0] + size / 2) / size * (cols - 1)).astype(int), 0, cols - 1)
+    return mask[r, c]
+
+  return built
+
+
 def read_lines(path, size):
   from . import rails
   return rails.read(path, size, ShiftError)
@@ -279,6 +319,11 @@ def add_arguments(p):
   p.add_argument("--cell", type=float, default=railnet.CELL, help=f"the work grid's cell, in units (default {railnet.CELL:g})")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far either side of a line it may move (default {REACH:g})")
   p.add_argument("--radius", type=float, default=railnet.MIN_RADIUS, help=f"the tightest curve a line may have (default {railnet.MIN_RADIUS:g})")
+  p.add_argument("--end-taper", type=float, default=END_TAPER, metavar="UNITS",
+                 help="a swing dies away over this many units before an end, which then stays where it is: a station, a tunnel's mouth (default: the ends move too)")
+  p.add_argument("--city", metavar="PNG", help="a mask of the built ground, over --size, white where a painted band or houses stand (the city layer, <name>-city.png)")
+  p.add_argument("--built-reach", type=float, default=BUILT_REACH,
+                 help=f"how far a line may move on that ground (default {BUILT_REACH:g}), where it may move --reach elsewhere")
   p.add_argument("-o", "--output", required=True, metavar="JSON", help="writes the lines as points")
 
 
@@ -287,9 +332,11 @@ def run(args) -> int:
   try:
     lines = read_lines(args.lines, args.size)
     ground = railnet.build_ground(args, exact=True)
+    built = built_ground(args.city, args.size) if args.city else None
     out, said = [], []
     for k, line in enumerate(lines, 1):
-      moved, before, after = shift_line(ground, line, args.reach, radius=args.radius, say=lambda text, k=k: print(f"terrainfu railshift: line {k}: {text}", file=sys.stderr))
+      moved, before, after = shift_line(ground, line, args.reach, radius=args.radius, end_taper=args.end_taper, built=built, built_reach=args.built_reach,
+                                        say=lambda text, k=k: print(f"terrainfu railshift: line {k}: {text}", file=sys.stderr))
       out.append(moved)
       said.append((before, after))
       print(f"terrainfu railshift: line {k}: deepest departure {before[0]:.2f} to {after[0]:.2f} units, earth {before[1]:.0f} to {after[1]:.0f}, "

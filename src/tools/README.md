@@ -1301,6 +1301,9 @@ track along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` i
 - Then one place at a time: a swing of the offsets, of a width of 100, 200 or 400 units, either way by 6 to 48, about the stations where the profile is
   farthest from the ground, the farthest first; the swing that most lessens the score, which is the deepest departure of the profile from the ground and,
   at 800 square units of earth to the unit, the earth moved, is kept, and so on until none serves. A swing dies away over 150 units before an end.
+- `--end-taper UNITS` keeps the ends where they are (a station, a tunnel's mouth): a swing dies away over that length before each. By default the ends move
+  with the line, along its normal. `--city PNG` is a mask of the built ground (the city layer, `<name>-city.png`) over `--size`: where a painted band or houses
+  stand a line moves no more than `--built-reach` (default 10) from where it was, and the full `--reach` elsewhere.
 - Every candidate is eased (`railnet.ease`) so that no curve is tighter than `--radius` (300), and is kept only if it stands on nothing that `railnet`
   keeps lines off that the line did not, in the water or the front or at the edge, and crosses no more roads, nor more obliquely (under 55 degrees), nor
   runs along one for longer.

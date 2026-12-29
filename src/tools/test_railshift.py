@@ -70,6 +70,29 @@ class RailshiftTest(unittest.TestCase):
     self.assertEqual(tuple(np.round(path[0], 3)), (-700.0, 0.0))
     self.assertEqual(tuple(np.round(path[-1], 3)), (700.0, 0.0))
 
+  def test_on_built_ground_a_line_moves_only_a_little(self):
+    g, (path, before, after) = self.moved(built=lambda pts: np.ones(len(pts), dtype=bool), built_reach=10.0)
+    self.assertLessEqual(float(np.abs(path[:, 1]).max()), 12.0)
+
+  def test_where_the_ground_is_open_the_line_moves_the_full_reach_and_where_it_is_built_it_does_not(self):
+    # built beyond 300 units either side of the ridge, open about it
+    g, (path, before, after) = self.moved(built=lambda pts: np.abs(np.asarray(pts)[:, 0]) > 300.0, built_reach=10.0)
+    near = path[np.abs(path[:, 0]) < 40.0]
+    self.assertGreater(float(near[:, 1].mean()), 15.0, "it reached the gap in the open")
+    far = path[np.abs(path[:, 0]) > 320.0]
+    self.assertLessEqual(float(np.abs(far[:, 1]).max()), 12.0, "and stayed within a little of where it was on the built ground")
+
+  def test_a_mask_of_the_built_ground_is_read_from_a_png(self):
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as folder:
+      mask = np.zeros((11, 11), np.uint8)
+      mask[5, 5] = 255  # the middle pixel, at the middle of the map
+      Image.fromarray(mask, "L").save(os.path.join(folder, "city.png"))
+      built = railshift.built_ground(os.path.join(folder, "city.png"), 100.0)  # 10 units a pixel
+      self.assertEqual(built([[0.0, 0.0], [4.0, -4.0], [30.0, 0.0], [-100.0, 100.0]]).tolist(), [True, True, False, False])
+      with self.assertRaises(railshift.ShiftError):
+        railshift.built_ground(os.path.join(folder, "missing.png"), 100.0)
+
   def test_a_line_over_ground_that_serves_it_stays_put(self):
     g, (path, before, after) = self.moved(lambda x, y: 100.0 + 0.01 * x)
     self.assertLessEqual(after[0], before[0] + 1e-6)
@@ -103,7 +126,7 @@ class RailshiftTest(unittest.TestCase):
       with open(lines, "w", encoding="utf-8") as f:
         f.write('// a line\n{"lines": [[[-700, 0], [700, 0]]]}\n')
       args = argparse.Namespace(name="m", lines=lines, images=folder, size=SIZE, z_range=RANGE, aerodromes=None, keep_off=[], village_spur=300.0,
-                                cell=25.0, reach=railshift.REACH, radius=railnet.MIN_RADIUS, output=out)
+                                cell=25.0, reach=railshift.REACH, radius=railnet.MIN_RADIUS, end_taper=0.0, city=None, built_reach=10.0, output=out)
       import contextlib
       import io
       with contextlib.redirect_stderr(io.StringIO()) as err, mock.patch.object(railshift, "PENALTIES", (0.1,)), mock.patch.object(railshift, "ROUNDS", 2), \
