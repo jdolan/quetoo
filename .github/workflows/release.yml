@@ -3,6 +3,7 @@ name: Release
 # A version tag releases the product that its prefix names, as configure.ac's product table does (#1226).
 # v1.2.3 releases Quetoo, as the repository's latest release, which Quetoo's installer updates from.
 # aces-v0.1.0 releases Aces, which is never marked latest: Aces's installer takes the newest aces-v*.
+# Its files are published again under the tag latest-aces, for the website to link to.
 #
 # A dry run builds, signs, notarizes and packages the product, as artifacts of the run, and releases
 # nothing: no release, no tag, nothing to S3 and nothing to itch.io. It may run from any branch, with
@@ -678,6 +679,21 @@ jobs:
           gh release upload "$TAG" --clobber "${assets[@]}"
         else
           gh release create "$TAG" --target "$SHA" --title "$NAME v$VERSION" --notes-file notes.md --latest=$latest "${assets[@]}"
+        fi
+
+        # GitHub keeps /releases/latest/download/ for the repository's latest release, which is Quetoo's. Another
+        # product's latest files are at /releases/download/latest-<product>/. The tag must not begin with the
+        # product's release prefix, or installed copies would take it for a version.
+        if [ $latest = false ]; then
+          moving=latest-$PRODUCT
+          about="The files of [$NAME v$VERSION](https://github.com/$GH_REPO/releases/tag/$TAG), at an address that stays the same from release to release."
+          if gh release view "$moving" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$moving" -f sha="$SHA" -F force=true >/dev/null
+            gh release upload "$moving" --clobber "${assets[@]}"
+            gh release edit "$moving" --notes "$about" --latest=false
+          else
+            gh release create "$moving" --target "$SHA" --title "$NAME, latest release" --notes "$about" --latest=false "${assets[@]}"
+          fi
         fi
 
   publish-itch:
