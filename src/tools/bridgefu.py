@@ -38,6 +38,11 @@ PIER = 1.2  # a pier's thickness along the deck
 SPAN_LENGTH = 13.0  # the longest span between piers, about
 SINK = 15.0  # a pier stands this far below the water
 RAMP_SINK = 2.0  # and a ramp's foot this far below the ground, so that no gap shows between them
+# The road's metal in each season but summer, the roads' own colour there: the mean of the painted roads on the ground of the seven maps whose
+# roads are of one earth (every map but London, whose streets are darker, (119, 111, 100) in summer to (97, 91, 86) in winter), by season,
+# sampled along their middles, as `aces-sources/tools/maps/road_colours.py` does. Summer's is as it was drawn first, (178, 160, 126), a
+# little paler and warmer than the summer roads' (165, 161, 131), and the texture of the maps that are baked.
+ROAD_SEASONS = {"autumn": (136.3, 122.7, 93.2), "spring": (143.1, 138.7, 103.9), "winter": (89.0, 83.5, 75.6)}
 
 
 class BridgeBuildError(ValueError):
@@ -127,7 +132,7 @@ def build(entities, bridges, seed: int = 1916) -> list:
 
 def paint(directory: str, seed: int = 1916):
   """Draws the bridge's stone and its road, each `SPAN` units across in `PIXELS`, with a normal map, `_norm`, and a specular map,
-  `_spec`, beside it, and its .mat."""
+  `_spec`, beside it, and its .mat; and the road again for each season, `ROAD_SEASONS`."""
   import numpy as np
   from scipy import ndimage
   rng = random.Random(seed)
@@ -183,6 +188,11 @@ def paint(directory: str, seed: int = 1916):
   colour = colour + 36 * np.clip(pebbles, 0, 1)[..., None] - 70 * ndimage.gaussian_filter(flecks, 0.8, mode="wrap")[..., None] * 3
   height = 0.012 * fine + 0.01 * mid + 0.02 * np.clip(pebbles, 0, 1)
   save_picture(colour, os.path.join(directory, "bridge-road.jpg"))
+  # each season's, the same metal and pebbles under that season's tone: the game takes `bridge-road-<season>` for the texture, and the
+  # summer's normal and specular maps for its own
+  mean = colour.reshape(-1, 3).mean(axis=0)
+  for season, tone in ROAD_SEASONS.items():
+    save_picture(colour * (np.array(tone, np.float32) / mean), os.path.join(directory, f"bridge-road-{season}.jpg"))
   save_picture(normal_map(ndimage.gaussian_filter(height, 0.6, mode="wrap"), k) * 255, os.path.join(directory, "bridge-road_norm.jpg"))
   shine = np.clip(0.12 + 0.05 * mid + 0.15 * np.clip(pebbles, 0, 1), 0.03, 0.4) * 255
   save_picture(np.dstack([shine] * 3), os.path.join(directory, "bridge-road_spec.jpg"))
