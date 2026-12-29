@@ -671,7 +671,7 @@ static void R_SetDirectionalCascade(RenderDirectionalCascades *out, int32_t casc
 /**
  * @brief Fits the light's cascades to the view: each but the last a square across the light, about
  * the view, a quarter the size of the next, the farthest reaching `r_shadowDirectionalDistance` from
- * it; and the last the whole world.
+ * it; and the last the whole world, or the part of it that the world's `shadow_bounds` names.
  * @details The squares depend on nothing but where the view is: not on the way that it looks, nor on
  * its field of view, so that turning, banking and zooming move no cascade's edge across the world.
  * As each is a quarter the size of the next, the texels of the cascade that draws a shadow are about
@@ -714,7 +714,17 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
       bounds.maxs.x = x + half;
       bounds.maxs.y = y + half;
     } else {
-      const Vec3 extent = Box3_Size(world);
+      const Box3 part = renderModels.world->bsp->shadowBounds;
+      if (!Box3_IsNull(part)) {
+        const Box3 across = Mat4_TransformBounds(out->view, part);
+
+        bounds.mins.x = across.mins.x;
+        bounds.mins.y = across.mins.y;
+        bounds.maxs.x = across.maxs.x;
+        bounds.maxs.y = across.maxs.y;
+      }
+
+      const Vec3 extent = Box3_Size(bounds);
       texel = Maxf(extent.x, extent.y) / size;
     }
 
@@ -992,8 +1002,7 @@ static bool R_IsDirectionalCascadeBox(const RenderDirectionalCascades *cascades,
  * @details The blocks' draw elements carry their surface flags, which the lumped depth pass
  * elements do not, so that sky, which would otherwise shade the whole world, can be skipped. A block,
  * and then a draw, that lies outside the cascade's square is skipped too, as it can cast nothing into
- * it: a near cascade draws the few that the view stands among, and not the world. The last spans the
- * world, and holds them all.
+ * it: a near cascade draws the few that the view stands among, and not the world.
  * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
  */
 static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectionalCascades *cascades, int32_t cascade,
@@ -1008,13 +1017,12 @@ static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectiona
   }, sizeof(RenderDirectionalShadowLocals));
 
   // the blocks' bounds, and their draws', are in the model's space
-  const bool all = cascade == cascades->cascades - 1;
   const Mat4 matrix = Mat4_Concat(cascades->view, e->matrix);
 
   const RenderBspBlock *block = in->blocks;
   for (int32_t i = 0; i < in->numBlocks; i++, block++) {
 
-    if (!all && !R_IsDirectionalCascadeBox(cascades, cascade, matrix, block->visibleBounds)) {
+    if (!R_IsDirectionalCascadeBox(cascades, cascade, matrix, block->visibleBounds)) {
       continue;
     }
 
@@ -1025,7 +1033,7 @@ static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectiona
         continue;
       }
 
-      if (!all && !R_IsDirectionalCascadeBox(cascades, cascade, matrix, draw->bounds)) {
+      if (!R_IsDirectionalCascadeBox(cascades, cascade, matrix, draw->bounds)) {
         continue;
       }
 
@@ -1169,11 +1177,6 @@ static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
  * cascade's extents, across the light.
  */
 static bool R_IsDirectionalCascadeCaster(const RenderDirectionalCascades *cascades, const RenderEntity *e, int32_t cascade) {
-
-  if (cascade == cascades->cascades - 1) {
-    return true;
-  }
-
   return R_IsDirectionalCascadeBox(cascades, cascade, cascades->view, e->absModelBounds);
 }
 

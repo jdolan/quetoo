@@ -823,6 +823,42 @@ static void R_LoadBspSky(RenderModel *mod) {
 }
 
 /**
+ * @brief Resolves the worldspawn's `shadow_bounds`: the rectangle of the world, min x, min y, max x,
+ * max y, to which the sun's farthest shadow cascade is fit, rather than to the whole world, so that
+ * coarse land drawn beyond it to the horizon, which needs no shadows, spreads none of its texels. It
+ * spans the lowest to the highest of the world's land, and not the sky above it, which takes no
+ * shadow, and would stretch the cascade toward a low sun. A malformed key is none.
+ */
+static void R_LoadBspShadowBounds(RenderModel *mod) {
+
+  mod->bsp->shadowBounds = Box3_Null();
+
+  const Entity *pair = Entity_Value(Cm_Worldspawn(), "shadow_bounds");
+  if (!pair->nullableString) {
+    return;
+  }
+
+  Box3 land = Box3_Null();
+
+  const RenderBspDrawElements *draw = mod->bsp->drawElements;
+  for (int32_t i = 0; i < mod->bsp->numDrawElements; i++, draw++) {
+    if (!(draw->surface & SURF_SKY)) {
+      land = Box3_Union(land, draw->bounds);
+    }
+  }
+
+  const Vec4 v = pair->vec4;
+  const Box3 bounds = Box3_Intersection(mod->bounds, MakeBox3(MakeVec3(v.x, v.y, land.mins.z), MakeVec3(v.z, v.w, land.maxs.z)));
+
+  if (!(pair->parsed & ENTITY_VEC4) || v.z <= v.x || v.w <= v.y || Box3_IsNull(bounds)) {
+    Com_Warn("Invalid shadow_bounds \"%s\": it must be min x, min y, max x, max y, within the world\n", pair->string);
+    return;
+  }
+
+  mod->bsp->shadowBounds = bounds;
+}
+
+/**
  * @brief BSP lumps required by the renderer.
  */
 #define R_BSP_LUMPS ( \
@@ -912,6 +948,9 @@ static void R_RegisterBspModel(RenderMedia *self) {
   if (Str_Compare(mod->bsp->skyName, name ?: "")) {
     R_LoadBspSky(mod);
   }
+
+  // and another part of the world to shadow to the horizon
+  R_LoadBspShadowBounds(mod);
 
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.caustics);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.occlusion);
