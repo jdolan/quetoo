@@ -161,9 +161,10 @@ jobs:
         url=https://github.com/jdolan/aces-data.git
         git ls-remote --exit-code --heads "$url" "$ref" > /dev/null || ref=main
         git clone --depth 1 --branch "$ref" --filter=blob:none --no-checkout "$url" aces-data
-        git -C aces-data sparse-checkout set --no-cone \
-          '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/models/vehicles/*/vehicle.json' \
-          '/target/aces/engines/' '/target/aces/guns/' \
+        git -C aces-data sparse-checkout set --no-cone '/target/aces/*.lst' \
+          '/target/aces/models/aircraft/*/aircraft.json' '/target/aces/models/aircraft/*/*.skin' \
+          '/target/aces/models/vehicles/*/vehicle.json' \
+          '/target/aces/engines/' '/target/aces/guns/' '/target/aces/sounds/vehicles/' \
           '/target/aces/scenarios/' '/target/aces/maps/cappy.map' '/target/aces/pics/oil/' '/target/aces/sprites/rain/'
         git -C aces-data checkout "$ref"
 
