@@ -5,6 +5,8 @@ EXTRA_DIST = \
 	requirements.txt \
 	__init__.py \
 	ai_profile.py \
+	aces_lines.py \
+	test_aces_lines.py \
 	aircraftfu.py \
 	test_aircraftfu.py \
 	blockfu.py \

@@ -861,7 +861,7 @@ typedef struct {
   Vec3 f0, f1, f2;
   float u;
   float speed, yaw;
-  uint32_t moved, waitUntil, blockedSince;
+  uint32_t moved, waitUntil, blockedSince, logged;
 
   bool turning;
   uint32_t turnStart;
@@ -878,7 +878,7 @@ typedef struct {
   } picks[4];
   int32_t numPicks;
 
-  float phase;
+  float phase, roadZ;
   Vec3 floated;
   float boundsYaw;
   bool boundsSet;
@@ -2213,6 +2213,12 @@ bool G_Ai_RosterFlies_Aces(const GameAiRoster *entry, const GameTeam *team);
  * default, leaves it to its fuel and its fights.
  */
 extern Cvar *g_aiSortie;
+
+/**
+ * @brief How often, in milliseconds, each vehicle logs where it is and what it is doing, as a `VEHICLE` line, for
+ * `src/tools/aces_lines.py`, which drives a map's roads and rails and reads them: 0, the default, logs none.
+ */
+extern Cvar *g_vehicleLog;
 
 /**
  * @brief Reads the level's `aces` and `airmen`, which `G_Ai_DrawRoster_Aces` draws from.

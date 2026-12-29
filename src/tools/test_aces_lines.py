@@ -1,0 +1,146 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import aces_lines as lines
+
+
+def corner(name, target, x, y, z=0, net='road'):
+    return {'classname': 'path_corner', 'targetname': name, 'target': target, 'origin': f'{x} {y} {z}', 'net': net}
+
+
+def chain(prefix, count, net='road', x0=0, y=0, step=100):
+    return [corner(f'{prefix}{i}', f'{prefix}{i + 1}' if i < count else '', x0 + i * step, y, 0, net) for i in range(1, count + 1)]
+
+
+def sample(t, n, state='drive', a='r2', b='r3', kind='lorry', head=-1, pos=(0, 0, 0), speed=6.0, dz=0.0, rz=0.0):
+    return dict(t=t, n=n, type=kind, head=head, pos=pos, speed=speed, state=state, a=a, b=b, dz=dz, rz=rz)
+
+
+class NetTest(unittest.TestCase):
+
+    def test_corners_of_one_name_are_one_place_and_links_run_both_ways(self):
+        net = lines.Net(chain('r', 4) + [corner('r2', 'x1', 100, 0), corner('x1', '', 100, 100)])
+        self.assertEqual(net.degree('r1'), 1)
+        self.assertEqual(net.degree('r2'), 3)
+        self.assertEqual(net.at['r2'], (200.0, 0.0, 0.0))
+        self.assertIn('r1', net.links['r2'])
+
+    def test_pieces_are_of_one_kind_of_net(self):
+        net = lines.Net(chain('r', 4) + chain('t', 3, net='rail', y=500))
+        self.assertEqual(sorted(len(p) for p in net.pieces('road')), [4])
+        self.assertEqual(sorted(len(p) for p in net.pieces('rail')), [3])
+
+    def test_a_gap_makes_two_pieces(self):
+        corners = [c for c in chain('r', 6) if c['targetname'] != 'r3']
+        self.assertEqual(len(lines.Net(corners).pieces('road')), 2)
+
+
+class PlanTest(unittest.TestCase):
+
+    def test_a_train_stands_at_each_end_of_a_rail_line_and_lorries_at_each_aerodrome(self):
+        net = lines.Net(chain('r', 30) + chain('t', 5, net='rail', y=500))
+        aerodromes = [{'classname': 'func_aerodrome_team1', 'targetname': 'field', 'origin': '10 40 0'}]
+        text, stands = lines.plan(net, aerodromes, 2, 1000, 12)
+        trains = [s for s in stands if s[0] == 'train']
+        lorries = [s for s in stands if s[0] == 'lorry']
+        self.assertEqual(sorted(s[1] for s in trains), ['t1', 't5'])
+        self.assertEqual(len(lorries), 2)
+        self.assertEqual(len(text), 4)
+        self.assertTrue(all('"target"' in t for t in text))
+        self.assertIn('consist', text[0])
+
+    def test_an_aerodrome_that_no_road_reaches_is_said_so(self):
+        net = lines.Net(chain('r', 4))
+        aerodromes = [{'classname': 'func_aerodrome_team1', 'targetname': 'lost', 'origin': '5000 5000 0'}]
+        text, stands = lines.plan(net, aerodromes, 2, 1000, 12)
+        self.assertEqual(text, [])
+        self.assertEqual(stands[0][:2], ('no road', 'lost'))
+
+    def test_the_scenario_is_a_worldspawn_and_its_vehicles(self):
+        text = lines.scenario('cappy', ['{\n}\n'])
+        self.assertIn('"classname" "worldspawn"', text)
+
+
+class SamplesTest(unittest.TestCase):
+
+    def test_a_logged_line_is_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'quetoo.log'
+            log.write_text('noise\nVEHICLE 500 12 lorry -1 -7962.0 3487.2 501.7 6.00 drive r1 r2 0.1 -2.5\n')
+            found = lines.samples(log)
+        self.assertEqual(len(found), 1)
+        self.assertEqual((found[0]['n'], found[0]['type'], found[0]['state'], found[0]['a'], found[0]['b']), (12, 'lorry', 'drive', 'r1', 'r2'))
+        self.assertEqual((found[0]['dz'], found[0]['rz']), (0.1, -2.5))
+
+
+class AnalyzeTest(unittest.TestCase):
+
+    def setUp(self):
+        self.net = lines.Net(chain('r', 8))
+
+    def kinds(self, found):
+        problems = lines.analyze(self.net, found)[0]
+        return sorted(p[1] for p in problems)
+
+    def test_a_vehicle_that_drives_is_no_problem(self):
+        found = [sample(500 * i, 1, pos=(i * 3, 0, 0)) for i in range(30)]
+        self.assertEqual(self.kinds(found), [])
+
+    def test_one_that_stands_still_for_three_seconds_is_stopped(self):
+        found = [sample(500 * i, 1, state='stopped', speed=0) for i in range(8)]
+        self.assertEqual(self.kinds(found), ['stopped'])
+
+    def test_one_that_stands_for_less_is_not(self):
+        found = [sample(500 * i, 1, state='stopped', speed=0) for i in range(4)]
+        self.assertEqual(self.kinds(found), [])
+
+    def test_one_that_is_held_by_traffic_for_long_is_reported_and_for_a_little_is_not(self):
+        self.assertEqual(self.kinds([sample(500 * i, 1, state='held', speed=0) for i in range(80)]), ['held'])
+        self.assertEqual(self.kinds([sample(500 * i, 1, state='held', speed=0) for i in range(20)]), [])
+
+    def test_a_car_that_stands_behind_its_engine_is_not_reported_alone(self):
+        found = [sample(500 * i, 2, state='stopped', speed=0, kind='closed-rail-car', head=1) for i in range(20)]
+        self.assertEqual(self.kinds(found), [])
+
+    def test_a_turn_at_a_dead_end_or_the_front_is_not_a_fault_and_another_is(self):
+        self.assertEqual(self.kinds([sample(0, 1, state='turn', a='r8', b='r8')]), [])
+        self.assertEqual(self.kinds([sample(0, 1, state='front', a='r4', b='r4')]), [])
+        self.assertEqual(self.kinds([sample(0, 1, state='turn', a='r4', b='r4')]), ['turned'])
+
+    def test_a_vehicle_that_ends_mid_road_is_a_fault(self):
+        self.assertEqual(self.kinds([sample(0, 1, state='end', a='r4', b='r4')]), ['ended'])
+        self.assertEqual(self.kinds([sample(0, 1, state='end', a='r8', b='r8')]), [])
+
+    def test_a_vehicle_that_drives_and_does_not_move_is_stalled(self):
+        found = [sample(500 * i, 1, speed=6.0, pos=(10, 0, 0)) for i in range(30)]
+        self.assertEqual(self.kinds(found), ['stalled'])
+
+    def test_a_vehicle_off_the_ground_is_reported_once_a_leg(self):
+        found = [sample(500 * i, 1, dz=-6.5, pos=(i, 0, 0)) for i in range(5)] + [sample(3000, 1, dz=999.0, a='r3', b='r4')]
+        self.assertEqual(self.kinds(found), ['height', 'height'])
+
+    def test_a_road_that_is_far_from_the_ground_is_reported_though_the_vehicle_stood_on_it(self):
+        found = [sample(500 * i, 1, rz=7.0, pos=(i, 0, 0)) for i in range(5)]
+        self.assertEqual(self.kinds(found), ['road'])
+        self.assertEqual(self.kinds([sample(500 * i, 1, rz=3.5, pos=(i, 0, 0)) for i in range(5)]), [])
+
+    def test_a_leg_between_two_samples_is_driven(self):
+        found = [sample(0, 1, a='r1', b='r2'), sample(500, 1, a='r3', b='r4', pos=(300, 0, 0))]
+        driven = lines.analyze(self.net, found)[1]
+        self.assertIn(('r2', 'r3'), driven)
+
+    def test_legs_between_corners_that_vehicles_turned_at_the_front_are_the_front_and_others_are_not(self):
+        driven_legs = [('r1', 'r2'), ('r2', 'r3'), ('r6', 'r7'), ('r7', 'r8')]
+        found = [sample(500 * i, 1, a=a, b=b, pos=(i * 3, 0, 0)) for i, (a, b) in enumerate(driven_legs)]
+        found += [sample(9000, 1, state='front', a='r3', b='r3'), sample(9500, 2, state='front', a='r6', b='r6')]
+        text, problems = lines.report(self.net, [], 'test', found)
+        self.assertEqual([p[1] for p in problems if p[1] == 'undriven'], [])
+        self.assertIn('legs lie between corners where vehicles turned round at the front', text)
+
+        text, problems = lines.report(self.net, [], 'test', found[:4])
+        self.assertEqual([p[1] for p in problems if p[1] == 'undriven'], ['undriven'])
+
+
+if __name__ == '__main__':
+    unittest.main()
