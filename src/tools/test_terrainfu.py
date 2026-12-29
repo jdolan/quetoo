@@ -1091,8 +1091,9 @@ class FieldLayoutTest(unittest.TestCase):
 
   @staticmethod
   def hashed(array):
+    """The array to nine places: arm64 fuses a multiply and an add that x86 rounds apart, and a number's last bit differs."""
     import hashlib
-    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()[:16]
+    return hashlib.sha256((np.round(np.asarray(array, np.float64), 9) + 0.0).tobytes()).hexdigest()[:16]
 
   def layout(self, size):
     fields = terrainfu.ground.Fields(np.random.default_rng(1918), size, terrainfu.ground.PRESETS["farmland"])
@@ -1101,13 +1102,13 @@ class FieldLayoutTest(unittest.TestCase):
 
   def test_cappy_s_fields_are_those_that_its_ground_was_painted_with(self):
     self.assertEqual(self.layout((16224.0, 16224.0)),
-                     ((-18, -18), (37, 37), ["3bc145067f66cc13", "e9d5b361dc7660b9", "8617fa990c73fbb5", "43d5525c1a66cab1",
-                                             "77032619d57320c9", "06d9c0e9d8ad7c8a", "bcb63e0efe0fc467"]))
+                     ((-18, -18), (37, 37), ["1ec6b0fc43acc648", "bd27c115b8789490", "aabf841fb1504d30", "7aba0bd922ef5c07",
+                                             "cdb8b1af6e01181c", "53295d8e82242ef0", "d194a8d6e00ddfcf"]))
 
   def test_a_smaller_map_s_fields_are_its_own(self):
     self.assertEqual(self.layout((4000.0, 3000.0)),
-                     ((-6, -5), (13, 11), ["c7907a2258abb991", "09e6499d75509a35", "2ea928b87fe15de0", "a3acef02c748a11a",
-                                           "945dd9843d61bcc3", "e76633e544ebfe00", "6af634ec8bfd1445"]))
+                     ((-6, -5), (13, 11), ["177aa3379cd1c5e6", "3b616d9346e6d8d5", "a87930101e5ddee1", "3168f524f97ec263",
+                                           "3606389ed21417de", "b0ad6f0735e414aa", "447bc211e289fed3"]))
 
   def test_the_farmland_preset_keeps_its_parcel_and_its_seed(self):
     self.assertEqual(terrainfu.ground.PRESETS["farmland"]["parcel"], 520.0)
