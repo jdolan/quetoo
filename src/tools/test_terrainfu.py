@@ -4,6 +4,7 @@ import json
 import math
 import re
 import tempfile
+import argparse
 import unittest
 from bisect import bisect_right
 from fractions import Fraction
@@ -1231,6 +1232,51 @@ class GroundTest(unittest.TestCase):
     plain, rough = slope(1.0), slope(4.0)
     self.assertGreater(plain, 0.02)
     self.assertAlmostEqual(plain / rough, 4.0, delta=0.12)
+
+  def test_the_earth_is_deepened_and_the_greens_water_and_snow_are_not(self):
+    straw, green, snow = (0.72, 0.62, 0.42), (0.30, 0.50, 0.20), (232 / 255, 236 / 255, 242 / 255)
+    colour = np.array([[straw, green, snow, straw]], dtype=np.float32)
+    deep = colour.copy()
+    ground.deepen(deep, (1.5, 1.45), np.array([[0.0, 0.0, 0.0, 0.5]], dtype=np.float32))
+    lightness = lambda c: c.mean(axis=-1)
+    chroma = lambda c: c.max(axis=-1) - c.min(axis=-1)
+    self.assertLess(lightness(deep)[0, 0], lightness(colour)[0, 0] - 0.05)
+    self.assertGreater(chroma(deep)[0, 0] / lightness(deep)[0, 0], chroma(colour)[0, 0] / lightness(colour)[0, 0])
+    np.testing.assert_array_equal(deep[0, 1], colour[0, 1])  # a green is as it was, and the snow's bluish white all but
+    np.testing.assert_allclose(deep[0, 2], colour[0, 2], atol=0.01)
+    # under half a snow's cover it is half deepened
+    np.testing.assert_allclose(deep[0, 3], (colour[0, 0] + deep[0, 0]) / 2, atol=1e-5)
+    # a power and a saturation of 1 do nothing, and the greens' step leaves a soft edge, not a cliff
+    same = colour.copy()
+    ground.deepen(same, (1.0, 1.0))
+    np.testing.assert_array_equal(same, colour)
+    steps = np.array([[(0.5, 0.5 - d, 0.3) for d in np.linspace(-0.04, 0.04, 9)]], dtype=np.float32)
+    after = steps.copy()
+    ground.deepen(after, (1.5, 1.45))
+    moved = np.abs(after - steps).max(axis=-1)[0]
+    self.assertEqual(moved[0], 0.0)
+    self.assertGreater(moved[-1], 0.05)
+    self.assertTrue(np.all(np.diff(moved) >= -1e-6))
+
+  def test_a_presets_earth_deepens_the_fields_and_leaves_the_roads_to_their_colour(self):
+    terrain = np.zeros((65, 65, 3))
+    terrain[50:55, :, 0] = 1.0  # a road running east and west, in the south
+    args = (np.zeros((16, 16)), terrain, (6400, 6400), (0, 100), 128)
+    plain, _, _ = ground.ground(*args, self.preset, 2)
+    deep, _, _ = ground.ground(*args, {**self.preset, "earth": (1.5, 1.45)}, 2)
+    # the road's colour is laid after the earth is deepened; the fields about it are darker
+    np.testing.assert_allclose(deep[102:108, 50:70], plain[102:108, 50:70], atol=1e-6)
+    self.assertLess(deep[:90].mean(), plain[:90].mean() - 0.01)
+    # and the same without it as before, with the seed's layout unmoved: only the colour differs
+    again, _, _ = ground.ground(*args, {**self.preset, "earth": (1.0, 1.0)}, 2)
+    np.testing.assert_array_equal(again, plain)
+
+  def test_earth_is_an_option_of_the_painter(self):
+    p = argparse.ArgumentParser()
+    ground.add_arguments(p)
+    args = p.parse_args(["h.png", "o.jpg", "--size", "1", "1", "--z-range", "0", "1", "--earth", "1.5", "1.45"])
+    self.assertEqual(args.earth, [1.5, 1.45])
+    self.assertIsNone(p.parse_args(["h.png", "o.jpg", "--size", "1", "1", "--z-range", "0", "1"]).earth)
 
   def test_flat_ground_lies_at_the_bands_low_over_its_span_in_the_height_image(self):
     # the parallax plane: where the relief less its blur is 0 m, of the band from black to white

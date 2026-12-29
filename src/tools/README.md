@@ -755,6 +755,11 @@ The height's band says where flat ground lies in it: black is the band's low, in
 up (0.714 for -5 2, 0.667 for -6 3, 0.727 for -8 3), and `terrainfu ground` prints it as the `parallax_plane` that the material takes, from 0 to 1,
 written after its `parallax` line: the shader takes only white as the surface itself, and shifts the ground down from it.
 
+`--earth DARK SAT` deepens the earth, and a preset's `"earth"` does as well: whatever is redder than green, which is the straw, the stubble,
+the ploughland, the mud and the chalk spoil, takes its lightness to the power DARK and its saturation SAT times over (1.25 and 1.25 a little, 1.5 and
+1.45 much), where the greens and the water are left, and snow's white all but; it is done before the roads, the rails and the squares are laid on it, so that they
+keep their own colour, and as little as snow lies thick on it, so that winter has none. Colour alone: the normal map, the height and the layout are not moved.
+
 `--front-relief GAIN` paints the front's craters and trenches GAIN times as steep in the normal map, and no deeper in the height that
 parallax reads (default 1): a lower roughness takes their depth from the front, which is painted in metres, and the old roughness over
 the new, 5.33 / 1.5, gives it back to the normals alone.

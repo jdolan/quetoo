@@ -1028,6 +1028,25 @@ def quieten(colour, amount: float):
     band[...] = lightness + (band - lightness) * (1.0 - (1.0 - amount) * green[..., None])
 
 
+def deepen(colour, earth, snow_cover=None):
+  """Deepens the earth of `colour`, in place: whatever is redder than green, the straw, the stubble, the ploughland, the mud and
+  the chalk spoil, has its lightness raised to the power DARK, which darkens it, and its saturation about that lightness
+  multiplied by SAT. The step between green and not green is soft, 0.06 of the range across, so that no edge shows; greens and water
+  weigh nothing, and snow's bluish white next to nothing. `snow_cover`, from 0 to 1 at each texel, takes the pass off the earth that lies under snow, as much as
+  the snow lies thick, so that it deepens none in winter."""
+  dark, saturation = earth
+  if dark == 1.0 and saturation == 1.0:
+    return
+  for row in range(0, colour.shape[0], 512):
+    band = colour[row:row + 512]
+    weight = np.clip((band[..., 0] - band[..., 1]) / 0.06 + 0.5, 0.0, 1.0)
+    if snow_cover is not None:
+      weight *= 1.0 - snow_cover[row:row + 512]
+    lightness = band.mean(axis=2, keepdims=True)
+    deeper = np.maximum(lightness, 0.0) ** dark / np.maximum(lightness, 1e-4) * (lightness + (band - lightness) * saturation)
+    band += (deeper - band) * weight[..., None]
+
+
 def ice_sheet(seed: int, pixels: int, big: float, share: float):
   """How much of the water is ice, from 0 to 1: patches of it, about `share` of the whole, the same for the texture
   and its specular map."""
@@ -1696,6 +1715,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     else:
       track = paved
     del paved
+    if preset.get("earth"):
+      # the earth is deepened before the roads, the rails and the squares are laid on it, which are not earth, and the water
+      # after it; the woods' turned crowns, redder than green, are earth to it
+      deepen(colour, preset["earth"], cover_ if snow else None)
     # the wheels wear two darker lanes along a road, a little in from its edges, with its crown between them, where
     # the texels are finer than the lanes lie in from the edge; but not about a village's square, which is no road
     road = np.array(preset["road"], dtype=np.float32) / 255.0
@@ -1930,6 +1953,11 @@ def add_arguments(p):
                  help="the metres, of the relief that is left, that are black and white (default -5 2), the rest clipped: "
                       "the shader shifts the texture down from white, so most of the range is below the ground's median")
   p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
+  p.add_argument("--earth", type=float, nargs=2, metavar=("DARK", "SAT"),
+                 help="deepen the earth, whatever is redder than green, which is the straw, the stubble, the ploughland, the mud and "
+                      "the chalk spoil, and not the greens, the roads, the rails or the water: its lightness to the power DARK (1.25 "
+                      "darkens a little, 1.5 much) and its saturation SAT times as much (1.25, 1.45); under snow, as little as the "
+                      "snow is thick. A preset's \"earth\" says the same (default: none)")
   p.add_argument("--front-relief", type=float, default=1.0, metavar="GAIN",
                  help="paint the front's craters and trenches this many times as steep in the normal map, and no deeper in the height: "
                       "a low --roughness takes their depth away, and GAIN of the old roughness over the new gives it back (default 1)")
@@ -1948,6 +1976,8 @@ def save(rgb, path: str, quality: int):
 
 def run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
+  if getattr(args, "earth", None):
+    preset = {**preset, "earth": tuple(args.earth)}
   seed = preset["seed"] if args.seed is None else args.seed
   try:
     if args.pixels < 16:
