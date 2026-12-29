@@ -1317,6 +1317,9 @@ bridgefu --paint textures/aces
   rests on whatever is solid beneath it, and needs no more.
 - Its top is `aces/bridge-road` and the rest `aces/bridge-stone`, each 4 units across its 1024 pixels, so that a block is a mason's and the
   gravel a road-maker's. `--paint DIR` draws both, with their `_norm` and `_spec` maps and `.mat`s.
+  It draws the road again as `bridge-road-autumn`, `-spring` and `-winter`, the same metal under the tone of the painted roads of that
+  season (`ROAD_SEASONS`, measured along the roads' middles on the maps' grounds, London's darker streets apart); the game takes them for
+  the diffuse and the summer's `_norm` and `_spec` for the rest, so a map's manifest holds the summer texture alone.
 - A map that sets `<map>_BRIDGES` in the Makefile has the step; the bridges file is a source, and `make bridges-<map>` writes it.
 
 ## londonfu
