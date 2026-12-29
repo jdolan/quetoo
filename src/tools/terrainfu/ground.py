@@ -960,8 +960,10 @@ def edge_distance(density, texel: float, level: float = 0.5):
   if not within.any() or within.all():
     return np.full(density.shape, -1e4 if within.any() else 1e4, dtype=np.float32)
   # the edge lies half way between a texel within and the one beside it without
-  d = distance_transform_edt(~within).astype(np.float32)
-  d -= distance_transform_edt(within).astype(np.float32)
+  d, inside = par.together(lambda: distance_transform_edt(~within).astype(np.float32),
+                           lambda: distance_transform_edt(within).astype(np.float32))
+  d -= inside
+  del inside
   d -= np.where(within, -0.5, 0.5).astype(np.float32)
   # and near it, where the density falls through the level, by as much as it falls in a texel
   south, east = np.gradient(density.astype(np.float32))
@@ -1631,13 +1633,14 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       del inside
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
     # runs along the roads and reeds and mud along the rivers, under any snow, as `road_edge_distance` says
-    road_edge, road_width = painted_road_edges(terrain[..., 0], pixels, texel, road_widths)
+    (road_edge, road_width), river_edge = par.together(
+        lambda: painted_road_edges(terrain[..., 0], pixels, texel, road_widths),
+        lambda: river_edge_distance(terrain[..., 2], pixels, texel))
     # a narrowed road has its verge and its ruts in proportion to its width, and is where it is painted: the relief sinks it
     # and the specular map shines it there, not in the corridor that the terrain map draws
     scale = None if road_width is None else np.clip(road_width / ROAD_NOMINAL, 0.45, 1.0).astype(np.float32)
     if road_widths:
       roads_painted = np.clip(0.5 - road_edge / texel, 0.0, 1.0).astype(np.float32)
-    river_edge = river_edge_distance(terrain[..., 2], pixels, texel)
     verge_colour, verge = detail["verge"]
     if scale is not None:
       verge = verge * scale

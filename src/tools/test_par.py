@@ -107,5 +107,42 @@ class Samplers(unittest.TestCase):
       np.testing.assert_array_equal(par.gaussian_filter(a, 3.0), ndimage.gaussian_filter(a, 3.0))
 
 
+class Together(unittest.TestCase):
+  def test_the_calls_give_their_results_in_order_each_on_its_own_thread_but_the_last(self):
+    import threading
+    seen = {}
+    here = threading.get_ident()
+
+    def make(k):
+      def call():
+        seen[k] = threading.get_ident()
+        return k
+      return call
+
+    self.assertEqual(par.together(make(0), make(1), make(2)), [0, 1, 2])
+    self.assertEqual(seen[2], here, "the last is made on the thread that asked")
+    self.assertNotIn(here, [seen[0], seen[1]], "the others are made off it")
+    with mock.patch.object(par, "THREADS", 1):
+      seen.clear()
+      self.assertEqual(par.together(make(0), make(1)), [0, 1])
+      self.assertEqual(set(seen.values()), {here})
+
+  def test_a_call_that_fails_is_raised(self):
+    def fail():
+      raise ValueError("no")
+    with self.assertRaises(ValueError):
+      par.together(fail, lambda: 1)
+
+  def test_the_edge_distance_is_the_same_to_the_last_bit_on_threads_or_one(self):
+    from terrainfu import ground
+    rng = np.random.default_rng(5)
+    density = ndimage.gaussian_filter(rng.random((1200, 1000)).astype(np.float32), 6.0)
+    density = (density - density.min()) / (density.max() - density.min())
+    got = ground.edge_distance(density, 2.5, float(np.median(density)))
+    with mock.patch.object(par, "THREADS", 1):
+      want = ground.edge_distance(density, 2.5, float(np.median(density)))
+    np.testing.assert_array_equal(got, want)
+
+
 if __name__ == "__main__":
   unittest.main()
