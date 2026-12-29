@@ -42,7 +42,7 @@ import numpy as np
 import mapfile
 from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
-from . import country
+from . import country, par
 from .front import FRONT, Front
 from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, apart_of, narrowed_roads
 
@@ -902,22 +902,18 @@ class GroundError(ValueError):
 def at_texels(image, pixels: int, order: int = 1):
   """Samples an image whose corner pixels' centers lie on the terrain's corners at the centers of a
   texture's texels, whose edges lie on them, bilinearly, or by the spline of the order."""
-  from scipy.ndimage import map_coordinates
   h, w = image.shape[:2]
-  rows = (np.arange(pixels) + 0.5) / pixels * (h - 1)
-  cols = (np.arange(pixels) + 0.5) / pixels * (w - 1)
-  r, c = np.meshgrid(rows.astype(np.float32), cols.astype(np.float32), indexing="ij")
+  rows = ((np.arange(pixels) + 0.5) / pixels * (h - 1)).astype(np.float32)
+  cols = ((np.arange(pixels) + 0.5) / pixels * (w - 1)).astype(np.float32)
   if image.ndim == 2:
-    return map_coordinates(image, (r, c), order=order, mode="nearest").astype(np.float32)
-  return np.dstack([map_coordinates(image[..., k], (r, c), order=order, mode="nearest") for k in range(image.shape[2])])
+    return par.map_grid(image, rows, cols, order, "nearest").astype(np.float32, copy=False)
+  return np.dstack([par.map_grid(image[..., k], rows, cols, order, "nearest") for k in range(image.shape[2])])
 
 
 def noise(rng, pixels: int, size: float, wavelength: float):
   """Smooth noise from about -1 to 1, with features about `wavelength` units across."""
-  from scipy.ndimage import zoom
   coarse = max(4, int(round(size / wavelength)) + 3)
-  field = zoom(rng.standard_normal((coarse, coarse)), pixels / coarse, order=3, grid_mode=True, mode="grid-wrap")
-  field = field[:pixels, :pixels]
+  field = par.lattice(rng.standard_normal((coarse, coarse)), pixels)
   return (field / (2.5 * field.std())).astype(np.float32)
 
 
@@ -925,7 +921,7 @@ def blobs(rng, pixels: int, size: float, wavelength: float):
   """Smooth noise from about -1 to 1, with round features about `wavelength` units across, as `noise` has, but filtered
   from white noise at the texels: at a few texels across, `noise`'s grid beats with theirs in a plaid, and this is
   round however fine. It is drawn anew for each size, so it is for details that only the finest sizes show."""
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   field = gaussian_filter(rng.standard_normal((pixels, pixels), dtype=np.float32), 0.3 * wavelength * pixels / size)
   return field / np.float32(2.5 * field.std())
 
@@ -958,7 +954,8 @@ def edge_distance(density, texel: float, level: float = 0.5):
   negative within it and positive without. Within a texel or so of the edge the density says where it lies, finer than
   a texel; farther off the distance is to the texels beside it, smoothed, so that what runs along the edge follows it,
   not the texels' steps."""
-  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter
   within = density >= level
   if not within.any() or within.all():
     return np.full(density.shape, -1e4 if within.any() else 1e4, dtype=np.float32)
@@ -988,7 +985,7 @@ def road_edge_distance(red, pixels: int, texel: float):
   shows its steps, and narrows where it falls between two columns or rows of pixels: blurred over three quarters of a
   pixel, and taken where that is 0.36, it runs smoothly, as wide whichever way it runs, a little wider than where the
   map's red is a half: 11 units at cappy's 2048 pixels."""
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   return edge_distance(at_texels(gaussian_filter(red, ROAD_BLUR), pixels, order=3), texel, ROAD_LEVEL)
 
 
@@ -1010,10 +1007,8 @@ def river_edge_distance(blue, pixels: int, texel: float):
 
 def resample(image, pixels: int):
   """An image at a texture's texels, bilinearly at the texels of another, `pixels` square, over the same extent."""
-  from scipy.ndimage import map_coordinates
   k = ((np.arange(pixels) + 0.5) * image.shape[0] / pixels - 0.5).astype(np.float32)
-  r, c = np.meshgrid(k, k, indexing="ij")
-  return map_coordinates(image, (r, c), order=1, mode="nearest").astype(np.float32)
+  return par.map_grid(image, k, k, 1, "nearest").astype(np.float32, copy=False)
 
 
 def shrink(image, k: int):
@@ -1326,7 +1321,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   `buildings`, as `chart.read_buildings` reads them from the .map, and `boxes`, as `keep_off` reads the airfields and
   gun pits, are for a preset that paints what lies about a village and behind the front (see `country`). `survey`, the
   survey's classes, and `houses`, the path of a list of terraces, are for the london preset (see `london`)."""
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
   lo, hi = z_range
@@ -1372,10 +1367,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
         out += weight * sharp * np.cos(k * phase)
     return out
 
-  for row in range(0, pixels, 256):
-    x, y = np.meshgrid(xs, ys[row:row + 256])
+  def fields(row, stop):
+    """The fields' rows from `row` to `stop`, a band of them: nothing is shared with another band, so they run at once."""
+    x, y = np.meshgrid(xs, ys[row:stop])
     f = farm.colour(x, y, texel)
-    band = slice(row, row + 256)
+    band = slice(row, stop)
     colour[band], crops[band], edges[band] = f[..., :3], f[..., 3], f[..., 5]
     amplitude[band] = 0.7 + 0.5 * f[..., 8]
     # rows run with the strips, a crop's as ridges, a ploughed field's as furrows; the sprayer's
@@ -1404,7 +1400,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     # a balk of grass between strips, which a coarse texel shows faintly, or not at all
     lie = cover(f[..., 9], balk, texel) * 0.8
     colour[band] += (balk_colour - colour[band]) * lie[..., None]
-  del x, y, f, turns, head, lie
+
+  par.each(pixels, fields, pixels * pixels, most=128)
 
   vary = 1.0 + preset["variation"] * (noise(rng, pixels, big, 1200.0) + 0.5 * noise(rng, pixels, big, 250.0))
   colour *= vary[..., None]
@@ -1585,11 +1582,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if "scatter" in preset and front is not None:
     keep = kept_mask(boxes, size, 2048)
     if terrain is not None:
-      from scipy.ndimage import maximum_filter
+      from .par import maximum_filter
       at = ((np.arange(2048) + 0.5) / 2048 * terrain.shape[0]).astype(np.int64)
       keep |= maximum_filter((terrain[..., 0] > 0.2) | (terrain[..., 2] > 0.2), size=max(3, terrain.shape[0] // 512) | 1)[at][:, at]
     if buildings:
-      from scipy.ndimage import maximum_filter
+      from .par import maximum_filter
       keep |= maximum_filter(country.footprints(buildings, size, 2048), size=max(3, int(round(30.0 * 2048 / size[0])) | 1))
     country.holes(colour, crops, front, keep, size, preset, seed, through)
   if through is not None:
@@ -1657,7 +1654,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       standing_water = pond if standing_water is None else np.maximum(standing_water, pond)
     # the terrain map keeps its woods off the roads and rivers that cross them, but the forest floor runs
     # on under their edges, so that the water and the roads, painted over it, meet it without a seam
-    from scipy.ndimage import maximum_filter
+    from .par import maximum_filter
     near = np.maximum(roads, rivers) > 0.02
     woods = np.where(near, maximum_filter(woods, size=7), woods)
     del near
@@ -1830,7 +1827,7 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   `front_relief` multiplies the front's craters and trenches in the normal map alone, as a low roughness takes their depth away: the
   height that parallax reads, and the shell holes' water, are as the front draws them.
   """
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   rng = np.random.default_rng(seed + 1)
   sx, sy = size
   lo, hi = z_range
