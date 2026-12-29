@@ -50,6 +50,7 @@ EXTRA_DIST = \
 	terrainfu/ringheights.py \
 	terrainfu/ringlines.py \
 	terrainfu/ringworld.py \
+	terrainfu/treeline.py \
 	terrainfu/rails.py \
 	terrainfu/roadnet.py \
 	terrainfu/roads.py \

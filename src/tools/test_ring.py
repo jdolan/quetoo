@@ -573,5 +573,95 @@ class RingTerrainTest(unittest.TestCase):
     self.assertEqual(terrainfu.main(ring_args[:-5] + ["--ring-size", "65530", "--wall", "16"] + ring_args[-5:]), 1)
 
 
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class TreelineTest(unittest.TestCase):
+  """A belt of trees straddles a map's edge: a map 4096 units across, in a world of 8192, its mask 512 pixels over 4096 + 2 * 256."""
+
+  WORLD, SIZE, MARGIN, PIXELS = 8192.0, 4096.0, 256.0, 512
+
+  def make(self, terrain=None, front=None, width=100.0, gaps=False):
+    from terrainfu import treeline
+    if terrain is None:
+      terrain = np.zeros((256, 256, 3), np.float32)
+    return treeline.belt(terrain, self.WORLD, self.SIZE, self.MARGIN, self.PIXELS, width, front, gaps=gaps)
+
+  def distance(self):
+    """Each mask pixel's signed distance from the edge: negative inside the map."""
+    from terrainfu.ringheights import edge_frame
+    extent = self.SIZE + 2 * self.MARGIN
+    axis = -extent / 2 + (np.arange(self.PIXELS) + 0.5) * extent / self.PIXELS
+    gx, gy = np.meshgrid(axis, axis[::-1], indexing="xy")
+    d, u, inside = edge_frame(gx, gy, self.SIZE / 2)
+    return np.where(inside, -d, d), u
+
+  def test_the_belt_straddles_the_edge_on_all_four_sides_and_the_corners_and_reaches_no_further_than_it_should(self):
+    belt = self.make()
+    d, u = self.distance()
+    on = np.abs(d) < 8
+    # the belt covers the edge itself, on every side, as a ring round the map, inside and outside both (without its gaps)
+    self.assertGreater(float(belt[on].mean()), 0.97)
+    for side in range(4):
+      along = (np.abs(d) < 40) & (u >= side * self.SIZE) & (u < (side + 1) * self.SIZE)
+      self.assertTrue(belt[along & (d < 0)].any() and belt[along & (d > 0)].any(), f"side {side}")
+    # it straddles the edge: as much of it inside as outside
+    self.assertAlmostEqual(float(belt[d < 0].sum()) / float(belt[d > 0].sum()), 1.0, delta=0.25)
+    # and no further than the widest belt, its wander and three times the border's ragged: 140 / 2 + 15 + 3 * 14 = 127 units
+    self.assertFalse(belt[np.abs(d) > 100 * 1.4 / 2 + 100 * 0.15 + 3 * 14].any())
+
+  def test_it_varies_in_width_round_the_map_and_has_gaps_that_the_fields_go_on_through(self):
+    belt = self.make(gaps=True)
+    d, u = self.distance()
+    texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
+    near = np.abs(d) < 200
+    bins = np.round(u / texel).astype(np.int64)
+    # the belt's thickness at each step along the perimeter, away from the corners, where the bins are not square to it
+    thickness = np.bincount(bins[near], weights=belt[near], minlength=bins.max() + 1) * texel
+    corner = (np.arange(len(thickness)) * texel % self.SIZE)
+    corner = np.minimum(corner, self.SIZE - corner) < 150
+    thickness = thickness[~corner]
+    whole = thickness[thickness > 40]
+    self.assertGreater(float(whole.max()), 1.25 * float(whole.min()))
+    self.assertGreater(float(whole.mean()), 60.0)
+    self.assertLess(float(whole.mean()), 130.0)
+    # and it has gaps: a fifth to a half of the way round has none, as stretches and not as single steps
+    gap = thickness < 5
+    self.assertGreater(float(gap.mean()), 0.1)
+    self.assertLess(float(gap.mean()), 0.6)
+    runs = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], gap.astype(np.int8), [0]])))).max()
+    self.assertGreater(runs * texel, 150.0)
+
+  def test_it_keeps_off_roads_rivers_the_front_and_woods_that_are_already_green(self):
+    terrain = np.zeros((256, 256, 3), np.float32)
+    # a road north and south through the world, 32 units wide (a world pixel is 32), a river east and west, and the woods in a corner
+    terrain[:, 127:129, 0] = 1.0
+    terrain[127:129, :, 2] = 1.0
+    terrain[:, 192:, 1] = 1.0
+    front = np.zeros((256, 256), np.float32)
+    front[:64, :] = 1.0  # the northern edge of the world, as far as the map's own northern edge
+    belt = self.make(terrain, front)
+    extent = self.SIZE + 2 * self.MARGIN
+    axis = -extent / 2 + (np.arange(self.PIXELS) + 0.5) * extent / self.PIXELS
+    gx, gy = np.meshgrid(axis, axis[::-1], indexing="xy")
+    d, _ = self.distance()
+    near_edge = np.abs(d) < 40
+    self.assertFalse(belt[(np.abs(gx) < 16 + 8) & near_edge].any(), "the road")
+    self.assertFalse(belt[(np.abs(gy) < 16 + 8) & near_edge].any(), "the river")
+    self.assertTrue(belt[(np.abs(gx) > 200) & (np.abs(gx) < 1500) & near_edge & (gy < 0)].any(), "but the belt is there")
+    self.assertFalse(belt[(gx > 0.5 * self.WORLD * 0.5 + 8 * 32) & near_edge].any(), "the woods, to the east of 6144 - 64")
+
+  def test_the_mask_is_laid_on_a_ground_of_any_size_and_is_nothing_beyond_it(self):
+    from terrainfu import treeline
+    mask = np.zeros((64, 64), np.float32)
+    mask[:, 30:34] = 1.0  # a column of the mask's middle, 64 over 640 units: 10 a pixel, the column 40 units across at the middle
+    ground = treeline.resample(mask, 640.0, 1280.0, 128)  # the ground is twice as wide
+    self.assertEqual(ground.shape, (128, 128))
+    self.assertEqual(float(ground[:, :32].max()), 0.0)
+    self.assertEqual(float(ground[:, 96:].max()), 0.0)
+    self.assertGreater(float(ground[64, 64]), 0.9)
+    smaller = treeline.resample(mask, 640.0, 320.0, 64)  # the ground is half as wide, inside the mask
+    self.assertGreater(float(smaller[:, 28:36].max()), 0.9)
+    self.assertEqual(float(smaller[:, :20].max()), 0.0)
+
+
 if __name__ == "__main__":
   unittest.main()

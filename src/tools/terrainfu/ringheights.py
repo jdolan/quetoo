@@ -70,6 +70,29 @@ def perimeter(h: float, step: float):
   return x, y, nx, ny, np.arange(len(x)) * (2 * h / n)
 
 
+def edge_frame(gx, gy, h: float):
+  """For points (arrays `gx`, `gy`) about the square of `h` either way: the distance of each from the nearest point of its edge (inside it,
+  the distance from the nearest side), its place `u` along the perimeter, from 0 to `8 * h`, counterclockwise from the south-west corner,
+  as `perimeter` goes round it, and whether it lies inside the square."""
+  import numpy as np
+
+  sx, sy = np.clip(gx, -h, h), np.clip(gy, -h, h)
+  distance = np.hypot(gx - sx, gy - sy)
+  # points inside the square go to the nearest side: the same offset, carried in from it
+  inside_x, inside_y = (np.abs(gx) < h), (np.abs(gy) < h)
+  inside_both = inside_x & inside_y
+  depth = np.minimum.reduce([h - np.abs(gx), h - np.abs(gy)])
+  nearest_x = np.where(h - np.abs(gx) <= h - np.abs(gy), np.sign(gx) * h, gx)
+  nearest_y = np.where(h - np.abs(gx) <= h - np.abs(gy), gy, np.sign(gy) * h)
+  sx = np.where(inside_both, nearest_x, sx)
+  sy = np.where(inside_both, nearest_y, sy)
+  distance = np.where(inside_both, depth, distance)
+  u = np.where(np.isclose(sy, -h), sx + h,
+      np.where(np.isclose(sx, h), 2 * h + sy + h,
+      np.where(np.isclose(sy, h), 4 * h + h - sx, 6 * h + h - sy)))
+  return distance, u, inside_both
+
+
 def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z, level: float, relief: float, reach: float,
                  band: float, smooth: float, seed: int = SEED, edge_reach: float = 120.0):
   """The ring's heights as an array of `pixels` square over the world of `half` either way, rows from the north, in units.
@@ -96,24 +119,10 @@ def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z,
   slow = ndimage.gaussian_filter1d(inner - there, smooth / step, mode="wrap")
   rough = inside(x, y) - there - slow
 
-  # each pixel's nearest point on the edge: the point clamped into the square, and its place along the perimeter
+  # each pixel's nearest point on the edge: its distance from it, and its place along the perimeter
   axis = -half + np.arange(pixels) / scale
   gx, gy = np.meshgrid(axis, axis[::-1], indexing="xy")
-  sx, sy = np.clip(gx, -h, h), np.clip(gy, -h, h)
-  distance = np.hypot(gx - sx, gy - sy)
-  # points inside the square go to the nearest side: the same offset, carried in from it
-  inside_x, inside_y = (np.abs(gx) < h), (np.abs(gy) < h)
-  inside_both = inside_x & inside_y
-  depth = np.minimum.reduce([h - np.abs(gx), h - np.abs(gy)])
-  nearest_x = np.where(h - np.abs(gx) <= h - np.abs(gy), np.sign(gx) * h, gx)
-  nearest_y = np.where(h - np.abs(gx) <= h - np.abs(gy), gy, np.sign(gy) * h)
-  sx = np.where(inside_both, nearest_x, sx)
-  sy = np.where(inside_both, nearest_y, sy)
-  distance = np.where(inside_both, depth, distance)
-  # where it lies along the perimeter, by the side it is on
-  u = np.where(np.isclose(sy, -h), sx + h,
-      np.where(np.isclose(sx, h), 2 * h + sy + h,
-      np.where(np.isclose(sy, h), 4 * h + h - sx, 6 * h + h - sy)))
+  distance, u, _ = edge_frame(gx, gy, h)
   at = np.append(along, 8 * h)
   slow_at = np.interp(u, at, np.append(slow, slow[0]))
   rough_at = np.interp(u, at, np.append(rough, rough[0]))

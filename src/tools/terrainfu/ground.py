@@ -1990,6 +1990,10 @@ def add_arguments(p):
                  help="the ground of the map in the middle of this one, as `terrainfu ground` painted it of the same season, over --fields-size: "
                       "this ground, a ring's, takes the colours of the map's parcels that cross the map's edge, over --edge-ease units "
                       "(see `terrainfu ring`)")
+  p.add_argument("--treeline", metavar="PNG",
+                 help="a map's belt of trees, `terrainfu treeline`'s mask: the forest floor is painted under it, as under the terrain map's woods")
+  p.add_argument("--treeline-margin", type=float, default=300.0,
+                 help="the units that the mask reaches beyond the map's edge, the map's extent being --fields-size if it has one (default 300)")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
@@ -2052,6 +2056,11 @@ def run(args) -> int:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+    if terrain is not None and getattr(args, "treeline", None):
+      from .treeline import load, resample
+      map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
+      belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], terrain.shape[0])
+      terrain[..., 1] = np.maximum(terrain[..., 1], belt)
     road_widths = None
     if getattr(args, "road_width", None):
       if len(args.road_width) > 2 or min(args.road_width) <= 0 or args.road_main_over < 0:

@@ -55,6 +55,7 @@ COMMANDS = {
   "ring-world": ("ringworld", "Make the heightmap and terrain map of the whole world square, for `terrainfu ground` to paint a map's ring from."),
   "ring": ("ring", "Stand the land beyond a map's edge as coarse brushes with a texture of their own, a stage of the map's pipe, and "
                    "a sky box about the world."),
+  "treeline": ("treeline", "Make the mask of a belt of trees that straddles a map's edge, over the seam between its ground and its ring's."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
   "roadnet": ("roadnet", "Write the roads between a map's hubs as chains of path_corner, one a road, for its vehicles."),
