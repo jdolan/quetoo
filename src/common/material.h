@@ -462,6 +462,7 @@ typedef struct {
 #define MATERIAL_HARDNESS 1.f
 #define MATERIAL_SPECULARITY 1.f
 #define MATERIAL_PARALLAX 1.f
+#define MATERIAL_PARALLAX_PLANE 1.f
 #define MATERIAL_ALPHA_TEST 0.f
 
 /**
@@ -585,6 +586,13 @@ typedef struct Material {
    * @brief True if this material has been modified and needs to be saved.
    */
   bool dirty;
+
+  /**
+   * @brief The height in the heightmap, from 0 to 1, at which the surface itself lies. What is
+   * higher rises above the face, and what is lower sinks below it. At 1, every height sinks.
+   * @remarks It follows the members that the client game reads, so that they keep their offsets.
+   */
+  float parallaxPlane;
 } Material;
 
 /**

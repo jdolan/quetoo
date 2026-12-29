@@ -255,6 +255,12 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float parallax;
 
   /**
+   * @brief The height in the heightmap at which the face itself lies: what is higher rises above
+   * it, and what is lower sinks below it.
+   */
+  float parallaxPlane;
+
+  /**
    * @brief The stage flags.
    */
   int flags;

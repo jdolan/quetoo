@@ -175,6 +175,7 @@ struct materialBlock
     float hardness;
     float specularity;
     float parallax;
+    float parallaxPlane;
     int flags;
     float pulse;
     float drift;
@@ -227,8 +228,8 @@ struct meshLocalsBlock
     float dissolve;
 };
 
-constant spvUnsafeArray<float2, 16> _2227 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
-constant spvUnsafeArray<float, 8> _3372 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float2, 16> _2226 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
+constant spvUnsafeArray<float, 8> _3373 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -494,19 +495,19 @@ static inline __attribute__((always_inline))
 void cubemapFaceUv(thread const float3& dir, thread int& face, thread float2& faceUv, thread float& ma)
 {
     float3 ad = abs(dir);
-    bool _1831 = ad.x >= ad.y;
-    bool _1839;
-    if (_1831)
+    bool _1830 = ad.x >= ad.y;
+    bool _1838;
+    if (_1830)
     {
-        _1839 = ad.x >= ad.z;
+        _1838 = ad.x >= ad.z;
     }
     else
     {
-        _1839 = _1831;
+        _1838 = _1830;
     }
     float sc;
     float tc;
-    if (_1839)
+    if (_1838)
     {
         ma = ad.x;
         if (dir.x > 0.0)
@@ -524,17 +525,17 @@ void cubemapFaceUv(thread const float3& dir, thread int& face, thread float2& fa
     }
     else
     {
-        bool _1868 = ad.y >= ad.x;
-        bool _1876;
-        if (_1868)
+        bool _1867 = ad.y >= ad.x;
+        bool _1875;
+        if (_1867)
         {
-            _1876 = ad.y >= ad.z;
+            _1875 = ad.y >= ad.z;
         }
         else
         {
-            _1876 = _1868;
+            _1875 = _1867;
         }
-        if (_1876)
+        if (_1875)
         {
             ma = ad.y;
             if (dir.y > 0.0)
@@ -696,16 +697,16 @@ float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v,
     float2 tileMin = tileOrigin + halfTexel;
     float2 tileMax = (tileOrigin + float2(tileUv)) - halfTexel;
     float importance = atten * fast::clamp(1.0 - (f.viewDist / 2048.0), 0.0, 1.0);
-    int _2149;
+    int _2148;
     if (importance > 0.300000011920928955078125)
     {
-        _2149 = 1;
+        _2148 = 1;
     }
     else
     {
-        _2149 = (importance > 0.100000001490116119384765625) ? 2 : 4;
+        _2148 = (importance > 0.100000001490116119384765625) ? 2 : 4;
     }
-    int numSamples = max(1, (_309.shadowSamples / _2149));
+    int numSamples = max(1, (_309.shadowSamples / _2148));
     float s = f.shadowSinCos.x;
     float c = f.shadowSinCos.y;
     float shadow = 0.0;
@@ -714,7 +715,7 @@ float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v,
     float param_10;
     for (int i = 0; i < numSamples; i++)
     {
-        float2 rotated = float2((c * _2227[i].x) - (s * _2227[i].y), (s * _2227[i].x) + (c * _2227[i].y));
+        float2 rotated = float2((c * _2226[i].x) - (s * _2226[i].y), (s * _2226[i].x) + (c * _2226[i].y));
         float3 sampleDir = lightToFrag + (((sAxis * rotated.x) - (tAxis * rotated.y)) * filterRadius);
         float3 param_7 = sampleDir;
         cubemapFaceUv(param_7, param_8, param_9, param_10);
@@ -761,16 +762,16 @@ void fragmentLight(thread const CommonVertex& v, thread CommonFragment& f, threa
     bool isLiquid = (material.surface & 8) != int(0u);
     bool isStage = material.flags != 0;
     float lambert = dot(dir, f.normalSample);
-    float _2510;
+    float _2509;
     if ((isBlend || isLiquid) || isStage)
     {
-        _2510 = abs(lambert);
+        _2509 = abs(lambert);
     }
     else
     {
-        _2510 = fast::max(0.0, lambert);
+        _2509 = fast::max(0.0, lambert);
     }
-    lambert = _2510;
+    lambert = _2509;
     if ((atten * lambert) <= 0.0)
     {
         return;
@@ -948,8 +949,8 @@ float sampleDirectionalCascade(thread const int& index, thread const int& c, thr
     {
         for (int y = -1; y <= 1; y++)
         {
-            float4 _1671 = float4(coord.xy + (float2(float(x), float(y)) * size), layer, coord.z);
-            lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _1671.xy, uint(rint(_1671.z)), _1671.w);
+            float4 _1670 = float4(coord.xy + (float2(float(x), float(y)) * size), layer, coord.z);
+            lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _1670.xy, uint(rint(_1670.z)), _1670.w);
         }
     }
     return lit / 9.0;
@@ -975,10 +976,10 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
         float3 param_2 = position;
         float3 param_3 = normal;
         float2 param_4 = size;
-        bool _1725 = directionalShadowCascade(param, param_1, param_2, param_3, param_4, param_5, param_6, _309);
+        bool _1724 = directionalShadowCascade(param, param_1, param_2, param_3, param_4, param_5, param_6, _309);
         float3 coord = param_5;
         float edge = param_6;
-        if (!_1725)
+        if (!_1724)
         {
             continue;
         }
@@ -988,27 +989,27 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
         float2 param_10 = size;
         float lit = sampleDirectionalCascade(param_7, param_8, param_9, param_10, _309, textureDirectionalShadows, textureDirectionalShadowsSmplr);
         float blend = edge / 0.100000001490116119384765625;
-        bool _1746 = blend < 1.0;
-        bool _1753;
-        if (_1746)
+        bool _1745 = blend < 1.0;
+        bool _1752;
+        if (_1745)
         {
-            _1753 = (c + 1) < cascades;
+            _1752 = (c + 1) < cascades;
         }
         else
         {
-            _1753 = _1746;
+            _1752 = _1745;
         }
-        if (_1753)
+        if (_1752)
         {
             int param_11 = index;
             int param_12 = c + 1;
             float3 param_13 = position;
             float3 param_14 = normal;
             float2 param_15 = size;
-            bool _1771 = directionalShadowCascade(param_11, param_12, param_13, param_14, param_15, param_16, param_17, _309);
+            bool _1770 = directionalShadowCascade(param_11, param_12, param_13, param_14, param_15, param_16, param_17, _309);
             float3 next = param_16;
             float nextEdge = param_17;
-            if (_1771)
+            if (_1770)
             {
                 int param_18 = index;
                 int param_19 = c + 1;
@@ -1488,18 +1489,18 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _309 
             float3 param_21 = out.outColor.xyz;
             float3 param_22 = light;
             float3 param_23 = fragment0.specular * material.lighting;
-            float3 _3309 = litColor(param_21, param_22, param_23);
-            out.outColor.x = _3309.x;
-            out.outColor.y = _3309.y;
-            out.outColor.z = _3309.z;
+            float3 _3310 = litColor(param_21, param_22, param_23);
+            out.outColor.x = _3310.x;
+            out.outColor.y = _3310.y;
+            out.outColor.z = _3310.z;
         }
         if ((material.flags & 262144) == 262144)
         {
-            float4 _3330 = out.outColor;
-            float3 _3332 = _3330.xyz + (fragment0.diffuseSample.xyz * material.emissive);
-            out.outColor.x = _3332.x;
-            out.outColor.y = _3332.y;
-            out.outColor.z = _3332.z;
+            float4 _3331 = out.outColor;
+            float3 _3333 = _3331.xyz + (fragment0.diffuseSample.xyz * material.emissive);
+            out.outColor.x = _3333.x;
+            out.outColor.y = _3333.y;
+            out.outColor.z = _3333.z;
         }
         float4 param_24 = out.outColor;
         float param_25 = fragment0.viewDist;
@@ -1510,10 +1511,10 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _309 
     if (_309.drawVoxels == 1)
     {
         float3 param_27 = vertex0.modelPosition;
-        float3 _3357 = voxelHeat(param_27, _309, _1270);
-        out.outColor.x = _3357.x;
-        out.outColor.y = _3357.y;
-        out.outColor.z = _3357.z;
+        float3 _3358 = voxelHeat(param_27, _309, _1270);
+        out.outColor.x = _3358.x;
+        out.outColor.y = _3358.y;
+        out.outColor.z = _3358.z;
     }
     return out;
 }

@@ -861,6 +861,7 @@ void R_MaterialUniforms(const RenderMaterial *material, int32_t surface, RenderM
   // The ray offset squares parallax, so scale its square root to reduce relief linearly.
   const float relief = .25f * (R_QualityLevel(r_parallaxQuality) + 1);
   out->parallax = def->parallax * r_parallax->value * sqrtf(relief);
+  out->parallaxPlane = def->parallaxPlane;
 }
 
 /**

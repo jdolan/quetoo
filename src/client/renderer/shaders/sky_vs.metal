@@ -124,6 +124,7 @@ struct materialBlock
     float hardness;
     float specularity;
     float parallax;
+    float parallaxPlane;
     int flags;
     float pulse;
     float drift;

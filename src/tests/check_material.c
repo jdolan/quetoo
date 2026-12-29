@@ -692,6 +692,59 @@ START_TEST(check_Material_ResolveVariant_own) {
 
 } END_TEST
 
+START_TEST(check_Material_Load_parallax_plane) {
+
+	Test_WriteFile("check_plane.mat",
+		"{\n"
+		"	parallax 1.88\n"
+		"	parallax_plane .714\n"
+		"}\n"
+	);
+
+	Test_WriteFile("check_plane_range.mat",
+		"{\n"
+		"	parallax_plane 1.5\n"
+		"	roughness 2\n"
+		"}\n"
+	);
+
+	Test_WriteFile("check_plane_none.mat",
+		"{\n"
+		"	parallax 2\n"
+		"}\n"
+	);
+
+	Material *m = Material_Load("check_plane", ASSET_CONTEXT_NONE);
+	ck_assert_float_eq(m->parallax, 1.88f);
+	ck_assert_float_eq(m->parallaxPlane, .714f);
+
+	// it is saved, and read again as it was written
+	ck_assert(Material_Save(m));
+	Material_Free(m);
+
+	m = Material_Load("check_plane", ASSET_CONTEXT_NONE);
+	ck_assert_float_eq(m->parallaxPlane, .714f);
+	Material_Free(m);
+
+	// a plane out of range is the default, and what follows it is still read
+	m = Material_Load("check_plane_range", ASSET_CONTEXT_NONE);
+	ck_assert_float_eq(m->parallaxPlane, MATERIAL_PARALLAX_PLANE);
+	ck_assert_float_eq(m->roughness, 2.f);
+	Material_Free(m);
+
+	// the default is the face itself, and it is not written
+	m = Material_Load("check_plane_none", ASSET_CONTEXT_NONE);
+	ck_assert_float_eq(m->parallaxPlane, 1.f);
+	ck_assert(Material_Save(m));
+	Material_Free(m);
+
+	void *buf;
+	ck_assert_int_ne(Fs_Load("check_plane_none.mat", &buf), -1);
+	ck_assert_ptr_null(strstr((const char *) buf, "parallax_plane"));
+	Fs_Free(buf);
+
+} END_TEST
+
 /**
  * @brief Test entry point.
  */
@@ -704,6 +757,7 @@ int32_t main(int32_t argc, char **argv) {
 
 	tcase_add_test(tcase, check_Material_Load_light);
 	tcase_add_test(tcase, check_Material_Save_light);
+	tcase_add_test(tcase, check_Material_Load_parallax_plane);
 	tcase_add_test(tcase, check_Material_Load_heightmap);
 	tcase_add_test(tcase, check_Material_Resolve_heightmap);
 	tcase_add_test(tcase, check_Material_Resolve_one_normalmap_for_every_season);
