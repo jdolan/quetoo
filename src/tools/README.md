@@ -684,6 +684,20 @@ if the ring's colour there, at the scale of a field (24 units), is within 0.1 of
 the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
 the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
 
+The seam that is left shows from the air, and the ground's sharpness with it, so a map with a ring has woods over it:
+`terrainfu treeline WORLD-TERRAIN.png OUT.png --world-size 64000 --size 16224 --preset picardy` writes `charts/<map>/treeline.png`, a
+mask whose green is whole parcels of the fields, as `ground` cuts them (`Parcels`, from the preset's seed and spacing, so a map's ground and its
+ring's, and this, cut the same), that the edge cuts across: a few hundred units each, up to their hedges, and none follows the edge. A
+parcel is one if the edge runs through it with a fair share of it each side, if it lies 200 from a river and 300 from the front and is not
+already wood, and if the noise along the edge opens its stretch to woods and a throw of its own favours it; no two are side by side, and
+`--hectares` (520) is the most that they cover in all, whole parcels at a time, which is what costs trees: Cappy's come to 21 woods over
+about a sixth of its edge, bare for a thousand units and more between them, where the fields simply go on. They keep 8 off the roads and
+rivers of the world's terrain map and off its woods. The mask reaches `--margin` (800) beyond the edge, more than a parcel does; a parcel that
+reaches the mask's own edge is left bare. A `misc_vegetation` that names it as its `mask`, over `size` of the same width (the map's scenarios carry
+one for each tree, with a seed of its own and the woods' density), plants their trees, which the client draws as far as it draws any
+(1,024 m); and `terrainfu ground --treeline MASK --treeline-margin 800` paints the forest floor under it, in the map's ground and the
+ring's, which is what shows above that.
+
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that
 `terrainfu brushes` put about the map, the worldspawn brushes whose every face is `common/sky`, and adds the ring's brushes

@@ -1992,8 +1992,8 @@ def add_arguments(p):
                       "(see `terrainfu ring`)")
   p.add_argument("--treeline", metavar="PNG",
                  help="a map's belt of trees, `terrainfu treeline`'s mask: the forest floor is painted under it, as under the terrain map's woods")
-  p.add_argument("--treeline-margin", type=float, default=300.0,
-                 help="the units that the mask reaches beyond the map's edge, the map's extent being --fields-size if it has one (default 300)")
+  p.add_argument("--treeline-margin", type=float, default=800.0,
+                 help="the units that the mask reaches beyond the map's edge, the map's extent being --fields-size if it has one (default 800)")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
