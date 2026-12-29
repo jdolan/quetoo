@@ -1480,6 +1480,35 @@ static GameVehicle *Test_TrainOnItsRail(GameVehicle *cars[3], float length) {
 }
 
 /**
+ * @brief The keys of a consist's entity are its first car's: its health and its points are the keys', and the cars behind it
+ * have their types'; a speed that the keys give is every car's, and none is the slowest car's.
+ */
+START_TEST(consist_keys_are_the_first_cars) {
+
+  Test_DriveSetup();
+
+  GameVehicle *head = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"consist\" \"locomotive railcar\" \"health\" \"999\" \"points\" \"9\"");
+  GameVehicle *car = G_Vehicle(&testAllocatedEntities[0]);
+  ck_assert_ptr_nonnull(head);
+  ck_assert_ptr_nonnull(car);
+
+  ck_assert_int_eq(head->ent->health, 999);
+  ck_assert_int_eq(head->points, 9);
+  ck_assert_int_eq(car->ent->health, car->type->health);
+  ck_assert_int_eq(car->ent->maxHealth, car->type->health);
+  ck_assert_int_eq(car->points, car->type->points);
+
+  ck_assert_float_eq(head->cruise, car->cruise);
+  ck_assert_float_eq(head->cruise, car->type->speed);
+
+  head = Test_DriveSpawn(1, "func_train", NULL, "\"origin\" \"-400 0 0\" \"consist\" \"locomotive railcar\" \"speed\" \"7\"");
+  car = G_Vehicle(&testAllocatedEntities[1]);
+  ck_assert_float_eq(head->cruise, 7.f);
+  ck_assert_float_eq(car->cruise, 7.f);
+}
+END_TEST
+
+/**
  * @brief A train is one entity a car, and each car keeps its gap to the one before it, in a line along the rail and
  * round the bend: it never runs into it, nor is strung out behind it, and the whole runs at the pace of the slowest.
  */
@@ -1999,6 +2028,7 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, team_vehicle_turns_round_at_the_front);
   tcase_add_test(tcase, wreck_holds_the_road);
   tcase_add_test(tcase, convoy_keeps_its_gap);
+  tcase_add_test(tcase, consist_keys_are_the_first_cars);
   tcase_add_test(tcase, train_keeps_its_cars_together);
   tcase_add_test(tcase, wrecked_car_holds_the_cars_behind);
   tcase_add_test(tcase, destroyed_locomotive_strands_its_train);

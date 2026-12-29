@@ -1015,18 +1015,21 @@ void G_Vehicle_Think(GameEntity *ent) {
 }
 
 /**
- * @brief Makes a vehicle of the kind that its class stands for, of the type that `name` names, of the entity: one car of
- * a consist, or the whole of a vehicle that is on its own. The entity is freed if it is dropped.
- * @return The vehicle, or `NULL` if it was dropped.
+ * @return The speed that the entity's `speed` key sets, in metres a second, or 0 if it sets none.
  */
-static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveVehicleKind kind, const char *name) {
+static float G_Vehicle_Speed(const GameEntity *ent) {
 
-  GameVehicle *v = (GameVehicle *) G_Prop_Slot((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
-  if (!v) {
-    G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
-    G_FreeEntity(ent);
-    return NULL;
-  }
+  const Entity *speed = gi.EntityValue(ent->def, "speed");
+
+  return (speed->parsed & ENTITY_FLOAT) && speed->value > 0.f ? speed->value : 0.f;
+}
+
+/**
+ * @brief Loads the type that `name` names, which stands on what the entity's class does. The entity is freed if there is
+ * none.
+ * @return The type, or `NULL` if the entity was dropped.
+ */
+static const PMoveVehicle *G_Vehicle_Type(GameEntity *ent, PMoveVehicleKind kind, const char *name) {
 
   if (!*name) {
     G_Warn("%s @ %s has no vehicle: dropped\n", ent->classname, vtos(ent->s.origin));
@@ -1052,6 +1055,25 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
     return NULL;
   }
 
+  return type;
+}
+
+/**
+ * @brief Makes a vehicle of the type, of the entity: one car of a consist, or the whole of a vehicle that is on its own. The
+ * entity is freed if it is dropped.
+ * @param first True for a vehicle that is on its own, or the first of a consist, which has the health and the points that
+ * the entity's keys give it; the cars behind it share its keys, and have their types'.
+ * @return The vehicle, or `NULL` if it was dropped.
+ */
+static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, const PMoveVehicle *type, bool first) {
+
+  GameVehicle *v = (GameVehicle *) G_Prop_Slot((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
+  if (!v) {
+    G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
+    G_FreeEntity(ent);
+    return NULL;
+  }
+
   const int32_t teamId = team ? team->id : TEAM_NONE;
   if (gameLevel.teams && !Pm_VehicleServes(type, teamId)) {
     G_Warn("%s @ %s is a %s, which %s did not use\n", ent->classname, vtos(ent->s.origin), type->title,
@@ -1069,7 +1091,7 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
   v->ent = ent;
   v->team = team;
   v->type = type;
-  v->points = G_EntityPoints(ent, type->points);
+  v->points = first ? G_EntityPoints(ent, type->points) : type->points;
 
   Str_Copy(v->objective, gi.EntityValue(ent->def, "objective")->string, sizeof(v->objective));
   G_Objective_Ref(v->objective);
@@ -1078,8 +1100,8 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
   Str_Copy(v->target, gi.EntityValue(ent->def, "target")->string, sizeof(v->target));
   Str_Copy(v->group, gi.EntityValue(ent->def, "group")->string, sizeof(v->group));
 
-  const Entity *speed = gi.EntityValue(ent->def, "speed");
-  v->cruise = (speed->parsed & ENTITY_FLOAT) && speed->value > 0.f ? speed->value : type->speed;
+  const float speed = G_Vehicle_Speed(ent);
+  v->cruise = speed > 0.f ? speed : type->speed;
   v->ahead = v->head = v->from = v->to = v->then = v->ground = -1;
   v->yaw = ent->s.angles.y;
   v->lane = type->kind == PM_VEHICLE_ROAD ? G_VEHICLE_LANE : 0.f;
@@ -1099,7 +1121,7 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveV
   ent->bounds = Mat4_TransformBounds(Mat4_FromRotationTranslationScale(ent->s.angles, Vec3_Zero(), 1.f), type->bounds);
   ent->solid = SOLID_DEAD;
   ent->moveType = MOVE_TYPE_NONE;
-  ent->maxHealth = ent->health = (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : type->health;
+  ent->maxHealth = ent->health = first && (health->parsed & ENTITY_INTEGER) && health->integer > 0 ? health->integer : type->health;
   ent->takeDamage = true;
   ent->Think = G_Vehicle_Think;
   ent->nextThink = 0;
@@ -1149,7 +1171,9 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
     names[numNames++] = gi.EntityValue(ent->def, "vehicle")->string;
   }
 
-  GameVehicle *head = G_Vehicle_Make(ent, team, kind, names[0]);
+  const PMoveVehicle *type = G_Vehicle_Type(ent, kind, names[0]);
+
+  GameVehicle *head = type ? G_Vehicle_Make(ent, team, type, true) : NULL;
   if (!head || numNames == 1) {
     return;
   }
@@ -1172,25 +1196,22 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
     GameEntity *car = G_AllocEntity(ent->classname);
     car->def = ent->def;
     car->s.angles = ent->s.angles;
+    car->s.origin = ent->s.origin;
 
-    // how far behind it will be is known by its type, which Make has not yet read
-    const PMoveFiles files = G_Vehicle_Files();
-    const PMoveVehicle *type = Pm_LoadVehicle(names[i], &files);
-    if (type) {
-      offset += (before->type->length + type->length) * .5f + type->gap;
-    }
-
-    car->s.origin = Vec3_Fmaf(ent->s.origin, -offset, forward);
-
-    GameVehicle *v = G_Vehicle_Make(car, team, kind, names[i]);
-    if (!v) {
-      offset -= type ? (before->type->length + type->length) * .5f + type->gap : 0.f;
+    type = G_Vehicle_Type(car, kind, names[i]);
+    if (!type) {
       continue;
     }
 
-    // the keys of health and points are the first's, and each car has its type's
-    car->maxHealth = car->health = type->health;
-    v->points = type->points;
+    const float gap = (before->type->length + type->length) * .5f + type->gap;
+    car->s.origin = Vec3_Fmaf(ent->s.origin, -(offset + gap), forward);
+
+    GameVehicle *v = G_Vehicle_Make(car, team, type, false);
+    if (!v) {
+      continue;
+    }
+
+    offset += gap;
 
     v->head = slot;
     v->ahead = (int32_t) (before - gameVehicles);
@@ -1199,8 +1220,7 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
   }
 
   // a train runs at the pace of its slowest car, and a tow of its slowest, unless the scenario says how fast
-  const Entity *speed = gi.EntityValue(ent->def, "speed");
-  if (!((speed->parsed & ENTITY_FLOAT) && speed->value > 0.f)) {
+  if (!G_Vehicle_Speed(ent)) {
     float cruise = FLT_MAX;
     for (int32_t i = 0; i < numCars; i++) {
       cruise = Minf(cruise, cars[i]->cruise);
