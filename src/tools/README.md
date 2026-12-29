@@ -489,6 +489,7 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--water-river-depth` | 3 | how far a river's bed lies below its water where the blue is densest, away from its shores |
 | `--water-pond-depth` | 10 | the same for a pond, a body of water not much longer than it is wide |
 | `--water-freeboard` | 1 | how far the water lies below the lowest bank beside it |
+| `--water-max-below` | 40 | how far a bed may lie under the lowest ground beside it before it is an error |
 | `--water-refine` | 4 | how many finer cells across each cell that the water touches is split into |
 | `--water-margin` | 1 | how many cells more, all round, are refined, or with `--tolerance` how many finest leaves |
 | `--tolerance` | none | lay each cell as a quadtree whose leaves halve until the ground is within this many units of the heightmap's |
@@ -559,7 +560,11 @@ carve is made in memory, as the terrain is built, and `terrainfu ground` paints 
 Each body of water, a connected region of blue, is made in three steps.
 
 1. **Plan, relative to the ground.** The body's mouth is its lowest ground, and its pixels are ordered from it
-   by geodesic distance within the body. Its banks are the lowest ground just outside it, a little smoothed,
+   by geodesic distance within the body. A body with more than one low end, where ridges more than 18 units
+   high part its ground (`PROMINENCE`), has a mouth at each: the body is divided at its ridges (a watershed
+   of the ground within it), each part is ordered from its own mouth, and the water rises to the ridge between
+   two from both sides, as a stream does, in place of being held at the height of the lower end's banks and
+   cut through the ridge as a canyon. A ridge lower than that is cut through, as it always was. Its banks are the lowest ground just outside it, a little smoothed,
    and the ground at every vertex outside it that can share a triangle with one in it, which is a bank of the
    pixel of the body nearest it alone. The water can be no higher than the banks beside it less `--water-freeboard`,
    nor higher than any water upstream of it, so that it never rises downstream: it is the lowest limit of the
@@ -570,7 +575,10 @@ Each body of water, a connected region of blue, is made in three steps.
    whose length is under eight times its width, takes the lowest of its limits, so that it is flat, as is
    any water whose banks are level. A bed lies below the water by `--water-river-depth` or
    `--water-pond-depth` where the blue is 1, away from the shores, and reaches half a finest cell beyond
-   the blue, so that the cells about it are refined.
+   the blue, so that the cells about it are refined. A bed that lies more than `--water-max-below` (40) under
+   the lowest ground beside it is an error, as a canyon is: a river that runs over a ridge, which the plan
+   above would have cut through, was 209 under it on Cappy. A flat lake on a slope lies as much as 36 under
+   the bank on its high side.
 2. **Refine the cells along the water, and lay them along the rivers.** Each cell that a bed reaches, and
    `--water-margin` cells more all round, is split into `--water-refine` by `--water-refine` finer cells.
    Where a refined cell borders a coarse one, its vertices lie exactly on the coarse edge's line, at heights

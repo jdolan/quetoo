@@ -622,7 +622,7 @@ class WaterTest(unittest.TestCase):
     with tempfile.TemporaryDirectory() as d:
       code, without = self.run_main(d)
       code, with_ = self.run_main(d, "--water", self.stripe(d), "--water-texture", "aces/water", "--water-refine", "2",
-                                  "--water-margin", "0", name="water.map")
+                                  "--water-margin", "0", "--water-max-below", "100", name="water.map")
       self.assertEqual(code, 0)
       before, after = mapfile.read_map(without)[0], mapfile.read_map(with_)[0]
       self.assertEqual(after.keys, before.keys)
@@ -646,7 +646,10 @@ class WaterTest(unittest.TestCase):
       with self.assertRaises(SystemExit):
         self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-step", "4")
       self.assertEqual(self.run_main(d, "--water", str(Path(d) / "missing.png"), "--water-texture", "aces/water")[0], 1)
-      self.assertEqual(self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-refine", "2")[0], 0)
+      self.assertEqual(self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-refine", "2",
+                                     "--water-max-below", "100")[0], 0)
+      # the stripe lies across a steep slope, which its bed cuts 51 under the bank on the high side
+      self.assertEqual(self.run_main(d, "--water", image, "--water-texture", "aces/water", "--water-refine", "2")[0], 1)
 
 
 def watertight(test, terrain):
@@ -767,6 +770,99 @@ class QuadtreeTest(unittest.TestCase):
       with contextlib.redirect_stderr(io.StringIO()):
         self.assertEqual(terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--texture", TEXTURE,
                                          "--finest", "32"]), 1)
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class WaterEndsTest(unittest.TestCase):
+  """A river that runs over a ridge between two valleys: a mouth in each, and the water rises to the ridge."""
+
+  @staticmethod
+  def ground(ridge, other=5.0):
+    """Valleys at x 100 (20 m) and 900 (20 + `other`), a ridge `ridge` above the lower at x 500, rising to the sides"""
+    def height(x, y):
+      if x <= 100:
+        z = 20 + (100 - x) * 0.25
+      elif x <= 500:
+        z = 20 + (x - 100) * ridge / 400
+      elif x <= 900:
+        z = 20 + ridge - (x - 500) * (ridge - other) / 400
+      else:
+        z = 20 + other + (x - 900) * 0.25
+      return z + 0.3 * abs(y - 300)
+    return height
+
+  @staticmethod
+  def blue():
+    blue = np.zeros((61, 101))
+    blue[29:32, 5:96] = 1.0
+    return blue
+
+  def plan(self, ridge, **kwargs):
+    return water.plan_water(WaterSpec(self.blue(), **kwargs), self.ground(ridge), (0, 1000), (0, 600), 20)
+
+  def level_along(self, plan, xs):
+    return [plan.level_at(x, 300) for x in xs]
+
+  def test_the_ends_of_a_body_are_the_bottoms_that_ridges_part(self):
+    body = np.zeros((5, 12), dtype=bool)
+    body[2, 1:11] = True
+    ground = np.full(body.shape, np.nan)
+    # two bottoms, 3 and 3.5, and a ridge of 40 between them: two ends, the lower first
+    ground[2, 1:11] = [5, 4, 3, 4, 40, 6, 4.5, 3.5, 4, 8]
+    self.assertEqual(water.low_ends(ground, body, 18), [(2, 3), (2, 8)])
+    # a ridge of 15 is 11.5 above the higher bottom, which is a dip in the lower one's valley
+    ground[2, 1:11] = [5, 4, 3, 4, 15, 6, 4.5, 3.5, 4, 8]
+    self.assertEqual(water.low_ends(ground, body, 18), [(2, 3)])
+    self.assertEqual(water.low_ends(ground, body, 10), [(2, 3), (2, 8)])
+
+  def test_a_flat_body_has_one_end(self):
+    body = np.zeros((5, 12), dtype=bool)
+    body[1:4, 1:11] = True
+    ground = np.where(body, 10.0, np.nan)
+    self.assertEqual(len(water.low_ends(ground, body, 18)), 1)
+    self.assertEqual(water.low_ends(ground, body, 18), [(1, 1)])
+
+  def test_two_valleys_over_a_ridge_have_a_mouth_each_and_the_water_rises_to_the_ridge(self):
+    plan = self.plan(100.0)
+    self.assertEqual(len(plan.bodies), 1)
+    self.assertEqual(plan.bodies[0].ends, 2)
+    west, ridge, east = self.level_along(plan, (150, 500, 850))
+    # the water stands near the ridge's own height, as a stream that rises there, and falls to both mouths
+    self.assertGreater(ridge, 100)
+    self.assertLess(west, 60)
+    self.assertLess(east, 70)
+    for xs in ((150, 250, 350, 450, 500), (850, 750, 650, 550, 500)):
+      levels = self.level_along(plan, xs)
+      self.assertEqual(levels, sorted(levels), xs)
+
+  def test_a_ridge_a_river_may_be_cut_through_is_cut_through(self):
+    plan = self.plan(10.0)
+    self.assertEqual(plan.bodies[0].ends, 1)
+    # one mouth, the lower valley's: the water falls the whole way to it from the higher one
+    levels = self.level_along(plan, (150, 400, 500, 600, 850))
+    self.assertEqual(levels, sorted(levels))
+
+  def test_a_body_with_one_end_is_planned_as_it_was(self):
+    plan = self.plan(10.0)
+    old = self.replan(10.0, 1e9)
+    self.assertTrue(np.array_equal(plan.bed, old.bed))
+    self.assertTrue(np.array_equal(plan.level, old.level, equal_nan=True))
+
+  def replan(self, ridge, prominence):
+    was, water.PROMINENCE = water.PROMINENCE, prominence
+    try:
+      return self.plan(ridge)
+    finally:
+      water.PROMINENCE = was
+
+  def test_a_canyon_is_an_error(self):
+    # one mouth for a body whose ridge is 100 high: the water is held down at the lower valley's, through the ridge
+    with self.assertRaisesRegex(TerrainError, "lies .* under the ground beside it"):
+      self.replan(100.0, 1e9)
+    # and the limit is the spec's
+    with self.assertRaises(TerrainError):
+      self.plan(100.0, max_below=2.0)
+    self.plan(100.0, max_below=60.0)
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
@@ -3083,8 +3179,9 @@ class GradeTest(unittest.TestCase):
     # the water lies a freeboard below its banks, and a little more where the river runs steep, as here it climbs
     # up to eight in a hundred, where `terrainfu brushes` lowers it toward the water just downstream
     before, after = self.water_above_banks(z, blue, 15), self.water_above_banks(graded, blue, 15)
-    self.assertGreater(float(np.median(before)), 5)
-    self.assertGreater(float(before.max()), 30)
+    # (the ripples are 40 high, more than a ridge that the water is cut through: it rises to them, from each end)
+    self.assertGreater(float(np.median(before)), 3)
+    self.assertGreater(float(before.max()), 5)
     self.assertLess(float(np.median(after)), 1.6)
     self.assertLess(float(after.max()), 4)
     self.assertGreater(float(after.min()), 0)
