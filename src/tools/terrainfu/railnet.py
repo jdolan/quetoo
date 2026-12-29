@@ -154,6 +154,8 @@ class Route:
   grades: list = field(default_factory=list)  # grade over a window at each point, hundredths, signed
   problems: list = field(default_factory=list)
   said: list = field(default_factory=list)
+  warnings: list = field(default_factory=list)  # what a drawn line may do and is told of: it stands where a village holds the ground
+  drawn: bool = False  # the line is as it was drawn, which a village does not bar
   front_near: float = 0.0  # the nearest it comes to the front, and the farthest it goes from it, in units
   front_far: float = 0.0
   in_band: float = 0.0  # units of it between RULE_FRONT's two distances from the front
@@ -163,8 +165,9 @@ class Route:
 
 def read_lines(path: str) -> tuple:
   """The lines of a map's file of rails, and its settings: JSON, with `//` comments allowed."""
+  from . import rails as rails_module
   with open(path, encoding="utf-8") as f:
-    text = "".join(line.split("//")[0] + "\n" if "//" in line and '"' not in line.split("//")[0][-1:] else line for line in f)
+    text = rails_module.without_comments(f)
   try:
     data = json.loads(text)
   except ValueError as err:
@@ -233,6 +236,7 @@ class Ground:
     self.slope = slopes(self.z, (self.cell, self.cell))
     self.road_angle = road_angles(self.road)
     self.forbidden = np.zeros((n, n), dtype=bool)
+    self.village_zone = np.zeros((n, n), dtype=bool)  # what a village holds, of the forbidden ground, which a drawn line is told of and not barred from
     self.cost = np.ones((n, n), dtype=np.float32)
     self.wall = self.front >= FRONT_WALL
     self.territories = None  # label of the part of the map that lies between the front's walls, one for each team's, once the costs are made
@@ -284,7 +288,8 @@ class Ground:
       fill(grid, zone, f.zone())
       fill(grid, zone, f.line())
       forbidden |= distance_transform_edt(~zone) * cell < FIELD_CLEAR
-    forbidden |= disc_mask(villages, VILLAGE_CLEAR)
+    self.village_zone = disc_mask(villages, VILLAGE_CLEAR)
+    forbidden |= self.village_zone
     forbidden |= disc_mask(buildings, BUILDING_CLEAR)
     forbidden |= disc_mask(points, POINT_CLEAR)
     edge = max(1, int(round(EDGE / cell)))
@@ -676,7 +681,7 @@ def apart(a, b, reach: float = DRAWN_APART):
 def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
   """One line laid along its drawing: the drawn points as they are, a STEP apart, smoothed no more than a curve needs to be no tighter
   than the line's radius, and measured."""
-  route = Route(line)
+  route = Route(line, drawn=True)
   radius = line.radius or MIN_RADIUS
   pts = resample(drawn, STEP)
   sigma = SMOOTH * radius / MIN_RADIUS
@@ -784,6 +789,12 @@ def analyse(ground: Ground, route: Route, radius, least: float = MIN_RADIUS):
          and not ground.water[ground.cell_of(x, y)]]
   # the ends are where a line starts and may be on forbidden ground by a cell; what is farther in is a fault
   bad = bad[2:-2]
+  if route.drawn:
+    # a drawn line is as drawn: a city is all villages, and a railway runs through one. It is told, and not stopped
+    held = [p for p in bad if ground.village_zone[ground.cell_of(*p)]]
+    bad = [p for p in bad if not ground.village_zone[ground.cell_of(*p)]]
+    if held:
+      route.warnings.append(f"stands where a village holds the ground, as it is drawn, for {len(held) * 5 * STEP:.0f} m of it, from {held[0][0]:.0f} {held[0][1]:.0f}")
   if bad:
     route.problems.append(f"stands on ground that it should keep off at {bad[0][0]:.0f} {bad[0][1]:.0f}")
   if route.radius < least * 0.95:
@@ -907,6 +918,8 @@ def report(routes, name: str, out=sys.stderr):
           + ", ".join(f"{k} {x:.0f} {y:.0f}" for k, x, y in route.passes), file=out)
     for text in breaks_rule(route):
       print(f"terrainfu railnet: WARNING: {name} {route.line.name} breaks the rule: {text}", file=out)
+    for text in route.warnings:
+      print(f"terrainfu railnet: WARNING: {name} {route.line.name} {text}", file=out)
     for text in route.problems:
       print(f"terrainfu railnet: ERROR: {name} {route.line.name} {text}", file=out)
 

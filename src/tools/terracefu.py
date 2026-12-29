@@ -400,6 +400,21 @@ class Grid:
     j0, j1 = max(int((x0 - self.x0) / CELL), 0), max(int((x1 - self.x0) / CELL) + 1, 0)
     self.blocked[i0:i1, j0:j1] = True
 
+  def bar_strip(self, a, b, half):
+    """Takes the cells that any part of lies within `half` of the straight from `a` to `b`, as far as the grid goes."""
+    import numpy as np
+    x0, x1 = min(a[0], b[0]) - half, max(a[0], b[0]) + half
+    y0, y1 = min(a[1], b[1]) - half, max(a[1], b[1]) + half
+    i0, i1 = max(int((self.y1 - y1) / CELL), 0), min(int((self.y1 - y0) / CELL) + 1, self.blocked.shape[0])
+    j0, j1 = max(int((x0 - self.x0) / CELL), 0), min(int((x1 - self.x0) / CELL) + 1, self.blocked.shape[1])
+    if i0 >= i1 or j0 >= j1:
+      return
+    i, j = np.mgrid[i0:i1, j0:j1]
+    x, y = self.x0 + (j + 0.5) * CELL, self.y1 - (i + 0.5) * CELL
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = np.clip(((x - a[0]) * dx + (y - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9), 0.0, 1.0)
+    self.blocked[i0:i1, j0:j1] |= np.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy)) <= half + CELL * math.sqrt(0.5)
+
   def clear(self, *rectangle):
     cells = self.points(*rectangle, 0.3, 0.8)
     return cells is not None and not self.blocked[cells].any()

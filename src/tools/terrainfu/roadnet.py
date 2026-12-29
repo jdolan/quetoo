@@ -48,6 +48,7 @@ import numpy as np
 from toolcommon import load_rgb
 
 from . import bridges as bridges_module
+from . import rails as rails_module
 from .roadwidths import ROAD_MAIN_OVER, ROAD_SQUARE, RoadWidths, branch_widths, from_arguments
 
 
@@ -98,6 +99,8 @@ NEAR = 2
 DISTRICT = 600.0
 # a road goes on at a bank when it runs this far dry to the next water, or meets a fork
 GOES_ON = 40.0
+RAIL_ALONG = 80.0  # a road that runs this far or more within a railway's bed is the railway, painted as a street, and is left off: a shorter run is a street across it
+RAIL_SLACK = 3.0  # how far beyond the bed's edge a road's middle may lie, and be on it: a painted band's middle is not the track's
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -597,6 +600,40 @@ def cut_stretches(g: Graph, e: int, out) -> int:
   for n, gone in ((edge.a, out[0]), (edge.b, out[-1])):
     if gone:
       g.hubs.pop(n, None)
+  return cut
+
+
+def cut_railways(g: Graph, strips, along: float = RAIL_ALONG, slack: float = RAIL_SLACK, minimum: float = SPUR):
+  """Cuts each edge where it runs along a railway, the road there left off: a stretch of it that lies within a strip of `strips`, each (a, b, half) as
+  `rails.strips` gives them, and `slack` more, for `along` units or longer, which is the railway painted as a street. A street that only crosses the bed
+  is a shorter run, and stays, whole: a level crossing. Returns how many stretches of road it left off."""
+  from scipy.spatial import cKDTree
+  places, halves = [], []
+  for a, b, half in strips:
+    n = max(2, int(math.dist(a, b) / 2.0) + 1)
+    for t in np.linspace(0.0, 1.0, n):
+      places.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+      halves.append(half)
+  if not places:
+    return 0
+  tree = cKDTree(places)
+  halves = np.asarray(halves)
+  cut = 0
+  for e in list(g.edges):
+    pts = g.edges[e].pts
+    d, at = tree.query(pts)
+    inside = d <= halves[at] + slack + 1.0  # a sample every 2 units, each no more than 1 from the straight
+    if not inside.any():
+      continue
+    out = np.zeros(len(pts), dtype=bool)
+    change = np.flatnonzero(np.diff(inside.astype(np.int8))) + 1
+    for s, t in zip(np.concatenate(([0], change)), np.concatenate((change, [len(pts)]))):
+      if inside[s] and length(pts[s:t]) >= along:
+        out[s:t] = True
+    if out.any():
+      cut += cut_stretches(g, e, out)
+  g.drop_bare_nodes()
+  prune_spurs(g, minimum)
   return cut
 
 
@@ -1660,13 +1697,15 @@ def assign_widths(corners, road_of, g: Graph, deep: Distances, widths: RoadWidth
 
 def build(fields: Distances, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
           bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Distances = None,
-          decks=(), surface=None, landmarks=()) -> dict:
+          decks=(), surface=None, landmarks=(), rails=()) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Given `widths`, as `terrainfu ground` takes them, and `deep`, the road at the ground's texels, each corner has the
   width that its road is painted. Given `decks`, each a `bridges.Deck`, a road that goes over the water where one of them lies is
   carried over it, with a corner at each end, as many between as its length wants, and at the foot of each ramp, at the deck's heights.
   `landmarks` are footprints that the roads are cleared of before they are routed, where `footprints` are cleared of the roads that
   the hubs keep: a road that a landmark shuts is left off the graph, and the hubs' roads go by another street, where there is one.
+  `rails` are the strips of a railway's bed, each (a, b, half): a road that runs along one is the railway painted as a street, and is left off
+  as a landmark's is.
   Returns the corners and what was found."""
   g = mask_graph(fields.inside > 0.0, fields)
   if not g.edges:
@@ -1675,6 +1714,7 @@ def build(fields: Distances, spec: dict, heights=None, z_range=(0.0, 0.0), whole
   contract(g)
   smooth_edges(g)
   centre_edges(g, fields)
+  railed = cut_railways(g, rails) if rails else 0
   hubs = spec["hubs"]
   needed = None
   if not whole and hubs and not fords:
@@ -1736,7 +1776,7 @@ def build(fields: Distances, spec: dict, heights=None, z_range=(0.0, 0.0), whole
                         + ", ".join(f"{n} ({d:.0f} units)" for n, d in skipped.items()))
   junctions = sum(1 for ends in net.incident().values() if len(ends) >= 3)
   return {"corners": corners, "report": rep, "crossings": crossings, "carried": sorted(carried), "hubs": {n: (places[n][0], where[n][0]) for n in where},
-          "junctions": junctions, "edged": edged, "shifted": len(moved), "shut": shut, "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
+          "junctions": junctions, "edged": edged, "railed": railed, "shifted": len(moved), "shut": shut, "off": off, "lonely": lonely, "skipped": skipped, "hub_list": hubs}
 
 
 def format_file(result: dict, spec: dict, title: str, args_text: str) -> str:
@@ -1775,6 +1815,10 @@ def add_arguments(p):
                                                       "where the footprints, the bounding boxes of the models, cover the streets (London's blocks)")
   p.add_argument("--landmarks", metavar="JSON", help="the landmarks that blockfu stands, whose footprints the roads go round, or are cut "
                                                       "by where they cannot: the buildings of London, which --buildings must leave off")
+  p.add_argument("--rails", metavar="RAILS", help="the path_corner chains of the map's `_rails.ent`, as `terrainfu railnet` writes it: a road that runs "
+                                                  f"{RAIL_ALONG:g} units or more along a railway's bed, which is a band that is painted as a street, is left off, and a street that "
+                                                  "crosses the bed stays, as a level crossing")
+  p.add_argument("--bed", type=float, help="the half width of a railway's bed, for --rails (default 7)")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
                  help="how wide the ground paints a side road, or a side road and a main road, as `terrainfu ground --road-width` takes "
@@ -1823,8 +1867,11 @@ def run(args) -> int:
       decks = [bridges_module.levels(b, brushes) for b in bridges_module.read(args.bridges) if b.kind == "road"]
     # the corners' heights are the baked ground's, which the brushes' tolerance moves from the heightmap's by metres
     surface = brushes if args.map and not getattr(args, "heightmap_heights", False) else None
+    if getattr(args, "bed", None) is not None and args.bed <= 0:
+      raise RoadnetError("--bed is more than 0")
+    strips = rails_module.strips(args.rails, getattr(args, "bed", None), RoadnetError) if getattr(args, "rails", None) else ()
     result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep, decks,
-                   surface, landmarks)
+                   surface, landmarks, strips)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, bridges_module.BridgeError, OSError, mapfile.MapError) as e:  # a bridge that the ground cannot place is told as the tool's own error
@@ -1836,6 +1883,8 @@ def run(args) -> int:
   if result["carried"]:
     print(f"  {len(result['carried'])} corners carry the roads over {len({x['bridge'] for x in result['crossings'] if x.get('bridge')})} bridges",
           file=sys.stderr)
+  if result["railed"]:
+    print(f"  {result['railed']} stretches of road along a railway's bed left off", file=sys.stderr)
   if cut:
     need = sum(1 for x in cut if x.get("needed"))
     print(f"  {len(cut)} crossings of water left off, {need} of them on roads the hubs would use", file=sys.stderr)

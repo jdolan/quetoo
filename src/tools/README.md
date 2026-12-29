@@ -1112,6 +1112,11 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   that the hubs keep, a landmark's is cleared from all the painted roads before the hubs' roads are chosen: the line goes round it
   as it goes round a building, and a stretch that goes through one no move clears is left off the graph, so that the hubs' roads
   go by another street, and the net is left in pieces only where no other street joins them.
+- `--rails RAILS` (and `--bed`, 7) takes a railway's `_rails.ent` and leaves off every stretch of road that runs along its bed for 80
+  units or more, within the bed's half width and 3 more: in a city whose every street is painted, a railway is a band of red, and a lorry
+  would drive it. The road is cut where it enters the bed and where it leaves, as it is cut at the water, and a street that only crosses the bed
+  stays, whole, a level crossing (its run along the bed is shorter than 80). It is done before the hubs' roads are chosen, so that they go
+  by another street, and the net is left in pieces only where no other street joins them.
 - The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
 - It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
   (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
@@ -1181,6 +1186,10 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   Where there is no drawing, which is a map's first railway, `make rails-<map>` lays it from the points as before and draws it
   as the layer (`terrainfu raillayer`), from which it is read from then on: the search is the way a map's first railway is made, and it is
   not run again, so that it never lays over what the painter has done to the layer.
+- `--drawn` also takes the lines as JSON, `{"lines": [[[x, y], ...], ...]}` or a list of them (`//` comments are allowed): a survey's
+  lines, which seed a map's first railway as the points file's search does, and which `terrainfu raillayer` then draws in the layer. A
+  drawn line lays through a city, where every field is a village: the villages are not forbidden to a drawn line, and the report
+  warns, once, how far it stands in one.
 - `--check-only ENT --drawn PNG` lays nothing: it reads a `_rails.ent` back against the drawing and exits 1 where the track lies
   more than 120 units from the drawing, or the drawing from the track. aces-data's `make check-rails-<map>` runs it.
 - The file is JSON with `//` comments. A line has a `name` (the corner names are built on it), a `team`, at least two `points`
@@ -1402,6 +1411,10 @@ blockfu --paint textures/aces/roofs.jpg
   `terrainfu roadnet --landmarks` keeps the roads off the same buildings.
 - `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
   the chart shows them.
+- `--rails RAILS` keeps the blocks off a railway as `--along` does off a road, from a map's `_rails.ent` and not the roads': no block
+  stands within `--bed` (7, `terrainfu`'s `rails.KEEP_OFF`, the half width of the Ordnance Survey's bed of 13 across) of any straight
+  of its `path_corner` chains. A railway is painted in the terrain map as a street, and a track is not one: the hulls are cut from its
+  strips as from a road's, so that nothing is built on the line.
 - `--along ROADS` and `--streets WIDTH` stand no block within a lane of a street's middle: `--lane MAIN SIDE` units, 4 and 3
   by default, either side of a main road's (painted 3.5 units or more from its middle to its edge) or a side road's. A block's
   outline is the hull of its pixels, which holds a street that bends round it, so that a lorry drove through a solid, and a pilot
@@ -1451,6 +1464,10 @@ terrainfu brushes ... | blockfu ... --hide -9000 -9000 9000 9000 \
   and whose chimneys, back additions, yard walls and garden to `cg_buildingDistance`. Both wear one texture apiece.
 - The list, the models and their textures are written together. `--within` builds one rectangle alone, and `--jobs`
   sets how many of the city's squares are built at once.
+- `--rails RAILS` keeps the terraces and the sheds off a railway as blockfu's `--rails` does the blocks: none stands within `--bed` (7)
+  of a straight of the map's `_rails.ent`, the cells that any part of lies within it taken from the ground the terraces are laid on
+  (`Grid.bar_strip`, barred the margin that the grid's own `clear` keeps from a rectangle's edge, `CLEAR_MARGIN`, wider). The list
+  of every tile that a railway crosses is made again, and is not the one that was made without it.
 
 ## terracefu
 

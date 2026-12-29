@@ -163,6 +163,48 @@ class BlockTest(unittest.TestCase):
     with self.assertRaises(blockfu.BlockError):
       blockfu.along(str(ent.parent / "none.ent"), None)
 
+  def test_no_block_stands_within_a_railways_bed_though_no_street_is_painted_there(self):
+    terrain = np.zeros((201, 201, 3), np.uint8)
+    city = np.zeros((201, 201), bool)
+    city[25:176, 25:176] = True
+    ent = Path(tempfile.mkdtemp()) / "_rails.ent"
+    ent.write_text("""{
+"classname" "path_corner"
+"targetname" "w0"
+"target" "w1"
+"origin" "-100 0 5"
+}
+{
+"classname" "path_corner"
+"targetname" "w1"
+"origin" "100 0 5"
+}
+""")
+
+    def hulls(entities):
+      brushes = [b for e in entities if e.classname == "func_wall" for b in e.brushes]
+      return [blockfu.convex([(x, y) for x, y, _ in mapfile.brush_vertices(mapfile.brush_planes(b))]) for b in brushes]
+
+    def holds(hull, point):
+      sides = [(q[0] - p[0]) * (point[1] - p[1]) - (q[1] - p[1]) * (point[0] - p[0]) for p, q in zip(hull, hull[1:] + hull[:1])]
+      return all(v > 1e-9 for v in sides) or all(v < -1e-9 for v in sides)
+
+    entities = ground_map()
+    self.assertEqual(blockfu.build(entities, terrain, city), 1)
+    entities = ground_map()
+    stood = blockfu.build(entities, terrain, city, rails=str(ent))
+    self.assertGreater(stood, 1)
+    held = hulls(entities)
+    for point in ((0.0, 0.0), (60.0, 6.0), (-60.0, -6.0), (100.0, 0.0), (-100.0, 5.0)):
+      self.assertFalse(any(holds(h, point) for h in held), point)
+    # the bed is as wide as it is told: 7 the default, and a wider one leaves more of the block's strip bare
+    self.assertTrue(any(holds(h, (0.0, 8.0)) for h in held))
+    wide = ground_map()
+    blockfu.build(wide, terrain, city, rails=str(ent), bed=12.0)
+    self.assertFalse(any(holds(h, (0.0, 8.0)) for h in hulls(wide)))
+    with self.assertRaises(blockfu.BlockError):
+      blockfu.build(ground_map(), terrain, city, rails=str(ent.parent / "none.ent"))
+
   def test_the_pieces_of_an_outline_are_convex_outside_the_strip_and_keep_to_the_hull(self):
     square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
     planes = blockfu.strip((10.0, -5.0), (10.0, 10.0), 3.0)

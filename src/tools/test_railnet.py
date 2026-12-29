@@ -135,6 +135,60 @@ class RailnetTest(unittest.TestCase):
     self.assertEqual(len(found), 1)
     self.assertAlmostEqual(float(np.hypot(*np.diff(found[0], axis=0).T).sum()), route.length, delta=60)
 
+  def test_the_straights_and_strips_of_a_track_are_those_between_its_corners(self):
+    from terrainfu import rails as track
+    g = ground()
+    route = railnet.lay_line(g, line([(-2200, 0), (1500, 0)], edge=0))
+    with tempfile.TemporaryDirectory() as folder:
+      path = os.path.join(folder, "_rails.ent")
+      with open(path, "w", encoding="utf-8") as f:
+        f.write(railnet.ent_text(g, [route], "test", "test --points p.json"))
+      straights = track.straights(path)
+      strips = track.strips(path)
+      wide = track.strips(path, 9.0)
+      with self.assertRaises(ValueError):
+        track.straights(os.path.join(folder, "none.ent"))
+    self.assertEqual(len(straights), len(railnet.corners(g, route)) - 1)
+    # each straight begins where the last ended, and the line's length is theirs
+    self.assertEqual([a for a, _ in straights[1:]], [b for _, b in straights[:-1]])
+    self.assertAlmostEqual(sum(math.dist(a, b) for a, b in straights), route.length, delta=60)
+    self.assertEqual({half for _, _, half in strips}, {track.KEEP_OFF})
+    self.assertEqual({half for _, _, half in wide}, {9.0})
+
+  def test_a_drawing_given_as_points_is_read_with_its_comments(self):
+    from terrainfu import rails as track
+    with tempfile.TemporaryDirectory() as folder:
+      path = os.path.join(folder, "m-rails.json")
+      for text in ('// a survey\n{"lines": [[[0, 0], [100, 0]], [[0, 50], [100, 60], [200, 70]]]} // its ends',
+                   '[[[0, 0], [100, 0]], [[0, 50], [100, 60], [200, 70]]]'):
+        with open(path, "w", encoding="utf-8") as f:
+          f.write(text)
+        found = track.read(path, SIZE)
+        self.assertEqual([len(line) for line in found], [2, 3])
+        self.assertEqual(float(found[1][2][1]), 70.0)
+      for bad in ("[]", "[[[0, 0]]]", '{"lines": [[[0, 0], [1]]]}', "not json"):
+        with open(path, "w", encoding="utf-8") as f:
+          f.write(bad)
+        with self.assertRaises(ValueError):
+          track.read(path, SIZE)
+
+  def test_a_drawn_line_through_a_village_is_warned_of_and_a_searched_line_is_kept_off(self):
+    houses = [(x, 0.0) for x in range(-300, 301, 100)]
+    g = ground()
+    g.keep_off(villages=houses)
+    drawn = np.array([[-2000.0, 0.0], [2000.0, 0.0]])
+    route = railnet.lay_drawn(g, line([(-2000, 0), (2000, 0)], edge=0), drawn)
+    self.assertEqual(route.problems, [])
+    self.assertEqual(len(route.warnings), 1)
+    self.assertIn("village", route.warnings[0])
+    self.assertTrue(route.drawn)
+    # the same line, laid as if it were searched for, is an error: the village is a wall
+    free = railnet.Route(line([(-2000, 0), (2000, 0)], edge=0))
+    free.points = route.points
+    railnet.analyse(g, free, railnet.radii(np.asarray(route.points)))
+    self.assertTrue([p for p in free.problems if "keep off" in p])
+    self.assertEqual(free.warnings, [])
+
   def test_the_file_of_points(self):
     text = '// a comment\n{"lines": [{"name": "west", "team": 1, "points": [[0, 0], [10, 10]], "band": [1500, 7000], "corridor": 300}]}'
     with tempfile.TemporaryDirectory() as folder:
