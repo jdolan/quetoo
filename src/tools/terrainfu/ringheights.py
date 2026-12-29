@@ -93,11 +93,23 @@ def edge_frame(gx, gy, h: float):
   return distance, u, inside_both
 
 
+def edge_weight(distance, reach: float, carry: float = 0.0):
+  """How much of the edge's roughness is left `distance` units out from it: all of it to `carry`, and past that (1 + x) exp(-x) of x, the
+  distance beyond `carry` in `reach`s, which leaves the carry without a crease: it falls to three quarters in one reach, and to a fifth in three."""
+  import numpy as np
+  x = np.maximum(np.asarray(distance, dtype=np.float64) - carry, 0.0) / reach
+  return (1.0 + x) * np.exp(-x)
+
+
 def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z, level: float, relief: float, reach: float,
-                 band: float, smooth: float, seed: int = SEED, edge_reach: float = 120.0):
+                 band: float, smooth: float, seed: int = SEED, edge_reach: float = 120.0, edge_carry: float = 0.0):
   """The ring's heights as an array of `pixels` square over the world of `half` either way, rows from the north, in units.
 
-  `inside(x, y)` is the map's height in units at arrays of points within its extent, `size` across."""
+  `inside(x, y)` is the map's height in units at arrays of points within its extent, `size` across.
+
+  Out from the edge the ring is the map's height there, its roughness (a valley, a ridge) carried straight on along the edge's normal for
+  `edge_carry` units, and then eased into the coarse land by `edge_weight` over about `edge_reach` more: a valley that the map has at its edge
+  goes on, and does not close at once in a wall."""
   import numpy as np
   from scipy import ndimage
 
@@ -126,7 +138,7 @@ def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z,
   at = np.append(along, 8 * h)
   slow_at = np.interp(u, at, np.append(slow, slow[0]))
   rough_at = np.interp(u, at, np.append(rough, rough[0]))
-  return coarse + slow_at * np.exp(-distance / reach) + rough_at * np.exp(-distance / edge_reach)
+  return coarse + slow_at * np.exp(-distance / reach) + rough_at * edge_weight(distance, edge_reach, edge_carry)
 
 
 def add_arguments(p):
@@ -144,7 +156,10 @@ def add_arguments(p):
   p.add_argument("--reach", type=float, default=2000.0, help="the distance, in units, over which the map's edge height dies away (default 2000)")
   p.add_argument("--band", type=float, default=300.0, help="the outermost units of the map that its edge height is averaged over (default 300)")
   p.add_argument("--smooth", type=float, default=500.0, help="the distance along the edge that its height is smoothed over (default 500)")
-  p.add_argument("--edge-reach", type=float, default=120.0, help="the distance over which the edge's roughness dies away (default 120)")
+  p.add_argument("--edge-reach", type=float, default=120.0,
+                 help="the distance beyond the carry over which the edge's roughness dies away: to three quarters in one, and to a fifth in three (default 120)")
+  p.add_argument("--edge-carry", type=float, default=0.0,
+                 help="the distance, in units, that the edge's roughness is carried straight on out from it before it dies away (default 0)")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
 
 
@@ -176,7 +191,7 @@ def run(args) -> int:
   level = float(edge.mean()) if args.level is None else args.level
   relief = float((lo + (hi - lo) * pixels).std()) if args.relief is None else args.relief
   heights = ring_heights(inside, args.size, (lo, hi), args.ring_size / 2.0, args.pixels, (rlo, rhi), level, relief, args.reach,
-                         args.band, args.smooth, args.seed, args.edge_reach)
+                         args.band, args.smooth, args.seed, args.edge_reach, args.edge_carry)
   low, high = float(heights.min()), float(heights.max())
   clipped = float(((heights < rlo) | (heights > rhi)).mean())
   scaled = np.clip((heights - rlo) / (rhi - rlo), 0.0, 1.0)
