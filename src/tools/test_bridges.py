@@ -45,7 +45,7 @@ def river_fields(blue, size):
   from scipy import ndimage
   texel = size / blue.shape[0]
   water = (ndimage.distance_transform_edt(~blue) - ndimage.distance_transform_edt(blue)) * texel
-  return roadnet.Fields(np.full(blue.shape, 50.0, np.float32), water.astype(np.float32), size, blue.shape[0])
+  return roadnet.Distances(np.full(blue.shape, 50.0, np.float32), size, blue.shape[0], water.astype(np.float32))
 
 
 def bridge(**kw):
@@ -444,7 +444,7 @@ class DecksTest(unittest.TestCase):
     class Brushes:
       def at(self, x, y):
         return (7.0 + x / 100.0, (0, 0, 1)) if 0.0 <= x <= 100.0 else None
-    class Heightmap:  # as roadnet.Ground.at: a number, or an array
+    class Heightmap:  # as roadnet.Heights.at: a number, or an array
       def at(self, x, y):
         return np.full(np.shape(x), 3.0) if np.ndim(x) else 3.0
     surface = roadnet.Surface(Brushes(), Heightmap())

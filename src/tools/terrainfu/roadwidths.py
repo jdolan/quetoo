@@ -54,7 +54,7 @@ def road_lines(red, size: float):
   from .ground import road_edge_distance
   pixels = red.shape[0]
   edge = road_edge_distance(np.asarray(red, dtype=np.float32), pixels, size / pixels)
-  fields = roadnet.Fields((-edge).astype(np.float32), np.full(edge.shape, 1e4, dtype=np.float32), size, pixels)
+  fields = roadnet.Distances((-edge).astype(np.float32), size, pixels)
   g = roadnet.mask_graph(fields.inside > 0.0, fields)
   if g.edges:
     roadnet.prune_spurs(g)
@@ -68,7 +68,7 @@ def deep_fields(edge, size: float):
   """The road as the ground paints it, at its texels: `edge`, its signed distance to the road's edge, negative within, as the
   fields that `branch_widths` measures the road's depth in."""
   from . import roadnet
-  return roadnet.Fields((-edge).astype(np.float32), np.zeros((2, 2), dtype=np.float32), size, edge.shape[0])
+  return roadnet.Distances((-edge).astype(np.float32), size, edge.shape[0])
 
 
 def branch_widths(g, deep, widths: RoadWidths):

@@ -379,7 +379,7 @@ def run(args) -> int:
       widths = RoadWidths(args.road_width[0], args.road_width[-1], over, apart,
                           roadnet.ROAD_SQUARE if args.road_square is None else args.road_square)
       deep = deep_fields(road_edge_distance(terrain[..., 0], roadnet.ROAD_PIXELS, args.size / roadnet.ROAD_PIXELS), args.size)
-    fields = roadnet.read_fields(terrain, args.size, args.pixels)
+    fields = roadnet.read_distances(terrain, args.size, args.pixels)
     blue = fields.water < 0
     del terrain
     result = roadnet.build(fields, spec, None, (0.0, 0.0), False, args.bank if args.bank is not None else roadnet.BANK, False,

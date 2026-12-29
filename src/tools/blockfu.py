@@ -203,7 +203,7 @@ def lane_fields(terrain, size, pixels=None):
   """The painted road and water of the terrain map, as `terrainfu roadnet` reads them, over `size` units."""
   import numpy as np
   from terrainfu import roadnet
-  return roadnet.read_fields(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
+  return roadnet.read_distances(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
 
 
 def lane_of(fields, a, b, lane, main, pad):

@@ -48,7 +48,7 @@ def terrain(roads=(), water=(), width=3):
 
 
 def fields_of(t):
-  return roadnet.read_fields(t, SIZE, PIXELS)
+  return roadnet.read_distances(t, SIZE, PIXELS)
 
 
 def hub(name, x, y, **keys):
@@ -226,6 +226,13 @@ class RoadnetTest(unittest.TestCase):
     self.assertEqual(set(result["skipped"]), {"far"})
     self.assertTrue(any("far" in w for w in result["report"].warnings))
 
+  def test_distances_made_without_the_water_say_so_when_asked_for_it(self):
+    d = roadnet.Distances(np.full((4, 4), -2.0, np.float32), 100.0, 4)
+    self.assertAlmostEqual(d.road(0.0, 0.0), -2.0)
+    with self.assertRaises(ValueError):
+      d.wet(0.0, 0.0)
+    self.assertAlmostEqual(roadnet.Distances(d.inside, 100.0, 4, np.full((4, 4), 7.0, np.float32)).wet(0.0, 0.0), 7.0, places=5)
+
   def test_a_link_to_an_optional_hub_that_is_out_of_reach_is_left_out_with_the_hub(self):
     t = terrain([[(-450, 0), (450, 0)]])
     hubs = [hub("a", -400, 0), hub("b", 400, 0), hub("far", 0, 400, optional=True)]
@@ -330,7 +337,7 @@ class RoadnetTest(unittest.TestCase):
     self.assertGreater(len(ridge), len(flat) + 2)
     self.assertGreater(near(ridge), near(flat) + 2)
     # every straight lies within a unit of the ground, tested on its own sampling of the ground and not the tool's
-    ground = roadnet.Ground(self.hill(30.0), (0.0, 100.0), SIZE)
+    ground = roadnet.Heights(self.hill(30.0), (0.0, 100.0), SIZE)
     by = named(ridge)
     for c in ridge:
       if c.target:
@@ -351,7 +358,7 @@ class RoadnetTest(unittest.TestCase):
     n = 2049
     X, Y = np.meshgrid(np.linspace(-SIZE / 2, SIZE / 2, n), np.linspace(SIZE / 2, -SIZE / 2, n))
     crest = 1.8 * np.sin(np.pi * (X + 50.0) / 100.0)
-    ground = roadnet.Ground((np.float32(50.0) + 3.0 * np.exp(-(((Y - crest) / 0.8) ** 2)).astype(np.float32)) / 100.0, (0.0, 100.0), SIZE)
+    ground = roadnet.Heights((np.float32(50.0) + 3.0 * np.exp(-(((Y - crest) / 0.8) ** 2)).astype(np.float32)) / 100.0, (0.0, 100.0), SIZE)
     z = ground.at(D[:, 0], D[:, 1])
     self.assertLess(float(np.ptp(z)), 0.5)
     self.assertEqual(len(roadnet.place_corners(D, f, z=z)), 2)
