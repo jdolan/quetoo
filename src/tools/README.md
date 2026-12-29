@@ -621,6 +621,16 @@ it then shows no repeat from any height.
 terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png --pixels 4096
 ```
 
+The painter runs the work that releases Python's lock, scipy's filters and samplers and the field loop, in bands of rows on a pool of
+threads (`terrainfu/par.py`): the number of the machine's cores, at most 8, or the `TERRAINFU_THREADS` in the environment (1 is one
+thread, as before). Its output is byte for byte the single thread's: a band is cut with the filter's own reach of rows on each side
+(a halo), and the noise lattice and the samplers are `par.lattice` and `par.map_grid`, which agree with scipy's `zoom` and
+`geometric_transform` to the twelfth place of a float64 before they are rounded to 8 bits and a JPEG. Cappy at 8192 pixels, summer,
+with its normal map and height, takes 1 minute 26 s on 8 threads, where it took 3 minutes 21 s (15 GB at the most either way); the
+distance transforms, the front's craters and the spline prefilters are still one thread's. A change to a filter in `ground.py`,
+`country.py` or `front.py` takes `par`'s, and is compared with the old painter's output on one map, in all four seasons, before it is
+trusted (`test_par.py` holds the pieces to scipy's).
+
 The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of
 crops, fallow, meadow and ploughed earth running with the lie of the land; wet meadow along the rivers,
 dark water in them, forest floor under the woods, pale dirt roads, and bare chalky earth on the steepest
