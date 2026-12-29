@@ -650,7 +650,15 @@ The fields line up across the edge when the ring's paint is given the map's size
 tables are drawn at that size, as the map's own are, and a point beyond them takes the cell that wraps round to it, so that each parcel on the
 edge has the same shape, strips and crop on both sides, and the fields repeat every 16 km further out (a texel that is inside the
 tables takes its own cell, so no existing ground moves).
-At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8: `terrainfu ground --edge-ring RING.jpg
+A river or a road that leaves the map by an edge goes on over the ring (`ringlines.py`): `exits` finds each run of the terrain map's blue
+or red along a border, the heading it leaves by (fitted over the 800 units behind it) and its width there, and a `Course` carries it out
+along that heading with a slow sway, none at the border. A river keeps the shape of its bed across, the dip of the map's edge heights
+below the line between its banks (`river_shape`), narrowing to a fifth of its width and shallowing to nothing by 5000 units out, where it dies
+into the land: `ring-world` paints it blue and cuts the bed into the world's heights, so that the water lies low, and `terrainfu ring
+--terrain` cuts the same bed into the ring's brushes, whose leaves follow it, down to 2.5 units off the ground for the first 3000 units
+(`zones`). There are no water brushes in the ring: the ground paints the water, as it does the land's. A road (a run of red no wider than 60
+units along a border, which is a road and not one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading
+over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8: `terrainfu ground --edge-ring RING.jpg
 --edge-ease 350 --edge-soften 0.8` eases the map's ground, over its outermost 350 units, into the ring's colour (the ratio of their
 low passes, so that the map's own detail stays) and takes its sharpness 80% of the way to a texel of the ring's.
 
@@ -669,9 +677,9 @@ terrains meet to within half a unit, where a vertex of the ring's lies between t
 walls of the map's edge brushes and of the ring's, which are otherwise `nodraw`, take the ring's texture. The ring's leaves on the edge
 are the map's own: where the map's edge is a straight line between the corners of a ring leaf the leaf is the whole cell, and where
 it is not (more than 0.3 units off the chord, as the corners are whole units) the leaf halves, down to a lattice unit of `--cell` / 8, so that
-no step is left but where a river leaves the map, whose bed the ring has no part in yet. The cost is the ring's
+no step is left, and at a river's mouth the bed is cut in, as above. The cost is the ring's
 brushes: Cappy's at `--finest 23 --growth 1.3 --cap 2048 --tolerance 4 30` is 36,000, and at `--finest 92 --growth 2 --cap 4096
---tolerance 10 80`, which looks as well from 100, 1000 and 3000 metres, 10,400.
+--tolerance 10 80`, which looks as well from 100, 1000 and 3000 metres, 10,400 and 12,100 with Cappy's five rivers' beds.
 
 From Python, `RingSample` is the sample that `build_terrain` takes, the map's heights inside its extent and the ring's
 outside, and `ring_terrain` the `Terrain`.

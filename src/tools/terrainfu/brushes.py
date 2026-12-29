@@ -104,6 +104,8 @@ class Terrain:
   meets the map's edge. With `straight`, a function of a leaf's (x0, y0, x1, y1) that gives how far the edge it stands on strays from
   the straight line between its corners, they halve instead as long as that is more than STRAIGHT units, down to the lattice's
   smallest leaf: a leaf that has the vertices of the map's own along the edge, and none between, meets it exactly.
+  `zones` are rectangles, as (x0, y0, x1, y1, tolerance), where a leaf may stray no further than that from the ground, down to the
+  lattice's smallest leaf, and not the finest: where the ring carries a river out of the map's edge, its bed is a few units deep.
   """
   xs: list
   ys: list
@@ -120,6 +122,7 @@ class Terrain:
   pins: dict = field(default_factory=dict)
   holes: set = field(default_factory=set)
   fine: list = field(default_factory=list)
+  zones: list = field(default_factory=list)
   straight: object = None
 
   def corner(self, i: int, j: int) -> tuple:
@@ -217,7 +220,7 @@ def grid_lines(size: int, cell: int) -> list:
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
                   margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
-                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None) -> Terrain:
+                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None, zones=None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -266,6 +269,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   terrain = Terrain(xs, ys, zs, flip, base)
   terrain.holes = set(holes or ())
   terrain.fine = list(fine or ())
+  terrain.zones = list(zones or ())
   terrain.straight = straight
   if tolerance is not None:
     grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
@@ -398,6 +402,16 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
     cols = (np.asarray(gx[1:]) > x0) & (np.asarray(gx[:-1]) < x1)
     edge[np.ix_(rows, cols)] = True
 
+  # the leaves in `zones` halve for as long as they stray from the ground by more than the zone's tolerance, down to the lattice's smallest
+  deep = np.zeros((ny, nx), dtype=bool)
+  deep_tolerance = np.full((ny, nx), np.inf)
+  for x0, y0, x1, y1, tol in terrain.zones:
+    rows = (np.asarray(gy[1:]) > y0) & (np.asarray(gy[:-1]) < y1)
+    cols = (np.asarray(gx[1:]) > x0) & (np.asarray(gx[:-1]) < x1)
+    deep[np.ix_(rows, cols)] = True
+    block = deep_tolerance[np.ix_(rows, cols)]
+    deep_tolerance[np.ix_(rows, cols)] = np.minimum(block, tol)
+
   # the ground, carved, at QUAD_SAMPLES points across each leaf of the finest size, at the middles of as many
   # equal parts of it
   k = max(1, QUAD_SAMPLES // f)
@@ -460,6 +474,8 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
         I0, J0, I1, J1 = stack.pop()
         size = I1 - I0
         split = bool(band[J0:J1, I0:I1].any()) or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
+        if not split and size > 1 and deep[J0:J1, I0:I1].any():
+          split = error(I0, J0, I1, J1) > min(allowed(I0, J0, I1, J1), float(deep_tolerance[J0:J1, I0:I1].min()))
         if not split and edge[J0:J1, I0:I1].any():
           split = size > f if terrain.straight is None else terrain.straight(gx[I0], gy[J0], gx[I1], gy[J1]) > STRAIGHT
         if size > 1 and split:

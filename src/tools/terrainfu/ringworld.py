@@ -4,8 +4,9 @@ The ring's ground is the same painter's, over the world, `--ring-size` across, s
 map's own inside its extent and the ring's (`terrainfu ring-heights`) outside it, at the ring's `--pixels`. The terrain map is the map's
 terrain map laid in the middle of an empty world: the painter fills what is empty with the preset's fields. A ring has woods too,
 which an invented map has nowhere to fetch them from, so they are drawn here as value noise, lumps from some hundreds of units to
-a few thousand across that make up `--woods` of the land, easing in from nothing over `--ease` units from the map's edge. The roads
-and rivers of the map stop at its edge: nothing is drawn beyond it.
+a few thousand across that make up `--woods` of the land, easing in from nothing over `--ease` units from the map's edge. A river or a road that leaves
+the map goes on over the ring (`ringlines`): the rivers' beds are cut into its heights and painted blue, to die into the land some 5 km
+out, and the roads painted red, for 6 km, fading.
 
 The painter is run on them, a season at a time, as `terrainfu ground WORLD-HEIGHTMAP OUT.jpg --size RING-SIZE RING-SIZE --z-range
 RING-MIN RING-MAX --terrain WORLD-TERRAIN --preset P --season S --pixels PIXELS`, without the front's mask, whose craters it would paint at
@@ -15,6 +16,7 @@ a metre a pixel over the whole world. Needs numpy, scipy and Pillow.
 import sys
 
 from .ringheights import SEED, coarse_land
+from .ringlines import DEPTH, LEVEL, RIVER_LENGTH, exits, lay_courses, profile_of_heightmap, river_shape, world_courses  # noqa: F401
 
 WAVELENGTHS = (4000.0, 1600.0, 700.0, 300.0)
 WOODS = 0.12
@@ -36,55 +38,6 @@ def woods_mask(half: float, pixels: int, size: float, share: float, ease: float,
 
 SWAY = 250.0
 SWAY_WAVELENGTH = 2500.0
-DEPTH = 1500.0
-LEVEL = 0.3
-
-
-def exits(front, texel: float, depth: float = DEPTH, level: float = LEVEL) -> list:
-  """Where the front leaves the map's square, as the mask shows it: for each run along a border where the mask is over `level`, a dict
-  of the `point` it leaves by, in units from the square's middle (x east, y north), the unit `heading` that it leaves along, the
-  `cos` of the angle between that and the way straight out, and its `profile` across the border, as (offsets along the border from
-  the point, the mask there)."""
-  import numpy as np
-  n = front.shape[0]
-  half = n * texel / 2.0
-  centre = (np.arange(n) + 0.5) * texel - half
-  rows = max(2, int(depth / texel))
-  # each border: the mask along it, the mask in lines inward from it, the way out, the unit along it, the coordinate along it
-  # (x for the north and south, y for the east and west, which run down the image), and the point where a coordinate leaves
-  sides = (
-    (front[0], front[:rows], (0.0, 1.0), (1.0, 0.0), centre, lambda s: (s, half)),
-    (front[-1], front[::-1][:rows], (0.0, -1.0), (1.0, 0.0), centre, lambda s: (s, -half)),
-    (front[:, -1], front[:, ::-1][:, :rows].T, (1.0, 0.0), (0.0, 1.0), -centre, lambda s: (half, s)),
-    (front[:, 0], front[:, :rows].T, (-1.0, 0.0), (0.0, 1.0), -centre, lambda s: (-half, s)),
-  )
-  found = []
-  for line, strip, out, along, coords, leaves in sides:
-    on = line > level
-    if not on.any():
-      continue
-    changes = np.flatnonzero(np.diff(np.concatenate(([False], on, [False])).astype(np.int8)))
-    for a, b in zip(changes[0::2], changes[1::2]):
-      w = line[a:b].astype(np.float64)
-      s0 = float((coords[a:b] * w).sum() / w.sum())
-      # the heading: the line that the front's middle takes in the strip behind the border, as it drifts along it
-      margin = max(int(300 / texel), 4)
-      lo, hi = max(0, a - margin), min(n, b + margin)
-      weights = strip[:, lo:hi].astype(np.float64) * (strip[:, lo:hi] > 0.5)
-      mass = weights.sum(axis=1)
-      keep = mass > 0
-      slope = 0.0
-      if keep.sum() >= 3:
-        mid = (weights * coords[lo:hi]).sum(axis=1)[keep] / mass[keep]
-        outward = -(np.arange(strip.shape[0])[keep] + 0.5) * texel
-        slope = float(np.polyfit(outward, mid, 1)[0])
-      norm = (1.0 + slope * slope) ** 0.5
-      heading = ((out[0] + along[0] * slope) / norm, (out[1] + along[1] * slope) / norm)
-      pad = max(int(600 / texel), 4)
-      plo, phi = max(0, a - pad), min(n, b + pad)
-      found.append({"point": leaves(s0), "heading": heading, "cos": 1.0 / norm, "slope": slope, "out": out, "along": along,
-                    "profile": (coords[plo:phi] - s0, line[plo:phi].astype(np.float64))})
-  return found
 
 
 def carry_front(front, size: float, half: float, pixels: int, seed: int = SEED, sway: float = SWAY):
@@ -172,11 +125,15 @@ def run(args) -> int:
   heights = ring.copy()
   z = lo + (hi - lo) * np.asarray(Image.fromarray(own).resize((inner, inner), Image.BILINEAR), dtype=np.float64)
   heights[at:at + inner, at:at + inner] = (z - rlo) / (rhi - rlo)
-  Image.fromarray(np.round(np.clip(heights, 0.0, 1.0) * 65535.0).astype(np.uint16)).save(args.heightmap_out)
 
   world = np.zeros((pixels, pixels, 3), np.uint8)
   world[..., 1] = np.round(woods_mask(half, pixels, args.size, args.woods, args.ease, args.seed) * 255).astype(np.uint8)
+  # a river or a road that leaves the map goes on over the ring: the rivers' beds are cut into its heights, and both are painted
+  edge = profile_of_heightmap(own, args.size, args.z_range)
+  rivers, roads = world_courses(np.asarray(terrain), args.size, bed=lambda river: river_shape(river, edge))
+  lay_courses(world, heights, rivers, roads, half, RIVER_LENGTH, rhi - rlo)
   world[at:at + inner, at:at + inner] = np.asarray(terrain.resize((inner, inner), Image.BILINEAR))
+  Image.fromarray(np.round(np.clip(heights, 0.0, 1.0) * 65535.0).astype(np.uint16)).save(args.heightmap_out)
   Image.fromarray(world).save(args.terrain_out)
   if args.front and args.front_out:
     from toolcommon import load_gray

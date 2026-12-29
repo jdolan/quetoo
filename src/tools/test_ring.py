@@ -306,6 +306,110 @@ class RingEdgeTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class RingCoursesTest(unittest.TestCase):
+  """A river or a road that leaves the map goes on over the ring: the river cut into its land and dying into it, the road painted."""
+
+  EXIT = {"point": (128.0, 0.0), "out": (1.0, 0.0), "along": (0.0, 1.0), "slope": 0.0}
+
+  def river(self, length=400.0):
+    from terrainfu.ringlines import Course
+    course = Course(self.EXIT, 0, 24.0, length, 0.0, True)
+    course.shape = (np.array([-12.0, -6.0, 0.0, 6.0, 12.0]), np.array([0.0, 4.0, 8.0, 4.0, 0.0]))
+    return course
+
+  def terrain(self):
+    """A map 512 across, 64 pixels, its river leaving by the east at y = 0, a road by the west a little north, and a band of red along
+    the whole of the south, which is no road that leaves."""
+    t = np.zeros((64, 64, 3), np.uint8)
+    t[30:34, 40:, 2] = 255
+    t[20, :20, 0] = 255
+    t[62:, 10:50, 0] = 255
+    return t
+
+  def test_the_rivers_and_the_roads_that_leave_the_map_are_found_but_not_a_band_along_its_border(self):
+    from terrainfu.ringlines import world_courses
+    rivers, roads = world_courses(self.terrain(), 512.0)
+    self.assertEqual(len(rivers), 1)
+    self.assertEqual(rivers[0].out, (1.0, 0.0))
+    self.assertAlmostEqual(rivers[0].point[1], 0.0, delta=8.0)
+    self.assertAlmostEqual(rivers[0].width, 32.0, delta=8.0)
+    self.assertEqual(len(roads), 1)
+    self.assertEqual(roads[0].out, (-1.0, 0.0))
+    self.assertAlmostEqual(roads[0].point[1], 256.0 - 20.5 * 8.0, delta=8.0)
+
+  def test_a_rivers_bed_is_cut_where_it_leaves_and_dies_into_the_land_by_its_end(self):
+    river = self.river()
+    on = lambda out, across=0.0: float(river.carve(128.0 + out, across))
+    self.assertEqual(on(-1.0), 0.0)
+    self.assertAlmostEqual(on(0.01), 8.0, delta=0.05)
+    self.assertAlmostEqual(on(200.0), 8.0 * 0.5 ** 1.5, delta=0.1)
+    self.assertEqual(on(401.0), 0.0)
+    self.assertEqual(on(10.0, 40.0), 0.0)
+    self.assertGreater(on(10.0), on(10.0, 3.0))
+
+  def test_a_river_narrows_as_it_goes_and_a_road_is_as_wide_all_along_and_fades_at_its_end(self):
+    from terrainfu.ringlines import Course, ROAD_FADE
+    river = self.river()
+    texel = 4.0
+    self.assertEqual(float(river.cover(130.0, 0.0, texel)), 1.0)
+    self.assertEqual(float(river.cover(130.0, 8.0, texel)), 1.0)
+    self.assertEqual(float(river.cover(130.0, 20.0, texel)), 0.0)
+    self.assertEqual(float(river.cover(128.0 + 300.0, 8.0, texel)), 0.0)
+    self.assertEqual(float(river.cover(128.0 + 300.0, 0.0, texel)), 1.0)
+    road = Course(self.EXIT, 100, 8.0, 3000.0, 0.0, False)
+    self.assertEqual(float(road.cover(128.0 + 100.0, 0.0, 8.0)), 1.0)
+    self.assertEqual(float(road.cover(128.0 + 2000.0, 0.0, 8.0)), 1.0)
+    self.assertAlmostEqual(float(road.cover(128.0 + 3000.0 - ROAD_FADE / 2, 0.0, 8.0)), 0.5, places=2)
+    self.assertEqual(float(road.cover(128.0 + 3001.0, 0.0, 8.0)), 0.0)
+
+  def test_a_rivers_bed_is_the_dip_of_the_edges_heights_below_the_line_between_its_banks(self):
+    from terrainfu.ringlines import river_shape
+    river = self.river()
+    s = np.arange(-40.0, 41.0, 4.0)
+    z = 100.0 - 6.0 * np.clip(1.0 - np.abs(s) / 10.0, 0.0, 1.0)
+    river.shape = None
+    river_shape(river, {"east": (s, z)})
+    offsets, depths = river.shape
+    self.assertAlmostEqual(float(depths.max()), 6.0, delta=1.0)
+    self.assertAlmostEqual(float(offsets[int(np.argmax(depths))]), 0.0, delta=4.0)
+    self.assertEqual(float(depths[0]), 0.0)
+    self.assertEqual(float(depths[-1]), 0.0)
+
+  def test_laying_them_paints_the_ring_and_cuts_the_bed_and_leaves_the_map_alone(self):
+    from terrainfu.ringlines import lay_courses
+    half, pixels = 512.0, 128
+    world = np.zeros((pixels, pixels, 3), np.uint8)
+    heights = np.full((pixels, pixels), 0.5)
+    lay_courses(world, heights, [self.river(length=300.0)], [], half, 300.0, 100.0)
+    texel = 2 * half / pixels
+    row, col = lambda y: int((half - y) / texel), lambda x: int((x + half) / texel)
+    self.assertEqual(int(world[row(0.0), col(180.0), 2]), 255)
+    self.assertEqual(int(world[row(0.0), col(100.0), 2]), 0)           # in the map: the map's own terrain goes there
+    self.assertEqual(int(world[row(100.0), col(180.0), 2]), 0)
+    self.assertLess(float(heights[row(0.0), col(140.0)]), 0.5 - 0.04)
+    self.assertEqual(float(heights[row(0.0), col(100.0)]), 0.5)
+    self.assertEqual(float(heights[row(100.0), col(180.0)]), 0.5)
+
+  def test_the_leaves_follow_a_rivers_bed_and_the_surface_is_cut_by_it(self):
+    from terrainfu.ringlines import river_zones
+    d = tempfile.TemporaryDirectory()
+    self.addCleanup(d.cleanup)
+    heightmap, ring_png = str(Path(d.name) / "h.png"), str(Path(d.name) / "r.png")
+    flat_png(heightmap, 20000)
+    flat_png(ring_png, 20000, (64, 64))
+    river = self.river(length=400.0)
+    plain = ring.RingSample(heightmap, SIZE, Z, ring_png, WORLD / 2, RING_Z)
+    cut = ring.RingSample(heightmap, SIZE, Z, ring_png, WORLD / 2, RING_Z, courses=[river])
+    flat = ring.ring_terrain(plain, SIZE, CELL, WORLD // 2, RING_Z, -96, 4.0, 30.0, 400.0, 8)
+    follow = ring.ring_terrain(cut, SIZE, CELL, WORLD // 2, RING_Z, -96, 4.0, 30.0, 400.0, 8, zones=river_zones([river], 300.0))
+    leaves = lambda terrain: sum(len(v) for v in terrain.quads.values())
+    self.assertGreater(leaves(follow), leaves(flat))
+    low = min(z for t in follow.triangles() for (x, y, z) in t if 130.0 < x < 300.0 and abs(y) < 8.0)
+    high = min(z for t in flat.triangles() for (x, y, z) in t if 130.0 < x < 300.0 and abs(y) < 8.0)
+    self.assertLess(low, high - 3.0)
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
 class RingTerrainTest(unittest.TestCase):
 
   def setUp(self):

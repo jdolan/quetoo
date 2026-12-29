@@ -119,7 +119,7 @@ class RingSample:
   """The heights of the whole world, as `terrainfu brushes` samples them: a callable of a fraction across the world, from its
   west and its south, to a fraction of `z_range`. Inside the map's extent it is the map's heightmap, outside it the ring's."""
 
-  def __init__(self, heightmap, size: float, z_range, ring, half: float, ring_z, profile=None):
+  def __init__(self, heightmap, size: float, z_range, ring, half: float, ring_z, profile=None, courses=None):
     import numpy as np
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -129,6 +129,7 @@ class RingSample:
     self.inner = self.read(heightmap)
     self.outer = self.read(ring)
     self.profile = {side: (np.array([s for s, _ in points]), np.array([z for _, z in points])) for side, points in (profile or {}).items()}
+    self.courses = list(courses or ())
 
   def read(self, path):
     from PIL import Image
@@ -161,6 +162,9 @@ class RingSample:
     if within.any():
       inner = self.bilinear(self.inner, (x + self.h) / (2 * self.h), (y + self.h) / (2 * self.h))
       z = np.where(within, self.z[0] + (self.z[1] - self.z[0]) * inner.astype(np.float64), z)
+    # a river that leaves the map goes on, its bed cut into the ring's land, and dies into it
+    for course in self.courses:
+      z = np.where(within, z, z - course.carve(x, y))
     # on the map's edge, the height of the brushes that stand there
     eps = 1e-6
     for side, (s, zs) in self.profile.items():
@@ -177,7 +181,7 @@ class RingSample:
 
 
 def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, near: float, far: float, far_distance: float, finest: int,
-                 growth: float = GROWTH, cap: int = CAP):
+                 growth: float = GROWTH, cap: int = CAP, zones=None):
   """The world's terrain, with the map's cells as holes."""
   inner = grid_lines(size, cell)
   xs = world_lines(inner, half, growth, cap)
@@ -195,7 +199,8 @@ def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, nea
   straight = edge_straightness(sample.profile, h) if sample.profile else None
   # the lattice goes down to leaves of `edge` units, which only the map's edge asks for: any other leaf halves to `finest`, no further
   return build_terrain(sample, (2 * half, 2 * half), cell, ring_z, base, None, tolerance=tolerance, finest=finest,
-                       shore=min(finest, cell / 8) if straight else None, lines=(xs, xs), holes=holes, fine=fine, straight=straight)
+                       shore=min(finest, cell / 8) if straight else None, lines=(xs, xs), holes=holes, fine=fine, straight=straight,
+                       zones=zones)
 
 
 def edge_straightness(profile, h: float):
@@ -238,6 +243,8 @@ def add_arguments(p):
                  help=f"how far a leaf may stray from the ground, at the map's edge and at --far (default {NEAR:g} {FAR:g})")
   p.add_argument("--far", type=float, default=FAR_DISTANCE, help=f"the distance from the edge where the tolerance is FAR (default {FAR_DISTANCE:g})")
   p.add_argument("--finest", type=int, default=23, help="the smallest leaf, in units (default 23)")
+  p.add_argument("--terrain", help="the map's terrain map: the rivers that leave the map by its borders go on over the ring, their beds cut into its land "
+                                  "(there are no water brushes out there: the ground paints them)")
   p.add_argument("--base", type=int, help="the z of the brushes' bottoms (default 64 below the bottom of the ring's z range)")
   p.add_argument("--texture", required=True, help="the ring's ground: one texture over the whole world")
   p.add_argument("--texture-span", type=int, nargs=2, required=True, metavar=("WIDTH", "HEIGHT"), help="that texture's size in pixels")
@@ -260,9 +267,18 @@ def run(args) -> int:
     # the map's sky box goes: the brushes that are sky on every face
     kept = [lines for lines in world.brushes if not ((planes := brush_planes(lines)) and all(p.texture == SKY for p in planes))]
     gone = len(world.brushes) - len(kept)
-    sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, boundary_profile(kept, args.size / 2.0))
+    profile = boundary_profile(kept, args.size / 2.0)
+    rivers, deep = [], None
+    if args.terrain:
+      from PIL import Image
+      from .ringlines import river_shape, river_zones, world_courses
+      arrays = {side: (np.array([s for s, _ in points]), np.array([z for _, z in points])) for side, points in profile.items()}
+      with Image.open(args.terrain) as image:
+        rivers, _ = world_courses(np.asarray(image.convert("RGB")), args.size, bed=lambda river: river_shape(river, arrays))
+      deep = river_zones(rivers)
+    sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, profile, courses=rivers)
     terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
-                           args.far, args.finest, args.growth, args.cap)
+                           args.far, args.finest, args.growth, args.cap, zones=deep)
     span = tuple(args.texture_span)
     axes = texture_axes(terrain, 1.0, span)
     h = args.size / 2.0
