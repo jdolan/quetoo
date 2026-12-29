@@ -1499,7 +1499,8 @@ static void Cg_InterpolateEntity_Aces(ClientEntity *ent) {
 /**
  * @brief Adds the entity, and takes the shadows from all that it adds, parts and crew among it, if it is
  * far off, but never from our own aircraft or the one we follow. Its shadow goes all at once, by the
- * entity's own distance.
+ * distance of the nearest of its bounds, and not of its origin: the land is an entity too, whose origin
+ * is the middle of the map, and it is never far off.
  */
 static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
@@ -1507,7 +1508,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   Cg_AddEntity_Aces_parts(ent);
 
-  if (ent != cgi.client->entity && Cg_BeyondShadows(ent->origin)) {
+  if (ent != cgi.client->entity && Cg_BeyondShadows(Box3_ClampPoint(ent->absBounds, cgi.view->origin))) {
     for (int32_t i = first; i < cgi.view->numEntities; i++) {
       cgi.view->entities[i].effects |= EF_NO_SHADOW;
     }

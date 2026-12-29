@@ -179,7 +179,7 @@ static void Ms_DiscordNotify(const MasterServer *server, const char *playerName,
   Ms_JsonEscape(server->map, escapedMap, sizeof(escapedMap));
 
   const char *joinUrl = Str_Compare(server->product, "aces")
-    ? "https://quetoo.org/join/"
+    ? "https://wickedoldgames.com/quetoo/join/"
     : "https://wickedoldgames.com/aces/join/";
 
   const char *ip = inet_ntoa(server->addr.sin_addr);

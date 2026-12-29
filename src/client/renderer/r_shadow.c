@@ -74,7 +74,20 @@ typedef struct {
    * @brief The world size of a texel of each cascade.
    */
   float texels[MAX_DIRECTIONAL_SHADOW_CASCADES];
+
+  /**
+   * @brief The share of the last cascade, in from each of its edges, across which its shadows fade
+   * out, where it spans only the world's `shadow_bounds`; or 0, where it spans the whole world.
+   */
+  float fade;
 } RenderDirectionalCascades;
+
+/**
+ * @brief The width of the band beyond the world's `shadow_bounds`, as a share of their larger side,
+ * across the light, over which the sun's shadows fade out, so that they end on no line across the
+ * land beyond: a kilometre or so on a map 16 km across.
+ */
+#define R_SHADOW_BOUNDS_FADE (1.f / 16.f)
 
 /**
  * @brief The size of a player model view's directional shadow maps, whose one cascade spans only its
@@ -671,7 +684,7 @@ static void R_SetDirectionalCascade(RenderDirectionalCascades *out, int32_t casc
 /**
  * @brief Fits the light's cascades to the view: each but the last a square across the light, about
  * the view, a quarter the size of the next, the farthest reaching `r_shadowDirectionalDistance` from
- * it; and the last the whole world.
+ * it; and the last the whole world, or the part of it that the world's `shadow_bounds` names.
  * @details The squares depend on nothing but where the view is: not on the way that it looks, nor on
  * its field of view, so that turning, banking and zooming move no cascade's edge across the world.
  * As each is a quarter the size of the next, the texels of the cascade that draws a shadow are about
@@ -696,6 +709,7 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
   const Vec3 anchor = Mat4_Transform(out->view, view->shadowAnchor);
 
   out->cascades = R_DirectionalShadowCascades();
+  out->fade = 0.f;
 
   for (int32_t i = 0; i < out->cascades; i++) {
 
@@ -714,7 +728,22 @@ static void R_FitWorldCascades(const RenderView *view, const RenderLight *l, int
       bounds.maxs.x = x + half;
       bounds.maxs.y = y + half;
     } else {
-      const Vec3 extent = Box3_Size(world);
+      const Box3 part = renderModels.world->bsp->shadowBounds;
+      if (!Box3_IsNull(part)) {
+        const Box3 across = Mat4_TransformBounds(out->view, part);
+
+        const Vec3 sides = Box3_Size(across);
+        const float band = Maxf(sides.x, sides.y) * R_SHADOW_BOUNDS_FADE;
+
+        bounds.mins.x = across.mins.x - band;
+        bounds.mins.y = across.mins.y - band;
+        bounds.maxs.x = across.maxs.x + band;
+        bounds.maxs.y = across.maxs.y + band;
+
+        out->fade = band / (Maxf(sides.x, sides.y) + 2.f * band);
+      }
+
+      const Vec3 extent = Box3_Size(bounds);
       texel = Maxf(extent.x, extent.y) / size;
     }
 
@@ -909,7 +938,7 @@ void R_UpdateDirectionalLights(const RenderView *view) {
 
     memset(out->texels, 0, sizeof(out->texels));
     out->cascades = out->layer = 0;
-    out->clouds = 0.f;
+    out->clouds = out->fade = 0.f;
 
     // a player model view casts its own, with or without a world
     if ((l->flags & R_LIGHT_NO_SHADOW) || (!renderModels.world && view->type != VIEW_PLAYER_MODEL)) {
@@ -939,6 +968,7 @@ void R_UpdateDirectionalLights(const RenderView *view) {
 
     out->cascades = cascades->cascades;
     out->layer = caster++ * cascades->cascades;
+    out->fade = cascades->fade;
     memcpy(out->shadows, cascades->shadows, sizeof(out->shadows));
   }
 }
@@ -978,28 +1008,52 @@ static void R_BindDirectionalAlphaTest(RenderPass *pass, const RenderMaterial *m
 }
 
 /**
+ * @return Whether a box, in the space that @p matrix takes to the light's, may cast a shadow into the
+ * light's cascade: whether it lies within the cascade's square, across the light. The square spans
+ * the world's whole depth along the light, so that it takes in what stands outside it on the ground,
+ * toward the light, and shades the ground within it, as a tall thing at its edge does.
+ */
+static bool R_IsDirectionalCascadeBox(const RenderDirectionalCascades *cascades, int32_t cascade, const Mat4 matrix, const Box3 bounds) {
+  return Box3_Intersects(Mat4_TransformBounds(matrix, bounds), cascades->bounds[cascade]);
+}
+
+/**
  * @brief Draws a BSP inline model into a directional light's shadow map.
  * @details The blocks' draw elements carry their surface flags, which the lumped depth pass
- * elements do not, so that sky, which would otherwise shade the whole world, can be skipped.
+ * elements do not, so that sky, which would otherwise shade the whole world, can be skipped. A block,
+ * and then a draw, that lies outside the cascade's square is skipped too, as it can cast nothing into
+ * it: a near cascade draws the few that the view stands among, and not the world.
  * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
  */
-static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderEntity *e, const Mat4 shadow, RenderPass *pass, GraphicsPipeline *pipeline) {
+static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectionalCascades *cascades, int32_t cascade,
+                                                          const RenderEntity *e, RenderPass *pass, GraphicsPipeline *pipeline) {
 
   const RenderBspInlineModel *in = e->model->bspInline;
 
   $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderDirectionalShadowLocals) {
     .model = e->matrix,
-    .shadow = shadow,
+    .shadow = cascades->shadows[cascade],
     .lerp = 0.f,
   }, sizeof(RenderDirectionalShadowLocals));
 
+  // the blocks' bounds, and their draws', are in the model's space
+  const Mat4 matrix = Mat4_Concat(cascades->view, e->matrix);
+
   const RenderBspBlock *block = in->blocks;
   for (int32_t i = 0; i < in->numBlocks; i++, block++) {
+
+    if (!R_IsDirectionalCascadeBox(cascades, cascade, matrix, block->visibleBounds)) {
+      continue;
+    }
 
     const RenderBspDrawElements *draw = block->drawElements;
     for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
 
       if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_MATERIAL | SURF_LIQUID | SURF_MASK_NO_DRAW_ELEMENTS)) {
+        continue;
+      }
+
+      if (!R_IsDirectionalCascadeBox(cascades, cascade, matrix, draw->bounds)) {
         continue;
       }
 
@@ -1143,13 +1197,7 @@ static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
  * cascade's extents, across the light.
  */
 static bool R_IsDirectionalCascadeCaster(const RenderDirectionalCascades *cascades, const RenderEntity *e, int32_t cascade) {
-
-  if (cascade == cascades->cascades - 1) {
-    return true;
-  }
-
-  const Box3 bounds = Mat4_TransformBounds(cascades->view, e->absModelBounds);
-  return Box3_Intersects(bounds, cascades->bounds[cascade]);
+  return R_IsDirectionalCascadeBox(cascades, cascade, cascades->view, e->absModelBounds);
 }
 
 /**
@@ -1232,7 +1280,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
         const RenderEntity *e = view->entities;
         for (int32_t j = 0; j < view->numEntities; j++, e++) {
           if (R_IsDirectionalShadowCaster(e) && IS_BSP_INLINE_MODEL(e->model) && R_IsDirectionalCascadeCaster(cascades, e, c)) {
-            pipeline = R_DrawDirectionalBspEntityShadow(e, shadow, pass, pipeline);
+            pipeline = R_DrawDirectionalBspEntityShadow(cascades, c, e, pass, pipeline);
           }
         }
       }

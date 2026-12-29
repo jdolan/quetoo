@@ -123,6 +123,12 @@ struct DirectionalLight {
   float clouds;
 
   /**
+   * @brief The share of its last cascade, in from each edge, across which its shadows fade out,
+   * where that spans only a part of the world; or 0, where it spans the whole world.
+   */
+  float fade;
+
+  /**
    * @brief The transforms from world space to each cascade's shadow map.
    */
   mat4 shadows[MAX_DIRECTIONAL_SHADOW_CASCADES];
