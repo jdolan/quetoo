@@ -294,6 +294,8 @@ def railway_lines(paths) -> list:
   from terrainfu.rails import read
   lines = []
   for path in paths:
+    if not str(path).endswith(".ent"):  # rails.read takes a mask over an extent, which no size is given here to read
+      raise SceneryError(f"{path}: --rails takes a map's `_rails.ent`, the corners of its railways")
     try:
       lines += [[(float(x), float(y)) for x, y in pts] for pts in read(path, 0.0, SceneryError)]
     except OSError as e:
