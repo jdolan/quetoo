@@ -6,12 +6,14 @@ about 8 units a pixel at 8192 over 64000. It is coarse, rolling land of long wav
 `terrainfu heights` is relative to its extent and cannot continue a map's: it is `--level` and `--relief` of the map's heights.
 Where the two meet there is no step: the ring is the coarse land plus an offset that dies away from the edge,
 
-    ring(p) = coarse(p) + D(s) * exp(-d / L)
+    ring(p) = coarse(p) + S(s) * exp(-d / L) + R(s) * exp(-d / E)
 
-with d the distance from the edge, s the nearest point on it, and D(s) the map's own height there, averaged over its outermost
-`--band` units, less the coarse land's, smoothed along the edge by `--smooth`. L is `--reach`, so that by three of them the coarse
-land is the ring's. The inside of the square is the same offset carried inward from the edge, which nothing reads, and a
-ground painter may use: the ring is the whole world, and its inside is only a continuation.
+with d the distance from the edge and s the nearest point on it. S(s) is the map's own height there, averaged over its outermost
+`--band` units, less the coarse land's, smoothed along the edge by `--smooth`; L is `--reach`, so that by three of them the coarse
+land is the ring's. R(s) is what is left of the map's height at the edge, its roughness, which dies away over `--edge-reach`, E,
+and is exact, so that at the edge the ring is the map's height and there is no step. The inside of the square is the same offset
+carried inward from the edge, which nothing reads, and a ground painter may use: the ring is the whole world, and its inside is
+only a continuation.
 
 The PNG's z range is `--ring-z-range`, the same that `terrainfu ring` takes. Needs numpy, scipy and Pillow.
 """
@@ -69,7 +71,7 @@ def perimeter(h: float, step: float):
 
 
 def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z, level: float, relief: float, reach: float,
-                 band: float, smooth: float, seed: int = SEED):
+                 band: float, smooth: float, seed: int = SEED, edge_reach: float = 120.0):
   """The ring's heights as an array of `pixels` square over the world of `half` either way, rows from the north, in units.
 
   `inside(x, y)` is the map's height in units at arrays of points within its extent, `size` across."""
@@ -86,12 +88,13 @@ def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z,
     return ndimage.map_coordinates(coarse, [py, px], order=1, mode="nearest")
 
   # the map's heights about its edge, averaged over the outermost `band`, against the coarse land's there
-  step = 16.0
+  step = 8.0
   x, y, nx, ny, along = perimeter(h, step)
   taps = np.linspace(0.0, band, 7)
   inner = np.mean([inside(np.clip(x + nx * t, -h, h), np.clip(y + ny * t, -h, h)) for t in taps], axis=0)
-  offset = inner - coarse_at(x, y)
-  offset = ndimage.gaussian_filter1d(offset, smooth / step, mode="wrap")
+  there = coarse_at(x, y)
+  slow = ndimage.gaussian_filter1d(inner - there, smooth / step, mode="wrap")
+  rough = inside(x, y) - there - slow
 
   # each pixel's nearest point on the edge: the point clamped into the square, and its place along the perimeter
   axis = -half + np.arange(pixels) / scale
@@ -111,9 +114,10 @@ def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z,
   u = np.where(np.isclose(sy, -h), sx + h,
       np.where(np.isclose(sx, h), 2 * h + sy + h,
       np.where(np.isclose(sy, h), 4 * h + h - sx, 6 * h + h - sy)))
-  lookup = np.append(offset, offset[0])
-  edge = np.interp(u, np.append(along, 8 * h), lookup)
-  return coarse + edge * np.exp(-distance / reach)
+  at = np.append(along, 8 * h)
+  slow_at = np.interp(u, at, np.append(slow, slow[0]))
+  rough_at = np.interp(u, at, np.append(rough, rough[0]))
+  return coarse + slow_at * np.exp(-distance / reach) + rough_at * np.exp(-distance / edge_reach)
 
 
 def add_arguments(p):
@@ -131,6 +135,7 @@ def add_arguments(p):
   p.add_argument("--reach", type=float, default=2000.0, help="the distance, in units, over which the map's edge height dies away (default 2000)")
   p.add_argument("--band", type=float, default=300.0, help="the outermost units of the map that its edge height is averaged over (default 300)")
   p.add_argument("--smooth", type=float, default=500.0, help="the distance along the edge that its height is smoothed over (default 500)")
+  p.add_argument("--edge-reach", type=float, default=120.0, help="the distance over which the edge's roughness dies away (default 120)")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
 
 
@@ -162,7 +167,7 @@ def run(args) -> int:
   level = float(edge.mean()) if args.level is None else args.level
   relief = float((lo + (hi - lo) * pixels).std()) if args.relief is None else args.relief
   heights = ring_heights(inside, args.size, (lo, hi), args.ring_size / 2.0, args.pixels, (rlo, rhi), level, relief, args.reach,
-                         args.band, args.smooth, args.seed)
+                         args.band, args.smooth, args.seed, args.edge_reach)
   low, high = float(heights.min()), float(heights.max())
   clipped = float(((heights < rlo) | (heights > rhi)).mean())
   scaled = np.clip((heights - rlo) / (rhi - rlo), 0.0, 1.0)

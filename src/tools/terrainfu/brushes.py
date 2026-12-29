@@ -97,6 +97,7 @@ class Terrain:
   them that the water refines, by their south-west corner.
 
   `holes` are cells that hold no brushes, which another terrain stands in: the map's own, within the ring's grid.
+  `fine` are rectangles, as (x0, y0, x1, y1), whose leaves all halve down to the finest: where the ring meets the map's edge.
   """
   xs: list
   ys: list
@@ -112,6 +113,7 @@ class Terrain:
   quads: dict = field(default_factory=dict)
   pins: dict = field(default_factory=dict)
   holes: set = field(default_factory=set)
+  fine: list = field(default_factory=list)
 
   def corner(self, i: int, j: int) -> tuple:
     x, y = self.moved.get((i, j), (self.xs[i], self.ys[j]))
@@ -208,7 +210,7 @@ def grid_lines(size: int, cell: int) -> list:
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
                   margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
-                  shore_width: float = None, lines=None, holes=None) -> Terrain:
+                  shore_width: float = None, lines=None, holes=None, fine=None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -256,6 +258,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
     flip.append(row)
   terrain = Terrain(xs, ys, zs, flip, base)
   terrain.holes = set(holes or ())
+  terrain.fine = list(fine or ())
   if tolerance is not None:
     grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
     quadtree_terrain(terrain, height, grid, water, tolerance, finest, margin, shore, shore_width)
@@ -379,6 +382,11 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       edge = np.where(body, ndimage.distance_transform_edt(body, sampling=sampling),
                       ndimage.distance_transform_edt(~body, sampling=sampling)) - min(plan.sx, plan.sy) / 2
       band = mark(edge <= shore_width)
+
+  for x0, y0, x1, y1 in terrain.fine:
+    rows = (np.asarray(gy[1:]) > y0) & (np.asarray(gy[:-1]) < y1)
+    cols = (np.asarray(gx[1:]) > x0) & (np.asarray(gx[:-1]) < x1)
+    band[np.ix_(rows, cols)] = True
 
   # the ground, carved, at QUAD_SAMPLES points across each leaf of the finest size, at the middles of as many
   # equal parts of it

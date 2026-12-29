@@ -79,6 +79,17 @@ class RingHeightsTest(unittest.TestCase):
     far = heights[:16].mean()
     self.assertLess(abs(far - 100.0), 80.0, "far from the map the land is the coarse land about its level")
 
+  def test_at_the_edge_the_ring_is_the_maps_height_there_whatever_its_roughness(self):
+    inside = lambda x, y: 400.0 + 30.0 * np.sin(np.asarray(y) / 500.0) + 20.0 * np.sin(np.asarray(x) / 200.0) + 5.0 * np.sin(np.asarray(y) / 37.0)
+    pixels = 2049   # 16000 units over 2048 steps: 7.8125, which puts the edge, at 1000, on a pixel
+    heights = ringheights.ring_heights(inside, 2000.0, (0.0, 800.0), 8000.0, pixels, RING_Z, 100.0, 20.0, 2000.0, 300.0, 500.0)
+    scale = (pixels - 1) / 16000.0
+    column = int(round((8000 + 1000) * scale))
+    self.assertAlmostEqual(column / scale - 8000, 1000.0, places=6)
+    for row in range(1024 - 100, 1024 + 100, 7):
+      y = 8000 - row / scale
+      self.assertAlmostEqual(float(heights[row, column]), float(inside(1000.0, y)), delta=1.0, msg=f"at y {y}")
+
   def test_a_slope_at_the_edge_is_met_each_side_by_its_own_height(self):
     heights = self.heights(lambda x, y: 100.0 + 0.2 * (np.asarray(x) + 1000.0))
     scale = 255 / 16000.0
@@ -148,6 +159,26 @@ class RingTerrainTest(unittest.TestCase):
     # the area of the tops is the world's but the map's
     area = sum(abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2 for a, b, c in triangles)
     self.assertAlmostEqual(area, WORLD ** 2 - SIZE ** 2, delta=1.0)
+
+  def test_the_rings_surface_meets_the_maps_along_its_edge_to_within_half_a_unit(self):
+    from mapfile import load_image
+    from terrainfu.brushes import build_terrain, terrain_brushes
+    rough = np.random.default_rng(5).uniform(10000, 50000, (16, 16)).astype(np.uint16)
+    Image.fromarray(rough).save(self.heightmap)
+    interior = build_terrain(load_image(self.heightmap), (SIZE, SIZE), CELL, Z, -64, tolerance=3.0, finest=8)
+    brushes = [b.lines for b in terrain_brushes(interior, "t/ground")]
+    h = SIZE / 2
+    profile = ring.boundary_profile(brushes, h)
+    self.assertEqual(sorted(profile), ["east", "north", "south", "west"])
+    for side, points in profile.items():
+      self.assertEqual((points[0][0], points[-1][0]), (-h, h), side)
+    sample = ring.RingSample(self.heightmap, SIZE, Z, self.ring, WORLD / 2, RING_Z, profile)
+    terrain = ring.ring_terrain(sample, SIZE, CELL, WORLD // 2, RING_Z, -96, 4.0, 30.0, 400.0, 8)
+    e = 1e-6
+    for t in np.linspace(-h, h, 97):
+      for inside, outside in (((h - e, t), (h + e, t)), ((-h + e, t), (-h - e, t)), ((t, h - e), (t, h + e)), ((t, -h + e), (t, -h - e))):
+        # its vertices are whole units, and where the map has none the edge between two of its own is a half unit off
+        self.assertAlmostEqual(interior.z(*inside), terrain.z(*outside), delta=0.51, msg=f"at {inside}")
 
   def test_the_tolerance_is_looser_the_further_the_land_is_from_the_map(self):
     rough = np.random.default_rng(3).uniform(0, 65535, (64, 64)).astype(np.uint16)

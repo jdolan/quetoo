@@ -630,7 +630,8 @@ across, 64000 by default: the world's limit is 65536, and the sky box's walls ne
 16 bit PNG of the whole world, `--pixels` across (8192, so about 8 units a pixel), which the ring-z-range stands for. It is
 coarse land of long wavelengths only, with the mean of the map's edge and the deviation of its heights (`--level`,
 `--relief`), and where it meets the map there is no step: the ring is the coarse land plus the offset between the two at the
-edge, which dies away over `--reach` (2000 units) and is smoothed along the edge (`--smooth`). The inside of the square is
+edge, which dies away over `--reach` (2000 units) and is smoothed along the edge (`--smooth`), and the edge's own roughness, which
+dies away over `--edge-reach` (120), so that at the edge the ring is the map's height. The inside of the square is
 the same offset carried inward, which nothing reads. The seed is fixed. It needs numpy and scipy, for the 8192 square.
 
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
@@ -641,9 +642,10 @@ ring's fog has no use for). The ring is one terrain of one grid: the map's own g
 a spacing that grows by `--growth` a cell up to `--cap` (1.3 and 2048), each cell is a quadtree of leaves that halve where the
 ground departs from the heights by more than a tolerance, and the tolerance grows from `--tolerance NEAR` at the edge to
 FAR at `--far` units from it: the eye reads the near land finely and the far land as a haze. The map's own cells are holes in
-it. The ground is one texture over the whole world, `--texture`, `--texture-span` pixels across. The map's brushes and the
-ring's meet at the same vertices, but the map's edge leaves are finer than the ring's there, so that there may be a lip of
-up to the near tolerance along the edge.
+it. The ground is one texture over the whole world, `--texture`, `--texture-span` pixels across. Where it meets the map there is no
+crack and no lip to speak of: the ring's leaves along the edge are the finest, and the height of each vertex there is that of
+the map's own brushes, which `terrainfu ring` reads from their walls on the edge, and not of the heightmap, so that the two
+terrains meet to within half a unit, where a vertex of the ring's lies between two of the map's.
 
 From Python, `RingSample` is the sample that `build_terrain` takes, the map's heights inside its extent and the ring's
 outside, and `ring_terrain` the `Terrain`.

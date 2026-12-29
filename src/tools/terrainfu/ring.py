@@ -21,7 +21,7 @@ fades the land into the sky over the last stretch before the walls. Needs numpy,
 
 import sys
 
-from mapfile import MapError, SKY, add_pipe_arguments, block_size, brush_planes, read_piped_map, write_map
+from mapfile import MapError, SKY, add_pipe_arguments, block_size, brush_planes, brush_vertices, read_piped_map, write_map
 
 from .brushes import TerrainError, WALL, build_terrain, grid_lines, sky_box, terrain_brushes
 
@@ -54,11 +54,53 @@ def world_lines(inner: list, half: int, growth: float = GROWTH, cap: int = CAP) 
   return [-x for x in reversed(left)] + list(inner) + right
 
 
+def boundary_profile(brushes, h: float, tolerance: float = 0.01) -> dict:
+  """The height of the map's ground along each side of its extent, from the brushes that stand there.
+
+  A side is "east" (x = h), "west", "north" (y = h) or "south"; each is a list of (s, z) along it, s the y of the east and west
+  sides and the x of the others, in order. The ground's prisms, which are the ones that reach down to the lowest base, have a
+  wall on the side, whose two top corners are the points: the terrain's own, with the quadtree's rounded heights in them, which
+  no sample of the heightmap gives again."""
+  sides = {"east": (0, 1, h), "west": (0, -1, h), "north": (1, 1, h), "south": (1, -1, h)}
+  found = {side: [] for side in sides}
+  for lines in brushes:
+    planes = brush_planes(lines)
+    hit = [side for side, (axis, sign, dist) in sides.items()
+           if any(abs(p.normal[axis] - sign) < 1e-6 and abs(p.dist - dist) < tolerance for p in planes)]
+    if not hit:
+      continue
+    corners = brush_vertices(planes)
+    low = min(c[2] for c in corners)
+    for side in hit:
+      axis, sign, _ = sides[side]
+      wall = [c for c in corners if abs(c[axis] - sign * h) < tolerance]
+      found[side].append((low, wall))
+  profile = {}
+  for side, walls in found.items():
+    if not walls:
+      raise MapError(f"no brush of the map stands on its {side} edge")
+    base = min(low for low, _ in walls)
+    points = {}
+    for low, wall in walls:
+      if abs(low - base) > tolerance:
+        continue  # not the ground: water, or a building
+      top = [c for c in wall if c[2] > base + tolerance]
+      for c in top:
+        s = c[1 - sides[side][0]]
+        key = round(s, 2)
+        points[key] = max(points.get(key, -1e9), c[2])
+    ordered = sorted(points.items())
+    if len(ordered) < 2 or ordered[0][0] > -h + 1 or ordered[-1][0] < h - 1:
+      raise MapError(f"the map's ground does not reach all along its {side} edge")
+    profile[side] = ordered
+  return profile
+
+
 class RingSample:
   """The heights of the whole world, as `terrainfu brushes` samples them: a callable of a fraction across the world, from its
   west and its south, to a fraction of `z_range`. Inside the map's extent it is the map's heightmap, outside it the ring's."""
 
-  def __init__(self, heightmap, size: float, z_range, ring, half: float, ring_z):
+  def __init__(self, heightmap, size: float, z_range, ring, half: float, ring_z, profile=None):
     import numpy as np
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -67,6 +109,7 @@ class RingSample:
     self.z, self.ring_z = z_range, ring_z
     self.inner = self.read(heightmap)
     self.outer = self.read(ring)
+    self.profile = {side: (np.array([s for s, _ in points]), np.array([z for _, z in points])) for side, points in (profile or {}).items()}
 
   def read(self, path):
     from PIL import Image
@@ -99,6 +142,15 @@ class RingSample:
     if within.any():
       inner = self.bilinear(self.inner, (x + self.h) / (2 * self.h), (y + self.h) / (2 * self.h))
       z = np.where(within, self.z[0] + (self.z[1] - self.z[0]) * inner.astype(np.float64), z)
+    # on the map's edge, the height of the brushes that stand there
+    eps = 1e-6
+    for side, (s, zs) in self.profile.items():
+      east_west = side in ("east", "west")
+      sign = 1.0 if side in ("east", "north") else -1.0
+      along, across = (y, x) if east_west else (x, y)
+      on = (np.abs(across - sign * self.h) < eps) & (np.abs(along) <= self.h + eps)
+      if on.any():
+        z = np.where(on, np.interp(along, s, zs), z)
     return (z - self.ring_z[0]) / (self.ring_z[1] - self.ring_z[0])
 
   def __call__(self, fx, fy):
@@ -118,8 +170,10 @@ def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, nea
     d = (max(abs(x) - h, 0.0) ** 2 + max(abs(y) - h, 0.0) ** 2) ** 0.5
     return near + (far - near) * min(1.0, d / far_distance)
 
+  # the leaves on the map's edge are the finest, so that they have the vertices of the map's own there
+  fine = [(-h, -h - 1, h, -h), (-h, h, h, h + 1), (-h - 1, -h, -h, h), (h, -h, h + 1, h)]
   return build_terrain(sample, (2 * half, 2 * half), cell, ring_z, base, None, tolerance=tolerance, finest=finest,
-                       lines=(xs, xs), holes=holes)
+                       lines=(xs, xs), holes=holes, fine=fine)
 
 
 def add_arguments(p):
@@ -153,15 +207,15 @@ def run(args) -> int:
       raise TerrainError(f"a world holds no more than 65536 across, and the walls of {args.wall} stand outside the ring's {args.ring_size}")
     half = args.ring_size // 2
     base = int(args.ring_z_range[0]) - 64 if args.base is None else args.base
-    sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range)
-    terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
-                           args.far, args.finest, args.growth, args.cap)
     world = entities[0]
     if world.classname != "worldspawn":
       raise MapError("the first entity of the map is not its worldspawn")
     # the map's sky box goes: the brushes that are sky on every face
     kept = [lines for lines in world.brushes if not ((planes := brush_planes(lines)) and all(p.texture == SKY for p in planes))]
     gone = len(world.brushes) - len(kept)
+    sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, boundary_profile(kept, args.size / 2.0))
+    terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
+                           args.far, args.finest, args.growth, args.cap)
     ring = [brush.lines for brush in terrain_brushes(terrain, args.texture, 1.0, tuple(args.texture_span))]
     box = sky_box(terrain, args.sky_box, args.wall)
     world.brushes = kept + ring + box
