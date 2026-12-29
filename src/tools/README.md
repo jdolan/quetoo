@@ -648,8 +648,10 @@ across, 64000 by default: the world's limit is 65536, and the sky box's walls ne
 16 bit PNG of the whole world, `--pixels` across (8192, so about 8 units a pixel), which the ring-z-range stands for. It is
 coarse land of long wavelengths only, with the mean of the map's edge and the deviation of its heights (`--level`,
 `--relief`), and where it meets the map there is no step: the ring is the coarse land plus the offset between the two at the
-edge, which dies away over `--reach` (2000 units) and is smoothed along the edge (`--smooth`), and the edge's own roughness, which
-dies away over `--edge-reach` (120), so that at the edge the ring is the map's height. The inside of the square is
+edge, which dies away over `--reach` (2000 units) and is smoothed along the edge (`--smooth`), and the edge's own roughness, which is
+carried straight on out from the edge for `--edge-carry` units (0) and then dies away over `--edge-reach` (120: to three quarters in one
+reach, and to a fifth in three, without a crease where it leaves the carry), so that at the edge the ring is the map's height, and a valley that
+the edge cuts runs on out of it. The inside of the square is
 the same offset carried inward, which nothing reads. The seed is fixed. It needs numpy and scipy, for the 8192 square.
 
 `terrainfu ring-world HEIGHTMAP.png TERRAIN.png --heightmap H --terrain T --ring R.png ...` makes what `terrainfu ground` paints the
@@ -684,19 +686,20 @@ if the ring's colour there, at the scale of a field (24 units), is within 0.1 of
 the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
 the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
 
-The seam that is left shows from the air, and the ground's sharpness with it, so a map with a ring has woods over it:
-`terrainfu treeline WORLD-TERRAIN.png OUT.png --world-size 64000 --size 16224 --preset picardy` writes `charts/<map>/treeline.png`, a
-mask whose green is whole parcels of the fields, as `ground` cuts them (`Parcels`, from the preset's seed and spacing, so a map's ground and its
-ring's, and this, cut the same), that the edge cuts across: a few hundred units each, up to their hedges, and none follows the edge. A
-parcel is one if the edge runs through it with a fair share of it each side, if it lies 200 from a river and 300 from the front and is not
-already wood, and if the noise along the edge opens its stretch to woods and a throw of its own favours it; no two are side by side, and
-`--hectares` (520) is the most that they cover in all, whole parcels at a time, which is what costs trees: Cappy's come to 21 woods over
-about a sixth of its edge, bare for a thousand units and more between them, where the fields simply go on. They keep 8 off the roads and
-rivers of the world's terrain map and off its woods. The mask reaches `--margin` (800) beyond the edge, more than a parcel does; a parcel that
-reaches the mask's own edge is left bare. A `misc_vegetation` that names it as its `mask`, over `size` of the same width (the map's scenarios carry
-one for each tree, with a seed of its own and the woods' density), plants their trees, which the client draws as far as it draws any
-(1,024 m); and `terrainfu ground --treeline MASK --treeline-margin 800` paints the forest floor under it, in the map's ground and the
-ring's, which is what shows above that.
+The seam that is left shows from the air, and the ground's sharpness with it, so a map with a ring has a belt of trees over it, all the way
+round the edge: `terrainfu treeline WORLD-TERRAIN.png OUT.png --world-size 64000 --size 16224 --terrain charts/<map>/terrain.png [--front
+WORLD-FRONT.png --rails _rails.ent]` writes `charts/<map>/vegetation.png`, the forest that a map's trees grow on, in its green: the map's own
+woods (the chart's terrain map, with the front's cleared), the ring's woods that lie in the margin, and the belt, which is forest on both sides of the
+edge wherever the texel carries nothing else, no road or river (8 kept clear about each), no railway, nor the line that a railway carries on out of
+the edge, and no front. Its width changes along the edge, a longer change and a shorter, from 40 to 120 units inside the edge and from 60 to 180
+outside it, and each of its borders strays a few units on a grain of tens, so that it reads as a woodland edge and not as a line ruled round the
+map; it is about 200 units across, 1,250 hectares on Cappy's 65 km of edge. The mask reaches `--margin` (800) beyond the edge, more than the belt
+does, and keeps the woods' soft edges: the client plants where it reads half, as on the terrain map. A `misc_vegetation` that names it as its
+`mask`, over `size` of the same width (the map's scenarios carry one for each tree, with a seed of its own and the woods' density, 15.5 a hectare on
+Cappy), plants the trees, which the client draws as far as it draws any (1,024 m), so that a map's trees grow in the belt as thick as in its woods;
+and `terrainfu ground --treeline MASK --treeline-margin 800` paints the forest floor under it, taking the larger of it and the terrain map's
+green, in the map's ground and the ring's, which is what shows above that. No client code is involved: the client reads a mask and a size, and
+this is both.
 
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that

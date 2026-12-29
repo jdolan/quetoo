@@ -90,6 +90,34 @@ class RingHeightsTest(unittest.TestCase):
       y = 8000 - row / scale
       self.assertAlmostEqual(float(heights[row, column]), float(inside(1000.0, y)), delta=1.0, msg=f"at y {y}")
 
+  def test_the_edges_roughness_is_carried_on_out_for_the_carry_and_dies_away_past_it_without_a_crease(self):
+    x = np.arange(0.0, 5000.0, 10.0)
+    plain = ringheights.edge_weight(x, 600.0)
+    carried = ringheights.edge_weight(x, 600.0, 300.0)
+    self.assertEqual(float(plain[0]), 1.0)
+    self.assertTrue((carried[x <= 300.0] == 1.0).all())
+    self.assertTrue((np.diff(carried) <= 0).all(), "it never grows")
+    self.assertAlmostEqual(float(ringheights.edge_weight(300.0 + 600.0, 600.0, 300.0)), 2.0 * np.exp(-1.0), places=9)
+    self.assertLess(float(carried[-1]), 0.01)
+    # no crease where it leaves the carry: the slope there is nothing, and does not jump
+    slope = np.diff(carried) * 600.0 / 10.0
+    self.assertLess(float(np.abs(slope[(x[:-1] >= 280.0) & (x[:-1] <= 320.0)]).max()), 0.05)
+    self.assertLess(float(np.abs(slope).max()), 0.4, "and nowhere steeper than 1/e of the roughness a reach, where the exponential's first is the whole of it")
+
+  def test_a_valley_at_the_edge_goes_on_out_for_the_carry(self):
+    valley = lambda x, y: 400.0 - 250.0 * np.exp(-(np.asarray(y) / 120.0) ** 2)   # runs east and west through the map, 250 deep at its floor
+    scale = 255 / 16000.0
+    def floor(carry):
+      heights = ringheights.ring_heights(valley, 2000.0, (0.0, 800.0), 8000.0, 256, RING_Z, 100.0, 20.0, 2000.0, 300.0, 500.0, ringheights.SEED, 600.0,
+                                         carry)
+      at = lambda x, y: heights[int(round((8000 - y) * scale)), int(round((8000 + x) * scale))]
+      return at(1000, 0), at(1000 + 400, 0)
+    edge0, out0 = floor(0.0)
+    edge1, out1 = floor(500.0)
+    self.assertAlmostEqual(float(edge0), float(edge1), delta=1.0)
+    self.assertAlmostEqual(float(out1), float(edge1), delta=45.0, msg="the valley goes on at its depth for the carry")
+    self.assertGreater(float(out0) - float(edge0), float(out1) - float(edge1) + 20.0, "it fills in sooner without one")
+
   def test_a_slope_at_the_edge_is_met_each_side_by_its_own_height(self):
     heights = self.heights(lambda x, y: 100.0 + 0.2 * (np.asarray(x) + 1000.0))
     scale = 255 / 16000.0
@@ -575,16 +603,15 @@ class RingTerrainTest(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
 class TreelineTest(unittest.TestCase):
-  """Woods over a map's edge: whole parcels that it cuts across. A map 8192 units across, in a world of 16384, its mask 768 pixels over
-  8192 + 2 * 800, the parcels 300 apart, as `terrainfu ground` cuts them from the seed."""
+  """The belt of trees over a map's edge. A map 8192 units across, in a world of 16384, its mask 768 pixels over 8192 + 2 * 800."""
 
-  WORLD, SIZE, MARGIN, PIXELS, SPACING, SEED = 16384.0, 8192.0, 800.0, 768, 300.0, 7
+  WORLD, SIZE, MARGIN, PIXELS = 16384.0, 8192.0, 800.0, 768
 
-  def make(self, terrain=None, front=None, hectares=1e6):
+  def make(self, terrain=None, front=None, rails=None, seed=7):
     from terrainfu import treeline
     if terrain is None:
       terrain = np.zeros((256, 256, 3), np.float32)
-    return treeline.woods(terrain, self.WORLD, self.SIZE, self.SPACING, self.SEED, self.MARGIN, self.PIXELS, front, hectares=hectares)
+    return treeline.belt(terrain, self.WORLD, self.SIZE, self.MARGIN, self.PIXELS, front, rails, seed)
 
   def grid(self):
     """The mask's pixels' centres, x and y, rows from the north."""
@@ -599,84 +626,114 @@ class TreelineTest(unittest.TestCase):
     d, u, inside = edge_frame(gx, gy, self.SIZE / 2)
     return np.where(inside, -d, d), u
 
-  def parcels(self):
-    from terrainfu import treeline
-    return treeline.parcels_over(self.SIZE, self.SIZE + 2 * self.MARGIN, self.PIXELS, self.SPACING, self.SEED)
-
-  def test_a_wood_is_a_whole_parcel_that_the_edge_cuts_across_and_that_the_masks_border_does_not(self):
-    wood = self.make()
-    numbers, edges, _ = self.parcels()
-    d, _ = self.frame()
-    self.assertTrue(wood.any())
-    border = set(np.unique(np.concatenate([numbers[0], numbers[-1], numbers[:, 0], numbers[:, -1]])).tolist())
-    for n in np.unique(numbers[wood]).tolist():
-      here = numbers == n
-      self.assertNotIn(n, border, "a parcel that the mask cuts")
-      self.assertTrue(wood[here & (d < 0)].any() and wood[here & (d > 0)].any(), "it straddles the edge")
-      # whole, up to its hedge: of what lies well inside it, nearly all is wood
-      core = here & (edges > 30)
-      self.assertGreater(float(wood[core].mean()), 0.97)
-      # and not past the hedge
-      self.assertFalse(wood[here & (edges < 0.5)].any())
-
-  def test_no_two_woods_are_side_by_side_so_that_each_stands_alone_in_fields(self):
-    wood = self.make()
-    numbers, _, _ = self.parcels()
-    chosen = set(np.unique(numbers[wood]).tolist())
-    self.assertGreater(len(chosen), 3)
-    for a, b in ((numbers[:, :-1], numbers[:, 1:]), (numbers[:-1], numbers[1:])):
-      for p, q in set(zip(a[a != b].tolist(), b[a != b].tolist())):
-        self.assertFalse(p in chosen and q in chosen, "two parcels that touch")
-
-  def test_they_cover_part_of_the_edge_in_stretches_and_leave_the_rest_bare(self):
-    wood = self.make()
+  def widths(self, belt):
+    """The belt's width inside the edge and outside it, at each texel's length of the perimeter, as the mask has it, in units."""
     d, u = self.frame()
     texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
-    near = np.abs(d) < 60
     bins = np.round(u / texel).astype(np.int64)
-    covered = np.bincount(bins[near], weights=wood[near], minlength=bins.max() + 1) > 0
-    share = float(covered.mean())
-    self.assertGreater(share, 0.05)
-    self.assertLess(share, 0.5)
-    # a bare stretch of the edge, a thousand units and more, between two woods
-    run = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], (~covered).astype(np.int8), [0]]))))[::2]
-    self.assertGreater(float(run.max()) * texel, 1000.0)
+    n = int(bins.max()) + 1
+    inner = np.zeros(n)
+    outer = np.zeros(n)
+    np.maximum.at(inner, bins[belt & (d < 0)], -d[belt & (d < 0)])
+    np.maximum.at(outer, bins[belt & (d > 0)], d[belt & (d > 0)])
+    # nan where the place has no pixel on that side to grow on: a corner has outside pixels alone, and a side inside ones
+    inner[np.bincount(bins[d < 0], minlength=n) == 0] = np.nan
+    outer[np.bincount(bins[d > 0], minlength=n) == 0] = np.nan
+    return inner, outer
 
-  def test_they_fit_in_the_hectares_that_they_may_cover_a_whole_parcel_at_a_time(self):
+  def test_the_belt_runs_all_the_way_round_the_edge_on_both_sides_of_it(self):
+    belt = self.make()
+    inner, outer = self.widths(belt)
+    self.assertTrue(belt.any())
+    # every place along the perimeter has belt, and nearly every place has it on both sides of the edge: a pixel here is 23 units, and a border
+    # strays by as much, so that the narrowest places, 40 inside and 60 outside, may have none of a side to show
+    self.assertGreater(float(np.nanmin(np.nan_to_num(inner) + np.nan_to_num(outer))), 0.0)
+    self.assertGreater(float((inner[~np.isnan(inner)] > 0).mean()), 0.9)
+    self.assertGreater(float((outer[~np.isnan(outer)] > 0).mean()), 0.95)
+    # and none of it reaches the mask's own border, which a tree would be cut across
+    self.assertFalse(belt[0].any() or belt[-1].any() or belt[:, 0].any() or belt[:, -1].any())
+
+  def test_its_width_changes_along_the_edge_within_the_range_that_it_is_given(self):
+    from terrainfu import treeline
+    inner, outer = self.widths(self.make())
     texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
-    hectare = texel * texel / 1e4
-    free = self.make()
-    self.assertEqual(float(self.make(hectares=0.0).sum()), 0.0)
-    numbers, _, _ = self.parcels()
-    for budget in (30.0, 60.0):
-      wood = self.make(hectares=budget)
-      chosen = np.unique(numbers[wood]).tolist()
-      area = sum(float((numbers == n).sum()) * hectare for n in chosen)
-      self.assertLessEqual(area, budget)
-      self.assertLess(int(wood.sum()), int(free.sum()))
-      self.assertGreater(len(chosen), 0)
+    slack = 3 * treeline.RAGGED + texel
+    inner, outer = inner[~np.isnan(inner)], outer[~np.isnan(outer)]
+    self.assertLess(float(inner.max()), treeline.INNER[1] + slack)
+    self.assertLess(float(outer.max()), treeline.OUTER[1] + slack)
+    self.assertGreater(float(np.percentile(inner, 95)), 0.5 * (treeline.INNER[0] + treeline.INNER[1]))
+    self.assertGreater(float(np.percentile(outer, 95)), 0.5 * (treeline.OUTER[0] + treeline.OUTER[1]))
+    # it changes, a good deal, and slowly: not a line ruled round the map
+    for width, span in ((inner, treeline.INNER), (outer, treeline.OUTER)):
+      self.assertGreater(float(np.percentile(width, 90) - np.percentile(width, 10)), 0.25 * (span[1] - span[0]))
+      steps = np.abs(np.diff(width))
+      self.assertLess(float(np.percentile(steps, 90)) , 0.5 * (span[1] - span[0]))
 
-  def test_they_keep_off_roads_rivers_the_front_and_woods_that_are_already_green(self):
+  def test_its_borders_stray_from_the_straight_and_the_seed_makes_another(self):
+    belt = self.make()
+    d, _ = self.frame()
+    # along one side, at a distance from the edge that is inside the belt's widest and outside its narrowest, some pixels are belt and some are not
+    gx, gy = self.grid()
+    side = (gy > -3000) & (gy < 3000) & (gx > 0)
+    band = side & (d > 200) & (d < 250)
+    self.assertTrue(belt[band].any() and not belt[band].all())
+    self.assertTrue(np.array_equal(belt, self.make()))
+    self.assertFalse(np.array_equal(belt, self.make(seed=8)))
+
+  def test_it_keeps_off_roads_rivers_the_railway_and_the_front(self):
     terrain = np.zeros((256, 256, 3), np.float32)
-    # a road north and south through the world, 64 units wide (a world pixel is 64), a river east and west, and the woods in the east, from 4096 out
+    # a road north and south through the world, 128 units wide (a world pixel is 64), and a river east and west
     terrain[:, 127:129, 0] = 1.0
     terrain[127:129, :, 2] = 1.0
-    terrain[:, 192:, 1] = 1.0
     front = np.zeros((256, 256), np.float32)
-    front[:64, :] = 1.0  # the world north of 4096, which is as far as the map's own northern edge
+    front[:, 192:] = 1.0  # the world east of 4096, the map's own eastern edge
+    # a railway north from the middle of the map to its northern edge and on, and another that stops short of the edge
+    rails = [[(2000.0, 0.0), (2000.0, 4090.0)], [(-2000.0, 0.0), (-2000.0, 3000.0)]]
     free = self.make()
-    wood = self.make(terrain, front)
+    belt = self.make(terrain, front, rails)
     gx, gy = self.grid()
-    numbers, _, _ = self.parcels()
-    self.assertTrue(wood.any())
-    self.assertFalse(wood[(np.abs(gx) < 64 + 8)].any(), "the road")
-    # a wood stands 200 from a river, and a parcel that the river runs through is no wood at all
-    for n in np.unique(numbers[wood]).tolist():
-      here = numbers == n
-      self.assertGreater(float(np.abs(gy[here]).min()), 200.0, "a parcel by the river")
-    self.assertFalse(wood[gy > 4096.0 - 300.0].any(), "the front")
-    self.assertFalse(wood[gx > 4096.0 + 8.0].any(), "the woods, to the east of 4096")
-    self.assertLess(int(wood.sum()), int(free.sum()))
+    texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
+    self.assertFalse(belt[np.abs(gx) < 64 + 8 - texel].any(), "the road")
+    self.assertFalse(belt[np.abs(gy) < 64 + 8 - texel].any(), "the river")
+    self.assertFalse(belt[gx > 4096.0].any(), "the front")
+    self.assertFalse(belt[(np.abs(gx - 2000.0) < 8 - texel) & (gy > 0) & (gy < 4096 + 450)].any(), "the railway, and what carries it on")
+    self.assertTrue(belt[(np.abs(gx + 2000.0) < 8) & (np.abs(gy - 4096.0) < 40)].any(), "a railway that stops short is no reason to leave the edge bare")
+    self.assertLess(int(belt.sum()), int(free.sum()))
+    # and it is the belt without them everywhere that they are not
+    elsewhere = (np.abs(gx) > 64 + 8 + 2 * texel) & (np.abs(gy) > 64 + 8 + 2 * texel) & (gx < 4096.0 - 2 * texel) & (np.abs(gx - 2000.0) > 8 + 2 * texel)
+    self.assertTrue(np.array_equal(belt[elsewhere], free[elsewhere]))
+
+  def test_a_railway_that_comes_to_the_edge_is_carried_straight_on_past_it(self):
+    from terrainfu import treeline
+    out = treeline.extend([[(0.0, 0.0), (0.0, 4090.0)], [(100.0, 0.0), (100.0, 3000.0)]], 4096.0)
+    self.assertEqual([tuple(p) for p in out[0][-2:]], [(0.0, 4090.0), (0.0, 4590.0)])
+    self.assertEqual(len(out[1]), 2, "this one stops short of the edge")
+
+  def test_a_margin_that_does_not_hold_the_belt_is_refused(self):
+    from terrainfu import treeline
+    with self.assertRaisesRegex(ValueError, "margin"):
+      treeline.belt(np.zeros((256, 256, 3), np.float32), self.WORLD, self.SIZE, 200.0, 256)
+
+  def test_the_trees_grow_on_the_belt_the_maps_woods_and_the_rings_but_not_in_the_front(self):
+    from terrainfu import treeline
+    terrain = np.zeros((256, 256, 3), np.float32)
+    terrain[:, :, 1] = 1.0  # the ring's woods and the map's, as the world terrain has them: everywhere
+    front = np.zeros((256, 256), np.float32)
+    front[:, 192:] = 1.0
+    chart = np.zeros((64, 64), np.float32)  # the chart's terrain map has no woods but in its west half, where the front's cleared the rest
+    chart[:, :32] = 1.0
+    belt = np.zeros((self.PIXELS, self.PIXELS), bool)
+    belt[10:20, 10:20] = True
+    grown = treeline.trees(belt, terrain, self.WORLD, self.SIZE, self.MARGIN, chart, front)
+    gx, gy = self.grid()
+    self.assertEqual(grown.dtype, np.uint8)
+    self.assertTrue((grown[belt] == 255).all(), "the belt")
+    inside = (np.abs(gx) < 4000) & (np.abs(gy) < 4000)
+    self.assertTrue((grown[inside & (gx < -100) & ~belt] == 255).all(), "the map's woods, from its chart")
+    self.assertTrue((grown[inside & (gx > 100) & ~belt] == 0).all(), "and none where the chart has cleared them")
+    outside = (np.abs(gx) > 4200) | (np.abs(gy) > 4200)
+    self.assertTrue((grown[outside & (gx < 4096 - 100) & ~belt] == 255).all(), "the ring's woods in the margin")
+    self.assertTrue((grown[outside & (gx > 4096 + 100) & ~belt] == 0).all(), "but not on the front")
 
   def test_the_mask_is_laid_on_a_ground_of_any_size_and_is_nothing_beyond_it(self):
     from terrainfu import treeline
