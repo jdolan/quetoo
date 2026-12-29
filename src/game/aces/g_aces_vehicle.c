@@ -111,18 +111,7 @@ GameVehicle gameVehicles[G_MAX_VEHICLES];
  * @see g_aces.h
  */
 GameVehicle *G_Vehicle(const GameEntity *ent) {
-
-  if (ent->Think != G_Vehicle_Think) {
-    return NULL;
-  }
-
-  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
-    if (gameVehicles[i].ent == ent) {
-      return &gameVehicles[i];
-    }
-  }
-
-  return NULL;
+  return (GameVehicle *) G_Prop_Find((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
 }
 
 /**
@@ -267,19 +256,7 @@ static void G_Vehicle_Score(const GameVehicle *v, GameClient *blow) {
     return;
   }
 
-  bool own;
-  GameClient *cl = G_ScoreDestruction(v->damage, v->team, v->points, blow, &own);
-  if (!cl) {
-    return;
-  }
-
-  if (own) {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed their own team's %s\n", cl->persistent.netName, title);
-  } else {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed an enemy %s\n", cl->persistent.netName, title);
-
-    G_Objective_Event(v->objective, cl->persistent.team, cl);
-  }
+  G_Prop_Score((const GameProp *) v, blow, "destroyed", title, "");
 }
 
 /**
@@ -322,29 +299,16 @@ static void G_Vehicle_Destroy(GameVehicle *v, GameClient *blow) {
 void G_Vehicle_Damage(GameVehicle *v, GameDamage *dmg) {
 
   GameEntity *ent = v->ent;
-  GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
 
-  int32_t damage = dmg->damage;
-  dmg->damage = 0;
-
-  if (v->destroyed) {
+  const int32_t damage = G_Prop_Damage((GameProp *) v, dmg, !v->destroyed);
+  if (!damage) {
     return;
-  }
-
-  // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
-  damage = (int32_t) ceilf(damage * G_FriendlyFire(v->team, G_AttackerTeam(dmg->attacker)));
-  if (damage <= 0) {
-    return;
-  }
-
-  if (attacker) {
-    v->damage[attacker->ps.client] += damage;
   }
 
   ent->health -= damage;
 
   if (ent->health <= 0) {
-    G_Vehicle_Destroy(v, attacker);
+    G_Vehicle_Destroy(v, dmg->attacker ? dmg->attacker->client : NULL);
   } else if (ent->health * 2 < ent->maxHealth) {
     // under half its health, it smokes
     ent->s.effects |= EF_ENGINE_SMOKE;
@@ -1074,20 +1038,7 @@ void G_Vehicle_Think(GameEntity *ent) {
  */
 static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, PMoveVehicleKind kind, const char *name) {
 
-  // an entry of an earlier level, or of this entity's own, is not this vehicle's
-  GameVehicle *v = NULL;
-  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
-    if (gameVehicles[i].ent == ent) {
-      memset(&gameVehicles[i], 0, sizeof(gameVehicles[i]));
-    }
-  }
-  for (int32_t i = 0; i < G_MAX_VEHICLES && !v; i++) {
-    const GameVehicle *q = &gameVehicles[i];
-    if (!q->ent || !q->ent->inUse || q->ent->Think != G_Vehicle_Think) {
-      v = &gameVehicles[i];
-    }
-  }
-
+  GameVehicle *v = (GameVehicle *) G_Prop_Slot((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
   if (!v) {
     G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
     G_FreeEntity(ent);

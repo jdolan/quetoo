@@ -1237,18 +1237,8 @@ GameParkedAircraft gameParkedAircraft[G_MAX_PARKED_AIRCRAFT];
  * @see g_aces.h
  */
 GameParkedAircraft *G_ParkedAircraft(const GameEntity *ent) {
-
-  if (ent->Think != G_ParkedAircraft_Think) {
-    return NULL;
-  }
-
-  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT; i++) {
-    if (gameParkedAircraft[i].ent == ent) {
-      return &gameParkedAircraft[i];
-    }
-  }
-
-  return NULL;
+  return (GameParkedAircraft *) G_Prop_Find((GameProp *) gameParkedAircraft, sizeof(*gameParkedAircraft),
+                                            G_MAX_PARKED_AIRCRAFT, ent, G_ParkedAircraft_Think);
 }
 
 /**
@@ -1289,31 +1279,6 @@ static Box3 G_ParkedAircraft_Bounds(const PMoveAircraft *a, const Vec3 angles) {
 }
 
 /**
- * @brief Scores the aircraft's destruction. The enemy pilot who did it the most damage is credited, with its
- * points, and every other enemy pilot who damaged it with an assist's. If one of its own team destroyed it, with no
- * enemy's hand in it, it costs them what a team kill does.
- */
-static void G_ParkedAircraft_Score(const GameParkedAircraft *p, GameClient *blow) {
-
-  bool own;
-  GameClient *cl = G_ScoreDestruction(p->damage, p->team, p->points, blow, &own);
-  if (!cl) {
-    return;
-  }
-
-  const char *title = Pm_Aircraft(p->aircraft)->title;
-
-  if (own) {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed their own team's %s on the ground\n", cl->persistent.netName, title);
-  } else {
-    gi.BroadcastPrint(PRINT_HIGH, "%s destroyed %s %s on the ground\n", cl->persistent.netName,
-                      p->team ? "an enemy" : "a", title);
-
-    G_Objective_Event(p->objective, cl->persistent.team, cl);
-  }
-}
-
-/**
  * @brief Destroys the aircraft: it explodes, as one that crashes does, and burns where it stands. Its destruction
  * is scored, once.
  */
@@ -1334,7 +1299,7 @@ static void G_ParkedAircraft_Destroy(GameParkedAircraft *p, GameClient *blow) {
 
   G_AircraftCrash(ent->s.origin, MakeVec3(0.f, 0.f, -G_PARKED_CRASH_SPEED), ent->s.number);
 
-  G_ParkedAircraft_Score(p, blow);
+  G_Prop_Score((GameProp *) p, blow, "destroyed", Pm_Aircraft(p->aircraft)->title, " on the ground");
 }
 
 /**
@@ -1345,21 +1310,9 @@ void G_ParkedAircraft_Damage(GameParkedAircraft *p, GameDamage *dmg) {
   GameEntity *ent = p->ent;
   GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
 
-  int32_t damage = dmg->damage;
-  dmg->damage = 0;
-
-  if (p->destroyed) {
+  const int32_t damage = G_Prop_Damage((GameProp *) p, dmg, !p->destroyed);
+  if (!damage) {
     return;
-  }
-
-  // its own team's damage it as `g_friendlyFire` allows, as they do a gun or an aircraft of it
-  damage = (int32_t) ceilf(damage * G_FriendlyFire(p->team, G_AttackerTeam(dmg->attacker)));
-  if (damage <= 0) {
-    return;
-  }
-
-  if (attacker) {
-    p->damage[attacker->ps.client] += damage;
   }
 
   if (dmg->flags & DMG_BULLET) {
@@ -1403,20 +1356,8 @@ void G_ParkedAircraft_Think(GameEntity *ent) {
 */
 void G_func_aircraft(GameEntity *ent, const GameTeam *team) {
 
-  // an entry of an earlier level, or of this entity's own, is not this aircraft's
-  GameParkedAircraft *p = NULL;
-  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT; i++) {
-    if (gameParkedAircraft[i].ent == ent) {
-      memset(&gameParkedAircraft[i], 0, sizeof(gameParkedAircraft[i]));
-    }
-  }
-  for (int32_t i = 0; i < G_MAX_PARKED_AIRCRAFT && !p; i++) {
-    const GameParkedAircraft *q = &gameParkedAircraft[i];
-    if (!q->ent || !q->ent->inUse || q->ent->Think != G_ParkedAircraft_Think) {
-      p = &gameParkedAircraft[i];
-    }
-  }
-
+  GameParkedAircraft *p = (GameParkedAircraft *) G_Prop_Slot((GameProp *) gameParkedAircraft, sizeof(*gameParkedAircraft),
+                                                             G_MAX_PARKED_AIRCRAFT, ent, G_ParkedAircraft_Think);
   if (!p) {
     G_Warn("Too many parked aircraft: %s @ %s\n", ent->classname, vtos(ent->s.origin));
     G_FreeEntity(ent);

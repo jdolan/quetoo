@@ -681,6 +681,21 @@ typedef struct {
 extern GameAerodrome gameAerodromes[MAX_AERODROMES];
 extern int32_t gameNumAerodromes;
 
+/**
+ * @brief What a prop that may be destroyed keeps, which its entity has no room for, and which a balloon, a parked
+ * aircraft, a ground vehicle and an artillery piece alike have: the entity, its team, or none, what destroying it
+ * scores, the objective that it counts toward, and the damage each client has done it, for the credit. Each embeds it
+ * as its first member, so that `G_Prop_Find`, `G_Prop_Slot`, `G_Prop_Damage`, `G_Prop_Score` and `G_Prop_Forget`
+ * serve every one of them, by the cast to it.
+ */
+typedef struct {
+  GameEntity *ent;
+  const GameTeam *team;
+  int32_t points;
+  char objective[MAX_QPATH];
+  float damage[MAX_CLIENTS];
+} GameProp;
+
 typedef enum {
   G_BALLOON_HANGING, // at its tether, swaying
   G_BALLOON_RISING, // a new one, hauled up from its winch
@@ -691,21 +706,16 @@ typedef enum {
 } GameBalloonState;
 
 /**
- * @brief A balloon's own state, which the entity has no room for: its team, what downing it scores, where
- * its winch is, where it hangs and where it is now, about which it sways, how it is turned, and the damage
- * each client has done it, for the credit.
+ * @brief A balloon's own state, beyond a prop's: where its winch is, where it hangs and where it is now, about which it
+ * sways, how it is turned, and since when it has been in its state.
  */
 typedef struct {
-  GameEntity *ent;
+  GameProp;
   GameBalloonState state;
-  const GameTeam *team;
-  int32_t points;
-  char objective[MAX_QPATH];
   Vec3 ground, rest, point;
   float heading, phase, fall;
   int32_t model;
   uint32_t time, respawn;
-  float damage[MAX_CLIENTS];
 } GameBalloon;
 
 /**
@@ -716,19 +726,14 @@ extern GameBalloon gameBalloons[G_MAX_BALLOONS];
 
 /**
  * @brief An aircraft parked on a field, a `func_aircraft`: a prop that stands for the aircraft its aerodrome keeps,
- * and may be destroyed. Its own state, which the entity has no room for: its team, which aircraft it is, what
- * destroying it scores, the objective it counts toward, whether it is destroyed, since when it has burned, and the
- * damage each client has done it, for the credit.
+ * and may be destroyed. Its own state, beyond a prop's: which aircraft it is, whether it is destroyed, and since
+ * when it has burned.
  */
 typedef struct {
-  GameEntity *ent;
-  const GameTeam *team;
+  GameProp;
   int32_t aircraft;
-  int32_t points;
-  char objective[MAX_QPATH];
   bool destroyed;
   uint32_t time;
-  float damage[MAX_CLIENTS];
 } GameParkedAircraft;
 
 /**
@@ -814,9 +819,8 @@ extern int32_t gameNumCorners;
 
 /**
  * @brief A ground vehicle, a car of a train or a vessel, a `func_vehicle`, a `func_train` or a `func_vessel`: a prop
- * of a type, `vehicle.json`, which may be destroyed. Its own state, which the entity has no room for: its team, or
- * none for a civilian's, its type, what destroying it scores, the objective it counts toward, whether it is
- * destroyed, since when, and the damage each client has done it, for the credit.
+ * of a type, `vehicle.json`, which may be destroyed. Its own state, beyond a prop's, whose team is none for a
+ * civilian's: its type, whether it is destroyed, and since when.
  *
  * One that has a corner to drive to, its `target`, drives the corners' chain: it thinks and moves every
  * `PM_VEHICLE_INTERVAL`, each on its own frame. Its `group`, a convoy's name, and the one of its group that drives
@@ -838,14 +842,10 @@ extern int32_t gameNumCorners;
  * `floated`. The box that it is hit by is the one of the yaw that it was last snapped to, `boundsYaw`.
  */
 typedef struct {
-  GameEntity *ent;
-  const GameTeam *team;
+  GameProp;
   const PMoveVehicle *type;
-  int32_t points;
-  char objective[MAX_QPATH];
   bool destroyed;
   uint32_t time;
-  float damage[MAX_CLIENTS];
 
   char target[G_CORNER_NAME], group[G_CORNER_NAME];
   int32_t ahead;
@@ -1164,19 +1164,15 @@ typedef struct {
 } GameArtilleryTarget;
 
 /**
- * @brief An artillery piece's own state, which the entity has no room for: the piece it is, its team and
- * its name, what destroying it scores, its rate of fire, whether it fires, its targets and the next of
- * them, and the damage each client has done it, for the credit. Every gun on the ground is one, whatever
+ * @brief An artillery piece's own state, beyond a prop's: the piece it is and its name, its rate of fire, whether it
+ * fires, its targets and the next of them. Every gun on the ground is one, whatever
  * its role, its piece's: a field gun or a howitzer, an anti-aircraft gun or a machine gun. They stand,
  * take damage, burn, score and are marked alike, and the bots defend those of their team's alike.
  */
 typedef struct {
-  GameEntity *ent;
+  GameProp;
   const PMoveArtillery *piece;
-  const GameTeam *team;
   char name[MAX_QPATH];
-  char objective[MAX_QPATH];
-  int32_t points;
   float rate;
   bool firing;
 
@@ -1231,8 +1227,6 @@ typedef struct {
   bool sweeping;
   Vec3 sweep;
   float sweepRate;
-
-  float damage[MAX_CLIENTS];
 } GameGroundGun;
 
 /**
@@ -2541,6 +2535,48 @@ float G_FriendlyFire(const GameTeam *team, const GameTeam *attacker);
  * @return The client credited, or NULL; and whether it was their own team's, in `own`.
  */
 GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_t points, GameClient *blow, bool *own);
+
+/**
+ * @return True if the prop is of a live entity of its kind, whose `Think` it is, and not a stale entry of an earlier level.
+ */
+bool G_Prop_IsInUse(const GameProp *prop, void (*Think)(GameEntity *ent));
+
+/**
+ * @return The entry of `props`, `count` of them, each `size` bytes, that is the entity's, if it is of the kind whose
+ * `Think` marks its entities, or NULL.
+ */
+GameProp *G_Prop_Find(GameProp *props, size_t size, int32_t count, const GameEntity *ent, void (*Think)(GameEntity *ent));
+
+/**
+ * @brief Finds the entry of `props`, `count` of them, each `size` bytes, that a prop of the entity is to be made in: the
+ * first that is not of a live entity of the kind whose `Think` marks its entities, as an entry of an earlier level
+ * is not. An entry of the entity's own is cleared first.
+ * @return The entry, which is not cleared, or NULL if the table is full.
+ */
+GameProp *G_Prop_Slot(GameProp *props, size_t size, int32_t count, const GameEntity *ent, void (*Think)(GameEntity *ent));
+
+/**
+ * @brief Takes a blow that the damage chain has found struck a prop. Its damage is the prop's, and the entity's is
+ * spent, so that `G_Damage` does the common game's sparks and blood no more for it: it is the prop's `Damage` that
+ * does it harm. The prop's own team's fire does it what `g_friendlyFire` allows, and the damage is credited to the
+ * client who did it.
+ * @param standing False if the prop is already destroyed, and takes none.
+ * @return The damage done it, which may be none.
+ */
+int32_t G_Prop_Damage(GameProp *prop, GameDamage *dmg, bool standing);
+
+/**
+ * @brief Scores the prop's destruction, and tells of it: "<pilot> <verb> an enemy <what><place>". The enemy pilot who did
+ * it the most damage is credited, with its points, and every other enemy pilot who damaged it with an assist's. If one
+ * of its own team destroyed it, with no enemy's hand in it, it costs them what a team kill does. An enemy's is counted
+ * toward the objective that it names. A prop of no team is "a", and not "an enemy".
+ */
+void G_Prop_Score(const GameProp *prop, GameClient *blow, const char *verb, const char *what, const char *place);
+
+/**
+ * @brief Forgets the damage that a client did the props, `count` of them, each `size` bytes, as they leave.
+ */
+void G_Prop_Forget(GameProp *props, size_t size, int32_t count, int32_t client);
 
 /**
  * @brief Scores a downed aircraft: a kill, and its points, to whoever did it the most damage, and an
