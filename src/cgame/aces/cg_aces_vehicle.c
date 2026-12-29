@@ -50,10 +50,26 @@ static CGameVehicleType vehicleTypes[PM_MAX_VEHICLE_TYPES];
 static int32_t numVehicleTypes;
 
 /**
- * @brief The entry of `vehicleTypes` of each model, by its index in the level's models, or -1 for a model that is not a
- * vehicle's, so that an entity is known for one by its `model1` and no name is compared.
+ * @brief The entry of `vehicleTypes` of each model, plus one, by its index in the level's models, so that 0 is a model that
+ * is not a vehicle's, which is what every model is before the level's vehicles are loaded: an entity is known for one by its
+ * `model1` and no name is compared.
  */
-static int8_t vehicleModels[MAX_MODELS];
+static uint8_t vehicleModels[MAX_MODELS];
+
+_Static_assert(PM_MAX_VEHICLE_TYPES < UINT8_MAX, "vehicleModels holds a type and one");
+
+/**
+ * @return The type of vehicle that the model is the model of, or `NULL` if it is not a vehicle's.
+ * @param model The model's index, the entity's `model1`.
+ */
+static const CGameVehicleType *Cg_VehicleType(int32_t model) {
+
+  if (model < 0 || model >= MAX_MODELS || !vehicleModels[model]) {
+    return NULL;
+  }
+
+  return &vehicleTypes[vehicleModels[model] - 1];
+}
 
 /**
  * @brief The vehicles heard this frame, loudest first, which Cg_AddVehicleSounds plays: a lorry's idle is a channel, and a
@@ -124,7 +140,7 @@ void Cg_LoadVehicles(void) {
   static const char *names[] = { NULL, "team1", "team2", "wreck" };
 
   memset(vehicleTypes, 0, sizeof(vehicleTypes));
-  memset(vehicleModels, -1, sizeof(vehicleModels));
+  memset(vehicleModels, 0, sizeof(vehicleModels));
   numVehicleTypes = 0;
   numVehicleSounds = 0;
 
@@ -168,7 +184,7 @@ void Cg_LoadVehicles(void) {
     // a model's media name is its path without the extension, which is how the renderer names it
     StripExtension(path, vehicleTypes[t].model, sizeof(vehicleTypes[0].model));
     vehicleTypes[t].type = type;
-    vehicleModels[i] = (int8_t) t;
+    vehicleModels[i] = (uint8_t) (t + 1);
 
     // the skins of the teams that used it, and a wreck's, and no more
     for (int32_t j = 1; j < (int32_t) lengthof(names); j++) {
@@ -206,9 +222,9 @@ void Cg_LoadVehicles(void) {
  * made, or from 1 a variant, by a hash of the entity's number, which every client draws alike, so that the cars of a train are
  * of a few colours and no pattern. A wreck is burnt black in all.
  */
-static int32_t Cg_VehicleVariant(int32_t type, int32_t skin, int32_t number) {
+static int32_t Cg_VehicleVariant(const CGameVehicleType *type, int32_t skin, int32_t number) {
 
-  const int32_t count = vehicleTypes[type].type->variants;
+  const int32_t count = type->type->variants;
   if (!count || skin == VEHICLE_SKIN_WRECK) {
     return 0;
   }
@@ -217,31 +233,22 @@ static int32_t Cg_VehicleVariant(int32_t type, int32_t skin, int32_t number) {
 }
 
 /**
- * @return The skin that a vehicle's model wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
+ * @return The skin that a vehicle of the type wears, which the game tells an entity by its `VEHICLE_SKIN`: the Entente's, the
  * Central Powers' or a wreck's, or one of the other bodies that its type comes in, which the entity's number chooses, in place
- * of the Entente's, the Central Powers' or the civilian's; or `NULL` for the civilian's, which is the model as it stands, or if
- * the model is not a vehicle's.
- * @param model The model's index, the entity's `model1`.
- * @param number The entity's number.
+ * of the Entente's, the Central Powers' or the civilian's; or `NULL` for the civilian's, which is the model as it stands.
  */
-static const CGameModelSkin *Cg_VehicleSkin(int32_t model, int32_t skin, int32_t number) {
-
-  if (model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0) {
-    return NULL;
-  }
-
-  const int32_t type = vehicleModels[model];
+static const CGameModelSkin *Cg_VehicleSkin(const CGameVehicleType *type, int32_t skin, int32_t number) {
 
   const int32_t variant = Cg_VehicleVariant(type, skin, number);
   if (variant) {
-    return &vehicleTypes[type].variants[variant - 1];
+    return &type->variants[variant - 1];
   }
 
-  if (skin <= VEHICLE_SKIN_CIVILIAN || skin > VEHICLE_SKIN_WRECK || !vehicleTypes[type].has[skin]) {
+  if (skin <= VEHICLE_SKIN_CIVILIAN || skin > VEHICLE_SKIN_WRECK || !type->has[skin]) {
     return NULL;
   }
 
-  return &vehicleTypes[type].skins[skin];
+  return &type->skins[skin];
 }
 
 /**
@@ -297,7 +304,8 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
   const int32_t model = ent->current.model1;
   const int32_t number = ent->current.number;
 
-  if (model < 0 || model >= MAX_MODELS || vehicleModels[model] < 0 || number < 0 || number >= MAX_ENTITIES) {
+  const CGameVehicleType *type = Cg_VehicleType(model);
+  if (!type || number < 0 || number >= MAX_ENTITIES) {
     return;
   }
 
@@ -323,7 +331,6 @@ void Cg_InterpolateVehicle(ClientEntity *ent) {
 
   // its wheels turn by the distance that it is drawn to have moved along its heading, so that they neither slip nor step at the
   // rate that its states come; a move of more than it drives in a frame is a jump, which is no roll
-  const CGameVehicleType *type = &vehicleTypes[vehicleModels[model]];
   const float seconds = cgi.client->worldMsec / 1000.f;
   const Vec3 moved = Vec3_Subtract(origin, draw->origin);
 
@@ -708,12 +715,12 @@ bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
 
   const EntityState *s = &ent->current;
 
-  if (s->model1 < 0 || s->model1 >= MAX_MODELS || vehicleModels[s->model1] < 0) {
+  const CGameVehicleType *type = Cg_VehicleType(s->model1);
+  if (!type) {
     return false;
   }
 
-  const CGameVehicleType *type = &vehicleTypes[vehicleModels[s->model1]];
-  const CGameModelSkin *skin = Cg_VehicleSkin(s->model1, s->VEHICLE_SKIN, s->number);
+  const CGameModelSkin *skin = Cg_VehicleSkin(type, s->VEHICLE_SKIN, s->number);
 
   // near, it is its hull and its wheels, which turn; afar, it is whole
   const float distance = Vec3_Distance(e->origin, cgi.view->origin);
