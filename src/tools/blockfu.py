@@ -11,10 +11,14 @@ and its walls with the fronts of terracefu's texture. A block that bends is cut 
 part's outline holds little but the block and no water. The blocks of each square of the town are a func_wall, whose tree is its
 own: the ground is not cut along every block that stands on it.
 
-With --streets, no block comes within a lane of a street's middle: `lanes` thins the terrain map's roads to the centre-lines
-that `terrainfu roadnet` drives (the same code, over the same map), and each block's outline is cut from the strip of 4 units
-either side of a main road's middle, or 3 of a side road's, into convex pieces that share its height. A block's outline is
-the hull of its pixels, which holds the street at a bend, so that without it a block stands in a street.
+With --along or --streets, no block comes within a lane of a street's middle: 4 units either side of a main road's, 3 of a
+side road's. A block's outline is the hull of its pixels, which holds a street that bends round it, so that a lorry drove through
+a solid, and a pilot struck a wall in the street's middle that nothing drew. --along ROADS clears the roads that vehicles drive
+(the path_corner chains of `terrainfu roadnet`, its straights as they are), and --streets WIDTH those of the terrain map's painted
+streets that are painted WIDTH units or more from their middle to their edges (`terrainfu roadnet`'s centre-lines of the same
+map). Each outline is cut from the strips into convex pieces that stand at its height. A painted street is not cleared by being
+painted: London has 4,100 km of them in 324 km squared, and a block is a convex solid, so that to clear them all would stand
+four hundred thousand where there were twenty-eight thousand, past what quemap's planes, and a pk3's hundred megabytes, hold.
 
 A landmark is a few convex solids, listed in a JSON file that --landmarks takes, and no block stands where one does:
 
@@ -55,6 +59,7 @@ LANE = (4.0, 3.0)  # how far from the middle of a main road, and of a side road,
 MAIN = 3.5  # a street painted this far or more from its middle to its edge is a main road
 LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as `terrainfu roadnet` does
 LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
+ALONG_PAD = 0.2  # what a vehicle's lane has to spare beyond the lane, in units
 LEAST = 6.0  # the area, in units squared, under which a piece of a block is no block
 
 
@@ -187,14 +192,25 @@ def simplified(points, tolerance):
   return points[sorted(keep)]
 
 
-def lanes(terrain, size, lane=LANE, main=MAIN, pixels=None):
-  """The strips that no block may stand in, one to each straight of each street's centre-line: ((px, py), (qx, qy), clear), the
-  centre-lines being those of `terrainfu roadnet` over the red of `terrain`, a map `size` units across, and `clear` how far
-  from them the strip reaches: `lane[0]` where the street is painted `main` or more from its middle to its edge, else `lane[1]`, and
-  what the straights may stray from the line."""
+def lane_fields(terrain, size, pixels=None):
+  """The painted road and water of the terrain map, as `terrainfu roadnet` reads them, over `size` units."""
   import numpy as np
   from terrainfu import roadnet
-  fields = roadnet.read_fields(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
+  return roadnet.read_fields(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
+
+
+def lane_of(fields, a, b, lane, main, pad):
+  """How far from the straight from `a` to `b` no block comes: `lane[0]` where the street is painted `main` or more from its middle
+  to its edge, else `lane[1]`, and `pad` more."""
+  return (lane[0] if fields.road((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) >= main else lane[1]) + pad
+
+
+def lanes(fields, lane=LANE, main=MAIN, least=0.0):
+  """The strips that no block may stand in, one to each straight of the centre-line of each painted street, as `terrainfu roadnet`
+  draws them over the terrain map that `fields` read, that is painted `least` or more from its middle to its edges:
+  ((px, py), (qx, qy), clear), `clear` as `lane_of` gives it, with what the straights may stray from the line."""
+  import numpy as np
+  from terrainfu import roadnet
   g = roadnet.mask_graph(fields.inside > 0.0, fields)
   roadnet.smooth_edges(g)
   roadnet.centre_edges(g, fields)
@@ -204,9 +220,30 @@ def lanes(terrain, size, lane=LANE, main=MAIN, pixels=None):
       continue
     pts = simplified(edge.pts, LANE_SIMPLE)
     for a, b in zip(pts, pts[1:]):
-      middle = (a + b) / 2
-      out.append(((float(a[0]), float(a[1])), (float(b[0]), float(b[1])),
-                  (lane[0] if fields.road(middle[0], middle[1]) >= main else lane[1]) + LANE_SIMPLE))
+      if fields.road((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) >= least:
+        out.append(((float(a[0]), float(a[1])), (float(b[0]), float(b[1])), lane_of(fields, a, b, lane, main, LANE_SIMPLE)))
+  return out
+
+
+def along(path, fields, lane=LANE, main=MAIN):
+  """The strips of the roads that vehicles drive, a .ent of path_corner as `terrainfu roadnet` writes: one to each straight between
+  two corners, the straights being what a vehicle drives."""
+  import mapfile
+  try:
+    with open(path) as f:
+      entities = mapfile.parse_map(f.read())
+  except (OSError, mapfile.MapError) as e:
+    raise BlockError(f"{path}: {e}")
+  corners = {}
+  for e in entities:
+    if e.classname == "path_corner" and "targetname" in e.keys and "origin" in e.keys:
+      corners[e.keys["targetname"]] = tuple(float(v) for v in e.keys["origin"].split()[:2])
+  out = []
+  for e in entities:
+    if e.classname == "path_corner" and e.keys.get("target") in corners and "origin" in e.keys:
+      a, b = tuple(float(v) for v in e.keys["origin"].split()[:2]), corners[e.keys["target"]]
+      if a != b:
+        out.append((a, b, lane_of(fields, a, b, lane, main, ALONG_PAD)))
   return out
 
 
@@ -436,11 +473,12 @@ def decks(terrain, ground, extent, rng, keep_out=()):
            solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=None):
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=LANE, roads=None, least=None):
   """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; a block whose
-  middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Given `lane`,
-  (main, side) as in `LANE`, no block stands within that of a street's middle: an outline is cut, and each convex piece stands at its
-  height (the draws that give heights and textures are as they were, so that the other blocks are). Returns how many blocks."""
+  middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Given a `roads` file,
+  or a `least` width of the painted streets, no block stands within `lane` of the roads' middles or of the streets', as the top of
+  this says: an outline is cut, and each convex piece stands at its height (the draws that give heights and textures are as they
+  were, so that no other block changes). Returns how many blocks."""
   import numpy as np
   from scipy import ndimage
   if entities[0].classname != "worldspawn":
@@ -451,7 +489,11 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   extent = Extent(ground.bounds, city.shape)
   free = city & (terrain[..., 0] < 128) & (terrain[..., 1] < 128) & (terrain[..., 2] < 128)
   rng = random.Random(seed)
-  strips = street_strips(lanes(terrain, extent.x1 - extent.x0, lane)) if lane else ()
+  strips = ()
+  if roads or least is not None:
+    fields = lane_fields(terrain, extent.x1 - extent.x0)
+    found = (along(roads, fields, lane) if roads else []) + (lanes(fields, lane, MAIN, least) if least is not None else [])
+    strips = street_strips(found)
   squares = {}
   keep_out = []
   for mark in landmarks:
@@ -574,9 +616,12 @@ def parse_args(argv=None):
                                                        "map paints both")
   p.add_argument("--hide", type=float, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
                  help="do not draw the blocks within this rectangle, which londonfu builds over; repeatable")
-  p.add_argument("--streets", type=float, nargs="*", metavar="UNITS", default=None,
-                 help="stand no block within a lane of a street's middle, the strip of MAIN units either side of a main road's and of "
-                      f"SIDE of a side road's (default {LANE[0]:g} {LANE[1]:g}); `terrainfu roadnet`'s centre-lines, the same code")
+  p.add_argument("--along", metavar="ROADS", help="stand no block within a lane of the middle of the roads that vehicles drive: the "
+                 "path_corner chains of this .ent, as `terrainfu roadnet` writes it")
+  p.add_argument("--streets", type=float, metavar="WIDTH", help="and of the terrain map's painted streets that are painted WIDTH units or "
+                 "more from their middle to their edges (0 for them all: that is many blocks, as the top of this says)")
+  p.add_argument("--lane", type=float, nargs=2, default=LANE, metavar=("MAIN", "SIDE"),
+                 help=f"how far from the middle of a main road, and of a side road, no block stands (default {LANE[0]:g} {LANE[1]:g})")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
@@ -596,12 +641,10 @@ def main(argv=None) -> int:
     terrain, city = load_city_images(args.terrain, args.city, BlockError)
     entities = read_piped_map(args.input, BlockError)
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
-    lane = None
-    if args.streets is not None:
-      if len(args.streets) not in (0, 2) or any(v <= 0 for v in args.streets):
-        raise BlockError("--streets takes a lane for a main road and a lane for a side road, each more than 0, or none")
-      lane = tuple(args.streets) or LANE
-    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide, lane)
+    if any(v <= 0 for v in args.lane) or (args.streets is not None and args.streets < 0):
+      raise BlockError("--lane takes two widths of more than 0, and --streets one of 0 or more")
+    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide, tuple(args.lane),
+                  args.along, args.streets)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)

@@ -106,7 +106,7 @@ class BlockTest(unittest.TestCase):
     # the lane's middle line: pixel columns 59 to 61 of 201 over 400 units, x = -200 + 2 c = -82 to -78, its middle -80, running north to y = 90
     self.assertTrue(any(reaches_lane(c, -80.0, 10.0, 80.0, 3.0) for c in held), "the hull stands in the lane")
     with mock.patch.object(blockfu, "LANE_PIXELS", 804):
-      after, cut = stand(lane=blockfu.LANE)
+      after, cut = stand(least=0.0)
     self.assertGreater(after, before)
     self.assertFalse(any(reaches_lane(c, -80.0, 10.0, 80.0, 3.0) for c in cut), "no block reaches the lane")
     # the pieces stand at the one height, and the street across the city is as clear as it was
@@ -123,12 +123,45 @@ class BlockTest(unittest.TestCase):
     terrain[98:103, :, 0] = 255   # 5 pixels: 10 units wide, 5 from the middle to its edge: a main road
     terrain[:, 59:61, 0] = 255    # 2 pixels, 4 units wide: a side road
     with mock.patch.object(blockfu, "LANE_PIXELS", 804):
-      strips = blockfu.lanes(terrain, 400.0)
+      fields = blockfu.lane_fields(terrain, 400.0)
+      strips = blockfu.lanes(fields)
+      wide = blockfu.lanes(fields, least=4.5)
     clears = {c for _, _, c in strips}
     self.assertEqual(clears, {4.0 + blockfu.LANE_SIMPLE, 3.0 + blockfu.LANE_SIMPLE})
     along = [(a, b) for a, b, c in strips if c > 4.0]
     self.assertTrue(all(abs(a[1] - b[1]) < 1.0 for a, b in along), "the main road runs east")
     self.assertLessEqual(len(along), 3, "a straight street is a few strips, not one to a point of its line")
+    self.assertEqual({c for _, _, c in wide}, {4.0 + blockfu.LANE_SIMPLE}, "the side road is too narrow to be cleared")
+
+  def test_the_roads_that_vehicles_drive_are_cleared_as_they_are(self):
+    from unittest import mock
+    terrain = np.zeros((201, 201, 3), np.uint8)
+    terrain[98:103, :, 0] = 255
+    ent = Path(tempfile.mkdtemp()) / "_roads.ent"
+    ent.write_text("""{
+"classname" "path_corner"
+"targetname" "r0f0"
+"target" "r0f1"
+"origin" "-100 0 5"
+}
+{
+"classname" "path_corner"
+"targetname" "r0f1"
+"target" "r0f2"
+"origin" "0 0 5"
+}
+{
+"classname" "path_corner"
+"targetname" "r0f2"
+"origin" "100 0 5"
+}
+""")
+    with mock.patch.object(blockfu, "LANE_PIXELS", 804):
+      strips = blockfu.along(str(ent), blockfu.lane_fields(terrain, 400.0))
+    self.assertEqual([(a, b) for a, b, _ in strips], [((-100.0, 0.0), (0.0, 0.0)), ((0.0, 0.0), (100.0, 0.0))])
+    self.assertEqual({c for _, _, c in strips}, {4.0 + blockfu.ALONG_PAD})
+    with self.assertRaises(blockfu.BlockError):
+      blockfu.along(str(ent.parent / "none.ent"), None)
 
   def test_the_pieces_of_an_outline_are_convex_outside_the_strip_and_keep_to_the_hull(self):
     square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
