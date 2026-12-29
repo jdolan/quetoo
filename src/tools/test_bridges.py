@@ -302,6 +302,21 @@ class BuildTest(unittest.TestCase):
           self.assertEqual(picture.size, (bridgefu.PIXELS, bridgefu.PIXELS))
       self.assertIn("diffusemap aces/bridge-stone", (Path(d) / "bridge-stone.mat").read_text())
 
+  def test_the_road_is_painted_again_for_each_season_in_the_tone_of_the_painted_roads_and_the_same_pebbles(self):
+    import numpy as np
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as d:
+      bridgefu.paint(d)
+      summer = np.asarray(Image.open(Path(d) / "bridge-road.jpg").convert("RGB")).astype(np.float32)
+      for season, tone in bridgefu.ROAD_SEASONS.items():
+        got = np.asarray(Image.open(Path(d) / f"bridge-road-{season}.jpg").convert("RGB")).astype(np.float32)
+        self.assertEqual(got.shape, summer.shape)
+        np.testing.assert_allclose(got.reshape(-1, 3).mean(axis=0), tone, atol=1.5)
+        # the same texture under another tone: the two are all but one picture
+        self.assertGreater(np.corrcoef(got[..., 1].ravel(), summer[..., 1].ravel())[0, 1], 0.95)
+      # no variant has its own normal or specular map, nor its own .mat: the game takes the summer's
+      self.assertFalse(any(Path(d).glob("bridge-road-*_norm.jpg")) or any(Path(d).glob("bridge-road-*.mat")))
+
 
 @unittest.skipUnless(roadnet, "roadnet needs numpy, scipy and scikit-image")
 class DecksTest(unittest.TestCase):
