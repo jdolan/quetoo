@@ -1,11 +1,16 @@
-"""Ease a map's ground into its ring's at the map's edge, for `terrainfu ground --edge-ring`.
+"""The two grounds of a map and its ring meet at the map's edge, and are made to fit there: `terrainfu ground --edge-soften` for the map's
+ground, and `--edge-map` for the ring's.
 
-The map's ground is painted at about 2 units a texel and the ring's, over the whole world, at 8, from a parcel table of its own, so that
-at the edge a step shows twice: the colours of the fields change, and the ground goes soft. Over the outermost `ease` units of the
-map, a ramp from nothing inside to one at the edge takes the map's colour to the ring's, by the ratio of the two images' low
-passes, so that the map's detail stays and its fields take on the ring's colour, and (`soften`) takes the detail itself away, by the
-share `soften` of the way to the ring's own softness.
+The map's ground is painted at about 2 units a texel and the ring's, over the whole world, at 8, so that at the edge a step shows twice: the
+ground goes soft, and a field that the two paint in two colours changes colour in a straight line along the edge.
+
+The map's own ground keeps its colours and, over its outermost `ease` units, takes the share `soften` of the way to the softness of a texel of the
+ring's (`soften_at_edge`). The ring's ground takes the map's colours in the parcels that cross the edge (`carry_onto_ring`): where a field of
+the map reaches the edge, the ring's painting of the same field beyond it is brought to the colour that the map has there, out to `reach` units,
+and a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
 """
+
+import math
 
 import numpy as np
 
@@ -17,32 +22,57 @@ def ramp(pixels: int, texel: float, ease: float) -> np.ndarray:
   return (t * t * (3.0 - 2.0 * t)).astype(np.float32)
 
 
-def ease_into_ring(rgb, size: float, ring, ring_size: float, ease: float, soften: float = 0.0, blur: float = 24.0, relief: float = None):
-  """`rgb`, the map's ground over `size` units as floats from 0 to 1, eased into `ring`, the ring's over `ring_size`, near its edge.
-  `blur` is the scale in units that the two images' colours are compared at: a field's, not a furrow's."""
-  from PIL import Image
+def soften_at_edge(rgb, size: float, ring_size: float, ring_pixels: int, ease: float, soften: float):
+  """`rgb`, the map's ground over `size` units as floats from 0 to 1, softened near its edge: over the outermost `ease` units, a ramp from
+  nothing inside to one at the edge takes the share `soften` of the way to a texel of the ring's, `ring_size` units over `ring_pixels`
+  texels (a box of its width is a Gaussian of a third of it)."""
   from .par import gaussian_filter
-  Image.MAX_IMAGE_PIXELS = None
   pixels = rgb.shape[0]
   texel = size / pixels
   wx = ramp(pixels, texel, ease)
   weight = np.maximum(wx[None, :], wx[:, None])
-  # the ring's colours where the map lies, on the map's texels
-  with Image.open(ring) as image:
-    image = image.convert("RGB")
-    side = image.size[0]
-    scale = side / ring_size
-    lo, hi = (ring_size - size) / 2.0 * scale, (ring_size + size) / 2.0 * scale
-    there = np.asarray(image.crop((int(round(lo)), int(round(lo)), int(round(hi)), int(round(hi)))).resize((pixels, pixels), Image.BILINEAR),
-                       dtype=np.float32) / 255.0
+  soft_sigma = max(0.5, (ring_size / ring_pixels) / texel / 3.0)
+  softer = gaussian_filter(rgb, (soft_sigma, soft_sigma, 0))
+  share = (soften * weight)[..., None]
+  return np.clip(rgb * (1.0 - share) + softer * share, 0.0, 1.0).astype(np.float32)
+
+
+def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10):
+  """`rgb`, the ring's ground over `ring_size` units as floats from 0 to 1 (changed in place, and returned), with the colours of the map's own
+  `ground`, an image over `size` units in the middle of it, carried out past the map's edge.
+
+  A texel beyond the edge belongs to the parcel that the nearest point of the edge does, if its colour, at the scale of `blur` units, is within
+  `likeness` of that point's: a field that goes on, the same on both sides. The ring's painting of that point and the map's differ by a ratio,
+  and the texel takes that ratio, less and less of it out to `reach` units, by a smooth ramp, so that the ring's own grain stays and its colour
+  is the map's. A texel of another parcel is not moved, and nor is any texel inside the map."""
+  from PIL import Image
+  from .par import gaussian_filter
+  Image.MAX_IMAGE_PIXELS = None
+  pixels = rgb.shape[0]
+  texel = ring_size / pixels
+  r0 = int(round((ring_size - size) / 2.0 / texel))
+  r1 = int(round((ring_size + size) / 2.0 / texel))
+  n = r1 - r0
+  span = int(math.ceil(reach / texel)) + 1
+  w0, w1 = max(r0 - span, 0), min(r1 + span, pixels)
+  window = rgb[w0:w1, w0:w1]
+  with Image.open(ground) as image:
+    there = np.asarray(image.convert("RGB").resize((n, n), Image.BOX), dtype=np.float32) / 255.0
   sigma = blur / texel
-  own, theirs = gaussian_filter(rgb, (sigma, sigma, 0)), gaussian_filter(there, (sigma, sigma, 0))
-  ratio = np.clip(theirs / np.maximum(own, 1e-3), 0.5, 2.0)
-  eased = rgb * ratio ** weight[..., None]
-  if soften > 0:
-    # as soft as a texel of the ring's: a box of its width is a Gaussian of a third of it
-    soft_sigma = max(0.5, (ring_size / side) / texel / 3.0)
-    softer = gaussian_filter(eased, (soft_sigma, soft_sigma, 0))
-    share = (soften * weight)[..., None]
-    eased = eased * (1.0 - share) + softer * share
-  return np.clip(eased, 0.0, 1.0).astype(np.float32)
+  own = gaussian_filter(window, (sigma, sigma, 0))
+  mine = gaussian_filter(there, (sigma, sigma, 0))
+  # the nearest texel of the map's square to each texel of the window, and how far the texel is from it
+  a, b = r0 - w0, r1 - w0
+  index = np.arange(w1 - w0)
+  near = np.clip(index, a, b - 1)
+  rows, cols = np.meshgrid(index, index, indexing="ij")
+  qr, qc = near[rows], near[cols]
+  away = np.hypot(rows - qr, cols - qc) * texel
+  edge = own[qr, qc]
+  alike = np.exp(-np.square(np.linalg.norm(own - edge, axis=2) / likeness))
+  t = np.clip(1.0 - away / reach, 0.0, 1.0)
+  weight = np.where(away > 0, alike * t * t * (3.0 - 2.0 * t), 0.0).astype(np.float32)
+  ratio = np.clip(mine[qr - a, qc - a] / np.maximum(edge, 1e-3), 0.5, 2.0)
+  window *= ratio ** weight[..., None]
+  np.clip(window, 0.0, 1.0, out=window)
+  return rgb

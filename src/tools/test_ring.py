@@ -280,29 +280,69 @@ class RingFieldsTest(unittest.TestCase):
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
 class RingEdgeTest(unittest.TestCase):
 
-  def test_the_maps_ground_eases_into_the_rings_colour_at_the_edge_and_is_its_own_inside(self):
+  def test_the_maps_ground_is_softened_at_its_edge_and_is_its_own_inside(self):
     from terrainfu import ringedge
     rng = np.random.default_rng(2)
     rgb = np.clip(0.3 + 0.1 * rng.standard_normal((128, 128, 3)), 0, 1).astype(np.float32)
-    rgb[..., 1] += 0.2
-    with tempfile.TemporaryDirectory() as d:
-      ring = Path(d) / "ring.png"
-      # the ring is a flat, redder ground over its whole world, 512 units over 128 pixels; the map is the middle 256
-      Image.fromarray(np.dstack([np.full((128, 128), 200), np.full((128, 128), 90), np.full((128, 128), 60)]).astype(np.uint8)).save(ring)
-      eased = ringedge.ease_into_ring(rgb, 256.0, str(ring), 512.0, 40.0, 0.0, blur=8.0)
-      softer = ringedge.ease_into_ring(rgb, 256.0, str(ring), 512.0, 40.0, 1.0, blur=8.0)
-    # texels are 2 units: 20 of them are eased; the middle is untouched, bit for bit
-    self.assertTrue(np.array_equal(eased[30:98, 30:98], rgb[30:98, 30:98]))
+    # texels are 2 units; the ring's, 4 units a texel over 512, are twice as wide: 20 of the map's are eased
+    plain = ringedge.soften_at_edge(rgb, 256.0, 512.0, 128, 40.0, 0.0)
+    softer = ringedge.soften_at_edge(rgb, 256.0, 512.0, 128, 40.0, 1.0)
+    self.assertTrue(np.array_equal(plain, rgb))
     self.assertTrue(np.array_equal(softer[30:98, 30:98], rgb[30:98, 30:98]))
-    mean = lambda a: a[:2, 20:108].reshape(-1, 3).mean(axis=0)
-    self.assertLess(abs(mean(eased)[0] - 200 / 255), abs(mean(rgb)[0] - 200 / 255))
-    self.assertGreater(float(mean(eased)[0]), float(mean(rgb)[0]))
-    # and softer, with less of the map's own grain at the edge
-    self.assertLess(float(softer[:2, 20:108].std()), float(eased[:2, 20:108].std()))
+    self.assertLess(float(softer[:2, 20:108].std()), float(rgb[:2, 20:108].std()))
+    # and the colours stay the map's
+    self.assertAlmostEqual(float(softer[:2, 20:108].mean()), float(rgb[:2, 20:108].mean()), delta=0.01)
     ramp = ringedge.ramp(128, 2.0, 40.0)
     self.assertAlmostEqual(float(ramp[0]), 1.0, delta=0.05)
     self.assertEqual(float(ramp[64]), 0.0)
     self.assertTrue((np.diff(ramp[:20]) <= 0).all())
+
+  def carried(self, ring, inside=0.36, reach=160.0):
+    """The ring's ground, 128 texels over 512 units, with a map of `inside` grey in its middle 256 units carried onto it."""
+    from terrainfu import ringedge
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      Image.fromarray(np.full((128, 128, 3), round(inside * 255), np.uint8)).save(path)
+      return ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, reach, blur=8.0)
+
+  def test_the_rings_parcel_that_crosses_the_edge_takes_the_maps_colour_less_and_less_out_to_the_reach(self):
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    carried = self.carried(ring, reach=100.0)
+    row = carried[64, :, 0]
+    # the map's edge, x = -128, is the 32nd texel: its colour just beyond it, and the ring's own 25 texels out
+    self.assertAlmostEqual(float(row[31]), 0.36, delta=0.01)
+    self.assertTrue((np.diff(row[:32]) >= -1e-6).all())
+    self.assertGreater(float(row[20]), 0.30)
+    self.assertLess(float(row[20]), float(row[31]))
+    self.assertEqual(row[0], ring[64, 0, 0])
+    # on every side, and past a corner
+    for side in (carried[64, ::-1, 0], carried[:, 64, 0], carried[::-1, 64, 0]):
+      self.assertAlmostEqual(float(side[31]), 0.36, delta=0.01)
+    self.assertGreater(float(carried[28, 28, 0]), 0.30)
+    # the map's own square is not touched, nor the ring beyond the reach
+    self.assertTrue(np.array_equal(carried[33:95, 33:95], ring[33:95, 33:95]))
+
+  def test_a_field_that_begins_beyond_the_edge_is_left_as_the_ring_painted_it(self):
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    ring[:, :24] = 0.80
+    carried = self.carried(ring)
+    # a different parcel, 8 texels out and further: not moved, though within reach
+    self.assertTrue(np.array_equal(carried[60:68, :16], ring[60:68, :16]))
+    # while the parcel that crosses the edge is, between the field's own end and the edge
+    self.assertAlmostEqual(float(carried[64, 31, 0]), 0.36, delta=0.01)
+
+  def test_the_maps_colour_is_carried_along_the_roads_and_fields_it_has_at_each_place_of_the_edge(self):
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    from terrainfu import ringedge
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      grey = np.full((128, 128, 3), 77, np.uint8)
+      grey[:64] = 102  # the map's north half is lighter, 0.4
+      Image.fromarray(grey).save(path)
+      carried = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0)
+    # the ring's rows beside the map's north half are lighter, beside its south half as the map is, 0.3: they follow the map's colours along the edge
+    self.assertAlmostEqual(float(carried[40, 31, 0]), 0.40, delta=0.02)
+    self.assertAlmostEqual(float(carried[90, 31, 0]), 0.30, delta=0.01)
 
 
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")

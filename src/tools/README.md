@@ -658,9 +658,14 @@ into the land: `ring-world` paints it blue and cuts the bed into the world's hei
 --terrain` cuts the same bed into the ring's brushes, whose leaves follow it, down to 2.5 units off the ground for the first 3000 units
 (`zones`). There are no water brushes in the ring: the ground paints the water, as it does the land's. A road (a run of red no wider than 60
 units along a border, which is a road and not one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading
-over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8: `terrainfu ground --edge-ring RING.jpg
---edge-ease 350 --edge-soften 0.8` eases the map's ground, over its outermost 350 units, into the ring's colour (the ratio of their
-low passes, so that the map's own detail stays) and takes its sharpness 80% of the way to a texel of the ring's.
+over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8, and the ring's painting
+of a field that the map paints too may differ from it in colour, so that the field changes in a straight line along the edge. The map's ground
+keeps its colours: `terrainfu ground --edge-soften 0.8 --edge-ease 350` takes its sharpness, over its outermost 350 units, 80% of the way to a
+texel of the ring's (`--edge-ring-size` over `--edge-ring-pixels`). The ring's ground, painted after the map's, takes the map's colours:
+`terrainfu ground --edge-map GROUND.jpg --edge-ease 350 --fields-size MAP MAP` finds each texel beyond the edge a nearest point of it, and
+if the ring's colour there, at the scale of a field (24 units), is within 0.1 of that point's (the same field, going on) multiplies it by
+the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
+the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
 
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that
