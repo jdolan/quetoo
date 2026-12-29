@@ -42,6 +42,18 @@ def alone(texels: int = SMALL) -> bool:
   return THREADS < 2 or texels < SMALL or getattr(_local, "worker", False)
 
 
+def together(*calls):
+  """What each of `calls`, which take no arguments, gives, in order, the calls made at once, each on a thread of its own and the
+  last on the thread that asks (scipy's distance transform does not cut into bands, as its filters do, but it lets go of
+  Python's lock). One thread makes them in turn."""
+  if THREADS < 2 or len(calls) < 2:
+    return [call() for call in calls]
+  with ThreadPoolExecutor(len(calls) - 1, thread_name_prefix="terrainfu-together") as pool:
+    started = [pool.submit(call) for call in calls[:-1]]
+    last = calls[-1]()
+    return [f.result() for f in started] + [last]
+
+
 def spans(n: int, minimum: int = 64, most: int = None):
   """`n` rows cut into bands, (lo, hi), about two to a thread, none under `minimum` rows and, if `most` is given, none over it:
   more of them, taken in turn, where a band's own arrays are large."""
