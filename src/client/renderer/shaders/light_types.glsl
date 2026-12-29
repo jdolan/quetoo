@@ -170,10 +170,7 @@ bool directionalShadowCascade(in int index, in int c, in vec3 position, in vec3 
   const float texel = directionalLights[index].texels[c / 4][c % 4];
   const vec4 clip = directionalLights[index].shadows[c] * vec4(position + normal * texel, 1.0);
 
-  // a cascade spans the world's depth along the light, and what lies beyond the world, as a skirt does,
-  // may lie beyond it: farther than all that may cast a shadow, it is compared as at the far plane, lit
-  // unless something there casts one, and not as the API compares a depth beyond its range
-  coord = vec3(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5, clamp(clip.z, 0.0, 1.0));
+  coord = vec3(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5, clip.z);
   edge = min(min(coord.x, coord.y), min(1.0 - coord.x, 1.0 - coord.y)) - size.x * 2.0;
 
   return edge >= 0.0;
