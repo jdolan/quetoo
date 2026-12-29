@@ -66,6 +66,8 @@ INSTALLED = Path('/usr/local/share/quetoo/aces')
 
 SAMPLE = re.compile(r'VEHICLE (\d+) (\d+) (\S+) (-?\d+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (\w+) (\S+) (\S+) (-?[\d.]+) (-?[\d.]+)')
 
+CORNER = re.compile(r'CORNER (\S+) (-?\d+)')
+
 ENTITY = re.compile(r'\{(.*?)\}', re.S)
 PAIR = re.compile(r'"([^"]*)"\s+"([^"]*)"')
 
@@ -223,6 +225,40 @@ def samples(log):
     return found
 
 
+def corner_grounds(log):
+    """Whose ground the game says each place of the roads is on, by its name: 1 or 2 for a team's, 0 for no man's land, and -1
+    where the map has no chart. Empty for a log that was made without."""
+    found = {}
+    with open(log, errors='replace') as f:
+        for line in f:
+            m = CORNER.search(line)
+            if m:
+                found[m.group(1)] = int(m.group(2))
+    return found
+
+
+def reach_by_ground(net, aerodromes, grounds):
+    """The corners that a lorry from an aerodrome may drive, by the ground that it keeps to, which is the ground that it begins
+    on: those of that ground that the road joins to its end of the road."""
+    roads = net.nodes('road')
+    reach = collections.defaultdict(set)
+    for aerodrome in aerodromes:
+        at = origin(aerodrome)
+        root = net.nearest(at, roads)
+        ground = grounds.get(root, -1)
+        if ground <= 0 or math.hypot(net.at[root][0] - at[0], net.at[root][1] - at[1]) > APRON:
+            continue
+        stack = [root]
+        reach[ground].add(root)
+        while stack:
+            n = stack.pop()
+            for m in net.links[n]:
+                if m not in reach[ground] and grounds.get(m, -1) == ground:
+                    reach[ground].add(m)
+                    stack.append(m)
+    return reach
+
+
 def leg_name(s):
     return s['a'] if s['a'] == s['b'] else f"{s['a']}-{s['b']}"
 
@@ -332,7 +368,7 @@ def analyze(net, found):
     return problems, driven, reached, fronts, by_vehicle
 
 
-def report(net, aerodromes, game_map, found, stands=None):
+def report(net, aerodromes, game_map, found, stands=None, grounds=None):
     problems, driven, reached, fronts, by_vehicle = analyze(net, found)
     out = []
 
@@ -365,9 +401,55 @@ def report(net, aerodromes, game_map, found, stands=None):
     pieces = len(net.pieces('road'))
     out.append(f'roads: {length / 1000:.1f} km in {pieces} piece{"s" if pieces != 1 else ""}, {len(roads)} corners, {len(dead)} dead ends, '
                f'{len(done)} of {len(legs)} legs driven ({len(set(dead) & reached)} of the dead ends reached)')
-    # the legs that no vehicle drove, in the chains that they make: a chain between two corners at which vehicles turned
-    # round at the front is the front, which no one drives, and any other is a leg of the road that cannot be driven
+    # the legs that no vehicle drove. A lorry keeps to the ground that it began on, so where the game says whose ground each
+    # corner is, those on the front's edge or in no man's land are the front's, and those on a team's ground that none of its
+    # aerodromes reach on that ground are cut off from them by the front: neither is a leg of the road that cannot be driven
     missed = legs - driven
+
+    # the pieces that the road is in, other than the largest, which no other road joins: a village's spur, or a road that was
+    # to be joined and was not. The aerodromes whose roads end there are named, and a piece that none of them is on is no one's
+    parts = sorted(net.pieces('road'), key=len, reverse=True)
+    roots = {}
+    for aerodrome in aerodromes:
+        at = origin(aerodrome)
+        root = net.nearest(at, roads) if roads else None
+        if root and math.hypot(net.at[root][0] - at[0], net.at[root][1] - at[1]) <= APRON:
+            roots[aerodrome.get('targetname', '?')] = root
+    for part in parts[1:]:
+        members = set(part)
+        xs, ys = [net.at[n][0] for n in part], [net.at[n][1] for n in part]
+        kilometres = sum(net.distance(a, b) for a, b in net.legs(part)) / 1000
+        served = sorted(name for name, root in roots.items() if root in members)
+        ends = sorted(n for n in part if net.degree(n) == 1)
+        problems.append((0, 'piece', f"a piece of road of {len(part)} corners, {kilometres:.1f} km, that no other road joins, from "
+                         f"{ends[0] if ends else part[0]} (x {min(xs):.0f} to {max(xs):.0f}, y {min(ys):.0f} to {max(ys):.0f}), "
+                         + (f"the road of the aerodrome {', '.join(served)}" if served else "that no aerodrome's road is")))
+        if not served:
+            missed -= net.legs(part)
+
+    front, cut = set(), collections.defaultdict(set)
+    if grounds:
+        own = reach_by_ground(net, aerodromes, grounds)
+        for leg in missed:
+            ga, gb = grounds.get(leg[0], -1), grounds.get(leg[1], -1)
+            if ga == -1 or gb == -1:
+                continue
+            if ga <= 0 or gb <= 0 or ga != gb:
+                front.add(leg)
+            elif not (leg[0] in own.get(ga, ()) and leg[1] in own.get(ga, ())):
+                cut[ga].add(leg)
+        missed -= front
+        for team, found_legs in sorted(cut.items()):
+            missed -= found_legs
+            nodes = {n for leg in found_legs for n in leg}
+            xs, ys = [net.at[n][0] for n in nodes], [net.at[n][1] for n in nodes]
+            out.append(f"  {len(found_legs)} legs of ground {team} are cut off from every aerodrome that keeps to it, by the front: "
+                       f"x {min(xs):.0f} to {max(xs):.0f}, y {min(ys):.0f} to {max(ys):.0f}, e.g. {sorted(found_legs)[0][0]}")
+        if front:
+            out.append(f'  {len(front)} legs are the front: in no man\'s land, or between grounds')
+
+    # the rest, in the chains that they make: where there is no ground to say, a chain between two corners at which vehicles
+    # turned round at the front is the front, and any other is a leg of the road that cannot be driven
     chains = []
     unseen = set(missed)
     while unseen:
@@ -384,7 +466,7 @@ def report(net, aerodromes, game_map, found, stands=None):
     for chain in sorted(chains, key=lambda c: sorted(c)[0]):
         nodes = {n for leg in chain for n in leg}
         edge = {n for n in nodes if any(tuple(sorted((n, m))) in driven for m in net.links[n])}
-        if edge and edge <= fronts:
+        if not grounds and edge and edge <= fronts:
             front_legs += len(chain)
         else:
             first = sorted(chain)[0]
@@ -393,8 +475,6 @@ def report(net, aerodromes, game_map, found, stands=None):
                              + f" ({where_corner(net, first[0])})"))
     if front_legs:
         out.append(f'  {front_legs} legs lie between corners where vehicles turned round at the front: {len(fronts)} such corners')
-    elif missed:
-        out.append(f'  legs that no vehicle drove: {len(missed)}')
 
     worst = max((s for s in found), key=lambda s: abs(s['dz']) if abs(s['dz']) < 999 else 0, default=None)
     if worst:
@@ -505,14 +585,14 @@ def cmd_run(args):
             server.kill()
 
     print(f'log: {log} ({time.time() - started:.0f} s)')
-    text, problems = report(net, aerodromes, args.map, samples(log), stands)
+    text, problems = report(net, aerodromes, args.map, samples(log), stands, corner_grounds(log))
     print(text)
     sys.exit(1 if problems else 0)
 
 
 def cmd_report(args):
     net, aerodromes = load(args.data, args.map)
-    text, problems = report(net, aerodromes, args.map, samples(args.log))
+    text, problems = report(net, aerodromes, args.map, samples(args.log), None, corner_grounds(args.log))
     print(text)
     sys.exit(1 if problems else 0)
 
