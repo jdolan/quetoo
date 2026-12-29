@@ -305,4 +305,11 @@ void G_InitRoads(void) {
   }
 
   G_Debug("%d corners\n", gameNumCorners);
+
+  // `g_vehicleLog` is told whose ground each place is, which the roads of a team's vehicles are limited by
+  for (int32_t i = 0; g_vehicleLog->integer > 0 && i < gameNumCorners; i++) {
+    if (G_Corner(gameCorners[i].name) == i) {
+      gi.Print("CORNER %s %d\n", gameCorners[i].name, G_GroundTeam(gameCorners[i].origin));
+    }
+  }
 }

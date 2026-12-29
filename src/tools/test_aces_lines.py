@@ -142,5 +142,40 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual([p[1] for p in problems if p[1] == 'undriven'], ['undriven'])
 
 
+class GroundTest(unittest.TestCase):
+    """A road of eight corners, 100 m apart, along y = 0, with an aerodrome of the first team at its west end."""
+
+    def setUp(self):
+        self.net = lines.Net(chain('r', 8))
+        self.aerodromes = [{'classname': 'func_aerodrome_team1', 'targetname': 'west', 'origin': '150 20 0'}]
+
+    def legs(self, first, last):
+        return [sample(500 * i, 1, a=f'r{i + first}', b=f'r{i + first + 1}', pos=(i * 3, 0, 0)) for i in range(last - first)]
+
+    def test_what_is_beyond_the_front_is_cut_off_and_the_front_is_the_front(self):
+        grounds = {'r1': 1, 'r2': 1, 'r3': 1, 'r4': 0, 'r5': 2, 'r6': 2, 'r7': 2, 'r8': 2}
+        text, problems = lines.report(self.net, self.aerodromes, 'test', self.legs(1, 3), None, grounds)
+        self.assertEqual([p[1] for p in problems], [])
+        self.assertIn('3 legs of ground 2 are cut off', text)
+        self.assertIn('2 legs are the front', text)
+
+    def test_what_a_lorry_could_reach_and_did_not_drive_is_undriven(self):
+        grounds = {f'r{i}': 1 for i in range(1, 9)}
+        text, problems = lines.report(self.net, self.aerodromes, 'test', self.legs(1, 3), None, grounds)
+        self.assertEqual([p[1] for p in problems], ['undriven'])
+
+    def test_a_piece_of_road_that_no_other_joins_is_reported_and_the_aerodrome_on_it_is_named(self):
+        corners = chain('r', 4) + chain('s', 3, y=900)
+        net = lines.Net(corners)
+        aerodromes = [{'classname': 'func_aerodrome_team1', 'targetname': 'east', 'origin': '300 950 0'}]
+        text, problems = lines.report(net, aerodromes, 'test', [])
+        pieces = [p for p in problems if p[1] == 'piece']
+        self.assertEqual(len(pieces), 1)
+        self.assertIn('the road of the aerodrome east', pieces[0][2])
+
+        text, problems = lines.report(net, [], 'test', [])
+        self.assertIn("no aerodrome's road", [p for p in problems if p[1] == 'piece'][0][2])
+
+
 if __name__ == '__main__':
     unittest.main()

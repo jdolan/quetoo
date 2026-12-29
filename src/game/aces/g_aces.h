@@ -2216,7 +2216,8 @@ extern Cvar *g_aiSortie;
 
 /**
  * @brief How often, in milliseconds, each vehicle logs where it is and what it is doing, as a `VEHICLE` line, for
- * `src/tools/aces_lines.py`, which drives a map's roads and rails and reads them: 0, the default, logs none.
+ * `src/tools/aces_lines.py`, which drives a map's roads and rails and reads them: 0, the default, logs none. A level that
+ * logs also tells, as a `CORNER` line each, whose ground each place of its roads is on.
  */
 extern Cvar *g_vehicleLog;
 
