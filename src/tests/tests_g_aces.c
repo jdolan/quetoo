@@ -542,6 +542,9 @@ void Test_SetUpGame(void) {
   static Cvar aiSortie = { .name = "g_aiSortie" };
   g_aiSortie = &aiSortie;
 
+  static Cvar vehicleLog = { .name = "g_vehicleLog" };
+  g_vehicleLog = &vehicleLog;
+
   memset(&gi, 0, sizeof(gi));
   gi.Debug = Test_Debug;
   memset(&gameLevel, 0, sizeof(gameLevel));

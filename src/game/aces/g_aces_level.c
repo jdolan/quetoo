@@ -155,6 +155,8 @@ void G_InitLevelSettings(void) {
 
   g_aiSortie = gi.AddCvar("g_aiSortie", "0", CVAR_DEVELOPER, "How long, in seconds, a bot flies before it turns for home, for trials of take-offs and landings: each flies from half to one and a fifth times as long, by its client number, so that eight of them do not land together. 0 leaves it to its fuel and its fights.");
 
+  g_vehicleLog = gi.AddCvar("g_vehicleLog", "0", CVAR_DEVELOPER, "How often, in milliseconds, each vehicle logs where it is and what it is doing, for src/tools/aces_lines.py, which drives a map's roads and rails. 0 logs none.");
+
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
 

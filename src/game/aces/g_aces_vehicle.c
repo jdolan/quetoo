@@ -718,6 +718,7 @@ static void G_Vehicle_Place(GameVehicle *v, const Vec3 point, float yaw) {
   GameEntity *ent = v->ent;
 
   ent->s.origin = point;
+  v->roadZ = point.z;
 
   if (!G_Vehicle_Settle(ent, v->type, yaw, false)) {
     ent->s.angles = MakeVec3(0.f, yaw, 0.f);
@@ -953,6 +954,67 @@ static void G_Vehicle_Drive(GameVehicle *v) {
 /**
  * @see g_aces.h
  */
+Cvar *g_vehicleLog;
+
+/**
+ * @brief Logs where the vehicle is and what it is doing, as `g_vehicleLog` asks: every that many milliseconds, and once more
+ * where its road ends. The line is `VEHICLE <time> <entity> <type> <head> <x> <y> <z> <speed> <state> <from> <to> <dz>
+ * <rz>`: `head` is the entity of the engine of a train, whose car this is, or -1; the state is `drive`; `wait` at a
+ * corner that makes it; `turn` at the end of a road; `front` where it turns round because the road goes on to ground
+ * that is not its own; `held` for the traffic before it; `stopped` where nothing is said to hold it; or `end` at the end
+ * of its road; `from` and `to` are the corners of its leg; `dz` is how far it stands above the ground that is within 60
+ * metres of it, or below it where that is negative, or 999 where there is none; and `rz` is how far the road's own
+ * height there is above where it stands, which is how far off the ground the road's corners are, where the ground was
+ * found within reach of them.
+ */
+static void G_Vehicle_Log(GameVehicle *v) {
+
+  if (g_vehicleLog->integer <= 0 || (v->driving && gameLevel.time - v->logged < (uint32_t) g_vehicleLog->integer)) {
+    return;
+  }
+
+  v->logged = gameLevel.time;
+
+  const GameEntity *ent = v->ent;
+
+  const char *state = "drive";
+  if (!v->driving) {
+    state = "end";
+  } else if (v->turning) {
+    state = "turn";
+
+    // it turns round at the front, where the road goes on to ground that is not its own, and not only where it ends
+    if (v->from != -1) {
+      const GameCorner *at = &gameCorners[v->from];
+      for (int32_t i = 0; i < at->numLinks; i++) {
+        if (!G_Vehicle_Allowed(v, gameCorners[at->links[i]].origin)) {
+          state = "front";
+        }
+      }
+    }
+  } else if (gameLevel.time < v->waitUntil) {
+    state = "wait";
+  } else if (v->blockedSince) {
+    state = "held";
+  } else if (v->speed < .05f) {
+    state = "stopped";
+  }
+
+  const Vec3 origin = ent->s.origin;
+  const CollisionTrace tr = gi.Trace(Vec3_Fmaf(origin, 60.f, Vec3_Up()), Vec3_Fmaf(origin, -60.f, Vec3_Up()), Box3_Zero(), ent,
+                                     CONTENTS_MASK_SOLID);
+  const float dz = tr.fraction == 1.f ? 999.f : origin.z - tr.end.z;
+
+  const int32_t head = v->head != -1 && gameVehicles[v->head].ent ? (int32_t) gameVehicles[v->head].ent->s.number : -1;
+
+  gi.Print("VEHICLE %u %d %s %d %.1f %.1f %.1f %.2f %s %s %s %.1f %.1f\n", gameLevel.time, (int32_t) ent->s.number, v->type->name,
+           head, origin.x, origin.y, origin.z, v->speed, state, v->from != -1 ? gameCorners[v->from].name : "-",
+           v->to != -1 ? gameCorners[v->to].name : "-", dz, v->roadZ - origin.z);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_Vehicle_Think(GameEntity *ent) {
 
   GameVehicle *v = G_Vehicle(ent);
@@ -963,6 +1025,7 @@ void G_Vehicle_Think(GameEntity *ent) {
   if (!v->destroyed) {
     if (v->driving) {
       G_Vehicle_Drive(v);
+      G_Vehicle_Log(v);
 
       if (v->driving) {
         ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL;

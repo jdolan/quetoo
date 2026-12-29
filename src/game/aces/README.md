@@ -1114,6 +1114,14 @@ pilot who destroys their own team's what a team kill does: "Udet destroyed an en
 anything and costs no one anything**, but the game tells everyone, "Udet destroyed a civilian péniche barge", and its
 destruction counts toward the `func_objective` that its `objective` key names, as a gun's and a balloon's do.
 
+Whether a map's roads and rails can be driven from end to end shows only when something drives them, and
+`src/tools/aces_lines.py <map>` does: it runs the map's dedicated server, unthrottled, with a scenario of its own that stands a
+train at each end of every rail line and lorries on the road from each aerodrome, and reads what the vehicles log (`g_vehicleLog
+<ms>`, a `VEHICLE` line each, in `quetoo.log`). It answers in seconds, for forty game minutes, with the legs where a vehicle
+stood still, turned back at a corner that is neither a dead end nor the front's edge, came to the end of its road at a corner
+that is not one, stood more than 2 m from the ground, or drove on a road whose own height is more than 4 m from it; and with the
+legs that no vehicle drove, other than the front's. `--data` names a data tree that is not the installed.
+
 | Key | Meaning | Default |
 |---|---|---|
 | `vehicle` | The type, by its directory's name, e.g. `lorry`, whose `kind` must be its class's: a road for `func_vehicle`, a rail for `func_train`, water for `func_vessel`. Required | |
