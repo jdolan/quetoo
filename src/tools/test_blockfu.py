@@ -16,6 +16,10 @@ except ImportError:
 import mapfile
 
 
+def mapfile_area(polygon):
+  return sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(polygon, polygon[1:] + polygon[:1])) / 2
+
+
 def ground_map():
   """A flat ground 400 across, its top at 10, under a worldspawn."""
   world = mapfile.Entity({"classname": "worldspawn"})
@@ -75,6 +79,77 @@ class BlockTest(unittest.TestCase):
     parts = blockfu.outlines(rows, cols, wet=wet)
     self.assertFalse(any(blockfu.covers(wet, p) for p in parts))
     self.assertGreater(sum(abs(blockfu.area(p)) for p in parts), 0.7 * len(rows), "and the block is still there")
+
+  def test_no_block_stands_in_a_streets_lane_where_its_outline_holds_the_street(self):
+    from unittest import mock
+    # a street across the city and a lane that runs off it a third of the way up: the block north of the street is a square with a slit,
+    # whose hull holds the lane
+    terrain = np.zeros((201, 201, 3), np.uint8)
+    terrain[98:103, 25:176, 0] = 255
+    terrain[55:99, 59:62, 0] = 255
+    city = np.zeros((201, 201), bool)
+    city[25:176, 25:176] = True
+
+    def stand(**more):
+      entities = ground_map()
+      stood = blockfu.build(entities, terrain, city, **more)
+      brushes = [b for e in entities if e.classname == "func_wall" for b in e.brushes]
+      return stood, [mapfile.brush_vertices(mapfile.brush_planes(b)) for b in brushes]
+
+    def reaches_lane(corners, middle_x, y0, y1, clear):
+      # the least distance of a block's outline, a convex polygon, from the lane's middle line x = middle_x between y0 and y1
+      xs = [p[0] for p in corners]
+      ys = [p[1] for p in corners]
+      return min(xs) < middle_x + clear - 0.8 and max(xs) > middle_x - clear + 0.8 and min(ys) < y1 and max(ys) > y0
+
+    before, held = stand()
+    # the lane's middle line: pixel columns 59 to 61 of 201 over 400 units, x = -200 + 2 c = -82 to -78, its middle -80, running north to y = 90
+    self.assertTrue(any(reaches_lane(c, -80.0, 10.0, 80.0, 3.0) for c in held), "the hull stands in the lane")
+    with mock.patch.object(blockfu, "LANE_PIXELS", 804):
+      after, cut = stand(lane=blockfu.LANE)
+    self.assertGreater(after, before)
+    self.assertFalse(any(reaches_lane(c, -80.0, 10.0, 80.0, 3.0) for c in cut), "no block reaches the lane")
+    # the pieces stand at the one height, and the street across the city is as clear as it was
+    tops = {round(max(p[2] for p in c), 3) for c in cut if min(p[1] for p in c) > 4}
+    self.assertEqual(len(tops), 1, tops)
+    self.assertFalse(any(min(p[1] for p in c) < 4 < max(p[1] for p in c) for c in cut), "none crosses the street")
+    # the rest of the block is kept: the pieces hold most of what the hull did
+    north = lambda cs: sum(mapfile_area([(p[0], p[1]) for p in c]) for c in cs if min(p[1] for p in c) > 4)
+    self.assertGreater(north(cut), 0.9 * north(held))
+
+  def test_the_lane_of_a_main_road_is_wider_than_a_side_roads_and_a_dead_straight_street_is_one_strip(self):
+    from unittest import mock
+    terrain = np.zeros((201, 201, 3), np.uint8)
+    terrain[98:103, :, 0] = 255   # 5 pixels: 10 units wide, 5 from the middle to its edge: a main road
+    terrain[:, 59:61, 0] = 255    # 2 pixels, 4 units wide: a side road
+    with mock.patch.object(blockfu, "LANE_PIXELS", 804):
+      strips = blockfu.lanes(terrain, 400.0)
+    clears = {c for _, _, c in strips}
+    self.assertEqual(clears, {4.0, 3.0})
+    along = [(a, b) for a, b, c in strips if c == 4.0]
+    self.assertTrue(all(abs(a[1] - b[1]) < 1.0 for a, b in along), "the main road runs east")
+    self.assertLessEqual(len(along), 3, "a straight street is a few strips, not one to a point of its line")
+
+  def test_the_pieces_of_an_outline_are_convex_outside_the_strip_and_keep_to_the_hull(self):
+    square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
+    planes = blockfu.strip((10.0, -5.0), (10.0, 10.0), 3.0)
+    pieces = blockfu.kept_off(square, [(planes, (0.0, -10.0, 20.0, 15.0))])
+    self.assertGreaterEqual(len(pieces), 2)
+    for piece in pieces:
+      self.assertGreater(blockfu.area(piece), 0.0, "counterclockwise")
+      for nx, ny, d in planes:
+        pass
+      self.assertFalse(all(nx * x + ny * y < d - 1e-6 for x, y in piece for nx, ny, d in planes[:1]) and
+                       all(all(nx * x + ny * y < d - 1e-6 for nx, ny, d in planes) for x, y in piece))
+    # none of their corners lies inside the strip, and together they cover the square but for it
+    for piece in pieces:
+      for x, y in piece:
+        self.assertFalse(all(nx * x + ny * y < d - 1e-6 for nx, ny, d in planes), (x, y))
+    total = sum(blockfu.area(p) for p in pieces)
+    self.assertAlmostEqual(total, 400.0 - 6.0 * 13.0, delta=0.5)
+    # a strip that does not reach it leaves it whole
+    far = blockfu.strip((100.0, 0.0), (100.0, 10.0), 3.0)
+    self.assertEqual(blockfu.kept_off(square, [(far, (90.0, -10.0, 110.0, 20.0))]), [square])
 
   def test_a_vault_is_one_solid_that_arches_from_its_sides_to_its_middle(self):
     entities = ground_map()

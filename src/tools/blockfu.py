@@ -11,6 +11,11 @@ and its walls with the fronts of terracefu's texture. A block that bends is cut 
 part's outline holds little but the block and no water. The blocks of each square of the town are a func_wall, whose tree is its
 own: the ground is not cut along every block that stands on it.
 
+With --streets, no block comes within a lane of a street's middle: `lanes` thins the terrain map's roads to the centre-lines
+that `terrainfu roadnet` drives (the same code, over the same map), and each block's outline is cut from the strip of 4 units
+either side of a main road's middle, or 3 of a side road's, into convex pieces that share its height. A block's outline is
+the hull of its pixels, which holds the street at a bend, so that without it a block stands in a street.
+
 A landmark is a few convex solids, listed in a JSON file that --landmarks takes, and no block stands where one does:
 
   [{"name": "Big Ben", "at": [-4230, -370], "angle": 0, "parts": [
@@ -46,6 +51,11 @@ ARCH = 6  # the flats of a vault's roof
 FILL = 0.75  # the least of an outline that its block may fill, before it is cut in two
 DECK = (5.0, 1.5)  # a bridge's deck: how far its top stands above the water, and its thickness
 SMALLEST = 8  # pixels: less is no block
+LANE = (4.0, 3.0)  # how far from the middle of a main road, and of a side road, no block comes: a lane and a lorry's width
+MAIN = 3.5  # a street painted this far or more from its middle to its edge is a main road
+LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as `terrainfu roadnet` does
+LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
+LEAST = 6.0  # the area, in units squared, under which a piece of a block is no block
 
 
 class BlockError(ValueError):
@@ -154,6 +164,123 @@ def length_of(polygon):
   a, b = max(zip(polygon, polygon[1:] + polygon[:1]), key=lambda e: math.dist(*e))
   d = math.dist(a, b)
   return (b[0] - a[0]) / d, (b[1] - a[1]) / d
+
+
+def simplified(points, tolerance):
+  """The points of a polyline that stand for it to within `tolerance`, the first and the last among them (Douglas and Peucker)."""
+  import numpy as np
+  points = np.asarray(points, float)
+  keep = [0, len(points) - 1]
+  stack = [(0, len(points) - 1)]
+  while stack:
+    a, b = stack.pop()
+    if b - a < 2:
+      continue
+    d = points[b] - points[a]
+    length = float(np.hypot(*d))
+    rest = points[a + 1:b] - points[a]
+    away = np.hypot(*rest.T) if length < 1e-9 else np.abs(d[0] * rest[:, 1] - d[1] * rest[:, 0]) / length
+    k = int(np.argmax(away))
+    if away[k] > tolerance:
+      keep.append(a + 1 + k)
+      stack += [(a, a + 1 + k), (a + 1 + k, b)]
+  return points[sorted(keep)]
+
+
+def lanes(terrain, size, lane=LANE, main=MAIN, pixels=None):
+  """The strips that no block may stand in, one to each straight of each street's centre-line: ((px, py), (qx, qy), clear), the
+  centre-lines being those of `terrainfu roadnet` over the red of `terrain`, a map `size` units across, and `clear` how far
+  from them the strip reaches, `lane[0]` where the street is painted `main` or more from its middle to its edge, else `lane[1]`."""
+  import numpy as np
+  from terrainfu import roadnet
+  fields = roadnet.read_fields(terrain.astype(np.float32) / 255.0, size, pixels or LANE_PIXELS)
+  g = roadnet.mask_graph(fields.inside > 0.0, fields)
+  roadnet.smooth_edges(g)
+  roadnet.centre_edges(g, fields)
+  out = []
+  for edge in g.edges.values():
+    if len(edge.pts) < 2:
+      continue
+    pts = simplified(edge.pts, LANE_SIMPLE)
+    for a, b in zip(pts, pts[1:]):
+      middle = (a + b) / 2
+      out.append(((float(a[0]), float(a[1])), (float(b[0]), float(b[1])),
+                  lane[0] if fields.road(middle[0], middle[1]) >= main else lane[1]))
+  return out
+
+
+def strip(a, b, clear):
+  """The half-planes of the strip about the straight from `a` to `b`, `clear` from it and as far past each end: each (nx, ny, d), the
+  strip being where nx x + ny y <= d for all four."""
+  length = math.dist(a, b)
+  if length < 1e-9:
+    return None
+  ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+  nx, ny = -uy, ux
+  return ((nx, ny, nx * a[0] + ny * a[1] + clear), (-nx, -ny, -(nx * a[0] + ny * a[1]) + clear),
+          (ux, uy, ux * b[0] + uy * b[1] + clear), (-ux, -uy, -(ux * a[0] + uy * a[1]) + clear))
+
+
+def clipped(polygon, nx, ny, d):
+  """A convex polygon cut to where nx x + ny y <= d."""
+  out = []
+  for p, q in zip(polygon, polygon[1:] + polygon[:1]):
+    sp, sq = nx * p[0] + ny * p[1] - d, nx * q[0] + ny * q[1] - d
+    if sp <= 0:
+      out.append(p)
+    if (sp < 0 < sq) or (sq < 0 < sp):
+      t = sp / (sp - sq)
+      out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+  return out
+
+
+def without(polygon, planes, least=LEAST):
+  """The convex pieces of a convex polygon outside the convex region where all of `planes` hold, those of at least `least` in area: the
+  part beyond the first plane, then that within it and beyond the second, and so on."""
+  pieces, rest = [], list(polygon)
+  for nx, ny, d in planes:
+    if len(rest) < 3:
+      break
+    beyond = clipped(rest, -nx, -ny, -d)
+    if len(beyond) >= 3 and abs(area(beyond)) >= least:
+      pieces.append(beyond)
+    rest = clipped(rest, nx, ny, d)
+  return pieces
+
+
+def kept_off(polygon, strips, least=LEAST):
+  """The convex pieces of a block's outline that no strip of `strips` (the half-planes of `strip`, with their boxes) reaches: the outline
+  itself, where none does."""
+  pieces = [list(polygon)]
+  for planes, (x0, y0, x1, y1) in strips:
+    out = []
+    for piece in pieces:
+      xs, ys = [p[0] for p in piece], [p[1] for p in piece]
+      if max(xs) < x0 or min(xs) > x1 or max(ys) < y0 or min(ys) > y1:
+        out.append(piece)
+        continue
+      inside = piece
+      for nx, ny, d in planes:
+        inside = clipped(inside, nx, ny, d)
+        if len(inside) < 3:
+          break
+      if len(inside) < 3 or abs(area(inside)) < 1e-6:
+        out.append(piece)
+      else:
+        out += without(piece, planes, least)
+    pieces = out
+  return pieces
+
+
+def street_strips(streets):
+  """The strips of `lanes`, as the half-planes of each with its box, those of a street's straight."""
+  out = []
+  for a, b, clear in streets:
+    planes = strip(a, b, clear)
+    if planes:
+      reach = clear * 1.5
+      out.append((planes, (min(a[0], b[0]) - reach, min(a[1], b[1]) - reach, max(a[0], b[0]) + reach, max(a[1], b[1]) + reach)))
+  return out
 
 
 def block(outline, bottom, top, rng, hidden=False):
@@ -283,10 +410,11 @@ def decks(terrain, ground, extent, rng, keep_out=()):
            solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=()):
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=None):
   """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; a block whose
-  middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Returns how
-  many blocks."""
+  middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Given `lane`,
+  (main, side) as in `LANE`, no block stands within that of a street's middle: an outline is cut, and each convex piece stands at its
+  height (the draws that give heights and textures are as they were, so that the other blocks are). Returns how many blocks."""
   import numpy as np
   from scipy import ndimage
   if entities[0].classname != "worldspawn":
@@ -297,6 +425,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   extent = Extent(ground.bounds, city.shape)
   free = city & (terrain[..., 0] < 128) & (terrain[..., 1] < 128) & (terrain[..., 2] < 128)
   rng = random.Random(seed)
+  strips = street_strips(lanes(terrain, extent.x1 - extent.x0, lane)) if lane else ()
   squares = {}
   keep_out = []
   for mark in landmarks:
@@ -321,9 +450,16 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
       if not under:
         continue
       hidden = any(x0 <= cx < x1 and y0 <= cy < y1 for x0, y0, x1, y1 in hide)
-      brush = block(outline, math.floor(min(under) - 1), max(under) + rng.uniform(*heights), rng, hidden)
-      squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).append(brush)
-      stood += 1
+      bottom, top = math.floor(min(under) - 1), max(under) + rng.uniform(*heights)
+      brushes = [block(outline, bottom, top, rng, hidden)]
+      if strips:
+        pieces = kept_off(outline, strips)
+        if len(pieces) != 1 or abs(area(pieces[0]) - area(outline)) > 1e-6:
+          # the outline's own draws are spent, as they would have been: the pieces wear the textures of a stream of their own
+          own = random.Random(f"{seed} {cx:.2f} {cy:.2f}")
+          brushes = [block(fewer(piece), bottom, top, own, hidden) for piece in pieces]
+      squares.setdefault((math.floor(cx / SQUARE), math.floor(cy / SQUARE)), []).extend(brushes)
+      stood += len(brushes)
   if bridges:
     for square, brush in decks(terrain, ground, extent, rng, keep_out):
       squares.setdefault(square, []).append(brush)
@@ -412,6 +548,9 @@ def parse_args(argv=None):
                                                        "map paints both")
   p.add_argument("--hide", type=float, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
                  help="do not draw the blocks within this rectangle, which londonfu builds over; repeatable")
+  p.add_argument("--streets", type=float, nargs="*", metavar="UNITS", default=None,
+                 help="stand no block within a lane of a street's middle, the strip of MAIN units either side of a main road's and of "
+                      f"SIDE of a side road's (default {LANE[0]:g} {LANE[1]:g}); `terrainfu roadnet`'s centre-lines, the same code")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
@@ -431,7 +570,12 @@ def main(argv=None) -> int:
     terrain, city = load_city_images(args.terrain, args.city, BlockError)
     entities = read_piped_map(args.input, BlockError)
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
-    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide)
+    lane = None
+    if args.streets is not None:
+      if len(args.streets) not in (0, 2) or any(v <= 0 for v in args.streets):
+        raise BlockError("--streets takes a lane for a main road and a lane for a side road, each more than 0, or none")
+      lane = tuple(args.streets) or LANE
+    stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide, lane)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)
