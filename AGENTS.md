@@ -211,7 +211,8 @@ Changing these breaks something this repository cannot see.
   names them (`PRODUCT_RELEASES`, `PRODUCT_RELEASE_PREFIX` and `PRODUCT_DATA_*`). Quetoo updates
   from `jdolan/quetoo`'s latest release, and syncs `default` and `ctf` from the `quetoo-data` bucket,
   starting from `quetoo-data.zip`. Aces updates from the newest `aces-v*` release of the same
-  repository, which `release.yml` never marks latest, and syncs `aces` from the bucket
+  repository, which `release.yml` never marks latest, but publishes again under the tag `latest-aces`, whose
+  files the website links to, and syncs `aces` from the bucket
   `wickedoldgames-aces-data`, starting from `aces-data-maps.zip` and then `aces-data.zip`, which are
   two because GitHub refuses a release file of 2 GiB; `aces-data` publishes them all. Each product has
   versions of its own: a tag `v*` releases Quetoo, and `aces-v*` releases Aces, from the same workflow.

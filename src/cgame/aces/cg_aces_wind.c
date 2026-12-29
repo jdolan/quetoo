@@ -197,7 +197,7 @@ static struct {
 } windsockModels;
 
 /**
- * @brief The level's windsocks, `misc_windsock`, which the client game reads from its entities and
+ * @brief The level's windsocks, `func_windsock`, which the client game reads from its entities and
  * draws, each where it stands, at the foot of its pole, as the wind at it hangs it; and the time they
  * were last moved through it. The game has no use for them, and frees them.
  */
@@ -564,12 +564,12 @@ void Cg_LoadWindsocks(void) {
   for (int32_t i = 0; i < bsp->numEntities; i++) {
     const Entity *def = bsp->entities[i];
 
-    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "misc_windsock")) {
+    if (Str_Compare(cgi.EntityValue(def, "classname")->string, "func_windsock")) {
       continue;
     }
 
     if (numWindsocks == CG_MAX_WINDSOCKS) {
-      Cg_Warn("More than %d misc_windsock\n", CG_MAX_WINDSOCKS);
+      Cg_Warn("More than %d func_windsock\n", CG_MAX_WINDSOCKS);
       break;
     }
 

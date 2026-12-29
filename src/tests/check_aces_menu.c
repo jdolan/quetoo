@@ -49,7 +49,7 @@ static const char *const sortie =
   "\"origin\" \"-4200 150 1400\"\n\"aircraft\" \"spad-s13\"\n}\n"
   "{\n\"classname\" \"func_aerodrome_team2\"\n\"targetname\" \"cappy\"\n\"name\" \"Cappy\"\n"
   "\"origin\" \"6637 1290 422\"\n\"mins\" \"-368 -184 -5\"\n\"maxs\" \"368 184 25\"\n\"aircraft\" \"fokker-d7 gotha-g5\"\n}\n"
-  "{\n\"classname\" \"misc_balloon_team1\"\n\"origin\" \"-1200 3000 1400\"\n}\n"
+  "{\n\"classname\" \"func_balloon_team1\"\n\"origin\" \"-1200 3000 1400\"\n}\n"
   "{\n\"classname\" \"func_artillery_team2\"\n\"name\" \"Bray battery\"\n\"origin\" \"4441 2089 1000\"\n\"target\" \"bray_1\"\n}\n"
   "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"bray_1\"\n\"team\" \"bray\"\n\"origin\" \"416 3750 1000\"\n}\n"
   "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"somewhere\"\n\"origin\" \"0 0 0\"\n}\n"
@@ -146,7 +146,7 @@ START_TEST(check_Cg_ScenarioRewrite_world)
     ck_assert(!Test_Has(out, "\"season\" \"summer\""));
     ck_assert(Test_Has(out, "\"snow\" \"0.3\""));
     ck_assert(Test_Has(out, "\"time\" \"10:30\""));
-    ck_assert(Test_Has(out, "misc_balloon_team1"));
+    ck_assert(Test_Has(out, "func_balloon_team1"));
     ck_assert(Test_Has(out, "func_artillery_team2"));
     ck_assert(Test_Has(out, "bray_1"));
     ck_assert(Test_Has(out, "func_flak_team1"));
@@ -169,7 +169,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
   {
     CGameScenario ask = { .balloons = false, .artillery = true, .flak = true, .nests = true };
     char *out = Test_Rewrite(sortie, &ask);
-    ck_assert(!Test_Has(out, "misc_balloon"));
+    ck_assert(!Test_Has(out, "func_balloon"));
     ck_assert(Test_Has(out, "func_artillery") && Test_Has(out, "func_flak") && Test_Has(out, "nest"));
     free(out);
 
@@ -178,7 +178,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     ck_assert(!Test_Has(out, "func_artillery"));
     ck_assert(!Test_Has(out, "bray_1"));
     ck_assert(Test_Has(out, "\"somewhere\""));
-    ck_assert(Test_Has(out, "misc_balloon") && Test_Has(out, "func_flak"));
+    ck_assert(Test_Has(out, "func_balloon") && Test_Has(out, "func_flak"));
     free(out);
 
     ask = (CGameScenario) { .balloons = true, .artillery = true, .flak = false, .nests = false };
@@ -191,7 +191,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     // nothing wanted: the aerodromes stay, and the template's raids, which nobody asked for, do not
     ask = (CGameScenario) { 0 };
     out = Test_Rewrite(sortie, &ask);
-    ck_assert(!Test_Has(out, "misc_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
+    ck_assert(!Test_Has(out, "func_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
     ck_assert(Test_Has(out, "func_aerodrome_team1") && Test_Has(out, "func_aerodrome_team2"));
     ck_assert(!Test_Has(out, "the raid from Cappy"));
     free(out);

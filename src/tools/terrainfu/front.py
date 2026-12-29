@@ -31,10 +31,18 @@ from toolcommon import at_pixels, load_rgb, open_image, smoothstep
 
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
+# how much, at most, the water of a crater shines in the specular map, 110 of 255 (Jay's film, 28 Dec 2026): the four seasons share
+# summer's normal map, where a crater that is flooded in autumn or spring, or frozen in winter, still has its walls, and a bright pool
+# throws the sun back in ragged white pieces, which the darker mud shows as flecks like snow
+POOL_SHINE = 110.0 / 255.0
 
 # the cells of the grid the craters are dealt to, in units: each falls anywhere within its cell, so that it lies in
 # the world, and not at a texel
 CRATER_CELL = 4.0
+# a coarse front is painted for a texel that cannot hold a trench or a coil of wire, which are 3 to 9 units wide, nor a crater under
+# its own size, as a ring's ground at 8 units a texel cannot: earth, and the craters that it can hold, with no trench cut and no wire,
+# and craters of at least this many texels across
+COARSE_CRATER = 0.6
 
 # the earth, craters, trenches and wire the front paints; the colours are RGB bytes, the lengths are in units
 FRONT = {
@@ -193,7 +201,8 @@ def lines(mask, size, level: float = LEVEL, rivers=None):
   - `reach`, from 0 to 1, how much of a trench or of the wire there is: it thins out in the rear as the mask
     does, and breaks at `rivers`, the terrain map's at the same texels, if they are given.
   `terrainfu ground` paints the trenches along them, and `terrainfu chart` draws them, so that they lie alike."""
-  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter
   pixels = mask.shape[0]
   sx, sy = size
   texel = sx / pixels
@@ -217,7 +226,7 @@ def lines(mask, size, level: float = LEVEL, rivers=None):
 
   break_at = np.ones(mask.shape, dtype=np.float32)
   if rivers is not None:
-    from scipy.ndimage import maximum_filter
+    from .par import maximum_filter
     near = maximum_filter(rivers, size=max(3, int(round(24.0 / texel)) | 1))
     break_at = 1.0 - smoothstep(0.1, 0.5, gaussian_filter(near, 1.0))
   return d, u, smoothstep(0.12, 0.35, mask) * break_at
@@ -262,10 +271,11 @@ class Front:
   - `specular`, from 0 to 1, the front's shine, the water of its craters brightest;
   - `stumps`, from 0 to 1, how much of each texel is a shattered tree, where a wood stood.
   `rivers`, if given, are the terrain map's, which trenches and wire do not cross.
+  With `coarse`, for texels too wide to hold them, there are no trenches or wire, and no crater smaller than a texel's COARSE_CRATER.
   """
 
-  def __init__(self, front, size, pixels: int, preset: dict, seed: int, woods=None, rivers=None):
-    from scipy.ndimage import gaussian_filter
+  def __init__(self, front, size, pixels: int, preset: dict, seed: int, woods=None, rivers=None, coarse: bool = False):
+    from .par import gaussian_filter
     from .ground import at_texels, noise, resample
     p = preset["front"]
     rng = np.random.default_rng(seed + 7)
@@ -277,19 +287,24 @@ class Front:
     mask = np.clip(at_texels(np.asarray(front, dtype=np.float32), pixels), 0.0, 1.0)
     self.alpha = smoothstep(0.02, 0.5, mask).astype(np.float32)
 
-    # the signed distance to the front-line trenches, the run of the front, and how far its trenches reach
-    d, u, reach = lines(mask, size, p["level"], rivers)
-    trench = np.maximum.reduce(trenches(d, u, p, texel)) * reach
+    if coarse:
+      # no trenches and no wire: the texels would only alias them
+      trench = np.zeros(mask.shape, dtype=np.float32)
+      wire = np.zeros(mask.shape, dtype=np.float32)
+    else:
+      # the signed distance to the front-line trenches, the run of the front, and how far its trenches reach
+      d, u, reach = lines(mask, size, p["level"], rivers)
+      trench = np.maximum.reduce(trenches(d, u, p, texel)) * reach
 
-    # the wire's belts, a stake and a coil at a time, ragged, in front of the front line
-    amplitude, period = p["zigzag"]
-    wire_a, wire_b = p["wire_at"]
-    wavy = zigzag(u, amplitude * 0.5, period * 1.7, 0.2)
-    belt = np.maximum(ribbon(d + wire_a - wavy, p["wire_width"], texel),
-                      0.8 * ribbon(d + wire_b - wavy * 0.6, p["wire_width"] * 0.8, texel))
-    snag = 0.55 + 0.45 * np.clip(noise(rng, pixels, big, 9.0) * 1.3 + np.sin(u * 0.9) * 0.4, -1.0, 1.0)
-    wire = belt * snag * reach * (1.0 - trench)
-    del belt, snag, wavy
+      # the wire's belts, a stake and a coil at a time, ragged, in front of the front line
+      amplitude, period = p["zigzag"]
+      wire_a, wire_b = p["wire_at"]
+      wavy = zigzag(u, amplitude * 0.5, period * 1.7, 0.2)
+      belt = np.maximum(ribbon(d + wire_a - wavy, p["wire_width"], texel),
+                        0.8 * ribbon(d + wire_b - wavy * 0.6, p["wire_width"] * 0.8, texel))
+      snag = 0.55 + 0.45 * np.clip(noise(rng, pixels, big, 9.0) * 1.3 + np.sin(u * 0.9) * 0.4, -1.0, 1.0)
+      wire = belt * snag * reach * (1.0 - trench)
+      del belt, snag, wavy
 
     # the craters' relief, and the water that fills the larger
     height = np.zeros(mask.shape, dtype=np.float32)
@@ -297,7 +312,7 @@ class Front:
     level = np.full(mask.shape, -1000.0, dtype=np.float32)
     # the shelling comes in barrages: some ground is torn more than the rest. The craters are dealt to the cells of a
     # grid by it, whatever the texels, so that they fall where they do at any resolution
-    cells = max(2, int(round(sx / CRATER_CELL)))
+    cells = max(2, int(round(sx / max(CRATER_CELL, texel if coarse else 0.0))))
     cell = sx / cells
     rate = np.clip(at_texels(np.asarray(front, dtype=np.float32), cells), 0.0, 1.0)
     barrage = np.clip(0.75 + 0.9 * noise(rng, cells, big, 260.0) + 0.5 * noise(rng, cells, big, 70.0), 0.15, 1.6)
@@ -312,8 +327,12 @@ class Front:
       craters = []
       for radius, cover in p["radii"]:
         count = int(round(cover * area / (np.pi * radius * radius)))
+        if coarse and radius < COARSE_CRATER * texel:
+          count = 0  # smaller than a texel: the earth's mottling is its colour
         if count:
           craters.append((np.full(count, radius), rng.choice(index, count, p=chance)))
+      if not craters:
+        craters = [(np.zeros(0), np.zeros(0, dtype=np.int64))]
       radius = np.concatenate([c[0] for c in craters])
       where = np.concatenate([c[1] for c in craters])
       order = rng.permutation(len(radius))
@@ -406,7 +425,8 @@ class Front:
     shine = p["shine"]
     specular = np.full(mask.shape, shine["earth"], dtype=np.float32)
     specular += (shine["mud"] - specular) * np.maximum(bowl, trench * 0.6)
-    specular += (shine["water"] * thawed + shine.get("ice", shine["water"]) * (1.0 - thawed) - specular) * pool
+    pools = np.minimum(shine["water"] * thawed + shine.get("ice", shine["water"]) * (1.0 - thawed), POOL_SHINE)
+    specular += (pools - specular) * pool
     specular -= specular * 0.7 * wire
     self.specular = specular
     self.water = pool

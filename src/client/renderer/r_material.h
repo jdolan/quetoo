@@ -80,6 +80,7 @@ typedef struct {
   float hardness;
   float specularity;
   float parallax;
+  float parallaxPlane;
   int32_t flags;
   float pulse;
   float drift;

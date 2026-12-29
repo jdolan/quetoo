@@ -24,7 +24,15 @@
 #include <Objectively/Data.h>
 #include <Objectively/JSONContext.h>
 
+#include "bg_vehicle.h"
 #include "cg_parts.h"
+#include "collision/entity.h"
+
+/**
+ * @brief The most materials that the client reads in a model's skin: its `CG_MAX_MODEL_SKIN_MAPS`, in `cg_client.h`, which a
+ * test does not include. The lines after it are ignored, with a warning in the log.
+ */
+#define TEST_MAX_MODEL_SKIN_MAPS 64
 
 /**
  * @file
@@ -329,6 +337,283 @@ START_TEST(check_Aces_PartsData) {
     fprintf(stderr, "check_Aces_PartsData: SKIPPED the model files of %d of %d aircraft: their .obj files are not in ACES_DATA\n",
             numSkipped, Pm_NumAircraft());
   }
+} END_TEST
+
+/**
+ * @brief The directories of `models/vehicles`, as `Fs_Enumerate` finds them.
+ */
+typedef struct {
+  char names[PM_MAX_VEHICLE_TYPES][MAX_QPATH];
+  int32_t count;
+} Test_VehicleDirectories;
+
+static void Test_VehicleDirectory(const char *path, void *data) {
+  Test_VehicleDirectories *directories = data;
+
+  if (directories->count < PM_MAX_VEHICLE_TYPES) {
+    Str_Copy(directories->names[directories->count++], path, MAX_QPATH);
+  }
+}
+
+/**
+ * @brief The year of a scenario, from its name, as `campaign-britain-1916-07-01` and `multiplayer-summer-1915` have it, or 0 for
+ * one that is of no year, as a part, `_roads`, and the `sortie-template` are.
+ */
+static int32_t Test_ScenarioYear(const char *name) {
+
+  const char *year = strstr(name, "-19");
+  if (!year || !isdigit(year[3]) || !isdigit(year[4])) {
+    return 0;
+  }
+
+  return atoi(year + 1);
+}
+
+/**
+ * @brief Holds the vehicles that a scenario places to the years that their types served: each of its `func_vehicle`s, `func_train`s
+ * and `func_vessel`s, and each car of a consist.
+ */
+static void Test_ScenarioVehicles(const char *path, void *data) {
+
+  const PMoveFiles *files = data;
+
+  const int32_t year = Test_ScenarioYear(Basename(path));
+  if (!year) {
+    return;
+  }
+
+  void *buffer;
+  if (Fs_Load(path, &buffer) <= 0) {
+    return;
+  }
+
+  List *defs = Entity_LoadAll(buffer);
+  Fs_Free(buffer);
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    const Entity *def = node->element;
+    const char *classname = Entity_Value(def, "classname")->string;
+
+    // func_vehicle, func_vehicle_team1 and the rest of its classes
+    if (Str_CompareN(classname, "func_vehicle", 12) && Str_CompareN(classname, "func_train", 10) &&
+        Str_CompareN(classname, "func_vessel", 11)) {
+      continue;
+    }
+
+    char names[256];
+    Str_Copy(names, *Entity_Value(def, "consist")->string ? Entity_Value(def, "consist")->string : Entity_Value(def, "vehicle")->string, sizeof(names));
+
+    char *save = NULL;
+    for (char *name = Str_Tokenize(names, " ", &save); name; name = Str_Tokenize(NULL, " ", &save)) {
+
+      const PMoveVehicle *v = Pm_LoadVehicle(name, files);
+      ck_assert_msg(v != NULL, "%s places a %s, which did not load", path, name);
+
+      ck_assert_msg(year >= v->from && year <= v->until, "%s places a %s in %d, which served from %d to %d", path, name, year,
+                    v->from, v->until);
+    }
+  }
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(defs);
+}
+
+/**
+ * @brief The map directories of `scenarios`, as `Fs_Enumerate` finds them.
+ */
+typedef struct {
+  char names[16][MAX_QPATH];
+  int32_t count;
+} Test_ScenarioMaps;
+
+static void Test_ScenarioMap(const char *path, void *data) {
+  Test_ScenarioMaps *maps = data;
+
+  if (maps->count < (int32_t) lengthof(maps->names)) {
+    Str_Copy(maps->names[maps->count++], path, MAX_QPATH);
+  }
+}
+
+/**
+ * @brief A scenario of a year places only the vehicles that served in it: its date is held to each type's `served`.
+ */
+START_TEST(check_Aces_ScenarioVehicles) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  Pm_ClearVehicles();
+
+  ck_assert_int_eq(Test_ScenarioYear("campaign-britain-1916-07-01.ent"), 1916);
+  ck_assert_int_eq(Test_ScenarioYear("multiplayer-summer-1915.ent"), 1915);
+  ck_assert_int_eq(Test_ScenarioYear("sortie-template.ent"), 0);
+  ck_assert_int_eq(Test_ScenarioYear("_roads.ent"), 0);
+
+  static Test_ScenarioMaps maps;
+  memset(&maps, 0, sizeof(maps));
+  Fs_Enumerate("scenarios/*", Test_ScenarioMap, &maps);
+
+  for (int32_t i = 0; i < maps.count; i++) {
+    Fs_Enumerate(va("%s/*.ent", maps.names[i]), Test_ScenarioVehicles, (void *) &files);
+  }
+} END_TEST
+
+/**
+ * @brief Each vehicle type's `vehicle.json` reads, and is of the First World War: it served in 1914 to 1918 at the
+ * widest. Where its model is present, which in CI it is not, it has the skins of the teams that its `teams` lists, `team1.skin`
+ * for the Entente's and `team2.skin` for the Central Powers', and `wreck.skin`, and the `variant<n>.skin` of each of its
+ * `variants`, and every material that they replace by is there; and where it has wheels, its `parts` read as an aircraft's do,
+ * its `hull` is there, and each wheel's model, and each wheel is a tyre's, within the box of the model.
+ */
+START_TEST(check_Aces_VehicleData) {
+
+  const PMoveFiles files = {
+    .LoadFile = Fs_Load,
+    .FreeFile = Fs_Free,
+    .EnumerateFiles = Fs_Enumerate,
+    .Warn = Com_Warn_,
+  };
+
+  Pm_ClearVehicles();
+
+  static Test_VehicleDirectories directories;
+  memset(&directories, 0, sizeof(directories));
+  Fs_Enumerate("models/vehicles/*", Test_VehicleDirectory, &directories);
+
+  int32_t numTypes = 0, numSkipped = 0;
+
+  for (int32_t i = 0; i < directories.count; i++) {
+    const char *name = Basename(directories.names[i]);
+
+    if (!Fs_Exists(va("models/vehicles/%s/vehicle.json", name))) {
+      continue;
+    }
+
+    const PMoveVehicle *v = Pm_LoadVehicle(name, &files);
+    ck_assert_msg(v != NULL, "%s did not load", name);
+    numTypes++;
+
+    ck_assert_int_ge(v->from, 1914);
+    ck_assert_int_le(v->until, 1918);
+    ck_assert_msg(v->teams, "%s is used by no one", name);
+
+    // the sound that it makes as it runs: those with an engine make one, which is a loop that is there, a lorry's, a locomotive's
+    // or a ship's, and a horse wagon and the cars of a train, which have none, make none
+    static const struct {
+      const char *name, *sound;
+    } sounds[] = {
+      { "lorry", "vehicles/lorry" }, { "german-lorry", "vehicles/lorry" }, { "liberty-truck", "vehicles/lorry" },
+      { "staff-car", "vehicles/lorry" }, { "locomotive", "vehicles/locomotive" }, { "jinty", "vehicles/locomotive" },
+      { "barge", "vehicles/ship" }, { "tug", "vehicles/ship" }, { "v-class-destroyer", "vehicles/ship" },
+      { "wagon", "" }, { "railcar", "" }, { "closed-rail-car", "" },
+    };
+
+    for (size_t j = 0; j < lengthof(sounds); j++) {
+      if (!strcmp(name, sounds[j].name)) {
+        ck_assert_msg(!strcmp(v->sound, sounds[j].sound), "%s's sound is \"%s\", not \"%s\"", name, v->sound, sounds[j].sound);
+      }
+    }
+
+    if (*v->sound) {
+      ck_assert_msg(Fs_Exists(va("sounds/%s.wav", v->sound)), "%s's sound, sounds/%s.wav, is missing", name, v->sound);
+    }
+
+    if (!Fs_Exists(Pm_VehicleModel(v))) {
+      numSkipped++;
+      continue;
+    }
+
+    // the skins of the teams that used it, and a wreck's, and no more; and the variants'
+    char skins[2 + PM_MAX_VEHICLE_VARIANTS + 1][MAX_QPATH];
+    size_t numSkins = 0;
+    static const char *teamSkins[] = { NULL, "team1", "team2", "wreck" };
+    for (int32_t j = 1; j <= 3; j++) {
+      if (Pm_VehicleHasSkin(v, j)) {
+        Str_Copy(skins[numSkins++], teamSkins[j], MAX_QPATH);
+      }
+    }
+    for (int32_t j = 1; j <= v->variants; j++) {
+      Str_Format(skins[numSkins++], MAX_QPATH, "variant%d", j);
+    }
+
+    for (size_t j = 0; j < numSkins; j++) {
+
+      const char *path = va("models/vehicles/%s/%s.skin", name, skins[j]);
+
+      void *buffer;
+      const int64_t length = Fs_Load(path, &buffer);
+      ck_assert_msg(length > 0, "%s is missing", path);
+
+      char *text = Mem_Malloc((size_t) length + 1);
+      memcpy(text, buffer, (size_t) length);
+      text[length] = '\0';
+      Fs_Free(buffer);
+
+      int32_t lines = 0;
+      char *save = NULL;
+      for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (*line == '#') {
+          continue;
+        }
+
+        const char *to = strchr(line, ',');
+        ck_assert_msg(to, "%s: %s replaces nothing", path, line);
+        ck_assert_msg(Fs_Exists(va("models/%s.mat", to + 1)), "%s: models/%s.mat is missing", path, to + 1);
+        lines++;
+      }
+      Mem_Free(text);
+
+      ck_assert_msg(lines >= 1, "%s replaces no material", path);
+      ck_assert_msg(lines <= TEST_MAX_MODEL_SKIN_MAPS, "%s replaces %d materials, and the client reads %d", path, lines,
+                    TEST_MAX_MODEL_SKIN_MAPS);
+    }
+
+    // its wheels, which are models of their own, and the hull that is left of the whole
+    PMoveReader reader = { 0 };
+    Dictionary *root = Pm_ReadFile(&reader, &files, va("models/vehicles/%s/vehicle.json", name));
+    ck_assert_msg(root != NULL, "%s", reader.error);
+
+    CGameParts parts;
+    ck_assert_msg(Cg_ReadParts(&reader, root, &parts), "%s", reader.error);
+
+    char hull[MAX_QPATH] = "";
+    Pm_ReadString(&reader, root, NULL, "hull", hull, sizeof(hull), false);
+    release(root);
+
+    ck_assert_msg(!parts.numParts || *hull, "%s has wheels and no hull", name);
+
+    if (*hull) {
+      ck_assert_msg(Fs_Exists(va("models/vehicles/%s/%s", name, hull)), "%s's hull, %s, is missing", name, hull);
+      ck_assert_msg(parts.numParts, "%s has a hull and no wheels", name);
+    }
+
+    const Box3 box = Box3_Expand(v->bounds, .1f);
+    for (int32_t j = 0; j < parts.numParts; j++) {
+      const CGamePart *part = &parts.parts[j];
+      ck_assert_msg(part->wheels, "%s's %s is no wheels: a vehicle's parts are its wheels", name, part->name);
+      ck_assert_msg(*part->model && Fs_Exists(va("models/vehicles/%s/%s", name, part->model)), "%s's %s: %s is missing", name,
+                    part->name, part->model);
+      ck_assert_msg(Box3_ContainsPoint(box, part->pivot), "%s's %s turns about a pivot outside the vehicle", name, part->name);
+      ck_assert_msg(part->pivot.z >= part->radius * .8f && part->pivot.z <= part->radius * 1.2f, "%s's %s is not a wheel of its radius on the ground",
+                    name, part->name);
+    }
+  }
+
+  ck_assert_msg(numTypes > 0, "no models/vehicles/*/vehicle.json: aces-data has no vehicles");
+
+  if (numSkipped) {
+    fprintf(stderr, "check_Aces_VehicleData: SKIPPED the skins of %d of %d types: their models are not in ACES_DATA\n",
+            numSkipped, numTypes);
+  }
+
+  Pm_ClearVehicles();
 } END_TEST
 
 /**
@@ -992,6 +1277,8 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_BrokenData);
   tcase_add_test(tcase, check_Aces_FuelFitsStat);
   tcase_add_test(tcase, check_Aces_Nations);
+  tcase_add_test(tcase, check_Aces_VehicleData);
+  tcase_add_test(tcase, check_Aces_ScenarioVehicles);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_AircraftRobustness);
   tcase_add_test(tcase, check_Aces_HeavyFighters);

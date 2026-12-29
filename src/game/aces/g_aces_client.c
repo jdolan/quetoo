@@ -401,6 +401,113 @@ GameClient *G_ScoreDestruction(const float *damage, const GameTeam *team, int32_
 }
 
 /**
+ * @return The prop that is the `index`th of the table.
+ */
+static GameProp *G_Prop_At(GameProp *props, size_t size, int32_t index) {
+  return (GameProp *) ((byte *) props + (size_t) index * size);
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_Prop_IsInUse(const GameProp *prop, void (*Think)(GameEntity *ent)) {
+  return prop->ent && prop->ent->inUse && prop->ent->Think == Think;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameProp *G_Prop_Find(GameProp *props, size_t size, int32_t count, const GameEntity *ent, void (*Think)(GameEntity *ent)) {
+
+  if (ent->Think != Think) {
+    return NULL;
+  }
+
+  for (int32_t i = 0; i < count; i++) {
+    GameProp *prop = G_Prop_At(props, size, i);
+    if (prop->ent == ent) {
+      return prop;
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+GameProp *G_Prop_Slot(GameProp *props, size_t size, int32_t count, const GameEntity *ent, void (*Think)(GameEntity *ent)) {
+
+  // an entry of an earlier level, or of this entity's own, is not this prop's
+  for (int32_t i = 0; i < count; i++) {
+    GameProp *prop = G_Prop_At(props, size, i);
+    if (prop->ent == ent) {
+      memset(prop, 0, size);
+    }
+  }
+
+  for (int32_t i = 0; i < count; i++) {
+    GameProp *prop = G_Prop_At(props, size, i);
+    if (!G_Prop_IsInUse(prop, Think)) {
+      return prop;
+    }
+  }
+
+  return NULL;
+}
+
+/**
+ * @see g_aces.h
+ */
+int32_t G_Prop_Damage(GameProp *prop, GameDamage *dmg, bool standing) {
+
+  const int32_t damage = standing ? (int32_t) ceilf(dmg->damage * G_FriendlyFire(prop->team, G_AttackerTeam(dmg->attacker))) : 0;
+
+  dmg->damage = 0;
+
+  if (damage <= 0) {
+    return 0;
+  }
+
+  const GameClient *attacker = dmg->attacker ? dmg->attacker->client : NULL;
+  if (attacker) {
+    prop->damage[attacker->ps.client] += damage;
+  }
+
+  return damage;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Prop_Score(const GameProp *prop, GameClient *blow, const char *verb, const char *what, const char *place) {
+
+  bool own;
+  GameClient *cl = G_ScoreDestruction(prop->damage, prop->team, prop->points, blow, &own);
+  if (!cl) {
+    return;
+  }
+
+  if (own) {
+    gi.BroadcastPrint(PRINT_HIGH, "%s %s their own team's %s%s\n", cl->persistent.netName, verb, what, place);
+  } else {
+    gi.BroadcastPrint(PRINT_HIGH, "%s %s %s %s%s\n", cl->persistent.netName, verb, prop->team ? "an enemy" : "a", what, place);
+
+    G_Objective_Event(prop->objective, cl->persistent.team, cl);
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_Prop_Forget(GameProp *props, size_t size, int32_t count, int32_t client) {
+
+  for (int32_t i = 0; i < count; i++) {
+    G_Prop_At(props, size, i)->damage[client] = 0.f;
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
@@ -500,13 +607,10 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
     gameAerodromes[i].damage[cl->ps.client] = 0.f;
   }
 
-  for (int32_t i = 0; i < G_MAX_BALLOONS; i++) {
-    gameBalloons[i].damage[cl->ps.client] = 0.f;
-  }
-
-  for (int32_t i = 0; i < G_MAX_GROUND_GUNS; i++) {
-    gameGroundGuns[i].damage[cl->ps.client] = 0.f;
-  }
+  G_Prop_Forget((GameProp *) gameBalloons, sizeof(*gameBalloons), G_MAX_BALLOONS, cl->ps.client);
+  G_Prop_Forget((GameProp *) gameGroundGuns, sizeof(*gameGroundGuns), G_MAX_GROUND_GUNS, cl->ps.client);
+  G_Prop_Forget((GameProp *) gameParkedAircraft, sizeof(*gameParkedAircraft), G_MAX_PARKED_AIRCRAFT, cl->ps.client);
+  G_Prop_Forget((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, cl->ps.client);
 
   G_ForgetTouches(cl);
 }

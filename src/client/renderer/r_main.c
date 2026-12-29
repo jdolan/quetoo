@@ -197,6 +197,22 @@ static Mat4 R_ObliqueProjection(Mat4 projection, const Vec4 plane) {
 }
 
 /**
+ * @return The view's horizon, `fog_horizon`: the distances from the eye at which the world begins to
+ * fade into the sky behind it, and at which it is lost in it, or zero for none. `r_horizonDistance`
+ * may bring it nearer or push it farther, its near distance in proportion, or remove it. A map without
+ * one gets none: its sky was not chosen to meet the land.
+ */
+Vec2 R_ViewHorizon(const RenderView *view) {
+
+  Vec2 horizon = view->fogHorizon;
+  if (horizon.y > horizon.x && r_horizonDistance->value >= 0.f) {
+    horizon = Vec2_Scale(horizon, r_horizonDistance->value / horizon.y);
+  }
+
+  return horizon.y > horizon.x ? horizon : Vec2_Zero();
+}
+
+/**
  * @brief Updates the global uniform buffer object with view and projection matrices for the current frame.
  */
 void R_UpdateUniforms(const RenderView *view) {
@@ -261,12 +277,7 @@ void R_UpdateUniforms(const RenderView *view) {
     const bool distanceFog = view->fogFar > view->fogNear && fogFar > fogNear;
     const bool edgeFog = view->fogEdge > 0.f && renderModels.world;
 
-    // the map's horizon, which the cvar may bring nearer or push farther, its near distance in
-    // proportion, or remove. A map without one gets none: its sky was not chosen to meet the land
-    Vec2 horizon = view->fogHorizon;
-    if (horizon.y > horizon.x && r_horizonDistance->value >= 0.f) {
-      horizon = Vec2_Scale(horizon, r_horizonDistance->value / horizon.y);
-    }
+    const Vec2 horizon = R_ViewHorizon(view);
     const bool horizonFog = horizon.y > horizon.x;
 
     const bool fog = distanceFog || edgeFog || horizonFog;
@@ -715,7 +726,7 @@ static void R_InitLocal(void) {
   r_shadows = Cvar_Add("r_shadows", "1", CVAR_ARCHIVE, "Controls shadowmap rendering.");
   r_shadowQuality = Cvar_Add("r_shadowQuality", "3", CVAR_ARCHIVE, "Shadow PCF quality: 1 = 2, 2 = 4, 3 = 8 taps maximum.");
   r_shadowTileSize = Cvar_Add("r_shadowTileSize", "256", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls shadow atlas tile resolution (128-512).");
-  r_shadowDirectionalCascades = Cvar_Add("r_shadowDirectionalCascades", "4", CVAR_ARCHIVE, "The count of a directional light's shadow cascades, such as the sun's (2-8): squares about the view, each a quarter the size of the next, and the last the whole world. More reach nearer the view, and sharpen its shadows there.");
+  r_shadowDirectionalCascades = Cvar_Add("r_shadowDirectionalCascades", "4", CVAR_ARCHIVE, "The count of a directional light's shadow cascades, such as the sun's (2-8): squares about the view, each a quarter the size of the next, and the last the whole world, or the part of it that the map's shadow_bounds names. More reach nearer the view, and sharpen its shadows there.");
   r_shadowDirectionalDistance = Cvar_Add("r_shadowDirectionalDistance", "1024", CVAR_ARCHIVE, "The distance from the view, across the light, to which a directional light's shadow cascades about the view reach. Beyond it, one shadow map covers the whole world.");
   r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of each of a directional light's shadow cascades, such as the sun's (1024-8192).");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");

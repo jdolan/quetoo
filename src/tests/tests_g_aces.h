@@ -143,6 +143,36 @@ extern GameEntity testTargetEntities[3];
 extern GameEntity testBalloonEntity;
 
 /**
+ * @brief The crashes that the game sent, as `G_AircraftCrash` was told of them: where the last was, at what velocity,
+ * whose wreck, and how many it has sent; and how many bullet hits on aircraft, `G_AircraftHit`, it was told of.
+ */
+typedef struct {
+  Vec3 origin, velocity;
+  int32_t entity;
+  int32_t count;
+} TestCrashEvent;
+
+extern TestCrashEvent testCrash;
+extern int32_t testAircraftHits;
+
+/**
+ * @brief The last structure that went up, a hangar or a vehicle, as `G_AircraftBlast` was told of it: whose it was, by which
+ * effect, and how many it has sent.
+ */
+typedef struct {
+  const GameEntity *entity;
+  GameAircraftEffect effect;
+  int32_t count;
+} TestBlastEvent;
+
+extern TestBlastEvent testBlast;
+
+/**
+ * @brief The entity that `G_FreeEntity` was last asked to free, which the stub frees nothing of, or `NULL`.
+ */
+extern GameEntity *testFreed;
+
+/**
  * @brief The bot that `Test_FlightBot` makes of a client.
  */
 extern GameAi testGameAi;
@@ -294,7 +324,7 @@ void Test_Heading(int32_t n, GameAiPilot *p);
 GameGroundGun *Test_SpawnGun(const char *string, void (*Spawn)(GameEntity *ent, const GameTeam *team), const GameTeam *team);
 
 /**
- * @return The level's only balloon, which `G_misc_balloon` stands as the entity string describes it, of the
+ * @return The level's only balloon, which `G_func_balloon` stands as the entity string describes it, of the
  * team, in the open air.
  */
 GameBalloon *Test_SpawnBalloon(const char *string, const GameTeam *team);
@@ -339,6 +369,16 @@ void Test_AddGameGroundGunTests(TCase *tcase);
  * @brief Adds the tests of the balloons, in check_g_aces_balloon.c, to the test case.
  */
 void Test_AddGameBalloonTests(TCase *tcase);
+
+/**
+ * @brief Adds the tests of the aircraft parked on the fields, in check_g_aces_parked.c, to the test case.
+ */
+void Test_AddGameParkedTests(TCase *tcase);
+
+/**
+ * @brief Adds the tests of the vehicles, the cars of trains and the vessels, in check_g_aces_vehicle.c, to the test case.
+ */
+void Test_AddGameVehicleTests(TCase *tcase);
 
 /**
  * @brief Adds the tests of crashes and their wrecks, in check_g_aces_wreck.c, to the test case.

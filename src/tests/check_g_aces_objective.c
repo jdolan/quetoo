@@ -422,6 +422,38 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     bertangles->repair = 180000;
     fields[0].absBounds = MakeBox3(MakeVec3(-200.f, -100.f, 0.f), MakeVec3(200.f, 100.f, 50.f));
 
+    // a hangar at its field, and one 5 km off, at no field of this level's
+    gi.WriteByte = Test_WriteByte;
+    gi.WritePosition = Test_WritePosition;
+    gi.Multicast = Test_Multicast;
+    gi.LinkEntity = Test_LinkEntity;
+
+    static GameEntity hangars[2];
+    memset(hangars, 0, sizeof(hangars));
+    memset(gameHangars, 0, sizeof(gameHangars));
+    gameNumHangars = 0;
+
+    for (int32_t i = 0; i < 2; i++) {
+      hangars[i].inUse = true;
+      hangars[i].solid = SOLID_BOX;
+      hangars[i].s.model1 = 1;
+      hangars[i].s.origin = i ? MakeVec3(5000.f, 0.f, 0.f) : MakeVec3(150.f, 90.f, 0.f);
+      hangars[i].bounds = MakeBox3(MakeVec3(-15.f, -11.f, 0.f), MakeVec3(15.f, 11.f, 8.1f));
+      hangars[i].absBounds = Box3_Translate(hangars[i].bounds, hangars[i].s.origin);
+
+      gameHangars[gameNumHangars++] = (GameHangar) {
+        .ent = &hangars[i],
+        .aerodrome = -1,
+        .model = 1,
+        .ruinModel = 2,
+        .bounds = hangars[i].bounds,
+      };
+    }
+
+    G_InitHangars();
+    ck_assert_int_eq(gameHangars[0].aerodrome, 0);
+    ck_assert_int_eq(gameHangars[1].aerodrome, -1);
+
     GameClient *udet = Test_Client(0, NULL, NULL);
     GameClient *goering = Test_Client(1, NULL, NULL);
     GameClient *ball = Test_Client(2, "spawn", "Bertangles");
@@ -460,6 +492,37 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     ck_assert_int_eq(testConfigStrings, 1);
     ck_assert_str_eq(testBroadcast, "Bertangles is bombed out by Udet, and closed for 3 minutes\n");
 
+    // its field's hangar is to be blown up, within three seconds, and stands until then; the other is not its
+    // field's and is no part of it
+    const uint32_t closed = gameLevel.time;
+    ck_assert_uint_gt(gameHangars[0].blowAt, closed);
+    ck_assert_uint_le(gameHangars[0].blowAt, closed + 3100);
+    ck_assert_int_eq(hangars[0].s.model1, 1);
+    ck_assert_ptr_nonnull(hangars[0].Think);
+    ck_assert_uint_eq(gameHangars[1].blowAt, 0);
+    ck_assert_ptr_null(hangars[1].Think);
+
+    // blown up, it is a ruin, burning and smoking, solid as rubble
+    gameLevel.time = closed + 3200;
+    hangars[0].Think(&hangars[0]);
+    ck_assert_int_eq(hangars[0].s.model1, 2);
+    ck_assert_int_eq(testBlast.count, 1);
+    ck_assert_int_eq(testBlast.effect, AE_HANGAR_DESTROYED);
+    ck_assert_ptr_eq(testBlast.entity, &hangars[0]);
+    ck_assert((hangars[0].s.effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) == (EF_ENGINE_FIRE | EF_ENGINE_SMOKE));
+    ck_assert_float_eq_tol(hangars[0].bounds.maxs.z, 3.5f, .001f);
+    ck_assert_float_eq_tol(hangars[0].bounds.maxs.x, 15.f, .001f);
+    ck_assert_int_eq(hangars[0].solid, SOLID_BOX);
+    ck_assert_int_eq(hangars[1].s.model1, 1);
+
+    // two minutes on, the flames are out, and it smokes on
+    gameLevel.time = closed + 3200 + 120000;
+    hangars[0].Think(&hangars[0]);
+    ck_assert((hangars[0].s.effects & EF_ENGINE_FIRE) == 0);
+    ck_assert((hangars[0].s.effects & EF_ENGINE_SMOKE) != 0);
+    ck_assert_int_eq(hangars[0].s.model1, 2);
+    gameLevel.time = closed;
+
     // Udet did the most damage, and is credited with it, and his team
     // its points are the destruction's, to the frag score, and its objective points the objective's
     ck_assert_int_eq(udet->persistent.score, 5);
@@ -485,6 +548,13 @@ START_TEST(aerodrome_bombed_closes_and_reopens)
     ck_assert_float_eq(bertangles->damage[0], 0.f);
     ck_assert_str_eq(testBroadcast, "Bertangles is repaired, and open again\n");
     ck_assert_ptr_eq(G_SpawnAerodrome(ball), bertangles);
+
+    // and its hangar stands as it was
+    ck_assert_int_eq(hangars[0].s.model1, 1);
+    ck_assert_int_eq(hangars[0].s.effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE), 0);
+    ck_assert_float_eq_tol(hangars[0].bounds.maxs.z, 8.1f, .001f);
+    ck_assert_uint_eq(gameHangars[0].blowAt, 0);
+    ck_assert_uint_eq(gameHangars[0].blownAt, 0);
   }
 END_TEST
 

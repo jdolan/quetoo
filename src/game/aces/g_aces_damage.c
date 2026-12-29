@@ -893,6 +893,22 @@ void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal
 /**
  * @see g_aces.h
  */
+void G_AircraftBlast(const GameEntity *ent, GameAircraftEffect effect) {
+
+  const Vec3 middle = Box3_Center(ent->absBounds);
+  const Vec3 half = Vec3_Scale(Box3_Size(ent->absBounds), .5f);
+
+  gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
+  gi.WriteByte(effect);
+  gi.WritePosition(middle);
+  gi.WriteByte((int32_t) Clampf(half.x, 1.f, 255.f));
+  gi.WriteByte((int32_t) Clampf(half.y, 1.f, 255.f));
+  gi.Multicast(middle, MULTICAST_PHS);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
@@ -936,6 +952,18 @@ void G_LocateDamage_Aces(GameDamage *dmg) {
   GameGroundGun *artillery = G_GroundGun(dmg->target);
   if (artillery) {
     G_GroundGun_Damage(artillery, dmg);
+    return;
+  }
+
+  GameParkedAircraft *parked = G_ParkedAircraft(dmg->target);
+  if (parked) {
+    G_ParkedAircraft_Damage(parked, dmg);
+    return;
+  }
+
+  GameVehicle *vehicle = G_Vehicle(dmg->target);
+  if (vehicle) {
+    G_Vehicle_Damage(vehicle, dmg);
     return;
   }
 

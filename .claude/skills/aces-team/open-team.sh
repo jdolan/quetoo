@@ -7,7 +7,7 @@
 # coordinating session starts it with a message, by name.
 # Remote Control is on in each, so that Jay can reach it from another device.
 #
-# Usage: open-team.sh [--restart] [aircraft] [engine] [flight] [maps] [scenarios]    (all five by default)
+# Usage: open-team.sh [--restart] [aircraft] [engine] [flight] [maps] [scenarios] [website]    (all six by default)
 #
 # A bucket whose session is running is skipped, unless --restart, which ends that session and
 # closes its tab first. Tabs need Terminal to be allowed to control the computer (System Settings >
@@ -25,7 +25,7 @@ fi
 
 buckets=("$@")
 if [ ${#buckets[@]} -eq 0 ]; then
-	buckets=(aircraft engine flight maps scenarios)
+	buckets=(aircraft engine flight maps scenarios website)
 fi
 
 for bucket in "${buckets[@]}"; do
@@ -35,7 +35,8 @@ for bucket in "${buckets[@]}"; do
 		flight) name=Flight ;;
 		maps) name=Maps ;;
 		scenarios) name=Scenarios ;;
-		*) echo "Unknown bucket: $bucket (aircraft, engine, flight, maps or scenarios)" >&2; exit 1 ;;
+		website) name=Website ;;
+		*) echo "Unknown bucket: $bucket (aircraft, engine, flight, maps, scenarios or website)" >&2; exit 1 ;;
 	esac
 
 	pid=$(pgrep -f "claude --agent aces-$bucket( |$)" | head -1)

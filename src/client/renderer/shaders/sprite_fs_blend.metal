@@ -21,6 +21,7 @@ struct DirectionalLight
     int cascades;
     int layer;
     float clouds;
+    float fade;
     float4x4 shadows[8];
 };
 
@@ -88,45 +89,44 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float calcDepth(thread const float& z, constant uniformsBlock& _32)
+float calcDepth(thread const float& z, constant uniformsBlock& _31)
 {
-    float d = (_32.depthRange.x * _32.depthRange.y) / ((z * (_32.depthRange.y - _32.depthRange.x)) + _32.depthRange.x);
-    return (2.0 * d) / (d + _32.depthRange.y);
+    return (_31.depthRange.x * _31.depthRange.y) / ((z * (_31.depthRange.y - _31.depthRange.x)) + _31.depthRange.x);
 }
 
 static inline __attribute__((always_inline))
-float soften(constant uniformsBlock& _32, texture2d<float> textureDepthAttachment, sampler textureDepthAttachmentSmplr, thread float4& gl_FragCoord)
+float soften(constant uniformsBlock& _31, texture2d<float> textureDepthAttachment, sampler textureDepthAttachmentSmplr, thread float4& gl_FragCoord)
 {
-    float4 depthSample = textureDepthAttachment.sample(textureDepthAttachmentSmplr, (gl_FragCoord.xy / float2(_32.viewport.zw)));
+    float4 depthSample = textureDepthAttachment.sample(textureDepthAttachmentSmplr, (gl_FragCoord.xy / float2(_31.viewport.zw)));
     float param = depthSample.x;
     float param_1 = gl_FragCoord.z;
-    return smoothstep(0.0, 0.001599999959580600261688232421875, fast::clamp(calcDepth(param, _32) - calcDepth(param_1, _32), 0.0, 1.0));
+    return smoothstep(0.0, 9.3999996185302734375, calcDepth(param, _31) - calcDepth(param_1, _31));
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _32 [[buffer(0)]], texture2d<float> textureDiffusemap [[texture(0)]], texture2d<float> textureNextDiffusemap [[texture(1)]], texture2d<float> textureDepthAttachment [[texture(2)]], sampler textureDiffusemapSmplr [[sampler(0)]], sampler textureNextDiffusemapSmplr [[sampler(1)]], sampler textureDepthAttachmentSmplr [[sampler(2)]], float4 gl_FragCoord [[position]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _31 [[buffer(0)]], texture2d<float> textureDiffusemap [[texture(0)]], texture2d<float> textureNextDiffusemap [[texture(1)]], texture2d<float> textureDepthAttachment [[texture(2)]], sampler textureDiffusemapSmplr [[sampler(0)]], sampler textureNextDiffusemapSmplr [[sampler(1)]], sampler textureDepthAttachmentSmplr [[sampler(2)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
     float4 texel = mix(textureDiffusemap.sample(textureDiffusemapSmplr, in.inDiffusemap), textureNextDiffusemap.sample(textureNextDiffusemapSmplr, in.inNextDiffusemap), float4(in.inLerp));
-    bool _131 = _32.viewType == 3;
-    bool _139;
-    if (!_131)
+    bool _121 = _31.viewType == 3;
+    bool _129;
+    if (!_121)
     {
-        _139 = in.inSurface > 0.5;
+        _129 = in.inSurface > 0.5;
     }
     else
     {
-        _139 = _131;
+        _129 = _121;
     }
-    float _140;
-    if (_139)
+    float _130;
+    if (_129)
     {
-        _140 = 1.0;
+        _130 = 1.0;
     }
     else
     {
-        _140 = soften(_32, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
+        _130 = soften(_31, textureDepthAttachment, textureDepthAttachmentSmplr, gl_FragCoord);
     }
-    float cover = (in.inColor.w * (1.0 - in.inFog)) * _140;
+    float cover = (in.inColor.w * (1.0 - in.inFog)) * _130;
     float3 color = in.inColor.xyz * texel.xyz;
     if (in.inLighting > 0.0)
     {

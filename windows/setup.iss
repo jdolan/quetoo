@@ -1,9 +1,10 @@
 ; Builds the Windows installer of a product, from the files that stage.ps1 staged for its archive (#1226).
 ;
-;   iscc /DProduct=aces /DName=Aces /DVersion=0.1.1 windows\setup.iss
+;   iscc /DProduct=aces /DName=Aces /DVersion=0.1.1 /DDataSpace=4000000000 windows\setup.iss
 ;
 ; The installed game updates itself from the archive, not from this installer, and downloads its content beside
-; its executables. It does so as whoever plays it, so every user may write to its directory.
+; its executables. It does so as whoever plays it, so every user may write to its directory. DataSpace is the room
+; that content takes, in bytes, which release.yml's product table gives: the installer asks the disk for it too.
 
 #define Files "target\" + Product
 #define Executable "{app}\bin\" + Product + ".exe"
@@ -28,6 +29,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 Compression=lzma2/max
 SolidCompression=yes
+ExtraDiskSpaceRequired={#DataSpace}
 OutputDir=target
 OutputBaseFilename={#Product}-x86_64-pc-windows-setup
 

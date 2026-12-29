@@ -328,6 +328,29 @@ START_TEST(check_Angle_NonFinite) {
 } END_TEST
 
 /**
+ * @brief An entity's box goes in whole units, and the world's own, whose edges lie on the world's bounds,
+ * is held to what 16 bits hold, and does not wrap to the opposite side.
+ */
+START_TEST(check_Bounds_WorldBounds) {
+  const Box3 boxes[] = {
+    { .mins = { { -16.f, -16.f, -24.f } }, .maxs = { { 16.f, 16.f, 32.f } } },
+    { .mins = { { MIN_WORLD_COORD, MIN_WORLD_COORD, MIN_WORLD_COORD } },
+      .maxs = { { MAX_WORLD_COORD, MAX_WORLD_COORD, MAX_WORLD_COORD } } },
+  };
+  for (size_t i = 0; i < lengthof(boxes); i++) {
+    byte buffer[MAX_MSG_SIZE];
+    MemBuf buf;
+    Mem_InitBuffer(&buf, buffer, sizeof(buffer));
+    Net_WriteBounds(&buf, boxes[i]);
+    const Box3 bounds = Net_ReadBounds(&buf);
+    for (int32_t j = 0; j < 3; j++) {
+      ck_assert_float_eq(bounds.mins.xyz[j], Maxf(boxes[i].mins.xyz[j], INT16_MIN));
+      ck_assert_float_eq(bounds.maxs.xyz[j], Minf(boxes[i].maxs.xyz[j], INT16_MAX));
+    }
+  }
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -347,6 +370,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_EntityState_Data_RoundTrip);
   tcase_add_test(tcase, check_EntityState_Bits);
   tcase_add_test(tcase, check_Angle_NonFinite);
+  tcase_add_test(tcase, check_Bounds_WorldBounds);
 
   Suite *suite = suite_create("check_net_message");
   suite_add_tcase(suite, tcase);

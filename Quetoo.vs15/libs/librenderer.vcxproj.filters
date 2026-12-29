@@ -66,6 +66,9 @@
     <None Include="..\..\src\client\renderer\shaders\sky_fs.glsl">
       <Filter>src\shaders</Filter>
     </None>
+    <None Include="..\..\src\client\renderer\shaders\sky_far_vs.glsl">
+      <Filter>src\shaders</Filter>
+    </None>
     <None Include="..\..\src\client\renderer\shaders\sky_vs.glsl">
       <Filter>src\shaders</Filter>
     </None>

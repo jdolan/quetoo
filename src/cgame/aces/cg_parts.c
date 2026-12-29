@@ -401,6 +401,66 @@ float Cg_SmoothDeflection(float current, float target, float seconds) {
 #define CG_FRAGMENT_BURIED 1.f
 
 /**
+ * @brief The share of a model's surface that the box it lies on leaves out at each end of each axis: more than
+ * any aircraft's wires and fittings are of its wing's, and an eighth of what the skin of a biplane's lower wing is,
+ * so that a wing lies within a few centimetres of its skin.
+ */
+#define CG_SOLID_SHARE .03f
+
+/**
+ * @see cg_parts.h
+ */
+void Cg_SolidTriangle(CGameSolid *solid, const Vec3 a, const Vec3 b, const Vec3 c) {
+
+  const float area = .5f * Vec3_Length(Vec3_Cross(Vec3_Subtract(b, a), Vec3_Subtract(c, a)));
+  const Vec3 size = Box3_Size(solid->bounds);
+  const Vec3 corners[] = { a, b, c };
+
+  for (size_t i = 0; i < lengthof(corners); i++) {
+    for (int32_t j = 0; j < 3; j++) {
+      const float f = size.xyz[j] > 0.f ? (corners[i].xyz[j] - solid->bounds.mins.xyz[j]) / size.xyz[j] : 0.f;
+      solid->area[j][Mini(Maxi((int32_t) (f * CG_SOLID_SLABS), 0), CG_SOLID_SLABS - 1)] += area / 3.f;
+    }
+  }
+}
+
+/**
+ * @see cg_parts.h
+ */
+Box3 Cg_SolidBounds(const CGameSolid *solid) {
+
+  Box3 box = solid->bounds;
+  const Vec3 size = Box3_Size(box);
+
+  for (int32_t j = 0; j < 3; j++) {
+
+    float total = 0.f;
+    for (int32_t i = 0; i < CG_SOLID_SLABS; i++) {
+      total += solid->area[j][i];
+    }
+
+    if (total <= 0.f) {
+      continue;
+    }
+
+    const float least = CG_SOLID_SHARE * total;
+
+    int32_t first = 0, last = CG_SOLID_SLABS - 1;
+    for (float area = solid->area[j][first]; area < least; area += solid->area[j][first]) {
+      first++;
+    }
+    for (float area = solid->area[j][last]; area < least; area += solid->area[j][last]) {
+      last--;
+    }
+
+    box.mins.xyz[j] = solid->bounds.mins.xyz[j] + size.xyz[j] * first / CG_SOLID_SLABS;
+    box.maxs.xyz[j] = solid->bounds.mins.xyz[j] + size.xyz[j] * (last + 1) / CG_SOLID_SLABS;
+  }
+
+  return box;
+}
+
+/**
  * @return The offset from the fragment's middle, in the world, of the corner of its box at the axes
  * that reaches farthest along `dir`.
  */
@@ -475,9 +535,17 @@ static void Cg_FragmentStrike(CGameFragment *f, const Vec3 r, const Vec3 n) {
 }
 
 /**
+ * @brief How many times as high as its box is wide, on the face that it came down on, a fragment is that does not
+ * stand on it, as a wing on its tip and a propeller on its rim, but topples; and how long, in seconds, it takes to
+ * topple through a right angle.
+ */
+#define CG_FRAGMENT_SLENDER 2.f
+#define CG_FRAGMENT_TOPPLE .9f
+
+/**
  * @brief Brings the fragment to rest where it lies on the ground of the normal, beneath its middle at
- * `ground`, and readies the turn that lays it flat: the face of its box that is most nearly down
- * turns down onto the ground, the least way.
+ * `ground`, and readies the turn that lays it flat: the face of its box that is most nearly down, of those
+ * that it can stand on, turns down onto the ground, the least way.
  */
 static void Cg_FragmentRest(CGameFragment *f, const Vec3 ground, const Vec3 n) {
 
@@ -494,7 +562,15 @@ static void Cg_FragmentRest(CGameFragment *f, const Vec3 ground, const Vec3 n) {
 
   Vec3 face = f->axes[0];
   float best = -FLT_MAX;
+  const Vec3 size = Box3_Size(f->bounds);
+
   for (int32_t j = 0; j < 3; j++) {
+
+    // it topples from a face that is narrow for how high it stands on it
+    if (size.xyz[j] > CG_FRAGMENT_SLENDER * Minf(size.xyz[(j + 1) % 3], size.xyz[(j + 2) % 3])) {
+      continue;
+    }
+
     const float d = Vec3_Dot(f->axes[j], down);
     if (fabsf(d) > best) {
       best = fabsf(d);
@@ -519,7 +595,7 @@ static void Cg_FragmentSettle(CGameFragment *f, float seconds) {
     return;
   }
 
-  f->settled = Minf(1.f, f->settled + seconds / CG_FRAGMENT_SETTLE);
+  f->settled = Minf(1.f, f->settled + seconds / Maxf(CG_FRAGMENT_SETTLE, CG_FRAGMENT_TOPPLE * f->settleAngle / Radians(90.f)));
 
   const float t = 1.f - (1.f - f->settled) * (1.f - f->settled);
   for (int32_t j = 0; j < 3; j++) {

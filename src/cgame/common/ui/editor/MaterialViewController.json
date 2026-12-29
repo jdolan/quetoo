@@ -126,6 +126,23 @@
                   "class": "Input",
                   "label": {
                     "text": {
+                      "text": "Parallax plane"
+                    }
+                  },
+                  "control": {
+                    "class": "Slider",
+                    "identifier": "parallaxPlane",
+                    "min": 0,
+                    "max": 1,
+                    "step": 0.01,
+                    "labelFormat": "%.2f",
+                    "snapToStep": true
+                  }
+                },
+                {
+                  "class": "Input",
+                  "label": {
+                    "text": {
                       "text": "Alpha test"
                     }
                   },

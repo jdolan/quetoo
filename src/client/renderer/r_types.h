@@ -654,6 +654,13 @@ typedef struct {
   Vec2 stOrigin;
 
   /**
+   * @brief True if the material's textures are sampled clamped, not repeated: every texture
+   * coordinate of the elements lies within the texture, as on a ground that one texture spans,
+   * whose edges would otherwise take on the colour of the opposite edges.
+   */
+  bool clamp;
+
+  /**
    * @brief The subview these elements show, or `NULL` if they show none.
    */
   struct RenderSubview *subview;
@@ -1354,6 +1361,13 @@ typedef struct {
    */
   RenderSkyBlend skyBlend;
   bool skyBlended;
+
+  /**
+   * @brief The worldspawn's `shadow_bounds`, the part of the world that the sun's farthest shadow
+   * cascade spans, from the lowest to the highest of the world's land, or null where it spans the
+   * whole world.
+   */
+  Box3 shadowBounds;
 
 } RenderBspModel;
 

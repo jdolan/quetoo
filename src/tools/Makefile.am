@@ -5,6 +5,8 @@ EXTRA_DIST = \
 	requirements.txt \
 	__init__.py \
 	ai_profile.py \
+	aces_lines.py \
+	test_aces_lines.py \
 	aircraftfu.py \
 	test_aircraftfu.py \
 	blockfu.py \
@@ -23,10 +25,13 @@ EXTRA_DIST = \
 	test_standinfu.py \
 	terracefu.py \
 	test_terracefu.py \
+	terrainfu/aerodromes.py \
+	terrainfu/bridges.py \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
 	terrainfu/chart.py \
+	terrainfu/country.py \
 	terrainfu/dem.py \
 	terrainfu/detail.py \
 	terrainfu/front.py \
@@ -36,8 +41,20 @@ EXTRA_DIST = \
 	terrainfu/london.py \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
+	terrainfu/par.py \
+	terrainfu/raillayer.py \
 	terrainfu/roadmap.py \
+	terrainfu/railnet.py \
+	terrainfu/ring.py \
+	terrainfu/ringedge.py \
+	terrainfu/ringheights.py \
+	terrainfu/ringlines.py \
+	terrainfu/ringworld.py \
+	terrainfu/treeline.py \
+	terrainfu/rails.py \
+	terrainfu/roadnet.py \
 	terrainfu/roads.py \
+	terrainfu/roadwidths.py \
 	terrainfu/streets.py \
 	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
@@ -45,7 +62,15 @@ EXTRA_DIST = \
 	terrainfu/water.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
+	test_roadnet.py \
+	test_railnet.py \
+	test_ring.py \
+	test_rails.py \
+	test_bridges.py \
+	test_par.py \
+	test_aerodromes.py \
 	test_dem.py \
+	bridgefu.py \
 	tools-env.sh \
 	matfu.py \
 	test_matfu.py \
@@ -70,7 +95,8 @@ EXTRA_DIST = \
 	test_toolcommon.py \
 	symbolicate_dmp.py \
 	verify_projects.py \
-	check_published_maps.py
+	check_published_maps.py \
+	check_roads.py
 
 .PHONY: install-tools
 install-tools:

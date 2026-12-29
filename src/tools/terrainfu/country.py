@@ -24,6 +24,8 @@ import numpy as np
 
 from toolcommon import smoothstep
 
+from . import par
+
 
 def _stream(seed: int, k: int):
   return np.random.default_rng([seed, 83, k])
@@ -31,28 +33,21 @@ def _stream(seed: int, k: int):
 
 def _smooth_noise(rng, pixels: int, big: float, wavelength: float):
   """As `ground.noise`, here to keep the import one way."""
-  from scipy.ndimage import zoom
   coarse = max(4, int(round(big / wavelength)) + 3)
-  field = zoom(rng.standard_normal((coarse, coarse)).astype(np.float32), pixels / coarse, order=3, grid_mode=True,
-               mode="grid-wrap")[:pixels, :pixels]
+  field = par.lattice(rng.standard_normal((coarse, coarse)).astype(np.float32), pixels)
   return (field / (2.5 * field.std())).astype(np.float32)
 
 
 def _enlarge(image, pixels: int):
   """An image bilinearly at `pixels` square over the same extent, its texels' edges on the extent's."""
-  from scipy.ndimage import map_coordinates
   k = ((np.arange(pixels) + 0.5) * image.shape[0] / pixels - 0.5).astype(np.float32)
-  out = np.empty((pixels, pixels), dtype=np.float32)
-  for row in range(0, pixels, 512):
-    r, c = np.meshgrid(k[row:row + 512], k, indexing="ij")
-    out[row:row + 512] = map_coordinates(image, (r, c), order=1, mode="nearest")
-  return out
+  return par.map_grid(image, k, k, 1, "nearest").astype(np.float32, copy=False)
 
 
 def lie(colour, heights, size, z_range, preset: dict, seed: int):
   """Paints what the lie of the land shows in the fields, from a heightmap whose corner pixels lie on the terrain's
   corners: convex ground, the rises and the shoulders of slopes, shows its chalk, and concave ground stays damp."""
-  from scipy.ndimage import gaussian_filter, map_coordinates
+  from .par import gaussian_filter, map_coordinates
   settings = preset["lie"]
   pixels = colour.shape[0]
   big = max(size)
@@ -144,7 +139,8 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
   village, a ring of paddocks and orchards. `plots(xs, ys)` gives the colours of back gardens at a band of texels, as
   `ground.gardens` does. None of it lies on `keep`, a mask over the terrain of the airfields. `through`, if given,
   takes how much of each texel stands out of snow: hedges, trees, trodden ground and the beds of gardens. The crowns of the orchards and the hedges rise in `crops`, for the normal map."""
-  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter
   if not buildings:
     return
   settings = preset["girdle"]
@@ -478,7 +474,8 @@ def paths(colour, front, size, preset: dict, seed: int):
   """Paints the footpaths and duckboards that run over the ground about the front without heed of its fields: paths
   behind the line, making for it, and boards across the shelled ground itself."""
   from PIL import Image, ImageDraw
-  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter
   settings = preset["paths"]
   pixels = colour.shape[0]
   coarse = 1024
@@ -533,7 +530,8 @@ def paths(colour, front, size, preset: dict, seed: int):
 def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int):
   """Paints the water that stands over the low ground by the becks in a wet season. `rivers` are the terrain map's at
   the texels. Returns how much of each texel is under it."""
-  from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter, map_coordinates
   settings = preset["flood"]
   pixels = colour.shape[0]
   lo, hi = z_range
@@ -593,7 +591,7 @@ def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int):
 def reeds(colour, water_edge, size, preset: dict, seed: int):
   """Paints a belt of reeds about the broad water, the ponds and lakes, ragged, `water_edge` being each texel's distance
   from the water's edge, in units, negative within it."""
-  from scipy.ndimage import maximum_filter
+  from .par import maximum_filter
   settings = preset["reeds"]
   pixels = colour.shape[0]
   texel = size[0] / pixels
@@ -617,20 +615,15 @@ def reeds(colour, water_edge, size, preset: dict, seed: int):
 def _land(heights, size, z_range, pixels: int, smooth: float = 8.0):
   """The ground's height at a texture's texels, in metres, smoothed over `smooth` units, and its fall to the east and
   to the south, a metre's drop to the metre."""
-  from scipy.ndimage import gaussian_filter, map_coordinates
   lo, hi = z_range
   land = (lo + (hi - lo) * heights).astype(np.float32)
   spacing = size[0] / (land.shape[1] - 1)
-  land = gaussian_filter(land, smooth / spacing)
+  land = par.gaussian_filter(land, smooth / spacing)
   gy, gx = np.gradient(land, spacing)
   k = ((np.arange(pixels) + 0.5) / pixels * (land.shape[0] - 1)).astype(np.float32)
   out = []
   for image in (land, gx, gy):
-    at = np.empty((pixels, pixels), dtype=np.float32)
-    for row in range(0, pixels, 512):
-      r, c = np.meshgrid(k[row:row + 512], k, indexing="ij")
-      at[row:row + 512] = map_coordinates(image, (r, c), order=1, mode="nearest")
-    out.append(at)
+    out.append(par.map_grid(image, k, k, 1, "nearest").astype(np.float32, copy=False))
   return out
 
 
@@ -754,10 +747,16 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   return water
 
 
-def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None):
+def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None, roughness: float = 1.0):
   """Paints the planted fields of a low plain: in a share of the fields, rows of pollarded trees that carry vines along
   the field's own strips, a row each few strides, a crown each few paces along it. `farm` is the fields that the ground
-  is cut into, so that the rows run as their strips do."""
+  is cut into, so that the rows run as their strips do.
+
+  The crowns are metres high, and the ground material's `roughness` multiplies the normal map's slopes as it is drawn:
+  in the relief they are that much shallower, or each row is a wall of black in a low sun. They are a texel or two
+  across, too, and a relief that small is drawn as squares whose edges the sun thresholds into stair steps, so it is
+  softened by a texel."""
+  from .par import gaussian_filter
   from .ground import Fields
   settings = preset["planted"]
   pixels = colour.shape[0]
@@ -771,6 +770,7 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
   ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
   apart, along_apart = settings["rows"], settings["trees"]
+  bump = np.zeros((pixels, pixels), dtype=np.float32)
   for row in range(0, pixels, 256):
     band = slice(row, row + 256)
     r_index, c_index = np.nonzero(low[band] > 0.01)
@@ -789,7 +789,8 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
     here = colour[band][r_index, c_index]
     here += (crown - here) * (tree * 0.85)[:, None]
     colour[band][r_index, c_index] = here
-    crops[band][r_index, c_index] += tree * 1.8
+    bump[band][r_index, c_index] = tree * 1.8
+  crops += gaussian_filter(bump, 1.0) / np.float32(roughness)
 
 
 def braids(colour, bed, size, preset: dict, seed: int):

@@ -14,6 +14,18 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
   front*       the front, the shelled ground as it shows from the air, wherever it is painted over half opaque, which
                the mask fades out beyond, as `terrainfu front` draws one
   heightmap*   the heightmap, the stack of layers read as gray: white is the highest ground
+  rails*       the railways, drawn as the line of each track's middle, two pixels wide or so, wherever it is painted over half
+               opaque (a map need not have one): it is the source of `terrainfu railnet --drawn`, which lays the trains' track
+               along it, and it is written as `<map>-rails.png`, and the woods are cleared from under it as from a road. The
+               layer is what a railway is, and it is read as it is painted
+
+A layer of `roads*` or `forest*` whose name ends in `-aerodromes` is the road that `terrainfu aerodromes` lays to each
+aerodrome, or the trees along it. It is a road, or woods, as any other of its group, but for this: it is left out of
+`<map>-houses.png`, the terrain map as it is without such layers, which `sceneryfu` reads instead of the terrain map,
+because it stands its farms along every road's edge at random, and one road more would move every one of them, and the map
+and its pk3 would be baked again for nothing. The woods are cleared from under such a road, and a texel beyond its edges.
+`<map>-houses.png` is written only when the file has such a layer. This is the one exception to a layer belonging to a
+group by the start of its name, kept in one place: `APART`, below.
 
 `terrainfu pack` makes such a file from a map's images, the other way, each layer in its colour: forest green, roads
 red, the city yellow, water blue and the front brown, over the gray heightmap.
@@ -34,6 +46,13 @@ import time
 from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
+# groups that a map may lack: a map without railways has no layer of them
+OPTIONAL = ("rails",)
+# a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
+# map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
+APART = "-aerodromes"
+APART_OF = ("roads", "forest")
+APART_GROUPS = tuple(group + APART for group in APART_OF)
 
 # runs inside GIMP, which has no other way to be told what to do than its environment. The heightmap is read in 16
 # bits, which an 8 bit file fills exactly; the masks in 8
@@ -46,6 +65,8 @@ from gi.repository import Gegl, Gimp, Gio
 
 source, out = os.environ["TERRAINFU_XCF"], os.environ["TERRAINFU_OUT"]
 groups = os.environ["TERRAINFU_GROUPS"].split(",")
+apart = os.environ["TERRAINFU_APART"]
+apart_of = os.environ["TERRAINFU_APART_OF"].split(",")
 image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
 names = [layer.get_name() for layer in image.get_layers()]
 with open(os.path.join(out, "layers.txt"), "w") as f:
@@ -53,10 +74,14 @@ with open(os.path.join(out, "layers.txt"), "w") as f:
 with open(os.path.join(out, "precision.txt"), "w") as f:
   f.write(str(image.get_precision()))
 for group in groups:
+  # `roads` is the layers of `roads*` that do not end in `-aerodromes`, and `roads-aerodromes` those that do
+  by_end = group.endswith(apart) and group[:-len(apart)] in apart_of
+  prefix = group[:-len(apart)] if by_end else group
   copy = image.duplicate()
   members = 0
   for layer in copy.get_layers():
-    member = layer.get_name().lower().startswith(group)
+    name = layer.get_name().lower()
+    member = name.startswith(prefix) and (prefix not in apart_of or name.endswith(apart) == by_end)
     layer.set_visible(member)
     members += member
   if not members:
@@ -130,6 +155,102 @@ def run_gimp(script: str, env: dict, directory: str, timeout: int = 900) -> None
                      "terrainfu: GIMP did not run the script: is the file a GIMP 3 .xcf, and GIMP 3 the one found?")
 
 
+class XcfError(ValueError):
+  pass
+
+
+# runs inside GIMP, told by a JSON file what to do (see `add_layers`): loads the file, takes out the layers asked, runs the caller's own
+# step, lays the new layers in, and saves. It writes `error` where it stops, and `done` in the end, as `run_gimp` waits for
+ADD_SCRIPT = r"""
+import json
+import os
+import gi
+gi.require_version("Gimp", "3.0")
+gi.require_version("Gegl", "0.4")
+from gi.repository import Gegl, Gimp, Gio
+
+spec = json.load(open(os.environ["TERRAINFU_SPEC"]))
+work = spec["work"]
+
+
+def named(name, patterns):
+  for pattern in patterns:
+    head, star, tail = pattern.lower().partition("*")
+    if (name == head) if not star else (len(name) >= len(head) + len(tail) and name.startswith(head) and name.endswith(tail)):
+      return True
+  return False
+
+
+def edit():
+  image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(spec["source"]))
+  w, h = image.get_width(), image.get_height()
+  if spec["layers"] and (w, h) != tuple(spec["pixels"]):
+    return f"the image is {w} x {h} pixels, not {spec['pixels'][0]} x {spec['pixels'][1]}"
+  for layer in image.get_layers():
+    if named(layer.get_name().lower(), spec["remove"]):
+      image.remove_layer(layer)
+  if spec["also"]:
+    scope = dict(globals(), image=image, w=w, h=h, error=None, extra=spec["extra"])
+    exec(spec["also"], scope)
+    if scope["error"]:
+      return scope["error"]
+  # listed top first: each goes in at the same place, so the last in is the top
+  for name, raw in reversed(spec["layers"]):
+    layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
+    image.insert_layer(layer, None, spec["position"])
+    buffer = layer.get_buffer()
+    buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, raw), "rb").read())
+    buffer.flush()
+  Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(spec["output"]), None)
+  return None
+
+
+error = edit()
+if error:
+  open(os.path.join(work, "error"), "w").write(error)
+open(os.path.join(work, "done"), "w").write("done")
+Gimp.quit()
+"""
+
+
+def add_layers(source: str, output: str, layers=(), directory: str = None, remove=(), position: int = 0, also: str = "", extra=None,
+               timeout: int = 1800) -> None:
+  """Writes the .xcf `output`, which may be `source`, as `source` with `layers` laid in it and the layers named in `remove` taken out, by
+  one pass of GIMP, and every other layer as it was.
+
+  `layers` is a list of (name, RGBA array of the image's size, 8 bits), the first of them the top one, which go in at `position`, the number
+  of layers above them, 0 being above all the others. `remove` is names, each matching the layers of that name whatever the case, or of
+  the start and end that it gives about one `*`, as `roads*-aerodromes`: a pass names what it replaces, and a layer of the name of one it lays
+  stays unless it is named. `also` is a GIMP Python script, which a pass has for itself: it runs after the layers
+  are taken out and before the new ones go in, with `image`, `w`, `h`, `work` (`directory`), `extra` (the dictionary the caller gives, of JSON),
+  GIMP's own `Gimp`, `Gegl` and `Gio`, and `os` in scope, and sets `error` to a message to stop without saving. It raises XcfError for
+  that, and for an array that is not the image's size. `directory` is where the pass keeps its files, and the script's `work`: `render`'s
+  files, the caller's own `mask.raw`."""
+  import json
+  import numpy as np
+  names = []
+  shape = np.shape(layers[0][1]) if layers else (0, 0, 4)
+  for index, (name, rgba) in enumerate(layers):
+    rgba = np.ascontiguousarray(rgba, dtype=np.uint8)
+    if rgba.ndim != 3 or rgba.shape[2] != 4 or rgba.shape != shape:
+      raise XcfError(f"the layer {name} is not an RGBA image of the size of the first")
+    rgba.tofile(os.path.join(directory, f"layer{index}.raw"))
+    names.append((name, f"layer{index}.raw"))
+  for stale in ("error", "done"):  # a kept directory's last run is not this one's
+    if os.path.exists(os.path.join(directory, stale)):
+      os.remove(os.path.join(directory, stale))
+  spec = dict(work=directory, source=os.path.abspath(source), output=os.path.abspath(output), layers=names, remove=list(remove),
+              position=position, also=also, extra=extra or {},
+              pixels=[shape[1], shape[0]])
+  path = os.path.join(directory, "add-layers.json")
+  with open(path, "w") as f:
+    json.dump(spec, f)
+  run_gimp(ADD_SCRIPT, dict(TERRAINFU_SPEC=path), directory, timeout)
+  if os.path.exists(os.path.join(directory, "error")):
+    with open(os.path.join(directory, "error")) as f:
+      raise XcfError(f.read())
+
+
 def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
   """Has GIMP render each group of the .xcf's layers into `directory`, as raw RGBA, and returns the groups' sizes and
   the bits of the file's channels, 8 or more."""
@@ -137,17 +258,20 @@ def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
     if name.endswith((".size", ".rgba")):
       os.remove(os.path.join(directory, name))
   run_gimp(GIMP_SCRIPT, dict(TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory,
-                             TERRAINFU_GROUPS=",".join(GROUPS)), directory, timeout)
+                             TERRAINFU_GROUPS=",".join(GROUPS + OPTIONAL + APART_GROUPS), TERRAINFU_APART=APART,
+                             TERRAINFU_APART_OF=",".join(APART_OF)), directory, timeout)
   with open(os.path.join(directory, "layers.txt")) as f:
     for layer in f.read().split("\n"):
-      if not layer.lower().startswith(GROUPS):
+      if not layer.lower().startswith(GROUPS + OPTIONAL):
         print(f"terrainfu xcf: the layer {layer!r} is in no group, and is not used", file=sys.stderr)
   with open(os.path.join(directory, "precision.txt")) as f:
     bits = 8 if "U8" in f.read().upper() else 16
   sizes = {}
-  for group in GROUPS:
+  for group in GROUPS + OPTIONAL + APART_GROUPS:
     path = os.path.join(directory, group + ".size")
     if not os.path.exists(path):
+      if group in APART_GROUPS or group in OPTIONAL:
+        continue
       raise SystemExit(f"terrainfu xcf: the .xcf has no layer named {group}*, which the map needs")
     with open(path) as f:
       sizes[group] = tuple(int(n) for n in f.read().split())
@@ -175,9 +299,12 @@ def smooth(values, sigma: float):
   return np.apply_along_axis(lambda col: np.convolve(col, kernel, mode="valid"), 0, padded)[:values.shape[0], :values.shape[1]]
 
 
-def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0) -> dict:
+def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None) -> dict:
   """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
-  image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units."""
+  image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units. `rails`, the lines of the
+  map's railway (`terrainfu/rails.py`), have the woods cleared from under them, as a road's are, a texel to each side, in the terrain
+  map and not in the houses image. A file's own `rails` layer is the railway, and `rails` is not read then: what is drawn there is cleared
+  from the woods, and it is written as a mask, `rails`, wherever it is painted over half opaque, if it is painted anywhere."""
   import numpy as np
   from PIL import Image
   from .front import from_band
@@ -189,6 +316,38 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # the terrain map's channels are as opaque as their layers, so that thin woods, and a road's soft edge, keep their
   # levels; the city and the front are where they are painted over half
   terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
+  houses = None
+  roads, forest = (group + APART for group in APART_OF)
+  if roads in groups or forest in groups:
+    # the map as it was without them is kept for sceneryfu, which stands the houses and farms by the roads' edges, and by
+    # its woods
+    houses = terrain
+    terrain = terrain.copy()
+  if roads in groups:
+    # these are roads, red, and no tree stands on one or a texel from its edge
+    from scipy.ndimage import maximum_filter
+    laid = opacity(roads)
+    clear = np.clip(maximum_filter(laid, size=3) * 2.0, 0.0, 1.0)
+    terrain[..., 0] = np.maximum(houses[..., 0], np.round(laid * 255).astype(np.uint8))
+    terrain[..., 1] = np.round(houses[..., 1] * (1.0 - clear)).astype(np.uint8)
+  if forest in groups:
+    # and the trees that line them stand where they are laid, as the woods do
+    terrain[..., 1] = np.maximum(terrain[..., 1], np.round(opacity(forest) * 255).astype(np.uint8))
+  drawn = None
+  if "rails" in groups:
+    drawn = opacity("rails") >= 0.5
+    if drawn.any():
+      # the layer is the railway, and the line that is laid is its: what it clears is the layer's, and not the last track's
+      rails = drawn
+    else:
+      drawn = None
+  if rails is not None and (not isinstance(rails, list) or rails):
+    # a railway is cut through a wood as wide as a road, and no tree stands on it or a texel from its edge; it is never written in
+    # red, which is the roads'
+    from scipy.ndimage import maximum_filter
+    from .rails import GRASS_KEEP, raster
+    clear = np.clip(maximum_filter(raster(rails, size, terrain.shape[0], GRASS_KEEP), size=3) * 2.0, 0.0, 1.0)
+    terrain[..., 1] = np.round(terrain[..., 1] * (1.0 - clear)).astype(np.uint8)
   city = opacity("city") >= 0.5
   front = from_band(opacity("front") >= 0.5, size, fade)
 
@@ -205,12 +364,17 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     height = height.reshape(heightmap_pixels, step, heightmap_pixels, step).mean(axis=(1, 3))
   height = np.clip(smooth(height, sigma), 0.0, 1.0)
 
-  return {
+  made = {
     "heightmap": Image.fromarray(np.round(height * 65535).astype(np.uint16)),
     "terrain": Image.fromarray(terrain, "RGB"),
     "city": Image.fromarray(np.where(city, 255, 0).astype(np.uint8), "L"),
     "front": Image.fromarray(np.round(front * 255).astype(np.uint8), "L"),
   }
+  if houses is not None:
+    made["houses"] = Image.fromarray(houses, "RGB")
+  if drawn is not None:
+    made["rails"] = Image.fromarray(np.where(drawn, 255, 0).astype(np.uint8), "L")
+  return made
 
 
 def add_arguments(p):
@@ -226,6 +390,8 @@ def add_arguments(p):
                       "for one of 8 bits, 0 for one of 16 or more)")
   p.add_argument("--fade", type=float, default=450.0,
                  help="how far the front's mask fades across its painted edges, as `terrainfu front --fade` (default 450)")
+  p.add_argument("--rails", metavar="FILE", help="the railway, the corners of its `_rails.ent` or its mask over the same extent: its lines "
+                                                 "have the woods of the terrain map cleared from under them, as wide as a road's")
   p.add_argument("--keep", metavar="DIR", help="keeps GIMP's raw layers in this directory, for a look")
 
 
@@ -239,9 +405,17 @@ def run(args) -> int:
   os.makedirs(directory, exist_ok=True)
   try:
     sizes, bits = render(args.xcf, directory)
-    groups = {group: load(directory, group, sizes[group]) for group in GROUPS}
+    groups = {group: load(directory, group, size) for group, size in sizes.items()}
     sigma = args.smooth if args.smooth is not None else (1.0 if bits == 8 else 0.0)
-    made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade)
+    rails = None
+    if args.rails:
+      from .rails import read as read_rails
+      try:
+        rails = read_rails(args.rails, args.size)
+      except ValueError as e:
+        print(f"terrainfu xcf: {e}", file=sys.stderr)
+        return 1
+    made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade, rails)
     for suffix, image in made.items():
       path = os.path.join(args.output, f"{name}-{suffix}.png")
       image.save(path, optimize=True)

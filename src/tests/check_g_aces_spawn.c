@@ -561,6 +561,40 @@ START_TEST(bot_crews_two_seater)
 END_TEST
 
 /**
+ * @brief A bot that names no aircraft is drawn one that its field keeps, as a bot whose own it does not keep
+ * is, and is not given the roster's first for its team's field keeping it: the Central Powers' bots on a map
+ * played as it was built all flew the AEG G.IV, which sorts first. A player that named none still is.
+ */
+START_TEST(bot_without_aircraft_is_drawn_one)
+  {
+    const int32_t first = 0;
+    const int32_t armed = Test_ArmedAircraft();
+    ck_assert_int_ne(first, armed);
+
+    Str_Format(gameAerodromes[0].aircraft, sizeof(gameAerodromes[0].aircraft), "%s %s", Pm_Aircraft(first)->name,
+               Pm_Aircraft(armed)->name);
+
+    // one other bot flies the first, so that it is not a two-seater that this one is short of
+    struct GameAi bots[4];
+    GameClient *cl = Test_Client(0, NULL, NULL);
+    cl->ai = &bots[0];
+
+    for (int32_t i = 1; i < 4; i++) {
+      Test_Client(i, NULL, NULL)->ai = &bots[i];
+      gameAircraft[i].index = i == 1 ? first : armed;
+    }
+
+    for (int32_t i = 0; i < 20; i++) {
+      ck_assert_int_eq(armed, G_SpawnAircraft(cl, &gameAerodromes[0]));
+    }
+
+    // a player that asked for none is given the first
+    cl->ai = NULL;
+    ck_assert_int_eq(first, G_SpawnAircraft(cl, &gameAerodromes[0]));
+  }
+END_TEST
+
+/**
  * @brief In team play, a pilot is not given an aircraft that the other team flew.
  */
 START_TEST(spawn_aircraft_is_the_teams)
@@ -906,6 +940,17 @@ static CollisionTrace Test_TraceSlope(const Vec3 start, const Vec3 end, const Bo
   return (CollisionTrace) { .fraction = .5f, .end = MakeVec3(start.x, start.y, 300.f + (start.x - 100.f) / 10.f) };
 }
 
+static char testRuinAsked[MAX_QPATH];
+static bool testRuinExists = true;
+
+/**
+ * @brief Answers whether a hangar's ruin exists as the test says, and keeps the path it was asked for.
+ */
+static bool Test_RuinExists(const char *path) {
+  Str_Copy(testRuinAsked, path, sizeof(testRuinAsked));
+  return testRuinExists;
+}
+
 /**
  * @brief A hangar on a slope stands on the highest ground under its footprint, and is solid down to the lowest.
  */
@@ -915,14 +960,17 @@ START_TEST(hangar_slope)
   gi.ModelIndex = Test_ModelIndex;
   gi.LinkEntity = Test_LinkEntity;
   gi.Trace = Test_TraceSlope;
+  gi.FileExists = Test_RuinExists;
+  testRuinExists = true;
+  gameNumHangars = 0;
 
-  List *defs = Entity_LoadAll("{ \"classname\" \"misc_hangar\" \"origin\" \"100 200 300\" }\n");
+  List *defs = Entity_LoadAll("{ \"classname\" \"func_hangar\" \"origin\" \"100 200 300\" }\n");
 
   GameEntity ent = { .inUse = true, .s.origin = MakeVec3(100.f, 200.f, 300.f) };
   ent.def = defs->head->element;
-  ent.classname = "misc_hangar";
+  ent.classname = "func_hangar";
 
-  G_misc_hangar(&ent);
+  G_func_hangar(&ent);
   ck_assert_float_eq_tol(301.497f, ent.s.origin.z, .01f);
   ck_assert_float_eq_tol(-2.994f, ent.bounds.mins.z, .01f);
   ck_assert_float_eq_tol(8.1f, ent.bounds.maxs.z, .01f);
@@ -942,18 +990,21 @@ START_TEST(hangar_box)
   gi.ModelIndex = Test_ModelIndex;
   gi.LinkEntity = Test_LinkEntity;
   gi.Trace = Test_TraceNothing;
+  gi.FileExists = Test_RuinExists;
+  testRuinExists = true;
+  gameNumHangars = 0;
 
   const float angles[] = { 0.f, 90.f, 180.f, 270.f };
   for (size_t i = 0; i < lengthof(angles); i++) {
 
-    List *defs = Entity_LoadAll("{ \"classname\" \"misc_hangar\" \"origin\" \"100 200 300\" }\n");
+    List *defs = Entity_LoadAll("{ \"classname\" \"func_hangar\" \"origin\" \"100 200 300\" }\n");
 
     GameEntity ent = { .inUse = true };
     ent.def = defs->head->element;
-    ent.classname = "misc_hangar";
+    ent.classname = "func_hangar";
     ent.s.angles = MakeVec3(0.f, angles[i], 0.f);
 
-    G_misc_hangar(&ent);
+    G_func_hangar(&ent);
     ck_assert_int_eq(SOLID_BOX, ent.solid);
     ck_assert_int_ne(0, ent.s.model1);
 
@@ -966,6 +1017,72 @@ START_TEST(hangar_box)
     Entity_Free(defs->head->element);
     release(defs);
   }
+}
+END_TEST
+
+/**
+ * @brief A hangar's ruin is its model's name with -ruin before the .obj, or its `ruin` key's; a hangar with no such
+ * ruin is no part of a blast, and a level holds a limited number of them.
+ */
+START_TEST(hangar_ruin_names)
+{
+  gi.EntityValue = Entity_Value;
+  gi.ModelIndex = Test_ModelIndex;
+  gi.LinkEntity = Test_LinkEntity;
+  gi.Trace = Test_TraceNothing;
+  gi.FileExists = Test_RuinExists;
+  gi.Warn = Test_Warn;
+
+  const struct {
+    const char *keys, *ruin;
+  } cases[] = {
+    { "", "models/mapobjects/buildings/hangar/hangar-ruin.obj" },
+    { "\"model\" \"models/mapobjects/buildings/hangar/hangar-medium.obj\"", "models/mapobjects/buildings/hangar/hangar-medium-ruin.obj" },
+    { "\"model\" \"models/mapobjects/buildings/hangar/hangar-large.obj\"", "models/mapobjects/buildings/hangar/hangar-large-ruin.obj" },
+    { "\"model\" \"models/x/shed.obj\" \"ruin\" \"models/x/rubble.obj\"", "models/x/rubble.obj" },
+  };
+
+  for (size_t i = 0; i < lengthof(cases); i++) {
+    testRuinExists = true;
+    gameNumHangars = 0;
+
+    List *defs = Entity_LoadAll(va("{ \"classname\" \"func_hangar\" \"origin\" \"100 200 300\" %s }\n", cases[i].keys));
+    GameEntity ent = { .inUse = true };
+    ent.def = defs->head->element;
+    ent.classname = "func_hangar";
+
+    G_func_hangar(&ent);
+    ck_assert_str_eq(testRuinAsked, cases[i].ruin);
+    ck_assert_int_eq(gameNumHangars, 1);
+    ck_assert_ptr_eq(gameHangars[0].ent, &ent);
+    ck_assert_int_eq(gameHangars[0].aerodrome, -1);
+
+    // none by that name: it stands for good, which is no hangar of the table's
+    testRuinExists = false;
+    gameNumHangars = 0;
+    GameEntity bare = { .inUse = true };
+    bare.def = defs->head->element;
+    bare.classname = "func_hangar";
+    G_func_hangar(&bare);
+    ck_assert_int_eq(gameNumHangars, 0);
+    ck_assert_int_eq(bare.solid, SOLID_BOX);
+
+    Entity_Free(defs->head->element);
+    release(defs);
+  }
+
+  // a level's hangars beyond its table's are scenery
+  testRuinExists = true;
+  gameNumHangars = G_MAX_HANGARS;
+  List *defs = Entity_LoadAll("{ \"classname\" \"func_hangar\" \"origin\" \"0 0 0\" }\n");
+  GameEntity extra = { .inUse = true };
+  extra.def = defs->head->element;
+  extra.classname = "func_hangar";
+  G_func_hangar(&extra);
+  ck_assert_int_eq(gameNumHangars, G_MAX_HANGARS);
+  Entity_Free(defs->head->element);
+  release(defs);
+  gameNumHangars = 0;
 }
 END_TEST
 
@@ -1020,11 +1137,13 @@ void Test_AddGameSpawnTests(TCase *tcase) {
   tcase_add_test(tcase, client_info_is_the_aircraft);
   tcase_add_test(tcase, spawn_aircraft_is_kept);
   tcase_add_test(tcase, bot_crews_two_seater);
+  tcase_add_test(tcase, bot_without_aircraft_is_drawn_one);
   tcase_add_test(tcase, spawn_aircraft_is_the_teams);
   tcase_add_test(tcase, aircraft_choices);
   tcase_add_test(tcase, spawn_aircraft_clears_wakes);
   tcase_add_test(tcase, hangar_box);
   tcase_add_test(tcase, hangar_slope);
+  tcase_add_test(tcase, hangar_ruin_names);
   tcase_add_test(tcase, aircraft_swap_in_flight);
   tcase_add_test(tcase, aircraft_swap_needs_cheats);
   tcase_add_test(tcase, aircraft_swap_on_the_ground);

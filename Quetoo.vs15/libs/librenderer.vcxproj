@@ -101,6 +101,7 @@
     <None Include="..\..\src\client\renderer\shaders\shadow_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\sky_blend_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\sky_fs.glsl" />
+    <None Include="..\..\src\client\renderer\shaders\sky_far_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\sky_vs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\soften_fs.glsl" />
     <None Include="..\..\src\client\renderer\shaders\sprite_fs.glsl" />

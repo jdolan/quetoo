@@ -167,10 +167,36 @@ void G_CollideAircraft(GameClient *cl) {
 void G_ForgetTouches(const GameClient *cl) {
 }
 
-static int32_t aircraftHits;
+/**
+ * @see tests_g_aces.h
+ */
+int32_t testAircraftHits;
 
 void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 normal) {
-  aircraftHits++;
+  testAircraftHits++;
+}
+
+/**
+ * @see tests_g_aces.h
+ */
+TestBlastEvent testBlast;
+
+void G_AircraftBlast(const GameEntity *ent, GameAircraftEffect effect) {
+  testBlast.entity = ent;
+  testBlast.effect = effect;
+  testBlast.count++;
+}
+
+/**
+ * @see tests_g_aces.h
+ */
+TestCrashEvent testCrash;
+
+void G_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity) {
+  testCrash.origin = origin;
+  testCrash.velocity = velocity;
+  testCrash.entity = entity;
+  testCrash.count++;
 }
 
 /**
@@ -196,7 +222,10 @@ bool G_FireWeapon(GameClient *cl) {
   return false;
 }
 
+GameEntity *testFreed;
+
 void G_FreeEntity(GameEntity *ent) {
+  testFreed = ent;
 }
 
 void G_RadiusDamage(GameEntity *inflictor, GameEntity *attacker, GameEntity *ignore, int32_t damage,
@@ -524,6 +553,9 @@ void Test_SetUpGame(void) {
   static Cvar aiSortie = { .name = "g_aiSortie" };
   g_aiSortie = &aiSortie;
 
+  static Cvar vehicleLog = { .name = "g_vehicleLog" };
+  g_vehicleLog = &vehicleLog;
+
   memset(&gi, 0, sizeof(gi));
   gi.Debug = Test_Debug;
   memset(&gameLevel, 0, sizeof(gameLevel));
@@ -540,6 +572,7 @@ void Test_SetUpGame(void) {
   testNumAllocatedEntities = 0;
   memset(testAllocatedEntities, 0, sizeof(testAllocatedEntities));
   testCrashKills = false;
+  memset(&testBlast, 0, sizeof(testBlast));
 
   gameTeamList[TEAM_RED].id = TEAM_RED;
   gameTeamList[TEAM_BLUE].id = TEAM_BLUE;
@@ -973,7 +1006,7 @@ GameBalloon *Test_SpawnBalloon(const char *string, const GameTeam *team) {
   testBalloonEntity.def = defs->head->element;
   testBalloonEntity.classname = Entity_Value(testBalloonEntity.def, "classname")->string;
 
-  G_misc_balloon(&testBalloonEntity, team);
+  G_func_balloon(&testBalloonEntity, team);
 
   testBalloonEntity.def = NULL;
   testBalloonEntity.classname = NULL;

@@ -335,6 +335,14 @@ static void Cg_AnchorProjectile(ClientEntity *ent) {
 }
 
 /**
+ * @brief The tail of the `Cg_InterpolateEntity` chain: the entity is where the engine's interpolation put it.
+ */
+static void Cg_InterpolateEntity_Common(ClientEntity *ent) {
+}
+
+CGameInterpolateEntityHook Cg_InterpolateEntity = Cg_InterpolateEntity_Common;
+
+/**
  * @brief Interpolate the current frame, processing any new events and advancing the simulation.
  */
 void Cg_Interpolate(const ClientFrame *frame) {
@@ -350,6 +358,8 @@ void Cg_Interpolate(const ClientFrame *frame) {
     EntityState *s = &cgi.client->entityStates[snum];
 
     ClientEntity *ent = &cgi.client->entities[s->number];
+
+    Cg_InterpolateEntity(ent);
 
     Cg_EntitySound(ent);
     Cg_EntityEvent(ent);

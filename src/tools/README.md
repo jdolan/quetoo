@@ -58,11 +58,12 @@ what they cannot find there.
 - `aircraftfu.py`: aces aircraft viewer with its crew, propellers, deflected control surfaces and gun markers, and eye and seat editor
 - `brushfu.py`: generate curved and straight arched-hallway brushwork as integer-exact Valve 220 `.map` entities
 - `terrainfu/`: make a map's terrain, one subcommand a step: `xcf`, `pack`, `detail`, `heights`, `dem`, `map`,
-  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams` and `chart`
+  `roads`, `streets`, `grade`, `brushes`, `ground`, `front`, `mask`, `teams`, `roadnet`, `bridges`, `railnet`, `aerodromes` and `chart`
 - `sceneryfu.py`: stand a map's buildings along its roads, each in a hull of clip
 - `standinfu.py`: stand each of a map's buildings in a brush of its own shape, which the BSP draws at any distance
 - `terracefu.py`: build a painted city up in terraces, houses joined wall to wall down both sides of its streets
 - `blockfu.py`: stand a town's street blocks as solid blocks, one brush each, for a town too large to build house by house
+- `bridgefu.py`: stand the decks that carry a map's roads over its rivers, from its bridges file
 - `londonfu.py`: build London house by house, as a list of terraces that the aces client game draws
 - `grassfu.py`: make misc_grass's models from a pack of grass cards, and its mask of the fields from a terrain map
 - `mapfile.py`: `.map` reading and writing, Valve 220 faces and image sampling, shared by the map tools, and the `-i` and `-o` of
@@ -89,6 +90,7 @@ what they cannot find there.
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
 - `check_published_maps.py`: Check that the engine loads the maps that players download, before a release
+- `check_roads.py`: Check a map's `_roads.ent`, from `terrainfu roadnet`, against its painted roads
 
 ## brushfu
 
@@ -190,9 +192,16 @@ lists a subcommand's options.
 | `terrainfu streets` | the terrain map again, its roads at one width and its city's blocks cut by lanes | the terrain map and city mask |
 | `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
+| `terrainfu ring-heights` | the heights of the land past a map's edge, a 16 bit grayscale PNG of the whole world square | the heightmap |
+| `terrainfu ring-world` | the world's heightmap and terrain map, for `terrainfu ground` to paint the ring's ground from | the map's, and the ring's heights |
+| `terrainfu ring` | the land past the map's edge as brushes of its own, and a sky box about the world, a stage of the map's pipe | the map, its heightmap and the ring's heights |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
 | `terrainfu teams` | the grid of which team holds the ground at each place | the front's mask, a scenario |
+| `terrainfu aerodromes` | a road from each aerodrome's hangars to the nearest road, as a layer of the map's `.xcf` | a layered `.xcf`, the aerodromes' scenario part and, to keep off its buildings, the generated `.map` |
+| `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
+| `terrainfu railnet` | a railway for each team, the flattest way between points chosen by hand, as one chain of `path_corner` a line, which trains run both ways | the heightmap, terrain map and front's mask, and a points file |
+| `terrainfu raillayer` | a map's first railway, drawn once as the layer `rails` of its `.xcf`, which the painter owns from then on | a layered `.xcf` and `_rails.ent` |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -214,7 +223,8 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   them. `terrainfu xcf` runs GIMP's `gimp-console-3.*`, found on the PATH, in `/Applications/GIMP.app`, or named
   by the `GIMP` environment variable, and has it stack each group of layers. It takes a minute or two.
 - A layer is in the group that its name starts with: `forest*` the woods, `roads*`, `water*` the rivers and lakes,
-  `city*` the city, `front*` the front and `heightmap*` the ground's height, white the highest. Several layers
+  `city*` the city, `front*` the front, `heightmap*` the ground's height, white the highest, and `rails*`, which a map
+  may lack (see below). Several layers
   of a group are stacked as GIMP stacks them, with their blend modes, opacity and filters, so `heightmap` the noise
   and `heightmap2` the blurred rivers cut into it are one heightmap. Every group must have a layer; a layer that is
   in none is named and not used. A hidden layer is not used.
@@ -223,6 +233,22 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   density, and none where it is less, so a wood painted faintly has no trees at all: paint a wood as green as a wood.
 - The city is wherever its layer is painted over half opaque, as `terrainfu ground --city` and sceneryfu's `--city`
   read its mask.
+- A layer of `roads*` or `forest*` whose name ends in `-aerodromes` is the road that `terrainfu aerodromes` lays to each
+  aerodrome, or the trees along it. It is a road, or woods, as any other of its group: red in the terrain map, or green,
+  and the woods are cleared from the road and a texel beyond its edges. But it carries no houses: `NAME-houses.png` is the
+  terrain map as it is without such layers, which is what sceneryfu reads, since it stands its farms along every road's
+  edge at random, and one road more would move all of them, and so bake the whole map and its pk3 again. It is written only
+  when the file has such a layer. A map that has them sets `<map>_AERODROMES` in aces-data's maps Makefile, which reads
+  houses where the map's buildings are stood. The end of the name is the one exception to a layer belonging to a group by
+  its start, and `APART` in `xcf.py` is the one place it is kept.
+- A layer `rails*` is the map's railway: each track's middle drawn as a line two pixels wide or so, wherever it is painted over half
+  opaque. It is written as `NAME-rails.png`, a mask over the terrain's extent, only when something is painted there; the woods of
+  the terrain map are cleared from under what is drawn, as from a road (and `--rails` is not read then: the drawing is the railway,
+  and not the last track laid), and `terrainfu railnet --drawn` lays the trains' track along it. Paint a railway there, and it is a
+  railway: a line drawn that the map's rails file does not name stops `make rails-<map>` with an error.
+- `--rails FILE`, a railway's corners (`scenarios/<map>/_rails.ent`) or its mask, cuts the woods of the terrain map through under its
+  lines, as wide as a road is painted and a texel to each side, so that no tree stands on a track. It is never written in red, which is
+  the roads', and `NAME-houses.png` has no cutting.
 - The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
   is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
   `terrainfu front` draws from points fades, so the front-line trenches, where the mask is 0.8, lie about a fifth of
@@ -466,6 +492,7 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--water-river-depth` | 3 | how far a river's bed lies below its water where the blue is densest, away from its shores |
 | `--water-pond-depth` | 10 | the same for a pond, a body of water not much longer than it is wide |
 | `--water-freeboard` | 1 | how far the water lies below the lowest bank beside it |
+| `--water-max-below` | 40 | how far a bed may lie under the lowest ground beside it before it is an error |
 | `--water-refine` | 4 | how many finer cells across each cell that the water touches is split into |
 | `--water-margin` | 1 | how many cells more, all round, are refined, or with `--tolerance` how many finest leaves |
 | `--tolerance` | none | lay each cell as a quadtree whose leaves halve until the ground is within this many units of the heightmap's |
@@ -497,6 +524,23 @@ take small leaves and its flat bed large ones. The leaves halve the cell's grid 
 is `--cell` / 2^n across, the nearest to `--finest`; a cell of 188 with `--finest 23` halves three times, to 23
 or 24. A vertex inside the edge of a larger leaf takes the height on that edge's line, exactly, as a refined
 cell's seam does, so that no crack opens.
+
+A river's water is held under the lowest ground a few pixels about it, and averaged over the reach downstream, so that on a
+fall it lies under the ground by about 35 m of run to the unit of slope: a river in a valley, falling a hundredth, by a
+third of a metre, and a brook down a hillside of 0.4, by a dozen, in a trench whose sheer walls the finest leaves cannot
+grade. Where the water is no wider than `STREAM_WIDTH` (40 m) for `BANK_REACH` pixels about, and the ground under it falls at
+least `STREAM_SLOPE` (0.12), it is a stream's: held by the ground that touches it alone, and not averaged downstream, it
+keeps within a pixel's fall and the freeboard of the ground. A map opts in with `terrainfu brushes --water-streams`
+(Cappy's `<map>_WATER_STREAMS` in the Makefile); without it every river is planned as it was, bit for bit. The rule also moves
+water that is not a stream's: below a stream the chain that lets no water rise downstream carries its level on (a quarter of a metre
+in a river, now and then), and a reach of 40 to 60 m beside a stream takes its average with the stream's pixels, which on Verdun moves 834
+pixels of water wider than 40 m, by as much as 13 m (they are a dip that the old average made, filled), which is why it is a choice of the
+map that makes the water, and not of every one.
+
+A stream cannot lose the rim: a dry vertex within a leaf and a half of the water takes the water's height, so the water
+lies under the ground of every vertex that near it, and a stream painted across a slope lies under its downhill ground by the
+slope across it times about 65 m. Paint a stream down the fall line. Cappy's south-west stream, painted across a hillside of
+0.2 to 0.5, lay 22.6 under the ground at its deepest; painted down the fall line it lies 2 to 5 under it, and 11 at the most.
 
 The shoreline is where the water's plane meets the ground's, a straight line across each triangle, so the
 leaves within `--shore-width` of the water's painted edge, either side, halve on down to `--shore`. The water is
@@ -536,7 +580,11 @@ carve is made in memory, as the terrain is built, and `terrainfu ground` paints 
 Each body of water, a connected region of blue, is made in three steps.
 
 1. **Plan, relative to the ground.** The body's mouth is its lowest ground, and its pixels are ordered from it
-   by geodesic distance within the body. Its banks are the lowest ground just outside it, a little smoothed,
+   by geodesic distance within the body. A body with more than one low end, where ridges more than 18 units
+   high part its ground (`PROMINENCE`), has a mouth at each: the body is divided at its ridges (a watershed
+   of the ground within it), each part is ordered from its own mouth, and the water rises to the ridge between
+   two from both sides, as a stream does, in place of being held at the height of the lower end's banks and
+   cut through the ridge as a canyon. A ridge lower than that is cut through, as it always was. Its banks are the lowest ground just outside it, a little smoothed,
    and the ground at every vertex outside it that can share a triangle with one in it, which is a bank of the
    pixel of the body nearest it alone. The water can be no higher than the banks beside it less `--water-freeboard`,
    nor higher than any water upstream of it, so that it never rises downstream: it is the lowest limit of the
@@ -547,7 +595,10 @@ Each body of water, a connected region of blue, is made in three steps.
    whose length is under eight times its width, takes the lowest of its limits, so that it is flat, as is
    any water whose banks are level. A bed lies below the water by `--water-river-depth` or
    `--water-pond-depth` where the blue is 1, away from the shores, and reaches half a finest cell beyond
-   the blue, so that the cells about it are refined.
+   the blue, so that the cells about it are refined. A bed that lies more than `--water-max-below` (40) under
+   the lowest ground beside it is an error, as a canyon is: a river that runs over a ridge, which the plan
+   above would have cut through, was 209 under it on Cappy. A flat lake on a slope lies as much as 36 under
+   the bank on its high side.
 2. **Refine the cells along the water, and lay them along the rivers.** Each cell that a bed reaches, and
    `--water-margin` cells more all round, is split into `--water-refine` by `--water-refine` finer cells.
    Where a refined cell borders a coarse one, its vertices lie exactly on the coarse edge's line, at heights
@@ -588,6 +639,87 @@ material must not reflect: `SURF_REFLECT` holds `MAX_BSP_REFLECTIONS`, 64, plane
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.
 
+### terrainfu ring-heights, terrainfu ring-world, terrainfu ring
+
+From the air a map is a square of land on a grey sea. The ring (#1368) is the land past its edge, out to `--ring-size`
+across, 64000 by default: the world's limit is 65536, and the sky box's walls need room inside it.
+
+`terrainfu ring-heights OUT.png --heightmap H.png --size S --z-range MIN MAX --ring-z-range MIN MAX` makes its heights, one
+16 bit PNG of the whole world, `--pixels` across (8192, so about 8 units a pixel), which the ring-z-range stands for. It is
+coarse land of long wavelengths only, with the mean of the map's edge and the deviation of its heights (`--level`,
+`--relief`), and where it meets the map there is no step: the ring is the coarse land plus the offset between the two at the
+edge, which dies away over `--reach` (2000 units) and is smoothed along the edge (`--smooth`), and the edge's own roughness, which
+dies away over `--edge-reach` (120), so that at the edge the ring is the map's height. The inside of the square is
+the same offset carried inward, which nothing reads. The seed is fixed. It needs numpy and scipy, for the 8192 square.
+
+`terrainfu ring-world HEIGHTMAP.png TERRAIN.png --heightmap H --terrain T --ring R.png ...` makes what `terrainfu ground` paints the
+ring's ground from: the world's heightmap (the map's inside its extent, the ring's outside) and terrain map (the map's in the middle of an
+empty world, whose fields the painter fills; the woods of a ring are noise, `--woods` of it, easing in from the edge over `--ease` units, since an
+invented map has nowhere to fetch them from). Paint it a season at a time with `terrainfu ground WORLD-HEIGHTMAP OUT.jpg --size 64000 64000
+--z-range RING-MIN RING-MAX --terrain WORLD-TERRAIN --preset P --season S --pixels 8192`, which takes 40 seconds and 15 GB.
+With `--front MASK` too, `ring-world` also writes the world's front mask (`--front-out`): the map's, and where the front leaves the map
+by an edge, the same band carried straight on outward to the world's end, the shape that it has at the edge, leaning along it at the heading that
+it leaves by (fitted over the last 1500 units) with a slow sway, none where it leaves. Paint it with `terrainfu ground --front
+WORLD-FRONT --front-coarse`: a texel of 8 units cannot hold a trench or a coil of wire, so the painter lays earth and the craters that a
+texel can hold, and the 64 km of the world cost 25 GB and a minute and a quarter, and not the raster of the world at 4 units a cell
+that the full painter makes (a texel of 4 units or less is the full painter's, bit for bit).
+The fields line up across the edge when the ring's paint is given the map's size for them, `--fields-size 16224 16224`: the parcel
+tables are drawn at that size, as the map's own are, and a point beyond them takes the cell that wraps round to it, so that each parcel on the
+edge has the same shape, strips and crop on both sides, and the fields repeat every 16 km further out (a texel that is inside the
+tables takes its own cell, so no existing ground moves).
+A river or a road that leaves the map by an edge goes on over the ring (`ringlines.py`): `exits` finds each run of the terrain map's blue
+or red along a border, the heading it leaves by (fitted over the 800 units behind it) and its width there, and a `Course` carries it out
+along that heading with a slow sway, none at the border. A river keeps the shape of its bed across, the dip of the map's edge heights
+below the line between its banks (`river_shape`), narrowing to a fifth of its width and shallowing to nothing by 5000 units out, where it dies
+into the land: `ring-world` paints it blue and cuts the bed into the world's heights, so that the water lies low, and `terrainfu ring
+--terrain` cuts the same bed into the ring's brushes, whose leaves follow it, down to 2.5 units off the ground for the first 3000 units
+(`zones`). There are no water brushes in the ring: the ground paints the water, as it does the land's. A road (a run of red no wider than 60
+units along a border, which is a road and not one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading
+over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8, and the ring's painting
+of a field that the map paints too may differ from it in colour, so that the field changes in a straight line along the edge. The map's ground
+keeps its colours: `terrainfu ground --edge-soften 0.8 --edge-ease 350` takes its sharpness, over its outermost 350 units, 80% of the way to a
+texel of the ring's (`--edge-ring-size` over `--edge-ring-pixels`). The ring's ground, painted after the map's, takes the map's colours:
+`terrainfu ground --edge-map GROUND.jpg --edge-ease 350 --fields-size MAP MAP` finds each texel beyond the edge a nearest point of it, and
+if the ring's colour there, at the scale of a field (24 units), is within 0.1 of that point's (the same field, going on) multiplies it by
+the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
+the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
+
+The seam that is left shows from the air, and the ground's sharpness with it, so a map with a ring has woods over it:
+`terrainfu treeline WORLD-TERRAIN.png OUT.png --world-size 64000 --size 16224 --preset picardy` writes `charts/<map>/treeline.png`, a
+mask whose green is whole parcels of the fields, as `ground` cuts them (`Parcels`, from the preset's seed and spacing, so a map's ground and its
+ring's, and this, cut the same), that the edge cuts across: a few hundred units each, up to their hedges, and none follows the edge. A
+parcel is one if the edge runs through it with a fair share of it each side, if it lies 200 from a river and 300 from the front and is not
+already wood, and if the noise along the edge opens its stretch to woods and a throw of its own favours it; no two are side by side, and
+`--hectares` (520) is the most that they cover in all, whole parcels at a time, which is what costs trees: Cappy's come to 21 woods over
+about a sixth of its edge, bare for a thousand units and more between them, where the fields simply go on. They keep 8 off the roads and
+rivers of the world's terrain map and off its woods. The mask reaches `--margin` (800) beyond the edge, more than a parcel does; a parcel that
+reaches the mask's own edge is left bare. A `misc_vegetation` that names it as its `mask`, over `size` of the same width (the map's scenarios carry
+one for each tree, with a seed of its own and the woods' density), plants their trees, which the client draws as far as it draws any
+(1,024 m); and `terrainfu ground --treeline MASK --treeline-margin 800` paints the forest floor under it, in the map's ground and the
+ring's, which is what shows above that.
+
+`terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
+registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that
+`terrainfu brushes` put about the map, the worldspawn brushes whose every face is `common/sky`, and adds the ring's brushes
+and a sky box `--sky-box` high about the world, `--wall` thick (`--key` sets worldspawn keys, as `fog_edge 0`, which the
+ring's fog has no use for). The ring is one terrain of one grid: the map's own grid lines, `--cell` apart, run on outward at
+a spacing that grows by `--growth` a cell up to `--cap` (1.3 and 2048), each cell is a quadtree of leaves that halve where the
+ground departs from the heights by more than a tolerance, and the tolerance grows from `--tolerance NEAR` at the edge to
+FAR at `--far` units from it: the eye reads the near land finely and the far land as a haze. The map's own cells are holes in
+it. The ground is one texture over the whole world, `--texture`, `--texture-span` pixels across. Where it meets the map there is no
+crack and no sky at any angle: the ring's leaves along the edge are `--finest` wide, and the height of each vertex there is that of
+the map's own brushes, which `terrainfu ring` reads from their walls on the edge, and not of the heightmap, so that the two
+terrains meet to within half a unit, where a vertex of the ring's lies between two of the map's. What step is left shows earth: the
+walls of the map's edge brushes and of the ring's, which are otherwise `nodraw`, take the ring's texture. The ring's leaves on the edge
+are the map's own: where the map's edge is a straight line between the corners of a ring leaf the leaf is the whole cell, and where
+it is not (more than 0.3 units off the chord, as the corners are whole units) the leaf halves, down to a lattice unit of `--cell` / 8, so that
+no step is left, and at a river's mouth the bed is cut in, as above. The cost is the ring's
+brushes: Cappy's at `--finest 23 --growth 1.3 --cap 2048 --tolerance 4 30` is 36,000, and at `--finest 92 --growth 2 --cap 4096
+--tolerance 10 80`, which looks as well from 100, 1000 and 3000 metres, 10,400 and 12,100 with Cappy's five rivers' beds.
+
+From Python, `RingSample` is the sample that `build_terrain` takes, the map's heights inside its extent and the ring's
+outside, and `ring_terrain` the `Terrain`.
+
 ### terrainfu ground
 
 Paints the ground of a whole terrain into one texture, a mega-map, from its heightmap and, optionally,
@@ -597,6 +729,16 @@ it then shows no repeat from any height.
 ```sh
 terrainfu ground heights.png ground.jpg --size 16224 16224 --z-range 0 800 --terrain terrain.png --pixels 4096
 ```
+
+The painter runs the work that releases Python's lock, scipy's filters and samplers and the field loop, in bands of rows on a pool of
+threads (`terrainfu/par.py`): the number of the machine's cores, at most 8, or the `TERRAINFU_THREADS` in the environment (1 is one
+thread, as before). Its output is byte for byte the single thread's: a band is cut with the filter's own reach of rows on each side
+(a halo), and the noise lattice and the samplers are `par.lattice` and `par.map_grid`, which agree with scipy's `zoom` and
+`geometric_transform` to the twelfth place of a float64 before they are rounded to 8 bits and a JPEG. Cappy at 8192 pixels, summer,
+with its normal map and height, takes 1 minute 26 s on 8 threads, where it took 3 minutes 21 s (15 GB at the most either way); the
+distance transforms, the front's craters and the spline prefilters are still one thread's. A change to a filter in `ground.py`,
+`country.py` or `front.py` takes `par`'s, and is compared with the old painter's output on one map, in all four seasons, before it is
+trusted (`test_par.py` holds the pieces to scipy's).
 
 The `farmland` preset paints the Western Front: a patchwork of fields, most of them in long strips of
 crops, fallow, meadow and ploughed earth running with the lie of the land; wet meadow along the rivers,
@@ -707,6 +849,63 @@ are models, and a canopy that parallax shifted would swim beneath them. `--heigh
 The normal map, the specular map and the height are the texture's size, as the engine loads them (it stretches any smaller
 to the diffuse's).
 
+`--road-width SIDE [MAIN]` paints the roads narrower than the terrain map draws them, and leaves its red as it is: the woods,
+the houses and the vehicles keep the corridor that it draws, and a map's `roads` layer is not touched. A road is drawn
+half the width to each side of roadnet's own line for it (`terrainfu/roadwidths.py`: the painted road thinned at the terrain
+map's pixels, its spurs under 40 units pruned, its crossings joined, smoothed and centred on the road), which is what a
+vehicle drives, so that a road keeps one width where the painting varies along it (5.9 to 17.6 units on one road of Verdun's),
+leaves no prong at a crossing and no jog along it, and a lorry keeps its lane. It is never wider than the road is painted,
+measured at the ground's texels and smoothed over ten units, and a square or a roundabout, a place that a disc twice as wide
+as the map's roads mostly are fits in (`--road-square`, 2), is painted as it is drawn. A branch of road, from crossing to
+crossing, is a main road, MAIN wide, if it is painted wider than `--road-main-over` (12 units) along most of it, and a side
+road, SIDE wide, if not; with one width, every road is that wide, and `--road-main-over 0` makes every road a main road,
+for a map whose roads are drawn alike. `--main-roads TERRAIN` is the terrain map without the roads that are side roads
+whatever their width, the aerodromes' (`<map>-houses.png`, which `terrainfu xcf` writes): what `--terrain` has and it has not
+is side roads. The verge and the ruts go in proportion to the width, down to 45% of 11 units, and the relief and the specular
+map take the road where it is painted. A gap between two bands of road narrower than 3 texels, and a hole in them of less than the wider road's width squared (64 square units), is filled: where two roads meet at a sharp angle they would leave a notch and a thin pale line beyond it. A texel of the 8k ground is 1.5 to 2.4 units, so a road under about 3 texels (4.4 to
+7.3 units) is not a clean edge. `terrainfu roadnet` takes the same options and writes each corner's `width` (units); its
+lines are the same with them and without.
+
+`--rails FILE` paints a railway (`terrainfu/rails.py`): FILE is the `path_corner`s of the map's `_rails.ent`, whose straights between corners
+are what a train drives, painted dead straight (corners no more than about 30 m apart on a curve), or, where a map has none yet,
+`<map>-rails.png`, white, the track's middle, a line two of the terrain map's pixels wide, whose lines are found as the roads' are (thinned at
+its own pixels, spurs pruned, smoothed), and follow its steps a little. A single track is a bed of pale grey
+ballast 5 units wide with a dark band of sleepers and rails 3 wide down it, each at its own colour all along the line, whatever field it
+crosses, counted in sixteen parts of each texel so that it is as dark all along as it is wide, standing 0.3 units over the ground (divided by the roughness, as the other relief of the crops is), laid before the roads, which
+cross it as they cross anything. A texel of the 8k ground is 1.5 to 2.4 units, so the bed is two or three texels and the sleepers one or
+two: from a few hundred units it reads as a dark line with a pale fringe.
+The woods are cleared from under it by `terrainfu xcf`, not here.
+
+The height's band says where flat ground lies in it: black is the band's low, in metres, and white its high, so 0 m is at -low / (high - low) of the way
+up (0.714 for -5 2, 0.667 for -6 3, 0.727 for -8 3), and `terrainfu ground` prints it as the `parallax_plane` that the material takes, from 0 to 1,
+written after its `parallax` line: the shader takes only white as the surface itself, and shifts the ground down from it.
+
+`--earth DARK SAT` deepens the earth, and a preset's `"earth"` does as well: whatever is redder than green, which is the straw, the stubble,
+the ploughland, the mud and the chalk spoil, takes its lightness to the power DARK and its saturation SAT times over (1.25 and 1.25 a little, 1.5 and
+1.45 much), where the greens and the water are left, and snow's white all but; it is done before the roads, the rails and the squares are laid on it, so that they
+keep their own colour, and as little as snow lies thick on it, so that winter has none. London's terraces, whose roofs, pavements and gardens are painted
+before it, are kept from it by their coverage of each texel (`City.kept`): a red tile and a brown slate are not earth. Colour alone: the normal map, the
+height and the layout are not moved.
+`--front-earth DARK SAT` (a preset's `"front_earth"`) gives no man's land a pair of its own, in place of the season's and not on top of it, by how much
+of the ground there is shelled, with a soft step at its edge, so that its earth, mud, spoil and craters read darker than the ploughland beside it.
+The eight maps' presets carry both, by season (`ground.EARTH` and `FRONT_EARTH`: summer 1.5 1.45 and 2.0 1.5, autumn 1.25 1.25 and 1.6 1.4, spring 1.25 1.22 and
+1.6 1.4, winter none); another preset has none until it is given one.
+The water of a crater shines no more than 110 of 255 in the specular map, whatever the season's `shine`, frozen or not (`front.POOL_SHINE`): the four seasons
+share summer's normal map, whose crater walls would throw the sun back in ragged white pieces from a brighter pool.
+
+`--front-relief GAIN` paints the front's craters and trenches GAIN times as steep in the normal map, and no deeper in the height that
+parallax reads (default 1): a lower roughness takes their depth from the front, which is painted in metres, and the old roughness over
+the new, 5.33 / 1.5, gives it back to the normals alone.
+
+`--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
+(the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for
+that, but the woods' canopy, the fields' furrows and Grappa's rows of vine trees are their own relief in metres, so they are painted R times shallower.
+Without it a crown reads as a face that is all but upright, and in a low sun a third of the woods that lie beyond where the
+trees are drawn are black, foreshortened into stripes along the slopes; and a furrow, or a row of vine trees, is a black band. A row that repeats
+in under 3.5 texels is not in the relief at all, and one under 5 is only partly: such a wave is drawn, where the texels are large,
+as lattices of squares whose edges a low sun thresholds into stair steps. Its colour, in the diffuse, is as it was; the vine
+trees' crowns, a texel or two across, are softened by a texel in the relief for the same reason.
+
 `--front MASK` paints no man's land (see `terrainfu front`) over the fields wherever the mask is white,
 fading out where it does: churned earth in browns and greys, with shell craters of many sizes, some of them
 holding water; no crops, hedges or woods, but for stumps; zig-zag trenches along both edges of the mask's core
@@ -760,6 +959,8 @@ terrainfu mask cappy-terrain.png cappy-grass.png
 - The terrain map has no channel for fields. The mask is what remains of it once the roads and villages
   (R), the woods (G, apart from the few 255ths that hold lone trees) and the rivers (B) are taken, and
   `--margin` pixels about them, in every channel of the image, so that `misc_grass` may read any.
+- `--rails FILE --size UNITS` takes a railway out too (the corners of `_rails.ent`, or its mask), drawn two pixels wide as a road is, and with
+  the same margin: a train does not stand in grass to its axles.
 
 It needs numpy, scipy and Pillow.
 
@@ -784,6 +985,252 @@ terrainfu teams verdun-front.png teams.dat --size 12000 --scenario scenarios/ver
 
 It needs numpy, scipy and Pillow.
 
+### terrainfu aerodromes
+
+Lays a road from each of a map's aerodromes to the nearest road that the map has, as a layer of its `.xcf`, `roads-aerodromes`.
+A lorry unloads at the hangars, and a pilot who is lost follows a road home, so it is as wide as the other main roads.
+
+```sh
+terrainfu aerodromes cappy.xcf cappy.xcf --size 16224 --z-range 0 800 --aerodromes scenarios/cappy/_aerodromes.ent \
+  --preset picardy --village-spur 300 --map cappy.map --buildings buildings.json \
+  --keep-off scenarios/cappy/_guns.ent scenarios/cappy/_nests.ent
+terrainfu aerodromes cappy.xcf cappy.xcf ... --only bertangles --dry-run --preview aerodromes.png    # to look
+```
+
+- A `func_aerodrome_team*` with no `mins` and `maxs` is an air start, where bombers' streams begin in the sky (London's Central Powers'), and
+  has no ground to lay a road to: it is left out.
+- It reads the map from the `.xcf` as `terrainfu xcf` does, without any layer that ends in `-aerodromes`, and routes anew each time, so it
+  is run again as often as the fields or the painting change, and replaces its layer. GIMP 3 renders and writes the
+  file, as for `terrainfu detail`; with `--dry-run` it writes none.
+- A road is the path of least effort at the terrain map's own pixels, as `terrainfu roads` finds one: it climbs little,
+  skirts the woods (a wood's heart costs more than the hedge rows between fields, which it passes through by a gap), is
+  never in the water or within a pixel of it, and is easier along a road that it meets, so that it runs on along the old
+  one and joins it at a natural angle. The roads it reaches for are the skeleton of the old ones, less any branch shorter
+  than `--spur` (300 units), a lane to a farm or a gun. A field's road is one that the next field may join.
+  Ground steeper than 15 degrees costs a cell 150 more, so that a road goes a little round it where there is a way, and
+  it says how many units of each road are over 15 degrees, and the steepest.
+- Ground steeper than `--steep-wall` (35 degrees; the gradient, not the grade along the road) is a wall to it, as the water is, and where a field is
+  reached by none else it is left without a road; between 15 and 35 it costs a cell 150 more.
+- The front is a wall to it, as a river is (the mask `terrainfu xcf` makes from the `front*` layers, from a half up: the band
+  as it is painted, and its fade costs a cell more): no army's lorries cross the trenches, and a pilot who follows a road home
+  is not led over the lines. A field that no road reaches without crossing the water or the front is said, `left without a
+  road`, and has none; the other fields are laid as ever, and the command exits 0.
+- A field, or a village, that the painting leaves apart from the rest is joined by hand: `--link X1 Y1 X2 Y2` lays a road from the road at the first
+  point to the road at the second, by these rules, and `--cross X1 Y1 X2 Y2` the same through water at its narrowest, for a piece across a river from the net
+  that has no crossing painted (`terrainfu bridges --also X Y` then puts a deck over it); both repeat. `--wade NAME...` lets those fields' roads go
+  through water, where it is narrowest, because a river lies between them and every road. Each is a line of the map's `<map>_AERODROMES` in the Makefile.
+- It starts behind the hangars: 22 units behind the back wall of an end hangar of the row, on whichever end is the
+  cheaper. It does not enter a field's landing ground (the aerodrome's box with 25 units beyond its sides and front, and the
+  hangars' wall for its back), nor any other field's, and does not cross the line that aircraft take off and land
+  along: the box's axis, carried 300 units beyond it at either end, which a road goes round. It keeps off buildings
+  (their footprints, `--map` and `--buildings`), and 40 units from each entity in `--keep-off`.
+- The line is the Gaussian mean of the path's cells, its ends held, `--width` (12 units, as wide as the maps' own roads are at their median, which a road that joins one is never wider than) across. If
+  it strays on to what it must keep off, it is laid again by a wider margin, to 5 pixels. It exits 1 and names any road
+  that still breaks a rule, as its fault.
+- Trees line it, as they line the other roads, in a second layer, `forest-aerodromes`: `terrainfu detail`'s own rule
+  for the roads' roadside trees (a row a texel and a half across, from 2 units beyond the road's edge, in stretches of a
+  few hundred units, over `--verges` of the land beside the road, 55% as there), from the same noise, which the ground's
+  `--preset` or `--seed` picks. They stand on open land only, none in a wood, a village, the water or the front, and none
+  within 300 units of a landing ground or of the ends of its line, nor 10 units from a building's footprint, nor 40 from
+  a gun or a nest. The share is of the land beside each new road by itself, so that a short road is lined as a long one is, and a road in a hollow of the noise is not left bare.
+  `--village-spur`, as sceneryfu's, finds the villages whose streets are kept free of them. `--verges 0` lays none.
+- The layers are named for the groups they belong to, `roads*` and `forest*`, so that the painter treats them as any other
+  road and woods. `terrainfu xcf` adds the first to the terrain map's red, clears the woods from it, adds the second to its
+  green, and writes the map as it was without layers that end in `-aerodromes` as `NAME-houses.png`, for sceneryfu.
+  `terrainfu detail` leaves the second alone: it takes no mask, and what it lays goes above the woods only.
+
+It needs numpy, scipy, scikit-image and Pillow, and GIMP 3.
+
+### terrainfu roadnet
+
+Writes a map's roads as chains of `path_corner`, for the vehicles that drive them: one chain a road, on its centre, joined
+at the junctions, and running between the hubs that a small file of the map's names. The game drives a chain both ways,
+keeping to the right of its travel, or the left where the country drives on it, and turns round at a dead end.
+
+```sh
+terrainfu roadnet cappy-terrain.png scenarios/cappy/_roads.ent --size 16224 --hubs vehicles/cappy.json \
+  --heights cappy-heightmap.png --z-range 0 800
+terrainfu roadnet verdun-terrain.png verdun_all.ent --size 12000 --whole      # the whole network, to count it
+check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs vehicles/cappy.json
+```
+
+- The centre-lines are the terrain map's red, read as `terrainfu ground` paints it (`ground.road_edge_distance`: the same
+  blur and threshold), so that a corner lies under the painted road. The road is thinned to a skeleton at `--pixels`
+  (default 8192, as the ground), its spurs shorter than 40 m pruned and its junctions that lie within 25 m joined, smoothed,
+  and moved to midway between its two painted edges.
+- Pieces of the skeleton whose nodes lie within 12 units of each other, where the painting or the thinning left a hair's breadth between two roads that
+  meet, are joined by a straight edge, so that they are one net; what lies farther apart stays a piece of its own, and is said.
+- A corner at the tip of a hook, where the road turns back by more than 110 degrees in a leg of 15 units or less, as where two pieces were joined
+  and the road's end stands out past the join, is left out (`drop_hooks`), if the straight that is left lies within the painted road; `aces_lines.py net`
+  finds the corners where a road turns back. The corner of a hairpin, where the legs are longer than that, is eased into two 4 units along the legs (two fifths of the shorter leg, where it is under 10 and no less than 5)
+  (`ease_hairpins`, named `<name>` and `<name>e`), so that the road turns by about half as much at each, if their straight lies within the painted road.
+- Given the `--map`, the corners' heights are the map's baked ground's, the tops of its brushes (`Surface`), and the straights lie within a unit of
+  it: the brushes simplify the heightmap by their `--tolerance`, which is up to 6 m on a steep bank, and a road at the heightmap's height lay that much
+  under the ground that a vehicle drives on, or over it. `--heightmap-heights` keeps the heightmap's. `check_roads.py --map` checks against the brushes.
+- A road is one chain, `r<n>f<k>`, from the edge's first end to its last. A corner is placed at each bend and no more than
+  100 units apart, each the farthest along the road that one straight reaches while it lies within 2 units of the
+  centre-line and inside the painted road: a straight road is a corner every 100 units. A dead end's last corner is 4 units
+  short of the road's tip, which is rounded. The side a country drives on, `"drive": "right"` in the hubs' file, or `"left"`
+  as in London, is for the file's head to say: no corner depends on it. Given `--heights`, a corner is also placed wherever
+  the ground under the road lies more than 1 unit from the straight line between its neighbours' heights, as on a crest or
+  in a dip, for the game takes a vehicle's height from that line and looks for the ground only a little above and below
+  it: even ground keeps the wide spacing and a hill takes more corners. `check_roads.py` takes the same `--heights` and
+  `--z-range` and tests each straight against the ground.
+- The hubs' file lists the places a vehicle goes: `{"drive", "hubs": [{"name", "kind", "at": [x, y], "reach", "optional"}],
+  "links": [[a, b], ...], "near", "district"}`, with `//` comment lines. Each hub stands on the nearest road within its
+  `reach` (300 units), and the roads kept are the shortest tree between all the hubs, each hub also joined to its `near` (2)
+  nearest, and the `links` listed. A hub that no road comes within reach of stops the tool, unless it is `optional`, when it
+  is left out and named in the file's head. A hub that no other can reach, because water or no painted road lies between,
+  has the roads within `district` (600) of it, by road. `--whole` keeps every road instead.
+- Where a road enters water it is cut `--bank` (12 units) short of it, and the crossing is listed in the file's head: no
+  map but London's has a bridge, and the ground is carved into the river's bed there. `--fords` keeps the roads that run
+  through it, to see what they would reach.
+- The game reads the file as a whole, and not through the scenario overlay, which merges what has one name. A junction, a
+  node that two or more roads meet at, is one place, `j<n>`: each road that begins there begins with a corner of that name,
+  at the node, and each that ends there ends with a `target` of that name. A junction that no road begins at has a corner of
+  its name of its own, with no `target`. The corners of one name share an origin, to a tenth, and the game joins them. A
+  corner that no `target` leaves, and no other junction's, is a dead end. There is no `reverse` and no second lane: `hub`
+  names a hub on its nearest corner, the first of a junction's, and `net` is `road` where it is absent, and `river` and
+  `rail` are for nets to come.
+- Given `--road-width`, `--road-main-over` and `--main-roads` (as `terrainfu ground` takes them), every corner has a `width`, the
+  units that its road is painted: the road's own painted width along most of it says main or side, a road most of which the
+  `--main-roads` map lacks is side, and a junction is as wide as the widest road that meets it. A vehicle's lane is a quarter of
+  it from the middle (1.5 on a road of 6, 2 on one of 8). Without them no corner has a `width`.
+- A vehicle keeps 2 to 2.5 units to the right of the line, and is 1.2 wide beyond that, so: a road is cut `--edge` (10 units)
+  inside the terrain's edge, where the sky box's walls stand; and, given `--map` and `--buildings` (as `terrainfu aerodromes`
+  takes them), the line is moved from a building that stands within 4 units of it, toward the free side, as far as the
+  painted road has room (the line stays 2 units inside its edge, or where the road is narrower no nearer than it was). The
+  move is smooth, tapers to nothing at the ends, and takes the corners closer along it so that the straights follow it.
+  A building's footprint is the bounding box of its model: where those boxes cover the streets, as the boxes of London's blocks do (more
+  than half the routed roads' length lay within one, and 626 stretches were left off), leave `--buildings` off, with the `--map` for the
+  heights alone, and the roads keep to the painted middle.
+- `--landmarks JSON` gives it the footprints of the landmarks that `blockfu --landmarks` stands, and only those (a box's and a vault's
+  rectangle turned with its landmark, a prism's circle about its outer corners). Where a building's footprint is cleared from the roads
+  that the hubs keep, a landmark's is cleared from all the painted roads before the hubs' roads are chosen: the line goes round it
+  as it goes round a building, and a stretch that goes through one no move clears is left off the graph, so that the hubs' roads
+  go by another street, and the net is left in pieces only where no other street joins them.
+- The z of an origin is the ground's, from `--heights` and `--z-range`, a hint: a vehicle follows the ground.
+- It prints how many corners and kilometres, the pieces, and the crossings. It exits 1 if a corner is off the painted road
+  (the painting's few pinches, where the road is a texel wide, only warn), a straight leaves it or is over 100 units, or a
+  `target` names nothing, the corners of a junction stand apart, or a corner has a `reverse` (an old file's). `check_roads.py` reads the file back and does the same without the tool's working,
+  and, with the hubs, that each link joins its hubs.
+
+It needs numpy, scipy, scikit-image and Pillow.
+
+### terrainfu bridges
+
+Lists where a map's roads go over its rivers, in a small file that a person may edit, `<map>-bridges.json`, which `bridgefu` makes the
+decks from and `terrainfu roadnet --bridges` drives the roads over. A road that crosses water has no ground to drive on, so without a deck
+the net is cut at the banks and a map's roads fall into pieces.
+
+```sh
+terrainfu bridges cappy-terrain.png cappy-bridges.json --hubs vehicles/cappy.json --size 16224 --road-width 6 8
+```
+
+- It runs `roadnet` as the roads are made, and takes of its crossings of water each that is of a **river** (a lake, a pond or flooded land
+  is never bridged: the water's shape tells, its mean width over the length of its skeleton and how many widths long it is), of no more than
+  `--limit` units of water (210), over which the road keeps straight to within 3 units, and that is on the way of a route between the hubs
+  or no more than `--small` wide (40) with the road gone on beyond the far bank. What it leaves cut is reported with the reason, and listed
+  in the file's head.
+- `--also X Y` (repeatable) bridges the crossing whose water begins within 30 units of that point, as if a hub's route needed it: for a piece of
+  road across a river from the net, which `terrainfu aerodromes --cross` or the painting leaves cut at its water.
+- Each bridge is its middle, its heading (degrees from east), its length from bank to bank (the water and 8 units beyond it each side,
+  sunk into the banks), its width (the road's, 6 or 8) and its `kind`, `road` or `rail`. A railway's bridge is named in the same file by
+  whoever lays the rails.
+- The deck's heights are the map's: level with the ground at both ends and sloped between, at least 2 units over the water, which the
+  map's own brushes tell (`terrainfu/bridges.py`, `levels`). Where the banks stand lower than that, the deck is lifted, and a ramp at a
+  grade of 0.08 joins each end to the ground.
+- `roadnet --bridges FILE --map MAP` does not cut a road that a bridge covers, and puts corners on the deck: at both ends, as many between
+  as the straights of 90 units want, and at the foot of each ramp, at the deck's heights. A net that the water split joins up again.
+  A ramp's foot lies on the road that the corners taken out made, as far from the deck's end as the ramp is long, found from the point of that road
+  nearest the end, not the corner nearest it; and beyond the end, as the road runs, or else it stays on the deck's own straight, so that no chain
+  goes past a deck's end and returns to it.
+
+### terrainfu railnet
+
+Lays a map's railways: a line or two for each team, from the back edge in to a railhead, or parallel to the front, which serve the
+front from their side. A line is a short list of points, in `scripts/aces/vehicles/<map>-rails.json`, that an engineer would
+give: its first is where it comes in, its last the railhead, and the points between draw the way. The tool finds the flattest line
+from the first to the last that stays within the line's `corridor` of the polyline the points draw, and measures it. The track
+itself is painted by `terrainfu ground`, `chart` and `mask` (`--rails`, `terrainfu/rails.py`), from the `_rails.ent` that this writes.
+
+```sh
+terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/images --size 16224 --z-range 0 800 \
+  --aerodromes scenarios/cappy/_aerodromes.ent --map build/aces/maps/cappy.map --buildings models/mapobjects/buildings/buildings.json \
+  --keep-off scenarios/cappy/_guns.ent scenarios/cappy/_nests.ent \
+  --chart charts/cappy/chart.jpg --picture cappy-rails.jpg --json cappy-rails.json --ent scenarios/cappy/_rails.ent
+```
+
+```json
+{ "lines": [
+  { "name": "west", "team": 1, "points": [[-7962, 3487], [-6900, 3000], [-4700, 2000], [-3337, 587]], "corridor": 250,
+    "band": [1400, 20000], "radius": 300, "edge": 1500 }
+] }
+```
+
+- `--drawn PNG` takes the lines from what is drawn, the layer `rails` of the map's .xcf as `terrainfu xcf` writes it (`NAME-rails.png`):
+  each line of the file is the drawing that starts nearest its first point, within 1,200 units, turned to start there, and the file
+  keeps what a drawing cannot say, its `name` and `team`. The track is the drawing resampled and smoothed no more than a curve needs
+  to be no tighter than the line's `radius` (the report says by how much, and how far from the drawing it lies: no more than a few
+  units on a gentle line). The search, `corridor`, `band` and `edge` are not used: a drawn line is as drawn, and the report measures it
+  (its grades, what it crosses, how near the front, whether it stands in water or on kept-off ground, which are errors) and warns where
+  it breaks the rule. A line drawn that no entry of the file is at, and an entry with no drawing, are errors that name them.
+  Where there is no drawing, which is a map's first railway, `make rails-<map>` lays it from the points as before and draws it
+  as the layer (`terrainfu raillayer`), from which it is read from then on: the search is the way a map's first railway is made, and it is
+  not run again, so that it never lays over what the painter has done to the layer.
+- `--check-only ENT --drawn PNG` lays nothing: it reads a `_rails.ent` back against the drawing and exits 1 where the track lies
+  more than 120 units from the drawing, or the drawing from the track. aces-data's `make check-rails-<map>` runs it.
+- The file is JSON with `//` comments. A line has a `name` (the corner names are built on it), a `team`, at least two `points`
+  in world units, and optionally a `corridor` (units from the polyline within which the line may move to flatter ground; none
+  means the whole map), a `band` (`[near, far]`, units from the front, on the side of its first point; the first point and the
+  last must lie within it), a `radius` (the tightest curve, 300 by default; 200 in a valley) and an `edge` (units kept from the
+  map's edge, 1500 by default; 0 for none). A line that runs off the map's edge may begin or end there: ground within `edge`
+  units of such an end is open, for the line to come in square.
+- The router works on a grid of 25 units. A move goes 125 units on one of sixteen headings and turns no more than one heading, so
+  that a curve is 300 units across or more; it costs its length times the ground's cost times the grade it climbs, which grows
+  steeply beyond a hundredth. The heights are smoothed over 30 units first, as a cutting and an embankment would. Walls: water and
+  50 units beside it, the front and 350 beside it, ground steeper than 14 degrees, aerodromes' landing grounds and the lines their
+  aircraft take off along, villages (200), buildings (40), guns and nests (100) and 60 units at the edge. A road is crossed
+  square and costs a good deal to run along; a wood costs, for a cutting is made through it. Bridges are not laid: a line goes
+  round.
+- The rule that a line is measured against, `breaks_rule`: its worst grade over any 200 units is 4% at the most and its mean 2%; it
+  is 3 km long at least; it stays 1500 units from the front. The report adds how far from the front it lies (between 1500
+  and 7000 is where it serves), its tightest curve, what it crosses and how square, and the villages and aerodromes that it passes
+  within 700. A line that breaks the rule is a warning, and is still written.
+- A line that cannot be laid says how far it got and where, and an end that lies on kept-off ground or outside its band is said:
+  `terrainfu railnet` exits 1 for any of them.
+- `--picture` draws the lines over the chart, green to 2% a window, yellow to 4%, red above, the grade written along them every
+  2.5 km, and the rule's verdict in the head. `--json` writes each line's points, length and grades. `--ent` writes
+  `_rails.ent`: one chain of `path_corner` a line, named `<line><k>`, each with `target` the next and the last with none, `net "rail"`,
+  z the ground's; a corner is no more than 100 units from the next, and on a curve close enough that a chord lies within a third of a
+  unit of its arc (15 to 29 units on a 300-unit curve).
+- `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file,
+  and a drawn line laid as it is drawn, its curve eased, the pairing of drawings with lines and its errors, and the check.
+
+### terrainfu raillayer
+
+Draws a map's first railway, `scenarios/<map>/_rails.ent`, as a layer of its layered GIMP file named `rails`, over all the others: dark,
+two of the terrain map's pixels wide as a road is. From then on that layer is the railway: the painter moves it, `terrainfu xcf` writes it
+as `<map>-rails.png`, the woods are cleared from under it, and `terrainfu railnet --drawn` lays the track along it. `terrainfu railnet`'s
+search lays a map's first railway and is not run again after this; the layer is what is kept.
+So this seeds the layer once, and stops where the file has a layer of the name already, which is the painter's, unless `--replace` says to
+draw it again from `_rails.ent`, which loses what the painter has done to it. `terrainfu xcf` takes a layer into a group by the start of its
+name (`forest`, `roads`, `water`, `city`, `front`, `heightmap`), and `rails` starts none of them, so it never goes into the heightmap, the
+terrain map, the city or the front. Every other layer is left as it is.
+
+```sh
+terrainfu raillayer cappy.xcf cappy.xcf --rails scenarios/cappy/_rails.ent --size 16224 --like build/aces/images/cappy-terrain.png
+```
+
+`--like` names an image of the export, whose size the layer takes: the pass stops where the .xcf is another size. GIMP 3 reads and writes
+the file, as `terrainfu detail` and `aerodromes` do, each by `xcf.add_layers`, the one pass of GIMP that takes layers out of a file and
+lays layers in. `test_terrainfu.py`'s `AddLayersTest` runs it on a small file, and takes two minutes, GIMP's own start being most of that:
+it is skipped where GIMP 3 is not installed.
+
+`sceneryfu --rails ENT` (repeatable) takes the buildings off a railway as `--fields` takes them off an aerodrome: from the buildings
+drawn, so that every other one stays where it stood, those whose footprint comes within `--rail-margin` (4 units) of the bed, which
+is 2.5 units to each side of the line.
+
 ### terrainfu chart
 
 Paints the chart the game's map draws over, as a hand-drawn trench map of the First World War.
@@ -806,6 +1253,8 @@ terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range
   it the source terrain map, not the one with its woods cleared: the chart clears them itself, and draws what stood.
   Both teams' trenches are in the same black ink, as the chart is the same image for both; the game draws friend and
   foe over it in blue and red. Beyond the front the chart is the chart without it, pixel for pixel.
+- `--rails FILE` draws the railway (`terrainfu/rails.py`, the corners of `_rails.ent` or `<map>-rails.png`: white, the track's middle, two
+  terrain-map pixels wide) as a heavy black line with a cross-tie every few pixels, over the roads, as a trench map's railways are.
 - The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
   origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
 - `--grid` sets the grid squares' side in units (default 1000), and `--quality` (default 90) is a JPEG's quality;
@@ -892,7 +1341,7 @@ Buildings need numpy, scipy and scikit-image, as the other image tools do.
 ### Aerodromes
 
 sceneryfu stands none: a map holds no aerodrome of its own, and each scenario lays its fields out where it likes,
-most often on the flat ground the map's heightmap is painted with, and stands their hangars (`misc_hangar`) and
+most often on the flat ground the map's heightmap is painted with, and stands their hangars (`func_hangar`) and
 windsocks itself. A manifest entry of the `aerodrome` kind is passed over, without a word.
 
 ## standinfu
@@ -945,8 +1394,40 @@ blockfu --paint textures/aces/roofs.jpg
 - `--bridges` lays a deck wherever a road crosses water, so paint the water under it.
 - `--landmarks` takes a JSON list of buildings, each a few convex solids, as `blockfu.py` says at its top, which no
   block stands on.
+  A landmark's walls are the bridges' stone, `aces/bridge-stone`, and its roofs the slate band of the terraces' atlas, stretched
+  to fill that band and no more, so that no tile of another shows; a bridge's deck (`--bridges`) is the bridges' road above and stone about.
+  `terrainfu roadnet --landmarks` keeps the roads off the same buildings.
 - `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
   the chart shows them.
+- `--along ROADS` and `--streets WIDTH` stand no block within a lane of a street's middle: `--lane MAIN SIDE` units, 4 and 3
+  by default, either side of a main road's (painted 3.5 units or more from its middle to its edge) or a side road's. A block's
+  outline is the hull of its pixels, which holds a street that bends round it, so that a lorry drove through a solid, and a pilot
+  struck a wall in the street's middle that nothing drew. Each outline is cut from the strips into convex pieces at its height;
+  no other block changes. `--along` takes the roads that vehicles drive, a `terrainfu roadnet` file (its straights, as they are),
+  and `--streets` the terrain map's painted streets of that half-width or more, from the same centre-lines that roadnet uses.
+  Not every painted street: London has 4,100 km of them, and a block is a convex solid, so clearing them all stands four
+  hundred thousand where there were twenty-eight thousand, past quemap's `MAX_BSP_PLANES` and a pk3's hundred megabytes.
+  Roads first, then the wide streets, until the map's plane and size budget is spent; the narrow streets stay in their blocks.
+
+## bridgefu
+
+Stands each of a map's bridges as a `func_wall` of its own, in the map's pipe, after sceneryfu and before standinfu. It reads
+`<map>-bridges.json` (see `terrainfu bridges`) and the map's own ground, and its water, from the worldspawn.
+
+```sh
+terrainfu brushes ... | sceneryfu ... | bridgefu --bridges cappy-bridges.json | standinfu ... -o cappy.map
+bridgefu --paint textures/aces
+```
+
+- A deck is a slab of stone as wide as the road and a parapet of a unit each side, its top level with the ground at both ends and sloped
+  between, and a pier on the river bed wherever a span would be longer than 13 units. A lifted deck has a ramp of road at each end. A vehicle
+  rests on whatever is solid beneath it, and needs no more.
+- Its top is `aces/bridge-road` and the rest `aces/bridge-stone`, each 4 units across its 1024 pixels, so that a block is a mason's and the
+  gravel a road-maker's. `--paint DIR` draws both, with their `_norm` and `_spec` maps and `.mat`s.
+  It draws the road again as `bridge-road-autumn`, `-spring` and `-winter`, the same metal under the tone of the painted roads of that
+  season (`ROAD_SEASONS`, measured along the roads' middles on the maps' grounds, London's darker streets apart); the game takes them for
+  the diffuse and the summer's `_norm` and `_spec` for the rest, so a map's manifest holds the summer texture alone.
+- A map that sets `<map>_BRIDGES` in the Makefile has the step; the bridges file is a source, and `make bridges-<map>` writes it.
 
 ## londonfu
 

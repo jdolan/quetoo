@@ -25,16 +25,20 @@
  * @remarks Include after uniforms.glsl.
  */
 
-#define TRANSITION_SIZE .0016
+/**
+ * @brief The distance, in units, before what stands behind it over which a sprite fades out. It is no
+ * share of the far plane, which is as far as the largest world, and grows with it.
+ */
+#define SOFTEN_DISTANCE 9.4
 
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DEPTH_ATTACHMENT) uniform sampler2D textureDepthAttachment;
 
 /**
- * @brief Converts reversed depth, 1 at the near plane and 0 at the far, to normalized linear depth.
+ * @brief Converts reversed depth, 1 at the near plane and 0 at the far, to the distance from the eye, in
+ * units, along the view.
  */
 float calcDepth(in float z) {
-  const float d = depthRange.x * depthRange.y / (z * (depthRange.y - depthRange.x) + depthRange.x);
-  return 2. * d / (d + depthRange.y);
+  return depthRange.x * depthRange.y / (z * (depthRange.y - depthRange.x) + depthRange.x);
 }
 
 /**
@@ -43,5 +47,5 @@ float calcDepth(in float z) {
 float soften(void) {
 
   vec4 depthSample = texture(textureDepthAttachment, gl_FragCoord.xy / vec2(viewport.zw));
-  return smoothstep(0.0, TRANSITION_SIZE, clamp(calcDepth(depthSample.r) - calcDepth(gl_FragCoord.z), 0.0, 1.0));
+  return smoothstep(0.0, SOFTEN_DISTANCE, calcDepth(depthSample.r) - calcDepth(gl_FragCoord.z));
 }

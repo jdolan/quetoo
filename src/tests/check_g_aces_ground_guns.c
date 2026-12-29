@@ -579,7 +579,7 @@ START_TEST(searchlight_finds_and_holds)
     gi.ModelIndex = Test_ModelIndex;
     gi.Warn = Test_Warn;
 
-    List *defs = Entity_LoadAll("{ \"classname\" \"misc_searchlight_team1\" }");
+    List *defs = Entity_LoadAll("{ \"classname\" \"func_searchlight_team1\" }");
     const Entity *def = defs->head->element;
 
     const Vec3 start = MakeVec3(1500.f, -2500.f, 2000.f), velocity = MakeVec3(0.f, 45.f, 0.f);
@@ -591,7 +591,7 @@ START_TEST(searchlight_finds_and_holds)
         memset(&testPieceEntity, 0, sizeof(testPieceEntity));
         testPieceEntity.inUse = true;
         testPieceEntity.def = def;
-        G_misc_searchlight(&testPieceEntity, &gameTeamList[TEAM_RED]);
+        G_func_searchlight(&testPieceEntity, &gameTeamList[TEAM_RED]);
 
         GameClient *cl = Test_Flier(1, &gameTeamList[own ? TEAM_RED : TEAM_BLUE], start, velocity);
         gameAircraft[cl->ps.client].litTime = 0;

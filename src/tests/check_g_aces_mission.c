@@ -541,7 +541,7 @@ START_TEST(bots_leave_a_missions_balloon_to_its_player)
     // the field that the mission's helper gives the team stands nowhere, and the bot's alarms would look for it
     gameAerodromes[0].team = NULL;
 
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" \"objective\" \"Balloon Bust\" }",
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" \"objective\" \"Balloon Bust\" }",
                       &gameTeamList[TEAM_BLUE]);
 
     gi.Worldspawn = Test_NoWorldspawn;

@@ -291,6 +291,7 @@
 		A58D4B177ECE990F54B811F6 /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
 		A5910BAE44A7BC0371E29883 /* HeadTrackingViewController.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = A52782638A4168B997A3FF58 /* HeadTrackingViewController.json */; };
 		A591D0E46B434A84694266E3 /* cg_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */; };
+		ACE9E4F57732E298E49F8D70 /* cg_aces_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE91F872BA801D6C2EAF513 /* cg_aces_vehicle.c */; };
 		A58C7B2F834C59CFAE4E45F2 /* cg_aces_searchlight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5B0F0DCAA51B18339258B97 /* cg_aces_searchlight.c */; };
 		A59AEF1C24EAE9B9BC6855D6 /* WindView.c in Sources */ = {isa = PBXBuildFile; fileRef = A519148C23CD105F103982C2 /* WindView.c */; };
 		A5A03A5CA6191364391A7C1B /* HeadTrackingViewController.c in Sources */ = {isa = PBXBuildFile; fileRef = A594EA01DA7AC1C035CF27F9 /* HeadTrackingViewController.c */; };
@@ -302,6 +303,10 @@
 		A5B34A5834D318B916F760F6 /* g_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */; };
 		A56AE80DC4B583AB259477E5 /* g_aces_searchlight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5C6A12C30B1B43A7C06C0DE /* g_aces_searchlight.c */; };
 		A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */; };
+		ACE92545135AFA6075C03088 /* g_aces_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9677837FF5577D158CBAC /* g_aces_vehicle.c */; };
+		ACE9E9B341336AC2191DFF95 /* g_aces_road.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE94554634949042898F851 /* g_aces_road.c */; };
+		ACE9575497A24DF48F7FBE3C /* g_aces_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9677837FF5577D158CBAC /* g_aces_vehicle.c */; };
+		ACE9CD92399CFB1E1671EE8C /* g_aces_road.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE94554634949042898F851 /* g_aces_road.c */; };
 		A5BC2A1D87092B191EBC2968 /* MarkersView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5BD3637C0F8F928E6A5035E /* MarkersView.c */; };
 		A5C4F98830C74C5D70AE3A90 /* GaugeView.c in Sources */ = {isa = PBXBuildFile; fileRef = A5CE0901C2AEDE7C41AA7C48 /* GaugeView.c */; };
 		A5D0D65B43D1A57824C88147 /* WindArrowView.c in Sources */ = {isa = PBXBuildFile; fileRef = A553FB0AF4E73FF208C91A02 /* WindArrowView.c */; };
@@ -609,6 +614,10 @@
 		ACE5D8000000000000000002 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE5D8000000000000000102 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
+		ACE92CE7DFC3AE8B59A20E17 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
+		ACE9BA9AE38234124AC72531 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
+		ACE97B398888E2114862DD65 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
+		ACE943D91107ACB7ABFBEDF3 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
 		ACE5D8000000000000000103 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
 		ACE5D9000000000000000003 /* cg_parts.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D9000000000000000001 /* cg_parts.c */; };
 		ACE5E0000000000000000003 /* hud.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = ACE5E0000000000000000001 /* hud.json */; };
@@ -741,12 +750,14 @@
 		ACE7E5000000000000000C06 /* check_g_aces_ground_guns.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B06 /* check_g_aces_ground_guns.c */; };
 		ACE7E5000000000000000C07 /* check_g_aces_mission.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B07 /* check_g_aces_mission.c */; };
 		ACE7E5000000000000000C08 /* check_g_aces_objective.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B08 /* check_g_aces_objective.c */; };
+		ACE7E5000000000000000C10 /* check_g_aces_parked.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B10 /* check_g_aces_parked.c */; };
 		ACE7E5000000000000000C09 /* check_g_aces_roster.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B09 /* check_g_aces_roster.c */; };
 		ACE7E5000000000000000C0A /* check_g_aces_scenario.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0A /* check_g_aces_scenario.c */; };
 		ACE7E5000000000000000C0B /* check_g_aces_score.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0B /* check_g_aces_score.c */; };
 		ACE7E5000000000000000C0C /* check_g_aces_spawn.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0C /* check_g_aces_spawn.c */; };
 		ACE7E5000000000000000C0D /* check_g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0D /* check_g_aces_weapon.c */; };
 		ACE7E5000000000000000C0E /* check_g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0E /* check_g_aces_wreck.c */; };
+		ACE9D379621CD9D7412DC2E6 /* check_g_aces_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9FDFB5FEDE8983CA5C1B8 /* check_g_aces_vehicle.c */; };
 		ACE7E5000000000000000C0F /* tests_g_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0F /* tests_g_aces.c */; };
 		ACE7E50000000000000000E0 /* tests_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000DE /* tests_aces.c */; };
 		ACE7E50000000000000000E1 /* tests.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D6DC1C5C58C300CD0B13 /* tests.c */; };
@@ -1174,6 +1185,7 @@
 		CE1643A62FF69B6700863996 /* shadow_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16439F2FF6962600863996 /* shadow_fs.metal */; };
 		CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643A82FF6B48600863996 /* sky_fs.metal */; };
 		CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AA2FF6B48600863996 /* sky_vs.metal */; };
+		95D80FFDDFEB2B6A3CA3EDF0 /* sky_far_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = 7859A7E6833FF404E445F72D /* sky_far_vs.metal */; };
 		CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643AE2FF6BBF200863996 /* sprite_fs.metal */; };
 		CE1643B32FF6BC1800863996 /* sprite_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643B02FF6BBF200863996 /* sprite_vs.metal */; };
 		CE1643C42FF75DDB00863996 /* r_context.c in Sources */ = {isa = PBXBuildFile; fileRef = CE1643C32FF75DDB00863996 /* r_context.c */; };
@@ -3127,6 +3139,7 @@
 				CE1643AC2FF6B49700863996 /* sky_fs.metal in CopyFiles */,
 				A5F59C33047D4C3CFFB6D37D /* sky_blend_fs.metal in CopyFiles */,
 				CE1643AD2FF6B49A00863996 /* sky_vs.metal in CopyFiles */,
+				95D80FFDDFEB2B6A3CA3EDF0 /* sky_far_vs.metal in CopyFiles */,
 				CE1643B22FF6BC0F00863996 /* sprite_fs.metal in CopyFiles */,
 				ACE5D1000000000000000041 /* sprite_fs_darken.metal in CopyFiles */,
 				ACE5F4000000000000000004 /* sprite_fs_blend_depth.metal in CopyFiles */,
@@ -3488,8 +3501,11 @@
 		A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_bullet.c; sourceTree = "<group>"; };
 		A5112C28F10B62D304EDF842 /* ChartView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ChartView.h; sourceTree = "<group>"; };
 		A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_balloon.c; sourceTree = "<group>"; };
+		ACE91F872BA801D6C2EAF513 /* cg_aces_vehicle.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_vehicle.c; sourceTree = "<group>"; };
 		A5B0F0DCAA51B18339258B97 /* cg_aces_searchlight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_searchlight.c; sourceTree = "<group>"; };
 		A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_wreck.c; sourceTree = "<group>"; };
+		ACE9677837FF5577D158CBAC /* g_aces_vehicle.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_vehicle.c; sourceTree = "<group>"; };
+		ACE94554634949042898F851 /* g_aces_road.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_road.c; sourceTree = "<group>"; };
 		A515C7A27CBC9154300C3BE7 /* AcesScoreboardView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = AcesScoreboardView.c; sourceTree = "<group>"; };
 		A51735B04BF17545852BC22D /* InstrumentView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = InstrumentView.h; sourceTree = "<group>"; };
 		A519148C23CD105F103982C2 /* WindView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = WindView.c; sourceTree = "<group>"; };
@@ -3611,6 +3627,7 @@
 		ACE5D3F5BF48AA40CAD7891E /* check_r_instance */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_r_instance; sourceTree = BUILT_PRODUCTS_DIR; };
 		ACE5D4000000000000000001 /* bg_flight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_flight.h; sourceTree = "<group>"; };
 		ACE5D4000000000000000101 /* bg_aircraft.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_aircraft.h; sourceTree = "<group>"; };
+		ACE94B8D51F51D7BE0591F3C /* bg_vehicle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_vehicle.h; sourceTree = "<group>"; };
 		ACE5D5000000000000000001 /* cl_joystick.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cl_joystick.c; sourceTree = "<group>"; };
 		ACE5D5000000000000000002 /* cl_joystick.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_joystick.h; sourceTree = "<group>"; };
 		ACE5D6000000000000000001 /* JoystickAxisView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = JoystickAxisView.c; sourceTree = "<group>"; };
@@ -3621,6 +3638,7 @@
 		ACE5D6000000000000000006 /* JoystickViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = JoystickViewController.json; sourceTree = "<group>"; };
 		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
 		ACE5D8000000000000000101 /* bg_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_aircraft.c; sourceTree = "<group>"; };
+		ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_vehicle.c; sourceTree = "<group>"; };
 		ACE5D9000000000000000001 /* cg_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_parts.c; sourceTree = "<group>"; };
 		ACE5D9000000000000000002 /* cg_parts.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_parts.h; sourceTree = "<group>"; };
 		ACE5E0000000000000000001 /* hud.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hud.json; sourceTree = "<group>"; };
@@ -3712,12 +3730,14 @@
 		ACE7E5000000000000000B06 /* check_g_aces_ground_guns.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_ground_guns.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B07 /* check_g_aces_mission.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_mission.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B08 /* check_g_aces_objective.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_objective.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000B10 /* check_g_aces_parked.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_parked.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B09 /* check_g_aces_roster.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_roster.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0A /* check_g_aces_scenario.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_scenario.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0B /* check_g_aces_score.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_score.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0C /* check_g_aces_spawn.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_spawn.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0D /* check_g_aces_weapon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_weapon.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0E /* check_g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_wreck.c; sourceTree = "<group>"; };
+		ACE9FDFB5FEDE8983CA5C1B8 /* check_g_aces_vehicle.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_vehicle.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0F /* tests_g_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tests_g_aces.c; sourceTree = "<group>"; };
 		ACE7E50000000000000000DE /* tests_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tests_aces.c; sourceTree = "<group>"; };
 		ACE7E50000000000000000FF /* check_aces */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = check_aces; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -4116,6 +4136,7 @@
 		CE1643A12FF6962600863996 /* shadow_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = shadow_vs.metal; sourceTree = "<group>"; };
 		CE1643A82FF6B48600863996 /* sky_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_fs.metal; sourceTree = "<group>"; };
 		CE1643AA2FF6B48600863996 /* sky_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_vs.metal; sourceTree = "<group>"; };
+		7859A7E6833FF404E445F72D /* sky_far_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sky_far_vs.metal; sourceTree = "<group>"; };
 		CE1643AE2FF6BBF200863996 /* sprite_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_fs.metal; sourceTree = "<group>"; };
 		CE1643B02FF6BBF200863996 /* sprite_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = sprite_vs.metal; sourceTree = "<group>"; };
 		CE1643C22FF75DDB00863996 /* r_context.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_context.h; sourceTree = "<group>"; };
@@ -4367,6 +4388,7 @@
 		CE89C2BF2FE56452000B6244 /* qstring.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = qstring.c; sourceTree = "<group>"; };
 		CE89C2C02FE56453000B6244 /* qstring.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = qstring.h; sourceTree = "<group>"; };
 		CE8FD2F923D70A11002FD074 /* sky_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_vs.glsl; sourceTree = "<group>"; };
+		62176E5F038A8DC162F0F5A2 /* sky_far_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_far_vs.glsl; sourceTree = "<group>"; };
 		CE8FD2FA23D70A1E002FD074 /* sky_fs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = sky_fs.glsl; sourceTree = "<group>"; };
 		CE91924C2055731E007AC8FF /* tjunction.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = tjunction.c; sourceTree = "<group>"; };
 		CE92B3A91D2FF72200E9153A /* quemap-icon.rc */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "quemap-icon.rc"; sourceTree = "<group>"; };
@@ -5459,11 +5481,13 @@
 			isa = PBXGroup;
 			children = (
 				ACE5D4000000000000000101 /* bg_aircraft.h */,
+				ACE94B8D51F51D7BE0591F3C /* bg_vehicle.h */,
 				ACE5D4000000000000000001 /* bg_flight.h */,
 				B0A7E3000000000000000001 /* bg_clouds.h */,
 				ACE500000000000000000001 /* bg_item.h */,
 				ACE500000000000000000002 /* bg_item.c */,
 				ACE5D8000000000000000101 /* bg_aircraft.c */,
+				ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */,
 				ACE5D8000000000000000001 /* bg_flight.c */,
 				B0A7E2000000000000000001 /* bg_clouds.c */,
 				ACE5D2000000000000000001 /* bg_pmove.c */,
@@ -5471,6 +5495,8 @@
 				A5E1B8A5AB3C757F29ED3217 /* g_aces_flight.h */,
 				A5E496A45230C3265E4D8E1F /* g_aces_flight.c */,
 				A51413D4A4C2387D676EF7BC /* g_aces_wreck.c */,
+				ACE9677837FF5577D158CBAC /* g_aces_vehicle.c */,
+				ACE94554634949042898F851 /* g_aces_road.c */,
 				A564F3B019FC992B1C9E2BF1 /* g_aces_weapon.c */,
 				A53C2F321BAC7D1984454399 /* g_aces_level.c */,
 				ACE7E5000000000000000A01 /* g_aces_mission.c */,
@@ -5503,6 +5529,7 @@
 				A5A0AB1E0C0FFEE000000001 /* cg_aces_ambience.c */,
 				A5F0E6FB844030D05B00B5AC /* cg_aces_artillery.c */,
 				A5132B2B387773FE5B8E96AE /* cg_aces_balloon.c */,
+				ACE91F872BA801D6C2EAF513 /* cg_aces_vehicle.c */,
 				A5B0F0DCAA51B18339258B97 /* cg_aces_searchlight.c */,
 				A511172C942FDE1CFAF49506 /* cg_aces_bullet.c */,
 				A58768132648CFEB76843D85 /* cg_aces_controls.c */,
@@ -6123,6 +6150,8 @@
 				A56A3E9E60006C4FEA75BA2F /* sky_blend_fs.metal */,
 				CE8FD2F923D70A11002FD074 /* sky_vs.glsl */,
 				CE1643AA2FF6B48600863996 /* sky_vs.metal */,
+				62176E5F038A8DC162F0F5A2 /* sky_far_vs.glsl */,
+				7859A7E6833FF404E445F72D /* sky_far_vs.metal */,
 				CE49FD4630083A4500B90D43 /* soften.glsl */,
 				CEAC32C0242125ED007E1253 /* sprite_fs.glsl */,
 				CE1643AE2FF6BBF200863996 /* sprite_fs.metal */,
@@ -6332,12 +6361,14 @@
 				ACE7E5000000000000000B06 /* check_g_aces_ground_guns.c */,
 				ACE7E5000000000000000B07 /* check_g_aces_mission.c */,
 				ACE7E5000000000000000B08 /* check_g_aces_objective.c */,
+				ACE7E5000000000000000B10 /* check_g_aces_parked.c */,
 				ACE7E5000000000000000B09 /* check_g_aces_roster.c */,
 				ACE7E5000000000000000B0A /* check_g_aces_scenario.c */,
 				ACE7E5000000000000000B0B /* check_g_aces_score.c */,
 				ACE7E5000000000000000B0C /* check_g_aces_spawn.c */,
 				ACE7E5000000000000000B0D /* check_g_aces_weapon.c */,
 				ACE7E5000000000000000B0E /* check_g_aces_wreck.c */,
+				ACE9FDFB5FEDE8983CA5C1B8 /* check_g_aces_vehicle.c */,
 				ACE7E5000000000000000B0F /* tests_g_aces.c */,
 				ACE7E50000000000000000DE /* tests_aces.c */,
 				ACE7E5000000000000000106 /* check_aces.c */,
@@ -9273,6 +9304,7 @@
 			files = (
 				ACE500000000000000000013 /* bg_item.c in Sources */,
 				ACE5D8000000000000000102 /* bg_aircraft.c in Sources */,
+				ACE943D91107ACB7ABFBEDF3 /* bg_vehicle.c in Sources */,
 				ACE5D8000000000000000002 /* bg_flight.c in Sources */,
 				B0A7E2000000000000000002 /* bg_clouds.c in Sources */,
 				ACE5F1000000000000000002 /* bg_weather.c in Sources */,
@@ -9305,6 +9337,8 @@
 				ACE500000000000000000034 /* g_module.c in Sources */,
 				A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */,
 				A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */,
+				ACE9575497A24DF48F7FBE3C /* g_aces_vehicle.c in Sources */,
+				ACE9CD92399CFB1E1671EE8C /* g_aces_road.c in Sources */,
 				A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */,
 				A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */,
 				ACE7E5000000000000000A02 /* g_aces_mission.c in Sources */,
@@ -9407,6 +9441,7 @@
 				ACE5000000000000000000B9 /* UpdateViewController.c in Sources */,
 				ACE5000000000000000000BA /* bg_item.c in Sources */,
 				ACE5D8000000000000000103 /* bg_aircraft.c in Sources */,
+				ACE97B398888E2114862DD65 /* bg_vehicle.c in Sources */,
 				ACE5D8000000000000000003 /* bg_flight.c in Sources */,
 				B0A7E2000000000000000003 /* bg_clouds.c in Sources */,
 				ACE5F1000000000000000003 /* bg_weather.c in Sources */,
@@ -9459,6 +9494,7 @@
 				A5FFA3FD792EA2A6150E3EB1 /* cg_aces_controls.c in Sources */,
 				A546D66E1998C858119B217E /* cg_aces_bullet.c in Sources */,
 				A591D0E46B434A84694266E3 /* cg_aces_balloon.c in Sources */,
+				ACE9E4F57732E298E49F8D70 /* cg_aces_vehicle.c in Sources */,
 				A58C7B2F834C59CFAE4E45F2 /* cg_aces_searchlight.c in Sources */,
 				A560D2A0176871400DAF81A9 /* cg_aces_artillery.c in Sources */,
 				A5407F24FE61747B20D52B96 /* cg_aces_aircraft.c in Sources */,
@@ -9611,16 +9647,19 @@
 				ACE7E5000000000000000C06 /* check_g_aces_ground_guns.c in Sources */,
 				ACE7E5000000000000000C07 /* check_g_aces_mission.c in Sources */,
 				ACE7E5000000000000000C08 /* check_g_aces_objective.c in Sources */,
+				ACE7E5000000000000000C10 /* check_g_aces_parked.c in Sources */,
 				ACE7E5000000000000000C09 /* check_g_aces_roster.c in Sources */,
 				ACE7E5000000000000000C0A /* check_g_aces_scenario.c in Sources */,
 				ACE7E5000000000000000C0B /* check_g_aces_score.c in Sources */,
 				ACE7E5000000000000000C0C /* check_g_aces_spawn.c in Sources */,
 				ACE7E5000000000000000C0D /* check_g_aces_weapon.c in Sources */,
 				ACE7E5000000000000000C0E /* check_g_aces_wreck.c in Sources */,
+				ACE9D379621CD9D7412DC2E6 /* check_g_aces_vehicle.c in Sources */,
 				ACE7E5000000000000000C0F /* tests_g_aces.c in Sources */,
 				ACE7E50000000000000000E0 /* tests_aces.c in Sources */,
 				ACE7E50000000000000000E1 /* tests.c in Sources */,
 				ACE7E50000000000000000E2 /* bg_aircraft.c in Sources */,
+				ACE9BA9AE38234124AC72531 /* bg_vehicle.c in Sources */,
 				ACE7E50000000000000000E3 /* bg_clouds.c in Sources */,
 				ACE7E50000000000000000E4 /* bg_flight.c in Sources */,
 				ACE7E50000000000000000E5 /* bg_pmove.c in Sources */,
@@ -9640,6 +9679,8 @@
 				245E692C1CA0494F71463033 /* g_aces_scenario.c in Sources */,
 				ACE7E50000000000000000EF /* g_aces_weapon.c in Sources */,
 				ACE7E50000000000000000F0 /* g_aces_wreck.c in Sources */,
+				ACE92545135AFA6075C03088 /* g_aces_vehicle.c in Sources */,
+				ACE9E9B341336AC2191DFF95 /* g_aces_road.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -9674,6 +9715,7 @@
 				ACE7E5000000000000000128 /* cg_aces_windsock.c in Sources */,
 				ACE7E5000000000000000129 /* cg_parts.c in Sources */,
 				ACE7E500000000000000012A /* bg_aircraft.c in Sources */,
+				ACE92CE7DFC3AE8B59A20E17 /* bg_vehicle.c in Sources */,
 				ACE7E500000000000000012B /* bg_clouds.c in Sources */,
 				ACE7E500000000000000012C /* bg_flight.c in Sources */,
 				ACE7E500000000000000012D /* bg_pmove.c in Sources */,

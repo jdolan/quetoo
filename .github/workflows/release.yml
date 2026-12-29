@@ -3,6 +3,7 @@ name: Release
 # A version tag releases the product that its prefix names, as configure.ac's product table does (#1226).
 # v1.2.3 releases Quetoo, as the repository's latest release, which Quetoo's installer updates from.
 # aces-v0.1.0 releases Aces, which is never marked latest: Aces's installer takes the newest aces-v*.
+# Its files are published again under the tag latest-aces, for the website to link to.
 #
 # A dry run builds, signs, notarizes and packages the product, as artifacts of the run, and releases
 # nothing: no release, no tag, nothing to S3 and nothing to itch.io. It may run from any branch, with
@@ -39,11 +40,17 @@ jobs:
       solution: ${{ steps.product.outputs.solution }}
       windows-build: ${{ steps.product.outputs.windows-build }}
       windows-modules: ${{ steps.product.outputs.windows-modules }}
+      windows-data-space: ${{ steps.product.outputs.windows-data-space }}
     steps:
     - name: Resolve the product from the tag
       id: product
       env:
         TAG: ${{ github.event.inputs.version || github.ref_name }}
+      # windows-data-space is what the installed game downloads after the installer, in bytes, which the installer asks
+      # the disk for as well: the data archives unpacked, and the last archive beside them as it is unpacked, as
+      # windows/zipsize.py reads them from the data's latest release, rounded up to the next 100 MB. Measured 28 Dec
+      # 2026: quetoo-data 1.0.81 1,216,629,605 unpacked and 1,130,984,245 packed; aces-data 0.1.2 2,959,044,163
+      # unpacked, the last archive 976,935,993. Measure again when the data grows by more than the rounding.
       run: |
         case "$TAG" in
           v[0-9]*)
@@ -57,6 +64,7 @@ jobs:
         solution=Quetoo.vs15/quetoo_all.sln
         windows-build=x64Release
         windows-modules=default,ctf,lithium,race
+        windows-data-space=2400000000
         EOF
             ;;
           aces-v[0-9]*)
@@ -70,6 +78,7 @@ jobs:
         solution=Quetoo.vs15/aces.sln
         windows-build=x64ReleaseAces
         windows-modules=aces
+        windows-data-space=4000000000
         EOF
             ;;
           *)
@@ -533,8 +542,9 @@ jobs:
         PRODUCT: ${{ needs.product.outputs.product }}
         NAME: ${{ needs.product.outputs.name }}
         VERSION: ${{ needs.product.outputs.version }}
+        DATA_SPACE: ${{ needs.product.outputs.windows-data-space }}
       run: |
-        & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DProduct=$env:PRODUCT" "/DName=$env:NAME" "/DVersion=$env:VERSION" windows\setup.iss
+        & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DProduct=$env:PRODUCT" "/DName=$env:NAME" "/DVersion=$env:VERSION" "/DDataSpace=$env:DATA_SPACE" windows\setup.iss
         if ($LASTEXITCODE) { exit $LASTEXITCODE }
         ./windows/check-setup.ps1 -Product $env:PRODUCT -Name $env:NAME
 
@@ -669,6 +679,21 @@ jobs:
           gh release upload "$TAG" --clobber "${assets[@]}"
         else
           gh release create "$TAG" --target "$SHA" --title "$NAME v$VERSION" --notes-file notes.md --latest=$latest "${assets[@]}"
+        fi
+
+        # GitHub keeps /releases/latest/download/ for the repository's latest release, which is Quetoo's. Another
+        # product's latest files are at /releases/download/latest-<product>/. The tag must not begin with the
+        # product's release prefix, or installed copies would take it for a version.
+        if [ $latest = false ]; then
+          moving=latest-$PRODUCT
+          about="The files of [$NAME v$VERSION](https://github.com/$GH_REPO/releases/tag/$TAG), at an address that stays the same from release to release."
+          if gh release view "$moving" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$moving" -f sha="$SHA" -F force=true >/dev/null
+            gh release upload "$moving" --clobber "${assets[@]}"
+            gh release edit "$moving" --notes "$about" --latest=false
+          else
+            gh release create "$moving" --target "$SHA" --title "$NAME, latest release" --notes "$about" --latest=false "${assets[@]}"
+          fi
         fi
 
   publish-itch:

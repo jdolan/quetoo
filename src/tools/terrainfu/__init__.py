@@ -1,22 +1,30 @@
 """Make a map's terrain, from the heightmap to the ground the aircraft fly over, one subcommand a step.
 
-  xcf      makes a map's heightmap, terrain map, city mask and front's mask from the layers of one GIMP file
-  pack     packs a map's heightmap, terrain map, city mask and front's mask into the layers of one GIMP file, for xcf
-  detail   paints a map's hedgerows, roadside and riverside trees, copses and orchards into its GIMP file, as layers
-  heights  makes a heightmap from fractal noise
-  dem      makes a heightmap from an elevation model, a survey's GeoTIFF or ASCII grid, cut to the map's square
-  map     makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
-  roads    adds villages and roads to a terrain map, where they are asked for, keeping what it holds
-  streets  redraws a terrain map's painted roads at one width, and cuts lanes through a city's large blocks
-  grade    grades the heightmap along the terrain map's rivers, so that their water lies just below their banks
-  town     keeps of a city mask only its towns, at the points given, and not its villages
-  brushes  makes the terrain's brushes, worldspawn and sky box from the heightmap
-  ground   paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
-  front    draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
-  mask     makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
-  teams    makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
-  chart    paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings,
-           and the front, from its mask
+  xcf         makes a map's heightmap, terrain map, city mask and front's mask from the layers of one GIMP file
+  pack        packs a map's heightmap, terrain map, city mask and front's mask into the layers of one GIMP file, for xcf
+  detail      paints a map's hedgerows, roadside and riverside trees, copses and orchards into its GIMP file, as layers
+  heights     makes a heightmap from fractal noise
+  dem         makes a heightmap from an elevation model, a survey's GeoTIFF or ASCII grid, cut to the map's square
+  map         makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
+  roads       adds villages and roads to a terrain map, where they are asked for, keeping what it holds
+  streets     redraws a terrain map's painted roads at one width, and cuts lanes through a city's large blocks
+  grade       grades the heightmap along the terrain map's rivers, so that their water lies just below their banks
+  town        keeps of a city mask only its towns, at the points given, and not its villages
+  brushes     makes the terrain's brushes, worldspawn and sky box from the heightmap
+  ring-heights makes the heights of the land beyond a map's edge, the ring, over the whole world square
+  ring-world  makes the world's heightmap and terrain map, for ground to paint the ring from
+  ring        stands that land as coarse brushes of its own, beyond the map's, and the sky box about it
+  ground      paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
+  front       draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
+  roadnet     writes a map's roads between its hubs as path_corner chains for the vehicles that drive on them
+  bridges     finds where those roads go over rivers, and lists the decks that carry them, for bridgefu and roadnet
+  railnet     lays a railway for each team across a map, by the flattest way between points chosen by hand, as path_corner chains
+  raillayer   draws a map's first railway as the layer `rails` of its layered GIMP file, which the painter owns from then on
+  aerodromes  lays a road from each aerodrome to the nearest road, as a layer of the map's layered GIMP file
+  mask        makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
+  teams       makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
+  chart       paints the in-game map's chart, a hand-drawn trench map of the terrain, from the heightmap, terrain map and buildings,
+              and the front, from its mask
 
 Each subcommand is a module of this package, imported only when it runs, so that `heights` and `brushes`
 need no numpy, unless `brushes` is given `--water`. `terrainfu SUBCOMMAND --help` says what its options are.
@@ -43,8 +51,19 @@ COMMANDS = {
   "town": ("town", "Keep of a city mask only its towns, at the points given, and not its villages."),
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),
+  "ring-heights": ("ringheights", "Make the heights of the land beyond a map's edge, the ring, over the whole world square."),
+  "ring-world": ("ringworld", "Make the heightmap and terrain map of the whole world square, for `terrainfu ground` to paint a map's ring from."),
+  "ring": ("ring", "Stand the land beyond a map's edge as coarse brushes with a texture of their own, a stage of the map's pipe, and "
+                   "a sky box about the world."),
+  "treeline": ("treeline", "Make the mask of a belt of trees that straddles a map's edge, over the seam between its ground and its ring's."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
+  "roadnet": ("roadnet", "Write the roads between a map's hubs as chains of path_corner, one a road, for its vehicles."),
+  "bridges": ("bridges", "List the decks that carry a map's roads over its rivers, for `bridgefu` to make and `roadnet` to drive over."),
+  "railnet": ("railnet", "Lay a railway for each team across a map, the flattest way between points chosen by hand, as the "
+                         "path_corner chains its trains follow."),
+  "raillayer": ("raillayer", "Draw a map's first railway, its `_rails.ent`, as the layer `rails` of its .xcf, which the painter owns from then on."),
+  "aerodromes": ("aerodromes", "Lay a road from each aerodrome's hangars to the nearest road, as a layer of a map's .xcf."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
   "teams": ("teams", "Make the grid of which team holds the ground at each place, from the front's mask and the teams' "
                      "aerodromes."),

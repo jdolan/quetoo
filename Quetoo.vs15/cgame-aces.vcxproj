@@ -70,6 +70,7 @@
   <ItemGroup>
     <ClCompile Include="..\src\game\aces\bg_item.c" />
     <ClCompile Include="..\src\game\aces\bg_aircraft.c" />
+    <ClCompile Include="..\src\game\aces\bg_vehicle.c" />
     <ClCompile Include="..\src\game\aces\bg_flight.c" />
     <ClCompile Include="..\src\game\aces\bg_clouds.c" />
     <ClCompile Include="..\src\game\common\bg_weather.c" />
@@ -97,6 +98,7 @@
     <ClCompile Include="..\src\cgame\aces\cg_aces_controls.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_bullet.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_balloon.c" />
+    <ClCompile Include="..\src\cgame\aces\cg_aces_vehicle.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_searchlight.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_artillery.c" />
     <ClCompile Include="..\src\cgame\aces\cg_aces_aircraft.c" />

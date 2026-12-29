@@ -3,12 +3,16 @@
 A body of water is a connected region of blue. Each is carved relative to the ground it lies on, never
 to an absolute low, so that a river on a hillside is a channel in the hill and not a canyon to sea level:
 
-  1. The body is ordered from its mouth, the lowest ground in it, by geodesic distance within the body.
+  1. The body is ordered from its mouth, the lowest ground in it, by geodesic distance within the body. A body
+     with more than one low end, which ridges higher than PROMINENCE part, has a mouth at each, and is ordered from
+     each within the basin that is its own, so that the water rises to the ridge between two from both sides, and
+     is not cut through it.
   2. A bank height is taken along that course from the ground just outside the body, smoothed, and made
      never to rise downstream.
   3. The water's height is a little below the banks, and falls along the course as they do, never rising
      downstream. A pond's is one height, so that it is flat.
-  4. The bed lies below the water, deeper where the blue is denser.
+  4. The bed lies below the water, deeper where the blue is denser. It may lie only so far under the lowest ground
+     beside it, WATER_MAX_BELOW: a canyon is an error.
 
 The result is two rasters over the terrain map's pixels: the bed's height, and the water's. A pixel off the
 water takes the water's height of the nearest pixel on it. `terrainfu brushes` lays the water over the
@@ -22,10 +26,11 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
+from skimage.segmentation import watershed
 
 from mapfile import MapError
 from toolcommon import open_image
-from terrainfu.brushes import TerrainError, WATER_FREEBOARD, WATER_POND_DEPTH, WATER_RIVER_DEPTH
+from terrainfu.brushes import TerrainError, WATER_FREEBOARD, WATER_MAX_BELOW, WATER_POND_DEPTH, WATER_RIVER_DEPTH
 
 
 # a body whose length squared is under this many times its area is a pond: a disc is 1.3, and a river
@@ -41,16 +46,31 @@ BANK_REACH = 6
 # the half-width, in pixels, of the smoothing of the banks
 BANK_SMOOTHING = 2
 
+# a stream is narrow and steep where its water is no wider than STREAM_WIDTH metres and the ground under it falls at least
+# STREAM_SLOPE (metres to the metre) along it. A river's banks are taken from the ground a few pixels about it and its water
+# is averaged over BANK_REACH pixels downstream, so that on a fall of 0.4 it lies a dozen metres under the ground, in a trench
+# whose sheer walls the finest cells cannot grade; a hillside brook's water keeps to a few metres of the ground, so that the
+# bank of a stream is the ground that touches it alone, and its water is not averaged downstream
+STREAM_WIDTH = 40.0
+STREAM_SLOPE = 0.12
+STREAM_BANK_WIDTH = 1.5
+
 # the water's heights are whole quarters of a unit. The slopes of two water triangles in cells under 49 units
 # across, as cappy's are, then differ by more than quemap's NORMAL_EPSILON, 1e-4, wherever they differ at
 # all, so that it never takes two planes that meet at an edge for one; and a quarter is exact in a float, and
 # short in a map
 RESOLUTION = 0.25
 
+# a body of water has a low end, a mouth, wherever its ground bottoms out between ridges that rise this much above it. A
+# river that crosses a ridge less than this high is carved through it, as it always was; a higher one is two rivers
+# that rise to the ridge between them, as a stream does
+PROMINENCE = 18.0
+
 
 @dataclass
 class Body:
-  """What was made of one body of water, in metres: `low` and `high` are its water's lowest and highest."""
+  """What was made of one body of water, in metres: `low` and `high` are its water's lowest and highest, and
+  `ends` is how many low ends it has, each of which is a mouth."""
   area: float
   length: float
   river: bool
@@ -58,6 +78,7 @@ class Body:
   mouth: tuple
   low: float
   high: float
+  ends: int = 1
 
 
 @dataclass
@@ -101,19 +122,79 @@ class WaterSpec:
   """The water to carve: a terrain map's blue channel, from 0 to 1, and how deep to make it.
 
   Water is where the blue exceeds `threshold`. Away from its shores, a river's bed lies `river_depth` below
-  its water at the densest blue, a pond's `pond_depth`. The water lies `freeboard` below the banks.
+  its water at the densest blue, a pond's `pond_depth`. The water lies `freeboard` below the banks, and a bed
+  that lies more than `max_below` under the lowest ground beside it is an error, as a canyon is. With `streams`, a river
+  narrower than STREAM_WIDTH on a fall of STREAM_SLOPE or more keeps to the ground that touches it (a map opts in: `terrainfu
+  brushes --water-streams`, because the rule changes the water of the maps that have such streams, a little).
   """
   blue: np.ndarray
   threshold: float = 0.5
   river_depth: float = WATER_RIVER_DEPTH
   pond_depth: float = WATER_POND_DEPTH
   freeboard: float = WATER_FREEBOARD
+  max_below: float = WATER_MAX_BELOW
+  streams: bool = False
 
 
 def read_blue(path: str) -> np.ndarray:
   """The blue channel of an image, from 0 to 1, a row to each pixel row, the top row first."""
   image = open_image(path, MapError)
   return np.asarray(image.convert("RGB").getchannel("B"), dtype=np.float64) / 255
+
+
+def low_ends(ground, body, prominence=PROMINENCE) -> list:
+  """The low ends of a body, as (row, col) of the lowest ground of each, the lowest end first.
+
+  An end is a bottom of the ground within the body that no path through the body leaves for a lower one without
+  climbing more than `prominence`. The pixels are taken in order of height, and the floods that grow from the
+  bottoms meet at the ridges: of two that meet, the one with the higher bottom is an end of its own if the ridge
+  stands more than `prominence` above that bottom, and is otherwise a dip in the lower one's. `ground` is the
+  ground at each pixel of `body`, and its other pixels do not count.
+  """
+  rows, cols = np.nonzero(body)
+  z = ground[rows, cols]
+  order = np.argsort(z, kind="stable")
+  if z[order[-1]] - z[order[0]] <= prominence:
+    return [(int(rows[order[0]]), int(cols[order[0]]))]
+
+  # plain lists: this visits every pixel of a body, and a river is a million of them
+  index = np.full(body.shape, -1, dtype=np.int64)
+  index[rows, cols] = np.arange(len(z))
+  index, ys, xs, zs = index.tolist(), rows.tolist(), cols.tolist(), z.tolist()
+  parent = list(range(len(zs)))
+  bottom = list(range(len(zs)))
+  placed = [False] * len(zs)
+  height, width = body.shape
+
+  def find(i):
+    while parent[i] != i:
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    return i
+
+  ends = []
+  for i in order.tolist():
+    placed[i] = True
+    r, c = ys[i], xs[i]
+    roots = set()
+    for rr in range(max(r - 1, 0), min(r + 2, height)):
+      line = index[rr]
+      for cc in range(max(c - 1, 0), min(c + 2, width)):
+        j = line[cc]
+        if j >= 0 and placed[j] and j != i:
+          roots.add(find(j))
+    if not roots:
+      continue
+    roots = sorted(roots, key=lambda k: (zs[bottom[k]], bottom[k]))
+    elder = roots[0]
+    for other in roots[1:]:
+      if zs[i] - zs[bottom[other]] > prominence:
+        ends.append(bottom[other])
+      parent[other] = elder
+    parent[i] = elder
+  ends.append(bottom[find(int(order[0]))])
+  ends.sort(key=lambda k: (zs[k], k))
+  return [(ys[k], xs[k]) for k in ends]
 
 
 def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterPlan:
@@ -150,15 +231,30 @@ def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterP
     body = labels[r0:r1, c0:c1] == number
     density = blue[r0:r1, c0:c1]
     _carve_body(plan, body, density, (r0, c0), height, threshold, river_depth, pond_depth, freeboard, pool,
-                rim, margin)
+                rim, margin, spec.max_below, spec.streams)
   if count:
     _, (nr, nc) = ndimage.distance_transform_edt(labels == 0, sampling=(sy, sx), return_indices=True)
     plan.level = level[nr, nc]
   return plan
 
 
+def _streams(body, ground, sx, sy) -> np.ndarray:
+  """The pixels of a river that are a stream's: where all the water within BANK_REACH pixels is narrower than STREAM_WIDTH
+  metres, and the ground under it falls at least STREAM_SLOPE. Where a stream meets a wider river, or the fall eases, it
+  stops being one by then, and its water is averaged down to the river's as any river's is."""
+  radius = int(BANK_REACH)
+  disc = np.add.outer(np.arange(-radius, radius + 1) ** 2, np.arange(-radius, radius + 1) ** 2) <= BANK_REACH ** 2
+  half = ndimage.maximum_filter(ndimage.distance_transform_edt(body, sampling=(sy, sx)), footprint=disc, mode="constant", cval=0.0)
+  narrow = body & (2 * half <= STREAM_WIDTH)
+  if not narrow.any():
+    return narrow
+  filled = np.where(np.isfinite(ground), ground, 0.0)
+  fall = np.hypot(*np.gradient(ndimage.uniform_filter(filled, 5, mode="nearest"), sy, sx))
+  return narrow & (fall >= STREAM_SLOPE)
+
+
 def _carve_body(plan, body, density, origin, height, threshold, river_depth, pond_depth, freeboard, pool,
-                rim, margin):
+                rim, margin, max_below, streams_wanted=False):
   r0, c0 = origin
   dist, (nr, nc) = ndimage.distance_transform_edt(~body, return_indices=True)
   zone = dist <= margin
@@ -166,8 +262,8 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   for r, c in zip(*np.nonzero(zone)):
     ground[r, c] = height(plan.x0 + (c0 + c) * plan.sx, plan.y1 - (r0 + r) * plan.sy)
 
-  lowest = np.where(body, ground, np.inf)
-  mouth = np.unravel_index(int(np.argmin(lowest)), body.shape)
+  ends = low_ends(ground, body, PROMINENCE)
+  mouth = ends[0]
   along, _ = MCP_Geometric(np.where(body, 1.0, np.inf), fully_connected=True).find_costs([mouth])
   length = float(along[body].max())
   area = float(body.sum()) * plan.sx * plan.sy
@@ -197,6 +293,22 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   np.minimum.at(low, (nr[outside], nc[outside]), ground[outside])
   limit = np.where(body, np.minimum(limit, low - freeboard), np.inf)
 
+  # a stream on a steep fall is held by the ground that touches it, not by the lowest ground a few pixels about it, which on
+  # a slope lies a dozen metres lower, down the hill
+  streams = _streams(body, ground, plan.sx, plan.sy) if river and streams_wanted else np.zeros(body.shape, dtype=bool)
+  if streams.any():
+    touching = np.where(body, np.inf, np.where(dist <= STREAM_BANK_WIDTH, ground, np.inf))
+    reach = int(STREAM_BANK_WIDTH)
+    near = np.add.outer(np.arange(-reach, reach + 1) ** 2, np.arange(-reach, reach + 1) ** 2) <= STREAM_BANK_WIDTH ** 2
+    touched = ndimage.minimum_filter(touching, footprint=near, mode="constant", cval=np.inf)
+    held = np.where(streams, np.minimum(touched - freeboard, low - freeboard), np.inf)
+    # the middle of a stream a few pixels wide touches no ground, and takes that of the water nearest it that does
+    touches = np.isfinite(held)
+    if touches.any():
+      _, (fr, fc) = ndimage.distance_transform_edt(~touches, return_indices=True)
+      held = held[fr, fc]
+    limit = np.where(streams & np.isfinite(held), held, limit)
+
   # the water never rises downstream, toward the mouth, and never exceeds the bank beside it, so the highest
   # it can be at a pixel is the lowest limit upstream of it. The course is not a line but a body of pixels,
   # so "upstream" is every pixel within BANK_REACH of it that is no nearer the mouth, until nothing changes:
@@ -207,13 +319,30 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   where = np.column_stack(divmod(flat, columns))
   distance = along.ravel()[flat]
   ceiling = limit.ravel()[flat]
+  stream = streams.ravel()[flat]
   if not np.isfinite(ceiling).any():
     raise TerrainError("a body of water has no ground beside it")
   if river:
+    if len(ends) > 1:
+      # a body of more than one low end is a basin to each, parted at the ridge between them, and the water in each
+      # runs down to its own mouth, so that it rises to the ridge from both sides instead of cutting through it.
+      # A pixel's course is its distance, within its basin, from the mouth of that basin
+      markers = np.zeros(body.shape, dtype=np.int32)
+      for number, end in enumerate(ends, 1):
+        markers[end] = number
+      basin = watershed(np.where(body, ground, 0.0), markers, mask=body, connectivity=2)
+      along = np.full(body.shape, np.inf)
+      for number, end in enumerate(ends, 1):
+        costs, _ = MCP_Geometric(np.where(basin == number, 1.0, np.inf), fully_connected=True).find_costs([end])
+        along = np.where(basin == number, costs, along)
+      distance = along.ravel()[flat]
+      parted = basin.ravel()[flat]
     pairs = cKDTree(where).query_pairs(BANK_REACH, output_type="ndarray")
     down = np.concatenate([pairs[:, 0], pairs[:, 1]])
     up = np.concatenate([pairs[:, 1], pairs[:, 0]])
     keep = distance[up] >= distance[down]
+    if len(ends) > 1:
+      keep &= parted[up] == parted[down]
     down, up = down[keep], up[keep]
 
     def settle(ceiling):
@@ -234,9 +363,11 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   if river:
     # each pixel takes the mean of the water within reach downstream of it, none of which is higher, so that
     # where a low bank holds the water down, it falls over the reach above the bank instead of all at once
+    # (a stream's water is not: it keeps to the ground that falls under it)
     total, count = ceiling.copy(), np.ones(len(ceiling))
-    np.add.at(total, up, ceiling[down])
-    np.add.at(count, up, 1)
+    loose = ~stream[up]
+    np.add.at(total, up[loose], ceiling[down[loose]])
+    np.add.at(count, up[loose], 1)
     ceiling = settle(np.minimum(ceiling, total / count))
 
   # the water is as high as that allows, which leaves a pond, or any water whose banks are level, flat
@@ -246,6 +377,17 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
 
   taper = np.clip((density - threshold) / (1 - threshold), 0, 1)
   carve = np.where(body, at - depth * taper, np.inf)
+
+  # the bed lies a river's depth and the freeboard under the banks, and a pond's: where it lies far under the ground
+  # beside it, the water was held down by something that it should not be, as a ridge that it ran through was
+  below = np.full(body.shape, -np.inf)
+  measured = body & np.isfinite(bank)
+  below[measured] = bank[measured] - carve[measured]
+  worst = np.unravel_index(int(np.argmax(below)), below.shape)
+  if below[worst] > max_below:
+    raise TerrainError(f"the bed of the water at {plan.x0 + (c0 + worst[1]) * plan.sx:.0f} "
+                       f"{plan.y1 - (r0 + worst[0]) * plan.sy:.0f} lies {below[worst]:.0f} under the ground beside it, "
+                       f"which is more than the {max_below:g} that it may")
   pooled = ndimage.minimum_filter(carve, size=2 * pool + 1, mode="constant", cval=np.inf)
 
   window = (slice(r0, r0 + body.shape[0]), slice(c0, c0 + body.shape[1]))
@@ -253,7 +395,7 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   plan.level[window] = np.where(body, at, plan.level[window])
   plan.bodies.append(Body(area, length_m, bool(river), depth,
                           (plan.x0 + (c0 + mouth[1]) * plan.sx, plan.y1 - (r0 + mouth[0]) * plan.sy),
-                          float(np.nanmin(at)), float(np.nanmax(at))))
+                          float(np.nanmin(at)), float(np.nanmax(at)), len(ends)))
 
 
 def refined_cells(plan: WaterPlan, xs, ys, margin: int) -> set:

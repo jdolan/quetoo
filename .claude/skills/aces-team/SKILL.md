@@ -17,8 +17,9 @@ keeps the punchlist. Jay talks with any agent directly, by switching to it in th
 | Aces: World | `aces-maps` (Maps & Charts) | Maps, terrain, scenery, the chart and the front, seasons, sky and the ground's look |
 | Aces: Missions | `aces-scenarios` (Scenarios) | Scenarios, objectives and scoring, how bots fly and fight, AI bombers and recon on routes, what a match is played for |
 | none: the shared engine | `aces-engine` (Engine) | The renderer and its shaders, textures and image formats, sound, networking, quemap, frame rate, and the Objectively libraries |
+| none: the website | `aces-website` (Website) | wickedoldgames.com: its pages and copy, layouts and styles, the aircraft viewer and its models, and the pictures and clips it shows |
 | Aces: Interface | none yet: the main session | Menus, HUD, markers |
-| Aces: Release | none yet: the main session | Packaging, CI, the website, stats, licences before release |
+| Aces: Release | none yet: the main session | Packaging, CI, the stats service, licences before release |
 
 Engine work goes to Engine, whichever agent needs it, and for Quetoo as well as aces. Other work that is
 not aces, or that crosses buckets, stays with the main session. Renderer and shader work is not for Sonnet.
@@ -42,13 +43,16 @@ them breaks them.
   - Each agent also works in an aces-data worktree of its own, on its own branch:
     `git -C ~/Coding/aces-data worktree add ~/Coding/aces-data-<topic> -b <topic>`.
   - Never edit `~/Coding/quetoo` or `~/Coding/aces-data` themselves.
+  - Website is the exception: it takes no worktree, and works in `~/Coding/wickedoldgames-www` itself, on `main`,
+    where Jay edits the copy beside it.
   - Never touch `/usr/local` or the `/usr/local/share/quetoo/aces` symlink, and don't
     `make install` unless Jay asks.
 - **Commits.**
   - Commit locally, with the rationale in the body and the issue as `Refs #<n>` (or `Closes #<n>`
     when done).
   - A commit MUST NOT carry a `Co-Authored-By` or any Claude or agent trailer.
-  - **Never push.** A push to aces-data `main` publishes to the S3 bucket, and Jay batches pushes.
+  - **Never push.** A push to aces-data `main` publishes to the S3 bucket, one to wickedoldgames-www `main`
+    deploys the live site, and Jay batches pushes.
 - **Testing: merge first, and let Jay try it.** Jay decided this on 2026-12-27, when nothing was being merged
   because each agent was waiting to have the machine to itself for half an hour. All that we do here is easily
   reverted, and Jay tries several changes in one flight.
@@ -130,12 +134,12 @@ them breaks them.
   - Name it after its bucket in the description ("Scenarios"), so Jay can find it.
   - One agent per bucket at a time, unless the work splits cleanly (two aircraft, two agents).
 - **The agents' sessions.** Each bucket runs as a Claude Code session of its own, in its own
-  Terminal tab, named for its bucket: **Aircraft**, **Engine**, **Flight**, **Maps** and **Scenarios**. Jay
-  switches between the tabs, and the coordinating session reaches each one by name (`ListAgents`,
-  `SendMessage`).
+  Terminal tab, named for its bucket: **Aircraft**, **Engine**, **Flight**, **Maps**, **Scenarios** and
+  **Website**. Jay switches between the tabs, and the coordinating session reaches each one by name
+  (`ListAgents`, `SendMessage`).
   - Open them with
-    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [engine] [flight] [maps] [scenarios]` (all
-    five by default). It skips a bucket whose session is running, unless `--restart`, which ends that
+    `.claude/skills/aces-team/open-team.sh [--restart] [aircraft] [engine] [flight] [maps] [scenarios] [website]`
+    (all six by default). It skips a bucket whose session is running, unless `--restart`, which ends that
     session and closes its tab first.
   - Each tab runs just `cd ~/Coding/quetoo && claude --agent aces-<bucket> -n <Name>`, with no
     prompt. Terminal labels a tab with the running command and its arguments, and a prompt there
@@ -152,7 +156,7 @@ them breaks them.
   claude.ai/code and in the app: never run these as subagents, which can't be seen there. The checklist that they're
   reviewed against, the playbook and their handover notes are in `~/Coding/aces-sources/plans/aircraft-polish/`.
 - **Handoff notes.** Each bucket keeps a handoff note at `~/Coding/aces-sources/plans/agents/<bucket>.md`
-  (`aircraft`, `engine`, `flight`, `maps`, `scenarios`). It lists the branches and worktrees, Jay's decisions (quoted),
+  (`aircraft`, `engine`, `flight`, `maps`, `scenarios`, `website`). It lists the branches and worktrees, Jay's decisions (quoted),
   what's built and tested, what's half-done, the next steps and the open questions. An agent
   updates its note before a session ends, and a new agent for the bucket starts by reading it.
 - **Merging.** The coordinating session is the traffic cop: when an agent says a branch is ready,

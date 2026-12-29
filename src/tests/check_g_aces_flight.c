@@ -1321,6 +1321,169 @@ START_TEST(flight_takes_off_with_the_places_it_has)
 END_TEST
 
 /**
+ * @brief A flight of a Camel's seat and a Gotha's, on a field of two places, with a human's Camel standing between
+ * them, so far from each that there is room about a Camel at both, and not about a Gotha at either: G_SPAWN_ROOM of 5 m
+ * beyond the half of both their wingspans.
+ * @return The flight, which has not taken off.
+ */
+static GameInfoFlight *Test_FlightOfCamelAndGotha(void) {
+
+  gi.EntityValue = Entity_Value;
+  gi.Warn = Test_Warn;
+  gi.BroadcastPrint = Test_BroadcastPrint;
+  gi.Cbuf = Test_Cbuf;
+
+  Test_FlightLevelOfCount("sopwith-camel gotha-g5", "", 2);
+  sv_maxClients->integer = TEST_CLIENTS;
+  gameLevel.practice = true;
+
+  int32_t camel = -1, gotha = -1;
+  G_AircraftChoice("sopwith-camel", 0, &camel, NULL, 0);
+  G_AircraftChoice("gotha-g5", 0, &gotha, NULL, 0);
+
+  const float camelRoom = Pm_Wingspan(Pm_Aircraft(camel)) + 5.f;
+  const float gothaRoom = .5f * (Pm_Wingspan(Pm_Aircraft(gotha)) + Pm_Wingspan(Pm_Aircraft(camel))) + 5.f;
+  ck_assert_float_lt(camelRoom, gothaRoom);
+
+  const float apart = .5f * (camelRoom + gothaRoom);
+
+  static GameEntity spots[2];
+  static GameEntity *pointers[2];
+  memset(spots, 0, sizeof(spots));
+  spots[0].s.origin = MakeVec3(1000.f, 2000.f + apart, 0.f);
+  spots[1].s.origin = MakeVec3(1000.f, 2000.f - apart, 0.f);
+  pointers[0] = &spots[0];
+  pointers[1] = &spots[1];
+
+  gameAerodromes[0].spawnPoints.count = 2;
+  gameAerodromes[0].spawnPoints.spots = pointers;
+
+  Test_Client(4, NULL, NULL);
+  testEntities[4].solid = SOLID_BOX;
+  testEntities[4].s.origin = MakeVec3(1000.f, 2000.f, 0.f);
+  testClients[4].ps.pmState.flags = PMF_ON_GROUND;
+  gameAircraft[4].index = camel;
+
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], camel, true), 2);
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], gotha, true), 0);
+  ck_assert_int_eq(G_SpawnPlaces(NULL, &gameAerodromes[0], gotha, false), 2);
+
+  GameInfoFlight *flight = &gameScenario.flights[0];
+  flight->free = true;
+  return flight;
+}
+
+/**
+ * @brief The human who stands between them leaves, which leaves room about a Gotha, and the Camel's bot is in the
+ * air, away from the field, as a flight that took off leaves it.
+ */
+static void Test_FlightOfCamelAndGothaClears(GameInfoFlight *flight) {
+
+  Test_Client(0, NULL, NULL);
+  testEntities[0].solid = SOLID_NOT;
+  flight->state = G_FLIGHT_FLYING;
+  flight->home[0] = false;
+
+  testClients[4].inUse = false;
+  testEntities[4].inUse = false;
+}
+
+/**
+ * @brief A flight that flies more than one type refills each seat by the places for its own aircraft: a Gotha needs more
+ * room than a Camel, so that a field that has places for a Camel's seat may have none for the Gotha's.
+ */
+START_TEST(flight_refills_each_seat_by_the_places_of_its_own_aircraft)
+  {
+    GameInfoFlight *flight = Test_FlightOfCamelAndGotha();
+    flight->state = G_FLIGHT_FLYING;
+    flight->refill[0] = flight->refill[1] = true;
+
+    testFlightCrewsAdded = 0;
+    G_RunFlights();
+
+    // the Camel's seat has its place, and the Gotha's waits, though two places are clear for a Camel
+    ck_assert_int_eq(testFlightCrewsAdded, 1);
+    ck_assert(flight->crews[0]);
+    ck_assert(!flight->refill[0]);
+    ck_assert(!flight->crews[1]);
+    ck_assert(flight->refill[1]);
+
+    // and takes it when there is room for a Gotha
+    Test_FlightOfCamelAndGothaClears(flight);
+    G_RunFlights();
+
+    ck_assert_int_eq(testFlightCrewsAdded, 2);
+    ck_assert(flight->crews[1]);
+    ck_assert(!flight->refill[1]);
+  }
+END_TEST
+
+/**
+ * @brief A flight that flies more than one type takes off with the seats that have a place for their own aircraft, and
+ * the rest follow as places clear, as for one type: a Camel's seat and a Gotha's do not take off together from two
+ * places that have room for the Camel alone.
+ */
+START_TEST(flight_takes_off_by_the_places_of_its_own_aircraft)
+  {
+    GameInfoFlight *flight = Test_FlightOfCamelAndGotha();
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+
+    testFlightCrewsAdded = 0;
+    gameLevel.time = 1000;
+    G_RunFlights();
+
+    // it waits for the Gotha's place to clear, as one waits for any
+    ck_assert_int_eq(flight->state, G_FLIGHT_WAITING);
+    ck_assert_int_eq(testFlightCrewsAdded, 0);
+
+    // but not for good: it takes off with the Camel's seat, and the Gotha's follows
+    for (int32_t tries = 0; tries < 100 && flight->state == G_FLIGHT_WAITING; tries++) {
+      gameLevel.time = flight->launchTime;
+      G_RunFlights();
+    }
+
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(testFlightCrewsAdded, 1);
+    ck_assert(flight->crews[0]);
+    ck_assert(!flight->crews[1]);
+    ck_assert(flight->refill[1]);
+
+    Test_FlightOfCamelAndGothaClears(flight);
+    G_RunFlights();
+
+    ck_assert_int_eq(testFlightCrewsAdded, 2);
+    ck_assert(flight->crews[1]);
+    ck_assert(!flight->refill[1]);
+  }
+END_TEST
+
+/**
+ * @brief A flight whose fields could never hold it, for want of a place for one of its aircraft however empty they
+ * are, takes off all the same, as waiting does not mend it.
+ */
+START_TEST(flight_takes_off_though_one_of_its_aircraft_has_no_place)
+  {
+    GameInfoFlight *flight = Test_FlightOfCamelAndGotha();
+
+    // one place, for the two seats
+    gameAerodromes[0].spawnPoints.count = 1;
+    testClients[4].inUse = false;
+    testEntities[4].inUse = false;
+
+    flight->state = G_FLIGHT_WAITING;
+    flight->launchTime = 0;
+
+    testFlightCrewsAdded = 0;
+    gameLevel.time = 1000;
+    G_RunFlights();
+
+    ck_assert_int_eq(flight->state, G_FLIGHT_FLYING);
+    ck_assert_int_eq(testFlightCrewsAdded, 2);
+  }
+END_TEST
+
+/**
  * @brief The next game, whose config strings begin empty, is told of its planes though they are the last game's,
  * as flying the same sortie twice makes them.
  */
@@ -1470,7 +1633,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     testClients[0].persistent.team = &gameTeamList[TEAM_BLUE];
 
     // a flight, an observer, and an enemy at them
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
     gi.Bsp = Test_NoBsp;
@@ -1512,7 +1675,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     ck_assert_ptr_eq(strafer->target, &testEntities[2]);
 
     // a balloon of theirs under attack, which one defends and one escorts a crew past
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
     gameBalloons[0].damage[4] = 10.f;
@@ -1527,7 +1690,7 @@ START_TEST(bots_decide_beside_a_player_still_loading)
     ck_assert_int_eq(escort->escort, 3);
 
     // a balloon of the enemy's to hunt, and a combat air patrol
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
     G_Ai_ClearLevel();
@@ -1708,6 +1871,9 @@ void Test_AddGameFlightTests(TCase *tcase) {
   tcase_add_test(tcase, flight_flies_up_to_eight_crews);
   tcase_add_test(tcase, flight_waits_for_places_on_its_field);
   tcase_add_test(tcase, flight_takes_off_with_the_places_it_has);
+  tcase_add_test(tcase, flight_refills_each_seat_by_the_places_of_its_own_aircraft);
+  tcase_add_test(tcase, flight_takes_off_by_the_places_of_its_own_aircraft);
+  tcase_add_test(tcase, flight_takes_off_though_one_of_its_aircraft_has_no_place);
   tcase_add_test(tcase, flight_leader_flies_its_route);
   tcase_add_test(tcase, flight_advances_and_spots);
 }

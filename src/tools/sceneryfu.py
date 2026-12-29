@@ -11,7 +11,7 @@ all tool textures (common/, such as sky, caulk and clip) is not ground. So build
 brushes, not only on terrainfu's, and the extent is that of the ground brushes.
 
 Buildings stand along a terrain map's roads, whose channels are R for roads, G for woods and B for rivers. A map holds
-no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars (misc_hangar) and
+no aerodrome of its own: each scenario lays its fields out where it likes, and stands their hangars (func_hangar) and
 windsocks. The manifest's "aerodrome" kind is drawn nowhere here.
 """
 
@@ -271,6 +271,8 @@ def stand(ground: Ground, lot: Lot, building: Building, steepest: float):
 # how close a building may stand to an aerodrome's field. A bomber rolls up to 290 m in still air, up to 45 degrees off the
 # field's length as it turns into the wind, and is 20 m up some 150 m after it lifts off, so its run may leave the field
 FIELD_MARGIN = 100.0
+# a railway's bed is 5 units wide: nothing stands on it, nor within this many units of its edge
+RAIL_MARGIN = 4.0
 
 
 def aerodrome_fields(paths) -> list:
@@ -285,6 +287,50 @@ def aerodrome_fields(paths) -> list:
       origin, mins, maxs = ([float(v) for v in entity.keys[k].split()] for k in ("origin", "mins", "maxs"))
       fields.append((origin[0] + mins[0], origin[1] + mins[1], origin[0] + maxs[0], origin[1] + maxs[1]))
   return fields
+
+def railway_lines(paths) -> list:
+  """The lines of the railways in the scenarios at `paths`: each a list of the corners, (x, y), of a chain of path_corner, the
+  straights between which are the track. `terrainfu railnet` writes them, as a map's `_rails.ent`."""
+  from terrainfu.rails import read
+  lines = []
+  for path in paths:
+    if not str(path).endswith(".ent"):  # rails.read takes a mask over an extent, which no size is given here to read
+      raise SceneryError(f"{path}: --rails takes a map's `_rails.ent`, the corners of its railways")
+    try:
+      lines += [[(float(x), float(y)) for x, y in pts] for pts in read(path, 0.0, SceneryError)]
+    except OSError as e:
+      raise SceneryError(f"{path}: {e}") from e
+  return lines
+
+
+def near_line(outline, line, reach: float) -> bool:
+  """True if a convex outline, as `footprint` gives it, lies within `reach` of any straight of the polyline `line`."""
+  xs, ys = zip(*outline)
+  x0, x1, y0, y1 = min(xs) - reach, max(xs) + reach, min(ys) - reach, max(ys) + reach
+  edges = list(zip(outline, outline[1:] + outline[:1]))
+
+  def point_to_segment(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+  def inside(px, py):
+    return all((bx - ax) * (py - ay) - (by - ay) * (px - ax) >= 0 for (ax, ay), (bx, by) in edges)
+
+  def crosses(a, b, c, d):
+    def side(p, q, r):
+      return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+
+  for a, b in zip(line, line[1:]):
+    if max(a[0], b[0]) < x0 or min(a[0], b[0]) > x1 or max(a[1], b[1]) < y0 or min(a[1], b[1]) > y1:
+      continue
+    if inside(*a) or inside(*b) or any(crosses(a, b, c, d) for c, d in edges):
+      return True
+    if any(point_to_segment(*c, *a, *b) <= reach for c, _ in edges) \
+        or any(point_to_segment(*p, *c, *d) <= reach for p in (a, b) for c, d in edges):
+      return True
+  return False
 
 
 @dataclass
@@ -306,6 +352,9 @@ class Buildings:
   # the aerodromes' fields, as `aerodrome_fields` gives them, and how far about each nothing stands
   fields: list = field(default_factory=list)
   field_margin: float = FIELD_MARGIN
+  # the railways' lines, as `railway_lines` gives them, and how far from each's middle nothing stands, beside its bed
+  rails: list = field(default_factory=list)
+  rail_margin: float = RAIL_MARGIN
   margin: float = 0.0
   seed: int = 0
 
@@ -470,6 +519,15 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   stood = len(placed)
   placed = [entity for entity in placed if not on_field(entity)]
 
+  # nor on a railway, as none stands on a road: a farm by a road that a line crosses, or a house at a village's edge
+  def on_rail(entity):
+    outline, _ = footprint(entity, by_model[entity.keys["model"]])
+    return any(near_line(outline, line, b.rail_margin + 2.5) for line in b.rails)
+
+  on_field_count = stood - len(placed)
+  if b.rails:
+    placed = [entity for entity in placed if not on_rail(entity)]
+
   # clear the trees and the like that stand where the new buildings do
   new = {id(lot) for lot in lots[existing:]}
   cleared = []
@@ -484,7 +542,8 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
     entities.remove(entity)
 
   counts = {"villages": len(villages), "landmarks": landmarks_placed, "village": village_placed, "city": city_placed,
-            "countryside": country_placed, "cleared": len(cleared), "fields": stood - len(placed)}
+            "countryside": country_placed, "cleared": len(cleared), "fields": on_field_count,
+            "rails": stood - on_field_count - len(placed)}
   return placed, counts
 
 
@@ -771,6 +830,10 @@ def parse_args(argv=None):
                  help="a scenario of the map, on whose aerodromes' fields nothing stands, nor close about them; repeatable")
   p.add_argument("--field-margin", type=float, default=FIELD_MARGIN,
                  help=f"how far about each of the --fields nothing stands (default {FIELD_MARGIN:g})")
+  p.add_argument("--rails", metavar="ENT", action="append", default=[],
+                 help="a scenario of the map, `_rails.ent`, on whose railways nothing stands, nor beside their bed; repeatable")
+  p.add_argument("--rail-margin", type=float, default=RAIL_MARGIN,
+                 help=f"how far beside the edge of each railway's bed nothing stands (default {RAIL_MARGIN:g})")
   p.add_argument("--margin", type=float, default=0.0,
                  help="place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
@@ -797,6 +860,7 @@ def main(argv=None) -> int:
     ground = Ground(entities)
     b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
                   fields=aerodrome_fields(args.fields), field_margin=args.field_margin,
+                  rails=railway_lines(args.rails), rail_margin=args.rail_margin,
                   margin=args.margin, villages=[tuple(v) for v in args.village],
                   seed=args.seed)
     for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
@@ -813,7 +877,8 @@ def main(argv=None) -> int:
     print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
           f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
           f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground"
-          + (f"; took {counts['fields']} buildings off the aerodromes' {len(b.fields)} fields" if b.fields else ""),
+          + (f"; took {counts['fields']} buildings off the aerodromes' {len(b.fields)} fields" if b.fields else "")
+          + (f"; and {counts['rails']} off the {len(b.rails)} railways" if b.rails else ""),
           file=sys.stderr)
 
     write_map(entities, args.output)

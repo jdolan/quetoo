@@ -125,6 +125,7 @@ class City:
     mask = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).resize((pixels, pixels), Image.BILINEAR),
                       dtype=np.float32) / 255.0
     self.built = mask * ~np.isin(survey, GREEN)
+    self.kept = None  # how much of each texel the terraces' plots cover, once `land` has painted them
 
   def stream(self, k: int):
     return np.random.default_rng([self.seed, 98, k])
@@ -204,6 +205,8 @@ class City:
     colour += premultiplied
     del premultiplied
 
+    # the terraces' roofs, pavements and gardens, which `deepen` leaves as they are: it is for the earth
+    self.kept = alpha
     # soot, damp and trodden ground over it all
     worn = np.maximum(built, alpha)
     colour *= (1.0 + worn * (0.10 * noise(self.stream(1), pixels, big, 110.0) +

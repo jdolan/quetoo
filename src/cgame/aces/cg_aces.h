@@ -24,6 +24,7 @@
 #include "cg_local.h"
 #include "bg_aircraft.h"
 #include "bg_flight.h"
+#include "bg_vehicle.h"
 #include "bg_clouds.h"
 #include "cg_aces_units.h"
 #include "cg_parts.h"
@@ -89,15 +90,30 @@ _Static_assert(CG_SOOT_FROM <= PM_WEAR_RICH_EXCESS, "a rich engine smokes before
 #define CG_MISFIRE_INTERVAL_END 250
 
 /**
+ * @brief The color of the dust that an aircraft or a road vehicle raises. It is blended, not added:
+ * puffs three or four deep add up past 1, and the bloom turns the sum to peach. It is above 1 because
+ * the puff is the cloud's neutral gray, as CG_SPRAY_COLOR's is: the smoke's brown cannot be made as
+ * pale as dust. The puff is lit, so that it dims at dusk with the ground, and SPRITE_SURFACE, or the
+ * scene's depth behind it softens it to nothing, seen from above.
+ */
+#define CG_DUST_COLOR MakeVec3(1.8f, 1.7f, 1.45f)
+
+/**
+ * @brief An aircraft's dust at its thickest, the greater of the two (a vehicle's is
+ * `CG_VEHICLE_DUST_OPACITY`) because turf is nearly the color of dust, and a road is not: it is
+ * plain behind a flight's wheels, and hides no aircraft behind it.
+ */
+#define CG_DUST_OPACITY .5f
+
+/**
  * @brief The dust an aircraft raises on the ground: from under its wheels as it rolls, thickest at
  * CG_DUST_SPEED metres per second, and from the turf its propeller's slipstream blows, at up to
  * CG_DUST_WASH of that at full speed, none of it fainter than CG_DUST_MIN. Its puffs come every
  * CG_DUST_INTERVAL milliseconds near, wider apart with distance as the exhaust's are, while its
  * wheels are within CG_DUST_REACH metres of the ground, and last CG_DUST_LIFETIME milliseconds. A
- * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. It is CG_DUST_COLOR at its thickest,
- * tan, added to the scene, as lit dust lightens the ground it hangs over.
+ * move faster than CG_DUST_SPEED_MAX is a respawn, not a roll. None is raised where rain or snow
+ * has wet the ground, as `Cg_GroundWet` has it.
  */
-#define CG_DUST_COLOR MakeVec3(.3f, .25f, .17f)
 #define CG_DUST_SPEED 25.f
 #define CG_DUST_SPEED_MAX 100.f
 #define CG_DUST_WASH .7f
@@ -248,6 +264,13 @@ void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryNa
 void Cg_LoadAircraftByInfo(int32_t index);
 
 /**
+ * @brief Loads the aircraft that the level's models name, as a `func_aircraft` parked on a field does, with the
+ * level, rather than as the frame that first draws one: its wings, tail, control surfaces, propellers, guns and
+ * engine sounds are many files.
+ */
+void Cg_LoadParkedAircraft(void);
+
+/**
  * @brief Loads the roster: the server's, in its order, once a level's configstrings publish it, so
  * that every aircraft index is the server's; and, before any level, every aircraft in the files.
  */
@@ -302,6 +325,24 @@ Vec3 Cg_CrewMuzzle(const ClientEntity *ent, int32_t index, int32_t mount);
  */
 const RenderModel *Cg_PropellerModel(int32_t index, int32_t propeller);
 const RenderModel *Cg_PropellerHubModel(int32_t index, int32_t propeller);
+
+/**
+ * @return The client game's way to the files of the game's data, for the readers of `bg_aircraft.h` and `bg_vehicle.h`.
+ */
+PMoveFiles Cg_PMoveFiles(void);
+
+/**
+ * @brief Reads the parts that a model's `aircraft.json` or `vehicle.json` lists, and loads the model of each, from the
+ * directory that holds them. A part with no model of its own is drawn with its model's, so that its model is `NULL`.
+ * @param reader The reader that read the file, which says what is wrong with it.
+ * @param root The file's root, or `NULL` if it could not be read, which is as bad as parts that cannot be.
+ * @param directory The model's directory, which the parts' models are named from, e.g. `models/aircraft/sopwith-camel`.
+ * @param parts Receives the parts, none where it returns false.
+ * @param models Receives the models, by part.
+ * @return False if the parts could not be read.
+ */
+bool Cg_LoadPartModels(PMoveReader *reader, const Dictionary *root, const char *directory, CGameParts *parts,
+                       const RenderModel *models[CG_MAX_PARTS]);
 
 /**
  * @return The aircraft's parts, as its model's `aircraft.json` has them, and their models, by part,
@@ -457,6 +498,54 @@ void Cg_FlakBurst(const Vec3 point);
  * @brief A piece destroyed: a bomb's burst, and its ammunition going up after it.
  */
 void Cg_ArtilleryDestroyed(const Vec3 origin);
+
+/**
+ * @brief The report and the flash of a structure going up, at its middle: a hangar's, or a vehicle's.
+ * @param radius How far its light reaches, in metres, and `decay` how long it lasts, in milliseconds.
+ */
+void Cg_BlastFlash(const Vec3 middle, float radius, uint32_t decay);
+
+/**
+ * @brief A hangar blown up, about its middle, half its extent east to west and north to south as given, in metres: a
+ * flash and fireballs over its whole footprint, its timbers and canvas flung, dust and black smoke.
+ */
+void Cg_HangarDestroyed(const Vec3 middle, float halfX, float halfY);
+
+/**
+ * @brief Loads the skins of the level's vehicles, the cars of its trains and its vessels, which its models name.
+ */
+void Cg_LoadVehicles(void);
+
+/**
+ * @brief Adds an entity that is a vehicle, in the skin that it wears. Within `CG_VEHICLE_WHEELS_RANGE` of the view it is its hull and
+ * its wheels, each axle's a model of its own, turned by the distance that the vehicle has been drawn to roll, and farther off it
+ * is whole. A road vehicle that is driving raises dust, unless the roads are wet.
+ * @param e The entity, as a model and nothing more, in the vehicle's place.
+ * @return False if the entity is not a vehicle, which is not added.
+ */
+bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e);
+
+/**
+ * @brief Plays the sounds of the vehicles that Cg_AddVehicle has found running and in earshot this frame: a loop each, at one
+ * pitch whatever the speed, from the vehicle that is the loudest, up to `CG_VEHICLE_SOUNDS` of them, so that a convoy does not
+ * take every channel. Once a frame, after the entities are added.
+ */
+void Cg_AddVehicleSounds(void);
+
+/**
+ * @brief Places an entity that is a vehicle where it is drawn, and turns it as it is: the game sends a driving vehicle's
+ * state every `PM_VEHICLE_INTERVAL`, which this draws it smoothly between, as the engine's interpolation cannot, the
+ * frames between two states being the same. It is drawn that far behind the game's. One that has jumped, or has just come
+ * into the frame, is drawn where it is. It sets the entity's `origin`, `angles` and `absBounds`, once a frame, before
+ * what reads them: its `current`, `prev` and `matrix` are the game's, which traces use.
+ */
+void Cg_InterpolateVehicle(ClientEntity *ent);
+
+/**
+ * @brief A vehicle, a car of a train or a vessel destroyed, about its middle, half its extent east to west and north to
+ * south as given, in metres: a flash and fireballs, its metal thrown, and black smoke.
+ */
+void Cg_VehicleDestroyed(const Vec3 middle, float halfX, float halfY);
 
 /**
  * @brief Plays the reports whose sound has reached the listener: the speed of sound carries each from
@@ -1062,6 +1151,12 @@ void Cg_LoadBomb(void);
 bool Cg_TrailDue(uint32_t *time, uint32_t interval);
 
 /**
+ * @return The interval, in milliseconds, at which a trail of the near interval leaves its puffs, which widens with the distance,
+ * in metres, that it is seen from.
+ */
+uint32_t Cg_TrailInterval(uint32_t interval, float distance);
+
+/**
  * @return The point, in the aircraft's own frame, where the client game draws it: our own where we
  * predict it, and the others where they are interpolated.
  */
@@ -1456,6 +1551,17 @@ float Cg_PrecipitationCeiling_Aces(void);
  * `Cg_SkyOvercast`.
  */
 float Cg_SkyOvercast_Aces(void);
+
+/**
+ * @brief The least that rain or snow has to be for the ground to be wet or white, from 0 to 1.
+ */
+#define CG_GROUND_WET .05f
+
+/**
+ * @return True if the rain or the snow is enough to wet the ground: the dust of an aircraft's wheels and of a road
+ * vehicle's does not rise from it.
+ */
+bool Cg_GroundWet(void);
 
 /**
  * @brief The seasons in which an ambient `misc_sound` is heard, by its `seasons` key, and the engine

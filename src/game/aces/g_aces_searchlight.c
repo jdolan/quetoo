@@ -280,14 +280,14 @@ static void G_Searchlight_Think(GameEntity *ent) {
   G_Searchlight_Turn(s, Clampf(pitch, -89.f, -G_SEARCHLIGHT_LEAST), yaw, rate);
 }
 
-/*QUAKED misc_searchlight (.9 .9 .7) (-1 -1 0) (1 1 2.5)
- Aces: a searchlight, which by night sweeps the sky for the enemy's aircraft, and holds one that its beam finds. Its crew hear an aircraft within 7 km, by their sound locator, and search about where they hear it; and once it is in their beam they follow it, until it slips out, by turning hard close by, or by a cloud. An aircraft in a beam is lit: the anti-aircraft guns, the machine guns and the bots see it as they would by day. No more than four hold one aircraft, and the rest go on searching. By day it is out. Place it on the ground, or above it: the game stands it on the ground beneath it. This one belongs to no team, and lights every aircraft; misc_searchlight_team1 is the Entente's, and lights the Central Powers', and misc_searchlight_team2 the Central Powers', and lights the Entente's.
+/*QUAKED func_searchlight (.9 .9 .7) (-1 -1 0) (1 1 2.5)
+ Aces: a searchlight, which by night sweeps the sky for the enemy's aircraft, and holds one that its beam finds. Its crew hear an aircraft within 7 km, by their sound locator, and search about where they hear it; and once it is in their beam they follow it, until it slips out, by turning hard close by, or by a cloud. An aircraft in a beam is lit: the anti-aircraft guns, the machine guns and the bots see it as they would by day. No more than four hold one aircraft, and the rest go on searching. By day it is out. Place it on the ground, or above it: the game stands it on the ground beneath it. This one belongs to no team, and lights every aircraft; func_searchlight_team1 is the Entente's, and lights the Central Powers', and func_searchlight_team2 the Central Powers', and lights the Entente's.
 
  -------- Keys --------
  angle : The bearing that it faces, in degrees (default 0, east), about which it sweeps while its crew hear nothing.
  range : How far it shows an aircraft in its beam, in metres (default 4500).
 */
-void G_misc_searchlight(GameEntity *ent, const GameTeam *team) {
+void G_func_searchlight(GameEntity *ent, const GameTeam *team) {
 
   if (numSearchlights == G_MAX_SEARCHLIGHTS) {
     G_Warn("Too many searchlights: %s @ %s\n", ent->classname, vtos(ent->s.origin));

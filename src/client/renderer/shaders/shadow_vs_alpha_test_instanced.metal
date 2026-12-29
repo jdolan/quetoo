@@ -30,6 +30,7 @@ struct DirectionalLight
     int cascades;
     int layer;
     float clouds;
+    float fade;
     float4x4 shadows[8];
 };
 

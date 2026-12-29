@@ -27,5 +27,7 @@ bool R_CullBox(const RenderView *view, const Box3 bounds);
 bool R_CullSphere(const RenderView *view, const Vec3 point, const float radius);
 
 #if defined(__R_LOCAL_H__)
+float R_HorizonDistance(const RenderView *view);
+bool R_CullHorizon(const RenderView *view, const Box3 bounds);
 void R_UpdateFrustum(RenderView *view);
 #endif

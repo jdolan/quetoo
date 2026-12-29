@@ -177,6 +177,8 @@ typedef enum {
   AE_ARTILLERY_DESTROYED, // [position] origin: an artillery piece destroyed, and its ammunition
   AE_FLAK_BURST, // [position] point: an anti-aircraft gun's shell bursting in the air
   AE_GROUND_GUNFIRE, // [position] muzzle, [short] bullet, [position] the bullet's velocity: a machine gun on the ground firing
+  AE_HANGAR_DESTROYED, // [position] its middle, [byte] half its extent east to west in metres, [byte] half its extent north to south: a hangar blown up
+  AE_VEHICLE_DESTROYED, // [position] its middle, [byte] half its extent east to west in metres, [byte] half its extent north to south: a vehicle, a train car or a vessel destroyed
 } GameAircraftEffect;
 
 /**
@@ -199,6 +201,27 @@ typedef enum {
 #define BALLOON_CHAR animation1
 #define BALLOON_LIVERY animation2
 #define BALLOON_WINCH termination
+
+/**
+ * @brief The field of `EntityState` that an aircraft parked on a field, a `func_aircraft`, carries which aircraft it
+ * is in: its index in the roster, plus one, so that none is 0. The client game draws it as that aircraft, at rest,
+ * from its model, which is its entity's `model1`.
+ */
+#define PARKED_AIRCRAFT animation1
+
+/**
+ * @brief The field of `EntityState` that a vehicle, a car of a train or a vessel carries which skin its model wears in:
+ * the civilian's, which is its model as it stands, the Entente's or the Central Powers' (one more than the team's id),
+ * or a wreck's, burnt out.
+ */
+#define VEHICLE_SKIN animation2
+
+enum {
+  VEHICLE_SKIN_CIVILIAN = 0,
+  VEHICLE_SKIN_TEAM1 = 1,
+  VEHICLE_SKIN_TEAM2 = 2,
+  VEHICLE_SKIN_WRECK = 3,
+};
 
 /**
  * @brief The field of `EntityState` that an aircraft carries where its pilot looks in, as `Pm_Look` has

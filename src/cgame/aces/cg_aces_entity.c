@@ -116,11 +116,19 @@ static uint32_t rideTimes[MAX_ENTITIES];
 #define CG_PROPELLER_STEP 7.f
 
 /**
- * @brief The arc, in degrees, that our own propeller's trail of fainter blades covers at speed, and
- * how many blades it has.
+ * @brief The time, in seconds, whose turn a propeller's trail and its blur show, as a camera's
+ * exposure would. They show how fast it turns, so they MUST NOT follow the frame's own time: its
+ * blades would turn solid as the frame rate rose, and whenever the world is paused.
+ */
+#define CG_PROPELLER_EXPOSURE (1.f / 60.f)
+
+/**
+ * @brief The arc, in degrees, that a propeller's trail of fainter blades covers at speed, how many
+ * blades it has, and how near the eye, in meters, another's aircraft shows its own.
  */
 #define CG_PROPELLER_TRAIL 30.f
 #define CG_PROPELLER_GHOSTS 6
+#define CG_PROPELLER_TRAIL_RANGE 40.f
 
 /**
  * @brief How much of a propeller's opacity its blades lose at speed, where they blur, so that its
@@ -204,8 +212,26 @@ static float bombScale;
  */
 #define CG_WING_ENGINE 1.f
 
+/**
+ * @return The place in the world of a point in an aircraft's own frame, whose x is forward, y to its left and z up.
+ * @param origin Where the aircraft is, and `forward`, `right` and `up` the way that it faces.
+ */
+static Vec3 Cg_PointInFrame(const Vec3 origin, const Vec3 forward, const Vec3 right, const Vec3 up, const Vec3 point) {
+  return Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, point.x, forward), -point.y, right), point.z, up);
+}
+
+/**
+ * @return True if the propeller is on an engine out on a wing that is `lost`, which goes with it.
+ * @param lost The `PMoveLostSurfaces` of the aircraft, with what a crash has scattered.
+ */
+static bool Cg_PropellerLost(const PMovePropeller *propeller, int32_t lost) {
+  return (propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) ||
+         (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT));
+}
+
 static struct {
   CGameAddEntityHook AddEntity;
+  CGameInterpolateEntityHook InterpolateEntity;
 } previous;
 
 /**
@@ -258,10 +284,9 @@ bool Cg_TrailDue(uint32_t *time, uint32_t interval) {
 }
 
 /**
- * @return The interval, in milliseconds, at which a trail of the near interval leaves its puffs,
- * which widens with the distance it is seen from.
+ * @see cg_aces.h
  */
-static uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
+uint32_t Cg_TrailInterval(uint32_t interval, float distance) {
   return distance < CG_EXHAUST_NEAR ? interval : distance < CG_EXHAUST_FAR ? 2 * interval : 3 * interval;
 }
 
@@ -480,19 +505,38 @@ static Vec3 Cg_ScatterSpin(float k) {
 }
 
 /**
+ * @return The index of the aircraft that the entity is, if it is one parked on a field, as a `func_aircraft` is, or -1:
+ * it is no client, it names an aircraft of the roster, and its model is that aircraft's.
+ */
+static int32_t Cg_ParkedAircraft(const ClientEntity *ent) {
+
+  const EntityState *s = &ent->current;
+  const int32_t index = (int32_t) s->PARKED_AIRCRAFT - 1;
+
+  if ((s->effects & EF_CLIENT) || index < 0 || index >= Pm_NumAircraft() || !s->model1) {
+    return -1;
+  }
+
+  const RenderModel *model = cgi.client->models[s->model1];
+  return model && Str_HasPrefix(model->media.name, "models/aircraft/") ? index : -1;
+}
+
+/**
  * @see cg_aces.h
  */
 int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec3 angles, const Vec3 velocity, bool wet) {
 
-  const int32_t index = Cg_AircraftIndex(ent);
-  if (index < 0 || !Cg_AircraftModel(index)) {
+  // a parked aircraft is the aircraft that it says, in its default livery; a pilot's is the one their client info does
+  const int32_t parked = Cg_ParkedAircraft(ent);
+  const int32_t index = parked >= 0 ? parked : Cg_AircraftIndex(ent);
+  if (index < 0 || !Cg_LoadAircraftModel(index)) {
     return 0;
   }
 
   const PMoveAircraft *a = Pm_Aircraft(index);
   const CGameParts *parts = Cg_AircraftParts(index);
   const RenderModel *const *models = Cg_PartModels(index);
-  const CGameModelSkin *livery = Cg_AircraftLivery(ent);
+  const CGameModelSkin *livery = parked >= 0 ? NULL : Cg_AircraftLivery(ent);
   const int32_t number = ent->current.number;
 
   PMoveControls controls;
@@ -523,7 +567,6 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
 
   Vec3 forward, right, up;
   Vec3_Vectors(angles, &forward, &right, &up);
-  const Vec3 left = Vec3_Negate(right);
 
   // its wings and its tail, some of them alight with its fuel, unless it came down in water
   for (int32_t i = 0; i < parts->numParts; i++) {
@@ -534,7 +577,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
       continue;
     }
 
-    const Vec3 center = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, part->pivot.x, forward), part->pivot.y, left), part->pivot.z, up);
+    const Vec3 center = Cg_PointInFrame(origin, forward, right, up, part->pivot);
     const uint32_t burn = !wet && Randomf() < .3f + .4f * Minf(k, 1.f) ? (uint32_t) (RandomRangef(4000.f, 12000.f) * Maxf(k, .5f)) : 0;
 
     Cg_SeparatePiece(parts, models, i, &aircraft, livery, deflections, NULL, Cg_ScatterVelocity(velocity, origin, center, k),
@@ -552,7 +595,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
         continue;
       }
 
-      if ((propeller->hub.y > CG_WING_ENGINE && (lost & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (lost & PM_LOST_WING_RIGHT))) {
+      if (Cg_PropellerLost(propeller, lost)) {
         continue;
       }
 
@@ -560,7 +603,7 @@ int32_t Cg_ScatterAircraft(const ClientEntity *ent, const Vec3 origin, const Vec
       for (int32_t j = 0; j < 2; j++) {
         thrown[j] = aircraft;
         thrown[j].model = j ? Cg_PropellerHubModel(index, i) : Cg_PropellerModel(index, i);
-        thrown[j].origin = Vec3_Fmaf(Vec3_Fmaf(Vec3_Fmaf(origin, propeller->hub.x, forward), propeller->hub.y, left), propeller->hub.z, up);
+        thrown[j].origin = Cg_PointInFrame(origin, forward, right, up, propeller->hub);
         Cg_ApplyModelSkin(livery, &thrown[j]);
       }
 
@@ -946,7 +989,70 @@ bool Cg_BeyondShadows(const Vec3 origin) {
 }
 
 /**
- * @brief Adds an entity that is a model and nothing more, as a hangar is, as far as `cg_objectDistance`.
+ * @brief The flames and the smoke of a model that is blown up, which a hangar's ruin is, and a vehicle's wreck: while it
+ * burns, flames over it, its light, and a column of black smoke that a pilot sees from kilometres, which marks a field
+ * that is bombed out or a road that is raided; then, for a hangar, until its aerodrome is repaired, and for a wreck,
+ * until it is cleared away, a thin grey smoke from the embers. They are as large as it is, up to a hangar's.
+ */
+static void Cg_Smoulder(ClientEntity *ent, bool burning) {
+
+  if (!Cg_TrailDue(&ent->timestamp, burning ? 90 : 450)) {
+    return;
+  }
+
+  const Vec3 center = Box3_Center(ent->absBounds);
+  const Vec3 size = Box3_Size(ent->absBounds);
+  const Vec3 floor = MakeVec3(center.x, center.y, ent->absBounds.mins.z + 1.f);
+
+  // a hangar of 30 by 23 m is 1, and the bombers' of 45 by 52 m is 1.8; a lorry is a quarter, and a barge half; the smoke,
+  // which a pilot looks for, is never less than three quarters
+  const float k = Clampf(sqrtf(size.x * size.y) / 26.f, .25f, 2.f);
+  const float smoke = Maxf(k, .75f);
+
+  const Vec3 at = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 0.f));
+
+  if (burning) {
+    Cg_AddLight(&(const CGameLight) {
+      .origin = Vec3_Add(floor, MakeVec3(0.f, 0.f, 3.f)),
+      .radius = .8f * Maxf(size.x, size.y),
+      .color = MakeVec3(1.f, .55f, .25f),
+      .intensity = 1.5f,
+      .decay = 300,
+    });
+
+    for (int32_t i = 0; i < 3; i++) {
+      Cg_AddSprite(&(CGameSprite) {
+        .atlasImage = cgameMedia.sprites.flame,
+        .origin = Vec3_Add(floor, MakeVec3(RandomRangef(-.4f, .4f) * size.x, RandomRangef(-.4f, .4f) * size.y, 1.f)),
+        .velocity = MakeVec3(RandomRangef(-.8f, .8f), RandomRangef(-.8f, .8f), RandomRangef(3.f, 7.f)),
+        .lifetime = RandomRangeu(600, 1200),
+        .size = RandomRangef(4.f, 8.f) * k,
+        .sizeVelocity = -4.f * k,
+        .rotation = RandomRadian(),
+        .color = ColorHSV(RandomRangef(15.f, 45.f), 1.f, 1.f).vec3,
+      });
+    }
+  }
+
+  Cg_AddWindSprite(&(CGameSprite) {
+    .atlasImage = cgameMedia.sprites.smoke,
+    .origin = Vec3_Add(at, MakeVec3(0.f, 0.f, 2.f)),
+    .velocity = MakeVec3(RandomRangef(-1.f, 1.f), RandomRangef(-1.f, 1.f), burning ? RandomRangef(6.f, 12.f) : RandomRangef(2.f, 4.f)),
+    .size = burning ? RandomRangef(9.f, 14.f) * smoke : RandomRangef(3.f, 6.f) * smoke,
+    .sizeVelocity = burning ? 3.f * smoke : 1.5f * Minf(k, 1.f),
+    .rotation = RandomRadian(),
+    .rotationVelocity = RandomRangef(-.2f, .2f),
+    .lifetime = burning ? RandomRangeu(9000, 14000) : RandomRangeu(5000, 9000),
+    .color = burning ? MakeVec3(.06f, .055f, .05f) : MakeVec3(.3f, .29f, .27f),
+    .endColor = burning ? Vec3_One() : Vec3_Zero(),
+    .lighting = burning ? 0.f : 1.f,
+    .flags = burning ? SPRITE_DARKEN : 0,
+  });
+}
+
+/**
+ * @brief Adds an entity that is a model and nothing more, as a hangar and a vehicle are, as far as `cg_objectDistance`:
+ * a vehicle in its team's skin. A hangar that is blown up burns and smokes, and a vehicle that is destroyed.
  * @return False if it is another kind of entity, which is not added.
  */
 static bool Cg_AddObject(ClientEntity *ent) {
@@ -954,11 +1060,11 @@ static bool Cg_AddObject(ClientEntity *ent) {
   const EntityState *s = &ent->current;
   const RenderModel *model = s->model1 ? cgi.client->models[s->model1] : NULL;
 
-  if (!IS_MESH_MODEL(model) || s->effects || s->trail) {
+  if (!IS_MESH_MODEL(model) || (s->effects & ~(EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) || s->trail) {
     return false;
   }
 
-  cgi.AddEntity(cgi.view, &(const RenderEntity) {
+  RenderEntity e = {
     .id = ent,
     .model = model,
     .origin = ent->origin,
@@ -969,7 +1075,111 @@ static bool Cg_AddObject(ClientEntity *ent) {
     .lerp = 1.f,
     .color = Vec4_One(),
     .fadeDistance = Cg_ObjectDistance(),
-  });
+  };
+
+  // a vehicle wears its team's skin, or a wreck's; the civilian's is the model as it stands
+  if (!Cg_AddVehicle(ent, &e)) {
+    cgi.AddEntity(cgi.view, &e);
+  }
+
+  // its fire and its smoke are seen from farther off than it is
+  if (s->effects & (EF_ENGINE_FIRE | EF_ENGINE_SMOKE)) {
+    Cg_Smoulder(ent, s->effects & EF_ENGINE_FIRE);
+  }
+
+  return true;
+}
+
+/**
+ * @brief How far, in metres, a burning parked aircraft's engines smoke and flame are seen from: as an aircraft's
+ * engine's are.
+ */
+#define CG_PARKED_FIRE_RANGE 1500.f
+
+/**
+ * @brief Adds an aircraft parked on a field, as a `func_aircraft` is: the aircraft that it names, at rest, in the
+ * livery it was modelled in, with its propellers where they stopped, and its control surfaces and wheels as they
+ * stand. A destroyed one is charred, and has lost the wings and the tail that its crash threw, and its engines burn.
+ * @return False if it is another kind of entity, which is not added.
+ */
+static bool Cg_AddParkedAircraft(ClientEntity *ent) {
+
+  const int32_t index = Cg_ParkedAircraft(ent);
+  if (index < 0) {
+    return false;
+  }
+
+  const RenderModel *model = Cg_LoadAircraftModel(index);
+  if (!model) {
+    return false;
+  }
+
+  const PMoveAircraft *a = Pm_Aircraft(index);
+  const bool burning = ent->current.effects & EF_ENGINE_FIRE;
+  const float shade = burning ? .3f : 1.f;
+
+  RenderEntity e = {
+    .id = ent,
+    .model = model,
+    .origin = ent->origin,
+    .angles = ent->angles,
+    .scale = 1.f,
+    .lerp = 1.f,
+    .color = MakeVec4(shade, shade, shade, 1.f),
+    .fadeDistance = Cg_ObjectDistance(),
+  };
+
+  cgi.AddEntity(cgi.view, &e);
+
+  Cg_AddSurfaces(ent, index, &e, NULL);
+
+  Vec3 forward, right, up;
+  Vec3_Vectors(e.angles, &forward, &right, &up);
+
+  // its propellers stand where they stopped, each aircraft's at an angle of its own, and are gone with a crash's
+  const int32_t apart = surfaces[ent->current.number].scattered;
+  const float stopped = (float) ((ent->current.number * 37) % 360);
+
+  for (int32_t i = 0; i < a->numPropellers && !(apart & CG_SCATTERED_PROPELLERS); i++) {
+    const PMovePropeller *propeller = &a->propellers[i];
+
+    // an engine on a wing that has gone goes with it
+    if (Cg_PropellerLost(propeller, apart)) {
+      continue;
+    }
+
+    RenderEntity p = e;
+    p.origin = Cg_PointInFrame(e.origin, forward, right, up, propeller->hub);
+    p.angles.z += propeller->spin * stopped;
+
+    if (Cg_PropellerModel(index, i)) {
+      p.model = Cg_PropellerModel(index, i);
+      cgi.AddEntity(cgi.view, &p);
+    }
+
+    if (Cg_PropellerHubModel(index, i)) {
+      p.model = Cg_PropellerHubModel(index, i);
+      cgi.AddEntity(cgi.view, &p);
+    }
+  }
+
+  // a burning one smokes and flames from its engines, as a wreck's do
+  if (burning && Vec3_Distance(e.origin, cgi.view->origin) < CG_PARKED_FIRE_RANGE * cgameUnitsPerMetre &&
+      Cg_TrailDue(&ent->timestamp, CG_ENGINE_TRAIL_INTERVAL)) {
+
+    CGamePropwash propwash;
+    Cg_InitPropwash(&propwash, a, e.origin, forward, right, up, 0.f, 0.f);
+
+    for (int32_t i = 0; i < a->numHitBoxes; i++) {
+      if (a->hitZones[i] != PM_ZONE_ENGINE) {
+        continue;
+      }
+
+      const Vec3 engine = Cg_PointInFrame(e.origin, forward, right, up, Box3_Center(a->hitBoxes[i]));
+
+      Cg_EngineTrail(ent, engine, &propwash);
+    }
+  }
 
   return true;
 }
@@ -992,7 +1202,8 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   }
 
   if (!(ent->current.effects & EF_CLIENT)) {
-    if (!Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddSearchlight(ent) && !Cg_AddObject(ent)) {
+    if (!Cg_AddParkedAircraft(ent) && !Cg_AddArtillery(ent) && !Cg_AddBalloon(ent) && !Cg_AddSearchlight(ent) &&
+        !Cg_AddObject(ent)) {
       previous.AddEntity(ent);
     }
     return;
@@ -1145,11 +1356,7 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
       continue;
     }
 
-    const Vec3 c = Box3_Center(a->hitBoxes[i]);
-
-    Vec3 engine = Vec3_Fmaf(e.origin, c.x, forward);
-    engine = Vec3_Fmaf(engine, -c.y, right);
-    engine = Vec3_Fmaf(engine, c.z, up);
+    const Vec3 engine = Cg_PointInFrame(e.origin, forward, right, up, Box3_Center(a->hitBoxes[i]));
 
     const float behind = Vec3_Dot(Vec3_Subtract(cgi.view->origin, engine), forward) - CG_EXHAUST_BEHIND;
     const Vec3 aft = own ? Vec3_Fmaf(engine, behind, forward) : engine;
@@ -1222,12 +1429,13 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   }
 
   // the propellers turn no faster than they can be drawn without strobing, and trail their speed
-  const float speed = rpm * 6.f * cgi.client->worldMsec / 1000.f;
-  const float trail = Minf(speed, CG_PROPELLER_TRAIL);
-  const float blur = CG_PROPELLER_BLUR * Smoothf(speed, CG_PROPELLER_STEP, 2.f * CG_PROPELLER_TRAIL);
+  const float speed = rpm * 6.f;
+  const float turn = speed * CG_PROPELLER_EXPOSURE;
+  const float trail = Minf(turn, CG_PROPELLER_TRAIL);
+  const float blur = CG_PROPELLER_BLUR * Smoothf(turn, CG_PROPELLER_STEP, 2.f * CG_PROPELLER_TRAIL);
 
   float *phase = &propellerAngles[ent->current.number];
-  *phase = fmodf(*phase + Minf(speed, CG_PROPELLER_STEP), 360.f);
+  *phase = fmodf(*phase + Minf(speed * cgi.client->worldMsec / 1000.f, CG_PROPELLER_STEP), 360.f);
 
   const Vec3 origin = e.origin, angles = e.angles;
   const int32_t effects = e.effects;
@@ -1243,20 +1451,19 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
     }
 
     // an engine out on a wing that has gone goes with it
-    if ((propeller->hub.y > CG_WING_ENGINE && (apart & PM_LOST_WING_LEFT)) || (propeller->hub.y < -CG_WING_ENGINE && (apart & PM_LOST_WING_RIGHT))) {
+    if (Cg_PropellerLost(propeller, apart)) {
       continue;
     }
 
     e.model = Cg_PropellerModel(index, i);
     Cg_ApplyModelSkin(livery, &e);
-    e.origin = Vec3_Fmaf(origin, propeller->hub.x, forward);
-    e.origin = Vec3_Fmaf(e.origin, -propeller->hub.y, right);
-    e.origin = Vec3_Fmaf(e.origin, propeller->hub.z, up);
+    e.origin = Cg_PointInFrame(origin, forward, right, up, propeller->hub);
 
-    // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Only
-    // our own propeller trails: it is the one seen close, from the cockpit or the chase camera, and the
-    // trail is six more entities and draws for each propeller, which other aircraft cannot spare
-    const int32_t ghosts = trail < 1.f || ent != cgi.client->entity ? 0 : CG_PROPELLER_GHOSTS;
+    // the blades, and then fainter blades behind them, when they turn fast enough to trail any. Our
+    // own propeller trails, and those near the eye: the trail is six more entities and draws for each
+    // propeller, which a sky full of aircraft cannot spare, and it is too faint to be seen from afar
+    const bool trails = trail >= 1.f && (ent == cgi.client->entity || distance < CG_PROPELLER_TRAIL_RANGE);
+    const int32_t ghosts = trails ? CG_PROPELLER_GHOSTS : 0;
     for (int32_t j = 0; j <= ghosts; j++) {
       e.angles = angles;
       e.angles.z += propeller->spin * (*phase - trail * j / CG_PROPELLER_GHOSTS);
@@ -1284,9 +1491,20 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 }
 
 /**
+ * @brief Places a vehicle where it is drawn, between the states that the game sends it, before anything reads where it is.
+ */
+static void Cg_InterpolateEntity_Aces(ClientEntity *ent) {
+
+  previous.InterpolateEntity(ent);
+
+  Cg_InterpolateVehicle(ent);
+}
+
+/**
  * @brief Adds the entity, and takes the shadows from all that it adds, parts and crew among it, if it is
  * far off, but never from our own aircraft or the one we follow. Its shadow goes all at once, by the
- * entity's own distance.
+ * distance of the nearest of its bounds, and not of its origin: the land is an entity too, whose origin
+ * is the middle of the map, and it is never far off.
  */
 static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
@@ -1294,7 +1512,7 @@ static void Cg_AddEntity_Aces(ClientEntity *ent) {
 
   Cg_AddEntity_Aces_parts(ent);
 
-  if (ent != cgi.client->entity && Cg_BeyondShadows(ent->origin)) {
+  if (ent != cgi.client->entity && Cg_BeyondShadows(Box3_ClampPoint(ent->absBounds, cgi.view->origin))) {
     for (int32_t i = first; i < cgi.view->numEntities; i++) {
       cgi.view->entities[i].effects |= EF_NO_SHADOW;
     }
@@ -1308,4 +1526,7 @@ void Cg_InstallEntities(void) {
 
   previous.AddEntity = Cg_AddEntity;
   Cg_AddEntity = Cg_AddEntity_Aces;
+
+  previous.InterpolateEntity = Cg_InterpolateEntity;
+  Cg_InterpolateEntity = Cg_InterpolateEntity_Aces;
 }

@@ -65,6 +65,20 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
 }
 
 /**
+ * @return Whether the entity lies wholly beyond the view's horizon, as the draw would cull it, so that it is not added,
+ * and takes no room in the view, nor casts its shadow, which would fall where the horizon hides the land too. What the
+ * draw never culls, as a child, the world or the view's own, is never beyond it.
+ */
+static bool R_EntityBeyondHorizon(const RenderView *view, const RenderEntity *e) {
+
+  if (view->type == VIEW_PLAYER_MODEL || e->parent || (e->effects & (EF_WORLD | EF_SELF | EF_WEAPON))) {
+    return false;
+  }
+
+  return !Box3_IsNull(e->absModelBounds) && R_CullHorizon(view, e->absModelBounds);
+}
+
+/**
  * @brief Adds an entity with a buffer of instances to the view, to draw every instance in one
  * call, and returns the copied entry. The entity's own origin, angles and scale are ignored, and
  * its model is placed by the instances alone; it is culled as a whole, by the bounds of them all.
@@ -84,7 +98,7 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
   }
 
   if (view->numEntities == MAX_VIEW_ENTITIES) {
-    Com_Warn("MAX_VIEW_ENTITIES\n");
+    Com_Debug(DEBUG_RENDERER, "MAX_VIEW_ENTITIES\n");
     return NULL;
   }
 
@@ -109,6 +123,10 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
 
   e->dissolve = 0.f;
 
+  if (R_EntityBeyondHorizon(view, e)) {
+    return NULL;
+  }
+
   view->numEntities++;
 
   return e;
@@ -116,6 +134,8 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
 
 /**
  * @brief Adds an entity to the view and returns the copied entry.
+ * @return The entry, or `NULL` if the entity is not added: beyond its fade distance or the view's horizon, or with
+ * the view full.
  */
 RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
 
@@ -141,7 +161,7 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
   }
 
   if (view->numEntities == MAX_VIEW_ENTITIES) {
-    Com_Warn("MAX_VIEW_ENTITIES\n");
+    Com_Debug(DEBUG_RENDERER, "MAX_VIEW_ENTITIES\n");
     return NULL;
   }
 
@@ -164,6 +184,10 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
   e->inverseMatrix = Mat4_Inverse(e->matrix);
 
   R_SetEntityBounds(e);
+
+  if (R_EntityBeyondHorizon(view, e)) {
+    return NULL;
+  }
 
   view->numEntities++;
 

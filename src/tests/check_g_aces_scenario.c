@@ -541,12 +541,175 @@ START_TEST(brief_keeps_its_new_lines)
 END_TEST
 
 /**
+ * @brief How far, in metres, outside a field's box an aircraft parked at it may stand: its hangars stand across the
+ * back of it, and its box is axis-aligned while its heading is not.
+ */
+#define PARKED_REACH 60.f
+
+/**
+ * @brief The aerodrome in the entities that is a field, with a box and aircraft, nearest the point, or NULL.
+ */
+static const Entity *Test_NearestField(const List *defs, const Vec3 point) {
+
+  const Entity *nearest = NULL;
+  float best = FLT_MAX;
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    const Entity *e = node->element;
+
+    if (Str_CompareN(Entity_Value(e, "classname")->string, "func_aerodrome", 14) || !Entity_Value(e, "aircraft")->nullableString ||
+        !(Entity_Value(e, "mins")->parsed & ENTITY_VEC3)) {
+      continue;
+    }
+
+    const float distance = Vec3_Distance(Entity_Value(e, "origin")->vec3, point);
+    if (distance < best) {
+      best = distance;
+      nearest = e;
+    }
+  }
+
+  return nearest;
+}
+
+/**
+ * @brief Every scenario that flies from a field with aircraft has an aircraft parked at it, in front of each of its
+ * hangars, and each is at a field of its own team, of an aircraft that the field keeps, that is no airship, in the
+ * field's own height, and stands within reach of its box. `place_parked_aircraft.py`, in aces-data, parks them: a
+ * failure here means a field's aircraft or hangars changed without it being run again.
+ */
+START_TEST(scenario_parked_aircraft_stand_at_their_fields)
+  {
+    gi.EntityValue = Entity_Value;
+
+    static TestScenarios scenarios;
+    scenarios.count = 0;
+
+    const char *maps[] = { "argonne", "cappy", "flanders", "grappa", "london", "st-mihiel", "verdun", "vosges" };
+    for (size_t i = 0; i < lengthof(maps); i++) {
+      char pattern[MAX_QPATH];
+      snprintf(pattern, sizeof(pattern), "scenarios/%s/*.ent", maps[i]);
+      Fs_Enumerate(pattern, Test_EnumerateScenarios, &scenarios);
+    }
+
+    if (scenarios.count == 0) {
+      fprintf(stderr, "scenario_parked_aircraft_stand_at_their_fields: SKIPPED: there are no scenarios in ACES_DATA\n");
+      return;
+    }
+
+    int32_t problems = 0, parked = 0;
+    for (int32_t i = 0; i < scenarios.count; i++) {
+
+      // a sortie is made of the aircraft that its player chooses
+      if (Cm_ScenarioKind(Basename(scenarios.paths[i])) == SCENARIO_SORTIE) {
+        continue;
+      }
+
+      char *string;
+      ck_assert_int_gt(Fs_Load(scenarios.paths[i], (void **) &string), 0);
+      List *defs = Entity_LoadAll(string);
+      Fs_Free(string);
+
+      int32_t here = 0;
+      for (const ListNode *node = defs->head; node; node = node->next) {
+        const Entity *e = node->element;
+        const char *classname = Entity_Value(e, "classname")->string;
+
+        if (Str_CompareN(classname, "func_aircraft", 13)) {
+          continue;
+        }
+
+        here++;
+        parked++;
+
+        const char *name = Entity_Value(e, "aircraft")->string;
+        const int32_t index = Pm_AircraftIndex(name);
+        if (index < 0 || Pm_Aircraft(index)->airship) {
+          fprintf(stderr, "%s: %s at %s is %s, which is no aircraft that stands on a field\n", scenarios.paths[i], classname,
+                  vtos(Entity_Value(e, "origin")->vec3), name);
+          problems++;
+          continue;
+        }
+
+        const Vec3 origin = Entity_Value(e, "origin")->vec3;
+        const Entity *field = Test_NearestField(defs, origin);
+        if (!field) {
+          fprintf(stderr, "%s: %s at %s is at no field\n", scenarios.paths[i], name, vtos(origin));
+          problems++;
+          continue;
+        }
+
+        const char *fieldClass = Entity_Value(field, "classname")->string;
+        const char *kind = classname + strlen("func_aircraft"), *fieldKind = fieldClass + strlen("func_aerodrome");
+        if (Str_Compare(kind, fieldKind)) {
+          fprintf(stderr, "%s: %s at %s belongs to %s, not %s's team\n", scenarios.paths[i], name, vtos(origin),
+                  *kind ? kind + 1 : "no team", Entity_Value(field, "name")->string);
+          problems++;
+        }
+
+        if (!Pm_AircraftKept(Entity_Value(field, "aircraft")->string, index)) {
+          fprintf(stderr, "%s: %s at %s is not kept by %s (%s)\n", scenarios.paths[i], name, vtos(origin),
+                  Entity_Value(field, "name")->string, Entity_Value(field, "aircraft")->string);
+          problems++;
+        }
+
+        const Box3 box = Box3_Expand(Box3_Translate(MakeBox3(Entity_Value(field, "mins")->vec3, Entity_Value(field, "maxs")->vec3),
+                                                  Entity_Value(field, "origin")->vec3), PARKED_REACH);
+        if (!Box3_ContainsPoint(box, MakeVec3(origin.x, origin.y, Entity_Value(field, "origin")->vec3.z))) {
+          fprintf(stderr, "%s: %s at %s stands outside %s's box\n", scenarios.paths[i], name, vtos(origin),
+                  Entity_Value(field, "name")->string);
+          problems++;
+        }
+
+        if (fabsf(origin.z - Entity_Value(field, "origin")->vec3.z) > 1.f) {
+          fprintf(stderr, "%s: %s at %s is not at the height of %s's origin\n", scenarios.paths[i], name, vtos(origin),
+                  Entity_Value(field, "name")->string);
+          problems++;
+        }
+      }
+
+      // and each field that keeps aircraft, and is more than an air start, has some of them parked
+      int32_t fields = 0;
+      for (const ListNode *node = defs->head; node; node = node->next) {
+        const Entity *e = node->element;
+
+        if (!Str_CompareN(Entity_Value(e, "classname")->string, "func_aerodrome", 14) &&
+            Entity_Value(e, "aircraft")->nullableString && (Entity_Value(e, "mins")->parsed & ENTITY_VEC3)) {
+
+          for (int32_t j = 0; j < Pm_NumAircraft(); j++) {
+            if (!Pm_Aircraft(j)->airship && Pm_AircraftKept(Entity_Value(e, "aircraft")->string, j)) {
+              fields++;
+              break;
+            }
+          }
+        }
+      }
+
+      if (fields && !here) {
+        fprintf(stderr, "%s: none of its %d fields has an aircraft parked at it: run place_parked_aircraft.py\n",
+                scenarios.paths[i], fields);
+        problems++;
+      }
+
+      for (const ListNode *node = defs->head; node; node = node->next) {
+        Entity_Free(node->element);
+      }
+      release(defs);
+    }
+
+    ck_assert_msg(parked > 0, "no scenario parks an aircraft");
+    ck_assert_int_eq(0, problems);
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameScenarioTests(TCase *tcase) {
 
   tcase_add_test(tcase, scenario_flights_have_their_aerodromes);
   tcase_add_test(tcase, scenario_aircraft_sets);
+  tcase_add_test(tcase, scenario_parked_aircraft_stand_at_their_fields);
   tcase_add_test(tcase, sortie_keeps_every_aircraft_and_raids_from_every_field);
   tcase_add_test(tcase, scenario_idles_aerodrome);
   tcase_add_test(tcase, level_music_is_shared_by_the_teams);

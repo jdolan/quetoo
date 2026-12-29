@@ -9,7 +9,9 @@ these are trees where real country has them, painted as green as the woods.
 The pass runs once. Its layers join the forest group, above the woods, each in a colour of its own so that the painter
 can tell them apart, and are the painter's from then on, to keep, change or delete as any layer is: the .xcf stays the
 map's one source, and `terrainfu xcf` makes the terrain map from it as ever. Run again, it replaces its own layers and
-mask, and reads the woods as they were painted.
+mask, and reads the woods as they were painted. The layer `forest-aerodromes`, and any other of the forest group whose name
+ends in `-aerodromes`, is `terrainfu aerodromes`' trees along the roads to the aerodromes, and this leaves it alone: it
+is not the woods, takes no mask, and the layers laid here do not go above it.
 
   forest-orchards    plots of orchard behind the villages' houses and yards, in rows
   forest-copses      copses in the fields, the more near the woods
@@ -89,6 +91,34 @@ def share_of(values, where, share: float):
   return float(np.quantile(values[where], 1.0 - share))
 
 
+def distance_outside(mask, texel: float):
+  """The distance from the edge of `mask`, in units, outside it, as far as from a pixel's edge."""
+  from scipy.ndimage import distance_transform_edt
+  if not mask.any():
+    return np.full(mask.shape, 1e6, np.float32)
+  return np.maximum(distance_transform_edt(~mask).astype(np.float32) * texel - 0.5 * texel, 0.0)
+
+
+def roadside_noise(seed: int, pixels: int, size: float):
+  """The noise that picks the stretches of road that are lined with trees: about 900 units long, from -1 to 1."""
+  return noise(np.random.default_rng([seed, 83, 1]), pixels, size, 900.0)
+
+
+def roadside_layer(road_d, water_d, open_land, streets, along, texel: float, share: float, where=None):
+  """Trees lining a share of the roads at their edges, in long stretches, outside the villages: the layer's opacity, from 0
+  to 1, and the level of `along`, the noise, above which a stretch is lined. `road_d` and `water_d` are the distances
+  from the roads' and the water's edges in units, `open_land` where trees may stand, `streets` the villages' and `texel`
+  the units a pixel is across. `share` of the land beside the road is lined, where `where` is true if it is given: it
+  picks the level from that part of the roads alone, as for a road laid later than the others."""
+  half = max(2.0, 0.5 * ROW_TEXELS * texel)
+  line = cover(road_d - 2.0 - half, half, texel)
+  beside = (road_d > 0) & (road_d < 2.0 + 2.0 * half) & open_land & ~streets
+  if where is not None:
+    beside &= where
+  level = share_of(along, beside, share)
+  return line * (along > level) * open_land * ~streets * (water_d > 4.0), level
+
+
 def villages(terrain, size: float, spur: float, given=()):
   """The villages' centers, as `sceneryfu` finds them on the terrain map, `size` units across: its squares and the
   meetings of its roads, but where dead ends shorter than `spur` units meet them; or the villages `given`."""
@@ -140,10 +170,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   ys = (size / 2 - (np.arange(n) + 0.5) * texel).astype(np.float32)
 
   def away(mask):
-    """The distance from the edge of `mask`, in units, outside it, as far as from a pixel's edge."""
-    if not mask.any():
-      return np.full(mask.shape, 1e6, np.float32)
-    return np.maximum(distance_transform_edt(~mask).astype(np.float32) * texel - 0.5 * texel, 0.0)
+    return distance_outside(mask, texel)
 
   # the water's from the outer edge of its paint, which a river painted with a soft brush fades to
   road_d, water_d, woods_d = away(roads >= 0.3), away(water >= 0.05), away(woods >= 0.5)
@@ -203,11 +230,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   del hedge, share, region
 
   # trees lining a share of the roads at their edges, in long stretches, outside the villages
-  along = noise(own(1), n, size, 900.0)
-  half = row_half(2.0)
-  line = cover(road_d - 2.0 - half, half, texel)
-  level = share_of(along, (road_d > 0) & (road_d < 2.0 + 2.0 * half) & open_land & ~streets, roadside)
-  out["forest-roadside"] = line * (along > level) * open_land * ~streets * (water_d > 4.0)
+  out["forest-roadside"], _ = roadside_layer(road_d, water_d, open_land, streets, roadside_noise(seed, n, size), texel, roadside)
 
   # and the rivers', thicker, along their banks
   along = noise(own(2), n, size, 350.0)
@@ -298,50 +321,28 @@ def stack(woods, layers: dict, mask):
   return green
 
 
-# runs inside GIMP, before the pass reads the map: takes the pass's layers and its mask out of a copy of the file, so that
-# a pass run again reads the woods as they were painted
-STRIP_SCRIPT = r'''
-import os
-import gi
-gi.require_version("Gimp", "3.0")
-from gi.repository import Gimp, Gio
-
-work, source = os.environ["DETAIL_WORK"], os.environ["DETAIL_XCF"]
-ours = os.environ["DETAIL_LAYERS"].split(",")
-image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(source))
+# runs inside GIMP, with the pass's layers out of a copy of the file, before the pass reads the map: takes the masks that the pass laid off the
+# woods' layers, so that a pass run again reads the woods as they were painted, and stops at a mask that is not its own
+UNMASK = r'''
 refused = []
 for layer in image.get_layers():
-  name = layer.get_name()
-  if name in ours:
-    image.remove_layer(layer)
-  elif name.lower().startswith("forest") and layer.get_mask() is not None:
+  name = layer.get_name().lower()
+  if name.startswith("forest") and not name.endswith(extra["apart"]) and layer.get_mask() is not None:
     if layer.get_parasite("terrainfu-detail") is None:
-      refused.append(name)
+      refused.append(layer.get_name())
     else:
       layer.remove_mask(Gimp.MaskApplyMode.DISCARD)
       layer.detach_parasite("terrainfu-detail")
 if refused:
-  open(os.path.join(work, "refused.txt"), "w").write("\n".join(refused))
-else:
-  Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")), None)
-open(os.path.join(work, "done"), "w").write("done")
-Gimp.quit()
+  error = (f"the woods' layers {', '.join(refused)} have masks of their own, which the pass's would replace: "
+           f"apply or delete them first")
 '''
 
-# then lays the pass's layers above the woods, and masks the woods' layers
-APPLY_SCRIPT = r'''
-import os
-import gi
-gi.require_version("Gimp", "3.0")
-gi.require_version("Gegl", "0.4")
-from gi.repository import Gegl, Gimp, Gio
-
-work, out = os.environ["DETAIL_WORK"], os.environ["DETAIL_OUT"]
-layers = [line.split("\t") for line in open(os.path.join(work, "layers.tsv")).read().splitlines()]
-image = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(os.path.join(work, "stripped.xcf")))
-w, h = image.get_width(), image.get_height()
-woods = [layer for layer in image.get_layers() if layer.get_name().lower().startswith("forest")]
-
+# and, as the pass's layers go in above the woods, masks the woods' layers
+MASK = r'''
+# the aerodromes' trees are `terrainfu aerodromes`' own: no mask of the woods'
+woods = [layer for layer in image.get_layers()
+         if layer.get_name().lower().startswith("forest") and not layer.get_name().lower().endswith(extra["apart"])]
 path = os.path.join(work, "mask.raw")
 mask = open(path, "rb").read() if os.path.exists(path) else None
 for layer in woods if mask else ():
@@ -360,18 +361,6 @@ for layer in woods if mask else ():
   buffer.set(Gegl.Rectangle.new(0, 0, lw, lh), "Y' u8", b"".join(rows))
   buffer.flush()
   layer.attach_parasite(Gimp.Parasite.new("terrainfu-detail", 1, b"the woods' mask, which terrainfu detail lays"))
-
-names = [layer.get_name() for layer in image.get_layers()]
-above = names.index(woods[0].get_name()) if woods else 0
-for name, raw in reversed(layers):
-  layer = Gimp.Layer.new(image, name, w, h, Gimp.ImageType.RGBA_IMAGE, 100.0, Gimp.LayerMode.NORMAL)
-  image.insert_layer(layer, None, above)
-  buffer = layer.get_buffer()
-  buffer.set(Gegl.Rectangle.new(0, 0, w, h), "R'G'B'A u8", open(os.path.join(work, raw), "rb").read())
-  buffer.flush()
-Gimp.file_save(Gimp.RunMode.NONINTERACTIVE, image, Gio.File.new_for_path(out), None)
-open(os.path.join(work, "done"), "w").write("done")
-Gimp.quit()
 '''
 
 
@@ -404,7 +393,7 @@ def add_arguments(p):
 
 def run(args) -> int:
   from .front import from_band
-  from .xcf import load, render, run_gimp
+  from .xcf import APART, XcfError, add_layers, load, render
 
   if not os.path.isfile(args.xcf):
     print(f"terrainfu detail: no such file: {args.xcf}", file=sys.stderr)
@@ -413,15 +402,12 @@ def run(args) -> int:
   seed = args.seed if args.seed is not None else preset["seed"]
   work = tempfile.mkdtemp(prefix="terrainfu-detail-")
   try:
-    run_gimp(STRIP_SCRIPT, dict(DETAIL_WORK=work, DETAIL_XCF=os.path.abspath(args.xcf),
-                                DETAIL_LAYERS=",".join(name for name, _ in LAYERS)), work, 1800)
-    if os.path.exists(os.path.join(work, "refused.txt")):
-      with open(os.path.join(work, "refused.txt")) as f:
-        names = ", ".join(f.read().split("\n"))
-      print(f"terrainfu detail: the woods' layers {names} have masks of their own, which the pass's would replace: "
-            f"apply or delete them first", file=sys.stderr)
-      return 1
     stripped = os.path.join(work, "stripped.xcf")
+    try:
+      add_layers(args.xcf, stripped, directory=work, remove=[name for name, _ in LAYERS], also=UNMASK, extra=dict(apart=APART))
+    except XcfError as e:
+      print(f"terrainfu detail: {e}", file=sys.stderr)
+      return 1
     sizes, _ = render(stripped, work)
     groups = {g: load(work, g, sizes[g]) for g in ("forest", "roads", "water", "city", "front")}
 
@@ -442,19 +428,22 @@ def run(args) -> int:
                          args.copses, args.orchards, args.edge_cell, centers)
     mask = np.where(faint, 0.0, 1.0 - cut)
 
-    with open(os.path.join(work, "layers.tsv"), "w") as f:
-      for name, colour in LAYERS:
-        if not layers[name].any():  # an empty layer is only clutter
-          continue
-        rgba = np.empty(layers[name].shape + (4,), np.uint8)
-        rgba[..., :3] = colour
-        rgba[..., 3] = np.round(layers[name] * 255).astype(np.uint8)
-        rgba.tofile(os.path.join(work, name + ".raw"))
-        f.write(f"{name}\t{name}.raw\n")
+    laid = []
+    for name, colour in LAYERS:
+      if not layers[name].any():  # an empty layer is only clutter
+        continue
+      rgba = np.empty(layers[name].shape + (4,), np.uint8)
+      rgba[..., :3] = colour
+      rgba[..., 3] = np.round(layers[name] * 255).astype(np.uint8)
+      laid.append((name, rgba))
     mask8 = np.round(mask * 255).astype(np.uint8)
     if (mask8 < 255).any():
       mask8.tofile(os.path.join(work, "mask.raw"))
-    run_gimp(APPLY_SCRIPT, dict(DETAIL_WORK=work, DETAIL_OUT=os.path.abspath(args.output)), work, 1800)
+    # the pass's layers go in above the woods' topmost, in the order of the stripped file's layers that `render` listed
+    with open(os.path.join(work, "layers.txt")) as f:
+      above = next((i for i, name in enumerate(f.read().split("\n"))
+                    if name.lower().startswith("forest") and not name.lower().endswith(APART)), 0)
+    add_layers(stripped, args.output, laid, work, position=above, also=MASK, extra=dict(apart=APART))
 
     # misc_vegetation plants trees where the green is a half or more
     before, after = float((painted >= 0.5).mean()), float((stack(woods, layers, mask) >= 0.5).mean())

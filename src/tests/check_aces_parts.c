@@ -1031,6 +1031,98 @@ START_TEST(check_Aces_FragmentRestsWhereItLands) {
 } END_TEST
 
 /**
+ * @brief A wing that comes down on its tip topples, and lies on its skin or its edge, and a propeller on its rim, and
+ * lies flat: each once stood there, as a post does.
+ */
+START_TEST(check_Aces_FragmentTopples) {
+
+  for (int32_t j = 0; j < 8; j++) {
+    CGameFragment f;
+    Test_Fragment(&f, MakeVec3(0.f, 0.f, 6.f), Vec3_Zero(), Vec3_Zero(), Vec3_Up());
+
+    // as long as a biplane's wing, along its own second axis, and dropped with its tip down
+    f.bounds = MakeBox3(MakeVec3(-.8f, -2.f, -.7f), MakeVec3(.8f, 2.f, .7f));
+    f.axes[0] = MakeVec3(1.f, 0.f, 0.f);
+    f.axes[1] = MakeVec3(0.f, sinf(.02f * j), -cosf(.02f * j));
+    f.axes[2] = Vec3_Cross(f.axes[0], f.axes[1]);
+
+    Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+    const float lowest = f.origin.z - Cg_FragmentDepth(f.bounds, f.axes, Vec3_Up());
+    Test_Report("a wing dropped on its tip, %.0f degrees off, lies %.2f from level, its lowest corner %.3f m up\n",
+                Degrees(.02f * j), fabsf(f.axes[1].z), lowest);
+
+    ck_assert(f.resting);
+    ck_assert_float_lt(fabsf(f.axes[1].z), .01f);
+    ck_assert_float_lt(fabsf(lowest), .01f);
+
+    // and a propeller, dropped on its rim, which is as wide as it is high, and thin
+    Test_Fragment(&f, MakeVec3(0.f, 0.f, 6.f), Vec3_Zero(), MakeVec3(.02f * j, 0.f, 0.f), Vec3_Up());
+    f.bounds = MakeBox3(MakeVec3(-.1f, -1.2f, -1.2f), MakeVec3(.1f, 1.2f, 1.2f));
+
+    Test_MoveFragment(&f, 20.f, 1.f / 60.f);
+
+    ck_assert(f.resting);
+    ck_assert_float_gt(fabsf(f.axes[0].z), .99f);
+  }
+} END_TEST
+
+/**
+ * @brief Adds a flat rectangle, `size` across, about the middle, to the solid, as a wing's skin is.
+ */
+static void Test_SolidSkin(CGameSolid *solid, const Vec3 middle, const Vec2 size) {
+
+  const Vec3 x = MakeVec3(.5f * size.x, 0.f, 0.f), y = MakeVec3(0.f, .5f * size.y, 0.f);
+  const Vec3 a = Vec3_Subtract(Vec3_Subtract(middle, x), y), b = Vec3_Subtract(Vec3_Add(middle, x), y);
+  const Vec3 c = Vec3_Add(Vec3_Add(middle, x), y), d = Vec3_Add(Vec3_Subtract(middle, x), y);
+
+  Cg_SolidTriangle(solid, a, b, c);
+  Cg_SolidTriangle(solid, a, c, d);
+}
+
+/**
+ * @brief The box that a biplane's wings lie on is that of their skins, not of the wires that hang below them: they
+ * once lay nearly a metre up, on their wires. What has no wires keeps its box, and so does what has no surface.
+ */
+START_TEST(check_Aces_SolidLeavesWiresOut) {
+
+  // two wings, 1.4 m apart, and wires 4 mm across, from their struts to 0.9 m below the lower
+  const Box3 bounds = MakeBox3(MakeVec3(-.7f, 0.f, -.9f), MakeVec3(.7f, 4.f, 1.4f));
+
+  CGameSolid wing = { .bounds = bounds };
+  for (int32_t i = 0; i < 2; i++) {
+    Test_SolidSkin(&wing, MakeVec3(0.f, 2.f, 1.4f * i), MakeVec2(1.4f, 4.f));
+    Test_SolidSkin(&wing, MakeVec3(0.f, 2.f, 1.4f * i), MakeVec2(1.4f, 4.f));
+  }
+  for (int32_t i = 0; i < 8; i++) {
+    const float x = -.7f + .2f * i;
+    Cg_SolidTriangle(&wing, MakeVec3(x, 3.f, 0.f), MakeVec3(x, 0.f, -.9f), MakeVec3(x, .012f, -.9f));
+  }
+
+  const Box3 box = Cg_SolidBounds(&wing);
+  Test_Report("a wing with wires to %.2f m below it lies on a box to %.3f m below it\n", -bounds.mins.z, -box.mins.z);
+
+  ck_assert_float_lt(fabsf(box.mins.z), .03f);
+  ck_assert_float_lt(fabsf(box.maxs.z - 1.4f), .03f);
+  ck_assert_float_lt(fabsf(box.mins.x + .7f), .03f);
+  ck_assert_float_lt(fabsf(box.maxs.x - .7f), .03f);
+  ck_assert_float_lt(fabsf(box.maxs.y - 4.f), .05f);
+
+  // a plate with no thickness, whose box has none
+  const Box3 flat = MakeBox3(MakeVec3(-1.f, -1.f, 0.f), MakeVec3(1.f, 1.f, 0.f));
+  CGameSolid plate = { .bounds = flat };
+  Test_SolidSkin(&plate, Vec3_Zero(), MakeVec2(2.f, 2.f));
+
+  ck_assert(Vec3_Equal(Cg_SolidBounds(&plate).mins, flat.mins));
+  ck_assert(Vec3_Equal(Cg_SolidBounds(&plate).maxs, flat.maxs));
+
+  const CGameSolid nothing = { .bounds = bounds };
+
+  ck_assert(Vec3_Equal(Cg_SolidBounds(&nothing).mins, bounds.mins));
+  ck_assert(Vec3_Equal(Cg_SolidBounds(&nothing).maxs, bounds.maxs));
+} END_TEST
+
+/**
  * @brief A fragment that comes apart high up falls all the way to the ground, seeking it only now and
  * then until it nears it, and rests on it; and one whose middle begins in the ground, as one thrown
  * from where an aircraft dug in may, climbs out of it, and rests on it too, not in it, nor frozen
@@ -1224,6 +1316,8 @@ void Test_AddPartsTests(TCase *tcase) {
 
   tcase_add_test(tcase, check_Aces_FragmentRestsOnGround);
   tcase_add_test(tcase, check_Aces_FragmentFallsAndClimbs);
+  tcase_add_test(tcase, check_Aces_FragmentTopples);
+  tcase_add_test(tcase, check_Aces_SolidLeavesWiresOut);
   tcase_add_test(tcase, check_Aces_FragmentRestsOnSlope);
   tcase_add_test(tcase, check_Aces_FragmentSkids);
   tcase_add_test(tcase, check_Aces_FragmentRestsWhereItLands);

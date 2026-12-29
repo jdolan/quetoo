@@ -42,8 +42,9 @@ import numpy as np
 import mapfile
 from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
-from . import country
+from . import country, par
 from .front import FRONT, Front
+from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, from_arguments, narrowed_roads
 
 PRESETS = {
   # the fields, woods, roads and rivers of the Western Front
@@ -861,6 +862,19 @@ OVERRIDES = {
 }
 
 
+# The earth of the eight maps, as Jay chose it from the films of 28 Dec 2026: the lightness's power and the saturation's factor (see
+# `deepen`), and no man's land's own, deeper again, in place of it. Winter has none: the earth lies under snow, or is frozen dark.
+EARTH = {"summer": (1.5, 1.45), "autumn": (1.25, 1.25), "spring": (1.25, 1.22), "winter": None}
+FRONT_EARTH = {"summer": (2.0, 1.5), "autumn": (1.6, 1.4), "spring": (1.6, 1.4), "winter": None}
+for _name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges", "grappa", "london"):
+  PRESETS[_name]["earth"] = EARTH["summer"]
+  PRESETS[_name]["front_earth"] = FRONT_EARTH["summer"]
+  # a preset's own seasons are copied first: some share their dict with the preset they were made from
+  PRESETS[_name]["seasons"] = {k: {**v} for k, v in PRESETS[_name].get("seasons", {}).items()}
+  for _season in ("spring", "autumn", "winter"):
+    PRESETS[_name]["seasons"].setdefault(_season, {}).update(earth=EARTH[_season], front_earth=FRONT_EARTH[_season])
+
+
 def season_preset(preset: dict, season: str) -> dict:
   """A preset as it looks in a season: summer's is the preset itself. Another season's keeps the preset's seed,
   so that the fields lie where they do in summer."""
@@ -888,22 +902,18 @@ class GroundError(ValueError):
 def at_texels(image, pixels: int, order: int = 1):
   """Samples an image whose corner pixels' centers lie on the terrain's corners at the centers of a
   texture's texels, whose edges lie on them, bilinearly, or by the spline of the order."""
-  from scipy.ndimage import map_coordinates
   h, w = image.shape[:2]
-  rows = (np.arange(pixels) + 0.5) / pixels * (h - 1)
-  cols = (np.arange(pixels) + 0.5) / pixels * (w - 1)
-  r, c = np.meshgrid(rows.astype(np.float32), cols.astype(np.float32), indexing="ij")
+  rows = ((np.arange(pixels) + 0.5) / pixels * (h - 1)).astype(np.float32)
+  cols = ((np.arange(pixels) + 0.5) / pixels * (w - 1)).astype(np.float32)
   if image.ndim == 2:
-    return map_coordinates(image, (r, c), order=order, mode="nearest").astype(np.float32)
-  return np.dstack([map_coordinates(image[..., k], (r, c), order=order, mode="nearest") for k in range(image.shape[2])])
+    return par.map_grid(image, rows, cols, order, "nearest").astype(np.float32, copy=False)
+  return np.dstack([par.map_grid(image[..., k], rows, cols, order, "nearest") for k in range(image.shape[2])])
 
 
 def noise(rng, pixels: int, size: float, wavelength: float):
   """Smooth noise from about -1 to 1, with features about `wavelength` units across."""
-  from scipy.ndimage import zoom
   coarse = max(4, int(round(size / wavelength)) + 3)
-  field = zoom(rng.standard_normal((coarse, coarse)), pixels / coarse, order=3, grid_mode=True, mode="grid-wrap")
-  field = field[:pixels, :pixels]
+  field = par.lattice(rng.standard_normal((coarse, coarse)), pixels)
   return (field / (2.5 * field.std())).astype(np.float32)
 
 
@@ -911,7 +921,7 @@ def blobs(rng, pixels: int, size: float, wavelength: float):
   """Smooth noise from about -1 to 1, with round features about `wavelength` units across, as `noise` has, but filtered
   from white noise at the texels: at a few texels across, `noise`'s grid beats with theirs in a plaid, and this is
   round however fine. It is drawn anew for each size, so it is for details that only the finest sizes show."""
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   field = gaussian_filter(rng.standard_normal((pixels, pixels), dtype=np.float32), 0.3 * wavelength * pixels / size)
   return field / np.float32(2.5 * field.std())
 
@@ -922,6 +932,14 @@ def shows(period, texel: float):
   3.5. The ground's finest details fade in by it, so that a coarser texture has none of their aliasing, and a finer one
   paints the same land with more of it."""
   return smoothstep(2.5, 3.5, period / texel)
+
+
+def holds(period, texel: float):
+  """How cleanly a texture holds, in its relief, a wave that repeats every `period` units in texels `texel` units across,
+  from 0 to 1: not at all within 3.5 texels, and fully from 5. `shows` is for colours, which a texel may carry from 2.5
+  texels a period; a relief is lit, and a wave of three texels a period is drawn, where the texels are large, as lattices of
+  squares, whose edges a low sun thresholds into black stair steps, worst where the rows run on the diagonal."""
+  return smoothstep(3.5, 5.0, period / texel)
 
 
 def cover(distance, half: float, texel: float):
@@ -936,13 +954,16 @@ def edge_distance(density, texel: float, level: float = 0.5):
   negative within it and positive without. Within a texel or so of the edge the density says where it lies, finer than
   a texel; farther off the distance is to the texels beside it, smoothed, so that what runs along the edge follows it,
   not the texels' steps."""
-  from scipy.ndimage import distance_transform_edt, gaussian_filter
+  from scipy.ndimage import distance_transform_edt
+  from .par import gaussian_filter
   within = density >= level
   if not within.any() or within.all():
     return np.full(density.shape, -1e4 if within.any() else 1e4, dtype=np.float32)
   # the edge lies half way between a texel within and the one beside it without
-  d = distance_transform_edt(~within).astype(np.float32)
-  d -= distance_transform_edt(within).astype(np.float32)
+  d, inside = par.together(lambda: distance_transform_edt(~within).astype(np.float32),
+                           lambda: distance_transform_edt(within).astype(np.float32))
+  d -= inside
+  del inside
   d -= np.where(within, -0.5, 0.5).astype(np.float32)
   # and near it, where the density falls through the level, by as much as it falls in a texel
   south, east = np.gradient(density.astype(np.float32))
@@ -954,12 +975,42 @@ def edge_distance(density, texel: float, level: float = 0.5):
   return gaussian_filter(d, 0.5) * np.float32(texel)
 
 
+# the terrain map's red is blurred over this many of its pixels, and a road is where that reaches this level: the road's
+# width as it is painted, which `ground` paints and `roadnet` drives
+ROAD_BLUR = 0.75
+ROAD_LEVEL = 0.36
+
+
+def road_edge_distance(red, pixels: int, texel: float):
+  """The distance, in units, of each texel of a ground `pixels` across from the edge of the road that the terrain map's
+  `red` paints: negative within it. The terrain map draws a road a pixel or two wide, which at a texel a few units across
+  shows its steps, and narrows where it falls between two columns or rows of pixels: blurred over three quarters of a
+  pixel, and taken where that is 0.36, it runs smoothly, as wide whichever way it runs, a little wider than where the
+  map's red is a half: 11 units at cappy's 2048 pixels."""
+  from .par import gaussian_filter
+  return edge_distance(at_texels(gaussian_filter(red, ROAD_BLUR), pixels, order=3), texel, ROAD_LEVEL)
+
+
+def painted_road_edges(red, pixels: int, texel: float, widths: RoadWidths = None):
+  """`road_edge_distance` of the road as it is painted, and the width, in units, that is painted about each texel's road, or
+  both of them None without `widths`, which paint the roads as narrow as `terrainfu ground --road-width` asks, about roadnet's
+  lines for them: the terrain map's red keeps the corridor that the woods, the houses and the vehicles keep off."""
+  edge = road_edge_distance(red, pixels, texel)
+  if widths is None:
+    return edge, None
+  return narrowed_roads(edge, red, texel * pixels, widths)
+
+
+def river_edge_distance(blue, pixels: int, texel: float):
+  """The same for the water: the rivers are wide enough to keep a half of their blue, where `terrainfu brushes` carves
+  their water."""
+  return edge_distance(at_texels(blue, pixels, order=3), texel)
+
+
 def resample(image, pixels: int):
   """An image at a texture's texels, bilinearly at the texels of another, `pixels` square, over the same extent."""
-  from scipy.ndimage import map_coordinates
   k = ((np.arange(pixels) + 0.5) * image.shape[0] / pixels - 0.5).astype(np.float32)
-  r, c = np.meshgrid(k, k, indexing="ij")
-  return map_coordinates(image, (r, c), order=1, mode="nearest").astype(np.float32)
+  return par.map_grid(image, k, k, 1, "nearest").astype(np.float32, copy=False)
 
 
 def shrink(image, k: int):
@@ -987,6 +1038,40 @@ def quieten(colour, amount: float):
     band[...] = lightness + (band - lightness) * (1.0 - (1.0 - amount) * green[..., None])
 
 
+def deepen(colour, earth, snow_cover=None, front=None, front_earth=None, keep=None):
+  """Deepens the earth of `colour`, in place: whatever is redder than green, the straw, the stubble, the ploughland, the mud and
+  the chalk spoil, has its lightness raised to the power DARK, which darkens it, and its saturation about that lightness
+  multiplied by SAT, `earth` being (DARK, SAT). The step between green and not green is soft, 0.06 of the range across, so that
+  no edge shows; greens and water weigh nothing, and snow's bluish white next to nothing. `snow_cover`, from 0 to 1 at each
+  texel, takes the pass off the earth that lies under snow, as much as the snow lies thick, so that it deepens none in winter.
+
+  `front`, from 0 to 1 at each texel, is how much of the ground there is shelled, no man's land; its earth, mud, spoil and craters
+  take the pair `front_earth` in place of `earth`, and not on top of it, by that weight: a soft step between the two lies at its
+  edge. Either pair may be None, which is (1, 1).
+
+  `keep`, from 0 to 1 at each texel, is how much of what lies there is not earth, whatever its colour: a city's roofs,
+  pavements and gardens, painted before the pass, which has no business with them. It takes the pass off by that weight."""
+  dark, saturation = earth or (1.0, 1.0)
+  fdark, fsaturation = front_earth or (dark, saturation) if front is not None else (dark, saturation)
+  if dark == 1.0 and saturation == 1.0 and fdark == 1.0 and fsaturation == 1.0:
+    return
+  for row in range(0, colour.shape[0], 512):
+    band = colour[row:row + 512]
+    weight = np.clip((band[..., 0] - band[..., 1]) / 0.06 + 0.5, 0.0, 1.0)
+    if snow_cover is not None:
+      weight *= 1.0 - snow_cover[row:row + 512]
+    if keep is not None:
+      weight *= 1.0 - keep[row:row + 512]
+    if front is not None and (fdark, fsaturation) != (dark, saturation):
+      shelled = front[row:row + 512][..., None]
+      power, chroma = dark + (fdark - dark) * shelled, saturation + (fsaturation - saturation) * shelled
+    else:
+      power, chroma = dark, saturation
+    lightness = band.mean(axis=2, keepdims=True)
+    deeper = np.maximum(lightness, 0.0) ** power / np.maximum(lightness, 1e-4) * (lightness + (band - lightness) * chroma)
+    band += (deeper - band) * weight[..., None]
+
+
 def ice_sheet(seed: int, pixels: int, big: float, share: float):
   """How much of the water is ice, from 0 to 1: patches of it, about `share` of the whole, the same for the texture
   and its specular map."""
@@ -998,7 +1083,11 @@ class Parcels:
   """Land cut into parcels about points jittered from a grid `spacing` units apart, over a terrain `size` across.
 
   The first thing it draws from `rng` is the points, so that the same seed cuts the same parcels for whatever draws
-  from it after: `terrainfu ground`'s fields, and `terrainfu detail`'s hedgerows along their edges."""
+  from it after: `terrainfu ground`'s fields, and `terrainfu detail`'s hedgerows along their edges.
+
+  Its tables are those of a terrain `size` across, and a point beyond them takes the cell that wraps round to it (a point inside them
+  takes its own, so that nothing changes there): the parcels of a map's ring, painted over a larger world from the map's size, are
+  then the map's own at its edge, with the same shape, strips and crops, and repeat every `size` units further out."""
 
   def __init__(self, rng, size, spacing):
     self.spacing = spacing
@@ -1017,7 +1106,7 @@ class Parcels:
     second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
     for dy in (-1, 0, 1):
       for dx in (-1, 0, 1):
-        cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
+        cx, cy = (ax + dx - self.lo[0]) % self.span[0], (ay + dy - self.lo[1]) % self.span[1]
         px, py = ax + dx + self.jitter[0, cy, cx], ay + dy + self.jitter[1, cy, cx]
         d = (gx - px) ** 2 + (gy - py) ** 2
         nearest, nearer = d < best, d < second
@@ -1219,7 +1308,8 @@ def kept_mask(boxes, size, pixels: int):
 
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
-           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None):
+           garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None,
+           rails=None, coarse_front=False, fields_size=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1234,11 +1324,15 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   bushes and trees along the hedges, crowns in the woods, verges along the roads, ruts in them and reeds along the
   rivers. At 8192 over cappy's 16 km, a texel is 2 units across.
 
+  `roughness` is the ground material's, which multiplies the normal map's slopes as it is drawn (see `relief`): the rows'
+  relief, a furrow's own depth in metres, is painted that much shallower, and only where the texels hold its rows
+  cleanly (see `holds`). The colours of the rows are not changed by either.
+
   `snowline` is the height in metres above which snow lies in spring; the season's preset raises it, or has none.
   `buildings`, as `chart.read_buildings` reads them from the .map, and `boxes`, as `keep_off` reads the airfields and
   gun pits, are for a preset that paints what lies about a village and behind the front (see `country`). `survey`, the
   survey's classes, and `houses`, the path of a list of terraces, are for the london preset (see `london`)."""
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   rng = np.random.default_rng(seed)
   sx, sy = size
   lo, hi = z_range
@@ -1253,12 +1347,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   xs = (-sx / 2 + (np.arange(pixels) + 0.5) / pixels * sx).astype(np.float32)
   ys = (sy / 2 - (np.arange(pixels) + 0.5) / pixels * sy).astype(np.float32)
   texel = sx / pixels
-  farm = Fields(rng, size, preset)
+  farm = Fields(rng, fields_size or size, preset)
   colour = np.empty((pixels, pixels, 3), dtype=np.float32)
   crops = np.empty((pixels, pixels), dtype=np.float32)
   amplitude = np.empty((pixels, pixels), dtype=np.float32)
   edges = np.empty((pixels, pixels), dtype=np.float32)
   furrows = np.empty((pixels, pixels), dtype=np.float32)
+  held = np.empty((pixels, pixels), dtype=np.float32)  # how cleanly the texels hold the rows' relief
   tramlines = np.empty((pixels, pixels), dtype=np.float32)
   headlands = np.empty((pixels, pixels), dtype=np.float32)
   tracks = preset.get("tracks")
@@ -1283,10 +1378,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
         out += weight * sharp * np.cos(k * phase)
     return out
 
-  for row in range(0, pixels, 256):
-    x, y = np.meshgrid(xs, ys[row:row + 256])
+  def fields(row, stop):
+    """The fields' rows from `row` to `stop`, a band of them: nothing is shared with another band, so they run at once."""
+    x, y = np.meshgrid(xs, ys[row:stop])
     f = farm.colour(x, y, texel)
-    band = slice(row, row + 256)
+    band = slice(row, stop)
     colour[band], crops[band], edges[band] = f[..., :3], f[..., 3], f[..., 5]
     amplitude[band] = 0.7 + 0.5 * f[..., 8]
     # rows run with the strips, a crop's as ridges, a ploughed field's as furrows; the sprayer's
@@ -1298,6 +1394,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     tramlines[band] = (f[..., 4] * smoothstep(0.9, 1.0, np.cos(2 * np.pi * turns / 8)) * np.minimum(1.0, f[..., 3] * 2)
                        * (1 - head))
     headlands[band] = head
+    held[band] = holds(f[..., 7], texel)
     if preset.get("row_breaks"):
       # rows closer than a texel can hold fade, rather than alias
       furrows[band] *= shows(f[..., 7], texel).astype(np.float32)
@@ -1314,7 +1411,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     # a balk of grass between strips, which a coarse texel shows faintly, or not at all
     lie = cover(f[..., 9], balk, texel) * 0.8
     colour[band] += (balk_colour - colour[band]) * lie[..., None]
-  del x, y, f, turns, head, lie
+
+  par.each(pixels, fields, pixels * pixels, most=128)
 
   vary = 1.0 + preset["variation"] * (noise(rng, pixels, big, 1200.0) + 0.5 * noise(rng, pixels, big, 250.0))
   colour *= vary[..., None]
@@ -1347,7 +1445,8 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   del mottle, grain, light, warm, headlands
   if preset.get("row_breaks"):
     furrows *= smoothstep(-0.45, 0.35, noise(own(6), pixels, big, 45.0))
-  crops += preset["row_relief"] * furrows
+  crops += preset["row_relief"] / roughness * furrows * held
+  del held
   if raised:
     colour *= 1.0 + raised["strength"] * beds[..., None]
     crops += 0.35 * beds
@@ -1439,7 +1538,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if "terraces" in preset or "summits" in preset or "planted" in preset:
     land_ = country._land(heights, size, z_range, pixels)
     if "planted" in preset:
-      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm)
+      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm, roughness)
     if "terraces" in preset:
       country.terraces(colour, crops, heights, size, z_range, preset, seed, land_)
     if "summits" in preset:
@@ -1494,11 +1593,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if "scatter" in preset and front is not None:
     keep = kept_mask(boxes, size, 2048)
     if terrain is not None:
-      from scipy.ndimage import maximum_filter
+      from .par import maximum_filter
       at = ((np.arange(2048) + 0.5) / 2048 * terrain.shape[0]).astype(np.int64)
       keep |= maximum_filter((terrain[..., 0] > 0.2) | (terrain[..., 2] > 0.2), size=max(3, terrain.shape[0] // 512) | 1)[at][:, at]
     if buildings:
-      from scipy.ndimage import maximum_filter
+      from .par import maximum_filter
       keep |= maximum_filter(country.footprints(buildings, size, 2048), size=max(3, int(round(30.0 * 2048 / size[0])) | 1))
     country.holes(colour, crops, front, keep, size, preset, seed, through)
   if through is not None:
@@ -1537,14 +1636,18 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
         colour[band] += (gardens(xs, ys[band], preset, seed) / 255.0 - colour[band]) * (inside[band] * 0.92)[..., None]
       del inside
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
-    # runs along the roads and reeds and mud along the rivers, under any snow. The terrain map draws a road a pixel or
-    # two wide, which at a texel a few units across shows its steps, and narrows where it falls between two columns
-    # or rows of pixels: blurred over three quarters of a pixel, and taken where that is 0.36, it runs smoothly, as
-    # wide whichever way it runs, a little wider than where the map's red is a half: 11 units at cappy's 2048 pixels.
-    # The rivers are wide enough to keep a half of their blue, where `terrainfu brushes` carves their water
-    road_edge = edge_distance(at_texels(gaussian_filter(terrain[..., 0], 0.75), pixels, order=3), texel, 0.36)
-    river_edge = edge_distance(at_texels(terrain[..., 2], pixels, order=3), texel)
+    # runs along the roads and reeds and mud along the rivers, under any snow, as `road_edge_distance` says
+    (road_edge, road_width), river_edge = par.together(
+        lambda: painted_road_edges(terrain[..., 0], pixels, texel, road_widths),
+        lambda: river_edge_distance(terrain[..., 2], pixels, texel))
+    # a narrowed road has its verge and its ruts in proportion to its width, and is where it is painted: the relief sinks it
+    # and the specular map shines it there, not in the corridor that the terrain map draws
+    scale = None if road_width is None else np.clip(road_width / ROAD_NOMINAL, 0.45, 1.0).astype(np.float32)
+    if road_widths:
+      roads_painted = np.clip(0.5 - road_edge / texel, 0.0, 1.0).astype(np.float32)
     verge_colour, verge = detail["verge"]
+    if scale is not None:
+      verge = verge * scale
     paint(cover(road_edge - verge / 2, verge / 2, texel) * 0.75, verge_colour)
     bank_colour, bank = detail["bank"]
     paint(cover(river_edge - bank / 2, bank / 2, texel) * 0.8, bank_colour)
@@ -1563,7 +1666,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       standing_water = pond if standing_water is None else np.maximum(standing_water, pond)
     # the terrain map keeps its woods off the roads and rivers that cross them, but the forest floor runs
     # on under their edges, so that the water and the roads, painted over it, meet it without a seam
-    from scipy.ndimage import maximum_filter
+    from .par import maximum_filter
     near = np.maximum(roads, rivers) > 0.02
     woods = np.where(near, maximum_filter(woods, size=7), woods)
     del near
@@ -1575,7 +1678,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if front is not None:
       # no fields, hedges or woods in no man's land: the earth is painted over them, after the woods and
       # before the roads and water, which cross it
-      shelled = Front(front, size, pixels, preset, seed, woods, rivers)
+      shelled = Front(front, size, pixels, preset, seed, woods, rivers, coarse_front)
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
@@ -1644,13 +1747,21 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     else:
       track = paved
     del paved
+    if preset.get("earth") or preset.get("front_earth"):
+      # the earth is deepened before the roads, the rails and the squares are laid on it, which are not earth, and the water
+      # after it; the woods' turned crowns, redder than green, are earth to it, and no man's land's has a pair of its own;
+      # London's roofs, pavements and gardens, which are painted already, are not
+      deepen(colour, preset.get("earth"), cover_ if snow else None, shelled.alpha if front is not None else None,
+             preset.get("front_earth"), town.kept if town else None)
     # the wheels wear two darker lanes along a road, a little in from its edges, with its crown between them, where
     # the texels are finer than the lanes lie in from the edge; but not about a village's square, which is no road
     road = np.array(preset["road"], dtype=np.float32) / 255.0
     darker, inset = detail["ruts"]
     worn = np.ones(track.shape, dtype=np.float32)
+    if scale is not None:
+      inset = inset * scale
     rutted = smoothstep(1.5, 1.0, texel / inset)
-    if rutted > 0:
+    if np.any(rutted > 0):
       widest = maximum_filter(np.maximum(-road_edge, 0.0), size=max(3, int(round(12.0 / texel)) | 1))
       lanes = smoothstep(9.0, 6.5, widest) * rutted
       del widest
@@ -1661,6 +1772,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       # a road in snow is a dark, trodden line, ruts darker and lighter by turns
       worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0)),
                       1.15 - preset["ruts"], 1.15)
+    if rails:
+      # a railway's bed is laid before the roads, which cross it: the pale crossing is the road's own
+      from .rails import paint as paint_rails
+      paint_rails(rails, colour, 1.0 if snow else 0.0, white if snow else (1.0, 1.0, 1.0))
+      crops *= 1.0 - rails.bed
+      crops += rails.raised / np.float32(roughness)
     colour += (road * worn[..., None] - colour) * track[..., None]
     if town:
       town.streets(colour, track, road_edge, woods, rivers)
@@ -1673,7 +1790,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       patch = smoothstep(-0.35, 0.45, noise(own(7), pixels, big, 13.0) + 0.5 * noise(own(8), pixels, big, 5.0))
       paint((square * track * patch * share).astype(np.float32), grass)
       del square, patch
-    del worn, road_edge
+    del worn, road_edge, road_width, scale
     wet = np.clip(0.5 - river_edge / texel, 0.0, 1.0)
     paint(wet, preset["water"])
     if preset.get("ice"):
@@ -1681,7 +1798,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     del wet, river_edge
     if standing_water is not None:
       rivers = np.maximum(rivers, standing_water)
-    maps = (roads, woods, rivers) + ((shelled,) if front is not None else ())
+    maps = (roads_painted if road_widths else roads, woods, rivers) + ((shelled,) if front is not None else ())
     np.clip(colour, 0.0, 1.0, out=colour)
     quieten(colour, preset["greens"])
     return colour, crops, maps
@@ -1692,7 +1809,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
 
 def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int,
-           detail: float = 60.0, band=(-5.0, 2.0)):
+           detail: float = 60.0, band=(-5.0, 2.0), roughness: float = 1.0, front_relief: float = 1.0):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
   height, from 0 to 1, which parallax reads from a normal map's alpha.
 
@@ -1713,8 +1830,17 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
 
   The height is the same but for the woods' canopy, which shades the normal map and is left out of the height: the
   trees are models, and a canopy that parallax shifted would swim beneath them.
+
+  The material's `roughness` multiplies the normal map's slopes as it is drawn, and the land's relief, which is faint, is
+  painted for it. The canopy's lumps (and the fields' rows, in `ground`) are the crowns' own relief, in metres, and so they are
+  painted that much shallower:
+  without it a crown a few metres high reads as a face that is all but upright, and half of them are black in a low sun,
+  beyond where the trees are drawn, which foreshortens them into stripes along the slopes.
+
+  `front_relief` multiplies the front's craters and trenches in the normal map alone, as a low roughness takes their depth away: the
+  height that parallax reads, and the shell holes' water, are as the front draws them.
   """
-  from scipy.ndimage import gaussian_filter
+  from .par import gaussian_filter
   rng = np.random.default_rng(seed + 1)
   sx, sy = size
   lo, hi = z_range
@@ -1743,8 +1869,10 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
     dug = (gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
            + gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"])
     bare = height - dug
-    height = height + canopy * (stand + lumps * noise(rng, pixels, max(sx, sy), crown)) - dug
+    height = height + canopy * (stand + lumps / roughness * noise(rng, pixels, max(sx, sy), crown)) - dug
     del dug
+    if len(terrain) > 3 and front_relief != 1.0:
+      height = height + terrain[3].height * ((front_relief - 1.0) * (1.0 - 0.8 * snow))
 
     specular += (shine["woods"] - specular) * canopy
     specular += (shine["roads"] - specular) * smoothstep(0.25, 0.75, roads)
@@ -1765,6 +1893,14 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   fine = np.clip((fine - black) / (white - black), 0.0, 1.0)
 
   return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), fine.astype(np.float32), (black, white)
+
+
+def flat_height(depth) -> float:
+  """Where flat ground lies in the height image, from 0 to 1, which the material's `parallax_plane` is: the relief less its blur is 0 m there,
+  and the band's low, in metres, is black and its high white, so that it is -low / (high - low): 0.714 for the band -5 2, 0.667 for -6 3
+  and 0.727 for -8 3. The shader takes only white as the surface itself, and shifts the ground down from it."""
+  low, high = depth
+  return float(min(max(-low / (high - low), 0.0), 1.0))
 
 
 def true_parallax(depth, texel: float) -> float:
@@ -1791,6 +1927,23 @@ EPILOG = ("The texture's first texel lies at the terrain's north-west corner, wh
 def add_arguments(p):
   p.add_argument("--city", metavar="MASK",
                  help="a city's mask from `terrainfu map --city-mask` or `terrainfu xcf`, white inside it: its ground is paved, not fields")
+  p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
+                 help="paint the roads this wide, as SIDE, or as SIDE MAIN, for the roads painted wider than --road-main-over: the "
+                      "terrain map's red keeps the corridor that the woods, the houses and the vehicles keep off, and a road is "
+                      "never painted wider than it is")
+  p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS",
+                 help="a road whose branch is painted wider than this along most of it is a main road, as painted now; 0 for a map "
+                      "whose roads are all drawn alike, which are all main roads (default %(default)g)")
+  p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS",
+                 help="a place that a disc this many times as wide as the map's roads mostly are fits in is a square or a roundabout, "
+                      "and is painted as it is drawn (default %(default)g)")
+  p.add_argument("--rails", metavar="FILE",
+                 help="the railway: the corners of its `_rails.ent`, whose straights a train drives, or its mask over the --terrain map's "
+                      "extent, white, `<map>-rails.png`; a single track is painted about its lines, ballast and sleepers, under the roads "
+                      "that cross it")
+  p.add_argument("--main-roads", metavar="TERRAIN",
+                 help="the --terrain map without the roads that are side roads whatever their width, which `terrainfu xcf` writes "
+                      "as <map>-houses.png without the aerodromes' roads: what --terrain has and it has not is side roads")
   p.add_argument("--gardens", nargs="?", const=True, metavar="MASK",
                  help="the --city, or with a MASK that part of it, is back gardens with pavements beside its streets, not "
                       "paving: for a town built up in terraces")
@@ -1820,6 +1973,27 @@ def add_arguments(p):
   p.add_argument("--front", metavar="MASK",
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
+  p.add_argument("--fields-size", type=float, nargs=2, metavar=("X", "Y"),
+                 help="cut the fields as a terrain of this size would, wrapped over this one: a map's ring, painted over a larger world, "
+                      "then has the map's own fields at its edge, which line up across it (default: the terrain's own size)")
+  p.add_argument("--front-coarse", action="store_true",
+                 help="paint the front for texels too wide to hold a trench: its earth and the craters that they hold, no trenches or wire, "
+                      "as a ring's ground at 8 units a texel (the full painter makes a raster of the world at 4 units a cell)")
+  p.add_argument("--edge-soften", type=float, default=0.0,
+                 help="soften the ground near its edge, over --edge-ease units: this share, from 0 to 1, of the way to the softness of the "
+                      "texels of the ring's ground, which are --edge-ring-size units over --edge-ring-pixels (default 0: not at all)")
+  p.add_argument("--edge-ring-size", type=float, default=64000.0, help="the ring's extent (default 64000)")
+  p.add_argument("--edge-ring-pixels", type=int, default=8192, help="the ring's ground's width in texels (default 8192)")
+  p.add_argument("--edge-ease", type=float, default=350.0, help="the distance from the map's edge over which the ground's edge is "
+                 "softened, or the map's colours carried over the ring (default 350)")
+  p.add_argument("--edge-map", metavar="JPEG",
+                 help="the ground of the map in the middle of this one, as `terrainfu ground` painted it of the same season, over --fields-size: "
+                      "this ground, a ring's, takes the colours of the map's parcels that cross the map's edge, over --edge-ease units "
+                      "(see `terrainfu ring`)")
+  p.add_argument("--treeline", metavar="PNG",
+                 help="a map's belt of trees, `terrainfu treeline`'s mask: the forest floor is painted under it, as under the terrain map's woods")
+  p.add_argument("--treeline-margin", type=float, default=800.0,
+                 help="the units that the mask reaches beyond the map's edge, the map's extent being --fields-size if it has one (default 800)")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
@@ -1834,6 +2008,20 @@ def add_arguments(p):
                  help="the metres, of the relief that is left, that are black and white (default -5 2), the rest clipped: "
                       "the shader shifts the texture down from white, so most of the range is below the ground's median")
   p.add_argument("--height-quality", type=int, default=95, help="the height image's JPEG quality (default 95)")
+  p.add_argument("--earth", type=float, nargs=2, metavar=("DARK", "SAT"),
+                 help="deepen the earth, whatever is redder than green, which is the straw, the stubble, the ploughland, the mud and "
+                      "the chalk spoil, and not the greens, the roads, the rails or the water: its lightness to the power DARK (1.25 "
+                      "darkens a little, 1.5 much) and its saturation SAT times as much (1.25, 1.45); under snow, as little as the "
+                      "snow is thick. A preset's \"earth\" says the same (default: none)")
+  p.add_argument("--front-earth", type=float, nargs=2, metavar=("DARK", "SAT"),
+                 help="as --earth, for no man's land alone: its earth, mud, spoil and craters take this pair in place of --earth's, by "
+                      "how much of the ground there is shelled, with a soft step at its edge. A preset's \"front_earth\" says the same")
+  p.add_argument("--front-relief", type=float, default=1.0, metavar="GAIN",
+                 help="paint the front's craters and trenches this many times as steep in the normal map, and no deeper in the height: "
+                      "a low --roughness takes their depth away, and GAIN of the old roughness over the new gives it back (default 1)")
+  p.add_argument("--roughness", type=float, default=1.0, metavar="R",
+                 help="the `roughness` of the ground's material, which multiplies the normal map's slopes as it is drawn "
+                      "(default 1): the woods' canopy and the fields' rows are painted R times shallower, to show as their own relief")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -1846,6 +2034,10 @@ def save(rgb, path: str, quality: int):
 
 def run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
+  if getattr(args, "earth", None):
+    preset = {**preset, "earth": tuple(args.earth)}
+  if getattr(args, "front_earth", None):
+    preset = {**preset, "front_earth": tuple(args.front_earth)}
   seed = preset["seed"] if args.seed is None else args.seed
   try:
     if args.pixels < 16:
@@ -1856,10 +2048,26 @@ def run(args) -> int:
       raise GroundError("the height's range must be two heights in metres, the low below the high")
     if args.height_detail <= 0:
       raise GroundError("the height's detail must be larger than 0 metres")
+    if args.roughness <= 0:
+      raise GroundError("the material's roughness must be larger than 0")
+    if args.front_relief <= 0:
+      raise GroundError("--front-relief must be larger than 0")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+    if terrain is not None and getattr(args, "treeline", None):
+      from .treeline import load, resample
+      map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
+      belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], terrain.shape[0])
+      terrain[..., 1] = np.maximum(terrain[..., 1], belt)
+    if getattr(args, "road_width", None) and terrain is None:
+      raise GroundError("--road-width narrows the roads of the --terrain map")
+    road_widths, _ = from_arguments(args, terrain, GroundError)
+    rails = None
+    if getattr(args, "rails", None):
+      from .rails import Rails, read as read_rails
+      rails = Rails(read_rails(args.rails, args.size[0], GroundError), args.size[0], args.pixels)
     front = load_gray(args.front, GroundError) if args.front else None
     city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
     gardens_ = getattr(args, "gardens", None)
@@ -1875,13 +2083,24 @@ def run(args) -> int:
       survey = np.asarray(open_image(args.survey, GroundError, "survey"))
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
-                               keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None))
+                               keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
+                               args.roughness, road_widths, rails, getattr(args, "front_coarse", False),
+                               tuple(args.fields_size) if getattr(args, "fields_size", None) else None)
+    if getattr(args, "edge_soften", 0.0) > 0:
+      from .ringedge import soften_at_edge
+      rgb = soften_at_edge(rgb, args.size[0], args.edge_ring_size, args.edge_ring_pixels, args.edge_ease, args.edge_soften)
+    if getattr(args, "edge_map", None):
+      if not getattr(args, "fields_size", None):
+        raise GroundError("--edge-map needs --fields-size, the map's extent")
+      from .ringedge import carry_onto_ring
+      rgb = carry_onto_ring(rgb, args.size[0], args.edge_map, args.fields_size[0], args.edge_ease)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:
       # the normal map, the specular map and the height are the texture's size, as the engine loads them
       normal, specular, height, depth = relief(heights, crops, masks, args.size, args.z_range, args.cell, args.pixels,
-                                               preset, seed, args.height_detail, tuple(args.height_range))
+                                               preset, seed, args.height_detail, tuple(args.height_range), args.roughness,
+                                               args.front_relief)
       if args.normalmap:
         save(normal, args.normalmap, args.quality)
       if args.specularmap:
@@ -1893,7 +2112,8 @@ def run(args) -> int:
         print(f"terrainfu ground: the height is the relief less its {args.height_detail:g} m blur, from {depth[0]:+g} m "
               f"(black, {100 * float((height <= 0).mean()):.1f}% of it) to {depth[1]:+g} m (white, "
               f"{100 * float((height >= 1).mean()):.1f}%): `parallax {true_parallax(depth, texel):.2f}` shifts the ground "
-              f"as deep, at {texel:.2f} m a texel", file=sys.stderr)
+              f"as deep, at {texel:.2f} m a texel; flat ground lies at {flat_height(depth):.3f} of it, `parallax_plane {flat_height(depth):.3f}`",
+              file=sys.stderr)
   except (GroundError, OSError) as e:
     print(f"terrainfu ground: {e}", file=sys.stderr)
     return 1

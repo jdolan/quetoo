@@ -473,7 +473,7 @@ END_TEST
  */
 START_TEST(bot_attacks_a_balloon_in_passes)
   {
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
 
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
@@ -1003,7 +1003,7 @@ END_TEST
  */
 START_TEST(bots_share_out_the_balloons)
   {
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
 
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;
@@ -1047,7 +1047,7 @@ START_TEST(bots_share_out_the_balloons)
     }
 
     // its own balloon, which an enemy has damaged, and which two others farther from it already defend
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team1\" \"height\" \"1500\" }", &gameTeamList[TEAM_RED]);
     gameBalloons[0].damage[3] = 10.f;
     Test_FlightBot(3, &gameTeamList[TEAM_BLUE], fighter, Vec3_Add(testBalloonEntity.s.origin, MakeVec3(300.f, 0.f, 0.f)));
 
@@ -2058,7 +2058,7 @@ END_TEST
  */
 START_TEST(bot_comes_to_a_low_balloon_clear_of_a_nest)
   {
-    Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"150\" }", &gameTeamList[TEAM_BLUE]);
+    Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"150\" }", &gameTeamList[TEAM_BLUE]);
     Test_SpawnGun("{ \"classname\" \"func_machine_gun_nest_team2\" }", G_func_machine_gun_nest, &gameTeamList[TEAM_BLUE]);
 
     gi.Worldspawn = Test_NoWorldspawn;
@@ -2100,7 +2100,7 @@ END_TEST
  */
 START_TEST(bot_keeps_a_balloon_that_it_loses_sight_of)
   {
-    GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"misc_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    GameBalloon *b = Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
 
     gi.Worldspawn = Test_NoWorldspawn;
     gi.EntityValue = Test_ChartBounds;

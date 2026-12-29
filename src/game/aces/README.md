@@ -321,14 +321,20 @@ still in a breeze and its gusts, held by its wheels and its tail skid, which has
 only a gale abeam breaks it out, from 17 m/s at 10 m for the lightest and the largest to 26 m/s for the
 heaviest fighters, and swings it into the wind.
 
-Each aerodrome's windsock, a `misc_windsock`, shows the wind at its own place and height, gusts and
+Each aerodrome's windsock, a `func_windsock`, shows the wind at its own place and height, gusts and
 all: it turns downwind, hangs limp in calm air, fills a segment at a time as the wind rises, and
 stands straight out at 15 knots, 7.7 m/s. The client game draws it from the map's entities.
 
-A field's hangars, its `misc_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
+A field's hangars, its `func_hangar`s, are the scenario's, as its windsock is, and not the map's: a map compiles
 in only the buildings whose box hulls it needs. A hangar is a server-side entity, solid as a box that does not
-turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. It
-can not be damaged. It is set down on the highest ground under its footprint, its walls running on below its
+turn, about its footprint turned to its angle, so that an aircraft that strikes it crashes and shots stop on it. Shots and
+bombs do it no harm, but **when the aerodrome whose field it stands at is bombed out, it is blown up**: its field's
+hangars go up one after another over about three seconds, in a blast of fire, dust and flung timber, and each is a ruin,
+burning for two minutes and smoking on, a heap of rubble that stands at most 3.5 m, until the aerodrome is repaired and open
+again, when the hangar stands as it was. A hangar belongs to the ground aerodrome whose field holds it, within 60 m;
+one that stands at no field of a team's, or at a field that the scenario does not use, is never blown up. A ruin is its
+model's name with `-ruin` before the `.obj`, or its `ruin` key's (`hangar-ruin.obj`, `hangar-medium-ruin.obj` and
+`hangar-large-ruin.obj`, which aces-data's `scripts/aces/hangar_ruin.py` makes from the hangar's own mesh). It is set down on the highest ground under its footprint, its walls running on below its
 floor, so that it never floats on a slope. Stand it at an angle of 0, 90, 180 or 270 degrees, where its box is no larger than the
 hangar's footprint. The client game draws its model. It comes in three sizes, each its `model` and its `mins` and
 `maxs`: `hangar.obj`, 8.1 m to the ridge and the default, `hangar-medium.obj`, 10.8 m on the same footprint, and
@@ -669,13 +675,15 @@ A flight has from one to eight crews. Bots that form up in the air make flights 
 crews of a flight that a scenario or the Sortie menu wrote form up whole, as many as it has, the wingmen each in a
 place of their own to the leader's right and left, further out and back with each rank.
 
-A flight takes off only if there is a place to stand for each crew on its team's fields: the spawn points of its
-aerodrome, and of the team's other open aerodromes that keep its aircraft, as the bots spread over them, each at least
-5 m clear of any other aircraft's wingtips. A flight whose crews would stand on one another waits for the flights ahead of
-it to be gone and tries again every five seconds, unless its team's fields have too few places for it however empty they are,
-when it takes off as it is. An aircraft that never leaves its place, a human's idling on it, would hold it on the ground for
-good, so it waits for 30 seconds at the most, and then takes off with as many crews as there are places for; the rest follow
-as places clear. An aerodrome aloft has as many places as come, in a line astern of its spawn point.
+A flight takes off only if there is a place to stand for each crew on its team's fields: the spawn points of its aerodrome,
+and of the team's other open aerodromes that keep its aircraft, as the bots spread over them, each at least 5 m clear of any
+other aircraft's wingtips. A place is for an aircraft: in a flight of more than one type, a Gotha's crew needs more room than
+a Camel's, so each crew counts the places for its own, less those that the crews before it take. A flight whose crews would
+stand on one another waits for the flights ahead of it to be gone and tries again every five seconds, unless its team's
+fields have too few places for it however empty they are, when it takes off as it is. An aircraft that never leaves its
+place, a human's idling on it, would hold it on the ground for good, so it waits for 30 seconds at the most, and then takes
+off with as many crews as there are places for; the rest follow as places clear. An aerodrome aloft has as many places as
+come, in a line astern of its spawn point.
 
 The flights have client slots to take. A flight takes off only if a slot is free for each bot of its crew, so the
 population's top-up to `sv_minClients` leaves free the slots of the flights due within 30 seconds, or holding at their
@@ -916,8 +924,8 @@ turns and tilts as its crew swings it.
 
 ## Searchlights
 
-A level's searchlights, `misc_searchlight_team1` for the Entente and `misc_searchlight_team2` for the Central
-Powers, or `misc_searchlight` for neither, light the enemy's aircraft by night. By day they are out. An aircraft
+A level's searchlights, `func_searchlight_team1` for the Entente and `func_searchlight_team2` for the Central
+Powers, or `func_searchlight` for neither, light the enemy's aircraft by night. By day they are out. An aircraft
 in a beam is seen as by day, by the crews of the guns and the nests and by the bots, for as long as the beam is on
 it.
 
@@ -932,8 +940,8 @@ metres, 4,500 by default. It cannot be destroyed yet. A level has 64 at most.
 
 ## Kite balloons
 
-A level's kite balloons, `misc_balloon_team1` for the Entente, `misc_balloon_team2` for the Central
-Powers, or `misc_balloon` for neither, hang over the lines on their tethers, as the war's observers
+A level's kite balloons, `func_balloon_team1` for the Entente, `func_balloon_team2` for the Central
+Powers, or `func_balloon` for neither, hang over the lines on their tethers, as the war's observers
 did: a Caquot type, 28 m from nose to fins, its basket beneath it. A balloon hangs where its `height`
 puts it above the ground beneath its origin, 1,000 m unless it says otherwise, and sways at its tether,
 heaving, rolling and wandering about it with the wind's gusts, with its nose along its `angle`, into the
@@ -974,7 +982,7 @@ fuselage at the same speed would, and the balloon burns, and is credited to the 
 bullets and the shells that strike it meet the least box about the turned one, along the world's axes, as
 every entity's is, which is larger than the balloon is at its nose and its fins.
 
-Its keys, in `misc_balloon`'s entity definition:
+Its keys, in `func_balloon`'s entity definition:
 
 | Key | Meaning | Default |
 |---|---|---|
@@ -985,6 +993,229 @@ Its keys, in `misc_balloon`'s entity definition:
 
 Place a balloon with its origin higher than the highest terrain beneath it: the game finds the ground
 beneath it, and warns of a balloon that has none. A level holds up to 16 balloons; the rest are dropped, and warned of.
+
+## Parked aircraft
+
+A `func_aircraft` is an aircraft parked on a field: scenery that makes an aerodrome easier to see from afar,
+and a small prize beside the field's objective. Place one beside a `func_aerodrome`, and give it an `aircraft` that
+the aerodrome keeps, as a scenario's aerodromes list them: a field with Camels on it, parked Camels. Its team's own
+`func_aircraft_team1` or `func_aircraft_team2` belongs to the Entente or the Central Powers, one with neither to no
+team. The game sets it down on the ground beneath its origin, on its wheels and its tail skid, at the aircraft's
+three-point attitude, facing its `angle`, in the aircraft's own model at its default livery, its propellers stopped
+where each entity's number left them. It stands in no one's way: an aircraft taxis and flies through it.
+The client game loads each aircraft that the level's models name with the level, wings, propellers, guns and engine
+sounds with its fuselage, so that none is loaded in a frame of play, and draws it as far as a hangar, to
+`cg_objectDistance`.
+
+It can be shot, and bombed. Each bullet that strikes its box does it its damage, as a bullet does an aircraft
+or a balloon, and a bomb that bursts within its blast, in its line of sight, does it the whole of the bomb's: a 20 lb
+bomb does 200 up to a few metres short of its 30 m radius, so that one bomb on a field destroys every aircraft parked
+within the reach of its blast. When its damage reaches its `health`, 150 unless it says otherwise, some fifteen bullets, it explodes, as
+an aircraft that crashes does: the fire and smoke of the crash, its wings and tail thrown from it, and its engines
+burning where it stood, charred, for half a minute before it is cleared away. It cannot be damaged or scored
+again while it burns. An aircraft's own team's fire damages it as it does a balloon, no more than `g_friendlyFire`
+allows.
+
+Destroying it scores the enemy pilot who did it the most damage its `points`, 2 unless it says otherwise, to their
+score, as a destruction does, and every other enemy pilot who damaged it an assist's point; the game tells everyone,
+"Udet destroyed an enemy Sopwith Camel on the ground". A parked aircraft of no team scores for any pilot, and a pilot
+who destroys their own team's pays what a team kill costs. Where it is a scenario's reward as well, its `objective`
+key names the `func_objective` that its destruction counts toward, as an aerodrome's, a balloon's or a gun's do, and the
+objective scores its own points once it is met. The scenarios leave it unset, so that an aerodrome's parked aircraft are
+a prize in the frag score and no more: the objective that a raid is for is the field's.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `aircraft` | The aircraft it is, by its name, e.g. `sopwith-camel`: one that the aerodrome keeps, and that its team flew. Required | |
+| `angle` | The heading of its nose, in degrees | `0` |
+| `health` | The damage it takes before it explodes | `150` |
+| `points` | The points that destroying it scores an enemy pilot: a whole number, 0 or more | `2` |
+| `objective` | The `func_objective` that its destruction counts toward, by its name | none |
+
+An entity with no `aircraft`, one that is not an aircraft of the game, or an airship, which is moored and not parked,
+is dropped and warned of; one that is the other team's, which its team did not fly, stands, and is warned of; and one with
+no ground beneath it, or with the ground more than 3 m above or below its origin, as a field is flat, is warned of, and stands
+where it was set, or on that ground. A level holds up to 64 parked aircraft; the rest are
+dropped, and warned of. No bot attacks one for itself, and no gunner fires on one: it is for the bombs that fall on the field, and for strafing passes.
+
+The scenarios park them: aces-data's `scripts/aces/place_parked_aircraft.py` stands one in front of each hangar of
+each field that a scenario flies from, between the hangars' doors and the field's spawn points, nose to the field, of an
+aircraft that the field keeps; the field's large hangar, which is for its bombers, has the largest of them. It writes a
+section at the end of each scenario's file, between two marker lines, which the next run replaces, and leaves a scenario's
+parts and its sortie alone. Run it again when a field's `aircraft` or hangars change: `check_g_aces`'s scenario test fails
+on a parked aircraft that its field does not keep, and on a scenario with fields and none parked.
+
+## Vehicles, trains and vessels
+
+A `func_vehicle` is a lorry, a staff car or a horse wagon on a road; a `func_train` is a car of a train on a rail; and a
+`func_vessel` is a barge or a tug on a river. They are scenery that makes the roads, the rails and the rivers seem lived in,
+and a prize beside a mission's objective. Each belongs to the Entente (`_team1`), the Central Powers (`_team2`), or neither,
+which is a civilian's. Each with a `target` drives (below): a lorry on the roads, a train on the rails and a vessel on the
+rivers, each on the corners of its own net. Quetoo's `func_train`, a platform that follows `path_corner`s, is not Aces's,
+which has no use for it and takes its name.
+
+What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, which an entity names with its `vehicle` key.
+
+| File | What it holds |
+|---|---|
+| `<name>.obj` | The model, a metre to a unit, as aircraft are: x forward, y to the left, z up, its origin at the ground between its wheels, or at the waterline amidships |
+| `vehicle.json` | The type: `title`, `kind` (`road`, `rail` or `water`), `served` (the years it was in use, from and until), `teams` (those who used it: `civilian`, `entente`, `central`), `health`, `points`, `mins` and `maxs` (its box facing east), `wheelbase`, `track`, `length` and `speed` (metres, and metres a second). Its handling, if it differs from its kind's, which are a lorry's, a train's and a barge's: `radius` (the metres of the curve that rounds a corner: 5, 80 or 40), `gap` (the metres that it keeps behind the one before it: 3, 0.8 or 6), `accel` and `brake` (metres a second a second: 2.5 and 4, 0.8 and 1.5, or 0.25 and 0.5). `variants` (how many other bodies it comes in, up to 8). `sound` (the loop that it makes as it runs, a path under `sounds/` without its extension, e.g. `vehicles/lorry`; none for a type with no engine, a horse wagon or the car of a train). The client game reads its `hull`, `parts` and `sound`, which the game does not |
+| `team1.skin`, `team2.skin`, `wreck.skin` | The materials that its model wears for each team, and burnt out, as `models/mapobjects/balloon/team1.skin` does a balloon's: a line of `from,to` for each, the Entente's British roundel, the Central Powers' cross. A type has the skins of the teams that its `teams` lists, `team1.skin` for the Entente and `team2.skin` for the Central Powers, and a wreck's, and no more: a civilian's is the model as it stands |
+| `variant1.skin` to `variantN.skin` | The other bodies that it comes in, `N` being its `variants`: a skin of its own, which the client wears a vehicle in by a hash of its entity's number, in place of its team's or the civilian's, so that a train's cars are not all of one colour. A wreck is burnt black in all |
+| `hull.obj`, `wheels_<axle>.obj` | A type that has wheels that turn: its model without them, and a model of each axle's. `parts` lists them as an aircraft's `aircraft.json` does its parts, each a `driver` of `wheels`, with the `pivot` of its axle, its `axis` of `[0, 1, 0]` and the `radius` of its tyres. `scripts/aces/vehicle_glb.py` cuts them out of a model |
+
+The game stands a vehicle on the ground under each of its wheels, the `wheelbase` and `track` apart: its origin at their
+mean height, pitched and rolled to the slope, turned to its `angle`. A vessel floats on the water's surface, level.
+It is solid to bullets and bombs and in no one's way: an aircraft taxis and flies through it. Each entity wears its type's
+model and its team's skin. A truck is one team's, and has its own model: the Entente's are on the Entente's side of the front and
+the Central Powers' on theirs, so a pilot knows them by their shape; a civilian's are in the towns and the villages, with models of
+their own.
+
+A vehicle is drawn within 150 metres of the view as its hull and its wheels, which turn by the distance that the vehicle is
+drawn to have moved along its heading, so that they neither slip nor step at the ten times a second that its states come;
+farther off it is the whole model, as a wheel is a few pixels there and forty vehicles of four to six wheels would be some two
+hundred more things to draw and to shadow. A road vehicle that is moving raises dust from beneath its rear wheels, which hangs
+where it is left and trails it, thicker as it goes faster, and carried up and back by its speed, so that a pilot sees a convoy
+by its dust from afar. An aircraft raises it too, from beneath its wheels as it rolls, thickest at 25 m/s, and from the turf
+that its slipstream blows as it runs its engine up, drawn as a vehicle's is (`CG_DUST_COLOR` says how and why) but the more
+opaque. It is raised no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a
+wreck, a train and a vessel raise none; nor does anything raise any in rain or snow, when the ground is wet or white, as
+`Cg_GroundWet` has it.
+
+A vehicle that is running makes its type's `sound`, one loop at one pitch whatever its speed: the idle of a lorry's engine
+for a lorry or a staff car, a locomotive's chuffs at line speed for a train's engine, and a steam engine's for every vessel,
+a tug, a barge or a destroyer, steam or not. It is running from the first that the client sees it move, and goes on running
+where it stops at a corner or waits behind another; one that it never saw move, a parked lorry, makes none, nor does a wreck,
+a horse wagon or the car of a train, which has no engine. Each is heard as far as its kind carries, 400 metres for a road
+vehicle, 800 for a train and 600 for a vessel, and as the square of what is left of that, so that it is loud at its side and
+dies away quickly, with the stage's own attenuation over it. The loudest eight in earshot are played, a channel each, ambient
+sounds, which a player may turn down, and each starts where it is in the loop at random, so that two lorries side by side are
+not in step. The sounds are in `sounds/vehicles/`, with their sources.
+
+A vessel that is under way leaves a wake, which a pilot sees from the air more than the ship: spray thrown out to either side
+of the stem and a ring of foam about it, foam laid on the water beside the stem that spreads out as the vessel goes on, so that
+it is left in a V at the angle that every ship's is, 19.5 degrees to its track, and the churned white water of its screws astern,
+which hangs for up to seventeen seconds. All are thicker as it goes faster, and none below a tenth of eight metres a second.
+They are laid as often as dust is, within 1200 metres, and the foam is as much larger as they are farther apart, so that it runs
+together. The foam is sprites that lie on the surface, with `SPRITE_SURFACE`: a sprite that lies on what it meets is otherwise
+softened to nothing where it meets it. It is blended too, at an opacity that reads as foam, since foam added to the water astern
+sums past white and blooms into a lamp, brighter than the hull; a ship's flat foam in the Thames reads as foam at dusk as at noon.
+The foam at the bow is the least and the finest, since the eye is on the bow: the spray, the ring about the stem and the first of
+each arm, which begins an eighth of the hull's length aft of the stem, under its flare, are smaller and fainter than what lies
+astern. Each is born at the stem, where nothing hides it, and would appear there whole at every pulse, so each comes in from
+nothing by its opacity over half a second (`CG_VESSEL_FOAM_FADE_IN`), and is seen to rise from the water.
+The splash of an aircraft ditched in water lies on the surface in the same way. A vessel that is a wreck, or stopped, leaves none.
+
+Its damage is a parked aircraft's. A bullet that strikes it, or a bomb that bursts within its blast, damages it; under half its
+`health` it smokes, and when the health is gone it goes up, burns half a minute in the wreck's skin, smoulders, and is
+cleared away at a minute. An own team's fire damages it no more than `g_friendlyFire` allows.
+Destroying a team's scores the enemy pilot who did it the most damage its `points`, an assist's point to any other, and costs a
+pilot who destroys their own team's what a team kill does: "Udet destroyed an enemy staff car". **A civilian's scores no one
+anything and costs no one anything**, but the game tells everyone, "Udet destroyed a civilian péniche barge", and its
+destruction counts toward the `func_objective` that its `objective` key names, as a gun's and a balloon's do.
+
+Whether a map's roads and rails can be driven from end to end shows only when something drives them, and
+`src/tools/aces_lines.py <map>` does: it runs the map's dedicated server, unthrottled, with a scenario of its own that stands a
+train at each end of every rail line and lorries on the road from each aerodrome, and reads what the vehicles log (`g_vehicleLog
+<ms>`, a `VEHICLE` line each, in the game's log). It answers in seconds, for forty game minutes, with the legs where a vehicle
+stood still, turned back at a corner that is neither a dead end nor the front's edge, came to the end of its road at a corner
+that is not one, stood more than 2 m from the ground, or drove on a road whose own height is more than 6 m from it; and with the
+legs that no vehicle drove, other than the front's and those that no aerodrome's lorries reach on their own ground. It checks the
+net itself too, which no vehicle need drive to show: a piece of road that no other joins, and a corner of two legs at which the road
+turns back by more than 110 degrees, as the approach to a bridge that doubles back does, named with its short leg. `aces_lines.py
+net <map>` does that alone, with no game. `--data` names a data tree that is not the installed.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `vehicle` | The type, by its directory's name, e.g. `lorry`, whose `kind` must be its class's: a road for `func_vehicle`, a rail for `func_train`, water for `func_vessel`. Required | |
+| `angle` | The heading of its front or its bow, in degrees | `0` |
+| `health` | The damage it takes before it goes up | its type's |
+| `points` | The points that destroying it scores an enemy pilot, a whole number, 0 or more | its type's |
+| `objective` | The `func_objective` that its destruction counts toward, by its name | none |
+| `consist` | `func_train` and `func_vessel`: the types of a train's or a tow's cars, in order, separated by spaces, e.g. `locomotive railcar railcar`. The first is this entity, and the rest stand behind it, a coupling's gap apart, each an entity of its own, destroyed and scored apart, with this one's team, `objective`, `target` and `speed`. `vehicle` is then not needed | none |
+| `target` | The `targetname` of the `path_corner` that it drives to first; unset, it is parked | none |
+| `group` | A convoy's name: the vehicles of one group that drive one road, the first in the file at the head, each holding its gap to the one before it | none |
+| `speed` | How fast it drives on its way, in metres a second. A consist drives at the pace of its slowest car, unless this says | its type's |
+
+An entity with no `vehicle`, one that names no type, or one of another kind than its class, or one whose model is not there,
+is dropped and warned of; one that its type's `teams` do not list for its team stands, and is warned of; a vessel on dry
+land, a vehicle with no level ground beneath it, that does not stand within 40 degrees, is warned of. A level holds up to
+128 vehicles. The stand-in models in aces-data, plain boxes that a script writes (`scripts/aces/vehicle_standins.py`), are
+there until real ones are: a model with the same files replaces one without a change to the game.
+
+### Roads, and driving
+
+The corners that a vehicle drives between are `path_corner`s, and are not entities. A map's own are in
+`scenarios/<map>/_roads.ent` and, where it has a railway, `_rails.ent`, which the maps tool writes (`terrainfu roadnet` and
+`railnet`), one `path_corner` to a corner; a scenario adds its own by hand, for a convoy's route, and they join the same
+table. The game reads them at the level's start into one table of up to 16,384 corners, and frees every entity that it spawns
+for one. A corner's keys:
+
+| Key | Meaning |
+|---|---|
+| `targetname` | Its name. Up to 31 characters; the corners that share one are one place, a junction |
+| `target` | The corner that it leads to, which leads back to it: a road is driven either way. A road that arrives at a junction ends with the junction's name, `j<node>`, and a road that leaves it starts with a corner of that name; a road's last corner at a dead end names none |
+| `origin` | Where it is, on the road's middle. Its height is a hint: a vehicle finds the ground beneath it. The corners of one name have the same origin, where the first of them is the place |
+| `speed`, `wait` | The speed of the legs that meet it, in metres a second, where it is slower than the vehicle's own; and how long, in seconds, the vehicle stops there, whichever way it comes |
+| `net` | `road` (unset), `river` or `rail`: which kind of vehicle drives it |
+| `width` | The width that its road is painted, in metres, the maps tool's: a vehicle on a road drives a quarter of it to the right of the corner, its lane; unset, the lane is 2.5 m. The widest of the corners that share a name sets it for the place. The maps tool paints a main road 8 m wide and a side road 6 m, so their lanes are 2 m and 1.5 m |
+
+A road is one chain of corners, on its middle. A vehicle drives the chain from its `target`, a leg at a time, on its
+right: along the line that is a quarter of the corners' `width` to the right of them, two and a half metres where they
+name none, so that on a main road, which is 8 m wide, two that meet pass 4 m apart, and on a side road of 6 m, 3 m, and neither
+slows or senses the other. A corner's lane is the offset at that corner, and a leg runs from one corner's line to the next's, so that
+a road that narrows has its traffic move across as it does. A rail and a river
+have no lane. The line, and not the middle, is rounded: its corners are where the lines of two legs meet, and the curve of
+five metres' radius that rounds each, slowing for the sharper bends, is its own. The vehicle stands on the ground there. It thinks and moves every 100 ms
+(`PM_VEHICLE_INTERVAL`, shared with the client game), and each on a frame of its own, so that the server sends a quarter of
+them in every frame: 22 bytes a vehicle that moves, 10 times a second, wherever the pilots are, and nothing for one that
+stands. Its box is its hull's, turned to its heading and a few degrees to each side of it, so that a barge of thirty-eight
+metres is hit where it lies, and not in a square of its length; it is made again, and sent again, only when the heading goes
+on to the next fifteen degrees, which a bend takes a few times and a straight run never. A box is sent as its six 16-bit
+numbers, 12 bytes added to that frame's state, so that forty vehicles on Cappy's roads, which make one new box a second between
+them, cost each client 13 bytes a second, against the 7 KB a second of their states. The client game
+draws it on the line through the last states that it was sent, each at the time of the server's frame that it came in, and
+a delay of 125 ms behind it (an interval, and a frame for the client's time to lag by): the engine's own interpolation is
+between two frames, and would hold it for three and jump it on the fourth. A state that jumps further than a vehicle
+drives in a second, or one that has come back into the frame, or a demo that has sought, is drawn as it stands.
+
+A vehicle that drives is as high as its road: a leg's height runs from one corner's to the next's, and the game stands it
+on the ground that it finds within a metre and a half above that and four below, or six above and sixteen below, as the
+level's ground is a few metres off the road net's here and there. Where it finds none, or one that would stand it at more
+than 40 degrees, as the top of a tree's trunk would, it keeps the road's height and is level, and drives through, as it
+drives through anything but a wreck. One that is put where its author has it looks as far as 24 metres above and 64 below.
+
+At a fork it takes one of the roads on, at random, and never the one that it came by. A vehicle that is set down looks to
+have come from the corner that lies most behind it. A team's vehicle keeps to its team's ground, as the chart's `teams.dat`
+has it, and a civilian to the ground that it began on: where the next corner is another's, or the road ends, it stops,
+comes about on the spot over three seconds, to the left, as a driver turns, and drives back on its right, across the road.
+A vehicle waits behind the one before it, braking so as to stop short
+of it with a gap of its type's between their bumpers, and behind a wreck until it is cleared away, which it stops
+for at once, and does not brake for;
+one that has waited fifteen seconds behind another that moves, which is not its own, drives on. A corner's `wait` stops it there, and a train that has stood at one sets off with its cars a few metres behind its locomotive and does not close up, so that no map uses it yet.
+
+### Trains and tows
+
+A train is a `func_train` with a `consist`, `locomotive railcar railcar`: one entity a car, so that each is shot at,
+destroyed and scored apart. The first is the one that was placed, and the cars stand behind it, along the line that it
+faces, a coupling's gap from one another, on the rail that its `target` begins. A tow, `tug barge barge`, is the same on a
+river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
+the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
+an eighty-metre curve, and a barge's towline stays the same length. The cars take the way that the car before them took
+at a switch, and a train never turns round, nor a tow: where its rail or river ends, it stops, a car behind another. When a
+car is destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from
+the wreck, and stay where they stand for the match, whether the wreck is cleared away or not, for a boxcar with no engine
+does not roll, nor a barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes
+up behind them waits, as it does for a wreck. The cars before the one destroyed go on. A consist is at most sixteen cars,
+and 255 characters of the key; a longer one is cut short, and the log warns of it.
+
+A vessel that makes way bobs on the water, a few centimetres, and rolls and pitches by a degree or less; one that is
+destroyed goes down by the head over twenty seconds, listing, and lies under the surface, its flames put out at thirty
+seconds, as a wreck is.
+
+How a vehicle handles is its kind's, unless its `vehicle.json` says: the radius of the curve that rounds a corner (a
+lorry 5 metres, a train 80, a barge 40), its gap, and how fast it speeds up and brakes: a river's and a rail's bends are
+gentler than a road's, and a train is a long time stopping.
 
 ## Scenarios
 
@@ -1289,6 +1520,14 @@ environment. In the order the Makefile runs them:
 6. `grassfu` makes the grass models from a pack of grass cards.
 7. `quemap` compiles the `.map` into a BSP.
 
+What the ground looks like, a map's Makefile line `<map>_GROUND` and its `ground.mat` say. The material's `roughness` (1.5) multiplies the normal map's slopes
+as the shader draws them, and the painter is told the same (`--roughness`), so that the woods' canopy and the fields' rows are painted as shallow as they
+will be shown; `--front-relief` (3.55) paints the trenches and craters of no man's land that much steeper in the normal map alone, to keep their depth under it.
+`parallax_plane` is where flat ground lies in the height image, from 0 to 1, from the height's band: `terrainfu ground` prints it. The painter's preset deepens
+the earth by season (`earth`, and `front_earth` for no man's land: straw, stubble, plough, mud and spoil, never the greens, the roads or the water). A map's
+railways are a `rails` layer of its `.xcf`, from `<map>_RAILS`, and its roads' widths (`<map>_ROADS`: 6 m back, 8 m main) are painted into the ground and
+written to the corners of its `_roads.ent`.
+
 Every aces map sets `voxels 0` in its worldspawn. quemap's light voxels are a dense grid of 32 unit cells over
 the map's visible bounds, capped at `MAX_BSP_VOXELS` (256 cubed). Ypres's bounds, at 16 km with its sky box,
 outgrew the cap, and lighting failed; the voxels serve Quetoo's static lights, and an aces map has few or none,
@@ -1298,7 +1537,7 @@ A map holds no entity but its worldspawn, its buildings, which stand in it, in t
 `misc_terraces`, where its town is too large for them, as London's is. Everything
 else is its scenarios', each in its own `.ent`: the aerodromes (`func_aerodrome`, `func_aerodrome_team1` for the
 Entente and `func_aerodrome_team2` for the Central Powers) and their spawn points (`info_aircraft_spawn`), the
-hangars (`misc_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
+hangars (`func_hangar`), the windsocks, the sun, the landmarks, the kite balloons, the guns and the plants: a
 `misc_vegetation` for each species of tree, scattered by the client game as the level loads from the terrain map
 beside the map, and a `misc_grass`, which grows grass around the camera where the mask says, to its `height` on the
 aerodromes' fields, which are mown, and twice that anywhere else. See [Scenarios](#scenarios),

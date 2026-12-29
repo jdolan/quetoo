@@ -60,6 +60,7 @@ struct DirectionalLight
     int cascades;
     int layer;
     float clouds;
+    float fade;
     float4x4 shadows[8];
 };
 
@@ -124,6 +125,7 @@ struct materialBlock
     float hardness;
     float specularity;
     float parallax;
+    float parallaxPlane;
     int flags;
     float pulse;
     float drift;

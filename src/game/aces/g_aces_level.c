@@ -155,6 +155,8 @@ void G_InitLevelSettings(void) {
 
   g_aiSortie = gi.AddCvar("g_aiSortie", "0", CVAR_DEVELOPER, "How long, in seconds, a bot flies before it turns for home, for trials of take-offs and landings: each flies from half to one and a fifth times as long, by its client number, so that eight of them do not land together. 0 leaves it to its fuel and its fights.");
 
+  g_vehicleLog = gi.AddCvar("g_vehicleLog", "0", CVAR_DEVELOPER, "How often, in milliseconds, each vehicle logs where it is and what it is doing, for src/tools/aces_lines.py, which drives a map's roads and rails. 0 logs none.");
+
   for (size_t i = 0; i < NUM_REALISM_SETTINGS; i++) {
     GameRealismSetting *setting = &realismSettings[i];
 
@@ -510,6 +512,7 @@ bool G_CheckCvars_Aces(void) {
  fog_haze : The elevation, in degrees, to which the fog hazes the sky above the horizon, so that the fogged distance meets the sky in its color; unset, 8.
  fog_edge : The distance over which the land fades into the sky behind it as it nears the horizontal bounds of the world, so that the world's edge melts into the sky. Works with or without fog_far; unset or 0, there is no fading.
  fog_horizon : Two distances from the viewer: where the land begins to fade into the sky behind it, and where it is lost in it (e.g. 4096 8192), so that the world melts into the sky toward the horizon from anywhere in it, however large. Where it meets fog_edge, the stronger shows; unset, there is no horizon.
+ shadow_bounds : The rectangle of the world, min x, min y, max x, max y, that the sun's shadows reach to the horizon (e.g. -8112 -8112 8112 8112), for a world that is drawn far beyond the land that wants them, as coarse land to the horizon is. The farthest shadow cascade is fit to it, rather than to the whole world, so that its texels are spent on that land alone. Beyond it the shadows fade out, across a band a sixteenth as wide as it, and the land takes them only near the viewer, though what stands beyond it still shades the land within it. Unset, the shadows reach across the whole world.
  trace_epsilon : The distance, in units, that traces stop short of brushes; it must be greater than 0. Unset, TRACE_EPSILON, about 3 mm where a unit is an inch. A world built a unit to a metre, as aces's are, wants 0.01, so that a resting aircraft does not sink into the ground and pop back up as it moves.
  voxels : Set to 0 to skip the voxel grid when lighting: a map lit by the sun alone, such as a large outdoor map, has no use for it, and a dense grid across such a map would not fit the voxels lump. The renderer substitutes one voxel. Unset, voxels are built.
  block_size : The size, in units, above which the BSP tree is split in half on its longest axis; unset, BSP_BLOCK_SIZE.
@@ -556,7 +559,7 @@ bool G_CheckCvars_Aces(void) {
  version : The version of the map, as major.minor.build. Metadata only: the game does not read it.
 */
 
-/*QUAKED misc_windsock (.8 .7 .5) (-4 -4 0) (4 4 7)
+/*QUAKED func_windsock (.8 .7 .5) (-4 -4 0) (4 4 7)
  Aces: a windsock on a wooden pole 6 m tall, which shows the wind at an aerodrome: a sock of canvas on an iron hoop, which turns downwind and fills with the wind at its own place and height, gusts and all. In calm air it hangs limp; it fills a segment at a time as the wind rises, and stands straight out at 15 knots, 7.7 m/s. The client game draws it, from the map's entities, and the game has no use for it. Like a misc_model, it does not collide. Stand it at the field's edge, clear of the hangars and the take-off run, where it is seen from the field.
 
  -------- Keys --------
@@ -656,6 +659,11 @@ void G_ConfigureLevel_Aces(void) {
   // a mission names a field, a flight and an objective
   G_InitMission();
 
+  // the corners are named, now that the scenario's have been read as well as the map's, and the vehicles that drive
+  // them set off
+  G_InitRoads();
+  G_InitVehicles();
+
   // after every member has spawned, so each one's objective is known
   G_InitObjectives();
 
@@ -673,6 +681,9 @@ void G_LevelWillSpawn_Aces(void) {
 
   memset(gameAerodromes, 0, sizeof(gameAerodromes));
   gameNumAerodromes = 0;
+
+  memset(gameHangars, 0, sizeof(gameHangars));
+  gameNumHangars = 0;
 
   memset(gameGroundGuns, 0, sizeof(gameGroundGuns));
   gameNumGroundGuns = 0;
@@ -694,6 +705,13 @@ void G_LevelWillSpawn_Aces(void) {
 
   // and the last level's balloons name its entities, which this level's may reuse as anything else
   memset(gameBalloons, 0, sizeof(gameBalloons));
+  memset(gameParkedAircraft, 0, sizeof(gameParkedAircraft));
+  memset(gameVehicles, 0, sizeof(gameVehicles));
+  Pm_ClearVehicles();
+
+  // and the corners that they drive between: the map's, which are not spawned, and the scenario's, which are
+  G_ClearRoads();
+  G_LoadRoads();
 
   // as do its combat air patrols
   memset(gameCaps, 0, sizeof(gameCaps));
@@ -714,8 +732,12 @@ static const struct {
   const char *classname;
   void (*Spawn)(GameEntity *ent, const GameTeam *team);
 } teamClasses[] = {
-  { "misc_balloon", G_misc_balloon },
-  { "misc_searchlight", G_misc_searchlight },
+  { "func_balloon", G_func_balloon },
+  { "func_aircraft", G_func_aircraft },
+  { "func_vehicle", G_func_vehicle },
+  { "func_train", G_func_train_Aces },
+  { "func_vessel", G_func_vessel },
+  { "func_searchlight", G_func_searchlight },
   { "func_artillery", G_func_artillery },
   { "func_flak", G_func_flak },
   { "func_machine_gun_nest", G_func_machine_gun_nest },
@@ -728,8 +750,8 @@ static const struct {
  */
 static const char *quetooClasses[] = {
   "func_bob", "func_button", "func_conveyor", "func_door", "func_door_rotating", "func_door_secret",
-  "func_plat", "func_rotating", "func_timer", "func_train", "func_water",
-  "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest", "path_corner",
+  "func_plat", "func_rotating", "func_timer", "func_water",
+  "misc_fireball", "misc_portal", "misc_teleporter", "misc_teleporter_dest",
   "target_light", "target_string",
   "trigger_always", "trigger_exec", "trigger_hurt", "trigger_multiple", "trigger_once", "trigger_push",
   "trigger_relay", "trigger_teleporter",
@@ -740,7 +762,7 @@ static const char *quetooClasses[] = {
  * the server has no part in, and frees as it spawns them.
  */
 static const char *clientClasses[] = {
-  "misc_grass", "misc_terraces", "misc_vegetation", "misc_windsock",
+  "misc_grass", "misc_terraces", "misc_vegetation", "func_windsock",
 };
 
 /**
@@ -794,6 +816,12 @@ bool G_InitEntity_Aces(GameEntity *ent) {
     return true;
   }
 
+  // a corner of a route, read into the table and freed
+  if (!Str_Compare(ent->classname, "path_corner")) {
+    G_path_corner(ent);
+    return true;
+  }
+
   if (!Str_Compare(ent->classname, "func_cap")) {
     G_func_cap(ent);
     return true;
@@ -814,8 +842,8 @@ bool G_InitEntity_Aces(GameEntity *ent) {
     return true;
   }
 
-  if (!Str_Compare(ent->classname, "misc_hangar")) {
-    G_misc_hangar(ent);
+  if (!Str_Compare(ent->classname, "func_hangar")) {
+    G_func_hangar(ent);
     return true;
   }
 

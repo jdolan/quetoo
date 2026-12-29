@@ -33,6 +33,7 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *e);
 #define R_ENTITY_DISSOLVE .125f
 
 RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e);
+
 void R_UpdateEntities(RenderView *view, CopyPass *pass);
 void R_DrawEntities(const RenderView *view, RenderPass *pass);
 #endif

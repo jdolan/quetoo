@@ -314,7 +314,7 @@ int32_t Cg_VegetationScenarioBoxes(Entity *const *entities, int32_t numEntities,
     float radius;
   } things[] = {
     { "func_artillery", 12.f }, { "func_flak", 8.f }, { "func_machine_gun_nest", 8.f },
-    { "misc_windsock", 6.f }, { "misc_balloon", 12.f }, { "misc_hangar", 20.f }, { "info_player_start", 80.f },
+    { "func_windsock", 6.f }, { "func_balloon", 12.f }, { "func_hangar", 20.f }, { "info_player_start", 80.f },
   };
 
   // a field is kept clear of trees well beyond its edge, where they would be struck on the roll
