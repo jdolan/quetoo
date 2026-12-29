@@ -1193,14 +1193,6 @@ static Texture *R_CreateDirectionalShadowTexture(Uint32 size, Uint32 layers) {
 }
 
 /**
- * @brief Whether the entity may cast a shadow into the light's cascade: whether it is within the
- * cascade's extents, across the light.
- */
-static bool R_IsDirectionalCascadeCaster(const RenderDirectionalCascades *cascades, const RenderEntity *e, int32_t cascade) {
-  return R_IsDirectionalCascadeBox(cascades, cascade, cascades->view, e->absModelBounds);
-}
-
-/**
  * @brief Renders the shadow maps of the view's directional lights.
  * @details The nearer cascades follow the view, and anything moving anywhere may be in the
  * farthest, so all are redrawn every frame. The maps are allocated when the view's directional
@@ -1279,7 +1271,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
 
         const RenderEntity *e = view->entities;
         for (int32_t j = 0; j < view->numEntities; j++, e++) {
-          if (R_IsDirectionalShadowCaster(e) && IS_BSP_INLINE_MODEL(e->model) && R_IsDirectionalCascadeCaster(cascades, e, c)) {
+          if (R_IsDirectionalShadowCaster(e) && IS_BSP_INLINE_MODEL(e->model) && R_IsDirectionalCascadeBox(cascades, c, cascades->view, e->absModelBounds)) {
             pipeline = R_DrawDirectionalBspEntityShadow(cascades, c, e, pass, pipeline);
           }
         }
@@ -1287,7 +1279,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
 
       const RenderEntity *e = view->entities;
       for (int32_t j = 0; j < view->numEntities; j++, e++) {
-        if (R_IsDirectionalShadowCaster(e) && IS_MESH_MODEL(e->model) && R_IsDirectionalCascadeCaster(cascades, e, c)) {
+        if (R_IsDirectionalShadowCaster(e) && IS_MESH_MODEL(e->model) && R_IsDirectionalCascadeBox(cascades, c, cascades->view, e->absModelBounds)) {
           pipeline = R_DrawDirectionalMeshEntityShadow(view, e, shadow, pass, pipeline);
         }
       }
