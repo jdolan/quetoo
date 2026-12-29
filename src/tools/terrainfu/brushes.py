@@ -69,6 +69,9 @@ MAX_BSP_BRUSHES, MAX_BSP_BRUSH_SIDES = 0x80000, 0x400000
 # the defaults of a WaterSpec, which are here because water.py needs numpy and this module need not
 WATER_RIVER_DEPTH, WATER_POND_DEPTH, WATER_FREEBOARD = 3.0, 10.0, 1.0
 
+# how far under the lowest ground beside it a body's bed may lie, which is far more than any river's depth and a pond's
+WATER_MAX_BELOW = 40.0
+
 
 class TerrainError(ValueError):
   pass
@@ -1149,6 +1152,9 @@ def add_arguments(p):
                  help=f"the same for a pond, a body of water not much longer than it is wide (default {WATER_POND_DEPTH:g})")
   p.add_argument("--water-freeboard", type=float, default=WATER_FREEBOARD,
                  help=f"how far the water lies below the lowest bank beside it (default {WATER_FREEBOARD:g})")
+  p.add_argument("--water-max-below", type=float, default=WATER_MAX_BELOW,
+                 help=f"how far a bed may lie under the lowest ground beside it before it is an error, as a canyon is "
+                      f"(default {WATER_MAX_BELOW:g})")
   p.add_argument("--water-refine", type=int, default=WATER_REFINE,
                  help=f"how many finer cells across each cell the water touches is split into (default {WATER_REFINE})")
   p.add_argument("--water-margin", type=int, default=WATER_MARGIN,
@@ -1187,7 +1193,7 @@ def run(args) -> int:
       except ImportError as e:
         raise MapError(f"--water needs numpy, scipy and scikit-image: {e}") from e
       spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_river_depth, args.water_pond_depth,
-                       args.water_freeboard)
+                       args.water_freeboard, args.water_max_below)
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
                             args.water_refine, args.water_margin, args.tolerance, args.finest, args.shore,
                             args.shore_width)
