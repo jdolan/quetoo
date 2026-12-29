@@ -89,15 +89,61 @@ static const char *releases =
 
 START_TEST(check_Installer_CompareVersions) {
 
-  ck_assert_int_gt(Installer_CompareVersions("1.0.10", "1.0.9"), 0);
-  ck_assert_int_gt(Installer_CompareVersions("1.0.91", "1.0.9"), 0);
-  ck_assert_int_lt(Installer_CompareVersions("1.0.9", "1.0.91"), 0);
+  ck_assert_int_gt(Installer_CompareVersions("1.0.10", "1.0.9", ""), 0);
+  ck_assert_int_gt(Installer_CompareVersions("1.0.91", "1.0.9", ""), 0);
+  ck_assert_int_lt(Installer_CompareVersions("1.0.9", "1.0.91", ""), 0);
 
-  ck_assert_int_eq(Installer_CompareVersions("v1.0.9", "1.0.9"), 0);
-  ck_assert_int_eq(Installer_CompareVersions("1.0.9", "v1.0.9"), 0);
+  ck_assert_int_eq(Installer_CompareVersions("v1.0.9", "1.0.9", ""), 0);
+  ck_assert_int_eq(Installer_CompareVersions("1.0.9", "v1.0.9", ""), 0);
 
-  ck_assert_int_gt(Installer_CompareVersions("v1.1", "1.0.150"), 0);
-  ck_assert_int_lt(Installer_CompareVersions("", "1.0.0"), 0);
+  ck_assert_int_gt(Installer_CompareVersions("v1.1", "1.0.150", ""), 0);
+  ck_assert_int_lt(Installer_CompareVersions("", "1.0.0", ""), 0);
+
+  // a build that git describe names is past its release, and before the next
+  ck_assert_int_gt(Installer_CompareVersions("v1.0.156-79-g97f5c743a", "v1.0.156", ""), 0);
+  ck_assert_int_lt(Installer_CompareVersions("v1.0.156-79-g97f5c743a", "v1.0.157", ""), 0);
+  ck_assert_int_lt(Installer_CompareVersions("v1.0.156-2-gabcdef0", "v1.0.156-79-g97f5c743a", ""), 0);
+
+  // the product's prefix, on either side
+  ck_assert_int_eq(Installer_CompareVersions("aces-v0.1.2", "0.1.2", "aces-"), 0);
+  ck_assert_int_gt(Installer_CompareVersions("aces-v0.1.2-242-gd52aed7a4", "v0.1.2", "aces-"), 0);
+
+} END_TEST
+
+/**
+ * @brief The versions out there: a build's own, as configure and CI name it with `git describe`
+ * and release.yml with the tag's bare number, against the releases that it may be offered.
+ */
+START_TEST(check_Installer_IsUpdate) {
+
+  // Quetoo's snapshot, past the release that it was built after
+  ck_assert(!Installer_IsUpdate("v1.0.156", "v1.0.156-79-g97f5c743a", ""));
+  ck_assert(Installer_IsUpdate("v1.0.157", "v1.0.156-79-g97f5c743a", ""));
+
+  // Quetoo's snapshot as it was named from aces-v0.1.2 until --match: another product's tag
+  ck_assert(!Installer_IsUpdate("v1.0.156", "aces-v0.1.2-79-g97f5c743a", ""));
+  ck_assert(!Installer_IsUpdate("v1.0.157", "aces-v0.1.2-79-g97f5c743a", ""));
+
+  // a Quetoo release
+  ck_assert(!Installer_IsUpdate("v1.0.156", "1.0.156", ""));
+  ck_assert(Installer_IsUpdate("v1.0.157", "1.0.156", ""));
+
+  // an Aces build of CI's, against a release's tag, with its prefix and without it
+  ck_assert(!Installer_IsUpdate("aces-v0.1.2", "aces-v0.1.2-242-gd52aed7a4", "aces-"));
+  ck_assert(!Installer_IsUpdate("v0.1.2", "aces-v0.1.2-242-gd52aed7a4", "aces-"));
+  ck_assert(Installer_IsUpdate("aces-v0.1.3", "aces-v0.1.2-242-gd52aed7a4", "aces-"));
+  ck_assert(Installer_IsUpdate("v0.1.3", "aces-v0.1.2-242-gd52aed7a4", "aces-"));
+
+  // an Aces release, as release.yml builds it
+  ck_assert(!Installer_IsUpdate("aces-v0.1.2", "0.1.2", "aces-"));
+  ck_assert(!Installer_IsUpdate("v0.1.2", "0.1.2", "aces-"));
+  ck_assert(Installer_IsUpdate("aces-v0.1.3", "0.1.2", "aces-"));
+
+  // a bare hash, as a build with no tag to describe has, names no release, and is offered none
+  ck_assert(!Installer_IsUpdate("v0.1.3", "d52aed7a4", "aces-"));
+  ck_assert(!Installer_IsUpdate("v1.0.157", "97f5c743a", ""));
+  ck_assert(!Installer_IsUpdate("v1.0.157", "52aed7a4", ""));
+  ck_assert(!Installer_IsUpdate("v1.0.157", "", ""));
 
 } END_TEST
 
@@ -191,6 +237,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_checked_fixture(tcase, setup, teardown);
 
   tcase_add_test(tcase, check_Installer_CompareVersions);
+  tcase_add_test(tcase, check_Installer_IsUpdate);
   tcase_add_test(tcase, check_Installer_NewestRelease);
   tcase_add_test(tcase, check_Installer_NewestRelease_none);
   tcase_add_test(tcase, check_Installer_product);
