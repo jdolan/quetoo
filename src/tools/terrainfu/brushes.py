@@ -1203,6 +1203,9 @@ def add_arguments(p):
   p.add_argument("--water-texture-scale", type=float, default=WATER_SCALE,
                  help=f"the water texture's scale (default {WATER_SCALE:.4f}, so that 256 pixels span 6.5 m)")
   p.add_argument("--water-threshold", type=float, default=0.5, help="the blue, from 0 to 1, above which there is water (default 0.5)")
+  p.add_argument("--water-streams", action="store_true",
+                 help="hold a river narrower than 40 m on a fall of 0.12 or more to the ground that touches it, where its water would lie a dozen "
+                      "metres under the hillside (default: plan it as every river is)")
   p.add_argument("--water-river-depth", type=float, default=WATER_RIVER_DEPTH,
                  help=f"how far a river's bed lies below its water where the blue is densest, away from its shores "
                       f"(default {WATER_RIVER_DEPTH:g})")
@@ -1251,7 +1254,7 @@ def run(args) -> int:
       except ImportError as e:
         raise MapError(f"--water needs numpy, scipy and scikit-image: {e}") from e
       spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_river_depth, args.water_pond_depth,
-                       args.water_freeboard, args.water_max_below)
+                       args.water_freeboard, args.water_max_below, getattr(args, "water_streams", False))
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
                             args.water_refine, args.water_margin, args.tolerance, args.finest, args.shore,
                             args.shore_width)

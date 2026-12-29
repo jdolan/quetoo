@@ -46,6 +46,15 @@ BANK_REACH = 6
 # the half-width, in pixels, of the smoothing of the banks
 BANK_SMOOTHING = 2
 
+# a stream is narrow and steep where its water is no wider than STREAM_WIDTH metres and the ground under it falls at least
+# STREAM_SLOPE (metres to the metre) along it. A river's banks are taken from the ground a few pixels about it and its water
+# is averaged over BANK_REACH pixels downstream, so that on a fall of 0.4 it lies a dozen metres under the ground, in a trench
+# whose sheer walls the finest cells cannot grade; a hillside brook's water keeps to a few metres of the ground, so that the
+# bank of a stream is the ground that touches it alone, and its water is not averaged downstream
+STREAM_WIDTH = 40.0
+STREAM_SLOPE = 0.12
+STREAM_BANK_WIDTH = 1.5
+
 # the water's heights are whole quarters of a unit. The slopes of two water triangles in cells under 49 units
 # across, as cappy's are, then differ by more than quemap's NORMAL_EPSILON, 1e-4, wherever they differ at
 # all, so that it never takes two planes that meet at an edge for one; and a quarter is exact in a float, and
@@ -114,7 +123,9 @@ class WaterSpec:
 
   Water is where the blue exceeds `threshold`. Away from its shores, a river's bed lies `river_depth` below
   its water at the densest blue, a pond's `pond_depth`. The water lies `freeboard` below the banks, and a bed
-  that lies more than `max_below` under the lowest ground beside it is an error, as a canyon is.
+  that lies more than `max_below` under the lowest ground beside it is an error, as a canyon is. With `streams`, a river
+  narrower than STREAM_WIDTH on a fall of STREAM_SLOPE or more keeps to the ground that touches it (a map opts in: `terrainfu
+  brushes --water-streams`, because the rule changes the water of the maps that have such streams, a little).
   """
   blue: np.ndarray
   threshold: float = 0.5
@@ -122,6 +133,7 @@ class WaterSpec:
   pond_depth: float = WATER_POND_DEPTH
   freeboard: float = WATER_FREEBOARD
   max_below: float = WATER_MAX_BELOW
+  streams: bool = False
 
 
 def read_blue(path: str) -> np.ndarray:
@@ -219,15 +231,30 @@ def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterP
     body = labels[r0:r1, c0:c1] == number
     density = blue[r0:r1, c0:c1]
     _carve_body(plan, body, density, (r0, c0), height, threshold, river_depth, pond_depth, freeboard, pool,
-                rim, margin, spec.max_below)
+                rim, margin, spec.max_below, spec.streams)
   if count:
     _, (nr, nc) = ndimage.distance_transform_edt(labels == 0, sampling=(sy, sx), return_indices=True)
     plan.level = level[nr, nc]
   return plan
 
 
+def _streams(body, ground, sx, sy) -> np.ndarray:
+  """The pixels of a river that are a stream's: where all the water within BANK_REACH pixels is narrower than STREAM_WIDTH
+  metres, and the ground under it falls at least STREAM_SLOPE. Where a stream meets a wider river, or the fall eases, it
+  stops being one by then, and its water is averaged down to the river's as any river's is."""
+  radius = int(BANK_REACH)
+  disc = np.add.outer(np.arange(-radius, radius + 1) ** 2, np.arange(-radius, radius + 1) ** 2) <= BANK_REACH ** 2
+  half = ndimage.maximum_filter(ndimage.distance_transform_edt(body, sampling=(sy, sx)), footprint=disc, mode="constant", cval=0.0)
+  narrow = body & (2 * half <= STREAM_WIDTH)
+  if not narrow.any():
+    return narrow
+  filled = np.where(np.isfinite(ground), ground, 0.0)
+  fall = np.hypot(*np.gradient(ndimage.uniform_filter(filled, 5, mode="nearest"), sy, sx))
+  return narrow & (fall >= STREAM_SLOPE)
+
+
 def _carve_body(plan, body, density, origin, height, threshold, river_depth, pond_depth, freeboard, pool,
-                rim, margin, max_below):
+                rim, margin, max_below, streams_wanted=False):
   r0, c0 = origin
   dist, (nr, nc) = ndimage.distance_transform_edt(~body, return_indices=True)
   zone = dist <= margin
@@ -266,6 +293,22 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   np.minimum.at(low, (nr[outside], nc[outside]), ground[outside])
   limit = np.where(body, np.minimum(limit, low - freeboard), np.inf)
 
+  # a stream on a steep fall is held by the ground that touches it, not by the lowest ground a few pixels about it, which on
+  # a slope lies a dozen metres lower, down the hill
+  streams = _streams(body, ground, plan.sx, plan.sy) if river and streams_wanted else np.zeros(body.shape, dtype=bool)
+  if streams.any():
+    touching = np.where(body, np.inf, np.where(dist <= STREAM_BANK_WIDTH, ground, np.inf))
+    reach = int(STREAM_BANK_WIDTH)
+    near = np.add.outer(np.arange(-reach, reach + 1) ** 2, np.arange(-reach, reach + 1) ** 2) <= STREAM_BANK_WIDTH ** 2
+    touched = ndimage.minimum_filter(touching, footprint=near, mode="constant", cval=np.inf)
+    held = np.where(streams, np.minimum(touched - freeboard, low - freeboard), np.inf)
+    # the middle of a stream a few pixels wide touches no ground, and takes that of the water nearest it that does
+    touches = np.isfinite(held)
+    if touches.any():
+      _, (fr, fc) = ndimage.distance_transform_edt(~touches, return_indices=True)
+      held = held[fr, fc]
+    limit = np.where(streams & np.isfinite(held), held, limit)
+
   # the water never rises downstream, toward the mouth, and never exceeds the bank beside it, so the highest
   # it can be at a pixel is the lowest limit upstream of it. The course is not a line but a body of pixels,
   # so "upstream" is every pixel within BANK_REACH of it that is no nearer the mouth, until nothing changes:
@@ -276,6 +319,7 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   where = np.column_stack(divmod(flat, columns))
   distance = along.ravel()[flat]
   ceiling = limit.ravel()[flat]
+  stream = streams.ravel()[flat]
   if not np.isfinite(ceiling).any():
     raise TerrainError("a body of water has no ground beside it")
   if river:
@@ -319,9 +363,11 @@ def _carve_body(plan, body, density, origin, height, threshold, river_depth, pon
   if river:
     # each pixel takes the mean of the water within reach downstream of it, none of which is higher, so that
     # where a low bank holds the water down, it falls over the reach above the bank instead of all at once
+    # (a stream's water is not: it keeps to the ground that falls under it)
     total, count = ceiling.copy(), np.ones(len(ceiling))
-    np.add.at(total, up, ceiling[down])
-    np.add.at(count, up, 1)
+    loose = ~stream[up]
+    np.add.at(total, up[loose], ceiling[down[loose]])
+    np.add.at(count, up[loose], 1)
     ceiling = settle(np.minimum(ceiling, total / count))
 
   # the water is as high as that allows, which leaves a pond, or any water whose banks are level, flat

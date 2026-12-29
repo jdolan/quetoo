@@ -1979,13 +1979,21 @@ def add_arguments(p):
   p.add_argument("--front-coarse", action="store_true",
                  help="paint the front for texels too wide to hold a trench: its earth and the craters that they hold, no trenches or wire, "
                       "as a ring's ground at 8 units a texel (the full painter makes a raster of the world at 4 units a cell)")
-  p.add_argument("--edge-ring", metavar="JPEG",
-                 help="the ring's ground of this season, as `terrainfu ground` painted it over the whole world: the map's own ground "
-                      "is eased into its colour over --edge-ease units at the map's edge, for a map with a ring (see `terrainfu ring`)")
-  p.add_argument("--edge-ring-size", type=float, default=64000.0, help="the ring's extent (default 64000)")
-  p.add_argument("--edge-ease", type=float, default=350.0, help="the distance over which the ground eases into the ring's (default 350)")
   p.add_argument("--edge-soften", type=float, default=0.0,
-                 help="and over it takes this share, from 0 to 1, of the way to the softness of the ring's texels (default 0)")
+                 help="soften the ground near its edge, over --edge-ease units: this share, from 0 to 1, of the way to the softness of the "
+                      "texels of the ring's ground, which are --edge-ring-size units over --edge-ring-pixels (default 0: not at all)")
+  p.add_argument("--edge-ring-size", type=float, default=64000.0, help="the ring's extent (default 64000)")
+  p.add_argument("--edge-ring-pixels", type=int, default=8192, help="the ring's ground's width in texels (default 8192)")
+  p.add_argument("--edge-ease", type=float, default=350.0, help="the distance from the map's edge over which the ground's edge is "
+                 "softened, or the map's colours carried over the ring (default 350)")
+  p.add_argument("--edge-map", metavar="JPEG",
+                 help="the ground of the map in the middle of this one, as `terrainfu ground` painted it of the same season, over --fields-size: "
+                      "this ground, a ring's, takes the colours of the map's parcels that cross the map's edge, over --edge-ease units "
+                      "(see `terrainfu ring`)")
+  p.add_argument("--treeline", metavar="PNG",
+                 help="a map's belt of trees, `terrainfu treeline`'s mask: the forest floor is painted under it, as under the terrain map's woods")
+  p.add_argument("--treeline-margin", type=float, default=800.0,
+                 help="the units that the mask reaches beyond the map's edge, the map's extent being --fields-size if it has one (default 800)")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
@@ -2048,6 +2056,11 @@ def run(args) -> int:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
     heights = load_gray(args.heightmap, GroundError)
     terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+    if terrain is not None and getattr(args, "treeline", None):
+      from .treeline import load, resample
+      map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
+      belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], terrain.shape[0])
+      terrain[..., 1] = np.maximum(terrain[..., 1], belt)
     road_widths = None
     if getattr(args, "road_width", None):
       if len(args.road_width) > 2 or min(args.road_width) <= 0 or args.road_main_over < 0:
@@ -2084,9 +2097,14 @@ def run(args) -> int:
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
                                args.roughness, road_widths, rails, getattr(args, "front_coarse", False),
                                tuple(args.fields_size) if getattr(args, "fields_size", None) else None)
-    if getattr(args, "edge_ring", None):
-      from .ringedge import ease_into_ring
-      rgb = ease_into_ring(rgb, args.size[0], args.edge_ring, args.edge_ring_size, args.edge_ease, args.edge_soften)
+    if getattr(args, "edge_soften", 0.0) > 0:
+      from .ringedge import soften_at_edge
+      rgb = soften_at_edge(rgb, args.size[0], args.edge_ring_size, args.edge_ring_pixels, args.edge_ease, args.edge_soften)
+    if getattr(args, "edge_map", None):
+      if not getattr(args, "fields_size", None):
+        raise GroundError("--edge-map needs --fields-size, the map's extent")
+      from .ringedge import carry_onto_ring
+      rgb = carry_onto_ring(rgb, args.size[0], args.edge_map, args.fields_size[0], args.edge_ease)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:

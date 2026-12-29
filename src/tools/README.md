@@ -525,6 +525,23 @@ is `--cell` / 2^n across, the nearest to `--finest`; a cell of 188 with `--fines
 or 24. A vertex inside the edge of a larger leaf takes the height on that edge's line, exactly, as a refined
 cell's seam does, so that no crack opens.
 
+A river's water is held under the lowest ground a few pixels about it, and averaged over the reach downstream, so that on a
+fall it lies under the ground by about 35 m of run to the unit of slope: a river in a valley, falling a hundredth, by a
+third of a metre, and a brook down a hillside of 0.4, by a dozen, in a trench whose sheer walls the finest leaves cannot
+grade. Where the water is no wider than `STREAM_WIDTH` (40 m) for `BANK_REACH` pixels about, and the ground under it falls at
+least `STREAM_SLOPE` (0.12), it is a stream's: held by the ground that touches it alone, and not averaged downstream, it
+keeps within a pixel's fall and the freeboard of the ground. A map opts in with `terrainfu brushes --water-streams`
+(Cappy's `<map>_WATER_STREAMS` in the Makefile); without it every river is planned as it was, bit for bit. The rule also moves
+water that is not a stream's: below a stream the chain that lets no water rise downstream carries its level on (a quarter of a metre
+in a river, now and then), and a reach of 40 to 60 m beside a stream takes its average with the stream's pixels, which on Verdun moves 834
+pixels of water wider than 40 m, by as much as 13 m (they are a dip that the old average made, filled), which is why it is a choice of the
+map that makes the water, and not of every one.
+
+A stream cannot lose the rim: a dry vertex within a leaf and a half of the water takes the water's height, so the water
+lies under the ground of every vertex that near it, and a stream painted across a slope lies under its downhill ground by the
+slope across it times about 65 m. Paint a stream down the fall line. Cappy's south-west stream, painted across a hillside of
+0.2 to 0.5, lay 22.6 under the ground at its deepest; painted down the fall line it lies 2 to 5 under it, and 11 at the most.
+
 The shoreline is where the water's plane meets the ground's, a straight line across each triangle, so the
 leaves within `--shore-width` of the water's painted edge, either side, halve on down to `--shore`. The water is
 laid over the leaves that hold its carve, and `--water-margin` finest leaves more, whatever their size, and
@@ -658,9 +675,28 @@ into the land: `ring-world` paints it blue and cuts the bed into the world's hei
 --terrain` cuts the same bed into the ring's brushes, whose leaves follow it, down to 2.5 units off the ground for the first 3000 units
 (`zones`). There are no water brushes in the ring: the ground paints the water, as it does the land's. A road (a run of red no wider than 60
 units along a border, which is a road and not one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading
-over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8: `terrainfu ground --edge-ring RING.jpg
---edge-ease 350 --edge-soften 0.8` eases the map's ground, over its outermost 350 units, into the ring's colour (the ratio of their
-low passes, so that the map's own detail stays) and takes its sharpness 80% of the way to a texel of the ring's.
+over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8, and the ring's painting
+of a field that the map paints too may differ from it in colour, so that the field changes in a straight line along the edge. The map's ground
+keeps its colours: `terrainfu ground --edge-soften 0.8 --edge-ease 350` takes its sharpness, over its outermost 350 units, 80% of the way to a
+texel of the ring's (`--edge-ring-size` over `--edge-ring-pixels`). The ring's ground, painted after the map's, takes the map's colours:
+`terrainfu ground --edge-map GROUND.jpg --edge-ease 350 --fields-size MAP MAP` finds each texel beyond the edge a nearest point of it, and
+if the ring's colour there, at the scale of a field (24 units), is within 0.1 of that point's (the same field, going on) multiplies it by
+the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
+the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
+
+The seam that is left shows from the air, and the ground's sharpness with it, so a map with a ring has woods over it:
+`terrainfu treeline WORLD-TERRAIN.png OUT.png --world-size 64000 --size 16224 --preset picardy` writes `charts/<map>/treeline.png`, a
+mask whose green is whole parcels of the fields, as `ground` cuts them (`Parcels`, from the preset's seed and spacing, so a map's ground and its
+ring's, and this, cut the same), that the edge cuts across: a few hundred units each, up to their hedges, and none follows the edge. A
+parcel is one if the edge runs through it with a fair share of it each side, if it lies 200 from a river and 300 from the front and is not
+already wood, and if the noise along the edge opens its stretch to woods and a throw of its own favours it; no two are side by side, and
+`--hectares` (520) is the most that they cover in all, whole parcels at a time, which is what costs trees: Cappy's come to 21 woods over
+about a sixth of its edge, bare for a thousand units and more between them, where the fields simply go on. They keep 8 off the roads and
+rivers of the world's terrain map and off its woods. The mask reaches `--margin` (800) beyond the edge, more than a parcel does; a parcel that
+reaches the mask's own edge is left bare. A `misc_vegetation` that names it as its `mask`, over `size` of the same width (the map's scenarios carry
+one for each tree, with a seed of its own and the woods' density), plants their trees, which the client draws as far as it draws any
+(1,024 m); and `terrainfu ground --treeline MASK --treeline-margin 800` paints the forest floor under it, in the map's ground and the
+ring's, which is what shows above that.
 
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that
