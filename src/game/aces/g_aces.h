@@ -812,8 +812,9 @@ extern int32_t gameNumCorners;
 
 /**
  * @brief How far, in metres, a vehicle on a road drives to the right of the road's middle, which the corners are on, where
- * a corner names no width for its road, a quarter of which is its lane, so that those that meet pass with five metres between them: the painted roads are
- * sixteen wide. A rail or a river has no lane.
+ * a corner names no width for its road, as a scenario's own do not. Where one does, the lane is a quarter of it: the maps
+ * tool paints a main road 8 m wide and a side road 6 m, so their lanes are 2 m and 1.5 m, and those that meet pass 4 m
+ * or 3 m apart. A rail or a river has no lane.
  */
 #define G_VEHICLE_LANE 2.5f
 
