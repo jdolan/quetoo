@@ -31,7 +31,7 @@ from terrainfu import roadnet
 from toolcommon import load_gray, load_rgb
 
 
-def check(roads_path, terrain_path, size, pixels=8192, hubs_path=None, out=sys.stderr, heights_path=None, z_range=(0.0, 0.0)):
+def check(roads_path, terrain_path, size, pixels=8192, hubs_path=None, out=sys.stderr, heights_path=None, z_range=(0.0, 0.0), map_path=None):
   """Checks the roads file against the terrain map, prints what it finds, and returns the number of errors."""
   import numpy as np
   try:
@@ -43,6 +43,9 @@ def check(roads_path, terrain_path, size, pixels=8192, hubs_path=None, out=sys.s
     terrain = load_rgb(terrain_path, roadnet.RoadnetError, "terrain map", np.float32)
     fields = roadnet.read_fields(terrain, size, pixels)
     ground = roadnet.Ground(load_gray(heights_path, roadnet.RoadnetError, "heightmap"), tuple(z_range), size) if heights_path else None
+    if map_path:
+      import sceneryfu
+      ground = roadnet.Surface(sceneryfu.Ground(mapfile.read_map(map_path)), ground)
   except (OSError, mapfile.MapError, roadnet.RoadnetError) as e:
     print(f"check_roads: {e}", file=out)
     return 1
@@ -67,10 +70,11 @@ def main(argv=None):
   p.add_argument("--pixels", type=int, default=8192, help="the texels the roads were read at (default 8192)")
   p.add_argument("--hubs", metavar="JSON", help="the map's hubs file, to check that each link joins its two hubs")
   p.add_argument("--heights", metavar="IMAGE", help="the heightmap, to check each straight against the ground")
+  p.add_argument("--map", metavar="MAP", help="the generated .map: the ground is its brushes' (what a vehicle drives on), the heightmap's where it has none")
   p.add_argument("--z-range", type=float, nargs=2, metavar=("LOW", "HIGH"), default=(0.0, 0.0),
                  help="the heights the heightmap's black and white stand for")
   args = p.parse_args(argv)
-  return 1 if check(args.roads, args.terrain, args.size, args.pixels, args.hubs, heights_path=args.heights, z_range=args.z_range) else 0
+  return 1 if check(args.roads, args.terrain, args.size, args.pixels, args.hubs, heights_path=args.heights, z_range=args.z_range, map_path=args.map) else 0
 
 
 if __name__ == "__main__":

@@ -962,6 +962,31 @@ class Ground:
     return float(out[0]) if np.ndim(x) == 0 and np.ndim(y) == 0 else out
 
 
+class Surface:
+  """The ground that a vehicle drives on: the top of the map's brushes, `brushes` (a `sceneryfu.Ground`), where there is one, and `fallback`'s
+  (the heightmap's, a `Ground`) where there is none. The brushes simplify the heightmap by their tolerance, up to 6 m on a steep bank, so
+  that a road at the heightmap's height lies as much under the baked ground, or over it. `at` takes a point or arrays of them, as `Ground.at`."""
+
+  def __init__(self, brushes, fallback: Ground = None):
+    self.brushes = brushes
+    self.fallback = fallback
+
+  def at(self, x, y):
+    if np.ndim(x) == 0 and np.ndim(y) == 0:
+      hit = self.brushes.at(float(x), float(y))
+      if hit is not None:
+        return float(hit[0])
+      return self.fallback.at(x, y) if self.fallback is not None else float("nan")
+    xs, ys = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    out = self.fallback.at(xs, ys).astype(np.float64) if self.fallback is not None else np.full(xs.shape, np.nan)
+    flat = out.reshape(-1)
+    for i, (a, b) in enumerate(zip(xs.reshape(-1), ys.reshape(-1))):
+      hit = self.brushes.at(float(a), float(b))
+      if hit is not None:
+        flat[i] = hit[0]
+    return out
+
+
 def ground_deviation(ground: Ground, p, q, zp: float, zq: float) -> float:
   """How far the ground lies from the line between the corners p and q, whose z are zp and zq, at its worst, tested every unit."""
   d = float(np.hypot(q[0] - p[0], q[1] - p[1]))
@@ -1531,7 +1556,7 @@ def assign_widths(corners, road_of, g: Graph, deep: Fields, widths: RoadWidths):
 
 def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: bool = False,
           bank: float = BANK, fords: bool = False, edge: float = EDGE, footprints=(), widths: RoadWidths = None, deep: Fields = None,
-          decks=()) -> dict:
+          decks=(), surface=None) -> dict:
   """A map's roads as corners: reads the road from `fields`, and keeps the roads between the hubs of `spec`, or all of them if
   `whole`. Given `widths`, as `terrainfu ground` takes them, and `deep`, the road at the ground's texels, each corner has the
   width that its road is painted. Given `decks`, each a `bridges.Deck`, a road that goes over the water where one of them lies is
@@ -1575,6 +1600,8 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
     keep, lonely = routes(g, hubs, {n: v[1] for n, v in places.items()}, spec["links"], spec["near"], spec["district"])
     net = keep_edges(g, keep)
   ground = Ground(heights, z_range, fields.size) if heights is not None else None
+  if surface is not None:
+    ground = Surface(surface, ground)
   moved = clear_buildings(net, fields, footprints)
   shut = cut_blocked(net, footprints)
   corners, off, road_of = chains(net, fields, ground=ground, tight=moved)
@@ -1640,6 +1667,9 @@ def add_arguments(p):
   p.add_argument("--road-main-over", type=float, default=ROAD_MAIN_OVER, metavar="UNITS", help="as `terrainfu ground` takes it")
   p.add_argument("--road-square", type=float, default=ROAD_SQUARE, metavar="UNITS", help="as `terrainfu ground` takes it")
   p.add_argument("--main-roads", metavar="TERRAIN", help="as `terrainfu ground` takes it: the roads that this terrain map lacks are back roads")
+  p.add_argument("--heightmap-heights", action="store_true",
+                 help="the corners' heights are the heightmap's, not the --map's baked ground, which the brushes' tolerance lowers or raises "
+                      "from the heightmap's by metres where a bank is steep (the default, with a --map)")
   p.add_argument("--bridges", metavar="JSON", help="the map's bridges file, `<map>-bridges.json`, as `terrainfu bridges` writes it: a road that "
                                                     "goes over water where a bridge lies is carried over its deck, whose heights come from --map")
 
@@ -1683,15 +1713,19 @@ def run(args) -> int:
     del terrain
     footprints = read_footprints(args.map, args.buildings) if args.map else []
     decks = []
-    if getattr(args, "bridges", None):
-      from . import bridges as bridges_module
+    brushes = None
+    if args.map and not getattr(args, "heightmap_heights", False) or getattr(args, "bridges", None):
       import sceneryfu
       if not args.map:
         raise RoadnetError("--bridges takes the decks' heights from the --map, whose water and banks they lie on")
-      ground = sceneryfu.Ground(mapfile.read_map(args.map))
-      decks = [bridges_module.levels(b, ground) for b in bridges_module.read(args.bridges) if b.kind == "road"]
-      del ground
-    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep, decks)
+      brushes = sceneryfu.Ground(mapfile.read_map(args.map))
+    if getattr(args, "bridges", None):
+      from . import bridges as bridges_module
+      decks = [bridges_module.levels(b, brushes) for b in bridges_module.read(args.bridges) if b.kind == "road"]
+    # the corners' heights are the baked ground's, which the brushes' tolerance moves from the heightmap's by metres
+    surface = brushes if args.map and not getattr(args, "heightmap_heights", False) else None
+    result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep, decks,
+                   surface)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"
     mapfile.write_atomic(args.output, format_file(result, spec, title, " ".join(sys.argv[2:]) if sys.argv[1:2] == ["roadnet"] else "roadnet"))
   except (RoadnetError, OSError, mapfile.MapError) as e:
