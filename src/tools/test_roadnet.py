@@ -490,6 +490,19 @@ class RoadnetTest(unittest.TestCase):
     self.assertEqual(len(after["report"].pieces), 2)
     self.assertLess(max(c.y for c in after["corners"]), 20.0)
 
+  def test_a_branch_that_a_landmark_cuts_off_is_dropped_and_a_hub_by_it_stands_on_the_road_that_is_left(self):
+    # a road across the map, a branch off it to the north, and a wall across the branch, which leaves its far end a bit of road that joins none
+    t = terrain([[(-400, 0), (400, 0)], [(0, 0), (0, 150)]], width=3)
+    hubs = spec(hub("a", -400, Y0), hub("b", 400, Y0), hub("c", 0, 140, kind="depot"), district=250.0)
+    wall = [roadnet.Footprint(0.0, Y0 + 40.0, 0.0, 12.0, 12.0)]
+    kept = roadnet.build(fields_of(t), hubs, landmarks=wall)
+    self.assertEqual(kept["lonely"], [])
+    self.assertGreater(kept["hubs"]["c"][0], 100.0)  # on the main road, a hundred units and more from where it is
+    self.assertLess(max(c.y for c in kept["corners"]), Y0 + 45.0)
+    # as it is, the branch's far end is a hub's nearest road
+    islands = roadnet.build(fields_of(t), hubs, landmarks=[])
+    self.assertLess(islands["hubs"]["c"][0], 20.0)
+
   def test_a_hubs_file_is_json_with_comments_and_says_what_is_wrong(self):
     with tempfile.TemporaryDirectory() as d:
       path = os.path.join(d, "hubs.json")

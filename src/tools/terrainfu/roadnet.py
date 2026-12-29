@@ -70,6 +70,8 @@ BANK = 12.0
 CLEARANCE = 4.0
 # a road's line within this of a building's wall is shut by it: that stretch of road is left off
 BLOCKED = 1.0
+ISLAND = 300.0  # a bit of road that a landmark's cut leaves cut off, and shorter than this, is dropped
+NEAR_LANDMARK = 60.0
 MIN_DEPTH = 2.0
 # a road is cut this far inside the chart's edge: a vehicle keeps to the right of its line, and the sky box's walls stand at the edge
 EDGE = 10.0
@@ -716,6 +718,41 @@ def near_buildings(g: Graph, footprints, within: float) -> set:
     if (best < within).any():
       near.add(e)
   return near
+
+
+def drop_islands(g: Graph, footprints, least: float = ISLAND, near: float = NEAR_LANDMARK) -> int:
+  """Drops each bit of road that joins no other, is shorter than `least` units in all and lies within `near` of a footprint: what
+  a cut there leaves, a hub would stand on as the nearest road, and no vehicle could go from it. Returns how many it dropped."""
+  from scipy.spatial import cKDTree
+  if not footprints or not g.edges:
+    return 0
+  parent = {}
+
+  def find(a):
+    while parent.setdefault(a, a) != a:
+      parent[a] = parent[parent[a]]
+      a = parent[a]
+    return a
+
+  for edge in g.edges.values():
+    parent[find(edge.a)] = find(edge.b)
+  total, close = {}, set()
+  tree = cKDTree([(f.x, f.y) for f in footprints])
+  reach = max(f.radius for f in footprints) + near
+  for edge in g.edges.values():
+    root = find(edge.a)
+    total[root] = total.get(root, 0.0) + edge.length
+    best, _ = building_clearance(tree, footprints, reach, edge.pts)
+    if (best < near).any():
+      close.add(root)
+  gone = {root for root in total if total[root] < least and root in close}
+  dropped = 0
+  for e in list(g.edges):
+    if find(g.edges[e].a) in gone:
+      del g.edges[e]
+      dropped += 1
+  g.drop_bare_nodes()
+  return dropped
 
 
 def clear_buildings(g: Graph, fields: Fields, footprints, clear: float = CLEARANCE, min_depth: float = MIN_DEPTH,
@@ -1655,6 +1692,7 @@ def build(fields: Fields, spec: dict, heights=None, z_range=(0.0, 0.0), whole: b
       x["needed"] = bool(tree.query(x["in"])[0] < 3.0 and tree.query(x["out"])[0] < 3.0)
   clear_buildings(g, fields, landmarks)
   shut_first = cut_blocked(g, landmarks)
+  drop_islands(g, landmarks)
   lonely, places, hub_places, skipped = [], {}, {}, {}
   if whole or not hubs:
     net = g.copy()
