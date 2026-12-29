@@ -167,8 +167,9 @@ class Field:
 
   def ends(self):
     """The two places that a road may end, behind the end hangars of the row, one to each side of the axis, as world
-    points. A field with no hangars ends behind the middle of its rear."""
-    u = self.back() - APRON
+    points. A field with no hangars ends behind the middle of its rear. Behind the box too, where the box reaches farther back than
+    the hangars' wall does, for a road may not end in the zone."""
+    u = min(-self.half_length, self.back()) - APRON
     if not self.hangars:
       return [self.world(u, 0.0)]
     vs = [self.local(x, y)[1] for x, y in self.hangars]
