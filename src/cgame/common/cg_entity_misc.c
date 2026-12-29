@@ -813,54 +813,6 @@ const CGameEntityClass cgameMiscModel = {
 };
 
 /**
- * @brief Initializes a `misc_skirt`, land beyond the world's bounds that carries its ground on toward the horizon:
- * a model drawn where it is placed, at any distance, which casts no shadow, and which the sky's faces do not hide.
- */
-static void Cg_misc_skirt_Init(CGameEntity *self) {
-
-  RenderEntity *entity = self->data;
-
-  entity->origin = self->origin;
-  entity->angles = cgi.EntityValue(self->def, "angles")->vec3;
-  entity->scale = 1.f;
-  entity->lerp = 1.f;
-  entity->color = Vec4_One();
-  entity->effects = EF_SKIRT | EF_NO_SHADOW;
-
-  const Entity *model = cgi.EntityValue(self->def, "model");
-  if (model->parsed & ENTITY_STRING) {
-    entity->model = cgi.LoadModel(model->string);
-    if (entity->model == NULL) {
-      Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
-    }
-  } else {
-    Cg_Warn("%s @ %s has no model specified\n", self->clazz->classname, vtos(self->origin));
-  }
-}
-
-/**
- * @brief Adds the skirt to the view.
- */
-static void Cg_misc_skirt_Think(CGameEntity *self) {
-
-  const RenderEntity *entity = self->data;
-
-  if (entity->model) {
-    cgi.AddEntity(cgi.view, entity);
-  }
-}
-
-/**
- * @brief The client-side entity class descriptor for the `misc_skirt`, a piece of the land beyond the world.
- */
-const CGameEntityClass cgameMiscSkirt = {
-  .classname = "misc_skirt",
-  .Init = Cg_misc_skirt_Init,
-  .Think = Cg_misc_skirt_Think,
-  .dataSize = sizeof(RenderEntity)
-};
-
-/**
  * @brief The `misc_sound` type.
  */
 typedef struct {
