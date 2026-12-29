@@ -1232,6 +1232,34 @@ class GroundTest(unittest.TestCase):
     self.assertGreater(plain, 0.02)
     self.assertAlmostEqual(plain / rough, 4.0, delta=0.12)
 
+  def test_the_fronts_relief_is_painted_steeper_in_the_normal_map_alone(self):
+    # a low roughness takes the craters' depth from the front, and --front-relief gives it back to the normals, and not to the
+    # height that parallax reads
+    class Shelled:
+      pass
+
+    flat = np.zeros((16, 16))
+    zeros = np.zeros((128, 128), dtype=np.float32)
+    shelled = Shelled()
+    shelled.alpha = np.ones_like(zeros)
+    shelled.specular = np.full_like(zeros, 0.5)
+    shelled.height = np.zeros_like(zeros)
+    shelled.height[40:90, 40:90] = -8.0 * np.hanning(50)[:, None] * np.hanning(50)[None, :]
+    masks = (zeros, zeros, zeros, shelled)
+    preset = {**self.preset, "undulation": (0.0, 40.0)}
+
+    def painted(gain):
+      normal, _, height, _ = ground.relief(flat, shelled.height, masks, (512, 512), (0, 100), 184.0, 128, preset, 4,
+                                           roughness=1.5, front_relief=gain)
+      n = normal[40:90, 40:90] * 2 - 1
+      return float((np.hypot(n[..., 0], n[..., 1]) / n[..., 2]).mean()), height
+
+    plain, plain_height = painted(1.0)
+    steep, steep_height = painted(3.0)
+    self.assertGreater(plain, 0.02)
+    self.assertAlmostEqual(steep / plain, 3.0, delta=0.2)
+    np.testing.assert_array_equal(plain_height, steep_height)
+
   def test_rows_enter_the_relief_for_the_materials_roughness_and_where_the_texels_hold_them(self):
     flat = np.zeros((16, 16))
 

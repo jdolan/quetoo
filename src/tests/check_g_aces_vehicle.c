@@ -419,6 +419,11 @@ static char testRoads[1 << 21];
 static size_t testRoadsLength;
 
 /**
+ * @brief The map's `_rails.ent`, or `NULL` for a map without a railway.
+ */
+static const char *testRails;
+
+/**
  * @brief The height of the corners that follow: the ground's, as the road net's are, at `testRoadsSlope` metres a metre
  * east, which is the level's own where a test sets the same slope.
  */
@@ -530,6 +535,11 @@ static int64_t Test_RoadsLoadFile(const char *name, void **buffer) {
     return (int64_t) testRoadsLength;
   }
 
+  if (testRails && !strcmp(name, "scenarios/test/_rails.ent")) {
+    *buffer = (void *) testRails;
+    return (int64_t) strlen(testRails);
+  }
+
   if (!strcmp(name, "charts/test/teams.dat")) {
     return Test_LoadGround(name, buffer);
   }
@@ -539,7 +549,7 @@ static int64_t Test_RoadsLoadFile(const char *name, void **buffer) {
 
 static void Test_RoadsFreeFile(void *buffer) {
 
-  if (buffer != testRoads && buffer != testGround && buffer != testOddity) {
+  if (buffer != testRoads && buffer != testRails && buffer != testGround && buffer != testOddity) {
     Fs_Free(buffer);
   }
 }
@@ -565,6 +575,7 @@ static void Test_DriveSetup(void) {
   testVehicleWater = false;
   testVehicleWallFrom = testVehicleWallTo = testVehicleWallHeight = 0.f;
   testRoadsSlope = 0.f;
+  testRails = NULL;
 
   gi.EntityValue = Entity_Value;
   gi.Trace = Test_VehicleGround;
@@ -804,6 +815,37 @@ START_TEST(road_table_links_the_corners) {
   ck_assert_int_eq(gameNumCorners, G_MAX_CORNERS);
   ck_assert_int_eq(testVehicleWarnings, 1);
   ck_assert(Test_Linked(G_Corner("c16000"), G_Corner("c16001")));
+} END_TEST
+
+/**
+ * @brief A map's railway, its `_rails.ent`, joins the table of its roads, a net of its own: its corners lead to each other
+ * and to no road.
+ */
+START_TEST(map_railway_joins_the_roads) {
+
+  Test_DriveSetup();
+
+  testRails = "{ \"classname\" \"path_corner\" \"targetname\" \"west1\" \"target\" \"west2\" \"net\" \"rail\" \"origin\" \"0 50 0\" }\n"
+              "{ \"classname\" \"path_corner\" \"targetname\" \"west2\" \"net\" \"rail\" \"origin\" \"100 50 0\" }\n";
+
+  G_ClearRoads();
+  G_LoadRoads();
+  G_InitRoads();
+
+  ck_assert_int_eq(gameNumCorners, 13);
+  ck_assert_int_eq(testVehicleWarnings, 0);
+
+  const int32_t west1 = G_Corner("west1"), west2 = G_Corner("west2");
+  ck_assert_int_ge(west1, 0);
+  ck_assert_int_ge(west2, 0);
+  ck_assert_int_eq(gameCorners[west1].net, G_NET_RAIL);
+  ck_assert_int_eq(gameCorners[west1].numLinks, 1);
+  ck_assert(Test_Linked(west1, west2));
+  ck_assert_int_eq(gameCorners[west2].numLinks, 1);
+  ck_assert(Test_Linked(west2, west1));
+
+  ck_assert_int_eq(gameCorners[G_Corner("r1f1")].net, G_NET_ROAD);
+
 } END_TEST
 
 /**
@@ -1942,6 +1984,7 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, vehicle_friendly_fire);
   tcase_add_test(tcase, vehicle_is_found_by_its_entity);
   tcase_add_test(tcase, road_table_links_the_corners);
+  tcase_add_test(tcase, map_railway_joins_the_roads);
   tcase_add_test(tcase, vehicle_drives_the_lane);
   tcase_add_test(tcase, corner_width_sets_the_lane);
   tcase_add_test(tcase, junction_is_as_wide_as_its_widest_road);

@@ -751,6 +751,10 @@ cross it as they cross anything. A texel of the 8k ground is 1.5 to 2.4 units, s
 two: from a few hundred units it reads as a dark line with a pale fringe.
 The woods are cleared from under it by `terrainfu xcf`, not here.
 
+`--front-relief GAIN` paints the front's craters and trenches GAIN times as steep in the normal map, and no deeper in the height that
+parallax reads (default 1): a lower roughness takes their depth from the front, which is painted in metres, and the old roughness over
+the new, 5.33 / 1.5, gives it back to the normals alone.
+
 `--roughness R` is the `roughness` of the ground's material, which multiplies the normal map's slopes as the shader draws them
 (the grounds' is 5.33, and aces-data's Makefile reads it from each `ground.mat`). The land's relief is faint and painted for
 that, but the woods' canopy, the fields' furrows and Grappa's rows of vine trees are their own relief in metres, so they are painted R times shallower.
