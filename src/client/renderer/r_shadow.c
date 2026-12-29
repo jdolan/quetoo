@@ -978,28 +978,54 @@ static void R_BindDirectionalAlphaTest(RenderPass *pass, const RenderMaterial *m
 }
 
 /**
+ * @return Whether a box, in the space that @p matrix takes to the light's, may cast a shadow into the
+ * light's cascade: whether it lies within the cascade's square, across the light. The square spans
+ * the world's whole depth along the light, so that it takes in what stands outside it on the ground,
+ * toward the light, and shades the ground within it, as a tall thing at its edge does.
+ */
+static bool R_IsDirectionalCascadeBox(const RenderDirectionalCascades *cascades, int32_t cascade, const Mat4 matrix, const Box3 bounds) {
+  return Box3_Intersects(Mat4_TransformBounds(matrix, bounds), cascades->bounds[cascade]);
+}
+
+/**
  * @brief Draws a BSP inline model into a directional light's shadow map.
  * @details The blocks' draw elements carry their surface flags, which the lumped depth pass
- * elements do not, so that sky, which would otherwise shade the whole world, can be skipped.
+ * elements do not, so that sky, which would otherwise shade the whole world, can be skipped. A block,
+ * and then a draw, that lies outside the cascade's square is skipped too, as it can cast nothing into
+ * it: a near cascade draws the few that the view stands among, and not the world. The last spans the
+ * world, and holds them all.
  * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
  */
-static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderEntity *e, const Mat4 shadow, RenderPass *pass, GraphicsPipeline *pipeline) {
+static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectionalCascades *cascades, int32_t cascade,
+                                                          const RenderEntity *e, RenderPass *pass, GraphicsPipeline *pipeline) {
 
   const RenderBspInlineModel *in = e->model->bspInline;
 
   $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &(const RenderDirectionalShadowLocals) {
     .model = e->matrix,
-    .shadow = shadow,
+    .shadow = cascades->shadows[cascade],
     .lerp = 0.f,
   }, sizeof(RenderDirectionalShadowLocals));
 
+  // the blocks' bounds, and their draws', are in the model's space
+  const bool all = cascade == cascades->cascades - 1;
+  const Mat4 matrix = Mat4_Concat(cascades->view, e->matrix);
+
   const RenderBspBlock *block = in->blocks;
   for (int32_t i = 0; i < in->numBlocks; i++, block++) {
+
+    if (!all && !R_IsDirectionalCascadeBox(cascades, cascade, matrix, block->visibleBounds)) {
+      continue;
+    }
 
     const RenderBspDrawElements *draw = block->drawElements;
     for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
 
       if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_MATERIAL | SURF_LIQUID | SURF_MASK_NO_DRAW_ELEMENTS)) {
+        continue;
+      }
+
+      if (!all && !R_IsDirectionalCascadeBox(cascades, cascade, matrix, draw->bounds)) {
         continue;
       }
 
@@ -1148,8 +1174,7 @@ static bool R_IsDirectionalCascadeCaster(const RenderDirectionalCascades *cascad
     return true;
   }
 
-  const Box3 bounds = Mat4_TransformBounds(cascades->view, e->absModelBounds);
-  return Box3_Intersects(bounds, cascades->bounds[cascade]);
+  return R_IsDirectionalCascadeBox(cascades, cascade, cascades->view, e->absModelBounds);
 }
 
 /**
@@ -1232,7 +1257,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
         const RenderEntity *e = view->entities;
         for (int32_t j = 0; j < view->numEntities; j++, e++) {
           if (R_IsDirectionalShadowCaster(e) && IS_BSP_INLINE_MODEL(e->model) && R_IsDirectionalCascadeCaster(cascades, e, c)) {
-            pipeline = R_DrawDirectionalBspEntityShadow(e, shadow, pass, pipeline);
+            pipeline = R_DrawDirectionalBspEntityShadow(cascades, c, e, pass, pipeline);
           }
         }
       }
