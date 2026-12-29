@@ -42,6 +42,7 @@ EXTRA_DIST = \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/par.py \
+	terrainfu/railgrade.py \
 	terrainfu/raillayer.py \
 	terrainfu/roadmap.py \
 	terrainfu/railnet.py \

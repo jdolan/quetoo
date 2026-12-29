@@ -299,12 +299,15 @@ def smooth(values, sigma: float):
   return np.apply_along_axis(lambda col: np.convolve(col, kernel, mode="valid"), 0, padded)[:values.shape[0], :values.shape[1]]
 
 
-def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None) -> dict:
+def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None, grade=None) -> dict:
   """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
   image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units. `rails`, the lines of the
   map's railway (`terrainfu/rails.py`), have the woods cleared from under them, as a road's are, a texel to each side, in the terrain
   map and not in the houses image. A file's own `rails` layer is the railway, and `rails` is not read then: what is drawn there is cleared
-  from the woods, and it is written as a mask, `rails`, wherever it is painted over half opaque, if it is painted anywhere."""
+  from the woods, and it is written as a mask, `rails`, wherever it is painted over half opaque, if it is painted anywhere.
+  `grade`, a dict of `lines` (the track's, as `railgrade.grade` takes them) and `z_range` (the heightmap's black and white), has the heightmap
+  graded along the track as `terrainfu railgrade` says, before anything is made from it, and the woods and hedges cleared from its footprint, the
+  slopes as well as the bed; the report is put in `grade["report"]`. A heightmap without it is made as it was."""
   import numpy as np
   from PIL import Image
   from .front import from_band
@@ -363,6 +366,16 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     step = int(step)
     height = height.reshape(heightmap_pixels, step, heightmap_pixels, step).mean(axis=(1, 3))
   height = np.clip(smooth(height, sigma), 0.0, 1.0)
+  if grade is not None:
+    from . import railgrade
+    low, high = grade["z_range"]
+    graded, footprint, grade["report"] = railgrade.apply(low + (high - low) * height, size, grade["lines"], terrain[..., 0] > 127)
+    # only the pixels that were moved take their new heights, so that the rest of the heightmap is what it was, bit for bit
+    moved = graded != low + (high - low) * height
+    height = np.where(moved, (graded - low) / (high - low), height)
+    from PIL import Image as _Image
+    wide = np.asarray(_Image.fromarray(footprint.astype(np.uint8) * 255).resize((terrain.shape[1], terrain.shape[0]), _Image.NEAREST)) > 127
+    terrain[..., 1] = np.where(wide, 0, terrain[..., 1])
 
   made = {
     "heightmap": Image.fromarray(np.round(height * 65535).astype(np.uint16)),
@@ -392,6 +405,10 @@ def add_arguments(p):
                  help="how far the front's mask fades across its painted edges, as `terrainfu front --fade` (default 450)")
   p.add_argument("--rails", metavar="FILE", help="the railway, the corners of its `_rails.ent` or its mask over the same extent: its lines "
                                                  "have the woods of the terrain map cleared from under them, as wide as a road's")
+  p.add_argument("--grade-rails", action="store_true",
+                 help="grades the heightmap along the track of --rails (a `_rails.ent`) by the least cutting and banking that holds the rule, "
+                      "as `terrainfu railgrade` does, and clears the woods from the slopes too; it needs --z-range")
+  p.add_argument("--z-range", type=float, nargs=2, metavar=("LOW", "HIGH"), help="the z of the heightmap's black and white, for --grade-rails")
   p.add_argument("--keep", metavar="DIR", help="keeps GIMP's raw layers in this directory, for a look")
 
 
@@ -415,7 +432,22 @@ def run(args) -> int:
       except ValueError as e:
         print(f"terrainfu xcf: {e}", file=sys.stderr)
         return 1
-    made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade, rails)
+    grade = None
+    if args.grade_rails:
+      if not args.rails or not args.rails.endswith(".ent") or not args.z_range or args.z_range[1] <= args.z_range[0]:
+        print("terrainfu xcf: --grade-rails needs the track, --rails a `_rails.ent`, and --z-range LOW HIGH", file=sys.stderr)
+        return 1
+      grade = {"lines": rails, "z_range": tuple(args.z_range)}
+    from .terrainmap import TerrainMapError
+    try:
+      made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade, rails, grade)
+    except TerrainMapError as e:
+      print(f"terrainfu xcf: {e}", file=sys.stderr)
+      return 1
+    if grade is not None:
+      from .railgrade import describe
+      for text in describe(grade["report"], "xcf"):
+        print(text, file=sys.stderr)
     for suffix, image in made.items():
       path = os.path.join(args.output, f"{name}-{suffix}.png")
       image.save(path, optimize=True)

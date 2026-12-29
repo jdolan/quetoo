@@ -220,7 +220,7 @@ def road_angles(road):
 class Ground:
   """A map's ground at the work grid's cells, whose corners lie on the terrain's, as the images' do."""
 
-  def __init__(self, terrain, heights, front, size: float, z_range, cell: float = CELL):
+  def __init__(self, terrain, heights, front, size: float, z_range, cell: float = CELL, exact: bool = False):
     from scipy.ndimage import gaussian_filter
     self.size = size
     self.n = int(round(size / cell)) + 1
@@ -229,6 +229,8 @@ class Ground:
     lo, hi = z_range
     z = lo + (hi - lo) * sample(heights, n)
     self.z = gaussian_filter(z, HEIGHT_SMOOTH / self.cell, mode="nearest")
+    # a graded map's track lies in a bed that the work grid's cells and their smoothing would fill in: its heights are the heightmap's own
+    self.fine = (lo + (hi - lo) * heights.astype(np.float64)) if exact else None
     self.road = sample(terrain[..., 0], n, "max") > 0.5
     self.wood = sample(terrain[..., 1], n) > 0.5
     self.water = sample(terrain[..., 2], n, "max") > 0.25
@@ -241,6 +243,14 @@ class Ground:
     self.wall = self.front >= FRONT_WALL
     self.territories = None  # label of the part of the map that lies between the front's walls, one for each team's, once the costs are made
     self.places = []  # (kind, x, y) of each village and aerodrome, which a line is said to pass
+
+  def height(self, pts):
+    """The ground's height at world points, bilinear: the smoothed work grid's, or with `exact` the heightmap's own."""
+    if self.fine is not None:
+      from .railgrade import interpolate
+      pts = np.asarray(pts)
+      return interpolate(self.fine, pts[:, 0], pts[:, 1], self.size)
+    return height_at(self.z, self, pts)
 
   def xy(self, row, col):
     return col * self.cell - self.size / 2, self.size / 2 - row * self.cell
@@ -327,8 +337,9 @@ class Ground:
     return best[1], best[2], best[0] * self.cell
 
 
-def load(images: str, name: str, size: float, z_range, cell: float = CELL) -> Ground:
-  """A map's ground from its images: `<name>-terrain.png`, `-heightmap.png` and `-front.png` in a folder."""
+def load(images: str, name: str, size: float, z_range, cell: float = CELL, exact: bool = False) -> Ground:
+  """A map's ground from its images: `<name>-terrain.png`, `-heightmap.png` and `-front.png` in a folder. With `exact`, heights are
+  read from the heightmap at its own resolution (`Ground.height`), as a graded map's must be."""
   from PIL import Image
   Image.MAX_IMAGE_PIXELS = None
 
@@ -341,7 +352,7 @@ def load(images: str, name: str, size: float, z_range, cell: float = CELL) -> Gr
   terrain = np.asarray(read("terrain", "RGB"), dtype=np.float32) / 255.0
   heights = np.asarray(read("heightmap", "I"), dtype=np.float32) / 65535.0
   front = np.asarray(read("front", "L"), dtype=np.float32) / 255.0
-  ground = Ground(terrain, heights, front, size, z_range, cell)
+  ground = Ground(terrain, heights, front, size, z_range, cell, exact)
   ground.terrain = terrain
   return ground
 
@@ -718,6 +729,20 @@ def height_at(z, ground: Ground, pts):
   return map_coordinates(z, [rows, cols], order=1, mode="nearest")
 
 
+def window_grades(z, step: float = STEP):
+  """The grade over WINDOW units at each of the heights `z`, which lie `step` apart along a line, a fraction and signed: the window that is
+  centred on a point is its, and an end's is that of the window it is in. A line no longer than the window has none, and its grades are 0."""
+  w = max(1, int(round(WINDOW / step)))
+  grades = np.zeros(len(z))
+  if len(z) > w:
+    ahead = (z[w:] - z[:-w]) / (w * step)
+    half = w // 2
+    grades[half:half + len(ahead)] = ahead
+    grades[:half] = ahead[0]
+    grades[half + len(ahead):] = ahead[-1]
+  return grades
+
+
 def analyse(ground: Ground, route: Route, radius, least: float = MIN_RADIUS):
   """Fills in a route's report: its length, its grade over every WINDOW units, its tightest curve, what it crosses, and what it
   breaks."""
@@ -726,16 +751,8 @@ def analyse(ground: Ground, route: Route, radius, least: float = MIN_RADIUS):
   route.length = float(seg.sum())
   route.straight = float(math.dist(pts[0], pts[-1]))
   route.radius = float(radius.min())
-  z = height_at(ground.z, ground, pts)
-  w = max(1, int(round(WINDOW / STEP)))
-  grades = np.zeros(len(pts))
-  if len(pts) > w:
-    ahead = (z[w:] - z[:-w]) / (w * STEP)
-    # a point's grade is that of the window that is centred on it, and an end's that of the window it is in
-    half = w // 2
-    grades[half:half + len(ahead)] = ahead
-    grades[:half] = ahead[0]
-    grades[half + len(ahead):] = ahead[-1]
+  z = ground.height(pts)
+  grades = window_grades(z)
   route.grades = [float(g * 100.0) for g in grades]
   magnitude = np.abs(grades)
   worst = int(np.argmax(magnitude))
@@ -955,7 +972,7 @@ def corners(ground: Ground, route: Route, first: int = 1) -> list:
   if len(picks) > 1 and total - at[picks[-1]] < CORNER_NEAR:
     picks.pop()
   picks.append(len(fine) - 1)
-  zs = height_at(ground.z, ground, fine[picks])
+  zs = ground.height(fine[picks])
   out = []
   for i, (k, z) in enumerate(zip(picks, zs)):
     out.append(Corner(f"{route.line.name}{first + i}", float(fine[k][0]), float(fine[k][1]), float(z),
@@ -1039,6 +1056,9 @@ def add_arguments(p):
   p.add_argument("--ent", metavar="ENT", help="writes the lines as chains of path_corner, a map's scenarios/<map>/_rails.ent, which the trains follow and "
                                               "which the ground and the chart paint the track from")
   p.add_argument("--cell", type=float, default=CELL, help=f"the work grid's cell, in units (default {CELL:g})")
+  p.add_argument("--graded", action="store_true", help="the heightmap is graded (`terrainfu xcf --grade-rails`): the corners' heights and the grades "
+                                                       "are read from it as it is, and not from the ground smoothed over the work grid, which would fill in "
+                                                       "the track's bed")
 
 
 def check_only(args) -> int:
@@ -1072,7 +1092,7 @@ def run(args) -> int:
       return 1
   try:
     lines, data = read_lines(args.points)
-    ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell)
+    ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell, args.graded)
     fields, villages_found, footprints, points = [], [], [], []
     if args.aerodromes:
       with open(args.aerodromes, encoding="utf-8") as f:

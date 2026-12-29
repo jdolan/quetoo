@@ -202,6 +202,7 @@ lists a subcommand's options.
 | `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
 | `terrainfu railnet` | a railway for each team, the flattest way between points chosen by hand, as one chain of `path_corner` a line, which trains run both ways | the heightmap, terrain map and front's mask, and a points file |
 | `terrainfu raillayer` | a map's first railway, drawn once as the layer `rails` of its `.xcf`, which the painter owns from then on | a layered `.xcf` and `_rails.ent` |
+| `terrainfu railgrade` | the earth a railway moves: the heightmap cut and banked so that its track keeps the rule, its bed level and its slopes at 1 in 1.5 | the heightmap and `_rails.ent`, and the terrain map for the roads that cross |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
 It is a package, `terrainfu/`, of one module for each subcommand, imported when it runs. Without the
@@ -246,6 +247,10 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   the terrain map are cleared from under what is drawn, as from a road (and `--rails` is not read then: the drawing is the railway,
   and not the last track laid), and `terrainfu railnet --drawn` lays the trains' track along it. Paint a railway there, and it is a
   railway: a line drawn that the map's rails file does not name stops `make rails-<map>` with an error.
+- `--grade-rails`, with `--rails FILE` a `.ent` and `--z-range LOW HIGH` the heights of the heightmap's black and white, lays the railway's
+  earthworks (`terrainfu railgrade`) into the heightmap, after it is blurred and before the terrain map is cut: the cuttings, banks and road ramps,
+  and the woods are cleared from the slopes as well as from the bed. The pixels that it does not move are the painter's, as painted. A map that
+  does not say `--grade-rails` is made as it was, bit for bit.
 - `--rails FILE`, a railway's corners (`scenarios/<map>/_rails.ent`) or its mask, cuts the woods of the terrain map through under its
   lines, as wide as a road is painted and a texel to each side, so that no tree stands on a track. It is never written in red, which is
   the roads', and `NAME-houses.png` has no cutting.
@@ -499,6 +504,10 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--finest` | an eighth of `--cell` | with `--tolerance`, the least a leaf halves to |
 | `--shore` | `--finest` | with `--tolerance` and `--water`, the least a leaf halves to along the water's painted edge |
 | `--shore-width` | twice `--shore` | how far either side of the painted edge the leaves halve to `--shore` |
+| `--rails` | none | with `--tolerance`, a map's `_rails.ent`: the leaves within `--rail-reach` of its straights halve to `--rail-tolerance`, down to `--rail-finest` |
+| `--rail-tolerance` | 0.5 | how far the ground may stray from the heightmap's along a railway |
+| `--rail-finest` | 6 | the least a leaf halves to along a railway, so that the brushes carry a graded bed, which is 12 across or so, and a leaf of `--shore` does not |
+| `--rail-reach` | 30 | how far either side of the track the leaves are fine: the bed and its slopes |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
 
@@ -1216,6 +1225,10 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   `_rails.ent`: one chain of `path_corner` a line, named `<line><k>`, each with `target` the next and the last with none, `net "rail"`,
   z the ground's; a corner is no more than 100 units from the next, and on a curve close enough that a chord lies within a third of a
   unit of its arc (15 to 29 units on a 300-unit curve).
+- `--graded` says the heightmap is a graded map's (`terrainfu xcf --grade-rails`, `terrainfu railgrade`): the corners' heights and the grades the rule
+  is measured by are read from the heightmap at its own resolution, bilinear, and not from the ground smoothed by 30 units over the 25-unit work
+  grid, which fills in a bed 12 across. A line laid along its drawing (`--drawn`) is the drawing's, whatever the ground, so that the track of a
+  graded map is where its earthworks were made, and a second `make rails-<map>` after the grading only gives the corners the graded heights.
 - `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file,
   and a drawn line laid as it is drawn, its curve eased, the pairing of drawings with lines and its errors, and the check.
 
@@ -1242,6 +1255,32 @@ it is skipped where GIMP 3 is not installed.
 `sceneryfu --rails ENT` (repeatable) takes the buildings off a railway as `--fields` takes them off an aerodrome: from the buildings
 drawn, so that every other one stays where it stood, those whose footprint comes within `--rail-margin` (4 units) of the bed, which
 is 2.5 units to each side of the line.
+
+### terrainfu railgrade
+
+`terrainfu railgrade HEIGHTMAP RAILS OUT --size UNITS --z-range LOW HIGH [--terrain IMG] [--footprint IMG]` lays a railway's earthworks into a
+heightmap, as a railway's navvies did: where the ground climbs more than a train can, it cuts through and banks across, and the track holds
+the rule `terrainfu railnet` measures (4% at worst and 2% on the mean, over 200 m) by the least earth that does it. It works along each line
+of `_rails.ent`, and:
+
+- Lays the track's profile, a linear programme (HiGHS, through SciPy) of a height every 10 m, which stays within `AIM` (97%) of the rule
+  by the same windows `railnet` measures, bends no faster than a vertical curve of 3 km radius, so that a train does not kink where its
+  grade changes, and strays from the ground by the least that it can. It minimises the deepest cutting or highest bank first, and then, within
+  `SLACK` (5%) of that, the earth moved. Each end lies on the ground, so that the line meets the land with no step.
+- Lays the bed level across, as wide as `BED` (3.5 units each side of the track) or a texel of the heightmap, whichever is more, and slopes the
+  cutting and bank sides back to the ground at 1 in 1.5. No wall, and no step at either end.
+- Meets a road that crosses it, that is red in `--terrain` and runs 40 or less along the track, on the ground where the track is within
+  half a unit of it, and otherwise brings the road up or down to the track over a ramp of 6%, and no step.
+- Moves only the pixels that it moves by `TOUCHED` (0.1) or more, and `--footprint` is a mask of those, and the ring about them, which the
+  woods are cleared from: pixels outside it are bit for bit as the painter made them, so a map that is not graded is not changed.
+- Reads the graded heightmap again, as `railnet` does, and stops with an error if a line does not keep the rule, or if the ends are too
+  far apart in height for any profile to. `terrainfu xcf --grade-rails` runs the same.
+
+It prints, for each line, the worst and mean grade before and after, the deepest cutting and the highest bank, and where, and the
+earth moved. The tests are in `test_railgrade.py`, on made-up ground, and `XcfTest` runs it through `terrainfu xcf`.
+
+`terrainfu brushes --rails` keeps the graded bed in the brushes: at `--shore` 23 a leaf is wider than the bed, and would lay the bed at the
+mean of its corners.
 
 ### terrainfu chart
 

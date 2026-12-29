@@ -755,6 +755,63 @@ class QuadtreeTest(unittest.TestCase):
       with self.assertRaises(TerrainError, msg=(tolerance, finest)):
         build_terrain(hills, (1000, 600), 96, (-40, 200), tolerance=tolerance, finest=finest)
 
+  @staticmethod
+  def groove(fx, fy):
+    """Ground 100 up with a railway's bed along y = 16, between two lattice lines: 4 down, 12 across, its sides sloping back to the ground."""
+    d = abs(fy * 1024 - 512 - 16)
+    z = 96.0 if d <= 6 else 96.0 + 0.667 * (d - 6) if d < 12 else 100.0
+    return min(z, 100.0) / 200.0
+
+  @staticmethod
+  def surface(terrain, x, y):
+    """The height of the laid ground at a point: the triangle that holds it, interpolated."""
+    for a, b, c in terrain.triangles():
+      det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+      if det == 0:
+        continue
+      u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / det
+      v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / det
+      if min(u, v, 1 - u - v) >= -1e-9:
+        return float(u * a[2] + v * b[2] + (1 - u - v) * c[2])
+    raise AssertionError("no triangle holds the point")
+
+  def test_a_zone_that_asks_for_it_halves_to_a_finer_leaf_than_the_shore_so_that_the_brushes_carry_a_graded_bed(self):
+    plain = build_terrain(self.groove, (1024, 1024), 256, (0, 200), tolerance=6, finest=32, shore=32)
+    zones = [(-300.0 + 20.0 * k - 30.0, -14.0, -300.0 + 20.0 * k + 30.0, 46.0, 0.5) for k in range(31)]
+    fine = build_terrain(self.groove, (1024, 1024), 256, (0, 200), tolerance=6, finest=32, shore=32, zones=zones, zone_finest=8)
+    # a groove that is less than the tolerance deep is not carried at all, and is, with the zone
+    self.assertGreater(self.surface(plain, 0.0, 16.0), 98.0)
+    self.assertLess(abs(self.surface(fine, 0.0, 16.0) - 96.0), 1.6)
+    self.assertLess(abs(self.surface(fine, 100.0, 16.0) - 96.0), 1.6)
+    self.assertEqual(min(self.sizes(plain)), 256, "whole cells")
+    self.assertEqual(min(self.sizes(fine)), 8)
+    # the leaves are finer only where the zones are
+    self.assertEqual(self.sizes(fine).get(8, 0) > 0, True)
+    far = [leaf for leaves in fine.quads.values() for leaf in leaves if leaf.xs[1] - leaf.xs[0] < 32 and abs(leaf.ys[0] - 16) > 100]
+    self.assertEqual(far, [])
+    # a zone with no zone_finest halves no further than the lattice's smallest, which is the shore's: the map is as it was
+    same = build_terrain(self.groove, (1024, 1024), 256, (0, 200), tolerance=6, finest=32, shore=32, zones=zones)
+    self.assertEqual(min(self.sizes(same)), 32)
+    with self.assertRaises(TerrainError):
+      build_terrain(self.groove, (1024, 1024), 256, (0, 200), tolerance=6, finest=32, shore=32, zones=zones, zone_finest=64)
+
+  def test_main_lays_the_bed_of_a_railway_in_fine_leaves(self):
+    with tempfile.TemporaryDirectory() as d:
+      image = Path(d) / "groove.png"
+      Image.fromarray(np.array([[round(255 * self.groove(c / 63, 1 - r / 63)) for c in range(64)] for r in range(64)], dtype=np.uint8), "L").save(image)
+      rails = Path(d) / "_rails.ent"
+      rails.write_text('{\n"classname" "path_corner"\n"targetname" "a0"\n"target" "a1"\n"origin" "-300 16 96"\n}\n'
+                       '{\n"classname" "path_corner"\n"targetname" "a1"\n"origin" "300 16 96"\n}\n')
+      args = ["brushes", str(image), "--size", "1024", "1024", "--cell", "256", "--z-range", "0", "200", "--texture", TEXTURE,
+              "--tolerance", "6", "--finest", "32"]
+      plain, railed = Path(d) / "plain.map", Path(d) / "railed.map"
+      with contextlib.redirect_stderr(io.StringIO()):
+        self.assertEqual(terrainfu.main(args + ["-o", str(plain)]), 0)
+        self.assertEqual(terrainfu.main(args + ["--rails", str(rails), "--rail-finest", "8", "-o", str(railed)]), 0)
+        self.assertEqual(terrainfu.main(args[:-2] + ["--rails", str(rails), "-o", str(railed)]), 0)
+        self.assertEqual(terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--texture", TEXTURE, "--rails", str(rails)]), 1)
+      self.assertGreater(railed.stat().st_size, plain.stat().st_size)
+
   def test_main_lays_a_quadtree(self):
     with tempfile.TemporaryDirectory() as d:
       image = Path(d) / "hills.png"
@@ -2969,6 +3026,36 @@ class XcfTest(unittest.TestCase):
     # nothing else is changed, and no red is written
     self.assertTrue(np.array_equal(cleared[..., 0], plain[..., 0]))
     self.assertTrue(np.array_equal(cleared[..., 2], plain[..., 2]))
+
+  def test_a_graded_railway_moves_the_heightmap_in_its_footprint_alone_and_clears_the_woods_from_the_slopes_too(self):
+    import math
+    import numpy as np
+    size, n = 1000.0, 201
+    cols = np.arange(n) * size / (n - 1) - size / 2
+    ridge = 100.0 + 30.0 * np.exp(-(cols / 75.0) ** 2)  # a ridge across the line at x = 0
+    groups = self.groups(n)
+    gray = np.round(np.tile(ridge / 400.0 * 65535, (n, 1))).astype(np.uint16)
+    groups["heightmap"] = np.stack([gray, gray, gray, np.full((n, n), 65535, np.uint16)], axis=-1)
+    groups["forest"][:, :] = (0, 255, 0, 255)  # a wood across all of it
+    line = [np.array([[-450.0, 0.0], [450.0, 0.0]])]
+    plain = terrainfu.xcf.images(groups, 0, 0, size, rails=line)
+    grade = {"lines": line, "z_range": (0.0, 400.0)}
+    made = terrainfu.xcf.images(groups, 0, 0, size, rails=line, grade=grade)
+    before, after = np.asarray(plain["heightmap"]).astype(np.int64), np.asarray(made["heightmap"]).astype(np.int64)
+    moved = before != after
+    self.assertTrue(moved.any())
+    self.assertLess(int(moved.sum()), 0.2 * n * n)
+    self.assertLess(int(after[100, 100]), int(before[100, 100]), "the ridge is cut through where the track crosses it")
+    wood_before, wood_after = np.asarray(plain["terrain"])[..., 1], np.asarray(made["terrain"])[..., 1]
+    # the woods are cleared from the footprint, slopes and bed, which reaches farther than the railway's own two texels
+    self.assertTrue((wood_after[moved] == 0).all())
+    self.assertGreater(int((wood_after == 0).sum()), int((wood_before == 0).sum()) + 100)
+    self.assertEqual(int(wood_after[10, 10]), 255, "and none is cleared far from it")
+    self.assertGreater(grade["report"]["lines"][0]["cut"], 3.0)
+    # a map without the switch is made as it was
+    again = terrainfu.xcf.images(groups, 0, 0, size, rails=line)
+    self.assertTrue(np.array_equal(np.asarray(again["heightmap"]), np.asarray(plain["heightmap"])))
+    self.assertTrue(np.array_equal(np.asarray(again["terrain"]), np.asarray(plain["terrain"])))
 
   def test_a_layer_of_rails_is_the_railway_its_mask_is_written_and_the_woods_are_cleared_from_under_it(self):
     import numpy as np

@@ -41,6 +41,21 @@ def line(points, **keys):
 
 @unittest.skipIf(railnet is None, "numpy and scipy are needed")
 class RailnetTest(unittest.TestCase):
+  def test_a_graded_map_is_read_at_the_heightmaps_own_height_and_not_smoothed_over_the_work_grid(self):
+    # a cutting 12 units wide and 8 deep across the line, which a work grid of 25 and its smoothing of 30 fill in to a dip of a few
+    def height(x, y):
+      return 100.0 - (8.0 if abs(y) <= 6.0 else 0.0)
+    cols = np.arange(N) * CELL - SIZE / 2
+    x, y = np.meshgrid(cols, -cols)
+    heights = (np.vectorize(height)(x, y) / (RANGE[1] - RANGE[0])).astype(np.float32)
+    terrain = np.zeros((N, N, 3), dtype=np.float32)
+    pts = [(-500.0, 0.0), (0.0, 0.0), (700.0, 0.0)]
+    smooth = railnet.Ground(terrain, heights, np.zeros((N, N), dtype=np.float32), SIZE, RANGE, CELL)
+    exact = railnet.Ground(terrain, heights, np.zeros((N, N), dtype=np.float32), SIZE, RANGE, CELL, exact=True)
+    self.assertTrue(np.allclose(exact.height(pts), 100.0 - 8.0, atol=0.01), exact.height(pts))
+    self.assertGreater(float(smooth.height(pts)[1]), 100.0 - 5.0)
+    self.assertTrue(np.array_equal(smooth.height(pts), railnet.height_at(smooth.z, smooth, np.asarray(pts))))
+
   def test_a_flat_line_is_straight_and_holds_the_rule(self):
     g = ground()
     route = railnet.lay_line(g, line([(-2200, 0), (1500, 0)], edge=0))
@@ -307,7 +322,7 @@ class RailnetTest(unittest.TestCase):
       f.write('{"lines": [{"name": "a", "team": 1, "points": [[-2000, 0], [2000, 0]], "edge": 0}]}')
     ent, out = os.path.join(folder, "_rails.ent"), os.path.join(folder, "rails.json")
     args = argparse.Namespace(name="m", points=points, images=folder, size=SIZE, z_range=RANGE, drawn=None, check_only=None, aerodromes=None, map=None,
-                              buildings=None, keep_off=[], village_spur=300.0, chart=None, picture=None, json=out, ent=ent, cell=CELL)
+                              buildings=None, keep_off=[], village_spur=300.0, chart=None, picture=None, json=out, ent=ent, cell=CELL, graded=False)
     with contextlib.redirect_stderr(io.StringIO()):
       return railnet.run(args), ent, out
 
