@@ -1,0 +1,186 @@
+"""Stand the ground beyond a map's edge, the ring, as a stage of the map's pipe: `terrainfu brushes ... | ... | terrainfu ring`.
+
+From the air a map is a square of land on a grey sea. The ring is the land past its edge, out to `--ring-size` across, made of
+coarse brushes that carry a texture of their own, so that the horizon is land. It is one terrain of one grid: the map's own grid
+lines, `--cell` apart, run on outward at a spacing that grows by `--growth` a cell up to `--cap`, and each cell is a quadtree of
+leaves that halve where the ground departs from the heights by more than a tolerance, as `terrainfu brushes --tolerance` lays
+them, but a tolerance that grows from `--tolerance NEAR` at the edge to FAR at `--far` units from it, since the eye sees
+the near land finely and the far land as a haze. The cells inside the map's extent are holes, which the map's own brushes fill.
+The brushes meet the map's at its grid lines' vertices, whose heights are the map's own.
+
+Heights are the map's own inside its extent, and the ring's (`terrainfu ring-heights`) outside it. The ground is one texture over
+the whole world square, `--texture` stretched over `--texture-span` pixels from the world's north-west corner to its south-east.
+
+The map's sky box is replaced by one around the world: the sky brushes that the map holds are taken out, and one of `--sky-box`
+height stood round the ring, `--wall` thick, so that nothing past it is reached. A world's limit is 32768 either way, and the walls
+stand outside the ring, so `--ring-size` is less than 65536 by two walls and the room that quemap wants.
+
+Each `--key KEY VALUE` sets a worldspawn key, as it does for `terrainfu brushes`, for those that the ring changes, as `fog_edge`, which
+fades the land into the sky over the last stretch before the walls. Needs numpy, scipy and Pillow.
+"""
+
+import sys
+
+from mapfile import MapError, SKY, add_pipe_arguments, block_size, brush_planes, read_piped_map, write_map
+
+from .brushes import TerrainError, WALL, build_terrain, grid_lines, sky_box, terrain_brushes
+
+GROWTH = 1.3
+CAP = 2048
+NEAR, FAR = 4.0, 30.0
+FAR_DISTANCE = 30000.0
+
+
+def outward(last: int, spacing: int, half: int, growth: float, cap: int) -> list:
+  """The grid lines from `last` out to `half`, each cell `growth` times the one before, up to `cap`; the last cell is the
+  remainder, or merged into the one before it if it is under half of it."""
+  out, x, step = [], last, spacing
+  while True:
+    step = min(cap, max(step + 1, round(step * growth)))
+    if x + step >= half - step // 2:
+      out.append(half)
+      return out
+    x += step
+    out.append(x)
+
+
+def world_lines(inner: list, half: int, growth: float = GROWTH, cap: int = CAP) -> list:
+  """The grid lines of the whole world from the map's own, `inner`, which lie symmetrically about the origin: the map's lines kept
+  where they are, and lines on outward each way."""
+  if half <= inner[-1]:
+    raise TerrainError("the ring must be larger than the map")
+  right = outward(inner[-1], inner[-1] - inner[-2], half, growth, cap)
+  left = outward(-inner[0], inner[1] - inner[0], half, growth, cap)
+  return [-x for x in reversed(left)] + list(inner) + right
+
+
+class RingSample:
+  """The heights of the whole world, as `terrainfu brushes` samples them: a callable of a fraction across the world, from its
+  west and its south, to a fraction of `z_range`. Inside the map's extent it is the map's heightmap, outside it the ring's."""
+
+  def __init__(self, heightmap, size: float, z_range, ring, half: float, ring_z):
+    import numpy as np
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None
+    self.np = np
+    self.half, self.h = half, size / 2.0
+    self.z, self.ring_z = z_range, ring_z
+    self.inner = self.read(heightmap)
+    self.outer = self.read(ring)
+
+  def read(self, path):
+    from PIL import Image
+    with Image.open(path) as image:
+      peak = 65535.0 if image.mode.startswith("I;16") or image.mode == "I" else 255.0
+      return self.np.asarray(image, dtype=self.np.float32) / peak
+
+  @staticmethod
+  def bilinear(pixels, fx, fy):
+    """`pixels` at fractions across its area, as `load_image` reads them: the corner pixels' centres on its corners, the top
+    row to the north."""
+    import numpy as np
+    h, w = pixels.shape
+    px, py = np.clip(fx, 0.0, 1.0) * (w - 1), (1.0 - np.clip(fy, 0.0, 1.0)) * (h - 1)
+    x0, y0 = np.minimum(px.astype(int), w - 1), np.minimum(py.astype(int), h - 1)
+    x1, y1 = np.minimum(x0 + 1, w - 1), np.minimum(y0 + 1, h - 1)
+    tx, ty = px - x0, py - y0
+    top = pixels[y0, x0] * (1 - tx) + pixels[y0, x1] * tx
+    bottom = pixels[y1, x0] * (1 - tx) + pixels[y1, x1] * tx
+    return top * (1 - ty) + bottom * ty
+
+  def grid(self, fx, fy):
+    np = self.np
+    x = (np.asarray(fx, dtype=np.float64) * 2.0 - 1.0) * self.half
+    y = (np.asarray(fy, dtype=np.float64) * 2.0 - 1.0) * self.half
+    x, y = np.broadcast_arrays(x, y)
+    within = (np.abs(x) <= self.h + 1e-9) & (np.abs(y) <= self.h + 1e-9)
+    ring = self.bilinear(self.outer, (x + self.half) / (2 * self.half), (y + self.half) / (2 * self.half))
+    z = self.ring_z[0] + (self.ring_z[1] - self.ring_z[0]) * ring.astype(np.float64)
+    if within.any():
+      inner = self.bilinear(self.inner, (x + self.h) / (2 * self.h), (y + self.h) / (2 * self.h))
+      z = np.where(within, self.z[0] + (self.z[1] - self.z[0]) * inner.astype(np.float64), z)
+    return (z - self.ring_z[0]) / (self.ring_z[1] - self.ring_z[0])
+
+  def __call__(self, fx, fy):
+    return float(self.grid(fx, fy))
+
+
+def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, near: float, far: float, far_distance: float, finest: int,
+                 growth: float = GROWTH, cap: int = CAP):
+  """The world's terrain, with the map's cells as holes."""
+  inner = grid_lines(size, cell)
+  xs = world_lines(inner, half, growth, cap)
+  h = size // 2
+  holes = {(i, j) for i in range(len(xs) - 1) for j in range(len(xs) - 1)
+           if -h <= xs[i] and xs[i + 1] <= h and -h <= xs[j] and xs[j + 1] <= h}
+
+  def tolerance(x, y):
+    d = (max(abs(x) - h, 0.0) ** 2 + max(abs(y) - h, 0.0) ** 2) ** 0.5
+    return near + (far - near) * min(1.0, d / far_distance)
+
+  return build_terrain(sample, (2 * half, 2 * half), cell, ring_z, base, None, tolerance=tolerance, finest=finest,
+                       lines=(xs, xs), holes=holes)
+
+
+def add_arguments(p):
+  add_pipe_arguments(p)
+  p.add_argument("--heightmap", required=True, help="the map's heightmap")
+  p.add_argument("--size", type=int, required=True, help="the map's extent, even")
+  p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"), help="the heights of the map's heightmap")
+  p.add_argument("--cell", type=int, required=True, help="the map's grid spacing, as `terrainfu brushes` took it")
+  p.add_argument("--ring", required=True, help="the ring's heights, from `terrainfu ring-heights`")
+  p.add_argument("--ring-size", type=int, default=64000, help="the world's extent, even (default 64000)")
+  p.add_argument("--ring-z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"), help="the heights of the ring's PNG")
+  p.add_argument("--growth", type=float, default=GROWTH, help=f"how much each cell is bigger than the one before it (default {GROWTH})")
+  p.add_argument("--cap", type=int, default=CAP, help=f"the largest cell (default {CAP})")
+  p.add_argument("--tolerance", type=float, nargs=2, default=(NEAR, FAR), metavar=("NEAR", "FAR"),
+                 help=f"how far a leaf may stray from the ground, at the map's edge and at --far (default {NEAR:g} {FAR:g})")
+  p.add_argument("--far", type=float, default=FAR_DISTANCE, help=f"the distance from the edge where the tolerance is FAR (default {FAR_DISTANCE:g})")
+  p.add_argument("--finest", type=int, default=23, help="the smallest leaf, in units (default 23)")
+  p.add_argument("--base", type=int, help="the z of the brushes' bottoms (default 64 below the bottom of the ring's z range)")
+  p.add_argument("--texture", required=True, help="the ring's ground: one texture over the whole world")
+  p.add_argument("--texture-span", type=int, nargs=2, required=True, metavar=("WIDTH", "HEIGHT"), help="that texture's size in pixels")
+  p.add_argument("--sky-box", type=int, required=True, metavar="CEILING", help="the z of the new sky box's ceiling, above the land")
+  p.add_argument("--wall", type=int, default=WALL, help=f"the sky box's thickness (default {WALL})")
+  p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"), help="a worldspawn key to set")
+
+
+def run(args) -> int:
+  try:
+    import numpy as np  # noqa: F401
+    entities = read_piped_map(args.input, MapError)
+    if args.ring_size + 2 * args.wall > 65536:
+      raise TerrainError(f"a world holds no more than 65536 across, and the walls of {args.wall} stand outside the ring's {args.ring_size}")
+    half = args.ring_size // 2
+    base = int(args.ring_z_range[0]) - 64 if args.base is None else args.base
+    sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range)
+    terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
+                           args.far, args.finest, args.growth, args.cap)
+    world = entities[0]
+    if world.classname != "worldspawn":
+      raise MapError("the first entity of the map is not its worldspawn")
+    # the map's sky box goes: the brushes that are sky on every face
+    kept = [lines for lines in world.brushes if not ((planes := brush_planes(lines)) and all(p.texture == SKY for p in planes))]
+    gone = len(world.brushes) - len(kept)
+    ring = [brush.lines for brush in terrain_brushes(terrain, args.texture, 1.0, tuple(args.texture_span))]
+    box = sky_box(terrain, args.sky_box, args.wall)
+    world.brushes = kept + ring + box
+    for key, value in args.key:
+      if key == "classname":
+        raise TerrainError("the worldspawn's classname is not a key to set")
+      world.keys[key] = value
+    x0, x1 = terrain.xs[0], terrain.xs[-1]
+    low, high = terrain.bounds()
+    world.keys["block_size"] = str(block_size((x0 - args.wall, x0 - args.wall, base), (x1 + args.wall, x1 + args.wall, args.sky_box + args.wall)))
+    write_map(entities, args.output)
+  except (TerrainError, MapError, OSError, ImportError) as e:
+    print(f"terrainfu ring: {e}", file=sys.stderr)
+    return 1
+  sizes = {}
+  for leaves in terrain.quads.values():
+    for leaf in leaves:
+      sizes[leaf.xs[1] - leaf.xs[0]] = sizes.get(leaf.xs[1] - leaf.xs[0], 0) + 1
+  print(f"terrainfu ring: {len(terrain.xs) - 1} x {len(terrain.ys) - 1} cells of the world, {len(terrain.holes)} the map's; {len(ring)} ring brushes "
+        f"(and {gone} sky brushes of the map's taken out, {len(box)} put round the world); z {float(low):g} to {float(high):g}", file=sys.stderr)
+  print("terrainfu ring: " + str(sum(sizes.values())) + " leaves, by width: " + ", ".join(f"{c} of {s}" for s, c in sorted(sizes.items(), reverse=True)[:14]), file=sys.stderr)
+  return 0

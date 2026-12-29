@@ -95,6 +95,8 @@ class Terrain:
   A terrain built to a tolerance (see `quadtree_terrain`) is a quadtree in each cell instead: `quads[(i, j)]`
   lists the leaves that stand in the cell's place, each a terrain of one cell, and `children` holds those of
   them that the water refines, by their south-west corner.
+
+  `holes` are cells that hold no brushes, which another terrain stands in: the map's own, within the ring's grid.
   """
   xs: list
   ys: list
@@ -109,6 +111,7 @@ class Terrain:
   moved: dict = field(default_factory=dict)
   quads: dict = field(default_factory=dict)
   pins: dict = field(default_factory=dict)
+  holes: set = field(default_factory=set)
 
   def corner(self, i: int, j: int) -> tuple:
     x, y = self.moved.get((i, j), (self.xs[i], self.ys[j]))
@@ -125,6 +128,8 @@ class Terrain:
     """Every surface triangle, as its corners counterclockwise seen from above."""
     for j in range(len(self.ys) - 1):
       for i in range(len(self.xs) - 1):
+        if (i, j) in self.holes:
+          continue
         if (i, j) in self.quads:
           for leaf in self.quads[(i, j)]:
             yield from leaf.cell_triangles(0, 0)
@@ -203,7 +208,7 @@ def grid_lines(size: int, cell: int) -> list:
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
                   margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
-                  shore_width: float = None) -> Terrain:
+                  shore_width: float = None, lines=None, holes=None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -218,7 +223,11 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   With a `tolerance`, each cell is a quadtree instead, whose leaves halve, down to `finest` across, until the
   ground they lay is within `tolerance` of the heightmap's, carved, and down to `shore` across within
   `shore_width` of the water's painted edge (see `quadtree_terrain`); `margin` is then in the finest leaves, and
-  `refine` is not used.
+  `refine` is not used. `tolerance` may be a function of a point, for leaves that may stray further from the heightmap where
+  they are far from the eye.
+
+  With `lines`, the grid lines of x and of y, which are not `cell` apart but wherever they are, the grid is those, and
+  `size` is only the extent that `sample` covers; the cells in `holes` (their column and row) are left out of the terrain.
   """
   sx, sy = size
   lo, hi = z_range
@@ -232,7 +241,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   if base >= lo:
     raise TerrainError("the base must be below the bottom of the height range")
 
-  xs, ys = grid_lines(sx, cell), grid_lines(sy, cell)
+  xs, ys = (list(lines[0]), list(lines[1])) if lines else (grid_lines(sx, cell), grid_lines(sy, cell))
   height = lambda x, y: lo + (hi - lo) * sample((x - xs[0]) / sx, (y - ys[0]) / sy)
   zs = [[floor(height(x, y) + 0.5) for x in xs] for y in ys]
 
@@ -246,6 +255,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
       row.append(falling < rising or (falling == rising and (i + j) % 2 == 1))
     flip.append(row)
   terrain = Terrain(xs, ys, zs, flip, base)
+  terrain.holes = set(holes or ())
   if tolerance is not None:
     grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
     quadtree_terrain(terrain, height, grid, water, tolerance, finest, margin, shore, shore_width)
@@ -258,6 +268,9 @@ def sample_grid(sample, fx, fy):
   """`sample` at every pair of the arrays `fx` and `fy`, as an array: from its image at once, when `load_image`
   made it, or else a point at a time."""
   import numpy as np
+  grid = getattr(sample, "grid", None)
+  if grid is not None:
+    return grid(fx, fy)
   image = getattr(sample, "image", None)
   if image is None:
     return np.vectorize(sample, otypes=[float])(fx, fy)
@@ -302,7 +315,7 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
   from collections import defaultdict
 
   xs, ys = terrain.xs, terrain.ys
-  if tolerance <= 0:
+  if not callable(tolerance) and tolerance <= 0:
     raise TerrainError("the tolerance must be positive")
   smallest = min(min(b - a for a, b in zip(xs, xs[1:])), min(b - a for a, b in zip(ys, ys[1:])))
   finest = smallest / 8 if finest is None else finest
@@ -412,15 +425,23 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       surface = np.where(u >= v, sw + u * (se - sw) + v * (ne - se), sw + v * (nw - sw) + u * (ne - nw))
     return float(np.abs(sampled[J0 * k:J1 * k, I0 * k:I1 * k] - surface).max())
 
+  def allowed(I0, J0, I1, J1):
+    """How far a leaf may stray from the ground: the tolerance, or its value at the leaf's middle."""
+    if callable(tolerance):
+      return tolerance((gx[I0] + gx[I1]) / 2, (gy[J0] + gy[J1]) / 2)
+    return tolerance
+
   # each cell halves into its leaves
   leaves = []
   for j in range(len(ys) - 1):
     for i in range(len(xs) - 1):
+      if (i, j) in terrain.holes:
+        continue
       stack = [(i * n, j * n, (i + 1) * n, (j + 1) * n)]
       while stack:
         I0, J0, I1, J1 = stack.pop()
         size = I1 - I0
-        if size > 1 and (band[J0:J1, I0:I1].any() or (size > f and error(I0, J0, I1, J1) > tolerance)):
+        if size > 1 and (band[J0:J1, I0:I1].any() or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))):
           h = size // 2
           stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
         else:
