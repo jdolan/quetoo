@@ -220,7 +220,8 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   them. `terrainfu xcf` runs GIMP's `gimp-console-3.*`, found on the PATH, in `/Applications/GIMP.app`, or named
   by the `GIMP` environment variable, and has it stack each group of layers. It takes a minute or two.
 - A layer is in the group that its name starts with: `forest*` the woods, `roads*`, `water*` the rivers and lakes,
-  `city*` the city, `front*` the front and `heightmap*` the ground's height, white the highest. Several layers
+  `city*` the city, `front*` the front, `heightmap*` the ground's height, white the highest, and `rails*`, which a map
+  may lack (see below). Several layers
   of a group are stacked as GIMP stacks them, with their blend modes, opacity and filters, so `heightmap` the noise
   and `heightmap2` the blurred rivers cut into it are one heightmap. Every group must have a layer; a layer that is
   in none is named and not used. A hidden layer is not used.
@@ -237,6 +238,11 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   when the file has such a layer. A map that has them sets `<map>_AERODROMES` in aces-data's maps Makefile, which reads
   houses where the map's buildings are stood. The end of the name is the one exception to a layer belonging to a group by
   its start, and `APART` in `xcf.py` is the one place it is kept.
+- A layer `rails*` is the map's railway: each track's middle drawn as a line two pixels wide or so, wherever it is painted over half
+  opaque. It is written as `NAME-rails.png`, a mask over the terrain's extent, only when something is painted there; the woods of
+  the terrain map are cleared from under what is drawn, as from a road (and `--rails` is not read then: the drawing is the railway,
+  and not the last track laid), and `terrainfu railnet --drawn` lays the trains' track along it. Paint a railway there, and it is a
+  railway: a line drawn that the map's rails file does not name stops `make rails-<map>` with an error.
 - `--rails FILE`, a railway's corners (`scenarios/<map>/_rails.ent`) or its mask, cuts the woods of the terrain map through under its
   lines, as wide as a road is painted and a texel to each side, so that no tree stands on a track. It is never written in red, which is
   the roads', and `NAME-houses.png` has no cutting.
@@ -1033,6 +1039,17 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
 ] }
 ```
 
+- `--drawn PNG` takes the lines from what is drawn, the layer `rails` of the map's .xcf as `terrainfu xcf` writes it (`NAME-rails.png`):
+  each line of the file is the drawing that starts nearest its first point, within 1,200 units, turned to start there, and the file
+  keeps what a drawing cannot say, its `name` and `team`. The track is the drawing resampled and smoothed no more than a curve needs
+  to be no tighter than the line's `radius` (the report says by how much, and how far from the drawing it lies: no more than a few
+  units on a gentle line). The search, `corridor`, `band` and `edge` are not used: a drawn line is as drawn, and the report measures it
+  (its grades, what it crosses, how near the front, whether it stands in water or on kept-off ground, which are errors) and warns where
+  it breaks the rule. A line drawn that no entry of the file is at, and an entry with no drawing, are errors that name them.
+  Where there is no drawing, which is a map's first railway, `make rails-<map>` lays it from the points as before and draws it
+  as the layer (`terrainfu raillayer`), from which it is read from then on.
+- `--check-only ENT --drawn PNG` lays nothing: it reads a `_rails.ent` back against the drawing and exits 1 where the track lies
+  more than 120 units from the drawing, or the drawing from the track. aces-data's `make check-rails-<map>` runs it.
 - The file is JSON with `//` comments. A line has a `name` (the corner names are built on it), a `team`, at least two `points`
   in world units, and optionally a `corridor` (units from the polyline within which the line may move to flatter ground; none
   means the whole map), a `band` (`[near, far]`, units from the front, on the side of its first point; the first point and the
@@ -1057,7 +1074,8 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   `_rails.ent`: one chain of `path_corner` a line, named `<line><k>`, each with `target` the next and the last with none, `net "rail"`,
   z the ground's; a corner is no more than 100 units from the next, and on a curve close enough that a chord lies within a third of a
   unit of its arc (15 to 29 units on a 300-unit curve).
-- `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file.
+- `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file,
+  and a drawn line laid as it is drawn, its curve eased, the pairing of drawings with lines and its errors, and the check.
 
 ### terrainfu raillayer
 

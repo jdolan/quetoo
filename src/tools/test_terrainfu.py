@@ -2737,6 +2737,29 @@ class XcfTest(unittest.TestCase):
     self.assertTrue(np.array_equal(cleared[..., 0], plain[..., 0]))
     self.assertTrue(np.array_equal(cleared[..., 2], plain[..., 2]))
 
+  def test_a_layer_of_rails_is_the_railway_its_mask_is_written_and_the_woods_are_cleared_from_under_it(self):
+    import numpy as np
+    groups = self.groups()
+    groups["forest"][:, :] = (0, 255, 0, 255)
+    groups["rails"] = np.zeros((8, 8, 4), np.uint8)
+    groups["rails"][5, 0:8] = (255, 255, 255, 255)
+    made = terrainfu.xcf.images(groups, 0, 0, self.SIZE)
+    mask = np.asarray(made["rails"])
+    self.assertEqual(int(mask[5, 4]), 255)
+    self.assertEqual(int(mask[4, 4]), 0)
+    cleared = np.asarray(made["terrain"])
+    self.assertEqual(int(cleared[5, 4, 1]), 0, "no tree on the drawn track")
+    self.assertEqual(int(cleared[1, 4, 1]), 255, "and the rest as it was")
+    # the layer is the railway: lines given besides are not what is cleared
+    elsewhere = [np.array([[-380.0, 300.0], [380.0, 300.0]])]
+    again = np.asarray(terrainfu.xcf.images(groups, 0, 0, self.SIZE, rails=elsewhere)["terrain"])
+    self.assertTrue(np.array_equal(again, cleared))
+    # a layer with nothing painted writes no mask, and leaves the woods
+    groups["rails"][:] = 0
+    blank = terrainfu.xcf.images(groups, 0, 0, self.SIZE)
+    self.assertNotIn("rails", blank)
+    self.assertEqual(int(np.asarray(blank["terrain"])[5, 4, 1]), 255)
+
   def test_the_aerodromes_roads_have_the_woods_cleared_a_texel_from_them_and_are_left_out_of_the_houses_image(self):
     import numpy as np
     groups = self.groups()
