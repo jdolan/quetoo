@@ -21,9 +21,9 @@ fades the land into the sky over the last stretch before the walls. Needs numpy,
 
 import sys
 
-from mapfile import MapError, SKY, add_pipe_arguments, block_size, brush_planes, brush_vertices, read_piped_map, write_map
+from mapfile import FACE_LINE, MapError, SKY, add_pipe_arguments, block_size, brush_planes, brush_vertices, read_piped_map, write_map
 
-from .brushes import TerrainError, WALL, build_terrain, grid_lines, sky_box, terrain_brushes
+from .brushes import TerrainError, WALL, build_terrain, grid_lines, sky_box, terrain_brushes, texture_axes
 
 GROWTH = 1.3
 CAP = 2048
@@ -94,6 +94,25 @@ def boundary_profile(brushes, h: float, tolerance: float = 0.01) -> dict:
       raise MapError(f"the map's ground does not reach all along its {side} edge")
     profile[side] = ordered
   return profile
+
+
+def show_walls(lines, h: float, texture: str, axes: str, tolerance: float = 0.01, keep: str = None) -> list:
+  """The brush's faces, with any that stands on the map's edge, one of the planes x or y = +h or -h, taking `texture`, so that a step
+  between the map's ground and the ring's, never more than half a unit, shows as earth and not as sky through a wall that is not drawn.
+  A brush with `keep` in any of its lines, as its water has, is left as it is."""
+  hits = []
+  for k, line in enumerate(lines):
+    match = FACE_LINE.match(line)
+    if match:
+      v = [float(g) for g in match.groups()[:9]]
+      if any(all(abs(abs(v[a + 3 * i]) - h) < tolerance and abs(v[a + 3 * i] - v[a]) < tolerance for i in range(3)) for a in (0, 1)):
+        hits.append((k, match))
+  if not hits or (keep and any(keep in line for line in lines)):
+    return lines
+  out = list(lines)
+  for k, match in hits:
+    out[k] = lines[k][:match.start(10)] + f"{texture} {axes}"
+  return out
 
 
 class RingSample:
@@ -216,7 +235,12 @@ def run(args) -> int:
     sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, boundary_profile(kept, args.size / 2.0))
     terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
                            args.far, args.finest, args.growth, args.cap)
-    ring = [brush.lines for brush in terrain_brushes(terrain, args.texture, 1.0, tuple(args.texture_span))]
+    span = tuple(args.texture_span)
+    axes = texture_axes(terrain, 1.0, span)
+    h = args.size / 2.0
+    ring = [show_walls(brush.lines, h, args.texture, axes) for brush in terrain_brushes(terrain, args.texture, 1.0, span)]
+    # the map's own ground that stands on its edge shows its wall to the ring's side, as the ring's shows its to the map's
+    kept = [show_walls(lines, h, args.texture, axes, keep="water") for lines in kept]
     box = sky_box(terrain, args.sky_box, args.wall)
     world.brushes = kept + ring + box
     for key, value in args.key:

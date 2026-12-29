@@ -111,6 +111,146 @@ class RingHeightsTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class RingWorldTest(unittest.TestCase):
+
+  def test_the_worlds_inputs_hold_the_map_in_the_middle_and_the_ring_about_it(self):
+    from terrainfu import ringworld
+    with tempfile.TemporaryDirectory() as d:
+      d = Path(d)
+      Image.fromarray(np.full((16, 16), 32768, np.uint16)).save(d / "h.png")
+      Image.fromarray(np.full((128, 128), 40000, np.uint16)).save(d / "ring.png")
+      terrain = np.zeros((16, 16, 3), np.uint8)
+      terrain[..., 0] = 200
+      Image.fromarray(terrain).save(d / "t.png")
+      args = ["ring-world", str(d / "wh.png"), str(d / "wt.png"), "--heightmap", str(d / "h.png"), "--terrain", str(d / "t.png"),
+              "--ring", str(d / "ring.png"), "--size", "256", "--z-range", "0", "64", "--ring-size", "1024", "--ring-z-range", "-32", "96",
+              "--ease", "100"]
+      self.assertEqual(terrainfu.main(args), 0)
+      heights = np.asarray(Image.open(d / "wh.png"), dtype=np.float64) / 65535.0
+      world = np.asarray(Image.open(d / "wt.png"))
+      self.assertEqual(heights.shape, (128, 128))
+      self.assertEqual(world.shape, (128, 128, 3))
+      # the map is 32 pixels across, from 48: 32 of 64 units over -32 to 96 is 0.5
+      self.assertAlmostEqual(float(heights[64, 64]), 0.5, places=3)
+      self.assertAlmostEqual(float(heights[0, 0]), 40000 / 65535, places=3)
+      self.assertTrue((world[48:80, 48:80, 0] == 200).all())
+      self.assertTrue((world[:48, :, 0] == 0).all())
+      self.assertTrue((world[48:80, 48:80, 1] == 0).all())
+      wood = float((world[..., 1] > 127).mean())
+      self.assertTrue(0.05 < wood < 0.2, wood)
+      # nothing at the map's edge, where the woods ease in
+      mask = ringworld.woods_mask(512.0, 128, 256.0, 0.12, 100.0)
+      self.assertTrue((mask[48:80, 48:80] == 0).all())
+      self.assertTrue((mask[47, 64] == 0.0) or mask[47, 64] < 0.2)
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class CarryFrontTest(unittest.TestCase):
+
+  def band(self, slant=0.0, width=6, n=64):
+    """A front across a map of n pixels, from the south to the north, of `width` pixels with a soft edge, its middle drifting `slant`
+    pixels east for each row north."""
+    front = np.zeros((n, n), np.float32)
+    for row in range(n):
+      middle = n / 2 + slant * (n - 1 - row)
+      x = np.abs(np.arange(n) + 0.5 - middle)
+      front[row] = np.clip(1.0 - (x - width / 2) / 2.0, 0.0, 1.0)
+    return front
+
+  def test_a_front_leaves_by_the_north_and_the_south_along_its_heading(self):
+    from terrainfu import ringworld
+    found = ringworld.exits(self.band(slant=0.25), 8.0)
+    self.assertEqual(len(found), 2)
+    north = [f for f in found if f["point"][1] > 0][0]
+    south = [f for f in found if f["point"][1] < 0][0]
+    self.assertAlmostEqual(north["point"][1], 256.0)
+    self.assertAlmostEqual(south["point"][1], -256.0)
+    # the middle drifts east as it goes north, a quarter of a unit each unit
+    self.assertAlmostEqual(north["heading"][0] / north["heading"][1], 0.25, delta=0.02)
+    self.assertAlmostEqual(south["heading"][0] / south["heading"][1], 0.25, delta=0.02)
+    self.assertLess(south["heading"][1], 0)
+
+  def test_it_is_carried_on_out_across_the_world_the_same_width_and_a_little_swayed(self):
+    from terrainfu import ringworld
+    front = self.band(slant=0.0)
+    world = ringworld.carry_front(front, 512.0, 2048.0, 512)
+    self.assertEqual(world.shape, (512, 512))
+    texel = 8.0
+    # the map's own is in the middle, from pixel 224
+    self.assertTrue(np.array_equal(world[224:288, 224:288], front))
+    for row in (200, 100, 10):
+      line = world[row]
+      middle = float((np.arange(512) * line).sum() / line.sum())
+      self.assertLess(abs(middle - 256), 250 / texel + 3, row)  # within the sway
+      self.assertAlmostEqual(float(line.sum()), float(front[0].sum()), delta=2.0)
+    self.assertEqual(float(world[100, :30].max()), 0.0)
+    # a slanted front keeps going slanted: the middle moves 0.25 pixel east for each row north
+    slanted = ringworld.carry_front(self.band(slant=0.25), 512.0, 2048.0, 512, sway=0.0)
+    middles = [float((np.arange(512) * slanted[row]).sum() / slanted[row].sum()) for row in (200, 150)]
+    self.assertAlmostEqual(middles[1] - middles[0], 0.25 * 50, delta=2.0)
+
+  def test_a_slanted_front_is_whole_where_it_leaves_with_no_wedge_missing(self):
+    from terrainfu import ringworld
+    front = self.band(slant=0.2)
+    world = ringworld.carry_front(front, 512.0, 2048.0, 512, sway=0.0)
+    # the square's first row north is pixel 223 of the world, and the map's own top row is front[0]
+    for row in (223, 222, 221, 215):
+      self.assertAlmostEqual(float(world[row].sum()), float(front[0].sum()), delta=1.0, msg=row)
+
+  def test_a_map_without_a_front_has_none_beyond(self):
+    from terrainfu import ringworld
+    world = ringworld.carry_front(np.zeros((64, 64), np.float32), 512.0, 2048.0, 512)
+    self.assertEqual(float(world.max()), 0.0)
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class CoarseFrontTest(unittest.TestCase):
+
+  def test_a_coarse_front_is_earth_and_its_larger_craters_with_no_trench_and_no_wire(self):
+    from terrainfu import front, ground
+    x = np.abs(np.arange(64) - 31.5)
+    band = np.tile(np.clip(1.0 - (x - 4.0) / 8.0, 0.0, 1.0), (64, 1)).astype(np.float32)
+    preset = ground.PRESETS["farmland"]
+    plain = front.Front(band, (4000, 4000), 256, preset, 5)
+    coarse = front.Front(band, (4000, 4000), 256, preset, 5, coarse=True)
+    self.assertGreater(plain.count, coarse.count)
+    self.assertGreater(coarse.count, 0)
+    self.assertGreater(float(coarse.alpha[:, 120:136].min()), 0.95)
+    self.assertEqual(float(coarse.alpha[:, :20].max()), 0.0)
+    # without the trenches' lines the earth's alpha is the mask's alone; the trenches add to it in the plain front
+    self.assertLessEqual(float(coarse.alpha.sum()), float(plain.alpha.sum()))
+    self.assertEqual(coarse.colour.shape, (256, 256, 3))
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
+class RingEdgeTest(unittest.TestCase):
+
+  def test_the_maps_ground_eases_into_the_rings_colour_at_the_edge_and_is_its_own_inside(self):
+    from terrainfu import ringedge
+    rng = np.random.default_rng(2)
+    rgb = np.clip(0.3 + 0.1 * rng.standard_normal((128, 128, 3)), 0, 1).astype(np.float32)
+    rgb[..., 1] += 0.2
+    with tempfile.TemporaryDirectory() as d:
+      ring = Path(d) / "ring.png"
+      # the ring is a flat, redder ground over its whole world, 512 units over 128 pixels; the map is the middle 256
+      Image.fromarray(np.dstack([np.full((128, 128), 200), np.full((128, 128), 90), np.full((128, 128), 60)]).astype(np.uint8)).save(ring)
+      eased = ringedge.ease_into_ring(rgb, 256.0, str(ring), 512.0, 40.0, 0.0, blur=8.0)
+      softer = ringedge.ease_into_ring(rgb, 256.0, str(ring), 512.0, 40.0, 1.0, blur=8.0)
+    # texels are 2 units: 20 of them are eased; the middle is untouched, bit for bit
+    self.assertTrue(np.array_equal(eased[30:98, 30:98], rgb[30:98, 30:98]))
+    self.assertTrue(np.array_equal(softer[30:98, 30:98], rgb[30:98, 30:98]))
+    mean = lambda a: a[:2, 20:108].reshape(-1, 3).mean(axis=0)
+    self.assertLess(abs(mean(eased)[0] - 200 / 255), abs(mean(rgb)[0] - 200 / 255))
+    self.assertGreater(float(mean(eased)[0]), float(mean(rgb)[0]))
+    # and softer, with less of the map's own grain at the edge
+    self.assertLess(float(softer[:2, 20:108].std()), float(eased[:2, 20:108].std()))
+    ramp = ringedge.ramp(128, 2.0, 40.0)
+    self.assertAlmostEqual(float(ramp[0]), 1.0, delta=0.05)
+    self.assertEqual(float(ramp[64]), 0.0)
+    self.assertTrue((np.diff(ramp[:20]) <= 0).all())
+
+
+@unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
 class RingTerrainTest(unittest.TestCase):
 
   def setUp(self):
@@ -180,6 +320,18 @@ class RingTerrainTest(unittest.TestCase):
         # its vertices are whole units, and where the map has none the edge between two of its own is a half unit off
         self.assertAlmostEqual(interior.z(*inside), terrain.z(*outside), delta=0.51, msg=f"at {inside}")
 
+  def test_the_walls_on_the_maps_edge_are_drawn_and_no_other(self):
+    wall = lambda x: [f"( {x} 0 0 ) ( {x} 1 0 ) ( {x} 0 1 ) common/nodraw [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1",
+                      f"( {x} 0 0 ) ( {x} 0 1 ) ( {x} 1 0 ) common/nodraw [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1"]
+    inside = ["( 5 0 0 ) ( 5 1 0 ) ( 5 0 1 ) common/nodraw [ 0 1 0 0 ] [ 0 0 -1 0 ] 0 1 1"]
+    top = ["( 0 0 9 ) ( 1 0 9 ) ( 0 1 9 ) cappy/ground [ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1"]
+    axes = "[ 1 0 0 0 ] [ 0 -1 0 0 ] 0 1 1"
+    out = ring.show_walls(top + inside + wall(128) + wall(-128), 128.0, "cappy/ring", axes)
+    self.assertEqual([line.split(")")[-1].split()[0] for line in out],
+                     ["cappy/ground", "common/nodraw"] + ["cappy/ring"] * 4)
+    self.assertTrue(out[2].endswith("cappy/ring " + axes))
+    self.assertEqual(ring.show_walls(top + wall(128) + ["// water"], 128.0, "cappy/ring", axes, keep="water"), top + wall(128) + ["// water"])
+
   def test_the_tolerance_is_looser_the_further_the_land_is_from_the_map(self):
     rough = np.random.default_rng(3).uniform(0, 65535, (64, 64)).astype(np.uint16)
     Image.fromarray(rough).save(self.ring)
@@ -207,11 +359,14 @@ class RingTerrainTest(unittest.TestCase):
     self.assertEqual(after.keys["fog_edge"], "0")
     sky_after = [b for b in after.brushes if all(p.texture == mapfile.SKY for p in mapfile.brush_planes(b))]
     self.assertEqual(len(sky_after), 5)
-    # the maps own brushes are all kept
-    kept = len(before.brushes) - 5
-    ringed = [b for b in after.brushes if any(p.texture == "cappy/ring" for p in mapfile.brush_planes(b))]
-    self.assertEqual(len(after.brushes), kept + len(ringed) + 5)
+    # the map's own brushes are all kept, the ones on its edge with their walls drawn, and the ring's beside them
+    has = lambda texture, brushes: [b for b in brushes if any(p.texture == texture for p in mapfile.brush_planes(b))]
+    self.assertEqual(len(has("cappy/ground", after.brushes)), len(has("cappy/ground", before.brushes)))
+    ringed = has("cappy/ring", after.brushes)
     self.assertGreater(len(ringed), 12)
+    self.assertEqual(len(after.brushes), len(before.brushes) - 5 + 5 + len(ringed) - len([b for b in has("cappy/ring", after.brushes) if has("cappy/ground", [b])]))
+    walled = [b for b in has("cappy/ground", after.brushes) if has("cappy/ring", [b])]
+    self.assertEqual(len(walled), 16, "the map's ground on its edge shows its walls: a triangle of each of the 16 cells along its four sides")
     # the new walls stand round the world, outside the ring
     top = max(max(abs(float(c)) for c in line.replace("(", " ").replace(")", " ").split()[:3])
               for b in sky_after for line in b if line.lstrip().startswith("("))

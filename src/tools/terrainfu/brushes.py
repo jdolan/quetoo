@@ -97,7 +97,8 @@ class Terrain:
   them that the water refines, by their south-west corner.
 
   `holes` are cells that hold no brushes, which another terrain stands in: the map's own, within the ring's grid.
-  `fine` are rectangles, as (x0, y0, x1, y1), whose leaves all halve down to the finest: where the ring meets the map's edge.
+  `fine` are rectangles, as (x0, y0, x1, y1), whose leaves all halve down to the finest, whatever the ground: where the ring
+  meets the map's edge.
   """
   xs: list
   ys: list
@@ -383,10 +384,12 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
                       ndimage.distance_transform_edt(~body, sampling=sampling)) - min(plan.sx, plan.sy) / 2
       band = mark(edge <= shore_width)
 
+  # the leaves in `fine` halve down to the finest, wherever the ground is
+  edge = np.zeros((ny, nx), dtype=bool)
   for x0, y0, x1, y1 in terrain.fine:
     rows = (np.asarray(gy[1:]) > y0) & (np.asarray(gy[:-1]) < y1)
     cols = (np.asarray(gx[1:]) > x0) & (np.asarray(gx[:-1]) < x1)
-    band[np.ix_(rows, cols)] = True
+    edge[np.ix_(rows, cols)] = True
 
   # the ground, carved, at QUAD_SAMPLES points across each leaf of the finest size, at the middles of as many
   # equal parts of it
@@ -449,7 +452,7 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       while stack:
         I0, J0, I1, J1 = stack.pop()
         size = I1 - I0
-        if size > 1 and (band[J0:J1, I0:I1].any() or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))):
+        if size > 1 and (band[J0:J1, I0:I1].any() or (size > f and (edge[J0:J1, I0:I1].any() or error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1)))):
           h = size // 2
           stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
         else:

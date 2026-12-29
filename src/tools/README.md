@@ -193,6 +193,7 @@ lists a subcommand's options.
 | `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
 | `terrainfu ring-heights` | the heights of the land past a map's edge, a 16 bit grayscale PNG of the whole world square | the heightmap |
+| `terrainfu ring-world` | the world's heightmap and terrain map, for `terrainfu ground` to paint the ring's ground from | the map's, and the ring's heights |
 | `terrainfu ring` | the land past the map's edge as brushes of its own, and a sky box about the world, a stage of the map's pipe | the map, its heightmap and the ring's heights |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
 | `terrainfu mask` | the density mask of the fields, which `misc_grass` grows grass by | the terrain map |
@@ -621,7 +622,7 @@ material must not reflect: `SURF_REFLECT` holds `MAX_BSP_REFLECTIONS`, 64, plane
 From Python, `build_terrain(load_image(png), ...)` makes a `Terrain`, whose `z(x, y)` is the height
 of the surface on the same triangles as the brushes.
 
-### terrainfu ring-heights, terrainfu ring
+### terrainfu ring-heights, terrainfu ring-world, terrainfu ring
 
 From the air a map is a square of land on a grey sea. The ring (#1368) is the land past its edge, out to `--ring-size`
 across, 64000 by default: the world's limit is 65536, and the sky box's walls need room inside it.
@@ -634,6 +635,21 @@ edge, which dies away over `--reach` (2000 units) and is smoothed along the edge
 dies away over `--edge-reach` (120), so that at the edge the ring is the map's height. The inside of the square is
 the same offset carried inward, which nothing reads. The seed is fixed. It needs numpy and scipy, for the 8192 square.
 
+`terrainfu ring-world HEIGHTMAP.png TERRAIN.png --heightmap H --terrain T --ring R.png ...` makes what `terrainfu ground` paints the
+ring's ground from: the world's heightmap (the map's inside its extent, the ring's outside) and terrain map (the map's in the middle of an
+empty world, whose fields the painter fills; the woods of a ring are noise, `--woods` of it, easing in from the edge over `--ease` units, since an
+invented map has nowhere to fetch them from). Paint it a season at a time with `terrainfu ground WORLD-HEIGHTMAP OUT.jpg --size 64000 64000
+--z-range RING-MIN RING-MAX --terrain WORLD-TERRAIN --preset P --season S --pixels 8192`, which takes 40 seconds and 15 GB.
+With `--front MASK` too, `ring-world` also writes the world's front mask (`--front-out`): the map's, and where the front leaves the map
+by an edge, the same band carried straight on outward to the world's end, the shape that it has at the edge, leaning along it at the heading that
+it leaves by (fitted over the last 1500 units) with a slow sway, none where it leaves. Paint it with `terrainfu ground --front
+WORLD-FRONT --front-coarse`: a texel of 8 units cannot hold a trench or a coil of wire, so the painter lays earth and the craters that a
+texel can hold, and the 64 km of the world cost 25 GB and a minute and a quarter, and not the raster of the world at 4 units a cell
+that the full painter makes (a texel of 4 units or less is the full painter's, bit for bit).
+At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8: `terrainfu ground --edge-ring RING.jpg
+--edge-ease 350 --edge-soften 0.8` eases the map's ground, over its outermost 350 units, into the ring's colour (the ratio of their
+low passes, so that the map's own detail stays) and takes its sharpness 80% of the way to a texel of the ring's.
+
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that
 `terrainfu brushes` put about the map, the worldspawn brushes whose every face is `common/sky`, and adds the ring's brushes
@@ -643,9 +659,12 @@ a spacing that grows by `--growth` a cell up to `--cap` (1.3 and 2048), each cel
 ground departs from the heights by more than a tolerance, and the tolerance grows from `--tolerance NEAR` at the edge to
 FAR at `--far` units from it: the eye reads the near land finely and the far land as a haze. The map's own cells are holes in
 it. The ground is one texture over the whole world, `--texture`, `--texture-span` pixels across. Where it meets the map there is no
-crack and no lip to speak of: the ring's leaves along the edge are the finest, and the height of each vertex there is that of
+crack and no sky at any angle: the ring's leaves along the edge are `--finest` wide, and the height of each vertex there is that of
 the map's own brushes, which `terrainfu ring` reads from their walls on the edge, and not of the heightmap, so that the two
-terrains meet to within half a unit, where a vertex of the ring's lies between two of the map's.
+terrains meet to within half a unit, where a vertex of the ring's lies between two of the map's. What step is left shows earth: the
+walls of the map's edge brushes and of the ring's, which are otherwise `nodraw`, take the ring's texture. The cost is the ring's
+brushes: Cappy's at `--finest 23 --growth 1.3 --cap 2048 --tolerance 4 30` is 36,000, and at `--finest 92 --growth 2 --cap 4096
+--tolerance 10 80`, which looks as well from 100, 1000 and 3000 metres, 12,000.
 
 From Python, `RingSample` is the sample that `build_terrain` takes, the map's heights inside its extent and the ring's
 outside, and `ring_terrain` the `Terrain`.
