@@ -299,7 +299,8 @@ jobs:
       shell: pwsh
       run: |
         $buildNumber = (git rev-list --count HEAD).Trim()
-        $release = (git describe --tags --always).Trim()
+        # named for the product's own last tag, as configure names it: main holds both products' tags
+        $release = (git describe --tags --always --match 'v[0-9]*').Trim()
         msbuild /m /p:Configuration=$env:BUILD_CONFIGURATION /p:DebugSymbols=true /p:DebugType=full "/p:ExtraPreprocessorDefinitions=BUILD_NUMBER=`"$buildNumber`"%3BVERSION=`"$release`"" $env:SOLUTION_FILE_PATH
 
     # Staged as a release stages it, with the Visual C++ runtime beside the executables, and aces as a mod
@@ -330,7 +331,8 @@ jobs:
       shell: pwsh
       run: |
         $buildNumber = (git rev-list --count HEAD).Trim()
-        $release = (git describe --tags --always).Trim()
+        # named for the product's own last tag, as configure names it: main holds both products' tags
+        $release = (git describe --tags --always --match 'aces-v[0-9]*').Trim()
         msbuild /m /p:Configuration=$env:BUILD_CONFIGURATION /p:DebugSymbols=true /p:DebugType=full "/p:ExtraPreprocessorDefinitions=BUILD_NUMBER=`"$buildNumber`"%3BVERSION=`"$release`"" Quetoo.vs15/aces.sln
 
     - name: Install Aces
