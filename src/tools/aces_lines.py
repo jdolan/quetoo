@@ -13,10 +13,15 @@ Usage:
     aces_lines.py run <map> [--tree DIR] [--data DIR] [--lorries 3] [--lorry-speed 12] [--game-minutes 40]
                             [--spacing 1500] [--port 31790] [--out DIR]
     aces_lines.py report <map> <server.log> [--data DIR]
+    aces_lines.py net <map> [--data DIR]
 
 `run` needs the tree built (`make -j8`, with the aces game), and prints the report; the exit status is 1 if it
 found anything. `report` reads the log of an earlier run, which `run` keeps in `<out>/write`. The server
 runs a thousand times as fast as the game does, and a run of forty game minutes takes a few seconds.
+
+The net itself is checked as well, which no vehicle need drive to show, and `net` does that alone, with no game: a corner with
+two neighbours at which the road turns back by more than 110 degrees, named with its place and the length of its short leg, as
+the approach of a bridge that doubles back is, which a vehicle drives without a stop.
 
 A lorry keeps to the ground that it began on (the chart's teams), and turns round at the front, so a road that
 crosses the front is driven as far as the front from each side, and a turn at a corner that is not a dead end is
@@ -46,6 +51,10 @@ HEIGHT = 2.0
 # own never differ by more than 3.7 m, and St-Mihiel's by 5.5 m, as the roads are laid at 100 m a corner on terrain that is
 # not straight between them
 ROAD = 6.0
+
+# how far a road may turn at a corner with two neighbours, in degrees, before the corner is a fault: more than this, and a vehicle
+# that drives through it goes back the way that it came, by a leg that may be a few metres long, and a train cannot at all
+TURN = 110.0
 
 # how long a vehicle may stand with nothing to hold it, and how long it may be held by traffic, in seconds
 STOPPED = 3.0
@@ -149,6 +158,25 @@ class Net:
                     before[m] = n
                     queue.append(m)
         return dist, before
+
+    def turns(self, limit=TURN):
+        """The corners with exactly two neighbours whose legs turn the path by more than `limit` degrees: 0 is straight on and
+        180 straight back, so that a road that goes back the way it came is a turn of nearly 180. A neighbour at the same place,
+        to a tenth of a metre, is a copy of the corner, and is not counted. Each is the corner's name, the degrees that the
+        path turns there, and its two legs as (length, neighbour), the shorter first."""
+        found = []
+        for name in sorted(self.at):
+            near = sorted(m for m in self.links[name] if self.distance(name, m) > .1)
+            if len(near) != 2:
+                continue
+
+            x, y = self.at[name][:2]
+            a, b = (math.atan2(self.at[m][1] - y, self.at[m][0] - x) for m in near)
+            between = abs((math.degrees(a - b) + 180.0) % 360.0 - 180.0)  # 180 where the two legs run straight on
+            if 180.0 - between > limit:
+                found.append((name, 180.0 - between, sorted((self.distance(name, m), m) for m in near)))
+
+        return found
 
     def nearest(self, point, nodes):
         return min(nodes, key=lambda n: math.hypot(self.at[n][0] - point[0], self.at[n][1] - point[1]))
@@ -370,8 +398,19 @@ def analyze(net, found):
     return problems, driven, reached, fronts, by_vehicle
 
 
+def doublebacks(net):
+    """The faults of the net itself, which no vehicle need drive to show: each corner that a road turns back at."""
+    problems = []
+    for name, turn, legs in net.turns():
+        (short, a), (long, b) = legs
+        problems.append((0, 'doubleback', f'{name} turns the {net.net[name]} back by {turn:.0f} degrees, between {a} {short:.0f} m '
+                         f'and {b} {long:.0f} m away: the short leg is {short:.0f} m ({where_corner(net, name)})'))
+    return problems
+
+
 def report(net, aerodromes, game_map, found, stands=None, grounds=None):
     problems, driven, reached, fronts, by_vehicle = analyze(net, found)
+    problems.extend(doublebacks(net))
     out = []
 
     last = max((s['t'] for s in found), default=0)
@@ -599,6 +638,15 @@ def cmd_report(args):
     sys.exit(1 if problems else 0)
 
 
+def cmd_net(args):
+    net, _ = load(args.data, args.map)
+    problems = doublebacks(net)
+    print(f'{args.map}: {len(net.at)} corners, {len(problems)} where the road turns back by more than {TURN:.0f} degrees')
+    for _, kind, text in sorted(problems, key=lambda p: p[2]):
+        print(f'  {kind:10} {text}')
+    sys.exit(1 if problems else 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='cmd', required=True)
@@ -621,6 +669,11 @@ def main():
     rep.add_argument('log')
     rep.add_argument('--data', default=str(INSTALLED))
     rep.set_defaults(fn=cmd_report)
+
+    net = sub.add_parser('net', help="check the map's roads and rails alone, with no game")
+    net.add_argument('map')
+    net.add_argument('--data', default=str(INSTALLED))
+    net.set_defaults(fn=cmd_net)
 
     args = parser.parse_args()
     args.fn(args)
