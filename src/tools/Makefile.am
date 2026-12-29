@@ -45,6 +45,11 @@ EXTRA_DIST = \
 	terrainfu/raillayer.py \
 	terrainfu/roadmap.py \
 	terrainfu/railnet.py \
+	terrainfu/ring.py \
+	terrainfu/ringedge.py \
+	terrainfu/ringheights.py \
+	terrainfu/ringlines.py \
+	terrainfu/ringworld.py \
 	terrainfu/rails.py \
 	terrainfu/roadnet.py \
 	terrainfu/roads.py \
@@ -58,6 +63,7 @@ EXTRA_DIST = \
 	test_terrainfu.py \
 	test_roadnet.py \
 	test_railnet.py \
+	test_ring.py \
 	test_rails.py \
 	test_bridges.py \
 	test_par.py \

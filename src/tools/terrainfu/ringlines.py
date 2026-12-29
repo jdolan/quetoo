@@ -1,0 +1,230 @@
+"""Bands that leave the map's square, carried on out across its ring: the front, a river, a road, a railway.
+
+A band's mask over the map shows where it crosses each border (`exits`): the point, the heading it leaves along (fitted over the mask
+behind the border) and its profile across the border. A `Course` is that band carried on outward along the heading, with a slow sway
+that is none where it leaves, in the world's own coordinates: `coords` give, at any point, how far out from the border it is and how
+far across the course's axis. The ring's heights (a river's bed, `RingSample`), the ring's brushes (where they halve) and the ring's
+ground (`ringworld`) all read the same course, so that what is painted as water is where the ground is low.
+"""
+import numpy as np
+
+DEPTH = 1500.0
+LEVEL = 0.3
+COURSE_WAVELENGTH = 1500.0
+RIVER_LENGTH = 5000.0   # a river dies into the land this far out
+RIVER_SWAY = 120.0
+RIVER_LEAST = 0.2       # as a share of its width, which a river keeps until it ends
+ROAD_LENGTH = 6000.0
+ROAD_SWAY = 200.0
+ROAD_FADE = 1000.0       # a road fades out over its last this many units
+ROAD_WIDEST = 60.0       # a band of a road's colour wider than this along a border is not a road that leaves it
+ZONE_TOLERANCE = 2.5     # a river's bed is cut into the leaves within this many units
+
+
+def exits(front, texel: float, depth: float = DEPTH, level: float = LEVEL) -> list:
+  """Where a band leaves the map's square (the front, a river, a road), as its mask shows it: for each run along a border where the mask is over `level`, a dict
+  of the `point` it leaves by, in units from the square's middle (x east, y north), the unit `heading` that it leaves along, the
+  `cos` of the angle between that and the way straight out, and its `profile` across the border, as (offsets along the border from
+  the point, the mask there)."""
+  import numpy as np
+  n = front.shape[0]
+  half = n * texel / 2.0
+  centre = (np.arange(n) + 0.5) * texel - half
+  rows = max(2, int(depth / texel))
+  # each border: the mask along it, the mask in lines inward from it, the way out, the unit along it, the coordinate along it
+  # (x for the north and south, y for the east and west, which run down the image), and the point where a coordinate leaves
+  sides = (
+    (front[0], front[:rows], (0.0, 1.0), (1.0, 0.0), centre, lambda s: (s, half)),
+    (front[-1], front[::-1][:rows], (0.0, -1.0), (1.0, 0.0), centre, lambda s: (s, -half)),
+    (front[:, -1], front[:, ::-1][:, :rows].T, (1.0, 0.0), (0.0, 1.0), -centre, lambda s: (half, s)),
+    (front[:, 0], front[:, :rows].T, (-1.0, 0.0), (0.0, 1.0), -centre, lambda s: (-half, s)),
+  )
+  found = []
+  for line, strip, out, along, coords, leaves in sides:
+    on = line > level
+    if not on.any():
+      continue
+    changes = np.flatnonzero(np.diff(np.concatenate(([False], on, [False])).astype(np.int8)))
+    for a, b in zip(changes[0::2], changes[1::2]):
+      w = line[a:b].astype(np.float64)
+      s0 = float((coords[a:b] * w).sum() / w.sum())
+      # the heading: the line that the front's middle takes in the strip behind the border, as it drifts along it
+      margin = max(int(300 / texel), 4)
+      lo, hi = max(0, a - margin), min(n, b + margin)
+      weights = strip[:, lo:hi].astype(np.float64) * (strip[:, lo:hi] > 0.5)
+      mass = weights.sum(axis=1)
+      keep = mass > 0
+      slope = 0.0
+      if keep.sum() >= 3:
+        mid = (weights * coords[lo:hi]).sum(axis=1)[keep] / mass[keep]
+        outward = -(np.arange(strip.shape[0])[keep] + 0.5) * texel
+        slope = float(np.polyfit(outward, mid, 1)[0])
+      norm = (1.0 + slope * slope) ** 0.5
+      heading = ((out[0] + along[0] * slope) / norm, (out[1] + along[1] * slope) / norm)
+      pad = max(int(600 / texel), 4)
+      plo, phi = max(0, a - pad), min(n, b + pad)
+      found.append({"point": leaves(s0), "heading": heading, "cos": 1.0 / norm, "slope": slope, "out": out, "along": along,
+                    "profile": (coords[plo:phi] - s0, line[plo:phi].astype(np.float64))})
+  return found
+
+
+def sway(out, k: int, amplitude: float, wavelength: float = COURSE_WAVELENGTH, ease: float = 1000.0):
+  """The slow sideways wander of course `k` at `out` units from the border: none at the border, an amplitude of at most `amplitude`."""
+  from scipy import ndimage
+  lattice = np.random.default_rng(4000 + k).uniform(-1.0, 1.0, 96)
+  out = np.asarray(out, dtype=np.float64)
+  at = (np.clip(out, 0.0, None) / wavelength + 1.0).reshape(1, -1)
+  v = ndimage.map_coordinates(lattice, at, order=3, mode="nearest").reshape(out.shape)
+  e = np.clip(out / ease, 0.0, 1.0)
+  return amplitude * v * e * e * (3.0 - 2.0 * e)
+
+
+class Course:
+  """A band carried out from where it leaves the map by a border, `length` units, tapering to `least` of its width by then (a river) or
+  not at all (a road). `exit` is one of `exits`'s; `shape`, a river's, is (offsets across it, depths below its banks) at the border."""
+
+  def __init__(self, exit: dict, k: int, width: float, length: float, amplitude: float, taper: bool, side: str = ""):
+    self.k, self.width, self.length, self.amplitude, self.taper, self.side = k, width, length, amplitude, taper, side
+    self.point, self.out, self.along, self.slope = exit["point"], exit["out"], exit["along"], exit["slope"]
+    self.shape = None
+
+  def coords(self, x, y):
+    """How far out from the border, and how far across the axis, at points (x, y)."""
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    out = (x - self.point[0]) * self.out[0] + (y - self.point[1]) * self.out[1]
+    along = (x - self.point[0]) * self.along[0] + (y - self.point[1]) * self.along[1]
+    return out, along - self.slope * out - sway(out, self.k, self.amplitude)
+
+  def scale(self, out):
+    """How much of its width and depth it has `out` units out: 1 at the border, falling to its least by `length`."""
+    t = np.clip(1.0 - np.asarray(out, dtype=np.float64) / self.length, 0.0, 1.0)
+    return np.maximum(t, RIVER_LEAST) if self.taper else np.ones_like(t)
+
+  def half_width(self, out):
+    return 0.5 * self.width * self.scale(out)
+
+  def inside(self, x, y, margin: float = 0.0):
+    out, across = self.coords(x, y)
+    return (out > 0.0) & (out <= self.length) & (np.abs(across) <= self.half_width(out) + margin)
+
+  def cover(self, x, y, texel: float):
+    """How much of a texel of `texel` units about each point the course covers, from 0 to 1."""
+    out, across = self.coords(x, y)
+    inside = (out > 0.0) & (out <= self.length)
+    share = np.clip((self.half_width(out) - np.abs(across)) / texel + 0.5, 0.0, 1.0)
+    if not self.taper:
+      share = share * np.clip((self.length - out) / ROAD_FADE, 0.0, 1.0)
+    return np.where(inside, share, 0.0)
+
+  def carve(self, x, y):
+    """How far below its banks a river's bed is, at points, in units: its shape across, scaled with its width, and its depth by the
+    1.5th power of how much of it is left; none past its end."""
+    if self.shape is None:
+      return np.zeros(np.shape(x))
+    out, across = self.coords(x, y)
+    t = np.clip(1.0 - out / self.length, 0.0, 1.0)
+    width = np.maximum(t, RIVER_LEAST)
+    offsets, depths = self.shape
+    depth = np.interp(across / width, offsets, depths, left=0.0, right=0.0)
+    return np.where((out > 0.0) & (out <= self.length), depth * t ** 1.5, 0.0)
+
+  def axis(self, out):
+    """The course's axis at `out` units, as points (x, y)."""
+    out = np.asarray(out, dtype=np.float64)
+    across = self.slope * out + sway(out, self.k, self.amplitude)
+    return (self.point[0] + out * self.out[0] + across * self.along[0], self.point[1] + out * self.out[1] + across * self.along[1])
+
+  def rects(self, reach: float, step: float = 100.0, margin: float = 70.0) -> list:
+    """Rectangles (x0, y0, x1, y1) that cover the first `reach` units of the course, for the leaves that must follow it."""
+    outs = np.arange(0.0, min(reach, self.length) + step, step)
+    xs, ys = self.axis(outs)
+    half = self.half_width(outs) + margin
+    return [(float(x - h), float(y - h), float(x + h), float(y + h)) for x, y, h in zip(xs, ys, half)]
+
+
+def courses(mask, texel: float, k0: int, length: float = RIVER_LENGTH, amplitude: float = RIVER_SWAY, taper: bool = True,
+            depth: float = 800.0, widest: float = None, narrowest: float = 0.0) -> list:
+  """The courses of the bands that leave a map's `mask` by its borders, `k0` the first one's number. Each takes the width that its mask has
+  along the border, no less than `narrowest`; a band wider than `widest` there runs along the border and is no course."""
+  out = []
+  for k, e in enumerate(exits(mask, texel, depth=depth)):
+    offsets, values = e["profile"]
+    width = float((values > LEVEL).sum()) * texel
+    if widest is not None and width > widest:
+      continue
+    out.append(Course(e, k0 + k, max(width, narrowest), length, amplitude, taper))
+  return out
+
+
+def world_courses(terrain, size: float, bed=None):
+  """The rivers and the roads that leave a map by its borders, from its terrain map (an RGB array, red roads, blue rivers) over `size` units:
+  (rivers, roads). `bed`, a function of a river's course that sets its `shape`, is given each river."""
+  texel = size / terrain.shape[0]
+  rgb = np.asarray(terrain, dtype=np.float32) / 255.0
+  rivers = courses(rgb[..., 2], texel, 0)
+  roads = courses(rgb[..., 0], texel, 100, ROAD_LENGTH, ROAD_SWAY, False, widest=ROAD_WIDEST, narrowest=texel)
+  if bed is not None:
+    for river in rivers:
+      bed(river)
+  return rivers, roads
+
+
+def river_zones(rivers, reach: float = 3000.0) -> list:
+  """The rectangles, for `build_terrain`, in which the leaves of the first `reach` units of each river follow its bed."""
+  return [(x0, y0, x1, y1, ZONE_TOLERANCE) for river in rivers for x0, y0, x1, y1 in river.rects(reach)]
+
+
+def river_shape(course: Course, profile, reach: float = 24.0):
+  """A river's bed across, from the map's own edge brushes: (offsets, depths) below the line between the banks, where `profile` is as
+  `RingSample` holds it ((s, z) arrays for each side). The course takes it as its `shape`."""
+  side = {(1.0, 0.0): "east", (-1.0, 0.0): "west", (0.0, 1.0): "north", (0.0, -1.0): "south"}[tuple(course.out)]
+  s, z = profile[side]
+  centre = course.point[1] if side in ("east", "west") else course.point[0]
+  half = course.width / 2.0 + reach
+  lo, hi = centre - half, centre + half
+  inside = (s >= lo) & (s <= hi)
+  if inside.sum() < 3:
+    course.shape = (np.array([-half, 0.0, half]), np.array([0.0, 0.3 * course.width, 0.0]))
+    return
+  ss, zz = s[inside], z[inside]
+  chord = zz[0] + (zz[-1] - zz[0]) * (ss - ss[0]) / max(ss[-1] - ss[0], 1e-9)
+  depth = np.clip(chord - zz, 0.0, None)
+  course.shape = (ss - centre, depth)
+
+
+def profile_of_heightmap(heights, size: float, z_range) -> dict:
+  """The map's edge heights from its heightmap, as `river_shape` takes them: for each side, (s, z) arrays, s the y of the east and west
+  and the x of the north and south, in units from the middle. The brushes' own are `boundary_profile`'s, which are the same to a unit."""
+  n = heights.shape[0]
+  lo, hi = z_range
+  at = np.arange(n) * size / (n - 1)
+  z = lambda line: lo + (hi - lo) * np.asarray(line, dtype=np.float64)
+  return {"east": (size / 2 - at, z(heights[:, -1])), "west": (size / 2 - at, z(heights[:, 0])),
+          "north": (at - size / 2, z(heights[0])), "south": (at - size / 2, z(heights[-1]))}
+
+
+def window(course: Course, half: float, pixels: int, reach: float, margin: float = 120.0):
+  """The rows and columns of the world's image (`pixels` square over `half` * 2 units, north up) that a course's first `reach` units can lie
+  in: (row0, row1, col0, col1)."""
+  texel = 2 * half / pixels
+  boxes = np.array(course.rects(reach, margin=margin))
+  x0, y0, x1, y1 = boxes[:, 0].min(), boxes[:, 1].min(), boxes[:, 2].max(), boxes[:, 3].max()
+  col = lambda x: int(np.clip(np.floor((x + half) / texel), 0, pixels))
+  row = lambda y: int(np.clip(np.floor((half - y) / texel), 0, pixels))
+  return row(y1), min(row(y0) + 1, pixels), col(x0), min(col(x1) + 1, pixels)
+
+
+def lay_courses(world, heights, rivers, roads, half: float, reach: float, z_span: float) -> None:
+  """Lays the courses on the world's image: the rivers' blue and the roads' red into `world` (an RGB uint8 array), as how much of each
+  texel they cover, and the rivers' beds into `heights` (the world's heights as fractions of `z_span`, which they lower)."""
+  pixels = world.shape[0]
+  texel = 2 * half / pixels
+  for course, channel in [(c, 2) for c in rivers] + [(c, 0) for c in roads]:
+    r0, r1, c0, c1 = window(course, half, pixels, reach if channel == 2 else course.length)
+    rows, cols = np.mgrid[r0:r1, c0:c1]
+    x, y = (cols + 0.5) * texel - half, half - (rows + 0.5) * texel
+    cover = course.cover(x, y, texel)
+    block = world[r0:r1, c0:c1, channel]
+    world[r0:r1, c0:c1, channel] = np.maximum(block, np.round(255.0 * cover).astype(np.uint8))
+    if channel == 2:
+      heights[r0:r1, c0:c1] -= course.carve(x, y) / z_span

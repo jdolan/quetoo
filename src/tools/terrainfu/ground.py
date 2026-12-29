@@ -1083,7 +1083,11 @@ class Parcels:
   """Land cut into parcels about points jittered from a grid `spacing` units apart, over a terrain `size` across.
 
   The first thing it draws from `rng` is the points, so that the same seed cuts the same parcels for whatever draws
-  from it after: `terrainfu ground`'s fields, and `terrainfu detail`'s hedgerows along their edges."""
+  from it after: `terrainfu ground`'s fields, and `terrainfu detail`'s hedgerows along their edges.
+
+  Its tables are those of a terrain `size` across, and a point beyond them takes the cell that wraps round to it (a point inside them
+  takes its own, so that nothing changes there): the parcels of a map's ring, painted over a larger world from the map's size, are
+  then the map's own at its edge, with the same shape, strips and crops, and repeat every `size` units further out."""
 
   def __init__(self, rng, size, spacing):
     self.spacing = spacing
@@ -1102,7 +1106,7 @@ class Parcels:
     second_xy = [np.zeros(x.shape, dtype=np.int32) for _ in range(4)]
     for dy in (-1, 0, 1):
       for dx in (-1, 0, 1):
-        cx, cy = ax + dx - self.lo[0], ay + dy - self.lo[1]
+        cx, cy = (ax + dx - self.lo[0]) % self.span[0], (ay + dy - self.lo[1]) % self.span[1]
         px, py = ax + dx + self.jitter[0, cy, cx], ay + dy + self.jitter[1, cy, cx]
         d = (gx - px) ** 2 + (gy - py) ** 2
         nearest, nearer = d < best, d < second
@@ -1305,7 +1309,7 @@ def kept_mask(boxes, size, pixels: int):
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
            garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None,
-           rails=None):
+           rails=None, coarse_front=False, fields_size=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1343,7 +1347,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   xs = (-sx / 2 + (np.arange(pixels) + 0.5) / pixels * sx).astype(np.float32)
   ys = (sy / 2 - (np.arange(pixels) + 0.5) / pixels * sy).astype(np.float32)
   texel = sx / pixels
-  farm = Fields(rng, size, preset)
+  farm = Fields(rng, fields_size or size, preset)
   colour = np.empty((pixels, pixels, 3), dtype=np.float32)
   crops = np.empty((pixels, pixels), dtype=np.float32)
   amplitude = np.empty((pixels, pixels), dtype=np.float32)
@@ -1674,7 +1678,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if front is not None:
       # no fields, hedges or woods in no man's land: the earth is painted over them, after the woods and
       # before the roads and water, which cross it
-      shelled = Front(front, size, pixels, preset, seed, woods, rivers)
+      shelled = Front(front, size, pixels, preset, seed, woods, rivers, coarse_front)
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
     paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
@@ -1969,6 +1973,19 @@ def add_arguments(p):
   p.add_argument("--front", metavar="MASK",
                  help="a grayscale mask over the same extent, as `terrainfu front` draws: where it is white, paint no man's "
                       "land, cratered and trench-cut, in place of the fields, fading out where it does")
+  p.add_argument("--fields-size", type=float, nargs=2, metavar=("X", "Y"),
+                 help="cut the fields as a terrain of this size would, wrapped over this one: a map's ring, painted over a larger world, "
+                      "then has the map's own fields at its edge, which line up across it (default: the terrain's own size)")
+  p.add_argument("--front-coarse", action="store_true",
+                 help="paint the front for texels too wide to hold a trench: its earth and the craters that they hold, no trenches or wire, "
+                      "as a ring's ground at 8 units a texel (the full painter makes a raster of the world at 4 units a cell)")
+  p.add_argument("--edge-ring", metavar="JPEG",
+                 help="the ring's ground of this season, as `terrainfu ground` painted it over the whole world: the map's own ground "
+                      "is eased into its colour over --edge-ease units at the map's edge, for a map with a ring (see `terrainfu ring`)")
+  p.add_argument("--edge-ring-size", type=float, default=64000.0, help="the ring's extent (default 64000)")
+  p.add_argument("--edge-ease", type=float, default=350.0, help="the distance over which the ground eases into the ring's (default 350)")
+  p.add_argument("--edge-soften", type=float, default=0.0,
+                 help="and over it takes this share, from 0 to 1, of the way to the softness of the ring's texels (default 0)")
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
@@ -2065,7 +2082,11 @@ def run(args) -> int:
     rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
                                garden_city, getattr(args, "snowline", None), built,
                                keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
-                               args.roughness, road_widths, rails)
+                               args.roughness, road_widths, rails, getattr(args, "front_coarse", False),
+                               tuple(args.fields_size) if getattr(args, "fields_size", None) else None)
+    if getattr(args, "edge_ring", None):
+      from .ringedge import ease_into_ring
+      rgb = ease_into_ring(rgb, args.size[0], args.edge_ring, args.edge_ring_size, args.edge_ease, args.edge_soften)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:

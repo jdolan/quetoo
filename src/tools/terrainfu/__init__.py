@@ -11,6 +11,9 @@
   grade       grades the heightmap along the terrain map's rivers, so that their water lies just below their banks
   town        keeps of a city mask only its towns, at the points given, and not its villages
   brushes     makes the terrain's brushes, worldspawn and sky box from the heightmap
+  ring-heights makes the heights of the land beyond a map's edge, the ring, over the whole world square
+  ring-world  makes the world's heightmap and terrain map, for ground to paint the ring from
+  ring        stands that land as coarse brushes of its own, beyond the map's, and the sky box about it
   ground      paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
   front       draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
   roadnet     writes a map's roads between its hubs as path_corner chains for the vehicles that drive on them
@@ -48,6 +51,10 @@ COMMANDS = {
   "town": ("town", "Keep of a city mask only its towns, at the points given, and not its villages."),
   "brushes": ("brushes", "Build terrain from a grayscale heightmap as integer-exact Valve 220 brushwork, centered "
                          "on the origin, and optionally enclose it in a box of sky."),
+  "ring-heights": ("ringheights", "Make the heights of the land beyond a map's edge, the ring, over the whole world square."),
+  "ring-world": ("ringworld", "Make the heightmap and terrain map of the whole world square, for `terrainfu ground` to paint a map's ring from."),
+  "ring": ("ring", "Stand the land beyond a map's edge as coarse brushes with a texture of their own, a stage of the map's pipe, and "
+                   "a sky box about the world."),
   "ground": ("ground", "Paint the ground of a whole terrain into one texture, from its heightmap and terrain map."),
   "front": ("front", "Draw the mask of no man's land, a band of cratered, trench-cut ground, from a few points."),
   "roadnet": ("roadnet", "Write the roads between a map's hubs as chains of path_corner, one a road, for its vehicles."),
