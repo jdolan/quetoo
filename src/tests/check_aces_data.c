@@ -27,6 +27,7 @@
 #include "bg_vehicle.h"
 #include "cg_parts.h"
 #include "collision/entity.h"
+#include "common/image.h"
 
 /**
  * @brief The most materials that the client reads in a model's skin: its `CG_MAX_MODEL_SKIN_MAPS`, in `cg_client.h`, which a
@@ -463,6 +464,116 @@ START_TEST(check_Aces_ScenarioVehicles) {
   for (int32_t i = 0; i < maps.count; i++) {
     Fs_Enumerate(va("%s/*.ent", maps.names[i]), Test_ScenarioVehicles, (void *) &files);
   }
+} END_TEST
+
+/**
+ * @brief What `Test_ScenarioMasks` is asked, and tells: the map whose scenarios are read, and how many masks it looked for.
+ */
+typedef struct {
+  const char *map;
+  int32_t looked;
+} Test_MaskCount;
+
+/**
+ * @return True if the data holds an image of that name, as the client game finds one: `Img_LoadSurface`'s formats, by name alone.
+ */
+static bool Test_MaskExists(const char *name) {
+
+  int64_t size, modified;
+  return Img_StatSurface(name, &size, &modified);
+}
+
+/**
+ * @brief Holds the masks that a scenario's trees and grass grow in to the data: each `misc_vegetation` and `misc_grass` names one,
+ * or grows in its map's own, `charts/<map>/terrain` for a tree and `charts/<map>/grass` for grass, and a mask that is not there makes
+ * the client game warn and drop every plant of the entity, which the level then has none of. A mask of "" is none, and the plants grow anywhere.
+ */
+static void Test_ScenarioMasks(const char *path, void *data) {
+
+  Test_MaskCount *count = data;
+
+  void *buffer;
+  if (Fs_Load(path, &buffer) <= 0) {
+    return;
+  }
+
+  List *defs = Entity_LoadAll(buffer);
+  Fs_Free(buffer);
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    const Entity *def = node->element;
+    const char *classname = Entity_Value(def, "classname")->string;
+
+    const char *fallback;
+    if (!Str_Compare(classname, "misc_vegetation")) {
+      fallback = "terrain";
+    } else if (!Str_Compare(classname, "misc_grass")) {
+      fallback = "grass";
+    } else {
+      continue;
+    }
+
+    char name[MAX_QPATH];
+
+    const Entity *mask = Entity_Value(def, "mask");
+    if (mask->parsed & ENTITY_STRING) {
+      Str_Copy(name, mask->string, sizeof(name));
+    } else {
+      Str_Format(name, sizeof(name), "charts/%s/%s", count->map, fallback);
+    }
+
+    if (!*name) {
+      continue;
+    }
+
+    count->looked++;
+
+    ck_assert_msg(Test_MaskExists(name), "%s: a %s at %s grows in the mask %s, which is not an image in the data", path, classname,
+                  Entity_Value(def, "origin")->string, name);
+  }
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(defs);
+}
+
+/**
+ * @brief A shipped scenario's trees and grass grow in masks that are in the data. Where the data holds no charts at all, which in CI
+ * it does not, there is nothing to hold them to, and the test says that it was skipped.
+ */
+START_TEST(check_Aces_ScenarioMasks) {
+
+  ck_assert(!Test_MaskExists("charts/no-such-map/vegetation"));
+
+  static Test_ScenarioMaps charts;
+  memset(&charts, 0, sizeof(charts));
+  Fs_Enumerate("charts/*", Test_ScenarioMap, &charts);
+
+  if (!charts.count) {
+    fprintf(stderr, "check_Aces_ScenarioMasks: SKIPPED: there are no charts in ACES_DATA\n");
+    return;
+  }
+
+  static Test_ScenarioMaps maps;
+  memset(&maps, 0, sizeof(maps));
+  Fs_Enumerate("scenarios/*", Test_ScenarioMap, &maps);
+
+  // every folder of scenarios is a map's, whose charts a scenario that has trees or grass is held to; the data holds no more
+  // than the maps' own, but for what another test writes beside them
+  int32_t looked = 0;
+
+  for (int32_t i = 0; i < maps.count; i++) {
+
+    Test_MaskCount count = { .map = Basename(maps.names[i]) };
+    Fs_Enumerate(va("%s/*.ent", maps.names[i]), Test_ScenarioMasks, &count);
+
+    looked += count.looked;
+  }
+
+  // and there are some, or the test holds nothing
+  ck_assert_int_gt(looked, 0);
 } END_TEST
 
 /**
@@ -1279,6 +1390,7 @@ void Test_AddDataTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_Nations);
   tcase_add_test(tcase, check_Aces_VehicleData);
   tcase_add_test(tcase, check_Aces_ScenarioVehicles);
+  tcase_add_test(tcase, check_Aces_ScenarioMasks);
   tcase_add_test(tcase, check_Aces_AircraftInvariants);
   tcase_add_test(tcase, check_Aces_AircraftRobustness);
   tcase_add_test(tcase, check_Aces_HeavyFighters);
