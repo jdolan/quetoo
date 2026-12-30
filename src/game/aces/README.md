@@ -194,6 +194,9 @@ of a fight, a flare or their own team's flak. `sv_minClients` fills a match with
   it. See [Anti-aircraft guns](#anti-aircraft-guns).
 - **Machine gun nests.** Machine guns guard the aerodromes, the balloons and the lines against an aircraft
   that comes down low, and walk their tracer onto it. See [Machine gun nests](#machine-gun-nests).
+- **The edge of the map.** The land goes on past the edge of the chart, with nothing out there to fight for. A player
+  who crosses it is told, "You have left the map. Turn back", across the middle of the screen, until they are over the
+  chart again. Nothing turns their aircraft for them. Bots keep within it.
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
 

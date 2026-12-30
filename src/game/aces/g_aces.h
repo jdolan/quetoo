@@ -303,6 +303,11 @@ typedef struct {
   uint32_t damageReportTime;
 
   /**
+   * @brief When it is next seen whether the pilot has left the chart, which they are told of until they return.
+   */
+  uint32_t offChartTime;
+
+  /**
    * @brief The wakes that each propeller last closed, the newest first, and its running: a wake with no time,
    * `t1` of 0, is none; the newest of a propeller that has begun to run but not yet closed one is a point, at
    * the hub, from which its first runs. They are told again with the next, so that a message lost, or a client
@@ -2408,6 +2413,13 @@ bool G_InitEntity_Aces(GameEntity *ent);
 bool G_Allows(int32_t realism);
 
 // g_aces_client.c
+
+/**
+ * @brief Gives, in `bounds`, the rectangle of the level that its chart covers, in x and y, as the worldspawn's
+ * `chart_bounds` has it.
+ * @return False if the level has no chart.
+ */
+bool G_ChartBounds(Box3 *bounds);
 
 /**
  * @return Whose ground the point is on, as charts/<map>/teams.dat gives it: 1 for the first team's, 2 for the
