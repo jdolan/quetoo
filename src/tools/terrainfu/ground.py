@@ -40,7 +40,7 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import load_gray, load_rgb, open_image, smoothstep
+from toolcommon import load_gray, load_rgb, open_image, save_image, smoothstep
 
 from . import country, par
 from .front import FRONT, Front
@@ -2003,9 +2003,9 @@ def save_height(height, path: str, quality: int) -> None:
   from PIL import Image
   image = Image.fromarray(np.round(np.clip(height, 0.0, 1.0) * 255).astype(np.uint8), "L")
   if path.lower().endswith(".png"):
-    image.save(path, optimize=True)
+    save_image(image, path, optimize=True)
   else:
-    image.save(path, quality=quality, optimize=True)
+    save_image(image, path, quality=quality, optimize=True)
 
 EPILOG = ("The texture's first texel lies at the terrain's north-west corner, where the heightmap's first pixel "
           "lies. Stretch it over the terrain with `terrainfu brushes --texture-span`.")
@@ -2121,7 +2121,7 @@ def add_arguments(p):
 
 def save(rgb, path: str, quality: int):
   from PIL import Image
-  Image.fromarray(np.round(np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(path, quality=quality, optimize=True)
+  save_image(Image.fromarray(np.round(np.clip(rgb, 0.0, 1.0) * 255).astype(np.uint8), "RGB"), path, quality=quality, optimize=True)
 
 
 def run(args) -> int:

@@ -136,11 +136,22 @@ def normal_map(height, texels_per_metre: float):
   return n * 0.5 + 0.5
 
 
+def save_image(image, path, **options):
+  """Saves the PIL `image` as `path`, in the format that its extension says, under a name of its own first and then renamed, so that no one who reads `path`
+  while it is being written reads half of it: quemap, which sizes a map's textures, runs beside the painter."""
+  from PIL import Image
+  import os
+  format = Image.registered_extensions()[os.path.splitext(path)[1].lower()]
+  part = path + ".part"
+  image.save(part, format=format, **options)
+  os.replace(part, path)
+
+
 def save_picture(array, path):
   """Writes an array of colours from 0 to 255 as the image at `path`."""
   import numpy as np
   from PIL import Image
-  Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)).save(path, quality=90)
+  save_image(Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)), path, quality=90)
 
 
 def write_texture(path, colour, height, snow, texels_per_metre, shine=None):
