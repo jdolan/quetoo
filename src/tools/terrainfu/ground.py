@@ -975,13 +975,25 @@ def _noise(rng, pixels: int, size: float, wavelength: float):
   coarse = max(4, int(round(size / wavelength)) + 3)
   if wavelength < size / pixels:
     # below a texel, a spline sampled once a texel is independent noise, and its lattice is larger than the picture (3 units in a world of 64 km
-    # is 21,336 across, 13 s and gigabytes at 2048): draw a value a texel, from a stream of its own that the generator's state names,
-    # and the generator is left as it is, so that the next field it draws is not the one that followed the lattice
-    own = np.random.default_rng(rng.integers(2 ** 63))
+    # is 21,336 across, 13 s and gigabytes at 2048): draw a value a texel, from a stream of its own that the generator's state names, and
+    # draw the lattice the generator would have, a band at a time and let it go. What a field draws from the generator is the lattice's, whatever
+    # the picture's texels, so that the fields drawn after it, and the craters, are where they are at any resolution
+    own = np.random.default_rng(_state_words(rng))
+    for row in range(0, coarse, SUBTEXEL_BAND):
+      rng.standard_normal((min(SUBTEXEL_BAND, coarse - row), coarse))
     field = own.standard_normal((pixels, pixels), dtype=np.float32)
     return (field / (2.5 * field.std())).astype(np.float32)
   field = par.lattice(rng.standard_normal((coarse, coarse)), pixels)
   return (field / (2.5 * field.std())).astype(np.float32)
+
+
+SUBTEXEL_BAND = 1024  # rows of a skipped lattice drawn at once
+
+
+def _state_words(rng):
+  """The generator's state, as the words that seed another: what a stream drawn beside it is named for."""
+  state = rng.bit_generator.state["state"]
+  return [state["state"] & 0xFFFFFFFFFFFFFFFF, state["state"] >> 64, state["inc"] & 0xFFFFFFFFFFFFFFFF, state["inc"] >> 64]
 
 
 def blobs(rng, pixels: int, size: float, wavelength: float):

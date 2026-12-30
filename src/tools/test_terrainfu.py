@@ -3648,14 +3648,14 @@ if __name__ == "__main__":
 class SubTexelNoiseTest(unittest.TestCase):
     """noise() below a texel: a value a texel, the generator left where the lattice would have left it."""
 
-    def test_the_generator_moves_on_by_one_draw_and_two_fields_in_a_row_differ(self):
+    def test_the_generator_is_left_as_the_lattice_left_it_and_two_fields_in_a_row_differ(self):
         from terrainfu import ground
         a, b = np.random.default_rng(5), np.random.default_rng(5)
         one = ground.noise(a, 64, 6400.0, 3.0)  # a texel is 100 units: below it, a lattice of 2,136 across that is not built
         two = ground.noise(a, 64, 6400.0, 3.0)
         self.assertFalse(np.array_equal(one, two))
-        b.integers(2 ** 63)
-        b.integers(2 ** 63)
+        b.standard_normal((2136, 2136))
+        b.standard_normal((2136, 2136))
         self.assertEqual(a.standard_normal(4).tolist(), b.standard_normal(4).tolist())
 
     def test_it_is_as_wide_as_the_noise_it_stands_for(self):
