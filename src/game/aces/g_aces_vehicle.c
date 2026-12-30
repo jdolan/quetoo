@@ -105,13 +105,13 @@ static const struct {
 /**
  * @see g_aces.h
  */
-GameVehicle gameVehicles[G_MAX_VEHICLES];
+GameVehicle gameVehicles[PM_MAX_VEHICLES];
 
 /**
  * @see g_aces.h
  */
 GameVehicle *G_Vehicle(const GameEntity *ent) {
-  return (GameVehicle *) G_Prop_Find((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
+  return (GameVehicle *) G_Prop_Find((GameProp *) gameVehicles, sizeof(*gameVehicles), PM_MAX_VEHICLES, ent, G_Vehicle_Think);
 }
 
 /**
@@ -735,7 +735,7 @@ static float G_Vehicle_Clearance(const GameVehicle *v, bool *wreck, bool *firm) 
   float limit = FLT_MAX;
   *wreck = *firm = false;
 
-  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
+  for (int32_t i = 0; i < PM_MAX_VEHICLES; i++) {
 
     const GameVehicle *w = &gameVehicles[i];
     if (w == v || !w->ent || !w->ent->inUse || w->ent->Think != G_Vehicle_Think) {
@@ -1070,7 +1070,7 @@ static const PMoveVehicle *G_Vehicle_Type(GameEntity *ent, PMoveVehicleKind kind
  */
 static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, const PMoveVehicle *type, bool first) {
 
-  GameVehicle *v = (GameVehicle *) G_Prop_Slot((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, ent, G_Vehicle_Think);
+  GameVehicle *v = (GameVehicle *) G_Prop_Slot((GameProp *) gameVehicles, sizeof(*gameVehicles), PM_MAX_VEHICLES, ent, G_Vehicle_Think);
   if (!v) {
     G_Warn("Too many vehicles: %s @ %s\n", ent->classname, vtos(ent->s.origin));
     G_FreeEntity(ent);
@@ -1239,7 +1239,7 @@ static void G_Vehicle_Spawn(GameEntity *ent, const GameTeam *team, PMoveVehicleK
  */
 void G_InitVehicles(void) {
 
-  for (int32_t i = 0; i < G_MAX_VEHICLES; i++) {
+  for (int32_t i = 0; i < PM_MAX_VEHICLES; i++) {
 
     GameVehicle *v = &gameVehicles[i];
     if (!G_Prop_IsInUse((const GameProp *) v, G_Vehicle_Think)) {

@@ -35,6 +35,11 @@
 #define PM_MAX_VEHICLE_TYPES 32
 
 /**
+ * @brief The most vehicles, cars and vessels that a level stands, which the game's table of them and the client game's markers hold.
+ */
+#define PM_MAX_VEHICLES 128
+
+/**
  * @brief The most bodies, apart from its team's, that a type may come in.
  */
 #define PM_MAX_VEHICLE_VARIANTS 8
@@ -228,3 +233,26 @@ typedef struct {
  */
 void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t stamp, uint32_t now, bool fresh,
                       Vec3 *drawOrigin, Vec3 *drawAngles);
+
+/**
+ * @brief How near, in metres, one car of a train stands to the next for them to be one train, and one vehicle of a convoy to
+ * the next for them to be one convoy: a coupling's gap and a car's length are 8 metres at the most, a lorry's and its gap 10,
+ * and a convoy that is held at a junction stretches to the half of this. Cars that are cut off from their train and stand
+ * where they were left are a train of their own once they are this far from the rest.
+ */
+#define PM_VEHICLE_TRAIN_REACH 30.f
+#define PM_VEHICLE_CONVOY_REACH 50.f
+
+/**
+ * @brief Groups vehicles that stand together: those of one `kind`, which an entity's `model1` says, and one team, whose
+ * vehicles are no more than `reach` apart, or are joined by others that are, as a train's cars are and a convoy's lorries.
+ * It is what a marker is for: one for a train, and not for each car.
+ * @param origins Where the vehicles are.
+ * @param keys What they are: a kind and a team, as one number, which only equals are grouped by.
+ * @param count The number of vehicles.
+ * @param reach The most that two of a group may be apart, in metres, that are next to each other in it.
+ * @param groups Receives each vehicle's group: the index of the first of its group, so that `groups[i] == i` for a
+ * group's first and only that one.
+ * @return The number of groups.
+ */
+int32_t Pm_VehicleGroups(const Vec3 *origins, const int32_t *keys, int32_t count, float reach, int32_t *groups);

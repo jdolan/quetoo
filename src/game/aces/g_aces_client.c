@@ -610,7 +610,7 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
   G_Prop_Forget((GameProp *) gameBalloons, sizeof(*gameBalloons), G_MAX_BALLOONS, cl->ps.client);
   G_Prop_Forget((GameProp *) gameGroundGuns, sizeof(*gameGroundGuns), G_MAX_GROUND_GUNS, cl->ps.client);
   G_Prop_Forget((GameProp *) gameParkedAircraft, sizeof(*gameParkedAircraft), G_MAX_PARKED_AIRCRAFT, cl->ps.client);
-  G_Prop_Forget((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, cl->ps.client);
+  G_Prop_Forget((GameProp *) gameVehicles, sizeof(*gameVehicles), PM_MAX_VEHICLES, cl->ps.client);
 
   G_ForgetTouches(cl);
 }

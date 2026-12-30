@@ -1383,6 +1383,73 @@ START_TEST(vehicles_move_every_fourth_frame) {
 END_TEST
 
 /**
+ * @brief A train is one marker, and not a marker a car: the cars of one kind and team that stand within the reach of the one
+ * before, however long the train, are one group, and one that is cut off and left is a group of its own. A convoy of the other
+ * team that passes by, or a train of another kind, is another.
+ */
+START_TEST(vehicles_that_stand_together_are_one_group) {
+
+  // a train of a locomotive and four cars, 8 metres apart, along x
+  const int32_t train = 1, enemy = 2, convoy = 3;
+
+  Vec3 origins[16];
+  int32_t keys[16], groups[16];
+  int32_t count = 0;
+
+  for (int32_t i = 0; i < 5; i++) {
+    origins[count] = MakeVec3(1000.f + 8.f * i, 500.f, 10.f);
+    keys[count++] = train;
+  }
+
+  // a car of the enemy's train that stands among them, the other team's, which is no part of the first
+  origins[count] = MakeVec3(1016.f, 500.f, 10.f);
+  keys[count++] = enemy;
+
+  // a convoy of three, 10 metres apart, a kilometre off, and another of one kind and team that is far from it
+  for (int32_t i = 0; i < 3; i++) {
+    origins[count] = MakeVec3(5000.f + 10.f * i, 0.f, 0.f);
+    keys[count++] = convoy;
+  }
+
+  origins[count] = MakeVec3(-3000.f, 0.f, 0.f);
+  keys[count++] = convoy;
+
+  ck_assert_int_eq(Pm_VehicleGroups(origins, keys, count, PM_VEHICLE_TRAIN_REACH, groups), 4);
+
+  for (int32_t i = 0; i < 5; i++) {
+    ck_assert_int_eq(groups[i], 0);
+  }
+
+  ck_assert_int_eq(groups[5], 5);
+  ck_assert_int_eq(groups[6], 6);
+  ck_assert_int_eq(groups[7], 6);
+  ck_assert_int_eq(groups[8], 6);
+  ck_assert_int_eq(groups[9], 9);
+
+  // a chain is one group however long: each is within reach of the next, and none is of the first
+  count = 0;
+  for (int32_t i = 0; i < 12; i++) {
+    origins[count] = MakeVec3(8.f * i, 0.f, 0.f);
+    keys[count++] = train;
+  }
+  ck_assert_int_eq(Pm_VehicleGroups(origins, keys, count, PM_VEHICLE_TRAIN_REACH, groups), 1);
+
+  // a car cut off from the rest, which the train drove away from, is a group of its own once it is out of reach
+  origins[count - 1] = MakeVec3(8.f * 11.f + PM_VEHICLE_TRAIN_REACH + 1.f, 0.f, 0.f);
+  ck_assert_int_eq(Pm_VehicleGroups(origins, keys, count, PM_VEHICLE_TRAIN_REACH, groups), 2);
+  ck_assert_int_eq(groups[count - 1], count - 1);
+
+  // the groups meet by a vehicle that stands between them, listed after both: the lower index is the group's
+  Vec3 meet[3] = { MakeVec3(0.f, 0.f, 0.f), MakeVec3(50.f, 0.f, 0.f), MakeVec3(25.f, 0.f, 0.f) };
+  const int32_t same[3] = { 1, 1, 1 };
+  ck_assert_int_eq(Pm_VehicleGroups(meet, same, 3, PM_VEHICLE_TRAIN_REACH, groups), 1);
+  ck_assert_int_eq(groups[0] + groups[1] + groups[2], 0);
+
+  ck_assert_int_eq(Pm_VehicleGroups(meet, same, 0, PM_VEHICLE_TRAIN_REACH, groups), 0);
+}
+END_TEST
+
+/**
  * @brief The client game draws a vehicle on the line through its states, which come every `PM_VEHICLE_INTERVAL`, each at the
  * time of the server's frame that it came in, a `PM_VEHICLE_DELAY` behind: the angles the short way round, a state that
  * has not changed is no new one, and one that jumps, a new entity, or one that has come back into the frame is drawn as it
@@ -2173,4 +2240,5 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, type_names_the_sound_that_it_makes);
   tcase_add_test(tcase, vehicles_move_every_fourth_frame);
   tcase_add_test(tcase, vehicle_is_drawn_between_its_states);
+  tcase_add_test(tcase, vehicles_that_stand_together_are_one_group);
 }

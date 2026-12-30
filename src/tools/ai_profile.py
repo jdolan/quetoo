@@ -269,7 +269,15 @@ def cmd_run(args):
     if log.exists():
         log.unlink()
 
-    command = [str(dedicated), '-p', str(out / 'stage'), '-w', str(write),
+    # data that is not the installed is read first, as aces_lines reads it: its folder is named for the game, and its parent is the path
+    paths = []
+    if args.data:
+        data = Path(args.data).resolve()
+        if data.name != args.module:
+            sys.exit(f'{data} is not a {args.module} game directory: its name is not {args.module}')
+        paths = ['-p', str(data.parent)]
+
+    command = [str(dedicated), *paths, '-p', str(out / 'stage'), '-w', str(write),
                '+set', 'sv_public', '0',
                '+set', 'net_port', str(args.port),
                '+set', 'rconPassword', RCON_PASSWORD,
@@ -1221,6 +1229,7 @@ def main():
     p.add_argument('--out', help='the directory for the stage, the write directory and server.log')
     p.add_argument('--tree', help='the tree whose build to run, by default this one')
     p.add_argument('--scenario', help="the map's scenario to play, as `map <map> <scenario>` plays it, in aces")
+    p.add_argument('--data', help="a game directory to read before the installed one, named for the module, as a worktree's data is")
     p.set_defaults(func=cmd_run)
 
     p = sub.add_parser('suite', help='a match on each map of a set, several at a time')

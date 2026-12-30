@@ -318,6 +318,9 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
     { self->artillery, played.artillery, template.artillery },
     { self->flak, played.flak, template.flak },
     { self->nests, played.nests, template.nests },
+    { self->vehicles, played.vehicles, template.vehicles },
+    { self->trains, played.trains, template.trains },
+    { self->vessels, played.vessels, template.vessels },
   };
 
   for (size_t i = 0; i < lengthof(toggles); i++) {
@@ -483,6 +486,9 @@ static void fly(Button *button) {
     .artillery = ((Control *) this->artillery)->state & ControlStateSelected,
     .flak = ((Control *) this->flak)->state & ControlStateSelected,
     .nests = ((Control *) this->nests)->state & ControlStateSelected,
+    .vehicles = ((Control *) this->vehicles)->state & ControlStateSelected,
+    .trains = ((Control *) this->trains)->state & ControlStateSelected,
+    .vessels = ((Control *) this->vessels)->state & ControlStateSelected,
   };
 
   // the flights, whose aircraft are named by their options' values, one more than their index
@@ -628,6 +634,9 @@ static void loadView(ViewController *self) {
     MakeOutlet("artillery", &this->artillery),
     MakeOutlet("flak", &this->flak),
     MakeOutlet("nests", &this->nests),
+    MakeOutlet("vehicles", &this->vehicles),
+    MakeOutlet("trains", &this->trains),
+    MakeOutlet("vessels", &this->vessels),
     MakeOutlet("friendlyACount", &this->flights[0].count),
     MakeOutlet("friendlyAAircraft", &this->flights[0].aircraft),
     MakeOutlet("friendlyAAerodrome", &this->flights[0].aerodrome),
@@ -704,7 +713,7 @@ static void loadView(ViewController *self) {
   $(this->team, addOption, "Central Powers", (ident) 2);
   $(this->team, selectOptionWithValue, (ident) 1);
 
-  ToggleSwitch *toggles[] = { this->balloons, this->artillery, this->flak, this->nests };
+  ToggleSwitch *toggles[] = { this->balloons, this->artillery, this->flak, this->nests, this->vehicles, this->trains, this->vessels };
   for (size_t i = 0; i < lengthof(toggles); i++) {
     ((Control *) toggles[i])->state = ControlStateSelected;
   }

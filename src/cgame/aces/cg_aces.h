@@ -526,6 +526,12 @@ void Cg_LoadVehicles(void);
 bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e);
 
 /**
+ * @return What the model stands on, as a `PMoveVehicleKind`, if it is a vehicle's, or -1: an entity is known for a vehicle by its
+ * `model1`.
+ */
+int32_t Cg_VehicleKind(int32_t model);
+
+/**
  * @brief Plays the sounds of the vehicles that Cg_AddVehicle has found running and in earshot this frame: a loop each, at one
  * pitch whatever the speed, from the vehicle that is the loudest, up to `CG_VEHICLE_SOUNDS` of them, so that a convoy does not
  * take every channel. Once a frame, after the entities are added.

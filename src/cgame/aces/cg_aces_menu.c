@@ -303,6 +303,19 @@ static bool *Cg_ScenarioChoice(CGameScenario *scenario, const Entity *entity, CG
     return &scenario->nests;
   }
 
+  // a lorry, a car of a train and a vessel, of a team or a civilian's: func_vehicle, func_vehicle_team1 and the rest
+  if (!strncmp(classname, "func_vehicle", 12)) {
+    return &scenario->vehicles;
+  }
+
+  if (!strncmp(classname, "func_train", 10)) {
+    return &scenario->trains;
+  }
+
+  if (!strncmp(classname, "func_vessel", 11)) {
+    return &scenario->vessels;
+  }
+
   // the points that an artillery piece fires at
   if (!strcmp(classname, "info_notnull") && *value(entity, "team")->string) {
     return &scenario->artillery;
