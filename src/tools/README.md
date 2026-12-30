@@ -701,7 +701,11 @@ texel of the ring's (`--edge-ring-size` over `--edge-ring-pixels`). The ring's g
 `terrainfu ground --edge-map GROUND.jpg --edge-ease 350 --fields-size MAP MAP` finds each texel beyond the edge a nearest point of it, and
 if the ring's colour there, at the scale of a field (24 units), is within 0.1 of that point's (the same field, going on) multiplies it by
 the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
-the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted.
+the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted, and so is a river's water (the terrain map's blue,
+smoothstep from 0.25 to 0.75): what the map's ground has there is what lies under the river's own look on the map, so that carried onto the ring it is a colour that
+nobody sees on the map (the snow-melt green of a spring, the mottle of a winter), and the river's colour steps at the edge. The ring's water is a preset's `water`,
+and a preset's `ring`, a `water` colour for each season and the `shine` keys that it names, which only the ring's paint takes, is for a map whose water is drawn otherwise
+there: set it from the stills of the river's mouth, the map's water and the ring's, measured in each season.
 
 The seam that is left shows from the air, and the ground's sharpness with it, so a map with a ring has a belt of trees over it, all the way
 round the edge: `terrainfu treeline WORLD-TERRAIN.png OUT.png --world-size 64000 --size 16224 --terrain charts/<map>/terrain.png [--front

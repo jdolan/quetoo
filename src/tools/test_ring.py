@@ -350,6 +350,32 @@ class RingEdgeTest(unittest.TestCase):
     # the map's own square is not touched, nor the ring beyond the reach
     self.assertTrue(np.array_equal(carried[33:95, 33:95], ring[33:95, 33:95]))
 
+  def test_a_presets_ring_water_and_shine_are_the_rings_alone(self):
+    from terrainfu import ground
+    preset = {"water": (1, 2, 3), "shine": {"water": 0.85, "fields": 0.1}, "ring": {"water": {"winter": (9, 9, 9)}, "shine": {"water": 0.2}}}
+    ring = ground.ring_preset(preset, "winter")
+    self.assertEqual(ring["water"], (9, 9, 9))
+    self.assertEqual(ring["shine"], {"water": 0.2, "fields": 0.1})
+    self.assertEqual(preset["water"], (1, 2, 3))
+    self.assertEqual(preset["shine"]["water"], 0.85)
+    plain = {"water": (1, 2, 3)}
+    self.assertIs(ground.ring_preset(plain, "summer"), plain)
+    # and the map's ground, as season_preset makes it, has the preset's
+    self.assertEqual(ground.season_preset(ground.PRESETS["grappa"], "summer")["shine"]["water"], 0.85)
+
+  def test_the_water_is_not_carried(self):
+    from terrainfu import ringedge
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    keep = np.zeros((128, 128), np.float32)
+    keep[56:72, :32] = 1.0  # a river that leaves by the west edge
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      Image.fromarray(np.full((128, 128, 3), round(0.36 * 255), np.uint8)).save(path)
+      carried = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0, keep=keep)
+    # the river stays the ring's own, its bank beside it takes the map's
+    self.assertTrue(np.array_equal(carried[58:70, :32], ring[58:70, :32]))
+    self.assertAlmostEqual(float(carried[40, 31, 0]), 0.36, delta=0.01)
+
   def test_a_field_that_begins_beyond_the_edge_is_left_as_the_ring_painted_it(self):
     ring = np.full((128, 128, 3), 0.30, np.float32)
     ring[:, :24] = 0.80
@@ -532,6 +558,59 @@ class RingCoursesTest(unittest.TestCase):
     self.assertGreater(slant.length, 500.0)   # it meets the river's band at about 530, ROAD_CLEAR before its bank
     self.assertLess(slant.length, 560.0)
     self.assertNotIn(near, kept)
+
+  def road(self, k, point, out, slope, width=8.0, length=28000.0):
+    from terrainfu.ringlines import Course
+    along = (-out[1], out[0])
+    return Course({"point": point, "out": out, "along": along, "slope": slope}, k, width, length, 0.0, False)
+
+  def test_of_roads_that_leave_close_together_a_few_go_on_apart_and_the_rest_fade_in_the_belt(self):
+    from terrainfu.ringlines import ROAD_APART, ROAD_BELT, thin_roads
+    east = (1.0, 0.0)
+    # three that leave 100 apart and run on parallel; one that leaves 2,000 away; one that leaves crossing the first's way
+    a = self.road(100, (128.0, 0.0), east, 0.0, width=12.0)
+    b = self.road(101, (128.0, 100.0), east, 0.0, width=8.0)
+    c = self.road(102, (128.0, 200.0), east, 0.2, width=8.0)
+    far = self.road(103, (128.0, 2000.0), east, 0.0, width=8.0)
+    cross = self.road(104, (128.0, 400.0), east, -0.5, width=10.0)
+    roads = [a, b, c, far, cross]
+    thin_roads(roads, half=32000.0)
+    self.assertEqual(a.length, 28000.0)        # the widest of its neighbours goes on
+    self.assertEqual(far.length, 28000.0)      # one that is far from it does too
+    for road in (b, c):                        # those within ROAD_APART of it, past the belt, fade out in the belt
+      self.assertEqual(road.length, ROAD_BELT)
+    self.assertEqual(cross.length, ROAD_BELT)  # and one that would cross it
+    # those that go on are apart from one another from the belt out
+    import numpy as np
+    outs = np.arange(ROAD_BELT, 28000.0, 50.0)
+    ax, ay = a.axis(outs)
+    fx, fy = far.axis(outs)
+    self.assertGreaterEqual(float(np.min(np.hypot(ax[:, None] - fx[None, :], ay[:, None] - fy[None, :]))), ROAD_APART)
+
+  def test_a_road_that_a_river_cut_short_keeps_its_length_and_is_not_faded(self):
+    from terrainfu.ringlines import ROAD_BELT, cut_roads, thin_roads
+    river = self.river(length=3000.0)
+    river.taper, river.fades, river.grow = False, False, 1.0
+    stub = self.road(100, (128.0, -400.0), (1.0, 0.0), 0.5, length=28000.0)
+    free = self.road(101, (128.0, 3000.0), (1.0, 0.0), 0.0, length=28000.0)
+    roads = cut_roads([stub, free], [river])
+    stopped = stub.length
+    self.assertLess(stopped, 28000.0)
+    thin_roads(roads, half=32000.0)
+    self.assertEqual(stub.length, stopped)
+    self.assertEqual(free.length, 28000.0)
+    self.assertGreater(stopped, ROAD_BELT)
+
+  def test_the_map_with_a_reach_thins_its_roads_and_without_one_leaves_them_as_they_were(self):
+    from terrainfu.ringlines import ROAD_BELT, ROAD_LENGTH, world_courses
+    terrain = np.zeros((2000, 2000, 3), dtype=np.uint8)
+    # two roads that leave the east border 200 units apart, 10 wide, across 20000 units at 10 a texel
+    for y in (1000, 1020):
+      terrain[y - 1:y + 1, 1900:, 0] = 255
+    _, as_was = world_courses(terrain, 20000.0)
+    self.assertEqual([road.length for road in as_was], [ROAD_LENGTH, ROAD_LENGTH])
+    _, thinned = world_courses(terrain, 20000.0, reach=22000.0, half=32000.0)
+    self.assertEqual(sorted(road.length for road in thinned), [ROAD_BELT, 22000.0])
 
   def test_the_leaves_follow_a_rivers_bed_and_the_surface_is_cut_by_it(self):
     from terrainfu.ringlines import river_zones

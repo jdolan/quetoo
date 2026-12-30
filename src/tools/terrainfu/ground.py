@@ -882,6 +882,32 @@ for _name in ("picardy", "verdun", "st-mihiel", "argonne", "flanders", "vosges",
     PRESETS[_name]["seasons"].setdefault(_season, {}).update(earth=EARTH[_season], front_earth=FRONT_EARTH[_season])
 
 
+# Grappa's rivers in the ring. They were the alpine preset's, a dark green-grey in every season, that the specular map's shine of 0.85 lifted to a pale grey
+# (summer drawn 128 125 114, where the map's is 48 56 41), and in winter the map's water is ice and the ring's was not. So the ring's shine of water is low,
+# and each season's water is set from what is drawn: the stills of the river's mouth, 700 m up at 12:30, the map's water and the ring's, which agree to within
+# 3 in each channel (the ring's picture was tried with a colour added to its water, and the painter run once with the colour found). At 17:15 the ring's
+# summer water is 20 lighter than the map's, with its specular at 0 as well, so that it is not the shine. The map's own ground keeps the preset's
+PRESETS["grappa"]["ring"] = {
+  "shine": {"water": 0.15},
+  "water": {"summer": (53, 64, 52), "spring": (50, 59, 47), "autumn": (63, 60, 47), "winter": (228, 229, 232)},
+}
+
+
+def ring_preset(preset: dict, season: str) -> dict:
+  """A preset, already as it looks in a season, as the ring of a map paints it: where it has a `ring`, the water's colour of each season and the
+  shine's keys that it names are the ring's own. The map's ground does not take them: its water is drawn by brushes that cover the ground's, so that a
+  map's preset gives the ring no colour for its river that it would be drawn in."""
+  ring = preset.get("ring")
+  if not ring:
+    return preset
+  out = dict(preset)
+  if "water" in ring:
+    out["water"] = ring["water"][season]
+  if "shine" in ring:
+    out["shine"] = {**preset["shine"], **ring["shine"]}
+  return out
+
+
 def season_preset(preset: dict, season: str) -> dict:
   """A preset as it looks in a season: summer's is the preset itself. Another season's keeps the preset's seed,
   so that the fields lie where they do in summer."""
@@ -2041,6 +2067,8 @@ def save(rgb, path: str, quality: int):
 
 def run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
+  if getattr(args, "fields_size", None):
+    preset = ring_preset(preset, args.season)
   if getattr(args, "earth", None):
     preset = {**preset, "earth": tuple(args.earth)}
   if getattr(args, "front_earth", None):
@@ -2100,7 +2128,15 @@ def run(args) -> int:
       if not getattr(args, "fields_size", None):
         raise GroundError("--edge-map needs --fields-size, the map's extent")
       from .ringedge import carry_onto_ring
-      rgb = carry_onto_ring(rgb, args.size[0], args.edge_map, args.fields_size[0], args.edge_ease)
+      from .par import gaussian_filter
+      water = None
+      if terrain is not None:
+        from PIL import Image as PilImage
+        rivers = np.ascontiguousarray(terrain[..., 2])
+        if rivers.shape[0] != rgb.shape[0]:
+          rivers = np.asarray(PilImage.fromarray(rivers, "F").resize((rgb.shape[0], rgb.shape[0]), PilImage.BILINEAR))
+        water = gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.5)
+      rgb = carry_onto_ring(rgb, args.size[0], args.edge_map, args.fields_size[0], args.edge_ease, keep=water)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:

@@ -21,6 +21,8 @@ ROAD_FADE = 1000.0       # a road fades out over its last this many units
 ROAD_SHORTEST = 150.0     # a road that a river cuts short is no road, if it is shorter than this
 ROAD_CLEAR = 20.0        # a road that a river cuts short ends this far before its bank
 ROAD_WIDEST = 60.0       # a band of a road's colour wider than this along a border is not a road that leaves it
+ROAD_BELT = 250.0        # a road that does not go on is faded out by this far, in the map's belt of trees
+ROAD_APART = 600.0       # the roads that go on keep at least this far from one another, past the belt
 ZONE_TOLERANCE = 2.5     # a river's bed is cut into the leaves within this many units
 
 
@@ -176,7 +178,8 @@ def courses(mask, texel: float, k0: int, length: float = RIVER_LENGTH, amplitude
   return out
 
 
-def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(), reach: float = None, lakes=(), lake_length: float = LAKE_LENGTH):
+def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(), reach: float = None, lakes=(), lake_length: float = LAKE_LENGTH,
+                 half: float = None):
   """The rivers and the roads that leave a map by its borders, from its terrain map (an RGB array, red roads, blue rivers) over `size` units:
   (rivers, roads). `bed`, a function of a river's course that sets its `shape`, is given each river.
 
@@ -184,12 +187,14 @@ def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(),
   north border, each from its north to its south) go on `reach` units, as far as the world does, as wide as they leave and, if `widen`
   (a dict of river numbers and how many times) says so, that many times as wide by the end, and no less deep: a great river, which does not end in a field. One of `joins`, (a, b, out), is a river bent to run
   into the course of the river b at `out` units out along it, and to end on its axis: a creek or a dock that joins a river. A road that runs into a river's band
-  is cut short before it, and gone if that is no road: the ring has no bridges. A river that is a `lakes` one (a lake that the map's border cuts, which
+  is cut short before it, and gone if that is no road: the ring has no bridges. Where `reach` and `half` (the world's half extent) are known, the roads are thinned
+  (`thin_roads`): of those that leave close together, a few go on to the haze, apart from one another, and the rest are faded out in the belt of trees. A river that is a `lakes` one (a lake that the map's border cuts, which
   leaves in runs between its islands and its banks) goes straight out, none of it swaying, `lake_length` units and ends in an oval."""
   texel = size / terrain.shape[0]
   rgb = np.asarray(terrain, dtype=np.float32) / 255.0
   rivers = courses(rgb[..., 2], texel, 0)
-  roads = courses(rgb[..., 0], texel, 100, ROAD_LENGTH, ROAD_SWAY, False, widest=ROAD_WIDEST, narrowest=texel)
+  thin = reach is not None and half is not None
+  roads = courses(rgb[..., 0], texel, 100, reach if thin else ROAD_LENGTH, ROAD_SWAY, False, widest=ROAD_WIDEST, narrowest=texel)
   by_number = {river.k: river for river in rivers}
   for k in keep:
     if k in by_number:
@@ -210,7 +215,8 @@ def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(),
   if bed is not None:
     for river in rivers:
       bed(river)
-  return rivers, cut_roads(roads, rivers)
+  roads = cut_roads(roads, rivers)
+  return rivers, thin_roads(roads, half) if thin else roads
 
 
 def cut_roads(roads, rivers, step: float = 25.0):
@@ -223,12 +229,37 @@ def cut_roads(roads, rivers, step: float = 25.0):
     hit = np.zeros(outs.shape, bool)
     for river in rivers:
       hit |= river.inside(xs, ys, margin=0.5 * road.width + ROAD_CLEAR)
+    road.cut = bool(hit.any())
     if hit.any():
       road.length = float(outs[int(np.argmax(hit))]) - ROAD_CLEAR
       if road.length < ROAD_SHORTEST:
         continue
     kept.append(road)
   return kept
+
+
+def thin_roads(roads, half: float, belt: float = ROAD_BELT, apart: float = ROAD_APART, step: float = 50.0):
+  """The roads that leave a map, thinned: a road that runs on, to its length (the haze, or the bank of a river that cuts it short), keeps `apart` units
+  from every other that runs on, from the belt out, and crosses none; the rest are faded out by `belt` units, in the belt of trees, and end in no
+  field. The wider road is kept before the narrower, and the lower number before the higher. `half` is the world's half extent: no road is measured
+  beyond it."""
+  def spine(road):
+    outs = np.arange(belt, road.length + step, step)
+    x, y = road.axis(outs)
+    inside = (np.abs(x) <= half) & (np.abs(y) <= half)
+    return np.stack([x[inside], y[inside]], axis=1)
+
+  going, spines = [], []
+  for road in sorted(roads, key=lambda road: (-road.width, road.k)):
+    mine = spine(road)
+    clear = len(mine) > 0 and all(len(other) == 0 or float(np.min(np.hypot(mine[:, None, 0] - other[None, :, 0], mine[:, None, 1] - other[None, :, 1]))) >= apart
+                                  for other in spines)
+    if clear:
+      going.append(road)
+      spines.append(mine)
+    else:
+      road.length = min(road.length, belt)
+  return roads
 
 
 def add_river_arguments(p):
@@ -248,7 +279,8 @@ def add_river_arguments(p):
 def river_rules(args, ring_size: float, size: float) -> dict:
   """`world_courses`'s keywords from the arguments of `add_river_arguments`: `ring_size` is the world's extent, and `size` the map's."""
   return {"keep": args.river_keep, "widen": {int(k): times for k, times in args.river_widen}, "joins": [(int(a), int(b), out) for a, b, out in args.river_join],
-          "reach": 0.5 * (ring_size - size) + 2000.0, "lakes": args.river_lake, "lake_length": args.lake_length}
+          "reach": 0.5 * (ring_size - size) + 2000.0, "half": 0.5 * ring_size, "lakes": args.river_lake,
+          "lake_length": args.lake_length}
 
 
 def river_zones(rivers, reach: float = 3000.0) -> list:
