@@ -245,6 +245,8 @@ def add_arguments(p):
   p.add_argument("--finest", type=int, default=23, help="the smallest leaf, in units (default 23)")
   p.add_argument("--terrain", help="the map's terrain map: the rivers that leave the map by its borders go on over the ring, their beds cut into its land "
                                   "(there are no water brushes out there: the ground paints them)")
+  from .ringlines import add_river_arguments
+  add_river_arguments(p)
   p.add_argument("--base", type=int, help="the z of the brushes' bottoms (default 64 below the bottom of the ring's z range)")
   p.add_argument("--texture", required=True, help="the ring's ground: one texture over the whole world")
   p.add_argument("--texture-span", type=int, nargs=2, required=True, metavar=("WIDTH", "HEIGHT"), help="that texture's size in pixels")
@@ -271,10 +273,11 @@ def run(args) -> int:
     rivers, deep = [], None
     if args.terrain:
       from PIL import Image
-      from .ringlines import river_shape, river_zones, world_courses
+      from .ringlines import river_rules, river_shape, river_zones, world_courses
       arrays = {side: (np.array([s for s, _ in points]), np.array([z for _, z in points])) for side, points in profile.items()}
       with Image.open(args.terrain) as image:
-        rivers, _ = world_courses(np.asarray(image.convert("RGB")), args.size, bed=lambda river: river_shape(river, arrays))
+        rivers, _ = world_courses(np.asarray(image.convert("RGB")), args.size, bed=lambda river: river_shape(river, arrays),
+                                  **river_rules(args, args.ring_size, args.size))
       deep = river_zones(rivers)
     sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, profile, courses=rivers)
     terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
