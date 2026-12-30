@@ -374,13 +374,12 @@ class Buildings:
   # the aerodromes' fields, as `aerodrome_fields` gives them, and how far about each nothing stands
   fields: list = field(default_factory=list)
   field_margin: float = FIELD_MARGIN
-  # the railways' lines, as `railway_lines` gives them, and how far from each's middle nothing stands, beside its bed
+  # the railways' lines, as `railway_lines` gives them, and how far from each's middle nothing stands, beside its bed, and beyond the earthworks' pixels
   rails: list = field(default_factory=list)
   rail_margin: float = RAIL_MARGIN
   # where a graded railway's earthworks are (`terrainfu xcf --grade-rails` writes it): a mask over the ground's bounds, True where the heightmap was
-  # moved, and how far beyond its pixels nothing stands. A cutting's slope would bury a house, and a bank's carry it up
+  # moved. A cutting's slope would bury a house, and a bank's carry it up
   graded: object = None
-  graded_margin: float = RAIL_MARGIN
   margin: float = 0.0
   seed: int = 0
 
@@ -553,8 +552,8 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   def on_graded(entity):
     outline, _ = footprint(entity, by_model[entity.keys["model"]])
     xs, ys = zip(*outline)
-    return mask_touches(b.graded, ground.bounds, min(xs) - b.graded_margin, min(ys) - b.graded_margin,
-                        max(xs) + b.graded_margin, max(ys) + b.graded_margin)
+    return mask_touches(b.graded, ground.bounds, min(xs) - b.rail_margin, min(ys) - b.rail_margin,
+                        max(xs) + b.rail_margin, max(ys) + b.rail_margin)
 
   on_field_count = stood - len(placed)
   if b.rails:
@@ -867,11 +866,9 @@ def parse_args(argv=None):
   p.add_argument("--rails", metavar="ENT", action="append", default=[],
                  help="a scenario of the map, `_rails.ent`, on whose railways nothing stands, nor beside their bed; repeatable")
   p.add_argument("--rail-margin", type=float, default=RAIL_MARGIN,
-                 help=f"how far beside the edge of each railway's bed nothing stands (default {RAIL_MARGIN:g})")
+                 help=f"how far beside the edge of each railway's bed, and beyond its earthworks' pixels, nothing stands (default {RAIL_MARGIN:g})")
   p.add_argument("--rail-footprint", metavar="PNG",
                  help="a graded railway's earthworks, `<map>-grade.png` of `terrainfu xcf --grade-rails`, on which nothing stands, nor beside them")
-  p.add_argument("--rail-footprint-margin", type=float, default=RAIL_MARGIN,
-                 help=f"how far beyond the earthworks' pixels nothing stands (default {RAIL_MARGIN:g})")
   p.add_argument("--margin", type=float, default=0.0,
                  help="place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
@@ -899,7 +896,7 @@ def main(argv=None) -> int:
     b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
                   fields=aerodrome_fields(args.fields), field_margin=args.field_margin,
                   rails=railway_lines(args.rails), rail_margin=args.rail_margin,
-                  graded=graded_footprint(args.rail_footprint) if args.rail_footprint else None, graded_margin=args.rail_footprint_margin,
+                  graded=graded_footprint(args.rail_footprint) if args.rail_footprint else None,
                   margin=args.margin, villages=[tuple(v) for v in args.village],
                   seed=args.seed)
     for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):

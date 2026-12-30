@@ -556,7 +556,7 @@ class BuildingsTest(unittest.TestCase):
     mask[:, 40:43] = True  # a strip running north and south, a little east of the middle
     margin = 3.0
     placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
-                                     sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, graded=mask, graded_margin=margin))
+                                     sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, graded=mask, rail_margin=margin))
     by_model = {b.model: b for b in self.manifest}
 
     def over(entity):
