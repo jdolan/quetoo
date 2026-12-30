@@ -51,7 +51,7 @@ from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
 # groups that a map may lack: a map without railways has no layer of them
-OPTIONAL = ("rails", "bridges", "heightmap-rails")
+OPTIONAL = ("rails", "bridges", "heightmap-rails", "heightmap-roads")
 # a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
 # map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
 APART = "-aerodromes"
@@ -59,7 +59,7 @@ APART_OF = ("roads", "forest")
 APART_GROUPS = tuple(group + APART for group in APART_OF)
 
 # runs inside GIMP, which has no other way to be told what to do than its environment. The heightmap is read in 16
-# bits, which an 8 bit file fills exactly; the masks in 8
+# bits, which an 8 bit file fills exactly; the masks in 8, and the layer `water` too in 16 where its opacity is the depth (a depth of a fraction of a level of 8 bits is still water)
 GIMP_SCRIPT = r'''
 import os
 import gi
@@ -93,7 +93,7 @@ for group in groups:
   merged = copy.merge_visible_layers(Gimp.MergeType.CLIP_TO_IMAGE)
   buffer = merged.get_buffer()
   rect = buffer.get_extent()
-  bits = 16 if group == "heightmap" else 8
+  bits = 16 if group == "heightmap" or (group == "water" and os.environ.get("TERRAINFU_WATER16")) else 8
   data = buffer.get(rect, 1.0, "R'G'B'A u%d" % bits, Gegl.AbyssPolicy.NONE)
   with open(os.path.join(out, group + ".rgba"), "wb") as f:
     f.write(bytes(data))
@@ -255,7 +255,7 @@ def add_layers(source: str, output: str, layers=(), directory: str = None, remov
       raise XcfError(f.read())
 
 
-def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
+def render(xcf: str, directory: str, timeout: int = 900, water16: bool = False) -> tuple:
   """Has GIMP render each group of the .xcf's layers into `directory`, as raw RGBA, and returns the groups' sizes and
   the bits of the file's channels, 8 or more."""
   for name in os.listdir(directory):  # a kept directory's last run is not this one's
@@ -263,7 +263,7 @@ def render(xcf: str, directory: str, timeout: int = 900) -> tuple:
       os.remove(os.path.join(directory, name))
   run_gimp(GIMP_SCRIPT, dict(TERRAINFU_XCF=os.path.abspath(xcf), TERRAINFU_OUT=directory,
                              TERRAINFU_GROUPS=",".join(GROUPS + OPTIONAL + APART_GROUPS), TERRAINFU_APART=APART,
-                             TERRAINFU_APART_OF=",".join(APART_OF)), directory, timeout)
+                             TERRAINFU_APART_OF=",".join(APART_OF), **({"TERRAINFU_WATER16": "1"} if water16 else {})), directory, timeout)
   with open(os.path.join(directory, "layers.txt")) as f:
     for layer in f.read().split("\n"):
       if not layer.lower().startswith(GROUPS + OPTIONAL):
@@ -387,10 +387,14 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     terrain[..., 1] = np.where(wide, 0, terrain[..., 1])
     grade["footprint"] = footprint
 
-  if "heightmap-rails" in groups and (opacity("heightmap-rails") > 0).any():
-    # the railway's earthworks, which the layer holds: the footprint is where it moves the ground and a pixel about it, as `railgrade` makes it, and the woods are cleared from it
+  # the railway's earthworks and the roads' (a cutting at a viaduct's end, a ramp), which the layers hold: the footprint is where they move the ground and a pixel about it, as
+  # `railgrade` makes it, and the woods are cleared from it
+  touched = None
+  for earthworks in ("heightmap-rails", "heightmap-roads"):
+    if earthworks in groups and (opacity(earthworks) > 0).any():
+      touched = opacity(earthworks) > 0 if touched is None else touched | (opacity(earthworks) > 0)
+  if touched is not None:
     from scipy.ndimage import binary_dilation
-    touched = opacity("heightmap-rails") > 0
     footprint = binary_dilation(touched, structure=np.ones((3, 3), dtype=bool))
     terrain[..., 1] = np.where(footprint, 0, terrain[..., 1])
     made_grade = np.where(footprint, 255, 0).astype(np.uint8)
@@ -450,7 +454,7 @@ def run(args) -> int:
   directory = args.keep or tempfile.mkdtemp(prefix="terrainfu-xcf-")
   os.makedirs(directory, exist_ok=True)
   try:
-    sizes, bits = render(args.xcf, directory)
+    sizes, bits = render(args.xcf, directory, water16=args.water_depth)
     groups = {group: load(directory, group, size) for group, size in sizes.items()}
     sigma = args.smooth if args.smooth is not None else (1.0 if bits == 8 else 0.0)
     rails = None
