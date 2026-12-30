@@ -1096,8 +1096,9 @@ wreck, a train and a vessel raise none; nor does anything raise any in rain or s
 
 After dark a vehicle that has an engine, which is one that has a `sound`, throws a headlight: a point light, without shadows, 3 metres
 in front of it and 1.2 above its origin, 24 metres in radius, as warm as a lamp, that lights the road, the rails or the water before
-it. It comes on as the sun sets, from when it is a tenth dark to when it is half, by `Cg_Darkness`. It is always added, and `r_lightingDistance`
-culls it: past that distance from the view the renderer lights no fragment by a point light. A wreck, the cars of a train and a horse wagon throw none.
+it. It comes on as the sun sets, from when it is a tenth dark to when it is half, by `Cg_Darkness`, and is drawn
+within `r_lightingDistance` of the view, 256 metres unless the player sets it. A wreck, the cars of a train and a horse wagon
+throw none.
 
 A vehicle that is running makes its type's `sound`, one loop at one pitch whatever its speed: the idle of a lorry's engine
 for a lorry or a staff car, a locomotive's chuffs at line speed for a train's engine, and a steam engine's for every vessel,
