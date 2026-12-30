@@ -1607,10 +1607,10 @@ aerodromes' fields, which are mown, and twice that anywhere else. See [Scenarios
 A mask is a mask, and not a probability. A tree or a clump of grass stands where the mask's channel is at least its
 `threshold`, half unless the entity says otherwise, and nowhere else: a faint value, such as the haze that a
 painting can leave, grows nothing. A `misc_vegetation` has no count. Its `density` is the trees to each hectare
-of the ground that the mask grows on, at `cg_vegetationDensity` 1, so that the number placed follows from the map, whatever its
+of the ground that the mask grows on, before `VEGETATION_DENSITY` (2, in `bg_vegetation.h`) multiplies it, so that the number placed follows from the map, whatever its
 size, and from how much of it is forest, and a map that paints more hedgerows, or more woods, has more trees. There is no cap: a heavy
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
-trees, and a lower `cg_vegetationDensity` places the first of them.
+trees: the game and the client game place them by one code, `bg_vegetation.c`, and a lower count places the first of them.
 
 A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
 `src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls

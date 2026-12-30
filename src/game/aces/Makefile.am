@@ -30,6 +30,7 @@ game_la_SOURCES = \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \
+	bg_vegetation.c \
 	bg_vehicle.c \
 	bg_weather.c \
 	g_aces_aerodrome.c \
@@ -48,6 +49,7 @@ game_la_SOURCES = \
 	g_aces_objective.c \
 	g_aces_scenario.c \
 	g_aces_road.c \
+	g_aces_vegetation.c \
 	g_aces_vehicle.c \
 	g_aces_weapon.c \
 	g_aces_wreck.c \

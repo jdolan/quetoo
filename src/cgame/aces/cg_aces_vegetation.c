@@ -21,6 +21,7 @@
 
 #include "cg_aces.h"
 #include "cg_aces_placement.h"
+#include "bg_vegetation.h"
 
 /**
  * @file
@@ -50,17 +51,6 @@ static Vec2 Cg_VegetationSway(float lean, float shiver) {
 }
 
 /**
- * @return The channel of a mask image, as `r`, `g` or `b` names it, or green for any other name.
- */
-static int32_t Cg_MaskChannel(const Entity *channel) {
-
-  const char *channels = "rgb";
-  const char *c = (channel->parsed & ENTITY_STRING) ? strchr(channels, tolower(*channel->string)) : NULL;
-
-  return c && *c ? (int32_t) (c - channels) : 1;
-}
-
-/**
  * @brief Reads one channel of an image as a density mask, in rows from the north, and keeps it with
  * the owner, which frees it. The entity that asks for it warns, and drops its models, if it is not
  * found.
@@ -74,13 +64,7 @@ static byte *Cg_LoadMask(const char *name, int32_t channel, void *owner, int32_t
   }
 
   byte *mask = cgi.LinkMalloc(surface->w * surface->h, owner);
-
-  const byte *pixels = surface->pixels;
-  for (int32_t y = 0; y < surface->h; y++) {
-    for (int32_t x = 0; x < surface->w; x++) {
-      mask[y * surface->w + x] = pixels[y * surface->pitch + x * 4 + channel];
-    }
-  }
+  Vegetation_ReadMask(surface, channel, mask);
 
   *width = surface->w;
   *height = surface->h;
@@ -150,118 +134,6 @@ typedef struct {
 } CGameVegetationInstanced;
 
 /**
- * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
- * as sceneryfu scatters misc_models, but as the level loads, so that a map holds one entity rather
- * than thousands, and each player may thin or thicken them with `cg_vegetationDensity`. The models
- * are placed by a seeded sequence of tries, the same for every player, so that a lower density
- * places the first of the same models. It keeps them itself, rather than as a misc_model each, so
- * that they keep clear of the map's misc_models without testing each other, and a change of
- * density may place them again in the middle of the entities' frame. They are drawn instanced, an
- * entity for each BSP block they stand in, which is one draw for the many.
- */
-typedef struct {
-  /**
-   * @brief The model, and its height, from which its scale is taken.
-   */
-  const RenderModel *model;
-  float modelHeight;
-
-  /**
-   * @brief How many to place to each hectare of the ground that its mask grows on, at a density of 1, and how tall
-   * they stand.
-   */
-  float perHectare;
-  Vec2 heights;
-
-  /**
-   * @brief The ground's extent, about the entity's origin, which the mask covers.
-   */
-  Vec2 size;
-
-  /**
-   * @brief The density mask, its channel's values in rows from the north, and its size, or NULL to
-   * place them anywhere; and the image and channel it was read from, so that every vegetation of
-   * the same mask shares one copy of it.
-   */
-  byte *mask;
-  int32_t maskWidth, maskHeight;
-  char maskName[MAX_QPATH];
-  int32_t maskChannel;
-
-  /**
-   * @brief The value of the mask from which it grows trees, and the share of the extent that passes it, which is the
-   * forest, or 1 with no mask.
-   */
-  float threshold, forest;
-
-  /**
-   * @brief The cosine of the steepest slope a model stands on.
-   */
-  float steepest;
-
-  /**
-   * @brief The seed of the tries.
-   */
-  uint64_t seed;
-
-  /**
-   * @brief The edge of the grid cells the models are instanced together in, if the entity asks for
-   * them instead of the BSP blocks (`cell`).
-   */
-  float cell;
-
-  /**
-   * @brief Every model placed, in the order of the tries, and the instanced entity of each; and the state of
-   * the sequence, and the count of tries, where the last left off. A lower density takes the first
-   * of them, and a higher one places more from there, so that neither places any twice.
-   */
-  RenderInstance *placed;
-  int32_t *instancedOf;
-  int32_t numPlaced, capacity;
-  uint64_t state;
-  int64_t tries;
-
-  /**
-   * @brief The instanced entities, by the blocks the models stand in.
-   */
-  CGameVegetationInstanced *instanced;
-  int32_t numInstanced, numInstancedCapacity;
-
-  /**
-   * @brief The count of the placed models at the density, which are those drawn, and the density
-   * at which that was found, or a negative one before any.
-   */
-  int32_t active;
-  float density;
-
-  /**
-   * @brief The count of models the instanced entities hold, or a negative one before they are filled.
-   */
-  int32_t instancedModels;
-} CGameMiscVegetation;
-
-/**
- * @return The next number of the sequence `state`, from 0 to 1.
- */
-static float Cg_misc_vegetation_random(uint64_t *state) {
-  return Cg_SplitMix(state);
-}
-
-/**
- * @return The mask's value, from 0 to 1, at `fx` east and `fy` north across its extent.
- */
-static float Cg_misc_vegetation_mask(const CGameMiscVegetation *vegetation, float fx, float fy) {
-  return Cg_MaskSample(vegetation->mask, vegetation->maskWidth, vegetation->maskHeight, fx, fy);
-}
-
-/**
- * @brief The allocator that the grid of the map's models uses: the level's.
- */
-static void *Cg_misc_vegetation_alloc(size_t size) {
-  return cgi.Malloc(size, MEM_TAG_CGAME_LEVEL);
-}
-
-/**
  * @return The bounds of the map's inline models, by their indices, which the caller frees.
  */
 static Box3 *Cg_ModelBounds(const CollisionBsp *bsp) {
@@ -275,53 +147,65 @@ static Box3 *Cg_ModelBounds(const CollisionBsp *bsp) {
 }
 
 /**
- * @brief Sorts the map's models, and what the scenario stands in the level, into the grid, as they stand now.
+ * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
+ * as sceneryfu scatters misc_models, but as the level loads, so that a map holds one entity rather
+ * than thousands. The game places the same trees, by the same code (`Vegetation_Place`), for aircraft
+ * to strike. The models are placed by a seeded sequence of tries, the same for every player, so that a
+ * lower density places the first of the same models. They are drawn instanced, an entity for each BSP
+ * block they stand in, which is one draw for the many.
  */
-static void Cg_misc_vegetation_occupants(CGameVegetationOccupants *occupants) {
+typedef struct {
+  /**
+   * @brief The trees of its species, as the level's `Vegetation` places them, and the model that they
+   * are drawn as, with its height, from which each tree's scale is taken.
+   */
+  VegetationSpecies *species;
+  const RenderModel *model;
+  float modelHeight;
 
-  Box3 boxes[VEGETATION_SCENARIO_BOXES];
-  int32_t count = 0;
+  /**
+   * @brief The instanced entity of each tree placed, for those that `keyed` counts, and the room the
+   * array has.
+   */
+  int32_t *instancedOf;
+  int32_t keyed, instancedOfCapacity;
 
-  const CollisionBsp *bsp = cgi.Bsp();
-  if (bsp) {
-    Box3 *models = Cg_ModelBounds(bsp);
-    count = Cg_VegetationScenarioBoxes(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
-                                       boxes, VEGETATION_SCENARIO_BOXES);
-    cgi.Free(models);
-  }
+  /**
+   * @brief The instanced entities, by the blocks the trees stand in.
+   */
+  CGameVegetationInstanced *instanced;
+  int32_t numInstanced, numInstancedCapacity;
 
-  // the map's models, after the scenario's boxes
-  int32_t numModelBoxes = 0;
-  for (uint32_t i = 0; i < cgameEntities->count; i++) {
-    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
-    if (ent->clazz == &cgameMiscModel && ((const CGameMiscModel *) ent->data)->entity.model) {
-      numModelBoxes++; // room for each, though the streets' are left out
-    }
-  }
+  /**
+   * @brief The count of the placed trees at the density, which are those drawn, and the density
+   * at which that was found, or a negative one before any.
+   */
+  int32_t active;
+  float density;
 
-  Box3 *all = cgi.Malloc((count + numModelBoxes + 1) * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-  memcpy(all, boxes, count * sizeof(Box3));
+  /**
+   * @brief The count of models the instanced entities hold, or a negative one before they are filled.
+   */
+  int32_t instancedModels;
+} CGameMiscVegetation;
 
-  int32_t n = count;
-  for (uint32_t i = 0; i < cgameEntities->count; i++) {
-    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
-    if (ent->clazz == &cgameMiscModel) {
-      const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-      if (e->model && Cg_VegetationKeepsClearOf(e->model->media.name)) {
-        all[n++] = e->absBounds;
-      }
-    }
-  }
+/**
+ * @brief The level's trees, as the game places them too.
+ */
+static Vegetation *woods;
 
-  Cg_VegetationOccupantsBuild(occupants, all, n, Cg_misc_vegetation_alloc, cgi.Free);
-  cgi.Free(all);
+/**
+ * @brief The allocator that the level's trees use: the level's.
+ */
+static void *Cg_misc_vegetation_alloc(size_t size) {
+  return cgi.Malloc(size, MEM_TAG_CGAME_LEVEL);
 }
 
 /**
- * @brief Frees the grid of the map's models.
+ * @brief Warns of a fault in a `misc_vegetation`.
  */
-static void Cg_misc_vegetation_occupants_free(CGameVegetationOccupants *occupants) {
-  Cg_VegetationOccupantsFree(occupants, cgi.Free);
+static void Cg_misc_vegetation_warn(const char *message) {
+  Cg_Warn("%s", message);
 }
 
 /**
@@ -379,93 +263,50 @@ static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
 }
 
 /**
- * @brief Places models until `count` of them are placed, or its tries, which are a hundred for each
- * and a thousand more, are spent: from where the last left off, so that the first are the same for
- * every count. The models stand on the ground beneath the entity's origin, by the mask, on slopes
- * no steeper than it allows, outside its keep-outs, and clear of the map's models.
+ * @brief Places the trees that the density asks of the species, if its model is loaded, and finds how
+ * many of them are drawn.
  */
-static void Cg_misc_vegetation_place(CGameEntity *self, int32_t count) {
+static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
 
   CGameMiscVegetation *vegetation = self->data;
 
-  if (count > vegetation->capacity) {
-    const int32_t capacity = Maxi(count, vegetation->capacity + vegetation->capacity / 2);
+  const uint64_t start = SDL_GetTicksNS();
 
-    vegetation->placed = Cg_misc_vegetation_grow(self, vegetation->placed,
-                                                 vegetation->numPlaced * sizeof(RenderInstance),
-                                                 capacity * sizeof(RenderInstance));
-    vegetation->instancedOf = Cg_misc_vegetation_grow(self, vegetation->instancedOf,
-                                                  vegetation->numPlaced * sizeof(int32_t),
-                                                  capacity * sizeof(int32_t));
-    vegetation->capacity = capacity;
+  vegetation->density = density;
+
+  const int32_t count = vegetation->model ? Vegetation_Count(vegetation->species, density) : 0;
+  if (count > 0) {
+    Vegetation_Place(woods, vegetation->species, count);
   }
 
-  const Vec2 mins = Vec2_Subtract(Vec3_XY(self->origin), Vec2_Scale(vegetation->size, .5f));
+  vegetation->active = vegetation->model ? Mini(count, vegetation->species->numTrees) : 0;
 
-  // a try finds forest by its share of the extent, and a hundred of those that do are spent on each tree, however little of the
-  // ground is forest: no map falls short of its density by having too little
-  const int64_t tries = (int64_t) ((100.0 * count + 1000.0) / Maxf(vegetation->forest, 1e-4f));
-
-  // the map's models as they stand now, sorted into a grid for the tries, which are many
-  CGameVegetationOccupants occupants;
-  Cg_misc_vegetation_occupants(&occupants);
-
-  while (vegetation->numPlaced < count && vegetation->tries < tries) {
-
-    vegetation->tries++;
-
-    uint64_t *state = &vegetation->state;
-
-    // the draws are the same as when a mask gave a chance, so that a map's trees stand where they did
-    const float fx = Cg_misc_vegetation_random(state), fy = Cg_misc_vegetation_random(state);
-    Cg_misc_vegetation_random(state);
-    const float yaw = Cg_misc_vegetation_random(state) * 360.f;
-    const float height = Mixf(vegetation->heights.x, vegetation->heights.y, Cg_misc_vegetation_random(state));
-
-    // a tree stands in the forest, and nowhere else
-    if (vegetation->mask && Cg_misc_vegetation_mask(vegetation, fx, fy) < vegetation->threshold) {
-      continue;
-    }
-
-    const Vec3 point = MakeVec3(mins.x + fx * vegetation->size.x, mins.y + fy * vegetation->size.y, self->origin.z);
-
-    // the world alone: this runs as the level loads, when the frame has no entities to trace
-    const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
-    const CollisionTrace tr = cgi.BoxTrace(point, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-    // nor on what is not drawn, as the hull that a building stands in is not
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < vegetation->steepest || (tr.surface & SURF_NO_DRAW)) {
-      continue;
-    }
-
-    if (Cg_VegetationOccupied(&occupants, tr.end, 2.f)) {
-      continue;
-    }
-
-    vegetation->instancedOf[vegetation->numPlaced] = Cg_misc_vegetation_instanced(self, Cg_EntityInstancedKey(tr.end, vegetation->cell));
-
-    vegetation->placed[vegetation->numPlaced++] = (RenderInstance) {
-      .origin = tr.end,
-      .angles = MakeVec3(0.f, yaw, 0.f),
-      .scale = vegetation->modelHeight > 0.f ? height / vegetation->modelHeight : 1.f,
-      .color = Vec4_One(),
-    };
-  }
-
-  Cg_misc_vegetation_occupants_free(&occupants);
-
-  if (vegetation->numPlaced < count) {
-    Cg_Warn("%s @ %s: placed only %d of %d in %" PRId64 " tries\n", self->clazz->classname, vtos(self->origin), vegetation->numPlaced, count, (int64_t) vegetation->tries);
-  }
+  Cg_Debug("%s @ %s: %d of %d placed at density %g in %.1f ms\n", self->clazz->classname, vtos(self->origin),
+           vegetation->active, vegetation->species->numTrees, density, (SDL_GetTicksNS() - start) / 1e6);
 }
 
 /**
- * @brief Gives each instanced entity the first `vegetation->active` models placed that stand in its
+ * @brief Gives each instanced entity the first `vegetation->active` trees placed that stand in its
  * block, as its instances. Each is made as its first model is, and grows or shrinks with the density,
  * through the renderer's buffer, whose in-flight frames keep what they were given.
  */
 static void Cg_misc_vegetation_instanced_fill(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
+  const VegetationSpecies *species = vegetation->species;
+
+  // the block of each tree that has none yet
+  if (vegetation->active > vegetation->instancedOfCapacity) {
+    const int32_t capacity = Maxi(vegetation->active, vegetation->instancedOfCapacity + vegetation->instancedOfCapacity / 2);
+
+    vegetation->instancedOf = Cg_misc_vegetation_grow(self, vegetation->instancedOf,
+                                                      vegetation->keyed * sizeof(int32_t), capacity * sizeof(int32_t));
+    vegetation->instancedOfCapacity = capacity;
+  }
+
+  for (; vegetation->keyed < vegetation->active; vegetation->keyed++) {
+    vegetation->instancedOf[vegetation->keyed] = Cg_misc_vegetation_instanced(self, Cg_EntityInstancedKey(species->trees[vegetation->keyed].origin, species->cell));
+  }
 
   int32_t *counts = cgi.Malloc(Maxi(vegetation->numInstanced, 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
   RenderInstance **instances = cgi.Malloc(Maxi(vegetation->numInstanced, 1) * sizeof(RenderInstance *), MEM_TAG_CGAME_LEVEL);
@@ -480,8 +321,16 @@ static void Cg_misc_vegetation_instanced_fill(CGameEntity *self) {
   }
 
   for (int32_t i = 0; i < vegetation->active; i++) {
+
+    const VegetationTree *tree = &species->trees[i];
     const int32_t b = vegetation->instancedOf[i];
-    instances[b][counts[b]++] = vegetation->placed[i];
+
+    instances[b][counts[b]++] = (RenderInstance) {
+      .origin = tree->origin,
+      .angles = MakeVec3(0.f, tree->yaw, 0.f),
+      .scale = vegetation->modelHeight > 0.f && tree->height > 0.f ? tree->height / vegetation->modelHeight : 1.f,
+      .color = Vec4_One(),
+    };
   }
 
   for (int32_t b = 0; b < vegetation->numInstanced; b++) {
@@ -509,34 +358,8 @@ static void Cg_misc_vegetation_instanced_fill(CGameEntity *self) {
 }
 
 /**
- * @brief Finds the models at the density, which places those it has not, and drops the instances made
- * for another.
- */
-static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  const uint64_t start = SDL_GetTicksNS();
-
-  vegetation->density = density;
-
-  // the trees that the forest holds at this density: so many to the hectare of it, whatever the map's size
-  const float hectares = vegetation->size.x * vegetation->size.y * vegetation->forest / 10000.f;
-  const int32_t count = (int32_t) lroundf(vegetation->perHectare * hectares * Maxf(density, 0.f));
-
-  if (count > 0 && vegetation->model) {
-    Cg_misc_vegetation_place(self, count);
-  }
-
-  vegetation->active = vegetation->model ? Mini(count, vegetation->numPlaced) : 0;
-
-  Cg_Debug("%s @ %s: %d of %d placed at density %g in %.1f ms\n", self->clazz->classname, vtos(self->origin),
-           vegetation->active, vegetation->numPlaced, density, (SDL_GetTicksNS() - start) / 1e6);
-}
-
-/**
- * @brief Initializes a `misc_vegetation` from its definition. Its models are placed as it first
- * thinks, once the map's models are loaded, so that they keep clear of them.
+ * @brief Initializes a `misc_vegetation`. Its trees are placed as the level loads, once the map's models are
+ * loaded, by `Cg_misc_vegetation_PostInit`.
  */
 static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
@@ -544,111 +367,30 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
   vegetation->density = -1.f;
   vegetation->instancedModels = -1;
-  vegetation->perHectare = cgi.EntityValue(self->def, "density")->value;
-  vegetation->forest = 1.f;
-
-  if (cgi.EntityValue(self->def, "count")->parsed & ENTITY_INTEGER) {
-    Cg_Warn("%s @ %s has a count, which a density to the hectare replaced: it is ignored\n", self->clazz->classname, vtos(self->origin));
-  }
-
-  const Entity *threshold = cgi.EntityValue(self->def, "threshold");
-  vegetation->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : CG_MASK_THRESHOLD;
-
-  const Entity *size = cgi.EntityValue(self->def, "size");
-  if (!(size->parsed & ENTITY_VEC2) || size->vec2.x <= 0.f || size->vec2.y <= 0.f) {
-    Cg_Warn("%s @ %s has no size, the ground's extent it scatters over\n", self->clazz->classname, vtos(self->origin));
-    return;
-  }
-  vegetation->size = size->vec2;
-
-  const Entity *model = cgi.EntityValue(self->def, "model");
-  if (!(model->parsed & ENTITY_STRING)) {
-    Cg_Warn("%s @ %s has no model specified\n", self->clazz->classname, vtos(self->origin));
-    return;
-  }
-
-  vegetation->model = cgi.LoadModel(model->string);
-  if (!vegetation->model) {
-    Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), model->string);
-    return;
-  }
-
-  vegetation->modelHeight = vegetation->model->bounds.maxs.z;
-
-  const Entity *heights = cgi.EntityValue(self->def, "height");
-  if (heights->parsed & ENTITY_VEC2) {
-    vegetation->heights = heights->vec2;
-  } else {
-    vegetation->heights = MakeVec2(vegetation->modelHeight, vegetation->modelHeight);
-  }
-
-  // the trees grow in the woods of the level's terrain map, unless the entity names another mask, and
-  // anywhere if it names none, ""
-  const Entity *mask = cgi.EntityValue(self->def, "mask");
-  if (mask->parsed & ENTITY_STRING) {
-    Str_Copy(vegetation->maskName, mask->string, sizeof(vegetation->maskName));
-  } else {
-    Cg_LevelFile(vegetation->maskName, sizeof(vegetation->maskName), "charts", "terrain");
-  }
-
-  // the mask's one channel is kept with the level, to place the models again as the density changes,
-  // and shared by every vegetation that reads the same one, as each species of a wood does
-  bool sharedForest = false;
-
-  if (vegetation->maskName[0]) {
-    const int32_t offset = Cg_MaskChannel(cgi.EntityValue(self->def, "channel"));
-
-    vegetation->maskChannel = offset;
-
-    for (uint32_t i = 0; i < cgameEntities->count && !vegetation->mask; i++) {
-      const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
-      if (ent->clazz == &cgameMiscVegetation) {
-        const CGameMiscVegetation *other = ent->data;
-        if (other->mask && other->maskChannel == offset && !Str_Compare(other->maskName, vegetation->maskName)) {
-          vegetation->mask = other->mask;
-          vegetation->maskWidth = other->maskWidth;
-          vegetation->maskHeight = other->maskHeight;
-
-          // and the forest it covers, if it is read as it was
-          if (other->threshold == vegetation->threshold) {
-            vegetation->forest = other->forest;
-            sharedForest = true;
-          }
-        }
-      }
-    }
-  }
-
-  if (vegetation->maskName[0] && !vegetation->mask) {
-    vegetation->mask = Cg_LoadMask(vegetation->maskName, vegetation->maskChannel, self->data,
-                                   &vegetation->maskWidth, &vegetation->maskHeight);
-    if (!vegetation->mask) {
-      Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), vegetation->maskName);
-      vegetation->model = NULL;
-      return;
-    }
-  }
-
-  if (vegetation->mask && !sharedForest) {
-    vegetation->forest = Cg_MaskCovered(vegetation->mask, vegetation->maskWidth, vegetation->maskHeight, vegetation->threshold);
-  }
-
-  const float slope = cgi.EntityValue(self->def, "max_slope")->value ?: 90.f;
-  vegetation->steepest = cosf(Radians(slope)) - 1e-6f;
-
-  vegetation->seed = (uint64_t) cgi.EntityValue(self->def, "seed")->integer;
-  vegetation->state = vegetation->seed;
-
-  vegetation->cell = cgi.EntityValue(self->def, "cell")->value;
 }
 
 /**
- * @brief Places the `misc_vegetation`s' models, and instances them, as the level loads, once the map's
- * models are all loaded, so that they keep clear of them, and the loading screen hides the traces.
+ * @brief Places the trees as the level loads, as the game does, and instances them, once the map's models are
+ * all loaded, so that the loading screen hides the traces.
  */
 static void Cg_misc_vegetation_PostInit(void) {
 
   cgi.LoadingProgress(-1, "vegetation");
+
+  char terrain[MAX_QPATH];
+  Cg_LevelFile(terrain, sizeof(terrain), "charts", "terrain");
+
+  woods = Vegetation_Load(&(const VegetationImports) {
+    .bsp = cgi.Bsp(),
+    .value = cgi.EntityValue,
+    .trace = cgi.BoxTrace,
+    .loadSurface = cgi.LoadSurface,
+    .freeSurface = SDL_DestroySurface,
+    .terrainMask = terrain,
+    .allocate = Cg_misc_vegetation_alloc,
+    .deallocate = cgi.Free,
+    .warn = Cg_misc_vegetation_warn,
+  });
 
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
 
@@ -657,19 +399,45 @@ static void Cg_misc_vegetation_PostInit(void) {
       continue;
     }
 
+    CGameMiscVegetation *vegetation = self->data;
+
+    for (int32_t s = 0; s < woods->numSpecies; s++) {
+      if (woods->species[s].def == self->def) {
+        vegetation->species = &woods->species[s];
+      }
+    }
+
+    if (!vegetation->species) {
+      Cg_Warn("%s @ %s: no trees of its species\n", self->clazz->classname, vtos(self->origin));
+      continue;
+    }
+
+    vegetation->model = cgi.LoadModel(vegetation->species->model);
+    if (!vegetation->model) {
+      Cg_Warn("%s @ %s: Failed to load %s\n", self->clazz->classname, vtos(self->origin), vegetation->species->model);
+    } else {
+      vegetation->modelHeight = vegetation->model->bounds.maxs.z;
+    }
+
     Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
     Cg_misc_vegetation_instanced_fill(self);
   }
+
+  Cg_Debug("trees: %" PRId64 " of %d species, hash %016" PRIx64 "\n", Vegetation_NumTrees(woods), woods->numSpecies,
+           Vegetation_Hash(woods));
 }
 
 /**
- * @brief Finds the `misc_vegetation`'s models again when `cg_vegetationDensity` changes, and adds
- * them to the view, an instanced entity for each block they stand in, each model drawn to
- * `cg_vegetationDistance`.
+ * @brief Places the trees again when `cg_vegetationDensity` changes, and adds them to the view, an
+ * instanced entity for each block they stand in, each model drawn to `cg_vegetationDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
+
+  if (!vegetation->species) {
+    return;
+  }
 
   if (vegetation->density != cg_vegetationDensity->value) {
     Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
@@ -904,7 +672,7 @@ static void Cg_misc_grass_occluders(CGameMiscGrass *grass, const CGameGrassTile 
     }
 
     const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-    if (!e->model || !Cg_VegetationKeepsClearOf(e->model->media.name) || !Box3_Intersects(area, e->absBounds)) {
+    if (!e->model || !Vegetation_KeepsClearOf(e->model->media.name) || !Box3_Intersects(area, e->absBounds)) {
       continue;
     }
 
@@ -1014,7 +782,7 @@ static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
       }
 
       // grass grows where the mask says it does, and not by the faint values that a painting leaves
-      if (Cg_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy) < grass->threshold) {
+      if (Vegetation_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy) < grass->threshold) {
         continue;
       }
     }
@@ -1302,7 +1070,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   grass->spacing = cgi.EntityValue(self->def, "spacing")->value ?: 2.f;
 
   const Entity *threshold = cgi.EntityValue(self->def, "threshold");
-  grass->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : CG_MASK_THRESHOLD;
+  grass->threshold = (threshold->parsed & ENTITY_FLOAT) ? Clampf(threshold->value, 0.f, 1.f) : VEGETATION_MASK_THRESHOLD;
 
   const Entity *heights = cgi.EntityValue(self->def, "height");
   grass->heights = (heights->parsed & ENTITY_VEC2) ? heights->vec2 : MakeVec2(.25f, .6f);
@@ -1353,7 +1121,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
 
   if (*maskName) {
 
-    grass->mask = Cg_LoadMask(maskName, Cg_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
+    grass->mask = Cg_LoadMask(maskName, Vegetation_MaskChannel(cgi.EntityValue(self->def, "channel")), self->data,
                               &grass->maskWidth, &grass->maskHeight);
     if (!grass->mask) {
       Cg_Warn("%s @ %s: Failed to load mask %s\n", self->clazz->classname, vtos(self->origin), maskName);
@@ -1390,7 +1158,7 @@ static void Cg_misc_grass_Init(CGameEntity *self) {
   const CollisionBsp *bsp = cgi.Bsp();
   if (bsp) {
     Box3 *models = Cg_ModelBounds(bsp);
-    grass->numFields = Cg_AerodromeFields(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
+    grass->numFields = Vegetation_AerodromeFields(bsp->entities, bsp->numEntities, models, bsp->numModels, cgi.EntityValue,
                                           grass->fields, MAX_AERODROMES);
     cgi.Free(models);
   }

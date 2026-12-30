@@ -1877,6 +1877,12 @@ void G_GroundGun_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
 void G_InitArtillery(void);
 
 /**
+ * @brief Places the level's trees, for aircraft to strike, as the client game places those that it draws. Called as the
+ * level is configured.
+ */
+void G_InitVegetation(void);
+
+/**
  * @brief Gives the artillery piece's entity its box, which does not turn, about the piece turned to the
  * entity's yaw.
  */
