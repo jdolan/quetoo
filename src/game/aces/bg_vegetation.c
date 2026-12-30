@@ -161,7 +161,20 @@ int32_t Vegetation_ScenarioBoxes(Entity *const *entities, int32_t numEntities, c
 
       const Box3 field = Vegetation_AerodromeField(def, models, numModels, value);
       if (!Box3_IsNull(field)) {
-        boxes[count++] = Box3_Expand(field, fieldRoom);
+        Box3 room = Box3_Expand(field, fieldRoom);
+
+        // and beyond each end of its runway, where an aircraft taking off or landing is still low: the trees' own height
+        // at the climb or the glide
+        const float runout = VEGETATION_FIELD_RUNOUT;
+        if (room.maxs.x - room.mins.x >= room.maxs.y - room.mins.y) {
+          room.mins.x -= runout;
+          room.maxs.x += runout;
+        } else {
+          room.mins.y -= runout;
+          room.maxs.y += runout;
+        }
+
+        boxes[count++] = room;
       }
       continue;
     }

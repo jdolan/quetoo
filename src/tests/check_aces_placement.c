@@ -484,13 +484,13 @@ START_TEST(check_Vegetation_ScenarioBoxes) {
   // the field and the air start that has no box, the brush field, the hangar, the gun, the windsock and the start
   ck_assert_int_eq(6, count);
 
-  // the point field, with 30 m about it
-  ck_assert(Vec3_Equal(MakeVec3(670.f, 1820.f, 65.f), boxes[0].mins));
-  ck_assert(Vec3_Equal(MakeVec3(1330.f, 2180.f, 155.f), boxes[0].maxs));
+  // the point field, with 30 m about it and VEGETATION_FIELD_RUNOUT beyond each end of its runway, its longer way
+  ck_assert(Vec3_Equal(MakeVec3(420.f, 1820.f, 65.f), boxes[0].mins));
+  ck_assert(Vec3_Equal(MakeVec3(1580.f, 2180.f, 155.f), boxes[0].maxs));
 
   // the brush field, by its model's bounds
-  ck_assert(Vec3_Equal(MakeVec3(70.f, 70.f, -30.f), boxes[1].mins));
-  ck_assert(Vec3_Equal(MakeVec3(230.f, 330.f, 50.f), boxes[1].maxs));
+  ck_assert(Vec3_Equal(MakeVec3(70.f, -180.f, -30.f), boxes[1].mins));
+  ck_assert(Vec3_Equal(MakeVec3(230.f, 580.f, 50.f), boxes[1].maxs));
 
   // the hangar, 20 m about its origin
   ck_assert(Vec3_Equal(MakeVec3(980.f, 2180.f, 80.f), boxes[2].mins));

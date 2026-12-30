@@ -49,6 +49,12 @@
 #define VEGETATION_MODEL_CLEARANCE 25.f
 
 /**
+ * @brief How far beyond each end of an aerodrome's runway, in metres, the trees keep clear: an aircraft taking off or
+ * landing is no higher there than the trees are.
+ */
+#define VEGETATION_FIELD_RUNOUT 250.f
+
+/**
  * @return The finished value of the splitmix64 generator for `z`, which is a good hash of it.
  */
 uint64_t Vegetation_Mix64(uint64_t z);

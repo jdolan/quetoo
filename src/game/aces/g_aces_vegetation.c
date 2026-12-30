@@ -50,6 +50,7 @@ static void G_Vegetation_warn(const char *message) {
   gi.Warn(__func__, "%s", message);
 }
 
+
 /**
  * @see g_aces.h
  */
