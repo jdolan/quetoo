@@ -113,14 +113,13 @@ def quads(points, half, kinds=None):
           for i in range(len(normals))]
 
 
-def lay(lines, facets: Facets, skin: Skin = RAILS, kinds=None):
-  """Lays the skin along each of the `lines` (arrays of points in units, or (points, kinds) pairs, a kind to each straight), on the
-  ground's facets. Returns the pieces, each a convex polygon cut to one facet: its corners (x, y, z), each corner's texture coordinates
+def lay(lines, facets: Facets, skin: Skin = RAILS):
+  """Lays the skin along each of the `lines`, a pair of its points in units and the kind of each straight, or none for one kind
+  throughout, on the ground's facets. Returns the pieces, each a convex polygon cut to one facet: its corners (x, y, z), each corner's texture coordinates
   (u, v) with v in repeats along the strip, and the facet's normal."""
   pieces = []
-  for line in lines:
-    points, line_kinds = line if isinstance(line, tuple) else (line, kinds)
-    for quad in quads(points, skin.width / 2, line_kinds):
+  for points, kinds in lines:
+    for quad in quads(points, skin.width / 2, kinds):
       kind = quad.kind or next(iter(skin.regions))
       u0, u1 = skin.regions[kind]
       height = skin.lift + skin.raised.get(kind, 0.0)
@@ -471,10 +470,13 @@ def paint_half(rng, kind: str):
   return colour, (opaque | (alpha > 0.0)).astype(np.float32), height, shine, snow
 
 
-def paint_rails(directory: str, seed: int = 1914):
-  """Writes the railway's texture, its normal and specular maps and winter's, and its material, under `directory`."""
+def paint(directory: str, seed: int = 1914):
+  """Draws the railway's texture under `directory`: ballast, sleepers 0.64 m apart and the rails at the 1.435 m gauge, 1024 by 256 texels
+  of a centimetre each, the left half the track, 512 wide, and the right half a level crossing's, all but its rails and boards clear
+  so that the road shows. It tiles along. With its normal map and specular map, and all three for winter, and its material."""
   from PIL import Image
   from toolcommon import normal_map
+  os.makedirs(directory, exist_ok=True)
   rng = np.random.default_rng(seed)
   halves = [paint_half(rng, kind) for kind in ("track", "crossing")]
   colour, alpha, height, shine, snow = (np.concatenate([h[i] for h in halves], axis=1) for i in range(5))
@@ -503,14 +505,6 @@ def paint_rails(directory: str, seed: int = 1914):
     f.write("{\n\tdiffusemap mapobjects/rails/rails\n\troughness 1\n\thardness 1\n\tspecularity 1.5\n\tsurface \"alpha_test\"\n\talpha_test 0.5\n}\n")
 
 
-def paint(directory: str, seed: int = 1914):
-  """Draws the railway's texture under `directory`: ballast, sleepers 0.64 m apart and the rails at the 1.435 m gauge, 1024 by 256 texels
-  of a centimetre each, the left half the track, 512 wide, and the right half a level crossing's, all but its rails and boards clear
-  so that the road shows. It tiles along. With its normal map and specular map, and all three for winter, and its material."""
-  os.makedirs(directory, exist_ok=True)
-  paint_rails(directory, seed)
-
-
 def parse_args(argv=None):
   p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   add_pipe_arguments(p)
@@ -530,6 +524,8 @@ def parse_args(argv=None):
   args = p.parse_args(argv)
   if not args.paint and not (args.lines and args.models):
     p.error("--lines and --models are needed, or --paint")
+  if args.map and not args.entities:
+    p.error("--map reads a baked map and writes none: give --entities for the models' misc_models")
   return args
 
 
@@ -543,7 +539,7 @@ def main(argv=None) -> int:
       return 0
     lines, crossed = skin_lines(args.lines, args.roads, skin)
     if args.map:
-      tops = stream_tops(args.map, [line[0] if isinstance(line, tuple) else line for line in lines])
+      tops = stream_tops(args.map, [points for points, _ in lines])
       entities = None
     else:
       entities = read_piped_map(args.input, SkinError)
@@ -560,7 +556,7 @@ def main(argv=None) -> int:
   except (SkinError, terracefu.TerraceError, OSError) as e:
     print(f"skinfu: {e}", file=sys.stderr)
     return 1
-  length = sum(math.dist(a, b) for line in lines for a, b in zip(*(lambda pts: (pts, pts[1:]))(line[0] if isinstance(line, tuple) else line)))
+  length = sum(math.dist(a, b) for points, _ in lines for a, b in zip(points, points[1:]))
   triangles = sum(len(corners) - 2 for corners, _, _ in pieces)
   print(f"skinfu: laid {length / 1000:.1f} km of line, {crossed} crossings, as {len(pieces)} pieces and {triangles} triangles in "
         f"{len(made)} models", file=sys.stderr)
