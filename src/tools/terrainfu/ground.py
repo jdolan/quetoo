@@ -121,6 +121,8 @@ PRESETS = {
 PRESETS["london"] = {
   **PRESETS["farmland"],
   "road": (140, 135, 124),
+  # the Thames, brown as the map's own water is (aces/water-london: its average), for the ring, which paints the river where it leaves the map
+  "water": (98, 86, 62),
   # the river's walls and wharves, in place of a bank of reeds
   "detail": {**PRESETS["farmland"]["detail"], "bank": ((122, 114, 100), 4.0)},
   "london": {
@@ -149,6 +151,7 @@ PRESETS["london"] = {
 PRESETS["london"]["seasons"] = {
   "autumn": {
     "road": (132, 126, 114),
+    "water": (124, 112, 90),
     "detail": {"bank": ((112, 104, 90), 4.0)},
     "london": {
       "plots": {**PRESETS["london"]["london"]["plots"], "lawn": (106, 116, 62), "grass": (130, 122, 72),
