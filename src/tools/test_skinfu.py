@@ -27,6 +27,11 @@ def creased():
   return [(a, ((0.0, 0.0, 1.0), 10.0)), (b, (slope, 10.0 / math.sqrt(1.01)))]
 
 
+def pair(line):
+  """A line as `lay` takes it: its points, and no kinds."""
+  return np.asarray(line, dtype=np.float64), None
+
+
 def area(corners):
   return abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(corners, corners[1:] + corners[:1]))) / 2
 
@@ -73,7 +78,7 @@ class QuadTests(unittest.TestCase):
 @unittest.skipIf(skinfu is None, "needs numpy and the tools' modules")
 class LayTests(unittest.TestCase):
   def test_a_strip_on_level_ground_lies_its_lift_above_it_and_covers_it(self):
-    pieces = skinfu.lay([np.array([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
+    pieces = skinfu.lay([pair([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
     self.assertTrue(pieces)
     for corners, coordinates, normal in pieces:
       self.assertEqual(normal, (0.0, 0.0, 1.0))
@@ -82,7 +87,7 @@ class LayTests(unittest.TestCase):
     self.assertAlmostEqual(sum(area([(c[0], c[1]) for c in corners]) for corners, _, _ in pieces), 200 * skinfu.RAILS.width, places=3)
 
   def test_the_texture_runs_along_the_strip_in_whole_repeats_of_its_span(self):
-    pieces = skinfu.lay([np.array([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
+    pieces = skinfu.lay([pair([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
     vs = [v for _, coordinates, _ in pieces for _, v in coordinates]
     self.assertAlmostEqual(min(vs), 0.0)
     self.assertAlmostEqual(max(vs), 200 / skinfu.RAILS.span)
@@ -91,7 +96,7 @@ class LayTests(unittest.TestCase):
     self.assertAlmostEqual(max(us), 0.5)
 
   def test_where_two_facets_meet_the_pieces_share_their_edge(self):
-    pieces = skinfu.lay([np.array([(-50.0, 0.0), (50.0, 0.0)])], terracefu.Facets(creased()))
+    pieces = skinfu.lay([pair([(-50.0, 0.0), (50.0, 0.0)])], terracefu.Facets(creased()))
     self.assertEqual(len(pieces), 2)
     on = [sorted((round(x, 3), round(y, 3), round(z, 3)) for x, y, z in corners if abs(x) < 1e-6) for corners, _, _ in pieces]
     self.assertEqual(on[0], on[1])
@@ -99,7 +104,7 @@ class LayTests(unittest.TestCase):
 
   def test_the_pieces_of_a_bend_leave_no_gap_and_no_overlap(self):
     line = np.array([(-100.0, 0.0), (0.0, 0.0), (80.0, 40.0)])
-    pieces = skinfu.lay([line], terracefu.Facets(flat()))
+    pieces = skinfu.lay([pair(line)], terracefu.Facets(flat()))
     total = sum(area([(c[0], c[1]) for c in corners]) for corners, _, _ in pieces)
     half = skinfu.RAILS.width / 2
     # a mitred strip's area is its centre line's length times its width, but for the wedge that the inside of the bend loses and the outside
@@ -152,7 +157,7 @@ class CrossingTests(unittest.TestCase):
 @unittest.skipIf(skinfu is None, "needs numpy and the tools' modules")
 class ModelTests(unittest.TestCase):
   def test_models_are_written_a_square_each_with_their_entities(self):
-    pieces = skinfu.lay([np.array([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
+    pieces = skinfu.lay([pair([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
     with tempfile.TemporaryDirectory() as t:
       directory = Path(t) / "game" / "models" / "mapobjects" / "rails" / "test"
       entities = skinfu.write_models(str(directory), skinfu.RAILS, pieces)
@@ -167,7 +172,7 @@ class ModelTests(unittest.TestCase):
       self.assertEqual(sum(1 for line in text if line.startswith("v ")), sum(1 for line in text if line.startswith("vt ")))
 
   def test_the_models_keep_their_coordinates_small_and_their_pattern_whole(self):
-    pieces = skinfu.lay([np.array([(-190.0, 0.0), (190.0, 0.0)])], terracefu.Facets(flat(size=800.0)))
+    pieces = skinfu.lay([pair([(-190.0, 0.0), (190.0, 0.0)])], terracefu.Facets(flat(size=800.0)))
     with tempfile.TemporaryDirectory() as t:
       directory = Path(t) / "models" / "rails" / "test"
       skinfu.write_models(str(directory), skinfu.RAILS, pieces)
@@ -177,7 +182,7 @@ class ModelTests(unittest.TestCase):
         self.assertLess(min(vs), 1.0)
 
   def test_an_earlier_run_of_its_own_is_removed_and_others_are_not(self):
-    pieces = skinfu.lay([np.array([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
+    pieces = skinfu.lay([pair([(-100.0, 0.0), (100.0, 0.0)])], terracefu.Facets(flat()))
     with tempfile.TemporaryDirectory() as t:
       directory = Path(t) / "models" / "rails" / "test"
       directory.mkdir(parents=True)
