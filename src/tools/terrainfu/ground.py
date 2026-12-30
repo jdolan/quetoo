@@ -2111,7 +2111,7 @@ def add_arguments(p):
                       "(default 1): the woods' canopy and the fields' rows are painted R times shallower, to show as their own relief")
   p.add_argument("--share", type=float, default=0.0, metavar="GB",
                  help="keep what the seasons of a picture share (the roads' and rivers' edges, the craters, the noise fields a generator draws again), up to "
-                      "this much memory, for the next picture of this process: acesmap paints a map's four seasons, and then the ring's, in one (default 0, none)")
+                      "this much memory, for the next picture of this process: acemap paints a map's four seasons, and then the ring's, in one (default 0, none)")
   p.add_argument("--share-last", action="store_true",
                  help="this is the last season that shares: what it asks for is let go as it is used, and what is left when it is done (default: no)")
   p.add_argument("--cell", type=float, default=128.0,
