@@ -37,6 +37,10 @@ void Sv_ClientPrint(const GameClient *cl, const int32_t level, const char *fmt, 
     return;
   }
 
+  if (client->netChan.message.maxSize == 0) {
+    return;
+  }
+
   if (level < client->messageLevel) {
     Com_Debug(DEBUG_SERVER, "Filtered by message level\n");
     return;
@@ -102,6 +106,10 @@ void Sv_BroadcastPrint(const int32_t level, const char *fmt, ...) {
     }
 
     if (cl->gclient->ai) {
+      continue;
+    }
+
+    if (cl->netChan.message.maxSize == 0) {
       continue;
     }
 
