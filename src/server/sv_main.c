@@ -275,7 +275,7 @@ static void Sv_Connect_f(void) {
   ServerClient *cl = svs.clients;
   for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
 
-    if (cl->state == SV_CLIENT_FREE) { // not in use, not interested
+    if (cl->state == SV_CLIENT_FREE || cl->gclient->ai) { // not in use, or a bot
       continue;
     }
 
@@ -307,7 +307,7 @@ static void Sv_Connect_f(void) {
     for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
       if (cl->gclient->ai) {
         client = cl;
-        svs.game->ClientDisconnect(cl->gclient);
+        Sv_DropClient(cl);
         break;
       }
     }
