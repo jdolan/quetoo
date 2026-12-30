@@ -234,8 +234,10 @@ START_TEST(check_InfoString_hostile) {
   ck_assert_str_eq(info, "\\name\\x");
   ck_assert_int_eq(InfoString_Get("\\ip\\\\ip\\6.6.6.6", "ip", value, sizeof(value)) >= 0, 1);
 
-  memset(info, 'a', sizeof(info) - 1);
-  info[sizeof(info) - 1] = '\0';
+  // "\k\v" is four characters: with these the string would fill the buffer to its last byte, leaving no
+  // room for the terminator
+  memset(info, 'a', sizeof(info) - 4);
+  info[sizeof(info) - 4] = '\0';
   ck_assert(!InfoString_Set(info, "k", "v"));
 
 } END_TEST
