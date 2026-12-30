@@ -591,8 +591,7 @@ class ViaductTest(unittest.TestCase):
       self.assertTrue(any(a <= -1.0 and b >= 1.0 for a, b in zip(piers, piers[1:])), f"{length}: an arch over x = 0")
       self.assertGreater(min(spans), 0.7 * bridgefu.ARCH_SPAN, f"{length}: {spans}")
       self.assertLess(max(spans), 1.5 * bridgefu.ARCH_SPAN, f"{length}: {spans}")
-      self.assertAlmostEqual(piers[0], -length / 2 + bridges.EXTRA)
-      self.assertAlmostEqual(piers[-1], length / 2 - bridges.EXTRA)
+      self.assertTrue(bridges.EXTRA <= piers[0] + length / 2 <= bridgefu.ARCH_SPAN / 2 and bridges.EXTRA <= length / 2 - piers[-1] <= bridgefu.ARCH_SPAN / 2, f"{piers}")
 
   def test_the_arches_are_round_and_the_piers_widen_to_their_foot(self):
     deck, ground = self.deck()
@@ -615,3 +614,48 @@ class ViaductTest(unittest.TestCase):
     bays = len(bridgefu.river_bays(deck, ground)) - 1
     # a slab and two parapets, each bay's arch in ARCH_CHORDS strips, and each pier and abutment's stone: two for a pier (its body and its cap), one for an end
     self.assertEqual(len(lines), 3 + bays * bridgefu.ARCH_CHORDS + 2 + (bays - 1) * 2)
+
+  def test_a_viaduct_is_8_wide_between_its_parapets_though_its_road_is_6(self):
+    deck, ground = self.deck()
+    self.assertEqual(deck.bridge.width, 6.0)
+    ys = [p[1] for pts, kind in bridgefu.viaduct_solids(deck, ground) if kind == "deck" for p in pts]
+    self.assertAlmostEqual(max(ys) - min(ys), 2 * (bridgefu.VIADUCT_WIDTH / 2 + bridges.PARAPET + bridgefu.CORNICE), places=3)
+    self.assertAlmostEqual(bridgefu.viaduct_half_width(deck.bridge), 4.0 + bridges.PARAPET)
+
+  def test_the_deck_meets_the_ground_at_both_ends_and_is_held_up_there_with_no_gap_or_tip(self):
+    for slope in (0.4, 0.1):
+      deck, ground = self.deck(slope=slope)
+      b = deck.bridge
+      solids = [pts for pts, kind in bridgefu.viaduct_solids(deck, ground) if kind == "stone"]
+      for sign in (-1, 1):
+        end = sign * b.half
+        self.assertAlmostEqual(deck.top(end), ground.at(end, 0.0)[0], places=3, msg="level with the ground at the end")
+        for k in range(0, 15):
+          u = end - sign * k
+          if deck.top(u) - ground.at(u, 0.0)[0] > bridgefu.ABUTMENT_HEIGHT:
+            continue
+          under = [pts for pts in solids if min(p[0] for p in pts) - 1e-6 <= u <= max(p[0] for p in pts) + 1e-6]
+          self.assertTrue(under, f"stone under the deck at {u}")
+          self.assertLessEqual(min(p[2] for pts in under for p in pts), ground.at(u, 0.0)[0] + 0.5, f"it reaches the ground at {u}")
+          top = max(p[2] for pts in under for p in pts)
+          self.assertAlmostEqual(top, deck.top(u) - bridgefu.VIADUCT_THICK, delta=0.05, msg=f"and meets the deck at {u}")
+
+  def test_the_ground_that_climbs_on_past_an_end_is_told(self):
+    deck, ground = self.deck(slope=0.4)
+    rises = bridgefu.end_rises(deck, ground)
+    self.assertAlmostEqual(rises[0], 4.0, delta=0.2)
+    flat, ground = self.deck(length=600.0, slope=0.0)
+    self.assertLess(max(bridgefu.end_rises(flat, ground)), 0.1)
+
+  def test_a_pier_is_sunk_on_its_downhill_side_as_far_as_its_uphill_side(self):
+    deck, ground = self.deck()
+    for pts, kind in bridgefu.viaduct_solids(deck, ground):
+      us = [p[0] for p in pts]
+      zs = [p[2] for p in pts]
+      if kind != "stone" or max(us) - min(us) > 20 or max(zs) - min(zs) < 40 or len({round(z, 3) for z in zs}) != 2:
+        continue
+      foot = min(zs)
+      lo, hi = min(us), max(us)
+      for x in (lo, hi):
+        self.assertLessEqual(foot, ground.at(x, 0.0)[0] - bridgefu.SINK + 1e-6, f"the foot is {bridgefu.SINK} under the ground at its edge {x}")
+      self.assertLess(foot, min(ground.at(x, 0.0)[0] for x in (lo, hi)) - bridgefu.SINK + 1e-6)

@@ -51,6 +51,8 @@ VIADUCT_THICK = 1.8  # a viaduct's deck is thicker than a low bridge's, and its 
 CORNICE = 0.4
 RIVER_MARGIN = 4.0  # the arch over the river clears the water by this much each side, at the least
 STONE_SCALE = 2.0  # a viaduct's blocks are this many times the size of a low bridge's
+VIADUCT_WIDTH = 8.0  # a viaduct is at least this wide between its parapets, where its road is narrower: lorries meet on it
+ABUTMENT_HEIGHT = 6.0  # a viaduct's ends are solid stone until the deck stands this high over the ground, and its arches begin there
 RAMP_SINK = 2.0  # and a ramp's foot this far below the ground, so that no gap shows between them
 # The road's metal in each season but summer, the roads' own colour there: the mean of the painted roads on the ground of the seven maps whose
 # roads are of one earth (every map but London, whose streets are darker, (119, 111, 100) in summer to (97, 91, 86) in winter), by season,
@@ -96,12 +98,45 @@ def height_over(deck, ground) -> float:
   return max(deck.top(u) - bridges_module.top_of(ground, *b.world(u)) for u in bridges_module._span(-b.half, b.half, 2.0))
 
 
+def viaduct_half_width(bridge) -> float:
+  """Half the width of a viaduct's deck, parapets and all."""
+  return max(bridge.width, VIADUCT_WIDTH) / 2 + bridges_module.PARAPET
+
+
+def abutments(deck, ground):
+  """The u of the first and last piers' middles: the bay of arches begins where the deck has stood ABUTMENT_HEIGHT over the ground (the pier's thickness
+  allowed for), and not before the water's span begins, `bridges.EXTRA` in from each end, nor later than half an arch in. Before it the deck stands on stone."""
+  b = deck.bridge
+  inward = []
+  for sign in (-1, 1):
+    d = ARCH_SPAN / 2
+    for k in range(int(ARCH_SPAN / 2) + 1):
+      u = sign * (b.half - k)
+      if deck.top(u) - bridges_module.top_of(ground, *b.world(u)) >= ABUTMENT_HEIGHT:
+        d = k + PIER_TOP / 2
+        break
+    inward.append(min(max(d, bridges_module.EXTRA), ARCH_SPAN / 2))
+  return -b.half + inward[0], b.half - inward[1]
+
+
+def end_rises(deck, ground, beyond: float = 10.0):
+  """How far the ground stands over the deck's top, `beyond` units past each end: (first end, last end), negative where it falls away. A deck always meets the ground
+  at its end, and where the ground climbs on past it, the road beyond needs a cutting there that the heightmap must hold: `terrainfu bridges` and the
+  earthworks layer are where it is made."""
+  b = deck.bridge
+  out = []
+  for sign in (-1, 1):
+    u = sign * (b.half + beyond)
+    out.append(bridges_module.top_of(ground, *b.world(u)) - deck.top(sign * b.half))
+  return tuple(out)
+
+
 def river_bays(deck, ground):
   """The u of a viaduct's piers, from one end of its arches to the other: the first and the last are its abutments. One arch is over the river, ARCH_SPAN
   wide or the river's width and a margin, and the rest of the length each side is shared out in equal arches of about ARCH_SPAN, so that no bay is a
   sliver. Where less than half an arch is left on a side, the river's arch goes on to its end."""
   b = deck.bridge
-  a0, b0 = -b.half + bridges_module.EXTRA, b.half - bridges_module.EXTRA
+  a0, b0 = abutments(deck, ground)
   us = bridges_module._span(a0, b0, 1.0)
   hs = [bridges_module.top_of(ground, *b.world(u)) for u in us]
   low = min(range(len(hs)), key=hs.__getitem__)
@@ -129,10 +164,12 @@ def viaduct_solids(deck, ground) -> list:
   of the others, standing from the ground to its arches' springing, a cap on it to the deck, and each arch as strips, side by side, from its intrados up to the
   deck's underside, each strip as wide as the deck."""
   b = deck.bridge
-  wd = b.width / 2 + bridges_module.PARAPET
+  wd = viaduct_half_width(b)
   piers = river_bays(deck, ground)
   bottom = lambda u: deck.top(u) - VIADUCT_THICK
-  floor = lambda u0, u1: min(bridges_module.top_of(ground, *b.world(u)) for u in bridges_module._span(u0, u1, 1.0) + [u1]) - SINK
+  def floor(u0, u1, v):
+    # the lowest ground under a footprint from u0 to u1 and across -v to v, less the sink: the downhill side as well as the uphill
+    return min(bridges_module.top_of(ground, *b.world(u, w)) for u in bridges_module._span(u0, u1, 1.0) + [u1] for w in (-v, 0.0, v)) - SINK
 
   solids = []
   h = b.half
@@ -161,11 +198,15 @@ def viaduct_solids(deck, ground) -> list:
       # an abutment: from the deck's end, in the bank, to the foot of the first arch
       end = -h if k == 0 else h
       inner = u + (PIER_TOP / 2 if k == 0 else -PIER_TOP / 2)
-      lo = floor(min(end, inner), max(end, inner))
+      lo = floor(min(end, inner), max(end, inner), wd)
       solids.append(([(x, v, z) for x in (end, inner) for v in (-wd, wd) for z in (lo, bottom(x))], "stone"))
       continue
-    foot = floor(u - PIER_TOP, u + PIER_TOP)
-    foot = min(foot, z0 - 2.0)
+    # the foot is as wide as the pier is there, and the ground is lowest at its lowest corner, so the sink is under that: the width depends on the depth and the
+    # depth on the width, a few passes settle it, and the last leaves the foot a little deeper than the edge it is measured at
+    foot = z0 - 2.0
+    for _ in range(4):
+      reach = PIER_TOP / 2 + PIER_BATTER * (z0 - foot) + 0.05
+      foot = min(floor(u - reach, u + reach, wd + reach), z0 - 2.0)
     extra = PIER_BATTER * (z0 - foot)
     pier = [(u + du, v, z) for du, dv, z in ((-PIER_TOP / 2 - extra, wd + extra, foot), (PIER_TOP / 2 + extra, wd + extra, foot),
                                               (-PIER_TOP / 2, wd, z0), (PIER_TOP / 2, wd, z0)) for v in (-dv, dv)]
@@ -223,6 +264,11 @@ def build(entities, bridges, seed: int = 1916) -> list:
     deck = bridges_module.levels(bridge, ground)
     wall = Entity({"classname": "func_wall"})
     wall.brushes = deck_brushes(deck, rng, ground)
+    if height_over(deck, ground) >= ARCH_FROM:
+      rises = end_rises(deck, ground)
+      if max(rises) > 1.0:
+        print(f"bridgefu: {bridge.name}: the ground climbs {rises[0]:.1f} and {rises[1]:.1f} units over the deck's ends in the 10 units beyond them: the road there "
+              "needs a cutting in the heightmap", file=sys.stderr)
     entities.append(wall)
     decks.append(deck)
   return decks
