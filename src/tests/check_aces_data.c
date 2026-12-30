@@ -416,17 +416,21 @@ static bool Test_CornerIsOn(const List *corners, const char *name, const char *n
 }
 
 /**
- * @brief Holds the vehicles that a scenario places to the years that their types served: each of its `func_vehicle`s, `func_train`s
- * and `func_vessel`s, and each car of a consist; and to the net that they drive: the corner that a vehicle's `target` names is one
- * of its map's roads, for a vehicle, its rails, for a train, and its rivers, for a vessel, as a map that is made again may rename
- * them, which leaves the traffic that the scenario holds standing, with no way to go. A mission or a match is of a year, and the
- * sortie's template is of none: it holds every vehicle of the part that makes them, whichever year it served in.
+ * @brief What `Test_ScenarioVehicles` reads, and what it read: the files that load a vehicle type, and how many scenarios, vehicles
+ * and targets it held to what they should be.
  */
 typedef struct {
   const PMoveFiles *files;
   int32_t read, vehicles, targets;
 } Test_VehicleScenarios;
 
+/**
+ * @brief Holds the vehicles that a scenario places to the years that their types served: each of its `func_vehicle`s, `func_train`s
+ * and `func_vessel`s, and each car of a consist; and to the net that they drive: the corner that a vehicle's `target` names is one
+ * of its map's roads, for a vehicle, its rails, for a train, and its rivers, for a vessel, as a map that is made again may rename
+ * them, which leaves the traffic that the scenario holds standing, with no way to go. A mission or a match is of a year, and the
+ * sortie's template and the part that makes the traffic are of none: every type of the traffic serves in every year.
+ */
 static void Test_ScenarioVehicles(const char *path, void *data) {
 
   Test_VehicleScenarios *scenarios = data;
@@ -456,6 +460,7 @@ static void Test_ScenarioVehicles(const char *path, void *data) {
 
   List *roads = Test_LoadEntities(va("%s_roads.ent", directory));
   List *rails = Test_LoadEntities(va("%s_rails.ent", directory));
+  List *rivers = Test_LoadEntities(va("%s_rivers.ent", directory));
 
   for (const ListNode *node = defs->head; node; node = node->next) {
     const Entity *def = node->element;
@@ -493,7 +498,7 @@ static void Test_ScenarioVehicles(const char *path, void *data) {
 
       bool found = false;
       const char *net = road ? "road" : rail ? "rail" : "river";
-      const bool on = Test_CornerIsOn(rail ? rails : roads, target, net, &found);
+      const bool on = Test_CornerIsOn(river ? rivers : rail ? rails : roads, target, net, &found);
 
       ck_assert_msg(on, "%s places a %s @ %s that drives to %s, %s", path, classname, Entity_Value(def, "origin")->string, target,
                     found ? va("which is not on a %s", net) : "which no corner of the map has: it was named by a map that has been made again");
@@ -503,6 +508,7 @@ static void Test_ScenarioVehicles(const char *path, void *data) {
   Test_FreeEntities(defs);
   Test_FreeEntities(roads);
   Test_FreeEntities(rails);
+  Test_FreeEntities(rivers);
 }
 
 /**

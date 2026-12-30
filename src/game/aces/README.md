@@ -1227,22 +1227,27 @@ gentler than a road's, and a train is a long time stopping.
 ### The traffic of a map
 
 Each map's matches and its sortie hold trains and lorries, which `src/tools/aces_traffic.py` writes to the map's part,
-`scenarios/<map>/_traffic.ent`, and puts into each match, between two marks, in place of what it put there before, and the
-sortie's template holds it too, from `sortie.py`. A mission of the campaign holds none, and is as it is authored. Run it
-again after the roads or the rails are made again: `check_aces`'s scenario test fails while a vehicle's `target` names a corner that the map has not.
+`scenarios/<map>/_traffic.ent`, and puts into each match, between two marks, in place of what it put there before. The
+sortie's template holds it too, from `sortie.py`. A mission of the campaign holds none, and is as it is authored. Run
+it again after the roads or the rails are made again: `check_aces`'s scenario test fails while a vehicle's `target`
+names a corner that the map has not.
 
-| What | How many | Where it starts |
-|---|---|---|
-| A train, a Jinty with two closed vans | one for each line of `_rails.ent`, of the team that the line's row in its header names | on the line's rear end, the one that is farther from the enemy's fields, a train's length in from the end (`aces_lines.train_start`), and runs to the front end, where it stops: a train never turns round |
-| A convoy of three lorries, a Liberty truck for the Entente and a German lorry for the Central Powers | two for each team | in line, 14 metres apart, on the road from two of the team's aerodromes, the first that a road reaches and the one farthest from it, and drive away from it, taking a road at a fork at random and turning round at the front |
+- A train, a Jinty with two closed vans, for each line of `_rails.ent`, of the team that the line's row in its header
+  names. It starts on the line's rear end, the one that is farther from the enemy's fields, a train's length in from
+  the end (`aces_lines.train_start`), and runs to the front end, where it stops: a train never turns round.
+- Two convoys for each team, of three lorries each: a Liberty truck for the Entente, a German lorry for the Central
+  Powers. They start in line, 14 metres apart, on the road from two of the team's aerodromes, the first that a road
+  reaches and the one farthest from it, and drive away from it, taking a road at a fork at random.
 
-A match is of a year, and holds only the vehicles that served in it, as `check_Aces_ScenarioVehicles` holds it: the Liberty
-truck served from 1917, so the Entente has no convoy in a match of 1915 or 1916, whose only finished lorry is the Central
-Powers'. The sortie's template holds them all, for its player chooses the year. The pilots of a match shoot at neither: the
-bots do not attack a vehicle. A train is one marker, and a convoy one, on the screen and on the chart, as an artillery battery is, in the colour of friend or foe: the
-markers' view groups the cars and the lorries that stand within 30 and 50 metres of one another (`Pm_VehicleGroups`), from the
-states that every client is sent, so that a train is marked wherever it runs and no message is sent for it. A train whose cars
-are cut off is two markers, as the cars it left behind are a train of their own, and a wreck has none.
+Every match and the template hold the same traffic, whatever their year: each type serves from 1914 to 1918. The Liberty
+truck was in service in 1917 and 1918 alone, so until 1917 it stands in for the Entente's earlier lorries, the closest we
+have, as a stand-in aircraft does before its debut. The bots do not attack a vehicle.
+
+A train is one marker, and a convoy one, on the screen and on the chart, as an artillery battery is, in the colour of
+friend or foe. The markers' view groups the cars and the lorries that stand within 30 and 50 metres of one another
+(`Pm_VehicleGroups`) from the states that every client is sent, so that a train is marked wherever it runs and no
+message is sent for it. A train whose cars are cut off is two markers, as the cars it left behind are a train of their
+own, and a wreck has none.
 
 ## Scenarios
 
@@ -1265,8 +1270,9 @@ A name that begins with none of these, as a player's own, is a multiplayer match
 
 The Sortie page copies the template with what its player leaves out taken from it: its Include box has a switch for the
 balloons, the artillery (with the points that it fires at), the anti-aircraft guns and searchlights, the machine-gun nests,
-the vehicles (`func_vehicle` of either team, and a civilian's), the trains (`func_train`) and the vessels (`func_vessel`), each on by
-default, and each remembered with the rest of the last sortie. A switch that the map has nothing for does nothing.
+the vehicles (`func_vehicle` of either team, and a civilian's), the trains (`func_train`) and the vessels (`func_vessel`),
+each on by default, and each remembered with the rest of the last sortie. A switch that the map has nothing for does
+nothing.
 
 An entry of the map list, `maps.lst`, plays one by its name:
 

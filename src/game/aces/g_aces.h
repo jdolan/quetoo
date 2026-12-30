@@ -885,10 +885,9 @@ typedef struct {
 } GameVehicle;
 
 /**
- * @brief The most vehicles, cars and vessels that a level stands, and the level's.
+ * @brief The level's vehicles, cars and vessels, up to `PM_MAX_VEHICLES`.
  */
-#define G_MAX_VEHICLES PM_MAX_VEHICLES
-extern GameVehicle gameVehicles[G_MAX_VEHICLES];
+extern GameVehicle gameVehicles[PM_MAX_VEHICLES];
 
 /**
  * @brief Forgets the corners, as a level's are not the next's.

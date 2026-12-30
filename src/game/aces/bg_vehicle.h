@@ -35,7 +35,7 @@
 #define PM_MAX_VEHICLE_TYPES 32
 
 /**
- * @brief The most vehicles, cars and vessels that a level stands, and the level's: the client game marks them by this.
+ * @brief The most vehicles, cars and vessels that a level stands, which the game's table of them and the client game's markers hold.
  */
 #define PM_MAX_VEHICLES 128
 

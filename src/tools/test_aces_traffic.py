@@ -10,7 +10,7 @@ import aces_traffic as traffic
 VEHICLES = {
     'jinty': '{"length": 9.6, "speed": 12, "served": [1914, 1918]}',
     'closed-rail-car': '// a van\n{"length": 6.2, "speed": 8, "served": [1914, 1918]}',
-    'liberty-truck': '{"length": 6.2, "speed": 6, "served": [1917, 1918]}',
+    'liberty-truck': '{"length": 6.2, "speed": 6, "served": [1914, 1918]}',
     'german-lorry': '{"length": 5.8, "speed": 6, "served": [1914, 1918]}',
 }
 
@@ -167,30 +167,29 @@ class MatchesTest(Fixture):
             '// a convoy\n{\n\t"classname" "func_vehicle_team1"\n\t"vehicle" "liberty-truck"\n\t"target" "a2"\n}\n'
             '{\n\t"classname" "func_vehicle_team2"\n\t"vehicle" "german-lorry"\n\t"target" "a2"\n}\n')
 
-    def test_the_year_is_the_one_that_a_name_ends_in(self):
-        self.assertEqual(traffic.year('multiplayer-summer-1915.ent'), 1915)
-        self.assertEqual(traffic.year('scenarios/cappy/campaign-britain-1916-07-01.ent'), 1916)
-        self.assertEqual(traffic.year('sortie-template.ent'), 0)
-        self.assertEqual(traffic.year('mine.ent'), 0)
-
     def test_a_match_is_by_its_name_alone(self):
         self.assertTrue(traffic.is_match('multiplayer-summer-1915.ent'))
         self.assertTrue(traffic.is_match('my-own-match.ent'))
         for name in ('_traffic.ent', 'sortie-template.ent', 'campaign-britain-1916-07-01.ent', 'notes.txt'):
             self.assertFalse(traffic.is_match(name), name)
 
-    def test_a_year_holds_only_the_vehicles_that_served_in_it(self):
+    def test_every_match_and_the_template_hold_the_same_block_whatever_its_year(self):
         data = self.data()
-        body = self.PART.split('\n\n', 1)[1]
+        folder = data / 'scenarios' / 'm'
+        names = ('multiplayer-summer-1915.ent', 'multiplayer-winter-1916.ent', 'multiplayer-autumn-1917.ent', 'multiplayer-night-1918.ent',
+                 'sortie-template.ent')
+        for name in names:
+            (folder / name).write_text('{\n\t"classname" "worldspawn"\n}\n')
 
-        for year, liberty in ((1915, False), (1916, False), (1917, True), (1918, True), (0, True)):
-            out = traffic.of_year(data, body, year)
-            self.assertEqual('liberty-truck' in out, liberty, year)
-            self.assertIn('german-lorry', out)
-            self.assertIn('consist', out)
+        traffic.put(data, 'm', self.PART)
 
-        # the comment of a block goes with it
-        self.assertNotIn('a convoy\n{\n\t"classname" "func_vehicle_team1"', traffic.of_year(data, body, 1915))
+        blocks = {(folder / name).read_text().split(traffic.BEGIN, 1)[1] for name in names}
+        self.assertEqual(len(blocks), 1)
+        block = blocks.pop()
+        self.assertIn('liberty-truck', block)
+        self.assertIn('german-lorry', block)
+        self.assertIn('consist', block)
+        self.assertIn('a convoy\n{\n\t"classname" "func_vehicle_team1"', block)
 
     def test_the_part_goes_into_each_match_once_and_in_place_each_time_and_into_no_mission(self):
         data = self.data()
@@ -202,7 +201,7 @@ class MatchesTest(Fixture):
         self.assertEqual(traffic.put(data, 'm', self.PART), 2)
         self.assertEqual(traffic.put(data, 'm', self.PART), 2)
 
-        for name, count in (('multiplayer-summer-1915.ent', 2), ('multiplayer-autumn-1917.ent', 3), ('sortie-template.ent', 3)):
+        for name, count in (('multiplayer-summer-1915.ent', 3), ('multiplayer-autumn-1917.ent', 3), ('sortie-template.ent', 3)):
             text = (folder / name).read_text()
             self.assertEqual(text.count(traffic.BEGIN), 1, name)
             self.assertEqual(text.count(traffic.END), 1, name)
@@ -214,7 +213,7 @@ class MatchesTest(Fixture):
 
         self.assertTrue((folder / '_traffic.ent').read_text().startswith('// header'))
 
-    def test_a_part_with_a_new_year_replaces_the_old_text_between_the_marks(self):
+    def test_a_new_part_replaces_the_old_text_between_the_marks(self):
         data = self.data()
         folder = data / 'scenarios' / 'm'
         (folder / 'multiplayer-summer-1915.ent').write_text('{\n\t"classname" "worldspawn"\n}\n')

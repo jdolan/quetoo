@@ -519,8 +519,8 @@ static void render(View *self, Renderer *renderer) {
   this->caps->y = y;
   this->caps->scale = charted && Cg_Allows(REALISM_ICONS) ? scale : 0.f;
 
-  // what is on it: the places, and the balloons, the artillery, the trains and the convoys and the aircraft, the player's own always; and on the
-  // spawn menu, in team play, the places to spawn at, which the pointer chooses among
+  // what is on it: the places, and the balloons, the artillery, the trains and the convoys and the aircraft, the player's own
+  // always; and on the spawn menu, in team play, the places to spawn at, which the pointer chooses among
   CGameMarker markers[CG_MAX_MARKERS];
   const int32_t count = Cg_FindThings(&cgi.client->frame, markers, Cg_FindPlaces(markers, CG_MAX_PLACES), true);
 
@@ -614,7 +614,8 @@ static void render(View *self, Renderer *renderer) {
       case CG_MARKER_CONVOY:
         if (things) {
           // a train, or a convoy of lorries, in the color of friend or foe: one icon for the cars together
-          ImageView *icon = nextIcon(this, marker->kind == CG_MARKER_TRAIN ? CHART_ICON_TRAIN : CHART_ICON_TRUCK, "thing", &color, 0.f);
+          const ChartIcon kind = marker->kind == CG_MARKER_TRAIN ? CHART_ICON_TRAIN : CHART_ICON_TRUCK;
+          ImageView *icon = nextIcon(this, kind, "thing", &color, 0.f);
           if (icon) {
             placeView((View *) icon, px, py, false);
           }

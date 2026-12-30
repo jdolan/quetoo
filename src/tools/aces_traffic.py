@@ -17,9 +17,8 @@ stays as it is authored.
     the team's aerodromes, which the two that are farthest apart of those that a road reaches give, and drive away from it,
     taking a road at a fork at random: a liberty-truck for the Entente and a german-lorry for the Central Powers.
 
-A match is of a year, which its name ends in, and holds only the vehicles that served in it (`check_Aces_ScenarioVehicles`
-holds it to that): the Liberty truck, which served from 1917, is not in a match of 1915 or 1916, whose Entente has no lorry
-that is finished. The Sortie page's template has all of them, as the year is the player's to choose.
+Every type here serves in every year of the game (the Liberty truck's `served` is 1914 to 1918, as a stand-in for the Entente's earlier
+lorries: see its SOURCES.md), so every match and the template hold the same block.
 
 Usage:
     aces_traffic.py [--data DIR] [<map>...]
@@ -28,7 +27,6 @@ write there. Every map that has rails or roads, by default. It prints a line a m
 """
 
 import argparse
-import json
 import math
 import re
 import sys
@@ -61,18 +59,6 @@ MARKED = re.compile(re.escape(BEGIN) + '.*?' + re.escape(END), re.S)
 
 # a line's row in the header of `_rails.ent`: its name and its team
 LINE = re.compile(r'(?m)^//\s+(\S+)\s+team ([12])\s+[\d.]+ km')
-
-
-def vehicle(data, name):
-    """A type's vehicle.json, as the game reads it: its `//` comment lines are dropped."""
-    text = (Path(data) / 'models' / 'vehicles' / name / 'vehicle.json').read_text()
-    return json.loads(re.sub(r'(?m)^\s*//.*$', '', text))
-
-
-def served(data, names):
-    """The years that all of the types served together: the latest that any began, and the earliest that any ended."""
-    spans = [vehicle(data, n)['served'] for n in names.split()]
-    return max(s[0] for s in spans), min(s[1] for s in spans)
 
 
 def rail_lines(folder):
@@ -204,50 +190,23 @@ def make(data, name, notes):
             % name.title()) + '\n'.join(body)
 
 
-def year(path):
-    """The year that a scenario's file name ends in, or 0 for one that names none."""
-    m = re.search(r'-(\d{4})(?:-\d\d-\d\d)?\.ent$', Path(path).name)
-    return int(m.group(1)) if m else 0
-
-
 def is_match(path):
     """A match, by its name: a part, a sortie and a mission of a campaign are not, and any other name is."""
     name = Path(path).name
     return name.endswith('.ent') and not name.startswith(('_', 'sortie-', 'campaign-'))
 
 
-def of_year(data, text, scenario_year):
-    """The entities of the part that served in a year: each is held to the types that it names, those of its consist or its
-    `vehicle`; a year of 0 holds them all."""
-    if not scenario_year:
-        return text
-
-    keep = []
-    for block in re.findall(r'(?:^//[^\n]*\n)*\{\n.*?\n\}\n', text, flags=re.S | re.M):
-        keys = dict(re.findall(r'"([^"]+)" "([^"]*)"', block))
-        names = keys.get('consist') or keys.get('vehicle', '')
-        if names:
-            first, last = served(data, names)
-            if not first <= scenario_year <= last:
-                continue
-        keep.append(block)
-
-    return ''.join(keep)
-
-
 def put(data, name, text):
-    """Writes the part and puts it into each of the map's matches, the lorries that served in the match's year. Returns the number
-    of matches that it is in."""
+    """Writes the part and puts it into each of the map's matches and its sortie template. Returns the number of matches that it is in."""
     folder = Path(data) / 'scenarios' / name
     (folder / PART).write_text(text)
     body = text.split('\n\n', 1)[1] if '\n\n' in text else text
     done = 0
     for path in sorted(folder.glob('*.ent')):
-        # the template has them all, and each match those of its year
         if not is_match(path) and path.name != 'sortie-template.ent':
             continue
         old = path.read_text()
-        block = BEGIN + of_year(data, body, year(path)) + END
+        block = BEGIN + body + END
         if MARKED.search(old):
             new = MARKED.sub(lambda m: block, old, count=1)
         else:
