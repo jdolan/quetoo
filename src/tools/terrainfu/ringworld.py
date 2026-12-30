@@ -36,14 +36,45 @@ def woods_mask(half: float, pixels: int, size: float, share: float, ease: float,
   return mask * np.clip(beyond / ease, 0.0, 1.0)
 
 
+def mapped_woods(path, heights, thin, size: float, half: float, ease: float):
+  """How much wood there is at each pixel of the world, from 0 to 1, rows from the north, from a mask over the whole world square (`terrainfu landcover`'s,
+  its corner pixels' centres on the square's corners), thinned by height as the map's own are: `thin`, if given, is (low, high) in units, over which the
+  woods go from all there is to none, by the `heights` (the world's, in units); none inside the map's extent, and eased in over `ease` units from its edge
+  (not at all if 0)."""
+  import numpy as np
+  from PIL import Image
+  from scipy import ndimage
+  from toolcommon import smoothstep
+  Image.MAX_IMAGE_PIXELS = None
+  pixels = heights.shape[0]
+  with Image.open(path) as image:
+    mask = np.asarray(image.convert("L"), dtype=np.float32) / 255.0
+  if mask.shape != (pixels, pixels):
+    at = np.linspace(0.0, mask.shape[0] - 1.0, pixels)
+    mask = ndimage.map_coordinates(mask, np.meshgrid(at, at, indexing="ij"), order=1).astype(np.float32)
+  if thin:
+    mask *= 1.0 - smoothstep(thin[0], thin[1], heights)
+  if ease > 0.0:
+    axis = -half + (np.arange(pixels) + 0.5) * (2.0 * half / pixels)
+    gx, gy = np.meshgrid(axis, axis[::-1])
+    beyond = np.hypot(np.maximum(np.abs(gx) - size / 2, 0.0), np.maximum(np.abs(gy) - size / 2, 0.0))
+    mask *= np.clip(beyond / ease, 0.0, 1.0)
+  return mask
+
+
 SWAY = 250.0
 SWAY_WAVELENGTH = 2500.0
+FRONT_RIVER = 2500.0  # a front that leaves this close to a river's course, goes on along it
+FRONT_HUG = 1500.0    # the front's offset from that river's axis dies away over this many units out
 
 
-def carry_front(front, size: float, half: float, pixels: int, seed: int = SEED, sway: float = SWAY):
+def carry_front(front, size: float, half: float, pixels: int, seed: int = SEED, sway: float = SWAY, rivers=()):
   """The front's mask over the whole world, `pixels` square: the map's own in the middle, and where the front leaves its square, the
   same band carried straight on outward along the heading that it leaves by, to the world's end, with a slow sway so that it is not
-  ruled, and the shape across it that it has at the border."""
+  ruled, and the shape across it that it has at the border.
+
+  A front that leaves within FRONT_RIVER units of one of the `rivers` that runs along a valley (a `PathCourse`) goes on along it, as the Piave
+  was the front from the Montello to the sea: its own offset from the river's axis where it leaves dies away over FRONT_HUG, and it follows the river."""
   import numpy as np
   from PIL import Image
   texel = 2.0 * half / pixels
@@ -60,6 +91,18 @@ def carry_front(front, size: float, half: float, pixels: int, seed: int = SEED, 
     ex, ey = found["point"]
     ox, oy = found["out"]
     ax, ay = found["along"]
+    river = next((r for r in rivers if hasattr(r, "path") and abs(r.out[0] * ox + r.out[1] * oy - 1.0) < 1e-6
+                  and float(np.hypot(r.point[0] - ex, r.point[1] - ey)) < FRONT_RIVER), None)
+    if river is not None:
+      _, side = river.coords(ex, ey)
+      offsets, values = found["profile"]
+      order = np.argsort(offsets)
+      for r0, r1, c0, c1 in river.windows(half, pixels, river.length, margin=3.0 * float(np.ptp(offsets)) + 400.0):
+        out, across = river.coords(gx[r0:r1, c0:c1], gy[r0:r1, c0:c1])
+        across = across - float(side) * np.exp(-np.clip(out, 0.0, None) / FRONT_HUG)
+        band = np.interp(across, offsets[order], values[order], left=0.0, right=0.0).astype(np.float32)
+        world[r0:r1, c0:c1] = np.maximum(world[r0:r1, c0:c1], np.where((out > 0) & outside[r0:r1, c0:c1], band, 0.0).astype(np.float32))
+      continue
     # how far out from the border, and how far along it from where the front leaves; the band keeps the shape that it has at the
     # border and leans along it at the slope of its heading, with a slow sway, none where it leaves
     out = (gx - ex) * ox + (gy - ey) * oy
@@ -89,6 +132,9 @@ def add_arguments(p):
   p.add_argument("--front", help="the map's front mask, as `terrainfu front` draws it")
   p.add_argument("--front-out", help="where to write the world's front mask: the map's, carried out along its heading where it leaves the map")
   p.add_argument("--woods", type=float, default=WOODS, help=f"the share of the ring that is woods (default {WOODS})")
+  p.add_argument("--woods-map", help="the woods over the whole world square, a mask cut as `terrainfu landcover` cuts one, in place of the noise (--woods)")
+  p.add_argument("--woods-thin", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                 help="with --woods-map, the woods thin out from LOW units of height and are gone by HIGH, as the map's own do")
   p.add_argument("--ease", type=float, default=EASE, help=f"the distance over which the woods ease in from the map's edge (default {EASE:g})")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
   add_river_arguments(p)
@@ -128,7 +174,12 @@ def run(args) -> int:
   heights[at:at + inner, at:at + inner] = (z - rlo) / (rhi - rlo)
 
   world = np.zeros((pixels, pixels, 3), np.uint8)
-  world[..., 1] = np.round(woods_mask(half, pixels, args.size, args.woods, args.ease, args.seed) * 255).astype(np.uint8)
+  if args.woods_map:
+    woods = mapped_woods(args.woods_map, rlo + (rhi - rlo) * ring, args.woods_thin, args.size, half, args.ease)
+  else:
+    woods = woods_mask(half, pixels, args.size, args.woods, args.ease, args.seed)
+  world[..., 1] = np.round(woods * 255).astype(np.uint8)
+  del woods
   # a river or a road that leaves the map goes on over the ring: the rivers' beds are cut into its heights, and both are painted
   edge = profile_of_heightmap(own, args.size, args.z_range)
   rivers, roads = world_courses(np.asarray(terrain), args.size, bed=lambda river: river_shape(river, edge), **river_rules(args, args.ring_size, args.size))
@@ -139,7 +190,7 @@ def run(args) -> int:
   if args.front and args.front_out:
     from toolcommon import load_gray
     front = load_gray(args.front, ValueError)
-    Image.fromarray(np.round(np.clip(carry_front(front, args.size, half, pixels, args.seed), 0.0, 1.0) * 255).astype(np.uint8)).save(args.front_out)
+    Image.fromarray(np.round(np.clip(carry_front(front, args.size, half, pixels, args.seed, rivers=rivers), 0.0, 1.0) * 255).astype(np.uint8)).save(args.front_out)
   print(f"terrainfu ring-world: wrote {args.heightmap_out} and {args.terrain_out}: {pixels} square, {texel:.2f} units a texel, the map {inner} "
         f"square at {at}; woods {100 * float((world[..., 1] > 127).mean()):.1f}% of the world", file=sys.stderr)
   return 0

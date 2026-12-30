@@ -192,7 +192,8 @@ lists a subcommand's options.
 | `terrainfu streets` | the terrain map again, its roads at one width and its city's blocks cut by lanes | the terrain map and city mask |
 | `terrainfu grade` | the heightmap again, graded along its rivers so that their water lies just below their banks | the heightmap and terrain map |
 | `terrainfu brushes` | the terrain's brushes, worldspawn and sky box, as a `.map` | the heightmap |
-| `terrainfu ring-heights` | the heights of the land past a map's edge, a 16 bit grayscale PNG of the whole world square | the heightmap |
+| `terrainfu ring-heights` | the heights of the land past a map's edge, a 16 bit grayscale PNG of the whole world square | the heightmap, and a survey's elevation model of the world square |
+| `terrainfu landcover` | the share of a land cover class (tree cover) over the world square, an 8 bit grayscale PNG | a land cover model's GeoTIFF tiles, as ESA WorldCover's |
 | `terrainfu ring-world` | the world's heightmap and terrain map, for `terrainfu ground` to paint the ring's ground from | the map's, and the ring's heights |
 | `terrainfu ring` | the land past the map's edge as brushes of its own, and a sky box about the world, a stage of the map's pipe | the map, its heightmap and the ring's heights |
 | `terrainfu ground` | the ground's texture, and its normal and specular maps | the heightmap and terrain map |
@@ -665,6 +666,26 @@ reach, and to a fifth in three, without a crease where it leaves the carry), so 
 the edge cuts runs on out of it. The inside of the square is
 the same offset carried inward, which nothing reads. The seed is fixed. It needs numpy and scipy, for the 8192 square.
 
+**From a survey.** A map made from a real survey has the land past its edge in the same survey. `terrainfu dem survey.png TILE... --size 64000 --pixels 4096
+--centre E N --north DEGREES --z-range 0 3000` cuts it over the whole world square, with the map's own `--centre` and `--north`, so that
+it lies on the map's own pixels: the map's heightmap is that model cut smaller, and where the two are compared (Grappa's, on the outermost 300 units of the
+edge) they differ by 0.03 units at the median and 0.9 at the 99th percentile, none of the shift that a misplaced survey would have. `terrainfu ring-heights
+--survey survey.png --survey-z-range 0 3000` then takes the survey for its coarse land, smoothed `--survey-smooth` units (30), and the offset to the map's
+edge dies away over a short `--reach` (400, not 2000): the ridges and valleys of the map run on through the edge as they run on in the land, unbroken.
+The model is used over the whole ring, so its licence is that of the map's own survey, and a map's licence file says that it is used past the edge too.
+
+A river leaves a map by its edge and goes on over the ring, and over rugged land it follows the valley: with `--river-valleys` (to `ring` and to
+`ring-world` alike) `ringvalleys.py` floods the ring's heights from the world's border at `--valley-cell` units (64), takes each river's course down the
+valley that the land falls into from where it leaves, or up its main stem where the land falls away to the map, smooths it (160 units), and pins it to
+where it leaves the map, the offset relaxing over 700 units. The river's bed, its width and its taper are then carried along that course
+(`PathCourse`), and the front (`carry_front`) that leaves within 2500 units of a river's mouth follows it, hugging its axis. A road is graded:
+it ends at the first stretch that climbs more than 12% over 150 units, and is never shorter than the belt's 250.
+
+`terrainfu landcover trees.png TILE.tif... --size 64000 --pixels 4096 --centre E N --north DEGREES --zone 32 --classes 10` cuts the share of a class of a
+land cover model (ESA WorldCover's 10 m cells, class 10 the tree cover) over the same pixels, and `terrainfu ring-world --woods-map trees.png --woods-thin LOW HIGH`
+takes it for the woods of the ring in place of the noise, thinned by height from LOW to HIGH units, as the map's own are. Against the map's own
+woods (the Veneto's) it has a correlation of 0.78 over the Grappa's map: where the map's land holds 54% woods, the model holds 65%.
+
 `terrainfu ring-world HEIGHTMAP.png TERRAIN.png --heightmap H --terrain T --ring R.png ...` makes what `terrainfu ground` paints the
 ring's ground from: the world's heightmap (the map's inside its extent, the ring's outside) and terrain map (the map's in the middle of an
 empty world, whose fields the painter fills; the woods of a ring are noise, `--woods` of it, easing in from the edge over `--ease` units, since an
@@ -721,6 +742,12 @@ Cappy), plants the trees, which the client draws as far as it draws any (1,024 m
 and `terrainfu ground --treeline MASK --treeline-margin 800` paints the forest floor under it, taking the larger of it and the terrain map's
 green, in the map's ground and the ring's, which is what shows above that. No client code is involved: the client reads a mask and a size, and
 this is both.
+
+A leaf of the ring's mesh that stands beside a finer one is pinned to the larger leaf's edge, a straight line from one corner to the other, and
+over rugged land that line can stand a hundred units from the ground where a river's few units' tolerance (`zones`) or a finer leaf lies beside it: the land
+steps down a wall, which shows from the air as a thin dark fin on a hillside. `terrainfu ring --grade G` limits the step that such a vertex may
+make from the edge to the ground, as a fraction of the finer leaf's width: the larger leaf halves while its edge is further from the ground than
+that (G of 0.5 costs 2% in leaves on Grappa). A map without it lays its leaves as before.
 
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that

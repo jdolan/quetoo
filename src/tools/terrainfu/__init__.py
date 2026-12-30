@@ -5,6 +5,7 @@
   detail      paints a map's hedgerows, roadside and riverside trees, copses and orchards into its GIMP file, as layers
   heights     makes a heightmap from fractal noise
   dem         makes a heightmap from an elevation model, a survey's GeoTIFF or ASCII grid, cut to the map's square
+  landcover   makes the share of a land cover class (woods) over a square, from a land cover model's GeoTIFFs, as `dem` cuts heights
   map         makes the terrain map, of roads (R), woods (G) and rivers (B), from the heightmap
   roads       adds villages and roads to a terrain map, where they are asked for, keeping what it holds
   streets     redraws a terrain map's painted roads at one width, and cuts lanes through a city's large blocks
@@ -45,6 +46,7 @@ COMMANDS = {
                        "GIMP .xcf, as layers of the woods of their own."),
   "heights": ("heights", "Generate a 16 bit grayscale heightmap from fractal noise, for `terrainfu brushes`."),
   "dem": ("dem", "Make a heightmap from an elevation model, cut to the map's square, from a survey's GeoTIFF or ASCII grid."),
+  "landcover": ("landcover", "Cut the share of a land cover class, woods, over a square from a land cover model's GeoTIFFs, on the pixels that `dem` cuts."),
   "map": ("terrainmap","Make a terrain map for a heightmap: an RGB overlay of roads (R), woods (G) and rivers (B)."),
   "roads": ("roads", "Add villages and roads to a terrain map, where they are asked for, keeping its rivers, woods and roads."),
   "streets": ("streets", "Redraw a terrain map's painted roads at one width, and cut lanes through its city's large blocks."),

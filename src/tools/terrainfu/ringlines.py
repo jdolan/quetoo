@@ -23,6 +23,8 @@ ROAD_CLEAR = 20.0        # a road that a river cuts short ends this far before i
 ROAD_WIDEST = 60.0       # a band of a road's colour wider than this along a border is not a road that leaves it
 ROAD_BELT = 250.0        # a road that does not go on is faded out by this far, in the map's belt of trees
 ROAD_APART = 600.0       # the roads that go on keep at least this far from one another, past the belt
+ROAD_GRADE = 0.12        # a road over the survey's land goes no farther than its first stretch of ROAD_OVER units that climbs more than this
+ROAD_OVER = 150.0
 ZONE_TOLERANCE = 2.5     # a river's bed is cut into the leaves within this many units
 
 
@@ -163,6 +165,68 @@ class Course:
     half = self.half_width(outs) + margin
     return [(float(x - h), float(y - h), float(x + h), float(y + h)) for x, y, h in zip(xs, ys, half)]
 
+  def windows(self, half: float, pixels: int, reach: float, margin: float = 120.0) -> list:
+    """The windows of the world's image, as `window` gives them, that the first `reach` units of the course can lie in: one, for a course that runs straight."""
+    return [window(self, half, pixels, reach, margin)]
+
+
+class PathCourse(Course):
+  """A course that runs along a path, a valley floor (`ringvalleys`), and not along a heading: how far out it is, is the length of the path
+  to the nearest point on it, and how far across, the distance from the path, to the course's `along` side (the way `Course.along` points, at the border)
+  positive. It is `course` (its width, its depth, its taper) carried along `path`, an array of points (x, y) from where it leaves, close enough
+  that the straight line between two is the path: its length is no more than the path's."""
+
+  def __init__(self, course: Course, path, length: float = None):
+    from scipy import spatial
+    self.__dict__.update(course.__dict__)
+    self.path = np.asarray(path, dtype=np.float64)
+    self.arc = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(self.path, axis=0).T))])
+    tangent = np.gradient(self.path, axis=0)
+    self.tangent = tangent / np.maximum(np.hypot(*tangent.T), 1e-12)[:, None]
+    normal = np.stack([self.tangent[:, 1], -self.tangent[:, 0]], axis=1)
+    self.normal = normal if float(np.dot(normal[0], self.along)) >= 0.0 else -normal
+    self.length = float(min(self.length if length is None else length, self.arc[-1]))
+    self.slope, self.bend, self.amplitude = 0.0, 0.0, 0.0
+    self.tree = spatial.cKDTree(self.path)
+
+  def coords(self, x, y):
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    shape = np.broadcast(x, y).shape
+    points = np.stack([np.broadcast_to(x, shape).ravel(), np.broadcast_to(y, shape).ravel()], axis=1)
+    _, i = self.tree.query(points)
+    delta = points - self.path[i]
+    out = self.arc[i] + (delta * self.tangent[i]).sum(axis=1)
+    across = (delta * self.normal[i]).sum(axis=1)
+    return out.reshape(shape), across.reshape(shape)
+
+  def axis(self, out):
+    out = np.asarray(out, dtype=np.float64)
+    x, y = np.interp(out, self.arc, self.path[:, 0]), np.interp(out, self.arc, self.path[:, 1])
+    over = np.maximum(out - self.arc[-1], 0.0)
+    return x + over * self.tangent[-1][0], y + over * self.tangent[-1][1]
+
+  def aim(self, x: float, y: float):
+    raise ValueError("a course along a path is not aimed")
+
+  def windows(self, half: float, pixels: int, reach: float, margin: float = 120.0, block: int = 256) -> list:
+    """The `block` pixel squares of the world's image that lie within the course's width (and `margin`) of the path, over its first `reach` units: a course
+    that winds across the world has a bounding box that is most of it."""
+    from scipy import spatial
+    r0, r1, c0, c1 = window(self, half, pixels, reach, margin)
+    texel = 2 * half / pixels
+    last = np.searchsorted(self.arc, min(reach, self.length)) + 1
+    tree = self.tree if last >= len(self.path) else spatial.cKDTree(self.path[:last])
+    wide = float(np.max(self.half_width(self.arc[:last]))) + margin
+    out = []
+    for r in range(r0, r1, block):
+      for c in range(c0, c1, block):
+        rr, cc = min(r + block, r1), min(c + block, c1)
+        x, y = ((c + cc) / 2.0) * texel - half, half - ((r + rr) / 2.0) * texel
+        radius = 0.5 * float(np.hypot(rr - r, cc - c)) * texel + wide
+        if tree.query([x, y])[0] <= radius:
+          out.append((r, rr, c, cc))
+    return out
+
 
 def courses(mask, texel: float, k0: int, length: float = RIVER_LENGTH, amplitude: float = RIVER_SWAY, taper: bool = True,
             depth: float = 800.0, widest: float = None, narrowest: float = 0.0) -> list:
@@ -179,7 +243,7 @@ def courses(mask, texel: float, k0: int, length: float = RIVER_LENGTH, amplitude
 
 
 def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(), reach: float = None, lakes=(), lake_length: float = LAKE_LENGTH,
-                 half: float = None):
+                 half: float = None, valleys=None):
   """The rivers and the roads that leave a map by its borders, from its terrain map (an RGB array, red roads, blue rivers) over `size` units:
   (rivers, roads). `bed`, a function of a river's course that sets its `shape`, is given each river.
 
@@ -189,7 +253,11 @@ def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(),
   into the course of the river b at `out` units out along it, and to end on its axis: a creek or a dock that joins a river. A road that runs into a river's band
   is cut short before it, and gone if that is no road: the ring has no bridges. Where `reach` and `half` (the world's half extent) are known, the roads are thinned
   (`thin_roads`): of those that leave close together, a few go on to the haze, apart from one another, and the rest are faded out in the belt of trees. A river that is a `lakes` one (a lake that the map's border cuts, which
-  leaves in runs between its islands and its banks) goes straight out, none of it swaying, `lake_length` units and ends in an oval."""
+  leaves in runs between its islands and its banks) goes straight out, none of it swaying, `lake_length` units and ends in an oval.
+
+  With `valleys` (`ringvalleys.Valleys`, the land's own) a river that is none of those, nor one that a join bends or runs into, goes on along its valley floor
+  and not along its heading: down from the border if the land there falls away from the map, and up its main stem if it rises, never off the way that water
+  runs. It ends where its valley does, if that is before it would."""
   texel = size / terrain.shape[0]
   rgb = np.asarray(terrain, dtype=np.float32) / 255.0
   rivers = courses(rgb[..., 2], texel, 0)
@@ -212,11 +280,22 @@ def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(),
       mine.taper, mine.fades = False, False
       x, y = other.axis(np.array([out]))
       mine.aim(float(x[0]), float(y[0]))
+  if valleys is not None:
+    joined = {k for a, b, _ in joins for k in (a, b)}
+    rivers = [river if river.round or river.k in joined else follow(river, valleys) for river in rivers]
   if bed is not None:
     for river in rivers:
       bed(river)
   roads = cut_roads(roads, rivers)
+  if valleys is not None:
+    roads = grade_roads(roads, valleys)
   return rivers, thin_roads(roads, half) if thin else roads
+
+
+def follow(river: Course, valleys) -> Course:
+  """`river` run along its valley floor, over `valleys`: the same course, as a `PathCourse`."""
+  path, _ = valleys.follow(river.point, river.out, river.length)
+  return PathCourse(river, path)
 
 
 def cut_roads(roads, rivers, step: float = 25.0):
@@ -236,6 +315,23 @@ def cut_roads(roads, rivers, step: float = 25.0):
         continue
     kept.append(road)
   return kept
+
+
+def grade_roads(roads, valleys, grade: float = ROAD_GRADE, over: float = ROAD_OVER, belt: float = ROAD_BELT, step: float = 50.0):
+  """The roads, each ended where the land (`valleys`, the ring's heights) first climbs more than `grade` over `over` units along it: a road runs straight on
+  from where it leaves the map, and a straight line over a survey's mountains is no road. It is no shorter than `belt`, which is faded out in the belt of
+  trees, as the roads that are thinned out are."""
+  k = max(1, int(round(over / step)))
+  for road in roads:
+    outs = np.arange(0.0, road.length + step, step)
+    x, y = road.axis(outs)
+    z = valleys.height(x, y)
+    if len(z) <= k:
+      continue
+    steep = np.abs(z[k:] - z[:-k]) > grade * k * step
+    if steep.any():
+      road.length = min(road.length, max(float(outs[int(np.argmax(steep))]), belt))
+  return roads
 
 
 def thin_roads(roads, half: float, belt: float = ROAD_BELT, apart: float = ROAD_APART, step: float = 50.0):
@@ -274,13 +370,33 @@ def add_river_arguments(p):
   p.add_argument("--lake-length", type=float, default=LAKE_LENGTH, help=f"how far a lake goes on past the map's edge (default {LAKE_LENGTH:g})")
   p.add_argument("--river-join", type=float, nargs=3, action="append", default=[], metavar=("A", "B", "OUT"),
                  help="the river A bends to run into the river B, OUT units out along it, and ends there; repeatable")
+  p.add_argument("--river-valleys", action="store_true",
+                 help="the rivers (but a lake, or one that a join bends) go on along their valley floors, over the ring's heights, and never climb: "
+                      "down from where they leave the map if the land falls away from it, up their main stem if it rises")
+  p.add_argument("--valley-cell", type=float, default=64.0, help="the size of the cells, in units, that the valleys are found over (default 64)")
 
 
 def river_rules(args, ring_size: float, size: float) -> dict:
-  """`world_courses`'s keywords from the arguments of `add_river_arguments`: `ring_size` is the world's extent, and `size` the map's."""
-  return {"keep": args.river_keep, "widen": {int(k): times for k, times in args.river_widen}, "joins": [(int(a), int(b), out) for a, b, out in args.river_join],
-          "reach": 0.5 * (ring_size - size) + 2000.0, "half": 0.5 * ring_size, "lakes": args.river_lake,
-          "lake_length": args.lake_length}
+  """`world_courses`'s keywords from the arguments of `add_river_arguments`: `ring_size` is the world's extent, and `size` the map's. With
+  `--river-valleys`, the valleys are of the ring's heights, `--ring`, which the stage reads, as a PNG over `--ring-z-range`."""
+  rules = {"keep": args.river_keep, "widen": {int(k): times for k, times in args.river_widen}, "joins": [(int(a), int(b), out) for a, b, out in args.river_join],
+           "reach": 0.5 * (ring_size - size) + 2000.0, "half": 0.5 * ring_size, "lakes": args.river_lake,
+           "lake_length": args.lake_length}
+  if args.river_valleys:
+    rules["valleys"] = read_valleys(args.ring, args.ring_z_range, 0.5 * ring_size, args.valley_cell)
+  return rules
+
+
+def read_valleys(path, z_range, half: float, cell: float):
+  """The valleys of the ring's heights, a 16 bit PNG over `z_range`, over the world of `half` either way."""
+  from PIL import Image
+  from .ringvalleys import Valleys
+  Image.MAX_IMAGE_PIXELS = None
+  with Image.open(path) as image:
+    peak = 65535.0 if image.mode.startswith("I;16") or image.mode == "I" else 255.0
+    heights = np.asarray(image, dtype=np.float32) / peak
+  lo, hi = z_range
+  return Valleys(lo + (hi - lo) * heights, half, cell)
 
 
 def river_zones(rivers, reach: float = 3000.0) -> list:
@@ -334,13 +450,13 @@ def lay_courses(world, heights, rivers, roads, half: float, z_span: float) -> No
   pixels = world.shape[0]
   texel = 2 * half / pixels
   for course, channel in [(c, 2) for c in rivers] + [(c, 0) for c in roads]:
-    r0, r1, c0, c1 = window(course, half, pixels, course.length)
-    rows, cols = np.mgrid[r0:r1, c0:c1]
-    x, y = (cols + 0.5) * texel - half, half - (rows + 0.5) * texel
-    cover = course.cover(x, y, texel)
-    block = world[r0:r1, c0:c1, channel]
-    world[r0:r1, c0:c1, channel] = np.maximum(block, np.round(255.0 * cover).astype(np.uint8))
-    if channel == 2:   # no wood stands in the water
-      world[r0:r1, c0:c1, 1] = np.round(world[r0:r1, c0:c1, 1] * (1.0 - cover)).astype(np.uint8)
-    if channel == 2:
-      heights[r0:r1, c0:c1] -= course.carve(x, y) / z_span
+    for r0, r1, c0, c1 in course.windows(half, pixels, course.length):
+      rows, cols = np.mgrid[r0:r1, c0:c1]
+      x, y = (cols + 0.5) * texel - half, half - (rows + 0.5) * texel
+      cover = course.cover(x, y, texel)
+      block = world[r0:r1, c0:c1, channel]
+      world[r0:r1, c0:c1, channel] = np.maximum(block, np.round(255.0 * cover).astype(np.uint8))
+      if channel == 2:   # no wood stands in the water
+        world[r0:r1, c0:c1, 1] = np.round(world[r0:r1, c0:c1, 1] * (1.0 - cover)).astype(np.uint8)
+      if channel == 2:
+        heights[r0:r1, c0:c1] -= course.carve(x, y) / z_span
