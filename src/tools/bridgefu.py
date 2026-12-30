@@ -201,12 +201,17 @@ def paint(directory: str, seed: int = 1916):
       f.write(f"{{\n\tdiffusemap aces/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity {specularity}\n}}\n")
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   add_pipe_arguments(p)
   p.add_argument("--bridges", metavar="JSON", help="the map's bridges file, `<map>-bridges.json`")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="DIR", help="paint the textures into this directory, textures/aces, and do nothing else")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  add_arguments(p)
   args = p.parse_args(argv)
   if not args.paint and not args.bridges:
     p.error("--bridges is needed, or --paint")

@@ -505,8 +505,8 @@ def paint(directory: str, seed: int = 1914):
     f.write("{\n\tdiffusemap mapobjects/rails/rails\n\troughness 1\n\thardness 1\n\tspecularity 1.5\n\tsurface \"alpha_test\"\n\talpha_test 0.5\n}\n")
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   add_pipe_arguments(p)
   p.add_argument("--lines", metavar="FILE", action="append", default=[],
                  help="a railway's corners, `_rails.ent`, or lines of a survey (.json); repeatable")
@@ -521,6 +521,11 @@ def parse_args(argv=None):
   p.add_argument("--entities", metavar="FILE", help="write the models' misc_models here, as a .ent, and do not write a map")
   p.add_argument("--paint", metavar="DIR", help="paint the railway's texture here, with its maps and winter's, and do nothing else")
   p.add_argument("--seed", type=int, default=1914)
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  add_arguments(p)
   args = p.parse_args(argv)
   if not args.paint and not (args.lines and args.models):
     p.error("--lines and --models are needed, or --paint")

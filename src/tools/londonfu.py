@@ -820,8 +820,8 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
   return len(rows), sum(r["houses"] for r in rows), len(held)
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   add_pipe_arguments(p)
   add_city_arguments(p, required=True)
   p.add_argument("--list", metavar="FILE", required=True, help="where to write the list of the terraces, under the game "
@@ -832,6 +832,11 @@ def parse_args(argv=None):
   p.add_argument("--rails", metavar="RAILS", help="no terrace or shed within the half width of a bed of the path_corner chains of this .ent, as `terrainfu railnet` writes it")
   p.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many tiles to build at once")
   p.add_argument("--seed", type=int, default=1916)
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  add_arguments(p)
   return p.parse_args(argv)
 
 

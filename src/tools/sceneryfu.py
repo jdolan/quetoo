@@ -811,12 +811,8 @@ def read_roadmap(path: str, bounds, city: str = None, spur: float = 0.0):
     raise SceneryError(str(e)) from e
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(
-    description="Stand buildings along a map's roads, each in a hull of clip. Reads a .map and writes it, "
-                "so that passes chain through pipes.",
-    epilog="The ground is the highest top of the world brushes under each point, skipping brushes of tool "
-           "textures only (common/).")
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
   p.add_argument("--max-slope", type=float, default=90.0,
@@ -872,6 +868,15 @@ def parse_args(argv=None):
   p.add_argument("--margin", type=float, default=0.0,
                  help="place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(
+    description="Stand buildings along a map's roads, each in a hull of clip. Reads a .map and writes it, "
+                "so that passes chain through pipes.",
+    epilog="The ground is the highest top of the world brushes under each point, skipping brushes of tool "
+           "textures only (common/).")
+  add_arguments(p)
   args = p.parse_args(argv)
   return args
 

@@ -580,9 +580,8 @@ def stand(entities, manifest, standins, index, texture=TEXTURE):
   return removed, made, hulled
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description="Stand each building of a map in a brush of its own shape, in place of its "
-                                          "hull of clip, so that the BSP draws it. Reads a .map and writes it.")
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
   p.add_argument("--buildings", required=True, metavar="MANIFEST",
@@ -592,6 +591,12 @@ def parse_args(argv=None):
   p.add_argument("--game", help="the game directory the manifest's models are in (default: the nearest above the "
                                 "manifest that holds them)")
   p.add_argument("--sheet", metavar="PNG", help="draws each model and its stand-in, side and end, to check the fits")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description="Stand each building of a map in a brush of its own shape, in place of its "
+                                          "hull of clip, so that the BSP draws it. Reads a .map and writes it.")
+  add_arguments(p)
   return p.parse_args(argv)
 
 
