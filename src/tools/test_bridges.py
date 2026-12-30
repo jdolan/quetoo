@@ -513,6 +513,15 @@ class StrokesTest(unittest.TestCase):
       self.assertLess(abs((got.heading - want.heading + 90) % 180 - 90), 0.3)
       self.assertLess(abs(got.length - want.length), 1.5)
 
+  def test_a_short_deck_on_a_coarse_layer_is_read_back_within_a_unit(self):
+    """Cappy's layer is 2048 pixels of 7.9 units: a deck of 46 units is under six of them, whichever way it lies."""
+    for heading, length in ((0.0, 46.0), (90.0, 49.0), (83.6, 49.1), (62.0, 64.1), (48.7, 71.6), (273.0, 600.8)):
+      want = bridges.Bridge("x", "road", -3364.2, 2755.3, heading, length, 8.0)
+      found, _ = bridges.from_strokes(bridges.paint([want], 16224.0, 2048), 16224.0)
+      self.assertLess(math.hypot(found[0].x - want.x, found[0].y - want.y), 0.6, heading)
+      self.assertLess(abs((found[0].heading - heading + 90) % 180 - 90), 0.3, heading)
+      self.assertLess(abs(found[0].length - length), 1.0, heading)
+
   def test_widths_come_from_what_the_stroke_joins(self):
     found, _ = bridges.from_strokes(bridges.paint(self.decks()[:1], 12000.0, 4096), 12000.0, lambda *ends: ("rail", 4.0))
     self.assertEqual((found[0].kind, found[0].width), ("rail", 4.0))
