@@ -37,14 +37,18 @@ def soften_at_edge(rgb, size: float, ring_size: float, ring_pixels: int, ease: f
   return np.clip(rgb * (1.0 - share) + softer * share, 0.0, 1.0).astype(np.float32)
 
 
-def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10):
+def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10, keep=None):
   """`rgb`, the ring's ground over `ring_size` units as floats from 0 to 1 (changed in place, and returned), with the colours of the map's own
   `ground`, an image over `size` units in the middle of it, carried out past the map's edge.
 
   A texel beyond the edge belongs to the parcel that the nearest point of the edge does, if its colour, at the scale of `blur` units, is within
   `likeness` of that point's: a field that goes on, the same on both sides. The ring's painting of that point and the map's differ by a ratio,
   and the texel takes that ratio, less and less of it out to `reach` units, by a smooth ramp, so that the ring's own grain stays and its colour
-  is the map's. A texel of another parcel is not moved, and nor is any texel inside the map."""
+  is the map's. A texel of another parcel is not moved, and nor is any texel inside the map.
+
+  `keep`, the ring's size square of floats from 0 to 1, is the share of each texel that is left as the ring painted it: the water. What the map's
+  ground has where a river is is not what is drawn there, for the river's own brush covers it, so that a colour carried onto the ring's river
+  is one that nobody sees on the map, and the river's two colours part at the edge."""
   from PIL import Image
   from .par import gaussian_filter
   Image.MAX_IMAGE_PIXELS = None
@@ -72,6 +76,8 @@ def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, bl
   alike = np.exp(-np.square(np.linalg.norm(own - edge, axis=2) / likeness))
   t = np.clip(1.0 - away / reach, 0.0, 1.0)
   weight = np.where(away > 0, alike * t * t * (3.0 - 2.0 * t), 0.0).astype(np.float32)
+  if keep is not None:
+    weight *= 1.0 - keep[w0:w1, w0:w1]
   ratio = np.clip(mine[qr - a, qc - a] / np.maximum(edge, 1e-3), 0.5, 2.0)
   window *= ratio ** weight[..., None]
   np.clip(window, 0.0, 1.0, out=window)

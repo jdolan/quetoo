@@ -350,6 +350,32 @@ class RingEdgeTest(unittest.TestCase):
     # the map's own square is not touched, nor the ring beyond the reach
     self.assertTrue(np.array_equal(carried[33:95, 33:95], ring[33:95, 33:95]))
 
+  def test_a_presets_ring_water_and_shine_are_the_rings_alone(self):
+    from terrainfu import ground
+    preset = {"water": (1, 2, 3), "shine": {"water": 0.85, "fields": 0.1}, "ring": {"water": {"winter": (9, 9, 9)}, "shine": {"water": 0.2}}}
+    ring = ground.ring_preset(preset, "winter")
+    self.assertEqual(ring["water"], (9, 9, 9))
+    self.assertEqual(ring["shine"], {"water": 0.2, "fields": 0.1})
+    self.assertEqual(preset["water"], (1, 2, 3))
+    self.assertEqual(preset["shine"]["water"], 0.85)
+    plain = {"water": (1, 2, 3)}
+    self.assertIs(ground.ring_preset(plain, "summer"), plain)
+    # and the map's ground, as season_preset makes it, has the preset's
+    self.assertEqual(ground.season_preset(ground.PRESETS["grappa"], "summer")["shine"]["water"], 0.85)
+
+  def test_the_water_is_not_carried(self):
+    from terrainfu import ringedge
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    keep = np.zeros((128, 128), np.float32)
+    keep[56:72, :32] = 1.0  # a river that leaves by the west edge
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      Image.fromarray(np.full((128, 128, 3), round(0.36 * 255), np.uint8)).save(path)
+      carried = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0, keep=keep)
+    # the river stays the ring's own, its bank beside it takes the map's
+    self.assertTrue(np.array_equal(carried[58:70, :32], ring[58:70, :32]))
+    self.assertAlmostEqual(float(carried[40, 31, 0]), 0.36, delta=0.01)
+
   def test_a_field_that_begins_beyond_the_edge_is_left_as_the_ring_painted_it(self):
     ring = np.full((128, 128, 3), 0.30, np.float32)
     ring[:, :24] = 0.80
