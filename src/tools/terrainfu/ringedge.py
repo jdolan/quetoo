@@ -57,7 +57,8 @@ def steepness(heights, z_range, ring_size: float, pixels: int, slope=CARRY_SLOPE
   return smoothstep(slope[0], slope[1], degrees).astype(np.float32)
 
 
-def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10, keep=None, steep=None):
+def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10, keep=None, steep=None,
+                    narrow: float = 4.0, share: float = 0.12):
   """`rgb`, the ring's ground over `ring_size` units as floats from 0 to 1 (changed in place, and returned), with the colours of the map's own
   `ground`, an image over `size` units in the middle of it, carried out past the map's edge.
 
@@ -71,7 +72,10 @@ def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, bl
   is one that nobody sees on the map, and the river's two colours part at the edge.
 
   `steep`, the same size, is how steep the land is, from 0 to 1 (`steepness`): a steep face is the ring's own, rock or wood by the painter's rule at its height,
-  and a colour that the map has at its foot, in a gorge, is not pulled up it in streaks."""
+  and a colour that the map has at its foot, in a gorge, is not pulled up it in streaks.
+
+  A road or a railway's bed that meets the edge is no parcel's colour, and is not carried as one, a pale strip out to the reach: the map's colour at
+  a point of the edge is held to within `share` of what it is at `narrow` times the scale of `blur`, which a field's is and a feature a few units wide is not."""
   from PIL import Image
   from .par import gaussian_filter
   Image.MAX_IMAGE_PIXELS = None
@@ -88,6 +92,8 @@ def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, bl
   sigma = blur / texel
   own = gaussian_filter(window, (sigma, sigma, 0))
   mine = gaussian_filter(there, (sigma, sigma, 0))
+  wide = gaussian_filter(there, (sigma * narrow, sigma * narrow, 0))
+  mine = np.clip(mine, wide * (1.0 - share), wide * (1.0 + share))
   # the nearest texel of the map's square to each texel of the window, and how far the texel is from it
   a, b = r0 - w0, r1 - w0
   index = np.arange(w1 - w0)

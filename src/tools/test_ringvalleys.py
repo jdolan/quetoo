@@ -9,6 +9,7 @@ try:
   import scipy  # noqa: F401
   from PIL import Image
   from terrainfu import ringheights, ringlines, ringvalleys, ringworld
+  from terrainfu.brushes import TerrainError
   HAVE = True
 except ImportError:
   HAVE = False
@@ -174,6 +175,53 @@ class RiverCoursesOverValleysTest(unittest.TestCase):
     self.assertTrue(isinstance(rivers[1], ringlines.PathCourse))
     joined, _ = ringlines.world_courses(t, 4000.0, keep=[0, 1], joins=[(0, 1, 1000.0)], reach=3000.0, valleys=self.valleys())
     self.assertFalse(any(isinstance(r, ringlines.PathCourse) for r in joined))
+
+  def headed(self, steps: int):
+    """A stand-in for the valleys, whose way from a river's exit ends after `steps` of 25 units: the head of its valley."""
+    class Valleys:
+      def follow(self, point, out, length, **rules):
+        return np.array([[point[0] + 25.0 * i, point[1]] for i in range(steps)]), True
+
+      def height(self, x, y):
+        return np.zeros(np.shape(x))
+    return Valleys()
+
+  def test_a_river_that_is_kept_to_the_worlds_edge_and_whose_valley_ends_short_is_an_error_that_says_where(self):
+    with self.assertRaises(TerrainError) as raised:
+      ringlines.world_courses(self.terrain(), 4000.0, keep=[0], reach=3000.0, valleys=self.headed(10))
+    message = str(raised.exception)
+    self.assertIn("river 0", message)
+    self.assertIn("ends 225 out", message)
+    self.assertIn("(2225, ", message.replace("(2224.9", "(2225").replace("(2225.0", "(2225"))
+    # one whose valley goes the whole way is none
+    rivers, _ = ringlines.world_courses(self.terrain(), 4000.0, keep=[0], reach=1500.0, valleys=self.valleys())
+    self.assertIsInstance(rivers[0], ringlines.PathCourse)
+    self.assertGreaterEqual(rivers[0].length, 1500.0 - 1.0)
+
+  def test_a_river_is_described_by_its_number_its_width_and_where_it_ends(self):
+    rivers, _ = ringlines.world_courses(self.terrain(), 4000.0, keep=[0], reach=3000.0)
+    text = ringlines.describe(rivers[0])
+    self.assertIn("river 0", text)
+    self.assertIn("3000 units out", text)
+    x, y = rivers[0].axis(np.array([3000.0]))
+    self.assertIn(f"ends at ({float(x[0]):.0f}, {float(y[0]):.0f})", text)
+
+  def test_a_river_that_ends_at_the_head_of_its_valley_tapers_to_nothing_and_does_not_stop_at_a_share_of_its_width(self):
+    rivers, _ = ringlines.world_courses(self.terrain(), 4000.0, valleys=self.headed(10))
+    river = rivers[0]
+    self.assertIsInstance(river, ringlines.PathCourse)
+    self.assertLess(river.length, ringlines.RIVER_LENGTH)
+    self.assertEqual(float(river.scale(0.0)), 1.0)
+    self.assertEqual(float(river.scale(river.length)), 0.0)
+    self.assertEqual(float(river.half_width(river.length)), 0.0)
+    self.assertLess(float(river.scale(0.95 * river.length)), ringlines.RIVER_LEAST)
+    # a river that dies in a field, where there is no valley to end, keeps its share of its width to its end, as it did
+    plain, _ = ringlines.world_courses(self.terrain(), 4000.0)
+    self.assertEqual(float(plain[0].scale(plain[0].length)), ringlines.RIVER_LEAST)
+    # and one whose valley goes on past where it would die is as it was
+    long, _ = ringlines.world_courses(self.terrain(), 4000.0, valleys=self.headed(300))
+    self.assertEqual(long[0].length, ringlines.RIVER_LENGTH)
+    self.assertEqual(float(long[0].scale(long[0].length)), ringlines.RIVER_LEAST)
 
   def test_a_road_goes_no_farther_than_the_land_lets_it_climb_and_none_is_shorter_than_the_belt(self):
     level = ringvalleys.Valleys(np.full((PIXELS, PIXELS), 100.0), HALF)

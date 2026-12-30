@@ -390,6 +390,25 @@ class RingEdgeTest(unittest.TestCase):
     # while the parcel that crosses the edge is, between the field's own end and the edge
     self.assertAlmostEqual(float(carried[64, 31, 0]), 0.36, delta=0.01)
 
+  def test_a_road_or_a_railbed_that_meets_the_edge_is_no_parcels_colour_and_is_not_carried_out_as_a_pale_strip(self):
+    from terrainfu import ringedge
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      grey = np.full((128, 128, 3), 92, np.uint8)        # 0.36
+      grey[60:64] = 230                                  # 8 units wide, crossing the west edge: a railbed
+      grey[100:] = 120                                   # and a field that is really lighter, 0.47
+      Image.fromarray(grey).save(path)
+      carried = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0)
+      plain = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0, share=100.0)
+    # the bed's texel beyond the edge is lightened a little, and not to the map's own blurred 0.6 or so
+    self.assertGreater(float(plain[62, 31, 0]), 0.50)
+    self.assertLess(float(carried[62, 31, 0]), 0.48)
+    self.assertGreater(float(carried[62, 31, 0]), 0.38)
+    # a field that is wide is carried as it was
+    self.assertAlmostEqual(float(carried[96, 31, 0]), 0.47, delta=0.02)
+    self.assertAlmostEqual(float(carried[40, 31, 0]), 0.36, delta=0.02)
+
   def test_the_maps_colour_is_carried_along_the_roads_and_fields_it_has_at_each_place_of_the_edge(self):
     ring = np.full((128, 128, 3), 0.30, np.float32)
     from terrainfu import ringedge
@@ -424,6 +443,32 @@ class RingCoursesTest(unittest.TestCase):
     t[20, :20, 0] = 255
     t[62:, 10:50, 0] = 255
     return t
+
+  def test_a_road_that_hooks_in_its_last_units_leaves_where_its_straight_run_reaches_the_border_and_a_river_where_the_mask_is(self):
+    from terrainfu.ringlines import courses, exits
+    n, texel = 128, 4.0                       # 512 across: the north border is row 0, x = -256 + 4 col
+    t = np.zeros((n, n, 3), np.uint8)
+    for row in range(n):
+      col = 39 + max(0, 10 - row)             # a road at x = -100, which hooks 40 units east in its last 40
+      t[row, col:col + 2, 0] = 255
+      t[row, col:col + 12, 2] = 255 if row > 60 else 0
+    t[:, :, 2] = 0
+    mask = t[..., 0].astype(np.float32) / 255.0
+    plain = exits(mask, texel)[0]
+    near = exits(mask, texel, local=True)[0]
+    self.assertGreater(plain["point"][0], -75.0)                  # the middle of the hooked band
+    self.assertAlmostEqual(near["point"][0], -100.0, delta=5.0)
+    self.assertAlmostEqual(near["slope"], 0.0, delta=0.05)
+    self.assertEqual(near["out"], plain["out"])
+    # courses takes it, for roads: the same rule is no part of a river's
+    road = courses(mask, texel, 100, 1000.0, 0.0, False, narrowest=texel, local=True)[0]
+    self.assertAlmostEqual(road.point[0], near["point"][0])
+    # a stub with no straight run to read (it goes no farther in than 60 units) leaves by its middle over the whole of it, not by its mouth
+    short = mask.copy()
+    short[8:] = 0.0
+    stub = exits(short, texel, local=True)[0]["point"][0]
+    self.assertLess(stub, exits(short, texel)[0]["point"][0])
+    self.assertGreater(stub, -100.0)
 
   def test_the_rivers_and_the_roads_that_leave_the_map_are_found_but_not_a_band_along_its_border(self):
     from terrainfu.ringlines import world_courses
