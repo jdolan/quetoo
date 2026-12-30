@@ -27,7 +27,7 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
   sx = size[0]
   texel = sx / pixels
   plan = SimpleNamespace(road_edge=None, road_width=None, river_edge=None, front=None, craters=None, craters_state=None, girdle=None, holes=None,
-                         paths=None, lie_std=None)
+                         paths=None, summit_ponds=None, braids=None, lie_std=None)
   terrain = inp.terrain
   if terrain is None and inp.front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)
@@ -73,6 +73,12 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
 
   if "paths" in preset and inp.front is not None:
     plan.paths = timed("paths", lambda: country.paths_drawn(inp.front, size, preset, seed, pixels)) or False
+
+  if "summits" in preset:
+    plan.summit_ponds = timed("summits' ponds", lambda: country.summit_ponds(inp.heights, size, inp.z_range, preset, seed, pixels)) or False
+
+  if "braids" in preset:
+    plan.braids = timed("braids' deviation", lambda: country.braids_deviation(size, preset, seed, pixels))
 
   if "lie" in preset:
     plan.lie_std = timed("lie deviation", lambda: lie_deviation(inp, preset, seed))

@@ -64,6 +64,29 @@ class Window:
     return (self.pixels, self.r0, self.r1, self.c0, self.c1)
 
 
+class Wrapped:
+  """The rows `rows` and columns `cols` of a picture `pixels` square, which may run past its edges: they wrap, as a field that is drawn to wrap does. It stands where
+  a `Window` does, for a lattice's samples."""
+
+  whole = False
+
+  def __init__(self, pixels: int, r0: int, r1: int, c0: int, c1: int):
+    self.pixels, self.r0, self.r1, self.c0, self.c1 = pixels, r0, r1, c0, c1
+
+  @property
+  def shape(self):
+    return (self.r1 - self.r0, self.c1 - self.c0)
+
+  def rows(self):
+    return np.arange(self.r0, self.r1) % self.pixels
+
+  def cols(self):
+    return np.arange(self.c0, self.c1) % self.pixels
+
+  def key(self):
+    return ("wrapped", self.pixels, self.r0, self.r1, self.c0, self.c1)
+
+
 def whole_of(pixels_or_window):
   """A window of the whole picture, from its width, or the window given."""
   return pixels_or_window if isinstance(pixels_or_window, Window) else Window(int(pixels_or_window))
@@ -72,6 +95,8 @@ def whole_of(pixels_or_window):
 def keyed_normal(words, win: Window, dtype=np.float32):
   """Standard normal numbers at the window's texels, each from its place in the picture and the `words` that name the detail, alone: the same
   texel has the same number in any window. They are drawn in blocks of `KEY_BLOCK` texels square, each block from a stream of its own."""
+  if isinstance(win, Wrapped):
+    return _keyed_wrapped(words, win, dtype)
   out = np.empty(win.shape, dtype=dtype)
   b = KEY_BLOCK
   for br in range(win.r0 // b, -(-win.r1 // b)):
@@ -80,6 +105,23 @@ def keyed_normal(words, win: Window, dtype=np.float32):
       r0, r1 = max(win.r0, br * b), min(win.r1, br * b + b)
       c0, c1 = max(win.c0, bc * b), min(win.c1, bc * b + b)
       out[r0 - win.r0:r1 - win.r0, c0 - win.c0:c1 - win.c0] = block[r0 - br * b:r1 - br * b, c0 - bc * b:c1 - bc * b]
+  return out
+
+
+def _runs(index):
+  """The runs of consecutive numbers in `index`, as (position in it, first, last+1)."""
+  cuts = np.flatnonzero(np.diff(index) != 1) + 1
+  starts = np.concatenate(([0], cuts))
+  stops = np.concatenate((cuts, [len(index)]))
+  return [(int(a), int(index[a]), int(index[b - 1]) + 1) for a, b in zip(starts, stops)]
+
+
+def _keyed_wrapped(words, win, dtype):
+  """`keyed_normal` at the rows and columns of a `Wrapped` window: each run of them that lies in the picture's own, a window of its own."""
+  out = np.empty(win.shape, dtype=dtype)
+  for i, r0, r1 in _runs(win.rows()):
+    for j, c0, c1 in _runs(win.cols()):
+      out[i:i + r1 - r0, j:j + c1 - c0] = keyed_normal(words, Window(win.pixels, (r0, r1), (c0, c1)), dtype)
   return out
 
 

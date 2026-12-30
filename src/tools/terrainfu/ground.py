@@ -1431,7 +1431,7 @@ def kept_mask(boxes, size, pixels: int):
   return out
 
 
-UNWINDOWED = ("planted", "summits", "braids", "london")
+UNWINDOWED = ("london",)
 
 
 def unwindowed(preset: dict):
@@ -1679,11 +1679,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if "terraces" in preset or "summits" in preset or "planted" in preset:
     land_ = country._land(heights, size, z_range, pixels, win=win)
     if "planted" in preset:
-      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm, roughness)
+      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm, roughness, win)
     if "terraces" in preset:
       country.terraces(colour, crops, heights, size, z_range, preset, seed, land_, win)
     if "summits" in preset:
-      high_water = country.summits(colour, crops, heights, size, z_range, preset, seed, land_)
+      high_water = country.summits(colour, crops, heights, size, z_range, preset, seed, land_, win, None if plan is None else plan.summit_ponds)
     del land_
   if rise is not None:
     s = snowline + rise
@@ -1757,7 +1757,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       bed = smoothstep(0.1, 0.2, rivers) * (1.0 - smoothstep(0.42, 0.55, rivers))
       paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0, win)), preset["shingle"])
       if "braids" in preset:
-        country.braids(colour, bed, size, preset, seed)
+        country.braids(colour, bed, size, preset, seed, win, None if plan is None else plan.braids)
       del bed
     # London's yards, greens and houses' plots take the fields' place in its city, under any snow
     town = None
