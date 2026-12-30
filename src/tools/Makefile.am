@@ -21,6 +21,8 @@ EXTRA_DIST = \
 	test_mapfile.py \
 	sceneryfu.py \
 	test_sceneryfu.py \
+	skinfu.py \
+	test_skinfu.py \
 	standinfu.py \
 	test_standinfu.py \
 	terracefu.py \
