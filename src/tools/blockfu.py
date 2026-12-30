@@ -468,6 +468,18 @@ def step_to(extent, col, row):
   return extent.x0 + col * extent.dx, extent.y1 - row * extent.dy
 
 
+def crosses(over, land, box):
+  """Whether the road over water in `over` (a mask, within `box`) meets road on dry land at two places at least: a deck joins the
+  road's ends, and a road that stops in the water, as a quay or a jetty the painter drew, is not a bridge."""
+  from scipy import ndimage
+  import numpy as np
+  rows = slice(max(box[0].start - 3, 0), box[0].stop + 3)
+  cols = slice(max(box[1].start - 3, 0), box[1].stop + 3)
+  here = over[rows, cols]
+  ends, count = ndimage.label(ndimage.binary_dilation(here, iterations=2) & ~here & land[rows, cols], structure=np.ones((3, 3)))
+  return count >= 2 and int(np.count_nonzero(np.bincount(ends.ravel())[1:] >= 2)) >= 2
+
+
 def decks(terrain, ground, extent, rng, keep_out=()):
   """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
   half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
@@ -477,11 +489,14 @@ def decks(terrain, ground, extent, rng, keep_out=()):
   open_ = np.ones(terrain.shape[:2], bool)
   for outline in keep_out:
     clear(open_, outline)
-  labels, _ = ndimage.label((terrain[..., 0] > 127) & (terrain[..., 2] > 127), structure=np.ones((3, 3)))
+  road, water = terrain[..., 0] > 127, terrain[..., 2] > 127
+  labels, _ = ndimage.label(road & water, structure=np.ones((3, 3)))
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     rows, cols = rows + box[0].start, cols + box[1].start
     if len(rows) < SMALLEST or open_[rows, cols].mean() <= 0.5:
+      continue
+    if not crosses(labels == label, road & ~water, box):
       continue
     points = np.concatenate([np.stack((cols + a, rows + b), -1) for a in (-.5, .5) for b in (-.5, .5)])
     hull = ConvexHull(points)

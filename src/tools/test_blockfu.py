@@ -345,6 +345,16 @@ class BlockTest(unittest.TestCase):
     self.assertLess(max(ys) - min(ys), 20)
     self.assertAlmostEqual(max(zs), 10 + blockfu.DECK[0], places=3)
 
+  def test_a_road_that_stops_in_the_water_is_no_bridge(self):
+    entities = ground_map()
+    terrain, city = town()
+    city[:] = False
+    terrain[:, 140:160, 2] = 255  # a river that the street east crosses...
+    terrain[97:104, 150:, 0] = 0  # ... but which it runs into and ends, as a jetty or a quay the painter drew
+    blockfu.build(entities, terrain, city, bridges=True)
+    decks = [b for e in entities if e.classname == "func_wall" for b in e.brushes]
+    self.assertEqual(len(decks), 0)
+
   def test_no_deck_is_laid_where_a_landmark_is_the_bridge(self):
     terrain, city = town()
     terrain[:, 60:81, 2] = 255  # a river that the road which runs east crosses, from x -80 to -40
