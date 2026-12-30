@@ -2136,8 +2136,9 @@ def run(args) -> int:
     if getattr(args, "edge_map", None):
       if not getattr(args, "fields_size", None):
         raise GroundError("--edge-map needs --fields-size, the map's extent")
-      from .ringedge import carry_onto_ring
+      from .ringedge import carry_onto_ring, steepness
       from .par import gaussian_filter
+      steep = steepness(heights, args.z_range, args.size[0], rgb.shape[0])
       water = None
       if terrain is not None:
         from PIL import Image as PilImage
@@ -2145,7 +2146,7 @@ def run(args) -> int:
         if rivers.shape[0] != rgb.shape[0]:
           rivers = np.asarray(PilImage.fromarray(rivers, "F").resize((rgb.shape[0], rgb.shape[0]), PilImage.BILINEAR))
         water = gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.5)
-      rgb = carry_onto_ring(rgb, args.size[0], args.edge_map, args.fields_size[0], args.edge_ease, keep=water)
+      rgb = carry_onto_ring(rgb, args.size[0], args.edge_map, args.fields_size[0], args.edge_ease, keep=water, steep=steep)
     save(rgb, args.output, args.quality)
     del rgb
     if args.normalmap or args.specularmap or args.height_image:

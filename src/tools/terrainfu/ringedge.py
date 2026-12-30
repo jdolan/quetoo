@@ -37,7 +37,27 @@ def soften_at_edge(rgb, size: float, ring_size: float, ring_pixels: int, ease: f
   return np.clip(rgb * (1.0 - share) + softer * share, 0.0, 1.0).astype(np.float32)
 
 
-def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10, keep=None):
+CARRY_SLOPE = (20.0, 32.0)   # degrees: the map's colour is carried onto no steeper land than this, which is rock and wood by its own rule, not a field's
+
+
+def steepness(heights, z_range, ring_size: float, pixels: int, slope=CARRY_SLOPE) -> np.ndarray:
+  """How steep the ring's land is, from 0 (gentler than `slope`'s first, in degrees) to 1 (steeper than its second), at `pixels` square: `heights`, the world's, as
+  floats from 0 to 1 over `z_range`, `ring_size` units across."""
+  from PIL import Image
+  from .par import gaussian_filter
+  from toolcommon import smoothstep
+  texel = ring_size / heights.shape[0]
+  z = z_range[0] + (z_range[1] - z_range[0]) * np.asarray(heights, dtype=np.float32)
+  z = gaussian_filter(z, (1.5, 1.5))
+  gy, gx = np.gradient(z, texel)
+  degrees = np.degrees(np.arctan(np.hypot(gx, gy))).astype(np.float32)
+  del z, gx, gy
+  if degrees.shape[0] != pixels:
+    degrees = np.asarray(Image.fromarray(degrees, "F").resize((pixels, pixels), Image.BILINEAR))
+  return smoothstep(slope[0], slope[1], degrees).astype(np.float32)
+
+
+def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10, keep=None, steep=None):
   """`rgb`, the ring's ground over `ring_size` units as floats from 0 to 1 (changed in place, and returned), with the colours of the map's own
   `ground`, an image over `size` units in the middle of it, carried out past the map's edge.
 
@@ -48,7 +68,10 @@ def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, bl
 
   `keep`, the ring's size square of floats from 0 to 1, is the share of each texel that is left as the ring painted it: the water. What the map's
   ground has where a river is is not what is drawn there, for the river's own brush covers it, so that a colour carried onto the ring's river
-  is one that nobody sees on the map, and the river's two colours part at the edge."""
+  is one that nobody sees on the map, and the river's two colours part at the edge.
+
+  `steep`, the same size, is how steep the land is, from 0 to 1 (`steepness`): a steep face is the ring's own, rock or wood by the painter's rule at its height,
+  and a colour that the map has at its foot, in a gorge, is not pulled up it in streaks."""
   from PIL import Image
   from .par import gaussian_filter
   Image.MAX_IMAGE_PIXELS = None
@@ -78,6 +101,8 @@ def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, bl
   weight = np.where(away > 0, alike * t * t * (3.0 - 2.0 * t), 0.0).astype(np.float32)
   if keep is not None:
     weight *= 1.0 - keep[w0:w1, w0:w1]
+  if steep is not None:
+    weight *= 1.0 - steep[w0:w1, w0:w1]
   ratio = np.clip(mine[qr - a, qc - a] / np.maximum(edge, 1e-3), 0.5, 2.0)
   window *= ratio ** weight[..., None]
   np.clip(window, 0.0, 1.0, out=window)
