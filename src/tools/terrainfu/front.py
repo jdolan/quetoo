@@ -29,6 +29,7 @@ import numpy as np
 
 from toolcommon import at_pixels, load_rgb, open_image, smoothstep
 
+from . import par
 from .share import SHARE, Share
 
 # the mask's level at the front-line trenches, along the edges of its core
@@ -214,7 +215,9 @@ def lines(mask, size, level: float = LEVEL, rivers=None):
 
   core = mask >= level
   if float(mask.max()) > 0.05 and core.any() and not core.all():
-    d = (distance_transform_edt(~core) - distance_transform_edt(core)).astype(np.float32) * texel
+    outside, inside = par.together(lambda: distance_transform_edt(~core), lambda: distance_transform_edt(core))  # at once: the transform does not cut into bands
+    d = (outside - inside).astype(np.float32) * texel
+    del outside, inside
     d = gaussian_filter(d, 1.0)
     # the front's run, from the core's principal axis, along which the traverses and the communication trenches lie
     ky, kx = np.nonzero(core[::4, ::4])
@@ -449,30 +452,37 @@ class Front:
     """Digs the craters, in order, each over the last, into `height`, in units, and notes where their spoil lies
     pale, and the level their water would stand at. A crater's middle and radius are in texels, its depth in units."""
     pixels = height.shape[0]
-    for j in range(len(radius)):
-      r, d = float(radius[j]), float(depth[j])
-      reach = int(r * 2.2) + 2
-      y, x = float(cy[j]), float(cx[j])
-      y0, y1 = max(0, int(y) - reach), min(pixels, int(y) + reach + 1)
-      x0, x1 = max(0, int(x) - reach), min(pixels, int(x) + reach + 1)
-      if y1 <= y0 or x1 <= x0:
-        continue
-      yy, xx = np.ogrid[y0:y1, x0:x1]
-      # not quite round: a little long, turned any way, and ragged at the lip
-      turn, long, lobes, phase = shape[j]
-      dy, dx = yy - y, xx - x
-      along, across = dx * np.cos(turn) + dy * np.sin(turn), dy * np.cos(turn) - dx * np.sin(turn)
-      t = np.hypot(along / long, across * long) / r
-      t = t * (1.0 + 0.09 * np.sin(lobes * np.arctan2(dy, dx) + phase))
-      bowl = np.where(t < 1.0, -d * np.maximum(1.0 - t * t, 0.0) ** 1.6, 0.0)
-      rim = 0.38 * d * np.exp(-(((t - 1.05) / 0.2) ** 2))
-      apron = 0.07 * d * np.exp(-np.maximum(t - 1.0, 0.0) / 0.6) * (t > 1.0) * (t < 2.2)
-      height[y0:y1, x0:x1] += (bowl + rim + apron).astype(np.float32)
-      fresh = np.exp(-((t - 1.2) / 0.5) ** 2) * (0.18 if r * texel < 12.0 else 0.4)
-      np.maximum(pale[y0:y1, x0:x1], fresh.astype(np.float32), out=pale[y0:y1, x0:x1])
-      if wet[j]:
-        floor = np.where(t < 0.92, -0.55 * d, -1000.0).astype(np.float32)
-        np.maximum(level[y0:y1, x0:x1], floor, out=level[y0:y1, x0:x1])
+    radius, depth = np.asarray(radius), np.asarray(depth)
+
+    def band(lo, hi):
+      """The craters, in order, over the rows `lo` to `hi` alone: each texel gets what it would from all of them in turn."""
+      for j in range(len(radius)):
+        r, d = float(radius[j]), float(depth[j])
+        reach = int(r * 2.2) + 2
+        y, x = float(cy[j]), float(cx[j])
+        y0, y1 = max(lo, int(y) - reach), min(hi, int(y) + reach + 1)
+        x0, x1 = max(0, int(x) - reach), min(pixels, int(x) + reach + 1)
+        if y1 <= y0 or x1 <= x0:
+          continue
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        # not quite round: a little long, turned any way, and ragged at the lip
+        turn, long, lobes, phase = shape[j]
+        dy, dx = yy - y, xx - x
+        along, across = dx * np.cos(turn) + dy * np.sin(turn), dy * np.cos(turn) - dx * np.sin(turn)
+        t = np.hypot(along / long, across * long) / r
+        t = t * (1.0 + 0.09 * np.sin(lobes * np.arctan2(dy, dx) + phase))
+        bowl = np.where(t < 1.0, -d * np.maximum(1.0 - t * t, 0.0) ** 1.6, 0.0)
+        rim = 0.38 * d * np.exp(-(((t - 1.05) / 0.2) ** 2))
+        apron = 0.07 * d * np.exp(-np.maximum(t - 1.0, 0.0) / 0.6) * (t > 1.0) * (t < 2.2)
+        height[y0:y1, x0:x1] += (bowl + rim + apron).astype(np.float32)
+        fresh = np.exp(-((t - 1.2) / 0.5) ** 2) * (0.18 if r * texel < 12.0 else 0.4)
+        np.maximum(pale[y0:y1, x0:x1], fresh.astype(np.float32), out=pale[y0:y1, x0:x1])
+        if wet[j]:
+          floor = np.where(t < 0.92, -0.55 * d, -1000.0).astype(np.float32)
+          np.maximum(level[y0:y1, x0:x1], floor, out=level[y0:y1, x0:x1])
+
+    # a band of rows to a thread: a texel's craters are those over it, in their order, whichever band it is in
+    par.each(pixels, band, height.size, minimum=128)
 
 
 def add_arguments(p):

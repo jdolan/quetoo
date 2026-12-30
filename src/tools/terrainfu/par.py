@@ -117,7 +117,26 @@ def _prefilter(image, order: int, mode: str):
   pad = 12 if mode == "nearest" else 0
   if pad:
     image = np.pad(image, pad, mode="edge")
-  return ndimage.spline_filter(image, order=order, output=np.float64, mode=mode), pad
+  return spline_filter(image, order, mode), pad
+
+
+def spline_filter(image, order: int, mode: str):
+  """`ndimage.spline_filter(image, order=order, output=np.float64, mode=mode)`: it filters along each axis in turn, each line by itself, so
+  the first pass is cut into bands of columns and the second into bands of rows, which each give what the lines would, to the last bit."""
+  if not _plain(image) or alone(image.size):
+    return ndimage.spline_filter(image, order=order, output=np.float64, mode=mode)
+  out = np.empty(image.shape, dtype=np.float64)
+
+  def columns(lo, hi):
+    ndimage.spline_filter1d(image[:, lo:hi], order, axis=0, output=out[:, lo:hi], mode=mode)
+
+  def rows(lo, hi):
+    ndimage.spline_filter1d(out[lo:hi], order, axis=1, output=out[lo:hi], mode=mode)
+
+  # each pass needs `each`'s bands of its own axis: `each` cuts `n` rows, and for the columns that is the image's width
+  each(image.shape[1], columns, image.size, minimum=16)
+  each(image.shape[0], rows, image.size)
+  return out
 
 
 SAMPLED = ("nearest", "grid-wrap", "reflect", "mirror")  # the borders whose padding `_prefilter` knows; scipy does any other

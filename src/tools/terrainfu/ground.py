@@ -1536,7 +1536,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
   def paint(where, rgb):
     nonlocal colour
-    colour += (np.asarray(rgb, dtype=np.float32) / 255.0 - colour) * where[..., None]
+    target = np.asarray(rgb, dtype=np.float32) / 255.0
+
+    def band(lo, hi):
+      colour[lo:hi] += (target - colour[lo:hi]) * where[lo:hi, ..., None]
+
+    # a band of rows at a time, on every core: the same sums, texel by texel
+    par.each(colour.shape[0], band, colour.size, minimum=64)
 
   # the chalk on the rises, the damp in the hollows, and a crop's blotches
   if "lie" in preset:
