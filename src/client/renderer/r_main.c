@@ -593,7 +593,7 @@ void R_DrawMainView(RenderView *view) {
   };
 
   const SDL_GPULoadOp depthLoadop = r_depthPass->integer ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
-  const SDL_GPUDepthStencilTargetInfo depth = $(framebuffer, depthTargetInfo, depthLoadop, SDL_GPU_STOREOP_STORE);
+  const SDL_GPUDepthStencilTargetInfo depth = $(framebuffer, depthTargetInfo, depthLoadop, SDL_GPU_STOREOP_DONT_CARE);
 
   R_PushDebugGroup(commands, "Main view");
   {
@@ -646,10 +646,10 @@ void R_DrawPlayerModelView(RenderView *view) {
 
   const SDL_GPUColorTargetInfo color[] = {
     $(framebuffer, colorTargetInfo, 0, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE),
-    $(framebuffer, colorTargetInfo, 1, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE),
+    $(framebuffer, colorTargetInfo, 1, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE),
   };
   const SDL_GPUDepthStencilTargetInfo depth =
-    $(framebuffer, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+    $(framebuffer, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE);
 
   RenderPass *pass = $(commands, beginRenderPass, color, 2, &depth);
 
