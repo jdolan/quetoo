@@ -554,3 +554,64 @@ class StrokesTest(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class VValley:
+  """Ground of a V-shaped valley, its floor at 0 along the line x = 0, rising `slope` to a unit either side: what `sceneryfu.Ground.at` gives."""
+
+  def __init__(self, slope=0.4):
+    self.slope = slope
+
+  def at(self, x, y):
+    return (self.slope * abs(x), None)
+
+
+@unittest.skipUnless(bridgefu, "bridgefu needs numpy, scipy and scikit-image")
+class ViaductTest(unittest.TestCase):
+
+  def deck(self, length=600.0, slope=0.4):
+    # heading 90: the deck runs along y... so make it cross the valley's floor, which lies along y: heading 0, along x
+    b = bridges.Bridge("v", "road", 0.0, 0.0, 0.0, length, 6.0)
+    ground = VValley(slope)
+    return bridges.levels(b, ground), ground
+
+  def test_a_deck_over_25_units_high_is_a_viaduct_and_a_low_one_is_not(self):
+    deck, ground = self.deck()
+    self.assertGreaterEqual(bridgefu.height_over(deck, ground), bridgefu.ARCH_FROM)
+    low, ground = self.deck(length=100.0)
+    self.assertLess(bridgefu.height_over(low, ground), bridgefu.ARCH_FROM)
+    import random
+    self.assertEqual(len(bridgefu.deck_brushes(low, random.Random(1), ground)), 1 + 2 + max(0, int(__import__("math").ceil((100 - 2 * bridges.EXTRA) / bridgefu.SPAN_LENGTH)) - 1))
+
+  def test_one_arch_is_over_the_river_and_none_is_a_sliver_or_a_giant(self):
+    for length in (400.0, 520.0, 600.0, 733.0):
+      deck, ground = self.deck(length)
+      piers = bridgefu.river_bays(deck, ground)
+      spans = [b - a for a, b in zip(piers, piers[1:])]
+      self.assertTrue(any(a <= -1.0 and b >= 1.0 for a, b in zip(piers, piers[1:])), f"{length}: an arch over x = 0")
+      self.assertGreater(min(spans), 0.7 * bridgefu.ARCH_SPAN, f"{length}: {spans}")
+      self.assertLess(max(spans), 1.5 * bridgefu.ARCH_SPAN, f"{length}: {spans}")
+      self.assertAlmostEqual(piers[0], -length / 2 + bridges.EXTRA)
+      self.assertAlmostEqual(piers[-1], length / 2 - bridges.EXTRA)
+
+  def test_the_arches_are_round_and_the_piers_widen_to_their_foot(self):
+    deck, ground = self.deck()
+    solids = bridgefu.viaduct_solids(deck, ground)
+    piers = [pts for pts, kind in solids if kind == "stone" and max(p[0] for p in pts) - min(p[0] for p in pts) < 20 and max(p[2] for p in pts) - min(p[2] for p in pts) > 40
+             and len({round(p[2], 3) for p in pts}) == 2]
+    self.assertTrue(piers)
+    for pts in piers:
+      foot = [p for p in pts if p[2] == min(q[2] for q in pts)]
+      top = [p for p in pts if p[2] == max(q[2] for q in pts)]
+      self.assertGreater(max(p[0] for p in foot) - min(p[0] for p in foot), max(p[0] for p in top) - min(p[0] for p in top) + 1.0)
+    # the river's arch is ARCH_CHORDS strips, side by side
+    strips = [pts for pts, kind in solids if kind == "stone" and -30 < sum(p[0] for p in pts) / len(pts) < 30]
+    self.assertGreaterEqual(len(strips), bridgefu.ARCH_CHORDS)
+
+  def test_the_brushes_are_convex_stone_and_a_road_and_their_count_is_known(self):
+    deck, ground = self.deck()
+    import random
+    lines = bridgefu.deck_brushes(deck, random.Random(1), ground)
+    bays = len(bridgefu.river_bays(deck, ground)) - 1
+    # a slab and two parapets, each bay's arch in ARCH_CHORDS strips, and each pier and abutment's stone: two for a pier (its body and its cap), one for an end
+    self.assertEqual(len(lines), 3 + bays * bridgefu.ARCH_CHORDS + 2 + (bays - 1) * 2)

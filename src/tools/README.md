@@ -1559,6 +1559,12 @@ bridgefu --paint textures/aces
 - A deck is a slab of stone as wide as the road and a parapet of a unit each side, its top level with the ground at both ends and sloped
   between, and a pier on the river bed wherever a span would be longer than 13 units. A lifted deck has a ramp of road at each end. A vehicle
   rests on whatever is solid beneath it, and needs no more.
+- A deck that stands `ARCH_FROM` (25) units or more over the ground, anywhere along it, is a viaduct: round arches of about `ARCH_SPAN` (60) between piers of
+  `PIER_TOP` (7) that widen to their foot by `PIER_BATTER` (1 in 20), each arch a half circle of `ARCH_CHORDS` strips of stone, side by side, from its
+  intrados up to the deck, `CROWN` (2.5) under it; a thicker deck with a cornice and the parapets over them. One arch is over the river, the width of
+  the water and `RIVER_MARGIN` or `ARCH_SPAN`, and each side's length is shared in equal arches, so that no bay is a sliver (where less than half an
+  arch is left, the river's arch goes on to the end). The ends are blocks of stone in the banks. Its blocks are `STONE_SCALE` (2) times a low bridge's. A
+  viaduct is some 180 brushes at 600 long.
 - Its top is `aces/bridge-road` and the rest `aces/bridge-stone`, each 4 units across its 1024 pixels, so that a block is a mason's and the
   gravel a road-maker's. `--paint DIR` draws both, with their `_norm` and `_spec` maps and `.mat`s.
   It draws the road again as `bridge-road-autumn`, `-spring` and `-winter`, the same metal under the tone of the painted roads of that
