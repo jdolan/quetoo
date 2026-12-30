@@ -795,6 +795,44 @@ class QuadtreeTest(unittest.TestCase):
     with self.assertRaises(TerrainError):
       build_terrain(self.groove, (1024, 1024), 256, (0, 200), tolerance=6, finest=32, shore=32, zones=zones, zone_finest=64)
 
+  @staticmethod
+  def rugged(fx, fy):
+    """Rolling hills, 22 high over 70 across, on a hill of 60: a leaf of 128 is within a loose tolerance of it with its edge up to 22 off."""
+    x, y = fx * 1024 - 512, fy * 1024 - 512
+    d = abs(y - 16)
+    bed = 0.0 if d >= 12 else (-4.0 if d <= 6 else -4.0 + 0.667 * (d - 6))
+    return (100 + 60 * math.sin(x / 150.0) * math.cos(y / 190.0) + 22 * math.sin(x / 11.0) * math.sin(y / 14.0) + bed) / 200.0
+
+  def edge_steps(self, terrain):
+    """How far each vertex inside a larger leaf's edge stands from the ground, with the width of the finest leaf that has it for a corner."""
+    leaves = [leaf for quad in terrain.quads.values() for leaf in quad]
+    corners = {}
+    for leaf in leaves:
+      for x in leaf.xs:
+        for y in leaf.ys:
+          corners[(x, y)] = min(corners.get((x, y), 1e9), leaf.xs[1] - leaf.xs[0])
+    steps = []
+    for big in leaves:
+      x0, x1, y0, y1 = big.xs[0], big.xs[1], big.ys[0], big.ys[1]
+      for (x, y), width in corners.items():
+        if ((x in (x0, x1) and y0 < y < y1) or (y in (y0, y1) and x0 < x < x1)) and width < x1 - x0:
+          steps.append((abs(terrain.z(x, y) - 200 * self.rugged((x + 512) / 1024, (y + 512) / 1024)), width, x, y))
+    return steps
+
+  def test_a_grade_halves_the_larger_leaf_whose_edge_would_make_a_wall_beside_a_finer_one(self):
+    zones = [(-300.0 + 20.0 * k - 30.0, -14.0, -300.0 + 20.0 * k + 30.0, 46.0, 0.5) for k in range(31)]
+    build = lambda grade: build_terrain(self.rugged, (1024, 1024), 256, (0, 200), tolerance=30, finest=32, shore=32, zones=zones, zone_finest=8, grade=grade)
+    free, graded = build(None), build(0.25)
+    # no grade, no change: the same leaves as a terrain built before the option, and a vertex on a larger leaf's edge as far from the ground as 18 units,
+    # beside a leaf that is 8 across
+    walls = [step for step in self.edge_steps(free) if step[0] > 2 + 0.25 * step[1]]
+    self.assertGreater(len(walls), 0)
+    # with it, none is further from the ground than the grade allows over the finer leaf's width, a zone's tolerance, and the unit that rounding adds
+    for error, width, x, y in self.edge_steps(graded):
+      self.assertLessEqual(error, max(0.5, 0.25 * width) + 1.0, (x, y, width))
+    self.assertGreater(sum(self.sizes(graded).values()), sum(self.sizes(free).values()))
+    watertight(self, graded)
+
   def test_the_zones_of_a_graded_footprint_follow_its_pixels_a_run_to_a_row(self):
     from terrainfu.brushes import footprint_zones
     mask = np.zeros((11, 11), dtype=bool)

@@ -106,6 +106,10 @@ class Terrain:
   smallest leaf: a leaf that has the vertices of the map's own along the edge, and none between, meets it exactly.
   `zones` are rectangles, as (x0, y0, x1, y1, tolerance), where a leaf may stray no further than that from the ground, down to the
   lattice's smallest leaf, and not the finest: where the ring carries a river out of the map's edge, its bed is a few units deep.
+  `grade`, if set, is the steepest step that a vertex on a larger leaf's edge may make, from that edge to the ground, across the finer leaf that
+  stands beside it, as a fraction of that leaf's width: a larger leaf halves while its edge stands further than that from the ground at
+  such a vertex, and further than the tolerance of a zone that the vertex is in. Without it a leaf of the zone's few units' tolerance beside
+  a large one has the large one's edge, a hundred units from the ground over rugged land, for its side, and the land steps down a wall.
   """
   xs: list
   ys: list
@@ -124,6 +128,7 @@ class Terrain:
   fine: list = field(default_factory=list)
   zones: list = field(default_factory=list)
   straight: object = None
+  grade: float = None
 
   def corner(self, i: int, j: int) -> tuple:
     x, y = self.moved.get((i, j), (self.xs[i], self.ys[j]))
@@ -237,7 +242,7 @@ def grid_lines(size: int, cell: int) -> list:
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
                   margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
-                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None, zones=None, zone_finest: int = None) -> Terrain:
+                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None, zones=None, zone_finest: int = None, grade: float = None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -254,7 +259,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   `shore_width` of the water's painted edge (see `quadtree_terrain`); `margin` is then in the finest leaves, and
   `refine` is not used. `tolerance` may be a function of a point, for leaves that may stray further from the heightmap where
   they are far from the eye. `zones` (see `Terrain`) are halved down to the least leaf of the lattice, which is `shore` across, or
-  `zone_finest` if that is smaller: a railway's bed, whose graded ground a leaf of the shore's size cannot carry.
+  `zone_finest` if that is smaller: a railway's bed, whose graded ground a leaf of the shore's size cannot carry. `grade` is `Terrain.grade`.
 
   With `lines`, the grid lines of x and of y, which are not `cell` apart but wherever they are, the grid is those, and
   `size` is only the extent that `sample` covers; the cells in `holes` (their column and row) are left out of the terrain.
@@ -288,6 +293,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   terrain.holes = set(holes or ())
   terrain.fine = list(fine or ())
   terrain.zones = list(zones or ())
+  terrain.grade = grade
   terrain.straight = straight
   if tolerance is not None:
     grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
@@ -484,66 +490,66 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       return tolerance((gx[I0] + gx[I1]) / 2, (gy[J0] + gy[J1]) / 2)
     return tolerance
 
-  # each cell halves into its leaves
-  leaves = []
-  for j in range(len(ys) - 1):
-    for i in range(len(xs) - 1):
-      if (i, j) in terrain.holes:
-        continue
-      stack = [(i * n, j * n, (i + 1) * n, (j + 1) * n)]
-      while stack:
-        I0, J0, I1, J1 = stack.pop()
-        size = I1 - I0
-        split = bool(size > least and band[J0:J1, I0:I1].any()) or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
-        if not split and size > 1 and deep[J0:J1, I0:I1].any():
-          split = error(I0, J0, I1, J1) > min(allowed(I0, J0, I1, J1), float(deep_tolerance[J0:J1, I0:I1].min()))
-        if not split and edge[J0:J1, I0:I1].any():
-          split = size > f if terrain.straight is None else terrain.straight(gx[I0], gy[J0], gx[I1], gy[J1]) > STRAIGHT
-        if size > 1 and split:
-          h = size // 2
-          stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
-        else:
-          leaves.append((I0, J0, I1, J1))
+  def halve(must):
+    """Each cell halved into its leaves: as far as the ground asks, and the leaves in `must` once more."""
+    leaves = []
+    for j in range(len(ys) - 1):
+      for i in range(len(xs) - 1):
+        if (i, j) in terrain.holes:
+          continue
+        stack = [(i * n, j * n, (i + 1) * n, (j + 1) * n)]
+        while stack:
+          I0, J0, I1, J1 = stack.pop()
+          size = I1 - I0
+          split = (I0, J0, I1, J1) in must or bool(size > least and band[J0:J1, I0:I1].any()) or \
+            (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
+          if not split and size > 1 and deep[J0:J1, I0:I1].any():
+            split = error(I0, J0, I1, J1) > min(allowed(I0, J0, I1, J1), float(deep_tolerance[J0:J1, I0:I1].min()))
+          if not split and edge[J0:J1, I0:I1].any():
+            split = size > f if terrain.straight is None else terrain.straight(gx[I0], gy[J0], gx[I1], gy[J1]) > STRAIGHT
+          if size > 1 and split:
+            h = size // 2
+            stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
+          else:
+            leaves.append((I0, J0, I1, J1))
+    return leaves
 
   corners_of = lambda I0, J0, I1, J1: ((I0, J0), (I1, J0), (I0, J1), (I1, J1))
-  zone = [leaf for leaf in leaves if forced[leaf[1]:leaf[3], leaf[0]:leaf[2]].any()]
-  zoned = set(zone)
-  rows, cols, dry = defaultdict(list), defaultdict(list), set()
-  for leaf in leaves:
-    for corner in corners_of(*leaf):
-      if leaf not in zoned:
-        dry.add(corner)
-      rows[corner[1]].append(corner[0])
-      cols[corner[0]].append(corner[1])
-  for line in list(rows.values()) + list(cols.values()):
-    line[:] = sorted(set(line))
 
-  # each vertex inside a larger leaf's edge, the larger leaves first, and the ends of every edge that has one,
-  # which must stay where they are
-  pins, anchored = [], set()
-  pinned = {}
-  for leaf in sorted(leaves, key=lambda leaf: leaf[0] - leaf[2]):
-    I0, J0, I1, J1 = leaf
-    if I1 - I0 == 1:
-      break
-    for J in (J0, J1):
-      line = rows[J]
-      inside = line[bisect_left(line, I0 + 1):bisect_left(line, I1)]
-      if inside:
-        anchored |= {(I0, J), (I1, J)}
-      for I in inside:
-        if (I, J) not in pinned:
-          pinned[(I, J)] = leaf
-          pins.append(((I, J), (I0, J), (I1, J), Fraction(gx[I] - gx[I0], gx[I1] - gx[I0])))
-    for I in (I0, I1):
-      line = cols[I]
-      inside = line[bisect_left(line, J0 + 1):bisect_left(line, J1)]
-      if inside:
-        anchored |= {(I, J0), (I, J1)}
-      for J in inside:
-        if (I, J) not in pinned:
-          pinned[(I, J)] = leaf
-          pins.append(((I, J), (I, J0), (I, J1), Fraction(gy[J] - gy[J0], gy[J1] - gy[J0])))
+  def connect(leaves):
+    """Each vertex inside a larger leaf's edge, the larger leaves first, as (vertex, the edge's ends, how far along it); the ends of every edge
+    that has one, which must stay where they are; the leaf whose edge each is inside; and the grid lines' vertices that the leaves have."""
+    rows, cols = defaultdict(list), defaultdict(list)
+    for leaf in leaves:
+      for corner in corners_of(*leaf):
+        rows[corner[1]].append(corner[0])
+        cols[corner[0]].append(corner[1])
+    for line in list(rows.values()) + list(cols.values()):
+      line[:] = sorted(set(line))
+    pins, anchored, pinned = [], set(), {}
+    for leaf in sorted(leaves, key=lambda leaf: leaf[0] - leaf[2]):
+      I0, J0, I1, J1 = leaf
+      if I1 - I0 == 1:
+        break
+      for J in (J0, J1):
+        line = rows[J]
+        inside = line[bisect_left(line, I0 + 1):bisect_left(line, I1)]
+        if inside:
+          anchored |= {(I0, J), (I1, J)}
+        for I in inside:
+          if (I, J) not in pinned:
+            pinned[(I, J)] = leaf
+            pins.append(((I, J), (I0, J), (I1, J), Fraction(gx[I] - gx[I0], gx[I1] - gx[I0])))
+      for I in (I0, I1):
+        line = cols[I]
+        inside = line[bisect_left(line, J0 + 1):bisect_left(line, J1)]
+        if inside:
+          anchored |= {(I, J0), (I, J1)}
+        for J in inside:
+          if (I, J) not in pinned:
+            pinned[(I, J)] = leaf
+            pins.append(((I, J), (I, J0), (I, J1), Fraction(gy[J] - gy[J0], gy[J1] - gy[J0])))
+    return pins, anchored, pinned
 
   def along(z0, z1, t):
     v = z0 + (z1 - z0) * t
@@ -553,6 +559,34 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
     for v, a, b, t in pins:
       if a in heights and b in heights:
         heights[v] = along(heights[a], heights[b], t)
+
+  def strays(leaves, pinned):
+    """The leaves whose edge stands too far from the ground at a vertex of a finer leaf beside them (see `Terrain.grade`)."""
+    width = {}
+    for leaf in leaves:
+      for corner in corners_of(*leaf):
+        width[corner] = min(width.get(corner, np.inf), gx[leaf[2]] - gx[leaf[0]])
+    heights = {corner: land(*corner) for corner in width}
+    pin(heights)
+    out = set()
+    for (I, J), leaf in pinned.items():
+      zone_tolerance = deep_tolerance[max(J - 1, 0):J + 1, max(I - 1, 0):I + 1].min()
+      if abs(land(I, J) - heights[(I, J)]) > max(zone_tolerance if np.isfinite(zone_tolerance) else 0.0, terrain.grade * width[(I, J)]):
+        out.add(leaf)
+    return out
+
+  must = set()
+  while True:
+    leaves = halve(must)
+    pins, anchored, pinned = connect(leaves)
+    bad = strays(leaves, pinned) if terrain.grade else set()
+    if not bad:
+      break
+    must |= bad
+
+  zone = [leaf for leaf in leaves if forced[leaf[1]:leaf[3], leaf[0]:leaf[2]].any()]
+  zoned = set(zone)
+  dry = {corner for leaf in leaves if leaf not in zoned for corner in corners_of(*leaf)}
 
   # the heights the leaves lay first: the land's, and those inside a larger leaf's edge on that edge
   z = {corner: land(*corner) for leaf in leaves for corner in corners_of(*leaf)}
