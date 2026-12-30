@@ -177,7 +177,7 @@ typedef struct {
  * @brief Rewrites a scenario's entities to honour what the player asks: the entities of a class the player does not
  * want are left out (the artillery with the targets it fires at), the world is set, and the flights are added. The
  * template's own flights are left out, but a flight that asks for a bomber of the template from its field flies that
- * raid's route, and any other flies free. Comments are not kept.
+ * raid's route, and any other flies free. Comments are not kept. The worldspawn's `without` names what was left out.
  * @param entities The scenario's entities, a List of `Entity *`.
  * @param value Reads an entity's key, as `Entity_Value` does.
  * @param scenario What the player asks.
@@ -186,8 +186,9 @@ typedef struct {
 char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario);
 
 /**
- * @brief Reads what `entities` hold of a scenario, as `Cg_ScenarioRewrite` writes it: which of the balloons and the
- * guns there are, and the flights. Their strings are the entities' own, and `world` is left `NULL`.
+ * @brief Reads what `entities` hold of a scenario, as `Cg_ScenarioRewrite` writes it: the flights, and the choices, each
+ * made but for those that the worldspawn's `without` names, so that one which a sortie is older than is made too. The
+ * strings are the entities' own, and `world` is left `NULL`.
  * @see Cg_ScenarioHasKeys
  */
 void Cg_ScenarioRead(const List *entities, CGameEntityValueFunc value, CGameScenario *scenario);

@@ -305,26 +305,24 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
     selectOptionOfWorld(world[i], entities);
   }
 
-  CGameScenario played, template;
+  CGameScenario played;
   Cg_ScenarioRead(entities, cgi.EntityValue, &played);
-  Cg_ScenarioRead(self->entities, cgi.EntityValue, &template);
 
-  // what the map has none of was not turned off
   const struct {
     ToggleSwitch *toggle;
-    bool played, template;
+    bool played;
   } toggles[] = {
-    { self->balloons, played.balloons, template.balloons },
-    { self->artillery, played.artillery, template.artillery },
-    { self->flak, played.flak, template.flak },
-    { self->nests, played.nests, template.nests },
-    { self->vehicles, played.vehicles, template.vehicles },
-    { self->trains, played.trains, template.trains },
-    { self->vessels, played.vessels, template.vessels },
+    { self->balloons, played.balloons },
+    { self->artillery, played.artillery },
+    { self->flak, played.flak },
+    { self->nests, played.nests },
+    { self->vehicles, played.vehicles },
+    { self->trains, played.trains },
+    { self->vessels, played.vessels },
   };
 
   for (size_t i = 0; i < lengthof(toggles); i++) {
-    if (toggles[i].template && !toggles[i].played) {
+    if (!toggles[i].played) {
       ((Control *) toggles[i].toggle)->state &= ~ControlStateSelected;
     }
   }

@@ -325,6 +325,22 @@ static bool *Cg_ScenarioChoice(CGameScenario *scenario, const Entity *entity, CG
 }
 
 /**
+ * @brief The choices of a scenario, by the names that the worldspawn's `without` lists those left out by.
+ */
+static const struct {
+  const char *name;
+  size_t offset;
+} scenarioChoices[] = {
+  { "balloons", offsetof(CGameScenario, balloons) },
+  { "artillery", offsetof(CGameScenario, artillery) },
+  { "flak", offsetof(CGameScenario, flak) },
+  { "nests", offsetof(CGameScenario, nests) },
+  { "vehicles", offsetof(CGameScenario, vehicles) },
+  { "trains", offsetof(CGameScenario, trains) },
+  { "vessels", offsetof(CGameScenario, vessels) },
+};
+
+/**
  * @see cg_aces_menu.h
  */
 char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario) {
@@ -332,10 +348,23 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
   CGameBuffer out = { 0 };
   Cg_BufferAppend(&out, "", 0);
 
-  CGameWorldKey keys[CGAME_SCENARIO_MAX_WORLD];
-  const size_t numKeys = Cg_ScenarioWorldKeys(scenario->world, keys);
+  CGameWorldKey keys[CGAME_SCENARIO_MAX_WORLD + 1];
+  size_t numKeys = Cg_ScenarioWorldKeys(scenario->world, keys);
 
   CGameScenario choices = *scenario;
+
+  // what is left out is told of by name, as a scenario that has none of a thing may never have had any
+  CGameWorldKey without = { .key = "without" };
+  for (size_t i = 0; i < lengthof(scenarioChoices); i++) {
+    if (!*(const bool *) ((const char *) scenario + scenarioChoices[i].offset)) {
+      const size_t length = strlen(without.value);
+      snprintf(without.value + length, sizeof(without.value) - length, "%s%s", length ? " " : "", scenarioChoices[i].name);
+    }
+  }
+
+  if (*without.value) {
+    keys[numKeys++] = without;
+  }
 
   // the flights that fly a raid of the template, and are not added as free flights
   bool routed[CGAME_SCENARIO_MAX_FLIGHTS] = { 0 };
@@ -403,12 +432,14 @@ void Cg_ScenarioRead(const List *entities, CGameEntityValueFunc value, CGameScen
 
   for (const ListNode *node = entities->head; node; node = node->next) {
     const Entity *entity = node->element;
+    const char *classname = value(entity, "classname")->string;
 
-    bool *choice = Cg_ScenarioChoice(scenario, entity, value);
-    if (choice) {
-      *choice = true;
-    } else if (!strcmp(value(entity, "classname")->string, "info_flight") &&
-               scenario->numFlights < CGAME_SCENARIO_MAX_FLIGHTS) {
+    if (!strcmp(classname, "worldspawn")) {
+      const char *without = value(entity, "without")->string;
+      for (size_t i = 0; i < lengthof(scenarioChoices); i++) {
+        *(bool *) ((char *) scenario + scenarioChoices[i].offset) = !strstr(without, scenarioChoices[i].name);
+      }
+    } else if (!strcmp(classname, "info_flight") && scenario->numFlights < CGAME_SCENARIO_MAX_FLIGHTS) {
       scenario->flights[scenario->numFlights++] = (CGameScenarioFlight) {
         .name = value(entity, "name")->string,
         .count = value(entity, "count")->integer,
