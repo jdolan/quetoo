@@ -427,7 +427,12 @@ const char *InfoString_Next(const char *s, char *key, char *value) {
     s++;
   }
 
-  Str_Copy(key, src, s - src + 1);
+  // every caller's buffers are MAX_INFO_STRING_KEY and MAX_INFO_STRING_VALUE: a longer token is cut
+  size_t keySize = (size_t) (s - src) + 1;
+  if (keySize > MAX_INFO_STRING_KEY) {
+    keySize = MAX_INFO_STRING_KEY;
+  }
+  Str_Copy(key, src, keySize);
 
   if (*s == '\\') {
     s++;
@@ -438,7 +443,11 @@ const char *InfoString_Next(const char *s, char *key, char *value) {
     s++;
   }
 
-  Str_Copy(value, src, s - src + 1);
+  size_t valueSize = (size_t) (s - src) + 1;
+  if (valueSize > MAX_INFO_STRING_VALUE) {
+    valueSize = MAX_INFO_STRING_VALUE;
+  }
+  Str_Copy(value, src, valueSize);
 
   if (*s == '\\') {
     s++;
@@ -456,48 +465,46 @@ const char *InfoString_Next(const char *s, char *key, char *value) {
  * @return True if the key was found and removed, false otherwise.
  */
 bool InfoString_Delete(char *s, const char *key) {
-  char *start;
-  char pkey[512];
-  char value[512];
-  char *o;
 
   if (Str_Find(key, "\\")) {
     return false;
   }
 
-  while (true) {
-    start = s;
-    if (*s == '\\') {
-      s++;
-    }
-    o = pkey;
-    while (*s != '\\') {
-      if (!*s) {
-        return false;
-      }
-      *o++ = *s++;
-    }
-    *o = '\0';
-    s++;
+  const size_t keyLen = Str_Length(key);
+  bool deleted = false;
 
-    o = value;
-    while (*s != '\\' && *s) {
-      if (!*s) {
-        return false;
-      }
-      *o++ = *s++;
-    }
-    *o = '\0';
+  char *p = s;
+  while (*p) {
+    char *start = p;
 
-    if (!Str_Compare(key, pkey)) {
-      memmove(start, s, Str_Length(s) + 1);
-      return true;
+    if (*p == '\\') {
+      p++;
     }
 
-    if (!*s) {
-      return false;
+    const char *k = p;
+    while (*p && *p != '\\') {
+      p++;
+    }
+
+    const size_t len = p - k;
+
+    if (*p == '\\') {
+      p++;
+    }
+
+    while (*p && *p != '\\') {
+      p++;
+    }
+
+    // every pair with this key goes, so that a duplicate can not outlive the first
+    if (len == keyLen && !strncmp(k, key, len)) {
+      memmove(start, p, Str_Length(p) + 1);
+      p = start;
+      deleted = true;
     }
   }
+
+  return deleted;
 }
 
 /**
@@ -548,7 +555,7 @@ bool InfoString_Set(char *s, const char *key, const char *value) {
     Str_Format(newi, sizeof(newi), "%s\\%s", key, value ?: "");
   }
 
-  if (Str_Length(newi) + Str_Length(s) > MAX_INFO_STRING_STRING) {
+  if (Str_Length(newi) + Str_Length(s) >= MAX_INFO_STRING_STRING) { // room for the terminator
     return false;
   }
 
