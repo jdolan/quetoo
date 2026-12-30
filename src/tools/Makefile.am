@@ -7,6 +7,8 @@ EXTRA_DIST = \
 	ai_profile.py \
 	aces_lines.py \
 	test_aces_lines.py \
+	aces_traffic.py \
+	test_aces_traffic.py \
 	aircraftfu.py \
 	test_aircraftfu.py \
 	blockfu.py \
