@@ -3150,6 +3150,19 @@ class XcfTest(unittest.TestCase):
     self.assertEqual(int(footprint[0, 7]), 0)
     self.assertEqual(int(np.asarray(made["terrain"])[4, 2, 1]), 0)  # no wood in the footprint, where the forest layer painted one
 
+  def test_the_layer_of_the_roads_earthworks_is_a_footprint_too(self):
+    import numpy as np
+    groups = self.groups()
+    groups["heightmap-roads"] = np.zeros((8, 8, 4), np.uint8)
+    groups["heightmap-roads"][5, 5] = (200, 200, 200, 255)
+    groups["heightmap-rails"] = np.zeros((8, 8, 4), np.uint8)
+    groups["heightmap-rails"][4, 2] = (200, 200, 200, 255)
+    footprint = np.asarray(terrainfu.xcf.images(groups, 0, 0, self.SIZE)["grade"])
+    self.assertEqual(int(footprint[5, 5]), 255)
+    self.assertEqual(int(footprint[6, 6]), 255)
+    self.assertEqual(int(footprint[4, 2]), 255, "the rails' too")
+    self.assertEqual(int(footprint[0, 7]), 0)
+
   def test_without_aerodromes_layers_there_is_no_houses_image(self):
     self.assertNotIn("houses", terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE))
 
