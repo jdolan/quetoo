@@ -2,6 +2,7 @@
 
 import math
 import tempfile
+import os
 import unittest
 from pathlib import Path
 
@@ -344,6 +345,23 @@ class BlockTest(unittest.TestCase):
     self.assertAlmostEqual(max(xs), 119, delta=2)
     self.assertLess(max(ys) - min(ys), 20)
     self.assertAlmostEqual(max(zs), 10 + blockfu.DECK[0], places=3)
+
+  def test_no_block_comes_within_a_vehicles_line_of_a_road_or_the_corner_it_turns_at(self):
+    import tempfile
+    d = tempfile.TemporaryDirectory()
+    self.addCleanup(d.cleanup)
+    path = os.path.join(d.name, "roads.ent")
+    with open(path, "w") as f:
+      f.write('{\n"classname" "path_corner"\n"targetname" "a"\n"target" "b"\n"origin" "-60 0 10"\n}\n'
+              '{\n"classname" "path_corner"\n"targetname" "b"\n"target" "c"\n"origin" "0 0 10"\n}\n'
+              '{\n"classname" "path_corner"\n"targetname" "c"\n"target" ""\n"origin" "0 60 10"\n}\n')
+    fields = type("Fields", (), {"road": lambda self, x, y: 0.0})()
+    found = blockfu.along(path, fields)
+    sides = [clear for a, b, clear in found if abs(b[0] - a[0]) > 1 or abs(b[1] - a[1]) > 1]
+    self.assertEqual(len(sides), 2)
+    self.assertTrue(all(clear >= blockfu.DRIVEN for clear in sides))
+    squares = [(a, clear) for a, b, clear in found if clear == blockfu.CORNER]
+    self.assertEqual(squares, [((0.0, 0.0), blockfu.CORNER)])  # the right angle at b, and neither end of the road
 
   def test_a_road_that_stops_in_the_water_is_no_bridge(self):
     entities = ground_map()
