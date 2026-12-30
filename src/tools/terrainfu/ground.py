@@ -162,6 +162,7 @@ PRESETS["london"]["seasons"] = {
   },
   "winter": {
     "road": (108, 104, 100),
+    "water": (98, 86, 62),  # the Thames has no winter or spring texture: the summer one, brown
     "detail": {"bank": ((104, 100, 92), 4.0)},
     "london": {
       # the pavements are swept and trodden through the snow
@@ -172,6 +173,7 @@ PRESETS["london"]["seasons"] = {
   },
   "spring": {
     "road": (144, 138, 126),
+    "water": (98, 86, 62),  # the Thames has no winter or spring texture: the summer one, brown
     "detail": {"bank": ((122, 114, 100), 4.0)},
     "london": {
       "plots": {**PRESETS["london"]["london"]["plots"], "lawn": (106, 140, 66), "grass": (126, 148, 74),
