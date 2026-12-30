@@ -462,7 +462,7 @@ class RingCoursesTest(unittest.TestCase):
     from terrainfu.ringlines import world_courses
     terrain = self.terrain()
     tapering, _ = world_courses(terrain, 512.0)
-    kept, _ = world_courses(terrain, 512.0, keep=[0], widen=2.0, reach=4000.0)
+    kept, _ = world_courses(terrain, 512.0, keep=[0], widen={0: 2.0}, reach=4000.0)
     river = kept[0]
     river.shape = (np.array([-12.0, -6.0, 0.0, 6.0, 12.0]), np.array([0.0, 4.0, 8.0, 4.0, 0.0]))
     self.assertEqual(river.length, 4000.0)
@@ -473,6 +473,34 @@ class RingCoursesTest(unittest.TestCase):
     self.assertAlmostEqual(on(10.0), 8.0, delta=0.5)
     self.assertAlmostEqual(on(3500.0), 8.0, delta=0.5)
     self.assertEqual(float(river.cover(river.point[0] + 3990.0, river.axis(np.array([3990.0]))[1][0], 4.0)), 1.0)
+
+  def test_a_lake_the_border_cuts_goes_straight_out_and_ends_in_an_oval(self):
+    from terrainfu.ringlines import world_courses
+    t = np.zeros((64, 64, 3), np.uint8)
+    t[24:40, 40:, 2] = 255
+    lakes, _ = world_courses(t, 512.0, lakes=[0], lake_length=300.0)
+    lake = lakes[0]
+    lake.shape = (np.array([-40.0, 0.0, 40.0]), np.array([0.0, 4.0, 0.0]))
+    self.assertEqual((lake.slope, lake.amplitude, lake.length), (0.0, 0.0, 300.0))
+    self.assertAlmostEqual(float(lake.scale(0.0)), 1.0, places=6)
+    self.assertAlmostEqual(float(lake.scale(180.0)), 0.8, places=6)
+    self.assertEqual(float(lake.scale(300.0)), 0.0)
+    y = lake.point[1]
+    self.assertEqual(float(lake.cover(lake.point[0] + 10.0, y, 2.0)), 1.0)
+    self.assertEqual(float(lake.cover(lake.point[0] + 290.0, y + 30.0, 2.0)), 0.0)
+    self.assertEqual(float(lake.cover(lake.point[0] + 301.0, y, 2.0)), 0.0)
+    self.assertGreater(float(lake.carve(lake.point[0] + 10.0, y)), float(lake.carve(lake.point[0] + 250.0, y)))
+
+  def test_no_wood_stands_in_a_river_that_is_laid(self):
+    from terrainfu.ringlines import lay_courses
+    half, pixels = 512.0, 128
+    world = np.zeros((pixels, pixels, 3), np.uint8)
+    world[..., 1] = 255
+    lay_courses(world, np.full((pixels, pixels), 0.5), [self.river(length=300.0)], [], half, 100.0)
+    texel = 2 * half / pixels
+    row, col = lambda y: int((half - y) / texel), lambda x: int((x + half) / texel)
+    self.assertEqual(int(world[row(0.0), col(180.0), 1]), 0)
+    self.assertEqual(int(world[row(100.0), col(180.0), 1]), 255)
 
   def test_a_river_that_joins_another_runs_into_its_axis_and_ends_in_its_band(self):
     from terrainfu.ringlines import world_courses
