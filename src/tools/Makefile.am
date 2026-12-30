@@ -61,6 +61,7 @@ EXTRA_DIST = \
 	terrainfu/roadnet.py \
 	terrainfu/roads.py \
 	terrainfu/roadwidths.py \
+	terrainfu/share.py \
 	terrainfu/streets.py \
 	terrainfu/teams.py \
 	terrainfu/terrainmap.py \

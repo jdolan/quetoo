@@ -411,7 +411,10 @@ class Front:
       tone += (white - tone) * lie[..., None]
       ice = np.array(p["ice"], dtype=np.float32) / 255.0
       tone += (ice - tone) * (pool * frozen)[..., None]
-      covered = pool * frozen * smoothstep(-0.1, 0.4, noise(rng, pixels, big, 24.0))
+      # the ring's ice has a generator of its own, so that the winter's draws that follow are the other seasons' (and what they share is shared); the
+      # map's ground keeps drawing it from the front's, as it always has
+      ice_rng = np.random.default_rng([seed, 7, 2]) if coarse else rng
+      covered = pool * frozen * smoothstep(-0.1, 0.4, noise(ice_rng, pixels, big, 24.0))
       tone += (white - tone) * (covered * 0.85)[..., None]
       thawed = 1.0 - pool * frozen * (1.0 - 0.5 * covered)
 
