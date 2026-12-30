@@ -1611,6 +1611,12 @@ size, and from how much of it is forest, and a map that paints more hedgerows, o
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
 trees: the game and the client game place them by one code, `bg_vegetation.c`, and a lower count places the first of them.
 
+The game places the same trees, and aircraft strike them: a trunk, a post to half the tree's height, is struck as another
+aircraft's fuselage is, by speed, so that a slow aircraft only touches it, a moderate one loses the part that met it, and one flown
+into it at the speed that crushes two fighters is wrecked; a crown, a ball above it, is soft, and costs an aircraft in it some airframe,
+not below the floor of a mishap's, and some of its speed. Bullets, bombs, vehicles and people pass through the trees. The game
+tells the client its trees' count and hash in `CS_TREES`, and the client game warns where its own differ.
+
 A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
 `src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls
 and roofs to the entity's `distance` in metres, 6000 without it, and their chimneys and yards to

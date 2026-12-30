@@ -49,6 +49,12 @@
 #define VEGETATION_MODEL_CLEARANCE 25.f
 
 /**
+ * @brief How far beyond each end of an aerodrome's runway, in metres, the trees keep clear: an aircraft taking off or
+ * landing is no higher there than the trees are.
+ */
+#define VEGETATION_FIELD_RUNOUT 250.f
+
+/**
  * @return The finished value of the splitmix64 generator for `z`, which is a good hash of it.
  */
 uint64_t Vegetation_Mix64(uint64_t z);
@@ -293,6 +299,11 @@ typedef struct {
   int32_t numMasks;
 
   VegetationOccupants occupants;
+
+  /**
+   * @brief The grid that finds the trees near a point, once `Vegetation_Index` has made it.
+   */
+  struct VegetationGrid *grid;
 } Vegetation;
 
 /**
@@ -328,3 +339,36 @@ int64_t Vegetation_NumTrees(const Vegetation *vegetation);
  * has the same trees.
  */
 uint64_t Vegetation_Hash(const Vegetation *vegetation);
+
+/**
+ * @brief A tree's parts, as shares of its height, for what strikes it. Its trunk is a post, as wide
+ * as a tall man's reach in a great oak, from the ground to half its height; its crown is a ball above that,
+ * about its upper two thirds. None is the model's own shape, which the game does not read.
+ */
+#define VEGETATION_TRUNK_RADIUS .025f
+#define VEGETATION_TRUNK_TOP .5f
+#define VEGETATION_CROWN_MIDDLE .65f
+#define VEGETATION_CROWN_RADIUS .35f
+
+/**
+ * @brief A tree that a query finds, and where it stands in the vegetation's lists.
+ */
+typedef void (*VegetationNearFunc)(const VegetationTree *tree, void *data);
+
+/**
+ * @brief Files every placed tree by the cell of the ground it stands in, so that `Vegetation_Near` finds those about
+ * a point without reading the rest. Made once, after the trees are placed, and freed with them.
+ */
+void Vegetation_Index(Vegetation *vegetation);
+
+/**
+ * @brief Frees the grid that `Vegetation_Index` made, and no more.
+ */
+void Vegetation_Unindex(Vegetation *vegetation);
+
+/**
+ * @brief Calls the function for each tree whose plan stands within the radius of the point, and a little more: a
+ * cell's worth, which the caller's own test then tightens. A tree whose crown is clear above the point's height is
+ * none the less included, for the caller to say.
+ */
+void Vegetation_Near(const Vegetation *vegetation, const Vec3 point, float radius, VegetationNearFunc func, void *data);

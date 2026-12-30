@@ -250,6 +250,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/bg_clouds.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/bg_vegetation.c \
 	$(top_srcdir)/src/game/aces/bg_vehicle.c \
 	$(top_srcdir)/src/game/common/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
@@ -265,6 +266,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_objective.c \
 	$(top_srcdir)/src/game/aces/g_aces_scenario.c \
 	$(top_srcdir)/src/game/aces/g_aces_searchlight.c \
+	$(top_srcdir)/src/game/aces/g_aces_vegetation.c \
 	$(top_srcdir)/src/game/aces/g_aces_road.c \
 	$(top_srcdir)/src/game/aces/g_aces_vehicle.c \
 	$(top_srcdir)/src/game/aces/g_aces_weapon.c \
