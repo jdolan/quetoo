@@ -19,6 +19,7 @@ water takes the water's height of the nearest pixel on it. `terrainfu brushes` l
 vertices of its finest cells by them, and by the blue, which shows where the river's edges are painted.
 """
 
+import sys
 from dataclasses import dataclass
 from math import ceil, floor, sqrt
 
@@ -134,6 +135,9 @@ class WaterSpec:
   freeboard: float = WATER_FREEBOARD
   max_below: float = WATER_MAX_BELOW
   streams: bool = False
+  # the water's surface is the heightmap's, where there is water, and its depth is `river_depth` times the opacity that the terrain map's blue holds above its
+  # threshold: the painting's layers are the truth, and nothing is planned (`plan_layers`)
+  layered: bool = False
 
 
 def read_blue(path: str) -> np.ndarray:
@@ -203,6 +207,8 @@ def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterP
   `height(x, y)` is the ground, `x_range` and `y_range` the terrain's extent, which the corner pixels' centers
   lie on, and `fine` the spacing of the finest cells that will hold the carve.
   """
+  if spec.layered:
+    return plan_layers(spec, height, x_range, y_range, fine)
   blue, threshold, river_depth, pond_depth = spec.blue, spec.threshold, spec.river_depth, spec.pond_depth
   freeboard = spec.freeboard
   h, w = blue.shape
@@ -235,6 +241,60 @@ def plan_water(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterP
   if count:
     _, (nr, nc) = ndimage.distance_transform_edt(labels == 0, sampling=(sy, sx), return_indices=True)
     plan.level = level[nr, nc]
+  return plan
+
+
+# a bank is looked for this many pixels from the water, for the water that stands above it
+BANK_LOOK = 2
+
+
+def plan_layers(spec: WaterSpec, height, x_range, y_range, fine: float) -> WaterPlan:
+  """The water as the painting holds it: the heightmap under water is the water's surface, whole quarters of a unit (RESOLUTION), and the layer `water`'s opacity,
+  which the terrain map's blue holds above its threshold, is the depth below it, as a fraction of `spec.river_depth`. Nothing is planned or moved: `bed` is the
+  surface less that depth, pooled as `plan_water`'s is, `level` the surface on the water's pixels and that of the nearest water elsewhere. `height.grid(xs, ys)`
+  gives the heightmap's heights over all the pixels at once. What is wrong is said on stderr, with the place: water that stands above a bank."""
+  blue, threshold, depth = spec.blue, spec.threshold, spec.river_depth
+  h, w = blue.shape
+  if h < 2 or w < 2:
+    raise TerrainError("the water image must be at least 2 pixels each way")
+  if not 0 <= threshold < 1 or depth <= 0:
+    raise TerrainError("the water's threshold must be from 0 up to 1 and its depth positive")
+  (x0, x1), (y0, y1) = x_range, y_range
+  sx, sy = (x1 - x0) / (w - 1), (y1 - y0) / (h - 1)
+  px = min(sx, sy)
+  pool = max(1, ceil(fine / 2 / px))
+  xs, ys = x0 + np.arange(w) * sx, y1 - np.arange(h) * sy
+  if hasattr(height, "grid"):
+    ground = height.grid(xs, ys)
+  else:
+    ground = np.array([[height(x, y) for x in xs] for y in ys])
+  wet = blue > threshold
+  labels, count = ndimage.label(wet, structure=np.ones((3, 3)))
+  surface = np.where(wet, np.floor(ground / RESOLUTION + 0.5) * RESOLUTION, np.nan)
+  taper = np.clip((blue - threshold) / (1 - threshold), 0, 1)
+  carve = np.where(wet, surface - depth * taper, np.inf)
+  bed = ndimage.minimum_filter(carve, size=2 * pool + 1, mode="constant", cval=np.inf).astype(np.float32)
+  level = np.full((h, w), np.nan)
+  bodies = []
+  if count:
+    _, (nr, nc) = ndimage.distance_transform_edt(labels == 0, sampling=(sy, sx), return_indices=True)
+    level = surface[nr, nc]
+    for number, box in enumerate(ndimage.find_objects(labels), 1):
+      body = labels[box] == number
+      area = float(body.sum()) * sx * sy
+      length = float(max(body.shape)) * px * 1.2
+      bodies.append(Body(area, length, length ** 2 / area >= POND_ELONGATION, depth, (xs[box[1].start], ys[box[0].start]), float(np.nanmin(surface[box][body])),
+                         float(np.nanmax(surface[box][body])), 1))
+  plan = WaterPlan(x0, y1, sx, sy, bed, level, bodies, blue, threshold)
+  if count:
+    # water above a bank: a wet pixel whose surface stands over the ground of a dry pixel within BANK_LOOK of it
+    dry = np.where(wet, np.inf, ground)
+    lowest = ndimage.minimum_filter(dry, footprint=np.ones((2 * BANK_LOOK + 1, 2 * BANK_LOOK + 1), dtype=bool), mode="constant", cval=np.inf)
+    over = np.where(wet & np.isfinite(lowest), ground - lowest, -np.inf)  # the painted heights: the quarters are only how the brushes hold them
+    bad = over > 0.01
+    if bad.any():
+      r, c = np.unravel_index(int(np.argmax(over)), over.shape)
+      print(f"terrainfu brushes: the water stands over its bank at {int(bad.sum())} pixels, the worst {over[r, c]:.2f} units at {xs[c]:.0f} {ys[r]:.0f}", file=sys.stderr)
   return plan
 
 

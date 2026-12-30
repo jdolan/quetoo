@@ -51,7 +51,7 @@ from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
 # groups that a map may lack: a map without railways has no layer of them
-OPTIONAL = ("rails", "bridges")
+OPTIONAL = ("rails", "bridges", "heightmap-rails")
 # a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
 # map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
 APART = "-aerodromes"
@@ -303,7 +303,7 @@ def smooth(values, sigma: float):
   return np.apply_along_axis(lambda col: np.convolve(col, kernel, mode="valid"), 0, padded)[:values.shape[0], :values.shape[1]]
 
 
-def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None, grade=None) -> dict:
+def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None, grade=None, water_depth: bool = False) -> dict:
   """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
   image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units. `rails`, the lines of the
   map's railway (`terrainfu/rails.py`), have the woods cleared from under them, as a road's are, a texel to each side, in the terrain
@@ -323,6 +323,11 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # the terrain map's channels are as opaque as their layers, so that thin woods, and a road's soft edge, keep their
   # levels; the city and the front are where they are painted over half
   terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
+  if water_depth:
+    # the layer `water`'s opacity is the water's depth, as a fraction of the map's, wherever there is water: the terrain map's blue is half and that much more, so that
+    # every tool that tests it against a half reads the water where it is painted, and `terrainfu brushes --water-depth` reads the depth back from it
+    wet = opacity("water")
+    terrain[..., 2] = np.where(wet > 0, np.round((0.5 + 0.5 * wet) * 255), 0).astype(np.uint8)
   houses = None
   roads, forest = (group + APART for group in APART_OF)
   if roads in groups or forest in groups:
@@ -381,6 +386,15 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     terrain[..., 1] = np.where(wide, 0, terrain[..., 1])
     grade["footprint"] = footprint
 
+  if "heightmap-rails" in groups and (opacity("heightmap-rails") > 0).any():
+    # the railway's earthworks, which the layer holds: the footprint is where it moves the ground and a pixel about it, as `railgrade` makes it, and the woods are cleared from it
+    from scipy.ndimage import binary_dilation
+    touched = opacity("heightmap-rails") > 0
+    footprint = binary_dilation(touched, structure=np.ones((3, 3), dtype=bool))
+    terrain[..., 1] = np.where(footprint, 0, terrain[..., 1])
+    made_grade = np.where(footprint, 255, 0).astype(np.uint8)
+  else:
+    made_grade = None
   made = {
     "heightmap": Image.fromarray(np.round(height * 65535).astype(np.uint16)),
     "terrain": Image.fromarray(terrain, "RGB"),
@@ -393,6 +407,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     made["rails"] = Image.fromarray(np.where(drawn, 255, 0).astype(np.uint8), "L")
   if "bridges" in groups and (opacity("bridges") >= 0.5).any():
     made["bridges"] = Image.fromarray(np.round(opacity("bridges") * 255).astype(np.uint8), "L")
+  if made_grade is not None and grade is None:
+    made["grade"] = Image.fromarray(made_grade, "L")
   if grade is not None:
     # what the grading moved, and the ring about it, at the heightmap's pixels: the brushes lay it in fine leaves (`terrainfu brushes --rail-footprint`)
     made["grade"] = Image.fromarray(np.where(grade["footprint"], 255, 0).astype(np.uint8), "L")
@@ -402,6 +418,9 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
 def add_arguments(p):
   p.add_argument("xcf", help="the layered GIMP file")
   p.add_argument("output", help="the directory to write the images into")
+  p.add_argument("--water-depth", action="store_true",
+                 help="the layer `water`'s opacity is the depth of the water, as a fraction of the map's `terrainfu brushes --water-depth`: the terrain map's blue is then half, and "
+                      "that fraction of the other half, wherever the water is painted at all")
   p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units, over which the "
                                                            "front's mask fades")
   p.add_argument("--name", help="the map's name, which starts each image's (default: the file's)")
@@ -449,7 +468,7 @@ def run(args) -> int:
       grade = {"lines": rails, "z_range": tuple(args.z_range)}
     from .terrainmap import TerrainMapError
     try:
-      made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade, rails, grade)
+      made = images(groups, args.heightmap_pixels, sigma, args.size, args.fade, rails, grade, args.water_depth)
     except TerrainMapError as e:
       print(f"terrainfu xcf: {e}", file=sys.stderr)
       return 1

@@ -916,6 +916,43 @@ class QuadtreeTest(unittest.TestCase):
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class LayeredWaterTest(unittest.TestCase):
+  """Water as the painting holds it: the heightmap is the surface under the water, the blue above its half is the depth."""
+
+  def plan(self, ground, blue, depth=5.0, fine=20.0):
+    from terrainfu.water import plan_water
+    spec = WaterSpec(blue, 0.5, depth, layered=True)
+    return plan_water(spec, ground, (-500.0, 500.0), (-300.0, 300.0), fine)
+
+  def test_the_surface_is_the_heightmaps_in_whole_quarters_and_the_bed_is_the_depth_under_it(self):
+    blue = np.zeros((61, 101))
+    blue[20:41, 30:71] = 1.0
+    plan = self.plan(lambda x, y: 100.13 + 0.0 * x, blue, 5.0, 10.0)
+    self.assertEqual(plan.level_at(0.0, 0.0), 100.25)
+    self.assertEqual(float(plan.level[0, 0]), 100.25)  # the nearest water's, beyond it
+    self.assertEqual(plan.bed_at(-100.0, -50.0), 95.25)
+    self.assertEqual(plan.bed_at(-400.0, 200.0), float("inf"))
+    self.assertEqual(len(plan.bodies), 1)
+
+  def test_a_thinner_opacity_is_a_shallower_bed(self):
+    blue = np.zeros((61, 101))
+    blue[20:41, 30:71] = 0.75   # half the depth
+    plan = self.plan(lambda x, y: 100.0 + 0.0 * x, blue, 5.0, 10.0)
+    self.assertEqual(plan.bed_at(0.0, 0.0), 97.5)
+
+  def test_water_standing_over_its_bank_is_said_with_its_place(self):
+    import contextlib
+    import io
+    blue = np.zeros((61, 101))
+    blue[20:41, 30:71] = 1.0
+    ground = lambda x, y: 100.0 if (-200 <= x <= 200 and -100 <= y <= 100) else 90.0
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+      self.plan(ground, blue)
+    self.assertIn("stands over its bank", err.getvalue())
+
+
+@unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
 class WaterEndsTest(unittest.TestCase):
   """A river that runs over a ridge between two valleys: a mouth in each, and the water rises to the ridge."""
 
@@ -3091,6 +3128,27 @@ class XcfTest(unittest.TestCase):
     import numpy as np
     terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
     self.assertEqual(tuple(terrain[1, 2]), (255, 255, 0))
+
+  def test_a_water_layers_opacity_is_its_depth_over_a_half_of_blue_and_nowhere_else(self):
+    import numpy as np
+    made = terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE, water_depth=True)
+    terrain = np.asarray(made["terrain"])
+    self.assertEqual(terrain[5, 5, 2], 255)               # the deepest
+    self.assertEqual(terrain[6, 6, 2], round((0.5 + 0.5 * 100 / 255) * 255))
+    self.assertEqual(terrain[7, 7, 2], 0)                 # none painted
+    self.assertGreater(terrain[6, 6, 2], 127)             # a faint river is water for every reader that tests a half
+
+  def test_the_layer_of_the_rails_earthworks_clears_the_woods_and_is_the_grade_footprint(self):
+    import numpy as np
+    groups = self.groups()
+    groups["heightmap-rails"] = np.zeros((8, 8, 4), np.uint8)
+    groups["heightmap-rails"][4, 2] = (200, 200, 200, 255)
+    made = terrainfu.xcf.images(groups, 0, 0, self.SIZE)
+    footprint = np.asarray(made["grade"])
+    self.assertEqual(int(footprint[4, 2]), 255)
+    self.assertEqual(int(footprint[3, 1]), 255)  # a pixel about it
+    self.assertEqual(int(footprint[0, 7]), 0)
+    self.assertEqual(int(np.asarray(made["terrain"])[4, 2, 1]), 0)  # no wood in the footprint, where the forest layer painted one
 
   def test_without_aerodromes_layers_there_is_no_houses_image(self):
     self.assertNotIn("houses", terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE))

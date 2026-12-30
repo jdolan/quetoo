@@ -534,6 +534,23 @@ class StrokesTest(unittest.TestCase):
     deck = bridges.Bridge("b1", "road", 0.0, 0.0, 0.0, 130.0, 8.0)
     self.assertEqual(bridges.check([deck], [], wet, lambda x, y: False, 400.0, lines=line), [])
 
+  def test_a_railway_that_stops_at_water_and_goes_on_beyond_is_named(self):
+    size, n = 2000.0, 200
+    mask = np.zeros((n, n), dtype=bool)
+    mask[99:101, 10:90] = True
+    mask[99:101, 118:190] = True
+    texel = size / n
+    wet = lambda x, y: -size / 2 + 90 * texel < x < -size / 2 + 112 * texel
+    there = lambda x, y: bool(mask[min(max(int((size / 2 - y) / texel), 0), n - 1), min(max(int((x + size / 2) / texel), 0), n - 1)])
+    ends = bridges.path_ends(mask, size)
+    self.assertGreaterEqual(len(ends), 4)
+    out = bridges.check([], ends, wet, there, size)
+    self.assertTrue(any("a path stops at the water" in line for line in out), out)
+    # and with a deck over the gap it is quiet
+    mid = -size / 2 + 101 * texel
+    deck = bridges.Bridge("b1", "rail", mid, 0.0, 0.0, 26 * texel + 2 * bridges.EXTRA, 4.0)
+    self.assertEqual([line for line in bridges.check([deck], ends, wet, there, size) if "stops at the water" in line], [])
+
 
 if __name__ == "__main__":
   unittest.main()
