@@ -370,12 +370,6 @@ void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel) {
 }
 
 /**
- * @brief The least of its airframe that a mishap on the ground leaves an aircraft: it takes its damage, and a bullet
- * or a crash is what breaks it up.
- */
-#define G_MISHAP_AIRFRAME_FLOOR .15f
-
-/**
  * @brief What a mishap on the ground costs an aircraft, as the move left it: a hard landing its airframe, a wingtip or
  * its fuselage dragging along the ground that and its ailerons by the distance, and a propeller's striking it, its
  * engine, whole. None of them kills its pilot.

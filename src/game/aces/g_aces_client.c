@@ -623,7 +623,9 @@ void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uin
   if (collided && (mod == MOD_FALLING || mod == MOD_FIREBALL)) {
     const GameEntity *with = s->collision.with;
 
-    if (G_Balloon(with)) {
+    if (with == ge.entities[0]) {
+      Str_Format(obituary, size, "%s flew into the trees", name);
+    } else if (G_Balloon(with)) {
       Str_Format(obituary, size, "%s flew into a balloon", name);
     } else if (with->client && with->inUse) {
       Str_Format(obituary, size, "%s collided with %s", name, with->client->persistent.netName);

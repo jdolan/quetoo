@@ -752,6 +752,50 @@ START_TEST(check_Vegetation_KeepsClearOfModels) {
   Test_VegetationFree(vegetation, &bsp, defs);
 } END_TEST
 
+static int32_t testNear;
+
+static void Test_VegetationNear(const VegetationTree *tree, void *data) {
+  testNear += (int32_t) tree->height;
+}
+
+/**
+ * @brief The grid finds the trees about a point, and those a crown's reach from it, and none that stand
+ * further off, by the cell: a tree in each corner of a wide world, and the point by one of them.
+ */
+START_TEST(check_Vegetation_Near) {
+
+  VegetationSpecies species[2] = { { .numTrees = 2 }, { .numTrees = 1 } };
+  species[0].trees = (VegetationTree[]) { { .origin = { -2000.f, -1500.f, 0.f }, .height = 10.f },
+                                          { .origin = { 3000.f, 2500.f, 0.f }, .height = 20.f } };
+  species[1].trees = (VegetationTree[]) { { .origin = { -1990.f, -1490.f, 0.f }, .height = 30.f } };
+
+  Vegetation vegetation = { .imports = { .allocate = malloc, .deallocate = free }, .species = species, .numSpecies = 2 };
+
+  // before it is made, nothing is near
+  testNear = 0;
+  Vegetation_Near(&vegetation, MakeVec3(-2000.f, -1500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(0, testNear);
+
+  Vegetation_Index(&vegetation);
+
+  // about the west corner: its two trees, of both species, and not the far one
+  Vegetation_Near(&vegetation, MakeVec3(-2000.f, -1500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(40, testNear);
+
+  // about the far one alone
+  testNear = 0;
+  Vegetation_Near(&vegetation, MakeVec3(3000.f, 2500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(20, testNear);
+
+  // beyond the world, and in the middle of it, there are none
+  testNear = 0;
+  Vegetation_Near(&vegetation, MakeVec3(9000.f, 9000.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  Vegetation_Near(&vegetation, MakeVec3(500.f, 500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(0, testNear);
+
+  Vegetation_Unindex(&vegetation);
+} END_TEST
+
 int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
@@ -777,6 +821,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Vegetation_ScenarioBoxes);
   tcase_add_test(tcase, check_Vegetation_Occupied);
   tcase_add_test(tcase, check_Vegetation_Place);
+  tcase_add_test(tcase, check_Vegetation_Near);
   tcase_add_test(tcase, check_Vegetation_Slope);
   tcase_add_test(tcase, check_Vegetation_KeepsClearOfModels);
 

@@ -90,6 +90,24 @@ void G_InitVegetation(void) {
   gi.Print("Vegetation: %" PRId64 " trees of %d species, hash %016" PRIx64 ", in %.0f ms\n", numTrees,
            woods->numSpecies, hash, (clock() - start) * 1000.0 / CLOCKS_PER_SEC);
 
+  const clock_t indexed = clock();
+  Vegetation_Index(woods);
+  G_Debug("trees indexed in %.0f ms\n", (clock() - indexed) * 1000.0 / CLOCKS_PER_SEC);
+
   // the client game places its own, and compares them with these
   gi.SetConfigString(CS_TREES, numTrees ? va("%" PRId64 " %016" PRIx64, numTrees, hash) : "");
+}
+
+/**
+ * @see g_aces.h
+ */
+bool G_HasTrees(void) {
+  return woods && woods->grid;
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *data) {
+  Vegetation_Near(woods, point, radius, func, data);
 }

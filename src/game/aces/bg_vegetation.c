@@ -593,6 +593,34 @@ Vegetation *Vegetation_Load(const VegetationImports *imports) {
 }
 
 /**
+ * @brief The trees' grid: square cells of `VEGETATION_GRID_CELL` metres over the plan of the placed trees, each
+ * holding its trees as a species' number in the top eight bits and the tree's in the rest, in `trees`, from
+ * `starts[cell]` to `starts[cell + 1]`.
+ */
+#define VEGETATION_GRID_CELL 32.f
+
+struct VegetationGrid {
+  Vec2 origin;
+  int32_t width, height;
+  float reach;
+  uint32_t *starts;
+  uint32_t *trees;
+};
+
+/**
+ * @see bg_vegetation.h
+ */
+void Vegetation_Unindex(Vegetation *vegetation) {
+
+  if (vegetation->grid) {
+    vegetation->imports.deallocate(vegetation->grid->starts);
+    vegetation->imports.deallocate(vegetation->grid->trees);
+    vegetation->imports.deallocate(vegetation->grid);
+    vegetation->grid = NULL;
+  }
+}
+
+/**
  * @see bg_vegetation.h
  */
 void Vegetation_Free(Vegetation *vegetation) {
@@ -622,6 +650,8 @@ void Vegetation_Free(Vegetation *vegetation) {
   }
 
   Vegetation_OccupantsFree(&vegetation->occupants, imports->deallocate);
+
+  Vegetation_Unindex(vegetation);
 
   imports->deallocate(vegetation);
 }
@@ -768,4 +798,122 @@ uint64_t Vegetation_Hash(const Vegetation *vegetation) {
   }
 
   return h;
+}
+
+/**
+ * @brief The cell of the grid that a point is in, along an axis, clamped to the grid.
+ */
+static int32_t Vegetation_GridCell(float point, float origin, int32_t count) {
+  return Mini(Maxi((int32_t) floorf((point - origin) / VEGETATION_GRID_CELL), 0), count - 1);
+}
+
+/**
+ * @see bg_vegetation.h
+ */
+void Vegetation_Index(Vegetation *vegetation) {
+
+  const VegetationImports *imports = &vegetation->imports;
+
+  if (vegetation->grid) {
+    return;
+  }
+
+  Vec2 mins = MakeVec2(INFINITY, INFINITY), maxs = MakeVec2(-INFINITY, -INFINITY);
+  float reach = 0.f;
+  int64_t total = 0;
+
+  for (int32_t i = 0; i < vegetation->numSpecies; i++) {
+    const VegetationSpecies *species = &vegetation->species[i];
+    for (int32_t j = 0; j < species->numTrees && j < (1 << 24); j++) {
+      const VegetationTree *tree = &species->trees[j];
+      mins = MakeVec2(Minf(mins.x, tree->origin.x), Minf(mins.y, tree->origin.y));
+      maxs = MakeVec2(Maxf(maxs.x, tree->origin.x), Maxf(maxs.y, tree->origin.y));
+      reach = Maxf(reach, tree->height * VEGETATION_CROWN_RADIUS);
+      total++;
+    }
+  }
+
+  if (!total || vegetation->numSpecies > 255) {
+    return;
+  }
+
+  struct VegetationGrid *grid = imports->allocate(sizeof(*grid));
+  memset(grid, 0, sizeof(*grid));
+
+  grid->origin = mins;
+  grid->width = (int32_t) ((maxs.x - mins.x) / VEGETATION_GRID_CELL) + 1;
+  grid->height = (int32_t) ((maxs.y - mins.y) / VEGETATION_GRID_CELL) + 1;
+  grid->reach = reach;
+
+  const int64_t cells = (int64_t) grid->width * grid->height;
+
+  grid->starts = imports->allocate((size_t) (cells + 1) * sizeof(uint32_t));
+  memset(grid->starts, 0, (size_t) (cells + 1) * sizeof(uint32_t));
+  grid->trees = imports->allocate((size_t) total * sizeof(uint32_t));
+
+  // count, then lay out, then fill, by the cell of each
+  for (int32_t pass = 0; pass < 2; pass++) {
+    for (int32_t i = 0; i < vegetation->numSpecies; i++) {
+      const VegetationSpecies *species = &vegetation->species[i];
+      for (int32_t j = 0; j < species->numTrees && j < (1 << 24); j++) {
+        const Vec3 p = species->trees[j].origin;
+        const int32_t cell = Vegetation_GridCell(p.y, mins.y, grid->height) * grid->width +
+                             Vegetation_GridCell(p.x, mins.x, grid->width);
+        if (pass == 0) {
+          grid->starts[cell + 1]++;
+        } else {
+          grid->trees[grid->starts[cell]++] = ((uint32_t) i << 24) | (uint32_t) j;
+        }
+      }
+    }
+
+    if (pass == 0) {
+      for (int64_t c = 0; c < cells; c++) {
+        grid->starts[c + 1] += grid->starts[c];
+      }
+      // fill by the start of each cell, which leaves each at the next's: shift back after
+    }
+  }
+
+  for (int64_t c = cells; c > 0; c--) {
+    grid->starts[c] = grid->starts[c - 1];
+  }
+  grid->starts[0] = 0;
+
+  vegetation->grid = grid;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
+void Vegetation_Near(const Vegetation *vegetation, const Vec3 point, float radius, VegetationNearFunc func, void *data) {
+
+  const struct VegetationGrid *grid = vegetation ? vegetation->grid : NULL;
+  if (!grid) {
+    return;
+  }
+
+  const float reach = radius + grid->reach;
+
+  const float x0 = (point.x - reach - grid->origin.x) / VEGETATION_GRID_CELL;
+  const float x1 = (point.x + reach - grid->origin.x) / VEGETATION_GRID_CELL;
+  const float y0 = (point.y - reach - grid->origin.y) / VEGETATION_GRID_CELL;
+  const float y1 = (point.y + reach - grid->origin.y) / VEGETATION_GRID_CELL;
+
+  if (x1 < 0.f || y1 < 0.f || x0 >= grid->width || y0 >= grid->height) {
+    return;
+  }
+
+  const int32_t cx0 = Maxi((int32_t) floorf(x0), 0), cx1 = Mini((int32_t) floorf(x1), grid->width - 1);
+  const int32_t cy0 = Maxi((int32_t) floorf(y0), 0), cy1 = Mini((int32_t) floorf(y1), grid->height - 1);
+
+  for (int32_t cy = cy0; cy <= cy1; cy++) {
+    for (int32_t cx = cx0; cx <= cx1; cx++) {
+      const int32_t cell = cy * grid->width + cx;
+      for (uint32_t k = grid->starts[cell]; k < grid->starts[cell + 1]; k++) {
+        const uint32_t item = grid->trees[k];
+        func(&vegetation->species[item >> 24].trees[item & 0xffffff], data);
+      }
+    }
+  }
 }
