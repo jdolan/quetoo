@@ -912,6 +912,65 @@ static float Test_GroundLoop(int32_t index, float speed, float throttle, float e
 }
 
 /**
+ * @brief An aircraft turned over on the ground lies on the top of what it has, and does not move: dropped on its back at
+ * rest, it settles with none of its structure below the ground, nor far above it, and then stays where it is, as still
+ * as the ground, while its pilot works the controls, whose surfaces move; and it is on the ground, not flying.
+ */
+START_TEST(check_Aces_Overturned) {
+
+  Test_ForEachAeroplane(i) {
+
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+
+    const PMoveAircraft *a = t.aircraft;
+
+    // on its back, dropped from a metre
+    t.pm.s.viewAngles = MakeVec3(0.f, 0.f, 180.f);
+    float deepest = 0.f;
+    for (int32_t j = 0; j < a->numExtremities; j++) {
+      deepest = Maxf(deepest, fabsf(a->extremities[j].z));
+    }
+    t.pm.s.origin.z = deepest + .2f;
+    t.pm.s.velocity = Vec3_Zero();
+
+    Vec3 rest = Vec3_Zero();
+    for (int32_t j = 0; j < 20 * 1000 / TEST_MSEC; j++) {
+
+      t.controls.throttle = 0.f;
+      t.controls.elevator = (j / 10) % 2 ? 1.f : -1.f;
+      t.controls.aileron = (j / 7) % 2 ? 1.f : -1.f;
+      t.controls.rudder = (j / 13) % 2 ? 1.f : -1.f;
+
+      Test_Step(&t);
+
+      if (j == 10 * 1000 / TEST_MSEC) {
+        rest = t.pm.s.origin;
+      }
+    }
+
+    ck_assert_msg(!(t.pm.s.flags & PMF_CRASHED), "%s crashed, turned over", a->name);
+    ck_assert_msg(t.pm.s.flags & PMF_ON_GROUND, "%s, turned over, is not on the ground", a->name);
+    ck_assert_float_eq(0.f, Vec3_Length(t.pm.s.velocity));
+    ck_assert_msg(Vec3_Distance(rest, t.pm.s.origin) < .001f, "%s, turned over, moved %.3f m in ten seconds", a->name,
+                  Vec3_Distance(rest, t.pm.s.origin));
+
+    // its structure rests on the ground and does not sink into it
+    Vec3 forward, right, up;
+    Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
+
+    float lowest = FLT_MAX;
+    for (int32_t j = 0; j < a->numExtremities; j++) {
+      lowest = Minf(lowest, t.pm.s.origin.z + Pm_BodyOffset(a->extremities[j], forward, right, up).z);
+    }
+
+    Test_Report("%s, turned over, lies with its lowest extremity %.2f m above the ground\n", a->name, lowest);
+    ck_assert_msg(lowest > -.1f && lowest < 1.f, "%s, turned over, lies with its lowest extremity %.2f m above the ground",
+                  a->name, lowest);
+  }
+} END_TEST
+
+/**
  * @return The rate, in degrees per second, of a swing the way the aircraft's propellers swing it on
  * the ground: to the left, a negative rate, for propellers that turn clockwise as its pilot sees them.
  */
@@ -1813,6 +1872,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_LandingRolls);
   tcase_add_test(tcase, check_Aces_NoseDownTouchdownStrikesWhatLeads);
   tcase_add_test(tcase, check_Aces_GroundLoop);
+  tcase_add_test(tcase, check_Aces_Overturned);
   tcase_add_test(tcase, check_Aces_PilotTakeOff);
   tcase_add_test(tcase, check_Aces_DistractedTakeOff);
   tcase_add_test(tcase, check_Aces_Rollout);
