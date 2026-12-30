@@ -3643,3 +3643,30 @@ class AddLayersTest(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class SubTexelNoiseTest(unittest.TestCase):
+    """noise() below a texel: a value a texel, the generator left where the lattice would have left it."""
+
+    def test_the_generator_is_left_as_the_lattice_left_it(self):
+        from terrainfu import ground
+        a, b = np.random.default_rng(5), np.random.default_rng(5)
+        ground.noise(a, 64, 6400.0, 3.0)  # a texel is 100 units: below it, a lattice of 2,136 across
+        b.standard_normal((2136, 2136))
+        self.assertEqual(a.standard_normal(4).tolist(), b.standard_normal(4).tolist())
+
+    def test_it_is_as_wide_as_the_noise_it_stands_for(self):
+        from terrainfu import ground
+        below = ground.noise(np.random.default_rng(5), 256, 25600.0, 3.0)
+        above = ground.noise(np.random.default_rng(5), 256, 25600.0, 300.0)
+        self.assertAlmostEqual(float(below.std()), float(above.std()), places=3)
+        self.assertLess(abs(float(below.mean())), 0.02)
+
+    def test_a_wavelength_of_a_texel_or_more_is_as_it_was(self):
+        from terrainfu import ground
+        from terrainfu import par
+        rng = np.random.default_rng(9)
+        coarse = max(4, int(round(1000.0 / 40.0)) + 3)
+        field = par.lattice(np.random.default_rng(9).standard_normal((coarse, coarse)), 64)
+        want = (field / (2.5 * field.std())).astype(np.float32)
+        self.assertTrue(np.array_equal(ground.noise(rng, 64, 1000.0, 40.0), want))
