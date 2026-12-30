@@ -44,6 +44,7 @@ from toolcommon import load_gray, load_rgb, open_image, smoothstep
 
 from . import country, par
 from .front import FRONT, Front
+from .share import SHARE, Share, state_of
 from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, from_arguments, narrowed_roads
 
 PRESETS = {
@@ -953,10 +954,46 @@ def at_texels(image, pixels: int, order: int = 1):
 
 
 def noise(rng, pixels: int, size: float, wavelength: float):
-  """Smooth noise from about -1 to 1, with features about `wavelength` units across."""
+  """Smooth noise from about -1 to 1, with features about `wavelength` units across. The seasons of a picture draw the same field where
+  the generator is in the same state, and a field that cost enough is kept for them (`share`)."""
+  if not SHARE.budget:
+    return _noise(rng, pixels, size, wavelength)
+  after = []
+
+  def make():
+    field = _noise(rng, pixels, size, wavelength)
+    after.append(rng.bit_generator.state)
+    return field
+
+  def restore(state):
+    rng.bit_generator.state = state
+
+  return SHARE.get(Share.key("noise", state_of(rng), pixels, size, wavelength), make, lambda: after[0], restore)
+
+
+def _noise(rng, pixels: int, size: float, wavelength: float):
   coarse = max(4, int(round(size / wavelength)) + 3)
+  if wavelength < size / pixels:
+    # below a texel, a spline sampled once a texel is independent noise, and its lattice is larger than the picture (3 units in a world of 64 km
+    # is 21,336 across, 13 s and gigabytes at 2048): draw a value a texel, from a stream of its own that the generator's state names, and
+    # draw the lattice the generator would have, a band at a time and let it go. What a field draws from the generator is the lattice's, whatever
+    # the picture's texels, so that the fields drawn after it, and the craters, are where they are at any resolution
+    own = np.random.default_rng(_state_words(rng))
+    for row in range(0, coarse, SUBTEXEL_BAND):
+      rng.standard_normal((min(SUBTEXEL_BAND, coarse - row), coarse))
+    field = own.standard_normal((pixels, pixels), dtype=np.float32)
+    return (field / (2.5 * field.std())).astype(np.float32)
   field = par.lattice(rng.standard_normal((coarse, coarse)), pixels)
   return (field / (2.5 * field.std())).astype(np.float32)
+
+
+SUBTEXEL_BAND = 1024  # rows of a skipped lattice drawn at once
+
+
+def _state_words(rng):
+  """The generator's state, as the words that seed another: what a stream drawn beside it is named for."""
+  state = rng.bit_generator.state["state"]
+  return [state["state"] & 0xFFFFFFFFFFFFFFFF, state["state"] >> 64, state["inc"] & 0xFFFFFFFFFFFFFFFF, state["inc"] >> 64]
 
 
 def blobs(rng, pixels: int, size: float, wavelength: float):
@@ -1499,7 +1536,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
   def paint(where, rgb):
     nonlocal colour
-    colour += (np.asarray(rgb, dtype=np.float32) / 255.0 - colour) * where[..., None]
+    target = np.asarray(rgb, dtype=np.float32) / 255.0
+
+    def band(lo, hi):
+      colour[lo:hi] += (target - colour[lo:hi]) * where[lo:hi, ..., None]
+
+    # a band of rows at a time, on every core: the same sums, texel by texel
+    par.each(colour.shape[0], band, colour.size, minimum=64)
 
   # the chalk on the rises, the damp in the hollows, and a crop's blotches
   if "lie" in preset:
@@ -1680,8 +1723,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
     # runs along the roads and reeds and mud along the rivers, under any snow, as `road_edge_distance` says
     (road_edge, road_width), river_edge = par.together(
-        lambda: painted_road_edges(terrain[..., 0], pixels, texel, road_widths),
-        lambda: river_edge_distance(terrain[..., 2], pixels, texel))
+        lambda: SHARE.get(Share.key("roads", terrain[..., 0], pixels, texel, vars(road_widths) if road_widths else None),
+                          lambda: painted_road_edges(terrain[..., 0], pixels, texel, road_widths)),
+        lambda: SHARE.get(Share.key("rivers", terrain[..., 2], pixels, texel),
+                          lambda: river_edge_distance(terrain[..., 2], pixels, texel)))
     # a narrowed road has its verge and its ruts in proportion to its width, and is where it is painted: the relief sinks it
     # and the specular map shines it there, not in the corridor that the terrain map draws
     scale = None if road_width is None else np.clip(road_width / ROAD_NOMINAL, 0.45, 1.0).astype(np.float32)
@@ -2064,6 +2109,11 @@ def add_arguments(p):
   p.add_argument("--roughness", type=float, default=1.0, metavar="R",
                  help="the `roughness` of the ground's material, which multiplies the normal map's slopes as it is drawn "
                       "(default 1): the woods' canopy and the fields' rows are painted R times shallower, to show as their own relief")
+  p.add_argument("--share", type=float, default=0.0, metavar="GB",
+                 help="keep what the seasons of a picture share (the roads' and rivers' edges, the craters, the noise fields a generator draws again), up to "
+                      "this much memory, for the next picture of this process: acemap paints a map's four seasons, and then the ring's, in one (default 0, none)")
+  p.add_argument("--share-last", action="store_true",
+                 help="this is the last season that shares: what it asks for is let go as it is used, and what is left when it is done (default: no)")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -2075,6 +2125,20 @@ def save(rgb, path: str, quality: int):
 
 
 def run(args) -> int:
+  SHARE.configure(getattr(args, "share", 0.0), getattr(args, "share_last", False))
+  hits, misses, saved = SHARE.hits, SHARE.misses, SHARE.saved
+  try:
+    return _run(args)
+  finally:
+    if SHARE.budget:
+      print(f"terrainfu ground: shared {SHARE.hits - hits} results of {SHARE.hits - hits + SHARE.misses - misses}, saving {SHARE.saved - saved:.1f} s; "
+            f"{SHARE.used / 1e9:.1f} GB kept", file=sys.stderr)
+    if SHARE.last or not SHARE.budget:
+      SHARE.clear()
+    SHARE.configure(0.0, False)
+
+
+def _run(args) -> int:
   preset = season_preset(PRESETS[args.preset], args.season)
   if getattr(args, "fields_size", None):
     preset = ring_preset(preset, args.season)

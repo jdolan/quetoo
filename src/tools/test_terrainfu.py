@@ -3643,3 +3643,97 @@ class AddLayersTest(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class SubTexelNoiseTest(unittest.TestCase):
+    """noise() below a texel: a value a texel, the generator left where the lattice would have left it."""
+
+    def test_the_generator_is_left_as_the_lattice_left_it_and_two_fields_in_a_row_differ(self):
+        from terrainfu import ground
+        a, b = np.random.default_rng(5), np.random.default_rng(5)
+        one = ground.noise(a, 64, 6400.0, 3.0)  # a texel is 100 units: below it, a lattice of 2,136 across that is not built
+        two = ground.noise(a, 64, 6400.0, 3.0)
+        self.assertFalse(np.array_equal(one, two))
+        b.standard_normal((2136, 2136))
+        b.standard_normal((2136, 2136))
+        self.assertEqual(a.standard_normal(4).tolist(), b.standard_normal(4).tolist())
+
+    def test_it_is_as_wide_as_the_noise_it_stands_for(self):
+        from terrainfu import ground
+        below = ground.noise(np.random.default_rng(5), 256, 25600.0, 3.0)
+        above = ground.noise(np.random.default_rng(5), 256, 25600.0, 300.0)
+        self.assertAlmostEqual(float(below.std()), float(above.std()), places=3)
+        self.assertLess(abs(float(below.mean())), 0.02)
+
+    def test_a_wavelength_of_a_texel_or_more_is_as_it_was(self):
+        from terrainfu import ground
+        from terrainfu import par
+        rng = np.random.default_rng(9)
+        coarse = max(4, int(round(1000.0 / 40.0)) + 3)
+        field = par.lattice(np.random.default_rng(9).standard_normal((coarse, coarse)), 64)
+        want = (field / (2.5 * field.std())).astype(np.float32)
+        self.assertTrue(np.array_equal(ground.noise(rng, 64, 1000.0, 40.0), want))
+
+
+class ShareTest(unittest.TestCase):
+    """What the seasons of a picture share is what a call would have made, and leaves the generator where it would have."""
+
+    def setUp(self):
+        from terrainfu.share import SHARE
+        self.share = SHARE
+        SHARE.configure(1.0, False)
+
+    def tearDown(self):
+        self.share.clear()
+        self.share.configure(0.0, False)
+
+    def test_a_field_is_the_same_the_second_time_and_the_generator_ends_where_it_did(self):
+        from terrainfu import ground
+        self.share.configure(1.0, False)
+        wavelength = 3.0  # below a texel of 100 units: a field that cost enough, by the lattice it did not build
+        a, b, c = np.random.default_rng(3), np.random.default_rng(3), np.random.default_rng(3)
+        first = ground.noise(a, 64, 6400.0, wavelength)
+        second = ground.noise(b, 64, 6400.0, wavelength)
+        self.share.configure(0.0, False)
+        plain = ground.noise(c, 64, 6400.0, wavelength)
+        self.assertTrue(np.array_equal(first, plain))
+        self.assertTrue(np.array_equal(second, plain))
+        self.assertEqual(b.standard_normal(3).tolist(), c.standard_normal(3).tolist())
+
+    def test_what_is_handed_on_may_be_changed_without_changing_the_next(self):
+        from terrainfu.share import Share
+        self.share.configure(1.0, False)
+        made = []
+
+        def make():
+            made.append(1)
+            import time
+            time.sleep(0.05)
+            return np.ones((600, 600), dtype=np.float32)
+
+        key = Share.key("t", 1)
+        one = self.share.get(key, make)
+        one += 5.0
+        two = self.share.get(key, make)
+        self.assertEqual(len(made), 1)
+        self.assertEqual(float(two.max()), 1.0)
+
+    def test_the_last_season_lets_go_of_what_it_uses(self):
+        from terrainfu.share import Share
+        import time
+        self.share.configure(1.0, False)
+        key = Share.key("u", 1)
+        self.share.get(key, lambda: (time.sleep(0.05), np.ones((600, 600), dtype=np.float32))[1])
+        self.assertEqual(len(self.share.entries), 1)
+        self.share.configure(1.0, True)
+        self.share.get(key, lambda: None)
+        self.assertEqual(len(self.share.entries), 0)
+        self.assertEqual(self.share.used, 0)
+
+    def test_a_key_tells_arrays_that_differ_in_the_middle(self):
+        from terrainfu.share import Share
+        a = np.zeros((2000, 2000), dtype=np.float32)
+        b = a.copy()
+        b[1000, 1000] = 1.0
+        self.assertNotEqual(Share.key("x", a), Share.key("x", b))
+        self.assertNotEqual(Share.key("x", {"apart": a}), Share.key("x", {"apart": b}))
