@@ -1271,8 +1271,8 @@ A name that begins with none of these, as a player's own, is a multiplayer match
 The Sortie page copies the template with what its player leaves out taken from it: its Include box has a switch for the
 balloons, the artillery (with the points that it fires at), the anti-aircraft guns and searchlights, the machine-gun nests,
 the vehicles (`func_vehicle` of either team, and a civilian's), the trains (`func_train`) and the vessels (`func_vessel`),
-each on by default, and each remembered with the rest of the last sortie. A switch that the map has nothing for does
-nothing.
+each on by default. The worldspawn of the sortie that it writes names those that are off, as `without`, by which the page
+remembers them with the rest of the last sortie. A switch that the map has nothing for does nothing.
 
 An entry of the map list, `maps.lst`, plays one by its name:
 

@@ -191,7 +191,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     ask = (CGameScenario) { .balloons = true, .artillery = true, .flak = false, .nests = false, .vehicles = true, .trains = true, .vessels = true };
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_flak"));
-    ck_assert(!Test_Has(out, "nest"));
+    ck_assert(!Test_Has(out, "func_machine_gun_nest"));
     ck_assert(Test_Has(out, "func_artillery"));
     ck_assert(Test_Has(out, "func_vehicle_team1") && Test_Has(out, "func_train_team1") && Test_Has(out, "func_vessel_team1"));
     free(out);
@@ -227,7 +227,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     // nothing wanted: the aerodromes stay, and the template's raids, which nobody asked for, do not
     ask = (CGameScenario) { 0 };
     out = Test_Rewrite(sortie, &ask);
-    ck_assert(!Test_Has(out, "func_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
+    ck_assert(!Test_Has(out, "func_balloon") && !Test_Has(out, "func_artillery") && !Test_Has(out, "func_flak"));
     ck_assert(!Test_Has(out, "func_vehicle") && !Test_Has(out, "func_train") && !Test_Has(out, "func_vessel"));
     ck_assert(Test_Has(out, "func_aerodrome_team1") && Test_Has(out, "func_aerodrome_team2"));
     ck_assert(!Test_Has(out, "the raid from Cappy"));
@@ -315,6 +315,7 @@ START_TEST(check_Cg_ScenarioRead)
 
     ck_assert(!read.balloons && read.artillery && !read.flak && read.nests);
     ck_assert(!read.vehicles && read.trains && !read.vessels);
+    ck_assert(Test_Has(Entity_Value(entities->head->element, "without")->string, "balloons flak vehicles vessels"));
     ck_assert_ptr_null(read.world);
     ck_assert_int_eq(3, (int32_t) read.numFlights);
 
@@ -338,6 +339,31 @@ START_TEST(check_Cg_ScenarioRead)
       Entity_Free(node->element);
     }
     release(entities);
+  }
+END_TEST
+
+/**
+ * @brief A sortie that was flown before there were trains to leave out, or with everything, reads back with everything.
+ */
+START_TEST(check_Cg_ScenarioRead_older)
+  {
+    List *entities = Entity_LoadAll("{\n\"classname\" \"worldspawn\"\n}\n{\n\"classname\" \"func_balloon_team1\"\n}\n");
+
+    CGameScenario read;
+    Cg_ScenarioRead(entities, Entity_Value, &read);
+    ck_assert(read.balloons && read.artillery && read.flak && read.nests && read.vehicles && read.trains && read.vessels);
+
+    for (const ListNode *node = entities->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(entities);
+
+    const CGameScenario all = {
+      .balloons = true, .artillery = true, .flak = true, .nests = true, .vehicles = true, .trains = true, .vessels = true,
+    };
+    char *out = Test_Rewrite(sortie, &all);
+    ck_assert(!Test_Has(out, "without"));
+    free(out);
   }
 END_TEST
 
@@ -399,6 +425,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_flights);
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_raid);
   tcase_add_test(tcase, check_Cg_ScenarioRead);
+  tcase_add_test(tcase, check_Cg_ScenarioRead_older);
   tcase_add_test(tcase, check_Cg_WorldSetting);
   tcase_add_test(tcase, leading_team);
 
