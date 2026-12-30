@@ -212,6 +212,23 @@ class Terrain:
     return sw + v * (nw - sw) + u * (ne - nw)
 
 
+def footprint_zones(footprint, size: float, margin: float, tolerance: float) -> list:
+  """The zones that keep a railway's graded ground, from the mask of what grading moved (`terrainfu xcf --grade-rails`' NAME-grade.png, true where
+  a pixel of the heightmap is in it, whose corner pixels lie on the terrain's corners): each run of its pixels along a row, a pixel high, and
+  `margin` units more all round, each (x0, y0, x1, y1, tolerance), as `build_terrain` takes them."""
+  import numpy as np
+  rows, cols = footprint.shape
+  px, py = size / (cols - 1), size / (rows - 1)
+  zones = []
+  for r in range(rows):
+    on = np.concatenate(([False], footprint[r], [False]))
+    edges = np.flatnonzero(on[1:] != on[:-1])
+    for c0, c1 in zip(edges[::2], edges[1::2]):
+      y = size / 2 - r * py
+      zones.append((-size / 2 + (c0 - 0.5) * px - margin, y - py / 2 - margin, -size / 2 + (c1 - 0.5) * px + margin, y + py / 2 + margin, tolerance))
+  return zones
+
+
 def grid_lines(size: int, cell: int) -> list:
   """Integer grid lines across `size`, centered on zero, as near `cell` apart as divide it evenly."""
   count = max(1, round(size / cell))
@@ -220,7 +237,7 @@ def grid_lines(size: int, cell: int) -> list:
 
 def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None, refine: int = WATER_REFINE,
                   margin: int = WATER_MARGIN, tolerance: float = None, finest: int = None, shore: int = None,
-                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None, zones=None) -> Terrain:
+                  shore_width: float = None, lines=None, holes=None, fine=None, straight=None, zones=None, zone_finest: int = None) -> Terrain:
   """Lays a grid of `cell` over `size` (x, y), centered on the origin, onto the heights from `sample`.
 
   `sample(fx, fy)` gives a height from 0 to 1 at a fraction of the way across the terrain, as
@@ -236,7 +253,8 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   ground they lay is within `tolerance` of the heightmap's, carved, and down to `shore` across within
   `shore_width` of the water's painted edge (see `quadtree_terrain`); `margin` is then in the finest leaves, and
   `refine` is not used. `tolerance` may be a function of a point, for leaves that may stray further from the heightmap where
-  they are far from the eye.
+  they are far from the eye. `zones` (see `Terrain`) are halved down to the least leaf of the lattice, which is `shore` across, or
+  `zone_finest` if that is smaller: a railway's bed, whose graded ground a leaf of the shore's size cannot carry.
 
   With `lines`, the grid lines of x and of y, which are not `cell` apart but wherever they are, the grid is those, and
   `size` is only the extent that `sample` covers; the cells in `holes` (their column and row) are left out of the terrain.
@@ -273,7 +291,7 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
   terrain.straight = straight
   if tolerance is not None:
     grid = lambda gx, gy: lo + (hi - lo) * sample_grid(sample, (gx - xs[0]) / sx, (gy - ys[0]) / sy)
-    quadtree_terrain(terrain, height, grid, water, tolerance, finest, margin, shore, shore_width)
+    quadtree_terrain(terrain, height, grid, water, tolerance, finest, margin, shore, shore_width, zone_finest)
   elif water is not None:
     refine_terrain(terrain, height, water, refine, margin)
   return terrain
@@ -303,7 +321,7 @@ def sample_grid(sample, fx, fy):
 
 
 def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, finest: int, margin: int,
-                     shore: int = None, shore_width: float = None) -> None:
+                     shore: int = None, shore_width: float = None, zone_finest: int = None) -> None:
   """Lays each cell of `terrain` as a quadtree of leaves, each two triangles as a cell is, that halve where the
   ground changes fast, so that the brushes go where the heightmap needs them.
 
@@ -342,6 +360,8 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
   shore_width = 2 * shore if shore_width is None else shore_width
   if shore_width < 0:
     raise TerrainError("the shore's width cannot be negative")
+  if zone_finest is not None and not 2 <= zone_finest <= shore:
+    raise TerrainError(f"the zones' leaf must be from 2 units across to the shore's {shore}")
 
   def halvings(size):
     """How many times a cell halves to the size nearest `size`, by their ratio."""
@@ -350,8 +370,9 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       depth += 1
     return depth
 
-  depth = halvings(shore)
+  depth = halvings(shore if zone_finest is None else zone_finest)
   n, f = 2 ** depth, 2 ** (depth - halvings(finest))
+  least = 2 ** (depth - halvings(shore))  # the shore's leaf, in the lattice's smallest, which a zone may halve to
 
   def lattice(lines):
     out = [lines[0]]
@@ -473,7 +494,7 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       while stack:
         I0, J0, I1, J1 = stack.pop()
         size = I1 - I0
-        split = bool(band[J0:J1, I0:I1].any()) or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
+        split = bool(size > least and band[J0:J1, I0:I1].any()) or (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
         if not split and size > 1 and deep[J0:J1, I0:I1].any():
           split = error(I0, J0, I1, J1) > min(allowed(I0, J0, I1, J1), float(deep_tolerance[J0:J1, I0:I1].min()))
         if not split and edge[J0:J1, I0:I1].any():
@@ -1232,6 +1253,13 @@ def add_arguments(p):
                       "that the shoreline follows it (default --finest)")
   p.add_argument("--shore-width", type=float, metavar="UNITS",
                  help="how far either side of the painted edge the leaves halve to --shore (default twice --shore)")
+  p.add_argument("--rail-footprint", metavar="PNG", help="with --tolerance, the mask of what grading moved (`terrainfu xcf --grade-rails` writes NAME-grade.png): "
+                                                         "its pixels, and --rail-margin more all round, are the railway's zone, whose leaves halve until the ground is "
+                                                         "within --rail-tolerance of the heightmap's, down to --rail-finest, so that the brushes carry a graded bed, "
+                                                         "which the --tolerance would not (`terrainfu railgrade`)")
+  p.add_argument("--rail-margin", type=float, default=6.0, metavar="UNITS", help="how far beyond the grading's footprint the leaves are fine (default 6, a leaf)")
+  p.add_argument("--rail-tolerance", type=float, default=0.5, metavar="UNITS", help="how far the ground may stray from the heightmap's along a railway (default 0.5)")
+  p.add_argument("--rail-finest", type=int, default=6, metavar="UNITS", help="the least a leaf halves to along a railway (default 6, about half a bed)")
   p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"),
                  help="a worldspawn key, such as message, sky or fog_far; repeatable")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
@@ -1247,6 +1275,19 @@ def run(args) -> int:
       raise TerrainError("--water needs a --water-texture")
     if args.tolerance is None and (args.finest, args.shore, args.shore_width) != (None, None, None):
       raise TerrainError("--finest, --shore and --shore-width shape a quadtree, which --tolerance lays")
+    if args.rail_footprint and args.tolerance is None:
+      raise TerrainError("--rail-footprint is a zone of the quadtree, which --tolerance lays")
+    zones, zone_finest = None, None
+    if args.rail_footprint:
+      import numpy as np
+      from PIL import Image
+      Image.MAX_IMAGE_PIXELS = None
+      try:
+        mask = np.asarray(Image.open(args.rail_footprint).convert("L")) > 127
+      except OSError as e:
+        raise TerrainError(f"{args.rail_footprint}: {e}") from e
+      zones = footprint_zones(mask, float(args.size[0]), args.rail_margin, args.rail_tolerance)
+      zone_finest = args.rail_finest
     spec = None
     if args.water:
       try:
@@ -1257,7 +1298,7 @@ def run(args) -> int:
                        args.water_freeboard, args.water_max_below, getattr(args, "water_streams", False))
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
                             args.water_refine, args.water_margin, args.tolerance, args.finest, args.shore,
-                            args.shore_width)
+                            args.shore_width, zones=zones, zone_finest=zone_finest)
     scale = SCALE if args.texture_scale is None else args.texture_scale
     water = water_brushes(terrain, args.water_texture, args.water_texture_scale) if args.water else []
     entities = terrain_map(terrain, args.texture, scale, args.sky_box, args.wall, args.key, args.texture_span, water)

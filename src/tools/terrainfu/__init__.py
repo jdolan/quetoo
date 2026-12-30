@@ -20,6 +20,8 @@
   bridges     finds where those roads go over rivers, and lists the decks that carry them, for bridgefu and roadnet
   railnet     lays a railway for each team across a map, by the flattest way between points chosen by hand, as path_corner chains
   raillayer   draws a map's first railway as the layer `rails` of its layered GIMP file, which the painter owns from then on
+  railgrade   grades the heightmap along a railway's track, by the least cutting and banking that holds the rule, a bed level across
+  railshift   moves a railway's lines sideways, a few tens of units, to where their earthworks are least
   aerodromes  lays a road from each aerodrome to the nearest road, as a layer of the map's layered GIMP file
   mask        makes the density mask of the fields, which misc_grass grows grass by, from the terrain map
   teams       makes the grid of which team holds the ground at each place, from the front's mask and the aerodromes
@@ -63,6 +65,9 @@ COMMANDS = {
   "railnet": ("railnet", "Lay a railway for each team across a map, the flattest way between points chosen by hand, as the "
                          "path_corner chains its trains follow."),
   "raillayer": ("raillayer", "Draw a map's first railway, its `_rails.ent`, as the layer `rails` of its .xcf, which the painter owns from then on."),
+  "railgrade": ("railgrade", "Grade a heightmap along a railway's track, cutting through rises and banking across dips by the least that holds "
+                             "the rule, the bed level across and the slopes 1 in 1.5."),
+  "railshift": ("railshift", "Move a railway's lines sideways, a few tens of units, to where the earthworks that grade them are least."),
   "aerodromes": ("aerodromes", "Lay a road from each aerodrome's hangars to the nearest road, as a layer of a map's .xcf."),
   "mask": ("mask", "Make a density mask of the fields from a terrain map."),
   "teams": ("teams", "Make the grid of which team holds the ground at each place, from the front's mask and the teams' "

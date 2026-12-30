@@ -154,6 +154,8 @@ class Route:
   grades: list = field(default_factory=list)  # grade over a window at each point, hundredths, signed
   problems: list = field(default_factory=list)
   said: list = field(default_factory=list)
+  warnings: list = field(default_factory=list)  # what a drawn line may do and is told of: it stands where a village holds the ground
+  drawn: bool = False  # the line is as it was drawn, which a village does not bar
   front_near: float = 0.0  # the nearest it comes to the front, and the farthest it goes from it, in units
   front_far: float = 0.0
   in_band: float = 0.0  # units of it between RULE_FRONT's two distances from the front
@@ -163,8 +165,9 @@ class Route:
 
 def read_lines(path: str) -> tuple:
   """The lines of a map's file of rails, and its settings: JSON, with `//` comments allowed."""
+  from . import rails as rails_module
   with open(path, encoding="utf-8") as f:
-    text = "".join(line.split("//")[0] + "\n" if "//" in line and '"' not in line.split("//")[0][-1:] else line for line in f)
+    text = rails_module.without_comments(f)
   try:
     data = json.loads(text)
   except ValueError as err:
@@ -217,7 +220,7 @@ def road_angles(road):
 class Ground:
   """A map's ground at the work grid's cells, whose corners lie on the terrain's, as the images' do."""
 
-  def __init__(self, terrain, heights, front, size: float, z_range, cell: float = CELL):
+  def __init__(self, terrain, heights, front, size: float, z_range, cell: float = CELL, exact: bool = False):
     from scipy.ndimage import gaussian_filter
     self.size = size
     self.n = int(round(size / cell)) + 1
@@ -226,6 +229,8 @@ class Ground:
     lo, hi = z_range
     z = lo + (hi - lo) * sample(heights, n)
     self.z = gaussian_filter(z, HEIGHT_SMOOTH / self.cell, mode="nearest")
+    # a graded map's track lies in a bed that the work grid's cells and their smoothing would fill in: its heights are the heightmap's own
+    self.fine = (lo + (hi - lo) * heights.astype(np.float64)) if exact else None
     self.road = sample(terrain[..., 0], n, "max") > 0.5
     self.wood = sample(terrain[..., 1], n) > 0.5
     self.water = sample(terrain[..., 2], n, "max") > 0.25
@@ -233,10 +238,19 @@ class Ground:
     self.slope = slopes(self.z, (self.cell, self.cell))
     self.road_angle = road_angles(self.road)
     self.forbidden = np.zeros((n, n), dtype=bool)
+    self.village_zone = np.zeros((n, n), dtype=bool)  # what a village holds, of the forbidden ground, which a drawn line is told of and not barred from
     self.cost = np.ones((n, n), dtype=np.float32)
     self.wall = self.front >= FRONT_WALL
     self.territories = None  # label of the part of the map that lies between the front's walls, one for each team's, once the costs are made
     self.places = []  # (kind, x, y) of each village and aerodrome, which a line is said to pass
+
+  def height(self, pts):
+    """The ground's height at world points, bilinear: the smoothed work grid's, or with `exact` the heightmap's own."""
+    if self.fine is not None:
+      from .railgrade import interpolate
+      pts = np.asarray(pts)
+      return interpolate(self.fine, pts[:, 0], pts[:, 1], self.size)
+    return height_at(self.z, self, pts)
 
   def xy(self, row, col):
     return col * self.cell - self.size / 2, self.size / 2 - row * self.cell
@@ -284,7 +298,8 @@ class Ground:
       fill(grid, zone, f.zone())
       fill(grid, zone, f.line())
       forbidden |= distance_transform_edt(~zone) * cell < FIELD_CLEAR
-    forbidden |= disc_mask(villages, VILLAGE_CLEAR)
+    self.village_zone = disc_mask(villages, VILLAGE_CLEAR)
+    forbidden |= self.village_zone
     forbidden |= disc_mask(buildings, BUILDING_CLEAR)
     forbidden |= disc_mask(points, POINT_CLEAR)
     edge = max(1, int(round(EDGE / cell)))
@@ -322,8 +337,9 @@ class Ground:
     return best[1], best[2], best[0] * self.cell
 
 
-def load(images: str, name: str, size: float, z_range, cell: float = CELL) -> Ground:
-  """A map's ground from its images: `<name>-terrain.png`, `-heightmap.png` and `-front.png` in a folder."""
+def load(images: str, name: str, size: float, z_range, cell: float = CELL, exact: bool = False) -> Ground:
+  """A map's ground from its images: `<name>-terrain.png`, `-heightmap.png` and `-front.png` in a folder. With `exact`, heights are
+  read from the heightmap at its own resolution (`Ground.height`), as a graded map's must be."""
   from PIL import Image
   Image.MAX_IMAGE_PIXELS = None
 
@@ -336,7 +352,7 @@ def load(images: str, name: str, size: float, z_range, cell: float = CELL) -> Gr
   terrain = np.asarray(read("terrain", "RGB"), dtype=np.float32) / 255.0
   heights = np.asarray(read("heightmap", "I"), dtype=np.float32) / 65535.0
   front = np.asarray(read("front", "L"), dtype=np.float32) / 255.0
-  ground = Ground(terrain, heights, front, size, z_range, cell)
+  ground = Ground(terrain, heights, front, size, z_range, cell, exact)
   ground.terrain = terrain
   return ground
 
@@ -673,17 +689,23 @@ def apart(a, b, reach: float = DRAWN_APART):
   return float(da[ka]), tuple(pa[ka]), float(db[kb]), tuple(pb[kb])
 
 
-def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
-  """One line laid along its drawing: the drawn points as they are, a STEP apart, smoothed no more than a curve needs to be no tighter
-  than the line's radius, and measured."""
-  route = Route(line)
-  radius = line.radius or MIN_RADIUS
+def ease(drawn, radius: float = MIN_RADIUS):
+  """A drawn polyline as points a STEP apart, smoothed no more than a curve needs to be no tighter than `radius`, and the smoothing's sigma."""
   pts = resample(drawn, STEP)
   sigma = SMOOTH * radius / MIN_RADIUS
   eased = smooth(pts, sigma)
   while float(radii(eased).min()) < radius * 0.95 and sigma < EASE_MOST:
     sigma += EASE_STEP
     eased = smooth(pts, sigma)
+  return eased, sigma
+
+
+def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
+  """One line laid along its drawing: the drawn points as they are, a STEP apart, smoothed no more than a curve needs to be no tighter
+  than the line's radius, and measured."""
+  route = Route(line, drawn=True)
+  radius = line.radius or MIN_RADIUS
+  eased, sigma = ease(drawn, radius)
   route.points = [tuple(p) for p in eased]
   analyse(ground, route, radii(eased), radius)
   away = apart([np.asarray(route.points)], [np.asarray(drawn)])
@@ -713,6 +735,20 @@ def height_at(z, ground: Ground, pts):
   return map_coordinates(z, [rows, cols], order=1, mode="nearest")
 
 
+def window_grades(z, step: float = STEP):
+  """The grade over WINDOW units at each of the heights `z`, which lie `step` apart along a line, a fraction and signed: the window that is
+  centred on a point is its, and an end's is that of the window it is in. A line no longer than the window has none, and its grades are 0."""
+  w = max(1, int(round(WINDOW / step)))
+  grades = np.zeros(len(z))
+  if len(z) > w:
+    ahead = (z[w:] - z[:-w]) / (w * step)
+    half = w // 2
+    grades[half:half + len(ahead)] = ahead
+    grades[:half] = ahead[0]
+    grades[half + len(ahead):] = ahead[-1]
+  return grades
+
+
 def analyse(ground: Ground, route: Route, radius, least: float = MIN_RADIUS):
   """Fills in a route's report: its length, its grade over every WINDOW units, its tightest curve, what it crosses, and what it
   breaks."""
@@ -721,16 +757,8 @@ def analyse(ground: Ground, route: Route, radius, least: float = MIN_RADIUS):
   route.length = float(seg.sum())
   route.straight = float(math.dist(pts[0], pts[-1]))
   route.radius = float(radius.min())
-  z = height_at(ground.z, ground, pts)
-  w = max(1, int(round(WINDOW / STEP)))
-  grades = np.zeros(len(pts))
-  if len(pts) > w:
-    ahead = (z[w:] - z[:-w]) / (w * STEP)
-    # a point's grade is that of the window that is centred on it, and an end's that of the window it is in
-    half = w // 2
-    grades[half:half + len(ahead)] = ahead
-    grades[:half] = ahead[0]
-    grades[half + len(ahead):] = ahead[-1]
+  z = ground.height(pts)
+  grades = window_grades(z)
   route.grades = [float(g * 100.0) for g in grades]
   magnitude = np.abs(grades)
   worst = int(np.argmax(magnitude))
@@ -784,6 +812,12 @@ def analyse(ground: Ground, route: Route, radius, least: float = MIN_RADIUS):
          and not ground.water[ground.cell_of(x, y)]]
   # the ends are where a line starts and may be on forbidden ground by a cell; what is farther in is a fault
   bad = bad[2:-2]
+  if route.drawn:
+    # a drawn line is as drawn: a city is all villages, and a railway runs through one. It is told, and not stopped
+    held = [p for p in bad if ground.village_zone[ground.cell_of(*p)]]
+    bad = [p for p in bad if not ground.village_zone[ground.cell_of(*p)]]
+    if held:
+      route.warnings.append(f"stands where a village holds the ground, as it is drawn, for {len(held) * 5 * STEP:.0f} m of it, from {held[0][0]:.0f} {held[0][1]:.0f}")
   if bad:
     route.problems.append(f"stands on ground that it should keep off at {bad[0][0]:.0f} {bad[0][1]:.0f}")
   if route.radius < least * 0.95:
@@ -907,6 +941,8 @@ def report(routes, name: str, out=sys.stderr):
           + ", ".join(f"{k} {x:.0f} {y:.0f}" for k, x, y in route.passes), file=out)
     for text in breaks_rule(route):
       print(f"terrainfu railnet: WARNING: {name} {route.line.name} breaks the rule: {text}", file=out)
+    for text in route.warnings:
+      print(f"terrainfu railnet: WARNING: {name} {route.line.name} {text}", file=out)
     for text in route.problems:
       print(f"terrainfu railnet: ERROR: {name} {route.line.name} {text}", file=out)
 
@@ -942,7 +978,7 @@ def corners(ground: Ground, route: Route, first: int = 1) -> list:
   if len(picks) > 1 and total - at[picks[-1]] < CORNER_NEAR:
     picks.pop()
   picks.append(len(fine) - 1)
-  zs = height_at(ground.z, ground, fine[picks])
+  zs = ground.height(fine[picks])
   out = []
   for i, (k, z) in enumerate(zip(picks, zs)):
     out.append(Corner(f"{route.line.name}{first + i}", float(fine[k][0]), float(fine[k][1]), float(z),
@@ -1026,6 +1062,9 @@ def add_arguments(p):
   p.add_argument("--ent", metavar="ENT", help="writes the lines as chains of path_corner, a map's scenarios/<map>/_rails.ent, which the trains follow and "
                                               "which the ground and the chart paint the track from")
   p.add_argument("--cell", type=float, default=CELL, help=f"the work grid's cell, in units (default {CELL:g})")
+  p.add_argument("--graded", action="store_true", help="the heightmap is graded (`terrainfu xcf --grade-rails`): the corners' heights and the grades "
+                                                       "are read from it as it is, and not from the ground smoothed over the work grid, which would fill in "
+                                                       "the track's bed")
 
 
 def check_only(args) -> int:
@@ -1050,6 +1089,28 @@ def check_only(args) -> int:
   return 0
 
 
+def build_ground(args, exact=None) -> Ground:
+  """The map's ground, with what a line keeps off (the fields, villages, buildings and kept-off points that `args` name) built, as `run` has it;
+  `exact` is --graded unless it says otherwise."""
+  ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell, args.graded if exact is None else exact)
+  fields, footprints, points = [], [], []
+  if args.aerodromes:
+    with open(args.aerodromes, encoding="utf-8") as f:
+      fields = read_fields(mapfile.parse_map(f.read()))
+  from .detail import villages
+  villages_found = villages(ground.terrain, args.size, args.village_spur)
+  if args.map:
+    if not args.buildings:
+      raise RailnetError("--map needs --buildings, the manifest that gives the buildings' footprints")
+    from .chart import read_buildings
+    footprints = [(x, y, math.hypot(*size) / 2) for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
+  for path in args.keep_off:
+    with open(path, encoding="utf-8") as f:
+      points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read()) if "origin" in e.keys]
+  ground.keep_off(fields, villages_found, footprints, points)
+  return ground
+
+
 def run(args) -> int:
   if args.check_only:
     return check_only(args)
@@ -1059,22 +1120,7 @@ def run(args) -> int:
       return 1
   try:
     lines, data = read_lines(args.points)
-    ground = load(args.images, args.name, args.size, tuple(args.z_range), args.cell)
-    fields, villages_found, footprints, points = [], [], [], []
-    if args.aerodromes:
-      with open(args.aerodromes, encoding="utf-8") as f:
-        fields = read_fields(mapfile.parse_map(f.read()))
-    from .detail import villages
-    villages_found = villages(ground.terrain, args.size, args.village_spur)
-    if args.map:
-      if not args.buildings:
-        raise RailnetError("--map needs --buildings, the manifest that gives the buildings' footprints")
-      from .chart import read_buildings
-      footprints = [(x, y, math.hypot(*size) / 2) for _, x, y, _, _, size in read_buildings(args.map, args.buildings)]
-    for path in args.keep_off:
-      with open(path, encoding="utf-8") as f:
-        points += [tuple(float(v) for v in e.keys["origin"].split()[:2]) for e in mapfile.parse_map(f.read()) if "origin" in e.keys]
-    ground.keep_off(fields, villages_found, footprints, points)
+    ground = build_ground(args)
     drawn = None
     if args.drawn:
       from . import rails as rails_module

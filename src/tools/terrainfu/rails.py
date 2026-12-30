@@ -33,6 +33,8 @@ SNOW_SHARE = 0.3
 CHART_LINE = 1.8
 CHART_TIES = 6.0
 CHART_REACH = 2.4
+# how far from a railway's track nothing is built, in units: the half width of its bed, which the Ordnance Survey draws 13 across (blockfu, londonfu and roadnet)
+KEEP_OFF = 7.0
 # the lines are sampled this far apart, in units, and a texel is counted in this many parts to a side
 STEP = 0.25
 SUBSAMPLES = 4
@@ -76,8 +78,42 @@ def corner_lines(corners):
   return out
 
 
+def straights(path: str, error=ValueError):
+  """The straights between the corners of a `_rails.ent`, which are what a train drives: [((x, y), (x, y))], one to each pair of corners in a line of `read`."""
+  return [((float(a[0]), float(a[1])), (float(b[0]), float(b[1]))) for line in read(path, 0.0, error) for a, b in zip(line, line[1:])]
+
+
+def strips(path: str, error=ValueError):
+  """The strips that nothing is built in about a railway: [(a, b, half)], one to each of the `_rails.ent`'s straights, KEEP_OFF either side of it."""
+  return [(a, b, KEEP_OFF) for a, b in straights(path, error)]
+
+
+def without_comments(lines) -> str:
+  """The text of a JSON file's `lines` without its `//` comments, which a file of rails' may have."""
+  return "".join(line.split("//")[0] + "\n" if "//" in line and '"' not in line.split("//")[0][-1:] else line for line in lines)
+
+
+def read_json(path: str, error=ValueError):
+  """Lines that are given as points, not drawn: a JSON list of lines, each a list of [x, y] in units, or {"lines": that}, with `//` comments allowed.
+  A railway taken from a survey, whose lines are already lines."""
+  import json
+  try:
+    with open(path, encoding="utf-8") as f:
+      data = json.loads(without_comments(f))
+    data = data["lines"] if isinstance(data, dict) else data
+    found = [np.array([(float(x), float(y)) for x, y in line], dtype=np.float64) for line in data]
+  except (OSError, ValueError, KeyError, TypeError) as e:
+    raise error(f"{path}: {e}") from e
+  if not found or any(len(line) < 2 for line in found):
+    raise error(f"{path}: no lines, or one of fewer than two points")
+  return found
+
+
 def read(path: str, size: float, error=ValueError):
-  """A railway's lines from its file: the corners of a `_rails.ent` (the straights that a train drives), or a mask over `size` units."""
+  """A railway's lines from its file: the corners of a `_rails.ent` (the straights that a train drives), lines given as points (.json), or a mask
+  over `size` units."""
+  if str(path).endswith(".json"):
+    return read_json(path, error)
   if str(path).endswith(".ent"):
     import mapfile
     from .roadnet import RoadnetError, parse_corners
