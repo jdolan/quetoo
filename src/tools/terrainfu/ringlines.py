@@ -13,10 +13,13 @@ LEVEL = 0.3
 COURSE_WAVELENGTH = 1500.0
 RIVER_LENGTH = 5000.0   # a river dies into the land this far out
 RIVER_SWAY = 120.0
+LAKE_LENGTH = 1200.0   # a lake that the border cuts goes this far on
 RIVER_LEAST = 0.2       # as a share of its width, which a river keeps until it ends
 ROAD_LENGTH = 6000.0
 ROAD_SWAY = 200.0
 ROAD_FADE = 1000.0       # a road fades out over its last this many units
+ROAD_SHORTEST = 150.0     # a road that a river cuts short is no road, if it is shorter than this
+ROAD_CLEAR = 20.0        # a road that a river cuts short ends this far before its bank
 ROAD_WIDEST = 60.0       # a band of a road's colour wider than this along a border is not a road that leaves it
 ZONE_TOLERANCE = 2.5     # a river's bed is cut into the leaves within this many units
 
@@ -83,22 +86,38 @@ class Course:
   """A band carried out from where it leaves the map by a border, `length` units, tapering to `least` of its width by then (a river) or
   not at all (a road). `exit` is one of `exits`'s; `shape`, a river's, is (offsets across it, depths below its banks) at the border."""
 
-  def __init__(self, exit: dict, k: int, width: float, length: float, amplitude: float, taper: bool, side: str = ""):
+  def __init__(self, exit: dict, k: int, width: float, length: float, amplitude: float, taper: bool, side: str = "", grow: float = 1.0):
     self.k, self.width, self.length, self.amplitude, self.taper, self.side = k, width, length, amplitude, taper, side
     self.point, self.out, self.along, self.slope = exit["point"], exit["out"], exit["along"], exit["slope"]
     self.shape = None
+    self.grow = grow    # a course that does not taper has this many times its width by its end
+    self.bend = 0.0     # how far it turns off its heading, as a curve: units across at `out` are bend * out ** 2
+    self.fades = not taper  # it fades out over its last ROAD_FADE units, as a road does
+    self.round = False   # it closes in an oval, its width the square root of 1 - (out / length) ** 2, as a lake's end does
+
+  def aim(self, x: float, y: float):
+    """Bends the course, smoothly and with no sway, so that its axis runs through (x, y), where it ends: a river that joins another's."""
+    dx, dy = x - self.point[0], y - self.point[1]
+    out, along = dx * self.out[0] + dy * self.out[1], dx * self.along[0] + dy * self.along[1]
+    self.bend = (along - self.slope * out) / (out * out)
+    self.amplitude = 0.0
+    self.length = out
 
   def coords(self, x, y):
     """How far out from the border, and how far across the axis, at points (x, y)."""
     x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
     out = (x - self.point[0]) * self.out[0] + (y - self.point[1]) * self.out[1]
     along = (x - self.point[0]) * self.along[0] + (y - self.point[1]) * self.along[1]
-    return out, along - self.slope * out - sway(out, self.k, self.amplitude)
+    return out, along - self.slope * out - self.bend * out * out - sway(out, self.k, self.amplitude)
 
   def scale(self, out):
-    """How much of its width and depth it has `out` units out: 1 at the border, falling to its least by `length`."""
-    t = np.clip(1.0 - np.asarray(out, dtype=np.float64) / self.length, 0.0, 1.0)
-    return np.maximum(t, RIVER_LEAST) if self.taper else np.ones_like(t)
+    """How much of its width and depth it has `out` units out: 1 at the border, falling to its least by `length`; or, for a course that does
+    not taper, growing from 1 to `grow` by `length`."""
+    out = np.asarray(out, dtype=np.float64)
+    t = np.clip(1.0 - out / self.length, 0.0, 1.0)
+    if self.round:
+      return np.sqrt(np.clip(1.0 - (out / self.length) ** 2, 0.0, 1.0))
+    return np.maximum(t, RIVER_LEAST) if self.taper else 1.0 + (self.grow - 1.0) * (1.0 - t)
 
   def half_width(self, out):
     return 0.5 * self.width * self.scale(out)
@@ -112,8 +131,8 @@ class Course:
     out, across = self.coords(x, y)
     inside = (out > 0.0) & (out <= self.length)
     share = np.clip((self.half_width(out) - np.abs(across)) / texel + 0.5, 0.0, 1.0)
-    if not self.taper:
-      share = share * np.clip((self.length - out) / ROAD_FADE, 0.0, 1.0)
+    if self.fades:
+      share = share * np.clip((self.length - out) / min(ROAD_FADE, 0.5 * self.length), 0.0, 1.0)
     return np.where(inside, share, 0.0)
 
   def carve(self, x, y):
@@ -123,15 +142,16 @@ class Course:
       return np.zeros(np.shape(x))
     out, across = self.coords(x, y)
     t = np.clip(1.0 - out / self.length, 0.0, 1.0)
-    width = np.maximum(t, RIVER_LEAST)
+    width = np.maximum(self.scale(out), RIVER_LEAST)
     offsets, depths = self.shape
     depth = np.interp(across / width, offsets, depths, left=0.0, right=0.0)
-    return np.where((out > 0.0) & (out <= self.length), depth * t ** 1.5, 0.0)
+    fall = self.scale(out) ** 1.5 if self.round else t ** 1.5 if self.taper else 1.0
+    return np.where((out > 0.0) & (out <= self.length), depth * fall, 0.0)
 
   def axis(self, out):
     """The course's axis at `out` units, as points (x, y)."""
     out = np.asarray(out, dtype=np.float64)
-    across = self.slope * out + sway(out, self.k, self.amplitude)
+    across = self.slope * out + self.bend * out * out + sway(out, self.k, self.amplitude)
     return (self.point[0] + out * self.out[0] + across * self.along[0], self.point[1] + out * self.out[1] + across * self.along[1])
 
   def rects(self, reach: float, step: float = 100.0, margin: float = 70.0) -> list:
@@ -156,17 +176,79 @@ def courses(mask, texel: float, k0: int, length: float = RIVER_LENGTH, amplitude
   return out
 
 
-def world_courses(terrain, size: float, bed=None):
+def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(), reach: float = None, lakes=(), lake_length: float = LAKE_LENGTH):
   """The rivers and the roads that leave a map by its borders, from its terrain map (an RGB array, red roads, blue rivers) over `size` units:
-  (rivers, roads). `bed`, a function of a river's course that sets its `shape`, is given each river."""
+  (rivers, roads). `bed`, a function of a river's course that sets its `shape`, is given each river.
+
+  A river dies into the land RIVER_LENGTH out, but those that `keep` (their numbers: the order in which they leave, round the map from its
+  north border, each from its north to its south) go on `reach` units, as far as the world does, as wide as they leave and, if `widen`
+  (a dict of river numbers and how many times) says so, that many times as wide by the end, and no less deep: a great river, which does not end in a field. One of `joins`, (a, b, out), is a river bent to run
+  into the course of the river b at `out` units out along it, and to end on its axis: a creek or a dock that joins a river. A road that runs into a river's band
+  is cut short before it, and gone if that is no road: the ring has no bridges. A river that is a `lakes` one (a lake that the map's border cuts, which
+  leaves in runs between its islands and its banks) goes straight out, none of it swaying, `lake_length` units and ends in an oval."""
   texel = size / terrain.shape[0]
   rgb = np.asarray(terrain, dtype=np.float32) / 255.0
   rivers = courses(rgb[..., 2], texel, 0)
   roads = courses(rgb[..., 0], texel, 100, ROAD_LENGTH, ROAD_SWAY, False, widest=ROAD_WIDEST, narrowest=texel)
+  by_number = {river.k: river for river in rivers}
+  for k in keep:
+    if k in by_number:
+      river = by_number[k]
+      river.taper, river.fades, river.grow = False, False, (widen or {}).get(k, 1.0)
+      river.length = reach if reach is not None else RIVER_LENGTH
+  for k in lakes:
+    if k in by_number:
+      lake = by_number[k]
+      lake.taper, lake.fades, lake.round = False, False, True
+      lake.slope, lake.amplitude, lake.length = 0.0, 0.0, lake_length
+  for a, b, out in joins:
+    if a in by_number and b in by_number:
+      mine, other = by_number[a], by_number[b]
+      mine.taper, mine.fades = False, False
+      x, y = other.axis(np.array([out]))
+      mine.aim(float(x[0]), float(y[0]))
   if bed is not None:
     for river in rivers:
       bed(river)
-  return rivers, roads
+  return rivers, cut_roads(roads, rivers)
+
+
+def cut_roads(roads, rivers, step: float = 25.0):
+  """The roads, each cut short where its course meets a river's band, to end ROAD_CLEAR units before the bank; a road left shorter than
+  ROAD_SHORTEST is dropped."""
+  kept = []
+  for road in roads:
+    outs = np.arange(step, road.length + step, step)
+    xs, ys = road.axis(outs)
+    hit = np.zeros(outs.shape, bool)
+    for river in rivers:
+      hit |= river.inside(xs, ys, margin=0.5 * road.width + ROAD_CLEAR)
+    if hit.any():
+      road.length = float(outs[int(np.argmax(hit))]) - ROAD_CLEAR
+      if road.length < ROAD_SHORTEST:
+        continue
+    kept.append(road)
+  return kept
+
+
+def add_river_arguments(p):
+  """The arguments that `world_courses` takes beside the map's terrain map, for the stages that read the courses: `ring` and `ring-world`."""
+  p.add_argument("--river-keep", type=int, nargs="*", default=[], metavar="N",
+                 help="the rivers (numbered as they leave, round the map from its north border) that go on to the world's edge, as wide as they leave "
+                      "and no less deep, and not dying into the land after a few kilometres: a great river's")
+  p.add_argument("--river-widen", type=float, nargs=2, action="append", default=[], metavar=("N", "TIMES"),
+                 help="the river N, which goes on, is this many times as wide at the world's edge as it leaves the map (default 1); repeatable")
+  p.add_argument("--river-lake", type=int, nargs="*", default=[], metavar="N",
+                 help="the rivers that are a lake that the map's border cuts: each goes straight out and ends in an oval, as long as --lake-length")
+  p.add_argument("--lake-length", type=float, default=LAKE_LENGTH, help=f"how far a lake goes on past the map's edge (default {LAKE_LENGTH:g})")
+  p.add_argument("--river-join", type=float, nargs=3, action="append", default=[], metavar=("A", "B", "OUT"),
+                 help="the river A bends to run into the river B, OUT units out along it, and ends there; repeatable")
+
+
+def river_rules(args, ring_size: float, size: float) -> dict:
+  """`world_courses`'s keywords from the arguments of `add_river_arguments`: `ring_size` is the world's extent, and `size` the map's."""
+  return {"keep": args.river_keep, "widen": {int(k): times for k, times in args.river_widen}, "joins": [(int(a), int(b), out) for a, b, out in args.river_join],
+          "reach": 0.5 * (ring_size - size) + 2000.0, "lakes": args.river_lake, "lake_length": args.lake_length}
 
 
 def river_zones(rivers, reach: float = 3000.0) -> list:
@@ -214,17 +296,19 @@ def window(course: Course, half: float, pixels: int, reach: float, margin: float
   return row(y1), min(row(y0) + 1, pixels), col(x0), min(col(x1) + 1, pixels)
 
 
-def lay_courses(world, heights, rivers, roads, half: float, reach: float, z_span: float) -> None:
+def lay_courses(world, heights, rivers, roads, half: float, z_span: float) -> None:
   """Lays the courses on the world's image: the rivers' blue and the roads' red into `world` (an RGB uint8 array), as how much of each
   texel they cover, and the rivers' beds into `heights` (the world's heights as fractions of `z_span`, which they lower)."""
   pixels = world.shape[0]
   texel = 2 * half / pixels
   for course, channel in [(c, 2) for c in rivers] + [(c, 0) for c in roads]:
-    r0, r1, c0, c1 = window(course, half, pixels, reach if channel == 2 else course.length)
+    r0, r1, c0, c1 = window(course, half, pixels, course.length)
     rows, cols = np.mgrid[r0:r1, c0:c1]
     x, y = (cols + 0.5) * texel - half, half - (rows + 0.5) * texel
     cover = course.cover(x, y, texel)
     block = world[r0:r1, c0:c1, channel]
     world[r0:r1, c0:c1, channel] = np.maximum(block, np.round(255.0 * cover).astype(np.uint8))
+    if channel == 2:   # no wood stands in the water
+      world[r0:r1, c0:c1, 1] = np.round(world[r0:r1, c0:c1, 1] * (1.0 - cover)).astype(np.uint8)
     if channel == 2:
       heights[r0:r1, c0:c1] -= course.carve(x, y) / z_span

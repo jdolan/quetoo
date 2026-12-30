@@ -73,6 +73,11 @@ MAIN = 3.5  # a street painted this far or more from its middle to its edge, 7 u
 LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as `terrainfu roadnet` does
 LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
 ALONG_PAD = 0.2  # what a vehicle's lane has to spare beyond the lane, in units
+DRIVEN = 4.0  # how far from the middle of a road that vehicles drive no block comes, if the lane says less: the 2.5 that a vehicle drives to the right of the
+              # middle (g_aces_vehicle.c's G_VEHICLE_LANE), its wheels' half track of up to 0.9, and room: on a side road the lane's 3.2 left a lorry's wheels in a wall
+CORNER = 8.0  # how far from a corner of the roads that vehicles drive no block comes, if the road turns at it by CORNER_TURN or more: a vehicle drives to the
+              # right of the corner by the lane over the cosine of half the turn, to twice the lane at most, 5, and the leg that leads to it runs out to that, so that a half track and room more than that are cleared
+CORNER_TURN = 25.0  # degrees: below it the lane's shift is under the lane's 2.57, and DRIVEN holds
 LEAST = 6.0  # the area, in units squared, under which a piece of a block is no block
 THIN = 1.5  # nor is one that is no wider than this, which is a sliver that quemap calls a microvolume
 
@@ -251,11 +256,21 @@ def along(path, fields, lane=LANE, main=MAIN):
     raise BlockError(f"{path}: {e}")
   where = {c.name: (c.x, c.y) for c in corners if c.name}
   out = []
+  ways = {}
   for c in corners:
     if c.target in where:
       a, b = (c.x, c.y), where[c.target]
       if a != b:
-        out.append((a, b, lane_of(fields, a, b, lane, main, ALONG_PAD)))
+        out.append((a, b, max(lane_of(fields, a, b, lane, main, ALONG_PAD), DRIVEN)))
+        ways.setdefault(a, []).append(b)
+        ways.setdefault(b, []).append(a)
+  # a corner where the road turns is cleared round, a square of CORNER: a strip that has no length, and reaches as far past its ends
+  for a, around in ways.items():
+    headings = [math.atan2(b[1] - a[1], b[0] - a[0]) for b in around]
+    # the sharpest turn a vehicle makes at it, in by one way and out by another: a straight road is 0, a road that doubles back 180
+    apart = [abs((y - x + math.pi) % (2 * math.pi) - math.pi) for i, x in enumerate(headings) for y in headings[i + 1:]]
+    if apart and math.pi - min(apart) >= math.radians(CORNER_TURN):
+      out.append((a, (a[0] + 0.01, a[1]), CORNER))
   return out
 
 
@@ -468,6 +483,18 @@ def step_to(extent, col, row):
   return extent.x0 + col * extent.dx, extent.y1 - row * extent.dy
 
 
+def crosses(over, land, box):
+  """Whether the road over water in `over` (a mask, within `box`) meets road on dry land at two places at least: a deck joins the
+  road's ends, and a road that stops in the water, as a quay or a jetty the painter drew, is not a bridge."""
+  from scipy import ndimage
+  import numpy as np
+  rows = slice(max(box[0].start - 3, 0), box[0].stop + 3)
+  cols = slice(max(box[1].start - 3, 0), box[1].stop + 3)
+  here = over[rows, cols]
+  ends, count = ndimage.label(ndimage.binary_dilation(here, iterations=2) & ~here & land[rows, cols], structure=np.ones((3, 3)))
+  return count >= 2 and int(np.count_nonzero(np.bincount(ends.ravel())[1:] >= 2)) >= 2
+
+
 def decks(terrain, ground, extent, rng, keep_out=()):
   """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
   half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
@@ -477,11 +504,14 @@ def decks(terrain, ground, extent, rng, keep_out=()):
   open_ = np.ones(terrain.shape[:2], bool)
   for outline in keep_out:
     clear(open_, outline)
-  labels, _ = ndimage.label((terrain[..., 0] > 127) & (terrain[..., 2] > 127), structure=np.ones((3, 3)))
+  road, water = terrain[..., 0] > 127, terrain[..., 2] > 127
+  labels, _ = ndimage.label(road & water, structure=np.ones((3, 3)))
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     rows, cols = rows + box[0].start, cols + box[1].start
     if len(rows) < SMALLEST or open_[rows, cols].mean() <= 0.5:
+      continue
+    if not crosses(labels == label, road & ~water, box):
       continue
     points = np.concatenate([np.stack((cols + a, rows + b), -1) for a in (-.5, .5) for b in (-.5, .5)])
     hull = ConvexHull(points)

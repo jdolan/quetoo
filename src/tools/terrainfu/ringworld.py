@@ -16,7 +16,7 @@ a metre a pixel over the whole world. Needs numpy, scipy and Pillow.
 import sys
 
 from .ringheights import SEED, coarse_land
-from .ringlines import DEPTH, LEVEL, RIVER_LENGTH, exits, lay_courses, profile_of_heightmap, river_shape, world_courses  # noqa: F401
+from .ringlines import DEPTH, LEVEL, RIVER_LENGTH, add_river_arguments, exits, lay_courses, profile_of_heightmap, river_rules, river_shape, world_courses  # noqa: F401
 
 WAVELENGTHS = (4000.0, 1600.0, 700.0, 300.0)
 WOODS = 0.12
@@ -91,6 +91,7 @@ def add_arguments(p):
   p.add_argument("--woods", type=float, default=WOODS, help=f"the share of the ring that is woods (default {WOODS})")
   p.add_argument("--ease", type=float, default=EASE, help=f"the distance over which the woods ease in from the map's edge (default {EASE:g})")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
+  add_river_arguments(p)
 
 
 def run(args) -> int:
@@ -130,8 +131,8 @@ def run(args) -> int:
   world[..., 1] = np.round(woods_mask(half, pixels, args.size, args.woods, args.ease, args.seed) * 255).astype(np.uint8)
   # a river or a road that leaves the map goes on over the ring: the rivers' beds are cut into its heights, and both are painted
   edge = profile_of_heightmap(own, args.size, args.z_range)
-  rivers, roads = world_courses(np.asarray(terrain), args.size, bed=lambda river: river_shape(river, edge))
-  lay_courses(world, heights, rivers, roads, half, RIVER_LENGTH, rhi - rlo)
+  rivers, roads = world_courses(np.asarray(terrain), args.size, bed=lambda river: river_shape(river, edge), **river_rules(args, args.ring_size, args.size))
+  lay_courses(world, heights, rivers, roads, half, rhi - rlo)
   world[at:at + inner, at:at + inner] = np.asarray(terrain.resize((inner, inner), Image.BILINEAR))
   Image.fromarray(np.round(np.clip(heights, 0.0, 1.0) * 65535.0).astype(np.uint16)).save(args.heightmap_out)
   Image.fromarray(world).save(args.terrain_out)

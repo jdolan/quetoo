@@ -686,9 +686,15 @@ along that heading with a slow sway, none at the border. A river keeps the shape
 below the line between its banks (`river_shape`), narrowing to a fifth of its width and shallowing to nothing by 5000 units out, where it dies
 into the land: `ring-world` paints it blue and cuts the bed into the world's heights, so that the water lies low, and `terrainfu ring
 --terrain` cuts the same bed into the ring's brushes, whose leaves follow it, down to 2.5 units off the ground for the first 3000 units
-(`zones`). There are no water brushes in the ring: the ground paints the water, as it does the land's. A road (a run of red no wider than 60
-units along a border, which is a road and not one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading
-over the last 1000, and no brushes. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8, and the ring's painting
+(`zones`). There are no water brushes in the ring: the ground paints the water, as it does the land's. A great river does not end in a
+field, and a map says so: `--river-keep N...` (the rivers numbered as they leave, round the map from its north border, each from its north to its
+south), to `ring` and to `ring-world` alike, keeps those as wide as they leave and no less deep, out to the world's edge, where `--river-widen
+N TIMES` has the river N that many times as wide; and `--river-join A B OUT` bends the river A, a creek or a dock beside a greater river, to run into
+the axis of B at OUT units out along it and end there. A lake that the map's border cuts, which leaves in as many runs as it has islands and banks
+there, is `--river-lake N...`: each goes straight out and ends in an oval, `--lake-length` units long, and the woods give way to a river's water. A road (a run of red no wider than 60 units along a border, which is a road and not
+one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading over the last 1000, and no brushes; where its
+course runs into a river's band it is cut short, to fade out before the bank (the ring has no bridges), and gone if that leaves it under 150
+units. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8, and the ring's painting
 of a field that the map paints too may differ from it in colour, so that the field changes in a straight line along the edge. The map's ground
 keeps its colours: `terrainfu ground --edge-soften 0.8 --edge-ease 350` takes its sharpness, over its outermost 350 units, 80% of the way to a
 texel of the ring's (`--edge-ring-size` over `--edge-ring-pixels`). The ring's ground, painted after the map's, takes the map's colours:

@@ -121,8 +121,10 @@ PRESETS = {
 PRESETS["london"] = {
   **PRESETS["farmland"],
   "road": (140, 135, 124),
-  # the Thames, brown as the map's own water is (aces/water-london: its average), for the ring, which paints the river where it leaves the map
-  "water": (98, 86, 62),
+  # the Thames, for the ring, which paints the river where it leaves the map: the brown that the map's own water is drawn at (aces/water-london), which is
+  # lighter than its texture's average, 98 86 62, by the sky's reflection. Set from the stills of the seam, 300 and 1500 m up, at noon and at 17:15 in
+  # summer: the two within 5 a channel late, and within 13 at noon, when the map's water is lighter far off and the ring's near
+  "water": (120, 111, 91),
   # the river's walls and wharves, in place of a bank of reeds
   "detail": {**PRESETS["farmland"]["detail"], "bank": ((122, 114, 100), 4.0)},
   "london": {
@@ -151,7 +153,7 @@ PRESETS["london"] = {
 PRESETS["london"]["seasons"] = {
   "autumn": {
     "road": (132, 126, 114),
-    "water": (124, 112, 90),
+    "water": (146, 137, 119),
     "detail": {"bank": ((112, 104, 90), 4.0)},
     "london": {
       "plots": {**PRESETS["london"]["london"]["plots"], "lawn": (106, 116, 62), "grass": (130, 122, 72),
@@ -162,7 +164,7 @@ PRESETS["london"]["seasons"] = {
   },
   "winter": {
     "road": (108, 104, 100),
-    "water": (98, 86, 62),  # the Thames has no winter or spring texture: the summer one, brown
+    "water": (120, 111, 91),  # the Thames has no winter or spring texture: the summer one, brown
     "detail": {"bank": ((104, 100, 92), 4.0)},
     "london": {
       # the pavements are swept and trodden through the snow
@@ -173,7 +175,7 @@ PRESETS["london"]["seasons"] = {
   },
   "spring": {
     "road": (144, 138, 126),
-    "water": (98, 86, 62),  # the Thames has no winter or spring texture: the summer one, brown
+    "water": (120, 111, 91),  # the Thames has no winter or spring texture: the summer one, brown
     "detail": {"bank": ((122, 114, 100), 4.0)},
     "london": {
       "plots": {**PRESETS["london"]["london"]["plots"], "lawn": (106, 140, 66), "grass": (126, 148, 74),
