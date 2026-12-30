@@ -3,7 +3,8 @@
 The chart is cartography only, from the heightmap, the terrain map, and the generated map's buildings: paper,
 the relief washed in sepia and lit from the north-west, wobbling contours every 10 units and heavier ones every 50,
 woods as a green wash stippled with trees, rivers in blue, roads as two inked lines over a tan fill, buildings as
-black blocks with a faint red tint over the villages, and a grid of 1000 unit squares.
+black blocks with a faint red tint over the villages, and a grid of 1000 unit squares. With the map's bridges, each
+is its deck between two heavy parapets, splayed at their ends, and a viaduct has its piers besides.
 
 With a front's mask, as `terrainfu front` draws, it draws the front as the trench maps of 1916 to 1918 did, where
 `terrainfu ground` paints it: the front-line trenches along both edges of no man's land, heavy, in the teeth of their
@@ -59,6 +60,12 @@ STUMP = np.array([70, 64, 40], np.float32) / 255
 # either way; and its wire a row of crosses, 32 units in front of it, one every 30
 TRENCH = {"trench": 4.0, "zigzag": (7.0, 48.0)}
 WIRE = (32.0, 30.0)
+
+# a bridge as a map's symbol, in the chart's pixels at 4 units to a pixel, larger than life so that it reads: half its deck,
+# its parapets' distance from its middle and their thickness, and how far their ends splay
+BRIDGE = {"deck": 4.2, "parapet": 5.4, "line": 1.7, "splay": 3.6}
+VIADUCT = 150.0  # units: a bridge as long as this or longer is drawn with its piers
+PIERS = (36.0, 2.8)  # units between a viaduct's piers, and how far each stands out from the parapet, in pixels
 
 BUILDINGS_MODELS = "models/mapobjects/buildings/"
 DEFAULT_FOOTPRINT = (10.0, 8.0)
@@ -445,6 +452,39 @@ def roads(cv, rgb, terrain, grain):
   return mix(rgb, ROAD_FILL, inner * 0.8)
 
 
+def bridges(cv, rgb, decks, grain):
+  """The bridges, as terrainfu.bridges reads them: a deck laid over the water and whatever else it crosses, washed as a road or
+  left as paper for the rails, between two heavy parapets with splayed ends. A viaduct's road is not in the terrain map, so
+  its deck is all that carries the road across the valley on the chart."""
+  from PIL import Image, ImageDraw
+  scale = 4
+  px = 4 / max(cv.mpp, 1) * cv.mpp  # units to a pixel of the symbol
+  layers = {kind: Image.new("L", (cv.pixels * scale, cv.pixels * scale), 0) for kind in ("road", "rail", "ink")}
+  draws = {kind: ImageDraw.Draw(layer) for kind, layer in layers.items()}
+  for b in decks:
+    def at(u, v, b=b):
+      x, y = cv.px(*b.world(u, v))
+      return x * scale, y * scale
+
+    def line(*points, at=at):
+      draws["ink"].line([at(u, v) for u, v in points], fill=255, width=max(1, round(BRIDGE["line"] * px / cv.mpp * scale)), joint="curve")
+
+    deck, parapet, splay = (BRIDGE[k] * px for k in ("deck", "parapet", "splay"))
+    end = b.half + 1.5 * px  # over the round end of a road that stops at its bridge
+    draws["rail" if b.kind == "rail" else "road"].polygon([at(-end, -deck), at(end, -deck), at(end, deck), at(-end, deck)], fill=255)
+    for side in (-1, 1):
+      line((-b.half - splay, side * (parapet + splay)), (-b.half, side * parapet), (b.half, side * parapet), (b.half + splay, side * (parapet + splay)))
+      if b.length >= VIADUCT:
+        piers = max(int(b.length / PIERS[0]), 2)
+        for i in range(1, piers):
+          u = -b.half + b.length * i / piers
+          line((u, side * parapet), (u, side * (parapet + PIERS[1] * px)))
+  soft = {kind: np.asarray(layer.resize((cv.pixels, cv.pixels), Image.LANCZOS), np.float32) / 255 for kind, layer in layers.items()}
+  rgb = mix(rgb, PAPER, np.maximum(soft["road"], soft["rail"]))
+  rgb = mix(rgb, ROAD_FILL, soft["road"] * 0.8)
+  return ink(rgb, INK, soft["ink"] * 1.1, grain)
+
+
 def blocks_of(cv, built, larger=2.2):
   """A mask of buildings' footprints, `larger` than life, drawn at twice the chart's size: a house a little larger
   than it is, so that a village reads."""
@@ -498,11 +538,11 @@ def grid(cv, rgb, spacing, grain):
   return ink(rgb, GRID, ndimage.gaussian_filter(lines, 0.45) * 0.55, grain)
 
 
-def chart(heights, terrain, built, size, z_range, pixels, seed, spacing=1000.0, front=None, rails=None):
+def chart(heights, terrain, built, size, z_range, pixels, seed, spacing=1000.0, front=None, rails=None, decks=None):
   """The chart of a terrain, as an array of `pixels` square of RGB bytes.
 
   `rails`, if given, is the railway's lines, or its mask over the terrain's extent, `<map>-rails.png`: a heavy line with cross-ties,
-  over the roads.
+  over the roads. `decks`, if given, are the map's bridges, drawn over the roads and under the rails.
   `front`, if given, is a mask of no man's land over the terrain's extent, as `terrainfu front` draws, and the
   chart draws the front by it. Its ink comes from a random stream of its own, so that the chart beyond the front
   is the chart without it, pixel for pixel: it changes only where the mask is above 0, and the few pixels that a
@@ -529,6 +569,8 @@ def chart(heights, terrain, built, size, z_range, pixels, seed, spacing=1000.0, 
   if mask is not None:
     rgb = trenchworks(cv, rgb, mask, terrain, frng, grain)
   rgb = roads(cv, rgb, terrain, grain)
+  if decks:
+    rgb = bridges(cv, rgb, decks, grain)
   if rails is not None:
     from .rails import chart_lines
     rgb = chart_lines(rails, cv, grain, rgb, INK)
@@ -550,6 +592,8 @@ def add_arguments(p):
                                                  "trenches, wire and shelled ground are drawn, and its woods cleared")
   p.add_argument("--rails", metavar="FILE", help="the railway: the corners of its `_rails.ent`, or its mask over the same extent, white, "
                                                  "`<map>-rails.png`: it is drawn as a heavy line with cross-ties")
+  p.add_argument("--bridges", metavar="FILE", help="the map's bridges, a JSON file as `terrainfu bridges` writes it: each is drawn as a bridge, "
+                                                   "a viaduct with its piers")
   p.add_argument("--pixels", type=int, default=4096, help="the chart's width and height (default 4096)")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
   p.add_argument("--grid", type=float, default=1000.0, help="the grid's squares' sides, in units (default 1000)")
@@ -570,8 +614,13 @@ def run(args) -> int:
     front = load_gray(args.front, ChartError) if args.front else None
     from .rails import read as read_rails
     rails = read_rails(args.rails, args.size[0], ChartError) if args.rails else None
+    from .bridges import BridgeError, read as read_bridges
+    try:
+      decks = read_bridges(args.bridges) if args.bridges else None
+    except BridgeError as e:
+      raise ChartError(str(e)) from e
     built = read_buildings(args.map, args.buildings)
-    rgb = chart(heights, terrain, built, args.size[0], args.z_range, args.pixels, args.seed, args.grid, front, rails)
+    rgb = chart(heights, terrain, built, args.size[0], args.z_range, args.pixels, args.seed, args.grid, front, rails, decks)
     Image.fromarray(rgb, "RGB").save(args.output, quality=args.quality, optimize=True)
   except (ChartError, OSError) as e:
     print(f"terrainfu chart: {e}", file=sys.stderr)
