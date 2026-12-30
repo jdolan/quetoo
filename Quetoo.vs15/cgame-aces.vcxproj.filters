@@ -567,6 +567,9 @@
     <ClInclude Include="..\src\game\aces\bg_clouds.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_vegetation.h">
+      <Filter>src\game\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\common\bg_weather.h">
       <Filter>src\game\common</Filter>
     </ClInclude>
@@ -1095,6 +1098,9 @@
       <Filter>src\game\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_vehicle.c">
+      <Filter>src\game\aces</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\game\aces\bg_vegetation.c">
       <Filter>src\game\aces</Filter>
     </ClCompile>
     <ClCompile Include="..\src\game\aces\bg_flight.c">

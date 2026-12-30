@@ -23,9 +23,10 @@
 
 #include "shared/shared.h"
 #include "collision/cm_types.h"
+#include <SDL3/SDL_surface.h>
 #include <Objectively/Vector.h>
 
-#define GAME_API_VERSION 52
+#define GAME_API_VERSION 53
 
 /**
  * @brief Server flags for `GameEntity`.
@@ -365,6 +366,18 @@ typedef struct {
    * @param buffer The buffer.
    */
   void (*FreeFile)(void *buffer);
+
+  /**
+   * @brief Loads an image, as the client game's `LoadSurface` does, in 32-bit pixels.
+   * @param name The image name, as `"charts/cappy/terrain"`.
+   * @return The surface, which the caller frees with `FreeSurface`, or `NULL` if it could not be loaded.
+   */
+  SDL_Surface *(*LoadSurface)(const char *name);
+
+  /**
+   * @brief Frees a surface loaded via `LoadSurface`, so that the game module links no SDL of its own.
+   */
+  void (*FreeSurface)(SDL_Surface *surface);
 
   /**
    * @brief Creates the specified directory (and any ancestors) in the game's write directory.

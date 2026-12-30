@@ -614,6 +614,10 @@
 		ACE5D8000000000000000002 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE5D8000000000000000003 /* bg_flight.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000001 /* bg_flight.c */; };
 		ACE5D8000000000000000102 /* bg_aircraft.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE5D8000000000000000101 /* bg_aircraft.c */; };
+		ACE9DC36D6C82A6050B87428 /* bg_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE95D592DB263A9E7253C4E /* bg_vegetation.c */; };
+		ACE965FB45EC8B7496BA8A4C /* bg_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE95D592DB263A9E7253C4E /* bg_vegetation.c */; };
+		ACE94290F59FA451F431B3FA /* bg_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE95D592DB263A9E7253C4E /* bg_vegetation.c */; };
+		ACE95D0660AE7C3308A07FF8 /* g_aces_vegetation.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE908D4B28E0B39995222C7 /* g_aces_vegetation.c */; };
 		ACE92CE7DFC3AE8B59A20E17 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
 		ACE9BA9AE38234124AC72531 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
 		ACE97B398888E2114862DD65 /* bg_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */; };
@@ -3638,6 +3642,9 @@
 		ACE5D6000000000000000006 /* JoystickViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = JoystickViewController.json; sourceTree = "<group>"; };
 		ACE5D8000000000000000001 /* bg_flight.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_flight.c; sourceTree = "<group>"; };
 		ACE5D8000000000000000101 /* bg_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_aircraft.c; sourceTree = "<group>"; };
+		ACE95D592DB263A9E7253C4E /* bg_vegetation.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_vegetation.c; sourceTree = "<group>"; };
+		ACE91960754A23CBCB94EF15 /* bg_vegetation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_vegetation.h; sourceTree = "<group>"; };
+		ACE908D4B28E0B39995222C7 /* g_aces_vegetation.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_vegetation.c; sourceTree = "<group>"; };
 		ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_vehicle.c; sourceTree = "<group>"; };
 		ACE5D9000000000000000001 /* cg_parts.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_parts.c; sourceTree = "<group>"; };
 		ACE5D9000000000000000002 /* cg_parts.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cg_parts.h; sourceTree = "<group>"; };
@@ -5482,12 +5489,15 @@
 			children = (
 				ACE5D4000000000000000101 /* bg_aircraft.h */,
 				ACE94B8D51F51D7BE0591F3C /* bg_vehicle.h */,
+				ACE91960754A23CBCB94EF15 /* bg_vegetation.h */,
 				ACE5D4000000000000000001 /* bg_flight.h */,
 				B0A7E3000000000000000001 /* bg_clouds.h */,
 				ACE500000000000000000001 /* bg_item.h */,
 				ACE500000000000000000002 /* bg_item.c */,
 				ACE5D8000000000000000101 /* bg_aircraft.c */,
 				ACE9F2BAE611421B5AF6D41C /* bg_vehicle.c */,
+				ACE95D592DB263A9E7253C4E /* bg_vegetation.c */,
+				ACE908D4B28E0B39995222C7 /* g_aces_vegetation.c */,
 				ACE5D8000000000000000001 /* bg_flight.c */,
 				B0A7E2000000000000000001 /* bg_clouds.c */,
 				ACE5D2000000000000000001 /* bg_pmove.c */,
@@ -9305,6 +9315,7 @@
 				ACE500000000000000000013 /* bg_item.c in Sources */,
 				ACE5D8000000000000000102 /* bg_aircraft.c in Sources */,
 				ACE943D91107ACB7ABFBEDF3 /* bg_vehicle.c in Sources */,
+				ACE9DC36D6C82A6050B87428 /* bg_vegetation.c in Sources */,
 				ACE5D8000000000000000002 /* bg_flight.c in Sources */,
 				B0A7E2000000000000000002 /* bg_clouds.c in Sources */,
 				ACE5F1000000000000000002 /* bg_weather.c in Sources */,
@@ -9338,6 +9349,7 @@
 				A52C41648D1C4311EFF97958 /* g_aces_flight.c in Sources */,
 				A5B5BE5C4795BFA4A735EAA9 /* g_aces_wreck.c in Sources */,
 				ACE9575497A24DF48F7FBE3C /* g_aces_vehicle.c in Sources */,
+				ACE95D0660AE7C3308A07FF8 /* g_aces_vegetation.c in Sources */,
 				ACE9CD92399CFB1E1671EE8C /* g_aces_road.c in Sources */,
 				A55793D1A87EF11B7E887A28 /* g_aces_weapon.c in Sources */,
 				A51EC4D77AC24DADA0AE14AD /* g_aces_level.c in Sources */,
@@ -9442,6 +9454,7 @@
 				ACE5000000000000000000BA /* bg_item.c in Sources */,
 				ACE5D8000000000000000103 /* bg_aircraft.c in Sources */,
 				ACE97B398888E2114862DD65 /* bg_vehicle.c in Sources */,
+				ACE965FB45EC8B7496BA8A4C /* bg_vegetation.c in Sources */,
 				ACE5D8000000000000000003 /* bg_flight.c in Sources */,
 				B0A7E2000000000000000003 /* bg_clouds.c in Sources */,
 				ACE5F1000000000000000003 /* bg_weather.c in Sources */,
@@ -9579,6 +9592,7 @@
 			files = (
 				ACE7E5000000000000000050 /* check_aces_placement.c in Sources */,
 				ACE7E5F00000000000001001 /* cg_aces_placement.c in Sources */,
+				ACE94290F59FA451F431B3FA /* bg_vegetation.c in Sources */,
 				ACE7E5000000000000000051 /* tests.c in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

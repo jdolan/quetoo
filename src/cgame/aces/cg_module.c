@@ -57,7 +57,6 @@ Cvar *cg_chartZoom;
 Cvar *cg_units;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
-Cvar *cg_vegetationDensity;
 Cvar *cg_vegetationDistance;
 Cvar *cg_seats[MAX_AIRCRAFT];
 
@@ -1213,7 +1212,6 @@ void Cg_Module_Init(void) {
   cg_forceLiveries = cgi.AddCvar("cg_forceLiveries", "0", CVAR_ARCHIVE, "Force all other pilots' aircraft, and their wrecks, into their type's default livery, so that their liveries, each of which takes much video memory, are not loaded.");
 
   cg_grassDensity = cgi.AddCvar("cg_grassDensity", "1", CVAR_ARCHIVE, "The density of the grass a map grows around the camera (misc_grass), as a multiple of the map's, or 0 for none.");
-  cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
   cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them to the horizon.");
   cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft that fly are drawn at any distance.");

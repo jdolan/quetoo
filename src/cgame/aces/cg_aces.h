@@ -146,7 +146,6 @@ extern Cvar *cg_forceLiveries;
  * and Trees.
  */
 extern Cvar *cg_grassDensity;
-extern Cvar *cg_vegetationDensity;
 
 /**
  * @brief The distances, in metres, to which a map's buildings, its trees and its grass are drawn, each
