@@ -494,6 +494,46 @@ class DecksTest(unittest.TestCase):
     self.assertIsNone(crossings[0].get("bridge"))
     self.assertEqual(len(cut.edges), 2, "cut in two, the water between them left off")
 
+@unittest.skipIf(bridges is None, "needs numpy, scipy and scikit-image")
+class StrokesTest(unittest.TestCase):
+  """A map's bridges painted as a layer, and read back."""
+
+  def decks(self):
+    return [bridges.Bridge("x", "road", -1619.4, 3326.3, 291.0, 125.6, 8.0), bridges.Bridge("x", "rail", 433.4, 1295.2, 183.1, 163.6, 4.0),
+            bridges.Bridge("x", "road", -3844.1, 918.2, 232.7, 184.2, 6.0)]
+
+  def test_a_painted_deck_is_read_back_within_a_unit(self):
+    decks = self.decks()
+    found, said = bridges.from_strokes(bridges.paint(decks, 12000.0, 4096), 12000.0)
+    self.assertEqual(said, [])
+    self.assertEqual([b.name for b in found], ["b1", "b2", "b3"], "numbered from the north")
+    for want in sorted(decks, key=lambda b: -b.y):
+      got = found[sorted(decks, key=lambda b: -b.y).index(want)]
+      self.assertLess(math.hypot(got.x - want.x, got.y - want.y), 1.5)
+      self.assertLess(abs((got.heading - want.heading + 90) % 180 - 90), 0.3)
+      self.assertLess(abs(got.length - want.length), 1.5)
+
+  def test_widths_come_from_what_the_stroke_joins(self):
+    found, _ = bridges.from_strokes(bridges.paint(self.decks()[:1], 12000.0, 4096), 12000.0, lambda *ends: ("rail", 4.0))
+    self.assertEqual((found[0].kind, found[0].width), ("rail", 4.0))
+
+  def test_a_stroke_too_short_for_a_bridge_is_said_and_left_out(self):
+    short = bridges.Bridge("x", "road", 0.0, 0.0, 0.0, 12.0, 8.0)
+    found, said = bridges.from_strokes(bridges.paint([short], 12000.0, 4096), 12000.0)
+    self.assertEqual(found, [])
+    self.assertEqual(len(said), 1)
+
+  def test_a_road_through_water_without_a_deck_is_named_and_a_dip_is_not(self):
+    wet = lambda x, y: -50 < x < 50
+    line = [[(-200.0, 0.0), (200.0, 0.0)]]
+    out = bridges.check([], [], wet, lambda x, y: False, 400.0, lines=line)
+    self.assertEqual(len(out), 1)
+    self.assertIn("100 units of water", out[0])
+    dip = lambda x, y: -4 < x < 4
+    self.assertEqual(bridges.check([], [], dip, lambda x, y: False, 400.0, lines=line), [])
+    deck = bridges.Bridge("b1", "road", 0.0, 0.0, 0.0, 130.0, 8.0)
+    self.assertEqual(bridges.check([deck], [], wet, lambda x, y: False, 400.0, lines=line), [])
+
 
 if __name__ == "__main__":
   unittest.main()

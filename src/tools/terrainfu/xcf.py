@@ -19,6 +19,10 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
                along it, and it is written as `<map>-rails.png`, and the woods are cleared from under it as from a road. The
                layer is what a railway is, and it is read as it is painted
 
+  bridges*     the bridges, a stroke painted from one bank to the other wherever a road or a railway is carried over water, one connected
+               stroke to each (a map need not have one): it is written as `<map>-bridges.png`, as opaque as it is painted, which
+               `terrainfu bridges --strokes` reads the decks from. Nothing else of the map is changed by it
+
 A layer of `roads*` or `forest*` whose name ends in `-aerodromes` is the road that `terrainfu aerodromes` lays to each
 aerodrome, or the trees along it. It is a road, or woods, as any other of its group, but for this: it is left out of
 `<map>-houses.png`, the terrain map as it is without such layers, which `sceneryfu` reads instead of the terrain map,
@@ -47,7 +51,7 @@ from glob import glob
 
 GROUPS = ("forest", "roads", "water", "city", "front", "heightmap")
 # groups that a map may lack: a map without railways has no layer of them
-OPTIONAL = ("rails",)
+OPTIONAL = ("rails", "bridges")
 # a layer of one of these groups whose name ends in APART is the aerodromes' roads and the trees along them, which the terrain
 # map has and the houses image does not: they are rendered as groups of their own, `roads-aerodromes` and `forest-aerodromes`
 APART = "-aerodromes"
@@ -387,6 +391,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     made["houses"] = Image.fromarray(houses, "RGB")
   if drawn is not None:
     made["rails"] = Image.fromarray(np.where(drawn, 255, 0).astype(np.uint8), "L")
+  if "bridges" in groups and (opacity("bridges") >= 0.5).any():
+    made["bridges"] = Image.fromarray(np.round(opacity("bridges") * 255).astype(np.uint8), "L")
   if grade is not None:
     # what the grading moved, and the ring about it, at the heightmap's pixels: the brushes lay it in fine leaves (`terrainfu brushes --rail-footprint`)
     made["grade"] = Image.fromarray(np.where(grade["footprint"], 255, 0).astype(np.uint8), "L")
