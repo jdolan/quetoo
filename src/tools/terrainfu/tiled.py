@@ -13,6 +13,8 @@ import mmap
 import multiprocessing
 import os
 import sys
+import shutil
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -35,13 +37,89 @@ class Shared:
     self.array = np.frombuffer(self.mm, dtype).reshape(self.shape)
 
 
-def halo_for(texel: float, cell: float, detail: float, want_relief: bool) -> int:
+def halo_for(texel: float, cell: float, detail: float, want_relief: bool, presets=()) -> int:
   """The texels about a tile that its filters reach into. The painter's own reach is about 130 units; the relief's finest blur, of `detail` metres, 4 sigmas of it
   (its broad blur is of the whole picture, made once)."""
   units = 160.0
+  for preset in presets:
+    # the water that stands over low ground reaches so far from a beck
+    for key in ("flood", "meadows"):
+      if key in preset:
+        units = max(units, preset[key]["reach"] + 30.0)
   if want_relief:
     units = max(units, 4.0 * detail + 40.0)
   return int(np.ceil(units / texel)) + 8
+
+
+def release_memory():
+  """Gives back to the system what the allocator holds of freed arrays: the planning's transients are gigabytes, and the workers are forked after it."""
+  import ctypes
+  import gc
+  gc.collect()
+  try:
+    libc = ctypes.CDLL(None)
+    if hasattr(libc, "malloc_zone_pressure_relief"):  # macOS
+      libc.malloc_zone_pressure_relief(None, 0)
+    elif hasattr(libc, "malloc_trim"):  # glibc
+      libc.malloc_trim(0)
+  except OSError:
+    pass
+
+
+SPILL_MIN = 4 << 20  # an array of at least this many bytes is spilled
+
+
+def spill(a, folder: str, name: str):
+  """An array that is only read from now on, as a memory-mapped file under `folder`: the workers share its pages, and the system may take them back, where
+  the array in memory is private to the process that made it and cannot be."""
+  if not isinstance(a, np.ndarray) or a.nbytes < SPILL_MIN or isinstance(a, np.memmap):
+    return a
+  path = os.path.join(folder, name + ".raw")
+  np.ascontiguousarray(a).tofile(path)
+  return np.memmap(path, dtype=a.dtype, mode="r", shape=a.shape)
+
+
+def spill_group(grp, folder: str, index: int):
+  """The arrays that a group's tiles only read (its inputs, its plan, its broad land), spilled, and what the generators drew for its noise."""
+  from . import ground as g
+  done = {}  # an array that two names hold stays one
+
+  def once(a, name):
+    if id(a) not in done:
+      done[id(a)] = (a, spill(a, folder, f"g{index}-{name}"))  # the original is kept until the end, so that its id is not another's
+    return done[id(a)][1]
+
+  inp = grp.inp
+  for name in ("heights", "terrain", "front", "city", "garden_city", "survey"):
+    value = getattr(inp, name, None)
+    if isinstance(value, np.ndarray):
+      setattr(inp, name, once(value, name))
+  if inp.rails is not None:
+    for name in ("bed", "sleepers", "raised"):
+      setattr(inp.rails, name, once(getattr(inp.rails, name), "rails-" + name))
+  if inp.road_widths is not None:
+    for name, value in list(vars(inp.road_widths).items()):
+      if isinstance(value, np.ndarray):
+        setattr(inp.road_widths, name, once(value, "widths-" + name))
+  plan = grp.plan
+  if plan is not None:
+    for name, value in list(vars(plan).items()):
+      if isinstance(value, np.ndarray):
+        setattr(plan, name, once(value, "plan-" + name))
+      elif hasattr(value, "__dict__"):
+        for sub, v in list(vars(value).items()):
+          if isinstance(v, np.ndarray):
+            setattr(value, sub, once(v, f"plan-{name}-{sub}"))
+      elif isinstance(value, tuple) and value and all(isinstance(v, np.ndarray) for v in value):
+        setattr(plan, name, tuple(once(v, f"plan-{name}-{k}") for k, v in enumerate(value)))
+      elif isinstance(value, tuple):
+        if value and isinstance(value[0], tuple) and isinstance(value[0][0], np.ndarray):  # the villages' zones, and their size
+          setattr(plan, name, (tuple(once(v, f"plan-{name}-{k}") for k, v in enumerate(value[0])), value[1]))
+  if grp.broad is not None:
+    grp.broad = once(grp.broad, "broad")
+  for key, hit in list(g.LATTICES.items()):
+    if isinstance(hit[0], np.ndarray) and hit[0].nbytes >= SPILL_MIN:
+      g.LATTICES[key] = (spill(hit[0], folder, f"lattice-{abs(hash(key))}"), hit[1], hit[2])
 
 
 def to_u8(a):
@@ -81,62 +159,61 @@ def group_key(args):
           args.preset, args.seed, bool(getattr(args, "front_coarse", False)))
 
 
-def prepare(jobs, notes=None):
-  """The groups of the `terrainfu ground` commands in `jobs`, each a parsed argument list, in order, with their inputs read and their plans made."""
+def group_jobs(jobs):
+  """The `terrainfu ground` commands in `jobs`, parsed, as lists of those painted over the same heightmap and terrain, the seasons of one picture, in order."""
+  groups = {}
+  for args in jobs:
+    groups.setdefault(group_key(args), []).append(args)
+  return list(groups.values())
+
+
+def prepare_group(argl, notes=None):
+  """A group: its inputs read, its plan made, its lattices drawn."""
   from . import ground as g
   from . import plan as planmod
-  groups = {}
-  order = []
-  for args in jobs:
-    key = group_key(args)
-    if key not in groups:
-      groups[key] = []
-      order.append(key)
-    groups[key].append(args)
-  out = []
-  for key in order:
-    argl = groups[key]
-    first = argl[0]
+  first = argl[0]
+  began = time.time()
+  inp = g.load_inputs(first)
+  if notes:
+    notes("read", time.time() - began, first.output)
+  pics = []
+  for args in argl:
+    preset = g.season_preset(g.PRESETS[args.preset], args.season)
+    if getattr(args, "fields_size", None):
+      preset = g.ring_preset(preset, args.season)
+    if getattr(args, "earth", None):
+      preset = {**preset, "earth": tuple(args.earth)}
+    if getattr(args, "front_earth", None):
+      preset = {**preset, "front_earth": tuple(args.front_earth)}
+    seed = preset["seed"] if args.seed is None else args.seed
+    pics.append(Picture(args, preset, seed, inp.pixels))
+  grp = Group(group_key(first), pics, inp)
+  grp.whole = sorted({k for p in pics for k in g.unwindowed(p.preset)})
+  if grp.whole:
+    return grp
+  first_pic = pics[0]
+  grp.plan = planmod.make_plan(inp, first_pic.preset, first_pic.seed, inp.coarse_front, notes=(lambda n, s: notes(n, s, first.output)) if notes else None)
+  texel = inp.size[0] / inp.pixels
+  want_relief = any(p.relief for p in pics)
+  if want_relief:
     began = time.time()
-    inp = g.load_inputs(first)
+    grp.broad = g.broad_land(inp.heights, inp.z_range, first.cell, inp.pixels, inp.size).astype(np.float32)
     if notes:
-      notes("read", time.time() - began, first.output)
-    pics = []
-    for args in argl:
-      preset = g.season_preset(g.PRESETS[args.preset], args.season)
-      if getattr(args, "fields_size", None):
-        preset = g.ring_preset(preset, args.season)
-      if getattr(args, "earth", None):
-        preset = {**preset, "earth": tuple(args.earth)}
-      if getattr(args, "front_earth", None):
-        preset = {**preset, "front_earth": tuple(args.front_earth)}
-      seed = preset["seed"] if args.seed is None else args.seed
-      pics.append(Picture(args, preset, seed, inp.pixels))
-    grp = Group(key, pics, inp)
-    grp.whole = sorted({k for p in pics for k in g.unwindowed(p.preset)})
-    if grp.whole:
-      out.append(grp)
-      continue
-    first_pic = pics[0]
-    grp.plan = planmod.make_plan(inp, first_pic.preset, first_pic.seed, inp.coarse_front, notes=(lambda n, s: notes(n, s, first.output)) if notes else None)
-    texel = inp.size[0] / inp.pixels
-    want_relief = any(p.relief for p in pics)
-    if want_relief:
-      began = time.time()
-      grp.broad = g.broad_land(inp.heights, inp.z_range, first.cell, inp.pixels, inp.size)
-      if notes:
-        notes("broad land", time.time() - began, first.output)
-    grp.halo = halo_for(texel, first.cell, first.height_detail, want_relief)
-    # the lattices of every season, drawn in order and once, on a window of a few texels; the workers read them
-    began = time.time()
-    for pic in pics:
-      win = Window(inp.pixels, (0, 8), (0, 8))
-      g.ground(**inp.arguments(pic.preset, pic.seed, plan=grp.plan, win=win))
-      MEMO.clear()
-    if notes:
-      notes("lattices", time.time() - began, first.output)
-    out.append(grp)
-  return out
+      notes("broad land", time.time() - began, first.output)
+  grp.halo = halo_for(texel, first.cell, first.height_detail, want_relief, [p.preset for p in pics])
+  # the lattices of every season, drawn in order and once, on a window of a few texels; the workers read them
+  began = time.time()
+  for pic in pics:
+    g.ground(**inp.arguments(pic.preset, pic.seed, plan=grp.plan, win=Window(inp.pixels, (0, 8), (0, 8))))
+    MEMO.clear()
+  if notes:
+    notes("lattices", time.time() - began, first.output)
+  return grp
+
+
+def prepare(jobs, notes=None):
+  """The groups of `jobs`, each prepared: for a look at the planning alone."""
+  return [prepare_group(argl, notes) for argl in group_jobs(jobs)]
 
 
 def paint_tile(task):
@@ -279,78 +356,94 @@ def carry_moat(grp, maps, log):
     del rgb
 
 
-def run(jobs, workers: int = None, tile: int = 1024, log=None, written=None):
+def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
   """Paints the grounds that `jobs`, parsed `terrainfu ground` arguments, ask for, writes their files, and returns the seconds taken by part.
 
-  `written(path)` is told of each picture the moment it is in place. A picture the moat needs of the map (`--edge-map`) is waited for."""
+  The groups go one at a time, each planned when the one before it is painted and its arrays are let go, so that the machine holds one group's plan and no more;
+  the moat's (`--edge-map`) after the map's, whose picture it carries past the map's edge. `written(path)` is told of each picture the moment it is in place."""
   log = log or (lambda *a: print(*a, file=sys.stderr))
   workers = workers or max(1, (os.cpu_count() or 2))
   began = time.time()
-  times = {}
+  times = {"planning": 0.0, "tiles": 0.0, "encoding": 0.0}
 
   def notes(name, seconds, output=None):
-    import resource
-    log(f"terrainfu tiles: {os.path.basename(output or '')}: {name} {seconds:.1f} s, peak {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**30:.1f} GB")
+    log(f"terrainfu tiles: {os.path.basename(output or '')}: {name} {seconds:.1f} s")
     times[name] = times.get(name, 0.0) + seconds
 
-  global GROUPS
-  GROUPS = prepare(jobs, notes)
-  times["planning"] = time.time() - began
-
-  # the map's own grounds come before the moat's, which carry the map's colours
-  tasks = []
-  for gi, grp in enumerate(GROUPS):
-    if grp.whole:
-      continue
-    tl = tiles_of(grp.inp.pixels, tile)
-    grp.count = len(tl)
-    tasks += [(gi, t) for t in tl]
-
-  painted = time.time()
-  encoders = ThreadPoolExecutor(4, thread_name_prefix="encode")
+  folder = tempfile.mkdtemp(prefix="terrainfu-")
+  encoders = ThreadPoolExecutor(2, thread_name_prefix="encode")
   futures = []
-  maps = {}  # the pictures that are done, by path, as arrays: for the moat
+  maps = {}  # the map's pictures, as arrays, for the moat's
+  try:
+    global GROUPS
+    ordered = sorted(group_jobs(jobs), key=lambda argl: bool(getattr(argl[0], "edge_map", None)))
+    for index, argl in enumerate(ordered):
+      mark = time.time()
+      grp = prepare_group(argl, notes)
+      GROUPS = [grp]
+      if not grp.whole:
+        spill_group(grp, folder, index)
+        release_memory()
+      times["planning"] += time.time() - mark
+      name = os.path.basename(argl[0].output)
+      mark = time.time()
+      if grp.whole:
+        log(f"terrainfu tiles: {name}: painted whole, for {', '.join(grp.whole)}")
+        paint_whole(grp)
+      else:
+        paint_tiles(grp, workers, tile, log)
+      times["tiles"] += time.time() - mark
+      log(f"terrainfu tiles: {name}: painted, {time.time() - mark:.0f} s")
+      mark = time.time()
+      moat = any(getattr(p.args, "edge_map", None) for p in grp.pics)
+      if moat:
+        carry_moat(grp, maps, log)
+      else:
+        for pic in grp.pics:
+          maps[os.path.abspath(pic.args.output)] = pic.rgb.array
+      for pic in grp.pics:
+        futures.append(encoders.submit(encode, pic, written))
+      times["encoding"] += time.time() - mark
+      report_heights(grp, log)
+      # what the group planned is let go before the next is planned
+      grp.plan = grp.broad = None
+      from . import ground as g
+      g.LATTICES.clear()
+      release_memory()
+    mark = time.time()
+    for f in futures:
+      f.result()
+    times["encoding"] += time.time() - mark
+  finally:
+    encoders.shutdown()
+    shutil.rmtree(folder, ignore_errors=True)
+  times["total"] = time.time() - began
+  return times
 
-  def finish(grp):
-    waits = [p for p in grp.pics if getattr(p.args, "edge_map", None)]
-    for pic in grp.pics:
-      if not getattr(pic.args, "edge_map", None):
-        maps[os.path.abspath(pic.args.output)] = pic.rgb.array
-    if waits:
-      return  # the moat is carried and encoded at the end, when the map is in
-    for pic in grp.pics:
-      futures.append(encoders.submit(encode, pic, written))
 
+def paint_tiles(grp, workers: int, tile: int, log):
+  """A group's tiles, on `workers` processes forked now, so that they read its plan as it stands."""
+  tl = tiles_of(grp.inp.pixels, tile)
+  grp.count = len(tl)
   ctx = multiprocessing.get_context("fork")
   with ctx.Pool(workers, initializer=_worker_start) as pool:
-    for gi, counts in pool.imap_unordered(paint_tile, tasks, chunksize=1):
-      grp = GROUPS[gi]
+    for gi, counts in pool.imap_unordered(paint_tile, [(0, t) for t in tl], chunksize=1):
       grp.done += 1
       for pic, (b, w) in zip(grp.pics, counts):
         pic.black += b
         pic.white += w
-      if grp.done == grp.count:
-        log(f"terrainfu tiles: {os.path.basename(grp.pics[0].args.output)} painted, {time.time() - painted:.0f} s into the tiles")
-        finish(grp)
-  times["tiles"] = time.time() - painted
-  # what is not yet painted in tiles: whole, one after another, then as the rest
-  for grp in GROUPS:
-    if grp.whole:
-      log(f"terrainfu tiles: {os.path.basename(grp.pics[0].args.output)}: painted whole, for {', '.join(grp.whole)}")
-      whole = time.time()
-      paint_whole(grp)
-      times["whole"] = times.get("whole", 0.0) + time.time() - whole
-      finish(grp)
 
-  encoding = time.time()
-  for grp in GROUPS:
-    if any(getattr(p.args, "edge_map", None) for p in grp.pics):
-      carry_moat(grp, maps, log)
-      for pic in grp.pics:
-        futures.append(encoders.submit(encode, pic, written))
-  for f in futures:
-    f.result()
-  encoders.shutdown()
-  times["encoding"] = time.time() - encoding
-  times["total"] = time.time() - began
-  return times
+
+def report_heights(grp, log):
+  """What `terrainfu ground` says of the height image it wrote: its range, and the share of it that is black and white."""
+  from . import ground as g
+  for pic in grp.pics:
+    args = pic.args
+    if not args.height_image:
+      continue
+    depth = tuple(args.height_range)
+    texels = grp.inp.pixels ** 2
+    texel = args.size[0] / args.pixels
+    log(f"terrainfu ground: the height is the relief less its {args.height_detail:g} m blur, from {depth[0]:+g} m (black, {100 * pic.black / texels:.1f}% of it) "
+        f"to {depth[1]:+g} m (white, {100 * pic.white / texels:.1f}%): `parallax {g.true_parallax(depth, texel):.2f}` shifts the ground as deep, at {texel:.2f} m a texel; "
+        f"flat ground lies at {g.flat_height(depth):.3f} of it, `parallax_plane {g.flat_height(depth):.3f}`")

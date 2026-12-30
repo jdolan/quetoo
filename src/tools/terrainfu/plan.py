@@ -27,7 +27,7 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
   sx = size[0]
   texel = sx / pixels
   plan = SimpleNamespace(road_edge=None, road_width=None, river_edge=None, front=None, craters=None, craters_state=None, girdle=None, holes=None,
-                         lie_std=None)
+                         paths=None, lie_std=None)
   terrain = inp.terrain
   if terrain is None and inp.front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)
@@ -35,7 +35,8 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
   if terrain is not None:
     def edges():
       (road_edge, road_width), river_edge = (painted_road_edges(terrain[..., 0], pixels, texel, inp.road_widths), river_edge_distance(terrain[..., 2], pixels, texel))
-      return road_edge, road_width, river_edge
+      f32 = lambda a: None if a is None else np.asarray(a, dtype=np.float32)
+      return f32(road_edge), f32(road_width), f32(river_edge)
     plan.road_edge, plan.road_width, plan.river_edge = timed("road and river edges", edges)
 
   if inp.front is not None and "front" in preset:
@@ -44,7 +45,7 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
     rivers = None if terrain is None else at_texels(terrain[..., 2], pixels)
     if not coarse_front:
       d, axis, reach = timed("front lines", lambda: line_fields(mask, size, p["level"], rivers))
-      plan.front = SimpleNamespace(d=d, axis=axis, reach=reach)
+      plan.front = SimpleNamespace(d=np.asarray(d, dtype=np.float32), axis=axis, reach=np.asarray(reach, dtype=np.float32))
     else:
       plan.front = SimpleNamespace(d=None, axis=None, reach=None)
     del mask
@@ -69,6 +70,9 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
   if "scatter" in preset and inp.front is not None:
     keep = scatter_keep(inp.boxes, terrain, inp.built, size)
     plan.holes = timed("holes", lambda: country.holes_dealt(inp.front, keep, size, preset, seed, pixels)) or False
+
+  if "paths" in preset and inp.front is not None:
+    plan.paths = timed("paths", lambda: country.paths_drawn(inp.front, size, preset, seed, pixels)) or False
 
   if "lie" in preset:
     plan.lie_std = timed("lie deviation", lambda: lie_deviation(inp, preset, seed))

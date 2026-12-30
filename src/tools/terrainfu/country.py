@@ -435,36 +435,39 @@ def holes(colour, crops, front, keep, size, preset: dict, seed: int, through=Non
       np.maximum(through[y0:y1, x0:x1], shows, out=through[y0:y1, x0:x1])
 
 
-def _stamp(x: float, y: float, reach: float, pixels: int):
-  """The texels within `reach` of a point, in texels: their slices, and each one's offset from the point. None if
-  none are on the texture."""
-  y0, y1 = max(0, int(y - reach)), min(pixels, int(y + reach) + 2)
-  x0, x1 = max(0, int(x - reach)), min(pixels, int(x + reach) + 2)
+def _stamp(x: float, y: float, reach: float, pixels: int, win=None):
+  """The texels within `reach` of a point, in texels of the picture (or of `win`'s part of it): their slices, of the window's array, and each one's offset from
+  the point. None if none are on the texture."""
+  r0, r1, c0, c1 = (0, pixels, 0, pixels) if win is None else (win.r0, win.r1, win.c0, win.c1)
+  y0, y1 = max(r0, int(y - reach)), min(r1, int(y + reach) + 2)
+  x0, x1 = max(c0, int(x - reach)), min(c1, int(x + reach) + 2)
   if y1 <= y0 or x1 <= x0:
     return None
   yy, xx = np.ogrid[y0:y1, x0:x1]
-  return (slice(y0, y1), slice(x0, x1)), (yy + 0.5 - y).astype(np.float32), (xx + 0.5 - x).astype(np.float32)
+  return (slice(y0 - r0, y1 - r0), slice(x0 - c0, x1 - c0)), (yy + 0.5 - y).astype(np.float32), (xx + 0.5 - x).astype(np.float32)
 
 
-def ditches(colour, crops, edges, gaps, size, preset: dict, seed: int, through=None):
+def ditches(colour, crops, edges, gaps, size, preset: dict, seed: int, through=None, win=None):
   """Paints ditches along the lines between fields, `edges` and `gaps` being each texel's distance, in units, to its
   parcel's edge and to its field's: water, with a margin of grass, but not along every line. Returns how much of each
   texel is the water."""
+  from .window import Window
   settings = preset["ditch"]
-  pixels = colour.shape[0]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
   texel = size[0] / pixels
   half, margin = settings["half"], settings["margin_width"]
   on = smoothstep(settings["on"] - 0.08, settings["on"] + 0.08,
-                  _smooth_noise(_stream(seed, 6), pixels, max(size), 230.0)).astype(np.float32)
+                  _smooth_noise(_stream(seed, 6), pixels, max(size), 230.0, win)).astype(np.float32)
 
   def covered(distance, width):
     return np.clip((np.minimum(distance + 0.5 * texel, width) - np.maximum(distance - 0.5 * texel, -width))
                    / texel, 0.0, None).astype(np.float32)
 
-  water = np.empty((pixels, pixels), dtype=np.float32)
+  water = np.empty(win.shape, dtype=np.float32)
   grass = np.array(settings["margin"], dtype=np.float32) / 255.0
   wet = np.array(settings["water"], dtype=np.float32) / 255.0
-  for row in range(0, pixels, 512):
+  for row in range(0, win.shape[0], 512):
     band = slice(row, row + 512)
     line = np.minimum(edges[band], gaps[band])
     bank = covered(line - half - 0.5 * margin, 0.5 * margin) * on[band]
@@ -477,20 +480,22 @@ def ditches(colour, crops, edges, gaps, size, preset: dict, seed: int, through=N
   return water
 
 
-def ponds(colour, crops, buildings, size, preset: dict, seed: int):
+def ponds(colour, crops, buildings, size, preset: dict, seed: int, win=None):
   """Paints a pond beside some of the knots of buildings, the farms: muddy water in a trodden bank, clear of every
   building. Returns how much of each texel is the water."""
+  from .window import Window
   settings = preset["ponds"]
-  pixels = colour.shape[0]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
   texel = size[0] / pixels
-  water = np.zeros((pixels, pixels), dtype=np.float32)
+  water = np.zeros(win.shape, dtype=np.float32)
   if not buildings:
     return water
   # a farm is the buildings of one square of this many units
   farms = {}
   for building in buildings:
     farms.setdefault((int(building[1] // settings["farm"]), int(building[2] // settings["farm"])), building)
-  built = footprints(buildings, size, 4096)
+  built = _global(("built", id(buildings), tuple(size), 4096), lambda: footprints(buildings, size, 4096))
   step = size[0] / 4096
   rng = _stream(seed, 7)
   pond = np.array(settings["water"], dtype=np.float32) / 255.0
@@ -509,7 +514,7 @@ def ponds(colour, crops, buildings, size, preset: dict, seed: int):
       continue
     if built[int(row) - reach:int(row) + reach, int(col) - reach:int(col) + reach].any():
       continue
-    at = _stamp((px + size[0] / 2) / texel, (size[1] / 2 - py) / texel, (radius * long + 5.0) / texel, pixels)
+    at = _stamp((px + size[0] / 2) / texel, (size[1] / 2 - py) / texel, (radius * long + 5.0) / texel, pixels, win)
     if at is None:
       continue
     where, dy, dx = at
@@ -525,30 +530,40 @@ def ponds(colour, crops, buildings, size, preset: dict, seed: int):
   return water
 
 
-def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None):
+def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None, win=None):
   """Paints what a ruin stands in: its own walls' and roof's fall, pale and speckled with brick, trodden about."""
   from scipy.ndimage import distance_transform_edt
   if not ruins:
     return
+  from .window import Window
   settings = preset["rubble"]
-  pixels = colour.shape[0]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
   coarse = min(pixels, 4096)
   step = size[0] / coarse
-  built = footprints(ruins, size, coarse)
-  if not built.any():
-    return
-  distance = distance_transform_edt(~built).astype(np.float32) * step
-  del built
   rng = _stream(seed, 8)
-  ragged = _smooth_noise(rng, coarse, max(size), 24.0)
-  zone = np.clip((settings["reach"] * (1.0 + 0.8 * ragged) - distance) / (3.0 * step) + 0.5, 0.0, 1.0)
-  del distance, ragged
-  zone = _enlarge(zone.astype(np.float32), pixels)
-  grit = _smooth_noise(rng, pixels, max(size), 9.0)
-  brick = smoothstep(0.25, 0.65, _smooth_noise(rng, pixels, max(size), 14.0)).astype(np.float32)
+
+  def made():
+    """The ruins' reach over the whole picture at `coarse` texels: its distances reach farther than a halo, and it is made once."""
+    built = footprints(ruins, size, coarse)
+    if not built.any():
+      return None
+    distance = distance_transform_edt(~built).astype(np.float32) * step
+    ragged = _smooth_noise(_stream(seed, 8), coarse, max(size), 24.0)
+    zone = np.clip((settings["reach"] * (1.0 + 0.8 * ragged) - distance) / (3.0 * step) + 0.5, 0.0, 1.0)
+    return zone.astype(np.float32)
+
+  zone = _global(("rubble", id(ruins), tuple(size), pixels, seed), made)
+  if zone is None:
+    return
+  # the stream goes on as it did after the lattice that made the zone
+  _smooth_noise(rng, coarse, max(size), 24.0)
+  zone = _enlarge(zone, pixels, win)
+  grit = _smooth_noise(rng, pixels, max(size), 9.0, win)
+  brick = smoothstep(0.25, 0.65, _smooth_noise(rng, pixels, max(size), 14.0, win)).astype(np.float32)
   stone = np.array(settings["colour"], dtype=np.float32) / 255.0
   red = np.array(settings["brick"], dtype=np.float32) / 255.0
-  for row in range(0, pixels, 512):
+  for row in range(0, win.shape[0], 512):
     band = slice(row, row + 512)
     tone = stone + (red - stone) * brick[band][..., None]
     tone = tone * (1.0 + 0.22 * grit[band])[..., None]
@@ -558,20 +573,20 @@ def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None):
     np.maximum(through, zone * 0.45, out=through)
 
 
-def paths(colour, front, size, preset: dict, seed: int):
-  """Paints the footpaths and duckboards that run over the ground about the front without heed of its fields: paths
-  behind the line, making for it, and boards across the shelled ground itself."""
+def paths_drawn(front, size, preset: dict, seed: int, pixels: int):
+  """Draws the footpaths and duckboards that run over the ground about the front without heed of its fields: paths
+  behind the line, making for it, and boards across the shelled ground itself. The picture's two masks, `pixels` square, as bytes; or None. They are drawn
+  from a stream, a path after a path, over the whole picture, and made once."""
   from PIL import Image, ImageDraw
   from scipy.ndimage import distance_transform_edt
   from .par import gaussian_filter
   settings = preset["paths"]
-  pixels = colour.shape[0]
   coarse = 1024
   step = size[0] / coarse
   index = ((np.arange(coarse) + 0.5) / coarse * front.shape[0]).astype(np.int64)
   core = front[index][:, index] >= 0.5
   if not core.any():
-    return
+    return None
   distance = distance_transform_edt(~core).astype(np.float32) * step
   # toward the line, down the distance's slope
   south, east = np.gradient(gaussian_filter(distance, 4.0))
@@ -607,128 +622,173 @@ def paths(colour, front, size, preset: dict, seed: int):
       k = rng.integers(len(rows))
       walk(pen, rows[k] + rng.random(), cols[k] + rng.random(), rng.uniform(0.0, 2.0 * np.pi),
            rng.uniform(*settings["length"]), steer, wander, int(rng.uniform(150, 255)))
-  for pen, tone, strength in ((image, settings["colour"], settings["strength"]),
-                             (boards, settings["board"], settings["strength"] * 1.2)):
-    amount = np.asarray(pen, dtype=np.float32) / 255.0 * min(strength, 1.0)
+  return np.asarray(image), np.asarray(boards)
+
+
+def paths(colour, front, size, preset: dict, seed: int, win=None, drawn=None):
+  """Paints the footpaths and duckboards that `paths_drawn` draws, `drawn` being what it gives, at the window's texels."""
+  from .window import Window
+  settings = preset["paths"]
+  win = win if win is not None else Window(colour.shape[0])
+  if drawn is None:
+    drawn = paths_drawn(front, size, preset, seed, win.pixels)
+  if not drawn:
+    return
+  image, boards = drawn
+  for mask, tone, strength in ((win.of(image), settings["colour"], settings["strength"]),
+                               (win.of(boards), settings["board"], settings["strength"] * 1.2)):
+    amount = mask.astype(np.float32) / 255.0 * min(strength, 1.0)
     rgb = np.array(tone, dtype=np.float32) / 255.0
     for k in range(3):
       colour[..., k] += (rgb[k] - colour[..., k]) * amount
 
 
-def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int):
+def half_of(win):
+  """The window, in the picture of half the texels, of the texels whose double lies in `win`: what a field drawn at half the texels, and sampled at the even texels
+  of the window's rivers, covers."""
+  from .window import Window
+  half = win.pixels // 2
+  return Window(half, (-(-win.r0 // 2), (win.r1 - 1) // 2 + 1), (-(-win.c0 // 2), (win.c1 - 1) // 2 + 1))
+
+
+def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=None):
   """Paints the water that stands over the low ground by the becks in a wet season. `rivers` are the terrain map's at
-  the texels. Returns how much of each texel is under it."""
+  the texels. Returns how much of each texel is under it. The water reaches `reach` units from a beck, and a window's halo holds that much of it."""
   from scipy.ndimage import distance_transform_edt
-  from .par import gaussian_filter, map_coordinates
+  from .par import gaussian_filter
+  from .window import Window
   settings = preset["flood"]
-  pixels = colour.shape[0]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
   lo, hi = z_range
-  land = (lo + (hi - lo) * heights).astype(np.float32)
-  spacing = size[0] / (land.shape[1] - 1)
-  low = gaussian_filter(land, settings["span"] / spacing) - gaussian_filter(land, 20.0 / spacing)
   half = pixels // 2
-  k = ((np.arange(half) + 0.5) / half * (land.shape[0] - 1)).astype(np.float32)
-  r, c = np.meshgrid(k, k, indexing="ij")
-  low = map_coordinates(low, (r, c), order=1, mode="nearest").astype(np.float32)
-  del r, c, land
-  wet = rivers[::2, ::2] > 0.3
+  hwin = half_of(win)
+
+  def measures():
+    land = (lo + (hi - lo) * heights).astype(np.float32)
+    spacing = size[0] / (land.shape[1] - 1)
+    return gaussian_filter(land, settings["span"] / spacing) - gaussian_filter(land, 20.0 / spacing)
+
+  low = _global(("flood", _array_key(heights), tuple(z_range), tuple(size), settings["span"]), measures)
+  k_r = ((hwin.rows() + 0.5) / half * (low.shape[0] - 1)).astype(np.float32)
+  k_c = ((hwin.cols() + 0.5) / half * (low.shape[1] - 1)).astype(np.float32)
+  low = par.map_grid(low, k_r, k_c, 1, "nearest").astype(np.float32, copy=False)
+  # the rivers at the even texels of the picture: this window's own, from its first even row and column
+  wet = rivers[2 * hwin.r0 - win.r0::2, 2 * hwin.c0 - win.c0::2][:hwin.shape[0], :hwin.shape[1]] > 0.3
   if not wet.any():
-    return np.zeros((pixels, pixels), dtype=np.float32)
+    return np.zeros(win.shape, dtype=np.float32)
   far = distance_transform_edt(~wet).astype(np.float32) * (size[0] / half)
   near = smoothstep(settings["reach"], 0.4 * settings["reach"], far).astype(np.float32)
   del wet, far
   rng = _stream(seed, 10)
-  ragged = 0.7 * _smooth_noise(rng, half, max(size), 130.0) + 0.45 * _smooth_noise(rng, half, max(size), 36.0)
+  ragged = 0.7 * _smooth_noise(rng, half, max(size), 130.0, hwin) + 0.45 * _smooth_noise(rng, half, max(size), 36.0, hwin)
   # a sharp shore, broken into bays and fingers, as water finds a flat field
   # the dip the map cuts for a beck is deep: held to a little, so that the noise shapes the shore
   dip = np.clip(low - settings["depth"], -0.4, 0.2)
   under = smoothstep(0.0, 0.07, dip + 0.75 * ragged - 0.5 * (1.0 - near)).astype(np.float32)
   under *= smoothstep(0.0, 0.3, near)
   del low, near, ragged
-  under = np.clip(_enlarge(under, pixels), 0.0, 1.0)
+  under = np.clip(_enlarge(under, pixels, win, (hwin.r0, hwin.c0, half / pixels)), 0.0, 1.0)
   silt = np.array(settings["colour"], dtype=np.float32) / 255.0
-  for row in range(0, pixels, 512):
+  for row in range(0, colour.shape[0], 512):
     band = slice(row, row + 512)
     colour[band] += (silt - colour[band]) * (under[band] * settings["opaque"])[..., None]
   return under
 
 
-def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int):
+def meadows(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=None):
   """Paints the valley floors as unbroken meadow, the old courses of their rivers darker curving bands in it."""
+  from .window import Window
   settings = preset["meadows"]
-  pixels = colour.shape[0]
-  under = flood(colour, heights, rivers, size, z_range, {"flood": settings}, seed + 1)
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
+  under = flood(colour, heights, rivers, size, z_range, {"flood": settings}, seed + 1, win)
   if not under.any():
     return
   half = pixels // 2
-  n = _smooth_noise(_stream(seed, 11), half, max(size), 190.0)
+  hwin = half_of(win)
+  n = _smooth_noise(_stream(seed, 11), half, max(size), 190.0, hwin)
   old = np.clip(1.0 - np.abs(n - 0.12) / 0.045, 0.0, 1.0).astype(np.float32)
   del n
-  old = np.clip(_enlarge(old, pixels), 0.0, 1.0) * under
+  old = np.clip(_enlarge(old, pixels, win, (hwin.r0, hwin.c0, half / pixels)), 0.0, 1.0) * under
   tone = np.array(settings["old"], dtype=np.float32) / 255.0
   rng = _stream(seed, 18)
   # grazed and mown meadows are not one green: paler and darker patches, and a finer unevenness
-  uneven = (0.11 * _smooth_noise(rng, pixels, max(size), 95.0)
-            + 0.07 * _smooth_noise(rng, pixels, max(size), 28.0)).astype(np.float32)
-  for row in range(0, pixels, 512):
+  uneven = (0.11 * _smooth_noise(rng, pixels, max(size), 95.0, win)
+            + 0.07 * _smooth_noise(rng, pixels, max(size), 28.0, win)).astype(np.float32)
+  for row in range(0, colour.shape[0], 512):
     band = slice(row, row + 512)
     colour[band] += (tone - colour[band]) * (old[band] * 0.85)[..., None]
     colour[band] *= 1.0 + (uneven[band] * under[band])[..., None]
 
 
-def reeds(colour, water_edge, size, preset: dict, seed: int):
+def reeds(colour, water_edge, size, preset: dict, seed: int, win=None):
   """Paints a belt of reeds about the broad water, the ponds and lakes, ragged, `water_edge` being each texel's distance
   from the water's edge, in units, negative within it."""
   from .par import maximum_filter
+  from .window import Window
   settings = preset["reeds"]
-  pixels = colour.shape[0]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
   texel = size[0] / pixels
   coarse = max(pixels // 4, 16)
   k = pixels // coarse
-  inside = np.maximum(-water_edge, 0.0)[:coarse * k, :coarse * k].reshape(coarse, k, coarse, k).max(axis=(1, 3))
+  # the water's depth is taken at blocks of k texels from the picture's own corner: a window starts its blocks at the first that its rows and columns hold
+  o_r, o_c = (-win.r0) % k, (-win.c0) % k
+  rows, cols = (water_edge.shape[0] - o_r) // k, (water_edge.shape[1] - o_c) // k
+  if rows < 1 or cols < 1:
+    return
+  inside = np.maximum(-water_edge, 0.0)[o_r:o_r + rows * k, o_c:o_c + cols * k].reshape(rows, k, cols, k).max(axis=(1, 3))
   # broad where the water nearby reaches twenty units from its shore
   broad = maximum_filter(inside, size=max(3, int(round(80.0 / (texel * k))) | 1)) > 20.0
   del inside
   if not broad.any():
     return
-  broad = _enlarge(broad.astype(np.float32), pixels)
-  ragged = _smooth_noise(_stream(seed, 12), pixels, max(size), 45.0)
+  broad = _enlarge(broad.astype(np.float32), pixels, win, ((win.r0 + o_r) // k, (win.c0 + o_c) // k, coarse / pixels))
+  ragged = _smooth_noise(_stream(seed, 12), pixels, max(size), 45.0, win)
   belt = np.clip((settings["width"] * (0.7 + 0.9 * ragged) - water_edge) / texel, 0.0, 1.0)
   belt *= np.clip(water_edge / texel + 0.5, 0.0, 1.0)
-  amount = (belt * broad * (0.6 + 0.4 * _smooth_noise(_stream(seed, 13), pixels, max(size), 12.0))).astype(np.float32)
+  amount = (belt * broad * (0.6 + 0.4 * _smooth_noise(_stream(seed, 13), pixels, max(size), 12.0, win))).astype(np.float32)
   tone = np.array(settings["colour"], dtype=np.float32) / 255.0
   colour += (tone - colour) * np.clip(amount, 0.0, 1.0)[..., None]
 
 
-def _land(heights, size, z_range, pixels: int, smooth: float = 8.0):
-  """The ground's height at a texture's texels, in metres, smoothed over `smooth` units, and its fall to the east and
+def _land(heights, size, z_range, pixels: int, smooth: float = 8.0, win=None):
+  """The ground's height at a texture's texels (or a window's), in metres, smoothed over `smooth` units, and its fall to the east and
   to the south, a metre's drop to the metre."""
+  from .window import Window
+  win = win if win is not None else Window(pixels)
   lo, hi = z_range
-  land = (lo + (hi - lo) * heights).astype(np.float32)
-  spacing = size[0] / (land.shape[1] - 1)
-  land = par.gaussian_filter(land, smooth / spacing)
-  gy, gx = np.gradient(land, spacing)
-  k = ((np.arange(pixels) + 0.5) / pixels * (land.shape[0] - 1)).astype(np.float32)
-  out = []
-  for image in (land, gx, gy):
-    out.append(par.map_grid(image, k, k, 1, "nearest").astype(np.float32, copy=False))
-  return out
+
+  def measures():
+    land = (lo + (hi - lo) * heights).astype(np.float32)
+    spacing = size[0] / (land.shape[1] - 1)
+    land = par.gaussian_filter(land, smooth / spacing)
+    gy, gx = np.gradient(land, spacing)
+    return land, gx, gy
+
+  land, gx, gy = _global(("land", _array_key(heights), tuple(z_range), tuple(size), smooth), measures)
+  k_r = ((win.rows() + 0.5) / pixels * (land.shape[0] - 1)).astype(np.float32)
+  k_c = ((win.cols() + 0.5) / pixels * (land.shape[1] - 1)).astype(np.float32)
+  return [par.map_grid(image, k_r, k_c, 1, "nearest").astype(np.float32, copy=False) for image in (land, gx, gy)]
 
 
-def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None):
+def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, win=None):
   """Paints terraced slopes within a band of heights that face the sun: small parcels, each its own crop, whose benches
   are parted by dry stone walls along the contour, their tops pale and their feet in shadow. Not every parcel is
   terraced, each steps at its own height, and the walls are broken, so that they do not read as a map's contours."""
+  from .window import Window
   settings = preset["terraces"]
-  pixels = colour.shape[0]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
   texel = size[0] / pixels
-  level, east, south = land or _land(heights, size, z_range, pixels)
+  level, east, south = land or _land(heights, size, z_range, pixels, win=win)
   steep = np.hypot(east, south)
   lo, hi = settings["band"]
   # downhill is the way the slope faces: south, or east
   faces = np.clip((-south * 0.8 - east * 0.3) / np.maximum(steep, 1e-6) + settings["all_round"], 0.0, 1.0)
   rng = _stream(seed, 14)
-  patches = smoothstep(*settings["patches"], _smooth_noise(rng, pixels, max(size), 160.0)).astype(np.float32)
+  patches = smoothstep(*settings["patches"], _smooth_noise(rng, pixels, max(size), 160.0, win)).astype(np.float32)
   zone = smoothstep(lo - 20.0, lo + 20.0, level) * (1.0 - smoothstep(hi - 20.0, hi + 20.0, level))
   zone *= smoothstep(np.tan(np.radians(settings["slope"][0])), np.tan(np.radians(settings["slope"][0] + 3)), steep)
   zone *= 1.0 - smoothstep(np.tan(np.radians(settings["slope"][1])), np.tan(np.radians(settings["slope"][1] + 5)), steep)
@@ -736,16 +796,15 @@ def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, lan
   del faces, patches, east, south
   if not (zone > 0.01).any():
     return
-  wobble = _smooth_noise(rng, pixels, max(size), 45.0)
-  broken = _smooth_noise(rng, pixels, max(size), 22.0)
-  mottle = _smooth_noise(rng, pixels, max(size), 9.0)
+  wobble = _smooth_noise(rng, pixels, max(size), 45.0, win)
+  broken = _smooth_noise(rng, pixels, max(size), 22.0, win)
+  mottle = _smooth_noise(rng, pixels, max(size), 9.0, win)
   closes = _Closes(_stream(seed, 19), size, settings["parcel"])
   tones = np.array(settings["benches"], dtype=np.float32) / 255.0
   wall = np.array(settings["wall"], dtype=np.float32) / 255.0
   top = np.array(settings["top"], dtype=np.float32) / 255.0
-  xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
-  ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
-  for row in range(0, pixels, 256):
+  xs, ys = win.xs(size[0]), win.ys(size[1])
+  for row in range(0, zone.shape[0], 256):
     band = slice(row, row + 256)
     r, c = np.nonzero(zone[band] > 0.01)
     if not len(c):
