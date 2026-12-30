@@ -117,6 +117,18 @@ def spill_group(grp, folder: str, index: int):
           setattr(plan, name, (tuple(once(v, f"plan-{name}-{k}") for k, v in enumerate(value[0])), value[1]))
   if grp.broad is not None:
     grp.broad = once(grp.broad, "broad")
+  from . import country
+
+  def spilled(value, name):
+    if isinstance(value, np.ndarray) and value.nbytes >= SPILL_MIN:
+      return once(value, name)
+    if isinstance(value, tuple) and any(isinstance(v, np.ndarray) for v in value):
+      return tuple(spilled(v, f"{name}-{k}") for k, v in enumerate(value))
+    return value
+
+  # what the pieces measured of the whole picture, once, for every tile
+  for n, (key, value) in enumerate(list(country._GLOBAL.items())):
+    country._GLOBAL[key] = spilled(value, f"global-{index}-{n}")
   for key, hit in list(g.LATTICES.items()):
     if isinstance(hit[0], np.ndarray) and hit[0].nbytes >= SPILL_MIN:
       g.LATTICES[key] = (spill(hit[0], folder, f"lattice-{abs(hash(key))}"), hit[1], hit[2])
@@ -347,9 +359,12 @@ def carry_moat(grp, maps, log):
       rivers = np.asarray(Image.fromarray(rivers, "F").resize((inp.pixels, inp.pixels), Image.BILINEAR))
     water = gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.5)
   for pic in grp.pics:
+    # the map's picture of the season: the array its tiles wrote, or, if the map was painted by another process, its file
     source = maps.get(os.path.abspath(pic.args.edge_map))
     if source is None:
-      continue
+      source = pic.args.edge_map
+      if not os.path.exists(source):
+        raise SystemExit(f"terrainfu tiles: the moat's map picture {source} is not painted")
     rgb = pic.rgb.array.astype(np.float32) / 255.0
     rgb = carry_onto_ring(rgb, pic.args.size[0], source, pic.args.fields_size[0], pic.args.edge_ease, keep=water, steep=steep)
     pic.rgb.array[...] = to_u8(rgb)
@@ -426,7 +441,7 @@ def paint_tiles(grp, workers: int, tile: int, log):
   tl = tiles_of(grp.inp.pixels, tile)
   grp.count = len(tl)
   ctx = multiprocessing.get_context("fork")
-  with ctx.Pool(workers, initializer=_worker_start) as pool:
+  with ctx.Pool(workers, initializer=_worker_start, maxtasksperchild=5) as pool:
     for gi, counts in pool.imap_unordered(paint_tile, [(0, t) for t in tl], chunksize=1):
       grp.done += 1
       for pic, (b, w) in zip(grp.pics, counts):
