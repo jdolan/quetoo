@@ -662,8 +662,8 @@ def paint(path: str, seed: int = 1916):
   save_picture(normal_map(soft, k) * 255, f"{stem}-winter_norm{extension}")
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   add_pipe_arguments(p)
   add_city_arguments(p, terrain_note=", which bound the blocks")
   p.add_argument("--heights", type=float, nargs=2, default=HEIGHTS, metavar=("LOW", "HIGH"),
@@ -683,6 +683,11 @@ def parse_args(argv=None):
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  add_arguments(p)
   args = p.parse_args(argv)
   if not args.paint and not (args.terrain and args.city):
     p.error("--terrain and --city are needed, or --paint")
