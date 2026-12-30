@@ -278,8 +278,51 @@ def write_atomic(path: str, text: str) -> None:
     raise
 
 
+# models that the client's trees keep clear of are every `misc_model`'s but these, which stand on the ground in the streets and along the rails
+BOUNDS_SKIP = ("models/mapobjects/streets/", "models/mapobjects/rails/")
+_model_bounds = {}
+
+
+def obj_bounds(path: str):
+  """The box of an .obj's vertices, `v x y z` (and a grey after them, as Blender writes one), in the map's axes as the renderer reads them (r_mesh_model_obj.c: the
+  .obj's x, z, y), before scale and angles: (mins, maxs) as two (x, y, z), or None where the file is not there or holds no vertex. Each file is read once."""
+  if path not in _model_bounds:
+    low, high, found = [math.inf] * 3, [-math.inf] * 3, False
+    try:
+      with open(path) as f:
+        for line in f:
+          if line.startswith("v "):
+            v = line.split()
+            x, y, z = float(v[1]), float(v[3]), float(v[2])
+            for i, value in enumerate((x, y, z)):
+              low[i] = min(low[i], value)
+              high[i] = max(high[i], value)
+            found = True
+    except OSError:
+      pass
+    _model_bounds[path] = (tuple(low), tuple(high)) if found else None
+  return _model_bounds[path]
+
+
+def add_model_bounds(entities, root: str = None) -> None:
+  """Gives every `misc_model` of a model in an .obj under `root` (the game's folder, or $MAP_MODEL_ROOT) its model's box, as `mins` and `maxs`, "x y z" each: what the
+  server keeps trees clear of, without reading a model. The streets' and the rails' have none. A box that is there is left as it is; with no `root`, nothing is done."""
+  root = root or os.environ.get("MAP_MODEL_ROOT")
+  if not root:
+    return
+  for e in entities:
+    model = e.keys.get("model", "")
+    if e.classname != "misc_model" or not model.endswith(".obj") or model.startswith(BOUNDS_SKIP) or "mins" in e.keys:
+      continue
+    box = obj_bounds(os.path.join(root, model))
+    if box:
+      e.keys["mins"] = " ".join(fmt(v) for v in box[0])
+      e.keys["maxs"] = " ".join(fmt(v) for v in box[1])
+
+
 def write_map(entities, path: str = None) -> None:
-  """Writes entities to `path`, or to standard output if it is None or '-'."""
+  """Writes entities to `path`, or to standard output if it is None or '-'. Where the models' folder is known, each `misc_model` carries its model's bounds."""
+  add_model_bounds(entities)
   text = format_map(entities)
   if path in (None, "-"):
     sys.stdout.write(text)

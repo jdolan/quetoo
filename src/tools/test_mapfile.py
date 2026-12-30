@@ -154,5 +154,69 @@ class MapfileTest(unittest.TestCase):
         mapfile.load_image(str(Path(d) / "missing.png"))
 
 
+class ModelBoundsTest(unittest.TestCase):
+  """Every misc_model carries its model's box, as the renderer reads the .obj (x, z, y)."""
+
+  def setUp(self):
+    self._dir = tempfile.TemporaryDirectory()
+    self.root = Path(self._dir.name)
+    for sub in ("models/mapobjects/buildings/hut", "models/mapobjects/streets/town", "models/mapobjects/rails/cappy"):
+      (self.root / sub).mkdir(parents=True)
+    (self.root / "models/mapobjects/buildings/hut/hut.obj").write_text(
+      "# a hut\nv -2 0 -3 0.5 0.5 0.5\nv 4 6 5 0.2 0.2 0.2\nv 1 1 1\nvn 0 1 0\nf 1//1 2//1 3//1\n")
+    (self.root / "models/mapobjects/streets/town/lamp.obj").write_text("v 0 0 0\nv 1 1 1\n")
+    (self.root / "models/mapobjects/rails/cappy/rail.obj").write_text("v 0 0 0\nv 1 1 1\n")
+    mapfile._model_bounds.clear()
+
+  def tearDown(self):
+    self._dir.cleanup()
+    mapfile._model_bounds.clear()
+
+  def entities(self):
+    return [Entity({"classname": "worldspawn"}),
+            Entity({"classname": "misc_model", "model": "models/mapobjects/buildings/hut/hut.obj", "origin": "0 0 0"}),
+            Entity({"classname": "misc_model", "model": "models/mapobjects/streets/town/lamp.obj", "origin": "0 0 0"}),
+            Entity({"classname": "misc_model", "model": "models/mapobjects/rails/cappy/rail.obj", "origin": "0 0 0"}),
+            Entity({"classname": "misc_model", "model": "models/mapobjects/buildings/none/none.obj", "origin": "0 0 0"})]
+
+  def test_a_buildings_keys_are_its_objs_bounds_in_the_renderers_axes(self):
+    entities = self.entities()
+    mapfile.add_model_bounds(entities, str(self.root))
+    self.assertEqual(entities[1].keys["mins"], "-2 -3 0")   # x, z, y of the .obj
+    self.assertEqual(entities[1].keys["maxs"], "4 5 6")
+
+  def test_the_streets_and_the_rails_and_a_model_that_is_not_there_have_none(self):
+    entities = self.entities()
+    mapfile.add_model_bounds(entities, str(self.root))
+    for e in (entities[0], entities[2], entities[3], entities[4]):
+      self.assertNotIn("mins", e.keys)
+      self.assertNotIn("maxs", e.keys)
+
+  def test_a_box_that_is_there_is_kept_and_each_model_is_read_once(self):
+    entities = self.entities()
+    entities[1].keys["mins"], entities[1].keys["maxs"] = "0 0 0", "1 1 1"
+    mapfile.add_model_bounds(entities, str(self.root))
+    self.assertEqual(entities[1].keys["maxs"], "1 1 1")
+    twin = Entity(dict(self.entities()[1].keys))
+    mapfile.add_model_bounds([twin], str(self.root))
+    (self.root / "models/mapobjects/buildings/hut/hut.obj").unlink()
+    again = Entity(dict(self.entities()[1].keys))
+    mapfile.add_model_bounds([again], str(self.root))
+    self.assertEqual(again.keys["maxs"], twin.keys["maxs"])
+
+  def test_the_map_is_written_with_them_where_the_folder_is_named(self):
+    import os
+    path = self.root / "out.map"
+    os.environ["MAP_MODEL_ROOT"] = str(self.root)
+    try:
+      mapfile.write_map(self.entities(), str(path))
+    finally:
+      del os.environ["MAP_MODEL_ROOT"]
+    self.assertIn('"mins" "-2 -3 0"', path.read_text())
+    path.unlink()
+    mapfile.write_map(self.entities(), str(path))
+    self.assertNotIn('"mins"', path.read_text())
+
+
 if __name__ == "__main__":
   unittest.main()

@@ -231,19 +231,31 @@ DRAWN = 0.5
 
 def paint(bridges, size: float, pixels: int, thick: float = STROKE):
   """The layer `bridges` of a map's painting, from a list of bridges: a bar of `thick` texels from one end of each deck to the other, an array of `pixels`
-  square from 0 to 1, soft at the edges. It is what `from_strokes` reads back, and how a map's bridges are first painted into its file."""
+  square from 0 to 1, soft at the edges. It is what `from_strokes` reads back, and how a map's bridges are first painted into its file. A pixel's opacity is the
+  share of its square that the bar covers, counted at 8 x 8 points."""
   import numpy as np
-  from PIL import Image, ImageDraw
-  scale = 4
-  canvas = Image.new("L", (pixels * scale, pixels * scale), 0)
-  draw = ImageDraw.Draw(canvas)
-  per = pixels * scale / size
+  texel = size / pixels
+  grid = 8
+  out = np.zeros((pixels, pixels), dtype=np.float32)
   for b in bridges:
     c, s = b.frame()
-    corners = [b.world(u, v) for u, v in ((-b.half, -thick / 2 * size / pixels), (b.half, -thick / 2 * size / pixels),
-                                          (b.half, thick / 2 * size / pixels), (-b.half, thick / 2 * size / pixels))]
-    draw.polygon([((x + size / 2) * per, (size / 2 - y) * per) for x, y in corners], fill=255)
-  return np.asarray(canvas.resize((pixels, pixels), Image.BOX), dtype=np.float32) / 255.0
+    reach = b.half + thick * texel + texel
+    col0 = max(int((b.x - reach + size / 2) / texel) - 1, 0)
+    col1 = min(int((b.x + reach + size / 2) / texel) + 2, pixels)
+    row0 = max(int((size / 2 - b.y - reach) / texel) - 1, 0)
+    row1 = min(int((size / 2 - b.y + reach) / texel) + 2, pixels)
+    offsets = (np.arange(grid) + 0.5) / grid
+    cols = (np.arange(col0, col1)[:, None] + offsets[None, :]).ravel()
+    rows = (np.arange(row0, row1)[:, None] + offsets[None, :]).ravel()
+    x = -size / 2 + cols * texel
+    y = size / 2 - rows * texel
+    xx, yy = np.meshgrid(x, y)
+    u = (xx - b.x) * c + (yy - b.y) * s
+    v = -(xx - b.x) * s + (yy - b.y) * c
+    inside = (np.abs(u) <= b.half) & (np.abs(v) <= thick * texel / 2)
+    share = inside.reshape(row1 - row0, grid, col1 - col0, grid).mean(axis=(1, 3))
+    out[row0:row1, col0:col1] = np.maximum(out[row0:row1, col0:col1], share.astype(np.float32))
+  return out
 
 
 def from_strokes(opacity, size: float, widths_of=None, name: str = "b"):
@@ -272,8 +284,9 @@ def from_strokes(opacity, size: float, widths_of=None, name: str = "b"):
     axis = vectors[:, 1]
     along = dx * axis[0] + dy * axis[1]
     across = -dx * axis[1] + dy * axis[0]
-    thick = math.sqrt(12.0 * float((w * across ** 2).sum() / total))
-    length = math.sqrt(max(12.0 * float((w * along ** 2).sum() / total), 0.0))
+    # a pixel is a square of `texel`, whose own variance adds texel^2 / 12 to what the pixels' centres show (Sheppard's correction)
+    thick = math.sqrt(max(12.0 * float((w * across ** 2).sum() / total) - texel ** 2, 0.0))
+    length = math.sqrt(max(12.0 * float((w * along ** 2).sum() / total) - texel ** 2, 0.0))
     heading = math.degrees(math.atan2(axis[1], axis[0])) % 180.0
     if length <= 2 * EXTRA:
       said.append(f"a stroke at {cx:.0f} {cy:.0f} is {length:.0f} units long: no bridge is under {2 * EXTRA:g}, and it is left out")
