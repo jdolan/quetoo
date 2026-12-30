@@ -44,7 +44,7 @@ from toolcommon import load_gray, load_rgb, open_image, save_image, smoothstep
 
 from . import country, par
 from .front import FRONT, Front
-from .share import SHARE, Share, state_of
+from .window import Window, keyed_normal
 from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, from_arguments, narrowed_roads
 
 PRESETS = {
@@ -942,49 +942,60 @@ class GroundError(ValueError):
   pass
 
 
-def at_texels(image, pixels: int, order: int = 1):
+def at_texels(image, pixels, order: int = 1):
   """Samples an image whose corner pixels' centers lie on the terrain's corners at the centers of a
-  texture's texels, whose edges lie on them, bilinearly, or by the spline of the order."""
+  texture's texels, whose edges lie on them, bilinearly, or by the spline of the order. `pixels` is the texture's width, or a `Window` of it:
+  then only the window's texels are sampled, from the part of the image that they read."""
+  win = pixels if isinstance(pixels, Window) else Window(int(pixels))
   h, w = image.shape[:2]
-  rows = ((np.arange(pixels) + 0.5) / pixels * (h - 1)).astype(np.float32)
-  cols = ((np.arange(pixels) + 0.5) / pixels * (w - 1)).astype(np.float32)
+  rows = ((win.rows() + 0.5) / win.pixels * (h - 1)).astype(np.float32)
+  cols = ((win.cols() + 0.5) / win.pixels * (w - 1)).astype(np.float32)
   if image.ndim == 2:
     return par.map_grid(image, rows, cols, order, "nearest").astype(np.float32, copy=False)
   return np.dstack([par.map_grid(image[..., k], rows, cols, order, "nearest") for k in range(image.shape[2])])
 
 
-def noise(rng, pixels: int, size: float, wavelength: float):
-  """Smooth noise from about -1 to 1, with features about `wavelength` units across. The seasons of a picture draw the same field where
-  the generator is in the same state, and a field that cost enough is kept for them (`share`)."""
-  if not SHARE.budget:
-    return _noise(rng, pixels, size, wavelength)
-  after = []
-
-  def make():
-    field = _noise(rng, pixels, size, wavelength)
-    after.append(rng.bit_generator.state)
-    return field
-
-  def restore(state):
-    rng.bit_generator.state = state
-
-  return SHARE.get(Share.key("noise", state_of(rng), pixels, size, wavelength), make, lambda: after[0], restore)
+LATTICES = {}  # what a generator drew for a lattice, by the generator's state: the lattice, its measure, and the state it left the generator in
 
 
-def _noise(rng, pixels: int, size: float, wavelength: float):
+def state_key(rng) -> str:
+  """A name for the generator's state, which draws the same numbers however it came to it."""
+  import hashlib
+  return hashlib.sha1(repr(rng.bit_generator.state).encode()).hexdigest()
+
+
+def noise(rng, pixels: int, size: float, wavelength: float, win=None):
+  """Smooth noise from about -1 to 1, with features about `wavelength` units across, at the window's texels of a picture `pixels` square (default:
+  all of them). A lattice is drawn from the generator, in order, once: it is small and is the same wherever it is sampled, so that the fields, the
+  hedges, the woods and the craters lie where they do in any tile; it is divided by the deviation of the whole field, which is measured on the lattice
+  at a sample a cell. Below a texel a lattice is independent noise at the texels, and each texel draws its own from its place (`keyed_normal`)."""
+  win = win if win is not None and win.pixels == pixels else Window(pixels)
   coarse = max(4, int(round(size / wavelength)) + 3)
+  key = (state_key(rng), pixels, size, wavelength)
+  hit = LATTICES.get(key)
+  if hit is None:
+    if wavelength < size / pixels:
+      words = _state_words(rng)
+      # what the field draws from the generator is the lattice's, whatever the picture's texels, so that the fields drawn after it, and the craters, are
+      # where they are at any resolution
+      for row in range(0, coarse, SUBTEXEL_BAND):
+        rng.standard_normal((min(SUBTEXEL_BAND, coarse - row), coarse))
+      hit = (words, 1.0, rng.bit_generator.state)
+    else:
+      lattice = rng.standard_normal((coarse, coarse)).astype(np.float32)
+      g = int(min(pixels, max(256, coarse)))
+      at = (np.arange(g) + 0.5) * pixels / g - 0.5
+      sample = par.lattice_window(lattice, pixels, at, at)
+      hit = (lattice, float(sample.std()), rng.bit_generator.state)
+      del sample
+    LATTICES[key] = hit
+  else:
+    rng.bit_generator.state = hit[2]
   if wavelength < size / pixels:
-    # below a texel, a spline sampled once a texel is independent noise, and its lattice is larger than the picture (3 units in a world of 64 km
-    # is 21,336 across, 13 s and gigabytes at 2048): draw a value a texel, from a stream of its own that the generator's state names, and
-    # draw the lattice the generator would have, a band at a time and let it go. What a field draws from the generator is the lattice's, whatever
-    # the picture's texels, so that the fields drawn after it, and the craters, are where they are at any resolution
-    own = np.random.default_rng(_state_words(rng))
-    for row in range(0, coarse, SUBTEXEL_BAND):
-      rng.standard_normal((min(SUBTEXEL_BAND, coarse - row), coarse))
-    field = own.standard_normal((pixels, pixels), dtype=np.float32)
-    return (field / (2.5 * field.std())).astype(np.float32)
-  field = par.lattice(rng.standard_normal((coarse, coarse)), pixels)
-  return (field / (2.5 * field.std())).astype(np.float32)
+    field = keyed_normal(hit[0], win)
+    return (field / np.float32(2.5)).astype(np.float32)
+  field = par.lattice_window(hit[0], pixels, win.rows(), win.cols())
+  return (field / np.float32(2.5 * hit[1])).astype(np.float32)
 
 
 SUBTEXEL_BAND = 1024  # rows of a skipped lattice drawn at once
@@ -996,13 +1007,24 @@ def _state_words(rng):
   return [state["state"] & 0xFFFFFFFFFFFFFFFF, state["state"] >> 64, state["inc"] & 0xFFFFFFFFFFFFFFFF, state["inc"] >> 64]
 
 
-def blobs(rng, pixels: int, size: float, wavelength: float):
+def blobs(rng, pixels: int, size: float, wavelength: float, win=None):
   """Smooth noise from about -1 to 1, with round features about `wavelength` units across, as `noise` has, but filtered
   from white noise at the texels: at a few texels across, `noise`'s grid beats with theirs in a plaid, and this is
-  round however fine. It is drawn anew for each size, so it is for details that only the finest sizes show."""
+  round however fine. It is drawn anew for each size, so it is for details that only the finest sizes show. Its white noise is each texel's own,
+  and a window of it is filtered with the halo that it has, so that the deviation is the filter's, not the window's."""
   from .par import gaussian_filter
-  field = gaussian_filter(rng.standard_normal((pixels, pixels), dtype=np.float32), 0.3 * wavelength * pixels / size)
-  return field / np.float32(2.5 * field.std())
+  win = win if win is not None and win.pixels == pixels else Window(pixels)
+  sigma = 0.3 * wavelength * pixels / size
+  field = gaussian_filter(keyed_normal(_state_words(rng), win), sigma)
+  return field / np.float32(2.5 * white_deviation(sigma))
+
+
+def white_deviation(sigma: float, truncate: float = 4.0) -> float:
+  """The deviation of unit white noise filtered by a Gaussian of `sigma` texels in both directions, as scipy cuts it off."""
+  radius = int(truncate * sigma + 0.5)
+  k = np.exp(-0.5 * (np.arange(-radius, radius + 1) / sigma) ** 2)
+  k /= k.sum()
+  return float((k * k).sum())
 
 
 def shows(period, texel: float):
@@ -1151,11 +1173,11 @@ def deepen(colour, earth, snow_cover=None, front=None, front_earth=None, keep=No
     band += (deeper - band) * weight[..., None]
 
 
-def ice_sheet(seed: int, pixels: int, big: float, share: float):
+def ice_sheet(seed: int, pixels: int, big: float, share: float, win=None):
   """How much of the water is ice, from 0 to 1: patches of it, about `share` of the whole, the same for the texture
   and its specular map."""
   rng = np.random.default_rng(seed + 53)
-  return smoothstep(-0.1, 0.2, noise(rng, pixels, big, 90.0) + 2.0 * (share - 0.5) + 0.25 * noise(rng, pixels, big, 25.0))
+  return smoothstep(-0.1, 0.2, noise(rng, pixels, big, 90.0, win) + 2.0 * (share - 0.5) + 0.25 * noise(rng, pixels, big, 25.0, win))
 
 
 class Parcels:
@@ -1376,6 +1398,19 @@ def keep_off(paths):
   return boxes
 
 
+def scatter_keep(boxes, terrain, buildings, size):
+  """What no shell hole falls on, at 2048 texels square over the terrain: the airfields and gun pits, the roads and rivers, and the buildings."""
+  keep = kept_mask(boxes, size, 2048)
+  if terrain is not None:
+    from .par import maximum_filter
+    at = ((np.arange(2048) + 0.5) / 2048 * terrain.shape[0]).astype(np.int64)
+    keep |= maximum_filter((terrain[..., 0] > 0.2) | (terrain[..., 2] > 0.2), size=max(3, terrain.shape[0] // 512) | 1)[at][:, at]
+  if buildings:
+    from .par import maximum_filter
+    keep |= maximum_filter(country.footprints(buildings, size, 2048), size=max(3, int(round(30.0 * 2048 / size[0])) | 1))
+  return keep
+
+
 def kept_mask(boxes, size, pixels: int):
   """A mask of the boxes at `pixels` square, from the terrain's north-west corner."""
   out = np.zeros((pixels, pixels), dtype=bool)
@@ -1386,9 +1421,17 @@ def kept_mask(boxes, size, pixels: int):
   return out
 
 
+UNWINDOWED = ("ditch", "ridges", "planted", "terraces", "summits", "meadows", "braids", "flood", "ponds", "rubble", "reeds", "paths", "london")
+
+
+def unwindowed(preset: dict):
+  """What `preset` paints that is not yet made to run on a window of the picture (see `tiled`): such a ground is painted whole, in one process."""
+  return [k for k in UNWINDOWED if k in preset]
+
+
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
            garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None,
-           rails=None, coarse_front=False, fields_size=None):
+           rails=None, coarse_front=False, fields_size=None, win=None, plan=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1413,6 +1456,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   survey's classes, and `houses`, the path of a list of terraces, are for the london preset (see `london`)."""
   from .par import gaussian_filter
   rng = np.random.default_rng(seed)
+  win = win if win is not None else Window(pixels)
+  if not win.whole and unwindowed(preset):
+    raise NotImplementedError("a window of a ground with " + ", ".join(unwindowed(preset)) + ": paint it whole")
+  shape = win.shape
   sx, sy = size
   lo, hi = z_range
   big = max(sx, sy)
@@ -1423,25 +1470,24 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     return np.random.default_rng([seed, 71, k])
 
   # the texels' centers in the world, rows from the north, painted a band of rows at a time
-  xs = (-sx / 2 + (np.arange(pixels) + 0.5) / pixels * sx).astype(np.float32)
-  ys = (sy / 2 - (np.arange(pixels) + 0.5) / pixels * sy).astype(np.float32)
+  xs, ys = win.xs(sx), win.ys(sy)
   texel = sx / pixels
   farm = Fields(rng, fields_size or size, preset)
-  colour = np.empty((pixels, pixels, 3), dtype=np.float32)
-  crops = np.empty((pixels, pixels), dtype=np.float32)
-  amplitude = np.empty((pixels, pixels), dtype=np.float32)
-  edges = np.empty((pixels, pixels), dtype=np.float32)
-  furrows = np.empty((pixels, pixels), dtype=np.float32)
-  held = np.empty((pixels, pixels), dtype=np.float32)  # how cleanly the texels hold the rows' relief
-  tramlines = np.empty((pixels, pixels), dtype=np.float32)
-  headlands = np.empty((pixels, pixels), dtype=np.float32)
+  colour = np.empty((*shape, 3), dtype=np.float32)
+  crops = np.empty(shape, dtype=np.float32)
+  amplitude = np.empty(shape, dtype=np.float32)
+  edges = np.empty(shape, dtype=np.float32)
+  furrows = np.empty(shape, dtype=np.float32)
+  held = np.empty(shape, dtype=np.float32)  # how cleanly the texels hold the rows' relief
+  tramlines = np.empty(shape, dtype=np.float32)
+  headlands = np.empty(shape, dtype=np.float32)
   tracks = preset.get("tracks")
-  track = np.empty((pixels, pixels), dtype=np.float32) if tracks else None
-  gaps = np.empty((pixels, pixels), dtype=np.float32) if "ditch" in preset else None
+  track = np.empty(shape, dtype=np.float32) if tracks else None
+  gaps = np.empty(shape, dtype=np.float32) if "ditch" in preset else None
   raised = preset.get("ridges")
   if raised:
-    low_ = at_texels(z_range[0] + (z_range[1] - z_range[0]) * heights, pixels) < raised["below"]
-    beds = np.zeros((pixels, pixels), dtype=np.float32)
+    low_ = at_texels(z_range[0] + (z_range[1] - z_range[0]) * heights, win) < raised["below"]
+    beds = np.zeros(shape, dtype=np.float32)
   balk_colour, balk = detail["balk"]
   balk_colour = np.array(balk_colour, dtype=np.float32) / 255.0
   headland, paler = detail["headland"]
@@ -1491,9 +1537,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     lie = cover(f[..., 9], balk, texel) * 0.8
     colour[band] += (balk_colour - colour[band]) * lie[..., None]
 
-  par.each(pixels, fields, pixels * pixels, most=128)
+  par.each(shape[0], fields, shape[0] * shape[1], most=128)
 
-  vary = 1.0 + preset["variation"] * (noise(rng, pixels, big, 1200.0) + 0.5 * noise(rng, pixels, big, 250.0))
+  vary = 1.0 + preset["variation"] * (noise(rng, pixels, big, 1200.0, win) + 0.5 * noise(rng, pixels, big, 250.0, win))
   colour *= vary[..., None]
   del vary
 
@@ -1501,21 +1547,21 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   # hedges and the woods
   fine = None
   if shows(7.0, texel) > 0:
-    fine = blobs(own(1), pixels, big, 3.5) * np.float32(shows(7.0, texel))
+    fine = blobs(own(1), pixels, big, 3.5, win) * np.float32(shows(7.0, texel))
 
   # the fields' own texture: patches of lighter, warmer, drier ground and darker, greener, damper, then
   # fine grain, each field with a strength of its own
-  mottle = 0.5 * noise(rng, pixels, big, 500.0) + 0.8 * noise(rng, pixels, big, 150.0) + \
-           0.6 * noise(rng, pixels, big, 45.0) + 0.4 * noise(rng, pixels, big, 14.0)
+  mottle = 0.5 * noise(rng, pixels, big, 500.0, win) + 0.8 * noise(rng, pixels, big, 150.0, win) + \
+           0.6 * noise(rng, pixels, big, 45.0, win) + 0.4 * noise(rng, pixels, big, 14.0, win)
   if shows(14.0, texel) > 0:
-    mottle += 0.3 * np.float32(shows(14.0, texel)) * noise(own(2), pixels, big, 7.0)
+    mottle += 0.3 * np.float32(shows(14.0, texel)) * noise(own(2), pixels, big, 7.0, win)
   if fine is not None:
     mottle += 0.25 * fine
   mottle *= preset["mottle"] * amplitude
   del amplitude
   # the grain is a texel's own, and so a stream's own, so that it moves nothing drawn after it
-  grain = gaussian_filter(own(0).standard_normal((pixels, pixels), dtype=np.float32), 0.6)
-  grain *= preset["grain"] / grain.std()
+  grain = gaussian_filter(keyed_normal(_state_words(own(0)), win), 0.6)
+  grain *= np.float32(preset["grain"] / white_deviation(0.6))
   light = 1.0 + mottle + grain + preset["rows"] * furrows + preset["tramlines"] * tramlines + paler * headlands
   warm = 0.2 * mottle
   colour[..., 0] *= light + warm
@@ -1523,7 +1569,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   colour[..., 2] *= light - warm
   del mottle, grain, light, warm, headlands
   if preset.get("row_breaks"):
-    furrows *= smoothstep(-0.45, 0.35, noise(own(6), pixels, big, 45.0))
+    furrows *= smoothstep(-0.45, 0.35, noise(own(6), pixels, big, 45.0, win))
   crops += preset["row_relief"] / roughness * furrows * held
   del held
   if raised:
@@ -1546,7 +1592,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
   # the chalk on the rises, the damp in the hollows, and a crop's blotches
   if "lie" in preset:
-    country.lie(colour, heights, size, z_range, preset, seed)
+    country.lie(colour, heights, size, z_range, preset, seed, win, None if plan is None else plan.lie_std)
   if tracks:
     paint(track * 0.85, tracks[0])
     crops *= 1.0 - 0.6 * track
@@ -1561,15 +1607,15 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   hedge_colour, half, tall = preset["hedge"]
   width = half
   if shows(12.0, texel) > 0:
-    width = half * (1.0 + 0.25 * np.float32(shows(12.0, texel)) * noise(own(3), pixels, big, 6.0))
-  standing = smoothstep(-0.6, 0.0, noise(rng, pixels, big, 300.0))
+    width = half * (1.0 + 0.25 * np.float32(shows(12.0, texel)) * noise(own(3), pixels, big, 6.0, win))
+  standing = smoothstep(-0.6, 0.0, noise(rng, pixels, big, 300.0, win))
   hedge = smoothstep(width, 0.45 * width, edges) * standing
-  hedge *= 0.8 + 0.2 * noise(rng, pixels, big, 20.0)
+  hedge *= 0.8 + 0.2 * noise(rng, pixels, big, 20.0, win)
   del width
   # and trees grow out of it here and there, crowns darker and a little wider than it, and taller
   trees = np.zeros_like(hedge)
   if shows(18.0, texel) > 0:
-    trees += smoothstep(0.35, 0.6, noise(own(4), pixels, big, 9.0)) * smoothstep(2.2 * half, 1.0 * half, edges) * standing
+    trees += smoothstep(0.35, 0.6, noise(own(4), pixels, big, 9.0, win)) * smoothstep(2.2 * half, 1.0 * half, edges) * standing
     trees *= np.float32(shows(18.0, texel))
   del standing
   paint(hedge * 0.9, hedge_colour)
@@ -1583,7 +1629,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   # the slope of the ground, in degrees
   h, w = heights.shape
   gy, gx = np.gradient(lo + (hi - lo) * heights, sy / (h - 1), sx / (w - 1))
-  slope = at_texels(np.degrees(np.arctan(np.hypot(gx, gy))), pixels)
+  slope = at_texels(np.degrees(np.arctan(np.hypot(gx, gy))), win)
   paint(smoothstep(*preset["bare_slope"], slope) * 0.7, preset["chalk"])
 
   # what goes by the ground's height: the upland of a mountain preset, and snow above a snowline. Its noise has a stream
@@ -1593,11 +1639,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   rock = line = None
   if upland or rise is not None:
     urng = np.random.default_rng(seed + 53)
-    level = at_texels(lo + (hi - lo) * heights, pixels)
-    broad = noise(urng, pixels, big, 600.0)
-    rough = noise(urng, pixels, big, 90.0)
+    level = at_texels(lo + (hi - lo) * heights, win)
+    broad = noise(urng, pixels, big, 600.0, win)
+    rough = noise(urng, pixels, big, 90.0, win)
     # how far a slope faces north, where snow holds on lower
-    north = at_texels(gy / np.sqrt(gx * gx + gy * gy + 1.0), pixels)
+    north = at_texels(gy / np.sqrt(gx * gx + gy * gy + 1.0), win)
 
   def mix(rgb, amount):
     nonlocal colour
@@ -1611,12 +1657,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
                          smoothstep(*upland["slope"], slope + 3.0 * rough)).astype(np.float32)
     low, high = np.asarray(upland["pasture"], dtype=np.float32) / 255.0
     grass = low + (high - low) * smoothstep(*upland["high"], level + 150.0 * broad)[..., None]
-    grass *= (1.0 + 0.11 * noise(urng, pixels, big, 170.0) + 0.07 * noise(urng, pixels, big, 30.0))[..., None]
+    grass *= (1.0 + 0.11 * noise(urng, pixels, big, 170.0, win) + 0.07 * noise(urng, pixels, big, 30.0, win))[..., None]
     mix(grass, pasture * 0.95)
     crops *= 1.0 - pasture
     del grass
     rock = smoothstep(*upland["rock"], slope + 5.0 * rough).astype(np.float32)
-    strata = 1.0 + 0.13 * noise(urng, pixels, big, 45.0) + 0.08 * noise(urng, pixels, big, 12.0)
+    strata = 1.0 + 0.13 * noise(urng, pixels, big, 45.0, win) + 0.08 * noise(urng, pixels, big, 12.0, win)
     mix(shade("rock_colour") * strata[..., None], rock * 0.95)
     del strata, pasture
   high_water = None
@@ -1642,9 +1688,9 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   lay_snow = None
   if snow:
     white = np.array(preset["snow_colour"], dtype=np.float32) / 255.0
-    cover_ = snow * (1.0 - 0.65 * smoothstep(26.0, 44.0, slope)) * (0.94 + 0.06 * noise(srng, pixels, big, 160.0))
+    cover_ = snow * (1.0 - 0.65 * smoothstep(26.0, 44.0, slope)) * (0.94 + 0.06 * noise(srng, pixels, big, 160.0, win))
     cover_ = (cover_ * (1.0 - 0.55 * hedged)).astype(np.float32)
-    drift = 1.0 + 0.025 * noise(srng, pixels, big, 40.0) + 0.04 * rows
+    drift = 1.0 + 0.025 * noise(srng, pixels, big, 40.0, win) + 0.04 * rows
     del hedged, rows
 
     def lay_snow():
@@ -1652,14 +1698,14 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       colour += (white * drift[..., None] - colour) * cover_[..., None]
   elif line is not None:
     white = white_line
-    drift_line = 1.0 + 0.025 * noise(urng, pixels, big, 40.0)
+    drift_line = 1.0 + 0.025 * noise(urng, pixels, big, 40.0, win)
 
     def lay_snow():
       mix(white * drift_line[..., None], line * 0.97)
   del slope
 
   # what stands out of snow of the villages' ground and the shell holes
-  through = np.zeros((pixels, pixels), dtype=np.float32) if snow and ("girdle" in preset or "scatter" in preset) else None
+  through = np.zeros(shape, dtype=np.float32) if snow and ("girdle" in preset or "scatter" in preset) else None
   if through is not None and wet_ditches is not None:
     # the reeds along a ditch stand out of snow
     np.maximum(through, wet_ditches * 0.9, out=through)
@@ -1672,19 +1718,15 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     airfields = [b for b in boxes if b[2] - b[0] > 100.0]
     beds = {"wet_meadow": preset["girdle"]["gardens"][0], "crops": [(c,) for c in preset["girdle"]["gardens"][1:]]}
     country.girdle(colour, crops, whole, size, preset, seed, lambda x, y: gardens(x, y, beds, seed),
-                   kept_mask(airfields, size, 2048) if airfields else None, through)
+                   kept_mask(airfields, size, 2048) if airfields else None, through, win,
+                   None if plan is None else plan.girdle)
   if ruins:
     country.rubble(colour, crops, ruins, size, preset, seed, through)
   if "scatter" in preset and front is not None:
-    keep = kept_mask(boxes, size, 2048)
-    if terrain is not None:
-      from .par import maximum_filter
-      at = ((np.arange(2048) + 0.5) / 2048 * terrain.shape[0]).astype(np.int64)
-      keep |= maximum_filter((terrain[..., 0] > 0.2) | (terrain[..., 2] > 0.2), size=max(3, terrain.shape[0] // 512) | 1)[at][:, at]
-    if buildings:
-      from .par import maximum_filter
-      keep |= maximum_filter(country.footprints(buildings, size, 2048), size=max(3, int(round(30.0 * 2048 / size[0])) | 1))
-    country.holes(colour, crops, front, keep, size, preset, seed, through)
+    if plan is not None:
+      country.holes(colour, crops, front, None, size, preset, seed, through, win, plan.holes)
+    else:
+      country.holes(colour, crops, front, scatter_keep(boxes, terrain, buildings, size), size, preset, seed, through, win)
   if through is not None:
     cover_ *= 1.0 - through
     del through
@@ -1694,7 +1736,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if terrain is None and lay_snow:
     lay_snow()
   if terrain is not None:
-    scene = at_texels(terrain, pixels)
+    scene = at_texels(terrain, win)
     roads, woods, rivers = scene[..., 0], scene[..., 1], scene[..., 2]
     banks = np.clip(gaussian_filter(rivers, 20.0 * pixels / sx) * 4.0, 0.0, 1.0)
     paint(banks * 0.8, preset["wet_meadow"])
@@ -1703,7 +1745,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       country.meadows(colour, heights, rivers, size, z_range, preset, seed)
     if "shingle" in preset:
       bed = smoothstep(0.1, 0.2, rivers) * (1.0 - smoothstep(0.42, 0.55, rivers))
-      paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0)), preset["shingle"])
+      paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0, win)), preset["shingle"])
       if "braids" in preset:
         country.braids(colour, bed, size, preset, seed)
       del bed
@@ -1715,18 +1757,21 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       town.land(colour, crops, woods, rivers)
     # a city of gardens has them in the fields' place, under any snow
     if garden_city is not None:
-      inside = at_texels(garden_city, pixels)
-      for row in range(0, pixels, 256):
+      inside = at_texels(garden_city, win)
+      for row in range(0, shape[0], 256):
         band = slice(row, row + 256)
         colour[band] += (gardens(xs, ys[band], preset, seed) / 255.0 - colour[band]) * (inside[band] * 0.92)[..., None]
       del inside
     # the roads' and the rivers' edges, as distances, so that their own edges are as crisp as a texel, and a grass verge
     # runs along the roads and reeds and mud along the rivers, under any snow, as `road_edge_distance` says
-    (road_edge, road_width), river_edge = par.together(
-        lambda: SHARE.get(Share.key("roads", terrain[..., 0], pixels, texel, vars(road_widths) if road_widths else None),
-                          lambda: painted_road_edges(terrain[..., 0], pixels, texel, road_widths)),
-        lambda: SHARE.get(Share.key("rivers", terrain[..., 2], pixels, texel),
-                          lambda: river_edge_distance(terrain[..., 2], pixels, texel)))
+    if plan is not None and plan.road_edge is not None:
+      # the edges are distances that no halo holds, made once for the picture
+      road_edge, road_width = win.of(plan.road_edge), None if plan.road_width is None else win.of(plan.road_width)
+      river_edge = win.of(plan.river_edge)
+    else:
+      (road_edge, road_width), river_edge = par.together(
+          lambda: painted_road_edges(terrain[..., 0], pixels, texel, road_widths),
+          lambda: river_edge_distance(terrain[..., 2], pixels, texel))
     # a narrowed road has its verge and its ruts in proportion to its width, and is where it is painted: the relief sinks it
     # and the specular map shines it there, not in the corridor that the terrain map draws
     scale = None if road_width is None else np.clip(road_width / ROAD_NOMINAL, 0.45, 1.0).astype(np.float32)
@@ -1759,16 +1804,16 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     del near
     # crowns stand out of a wood's edge, and gaps open in it, where the texels can hold them
     if shows(16.0, texel) > 0:
-      ragged = noise(own(5), pixels, big, 8.0) * np.float32(shows(16.0, texel))
+      ragged = noise(own(5), pixels, big, 8.0, win) * np.float32(shows(16.0, texel))
       woods = np.clip(woods + 0.8 * woods * (1.0 - woods) * ragged, 0.0, 1.0)
       del ragged
     if front is not None:
       # no fields, hedges or woods in no man's land: the earth is painted over them, after the woods and
       # before the roads and water, which cross it
-      shelled = Front(front, size, pixels, preset, seed, woods, rivers, coarse_front)
+      shelled = Front(front, size, pixels, preset, seed, woods, rivers, coarse_front, win, plan)
       woods = woods * (1.0 - shelled.alpha)
     canopy = smoothstep(0.3, 0.7, woods)
-    paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0)), preset["forest_floor"])
+    paint(canopy * (0.85 + 0.15 * noise(rng, pixels, big, 60.0, win)), preset["forest_floor"])
     # the rest of the city, where only a part of it is gardens
     paved = None if city is None or garden_city is city or town else city if garden_city is None else \
         np.where(garden_city > 0.5, 0.0, city)
@@ -1777,43 +1822,43 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       paving = np.asarray(preset.get("city", (176, 166, 146)), dtype=np.float32)
       if snow:
         paving = paving + (np.asarray(preset["snow_colour"], dtype=np.float32) - paving) * 0.35
-      paint(at_texels(garden_city, pixels) * (1.0 - woods) * cover(road_edge - PAVEMENT / 2, PAVEMENT / 2, texel) * 0.9,
+      paint(at_texels(garden_city, win) * (1.0 - woods) * cover(road_edge - PAVEMENT / 2, PAVEMENT / 2, texel) * 0.9,
             paving)
     if paved is not None:
       # a city's ground: paved, sandy brown and light grey like its roads, over the fields and the gardens, but
       # not the parks, which are woods, nor the roads and water, which are painted after
-      inside = at_texels(paved, pixels)
+      inside = at_texels(paved, win)
       paint(inside * (1.0 - woods) * 0.95, preset.get("city", (176, 166, 146)))
     if upland:
       woods_high = canopy * (1.0 - 0.7 * rock)
       if upland["leaf"]:
         mix(shade("bare_woods"), 0.9 * woods_high * smoothstep(*upland["leaf"], level + 150.0 * broad))
-      firs = smoothstep(0.05, 0.45, noise(urng, pixels, big, 260.0) + 0.3 * noise(urng, pixels, big, 70.0))
+      firs = smoothstep(0.05, 0.45, noise(urng, pixels, big, 260.0, win) + 0.3 * noise(urng, pixels, big, 70.0, win))
       mix(shade("conifer"), 0.85 * woods_high * firs * smoothstep(*upland["conifers"], level + 150.0 * broad))
       del woods_high, firs
     if "woods_palette" in preset:
       # the crowns turn, a tree at a time and a stand at a time
       palette = np.array(preset["woods_palette"], dtype=np.float32) / 255.0
-      at = np.clip(0.5 + 0.5 * (0.8 * noise(srng, pixels, big, 110.0) + 0.5 * noise(srng, pixels, big, 400.0)), 0.0, 1.0)
+      at = np.clip(0.5 + 0.5 * (0.8 * noise(srng, pixels, big, 110.0, win) + 0.5 * noise(srng, pixels, big, 400.0, win)), 0.0, 1.0)
       at *= len(palette) - 1
       first = np.minimum(at.astype(np.int32), len(palette) - 2)
       turned = palette[first] + (palette[first + 1] - palette[first]) * (at - first)[..., None]
       colour += (turned - colour) * (canopy * 0.92)[..., None]
       del at, first, turned
     # the crowns, dappled, and where the texels can hold them, a crown at a time
-    dapple = 0.35 * noise(rng, pixels, big, 18.0) + 0.2 * noise(rng, pixels, big, 7.0)
+    dapple = 0.35 * noise(rng, pixels, big, 18.0, win) + 0.2 * noise(rng, pixels, big, 7.0, win)
     if fine is not None:
       dapple += 0.3 * fine
     colour *= (1.0 + canopy * dapple)[..., None]
     del dapple
     if snow:
       # snow among the bare trees, in specks
-      speck = smoothstep(-0.2, 0.5, noise(srng, pixels, big, 9.0) + 0.4 * noise(srng, pixels, big, 3.0))
+      speck = smoothstep(-0.2, 0.5, noise(srng, pixels, big, 9.0, win) + 0.4 * noise(srng, pixels, big, 3.0, win))
       colour += (white - colour) * (canopy * preset["woods_snow"] * speck)[..., None]
       del speck
     elif line is not None:
       # above the snowline the woods stand out of the snow, which lies in specks among them
-      speck = smoothstep(-0.3, 0.4, noise(urng, pixels, big, 9.0) + 0.4 * noise(urng, pixels, big, 3.0))
+      speck = smoothstep(-0.3, 0.4, noise(urng, pixels, big, 9.0, win) + 0.4 * noise(urng, pixels, big, 3.0, win))
       mix(white, canopy * line * 0.6 * speck)
       del speck
     del canopy
@@ -1857,11 +1902,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
       del lanes
     if preset.get("ruts"):
       # a road in snow is a dark, trodden line, ruts darker and lighter by turns
-      worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0) + 0.5 * noise(srng, pixels, big, 30.0)),
+      worn *= np.clip(1.15 - preset["ruts"] * (0.5 + 0.9 * noise(srng, pixels, big, 5.0, win) + 0.5 * noise(srng, pixels, big, 30.0, win)),
                       1.15 - preset["ruts"], 1.15)
     if rails:
       # a railway's bed is laid before the roads, which cross it: the pale crossing is the road's own
       from .rails import paint as paint_rails
+      rails = rails.window(win)
       paint_rails(rails, colour, 1.0 if snow else 0.0, white if snow else (1.0, 1.0, 1.0))
       crops *= 1.0 - rails.bed
       crops += rails.raised / np.float32(roughness)
@@ -1874,14 +1920,14 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if "squares" in preset:
       grass, share = preset["squares"]
       square = smoothstep(9.0, 13.0, maximum_filter(np.maximum(-road_edge, 0.0), size=max(3, int(round(12.0 / texel)) | 1)))
-      patch = smoothstep(-0.35, 0.45, noise(own(7), pixels, big, 13.0) + 0.5 * noise(own(8), pixels, big, 5.0))
+      patch = smoothstep(-0.35, 0.45, noise(own(7), pixels, big, 13.0, win) + 0.5 * noise(own(8), pixels, big, 5.0, win))
       paint((square * track * patch * share).astype(np.float32), grass)
       del square, patch
     del worn, road_edge, road_width, scale
     wet = np.clip(0.5 - river_edge / texel, 0.0, 1.0)
     paint(wet, preset["water"])
     if preset.get("ice"):
-      paint(wet * ice_sheet(seed, pixels, big, preset["ice"]), preset["ice_colour"])
+      paint(wet * ice_sheet(seed, pixels, big, preset["ice"], win), preset["ice_colour"])
     del wet, river_edge
     if standing_water is not None:
       rivers = np.maximum(rivers, standing_water)
@@ -1896,7 +1942,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
 
 def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, preset: dict, seed: int,
-           detail: float = 60.0, band=(-5.0, 2.0), roughness: float = 1.0, front_relief: float = 1.0):
+           detail: float = 60.0, band=(-5.0, 2.0), roughness: float = 1.0, front_relief: float = 1.0, win=None, broad=None):
   """The mega-map's normal map and specular map, `pixels` square, as arrays of RGB from 0 to 1, and its
   height, from 0 to 1, which parallax reads from a normal map's alpha.
 
@@ -1928,24 +1974,26 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   height that parallax reads, and the shell holes' water, are as the front draws them.
   """
   from .par import gaussian_filter
+  win = win if win is not None else Window(pixels)
   rng = np.random.default_rng(seed + 1)
   sx, sy = size
   lo, hi = z_range
   texel = sx / pixels
 
-  land = lo + (hi - lo) * at_texels(heights, pixels, order=3)
-  height = (land - gaussian_filter(land, 0.5 * cell / texel)) * preset["relief"]
+  land = lo + (hi - lo) * at_texels(heights, win, order=3)
+  # the land less its blur: the blur is of the whole picture, and a tile is given its part of it, made once
+  height = (land - (win.of(broad) if broad is not None else gaussian_filter(land, 0.5 * cell / texel))) * preset["relief"]
   del land
 
   amplitude, wavelength = preset["undulation"]
   # snow smooths the land: the rows, hedges and the land's undulation are filled in, and softened
   snow = preset.get("snow", 0.0)
-  height += amplitude * (1.0 - 0.6 * snow) * noise(rng, pixels, max(sx, sy), wavelength) + crops * (1.0 - 0.8 * snow)
+  height += amplitude * (1.0 - 0.6 * snow) * noise(rng, pixels, max(sx, sy), wavelength, win) + crops * (1.0 - 0.8 * snow)
   if snow:
     height += snow * 0.7 * (gaussian_filter(height, 1.5) - height)
 
   shine = preset["shine"]
-  specular = np.full((pixels, pixels), shine["fields"], dtype=np.float32)
+  specular = np.full(win.shape, shine["fields"], dtype=np.float32)
 
   bare = height  # the height that parallax reads, which is without the woods' canopy
 
@@ -1956,7 +2004,7 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
     dug = (gaussian_filter(smoothstep(0.25, 0.75, rivers), 1.0) * preset["river_depth"]
            + gaussian_filter(smoothstep(0.25, 0.75, roads), 1.0) * preset["road_depth"])
     bare = height - dug
-    height = height + canopy * (stand + lumps / roughness * noise(rng, pixels, max(sx, sy), crown)) - dug
+    height = height + canopy * (stand + lumps / roughness * noise(rng, pixels, max(sx, sy), crown, win)) - dug
     del dug
     if len(terrain) > 3 and front_relief != 1.0:
       height = height + terrain[3].height * ((front_relief - 1.0) * (1.0 - 0.8 * snow))
@@ -1969,7 +2017,7 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
     water = smoothstep(0.25, 0.75, rivers)
     specular += (shine["water"] - specular) * water
     if preset.get("ice"):
-      specular += (shine["ice"] - specular) * water * ice_sheet(seed, pixels, max(sx, sy), preset["ice"])
+      specular += (shine["ice"] - specular) * water * ice_sheet(seed, pixels, max(sx, sy), preset["ice"], win)
 
   south, east = np.gradient(height, texel)
   normal = np.dstack((-east, -south, np.ones_like(east)))
@@ -1980,6 +2028,14 @@ def relief(heights, crops, terrain, size, z_range, cell: float, pixels: int, pre
   fine = np.clip((fine - black) / (white - black), 0.0, 1.0)
 
   return normal * 0.5 + 0.5, np.repeat(specular[..., None], 3, axis=2), fine.astype(np.float32), (black, white)
+
+
+def broad_land(heights, z_range, cell: float, pixels: int, size):
+  """The land's blur over `0.5 * cell` units, over the whole picture, in metres, which `relief` takes from the land: made once for the tiles."""
+  from .par import gaussian_filter
+  lo, hi = z_range
+  land = lo + (hi - lo) * at_texels(heights, pixels, order=3)
+  return gaussian_filter(land, 0.5 * cell / (size[0] / pixels))
 
 
 def flat_height(depth) -> float:
@@ -2109,11 +2165,6 @@ def add_arguments(p):
   p.add_argument("--roughness", type=float, default=1.0, metavar="R",
                  help="the `roughness` of the ground's material, which multiplies the normal map's slopes as it is drawn "
                       "(default 1): the woods' canopy and the fields' rows are painted R times shallower, to show as their own relief")
-  p.add_argument("--share", type=float, default=0.0, metavar="GB",
-                 help="keep what the seasons of a picture share (the roads' and rivers' edges, the craters, the noise fields a generator draws again), up to "
-                      "this much memory, for the next picture of this process: acemap paints a map's four seasons, and then the ring's, in one (default 0, none)")
-  p.add_argument("--share-last", action="store_true",
-                 help="this is the last season that shares: what it asks for is let go as it is used, and what is left when it is done (default: no)")
   p.add_argument("--cell", type=float, default=128.0,
                  help="the terrain's cell, as `terrainfu brushes`'s, whose relief its faces show, and the normal map does "
                       "not (default 128)")
@@ -2125,17 +2176,58 @@ def save(rgb, path: str, quality: int):
 
 
 def run(args) -> int:
-  SHARE.configure(getattr(args, "share", 0.0), getattr(args, "share_last", False))
-  hits, misses, saved = SHARE.hits, SHARE.misses, SHARE.saved
-  try:
-    return _run(args)
-  finally:
-    if SHARE.budget:
-      print(f"terrainfu ground: shared {SHARE.hits - hits} results of {SHARE.hits - hits + SHARE.misses - misses}, saving {SHARE.saved - saved:.1f} s; "
-            f"{SHARE.used / 1e9:.1f} GB kept", file=sys.stderr)
-    if SHARE.last or not SHARE.budget:
-      SHARE.clear()
-    SHARE.configure(0.0, False)
+  return _run(args)
+
+
+class Inputs:
+  """What `ground` is painted from, as a command's arguments name it: the heightmap, the terrain map and the rest."""
+
+  def arguments(self, preset: dict, seed: int, **more):
+    """The arguments of `ground` for a preset."""
+    return dict(heights=self.heights, terrain=self.terrain, size=self.size, z_range=self.z_range, pixels=self.pixels, preset=preset, seed=seed,
+                front=self.front, city=self.city, garden_city=self.garden_city, snowline=self.snowline, buildings=self.built, boxes=self.boxes,
+                survey=self.survey, houses=self.houses, roughness=self.roughness, road_widths=self.road_widths, rails=self.rails,
+                coarse_front=self.coarse_front, fields_size=self.fields_size, **more)
+
+
+def load_inputs(args) -> Inputs:
+  """Reads what `ground` is painted from, as `terrainfu ground`'s arguments name it. Raises `GroundError` for what is wrong with them."""
+  inp = Inputs()
+  inp.size, inp.z_range, inp.pixels = args.size, args.z_range, args.pixels
+  inp.heights = load_gray(args.heightmap, GroundError)
+  inp.terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
+  if inp.terrain is not None and getattr(args, "treeline", None):
+    from .treeline import load, resample
+    map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
+    belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], inp.terrain.shape[0])
+    inp.terrain[..., 1] = np.maximum(inp.terrain[..., 1], belt)
+  if getattr(args, "road_width", None) and inp.terrain is None:
+    raise GroundError("--road-width narrows the roads of the --terrain map")
+  inp.road_widths, _ = from_arguments(args, inp.terrain, GroundError)
+  inp.rails = None
+  if getattr(args, "rails", None):
+    from .rails import Rails, read as read_rails
+    inp.rails = Rails(read_rails(args.rails, args.size[0], GroundError), args.size[0], args.pixels)
+  inp.front = load_gray(args.front, GroundError) if args.front else None
+  inp.city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
+  gardens_ = getattr(args, "gardens", None)
+  inp.garden_city = inp.city if gardens_ is True else load_gray(gardens_, GroundError) if gardens_ else None
+  inp.built = None
+  if getattr(args, "map", None):
+    if not args.buildings:
+      raise GroundError("--map needs --buildings, the manifest that gives the buildings' footprints")
+    from .chart import read_buildings
+    inp.built = read_buildings(args.map, args.buildings)
+  inp.survey = None
+  if getattr(args, "survey", None):
+    inp.survey = np.asarray(open_image(args.survey, GroundError, "survey"))
+  inp.snowline = getattr(args, "snowline", None)
+  inp.boxes = keep_off(getattr(args, "keep_off", []))
+  inp.houses = getattr(args, "houses", None)
+  inp.roughness = args.roughness
+  inp.coarse_front = getattr(args, "front_coarse", False)
+  inp.fields_size = tuple(args.fields_size) if getattr(args, "fields_size", None) else None
+  return inp
 
 
 def _run(args) -> int:
@@ -2162,38 +2254,9 @@ def _run(args) -> int:
       raise GroundError("--front-relief must be larger than 0")
     if args.size[0] != args.size[1] or args.size[0] <= 0:
       raise GroundError("the terrain's extent must be square: woods, villages and fields are sized from its x")
-    heights = load_gray(args.heightmap, GroundError)
-    terrain = load_rgb(args.terrain, GroundError, dtype=np.float32) if args.terrain else None
-    if terrain is not None and getattr(args, "treeline", None):
-      from .treeline import load, resample
-      map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
-      belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], terrain.shape[0])
-      terrain[..., 1] = np.maximum(terrain[..., 1], belt)
-    if getattr(args, "road_width", None) and terrain is None:
-      raise GroundError("--road-width narrows the roads of the --terrain map")
-    road_widths, _ = from_arguments(args, terrain, GroundError)
-    rails = None
-    if getattr(args, "rails", None):
-      from .rails import Rails, read as read_rails
-      rails = Rails(read_rails(args.rails, args.size[0], GroundError), args.size[0], args.pixels)
-    front = load_gray(args.front, GroundError) if args.front else None
-    city = load_gray(args.city, GroundError) if getattr(args, "city", None) else None
-    gardens_ = getattr(args, "gardens", None)
-    garden_city = city if gardens_ is True else load_gray(gardens_, GroundError) if gardens_ else None
-    built = None
-    if getattr(args, "map", None):
-      if not args.buildings:
-        raise GroundError("--map needs --buildings, the manifest that gives the buildings' footprints")
-      from .chart import read_buildings
-      built = read_buildings(args.map, args.buildings)
-    survey = None
-    if getattr(args, "survey", None):
-      survey = np.asarray(open_image(args.survey, GroundError, "survey"))
-    rgb, crops, masks = ground(heights, terrain, args.size, args.z_range, args.pixels, preset, seed, front, city,
-                               garden_city, getattr(args, "snowline", None), built,
-                               keep_off(getattr(args, "keep_off", [])), survey, getattr(args, "houses", None),
-                               args.roughness, road_widths, rails, getattr(args, "front_coarse", False),
-                               tuple(args.fields_size) if getattr(args, "fields_size", None) else None)
+    inp = load_inputs(args)
+    heights, terrain = inp.heights, inp.terrain
+    rgb, crops, masks = ground(**inp.arguments(preset, seed))
     if getattr(args, "edge_soften", 0.0) > 0:
       from .ringedge import soften_at_edge
       rgb = soften_at_edge(rgb, args.size[0], args.edge_ring_size, args.edge_ring_pixels, args.edge_ease, args.edge_soften)

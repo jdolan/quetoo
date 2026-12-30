@@ -31,42 +31,75 @@ def _stream(seed: int, k: int):
   return np.random.default_rng([seed, 83, k])
 
 
-def _smooth_noise(rng, pixels: int, big: float, wavelength: float):
-  """As `ground.noise`, here to keep the import one way."""
-  coarse = max(4, int(round(big / wavelength)) + 3)
-  field = par.lattice(rng.standard_normal((coarse, coarse)).astype(np.float32), pixels)
-  return (field / (2.5 * field.std())).astype(np.float32)
+def _smooth_noise(rng, pixels: int, big: float, wavelength: float, win=None):
+  """As `ground.noise`, which draws and measures its lattice once and samples it at a window's texels."""
+  from .ground import noise
+  return noise(rng, pixels, big, wavelength, win)
 
 
-def _enlarge(image, pixels: int):
-  """An image bilinearly at `pixels` square over the same extent, its texels' edges on the extent's."""
-  k = ((np.arange(pixels) + 0.5) * image.shape[0] / pixels - 0.5).astype(np.float32)
-  return par.map_grid(image, k, k, 1, "nearest").astype(np.float32, copy=False)
+def _enlarge(image, pixels, win=None, origin=(0, 0, None)):
+  """An image bilinearly at `pixels` square over the same extent, its texels' edges on the extent's. With a `win` of that picture, its texels alone, from
+  the image, which is the whole picture's or, if `origin` says (row, column, texels of the image to one of the picture's), a window of it."""
+  from .window import Window
+  win = win if win is not None else Window(pixels)
+  scale = image.shape[0] / pixels if origin[2] is None else origin[2]
+  k_r = ((win.rows() + 0.5) * scale - 0.5 - origin[0]).astype(np.float32)
+  k_c = ((win.cols() + 0.5) * scale - 0.5 - origin[1]).astype(np.float32)
+  return par.map_grid(image, k_r, k_c, 1, "nearest").astype(np.float32, copy=False)
 
 
-def lie(colour, heights, size, z_range, preset: dict, seed: int):
-  """Paints what the lie of the land shows in the fields, from a heightmap whose corner pixels lie on the terrain's
-  corners: convex ground, the rises and the shoulders of slopes, shows its chalk, and concave ground stays damp."""
+_GLOBAL = {}  # what is the same for every tile of a process, small, made once: keyed by the arrays it is made from
+
+
+def _global(key, make):
+  hit = _GLOBAL.get(key)
+  if hit is None:
+    hit = _GLOBAL[key] = make()
+  return hit
+
+
+def _array_key(a):
+  return (a.__array_interface__["data"][0], a.shape, float(a.sum()))
+
+
+def half_window(win, half: int, margin: int):
+  """The window, in the picture of `half` texels square, of the part that `win`'s texels read when `half` is sampled at them, and `margin` texels more."""
+  from .window import Window
+  scale = half / win.pixels
+  r0 = max(0, int(np.floor((win.r0 + 0.5) * scale - 0.5)) - 1 - margin)
+  r1 = min(half, int(np.ceil((win.r1 - 0.5) * scale - 0.5)) + 2 + margin)
+  c0 = max(0, int(np.floor((win.c0 + 0.5) * scale - 0.5)) - 1 - margin)
+  c1 = min(half, int(np.ceil((win.c1 - 0.5) * scale - 0.5)) + 2 + margin)
+  return Window(half, (r0, r1), (c0, c1))
+
+
+def lie_margin(size, half: int) -> int:
+  """The half-texels that the pattern of `lie` reads beyond the texel it makes: the longest step along the fall of the land, and the filter's own."""
+  return int(np.ceil(2.0 * 16.0 / (size[0] / half))) + 3
+
+
+def lie_pattern(heights, size, z_range, preset: dict, seed: int, hwin, half: int):
+  """What `lie` measures: the chalk's pattern, before it is divided by its own deviation, over the window `hwin` of a picture `half` texels square, the
+  convexity there, from the lie of the land, and the stream that it drew from, in the state that `lie` goes on from."""
   from .par import gaussian_filter, map_coordinates
   settings = preset["lie"]
-  pixels = colour.shape[0]
   big = max(size)
   lo, hi = z_range
-  land = (lo + (hi - lo) * heights).astype(np.float32)
-  spacing = size[0] / (land.shape[1] - 1)
-  near = gaussian_filter(land, 24.0 / spacing)
-  relief = near - gaussian_filter(land, settings["span"] / spacing)
-  gy, gx = np.gradient(near, spacing)
-
-  # the patches are drawn at half the texture's texels, which holds what is ten units and more across
-  half = max(pixels // 2, 16)
   texel = size[0] / half
-  rows = (np.arange(half) + 0.5) / half * (land.shape[0] - 1)
-  r, c = np.meshgrid(rows.astype(np.float32), rows.astype(np.float32), indexing="ij")
-  east = map_coordinates(gx, (r, c), order=1, mode="nearest")
-  south = map_coordinates(gy, (r, c), order=1, mode="nearest")
-  convex = map_coordinates(relief, (r, c), order=1, mode="nearest").astype(np.float32)
-  del r, c
+
+  def measures():
+    land = (lo + (hi - lo) * heights).astype(np.float32)
+    spacing = size[0] / (land.shape[1] - 1)
+    near = gaussian_filter(land, 24.0 / spacing)
+    relief = near - gaussian_filter(land, settings["span"] / spacing)
+    gy, gx = np.gradient(near, spacing)
+    return land.shape, gx, gy, relief
+
+  shape, gx, gy, relief = _global(("lie", _array_key(heights), tuple(z_range), settings["span"], tuple(size)), measures)
+  rows = ((hwin.rows() + 0.5) / half * (shape[0] - 1)).astype(np.float32)
+  cols = ((hwin.cols() + 0.5) / half * (shape[1] - 1)).astype(np.float32)
+  east, south, convex = (par.map_grid(a, rows, cols, 1, "nearest") for a in (gx, gy, relief))
+  convex = convex.astype(np.float32)
   steep = np.hypot(east, south)
   ux, uy = (east / np.maximum(steep, 1e-6)).astype(np.float32), (south / np.maximum(steep, 1e-6)).astype(np.float32)
   # drawn out down the slope, the more the steeper it is: the noise is averaged along the fall of the ground
@@ -74,26 +107,45 @@ def lie(colour, heights, size, z_range, preset: dict, seed: int):
   del east, south, steep
 
   rng = _stream(seed, 1)
-  grain = _smooth_noise(rng, half, big, 30.0) + 0.6 * _smooth_noise(rng, half, big, 11.0)
-  r, c = np.meshgrid(np.arange(half, dtype=np.float32), np.arange(half, dtype=np.float32), indexing="ij")
-  pattern = np.zeros((half, half), dtype=np.float32)
+  grain = _smooth_noise(rng, half, big, 30.0, hwin) + 0.6 * _smooth_noise(rng, half, big, 11.0, hwin)
+  r, c = np.meshgrid(np.arange(hwin.shape[0], dtype=np.float32), np.arange(hwin.shape[1], dtype=np.float32), indexing="ij")
+  pattern = np.zeros(hwin.shape, dtype=np.float32)
   for k in (-2.0, -1.0, 0.0, 1.0, 2.0):
     step = np.float32(k * 16.0 / texel)
     pattern += map_coordinates(grain, (r + uy * drawn * step, c + ux * drawn * step), order=1, mode="nearest")
-  del r, c, grain, ux, uy, drawn
-  pattern /= np.float32(2.0 * pattern.std() + 1e-6)
+  return pattern, convex, rng
+
+
+def lie(colour, heights, size, z_range, preset: dict, seed: int, win=None, stats=None):
+  """Paints what the lie of the land shows in the fields, from a heightmap whose corner pixels lie on the terrain's
+  corners: convex ground, the rises and the shoulders of slopes, shows its chalk, and concave ground stays damp.
+  The patches are drawn at half the texture's texels, over the window and the margin that the pattern reads; `stats`, the pattern's deviation over the
+  whole picture, is measured once, and without it the window's own is used."""
+  from .window import Window
+  settings = preset["lie"]
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
+  big = max(size)
+
+  # the patches are drawn at half the texture's texels, which holds what is ten units and more across
+  half = max(pixels // 2, 16)
+  hwin = half_window(win, half, lie_margin(size, half))
+  pattern, convex, rng = lie_pattern(heights, size, z_range, preset, seed, hwin, half)
+  deviation = stats if stats is not None else float(pattern.std())
+  pattern /= np.float32(2.0 * deviation + 1e-6)
 
   rise = smoothstep(*settings["rise"], convex)
-  chalk = smoothstep(0.25, 0.85, pattern * 0.55 + rise * 0.8 + 0.25 * _smooth_noise(rng, half, big, 420.0) - 0.4)
-  chalk *= 0.72 + 0.45 * _smooth_noise(rng, half, big, 9.0)
+  chalk = smoothstep(0.25, 0.85, pattern * 0.55 + rise * 0.8 + 0.25 * _smooth_noise(rng, half, big, 420.0, hwin) - 0.4)
+  chalk *= 0.72 + 0.45 * _smooth_noise(rng, half, big, 9.0, hwin)
   # none on the flat of a hollow
   chalk *= smoothstep(-1.5, 0.3, convex)
   chalk = np.clip(chalk, 0.0, 1.0)
-  damp = smoothstep(*settings["hollow"], -convex) * (0.75 + 0.25 * _smooth_noise(rng, half, big, 60.0))
+  damp = smoothstep(*settings["hollow"], -convex) * (0.75 + 0.25 * _smooth_noise(rng, half, big, 60.0, hwin))
   del pattern, rise, convex
 
-  chalk = _enlarge(chalk.astype(np.float32), pixels)
-  damp = np.clip(_enlarge(damp.astype(np.float32), pixels), 0.0, 1.0)
+  origin = (hwin.r0, hwin.c0, half / pixels)
+  chalk = _enlarge(chalk.astype(np.float32), pixels, win, origin)
+  damp = np.clip(_enlarge(damp.astype(np.float32), pixels, win, origin), 0.0, 1.0)
 
   chalk_bare = np.array(settings["chalk"], dtype=np.float32) / 255.0
   chalk_crop = np.array(settings["crop_chalk"], dtype=np.float32) / 255.0
@@ -111,8 +163,8 @@ def lie(colour, heights, size, z_range, preset: dict, seed: int):
   del damp
 
   # a crop's own unevenness: some of it thinner or later than the rest
-  light = settings["blotches"] * (_smooth_noise(rng, half, big, 55.0) + 0.6 * _smooth_noise(rng, half, big, 24.0))
-  light = _enlarge(light.astype(np.float32), pixels)
+  light = settings["blotches"] * (_smooth_noise(rng, half, big, 55.0, hwin) + 0.6 * _smooth_noise(rng, half, big, 24.0, hwin))
+  light = _enlarge(light.astype(np.float32), pixels, win, origin)
   colour[..., 0] *= 1.0 + 1.25 * light
   colour[..., 1] *= 1.0 + light
   colour[..., 2] *= 1.0 + 0.55 * light
@@ -134,17 +186,14 @@ def footprints(buildings, size, pixels: int):
   return np.asarray(image) > 0
 
 
-def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=None, through=None):
-  """Paints what lies about the buildings. Buildings stand in groups: a lone one has a yard and a garden, and a
-  village, a ring of paddocks and orchards. `plots(xs, ys)` gives the colours of back gardens at a band of texels, as
-  `ground.gardens` does. None of it lies on `keep`, a mask over the terrain of the airfields. `through`, if given,
-  takes how much of each texel stands out of snow: hedges, trees, trodden ground and the beds of gardens. The crowns of the orchards and the hedges rise in `crops`, for the normal map."""
+def girdle_zones(buildings, size, preset: dict, seed: int, pixels: int, keep=None):
+  """The yards, gardens and paddocks about the buildings, each as how much of a texel it covers, from 0 to 1, over the whole picture at `coarse`
+  texels square (at most 4096): the distances and the villages' extent reach farther than a tile's halo, so they are made once. (zones, coarse), or None."""
   from scipy.ndimage import distance_transform_edt
   from .par import gaussian_filter
   if not buildings:
-    return
+    return None
   settings = preset["girdle"]
-  pixels = colour.shape[0]
   big = max(size)
   texel = size[0] / pixels
   coarse = min(pixels, 4096)
@@ -152,7 +201,7 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
 
   built = footprints(buildings, size, coarse)
   if not built.any():
-    return
+    return None
   distance = distance_transform_edt(~built).astype(np.float32) * step
   # how much of a village there is about a place: the share of built ground within the span of one
   crowd = gaussian_filter(built.astype(np.float32), 70.0 / step)
@@ -172,11 +221,30 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
     at = ((np.arange(coarse) + 0.5) / coarse * keep.shape[0]).astype(np.int64)
     open_ = ~keep[at][:, at]
     yard, garden, paddock = yard * open_, garden * open_, paddock * open_
-  yard, garden, paddock = (_enlarge(a.astype(np.float32), pixels) if coarse != pixels else a.astype(np.float32)
+  return (yard.astype(np.float32), garden.astype(np.float32), paddock.astype(np.float32)), coarse
+
+
+def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=None, through=None, win=None, zones=None):
+  """Paints what lies about the buildings. Buildings stand in groups: a lone one has a yard and a garden, and a
+  village, a ring of paddocks and orchards. `plots(xs, ys)` gives the colours of back gardens at a band of texels, as
+  `ground.gardens` does. None of it lies on `keep`, a mask over the terrain of the airfields. `through`, if given,
+  takes how much of each texel stands out of snow: hedges, trees, trodden ground and the beds of gardens. The crowns of the orchards and the hedges rise in `crops`, for the normal map.
+  `zones` is `girdle_zones`' result, made once for the picture; without it they are made here, for the window."""
+  from .window import Window
+  win = win if win is not None else Window(colour.shape[0])
+  pixels = win.pixels
+  if zones is None:
+    zones = girdle_zones(buildings, size, preset, seed, pixels, keep)
+  if not zones:
+    return
+  (yard, garden, paddock), coarse = zones
+  settings = preset["girdle"]
+  big = max(size)
+  texel = size[0] / pixels
+  yard, garden, paddock = (_enlarge(a.astype(np.float32), pixels, win) if coarse != pixels else win.of(a).astype(np.float32)
                            for a in (yard, garden, paddock))
 
-  xs = (-size[0] / 2 + (np.arange(pixels) + 0.5) * texel).astype(np.float32)
-  ys = (size[1] / 2 - (np.arange(pixels) + 0.5) * texel).astype(np.float32)
+  xs, ys = win.xs(size[0]), win.ys(size[1])
 
   pasture = np.array(settings["pasture"], dtype=np.float32) / 255.0
   orchard = np.array(settings["orchard"], dtype=np.float32) / 255.0
@@ -185,9 +253,9 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
   path = np.array(settings["path"], dtype=np.float32) / 255.0
   trodden = np.array(settings["yard"], dtype=np.float32) / 255.0
   closes = _Closes(_stream(seed, 3), size, settings["close"])
-  mottle = _smooth_noise(_stream(seed, 4), pixels, big, 16.0)
+  mottle = _smooth_noise(_stream(seed, 4), pixels, big, 16.0, win)
 
-  for row in range(0, pixels, 256):
+  for row in range(0, colour.shape[0], 256):
     band = slice(row, row + 256)
     y_index, x_index = np.nonzero(paddock[band] > 0.0)
     if len(x_index):
@@ -282,22 +350,19 @@ class _Closes:
     return edge.astype(np.float32), which, pair
 
 
-def holes(colour, crops, front, keep, size, preset: dict, seed: int, through=None):
-  """Paints single shell holes in the fields behind the front, each a dark middle in a ring of the pale earth that it
-  threw out, fewer the farther from it. `front` is the mask of no man's land at any size, and `keep` a mask over the
-  terrain of what none falls on: the roads and rivers, the buildings, the airfields and the gun pits. `through`, as
-  `girdle`'s, takes how much of each texel stands out of snow."""
+def holes_dealt(front, keep, size, preset: dict, seed: int, pixels: int):
+  """The shell holes behind the front: each one's middle in texels of the picture, its radius and age, and three phases for the lobes of its spoil; or
+  None. The distance from the front reaches farther than a tile's halo, and the holes are drawn from a stream in order, so they are dealt once."""
   from scipy.ndimage import distance_transform_edt
   settings = preset["scatter"]
   mask = front
-  pixels = colour.shape[0]
   texel = size[0] / pixels
   coarse = min(mask.shape[0], 2048)
   step = size[0] / coarse
   index = ((np.arange(coarse) + 0.5) / coarse * mask.shape[0]).astype(np.int64)
   core = mask[index][:, index] >= 0.5
   if not core.any():
-    return
+    return None
   distance = distance_transform_edt(~core).astype(np.float32) * step
   rng = _stream(seed, 5)
   cell = settings["cell"]
@@ -316,13 +381,36 @@ def holes(colour, crops, front, keep, size, preset: dict, seed: int, through=Non
   y = (cy + fall[0]) / count * pixels
   x = (cx + fall[1]) / count * pixels
 
+  return y, x, radius, age, phase
+
+
+def holes(colour, crops, front, keep, size, preset: dict, seed: int, through=None, win=None, dealt=None):
+  """Paints single shell holes in the fields behind the front, each a dark middle in a ring of the pale earth that it
+  threw out, fewer the farther from it. `front` is the mask of no man's land at any size, and `keep` a mask over the
+  terrain of what none falls on: the roads and rivers, the buildings, the airfields and the gun pits. `through`, as
+  `girdle`'s, takes how much of each texel stands out of snow. `dealt` is `holes_dealt`'s, made once for the picture."""
+  from .window import Window
+  win = win if win is not None else Window(colour.shape[0])
+  settings = preset["scatter"]
+  pixels = win.pixels
+  texel = size[0] / pixels
+  if dealt is None:
+    dealt = holes_dealt(front, keep, size, preset, seed, pixels)
+  if not dealt:
+    return
+  y, x, radius, age, phase = dealt
+  rows, cols = colour.shape[:2]
+  reach_of = (radius / texel * 2.4).astype(np.int64) + 2
+  near = np.flatnonzero((y + reach_of >= win.r0) & (y - reach_of <= win.r1) & (x + reach_of >= win.c0) & (x - reach_of <= win.c1))
+  y, x = y - win.r0, x - win.c0
+
   pale = np.array(settings["pale"], dtype=np.float32) / 255.0
   dark = np.array(settings["dark"], dtype=np.float32) / 255.0
-  for j in range(len(cy)):
+  for j in near:
     r = float(radius[j]) / texel
     reach = int(r * 2.4) + 2
-    y0, y1 = max(0, int(y[j]) - reach), min(pixels, int(y[j]) + reach + 1)
-    x0, x1 = max(0, int(x[j]) - reach), min(pixels, int(x[j]) + reach + 1)
+    y0, y1 = max(0, int(y[j]) - reach), min(rows, int(y[j]) + reach + 1)
+    x0, x1 = max(0, int(x[j]) - reach), min(cols, int(x[j]) + reach + 1)
     if y1 <= y0 or x1 <= x0:
       continue
     yy, xx = np.ogrid[y0:y1, x0:x1]
