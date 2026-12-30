@@ -70,6 +70,26 @@ them breaks them.
   - Make each change easy to take back: one commit or one branch for one thing, and a cvar where there is a
     natural one.
   - This doesn't loosen what a revert can't undo: pushes, releases, data that players' copies sync, and licences.
+- **Ten minutes, then raise the alarm.** Jay's requirement, of 2026-12-30, after a night in which agents sat on slow
+  Python scripts and repeated test runs, and neither the fleet nor one new map was done by morning. If any single
+  task of yours takes more than 10 minutes, you MUST tell the coordinating session (**Orchestrator**) at once with
+  SendMessage, and it gets Jay's attention.
+  - A task is one command, one bake, one test cycle, or one item on your list. A loop of short waits on a long job
+    counts from the job's start, and so does the third try at the same thing.
+  - Begin the message with `ALARM:`. Say what the task is, how long it has run, why it is slow, what is left, and
+    the quickest way to finish.
+  - **Time one before you run many.** Before a batch, time one item and multiply. If the batch comes to more than 10
+    minutes, send the alarm before you start it, not after.
+  - Look for the cause before you wait: work that runs one at a time on a 16-core Mac, a file made again whose inputs
+    didn't change, a pass that only lists what the next pass will do over again.
+  - **Memory is shared, and one agent at a time has the heavy job.** Painting one 8k picture holds up to 25 GB, and
+    putting triangles back into one large aircraft 11 GB, on a Mac with 48. On 2026-12-30 seven of the second beside
+    the first drove the Mac into swap, and a build of 17 minutes took 43. Before a job of more than 8 GB in all, ask
+    the coordinating session for the turn. Small jobs run side by side without asking.
+  - Give way to Jay's game (`~/Coding/aces-sources/tools/jay.sh`), never to another agent's.
+  - Hand over what is finished as it is finished. Don't hold twenty done things back for the thirteen that aren't.
+  - Don't add a step, a check or an improvement that Jay didn't ask for to a job that is already late.
+  - The night is no exception. Nobody is watching then, so it matters more.
 - **Game launches.**
   - Before launching or installing anything, run `pgrep -x quetoo` and `pgrep -x aces`. If either
     prints anything, Jay is playing: don't.
@@ -177,6 +197,17 @@ them breaks them.
   - Then rebuild and install, if no game runs, and tell the agent what landed.
   - Keep its worktrees until Jay has tried the work. Removing one makes the agent unresumable.
   - Then remove the worktrees whose commits have all landed and that hold no changes.
+- **Alarms.** The 10-minute rule above is yours to enforce, and it binds you too.
+  - Keep `.claude/skills/aces-team/watch-agents.py` running in the background while any agent works. It exits when
+    an agent's command passes 10 minutes, which wakes you. Start it again each time.
+  - On an alarm, from an agent or from the script, get Jay's attention at once: PushNotification, and a message that
+    says which agent, what it is stuck on, for how long, and what you're doing about it. Day or night.
+  - Say whose turn it is for the heavy job, and keep it short.
+  - Then deal with it: read what the agent is really doing, and cut the scope, split the work, make it parallel or stop
+    it. "Still running" is not an answer to pass on.
+  - Don't be the cause. Work sent back for polish costs a whole bake. Merge what does the job that Jay asked for, and list
+    the rest as faults to fix at the next bake.
+  - Before Jay leaves for the night, say what will be done by morning. If that slips, it's an alarm.
 - **Pushing.**
   - At most once or twice a day, and only when Jay says so, or under his standing OK for the
     `aces` branches.
