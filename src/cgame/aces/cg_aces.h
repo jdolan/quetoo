@@ -519,7 +519,7 @@ void Cg_LoadVehicles(void);
 /**
  * @brief Adds an entity that is a vehicle, in the skin that it wears. Within `CG_VEHICLE_WHEELS_RANGE` of the view it is its hull and
  * its wheels, each axle's a model of its own, turned by the distance that the vehicle has been drawn to roll, and farther off it
- * is whole. A road vehicle that is driving raises dust, unless the roads are wet.
+ * is whole. A road vehicle that is driving raises dust, unless the roads are wet. After dark one that has an engine throws a light before it.
  * @param e The entity, as a model and nothing more, in the vehicle's place.
  * @return False if the entity is not a vehicle, which is not added.
  */
