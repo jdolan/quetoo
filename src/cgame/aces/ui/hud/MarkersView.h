@@ -30,14 +30,15 @@
 
 /**
  * @brief The most places that the markers mark, the combat air patrols among them, and the most markers:
- * the places, the balloons, the artillery and the aircraft.
+ * the places, the balloons, the trains and the convoys, the artillery and the aircraft.
  */
 #define CG_MAX_PLACES (16 + MAX_CAPS)
-#define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + MAX_ARTILLERY + 32)
+#define CG_MAX_MARKERS (CG_MAX_PLACES + MAX_CLIENTS + MAX_ARTILLERY + 64)
 
 /**
  * @brief The kinds of thing that markers mark: a place, or a combat air patrol, which are never grouped,
- * and aircraft, balloons and artillery, which are, far off.
+ * and aircraft, balloons and artillery, which are, far off; and a train, or a convoy of lorries, which are one
+ * marker wherever it is, and are grouped again, far off, with others of its kind and team.
  */
 typedef enum {
   CG_MARKER_PLACE,
@@ -45,6 +46,8 @@ typedef enum {
   CG_MARKER_AIRCRAFT,
   CG_MARKER_BALLOON,
   CG_MARKER_ARTILLERY,
+  CG_MARKER_TRAIN,
+  CG_MARKER_CONVOY,
 } CGameMarkerKind;
 
 /**

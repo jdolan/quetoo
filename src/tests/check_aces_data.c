@@ -371,15 +371,71 @@ static int32_t Test_ScenarioYear(const char *name) {
 }
 
 /**
- * @brief Holds the vehicles that a scenario places to the years that their types served: each of its `func_vehicle`s, `func_train`s
- * and `func_vessel`s, and each car of a consist.
+ * @brief Loads the entities of a file of the data, or an empty list if there is none.
  */
+static List *Test_LoadEntities(const char *path) {
+
+  void *buffer;
+  if (Fs_Load(path, &buffer) <= 0) {
+    return Entity_LoadAll("");
+  }
+
+  List *defs = Entity_LoadAll(buffer);
+  Fs_Free(buffer);
+
+  return defs;
+}
+
+static void Test_FreeEntities(List *defs) {
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+
+  release(defs);
+}
+
+/**
+ * @return True if a `path_corner` of the name is in the list, and its kind of net, `road`, `rail` or `river`, is `net`.
+ * @param found Set if there is a corner of the name, of whatever net.
+ */
+static bool Test_CornerIsOn(const List *corners, const char *name, const char *net, bool *found) {
+
+  for (const ListNode *node = corners->head; node; node = node->next) {
+    const Entity *def = node->element;
+
+    if (!strcmp(Entity_Value(def, "classname")->string, "path_corner") && !strcmp(Entity_Value(def, "targetname")->string, name)) {
+      *found = true;
+
+      const char *kind = Entity_Value(def, "net")->string;
+      return !strcmp(*kind ? kind : "road", net);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * @brief Holds the vehicles that a scenario places to the years that their types served: each of its `func_vehicle`s, `func_train`s
+ * and `func_vessel`s, and each car of a consist; and to the net that they drive: the corner that a vehicle's `target` names is one
+ * of its map's roads, for a vehicle, its rails, for a train, and its rivers, for a vessel, as a map that is made again may rename
+ * them, which leaves the traffic that the scenario holds standing, with no way to go. A mission or a match is of a year, and the
+ * sortie's template is of none: it holds every vehicle of the part that makes them, whichever year it served in.
+ */
+typedef struct {
+  const PMoveFiles *files;
+  int32_t read, vehicles, targets;
+} Test_VehicleScenarios;
+
 static void Test_ScenarioVehicles(const char *path, void *data) {
 
-  const PMoveFiles *files = data;
+  Test_VehicleScenarios *scenarios = data;
+  const PMoveFiles *files = scenarios->files;
 
   const int32_t year = Test_ScenarioYear(Basename(path));
-  if (!year) {
+
+  // a part holds no vehicle, but for the traffic's, whose targets are held to the net as any scenario's are
+  if (!year && strcmp(Basename(path), "sortie-template.ent") && strcmp(Basename(path), "_traffic.ent")) {
     return;
   }
 
@@ -391,15 +447,30 @@ static void Test_ScenarioVehicles(const char *path, void *data) {
   List *defs = Entity_LoadAll(buffer);
   Fs_Free(buffer);
 
+  scenarios->read++;
+
+  // the map's own corners, which the game reads from its parts: every scenario of the map drives them
+  char directory[MAX_QPATH];
+  Str_Copy(directory, path, sizeof(directory));
+  *(char *) Basename(directory) = '\0';
+
+  List *roads = Test_LoadEntities(va("%s_roads.ent", directory));
+  List *rails = Test_LoadEntities(va("%s_rails.ent", directory));
+
   for (const ListNode *node = defs->head; node; node = node->next) {
     const Entity *def = node->element;
     const char *classname = Entity_Value(def, "classname")->string;
 
     // func_vehicle, func_vehicle_team1 and the rest of its classes
-    if (Str_CompareN(classname, "func_vehicle", 12) && Str_CompareN(classname, "func_train", 10) &&
-        Str_CompareN(classname, "func_vessel", 11)) {
+    const bool road = !Str_CompareN(classname, "func_vehicle", 12);
+    const bool rail = !Str_CompareN(classname, "func_train", 10);
+    const bool river = !Str_CompareN(classname, "func_vessel", 11);
+
+    if (!road && !rail && !river) {
       continue;
     }
+
+    scenarios->vehicles++;
 
     char names[256];
     Str_Copy(names, *Entity_Value(def, "consist")->string ? Entity_Value(def, "consist")->string : Entity_Value(def, "vehicle")->string, sizeof(names));
@@ -410,16 +481,28 @@ static void Test_ScenarioVehicles(const char *path, void *data) {
       const PMoveVehicle *v = Pm_LoadVehicle(name, files);
       ck_assert_msg(v != NULL, "%s places a %s, which did not load", path, name);
 
-      ck_assert_msg(year >= v->from && year <= v->until, "%s places a %s in %d, which served from %d to %d", path, name, year,
-                    v->from, v->until);
+      if (year) {
+        ck_assert_msg(year >= v->from && year <= v->until, "%s places a %s in %d, which served from %d to %d", path, name, year,
+                      v->from, v->until);
+      }
+    }
+
+    const char *target = Entity_Value(def, "target")->string;
+    if (*target) {
+      scenarios->targets++;
+
+      bool found = false;
+      const char *net = road ? "road" : rail ? "rail" : "river";
+      const bool on = Test_CornerIsOn(rail ? rails : roads, target, net, &found);
+
+      ck_assert_msg(on, "%s places a %s @ %s that drives to %s, %s", path, classname, Entity_Value(def, "origin")->string, target,
+                    found ? va("which is not on a %s", net) : "which no corner of the map has: it was named by a map that has been made again");
     }
   }
 
-  for (const ListNode *node = defs->head; node; node = node->next) {
-    Entity_Free(node->element);
-  }
-
-  release(defs);
+  Test_FreeEntities(defs);
+  Test_FreeEntities(roads);
+  Test_FreeEntities(rails);
 }
 
 /**
@@ -461,9 +544,17 @@ START_TEST(check_Aces_ScenarioVehicles) {
   memset(&maps, 0, sizeof(maps));
   Fs_Enumerate("scenarios/*", Test_ScenarioMap, &maps);
 
+  // a walk that finds no file holds nothing to anything, and passes: say how many it read
+  Test_VehicleScenarios scenarios = { .files = &files };
+
   for (int32_t i = 0; i < maps.count; i++) {
-    Fs_Enumerate(va("%s/*.ent", maps.names[i]), Test_ScenarioVehicles, (void *) &files);
+    Fs_Enumerate(va("%s/*.ent", maps.names[i]), Test_ScenarioVehicles, &scenarios);
   }
+
+  ck_assert_msg(maps.count > 0 && scenarios.read > 0, "check_Aces_ScenarioVehicles read %d scenarios of %d maps", scenarios.read, maps.count);
+
+  fprintf(stderr, "check_Aces_ScenarioVehicles: %d vehicles, %d with a target, in %d scenarios of %d maps\n", scenarios.vehicles,
+          scenarios.targets, scenarios.read, maps.count);
 } END_TEST
 
 /**

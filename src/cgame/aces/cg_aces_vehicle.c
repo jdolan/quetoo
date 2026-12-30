@@ -72,6 +72,16 @@ static const CGameVehicleType *Cg_VehicleType(int32_t model) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+int32_t Cg_VehicleKind(int32_t model) {
+
+  const CGameVehicleType *type = Cg_VehicleType(model);
+
+  return type ? (int32_t) type->type->kind : -1;
+}
+
+/**
  * @brief The vehicles heard this frame, loudest first, which Cg_AddVehicleSounds plays: a lorry's idle is a channel, and a
  * convoy would take them all.
  */

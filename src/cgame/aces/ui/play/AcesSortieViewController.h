@@ -74,7 +74,7 @@ struct AcesSortieViewController {
   /**
    * @brief What the sortie includes.
    */
-  ToggleSwitch *balloons, *artillery, *flak, *nests;
+  ToggleSwitch *balloons, *artillery, *flak, *nests, *vehicles, *trains, *vessels;
 
   /**
    * @brief The flights: Flights A to D of the player's team, then of the enemy's.

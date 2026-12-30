@@ -155,9 +155,10 @@ typedef struct {
 typedef struct {
 
   /**
-   * @brief Whether the balloons, the artillery, the anti-aircraft guns and the machine-gun nests stay.
+   * @brief Whether the balloons, the artillery, the anti-aircraft guns, the machine-gun nests, and the vehicles, the trains
+   * and the vessels of either team and of none stay.
    */
-  bool balloons, artillery, flak, nests;
+  bool balloons, artillery, flak, nests, vehicles, trains, vessels;
 
   /**
    * @brief The keys that the world is given: the season, the time and the weather, and the realism, one to a line, as

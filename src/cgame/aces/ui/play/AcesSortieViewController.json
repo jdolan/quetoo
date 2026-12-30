@@ -161,6 +161,42 @@
                           "class": "ToggleSwitch",
                           "identifier": "nests"
                         }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Vehicles"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "vehicles"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Trains"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "trains"
+                        }
+                      },
+                      {
+                        "class": "Input",
+                        "label": {
+                          "text": {
+                            "text": "Vessels"
+                          }
+                        },
+                        "control": {
+                          "class": "ToggleSwitch",
+                          "identifier": "vessels"
+                        }
                       }
                     ]
                   }
