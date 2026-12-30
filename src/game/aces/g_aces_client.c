@@ -304,9 +304,10 @@ GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t m
   float damage[MAX_CLIENTS];
   G_DamageByOthers(cl, damage);
 
+  // the pilot who did the aircraft the most damage is credited with its downing, if they did it enough
   const int32_t killer = Pm_MostDamage(damage, MAX_CLIENTS);
 
-  return killer >= 0 ? ge.clients[killer]->entity : attacker;
+  return killer >= 0 && damage[killer] > G_KILL_DAMAGE ? ge.clients[killer]->entity : attacker;
 }
 
 /**
@@ -539,16 +540,12 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 }
 
 /**
- * @see g_aces.h
+ * @brief The obituary of a death that a gun on the ground dealt the blow of: by what the gun is for, and whose
+ * it is, or by its name. A pilot whom an enemy had done enough damage is told of as shot up by them, and finished
+ * by the gun, as the pilot is credited with the kill.
  */
-void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
-
-  // the gun on the ground whose fire dealt the blow, whoever is credited with the death
-  const GameGroundGun *a = G_GroundGun(gameAircraft[cl->ps.client].blow);
-  if (!a) {
-    gamePrevious.FormatObituary(cl, attacker, mod, obituary, size);
-    return;
-  }
+static void G_FormatObituary_GroundGun(const GameClient *cl, const GameEntity *attacker, const GameGroundGun *a, char *obituary,
+                                       size_t size) {
 
   char gun[MAX_QPATH * 2];
   G_GroundGun_Title(a, cl, gun, sizeof(gun));
@@ -556,19 +553,18 @@ void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uin
   const char *name = cl->persistent.netName;
   const bool ground = cl->ps.pmState.flags & PMF_ON_GROUND;
 
-  // an enemy pilot who shot them up first is credited, and the gun finished them
   if (attacker && attacker->client && attacker->client != cl) {
     const char *shooter = attacker->client->persistent.netName;
 
     switch (a->piece->role) {
       case ARTILLERY_FLAK:
-        Str_Format(obituary, size, "%s, shot up by %s, was finished by Archie, %s :explosive:", name, shooter, gun);
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by Archie, %s", name, shooter, gun);
         break;
       case ARTILLERY_MACHINE_GUN:
-        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s :machinegun:", name, shooter, gun);
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s", name, shooter, gun);
         break;
       default:
-        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s :explosive:", name, shooter, gun);
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s", name, shooter, gun);
         break;
     }
     return;
@@ -576,15 +572,86 @@ void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uin
 
   switch (a->piece->role) {
     case ARTILLERY_FLAK:
-      Str_Format(obituary, size, "%s was brought down by Archie, %s :explosive:", name, gun);
+      Str_Format(obituary, size, "%s was brought down by Archie, %s", name, gun);
       break;
     case ARTILLERY_MACHINE_GUN:
-      Str_Format(obituary, size, ground ? "%s was cut down on the ground by %s :machinegun:" : "%s was cut down by %s :machinegun:", name, gun);
+      Str_Format(obituary, size, ground ? "%s was cut down on the ground by %s" : "%s was cut down by %s", name, gun);
       break;
     default:
-      Str_Format(obituary, size, ground ? "%s was shelled on the ground by %s :explosive:" : "%s flew into a barrage from %s :explosive:", name, gun);
+      Str_Format(obituary, size, ground ? "%s was shelled on the ground by %s" : "%s flew into a barrage from %s", name, gun);
       break;
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  // the gun on the ground whose fire dealt the blow, whoever is credited with the death
+  const GameGroundGun *gun = G_GroundGun(s->blow);
+  if (gun) {
+    G_FormatObituary_GroundGun(cl, attacker, gun, obituary, size);
+    return;
+  }
+
+  const char *name = cl->persistent.netName;
+
+  const bool friendlyFire = (mod & MOD_FRIENDLY_FIRE) == MOD_FRIENDLY_FIRE;
+  mod &= ~MOD_FRIENDLY_FIRE;
+
+  // the pilot who is credited with the death, whether their bullets, their bombs or the fire they lit dealt the blow, or
+  // it was a crash or a collision that they had done enough damage to: their gunner's are theirs
+  if (attacker && attacker->client && attacker->client != cl) {
+    // on the ground is where it stood, struck there, and not where it crashed
+    const bool ground = (cl->ps.pmState.flags & PMF_ON_GROUND) && !(cl->ps.pmState.flags & PMF_CRASHED) && mod != MOD_FALLING;
+
+    Str_Format(obituary, size, ground ? "%s was destroyed on the ground by %s" : "%s was shot down by %s", name,
+               attacker->client->persistent.netName);
+
+    if (friendlyFire) {
+      Str_Append(obituary, " (^1TEAMKILL^7)", size);
+    }
+    return;
+  }
+
+  // what is no pilot's kill: the collision that broke the aircraft, if it was recent, whatever it then fell by
+  const bool collided = s->collision.with && gameLevel.time - s->collision.time <= G_COLLISION_FATAL;
+
+  if (collided && (mod == MOD_FALLING || mod == MOD_FIREBALL)) {
+    const GameEntity *with = s->collision.with;
+
+    if (G_Balloon(with)) {
+      Str_Format(obituary, size, "%s flew into a balloon", name);
+    } else if (with->client && with->inUse) {
+      Str_Format(obituary, size, "%s collided with %s", name, with->client->persistent.netName);
+    } else {
+      Str_Format(obituary, size, "%s collided with another aircraft", name);
+    }
+    return;
+  }
+
+  switch (mod) {
+    case MOD_SUICIDE:
+      Str_Format(obituary, size, "%s abandoned the aircraft", name);
+      return;
+    case MOD_FALLING:
+      Str_Format(obituary, size, "%s crashed", name);
+      return;
+    case MOD_FIREBALL:
+      Str_Format(obituary, size, "%s went down in flames", name);
+      return;
+    case MOD_EXPLOSIVE:
+      Str_Format(obituary, size, "%s was killed in an explosion", name);
+      return;
+    default:
+      break;
+  }
+
+  // what no aircraft is killed by, but a trigger or the level's own hand, is the common game's
+  gamePrevious.FormatObituary(cl, attacker, mod | (friendlyFire ? MOD_FRIENDLY_FIRE : 0), obituary, size);
 }
 
 /**

@@ -379,11 +379,11 @@ static int32_t G_CollisionLosses(const GameClient *cl, PMoveCollisionPart part, 
 }
 
 /**
- * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other.
- * It credits no one with its death, since who flew into whom can't be told: only a pilot whose bullets had
- * struck it is credited, as for any crash.
+ * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other, `with`.
+ * It credits no one with its death, since who flew into whom can't be told: only a pilot who did the aircraft
+ * damage before is credited, as for any crash, and its obituary tells of the collision, by `with`.
  */
-static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses) {
+static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses, const GameEntity *with) {
 
   if (!losses) {
     return;
@@ -391,6 +391,9 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 
   GameClient *cl = b->cl;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  s->collision.with = with;
+  s->collision.time = gameLevel.time;
 
   int32_t structures = 0;
   if (losses & PM_LOSE_STRUCTURE) {
@@ -468,8 +471,8 @@ static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxe
 
   G_CollisionImpulse(a->cl, b->cl, normal, contact);
 
-  G_CollisionLose(a, ca, lossA);
-  G_CollisionLose(b, cb, lossB);
+  G_CollisionLose(a, ca, lossA, b->cl->entity);
+  G_CollisionLose(b, cb, lossB, a->cl->entity);
 
   if (contact == PM_CONTACT_TANGLE) {
     G_AircraftCrash(Vec3_Mix(ca->point, cb->point, .5f), Vec3_Mix(va, vb, .5f), -1);
@@ -638,7 +641,7 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
 
   G_Ai_Profile_Event(a->cl->ps.client, "COLLIDE", "balloon=%d closing=%d lost=%d", index, (int32_t) speed, losses);
 
-  G_CollisionLose(a, &c, losses);
+  G_CollisionLose(a, &c, losses, balloon->ent);
 
   G_Balloon_Damage(balloon, &(GameDamage) {
     .target = balloon->ent,
