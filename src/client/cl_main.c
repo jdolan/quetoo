@@ -446,7 +446,7 @@ static void Cl_ConnectionlessPacket(void) {
 
   const char *s = Net_ReadStringLine(&netMessage);
 
-  Cmd_TokenizeString(s);
+  Cmd_TokenizeStringEx(s, false); // text from the network never expands cvars
 
   const char *c = Cmd_Argv(0);
 

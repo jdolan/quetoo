@@ -59,6 +59,7 @@ TESTS = \
 	check_r_instance \
 	check_r_media \
 	check_shared \
+	check_sv_connect \
 	check_vector \
 	check_weather \
 	check_winding
@@ -423,6 +424,17 @@ check_shared_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_shared_LDADD = \
 	$(TESTS_LIBS)
+
+check_sv_connect_SOURCES = \
+	check_sv_connect.c \
+	$(top_srcdir)/src/server/sv_main.c \
+	$(top_srcdir)/src/server/sv_send.c
+check_sv_connect_CFLAGS = \
+	-I$(top_srcdir)/src \
+	$(TESTS_CFLAGS)
+check_sv_connect_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/net/libnet.la
 
 check_vector_SOURCES = \
 	check_vector.c

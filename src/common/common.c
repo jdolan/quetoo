@@ -262,9 +262,42 @@ void Com_EnumerateGames(ComGameEnumerator func, void *data) {
 }
 
 /**
+ * @brief What may be transferred between a client and a server. A file outside these, `autoexec.cfg` for one,
+ * would run on the client at every launch after it.
+ */
+static const char *downloadPatterns[] = {
+  "*.pk3",
+  "docs/*",
+  "maps/*",
+  "mapshots/*",
+  "scenarios/*",
+  "models/*",
+  "sounds/*",
+  "sky/*",
+  "textures/*",
+  NULL
+};
+
+/**
  * @return True if `filename` may be transferred between a client and a server.
  */
 bool Com_IsValidDownload(const char *filename) {
+
+  if (!filename) {
+    return false;
+  }
+
+  bool allowed = false;
+  for (const char **pattern = downloadPatterns; *pattern; pattern++) {
+    if (GlobMatch(*pattern, filename, GLOB_FLAGS_NONE)) {
+      allowed = true;
+      break;
+    }
+  }
+
+  if (!allowed) {
+    return false;
+  }
 
   if (!filename || !*filename || *filename == '/') {
     return false;

@@ -858,6 +858,7 @@ int32_t quetoo_main(int32_t argc, char **argv) {
 
 #if !defined(_WIN32)
   signal(SIGQUIT, Sys_Signal);
+  signal(SIGPIPE, SIG_IGN); // a peer that resets its connection must not kill the process
   Sys_InitCrashSignals();
 #endif
 
