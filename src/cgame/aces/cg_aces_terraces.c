@@ -21,6 +21,7 @@
 
 #include "cg_aces.h"
 #include "cg_aces_placement.h"
+#include "bg_vegetation.h"
 
 /**
  * @file
@@ -73,7 +74,7 @@ typedef struct {
  */
 static RenderInstance Cg_misc_terraces_instance(const CGameTerrace *t, int32_t index) {
 
-  const uint64_t hash = Cg_Mix64((uint64_t) index);
+  const uint64_t hash = Vegetation_Mix64((uint64_t) index);
   const float shade = Mixf(.86f, 1.06f, (hash & 0xff) / 255.f);
   const float warmth = ((hash >> 8 & 0xff) / 255.f - .5f) * .06f;
 

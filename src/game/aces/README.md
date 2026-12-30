@@ -286,12 +286,11 @@ forward, left and up (default `0 0 0`).
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
 | `bombLoad` | `1` | The bomb load to spawn with, which you choose on the spawn menu: `0` for none, or the number of one of the aircraft's loads, counting from `1`, each whole and then halved: `2` is the half of the first. The server gives you the first for a load the aircraft has not. A user info setting |
-| `cg_vegetationDensity` | `3` | The density of trees and plants, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `3` |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_buildingDistance` | `512` | The distance in metres to which a map's buildings, its models under `models/mapobjects/buildings/`, and its windsocks are drawn, dissolving over the last eighth of it; `0` for any distance. Low, Medium and High in Graphics settings are `256`, `512` and `1024` |
 | `cg_objectDistance` | `2048` | The distance in metres to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, as `cg_buildingDistance`; `0` for any distance. Balloons are drawn four times as far, for pilots seek them from kilometres off. A gun's flash, shells and smoke, a burning balloon's fire, and the marks on the chart and the screen are seen from any distance, as are aircraft. Low, Medium and High are `1024`, `2048` and `4096` |
 | `cg_shadowDistance` | `2048` | The distance in metres to which aircraft, wrecks, hangars, guns and balloons cast shadows; `0` for any distance. Your own aircraft, and the one you follow, always casts its own, and the land and its buildings keep theirs at any distance. Low, Medium and High are `1024`, `2048` and `4096` |
-| `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance. Low, Medium and High are `512`, `1024` and `2048` |
+| `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance, and nothing nearer than `512`. Low, Medium and High are `512`, `1024` and `2048` |
 | `cg_grassDistance` | `128` | The distance in metres to which grass is grown and drawn around the camera, and the height above the ground below which it is grown; `0` for none. Low, Medium and High are `64`, `128` and `256` |
 | `cg_units` | `0` | The units of the HUD's measures: `0` for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest; `1` for metric; `2` for imperial. The game and its scenarios are metric throughout |
 | `cg_thirdPerson` | `0` | The chase camera |
@@ -1607,10 +1606,16 @@ aerodromes' fields, which are mown, and twice that anywhere else. See [Scenarios
 A mask is a mask, and not a probability. A tree or a clump of grass stands where the mask's channel is at least its
 `threshold`, half unless the entity says otherwise, and nowhere else: a faint value, such as the haze that a
 painting can leave, grows nothing. A `misc_vegetation` has no count. Its `density` is the trees to each hectare
-of the ground that the mask grows on, at `cg_vegetationDensity` 1, so that the number placed follows from the map, whatever its
+of the ground that the mask grows on, before `VEGETATION_DENSITY` (2, in `bg_vegetation.h`) multiplies it, so that the number placed follows from the map, whatever its
 size, and from how much of it is forest, and a map that paints more hedgerows, or more woods, has more trees. There is no cap: a heavy
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
-trees, and a lower `cg_vegetationDensity` places the first of them.
+trees: the game and the client game place them by one code, `bg_vegetation.c`, and a lower count places the first of them.
+
+The game places the same trees, and aircraft strike them: a trunk, a post to half the tree's height, is struck as another
+aircraft's fuselage is, by speed, so that a slow aircraft only touches it, a moderate one loses the part that met it, and one flown
+into it at the speed that crushes two fighters is wrecked; a crown, a ball above it, is soft, and costs an aircraft in it some airframe,
+not below the floor of a mishap's, and some of its speed. Bullets, bombs, vehicles and people pass through the trees. The game
+tells the client its trees' count and hash in `CS_TREES`, and the client game warns where its own differ.
 
 A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
 `src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls
@@ -1660,7 +1665,7 @@ scripts in `scripts/aces`:
 - `acview.py` previews an aircraft without the game.
 - `LIVERIES.md` is the guide to painting a livery.
 
-`aircraftfu` in `src/tools` views one, with its crew, propeller and control surfaces, and moves its
+`aircraftfu --view` (aces-data's `tools/aircraftfu`) views one, with its crew, propeller and control surfaces, and moves its
 seats.
 
 In the game, with cheats enabled (`set g_cheats 1`, or alone on the server), a change to `aircraft`

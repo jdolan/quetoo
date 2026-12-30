@@ -5,7 +5,10 @@
 
 The coordinating session keeps this running in the background: its exit wakes the session, which raises the alarm with
 Jay and starts it again. An agent that sits in a long command can't raise the alarm itself. --seen remembers the commands
-already named, so that each is named once."""
+already named, so that each is named once.
+
+A command that waits for Jay's game to close, by tools/jay.sh, is late only once that many minutes have passed since the
+game closed."""
 
 import argparse
 import glob
@@ -56,13 +59,21 @@ def commands():
       yield fields[0] + ' ' + text[:80], names[int(fields[1])], minutes(fields[2]), text[:200]
 
 
+JAY = os.path.expanduser('~/Coding/aces-sources/tools/jay.sh')
+played = 0
+
 while True:
+  if subprocess.run(['bash', JAY], capture_output=True).returncode == 0:
+    played = time.time()
+  waiting = time.time() - played < args.minutes * 60
+
   try:
     with open(args.seen) as f:
       seen = set(f.read().splitlines())
   except OSError:
     seen = set()
-  late = [c for c in commands() if c[2] >= args.minutes and c[0] not in seen]
+  late = [c for c in commands() if c[2] >= args.minutes and c[0] not in seen
+          and not (waiting and 'jay.sh' in c[3])]
   if late:
     with open(args.seen, 'a') as f:
       for key, name, elapsed, text in late:

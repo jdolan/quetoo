@@ -127,10 +127,12 @@ check_aces_menu_LDADD = \
 
 check_aces_placement_SOURCES = \
 	check_aces_placement.c \
-	$(top_srcdir)/src/cgame/aces/cg_aces_placement.c
+	$(top_srcdir)/src/cgame/aces/cg_aces_placement.c \
+	$(top_srcdir)/src/game/aces/bg_vegetation.c
 check_aces_placement_CFLAGS = \
 	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame/aces \
+	-I$(top_srcdir)/src/game/aces \
 	$(TESTS_CFLAGS)
 check_aces_placement_LDADD = \
 	$(TESTS_LIBS) \
@@ -248,6 +250,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/bg_clouds.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/bg_vegetation.c \
 	$(top_srcdir)/src/game/aces/bg_vehicle.c \
 	$(top_srcdir)/src/game/common/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
@@ -263,6 +266,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_objective.c \
 	$(top_srcdir)/src/game/aces/g_aces_scenario.c \
 	$(top_srcdir)/src/game/aces/g_aces_searchlight.c \
+	$(top_srcdir)/src/game/aces/g_aces_vegetation.c \
 	$(top_srcdir)/src/game/aces/g_aces_road.c \
 	$(top_srcdir)/src/game/aces/g_aces_vehicle.c \
 	$(top_srcdir)/src/game/aces/g_aces_weapon.c \

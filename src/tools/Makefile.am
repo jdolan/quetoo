@@ -9,8 +9,6 @@ EXTRA_DIST = \
 	test_aces_lines.py \
 	aces_traffic.py \
 	test_aces_traffic.py \
-	aircraftfu.py \
-	test_aircraftfu.py \
 	blockfu.py \
 	londonfu.py \
 	test_londonfu.py \

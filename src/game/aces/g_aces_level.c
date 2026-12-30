@@ -668,6 +668,9 @@ void G_ConfigureLevel_Aces(void) {
   G_InitObjectives();
 
   G_InitArtillery();
+
+  // the trees that the client game draws
+  G_InitVegetation();
 }
 
 /**

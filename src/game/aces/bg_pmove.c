@@ -557,6 +557,12 @@ static Vec3 wingWakes[2];
 #define PM_GROUND_PROBE .05f
 
 /**
+ * @brief How far over its back an aircraft is turned, as its up axis's height, when it lies on the ground as an
+ * aircraft turned over does: it lies on the top of what it has, and does not move.
+ */
+#define PM_OVERTURNED -.25f
+
+/**
  * @brief The fraction of the sideslip that a wind adds, on the ground, which turns an aircraft's nose
  * into the wind as the air strikes its fin: its wheels and tail skid hold the rest.
  */
@@ -1212,6 +1218,14 @@ static Vec3 Pm_GearBounds(const PMoveAircraft *a, const Vec3 forward, const Vec3
     depth = Minf(slope, level + .5f * PM_GROUND_RISE);
   }
 
+  // turned over, it rests on the highest of its structure, which is now the lowest: its upper wings' tips, its nose and
+  // its tail, and its box reaches down to them, where its gear, now uppermost, would have it sink into the ground
+  if (up.z < PM_OVERTURNED) {
+    for (int32_t i = 0; i < a->numExtremities; i++) {
+      depth = Maxf(depth, -Pm_BodyOffset(a->extremities[i], forward, right, up).z);
+    }
+  }
+
   pm->bounds = MakeBox3(MakeVec3(-PM_GEAR_WIDTH, -PM_GEAR_WIDTH, -depth), MakeVec3(PM_GEAR_WIDTH, PM_GEAR_WIDTH, a->bounds.maxs.z));
   return normal;
 }
@@ -1714,6 +1728,34 @@ static void Pm_FlightStep(void) {
   const Vec3 below = Vec3_Fmaf(pm->s.origin, -PM_GROUND_PROBE, Vec3_Up());
   const CollisionTrace ground = pm->Trace(above, below, pm->bounds);
   const bool grounded = !ground.allSolid && ground.fraction < 1.f && ground.plane.normal.z > PM_STEP_NORMAL;
+
+  // turned over on the ground, it lies there, on the top of its structure, and does not move: the pilot may work
+  // the controls, and the surfaces move, but the airframe does not, and it is not flying
+  if (grounded && up.z < PM_OVERTURNED) {
+
+    // coming down on its back hard, or fast, wrecks it, as on its wheels or its wing: only a slow turning over lies there
+    const float impact = -Vec3_Dot(pm->s.velocity, footing);
+    if ((impact > 0.f && Pm_Crashes(a, footing, impact)) || Vec3_Length(pm->s.velocity) > PM_SCRAPE_WRECK * a->stallSpeed) {
+      pm->s.flags |= PMF_CRASHED;
+      pm->s.velocity = Vec3_Zero();
+      return;
+    }
+
+    pmoveLocals.ground = ground;
+    pm->s.velocity = Vec3_Zero();
+    pm->s.angularVelocity = Vec3_Zero();
+    pm->s.flags |= PMF_ON_GROUND;
+    pm->s.flags &= ~(PMF_STALLED | PMF_SPINNING | PMF_SPIN_RIGHT);
+    pm->s.time = 0;
+
+    const float pilot = Pm_Pilot();
+    flownControls = (PMoveControls) {
+      .elevator = controls.elevator * pilot,
+      .aileron = controls.aileron * pilot,
+      .rudder = controls.rudder * pilot,
+    };
+    return;
+  }
 
   if (grounded) {
 
