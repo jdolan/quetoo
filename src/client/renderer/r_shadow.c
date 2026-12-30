@@ -1296,6 +1296,15 @@ void R_DrawShadows(const RenderView *view) {
 
   R_DrawDirectionalShadows(view);
 
+  int32_t first = 0;
+  while (first < view->numLights && !R_LightShadowDirty(&view->lights[first], first)) {
+    first++;
+  }
+
+  if (first == view->numLights) {
+    return;
+  }
+
   CommandBuffer *commands = renderContext.device->commands;
 
   const RenderBspModel *bsp = renderModels.world ? renderModels.world->bsp : NULL;
