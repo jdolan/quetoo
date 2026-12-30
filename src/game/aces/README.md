@@ -1258,6 +1258,10 @@ names a corner that the map has not.
   Powers. They start in line, 14 metres apart, on the road from two of the team's aerodromes, the first that a road
   reaches and the one farthest from it, and drive away from it, taking a road at a fork at random.
 
+London has no convoy for the Central Powers: their fields there are the Zeppelins' stations, 3,500 metres up over Essex, with no
+ground and no road, so the tool finds no road to start one on and writes none. Its two railways are the Entente's, and each
+holds a train, and the Entente's two convoys start from two of its fields on the ground.
+
 Every match and the template hold the same traffic, whatever their year: each type serves from 1914 to 1918. The Liberty
 truck was in service in 1917 and 1918 alone, so until 1917 it stands in for the Entente's earlier lorries, the closest we
 have, as a stand-in aircraft does before its debut. The bots do not attack a vehicle.
