@@ -373,8 +373,7 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     # only the pixels that were moved take their new heights, so that the rest of the heightmap is what it was, bit for bit
     moved = graded != low + (high - low) * height
     height = np.where(moved, (graded - low) / (high - low), height)
-    from PIL import Image as _Image
-    wide = np.asarray(_Image.fromarray(footprint.astype(np.uint8) * 255).resize((terrain.shape[1], terrain.shape[0]), _Image.NEAREST)) > 127
+    wide = np.asarray(Image.fromarray(footprint.astype(np.uint8) * 255).resize((terrain.shape[1], terrain.shape[0]), Image.NEAREST)) > 127
     terrain[..., 1] = np.where(wide, 0, terrain[..., 1])
     grade["footprint"] = footprint
 
