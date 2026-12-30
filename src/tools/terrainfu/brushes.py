@@ -27,7 +27,7 @@ import sys
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from fractions import Fraction
-from math import ceil, floor, hypot
+from math import floor
 
 from mapfile import SCALE, SKY, Brush, Entity, Face, MapError, axial_axes, block_size, box_brush, brush_planes, \
   cross3, dot3, face_line, fmt, load_image, sub3, write_map
@@ -210,18 +210,6 @@ class Terrain:
     if u >= v:
       return sw + u * (se - sw) + v * (ne - se)
     return sw + v * (nw - sw) + u * (ne - nw)
-
-
-def rail_zones(straights, reach: float, tolerance: float, spacing: float = 20.0) -> list:
-  """The zones that keep a railway's graded ground: a square of half-side `reach` about every `spacing` along each of its straights, each
-  (x0, y0, x1, y1, tolerance), as `build_terrain` takes them."""
-  zones = []
-  for (ax, ay), (bx, by) in straights:
-    pieces = max(1, int(ceil(hypot(bx - ax, by - ay) / spacing)))
-    for k in range(pieces + 1):
-      x, y = ax + (bx - ax) * k / pieces, ay + (by - ay) * k / pieces
-      zones.append((x - reach, y - reach, x + reach, y + reach, tolerance))
-  return zones
 
 
 def footprint_zones(footprint, size: float, margin: float, tolerance: float) -> list:
@@ -1265,16 +1253,13 @@ def add_arguments(p):
                       "that the shoreline follows it (default --finest)")
   p.add_argument("--shore-width", type=float, metavar="UNITS",
                  help="how far either side of the painted edge the leaves halve to --shore (default twice --shore)")
-  p.add_argument("--rails", metavar="RAILS", help="with --tolerance, a map's `_rails.ent`: the leaves within --rail-reach of its straights halve until "
-                                                 "the ground is within --rail-tolerance of the heightmap's, down to --rail-finest, so that the brushes carry "
-                                                 "a graded bed, which the --tolerance would not (`terrainfu railgrade`)")
   p.add_argument("--rail-footprint", metavar="PNG", help="with --tolerance, the mask of what grading moved (`terrainfu xcf --grade-rails` writes NAME-grade.png): "
-                                                         "its pixels, and --rail-margin more all round, are the railway's zone, in place of --rails' reach either "
-                                                         "side of the track: only the bed and its slopes, and a leaf more, are laid fine")
+                                                         "its pixels, and --rail-margin more all round, are the railway's zone, whose leaves halve until the ground is "
+                                                         "within --rail-tolerance of the heightmap's, down to --rail-finest, so that the brushes carry a graded bed, "
+                                                         "which the --tolerance would not (`terrainfu railgrade`)")
   p.add_argument("--rail-margin", type=float, default=6.0, metavar="UNITS", help="how far beyond the grading's footprint the leaves are fine (default 6, a leaf)")
   p.add_argument("--rail-tolerance", type=float, default=0.5, metavar="UNITS", help="how far the ground may stray from the heightmap's along a railway (default 0.5)")
   p.add_argument("--rail-finest", type=int, default=6, metavar="UNITS", help="the least a leaf halves to along a railway (default 6, about half a bed)")
-  p.add_argument("--rail-reach", type=float, default=30.0, metavar="UNITS", help="how far either side of the track the leaves are fine (default 30: the bed and its slopes)")
   p.add_argument("--key", nargs=2, action="append", default=[], metavar=("KEY", "VALUE"),
                  help="a worldspawn key, such as message, sky or fog_far; repeatable")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
@@ -1290,8 +1275,8 @@ def run(args) -> int:
       raise TerrainError("--water needs a --water-texture")
     if args.tolerance is None and (args.finest, args.shore, args.shore_width) != (None, None, None):
       raise TerrainError("--finest, --shore and --shore-width shape a quadtree, which --tolerance lays")
-    if (args.rails or args.rail_footprint) and args.tolerance is None:
-      raise TerrainError("--rails and --rail-footprint are zones of the quadtree, which --tolerance lays")
+    if args.rail_footprint and args.tolerance is None:
+      raise TerrainError("--rail-footprint is a zone of the quadtree, which --tolerance lays")
     zones, zone_finest = None, None
     if args.rail_footprint:
       import numpy as np
@@ -1302,10 +1287,6 @@ def run(args) -> int:
       except OSError as e:
         raise TerrainError(f"{args.rail_footprint}: {e}") from e
       zones = footprint_zones(mask, float(args.size[0]), args.rail_margin, args.rail_tolerance)
-      zone_finest = args.rail_finest
-    elif args.rails:
-      from . import rails as rails_module
-      zones = rail_zones(rails_module.straights(args.rails, TerrainError), args.rail_reach, args.rail_tolerance)
       zone_finest = args.rail_finest
     spec = None
     if args.water:

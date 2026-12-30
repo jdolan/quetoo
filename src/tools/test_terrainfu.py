@@ -828,23 +828,6 @@ class QuadtreeTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--texture", TEXTURE, "--rail-footprint", str(Path(d) / "grade.png")]), 1)
       self.assertGreater(railed.stat().st_size, plain.stat().st_size)
 
-  def test_main_lays_the_bed_of_a_railway_in_fine_leaves(self):
-    with tempfile.TemporaryDirectory() as d:
-      image = Path(d) / "groove.png"
-      Image.fromarray(np.array([[round(255 * self.groove(c / 63, 1 - r / 63)) for c in range(64)] for r in range(64)], dtype=np.uint8), "L").save(image)
-      rails = Path(d) / "_rails.ent"
-      rails.write_text('{\n"classname" "path_corner"\n"targetname" "a0"\n"target" "a1"\n"origin" "-300 16 96"\n}\n'
-                       '{\n"classname" "path_corner"\n"targetname" "a1"\n"origin" "300 16 96"\n}\n')
-      args = ["brushes", str(image), "--size", "1024", "1024", "--cell", "256", "--z-range", "0", "200", "--texture", TEXTURE,
-              "--tolerance", "6", "--finest", "32"]
-      plain, railed = Path(d) / "plain.map", Path(d) / "railed.map"
-      with contextlib.redirect_stderr(io.StringIO()):
-        self.assertEqual(terrainfu.main(args + ["-o", str(plain)]), 0)
-        self.assertEqual(terrainfu.main(args + ["--rails", str(rails), "--rail-finest", "8", "-o", str(railed)]), 0)
-        self.assertEqual(terrainfu.main(args[:-2] + ["--rails", str(rails), "-o", str(railed)]), 0)
-        self.assertEqual(terrainfu.main(["brushes", str(image), "--size", "1024", "1024", "--texture", TEXTURE, "--rails", str(rails)]), 1)
-      self.assertGreater(railed.stat().st_size, plain.stat().st_size)
-
   def test_main_lays_a_quadtree(self):
     with tempfile.TemporaryDirectory() as d:
       image = Path(d) / "hills.png"
