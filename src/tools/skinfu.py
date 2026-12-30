@@ -4,7 +4,7 @@
   sceneryfu.py ... | terracefu.py ... | skinfu.py --lines _rails.ent --roads _roads.ent --models models/mapobjects/rails/cappy | standinfu.py ...
   skinfu.py --paint models/mapobjects/rails
 
-A railway's track, a cobbled road: what is wider and finer than the ground's own texture can draw, and does not stand out of the ground
+A railway's rails, a cobbled road: what is wider and finer than the ground's own texture can draw, and does not stand out of the ground
 as a brush would. Thin brushes close over the ground would take the faces of the ground beside them and compile a map several times
 the size, so the skin is models, as terracefu's cobbles are, and it takes their code: the strip is cut along the ground's own facets
 (`terracefu.clip`, over `terracefu.Facets`) so that it lies flat on each, `LIFT` above them, so that the ground does not show through
@@ -13,7 +13,7 @@ from afar.
 The strip is a quad to each straight of a line, mitred where two straights meet, so that nothing overlaps and nothing is left bare.
 Its texture runs along it: u is across, from the strip's left to its right, and v is the distance from the line's start, so that the
 pattern turns with each bend and has no seam at a corner. A texture of the skin's `span` metres tiles along the strip. A strip may
-change its texture's region along its length: a railway's is the track's, and the crossing's where a road crosses it.
+change its texture's region along its length: a railway's is the rails', and the crossing's where a road crosses it.
 
 The models are one to a SQUARE of the map, as the cobbles are, under `--models`, a directory under the game data's models/, with
 a `misc_model` for each that goes into the map (or `--entities FILE`). The models, the material and the textures are loose files:
@@ -54,7 +54,7 @@ class Skin:
 
 # the railway: a bed 5.12 m across, with the sleepers' ends and the rails among them, and, on the texture's other half, a level crossing's
 # rails and boards, which lie on the road that crosses and let it show
-RAILS = Skin("mapobjects/rails/rails", width=5.12, span=2.56, raised={"crossing": 0.15}, regions={"track": (0.0, 0.5), "crossing": (0.5, 1.0)})
+RAILS = Skin("mapobjects/rails/rails", width=5.12, span=2.56, raised={"crossing": 0.15}, regions={"rails": (0.0, 0.5), "crossing": (0.5, 1.0)})
 # a road crossing a railway is this wide where the line has no sleepers, in metres either side of its middle line, and no more
 CROSSING_MARGIN = 1.0
 CROSSING_REACH = 12.0
@@ -176,7 +176,7 @@ def crossings(line, roads, width=ROAD_WIDTH):
 
 
 def split(line, spans):
-  """A line cut at the ends of each of `spans`, (start, end) lengths along it: the points, and the kind, "crossing" or "track", of each
+  """A line cut at the ends of each of `spans`, (start, end) lengths along it: the points, and the kind, "crossing" or "rails", of each
   straight."""
   line = [np.asarray(p, dtype=np.float64) for p in line]
   along = [0.0]
@@ -196,7 +196,7 @@ def split(line, spans):
       j += 1
   points.append(line[-1])
   lengths.append(along[-1])
-  kinds = ["crossing" if any(a <= (lengths[i] + lengths[i + 1]) / 2 <= b for a, b in spans) else "track" for i in range(len(points) - 1)]
+  kinds = ["crossing" if any(a <= (lengths[i] + lengths[i + 1]) / 2 <= b for a, b in spans) else "rails" for i in range(len(points) - 1)]
   return points, kinds
 
 
@@ -325,13 +325,13 @@ def skin_lines(rail_paths, road_paths, skin: Skin = RAILS):
     for line in read_lines(path):
       spans = crossings(line, roads) if roads and "crossing" in skin.regions else []
       crossed += len(spans)
-      out.append(split(line, spans) if spans else (line, ["track"] * (len(line) - 1)))
+      out.append(split(line, spans) if spans else (line, ["rails"] * (len(line) - 1)))
   return out, crossed
 
 
 # the texture, its normal and specular maps and winter's: what `paint` writes, and its material
 PAINTED = ("rails.png", "rails_norm.jpg", "rails_spec.png", "rails-winter.png", "rails-winter_norm.jpg", "rails-winter_spec.png", "rails.mat")
-HEIGHT, HALF = 256, 512  # texels, of a centimetre each, of the texture's height, which tiles along the track, and of each half's width
+HEIGHT, HALF = 256, 512  # texels, of a centimetre each, of the texture's height, which tiles along the rails, and of each half's width
 SLEEPER_STEP, SLEEPER_THICK, SLEEPER_LONG = 64, 24, 260  # sleepers, 0.64 m apart, 0.24 thick and 2.6 m long
 GAUGE, HEAD, FOOT = 143.5, 7.0, 13.0  # the rails' gauge between their heads' inner faces, and a head's width and a foot's
 BED = 222  # how far a side the ballast reaches from the middle, before its ragged edge
@@ -370,7 +370,7 @@ def paint_half(rng, kind: str):
   rails = [HALF / 2 - GAUGE / 2 - HEAD / 2, HALF / 2 + GAUGE / 2 + HEAD / 2]
   sleepers = [SLEEPER_STEP / 2 + SLEEPER_STEP * k for k in range(HEIGHT // SLEEPER_STEP)]
 
-  if kind == "track":
+  if kind == "rails":
     # the ballast: stones of a few centimetres, each its own grey, darker where they meet, low and dark toward the edge, the edge ragged
     stone, near, next_near, seeds = cells(rng, 5.0)
     palette = np.array(((150, 145, 135), (138, 132, 122), (166, 160, 148), (122, 117, 112), (172, 160, 138), (112, 104, 96), (180, 178, 172)), np.float32)
@@ -418,7 +418,7 @@ def paint_half(rng, kind: str):
           shine[bolt] = (0.6, 0.6)
     fill = np.array((140, 135, 126), np.float32)
   else:
-    # a crossing: boards across the track, between the rails and a little way beyond them, the flangeways beside the rails dark, and the
+    # a crossing: boards across the rails, between the rails and a little way beyond them, the flangeways beside the rails dark, and the
     # rest clear, so that the road under shows
     fill = np.array((96, 86, 74), np.float32)
     board = 24
@@ -472,13 +472,13 @@ def paint_half(rng, kind: str):
 
 def paint(directory: str, seed: int = 1914):
   """Draws the railway's texture under `directory`: ballast, sleepers 0.64 m apart and the rails at the 1.435 m gauge, 1024 by 256 texels
-  of a centimetre each, the left half the track, 512 wide, and the right half a level crossing's, all but its rails and boards clear
+  of a centimetre each, the left half the rails, 512 wide, and the right half a level crossing's, all but its rails and boards clear
   so that the road shows. It tiles along. With its normal map and specular map, and all three for winter, and its material."""
   from PIL import Image
   from toolcommon import normal_map
   os.makedirs(directory, exist_ok=True)
   rng = np.random.default_rng(seed)
-  halves = [paint_half(rng, kind) for kind in ("track", "crossing")]
+  halves = [paint_half(rng, kind) for kind in ("rails", "crossing")]
   colour, alpha, height, shine, snow = (np.concatenate([h[i] for h in halves], axis=1) for i in range(5))
   alpha = (alpha > 0.5).astype(np.float32)
 

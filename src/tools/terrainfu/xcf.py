@@ -14,8 +14,8 @@ painted; the colour it is painted in is no matter, but for the heightmap's:
   front*       the front, the shelled ground as it shows from the air, wherever it is painted over half opaque, which
                the mask fades out beyond, as `terrainfu front` draws one
   heightmap*   the heightmap, the stack of layers read as gray: white is the highest ground
-  rails*       the railways, drawn as the line of each track's middle, two pixels wide or so, wherever it is painted over half
-               opaque (a map need not have one): it is the source of `terrainfu railnet --drawn`, which lays the trains' track
+  rails*       the railways, drawn as the line of each one's middle, two pixels wide or so, wherever it is painted over half
+               opaque (a map need not have one): it is the source of `terrainfu railnet --drawn`, which lays the trains' rails
                along it, and it is written as `<map>-rails.png`, and the woods are cleared from under it as from a road. The
                layer is what a railway is, and it is read as it is painted
 
@@ -309,8 +309,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   map's railway (`terrainfu/rails.py`), have the woods cleared from under them, as a road's are, a texel to each side, in the terrain
   map and not in the houses image. A file's own `rails` layer is the railway, and `rails` is not read then: what is drawn there is cleared
   from the woods, and it is written as a mask, `rails`, wherever it is painted over half opaque, if it is painted anywhere.
-  `grade`, a dict of `lines` (the track's, as `railgrade.grade` takes them) and `z_range` (the heightmap's black and white), has the heightmap
-  graded along the track as `terrainfu railgrade` says, before anything is made from it, and the woods and hedges cleared from its footprint, the
+  `grade`, a dict of `lines` (the rails', as `railgrade.grade` takes them) and `z_range` (the heightmap's black and white), has the heightmap
+  graded along the rails as `terrainfu railgrade` says, before anything is made from it, and the woods and hedges cleared from its footprint, the
   slopes as well as the bed; the report is put in `grade["report"]`. A heightmap without it is made as it was."""
   import numpy as np
   from PIL import Image
@@ -327,7 +327,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     # the layer `water`'s opacity is the water's depth, as a fraction of the map's, wherever there is water: the terrain map's blue is half and that much more, so that
     # every tool that tests it against a half reads the water where it is painted, and `terrainfu brushes --water-depth` reads the depth back from it
     wet = opacity("water")
-    terrain[..., 2] = np.where(wet > 0, np.round((0.5 + 0.5 * wet) * 255), 0).astype(np.uint8)
+    from toolcommon import depth_blue
+    terrain[..., 2] = np.round(depth_blue(wet) * 255).astype(np.uint8)
   houses = None
   roads, forest = (group + APART for group in APART_OF)
   if roads in groups or forest in groups:
@@ -349,7 +350,7 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   if "rails" in groups:
     drawn = opacity("rails") >= 0.5
     if drawn.any():
-      # the layer is the railway, and the line that is laid is its: what it clears is the layer's, and not the last track's
+      # the layer is the railway, and the line that is laid is its: what it clears is the layer's, and not the last rails'
       rails = drawn
     else:
       drawn = None
@@ -434,7 +435,7 @@ def add_arguments(p):
   p.add_argument("--rails", metavar="FILE", help="the railway, the corners of its `_rails.ent` or its mask over the same extent: its lines "
                                                  "have the woods of the terrain map cleared from under them, as wide as a road's")
   p.add_argument("--grade-rails", action="store_true",
-                 help="grades the heightmap along the track of --rails (a `_rails.ent`) by the least cutting and banking that holds the rule, "
+                 help="grades the heightmap along the rails of --rails (a `_rails.ent`) by the least cutting and banking that holds the rule, "
                       "as `terrainfu railgrade` does, and clears the woods from the slopes too; it needs --z-range")
   p.add_argument("--z-range", type=float, nargs=2, metavar=("LOW", "HIGH"), help="the z of the heightmap's black and white, for --grade-rails")
   p.add_argument("--keep", metavar="DIR", help="keeps GIMP's raw layers in this directory, for a look")
@@ -463,7 +464,7 @@ def run(args) -> int:
     grade = None
     if args.grade_rails:
       if not args.rails or not args.rails.endswith(".ent") or not args.z_range or args.z_range[1] <= args.z_range[0]:
-        print("terrainfu xcf: --grade-rails needs the track, --rails a `_rails.ent`, and --z-range LOW HIGH", file=sys.stderr)
+        print("terrainfu xcf: --grade-rails needs the rails, --rails a `_rails.ent`, and --z-range LOW HIGH", file=sys.stderr)
         return 1
       grade = {"lines": rails, "z_range": tuple(args.z_range)}
     from .terrainmap import TerrainMapError

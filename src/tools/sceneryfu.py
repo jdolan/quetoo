@@ -312,7 +312,7 @@ def mask_touches(mask, bounds, x0, y0, x1, y1) -> bool:
 
 def railway_lines(paths) -> list:
   """The lines of the railways in the scenarios at `paths`: each a list of the corners, (x, y), of a chain of path_corner, the
-  straights between which are the track. `terrainfu railnet` writes them, as a map's `_rails.ent`."""
+  straights between which are the rails. `terrainfu railnet` writes them, as a map's `_rails.ent`."""
   from terrainfu.rails import read
   lines = []
   for path in paths:

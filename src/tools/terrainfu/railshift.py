@@ -8,7 +8,7 @@ line's normal, or stay where they are (`--end-taper`); on built ground, where a 
 `--built-reach`); it keeps its curves no tighter than the line's radius (`railnet.ease`), and off the ground that `railnet` keeps lines off, and off
 roads that it did not cross before.
 
-It writes the lines as points, `{"lines": [[[x, y], ...], ...]}`, which `terrainfu railnet --drawn` lays the track along and `raillayer` draws, as a
+It writes the lines as points, `{"lines": [[[x, y], ...], ...]}`, which `terrainfu railnet --drawn` lays the rails along and `raillayer` draws, as a
 surveyed line is: its heights are the heightmap's as it is made without grading, so run it over images that were made so.
 """
 import json

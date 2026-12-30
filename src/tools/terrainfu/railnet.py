@@ -1,4 +1,4 @@
-"""Lay a railway for each team across a map, the flattest way between points chosen by hand, and write the track it follows.
+"""Lay a railway for each team across a map, the flattest way between points chosen by hand, and write the rails it follows.
 
 A map's railways are few and plain: a line or two for each team, which serve the front from its own side. Each line is a short
 list of points in a file of the map's own (`scripts/aces/vehicles/<map>-rails.json`): the first is where it comes in, from the
@@ -22,11 +22,11 @@ first to the last that lies within the line's `corridor` of the points' polyline
 
 This search is how a map's first railway is made: its result, `--ent`, goes into the painter's `rails` layer (`terrainfu raillayer` draws it
 there, once), and the painter owns the railway from then on. It is not run again on a map that has a drawn railway, for it would lay lines of
-its own beside what is painted; `--drawn` lays the track along the layer instead.
+its own beside what is painted; `--drawn` lays the rails along the layer instead.
 
 `--drawn MASK` takes the lines from what is drawn, which is the railway itself: the layer `rails` of the map's .xcf, which `terrainfu xcf`
 writes as `<map>-rails.png`. Each line of the file is then the line that is drawn from its first point (its ends may be as far as 1,200
-units from where the file puts them): the track follows the drawing, a little eased where a curve of it is sharper than the line's radius,
+units from where the file puts them): the rails follow the drawing, a little eased where a curve of it is sharper than the line's radius,
 and the file says only what a drawing cannot, which team a line is, and its name. The search, the corridor and the rule's front are not
 used: a drawn line is as it is drawn, and is reported against the rule's grade and what it stands on. A line drawn that no line of the file
 is at, or one of the file's that is not drawn, is an error, so that a line that is painted is never left out without a word.
@@ -35,7 +35,7 @@ is at, or one of the file's that is not drawn, is an error, so that a line that 
 It writes a report; a picture of the lines over the map's chart, each coloured by its grade, with the grade written along it; the
 lines as JSON; and `--ent`, a map's `_rails.ent`: one chain of `path_corner` a line, a corner no more than 100 units from the next
 and, on a curve, close enough that the straight between two lies within a third of a unit of the arc. `terrainfu ground`,
-`chart` and `mask` take that file with `--rails` and paint the track from its lines, and the game's trains follow it. It needs
+`chart` and `mask` take that file with `--rails` and paint the rails from its lines, and the game's trains follow it. It needs
 numpy, scipy and Pillow.
 """
 
@@ -110,7 +110,7 @@ TURN_COST = 0.08
 # the route may end this far from the point asked
 END_REACH = 70.0
 # a drawn line (`--drawn`) belongs to the file's line whose first point is within DRAWN_REACH of one of its ends; the smoothing that eases
-# its curves to the line's radius grows by EASE_STEP up to EASE_MOST; and a track and its drawing agree where each lies within
+# its curves to the line's radius grows by EASE_STEP up to EASE_MOST; and the rails and their drawing agree where each lies within
 # DRAWN_APART of the other
 DRAWN_REACH = 1200.0
 EASE_STEP = 50.0
@@ -229,7 +229,7 @@ class Ground:
     lo, hi = z_range
     z = lo + (hi - lo) * sample(heights, n)
     self.z = gaussian_filter(z, HEIGHT_SMOOTH / self.cell, mode="nearest")
-    # a graded map's track lies in a bed that the work grid's cells and their smoothing would fill in: its heights are the heightmap's own
+    # a graded map's rails lie in a bed that the work grid's cells and their smoothing would fill in: its heights are the heightmap's own
     self.fine = (lo + (hi - lo) * heights.astype(np.float64)) if exact else None
     self.road = sample(terrain[..., 0], n, "max") > 0.5
     self.wood = sample(terrain[..., 1], n) > 0.5
@@ -709,7 +709,7 @@ def lay_drawn(ground: Ground, line: Line, drawn) -> Route:
   route.points = [tuple(p) for p in eased]
   analyse(ground, route, radii(eased), radius)
   away = apart([np.asarray(route.points)], [np.asarray(drawn)])
-  route.said.append(f"laid along its drawing, the track at most {max(away[0], away[2]):.0f} units from it (eased by {sigma:g})")
+  route.said.append(f"laid along its drawing, the rails at most {max(away[0], away[2]):.0f} units from it (eased by {sigma:g})")
   return route
 
 
@@ -1060,11 +1060,11 @@ def add_arguments(p):
   p.add_argument("--picture", metavar="JPG", help="writes the lines over the chart, with their grades, to look at")
   p.add_argument("--json", metavar="JSON", help="writes the lines, their points and their grades, as JSON")
   p.add_argument("--ent", metavar="ENT", help="writes the lines as chains of path_corner, a map's scenarios/<map>/_rails.ent, which the trains follow and "
-                                              "which the ground and the chart paint the track from")
+                                              "which the ground and the chart paint the rails from")
   p.add_argument("--cell", type=float, default=CELL, help=f"the work grid's cell, in units (default {CELL:g})")
   p.add_argument("--graded", action="store_true", help="the heightmap is graded (`terrainfu xcf --grade-rails`): the corners' heights and the grades "
                                                        "are read from it as it is, and not from the ground smoothed over the work grid, which would fill in "
-                                                       "the track's bed")
+                                                       "the rails' bed")
 
 
 def check_only(args) -> int:
@@ -1080,8 +1080,8 @@ def check_only(args) -> int:
     print(f"terrainfu railnet: {e}", file=sys.stderr)
     return 1
   a, at_a, b, at_b = apart(laid, drawn)
-  print(f"terrainfu railnet: {args.name}: the track lies at most {a:.0f} units from its drawing (at {at_a[0]:.0f} {at_a[1]:.0f}), "
-        f"and the drawing at most {b:.0f} from the track (at {at_b[0]:.0f} {at_b[1]:.0f})", file=sys.stderr)
+  print(f"terrainfu railnet: {args.name}: the rails lie at most {a:.0f} units from their drawing (at {at_a[0]:.0f} {at_a[1]:.0f}), "
+        f"and the drawing at most {b:.0f} from the rails (at {at_b[0]:.0f} {at_b[1]:.0f})", file=sys.stderr)
   if max(a, b) > DRAWN_APART:
     print(f"terrainfu railnet: ERROR: {args.name}: {args.check_only} and the layer rails lie more than {DRAWN_APART:g} units apart: "
           f"make the railway again, `make rails-{args.name}`", file=sys.stderr)
@@ -1138,7 +1138,7 @@ def run(args) -> int:
       return 1
     picture(ground, routes, args.chart, args.picture, args.name)
   if errors:
-    # a line that could not be laid is a track with a gap: the files the map is built from are left as they were, not written without it
+    # a line that could not be laid is rails with a gap: the files the map is built from are left as they were, not written without it
     if args.ent or args.json:
       print(f"terrainfu railnet: {len(errors)} of {len(lines)} lines could not be laid, so {' and '.join(p for p in (args.ent, args.json) if p)} "
             "is not written", file=sys.stderr)

@@ -185,3 +185,18 @@ def smoothstep(e0, e1, x):
   else:
     t = min(max(t, 0.0), 1.0)
   return t * t * (3 - 2 * t)
+
+
+def depth_blue(opacity, threshold: float = 0.5):
+  """The terrain map's blue for a layer `water` of this opacity (0 to 1): where there is water at all, the threshold and that much of what lies above it, so that every
+  tool that tests the blue against the threshold reads the water where it is painted; none where the opacity is 0. The one place the formula is written: `blue_depth` is
+  its inverse and the one place it is read."""
+  import numpy as np
+  opacity = np.asarray(opacity, dtype=np.float64)
+  return np.where(opacity > 0, threshold + (1.0 - threshold) * opacity, 0.0)
+
+
+def blue_depth(blue, threshold: float = 0.5):
+  """The depth of the water, 0 to 1, as a fraction of the map's, that a terrain map's blue holds: how far it is above the threshold, of what lies above it."""
+  import numpy as np
+  return np.clip((np.asarray(blue, dtype=np.float64) - threshold) / (1.0 - threshold), 0.0, 1.0)

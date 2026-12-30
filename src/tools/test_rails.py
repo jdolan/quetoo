@@ -32,7 +32,7 @@ class RailsTest(unittest.TestCase):
     self.assertLess(float(np.abs(pts[:, 1]).max()), 3.0)
     self.assertGreater(float(pts[:, 0].max() - pts[:, 0].min()), 900.0)
 
-  def test_a_single_track_is_a_bed_about_four_units_wide_with_darker_sleepers_down_it(self):
+  def test_a_single_line_of_rails_is_a_bed_about_four_units_wide_with_darker_sleepers_down_it(self):
     r = rails.Rails(mask(rows=(128,)), self.SIZE, self.PIXELS)
     column = r.bed[:, 512]
     self.assertAlmostEqual(float(column.sum()), rails.BALLAST, delta=0.8)
@@ -66,14 +66,14 @@ class RailsTest(unittest.TestCase):
     heights = np.zeros((16, 16))
     m = mask(rows=(128,))
     r = rails.Rails(m, self.SIZE, self.PIXELS)
-    with_track, crops, _ = ground.ground(heights, terrain, (1024.0, 1024.0), (0, 100), self.PIXELS, preset, 3, rails=r)
+    with_rails, crops, _ = ground.ground(heights, terrain, (1024.0, 1024.0), (0, 100), self.PIXELS, preset, 3, rails=r)
     without, _, _ = ground.ground(heights, terrain, (1024.0, 1024.0), (0, 100), self.PIXELS, preset, 3)
     road = np.array(preset["road"]) / 255.0
-    # in the field the bed is darker than the ground it lies on, at the crossing the road is the same as it is without the track
+    # in the field the bed is darker than the ground it lies on, at the crossing the road is the same as it is without the rails
     row = int(np.argmax(r.sleepers[:, 300]))
-    self.assertLess(float(with_track[row, 300].mean()), float(without[row, 300].mean()) - 0.05)
+    self.assertLess(float(with_rails[row, 300].mean()), float(without[row, 300].mean()) - 0.05)
     cross = int(np.argmin(np.abs(without[row, 500:800] - road).sum(axis=1))) + 500
-    self.assertLess(float(np.abs(with_track[row, cross] - without[row, cross]).max()), 0.06)
+    self.assertLess(float(np.abs(with_rails[row, cross] - without[row, cross]).max()), 0.06)
     # the bed is flat, and raised
     self.assertGreater(float(crops[row, 300]), float(crops[row - 20, 300]) - 1e-6)
 
@@ -155,7 +155,7 @@ class PointsTest(unittest.TestCase):
       with self.assertRaises(ValueError):
         rails.read(str(path), self.SIZE)
 
-  def test_the_track_painted_from_corners_is_as_straight_as_the_line_between_them(self):
+  def test_the_rails_painted_from_corners_is_as_straight_as_the_line_between_them(self):
     # a run of 700 units that the staircase of a mask would wander from by a few units
     r = rails.Rails(rails.corner_lines(corners([(-350, -120), (350, 120)])), self.SIZE, self.PIXELS)
     xs = np.arange(100, self.PIXELS - 100)
@@ -197,13 +197,13 @@ class PointsTest(unittest.TestCase):
     terrain[100:102, 20:-20, 0] = 1.0  # a road, two pixels wide
     drawn = rails.raster(rails.corner_lines(corners([(-400, -200), (400, -200)])), self.SIZE, 256, rails.GRASS_KEEP)
     plain = grass.fields(terrain, 1)
-    with_track = grass.fields(terrain, 1, rails=drawn)
+    with_rails = grass.fields(terrain, 1, rails=drawn)
     row = int(np.argmax(drawn[:, 128]))
     self.assertGreater(float(plain[row, 128]), 0.9)
-    self.assertLess(float(with_track[row, 128]), 0.05)
-    self.assertLess(float(with_track[100, 128]), 0.05)
+    self.assertLess(float(with_rails[row, 128]), 0.05)
+    self.assertLess(float(with_rails[100, 128]), 0.05)
     # it keeps clear of it as it keeps clear of the road: a pixel either side
-    self.assertEqual(float(with_track[row - 6, 128]), float(plain[row - 6, 128]))
+    self.assertEqual(float(with_rails[row - 6, 128]), float(plain[row - 6, 128]))
 
 
 if __name__ == "__main__":

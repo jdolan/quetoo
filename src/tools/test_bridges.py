@@ -66,7 +66,7 @@ class FileTest(unittest.TestCase):
                      ("b1", "road", -3700.4, -5012.3, 242.3, 64.2, 8.0))
     self.assertEqual(json.loads("\n".join(l for l in text.splitlines() if not l.startswith("//")))["bridges"][0]["at"], [-3700.4, -5012.3])
 
-  def test_a_rail_has_a_track_s_width_where_the_file_names_none(self):
+  def test_a_rail_has_the_rails_width_where_the_file_names_none(self):
     (rail,) = bridges.parse({"bridges": [{"kind": "rail", "at": [0, 0], "heading": 90, "length": 60}]})
     self.assertEqual((rail.kind, rail.width), ("rail", 4.0))
 

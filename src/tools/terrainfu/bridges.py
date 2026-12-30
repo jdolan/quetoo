@@ -7,9 +7,9 @@ road, degrees from east, counterclockwise), its length from bank to bank, its wi
     {"name": "somme-1", "kind": "road", "at": [-3700.5, -5008.5], "heading": 243.1, "length": 69.0, "width": 8.0}
   ]}
 
-  `kind`    "road" or "rail": a road's deck is as wide as the road and has a parapet each side, a rail's a track's width
+  `kind`    "road" or "rail": a road's deck is as wide as the road and has a parapet each side, a rail's the rails' width
   `length`  the deck's, from its sunk end on one bank to its sunk end on the other: the water, and EXTRA beyond it each side
-  `width`   the road's, in units (6 for a side road, 8 for a main road), or a rail's track, 4: the parapets are beyond it
+  `width`   the road's, in units (6 for a side road, 8 for a main road), or the rails', 4: the parapets are beyond it
 
 `terrainfu bridges` writes the file from a map's roads, where a river is crossed that a road plainly goes over; `bridgefu` makes the
 brushes from it, and `terrainfu roadnet --bridges` carries the road over the deck. Where a deck stands and how high, besides these, is

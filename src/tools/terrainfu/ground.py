@@ -2026,7 +2026,7 @@ def add_arguments(p):
                       "and is painted as it is drawn (default %(default)g)")
   p.add_argument("--rails", metavar="FILE",
                  help="the railway: the corners of its `_rails.ent`, whose straights a train drives, or its mask over the --terrain map's "
-                      "extent, white, `<map>-rails.png`; a single track is painted about its lines, ballast and sleepers, under the roads "
+                      "extent, white, `<map>-rails.png`; a single line of rails is painted about its lines, ballast and sleepers, under the roads "
                       "that cross it")
   p.add_argument("--main-roads", metavar="TERRAIN",
                  help="the --terrain map without the roads that are side roads whatever their width, which `terrainfu xcf` writes "

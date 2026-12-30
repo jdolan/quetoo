@@ -30,7 +30,7 @@ from skimage.graph import MCP_Geometric
 from skimage.segmentation import watershed
 
 from mapfile import MapError
-from toolcommon import open_image
+from toolcommon import blue_depth, open_image
 from terrainfu.brushes import TerrainError, WATER_FREEBOARD, WATER_MAX_BELOW, WATER_POND_DEPTH, WATER_RIVER_DEPTH
 
 
@@ -271,7 +271,7 @@ def plan_layers(spec: WaterSpec, height, x_range, y_range, fine: float) -> Water
   wet = blue > threshold
   labels, count = ndimage.label(wet, structure=np.ones((3, 3)))
   surface = np.where(wet, np.floor(ground / RESOLUTION + 0.5) * RESOLUTION, np.nan)
-  taper = np.clip((blue - threshold) / (1 - threshold), 0, 1)
+  taper = blue_depth(blue, threshold)
   carve = np.where(wet, surface - depth * taper, np.inf)
   bed = ndimage.minimum_filter(carve, size=2 * pool + 1, mode="constant", cval=np.inf).astype(np.float32)
   level = np.full((h, w), np.nan)

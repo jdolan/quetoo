@@ -137,53 +137,53 @@ class RailnetTest(unittest.TestCase):
     self.assertTrue(all(e.keys["net"] == "rail" for e in entities))
     self.assertEqual(sum(1 for e in entities if "target" not in e.keys), 1)
 
-  def test_the_track_reads_the_ent_as_one_line(self):
-    # the ground, the chart and the grass paint the track from this file, by `terrainfu/rails.py`
-    from terrainfu import rails as track
+  def test_the_rails_read_the_ent_as_one_line(self):
+    # the ground, the chart and the grass paint the rails from this file, by `terrainfu/rails.py`
+    from terrainfu import rails
     g = ground()
     route = railnet.lay_line(g, line([(-2200, 0), (1500, 0)], edge=0))
     with tempfile.TemporaryDirectory() as folder:
       path = os.path.join(folder, "_rails.ent")
       with open(path, "w", encoding="utf-8") as f:
         f.write(railnet.ent_text(g, [route], "test", "test --points p.json"))
-      found = track.read(path, SIZE)
+      found = rails.read(path, SIZE)
     self.assertEqual(len(found), 1)
     self.assertAlmostEqual(float(np.hypot(*np.diff(found[0], axis=0).T).sum()), route.length, delta=60)
 
-  def test_the_straights_and_strips_of_a_track_are_those_between_its_corners(self):
-    from terrainfu import rails as track
+  def test_the_straights_and_strips_of_rails_are_those_between_its_corners(self):
+    from terrainfu import rails
     g = ground()
     route = railnet.lay_line(g, line([(-2200, 0), (1500, 0)], edge=0))
     with tempfile.TemporaryDirectory() as folder:
       path = os.path.join(folder, "_rails.ent")
       with open(path, "w", encoding="utf-8") as f:
         f.write(railnet.ent_text(g, [route], "test", "test --points p.json"))
-      straights = track.straights(path)
-      strips = track.strips(path)
+      straights = rails.straights(path)
+      strips = rails.strips(path)
       with self.assertRaises(ValueError):
-        track.straights(os.path.join(folder, "none.ent"))
+        rails.straights(os.path.join(folder, "none.ent"))
     self.assertEqual(len(straights), len(railnet.corners(g, route)) - 1)
     # each straight begins where the last ended, and the line's length is theirs
     self.assertEqual([a for a, _ in straights[1:]], [b for _, b in straights[:-1]])
     self.assertAlmostEqual(sum(math.dist(a, b) for a, b in straights), route.length, delta=60)
-    self.assertEqual({half for _, _, half in strips}, {track.KEEP_OFF})
+    self.assertEqual({half for _, _, half in strips}, {rails.KEEP_OFF})
 
   def test_a_drawing_given_as_points_is_read_with_its_comments(self):
-    from terrainfu import rails as track
+    from terrainfu import rails
     with tempfile.TemporaryDirectory() as folder:
       path = os.path.join(folder, "m-rails.json")
       for text in ('// a survey\n{"lines": [[[0, 0], [100, 0]], [[0, 50], [100, 60], [200, 70]]]} // its ends',
                    '[[[0, 0], [100, 0]], [[0, 50], [100, 60], [200, 70]]]'):
         with open(path, "w", encoding="utf-8") as f:
           f.write(text)
-        found = track.read(path, SIZE)
+        found = rails.read(path, SIZE)
         self.assertEqual([len(line) for line in found], [2, 3])
         self.assertEqual(float(found[1][2][1]), 70.0)
       for bad in ("[]", "[[[0, 0]]]", '{"lines": [[[0, 0], [1]]]}', "not json"):
         with open(path, "w", encoding="utf-8") as f:
           f.write(bad)
         with self.assertRaises(ValueError):
-          track.read(path, SIZE)
+          rails.read(path, SIZE)
 
   def test_a_drawn_line_through_a_village_is_warned_of_and_a_searched_line_is_kept_off(self):
     houses = [(x, 0.0) for x in range(-300, 301, 100)]
@@ -228,7 +228,7 @@ class RailnetTest(unittest.TestCase):
     json.dumps(out)
 
   def test_a_drawn_line_is_laid_along_its_drawing_and_not_where_the_ground_is_flatter(self):
-    # a hill across the middle makes the flattest way go round; the drawing goes over it, and the track follows the drawing
+    # a hill across the middle makes the flattest way go round; the drawing goes over it, and the rails follow the drawing
     def height(x, y):
       return 60.0 * math.exp(-(x / 400.0) ** 2) * math.exp(-(y / 1500.0) ** 2)
     g = ground(height)
@@ -296,7 +296,7 @@ class RailnetTest(unittest.TestCase):
       Image.fromarray(mask, "L").save(png)
       args = argparse.Namespace(name="m", size=SIZE, drawn=png, check_only=ent)
       self.assertEqual(railnet.check_only(args), 0)
-      # the layer is changed: the line is drawn 600 units north of the track
+      # the layer is changed: the line is drawn 600 units north of the rails
       moved = np.zeros_like(mask)
       moved[row - 61:row - 59, int((-2200 + SIZE / 2) / per):int((1500 + SIZE / 2) / per)] = 255
       Image.fromarray(moved, "L").save(png)
@@ -330,13 +330,13 @@ class RailnetTest(unittest.TestCase):
       self.assertEqual(code, 1)
       self.assertFalse(os.path.exists(ent))
       self.assertFalse(os.path.exists(out))
-      # a track that was there stays whole: a failed run does not leave the map with none
+      # rails that were there stay whole: a failed run does not leave the map with none
       with open(ent, "w", encoding="utf-8") as f:
-        f.write("// the last good track\n")
+        f.write("// the last good rails\n")
       code, _, _ = self.run_on_images(True, folder)
       self.assertEqual(code, 1)
       with open(ent, encoding="utf-8") as f:
-        self.assertEqual(f.read(), "// the last good track\n")
+        self.assertEqual(f.read(), "// the last good rails\n")
 
   def test_a_line_that_can_be_laid_writes_the_ent_and_the_json(self):
     with tempfile.TemporaryDirectory() as folder:

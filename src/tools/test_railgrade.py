@@ -1,4 +1,4 @@
-"""Tests for terrainfu railgrade: a heightmap graded along a railway's track."""
+"""Tests for terrainfu railgrade: a heightmap graded along a railway's rails."""
 
 import math
 import os
@@ -90,7 +90,7 @@ class GradeTest(unittest.TestCase):
     self.assertFalse(footprint.any())
     self.assertEqual(report["lines"][0]["cut"], 0.0)
 
-  def test_the_track_holds_the_rule_after_grading_and_the_report_says_what_it_did(self):
+  def test_the_rails_hold_the_rule_after_grading_and_the_report_says_what_it_did(self):
     z, out, footprint, report = self.graded()
     line = report["lines"][0]
     self.assertGreater(line["worst_before"], 10.0)
@@ -102,7 +102,7 @@ class GradeTest(unittest.TestCase):
     self.assertLessEqual(after[0], railnet.RULE_PEAK)
     self.assertGreater(report["volume"][0], 0.0)
 
-  def test_the_track_ends_on_the_ground_and_nothing_beyond_the_footprint_is_touched(self):
+  def test_the_rails_end_on_the_ground_and_nothing_beyond_the_footprint_is_touched(self):
     z, out, footprint, report = self.graded()
     for x in (-900.0, 900.0):
       r, c = pixel(x, 0.0)
@@ -121,7 +121,7 @@ class GradeTest(unittest.TestCase):
     bed = out[r - across:r + across + 1, c]
     self.assertTrue(np.allclose(bed, bed[0], atol=1e-6), bed)
     self.assertAlmostEqual(report["bed"], reach)
-    # and it is the track's height, as the profile says
+    # and it is the rails' height, as the profile says
     line = report["lines"][0]
     mid = len(line["levels"]) // 2
     self.assertAlmostEqual(float(bed[0]), float(line["levels"][mid]), delta=0.1)
@@ -145,7 +145,7 @@ class GradeTest(unittest.TestCase):
     self.assertGreater(report["volume"][1], 5000.0)
     self.assertLessEqual(line["worst_after"], railnet.RULE_PEAK)
 
-  def test_a_road_that_crosses_in_a_cutting_is_brought_to_the_track_over_a_ramp_that_a_lorry_can_climb(self):
+  def test_a_road_that_crosses_in_a_cutting_is_brought_to_the_rails_over_a_ramp_that_a_lorry_can_climb(self):
     roads = np.zeros((N, N), dtype=bool)
     roads[:, N // 2 - 1:N // 2 + 2] = True  # a road along x = 0, across the line at its deepest cutting
     z, out, footprint, report = self.graded(roads=roads)
@@ -153,7 +153,7 @@ class GradeTest(unittest.TestCase):
     self.assertEqual((line["crossings"], line["ramped"]), (1, 1))
     texel = SIZE / (N - 1)
     centre = int(N // 2)
-    # the road's own ground, from the track outward: no step, and no grade over the ramp's which a lorry cannot climb
+    # the road's own ground, from the rails outward: no step, and no grade over the ramp's which a lorry cannot climb
     road = out[:, centre]
     steepest = float(np.abs(np.diff(road[centre:centre + 90])).max()) / texel
     self.assertLessEqual(steepest, railgrade.ROAD_GRADE * 1.8 + 0.02, steepest)
@@ -161,13 +161,13 @@ class GradeTest(unittest.TestCase):
     plain = railgrade.grade(ground(ridge), SIZE, straight(), None)[0][:, centre]
     self.assertGreater(float(np.abs(np.diff(plain[centre:centre + 90])).max()) / texel, 0.3)
 
-  def test_a_road_that_runs_by_the_track_is_no_crossing(self):
+  def test_a_road_that_runs_by_the_rails_is_no_crossing(self):
     roads = np.zeros((N, N), dtype=bool)
     roads[N // 2 - 1:N // 2 + 2, :] = True  # along the line itself
     z, out, footprint, report = self.graded(roads=roads)
     self.assertEqual(report["lines"][0]["crossings"], 0)
 
-  def test_the_track_may_not_break_the_rule_after_grading(self):
+  def test_the_rails_may_not_break_the_rule_after_grading(self):
     with self.assertRaises(railgrade.GradeError):
       railgrade.apply(ground(lambda x, y: 100.0 + 0.1 * x), SIZE, straight(), None)
 
@@ -204,7 +204,7 @@ class CommandTest(unittest.TestCase):
       self.assertTrue(np.array_equal(after[~footprint], before[~footprint]))
       self.assertTrue((after != before).any())
 
-  def test_a_track_that_cannot_be_graded_is_an_error_and_writes_nothing(self):
+  def test_rails_that_cannot_be_graded_is_an_error_and_writes_nothing(self):
     import terrainfu
     with tempfile.TemporaryDirectory() as folder:
       self.make(folder)

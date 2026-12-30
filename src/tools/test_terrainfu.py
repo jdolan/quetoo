@@ -3189,7 +3189,7 @@ class XcfTest(unittest.TestCase):
     moved = before != after
     self.assertTrue(moved.any())
     self.assertLess(int(moved.sum()), 0.2 * n * n)
-    self.assertLess(int(after[100, 100]), int(before[100, 100]), "the ridge is cut through where the track crosses it")
+    self.assertLess(int(after[100, 100]), int(before[100, 100]), "the ridge is cut through where the rails cross it")
     wood_before, wood_after = np.asarray(plain["terrain"])[..., 1], np.asarray(made["terrain"])[..., 1]
     # the woods are cleared from the footprint, slopes and bed, which reaches farther than the railway's own two texels
     self.assertTrue((wood_after[moved] == 0).all())
@@ -3217,7 +3217,7 @@ class XcfTest(unittest.TestCase):
     self.assertEqual(int(mask[5, 4]), 255)
     self.assertEqual(int(mask[4, 4]), 0)
     cleared = np.asarray(made["terrain"])
-    self.assertEqual(int(cleared[5, 4, 1]), 0, "no tree on the drawn track")
+    self.assertEqual(int(cleared[5, 4, 1]), 0, "no tree on the drawn rails")
     self.assertEqual(int(cleared[1, 4, 1]), 255, "and the rest as it was")
     # the layer is the railway: lines given besides are not what is cleared
     elsewhere = [np.array([[-380.0, 300.0], [380.0, 300.0]])]

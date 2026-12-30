@@ -100,7 +100,7 @@ DISTRICT = 600.0
 # a road goes on at a bank when it runs this far dry to the next water, or meets a fork
 GOES_ON = 40.0
 RAIL_ALONG = 80.0  # a road that runs this far or more within a railway's bed is the railway, painted as a street, and is left off: a shorter run is a street across it
-RAIL_SLACK = 3.0  # how far beyond the bed's edge a road's middle may lie, and be on it: a painted band's middle is not the track's
+RAIL_SLACK = 3.0  # how far beyond the bed's edge a road's middle may lie, and be on it: a painted band's middle is not the rails'
 
 
 # ---------------------------------------------------------------------------------------------------------------------
