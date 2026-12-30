@@ -833,6 +833,38 @@ class QuadtreeTest(unittest.TestCase):
     self.assertGreater(sum(self.sizes(graded).values()), sum(self.sizes(free).values()))
     watertight(self, graded)
 
+  @staticmethod
+  def ridged(x, y):
+    """The ground of a strip 4096 long and 376 across, in units: a long swell, and across it, near x = 2800, rough rock of 90 high."""
+    return 300 + 120 * math.sin(x / 1500.0) + 90 * math.exp(-((x - 2800.0) / 350.0) ** 2) * math.sin(x / 80.0) * math.cos(y / 80.0) + 0.1 * y
+
+  def test_a_strip_of_a_cell_halves_across_its_length_alone_where_it_is_more_than_twice_as_long_as_it_is_wide(self):
+    ground = lambda fx, fy: self.ridged(fx * 4096.0, fy * 4096.0) / 600.0
+    terrain = build_terrain(ground, (4096, 4096), 188, (0, 600), tolerance=10, finest=60, shore=23, lines=([0, 4096], [0, 188, 376]))
+    leaves = [leaf for quad in terrain.quads.values() for leaf in quad]
+    shapes = {(leaf.xs[1] - leaf.xs[0], leaf.ys[1] - leaf.ys[0]) for leaf in leaves}
+    # the swell halves a cell across its length, so there are leaves the strip's cell is wide, and a half or a quarter as long; the rock makes finer
+    self.assertTrue(any(h == 188 and w < 4096 for w, h in shapes), shapes)
+    self.assertTrue(any(h < 188 for w, h in shapes), shapes)
+    # a leaf halves across its width only once it is no more than twice as long as it is wide, or cannot halve across its length any more, which is at
+    # the lattice's smallest, 512: so a leaf that is less than 188 across is as wide as twice its height, or 512
+    for w, h in shapes:
+      self.assertTrue(h == 188 or w <= 2 * h or w == 512, (w, h))
+    watertight(self, terrain)
+    # and no leaf strays further from the ground than the tolerance, over its middle or at its corners, and the unit that rounding adds, unless it is
+    # the lattice's smallest, which the ground may ask more of
+    for leaf in [leaf for leaf in leaves if leaf.xs[1] - leaf.xs[0] > 512]:
+      for x in (leaf.xs[0], (leaf.xs[0] + leaf.xs[1]) / 2, leaf.xs[1]):
+        for y in (leaf.ys[0], (leaf.ys[0] + leaf.ys[1]) / 2, leaf.ys[1]):
+          self.assertLessEqual(abs(terrain.z(x, y) - self.ridged(x, y)), 10 + 1.0, (x, y))
+
+  def test_a_leaf_that_is_not_thin_halves_in_four_as_it_did(self):
+    ground = lambda fx, fy: 0.5 + 0.2 * math.sin(fx * 20) * math.cos(fy * 25)
+    square = build_terrain(ground, (1024, 1024), 256, (0, 400), tolerance=4, finest=16)
+    for quad in square.quads.values():
+      for leaf in quad:
+        self.assertEqual(leaf.xs[1] - leaf.xs[0], leaf.ys[1] - leaf.ys[0])
+
   def test_the_zones_of_a_graded_footprint_follow_its_pixels_a_run_to_a_row(self):
     from terrainfu.brushes import footprint_zones
     mask = np.zeros((11, 11), dtype=bool)
