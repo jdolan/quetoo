@@ -169,11 +169,12 @@ def bed_of(points, heights, step: float = SAMPLE):
   return np.column_stack((np.interp(fine, at, pts[:, 0]), np.interp(fine, at, pts[:, 1]))), np.interp(fine, at, heights)
 
 
-def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SIDE, vertical: float = VERTICAL):
+def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SIDE, vertical: float = VERTICAL, ramps: bool = True):
   """Grades the heightmap `z`, in units and `size` across, along `lines`, polylines of (x, y). `roads`, the terrain map's red as booleans (of any
   size), are the roads that the track meets level. Returns the graded heights, the footprint (a boolean image of the pixels that were changed
   and those that touch them) and a report, a dict: `lines`, one dict to each line, and the whole's `volume` (cut, banked), `touched`, `texel`
-  and `bed`, the bed's half width as the heightmap's texels allow it."""
+  and `bed`, the bed's half width as the heightmap's texels allow it. `ramps` False leaves out the ramps of the roads that the track crosses above
+  or below its level, and grades the track's own bed and banks alone."""
   from scipy.ndimage import binary_dilation, distance_transform_edt
   z = np.asarray(z, dtype=np.float64)
   n = z.shape[0]
@@ -215,7 +216,7 @@ def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SID
   track_z = np.concatenate([t[1] for t in tracks])
   cut_seeds, bank_seeds = [], []
   for r in found:
-    for x, y, d, level in r["ramps"]:
+    for x, y, d, level in (r["ramps"] if ramps else []):
       seeds = ramp_seeds(road_mask, size, (x, y), abs(d) / ROAD_GRADE, level, d, texel)
       (cut_seeds if d > 0 else bank_seeds).append(seeds)
   most = max([r["cut"] for r in found] + [r["bank"] for r in found] + [0.0])
