@@ -101,9 +101,8 @@ static Cvar *cg_ownAircraft;
 
 /**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
- * a tree 256 m away is far enough to light by its vertices, and the chase camera sits 14 m behind the
- * aircraft and 3.5 m above it. And the zoom reaches further, to 30 degrees, to search the sky for
- * aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
+ * the chase camera sits 14 m behind the aircraft and 3.5 m above it. And the zoom reaches further, to 30
+ * degrees, to search the sky for aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
  * here, are cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels
  * of 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
  * down. How far a map's buildings, trees and grass are drawn, and hangars, guns and balloons, is aces's
@@ -114,7 +113,6 @@ static struct {
   const char *value;
   char engine[MAX_STRING_CHARS];
 } defaults[] = {
-  { .name = "r_lightingDistance", .value = "256" },
   { .name = "cg_thirdPersonX", .value = "-14" },
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
