@@ -2,17 +2,16 @@
 
 `terrainfu railnet` finds a line on the ground smoothed over 30 units, and the cuttings and banks that `terrainfu railgrade` then needs come from
 the relief that is finer than that. A surveyor walks the line sideways, a few tens of units either way, to where the ground serves it better.
-This does so for each line, on the heightmap at its own resolution: it lays the profile of least earthwork along the line, and moves the line, at each
-station, to the offset whose ground is nearest that profile, by dynamic programming over the offsets of a lattice with a penalty for each sideways
-step, and again with the new line's profile, for as long as the earthwork is less. The ends move with it, along the line's normal, or stay where they are
-(`--end-taper`); on built ground, where a band is painted and houses stand, it may move a little (`--city`, `--built-reach`); it keeps its curves no tighter
-than the line's radius (`railnet.ease`), and off the ground that `railnet` keeps lines off, and off roads that it did not cross before.
+This does so for each line, on the heightmap at its own resolution: it lays the profile of least earthwork along the line, and swings the line
+sideways, about the place where the profile is farthest from the ground, for as long as the earthwork is less. The ends move with it, along the
+line's normal, or stay where they are (`--end-taper`); on built ground, where a band is painted and houses stand, it may move a little (`--city`,
+`--built-reach`); it keeps its curves no tighter than the line's radius (`railnet.ease`), and off the ground that `railnet` keeps lines off, and off
+roads that it did not cross before.
 
 It writes the lines as points, `{"lines": [[[x, y], ...], ...]}`, which `terrainfu railnet --drawn` lays the track along and `raillayer` draws, as a
 surveyed line is: its heights are the heightmap's as it is made without grading, so run it over images that were made so.
 """
 import json
-import math
 import sys
 
 import numpy as np
@@ -21,11 +20,7 @@ from . import railgrade, railnet
 from .terrainmap import TerrainMapError
 
 REACH = 60.0  # units either side of the line that it may move
-OFFSET = 3.0  # the lattice's spacing across, a half of the heightmap's texels or so
-MOST_STEP = 2  # the most the offset moves between two stations, in lattice steps
-ROUNDS = 6
 WORKERS = 8  # processes that measure the swings of a place, which is most of the time
-STARTS = 3  # the lines that the swings begin from: the best that each penalty made, and the line as it was
 SWEEPS = 80  # the most swings
 END_TAPER = 0.0  # units over which a swing dies away before an end, which then stays where it is (none: the ends move too, within the reach)
 BUILT_REACH = 10.0  # how far a line may move on built ground (`--city`): where a painted band or houses stand, a few units is all that they allow
@@ -34,9 +29,6 @@ PEAK_APART = 150.0  # units between them
 WIDTHS = (100.0, 200.0, 400.0)  # the swings' widths along the line, in units
 AMOUNTS = (-48.0, -36.0, -24.0, -12.0, -6.0, 6.0, 12.0, 24.0, 36.0, 48.0)  # how far each swings it
 SCORE_EARTH = 800.0  # square units of earth that count for a unit of the deepest departure
-PENALTIES = (0.4, 0.1, 0.02)  # square units of departure that a unit of sideways step squared costs, tried in turn
-ROAD_PENALTY = 6.0  # square units for a station on a road that the line was not on
-GAIN = 0.02  # the least that the deepest departure must fall by, in units, to count as less
 CROSSING_ANGLE = 55.0
 
 
@@ -48,6 +40,12 @@ def normals(pts):
   d = np.gradient(pts, axis=0)
   d /= np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
   return np.column_stack((-d[:, 1], d[:, 0]))
+
+
+def cells(ground, pts):
+  """The rows and columns of the work grid's cells that `pts` stand in."""
+  return (np.clip(np.round((ground.size / 2 - pts[:, 1]) / ground.cell).astype(int), 0, ground.n - 1),
+          np.clip(np.round((pts[:, 0] + ground.size / 2) / ground.cell).astype(int), 0, ground.n - 1))
 
 
 def measure(ground, path, step=railnet.STEP):
@@ -62,6 +60,11 @@ def measure(ground, path, step=railnet.STEP):
     return None
   d = z - g
   return float(np.abs(d).max()), float(np.abs(d).sum() * seg), float(-d.min()), float(d.max())
+
+
+def score(m):
+  """What a measure is worth, the less the better: the deepest departure, and the earth moved at SCORE_EARTH square units to the unit."""
+  return m[0] + m[1] / SCORE_EARTH
 
 
 def crossings(ground, path):
@@ -91,44 +94,24 @@ def bump(t):
   return np.where(np.abs(t) < 1.0, np.cos(np.pi * t / 2.0) ** 2, 0.0)
 
 
-def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADIUS, say=None, end_taper=None, built=None, built_reach=BUILT_REACH):
+def shift_line(ground, line, reach=REACH, radius=railnet.MIN_RADIUS, say=None, end_taper=None, built=None, built_reach=BUILT_REACH):
   """One line moved: (the new points, its measure before, its measure after). `line` is an array of (x, y). `say` is told each improvement.
 
-  The line is carried by an offset at each station of its own, from its ends, which stay where they are; the offsets are put right, first at
-  every station at once, by dynamic programming over a lattice of offsets, and then by moving one place at a time, as a surveyor would: a swing
-  of the line of some width sideways about the place where its profile is farthest from the ground, kept if the earthwork is less by `score`.
+  The line is carried by an offset at each station of its own, along its normal, and the offsets are put right one place at a time, as a surveyor
+  would: a swing of the line of some width sideways about the place where its profile is farthest from the ground, kept if the score is less.
 
-  `end_taper` (default END_TAPER) is the length over which a swing dies away before an end, which stays where it is if it is any. `built`, a
-  function of points that says which stand on built ground, limits the line to `built_reach` of where it was there."""
+  The ends move with the rest, sideways along the map's edge and at a railhead in open country, unless `end_taper` (default END_TAPER) is more than
+  0, the length over which a swing dies away before an end, which then stays where it is. `built`, a function of points that says which stand on
+  built ground, limits the line to `built_reach` of where it was there."""
   if end_taper is None:
     end_taper = END_TAPER
   base = railnet.resample(line, railnet.STEP)
   n = normals(base)
-  offsets = np.arange(-reach, reach + offset / 2, offset)
-  k0 = int(np.argmin(np.abs(offsets)))
   count = len(base)
-  q = base[:, None, :] + n[:, None, :] * offsets[None, :, None]
-  heights = ground.height(q.reshape(-1, 2)).reshape(count, len(offsets))
-
-  # what a station may stand on: the ground that the line keeps off, but where it stood on it, and not the edge
-  rows = np.clip(np.round((ground.size / 2 - q[..., 1]) / ground.cell).astype(int), 0, ground.n - 1)
-  cols = np.clip(np.round((q[..., 0] + ground.size / 2) / ground.cell).astype(int), 0, ground.n - 1)
-  barred = ground.forbidden[rows, cols] & ~ground.forbidden[rows[:, k0], cols[:, k0]][:, None]
-  barred |= ground.water[rows, cols]
-  barred |= ground.wall[rows, cols]
-  road = ground.road[rows, cols] & ~ground.road[rows[:, k0], cols[:, k0]][:, None]
-  # built ground: the line was drawn there, and its bed and its band are painted, and houses stand beside it: it may move a little, and no more
+  none = np.zeros(count)
   reach_at = np.full(count, float(reach))
   if built is not None:
-    where = built(q.reshape(-1, 2)).reshape(count, len(offsets))
-    barred |= where & (np.abs(offsets)[None, :] > built_reach)
-    reach_at = np.where(built(base), min(built_reach, reach), float(reach))
-  barred[:, k0] = False
-  barred[0, :] = barred[-1, :] = True
-  barred[0, k0] = barred[-1, k0] = False
-
-  # a swing may die away over END_TAPER units before either end, which then stays; by default the ends move with the rest, along the line's normal:
-  # sideways along the map's edge, and a railhead in open country
+    reach_at = np.where(built(base), min(built_reach, reach), reach_at)
   at = np.arange(count) * railnet.STEP
   taper = np.clip(np.minimum(at, at[-1] - at) / end_taper, 0.0, 1.0) if end_taper > 0 else np.ones(count)
 
@@ -136,10 +119,26 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
     eased, _ = railnet.ease(base + n * o[:, None], radius)
     return eased
 
+  original = lay(none)
+  before = measure(ground, original)
+  if before is None:
+    raise ShiftError("the line cannot be graded as it is")
+
+  # what a station may stand on: the ground that the line keeps off, but where it stood on it, and not the edge
+  shut = ground.forbidden | ground.water | ground.wall
+  from scipy.ndimage import binary_dilation
+  mark = np.zeros_like(shut)
+  rows, cols = cells(ground, original)
+  mark[rows, cols] = shut[rows, cols]
+  shut_at_first = binary_dilation(mark, iterations=2) & shut  # the ground that it stood on that it should have kept off, and a cell about
+  start = crossings(ground, original)
+  if built is not None:
+    from scipy.spatial import cKDTree
+    tree = cKDTree(railnet.resample(original, 2.0))
+
   def allowed(path):
     """A path is allowed where it stands on nothing that the original did not, and crosses no more roads, nor more obliquely, nor runs along one."""
-    r = np.clip(np.round((ground.size / 2 - path[:, 1]) / ground.cell).astype(int), 0, ground.n - 1)
-    c = np.clip(np.round((path[:, 0] + ground.size / 2) / ground.cell).astype(int), 0, ground.n - 1)
+    r, c = cells(ground, path)
     if (shut[r, c] & ~shut_at_first[r, c]).any():
       return False
     if built is not None:
@@ -151,22 +150,7 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
     return (len(angles) <= len(start[0]) and sum(a < CROSSING_ANGLE for a in angles) <= sum(a < CROSSING_ANGLE for a in start[0])
             and along <= start[1] + 1e-6)
 
-  shut = ground.forbidden | ground.water | ground.wall
-  here = np.zeros(count)
-  original = lay(here)
-  if built is not None:
-    from scipy.spatial import cKDTree
-    tree = cKDTree(railnet.resample(original, 2.0))
-  shut_at_first = np.zeros_like(shut)
-  r0 = np.clip(np.round((ground.size / 2 - original[:, 1]) / ground.cell).astype(int), 0, ground.n - 1)
-  c0 = np.clip(np.round((original[:, 0] + ground.size / 2) / ground.cell).astype(int), 0, ground.n - 1)
-  from scipy.ndimage import binary_dilation
-  mark = np.zeros_like(shut)
-  mark[r0, c0] = shut[r0, c0]
-  shut_at_first = binary_dilation(mark, iterations=2) & shut  # the ground that it stood on that it should have kept off, and a cell about
-  start = crossings(ground, original)
-
-  # the workers that measure the swings of a place are forked here, before the first profile, and have the ground as it is
+  # the workers that measure the swings of a place are forked here, and have the ground as it is
   _job.update(lay=lay, allowed=allowed, ground=ground)
   pool = None
   if WORKERS > 1:
@@ -176,76 +160,16 @@ def shift_line(ground, line, reach=REACH, offset=OFFSET, radius=railnet.MIN_RADI
       warnings.simplefilter("ignore", DeprecationWarning)
       pool = multiprocessing.get_context("fork").Pool(WORKERS)
   try:
-    return shift_with(pool, ground, base, n, count, k0, offset, offsets, heights, barred, road, taper, reach_at, lay, allowed, original, start, say)
+    if say:
+      say(f"swinging: deepest departure {before[0]:.2f}, earth {before[1]:.0f}")
+    _, after, path = swing(pool, ground, base, count, taper, reach_at, none, before, original, say)
   finally:
     if pool:
       pool.terminate()
+  return path, before, after
 
 
-def shift_with(pool, ground, base, n, count, k0, offset, offsets, heights, barred, road, taper, reach, lay, allowed, original, start, say):
-  before = measure(ground, original)
-  if before is None:
-    raise ShiftError("the line cannot be graded as it is")
-
-  def score(m):
-    return m[0] + m[1] / SCORE_EARTH
-
-  best_o, best_m, best_path = np.zeros(count), before, original
-
-  # every station at once: the lattice's cheapest way across, from the profile of the line as it is, for each penalty
-  starts = [(score(before), best_o, best_m, best_path)]
-  for penalty in PENALTIES:
-    current = np.full(count, k0)
-    kept = None
-    for round_ in range(ROUNDS):
-      g = heights[np.arange(count), current]
-      try:
-        z = railgrade.profile(g, railnet.STEP, slack=1.0)
-      except railgrade.GradeError:
-        break
-      d = heights - z[:, None]
-      cost = np.where(barred, 1e12, d * d + 0.5 * np.abs(d) + ROAD_PENALTY * road)
-      total = cost[0].copy()
-      back = np.zeros((count, len(offsets)), dtype=np.int32)
-      moves = np.arange(-MOST_STEP, MOST_STEP + 1)
-      side = penalty * (moves * offset) ** 2
-      for i in range(1, count):
-        options = np.full((len(moves), len(offsets)), np.inf)
-        for m, (dk, extra) in enumerate(zip(moves, side)):
-          lo, hi = max(0, dk), min(len(offsets), len(offsets) + dk)
-          options[m, lo:hi] = total[lo - dk:hi - dk] + extra
-        pick = options.argmin(axis=0)
-        back[i] = np.arange(len(offsets)) - moves[pick]
-        total = cost[i] + options[pick, np.arange(len(offsets))]
-      moved = np.zeros(count, dtype=int)
-      moved[-1] = int(np.argmin(total))
-      for i in range(count - 1, 0, -1):
-        moved[i - 1] = back[i, moved[i]]
-      o = offsets[moved]
-      path = lay(o)
-      m = measure(ground, path)
-      if m is None or not allowed(path):
-        break
-      if say:
-        say(f"every station, penalty {penalty:g} round {round_ + 1}: deepest departure {m[0]:.2f}, earth {m[1]:.0f}")
-      if kept is None or score(m) < kept[0]:
-        kept = (score(m), o, m, path)
-      current = moved
-    if kept is not None:
-      starts.append(kept)
-
-  # one place at a time, from the line as it was and from the best that each penalty made: the swings find the nearest of many ways down
-  chosen = None
-  for k, (_, o, m, path) in enumerate(sorted(starts, key=lambda t: t[0])[:STARTS]):
-    if say:
-      say(f"swinging from start {k + 1}: deepest departure {m[0]:.2f}, earth {m[1]:.0f}")
-    o, m, path = swing(pool, ground, base, count, taper, reach, lay, allowed, score, o, m, path, say)
-    if chosen is None or score(m) < chosen[0]:
-      chosen = (score(m), m, path)
-  return chosen[2], before, chosen[1]
-
-
-def swing(pool, ground, base, count, taper, reach, lay, allowed, score, best_o, best_m, best_path, say):
+def swing(pool, ground, base, count, taper, reach, best_o, best_m, best_path, say):
   """The offsets put right a place at a time: a swing of the offsets about a station where the profile is far from the ground, the farthest first,
   kept if the score is less. Returns what the best offsets are, their measure and their path."""
   for sweep in range(SWEEPS):

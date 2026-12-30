@@ -44,8 +44,7 @@ class RailshiftTest(unittest.TestCase):
 
   def moved(self, height=spur, **kwargs):
     g = ground(height)
-    with mock.patch.object(railshift, "PENALTIES", (0.1,)), mock.patch.object(railshift, "ROUNDS", 3), mock.patch.object(railshift, "SWEEPS", 4), \
-         mock.patch.object(railshift, "PEAKS", 2), mock.patch.object(railshift, "WIDTHS", (150.0, 300.0)):
+    with mock.patch.object(railshift, "SWEEPS", 4), mock.patch.object(railshift, "PEAKS", 2), mock.patch.object(railshift, "WIDTHS", (150.0, 300.0)):
       return g, railshift.shift_line(g, self.line, **kwargs)
 
   def test_a_line_over_a_spur_moves_to_its_gap_and_its_earthworks_are_less(self):
@@ -107,8 +106,7 @@ class RailshiftTest(unittest.TestCase):
     g.water[rows_gap, :] = True
     g.water[np.abs(SIZE / 2 - np.arange(N) * CELL) < 10.0, :] = False
     g.forbidden |= g.water
-    with mock.patch.object(railshift, "PENALTIES", (0.1,)), mock.patch.object(railshift, "ROUNDS", 2), mock.patch.object(railshift, "SWEEPS", 2), \
-         mock.patch.object(railshift, "PEAKS", 1), mock.patch.object(railshift, "WIDTHS", (150.0,)):
+    with mock.patch.object(railshift, "SWEEPS", 2), mock.patch.object(railshift, "PEAKS", 1), mock.patch.object(railshift, "WIDTHS", (150.0,)):
       path, before, after = railshift.shift_line(g, self.line)
     r = np.clip(np.round((SIZE / 2 - path[:, 1]) / CELL).astype(int), 0, N - 1)
     c = np.clip(np.round((path[:, 0] + SIZE / 2) / CELL).astype(int), 0, N - 1)
@@ -129,8 +127,8 @@ class RailshiftTest(unittest.TestCase):
                                 cell=25.0, reach=railshift.REACH, radius=railnet.MIN_RADIUS, end_taper=0.0, city=None, built_reach=10.0, output=out)
       import contextlib
       import io
-      with contextlib.redirect_stderr(io.StringIO()) as err, mock.patch.object(railshift, "PENALTIES", (0.1,)), mock.patch.object(railshift, "ROUNDS", 2), \
-           mock.patch.object(railshift, "SWEEPS", 2), mock.patch.object(railshift, "PEAKS", 1), mock.patch.object(railshift, "WIDTHS", (150.0,)):
+      with contextlib.redirect_stderr(io.StringIO()) as err, mock.patch.object(railshift, "SWEEPS", 2), mock.patch.object(railshift, "PEAKS", 1), \
+           mock.patch.object(railshift, "WIDTHS", (150.0,)):
         self.assertEqual(railshift.run(args), 0, err.getvalue())
       with open(out, encoding="utf-8") as f:
         text = f.read()
