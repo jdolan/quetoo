@@ -712,6 +712,72 @@ START_TEST(single_life_is_flown_once)
 END_TEST
 
 /**
+ * @brief The worldspawn of a level that has no chart.
+ */
+static const Entity *Test_NoChart(const Entity *entity, const char *key) {
+  return &testNoKeys;
+}
+
+/**
+ * @brief A player who flies past the edge of the chart is told to turn back, again and again until they do. A bot is
+ * not, nor is anyone on a level that has no chart.
+ */
+START_TEST(player_off_the_chart_is_told_until_they_return)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gamePrevious.ClientWillThink = Test_WillThink;
+    gameLevel.time = 200000;
+    testClientCenterPrints = 0;
+
+    // chart_bounds runs from -8000 to 8000
+    GameClient *cl = Test_Flier(0, &gameTeamList[TEAM_RED], MakeVec3(7999.f, -7999.f, 500.f), Vec3_Zero());
+    const PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_int_eq(testClientCenterPrints, 0);
+
+    // within three seconds of crossing, and again before each print is gone from the screen
+    cl->entity->s.origin.x = 8001.f;
+    const uint32_t crossed = gameLevel.time;
+    for (; gameLevel.time < crossed + 9000; gameLevel.time += QUETOO_TICK_MILLIS) {
+      G_ClientWillThink_Aces(cl, &cmd);
+      ck_assert_int_ge(testClientCenterPrints, (int32_t) ((gameLevel.time - crossed) / 3000));
+    }
+    ck_assert_int_le(testClientCenterPrints, 4);
+
+    // back over the edge, dead beyond it, and a bot there
+    const int32_t told = testClientCenterPrints;
+    cl->entity->s.origin.x = 7999.f;
+    gameLevel.time += 3000;
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_int_eq(testClientCenterPrints, told);
+
+    cl->entity->s.origin.y = -8001.f;
+    cl->entity->dead = true;
+    gameLevel.time += 3000;
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_int_eq(testClientCenterPrints, told);
+
+    static GameAi ai;
+    cl->entity->dead = false;
+    cl->ai = &ai;
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_int_eq(testClientCenterPrints, told);
+
+    // the player again, and then with no chart
+    cl->ai = NULL;
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_int_eq(testClientCenterPrints, told + 1);
+
+    gi.EntityValue = Test_NoChart;
+    gameLevel.time += 3000;
+    G_ClientWillThink_Aces(cl, &cmd);
+    ck_assert_int_eq(testClientCenterPrints, told + 1);
+  }
+END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameScoreTests(TCase *tcase) {
@@ -728,5 +794,6 @@ void Test_AddGameScoreTests(TCase *tcase) {
   tcase_add_test(tcase, landing_scores_where_it_ends);
   tcase_add_test(tcase, finished_flight_keeps_its_pilot);
   tcase_add_test(tcase, single_life_is_flown_once);
+  tcase_add_test(tcase, player_off_the_chart_is_told_until_they_return);
   tcase_add_test(tcase, leaver_takes_their_credit);
 }

@@ -94,6 +94,11 @@ extern Cvar testCheats;
  * told a client anything.
  */
 extern char testCenterPrinted[MAX_TEAMS][MAX_STRING_CHARS];
+
+/**
+ * @brief How many center prints have been sent to one client alone.
+ */
+extern int32_t testClientCenterPrints;
 extern char testBroadcast[MAX_STRING_CHARS];
 extern char testClientPrinted[MAX_STRING_CHARS];
 extern int32_t testClientPrints;

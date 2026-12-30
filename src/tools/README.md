@@ -1581,6 +1581,40 @@ terracefu --paint textures/aces/terraces.jpg
 
 It needs numpy, Pillow and scikit-image.
 
+## skinfu
+
+Lays a skin on the ground: a strip of one texture along each of a map's lines, as thin models just above the ground's facets. It is
+what is wider and finer than the ground's own texture can draw (a track's sleepers and rails are a texel or less at 8k) and does not
+stand out of the ground as a brush would. It runs in the map's pipe after terracefu, whose cobbles it is made of, and before standinfu:
+
+```sh
+terrainfu brushes ... | sceneryfu ... | terracefu ... | skinfu.py --lines scenarios/cappy/_rails.ent --roads scenarios/cappy/_roads.ent \
+      --models models/mapobjects/rails/cappy | standinfu ... -o cappy.map
+skinfu.py --paint models/mapobjects/rails
+skinfu.py --lines _rails.ent --roads _roads.ent --map cappy.map --models models/mapobjects/rails/cappy --entities rails.ent
+```
+
+- The strip is a quad to each straight of a line, mitred where two straights meet, `--width` across (5.12 m for a railway) and cut along
+  the ground's own facets by `terracefu.clip` over `terracefu.Facets`, so that it lies flat on each, `--lift` above them (0.1 m, with which the
+  ground does not show through at 1.7 km; a crossing's deck lies 0.15 m higher, over the cobbles of a street it crosses). Thin brushes there would take the faces of the ground beside them and compile a
+  map several times the size, which is why the skin is models.
+- Its texture runs along it: u across, from the strip's left to its right, and v the distance from the line's start in repeats of
+  `--span`, so that the pattern turns with each bend and has no seam at a corner. A model is made to each 500 m square of the map, with a
+  `misc_model` for it that goes into the piped map, or into `--entities FILE`. The models, the material and the textures are loose
+  files, which may be redrawn after a bake; where the strip lies is the ground's, and changes with the bake.
+- A road that crosses a line, from `--roads`, takes a stretch of it as long as its width and a metre either side, where the strip is the
+  texture's second half: the crossing's rails and boards, and clear but for them, so that the road under shows.
+- `--map` reads the ground from a .map in a file, brush by brush, of only what lies near the lines, for a trial of a map too big to
+  pipe; without `--entities` and with a pipe, it writes the entities into the piped map.
+- `--paint` draws the railway's texture, 1024 by 256 texels of a centimetre, that tiles along the track: ballast of stones a few
+  centimetres across, with a ragged, alpha-tested edge, sleepers 0.64 m apart and 2.6 m long, rails at the 1.435 m gauge, and on its right
+  half a level crossing's; with its normal and specular maps, and all three for winter. It is the same for every map, and is one
+  material, `mapobjects/rails/rails`, with `alpha_test`.
+- A road to lay would be a line, a width and a material: `Skin(material, width, span, lift, regions)` is all that `lay` and
+  `write_models` ask. A second texture is a second `--paint`.
+
+It needs numpy, scipy and Pillow.
+
 ## grassfu
 
 Makes what `misc_grass` grows grass from. `pack` makes a model, a material and a texture for each of the

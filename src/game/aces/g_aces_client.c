@@ -675,15 +675,14 @@ int32_t G_GroundTeam(const Vec3 origin) {
     }
   }
 
-  float b[4];
-  const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
-
-  if (!loaded || !chart || sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+  Box3 chart;
+  if (!loaded || !G_ChartBounds(&chart)) {
     return -1;
   }
 
-  const int32_t col = (int32_t) floorf((origin.x - b[0]) / (b[2] - b[0]) * G_GROUND_SIZE);
-  const int32_t row = (int32_t) floorf((b[3] - origin.y) / (b[3] - b[1]) * G_GROUND_SIZE);
+  const Vec3 size = Box3_Size(chart);
+  const int32_t col = (int32_t) floorf((origin.x - chart.mins.x) / size.x * G_GROUND_SIZE);
+  const int32_t row = (int32_t) floorf((chart.maxs.y - origin.y) / size.y * G_GROUND_SIZE);
 
   if (col < 0 || col >= G_GROUND_SIZE || row < 0 || row >= G_GROUND_SIZE) {
     return -1;
@@ -956,6 +955,53 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 /**
  * @see g_aces.h
  */
+bool G_ChartBounds(Box3 *bounds) {
+
+  float b[4];
+  const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
+
+  if (!chart || sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+    return false;
+  }
+
+  *bounds = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
+  return true;
+}
+
+/**
+ * @brief The interval, in milliseconds, at which a pilot who has left the chart is told so: a little less than the
+ * three seconds that a client shows a center print for, so that it stays up until they return.
+ */
+#define G_OFF_CHART_INTERVAL 2500
+
+/**
+ * @brief Tells a player who has flown past the edge of the level's chart to turn back, until they do: the land goes
+ * on beyond it, and nothing there shows where the level ends. A bot keeps within it by itself.
+ */
+static void G_WarnOffChart(GameClient *cl) {
+
+  GameAircraftState *state = &gameAircraft[cl->ps.client];
+
+  if (cl->ai || !G_IsFlying(cl) || gameLevel.time < state->offChartTime) {
+    return;
+  }
+
+  state->offChartTime = gameLevel.time + G_OFF_CHART_INTERVAL;
+
+  Box3 chart;
+  if (!G_ChartBounds(&chart)) {
+    return;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+  if (origin.x < chart.mins.x || origin.x > chart.maxs.x || origin.y < chart.mins.y || origin.y > chart.maxs.y) {
+    G_ClientCenterPrint(cl, "You have left the map\nTurn back");
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientWillThink(cl, cmd);
@@ -969,4 +1015,6 @@ void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
   if (gameAircraft[cl->ps.client].respawn && cl->entity->dead) {
     cl->latchedButtons |= BUTTON_ATTACK;
   }
+
+  G_WarnOffChart(cl);
 }

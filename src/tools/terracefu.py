@@ -115,9 +115,9 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
   return lines
 
 
-def clip(polygon, outline):
+def clip(polygon, outline, least=0.5):
   """What of the convex `polygon` lies within the convex, counterclockwise `outline`, its corners too near one another
-  or on one line dropped; nothing where less than half a square metre is left."""
+  or on one line dropped; nothing where less than `least` square metres are left, half a one by default."""
   for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
     side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
     out = []
@@ -146,7 +146,7 @@ def clip(polygon, outline):
     else:
       i += 1
   area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(kept, kept[1:] + kept[:1])) / 2
-  return kept if len(kept) > 2 and area > 0.5 else []
+  return kept if len(kept) > 2 and area > least else []
 
 
 def ground_tops(world):
@@ -165,16 +165,42 @@ def ground_tops(world):
         yield sorted(on, key=lambda c: math.atan2(c[1] - cy, c[0] - cx)), (p.normal, p.dist)
 
 
+class Facets:
+  """The ground's tops, `ground_tops`' outlines and planes, indexed by the 64 units' cells they cover, so that the facets near a
+  strip are found without a look at the rest."""
+
+  CELL = 64
+
+  def __init__(self, tops):
+    self.near = {}
+    for outline, plane in tops:
+      xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+      for i in range(int(min(xs) // self.CELL), int(max(xs) // self.CELL) + 1):
+        for j in range(int(min(ys) // self.CELL), int(max(ys) // self.CELL) + 1):
+          self.near.setdefault((i, j), []).append((outline, plane))
+
+  def under(self, polygon):
+    """The facets whose cells the polygon's corners span, each once: (outline, plane)."""
+    xs, ys = [c[0] for c in polygon], [c[1] for c in polygon]
+    found = {}
+    for i in range(int(min(xs) // self.CELL), int(max(xs) // self.CELL) + 1):
+      for j in range(int(min(ys) // self.CELL), int(max(ys) // self.CELL) + 1):
+        for outline, plane in self.near.get((i, j), ()):
+          found[id(outline)] = outline, plane
+    return list(found.values())
+
+
+def lift(p, plane, height):
+  """The point of the plane (its normal and distance) over the point `p`, `height` above it."""
+  (nx, ny, nz), dist = plane
+  return p[0], p[1], (dist - nx * p[0] - ny * p[1]) / nz + height
+
+
 def pave(segments, tops):
   """Lays each street's cobbles on the ground: a strip CARRIAGE wide, cut along the ground's own facets, so that it lies
   flat on each. Where streets cross, the pieces lie in one plane with one pattern, which shows no seam. Returns each
   piece's corners, KERB above the ground."""
-  near = {}
-  for outline, plane in tops:
-    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
-    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
-      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
-        near.setdefault((i, j), []).append((outline, plane))
+  facets = Facets(tops)
   pieces = []
   half = CARRIAGE / 2
   for p, q in segments:
@@ -183,16 +209,10 @@ def pave(segments, tops):
     a, b = (p[0] - ux * half / 2, p[1] - uy * half / 2), (q[0] + ux * half / 2, q[1] + uy * half / 2)
     strip = [(a[0] + uy * half, a[1] - ux * half), (b[0] + uy * half, b[1] - ux * half),
              (b[0] - uy * half, b[1] + ux * half), (a[0] - uy * half, a[1] + ux * half)]
-    xs, ys = [c[0] for c in strip], [c[1] for c in strip]
-    facets = {}
-    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
-      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
-        for outline, plane in near.get((i, j), ()):
-          facets[id(outline)] = outline, plane
-    for outline, ((nx, ny, nz), dist) in facets.values():
+    for outline, plane in facets.under(strip):
       piece = clip(strip, outline)
       if piece:
-        pieces.append([(x, y, (dist - nx * x - ny * y) / nz + KERB) for x, y in piece])
+        pieces.append([lift(c, plane, KERB) for c in piece])
   return pieces
 
 
