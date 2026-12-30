@@ -749,6 +749,14 @@ steps down a wall, which shows from the air as a thin dark fin on a hillside. `t
 make from the edge to the ground, as a fraction of the finer leaf's width: the larger leaf halves while its edge is further from the ground than
 that (G of 0.5 costs 2% in leaves on Grappa). A map without it lays its leaves as before.
 
+The ring's grid is the map's own lines run on outward, so a cell along the map's edge is as long as the ring's cell is wide and as narrow as the map's:
+4096 by 189 on Grappa, where it was 2048 by 94 once halved in four. A leaf whose longer side is more than twice its shorter (in units) halves across
+its longer side alone, into two, until it is no longer thin and then in four, or at the lattice's smallest across its length (a cell's eighth), and then across
+the shorter; the maps' own cells are square and are laid as before. At the tolerance Grappa had (12 to 20) the ring has 27,902 leaves where it had 13,398, because a strip's leaf used to stop halving at the finest
+leaf's size, whatever the ground asked. The share of the west and north strips that is lit unlike the ground (the sun from the south, a difference of more than
+0.3 of the light, over 64 m cells) falls from 4.8% and 6.7% to 1.2% and 2.2% at that cost, and to 1.7% and 2.4% at the old number of leaves, 13,360, with
+`--tolerance 60 100`. The map's own brushes are the same as before.
+
 `terrainfu ring -i MAP -o MAP` is a stage of the map's pipe, last, after the stages that add the map's buildings (sceneryfu
 registers every brush it reads in a grid of cells, and one ring brush is a world wide). It takes out the sky box that
 `terrainfu brushes` put about the map, the worldspawn brushes whose every face is `common/sky`, and adds the ring's brushes

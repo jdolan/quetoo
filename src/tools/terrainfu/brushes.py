@@ -470,7 +470,7 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
   def folds(I0, J0, I1, J1, sw, se, nw, ne, centre):
     """Whether the leaf folds from its south-east corner to its north-west, as a cell does (see build_terrain)."""
     rising, falling = abs((sw + ne) / 2 - centre), abs((se + nw) / 2 - centre)
-    return bool(falling < rising or (falling == rising and (I0 + J0) // (I1 - I0) % 2 == 1))
+    return bool(falling < rising or (falling == rising and (I0 // (I1 - I0) + J0 // (J1 - J0)) % 2 == 1))
 
   def error(I0, J0, I1, J1):
     x0, x1, y0, y1 = gx[I0], gx[I1], gy[J0], gy[J1]
@@ -490,8 +490,21 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
       return tolerance((gx[I0] + gx[I1]) / 2, (gy[J0] + gy[J1]) / 2)
     return tolerance
 
+  def shape(I0, J0, I1, J1):
+    """A leaf's shorter side in the lattice's units (the finest leaf is held to it), whether the longer is more than twice the shorter in units, and
+    the longer side's size in the lattice's units."""
+    sx, sy, wx, wy = I1 - I0, J1 - J0, gx[I1] - gx[I0], gy[J1] - gy[J0]
+    lo = sy if wy < wx else sx if wx < wy else min(sx, sy)
+    wide = wx >= wy
+    return lo, max(wx, wy) > 2 * min(wx, wy), (sx if wide else sy)
+
   def halve(must):
-    """Each cell halved into its leaves: as far as the ground asks, and the leaves in `must` once more."""
+    """Each cell halved into its leaves: as far as the ground asks, and the leaves in `must` once more.
+
+    A leaf halves in four, as it always did, unless its longer side is more than twice its shorter, in units: it halves across its longer side
+    alone then, into two, so that a cell that lies along a ring's edge, 4096 long and 189 across, is cut along its length and not into four as thin as
+    itself. It goes on to as long as the ground asks, and until it is no longer thin, and then in four. A thin leaf whose longer side cannot
+    halve any more, at the lattice's smallest, halves across the shorter. A leaf that is not thin halves as it did."""
     leaves = []
     for j in range(len(ys) - 1):
       for i in range(len(xs) - 1):
@@ -500,16 +513,24 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
         stack = [(i * n, j * n, (i + 1) * n, (j + 1) * n)]
         while stack:
           I0, J0, I1, J1 = stack.pop()
-          size = I1 - I0
-          split = (I0, J0, I1, J1) in must or bool(size > least and band[J0:J1, I0:I1].any()) or \
-            (size > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
-          if not split and size > 1 and deep[J0:J1, I0:I1].any():
+          sx, sy = I1 - I0, J1 - J0
+          lo, thin, hi = shape(I0, J0, I1, J1)
+          split = (I0, J0, I1, J1) in must or bool(lo > least and band[J0:J1, I0:I1].any()) or \
+            (lo > f and error(I0, J0, I1, J1) > allowed(I0, J0, I1, J1))
+          if not split and max(sx, sy) > 1 and deep[J0:J1, I0:I1].any():
             split = error(I0, J0, I1, J1) > min(allowed(I0, J0, I1, J1), float(deep_tolerance[J0:J1, I0:I1].min()))
           if not split and edge[J0:J1, I0:I1].any():
-            split = size > f if terrain.straight is None else terrain.straight(gx[I0], gy[J0], gx[I1], gy[J1]) > STRAIGHT
-          if size > 1 and split:
-            h = size // 2
-            stack += [(I0, J0, I0 + h, J0 + h), (I0 + h, J0, I1, J0 + h), (I0, J0 + h, I0 + h, J1), (I0 + h, J0 + h, I1, J1)]
+            split = lo > f if terrain.straight is None else terrain.straight(gx[I0], gy[J0], gx[I1], gy[J1]) > STRAIGHT
+          if split and max(sx, sy) > 1:
+            if thin:
+              wide = gx[I1] - gx[I0] >= gy[J1] - gy[J0]
+              across_x = (sx > 1) if wide else (sy == 1)
+              across_y = (sy > 1) if not wide else (sx == 1)
+            else:
+              across_x, across_y = sx > 1, sy > 1
+            xr = [(I0, I0 + sx // 2), (I0 + sx // 2, I1)] if across_x else [(I0, I1)]
+            yr = [(J0, J0 + sy // 2), (J0 + sy // 2, J1)] if across_y else [(J0, J1)]
+            stack += [(a0, b0, a1, b1) for b0, b1 in yr for a0, a1 in xr]
           else:
             leaves.append((I0, J0, I1, J1))
     return leaves
@@ -527,9 +548,9 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
     for line in list(rows.values()) + list(cols.values()):
       line[:] = sorted(set(line))
     pins, anchored, pinned = [], set(), {}
-    for leaf in sorted(leaves, key=lambda leaf: leaf[0] - leaf[2]):
+    for leaf in sorted(leaves, key=lambda leaf: -max(leaf[2] - leaf[0], leaf[3] - leaf[1])):
       I0, J0, I1, J1 = leaf
-      if I1 - I0 == 1:
+      if I1 - I0 == 1 and J1 - J0 == 1:
         break
       for J in (J0, J1):
         line = rows[J]
@@ -549,7 +570,21 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
           if (I, J) not in pinned:
             pinned[(I, J)] = leaf
             pins.append(((I, J), (I, J0), (I, J1), Fraction(gy[J] - gy[J0], gy[J1] - gy[J0])))
-    return pins, anchored, pinned
+    # an edge's ends are settled before the vertices inside it: a leaf may be wide and short, so that its longer edge lies beside a larger leaf's
+    # shorter one and the leaves' sizes do not say which edge is first. The pins stay in the order they were found, where that holds already
+    by_vertex, ordered, seen = {pin[0]: pin for pin in pins}, [], set()
+
+    def settle(pin):
+      seen.add(pin[0])
+      for end in (pin[1], pin[2]):
+        if end in by_vertex and end not in seen:
+          settle(by_vertex[end])
+      ordered.append(pin)
+
+    for pin in pins:
+      if pin[0] not in seen:
+        settle(pin)
+    return ordered, anchored, pinned
 
   def along(z0, z1, t):
     v = z0 + (z1 - z0) * t
@@ -562,16 +597,19 @@ def quadtree_terrain(terrain: Terrain, height, grid, water, tolerance: float, fi
 
   def strays(leaves, pinned):
     """The leaves whose edge stands too far from the ground at a vertex of a finer leaf beside them (see `Terrain.grade`)."""
-    width = {}
+    across, down = {}, {}
     for leaf in leaves:
       for corner in corners_of(*leaf):
-        width[corner] = min(width.get(corner, np.inf), gx[leaf[2]] - gx[leaf[0]])
-    heights = {corner: land(*corner) for corner in width}
+        across[corner] = min(across.get(corner, np.inf), gx[leaf[2]] - gx[leaf[0]])
+        down[corner] = min(down.get(corner, np.inf), gy[leaf[3]] - gy[leaf[1]])
+    heights = {corner: land(*corner) for corner in across}
     pin(heights)
     out = set()
     for (I, J), leaf in pinned.items():
       zone_tolerance = deep_tolerance[max(J - 1, 0):J + 1, max(I - 1, 0):I + 1].min()
-      if abs(land(I, J) - heights[(I, J)]) > max(zone_tolerance if np.isfinite(zone_tolerance) else 0.0, terrain.grade * width[(I, J)]):
+      # the step is the wall's height, over the finer leaf's size away from the edge that it is pinned on
+      width = (down if J in (leaf[1], leaf[3]) else across)[(I, J)]
+      if abs(land(I, J) - heights[(I, J)]) > max(zone_tolerance if np.isfinite(zone_tolerance) else 0.0, terrain.grade * width):
         out.add(leaf)
     return out
 
