@@ -195,6 +195,54 @@ START_TEST(check_Cvar_UserInfo) {
 } END_TEST
 
 /**
+ * @brief Text from the network must not read a cvar: `rcon $rconPassword` would authenticate against itself.
+ */
+START_TEST(check_Cmd_TokenizeStringEx_expand) {
+
+  Cvar_Add("secret", "hunter2", 0, NULL);
+
+  Cmd_TokenizeStringEx("rcon $secret quit", true);
+  ck_assert_str_eq(Cmd_Argv(1), "hunter2");
+
+  Cmd_TokenizeStringEx("rcon $secret quit", false);
+  ck_assert_str_eq(Cmd_Argv(1), "$secret");
+  ck_assert_str_eq(Cmd_Argv(2), "quit");
+
+} END_TEST
+
+/**
+ * @brief An oversized key or value, as a client may send, is cut to its buffer, and a duplicate key goes with the first.
+ */
+START_TEST(check_InfoString_hostile) {
+
+  char big[1024];
+  memset(big, 'k', sizeof(big));
+  big[600] = '\0';
+
+  char info[MAX_INFO_STRING_STRING];
+  Str_Format(info, sizeof(info), "\\%s\\%.300s", big, big);
+
+  char key[MAX_INFO_STRING_KEY], value[MAX_INFO_STRING_VALUE];
+  InfoString_Next(info, key, value);
+  ck_assert_int_eq(Str_Length(key), MAX_INFO_STRING_KEY - 1);
+  ck_assert_int_eq(Str_Length(value), MAX_INFO_STRING_VALUE - 1);
+
+  ck_assert(!InfoString_Delete(info, "ip"));
+
+  strcpy(info, "\\ip\\\\ip\\6.6.6.6\\name\\x");
+  ck_assert(InfoString_Delete(info, "ip"));
+  ck_assert_str_eq(info, "\\name\\x");
+  ck_assert_int_eq(InfoString_Get("\\ip\\\\ip\\6.6.6.6", "ip", value, sizeof(value)) >= 0, 1);
+
+  // "\k\v" is four characters: with these the string would fill the buffer to its last byte, leaving no
+  // room for the terminator
+  memset(info, 'a', sizeof(info) - 4);
+  info[sizeof(info) - 4] = '\0';
+  ck_assert(!InfoString_Set(info, "k", "v"));
+
+} END_TEST
+
+/**
  * @brief Test entry point.
  */
 int32_t main(int32_t argc, char **argv) {
@@ -208,6 +256,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cvar_WriteAll);
   tcase_add_test(tcase, check_Cvar_SetDefault);
   tcase_add_test(tcase, check_Cvar_UserInfo);
+  tcase_add_test(tcase, check_Cmd_TokenizeStringEx_expand);
+  tcase_add_test(tcase, check_InfoString_hostile);
 
   Suite *suite = suite_create("check_cvar");
   suite_add_tcase(suite, tcase);

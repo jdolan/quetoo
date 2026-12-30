@@ -25,38 +25,6 @@
 static int32_t httpSocket = -1;
 
 /**
- * @brief Allowed download patterns, matching the former UDP download allowlist.
- */
-static const char *httpAllowedPatterns[] = {
-	"*.pk3",
-	"docs/*",
-	"maps/*",
-	"mapshots/*",
-	"scenarios/*",
-	"models/*",
-	"sounds/*",
-	"sky/*",
-	"textures/*",
-	NULL
-};
-
-/**
- * @return True if the filename matches the download allowlist.
- */
-static bool Sv_HttpIsAllowed(const char *filename) {
-
-	const char **pattern = httpAllowedPatterns;
-	while (*pattern) {
-		if (GlobMatch(*pattern, filename, GLOB_FLAGS_NONE)) {
-			return true;
-		}
-		pattern++;
-	}
-
-	return false;
-}
-
-/**
  * @brief Send an HTTP error response and close the connection.
  */
 static void Sv_HttpSendError(ServerHttpClient *http, int32_t code, const char *reason) {
@@ -90,12 +58,6 @@ static void Sv_HttpHandleRequest(ServerHttpClient *http) {
 	// validate the filename
 	if (!Com_IsValidDownload(filename)) {
 		Com_Warn("HTTP: Invalid download request: %s\n", filename);
-		Sv_HttpSendError(http, 403, "Forbidden");
-		return;
-	}
-
-	if (!Sv_HttpIsAllowed(filename)) {
-		Com_Warn("HTTP: Disallowed download request: %s\n", filename);
 		Sv_HttpSendError(http, 403, "Forbidden");
 		return;
 	}

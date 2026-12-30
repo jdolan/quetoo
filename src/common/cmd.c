@@ -228,8 +228,10 @@ const char *Cmd_Args(void) {
 
 /**
  * @brief Parses the given string into command line tokens.
+ * @param expand If true, a token that begins with `$` is replaced by the value of the cvar it names. Text from
+ * the network MUST NOT expand: `rcon $rconPassword` would then authenticate against itself.
  */
-void Cmd_TokenizeString(const char *text) {
+void Cmd_TokenizeStringEx(const char *text, bool expand) {
 
   // clear the command state from the last string
   memset(&cmdState.args, 0, sizeof(cmdState.args));
@@ -273,13 +275,20 @@ void Cmd_TokenizeString(const char *text) {
     }
 
     // expand console variables
-    if (*cmdState.args.argv[cmdState.args.argc] == '$' && Str_Compare(cmdState.args.argv[0], "alias")) {
+    if (expand && *cmdState.args.argv[cmdState.args.argc] == '$' && Str_Compare(cmdState.args.argv[0], "alias")) {
       const char *c = Cvar_GetString(cmdState.args.argv[cmdState.args.argc] + 1);
       Str_Copy(cmdState.args.argv[cmdState.args.argc], c, MAX_TOKEN_CHARS);
     }
 
     cmdState.args.argc++;
   }
+}
+
+/**
+ * @brief Parses the given string into command line tokens, expanding `$cvar` tokens.
+ */
+void Cmd_TokenizeString(const char *text) {
+  Cmd_TokenizeStringEx(text, true);
 }
 
 /**

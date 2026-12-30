@@ -36,6 +36,7 @@ int32_t Cmd_Argc(void);
 const char *Cmd_Argv(int32_t arg);
 const char *Cmd_Args(void);
 void Cmd_TokenizeString(const char *text);
+void Cmd_TokenizeStringEx(const char *text, bool expand);
 void Cmd_ExecuteString(const char *text);
 
 typedef void (*CmdEnumerator)(Cmd *cmd, void *data);

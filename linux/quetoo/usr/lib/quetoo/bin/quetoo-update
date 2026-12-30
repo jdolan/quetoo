@@ -234,7 +234,9 @@ if [[ "$PKG_MANAGER" == "deb" ]]; then
     curl -fsSL -o "$TMPDIR/@PRODUCT@-server.deb" "$RELEASE_BASE/@PRODUCT@-server-${BUILD}.deb"
     PACKAGES+=("$TMPDIR/@PRODUCT@-server.deb")
   fi
-  apt install -y "${PACKAGES[@]}"
+  # this runs unattended, so a conffile prompt would never be answered and would leave the packages
+  # unpacked but not configured: keep the operator's edited configs
+  DEBIAN_FRONTEND=noninteractive apt install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "${PACKAGES[@]}"
 else
   if [[ $UPDATE_CLIENT -eq 1 ]]; then
     curl -fsSL -o "$TMPDIR/@PRODUCT@-client.rpm" "$RELEASE_BASE/@PRODUCT@-client-${BUILD}.rpm"
