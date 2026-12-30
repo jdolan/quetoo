@@ -103,6 +103,16 @@ static const struct {
 #define G_VEHICLE_COUPLING 0.5f
 
 /**
+ * @brief The most cars in a consist.
+ */
+#define G_MAX_CARS 16
+
+/**
+ * @brief How long, in milliseconds, a train stands at the end of its line before it goes back.
+ */
+#define G_TRAIN_WAIT_MILLIS 120000
+
+/**
  * @see g_aces.h
  */
 GameVehicle gameVehicles[PM_MAX_VEHICLES];
@@ -379,7 +389,8 @@ static int32_t G_Vehicle_Pick(GameVehicle *v, int32_t from, int32_t at) {
     return pick;
   }
 
-  // a train cannot turn round on its rails, nor a tow in its river, and the cars of one are not to turn about
+  // a train cannot come about on its rails, nor a tow in its river, and the cars of one are not to: a train goes back once it
+  // has stood at the end, `G_Train_Reverse`
   if (v->type->kind == PM_VEHICLE_RAIL || v->consist || v->head != -1) {
     return -1;
   }
@@ -531,10 +542,15 @@ static void G_Vehicle_Arrive(GameVehicle *v) {
     v->waitUntil = gameLevel.time + to->wait;
   }
 
-  // the end of its road
+  // the end of its road, where a train stands a while before it goes back
   if (v->then == -1) {
-    v->driving = false;
     v->speed = 0.f;
+
+    if (v->type->kind == PM_VEHICLE_RAIL && v->head == -1) {
+      v->waitUntil = gameLevel.time + G_TRAIN_WAIT_MILLIS;
+    } else {
+      v->driving = false;
+    }
     return;
   }
 
@@ -820,6 +836,104 @@ static void G_Vehicle_Turn(GameVehicle *v) {
 }
 
 /**
+ * @brief Stands a train's locomotive or car `distance` metres from the corner `end`, where its line ends, along the way back
+ * to the corner `to`, which it faces, and is to drive to.
+ */
+static void G_Train_Stand(GameVehicle *v, int32_t end, int32_t to, float distance) {
+
+  v->from = end;
+  v->to = to;
+  v->numPicks = 0;
+  v->then = G_Vehicle_Pick(v, end, to);
+  v->legStart = gameCorners[end].origin;
+
+  v->speed = 0.f;
+  v->waitUntil = v->blockedSince = 0;
+  v->stranded = false;
+
+  // a car that was cut off thinks no more, until now
+  if (!v->driving) {
+    v->driving = true;
+    v->moved = gameLevel.time;
+    v->ent->nextThink = gameLevel.time + PM_VEHICLE_INTERVAL;
+  }
+
+  G_Vehicle_Plan(v);
+  G_Vehicle_Advance(v, distance);
+
+  Vec3 heading;
+  const Vec3 point = G_Vehicle_Position(v, &heading);
+
+  v->yaw = Degrees(atan2f(heading.y, heading.x));
+  G_Vehicle_Place(v, point, v->yaw);
+}
+
+/**
+ * @brief Sends the train that has stood its time at the end of its line back along it: its cars stay where they stand, each
+ * now led by the one that was behind it, and its locomotive is put on at the other end of them. The cars that were cut off
+ * from it on the way are put on again, behind the ones that it has, so that they do not stand in its way for the match.
+ */
+static void G_Train_Reverse(GameVehicle *head) {
+
+  const int32_t end = head->from, slot = (int32_t) (head - gameVehicles);
+
+  const int32_t back = G_Vehicle_Pick(head, -1, end);
+  if (back == -1) {
+    head->driving = false;
+    return;
+  }
+
+  // the cars that it has left, from the one next to it
+  GameVehicle *cars[G_MAX_CARS];
+  int32_t numCars = 0;
+
+  for (int32_t i = 0; i < PM_MAX_VEHICLES; i++) {
+
+    GameVehicle *v = &gameVehicles[i];
+    if (!G_Prop_IsInUse((const GameProp *) v, G_Vehicle_Think) || v->destroyed || v->head != slot) {
+      continue;
+    }
+
+    int32_t j = numCars++;
+    for (; j > 0 && cars[j - 1]->offset > v->offset; j--) {
+      cars[j] = cars[j - 1];
+    }
+    cars[j] = v;
+  }
+
+  // how far each stands from the end of the line, where the locomotive is, which is where it is but for one that was cut off,
+  // and how far the locomotive is to, past the last
+  float distances[G_MAX_CARS], distance = 0.f;
+  const GameVehicle *before = head;
+
+  for (int32_t i = 0; i < numCars; i++) {
+    if (cars[i]->stranded || G_Vehicle_Coupled(cars[i]) != before) {
+      distance += (before->type->length + cars[i]->type->length) * .5f + cars[i]->type->gap;
+    } else {
+      distance += Vec3_Length(G_Vehicle_Flat(before->ent->s.origin, cars[i]->ent->s.origin));
+    }
+    distances[i] = distance;
+    before = cars[i];
+  }
+
+  if (numCars) {
+    distance += (before->type->length + head->type->length) * .5f + before->type->gap;
+  }
+
+  G_Train_Stand(head, end, back, distance);
+
+  for (int32_t i = numCars - 1, ahead = slot; i >= 0; i--) {
+    GameVehicle *v = cars[i];
+
+    v->ahead = ahead;
+    v->offset = distance - distances[i];
+    G_Train_Stand(v, end, back, distances[i]);
+
+    ahead = (int32_t) (v - gameVehicles);
+  }
+}
+
+/**
  * @brief A driving vehicle's tick, every `PM_VEHICLE_INTERVAL`: it speeds up or slows down, as the leg, the corner ahead
  * and the traffic allow, drives on that far, and stands on the ground there.
  */
@@ -838,7 +952,15 @@ static void G_Vehicle_Drive(GameVehicle *v) {
     return;
   }
 
-  // a car that is cut off from its head has nothing to pull it: it comes to a stand where it is, and stays for the match
+  // a train that has stood its time at the end of its line, which is the corner that it came to and has no way on from, goes
+  // back
+  if (v->from == v->to && v->then == -1) {
+    G_Train_Reverse(v);
+    return;
+  }
+
+  // a car that is cut off from its head has nothing to pull it: it comes to a stand where it is, and stays there, unless its
+  // train goes back for it
   const bool cut = G_Vehicle_Cut(v);
 
   // the corner ahead sets the speed that it must have by the time it is there, unless it is coupled to a car that has
@@ -910,7 +1032,7 @@ Cvar *g_vehicleLog;
  * @brief Logs where the vehicle is and what it is doing, as `g_vehicleLog` asks: every that many milliseconds, and once more
  * where its road ends. The line is `VEHICLE <time> <entity> <type> <head> <x> <y> <z> <speed> <state> <from> <to> <dz>
  * <rz>`: `head` is the entity of the engine of a train, whose car this is, or -1; the state is `drive`; `wait` at a
- * corner that makes it; `turn` at the end of a road; `front` where it turns round because the road goes on to ground
+ * corner that makes it, or of a train at the end of its line; `turn` at the end of a road; `front` where it turns round because the road goes on to ground
  * that is not its own; `held` for the traffic before it; `stopped` where nothing is said to hold it; or `end` at the end
  * of its road; `from` and `to` are the corners of its leg; `dz` is how far it stands above the ground that is within 60
  * metres of it, or below it where that is negative, or 999 where there is none; and `rz` is how far the road's own
@@ -1137,11 +1259,6 @@ static GameVehicle *G_Vehicle_Make(GameEntity *ent, const GameTeam *team, const 
 }
 
 /**
- * @brief The most cars in a consist.
- */
-#define G_MAX_CARS 16
-
-/**
  * @brief Spawns a vehicle of the kind that its class stands for, of the type its `vehicle` key names, or the cars of
  * the train or the tow that its `consist` names, each an entity of its own: the first is this one, and the rest stand
  * behind it, their bumpers a gap apart, along the way that it faces, and each keeps its gap to the one before it as it drives.
@@ -1329,7 +1446,7 @@ void G_func_vehicle(GameEntity *ent, const GameTeam *team) {
  health : How much damage it takes before it is destroyed (default its type's).
  points : The points that destroying it scores an enemy pilot, a whole number, 0 or more (default its type's; a civilian's scores none).
  objective : The name of the func_objective that it counts toward, by its name. Unset, it counts toward none.
- consist : The types of a train's cars in order, separated by spaces, e.g. "locomotive railcar railcar": the first is this entity, which the others stand behind, a coupling's gap apart along the way that it faces, each an entity of its own, destroyed and scored apart, with this one's team, objective, target and speed. The cars start on a straight line behind the first, along its angle, and not along the rail, and come onto it as the train drives: place the first at least the train's length from the end of its rail, which is half its own length and the length and coupling gap of each car behind it, with straight rail behind it for that length. A train runs at the pace of its slowest car, and keeps its gap round a bend; it never turns round, and stops where its rail ends. When a car is destroyed the cars behind it are cut off from the locomotive: they stop at once, and stay where they stand, targets, for the match, whether the wreck is cleared away or not, as a boxcar with no engine does not roll; the cars before it drive on, and another train that comes up behind waits, as it does for a wreck. A consist is sixteen cars or fewer, and no more than 255 characters: a longer one is cut short, with a warning in the log. "vehicle" is then not needed.
+ consist : The types of a train's cars in order, separated by spaces, e.g. "locomotive railcar railcar": the first is this entity, which the others stand behind, a coupling's gap apart along the way that it faces, each an entity of its own, destroyed and scored apart, with this one's team, objective, target and speed. The cars start on a straight line behind the first, along its angle, and not along the rail, and come onto it as the train drives: place the first at least the train's length from the end of its rail, which is half its own length and the length and coupling gap of each car behind it, with straight rail behind it for that length. A train runs at the pace of its slowest car, and keeps its gap round a bend. Where its rail ends it stands for two minutes, and then goes back, its locomotive put on at the other end of its cars, and so back and forth for the match. When a car is destroyed the cars behind it are cut off from the locomotive: they stop at once, and stay where they stand, targets, as a boxcar with no engine does not roll; the cars before it drive on, another train that comes up behind waits, as it does for a wreck, and the locomotive has them on again when it next goes back. When the locomotive is destroyed, its cars stand for the match. A consist is sixteen cars or fewer, and no more than 255 characters: a longer one is cut short, with a warning in the log. "vehicle" is then not needed.
  target : The targetname of the path_corner that it drives to first, on the net of rails: it drives the chain, stops at a corner that has a wait, and takes one of the rails at a switch, but never the one that it came by. Unset, it stands.
  group : The name of its convoy, for cars that are not a consist's.
  speed : How fast it drives, in metres a second (default the slowest car's type's).

@@ -1209,11 +1209,14 @@ before a bend, begins with its cars off the rail, where there may be no ground. 
 towlines, and a straight reach of the river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
 the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
 an eighty-metre curve, and a barge's towline stays the same length. The cars take the way that the car before them took
-at a switch, and a train never turns round, nor a tow: where its rail or river ends, it stops, a car behind another. When a
-car is destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from
-the wreck, and stay where they stand for the match, whether the wreck is cleared away or not, for a boxcar with no engine
-does not roll, nor a barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes
-up behind them waits, as it does for a wreck. The cars before the one destroyed go on. A consist is at most sixteen cars,
+at a switch. Where its rail ends, or its team's ground does, a train stands for two minutes (`G_TRAIN_WAIT_MILLIS`), and then
+goes back: its cars stay where they stand, its locomotive is put on at the other end of them, and it runs to the other end of
+its line, and so back and forth for the match. A tow stops where its river ends, a vessel behind another. When a car is
+destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from the
+wreck, and stay where they stand, whether the wreck is cleared away or not, for a boxcar with no engine does not roll, nor a
+barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes up behind them waits,
+as it does for a wreck. The cars before the one destroyed go on, and a locomotive has the ones that were cut off on again when
+it next goes back, or they would stand in its way; one that is destroyed leaves its cars standing for the match. A consist is at most sixteen cars,
 and 255 characters of the key; a longer one is cut short, and the log warns of it.
 
 A vessel that makes way bobs on the water, a few centimetres, and rolls and pitches by a degree or less; one that is
@@ -1234,7 +1237,8 @@ names a corner that the map has not.
 
 - A train, a Jinty with two closed vans, for each line of `_rails.ent`, of the team that the line's row in its header
   names. It starts on the line's rear end, the one that is farther from the enemy's fields, a train's length in from
-  the end (`aces_lines.train_start`), and runs to the front end, where it stops: a train never turns round.
+  the end (`aces_lines.train_start`), runs to the front end, stands there for two minutes and goes back, and so back and
+  forth for the match.
 - Two convoys for each team, of three lorries each: a Liberty truck for the Entente, a German lorry for the Central
   Powers. They start in line, 14 metres apart, on the road from two of the team's aerodromes, the first that a road
   reaches and the one farthest from it, and drive away from it, taking a road at a fork at random.

@@ -1525,6 +1525,11 @@ START_TEST(vehicle_is_drawn_between_its_states) {
   Pm_VehicleSmooth(&s, MakeVec3(-498.4f, 0.f, 0.f), Vec3_Zero(), 500, 500 + PM_VEHICLE_DELAY - 50, false, &origin, &angles);
   ck_assert_float_eq_tol(origin.x, -498.7f, .001f);
 
+  // and so is one that is put to face the other way, as a train's car is
+  Pm_VehicleSmooth(&s, MakeVec3(-498.4f, 0.f, 0.f), MakeVec3(0.f, 180.f, 0.f), 600, 600, false, &origin, &angles);
+  ck_assert_float_eq(origin.x, -498.4f);
+  ck_assert_float_eq(angles.y, 180.f);
+
   // a frame no later than the last takes the place of its state, and more states than it keeps push out the oldest
   s = (PMoveVehicleSmooth) { 0 };
   for (int32_t k = 0; k < 7; k++) {
@@ -1888,33 +1893,88 @@ START_TEST(long_consist_is_warned_of) {
 END_TEST
 
 /**
- * @brief A train stops where its rail ends, in a line, and does not turn round, as a vehicle on a road does: nor does a
- * lone wagon.
+ * @brief Runs the frames until the train has come to the end of its line, and no more than `seconds` of them.
  */
-START_TEST(train_stops_at_the_end_of_its_rail) {
+static void Test_TrainToTheEnd(const GameVehicle *head, int32_t seconds) {
+
+  for (int32_t i = 0; i < 40 * seconds && head->waitUntil <= gameLevel.time; i++) {
+    Test_DriveFrames(1, NULL);
+  }
+
+  ck_assert_uint_gt(head->waitUntil, gameLevel.time);
+  ck_assert_float_eq(head->speed, 0.f);
+}
+
+/**
+ * @brief A train stands for two minutes where its rail ends, and goes back: its cars stay where they stand, its locomotive is
+ * at the other end of them, facing the other way, and it does the same at the other end of its line, and so for the match. A
+ * lone wagon does too, on the spot.
+ */
+START_TEST(train_goes_back_and_forth) {
 
   Test_DriveSetup();
 
   GameVehicle *cars[3];
   Test_TrainOnItsRail(cars, 100.f);
 
-  Test_DriveFrames(4 * 20 * 120, NULL);
+  const GameEntity *loco = &testDriveEntities[0], *first = &testAllocatedEntities[0], *second = &testAllocatedEntities[1];
 
-  // the locomotive has stopped at the end, and the wagons behind it, held by their gaps, stand
-  ck_assert(!cars[0]->driving);
-  for (int32_t i = 0; i < 3; i++) {
-    ck_assert(!cars[i]->turning);
-    ck_assert_float_lt(cars[i]->speed, .01f);
+  Test_TrainToTheEnd(cars[0], 120);
+
+  // at the end of its rail, facing as it was going, the locomotive first and the wagons in a line behind it
+  ck_assert_float_eq_tol(loco->s.origin.x, 400.f, .1f);
+  ck_assert_float_eq_tol(loco->s.origin.y, 200.f, .1f);
+  ck_assert_float_eq_tol(AngleDelta(loco->s.angles.y, 90.f), 0.f, 2.f);
+
+  // it stands there for two minutes
+  Test_DriveFrames(40 * 119, NULL);
+  ck_assert_float_eq_tol(loco->s.origin.y, 200.f, .1f);
+  ck_assert_float_gt(loco->s.origin.y, first->s.origin.y);
+  ck_assert_float_gt(first->s.origin.y, second->s.origin.y);
+
+  const Vec3 stood[2] = { first->s.origin, second->s.origin };
+
+  // buffer to buffer, or near it, and not one in another
+  for (int32_t i = 1; i < 3; i++) {
+    const float apart = Vec3_Distance(cars[i - 1]->ent->s.origin, cars[i]->ent->s.origin) -
+                        (cars[i - 1]->type->length + cars[i]->type->length) * .5f;
+    ck_assert_float_gt(apart, 0.f);
+    ck_assert_float_lt(apart, cars[i]->type->gap + 1.f);
   }
 
-  // it faces as it was going, at the end of its rail, the locomotive first and the wagons in a line behind it
-  const GameEntity *loco = &testDriveEntities[0];
-  ck_assert_float_gt(loco->s.origin.y, 150.f);
-  ck_assert_float_eq_tol(AngleDelta(loco->s.angles.y, 90.f), 0.f, 2.f);
-  ck_assert_float_gt(loco->s.origin.y, testAllocatedEntities[0].s.origin.y);
-  ck_assert_float_gt(testAllocatedEntities[0].s.origin.y, testAllocatedEntities[1].s.origin.y);
+  // the locomotive is put on at the other end, a coupling's gap past the last wagon, and the wagons have not moved
+  for (int32_t i = 0; i < 40 * 2 && loco->s.origin.y > 199.f; i++) {
+    Test_DriveFrames(1, NULL);
+  }
+  ck_assert_float_lt(Vec3_Distance(first->s.origin, stood[0]), .1f);
+  ck_assert_float_lt(Vec3_Distance(second->s.origin, stood[1]), .1f);
+  ck_assert_float_eq_tol(second->s.origin.y - loco->s.origin.y,
+                         (cars[0]->type->length + cars[2]->type->length) * .5f + cars[2]->type->gap, .1f);
 
-  // a lone wagon that is set down at the end of its rail faces back along it, and does not come about
+  for (int32_t i = 0; i < 3; i++) {
+    ck_assert(cars[i]->driving);
+    ck_assert_float_eq_tol(AngleDelta(cars[i]->ent->s.angles.y, -90.f), 0.f, 2.f);
+  }
+
+  // the wagon that was last is behind it, and the one that was first is the last
+  ck_assert_int_eq(cars[2]->ahead, (int32_t) (cars[0] - gameVehicles));
+  ck_assert_int_eq(cars[1]->ahead, (int32_t) (cars[2] - gameVehicles));
+
+  // it runs back, round the bends, its wagons after it, to the other end of the line
+  Test_TrainToTheEnd(cars[0], 120);
+  ck_assert_float_lt(Vec3_Length(loco->s.origin), .1f);
+  ck_assert_float_eq_tol(AngleDelta(loco->s.angles.y, 180.f), 0.f, 2.f);
+  ck_assert_float_lt(second->s.origin.x, first->s.origin.x);
+
+  // and there it does the same: it is back where it was first
+  Test_DriveFrames(40 * 125, NULL);
+  ck_assert_float_gt(loco->s.origin.x, first->s.origin.x);
+  ck_assert_float_gt(first->s.origin.x, second->s.origin.x);
+
+  Test_TrainToTheEnd(cars[0], 120);
+  ck_assert_float_eq_tol(loco->s.origin.y, 200.f, .1f);
+
+  // a lone wagon turns about where it stands
   Test_DriveSetup();
   testRoadsNet = "rail";
   Test_RoadsAdd("t0", "t1", 0.f, 0.f);
@@ -1922,12 +1982,52 @@ START_TEST(train_stops_at_the_end_of_its_rail) {
 
   GameVehicle *wagon = Test_DriveSpawn(0, "func_train", NULL, "\"origin\" \"40 0 0\" \"vehicle\" \"railcar\" \"target\" \"t1\"");
   Test_DriveStart();
-  Test_DriveFrames(4 * 20 * 60, NULL);
 
-  ck_assert(!wagon->driving);
-  ck_assert(!wagon->turning);
-  ck_assert_float_gt(testDriveEntities[0].s.origin.x, 90.f);
-  ck_assert_float_eq_tol(AngleDelta(testDriveEntities[0].s.angles.y, 0.f), 0.f, 2.f);
+  Test_TrainToTheEnd(wagon, 60);
+  ck_assert_float_eq_tol(testDriveEntities[0].s.origin.x, 100.f, .1f);
+  Test_DriveFrames(40 * 119, NULL);
+  ck_assert_float_eq_tol(testDriveEntities[0].s.origin.x, 100.f, .1f);
+
+  Test_DriveFrames(40 * 2, NULL);
+  Test_TrainToTheEnd(wagon, 60);
+  ck_assert_float_eq_tol(testDriveEntities[0].s.origin.x, 0.f, .1f);
+}
+END_TEST
+
+/**
+ * @brief A train that has lost a car on the way has the car that was cut off by it on again when it goes back, or it would
+ * come to it on the line, and stand there for the match.
+ */
+START_TEST(train_goes_back_with_the_cars_it_has_left) {
+
+  Test_DriveSetup();
+
+  GameClient *red = Test_Client(0, NULL, NULL);
+  red->persistent.team = &gameTeamList[TEAM_RED];
+
+  GameVehicle *cars[3];
+  Test_TrainOnItsRail(cars, 100.f);
+
+  Test_DriveFrames(40 * 15, NULL);
+  G_Vehicle_Damage(cars[1], &(GameDamage) { .attacker = &testEntities[0], .damage = 1000, .flags = DMG_BULLET });
+  ck_assert(cars[1]->destroyed);
+
+  Test_TrainToTheEnd(cars[0], 120);
+  ck_assert(cars[2]->stranded);
+
+  // the wreck is cleared away, and the locomotive goes back
+  testAllocatedEntities[0].inUse = false;
+  Test_DriveFrames(40 * 122, NULL);
+
+  ck_assert(!cars[2]->stranded);
+  ck_assert_int_eq(cars[2]->ahead, (int32_t) (cars[0] - gameVehicles));
+
+  const float apart = Vec3_Distance(testDriveEntities[0].s.origin, testAllocatedEntities[1].s.origin);
+  ck_assert_float_eq_tol(apart, (cars[0]->type->length + cars[2]->type->length) * .5f + cars[2]->type->gap, 1.f);
+
+  // and to the other end of the line, with nothing in its way
+  Test_TrainToTheEnd(cars[0], 120);
+  ck_assert_float_lt(Vec3_Length(testDriveEntities[0].s.origin), .1f);
 }
 END_TEST
 
@@ -2232,7 +2332,8 @@ void Test_AddGameVehicleTests(TCase *tcase) {
   tcase_add_test(tcase, wrecked_car_holds_the_cars_behind);
   tcase_add_test(tcase, destroyed_locomotive_strands_its_train);
   tcase_add_test(tcase, long_consist_is_warned_of);
-  tcase_add_test(tcase, train_stops_at_the_end_of_its_rail);
+  tcase_add_test(tcase, train_goes_back_and_forth);
+  tcase_add_test(tcase, train_goes_back_with_the_cars_it_has_left);
   tcase_add_test(tcase, tow_bobs_and_a_destroyed_vessel_sinks);
   tcase_add_test(tcase, long_vessel_is_hit_where_it_lies);
   tcase_add_test(tcase, handling_is_the_kinds_unless_the_file_says);

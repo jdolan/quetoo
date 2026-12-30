@@ -335,8 +335,9 @@ static Vec3 Pm_VehicleSmooth_angles(Vec3 from, Vec3 to, float fraction) {
 void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t stamp, uint32_t now, bool fresh,
                       Vec3 *drawOrigin, Vec3 *drawAngles) {
 
-  // a first state, a new entity or one come back, and a jump are taken as they stand
-  if (fresh || (s->count && Vec3_Distance(origin, s->states[s->count - 1].origin) > PM_VEHICLE_SNAP)) {
+  // a first state, a new entity or one come back, a jump, and one that faces the other way are taken as they stand
+  if (fresh || (s->count && (Vec3_Distance(origin, s->states[s->count - 1].origin) > PM_VEHICLE_SNAP ||
+                             fabsf(AngleDelta(s->states[s->count - 1].angles.y, angles.y)) > PM_VEHICLE_SNAP_YAW))) {
     s->count = 0;
   }
 

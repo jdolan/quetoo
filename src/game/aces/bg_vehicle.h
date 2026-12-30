@@ -67,6 +67,12 @@
 #define PM_VEHICLE_SNAP 30.f
 
 /**
+ * @brief The turn, in degrees, that a vehicle's state may make and be drawn as turned: further than any comes about in an
+ * interval, and it has been put to face the other way, as a train is that goes back, which is drawn at once.
+ */
+#define PM_VEHICLE_SNAP_YAW 90.f
+
+/**
  * @brief What a type stands on, which is the class of entity that it may be: a road for a `func_vehicle`, a rail
  * for a `func_train` and the water for a `func_vessel`.
  */
@@ -218,7 +224,7 @@ typedef struct {
  * the time of the frame it came in, a `PM_VEHICLE_DELAY` before now, the angles the short way round. The states come every
  * `PM_VEHICLE_INTERVAL`, and the engine's own interpolation, which is between two frames only, would hold the vehicle
  * for three and jump it on the fourth. A new state is one that differs from the newest. One that jumps by more than
- * `PM_VEHICLE_SNAP`, or the first, or one of an entity that is not the one drawn before, or has been out of the frame and
+ * `PM_VEHICLE_SNAP`, or turns by more than `PM_VEHICLE_SNAP_YAW`, or the first, or one of an entity that is not the one drawn before, or has been out of the frame and
  * is come back, which `fresh` says, is taken as it stands, so that a demo that seeks does not smear a vehicle across the
  * map.
  * @param s The vehicle's own state, which holds nothing until it is first called.

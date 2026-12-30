@@ -10,8 +10,8 @@ stays as it is authored.
 
     a train for each line of `_rails.ent`, for the team that the line's comment in its header names: a Jinty with two
     closed vans (`CONSIST`), which starts on its line's rear end, the one that is farther from the enemy's aerodromes,
-    a train's length in from the end (`aces_lines.train_start`), and runs to the front end, where it stops: a train never
-    turns round;
+    a train's length in from the end (`aces_lines.train_start`), and runs to the front end, where it stands for two
+    minutes and goes back, and so for the match;
 
     two convoys of lorries for each team (`CONVOYS`), each of three (`LORRIES`) that start in line on the road from one of
     the team's aerodromes, which the two that are farthest apart of those that a road reaches give, and drive away from it,

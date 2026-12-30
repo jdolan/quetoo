@@ -831,7 +831,7 @@ extern int32_t gameNumCorners;
  * curve, the `fillet`, from `filletPoints[0]` by `filletPoints[1]` to `filletPoints[2]`, a parameter `filletT` along it,
  * for the last `filletLength` metres of its leg; a corner that it turns round at, or stops at, has none, and where `then`
  * is `from` it turns round. It drives the leg at its `legSpeed`, and slows to its `bendSpeed` by the corner. It is
- * `driving` until it reaches the end of its road, or is destroyed; its `speed` now; when it last moved, and until when it
+ * `driving` until it reaches the end of its road, from which only a train goes back, or is destroyed; its `speed` now; when it last moved, and until when it
  * waits at a corner; and when it turned round, if it is `turning`, from where, to where and which way, and the way that
  * it faces.
  *
