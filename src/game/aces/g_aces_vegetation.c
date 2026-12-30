@@ -84,6 +84,12 @@ void G_InitVegetation(void) {
     Vegetation_Place(woods, species, Vegetation_Count(species, VEGETATION_DENSITY));
   }
 
-  gi.Print("Vegetation: %" PRId64 " trees of %d species, hash %016" PRIx64 ", in %.0f ms\n", Vegetation_NumTrees(woods),
-           woods->numSpecies, Vegetation_Hash(woods), (clock() - start) * 1000.0 / CLOCKS_PER_SEC);
+  const int64_t numTrees = Vegetation_NumTrees(woods);
+  const uint64_t hash = Vegetation_Hash(woods);
+
+  gi.Print("Vegetation: %" PRId64 " trees of %d species, hash %016" PRIx64 ", in %.0f ms\n", numTrees,
+           woods->numSpecies, hash, (clock() - start) * 1000.0 / CLOCKS_PER_SEC);
+
+  // the client game places its own, and compares them with these
+  gi.SetConfigString(CS_TREES, numTrees ? va("%" PRId64 " %016" PRIx64, numTrees, hash) : "");
 }

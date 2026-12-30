@@ -450,7 +450,14 @@ static_assert(AIRCRAFT_PER_STRING * MAX_QPATH <= MAX_STRING_CHARS, "The aircraft
  */
 #define CS_MISSION (CS_FLIGHTS + 1)
 
-static_assert(CS_MISSION + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
+/**
+ * @brief The level's trees, as the game placed them: their count, in decimal, and their hash, in sixteen
+ * hex digits, separated by a space. The client game compares them with its own, and warns where they differ.
+ * Empty where the level has none.
+ */
+#define CS_TREES (CS_MISSION + 1)
+
+static_assert(CS_TREES + 1 <= MAX_CONFIG_STRINGS, "Aces configstrings exceed the game's");
 
 /**
  * @brief Player state statistics (inventory, score, etc). Aces's own describe the pilot's own

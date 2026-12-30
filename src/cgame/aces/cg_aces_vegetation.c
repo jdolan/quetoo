@@ -177,11 +177,9 @@ typedef struct {
   int32_t numInstanced, numInstancedCapacity;
 
   /**
-   * @brief The count of the placed trees at the density, which are those drawn, and the density
-   * at which that was found, or a negative one before any.
+   * @brief The count of the placed trees, which are those drawn.
    */
   int32_t active;
-  float density;
 
   /**
    * @brief The count of models the instanced entities hold, or a negative one before they are filled.
@@ -263,26 +261,24 @@ static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
 }
 
 /**
- * @brief Places the trees that the density asks of the species, if its model is loaded, and finds how
+ * @brief Places the trees that the density asks of the species, `VEGETATION_DENSITY` times the map's, if its model is loaded, and finds how
  * many of them are drawn.
  */
-static void Cg_misc_vegetation_density(CGameEntity *self, float density) {
+static void Cg_misc_vegetation_place(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
 
   const uint64_t start = SDL_GetTicksNS();
 
-  vegetation->density = density;
-
-  const int32_t count = vegetation->model ? Vegetation_Count(vegetation->species, density) : 0;
+  const int32_t count = vegetation->model ? Vegetation_Count(vegetation->species, VEGETATION_DENSITY) : 0;
   if (count > 0) {
     Vegetation_Place(woods, vegetation->species, count);
   }
 
   vegetation->active = vegetation->model ? Mini(count, vegetation->species->numTrees) : 0;
 
-  Cg_Debug("%s @ %s: %d of %d placed at density %g in %.1f ms\n", self->clazz->classname, vtos(self->origin),
-           vegetation->active, vegetation->species->numTrees, density, (SDL_GetTicksNS() - start) / 1e6);
+  Cg_Debug("%s @ %s: %d of %d placed in %.1f ms\n", self->clazz->classname, vtos(self->origin),
+           vegetation->active, vegetation->species->numTrees, (SDL_GetTicksNS() - start) / 1e6);
 }
 
 /**
@@ -365,7 +361,6 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
 
-  vegetation->density = -1.f;
   vegetation->instancedModels = -1;
 }
 
@@ -419,16 +414,27 @@ static void Cg_misc_vegetation_PostInit(void) {
       vegetation->modelHeight = vegetation->model->bounds.maxs.z;
     }
 
-    Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
+    Cg_misc_vegetation_place(self);
     Cg_misc_vegetation_instanced_fill(self);
   }
 
-  Cg_Debug("trees: %" PRId64 " of %d species, hash %016" PRIx64 "\n", Vegetation_NumTrees(woods), woods->numSpecies,
-           Vegetation_Hash(woods));
+  const int64_t numTrees = Vegetation_NumTrees(woods);
+  const uint64_t hash = Vegetation_Hash(woods);
+
+  Cg_Debug("trees: %" PRId64 " of %d species, hash %016" PRIx64 "\n", numTrees, woods->numSpecies, hash);
+
+  // the server's trees are those that aircraft strike: a client that stands them elsewhere sees others
+  const char *server = cgi.ConfigString(CS_TREES);
+  if (*server) {
+    const char *ours = va("%" PRId64 " %016" PRIx64, numTrees, hash);
+    if (strcmp(server, ours)) {
+      Cg_Warn("The trees differ from the server's: here %s, there %s (count, hash)\n", ours, server);
+    }
+  }
 }
 
 /**
- * @brief Places the trees again when `cg_vegetationDensity` changes, and adds them to the view, an
+ * @brief Adds the trees to the view, an
  * instanced entity for each block they stand in, each model drawn to `cg_vegetationDistance`.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
@@ -439,15 +445,13 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
     return;
   }
 
-  if (vegetation->density != cg_vegetationDensity->value) {
-    Cg_misc_vegetation_density(self, cg_vegetationDensity->value);
-  }
-
   if (vegetation->instancedModels != vegetation->active) {
     Cg_misc_vegetation_instanced_fill(self);
   }
 
-  const float distance = Maxf(cg_vegetationDistance->value, 0.f) * cgameUnitsPerMetre;
+  // no nearer than 512 m, which is the lowest setting; 0 is any distance
+  const float metres = cg_vegetationDistance->value > 0.f ? Maxf(cg_vegetationDistance->value, 512.f) : 0.f;
+  const float distance = metres * cgameUnitsPerMetre;
 
   for (int32_t i = 0; i < vegetation->numInstanced; i++) {
     if (vegetation->instanced[i].buffer) {
