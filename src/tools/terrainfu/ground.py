@@ -893,18 +893,27 @@ PRESETS["grappa"]["ring"] = {
 }
 
 
+# London's Thames in the ring. The map's is drawn by brushes, brown and open in every season; the ring's was the preset's (120 111 91), shone by the water's 0.85
+# a lighter, bluer grey (summer drawn 137 125 101 beside the map's 111 95 64), and in winter patched with ice. With no shine, no ice and the colour that is drawn
+# on the map, the two waters are within 4 in each channel at 12:30 and within 9 at 17:15, in the four seasons (a colour with the shine, set to the map's at noon,
+# was 22 darker at 17:15)
+PRESETS["london"]["ring"] = {
+  "shine": {"water": 0.0, "ice": 0.0},
+  "ice": 0.0,
+  "water": {"summer": (99, 88, 67), "spring": (112, 99, 76), "autumn": (137, 121, 101), "winter": (104, 89, 55)},
+}
+
+
 def ring_preset(preset: dict, season: str) -> dict:
-  """A preset, already as it looks in a season, as the ring of a map paints it: where it has a `ring`, the water's colour of each season and the
-  shine's keys that it names are the ring's own. The map's ground does not take them: its water is drawn by brushes that cover the ground's, so that a
-  map's preset gives the ring no colour for its river that it would be drawn in."""
+  """A preset, already as it looks in a season, as the ring of a map paints it: where it has a `ring`, the water's colour of each season, the shine's keys
+  that it names, and any other key of it (`ice`) are the ring's own. The map's ground does not take them: its water is drawn by brushes that cover the
+  ground's, so that a map's preset gives the ring no colour for its river that it would be drawn in."""
   ring = preset.get("ring")
   if not ring:
     return preset
   out = dict(preset)
-  if "water" in ring:
-    out["water"] = ring["water"][season]
-  if "shine" in ring:
-    out["shine"] = {**preset["shine"], **ring["shine"]}
+  for key, value in ring.items():
+    out[key] = value[season] if key == "water" else {**preset[key], **value} if key == "shine" else value
   return out
 
 
