@@ -712,15 +712,14 @@ void Cg_AddVehicleSounds(void) {
  * @brief The headlight of a vehicle that has an engine, which is lit after dark, as the sun sets: from when it is
  * `CG_HEADLIGHT_DUSK` dark to `CG_HEADLIGHT_NIGHT`, which `Cg_Darkness` measures. It is a point light, without shadows, that
  * stands `CG_HEADLIGHT_AHEAD` metres in front of the vehicle and `CG_HEADLIGHT_HEIGHT` above its origin, a `CG_HEADLIGHT_REACH`
- * metres' radius, and lights the road, the rails or the water before it. A vehicle farther than `CG_HEADLIGHT_NEAR` metres has
- * none.
+ * metres' radius, and lights the road, the rails or the water before it. It is added wherever the vehicle is: the renderer
+ * lights no fragment past `r_lightingDistance` by a point light, so that it culls them.
  */
 #define CG_HEADLIGHT_DUSK .1f
 #define CG_HEADLIGHT_NIGHT .5f
 #define CG_HEADLIGHT_AHEAD 3.f
 #define CG_HEADLIGHT_HEIGHT 1.2f
 #define CG_HEADLIGHT_REACH 24.f
-#define CG_HEADLIGHT_NEAR 1000.f
 #define CG_HEADLIGHT_INTENSITY 1.5f
 
 static const Vec3 headlightColor = { { 1.f, .88f, .65f } };
@@ -728,10 +727,10 @@ static const Vec3 headlightColor = { { 1.f, .88f, .65f } };
 /**
  * @brief Lights a vehicle's headlight, if it is dark.
  */
-static void Cg_VehicleHeadlight(const ClientEntity *ent, const CGameVehicleType *type, const RenderEntity *e, float distance) {
+static void Cg_VehicleHeadlight(const ClientEntity *ent, const CGameVehicleType *type, const RenderEntity *e) {
 
   // a car of a train, and a horse wagon, have no engine, and no light
-  if (!*type->type->sound || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK || distance > CG_HEADLIGHT_NEAR * cgameUnitsPerMetre) {
+  if (!*type->type->sound || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK) {
     return;
   }
 
@@ -805,7 +804,7 @@ bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
   Cg_VehicleDust(ent, type, e, distance);
   Cg_VesselWake(ent, type, e, distance);
   Cg_VehicleSound(ent, type, e, distance);
-  Cg_VehicleHeadlight(ent, type, e, distance);
+  Cg_VehicleHeadlight(ent, type, e);
 
   return true;
 }
