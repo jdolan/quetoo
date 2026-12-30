@@ -1818,7 +1818,6 @@ def add_arguments(p):
   p.add_argument("--rails", metavar="RAILS", help="the path_corner chains of the map's `_rails.ent`, as `terrainfu railnet` writes it: a road that runs "
                                                   f"{RAIL_ALONG:g} units or more along a railway's bed, which is a band that is painted as a street, is left off, and a street that "
                                                   "crosses the bed stays, as a level crossing")
-  p.add_argument("--bed", type=float, help="the half width of a railway's bed, for --rails (default 7)")
   p.add_argument("--reach", type=float, default=REACH, help=f"how far a hub reaches for a road (default {REACH:g})")
   p.add_argument("--road-width", type=float, nargs="+", metavar="UNITS",
                  help="how wide the ground paints a side road, or a side road and a main road, as `terrainfu ground --road-width` takes "
@@ -1867,9 +1866,7 @@ def run(args) -> int:
       decks = [bridges_module.levels(b, brushes) for b in bridges_module.read(args.bridges) if b.kind == "road"]
     # the corners' heights are the baked ground's, which the brushes' tolerance moves from the heightmap's by metres
     surface = brushes if args.map and not getattr(args, "heightmap_heights", False) else None
-    if getattr(args, "bed", None) is not None and args.bed <= 0:
-      raise RoadnetError("--bed is more than 0")
-    strips = rails_module.strips(args.rails, getattr(args, "bed", None), RoadnetError) if getattr(args, "rails", None) else ()
+    strips = rails_module.strips(args.rails, RoadnetError) if getattr(args, "rails", None) else ()
     result = build(fields, spec, heights, tuple(args.z_range), args.whole, args.bank, args.fords, args.edge, footprints, widths, deep, decks,
                    surface, landmarks, strips)
     title = os.path.basename(os.path.dirname(os.path.abspath(args.output))) or "a map"

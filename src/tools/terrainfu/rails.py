@@ -79,21 +79,13 @@ def corner_lines(corners):
 
 
 def straights(path: str, error=ValueError):
-  """The straights between the corners of a `_rails.ent`, which are what a train drives: [((x, y), (x, y))], one to each corner that leads to another."""
-  import mapfile
-  from .roadnet import RoadnetError, parse_corners
-  try:
-    with open(path, encoding="utf-8") as f:
-      corners = parse_corners(mapfile.parse_map(f.read()))
-  except (OSError, mapfile.MapError, RoadnetError) as e:
-    raise error(f"{path}: {e}") from e
-  where = {c.name: (c.x, c.y) for c in corners if c.name}
-  return [((c.x, c.y), where[c.target]) for c in corners if c.target in where and where[c.target] != (c.x, c.y)]
+  """The straights between the corners of a `_rails.ent`, which are what a train drives: [((x, y), (x, y))], one to each pair of corners in a line of `read`."""
+  return [((float(a[0]), float(a[1])), (float(b[0]), float(b[1]))) for line in read(path, 0.0, error) for a, b in zip(line, line[1:])]
 
 
-def strips(path: str, bed=None, error=ValueError):
-  """The strips that nothing is built in about a railway: [(a, b, half)], one to each of the `_rails.ent`'s straights, `bed` (KEEP_OFF) either side of it."""
-  return [(a, b, bed or KEEP_OFF) for a, b in straights(path, error)]
+def strips(path: str, error=ValueError):
+  """The strips that nothing is built in about a railway: [(a, b, half)], one to each of the `_rails.ent`'s straights, KEEP_OFF either side of it."""
+  return [(a, b, KEEP_OFF) for a, b in straights(path, error)]
 
 
 def without_comments(lines) -> str:

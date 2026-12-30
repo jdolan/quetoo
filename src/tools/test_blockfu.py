@@ -197,11 +197,8 @@ class BlockTest(unittest.TestCase):
     held = hulls(entities)
     for point in ((0.0, 0.0), (60.0, 6.0), (-60.0, -6.0), (100.0, 0.0), (-100.0, 5.0)):
       self.assertFalse(any(holds(h, point) for h in held), point)
-    # the bed is as wide as it is told: 7 the default, and a wider one leaves more of the block's strip bare
+    # the bed is 7 either side, and no more
     self.assertTrue(any(holds(h, (0.0, 8.0)) for h in held))
-    wide = ground_map()
-    blockfu.build(wide, terrain, city, rails=str(ent), bed=12.0)
-    self.assertFalse(any(holds(h, (0.0, 8.0)) for h in hulls(wide)))
     with self.assertRaises(blockfu.BlockError):
       blockfu.build(ground_map(), terrain, city, rails=str(ent.parent / "none.ent"))
 

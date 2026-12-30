@@ -10,7 +10,7 @@ one of a few designs, a mesh that the client game draws wherever the list says, 
 its chimneys, back additions, yard walls and garden near the aircraft. The map gains a misc_terraces entity that names
 the list. blockfu's blocks stay as they are, undrawn, for aircraft to strike and the chart to show.
 
---rails RAILS keeps the terraces and sheds off a railway as blockfu's --rails does the blocks: none stands within --bed units (7) of a straight of a map's
+--rails RAILS keeps the terraces and sheds off a railway as blockfu's --rails does the blocks: none stands within 7 units (rails.KEEP_OFF) of a straight of a map's
 `_rails.ent`, painted in the terrain map or not.
 """
 
@@ -802,9 +802,9 @@ def paint_details(path: str, seed: int = 1916):
 # the command
 
 
-def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None, bed=None):
+def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None):
   """Places the city's terraces, writes their models under `models` and their list to `list_path`, and names the list in
-  the map, none within `bed` of the straights of the `rails` file. Returns (terraces, houses, sheds)."""
+  the map, none within KEEP_OFF of the straights of the `rails` file. Returns (terraces, houses, sheds)."""
   if entities[0].classname != "worldspawn":
     raise LondonError("the map does not begin with its worldspawn")
   if terrain.shape[:2] != city.shape:
@@ -813,7 +813,7 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
   if "/charts/" not in full:
     raise LondonError(f"{list_path} is not under a game data's charts/")
   from terrainfu import rails as railways
-  rows, held = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, bed, LondonError) if rails else ())
+  rows, held = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, LondonError) if rails else ())
   names = write_models(models, seed)
   write_list(list_path, names, records(rows, held))
   entities.append(Entity({"classname": "misc_terraces", "list": full[full.index("/charts/") + 1:], "origin": "0 0 1000"}))
@@ -829,8 +829,7 @@ def parse_args(argv=None):
   p.add_argument("--models", metavar="DIR", required=True, help="where to write the designs' models and textures, under "
                                                                 "the game data's models/")
   p.add_argument("--within", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="build this rectangle alone")
-  p.add_argument("--rails", metavar="RAILS", help="no terrace or shed within --bed units of the path_corner chains of this .ent, as `terrainfu railnet` writes it")
-  p.add_argument("--bed", type=float, help="how far from a railway's track nothing stands (default 7, the half width of its bed)")
+  p.add_argument("--rails", metavar="RAILS", help="no terrace or shed within the half width of a bed of the path_corner chains of this .ent, as `terrainfu railnet` writes it")
   p.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many tiles to build at once")
   p.add_argument("--seed", type=int, default=1916)
   return p.parse_args(argv)
@@ -841,9 +840,7 @@ def main(argv=None) -> int:
   try:
     terrain, city = load_city_images(args.terrain, args.city, LondonError)
     entities = read_piped_map(args.input, LondonError)
-    if args.bed is not None and args.bed <= 0:
-      raise LondonError("--bed takes a width of more than 0")
-    stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails, args.bed)
+    stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails)
     write_map(entities, args.output)
   except (LondonError, terracefu.TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"londonfu: {e}", file=sys.stderr)

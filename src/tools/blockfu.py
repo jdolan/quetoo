@@ -20,7 +20,7 @@ map). Each outline is cut from the strips into convex pieces that stand at its h
 painted: London has 4,100 km of them in 324 km squared, and a block is a convex solid, so that to clear them all would stand
 four hundred thousand where there were twenty-eight thousand, past what quemap's planes, and a pk3's hundred megabytes, hold.
 
---rails RAILS keeps the blocks off a railway as --along does off a road: no block stands within --bed units (7, the half width of the survey's bed, which is 13
+--rails RAILS keeps the blocks off a railway as --along does off a road: no block stands within 7 units (the half width of the survey's bed, which is 13
 across: terrainfu's rails.KEEP_OFF) of a straight of the path_corner chains of a map's `_rails.ent`, whether or not the railway is painted in the terrain map,
 which a street that a lorry drives on is, and a track is not.
 
@@ -497,12 +497,11 @@ def decks(terrain, ground, extent, rng, keep_out=()):
            solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng, deck=True))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=LANE, roads=None, least=None, rails=None,
-          bed=None):
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=LANE, roads=None, least=None, rails=None):
   """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; a block whose
   middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Given a `roads` file,
   or a `least` width of the painted streets, no block stands within `lane` of the roads' middles or of the streets', as the top of
-  this says, nor, given a `rails` file, within `bed` of a railway's straights: an outline is cut, and each convex piece stands at its height (the draws
+  this says, nor, given a `rails` file, within KEEP_OFF of a railway's straights: an outline is cut, and each convex piece stands at its height (the draws
   that give heights and textures are as they were, so that no other block changes). Returns how many blocks."""
   import numpy as np
   from scipy import ndimage
@@ -517,7 +516,7 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   strips = ()
   if roads or least is not None or rails:
     from terrainfu import rails as railways
-    found = railways.strips(rails, bed, BlockError) if rails else []
+    found = railways.strips(rails, BlockError) if rails else []
     if roads or least is not None:
       fields = lane_fields(terrain, extent.x1 - extent.x0)
       found += (along(roads, fields, lane) if roads else []) + (lanes(fields, lane, MAIN, least) if least is not None else [])
@@ -648,8 +647,7 @@ def parse_args(argv=None):
                  "path_corner chains of this .ent, as `terrainfu roadnet` writes it")
   p.add_argument("--streets", type=float, metavar="WIDTH", help="and of the terrain map's painted streets that are painted WIDTH units or "
                  "more from their middle to their edges (0 for them all: that is many blocks, as the top of this says)")
-  p.add_argument("--rails", metavar="RAILS", help="and of a railway: the path_corner chains of this .ent, as `terrainfu railnet` writes it, --bed units either side of them")
-  p.add_argument("--bed", type=float, help="how far from a railway's track no block stands (default 7, the half width of its bed)")
+  p.add_argument("--rails", metavar="RAILS", help="and of a railway: the path_corner chains of this .ent, as `terrainfu railnet` writes it, and the half width of a bed either side of them")
   p.add_argument("--lane", type=float, nargs=2, default=LANE, metavar=("MAIN", "SIDE"),
                  help=f"how far from the middle of a main road, and of a side road, no block stands (default {LANE[0]:g} {LANE[1]:g})")
   p.add_argument("--seed", type=int, default=1916)
@@ -671,10 +669,10 @@ def main(argv=None) -> int:
     terrain, city = load_city_images(args.terrain, args.city, BlockError)
     entities = read_piped_map(args.input, BlockError)
     landmarks = json.load(open(args.landmarks)) if args.landmarks else []
-    if any(v <= 0 for v in args.lane) or (args.streets is not None and args.streets < 0) or (args.bed is not None and args.bed <= 0):
-      raise BlockError("--lane takes two widths of more than 0, --bed one of more than 0, and --streets one of 0 or more")
+    if any(v <= 0 for v in args.lane) or (args.streets is not None and args.streets < 0):
+      raise BlockError("--lane takes two widths of more than 0, and --streets one of 0 or more")
     stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide, tuple(args.lane),
-                  args.along, args.streets, args.rails, args.bed)
+                  args.along, args.streets, args.rails)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)

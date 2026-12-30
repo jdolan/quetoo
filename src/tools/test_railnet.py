@@ -160,7 +160,6 @@ class RailnetTest(unittest.TestCase):
         f.write(railnet.ent_text(g, [route], "test", "test --points p.json"))
       straights = track.straights(path)
       strips = track.strips(path)
-      wide = track.strips(path, 9.0)
       with self.assertRaises(ValueError):
         track.straights(os.path.join(folder, "none.ent"))
     self.assertEqual(len(straights), len(railnet.corners(g, route)) - 1)
@@ -168,7 +167,6 @@ class RailnetTest(unittest.TestCase):
     self.assertEqual([a for a, _ in straights[1:]], [b for _, b in straights[:-1]])
     self.assertAlmostEqual(sum(math.dist(a, b) for a, b in straights), route.length, delta=60)
     self.assertEqual({half for _, _, half in strips}, {track.KEEP_OFF})
-    self.assertEqual({half for _, _, half in wide}, {9.0})
 
   def test_a_drawing_given_as_points_is_read_with_its_comments(self):
     from terrainfu import rails as track
