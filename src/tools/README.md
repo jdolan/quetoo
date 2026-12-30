@@ -248,11 +248,11 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   the terrain map are cleared from under what is drawn, as from a road (and `--rails` is not read then: the drawing is the railway,
   and not the last track laid), and `terrainfu railnet --drawn` lays the trains' track along it. Paint a railway there, and it is a
   railway: a line drawn that the map's rails file does not name stops `make rails-<map>` with an error.
-- `--grade-rails` also writes `NAME-grade.png`, the mask of what the grading moved and the ring about it, for `terrainfu brushes --rail-footprint`.
 - `--grade-rails`, with `--rails FILE` a `.ent` and `--z-range LOW HIGH` the heights of the heightmap's black and white, lays the railway's
   earthworks (`terrainfu railgrade`) into the heightmap, after it is blurred and before the terrain map is cut: the cuttings, banks and road ramps,
-  and the woods are cleared from the slopes as well as from the bed. The pixels that it does not move are the painter's, as painted. A map that
-  does not say `--grade-rails` is made as it was, bit for bit.
+  and the woods are cleared from the slopes as well as from the bed. The pixels that it does not move are the painter's, as painted. It also writes
+  `NAME-grade.png`, the mask of what the grading moved and the ring about it, for `terrainfu brushes --rail-footprint`. A map that does not say
+  `--grade-rails` is made as it was, bit for bit.
 - `--rails FILE`, a railway's corners (`scenarios/<map>/_rails.ent`) or its mask, cuts the woods of the terrain map through under its
   lines, as wide as a road is painted and a texel to each side, so that no tree stands on a track. It is never written in red, which is
   the roads', and `NAME-houses.png` has no cutting.
@@ -506,12 +506,10 @@ terrainfu brushes heights.png --size 16224 16224 --cell 184 --z-range 0 800 \
 | `--finest` | an eighth of `--cell` | with `--tolerance`, the least a leaf halves to |
 | `--shore` | `--finest` | with `--tolerance` and `--water`, the least a leaf halves to along the water's painted edge |
 | `--shore-width` | twice `--shore` | how far either side of the painted edge the leaves halve to `--shore` |
-| `--rails` | none | with `--tolerance`, a map's `_rails.ent`: the leaves within `--rail-reach` of its straights halve to `--rail-tolerance`, down to `--rail-finest` |
-| `--rail-footprint` | none | with `--tolerance`, the mask of what grading moved (`NAME-grade.png`, which `terrainfu xcf --grade-rails` writes): its pixels, and `--rail-margin` more, are the railway's zone, in place of `--rails`' reach |
+| `--rail-footprint` | none | with `--tolerance`, the mask of what grading moved (`NAME-grade.png`, which `terrainfu xcf --grade-rails` writes): its pixels, and `--rail-margin` more, are the railway's zone, whose leaves halve to `--rail-tolerance`, down to `--rail-finest` |
 | `--rail-margin` | 6 | how far beyond that footprint the leaves are fine, a leaf |
 | `--rail-tolerance` | 0.5 | how far the ground may stray from the heightmap's along a railway |
 | `--rail-finest` | 6 | the least a leaf halves to along a railway, so that the brushes carry a graded bed, which is 12 across or so, and a leaf of `--shore` does not |
-| `--rail-reach` | 30 | how far either side of the track the leaves are fine: the bed and its slopes |
 | `--wall` | 64 | the sky box's thickness |
 | `--key KEY VALUE` | none | a worldspawn key, such as `message`, `sky`, `ambient` or `fog_far`; repeatable |
 
@@ -1125,7 +1123,7 @@ check_roads.py scenarios/cappy/_roads.ent cappy-terrain.png --size 16224 --hubs 
   that the hubs keep, a landmark's is cleared from all the painted roads before the hubs' roads are chosen: the line goes round it
   as it goes round a building, and a stretch that goes through one no move clears is left off the graph, so that the hubs' roads
   go by another street, and the net is left in pieces only where no other street joins them.
-- `--rails RAILS` (and `--bed`, 7) takes a railway's `_rails.ent` and leaves off every stretch of road that runs along its bed for 80
+- `--rails RAILS` takes a railway's `_rails.ent` and leaves off every stretch of road that runs along its bed for 80
   units or more, within the bed's half width and 3 more: in a city whose every street is painted, a railway is a band of red, and a lorry
   would drive it. The road is cut where it enters the bed and where it leaves, as it is cut at the water, and a street that only crosses the bed
   stays, whole, a level crossing (its run along the bed is shorter than 80). It is done before the hubs' roads are chosen, so that they go
@@ -1283,7 +1281,7 @@ of `_rails.ent`, and:
 It prints, for each line, the worst and mean grade before and after, the deepest cutting and the highest bank, and where, and the
 earth moved. The tests are in `test_railgrade.py`, on made-up ground, and `XcfTest` runs it through `terrainfu xcf`.
 
-`terrainfu brushes --rails` keeps the graded bed in the brushes: at `--shore` 23 a leaf is wider than the bed, and would lay the bed at the
+`terrainfu brushes --rail-footprint` keeps the graded bed in the brushes: at `--shore` 23 a leaf is wider than the bed, and would lay the bed at the
 mean of its corners.
 
 ### terrainfu railshift
@@ -1294,13 +1292,10 @@ railway's lines sideways, as a surveyor would, to where `terrainfu railgrade` ha
 `exact`), over images that were made without grading, and writes the lines as points, `{"lines": [[[x, y], ...]]}`, which `railnet --drawn` lays the
 track along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` in aces-data's Makefile).
 
-- Each line is carried by an offset at every station of its own, 10 units apart, at most `--reach` either side, and its ends move with it, along the line's normal (a swing may be made to die away before an end with `END_TAPER`).
-- First, every station at once: the profile of least earthwork over the line as it is (`railgrade.profile`), and then the cheapest way across a lattice
-  of offsets 3 apart, dynamic programming over the squares of how far the ground is from that profile, with a penalty for each step sideways, again with
-  the new line's profile, a few rounds, for each of three penalties, and the swings begin from the best three of those and of the line as it was.
-- Then one place at a time: a swing of the offsets, of a width of 100, 200 or 400 units, either way by 6 to 48, about the stations where the profile is
-  farthest from the ground, the farthest first; the swing that most lessens the score, which is the deepest departure of the profile from the ground and,
-  at 800 square units of earth to the unit, the earth moved, is kept, and so on until none serves. A swing dies away over 150 units before an end.
+- Each line is carried by an offset at every station of its own, 10 units apart, at most `--reach` either side, along the line's normal.
+- One place at a time, from the line as it is: a swing of the offsets, of a width of 100, 200 or 400 units, either way by 6 to 48, about the stations where
+  the profile of least earthwork (`railgrade.profile`) is farthest from the ground, the farthest first; the swing that most lessens the score, which is the
+  deepest departure of the profile from the ground and, at 800 square units of earth to the unit, the earth moved, is kept, and so on until none serves.
 - `--end-taper UNITS` keeps the ends where they are (a station, a tunnel's mouth): a swing dies away over that length before each. By default the ends move
   with the line, along its normal. `--city PNG` is a mask of the built ground (the city layer, `<name>-city.png`) over `--size`: where a painted band or houses
   stand a line moves no more than `--built-reach` (default 10) from where it was, and the full `--reach` elsewhere.
@@ -1309,6 +1304,9 @@ track along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` i
   runs along one for longer.
 
 It says, for each line, the deepest departure, the earth (the departures added, times 10 units), the deepest cutting and the highest bank, before and after.
+Its figures are for the line as it writes it, and a profile that begins and ends on the ground, as `railgrade`'s does: a line that begins on a slope, at a
+tunnel's mouth, shows a bank there that the track may not have, since the layer's drawing is traced from a mask and the track begins a few cells inside it.
+`terrainfu xcf --grade-rails` says what the track laid has.
 The tests are in `test_railshift.py`, on made-up ground with a spur across the line and a gap in it.
 
 ### terrainfu chart
@@ -1394,7 +1392,7 @@ far their walls reach below the ground.
   aerodromes' fields and `--field-margin` (default 100) about them: the roads of a real map cross its fields, and
   buildings line roads. Every other building stands where it would without. `--rails ENT` keeps them off a railway's bed and
   `--rail-margin` (default 4) beside it; `--rail-footprint PNG`, a graded railway's earthworks (`NAME-grade.png`, which `terrainfu
-  xcf --grade-rails` writes), and `--rail-footprint-margin` (default 4) beyond its pixels: a cutting's slope would bury a house, and a bank
+  xcf --grade-rails` writes), and `--rail-margin` beyond its pixels: a cutting's slope would bury a house, and a bank
   carry it up, and it says how many it took off. `--max-slope`, `--margin`, `--keep-out`
   and `--seed` apply to them all: the steepest ground to
   stand on, in degrees from level (default 90), how far from the ground's edges and from a point (`X Y R`,
@@ -1483,7 +1481,7 @@ blockfu --paint textures/aces/roofs.jpg
 - `--hide X0 Y0 X1 Y1` does not draw the blocks in a rectangle, which londonfu builds over: aircraft strike them, and
   the chart shows them.
 - `--rails RAILS` keeps the blocks off a railway as `--along` does off a road, from a map's `_rails.ent` and not the roads': no block
-  stands within `--bed` (7, `terrainfu`'s `rails.KEEP_OFF`, the half width of the Ordnance Survey's bed of 13 across) of any straight
+  stands within 7 units (`terrainfu`'s `rails.KEEP_OFF`, the half width of the Ordnance Survey's bed of 13 across) of any straight
   of its `path_corner` chains. A railway is painted in the terrain map as a street, and a track is not one: the hulls are cut from its
   strips as from a road's, so that nothing is built on the line.
 - `--along ROADS` and `--streets WIDTH` stand no block within a lane of a street's middle: `--lane MAIN SIDE` units, 4 and 3
@@ -1535,7 +1533,7 @@ terrainfu brushes ... | blockfu ... --hide -9000 -9000 9000 9000 \
   and whose chimneys, back additions, yard walls and garden to `cg_buildingDistance`. Both wear one texture apiece.
 - The list, the models and their textures are written together. `--within` builds one rectangle alone, and `--jobs`
   sets how many of the city's squares are built at once.
-- `--rails RAILS` keeps the terraces and the sheds off a railway as blockfu's `--rails` does the blocks: none stands within `--bed` (7)
+- `--rails RAILS` keeps the terraces and the sheds off a railway as blockfu's `--rails` does the blocks: none stands within 7 units (`rails.KEEP_OFF`)
   of a straight of the map's `_rails.ent`, the cells that any part of lies within it taken from the ground the terraces are laid on
   (`Grid.bar_strip`, barred the margin that the grid's own `clear` keeps from a rectangle's edge, `CLEAR_MARGIN`, wider). The list
   of every tile that a railway crosses is made again, and is not the one that was made without it.
