@@ -1219,7 +1219,7 @@ destroyed and scored apart. The first is the one that was placed, and the cars s
 faces, a coupling's gap from one another, on the rail that its `target` begins. A tow, `tug barge barge`, is the same on a
 river. The cars start on a straight line behind the first, along its `angle`, and not along the rail, and come onto it as the
 train drives, so the first stands at least the train's length from the end of its line, which is half its own length and the
-length and coupling gap of each car behind it, with straight track behind it for that length: a train placed nearer the end, or
+length and coupling gap of each car behind it, with straight rails behind it for that length: a train placed nearer the end, or
 before a bend, begins with its cars off the rail, where there may be no ground. A tow is the same, with its vessels' lengths and
 towlines, and a straight reach of the river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
 the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
