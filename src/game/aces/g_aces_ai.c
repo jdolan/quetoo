@@ -51,6 +51,12 @@ GameAiPilot gamePilots[MAX_CLIENTS];
 #define G_AI_GROUND (CONTENTS_MASK_SOLID | CONTENTS_MASK_LIQUID)
 
 /**
+ * @brief How far a bot gives a treetop sideways, for its wings, and how far apart it looks along a line for one.
+ */
+#define G_AI_TREE_WING 6.f
+#define G_AI_TREE_STEP 10.f
+
+/**
  * @brief A number of the doctrine that a bot's skill sets: a novice's, at a skill of 0, and an ace's, at
  * 1, and in proportion between them.
  */
@@ -1025,12 +1031,74 @@ static float G_Ai_PassSkill(const GameClient *cl, const GameClient *other, const
 }
 
 /**
+ * @brief The highest crown that covers a point's plan, and the point.
+ */
+typedef struct {
+  Vec3 point;
+  float top;
+} GameAiTreeTop;
+
+/**
+ * @brief A tree's top, if its crown, and the span of a bot's wing, reach the point's plan, and the point is no
+ * higher than it.
+ */
+static void G_Ai_TreeTop_each(const VegetationTree *tree, void *data) {
+
+  GameAiTreeTop *top = data;
+
+  const float reach = VEGETATION_CROWN_RADIUS * tree->height + G_AI_TREE_WING;
+  if (hypotf(top->point.x - tree->origin.x, top->point.y - tree->origin.y) < reach) {
+    top->top = Maxf(top->top, tree->origin.z + tree->height);
+  }
+}
+
+/**
+ * @return The height of the highest treetop that a bot at the point would meet, or a very low one where there is
+ * none: the trees are ground to a bot, as aircraft strike them.
+ */
+static float G_Ai_TreeTop(const Vec3 point) {
+
+  GameAiTreeTop top = { .point = point, .top = -FLT_MAX };
+
+  if (G_HasTrees()) {
+    G_NearTrees(point, G_AI_TREE_WING, G_Ai_TreeTop_each, &top);
+  }
+
+  return top.top;
+}
+
+/**
+ * @return True if a straight line from one point to another passes through the trees: a point on it, every few
+ * metres, is no higher than the top of a tree that covers it.
+ */
+static bool G_Ai_TreesAhead(const Vec3 from, const Vec3 to) {
+
+  if (!G_HasTrees()) {
+    return false;
+  }
+
+  const int32_t steps = Mini(Maxi((int32_t) (Vec3_Distance(from, to) / G_AI_TREE_STEP), 1), 64);
+
+  for (int32_t i = 1; i <= steps; i++) {
+    const Vec3 point = Vec3_Mix(from, to, (float) i / (float) steps);
+    if (point.z <= G_Ai_TreeTop(point)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * @return The height of the bot's aircraft above the ground, or water, beneath it.
  */
 static float G_Ai_Height(const GameClient *cl) {
 
   const Vec3 origin = cl->entity->s.origin, below = Vec3_Fmaf(origin, -doctrine.sounding, Vec3_Up());
-  return gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+  const float ground = gi.Trace(origin, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+
+  // a wood is ground to a bot as much as the earth under it is, and it is as high as the treetops
+  return Maxf(Minf(ground, origin.z - G_Ai_TreeTop(origin)), 0.f);
 }
 
 /**
@@ -3631,6 +3699,12 @@ static Vec3 G_Ai_ClearCourse(const GameClient *cl, const PMoveAircraft *a, const
     if (fraction == 1.f) {
       const Vec3 below = Vec3_Fmaf(end, -doctrine.sounding, Vec3_Up());
       margin = gi.Trace(end, below, Box3_Zero(), cl->entity, G_AI_GROUND).fraction * doctrine.sounding;
+
+      // and over the trees along the way, which it clears as it does the ground
+      for (int32_t k = 1; k <= 4; k++) {
+        const Vec3 point = Vec3_Mix(origin, end, .25f * k);
+        margin = Minf(margin, point.z - G_Ai_TreeTop(point));
+      }
     }
 
     if (margin >= height + .5f * up) {
@@ -5482,7 +5556,8 @@ static void G_Ai_Decide(GameClient *cl, GameAiPilot *p, const PMoveAircraft *a) 
   }
 
   const Vec3 ahead = Vec3_Fmaf(origin, strafing ? doctrine.strafeLookAhead : doctrine.lookAhead, velocity);
-  const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f;
+  const bool closing = gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f ||
+                       G_Ai_TreesAhead(origin, ahead);
 
   // a collision that is about to happen is avoided before anything else, but the ground: it is the
   // bot's own aircraft, and its pilot's own life, that it has to save
@@ -6426,7 +6501,8 @@ static float G_Ai_Handling(const GameClient *cl, const GameAiPilot *p) {
   }
 
   const Vec3 origin = cl->entity->s.origin, ahead = Vec3_Fmaf(origin, doctrine.lookAhead, cl->ps.pmState.velocity);
-  if (gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f) {
+  if (gi.Trace(origin, ahead, Box3_Expand(Box3_Zero(), 3.f), cl->entity, G_AI_GROUND).fraction < 1.f ||
+      G_Ai_TreesAhead(origin, ahead)) {
     return 1.f;
   }
 

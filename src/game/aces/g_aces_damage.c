@@ -768,7 +768,7 @@ static void G_AircraftCollideTrees(const GameAircraftBoxes *a) {
       G_Debug("%s, struck in its %s, flew into a tree's trunk at %.1f m/s, and loses %d\n",
               cl->persistent.netName, G_ContactName(c), speed, losses);
 
-      G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=trunk closing=%d lost=%d", (int32_t) speed, losses);
+      G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=trunk closing=%d lost=%d pos=%d,%d,%d", (int32_t) speed, losses, (int32_t) c->point.x, (int32_t) c->point.y, (int32_t) c->point.z);
 
       if (losses) {
         G_CollisionLose(a, c, losses, ge.entities[0]);
@@ -796,7 +796,7 @@ static void G_AircraftCollideTrees(const GameAircraftBoxes *a) {
 
     cl->entity->velocity = cl->ps.pmState.velocity = Vec3_Scale(cl->ps.pmState.velocity, expf(-G_CROWN_DRAG * dt));
 
-    G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=crown closing=%d depth=%.1f", (int32_t) speed, strike.depth);
+    G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=crown closing=%d depth=%.1f pos=%d,%d,%d", (int32_t) speed, strike.depth, (int32_t) cl->ps.pmState.origin.x, (int32_t) cl->ps.pmState.origin.y, (int32_t) cl->ps.pmState.origin.z);
   }
 }
 
