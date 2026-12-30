@@ -362,6 +362,11 @@ class RingEdgeTest(unittest.TestCase):
     self.assertIs(ground.ring_preset(plain, "summer"), plain)
     # and the map's ground, as season_preset makes it, has the preset's
     self.assertEqual(ground.season_preset(ground.PRESETS["grappa"], "summer")["shine"]["water"], 0.85)
+    # any other key of a ring replaces the preset's: London's has no ice on its river, and none of its water shines
+    london = ground.ring_preset(ground.season_preset(ground.PRESETS["london"], "winter"), "winter")
+    self.assertEqual(london["ice"], 0.0)
+    self.assertEqual((london["shine"]["water"], london["shine"]["ice"]), (0.0, 0.0))
+    self.assertGreater(ground.season_preset(ground.PRESETS["london"], "winter")["ice"], 0.0)
 
   def test_the_water_is_not_carried(self):
     from terrainfu import ringedge
