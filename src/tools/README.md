@@ -674,12 +674,17 @@ edge) they differ by 0.03 units at the median and 0.9 at the 99th percentile, no
 edge dies away over a short `--reach` (400, not 2000): the ridges and valleys of the map run on through the edge as they run on in the land, unbroken.
 The model is used over the whole ring, so its licence is that of the map's own survey, and a map's licence file says that it is used past the edge too.
 
-A river leaves a map by its edge and goes on over the ring, and over rugged land it follows the valley: with `--river-valleys` (to `ring` and to
+A river leaves a map by its edge and goes on over the ring, and over a survey's rugged land it follows the valley: with `--river-valleys` (to `ring` and to
 `ring-world` alike) `ringvalleys.py` floods the ring's heights from the world's border at `--valley-cell` units (64), takes each river's course down the
 valley that the land falls into from where it leaves, or up its main stem where the land falls away to the map, smooths it (160 units), and pins it to
 where it leaves the map, the offset relaxing over 700 units. The river's bed, its width and its taper are then carried along that course
 (`PathCourse`), and the front (`carry_front`) that leaves within 2500 units of a river's mouth follows it, hugging its axis. A road is graded:
 it ends at the first stretch that climbs more than 12% over 150 units, and is never shorter than the belt's 250.
+`--river-valleys` is for a survey's land and no other: noise has no valleys, and a river that follows one there goes down or up a few cells and stops at
+the head of it, at its full width. A river that `--river-keep` carries to the world's edge and whose valley ends before that is an error, which says its number and
+where it ended (`terrainfu ring: river 5, which --river-keep carries 28000 units out ... ends 518 out, at (-5994, 4376)`); carry it on its heading, without the option.
+A river that is not kept and whose valley ends before it would die dies there, to nothing, and does not stop at the fifth of its width that a river keeps that
+dies in a field. Both stages print each river, its width, where it leaves and where it ends (`describe`): look at them before a bake.
 
 `terrainfu landcover trees.png TILE.tif... --size 64000 --pixels 4096 --centre E N --north DEGREES --zone 32 --classes 10` cuts the share of a class of a
 land cover model (ESA WorldCover's 10 m cells, class 10 the tree cover) over the same pixels, and `terrainfu ring-world --woods-map trees.png --woods-thin LOW HIGH`
@@ -713,7 +718,8 @@ south), to `ring` and to `ring-world` alike, keeps those as wide as they leave a
 N TIMES` has the river N that many times as wide; and `--river-join A B OUT` bends the river A, a creek or a dock beside a greater river, to run into
 the axis of B at OUT units out along it and end there. A lake that the map's border cuts, which leaves in as many runs as it has islands and banks
 there, is `--river-lake N...`: each goes straight out and ends in an oval, `--lake-length` units long, and the woods give way to a river's water. A road (a run of red no wider than 60 units along a border, which is a road and not
-one that runs along it) is painted, as wide as it is at the map's edge, 6000 units out, fading over the last 1000, and no brushes; where its
+one that runs along it) leaves where its straight run reaches the border, from 60 units in to 210 (a road's mask hooks over its last 30 or 40 units, and a stub that
+goes no farther in than that leaves by its middle over the whole of it), and is painted, as wide as it is at the map's edge, 6000 units out, fading over the last 1000, and no brushes; where its
 course runs into a river's band it is cut short, to fade out before the bank (the ring has no bridges), and gone if that leaves it under 150
 units. At the map's edge the two grounds meet at different sharpness, 2 units a texel and 8, and the ring's painting
 of a field that the map paints too may differ from it in colour, so that the field changes in a straight line along the edge. The map's ground
@@ -722,7 +728,7 @@ texel of the ring's (`--edge-ring-size` over `--edge-ring-pixels`). The ring's g
 `terrainfu ground --edge-map GROUND.jpg --edge-ease 350 --fields-size MAP MAP` finds each texel beyond the edge a nearest point of it, and
 if the ring's colour there, at the scale of a field (24 units), is within 0.1 of that point's (the same field, going on) multiplies it by
 the ratio of the map's colour at the point to the ring's, less and less out to 350 units, so that the ring's own grain stays and its colour is
-the map's; a field that begins beyond the edge, which the map knows nothing of, is left as it was painted, and so is a river's water (the terrain map's blue,
+the map's, with the map's colour held to within 12% of what it is at four times the scale (a road or a railway's bed that meets the edge is no field's colour, and is not carried out as a pale strip); a field that begins beyond the edge, which the map knows nothing of, is left as it was painted, and so is a river's water (the terrain map's blue,
 smoothstep from 0.25 to 0.75): what the map's ground has there is what lies under the river's own look on the map, so that carried onto the ring it is a colour that
 nobody sees on the map (the snow-melt green of a spring, the mottle of a winter), and the river's colour steps at the edge. The ring's water is a preset's `water`,
 and a preset's `ring`, a `water` colour for each season and the `shine` keys that it names, which only the ring's paint takes, is for a map whose water is drawn otherwise

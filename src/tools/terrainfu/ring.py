@@ -276,12 +276,14 @@ def run(args) -> int:
     rivers, deep = [], None
     if args.terrain:
       from PIL import Image
-      from .ringlines import river_rules, river_shape, river_zones, world_courses
+      from .ringlines import describe, river_rules, river_shape, river_zones, world_courses
       arrays = {side: (np.array([s for s, _ in points]), np.array([z for _, z in points])) for side, points in profile.items()}
       with Image.open(args.terrain) as image:
         rivers, _ = world_courses(np.asarray(image.convert("RGB")), args.size, bed=lambda river: river_shape(river, arrays),
                                   **river_rules(args, args.ring_size, args.size))
       deep = river_zones(rivers)
+      for river in rivers:
+        print(f"terrainfu ring: {describe(river)}", file=sys.stderr)
     sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, profile, courses=rivers)
     terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
                            args.far, args.finest, args.growth, args.cap, zones=deep, grade=args.grade)

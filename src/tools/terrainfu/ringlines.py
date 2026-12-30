@@ -8,8 +8,12 @@ ground (`ringworld`) all read the same course, so that what is painted as water 
 """
 import numpy as np
 
+from .brushes import TerrainError
+
 DEPTH = 1500.0
 LEVEL = 0.3
+LOCAL = 150.0          # a road's straight run, for where it leaves the map, is this long, and begins this far in, or one band's width if that is more
+LOCAL_FROM = 60.0
 COURSE_WAVELENGTH = 1500.0
 RIVER_LENGTH = 5000.0   # a river dies into the land this far out
 RIVER_SWAY = 120.0
@@ -28,11 +32,16 @@ ROAD_OVER = 150.0
 ZONE_TOLERANCE = 2.5     # a river's bed is cut into the leaves within this many units
 
 
-def exits(front, texel: float, depth: float = DEPTH, level: float = LEVEL) -> list:
+def exits(front, texel: float, depth: float = DEPTH, level: float = LEVEL, local: bool = False) -> list:
   """Where a band leaves the map's square (the front, a river, a road), as its mask shows it: for each run along a border where the mask is over `level`, a dict
   of the `point` it leaves by, in units from the square's middle (x east, y north), the unit `heading` that it leaves along, the
   `cos` of the angle between that and the way straight out, and its `profile` across the border, as (offsets along the border from
-  the point, the mask there)."""
+  the point, the mask there).
+
+  The point is the middle of the mask along the border. A road's mask bends in its last few units where the map's own road does not (a road that meets
+  the border at an angle is a band that runs along it for as long as the road is wide), so with `local` the point is where the straight run of the band's
+  middle, from `LOCAL_FROM` units inside the border (or one band's width, if that is more) to `LOCAL` units farther, reaches the border, and the heading is that run's. A band that goes no farther in
+  than that is a stub, and leaves by its middle over the whole of it."""
   import numpy as np
   n = front.shape[0]
   half = n * texel / 2.0
@@ -66,6 +75,22 @@ def exits(front, texel: float, depth: float = DEPTH, level: float = LEVEL) -> li
         mid = (weights * coords[lo:hi]).sum(axis=1)[keep] / mass[keep]
         outward = -(np.arange(strip.shape[0])[keep] + 0.5) * texel
         slope = float(np.polyfit(outward, mid, 1)[0])
+      if local:
+        # the band's own middle, row by row, from one band's width in to LOCAL units farther: the pixels joined to the band at the border
+        from scipy import ndimage
+        r0 = max(b - a, int(LOCAL_FROM / texel), 2)
+        r1 = min(strip.shape[0], r0 + max(int(LOCAL / texel), 4))
+        labels, _ = ndimage.label(strip[:r1] > level)
+        ids = np.unique(labels[0, a:b])
+        mine = strip[:r1].astype(np.float64) * np.isin(labels, ids[ids > 0])
+        mass = mine.sum(axis=1)
+        run = np.flatnonzero(mass[r0:r1] > 0) + r0
+        if len(run) >= 3:
+          mid = (mine[run] * coords[None, :]).sum(axis=1) / mass[run]
+          slope, s0 = (float(v) for v in np.polyfit(-(run + 0.5) * texel, mid, 1))
+        elif mass[:r0].sum() > 0:
+          # a stub, a band that goes no farther in than that: its middle over the whole of it, which is no hook's end
+          s0 = float((mine[:r0] * coords[None, :]).sum() / mass[:r0].sum())
       norm = (1.0 + slope * slope) ** 0.5
       heading = ((out[0] + along[0] * slope) / norm, (out[1] + along[1] * slope) / norm)
       pad = max(int(600 / texel), 4)
@@ -185,9 +210,18 @@ class PathCourse(Course):
     self.tangent = tangent / np.maximum(np.hypot(*tangent.T), 1e-12)[:, None]
     normal = np.stack([self.tangent[:, 1], -self.tangent[:, 0]], axis=1)
     self.normal = normal if float(np.dot(normal[0], self.along)) >= 0.0 else -normal
-    self.length = float(min(self.length if length is None else length, self.arc[-1]))
+    natural = self.length if length is None else length
+    self.length = float(min(natural, self.arc[-1]))
+    # a river that tapers and whose valley ends before it would is at the head of that valley: it dies there, to nothing, and does not stop at RIVER_LEAST
+    # of its width, which is how a river ends that dies in a field
+    self.dies = bool(self.taper and self.length < natural)
     self.slope, self.bend, self.amplitude = 0.0, 0.0, 0.0
     self.tree = spatial.cKDTree(self.path)
+
+  def scale(self, out):
+    if self.dies:
+      return np.clip(1.0 - np.asarray(out, dtype=np.float64) / self.length, 0.0, 1.0)
+    return super().scale(out)
 
   def coords(self, x, y):
     x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
@@ -229,11 +263,11 @@ class PathCourse(Course):
 
 
 def courses(mask, texel: float, k0: int, length: float = RIVER_LENGTH, amplitude: float = RIVER_SWAY, taper: bool = True,
-            depth: float = 800.0, widest: float = None, narrowest: float = 0.0) -> list:
+            depth: float = 800.0, widest: float = None, narrowest: float = 0.0, local: bool = False) -> list:
   """The courses of the bands that leave a map's `mask` by its borders, `k0` the first one's number. Each takes the width that its mask has
   along the border, no less than `narrowest`; a band wider than `widest` there runs along the border and is no course."""
   out = []
-  for k, e in enumerate(exits(mask, texel, depth=depth)):
+  for k, e in enumerate(exits(mask, texel, depth=depth, local=local)):
     offsets, values = e["profile"]
     width = float((values > LEVEL).sum()) * texel
     if widest is not None and width > widest:
@@ -262,7 +296,7 @@ def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(),
   rgb = np.asarray(terrain, dtype=np.float32) / 255.0
   rivers = courses(rgb[..., 2], texel, 0)
   thin = reach is not None and half is not None
-  roads = courses(rgb[..., 0], texel, 100, reach if thin else ROAD_LENGTH, ROAD_SWAY, False, widest=ROAD_WIDEST, narrowest=texel)
+  roads = courses(rgb[..., 0], texel, 100, reach if thin else ROAD_LENGTH, ROAD_SWAY, False, widest=ROAD_WIDEST, narrowest=texel, local=True)
   by_number = {river.k: river for river in rivers}
   for k in keep:
     if k in by_number:
@@ -292,9 +326,23 @@ def world_courses(terrain, size: float, bed=None, keep=(), widen=None, joins=(),
   return rivers, thin_roads(roads, half) if thin else roads
 
 
+def describe(river: Course) -> str:
+  """What a river is, for the stage's log: its number, its width where it leaves, and where it ends and how far out that is."""
+  x, y = river.axis(np.array([river.length]))
+  kind = "taper" if river.taper else "round" if river.round else "keeps its width"
+  return f"river {river.k}: {river.width:g} wide, leaves at ({river.point[0]:g}, {river.point[1]:g}), {kind}, {river.length:g} units out, ends at ({float(x[0]):.0f}, {float(y[0]):.0f})"
+
+
 def follow(river: Course, valleys) -> Course:
-  """`river` run along its valley floor, over `valleys`: the same course, as a `PathCourse`."""
+  """`river` run along its valley floor, over `valleys`: the same course, as a `PathCourse`. A river that does not taper, one that `--river-keep` carries
+  to the world's edge, must go its whole length: if its valley ends before that, at the head of the land that drains through it, there is no valley for it to
+  run along, and that is an error that says where."""
   path, _ = valleys.follow(river.point, river.out, river.length)
+  arc = float(np.hypot(*np.diff(path, axis=0).T).sum()) if len(path) > 1 else 0.0
+  if not river.taper and arc < river.length - 1.0:
+    raise TerrainError(f"river {river.k}, which --river-keep carries {river.length:g} units out to the world's edge, ends {arc:g} out, at "
+                       f"({path[-1][0]:g}, {path[-1][1]:g}), where its valley does: it has no valley to run along, and --river-valleys is for a survey's land; "
+                       f"carry it on its heading, without it")
   return PathCourse(river, path)
 
 

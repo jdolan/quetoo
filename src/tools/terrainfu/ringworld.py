@@ -15,8 +15,9 @@ a metre a pixel over the whole world. Needs numpy, scipy and Pillow.
 
 import sys
 
+from .brushes import TerrainError
 from .ringheights import SEED, coarse_land
-from .ringlines import DEPTH, LEVEL, RIVER_LENGTH, add_river_arguments, exits, lay_courses, profile_of_heightmap, river_rules, river_shape, world_courses  # noqa: F401
+from .ringlines import DEPTH, LEVEL, RIVER_LENGTH, add_river_arguments, describe, exits, lay_courses, profile_of_heightmap, river_rules, river_shape, world_courses  # noqa: F401
 
 WAVELENGTHS = (4000.0, 1600.0, 700.0, 300.0)
 WOODS = 0.12
@@ -182,7 +183,13 @@ def run(args) -> int:
   del woods
   # a river or a road that leaves the map goes on over the ring: the rivers' beds are cut into its heights, and both are painted
   edge = profile_of_heightmap(own, args.size, args.z_range)
-  rivers, roads = world_courses(np.asarray(terrain), args.size, bed=lambda river: river_shape(river, edge), **river_rules(args, args.ring_size, args.size))
+  try:
+    rivers, roads = world_courses(np.asarray(terrain), args.size, bed=lambda river: river_shape(river, edge), **river_rules(args, args.ring_size, args.size))
+  except TerrainError as e:
+    print(f"terrainfu ring-world: {e}", file=sys.stderr)
+    return 1
+  for river in rivers:
+    print(f"terrainfu ring-world: {describe(river)}", file=sys.stderr)
   lay_courses(world, heights, rivers, roads, half, rhi - rlo)
   world[at:at + inner, at:at + inner] = np.asarray(terrain.resize((inner, inner), Image.BILINEAR))
   Image.fromarray(np.round(np.clip(heights, 0.0, 1.0) * 65535.0).astype(np.uint16)).save(args.heightmap_out)
