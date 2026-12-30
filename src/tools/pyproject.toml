@@ -19,7 +19,6 @@ dependencies = [
 
 [project.scripts]
 ai-profile = "ai_profile:main"
-aircraftfu = "aircraftfu:main"
 brushfu = "brushfu:main"
 grassfu = "grassfu:main"
 sceneryfu = "sceneryfu:main"
@@ -47,4 +46,4 @@ verify-projects = "verify_projects:main"
 
 [tool.setuptools]
 packages = ["terrainfu"]
-py-modules = ["aces_lines", "aces_traffic", "ai_profile", "aofu", "aircraftfu", "blockfu", "bridgefu", "check_roads", "londonfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "skinfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]
+py-modules = ["aces_lines", "aces_traffic", "ai_profile", "aofu", "blockfu", "bridgefu", "check_roads", "londonfu", "brushfu", "grassfu", "mapfile", "sceneryfu", "skinfu", "standinfu", "terracefu", "matfu", "unpak", "mdl2obj", "md22obj", "md32obj", "md3", "md3fu", "tintfu", "objfu", "playerfu", "skyfu", "symbolicate_dmp", "toolcommon", "verify_projects"]

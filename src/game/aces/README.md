@@ -1660,7 +1660,7 @@ scripts in `scripts/aces`:
 - `acview.py` previews an aircraft without the game.
 - `LIVERIES.md` is the guide to painting a livery.
 
-`aircraftfu` in `src/tools` views one, with its crew, propeller and control surfaces, and moves its
+`aircraftfu --view` (aces-data's `tools/aircraftfu`) views one, with its crew, propeller and control surfaces, and moves its
 seats.
 
 In the game, with cheats enabled (`set g_cheats 1`, or alone on the server), a change to `aircraft`
