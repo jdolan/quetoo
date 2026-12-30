@@ -29,6 +29,8 @@ import numpy as np
 
 from toolcommon import at_pixels, load_rgb, open_image, smoothstep
 
+from .share import SHARE, Share
+
 # the mask's level at the front-line trenches, along the edges of its core
 LEVEL = 0.8
 # how much, at most, the water of a crater shines in the specular map, 110 of 255 (Jay's film, 28 Dec 2026): the four seasons share
@@ -345,7 +347,15 @@ class Front:
       # each crater's middle, anywhere in its cell, in texels from the middle of the first
       fall = rng.random((2, len(order)))
       cy, cx = (cy + fall[0]) * cell / texel - 0.5, (cx + fall[1]) * cell / texel - 0.5
-      self.craters(height, pale, level, cy, cx, radius / texel, depth, wet, texel, shape)
+      # the seasons of a picture dig the same craters but for the pools (`wet`) that a season fills: what they dig is kept for the next
+      def dig():
+        self.craters(height, pale, level, cy, cx, radius / texel, depth, wet, texel, shape)
+        return height, pale, level
+
+      dug = SHARE.get(Share.key("craters", pixels, texel, cy, cx, radius, depth, wet, shape), dig)
+      if dug[0] is not height:
+        for into, made in zip((height, pale, level), dug):
+          np.copyto(into, made)
     self.count = 0 if not len(index) else len(radius)
     # many overlapping craters do not dig without end: soften what is deepest, and keep the rims
     height = np.where(height < 0, -9.0 * np.tanh(-height / 9.0), height).astype(np.float32)
