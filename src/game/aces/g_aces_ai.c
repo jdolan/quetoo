@@ -1052,12 +1052,7 @@ static Box3 G_Ai_Edge(void) {
   if (!levelEdge.read) {
     levelEdge.read = true;
 
-    float b[4];
-    const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
-
-    if (chart && sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) == 4 && b[2] > b[0] && b[3] > b[1]) {
-      levelEdge.box = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
-    } else {
+    if (!G_ChartBounds(&levelEdge.box)) {
       const CollisionBsp *bsp = gi.Bsp();
       const Box3 world = bsp && bsp->numModels ? bsp->models[0].bounds : Box3_Null();
 

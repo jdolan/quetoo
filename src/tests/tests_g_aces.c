@@ -126,6 +126,15 @@ void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) {
 /**
  * @see tests_g_aces.h
  */
+int32_t testClientCenterPrints;
+
+void G_ClientCenterPrint(const GameClient *cl, const char *fmt, ...) {
+  testClientCenterPrints++;
+}
+
+/**
+ * @see tests_g_aces.h
+ */
 GameEntity testAllocatedEntities[8];
 int32_t testNumAllocatedEntities;
 
