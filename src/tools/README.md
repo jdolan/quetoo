@@ -203,7 +203,7 @@ lists a subcommand's options.
 | `terrainfu roadnet` | a map's roads between its hubs, as one chain of `path_corner` a road, which vehicles drive both ways | the terrain map, and the heightmap and a hubs file |
 | `terrainfu railnet` | a railway for each team, the flattest way between points chosen by hand, as one chain of `path_corner` a line, which trains run both ways | the heightmap, terrain map and front's mask, and a points file |
 | `terrainfu raillayer` | a map's first railway, drawn once as the layer `rails` of its `.xcf`, which the painter owns from then on | a layered `.xcf` and `_rails.ent` |
-| `terrainfu railgrade` | the earth a railway moves: the heightmap cut and banked so that its track keeps the rule, its bed level and its slopes at 1 in 1.5 | the heightmap and `_rails.ent`, and the terrain map for the roads that cross |
+| `terrainfu railgrade` | the earth a railway moves: the heightmap cut and banked so that its rails keep the rule, its bed level and its slopes at 1 in 1.5 | the heightmap and `_rails.ent`, and the terrain map for the roads that cross |
 | `terrainfu railshift` | a railway's lines moved sideways, a few tens of units, to where the earthworks that grade them are least | the heightmap made without grading, terrain map and front's mask, and the lines |
 | `terrainfu chart` | the in-game map's chart, a hand-drawn trench map of the terrain | the heightmap, terrain map, generated map and buildings manifest, and the front's mask |
 
@@ -244,10 +244,10 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   when the file has such a layer. A map that has them sets `<map>_AERODROMES` in aces-data's maps Makefile, which reads
   houses where the map's buildings are stood. The end of the name is the one exception to a layer belonging to a group by
   its start, and `APART` in `xcf.py` is the one place it is kept.
-- A layer `rails*` is the map's railway: each track's middle drawn as a line two pixels wide or so, wherever it is painted over half
+- A layer `rails*` is the map's railway: each line of rails' middle drawn as a line two pixels wide or so, wherever it is painted over half
   opaque. It is written as `NAME-rails.png`, a mask over the terrain's extent, only when something is painted there; the woods of
   the terrain map are cleared from under what is drawn, as from a road (and `--rails` is not read then: the drawing is the railway,
-  and not the last track laid), and `terrainfu railnet --drawn` lays the trains' track along it. Paint a railway there, and it is a
+  and not the last rails laid), and `terrainfu railnet --drawn` lays the trains' rails along it. Paint a railway there, and it is a
   railway: a line drawn that the map's rails file does not name stops `make rails-<map>` with an error.
 - `--grade-rails`, with `--rails FILE` a `.ent` and `--z-range LOW HIGH` the heights of the heightmap's black and white, lays the railway's
   earthworks (`terrainfu railgrade`) into the heightmap, after it is blurred and before the terrain map is cut: the cuttings, banks and road ramps,
@@ -255,7 +255,7 @@ terrainfu xcf cappy.xcf . --size 16224 --heightmap-pixels 1024
   `NAME-grade.png`, the mask of what the grading moved and the ring about it, for `terrainfu brushes --rail-footprint`. A map that does not say
   `--grade-rails` is made as it was, bit for bit.
 - `--rails FILE`, a railway's corners (`scenarios/<map>/_rails.ent`) or its mask, cuts the woods of the terrain map through under its
-  lines, as wide as a road is painted and a texel to each side, so that no tree stands on a track. It is never written in red, which is
+  lines, as wide as a road is painted and a texel to each side, so that no tree stands on rails. It is never written in red, which is
   the roads', and `NAME-houses.png` has no cutting.
 - The front is wherever its layer is painted over half opaque: the shelled ground as it shows from the air. Its mask
   is 1 inside the band, a half at its edges, and fades to nothing `--fade` / 2 (225 units) beyond them, as a front that
@@ -826,7 +826,7 @@ The `london` preset paints farmland about a city that `londonfu` builds house by
 `--houses LIST` is londonfu's list of terraces: each gets a roof, a garden or yard behind each of its houses and a
 pavement before it, and the ground between is small plots, mostly green. `--survey IMAGE` is a grey image of classes,
 which aces-data's `scripts/aces/london_survey.py` draws from Ordnance Survey's open data: main roads, painted as wood
-block and tar among the side streets' setts; railways' ballast and tracks, with green banks; squares with paths and
+block and tar among the side streets' setts; railways' ballast and rails, with green banks; squares with paths and
 trees, parks of grass with paths from gate to gate, cemeteries and allotments. The open ground of the inner city that no
 park holds is works' yards and waste. It needs `--city`:
 
@@ -934,8 +934,8 @@ lines are the same with them and without.
 
 `--rails FILE` paints a railway (`terrainfu/rails.py`): FILE is the `path_corner`s of the map's `_rails.ent`, whose straights between corners
 are what a train drives, painted dead straight (corners no more than about 30 m apart on a curve), or, where a map has none yet,
-`<map>-rails.png`, white, the track's middle, a line two of the terrain map's pixels wide, whose lines are found as the roads' are (thinned at
-its own pixels, spurs pruned, smoothed), and follow its steps a little. A single track is a bed of pale grey
+`<map>-rails.png`, white, the rails' middle, a line two of the terrain map's pixels wide, whose lines are found as the roads' are (thinned at
+its own pixels, spurs pruned, smoothed), and follow its steps a little. A single line of rails is a bed of pale grey
 ballast 5 units wide with a dark band of sleepers and rails 3 wide down it, each at its own colour all along the line, whatever field it
 crosses, counted in sixteen parts of each texel so that it is as dark all along as it is wide, standing 0.3 units over the ground (divided by the roughness, as the other relief of the crops is), laid before the roads, which
 cross it as they cross anything. A texel of the 8k ground is 1.5 to 2.4 units, so the bed is two or three texels and the sleepers one or
@@ -1222,7 +1222,7 @@ terrainfu bridges cappy-terrain.png cappy-bridges.json --hubs vehicles/cappy.jso
 Lays a map's railways: a line or two for each team, from the back edge in to a railhead, or parallel to the front, which serve the
 front from their side. A line is a short list of points, in `scripts/aces/vehicles/<map>-rails.json`, that an engineer would
 give: its first is where it comes in, its last the railhead, and the points between draw the way. The tool finds the flattest line
-from the first to the last that stays within the line's `corridor` of the polyline the points draw, and measures it. The track
+from the first to the last that stays within the line's `corridor` of the polyline the points draw, and measures it. The rails
 itself is painted by `terrainfu ground`, `chart` and `mask` (`--rails`, `terrainfu/rails.py`), from the `_rails.ent` that this writes.
 
 ```sh
@@ -1241,7 +1241,7 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
 
 - `--drawn PNG` takes the lines from what is drawn, the layer `rails` of the map's .xcf as `terrainfu xcf` writes it (`NAME-rails.png`):
   each line of the file is the drawing that starts nearest its first point, within 1,200 units, turned to start there, and the file
-  keeps what a drawing cannot say, its `name` and `team`. The track is the drawing resampled and smoothed no more than a curve needs
+  keeps what a drawing cannot say, its `name` and `team`. The rails are the drawing resampled and smoothed no more than a curve needs
   to be no tighter than the line's `radius` (the report says by how much, and how far from the drawing it lies: no more than a few
   units on a gentle line). The search, `corridor`, `band` and `edge` are not used: a drawn line is as drawn, and the report measures it
   (its grades, what it crosses, how near the front, whether it stands in water or on kept-off ground, which are errors) and warns where
@@ -1253,8 +1253,8 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   lines, which seed a map's first railway as the points file's search does, and which `terrainfu raillayer` then draws in the layer. A
   drawn line lays through a city, where every field is a village: the villages are not forbidden to a drawn line, and the report
   warns, once, how far it stands in one.
-- `--check-only ENT --drawn PNG` lays nothing: it reads a `_rails.ent` back against the drawing and exits 1 where the track lies
-  more than 120 units from the drawing, or the drawing from the track. aces-data's `make check-rails-<map>` runs it.
+- `--check-only ENT --drawn PNG` lays nothing: it reads a `_rails.ent` back against the drawing and exits 1 where the rails lie
+  more than 120 units from the drawing, or the drawing from the rails. aces-data's `make check-rails-<map>` runs it.
 - The file is JSON with `//` comments. A line has a `name` (the corner names are built on it), a `team`, at least two `points`
   in world units, and optionally a `corridor` (units from the polyline within which the line may move to flatter ground; none
   means the whole map), a `band` (`[near, far]`, units from the front, on the side of its first point; the first point and the
@@ -1281,7 +1281,7 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
   unit of its arc (15 to 29 units on a 300-unit curve).
 - `--graded` says the heightmap is a graded map's (`terrainfu xcf --grade-rails`, `terrainfu railgrade`): the corners' heights and the grades the rule
   is measured by are read from the heightmap at its own resolution, bilinear, and not from the ground smoothed by 30 units over the 25-unit work
-  grid, which fills in a bed 12 across. A line laid along its drawing (`--drawn`) is the drawing's, whatever the ground, so that the track of a
+  grid, which fills in a bed 12 across. A line laid along its drawing (`--drawn`) is the drawing's, whatever the ground, so that the rails of a
   graded map is where its earthworks were made, and a second `make rails-<map>` after the grading only gives the corners the graded heights.
 - `test_railnet.py` tests the router on a flat ground, a ridge with a saddle, water and an edge, the rule, the corners and the file,
   and a drawn line laid as it is drawn, its curve eased, the pairing of drawings with lines and its errors, and the check.
@@ -1290,7 +1290,7 @@ terrainfu railnet cappy --points vehicles/cappy-rails.json --images build/aces/i
 
 Draws a map's first railway, `scenarios/<map>/_rails.ent`, as a layer of its layered GIMP file named `rails`, over all the others: dark,
 two of the terrain map's pixels wide as a road is. From then on that layer is the railway: the painter moves it, `terrainfu xcf` writes it
-as `<map>-rails.png`, the woods are cleared from under it, and `terrainfu railnet --drawn` lays the track along it. `terrainfu railnet`'s
+as `<map>-rails.png`, the woods are cleared from under it, and `terrainfu railnet --drawn` lays the rails along it. `terrainfu railnet`'s
 search lays a map's first railway and is not run again after this; the layer is what is kept.
 So this seeds the layer once, and stops where the file has a layer of the name already, which is the painter's, unless `--replace` says to
 draw it again from `_rails.ent`, which loses what the painter has done to it. `terrainfu xcf` takes a layer into a group by the start of its
@@ -1313,18 +1313,18 @@ is 2.5 units to each side of the line.
 ### terrainfu railgrade
 
 `terrainfu railgrade HEIGHTMAP RAILS OUT --size UNITS --z-range LOW HIGH [--terrain IMG] [--footprint IMG]` lays a railway's earthworks into a
-heightmap, as a railway's navvies did: where the ground climbs more than a train can, it cuts through and banks across, and the track holds
+heightmap, as a railway's navvies did: where the ground climbs more than a train can, it cuts through and banks across, and the rails hold
 the rule `terrainfu railnet` measures (4% at worst and 2% on the mean, over 200 m) by the least earth that does it. It works along each line
 of `_rails.ent`, and:
 
-- Lays the track's profile, a linear programme (HiGHS, through SciPy) of a height every 10 m, which stays within `AIM` (97%) of the rule
+- Lays the rails' profile, a linear programme (HiGHS, through SciPy) of a height every 10 m, which stays within `AIM` (97%) of the rule
   by the same windows `railnet` measures, bends no faster than a vertical curve of 3 km radius, so that a train does not kink where its
   grade changes, and strays from the ground by the least that it can. It minimises the deepest cutting or highest bank first, and then, within
   `SLACK` (5%) of that, the earth moved. Each end lies on the ground, so that the line meets the land with no step.
-- Lays the bed level across, as wide as `BED` (3.5 units each side of the track) or a texel of the heightmap, whichever is more, and slopes the
+- Lays the bed level across, as wide as `BED` (3.5 units each side of the rails) or a texel of the heightmap, whichever is more, and slopes the
   cutting and bank sides back to the ground at 1 in 1.5. No wall, and no step at either end.
-- Meets a road that crosses it, that is red in `--terrain` and runs 40 or less along the track, on the ground where the track is within
-  half a unit of it, and otherwise brings the road up or down to the track over a ramp of 6%, and no step.
+- Meets a road that crosses it, that is red in `--terrain` and runs 40 or less along the rails, on the ground where the rails are within
+  half a unit of it, and otherwise brings the road up or down to the rails over a ramp of 6%, and no step.
 - Moves only the pixels that it moves by `TOUCHED` (0.1) or more, and `--footprint` is a mask of those, and the ring about them, which the
   woods are cleared from: pixels outside it are bit for bit as the painter made them, so a map that is not graded is not changed.
 - Reads the graded heightmap again, as `railnet` does, and stops with an error if a line does not keep the rule, or if the ends are too
@@ -1342,7 +1342,7 @@ mean of its corners.
 railway's lines sideways, as a surveyor would, to where `terrainfu railgrade` has least to do. `terrainfu railnet` finds a line on the ground smoothed over
 30 units, and the cuttings and banks come from the relief that is finer than that; this reads the heightmap at its own resolution (`railnet.Ground`'s
 `exact`), over images that were made without grading, and writes the lines as points, `{"lines": [[[x, y], ...]]}`, which `railnet --drawn` lays the
-track along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` in aces-data's Makefile).
+rails along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` in aces-data's Makefile).
 
 - Each line is carried by an offset at every station of its own, 10 units apart, at most `--reach` either side, along the line's normal.
 - One place at a time, from the line as it is: a swing of the offsets, of a width of 100, 200 or 400 units, either way by 6 to 48, about the stations where
@@ -1357,8 +1357,8 @@ track along and `raillayer` draws, as a surveyed line is (`<map>_RAILS_SURVEY` i
 
 It says, for each line, the deepest departure, the earth (the departures added, times 10 units), the deepest cutting and the highest bank, before and after.
 Its figures are for the line as it writes it, and a profile that begins and ends on the ground, as `railgrade`'s does: a line that begins on a slope, at a
-tunnel's mouth, shows a bank there that the track may not have, since the layer's drawing is traced from a mask and the track begins a few cells inside it.
-`terrainfu xcf --grade-rails` says what the track laid has.
+tunnel's mouth, shows a bank there that the rails may not have, since the layer's drawing is traced from a mask and the rails begin a few cells inside it.
+`terrainfu xcf --grade-rails` says what the rails laid have.
 The tests are in `test_railshift.py`, on made-up ground with a spur across the line and a gap in it.
 
 ### terrainfu chart
@@ -1383,7 +1383,7 @@ terrainfu chart cappy-heightmap.png cappy-chart.jpg --size 16224 16224 --z-range
   it the source terrain map, not the one with its woods cleared: the chart clears them itself, and draws what stood.
   Both teams' trenches are in the same black ink, as the chart is the same image for both; the game draws friend and
   foe over it in blue and red. Beyond the front the chart is the chart without it, pixel for pixel.
-- `--rails FILE` draws the railway (`terrainfu/rails.py`, the corners of `_rails.ent` or `<map>-rails.png`: white, the track's middle, two
+- `--rails FILE` draws the railway (`terrainfu/rails.py`, the corners of `_rails.ent` or `<map>-rails.png`: white, the rails' middle, two
   terrain-map pixels wide) as a heavy black line with a cross-tie every few pixels, over the roads, as a trench map's railways are.
 - The image is `--pixels` square (default 4096) and covers the terrain's whole extent, which is centered on the
   origin, edge to edge, north up: a world position (x, y) is at ((x + size / 2) / size, (size / 2 - y) / size) of it.
@@ -1534,7 +1534,7 @@ blockfu --paint textures/aces/roofs.jpg
   the chart shows them.
 - `--rails RAILS` keeps the blocks off a railway as `--along` does off a road, from a map's `_rails.ent` and not the roads': no block
   stands within 7 units (`terrainfu`'s `rails.KEEP_OFF`, the half width of the Ordnance Survey's bed of 13 across) of any straight
-  of its `path_corner` chains. A railway is painted in the terrain map as a street, and a track is not one: the hulls are cut from its
+  of its `path_corner` chains. A railway is painted in the terrain map as a street, and rails are not one: the hulls are cut from its
   strips as from a road's, so that nothing is built on the line.
 - `--along ROADS` and `--streets WIDTH` stand no block within a lane of a street's middle: `--lane MAIN SIDE` units, 4 and 3
   by default, either side of a main road's (painted 3.5 units or more from its middle to its edge) or a side road's. A block's
@@ -1559,6 +1559,12 @@ bridgefu --paint textures/aces
 - A deck is a slab of stone as wide as the road and a parapet of a unit each side, its top level with the ground at both ends and sloped
   between, and a pier on the river bed wherever a span would be longer than 13 units. A lifted deck has a ramp of road at each end. A vehicle
   rests on whatever is solid beneath it, and needs no more.
+- A deck that stands `ARCH_FROM` (25) units or more over the ground, anywhere along it, is a viaduct: round arches of about `ARCH_SPAN` (60) between piers of
+  `PIER_TOP` (7) that widen to their foot by `PIER_BATTER` (1 in 20), each arch a half circle of `ARCH_CHORDS` strips of stone, side by side, from its
+  intrados up to the deck, `CROWN` (2.5) under it; a thicker deck with a cornice and the parapets over them. One arch is over the river, the width of
+  the water and `RIVER_MARGIN` or `ARCH_SPAN`, and each side's length is shared in equal arches, so that no bay is a sliver (where less than half an
+  arch is left, the river's arch goes on to the end). The ends are blocks of stone in the banks. Its blocks are `STONE_SCALE` (2) times a low bridge's. A
+  viaduct is some 180 brushes at 600 long.
 - Its top is `aces/bridge-road` and the rest `aces/bridge-stone`, each 4 units across its 1024 pixels, so that a block is a mason's and the
   gravel a road-maker's. `--paint DIR` draws both, with their `_norm` and `_spec` maps and `.mat`s.
   It draws the road again as `bridge-road-autumn`, `-spring` and `-winter`, the same metal under the tone of the painted roads of that
@@ -1636,7 +1642,7 @@ It needs numpy, Pillow and scikit-image.
 ## skinfu
 
 Lays a skin on the ground: a strip of one texture along each of a map's lines, as thin models just above the ground's facets. It is
-what is wider and finer than the ground's own texture can draw (a track's sleepers and rails are a texel or less at 8k) and does not
+what is wider and finer than the ground's own texture can draw (a railway's sleepers and rails are a texel or less at 8k) and does not
 stand out of the ground as a brush would. It runs in the map's pipe after terracefu, whose cobbles it is made of, and before standinfu:
 
 ```sh
@@ -1659,7 +1665,7 @@ skinfu.py --lines _rails.ent --roads _roads.ent --map cappy.map --models models/
   texture's second half: the crossing's rails and boards, and clear but for them, so that the road under shows.
 - `--map` reads the ground from a baked .map in a file, brush by brush and only what lies near the lines, so that a skin can be laid
   and looked at without running the map's pipe again; it needs `--entities`, which holds the models' `misc_model`s and writes no map.
-- `--paint` draws the railway's texture, 1024 by 256 texels of a centimetre, that tiles along the track: ballast of stones a few
+- `--paint` draws the railway's texture, 1024 by 256 texels of a centimetre, that tiles along the rails: ballast of stones a few
   centimetres across, with a ragged, alpha-tested edge, sleepers 0.64 m apart and 2.6 m long, rails at the 1.435 m gauge, and on its right
   half a level crossing's; with its normal and specular maps, and all three for winter. It is the same for every map, and is one
   material, `mapobjects/rails/rails`, with `alpha_test`.

@@ -1,19 +1,19 @@
-"""terrainfu railgrade: grades a heightmap along a railway's track, as a railway's builders would, with a cutting through a rise and a bank across a dip.
+"""terrainfu railgrade: grades a heightmap along a railway's rails, as a railway's builders would, with a cutting through a rise and a bank across a dip.
 
-A track that the ground does not let hold the rule (a grade of 4% over 200 units at the most, and 2% on the mean: `terrainfu railnet`) needs
+Rails that the ground does not let hold the rule (a grade of 4% over 200 units at the most, and 2% on the mean: `terrainfu railnet`) needs
 earth moved, and this moves the least that does it, before anything else reads the heightmap, so that the brushes, the corners' heights, the
 trees, the houses and the ground's relief all agree:
 
-  1. The track is the straights of a map's `_rails.ent`, sampled every STEP units. Its profile, the track's height at each sample, is the one
+  1. The rails are the straights of a map's `_rails.ent`, sampled every STEP units. Their profile, the rails' height at each sample, is the one
      of least earthwork (the sum of its departures from the ground, found by linear programming) that never climbs more than the rule's peak over
      a step, holds the rule's mean, bends no faster than a vertical curve of VERTICAL units' radius, so that a train does not kink, and begins
      and ends on the ground, so that there is no step at either end. It is within AIM of the rule, which the grades that are measured after
      (railnet's, over the heightmap, bilinear) then hold.
-  2. A road that crosses the track is met level: where the profile lies within PIN of the ground at the crossing it is made to lie on it, which
-     moves the track less than any ramp would move the road, and elsewhere the road is brought up or down to the track over a ramp of
+  2. A road that crosses the rails is met level: where the profile lies within PIN of the ground at the crossing it is made to lie on it, which
+     moves the rails less than any ramp would move the road, and elsewhere the road is brought up or down to the rails over a ramp of
      ROAD_GRADE at the steepest, its own bed and slopes, so that no lorry meets a step.
   3. The heightmap is graded to it. The bed is level across and as wide as the ballast asks, a little wider (BED each side of the line, or a
-     texel, where the heightmap's are wider: the track's height is read from it bilinear, and must be the bed's); the sides of a cutting or a
+     texel, where the heightmap's are wider: the rails' height is read from it bilinear, and must be the bed's); the sides of a cutting or a
      bank slope back to the ground at SIDE, 1 in 1.5, as earth stands, and no steeper; there are no walls. Land that the grade leaves alone is left as
      it is, pixel for pixel, and nothing is changed beyond the footprint that the report gives.
 
@@ -39,14 +39,14 @@ AIM = 0.97  # the share of the rule's peak and mean that the profile is held to,
 BED = 3.5  # the bed's half width: the ballast is 5 units wide, and the bed is a little wider
 SIDE = 1.0 / 1.5  # the rise of a slope to its run: earth stands at 1 in 1.5
 VERTICAL = 3000.0  # the radius of the vertical curves, in units, a railway's usual: the profile's grade changes no faster than 1 / VERTICAL a unit
-PIN = 0.5  # a crossing where the profile lies this near the ground, in units, is made to lie on it; further, the road is ramped to the track
-LEVEL = 0.1  # a crossing that the track lies within this of the ground needs no ramp
+PIN = 0.5  # a crossing where the profile lies this near the ground, in units, is made to lie on it; further, the road is ramped to the rails
+LEVEL = 0.1  # a crossing that the rails lie within this of the ground need no ramp
 SLACK = 1.05  # the profile may cut or bank this much deeper than it must, to move less earth in all (on Verdun's south-east line, 3% less earth for a bank 40% higher)
 ROAD_GRADE = 0.06  # the steepest a road's ramp climbs, in units to a unit
-ROAD_RUN = 40.0  # a stretch of painted road along the track that is longer than this is a road that runs by it, and is not a crossing
-NEAREST = 16  # how many of the track's samples each pixel of the footprint is graded against
+ROAD_RUN = 40.0  # a stretch of painted road along the rails that is longer than this is a road that runs by it, and is not a crossing
+NEAREST = 16  # how many of the rails' samples each pixel of the footprint is graded against
 TOUCHED = 0.1  # a pixel that the grading moves less than this, in units, is left as it was, and is no part of the footprint
-SAMPLE = 2.0  # the track is sampled this far apart for the bed
+SAMPLE = 2.0  # the rails are sampled this far apart for the bed
 
 
 class GradeError(TerrainMapError):
@@ -73,7 +73,7 @@ def profile(ground, step: float, pins=(), peak: float = RULE_PEAK / 100.0 * AIM,
   ground = np.asarray(ground, dtype=np.float64)
   n = len(ground)
   if n < 3:
-    raise GradeError("a track of fewer than three stations cannot be graded")
+    raise GradeError("rails of fewer than three stations cannot be graded")
   w = max(1, int(round(WINDOW / step)))
   m = max(n - w, 0)
   # variables: the heights z[0..n), the departures t[0..n) with t >= |z - ground|, the windows' u[0..m) with u >= |z[j + w] - z[j]|, and the deepest, T
@@ -132,8 +132,8 @@ def profile(ground, step: float, pins=(), peak: float = RULE_PEAK / 100.0 * AIM,
 
 
 def crossings(points, roads, size: float, step: float = SAMPLE):
-  """The places where the track crosses a painted road: [(station index, x, y)], each the middle of a run of road along the track. `roads` is the
-  terrain map's red as booleans. A run that is longer than ROAD_RUN is a road that runs by the track, and is none."""
+  """The places where the rails cross a painted road: [(station index, x, y)], each the middle of a run of road along the rails. `roads` is the
+  terrain map's red as booleans. A run that is longer than ROAD_RUN is a road that runs by the rails, and is none."""
   pts = np.asarray(points)
   seg = np.hypot(*np.diff(pts, axis=0).T)
   at = np.concatenate(([0.0], np.cumsum(seg)))
@@ -161,7 +161,7 @@ def crossings(points, roads, size: float, step: float = SAMPLE):
 
 
 def bed_of(points, heights, step: float = SAMPLE):
-  """The samples of the track `step` apart for the bed: their (x, y) and heights, which `heights` gives at the stations `points`, interpolated."""
+  """The samples of the rails `step` apart for the bed: their (x, y) and heights, which `heights` gives at the stations `points`, interpolated."""
   pts = np.asarray(points)
   at = np.concatenate(([0.0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))))
   fine = np.arange(0.0, at[-1] + step * 0.5, step)
@@ -169,11 +169,12 @@ def bed_of(points, heights, step: float = SAMPLE):
   return np.column_stack((np.interp(fine, at, pts[:, 0]), np.interp(fine, at, pts[:, 1]))), np.interp(fine, at, heights)
 
 
-def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SIDE, vertical: float = VERTICAL):
+def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SIDE, vertical: float = VERTICAL, ramps: bool = True):
   """Grades the heightmap `z`, in units and `size` across, along `lines`, polylines of (x, y). `roads`, the terrain map's red as booleans (of any
-  size), are the roads that the track meets level. Returns the graded heights, the footprint (a boolean image of the pixels that were changed
+  size), are the roads that the rails meet level. Returns the graded heights, the footprint (a boolean image of the pixels that were changed
   and those that touch them) and a report, a dict: `lines`, one dict to each line, and the whole's `volume` (cut, banked), `touched`, `texel`
-  and `bed`, the bed's half width as the heightmap's texels allow it."""
+  and `bed`, the bed's half width as the heightmap's texels allow it. `ramps` False leaves out the ramps of the roads that the rails cross above
+  or below its level, and grades the rails' own bed and banks alone."""
   from scipy.ndimage import binary_dilation, distance_transform_edt
   z = np.asarray(z, dtype=np.float64)
   n = z.shape[0]
@@ -182,7 +183,7 @@ def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SID
   texel = size / (n - 1)
   half = max(bed, texel)
   road_mask = blocks(roads, n) if roads is not None else None
-  tracks, found = [], []
+  beds, found = [], []
   for number, line in enumerate(lines, 1):
     pts = resample(line, STEP)
     step = float(np.hypot(*np.diff(pts, axis=0).T).sum() / (len(pts) - 1))
@@ -201,7 +202,7 @@ def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SID
     low, high = int(np.argmin(deviation)), int(np.argmax(deviation))
     ramps = [(x, y, float(ground[s] - levels[s]), float(levels[s])) for s, x, y in crossed
              if s not in pinned and abs(ground[s] - levels[s]) > LEVEL]
-    tracks.append(bed_of(pts, levels))
+    beds.append(bed_of(pts, levels))
     found.append({
       "line": number, "length": float(step * (len(pts) - 1)), "start": tuple(float(v) for v in pts[0]),
       "cut": float(max(0.0, -deviation[low])), "cut_at": tuple(float(v) for v in pts[low]),
@@ -211,25 +212,25 @@ def grade(z, size: float, lines, roads=None, bed: float = BED, side: float = SID
       "crossings": len(crossed), "pinned": len(pinned), "ramped": len(ramps), "ramps": ramps,
       "points": pts, "levels": levels, "ground": ground,
     })
-  track_xy = np.vstack([t[0] for t in tracks])
-  track_z = np.concatenate([t[1] for t in tracks])
+  rails_xy = np.vstack([t[0] for t in beds])
+  rails_z = np.concatenate([t[1] for t in beds])
   cut_seeds, bank_seeds = [], []
   for r in found:
-    for x, y, d, level in r["ramps"]:
+    for x, y, d, level in (r["ramps"] if ramps else []):
       seeds = ramp_seeds(road_mask, size, (x, y), abs(d) / ROAD_GRADE, level, d, texel)
       (cut_seeds if d > 0 else bank_seeds).append(seeds)
   most = max([r["cut"] for r in found] + [r["bank"] for r in found] + [0.0])
   reach = half + (most + 1.0) / side + texel
-  # the pixels within reach of the track, or of a ramp, are those that the footprint may hold
+  # the pixels within reach of the rails, or of a ramp, are those that the footprint may hold
   marks = np.zeros((n, n), dtype=bool)
-  for xy in [track_xy, *[s[0] for s in cut_seeds + bank_seeds]]:
+  for xy in [rails_xy, *[s[0] for s in cut_seeds + bank_seeds]]:
     if len(xy):
       marks[np.clip(np.round((size / 2 - xy[:, 1]) / texel).astype(int), 0, n - 1), np.clip(np.round((xy[:, 0] + size / 2) / texel).astype(int), 0, n - 1)] = True
   near = distance_transform_edt(~marks) * texel <= reach + texel
   r0, c0 = np.nonzero(near)
   px = np.column_stack((c0 * texel - size / 2, size / 2 - r0 * texel))
   ground = z[r0, c0]
-  upper, lower, bed_z, nearest = surface(px, (track_xy, track_z), half, side, reach)
+  upper, lower, bed_z, nearest = surface(px, (rails_xy, rails_z), half, side, reach)
   for seeds in cut_seeds:
     upper = np.minimum(upper, cone(px, seeds, half, side, reach, True))
   for seeds in bank_seeds:
@@ -255,11 +256,11 @@ def neighbours(tree, px, k: int, reach: float):
   return d, at
 
 
-def surface(px, track, bed: float, side: float, reach: float):
-  """What the track's samples, ((x, y), heights), allow at `px`: the highest the ground may stand (the least, over the samples, of the sample's
+def surface(px, rails, bed: float, side: float, reach: float):
+  """What the rails' samples, ((x, y), heights), allow at `px`: the highest the ground may stand (the least, over the samples, of the sample's
   height and `side` of the distance beyond `bed` from it), the lowest it may, the bed's height at the nearest sample and how far that is."""
   from scipy.spatial import cKDTree
-  xy, h = track
+  xy, h = rails
   d, at = neighbours(cKDTree(xy), px, min(NEAREST, len(xy)), reach)
   found = np.isfinite(d)
   zq = h[np.minimum(at, len(h) - 1)]
@@ -285,8 +286,8 @@ def cone(px, seeds, bed: float, side: float, reach: float, up: bool):
   return np.where(found, zq - side * beyond, -np.inf).max(axis=1)
 
 
-def ramp_seeds(road_mask, size: float, centre, run: float, z_track: float, delta: float, texel: float):
-  """The pixels of a painted road within `run` of a crossing at `centre`, and the heights of the ramp there: the track's height, which the
+def ramp_seeds(road_mask, size: float, centre, run: float, z_rails: float, delta: float, texel: float):
+  """The pixels of a painted road within `run` of a crossing at `centre`, and the heights of the ramp there: the rails' height, which the
   road climbs away from at ROAD_GRADE, `delta` being the ground's height above it at the crossing. As ([(x, y)], [z])."""
   n = road_mask.shape[0]
   per = (n - 1) / size
@@ -301,7 +302,7 @@ def ramp_seeds(road_mask, size: float, centre, run: float, z_track: float, delta
   keep = t <= half
   x, y, t = x[keep], y[keep], t[keep]
   sign = 1.0 if delta > 0 else -1.0
-  return np.column_stack((x, y)), z_track + sign * ROAD_GRADE * t
+  return np.column_stack((x, y)), z_rails + sign * ROAD_GRADE * t
 
 
 def blocks(mask, n: int):
@@ -360,7 +361,7 @@ def add_arguments(p):
   p.add_argument("output", help="the graded heightmap to write, 16 bit, the size of the heightmap")
   p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units")
   p.add_argument("--z-range", type=float, nargs=2, required=True, metavar=("LOW", "HIGH"), help="the z of the heightmap's black and white")
-  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map, whose red are the roads that the track crosses level")
+  p.add_argument("--terrain", metavar="IMAGE", help="the terrain map, whose red are the roads that the rails cross level")
   p.add_argument("--footprint", metavar="IMAGE", help="writes the footprint as an image, white where the grading touched")
 
 

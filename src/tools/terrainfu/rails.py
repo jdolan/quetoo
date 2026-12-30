@@ -1,18 +1,18 @@
 """terrainfu rails: how a railway is drawn, on the ground and on the chart.
 
 A map's railway is a set of lines, and they are what the trains drive: `scenarios/<map>/_rails.ent`, the `path_corner`s of the
-railway's net, whose straights between corners are the track, dead straight or an even curve, as a railway is. The ground, the chart
+railway's net, whose straights between corners are the rails, dead straight or an even curve, as a railway is. The ground, the chart
 and the grass read them from there. Where a map has no such file yet, its lines are found from a mask over the terrain map's extent,
-`<map>-rails.png`: white, the track's middle, a line two of the terrain map's pixels wide (as the roads' are, `roadwidths.road_lines`:
+`<map>-rails.png`: white, the rails' middle, a line two of the terrain map's pixels wide (as the roads' are, `roadwidths.road_lines`:
 the mask thinned at its own pixels, its spurs pruned, its bends smoothed), which follows the mask's steps a little; the mask is for what
-must keep clear of the line, the woods, and the grass. A single track is drawn about the lines, at the ground's texels:
+must keep clear of the line, the woods, and the grass. A single line of rails is drawn about the lines, at the ground's texels:
 
   the bed        pale grey ballast 5 units wide, over the fields, standing a little above them
   the sleepers   their ends and the rails, a dark band down the middle of it, 3 wide
-  a road         painted after it, so that where a road crosses, the track is a road's pale crossing
+  a road         painted after it, so that where a road crosses, the rails are a road's pale crossing
 
 A texel of the ground is 1.5 to 2.4 units, so the bed is two or three texels and the sleepers one or two, and a rail cannot be told from a
-sleeper: a pale line with a dark core, which is what a track is from the air at a few hundred units. Both are laid at their full
+sleeper: a pale line with a dark core, which is what rails are from the air at a few hundred units. Both are laid at their full
 colour, as ballast is one stone all along the line: the field that they lie on does not tint them, but at the soft edge of the texels.
 Each texel holds how much of it the bed and the sleepers cover, counted in sixteen parts of it, each a soft step a part wide, so that the
 core is as dark all along the line as it is wide, and does not come and go with where the line falls among the texels.
@@ -33,7 +33,7 @@ SNOW_SHARE = 0.3
 CHART_LINE = 1.8
 CHART_TIES = 6.0
 CHART_REACH = 2.4
-# how far from a railway's track nothing is built, in units: the half width of its bed, which the Ordnance Survey draws 13 across (blockfu, londonfu and roadnet)
+# how far from a railway's rails nothing is built, in units: the half width of its bed, which the Ordnance Survey draws 13 across (blockfu, londonfu and roadnet)
 KEEP_OFF = 7.0
 # the lines are sampled this far apart, in units, and a texel is counted in this many parts to a side
 STEP = 0.25

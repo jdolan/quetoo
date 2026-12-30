@@ -21,7 +21,7 @@ RANGE = (0.0, 200.0)
 
 
 def ground(height):
-  """A ground of SIZE units square, `height(x, y)` in units, whose heights the track is read from exactly."""
+  """A ground of SIZE units square, `height(x, y)` in units, whose heights the rails are read from exactly."""
   cols = np.arange(N) * CELL - SIZE / 2
   x, y = np.meshgrid(cols, -cols)
   heights = (np.vectorize(height)(x, y) / (RANGE[1] - RANGE[0])).astype(np.float32)

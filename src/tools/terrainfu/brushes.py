@@ -278,6 +278,18 @@ def build_terrain(sample, size, cell: int, z_range, base: int = None, water=None
 
   xs, ys = (list(lines[0]), list(lines[1])) if lines else (grid_lines(sx, cell), grid_lines(sy, cell))
   height = lambda x, y: lo + (hi - lo) * sample((x - xs[0]) / sx, (y - ys[0]) / sy)
+  if hasattr(sample, "image"):
+    def grid(px, py):
+      """The heights at every (x, y) of the lines `px` and `py`, as an array of a row to each y: the same as `height` at each, bilinear, all at once."""
+      import numpy as np
+      from scipy.ndimage import map_coordinates
+      image = np.asarray(sample.image, dtype=np.float64) / sample.peak
+      h, w = image.shape
+      cols = (np.asarray(px, dtype=np.float64) - xs[0]) / sx * (w - 1)
+      rows = (1.0 - (np.asarray(py, dtype=np.float64) - ys[0]) / sy) * (h - 1)
+      rr, cc = np.meshgrid(rows, cols, indexing="ij")
+      return lo + (hi - lo) * map_coordinates(image, [rr, cc], order=1, mode="nearest")
+    height.grid = grid
   zs = [[floor(height(x, y) + 0.5) for x in xs] for y in ys]
 
   flip = []
@@ -1299,6 +1311,9 @@ def add_arguments(p):
   p.add_argument("--water-streams", action="store_true",
                  help="hold a river narrower than 40 m on a fall of 0.12 or more to the ground that touches it, where its water would lie a dozen "
                       "metres under the hillside (default: plan it as every river is)")
+  p.add_argument("--water-depth", type=float, default=None, metavar="UNITS",
+                 help="takes the water from the painting's layers, with nothing planned: its surface is the heightmap's where the terrain map is blue, in whole "
+                      "quarters of a unit, and its bed lies this deep under it where the water is densest, less where its opacity is lower")
   p.add_argument("--water-river-depth", type=float, default=WATER_RIVER_DEPTH,
                  help=f"how far a river's bed lies below its water where the blue is densest, away from its shores "
                       f"(default {WATER_RIVER_DEPTH:g})")
@@ -1366,8 +1381,8 @@ def run(args) -> int:
         from terrainfu.water import WaterSpec, read_blue
       except ImportError as e:
         raise MapError(f"--water needs numpy, scipy and scikit-image: {e}") from e
-      spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_river_depth, args.water_pond_depth,
-                       args.water_freeboard, args.water_max_below, getattr(args, "water_streams", False))
+      spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_depth or args.water_river_depth, args.water_pond_depth,
+                       args.water_freeboard, args.water_max_below, getattr(args, "water_streams", False), layered=bool(args.water_depth))
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
                             args.water_refine, args.water_margin, args.tolerance, args.finest, args.shore,
                             args.shore_width, zones=zones, zone_finest=zone_finest)

@@ -113,7 +113,7 @@ class LayTests(unittest.TestCase):
 
   def test_a_crossing_changes_the_texture_it_takes(self):
     line, kinds = skinfu.split(np.array([(-100.0, 0.0), (100.0, 0.0)]), [(95.0, 105.0)])
-    self.assertEqual(kinds, ["track", "crossing", "track"])
+    self.assertEqual(kinds, ["rails", "crossing", "rails"])
     pieces = skinfu.lay([(line, kinds)], terracefu.Facets(flat()))
     inside = [corners for corners, coordinates, _ in pieces if all(abs(c[0]) <= 5.0 + 1e-6 for c in corners)]
     self.assertTrue(inside)
@@ -121,7 +121,7 @@ class LayTests(unittest.TestCase):
       us = {round(u, 3) for u, _ in coordinates}
       if all(abs(c[0]) <= 5.0 + 1e-6 for c in corners):
         self.assertTrue(all(0.5 <= u <= 1.0 for u in us), us)
-        # and lies over what lies at the track's height, as a street's cobbles do
+        # and lies over what lies at the rails' height, as a street's cobbles do
         self.assertTrue(all(abs(c[2] - (10.0 + skinfu.RAILS.lift + 0.15)) < 1e-6 for c in corners))
       elif all(abs(c[0]) >= 5.0 - 1e-6 for c in corners):
         self.assertTrue(all(0.0 <= u <= 0.5 for u in us), us)
@@ -149,7 +149,7 @@ class CrossingTests(unittest.TestCase):
 
   def test_split_cuts_a_line_where_asked_and_keeps_its_length(self):
     points, kinds = skinfu.split(np.array([(0.0, 0.0), (50.0, 0.0), (50.0, 50.0)]), [(40.0, 60.0)])
-    self.assertEqual(kinds, ["track", "crossing", "crossing", "track"][:len(points) - 1])
+    self.assertEqual(kinds, ["rails", "crossing", "crossing", "rails"][:len(points) - 1])
     self.assertEqual(len(points), len(kinds) + 1)
     self.assertAlmostEqual(sum(math.dist(a, b) for a, b in zip(points, points[1:])), 100.0)
 
@@ -202,7 +202,7 @@ class ModelTests(unittest.TestCase):
 
 @unittest.skipIf(skinfu is None, "needs numpy and the tools' modules")
 class PaintTests(unittest.TestCase):
-  def test_the_texture_tiles_along_the_track_and_the_rails_stand_at_their_gauge(self):
+  def test_the_texture_tiles_along_the_rails_and_the_rails_stand_at_their_gauge(self):
     from PIL import Image
     with tempfile.TemporaryDirectory() as t:
       skinfu.paint(t, 1914)
@@ -210,7 +210,7 @@ class PaintTests(unittest.TestCase):
         self.assertTrue((Path(t) / name).exists(), name)
       im = np.asarray(Image.open(Path(t) / "rails.png"))
       self.assertEqual(im.shape, (256, 1024, 4))
-      # the track half: the rails' heads, the brightest of each row, are the gauge and a head's width apart, at a centimetre a texel
+      # the rails half: the rails' heads, the brightest of each row, are the gauge and a head's width apart, at a centimetre a texel
       row = im[100, :512, :3].astype(float).sum(axis=1)
       left, right = int(np.argmax(row[:256])), 256 + int(np.argmax(row[256:]))
       self.assertAlmostEqual(right - left, skinfu.GAUGE + skinfu.HEAD, delta=2.0)
