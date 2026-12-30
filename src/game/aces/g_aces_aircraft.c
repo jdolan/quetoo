@@ -226,6 +226,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->killTime = 0;
   memset(s->damage, 0, sizeof(s->damage));
   s->blow = NULL;
+  memset(&s->collision, 0, sizeof(s->collision));
 
   // and no report of the last aircraft's damage, which its pilot would read in this one
   memset(s->damageReport, 0, sizeof(s->damageReport));

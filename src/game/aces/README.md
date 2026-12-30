@@ -181,10 +181,19 @@ of a fight, a flare or their own team's flak. `sv_minClients` fills a match with
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
   nearly head on, destroy each other. What breaks away falls all the way to the ground. A collision is no
-  one's victory: each pilot it brings down has crashed, unless an enemy's bullets had struck them before,
-  which are credited as for any crash. A god's
+  one's victory: each pilot it brings down has crashed, unless an enemy had done them damage before, enough
+  to be credited with their downing (see Kills and obituaries). A god's
   aircraft (`god`, with `g_cheats`) loses nothing in a collision, and tears free of an aircraft it
   would have tangled with, but striking the ground still kills it.
+- **Kills and obituaries.** An aircraft's destruction, however it came, credits a kill (5 points) to the enemy
+  pilot who did it the most damage, if that was over 40 points: a bullet does 10. Every other who did it damage
+  is an assist's point. So a crash, a collision or a fire after the damage is a shooting down, as guns' own are, and
+  with no pilot over 40 it is no one's kill, and costs the pilot a frag. A gunner's rounds are his pilot's. The
+  obituaries are plain, with no icon: "Udet was shot down by Bishop", or "destroyed on the ground by" one that
+  stood where it was struck; with no one credited, "crashed", "collided with Bishop" (or "flew into a balloon") if it
+  went down within 30 seconds of the collision, "went down in flames", "was killed in an explosion" and, for `kill`,
+  "abandoned the aircraft". A gun on the ground is told of by what it is for: "was brought down by Archie", "was cut
+  down by a machine gun", "flew into a barrage from", and "shot up by" the pilot who is credited, "was finished by" the gun.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
 - **Artillery.** Batteries of field guns and howitzers shell the trenches, and whatever flies low over
   them: their shells fly, whistle as they pass, and burst, and the guns' reports carry for kilometres.

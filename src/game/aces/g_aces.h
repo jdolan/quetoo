@@ -46,6 +46,19 @@
 #define G_ASSIST_POINTS 1
 
 /**
+ * @brief The damage, in points, that the pilot who did an aircraft the most must have done it, from when it
+ * spawned until it was destroyed, to be credited with downing it. A bullet does 10. With less than that done
+ * by any pilot, a crash or a collision, or a death by fire, is nobody's kill, and costs its pilot a frag.
+ */
+#define G_KILL_DAMAGE 40.f
+
+/**
+ * @brief How long, in milliseconds, after two aircraft collide a death by crashing is a death of the collision:
+ * what it broke away falls all the way to the ground.
+ */
+#define G_COLLISION_FATAL 30000
+
+/**
  * @brief The structures an airframe breaks up into: the left wings, the right wings and the tail.
  */
 #define G_NUM_STRUCTURES 3
@@ -222,10 +235,20 @@ typedef struct {
 
   /**
    * @brief The points of damage each other client has done it since it spawned, by their
-   * number: its death, however it comes, is credited to the one who did the most, and an assist to
-   * every other. A teammate's damage is not counted.
+   * number: its death, however it comes, is credited to the one who did the most, if that is over
+   * `G_KILL_DAMAGE`, and an assist to every other. A teammate's damage is not counted.
    */
   float damage[MAX_CLIENTS];
+
+  /**
+   * @brief What it last collided with, and when, in game time: the other aircraft's entity, or a balloon's.
+   * A pilot who then dies by crashing within `G_COLLISION_FATAL` is told of as a collision's death, if no one is
+   * credited with it. None until a collision has cost it something.
+   */
+  struct {
+    const GameEntity *with;
+    uint32_t time;
+  } collision;
 
   /**
    * @brief The entity whose damage it took last: if that kills its pilot, the blow that their obituary
@@ -2512,8 +2535,9 @@ void G_ClientWorldAngles_Aces(GameClient *cl);
 void G_ClientAnimation_Aces(GameClient *cl);
 
 /**
- * @return Whoever did the dead pilot the most damage since they spawned, who is credited with downing
- * them however they came down; or, if no other struck them, whoever dealt the blow.
+ * @return Whoever did the dead pilot the most damage since they spawned, if that is over `G_KILL_DAMAGE`:
+ * they are credited with downing them however they came down, by guns, by a crash after the damage, or by a
+ * collision. Or, if no pilot did enough, whoever dealt the blow, if anyone.
  */
 GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod);
 
@@ -2599,10 +2623,13 @@ void G_Prop_Forget(GameProp *props, size_t size, int32_t count, int32_t client);
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
 
 /**
- * @brief Tells of a pilot whom a gun on the ground killed by the gun, as `G_GroundGun_Title` names it,
- * and by what it is for: a field piece's shell that they flew into, or that found them on the ground; an
- * anti-aircraft gun's flak, "Archie"; or a machine gun's bullets. One whom an enemy pilot had shot up
- * first, who is credited with the death, the gun finished. Every other death is the common game's.
+ * @brief Tells of an aircraft's pilot's death, plainly, with no icon. One whom a pilot is credited with
+ * downing, whatever dealt the blow: "was shot down by", or, on the ground, "was destroyed on the ground by".
+ * One whom a gun on the ground killed, by the gun, as `G_GroundGun_Title` names it, and by what it is
+ * for: a field piece's shell that they flew into, or that found them on the ground; an anti-aircraft gun's
+ * flak, "Archie"; or a machine gun's bullets; and "shot up by" the pilot, "and finished by" the gun, if a pilot
+ * is credited. And for no one's kill, what it was: a collision with an aircraft or a balloon, a crash, a fire,
+ * an explosion, or the aircraft abandoned (`kill`). The few deaths that no aircraft suffers are the common game's.
  */
 void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
 

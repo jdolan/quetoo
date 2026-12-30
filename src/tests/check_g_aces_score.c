@@ -61,8 +61,8 @@ START_TEST(gunner_killed_in_flight_dies)
 END_TEST
 
 /**
- * @brief The pilot who did the most damage to the aircraft is credited with downing it, though another
- * struck the blow; and with no damage done, the one who struck it is.
+ * @brief The pilot who did the most damage to the aircraft, if it was over `G_KILL_DAMAGE`, is credited with
+ * downing it, though another struck the blow; and with none done enough, the one who struck it is, if anyone.
  */
 START_TEST(kill_credit_goes_to_the_most_damage)
   {
@@ -72,7 +72,7 @@ START_TEST(kill_credit_goes_to_the_most_damage)
 
     ck_assert_ptr_eq(&testEntities[2], G_ClientKiller_Aces(victim, &testEntities[2], 0));
 
-    gameAircraft[0].damage[1] = 30.f;
+    gameAircraft[0].damage[1] = 50.f;
     gameAircraft[0].damage[2] = 10.f;
     ck_assert_ptr_eq(&testEntities[1], G_ClientKiller_Aces(victim, &testEntities[2], 0));
 
@@ -80,9 +80,129 @@ START_TEST(kill_credit_goes_to_the_most_damage)
     gameAircraft[0].damage[0] = 500.f;
     ck_assert_ptr_eq(&testEntities[1], G_ClientKiller_Aces(victim, &testEntities[2], 0));
 
-    // and a pilot who has left is none's
+    // and a pilot who has left is none's, nor is a pilot who did it too little
     testEntities[1].inUse = false;
+    ck_assert_ptr_null(G_ClientKiller_Aces(victim, NULL, 0));
+
+    gameAircraft[0].damage[2] = 60.f;
     ck_assert_ptr_eq(&testEntities[2], G_ClientKiller_Aces(victim, NULL, 0));
+  }
+END_TEST
+
+/**
+ * @brief A pilot is credited with a downing by more than 40 points of damage, whichever of the damage that the
+ * aircraft took was the most, and not by less, nor by 40; many pilots' damage that is each less is none's.
+ */
+START_TEST(kill_credit_needs_more_than_forty_damage)
+  {
+    GameClient *victim = Test_Client(0, NULL, NULL);
+    Test_Client(1, NULL, NULL);
+    Test_Client(2, NULL, NULL);
+
+    gameAircraft[0].damage[1] = G_KILL_DAMAGE;
+    ck_assert_ptr_null(G_ClientKiller_Aces(victim, NULL, MOD_FALLING));
+
+    gameAircraft[0].damage[1] = G_KILL_DAMAGE + .5f;
+    ck_assert_ptr_eq(&testEntities[1], G_ClientKiller_Aces(victim, NULL, MOD_FALLING));
+
+    // two who did it 30 each, a hundred together, did it none of them enough
+    gameAircraft[0].damage[1] = gameAircraft[0].damage[2] = 30.f;
+    ck_assert_ptr_null(G_ClientKiller_Aces(victim, NULL, MOD_FALLING));
+
+    // and the one who did it the most is credited, though the others did it enough too
+    gameAircraft[0].damage[1] = 45.f;
+    gameAircraft[0].damage[2] = 80.f;
+    ck_assert_ptr_eq(&testEntities[2], G_ClientKiller_Aces(victim, NULL, MOD_FALLING));
+  }
+END_TEST
+
+/**
+ * @brief The common game's obituary, which aces defers to for what no aircraft suffers.
+ */
+static void Test_FormatObituaryCommon(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
+  Str_Copy(obituary, "common", size);
+}
+
+/**
+ * @brief The text of the obituary of a pilot whose aircraft was brought down, as `G_FormatObituary_Aces` tells it.
+ */
+static const char *Test_Obituary(const GameClient *cl, const GameEntity *attacker, uint32_t mod) {
+
+  static char obituary[MAX_PRINT_MSG];
+  G_FormatObituary_Aces(cl, attacker, mod, obituary, sizeof(obituary));
+
+  // plain: no icon, which the common game's are written with, between colons
+  ck_assert_ptr_null(strchr(obituary, ':'));
+
+  return obituary;
+}
+
+/**
+ * @brief An aircraft that a pilot is credited with downing was shot down by them, however it fell: by guns, a crash after
+ * the damage, a collision, fire or a bomb; or destroyed on the ground, where it stood; and their own team's is a team kill.
+ * With no pilot credited it crashed, collided with the aircraft or balloon that it last met, burned, was blown up, or
+ * was abandoned; and what no aircraft suffers is the common game's.
+ */
+START_TEST(obituary_is_plain_and_tells_how_the_aircraft_fell)
+  {
+    gamePrevious.FormatObituary = Test_FormatObituaryCommon;
+    gameLevel.teams = true;
+    gameLevel.time = 100000;
+
+    GameClient *udet = Test_Client(0, NULL, NULL), *bishop = Test_Client(1, NULL, NULL);
+    Str_Copy(udet->persistent.netName, "Udet", sizeof(udet->persistent.netName));
+    Str_Copy(bishop->persistent.netName, "Bishop", sizeof(bishop->persistent.netName));
+    udet->persistent.team = &gameTeamList[TEAM_BLUE];
+    bishop->persistent.team = &gameTeamList[TEAM_RED];
+
+    GameEntity *shooter = &testEntities[1];
+    GameEntity world = { 0 };
+
+    // credited: shot down, whatever dealt the blow, and even a crash
+    for (uint32_t mod = 0; mod < 5; mod++) {
+      const uint32_t mods[] = { MOD_MACHINEGUN, MOD_FALLING, MOD_FIREBALL, MOD_EXPLOSIVE, MOD_SUICIDE };
+      ck_assert_str_eq(Test_Obituary(udet, shooter, mods[mod]), "Udet was shot down by Bishop");
+    }
+
+    ck_assert_str_eq(Test_Obituary(udet, shooter, MOD_MACHINEGUN | MOD_FRIENDLY_FIRE),
+                     "Udet was shot down by Bishop (^1TEAMKILL^7)");
+
+    // a pilot who is struck where they stand is destroyed there; one that crashed, though on the ground at last, was shot down
+    udet->ps.pmState.flags |= PMF_ON_GROUND;
+    ck_assert_str_eq(Test_Obituary(udet, shooter, MOD_MACHINEGUN), "Udet was destroyed on the ground by Bishop");
+    ck_assert_str_eq(Test_Obituary(udet, shooter, MOD_FALLING), "Udet was shot down by Bishop");
+    udet->ps.pmState.flags |= PMF_CRASHED;
+    ck_assert_str_eq(Test_Obituary(udet, shooter, MOD_EXPLOSIVE), "Udet was shot down by Bishop");
+    udet->ps.pmState.flags &= ~(PMF_ON_GROUND | PMF_CRASHED);
+
+    // not credited: it was what it was
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FALLING), "Udet crashed");
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FIREBALL), "Udet went down in flames");
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_EXPLOSIVE), "Udet was killed in an explosion");
+    ck_assert_str_eq(Test_Obituary(udet, udet->entity, MOD_SUICIDE), "Udet abandoned the aircraft");
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_TRIGGER_HURT), "common");
+
+    // a collision, told by what it was with, for as long as what it broke away falls
+    gameAircraft[0].collision.with = shooter;
+    gameAircraft[0].collision.time = gameLevel.time - 1000;
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FALLING), "Udet collided with Bishop");
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FIREBALL), "Udet collided with Bishop");
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_SUICIDE), "Udet abandoned the aircraft");
+
+    // and if they had done it the damage, it was a shoot down
+    ck_assert_str_eq(Test_Obituary(udet, shooter, MOD_FALLING), "Udet was shot down by Bishop");
+
+    gameAircraft[0].collision.time = gameLevel.time - G_COLLISION_FATAL - 1;
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FALLING), "Udet crashed");
+
+    gameAircraft[0].collision.time = gameLevel.time - 1000;
+    shooter->inUse = false;
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FALLING), "Udet collided with another aircraft");
+    shooter->inUse = true;
+
+    GameBalloon *balloon = Test_SpawnBalloon("{ \"classname\" \"func_balloon_team2\" \"height\" \"1500\" }", &gameTeamList[TEAM_BLUE]);
+    gameAircraft[0].collision.with = balloon->ent;
+    ck_assert_str_eq(Test_Obituary(udet, &world, MOD_FALLING), "Udet flew into a balloon");
   }
 END_TEST
 
@@ -783,6 +903,8 @@ END_TEST
 void Test_AddGameScoreTests(TCase *tcase) {
 
   tcase_add_test(tcase, kill_credit_goes_to_the_most_damage);
+  tcase_add_test(tcase, kill_credit_needs_more_than_forty_damage);
+  tcase_add_test(tcase, obituary_is_plain_and_tells_how_the_aircraft_fell);
   tcase_add_test(tcase, gunner_killed_in_flight_dies);
   tcase_add_test(tcase, kill_and_assist_credit);
   tcase_add_test(tcase, no_assist_against_a_teammate);
