@@ -1,177 +1,134 @@
-#pragma clang diagnostic ignored "-Wmissing-prototypes"
-#pragma clang diagnostic ignored "-Wmissing-braces"
-
 #include <metal_stdlib>
 #include <simd/simd.h>
 
 using namespace metal;
 
-template<typename T, size_t Num>
-struct spvUnsafeArray
+struct _24
 {
-    T elements[Num ? Num : 1];
-    
-    thread T& operator [] (size_t pos) thread
-    {
-        return elements[pos];
-    }
-    constexpr const thread T& operator [] (size_t pos) const thread
-    {
-        return elements[pos];
-    }
-    
-    device T& operator [] (size_t pos) device
-    {
-        return elements[pos];
-    }
-    constexpr const device T& operator [] (size_t pos) const device
-    {
-        return elements[pos];
-    }
-    
-    constexpr const constant T& operator [] (size_t pos) const constant
-    {
-        return elements[pos];
-    }
-    
-    threadgroup T& operator [] (size_t pos) threadgroup
-    {
-        return elements[pos];
-    }
-    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
-    {
-        return elements[pos];
-    }
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
 };
 
-struct Voxels
+struct _31
 {
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2[2];
+    int _m3;
+    int _m4;
+    float _m5;
+    float _m6;
+    float4x4 _m7[8];
 };
 
-struct DirectionalLight
+struct _33
 {
-    float4 direction;
-    float4 color;
-    float4 texels[2];
-    int cascades;
-    int layer;
-    float clouds;
-    float fade;
-    float4x4 shadows[8];
+    int4 _m0;
+    float4x4 _m1;
+    float4x4 _m2;
+    float4x4 _m3;
+    float4x4 _m4;
+    _24 _m5;
+    float4 _m6;
+    float4 _m7;
+    float4 _m8;
+    float2 _m9;
+    int _m10;
+    int _m11;
+    packed_float3 _m12;
+    float _m13;
+    float _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    int _m18;
+    int _m19;
+    float _m20;
+    float _m21;
+    int _m22;
+    int _m23;
+    int _m24;
+    int _m25;
+    int _m26;
+    int _m27;
+    float2 _m28;
+    _31 _m29[2];
+    float4 _m30;
+    float4 _m31;
+    float4 _m32;
+    float4 _m33;
+    float _m34;
+    float _m35;
+    float _m36;
+    float _m37;
+    float4 _m38;
+    float4 _m39;
+    float4 _m40;
+    float4 _m41;
 };
 
-struct uniformsBlock
+struct _49
 {
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float4 fogColor;
-    float4 fogParams;
-    float4 fogBounds;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-    int numDirectionalLights;
-    float2 fogHorizon;
-    DirectionalLight directionalLights[2];
-    float4 skyTint;
-    float4 sunDirection;
-    float4 sunColor;
-    float4 sunGlow;
-    float fogOpacity;
-    float fogCeiling;
-    float fogAbove;
-    float fogFalloff;
-    float4 moonDirection;
-    float4 moonColor;
-    float4 cloudShadowMap;
-    float4 cloudShadowProjection;
+    float4 _m0;
+    float2 _m1;
+    float2 _m2;
+    float2 _m3;
+    float2 _m4;
+    float2 _m5;
+    float2 _m6;
+    int _m7;
+    float _m8;
+    float _m9;
+    float _m10;
+    float _m11;
+    float _m12;
+    float _m13;
+    int _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    float _m18;
+    float _m19;
+    float _m20;
+    float _m21;
+    float _m22;
+    float _m23;
+    float _m24;
+    float _m25;
+    float _m26;
+    float _m27;
 };
-
-struct materialBlock
-{
-    float4 color;
-    float2 stOrigin;
-    float2 stretch;
-    float2 scroll;
-    float2 scale;
-    float2 terrain;
-    float2 warp;
-    int surface;
-    float alphaTest;
-    float roughness;
-    float hardness;
-    float specularity;
-    float parallax;
-    float parallaxPlane;
-    int flags;
-    float pulse;
-    float drift;
-    float rotate;
-    float dirtmap;
-    float lighting;
-    float emissive;
-    float lerp;
-    float shell;
-    float envmap;
-    float fadeNear;
-    float fadeFar;
-    float neutralColor;
-    float neutralAlpha;
-};
-
-constant spvUnsafeArray<float, 8> _123 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
-    float3 cubemapCoord [[user(locn0)]];
-    float4 stageColor [[user(locn1)]];
+    float3 m_20 [[user(locn0)]];
+    float4 m_47 [[user(locn1)]];
     float4 gl_Position [[position, invariant]];
 };
 
 struct main0_in
 {
-    float3 inPosition [[attribute(0)]];
+    float3 m_12 [[attribute(0)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _35 [[buffer(0)]], constant materialBlock& material [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant _33& _35 [[buffer(0)]], constant _49& _51 [[buffer(1)]])
 {
     main0_out out = {};
-    float4 position = float4(in.inPosition, 1.0);
-    out.cubemapCoord = float3((_35.skyProjection * position).xyz);
-    out.stageColor = float4(1.0);
-    if ((material.flags & 4) == 4)
+    float4 _18 = float4(in.m_12, 1.0);
+    out.m_20 = float3((_35._m3 * _18).xyz);
+    out.m_47 = float4(1.0);
+    if ((_51._m14 & 4) == 4)
     {
-        out.stageColor = material.color;
+        out.m_47 = _51._m0;
     }
-    if ((material.flags & 512) == 512)
+    if ((_51._m14 & 512) == 512)
     {
-        out.stageColor.w *= ((sin((((float(_35.ticks) * 0.001000000047497451305389404296875) + material.drift) * material.pulse) * 3.1415927410125732421875) + 1.0) * 0.5);
+        out.m_47.w *= ((sin((fma(float(_35._m11), 0.001000000047497451305389404296875, _51._m16) * _51._m15) * 3.1415927410125732421875) + 1.0) * 0.5);
     }
-    float4x4 _111 = _35.projection3D * _35.view;
-    float4 _113 = _111 * position;
+    float4x4 _111 = _35._m1 * _35._m2;
+    float4 _113 = _111 * _18;
     out.gl_Position = _113;
     return out;
 }

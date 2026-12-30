@@ -1,89 +1,92 @@
-#pragma clang diagnostic ignored "-Wmissing-prototypes"
-
 #include <metal_stdlib>
 #include <simd/simd.h>
 
 using namespace metal;
 
-struct blendBlock
+struct _119
 {
-    float4 weights;
-    float4 yaws;
-    int4 face;
+    float4 _m0;
+    float4 _m1;
+    int4 _m2;
 };
 
 struct main0_out
 {
-    float4 outColor [[color(0)]];
+    float4 m_211 [[color(0)]];
 };
 
-static inline __attribute__((always_inline))
-float3 faceDirection(thread const int& index, thread const float2& st)
+fragment main0_out main0(constant _119& _121 [[buffer(0)]], texturecube<float> _156 [[texture(0)]], texturecube<float> _177 [[texture(1)]], texturecube<float> _197 [[texture(2)]], sampler _156Smplr [[sampler(0)]], sampler _177Smplr [[sampler(1)]], sampler _197Smplr [[sampler(2)]], float4 gl_FragCoord [[position]])
 {
-    switch (index)
+    main0_out out = {};
+    float2 _132 = ((gl_FragCoord.xy / float2(float(_121._m2.y))) * 2.0) - float2(1.0);
+    float3 _397;
+    switch (_121._m2.x)
     {
         case 0:
         {
-            return float3(1.0, -st.y, -st.x);
+            _397 = float3(1.0, -_132.y, -_132.x);
+            break;
         }
         case 1:
         {
-            return float3(-1.0, -st.y, st.x);
+            _397 = float3(-1.0, -_132.y, _132.x);
+            break;
         }
         case 2:
         {
-            return float3(st.x, 1.0, st.y);
+            _397 = float3(_132.x, 1.0, _132.y);
+            break;
         }
         case 3:
         {
-            return float3(st.x, -1.0, -st.y);
+            _397 = float3(_132.x, -1.0, -_132.y);
+            break;
         }
         case 4:
         {
-            return float3(st.x, -st.y, 1.0);
+            _397 = float3(_132.x, -_132.y, 1.0);
+            break;
         }
         default:
         {
-            return float3(-st.x, -st.y, -1.0);
+            _397 = float3(-_132.x, -_132.y, -1.0);
+            break;
         }
     }
-}
-
-static inline __attribute__((always_inline))
-float3 turn(thread const float3& dir, thread const float& yaw)
-{
-    float c = cos(yaw);
-    float s = sin(yaw);
-    return float3((c * dir.x) - (s * dir.y), (s * dir.x) + (c * dir.y), dir.z);
-}
-
-fragment main0_out main0(constant blendBlock& _121 [[buffer(0)]], texturecube<float> textureDay [[texture(0)]], texturecube<float> textureGolden [[texture(1)]], texturecube<float> textureNight [[texture(2)]], sampler textureDaySmplr [[sampler(0)]], sampler textureGoldenSmplr [[sampler(1)]], sampler textureNightSmplr [[sampler(2)]], float4 gl_FragCoord [[position]])
-{
-    main0_out out = {};
-    float2 st = ((gl_FragCoord.xy / float2(float(_121.face.y))) * 2.0) - float2(1.0);
-    int param = _121.face.x;
-    float2 param_1 = st;
-    float3 dir = faceDirection(param, param_1);
-    float3 color = float3(0.0);
-    if (_121.weights.x > 0.0)
+    float3 _398;
+    if (_121._m0.x > 0.0)
     {
-        float3 param_2 = dir;
-        float param_3 = _121.yaws.x;
-        color += (textureDay.sample(textureDaySmplr, turn(param_2, param_3), level(0.0)).xyz * _121.weights.x);
+        float _286 = cos(_121._m1.x);
+        float _288 = sin(_121._m1.x);
+        _398 = _156.sample(_156Smplr, float3(fma(_286, _397.x, -(_288 * _397.y)), fma(_288, _397.x, _286 * _397.y), _397.z), level(0.0)).xyz * _121._m0.x;
     }
-    if (_121.weights.y > 0.0)
+    else
     {
-        float3 param_4 = dir;
-        float param_5 = _121.yaws.y;
-        color += (textureGolden.sample(textureGoldenSmplr, turn(param_4, param_5), level(0.0)).xyz * _121.weights.y);
+        _398 = float3(0.0);
     }
-    if (_121.weights.z > 0.0)
+    float3 _399;
+    if (_121._m0.y > 0.0)
     {
-        float3 param_6 = dir;
-        float param_7 = _121.yaws.z;
-        color += (textureNight.sample(textureNightSmplr, turn(param_6, param_7), level(0.0)).xyz * _121.weights.z);
+        float _315 = cos(_121._m1.y);
+        float _317 = sin(_121._m1.y);
+        _399 = _398 + (_177.sample(_177Smplr, float3(fma(_315, _397.x, -(_317 * _397.y)), fma(_317, _397.x, _315 * _397.y), _397.z), level(0.0)).xyz * _121._m0.y);
     }
-    out.outColor = float4(color, 1.0);
+    else
+    {
+        _399 = _398;
+    }
+    float3 _400;
+    if (_121._m0.z > 0.0)
+    {
+        float _344 = cos(_121._m1.z);
+        float _346 = sin(_121._m1.z);
+        _400 = _399 + (_197.sample(_197Smplr, float3(fma(_344, _397.x, -(_346 * _397.y)), fma(_346, _397.x, _344 * _397.y), _397.z), level(0.0)).xyz * _121._m0.z);
+    }
+    else
+    {
+        _400 = _399;
+    }
+    out.m_211 = float4(_400, 1.0);
     return out;
 }
 

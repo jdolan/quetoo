@@ -55,88 +55,89 @@ float4x4 spvInverse4x4(float4x4 m)
     return (det != 0.0f) ? (adj * (1.0f / det)) : m;
 }
 
-struct Voxels
+struct _30
 {
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
 };
 
-struct DirectionalLight
+struct _37
 {
-    float4 direction;
-    float4 color;
-    float4 texels[2];
-    int cascades;
-    int layer;
-    float clouds;
-    float fade;
-    float4x4 shadows[8];
+    float4 _m0;
+    float4 _m1;
+    float4 _m2[2];
+    int _m3;
+    int _m4;
+    float _m5;
+    float _m6;
+    float4x4 _m7[8];
 };
 
-struct uniformsBlock
+struct _39
 {
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float4 fogColor;
-    float4 fogParams;
-    float4 fogBounds;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-    int numDirectionalLights;
-    float2 fogHorizon;
-    DirectionalLight directionalLights[2];
-    float4 skyTint;
-    float4 sunDirection;
-    float4 sunColor;
-    float4 sunGlow;
-    float fogOpacity;
-    float fogCeiling;
-    float fogAbove;
-    float fogFalloff;
-    float4 moonDirection;
-    float4 moonColor;
-    float4 cloudShadowMap;
-    float4 cloudShadowProjection;
+    int4 _m0;
+    float4x4 _m1;
+    float4x4 _m2;
+    float4x4 _m3;
+    float4x4 _m4;
+    _30 _m5;
+    float4 _m6;
+    float4 _m7;
+    float4 _m8;
+    float2 _m9;
+    int _m10;
+    int _m11;
+    packed_float3 _m12;
+    float _m13;
+    float _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    int _m18;
+    int _m19;
+    float _m20;
+    float _m21;
+    int _m22;
+    int _m23;
+    int _m24;
+    int _m25;
+    int _m26;
+    int _m27;
+    float2 _m28;
+    _37 _m29[2];
+    float4 _m30;
+    float4 _m31;
+    float4 _m32;
+    float4 _m33;
+    float _m34;
+    float _m35;
+    float _m36;
+    float _m37;
+    float4 _m38;
+    float4 _m39;
+    float4 _m40;
+    float4 _m41;
 };
 
 struct main0_out
 {
-    float3 cubemapCoord [[user(locn0)]];
-    float4 stageColor [[user(locn1)]];
+    float3 m_80 [[user(locn0)]];
+    float4 m_86 [[user(locn1)]];
     float4 gl_Position [[position, invariant]];
 };
 
-vertex main0_out main0(constant uniformsBlock& _41 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
+vertex main0_out main0(constant _39& _41 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])
 {
     main0_out out = {};
-    float2 ndc = float2((int(gl_VertexIndex) == 1) ? 3.0 : (-1.0), (int(gl_VertexIndex) == 2) ? 3.0 : (-1.0));
-    float3x3 _54 = float3x3(_41.view[0].xyz, _41.view[1].xyz, _41.view[2].xyz);
-    float4 point = spvInverse4x4(_41.projection3D * float4x4(float4(_54[0].x, _54[0].y, _54[0].z, 0.0), float4(_54[1].x, _54[1].y, _54[1].z, 0.0), float4(_54[2].x, _54[2].y, _54[2].z, 0.0), float4(0.0, 0.0, 0.0, 1.0))) * float4(ndc, 0.5, 1.0);
-    out.cubemapCoord = point.xyz * float3(-1.0, 1.0, 1.0);
-    out.stageColor = float4(1.0);
-    float4 _97 = float4(ndc, 0.0, 1.0);
+    bool _16 = int(gl_VertexIndex) == 1;
+    float _19 = _16 ? 3.0 : (-1.0);
+    bool _22 = int(gl_VertexIndex) == 2;
+    float _23 = _22 ? 3.0 : (-1.0);
+    out.m_80 = (spvInverse4x4(_41._m1 * float4x4(float4(_41._m2[0].xyz, 0.0), float4(_41._m2[1].xyz, 0.0), float4(_41._m2[2].xyz, 0.0), float4(0.0, 0.0, 0.0, 1.0))) * float4(_19, _23, 0.5, 1.0)).xyz * float3(-1.0, 1.0, 1.0);
+    out.m_86 = float4(1.0);
+    float4 _97 = float4(_19, _23, 0.0, 1.0);
     out.gl_Position = _97;
     return out;
 }
