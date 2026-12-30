@@ -164,7 +164,7 @@ jobs:
       uses: actions/cache@v5
       with:
         path: /usr/local
-        key: macos-deps-arm64-sdl3-${{ needs.resolve-deps.outputs.sdl3-sha }}-${{ needs.resolve-deps.outputs.objectively-sha }}-${{ needs.resolve-deps.outputs.objectivelygpu-sha }}-${{ needs.resolve-deps.outputs.objectivelymvc-sha }}
+        key: macos-deps-arm64-O2-sdl3-${{ needs.resolve-deps.outputs.sdl3-sha }}-${{ needs.resolve-deps.outputs.objectively-sha }}-${{ needs.resolve-deps.outputs.objectivelygpu-sha }}-${{ needs.resolve-deps.outputs.objectivelymvc-sha }}
 
     - name: Checkout Objectively
       if: steps.cache-deps.outputs.cache-hit != 'true'
@@ -177,7 +177,7 @@ jobs:
       if: steps.cache-deps.outputs.cache-hit != 'true'
       working-directory: Objectively
       run: |
-        export CFLAGS="-I${HOMEBREW_PREFIX}/include"
+        export CFLAGS="-g -O2 -I${HOMEBREW_PREFIX}/include"
         export LDFLAGS="-L${HOMEBREW_PREFIX}/lib"
         export PKG_CONFIG_PATH="${HOMEBREW_PREFIX}/lib/pkgconfig:${PKG_CONFIG_PATH}"
         autoreconf -i
@@ -196,7 +196,7 @@ jobs:
       if: steps.cache-deps.outputs.cache-hit != 'true'
       working-directory: ObjectivelyGPU
       run: |
-        export CFLAGS="-I${HOMEBREW_PREFIX}/include"
+        export CFLAGS="-g -O2 -I${HOMEBREW_PREFIX}/include"
         export LDFLAGS="-L${HOMEBREW_PREFIX}/lib"
         export PKG_CONFIG_PATH="${HOMEBREW_PREFIX}/lib/pkgconfig:${PKG_CONFIG_PATH}"
         autoreconf -i
@@ -215,7 +215,7 @@ jobs:
       if: steps.cache-deps.outputs.cache-hit != 'true'
       working-directory: ObjectivelyMVC
       run: |
-        export CFLAGS="-I${HOMEBREW_PREFIX}/include"
+        export CFLAGS="-g -O2 -I${HOMEBREW_PREFIX}/include"
         export LDFLAGS="-L${HOMEBREW_PREFIX}/lib"
         export PKG_CONFIG_PATH="${HOMEBREW_PREFIX}/lib/pkgconfig:${HOMEBREW_PREFIX}/opt/openal-soft/lib/pkgconfig:${PKG_CONFIG_PATH}"
         autoreconf -i
