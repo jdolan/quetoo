@@ -203,7 +203,10 @@ vec2 blur(in vec2 uv, in vec2 axis) {
       continue;
     }
     const vec2 tap = textureLod(textureInput, uv + axis * float(i), 0.0).rg;
-    const float w = 1.0 - smoothstep(0.0, float(abs(i)) * (0.03 * center.g + 0.25 * pass.z), abs(tap.g - center.g));
+    // a tap within the tolerance counts in full, and one within twice it in part: a hard step of depth, as at
+    // the foot of a strut, leaves no taps of its own surface to take the pattern out
+    const float tolerance = float(abs(i)) * (0.03 * center.g + 0.25 * pass.z);
+    const float w = 1.0 - smoothstep(tolerance, 2.0 * tolerance, abs(tap.g - center.g));
     sum += tap.r * w;
     weights += w;
   }
