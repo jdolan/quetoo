@@ -128,9 +128,9 @@ START_TEST(check_R_InstanceMatrix) {
 /**
  * @brief Allocates a model, which has bounds and a mesh with an identity transform, and no GPU.
  */
-static RenderModel *Test_Model(RenderMeshModel *mesh) {
+static RenderModel *Test_ModelNamed(RenderMeshModel *mesh, const char *name) {
 
-  RenderModel *model = (RenderModel *) R_AllocMedia("models/check_r_instance/tris.obj", sizeof(RenderModel), R_MEDIA_MODEL);
+  RenderModel *model = (RenderModel *) R_AllocMedia(name, sizeof(RenderModel), R_MEDIA_MODEL);
 
   mesh->config.world.transform = Mat4_Identity();
 
@@ -140,6 +140,10 @@ static RenderModel *Test_Model(RenderMeshModel *mesh) {
 
   R_RegisterMedia((RenderMedia *) model);
   return model;
+}
+
+static RenderModel *Test_Model(RenderMeshModel *mesh) {
+  return Test_ModelNamed(mesh, "models/check_r_instance/tris.obj");
 }
 
 /**
@@ -255,6 +259,147 @@ START_TEST(check_R_AddInstancedEntity) {
       }
     }
   }
+} END_TEST
+
+/**
+ * @brief A model with distant versions is drawn as the version that its distance calls for, and across
+ * the last eighth of a version's distance as both, the nearer by the pixels that the other leaves.
+ */
+START_TEST(check_R_AddEntityLod) {
+  RenderMeshModel meshes[3] = { { .numFrames = 1 }, { .numFrames = 1 }, { .numFrames = 1 } };
+  RenderModel *model = Test_ModelNamed(&meshes[0], "models/check_r_lod/hedge.obj");
+  RenderModel *lod1 = Test_ModelNamed(&meshes[1], "models/check_r_lod/hedge-lod.obj");
+  RenderModel *lod2 = Test_ModelNamed(&meshes[2], "models/check_r_lod/hedge-lod2.obj");
+
+  meshes[0].numLods = 2;
+  meshes[0].lods[0] = (RenderMeshLod) { .model = lod1, .distance = 80.f };
+  meshes[0].lods[1] = (RenderMeshLod) { .model = lod2, .distance = 400.f };
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+  view.fov = MakeVec2(60.f, 45.f); // as wide as the reference, or wider
+
+  RenderEntity ent = { .model = model, .scale = 1.f, .color = Vec4_One(), .frame = 0, .oldFrame = 0 };
+
+  // near: the model alone, solid, casting its shadow
+  view.origin = MakeVec3(50.f, 0.f, 0.f);
+  RenderEntity *e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(model, e->model);
+  ck_assert_float_eq(0.f, e->dissolve);
+  ck_assert(!(e->effects & EF_NO_SHADOW));
+
+  // across the fade, which is the last eighth of 80: the two, the model by its share of the pixels, and the
+  // version by the rest, which a negative share means, and it that casts the shadow
+  view.numEntities = 0;
+  view.origin = MakeVec3(75.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(model, view.entities[0].model);
+  ck_assert_float_eq_tol(.5f, view.entities[0].dissolve, 1e-4f);
+  ck_assert(view.entities[0].effects & EF_NO_SHADOW);
+  ck_assert_ptr_eq(lod1, view.entities[1].model);
+  ck_assert_float_eq_tol(-.5f, view.entities[1].dissolve, 1e-4f);
+  ck_assert(!(view.entities[1].effects & EF_NO_SHADOW));
+
+  // beyond it: the nearest version alone
+  view.numEntities = 0;
+  view.origin = MakeVec3(200.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(lod1, e->model);
+  ck_assert_float_eq(0.f, e->dissolve);
+
+  // across the next fade, between the versions, and then the last alone
+  view.numEntities = 0;
+  view.origin = MakeVec3(375.f, 0.f, 0.f);
+  R_AddEntity(&view, &ent);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(lod1, view.entities[0].model);
+  ck_assert_ptr_eq(lod2, view.entities[1].model);
+  ck_assert_float_eq_tol(-.5f, view.entities[1].dissolve, 1e-4f);
+
+  view.numEntities = 0;
+  view.origin = MakeVec3(1000.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(lod2, e->model);
+
+  // a narrow field of view counts as nearer: at a quarter of the reference's tangent, 200 is 50
+  view.numEntities = 0;
+  view.origin = MakeVec3(200.f, 0.f, 0.f);
+  view.fov = MakeVec2(10.f, 11.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_eq(model, e->model);
+  view.fov = MakeVec2(60.f, 45.f);
+
+  // an entity that is linked, or the view's own, or that has skins of its faces, keeps its model
+  view.numEntities = 0;
+  view.origin = MakeVec3(1000.f, 0.f, 0.f);
+  RenderEntity linked = ent;
+  linked.parent = &ent;
+  ck_assert_ptr_eq(model, R_AddEntity(&view, &linked)->model);
+  RenderEntity self = ent;
+  self.effects = EF_SELF;
+  ck_assert_ptr_eq(model, R_AddEntity(&view, &self)->model);
+  RenderEntity skinned = ent;
+  skinned.hasSkins = true;
+  ck_assert_ptr_eq(model, R_AddEntity(&view, &skinned)->model);
+
+  // instances draw each their own level, of the one buffer: an entry for each version in range
+  const RenderInstance placements[] = {
+    { .origin = MakeVec3(0.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+    { .origin = MakeVec3(300.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+  };
+  RenderInstanceBuffer *buffer = Test_Buffer(placements, lengthof(placements));
+  RenderEntity group = { .model = model, .instances = buffer, .color = Vec4_One() };
+
+  // from the middle of them, all three entries are made. The model fades out at 80, and the first version
+  // in at 80 and out at 400, which is the last's in; only the last casts a shadow, whatever the distance
+  view.numEntities = 0;
+  view.origin = MakeVec3(150.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &group);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_int_eq(3, view.numEntities);
+  ck_assert_ptr_eq(model, view.entities[0].model);
+  ck_assert_float_eq(80.f, view.entities[0].fadeDistance);
+  ck_assert_float_eq(0.f, view.entities[0].lodDistance);
+  ck_assert(view.entities[0].effects & EF_NO_SHADOW);
+  ck_assert_ptr_eq(lod1, view.entities[1].model);
+  ck_assert_float_eq(400.f, view.entities[1].fadeDistance);
+  ck_assert_float_eq(80.f, view.entities[1].lodDistance);
+  ck_assert(view.entities[1].effects & EF_NO_SHADOW);
+  ck_assert_ptr_eq(lod2, view.entities[2].model);
+  ck_assert_float_eq(0.f, view.entities[2].fadeDistance);
+  ck_assert_float_eq(400.f, view.entities[2].lodDistance);
+  ck_assert(!(view.entities[2].effects & EF_NO_SHADOW));
+
+  // but the instances are all within 150 of the view, so that the last draws none of them, and is there for its shadow
+  ck_assert(view.entities[2].effects & EF_NO_DRAW);
+  ck_assert(!(view.entities[0].effects & EF_NO_DRAW));
+  ck_assert(!(view.entities[1].effects & EF_NO_DRAW));
+
+  // far from them all, the model's entry is left out, as the first version's would be of ones too near for it
+  view.numEntities = 0;
+  view.origin = MakeVec3(5000.f, 0.f, 0.f);
+  R_AddEntity(&view, &group);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(lod2, view.entities[0].model);
+
+  // and in the midst of them, with the instances all within the first fade, the last draws nothing,
+  // and is added for its shadow
+  buffer->count = 1;
+  R_InstanceBounds(buffer->instances, buffer->count, &buffer->bounds, &buffer->maxScale);
+  view.numEntities = 0;
+  view.origin = MakeVec3(10.f, 0.f, 0.f);
+  R_AddEntity(&view, &group);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(model, view.entities[0].model);
+  ck_assert_ptr_eq(lod2, view.entities[1].model);
+  ck_assert(view.entities[1].effects & EF_NO_DRAW);
+  ck_assert(!(view.entities[1].effects & EF_NO_SHADOW));
 } END_TEST
 
 /**
@@ -567,6 +712,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_InstanceMatrix);
   tcase_add_test(tcase, check_R_AddInstancedEntity);
   tcase_add_test(tcase, check_R_AddEntityFade);
+  tcase_add_test(tcase, check_R_AddEntityLod);
   tcase_add_test(tcase, check_R_AddEntityHorizon);
   tcase_add_test(tcase, check_R_AddEntityFull);
   tcase_add_test(tcase, check_R_InstanceShadowHash);

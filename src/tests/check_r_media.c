@@ -198,7 +198,10 @@ START_TEST(check_R_ModelConfig) {
     "\n// keep this placement and fractional muzzle\n"
     "{\n\"type\" \"link\"\n\"translate\" \"4 5 6\"\n}\n"
     "{\n\"type\" \"view\"\n\"scale\" \"2\"\n\"translate\" \"1 2 3\"\n}\n"
-    "{\n\"type\" \"muzzle\"\n\"origin\" \"20 0 20.5\"\n}\n";
+    "{\n\"type\" \"muzzle\"\n\"origin\" \"20 0 20.5\"\n}\n"
+    // distant versions, in any order, that this test has no files of: they warn, and the model draws as it did
+    "{\n\"type\" \"lod\"\n\"model\" \"tris-far\"\n\"distance\" \"200\"\n}\n"
+    "{\n\"type\" \"lod\"\n\"distance\" \"60\"\n}\n";
   File *file = Fs_OpenWrite(path);
   ck_assert_ptr_nonnull(file);
   Fs_Print(file, "{\n\"type\" \"world\"\n\"scale\" \"0.8\"\n}\n%s", other);
@@ -215,6 +218,7 @@ START_TEST(check_R_ModelConfig) {
   ck_assert_float_eq(mesh.config.view.transform.array[0], 2.f);
   ck_assert_float_eq(mesh.config.view.muzzle.z, 20.5f);
   ck_assert(Vec3_Equal(mesh.config.link.muzzle, mesh.config.view.muzzle));
+  ck_assert_int_eq(mesh.numLods, 0);
 
   R_RegisterMedia((RenderMedia *) model);
   mesh.config.world.translate = MakeVec3(10.f, 11.f, 12.f);
@@ -226,7 +230,7 @@ START_TEST(check_R_ModelConfig) {
   ck_assert_int_ge(Fs_Load(path, &buf), 0);
   ck_assert_ptr_nonnull(strstr(buf, other));
   List *blocks = Entity_LoadAll(buf);
-  ck_assert_int_eq(blocks->count, 4);
+  ck_assert_int_eq(blocks->count, 6);
   for (const ListNode *node = blocks->head; node; node = node->next) {
     Entity_Free(node->element);
   }

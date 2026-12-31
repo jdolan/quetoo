@@ -91,6 +91,26 @@ float instanceDissolve(vec4 fade, vec3 origin) {
 }
 
 /**
+ * @return The share of the instance's pixels that dissolve, as `instanceDissolve` has it, or, for the distant
+ * version of a model, which the instance's model fades into where it fades out, minus the share that it
+ * dissolves nearer than that: the pixels that the model keeps, so that the two together leave none bare. The
+ * distant version is a negative share, and none of it at all is drawn at -1.
+ * @param lod The distance within which the distant version is not yet drawn, and the width of the band in
+ * which it fades in, or a distance of 0 for the model's own.
+ */
+float instanceDissolve(vec4 fade, vec4 lod, vec3 origin) {
+
+  if (lod.x > 0.0) {
+    const float d = distance(origin, viewOrigin());
+    if (d < lod.x) {
+      return -(1.0 - clamp((d - (lod.x - lod.y)) / lod.y, 0.0, 1.0));
+    }
+  }
+
+  return instanceDissolve(fade, origin);
+}
+
+/**
  * @brief The most wakes that lean the instances of one entity, and how many of its radii from its middle a wake
  * reaches.
  * @remarks MUST match `MAX_INSTANCE_WAKES` in `r_instance.h`, and `R_WAKE_REACH` in `r_instance.c`.
