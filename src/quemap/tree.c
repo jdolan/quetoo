@@ -31,6 +31,7 @@
 static SDL_AtomicInt cActiveNodes;
 
 static float blockSize;
+static bool blockSizeSet;
 
 /**
  * @brief Allocates a new BSP tree node with default values.
@@ -420,6 +421,7 @@ static void SplitBrushes(CsgBrush *brushes, const Node *node, CsgBrush **front, 
 static float ResolveBlockSize(void) {
 
   const char *value = ValueForKey(&entities[0], "block_size", NULL);
+  blockSizeSet = value != NULL;
   if (!value) {
     return BSP_BLOCK_SIZE;
   }
@@ -433,11 +435,23 @@ static float ResolveBlockSize(void) {
 }
 
 /**
- * @brief Recursively split the node and filter brushes into its children. Nodes larger
- * than the block size are split in half on their longest axis to produce a balanced tree.
- * Smaller nodes are split using a brush side heuristic to produce more optimal geometry.
+ * @brief The most brushes that a node larger than the block size may hold and not be split in half, in a map
+ * that sets its `block_size`: the sparse land at the edge of a large map, which is coarse and holds almost
+ * nothing, stays in blocks of its own larger size, so that the map's blocks are not a thousand where a few
+ * hundred will do. A map that sets none has blocks of `BSP_BLOCK_SIZE` throughout.
  */
-static Node *BuildTree_r(Node *node, CsgBrush *brushes) {
+#define BLOCK_SPLIT_BRUSHES 128
+
+/**
+ * @brief Recursively split the node and filter brushes into its children. Nodes larger
+ * than the block size are split in half on their longest axis to produce a balanced tree, unless
+ * the map sets its block size and the node holds `BLOCK_SPLIT_BRUSHES` or fewer, when it is a block of its
+ * own and everything in it is split as a smaller node is. Smaller nodes are split using a brush side
+ * heuristic to produce more optimal geometry.
+ */
+static Node *BuildTree_r(Node *node, CsgBrush *brushes, bool inBlock) {
+
+  bool leafChildren = false, sparseBlock = false;
 
   const Vec3 size = Box3_Size(node->volume->bounds);
 
@@ -450,7 +464,10 @@ static Node *BuildTree_r(Node *node, CsgBrush *brushes) {
     }
   }
 
-  if (longestSide > blockSize) {
+  const bool oversize = longestSide > blockSize && !inBlock;
+  const bool sparse = blockSizeSet && oversize && CountBrushes(brushes) <= BLOCK_SPLIT_BRUSHES;
+
+  if (oversize && !sparse) {
     node->contents = CONTENTS_BLOCK;
 
     if (node->parent) {
@@ -465,18 +482,33 @@ static Node *BuildTree_r(Node *node, CsgBrush *brushes) {
 
   } else {
 
+    node->splitSide = SelectSplitSide(node, brushes);
+
     if (node->parent == NULL) {
       node->contents = CONTENTS_BLOCK;
+      sparseBlock = true;
+    } else if (oversize) {
+      // too sparse to be split in half, and larger than a block: a block of its own, and no longer its parent's
+      node->contents = CONTENTS_BLOCK;
+      node->parent->contents = CONTENTS_NODE;
+      sparseBlock = true;
     } else {
       node->contents = CONTENTS_NODE;
     }
 
-    node->splitSide = SelectSplitSide(node, brushes);
-    if (!node->splitSide) {
+    if (node->splitSide) {
+      node->plane = node->splitSide->plane & ~1;
+    } else if (node->parent && oversize) {
+      // a block needs a node of its own, though it has nothing to split on: cut in half, into two leafs
+      Vec3 normal = Vec3_Zero();
+      normal.xyz[axis] = 1.f;
+
+      const int32_t dist = Box3_Center(node->volume->bounds).xyz[axis];
+      node->plane = FindPlane(normal, dist) & ~1;
+      leafChildren = true;
+    } else {
       return LeafNode(node, brushes);
     }
-
-    node->plane = node->splitSide->plane & ~1;
   }
 
   node->children[0] = AllocNode();
@@ -497,8 +529,15 @@ static Node *BuildTree_r(Node *node, CsgBrush *brushes) {
 
   FreeBrushes(brushes);
 
-  BuildTree_r(node->children[0], front);
-  BuildTree_r(node->children[1], back);
+  if (leafChildren) {
+    LeafNode(node->children[0], front);
+    LeafNode(node->children[1], back);
+  } else {
+    // what is inside a block that was too sparse to split by size is never a block of its own, however large
+    const bool inside = inBlock || sparseBlock;
+    BuildTree_r(node->children[0], front, inside);
+    BuildTree_r(node->children[1], back, inside);
+  }
 
   return node;
 }
@@ -555,7 +594,7 @@ Tree *BuildTree(CsgBrush *brushes) {
   tree->headNode = AllocNode();
   tree->headNode->volume = BrushFromBounds(Box3_Expand(tree->bounds, 1.f));
 
-  BuildTree_r(tree->headNode, brushes);
+  BuildTree_r(tree->headNode, brushes, false);
 
   Com_Print("\r%-24s [100%%] %d ms\n", "Building tree", (uint32_t) SDL_GetTicks() - start);
 
