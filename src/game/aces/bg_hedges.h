@@ -162,6 +162,7 @@ typedef struct {
   HedgeRun *runs;
   int32_t numRuns;
   float metres; // the length of hedge and wall, for the report
+  float top; // the height that the ground is traced down from: the underside of the map's sky, once one is found
 } Hedges;
 
 /**
@@ -201,9 +202,9 @@ int64_t Hedges_CellKey(int32_t cx, int32_t cy);
  * @param out Room for `max` pieces.
  * @return The number placed.
  */
-int32_t Hedges_PlaceCell(const Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgeStyle style, HedgePiece *out, int32_t max);
+int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgeStyle style, HedgePiece *out, int32_t max);
 
 /**
  * @return A hash of the pieces placed in the cells from `lo` to `hi` inclusive, which a client and a server compare.
  */
-uint64_t Hedges_Hash(const Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY, HedgeStyle style);
+uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY, HedgeStyle style);

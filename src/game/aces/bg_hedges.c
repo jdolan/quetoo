@@ -87,15 +87,45 @@ static uint64_t Hedges_Seed(const HedgeSegment *s, int32_t i) {
 }
 
 /**
- * @brief Stands a piece on the ground at the point, if the ground there is one that it may stand on.
+ * @brief The most that a map's sky is thick, in metres, which the ground's trace looks for the underside of.
  */
-static bool Hedges_Stand(const HedgesImports *imports, Vec2 point, float yaw, float scale, HedgeModel model, HedgePiece *out) {
+#define HEDGE_SKY_THICKEST 1024.f
 
-  const Vec3 top = MakeVec3(point.x, point.y, HEDGE_TRACE_TOP);
+/**
+ * @brief Traces down to the ground at a point. A map's sky is a box of brushes, which a trace from above the world meets first, so
+ * that it stands on the sky and not the ground: the first to meet it steps down through the sky to its underside, and the
+ * hedges keep that height as the one to trace from, which is as high as the map says its air goes.
+ */
+static CollisionTrace Hedges_Ground(Hedges *hedges, const HedgesImports *imports, Vec2 point) {
+
   const Vec3 bottom = MakeVec3(point.x, point.y, HEDGE_TRACE_BOTTOM);
 
-  const CollisionTrace tr = imports->trace(top, bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-  if (tr.fraction >= 1.f || tr.startSolid || tr.plane.normal.z < HEDGE_STEEPEST) {
+  CollisionTrace tr = imports->trace(MakeVec3(point.x, point.y, hedges->top), bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+
+  if (tr.fraction < 1.f && (tr.surface & SURF_SKY)) {
+
+    const float roof = tr.end.z;
+
+    for (float depth = 4.f; depth <= HEDGE_SKY_THICKEST; depth *= 2.f) {
+      const CollisionTrace under = imports->trace(MakeVec3(point.x, point.y, roof - depth), bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+      if (!under.startSolid) {
+        hedges->top = roof - depth;
+        return under;
+      }
+    }
+  }
+
+  return tr;
+}
+
+/**
+ * @brief Stands a piece on the ground at the point, if the ground there is one that it may stand on.
+ */
+static bool Hedges_Stand(Hedges *hedges, const HedgesImports *imports, Vec2 point, float yaw, float scale, HedgeModel model,
+                         HedgePiece *out) {
+
+  const CollisionTrace tr = Hedges_Ground(hedges, imports, point);
+  if (tr.fraction >= 1.f || tr.startSolid || tr.plane.normal.z < HEDGE_STEEPEST || (tr.surface & SURF_SKY)) {
     return false;
   }
 
@@ -168,7 +198,7 @@ static Vec2 Hedges_RunMiddle(const HedgeSegment *s, int32_t run) {
  * @brief Places a run of pieces of hedge, which stand upright, 1.0 to 1.2 m apart along the line, each turned at random about
  * its up axis and a little taller or shorter than its model.
  */
-static void Hedges_PlacePieces(const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
+static void Hedges_PlacePieces(Hedges *hedges, const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
                                int32_t capacity) {
 
   const float length = Vec2_Distance(s->a, s->b);
@@ -186,7 +216,7 @@ static void Hedges_PlacePieces(const HedgesImports *imports, const HedgeSegment 
     const HedgeModel model = (HedgeModel) (HEDGE_MODEL_HEDGE1 + Mini((int32_t) (3.f * Vegetation_SplitMix(&state)), 2));
 
     if (*count < capacity
-        && Hedges_Stand(imports, Vec2_Add(s->a, Vec2_Scale(dir, at)), yaw, scale, model, &pieces[*count])) {
+        && Hedges_Stand(hedges, imports, Vec2_Add(s->a, Vec2_Scale(dir, at)), yaw, scale, model, &pieces[*count])) {
       (*count)++;
     }
 
@@ -198,7 +228,7 @@ static void Hedges_PlacePieces(const HedgesImports *imports, const HedgeSegment 
  * @brief Places a run of bushes: from the run's start a metre or so apart, each a little off the line, turned and sized at
  * random, of one of four kinds. The run has a hash of its own.
  */
-static void Hedges_PlaceBushes(const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
+static void Hedges_PlaceBushes(Hedges *hedges, const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
                                int32_t capacity) {
 
   const float length = Vec2_Distance(s->a, s->b);
@@ -220,7 +250,7 @@ static void Hedges_PlaceBushes(const HedgesImports *imports, const HedgeSegment 
 
     const Vec2 point = Vec2_Add(Vec2_Add(s->a, Vec2_Scale(dir, at)), Vec2_Scale(side, offset));
 
-    if (*count < capacity && Hedges_Stand(imports, point, yaw, scale, model, &pieces[*count])) {
+    if (*count < capacity && Hedges_Stand(hedges, imports, point, yaw, scale, model, &pieces[*count])) {
       (*count)++;
     }
 
@@ -231,7 +261,7 @@ static void Hedges_PlaceBushes(const HedgesImports *imports, const HedgeSegment 
 /**
  * @brief Places a piece of a wall, or an end of it. Its piece is picked by a hash of the run.
  */
-static void Hedges_PlaceWall(const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
+static void Hedges_PlaceWall(Hedges *hedges, const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
                              int32_t capacity) {
 
   const float length = Vec2_Distance(s->a, s->b);
@@ -253,7 +283,7 @@ static void Hedges_PlaceWall(const HedgesImports *imports, const HedgeSegment *s
                            : pick < .1f ? HEDGE_MODEL_WALL4
                                         : (HedgeModel) (HEDGE_MODEL_WALL1 + Mini((int32_t) (3.f * (pick - .1f) / .9f), 2));
 
-  if (*count < capacity && Hedges_Stand(imports, Hedges_RunMiddle(s, run), yaw, end ? 1.f : piece / HEDGE_WALL_LENGTH, model, &pieces[*count])) {
+  if (*count < capacity && Hedges_Stand(hedges, imports, Hedges_RunMiddle(s, run), yaw, end ? 1.f : piece / HEDGE_WALL_LENGTH, model, &pieces[*count])) {
     (*count)++;
   }
 }
@@ -286,7 +316,7 @@ Hedges *Hedges_Load(const void *data, size_t size, const HedgesImports *imports)
   }
 
   Hedges *hedges = imports->allocate(sizeof(Hedges));
-  *hedges = (Hedges) { .numSegments = count };
+  *hedges = (Hedges) { .numSegments = count, .top = HEDGE_TRACE_TOP };
   hedges->segments = imports->allocate(count * sizeof(HedgeSegment));
 
   int64_t runs = 0;
@@ -337,7 +367,7 @@ void Hedges_Free(Hedges *hedges, const HedgesImports *imports) {
 /**
  * @see bg_hedges.h
  */
-int32_t Hedges_PlaceCell(const Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgeStyle style, HedgePiece *out, int32_t max) {
+int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgeStyle style, HedgePiece *out, int32_t max) {
 
   const int64_t key = Hedges_CellKey(cx, cy);
 
@@ -356,9 +386,9 @@ int32_t Hedges_PlaceCell(const Hedges *hedges, const HedgesImports *imports, int
   for (int32_t i = lo; i < hedges->numRuns && hedges->runs[i].key == key; i++) {
     const HedgeSegment *s = &hedges->segments[hedges->runs[i].segment];
     if (s->kind == HEDGE_BUSHES) {
-      (style == HEDGE_STYLE_PIECES ? Hedges_PlacePieces : Hedges_PlaceBushes)(imports, s, hedges->runs[i].run, out, &count, max);
+      (style == HEDGE_STYLE_PIECES ? Hedges_PlacePieces : Hedges_PlaceBushes)(hedges, imports, s, hedges->runs[i].run, out, &count, max);
     } else {
-      Hedges_PlaceWall(imports, s, hedges->runs[i].run, out, &count, max);
+      Hedges_PlaceWall(hedges, imports, s, hedges->runs[i].run, out, &count, max);
     }
   }
 
@@ -368,7 +398,7 @@ int32_t Hedges_PlaceCell(const Hedges *hedges, const HedgesImports *imports, int
 /**
  * @see bg_hedges.h
  */
-uint64_t Hedges_Hash(const Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY, HedgeStyle style) {
+uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY, HedgeStyle style) {
 
   HedgePiece *pieces = imports->allocate(4096 * sizeof(HedgePiece));
   uint64_t h = 0;
