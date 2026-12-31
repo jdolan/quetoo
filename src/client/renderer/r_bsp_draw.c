@@ -231,7 +231,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
     .num_uniform_buffers = BSP_NUM_UNIFORMS,
   });
 
-  Shader *fragmentShader = $(renderContext.device, loadShader, detail || fold ? "shaders/bsp_fs_detail" : "shaders/bsp_fs", &(SDL_GPUShaderCreateInfo) {
+  Shader *fragmentShader = $(renderContext.device, loadShader, detail || fold ? "shaders/bsp_fs_detail" : "shaders/bsp_fs_alpha_test", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
     .num_samplers = BSP_NUM_SAMPLERS,
     .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,

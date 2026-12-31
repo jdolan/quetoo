@@ -578,10 +578,12 @@ void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition
 
   if (material.neutralColor < 0.0) {
     // an opaque stage replaces the base, so it is fogged as the base is, and fading, which it
-    // can not, it drops out
+    // can not, it drops out, in the variant that the stages are drawn with (see mesh_fs)
+#ifdef ALPHA_TEST
     if (fade < 0.5) {
       discard;
     }
+#endif
     color.rgb = mix(color.rgb, fogColor.rgb, fog);
     color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
   } else {

@@ -420,15 +420,18 @@ void main(void) {
     } else if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
 
       // beyond its fade, and where the detail map leaves the ground as it is, the stage changes nothing,
-      // and is dropped before it pays for the light that it would take. It blends by its alpha.
+      // and is left out before it pays for the light that it would take. It blends by its alpha, and so is
+      // not discarded, as this variant draws the ground's base pass too (see mesh_fs)
       if ((material.flags & STAGE_FADE) == STAGE_FADE && fragment.viewDist >= material.fadeFar) {
-        discard;
+        outColor = vec4(0.0);
+        return;
       }
 
       fragment.diffuseSample = detailStage(vertex.modelPosition, vertex.modelNormal);
 
       if (fragment.diffuseSample.a * vertex.color.a < 0.004) {
-        discard;
+        outColor = vec4(0.0);
+        return;
       }
 #endif
     } else {

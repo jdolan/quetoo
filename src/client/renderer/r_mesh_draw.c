@@ -60,6 +60,12 @@ static struct {
   GraphicsPipeline *opaquePipeline;
 
   /**
+   * @brief The opaque pipeline for an entity that dissolves, whose shader discards the share of its pixels that are gone. The opaque one's
+   * never discards, so that the GPU need not shade what is hidden.
+   */
+  GraphicsPipeline *dissolvePipeline;
+
+  /**
    * @brief The alpha-test mesh pipeline.
    */
   GraphicsPipeline *alphaTestPipeline;
@@ -219,7 +225,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
     .num_uniform_buffers = MESH_NUM_UNIFORMS,
   });
 
-  Shader *fragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs", &(SDL_GPUShaderCreateInfo) {
+  Shader *fragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs_alpha_test", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
     .num_samplers = MESH_NUM_SAMPLERS,
     .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
@@ -617,7 +623,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
       continue;
     }
 
-    $(pass, bindPipeline, instanced ? module.opaqueInstancedPipeline : module.opaquePipeline);
+    $(pass, bindPipeline, instanced ? module.opaqueInstancedPipeline : e->dissolve ? module.dissolvePipeline : module.opaquePipeline);
 
     module.material = material;
     module.drawStages = false;
@@ -930,13 +936,11 @@ void R_InitMeshPipeline(void) {
     .num_uniform_buffers = MESH_NUM_UNIFORMS,
   });
 
-  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-
   info.fragment_shader = alphaTestFragmentShader->shader;
-  module.alphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &info);
-  release(alphaTestFragmentShader);
+  module.dissolvePipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
-  info.fragment_shader = fragmentShader->shader;
+  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+  module.alphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
   // an entity of instances reads their origin, angles, scale and color from a third vertex buffer,
   // at the instance rate
@@ -1005,7 +1009,7 @@ void R_InitMeshPipeline(void) {
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
   info.vertex_shader = vertexShader->shader;
   info.vertex_input_state = vertexInput;
-  info.fragment_shader = fragmentShader->shader;
+  info.fragment_shader = alphaTestFragmentShader->shader;
 
   // blended faces test the depth of what is behind them, but neither write it nor hide what is
   // drawn after them, and leave the linear depth to the opaque surface behind them
@@ -1020,6 +1024,7 @@ void R_InitMeshPipeline(void) {
 
   release(vertexShader);
   release(fragmentShader);
+  release(alphaTestFragmentShader);
 
   module.repeatSampler = $(renderContext.device, createSamplerLinearRepeat);
   module.clampSampler = $(renderContext.device, createSamplerLinearClamp);
@@ -1063,6 +1068,7 @@ void R_InitMeshPipeline(void) {
  */
 void R_ShutdownMeshPipeline(void) {
   module.opaquePipeline = release(module.opaquePipeline);
+  module.dissolvePipeline = release(module.dissolvePipeline);
   module.alphaTestPipeline = release(module.alphaTestPipeline);
   module.blendPipeline = release(module.blendPipeline);
   module.entityBlendPipeline = release(module.entityBlendPipeline);

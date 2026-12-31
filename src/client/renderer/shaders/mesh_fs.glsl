@@ -109,6 +109,9 @@ void main(void) {
 
   outDepth = gl_FragCoord.z;
 
+  // the variants that discard are for what needs it alone: a GPU that finds the hidden pixels before it shades them, as Apple's does, can not do
+  // so behind a shader that may, and shaded the ground that the cockpit hides
+#if defined(ALPHA_TEST) || defined(INSTANCED)
   // a map's model dissolves toward the entity distance, solid but for a share of its pixels
   if (DISSOLVE > 0.0 && dither(gl_FragCoord.xy) < DISSOLVE) {
     discard;
@@ -119,6 +122,7 @@ void main(void) {
   if (DISSOLVE < 0.0 && dither(gl_FragCoord.xy) >= 1.0 + DISSOLVE) {
     discard;
   }
+#endif
 
   if (wireframe != 0) {
     outColor = vec4(1.0);
