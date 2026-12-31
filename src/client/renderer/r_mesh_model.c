@@ -212,7 +212,7 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, const RenderMeshL
 
     char name[MAX_QPATH];
     if (*blocks[i].model) {
-      Str_Format(name, sizeof(name), "%s/%s", path, blocks[i].model);
+      Str_Format(name, sizeof(name), "%s%s", path, blocks[i].model);
       StripExtension(name, name, sizeof(name));
 
       // a model that a block names is a distant version itself
@@ -260,8 +260,9 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, const RenderMeshL
         }
       }
       if (faces[j] == -1) {
-        Com_Warn("%s: the face %s of %s has a material that %s lacks, and is not given its skin\n", file,
-                 lod->mesh->faces[j].name, lod->media.name, mod->media.name);
+        // a version may carry what its model's children wear, a wheel's tyre, and then keeps its own material
+        Com_Debug(DEBUG_RENDERER, "%s: the face %s of %s has a material that %s lacks, and keeps its own\n", file,
+                  lod->mesh->faces[j].name, lod->media.name, mod->media.name);
       }
     }
 

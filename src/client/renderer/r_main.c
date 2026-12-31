@@ -49,9 +49,6 @@ Cvar *r_subviewQuality;
 
 Cvar *r_ambient;
 Cvar *r_ambientOcclusion;
-Cvar *r_ssao;
-Cvar *r_ssaoRadius;
-Cvar *r_ssaoStrength;
 Cvar *r_anisotropy;
 Cvar *r_antialias;
 Cvar *r_bloom;
@@ -340,7 +337,6 @@ void R_UpdateUniforms(const RenderView *view) {
     out->saturation = r_saturation->value;
     out->caustics = r_caustics->value;
     out->ambientOcclusion = r_ambientOcclusion->value;
-    R_SsaoUniforms(view, out);
     out->lightingDistance = r_lightingDistance->value;
     out->editor = editor->integer;
     out->developer = developer->integer;
@@ -615,8 +611,6 @@ void R_DrawMainView(RenderView *view) {
   R_DrawShadows(view);
   R_PopDebugGroup(commands);
 
-  R_DrawSsao(view);
-
   Framebuffer *framebuffer = view->framebuffer;
 
   const SDL_GPUColorTargetInfo color[] = {
@@ -786,9 +780,6 @@ static void R_InitLocal(void) {
   r_subviewQuality = Cvar_Add("r_subviewQuality", "3", CVAR_ARCHIVE, "Portal and reflection resolution per axis: 1 = quarter, 2 = third, 3 = half.");
 
   r_ambient = Cvar_Add("r_ambient", "1", CVAR_ARCHIVE, "Controls the intensity of ambient lighting.");
-  r_ssao = Cvar_Add("r_ssao", "1", CVAR_ARCHIVE, "Screen-space ambient occlusion of the ambient light, from the last frame's depth. 0 = disabled.");
-  r_ssaoRadius = Cvar_Add("r_ssaoRadius", "0", CVAR_ARCHIVE, "The radius of the screen-space ambient occlusion, in world units. 0 = the game's own.");
-  r_ssaoStrength = Cvar_Add("r_ssaoStrength", "1", CVAR_ARCHIVE, "The strength of the screen-space ambient occlusion. 0 = none, 1 = full.");
   r_ambientOcclusion = Cvar_Add("r_ambientOcclusion", "1", CVAR_ARCHIVE, "Controls the intensity of ambient occlusion. 0 = disabled, 1 = full.");
   r_anisotropy = Cvar_Add("r_anisotropy", "16", CVAR_ARCHIVE | CVAR_R_MEDIA, "Controls anisotropic texture filtering.");
   r_antialias = Cvar_Add("r_antialias", "0", CVAR_ARCHIVE, "MSAA sample count (0 = disabled, 2, 4, 8).");
@@ -913,7 +904,6 @@ void R_Init(void) {
   R_InitSubviews();
 
   R_InitPost();
-  R_InitSsao();
 
   const SDL_Rect bounds = renderContext.windowBounds;
   const float density = renderContext.displayMode->pixel_density;
@@ -932,7 +922,6 @@ void R_Shutdown(void) {
   R_FlushVideoFrames();
 
   R_ShutdownDraw3D();
-  R_ShutdownSsao();
   R_ShutdownPost();
   R_ShutdownDepthPass();
 

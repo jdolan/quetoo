@@ -77,7 +77,6 @@
 		00FE572C5C861491D333D0DC /* DemosCollectionView.c in Sources */ = {isa = PBXBuildFile; fileRef = 73D76D16B380D05D4DE32AEE /* DemosCollectionView.c */; };
 		01209575888A584DAE8F7D25 /* CounterView.c in Sources */ = {isa = PBXBuildFile; fileRef = A59EB892C12DF10ACA8253DD /* CounterView.c */; };
 		014684FA691B4EB0944ACDCB /* r_post.c in Sources */ = {isa = PBXBuildFile; fileRef = 26FE8732000C404A8AFA1688 /* r_post.c */; };
-		55A000000000000000000001 /* r_ssao.c in Sources */ = {isa = PBXBuildFile; fileRef = 55A000000000000000000002 /* r_ssao.c */; };
 		033334174247678F654646CA /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
 		035A502AF7625C1C6B582C4D /* cg_practice.h in Headers */ = {isa = PBXBuildFile; fileRef = D7AB3D4FA20D7444F3B31A23 /* cg_practice.h */; };
 		061A209D0EE8FC173B10ED79 /* cg_demo.h in Headers */ = {isa = PBXBuildFile; fileRef = 838F39BEAC62B34978279973 /* cg_demo.h */; };
@@ -1179,11 +1178,9 @@
 		CE1643672FF5A23300863996 /* bsp_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643512FF5A1E400863996 /* bsp_vs.metal */; };
 		CE16436D2FF5A23300863996 /* depth_pass_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643532FF5A1E400863996 /* depth_pass_fs.metal */; };
 		CE1643702FF5A23300863996 /* depth_pass_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643552FF5A1E400863996 /* depth_pass_vs.metal */; };
-		CE1643702FF5A23300863A01 /* depth_pass_vs_mesh.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643552FF5A1E400863A02 /* depth_pass_vs_mesh.metal */; };
 		CE16437A2FF5A23300863996 /* draw_3d_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16435B2FF5A1E400863996 /* draw_3d_fs.metal */; };
 		CE16437D2FF5A23300863996 /* draw_3d_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16435D2FF5A1E400863996 /* draw_3d_vs.metal */; };
 		CE1643842FF5A23300863996 /* post_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16435F2FF5A1E400863996 /* post_fs.metal */; };
-		55A000000000000000000008 /* ssao_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = 55A000000000000000000007 /* ssao_fs.metal */; };
 		CE1643872FF5A23300863996 /* post_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643612FF5A1E400863996 /* post_vs.metal */; };
 		CE1643942FF5A65900863996 /* ObjectivelyGPU.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643932FF5A65900863996 /* ObjectivelyGPU.framework */; };
 		CE1643952FF5A68800863996 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
@@ -2239,7 +2236,6 @@
 		F7EBE32625F44EBF895E36BC /* cg_inventory.h in Headers */ = {isa = PBXBuildFile; fileRef = 066246FB7ACD4B74AC6A10C8 /* cg_inventory.h */; };
 		F8C0270DADA8F311EE1C9FA8 /* g_ai_combat.h in Headers */ = {isa = PBXBuildFile; fileRef = 7610ECCDD66E323A33218A5E /* g_ai_combat.h */; };
 		F8D615462A724ECF9847D4CD /* r_post.h in Headers */ = {isa = PBXBuildFile; fileRef = B80C92655F5249E48131CB95 /* r_post.h */; };
-		55A000000000000000000003 /* r_ssao.h in Headers */ = {isa = PBXBuildFile; fileRef = 55A000000000000000000004 /* r_ssao.h */; };
 		F956F2A93BABE228BC99C9E4 /* PowerupView.c in Sources */ = {isa = PBXBuildFile; fileRef = 755F8C8CBA7F7C48E79A578C /* PowerupView.c */; };
 		FB71380B0F3E37712781792E /* PracticeViewController.css in CopyFiles */ = {isa = PBXBuildFile; fileRef = 90ECA556FD0AA582DF7E96F9 /* PracticeViewController.css */; };
 		FBA34330EDE55ADE01202579 /* SDL3_image.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601C42FE711B7005C680C /* SDL3_image.xcframework */; };
@@ -3127,7 +3123,6 @@
 				CE1643CB2FF7EEA100863996 /* decal_vs.metal in CopyFiles */,
 				CE16436D2FF5A23300863996 /* depth_pass_fs.metal in CopyFiles */,
 				CE1643702FF5A23300863996 /* depth_pass_vs.metal in CopyFiles */,
-				CE1643702FF5A23300863A01 /* depth_pass_vs_mesh.metal in CopyFiles */,
 				CE16437A2FF5A23300863996 /* draw_3d_fs.metal in CopyFiles */,
 				CE16437D2FF5A23300863996 /* draw_3d_vs.metal in CopyFiles */,
 				CE1643A32FF69B3C00863996 /* mesh_fs.metal in CopyFiles */,
@@ -3142,7 +3137,6 @@
 				CE1643A42FF69B3F00863996 /* mesh_vs.metal in CopyFiles */,
 				CE49FD4930083B0D00B90D43 /* occlude_vs.metal in CopyFiles */,
 				CE1643842FF5A23300863996 /* post_fs.metal in CopyFiles */,
-				55A000000000000000000008 /* ssao_fs.metal in CopyFiles */,
 				CE1643872FF5A23300863996 /* post_vs.metal in CopyFiles */,
 				CE1643F12FFB3A7800863996 /* shadow_clear_fs.metal in CopyFiles */,
 				CE1643F22FFB3A8600863996 /* shadow_clear_vs.metal in CopyFiles */,
@@ -3424,7 +3418,6 @@
 		24281E30C5869DF85EACFC22 /* cl_analytics.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = cl_analytics.h; sourceTree = "<group>"; };
 		24CBFB8B8E393C7A86B6F94A /* g_ai_profile.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = g_ai_profile.c; sourceTree = "<group>"; };
 		26FE8732000C404A8AFA1688 /* r_post.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = r_post.c; sourceTree = "<group>"; };
-		55A000000000000000000002 /* r_ssao.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = r_ssao.c; sourceTree = "<group>"; };
 		2BA45B8C062C78CEE97C2D2B /* WeaponBarView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WeaponBarView.h; sourceTree = "<group>"; };
 		2D140F08524DA0679A7DB117 /* hud.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = hud.css; sourceTree = "<group>"; };
 		2DA349510962B7CDA15CFEC5 /* DemosViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = DemosViewController.json; sourceTree = "<group>"; };
@@ -3472,9 +3465,6 @@
 		6B77DE24754DEF2A64422733 /* ImageQueue.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ImageQueue.h; sourceTree = "<group>"; };
 		6F9DDB2DBBC915AE10C66CB1 /* BlendView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BlendView.h; sourceTree = "<group>"; };
 		6FAE0DA7D76F4C80B32F5DF2 /* post_fs.glsl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = post_fs.glsl; sourceTree = "<group>"; };
-		55A000000000000000000006 /* ssao_fs.glsl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = ssao_fs.glsl; sourceTree = "<group>"; };
-		55A000000000000000000005 /* ssao.glsl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = ssao.glsl; sourceTree = "<group>"; };
-		55A000000000000000000007 /* ssao_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = ssao_fs.metal; sourceTree = "<group>"; };
 		73D76D16B380D05D4DE32AEE /* DemosCollectionView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DemosCollectionView.c; sourceTree = "<group>"; };
 		740BEA7DBF2B020A6D1B29C7 /* TeamBannerView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TeamBannerView.h; sourceTree = "<group>"; };
 		743CD3FB2DAA4893BBF6DAF0 /* NotifyView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NotifyView.h; sourceTree = "<group>"; };
@@ -3810,7 +3800,6 @@
 		B76C2B2AE24E2511ACC08DEF /* MapList.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MapList.h; sourceTree = "<group>"; };
 		B7E51A9C4D2F4E6CA1D09F37 /* gamma.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = gamma.glsl; sourceTree = "<group>"; };
 		B80C92655F5249E48131CB95 /* r_post.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_post.h; sourceTree = "<group>"; };
-		55A000000000000000000004 /* r_ssao.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_ssao.h; sourceTree = "<group>"; };
 		B8AED6163C10B91DD4151830 /* Rajdhani-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Rajdhani-Bold.ttf"; sourceTree = "<group>"; };
 		BA1D8B3C499E4542BFE99DD9 /* ConsoleView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ConsoleView.h; sourceTree = "<group>"; };
 		BF98A24FAEEDE73A8F805F7D /* light_types.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = light_types.glsl; sourceTree = "<group>"; };
@@ -4156,7 +4145,6 @@
 		CE1643512FF5A1E400863996 /* bsp_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = bsp_vs.metal; sourceTree = "<group>"; };
 		CE1643532FF5A1E400863996 /* depth_pass_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = depth_pass_fs.metal; sourceTree = "<group>"; };
 		CE1643552FF5A1E400863996 /* depth_pass_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = depth_pass_vs.metal; sourceTree = "<group>"; };
-		CE1643552FF5A1E400863A02 /* depth_pass_vs_mesh.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = depth_pass_vs_mesh.metal; sourceTree = "<group>"; };
 		CE16435B2FF5A1E400863996 /* draw_3d_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = draw_3d_fs.metal; sourceTree = "<group>"; };
 		CE16435D2FF5A1E400863996 /* draw_3d_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = draw_3d_vs.metal; sourceTree = "<group>"; };
 		CE16435F2FF5A1E400863996 /* post_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = post_fs.metal; sourceTree = "<group>"; };
@@ -6109,8 +6097,6 @@
 				CE1643F42FFB571100863996 /* r_occlude.c */,
 				B80C92655F5249E48131CB95 /* r_post.h */,
 				26FE8732000C404A8AFA1688 /* r_post.c */,
-				55A000000000000000000004 /* r_ssao.h */,
-				55A000000000000000000002 /* r_ssao.c */,
 				CEE13C14293241970075585D /* r_shadow.h */,
 				CEE13C13293241970075585D /* r_shadow.c */,
 				CE12D5EE1C5C58C300CD0B13 /* r_sky.h */,
@@ -6146,7 +6132,6 @@
 				CE1643532FF5A1E400863996 /* depth_pass_fs.metal */,
 				CE2CEC1C25852FA20001E599 /* depth_pass_vs.glsl */,
 				CE1643552FF5A1E400863996 /* depth_pass_vs.metal */,
-				CE1643552FF5A1E400863A02 /* depth_pass_vs_mesh.metal */,
 				CED5BB182406B74300784D93 /* draw_3d_fs.glsl */,
 				CE16435B2FF5A1E400863996 /* draw_3d_fs.metal */,
 				CED5BB172406B72E00784D93 /* draw_3d_vs.glsl */,
@@ -6173,9 +6158,6 @@
 				6FAE0DA7D76F4C80B32F5DF2 /* post_fs.glsl */,
 				CE16435F2FF5A1E400863996 /* post_fs.metal */,
 				CE1643602FF5A1E400863996 /* post_fs.spv */,
-				55A000000000000000000006 /* ssao_fs.glsl */,
-				55A000000000000000000005 /* ssao.glsl */,
-				55A000000000000000000007 /* ssao_fs.metal */,
 				59216DDAE6EB4C3EBE0336A3 /* post_vs.glsl */,
 				CE1643612FF5A1E400863996 /* post_vs.metal */,
 				CE1643622FF5A1E400863996 /* post_vs.spv */,
@@ -7910,7 +7892,6 @@
 				CE1643F62FFB571100863996 /* r_occlude.h in Headers */,
 				9FBD809C130636B15E78DFC4 /* r_subview.h in Headers */,
 				F8D615462A724ECF9847D4CD /* r_post.h in Headers */,
-				55A000000000000000000003 /* r_ssao.h in Headers */,
 				CEE13C16293241970075585D /* r_shadow.h in Headers */,
 				CED4389E1D9D34450052BAFA /* r_sky.h in Headers */,
 				CEAC32BD24212553007E1253 /* r_sprite.h in Headers */,
@@ -10726,7 +10707,6 @@
 				CE1643F52FFB571100863996 /* r_occlude.c in Sources */,
 				363A0C94E511346808FE5F3D /* r_subview.c in Sources */,
 				014684FA691B4EB0944ACDCB /* r_post.c in Sources */,
-				55A000000000000000000001 /* r_ssao.c in Sources */,
 				CEE13C15293241970075585D /* r_shadow.c in Sources */,
 				CED438561D9D34450052BAFA /* r_sky.c in Sources */,
 				CEAC32BC24212553007E1253 /* r_sprite.c in Sources */,

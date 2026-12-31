@@ -35,8 +35,6 @@ shaders_DATA = \
 	soften.glsl \
 	sprite_fs.glsl \
 	sprite_vs.glsl \
-	ssao.glsl \
-	ssao_fs.glsl \
 	uniforms.glsl \
  	voxel.glsl
 
@@ -49,7 +47,7 @@ shaders_DATA = \
 # fix, so only Vulkan and Metal are supported.
 
 VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shadow_clear_vs shadow_directional_vs sky_vs sky_far_vs sprite_vs decal_vs occlude_vs
-FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs ssao_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sky_blend_fs sprite_fs decal_fs
+FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sky_blend_fs sprite_fs decal_fs
 
 # Fragment shaders with an ALPHA_TEST compile-time variant due to the implications of discard.
 ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs shadow_directional_fs
@@ -67,9 +65,6 @@ INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
 
 # Fragment shaders with a DETAIL variant, which holds the ground's detail stage and is drawn by the stages that have one.
 DETAIL_FRAGMENT_SHADERS = bsp_fs
-
-# Vertex shaders with a MESH variant, which draws a mesh entity's depth for the ambient occlusion's map.
-MESH_VERTEX_SHADERS = depth_pass_vs
 
 # Fragment shaders with a DARKEN variant, whose output multiplies the scene rather than adding to it.
 DARKEN_FRAGMENT_SHADERS = sprite_fs
@@ -97,8 +92,6 @@ shaders_DATA += \
 	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal) \
 	$(DETAIL_FRAGMENT_SHADERS:=_detail.spv) \
 	$(DETAIL_FRAGMENT_SHADERS:=_detail.metal) \
-	$(MESH_VERTEX_SHADERS:=_mesh.spv) \
-	$(MESH_VERTEX_SHADERS:=_mesh.metal) \
 	$(DARKEN_FRAGMENT_SHADERS:=_darken.spv) \
 	$(DARKEN_FRAGMENT_SHADERS:=_darken.metal) \
 	$(BLEND_FRAGMENT_SHADERS:=_blend.spv) \
@@ -145,10 +138,6 @@ shaders:
 	for s in $(DETAIL_FRAGMENT_SHADERS); do \
 		$(GLSLC) -O -DFRAGMENT_SHADER -DDETAIL -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_detail.spv || exit 1; \
 		$(SHADERCROSS) $${s}_detail.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_detail.metal || exit 1; \
-	done
-	for s in $(MESH_VERTEX_SHADERS); do \
-		$(GLSLC) -O -DVERTEX_SHADER -DMESH -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_mesh.spv || exit 1; \
-		$(SHADERCROSS) $${s}_mesh.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_mesh.metal || exit 1; \
 	done
 	for s in $(DARKEN_FRAGMENT_SHADERS); do \
 		$(GLSLC) -O -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
