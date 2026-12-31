@@ -44,30 +44,6 @@ struct spvUnsafeArray
     }
 };
 
-template <typename T>
-static inline depth2d<T> spvDepthCast(texture2d<T> t)
-{
-    return reinterpret_cast<thread const depth2d<T> &>(t);
-}
-
-template <typename T>
-static inline depth2d_array<T> spvDepthCast(texture2d_array<T> t)
-{
-    return reinterpret_cast<thread const depth2d_array<T> &>(t);
-}
-
-template <typename T>
-static inline depthcube<T> spvDepthCast(texturecube<T> t)
-{
-    return reinterpret_cast<thread const depthcube<T> &>(t);
-}
-
-template <typename T>
-static inline depthcube_array<T> spvDepthCast(texturecube_array<T> t)
-{
-    return reinterpret_cast<thread const depthcube_array<T> &>(t);
-}
-
 struct _139
 {
     float4 _m0;
@@ -201,7 +177,7 @@ struct main0_out
     float4 gl_Position [[position, invariant]];
 };
 
-vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[buffer(1)]], const device _926& _928 [[buffer(2)]], const device _960& _962 [[buffer(3)]], const device _477& _479 [[buffer(4)]], const device _495& _497 [[buffer(5)]], const device _1021& _1023 [[buffer(6)]], texture3d<float> _506 [[texture(0)]], texturecube<float> _751 [[texture(1)]], texture2d_array<float> _828 [[texture(2)]], texture2d<float> _680 [[texture(3)]], sampler _506Smplr [[sampler(0)]], sampler _751Smplr [[sampler(1)]], sampler _828Smplr [[sampler(2)]], sampler _680Smplr [[sampler(3)]], uint gl_VertexIndex [[vertex_id]])
+vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[buffer(1)]], const device _926& _928 [[buffer(2)]], const device _960& _962 [[buffer(3)]], const device _477& _479 [[buffer(4)]], const device _495& _497 [[buffer(5)]], const device _1021& _1023 [[buffer(6)]], texture3d<float> _506 [[texture(0)]], texturecube<float> _751 [[texture(1)]], depth2d_array<float> _828 [[texture(2)]], texture2d<float> _680 [[texture(3)]], sampler _506Smplr [[sampler(0)]], sampler _751Smplr [[sampler(1)]], sampler _828Smplr [[sampler(2)]], sampler _680Smplr [[sampler(3)]], uint gl_VertexIndex [[vertex_id]])
 {
     main0_out out = {};
     uint _1014 = uint(int(gl_VertexIndex));
@@ -218,8 +194,8 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
     out.m_1108 = _1023._m0[_1026]._m1.w;
     out.m_1111 = _1023._m0[_1026]._m2.w;
     float3 _1291 = _1071 - _148._m5._m0.xyz;
-    float4 _1349 = _506.sample(_506Smplr, (_1291 / (_148._m5._m1.xyz - _148._m5._m0.xyz)), level(0.0));
-    float _1321 = fast::max(0.25, _1349.y) * fma(-_1349.x, _148._m16, 1.0);
+    float3 _1299 = _1291 / (_148._m5._m1.xyz - _148._m5._m0.xyz);
+    float _1321 = fast::max(0.25, _506.sample(_506Smplr, _1299, level(0.0)).y) * (1.0 - (_506.sample(_506Smplr, _1299, level(0.0)).x * _148._m16));
     float3 _2171;
     _2171 = float3(0.0);
     for (int _2170 = 0; _2170 < _148._m27; )
@@ -240,7 +216,7 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
         if (_148._m29[_2172]._m5 > 0.0)
         {
             float _1493 = _1071.z;
-            float _1523 = mix(1.0, _680.sample(_680Smplr, (((_1071.xy + (_148._m41.xy * (_148._m41.z - _1493))) - _148._m40.xy) * _148._m40.zw), level(0.0)).x, _148._m29[_2172]._m5 * fast::clamp(fma(-(_1493 - _148._m41.z), _148._m41.w, 1.0), 0.0, 1.0));
+            float _1523 = mix(1.0, _680.sample(_680Smplr, (((_1071.xy + (_148._m41.xy * (_148._m41.z - _1493))) - _148._m40.xy) * _148._m40.zw), level(0.0)).x, _148._m29[_2172]._m5 * fast::clamp(1.0 - ((_1493 - _148._m41.z) * _148._m41.w), 0.0, 1.0));
             if (_1523 <= 0.0)
             {
                 _2215 = _2194;
@@ -264,8 +240,8 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
                 if (_2186 < _148._m29[_2172]._m3)
                 {
                     float4 _1550 = _148._m29[_2172]._m7[_2186] * float4(_1071, 1.0);
-                    float _1554 = fma(_1550.x, 0.5, 0.5);
-                    float _1558 = fma(-_1550.y, 0.5, 0.5);
+                    float _1554 = (_1550.x * 0.5) + 0.5;
+                    float _1558 = 0.5 - (_1550.y * 0.5);
                     float _1560 = _1550.z;
                     float2 _1563 = float3(_1554, _1558, _1560).xy;
                     bool _1565 = any(_1563 < float2(0.0));
@@ -284,7 +260,7 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
                         continue;
                     }
                     float4 _1590 = float4(_1554, _1558, float(_148._m29[_2172]._m4 + _2186), _1560);
-                    _2191 = spvDepthCast(_828).sample_compare(_828Smplr, _1590.xy, uint(rint(_1590.z)), _1560, level(0.0));
+                    _2191 = _828.sample_compare(_828Smplr, _1590.xy, uint(rint(_1590.z)), _1560, level(0.0));
                     _2188 = true;
                     break;
                 }
@@ -314,7 +290,7 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
         _2215 = _2190;
         _2212 = _2173 + (powr(fast::max(mix(float3(dot(_1620, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), _1620, float3(_148._m14)), float3(0.0)), float3(2.2000000476837158203125)) * _1464);
     }
-    int3 _1656 = clamp(int3(floor(fma(_1291, float3(0.03125), float3(0.001000000047497451305389404296875)))), int3(0), int3(_148._m5._m3.xyz) - int3(1));
+    int3 _1656 = clamp(int3(floor((_1291 * float3(0.03125)) + float3(0.001000000047497451305389404296875))), int3(0), int3(_148._m5._m3.xyz) - int3(1));
     int _1677 = ((((_1656.z * int(_148._m5._m3.y)) + _1656.y) * int(_148._m5._m3.x)) + _1656.x) * 2;
     int _1683 = _1677 + 1;
     float3 _2177;
@@ -333,10 +309,10 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
     float3 _2213;
     for (int _2175 = 0; _2175 < _962._m0; _2176 = _2213, _2175++)
     {
-        _1190[0] = _969._m0[0];
-        _1190[1] = _969._m0[1];
-        _1190[2] = _969._m0[2];
-        _1190[3] = _969._m0[3];
+        _1190[0] = _969._m0[0u];
+        _1190[1] = _969._m0[1u];
+        _1190[2] = _969._m0[2u];
+        _1190[3] = _969._m0[3u];
         if ((_1190[_2175 >> 7][(_2175 >> 5) & 3] & (1u << uint(_2175 & 31))) != 0u)
         {
             float3 _1800 = (_962._m1[_2175]._m1.xyz * _962._m1[_2175]._m1.w) * _148._m13;
@@ -363,11 +339,11 @@ vertex main0_out main0(constant _146& _148 [[buffer(0)]], constant _967& _969 [[
     float _2178;
     if (_1864 > 1.0)
     {
-        _2178 = fma(_148._m37, exp((-fast::max(fast::max(_1857, _148._m35) - _148._m35, 0.0)) / _148._m37) - exp((-fast::max(fast::max(_1861, _148._m35) - _148._m35, 0.0)) / _148._m37), fast::min(_1861, _148._m35) - fast::min(_1857, _148._m35)) / _1864;
+        _2178 = ((fast::min(_1861, _148._m35) - fast::min(_1857, _148._m35)) + (_148._m37 * (exp((-fast::max(fast::max(_1857, _148._m35) - _148._m35, 0.0)) / _148._m37) - exp((-fast::max(fast::max(_1861, _148._m35) - _148._m35, 0.0)) / _148._m37)))) / _1864;
     }
     else
     {
-        _2178 = exp((-fast::max(fma(0.5, _1857 + _1861, -_148._m35), 0.0)) / _148._m37);
+        _2178 = exp((-fast::max((0.5 * (_1857 + _1861)) - _148._m35, 0.0)) / _148._m37);
     }
     float _2183;
     do

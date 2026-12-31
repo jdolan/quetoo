@@ -526,7 +526,9 @@ static void Cg_InitEditorEntity(int16_t number) {
   if (clazz->dataSize) {
     misc->data = cgi.Malloc(clazz->dataSize, MEM_TAG_CGAME_LEVEL);
   }
-  misc->clazz->Init(misc);
+  if (misc->clazz->Init) {
+    misc->clazz->Init(misc);
+  }
   misc->nextThink = cgi.client->unclampedTime;
 }
 

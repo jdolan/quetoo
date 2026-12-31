@@ -4,6 +4,10 @@ A map's own heightmap covers its extent, `--size` across and centred on the orig
 `--ring-size` across (the world's limit is 65536, and the sky box's walls need room inside it), at `--pixels` across, which is
 about 8 units a pixel at 8192 over 64000. It is coarse, rolling land of long wavelengths only, made new, since the noise of
 `terrainfu heights` is relative to its extent and cannot continue a map's: it is `--level` and `--relief` of the map's heights.
+Or it is a survey's, `--survey`: an elevation model cut over the whole world square, as `terrainfu dem` cuts a map's (`--size` the world's,
+the same `--centre` and `--north`, `--pixels` 8192), which is the land as it is, and the ridges and valleys of the map's run on through its edge
+as they do in it. The coarse land is then the survey's, and the offset below dies away over a short `--reach`: the survey and the map's heightmap
+come from the one model, and differ by little but where the map was changed (an airfield, a dam painted out).
 Where the two meet there is no step: the ring is the coarse land plus an offset that dies away from the edge,
 
     ring(p) = coarse(p) + S(s) * exp(-d / L) + R(s) * exp(-d / E)
@@ -93,16 +97,31 @@ def edge_frame(gx, gy, h: float):
   return distance, u, inside_both
 
 
+def edge_weight(distance, reach: float, carry: float = 0.0):
+  """How much of the edge's roughness is left `distance` units out from it: all of it to `carry`, and past that (1 + x) exp(-x) of x, the
+  distance beyond `carry` in `reach`s, which leaves the carry without a crease: it falls to three quarters in one reach, and to a fifth in three."""
+  import numpy as np
+  x = np.maximum(np.asarray(distance, dtype=np.float64) - carry, 0.0) / reach
+  return (1.0 + x) * np.exp(-x)
+
+
 def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z, level: float, relief: float, reach: float,
-                 band: float, smooth: float, seed: int = SEED, edge_reach: float = 120.0):
+                 band: float, smooth: float, seed: int = SEED, edge_reach: float = 120.0, edge_carry: float = 0.0, survey=None):
   """The ring's heights as an array of `pixels` square over the world of `half` either way, rows from the north, in units.
 
-  `inside(x, y)` is the map's height in units at arrays of points within its extent, `size` across."""
+  `inside(x, y)` is the map's height in units at arrays of points within its extent, `size` across.
+
+  Out from the edge the ring is the map's height there, its roughness (a valley, a ridge) carried straight on along the edge's normal for
+  `edge_carry` units, and then eased into the coarse land by `edge_weight` over about `edge_reach` more: a valley that the map has at its edge
+  goes on, and does not close at once in a wall.
+
+  `survey`, if given, is the land's heights in units over the whole world, `pixels` square, rows from the north: the coarse land is that, and
+  `level`, `relief` and `seed` are not read."""
   import numpy as np
   from scipy import ndimage
 
   h = size / 2.0
-  coarse = level + relief * coarse_land(half, pixels, seed)
+  coarse = level + relief * coarse_land(half, pixels, seed) if survey is None else np.asarray(survey, dtype=np.float64)
   scale = (pixels - 1) / (2.0 * half)
 
   def coarse_at(x, y):
@@ -126,7 +145,28 @@ def ring_heights(inside, size: float, z_range, half: float, pixels: int, ring_z,
   at = np.append(along, 8 * h)
   slow_at = np.interp(u, at, np.append(slow, slow[0]))
   rough_at = np.interp(u, at, np.append(rough, rough[0]))
-  return coarse + slow_at * np.exp(-distance / reach) + rough_at * np.exp(-distance / edge_reach)
+  return coarse + slow_at * np.exp(-distance / reach) + rough_at * edge_weight(distance, edge_reach, edge_carry)
+
+
+def read_survey(path, z_range, pixels: int, smooth: float, ring_size: float):
+  """A survey's PNG (a 16 bit grayscale over `z_range`, the world square with its corner pixels' centres on its corners, as `terrainfu dem` cuts it), as heights in units,
+  `pixels` square, smoothed by `smooth` units (a gaussian's deviation) so that the noise that a survey's cells have does not ask the ring for faces."""
+  import numpy as np
+  from PIL import Image
+  from scipy import ndimage
+  Image.MAX_IMAGE_PIXELS = None
+  lo, hi = z_range
+  with Image.open(path) as image:
+    peak = 65535.0 if image.mode.startswith("I;16") or image.mode == "I" else 255.0
+    land = lo + (hi - lo) * np.asarray(image, dtype=np.float32) / peak
+  if land.shape != (pixels, pixels):
+    if land.shape[0] != land.shape[1]:
+      raise ValueError(f"the survey {path} is not square")
+    at = np.linspace(0.0, land.shape[0] - 1.0, pixels)
+    land = ndimage.map_coordinates(land, np.meshgrid(at, at, indexing="ij"), order=1).astype(np.float32)
+  if smooth > 0.0:
+    land = ndimage.gaussian_filter(land, smooth / (ring_size / (pixels - 1)), mode="nearest")
+  return land
 
 
 def add_arguments(p):
@@ -144,8 +184,15 @@ def add_arguments(p):
   p.add_argument("--reach", type=float, default=2000.0, help="the distance, in units, over which the map's edge height dies away (default 2000)")
   p.add_argument("--band", type=float, default=300.0, help="the outermost units of the map that its edge height is averaged over (default 300)")
   p.add_argument("--smooth", type=float, default=500.0, help="the distance along the edge that its height is smoothed over (default 500)")
-  p.add_argument("--edge-reach", type=float, default=120.0, help="the distance over which the edge's roughness dies away (default 120)")
+  p.add_argument("--edge-reach", type=float, default=120.0,
+                 help="the distance beyond the carry over which the edge's roughness dies away: to three quarters in one, and to a fifth in three (default 120)")
+  p.add_argument("--edge-carry", type=float, default=0.0,
+                 help="the distance, in units, that the edge's roughness is carried straight on out from it before it dies away (default 0)")
   p.add_argument("--seed", type=int, default=SEED, help=f"the random seed (default {SEED})")
+  p.add_argument("--survey", help="a survey's heights over the whole world square, cut as `terrainfu dem` cuts a map's, for the coarse land in place of the noise")
+  p.add_argument("--survey-z-range", type=float, nargs=2, metavar=("MIN", "MAX"), help="the heights, in units, that the survey's PNG stands for, black to white")
+  p.add_argument("--survey-smooth", type=float, default=0.0,
+                 help="the deviation, in units, that the survey is smoothed by before it is used: the faces of the ring grow with its detail (default 0)")
 
 
 def run(args) -> int:
@@ -162,6 +209,9 @@ def run(args) -> int:
   if not rlo < rhi or args.ring_size <= args.size or args.pixels < 64:
     print("terrainfu ring-heights: the ring's z range wants MIN < MAX, and its size is more than the map's", file=sys.stderr)
     return 1
+  if args.survey and not (args.survey_z_range and args.survey_z_range[0] < args.survey_z_range[1]):
+    print("terrainfu ring-heights: --survey wants --survey-z-range MIN MAX, with MIN < MAX", file=sys.stderr)
+    return 1
   with Image.open(args.heightmap) as image:
     peak = 65535.0 if image.mode.startswith("I;16") or image.mode == "I" else 255.0
     pixels = np.asarray(image, dtype=np.float64) / peak
@@ -172,15 +222,23 @@ def run(args) -> int:
     px, py = (np.asarray(x) + half_map) / args.size * (w - 1), (half_map - np.asarray(y)) / args.size * (h - 1)
     return lo + (hi - lo) * ndimage.map_coordinates(pixels, [py, px], order=1, mode="nearest")
 
+  survey = None
+  if args.survey:
+    try:
+      survey = read_survey(args.survey, args.survey_z_range, args.pixels, args.survey_smooth, args.ring_size)
+    except (OSError, ValueError) as e:
+      print(f"terrainfu ring-heights: {e}", file=sys.stderr)
+      return 1
   edge = np.concatenate([lo + (hi - lo) * pixels[0], lo + (hi - lo) * pixels[-1], lo + (hi - lo) * pixels[:, 0], lo + (hi - lo) * pixels[:, -1]])
   level = float(edge.mean()) if args.level is None else args.level
   relief = float((lo + (hi - lo) * pixels).std()) if args.relief is None else args.relief
   heights = ring_heights(inside, args.size, (lo, hi), args.ring_size / 2.0, args.pixels, (rlo, rhi), level, relief, args.reach,
-                         args.band, args.smooth, args.seed, args.edge_reach)
+                         args.band, args.smooth, args.seed, args.edge_reach, args.edge_carry, survey)
   low, high = float(heights.min()), float(heights.max())
   clipped = float(((heights < rlo) | (heights > rhi)).mean())
   scaled = np.clip((heights - rlo) / (rhi - rlo), 0.0, 1.0)
   Image.fromarray(np.round(scaled * 65535.0).astype(np.uint16)).save(args.output)
   print(f"terrainfu ring-heights: wrote {args.output}: {args.pixels} square over {args.ring_size:g} units, "
-        f"z {low:.0f} to {high:.0f} (level {level:.0f}, relief {relief:.0f}), {100 * clipped:.2f}% outside the range", file=sys.stderr)
+        f"z {low:.0f} to {high:.0f} ({'the survey' if survey is not None else f'level {level:.0f}, relief {relief:.0f}'}), "
+        f"{100 * clipped:.2f}% outside the range", file=sys.stderr)
   return 1 if clipped > 0.001 else 0

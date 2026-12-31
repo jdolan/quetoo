@@ -38,7 +38,7 @@ void teardown(void) {
 
 /**
  * @brief A small sortie: a worldspawn, a field and an air start for each team, one of each gun, a balloon, an
- * artillery piece with its targets, and a bomber raid.
+ * artillery piece with its targets, a lorry of each team and a civilian's, a train, a vessel, and a bomber raid.
  */
 static const char *const sortie =
   "// A comment, which the rewrite drops\n"
@@ -55,6 +55,11 @@ static const char *const sortie =
   "{\n\"classname\" \"info_notnull\"\n\"targetname\" \"somewhere\"\n\"origin\" \"0 0 0\"\n}\n"
   "{\n\"classname\" \"func_flak_team1\"\n\"origin\" \"-4724 -1918 1000\"\n}\n"
   "{\n\"classname\" \"func_machine_gun_nest_team2\"\n\"origin\" \"4540 -2750 1000\"\n}\n"
+  "{\n\"classname\" \"func_vehicle_team1\"\n\"vehicle\" \"liberty-truck\"\n\"origin\" \"-5000 3000 500\"\n}\n"
+  "{\n\"classname\" \"func_vehicle_team2\"\n\"vehicle\" \"german-lorry\"\n\"origin\" \"5000 3000 500\"\n}\n"
+  "{\n\"classname\" \"func_vehicle\"\n\"vehicle\" \"wagon\"\n\"origin\" \"0 3000 500\"\n}\n"
+  "{\n\"classname\" \"func_train_team1\"\n\"consist\" \"jinty closed-rail-car\"\n\"origin\" \"-3000 -3000 500\"\n}\n"
+  "{\n\"classname\" \"func_vessel_team1\"\n\"vehicle\" \"motor-pinnace\"\n\"origin\" \"-2000 -2000 0\"\n}\n"
   "{\n\"classname\" \"info_flight\"\n\"name\" \"the raid from Cappy\"\n\"aerodrome\" \"Cappy\"\n\"target\" \"front\"\n\"aircraft\" \"gotha-g5\"\n\"count\" \"2\"\n}\n";
 
 /**
@@ -71,6 +76,20 @@ static size_t Test_Aerodromes(const char *text, CGameScenarioAerodrome *aerodrom
   release(entities);
 
   return count;
+}
+
+#define CHOICE_OUT(choice) (1u << (choice))
+
+/**
+ * @return A scenario asked for with every choice staying but those of the bit set `out`.
+ */
+static CGameScenario Test_Ask(unsigned out) {
+
+  CGameScenario ask = { 0 };
+  for (CGameScenarioChoice choice = 0; choice < CGAME_CHOICE_COUNT; choice++) {
+    ask.choices[choice] = !(out & CHOICE_OUT(choice));
+  }
+  return ask;
 }
 
 /**
@@ -133,10 +152,8 @@ END_TEST
  */
 START_TEST(check_Cg_ScenarioRewrite_world)
   {
-    const CGameScenario ask = {
-      .balloons = true, .artillery = true, .flak = true, .nests = true,
-      .world = "\tseason winter\n\tsnow 0.3\n",
-    };
+    CGameScenario ask = Test_Ask(0);
+    ask.world = "\tseason winter\n\tsnow 0.3\n";
 
     char *out = Test_Rewrite(sortie, &ask);
 
@@ -151,6 +168,8 @@ START_TEST(check_Cg_ScenarioRewrite_world)
     ck_assert(Test_Has(out, "bray_1"));
     ck_assert(Test_Has(out, "func_flak_team1"));
     ck_assert(Test_Has(out, "func_machine_gun_nest_team2"));
+    ck_assert(Test_Has(out, "func_vehicle_team1") && Test_Has(out, "func_vehicle_team2") && Test_Has(out, "\"classname\" \"func_vehicle\""));
+    ck_assert(Test_Has(out, "func_train_team1") && Test_Has(out, "func_vessel_team1"));
     ck_assert(!Test_Has(out, "the raid from Cappy"));
 
     // the output reads back as the same aerodromes
@@ -167,13 +186,13 @@ END_TEST
  */
 START_TEST(check_Cg_ScenarioRewrite_classes)
   {
-    CGameScenario ask = { .balloons = false, .artillery = true, .flak = true, .nests = true };
+    CGameScenario ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_BALLOONS));
     char *out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_balloon"));
     ck_assert(Test_Has(out, "func_artillery") && Test_Has(out, "func_flak") && Test_Has(out, "nest"));
     free(out);
 
-    ask = (CGameScenario) { .balloons = true, .artillery = false, .flak = true, .nests = true };
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_ARTILLERY));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_artillery"));
     ck_assert(!Test_Has(out, "bray_1"));
@@ -181,17 +200,42 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     ck_assert(Test_Has(out, "func_balloon") && Test_Has(out, "func_flak"));
     free(out);
 
-    ask = (CGameScenario) { .balloons = true, .artillery = true, .flak = false, .nests = false };
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_FLAK) | CHOICE_OUT(CGAME_CHOICE_NESTS));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_flak"));
-    ck_assert(!Test_Has(out, "nest"));
+    ck_assert(!Test_Has(out, "func_machine_gun_nest"));
     ck_assert(Test_Has(out, "func_artillery"));
+    ck_assert(Test_Has(out, "func_vehicle_team1") && Test_Has(out, "func_train_team1") && Test_Has(out, "func_vessel_team1"));
+    free(out);
+
+    // the vehicles of either team and a civilian's go together, and the trains and the vessels stay
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_VEHICLES));
+    out = Test_Rewrite(sortie, &ask);
+    ck_assert(!Test_Has(out, "func_vehicle"));
+    ck_assert(!Test_Has(out, "liberty-truck") && !Test_Has(out, "german-lorry") && !Test_Has(out, "wagon"));
+    ck_assert(Test_Has(out, "func_train_team1") && Test_Has(out, "func_vessel_team1"));
+    ck_assert(Test_Has(out, "func_artillery") && Test_Has(out, "func_flak") && Test_Has(out, "nest"));
+    free(out);
+
+    // the trains go, with every car of their consists, and the vehicles and the vessels stay
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_TRAINS));
+    out = Test_Rewrite(sortie, &ask);
+    ck_assert(!Test_Has(out, "func_train") && !Test_Has(out, "jinty"));
+    ck_assert(Test_Has(out, "func_vehicle_team1") && Test_Has(out, "func_vehicle_team2") && Test_Has(out, "func_vessel_team1"));
+    free(out);
+
+    // the vessels go, and the rest stay
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_VESSELS));
+    out = Test_Rewrite(sortie, &ask);
+    ck_assert(!Test_Has(out, "func_vessel") && !Test_Has(out, "motor-pinnace"));
+    ck_assert(Test_Has(out, "func_vehicle_team2") && Test_Has(out, "func_train_team1"));
     free(out);
 
     // nothing wanted: the aerodromes stay, and the template's raids, which nobody asked for, do not
     ask = (CGameScenario) { 0 };
     out = Test_Rewrite(sortie, &ask);
-    ck_assert(!Test_Has(out, "func_balloon") && !Test_Has(out, "artillery") && !Test_Has(out, "flak"));
+    ck_assert(!Test_Has(out, "func_balloon") && !Test_Has(out, "func_artillery") && !Test_Has(out, "func_flak"));
+    ck_assert(!Test_Has(out, "func_vehicle") && !Test_Has(out, "func_train") && !Test_Has(out, "func_vessel"));
     ck_assert(Test_Has(out, "func_aerodrome_team1") && Test_Has(out, "func_aerodrome_team2"));
     ck_assert(!Test_Has(out, "the raid from Cappy"));
     free(out);
@@ -256,9 +300,8 @@ END_TEST
  */
 START_TEST(check_Cg_ScenarioRead)
   {
-    const CGameScenario ask = {
-      .artillery = true,
-      .nests = true,
+    CGameScenario ask = {
+      .choices = { [CGAME_CHOICE_ARTILLERY] = true, [CGAME_CHOICE_NESTS] = true, [CGAME_CHOICE_TRAINS] = true },
       .world = "\tseason winter\n\ttime 07:30\n",
       .numFlights = 3,
       .flights = {
@@ -275,7 +318,11 @@ START_TEST(check_Cg_ScenarioRead)
     CGameScenario read;
     Cg_ScenarioRead(entities, Entity_Value, &read);
 
-    ck_assert(!read.balloons && read.artillery && !read.flak && read.nests);
+    ck_assert(!read.choices[CGAME_CHOICE_BALLOONS] && read.choices[CGAME_CHOICE_ARTILLERY]);
+    ck_assert(!read.choices[CGAME_CHOICE_FLAK] && read.choices[CGAME_CHOICE_NESTS]);
+    ck_assert(!read.choices[CGAME_CHOICE_VEHICLES] && read.choices[CGAME_CHOICE_TRAINS]);
+    ck_assert(!read.choices[CGAME_CHOICE_VESSELS]);
+    ck_assert(Test_Has(Entity_Value(entities->head->element, "without")->string, "balloons flak vehicles vessels"));
     ck_assert_ptr_null(read.world);
     ck_assert_int_eq(3, (int32_t) read.numFlights);
 
@@ -299,6 +346,31 @@ START_TEST(check_Cg_ScenarioRead)
       Entity_Free(node->element);
     }
     release(entities);
+  }
+END_TEST
+
+/**
+ * @brief A sortie that was flown before there were trains to leave out, or with everything, reads back with everything.
+ */
+START_TEST(check_Cg_ScenarioRead_older)
+  {
+    List *entities = Entity_LoadAll("{\n\"classname\" \"worldspawn\"\n}\n{\n\"classname\" \"func_balloon_team1\"\n}\n");
+
+    CGameScenario read;
+    Cg_ScenarioRead(entities, Entity_Value, &read);
+    for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+      ck_assert(read.choices[i]);
+    }
+
+    for (const ListNode *node = entities->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(entities);
+
+    const CGameScenario all = Test_Ask(0);
+    char *out = Test_Rewrite(sortie, &all);
+    ck_assert(!Test_Has(out, "without"));
+    free(out);
   }
 END_TEST
 
@@ -360,6 +432,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_flights);
   tcase_add_test(tcase, check_Cg_ScenarioRewrite_raid);
   tcase_add_test(tcase, check_Cg_ScenarioRead);
+  tcase_add_test(tcase, check_Cg_ScenarioRead_older);
   tcase_add_test(tcase, check_Cg_WorldSetting);
   tcase_add_test(tcase, leading_team);
 

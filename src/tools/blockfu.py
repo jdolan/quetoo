@@ -20,6 +20,10 @@ map). Each outline is cut from the strips into convex pieces that stand at its h
 painted: London has 4,100 km of them in 324 km squared, and a block is a convex solid, so that to clear them all would stand
 four hundred thousand where there were twenty-eight thousand, past what quemap's planes, and a pk3's hundred megabytes, hold.
 
+--rails RAILS keeps the blocks off a railway as --along does off a road: no block stands within 7 units (the half width of the survey's bed, which is 13
+across: terrainfu's rails.KEEP_OFF) of a straight of the path_corner chains of a map's `_rails.ent`, whether or not the railway is painted in the terrain map,
+which a street that a lorry drives on is, and a track is not.
+
 A landmark is a few convex solids, listed in a JSON file that --landmarks takes, and no block stands where one does:
 
   [{"name": "Big Ben", "at": [-4230, -370], "angle": 0, "parts": [
@@ -69,6 +73,11 @@ MAIN = 3.5  # a street painted this far or more from its middle to its edge, 7 u
 LANE_PIXELS = 8192  # the texels that the streets' centre-lines are read at, as `terrainfu roadnet` does
 LANE_SIMPLE = 0.4  # how far a centre-line may lie from the straights that stand for it, in units
 ALONG_PAD = 0.2  # what a vehicle's lane has to spare beyond the lane, in units
+DRIVEN = 4.0  # how far from the middle of a road that vehicles drive no block comes, if the lane says less: the 2.5 that a vehicle drives to the right of the
+              # middle (g_aces_vehicle.c's G_VEHICLE_LANE), its wheels' half track of up to 0.9, and room: on a side road the lane's 3.2 left a lorry's wheels in a wall
+CORNER = 8.0  # how far from a corner of the roads that vehicles drive no block comes, if the road turns at it by CORNER_TURN or more: a vehicle drives to the
+              # right of the corner by the lane over the cosine of half the turn, to twice the lane at most, 5, and the leg that leads to it runs out to that, so that a half track and room more than that are cleared
+CORNER_TURN = 25.0  # degrees: below it the lane's shift is under the lane's 2.57, and DRIVEN holds
 LEAST = 6.0  # the area, in units squared, under which a piece of a block is no block
 THIN = 1.5  # nor is one that is no wider than this, which is a sliver that quemap calls a microvolume
 
@@ -247,11 +256,21 @@ def along(path, fields, lane=LANE, main=MAIN):
     raise BlockError(f"{path}: {e}")
   where = {c.name: (c.x, c.y) for c in corners if c.name}
   out = []
+  ways = {}
   for c in corners:
     if c.target in where:
       a, b = (c.x, c.y), where[c.target]
       if a != b:
-        out.append((a, b, lane_of(fields, a, b, lane, main, ALONG_PAD)))
+        out.append((a, b, max(lane_of(fields, a, b, lane, main, ALONG_PAD), DRIVEN)))
+        ways.setdefault(a, []).append(b)
+        ways.setdefault(b, []).append(a)
+  # a corner where the road turns is cleared round, a square of CORNER: a strip that has no length, and reaches as far past its ends
+  for a, around in ways.items():
+    headings = [math.atan2(b[1] - a[1], b[0] - a[0]) for b in around]
+    # the sharpest turn a vehicle makes at it, in by one way and out by another: a straight road is 0, a road that doubles back 180
+    apart = [abs((y - x + math.pi) % (2 * math.pi) - math.pi) for i, x in enumerate(headings) for y in headings[i + 1:]]
+    if apart and math.pi - min(apart) >= math.radians(CORNER_TURN):
+      out.append((a, (a[0] + 0.01, a[1]), CORNER))
   return out
 
 
@@ -464,6 +483,18 @@ def step_to(extent, col, row):
   return extent.x0 + col * extent.dx, extent.y1 - row * extent.dy
 
 
+def crosses(over, land, box):
+  """Whether the road over water in `over` (a mask, within `box`) meets road on dry land at two places at least: a deck joins the
+  road's ends, and a road that stops in the water, as a quay or a jetty the painter drew, is not a bridge."""
+  from scipy import ndimage
+  import numpy as np
+  rows = slice(max(box[0].start - 3, 0), box[0].stop + 3)
+  cols = slice(max(box[1].start - 3, 0), box[1].stop + 3)
+  here = over[rows, cols]
+  ends, count = ndimage.label(ndimage.binary_dilation(here, iterations=2) & ~here & land[rows, cols], structure=np.ones((3, 3)))
+  return count >= 2 and int(np.count_nonzero(np.bincount(ends.ravel())[1:] >= 2)) >= 2
+
+
 def decks(terrain, ground, extent, rng, keep_out=()):
   """A deck over each stretch of road that crosses water, about its outline: (square, brush) pairs. None is laid where
   half of the stretch is within the polygons of `keep_out`, in pixels: a landmark that is a bridge has its own."""
@@ -473,11 +504,14 @@ def decks(terrain, ground, extent, rng, keep_out=()):
   open_ = np.ones(terrain.shape[:2], bool)
   for outline in keep_out:
     clear(open_, outline)
-  labels, _ = ndimage.label((terrain[..., 0] > 127) & (terrain[..., 2] > 127), structure=np.ones((3, 3)))
+  road, water = terrain[..., 0] > 127, terrain[..., 2] > 127
+  labels, _ = ndimage.label(road & water, structure=np.ones((3, 3)))
   for label, box in enumerate(ndimage.find_objects(labels), 1):
     rows, cols = np.nonzero(labels[box] == label)
     rows, cols = rows + box[0].start, cols + box[1].start
     if len(rows) < SMALLEST or open_[rows, cols].mean() <= 0.5:
+      continue
+    if not crosses(labels == label, road & ~water, box):
       continue
     points = np.concatenate([np.stack((cols + a, rows + b), -1) for a in (-.5, .5) for b in (-.5, .5)])
     hull = ConvexHull(points)
@@ -493,12 +527,12 @@ def decks(terrain, ground, extent, rng, keep_out=()):
            solid([(x, y, z) for z in (top - DECK[1], top) for x, y in outline], rng, deck=True))
 
 
-def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=LANE, roads=None, least=None):
+def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bridges=False, hide=(), lane=LANE, roads=None, least=None, rails=None):
   """Stands the city's blocks, its landmarks and, if `bridges`, its bridges in the map as func_walls; a block whose
   middle lies within a rectangle of `hide`, each (x0, y0, x1, y1), is not drawn, for londonfu to build over. Given a `roads` file,
   or a `least` width of the painted streets, no block stands within `lane` of the roads' middles or of the streets', as the top of
-  this says: an outline is cut, and each convex piece stands at its height (the draws that give heights and textures are as they
-  were, so that no other block changes). Returns how many blocks."""
+  this says, nor, given a `rails` file, within KEEP_OFF of a railway's straights: an outline is cut, and each convex piece stands at its height (the draws
+  that give heights and textures are as they were, so that no other block changes). Returns how many blocks."""
   import numpy as np
   from scipy import ndimage
   if entities[0].classname != "worldspawn":
@@ -510,9 +544,12 @@ def build(entities, terrain, city, seed=1916, heights=HEIGHTS, landmarks=(), bri
   free = city & (terrain[..., 0] < 128) & (terrain[..., 1] < 128) & (terrain[..., 2] < 128)
   rng = random.Random(seed)
   strips = ()
-  if roads or least is not None:
-    fields = lane_fields(terrain, extent.x1 - extent.x0)
-    found = (along(roads, fields, lane) if roads else []) + (lanes(fields, lane, MAIN, least) if least is not None else [])
+  if roads or least is not None or rails:
+    from terrainfu import rails as railways
+    found = railways.strips(rails, BlockError) if rails else []
+    if roads or least is not None:
+      fields = lane_fields(terrain, extent.x1 - extent.x0)
+      found += (along(roads, fields, lane) if roads else []) + (lanes(fields, lane, MAIN, least) if least is not None else [])
     strips = street_strips(found)
   squares = {}
   keep_out = []
@@ -625,8 +662,8 @@ def paint(path: str, seed: int = 1916):
   save_picture(normal_map(soft, k) * 255, f"{stem}-winter_norm{extension}")
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   add_pipe_arguments(p)
   add_city_arguments(p, terrain_note=", which bound the blocks")
   p.add_argument("--heights", type=float, nargs=2, default=HEIGHTS, metavar=("LOW", "HIGH"),
@@ -640,11 +677,17 @@ def parse_args(argv=None):
                  "path_corner chains of this .ent, as `terrainfu roadnet` writes it")
   p.add_argument("--streets", type=float, metavar="WIDTH", help="and of the terrain map's painted streets that are painted WIDTH units or "
                  "more from their middle to their edges (0 for them all: that is many blocks, as the top of this says)")
+  p.add_argument("--rails", metavar="RAILS", help="and of a railway: the path_corner chains of this .ent, as `terrainfu railnet` writes it, and the half width of a bed either side of them")
   p.add_argument("--lane", type=float, nargs=2, default=LANE, metavar=("MAIN", "SIDE"),
                  help=f"how far from the middle of a main road, and of a side road, no block stands (default {LANE[0]:g} {LANE[1]:g})")
   p.add_argument("--seed", type=int, default=1916)
   p.add_argument("--paint", metavar="IMAGE", help="paint the roofs' texture here, with its normal map and winter's, and "
                                                   "do nothing else")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  add_arguments(p)
   args = p.parse_args(argv)
   if not args.paint and not (args.terrain and args.city):
     p.error("--terrain and --city are needed, or --paint")
@@ -664,7 +707,7 @@ def main(argv=None) -> int:
     if any(v <= 0 for v in args.lane) or (args.streets is not None and args.streets < 0):
       raise BlockError("--lane takes two widths of more than 0, and --streets one of 0 or more")
     stood = build(entities, terrain, city, args.seed, args.heights, landmarks, args.bridges, args.hide, tuple(args.lane),
-                  args.along, args.streets)
+                  args.along, args.streets, args.rails)
     write_map(entities, args.output)
   except (BlockError, sceneryfu.SceneryError, OSError, KeyError, json.JSONDecodeError) as e:
     print(f"blockfu: {e}", file=sys.stderr)

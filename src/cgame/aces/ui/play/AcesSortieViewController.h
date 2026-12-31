@@ -72,9 +72,9 @@ struct AcesSortieViewController {
   Select *map, *team, *season, *time, *weather, *realism;
 
   /**
-   * @brief What the sortie includes.
+   * @brief What the sortie includes, indexed by `CGameScenarioChoice`.
    */
-  ToggleSwitch *balloons, *artillery, *flak, *nests;
+  ToggleSwitch *choices[CGAME_CHOICE_COUNT];
 
   /**
    * @brief The flights: Flights A to D of the player's team, then of the enemy's.

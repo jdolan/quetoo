@@ -98,7 +98,7 @@ vertex main0_out main0(main0_in in [[stage_in]], constant _254& _256 [[buffer(0)
     main0_out out = {};
     do
     {
-        if (distance(in.m_156.xyz, _175._m2.xyz) > fma(_175._m4.z, in.m_156.w, _175._m2.w))
+        if (distance(in.m_156.xyz, _175._m2.xyz) > (_175._m2.w + (_175._m4.z * in.m_156.w)))
         {
             out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
             break;
@@ -120,22 +120,24 @@ vertex main0_out main0(main0_in in [[stage_in]], constant _254& _256 [[buffer(0)
         float _329 = -_302;
         float _331 = _329 * in.m_156.w;
         float _335 = _314 * _302;
+        float _337 = _335 * _311;
         float _340 = _317 * _308;
-        float _421 = -_340;
-        float _341 = fma(_335, _311, _421);
+        float _341 = _337 - _340;
         float _343 = _341 * in.m_156.w;
+        float _348 = _335 * _308;
         float _351 = _317 * _311;
-        float _352 = fma(_335, _308, _351);
+        float _352 = _348 + _351;
         float _354 = _352 * in.m_156.w;
         float _357 = _314 * _305;
         float _359 = _357 * in.m_156.w;
         float _363 = _317 * _302;
+        float _365 = _363 * _311;
         float _368 = _314 * _308;
-        float _369 = fma(_363, _311, _368);
+        float _369 = _365 + _368;
         float _371 = _369 * in.m_156.w;
+        float _376 = _363 * _308;
         float _379 = _314 * _311;
-        float _422 = -_379;
-        float _380 = fma(_363, _308, _422);
+        float _380 = _376 - _379;
         float _382 = _380 * in.m_156.w;
         float _385 = _317 * _305;
         float _387 = _385 * in.m_156.w;
@@ -160,7 +162,10 @@ vertex main0_out main0(main0_in in [[stage_in]], constant _254& _256 [[buffer(0)
         out.m_240 = _238;
         out.m_243 = _175._m2.w;
         float4x4 _262 = _256._m4 * _175._m1;
-        float4 _267 = float4(_238, 1.0);
+        float _264 = _238.x;
+        float _265 = _238.y;
+        float _266 = _238.z;
+        float4 _267 = float4(_264, _265, _266, 1.0);
         float4 _268 = _262 * _267;
         out.gl_Position = _268;
         break;

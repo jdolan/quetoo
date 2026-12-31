@@ -58,7 +58,7 @@ fragment main0_out main0(constant _119& _121 [[buffer(0)]], texturecube<float> _
     {
         float _286 = cos(_121._m1.x);
         float _288 = sin(_121._m1.x);
-        _398 = _156.sample(_156Smplr, float3(fma(_286, _397.x, -(_288 * _397.y)), fma(_288, _397.x, _286 * _397.y), _397.z), level(0.0)).xyz * _121._m0.x;
+        _398 = _156.sample(_156Smplr, float3((_286 * _397.x) - (_288 * _397.y), (_288 * _397.x) + (_286 * _397.y), _397.z), level(0.0)).xyz * _121._m0.x;
     }
     else
     {
@@ -69,7 +69,7 @@ fragment main0_out main0(constant _119& _121 [[buffer(0)]], texturecube<float> _
     {
         float _315 = cos(_121._m1.y);
         float _317 = sin(_121._m1.y);
-        _399 = _398 + (_177.sample(_177Smplr, float3(fma(_315, _397.x, -(_317 * _397.y)), fma(_317, _397.x, _315 * _397.y), _397.z), level(0.0)).xyz * _121._m0.y);
+        _399 = _398 + (_177.sample(_177Smplr, float3((_315 * _397.x) - (_317 * _397.y), (_317 * _397.x) + (_315 * _397.y), _397.z), level(0.0)).xyz * _121._m0.y);
     }
     else
     {
@@ -80,7 +80,7 @@ fragment main0_out main0(constant _119& _121 [[buffer(0)]], texturecube<float> _
     {
         float _344 = cos(_121._m1.z);
         float _346 = sin(_121._m1.z);
-        _400 = _399 + (_197.sample(_197Smplr, float3(fma(_344, _397.x, -(_346 * _397.y)), fma(_346, _397.x, _344 * _397.y), _397.z), level(0.0)).xyz * _121._m0.z);
+        _400 = _399 + (_197.sample(_197Smplr, float3((_344 * _397.x) - (_346 * _397.y), (_346 * _397.x) + (_344 * _397.y), _397.z), level(0.0)).xyz * _121._m0.z);
     }
     else
     {

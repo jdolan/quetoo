@@ -120,6 +120,8 @@ cgame_la_SOURCES = \
 	bg_item.c \
 	bg_nav.c \
 	bg_pmove.c \
+	bg_hedges.c \
+	bg_vegetation.c \
 	bg_vehicle.c \
 	bg_weather.c \
 	cg_aces.h \
@@ -152,6 +154,7 @@ cgame_la_SOURCES = \
 	cg_aces_team.c \
 	cg_aces_turf.c \
 	cg_aces_turf.h \
+	cg_aces_hedges.c \
 	cg_aces_vegetation.c \
 	cg_aces_view.c \
 	cg_aces_weather.c \

@@ -90,6 +90,34 @@ class RingHeightsTest(unittest.TestCase):
       y = 8000 - row / scale
       self.assertAlmostEqual(float(heights[row, column]), float(inside(1000.0, y)), delta=1.0, msg=f"at y {y}")
 
+  def test_the_edges_roughness_is_carried_on_out_for_the_carry_and_dies_away_past_it_without_a_crease(self):
+    x = np.arange(0.0, 5000.0, 10.0)
+    plain = ringheights.edge_weight(x, 600.0)
+    carried = ringheights.edge_weight(x, 600.0, 300.0)
+    self.assertEqual(float(plain[0]), 1.0)
+    self.assertTrue((carried[x <= 300.0] == 1.0).all())
+    self.assertTrue((np.diff(carried) <= 0).all(), "it never grows")
+    self.assertAlmostEqual(float(ringheights.edge_weight(300.0 + 600.0, 600.0, 300.0)), 2.0 * np.exp(-1.0), places=9)
+    self.assertLess(float(carried[-1]), 0.01)
+    # no crease where it leaves the carry: the slope there is nothing, and does not jump
+    slope = np.diff(carried) * 600.0 / 10.0
+    self.assertLess(float(np.abs(slope[(x[:-1] >= 280.0) & (x[:-1] <= 320.0)]).max()), 0.05)
+    self.assertLess(float(np.abs(slope).max()), 0.4, "and nowhere steeper than 1/e of the roughness a reach, where the exponential's first is the whole of it")
+
+  def test_a_valley_at_the_edge_goes_on_out_for_the_carry(self):
+    valley = lambda x, y: 400.0 - 250.0 * np.exp(-(np.asarray(y) / 120.0) ** 2)   # runs east and west through the map, 250 deep at its floor
+    scale = 255 / 16000.0
+    def floor(carry):
+      heights = ringheights.ring_heights(valley, 2000.0, (0.0, 800.0), 8000.0, 256, RING_Z, 100.0, 20.0, 2000.0, 300.0, 500.0, ringheights.SEED, 600.0,
+                                         carry)
+      at = lambda x, y: heights[int(round((8000 - y) * scale)), int(round((8000 + x) * scale))]
+      return at(1000, 0), at(1000 + 400, 0)
+    edge0, out0 = floor(0.0)
+    edge1, out1 = floor(500.0)
+    self.assertAlmostEqual(float(edge0), float(edge1), delta=1.0)
+    self.assertAlmostEqual(float(out1), float(edge1), delta=45.0, msg="the valley goes on at its depth for the carry")
+    self.assertGreater(float(out0) - float(edge0), float(out1) - float(edge1) + 20.0, "it fills in sooner without one")
+
   def test_a_slope_at_the_edge_is_met_each_side_by_its_own_height(self):
     heights = self.heights(lambda x, y: 100.0 + 0.2 * (np.asarray(x) + 1000.0))
     scale = 255 / 16000.0
@@ -322,6 +350,37 @@ class RingEdgeTest(unittest.TestCase):
     # the map's own square is not touched, nor the ring beyond the reach
     self.assertTrue(np.array_equal(carried[33:95, 33:95], ring[33:95, 33:95]))
 
+  def test_a_presets_ring_water_and_shine_are_the_rings_alone(self):
+    from terrainfu import ground
+    preset = {"water": (1, 2, 3), "shine": {"water": 0.85, "fields": 0.1}, "ring": {"water": {"winter": (9, 9, 9)}, "shine": {"water": 0.2}}}
+    ring = ground.ring_preset(preset, "winter")
+    self.assertEqual(ring["water"], (9, 9, 9))
+    self.assertEqual(ring["shine"], {"water": 0.2, "fields": 0.1})
+    self.assertEqual(preset["water"], (1, 2, 3))
+    self.assertEqual(preset["shine"]["water"], 0.85)
+    plain = {"water": (1, 2, 3)}
+    self.assertIs(ground.ring_preset(plain, "summer"), plain)
+    # and the map's ground, as season_preset makes it, has the preset's
+    self.assertEqual(ground.season_preset(ground.PRESETS["grappa"], "summer")["shine"]["water"], 0.85)
+    # any other key of a ring replaces the preset's: London's has no ice on its river, and none of its water shines
+    london = ground.ring_preset(ground.season_preset(ground.PRESETS["london"], "winter"), "winter")
+    self.assertEqual(london["ice"], 0.0)
+    self.assertEqual((london["shine"]["water"], london["shine"]["ice"]), (0.0, 0.0))
+    self.assertGreater(ground.season_preset(ground.PRESETS["london"], "winter")["ice"], 0.0)
+
+  def test_the_water_is_not_carried(self):
+    from terrainfu import ringedge
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    keep = np.zeros((128, 128), np.float32)
+    keep[56:72, :32] = 1.0  # a river that leaves by the west edge
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      Image.fromarray(np.full((128, 128, 3), round(0.36 * 255), np.uint8)).save(path)
+      carried = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0, keep=keep)
+    # the river stays the ring's own, its bank beside it takes the map's
+    self.assertTrue(np.array_equal(carried[58:70, :32], ring[58:70, :32]))
+    self.assertAlmostEqual(float(carried[40, 31, 0]), 0.36, delta=0.01)
+
   def test_a_field_that_begins_beyond_the_edge_is_left_as_the_ring_painted_it(self):
     ring = np.full((128, 128, 3), 0.30, np.float32)
     ring[:, :24] = 0.80
@@ -330,6 +389,25 @@ class RingEdgeTest(unittest.TestCase):
     self.assertTrue(np.array_equal(carried[60:68, :16], ring[60:68, :16]))
     # while the parcel that crosses the edge is, between the field's own end and the edge
     self.assertAlmostEqual(float(carried[64, 31, 0]), 0.36, delta=0.01)
+
+  def test_a_road_or_a_railbed_that_meets_the_edge_is_no_parcels_colour_and_is_not_carried_out_as_a_pale_strip(self):
+    from terrainfu import ringedge
+    ring = np.full((128, 128, 3), 0.30, np.float32)
+    with tempfile.TemporaryDirectory() as d:
+      path = Path(d) / "map.png"
+      grey = np.full((128, 128, 3), 92, np.uint8)        # 0.36
+      grey[60:64] = 230                                  # 8 units wide, crossing the west edge: a railbed
+      grey[100:] = 120                                   # and a field that is really lighter, 0.47
+      Image.fromarray(grey).save(path)
+      carried = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0)
+      plain = ringedge.carry_onto_ring(ring.copy(), 512.0, str(path), 256.0, 160.0, blur=8.0, share=100.0)
+    # the bed's texel beyond the edge is lightened a little, and not to the map's own blurred 0.6 or so
+    self.assertGreater(float(plain[62, 31, 0]), 0.50)
+    self.assertLess(float(carried[62, 31, 0]), 0.48)
+    self.assertGreater(float(carried[62, 31, 0]), 0.38)
+    # a field that is wide is carried as it was
+    self.assertAlmostEqual(float(carried[96, 31, 0]), 0.47, delta=0.02)
+    self.assertAlmostEqual(float(carried[40, 31, 0]), 0.36, delta=0.02)
 
   def test_the_maps_colour_is_carried_along_the_roads_and_fields_it_has_at_each_place_of_the_edge(self):
     ring = np.full((128, 128, 3), 0.30, np.float32)
@@ -365,6 +443,32 @@ class RingCoursesTest(unittest.TestCase):
     t[20, :20, 0] = 255
     t[62:, 10:50, 0] = 255
     return t
+
+  def test_a_road_that_hooks_in_its_last_units_leaves_where_its_straight_run_reaches_the_border_and_a_river_where_the_mask_is(self):
+    from terrainfu.ringlines import courses, exits
+    n, texel = 128, 4.0                       # 512 across: the north border is row 0, x = -256 + 4 col
+    t = np.zeros((n, n, 3), np.uint8)
+    for row in range(n):
+      col = 39 + max(0, 10 - row)             # a road at x = -100, which hooks 40 units east in its last 40
+      t[row, col:col + 2, 0] = 255
+      t[row, col:col + 12, 2] = 255 if row > 60 else 0
+    t[:, :, 2] = 0
+    mask = t[..., 0].astype(np.float32) / 255.0
+    plain = exits(mask, texel)[0]
+    near = exits(mask, texel, local=True)[0]
+    self.assertGreater(plain["point"][0], -75.0)                  # the middle of the hooked band
+    self.assertAlmostEqual(near["point"][0], -100.0, delta=5.0)
+    self.assertAlmostEqual(near["slope"], 0.0, delta=0.05)
+    self.assertEqual(near["out"], plain["out"])
+    # courses takes it, for roads: the same rule is no part of a river's
+    road = courses(mask, texel, 100, 1000.0, 0.0, False, narrowest=texel, local=True)[0]
+    self.assertAlmostEqual(road.point[0], near["point"][0])
+    # a stub with no straight run to read (it goes no farther in than 60 units) leaves by its middle over the whole of it, not by its mouth
+    short = mask.copy()
+    short[8:] = 0.0
+    stub = exits(short, texel, local=True)[0]["point"][0]
+    self.assertLess(stub, exits(short, texel)[0]["point"][0])
+    self.assertGreater(stub, -100.0)
 
   def test_the_rivers_and_the_roads_that_leave_the_map_are_found_but_not_a_band_along_its_border(self):
     from terrainfu.ringlines import world_courses
@@ -420,7 +524,7 @@ class RingCoursesTest(unittest.TestCase):
     half, pixels = 512.0, 128
     world = np.zeros((pixels, pixels, 3), np.uint8)
     heights = np.full((pixels, pixels), 0.5)
-    lay_courses(world, heights, [self.river(length=300.0)], [], half, 300.0, 100.0)
+    lay_courses(world, heights, [self.river(length=300.0)], [], half, 100.0)
     texel = 2 * half / pixels
     row, col = lambda y: int((half - y) / texel), lambda x: int((x + half) / texel)
     self.assertEqual(int(world[row(0.0), col(180.0), 2]), 255)
@@ -429,6 +533,134 @@ class RingCoursesTest(unittest.TestCase):
     self.assertLess(float(heights[row(0.0), col(140.0)]), 0.5 - 0.04)
     self.assertEqual(float(heights[row(0.0), col(100.0)]), 0.5)
     self.assertEqual(float(heights[row(100.0), col(180.0)]), 0.5)
+
+  def test_a_river_that_is_kept_goes_on_as_wide_and_as_deep_and_widens_to_the_end(self):
+    from terrainfu.ringlines import world_courses
+    terrain = self.terrain()
+    tapering, _ = world_courses(terrain, 512.0)
+    kept, _ = world_courses(terrain, 512.0, keep=[0], widen={0: 2.0}, reach=4000.0)
+    river = kept[0]
+    river.shape = (np.array([-12.0, -6.0, 0.0, 6.0, 12.0]), np.array([0.0, 4.0, 8.0, 4.0, 0.0]))
+    self.assertEqual(river.length, 4000.0)
+    self.assertAlmostEqual(float(river.half_width(1.0)), 0.5 * river.width, delta=0.1)
+    self.assertAlmostEqual(float(river.half_width(4000.0)), river.width, delta=0.1)
+    self.assertLess(float(tapering[0].half_width(4000.0)), 0.5 * tapering[0].width)
+    on = lambda out: float(river.carve(river.point[0] + out, river.point[1] + float(river.axis(np.array([out]))[1][0]) - river.point[1]))
+    self.assertAlmostEqual(on(10.0), 8.0, delta=0.5)
+    self.assertAlmostEqual(on(3500.0), 8.0, delta=0.5)
+    self.assertEqual(float(river.cover(river.point[0] + 3990.0, river.axis(np.array([3990.0]))[1][0], 4.0)), 1.0)
+
+  def test_a_lake_the_border_cuts_goes_straight_out_and_ends_in_an_oval(self):
+    from terrainfu.ringlines import world_courses
+    t = np.zeros((64, 64, 3), np.uint8)
+    t[24:40, 40:, 2] = 255
+    lakes, _ = world_courses(t, 512.0, lakes=[0], lake_length=300.0)
+    lake = lakes[0]
+    lake.shape = (np.array([-40.0, 0.0, 40.0]), np.array([0.0, 4.0, 0.0]))
+    self.assertEqual((lake.slope, lake.amplitude, lake.length), (0.0, 0.0, 300.0))
+    self.assertAlmostEqual(float(lake.scale(0.0)), 1.0, places=6)
+    self.assertAlmostEqual(float(lake.scale(180.0)), 0.8, places=6)
+    self.assertEqual(float(lake.scale(300.0)), 0.0)
+    y = lake.point[1]
+    self.assertEqual(float(lake.cover(lake.point[0] + 10.0, y, 2.0)), 1.0)
+    self.assertEqual(float(lake.cover(lake.point[0] + 290.0, y + 30.0, 2.0)), 0.0)
+    self.assertEqual(float(lake.cover(lake.point[0] + 301.0, y, 2.0)), 0.0)
+    self.assertGreater(float(lake.carve(lake.point[0] + 10.0, y)), float(lake.carve(lake.point[0] + 250.0, y)))
+
+  def test_no_wood_stands_in_a_river_that_is_laid(self):
+    from terrainfu.ringlines import lay_courses
+    half, pixels = 512.0, 128
+    world = np.zeros((pixels, pixels, 3), np.uint8)
+    world[..., 1] = 255
+    lay_courses(world, np.full((pixels, pixels), 0.5), [self.river(length=300.0)], [], half, 100.0)
+    texel = 2 * half / pixels
+    row, col = lambda y: int((half - y) / texel), lambda x: int((x + half) / texel)
+    self.assertEqual(int(world[row(0.0), col(180.0), 1]), 0)
+    self.assertEqual(int(world[row(100.0), col(180.0), 1]), 255)
+
+  def test_a_river_that_joins_another_runs_into_its_axis_and_ends_in_its_band(self):
+    from terrainfu.ringlines import world_courses
+    t = np.zeros((64, 64, 3), np.uint8)
+    t[8:12, 40:, 2] = 255     # a creek, at y = 224
+    t[30:38, 40:, 2] = 255    # a river, at y = 0, twice as wide as the creek
+    rivers, _ = world_courses(t, 512.0, keep=[0, 1], joins=[(0, 1, 1000.0)], reach=3000.0)
+    creek, river = rivers
+    self.assertEqual(creek.out, river.out)
+    x, y = river.axis(np.array([1000.0]))
+    ex, ey = creek.axis(np.array([creek.length]))
+    self.assertAlmostEqual(float(ey[0]), float(y[0]), delta=2.0)
+    self.assertAlmostEqual(float(ex[0]), float(x[0]), delta=2.0)
+    self.assertAlmostEqual(creek.length, 1000.0, delta=1.0)
+    # it begins where the map has it, heading as the map's creek does
+    self.assertAlmostEqual(float(creek.axis(np.array([0.0]))[1][0]), creek.point[1], delta=0.01)
+
+  def test_a_road_that_runs_into_a_river_stops_before_its_bank_and_a_short_one_is_gone(self):
+    from terrainfu.ringlines import Course, cut_roads
+    river = self.river(length=2000.0)
+    river.taper, river.fades, river.grow = False, False, 1.0
+    far = Course({"point": (128.0, -400.0), "out": (1.0, 0.0), "along": (0.0, 1.0), "slope": 0.0}, 100, 8.0, 3000.0, 0.0, False)
+    slant = Course({"point": (128.0, -300.0), "out": (1.0, 0.0), "along": (0.0, 1.0), "slope": 0.5}, 101, 8.0, 3000.0, 0.0, False)
+    near = Course({"point": (128.0, -20.0), "out": (1.0, 0.0), "along": (0.0, 1.0), "slope": 0.1}, 102, 8.0, 3000.0, 0.0, False)
+    kept = cut_roads([far, slant, near], [river])
+    self.assertIn(far, kept)
+    self.assertEqual(far.length, 3000.0)
+    self.assertIn(slant, kept)
+    self.assertGreater(slant.length, 500.0)   # it meets the river's band at about 530, ROAD_CLEAR before its bank
+    self.assertLess(slant.length, 560.0)
+    self.assertNotIn(near, kept)
+
+  def road(self, k, point, out, slope, width=8.0, length=28000.0):
+    from terrainfu.ringlines import Course
+    along = (-out[1], out[0])
+    return Course({"point": point, "out": out, "along": along, "slope": slope}, k, width, length, 0.0, False)
+
+  def test_of_roads_that_leave_close_together_a_few_go_on_apart_and_the_rest_fade_in_the_belt(self):
+    from terrainfu.ringlines import ROAD_APART, ROAD_BELT, thin_roads
+    east = (1.0, 0.0)
+    # three that leave 100 apart and run on parallel; one that leaves 2,000 away; one that leaves crossing the first's way
+    a = self.road(100, (128.0, 0.0), east, 0.0, width=12.0)
+    b = self.road(101, (128.0, 100.0), east, 0.0, width=8.0)
+    c = self.road(102, (128.0, 200.0), east, 0.2, width=8.0)
+    far = self.road(103, (128.0, 2000.0), east, 0.0, width=8.0)
+    cross = self.road(104, (128.0, 400.0), east, -0.5, width=10.0)
+    roads = [a, b, c, far, cross]
+    thin_roads(roads, half=32000.0)
+    self.assertEqual(a.length, 28000.0)        # the widest of its neighbours goes on
+    self.assertEqual(far.length, 28000.0)      # one that is far from it does too
+    for road in (b, c):                        # those within ROAD_APART of it, past the belt, fade out in the belt
+      self.assertEqual(road.length, ROAD_BELT)
+    self.assertEqual(cross.length, ROAD_BELT)  # and one that would cross it
+    # those that go on are apart from one another from the belt out
+    import numpy as np
+    outs = np.arange(ROAD_BELT, 28000.0, 50.0)
+    ax, ay = a.axis(outs)
+    fx, fy = far.axis(outs)
+    self.assertGreaterEqual(float(np.min(np.hypot(ax[:, None] - fx[None, :], ay[:, None] - fy[None, :]))), ROAD_APART)
+
+  def test_a_road_that_a_river_cut_short_keeps_its_length_and_is_not_faded(self):
+    from terrainfu.ringlines import ROAD_BELT, cut_roads, thin_roads
+    river = self.river(length=3000.0)
+    river.taper, river.fades, river.grow = False, False, 1.0
+    stub = self.road(100, (128.0, -400.0), (1.0, 0.0), 0.5, length=28000.0)
+    free = self.road(101, (128.0, 3000.0), (1.0, 0.0), 0.0, length=28000.0)
+    roads = cut_roads([stub, free], [river])
+    stopped = stub.length
+    self.assertLess(stopped, 28000.0)
+    thin_roads(roads, half=32000.0)
+    self.assertEqual(stub.length, stopped)
+    self.assertEqual(free.length, 28000.0)
+    self.assertGreater(stopped, ROAD_BELT)
+
+  def test_the_map_with_a_reach_thins_its_roads_and_without_one_leaves_them_as_they_were(self):
+    from terrainfu.ringlines import ROAD_BELT, ROAD_LENGTH, world_courses
+    terrain = np.zeros((2000, 2000, 3), dtype=np.uint8)
+    # two roads that leave the east border 200 units apart, 10 wide, across 20000 units at 10 a texel
+    for y in (1000, 1020):
+      terrain[y - 1:y + 1, 1900:, 0] = 255
+    _, as_was = world_courses(terrain, 20000.0)
+    self.assertEqual([road.length for road in as_was], [ROAD_LENGTH, ROAD_LENGTH])
+    _, thinned = world_courses(terrain, 20000.0, reach=22000.0, half=32000.0)
+    self.assertEqual(sorted(road.length for road in thinned), [ROAD_BELT, 22000.0])
 
   def test_the_leaves_follow_a_rivers_bed_and_the_surface_is_cut_by_it(self):
     from terrainfu.ringlines import river_zones
@@ -575,16 +807,15 @@ class RingTerrainTest(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, "needs numpy, scipy and Pillow")
 class TreelineTest(unittest.TestCase):
-  """Woods over a map's edge: whole parcels that it cuts across. A map 8192 units across, in a world of 16384, its mask 768 pixels over
-  8192 + 2 * 800, the parcels 300 apart, as `terrainfu ground` cuts them from the seed."""
+  """The belt of trees over a map's edge. A map 8192 units across, in a world of 16384, its mask 768 pixels over 8192 + 2 * 800."""
 
-  WORLD, SIZE, MARGIN, PIXELS, SPACING, SEED = 16384.0, 8192.0, 800.0, 768, 300.0, 7
+  WORLD, SIZE, MARGIN, PIXELS = 16384.0, 8192.0, 800.0, 768
 
-  def make(self, terrain=None, front=None, hectares=1e6):
+  def make(self, terrain=None, front=None, rails=None, seed=7):
     from terrainfu import treeline
     if terrain is None:
       terrain = np.zeros((256, 256, 3), np.float32)
-    return treeline.woods(terrain, self.WORLD, self.SIZE, self.SPACING, self.SEED, self.MARGIN, self.PIXELS, front, hectares=hectares)
+    return treeline.belt(terrain, self.WORLD, self.SIZE, self.MARGIN, self.PIXELS, front, rails, seed)
 
   def grid(self):
     """The mask's pixels' centres, x and y, rows from the north."""
@@ -599,84 +830,114 @@ class TreelineTest(unittest.TestCase):
     d, u, inside = edge_frame(gx, gy, self.SIZE / 2)
     return np.where(inside, -d, d), u
 
-  def parcels(self):
-    from terrainfu import treeline
-    return treeline.parcels_over(self.SIZE, self.SIZE + 2 * self.MARGIN, self.PIXELS, self.SPACING, self.SEED)
-
-  def test_a_wood_is_a_whole_parcel_that_the_edge_cuts_across_and_that_the_masks_border_does_not(self):
-    wood = self.make()
-    numbers, edges, _ = self.parcels()
-    d, _ = self.frame()
-    self.assertTrue(wood.any())
-    border = set(np.unique(np.concatenate([numbers[0], numbers[-1], numbers[:, 0], numbers[:, -1]])).tolist())
-    for n in np.unique(numbers[wood]).tolist():
-      here = numbers == n
-      self.assertNotIn(n, border, "a parcel that the mask cuts")
-      self.assertTrue(wood[here & (d < 0)].any() and wood[here & (d > 0)].any(), "it straddles the edge")
-      # whole, up to its hedge: of what lies well inside it, nearly all is wood
-      core = here & (edges > 30)
-      self.assertGreater(float(wood[core].mean()), 0.97)
-      # and not past the hedge
-      self.assertFalse(wood[here & (edges < 0.5)].any())
-
-  def test_no_two_woods_are_side_by_side_so_that_each_stands_alone_in_fields(self):
-    wood = self.make()
-    numbers, _, _ = self.parcels()
-    chosen = set(np.unique(numbers[wood]).tolist())
-    self.assertGreater(len(chosen), 3)
-    for a, b in ((numbers[:, :-1], numbers[:, 1:]), (numbers[:-1], numbers[1:])):
-      for p, q in set(zip(a[a != b].tolist(), b[a != b].tolist())):
-        self.assertFalse(p in chosen and q in chosen, "two parcels that touch")
-
-  def test_they_cover_part_of_the_edge_in_stretches_and_leave_the_rest_bare(self):
-    wood = self.make()
+  def widths(self, belt):
+    """The belt's width inside the edge and outside it, at each texel's length of the perimeter, as the mask has it, in units."""
     d, u = self.frame()
     texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
-    near = np.abs(d) < 60
     bins = np.round(u / texel).astype(np.int64)
-    covered = np.bincount(bins[near], weights=wood[near], minlength=bins.max() + 1) > 0
-    share = float(covered.mean())
-    self.assertGreater(share, 0.05)
-    self.assertLess(share, 0.5)
-    # a bare stretch of the edge, a thousand units and more, between two woods
-    run = np.diff(np.flatnonzero(np.diff(np.concatenate([[0], (~covered).astype(np.int8), [0]]))))[::2]
-    self.assertGreater(float(run.max()) * texel, 1000.0)
+    n = int(bins.max()) + 1
+    inner = np.zeros(n)
+    outer = np.zeros(n)
+    np.maximum.at(inner, bins[belt & (d < 0)], -d[belt & (d < 0)])
+    np.maximum.at(outer, bins[belt & (d > 0)], d[belt & (d > 0)])
+    # nan where the place has no pixel on that side to grow on: a corner has outside pixels alone, and a side inside ones
+    inner[np.bincount(bins[d < 0], minlength=n) == 0] = np.nan
+    outer[np.bincount(bins[d > 0], minlength=n) == 0] = np.nan
+    return inner, outer
 
-  def test_they_fit_in_the_hectares_that_they_may_cover_a_whole_parcel_at_a_time(self):
+  def test_the_belt_runs_all_the_way_round_the_edge_on_both_sides_of_it(self):
+    belt = self.make()
+    inner, outer = self.widths(belt)
+    self.assertTrue(belt.any())
+    # every place along the perimeter has belt, and nearly every place has it on both sides of the edge: a pixel here is 23 units, and a border
+    # strays by as much, so that the narrowest places, 40 inside and 60 outside, may have none of a side to show
+    self.assertGreater(float(np.nanmin(np.nan_to_num(inner) + np.nan_to_num(outer))), 0.0)
+    self.assertGreater(float((inner[~np.isnan(inner)] > 0).mean()), 0.9)
+    self.assertGreater(float((outer[~np.isnan(outer)] > 0).mean()), 0.95)
+    # and none of it reaches the mask's own border, which a tree would be cut across
+    self.assertFalse(belt[0].any() or belt[-1].any() or belt[:, 0].any() or belt[:, -1].any())
+
+  def test_its_width_changes_along_the_edge_within_the_range_that_it_is_given(self):
+    from terrainfu import treeline
+    inner, outer = self.widths(self.make())
     texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
-    hectare = texel * texel / 1e4
-    free = self.make()
-    self.assertEqual(float(self.make(hectares=0.0).sum()), 0.0)
-    numbers, _, _ = self.parcels()
-    for budget in (30.0, 60.0):
-      wood = self.make(hectares=budget)
-      chosen = np.unique(numbers[wood]).tolist()
-      area = sum(float((numbers == n).sum()) * hectare for n in chosen)
-      self.assertLessEqual(area, budget)
-      self.assertLess(int(wood.sum()), int(free.sum()))
-      self.assertGreater(len(chosen), 0)
+    slack = 3 * treeline.RAGGED + texel
+    inner, outer = inner[~np.isnan(inner)], outer[~np.isnan(outer)]
+    self.assertLess(float(inner.max()), treeline.INNER[1] + slack)
+    self.assertLess(float(outer.max()), treeline.OUTER[1] + slack)
+    self.assertGreater(float(np.percentile(inner, 95)), 0.5 * (treeline.INNER[0] + treeline.INNER[1]))
+    self.assertGreater(float(np.percentile(outer, 95)), 0.5 * (treeline.OUTER[0] + treeline.OUTER[1]))
+    # it changes, a good deal, and slowly: not a line ruled round the map
+    for width, span in ((inner, treeline.INNER), (outer, treeline.OUTER)):
+      self.assertGreater(float(np.percentile(width, 90) - np.percentile(width, 10)), 0.25 * (span[1] - span[0]))
+      steps = np.abs(np.diff(width))
+      self.assertLess(float(np.percentile(steps, 90)) , 0.5 * (span[1] - span[0]))
 
-  def test_they_keep_off_roads_rivers_the_front_and_woods_that_are_already_green(self):
+  def test_its_borders_stray_from_the_straight_and_the_seed_makes_another(self):
+    belt = self.make()
+    d, _ = self.frame()
+    # along one side, at a distance from the edge that is inside the belt's widest and outside its narrowest, some pixels are belt and some are not
+    gx, gy = self.grid()
+    side = (gy > -3000) & (gy < 3000) & (gx > 0)
+    band = side & (d > 200) & (d < 250)
+    self.assertTrue(belt[band].any() and not belt[band].all())
+    self.assertTrue(np.array_equal(belt, self.make()))
+    self.assertFalse(np.array_equal(belt, self.make(seed=8)))
+
+  def test_it_keeps_off_roads_rivers_the_railway_and_the_front(self):
     terrain = np.zeros((256, 256, 3), np.float32)
-    # a road north and south through the world, 64 units wide (a world pixel is 64), a river east and west, and the woods in the east, from 4096 out
+    # a road north and south through the world, 128 units wide (a world pixel is 64), and a river east and west
     terrain[:, 127:129, 0] = 1.0
     terrain[127:129, :, 2] = 1.0
-    terrain[:, 192:, 1] = 1.0
     front = np.zeros((256, 256), np.float32)
-    front[:64, :] = 1.0  # the world north of 4096, which is as far as the map's own northern edge
+    front[:, 192:] = 1.0  # the world east of 4096, the map's own eastern edge
+    # a railway north from the middle of the map to its northern edge and on, and another that stops short of the edge
+    rails = [[(2000.0, 0.0), (2000.0, 4090.0)], [(-2000.0, 0.0), (-2000.0, 3000.0)]]
     free = self.make()
-    wood = self.make(terrain, front)
+    belt = self.make(terrain, front, rails)
     gx, gy = self.grid()
-    numbers, _, _ = self.parcels()
-    self.assertTrue(wood.any())
-    self.assertFalse(wood[(np.abs(gx) < 64 + 8)].any(), "the road")
-    # a wood stands 200 from a river, and a parcel that the river runs through is no wood at all
-    for n in np.unique(numbers[wood]).tolist():
-      here = numbers == n
-      self.assertGreater(float(np.abs(gy[here]).min()), 200.0, "a parcel by the river")
-    self.assertFalse(wood[gy > 4096.0 - 300.0].any(), "the front")
-    self.assertFalse(wood[gx > 4096.0 + 8.0].any(), "the woods, to the east of 4096")
-    self.assertLess(int(wood.sum()), int(free.sum()))
+    texel = (self.SIZE + 2 * self.MARGIN) / self.PIXELS
+    self.assertFalse(belt[np.abs(gx) < 64 + 8 - texel].any(), "the road")
+    self.assertFalse(belt[np.abs(gy) < 64 + 8 - texel].any(), "the river")
+    self.assertFalse(belt[gx > 4096.0].any(), "the front")
+    self.assertFalse(belt[(np.abs(gx - 2000.0) < 8 - texel) & (gy > 0) & (gy < 4096 + 450)].any(), "the railway, and what carries it on")
+    self.assertTrue(belt[(np.abs(gx + 2000.0) < 8) & (np.abs(gy - 4096.0) < 40)].any(), "a railway that stops short is no reason to leave the edge bare")
+    self.assertLess(int(belt.sum()), int(free.sum()))
+    # and it is the belt without them everywhere that they are not
+    elsewhere = (np.abs(gx) > 64 + 8 + 2 * texel) & (np.abs(gy) > 64 + 8 + 2 * texel) & (gx < 4096.0 - 2 * texel) & (np.abs(gx - 2000.0) > 8 + 2 * texel)
+    self.assertTrue(np.array_equal(belt[elsewhere], free[elsewhere]))
+
+  def test_a_railway_that_comes_to_the_edge_is_carried_straight_on_past_it(self):
+    from terrainfu import treeline
+    out = treeline.extend([[(0.0, 0.0), (0.0, 4090.0)], [(100.0, 0.0), (100.0, 3000.0)]], 4096.0)
+    self.assertEqual([tuple(p) for p in out[0][-2:]], [(0.0, 4090.0), (0.0, 4590.0)])
+    self.assertEqual(len(out[1]), 2, "this one stops short of the edge")
+
+  def test_a_margin_that_does_not_hold_the_belt_is_refused(self):
+    from terrainfu import treeline
+    with self.assertRaisesRegex(ValueError, "margin"):
+      treeline.belt(np.zeros((256, 256, 3), np.float32), self.WORLD, self.SIZE, 200.0, 256)
+
+  def test_the_trees_grow_on_the_belt_the_maps_woods_and_the_rings_but_not_in_the_front(self):
+    from terrainfu import treeline
+    terrain = np.zeros((256, 256, 3), np.float32)
+    terrain[:, :, 1] = 1.0  # the ring's woods and the map's, as the world terrain has them: everywhere
+    front = np.zeros((256, 256), np.float32)
+    front[:, 192:] = 1.0
+    chart = np.zeros((64, 64), np.float32)  # the chart's terrain map has no woods but in its west half, where the front's cleared the rest
+    chart[:, :32] = 1.0
+    belt = np.zeros((self.PIXELS, self.PIXELS), bool)
+    belt[10:20, 10:20] = True
+    grown = treeline.trees(belt, terrain, self.WORLD, self.SIZE, self.MARGIN, chart, front)
+    gx, gy = self.grid()
+    self.assertEqual(grown.dtype, np.uint8)
+    self.assertTrue((grown[belt] == 255).all(), "the belt")
+    inside = (np.abs(gx) < 4000) & (np.abs(gy) < 4000)
+    self.assertTrue((grown[inside & (gx < -100) & ~belt] == 255).all(), "the map's woods, from its chart")
+    self.assertTrue((grown[inside & (gx > 100) & ~belt] == 0).all(), "and none where the chart has cleared them")
+    outside = (np.abs(gx) > 4200) | (np.abs(gy) > 4200)
+    self.assertTrue((grown[outside & (gx < 4096 - 100) & ~belt] == 255).all(), "the ring's woods in the margin")
+    self.assertTrue((grown[outside & (gx > 4096 + 100) & ~belt] == 0).all(), "but not on the front")
 
   def test_the_mask_is_laid_on_a_ground_of_any_size_and_is_nothing_beyond_it(self):
     from terrainfu import treeline

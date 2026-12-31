@@ -80,7 +80,7 @@
       <PreprocessorDefinitions>QUETOO_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>curses.lib;libcurl.lib;SDL3.lib;physfs.lib;ws2_32.lib;dbghelp.lib;dlfcn.lib;Objectively.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>curses.lib;libcurl.lib;SDL3.lib;SDL3_image.lib;physfs.lib;ws2_32.lib;dbghelp.lib;dlfcn.lib;Objectively.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <SubSystem>Console</SubSystem>
     </Link>
     <PostBuildEvent>

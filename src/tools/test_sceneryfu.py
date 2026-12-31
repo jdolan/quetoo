@@ -314,6 +314,77 @@ class BuildingsTest(unittest.TestCase):
     (vx, vy), = self.terrain.villages(220)
     self.assertLess(math.hypot(vx, vy), 10)
 
+  def test_buildings_stay_put_when_a_pond_is_dug_in_one_village(self):
+    # two villages, a square each at x -600 and 600, their centers given, as a pond's bite of the square would move a center that is found; a pond dug in the west one's frontage leaves every building beyond its reach where it was, to the bit
+    rgb = road_map()
+    half, pixels = 1000, rgb.shape[0]
+    ys = half - np.arange(pixels) / (pixels - 1) * 2 * half
+    xs = -half + np.arange(pixels) / (pixels - 1) * 2 * half
+    x, y = np.meshgrid(xs, ys)
+    rgb[..., 0] = ((np.abs(y) <= 6) | (np.hypot(x + 600, y) <= 50) | (np.hypot(x - 600, y) <= 50)).astype(float)
+    pond = rgb.copy()
+    pond[..., 2] = (np.hypot(x + 640, y - 40) <= 18).astype(float)
+    pond[..., 0] = pond[..., 0] * (1 - pond[..., 2])
+
+    def stand(image):
+      entities = world(flat(-1000, -1000, 1000, 1000))
+      ground = Ground(entities)
+      placed, counts = sceneryfu.build(entities, ground, RoadMap(image, ground.bounds),
+                                       sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, village_radius=220.0,
+                                                              villages=[(-600.0, 0.0), (600.0, 0.0)]))
+      return {(e.keys["origin"], e.keys["angles"], e.keys["model"]) for e in placed}
+
+    before, after = stand(rgb), stand(pond)
+    self.assertGreater(len(before), 40)
+    self.assertNotEqual(before, after)
+    reach = 150
+
+    def far(entries):
+      return {e for e in entries if math.hypot(float(e[0].split()[0]) + 640, float(e[0].split()[1]) - 40) > reach}
+
+    self.assertEqual(far(before), far(after))
+
+  YARD_MANIFEST = MANIFEST + [
+    {"name": "farmhouse", "model": "models/farm.obj", "category": "farm", "footprint": [14, 10], "height": 8},
+    {"name": "farmshed", "model": "models/shed.obj", "category": "shed", "footprint": [10, 6], "height": 5},
+  ]
+
+  def yard_world(self, water=False):
+    """The road, a lane north from it at x 600, and at the lane's end, 150 up, a round yard 15 units in radius, with the village at the origin given."""
+    rgb = road_map()
+    half, pixels = 1000, rgb.shape[0]
+    ys = half - np.arange(pixels) / (pixels - 1) * 2 * half
+    xs = -half + np.arange(pixels) / (pixels - 1) * 2 * half
+    x, y = np.meshgrid(xs, ys)
+    rgb[..., 0] = np.maximum(rgb[..., 0], ((np.abs(x - 600) <= 3) & (y >= 0) & (y <= 150)) | (np.hypot(x - 600, y - 150) <= 15))
+    if water:
+      rgb[..., 2] = ((np.hypot(x - 600, y - 150) <= 90) & (rgb[..., 0] == 0)).astype(float)
+    manifest = [sceneryfu.Building(e["name"], e["model"], e["category"], *(e["footprint"] if isinstance(e["footprint"], list)
+                                   else (e["footprint"]["x"], e["footprint"]["y"])), e["height"]) for e in self.YARD_MANIFEST]
+    entities = world(flat(-1000, -1000, 1000, 1000))
+    ground = Ground(entities)
+    terrain = RoadMap(rgb, ground.bounds)
+    b = sceneryfu.Buildings(manifest, villages=[(0.0, 0.0)], farm_density=0.0, seed=3)
+    placed, counts = sceneryfu.build(entities, ground, terrain, b)
+    return placed, counts, manifest
+
+  def test_a_yard_at_a_lanes_end_gets_a_farmhouse_and_two_to_four_outbuildings_facing_it(self):
+    placed, counts, manifest = self.yard_world()
+    self.assertEqual((counts["yards"], counts["steads"], counts["bare"]), (1, 1, 0))
+    near = [(lot, b) for lot, b in lots(placed, manifest) if math.hypot(lot.x - 600, lot.y - 150) < 60]
+    self.assertEqual([b.name for _, b in near].count("farmhouse"), 1)
+    self.assertTrue(3 <= len(near) <= 5, len(near))
+    for lot, _ in near:
+      toward = (600 - lot.x, 150 - lot.y)
+      d = math.hypot(*toward)
+      self.assertGreater((math.cos(lot.yaw) * toward[0] + math.sin(lot.yaw) * toward[1]) / d, 0.5, "it faces the yard")
+
+  def test_a_yard_with_no_room_is_bare_and_named(self):
+    placed, counts, manifest = self.yard_world(water=True)
+    self.assertEqual((counts["yards"], counts["steads"], counts["bare"]), (1, 0, 1))
+    self.assertEqual(counts["bare_yards"], [(600, 150)])
+    self.assertEqual([lot for lot, _ in lots(placed, manifest) if math.hypot(lot.x - 600, lot.y - 150) < 60], [])
+
   def test_a_short_dead_end_makes_no_village_with_a_spur_given(self):
     # a lane 150 long north from the road at x 600, widening at its end as a gun's position does, and a road on
     # through from it at x -600, both 6 wide
@@ -547,6 +618,45 @@ class BuildingsTest(unittest.TestCase):
     self.assertGreater(len(kept), 20, "and most did not")
     self.assertEqual([e.keys for e in placed], kept)
     self.assertEqual(counts["rails"], len(self.placed) - len(kept))
+
+  def test_nothing_stands_where_a_graded_railways_earthworks_are_nor_beside_them_and_all_else_stays_where_it_was(self):
+    import numpy as np
+    bx0, _, bx1, _ = self.ground.bounds
+    cols = 65  # a heightmap's pixels, the corner pixels' centres on the bounds' corners
+    mask = np.zeros((cols, cols), dtype=bool)
+    mask[:, 40:43] = True  # a strip running north and south, a little east of the middle
+    margin = 3.0
+    placed, counts = sceneryfu.build(self.entities, self.ground, self.terrain,
+                                     sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, graded=mask, rail_margin=margin))
+    by_model = {b.model: b for b in self.manifest}
+
+    def over(entity):
+      # a building's box and the margin, in pixels across: it takes in the strip's pixels, 40 to 42, if it comes within a pixel of their centres
+      outline, _ = sceneryfu.footprint(entity, by_model[entity.keys["model"]])
+      xs = [(p[0] - bx0) / (bx1 - bx0) * (cols - 1) for p in outline]
+      scale = (cols - 1) / (bx1 - bx0)
+      return max(xs) + margin * scale > 39 and min(xs) - margin * scale < 43
+
+    kept = [e.keys for e in self.placed if not over(e)]
+    self.assertGreater(len(self.placed) - len(kept), 0, "some stood there")
+    self.assertGreater(len(kept), 20, "and most did not")
+    self.assertEqual([e.keys for e in placed], kept)
+    self.assertEqual(counts["rails"], len(self.placed) - len(kept))
+
+  def test_a_footprint_mask_is_read_from_a_png_and_a_box_touches_it_by_the_pixels_that_it_covers(self):
+    import numpy as np
+    mask = np.zeros((11, 11), dtype=bool)
+    mask[5, 5] = True  # the middle pixel, at the bounds' middle
+    bounds = (-100.0, -100.0, 100.0, 100.0)  # 20 units a pixel
+    self.assertTrue(sceneryfu.mask_touches(mask, bounds, -1.0, -1.0, 1.0, 1.0))
+    self.assertTrue(sceneryfu.mask_touches(mask, bounds, 15.0, -5.0, 30.0, 5.0), "within a pixel of its centre")
+    self.assertFalse(sceneryfu.mask_touches(mask, bounds, 30.0, -5.0, 60.0, 5.0))
+    self.assertFalse(sceneryfu.mask_touches(mask, bounds, -500.0, -500.0, -300.0, -300.0), "wholly off the ground")
+    with tempfile.TemporaryDirectory() as folder:
+      Image.fromarray(np.where(mask, 255, 0).astype(np.uint8), "L").save(Path(folder) / "g.png")
+      self.assertEqual(sceneryfu.graded_footprint(str(Path(folder) / "g.png")).tolist(), mask.tolist())
+      with self.assertRaisesRegex(SceneryError, "missing.png"):
+        sceneryfu.graded_footprint(str(Path(folder) / "missing.png"))
 
   def test_a_railway_is_read_from_the_corners_of_an_ent_and_from_nothing_else(self):
     with tempfile.TemporaryDirectory() as folder:

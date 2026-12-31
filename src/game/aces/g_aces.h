@@ -25,6 +25,7 @@
 #include "g_aces_flight.h"
 #include "bg_clouds.h"
 #include "bg_vehicle.h"
+#include "bg_vegetation.h"
 
 /**
  * @file
@@ -44,6 +45,19 @@
  */
 #define G_KILL_POINTS 5
 #define G_ASSIST_POINTS 1
+
+/**
+ * @brief The damage, in points, that the pilot who did an aircraft the most must have done it, from when it
+ * spawned until it was destroyed, to be credited with downing it. A bullet does 10. With less than that done
+ * by any pilot, a crash or a collision, or a death by fire, is nobody's kill, and costs its pilot a frag.
+ */
+#define G_KILL_DAMAGE 40.f
+
+/**
+ * @brief How long, in milliseconds, after two aircraft collide a death by crashing is a death of the collision:
+ * what it broke away falls all the way to the ground.
+ */
+#define G_COLLISION_FATAL 30000
 
 /**
  * @brief The structures an airframe breaks up into: the left wings, the right wings and the tail.
@@ -158,6 +172,9 @@ typedef struct {
    */
   uint32_t mishapTime;
 
+  /** @brief How far, in metres, a wingtip, the fuselage or a propeller has dragged along the ground in this mishap. */
+  float scraped;
+
   /**
    * @brief How far the engine is starved of fuel, from 0, fed, to 1, out of it: how much of what its
    * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
@@ -222,10 +239,20 @@ typedef struct {
 
   /**
    * @brief The points of damage each other client has done it since it spawned, by their
-   * number: its death, however it comes, is credited to the one who did the most, and an assist to
-   * every other. A teammate's damage is not counted.
+   * number: its death, however it comes, is credited to the one who did the most, if that is over
+   * `G_KILL_DAMAGE`, and an assist to every other. A teammate's damage is not counted.
    */
   float damage[MAX_CLIENTS];
+
+  /**
+   * @brief What it last collided with, and when, in game time: the other aircraft's entity, or a balloon's.
+   * A pilot who then dies by crashing within `G_COLLISION_FATAL` is told of as a collision's death, if no one is
+   * credited with it. None until a collision has cost it something.
+   */
+  struct {
+    const GameEntity *with;
+    uint32_t time;
+  } collision;
 
   /**
    * @brief The entity whose damage it took last: if that kills its pilot, the blow that their obituary
@@ -301,6 +328,11 @@ typedef struct {
    */
   float damageReport[3];
   uint32_t damageReportTime;
+
+  /**
+   * @brief When it is next seen whether the pilot has left the chart, which they are told of until they return.
+   */
+  uint32_t offChartTime;
 
   /**
    * @brief The wakes that each propeller last closed, the newest first, and its running: a wake with no time,
@@ -826,7 +858,7 @@ extern int32_t gameNumCorners;
  * curve, the `fillet`, from `filletPoints[0]` by `filletPoints[1]` to `filletPoints[2]`, a parameter `filletT` along it,
  * for the last `filletLength` metres of its leg; a corner that it turns round at, or stops at, has none, and where `then`
  * is `from` it turns round. It drives the leg at its `legSpeed`, and slows to its `bendSpeed` by the corner. It is
- * `driving` until it reaches the end of its road, or is destroyed; its `speed` now; when it last moved, and until when it
+ * `driving` until it reaches the end of its road, from which only a train goes back, or is destroyed; its `speed` now; when it last moved, and until when it
  * waits at a corner; and when it turned round, if it is `turning`, from where, to where and which way, and the way that
  * it faces.
  *
@@ -880,10 +912,9 @@ typedef struct {
 } GameVehicle;
 
 /**
- * @brief The most vehicles, cars and vessels that a level stands, and the level's.
+ * @brief The level's vehicles, cars and vessels, up to `PM_MAX_VEHICLES`.
  */
-#define G_MAX_VEHICLES 128
-extern GameVehicle gameVehicles[G_MAX_VEHICLES];
+extern GameVehicle gameVehicles[PM_MAX_VEHICLES];
 
 /**
  * @brief Forgets the corners, as a level's are not the next's.
@@ -1590,6 +1621,11 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
 void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal);
 
 /**
+ * @brief Tears off the aircraft's right or left wing, as a long drag along the ground does.
+ */
+void G_AircraftBreakWing(GameAircraftState *s, bool right);
+
+/**
  * @brief An aircraft crashing: a burst of flame and smoke, where it struck, as violent as the velocity
  * it struck at, and the wreck that it leaves, or -1 for two that struck each other, which scatters its
  * wings and its tail. It is sent as it strikes, with the first frame that carries its wreck there.
@@ -1848,6 +1884,39 @@ void G_GroundGun_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
  * the level is configured, once its entity teams are chained.
  */
 void G_InitArtillery(void);
+
+/**
+ * @brief Places the level's trees, for aircraft to strike, as the client game places those that it draws. Called as the
+ * level is configured.
+ */
+void G_InitVegetation(void);
+
+/**
+ * @return True if the level has trees for aircraft to strike.
+ */
+bool G_HasTrees(void);
+
+/**
+ * @return The height of the highest treetop in the level, or negative infinity where there are no trees.
+ */
+float G_TreeTop(void);
+
+/**
+ * @brief Calls the function for each of the level's trees that stands near the point, within the radius and a
+ * crown's reach, for the caller to test exactly.
+ */
+void G_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *data);
+
+/**
+ * @brief The least of its airframe that a mishap on the ground, or a crown of leaves, leaves an aircraft: it takes
+ * its damage, and a bullet or a crash is what breaks it up.
+ */
+#define G_MISHAP_AIRFRAME_FLOOR .15f
+
+/**
+ * @brief The distance, in metres, that a wingtip drags along the ground before the wing is torn off.
+ */
+#define G_MISHAP_WING_SCRAPE 12.f
 
 /**
  * @brief Gives the artillery piece's entity its box, which does not turn, about the piece turned to the
@@ -2410,6 +2479,13 @@ bool G_Allows(int32_t realism);
 // g_aces_client.c
 
 /**
+ * @brief Gives, in `bounds`, the rectangle of the level that its chart covers, in x and y, as the worldspawn's
+ * `chart_bounds` has it.
+ * @return False if the level has no chart.
+ */
+bool G_ChartBounds(Box3 *bounds);
+
+/**
  * @return Whose ground the point is on, as charts/<map>/teams.dat gives it: 1 for the first team's, 2 for the
  * second's, 0 for no man's land, or -1 if the level does not say.
  */
@@ -2501,8 +2577,9 @@ void G_ClientWorldAngles_Aces(GameClient *cl);
 void G_ClientAnimation_Aces(GameClient *cl);
 
 /**
- * @return Whoever did the dead pilot the most damage since they spawned, who is credited with downing
- * them however they came down; or, if no other struck them, whoever dealt the blow.
+ * @return Whoever did the dead pilot the most damage since they spawned, if that is over `G_KILL_DAMAGE`:
+ * they are credited with downing them however they came down, by guns, by a crash after the damage, or by a
+ * collision. Or, if no pilot did enough, whoever dealt the blow, if anyone.
  */
 GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t mod);
 
@@ -2588,10 +2665,13 @@ void G_Prop_Forget(GameProp *props, size_t size, int32_t count, int32_t client);
 void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod);
 
 /**
- * @brief Tells of a pilot whom a gun on the ground killed by the gun, as `G_GroundGun_Title` names it,
- * and by what it is for: a field piece's shell that they flew into, or that found them on the ground; an
- * anti-aircraft gun's flak, "Archie"; or a machine gun's bullets. One whom an enemy pilot had shot up
- * first, who is credited with the death, the gun finished. Every other death is the common game's.
+ * @brief Tells of an aircraft's pilot's death, plainly, with no icon. One whom a pilot is credited with
+ * downing, whatever dealt the blow: "was shot down by", or, on the ground, "was destroyed on the ground by".
+ * One whom a gun on the ground killed, by the gun, as `G_GroundGun_Title` names it, and by what it is
+ * for: a field piece's shell that they flew into, or that found them on the ground; an anti-aircraft gun's
+ * flak, "Archie"; or a machine gun's bullets; and "shot up by" the pilot, "and finished by" the gun, if a pilot
+ * is credited. And for no one's kill, what it was: a collision with an aircraft or a balloon, a crash, a fire,
+ * an explosion, or the aircraft abandoned (`kill`). The few deaths that no aircraft suffers are the common game's.
  */
 void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size);
 

@@ -20,6 +20,10 @@ found anything. `report` reads the log of an earlier run, which `run` keeps in `
 runs a thousand times as fast as the game does, and a run of forty game minutes takes a few seconds. A run is as long as it takes
 a train to drive the longest rail line, with a quarter to spare, and forty game minutes at the least; `--game-minutes` sets it.
 
+A train's cars stand on a straight line behind it, along its angle and not along the rail (G_Vehicle_Spawn), so each train starts on the first
+leg of its line from the end that is as long as the train, the length of its cars behind its middle, which is read from their
+vehicle.json, and not at the end, where its cars would stand off the rail. Both ends of a line are still reached, by the train that began at the other.
+
 The net itself is checked as well, which no vehicle need drive to show, and `net` does that alone, with no game: a corner with
 two neighbours at which the road turns back by more than 110 degrees, named with its place and the length of its short leg, as
 the approach of a bridge that doubles back is, which a vehicle drives without a stop.
@@ -32,6 +36,7 @@ listed as one, with the number of such corners that there are to expect.
 import argparse
 import collections
 import heapq
+import json
 import math
 import re
 import signal
@@ -78,6 +83,11 @@ MAX_LOG = 600 << 20
 TRAIN_PACE = 8.0
 TRAIN_SPARE = 1.25
 MIN_MINUTES = 40.0
+
+# the types of the cars of the train that `plan` sets, as `consist` names them, and the gap that a rail car keeps to the one before it where its
+# vehicle.json does not say, which is bg_vehicle.c's handling table's, in metres
+CONSIST = ('jinty', 'closed-rail-car', 'closed-rail-car')
+RAIL_GAP = 0.8
 
 # how far from an aerodrome the road that serves it may end, in metres
 APRON = 700.0
@@ -233,23 +243,65 @@ def yaw(net, a, b):
     return math.degrees(math.atan2(net.at[b][1] - net.at[a][1], net.at[b][0] - net.at[a][0])) % 360.0
 
 
-def entity(classname, net, name, toward, **keys):
-    x, y, z = net.at[name]
+def entity(classname, net, name, toward, at=None, **keys):
+    """An entity that stands at the corner `name`, or at the point `at` on the leg from it, and faces and drives to `toward`."""
+    x, y, z = at or net.at[name]
     values = {'classname': classname, **keys, 'origin': f'{x:.1f} {y:.1f} {z:.1f}', 'angle': f'{yaw(net, name, toward):.0f}',
               'target': toward}
     return '{\n' + ''.join(f'\t"{k}" "{v}"\n' for k, v in values.items()) + '}\n'
 
 
-def plan(net, aerodromes, lorries, spacing, lorry_speed):
+def consist_length(data, names=CONSIST):
+    """How far a consist's cars reach behind the first's middle, in metres, as G_Vehicle_Spawn stands them, on a straight line behind it:
+    half the first car's length, and the length and the coupling's gap of each car after it. The types' lengths and gaps are their
+    vehicle.json's, in the game directory `data`."""
+    total = 0.0
+    for i, name in enumerate(names):
+        text = (Path(data) / 'models' / 'vehicles' / name / 'vehicle.json').read_text()
+        vehicle = json.loads(re.sub(r'(?m)^\s*//.*$', '', text))
+        length = float(vehicle['length'])
+        total += length / 2 if i == 0 else length + float(vehicle.get('gap', RAIL_GAP))
+    return total
+
+
+def train_start(net, end, reach):
+    """Where a train that begins at the end of a rail line stands, so that its cars, which start on a straight line behind it and not along the
+    rail, stand on the rail: on the first leg of the line, from the end to its first junction, that is `reach` and two metres long, `reach`
+    and a metre from the leg's near corner, which the cars end a metre short of.
+    Returns the point, the corner behind it and the corner that it drives to, or None where no leg of the line to its first junction is long enough."""
+    behind, here = None, end
+    while True:
+        onward = sorted(m for m in net.links[here] if m != behind)
+        if len(onward) != 1:
+            return None
+        there = onward[0]
+        length = net.distance(here, there)
+        if length >= reach + 2.0:
+            t = (reach + 1.0) / length
+            point = tuple(a + (b - a) * t for a, b in zip(net.at[here], net.at[there]))
+            return point, here, there
+        behind, here = here, there
+
+
+def plan(net, aerodromes, lorries, spacing, lorry_speed, reach=0.0):
     """The scenario's vehicles and what each stands for: a train at each end of each rail line, and lorries on the road
-    from each aerodrome, the first at its end of the road and the rest a `spacing` of metres farther on, each way."""
+    from each aerodrome, the first at its end of the road and the rest a `spacing` of metres farther on, each way. A train's cars stand on a
+    straight line behind it, so that it starts `reach` metres in from the end of its line, on a leg that is long enough, and not at the end,
+    where its cars would stand off the rail; 0 starts it at the end."""
     text, stands = [], []
 
     for piece in net.pieces('rail'):
         ends = [n for n in piece if net.degree(n) == 1]
         for end in ends:
-            toward = sorted(net.links[end])[0]
-            text.append(entity('func_train', net, end, toward, consist='jinty closed-rail-car closed-rail-car'))
+            start = train_start(net, end, reach) if reach else None
+            if start:
+                point, behind, toward = start
+                text.append(entity('func_train', net, behind, toward, at=point, consist=' '.join(CONSIST)))
+            else:
+                toward = sorted(net.links[end])[0]
+                text.append(entity('func_train', net, end, toward, consist=' '.join(CONSIST)))
+                if reach:
+                    stands.append(('train at the end', end, reach))
             stands.append(('train', end, [e for e in ends if e != end]))
 
     roads = net.nodes('road')
@@ -630,12 +682,19 @@ def cmd_run(args):
     if not net.at:
         sys.exit(f'{args.map} has no corners in {args.data}/scenarios/{args.map}')
 
-    vehicles, stands = plan(net, aerodromes, args.lorries, args.spacing, args.lorry_speed)
+    try:
+        reach = consist_length(args.data)
+    except FileNotFoundError as error:
+        sys.exit(f'{args.data} does not hold the vehicles of the trains: {error}')
+    vehicles, stands = plan(net, aerodromes, args.lorries, args.spacing, args.lorry_speed, reach)
     minutes = args.game_minutes if args.game_minutes is not None else game_minutes(net)
     trains = sum(1 for s in stands if s[0] == 'train')
     lorries = sum(1 for s in stands if s[0] == 'lorry')
     print(f'{args.map}: {trains} trains, one at each end of {len(net.pieces("rail"))} rail lines, and {lorries} lorries '
-          f'from {len(aerodromes)} aerodromes, for {minutes:g} game minutes')
+          f'from {len(aerodromes)} aerodromes, for {minutes:g} game minutes; each train starts {reach + 1:.0f} m in from its end')
+    for stand in stands:
+        if stand[0] == 'train at the end':
+            print(f'{stand[1]}: no leg of its line to the first junction is {stand[2] + 2:.0f} m long, and its train starts at the end')
 
     out = Path(args.out or tempfile.mkdtemp(prefix=f'aces_lines_{args.map}_')).resolve()
     stage = out / 'stage' / 'aces'

@@ -105,6 +105,12 @@ void main(void) {
     discard;
   }
 
+  // a model's distant version fades in by the pixels that the model leaves as it fades out, which a
+  // negative dissolve is the share of
+  if (DISSOLVE < 0.0 && dither(gl_FragCoord.xy) >= 1.0 + DISSOLVE) {
+    discard;
+  }
+
   if (wireframe != 0) {
     outColor = vec4(1.0);
     return;

@@ -193,11 +193,85 @@ int32_t Cg_FindPlaces(CGameMarker *places, int32_t max) {
 }
 
 /**
+ * @brief A team's vehicle, or a car of its train, as the frame has it: where it stands, what it stands on and whose it is, by
+ * its skin.
+ */
+typedef struct {
+  Vec3 origin;
+  int32_t kind, team;
+} CGameVehicleMark;
+
+/**
+ * @brief Marks the trains and the convoys among the vehicles, one marker each, at the middle of the cars or the lorries that stand
+ * together: the entities are in every client's frame, seen or not, so that a train is marked wherever it runs. Cars that a train
+ * has left behind where they stand are a train of their own.
+ * @return `count`, and the markers that this adds.
+ */
+static int32_t Cg_FindVehicles(const CGameVehicleMark *vehicles, int32_t numVehicles, CGameMarker *markers, int32_t count) {
+
+  Vec3 origins[PM_MAX_VEHICLES];
+  int32_t keys[PM_MAX_VEHICLES], groups[PM_MAX_VEHICLES], members[PM_MAX_VEHICLES] = { 0 };
+
+  // a train's cars and a convoy's lorries are grouped by their own reach, which is why a pass over each kind
+  for (int32_t pass = PM_VEHICLE_ROAD; pass <= PM_VEHICLE_RAIL; pass++) {
+
+    int32_t n = 0;
+    for (int32_t i = 0; i < numVehicles; i++) {
+      if (vehicles[i].kind == pass) {
+        origins[n] = vehicles[i].origin;
+        keys[n++] = vehicles[i].team;
+      }
+    }
+
+    Pm_VehicleGroups(origins, keys, n, pass == PM_VEHICLE_RAIL ? PM_VEHICLE_TRAIN_REACH : PM_VEHICLE_CONVOY_REACH, groups);
+
+    memset(members, 0, sizeof(members));
+    for (int32_t i = 0; i < n; i++) {
+      members[groups[i]]++;
+    }
+
+    for (int32_t i = 0; i < n && count < CG_MAX_MARKERS; i++) {
+      if (groups[i] != i) {
+        continue;
+      }
+
+      // the middle of the group, and how far its farthest car is from it
+      Vec3 middle = Vec3_Zero();
+      for (int32_t j = 0; j < n; j++) {
+        if (groups[j] == i) {
+          middle = Vec3_Add(middle, origins[j]);
+        }
+      }
+      middle = Vec3_Scale(middle, 1.f / members[i]);
+
+      float radius = 3.f;
+      for (int32_t j = 0; j < n; j++) {
+        if (groups[j] == i) {
+          radius = Maxf(radius, Vec3_Distance(middle, origins[j]) + 3.f);
+        }
+      }
+
+      CGameMarker *marker = &markers[count++];
+      *marker = (CGameMarker) { .kind = pass == PM_VEHICLE_RAIL ? CG_MARKER_TRAIN : CG_MARKER_CONVOY };
+      Str_Copy(marker->name, pass == PM_VEHICLE_RAIL ? "Train" : members[i] > 1 ? "Convoy" : "Lorry", sizeof(marker->name));
+      marker->center = Vec3_Add(middle, MakeVec3(0.f, 0.f, 2.f));
+      marker->radius = radius;
+      marker->team = teamById(keys[i] - 1);
+    }
+  }
+
+  return count;
+}
+
+/**
  * @see MarkersView.h
  */
 int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t count, bool withSelf) {
 
   const ClientEntity *self = Cg_Self();
+
+  CGameVehicleMark vehicles[PM_MAX_VEHICLES];
+  size_t numVehicles = 0;
 
   for (int32_t i = 0; i < frame->numEntities && count < CG_MAX_MARKERS; i++) {
 
@@ -223,6 +297,15 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
       marker->radius = index >= 0 ? .5f * Pm_Wingspan(Pm_Aircraft(index)) : 5.f;
       marker->team = client->team;
       marker->hostile = Cg_ClientRelation(client) == CG_TEAM_ENEMY;
+      continue;
+    }
+
+    // a team's vehicle that is not a wreck, which a train or a convoy is made of, and is one marker
+    const int32_t kind = s->model1 ? Cg_VehicleKind(s->model1) : -1;
+    if (kind == PM_VEHICLE_ROAD || kind == PM_VEHICLE_RAIL) {
+      if ((s->VEHICLE_SKIN == VEHICLE_SKIN_TEAM1 || s->VEHICLE_SKIN == VEHICLE_SKIN_TEAM2) && numVehicles < lengthof(vehicles)) {
+        vehicles[numVehicles++] = (CGameVehicleMark) { .origin = ent->origin, .kind = kind, .team = s->VEHICLE_SKIN };
+      }
       continue;
     }
 
@@ -263,7 +346,7 @@ int32_t Cg_FindThings(const ClientFrame *frame, CGameMarker *markers, int32_t co
     marker->team = teamById(a->team);
   }
 
-  return count;
+  return Cg_FindVehicles(vehicles, (int32_t) numVehicles, markers, count);
 }
 
 /**
@@ -332,7 +415,8 @@ static const char *groupName(const CGameMarker *marker, int32_t count) {
     team = "Enemy ";
   }
 
-  const char *things = marker->kind == CG_MARKER_AIRCRAFT ? "Aircraft" : marker->kind == CG_MARKER_ARTILLERY ? "Guns" : "Balloons";
+  const char *things = marker->kind == CG_MARKER_AIRCRAFT ? "Aircraft" : marker->kind == CG_MARKER_ARTILLERY ? "Guns" :
+                       marker->kind == CG_MARKER_TRAIN ? "Trains" : marker->kind == CG_MARKER_CONVOY ? "Convoys" : "Balloons";
 
   return va("%d %s%s", count, team, things);
 }

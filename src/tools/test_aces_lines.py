@@ -1,5 +1,6 @@
-import tempfile
 import math
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -105,6 +106,76 @@ class MinutesTest(unittest.TestCase):
                          {'targetname': 'c', 'target': 'd', 'net': 'rail', 'origin': '0 900 0'},
                          {'targetname': 'd', 'net': 'rail', 'origin': '30000 900 0'}])
         self.assertEqual(lines.game_minutes(net), 79)
+
+
+class TrainStartTest(unittest.TestCase):
+
+    def data(self, vehicles):
+        """A game directory with the vehicle.json of each of `vehicles`, a name and what its file holds."""
+        root = Path(tempfile.mkdtemp())
+        for name, text in vehicles.items():
+            (root / 'models' / 'vehicles' / name).mkdir(parents=True)
+            (root / 'models' / 'vehicles' / name / 'vehicle.json').write_text(text)
+        self.addCleanup(shutil.rmtree, root)
+        return root
+
+    def line(self, *lengths, y=0.0):
+        """A rail line along x of legs of the lengths, named a0, a1 ..."""
+        corners, x = [], 0.0
+        for i, length in enumerate(lengths + (0,)):
+            c = {'targetname': f'a{i}', 'net': 'rail', 'origin': f'{x} {y} 0'}
+            if i < len(lengths):
+                c['target'] = f'a{i + 1}'
+            corners.append(c)
+            x += length
+        return corners
+
+    def test_the_cars_reach_behind_the_first_is_half_its_length_and_the_length_and_gap_of_each_after_it(self):
+        data = self.data({'jinty': '{"length": 9.6, "speed": 12}', 'closed-rail-car': '// a van\n{"length": 6.2, "speed": 8}'})
+        self.assertAlmostEqual(lines.consist_length(data), 9.6 / 2 + 2 * (6.2 + lines.RAIL_GAP))
+        self.assertAlmostEqual(lines.consist_length(data, ('closed-rail-car',)), 3.1)
+
+    def test_a_gap_that_the_file_names_is_its_own(self):
+        data = self.data({'tug': '{"length": 10, "gap": 2}', 'van': '{"length": 6, "gap": 3}'})
+        self.assertAlmostEqual(lines.consist_length(data, ('tug', 'van', 'van')), 5 + 2 * 9)
+
+    def test_a_train_starts_on_the_first_leg_that_is_as_long_as_it(self):
+        net = lines.Net(self.line(10, 50, 100))
+        point, behind, there = lines.train_start(net, 'a0', 18.8)
+        self.assertEqual((behind, there), ('a1', 'a2'))
+        self.assertAlmostEqual(point[0], 10 + 19.8)
+        # its cars end a metre inside the leg, behind it
+        self.assertAlmostEqual(point[0] - 18.8, 10 + 1.0)
+
+    def test_a_first_leg_that_is_long_enough_starts_a_train_there(self):
+        net = lines.Net(self.line(60, 60))
+        point, behind, there = lines.train_start(net, 'a0', 18.8)
+        self.assertEqual((behind, there), ('a0', 'a1'))
+        self.assertAlmostEqual(point[0], 19.8)
+
+    def test_a_line_that_has_no_leg_so_long_before_its_first_junction_has_no_start(self):
+        corners = self.line(10, 10, 100) + [{'targetname': 'b', 'net': 'rail', 'origin': '10 30 0', 'target': 'a1'}]
+        self.assertIsNone(lines.train_start(lines.Net(corners), 'a0', 18.8))
+        self.assertIsNone(lines.train_start(lines.Net(self.line(10, 10)), 'a0', 18.8))
+
+    def test_the_train_of_a_plan_stands_in_from_the_end_on_its_leg_and_faces_along_it(self):
+        net = lines.Net(self.line(10, 80))
+        text, stands = lines.plan(net, [], 0, 1000, 12, 18.8)
+        self.assertEqual(len(text), 2)
+        self.assertEqual([s[0] for s in stands], ['train', 'train'])
+        # the train from a0 stands 19.8 m along the second leg, toward a2; the train from a2 on the same leg, 19.8 m from a2, toward a1
+        self.assertIn('"origin" "29.8 0.0 0.0"', text[0])
+        self.assertIn('"target" "a2"', text[0])
+        self.assertIn('"origin" "70.2 0.0 0.0"', text[1])
+        self.assertIn('"target" "a1"', text[1])
+        self.assertIn('"angle" "180"', text[1])
+
+    def test_a_plan_with_no_start_puts_the_train_at_the_end_and_says_so(self):
+        net = lines.Net(self.line(10, 10))
+        text, stands = lines.plan(net, [], 0, 1000, 12, 18.8)
+        self.assertEqual(len(text), 2)
+        self.assertEqual(sorted(s[0] for s in stands), ['train', 'train', 'train at the end', 'train at the end'])
+        self.assertIn('"origin" "0.0 0.0 0.0"', text[0])
 
 
 class PlanTest(unittest.TestCase):

@@ -86,6 +86,7 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock
   vec4 wind;
   vec4 gusts;
   InstanceWake wakes[MAX_INSTANCE_WAKES];
+  vec4 lod;
 #else
   mat4 viewModel;
 #endif
@@ -109,9 +110,9 @@ invariant gl_Position;
 void main(void) {
 
 #ifdef INSTANCED
-  outDissolve = instanceDissolve(fade, inInstanceOrigin.xyz);
+  outDissolve = instanceDissolve(fade, lod, inInstanceOrigin.xyz);
 
-  if (outDissolve >= 1.0) {
+  if (outDissolve >= 1.0 || outDissolve <= -1.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }

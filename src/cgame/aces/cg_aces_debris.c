@@ -293,6 +293,7 @@ void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models,
     CGamePieceMember *member = &piece->members[piece->numMembers++];
 
     member->e = *aircraft;
+    member->e.parent = NULL; // it is no part of the aircraft's entry, which is gone with the frame
     member->e.model = models[i];
     member->e.effects &= ~EF_SELF;
     Cg_ApplyModelSkin(livery, &member->e);
@@ -332,6 +333,7 @@ void Cg_ThrowParts(const RenderEntity *parts, int32_t count, const Vec3 from, co
     CGamePieceMember *member = &piece->members[piece->numMembers++];
 
     member->e = parts[i];
+    member->e.parent = NULL; // see Cg_SeparatePiece
     member->e.effects &= ~EF_SELF;
 
     Vec3 f, r, u;
@@ -1238,9 +1240,12 @@ bool Cg_Crash(const Vec3 origin, const Vec3 velocity) {
   const Vec3 point = wet ? surface : landed ? ground : origin;
   const Vec3 up = landed && !wet ? normal : Vec3_Up();
 
+  // slowly, it breaks up and throws dust and no more: the fuel burns only where the tank is crushed
+  const bool burns = speed >= PM_CRASH_BURN_SPEED;
+
   if (wet) {
     Cg_CrashSplash(point, heading, k);
-  } else {
+  } else if (burns) {
     Cg_CrashFireball(point, up, heading, k);
   }
 
@@ -1248,7 +1253,9 @@ bool Cg_Crash(const Vec3 origin, const Vec3 velocity) {
 
   if (landed && !wet) {
     Cg_CrashEarth(point, up, heading, k);
-    Cg_AddFire(Vec3_Fmaf(point, .2f, up), k);
+    if (burns) {
+      Cg_AddFire(Vec3_Fmaf(point, .2f, up), k);
+    }
   }
 
   // its fuel goes up, or the water, and its airframe breaks up, the heavier the deeper
@@ -1262,7 +1269,7 @@ bool Cg_Crash(const Vec3 origin, const Vec3 velocity) {
         .pitch = pitch - TONES_PER_OCTAVE / 2,
       });
     }
-  } else {
+  } else if (burns) {
     Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
       .origin = point,
       .sample = cgameMedia.sounds.explosion,

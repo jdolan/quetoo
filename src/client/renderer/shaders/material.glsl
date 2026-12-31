@@ -68,6 +68,7 @@
 
 #define STAGE_FADE          (1 << 24)
 #define STAGE_ENVMAP_SKY    (1 << 25)
+#define STAGE_DETAIL        (1 << 26)
 #define STAGE_DRAW          (1 << 30)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
@@ -321,6 +322,11 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
    */
   float neutralColor, neutralAlpha;
 
+  /**
+   * @brief A detail stage's map: the world position of its north-west corner, and the share of the map that a world unit is.
+   */
+  float detailX, detailY, detailScale;
+
 #if defined(MATERIAL_TINTS)
   /**
    * @brief Per-entity tint colors for player-skin colorization (mesh only).
@@ -546,6 +552,15 @@ void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition
   float fade = 1.0;
   if ((material.flags & STAGE_FADE) == STAGE_FADE) {
     fade = 1.0 - smoothstep(material.fadeNear, material.fadeFar, viewDist);
+  }
+
+  if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
+    // a detail stage is blended by its alpha, which alone gives way to the fade: its color is fogged as the ground under it is, so that it keeps the ground's tone
+    // at any distance, and not taken toward the neutral color, which would darken it twice over in the fade, by the alpha it blends with and by the color it blends in
+    color.rgb = mix(color.rgb, fogColor.rgb, fog);
+    color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
+    color.a *= fade;
+    return;
   }
 
   if (material.neutralColor < 0.0) {

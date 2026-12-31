@@ -163,7 +163,9 @@ void Cg_LoadEntities(void) {
 
         e.data = cgi.Malloc(e.clazz->dataSize, MEM_TAG_CGAME_LEVEL);
 
-        e.clazz->Init(&e);
+        if (e.clazz->Init) {
+          e.clazz->Init(&e);
+        }
 
         // Reset periodic thinker scheduling so media reloads don't "catch up" from t=0
         // and spam emissions for several frames (e.g. misc_sound during r_restart).

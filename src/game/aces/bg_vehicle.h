@@ -35,6 +35,11 @@
 #define PM_MAX_VEHICLE_TYPES 32
 
 /**
+ * @brief The most vehicles, cars and vessels that a level stands, which the game's table of them and the client game's markers hold.
+ */
+#define PM_MAX_VEHICLES 128
+
+/**
  * @brief The most bodies, apart from its team's, that a type may come in.
  */
 #define PM_MAX_VEHICLE_VARIANTS 8
@@ -60,6 +65,12 @@
  * drives in a second, and it has been put elsewhere, which is drawn at once.
  */
 #define PM_VEHICLE_SNAP 30.f
+
+/**
+ * @brief The turn, in degrees, that a vehicle's state may make and be drawn as turned: further than any comes about in an
+ * interval, and it has been put to face the other way, as a train is that goes back, which is drawn at once.
+ */
+#define PM_VEHICLE_SNAP_YAW 90.f
 
 /**
  * @brief What a type stands on, which is the class of entity that it may be: a road for a `func_vehicle`, a rail
@@ -213,7 +224,7 @@ typedef struct {
  * the time of the frame it came in, a `PM_VEHICLE_DELAY` before now, the angles the short way round. The states come every
  * `PM_VEHICLE_INTERVAL`, and the engine's own interpolation, which is between two frames only, would hold the vehicle
  * for three and jump it on the fourth. A new state is one that differs from the newest. One that jumps by more than
- * `PM_VEHICLE_SNAP`, or the first, or one of an entity that is not the one drawn before, or has been out of the frame and
+ * `PM_VEHICLE_SNAP`, or turns by more than `PM_VEHICLE_SNAP_YAW`, or the first, or one of an entity that is not the one drawn before, or has been out of the frame and
  * is come back, which `fresh` says, is taken as it stands, so that a demo that seeks does not smear a vehicle across the
  * map.
  * @param s The vehicle's own state, which holds nothing until it is first called.
@@ -228,3 +239,26 @@ typedef struct {
  */
 void Pm_VehicleSmooth(PMoveVehicleSmooth *s, Vec3 origin, Vec3 angles, uint32_t stamp, uint32_t now, bool fresh,
                       Vec3 *drawOrigin, Vec3 *drawAngles);
+
+/**
+ * @brief How near, in metres, one car of a train stands to the next for them to be one train, and one vehicle of a convoy to
+ * the next for them to be one convoy: a coupling's gap and a car's length are 8 metres at the most, a lorry's and its gap 10,
+ * and a convoy that is held at a junction stretches to the half of this. Cars that are cut off from their train and stand
+ * where they were left are a train of their own once they are this far from the rest.
+ */
+#define PM_VEHICLE_TRAIN_REACH 30.f
+#define PM_VEHICLE_CONVOY_REACH 50.f
+
+/**
+ * @brief Groups vehicles that stand together: those of one `kind`, which an entity's `model1` says, and one team, whose
+ * vehicles are no more than `reach` apart, or are joined by others that are, as a train's cars are and a convoy's lorries.
+ * It is what a marker is for: one for a train, and not for each car.
+ * @param origins Where the vehicles are.
+ * @param keys What they are: a kind and a team, as one number, which only equals are grouped by.
+ * @param count The number of vehicles.
+ * @param reach The most that two of a group may be apart, in metres, that are next to each other in it.
+ * @param groups Receives each vehicle's group: the index of the first of its group, so that `groups[i] == i` for a
+ * group's first and only that one.
+ * @return The number of groups.
+ */
+int32_t Pm_VehicleGroups(const Vec3 *origins, const int32_t *keys, int32_t count, float reach, int32_t *groups);

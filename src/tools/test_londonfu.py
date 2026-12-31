@@ -96,6 +96,55 @@ class LondonTest(unittest.TestCase):
       self.assertLess(far, len(self.names))
       self.assertTrue(near == londonfu.NONE or near < len(self.names))
 
+  def test_no_terrace_or_shed_stands_within_a_railways_bed(self):
+    ent = Path(self.directory.name) / "_rails.ent"
+    ent.write_text("""{
+"classname" "path_corner"
+"targetname" "w0"
+"target" "w1"
+"origin" "60 -100 5"
+}
+{
+"classname" "path_corner"
+"targetname" "w1"
+"origin" "60 100 5"
+}
+""")
+
+    def footprints(records):
+      for x, y, z, turn, far, near in records:
+        long, deep = ((2 + far // 2) * londonfu.HOUSE, londonfu.DEPTH) if far < len(londonfu.DESIGNS) else londonfu.SHED[:2]
+        way = turn / 65536 * 2 * math.pi
+        ax, ay = math.cos(way), math.sin(way)
+        yield [(x + ax * u * long / 2 - ay * v * deep / 2, y + ay * u * long / 2 + ax * v * deep / 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+    def depth_into(records, bed):
+      """How far the nearest terrace's corner is inside the bed of the line x = 60 over |y| < 100, 0 for none."""
+      worst = 0.0
+      for corners in footprints(records):
+        xs = [c[0] for c in corners]
+        ys = [c[1] for c in corners]
+        if max(ys) < -100 or min(ys) > 100:
+          continue
+        if min(xs) < 60 + bed and max(xs) > 60 - bed:
+          worst = max(worst, min(60 + bed - min(xs), max(xs) - (60 - bed)))
+      return worst
+
+    self.assertGreater(depth_into(self.records, 7.0), 0.0, "without the railway, terraces stand there")
+    terrain, city = town()
+    out = Path(self.directory.name) / "railed"
+    londonfu.build(ground_map(), terrain, city, str(out / "charts" / "london" / "terraces.dat"), str(out / "models" / "mapobjects" / "london"),
+                   (0, -150, 150, 150), rails=str(ent))
+    data = (out / "charts" / "london" / "terraces.dat").read_bytes()
+    _, _, names, count = struct.unpack_from(londonfu.HEADER, data)
+    head = struct.calcsize(londonfu.HEADER)
+    railed = list(struct.iter_unpack(londonfu.RECORD, data[head + names * londonfu.NAME:]))
+    self.assertGreater(len(railed), 10)
+    self.assertLess(depth_into(railed, 7.0), 0.05)
+    with self.assertRaises(londonfu.LondonError):
+      londonfu.build(ground_map(), terrain, city, str(out / "charts" / "london" / "x.dat"), str(out / "models"), (0, -150, 150, 150),
+                     rails=str(Path(self.directory.name) / "none.ent"))
+
   def test_terraces_are_built_behind_those_along_the_streets(self):
     self.assertTrue([r for r in self.records if min(abs(r[0]), abs(r[1])) > 40], "in the quarters' insides")
 

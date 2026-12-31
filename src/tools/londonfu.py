@@ -9,6 +9,9 @@ yards, with sheds in what ground is left. There are too many for the BSP, so the
 one of a few designs, a mesh that the client game draws wherever the list says, its walls and roof at any distance and
 its chimneys, back additions, yard walls and garden near the aircraft. The map gains a misc_terraces entity that names
 the list. blockfu's blocks stay as they are, undrawn, for aircraft to strike and the chart to show.
+
+--rails RAILS keeps the terraces and sheds off a railway as blockfu's --rails does the blocks: none stands within 7 units (rails.KEEP_OFF) of a straight of a map's
+`_rails.ent`, painted in the terrain map or not.
 """
 
 import argparse
@@ -45,6 +48,7 @@ YARD = 7.0  # how deep a yard is, where it is free
 INSET = 1.2
 BACK_TO_BACK = (1.5, 4.0)  # the passage between a yard and the terrace behind it
 SHED = (6.0, 5.0, 3.6)  # a shed's width, depth and height
+CLEAR_MARGIN = 0.3  # how far inside a rectangle's edges the grid's `clear` tries its ground: a bed is barred this much wider, that no wall stands within it
 SHED_GRID = 9.0  # the spacing of the places where a shed may stand in what ground is left
 TILE = 1000.0  # the city is built a square of this width at a time, each apart from the others
 # each model material's span in metres, and its texture's size in pixels; the details' texture holds them in quarters,
@@ -271,7 +275,7 @@ shared = None  # the images, the ground and what stands, which the workers that 
 def build_tile(tile):
   """The rows and sheds of one tile of the city."""
   import numpy as np
-  terrain, city, ground, barred, within, seed, extent = shared
+  terrain, city, ground, barred, laid, within, seed, extent = shared
   i, j = tile
   x0, y0 = max(i * TILE, within[0]), max(j * TILE, within[1])
   x1, y1 = min((i + 1) * TILE, within[2]), min((j + 1) * TILE, within[3])
@@ -291,6 +295,9 @@ def build_tile(tile):
   for bx0, by0, bx1, by1 in barred:
     if bx1 > x0 - 40 and bx0 < x1 + 40 and by1 > y0 - 40 and by0 < y1 + 40:
       grid.bar(bx0, by0, bx1, by1)
+  for a, b, half in laid:
+    if max(a[0], b[0]) + half > x0 - 40 and min(a[0], b[0]) - half < x1 + 40 and max(a[1], b[1]) + half > y0 - 40 and min(a[1], b[1]) - half < y1 + 40:
+      grid.bar_strip(a, b, half + CLEAR_MARGIN)
   roads = (terrain[..., 0] > 127) & inside
   segments = terracefu.streets(roads, ground.bounds) if roads.any() else []
   rng = random.Random(f"{seed} {i} {j}")
@@ -299,8 +306,8 @@ def build_tile(tile):
   return rows, sheds(grid, rows, ground, rng)
 
 
-def place(entities, terrain, city, within=None, seed=1916, jobs=1):
-  """The rows of houses and the sheds of the city, within the rectangle `within` or all of it."""
+def place(entities, terrain, city, within=None, seed=1916, jobs=1, rails=()):
+  """The rows of houses and the sheds of the city, within the rectangle `within` or all of it, none within the strips `rails` (a, b, half) of a railway."""
   global shared
   import multiprocessing
   import numpy as np
@@ -311,7 +318,7 @@ def place(entities, terrain, city, within=None, seed=1916, jobs=1):
   xs, ys = extent.world(cols, rows_)
   keep = (xs >= within[0]) & (xs < within[2]) & (ys >= within[1]) & (ys < within[3])
   tiles = sorted({(int(a), int(b)) for a, b in zip(np.floor(xs[keep] / TILE), np.floor(ys[keep] / TILE))})
-  shared = terrain, city, ground, list(standing(entities)), within, seed, extent
+  shared = terrain, city, ground, list(standing(entities)), list(rails), within, seed, extent
   if jobs > 1 and len(tiles) > 1:
     with multiprocessing.get_context("fork").Pool(jobs) as pool:
       built = pool.map(build_tile, tiles, chunksize=1)
@@ -795,9 +802,9 @@ def paint_details(path: str, seed: int = 1916):
 # the command
 
 
-def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1):
+def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None):
   """Places the city's terraces, writes their models under `models` and their list to `list_path`, and names the list in
-  the map. Returns (terraces, houses, sheds)."""
+  the map, none within KEEP_OFF of the straights of the `rails` file. Returns (terraces, houses, sheds)."""
   if entities[0].classname != "worldspawn":
     raise LondonError("the map does not begin with its worldspawn")
   if terrain.shape[:2] != city.shape:
@@ -805,15 +812,16 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
   full = os.path.abspath(list_path).replace(os.sep, "/")
   if "/charts/" not in full:
     raise LondonError(f"{list_path} is not under a game data's charts/")
-  rows, held = place(entities, terrain, city, within, seed, jobs)
+  from terrainfu import rails as railways
+  rows, held = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, LondonError) if rails else ())
   names = write_models(models, seed)
   write_list(list_path, names, records(rows, held))
   entities.append(Entity({"classname": "misc_terraces", "list": full[full.index("/charts/") + 1:], "origin": "0 0 1000"}))
   return len(rows), sum(r["houses"] for r in rows), len(held)
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   add_pipe_arguments(p)
   add_city_arguments(p, required=True)
   p.add_argument("--list", metavar="FILE", required=True, help="where to write the list of the terraces, under the game "
@@ -821,8 +829,14 @@ def parse_args(argv=None):
   p.add_argument("--models", metavar="DIR", required=True, help="where to write the designs' models and textures, under "
                                                                 "the game data's models/")
   p.add_argument("--within", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="build this rectangle alone")
+  p.add_argument("--rails", metavar="RAILS", help="no terrace or shed within the half width of a bed of the path_corner chains of this .ent, as `terrainfu railnet` writes it")
   p.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many tiles to build at once")
   p.add_argument("--seed", type=int, default=1916)
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+  add_arguments(p)
   return p.parse_args(argv)
 
 
@@ -831,7 +845,7 @@ def main(argv=None) -> int:
   try:
     terrain, city = load_city_images(args.terrain, args.city, LondonError)
     entities = read_piped_map(args.input, LondonError)
-    stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs)
+    stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails)
     write_map(entities, args.output)
   except (LondonError, terracefu.TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"londonfu: {e}", file=sys.stderr)

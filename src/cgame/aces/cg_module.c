@@ -57,8 +57,8 @@ Cvar *cg_chartZoom;
 Cvar *cg_units;
 Cvar *cg_stickCentering;
 Cvar *cg_stickRange;
-Cvar *cg_vegetationDensity;
 Cvar *cg_vegetationDistance;
+Cvar *cg_hedgeDistance;
 Cvar *cg_seats[MAX_AIRCRAFT];
 
 static struct {
@@ -101,9 +101,8 @@ static Cvar *cg_ownAircraft;
 
 /**
  * @brief The cvars whose defaults suit Quetoo's scale, an inch to the unit, and not aces', a metre:
- * a tree 256 m away is far enough to light by its vertices, and the chase camera sits 14 m behind the
- * aircraft and 3.5 m above it. And the zoom reaches further, to 30 degrees, to search the sky for
- * aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
+ * the chase camera sits 14 m behind the aircraft and 3.5 m above it. And the zoom reaches further, to 30
+ * degrees, to search the sky for aircraft. And the sun's shadows, which Quetoo casts in four cascades to 1024 units, a few metres
  * here, are cast in six to 2 km: squares of 8 m, 32 m, 128 m, 512 m and 2 km about the eye, in texels
  * of 4 mm to 1 m, and the whole map. Each default is kept, to be restored as the client game shuts
  * down. How far a map's buildings, trees and grass are drawn, and hangars, guns and balloons, is aces's
@@ -114,7 +113,6 @@ static struct {
   const char *value;
   char engine[MAX_STRING_CHARS];
 } defaults[] = {
-  { .name = "r_lightingDistance", .value = "256" },
   { .name = "cg_thirdPersonX", .value = "-14" },
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
@@ -639,6 +637,9 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
   Cg_UpdateMusic();
 
   Cg_AddRaindrops();
+
+  Cg_AddHedges();
+  Cg_AddOrchards();
 }
 
 /**
@@ -1042,12 +1043,13 @@ static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
 
   if (!numClasses) {
     const CGameEntityClass *const *quetoo = previous.EntityClasses(&numClasses);
-    assert(numClasses + 3 <= lengthof(classes));
+    assert(numClasses + 4 <= lengthof(classes));
 
     memcpy(classes, quetoo, numClasses * sizeof(*classes));
 
     classes[numClasses++] = &cgameMiscGrass;
     classes[numClasses++] = &cgameMiscVegetation;
+    classes[numClasses++] = &cgameMiscHedges;
     classes[numClasses++] = &cgameMiscTerraces;
   }
 
@@ -1138,6 +1140,8 @@ static void Cg_StateDidClear_Aces(void) {
 
   Cg_CloseRespawn();
   Cg_RestoreAircraft();
+  Cg_ClearHedges();
+  Cg_ClearOrchards();
 
   module.died = 0;
   module.respawnOpened = module.respawnShown = module.debriefing = module.intermission = false;
@@ -1215,11 +1219,11 @@ void Cg_Module_Init(void) {
   cg_forceLiveries = cgi.AddCvar("cg_forceLiveries", "0", CVAR_ARCHIVE, "Force all other pilots' aircraft, and their wrecks, into their type's default livery, so that their liveries, each of which takes much video memory, are not loaded.");
 
   cg_grassDensity = cgi.AddCvar("cg_grassDensity", "1", CVAR_ARCHIVE, "The density of the grass a map grows around the camera (misc_grass), as a multiple of the map's, or 0 for none.");
-  cg_vegetationDensity = cgi.AddCvar("cg_vegetationDensity", "3", CVAR_ARCHIVE, "The density of the trees and plants a map scatters (misc_vegetation), as a multiple of the map's, or 0 for none.");
 
   cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them to the horizon.");
   cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft that fly are drawn at any distance.");
   cg_shadowDistance = cgi.AddCvar("cg_shadowDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which aircraft, wrecks, hangars, guns and balloons cast shadows, or 0 for any distance. Your own aircraft, and the one you follow, always casts its own; the land and its buildings keep theirs.");
+  cg_hedgeDistance = cgi.AddCvar("cg_hedgeDistance", "400", CVAR_ARCHIVE, "The distance, in metres, to which the hedges and stone walls along the fields are drawn, dissolving over the last eighth of it, from 100 to 1500.");
   cg_vegetationDistance = cgi.AddCvar("cg_vegetationDistance", "1024", CVAR_ARCHIVE, "The distance, in metres, to which the trees and plants a map scatters (misc_vegetation) are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   cg_grassDistance = cgi.AddCvar("cg_grassDistance", "128", CVAR_ARCHIVE, "The distance, in metres, to which the grass a map grows around the camera (misc_grass) is drawn, dissolving over the last eighth of it, or 0 for none.");
 

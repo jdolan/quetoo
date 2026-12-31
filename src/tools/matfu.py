@@ -20,7 +20,6 @@ as a single RGBA PNG. The specularmap is saved as JPG.
 
 import concurrent.futures
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -224,8 +223,17 @@ def _normalize(arr: np.ndarray) -> np.ndarray:
   return ((arr - lo) / (hi - lo)).astype(np.float32)
 
 
+def _mirror_tile(a: np.ndarray, flip_x: bool = False, flip_y: bool = False) -> np.ndarray:
+  """The array laid out in a 2 x 2 block of its mirror images, so that a Fourier transform of the block,
+  which wraps, sees each edge meet itself and not the opposite edge. A gradient's component along a
+  mirrored axis changes sign in the mirror (`flip_x`, `flip_y`)."""
+  sx = -1.0 if flip_x else 1.0
+  sy = -1.0 if flip_y else 1.0
+  return np.block([[a, sx * a[:, ::-1]], [sy * a[::-1], sx * sy * a[::-1, ::-1]]])
+
+
 def split_bands(img: np.ndarray, cutoff: float,
-                low_gain: float, high_gain: float) -> np.ndarray:
+                low_gain: float, high_gain: float, tiling: bool = True) -> np.ndarray:
   """Frequency-band split with adjustable gains.
 
   Splits img into a low-frequency band (below cutoff) and a high-frequency
@@ -242,10 +250,18 @@ def split_bands(img: np.ndarray, cutoff: float,
   Returns
   -------
   float32 HxW reconstructed image (not clipped, not renormalized).
+
+  `tiling` says that the image tiles, so that its edges neighbour the opposite edges, as the
+  Fourier transform takes them. Off, the image is split as the top left of its mirror images, so
+  that nothing is taken from the opposite edge.
   """
 
   if abs(low_gain - 1.0) < 1e-3 and abs(high_gain - 1.0) < 1e-3:
     return img.astype(np.float32)
+
+  if not tiling:
+    h, w = img.shape
+    return split_bands(_mirror_tile(img.astype(np.float32)), cutoff, low_gain, high_gain)[:h, :w]
 
   h, w = img.shape
   F = np.fft.fft2(img.astype(np.float32))
@@ -263,8 +279,14 @@ def split_bands(img: np.ndarray, cutoff: float,
   return np.real(np.fft.ifft2(F_out)).astype(np.float32)
 
 
-def frankot_chellappa(p: np.ndarray, q: np.ndarray) -> np.ndarray:
-  """Integrate gradients (p, q) into a height field via Frankot-Chellappa."""
+def frankot_chellappa(p: np.ndarray, q: np.ndarray, tiling: bool = True) -> np.ndarray:
+  """Integrate gradients (p, q) into a height field via Frankot-Chellappa. Without `tiling`, the
+  gradients are mirrored about the edges first (p changing sign across the vertical edges, q across the
+  horizontal), so that the field's edges do not take from the opposite edges."""
+
+  if not tiling:
+    h, w = p.shape
+    return frankot_chellappa(_mirror_tile(p, flip_x=True), _mirror_tile(q, flip_y=True))[:h, :w]
 
   h, w = p.shape
   P = np.fft.fft2(p)
@@ -306,8 +328,8 @@ def attenuate_normals(normals_u8: np.ndarray, strength: float) -> np.ndarray:
 
 def heightmap_from_normals(normals_u8: np.ndarray,
                            cutoff: float, low_gain: float, high_gain: float,
-                           strength: float, y_flip: bool, invert: bool
-                           ) -> np.ndarray:
+                           strength: float, y_flip: bool, invert: bool,
+                           tiling: bool = True) -> np.ndarray:
   """Generate a heightmap from an RGB normalmap via Frankot-Chellappa,
      then apply frequency-band reweighting + contrast strength."""
 
@@ -319,10 +341,10 @@ def heightmap_from_normals(normals_u8: np.ndarray,
   if y_flip:
     q = -q
 
-  height = frankot_chellappa(p, q)
+  height = frankot_chellappa(p, q, tiling)
   height = _normalize(height)
 
-  height = split_bands(height, cutoff, low_gain, high_gain)
+  height = split_bands(height, cutoff, low_gain, high_gain, tiling)
   height = np.clip(height, 0.0, 1.0)
 
   height = 0.5 + (height - 0.5) * strength
@@ -336,22 +358,27 @@ def heightmap_from_normals(normals_u8: np.ndarray,
 
 def normals_from_diffuse(diffuse_u8: np.ndarray,
                          strength: float,
-                         cutoff: float, low_gain: float, high_gain: float
+                         cutoff: float, low_gain: float, high_gain: float,
+                         tiling: bool = True
                          ) -> tuple[np.ndarray, np.ndarray]:
   """Generate a normalmap (and matching heightmap) from a diffuse texture.
 
   Builds a luminance height field, frequency-band reweights it, then derives
   tangent-space normals from Sobel gradients. Returns (normals_u8_HxWx3,
   height_u8_HxW).
+
+  The texture is taken to tile (`tiling`): its edges are neighbours of the opposite edges. For a
+  sheet that does not tile, such as an aircraft's, pass `tiling=False`: the edges are mirrored
+  instead, in the frequency split and in the slopes, so that no seam is drawn along them.
   """
 
   height = _to_luminance(diffuse_u8)
-  height = split_bands(height, cutoff, low_gain, high_gain)
+  height = split_bands(height, cutoff, low_gain, high_gain, tiling)
   height_norm = _normalize(height)
   height_u8 = (height_norm * 255.0).astype(np.uint8)
 
   pad = 2
-  h_padded = np.pad(height_norm, pad, mode='wrap')
+  h_padded = np.pad(height_norm, pad, mode='wrap' if tiling else 'symmetric')
   dx = cv2.Sobel(h_padded, cv2.CV_32F, 1, 0, ksize=3) * strength
   dy = cv2.Sobel(h_padded, cv2.CV_32F, 0, 1, ksize=3) * strength
   dx = dx[pad:-pad, pad:-pad]
@@ -368,7 +395,7 @@ def normals_from_diffuse(diffuse_u8: np.ndarray,
   return normals_u8, height_u8
 
 
-def normals_from_height(height_u8: np.ndarray, strength: float) -> np.ndarray:
+def normals_from_height(height_u8: np.ndarray, strength: float, tiling: bool = True) -> np.ndarray:
   """Derive a tangent-space normalmap from a heightmap via Sobel gradients.
 
   Larger 'strength' steepens the slope (taller bumps).  Output is unit-length.
@@ -376,7 +403,7 @@ def normals_from_height(height_u8: np.ndarray, strength: float) -> np.ndarray:
 
   h = height_u8.astype(np.float32) / 255.0
   pad = 2
-  h_padded = np.pad(h, pad, mode='wrap')
+  h_padded = np.pad(h, pad, mode='wrap' if tiling else 'symmetric')
   dx = cv2.Sobel(h_padded, cv2.CV_32F, 1, 0, ksize=3) * strength
   dy = cv2.Sobel(h_padded, cv2.CV_32F, 0, 1, ksize=3) * strength
   dx = dx[pad:-pad, pad:-pad]
@@ -391,7 +418,7 @@ def normals_from_height(height_u8: np.ndarray, strength: float) -> np.ndarray:
 
 
 def fix_tiling_borders_rgba(rgba: np.ndarray, strength: float = 1.0) -> np.ndarray:
-  """Fix the outermost 1px border of an RGBA normalmap for seamless tiling.
+  """Fix the outermost 1px border of an RGBA normalmap for seamless tiling. Run only with Tiling on.
 
   Recomputes only the border pixels from the alpha-channel heightmap using
   wrap-aware Sobel, leaving the entire interior completely unchanged.
@@ -519,8 +546,9 @@ def process_normal(orig_normal_u8: np.ndarray, params: dict) -> np.ndarray:
   low_g = float(params.get("n_freq_low_gain", 1.0))
   high_g = float(params.get("n_freq_high_gain", 1.0))
   if abs(low_g - 1.0) > 1e-3 or abs(high_g - 1.0) > 1e-3:
-    x = split_bands(x, cutoff, low_g, high_g)
-    y = split_bands(y, cutoff, low_g, high_g)
+    tiling = bool(params.get("tiling", True))
+    x = split_bands(x, cutoff, low_g, high_g, tiling)
+    y = split_bands(y, cutoff, low_g, high_g, tiling)
 
   mag2 = x * x + y * y
   scale = np.where(mag2 > 0.999, np.sqrt(0.999 / np.maximum(mag2, 1e-10)),
@@ -545,6 +573,7 @@ def process_height(processed_normal_u8: np.ndarray, params: dict,
     strength=float(params.get("h_strength", 1.0)),
     y_flip=False,
     invert=as_heightmap,
+    tiling=bool(params.get("tiling", True)),
   )
 
 
@@ -560,7 +589,7 @@ def apply_height_filters(height_u8: np.ndarray, params: dict,
   strength = float(params.get("h_strength", 1.0))
 
   height = height_u8.astype(np.float32) / 255.0
-  height = split_bands(height, cutoff, low_gain, high_gain)
+  height = split_bands(height, cutoff, low_gain, high_gain, bool(params.get("tiling", True)))
   height = np.clip(height, 0.0, 1.0)
   height = 0.5 + (height - 0.5) * strength
   height = np.clip(height, 0.0, 1.0)
@@ -656,6 +685,10 @@ class NormalmapFuApp:
     # Checked by default; unchecking disables all heightmap processing and
     # causes the normalmap to be saved without an alpha channel at all.
     self.generate_height_var = tk.BooleanVar(master=self.root, value=True)
+    # Whether the textures tile: their edges neighbour the opposite edges, in the Fourier steps and the
+    # slopes, and a saved normalmap's outer pixel is fixed to tile. Off, for a sheet that does not tile,
+    # nothing is taken from the opposite edge and the border is left as it is made.
+    self.tiling_var = tk.BooleanVar(master=self.root, value=True)
 
     self._build_ui()
     self._poll_directory()
@@ -690,6 +723,10 @@ class NormalmapFuApp:
     tk.Label(hdr, textvariable=self.file_var, anchor="w", bg="#2b2b2b",
              fg="#cccccc", font=("Helvetica", 11, "bold"))\
       .pack(side=tk.LEFT)
+
+    # the Tiling switch governs the normalmap, the heightmap and the saving of both: it is seen from every tab
+    ttk.Checkbutton(hdr, text="Tiling", variable=self.tiling_var,
+                    command=self._on_toggle_tiling).pack(side=tk.RIGHT, padx=(12, 0))
 
     self.stats_var = tk.StringVar(master=self.root)
     tk.Label(hdr, textvariable=self.stats_var, anchor="e", bg="#2b2b2b",
@@ -1219,7 +1256,13 @@ class NormalmapFuApp:
     return float(self.slider_vars[k].get())
 
   def _params_dict(self) -> dict:
-    return {key: var.get() for key, var in self.slider_vars.items()}
+    params = {key: var.get() for key, var in self.slider_vars.items()}
+    params["tiling"] = bool(self.tiling_var.get())
+    return params
+
+  def _on_toggle_tiling(self):
+    self._reprocess_normal()
+    self._reprocess_spec()
 
   def _reprocess_normal(self, cascade: bool = True):
     """Apply normal-strength attenuation + frequency reweighting."""
@@ -1340,6 +1383,7 @@ class NormalmapFuApp:
       cutoff=self._fv("n_freq_cutoff"),
       low_gain=self._fv("n_freq_low_gain"),
       high_gain=self._fv("n_freq_high_gain"),
+      tiling=bool(self.tiling_var.get()),
     )
     # Treat the generated normals as the new "original" so that subsequent
     # re-processing stays consistent. They are in the engine's convention,
@@ -1369,7 +1413,8 @@ class NormalmapFuApp:
       messagebox.showinfo("Info", "No heightmap loaded.")
       return
 
-    normals = normals_from_height(src, strength=self._fv("normal_strength"))
+    normals = normals_from_height(src, strength=self._fv("normal_strength"),
+                                  tiling=bool(self.tiling_var.get()))
     # in the engine's convention, whatever the loaded source's was
     self.normal_convention_var.set(ENGINE_NORMAL_CONVENTION)
     self.normal.original = normals
@@ -1470,6 +1515,7 @@ class NormalmapFuApp:
       "normal_convention": self.normal_convention_var.get(),
       "height_convention": self.height_convention_var.get(),
       "generate_height": self.generate_height_var.get(),
+      "tiling": bool(self.tiling_var.get()),
       "params": {key: var.get() for key, var in self.slider_vars.items()},
     }
     return preset
@@ -1482,6 +1528,8 @@ class NormalmapFuApp:
     hc = preset.get("height_convention")
     if hc in ("Heightmap", "Depthmap"):
       self.height_convention_var.set(hc)
+    # a preset without the key, as every one saved before it, tiles
+    self.tiling_var.set(bool(preset.get("tiling", True)))
     if "generate_height" in preset:
       self.generate_height_var.set(bool(preset["generate_height"]))
       self._on_toggle_generate_height()
@@ -1567,7 +1615,8 @@ class NormalmapFuApp:
     else:
       rgba[:, :, 3] = self._existing_alpha(out_path, w, h)
 
-    rgba = fix_tiling_borders_rgba(rgba)
+    if self.tiling_var.get():
+      rgba = fix_tiling_borders_rgba(rgba)
     Image.fromarray(rgba, mode="RGBA").save(out_path, optimize=True)
     print(f"Saved: {out_path.name}")
 
@@ -1599,7 +1648,8 @@ class NormalmapFuApp:
     rgba[:, :, :3] = self._existing_rgb(out_path, w, h)
     rgba[:, :, 3] = height
 
-    rgba = fix_tiling_borders_rgba(rgba)
+    if self.tiling_var.get():
+      rgba = fix_tiling_borders_rgba(rgba)
     Image.fromarray(rgba, mode="RGBA").save(out_path, optimize=True)
     print(f"Saved: {out_path.name}")
 
@@ -1755,7 +1805,7 @@ def _load_normal_rgba(path: Path) -> tuple[np.ndarray, np.ndarray] | None:
 
 
 def _save_normal_rgba(out_path: Path, normal_rgb: np.ndarray,
-                      height_a: np.ndarray):
+                      height_a: np.ndarray, tiling: bool = True):
   h, w = normal_rgb.shape[:2]
   if height_a.shape != (h, w):
     height_a = cv2.resize(height_a, (w, h), interpolation=cv2.INTER_LINEAR)
@@ -1763,7 +1813,8 @@ def _save_normal_rgba(out_path: Path, normal_rgb: np.ndarray,
   # WYSIWYG: pipeline already produces the bytes we want on disk.
   rgba[:, :, :3] = normal_rgb
   rgba[:, :, 3] = height_a
-  rgba = fix_tiling_borders_rgba(rgba)
+  if tiling:
+    rgba = fix_tiling_borders_rgba(rgba)
   Image.fromarray(rgba, mode="RGBA").save(out_path, optimize=True)
 
 
@@ -1793,7 +1844,10 @@ def _enumerate_bases(directory: Path) -> list[tuple[str, Path]]:
 
 def cmd_batch(args) -> int:
   preset = json.loads(Path(args.preset).read_text())
-  params = preset.get("params") or {}
+  params = dict(preset.get("params") or {})
+  # a preset without the key tiles, as every one saved before it; --no-tiling overrides it
+  tiling = bool(preset.get("tiling", True)) and not getattr(args, "no_tiling", False)
+  params["tiling"] = tiling
   source_is_directx = preset.get("normal_convention", "OpenGL") == "DirectX"
   as_heightmap = preset.get("height_convention", "Heightmap") == "Heightmap"
   generate_height = bool(preset.get("generate_height", True))
@@ -1851,7 +1905,8 @@ def cmd_batch(args) -> int:
         strength=float(params.get("normal_strength", 1.0)),
         cutoff=float(params.get("n_freq_cutoff", 0.5)),
         low_gain=float(params.get("n_freq_low_gain", 1.0)),
-        high_gain=float(params.get("n_freq_high_gain", 1.0)))
+        high_gain=float(params.get("n_freq_high_gain", 1.0)),
+        tiling=tiling)
     elif needs_normal_src:
       loaded = _load_normal_rgba(normal_path)
       if loaded is None:
@@ -1897,7 +1952,7 @@ def cmd_batch(args) -> int:
       if not args.dry_run:
         if generate_height:
           out_height = proc_height if "height" in save_set else norm_alpha
-          _save_normal_rgba(normal_path, out_normal, out_height)
+          _save_normal_rgba(normal_path, out_normal, out_height, tiling)
         else:
           _save_normal_rgb(normal_path, out_normal)
 
@@ -1967,6 +2022,8 @@ def main() -> int:
   batch.add_argument("--from-diffuse", action="store_true",
                      help="Generate normals from the diffuse, as the GUI's Generate from diffuse "
                           "then Save, instead of reprocessing the existing normalmap.")
+  batch.add_argument("--no-tiling", action="store_true",
+                     help="The textures do not tile (an aircraft's sheet): take nothing from the opposite edge.")
   batch.add_argument("--dry-run", action="store_true",
                      help="Report what would be written without writing.")
   batch.set_defaults(func=cmd_batch)

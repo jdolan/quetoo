@@ -119,7 +119,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _29& _31 [[buffer(0)
     {
         float _201 = _31._m9.x * _31._m9.y;
         float _207 = _31._m9.y - _31._m9.x;
-        _232 = smoothstep(0.0, 9.3999996185302734375, (_201 / fma(_59.sample(_59Smplr, (gl_FragCoord.xy / float2(_31._m0.zw))).x, _207, _31._m9.x)) - (_201 / fma(gl_FragCoord.z, _207, _31._m9.x)));
+        _232 = smoothstep(0.0, 9.3999996185302734375, (_201 / ((_59.sample(_59Smplr, (gl_FragCoord.xy / float2(_31._m0.zw))).x * _207) + _31._m9.x)) - (_201 / ((gl_FragCoord.z * _207) + _31._m9.x)));
     }
     out.m_150 = float4((mix(_96.xyz, _102.xyz, float3(in.m_104)) * _235) * _232, 1.0);
     float4 _163 = out.m_150;

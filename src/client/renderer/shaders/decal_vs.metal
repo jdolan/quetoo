@@ -130,11 +130,11 @@ vertex main0_out main0(main0_in in [[stage_in]], constant _56& _58 [[buffer(0)]]
     float _839;
     if (_571 > 1.0)
     {
-        _839 = fma(_58._m37, exp((-fast::max(fast::max(_564, _58._m35) - _58._m35, 0.0)) / _58._m37) - exp((-fast::max(fast::max(_568, _58._m35) - _58._m35, 0.0)) / _58._m37), fast::min(_568, _58._m35) - fast::min(_564, _58._m35)) / _571;
+        _839 = ((fast::min(_568, _58._m35) - fast::min(_564, _58._m35)) + (_58._m37 * (exp((-fast::max(fast::max(_564, _58._m35) - _58._m35, 0.0)) / _58._m37) - exp((-fast::max(fast::max(_568, _58._m35) - _58._m35, 0.0)) / _58._m37)))) / _571;
     }
     else
     {
-        _839 = exp((-fast::max(fma(0.5, _564 + _568, -_58._m35), 0.0)) / _58._m37);
+        _839 = exp((-fast::max((0.5 * (_564 + _568)) - _58._m35, 0.0)) / _58._m37);
     }
     out.m_479 = (_58._m6.w * _58._m34) * smoothstep(_58._m7.x, fast::max(_58._m7.y, _58._m7.x + 1.0), length(((_58._m2 * _388._m0) * _383).xyz) * mix(_839, 1.0, _58._m36));
     float _844;

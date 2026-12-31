@@ -270,6 +270,17 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
       R_RegisterDependency((RenderMedia *) material, stage->media);
     }
 
+    if ((stage->flags & STAGE_DETAIL) && *stage->def->detail.map.path) {
+      stage->detail = (RenderMedia *) R_LoadImage(stage->def->detail.map.path, IMG_DATA);
+
+      if (stage->detail) {
+        R_RegisterDependency((RenderMedia *) material, stage->detail);
+      } else {
+        Com_Warn("%s stage %d: Couldn't load detail map %s\n", def->name, numStages, stage->def->detail.map.path);
+        stage->flags &= ~STAGE_DETAIL;
+      }
+    }
+
     R_AppendStage(material, stage);
   }
 
@@ -937,6 +948,12 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
 
   const MaterialStage *def = stage->def;
 
+  // a detail stage whose map did not resolve or load has lost STAGE_DETAIL, and is not an ordinary stage: its
+  // texture would cover the ground to the end of its fade, which is far worse than no stage
+  if (def->detail.size > 0.f && !(stage->flags & STAGE_DETAIL)) {
+    return false;
+  }
+
   out->lerp = 0.f;
 
   out->flags = stage->flags;
@@ -958,6 +975,13 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
 
   out->fadeNear = def->fade.start;
   out->fadeFar = def->fade.end;
+
+  // a detail map covers a square centered on the origin, its first row at the north
+  if (stage->flags & STAGE_DETAIL) {
+    out->detailX = -def->detail.size * 0.5f;
+    out->detailY = def->detail.size * 0.5f;
+    out->detailScale = 1.f / def->detail.size;
+  }
   // the fog takes its part of every stage, and a fading stage fades, by approaching this value
   if (!R_StageFadeNeutral(def->blend, &out->neutralColor, &out->neutralAlpha)) {
     out->neutralColor = -1.f;
@@ -1045,6 +1069,12 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
 
     default:
       return false;
+  }
+
+  // a detail stage reads its map in the next frame's place: it has no animation
+  if ((stage->flags & STAGE_DETAIL) && stage->detail) {
+    const RenderImage *map = (const RenderImage *) stage->detail;
+    *textureNext = map->texture ? map->texture->texture : NULL;
   }
 
   return *texture != NULL && *textureNext != NULL;

@@ -232,6 +232,38 @@ START_TEST(check_Fs_WriteDirFirst) {
 
 } END_TEST
 
+/**
+ * @brief Counts a file, and formats as many strings as `va` keeps, as a function that looks for other files by name does.
+ */
+static void Test_CountFile(const char *path, void *data) {
+
+  (*(int32_t *) data)++;
+
+  for (int32_t i = 0; i < 8; i++) {
+    va("%s.%d", path, i);
+  }
+}
+
+START_TEST(check_Fs_Enumerate) {
+
+  // the pattern is va's own string, which the function writes over at the first file
+  for (int32_t i = 0; i < 3; i++) {
+    File *f = Fs_OpenWrite(va("check_filesystem/enumerate-%d.txt", i));
+    ck_assert(f != NULL);
+    ck_assert(Fs_Close(f));
+  }
+
+  int32_t count = 0;
+  Fs_Enumerate(va("%s/enumerate-*.txt", "check_filesystem"), Test_CountFile, &count);
+
+  ck_assert_int_eq(count, 3);
+
+  for (int32_t i = 0; i < 3; i++) {
+    ck_assert(Fs_Delete(va("check_filesystem/enumerate-%d.txt", i)));
+  }
+
+} END_TEST
+
 START_TEST(check_Fs_SetSearchPath) {
   const char *name = "check_filesystem/shared.txt";
 
@@ -308,6 +340,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Fs_OpenWrite);
   tcase_add_test(tcase, check_Fs_LoadFile);
   tcase_add_test(tcase, check_Fs_Unmount);
+  tcase_add_test(tcase, check_Fs_Enumerate);
   tcase_add_test(tcase, check_Fs_SetSearchPath);
   tcase_add_test(tcase, check_Fs_WriteDirFirst);
 

@@ -103,6 +103,16 @@ typedef struct {
    * @brief The number of query results that the fenced frame downloaded into the transfer buffer.
    */
   int32_t numQueriesDownloaded;
+
+  /**
+   * @brief The view origin that the queries in flight were drawn from.
+   */
+  Vec3 drawOrigin;
+
+  /**
+   * @brief The view origin that the results now held were drawn from.
+   */
+  Vec3 resultOrigin;
 } RenderOcclusion;
 
 extern RenderOcclusion renderOcclusion;

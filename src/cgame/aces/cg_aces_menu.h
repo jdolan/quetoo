@@ -150,14 +150,29 @@ typedef struct {
 #define CGAME_SCENARIO_MAX_FLIGHTS 8
 
 /**
+ * @brief The things of a scenario that the player may leave out: the balloons, the artillery, the anti-aircraft guns, the
+ * machine-gun nests, and the vehicles, the trains and the vessels of either team and of none.
+ */
+typedef enum {
+  CGAME_CHOICE_BALLOONS,
+  CGAME_CHOICE_ARTILLERY,
+  CGAME_CHOICE_FLAK,
+  CGAME_CHOICE_NESTS,
+  CGAME_CHOICE_VEHICLES,
+  CGAME_CHOICE_TRAINS,
+  CGAME_CHOICE_VESSELS,
+  CGAME_CHOICE_COUNT
+} CGameScenarioChoice;
+
+/**
  * @brief What the player asks of a scenario.
  */
 typedef struct {
 
   /**
-   * @brief Whether the balloons, the artillery, the anti-aircraft guns and the machine-gun nests stay.
+   * @brief Whether each of the scenario's choices stays, indexed by `CGameScenarioChoice`.
    */
-  bool balloons, artillery, flak, nests;
+  bool choices[CGAME_CHOICE_COUNT];
 
   /**
    * @brief The keys that the world is given: the season, the time and the weather, and the realism, one to a line, as
@@ -176,7 +191,7 @@ typedef struct {
  * @brief Rewrites a scenario's entities to honour what the player asks: the entities of a class the player does not
  * want are left out (the artillery with the targets it fires at), the world is set, and the flights are added. The
  * template's own flights are left out, but a flight that asks for a bomber of the template from its field flies that
- * raid's route, and any other flies free. Comments are not kept.
+ * raid's route, and any other flies free. Comments are not kept. The worldspawn's `without` names what was left out.
  * @param entities The scenario's entities, a List of `Entity *`.
  * @param value Reads an entity's key, as `Entity_Value` does.
  * @param scenario What the player asks.
@@ -185,8 +200,9 @@ typedef struct {
 char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const CGameScenario *scenario);
 
 /**
- * @brief Reads what `entities` hold of a scenario, as `Cg_ScenarioRewrite` writes it: which of the balloons and the
- * guns there are, and the flights. Their strings are the entities' own, and `world` is left `NULL`.
+ * @brief Reads what `entities` hold of a scenario, as `Cg_ScenarioRewrite` writes it: the flights, and the choices, each
+ * made but for those that the worldspawn's `without` names, so that one which a sortie is older than is made too. The
+ * strings are the entities' own, and `world` is left `NULL`.
  * @see Cg_ScenarioHasKeys
  */
 void Cg_ScenarioRead(const List *entities, CGameEntityValueFunc value, CGameScenario *scenario);

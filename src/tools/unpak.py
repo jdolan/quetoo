@@ -3,7 +3,6 @@
 
 import argparse
 import fnmatch
-import os
 import struct
 import sys
 from dataclasses import dataclass

@@ -223,6 +223,11 @@ typedef enum {
   IMG_VOXELS,
 
   /**
+   * @brief Data that is read as it is written: no mipmaps, and no colors in it. A detail map.
+   */
+  IMG_DATA,
+
+  /**
    * @brief A layer of a sky family: a cubemap, as `IMG_CUBEMAP`, which only the blend of its family
    * samples, texel for texel, and so has no mipmaps.
    */
@@ -340,6 +345,11 @@ typedef struct RenderStage {
    * @brief Stages with a render pass will reference an image, atlas image, material, animation, etc.
    */
   RenderMedia *media;
+
+  /**
+   * @brief A detail stage's detail map, an `IMG_DATA` image.
+   */
+  RenderMedia *detail;
 
   /**
    * @brief The next stage in the material.
@@ -485,9 +495,9 @@ typedef struct {
   bool culled;
 
   /**
-   * @brief True if the query's bounds were outside the view's frustum when it was last drawn.
-   * @details Its boxes were not drawn then, so its downloaded result says nothing about
-   *   occlusion, and is read as visible.
+   * @brief True if the query's boxes were not drawn when it was last drawn: its bounds were outside
+   *   the view's frustum, or it has no boxes.
+   * @details Its downloaded result says nothing about occlusion, and is read as visible.
    */
   bool drawnCulled;
 } RenderOcclusionQuery;
@@ -1573,6 +1583,27 @@ typedef enum {
 } RenderMeshModelFlags;
 
 /**
+ * @brief The most distant versions that a model has.
+ */
+#define R_MAX_MESH_LODS 4
+
+/**
+ * @brief A distant version of a mesh model, and the distance, in world units, beyond which it is drawn in
+ * place of the one before it, at the reference field of view: a narrower one counts as nearer. The two
+ * cross-fade over the last eighth of it.
+ */
+typedef struct {
+  struct RenderModel *model;
+  float distance;
+
+  /**
+   * @brief For each face of the version, the index of the face of the model that has its material, whose skin an entity
+   * that wears one gives it, or -1 for a material that the model lacks, which the face keeps. Linked to the model's mesh.
+   */
+  int32_t *faces;
+} RenderMeshLod;
+
+/**
  * @brief The mesh model type.
  */
 typedef struct {
@@ -1685,6 +1716,15 @@ typedef struct {
    * model's own space, from the `eye` block of its `model.cfg`; or zero if it has none.
    */
   Vec3 eye;
+
+  /**
+   * @brief The model's distant versions, nearest first, which `R_AddEntity` draws in its place beyond
+   * each one's distance, and the count of them. Each is a mesh of one frame, as the model has no tags,
+   * and the model's own media registration keeps them. Set by the `lod` blocks of the model's
+   * `model.cfg`.
+   */
+  RenderMeshLod lods[R_MAX_MESH_LODS];
+  int32_t numLods;
 
   /**
    * @brief The GPU vertex buffer holding all frames of all faces.
@@ -2144,7 +2184,11 @@ typedef struct RenderEntity {
   const void *id;
 
   /**
-   * @brief The parent entity, if any, for linked mesh models.
+   * @brief The parent entity, if any: the entry that `R_AddEntity` returned for it. With a `tag`, the entity is a mesh model
+   * linked to the parent's, and takes its place from it. Without, it only belongs to the parent, as an aircraft's parts
+   * and its crew do: it is placed as it is given, in the world, but is drawn as its parent is, by the parent's distance
+   * and the field of view, from the parent's model or, if it has distant versions of its own, from the same level of
+   * those; one that has none is not drawn where the parent is swapped for a distant version. The parent MUST be added.
    */
   const struct RenderEntity *parent;
 
@@ -2247,6 +2291,22 @@ typedef struct RenderEntity {
    * `fadeDistance`. Set as the entity is added.
    */
   float dissolve;
+
+  /**
+   * @brief Set as the entity is added, on an entry that draws a model's distant version across the
+   * band in which it fades in, for an entity of instances: the distance within which an instance is
+   * not yet drawn, and across the last eighth of which it fades in. An entity of one placement has a
+   * negative `dissolve` for this, which discards the pixels that the near version keeps. 0 otherwise.
+   */
+  float lodDistance;
+
+  /**
+   * @brief Set as the entity is added: which of its model and its distant versions it is, from 0 for the model, and, from 0
+   * to 1 across the fade to the next, how far across it is. An entity that has this one as its `parent` goes by them, and
+   * not by its own distance.
+   */
+  int32_t lodLevel;
+  float lodShare;
 
   /**
    * @brief The entity shade color.
@@ -2979,6 +3039,11 @@ typedef struct {
    * @brief Whether the pipeline draws a face from behind as well.
    */
   bool twoSided;
+
+  /**
+   * @brief Whether the pipeline draws a detail stage, with its variant of the fragment shader.
+   */
+  bool detail;
 
   /**
    * @brief The cached pipeline.

@@ -115,9 +115,9 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
   return lines
 
 
-def clip(polygon, outline):
+def clip(polygon, outline, least=0.5):
   """What of the convex `polygon` lies within the convex, counterclockwise `outline`, its corners too near one another
-  or on one line dropped; nothing where less than half a square metre is left."""
+  or on one line dropped; nothing where less than `least` square metres are left, half a one by default."""
   for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
     side = lambda p: (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)
     out = []
@@ -146,7 +146,7 @@ def clip(polygon, outline):
     else:
       i += 1
   area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(kept, kept[1:] + kept[:1])) / 2
-  return kept if len(kept) > 2 and area > 0.5 else []
+  return kept if len(kept) > 2 and area > least else []
 
 
 def ground_tops(world):
@@ -165,16 +165,42 @@ def ground_tops(world):
         yield sorted(on, key=lambda c: math.atan2(c[1] - cy, c[0] - cx)), (p.normal, p.dist)
 
 
+class Facets:
+  """The ground's tops, `ground_tops`' outlines and planes, indexed by the 64 units' cells they cover, so that the facets near a
+  strip are found without a look at the rest."""
+
+  CELL = 64
+
+  def __init__(self, tops):
+    self.near = {}
+    for outline, plane in tops:
+      xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+      for i in range(int(min(xs) // self.CELL), int(max(xs) // self.CELL) + 1):
+        for j in range(int(min(ys) // self.CELL), int(max(ys) // self.CELL) + 1):
+          self.near.setdefault((i, j), []).append((outline, plane))
+
+  def under(self, polygon):
+    """The facets whose cells the polygon's corners span, each once: (outline, plane)."""
+    xs, ys = [c[0] for c in polygon], [c[1] for c in polygon]
+    found = {}
+    for i in range(int(min(xs) // self.CELL), int(max(xs) // self.CELL) + 1):
+      for j in range(int(min(ys) // self.CELL), int(max(ys) // self.CELL) + 1):
+        for outline, plane in self.near.get((i, j), ()):
+          found[id(outline)] = outline, plane
+    return list(found.values())
+
+
+def lift(p, plane, height):
+  """The point of the plane (its normal and distance) over the point `p`, `height` above it."""
+  (nx, ny, nz), dist = plane
+  return p[0], p[1], (dist - nx * p[0] - ny * p[1]) / nz + height
+
+
 def pave(segments, tops):
   """Lays each street's cobbles on the ground: a strip CARRIAGE wide, cut along the ground's own facets, so that it lies
   flat on each. Where streets cross, the pieces lie in one plane with one pattern, which shows no seam. Returns each
   piece's corners, KERB above the ground."""
-  near = {}
-  for outline, plane in tops:
-    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
-    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
-      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
-        near.setdefault((i, j), []).append((outline, plane))
+  facets = Facets(tops)
   pieces = []
   half = CARRIAGE / 2
   for p, q in segments:
@@ -183,16 +209,10 @@ def pave(segments, tops):
     a, b = (p[0] - ux * half / 2, p[1] - uy * half / 2), (q[0] + ux * half / 2, q[1] + uy * half / 2)
     strip = [(a[0] + uy * half, a[1] - ux * half), (b[0] + uy * half, b[1] - ux * half),
              (b[0] - uy * half, b[1] + ux * half), (a[0] - uy * half, a[1] + ux * half)]
-    xs, ys = [c[0] for c in strip], [c[1] for c in strip]
-    facets = {}
-    for i in range(int(min(xs) // 64), int(max(xs) // 64) + 1):
-      for j in range(int(min(ys) // 64), int(max(ys) // 64) + 1):
-        for outline, plane in near.get((i, j), ()):
-          facets[id(outline)] = outline, plane
-    for outline, ((nx, ny, nz), dist) in facets.values():
+    for outline, plane in facets.under(strip):
       piece = clip(strip, outline)
       if piece:
-        pieces.append([(x, y, (dist - nx * x - ny * y) / nz + KERB) for x, y in piece])
+        pieces.append([lift(c, plane, KERB) for c in piece])
   return pieces
 
 
@@ -399,6 +419,21 @@ class Grid:
     i0, i1 = max(int((self.y1 - y1) / CELL), 0), max(int((self.y1 - y0) / CELL) + 1, 0)
     j0, j1 = max(int((x0 - self.x0) / CELL), 0), max(int((x1 - self.x0) / CELL) + 1, 0)
     self.blocked[i0:i1, j0:j1] = True
+
+  def bar_strip(self, a, b, half):
+    """Takes the cells that any part of lies within `half` of the straight from `a` to `b`, as far as the grid goes."""
+    import numpy as np
+    x0, x1 = min(a[0], b[0]) - half, max(a[0], b[0]) + half
+    y0, y1 = min(a[1], b[1]) - half, max(a[1], b[1]) + half
+    i0, i1 = max(int((self.y1 - y1) / CELL), 0), min(int((self.y1 - y0) / CELL) + 1, self.blocked.shape[0])
+    j0, j1 = max(int((x0 - self.x0) / CELL), 0), min(int((x1 - self.x0) / CELL) + 1, self.blocked.shape[1])
+    if i0 >= i1 or j0 >= j1:
+      return
+    i, j = np.mgrid[i0:i1, j0:j1]
+    x, y = self.x0 + (j + 0.5) * CELL, self.y1 - (i + 0.5) * CELL
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = np.clip(((x - a[0]) * dx + (y - a[1]) * dy) / max(dx * dx + dy * dy, 1e-9), 0.0, 1.0)
+    self.blocked[i0:i1, j0:j1] |= np.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy)) <= half + CELL * math.sqrt(0.5)
 
   def clear(self, *rectangle):
     cells = self.points(*rectangle, 0.3, 0.8)

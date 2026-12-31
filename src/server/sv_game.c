@@ -358,6 +358,8 @@ void Sv_InitGame(void) {
   import.FileExists = Fs_Exists;
   import.LoadFile = Fs_Load;
   import.FreeFile = Fs_Free;
+  import.LoadSurface = Img_LoadSurface;
+  import.FreeSurface = SDL_DestroySurface;
   import.Mkdir = Fs_Mkdir;
   import.RealPath = Fs_RealPath;
   import.EnumerateFiles = Fs_Enumerate;

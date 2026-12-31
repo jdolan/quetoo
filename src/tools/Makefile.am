@@ -7,8 +7,8 @@ EXTRA_DIST = \
 	ai_profile.py \
 	aces_lines.py \
 	test_aces_lines.py \
-	aircraftfu.py \
-	test_aircraftfu.py \
+	aces_traffic.py \
+	test_aces_traffic.py \
 	blockfu.py \
 	londonfu.py \
 	test_londonfu.py \
@@ -21,6 +21,8 @@ EXTRA_DIST = \
 	test_mapfile.py \
 	sceneryfu.py \
 	test_sceneryfu.py \
+	skinfu.py \
+	test_skinfu.py \
 	standinfu.py \
 	test_standinfu.py \
 	terracefu.py \
@@ -30,11 +32,14 @@ EXTRA_DIST = \
 	terrainfu/__init__.py \
 	terrainfu/__main__.py \
 	terrainfu/brushes.py \
+	terrainfu/borders.py \
 	terrainfu/chart.py \
 	terrainfu/country.py \
 	terrainfu/dem.py \
 	terrainfu/detail.py \
 	terrainfu/front.py \
+	terrainfu/landcover.py \
+	terrainfu/ringvalleys.py \
 	terrainfu/grade.py \
 	terrainfu/ground.py \
 	terrainfu/heights.py \
@@ -42,6 +47,9 @@ EXTRA_DIST = \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/par.py \
+	terrainfu/plan.py \
+	terrainfu/railgrade.py \
+	terrainfu/railshift.py \
 	terrainfu/raillayer.py \
 	terrainfu/roadmap.py \
 	terrainfu/railnet.py \
@@ -50,6 +58,7 @@ EXTRA_DIST = \
 	terrainfu/ringheights.py \
 	terrainfu/ringlines.py \
 	terrainfu/ringworld.py \
+	terrainfu/tiled.py \
 	terrainfu/treeline.py \
 	terrainfu/rails.py \
 	terrainfu/roadnet.py \
@@ -60,11 +69,16 @@ EXTRA_DIST = \
 	terrainfu/terrainmap.py \
 	terrainfu/town.py \
 	terrainfu/water.py \
+	terrainfu/window.py \
+	terrainfu/detailmap.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
 	test_roadnet.py \
+	test_railgrade.py \
+	test_railshift.py \
 	test_railnet.py \
 	test_ring.py \
+	test_ringvalleys.py \
 	test_rails.py \
 	test_bridges.py \
 	test_par.py \

@@ -278,8 +278,51 @@ def write_atomic(path: str, text: str) -> None:
     raise
 
 
+# models that the client's trees keep clear of are every `misc_model`'s but these, which stand on the ground in the streets and along the rails
+BOUNDS_SKIP = ("models/mapobjects/streets/", "models/mapobjects/rails/")
+_model_bounds = {}
+
+
+def obj_bounds(path: str):
+  """The box of an .obj's vertices, `v x y z` (and a grey after them, as Blender writes one), in the map's axes as the renderer reads them (r_mesh_model_obj.c: the
+  .obj's x, z, y), before scale and angles: (mins, maxs) as two (x, y, z), or None where the file is not there or holds no vertex. Each file is read once."""
+  if path not in _model_bounds:
+    low, high, found = [math.inf] * 3, [-math.inf] * 3, False
+    try:
+      with open(path) as f:
+        for line in f:
+          if line.startswith("v "):
+            v = line.split()
+            x, y, z = float(v[1]), float(v[3]), float(v[2])
+            for i, value in enumerate((x, y, z)):
+              low[i] = min(low[i], value)
+              high[i] = max(high[i], value)
+            found = True
+    except OSError:
+      pass
+    _model_bounds[path] = (tuple(low), tuple(high)) if found else None
+  return _model_bounds[path]
+
+
+def add_model_bounds(entities, root: str = None) -> None:
+  """Gives every `misc_model` of a model in an .obj under `root` (the game's folder, or $MAP_MODEL_ROOT) its model's box, as `mins` and `maxs`, "x y z" each: what the
+  server keeps trees clear of, without reading a model. The streets' and the rails' have none. A box that is there is left as it is; with no `root`, nothing is done."""
+  root = root or os.environ.get("MAP_MODEL_ROOT")
+  if not root:
+    return
+  for e in entities:
+    model = e.keys.get("model", "")
+    if e.classname != "misc_model" or not model.endswith(".obj") or model.startswith(BOUNDS_SKIP) or "mins" in e.keys:
+      continue
+    box = obj_bounds(os.path.join(root, model))
+    if box:
+      e.keys["mins"] = " ".join(fmt(v) for v in box[0])
+      e.keys["maxs"] = " ".join(fmt(v) for v in box[1])
+
+
 def write_map(entities, path: str = None) -> None:
-  """Writes entities to `path`, or to standard output if it is None or '-'."""
+  """Writes entities to `path`, or to standard output if it is None or '-'. Where the models' folder is known, each `misc_model` carries its model's bounds."""
+  add_model_bounds(entities)
   text = format_map(entities)
   if path in (None, "-"):
     sys.stdout.write(text)
@@ -299,8 +342,21 @@ class Plane:
   texture: str
 
 
+_PLANES = {}
+
+
 def brush_planes(lines) -> list:
-  """The planes of a brush's face lines; a patch, which has none, gives an empty list."""
+  """The planes of a brush's face lines; a patch, which has none, gives an empty list.
+
+  The stages of one run read the same brushes again and again: the planes are kept by the lines, and shared (a Plane is not changed), in a list of the caller's own."""
+  key = tuple(lines)
+  planes = _PLANES.get(key)
+  if planes is None:
+    planes = _PLANES[key] = _brush_planes(lines)
+  return list(planes)
+
+
+def _brush_planes(lines) -> list:
   planes = []
   for line in lines:
     match = FACE_LINE.match(line)
@@ -321,13 +377,20 @@ def brush_planes(lines) -> list:
 def brush_vertices(planes, epsilon: float = 1e-3) -> list:
   """The corners of a convex brush, where three of its planes meet inside all of the others."""
   corners = []
-  for p, q, r in combinations(planes, 3):
-    det = dot3(p.normal, cross3(q.normal, r.normal))
+  normals = [(p.normal, p.dist) for p in planes]
+  for (pn, pd), (qn, qd), (rn, rd) in combinations(normals, 3):
+    # the three cross products are those of the planes' own order, each made once
+    qr, rp, pq = cross3(qn, rn), cross3(rn, pn), cross3(pn, qn)
+    det = pn[0] * qr[0] + pn[1] * qr[1] + pn[2] * qr[2]
     if abs(det) < 1e-9:
       continue
-    v = tuple((p.dist * cross3(q.normal, r.normal)[k] + q.dist * cross3(r.normal, p.normal)[k] +
-               r.dist * cross3(p.normal, q.normal)[k]) / det for k in range(3))
-    if all(dot3(s.normal, v) <= s.dist + epsilon for s in planes):
+    v = tuple((pd * qr[k] + qd * rp[k] + rd * pq[k]) / det for k in range(3))
+    x, y, z = v
+    limit = epsilon
+    for sn, sd in normals:
+      if sn[0] * x + sn[1] * y + sn[2] * z > sd + limit:
+        break
+    else:
       corners.append(v)
   return corners
 

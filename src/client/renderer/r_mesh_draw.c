@@ -150,9 +150,15 @@ typedef struct {
   Vec4 fade;
 
   RenderInstanceSway sway;
+
+  /**
+   * @brief For the distant version of a model, the distance within which an instance is not yet drawn,
+   * and the width of the band in which it fades in, or none; the rest is padding.
+   */
+  Vec4 lod;
 } RenderMeshInstancedLocals;
 
-static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 464,
+static_assert(offsetof(RenderMeshInstancedLocals, fade) == 160 && sizeof(RenderMeshInstancedLocals) == 480,
               "RenderMeshInstancedLocals must match localsBlock in mesh_vs.glsl");
 
 /**
@@ -427,6 +433,7 @@ static void R_BindMeshEntityFace(const RenderView *view, const RenderEntity *e, 
       .locals = locals,
       .fade = MakeVec4(e->fadeDistance, e->fadeDistance * R_ENTITY_DISSOLVE, R_InstanceModelRadius(e), e->sway.y),
       .sway = R_InstanceSway(view, e),
+      .lod = MakeVec4(e->lodDistance, e->lodDistance * R_ENTITY_DISSOLVE, 0.f, 0.f),
     };
     $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &instancedLocals, sizeof(instancedLocals));
   } else {

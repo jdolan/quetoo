@@ -540,11 +540,12 @@ int64_t Fs_LastModTime(const char *filename) {
 
 
 /**
- * @brief `Fs_Enumerate` context.
+ * @brief `Fs_Enumerate` context. The pattern is a copy: a caller's may be `va`'s, which the function that is called for each
+ * file may write over.
  */
 typedef struct {
   char dir[MAX_QPATH];
-  const char *pattern;
+  char pattern[MAX_OS_PATH];
   FsEnumerator function;
   void *data;
 } FsEnumerate;
@@ -571,10 +572,11 @@ static int32_t Fs_Enumerate_(void *data, const char *dir, const char *filename) 
 void Fs_Enumerate(const char *pattern, FsEnumerator func, void *data) {
 
   FsEnumerate enumerator = {
-    .pattern = pattern,
     .function = func,
     .data = data,
   };
+
+  Str_Copy(enumerator.pattern, pattern, sizeof(enumerator.pattern));
 
   if (Str_FindChar(pattern, '/')) {
     Dirname(pattern, enumerator.dir);

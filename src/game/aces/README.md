@@ -181,10 +181,19 @@ of a fight, a flare or their own team's flak. `sv_minClients` fills a match with
   struck tears away, a propeller shatters and its engine stops, and a struck cockpit loses its crewman.
   A touch below 8 m/s breaks nothing, and noses and cockpits that crush, or any two aircraft that meet
   nearly head on, destroy each other. What breaks away falls all the way to the ground. A collision is no
-  one's victory: each pilot it brings down has crashed, unless an enemy's bullets had struck them before,
-  which are credited as for any crash. A god's
+  one's victory: each pilot it brings down has crashed, unless an enemy had done them damage before, enough
+  to be credited with their downing (see Kills and obituaries). A god's
   aircraft (`god`, with `g_cheats`) loses nothing in a collision, and tears free of an aircraft it
   would have tangled with, but striking the ground still kills it.
+- **Kills and obituaries.** An aircraft's destruction, however it came, credits a kill (5 points) to the enemy
+  pilot who did it the most damage, if that was over 40 points: a bullet does 10. Every other who did it damage
+  is an assist's point. So a crash, a collision or a fire after the damage is a shooting down, as guns' own are, and
+  with no pilot over 40 it is no one's kill, and costs the pilot a frag. A gunner's rounds are his pilot's. The
+  obituaries are plain, with no icon: "Udet was shot down by Bishop", or "destroyed on the ground by" one that
+  stood where it was struck; with no one credited, "crashed", "collided with Bishop" (or "flew into a balloon") if it
+  went down within 30 seconds of the collision, "went down in flames", "was killed in an explosion" and, for `kill`,
+  "abandoned the aircraft". A gun on the ground is told of by what it is for: "was brought down by Archie", "was cut
+  down by a machine gun", "flew into a barrage from", and "shot up by" the pilot who is credited, "was finished by" the gun.
 - **Weapons.** Guns, bombs and flares, each fired on its own button.
 - **Artillery.** Batteries of field guns and howitzers shell the trenches, and whatever flies low over
   them: their shells fly, whistle as they pass, and burst, and the guns' reports carry for kilometres.
@@ -194,6 +203,9 @@ of a fight, a flare or their own team's flak. `sv_minClients` fills a match with
   it. See [Anti-aircraft guns](#anti-aircraft-guns).
 - **Machine gun nests.** Machine guns guard the aerodromes, the balloons and the lines against an aircraft
   that comes down low, and walk their tracer onto it. See [Machine gun nests](#machine-gun-nests).
+- **The edge of the map.** The land goes on past the edge of the chart, with nothing out there to fight for. A player
+  who crosses it is told, "You have left the map. Turn back", across the middle of the screen, until they are over the
+  chart again. Nothing turns their aircraft for them. Bots keep within it.
 - **Scenery.** Trees, buildings and grass are instanced, so a map can have thousands of them.
 - **Rivers** are carved into the terrain, with water in them.
 
@@ -274,12 +286,11 @@ forward, left and up (default `0 0 0`).
 | `spawn` | `none` | The aerodrome to spawn at, by its name, which you choose on the spawn menu's chart, and with it your team: a field, to start on it, or one aloft, to start in the air; `none` until you choose. A user info setting |
 | `fuel` | `100` | The share of the aircraft's tank to spawn with, in percent. The server clamps it to what the tank holds. A user info setting |
 | `bombLoad` | `1` | The bomb load to spawn with, which you choose on the spawn menu: `0` for none, or the number of one of the aircraft's loads, counting from `1`, each whole and then halved: `2` is the half of the first. The server gives you the first for a load the aircraft has not. A user info setting |
-| `cg_vegetationDensity` | `3` | The density of trees and plants, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `3` |
 | `cg_grassDensity` | `1` | The density of grass, as a multiple of the map's; `0` for none. Low, Medium and High in Graphics settings are `1`, `2` and `4` |
 | `cg_buildingDistance` | `512` | The distance in metres to which a map's buildings, its models under `models/mapobjects/buildings/`, and its windsocks are drawn, dissolving over the last eighth of it; `0` for any distance. Low, Medium and High in Graphics settings are `256`, `512` and `1024` |
 | `cg_objectDistance` | `2048` | The distance in metres to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, as `cg_buildingDistance`; `0` for any distance. Balloons are drawn four times as far, for pilots seek them from kilometres off. A gun's flash, shells and smoke, a burning balloon's fire, and the marks on the chart and the screen are seen from any distance, as are aircraft. Low, Medium and High are `1024`, `2048` and `4096` |
 | `cg_shadowDistance` | `2048` | The distance in metres to which aircraft, wrecks, hangars, guns and balloons cast shadows; `0` for any distance. Your own aircraft, and the one you follow, always casts its own, and the land and its buildings keep theirs at any distance. Low, Medium and High are `1024`, `2048` and `4096` |
-| `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance. Low, Medium and High are `512`, `1024` and `2048` |
+| `cg_vegetationDistance` | `1024` | The distance in metres to which trees and plants are drawn, as `cg_buildingDistance`; `0` for any distance, and nothing nearer than `512`. Low, Medium and High are `512`, `1024` and `2048` |
 | `cg_grassDistance` | `128` | The distance in metres to which grass is grown and drawn around the camera, and the height above the ground below which it is grown; `0` for none. Low, Medium and High are `64`, `128` and `256` |
 | `cg_units` | `0` | The units of the HUD's measures: `0` for those of the nation that built the aircraft, imperial for British and American ones and metric for the rest; `1` for metric; `2` for imperial. The game and its scenarios are metric throughout |
 | `cg_thirdPerson` | `0` | The chase camera |
@@ -1067,7 +1078,7 @@ What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, whi
 The game stands a vehicle on the ground under each of its wheels, the `wheelbase` and `track` apart: its origin at their
 mean height, pitched and rolled to the slope, turned to its `angle`. A vessel floats on the water's surface, level.
 It is solid to bullets and bombs and in no one's way: an aircraft taxis and flies through it. Each entity wears its type's
-model and its team's skin. A truck is one team's, and has its own model: the Entente's are on the Entente's side of the front and
+model and its team's skin. A lorry is one team's, and has its own model: the Entente's are on the Entente's side of the front and
 the Central Powers' on theirs, so a pilot knows them by their shape; a civilian's are in the towns and the villages, with models of
 their own.
 
@@ -1081,6 +1092,12 @@ that its slipstream blows as it runs its engine up, drawn as a vehicle's is (`CG
 opaque. It is raised no farther than an aircraft's exhaust is seen, and no oftener than that, and a vehicle that is stopped, a
 wreck, a train and a vessel raise none; nor does anything raise any in rain or snow, when the ground is wet or white, as
 `Cg_GroundWet` has it.
+
+After dark a vehicle that has an engine, which is one that has a `sound`, throws a headlight: a point light, without shadows, 3 metres
+in front of it and 1.2 above its origin, 24 metres in radius, as warm as a lamp, that lights the road, the rails or the water before
+it. It comes on as the sun sets, from when it is a tenth dark to when it is half, by `Cg_Darkness`, and is always
+added: beyond `r_lightingDistance` of the view, 2,048 metres unless the player sets it, the renderer lights by vertices, and the
+headlight degrades to that. A wreck, the cars of a train and a horse wagon throw none.
 
 A vehicle that is running makes its type's `sound`, one loop at one pitch whatever its speed: the idle of a lorry's engine
 for a lorry or a staff car, a locomotive's chuffs at line speed for a train's engine, and a steam engine's for every vessel,
@@ -1132,7 +1149,7 @@ net <map>` does that alone, with no game. `--data` names a data tree that is not
 | `health` | The damage it takes before it goes up | its type's |
 | `points` | The points that destroying it scores an enemy pilot, a whole number, 0 or more | its type's |
 | `objective` | The `func_objective` that its destruction counts toward, by its name | none |
-| `consist` | `func_train` and `func_vessel`: the types of a train's or a tow's cars, in order, separated by spaces, e.g. `locomotive railcar railcar`. The first is this entity, and the rest stand behind it, a coupling's gap apart, each an entity of its own, destroyed and scored apart, with this one's team, `objective`, `target` and `speed`. `vehicle` is then not needed | none |
+| `consist` | `func_train` and `func_vessel`: the types of a train's or a tow's cars, in order, separated by spaces, e.g. `locomotive railcar railcar`. The first is this entity, and the rest stand behind it, a coupling's gap apart, each an entity of its own, destroyed and scored apart, with this one's team, `objective`, `target` and `speed`. They start on a straight line behind it, and not along the track: place it at least the train's length from the end of its line, with straight track behind it (see Trains and tows). `vehicle` is then not needed | none |
 | `target` | The `targetname` of the `path_corner` that it drives to first; unset, it is parked | none |
 | `group` | A convoy's name: the vehicles of one group that drive one road, the first in the file at the head, each holding its gap to the one before it | none |
 | `speed` | How fast it drives on its way, in metres a second. A consist drives at the pace of its slowest car, unless this says | its type's |
@@ -1199,14 +1216,21 @@ one that has waited fifteen seconds behind another that moves, which is not its 
 A train is a `func_train` with a `consist`, `locomotive railcar railcar`: one entity a car, so that each is shot at,
 destroyed and scored apart. The first is the one that was placed, and the cars stand behind it, along the line that it
 faces, a coupling's gap from one another, on the rail that its `target` begins. A tow, `tug barge barge`, is the same on a
-river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
+river. The cars start on a straight line behind the first, along its `angle`, and not along the rail, and come onto it as the
+train drives, so the first stands at least the train's length from the end of its line, which is half its own length and the
+length and coupling gap of each car behind it, with straight rails behind it for that length: a train placed nearer the end, or
+before a bend, begins with its cars off the rail, where there may be no ground. A tow is the same, with its vessels' lengths and
+towlines, and a straight reach of the river. The whole drives at the pace of the slowest car, unless the entity's `speed` says, and each car follows the pace of
 the one before it, closing up on its gap or falling back to it, by no bend of its own: so the gap holds as the train rounds
 an eighty-metre curve, and a barge's towline stays the same length. The cars take the way that the car before them took
-at a switch, and a train never turns round, nor a tow: where its rail or river ends, it stops, a car behind another. When a
-car is destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from
-the wreck, and stay where they stand for the match, whether the wreck is cleared away or not, for a boxcar with no engine
-does not roll, nor a barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes
-up behind them waits, as it does for a wreck. The cars before the one destroyed go on. A consist is at most sixteen cars,
+at a switch. Where its rail ends, or its team's ground does, a train stands for two minutes (`G_TRAIN_WAIT_MILLIS`), and then
+goes back: its cars stay where they stand, its locomotive is put on at the other end of them, and it runs to the other end of
+its line, and so back and forth for the match. A tow stops where its river ends, a vessel behind another. When a car is
+destroyed the cars behind it are cut off from the head, from the locomotive or the tug: they stop at once, a gap from the
+wreck, and stay where they stand, whether the wreck is cleared away or not, for a boxcar with no engine does not roll, nor a
+barge with no tug drift. They are targets, destroyed and scored as any car is, and a vehicle that comes up behind them waits,
+as it does for a wreck. The cars before the one destroyed go on, and a locomotive has the ones that were cut off on again when
+it next goes back, or they would stand in its way; one that is destroyed leaves its cars standing for the match. A consist is at most sixteen cars,
 and 255 characters of the key; a longer one is cut short, and the log warns of it.
 
 A vessel that makes way bobs on the water, a few centimetres, and rolls and pitches by a degree or less; one that is
@@ -1216,6 +1240,36 @@ seconds, as a wreck is.
 How a vehicle handles is its kind's, unless its `vehicle.json` says: the radius of the curve that rounds a corner (a
 lorry 5 metres, a train 80, a barge 40), its gap, and how fast it speeds up and brakes: a river's and a rail's bends are
 gentler than a road's, and a train is a long time stopping.
+
+### The traffic of a map
+
+Each map's matches and its sortie hold trains and lorries, which `src/tools/aces_traffic.py` writes to the map's part,
+`scenarios/<map>/_traffic.ent`, and puts into each match, between two marks, in place of what it put there before. The
+sortie's template holds it too, from `sortie.py`. A mission of the campaign holds none, and is as it is authored. Run
+it again after the roads or the rails are made again: `check_aces`'s scenario test fails while a vehicle's `target`
+names a corner that the map has not.
+
+- A train, a Jinty with two closed vans, for each line of `_rails.ent`, of the team that the line's row in its header
+  names. It starts on the line's rear end, the one that is farther from the enemy's fields, a train's length in from
+  the end (`aces_lines.train_start`), runs to the front end, stands there for two minutes and goes back, and so back and
+  forth for the match.
+- Two convoys for each team, of three lorries each: a Liberty truck for the Entente, a German lorry for the Central
+  Powers. They start in line, 14 metres apart, on the road from two of the team's aerodromes, the first that a road
+  reaches and the one farthest from it, and drive away from it, taking a road at a fork at random.
+
+London has no convoy for the Central Powers: their fields there are the Zeppelins' stations, 3,500 metres up over Essex, with no
+ground and no road, so the tool finds no road to start one on and writes none. Its two railways are the Entente's, and each
+holds a train, and the Entente's two convoys start from two of its fields on the ground.
+
+Every match and the template hold the same traffic, whatever their year: each type serves from 1914 to 1918. The Liberty
+truck was in service in 1917 and 1918 alone, so until 1917 it stands in for the Entente's earlier lorries, the closest we
+have, as a stand-in aircraft does before its debut. The bots do not attack a vehicle.
+
+A train is one marker, and a convoy one, on the screen and on the chart, as an artillery battery is, in the colour of
+friend or foe. The markers' view groups the cars and the lorries that stand within 30 and 50 metres of one another
+(`Pm_VehicleGroups`) from the states that every client is sent, so that a train is marked wherever it runs and no
+message is sent for it. A train whose cars are cut off is two markers, as the cars it left behind are a train of their
+own, and a wreck has none.
 
 ## Scenarios
 
@@ -1235,6 +1289,12 @@ A scenario's name says its kind, and each list shows its own:
 | `campaign-` | A mission of a campaign, `campaign-<nation>-<date>` | the Campaign tab |
 
 A name that begins with none of these, as a player's own, is a multiplayer match's. `map` plays any of them but a part.
+
+The Sortie page copies the template with what its player leaves out taken from it: its Include box has a switch for the
+balloons, the artillery (with the points that it fires at), the anti-aircraft guns and searchlights, the machine-gun nests,
+the vehicles (`func_vehicle` of either team, and a civilian's), the trains (`func_train`) and the vessels (`func_vessel`),
+each on by default. The worldspawn of the sortie that it writes names those that are off, as `without`, by which the page
+remembers them with the rest of the last sortie. A switch that the map has nothing for does nothing.
 
 An entry of the map list, `maps.lst`, plays one by its name:
 
@@ -1546,10 +1606,16 @@ aerodromes' fields, which are mown, and twice that anywhere else. See [Scenarios
 A mask is a mask, and not a probability. A tree or a clump of grass stands where the mask's channel is at least its
 `threshold`, half unless the entity says otherwise, and nowhere else: a faint value, such as the haze that a
 painting can leave, grows nothing. A `misc_vegetation` has no count. Its `density` is the trees to each hectare
-of the ground that the mask grows on, at `cg_vegetationDensity` 1, so that the number placed follows from the map, whatever its
+of the ground that the mask grows on, before `VEGETATION_DENSITY` (2, in `bg_vegetation.h`) multiplies it, so that the number placed follows from the map, whatever its
 size, and from how much of it is forest, and a map that paints more hedgerows, or more woods, has more trees. There is no cap: a heavy
 map is a heavy map, and the log says how many were placed. The sequence of tries is the seed's, so that every player sees the same
-trees, and a lower `cg_vegetationDensity` places the first of them.
+trees: the game and the client game place them by one code, `bg_vegetation.c`, and a lower count places the first of them.
+
+The game places the same trees, and aircraft strike them: a trunk, a post to half the tree's height, is struck as another
+aircraft's fuselage is, by speed, so that a slow aircraft only touches it, a moderate one loses the part that met it, and one flown
+into it at the speed that crushes two fighters is wrecked; a crown, a ball above it, is soft, and costs an aircraft in it some airframe,
+not below the floor of a mishap's, and some of its speed. Bullets, bombs, vehicles and people pass through the trees. The game
+tells the client its trees' count and hash in `CS_TREES`, and the client game warns where its own differ.
 
 A `misc_terraces` is the client game's alone. Its `list` names a file that londonfu writes (see
 `src/tools/README.md`): where each terrace stands, and the models it wears. They are drawn instanced, their walls
@@ -1599,7 +1665,7 @@ scripts in `scripts/aces`:
 - `acview.py` previews an aircraft without the game.
 - `LIVERIES.md` is the guide to painting a livery.
 
-`aircraftfu` in `src/tools` views one, with its crew, propeller and control surfaces, and moves its
+`aircraftfu --view` (aces-data's `tools/aircraftfu`) views one, with its crew, propeller and control surfaces, and moves its
 seats.
 
 In the game, with cheats enabled (`set g_cheats 1`, or alone on the server), a change to `aircraft`

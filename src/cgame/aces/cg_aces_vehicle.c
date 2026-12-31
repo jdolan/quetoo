@@ -72,6 +72,16 @@ static const CGameVehicleType *Cg_VehicleType(int32_t model) {
 }
 
 /**
+ * @see cg_aces.h
+ */
+int32_t Cg_VehicleKind(int32_t model) {
+
+  const CGameVehicleType *type = Cg_VehicleType(model);
+
+  return type ? (int32_t) type->type->kind : -1;
+}
+
+/**
  * @brief The vehicles heard this frame, loudest first, which Cg_AddVehicleSounds plays: a lorry's idle is a channel, and a
  * convoy would take them all.
  */
@@ -699,6 +709,56 @@ void Cg_AddVehicleSounds(void) {
 }
 
 /**
+ * @brief The headlight of a vehicle that has an engine, which is lit after dark, as the sun sets: from when it is
+ * `CG_HEADLIGHT_DUSK` dark to `CG_HEADLIGHT_NIGHT`, which `Cg_Darkness` measures. It is a point light, without shadows, that
+ * stands `CG_HEADLIGHT_AHEAD` metres in front of the vehicle and `CG_HEADLIGHT_HEIGHT` above its origin, a `CG_HEADLIGHT_REACH`
+ * metres' radius, and lights the road, the rails or the water before it. It is always added: past `r_lightingDistance` of the
+ * view the renderer lights by vertices, which the headlight degrades to.
+ */
+#define CG_HEADLIGHT_DUSK .1f
+#define CG_HEADLIGHT_NIGHT .5f
+#define CG_HEADLIGHT_AHEAD 3.f
+#define CG_HEADLIGHT_HEIGHT 1.2f
+#define CG_HEADLIGHT_REACH 24.f
+#define CG_HEADLIGHT_INTENSITY 1.5f
+
+static const Vec3 headlightColor = { { 1.f, .88f, .65f } };
+
+/**
+ * @brief Lights a vehicle's headlight, if it is dark.
+ */
+static void Cg_VehicleHeadlight(const ClientEntity *ent, const CGameVehicleType *type, const RenderEntity *e) {
+
+  // a car of a train, and a horse wagon, have no engine, and no light
+  if (!*type->type->sound || ent->current.VEHICLE_SKIN == VEHICLE_SKIN_WRECK) {
+    return;
+  }
+
+  const float on = Smoothstepf(CG_HEADLIGHT_DUSK, CG_HEADLIGHT_NIGHT, Cg_Darkness());
+  if (on <= 0.f) {
+    return;
+  }
+
+  Vec3 forward, up;
+  Vec3_Vectors(e->angles, &forward, NULL, &up);
+
+  const float ahead = type->type->bounds.maxs.x + CG_HEADLIGHT_AHEAD;
+  const float radius = CG_HEADLIGHT_REACH * cgameUnitsPerMetre;
+
+  const Vec3 origin = Vec3_Fmaf(Vec3_Fmaf(e->origin, ahead * cgameUnitsPerMetre, forward), CG_HEADLIGHT_HEIGHT * cgameUnitsPerMetre, up);
+
+  // as an entity's `EF_LIGHT` is added, which would stand on the ground at its middle and not before it
+  Cg_AddLight(&(const CGameLight) {
+    .origin = origin,
+    .radius = radius,
+    .color = headlightColor,
+    .intensity = CG_HEADLIGHT_INTENSITY * on,
+    .source = (void *) ent,
+    .flags = R_LIGHT_NO_SHADOW,
+  });
+}
+
+/**
  * @see cg_aces.h
  */
 bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
@@ -744,6 +804,7 @@ bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e) {
   Cg_VehicleDust(ent, type, e, distance);
   Cg_VesselWake(ent, type, e, distance);
   Cg_VehicleSound(ent, type, e, distance);
+  Cg_VehicleHeadlight(ent, type, e);
 
   return true;
 }

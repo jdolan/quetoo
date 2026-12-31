@@ -94,6 +94,11 @@ extern Cvar testCheats;
  * told a client anything.
  */
 extern char testCenterPrinted[MAX_TEAMS][MAX_STRING_CHARS];
+
+/**
+ * @brief How many center prints have been sent to one client alone.
+ */
+extern int32_t testClientCenterPrints;
 extern char testBroadcast[MAX_STRING_CHARS];
 extern char testClientPrinted[MAX_STRING_CHARS];
 extern int32_t testClientPrints;
@@ -384,6 +389,11 @@ void Test_AddGameVehicleTests(TCase *tcase);
  * @brief Adds the tests of crashes and their wrecks, in check_g_aces_wreck.c, to the test case.
  */
 void Test_AddGameWreckTests(TCase *tcase);
+
+/**
+ * @brief Adds the tests of an aircraft that strikes a tree.
+ */
+void Test_AddGameTreeTests(TCase *tcase);
 
 /**
  * @brief Adds the tests of how the bots fight, in check_g_aces_ai.c, to the test case.

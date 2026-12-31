@@ -181,7 +181,7 @@ class RingSample:
 
 
 def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, near: float, far: float, far_distance: float, finest: int,
-                 growth: float = GROWTH, cap: int = CAP, zones=None):
+                 growth: float = GROWTH, cap: int = CAP, zones=None, grade: float = None):
   """The world's terrain, with the map's cells as holes."""
   inner = grid_lines(size, cell)
   xs = world_lines(inner, half, growth, cap)
@@ -200,7 +200,7 @@ def ring_terrain(sample, size: int, cell: int, half: int, ring_z, base: int, nea
   # the lattice goes down to leaves of `edge` units, which only the map's edge asks for: any other leaf halves to `finest`, no further
   return build_terrain(sample, (2 * half, 2 * half), cell, ring_z, base, None, tolerance=tolerance, finest=finest,
                        shore=min(finest, cell / 8) if straight else None, lines=(xs, xs), holes=holes, fine=fine, straight=straight,
-                       zones=zones)
+                       zones=zones, grade=grade)
 
 
 def edge_straightness(profile, h: float):
@@ -239,12 +239,17 @@ def add_arguments(p):
   p.add_argument("--ring-z-range", type=float, nargs=2, required=True, metavar=("MIN", "MAX"), help="the heights of the ring's PNG")
   p.add_argument("--growth", type=float, default=GROWTH, help=f"how much each cell is bigger than the one before it (default {GROWTH})")
   p.add_argument("--cap", type=int, default=CAP, help=f"the largest cell (default {CAP})")
+  p.add_argument("--grade", type=float, help="the steepest step, as a fraction of a leaf's width, that a vertex on a larger leaf's edge may make to the ground "
+                                            "beside the finer leaf: a larger leaf halves while its edge is further from the ground than that over a river's bed "
+                                            "or a finer leaf (default: no limit). Over rugged land a river's few units' tolerance beside a coarse leaf is a wall")
   p.add_argument("--tolerance", type=float, nargs=2, default=(NEAR, FAR), metavar=("NEAR", "FAR"),
                  help=f"how far a leaf may stray from the ground, at the map's edge and at --far (default {NEAR:g} {FAR:g})")
   p.add_argument("--far", type=float, default=FAR_DISTANCE, help=f"the distance from the edge where the tolerance is FAR (default {FAR_DISTANCE:g})")
   p.add_argument("--finest", type=int, default=23, help="the smallest leaf, in units (default 23)")
   p.add_argument("--terrain", help="the map's terrain map: the rivers that leave the map by its borders go on over the ring, their beds cut into its land "
                                   "(there are no water brushes out there: the ground paints them)")
+  from .ringlines import add_river_arguments
+  add_river_arguments(p)
   p.add_argument("--base", type=int, help="the z of the brushes' bottoms (default 64 below the bottom of the ring's z range)")
   p.add_argument("--texture", required=True, help="the ring's ground: one texture over the whole world")
   p.add_argument("--texture-span", type=int, nargs=2, required=True, metavar=("WIDTH", "HEIGHT"), help="that texture's size in pixels")
@@ -271,14 +276,17 @@ def run(args) -> int:
     rivers, deep = [], None
     if args.terrain:
       from PIL import Image
-      from .ringlines import river_shape, river_zones, world_courses
+      from .ringlines import describe, river_rules, river_shape, river_zones, world_courses
       arrays = {side: (np.array([s for s, _ in points]), np.array([z for _, z in points])) for side, points in profile.items()}
       with Image.open(args.terrain) as image:
-        rivers, _ = world_courses(np.asarray(image.convert("RGB")), args.size, bed=lambda river: river_shape(river, arrays))
+        rivers, _ = world_courses(np.asarray(image.convert("RGB")), args.size, bed=lambda river: river_shape(river, arrays),
+                                  **river_rules(args, args.ring_size, args.size))
       deep = river_zones(rivers)
+      for river in rivers:
+        print(f"terrainfu ring: {describe(river)}", file=sys.stderr)
     sample = RingSample(args.heightmap, args.size, args.z_range, args.ring, half, args.ring_z_range, profile, courses=rivers)
     terrain = ring_terrain(sample, args.size, args.cell, half, args.ring_z_range, base, args.tolerance[0], args.tolerance[1],
-                           args.far, args.finest, args.growth, args.cap, zones=deep)
+                           args.far, args.finest, args.growth, args.cap, zones=deep, grade=args.grade)
     span = tuple(args.texture_span)
     axes = texture_axes(terrain, 1.0, span)
     h = args.size / 2.0

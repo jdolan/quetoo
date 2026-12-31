@@ -66,7 +66,7 @@ class FileTest(unittest.TestCase):
                      ("b1", "road", -3700.4, -5012.3, 242.3, 64.2, 8.0))
     self.assertEqual(json.loads("\n".join(l for l in text.splitlines() if not l.startswith("//")))["bridges"][0]["at"], [-3700.4, -5012.3])
 
-  def test_a_rail_has_a_track_s_width_where_the_file_names_none(self):
+  def test_a_rail_has_the_rails_width_where_the_file_names_none(self):
     (rail,) = bridges.parse({"bridges": [{"kind": "rail", "at": [0, 0], "heading": 90, "length": 60}]})
     self.assertEqual((rail.kind, rail.width), ("rail", 4.0))
 
@@ -319,6 +319,34 @@ class BuildTest(unittest.TestCase):
 
 
 @unittest.skipUnless(roadnet, "roadnet needs numpy, scipy and scikit-image")
+class DeckEdgeTest(unittest.TestCase):
+
+  def graph(self, west=-300.0, east=300.0):
+    g = roadnet.Graph()
+    a, b = g.add_node((west, 0.0)), g.add_node((-150.0, 0.0))
+    c, d = g.add_node((150.0, 0.0)), g.add_node((east, 0.0))
+    g.add_edge(a, b, np.array([(x, 0.0) for x in np.arange(west, -149.9, 4.0)]))
+    g.add_edge(c, d, np.array([(x, 0.0) for x in np.arange(150.0, east + 0.1, 4.0)]))
+    return g
+
+  def test_the_dead_ends_at_the_two_ends_of_a_long_deck_are_joined_along_it(self):
+    g = self.graph()
+    (b,) = [bridge(length=300.0, heading=0.0)]
+    self.assertEqual(roadnet.join_decks(g, [b]), ["b1"])
+    self.assertEqual(len(g.edges), 3)
+    joined = g.edges[2].pts
+    self.assertAlmostEqual(float(joined[0][0]), -150.0)
+    self.assertAlmostEqual(float(joined[-1][0]), 150.0)
+    self.assertLess(float(np.abs(joined[:, 1]).max()), 0.01)
+
+  def test_a_deck_with_no_road_near_one_end_is_left_alone(self):
+    g = self.graph(west=-300.0)
+    far = bridge(length=300.0, heading=0.0, x=2000.0)
+    self.assertEqual(roadnet.join_decks(g, [far]), [])
+    self.assertEqual(len(g.edges), 2)
+
+
+@unittest.skipUnless(roadnet, "roadnet needs numpy, scipy and scikit-image")
 class DecksTest(unittest.TestCase):
 
   def corners(self, xs):
@@ -494,6 +522,177 @@ class DecksTest(unittest.TestCase):
     self.assertIsNone(crossings[0].get("bridge"))
     self.assertEqual(len(cut.edges), 2, "cut in two, the water between them left off")
 
+@unittest.skipIf(bridges is None, "needs numpy, scipy and scikit-image")
+class StrokesTest(unittest.TestCase):
+  """A map's bridges painted as a layer, and read back."""
+
+  def decks(self):
+    return [bridges.Bridge("x", "road", -1619.4, 3326.3, 291.0, 125.6, 8.0), bridges.Bridge("x", "rail", 433.4, 1295.2, 183.1, 163.6, 4.0),
+            bridges.Bridge("x", "road", -3844.1, 918.2, 232.7, 184.2, 6.0)]
+
+  def test_a_painted_deck_is_read_back_within_a_unit(self):
+    decks = self.decks()
+    found, said = bridges.from_strokes(bridges.paint(decks, 12000.0, 4096), 12000.0)
+    self.assertEqual(said, [])
+    self.assertEqual([b.name for b in found], ["b1", "b2", "b3"], "numbered from the north")
+    for want in sorted(decks, key=lambda b: -b.y):
+      got = found[sorted(decks, key=lambda b: -b.y).index(want)]
+      self.assertLess(math.hypot(got.x - want.x, got.y - want.y), 1.5)
+      self.assertLess(abs((got.heading - want.heading + 90) % 180 - 90), 0.3)
+      self.assertLess(abs(got.length - want.length), 1.5)
+
+  def test_a_short_deck_on_a_coarse_layer_is_read_back_within_a_unit(self):
+    """Cappy's layer is 2048 pixels of 7.9 units: a deck of 46 units is under six of them, whichever way it lies."""
+    for heading, length in ((0.0, 46.0), (90.0, 49.0), (83.6, 49.1), (62.0, 64.1), (48.7, 71.6), (273.0, 600.8)):
+      want = bridges.Bridge("x", "road", -3364.2, 2755.3, heading, length, 8.0)
+      found, _ = bridges.from_strokes(bridges.paint([want], 16224.0, 2048), 16224.0)
+      self.assertLess(math.hypot(found[0].x - want.x, found[0].y - want.y), 0.6, heading)
+      self.assertLess(abs((found[0].heading - heading + 90) % 180 - 90), 0.3, heading)
+      self.assertLess(abs(found[0].length - length), 1.0, heading)
+
+  def test_widths_come_from_what_the_stroke_joins(self):
+    found, _ = bridges.from_strokes(bridges.paint(self.decks()[:1], 12000.0, 4096), 12000.0, lambda *ends: ("rail", 4.0))
+    self.assertEqual((found[0].kind, found[0].width), ("rail", 4.0))
+
+  def test_a_stroke_too_short_for_a_bridge_is_said_and_left_out(self):
+    short = bridges.Bridge("x", "road", 0.0, 0.0, 0.0, 12.0, 8.0)
+    found, said = bridges.from_strokes(bridges.paint([short], 12000.0, 4096), 12000.0)
+    self.assertEqual(found, [])
+    self.assertEqual(len(said), 1)
+
+  def test_a_road_through_water_without_a_deck_is_named_and_a_dip_is_not(self):
+    wet = lambda x, y: -50 < x < 50
+    line = [[(-200.0, 0.0), (200.0, 0.0)]]
+    out = bridges.check([], [], wet, lambda x, y: False, 400.0, lines=line)
+    self.assertEqual(len(out), 1)
+    self.assertIn("100 units of water", out[0])
+    dip = lambda x, y: -4 < x < 4
+    self.assertEqual(bridges.check([], [], dip, lambda x, y: False, 400.0, lines=line), [])
+    deck = bridges.Bridge("b1", "road", 0.0, 0.0, 0.0, 130.0, 8.0)
+    self.assertEqual(bridges.check([deck], [], wet, lambda x, y: False, 400.0, lines=line), [])
+
+  def test_a_railway_that_stops_at_water_and_goes_on_beyond_is_named(self):
+    size, n = 2000.0, 200
+    mask = np.zeros((n, n), dtype=bool)
+    mask[99:101, 10:90] = True
+    mask[99:101, 118:190] = True
+    texel = size / n
+    wet = lambda x, y: -size / 2 + 90 * texel < x < -size / 2 + 112 * texel
+    there = lambda x, y: bool(mask[min(max(int((size / 2 - y) / texel), 0), n - 1), min(max(int((x + size / 2) / texel), 0), n - 1)])
+    ends = bridges.path_ends(mask, size)
+    self.assertGreaterEqual(len(ends), 4)
+    out = bridges.check([], ends, wet, there, size)
+    self.assertTrue(any("a path stops at the water" in line for line in out), out)
+    # and with a deck over the gap it is quiet
+    mid = -size / 2 + 101 * texel
+    deck = bridges.Bridge("b1", "rail", mid, 0.0, 0.0, 26 * texel + 2 * bridges.EXTRA, 4.0)
+    self.assertEqual([line for line in bridges.check([deck], ends, wet, there, size) if "stops at the water" in line], [])
+
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class VValley:
+  """Ground of a V-shaped valley, its floor at 0 along the line x = 0, rising `slope` to a unit either side: what `sceneryfu.Ground.at` gives."""
+
+  def __init__(self, slope=0.4):
+    self.slope = slope
+
+  def at(self, x, y):
+    return (self.slope * abs(x), None)
+
+
+@unittest.skipUnless(bridgefu, "bridgefu needs numpy, scipy and scikit-image")
+class ViaductTest(unittest.TestCase):
+
+  def deck(self, length=600.0, slope=0.4):
+    # heading 90: the deck runs along y... so make it cross the valley's floor, which lies along y: heading 0, along x
+    b = bridges.Bridge("v", "road", 0.0, 0.0, 0.0, length, 6.0)
+    ground = VValley(slope)
+    return bridges.levels(b, ground), ground
+
+  def test_a_deck_over_25_units_high_is_a_viaduct_and_a_low_one_is_not(self):
+    deck, ground = self.deck()
+    self.assertGreaterEqual(bridgefu.height_over(deck, ground), bridgefu.ARCH_FROM)
+    low, ground = self.deck(length=100.0)
+    self.assertLess(bridgefu.height_over(low, ground), bridgefu.ARCH_FROM)
+    import random
+    self.assertEqual(len(bridgefu.deck_brushes(low, random.Random(1), ground)), 1 + 2 + max(0, int(__import__("math").ceil((100 - 2 * bridges.EXTRA) / bridgefu.SPAN_LENGTH)) - 1))
+
+  def test_one_arch_is_over_the_river_and_none_is_a_sliver_or_a_giant(self):
+    for length in (400.0, 520.0, 600.0, 733.0):
+      deck, ground = self.deck(length)
+      piers = bridgefu.river_bays(deck, ground)
+      spans = [b - a for a, b in zip(piers, piers[1:])]
+      self.assertTrue(any(a <= -1.0 and b >= 1.0 for a, b in zip(piers, piers[1:])), f"{length}: an arch over x = 0")
+      self.assertGreater(min(spans), 0.7 * bridgefu.ARCH_SPAN, f"{length}: {spans}")
+      self.assertLess(max(spans), 1.5 * bridgefu.ARCH_SPAN, f"{length}: {spans}")
+      self.assertTrue(bridges.EXTRA <= piers[0] + length / 2 <= bridgefu.ARCH_SPAN / 2 and bridges.EXTRA <= length / 2 - piers[-1] <= bridgefu.ARCH_SPAN / 2, f"{piers}")
+
+  def test_the_arches_are_round_and_the_piers_widen_to_their_foot(self):
+    deck, ground = self.deck()
+    solids = bridgefu.viaduct_solids(deck, ground)
+    piers = [pts for pts, kind in solids if kind == "stone" and max(p[0] for p in pts) - min(p[0] for p in pts) < 20 and max(p[2] for p in pts) - min(p[2] for p in pts) > 40
+             and len({round(p[2], 3) for p in pts}) == 2]
+    self.assertTrue(piers)
+    for pts in piers:
+      foot = [p for p in pts if p[2] == min(q[2] for q in pts)]
+      top = [p for p in pts if p[2] == max(q[2] for q in pts)]
+      self.assertGreater(max(p[0] for p in foot) - min(p[0] for p in foot), max(p[0] for p in top) - min(p[0] for p in top) + 1.0)
+    # the river's arch is ARCH_CHORDS strips, side by side
+    strips = [pts for pts, kind in solids if kind == "stone" and -30 < sum(p[0] for p in pts) / len(pts) < 30]
+    self.assertGreaterEqual(len(strips), bridgefu.ARCH_CHORDS)
+
+  def test_the_brushes_are_convex_stone_and_a_road_and_their_count_is_known(self):
+    deck, ground = self.deck()
+    import random
+    lines = bridgefu.deck_brushes(deck, random.Random(1), ground)
+    bays = len(bridgefu.river_bays(deck, ground)) - 1
+    # a slab and two parapets, each bay's arch in ARCH_CHORDS strips, and each pier and abutment's stone: two for a pier (its body and its cap), one for an end
+    self.assertEqual(len(lines), 3 + bays * bridgefu.ARCH_CHORDS + 2 + (bays - 1) * 2)
+
+  def test_a_viaduct_is_8_wide_between_its_parapets_though_its_road_is_6(self):
+    deck, ground = self.deck()
+    self.assertEqual(deck.bridge.width, 6.0)
+    ys = [p[1] for pts, kind in bridgefu.viaduct_solids(deck, ground) if kind == "deck" for p in pts]
+    self.assertAlmostEqual(max(ys) - min(ys), 2 * (bridgefu.VIADUCT_WIDTH / 2 + bridges.PARAPET + bridgefu.CORNICE), places=3)
+    self.assertAlmostEqual(bridgefu.viaduct_half_width(deck.bridge), 4.0 + bridges.PARAPET)
+
+  def test_the_deck_meets_the_ground_at_both_ends_and_is_held_up_there_with_no_gap_or_tip(self):
+    for slope in (0.4, 0.1):
+      deck, ground = self.deck(slope=slope)
+      b = deck.bridge
+      solids = [pts for pts, kind in bridgefu.viaduct_solids(deck, ground) if kind == "stone"]
+      for sign in (-1, 1):
+        end = sign * b.half
+        self.assertAlmostEqual(deck.top(end), ground.at(end, 0.0)[0], places=3, msg="level with the ground at the end")
+        for k in range(0, 15):
+          u = end - sign * k
+          if deck.top(u) - ground.at(u, 0.0)[0] > bridgefu.ABUTMENT_HEIGHT:
+            continue
+          under = [pts for pts in solids if min(p[0] for p in pts) - 1e-6 <= u <= max(p[0] for p in pts) + 1e-6]
+          self.assertTrue(under, f"stone under the deck at {u}")
+          self.assertLessEqual(min(p[2] for pts in under for p in pts), ground.at(u, 0.0)[0] + 0.5, f"it reaches the ground at {u}")
+          top = max(p[2] for pts in under for p in pts)
+          self.assertAlmostEqual(top, deck.top(u) - bridgefu.VIADUCT_THICK, delta=0.05, msg=f"and meets the deck at {u}")
+
+  def test_the_ground_that_climbs_on_past_an_end_is_told(self):
+    deck, ground = self.deck(slope=0.4)
+    rises = bridgefu.end_rises(deck, ground)
+    self.assertAlmostEqual(rises[0], 4.0, delta=0.2)
+    flat, ground = self.deck(length=600.0, slope=0.0)
+    self.assertLess(max(bridgefu.end_rises(flat, ground)), 0.1)
+
+  def test_a_pier_is_sunk_on_its_downhill_side_as_far_as_its_uphill_side(self):
+    deck, ground = self.deck()
+    for pts, kind in bridgefu.viaduct_solids(deck, ground):
+      us = [p[0] for p in pts]
+      zs = [p[2] for p in pts]
+      if kind != "stone" or max(us) - min(us) > 20 or max(zs) - min(zs) < 40 or len({round(z, 3) for z in zs}) != 2:
+        continue
+      foot = min(zs)
+      lo, hi = min(us), max(us)
+      for x in (lo, hi):
+        self.assertLessEqual(foot, ground.at(x, 0.0)[0] - bridgefu.SINK + 1e-6, f"the foot is {bridgefu.SINK} under the ground at its edge {x}")
+      self.assertLess(foot, min(ground.at(x, 0.0)[0] for x in (lo, hi)) - bridgefu.SINK + 1e-6)

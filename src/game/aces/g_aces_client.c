@@ -304,9 +304,10 @@ GameEntity *G_ClientKiller_Aces(GameClient *cl, GameEntity *attacker, uint32_t m
   float damage[MAX_CLIENTS];
   G_DamageByOthers(cl, damage);
 
+  // the pilot who did the aircraft the most damage is credited with its downing, if they did it enough
   const int32_t killer = Pm_MostDamage(damage, MAX_CLIENTS);
 
-  return killer >= 0 ? ge.clients[killer]->entity : attacker;
+  return killer >= 0 && damage[killer] > G_KILL_DAMAGE ? ge.clients[killer]->entity : attacker;
 }
 
 /**
@@ -539,16 +540,12 @@ void G_ClientScoreKill_Aces(GameClient *cl, GameEntity *killer, uint32_t mod) {
 }
 
 /**
- * @see g_aces.h
+ * @brief The obituary of a death that a gun on the ground dealt the blow of: by what the gun is for, and whose
+ * it is, or by its name. A pilot whom an enemy had done enough damage is told of as shot up by them, and finished
+ * by the gun, as the pilot is credited with the kill.
  */
-void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
-
-  // the gun on the ground whose fire dealt the blow, whoever is credited with the death
-  const GameGroundGun *a = G_GroundGun(gameAircraft[cl->ps.client].blow);
-  if (!a) {
-    gamePrevious.FormatObituary(cl, attacker, mod, obituary, size);
-    return;
-  }
+static void G_FormatObituary_GroundGun(const GameClient *cl, const GameEntity *attacker, const GameGroundGun *a, char *obituary,
+                                       size_t size) {
 
   char gun[MAX_QPATH * 2];
   G_GroundGun_Title(a, cl, gun, sizeof(gun));
@@ -556,19 +553,18 @@ void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uin
   const char *name = cl->persistent.netName;
   const bool ground = cl->ps.pmState.flags & PMF_ON_GROUND;
 
-  // an enemy pilot who shot them up first is credited, and the gun finished them
   if (attacker && attacker->client && attacker->client != cl) {
     const char *shooter = attacker->client->persistent.netName;
 
     switch (a->piece->role) {
       case ARTILLERY_FLAK:
-        Str_Format(obituary, size, "%s, shot up by %s, was finished by Archie, %s :explosive:", name, shooter, gun);
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by Archie, %s", name, shooter, gun);
         break;
       case ARTILLERY_MACHINE_GUN:
-        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s :machinegun:", name, shooter, gun);
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s", name, shooter, gun);
         break;
       default:
-        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s :explosive:", name, shooter, gun);
+        Str_Format(obituary, size, "%s, shot up by %s, was finished by %s", name, shooter, gun);
         break;
     }
     return;
@@ -576,15 +572,88 @@ void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uin
 
   switch (a->piece->role) {
     case ARTILLERY_FLAK:
-      Str_Format(obituary, size, "%s was brought down by Archie, %s :explosive:", name, gun);
+      Str_Format(obituary, size, "%s was brought down by Archie, %s", name, gun);
       break;
     case ARTILLERY_MACHINE_GUN:
-      Str_Format(obituary, size, ground ? "%s was cut down on the ground by %s :machinegun:" : "%s was cut down by %s :machinegun:", name, gun);
+      Str_Format(obituary, size, ground ? "%s was cut down on the ground by %s" : "%s was cut down by %s", name, gun);
       break;
     default:
-      Str_Format(obituary, size, ground ? "%s was shelled on the ground by %s :explosive:" : "%s flew into a barrage from %s :explosive:", name, gun);
+      Str_Format(obituary, size, ground ? "%s was shelled on the ground by %s" : "%s flew into a barrage from %s", name, gun);
       break;
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_FormatObituary_Aces(const GameClient *cl, const GameEntity *attacker, uint32_t mod, char *obituary, size_t size) {
+
+  const GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  // the gun on the ground whose fire dealt the blow, whoever is credited with the death
+  const GameGroundGun *gun = G_GroundGun(s->blow);
+  if (gun) {
+    G_FormatObituary_GroundGun(cl, attacker, gun, obituary, size);
+    return;
+  }
+
+  const char *name = cl->persistent.netName;
+
+  const bool friendlyFire = (mod & MOD_FRIENDLY_FIRE) == MOD_FRIENDLY_FIRE;
+  mod &= ~MOD_FRIENDLY_FIRE;
+
+  // the pilot who is credited with the death, whether their bullets, their bombs or the fire they lit dealt the blow, or
+  // it was a crash or a collision that they had done enough damage to: their gunner's are theirs
+  if (attacker && attacker->client && attacker->client != cl) {
+    // on the ground is where it stood, struck there, and not where it crashed
+    const bool ground = (cl->ps.pmState.flags & PMF_ON_GROUND) && !(cl->ps.pmState.flags & PMF_CRASHED) && mod != MOD_FALLING;
+
+    Str_Format(obituary, size, ground ? "%s was destroyed on the ground by %s" : "%s was shot down by %s", name,
+               attacker->client->persistent.netName);
+
+    if (friendlyFire) {
+      Str_Append(obituary, " (^1TEAMKILL^7)", size);
+    }
+    return;
+  }
+
+  // what is no pilot's kill: the collision that broke the aircraft, if it was recent, whatever it then fell by
+  const bool collided = s->collision.with && gameLevel.time - s->collision.time <= G_COLLISION_FATAL;
+
+  if (collided && (mod == MOD_FALLING || mod == MOD_FIREBALL)) {
+    const GameEntity *with = s->collision.with;
+
+    if (with == ge.entities[0]) {
+      Str_Format(obituary, size, "%s flew into the trees", name);
+    } else if (G_Balloon(with)) {
+      Str_Format(obituary, size, "%s flew into a balloon", name);
+    } else if (with->client && with->inUse) {
+      Str_Format(obituary, size, "%s collided with %s", name, with->client->persistent.netName);
+    } else {
+      Str_Format(obituary, size, "%s collided with another aircraft", name);
+    }
+    return;
+  }
+
+  switch (mod) {
+    case MOD_SUICIDE:
+      Str_Format(obituary, size, "%s abandoned the aircraft", name);
+      return;
+    case MOD_FALLING:
+      Str_Format(obituary, size, "%s crashed", name);
+      return;
+    case MOD_FIREBALL:
+      Str_Format(obituary, size, "%s went down in flames", name);
+      return;
+    case MOD_EXPLOSIVE:
+      Str_Format(obituary, size, "%s was killed in an explosion", name);
+      return;
+    default:
+      break;
+  }
+
+  // what no aircraft is killed by, but a trigger or the level's own hand, is the common game's
+  gamePrevious.FormatObituary(cl, attacker, mod | (friendlyFire ? MOD_FRIENDLY_FIRE : 0), obituary, size);
 }
 
 /**
@@ -610,7 +679,7 @@ void G_ClientWillDisconnect_Aces(GameClient *cl) {
   G_Prop_Forget((GameProp *) gameBalloons, sizeof(*gameBalloons), G_MAX_BALLOONS, cl->ps.client);
   G_Prop_Forget((GameProp *) gameGroundGuns, sizeof(*gameGroundGuns), G_MAX_GROUND_GUNS, cl->ps.client);
   G_Prop_Forget((GameProp *) gameParkedAircraft, sizeof(*gameParkedAircraft), G_MAX_PARKED_AIRCRAFT, cl->ps.client);
-  G_Prop_Forget((GameProp *) gameVehicles, sizeof(*gameVehicles), G_MAX_VEHICLES, cl->ps.client);
+  G_Prop_Forget((GameProp *) gameVehicles, sizeof(*gameVehicles), PM_MAX_VEHICLES, cl->ps.client);
 
   G_ForgetTouches(cl);
 }
@@ -675,15 +744,14 @@ int32_t G_GroundTeam(const Vec3 origin) {
     }
   }
 
-  float b[4];
-  const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
-
-  if (!loaded || !chart || sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+  Box3 chart;
+  if (!loaded || !G_ChartBounds(&chart)) {
     return -1;
   }
 
-  const int32_t col = (int32_t) floorf((origin.x - b[0]) / (b[2] - b[0]) * G_GROUND_SIZE);
-  const int32_t row = (int32_t) floorf((b[3] - origin.y) / (b[3] - b[1]) * G_GROUND_SIZE);
+  const Vec3 size = Box3_Size(chart);
+  const int32_t col = (int32_t) floorf((origin.x - chart.mins.x) / size.x * G_GROUND_SIZE);
+  const int32_t row = (int32_t) floorf((chart.maxs.y - origin.y) / size.y * G_GROUND_SIZE);
 
   if (col < 0 || col >= G_GROUND_SIZE || row < 0 || row >= G_GROUND_SIZE) {
     return -1;
@@ -956,6 +1024,53 @@ bool G_HandleClientCommand_Aces(GameClient *cl, const char *cmd) {
 /**
  * @see g_aces.h
  */
+bool G_ChartBounds(Box3 *bounds) {
+
+  float b[4];
+  const char *chart = gi.EntityValue(gi.Worldspawn(), "chart_bounds")->string;
+
+  if (!chart || sscanf(chart, "%f %f %f %f", &b[0], &b[1], &b[2], &b[3]) != 4 || b[2] <= b[0] || b[3] <= b[1]) {
+    return false;
+  }
+
+  *bounds = MakeBox3(MakeVec3(b[0], b[1], 0.f), MakeVec3(b[2], b[3], 0.f));
+  return true;
+}
+
+/**
+ * @brief The interval, in milliseconds, at which a pilot who has left the chart is told so: a little less than the
+ * three seconds that a client shows a center print for, so that it stays up until they return.
+ */
+#define G_OFF_CHART_INTERVAL 2500
+
+/**
+ * @brief Tells a player who has flown past the edge of the level's chart to turn back, until they do: the land goes
+ * on beyond it, and nothing there shows where the level ends. A bot keeps within it by itself.
+ */
+static void G_WarnOffChart(GameClient *cl) {
+
+  GameAircraftState *state = &gameAircraft[cl->ps.client];
+
+  if (cl->ai || !G_IsFlying(cl) || gameLevel.time < state->offChartTime) {
+    return;
+  }
+
+  state->offChartTime = gameLevel.time + G_OFF_CHART_INTERVAL;
+
+  Box3 chart;
+  if (!G_ChartBounds(&chart)) {
+    return;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+  if (origin.x < chart.mins.x || origin.x > chart.maxs.x || origin.y < chart.mins.y || origin.y > chart.maxs.y) {
+    G_ClientCenterPrint(cl, "You have left the map\nTurn back");
+  }
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
 
   gamePrevious.ClientWillThink(cl, cmd);
@@ -969,4 +1084,6 @@ void G_ClientWillThink_Aces(GameClient *cl, const PMoveCmd *cmd) {
   if (gameAircraft[cl->ps.client].respawn && cl->entity->dead) {
     cl->latchedButtons |= BUTTON_ATTACK;
   }
+
+  G_WarnOffChart(cl);
 }

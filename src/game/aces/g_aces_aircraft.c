@@ -226,6 +226,7 @@ static void G_RefitAircraft(GameAircraftState *s, bool running, float altitude) 
   s->killTime = 0;
   memset(s->damage, 0, sizeof(s->damage));
   s->blow = NULL;
+  memset(&s->collision, 0, sizeof(s->collision));
 
   // and no report of the last aircraft's damage, which its pilot would read in this one
   memset(s->damageReport, 0, sizeof(s->damageReport));
@@ -369,12 +370,6 @@ void G_SetSwitches(GameClient *cl, bool magnetos, bool autoLevel) {
 }
 
 /**
- * @brief The least of its airframe that a mishap on the ground leaves an aircraft: it takes its damage, and a bullet
- * or a crash is what breaks it up.
- */
-#define G_MISHAP_AIRFRAME_FLOOR .15f
-
-/**
  * @brief What a mishap on the ground costs an aircraft, as the move left it: a hard landing its airframe, a wingtip or
  * its fuselage dragging along the ground that and its ailerons by the distance, and a propeller's striking it, its
  * engine, whole. None of them kills its pilot.
@@ -392,6 +387,10 @@ static void G_AircraftMishap(const GameClient *cl) {
   G_Ai_Profile_Event(cl->ps.client, "MISHAP", "kinds=%d landing=%.2f scrape=%.2f", mishaps, landing, scrape);
 
   if (mishaps & (PM_MISHAP_WINGTIP | PM_MISHAP_FUSELAGE | PM_MISHAP_PROPELLER)) {
+    if (gameLevel.time - s->mishapTime > 3000) {
+      s->scraped = 0.f;
+    }
+    s->scraped += scrape;
     s->mishapTime = gameLevel.time;
   }
 
@@ -407,6 +406,13 @@ static void G_AircraftMishap(const GameClient *cl) {
 
   if (mishaps & PM_MISHAP_WINGTIP) {
     s->ailerons = Maxf(0.f, s->ailerons - .02f * scrape);
+
+    // a wing dragged along the ground far enough, as in a ground loop, is torn off
+    if (!s->broken && s->scraped > G_MISHAP_WING_SCRAPE) {
+      Vec3 right;
+      Vec3_Vectors(cl->ps.pmState.viewAngles, NULL, &right, NULL);
+      G_AircraftBreakWing(s, right.z < 0.f);
+    }
   }
 
   // a pilot is told once that the engine is gone for good: it will not turn over, and, with no health left, it

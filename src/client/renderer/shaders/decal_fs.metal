@@ -52,30 +52,6 @@ inline Tx spvSMod(Tx x, Ty y)
     return select(Tx(remainder + y), remainder, remainder == 0 || (x >= 0) == (y >= 0));
 }
 
-template <typename T>
-static inline depth2d<T> spvDepthCast(texture2d<T> t)
-{
-    return reinterpret_cast<thread const depth2d<T> &>(t);
-}
-
-template <typename T>
-static inline depth2d_array<T> spvDepthCast(texture2d_array<T> t)
-{
-    return reinterpret_cast<thread const depth2d_array<T> &>(t);
-}
-
-template <typename T>
-static inline depthcube<T> spvDepthCast(texturecube<T> t)
-{
-    return reinterpret_cast<thread const depthcube<T> &>(t);
-}
-
-template <typename T>
-static inline depthcube_array<T> spvDepthCast(texturecube_array<T> t)
-{
-    return reinterpret_cast<thread const depthcube_array<T> &>(t);
-}
-
 struct _130
 {
     float4 _m0;
@@ -193,15 +169,17 @@ struct main0_in
     float m_1018 [[user(locn5)]];
 };
 
-fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(0)]], constant _944& _946 [[buffer(1)]], const device _903& _905 [[buffer(2)]], const device _937& _939 [[buffer(3)]], const device _207& _209 [[buffer(4)]], const device _226& _228 [[buffer(5)]], texture2d<float> _850 [[texture(0)]], texture3d<float> _237 [[texture(1)]], texturecube<float> _864 [[texture(2)]], texture2d_array<float> _534 [[texture(3)]], texture2d<float> _416 [[texture(4)]], sampler _850Smplr [[sampler(0)]], sampler _237Smplr [[sampler(1)]], sampler _864Smplr [[sampler(2)]], sampler _534Smplr [[sampler(3)]], sampler _416Smplr [[sampler(4)]])
+fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(0)]], constant _944& _946 [[buffer(1)]], const device _903& _905 [[buffer(2)]], const device _937& _939 [[buffer(3)]], const device _207& _209 [[buffer(4)]], const device _226& _228 [[buffer(5)]], texture2d<float> _850 [[texture(0)]], texture3d<float> _237 [[texture(1)]], texturecube<float> _864 [[texture(2)]], depth2d_array<float> _534 [[texture(3)]], texture2d<float> _416 [[texture(4)]], sampler _850Smplr [[sampler(0)]], sampler _237Smplr [[sampler(1)]], sampler _864Smplr [[sampler(2)]], sampler _534Smplr [[sampler(3)]], sampler _416Smplr [[sampler(4)]])
 {
     main0_out out = {};
     float4 _855 = _850.sample(_850Smplr, in.m_853);
     float3 _859 = fast::normalize(in.m_857);
     float3 _1046 = in.m_746 - _139._m5._m0.xyz;
-    float _1067 = fma(0.5, _859.z, 0.5);
-    float4 _1104 = _237.sample(_237Smplr, (_1046 / (_139._m5._m1.xyz - _139._m5._m0.xyz)));
-    float _1076 = fast::max(0.25, _1104.y) * fma(-_1104.x, _139._m16, 1.0);
+    float3 _1054 = _1046 / (_139._m5._m1.xyz - _139._m5._m0.xyz);
+    float _1066 = 0.5 * _859.z;
+    float4 _1104 = _237.sample(_237Smplr, _1054);
+    float4 _1111 = _237.sample(_237Smplr, _1054);
+    float _1076 = fast::max(0.25, _1104.y) * (1.0 - (_1111.x * _139._m16));
     float3 _2024;
     _2024 = float3(0.0);
     for (int _2023 = 0; _2023 < _139._m27; )
@@ -228,7 +206,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
         float _2072;
         if (_139._m29[_2025]._m5 > 0.0)
         {
-            float _1290 = mix(1.0, _416.sample(_416Smplr, (((in.m_746.xy + (_139._m41.xy * (_139._m41.z - in.m_746.z))) - _139._m40.xy) * _139._m40.zw), level(0.0)).x, _139._m29[_2025]._m5 * fast::clamp(fma(-(in.m_746.z - _139._m41.z), _139._m41.w, 1.0), 0.0, 1.0));
+            float _1290 = mix(1.0, _416.sample(_416Smplr, (((in.m_746.xy + (_139._m41.xy * (_139._m41.z - in.m_746.z))) - _139._m40.xy) * _139._m40.zw), level(0.0)).x, _139._m29[_2025]._m5 * fast::clamp(1.0 - ((in.m_746.z - _139._m41.z) * _139._m41.w), 0.0, 1.0));
             if (_1290 <= 0.0)
             {
                 _2132 = _2068;
@@ -260,13 +238,15 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
                     int _1425 = _2040 / 4;
                     int _1427 = spvSMod(_2040, 4);
                     float4 _1443 = _139._m29[_2025]._m7[_2040] * float4(in.m_746 + (_859 * _139._m29[_2025]._m2[_1425][_1427]), 1.0);
-                    float _1447 = fma(_1443.x, 0.5, 0.5);
-                    float _1451 = fma(-_1443.y, 0.5, 0.5);
+                    float _1446 = _1443.x * 0.5;
+                    float _1447 = _1446 + 0.5;
+                    float _1450 = _1443.y * 0.5;
+                    float _1451 = 0.5 - _1450;
                     float _1453 = _1443.z;
                     float3 _1454 = float3(_1447, _1451, _1453);
-                    float _2143 = -_1342.x;
-                    float _1471 = fma(_2143, 2.0, fast::min(fast::min(_1447, _1451), fast::min(1.0 - _1447, 1.0 - _1451)));
-                    if (!(_1471 >= 0.0))
+                    float _1470 = _1342.x * 2.0;
+                    float _1471 = fast::min(fast::min(_1447, _1451), fast::min(0.5 - _1446, _1450 + 0.5)) - _1470;
+                    if ((isunordered(_1471, 0.0) || _1471 < 0.0))
                     {
                         _2040++;
                         continue;
@@ -282,8 +262,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
                         _2063 = _2042;
                         for (int _2061 = -1; _2061 <= 1; )
                         {
-                            float4 _1546 = float4(fma(float2(float(_2041), float(_2061)), _1342, _1454.xy), _1519, _1453);
-                            _2063 += spvDepthCast(_534).sample_compare(_534Smplr, _1546.xy, uint(rint(_1546.z)), _1453);
+                            float4 _1546 = float4(_1454.xy + (float2(float(_2041), float(_2061)) * _1342), _1519, _1453);
+                            _2063 += _534.sample_compare(_534Smplr, _1546.xy, uint(rint(_1546.z)), _1453);
                             _2061++;
                             continue;
                         }
@@ -315,11 +295,13 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
                     if (_1376)
                     {
                         float4 _1585 = _139._m29[_2025]._m7[_1491] * float4(in.m_746 + (_859 * _139._m29[_2025]._m2[_1491 / 4][spvSMod(_1491, 4)]), 1.0);
-                        float _1589 = fma(_1585.x, 0.5, 0.5);
-                        float _1593 = fma(-_1585.y, 0.5, 0.5);
+                        float _1588 = _1585.x * 0.5;
+                        float _1589 = _1588 + 0.5;
+                        float _1592 = _1585.y * 0.5;
+                        float _1593 = 0.5 - _1592;
                         float _1595 = _1585.z;
                         float3 _1596 = float3(_1589, _1593, _1595);
-                        float _1613 = fma(_2143, 2.0, fast::min(fast::min(_1589, _1593), fast::min(1.0 - _1589, 1.0 - _1593)));
+                        float _1613 = fast::min(fast::min(_1589, _1593), fast::min(0.5 - _1588, _1592 + 0.5)) - _1470;
                         float _2054;
                         if (_1613 >= 0.0)
                         {
@@ -334,8 +316,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
                                 _2060 = _2049;
                                 for (int _2058 = -1; _2058 <= 1; )
                                 {
-                                    float4 _1688 = float4(fma(float2(float(_2048), float(_2058)), _1342, _1596.xy), _1661, _1595);
-                                    _2060 += spvDepthCast(_534).sample_compare(_534Smplr, _1688.xy, uint(rint(_1688.z)), _1595);
+                                    float4 _1688 = float4(_1596.xy + (float2(float(_2048), float(_2058)) * _1342), _1661, _1595);
+                                    _2060 += _534.sample_compare(_534Smplr, _1688.xy, uint(rint(_1688.z)), _1595);
                                     _2058++;
                                     continue;
                                 }
@@ -394,11 +376,11 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
         _2132 = _2064;
         _2113 = _2026 + ((powr(fast::max(mix(float3(dot(_1722, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), _1722, float3(_139._m14)), float3(0.0)), float3(2.2000000476837158203125)) * _1208) * (_2072 * _2064));
     }
-    int3 _1758 = clamp(int3(floor(fma(_1046, float3(0.03125), float3(0.001000000047497451305389404296875)))), int3(0), int3(_139._m5._m3.xyz) - int3(1));
+    int3 _1758 = clamp(int3(floor((_1046 * float3(0.03125)) + float3(0.001000000047497451305389404296875))), int3(0), int3(_139._m5._m3.xyz) - int3(1));
     int _1779 = ((((_1758.z * int(_139._m5._m3.y)) + _1758.y) * int(_139._m5._m3.x)) + _1758.x) * 2;
     int _1785 = _1779 + 1;
     float3 _2031;
-    _2031 = ((powr(fast::max((powr(float3(2.0) + _864.sample(_864Smplr, _859, level(6.0)).xyz, float3(2.0)) * float3(_139._m12)) * _1076, float3(0.0)), float3(2.2000000476837158203125)) * mix(0.5, 1.0, _1067)) + (((_2024 * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375)) * powr(fast::max(float3(_1076), float3(0.0)), float3(2.2000000476837158203125))) * (1.0 - _1067))) + _2026;
+    _2031 = ((powr(fast::max((powr(float3(2.0) + _864.sample(_864Smplr, _859, level(6.0)).xyz, float3(2.0)) * float3(_139._m12)) * _1076, float3(0.0)), float3(2.2000000476837158203125)) * mix(0.5, 1.0, 0.5 + _1066)) + (((_2024 * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375)) * powr(fast::max(float3(_1076), float3(0.0)), float3(2.2000000476837158203125))) * (0.5 - _1066))) + _2026;
     float3 _926;
     for (int _2028 = 0; _2028 < _209._m0[_1785]; _2031 = _926, _2028++)
     {
@@ -426,10 +408,10 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _137& _139 [[buffer(
     float3 _2129;
     for (int _2029 = 0; _2029 < _939._m0; _2030 = _2129, _2029++)
     {
-        _947[0] = _946._m0[0];
-        _947[1] = _946._m0[1];
-        _947[2] = _946._m0[2];
-        _947[3] = _946._m0[3];
+        _947[0] = _946._m0[0u];
+        _947[1] = _946._m0[1u];
+        _947[2] = _946._m0[2u];
+        _947[3] = _946._m0[3u];
         if ((_947[_2029 >> 7][(_2029 >> 5) & 3] & (1u << uint(_2029 & 31))) != 0u)
         {
             float3 _2032;

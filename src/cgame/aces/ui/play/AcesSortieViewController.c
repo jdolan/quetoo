@@ -305,24 +305,12 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
     selectOptionOfWorld(world[i], entities);
   }
 
-  CGameScenario played, template;
+  CGameScenario played;
   Cg_ScenarioRead(entities, cgi.EntityValue, &played);
-  Cg_ScenarioRead(self->entities, cgi.EntityValue, &template);
 
-  // what the map has none of was not turned off
-  const struct {
-    ToggleSwitch *toggle;
-    bool played, template;
-  } toggles[] = {
-    { self->balloons, played.balloons, template.balloons },
-    { self->artillery, played.artillery, template.artillery },
-    { self->flak, played.flak, template.flak },
-    { self->nests, played.nests, template.nests },
-  };
-
-  for (size_t i = 0; i < lengthof(toggles); i++) {
-    if (toggles[i].template && !toggles[i].played) {
-      ((Control *) toggles[i].toggle)->state &= ~ControlStateSelected;
+  for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+    if (!played.choices[i]) {
+      ((Control *) self->choices[i])->state &= ~ControlStateSelected;
     }
   }
 
@@ -478,12 +466,10 @@ static void fly(Button *button) {
 
   const char *map = mapOption->value;
 
-  CGameScenario scenario = {
-    .balloons = ((Control *) this->balloons)->state & ControlStateSelected,
-    .artillery = ((Control *) this->artillery)->state & ControlStateSelected,
-    .flak = ((Control *) this->flak)->state & ControlStateSelected,
-    .nests = ((Control *) this->nests)->state & ControlStateSelected,
-  };
+  CGameScenario scenario = { 0 };
+  for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+    scenario.choices[i] = ((Control *) this->choices[i])->state & ControlStateSelected;
+  }
 
   // the flights, whose aircraft are named by their options' values, one more than their index
   char aircraft[CGAME_SCENARIO_MAX_FLIGHTS][MAX_QPATH];
@@ -624,10 +610,13 @@ static void loadView(ViewController *self) {
     MakeOutlet("time", &this->time),
     MakeOutlet("weather", &this->weather),
     MakeOutlet("realism", &this->realism),
-    MakeOutlet("balloons", &this->balloons),
-    MakeOutlet("artillery", &this->artillery),
-    MakeOutlet("flak", &this->flak),
-    MakeOutlet("nests", &this->nests),
+    MakeOutlet("balloons", &this->choices[CGAME_CHOICE_BALLOONS]),
+    MakeOutlet("artillery", &this->choices[CGAME_CHOICE_ARTILLERY]),
+    MakeOutlet("flak", &this->choices[CGAME_CHOICE_FLAK]),
+    MakeOutlet("nests", &this->choices[CGAME_CHOICE_NESTS]),
+    MakeOutlet("vehicles", &this->choices[CGAME_CHOICE_VEHICLES]),
+    MakeOutlet("trains", &this->choices[CGAME_CHOICE_TRAINS]),
+    MakeOutlet("vessels", &this->choices[CGAME_CHOICE_VESSELS]),
     MakeOutlet("friendlyACount", &this->flights[0].count),
     MakeOutlet("friendlyAAircraft", &this->flights[0].aircraft),
     MakeOutlet("friendlyAAerodrome", &this->flights[0].aerodrome),
@@ -704,9 +693,8 @@ static void loadView(ViewController *self) {
   $(this->team, addOption, "Central Powers", (ident) 2);
   $(this->team, selectOptionWithValue, (ident) 1);
 
-  ToggleSwitch *toggles[] = { this->balloons, this->artillery, this->flak, this->nests };
-  for (size_t i = 0; i < lengthof(toggles); i++) {
-    ((Control *) toggles[i])->state = ControlStateSelected;
+  for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+    ((Control *) this->choices[i])->state = ControlStateSelected;
   }
 
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {

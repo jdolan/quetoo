@@ -2,6 +2,7 @@
 
 import math
 import tempfile
+import os
 import unittest
 from pathlib import Path
 
@@ -163,6 +164,45 @@ class BlockTest(unittest.TestCase):
     with self.assertRaises(blockfu.BlockError):
       blockfu.along(str(ent.parent / "none.ent"), None)
 
+  def test_no_block_stands_within_a_railways_bed_though_no_street_is_painted_there(self):
+    terrain = np.zeros((201, 201, 3), np.uint8)
+    city = np.zeros((201, 201), bool)
+    city[25:176, 25:176] = True
+    ent = Path(tempfile.mkdtemp()) / "_rails.ent"
+    ent.write_text("""{
+"classname" "path_corner"
+"targetname" "w0"
+"target" "w1"
+"origin" "-100 0 5"
+}
+{
+"classname" "path_corner"
+"targetname" "w1"
+"origin" "100 0 5"
+}
+""")
+
+    def hulls(entities):
+      brushes = [b for e in entities if e.classname == "func_wall" for b in e.brushes]
+      return [blockfu.convex([(x, y) for x, y, _ in mapfile.brush_vertices(mapfile.brush_planes(b))]) for b in brushes]
+
+    def holds(hull, point):
+      sides = [(q[0] - p[0]) * (point[1] - p[1]) - (q[1] - p[1]) * (point[0] - p[0]) for p, q in zip(hull, hull[1:] + hull[:1])]
+      return all(v > 1e-9 for v in sides) or all(v < -1e-9 for v in sides)
+
+    entities = ground_map()
+    self.assertEqual(blockfu.build(entities, terrain, city), 1)
+    entities = ground_map()
+    stood = blockfu.build(entities, terrain, city, rails=str(ent))
+    self.assertGreater(stood, 1)
+    held = hulls(entities)
+    for point in ((0.0, 0.0), (60.0, 6.0), (-60.0, -6.0), (100.0, 0.0), (-100.0, 5.0)):
+      self.assertFalse(any(holds(h, point) for h in held), point)
+    # the bed is 7 either side, and no more
+    self.assertTrue(any(holds(h, (0.0, 8.0)) for h in held))
+    with self.assertRaises(blockfu.BlockError):
+      blockfu.build(ground_map(), terrain, city, rails=str(ent.parent / "none.ent"))
+
   def test_the_pieces_of_an_outline_are_convex_outside_the_strip_and_keep_to_the_hull(self):
     square = [(0.0, 0.0), (20.0, 0.0), (20.0, 20.0), (0.0, 20.0)]
     planes = blockfu.strip((10.0, -5.0), (10.0, 10.0), 3.0)
@@ -305,6 +345,33 @@ class BlockTest(unittest.TestCase):
     self.assertAlmostEqual(max(xs), 119, delta=2)
     self.assertLess(max(ys) - min(ys), 20)
     self.assertAlmostEqual(max(zs), 10 + blockfu.DECK[0], places=3)
+
+  def test_no_block_comes_within_a_vehicles_line_of_a_road_or_the_corner_it_turns_at(self):
+    import tempfile
+    d = tempfile.TemporaryDirectory()
+    self.addCleanup(d.cleanup)
+    path = os.path.join(d.name, "roads.ent")
+    with open(path, "w") as f:
+      f.write('{\n"classname" "path_corner"\n"targetname" "a"\n"target" "b"\n"origin" "-60 0 10"\n}\n'
+              '{\n"classname" "path_corner"\n"targetname" "b"\n"target" "c"\n"origin" "0 0 10"\n}\n'
+              '{\n"classname" "path_corner"\n"targetname" "c"\n"target" ""\n"origin" "0 60 10"\n}\n')
+    fields = type("Fields", (), {"road": lambda self, x, y: 0.0})()
+    found = blockfu.along(path, fields)
+    sides = [clear for a, b, clear in found if abs(b[0] - a[0]) > 1 or abs(b[1] - a[1]) > 1]
+    self.assertEqual(len(sides), 2)
+    self.assertTrue(all(clear >= blockfu.DRIVEN for clear in sides))
+    squares = [(a, clear) for a, b, clear in found if clear == blockfu.CORNER]
+    self.assertEqual(squares, [((0.0, 0.0), blockfu.CORNER)])  # the right angle at b, and neither end of the road
+
+  def test_a_road_that_stops_in_the_water_is_no_bridge(self):
+    entities = ground_map()
+    terrain, city = town()
+    city[:] = False
+    terrain[:, 140:160, 2] = 255  # a river that the street east crosses...
+    terrain[97:104, 150:, 0] = 0  # ... but which it runs into and ends, as a jetty or a quay the painter drew
+    blockfu.build(entities, terrain, city, bridges=True)
+    decks = [b for e in entities if e.classname == "func_wall" for b in e.brushes]
+    self.assertEqual(len(decks), 0)
 
   def test_no_deck_is_laid_where_a_landmark_is_the_bridge(self):
     terrain, city = town()

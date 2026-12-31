@@ -58,6 +58,7 @@ int32_t main(int32_t argc, char **argv) {
   Test_AddGameParkedTests(tcase);
   Test_AddGameVehicleTests(tcase);
   Test_AddGameWreckTests(tcase);
+  Test_AddGameTreeTests(tcase);
   Test_AddGameAiTests(tcase);
   Test_AddGameLandingTests(tcase);
   Test_AddGameFlightTests(tcase);

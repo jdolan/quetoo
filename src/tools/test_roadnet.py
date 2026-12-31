@@ -408,6 +408,28 @@ class RoadnetTest(unittest.TestCase):
     along = roadnet.build(fields_of(terrain([[(-300, -497), (300, -497)], [(-400, 0), (400, 0)]])), spec(), whole=True)
     self.assertTrue(all(abs(c.y) < 20 for c in along["corners"]))
 
+  def test_a_road_that_runs_along_a_railways_bed_is_left_off_and_a_street_across_it_stays(self):
+    # a street along y = 0 and a street across it at x = 0, with a railway beside the first, 2 units north of it, for 700 units of its length
+    t = terrain([[(-450, 0), (450, 0)], [(0, -450), (0, 450)]], width=5)
+    f = fields_of(t)
+    plain = roadnet.build(f, spec(), whole=True)
+    rails = [((-350.0, Y0 + 2.0), (350.0, Y0 + 2.0), 7.0)]
+    railed = roadnet.build(f, spec(), whole=True, rails=rails)
+    self.assertEqual(railed["report"].errors, [])
+    self.assertGreaterEqual(railed["railed"], 1)
+    self.assertEqual(plain["railed"], 0)
+    # nothing of the street along the bed stays within it, and what is beyond its ends does
+    inside = [c for c in railed["corners"] if abs(c.x) < 340 and abs(c.y - Y0) < 12]
+    self.assertEqual(inside, [])
+    self.assertTrue([c for c in railed["corners"] if c.x > 380 and abs(c.y - Y0) < 5])
+    # the street across stays whole, over the bed: a level crossing
+    self.assertTrue([c for c in railed["corners"] if abs(c.x) < 5 and c.y > 100])
+    self.assertTrue([c for c in railed["corners"] if abs(c.x) < 5 and c.y < -100])
+    # a bed that is short of a run does not cut the street that it lies along
+    short = roadnet.build(f, spec(), whole=True, rails=[((-30.0, Y0 + 2.0), (30.0, Y0 + 2.0), 7.0)])
+    self.assertEqual(short["railed"], 0)
+    self.assertEqual(len(short["corners"]), len(plain["corners"]))
+
   def test_the_line_moves_from_a_building_within_a_few_units_of_it_where_the_road_has_room(self):
     t = terrain([[(-450, 0), (450, 0)]], width=5)
     f = fields_of(t)

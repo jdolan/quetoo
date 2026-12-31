@@ -940,7 +940,7 @@ START_TEST(bot_drops_its_bombs_when_attacked)
     gi.Bsp = Test_NoBsp;
     gi.LoadFile = Test_LoadGround;
     gi.FreeFile = Test_FreeGround;
-    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+    Str_Copy(gameLevel.name, "fixture", sizeof(gameLevel.name));
 
     // the west is team 1's, and the east team 2's
     for (int32_t row = 0; row < 512; row++) {

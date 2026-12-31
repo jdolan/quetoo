@@ -128,9 +128,9 @@ START_TEST(check_R_InstanceMatrix) {
 /**
  * @brief Allocates a model, which has bounds and a mesh with an identity transform, and no GPU.
  */
-static RenderModel *Test_Model(RenderMeshModel *mesh) {
+static RenderModel *Test_ModelNamed(RenderMeshModel *mesh, const char *name) {
 
-  RenderModel *model = (RenderModel *) R_AllocMedia("models/check_r_instance/tris.obj", sizeof(RenderModel), R_MEDIA_MODEL);
+  RenderModel *model = (RenderModel *) R_AllocMedia(name, sizeof(RenderModel), R_MEDIA_MODEL);
 
   mesh->config.world.transform = Mat4_Identity();
 
@@ -140,6 +140,10 @@ static RenderModel *Test_Model(RenderMeshModel *mesh) {
 
   R_RegisterMedia((RenderMedia *) model);
   return model;
+}
+
+static RenderModel *Test_Model(RenderMeshModel *mesh) {
+  return Test_ModelNamed(mesh, "models/check_r_instance/tris.obj");
 }
 
 /**
@@ -258,6 +262,271 @@ START_TEST(check_R_AddInstancedEntity) {
 } END_TEST
 
 /**
+ * @brief A model with distant versions is drawn as the version that its distance calls for, and across
+ * the last eighth of a version's distance as both, the nearer by the pixels that the other leaves.
+ */
+START_TEST(check_R_AddEntityLod) {
+  RenderMeshModel meshes[3] = { { .numFrames = 1 }, { .numFrames = 1 }, { .numFrames = 1 } };
+  RenderModel *model = Test_ModelNamed(&meshes[0], "models/check_r_lod/hedge.obj");
+  RenderModel *lod1 = Test_ModelNamed(&meshes[1], "models/check_r_lod/hedge-lod.obj");
+  RenderModel *lod2 = Test_ModelNamed(&meshes[2], "models/check_r_lod/hedge-lod2.obj");
+
+  meshes[0].numLods = 2;
+  meshes[0].lods[0] = (RenderMeshLod) { .model = lod1, .distance = 80.f };
+  meshes[0].lods[1] = (RenderMeshLod) { .model = lod2, .distance = 400.f };
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+  view.fov = MakeVec2(60.f, 45.f); // as wide as the reference, or wider
+
+  RenderEntity ent = { .model = model, .scale = 1.f, .color = Vec4_One(), .frame = 0, .oldFrame = 0 };
+
+  // near: the model alone, solid, casting its shadow
+  view.origin = MakeVec3(50.f, 0.f, 0.f);
+  RenderEntity *e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(model, e->model);
+  ck_assert_float_eq(0.f, e->dissolve);
+  ck_assert(!(e->effects & EF_NO_SHADOW));
+
+  // across the fade, which is the last eighth of 80: the two, the model by its share of the pixels, and the
+  // version by the rest, which a negative share means, and it that casts the shadow
+  view.numEntities = 0;
+  view.origin = MakeVec3(75.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(model, view.entities[0].model);
+  ck_assert_float_eq_tol(.5f, view.entities[0].dissolve, 1e-4f);
+  ck_assert(view.entities[0].effects & EF_NO_SHADOW);
+  ck_assert_ptr_eq(lod1, view.entities[1].model);
+  ck_assert_float_eq_tol(-.5f, view.entities[1].dissolve, 1e-4f);
+  ck_assert(!(view.entities[1].effects & EF_NO_SHADOW));
+
+  // beyond it: the nearest version alone
+  view.numEntities = 0;
+  view.origin = MakeVec3(200.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(lod1, e->model);
+  ck_assert_float_eq(0.f, e->dissolve);
+
+  // across the next fade, between the versions, and then the last alone
+  view.numEntities = 0;
+  view.origin = MakeVec3(375.f, 0.f, 0.f);
+  R_AddEntity(&view, &ent);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(lod1, view.entities[0].model);
+  ck_assert_ptr_eq(lod2, view.entities[1].model);
+  ck_assert_float_eq_tol(-.5f, view.entities[1].dissolve, 1e-4f);
+
+  view.numEntities = 0;
+  view.origin = MakeVec3(1000.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(lod2, e->model);
+
+  // a narrow field of view counts as nearer: at a quarter of the reference's tangent, 200 is 50
+  view.numEntities = 0;
+  view.origin = MakeVec3(200.f, 0.f, 0.f);
+  view.fov = MakeVec2(10.f, 11.f);
+  e = R_AddEntity(&view, &ent);
+  ck_assert_ptr_eq(model, e->model);
+  view.fov = MakeVec2(60.f, 45.f);
+
+  // the view's own keeps its model
+  view.numEntities = 0;
+  view.origin = MakeVec3(1000.f, 0.f, 0.f);
+  RenderEntity self = ent;
+  self.effects = EF_SELF;
+  ck_assert_ptr_eq(model, R_AddEntity(&view, &self)->model);
+
+  // instances draw each their own level, of the one buffer: an entry for each version in range
+  const RenderInstance placements[] = {
+    { .origin = MakeVec3(0.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+    { .origin = MakeVec3(300.f, 0.f, 0.f), .scale = 1.f, .color = Vec4_One() },
+  };
+  RenderInstanceBuffer *buffer = Test_Buffer(placements, lengthof(placements));
+  RenderEntity group = { .model = model, .instances = buffer, .color = Vec4_One() };
+
+  // from the middle of them, all three entries are made. The model fades out at 80, and the first version
+  // in at 80 and out at 400, which is the last's in; only the last casts a shadow, whatever the distance
+  view.numEntities = 0;
+  view.origin = MakeVec3(150.f, 0.f, 0.f);
+  e = R_AddEntity(&view, &group);
+  ck_assert_ptr_nonnull(e);
+  ck_assert_int_eq(3, view.numEntities);
+  ck_assert_ptr_eq(model, view.entities[0].model);
+  ck_assert_float_eq(80.f, view.entities[0].fadeDistance);
+  ck_assert_float_eq(0.f, view.entities[0].lodDistance);
+  ck_assert(view.entities[0].effects & EF_NO_SHADOW);
+  ck_assert_ptr_eq(lod1, view.entities[1].model);
+  ck_assert_float_eq(400.f, view.entities[1].fadeDistance);
+  ck_assert_float_eq(80.f, view.entities[1].lodDistance);
+  ck_assert(view.entities[1].effects & EF_NO_SHADOW);
+  ck_assert_ptr_eq(lod2, view.entities[2].model);
+  ck_assert_float_eq(0.f, view.entities[2].fadeDistance);
+  ck_assert_float_eq(400.f, view.entities[2].lodDistance);
+  ck_assert(!(view.entities[2].effects & EF_NO_SHADOW));
+
+  // but the instances are all within 150 of the view, so that the last draws none of them, and is there for its shadow
+  ck_assert(view.entities[2].effects & EF_NO_DRAW);
+  ck_assert(!(view.entities[0].effects & EF_NO_DRAW));
+  ck_assert(!(view.entities[1].effects & EF_NO_DRAW));
+
+  // far from them all, the model's entry is left out, as the first version's would be of ones too near for it
+  view.numEntities = 0;
+  view.origin = MakeVec3(5000.f, 0.f, 0.f);
+  R_AddEntity(&view, &group);
+  ck_assert_int_eq(1, view.numEntities);
+  ck_assert_ptr_eq(lod2, view.entities[0].model);
+
+  // and in the midst of them, with the instances all within the first fade, the last draws nothing,
+  // and is added for its shadow
+  buffer->count = 1;
+  R_InstanceBounds(buffer->instances, buffer->count, &buffer->bounds, &buffer->maxScale);
+  view.numEntities = 0;
+  view.origin = MakeVec3(10.f, 0.f, 0.f);
+  R_AddEntity(&view, &group);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(model, view.entities[0].model);
+  ck_assert_ptr_eq(lod2, view.entities[1].model);
+  ck_assert(view.entities[1].effects & EF_NO_DRAW);
+  ck_assert(!(view.entities[1].effects & EF_NO_SHADOW));
+} END_TEST
+
+/**
+ * @brief What belongs to an entity is drawn as it is: its skins go to its distant version's faces by their materials, a
+ * part with no distant version of its own is not drawn where the entity is swapped, and fades with it, one that has
+ * one is swapped, and an entity that is linked by a tag, or has no distant versions, is as it was.
+ */
+START_TEST(check_R_AddEntityLodParts) {
+  static RenderMaterial matA, matB, matC, skinA, skinB;
+
+  RenderMeshFace bodyFaces[2] = { { .material = &matA }, { .material = &matB } };
+  RenderMeshFace lodFaces[2] = { { .material = &matB }, { .material = &matC } };
+  RenderMeshModel meshes[4] = { { .numFrames = 1 }, { .numFrames = 1 }, { .numFrames = 1 }, { .numFrames = 1 } };
+  meshes[0].faces = bodyFaces;
+  meshes[0].numFaces = 2;
+  meshes[1].faces = lodFaces;
+  meshes[1].numFaces = 2;
+
+  RenderModel *body = Test_ModelNamed(&meshes[0], "models/check_r_lod/body.obj");
+  RenderModel *bodyLod = Test_ModelNamed(&meshes[1], "models/check_r_lod/body-lod.obj");
+  RenderModel *wing = Test_ModelNamed(&meshes[2], "models/check_r_lod/wing.obj");
+  RenderModel *aileron = Test_ModelNamed(&meshes[3], "models/check_r_lod/aileron.obj");
+
+  int32_t faceOf[2] = { 1, -1 };
+  meshes[0].numLods = 1;
+  meshes[0].lods[0] = (RenderMeshLod) { .model = bodyLod, .distance = 100.f, .faces = faceOf };
+
+  // the wing has distant versions of its own, which the aileron does not
+  RenderMeshModel wingLodMesh = { .numFrames = 1 };
+  RenderModel *wingLod = Test_ModelNamed(&wingLodMesh, "models/check_r_lod/wing-lod.obj");
+  meshes[2].numLods = 1;
+  meshes[2].lods[0] = (RenderMeshLod) { .model = wingLod, .distance = 100.f };
+
+  static RenderView view;
+  memset(&view, 0, sizeof(view));
+  view.fov = MakeVec2(60.f, 45.f);
+
+  RenderEntity ent = { .model = body, .scale = 1.f, .color = Vec4_One() };
+  ent.skins[0] = &skinA;
+  ent.skins[1] = NULL; // a face that the livery leaves out
+  ent.hasSkins = true;
+
+  // near: the model, in its skins
+  view.origin = MakeVec3(50.f, 0.f, 0.f);
+  RenderEntity *entry = R_AddEntity(&view, &ent);
+  ck_assert_ptr_eq(body, entry->model);
+  ck_assert_int_eq(0, entry->lodLevel);
+
+  RenderEntity part = { .model = aileron, .parent = entry, .scale = 1.f, .color = Vec4_One() };
+  RenderEntity wingPart = { .model = wing, .parent = entry, .scale = 1.f, .color = Vec4_One() };
+  const int32_t before = view.numEntities;
+  RenderEntity *near = R_AddEntity(&view, &part);
+  ck_assert_ptr_nonnull(near);
+  ck_assert_ptr_eq(entry, near->parent);
+  ck_assert_float_eq(0.f, near->dissolve);
+  ck_assert_ptr_eq(wing, R_AddEntity(&view, &wingPart)->model);
+  ck_assert_int_eq(before + 2, view.numEntities);
+
+  // across the fade, the last eighth of 100: the aileron dissolves with the body, and the wing, which is swapped, as it is
+  view.numEntities = 0;
+  view.origin = MakeVec3(94.f, 0.f, 0.f);
+  entry = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_float_eq_tol(.52f, entry->lodShare, 1e-3f);
+  part.parent = entry;
+  wingPart.parent = entry;
+  RenderEntity *fading = R_AddEntity(&view, &part);
+  ck_assert_ptr_nonnull(fading);
+  ck_assert_float_eq_tol(entry->dissolve, fading->dissolve, 1e-4f);
+  ck_assert(fading->effects & EF_NO_SHADOW);
+  ck_assert_int_eq(3, view.numEntities);
+  const int32_t wings = view.numEntities;
+  R_AddEntity(&view, &wingPart);
+  ck_assert_int_eq(wings + 2, view.numEntities);
+  ck_assert_ptr_eq(wing, view.entities[wings].model);
+  ck_assert_ptr_eq(wingLod, view.entities[wings + 1].model);
+  ck_assert_float_eq_tol(-view.entities[wings + 1].dissolve, 1.f - entry->dissolve, 1e-4f);
+
+  // beyond it: the body's version, in the skins of the faces that have its materials; the aileron is not drawn, and the wing is its version
+  view.numEntities = 0;
+  view.origin = MakeVec3(300.f, 0.f, 0.f);
+  entry = R_AddEntity(&view, &ent);
+  ck_assert_ptr_eq(bodyLod, entry->model);
+  ck_assert_int_eq(1, entry->lodLevel);
+  ck_assert_ptr_eq(NULL, entry->skins[0]);       // the face that was matB, which the livery left out
+  ck_assert_ptr_eq(&matC, entry->skins[1]);      // a material that the body lacks: its own
+  part.parent = entry;
+  wingPart.parent = entry;
+  ck_assert_ptr_null(R_AddEntity(&view, &part));
+  RenderEntity *far = R_AddEntity(&view, &wingPart);
+  ck_assert_ptr_eq(wingLod, far->model);
+
+  // a skin of the first face reaches the version's second, which has its material
+  ent.skins[1] = &skinB;
+  faceOf[0] = 0;
+  faceOf[1] = 1;
+  view.numEntities = 0;
+  entry = R_AddEntity(&view, &ent);
+  ck_assert_ptr_eq(&skinA, entry->skins[0]);
+  ck_assert_ptr_eq(&skinB, entry->skins[1]);
+
+  // across the fade from one version to the next, the next's skins come from the entity's, and not from the first version's
+  RenderMeshModel farMesh = { .numFrames = 1, .faces = lodFaces, .numFaces = 2 };
+  RenderModel *bodyFar = Test_ModelNamed(&farMesh, "models/check_r_lod/body-lod2.obj");
+  int32_t farFaceOf[2] = { 1, 0 };
+  meshes[0].numLods = 2;
+  meshes[0].lods[1] = (RenderMeshLod) { .model = bodyFar, .distance = 400.f, .faces = farFaceOf };
+  faceOf[0] = -1;
+  faceOf[1] = 0;
+  view.numEntities = 0;
+  view.origin = MakeVec3(380.f, 0.f, 0.f);
+  entry = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(bodyLod, entry->model);
+  ck_assert_ptr_eq(&matB, entry->skins[0]);
+  ck_assert_ptr_eq(&skinA, entry->skins[1]);
+  ck_assert_ptr_eq(bodyFar, view.entities[1].model);
+  ck_assert_ptr_eq(&skinB, view.entities[1].skins[0]);
+  ck_assert_ptr_eq(&skinA, view.entities[1].skins[1]);
+  meshes[0].numLods = 1;
+  view.origin = MakeVec3(300.f, 0.f, 0.f);
+
+  // an aircraft with no distant versions, and what belongs to it, are drawn as they were, however far
+  view.numEntities = 0;
+  view.origin = MakeVec3(5000.f, 0.f, 0.f);
+  RenderEntity plain = { .model = aileron, .scale = 1.f, .color = Vec4_One() };
+  entry = R_AddEntity(&view, &plain);
+  ck_assert_ptr_eq(aileron, entry->model);
+  part.parent = entry;
+  ck_assert_ptr_eq(aileron, R_AddEntity(&view, &part)->model);
+} END_TEST
+
+/**
  * @brief An entity of its own fades by its own distance, which the client game sets: solid but for a
  * share of its pixels over the last eighth of it, and not drawn beyond it. One that sets none, as an
  * aircraft or a player does, is drawn at any distance.
@@ -356,9 +625,14 @@ START_TEST(check_R_AddEntityHorizon) {
   ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
   view.fogHorizon = MakeVec2(4096.f, 8192.f);
 
-  // what the draw never culls: a child, which goes with its parent, the view's own, and a player model view's
+  // what the draw never culls: a child that a tag links, which goes with its parent, the view's own, and a player model view's
   ent.parent = within;
+  ent.tag = "tag_torso";
   ck_assert_ptr_nonnull(R_AddEntity(&view, &ent));
+
+  // but one that only belongs to its parent, as an aircraft's part does, is placed where it is and culled for itself
+  ent.tag = NULL;
+  ck_assert_ptr_null(R_AddEntity(&view, &ent));
   ent.parent = NULL;
 
   ent.effects = EF_NO_SHADOW | EF_SELF;
@@ -567,6 +841,8 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_R_InstanceMatrix);
   tcase_add_test(tcase, check_R_AddInstancedEntity);
   tcase_add_test(tcase, check_R_AddEntityFade);
+  tcase_add_test(tcase, check_R_AddEntityLod);
+  tcase_add_test(tcase, check_R_AddEntityLodParts);
   tcase_add_test(tcase, check_R_AddEntityHorizon);
   tcase_add_test(tcase, check_R_AddEntityFull);
   tcase_add_test(tcase, check_R_InstanceShadowHash);

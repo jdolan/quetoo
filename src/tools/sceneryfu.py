@@ -17,7 +17,6 @@ windsocks. The manifest's "aerodrome" kind is drawn nowhere here.
 
 import argparse
 import math
-import random
 import sys
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -39,24 +38,38 @@ class SceneryError(ValueError):
   pass
 
 
+# a brush's planes and the box of its corners, by its face lines: sceneryfu, standinfu and bridgefu each read the ground of the same map in one run
+GROUND_SHAPES = {}
+
+
+def ground_shape(lines):
+  """A brush's planes and the box (x0, y0, x1, y1) of its corners, or False if it shows no ground: no plane, only tool textures, or no corner."""
+  planes = brush_planes(lines)
+  if not planes or all(p.texture.startswith("common/") for p in planes):
+    return False
+  corners = brush_vertices(planes)
+  if not corners:
+    return False
+  return planes, (min(c[0] for c in corners), min(c[1] for c in corners), max(c[0] for c in corners), max(c[1] for c in corners))
+
+
 class Ground:
   """The ground of a map: the highest top of its world brushes, under any point."""
 
   def __init__(self, entities):
     self.cells = {}
     self.bounds = None
+    shapes = GROUND_SHAPES
     for entity in entities:
       if entity.classname not in ("worldspawn", "func_group"):
         continue
       for lines in entity.brushes:
-        planes = brush_planes(lines)
-        if not planes or all(p.texture.startswith("common/") for p in planes):
+        shape = shapes.get(key := tuple(lines))
+        if shape is None:
+          shape = shapes[key] = ground_shape(lines)
+        if shape is False:
           continue
-        corners = brush_vertices(planes)
-        if not corners:
-          continue
-        x0, y0 = min(c[0] for c in corners), min(c[1] for c in corners)
-        x1, y1 = max(c[0] for c in corners), max(c[1] for c in corners)
+        planes, (x0, y0, x1, y1) = shape
         if self.bounds is None:
           self.bounds = [x0, y0, x1, y1]
         else:
@@ -288,9 +301,32 @@ def aerodrome_fields(paths) -> list:
       fields.append((origin[0] + mins[0], origin[1] + mins[1], origin[0] + maxs[0], origin[1] + maxs[1]))
   return fields
 
+
+def graded_footprint(path):
+  """The earthworks of a graded railway, `NAME-grade.png` that `terrainfu xcf --grade-rails` writes, as a boolean mask: True where the heightmap was moved."""
+  from PIL import Image
+  try:
+    with Image.open(path) as image:
+      import numpy as np
+      return np.asarray(image.convert("L")) > 127
+  except OSError as e:
+    raise SceneryError(f"{path}: {e}") from e
+
+
+def mask_touches(mask, bounds, x0, y0, x1, y1) -> bool:
+  """True if any pixel of `mask`, which covers `bounds` (its corner pixels' centres on the bounds' corners, as a heightmap's do), lies within the box."""
+  bx0, by0, bx1, by1 = bounds
+  rows, cols = mask.shape
+  c0 = max(0, math.floor((x0 - bx0) / (bx1 - bx0) * (cols - 1)))
+  c1 = min(cols - 1, math.ceil((x1 - bx0) / (bx1 - bx0) * (cols - 1)))
+  r0 = max(0, math.floor((by1 - y1) / (by1 - by0) * (rows - 1)))
+  r1 = min(rows - 1, math.ceil((by1 - y0) / (by1 - by0) * (rows - 1)))
+  return c0 <= c1 and r0 <= r1 and bool(mask[r0:r1 + 1, c0:c1 + 1].any())
+
+
 def railway_lines(paths) -> list:
   """The lines of the railways in the scenarios at `paths`: each a list of the corners, (x, y), of a chain of path_corner, the
-  straights between which are the track. `terrainfu railnet` writes them, as a map's `_rails.ent`."""
+  straights between which are the rails. `terrainfu railnet` writes them, as a map's `_rails.ent`."""
   from terrainfu.rails import read
   lines = []
   for path in paths:
@@ -333,6 +369,33 @@ def near_line(outline, line, reach: float) -> bool:
   return False
 
 
+_MASK64 = (1 << 64) - 1
+
+
+def _mix64(x: int) -> int:
+  """One round of splitmix64: a well-spread 64 bits from any 64."""
+  x = (x + 0x9E3779B97F4A7C15) & _MASK64
+  x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
+  x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & _MASK64
+  return x ^ (x >> 31)
+
+
+def site_uniform(seed: int, kind: int, *place) -> float:
+  """A number from 0 up to 1 that is the map's `seed`'s, for one decision of one `kind` at one place: `place` is its whole numbers, a site's x and y rounded to a unit, and
+  the sweep it is drawn in. Nothing runs between one call and the next, so that a decision is the same whatever else is drawn: a house fewer at a river moves no house beyond
+  its own reach, as it would if each took the next number of one sequence."""
+  h = _mix64((seed & _MASK64) ^ (kind * 0x2545F4914F6CDD1D & _MASK64))
+  for n in place:
+    h = _mix64(h ^ (int(n) & _MASK64))
+  return (h >> 11) / float(1 << 53)
+
+
+# the decisions sceneryfu makes at a place, one kind to each
+# the share of a city's cells that are tried, over the share that stand a house: most of the cells that are tried are refused (a road, a wood, a neighbour)
+ATTEMPTS = 1.6
+ORDER, ACCEPT, DRAW, YARD, YARD_DRAW, COUNTRY, COUNTRY_DRAW, LANDMARK, CELL, JITTER_X, JITTER_Y, ATTEMPT, INFILL_DRAW, STEAD_SIZE, STEAD_TURN, STEAD_HOUSE, STEAD_OUT = range(1, 18)
+
+
 @dataclass
 class Buildings:
   """A pass of buildings along the roads: what to draw from, and how close to the roads and each other."""
@@ -352,9 +415,15 @@ class Buildings:
   # the aerodromes' fields, as `aerodrome_fields` gives them, and how far about each nothing stands
   fields: list = field(default_factory=list)
   field_margin: float = FIELD_MARGIN
-  # the railways' lines, as `railway_lines` gives them, and how far from each's middle nothing stands, beside its bed
+  # the railways' lines, as `railway_lines` gives them, and how far from each's middle nothing stands, beside its bed, and beyond the earthworks' pixels
   rails: list = field(default_factory=list)
   rail_margin: float = RAIL_MARGIN
+  # where a graded railway's earthworks are (`terrainfu xcf --grade-rails` writes it): a mask over the ground's bounds, True where the heightmap was
+  # moved. A cutting's slope would bury a house, and a bank's carry it up
+  graded: object = None
+  # a road's round yards, no village's, each get a farmstead: how wide a blob of road is one, in cells of the terrain map (0: none is looked for), and what a farmstead is
+  yard_least: float = 2.2
+  stead_outbuildings: tuple = (2, 4)
   margin: float = 0.0
   seed: int = 0
 
@@ -367,7 +436,10 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   kilometre of each side of the road. Trees and other models standing where a building goes are cleared.
   Returns the buildings' entities, the villages, and how many models were cleared.
   """
-  rng = random.Random(b.seed)
+  seed = b.seed
+
+  def u(kind, *place):
+    return site_uniform(seed, kind, *place)
   gx0, gy0, gx1, gy1 = ground.bounds
   steepest = math.tan(math.radians(min(b.max_slope, 89.9)))
   by_model = {building.model: building for building in b.manifest}
@@ -440,8 +512,27 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
                           "angles": f"0 {fmt(round(math.degrees(lot.yaw) % 360, 1))} 0"}))
     return lot
 
-  def draw(choices):
-    return rng.choices([c for c, _ in choices], weights=[w for _, w in choices])[0]
+  def draw(choices, kind, *place):
+    """The choice at this place, by the weights: the first whose running share of them is over the number that the place draws."""
+    total = sum(w for _, w in choices)
+    point = u(kind, *place) * total
+    for c, w in choices:
+      point -= w
+      if point < 0:
+        return c
+    return choices[-1][0]
+
+  def undo(count, stood):
+    """Takes back the buildings that `place` stood after `lots` held `count` and `placed` held `stood`."""
+    for lot in lots[count:]:
+      near[(math.floor(lot.x / cell), math.floor(lot.y / cell))].remove(lot)
+    del lots[count:]
+    del placed[stood:]
+
+  def pool_all(column, barns=False):
+    entries = [(building, b.weights.get(building.category, (0.0, 0.0))[column]) for building in b.manifest]
+    # a farmstead's own buildings stand whatever their weights, so that it has them; a kind that is weighted at nothing is left out
+    return [(c, w if w > 0 else 1.0) for c, w in entries if (w > 0 or c.category in ("farm", "barn", "shed")) and b.weights.get(c.category, (1.0, 1.0)) != (0.0, 0.0)]
 
   villages = [tuple(v) for v in b.villages] or terrain.villages(b.village_radius)
 
@@ -461,7 +552,7 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   landmarks_placed = 0
   if landmarks:
     for vx, vy in villages:
-      building = rng.choice(landmarks)
+      building = landmarks[int(u(LANDMARK, round(vx), round(vy)) * len(landmarks))]
       for edge in sorted(in_village, key=lambda e: math.hypot(e[0] - vx, e[1] - vy)):
         if math.hypot(edge[0] - vx, edge[1] - vy) > b.village_radius / 2:
           break
@@ -475,18 +566,19 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   village_placed = 0
   if village_pool:
     for sweep in range(2):
-      rng.shuffle(in_village)
-      for edge in in_village:
-        if rng.random() >= b.village_density:
+      sweep_order = sorted(in_village, key=lambda e: u(ORDER, sweep, round(e[0]), round(e[1])))
+      for edge in sweep_order:
+        at = (round(edge[0]), round(edge[1]))
+        if u(ACCEPT, sweep, *at) >= b.village_density:
           continue
-        lot = place(draw(village_pool), edge)
+        lot = place(draw(village_pool, DRAW, sweep, *at), edge)
         if lot is None:
           continue
         village_placed += 1
-        if yard_pool and rng.random() < b.yard_density:
+        if yard_pool and u(YARD, sweep, round(lot.x), round(lot.y)) < b.yard_density:
           (ux, uy), _ = lot.axes()
           back = (lot.x - ux * (lot.hx + b.gap * 2 - b.setback), lot.y - uy * (lot.hx + b.gap * 2 - b.setback), -ux, -uy)
-          if place(draw(yard_pool), back):
+          if place(draw(yard_pool, YARD_DRAW, sweep, round(lot.x), round(lot.y)), back):
             village_placed += 1
 
   # the city's blocks: the ground between its roads, where no road's frontage reaches. Random points of the
@@ -495,14 +587,57 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   city_placed = 0
   fill_pool = [(building, w) for building, w in village_pool if building.category != "barn"]
   if terrain.city is not None and fill_pool and b.city_density > 0:
-    city_placed = infill(terrain, b, fill_pool, rng, place, draw)
+    city_placed = infill(terrain, b, fill_pool, u, place, draw)
 
-  rng.shuffle(in_country)
+  # every yard, a blob of road at a lane's end that is no village's square, has a farmstead: a farmhouse and two to four barns and sheds round it, facing it. The buildings
+  # are tried round the yard from a turn that the yard's place draws; where they will not all stand, none does, and the yard is bare, to be taken out of the painting
+  steads = bare = 0
+  bare_yards = []
+  yards = terrain.yards(b.yard_least) if b.yard_least > 0 and hasattr(terrain, "yards") else []
+  house_pool = [(c, w) for c, w in pool_all(0) if c.category == "farm" and c.name != "dovecote"] or [(c, w) for c, w in village_pool if c.category == "house"]
+  out_pool = [(c, w) for c, w in pool_all(0, True) if c.category in ("barn", "shed") or c.name == "dovecote"]
+  for yx, yy, radius in yards if house_pool and out_pool else []:
+    if village_of(yx, yy) or terrain.in_city(yx, yy):
+      continue
+    if any(x0 - radius < yx < x1 + radius and y0 - radius < yy < y1 + radius for x0, y0, x1, y1 in b.fields):
+      continue
+    at = (round(yx), round(yy))
+    ring = []
+    for ex, ey, nx, ny in terrain.edges:
+      dx, dy = ex - yx, ey - yy
+      d = math.hypot(dx, dy)
+      if 0.75 * radius <= d <= 1.25 * radius and (nx * dx + ny * dy) / d >= 0.8:
+        ring.append((math.atan2(dy, dx), (ex, ey, nx, ny)))
+    if len(ring) < 4:
+      continue
+    low, high = b.stead_outbuildings
+    wanted = low + int(u(STEAD_SIZE, *at) * (high - low + 1))
+    turn = u(STEAD_TURN, *at) * math.tau
+    mark = (len(lots), len(placed))
+    stood = 0
+    outs = list(out_pool)
+    for k in range(wanted + 1):
+      aim = turn + math.tau * k / (wanted + 1)
+      building = draw(house_pool, STEAD_HOUSE, *at) if k == 0 else draw(outs, STEAD_OUT, k, *at)
+      for angle, edge in sorted(ring, key=lambda r: abs((r[0] - aim + math.pi) % math.tau - math.pi))[:8]:
+        if place(building, edge):
+          stood += 1
+          if building.name == "dovecote":
+            outs = [o for o in outs if o[0].name != "dovecote"] or outs  # a farmstead has the one
+          break
+    if stood == wanted + 1:
+      steads += 1
+    else:
+      undo(*mark)
+      bare += 1
+      bare_yards.append(at)
+
   chance = b.farm_density * terrain.unit / 1000.0
   country_placed = 0
   if country_pool:
-    for edge in in_country:
-      if rng.random() < chance and place(draw(country_pool), edge):
+    for edge in sorted(in_country, key=lambda e: u(ORDER, 7, round(e[0]), round(e[1]))):
+      at = (round(edge[0]), round(edge[1]))
+      if u(COUNTRY, *at) < chance and place(draw(country_pool, COUNTRY_DRAW, *at), edge):
         country_placed += 1
 
   # none stands on an aerodrome's field, or close about it. They are taken out once all are drawn, not refused as
@@ -524,9 +659,17 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
     outline, _ = footprint(entity, by_model[entity.keys["model"]])
     return any(near_line(outline, line, b.rail_margin + 2.5) for line in b.rails)
 
+  def on_graded(entity):
+    outline, _ = footprint(entity, by_model[entity.keys["model"]])
+    xs, ys = zip(*outline)
+    return mask_touches(b.graded, ground.bounds, min(xs) - b.rail_margin, min(ys) - b.rail_margin,
+                        max(xs) + b.rail_margin, max(ys) + b.rail_margin)
+
   on_field_count = stood - len(placed)
   if b.rails:
     placed = [entity for entity in placed if not on_rail(entity)]
+  if b.graded is not None:
+    placed = [entity for entity in placed if not on_graded(entity)]
 
   # clear the trees and the like that stand where the new buildings do
   new = {id(lot) for lot in lots[existing:]}
@@ -541,13 +684,13 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   for entity in cleared:
     entities.remove(entity)
 
-  counts = {"villages": len(villages), "landmarks": landmarks_placed, "village": village_placed, "city": city_placed,
+  counts = {"yards": len(yards), "steads": steads, "bare": bare, "bare_yards": bare_yards, "villages": len(villages), "landmarks": landmarks_placed, "village": village_placed, "city": city_placed,
             "countryside": country_placed, "cleared": len(cleared), "fields": on_field_count,
             "rails": stood - on_field_count - len(placed)}
   return placed, counts
 
 
-def infill(terrain, b: Buildings, pool: list, rng, place, draw) -> int:
+def infill(terrain, b: Buildings, pool: list, u, place, draw) -> int:
   """Stands buildings on the free ground of the city, between its roads, and returns how many stood.
 
   The ground is the city mask's cells that are off the roads, the rivers and the woods. `b.city_density` of it is
@@ -565,25 +708,26 @@ def infill(terrain, b: Buildings, pool: list, rng, place, draw) -> int:
   if not len(rows) or not terrain.edges:
     return 0
   footprint = sum((c.depth + b.gap) * (c.width + b.gap) * w for c, w in pool) / sum(w for _, w in pool)
-  target = int(b.city_density * len(rows) * terrain.unit * terrain.unit / footprint)
   roads = cKDTree(np.array([(x, y) for x, y, *_ in terrain.edges]))
 
-  order = np.arange(len(rows))
-  rng.shuffle(order)
-  placed = tried = 0
+  # each free cell of the city is its own: whether it is tried (`ATTEMPTS` cells in every `target`'s worth), in what order, where in it the house stands and which, are drawn from
+  # its own place, so that a change of the painting moves the houses of the cells it touches, and no other
+  attempt = min(1.0, ATTEMPTS * b.city_density * terrain.unit * terrain.unit / footprint)
+  order = sorted(range(len(rows)), key=lambda k: u(CELL, int(cols[k]), int(rows[k])))
+  placed = 0
   for k in order:
-    if placed >= target or tried >= 6 * target:
-      break
-    tried += 1
-    x, y = terrain.world(cols[k], rows[k])
-    x += (rng.random() - 0.5) * terrain.unit
-    y += (rng.random() - 0.5) * terrain.unit
+    c, r = int(cols[k]), int(rows[k])
+    if u(ATTEMPT, c, r) >= attempt:
+      continue
+    x, y = terrain.world(c, r)
+    x += (u(JITTER_X, c, r) - 0.5) * terrain.unit
+    y += (u(JITTER_Y, c, r) - 0.5) * terrain.unit
     distance, nearest = roads.query((x, y))
     ex, ey = terrain.edges[nearest][:2]
     if distance < 1e-6:
       continue
     nx, ny = (x - ex) / distance, (y - ey) / distance
-    building = draw(pool)
+    building = draw(pool, INFILL_DRAW, c, r)
     # `place` finds the building's middle at its setback and half its depth out from the edge along the normal
     out = b.setback + building.depth / 2
     if place(building, (x - nx * out, y - ny * out, nx, ny)):
@@ -778,12 +922,8 @@ def read_roadmap(path: str, bounds, city: str = None, spur: float = 0.0):
     raise SceneryError(str(e)) from e
 
 
-def parse_args(argv=None):
-  p = argparse.ArgumentParser(
-    description="Stand buildings along a map's roads, each in a hull of clip. Reads a .map and writes it, "
-                "so that passes chain through pipes.",
-    epilog="The ground is the highest top of the world brushes under each point, skipping brushes of tool "
-           "textures only (common/).")
+def add_arguments(p):
+  """The options of the tool, on the parser `p`."""
   p.add_argument("-i", "--input", help="input .map file; standard input if omitted")
   p.add_argument("-o", "--output", help="output .map file; standard output if omitted")
   p.add_argument("--max-slope", type=float, default=90.0,
@@ -818,6 +958,9 @@ def parse_args(argv=None):
   p.add_argument("--yard-density", type=float,
                  help="the share of a village's houses with a barn or a shed behind them, across a yard, "
                       "from 0 to 1 (default 0.5)")
+  p.add_argument("--yard-least", type=float, default=2.2,
+                 help="a blob of road this many terrain-map cells in radius, no village's square, is a yard and has a farmstead (0: none is looked for; default 2.2)")
+  p.add_argument("--bare-yards", help="write the yards that had no room for a farmstead, as a JSON list of [x, y], to this file")
   p.add_argument("--farm-density", type=float,
                  help="farms and barns to a kilometre of each side of the road between villages "
                       "(default 1.5)")
@@ -833,10 +976,21 @@ def parse_args(argv=None):
   p.add_argument("--rails", metavar="ENT", action="append", default=[],
                  help="a scenario of the map, `_rails.ent`, on whose railways nothing stands, nor beside their bed; repeatable")
   p.add_argument("--rail-margin", type=float, default=RAIL_MARGIN,
-                 help=f"how far beside the edge of each railway's bed nothing stands (default {RAIL_MARGIN:g})")
+                 help=f"how far beside the edge of each railway's bed, and beyond its earthworks' pixels, nothing stands (default {RAIL_MARGIN:g})")
+  p.add_argument("--rail-footprint", metavar="PNG",
+                 help="a graded railway's earthworks, `<map>-grade.png` of `terrainfu xcf --grade-rails`, on which nothing stands, nor beside them")
   p.add_argument("--margin", type=float, default=0.0,
                  help="place nothing within this distance of the ground's edges (default 0)")
   p.add_argument("--seed", type=int, default=0, help="the random seed (default 0)")
+
+
+def parse_args(argv=None):
+  p = argparse.ArgumentParser(
+    description="Stand buildings along a map's roads, each in a hull of clip. Reads a .map and writes it, "
+                "so that passes chain through pipes.",
+    epilog="The ground is the highest top of the world brushes under each point, skipping brushes of tool "
+           "textures only (common/).")
+  add_arguments(p)
   args = p.parse_args(argv)
   return args
 
@@ -861,8 +1015,9 @@ def main(argv=None) -> int:
     b = Buildings(manifest, weights=weights, max_slope=args.max_slope, keep_out=[tuple(k) for k in args.keep_out],
                   fields=aerodrome_fields(args.fields), field_margin=args.field_margin,
                   rails=railway_lines(args.rails), rail_margin=args.rail_margin,
+                  graded=graded_footprint(args.rail_footprint) if args.rail_footprint else None,
                   margin=args.margin, villages=[tuple(v) for v in args.village],
-                  seed=args.seed)
+                  seed=args.seed, yard_least=args.yard_least)
     for name in ("setback", "gap", "village_radius", "village_density", "yard_density", "farm_density", "city_density"):
       if getattr(args, name) is not None:
         setattr(b, name, getattr(args, name))
@@ -870,17 +1025,23 @@ def main(argv=None) -> int:
       raise SceneryError("the map does not begin with its worldspawn, to hold the buildings' hulls")
     terrain = read_roadmap(args.terrain, ground.bounds, args.city, args.village_spur or 0.0)
     placed, counts = build(entities, ground, terrain, b)
+    if args.bare_yards:
+      import json
+      with open(args.bare_yards, "w") as f:
+        json.dump([list(y) for y in counts["bare_yards"]], f)
     entities.extend(placed)
     by_model = {building.model: building for building in manifest}
     boxes = hulls(placed, by_model, ground, args.hull_span, terrain)
     entities[0].brushes.extend(boxes)
     print(f"sceneryfu: stood {len(placed)} buildings, in {len(boxes)} hulls of clip: {counts['village']} houses and "
           f"{counts['landmarks']} landmarks in {counts['villages']} villages, {counts['city']} filling the "
-          f"city, {counts['countryside']} in the countryside; cleared {counts['cleared']} models from their ground"
+          f"city, {counts['countryside']} in the countryside; {counts['steads']} of {counts['steads'] + counts['bare']} yards have a farmstead; cleared {counts['cleared']} models from their ground"
           + (f"; took {counts['fields']} buildings off the aerodromes' {len(b.fields)} fields" if b.fields else "")
-          + (f"; and {counts['rails']} off the {len(b.rails)} railways" if b.rails else ""),
+          + (f"; and {counts['rails']} off the {len(b.rails)} railways" + (" and their earthworks" if b.graded is not None else "") if b.rails else ""),
           file=sys.stderr)
 
+    if counts["bare_yards"]:
+      print("sceneryfu: no room for a farmstead at the yards " + ", ".join("(%d, %d)" % y for y in counts["bare_yards"]) + ": paint them out, and their lanes", file=sys.stderr)
     write_map(entities, args.output)
   except (SceneryError, MapError, OSError) as e:
     print(f"sceneryfu: {e}", file=sys.stderr)

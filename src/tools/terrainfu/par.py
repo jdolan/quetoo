@@ -117,9 +117,29 @@ def _prefilter(image, order: int, mode: str):
   pad = 12 if mode == "nearest" else 0
   if pad:
     image = np.pad(image, pad, mode="edge")
-  return ndimage.spline_filter(image, order=order, output=np.float64, mode=mode), pad
+  return spline_filter(image, order, mode), pad
 
 
+def spline_filter(image, order: int, mode: str):
+  """`ndimage.spline_filter(image, order=order, output=np.float64, mode=mode)`: it filters along each axis in turn, each line by itself, so
+  the first pass is cut into bands of columns and the second into bands of rows, which each give what the lines would, to the last bit."""
+  if not _plain(image) or alone(image.size):
+    return ndimage.spline_filter(image, order=order, output=np.float64, mode=mode)
+  out = np.empty(image.shape, dtype=np.float64)
+
+  def columns(lo, hi):
+    ndimage.spline_filter1d(image[:, lo:hi], order, axis=0, output=out[:, lo:hi], mode=mode)
+
+  def rows(lo, hi):
+    ndimage.spline_filter1d(out[lo:hi], order, axis=1, output=out[lo:hi], mode=mode)
+
+  # each pass needs `each`'s bands of its own axis: `each` cuts `n` rows, and for the columns that is the image's width
+  each(image.shape[1], columns, image.size, minimum=16)
+  each(image.shape[0], rows, image.size)
+  return out
+
+
+CROP_MARGIN = {0: 2, 1: 2, 3: 24}  # the texels about a window that its spline sampling reads, by order
 SAMPLED = ("nearest", "grid-wrap", "reflect", "mirror")  # the borders whose padding `_prefilter` knows; scipy does any other
 
 
@@ -128,6 +148,15 @@ def map_grid(image, rows, cols, order: int = 1, mode: str = "nearest"):
   band made as it is sampled: `rows` and `cols` are the coordinates of the rows and columns, in `image`'s texels."""
   image = np.asarray(image)
   rows, cols = np.asarray(rows), np.asarray(cols)
+  if image.ndim == 2 and mode == "nearest" and len(rows) and len(cols):
+    # a window of the picture reads a part of the image alone: the spline of a part, with a margin wider than the filter's memory, is the image's
+    # to a millionth, and costs what the part does
+    margin = CROP_MARGIN.get(order, 2 * order + 2)
+    h, w = image.shape
+    r0, r1 = max(0, int(np.floor(rows.min())) - margin), min(h, int(np.ceil(rows.max())) + margin + 1)
+    c0, c1 = max(0, int(np.floor(cols.min())) - margin), min(w, int(np.ceil(cols.max())) + margin + 1)
+    if 2 * (r1 - r0) * (c1 - c0) < h * w:
+      image, rows, cols = image[r0:r1, c0:c1], rows - r0, cols - c0
   if image.ndim != 2 or image.dtype not in (np.float32, np.float64) or mode not in SAMPLED:
     r, c = np.meshgrid(rows, cols, indexing="ij")
     return ndimage.map_coordinates(image, (r, c), order=order, mode=mode)
@@ -171,3 +200,20 @@ def lattice(coarse, pixels: int):
     return ndimage.zoom(coarse, pixels / n, order=3, grid_mode=True, mode="grid-wrap")[:pixels, :pixels]
   at = (np.arange(pixels) + 0.5) / (pixels / n) - 0.5
   return map_grid(coarse, at, at, order=3, mode="grid-wrap")
+
+
+def lattice_window(coarse, pixels: int, rows, cols):
+  """`lattice(coarse, pixels)` at the picture's rows `rows` and columns `cols` alone (their indices, in the picture of `pixels` square): the part of the
+  wrapping bicubic noise that a window holds, from the part of the lattice that it reads, with a margin that the spline's memory fits in."""
+  coarse = np.asarray(coarse)
+  n = coarse.shape[0]
+  rows, cols = np.asarray(rows), np.asarray(cols)
+  scale = pixels / n
+  at_r, at_c = (rows + 0.5) / scale - 0.5, (cols + 0.5) / scale - 0.5
+  margin = 24
+  r_lo, r_hi = int(np.floor(at_r.min())) - margin, int(np.ceil(at_r.max())) + margin + 1
+  c_lo, c_hi = int(np.floor(at_c.min())) - margin, int(np.ceil(at_c.max())) + margin + 1
+  if r_hi - r_lo >= n and c_hi - c_lo >= n:
+    return map_grid(coarse, at_r, at_c, order=3, mode="grid-wrap")
+  part = coarse.take(np.arange(r_lo, r_hi), axis=0, mode="wrap").take(np.arange(c_lo, c_hi), axis=1, mode="wrap")
+  return map_grid(part, at_r - r_lo, at_c - c_lo, order=3, mode="nearest")

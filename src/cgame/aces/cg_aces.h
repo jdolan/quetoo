@@ -146,7 +146,6 @@ extern Cvar *cg_forceLiveries;
  * and Trees.
  */
 extern Cvar *cg_grassDensity;
-extern Cvar *cg_vegetationDensity;
 
 /**
  * @brief The distances, in metres, to which a map's buildings, its trees and its grass are drawn, each
@@ -155,6 +154,13 @@ extern Cvar *cg_vegetationDensity;
  */
 extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
+extern Cvar *cg_hedgeDistance;
+
+/**
+ * @return The `sway` of an entity of plants that lean downwind by the share `lean` of their height for each metre per second
+ * of a light wind, and shiver at `shiver` radians per second. The wind, and the propellers' wakes, are the renderer's to read.
+ */
+Vec2 Cg_VegetationSway(float lean, float shiver);
 extern Cvar *cg_grassDistance;
 extern Cvar *cg_objectDistance;
 extern Cvar *cg_shadowDistance;
@@ -519,11 +525,17 @@ void Cg_LoadVehicles(void);
 /**
  * @brief Adds an entity that is a vehicle, in the skin that it wears. Within `CG_VEHICLE_WHEELS_RANGE` of the view it is its hull and
  * its wheels, each axle's a model of its own, turned by the distance that the vehicle has been drawn to roll, and farther off it
- * is whole. A road vehicle that is driving raises dust, unless the roads are wet.
+ * is whole. A road vehicle that is driving raises dust, unless the roads are wet. After dark one that has an engine throws a light before it.
  * @param e The entity, as a model and nothing more, in the vehicle's place.
  * @return False if the entity is not a vehicle, which is not added.
  */
 bool Cg_AddVehicle(const ClientEntity *ent, RenderEntity *e);
+
+/**
+ * @return What the model stands on, as a `PMoveVehicleKind`, if it is a vehicle's, or -1: an entity is known for a vehicle by its
+ * `model1`.
+ */
+int32_t Cg_VehicleKind(int32_t model);
 
 /**
  * @brief Plays the sounds of the vehicles that Cg_AddVehicle has found running and in earshot this frame: a loop each, at one
@@ -1520,6 +1532,32 @@ const char *Cg_Season(void);
  */
 extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscVegetation;
+extern const CGameEntityClass cgameMiscHedges;
+
+/**
+ * @brief Adds the hedges and walls along the fields' borders to the view, to their own distance.
+ */
+void Cg_AddHedges(void);
+
+/**
+ * @brief Adds the orchards' trees, which the level's borders file plants, to the view: they are trees, drawn as the others are.
+ */
+void Cg_AddOrchards(void);
+
+/**
+ * @brief The allocator that the level's trees and hedges use for what they place: the level's.
+ */
+void *Cg_VegetationAlloc(size_t size);
+
+/**
+ * @brief Forgets the orchards as a level ends.
+ */
+void Cg_ClearOrchards(void);
+
+/**
+ * @brief Forgets the level's hedges, as the level is left.
+ */
+void Cg_ClearHedges(void);
 extern const CGameEntityClass cgameMiscTerraces;
 
 /**

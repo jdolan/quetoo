@@ -112,6 +112,11 @@ static uint32_t touchTimes[MAX_CLIENTS][MAX_CLIENTS];
 static uint32_t balloonTouchTimes[MAX_CLIENTS][G_MAX_BALLOONS];
 
 /**
+ * @brief When each client's aircraft last struck a tree's trunk, or 0 if it never did.
+ */
+static uint32_t treeTouchTimes[MAX_CLIENTS];
+
+/**
  * @brief Remembers the damage that the attacker did the client's aircraft, which credits its death,
  * however it comes, to whoever did it the most: none of their own, nor of a teammate's, nor any done
  * a god.
@@ -148,6 +153,13 @@ static void G_AircraftBreak(GameAircraftState *s, int32_t structures) {
   if (structures & (PM_LOST_WING_LEFT | PM_LOST_WING_RIGHT)) {
     s->ailerons = 0.f;
   }
+}
+
+/**
+ * @see g_aces.h
+ */
+void G_AircraftBreakWing(GameAircraftState *s, bool right) {
+  G_AircraftBreak(s, right ? PM_LOST_WING_RIGHT : PM_LOST_WING_LEFT);
 }
 
 /**
@@ -379,11 +391,11 @@ static int32_t G_CollisionLosses(const GameClient *cl, PMoveCollisionPart part, 
 }
 
 /**
- * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other.
- * It credits no one with its death, since who flew into whom can't be told: only a pilot whose bullets had
- * struck it is credited, as for any crash.
+ * @brief Costs the aircraft what the collision does, as `PMoveCollisionLoss`, where it met the other, `with`.
+ * It credits no one with its death, since who flew into whom can't be told: only a pilot who did the aircraft
+ * damage before is credited, as for any crash, and its obituary tells of the collision, by `with`.
  */
-static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses) {
+static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, int32_t losses, const GameEntity *with) {
 
   if (!losses) {
     return;
@@ -391,6 +403,9 @@ static void G_CollisionLose(const GameAircraftBoxes *b, const GameContact *c, in
 
   GameClient *cl = b->cl;
   GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  s->collision.with = with;
+  s->collision.time = gameLevel.time;
 
   int32_t structures = 0;
   if (losses & PM_LOSE_STRUCTURE) {
@@ -468,8 +483,8 @@ static void G_AircraftCollide(const GameAircraftBoxes *a, const GameAircraftBoxe
 
   G_CollisionImpulse(a->cl, b->cl, normal, contact);
 
-  G_CollisionLose(a, ca, lossA);
-  G_CollisionLose(b, cb, lossB);
+  G_CollisionLose(a, ca, lossA, b->cl->entity);
+  G_CollisionLose(b, cb, lossB, a->cl->entity);
 
   if (contact == PM_CONTACT_TANGLE) {
     G_AircraftCrash(Vec3_Mix(ca->point, cb->point, .5f), Vec3_Mix(va, vb, .5f), -1);
@@ -638,7 +653,7 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
 
   G_Ai_Profile_Event(a->cl->ps.client, "COLLIDE", "balloon=%d closing=%d lost=%d", index, (int32_t) speed, losses);
 
-  G_CollisionLose(a, &c, losses);
+  G_CollisionLose(a, &c, losses, balloon->ent);
 
   G_Balloon_Damage(balloon, &(GameDamage) {
     .target = balloon->ent,
@@ -654,6 +669,146 @@ static void G_AircraftCollideBalloon(const GameAircraftBoxes *a, GameBalloon *ba
 }
 
 /**
+ * @brief The trees that an aircraft meets in a frame: the most telling part that strikes a trunk, with
+ * where, and the deepest that the crown has been entered, in metres, by any part of it.
+ */
+typedef struct {
+  const GameAircraftBoxes *boxes;
+  const GameAircraftState *state;
+  GameContact trunk;
+  Vec3 normal;
+  float depth;
+} GameTreeStrike;
+
+/**
+ * @brief The share of its airframe that an aircraft loses in a second, flying through a crown at 40 m/s, as it
+ * tears through the leaves and boughs; and the share of its speed that it keeps in that second, which the
+ * boughs take. The most of its airframe that the crown can take is as a mishap's: a bullet or a trunk is what
+ * breaks it up.
+ */
+#define G_CROWN_AIRFRAME .3f
+#define G_CROWN_DRAG .8f
+
+/**
+ * @brief Tests one tree against the aircraft's parts: its trunk, a post that a part overlaps or not, and its crown,
+ * a ball that a part's box enters by so many metres.
+ */
+static void G_AircraftCollideTree(const VegetationTree *tree, void *data) {
+
+  GameTreeStrike *strike = data;
+  const GameAircraftBoxes *a = strike->boxes;
+
+  const Vec3 position = a->cl->ps.pmState.origin;
+  const float height = tree->height;
+
+  if (position.z - a->aircraft->radius > tree->origin.z + height) {
+    return;
+  }
+
+  const float crown = VEGETATION_CROWN_RADIUS * height;
+  const float dx = position.x - tree->origin.x, dy = position.y - tree->origin.y;
+  const float span = a->aircraft->radius + crown;
+  if (dx * dx + dy * dy > span * span) {
+    return;
+  }
+
+  static const Vec3 world[3] = { { .x = 1.f }, { .y = 1.f }, { .z = 1.f } };
+
+  const float trunkRadius = Maxf(VEGETATION_TRUNK_RADIUS * height, .3f);
+  const float trunkHalf = .5f * VEGETATION_TRUNK_TOP * height;
+  const Vec3 trunkCenter = Vec3_Add(tree->origin, MakeVec3(0.f, 0.f, trunkHalf));
+  const Vec3 trunkExtents = MakeVec3(trunkRadius, trunkRadius, trunkHalf);
+  const Vec3 crownCenter = Vec3_Add(tree->origin, MakeVec3(0.f, 0.f, VEGETATION_CROWN_MIDDLE * height));
+
+  for (int32_t j = 0; j < a->aircraft->numHitBoxes; j++) {
+
+    // the trunk, which an aircraft's part meets or does not
+    Vec3 n;
+    if (G_BoxesOverlap(a->centers[j], a->axes, a->extents[j], trunkCenter, world, trunkExtents, &n)) {
+
+      const Vec3 point = G_BoxNearest(trunkCenter, world, trunkExtents, a->centers[j]);
+
+      GameContact p = { .box = j, .rank = G_ContactRank(a->aircraft->hitZones[j]), .point = point };
+      p.part = Pm_CollisionPart(a->aircraft, j, G_AircraftLocal(a, point), &p.structure);
+
+      if (!(p.structure & strike->state->broken) && p.rank > strike->trunk.rank) {
+        strike->trunk = p;
+        strike->normal = n;
+      }
+    }
+
+    // the crown, by how far the part's nearest point is within its ball
+    const Vec3 nearest = G_BoxNearest(a->centers[j], a->axes, a->extents[j], crownCenter);
+    strike->depth = Maxf(strike->depth, crown - Vec3_Distance(nearest, crownCenter));
+  }
+}
+
+/**
+ * @brief Collides the aircraft with the level's trees, which bullets, bombs and vehicles pass through, if any of its
+ * parts' boxes meets one. A trunk is struck as another aircraft's fuselage is, as a balloon is, by its speed: slowly it
+ * does no more than shear off the part that met it, and fast, at the speed that two fighters crush each other at, it
+ * wrecks the aircraft. A crown is soft: while any part is inside one the aircraft loses some of its airframe, for
+ * the time that it is in, and some of its speed, and a crown does not break it up.
+ */
+static void G_AircraftCollideTrees(const GameAircraftBoxes *a) {
+
+  GameClient *cl = a->cl;
+  GameAircraftState *s = &gameAircraft[cl->ps.client];
+
+  GameTreeStrike strike = { .boxes = a, .state = s, .trunk = { .rank = -1 } };
+
+  G_NearTrees(cl->ps.pmState.origin, a->aircraft->radius, G_AircraftCollideTree, &strike);
+
+  const float speed = Vec3_Length(cl->ps.pmState.velocity);
+
+  if (strike.trunk.rank >= 0) {
+
+    uint32_t *touched = &treeTouchTimes[cl->ps.client];
+
+    const uint32_t last = *touched;
+    *touched = gameLevel.time;
+
+    if (!last || last > gameLevel.time || gameLevel.time - last > G_COLLISION_APART) {
+
+      const GameContact *c = &strike.trunk;
+      const int32_t losses = G_CollisionLosses(cl, c->part, PM_PART_FUSELAGE, speed);
+
+      G_Debug("%s, struck in its %s, flew into a tree's trunk at %.1f m/s, and loses %d\n",
+              cl->persistent.netName, G_ContactName(c), speed, losses);
+
+      G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=trunk closing=%d lost=%d pos=%d,%d,%d", (int32_t) speed, losses, (int32_t) c->point.x, (int32_t) c->point.y, (int32_t) c->point.z);
+
+      if (losses) {
+        G_CollisionLose(a, c, losses, ge.entities[0]);
+        G_AircraftHit(NULL, c->point, strike.normal);
+
+        // a part sheared off, or an aircraft wrecked, has lost much of what it flew at
+        cl->entity->velocity = cl->ps.pmState.velocity = Vec3_Scale(cl->ps.pmState.velocity, .5f);
+      }
+    }
+  }
+
+  if (strike.depth > 0.f && speed >= PM_COLLISION_TOUCH) {
+
+    const float dt = QUETOO_TICK_SECONDS;
+
+    const float robustness = a->aircraft->robustness;
+    const float loss = G_CROWN_AIRFRAME * Minf(speed, 80.f) / 40.f * dt / robustness;
+
+    // it does not break the airframe up, which only a bullet, a crash or a trunk does
+    if (s->airframe > G_MISHAP_AIRFRAME_FLOOR && loss > 0.f) {
+      s->airframe = Maxf(G_MISHAP_AIRFRAME_FLOOR, s->airframe - loss);
+      s->damageReport[G_DAMAGE_AIRFRAME] += loss / G_AIRFRAME_DAMAGE;
+      s->damageReportTime = gameLevel.time;
+    }
+
+    cl->entity->velocity = cl->ps.pmState.velocity = Vec3_Scale(cl->ps.pmState.velocity, expf(-G_CROWN_DRAG * dt));
+
+    G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=crown closing=%d depth=%.1f pos=%d,%d,%d", (int32_t) speed, strike.depth, (int32_t) cl->ps.pmState.origin.x, (int32_t) cl->ps.pmState.origin.y, (int32_t) cl->ps.pmState.origin.z);
+  }
+}
+
+/**
  * @see g_aces.h
  */
 void G_ForgetTouches(const GameClient *cl) {
@@ -661,6 +816,7 @@ void G_ForgetTouches(const GameClient *cl) {
   if (!cl) {
     memset(touchTimes, 0, sizeof(touchTimes));
     memset(balloonTouchTimes, 0, sizeof(balloonTouchTimes));
+    memset(treeTouchTimes, 0, sizeof(treeTouchTimes));
     return;
   }
 
@@ -671,6 +827,7 @@ void G_ForgetTouches(const GameClient *cl) {
   }
 
   memset(balloonTouchTimes[client], 0, sizeof(balloonTouchTimes[client]));
+  treeTouchTimes[client] = 0;
 }
 
 /**
@@ -743,6 +900,14 @@ void G_CollideAircraft(GameClient *cl) {
     }
 
     G_AircraftCollideBalloon(&boxes, balloon);
+  }
+
+  // and with the trees, which stand on the ground and so are met only low: above the highest, no box is made
+  if (cl->ps.pmState.origin.z - a->radius <= G_TreeTop()) {
+    if (!boxed) {
+      G_AircraftBoxes(cl, &boxes);
+    }
+    G_AircraftCollideTrees(&boxes);
   }
 }
 

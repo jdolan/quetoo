@@ -205,6 +205,13 @@ void Material_FinalizeStage(MaterialStage *s) {
       s->flags |= STAGE_LIGHTING;
     }
 
+    // a detail stage is the ground's own surface, and takes the light, shadow and fog that the ground
+    // under it does, or its pale gravel would glow over the lit land
+    if ((s->flags & STAGE_DETAIL) && !(s->flags & STAGE_LIGHTING)) {
+      s->flags |= STAGE_LIGHTING;
+      s->lighting.intensity = 1.f;
+    }
+
     if (s->flags & STAGE_ENVMAP) {
       s->flags |= STAGE_LIGHTING_FLAT;
       s->lighting.mode = STAGE_LIGHTING_MODE_FLAT;
@@ -486,6 +493,25 @@ static bool Material_ParseStage(Material *m, MaterialStage *s, Parser *parser) {
       }
 
       s->flags |= STAGE_FADE;
+      continue;
+    }
+
+    if (!Str_Compare(token, "detail")) {
+
+      if (!Parse_Token(parser, PARSE_NO_WRAP, s->detail.map.name, sizeof(s->detail.map.name)) ||
+          Parse_Primitive(parser, PARSE_NO_WRAP, PARSE_FLOAT, &s->detail.size, 1) != 1) {
+        Material_Warn(m, parser, "detail requires a map name and the size that it covers");
+        *s->detail.map.name = '\0';
+        continue;
+      }
+
+      if (s->detail.size <= 0.f) {
+        Material_Warn(m, parser, "detail size must be positive");
+        *s->detail.map.name = '\0';
+      } else {
+        s->flags |= STAGE_DETAIL;
+      }
+
       continue;
     }
 
@@ -1120,6 +1146,15 @@ static bool Material_ResolveStageAssets(Material *material, MaterialStage *stage
       Com_Warn("Material %s stage %d: Failed to resolve asset(s) %s\n",
            material->basename, Material_StageIndex(material, stage), stage->asset.name);
     }
+
+    // a detail stage's map is data, among the textures too
+    if (res && (stage->flags & STAGE_DETAIL)) {
+      if (!Material_ResolveAsset(&stage->detail.map, ASSET_CONTEXT_TEXTURES)) {
+        Com_Warn("Material %s stage %d: Failed to resolve detail map %s\n",
+             material->basename, Material_StageIndex(material, stage), stage->detail.map.name);
+        stage->flags &= ~STAGE_DETAIL;
+      }
+    }
   } else {
     Com_Warn("Material %s stage %d: Stage does not specify an asset\n",
          material->basename, Material_StageIndex(material, stage));
@@ -1507,6 +1542,10 @@ static void Material_WriteStage(const Material *material, const MaterialStage *s
 
   if (stage->flags & STAGE_FADE) {
     Fs_Print(file, "\t\tfade %0.3f %0.3f\n", stage->fade.start, stage->fade.end);
+  }
+
+  if (stage->flags & STAGE_DETAIL) {
+    Fs_Print(file, "\t\tdetail %s %g\n", stage->detail.map.name, stage->detail.size);
   }
 
   if (stage->flags & STAGE_ANIMATION) {

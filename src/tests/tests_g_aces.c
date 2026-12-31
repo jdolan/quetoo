@@ -126,6 +126,15 @@ void G_TeamCenterPrint(const GameTeam *team, const char *fmt, ...) {
 /**
  * @see tests_g_aces.h
  */
+int32_t testClientCenterPrints;
+
+void G_ClientCenterPrint(const GameClient *cl, const char *fmt, ...) {
+  testClientCenterPrints++;
+}
+
+/**
+ * @see tests_g_aces.h
+ */
 GameEntity testAllocatedEntities[8];
 int32_t testNumAllocatedEntities;
 
@@ -171,6 +180,9 @@ void G_ForgetTouches(const GameClient *cl) {
  * @see tests_g_aces.h
  */
 int32_t testAircraftHits;
+
+void G_AircraftBreakWing(GameAircraftState *s, bool right) {
+}
 
 void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 normal) {
   testAircraftHits++;
@@ -826,7 +838,7 @@ int32_t testGroundLoads;
  * @see tests_g_aces.h
  */
 int64_t Test_LoadGround(const char *filename, void **buffer) {
-  if (strcmp(filename, "charts/test/teams.dat")) {
+  if (strcmp(filename, "charts/fixture/teams.dat")) {
     return -1;
   }
 
