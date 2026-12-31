@@ -154,7 +154,6 @@ extern Cvar *cg_grassDensity;
  */
 extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
-extern Cvar *cg_hedgeStyle;
 extern Cvar *cg_grassDistance;
 extern Cvar *cg_objectDistance;
 extern Cvar *cg_shadowDistance;
