@@ -117,21 +117,19 @@ static uint32_t balloonTouchTimes[MAX_CLIENTS][G_MAX_BALLOONS];
 static uint32_t treeTouchTimes[MAX_CLIENTS];
 
 /**
- * @brief When each client's aircraft last rustled in a tree's crown, which is told of at most so often, in milliseconds, as it
- * stays in it, or 0 if it never did.
+ * @brief When each client's aircraft was last in a tree, a trunk or a crown, or 0 if it never was: its crash is told of once for
+ * each meeting, which ends when it has been clear of trees for `G_COLLISION_APART`, and not for each frame that it is in them.
  */
-static uint32_t crownRustleTimes[MAX_CLIENTS];
-#define G_CROWN_RUSTLE_MILLIS 500
+static uint32_t treeMeetTimes[MAX_CLIENTS];
 
 /**
  * @brief Tells the clients near of an aircraft in a tree, by where and how fast.
  */
-static void G_AircraftTreeEffect(const Vec3 point, bool trunk, float speed) {
+static void G_AircraftTreeEffect(const Vec3 point, float speed) {
 
   gi.WriteByte(SV_CMD_AIRCRAFT_EFFECT);
   gi.WriteByte(AE_TREE);
   gi.WritePosition(point);
-  gi.WriteByte(trunk ? 1 : 0);
   gi.WriteByte((int32_t) Minf(speed, 255.f));
   gi.Multicast(point, MULTICAST_PHS);
 }
@@ -781,6 +779,19 @@ static void G_AircraftCollideTrees(const GameAircraftBoxes *a) {
 
   const float speed = Vec3_Length(cl->ps.pmState.velocity);
 
+  // its crash is heard once for each meeting with the trees, a trunk's or a crown's, and not again until it has been clear of them
+  if (strike.trunk.rank >= 0 || (strike.depth > 0.f && speed >= PM_COLLISION_TOUCH)) {
+
+    uint32_t *met = &treeMeetTimes[cl->ps.client];
+
+    const uint32_t before = *met;
+    *met = gameLevel.time;
+
+    if (!before || before > gameLevel.time || gameLevel.time - before > G_COLLISION_APART) {
+      G_AircraftTreeEffect(strike.trunk.rank >= 0 ? strike.trunk.point : cl->ps.pmState.origin, speed);
+    }
+  }
+
   if (strike.trunk.rank >= 0) {
 
     uint32_t *touched = &treeTouchTimes[cl->ps.client];
@@ -795,8 +806,6 @@ static void G_AircraftCollideTrees(const GameAircraftBoxes *a) {
 
       G_Debug("%s, struck in its %s, flew into a tree's trunk at %.1f m/s, and loses %d\n",
               cl->persistent.netName, G_ContactName(c), speed, losses);
-
-      G_AircraftTreeEffect(c->point, true, speed);
 
       G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=trunk closing=%d lost=%d pos=%d,%d,%d", (int32_t) speed, losses, (int32_t) c->point.x, (int32_t) c->point.y, (int32_t) c->point.z);
 
@@ -826,13 +835,6 @@ static void G_AircraftCollideTrees(const GameAircraftBoxes *a) {
 
     cl->entity->velocity = cl->ps.pmState.velocity = Vec3_Scale(cl->ps.pmState.velocity, expf(-G_CROWN_DRAG * dt));
 
-    // the leaves and boughs are heard for as long as it is in them, a rustle at a time
-    uint32_t *rustled = &crownRustleTimes[cl->ps.client];
-    if (!*rustled || *rustled > gameLevel.time || gameLevel.time - *rustled >= G_CROWN_RUSTLE_MILLIS) {
-      *rustled = gameLevel.time;
-      G_AircraftTreeEffect(cl->ps.pmState.origin, false, speed);
-    }
-
     G_Ai_Profile_Event(cl->ps.client, "COLLIDE", "tree=crown closing=%d depth=%.1f pos=%d,%d,%d", (int32_t) speed, strike.depth, (int32_t) cl->ps.pmState.origin.x, (int32_t) cl->ps.pmState.origin.y, (int32_t) cl->ps.pmState.origin.z);
   }
 }
@@ -846,7 +848,7 @@ void G_ForgetTouches(const GameClient *cl) {
     memset(touchTimes, 0, sizeof(touchTimes));
     memset(balloonTouchTimes, 0, sizeof(balloonTouchTimes));
     memset(treeTouchTimes, 0, sizeof(treeTouchTimes));
-    memset(crownRustleTimes, 0, sizeof(crownRustleTimes));
+    memset(treeMeetTimes, 0, sizeof(treeMeetTimes));
     return;
   }
 
@@ -858,7 +860,7 @@ void G_ForgetTouches(const GameClient *cl) {
 
   memset(balloonTouchTimes[client], 0, sizeof(balloonTouchTimes[client]));
   treeTouchTimes[client] = 0;
-  crownRustleTimes[client] = 0;
+  treeMeetTimes[client] = 0;
 }
 
 /**

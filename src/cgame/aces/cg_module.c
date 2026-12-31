@@ -724,8 +724,7 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
       break;
     case AE_TREE: {
       const Vec3 point = cgi.ReadPosition();
-      const bool trunk = cgi.ReadByte() != 0;
-      Cg_TreeStruck(point, trunk, cgi.ReadByte());
+      Cg_TreeStruck(point, cgi.ReadByte());
       break;
     }
     case AE_BURST: {
