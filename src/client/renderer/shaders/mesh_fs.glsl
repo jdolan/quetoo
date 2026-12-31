@@ -128,7 +128,7 @@ vec3 skyReflected(in vec3 color, in CommonFragment f) {
   const vec3 f0 = min(f.specularSample.rgb, vec3(1.0));
   const vec3 fresnel = f0 + (vec3(1.0) - f0) * (c2 * c2 * c);
 
-  const vec3 added = fresnel * reflection * ssaoFactor() * material.skyReflection * weight;
+  const vec3 added = fresnel * reflection * material.skyReflection * weight;
 
   return toGamma(toLinear(color) + added);
 }
