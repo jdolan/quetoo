@@ -435,6 +435,18 @@ typedef bool (*GameCheckWinnerHook)(void);
 extern GameCheckWinnerHook G_CheckWinner;
 
 /**
+ * @brief Adjusts the clock that the time limit is held against, and that the HUD shows, once per
+ * server frame.
+ * @param time The time played, in milliseconds: by default, the level's.
+ * @param limit The time limit, in milliseconds, or 0 for none: by default, the level's.
+ * @details Chainable; call previous, then adjust. A feature whose match starts after the level does
+ * counts from there, and one that plays overtime extends the limit.
+ */
+typedef void (*GameLevelClockHook)(uint32_t *time, uint32_t *limit);
+
+extern GameLevelClockHook G_LevelClock;
+
+/**
  * @brief Whether the level may advance now that the intermission has run its
  * course. The default says yes.
  * @details Chainable. A feature that holds the level for a vote answers false
@@ -702,6 +714,18 @@ extern GameClientScoreKillHook G_ClientScoreKill;
 typedef bool (*GameAutoJoinHook)(const GameClient *cl);
 
 extern GameAutoJoinHook G_AutoJoin;
+
+/**
+ * @brief Decides whether a client may play now, in a gameplay without teams: as they begin, as the
+ * game restarts, and when they `join`. By default there is room for everyone.
+ * @details Chainable. A feature with a limited number of players answers false for those it has no
+ * room for, who spectate, and lets them in itself when it does. A link that calls previous MUST
+ * return false when previous does.
+ * @return True if the client plays, false if they spectate.
+ */
+typedef bool (*GameClientRequestJoinHook)(GameClient *cl);
+
+extern GameClientRequestJoinHook G_ClientRequestJoin;
 
 /**
  * @return True if the client's coming and going are announced to everyone, as "connected" and

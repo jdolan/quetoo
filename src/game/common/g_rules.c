@@ -66,6 +66,14 @@ static bool G_CheckWinner_Common(void) {
 GameCheckWinnerHook G_CheckWinner = G_CheckWinner_Common;
 
 /**
+ * @brief The tail of the `G_LevelClock` chain: the level is played from its start to its limit.
+ */
+static void G_LevelClock_Common(uint32_t *time, uint32_t *limit) {
+}
+
+GameLevelClockHook G_LevelClock = G_LevelClock_Common;
+
+/**
  * @brief The tail of the `G_AllowNextMap` chain: the level may always advance.
  */
 static bool G_AllowNextMap_Common(void) {

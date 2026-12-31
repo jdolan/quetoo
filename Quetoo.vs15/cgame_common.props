@@ -173,6 +173,8 @@
     <ClInclude Include="..\src\cgame\common\ui\hud\DemoControlsView.h" />
     <ClCompile Include="..\src\cgame\common\ui\hud\DiagnosticsView.c" />
     <ClInclude Include="..\src\cgame\common\ui\hud\DiagnosticsView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\hud\DuelView.c" />
+    <ClInclude Include="..\src\cgame\common\ui\hud\DuelView.h" />
     <ClCompile Include="..\src\cgame\common\ui\hud\HudViewController.c" />
     <ClInclude Include="..\src\cgame\common\ui\hud\HudViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\hud\OverlayText.c" />

@@ -45,6 +45,16 @@
         },
         {
           "class": "View",
+          "identifier": "duelAnchor",
+          "subviews": [
+            {
+              "class": "DuelView",
+              "identifier": "duel"
+            }
+          ]
+        },
+        {
+          "class": "View",
           "identifier": "spectatorAnchor",
           "subviews": [
             {

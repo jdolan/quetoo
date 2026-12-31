@@ -211,6 +211,7 @@
 		82FC9C510DE8F75172243A23 /* g_aces_scenario.c in Sources */ = {isa = PBXBuildFile; fileRef = 49826B5B537A1770D19B5E53 /* g_aces_scenario.c */; };
 		8384218FD11548C58EB5CC4C /* libcollision.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE381C5E421900A21A51 /* libcollision.a */; };
 		863226968B6B482FB9B13CD1 /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
+		D1A5B000000000000000060E /* DuelView.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B000000000000000060D /* DuelView.c */; };
 		863F1E3961ED23FA4D28C1BB /* CrosshairView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1A75866341F13821D2FC91FA /* CrosshairView.c */; };
 		86605B56F326AB08CF8B574D /* DemoControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = 7BC864F2F7EB0F4254F1ABAA /* DemoControlsView.c */; };
 		86C7347A9CB739F077DF67D1 /* g_ai_profile.c in Sources */ = {isa = PBXBuildFile; fileRef = 24CBFB8B8E393C7A86B6F94A /* g_ai_profile.c */; };
@@ -828,6 +829,7 @@
 		ACEF1A2E0000000000000005 /* g_aces_balloon.c in Sources */ = {isa = PBXBuildFile; fileRef = A50A9DE5A32457C9872E8EE7 /* g_aces_balloon.c */; };
 		A5520F3E9AA25CB6577B0F83 /* g_aces_searchlight.c in Sources */ = {isa = PBXBuildFile; fileRef = A5C6A12C30B1B43A7C06C0DE /* g_aces_searchlight.c */; };
 		AD9B2D464FD840D5A031FC6A /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
+		D1A5B000000000000000060F /* DuelView.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B000000000000000060D /* DuelView.c */; };
 		AE4EA13B59877C5736940695 /* OverlayText.c in Sources */ = {isa = PBXBuildFile; fileRef = 8238DE2CC5A406DE6DF84E71 /* OverlayText.c */; };
 		AF637037D323F5359A9E5F26 /* ChaseView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1C923406FE86A096F618B0A6 /* ChaseView.c */; };
 		AF8056E19DEC77694B63EDD7 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
@@ -867,6 +869,7 @@
 		B72F7BCFF0B69500F8365603 /* cg_practice.c in Sources */ = {isa = PBXBuildFile; fileRef = 139D9A9FC63B45E8E9F07DD4 /* cg_practice.c */; };
 		B777A7BCE46440D86F0248FA /* BarlowCondensed-OFL.txt in CopyFiles */ = {isa = PBXBuildFile; fileRef = B2BB7E5AE1E2CA9AF9C61681 /* BarlowCondensed-OFL.txt */; };
 		B8A5AAD33BD44C1EA2F1800F /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
+		D1A5B0000000000000000610 /* DuelView.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B000000000000000060D /* DuelView.c */; };
 		B8BC2CE87251BA0975026203 /* SDL3_image.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = CEF601C42FE711B7005C680C /* SDL3_image.xcframework */; };
 		B92B8EA5B4D9C775CF3C2541 /* SDL3.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1643492FF5A12100863996 /* SDL3.framework */; };
 		BB08F021CF5059A8915C8DDF /* ScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = 45969B731C08AA84C8D318F6 /* ScoreboardView.c */; };
@@ -1886,12 +1889,19 @@
 		D1A5B0000000000000000002 /* bg_pmove_local.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000001 /* bg_pmove_local.h */; };
 		D1A5B0000000000000000003 /* bg_pmove_local.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000001 /* bg_pmove_local.h */; };
 		D1A5B0000000000000000102 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		D1A5B0000000000000000601 /* g_duel.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000600 /* g_duel.c */; };
 		D1A5B0000000000000000103 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		D1A5B0000000000000000602 /* g_duel.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000600 /* g_duel.c */; };
 		D1A5B0000000000000000104 /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		D1A5B0000000000000000603 /* g_duel.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000600 /* g_duel.c */; };
 		D1A5B0000000000000000106 /* bg_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000105 /* bg_vote.h */; };
+		D1A5B000000000000000060A /* bg_duel.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000609 /* bg_duel.h */; };
 		D1A5B0000000000000000107 /* bg_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000105 /* bg_vote.h */; };
+		D1A5B000000000000000060B /* bg_duel.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000609 /* bg_duel.h */; };
 		D1A5B0000000000000000110 /* g_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000108 /* g_vote.h */; };
+		D1A5B0000000000000000606 /* g_duel.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000605 /* g_duel.h */; };
 		D1A5B0000000000000000111 /* g_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000108 /* g_vote.h */; };
+		D1A5B0000000000000000607 /* g_duel.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000605 /* g_duel.h */; };
 		D1A5B0000000000000000202 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
 		D1A5B0000000000000000203 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
 		D1A5B0000000000000000204 /* cg_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000201 /* cg_vote.c */; };
@@ -1951,6 +1961,7 @@
 		D2A5C100000000000000002A /* g_physics.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66A1C5C58C300CD0B13 /* g_physics.c */; };
 		D2A5C100000000000000002B /* g_rules.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFEEE00000000000000A101 /* g_rules.c */; };
 		D2A5C100000000000000002C /* g_vote.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000101 /* g_vote.c */; };
+		D1A5B0000000000000000604 /* g_duel.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000600 /* g_duel.c */; };
 		D2A5C100000000000000002D /* g_sound.c in Sources */ = {isa = PBXBuildFile; fileRef = CEFF1296277D439B001E1500 /* g_sound.c */; };
 		D2A5C100000000000000002E /* g_util.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66D1C5C58C300CD0B13 /* g_util.c */; };
 		D2A5C100000000000000002F /* g_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = CE12D66F1C5C58C300CD0B13 /* g_weapon.c */; };
@@ -1960,6 +1971,7 @@
 		D2A5C1000000000000000033 /* bg_item.h in Headers */ = {isa = PBXBuildFile; fileRef = D2A5C1000000000000000001 /* bg_item.h */; };
 		D2A5C1000000000000000034 /* bg_pmove.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6421C5C58C300CD0B13 /* bg_pmove.h */; };
 		D2A5C1000000000000000035 /* bg_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000105 /* bg_vote.h */; };
+		D1A5B000000000000000060C /* bg_duel.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000609 /* bg_duel.h */; };
 		D2A5C1000000000000000036 /* bg_pmove_local.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000001 /* bg_pmove_local.h */; };
 		D2A5C1000000000000000037 /* g_ai_goal.h in Headers */ = {isa = PBXBuildFile; fileRef = CE27E9F327BDA2AE003D56AC /* g_ai_goal.h */; };
 		D2A5C1000000000000000038 /* g_ai_grid.h in Headers */ = {isa = PBXBuildFile; fileRef = CE4E053F2FDAE2CE00B92C32 /* g_ai_grid.h */; };
@@ -1984,6 +1996,7 @@
 		D2A5C100000000000000004B /* g_entity_trigger.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6601C5C58C300CD0B13 /* g_entity_trigger.h */; };
 		D2A5C100000000000000004C /* g_hook.h in Headers */ = {isa = PBXBuildFile; fileRef = CEC011002026010200000007 /* g_hook.h */; };
 		D2A5C100000000000000004D /* g_vote.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000108 /* g_vote.h */; };
+		D1A5B0000000000000000608 /* g_duel.h in Headers */ = {isa = PBXBuildFile; fileRef = D1A5B0000000000000000605 /* g_duel.h */; };
 		D2A5C100000000000000004E /* g_item.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6621C5C58C300CD0B13 /* g_item.h */; };
 		D2A5C100000000000000004F /* g_local.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6631C5C58C300CD0B13 /* g_local.h */; };
 		D2A5C1000000000000000050 /* g_main.h in Headers */ = {isa = PBXBuildFile; fileRef = CE12D6651C5C58C300CD0B13 /* g_main.h */; };
@@ -2113,6 +2126,7 @@
 		D50232F9CDF29B0561A0A5F1 /* MapshotThumbnailView.c in Sources */ = {isa = PBXBuildFile; fileRef = 2ED568F0033A530D0DF9F821 /* MapshotThumbnailView.c */; };
 		D53BEFF0D4879EFEF1B0B77D /* ChaseView.c in Sources */ = {isa = PBXBuildFile; fileRef = 1C923406FE86A096F618B0A6 /* ChaseView.c */; };
 		D584EC3FC9B74B2DB6B8FE92 /* PingView.c in Sources */ = {isa = PBXBuildFile; fileRef = 5624F1C74F4646918DA71088 /* PingView.c */; };
+		D1A5B0000000000000000611 /* DuelView.c in Sources */ = {isa = PBXBuildFile; fileRef = D1A5B000000000000000060D /* DuelView.c */; };
 		D5A5C100000000000000000B /* bg_pmove_quake2.c in Sources */ = {isa = PBXBuildFile; fileRef = D5A5C10000000000000000A1 /* bg_pmove_quake2.c */; };
 		D5A5C100000000000000001B /* bg_pmove_quake2.c in Sources */ = {isa = PBXBuildFile; fileRef = D5A5C10000000000000000A1 /* bg_pmove_quake2.c */; };
 		D5A5C100000000000000002B /* bg_pmove_quake2.c in Sources */ = {isa = PBXBuildFile; fileRef = D5A5C10000000000000000A1 /* bg_pmove_quake2.c */; };
@@ -3396,6 +3410,7 @@
 		16EE6751E277B970FCA1F232 /* PracticeViewController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PracticeViewController.h; sourceTree = "<group>"; };
 		17BBA62F90143F5F374EF751 /* TeamScoreView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TeamScoreView.h; sourceTree = "<group>"; };
 		19388404C9634A90A13D5466 /* PingView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = PingView.h; sourceTree = "<group>"; };
+		D1A5B0000000000000000612 /* DuelView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DuelView.h; sourceTree = "<group>"; };
 		19915B0B0FF98B9128CF9005 /* g_ai_hook.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_ai_hook.h; sourceTree = "<group>"; };
 		1A75866341F13821D2FC91FA /* CrosshairView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = CrosshairView.c; sourceTree = "<group>"; };
 		1C923406FE86A096F618B0A6 /* ChaseView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ChaseView.c; sourceTree = "<group>"; };
@@ -3434,6 +3449,7 @@
 		5474DE00C143FCC8835B6267 /* g_aces_objective.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_aces_objective.c; sourceTree = "<group>"; };
 		54D4BB07F3BA5B046C09D974 /* RespawnTimerView.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = RespawnTimerView.json; sourceTree = "<group>"; };
 		5624F1C74F4646918DA71088 /* PingView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = PingView.c; sourceTree = "<group>"; };
+		D1A5B000000000000000060D /* DuelView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DuelView.c; sourceTree = "<group>"; };
 		57941D4E858E897A2E3083ED /* manifest.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = manifest.c; sourceTree = "<group>"; };
 		59216DDAE6EB4C3EBE0336A3 /* post_vs.glsl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = post_vs.glsl; sourceTree = "<group>"; };
 		5939175D43577D9AF4903198 /* r_subview.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = r_subview.h; sourceTree = "<group>"; };
@@ -4598,8 +4614,11 @@
 		D126FFD46C343DDC86C13E17 /* manifest.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = manifest.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000001 /* bg_pmove_local.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_pmove_local.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000101 /* g_vote.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_vote.c; sourceTree = "<group>"; };
+		D1A5B0000000000000000600 /* g_duel.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = g_duel.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000105 /* bg_vote.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_vote.h; sourceTree = "<group>"; };
+		D1A5B0000000000000000609 /* bg_duel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_duel.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000108 /* g_vote.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_vote.h; sourceTree = "<group>"; };
+		D1A5B0000000000000000605 /* g_duel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = g_duel.h; sourceTree = "<group>"; };
 		D1A5B0000000000000000201 /* cg_vote.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_vote.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000205 /* VoteViewController.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = VoteViewController.c; sourceTree = "<group>"; };
 		D1A5B0000000000000000209 /* VoteViewController.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = VoteViewController.json; sourceTree = "<group>"; };
@@ -5354,7 +5373,9 @@
 				E106ACFB28FF47443FB3C9FE /* PickupView.c */,
 				2E9A665C836946BF25073235 /* PickupView.json */,
 				19388404C9634A90A13D5466 /* PingView.h */,
+				D1A5B0000000000000000612 /* DuelView.h */,
 				5624F1C74F4646918DA71088 /* PingView.c */,
+				D1A5B000000000000000060D /* DuelView.c */,
 				C853849AF0A2CC2F7C531245 /* PowerupView.h */,
 				755F8C8CBA7F7C48E79A578C /* PowerupView.c */,
 				303177B0E2D33EB62F047DDC /* PowerupView.json */,
@@ -7098,6 +7119,7 @@
 				D6A5C10000000000000000A1 /* bg_pmove_race.c */,
 				CEFEEE0000000000000000C3 /* bg_tech.h */,
 				D1A5B0000000000000000105 /* bg_vote.h */,
+				D1A5B0000000000000000609 /* bg_duel.h */,
 				7610ECCDD66E323A33218A5E /* g_ai_combat.h */,
 				C81D850BEE668DE6AAC93A05 /* g_ai_combat.c */,
 				355245D6EBE40F66DCC1C282 /* g_ai_ctf.h */,
@@ -7171,8 +7193,10 @@
 				CE12D66E1C5C58C300CD0B13 /* g_util.h */,
 				CE12D66D1C5C58C300CD0B13 /* g_util.c */,
 				D1A5B0000000000000000108 /* g_vote.h */,
+				D1A5B0000000000000000605 /* g_duel.h */,
 				B0A7E5000000000000000001 /* g_weather.h */,
 				D1A5B0000000000000000101 /* g_vote.c */,
+				D1A5B0000000000000000600 /* g_duel.c */,
 				B0A7E4000000000000000001 /* g_weather.c */,
 				CE12D6701C5C58C300CD0B13 /* g_weapon.h */,
 				CE12D66F1C5C58C300CD0B13 /* g_weapon.c */,
@@ -7399,6 +7423,7 @@
 				CE05B2F0302248070012F003 /* bg_item.h in Headers */,
 				CE05B2AE3022486E0012862B /* bg_pmove.h in Headers */,
 				D1A5B0000000000000000106 /* bg_vote.h in Headers */,
+				D1A5B000000000000000060A /* bg_duel.h in Headers */,
 				D1A5B0000000000000000305 /* bg_intermission.h in Headers */,
 				D1A5B0000000000000000002 /* bg_pmove_local.h in Headers */,
 				CE05B2CD3022486E0012862B /* bg_tech.h in Headers */,
@@ -7430,6 +7455,7 @@
 				E9EAE021ED595A437A078284 /* g_ai_hook.h in Headers */,
 				CE05B2C53022486E0012862B /* g_hook.h in Headers */,
 				D1A5B0000000000000000110 /* g_vote.h in Headers */,
+				D1A5B0000000000000000606 /* g_duel.h in Headers */,
 				D1A5B0000000000000000308 /* g_intermission.h in Headers */,
 				CE05B2C73022486E0012862B /* g_item.h in Headers */,
 				CE05B2C83022486E0012862B /* g_local.h in Headers */,
@@ -7739,6 +7765,7 @@
 				CEC0FF00202601030000010A /* bg_item.h in Headers */,
 				CEC0FF002026010300000122 /* bg_pmove.h in Headers */,
 				D1A5B0000000000000000107 /* bg_vote.h in Headers */,
+				D1A5B000000000000000060B /* bg_duel.h in Headers */,
 				D1A5B0000000000000000306 /* bg_intermission.h in Headers */,
 				D1A5B0000000000000000003 /* bg_pmove_local.h in Headers */,
 				CEFEEE0000000000000000D3 /* bg_tech.h in Headers */,
@@ -7772,6 +7799,7 @@
 				61EE12F6CA92A88D58517872 /* g_ai_hook.h in Headers */,
 				CEC0FF002026010300000127 /* g_hook.h in Headers */,
 				D1A5B0000000000000000111 /* g_vote.h in Headers */,
+				D1A5B0000000000000000607 /* g_duel.h in Headers */,
 				D1A5B0000000000000000309 /* g_intermission.h in Headers */,
 				CEC0FF00202601030000011C /* g_item.h in Headers */,
 				CEC0FF00202601030000011D /* g_local.h in Headers */,
@@ -7890,6 +7918,7 @@
 				D2A5C1000000000000000033 /* bg_item.h in Headers */,
 				D2A5C1000000000000000034 /* bg_pmove.h in Headers */,
 				D2A5C1000000000000000035 /* bg_vote.h in Headers */,
+				D1A5B000000000000000060C /* bg_duel.h in Headers */,
 				D1A5B000000000000000030B /* bg_intermission.h in Headers */,
 				D2A5C1000000000000000036 /* bg_pmove_local.h in Headers */,
 				4D083582577CFE4F42B87053 /* g_ai_combat.h in Headers */,
@@ -7920,6 +7949,7 @@
 				CB46FCF2B5868B2E659B1F83 /* g_ai_hook.h in Headers */,
 				D2A5C100000000000000004C /* g_hook.h in Headers */,
 				D2A5C100000000000000004D /* g_vote.h in Headers */,
+				D1A5B0000000000000000608 /* g_duel.h in Headers */,
 				D1A5B000000000000000030C /* g_intermission.h in Headers */,
 				D2A5C100000000000000004E /* g_item.h in Headers */,
 				D2A5C100000000000000004F /* g_local.h in Headers */,
@@ -9777,6 +9807,7 @@
 				CE05B29A3022486E0012862B /* g_physics.c in Sources */,
 				CE05B2883022486E0012862B /* g_rules.c in Sources */,
 				D1A5B0000000000000000102 /* g_vote.c in Sources */,
+				D1A5B0000000000000000601 /* g_duel.c in Sources */,
 				B0A7E4000000000000000003 /* g_weather.c in Sources */,
 				D1A5B0000000000000000301 /* g_intermission.c in Sources */,
 				CE05B29B3022486E0012862B /* g_sound.c in Sources */,
@@ -9832,6 +9863,7 @@
 				E006D32F42CF342B8D5BA54A /* CameraControlsView.c in Sources */,
 				4DA60E0E0E86520782FCF112 /* DemoControlsView.c in Sources */,
 				D584EC3FC9B74B2DB6B8FE92 /* PingView.c in Sources */,
+				D1A5B0000000000000000611 /* DuelView.c in Sources */,
 				814F48F21F6B2E10A1D10BF1 /* TimeView.c in Sources */,
 				14DD3D004AD792574857585A /* ItemTimerView.c in Sources */,
 				39FADC0544F1D2D0BAF1CF06 /* WeaponBarView.c in Sources */,
@@ -9973,6 +10005,7 @@
 				CE12D7E41C5C5D6A00CD0B13 /* g_physics.c in Sources */,
 				CEFEEE00000000000000A102 /* g_rules.c in Sources */,
 				D1A5B0000000000000000103 /* g_vote.c in Sources */,
+				D1A5B0000000000000000602 /* g_duel.c in Sources */,
 				B0A7E4000000000000000004 /* g_weather.c in Sources */,
 				D1A5B0000000000000000302 /* g_intermission.c in Sources */,
 				CEFF1298277D439B001E1500 /* g_sound.c in Sources */,
@@ -10027,6 +10060,7 @@
 				FE14562A6928D2D3C96B4543 /* CameraControlsView.c in Sources */,
 				4932286FA54FFE0479DD188C /* DemoControlsView.c in Sources */,
 				B8A5AAD33BD44C1EA2F1800F /* PingView.c in Sources */,
+				D1A5B0000000000000000610 /* DuelView.c in Sources */,
 				5638E4EA8D41AFE5849D7894 /* TimeView.c in Sources */,
 				526E8E96F956C4105DE5EE22 /* ItemTimerView.c in Sources */,
 				DD02E1ABB673209C4A8D0EFC /* WeaponBarView.c in Sources */,
@@ -10485,6 +10519,7 @@
 				CEC0FF002026010300000108 /* g_physics.c in Sources */,
 				CEFEEE00000000000000A103 /* g_rules.c in Sources */,
 				D1A5B0000000000000000104 /* g_vote.c in Sources */,
+				D1A5B0000000000000000603 /* g_duel.c in Sources */,
 				B0A7E4000000000000000005 /* g_weather.c in Sources */,
 				D1A5B0000000000000000303 /* g_intermission.c in Sources */,
 				CEC0FF002026010300000109 /* g_sound.c in Sources */,
@@ -10540,6 +10575,7 @@
 				C085E3159720D0EEC6C6372D /* CameraControlsView.c in Sources */,
 				4F0FA3FF26DFBC1FF49D2A63 /* DemoControlsView.c in Sources */,
 				863226968B6B482FB9B13CD1 /* PingView.c in Sources */,
+				D1A5B000000000000000060E /* DuelView.c in Sources */,
 				CEE21B7B45DA97BAA8A5395F /* TimeView.c in Sources */,
 				19D10ECF427DC93790501A5F /* ItemTimerView.c in Sources */,
 				E10D01F620BB74E4166A8E7F /* WeaponBarView.c in Sources */,
@@ -10738,6 +10774,7 @@
 				D2A5C100000000000000002A /* g_physics.c in Sources */,
 				D2A5C100000000000000002B /* g_rules.c in Sources */,
 				D2A5C100000000000000002C /* g_vote.c in Sources */,
+				D1A5B0000000000000000604 /* g_duel.c in Sources */,
 				B0A7E4000000000000000006 /* g_weather.c in Sources */,
 				D1A5B000000000000000030A /* g_intermission.c in Sources */,
 				D2A5C100000000000000002D /* g_sound.c in Sources */,
@@ -10792,6 +10829,7 @@
 				E937CDDABD9E664EDD139955 /* CameraControlsView.c in Sources */,
 				86605B56F326AB08CF8B574D /* DemoControlsView.c in Sources */,
 				AD9B2D464FD840D5A031FC6A /* PingView.c in Sources */,
+				D1A5B000000000000000060F /* DuelView.c in Sources */,
 				8DEB3D3652F455759D3ECC1B /* TimeView.c in Sources */,
 				E96D0938AC80E3D3C5B49544 /* ItemTimerView.c in Sources */,
 				5D26ECD45D3B9CEDA1FCE596 /* WeaponBarView.c in Sources */,
