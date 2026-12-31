@@ -765,6 +765,7 @@
 		ACE7E5000000000000000C0C /* check_g_aces_spawn.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0C /* check_g_aces_spawn.c */; };
 		ACE7E5000000000000000C0D /* check_g_aces_weapon.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0D /* check_g_aces_weapon.c */; };
 		ACE7E5000000000000000C0E /* check_g_aces_wreck.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0E /* check_g_aces_wreck.c */; };
+		ACE7E5000000000000000C7A /* check_g_aces_tree.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B7A /* check_g_aces_tree.c */; };
 		ACE9D379621CD9D7412DC2E6 /* check_g_aces_vehicle.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE9FDFB5FEDE8983CA5C1B8 /* check_g_aces_vehicle.c */; };
 		ACE7E5000000000000000C0F /* tests_g_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E5000000000000000B0F /* tests_g_aces.c */; };
 		ACE7E50000000000000000E0 /* tests_aces.c in Sources */ = {isa = PBXBuildFile; fileRef = ACE7E50000000000000000DE /* tests_aces.c */; };
@@ -3751,6 +3752,7 @@
 		ACE7E5000000000000000B0C /* check_g_aces_spawn.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_spawn.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0D /* check_g_aces_weapon.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_weapon.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0E /* check_g_aces_wreck.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_wreck.c; sourceTree = "<group>"; };
+		ACE7E5000000000000000B7A /* check_g_aces_tree.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_tree.c; sourceTree = "<group>"; };
 		ACE9FDFB5FEDE8983CA5C1B8 /* check_g_aces_vehicle.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = check_g_aces_vehicle.c; sourceTree = "<group>"; };
 		ACE7E5000000000000000B0F /* tests_g_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tests_g_aces.c; sourceTree = "<group>"; };
 		ACE7E50000000000000000DE /* tests_aces.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tests_aces.c; sourceTree = "<group>"; };
@@ -6388,6 +6390,7 @@
 				ACE7E5000000000000000B0C /* check_g_aces_spawn.c */,
 				ACE7E5000000000000000B0D /* check_g_aces_weapon.c */,
 				ACE7E5000000000000000B0E /* check_g_aces_wreck.c */,
+				ACE7E5000000000000000B7A /* check_g_aces_tree.c */,
 				ACE9FDFB5FEDE8983CA5C1B8 /* check_g_aces_vehicle.c */,
 				ACE7E5000000000000000B0F /* tests_g_aces.c */,
 				ACE7E50000000000000000DE /* tests_aces.c */,
@@ -9680,6 +9683,7 @@
 				ACE7E5000000000000000C0C /* check_g_aces_spawn.c in Sources */,
 				ACE7E5000000000000000C0D /* check_g_aces_weapon.c in Sources */,
 				ACE7E5000000000000000C0E /* check_g_aces_wreck.c in Sources */,
+				ACE7E5000000000000000C7A /* check_g_aces_tree.c in Sources */,
 				ACE9D379621CD9D7412DC2E6 /* check_g_aces_vehicle.c in Sources */,
 				ACE7E5000000000000000C0F /* tests_g_aces.c in Sources */,
 				ACE7E50000000000000000E0 /* tests_aces.c in Sources */,
