@@ -2285,7 +2285,10 @@ static void Pm_FlightStep(void) {
     // not as it lands on its wheels and its skid, wings level, with its nose up
     const bool tipped = fabsf(Pm_Roll(right, up)) > 20.f || forward.z < -sinf(Radians(15.f));
 
-    if (tipped && Pm_Penetration(a, forward, right, up) > PM_TIP_REACH && Pm_Penetration(a, forward, right, up) > Pm_Penetration(a, f, r, u)) {
+    // how deep it is in the ground as it lies, which is asked of it once, and only if it is tipped
+    const float deep = tipped ? Pm_Penetration(a, forward, right, up) : 0.f;
+
+    if (deep > PM_TIP_REACH && deep > Pm_Penetration(a, f, r, u)) {
       forward = f, right = r, up = u;
       pm->s.angularVelocity = Vec3_Zero();
       mishaps |= fabsf(Pm_Roll(right, up)) > 20.f ? PM_MISHAP_WINGTIP : PM_MISHAP_FUSELAGE;
