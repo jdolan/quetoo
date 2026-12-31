@@ -167,10 +167,82 @@ START_TEST(aircraft_strikes_a_trunk) {
 } END_TEST
 
 /**
+ * @brief The bytes that the game wrote since its last multicast, and the aircraft-in-a-tree effects that it multicast.
+ */
+static int32_t treeBytes[16], numTreeBytes, treeEvents;
+
+static void Test_TreeWriteByte(const int32_t c) {
+  if (numTreeBytes < lengthof(treeBytes)) {
+    treeBytes[numTreeBytes++] = c;
+  }
+}
+
+static void Test_TreeMulticast(const Vec3 org, Multicast to) {
+  treeEvents += numTreeBytes >= 2 && treeBytes[1] == AE_TREE;
+  numTreeBytes = 0;
+}
+
+/**
+ * @brief An aircraft in a tree is heard once for each meeting: through a crown for as long as it stays, and into its trunk
+ * as well, it is one crash; and it is heard again only once it has been clear of the trees for a moment.
+ */
+START_TEST(aircraft_in_a_tree_is_heard_once) {
+
+  const PMoveAircraft *a = Pm_Aircraft(Pm_AircraftIndex("sopwith-camel"));
+  const int32_t index = Pm_AircraftIndex("sopwith-camel");
+  ck_assert_ptr_nonnull(a);
+
+  const VegetationTree tree = { .origin = MakeVec3(0.f, 0.f, 0.f), .height = 40.f };
+
+  GameClient *cl = Test_TreeFlier(index, MakeVec3(0.f, 0.f, .9f * tree.height), 40.f, &tree);
+  gi.WriteByte = Test_TreeWriteByte;
+  gi.Multicast = Test_TreeMulticast;
+  numTreeBytes = treeEvents = 0;
+
+  // a second in the crown, a frame at a time, as fast as it entered
+  for (int32_t i = 0; i < QUETOO_TICK_RATE; i++) {
+    cl->ps.pmState.velocity = cl->entity->velocity = MakeVec3(40.f, 0.f, 0.f);
+    G_CollideAircraft(cl);
+    gameLevel.time += QUETOO_TICK_MILLIS;
+  }
+  ck_assert_int_eq(treeEvents, 1);
+
+  // and then its trunk, in the same meeting
+  cl->ps.pmState.origin = cl->entity->s.origin = MakeVec3(0.f, 0.f, 4.f);
+  for (int32_t i = 0; i < 4; i++) {
+    cl->ps.pmState.velocity = cl->entity->velocity = MakeVec3(80.f, 0.f, 0.f);
+    G_CollideAircraft(cl);
+    gameLevel.time += QUETOO_TICK_MILLIS;
+  }
+  ck_assert_int_eq(treeEvents, 1);
+
+  // clear of the trees for a second, it meets them again
+  cl->ps.pmState.origin = cl->entity->s.origin = MakeVec3(0.f, 200.f, 4.f);
+  for (int32_t i = 0; i < QUETOO_TICK_RATE; i++) {
+    G_CollideAircraft(cl);
+    gameLevel.time += QUETOO_TICK_MILLIS;
+  }
+  ck_assert_int_eq(treeEvents, 1);
+
+  cl->ps.pmState.origin = cl->entity->s.origin = MakeVec3(0.f, 0.f, .9f * tree.height);
+  cl->ps.pmState.velocity = cl->entity->velocity = MakeVec3(40.f, 0.f, 0.f);
+  G_CollideAircraft(cl);
+  ck_assert_int_eq(treeEvents, 2);
+
+  // too slow for a crown to be struck, it is not heard
+  G_ForgetTouches(NULL);
+  treeEvents = 0;
+  cl->ps.pmState.velocity = cl->entity->velocity = MakeVec3(PM_COLLISION_TOUCH - 1.f, 0.f, 0.f);
+  G_CollideAircraft(cl);
+  ck_assert_int_eq(treeEvents, 0);
+} END_TEST
+
+/**
  * @see tests_g_aces.h
  */
 void Test_AddGameTreeTests(TCase *tcase) {
 
   tcase_add_test(tcase, aircraft_is_slowed_in_a_crown);
   tcase_add_test(tcase, aircraft_strikes_a_trunk);
+  tcase_add_test(tcase, aircraft_in_a_tree_is_heard_once);
 }
