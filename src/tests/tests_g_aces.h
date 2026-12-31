@@ -391,6 +391,11 @@ void Test_AddGameVehicleTests(TCase *tcase);
 void Test_AddGameWreckTests(TCase *tcase);
 
 /**
+ * @brief Adds the tests of an aircraft that strikes a tree.
+ */
+void Test_AddGameTreeTests(TCase *tcase);
+
+/**
  * @brief Adds the tests of how the bots fight, in check_g_aces_ai.c, to the test case.
  */
 void Test_AddGameAiTests(TCase *tcase);

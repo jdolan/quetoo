@@ -240,6 +240,7 @@ check_g_aces_SOURCES = \
 	check_g_aces_scenario.c \
 	check_g_aces_score.c \
 	check_g_aces_spawn.c \
+	check_g_aces_tree.c \
 	check_g_aces_vehicle.c \
 	check_g_aces_weapon.c \
 	check_g_aces_wreck.c \

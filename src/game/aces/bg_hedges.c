@@ -52,13 +52,7 @@ bool Hedges_IsPlant(HedgeModel model) {
  * its segment is found in the file.
  */
 static uint64_t Hedges_Seed(const HedgeSegment *s, int32_t i) {
-  uint32_t bits[4];
-  memcpy(&bits[0], &s->a.x, 4), memcpy(&bits[1], &s->a.y, 4), memcpy(&bits[2], &s->b.x, 4), memcpy(&bits[3], &s->b.y, 4);
-  uint64_t h = Vegetation_Mix64(0x4845444745ull);
-  for (int32_t k = 0; k < 4; k++) {
-    h = Vegetation_Mix64(h ^ bits[k]) + 0x9e3779b97f4a7c15ull;
-  }
-  return Vegetation_Mix64(h ^ (uint64_t) i);
+  return Vegetation_Mix64(Vegetation_SegmentSeed(Vegetation_Mix64(0x4845444745ull), s->a, s->b) ^ (uint64_t) i);
 }
 
 /**
@@ -68,7 +62,7 @@ static bool Hedges_Stand(Hedges *hedges, const HedgesImports *imports, Vec2 poin
                          HedgePiece *out) {
 
   const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &hedges->top);
-  if (tr.fraction >= 1.f || tr.startSolid || tr.plane.normal.z < HEDGE_STEEPEST || (tr.surface & SURF_SKY)) {
+  if (!Vegetation_Stands(&tr, HEDGE_STEEPEST, SURF_SKY)) {
     return false;
   }
 
@@ -348,27 +342,4 @@ int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t c
   }
 
   return count;
-}
-
-/**
- * @see bg_hedges.h
- */
-uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY) {
-
-  HedgePiece *pieces = imports->allocate(4096 * sizeof(HedgePiece));
-  uint64_t h = 0;
-
-  for (int32_t y = loY; y <= hiY; y++) {
-    for (int32_t x = loX; x <= hiX; x++) {
-      const int32_t n = Hedges_PlaceCell(hedges, imports, x, y, pieces, 4096);
-      for (int32_t i = 0; i < n; i++) {
-        uint32_t bits[3];
-        memcpy(&bits[0], &pieces[i].origin.x, 4), memcpy(&bits[1], &pieces[i].origin.y, 4), memcpy(&bits[2], &pieces[i].origin.z, 4);
-        h = Vegetation_Mix64(h ^ bits[0] ^ ((uint64_t) bits[1] << 21) ^ ((uint64_t) bits[2] << 42) ^ (uint64_t) pieces[i].model) + 0x9e3779b97f4a7c15ull;
-      }
-    }
-  }
-
-  imports->deallocate(pieces);
-  return h;
 }

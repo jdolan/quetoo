@@ -36,6 +36,29 @@ uint64_t Vegetation_Mix64(uint64_t z) {
 /**
  * @see bg_vegetation.h
  */
+uint64_t Vegetation_Mix(uint64_t h, uint64_t bits) {
+  return Vegetation_Mix64(h ^ bits) + 0x9e3779b97f4a7c15ull;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
+uint64_t Vegetation_SegmentSeed(uint64_t h, Vec2 a, Vec2 b) {
+
+  const float ends[4] = { a.x, a.y, b.x, b.y };
+
+  for (int32_t k = 0; k < 4; k++) {
+    uint32_t bits;
+    memcpy(&bits, &ends[k], sizeof(bits));
+    h = Vegetation_Mix(h, bits);
+  }
+
+  return h;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
 float Vegetation_SplitMix(uint64_t *state) {
   return (float) (Vegetation_Mix64(*state += 0x9e3779b97f4a7c15ull) >> 40) / (float) (1ull << 24);
 }
@@ -507,7 +530,6 @@ static void Vegetation_Parse(Vegetation *vegetation, VegetationSpecies *species,
   species->steepest = cosf(Radians(slope)) - 1e-6f;
 
   species->seed = (uint64_t) imports->value(def, "seed")->integer;
-  species->state = species->seed;
 
   species->cell = imports->value(def, "cell")->value;
 }
@@ -599,6 +621,13 @@ CollisionTrace Vegetation_TraceGround(CollisionTrace (*trace)(const Vec3, const 
   }
 
   return tr;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
+bool Vegetation_Stands(const CollisionTrace *tr, float steepest, int32_t refuse) {
+  return !tr->startSolid && tr->fraction < 1.f && tr->plane.normal.z >= steepest && !(tr->surface & refuse);
 }
 
 /**
@@ -768,7 +797,7 @@ void Vegetation_Free(Vegetation *vegetation) {
 /**
  * @see bg_vegetation.h
  */
-int32_t Vegetation_Count(const VegetationSpecies *species, float density) {
+int32_t Vegetation_Count(const VegetationSpecies *species) {
 
   if (!species->model[0]) {
     return 0;
@@ -781,7 +810,7 @@ int32_t Vegetation_Count(const VegetationSpecies *species, float density) {
   // the trees that the forest holds at this density: so many to the hectare of it, whatever the map's size
   const float hectares = species->size.x * species->size.y * species->forest / 10000.f;
 
-  return (int32_t) lroundf(species->perHectare * hectares * Maxf(density, 0.f));
+  return (int32_t) lroundf(species->perHectare * hectares * VEGETATION_DENSITY);
 }
 
 /**
@@ -798,7 +827,6 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
   }
 
   species->trees = Vegetation_Alloc(vegetation, Maxi(species->numPlanted, 1) * sizeof(VegetationTree));
-  species->capacity = species->numPlanted;
 
   float top = species->origin.z;
 
@@ -807,12 +835,7 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
     const Vec2 a = MakeVec2(species->rows[r].x, species->rows[r].y), b = MakeVec2(species->rows[r].z, species->rows[r].w);
     const int32_t n = (int32_t) lroundf(Vec2_Distance(a, b) / species->spacing) + 1;
 
-    uint32_t bits[4];
-    memcpy(&bits[0], &a.x, 4), memcpy(&bits[1], &a.y, 4), memcpy(&bits[2], &b.x, 4), memcpy(&bits[3], &b.y, 4);
-    uint64_t seed = Vegetation_Mix64(species->seed);
-    for (int32_t k = 0; k < 4; k++) {
-      seed = Vegetation_Mix64(seed ^ bits[k]) + 0x9e3779b97f4a7c15ull;
-    }
+    const uint64_t seed = Vegetation_SegmentSeed(Vegetation_Mix64(species->seed), a, b);
 
     for (int32_t k = 0; k < n; k++) {
 
@@ -826,7 +849,7 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
 
       const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &top);
 
-      if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < species->steepest || (tr.surface & (SURF_NO_DRAW | SURF_SKY))) {
+      if (!Vegetation_Stands(&tr, species->steepest, SURF_NO_DRAW | SURF_SKY)) {
         continue;
       }
 
@@ -842,11 +865,11 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
 /**
  * @see bg_vegetation.h
  */
-void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_t count) {
+void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species) {
 
   const VegetationImports *imports = &vegetation->imports;
 
-  if (!species->model[0]) {
+  if (!species->model[0] || species->numTrees) {
     return;
   }
 
@@ -855,18 +878,8 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
     return;
   }
 
-  if (count > species->capacity) {
-    const int32_t capacity = Maxi(count, species->capacity + species->capacity / 2);
-
-    VegetationTree *grown = Vegetation_Alloc(vegetation, capacity * sizeof(VegetationTree));
-    if (species->trees) {
-      memcpy(grown, species->trees, species->numTrees * sizeof(VegetationTree));
-      imports->deallocate(species->trees);
-    }
-
-    species->trees = grown;
-    species->capacity = capacity;
-  }
+  const int32_t count = Vegetation_Count(species);
+  species->trees = Vegetation_Alloc(vegetation, Maxi(count, 1) * sizeof(VegetationTree));
 
   const Vec2 mins = Vec2_Subtract(Vec3_XY(species->origin), Vec2_Scale(species->size, .5f));
 
@@ -874,31 +887,34 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
   // ground is forest: no map falls short of its density by having too little
   const int64_t tries = (int64_t) ((100.0 * count + 1000.0) / Maxf(species->forest, 1e-4f));
 
-  while (species->numTrees < count && species->tries < tries) {
+  uint64_t state = species->seed;
+  int64_t tried = 0;
 
-    species->tries++;
+  // the height that the ground is traced from, lowered under a sky
+  float top = species->origin.z;
 
-    uint64_t *state = &species->state;
+  while (species->numTrees < count && tried < tries) {
+
+    tried++;
 
     // the draws are the same as when a mask gave a chance, so that a map's trees stand where they did
-    const float fx = Vegetation_SplitMix(state), fy = Vegetation_SplitMix(state);
-    Vegetation_SplitMix(state);
-    const float yaw = Vegetation_SplitMix(state) * 360.f;
-    const float height = Mixf(species->heights.x, species->heights.y, Vegetation_SplitMix(state));
+    const float fx = Vegetation_SplitMix(&state), fy = Vegetation_SplitMix(&state);
+    Vegetation_SplitMix(&state);
+    const float yaw = Vegetation_SplitMix(&state) * 360.f;
+    const float height = Mixf(species->heights.x, species->heights.y, Vegetation_SplitMix(&state));
 
     // a tree stands in the forest, and nowhere else
     if (species->mask && Vegetation_MaskSample(species->mask, species->maskWidth, species->maskHeight, fx, fy) < species->threshold) {
       continue;
     }
 
-    const Vec3 point = MakeVec3(mins.x + fx * species->size.x, mins.y + fy * species->size.y, species->origin.z);
+    const Vec2 point = MakeVec2(mins.x + fx * species->size.x, mins.y + fy * species->size.y);
 
     // the world alone: this runs as the level loads, when the frame has no entities to trace
-    const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
-    const CollisionTrace tr = imports->trace(point, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+    const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &top);
 
-    // nor on what is not drawn, as the hull that a building stands in is not
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < species->steepest || (tr.surface & SURF_NO_DRAW)) {
+    // nor on the sky, or on what is not drawn, as the hull that a building stands in is not
+    if (!Vegetation_Stands(&tr, species->steepest, SURF_NO_DRAW | SURF_SKY)) {
       continue;
     }
 
@@ -915,7 +931,7 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
 
   if (species->numTrees < count) {
     Vegetation_Warn(vegetation, "misc_vegetation @ %s: placed only %d of %d in %" PRId64 " tries\n", vtos(species->origin),
-                    species->numTrees, count, species->tries);
+                    species->numTrees, count, tried);
   }
 }
 
@@ -940,7 +956,7 @@ static uint64_t Vegetation_HashFloat(uint64_t h, float f) {
   uint32_t bits;
   memcpy(&bits, &f, sizeof(bits));
 
-  return Vegetation_Mix64(h ^ bits) + 0x9e3779b97f4a7c15ull;
+  return Vegetation_Mix(h, bits);
 }
 
 /**
@@ -955,7 +971,7 @@ uint64_t Vegetation_Hash(const Vegetation *vegetation) {
     const VegetationSpecies *species = &vegetation->species[i];
 
     for (const char *c = species->model; *c; c++) {
-      h = Vegetation_Mix64(h ^ (uint8_t) *c) + 0x9e3779b97f4a7c15ull;
+      h = Vegetation_Mix(h, (uint8_t) *c);
     }
 
     h = Vegetation_Mix64(h ^ (uint64_t) species->numTrees);

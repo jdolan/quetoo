@@ -45,11 +45,6 @@
 #define CG_HEDGE_PER_FRAME 12
 
 /**
- * @brief The most pieces a cell holds, and the cells held.
- */
-#define CG_HEDGE_MAX_PIECES 4096
-
-/**
  * @brief How far a hedge leans, as a tree and grass do, and how fast its leaves shiver. A hedge is a dense, clipped bush 2.3 m
  * high, stiffer than a tree is tall: in a breeze of 3 m/s its top moves by 3 cm or so, and in a strong wind of 10 m/s by a
  * dozen. The wind and the propellers' wakes are read for each vertex where it stands, so that neighbours lean alike and
@@ -95,20 +90,6 @@ static struct {
   HedgePiece *pieces;
   RenderInstance *instances;
 } module;
-
-/**
- * @brief The allocator that the hedges use: the level's.
- */
-static void *Cg_hedges_alloc(size_t size) {
-  return cgi.Malloc(size, MEM_TAG_CGAME_LEVEL);
-}
-
-/**
- * @brief The trace that places a hedge on the ground.
- */
-static CollisionTrace Cg_hedges_trace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
-  return cgi.BoxTrace(start, end, bounds, headNode, contents);
-}
 
 /**
  * @brief Lets go of a cell, which keeps its buffers.
@@ -262,7 +243,7 @@ static bool Cg_hedges_place(int32_t cx, int32_t cy) {
   cell->cx = cx;
   cell->cy = cy;
 
-  const int32_t count = Hedges_PlaceCell(module.hedges, &module.imports, cx, cy, module.pieces, CG_HEDGE_MAX_PIECES);
+  const int32_t count = Hedges_PlaceCell(module.hedges, &module.imports, cx, cy, module.pieces, HEDGES_MAX_PIECES);
 
   for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
     Cg_hedges_group(&cell->groups[m], module.models[m], (HedgeModel) m, module.pieces, count);
@@ -304,8 +285,8 @@ static void Cg_misc_hedges_PostInit(void) {
   }
 
   module.imports = (HedgesImports) {
-    .trace = Cg_hedges_trace,
-    .allocate = Cg_hedges_alloc,
+    .trace = cgi.BoxTrace,
+    .allocate = Cg_VegetationAlloc,
     .deallocate = cgi.Free,
   };
 
@@ -324,8 +305,8 @@ static void Cg_misc_hedges_PostInit(void) {
     }
   }
 
-  module.pieces = cgi.Malloc(CG_HEDGE_MAX_PIECES * sizeof(HedgePiece), MEM_TAG_CGAME_LEVEL);
-  module.instances = cgi.Malloc(CG_HEDGE_MAX_PIECES * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL);
+  module.pieces = cgi.Malloc(HEDGES_MAX_PIECES * sizeof(HedgePiece), MEM_TAG_CGAME_LEVEL);
+  module.instances = cgi.Malloc(HEDGES_MAX_PIECES * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL);
 
   Cg_Debug("hedges: %d segments, %d runs, %.0f m\n", module.hedges->numSegments, module.hedges->numRuns, module.hedges->metres);
 }

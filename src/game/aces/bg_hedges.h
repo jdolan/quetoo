@@ -162,6 +162,11 @@ void Hedges_Free(Hedges *hedges, const HedgesImports *imports);
 int64_t Hedges_CellKey(int32_t cx, int32_t cy);
 
 /**
+ * @brief The most pieces that a cell holds.
+ */
+#define HEDGES_MAX_PIECES 4096
+
+/**
  * @brief Places the bushes and the pieces of wall that stand in a cell, on the ground beneath them. A place with no ground, or
  * on a slope too steep to hold a hedge, has none.
  * @param cx The cell's index east, a multiple of `HEDGE_CELL` from the origin, and `cy` its index north.
@@ -169,8 +174,3 @@ int64_t Hedges_CellKey(int32_t cx, int32_t cy);
  * @return The number placed.
  */
 int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgePiece *out, int32_t max);
-
-/**
- * @return A hash of the pieces placed in the cells from `lo` to `hi` inclusive, which a client and a server compare.
- */
-uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY);

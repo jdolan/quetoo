@@ -36,8 +36,7 @@
 
 /**
  * @brief The trees stand at this multiple of each `misc_vegetation`'s `density`. The map's own is the trees
- * to the hectare that a light map holds, and what a pilot sees is twice that: the woods that a player chose
- * as their medium setting, before the choice was taken away.
+ * to the hectare that a light map holds, and what a pilot sees is twice that.
  */
 #define VEGETATION_DENSITY 2.f
 
@@ -73,6 +72,17 @@
  * @return The finished value of the splitmix64 generator for `z`, which is a good hash of it.
  */
 uint64_t Vegetation_Mix64(uint64_t z);
+
+/**
+ * @return The hash `h` mixed with `bits`: the step of every hash here, of a tree, a row or a hedge.
+ */
+uint64_t Vegetation_Mix(uint64_t h, uint64_t bits);
+
+/**
+ * @return The hash of a segment from `a` to `b`, from the hash `h` that tells the kind of thing placed along it, by the bits of its
+ * ends, so that what is placed stands the same wherever the segment is found in the borders file.
+ */
+uint64_t Vegetation_SegmentSeed(uint64_t h, Vec2 a, Vec2 b);
 
 /**
  * @return The next number of the sequence `state`, from 0 to 1, by splitmix64.
@@ -252,11 +262,10 @@ typedef struct {
   float cell;
 
   /**
-   * @brief Every tree placed, in the order of the tries, and the state of the sequence and the count of tries, where
-   * the last left off, so that a count placed later places more from there, and none twice.
+   * @brief Every tree placed, in the order of the tries.
    */
   VegetationTree *trees;
-  int32_t numTrees, capacity;
+  int32_t numTrees;
 
   /**
    * @brief For the orchards' trees alone, which no entity defines: the rows that they are planted along, as `x1 y1 x2 y2`
@@ -265,8 +274,6 @@ typedef struct {
   Vec4 *rows;
   int32_t numRows, numPlanted;
   float spacing;
-  uint64_t state;
-  int64_t tries;
 } VegetationSpecies;
 
 /**
@@ -346,6 +353,12 @@ typedef struct {
 CollisionTrace Vegetation_TraceGround(CollisionTrace (*trace)(const Vec3, const Vec3, const Box3, int32_t, int32_t), Vec2 point, float *top);
 
 /**
+ * @return True if a trace from `Vegetation_TraceGround` found a place for a plant to stand: ground that it does not start in, whose
+ * slope is no steeper than `steepest`, a cosine, and whose surface has none of the `refuse` flags.
+ */
+bool Vegetation_Stands(const CollisionTrace *tr, float steepest, int32_t refuse);
+
+/**
  * @brief The height that a trace to the ground starts from before a sky is found.
  */
 #define VEGETATION_TRACE_TOP 4096.f
@@ -361,17 +374,16 @@ Vegetation *Vegetation_Load(const VegetationImports *imports);
 void Vegetation_Free(Vegetation *vegetation);
 
 /**
- * @return The count of trees that a species holds at the density, as a multiple of the map's `density`.
+ * @return The count of trees that a species holds: `VEGETATION_DENSITY` times the map's `density`, or its rows' count.
  */
-int32_t Vegetation_Count(const VegetationSpecies *species, float density);
+int32_t Vegetation_Count(const VegetationSpecies *species);
 
 /**
- * @brief Places trees until `count` of them are placed, or its tries, which are a hundred for each and a thousand
- * more, are spent: from where the last left off, so that the first are the same for every count. The trees stand
- * on the ground beneath the entity's origin, by the mask, on slopes no steeper than it allows, and clear of the
- * map's models.
+ * @brief Places a species' trees, once: `Vegetation_Count` of them, or as many as its tries, which are a hundred for each
+ * and a thousand more, find. The trees stand on the ground beneath the entity's origin, by the mask, on slopes no
+ * steeper than it allows, and clear of the map's models. A species with trees is not placed again.
  */
-void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_t count);
+void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species);
 
 /**
  * @return The count of trees placed, in all.
