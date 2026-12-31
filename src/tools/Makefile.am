@@ -67,6 +67,7 @@ EXTRA_DIST = \
 	terrainfu/town.py \
 	terrainfu/water.py \
 	terrainfu/window.py \
+	terrainfu/detailmap.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
 	test_roadnet.py \

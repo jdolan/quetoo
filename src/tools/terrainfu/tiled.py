@@ -229,6 +229,13 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     return grp
   first_pic = pics[0]
   grp.plan = planmod.make_plan(inp, first_pic.preset, first_pic.seed, inp.coarse_front, notes=(lambda n, s: notes(n, s, first.output)) if notes else None)
+  detail_args = next((a for a in argl if getattr(a, "detail_image", None)), None)
+  if detail_args is not None:
+    from . import detailmap
+    began = time.time()
+    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, detail_args.detail_pixels or min(inp.pixels, 4096))
+    if notes:
+      notes("detail map", time.time() - began, first.output)
   texel = inp.size[0] / inp.pixels
   want_relief = any(p.relief for p in pics)
   if want_relief:
