@@ -936,6 +936,26 @@ PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]) {
 }
 
 /**
+ * @return The control `to`, no further from `from` than its travel allows in `dt` seconds, `seconds` end to end.
+ */
+static float Pm_Slew(float from, float to, float seconds, float dt) {
+
+  const float most = 2.f * dt / seconds;
+
+  return from + Clampf(to - from, -most, most);
+}
+
+/**
+ * @see g_aces_flight.h
+ */
+void Pm_SlewControls(PMoveControls *controls, const PMoveControls *previous, float dt) {
+
+  controls->aileron = Pm_Slew(previous->aileron, controls->aileron, PM_STICK_TRAVEL_AILERON, dt);
+  controls->elevator = Pm_Slew(previous->elevator, controls->elevator, PM_STICK_TRAVEL_ELEVATOR, dt);
+  controls->rudder = Pm_Slew(previous->rudder, controls->rudder, PM_STICK_TRAVEL_RUDDER, dt);
+}
+
+/**
  * @see g_aces_flight.h
  */
 void Pm_SlumpCreep(PMoveControls *controls, float dt) {
