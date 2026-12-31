@@ -30,6 +30,7 @@ const char *const hedgeModels[HEDGE_NUM_MODELS] = {
   "models/mapobjects/stonewall/wall1",
   "models/mapobjects/stonewall/wall2",
   "models/mapobjects/stonewall/wall3",
+  "models/mapobjects/stonewall/wall4",
   "models/mapobjects/stonewall/wall-end",
 };
 
@@ -156,7 +157,11 @@ static void Hedges_PlaceWall(const HedgesImports *imports, const HedgeSegment *s
     const float at = end ? (i < 0 ? .5f * HEDGE_WALL_END_LENGTH : length - .5f * HEDGE_WALL_END_LENGTH)
                          : HEDGE_WALL_END_LENGTH + (i + .5f) * piece;
 
-    const HedgeModel model = end ? HEDGE_MODEL_WALL_END : (HedgeModel) (HEDGE_MODEL_WALL1 + Mini((int32_t) (3.f * Vegetation_SplitMix(&state)), 2));
+    // the tumbled piece, wall4, one in ten, and wall1 to wall3 for the rest
+    const float pick = Vegetation_SplitMix(&state);
+    const HedgeModel model = end ? HEDGE_MODEL_WALL_END
+                                 : pick < .1f ? HEDGE_MODEL_WALL4
+                                              : (HedgeModel) (HEDGE_MODEL_WALL1 + Mini((int32_t) (3.f * (pick - .1f) / .9f), 2));
 
     const float turn = (i == n) ? 180.f : 0.f;
 
@@ -172,12 +177,12 @@ static void Hedges_PlaceWall(const HedgesImports *imports, const HedgeSegment *s
 Hedges *Hedges_Load(const void *data, size_t size, const HedgesImports *imports) {
 
   const byte *p = data;
-  if (size < 12 || Hedges_ReadU32(p) != HEDGES_MAGIC || Hedges_ReadU32(p + 4) != HEDGES_VERSION) {
+  if (size < 8 || Hedges_ReadU32(p) != HEDGES_VERSION) {
     return NULL;
   }
 
-  const int32_t count = (int32_t) Hedges_ReadU32(p + 8);
-  if (count <= 0 || size < 12 + (size_t) count * 17) {
+  const int32_t count = (int32_t) Hedges_ReadU32(p + 4);
+  if (count <= 0 || size < 8 + (size_t) count * 17) {
     return NULL;
   }
 
@@ -187,7 +192,7 @@ Hedges *Hedges_Load(const void *data, size_t size, const HedgesImports *imports)
   float metres = 0.f;
 
   for (int32_t i = 0; i < count; i++) {
-    const byte *q = p + 12 + (size_t) i * 17;
+    const byte *q = p + 8 + (size_t) i * 17;
     segments[i] = (HedgeSegment) {
       .a = MakeVec2(Hedges_ReadFloat(q), Hedges_ReadFloat(q + 4)),
       .b = MakeVec2(Hedges_ReadFloat(q + 8), Hedges_ReadFloat(q + 12)),

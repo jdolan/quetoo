@@ -33,11 +33,10 @@
  */
 
 /**
- * @brief The file's magic and version, and its layout: the magic and the version as 32-bit integers, then the count of
- * segments, then each segment's four 32-bit floats, `x1 y1 x2 y2`, in world units, and its kind as a byte, all little
- * endian.
+ * @brief The file's version and its layout, as `terrainfu`'s `borders.write_borders_dat` writes it: the version and then the
+ * count of segments as 32-bit integers, then each segment's four 32-bit floats, `x1 y1 x2 y2`, in world units with y to
+ * the north, and its kind as a byte, all little endian.
  */
-#define HEDGES_MAGIC 0x31444842 // "BHD1"
 #define HEDGES_VERSION 1
 
 /**
@@ -55,7 +54,7 @@ typedef struct {
 } HedgeSegment;
 
 /**
- * @brief The models that stand along a border, which the client game draws each as its own instances: four bushes, three
+ * @brief The models that stand along a border, which the client game draws each as its own instances: four bushes, four
  * pieces of wall and its end.
  */
 typedef enum {
@@ -66,6 +65,7 @@ typedef enum {
   HEDGE_MODEL_WALL1,
   HEDGE_MODEL_WALL2,
   HEDGE_MODEL_WALL3,
+  HEDGE_MODEL_WALL4,
   HEDGE_MODEL_WALL_END,
   HEDGE_NUM_MODELS
 } HedgeModel;

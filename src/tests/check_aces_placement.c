@@ -764,7 +764,7 @@ static void Test_VegetationNear(const VegetationTree *tree, void *data) {
  */
 static size_t Test_Borders(byte *out, const HedgeSegment *segments, int32_t count) {
 
-  const uint32_t head[3] = { HEDGES_MAGIC, HEDGES_VERSION, (uint32_t) count };
+  const uint32_t head[2] = { HEDGES_VERSION, (uint32_t) count };
   memcpy(out, head, sizeof(head));
 
   size_t at = sizeof(head);
@@ -828,7 +828,7 @@ START_TEST(check_Hedges_Place) {
   Hedges_Free(again, &imports);
 
   // a file of another version has none
-  data[4] = 2;
+  data[0] = 2;
   ck_assert_ptr_null(Hedges_Load(data, size, &imports));
 } END_TEST
 
