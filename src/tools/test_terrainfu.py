@@ -3847,3 +3847,41 @@ class BordersTest(unittest.TestCase):
     from scipy.ndimage import maximum_filter
     grown = maximum_filter(near, size=5)
     self.assertGreater(float((grown[r, c] > 0.0).mean()), 0.9)
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy and scipy")
+class TilesProgramTest(unittest.TestCase):
+  """`terrainfu tiles`, the grounds in tiles as a program of its own, which acemap runs after steps that leave threads about."""
+
+  def test_it_paints_after_a_threaded_step_and_says_what_it_wrote(self):
+    import os
+    import subprocess
+    import sys
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from scipy import ndimage
+    pool = ThreadPoolExecutor(3)
+    list(pool.map(lambda i: ndimage.gaussian_filter(np.random.rand(256, 256), 2), range(6)))
+    stop = threading.Event()
+    churn = threading.Thread(target=lambda: [np.random.rand(128, 128) @ np.random.rand(128, 128) for _ in iter(stop.is_set, True)], daemon=True)
+    churn.start()
+    try:
+      with tempfile.TemporaryDirectory() as d:
+        heights = str(Path(d) / "heights.png")
+        Image.fromarray((np.random.default_rng(1).random((32, 32)) * 255).astype(np.uint8), "L").save(heights)
+        pictures = [str(Path(d) / f"ground-{season}.jpg") for season in ("summer", "winter")]
+        words = ["--tile", "32", "--workers", "2"]
+        for season, picture in zip(("summer", "winter"), pictures):
+          words += ["--", heights, picture, "--size", "2000", "2000", "--z-range", "0", "50", "--pixels", "64", "--season", season]
+        tools = str(Path(terrainfu.__file__).parent.parent)
+        env = dict(os.environ, PYTHONPATH=tools)
+        done = subprocess.run([sys.executable, "-m", "terrainfu", "tiles"] + words, capture_output=True, text=True, timeout=180, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        told = [line[len("written "):] for line in done.stdout.splitlines() if line.startswith("written ")]
+        for picture in pictures:
+          self.assertIn(picture, told)
+          with Image.open(picture) as image:
+            self.assertEqual(image.size, (64, 64))
+    finally:
+      stop.set()
+      pool.shutdown()
