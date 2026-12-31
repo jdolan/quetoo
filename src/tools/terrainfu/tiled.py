@@ -16,17 +16,13 @@ import os
 import sys
 import shutil
 import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
 
 import numpy as np
 
 from . import par
 from .window import Window, MEMO
-
-PREPARE_NOTES = {}
 
 
 def _reopen(path, dtype, shape):
@@ -177,16 +173,14 @@ class Picture:
 class Group:
   """The pictures that are painted over one heightmap and one terrain, the seasons of it, with what they share."""
 
-  def __init__(self, key, pics, inp):
-    self.key, self.pics, self.inp = key, pics, inp
+  def __init__(self, pics, inp):
+    self.pics, self.inp = pics, inp
     self.plan = self.broad = None
     self.halo = 0
-    self.done = 0
-    self.count = 0
     self.whole = []  # what in its presets is not yet painted in tiles, if it is painted whole
 
 
-GROUPS = []  # inherited by the workers, which are forked after they are made
+GROUP = None  # the group being painted: inherited by the workers, which are forked after it is made
 
 
 def group_key(args):
@@ -222,7 +216,7 @@ def prepare_group(argl, notes=None, allocate: bool = True):
       preset = {**preset, "front_earth": tuple(args.front_earth)}
     seed = preset["seed"] if args.seed is None else args.seed
     pics.append(Picture(args, preset, seed, inp.pixels, allocate))
-  grp = Group(group_key(first), pics, inp)
+  grp = Group(pics, inp)
   grp.whole = sorted({k for p in pics for k in g.unwindowed(p.preset)})
   if grp.whole:
     return grp
@@ -244,11 +238,11 @@ def prepare_group(argl, notes=None, allocate: bool = True):
   if notes:
     notes("lattices", time.time() - began, first.output)
   # (after the lattices, one of which holds where the hedges stand) the models' lines, the parcels' borders that carry a hedge or a wall, and the detail map, which holds their distance
+  from . import borders
   borders_args = next((a for a in argl if getattr(a, "borders_dat", None)), None)
   detail_args = next((a for a in argl if getattr(a, "detail_image", None)), None)
   segments = None
   if (borders_args or detail_args) and not getattr(first, "edge_map", None):
-    from . import borders
     began = time.time()
     segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], g.WALL_SHARE, preset=first_pic.preset)
     if segments is not None and borders_args:
@@ -261,10 +255,8 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     pixels_out = detail_args.detail_pixels or min(inp.pixels, 4096)
     near = None
     if segments is not None and len(segments[0]):
-      from . import borders
       hedged = segments[4] != borders.ORCHARD  # a row of orchard trees has no foot of its own to darken
       near = borders.distance_to_borders(*(a[hedged] for a in segments[:4]), inp.size[0], pixels_out)
-    from . import borders
     land = borders.land_of_inputs(inp, inp.size[0], pixels_out)
     detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near, grp.plan.road_width,
                            None if land is None else land.built)
@@ -317,17 +309,12 @@ def plan_in_child(argl, notes, folder: str, index: int):
   return grp
 
 
-def prepare(jobs, notes=None):
-  """The groups of `jobs`, each prepared: for a look at the planning alone."""
-  return [prepare_group(argl, notes) for argl in group_jobs(jobs)]
-
-
-def paint_tile(task):
-  """One tile of one group in all its seasons: written to the shared arrays. Returns the group and the height image's black and white texels, by season."""
+def paint_tile(tile):
+  """One tile of the group in all its seasons: written to the shared arrays. Returns the height image's black and white texels, by season."""
   from . import ground as g
   from .ringedge import soften_at_edge
-  gi, (r0, r1, c0, c1) = task
-  grp = GROUPS[gi]
+  r0, r1, c0, c1 = tile
+  grp = GROUP
   inp = grp.inp
   pixels = inp.pixels
   win = Window.around(pixels, (r0, r1), (c0, c1), grp.halo)
@@ -357,7 +344,7 @@ def paint_tile(task):
     counts.append((black, white))
     del crops, masks
   MEMO.clear()
-  return gi, counts
+  return counts
 
 
 def paint_whole(grp):
@@ -435,7 +422,7 @@ def encode(pic, written=None, rgb=True):
       written(path)
 
 
-def carry_moat(grp, maps, log):
+def carry_moat(grp, maps):
   """The moat's ground carries the map's own colours past the map's edge (`--edge-map`), as `terrainfu ground` does after it has painted: from the map's picture
   of the same season, the arrays that the tiles wrote."""
   from . import ground as g
@@ -484,7 +471,8 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
   futures = []
   maps = {}  # the map's pictures, as arrays, for the moat's
   try:
-    global GROUPS
+    global GROUP
+    from . import ground as g
     ordered = sorted(group_jobs(jobs), key=lambda argl: bool(getattr(argl[0], "edge_map", None)))
     for index, argl in enumerate(ordered):
       mark = time.time()
@@ -498,12 +486,11 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
         encoders.shutdown()
         encoders = None
       times["encoding"] += time.time() - mark_wait
-      from . import ground as g
       if any(g.unwindowed(g.PRESETS[a.preset]) for a in argl):
         grp = prepare_group(argl, notes)  # painted whole, in this process
       else:
         grp = plan_in_child(argl, notes, folder, index)
-      GROUPS = [grp]
+      GROUP = grp
       times["planning"] += time.time() - mark
       name = os.path.basename(argl[0].output)
       mark = time.time()
@@ -519,7 +506,7 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
       mark = time.time()
       moat = any(getattr(p.args, "edge_map", None) for p in grp.pics)
       if moat:
-        carry_moat(grp, maps, log)
+        carry_moat(grp, maps)
       else:
         for pic in grp.pics:
           maps[os.path.abspath(pic.args.output)] = pic.rgb.array
@@ -530,7 +517,7 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
       report_heights(grp, log)
       # what the group planned is let go before the next is planned
       grp.plan = grp.broad = None
-      from . import ground as g
+      grp.inp.measures.clear()
       g.LATTICES.clear()
       release_memory()
     mark = time.time()
@@ -548,11 +535,9 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
 def paint_tiles(grp, workers: int, tile: int, log):
   """A group's tiles, on `workers` processes forked now, so that they read its plan as it stands."""
   tl = tiles_of(grp.inp.pixels, tile)
-  grp.count = len(tl)
   ctx = multiprocessing.get_context("fork")
   with ctx.Pool(workers, initializer=_worker_start, maxtasksperchild=5) as pool:
-    for gi, counts in pool.imap_unordered(paint_tile, [(0, t) for t in tl], chunksize=1):
-      grp.done += 1
+    for counts in pool.imap_unordered(paint_tile, tl, chunksize=1):
       for pic, (b, w) in zip(grp.pics, counts):
         pic.black += b
         pic.white += w
