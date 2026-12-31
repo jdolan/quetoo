@@ -918,6 +918,12 @@ bool Cg_Crash(const Vec3 origin, const Vec3 velocity);
 void Cg_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
 
 /**
+ * @brief An aircraft in a tree: the crack and crash of a trunk it strikes, or the rustle and snapping of boughs as it passes through
+ * a crown, heard from `point`, the louder the faster it flies, at `speed` metres a second.
+ */
+void Cg_TreeStruck(const Vec3 point, bool trunk, float speed);
+
+/**
  * @brief Sees our own crash as our prediction strikes, where it strikes, ahead of the server's word of
  * it: its fire and earth, and our aircraft scattered.
  */

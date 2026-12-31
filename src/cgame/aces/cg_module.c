@@ -722,6 +722,12 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_SPLASH:
       Cg_BulletSplash(cgi.ReadPosition());
       break;
+    case AE_TREE: {
+      const Vec3 point = cgi.ReadPosition();
+      const bool trunk = cgi.ReadByte() != 0;
+      Cg_TreeStruck(point, trunk, cgi.ReadByte());
+      break;
+    }
     case AE_BURST: {
       const Vec3 origin = cgi.ReadPosition();
       const float scale = Pm_BombScale(Pm_Bomb(cgi.ReadByte()));
