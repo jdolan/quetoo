@@ -218,6 +218,44 @@ def _span(a: float, b: float, step: float = 1.0):
   return [a + k * step for k in range(n + 1)] if b >= a else []
 
 
+# a deck that stands this far above the ground under it, or more, is a viaduct: the road does not lie on the ground beneath it
+VIADUCT = 25.0
+
+
+def viaduct_mask(bridges, ground_z, size: float, slack: float = 2.0, clear: float = VIADUCT):
+  """True where a road's deck stands `clear` units or more above the ground under it, a bool array like `ground_z`, the heights of the ground in
+  units, over a square `size` units across (its pixels' centres at its texels'). A deck's top is level with the ground at its two ends and slopes between
+  them, as `levels` has it where the deck is not lifted; its footprint is as wide as the road and its parapets, and `slack` besides. A railway's deck is
+  not one, as the painting's rails are laid by their own."""
+  import numpy as np
+  n = ground_z.shape[0]
+  texel = size / n
+  out = np.zeros(ground_z.shape, dtype=bool)
+
+  def at(x, y):
+    col = min(max(int((x + size / 2) / texel), 0), n - 1)
+    row = min(max(int((size / 2 - y) / texel), 0), n - 1)
+    return float(ground_z[row, col])
+
+  for b in bridges:
+    if b.kind != "road":
+      continue
+    za, zb = at(*b.world(-b.half)), at(*b.world(b.half))
+    reach = b.half + b.width / 2 + PARAPET + slack + texel
+    col0, col1 = max(int((b.x - reach + size / 2) / texel) - 1, 0), min(int((b.x + reach + size / 2) / texel) + 2, n)
+    row0, row1 = max(int((size / 2 - b.y - reach) / texel) - 1, 0), min(int((size / 2 - b.y + reach) / texel) + 2, n)
+    x = -size / 2 + (np.arange(col0, col1) + 0.5) * texel
+    y = size / 2 - (np.arange(row0, row1) + 0.5) * texel
+    xx, yy = np.meshgrid(x, y)
+    c, s = b.frame()
+    u = (xx - b.x) * c + (yy - b.y) * s
+    v = -(xx - b.x) * s + (yy - b.y) * c
+    top = za + (zb - za) * (u + b.half) / (2 * b.half)
+    under = (np.abs(u) <= b.half) & (np.abs(v) <= b.width / 2 + PARAPET + slack) & (top - ground_z[row0:row1, col0:col1] >= clear)
+    out[row0:row1, col0:col1] |= under
+  return out
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # the layer
 

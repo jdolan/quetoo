@@ -3418,6 +3418,29 @@ class PackTest(unittest.TestCase):
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class ViaductTest(unittest.TestCase):
+  """No road lies on the ground under a deck that stands far over it."""
+
+  def test_viaduct_mask(self):
+    from terrainfu import bridges
+    n, size = 128, 512.0
+    texel = size / n
+    cols = (np.arange(n) + 0.5) * texel - size / 2
+    # a valley across the map from north to south, 40 units deep in the middle, with its banks level at 100
+    z = np.tile(100.0 - 40.0 * np.clip(1.0 - np.abs(cols) / 100.0, 0.0, 1.0), (n, 1))
+    deck = bridges.Bridge("v", "road", 0.0, 0.0, 0.0, 260.0, 8.0)
+    mask = bridges.viaduct_mask([deck], z, size)
+    # under the middle of the deck, 40 over the valley's floor, and not where the banks are less than 25 under it
+    self.assertTrue(mask[n // 2, n // 2])
+    self.assertFalse(mask[n // 2, 5])
+    self.assertFalse(mask[n // 2, n - 5])
+    # nor away from the deck's width
+    self.assertFalse(mask[n // 2 + 20, n // 2])
+    # a low bridge is none, and neither is a railway's
+    self.assertFalse(bridges.viaduct_mask([deck], np.full((n, n), 99.0), size).any())
+    self.assertFalse(bridges.viaduct_mask([bridges.Bridge("r", "rail", 0.0, 0.0, 0.0, 260.0, 4.0)], z, size).any())
+
+
 class DetailMapTest(unittest.TestCase):
   """The detail map's road channels, which the stage draws gravel by."""
 

@@ -2173,6 +2173,8 @@ def add_arguments(p):
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
+  p.add_argument("--bridges", metavar="JSON",
+                 help="the map's bridges, as `terrainfu bridges` writes them: where a deck stands 25 units or more over the ground, no road is painted beneath it")
   p.add_argument("--detail-image", metavar="PNG",
                  help="also write the detail map the engine's detail stage reads (see `detailmap`): one for all the seasons, beside the ground's pictures")
   p.add_argument("--borders-dat", metavar="FILE",
@@ -2241,6 +2243,15 @@ def load_inputs(args) -> Inputs:
     map_size = args.fields_size[0] if getattr(args, "fields_size", None) else args.size[0]
     belt = resample(load(args.treeline), map_size + 2.0 * args.treeline_margin, args.size[0], inp.terrain.shape[0])
     inp.terrain[..., 1] = np.maximum(inp.terrain[..., 1], belt)
+  if inp.terrain is not None and getattr(args, "bridges", None):
+    # no road lies on the ground under a viaduct, which the deck carries: not painted, nor in the detail map
+    from .bridges import BridgeError, read as read_bridges, viaduct_mask
+    n = inp.terrain.shape[0]
+    z = args.z_range[0] + (args.z_range[1] - args.z_range[0]) * at_texels(inp.heights, n)
+    try:
+      inp.terrain[viaduct_mask(read_bridges(args.bridges), z, args.size[0]), 0] = 0.0
+    except BridgeError as e:
+      raise GroundError(str(e)) from e
   if getattr(args, "road_width", None) and inp.terrain is None:
     raise GroundError("--road-width narrows the roads of the --terrain map")
   inp.road_widths, _ = from_arguments(args, inp.terrain, GroundError)
