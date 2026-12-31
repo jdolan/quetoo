@@ -212,7 +212,7 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, const RenderMeshL
 
     char name[MAX_QPATH];
     if (*blocks[i].model) {
-      Str_Format(name, sizeof(name), "%s/%s", path, blocks[i].model);
+      Str_Format(name, sizeof(name), "%s%s", path, blocks[i].model);  // the path ends in its slash
       StripExtension(name, name, sizeof(name));
 
       // a model that a block names is a distant version itself
