@@ -41,7 +41,9 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
     return VISIBILITY_VISIBLE;
   }
 
-  if (e->parent) {
+  // an entity linked by a tag is drawn where its parent is, which has been culled or not, but one that only belongs to
+  // another, as an aircraft's parts do, is placed in the world and culled for itself
+  if (e->parent && e->tag) {
     return VISIBILITY_VISIBLE;
   }
 
@@ -71,7 +73,7 @@ RenderVisibility R_CullEntity(const RenderView *view, const RenderEntity *e) {
  */
 static bool R_EntityBeyondHorizon(const RenderView *view, const RenderEntity *e) {
 
-  if (view->type == VIEW_PLAYER_MODEL || e->parent || (e->effects & (EF_WORLD | EF_SELF | EF_WEAPON))) {
+  if (view->type == VIEW_PLAYER_MODEL || (e->parent && e->tag) || (e->effects & (EF_WORLD | EF_SELF | EF_WEAPON))) {
     return false;
   }
 
@@ -79,68 +81,17 @@ static bool R_EntityBeyondHorizon(const RenderView *view, const RenderEntity *e)
 }
 
 /**
- * @brief The tangent of the vertical half of the field of view at which a model's `lodDistance` is
- * measured: a horizontal field of 110 degrees, the default, at 16:9.
- */
-#define R_LOD_FOV_TAN .8033f
-
-/**
- * @return The share of its distance at which an entity counts as seen, for choosing its model's distant
- * version: a narrower field of view, zoomed in, makes it as large on the screen as it is nearer. A wider
- * field of view than the reference counts for nothing, so that the distance is as the model's author
- * gave it for the widest.
- */
-static float R_EntityLodScale(const RenderView *view) {
-  return Clampf(tanf(Radians(view->fov.y)) / R_LOD_FOV_TAN, .05f, 1.f);
-}
-
-/**
- * @return Whether the entity is drawn as its model's distant versions where it is far. A view's own
- * player, the world, a view model and an entity that is linked to another keep the model that they
- * have, as does one with skins of its faces, which the distant versions' lack.
+ * @return Whether an entity with no parent goes by its model's distant versions where it is far, which an entity of
+ * the world, the view's own, or a view model does not.
  */
 static bool R_EntityHasLod(const RenderView *view, const RenderEntity *ent) {
-
-  if (!IS_MESH_MODEL(ent->model) || !ent->model->mesh->numLods || view->type == VIEW_PLAYER_MODEL) {
-    return false;
-  }
-
-  return !ent->parent && !ent->hasSkins && !(ent->effects & (EF_WORLD | EF_SELF | EF_WEAPON));
-}
-
-/**
- * @brief Finds the model, of the entity's and its distant versions, that an entity at a distance is drawn as.
- * @param distance The distance from the view, as the model's distances are measured: scaled by the field of view.
- * @param level Set to the level drawn: 0 for the model, and 1 for its nearest distant version.
- * @return How far across the fade from the level to the next the entity is, from 0, where it is the level alone,
- * to 1, which it never is: the next is then the level.
- */
-static float R_EntityLodLevel(const RenderMeshModel *mesh, float distance, int32_t *level) {
-
-  *level = 0;
-
-  for (int32_t i = 0; i < mesh->numLods; i++) {
-
-    const float start = mesh->lods[i].distance, band = start * R_ENTITY_DISSOLVE;
-
-    if (distance >= start) {
-      *level = i + 1;
-      continue;
-    }
-
-    if (distance > start - band) {
-      return (distance - (start - band)) / band;
-    }
-
-    break;
-  }
-
-  return 0.f;
+  return IS_MESH_MODEL(ent->model) && ent->model->mesh->numLods && view->type != VIEW_PLAYER_MODEL &&
+         !(ent->effects & (EF_WORLD | EF_SELF | EF_WEAPON));
 }
 
 /**
  * @brief Draws the entry as a level of its model: 0 is the model itself, and the rest are its distant
- * versions, which have one frame, the first.
+ * versions, which have one frame, the first. An entity that wears skins wears them on the version's faces.
  */
 static void R_EntityUseLod(RenderEntity *e, const RenderModel *model, int32_t level) {
 
@@ -148,7 +99,18 @@ static void R_EntityUseLod(RenderEntity *e, const RenderModel *model, int32_t le
     return;
   }
 
-  e->model = model->mesh->lods[level - 1].model;
+  const RenderMeshLod *lod = &model->mesh->lods[level - 1];
+
+  if (e->hasSkins) {
+    RenderMaterial *skins[MAX_MESH_FACES];
+    const RenderMeshFace *face = lod->model->mesh->faces;
+    for (int32_t i = 0; i < Mini(lod->model->mesh->numFaces, MAX_MESH_FACES); i++, face++) {
+      skins[i] = lod->faces[i] == -1 ? face->material : e->skins[lod->faces[i]];
+    }
+    memcpy(e->skins, skins, sizeof(skins));
+  }
+
+  e->model = lod->model;
   e->frame = e->oldFrame = 0;
   e->lerp = 0.f;
   e->backLerp = 1.f;
@@ -240,12 +202,12 @@ static RenderEntity *R_AddInstancedEntity(RenderView *view, const RenderEntity *
     return NULL;
   }
 
-  if (!R_EntityHasLod(view, ent)) {
+  if (!R_EntityHasLod(view, ent) || ent->parent || ent->hasSkins) {
     return R_AddInstancedEntry(view, ent, ent->model, ent->fadeDistance, 0.f, ent->effects);
   }
 
   const RenderMeshModel *mesh = ent->model->mesh;
-  const float scale = R_EntityLodScale(view);
+  const float scale = R_LodScale(view);
 
   // the levels that begin within the entity's fade distance
   int32_t levels = 1;
@@ -316,12 +278,28 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
     dissolve = Clampf((distance - (ent->fadeDistance - band)) / band, 0.f, 1.f);
   }
 
-  // which level the entity is, and how far across the fade to the next
+  // which level the entity is, and how far across the fade to the next: its own by its distance, or, for one that
+  // belongs to another entity, whether by a tag or as an aircraft's parts do, the other's, so that all that
+  // belong to it change together: a part that has distant versions of its own is swapped for them, and one that
+  // has none is not drawn from the first
   int32_t level = 0;
   float lod = 0.f;
-  if (R_EntityHasLod(view, ent)) {
-    lod = R_EntityLodLevel(ent->model->mesh, distance * R_EntityLodScale(view), &level);
+  if (ent->parent) {
+    level = ent->parent->lodLevel;
+    lod = ent->parent->lodShare;
+  } else if (R_EntityHasLod(view, ent)) {
+    lod = R_MeshLodLevel(ent->model->mesh, distance * R_LodScale(view), &level);
   }
+
+  const int32_t numLods = IS_MESH_MODEL(ent->model) ? ent->model->mesh->numLods : 0;
+
+  if (!numLods && level > 0) {
+    return NULL;
+  }
+
+  // the level of its own versions that it is, which may be as far as it goes, and the next across the fade
+  const int32_t drawn = Mini(level, numLods), next = Mini(level + 1, numLods);
+  const bool swaps = lod > 0.f && drawn != next;
 
   if (view->numEntities == MAX_VIEW_ENTITIES) {
     Com_Debug(DEBUG_RENDERER, "MAX_VIEW_ENTITIES\n");
@@ -332,10 +310,17 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
   *e = *ent;
 
   e->dissolve = dissolve;
+  e->lodLevel = level;
+  e->lodShare = lod;
 
-  R_EntityUseLod(e, ent->model, level);
+  // an entity that belongs to another fades with it out of sight
+  if (ent->parent && lod == 0.f) {
+    e->dissolve = Maxf(e->dissolve, ent->parent->dissolve);
+  }
 
-  if (lod > 0.f) {
+  R_EntityUseLod(e, ent->model, drawn);
+
+  if (lod > 0.f && (swaps || !numLods)) {
     // the level fades out as the next fades in, by the pixels that it leaves, and casts no shadow
     e->dissolve = Maxf(dissolve, lod);
     e->effects |= EF_NO_SHADOW;
@@ -362,14 +347,14 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
 
   view->numEntities++;
 
-  if (lod > 0.f && view->numEntities < MAX_VIEW_ENTITIES) {
+  if (swaps && view->numEntities < MAX_VIEW_ENTITIES) {
 
     // across the fade, the next level is drawn with the pixels that this leaves, by a negative dissolve,
     // which `mesh_fs` reads so, and is the one that casts the shadow
     RenderEntity *d = &view->entities[view->numEntities];
     *d = *e;
 
-    R_EntityUseLod(d, ent->model, level + 1);
+    R_EntityUseLod(d, ent->model, next);
     d->effects = ent->effects;
     d->dissolve = lod - 1.f;
     R_SetEntityBounds(d);

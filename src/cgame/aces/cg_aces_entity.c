@@ -1129,9 +1129,12 @@ static bool Cg_AddParkedAircraft(ClientEntity *ent) {
     .fadeDistance = Cg_ObjectDistance(),
   };
 
-  cgi.AddEntity(cgi.view, &e);
+  // its surfaces and its propellers belong to it, as a flying aircraft's do
+  e.parent = cgi.AddEntity(cgi.view, &e);
 
-  Cg_AddSurfaces(ent, index, &e, NULL);
+  if (e.parent) {
+    Cg_AddSurfaces(ent, index, &e, NULL);
+  }
 
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
@@ -1140,7 +1143,7 @@ static bool Cg_AddParkedAircraft(ClientEntity *ent) {
   const int32_t apart = surfaces[ent->current.number].scattered;
   const float stopped = (float) ((ent->current.number * 37) % 360);
 
-  for (int32_t i = 0; i < a->numPropellers && !(apart & CG_SCATTERED_PROPELLERS); i++) {
+  for (int32_t i = 0; i < a->numPropellers && e.parent && !(apart & CG_SCATTERED_PROPELLERS); i++) {
     const PMovePropeller *propeller = &a->propellers[i];
 
     // an engine on a wing that has gone goes with it
@@ -1264,13 +1267,17 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
 
   Cg_ApplyModelSkin(livery, &e);
 
-  cgi.AddEntity(cgi.view, &e);
+  // all that goes with it, its crew, its surfaces and its propellers, belongs to it as it is added, to be drawn as it is,
+  // by the distance that the renderer gives it, and none of it is drawn without it
+  e.parent = cgi.AddEntity(cgi.view, &e);
 
   // its pilot sits in it, as their client info dresses them, seen from anywhere but their own eyes,
   // and the rest of its crew, whom they see from the cockpit too
-  Cg_AddCrew(cgi.view, index, &e, ent, livery);
+  if (e.parent) {
+    Cg_AddCrew(cgi.view, index, &e, ent, livery);
 
-  Cg_AddSurfaces(ent, index, &e, livery);
+    Cg_AddSurfaces(ent, index, &e, livery);
+  }
 
   Vec3 forward, right, up;
   Vec3_Vectors(e.angles, &forward, &right, &up);
@@ -1446,7 +1453,7 @@ static void Cg_AddEntity_Aces_parts(ClientEntity *ent) {
   for (int32_t i = 0; i < a->numPropellers; i++) {
     const PMovePropeller *propeller = &a->propellers[i];
 
-    if (!Cg_PropellerModel(index, i) || (apart & CG_SCATTERED_PROPELLERS)) {
+    if (!e.parent || !Cg_PropellerModel(index, i) || (apart & CG_SCATTERED_PROPELLERS)) {
       continue;
     }
 

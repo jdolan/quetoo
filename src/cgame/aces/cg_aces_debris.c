@@ -293,6 +293,7 @@ void Cg_SeparatePiece(const CGameParts *parts, const RenderModel *const *models,
     CGamePieceMember *member = &piece->members[piece->numMembers++];
 
     member->e = *aircraft;
+    member->e.parent = NULL; // it is no part of the aircraft's entry, which is gone with the frame
     member->e.model = models[i];
     member->e.effects &= ~EF_SELF;
     Cg_ApplyModelSkin(livery, &member->e);
@@ -332,6 +333,7 @@ void Cg_ThrowParts(const RenderEntity *parts, int32_t count, const Vec3 from, co
     CGamePieceMember *member = &piece->members[piece->numMembers++];
 
     member->e = parts[i];
+    member->e.parent = NULL; // see Cg_SeparatePiece
     member->e.effects &= ~EF_SELF;
 
     Vec3 f, r, u;

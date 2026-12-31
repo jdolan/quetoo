@@ -31,7 +31,7 @@ void R_ApplyMeshConfig(RenderEntity *e) {
   const RenderMeshConfig *c;
   float lateralScale = 1.f;
   
-  if (e->parent) {
+  if (e->parent && e->tag) {
     c = &e->model->mesh->config.link;
   } else if (e->effects & EF_WEAPON) {
     c = &e->model->mesh->config.view;
