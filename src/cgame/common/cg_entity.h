@@ -42,7 +42,7 @@ typedef struct {
   const char *classname;
 
   /**
-   * @brief The initialization function, called once per level.
+   * @brief The initialization function, called once per level, or `NULL` for a class with nothing to initialize.
    */
   CGameEntityInit Init;
 
