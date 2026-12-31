@@ -74,6 +74,7 @@ Cvar *cg_drawCrosshairPulse;
 Cvar *cg_drawCrosshairScale;
 #endif
 #if G_PICKUPS
+Cvar *cg_addPickupEffects;
 Cvar *cg_drawBlendPickup;
 Cvar *cg_drawBlendPowerup;
 Cvar *cg_drawItemTimers;
@@ -227,6 +228,7 @@ static void Cg_Init(void) {
   cg_drawCrosshairScale = cgi.AddCvar("cg_drawCrosshairScale", "1", CVAR_ARCHIVE, "Controls the crosshair scale (size)");
 #endif
 #if G_PICKUPS
+  cg_addPickupEffects = cgi.AddCvar("cg_addPickupEffects", "1", CVAR_ARCHIVE, "Toggles the ring, glow and light shown when an item is picked up.");
   cg_drawBlendPickup = cgi.AddCvar("cg_drawBlendPickup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when picking up items.");
   cg_drawBlendPowerup = cgi.AddCvar("cg_drawBlendPowerup", "1", CVAR_ARCHIVE, "Controls the intensity of the blend flash effect when holding a powerup.");
   cg_drawItemTimers = cgi.AddCvar("cg_drawItemTimers", "1", CVAR_ARCHIVE, "Draw the powerup respawn timers");
