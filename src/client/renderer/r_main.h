@@ -421,6 +421,19 @@ typedef struct {
      * clouds' depth, from their bases to their tops (w).
      */
     Vec4 cloudShadowProjection;
+
+    /**
+     * @brief The previous frame's view and projection, in one: where a point of the world was on
+     * the screen that the ambient occlusion map was made from.
+     */
+    Mat4 prevViewProjection;
+
+    /**
+     * @brief The ambient occlusion: its strength, or 0 where the shaders are to leave it out (the
+     * cvar is off, the view is not the main one, or no previous frame has a map to give) (x), and the
+     * distance beyond which it has faded out (y).
+     */
+    Vec4 ssao;
   } block;
 
 } RenderUniforms;
@@ -430,6 +443,9 @@ typedef struct {
  */
 extern RenderUniforms renderUniforms;
 extern Cvar *r_alphaTest;
+extern Cvar *r_ssao;
+extern Cvar *r_ssaoRadius;
+extern Cvar *r_ssaoStrength;
 extern Cvar *r_cull;
 extern Cvar *r_debugGroups;
 extern Cvar *r_depthPass;

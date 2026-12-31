@@ -837,6 +837,14 @@ static void Cg_UpdateAngles(const PlayerState *ps0, const PlayerState *ps1) {
 }
 
 /**
+ * @brief The radius of the screen-space ambient occlusion, in world units, by the scale that a game's
+ * units are of. A game module sets its own in its `g_types.h`.
+ */
+#ifndef GAME_SSAO_RADIUS
+ #define GAME_SSAO_RADIUS 16.f
+#endif
+
+/**
  * @brief Updates the view ambient light level from the worldspawn entity definition.
  * @remarks The key takes either one scalar, which modulates the sky evenly, or three, which
  * modulate it per channel and so tint the ambient light the sky casts.
@@ -848,6 +856,8 @@ static void Cg_UpdateAmbient(void) {
   : cgi.WorldModel()->bsp->collision->entities[0];
 
   const Entity *ambient = cgi.EntityValue(worldspawn, "ambient");
+
+  cgi.view->ssaoRadius = GAME_SSAO_RADIUS;
 
   if (ambient->parsed & ENTITY_VEC3) {
     cgi.view->ambient = ambient->vec3;

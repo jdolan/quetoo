@@ -23,7 +23,8 @@
  */
 #define MESH_SAMPLER_DIRECTIONAL_SHADOWS R_SAMPLER_MATERIAL_TOTAL
 #define MESH_SAMPLER_CLOUD_SHADOWS (MESH_SAMPLER_DIRECTIONAL_SHADOWS + 1)
-#define MESH_NUM_SAMPLERS (MESH_SAMPLER_CLOUD_SHADOWS + 1)
+#define MESH_SAMPLER_SSAO (MESH_SAMPLER_CLOUD_SHADOWS + 1)
+#define MESH_NUM_SAMPLERS (MESH_SAMPLER_SSAO + 1)
 
 /**
  * @brief mesh_vs only samples the voxel caustics/occlusion and sky textures
@@ -805,6 +806,11 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   $(pass, bindFragmentSamplers, MESH_SAMPLER_CLOUD_SHADOWS, &(SDL_GPUTextureSamplerBinding) {
     .texture = R_CloudShadowTexture(),
     .sampler = renderShadowAtlas.cloudSampler->sampler,
+  }, 1);
+
+  $(pass, bindFragmentSamplers, MESH_SAMPLER_SSAO, &(SDL_GPUTextureSamplerBinding) {
+    .texture = R_SsaoTexture()->texture,
+    .sampler = R_SsaoSampler()->sampler,
   }, 1);
 
   SDL_GPUBuffer *storage[] = {

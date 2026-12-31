@@ -2990,6 +2990,12 @@ typedef struct RenderView {
   float nearDistance;
 
   /**
+   * @brief The radius of the view's screen-space ambient occlusion, in world units, which is a
+   * matter of the game's scale, or 0 for the renderer's own. Reset each frame.
+   */
+  float ssaoRadius;
+
+  /**
    * @brief Draw statistics for the most recent render of this view.
    */
   RenderDiagnostics diagnostics;

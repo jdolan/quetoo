@@ -44,6 +44,7 @@
     <ClCompile Include="..\..\src\client\renderer\r_occlude.c" />
     <ClCompile Include="..\..\src\client\renderer\r_subview.c" />
     <ClCompile Include="..\..\src\client\renderer\r_post.c" />
+    <ClCompile Include="..\..\src\client\renderer\r_ssao.c" />
     <ClCompile Include="..\..\src\client\renderer\r_shadow.c" />
     <ClCompile Include="..\..\src\client\renderer\r_sky.c" />
     <ClCompile Include="..\..\src\client\renderer\r_sprite.c" />
@@ -76,6 +77,7 @@
     <ClInclude Include="..\..\src\client\renderer\r_occlude.h" />
     <ClInclude Include="..\..\src\client\renderer\r_subview.h" />
     <ClInclude Include="..\..\src\client\renderer\r_post.h" />
+    <ClInclude Include="..\..\src\client\renderer\r_ssao.h" />
     <ClInclude Include="..\..\src\client\renderer\r_shadow.h" />
     <ClInclude Include="..\..\src\client\renderer\r_sky.h" />
     <ClInclude Include="..\..\src\client\renderer\r_sprite.h" />

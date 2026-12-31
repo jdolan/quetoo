@@ -28,6 +28,7 @@ noinst_HEADERS = \
 	r_model.h \
 	r_occlude.h \
 	r_post.h \
+	r_ssao.h \
 	r_shadow.h \
 	r_sky.h \
 	r_sprite.h \
@@ -63,6 +64,7 @@ librenderer_la_SOURCES = \
 	r_model.c \
 	r_occlude.c \
 	r_post.c \
+	r_ssao.c \
 	r_shadow.c \
 	r_sky.c \
 	r_sprite.c \

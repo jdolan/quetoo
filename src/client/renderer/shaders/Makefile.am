@@ -35,6 +35,8 @@ shaders_DATA = \
 	soften.glsl \
 	sprite_fs.glsl \
 	sprite_vs.glsl \
+	ssao.glsl \
+	ssao_fs.glsl \
 	uniforms.glsl \
  	voxel.glsl
 
@@ -47,7 +49,7 @@ shaders_DATA = \
 # fix, so only Vulkan and Metal are supported.
 
 VERTEX_SHADERS = depth_pass_vs draw_3d_vs post_vs bsp_vs mesh_vs shadow_vs shadow_clear_vs shadow_directional_vs sky_vs sky_far_vs sprite_vs decal_vs occlude_vs
-FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sky_blend_fs sprite_fs decal_fs
+FRAGMENT_SHADERS = depth_pass_fs draw_3d_fs post_fs ssao_fs bsp_fs mesh_fs shadow_fs shadow_clear_fs shadow_directional_fs sky_fs sky_blend_fs sprite_fs decal_fs
 
 # Fragment shaders with an ALPHA_TEST compile-time variant due to the implications of discard.
 ALPHA_TEST_FRAGMENT_SHADERS = bsp_fs mesh_fs shadow_fs shadow_directional_fs

@@ -49,6 +49,7 @@
 #include "r_occlude.h"
 
 #include "r_post.h"
+#include "r_ssao.h"
 #include "r_shadow.h"
 #include "r_sky.h"
 #include "r_sprite.h"

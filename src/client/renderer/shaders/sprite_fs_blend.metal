@@ -67,6 +67,8 @@ struct _29
     float4 _m39;
     float4 _m40;
     float4 _m41;
+    float4x4 _m42;
+    float4 _m43;
 };
 
 struct main0_out

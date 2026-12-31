@@ -38,7 +38,8 @@
 
 #define BINDING_SAMPLER_DIRECTIONAL_SHADOWS 12
 #define BINDING_SAMPLER_CLOUD_SHADOWS       13
-#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 14
+#define BINDING_SAMPLER_SSAO                14
+#define BINDING_STORAGE_NUM_ACTIVE_SAMPLERS 15
 #define BINDING_UNIFORMS_MATERIAL           2
 
 #include "common.glsl"
@@ -68,6 +69,13 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) unifor
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform sampler2D textureCloudShadows;
 
+/**
+ * @brief The ambient occlusion map, of the last frame's depth (`ssao_fs`), which `ssao.x` of the uniforms leaves unread when it is 0.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SSAO) uniform sampler2D textureSsao;
+
+#include "ssao.glsl"
+
 #include "light.glsl"
 
 layout (location = 0) in CommonVertex vertex;
@@ -91,6 +99,7 @@ CommonFragment fragment;
 void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment) {
   fragmentLightingLod(vertex, fragment);
   fragment.ambient *= 1.0 - inOcclusion * ambientOcclusion;
+  fragment.ambient *= ssaoFactor(vertex.modelPosition);
 }
 
 /**

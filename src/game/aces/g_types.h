@@ -49,6 +49,11 @@
 #define GAME_MENU_MUSIC "aces/hands-across-the-sea"
 
 /**
+ * @brief The radius of the screen-space ambient occlusion: an aircraft's wings are a metre apart.
+ */
+#define GAME_SSAO_RADIUS 1.5f
+
+/**
  * @brief The picture behind the update screen, in place of Quetoo's hero images.
  */
 #define GAME_UPDATE_BACKGROUND "ui/updating.jpg"

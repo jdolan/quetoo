@@ -1,0 +1,190 @@
+/*
+ * Copyright(c) 1997-2001 id Software, Inc.
+ * Copyright(c) 2002 The Quakeforge Project.
+ * Copyright(c) 2006 Quetoo.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
+
+#version 450
+
+/*
+ * The screen-space ambient occlusion: from the last frame's depth, which every lit surface writes
+ * (`gl_FragCoord.z` of the main pass, resolved), a map at half the scene's size of how much of the
+ * hemisphere over each point the near geometry covers, and then two passes that blur it along each
+ * axis without crossing an edge of depth. The map holds the occlusion in red, and the point's
+ * distance from the eye in green, by which a lit surface finds that the map is of it.
+ *
+ * Self-contained, as post_fs is: the input at fragment sampler slot 0 (set 2), and the pass's
+ * locals at fragment uniform slot 0 (set 3).
+ */
+
+layout (set = 2, binding = 0) uniform sampler2D textureInput;
+
+layout (location = 0) in vertexData {
+  vec2 texcoord;
+} vertex;
+
+layout (location = 0) out vec4 outColor;
+
+/**
+ * @brief Per-pass locals, mirroring the RenderSsaoLocals C struct.
+ */
+layout (std140, set = 3, binding = 0) uniform localsBlock {
+  vec4 pass;        // the pass, the strength, the radius, and the distance beyond which it fades out
+  vec4 projection;  // the projection's first two diagonal terms, and the near and far distances
+  vec4 size;        // the target's size in texels, and the reciprocal of it
+};
+
+const int PASS_OCCLUDE = 0;
+const int PASS_BLUR_X  = 1;
+const int PASS_BLUR_Y  = 2;
+
+#define TAPS 8
+#define BLUR_TAPS 3
+
+/**
+ * @return The distance along the view axis of the surface that depth `d` of the reversed projection is
+ * of, or the far distance where nothing was drawn.
+ */
+float eyeDepth(in float d) {
+  const float n = projection.z, f = projection.w;
+  return n * f / (d * (f - n) + n);
+}
+
+/**
+ * @return The point in view space, x right, y up, z forward, of the surface of eye depth `e` at `uv`.
+ */
+vec3 viewPosition(in vec2 uv, in float e) {
+  const vec2 ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  return vec3(ndc.x * e / projection.x, ndc.y * e / projection.y, e);
+}
+
+/**
+ * @return The eye depth of the last frame at `uv`.
+ */
+float sampleEye(in vec2 uv) {
+  return eyeDepth(textureLod(textureInput, uv, 0.0).r);
+}
+
+/**
+ * @return A pseudo-random number from 0 to 1 for the pixel, as an interleaved gradient noise, which a
+ * blur of four by four takes out.
+ */
+float noise(in vec2 pixel) {
+  return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
+/**
+ * @return The occlusion at `uv`, and the distance of its point from the eye.
+ */
+vec2 occlude(in vec2 uv) {
+
+  const float radius = pass.z;
+  const float e0 = sampleEye(uv);
+
+  // nothing was drawn here, or it is too far for the occlusion to show
+  if (e0 >= pass.w) {
+    return vec2(1.0, min(e0, 60000.0));
+  }
+
+  const vec3 p = viewPosition(uv, e0);
+
+  // the surface's normal, from the neighbor on each axis that is nearer in depth: across an edge, it is
+  // that of the surface and not of the gap
+  const vec2 t = size.zw;
+  const float el = sampleEye(uv - vec2(t.x, 0.0)), er = sampleEye(uv + vec2(t.x, 0.0));
+  const float eu = sampleEye(uv - vec2(0.0, t.y)), ed = sampleEye(uv + vec2(0.0, t.y));
+
+  const vec3 dx = abs(el - e0) < abs(er - e0) ? p - viewPosition(uv - vec2(t.x, 0.0), el) : viewPosition(uv + vec2(t.x, 0.0), er) - p;
+  const vec3 dy = abs(eu - e0) < abs(ed - e0) ? p - viewPosition(uv - vec2(0.0, t.y), eu) : viewPosition(uv + vec2(0.0, t.y), ed) - p;
+
+  vec3 normal = cross(dy, dx);
+  if (dot(normal, normal) < 1.0e-12) {
+    return vec2(1.0, min(e0, 60000.0));
+  }
+  normal = normalize(normal);
+
+  // the radius on the screen, in half the height of the view, kept to a few texels and not many
+  const vec2 reach = clamp(radius * projection.xy / e0 * 0.5, 2.0 * t, 48.0 * t);
+
+  const float angle = noise(gl_FragCoord.xy) * 6.2831853;
+
+  float sum = 0.0;
+  for (int i = 0; i < TAPS; i++) {
+
+    // a spiral of the disk, each tap at its own distance and turn
+    const float a = angle + float(i) * 2.399963;
+    const float r = sqrt((float(i) + 0.5) / float(TAPS));
+    const vec2 st = uv + vec2(cos(a), sin(a)) * r * reach;
+
+    const float es = sampleEye(st);
+    if (es >= pass.w * 2.0) {
+      continue;
+    }
+
+    const vec3 v = viewPosition(st, es) - p;
+    const float len2 = dot(v, v);
+
+    // what stands in the hemisphere above the surface, near enough to cover it, and not so far off that
+    // it is another surface altogether: the depth of a silhouette is the mean of what is on both sides
+    const float range = 1.0 - smoothstep(radius, 2.0 * radius, sqrt(len2));
+    sum += max(dot(normal, v) - 0.05 * radius, 0.0) / (len2 + 0.01 * radius * radius) * radius * range;
+  }
+
+  const float occlusion = clamp(sum * 2.0 / float(TAPS), 0.0, 1.0);
+
+  // faded out with distance, where it is small, and is not worth its taps
+  const float fade = 1.0 - smoothstep(0.5 * pass.w, pass.w, e0);
+
+  return vec2(1.0 - pass.y * occlusion * fade, min(e0, 60000.0));
+}
+
+/**
+ * @return The map blurred along `axis`, over the points that are of the surface of this one.
+ */
+vec2 blur(in vec2 uv, in vec2 axis) {
+
+  const vec2 center = textureLod(textureInput, uv, 0.0).rg;
+
+  float sum = center.r, weights = 1.0;
+  for (int i = 1; i <= BLUR_TAPS; i++) {
+    for (int s = -1; s <= 1; s += 2) {
+      const vec2 tap = textureLod(textureInput, uv + axis * float(i * s), 0.0).rg;
+      const float w = float(BLUR_TAPS + 1 - i) * (1.0 - smoothstep(0.0, 0.03 * center.g + 0.25 * pass.z, abs(tap.g - center.g)));
+      sum += tap.r * w;
+      weights += w;
+    }
+  }
+
+  return vec2(sum / weights, center.g);
+}
+
+/**
+ * @brief Makes the occlusion, or blurs it.
+ */
+void main(void) {
+
+  const int stage = int(pass.x + 0.5);
+
+  if (stage == PASS_OCCLUDE) {
+    outColor = vec4(occlude(vertex.texcoord), 0.0, 1.0);
+  } else if (stage == PASS_BLUR_X) {
+    outColor = vec4(blur(vertex.texcoord, vec2(size.z, 0.0)), 0.0, 1.0);
+  } else {
+    outColor = vec4(blur(vertex.texcoord, vec2(0.0, size.w)), 0.0, 1.0);
+  }
+}
