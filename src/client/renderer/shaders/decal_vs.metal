@@ -1,252 +1,187 @@
-#pragma clang diagnostic ignored "-Wmissing-prototypes"
-
 #include <metal_stdlib>
 #include <simd/simd.h>
 
 using namespace metal;
 
-struct Voxels
+struct _47
 {
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
 };
 
-struct DirectionalLight
+struct _54
 {
-    float4 direction;
-    float4 color;
-    float4 texels[2];
-    int cascades;
-    int layer;
-    float clouds;
-    float fade;
-    float4x4 shadows[8];
+    float4 _m0;
+    float4 _m1;
+    float4 _m2[2];
+    int _m3;
+    int _m4;
+    float _m5;
+    float _m6;
+    float4x4 _m7[8];
 };
 
-struct uniformsBlock
+struct _56
 {
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float4 fogColor;
-    float4 fogParams;
-    float4 fogBounds;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-    int numDirectionalLights;
-    float2 fogHorizon;
-    DirectionalLight directionalLights[2];
-    float4 skyTint;
-    float4 sunDirection;
-    float4 sunColor;
-    float4 sunGlow;
-    float fogOpacity;
-    float fogCeiling;
-    float fogAbove;
-    float fogFalloff;
-    float4 moonDirection;
-    float4 moonColor;
-    float4 cloudShadowMap;
-    float4 cloudShadowProjection;
+    int4 _m0;
+    float4x4 _m1;
+    float4x4 _m2;
+    float4x4 _m3;
+    float4x4 _m4;
+    _47 _m5;
+    float4 _m6;
+    float4 _m7;
+    float4 _m8;
+    float2 _m9;
+    int _m10;
+    int _m11;
+    packed_float3 _m12;
+    float _m13;
+    float _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    int _m18;
+    int _m19;
+    float _m20;
+    float _m21;
+    int _m22;
+    int _m23;
+    int _m24;
+    int _m25;
+    int _m26;
+    int _m27;
+    float2 _m28;
+    _54 _m29[2];
+    float4 _m30;
+    float4 _m31;
+    float4 _m32;
+    float4 _m33;
+    float _m34;
+    float _m35;
+    float _m36;
+    float _m37;
+    float4 _m38;
+    float4 _m39;
+    float4 _m40;
+    float4 _m41;
 };
 
-struct DecalInstance
+struct _332
 {
-    float4 origin;
-    float4 normal;
-    float4 tangent;
-    float4 bitangent;
-    float4 texcoords;
-    float4 color;
-    uint4 params;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
+    float4 _m4;
+    float4 _m5;
+    uint4 _m6;
 };
 
-struct DecalInstance_1
+struct _334
 {
-    float4 origin;
-    float4 normal;
-    float4 tangent;
-    float4 bitangent;
-    float4 texcoords;
-    float4 color;
-    uint4 params;
+    _332 _m0[1];
 };
 
-struct decalInstancesBlock
+struct _386
 {
-    DecalInstance_1 decalInstances[1];
-};
-
-struct localsBlock
-{
-    float4x4 model;
+    float4x4 _m0;
 };
 
 struct main0_out
 {
-    float3 outModelPosition [[user(locn0)]];
-    float3 outModelNormal [[user(locn1)]];
-    float2 outTexcoord [[user(locn2)]];
-    float4 outColor [[user(locn3)]];
-    float outFog [[user(locn4)]];
-    float outHorizon [[user(locn5)]];
+    float3 m_385 [[user(locn0)]];
+    float3 m_397 [[user(locn1)]];
+    float2 m_439 [[user(locn2)]];
+    float4 m_449 [[user(locn3)]];
+    float m_479 [[user(locn4)]];
+    float m_493 [[user(locn5)]];
     float4 gl_Position [[position, invariant]];
 };
 
 struct main0_in
 {
-    float3 inPosition [[attribute(0)]];
-    uint inInstance [[attribute(1)]];
+    float3 m_378 [[attribute(0)]];
+    uint m_338 [[attribute(1)]];
 };
 
-static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _58)
+vertex main0_out main0(main0_in in [[stage_in]], constant _56& _58 [[buffer(0)]], constant _386& _388 [[buffer(1)]], const device _334& _336 [[buffer(2)]])
 {
-    return -(transpose(float3x3(_58.view[0].xyz, _58.view[1].xyz, _58.view[2].xyz)) * _58.view[3].xyz);
-}
-
-static inline __attribute__((always_inline))
-float fogDensity(thread const float& z, constant uniformsBlock& _58)
-{
-    return exp((-fast::max(z - _58.fogCeiling, 0.0)) / _58.fogFalloff);
-}
-
-static inline __attribute__((always_inline))
-float fogColumn(thread const float& low, thread const float& high, constant uniformsBlock& _58)
-{
-    float beneath = fast::min(high, _58.fogCeiling) - fast::min(low, _58.fogCeiling);
-    float param = fast::max(low, _58.fogCeiling);
-    float param_1 = fast::max(high, _58.fogCeiling);
-    float above = _58.fogFalloff * (fogDensity(param, _58) - fogDensity(param_1, _58));
-    return beneath + above;
-}
-
-static inline __attribute__((always_inline))
-float fogLayer(thread const float3& position, constant uniformsBlock& _58)
-{
-    float eye = viewOrigin(_58).z;
-    float low = fast::min(eye, position.z);
-    float high = fast::max(eye, position.z);
-    float span = high - low;
-    float _280;
-    if (span > 1.0)
+    main0_out out = {};
+    uint _341 = in.m_338 & 16777215u;
+    float4 _383 = float4(in.m_378, 1.0);
+    out.m_385 = float3((_388._m0 * _383).xyz);
+    out.m_397 = fast::normalize(float3((_388._m0 * float4(_336._m0[_341]._m1.xyz, 0.0)).xyz));
+    float3 _418 = in.m_378 - _336._m0[_341]._m0.xyz;
+    out.m_439 = mix(_336._m0[_341]._m4.xy, _336._m0[_341]._m4.zw, ((float2(dot(_418, _336._m0[_341]._m2.xyz), dot(_418, _336._m0[_341]._m3.xyz)) / float2(_336._m0[_341]._m0.w)) * 0.5) + float2(0.5));
+    out.m_449 = _336._m0[_341]._m5;
+    out.m_449.w *= (1.0 - fast::clamp(float(uint(_58._m11) - _336._m0[_341]._m6.x) / float(_336._m0[_341]._m6.y), 0.0, 1.0));
+    float4x4 _472 = _58._m1 * _58._m2;
+    float4x4 _475 = _472 * _388._m0;
+    float4 _477 = _475 * _383;
+    out.gl_Position = _477;
+    float3 _608 = -(transpose(float3x3(_58._m2[0].xyz, _58._m2[1].xyz, _58._m2[2].xyz)) * _58._m2[3].xyz);
+    float _560 = _608.z;
+    float _564 = fast::min(_560, out.m_385.z);
+    float _568 = fast::max(_560, out.m_385.z);
+    float _571 = _568 - _564;
+    float _839;
+    if (_571 > 1.0)
     {
-        float param = low;
-        float param_1 = high;
-        _280 = fogColumn(param, param_1, _58) / span;
+        _839 = ((fast::min(_568, _58._m35) - fast::min(_564, _58._m35)) + (_58._m37 * (exp((-fast::max(fast::max(_564, _58._m35) - _58._m35, 0.0)) / _58._m37) - exp((-fast::max(fast::max(_568, _58._m35) - _58._m35, 0.0)) / _58._m37)))) / _571;
     }
     else
     {
-        float param_2 = 0.5 * (low + high);
-        _280 = fogDensity(param_2, _58);
+        _839 = exp((-fast::max((0.5 * (_564 + _568)) - _58._m35, 0.0)) / _58._m37);
     }
-    float mean = _280;
-    return mix(mean, 1.0, _58.fogAbove);
-}
-
-static inline __attribute__((always_inline))
-float fogFactor(thread const float& dist, thread const float3& position, constant uniformsBlock& _58)
-{
-    float3 param = position;
-    return (_58.fogColor.w * _58.fogOpacity) * smoothstep(_58.fogParams.x, fast::max(_58.fogParams.y, _58.fogParams.x + 1.0), dist * fogLayer(param, _58));
-}
-
-static inline __attribute__((always_inline))
-float distanceFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _58)
-{
-    if (_58.fogHorizon.y <= 0.0)
+    out.m_479 = (_58._m6.w * _58._m34) * smoothstep(_58._m7.x, fast::max(_58._m7.y, _58._m7.x + 1.0), length(((_58._m2 * _388._m0) * _383).xyz) * mix(_839, 1.0, _58._m36));
+    float _844;
+    do
     {
-        return 0.0;
-    }
-    return smoothstep(_58.fogHorizon.x, fast::max(_58.fogHorizon.y, _58.fogHorizon.x + 1.0), distance(eye, position));
-}
-
-static inline __attribute__((always_inline))
-float edgeFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _58)
-{
-    if (_58.fogParams.w <= 0.0)
-    {
-        return 0.0;
-    }
-    float density = 0.0;
-    for (int i = 0; i < 16; i++)
-    {
-        float2 p = mix(eye.xy, position.xy, float2((float(i) + 0.5) / 16.0));
-        float2 inside = fast::min(p - _58.fogBounds.xy, _58.fogBounds.zw - p);
-        density += (1.0 - smoothstep(0.0, _58.fogParams.w, fast::min(inside.x, inside.y)));
-    }
-    float depth = (((6.0 * density) / 16.0) * distance(eye.xy, position.xy)) / _58.fogParams.w;
-    return 1.0 - exp(-depth);
-}
-
-static inline __attribute__((always_inline))
-float horizonFactor(thread const float3& position, constant uniformsBlock& _58)
-{
-    if (_58.fogColor.w <= 0.0)
-    {
-        return 0.0;
-    }
-    float3 eye = viewOrigin(_58);
-    float3 param = eye;
-    float3 param_1 = position;
-    float3 param_2 = eye;
-    float3 param_3 = position;
-    return _58.fogColor.w * fast::max(distanceFactor(param, param_1, _58), edgeFactor(param_2, param_3, _58));
-}
-
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _58 [[buffer(0)]], constant localsBlock& _388 [[buffer(1)]], const device decalInstancesBlock& _336 [[buffer(2)]])
-{
-    main0_out out = {};
-    uint _341 = in.inInstance & 16777215u;
-    DecalInstance instance;
-    instance.origin = _336.decalInstances[_341].origin;
-    instance.normal = _336.decalInstances[_341].normal;
-    instance.tangent = _336.decalInstances[_341].tangent;
-    instance.bitangent = _336.decalInstances[_341].bitangent;
-    instance.texcoords = _336.decalInstances[_341].texcoords;
-    instance.color = _336.decalInstances[_341].color;
-    instance.params = _336.decalInstances[_341].params;
-    uint age = uint(_58.ticks) - instance.params.x;
-    uint lifetime = instance.params.y;
-    float4 position = float4(in.inPosition, 1.0);
-    out.outModelPosition = float3((_388.model * position).xyz);
-    out.outModelNormal = fast::normalize(float3((_388.model * float4(instance.normal.xyz, 0.0)).xyz));
-    float3 delta = in.inPosition - instance.origin.xyz;
-    float2 st = ((float2(dot(delta, instance.tangent.xyz), dot(delta, instance.bitangent.xyz)) / float2(instance.origin.w)) * 0.5) + float2(0.5);
-    out.outTexcoord = mix(instance.texcoords.xy, instance.texcoords.zw, st);
-    out.outColor = instance.color;
-    out.outColor.w *= (1.0 - fast::clamp(float(age) / float(lifetime), 0.0, 1.0));
-    float4x4 _472 = _58.projection3D * _58.view;
-    float4x4 _475 = _472 * _388.model;
-    float4 _477 = _475 * position;
-    out.gl_Position = _477;
-    float param = length(((_58.view * _388.model) * position).xyz);
-    float3 param_1 = out.outModelPosition;
-    out.outFog = fogFactor(param, param_1, _58);
-    float3 param_2 = out.outModelPosition;
-    out.outHorizon = horizonFactor(param_2, _58);
-    if ((in.inInstance >> uint(24)) != instance.params.z)
+        if (_58._m6.w <= 0.0)
+        {
+            _844 = 0.0;
+            break;
+        }
+        float _840;
+        do
+        {
+            if (_58._m28.y <= 0.0)
+            {
+                _840 = 0.0;
+                break;
+            }
+            _840 = smoothstep(_58._m28.x, fast::max(_58._m28.y, _58._m28.x + 1.0), distance(_608, out.m_385));
+            break;
+        } while(false);
+        float _843;
+        do
+        {
+            if (_58._m7.w <= 0.0)
+            {
+                _843 = 0.0;
+                break;
+            }
+            float _842;
+            _842 = 0.0;
+            for (int _841 = 0; _841 < 16; )
+            {
+                float2 _775 = mix(_608.xy, out.m_385.xy, float2((float(_841) + 0.5) * 0.0625));
+                float2 _786 = fast::min(_775 - _58._m8.xy, _58._m8.zw - _775);
+                _842 += (1.0 - smoothstep(0.0, _58._m7.w, fast::min(_786.x, _786.y)));
+                _841++;
+                continue;
+            }
+            _843 = 1.0 - exp(-(((_842 * 0.375) * distance(_608.xy, out.m_385.xy)) / _58._m7.w));
+            break;
+        } while(false);
+        _844 = _58._m6.w * fast::max(_840, _843);
+        break;
+    } while(false);
+    out.m_493 = _844;
+    if ((in.m_338 >> uint(24)) != _336._m0[_341]._m6.z)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
     }

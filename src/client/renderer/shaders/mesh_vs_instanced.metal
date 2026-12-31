@@ -102,770 +102,672 @@ float4x4 spvInverse4x4(float4x4 m)
     return (det != 0.0f) ? (adj * (1.0f / det)) : m;
 }
 
-struct CommonVertex
+struct _29
 {
-    float3 modelPosition;
-    float3 modelNormal;
-    float3 position;
-    float3 normal;
-    float3 tangent;
-    float3 bitangent;
-    float2 diffusemap;
-    float3 voxel;
-    float4 color;
-    float3 ambient;
-    float3 diffuse;
-    float caustics;
+    float3 _m0;
+    float3 _m1;
+    float3 _m2;
+    float3 _m3;
+    float3 _m4;
+    float3 _m5;
+    float2 _m6;
+    float3 _m7;
+    float4 _m8;
+    float3 _m9;
+    float3 _m10;
+    float _m11;
 };
 
-struct InstanceWake
+struct _160
 {
-    float4 start;
-    float4 end;
-    float4 direction;
-    float4 speed;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
 };
 
-struct Light
+struct _165
 {
-    float4 origin;
-    float4 color;
-    float2 tile;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2[2];
+    int _m3;
+    int _m4;
+    float _m5;
+    float _m6;
+    float4x4 _m7[8];
 };
 
-struct Voxels
+struct _167
 {
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
+    int4 _m0;
+    float4x4 _m1;
+    float4x4 _m2;
+    float4x4 _m3;
+    float4x4 _m4;
+    _160 _m5;
+    float4 _m6;
+    float4 _m7;
+    float4 _m8;
+    float2 _m9;
+    int _m10;
+    int _m11;
+    packed_float3 _m12;
+    float _m13;
+    float _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    int _m18;
+    int _m19;
+    float _m20;
+    float _m21;
+    int _m22;
+    int _m23;
+    int _m24;
+    int _m25;
+    int _m26;
+    int _m27;
+    float2 _m28;
+    _165 _m29[2];
+    float4 _m30;
+    float4 _m31;
+    float4 _m32;
+    float4 _m33;
+    float _m34;
+    float _m35;
+    float _m36;
+    float _m37;
+    float4 _m38;
+    float4 _m39;
+    float4 _m40;
+    float4 _m41;
 };
 
-struct DirectionalLight
+struct _209
 {
-    float4 direction;
-    float4 color;
-    float4 texels[2];
-    int cascades;
-    int layer;
-    float clouds;
-    float fade;
-    float4x4 shadows[8];
+    float4 _m0;
+    float2 _m1;
+    float2 _m2;
+    float2 _m3;
+    float2 _m4;
+    float2 _m5;
+    float2 _m6;
+    int _m7;
+    float _m8;
+    float _m9;
+    float _m10;
+    float _m11;
+    float _m12;
+    float _m13;
+    int _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    float _m18;
+    float _m19;
+    float _m20;
+    float _m21;
+    float _m22;
+    float _m23;
+    float _m24;
+    float _m25;
+    float _m26;
+    float _m27;
+    float _m28;
+    float _m29;
+    float _m30;
 };
 
-struct uniformsBlock
+struct _651
 {
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float4 fogColor;
-    float4 fogParams;
-    float4 fogBounds;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-    int numDirectionalLights;
-    float2 fogHorizon;
-    DirectionalLight directionalLights[2];
-    float4 skyTint;
-    float4 sunDirection;
-    float4 sunColor;
-    float4 sunGlow;
-    float fogOpacity;
-    float fogCeiling;
-    float fogAbove;
-    float fogFalloff;
-    float4 moonDirection;
-    float4 moonColor;
-    float4 cloudShadowMap;
-    float4 cloudShadowProjection;
+    int _m0[1];
 };
 
-struct materialBlock
+struct _668
 {
-    float4 color;
-    float2 stOrigin;
-    float2 stretch;
-    float2 scroll;
-    float2 scale;
-    float2 terrain;
-    float2 warp;
-    int surface;
-    float alphaTest;
-    float roughness;
-    float hardness;
-    float specularity;
-    float parallax;
-    float parallaxPlane;
-    int flags;
-    float pulse;
-    float drift;
-    float rotate;
-    float dirtmap;
-    float lighting;
-    float emissive;
-    float lerp;
-    float shell;
-    float envmap;
-    float fadeNear;
-    float fadeFar;
-    float neutralColor;
-    float neutralAlpha;
-    float detailX;
-    float detailY;
-    float detailScale;
+    int _m0[1];
 };
 
-struct voxelLightDataBlock
+struct _1500
 {
-    int voxelLightDataElements[1];
+    float4 _m0;
+    float4 _m1;
+    float2 _m2;
 };
 
-struct voxelLightIndicesBlock
+struct _1502
 {
-    int voxelLightIndices[1];
+    int _m0;
+    _1500 _m1[1];
 };
 
-struct Light_1
+struct _1533
 {
-    float4 origin;
-    float4 color;
-    float2 tile;
+    int _m0;
+    _1500 _m1[1];
 };
 
-struct bspLightsBlock
+struct _1540
 {
-    int numBspLights;
-    Light_1 bspLights[1];
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
 };
 
-struct dynamicLightsBlock
+struct _1542
 {
-    int numDynamicLights;
-    Light_1 dynamicLights[1];
-};
-
-struct InstanceWake_1
-{
-    float4 start;
-    float4 end;
-    float4 direction;
-    float4 speed;
-};
-
-struct localsBlock
-{
-    float4x4 entityModel;
-    float lerp;
-    float padding0;
-    float padding1;
-    float padding2;
-    float4 color;
-    uint4 activeDynamicLights[4];
-    float4 fade;
-    float4 wind;
-    float4 gusts;
-    InstanceWake_1 wakes[4];
-    float4 lod;
+    float4x4 _m0;
+    float _m1;
+    float _m2;
+    float _m3;
+    float _m4;
+    float4 _m5;
+    uint4 _m6[4];
+    float4 _m7;
+    float4 _m8;
+    float4 _m9;
+    _1540 _m10[4];
+    float4 _m11;
 };
 
 constant spvUnsafeArray<float, 8> _577 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
-    float3 vertex0_modelPosition [[user(locn0)]];
-    float3 vertex0_modelNormal [[user(locn1)]];
-    float3 vertex0_position [[user(locn2)]];
-    float3 vertex0_normal [[user(locn3)]];
-    float3 vertex0_tangent [[user(locn4)]];
-    float3 vertex0_bitangent [[user(locn5)]];
-    float2 vertex0_diffusemap [[user(locn6)]];
-    float3 vertex0_voxel [[user(locn7)]];
-    float4 vertex0_color [[user(locn8)]];
-    float3 vertex0_ambient [[user(locn9)]];
-    float3 vertex0_diffuse [[user(locn10)]];
-    float vertex0_caustics [[user(locn11)]];
-    float outDissolve [[user(locn12)]];
-    float outOcclusion [[user(locn13)]];
+    float3 m_1814_m0 [[user(locn0)]];
+    float3 m_1814_m1 [[user(locn1)]];
+    float3 m_1814_m2 [[user(locn2)]];
+    float3 m_1814_m3 [[user(locn3)]];
+    float3 m_1814_m4 [[user(locn4)]];
+    float3 m_1814_m5 [[user(locn5)]];
+    float2 m_1814_m6 [[user(locn6)]];
+    float3 m_1814_m7 [[user(locn7)]];
+    float4 m_1814_m8 [[user(locn8)]];
+    float3 m_1814_m9 [[user(locn9)]];
+    float3 m_1814_m10 [[user(locn10)]];
+    float m_1814_m11 [[user(locn11)]];
+    float m_1587 [[user(locn12)]];
+    float m_1873 [[user(locn13)]];
     float4 gl_Position [[position, invariant]];
 };
 
 struct main0_in
 {
-    float3 inPosition [[attribute(0)]];
-    float3 inNormal [[attribute(1)]];
-    float3 inTangent [[attribute(2)]];
-    float3 inBitangent [[attribute(3)]];
-    float2 inDiffusemap [[attribute(4)]];
-    float3 inNextPosition [[attribute(5)]];
-    float3 inNextNormal [[attribute(6)]];
-    float3 inNextTangent [[attribute(7)]];
-    float3 inNextBitangent [[attribute(8)]];
-    float4 inInstanceOrigin [[attribute(9)]];
-    float4 inInstanceAngles [[attribute(10)]];
-    float4 inInstanceColor [[attribute(11)]];
-    float inOcclusion [[attribute(12)]];
+    float3 m_1629 [[attribute(0)]];
+    float3 m_1642 [[attribute(1)]];
+    float3 m_1655 [[attribute(2)]];
+    float3 m_1668 [[attribute(3)]];
+    float2 m_1869 [[attribute(4)]];
+    float3 m_1631 [[attribute(5)]];
+    float3 m_1644 [[attribute(6)]];
+    float3 m_1657 [[attribute(7)]];
+    float3 m_1670 [[attribute(8)]];
+    float4 m_837 [[attribute(9)]];
+    float4 m_836 [[attribute(10)]];
+    float4 m_1888 [[attribute(11)]];
+    float m_1874 [[attribute(12)]];
 };
 
-static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _169)
+vertex main0_out main0(main0_in in [[stage_in]], constant _167& _169 [[buffer(0)]], constant _1542& _1544 [[buffer(1)]], constant _209& _211 [[buffer(2)]], const device _1502& _1504 [[buffer(3)]], const device _1533& _1535 [[buffer(4)]], const device _651& _653 [[buffer(5)]], const device _668& _670 [[buffer(6)]], texture3d<float> _680 [[texture(0)]], texture3d<float> _694 [[texture(1)]], texturecube<float> _1384 [[texture(2)]], sampler _680Smplr [[sampler(0)]], sampler _694Smplr [[sampler(1)]], sampler _1384Smplr [[sampler(2)]])
 {
-    return -(transpose(float3x3(_169.view[0].xyz, _169.view[1].xyz, _169.view[2].xyz)) * _169.view[3].xyz);
-}
-
-static inline __attribute__((always_inline))
-float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _169)
-{
-    if (fade.x <= 0.0)
+    main0_out out = {};
+    _29 _1814 = {};
+    do
     {
-        return 0.0;
-    }
-    return fast::clamp((distance(origin, viewOrigin(_169)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
-}
-
-static inline __attribute__((always_inline))
-float instanceDissolve(thread const float4& fade, thread const float4& lod, thread const float3& origin, constant uniformsBlock& _169)
-{
-    if (lod.x > 0.0)
-    {
-        float d = distance(origin, viewOrigin(_169));
-        if (d < lod.x)
+        float _3779;
+        do
         {
-            return -(1.0 - fast::clamp((d - (lod.x - lod.y)) / lod.y, 0.0, 1.0));
-        }
-    }
-    float4 param = fade;
-    float3 param_1 = origin;
-    return instanceDissolve(param, param_1, _169);
-}
-
-static inline __attribute__((always_inline))
-float4x4 instanceMatrix(thread const float3& angles, thread const float3& origin, thread const float& scale)
-{
-    float3 a = angles * 0.01745329238474369049072265625;
-    float sp = sin(a.x);
-    float cp = cos(a.x);
-    float sy = sin(a.y);
-    float cy = cos(a.y);
-    float sr = sin(a.z);
-    float cr = cos(a.z);
-    return float4x4(float4(float4((cp * cy) * scale, (cp * sy) * scale, (-sp) * scale, 0.0)), float4(float4((((sr * sp) * cy) - (cr * sy)) * scale, (((sr * sp) * sy) + (cr * cy)) * scale, (sr * cp) * scale, 0.0)), float4(float4((((cr * sp) * cy) + (sr * sy)) * scale, (((cr * sp) * sy) - (sr * cy)) * scale, (cr * cp) * scale, 0.0)), float4(float4(origin, 1.0)));
-}
-
-static inline __attribute__((always_inline))
-float4x4 instanceMatrix(thread float4& inInstanceAngles, thread float4& inInstanceOrigin)
-{
-    float3 param = inInstanceAngles.xyz;
-    float3 param_1 = inInstanceOrigin.xyz;
-    float param_2 = inInstanceOrigin.w;
-    return instanceMatrix(param, param_1, param_2);
-}
-
-static inline __attribute__((always_inline))
-void stageTransform(thread float3& position, thread const float3& normal, thread const float3& tangent, thread const float3& bitangent, constant materialBlock& material)
-{
-    if ((material.flags & 1048576) == 1048576)
-    {
-        position += (normal * material.shell);
-    }
-}
-
-static inline __attribute__((always_inline))
-float2 instanceWake(thread const float3& point, thread const spvUnsafeArray<InstanceWake, 4>& wakes)
-{
-    float2 strongest = float2(0.0);
-    for (int i = 0; i < 4; i++)
-    {
-        InstanceWake wake = wakes[i];
-        if (wake.start.w <= 0.0)
-        {
+            if (_1544._m11.x > 0.0)
+            {
+                float _1969 = distance(in.m_837.xyz, -(transpose(float3x3(_169._m2[0].xyz, _169._m2[1].xyz, _169._m2[2].xyz)) * _169._m2[3].xyz));
+                if (_1969 < _1544._m11.x)
+                {
+                    _3779 = fast::clamp((_1969 - (_1544._m11.x - _1544._m11.y)) / _1544._m11.y, 0.0, 1.0) - 1.0;
+                    break;
+                }
+            }
+            float _3778;
+            do
+            {
+                if (_1544._m7.x <= 0.0)
+                {
+                    _3778 = 0.0;
+                    break;
+                }
+                _3778 = fast::clamp((distance(in.m_837.xyz, -(transpose(float3x3(_169._m2[0].xyz, _169._m2[1].xyz, _169._m2[2].xyz)) * _169._m2[3].xyz)) - (_1544._m7.x - _1544._m7.y)) / _1544._m7.y, 0.0, 1.0);
+                break;
+            } while(false);
+            _3779 = _3778;
             break;
-        }
-        float3 line = wake.end.xyz - wake.start.xyz;
-        float along = fast::clamp(dot(point - wake.start.xyz, line) / fast::max(dot(line, line), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
-        float3 offset = point - (wake.start.xyz + (line * along));
-        float radius = mix(wake.start.w, wake.end.w, along);
-        float r2 = dot(offset, offset) / (radius * radius);
-        float gauss = exp(-r2);
-        float edge = fast::max(1.0 - (sqrt(r2) / 3.0), 0.0);
-        float vortex = (((wake.direction.w * (1.0 - gauss)) / fast::max(r2, 9.9999997473787516355514526367188e-05)) * edge) * edge;
-        float3 velocity = (((wake.direction.xyz * mix(wake.speed.x, wake.speed.y, along)) * gauss) * edge) - (cross(wake.direction.xyz, offset) * vortex);
-        if (dot(velocity.xy, velocity.xy) > dot(strongest, strongest))
+        } while(false);
+        out.m_1587 = _3779;
+        bool _1599 = out.m_1587 >= 1.0;
+        bool _1606;
+        if (!_1599)
         {
-            strongest = velocity.xy;
-        }
-    }
-    return strongest;
-}
-
-static inline __attribute__((always_inline))
-float3 instanceSway(thread const float3& position, thread const float4& wind, thread const float4& gusts, thread const spvUnsafeArray<InstanceWake, 4>& wakes, thread const float& rate, constant uniformsBlock& _169, thread float4& inInstanceOrigin)
-{
-    float height = position.z - inInstanceOrigin.z;
-    if ((gusts.w <= 0.0) || (height <= 0.0))
-    {
-        return float3(0.0);
-    }
-    float2 origin = inInstanceOrigin.xy;
-    float along = (dot(origin, wind.xy) - gusts.y) * gusts.x;
-    float across = dot(origin, float2(-wind.y, wind.x)) * gusts.x;
-    float age = gusts.z;
-    float gust = ((sin((along + (0.300000011920928955078125 * across)) + age) + sin((((0.430000007152557373046875 * along) - (0.699999988079071044921875 * across)) + (0.589999973773956298828125 * age)) + 1.0)) + sin((((1.89999997615814208984375 * along) + (0.20000000298023223876953125 * across)) - (1.60000002384185791015625 * age)) + 2.0)) / 3.0;
-    float seconds = float(_169.ticks) * 0.001000000047497451305389404296875;
-    float shiver = sin((seconds * rate) + dot(origin, float2(0.709999978542327880859375, 1.12999999523162841796875)));
-    float beat = sin(((seconds * 4.0) * rate) + dot(origin, float2(2.2999999523162841796875, 1.7000000476837158203125)));
-    float3 param = position;
-    spvUnsafeArray<InstanceWake, 4> param_1 = wakes;
-    float2 velocity = ((wind.xy * fast::max(wind.z + (wind.w * gust), 0.0)) * (1.0 + (0.300000011920928955078125 * shiver))) + (instanceWake(param, param_1) * (1.0 + (0.4000000059604644775390625 * beat)));
-    float speed = length(velocity);
-    if (speed <= 0.0)
-    {
-        return float3(0.0);
-    }
-    float most = 0.699999988079071044921875 * height;
-    float lean = most * (1.0 - exp((((((-gusts.w) * speed) * height) * height) / inInstanceOrigin.w) / most));
-    return float3((velocity / float2(speed)) * lean, (((-0.5) * lean) * lean) / height);
-}
-
-static inline __attribute__((always_inline))
-float3 voxelUvw(thread const float3& position, constant uniformsBlock& _169)
-{
-    return (position - _169.voxels.mins.xyz) / (_169.voxels.maxs.xyz - _169.voxels.mins.xyz);
-}
-
-static inline __attribute__((always_inline))
-float surfaceAlpha(thread const int& surface)
-{
-    if ((surface & 16) == 16)
-    {
-        return 0.3300000131130218505859375;
-    }
-    return ((surface & 32) == 32) ? 0.660000026226043701171875 : 1.0;
-}
-
-static inline __attribute__((always_inline))
-void stageVertex(thread const float3& inPosition, thread const float3& position, thread const float3& normal, thread const float4x4& viewModel, thread CommonVertex& vertex0, constant uniformsBlock& _169, constant materialBlock& material)
-{
-    bool _235 = (material.flags & 16384) == 16384;
-    bool _244;
-    if (_235)
-    {
-        _244 = (material.flags & 6291456) == 0;
-    }
-    else
-    {
-        _244 = _235;
-    }
-    bool envmap = _244;
-    if (envmap)
-    {
-        float3 eye = spvInverse4x4(viewModel)[3].xyz;
-        float3 viewer = fast::normalize(eye - position);
-        float3 n = fast::normalize(normal);
-        float3 reflected = ((n * 2.0) * dot(n, viewer)) - viewer;
-        vertex0.diffusemap = float2(0.5 + (reflected.y * 0.5), 0.5 - (reflected.z * 0.5));
-    }
-    if ((material.flags & 256) == 256)
-    {
-        float p = 1.0 + ((sin(((float(_169.ticks) * 0.001000000047497451305389404296875) * material.stretch.y) * 3.1415927410125732421875) * material.stretch.x) * 0.5);
-        float2x2 matrix;
-        matrix[0].x = p;
-        matrix[1].x = 0.0;
-        float2 translate;
-        translate.x = material.stOrigin.x - (material.stOrigin.x * p);
-        matrix[0].y = 0.0;
-        matrix[1].y = p;
-        translate.y = material.stOrigin.y - (material.stOrigin.y * p);
-        vertex0.diffusemap.x = ((vertex0.diffusemap.x * matrix[0].x) + (vertex0.diffusemap.y * matrix[1].x)) + translate.x;
-        vertex0.diffusemap.y = ((vertex0.diffusemap.x * matrix[0].y) + (vertex0.diffusemap.y * matrix[1].y)) + translate.y;
-    }
-    if ((material.flags & 128) == 128)
-    {
-        float theta = ((float(_169.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
-        float2 _389;
-        if (envmap)
-        {
-            _389 = float2(0.5);
+            _1606 = out.m_1587 <= (-1.0);
         }
         else
         {
-            _389 = material.stOrigin;
+            _1606 = _1599;
         }
-        float2 stOrigin = _389;
-        vertex0.diffusemap -= stOrigin;
-        vertex0.diffusemap = float2x2(float2(cos(theta), -sin(theta)), float2(sin(theta), cos(theta))) * vertex0.diffusemap;
-        vertex0.diffusemap += stOrigin;
-    }
-    if ((material.flags & 8) == 8)
-    {
-        vertex0.diffusemap.x += ((material.scroll.x * float(_169.ticks)) * 0.001000000047497451305389404296875);
-    }
-    if ((material.flags & 16) == 16)
-    {
-        vertex0.diffusemap.y += ((material.scroll.y * float(_169.ticks)) * 0.001000000047497451305389404296875);
-    }
-    if ((material.flags & 32) == 32)
-    {
-        vertex0.diffusemap.x *= material.scale.x;
-    }
-    if ((material.flags & 64) == 64)
-    {
-        vertex0.diffusemap.y *= material.scale.y;
-    }
-    if ((material.flags & 4) == 4)
-    {
-        vertex0.color = material.color;
-    }
-    if ((material.flags & 512) == 512)
-    {
-        vertex0.color.w *= ((sin((((float(_169.ticks) * 0.001000000047497451305389404296875) + material.drift) * material.pulse) * 3.1415927410125732421875) + 1.0) * 0.5);
-    }
-    if ((material.flags & 4096) == 4096)
-    {
-        float z = fast::clamp(inPosition.z, material.terrain.x, material.terrain.y);
-        vertex0.color.w *= ((z - material.terrain.x) / (material.terrain.y - material.terrain.x));
-    }
-    if ((material.flags & 8192) == 8192)
-    {
-        int index = (int(inPosition.x) + int(inPosition.y)) + int(inPosition.z);
-        vertex0.color.w *= (_577[spvSMod(index, 8)] * material.dirtmap);
-    }
-}
-
-static inline __attribute__((always_inline))
-float voxelExposure(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
-{
-    return fast::max(0.25, textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord, level(0.0)).y);
-}
-
-static inline __attribute__((always_inline))
-float voxelOcclusion(thread const float3& texcoord, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
-{
-    return textureVoxelOcclusion.sample(textureVoxelOcclusionSmplr, texcoord, level(0.0)).x;
-}
-
-static inline __attribute__((always_inline))
-float3 toLinear(thread const float3& color)
-{
-    return powr(fast::max(color, float3(0.0)), float3(2.2000000476837158203125));
-}
-
-static inline __attribute__((always_inline))
-float3 lightColor(thread const float4& light, constant uniformsBlock& _169)
-{
-    float3 color = (light.xyz * light.w) * _169.modulate;
-    return mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_169.saturation));
-}
-
-static inline __attribute__((always_inline))
-float3 directionalLightColor(thread const int& i, constant uniformsBlock& _169)
-{
-    float4 param = _169.directionalLights[i].color;
-    float3 param_1 = lightColor(param, _169);
-    return toLinear(param_1);
-}
-
-static inline __attribute__((always_inline))
-float3 groundLight(constant uniformsBlock& _169)
-{
-    float3 light = float3(0.0);
-    for (int i = 0; i < _169.numDirectionalLights; i++)
-    {
-        int param = i;
-        light += (directionalLightColor(param, _169) * fast::max(_169.directionalLights[i].direction.z, 0.0));
-    }
-    return light * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375);
-}
-
-static inline __attribute__((always_inline))
-float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _169, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
-{
-    float above = 0.5 + (0.5 * up);
-    float3 param = voxel;
-    float3 param_1 = voxel;
-    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _169.ambientOcclusion));
-    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_169.ambient)) * scale;
-    float3 skyLight = toLinear(param_2);
-    float3 param_3 = float3(scale);
-    float3 ground = groundLight(_169) * toLinear(param_3);
-    return (skyLight * mix(0.5, 1.0, above)) + (ground * (1.0 - above));
-}
-
-static inline __attribute__((always_inline))
-float3 ambientLight(thread const CommonVertex& v, constant uniformsBlock& _169, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr)
-{
-    float3 normal = fast::normalize(v.modelNormal);
-    float3 param = textureSky.sample(textureSkySmplr, normal, level(6.0)).xyz;
-    float param_1 = normal.z;
-    float3 param_2 = v.voxel;
-    return hemisphereAmbient(param, param_1, param_2, _169, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
-}
-
-static inline __attribute__((always_inline))
-int3 voxelXyz(thread const float3& position, constant uniformsBlock& _169)
-{
-    float3 pos = position - _169.voxels.mins.xyz;
-    int3 voxel = int3(floor((pos / float3(32.0)) + float3(0.001000000047497451305389404296875)));
-    return clamp(voxel, int3(0), int3(_169.voxels.size.xyz) - int3(1));
-}
-
-static inline __attribute__((always_inline))
-int2 voxelLightData(thread const int3& voxel, constant uniformsBlock& _169, const device voxelLightDataBlock& _653)
-{
-    int index = (((voxel.z * int(_169.voxels.size.y)) + voxel.y) * int(_169.voxels.size.x)) + voxel.x;
-    return int2(_653.voxelLightDataElements[(index * 2) + 0], _653.voxelLightDataElements[(index * 2) + 1]);
-}
-
-static inline __attribute__((always_inline))
-int voxelLightIndex(thread const int& index, const device voxelLightIndicesBlock& _670)
-{
-    return _670.voxelLightIndices[index];
-}
-
-static inline __attribute__((always_inline))
-float3 linearLightColor(thread const Light& l, thread const float& atten, constant uniformsBlock& _169)
-{
-    float4 param = l.color;
-    float3 param_1 = lightColor(param, _169) * atten;
-    return toLinear(param_1);
-}
-
-static inline __attribute__((always_inline))
-float3 vertexLight(thread const CommonVertex& v, thread const Light& light, constant uniformsBlock& _169, constant materialBlock& material)
-{
-    float3 lightDir = light.origin.xyz - v.modelPosition;
-    float dist = length(lightDir);
-    float radius = light.origin.w;
-    float atten = fast::clamp(1.0 - (dist / radius), 0.0, 1.0);
-    if (atten <= 0.0)
-    {
-        return float3(0.0);
-    }
-    lightDir = fast::normalize(lightDir);
-    float lambert = dot(v.modelNormal, lightDir);
-    float _1436;
-    if ((material.surface & 120) != int(0u))
-    {
-        _1436 = abs(lambert);
-    }
-    else
-    {
-        _1436 = fast::max(0.0, lambert);
-    }
-    lambert = _1436;
-    Light param = light;
-    float param_1 = atten;
-    return linearLightColor(param, param_1, _169) * lambert;
-}
-
-static inline __attribute__((always_inline))
-bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread const int& j)
-{
-    return (mask[j >> 7][(j >> 5) & 3] & (1u << uint(j & 31))) != 0u;
-}
-
-static inline __attribute__((always_inline))
-float3 voxelCaustics(thread const float3& texcoord, constant uniformsBlock& _169, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
-{
-    float3 encoded = textureVoxelCaustics.sample(textureVoxelCausticsSmplr, texcoord, level(0.0)).xyz;
-    return ((encoded * 2.0) - float3(1.0)) * _169.caustics;
-}
-
-static inline __attribute__((always_inline))
-void vertexCaustics(thread CommonVertex& v, constant uniformsBlock& _169, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
-{
-    float3 param = v.voxel;
-    v.caustics = length(voxelCaustics(param, _169, textureVoxelCaustics, textureVoxelCausticsSmplr));
-}
-
-static inline __attribute__((always_inline))
-void vertexLighting(thread CommonVertex& v, constant uniformsBlock& _169, constant materialBlock& material, const device voxelLightDataBlock& _653, const device voxelLightIndicesBlock& _670, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr, const device bspLightsBlock& _1504, const device dynamicLightsBlock& _1535, constant localsBlock& _1544)
-{
-    CommonVertex param = v;
-    v.ambient = ambientLight(param, _169, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr);
-    v.diffuse = float3(0.0);
-    if (_169.editor == 0)
-    {
-        float3 param_1 = v.modelPosition;
-        int3 voxelCoord = voxelXyz(param_1, _169);
-        int3 param_2 = voxelCoord;
-        int2 data = voxelLightData(param_2, _169, _653);
-        Light param_5;
-        for (int i = 0; i < data.y; i++)
+        if (_1606)
         {
-            int param_3 = data.x + i;
-            int index = voxelLightIndex(param_3, _670);
-            CommonVertex param_4 = v;
-            param_5.origin = _1504.bspLights[index].origin;
-            param_5.color = _1504.bspLights[index].color;
-            param_5.tile = _1504.bspLights[index].tile;
-            v.diffuse += vertexLight(param_4, param_5, _169, material);
+            out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
+            break;
         }
-    }
-    spvUnsafeArray<uint4, 4> param_6;
-    Light param_9;
-    for (int j = 0; j < _1535.numDynamicLights; j++)
-    {
-        param_6[0] = _1544.activeDynamicLights[0];
-        param_6[1] = _1544.activeDynamicLights[1];
-        param_6[2] = _1544.activeDynamicLights[2];
-        param_6[3] = _1544.activeDynamicLights[3];
-        int param_7 = j;
-        if (dynamicLightActive(param_6, param_7))
+        float3 _2076 = in.m_836.xyz * 0.01745329238474369049072265625;
+        float _2078 = _2076.x;
+        float _2079 = sin(_2078);
+        float _2082 = cos(_2078);
+        float _2084 = _2076.y;
+        float _2085 = sin(_2084);
+        float _2088 = cos(_2084);
+        float _2090 = _2076.z;
+        float _2091 = sin(_2090);
+        float _2094 = cos(_2090);
+        float _2097 = _2082 * _2088;
+        float _2099 = _2097 * in.m_837.w;
+        float _2102 = _2082 * _2085;
+        float _2104 = _2102 * in.m_837.w;
+        float _2106 = -_2079;
+        float _2108 = _2106 * in.m_837.w;
+        float _2112 = _2091 * _2079;
+        float _2114 = _2112 * _2088;
+        float _2117 = _2094 * _2085;
+        float _2118 = _2114 - _2117;
+        float _2120 = _2118 * in.m_837.w;
+        float _2125 = _2112 * _2085;
+        float _2128 = _2094 * _2088;
+        float _2129 = _2125 + _2128;
+        float _2131 = _2129 * in.m_837.w;
+        float _2134 = _2091 * _2082;
+        float _2136 = _2134 * in.m_837.w;
+        float _2140 = _2094 * _2079;
+        float _2142 = _2140 * _2088;
+        float _2145 = _2091 * _2085;
+        float _2146 = _2142 + _2145;
+        float _2148 = _2146 * in.m_837.w;
+        float _2153 = _2140 * _2085;
+        float _2156 = _2091 * _2088;
+        float _2157 = _2153 - _2156;
+        float _2159 = _2157 * in.m_837.w;
+        float _2162 = _2094 * _2082;
+        float _2164 = _2162 * in.m_837.w;
+        float4 _2187 = float4(_2099, _2104, _2108, 0.0);
+        float4 _2188 = float4(_2120, _2131, _2136, 0.0);
+        float4 _2189 = float4(_2148, _2159, _2164, 0.0);
+        float4 _2190 = float4(in.m_837.xyz, 1.0);
+        float4x4 _2191 = float4x4(_2187, _2188, _2189, _2190);
+        float4x4 _1621 = _2191 * _1544._m0;
+        float4x4 _1626 = _169._m2 * _1621;
+        float3 _1635 = float3(_1544._m1);
+        float4 _1640 = float4(mix(in.m_1629, in.m_1631, _1635), 1.0);
+        float3 _1649 = mix(in.m_1642, in.m_1644, _1635);
+        float _1650 = _1649.x;
+        float4 _1653 = float4(_1650, _1649.yz, 0.0);
+        float3 _1662 = mix(in.m_1655, in.m_1657, _1635);
+        float _1663 = _1662.x;
+        float4 _1666 = float4(_1663, _1662.yz, 0.0);
+        float3 _1675 = mix(in.m_1668, in.m_1670, _1635);
+        float _1676 = _1675.x;
+        float4 _1679 = float4(_1676, _1675.yz, 0.0);
+        float3 _1682 = _1640.xyz;
+        float3 _3780;
+        if ((_211._m14 & 1048576) == 1048576)
         {
-            CommonVertex param_8 = v;
-            param_9.origin = _1535.dynamicLights[j].origin;
-            param_9.color = _1535.dynamicLights[j].color;
-            param_9.tile = _1535.dynamicLights[j].tile;
-            v.diffuse += vertexLight(param_8, param_9, _169, material);
+            _3780 = _1682 + (_1653.xyz * _211._m22);
         }
-    }
-    CommonVertex param_10 = v;
-    vertexCaustics(param_10, _169, textureVoxelCaustics, textureVoxelCausticsSmplr);
-    v = param_10;
-}
-
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _169 [[buffer(0)]], constant localsBlock& _1544 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _1504 [[buffer(3)]], const device dynamicLightsBlock& _1535 [[buffer(4)]], const device voxelLightDataBlock& _653 [[buffer(5)]], const device voxelLightIndicesBlock& _670 [[buffer(6)]], texture3d<float> textureVoxelCaustics [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], sampler textureVoxelCausticsSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]])
-{
-    main0_out out = {};
-    CommonVertex vertex0 = {};
-    float4 param = _1544.fade;
-    float4 param_1 = _1544.lod;
-    float3 param_2 = in.inInstanceOrigin.xyz;
-    out.outDissolve = instanceDissolve(param, param_1, param_2, _169);
-    bool _1599 = out.outDissolve >= 1.0;
-    bool _1606;
-    if (!_1599)
-    {
-        _1606 = out.outDissolve <= (-1.0);
-    }
-    else
-    {
-        _1606 = _1599;
-    }
-    if (_1606)
-    {
-        out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
-        out.vertex0_modelPosition = vertex0.modelPosition;
-        out.vertex0_modelNormal = vertex0.modelNormal;
-        out.vertex0_position = vertex0.position;
-        out.vertex0_normal = vertex0.normal;
-        out.vertex0_tangent = vertex0.tangent;
-        out.vertex0_bitangent = vertex0.bitangent;
-        out.vertex0_diffusemap = vertex0.diffusemap;
-        out.vertex0_voxel = vertex0.voxel;
-        out.vertex0_color = vertex0.color;
-        out.vertex0_ambient = vertex0.ambient;
-        out.vertex0_diffuse = vertex0.diffuse;
-        out.vertex0_caustics = vertex0.caustics;
-        return out;
-    }
-    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _1544.entityModel;
-    float4x4 viewModel = _169.view * model;
-    float4 position = float4(mix(in.inPosition, in.inNextPosition, float3(_1544.lerp)), 1.0);
-    float4 normal = float4(mix(in.inNormal, in.inNextNormal, float3(_1544.lerp)), 0.0);
-    float4 tangent = float4(mix(in.inTangent, in.inNextTangent, float3(_1544.lerp)), 0.0);
-    float4 bitangent = float4(mix(in.inBitangent, in.inNextBitangent, float3(_1544.lerp)), 0.0);
-    float3 param_3 = position.xyz;
-    float3 param_4 = normal.xyz;
-    float3 param_5 = tangent.xyz;
-    float3 param_6 = bitangent.xyz;
-    stageTransform(param_3, param_4, param_5, param_6, material);
-    position.x = param_3.x;
-    position.y = param_3.y;
-    position.z = param_3.z;
-    normal.x = param_4.x;
-    normal.y = param_4.y;
-    normal.z = param_4.z;
-    tangent.x = param_5.x;
-    tangent.y = param_5.y;
-    tangent.z = param_5.z;
-    bitangent.x = param_6.x;
-    bitangent.y = param_6.y;
-    bitangent.z = param_6.z;
-    float3 param_7 = float3((model * position).xyz);
-    float4 param_8 = _1544.wind;
-    float4 param_9 = _1544.gusts;
-    spvUnsafeArray<InstanceWake, 4> param_10;
-    param_10[0].start = _1544.wakes[0].start;
-    param_10[0].end = _1544.wakes[0].end;
-    param_10[0].direction = _1544.wakes[0].direction;
-    param_10[0].speed = _1544.wakes[0].speed;
-    param_10[1].start = _1544.wakes[1].start;
-    param_10[1].end = _1544.wakes[1].end;
-    param_10[1].direction = _1544.wakes[1].direction;
-    param_10[1].speed = _1544.wakes[1].speed;
-    param_10[2].start = _1544.wakes[2].start;
-    param_10[2].end = _1544.wakes[2].end;
-    param_10[2].direction = _1544.wakes[2].direction;
-    param_10[2].speed = _1544.wakes[2].speed;
-    param_10[3].start = _1544.wakes[3].start;
-    param_10[3].end = _1544.wakes[3].end;
-    param_10[3].direction = _1544.wakes[3].direction;
-    param_10[3].speed = _1544.wakes[3].speed;
-    float param_11 = _1544.fade.w;
-    float3 sway = instanceSway(param_7, param_8, param_9, param_10, param_11, _169, in.inInstanceOrigin);
-    float4 _1804 = position;
-    float3 _1806 = _1804.xyz + ((transpose(float3x3(model[0].xyz, model[1].xyz, model[2].xyz)) * sway) / float3(dot(model[0].xyz, model[0].xyz)));
-    position.x = _1806.x;
-    position.y = _1806.y;
-    position.z = _1806.z;
-    vertex0.modelPosition = float3((model * position).xyz);
-    vertex0.modelNormal = fast::normalize(float3((model * normal).xyz));
-    vertex0.position = float3((viewModel * position).xyz);
-    vertex0.normal = fast::normalize(float3((viewModel * normal).xyz));
-    vertex0.tangent = fast::normalize(float3((viewModel * tangent).xyz));
-    vertex0.bitangent = fast::normalize(float3((viewModel * bitangent).xyz));
-    vertex0.diffusemap = in.inDiffusemap;
-    out.outOcclusion = in.inOcclusion;
-    float3 param_12 = float3((model * position).xyz);
-    vertex0.voxel = voxelUvw(param_12, _169);
-    vertex0.color = _1544.color * in.inInstanceColor;
-    int param_13 = material.surface;
-    vertex0.color.w *= surfaceAlpha(param_13);
-    float3 param_14 = in.inPosition;
-    float3 param_15 = position.xyz;
-    float3 param_16 = normal.xyz;
-    float4x4 param_17 = viewModel;
-    CommonVertex param_18 = vertex0;
-    stageVertex(param_14, param_15, param_16, param_17, param_18, _169, material);
-    vertex0 = param_18;
-    CommonVertex param_19 = vertex0;
-    vertexLighting(param_19, _169, material, _653, _670, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _1504, _1535, _1544);
-    vertex0 = param_19;
-    float4x4 _1921 = _169.projection3D * viewModel;
-    float4 _1923 = _1921 * position;
-    out.gl_Position = _1923;
-    out.vertex0_modelPosition = vertex0.modelPosition;
-    out.vertex0_modelNormal = vertex0.modelNormal;
-    out.vertex0_position = vertex0.position;
-    out.vertex0_normal = vertex0.normal;
-    out.vertex0_tangent = vertex0.tangent;
-    out.vertex0_bitangent = vertex0.bitangent;
-    out.vertex0_diffusemap = vertex0.diffusemap;
-    out.vertex0_voxel = vertex0.voxel;
-    out.vertex0_color = vertex0.color;
-    out.vertex0_ambient = vertex0.ambient;
-    out.vertex0_diffuse = vertex0.diffuse;
-    out.vertex0_caustics = vertex0.caustics;
+        else
+        {
+            _3780 = _1682;
+        }
+        _1640.x = _3780.x;
+        _1640.y = _3780.y;
+        _1640.z = _3780.z;
+        _1653.x = _1650;
+        _1653.y = _1649.y;
+        _1653.z = _1649.z;
+        _1666.x = _1663;
+        _1666.y = _1662.y;
+        _1666.z = _1662.z;
+        _1679.x = _1676;
+        _1679.y = _1675.y;
+        _1679.z = _1675.z;
+        float4 _1724 = _1621 * _1640;
+        float3 _1728 = float3(_1724.xyz);
+        float3 _3789;
+        do
+        {
+            float _2229 = _1724.z - in.m_837.z;
+            if ((_1544._m9.w <= 0.0) || (_2229 <= 0.0))
+            {
+                _3789 = float3(0.0);
+                break;
+            }
+            float _2249 = (dot(in.m_837.xy, _1544._m8.xy) - _1544._m9.y) * _1544._m9.x;
+            float _2260 = dot(in.m_837.xy, float2(-_1544._m8.y, _1544._m8.x)) * _1544._m9.x;
+            float _2295 = float(_169._m11);
+            float2 _3786;
+            _3786 = float2(0.0);
+            float2 _4131;
+            for (int _3785 = 0; _3785 < 4; _3786 = _4131, _3785++)
+            {
+                if (_1544._m10[_3785]._m0.w <= 0.0)
+                {
+                    break;
+                }
+                float3 _2411 = _1544._m10[_3785]._m1.xyz - _1544._m10[_3785]._m0.xyz;
+                float _2424 = fast::clamp(dot(_1728 - _1544._m10[_3785]._m0.xyz, _2411) / fast::max(dot(_2411, _2411), 9.9999997473787516355514526367188e-05), 0.0, 1.0);
+                float3 _2433 = _1728 - (_1544._m10[_3785]._m0.xyz + (_2411 * _2424));
+                float _2439 = mix(_1544._m10[_3785]._m0.w, _1544._m10[_3785]._m1.w, _2424);
+                float _2446 = dot(_2433, _2433) / (_2439 * _2439);
+                float _2449 = exp(-_2446);
+                float _2454 = fast::max(1.0 - (sqrt(_2446) * 0.3333333432674407958984375), 0.0);
+                float2 _2490 = ((((_1544._m10[_3785]._m2.xyz * mix(_1544._m10[_3785]._m3.x, _1544._m10[_3785]._m3.y, _2424)) * _2449) * _2454) - (cross(_1544._m10[_3785]._m2.xyz, _2433) * ((((_1544._m10[_3785]._m2.w * (1.0 - _2449)) / fast::max(_2446, 9.9999997473787516355514526367188e-05)) * _2454) * _2454))).xy;
+                _4131 = select(_3786, _2490, bool2(dot(_2490, _2490) > dot(_3786, _3786)));
+            }
+            float2 _2334 = ((_1544._m8.xy * fast::max(_1544._m8.z + (_1544._m8.w * (((sin((_2249 + (0.300000011920928955078125 * _2260)) + _1544._m9.z) + sin((((0.430000007152557373046875 * _2249) - (0.699999988079071044921875 * _2260)) + (0.589999973773956298828125 * _1544._m9.z)) + 1.0)) + sin((((1.89999997615814208984375 * _2249) + (0.20000000298023223876953125 * _2260)) - (1.60000002384185791015625 * _1544._m9.z)) + 2.0)) * 0.3333333432674407958984375)), 0.0)) * (1.0 + (0.300000011920928955078125 * sin(((_2295 * 0.001000000047497451305389404296875) * _1544._m7.w) + dot(in.m_837.xy, float2(0.709999978542327880859375, 1.12999999523162841796875)))))) + (_3786 * (1.0 + (0.4000000059604644775390625 * sin(((_2295 * 0.0040000001899898052215576171875) * _1544._m7.w) + dot(in.m_837.xy, float2(2.2999999523162841796875, 1.7000000476837158203125))))));
+            float _2336 = length(_2334);
+            if (_2336 <= 0.0)
+            {
+                _3789 = float3(0.0);
+                break;
+            }
+            float _2342 = 0.699999988079071044921875 * _2229;
+            float _2360 = _2342 * (1.0 - exp((((((-_1544._m9.w) * _2336) * _2229) * _2229) / in.m_837.w) / _2342));
+            float2 _2366 = (_2334 / float2(_2336)) * _2360;
+            _3789 = float3(_2366, (((-0.5) * _2360) * _2360) / _2229);
+            break;
+        } while(false);
+        float3 _1786 = _1621[0].xyz;
+        float3 _1806 = _1640.xyz + ((transpose(float3x3(_1786, _1621[1].xyz, _1621[2].xyz)) * _3789) / float3(dot(_1786, _1786)));
+        float4 _3709 = _1640;
+        _3709.x = _1806.x;
+        _3709.y = _1806.y;
+        _3709.z = _1806.z;
+        float3 _1821 = float3((_1621 * _3709).xyz);
+        _1814._m0 = _1821;
+        _1814._m1 = fast::normalize(float3((_1621 * _1653).xyz));
+        _1814._m2 = float3((_1626 * _3709).xyz);
+        _1814._m3 = fast::normalize(float3((_1626 * _1653).xyz));
+        _1814._m4 = fast::normalize(float3((_1626 * _1666).xyz));
+        _1814._m5 = fast::normalize(float3((_1626 * _1679).xyz));
+        _1814._m6 = in.m_1869;
+        out.m_1873 = in.m_1874;
+        _1814._m7 = (_1821 - _169._m5._m0.xyz) / (_169._m5._m1.xyz - _169._m5._m0.xyz);
+        _1814._m8 = _1544._m5 * in.m_1888;
+        float _3806;
+        do
+        {
+            if ((_211._m7 & 16) == 16)
+            {
+                _3806 = 0.3300000131130218505859375;
+                break;
+            }
+            _3806 = ((_211._m7 & 32) == 32) ? 0.660000026226043701171875 : 1.0;
+            break;
+        } while(false);
+        _1814._m8.w *= _3806;
+        bool _2556 = (_211._m14 & 16384) == 16384;
+        bool _2563;
+        if (_2556)
+        {
+            _2563 = (_211._m14 & 6291456) == 0;
+        }
+        else
+        {
+            _2563 = _2556;
+        }
+        float2 _3835;
+        if (_2563)
+        {
+            float3 _2573 = fast::normalize(spvInverse4x4(_1626)[3].xyz - _3709.xyz);
+            float3 _2575 = fast::normalize(_1653.xyz);
+            float3 _2583 = ((_2575 * 2.0) * dot(_2575, _2573)) - _2573;
+            _3835 = float2(0.5 + (_2583.y * 0.5), 0.5 - (_2583.z * 0.5));
+        }
+        else
+        {
+            _3835 = _1814._m6;
+        }
+        float2 _3839;
+        if ((_211._m14 & 256) == 256)
+        {
+            float _2613 = 1.0 + ((sin(((float(_169._m11) * 0.001000000047497451305389404296875) * _211._m2.y) * 3.1415927410125732421875) * _211._m2.x) * 0.5);
+            _3839 = float2((_3835.x * _2613) + (_211._m1.x - (_211._m1.x * _2613)), (_3835.y * _2613) + (_211._m1.y - (_211._m1.y * _2613)));
+        }
+        else
+        {
+            _3839 = _3835;
+        }
+        float2 _3840;
+        if ((_211._m14 & 128) == 128)
+        {
+            float _2679 = ((float(_169._m11) * 0.001000000047497451305389404296875) * _211._m17) * 6.283185482025146484375;
+            float2 _3837;
+            if (_2563)
+            {
+                _3837 = float2(0.5);
+            }
+            else
+            {
+                _3837 = _211._m1;
+            }
+            float _2693 = cos(_2679);
+            float _2695 = sin(_2679);
+            _3840 = (float2x2(float2(_2693, -_2695), float2(_2695, _2693)) * (_3839 - _3837)) + _3837;
+        }
+        else
+        {
+            _3840 = _3839;
+        }
+        float2 _3841;
+        if ((_211._m14 & 8) == 8)
+        {
+            float2 _3744 = _3840;
+            _3744.x = _3840.x + ((_211._m3.x * float(_169._m11)) * 0.001000000047497451305389404296875);
+            _3841 = _3744;
+        }
+        else
+        {
+            _3841 = _3840;
+        }
+        float2 _3842;
+        if ((_211._m14 & 16) == 16)
+        {
+            float2 _3747 = _3841;
+            _3747.y = _3841.y + ((_211._m3.y * float(_169._m11)) * 0.001000000047497451305389404296875);
+            _3842 = _3747;
+        }
+        else
+        {
+            _3842 = _3841;
+        }
+        float2 _3843;
+        if ((_211._m14 & 32) == 32)
+        {
+            float2 _3750 = _3842;
+            _3750.x = _3842.x * _211._m4.x;
+            _3843 = _3750;
+        }
+        else
+        {
+            _3843 = _3842;
+        }
+        float2 _3861;
+        if ((_211._m14 & 64) == 64)
+        {
+            float2 _3753 = _3843;
+            _3753.y = _3843.y * _211._m4.y;
+            _3861 = _3753;
+        }
+        else
+        {
+            _3861 = _3843;
+        }
+        float4 _3844;
+        if ((_211._m14 & 4) == 4)
+        {
+            _3844 = _211._m0;
+        }
+        else
+        {
+            _3844 = _1814._m8;
+        }
+        float4 _3854;
+        if ((_211._m14 & 512) == 512)
+        {
+            float4 _3756 = _3844;
+            _3756.w = _3844.w * ((sin((((float(_169._m11) * 0.001000000047497451305389404296875) + _211._m16) * _211._m15) * 3.1415927410125732421875) + 1.0) * 0.5);
+            _3854 = _3756;
+        }
+        else
+        {
+            _3854 = _3844;
+        }
+        float4 _3855;
+        if ((_211._m14 & 4096) == 4096)
+        {
+            float4 _3760 = _3854;
+            _3760.w = _3854.w * ((fast::clamp(in.m_1629.z, _211._m5.x, _211._m5.y) - _211._m5.x) / (_211._m5.y - _211._m5.x));
+            _3855 = _3760;
+        }
+        else
+        {
+            _3855 = _3854;
+        }
+        float4 _3856;
+        if ((_211._m14 & 8192) == 8192)
+        {
+            float4 _3766 = _3855;
+            _3766.w = _3855.w * (_577[spvSMod((int(in.m_1629.x) + int(in.m_1629.y)) + int(in.m_1629.z), 8)] * _211._m18);
+            _3856 = _3766;
+        }
+        else
+        {
+            _3856 = _3855;
+        }
+        _1814 = _29{ _1814._m0, _1814._m1, _1814._m2, _1814._m3, _1814._m4, _1814._m5, _3861, _1814._m7, _3856, _1814._m9, _1814._m10, _1814._m11 };
+        float3 _2973 = fast::normalize(_1814._m1);
+        float _2994 = 0.5 * _2973.z;
+        float _3004 = fast::max(0.25, _694.sample(_694Smplr, _1814._m7, level(0.0)).y) * (1.0 - (_694.sample(_694Smplr, _1814._m7, level(0.0)).x * _169._m16));
+        float3 _3863;
+        _3863 = float3(0.0);
+        for (int _3862 = 0; _3862 < _169._m27; )
+        {
+            float3 _3092 = (_169._m29[_3862]._m1.xyz * _169._m29[_3862]._m1.w) * _169._m13;
+            _3863 += (powr(fast::max(mix(float3(dot(_3092, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), _3092, float3(_169._m14)), float3(0.0)), float3(2.2000000476837158203125)) * fast::max(_169._m29[_3862]._m0.z, 0.0));
+            _3862++;
+            continue;
+        }
+        float3 _3872;
+        if (_169._m23 == 0)
+        {
+            int3 _3133 = clamp(int3(floor(((_1814._m0 - _169._m5._m0.xyz) * float3(0.03125)) + float3(0.001000000047497451305389404296875))), int3(0), int3(_169._m5._m3.xyz) - int3(1));
+            int _3154 = ((((_3133.z * int(_169._m5._m3.y)) + _3133.y) * int(_169._m5._m3.x)) + _3133.x) * 2;
+            int _3160 = _3154 + 1;
+            float3 _3873;
+            _3873 = float3(0.0);
+            float3 _2915;
+            for (int _3865 = 0; _3865 < _653._m0[_3160]; _3873 = _2915, _3865++)
+            {
+                int _2900 = _653._m0[_3154] + _3865;
+                float3 _3937;
+                do
+                {
+                    float3 _3187 = _1504._m1[_670._m0[_2900]]._m0.xyz - _1814._m0;
+                    float _3196 = fast::clamp(1.0 - (length(_3187) / _1504._m1[_670._m0[_2900]]._m0.w), 0.0, 1.0);
+                    if (_3196 <= 0.0)
+                    {
+                        _3937 = float3(0.0);
+                        break;
+                    }
+                    float _3206 = dot(_1814._m1, fast::normalize(_3187));
+                    float _3936;
+                    if ((_211._m7 & 120) != int(0u))
+                    {
+                        _3936 = abs(_3206);
+                    }
+                    else
+                    {
+                        _3936 = fast::max(0.0, _3206);
+                    }
+                    float3 _3246 = (_1504._m1[_670._m0[_2900]]._m1.xyz * _1504._m1[_670._m0[_2900]]._m1.w) * _169._m13;
+                    _3937 = powr(fast::max(mix(float3(dot(_3246, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), _3246, float3(_169._m14)) * _3196, float3(0.0)), float3(2.2000000476837158203125)) * _3936;
+                    break;
+                } while(false);
+                _2915 = _3873 + _3937;
+            }
+            _3872 = _3873;
+        }
+        else
+        {
+            _3872 = float3(0.0);
+        }
+        float3 _3871;
+        _3871 = _3872;
+        spvUnsafeArray<uint4, 4> _2871;
+        float3 _3948;
+        for (int _3866 = 0; _3866 < _1535._m0; _3871 = _3948, _3866++)
+        {
+            _2871[0] = _1544._m6[0u];
+            _2871[1] = _1544._m6[1u];
+            _2871[2] = _1544._m6[2u];
+            _2871[3] = _1544._m6[3u];
+            if ((_2871[_3866 >> 7][(_3866 >> 5) & 3] & (1u << uint(_3866 & 31))) != 0u)
+            {
+                float3 _3930;
+                do
+                {
+                    float3 _3292 = _1535._m1[_3866]._m0.xyz - _1814._m0;
+                    float _3301 = fast::clamp(1.0 - (length(_3292) / _1535._m1[_3866]._m0.w), 0.0, 1.0);
+                    if (_3301 <= 0.0)
+                    {
+                        _3930 = float3(0.0);
+                        break;
+                    }
+                    float _3311 = dot(_1814._m1, fast::normalize(_3292));
+                    float _3929;
+                    if ((_211._m7 & 120) != int(0u))
+                    {
+                        _3929 = abs(_3311);
+                    }
+                    else
+                    {
+                        _3929 = fast::max(0.0, _3311);
+                    }
+                    float3 _3351 = (_1535._m1[_3866]._m1.xyz * _1535._m1[_3866]._m1.w) * _169._m13;
+                    _3930 = powr(fast::max(mix(float3(dot(_3351, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), _3351, float3(_169._m14)) * _3301, float3(0.0)), float3(2.2000000476837158203125)) * _3929;
+                    break;
+                } while(false);
+                _3948 = _3871 + _3930;
+            }
+            else
+            {
+                _3948 = _3871;
+            }
+        }
+        _1814 = _29{ _1814._m0, _1814._m1, _1814._m2, _1814._m3, _1814._m4, _1814._m5, _1814._m6, _1814._m7, _1814._m8, (powr(fast::max((powr(float3(2.0) + _1384.sample(_1384Smplr, _2973, level(6.0)).xyz, float3(2.0)) * float3(_169._m12)) * _3004, float3(0.0)), float3(2.2000000476837158203125)) * mix(0.5, 1.0, 0.5 + _2994)) + (((_3863 * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375)) * powr(fast::max(float3(_3004), float3(0.0)), float3(2.2000000476837158203125))) * (0.5 - _2994)), _3871, length(((_680.sample(_680Smplr, _1814._m7, level(0.0)).xyz * 2.0) - float3(1.0)) * _169._m15) };
+        float4x4 _1921 = _169._m1 * _1626;
+        float4 _1923 = _1921 * _3709;
+        out.gl_Position = _1923;
+        break;
+    } while(false);
+    out.m_1814_m0 = _1814._m0;
+    out.m_1814_m1 = _1814._m1;
+    out.m_1814_m2 = _1814._m2;
+    out.m_1814_m3 = _1814._m3;
+    out.m_1814_m4 = _1814._m4;
+    out.m_1814_m5 = _1814._m5;
+    out.m_1814_m6 = _1814._m6;
+    out.m_1814_m7 = _1814._m7;
+    out.m_1814_m8 = _1814._m8;
+    out.m_1814_m9 = _1814._m9;
+    out.m_1814_m10 = _1814._m10;
+    out.m_1814_m11 = _1814._m11;
     return out;
 }
 

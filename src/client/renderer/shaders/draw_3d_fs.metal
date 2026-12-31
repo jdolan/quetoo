@@ -3,27 +3,27 @@
 
 using namespace metal;
 
-struct vertexData
+struct _10
 {
-    float4 color;
+    float4 _m0;
 };
 
 struct main0_out
 {
-    float4 outColor [[color(0)]];
+    float4 m_9 [[color(0)]];
 };
 
 struct main0_in
 {
-    float4 vertex0_color [[user(locn0)]];
+    float4 m_12_m0 [[user(locn0)]];
 };
 
 fragment main0_out main0(main0_in in [[stage_in]])
 {
     main0_out out = {};
-    vertexData vertex0 = {};
-    vertex0.color = in.vertex0_color;
-    out.outColor = vertex0.color;
+    _10 _12 = {};
+    _12._m0 = in.m_12_m0;
+    out.m_9 = _12._m0;
     return out;
 }
 

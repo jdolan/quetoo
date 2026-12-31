@@ -78,7 +78,7 @@ static void R_UpdateOcclusionBounds(void) {
  */
 bool R_OccludeBox(const RenderView *view, const Box3 bounds) {
 
-  if (!r_occlude->integer) {
+  if (!r_depthPass->integer || !r_occlude->integer) {
     return false;
   }
 
@@ -282,7 +282,7 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
 
       renderOcclusion.resultOrigin = renderOcclusion.drawOrigin;
 
-      if (r_occlude->integer && renderOcclusion.numQueries) {
+      if (r_depthPass->integer && r_occlude->integer && renderOcclusion.numQueries) {
         R_DrawOcclusionQueries_(view, commands);
         renderOcclusion.drawOrigin = view->origin;
 
@@ -306,7 +306,7 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
     const bool wasCulled = q->culled;
     q->culled = false;
 
-    if (!r_occlude->integer) {
+    if (!r_depthPass->integer || !r_occlude->integer) {
       q->result = true;
     } else {
       if (Box3_Intersects(q->bounds, Box3_FromCenterRadius(view->origin, BSP_VOXEL_SIZE))) {

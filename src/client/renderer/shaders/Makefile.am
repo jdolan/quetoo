@@ -104,48 +104,48 @@ EXTRA_DIST = $(shaders_DATA)
 .PHONY: shaders
 shaders:
 	for s in $(VERTEX_SHADERS); do \
-		$(GLSLC) -DVERTEX_SHADER -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $$s.spv || exit 1; \
+		$(GLSLC) -O -DVERTEX_SHADER -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $$s.spv || exit 1; \
 		$(SHADERCROSS) $$s.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $$s.metal || exit 1; \
 	done
 	for s in $(FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $$s.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $$s.spv || exit 1; \
 		$(SHADERCROSS) $$s.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $$s.metal || exit 1; \
 	done
 	for s in $(ALPHA_TEST_FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -DALPHA_TEST -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DALPHA_TEST -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_alpha_test.metal || exit 1; \
 	done
 	for s in $(ALPHA_TEST_VERTEX_SHADERS); do \
-		$(GLSLC) -DVERTEX_SHADER -DALPHA_TEST -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test.spv || exit 1; \
+		$(GLSLC) -O -DVERTEX_SHADER -DALPHA_TEST -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_alpha_test.metal || exit 1; \
 	done
 	for s in $(INSTANCED_VERTEX_SHADERS); do \
-		$(GLSLC) -DVERTEX_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
+		$(GLSLC) -O -DVERTEX_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
 		$(SHADERCROSS) $${s}_instanced.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_instanced.metal || exit 1; \
 	done
 	for s in $(INSTANCED_FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_instanced.spv || exit 1; \
 		$(SHADERCROSS) $${s}_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_instanced.metal || exit 1; \
 	done
 	for s in $(INSTANCED_ALPHA_TEST_VERTEX_SHADERS); do \
-		$(GLSLC) -DVERTEX_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
+		$(GLSLC) -O -DVERTEX_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
 	done
 	for s in $(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DALPHA_TEST -DINSTANCED -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_alpha_test_instanced.spv || exit 1; \
 		$(SHADERCROSS) $${s}_alpha_test_instanced.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_alpha_test_instanced.metal || exit 1; \
 	done
 	for s in $(DETAIL_FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -DDETAIL -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_detail.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DDETAIL -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_detail.spv || exit 1; \
 		$(SHADERCROSS) $${s}_detail.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_detail.metal || exit 1; \
 	done
 	for s in $(DARKEN_FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
 		$(SHADERCROSS) $${s}_darken.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_darken.metal || exit 1; \
 	done
 	for s in $(BLEND_FRAGMENT_SHADERS); do \
-		$(GLSLC) -DFRAGMENT_SHADER -DBLEND -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DBLEND -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend.spv || exit 1; \
 		$(SHADERCROSS) $${s}_blend.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_blend.metal || exit 1; \
-		$(GLSLC) -DFRAGMENT_SHADER -DBLEND -DDEPTH -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend_depth.spv || exit 1; \
+		$(GLSLC) -O -DFRAGMENT_SHADER -DBLEND -DDEPTH -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_blend_depth.spv || exit 1; \
 		$(SHADERCROSS) $${s}_blend_depth.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_blend_depth.metal || exit 1; \
 	done
