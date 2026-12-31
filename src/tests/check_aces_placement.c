@@ -796,6 +796,29 @@ static CollisionTrace Test_HedgesSkyTrace(const Vec3 start, const Vec3 end, cons
 }
 
 /**
+ * @return A hash of every piece the cells from `loX`, `loY` to `hiX`, `hiY` place, whose equal proves that two loads of a file place the same.
+ */
+static uint64_t Test_HedgesHash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY) {
+
+  HedgePiece *pieces = imports->allocate(HEDGES_MAX_PIECES * sizeof(HedgePiece));
+  uint64_t h = 0;
+
+  for (int32_t y = loY; y <= hiY; y++) {
+    for (int32_t x = loX; x <= hiX; x++) {
+      const int32_t n = Hedges_PlaceCell(hedges, imports, x, y, pieces, HEDGES_MAX_PIECES);
+      for (int32_t i = 0; i < n; i++) {
+        uint32_t bits[3];
+        memcpy(&bits[0], &pieces[i].origin.x, 4), memcpy(&bits[1], &pieces[i].origin.y, 4), memcpy(&bits[2], &pieces[i].origin.z, 4);
+        h = Vegetation_Mix(h, bits[0] ^ ((uint64_t) bits[1] << 21) ^ ((uint64_t) bits[2] << 42) ^ (uint64_t) pieces[i].model);
+      }
+    }
+  }
+
+  imports->deallocate(pieces);
+  return h;
+}
+
+/**
  * @brief A ground that rises one in five to the east, and a bank at x = 20 that bends it.
  */
 static CollisionTrace Test_HedgesSlopeTrace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
@@ -1189,9 +1212,9 @@ START_TEST(check_Hedges_Place) {
   ck_assert_int_eq(ends, 2);
 
   // the same file places the same pieces, and a cell places the same whatever else is placed
-  const uint64_t hash = Hedges_Hash(hedges, &imports, -1, -1, 1, 1);
+  const uint64_t hash = Test_HedgesHash(hedges, &imports, -1, -1, 1, 1);
   Hedges *again = Hedges_Load(data, size, &imports);
-  ck_assert_uint_eq(hash, Hedges_Hash(again, &imports, -1, -1, 1, 1));
+  ck_assert_uint_eq(hash, Test_HedgesHash(again, &imports, -1, -1, 1, 1));
   ck_assert_uint_ne(hash, 0);
 
   free(pieces);

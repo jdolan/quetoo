@@ -174,8 +174,3 @@ int64_t Hedges_CellKey(int32_t cx, int32_t cy);
  * @return The number placed.
  */
 int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgePiece *out, int32_t max);
-
-/**
- * @return A hash of the pieces placed in the cells from `lo` to `hi` inclusive, which a client and a server compare.
- */
-uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY);
