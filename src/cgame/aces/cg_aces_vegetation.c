@@ -604,7 +604,7 @@ typedef struct {
    */
   Box3 *occluders;
   int32_t numOccluders;
-  const Box3 **near;
+  const Box3 **standing;
 
   /**
    * @brief Where the camera was the frame before, for the way it is going.
@@ -674,7 +674,7 @@ static void Cg_misc_grass_PostInit(void) {
     }
 
     grass->occluders = cgi.LinkMalloc(grass->numOccluders * sizeof(Box3), grass);
-    grass->near = cgi.LinkMalloc(grass->numOccluders * sizeof(Box3 *), grass);
+    grass->standing = cgi.LinkMalloc(grass->numOccluders * sizeof(Box3 *), grass);
 
     int32_t n = 0;
     for (uint32_t i = 0; i < cgameEntities->count; i++) {
@@ -743,7 +743,7 @@ static void Cg_misc_grass_build(CGameMiscGrass *grass, CGameGrassTile *tile, int
     int32_t numNear = 0;
     for (int32_t i = 0; i < grass->numOccluders; i++) {
       if (Box3_Intersects(area, grass->occluders[i])) {
-        grass->near[numNear++] = &grass->occluders[i];
+        grass->standing[numNear++] = &grass->occluders[i];
       }
     }
 
@@ -775,7 +775,7 @@ static void Cg_misc_grass_build(CGameMiscGrass *grass, CGameGrassTile *tile, int
 
       bool occupied = false;
       for (int32_t i = 0; i < numNear && !occupied; i++) {
-        const Box3 box = *grass->near[i];
+        const Box3 box = *grass->standing[i];
         occupied = s.point.x > box.mins.x && s.point.x < box.maxs.x && s.point.y > box.mins.y && s.point.y < box.maxs.y;
       }
       if (occupied) {
