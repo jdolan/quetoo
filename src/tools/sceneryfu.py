@@ -355,6 +355,33 @@ def near_line(outline, line, reach: float) -> bool:
   return False
 
 
+_MASK64 = (1 << 64) - 1
+
+
+def _mix64(x: int) -> int:
+  """One round of splitmix64: a well-spread 64 bits from any 64."""
+  x = (x + 0x9E3779B97F4A7C15) & _MASK64
+  x = ((x ^ (x >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
+  x = ((x ^ (x >> 27)) * 0x94D049BB133111EB) & _MASK64
+  return x ^ (x >> 31)
+
+
+def site_uniform(seed: int, kind: int, *place) -> float:
+  """A number from 0 up to 1 that is the map's `seed`'s, for one decision of one `kind` at one place: `place` is its whole numbers, a site's x and y rounded to a unit, and
+  the sweep it is drawn in. Nothing runs between one call and the next, so that a decision is the same whatever else is drawn: a house fewer at a river moves no house beyond
+  its own reach, as it would if each took the next number of one sequence."""
+  h = _mix64((seed & _MASK64) ^ (kind * 0x2545F4914F6CDD1D & _MASK64))
+  for n in place:
+    h = _mix64(h ^ (int(n) & _MASK64))
+  return (h >> 11) / float(1 << 53)
+
+
+# the decisions sceneryfu makes at a place, one kind to each
+# the share of a city's cells that are tried, over the share that stand a house: most of the cells that are tried are refused (a road, a wood, a neighbour)
+ATTEMPTS = 1.6
+ORDER, ACCEPT, DRAW, YARD, YARD_DRAW, COUNTRY, COUNTRY_DRAW, LANDMARK, CELL, JITTER_X, JITTER_Y, ATTEMPT, INFILL_DRAW = range(1, 14)
+
+
 @dataclass
 class Buildings:
   """A pass of buildings along the roads: what to draw from, and how close to the roads and each other."""
@@ -392,7 +419,10 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   kilometre of each side of the road. Trees and other models standing where a building goes are cleared.
   Returns the buildings' entities, the villages, and how many models were cleared.
   """
-  rng = random.Random(b.seed)
+  seed = b.seed
+
+  def u(kind, *place):
+    return site_uniform(seed, kind, *place)
   gx0, gy0, gx1, gy1 = ground.bounds
   steepest = math.tan(math.radians(min(b.max_slope, 89.9)))
   by_model = {building.model: building for building in b.manifest}
@@ -465,8 +495,15 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
                           "angles": f"0 {fmt(round(math.degrees(lot.yaw) % 360, 1))} 0"}))
     return lot
 
-  def draw(choices):
-    return rng.choices([c for c, _ in choices], weights=[w for _, w in choices])[0]
+  def draw(choices, kind, *place):
+    """The choice at this place, by the weights: the first whose running share of them is over the number that the place draws."""
+    total = sum(w for _, w in choices)
+    point = u(kind, *place) * total
+    for c, w in choices:
+      point -= w
+      if point < 0:
+        return c
+    return choices[-1][0]
 
   villages = [tuple(v) for v in b.villages] or terrain.villages(b.village_radius)
 
@@ -486,7 +523,7 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   landmarks_placed = 0
   if landmarks:
     for vx, vy in villages:
-      building = rng.choice(landmarks)
+      building = landmarks[int(u(LANDMARK, round(vx), round(vy)) * len(landmarks))]
       for edge in sorted(in_village, key=lambda e: math.hypot(e[0] - vx, e[1] - vy)):
         if math.hypot(edge[0] - vx, edge[1] - vy) > b.village_radius / 2:
           break
@@ -500,18 +537,19 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   village_placed = 0
   if village_pool:
     for sweep in range(2):
-      rng.shuffle(in_village)
-      for edge in in_village:
-        if rng.random() >= b.village_density:
+      sweep_order = sorted(in_village, key=lambda e: u(ORDER, sweep, round(e[0]), round(e[1])))
+      for edge in sweep_order:
+        at = (round(edge[0]), round(edge[1]))
+        if u(ACCEPT, sweep, *at) >= b.village_density:
           continue
-        lot = place(draw(village_pool), edge)
+        lot = place(draw(village_pool, DRAW, sweep, *at), edge)
         if lot is None:
           continue
         village_placed += 1
-        if yard_pool and rng.random() < b.yard_density:
+        if yard_pool and u(YARD, sweep, round(lot.x), round(lot.y)) < b.yard_density:
           (ux, uy), _ = lot.axes()
           back = (lot.x - ux * (lot.hx + b.gap * 2 - b.setback), lot.y - uy * (lot.hx + b.gap * 2 - b.setback), -ux, -uy)
-          if place(draw(yard_pool), back):
+          if place(draw(yard_pool, YARD_DRAW, sweep, round(lot.x), round(lot.y)), back):
             village_placed += 1
 
   # the city's blocks: the ground between its roads, where no road's frontage reaches. Random points of the
@@ -520,14 +558,14 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   city_placed = 0
   fill_pool = [(building, w) for building, w in village_pool if building.category != "barn"]
   if terrain.city is not None and fill_pool and b.city_density > 0:
-    city_placed = infill(terrain, b, fill_pool, rng, place, draw)
+    city_placed = infill(terrain, b, fill_pool, u, place, draw)
 
-  rng.shuffle(in_country)
   chance = b.farm_density * terrain.unit / 1000.0
   country_placed = 0
   if country_pool:
-    for edge in in_country:
-      if rng.random() < chance and place(draw(country_pool), edge):
+    for edge in sorted(in_country, key=lambda e: u(ORDER, 7, round(e[0]), round(e[1]))):
+      at = (round(edge[0]), round(edge[1]))
+      if u(COUNTRY, *at) < chance and place(draw(country_pool, COUNTRY_DRAW, *at), edge):
         country_placed += 1
 
   # none stands on an aerodrome's field, or close about it. They are taken out once all are drawn, not refused as
@@ -580,7 +618,7 @@ def build(entities, ground: Ground, terrain, b: Buildings) -> tuple:
   return placed, counts
 
 
-def infill(terrain, b: Buildings, pool: list, rng, place, draw) -> int:
+def infill(terrain, b: Buildings, pool: list, u, place, draw) -> int:
   """Stands buildings on the free ground of the city, between its roads, and returns how many stood.
 
   The ground is the city mask's cells that are off the roads, the rivers and the woods. `b.city_density` of it is
@@ -598,25 +636,26 @@ def infill(terrain, b: Buildings, pool: list, rng, place, draw) -> int:
   if not len(rows) or not terrain.edges:
     return 0
   footprint = sum((c.depth + b.gap) * (c.width + b.gap) * w for c, w in pool) / sum(w for _, w in pool)
-  target = int(b.city_density * len(rows) * terrain.unit * terrain.unit / footprint)
   roads = cKDTree(np.array([(x, y) for x, y, *_ in terrain.edges]))
 
-  order = np.arange(len(rows))
-  rng.shuffle(order)
-  placed = tried = 0
+  # each free cell of the city is its own: whether it is tried (`ATTEMPTS` cells in every `target`'s worth), in what order, where in it the house stands and which, are drawn from
+  # its own place, so that a change of the painting moves the houses of the cells it touches, and no other
+  attempt = min(1.0, ATTEMPTS * b.city_density * terrain.unit * terrain.unit / footprint)
+  order = sorted(range(len(rows)), key=lambda k: u(CELL, int(cols[k]), int(rows[k])))
+  placed = 0
   for k in order:
-    if placed >= target or tried >= 6 * target:
-      break
-    tried += 1
-    x, y = terrain.world(cols[k], rows[k])
-    x += (rng.random() - 0.5) * terrain.unit
-    y += (rng.random() - 0.5) * terrain.unit
+    c, r = int(cols[k]), int(rows[k])
+    if u(ATTEMPT, c, r) >= attempt:
+      continue
+    x, y = terrain.world(c, r)
+    x += (u(JITTER_X, c, r) - 0.5) * terrain.unit
+    y += (u(JITTER_Y, c, r) - 0.5) * terrain.unit
     distance, nearest = roads.query((x, y))
     ex, ey = terrain.edges[nearest][:2]
     if distance < 1e-6:
       continue
     nx, ny = (x - ex) / distance, (y - ey) / distance
-    building = draw(pool)
+    building = draw(pool, INFILL_DRAW, c, r)
     # `place` finds the building's middle at its setback and half its depth out from the edge along the normal
     out = b.setback + building.depth / 2
     if place(building, (x - nx * out, y - ny * out, nx, ny)):
