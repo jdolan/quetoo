@@ -235,7 +235,7 @@ static void Sv_Connect_f(void) {
 
   char val[MAX_INFO_STRING_VALUE];
 
-  if (InfoString_Get(userInfo, "ip", val, sizeof(val)) > 0) { // catch spoofed ips
+  if (InfoString_Get(userInfo, "ip", val, sizeof(val)) >= 0) { // catch spoofed ips
     Com_Print("Illegal user_info contained ip from %s\n", Net_NetaddrToString(addr));
     NetChan_OutOfBandPrint(NS_UDP_SERVER, addr, "print\nConnection refused\n");
     return;
@@ -275,7 +275,7 @@ static void Sv_Connect_f(void) {
   ServerClient *cl = svs.clients;
   for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
 
-    if (cl->state == SV_CLIENT_FREE) { // not in use, not interested
+    if (cl->state == SV_CLIENT_FREE || cl->gclient->ai) { // not in use, or a bot
       continue;
     }
 
@@ -307,7 +307,7 @@ static void Sv_Connect_f(void) {
     for (int32_t i = 0; i < sv_maxClients->integer; i++, cl++) {
       if (cl->gclient->ai) {
         client = cl;
-        svs.game->ClientDisconnect(cl->gclient);
+        Sv_DropClient(cl);
         break;
       }
     }
@@ -440,7 +440,7 @@ static void Sv_ConnectionlessPacket(void) {
 
   const char *s = Net_ReadStringLine(&netMessage);
 
-  Cmd_TokenizeString(s);
+  Cmd_TokenizeStringEx(s, false); // text from the network never expands cvars
 
   const char *c = Cmd_Argv(0);
   const char *a = Net_NetaddrToString(&netFrom);
@@ -781,7 +781,7 @@ bool Sv_UserInfoChanged(ServerClient *cl) {
     return false;
   }
 
-  if (InfoString_Get(cl->userInfo, "ip", val, sizeof(val)) > 0) { // catch spoofed ips, as the connect does
+  if (InfoString_Get(cl->userInfo, "ip", val, sizeof(val)) >= 0) { // catch spoofed ips, as the connect does
     Com_Print("Illegal user_info contained ip from %s\n", Sv_NetaddrToString(cl));
     Sv_KickClient(cl, "Bad user info");
     return false;

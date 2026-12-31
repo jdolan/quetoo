@@ -269,7 +269,7 @@ static ServerUserStringCmd userStringCmds[] = { // mapping command names to thei
 static void Sv_UserStringCommand(const char *s) {
   ServerUserStringCmd *c;
 
-  Cmd_TokenizeString(s);
+  Cmd_TokenizeStringEx(s, false); // text from the network never expands cvars
 
   if (Str_FindChar(s, '\xFF')) { // catch end of message exploit
     Com_Warn("Illegal command from %s\n", Sv_NetaddrToString(serverClient));

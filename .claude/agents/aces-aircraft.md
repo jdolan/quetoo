@@ -41,8 +41,9 @@ follows: worktrees, commits, never pushing, game launches and licences. Then rea
   - `check_g_aces` covers scenarios and rosters.
   - Add a test for a new aircraft's published figures where they're firm, as
     `check_Aces_AlbatrosD3` does.
-- **The viewer.** `src/tools/.venv/bin/python3 src/tools/aircraftfu.py <aircraft> --screenshot PATH`.
-  Its tests: `cd src/tools; .venv/bin/python3 -m unittest test_aircraftfu`.
+- **The viewer.** `tools/aircraftfu/aircraftfu --view <aircraft>` in aces-data (it is `tools/aircraftfu/viewer/viewer.py`, run with
+  quetoo's `src/tools/.venv`; add `--screenshot PATH` for a picture). Its tests:
+  `cd tools/aircraftfu/viewer; ~/Coding/quetoo/src/tools/.venv/bin/python3 -B -m unittest test_viewer`.
 - **The pilot.** One player model, `players/pilot`, is built by `scripts/aces/pilots.py` from
   FlightGear's `ww1_pilot_old` and drawn at each seat in `aircraft.json`'s `seats`.
 - **AI pilots.** In `target/aces/ai.lst`, each pilot's `aircraft` list runs latest first. A bot

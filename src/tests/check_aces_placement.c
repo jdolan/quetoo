@@ -21,6 +21,7 @@
 
 #include "tests.h"
 #include "cg_aces_placement.h"
+#include "bg_vegetation.h"
 
 Quetoo quetoo;
 
@@ -50,31 +51,6 @@ START_TEST(check_Cg_GrassCells) {
   ck_assert_int_eq(Cg_GrassCells(64.f, 3.5f, 3.f), 32);
   ck_assert_int_eq(Cg_GrassCells(64.f, .1f, 100.f), GRASS_MAX_CELLS);
   ck_assert_int_eq(Cg_GrassCells(64.f, 1000.f, 1.f), 1);
-} END_TEST
-
-/**
- * @brief The sequence misc_vegetation placed its trees by before it shared it with the grass. A map's
- * trees stand where they did only if it still draws the same numbers.
- */
-static float Test_VegetationRandom(uint64_t *state) {
-
-  uint64_t z = (*state += 0x9e3779b97f4a7c15ull);
-  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-  z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-  z ^= z >> 31;
-
-  return (float) (z >> 40) / (float) (1ull << 24);
-}
-
-START_TEST(check_Cg_SplitMix) {
-
-  uint64_t a = 12345, b = 12345;
-
-  for (int32_t i = 0; i < 1000; i++) {
-    const float r = Cg_SplitMix(&a);
-    ck_assert_float_eq(r, Test_VegetationRandom(&b));
-    ck_assert(r >= 0.f && r < 1.f);
-  }
 } END_TEST
 
 START_TEST(check_Cg_GrassHash) {
@@ -196,47 +172,6 @@ START_TEST(check_Cg_GrassAhead) {
   ahead = Cg_GrassAhead(MakeVec2(5.f, 6.f), MakeVec2(0.f, 0.f), 0.f, 1.f, 128.f);
   ck_assert_float_eq(5.f, ahead.x);
   ck_assert_float_eq(6.f, ahead.y);
-} END_TEST
-
-/**
- * @brief A faint value is no forest: the haze that a painting leaves, which drew a third of a map's trees across
- * its open fields, is below the threshold and grows nothing, and what a density per hectare is over is what is
- * painted.
- */
-START_TEST(check_Cg_MaskCovered) {
-
-  // a hundred pixels: eighty of haze at 3/255, ten of forest at full, four at the threshold's edge, six empty
-  byte mask[100];
-  memset(mask, 3, 80);
-  memset(mask + 80, 255, 10);
-  memset(mask + 90, 128, 4);
-  memset(mask + 94, 0, 6);
-
-  ck_assert_float_eq_tol(.14f, Cg_MaskCovered(mask, 10, 10, CG_MASK_THRESHOLD), 1e-6f);
-
-  // half is 128 of 255, and 127 is under it
-  mask[90] = 127;
-  ck_assert_float_eq_tol(.13f, Cg_MaskCovered(mask, 10, 10, CG_MASK_THRESHOLD), 1e-6f);
-
-  // an entity's own threshold moves the edge, and nothing is forest above full
-  ck_assert_float_eq_tol(.94f, Cg_MaskCovered(mask, 10, 10, .01f), 1e-6f);
-  ck_assert_float_eq_tol(.10f, Cg_MaskCovered(mask, 10, 10, 1.f), 1e-6f);
-  ck_assert_float_eq(0.f, Cg_MaskCovered(mask, 0, 0, .5f));
-} END_TEST
-
-START_TEST(check_Cg_MaskSample) {
-
-  // rows from the north: the top row is 0 and 255, the bottom row 255 and 0
-  const byte mask[] = { 0, 255, 255, 0 };
-
-  ck_assert_float_eq(0.f, Cg_MaskSample(mask, 2, 2, 0.f, 1.f));
-  ck_assert_float_eq(1.f, Cg_MaskSample(mask, 2, 2, 1.f, 1.f));
-  ck_assert_float_eq(1.f, Cg_MaskSample(mask, 2, 2, 0.f, 0.f));
-  ck_assert_float_eq(0.f, Cg_MaskSample(mask, 2, 2, 1.f, 0.f));
-  ck_assert_float_eq_tol(.5f, Cg_MaskSample(mask, 2, 2, .5f, 1.f), 1e-6f);
-
-  // and it holds at its edge beyond them
-  ck_assert_float_eq(1.f, Cg_MaskSample(mask, 2, 2, -3.f, -3.f));
 } END_TEST
 
 /**
@@ -373,7 +308,7 @@ START_TEST(check_Cg_GrassHeightScale) {
   const Box3 models[2] = { Box3_Null(), MakeBox3(MakeVec3(100.f, 100.f, 0.f), MakeVec3(200.f, 300.f, 20.f)) };
 
   Box3 fields[8];
-  const int32_t count = Cg_AerodromeFields(entities, n, models, 2, Entity_Value, fields, 8);
+  const int32_t count = Vegetation_AerodromeFields(entities, n, models, 2, Entity_Value, fields, 8);
   ck_assert_int_eq(2, count);
 
   ck_assert_float_eq(1.f, Cg_GrassHeightScale(fields, count, MakeVec2(1000.f, 2000.f)));
@@ -388,109 +323,6 @@ START_TEST(check_Cg_GrassHeightScale) {
   }
   release(defs);
 
-} END_TEST
-
-/**
- * @brief The boxes that the vegetation keeps clear of are the level's entities', as the scenario overlays them: a
- * field's, by its `mins` and `maxs` about its origin, or by its brush's inline model, with 30 m to spare; a hangar,
- * a gun, a windsock and the player's start, by a box about each. An air start, which is aloft and has no box, and
- * anything else, stand in none.
- */
-START_TEST(check_Cg_VegetationScenarioBoxes) {
-
-  List *defs = Entity_LoadAll(
-    "{ \"classname\" \"worldspawn\" }\n"
-    "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
-    "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
-    "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
-    "{ \"classname\" \"func_hangar\" \"origin\" \"1000 2200 100\" }\n"
-    "{ \"classname\" \"func_artillery_team1\" \"origin\" \"0 0 0\" }\n"
-    "{ \"classname\" \"func_windsock\" \"origin\" \"50 50 0\" }\n"
-    "{ \"classname\" \"info_player_start\" \"origin\" \"-500 -500 0\" }\n"
-    "{ \"classname\" \"info_landmark\" \"origin\" \"9000 9000 0\" }\n");
-
-  Entity *entities[16];
-  int32_t n = 0;
-  for (const ListNode *node = defs->head; node; node = node->next) {
-    entities[n++] = node->element;
-  }
-
-  const Box3 models[2] = { Box3_Null(), MakeBox3(MakeVec3(100.f, 100.f, 0.f), MakeVec3(200.f, 300.f, 20.f)) };
-
-  Box3 boxes[16];
-  const int32_t count = Cg_VegetationScenarioBoxes(entities, n, models, 2, Entity_Value, boxes, 16);
-
-  // the field and the air start that has no box, the brush field, the hangar, the gun, the windsock and the start
-  ck_assert_int_eq(6, count);
-
-  // the point field, with 30 m about it
-  ck_assert(Vec3_Equal(MakeVec3(670.f, 1820.f, 65.f), boxes[0].mins));
-  ck_assert(Vec3_Equal(MakeVec3(1330.f, 2180.f, 155.f), boxes[0].maxs));
-
-  // the brush field, by its model's bounds
-  ck_assert(Vec3_Equal(MakeVec3(70.f, 70.f, -30.f), boxes[1].mins));
-  ck_assert(Vec3_Equal(MakeVec3(230.f, 330.f, 50.f), boxes[1].maxs));
-
-  // the hangar, 20 m about its origin
-  ck_assert(Vec3_Equal(MakeVec3(980.f, 2180.f, 80.f), boxes[2].mins));
-
-  // the start, 80 m about it
-  ck_assert(Vec3_Equal(MakeVec3(-580.f, -580.f, -80.f), boxes[5].mins));
-
-  // a short list holds back
-  ck_assert_int_eq(2, Cg_VegetationScenarioBoxes(entities, n, models, 2, Entity_Value, boxes, 2));
-
-  for (const ListNode *node = defs->head; node; node = node->next) {
-    Entity_Free(node->element);
-  }
-  release(defs);
-} END_TEST
-
-/**
- * @brief The grid answers whether a point stands within a box's plan, and its clearance of one; no boxes, or a point
- * beyond the grid, answer no.
- */
-START_TEST(check_Cg_VegetationKeepsClearOf) {
-
-  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/buildings/chapel/chapel.obj"));
-  ck_assert(Cg_VegetationKeepsClearOf("models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj"));
-  ck_assert(!Cg_VegetationKeepsClearOf("models/mapobjects/streets/verdun/m3_1.obj"));
-
-} END_TEST
-
-START_TEST(check_Cg_VegetationOccupied) {
-
-  CGameVegetationOccupants occupants;
-
-  // nothing stands anywhere
-  Cg_VegetationOccupantsBuild(&occupants, NULL, 0, malloc, free);
-  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(0.f, 0.f, 0.f), 100.f));
-  Cg_VegetationOccupantsFree(&occupants, free);
-
-  const Box3 boxes[3] = {
-    MakeBox3(MakeVec3(0.f, 0.f, 0.f), MakeVec3(100.f, 50.f, 20.f)),
-    MakeBox3(MakeVec3(5000.f, 5000.f, 0.f), MakeVec3(5100.f, 5100.f, 20.f)),
-    MakeBox3(MakeVec3(-3000.f, 200.f, 0.f), MakeVec3(-2900.f, 300.f, 20.f)),
-  };
-
-  Cg_VegetationOccupantsBuild(&occupants, boxes, 3, malloc, free);
-
-  // inside each, whatever its height
-  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(50.f, 25.f, 5000.f), 0.f));
-  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(5050.f, 5050.f, 0.f), 0.f));
-  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(-2950.f, 250.f, 0.f), 0.f));
-
-  // beside one: clear without clearance, and not with it
-  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(110.f, 25.f, 0.f), 0.f));
-  ck_assert(Cg_VegetationOccupied(&occupants, MakeVec3(110.f, 25.f, 0.f), 15.f));
-
-  // in the gaps between them, and far beyond the grid
-  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(2000.f, 2000.f, 0.f), 10.f));
-  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(90000.f, 0.f, 0.f), 10.f));
-  ck_assert(!Cg_VegetationOccupied(&occupants, MakeVec3(-90000.f, 0.f, 0.f), 10.f));
-
-  Cg_VegetationOccupantsFree(&occupants, free);
-  ck_assert_ptr_null(occupants.boxes);
 } END_TEST
 
 /**
@@ -553,6 +385,417 @@ START_TEST(check_Cg_ParseTerraces) {
 
 } END_TEST
 
+/**
+ * @brief The sequence misc_vegetation placed its trees by before it shared it with the grass. A map's
+ * trees stand where they did only if it still draws the same numbers.
+ */
+static float Test_VegetationRandom(uint64_t *state) {
+
+  uint64_t z = (*state += 0x9e3779b97f4a7c15ull);
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+  z ^= z >> 31;
+
+  return (float) (z >> 40) / (float) (1ull << 24);
+}
+
+START_TEST(check_Vegetation_SplitMix) {
+
+  uint64_t a = 12345, b = 12345;
+
+  for (int32_t i = 0; i < 1000; i++) {
+    const float r = Vegetation_SplitMix(&a);
+    ck_assert_float_eq(r, Test_VegetationRandom(&b));
+    ck_assert(r >= 0.f && r < 1.f);
+  }
+} END_TEST
+
+/**
+ * @brief A faint value is no forest: the haze that a painting leaves, which drew a third of a map's trees across
+ * its open fields, is below the threshold and grows nothing, and what a density per hectare is over is what is
+ * painted.
+ */
+START_TEST(check_Vegetation_MaskCovered) {
+
+  // a hundred pixels: eighty of haze at 3/255, ten of forest at full, four at the threshold's edge, six empty
+  byte mask[100];
+  memset(mask, 3, 80);
+  memset(mask + 80, 255, 10);
+  memset(mask + 90, 128, 4);
+  memset(mask + 94, 0, 6);
+
+  ck_assert_float_eq_tol(.14f, Vegetation_MaskCovered(mask, 10, 10, VEGETATION_MASK_THRESHOLD), 1e-6f);
+
+  // half is 128 of 255, and 127 is under it
+  mask[90] = 127;
+  ck_assert_float_eq_tol(.13f, Vegetation_MaskCovered(mask, 10, 10, VEGETATION_MASK_THRESHOLD), 1e-6f);
+
+  // an entity's own threshold moves the edge, and nothing is forest above full
+  ck_assert_float_eq_tol(.94f, Vegetation_MaskCovered(mask, 10, 10, .01f), 1e-6f);
+  ck_assert_float_eq_tol(.10f, Vegetation_MaskCovered(mask, 10, 10, 1.f), 1e-6f);
+  ck_assert_float_eq(0.f, Vegetation_MaskCovered(mask, 0, 0, .5f));
+} END_TEST
+
+START_TEST(check_Vegetation_MaskSample) {
+
+  // rows from the north: the top row is 0 and 255, the bottom row 255 and 0
+  const byte mask[] = { 0, 255, 255, 0 };
+
+  ck_assert_float_eq(0.f, Vegetation_MaskSample(mask, 2, 2, 0.f, 1.f));
+  ck_assert_float_eq(1.f, Vegetation_MaskSample(mask, 2, 2, 1.f, 1.f));
+  ck_assert_float_eq(1.f, Vegetation_MaskSample(mask, 2, 2, 0.f, 0.f));
+  ck_assert_float_eq(0.f, Vegetation_MaskSample(mask, 2, 2, 1.f, 0.f));
+  ck_assert_float_eq_tol(.5f, Vegetation_MaskSample(mask, 2, 2, .5f, 1.f), 1e-6f);
+
+  // and it holds at its edge beyond them
+  ck_assert_float_eq(1.f, Vegetation_MaskSample(mask, 2, 2, -3.f, -3.f));
+} END_TEST
+
+/**
+ * @brief The boxes that the vegetation keeps clear of are the level's entities', as the scenario overlays them: a
+ * field's, by its `mins` and `maxs` about its origin, or by its brush's inline model, with 30 m to spare; a hangar,
+ * a gun, a windsock and the player's start, by a box about each. An air start, which is aloft and has no box, and
+ * anything else, stand in none.
+ */
+START_TEST(check_Vegetation_ScenarioBoxes) {
+
+  List *defs = Entity_LoadAll(
+    "{ \"classname\" \"worldspawn\" }\n"
+    "{ \"classname\" \"func_aerodrome_team1\" \"origin\" \"1000 2000 100\" \"mins\" \"-300 -150 -5\" \"maxs\" \"300 150 25\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"origin\" \"-4000 0 1400\" }\n"
+    "{ \"classname\" \"func_aerodrome_team2\" \"model\" \"*1\" }\n"
+    "{ \"classname\" \"func_hangar\" \"origin\" \"1000 2200 100\" }\n"
+    "{ \"classname\" \"func_artillery_team1\" \"origin\" \"0 0 0\" }\n"
+    "{ \"classname\" \"func_windsock\" \"origin\" \"50 50 0\" }\n"
+    "{ \"classname\" \"info_player_start\" \"origin\" \"-500 -500 0\" }\n"
+    "{ \"classname\" \"info_landmark\" \"origin\" \"9000 9000 0\" }\n");
+
+  Entity *entities[16];
+  int32_t n = 0;
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    entities[n++] = node->element;
+  }
+
+  const Box3 models[2] = { Box3_Null(), MakeBox3(MakeVec3(100.f, 100.f, 0.f), MakeVec3(200.f, 300.f, 20.f)) };
+
+  Box3 boxes[16];
+  const int32_t count = Vegetation_ScenarioBoxes(entities, n, models, 2, Entity_Value, boxes, 16);
+
+  // the field and the air start that has no box, the brush field, the hangar, the gun, the windsock and the start
+  ck_assert_int_eq(6, count);
+
+  // the point field, with 30 m about it and VEGETATION_FIELD_RUNOUT beyond each end of its runway, its longer way
+  ck_assert(Vec3_Equal(MakeVec3(420.f, 1820.f, 65.f), boxes[0].mins));
+  ck_assert(Vec3_Equal(MakeVec3(1580.f, 2180.f, 155.f), boxes[0].maxs));
+
+  // the brush field, by its model's bounds
+  ck_assert(Vec3_Equal(MakeVec3(70.f, -180.f, -30.f), boxes[1].mins));
+  ck_assert(Vec3_Equal(MakeVec3(230.f, 580.f, 50.f), boxes[1].maxs));
+
+  // the hangar, 20 m about its origin
+  ck_assert(Vec3_Equal(MakeVec3(980.f, 2180.f, 80.f), boxes[2].mins));
+
+  // the start, 80 m about it
+  ck_assert(Vec3_Equal(MakeVec3(-580.f, -580.f, -80.f), boxes[5].mins));
+
+  // a short list holds back
+  ck_assert_int_eq(2, Vegetation_ScenarioBoxes(entities, n, models, 2, Entity_Value, boxes, 2));
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+} END_TEST
+
+/**
+ * @brief The vegetation keeps clear of the map's models, but not of a city's streets nor a railway's, which lie along the ground.
+ */
+START_TEST(check_Vegetation_KeepsClearOf) {
+
+  ck_assert(Vegetation_KeepsClearOf("models/mapobjects/buildings/chapel/chapel.obj"));
+  ck_assert(Vegetation_KeepsClearOf("models/mapobjects/artillery/heavy-howitzer/heavy-howitzer.obj"));
+  ck_assert(!Vegetation_KeepsClearOf("models/mapobjects/streets/verdun/m3_1.obj"));
+  ck_assert(!Vegetation_KeepsClearOf("models/mapobjects/rails/track/straight.obj"));
+
+} END_TEST
+
+START_TEST(check_Vegetation_Occupied) {
+
+  VegetationOccupants occupants;
+
+  // nothing stands anywhere
+  Vegetation_OccupantsBuild(&occupants, NULL, 0, malloc, free);
+  ck_assert(!Vegetation_Occupied(&occupants, MakeVec3(0.f, 0.f, 0.f), 100.f));
+  Vegetation_OccupantsFree(&occupants, free);
+
+  const Box3 boxes[3] = {
+    MakeBox3(MakeVec3(0.f, 0.f, 0.f), MakeVec3(100.f, 50.f, 20.f)),
+    MakeBox3(MakeVec3(5000.f, 5000.f, 0.f), MakeVec3(5100.f, 5100.f, 20.f)),
+    MakeBox3(MakeVec3(-3000.f, 200.f, 0.f), MakeVec3(-2900.f, 300.f, 20.f)),
+  };
+
+  Vegetation_OccupantsBuild(&occupants, boxes, 3, malloc, free);
+
+  // inside each, whatever its height
+  ck_assert(Vegetation_Occupied(&occupants, MakeVec3(50.f, 25.f, 5000.f), 0.f));
+  ck_assert(Vegetation_Occupied(&occupants, MakeVec3(5050.f, 5050.f, 0.f), 0.f));
+  ck_assert(Vegetation_Occupied(&occupants, MakeVec3(-2950.f, 250.f, 0.f), 0.f));
+
+  // beside one: clear without clearance, and not with it
+  ck_assert(!Vegetation_Occupied(&occupants, MakeVec3(110.f, 25.f, 0.f), 0.f));
+  ck_assert(Vegetation_Occupied(&occupants, MakeVec3(110.f, 25.f, 0.f), 15.f));
+
+  // in the gaps between them, and far beyond the grid
+  ck_assert(!Vegetation_Occupied(&occupants, MakeVec3(2000.f, 2000.f, 0.f), 10.f));
+  ck_assert(!Vegetation_Occupied(&occupants, MakeVec3(90000.f, 0.f, 0.f), 10.f));
+  ck_assert(!Vegetation_Occupied(&occupants, MakeVec3(-90000.f, 0.f, 0.f), 10.f));
+
+  Vegetation_OccupantsFree(&occupants, free);
+  ck_assert_ptr_null(occupants.boxes);
+} END_TEST
+
+/**
+ * @brief A flat world whose ground is at 0 and whose slope is whatever `testNormal` says, for the trees to stand on.
+ */
+static float testNormal = 1.f;
+
+static CollisionTrace Test_VegetationTrace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
+  return (CollisionTrace) {
+    .fraction = .5f,
+    .end = MakeVec3(start.x, start.y, 0.f),
+    .plane = { .normal = MakeVec3(0.f, sqrtf(1.f - testNormal * testNormal), testNormal) },
+  };
+}
+
+/**
+ * @brief A mask of 4 by 4 pixels whose east half is forest, in its green channel.
+ */
+static SDL_Surface *Test_VegetationSurface(const char *name) {
+
+  static byte pixels[4 * 4 * 4];
+  static SDL_Surface surface = { .w = 4, .h = 4, .pitch = 16, .pixels = pixels };
+
+  for (int32_t i = 0; i < 16; i++) {
+    pixels[i * 4 + 1] = (i % 4) >= 2 ? 255 : 0;
+  }
+
+  return !strcmp(name, "charts/test/vegetation") ? &surface : NULL;
+}
+
+static void Test_VegetationFreeSurface(SDL_Surface *surface) {
+}
+
+static void *Test_VegetationAllocate(size_t size) {
+  return malloc(size);
+}
+
+/**
+ * @brief Loads the trees of a level of the entities, each of a string, and places those that the density asks of
+ * them.
+ */
+static Vegetation *Test_VegetationLoad(const char *entities, CollisionBsp *bsp, List **defs, float density) {
+
+  *defs = Entity_LoadAll(entities);
+
+  bsp->numEntities = 0;
+  bsp->entities = calloc(64, sizeof(Entity *));
+  for (const ListNode *node = (*defs)->head; node; node = node->next) {
+    bsp->entities[bsp->numEntities++] = node->element;
+  }
+
+  Vegetation *vegetation = Vegetation_Load(&(const VegetationImports) {
+    .bsp = bsp,
+    .value = Entity_Value,
+    .trace = Test_VegetationTrace,
+    .loadSurface = Test_VegetationSurface,
+    .freeSurface = Test_VegetationFreeSurface,
+    .terrainMask = "charts/test/terrain",
+    .allocate = Test_VegetationAllocate,
+    .deallocate = free,
+  });
+
+  for (int32_t i = 0; i < vegetation->numSpecies; i++) {
+    Vegetation_Place(vegetation, &vegetation->species[i], Vegetation_Count(&vegetation->species[i], density));
+  }
+
+  return vegetation;
+}
+
+static void Test_VegetationFree(Vegetation *vegetation, CollisionBsp *bsp, List *defs) {
+
+  Vegetation_Free(vegetation);
+
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+
+  free(bsp->entities);
+}
+
+#define TEST_TREES \
+  "{ \"classname\" \"worldspawn\" }\n" \
+  "{ \"classname\" \"misc_vegetation\" \"origin\" \"0 0 100\" \"size\" \"1000 1000\" \"density\" \"%g\" " \
+  "\"model\" \"models/mapobjects/trees/oak1/oak1.obj\" \"height\" \"10 20\" \"seed\" \"7\" " \
+  "\"mask\" \"charts/test/vegetation\" }\n"
+
+/**
+ * @brief The trees stand where the mask grows them, on the ground below the entity's origin, as tall as the entity says,
+ * as many as the density asks: a density of 1 to the hectare of the 50 that the mask covers, at twice the map's. A
+ * lower count places the first of the trees of a higher one, and the same level places the same trees.
+ */
+START_TEST(check_Vegetation_Place) {
+
+  testNormal = 1.f;
+
+  CollisionBsp bsp = { 0 };
+  List *defs;
+  Vegetation *vegetation = Test_VegetationLoad(va(TEST_TREES, 1.0), &bsp, &defs, VEGETATION_DENSITY);
+
+  ck_assert_int_eq(1, vegetation->numSpecies);
+
+  const VegetationSpecies *species = &vegetation->species[0];
+  ck_assert_int_eq(100, species->numTrees);
+
+  for (int32_t i = 0; i < species->numTrees; i++) {
+    const VegetationTree *tree = &species->trees[i];
+    ck_assert_float_gt(tree->origin.x, 0.f);
+    ck_assert_float_eq(0.f, tree->origin.z);
+    ck_assert_float_ge(tree->height, 10.f);
+    ck_assert_float_le(tree->height, 20.f);
+  }
+
+  // the same level places the same trees
+  CollisionBsp again = { 0 };
+  List *againDefs;
+  Vegetation *twin = Test_VegetationLoad(va(TEST_TREES, 1.0), &again, &againDefs, VEGETATION_DENSITY);
+  ck_assert_uint_eq(Vegetation_Hash(vegetation), Vegetation_Hash(twin));
+
+  // and a lower count the first of them
+  CollisionBsp fewer = { 0 };
+  List *fewerDefs;
+  Vegetation *half = Test_VegetationLoad(va(TEST_TREES, 1.0), &fewer, &fewerDefs, 1.f);
+  ck_assert_int_eq(50, half->species[0].numTrees);
+  ck_assert(!memcmp(half->species[0].trees, species->trees, 50 * sizeof(VegetationTree)));
+
+  // a taller count places more from where the last left off, and none twice
+  Vegetation_Place(half, &half->species[0], 100);
+  ck_assert_uint_eq(Vegetation_Hash(vegetation), Vegetation_Hash(half));
+
+  Test_VegetationFree(vegetation, &bsp, defs);
+  Test_VegetationFree(twin, &again, againDefs);
+  Test_VegetationFree(half, &fewer, fewerDefs);
+} END_TEST
+
+/**
+ * @brief No tree stands on a slope steeper than the entity's `max_slope`.
+ */
+START_TEST(check_Vegetation_Slope) {
+
+  testNormal = .5f;
+
+  CollisionBsp bsp = { 0 };
+  List *defs;
+  Vegetation *vegetation = Test_VegetationLoad(va(TEST_TREES, 1.0), &bsp, &defs, VEGETATION_DENSITY);
+  ck_assert_int_eq(100, vegetation->species[0].numTrees);
+  Test_VegetationFree(vegetation, &bsp, defs);
+
+  const char *steep = "{ \"classname\" \"worldspawn\" }\n"
+    "{ \"classname\" \"misc_vegetation\" \"origin\" \"0 0 100\" \"size\" \"1000 1000\" \"density\" \"1\" "
+    "\"model\" \"m.obj\" \"max_slope\" \"30\" \"mask\" \"charts/test/vegetation\" }\n";
+
+  vegetation = Test_VegetationLoad(steep, &bsp, &defs, VEGETATION_DENSITY);
+  ck_assert_int_eq(0, vegetation->species[0].numTrees);
+  Test_VegetationFree(vegetation, &bsp, defs);
+
+  testNormal = 1.f;
+} END_TEST
+
+/**
+ * @brief The trees keep clear of a model that gives its box by 2 m, of one that gives none by 25 m from its origin, and
+ * of neither a city's streets nor a railway's.
+ */
+START_TEST(check_Vegetation_KeepsClearOfModels) {
+
+  testNormal = 1.f;
+
+  const char *level = "{ \"classname\" \"worldspawn\" }\n"
+    "{ \"classname\" \"misc_vegetation\" \"origin\" \"0 0 100\" \"size\" \"1000 1000\" \"density\" \"20\" "
+    "\"model\" \"m.obj\" \"mask\" \"charts/test/vegetation\" }\n"
+    "{ \"classname\" \"misc_model\" \"model\" \"models/mapobjects/buildings/chapel/chapel.obj\" \"origin\" \"250 300 0\" "
+    "\"mins\" \"-30 -10 0\" \"maxs\" \"30 10 20\" \"angles\" \"0 90 0\" }\n"
+    "{ \"classname\" \"misc_model\" \"model\" \"models/mapobjects/buildings/farm/farm.obj\" \"origin\" \"250 0 0\" }\n"
+    "{ \"classname\" \"misc_model\" \"model\" \"models/mapobjects/streets/verdun/m3_1.obj\" \"origin\" \"250 -300 0\" }\n";
+
+  CollisionBsp bsp = { 0 };
+  List *defs;
+  Vegetation *vegetation = Test_VegetationLoad(level, &bsp, &defs, VEGETATION_DENSITY);
+
+  const VegetationSpecies *species = &vegetation->species[0];
+  ck_assert_int_gt(species->numTrees, 1000);
+
+  int32_t onStreet = 0;
+  for (int32_t i = 0; i < species->numTrees; i++) {
+    const Vec3 p = species->trees[i].origin;
+
+    // the chapel's box, turned a quarter and with 2 m about it: 10 m along x and 30 m along y
+    ck_assert(!(p.x > 250.f - 12.f && p.x < 250.f + 12.f && p.y > 300.f - 32.f && p.y < 300.f + 32.f));
+
+    // the farm, which gives no box, from its origin by 25 m
+    ck_assert(!(p.x > 250.f - 25.f && p.x < 250.f + 25.f && p.y > -25.f && p.y < 25.f));
+
+    onStreet += p.x > 250.f - 25.f && p.x < 250.f + 25.f && p.y > -325.f && p.y < -275.f;
+  }
+
+  ck_assert_int_gt(onStreet, 0);
+
+  Test_VegetationFree(vegetation, &bsp, defs);
+} END_TEST
+
+static int32_t testNear;
+
+static void Test_VegetationNear(const VegetationTree *tree, void *data) {
+  testNear += (int32_t) tree->height;
+}
+
+/**
+ * @brief The grid finds the trees about a point, and those a crown's reach from it, and none that stand
+ * further off, by the cell: a tree in each corner of a wide world, and the point by one of them.
+ */
+START_TEST(check_Vegetation_Near) {
+
+  VegetationSpecies species[2] = { { .numTrees = 2 }, { .numTrees = 1 } };
+  species[0].trees = (VegetationTree[]) { { .origin = { -2000.f, -1500.f, 0.f }, .height = 10.f },
+                                          { .origin = { 3000.f, 2500.f, 0.f }, .height = 20.f } };
+  species[1].trees = (VegetationTree[]) { { .origin = { -1990.f, -1490.f, 0.f }, .height = 30.f } };
+
+  Vegetation vegetation = { .imports = { .allocate = malloc, .deallocate = free }, .species = species, .numSpecies = 2 };
+
+  // before it is made, nothing is near
+  testNear = 0;
+  Vegetation_Near(&vegetation, MakeVec3(-2000.f, -1500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(0, testNear);
+
+  Vegetation_Index(&vegetation);
+
+  // about the west corner: its two trees, of both species, and not the far one
+  Vegetation_Near(&vegetation, MakeVec3(-2000.f, -1500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(40, testNear);
+
+  // about the far one alone
+  testNear = 0;
+  Vegetation_Near(&vegetation, MakeVec3(3000.f, 2500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(20, testNear);
+
+  // beyond the world, and in the middle of it, there are none
+  testNear = 0;
+  Vegetation_Near(&vegetation, MakeVec3(9000.f, 9000.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  Vegetation_Near(&vegetation, MakeVec3(500.f, 500.f, 5.f), 10.f, Test_VegetationNear, NULL);
+  ck_assert_int_eq(0, testNear);
+
+  Vegetation_Unindex(&vegetation);
+} END_TEST
+
 int32_t main(int32_t argc, char **argv) {
 
   Test_Init(argc, argv);
@@ -560,23 +803,27 @@ int32_t main(int32_t argc, char **argv) {
   TCase *tcase = tcase_create("check_aces_placement");
   tcase_add_checked_fixture(tcase, setup, teardown);
 
-  tcase_add_test(tcase, check_Cg_SplitMix);
-  tcase_add_test(tcase, check_Cg_VegetationKeepsClearOf);
   tcase_add_test(tcase, check_Cg_GrassHash);
   tcase_add_test(tcase, check_Cg_GrassTile);
   tcase_add_test(tcase, check_Cg_GrassSample);
   tcase_add_test(tcase, check_Cg_GrassDensity);
   tcase_add_test(tcase, check_Cg_GrassCells);
   tcase_add_test(tcase, check_Cg_GrassAhead);
-  tcase_add_test(tcase, check_Cg_MaskSample);
-  tcase_add_test(tcase, check_Cg_MaskCovered);
   tcase_add_test(tcase, check_Cg_ColorMapSample);
   tcase_add_test(tcase, check_Cg_ColorMapSize);
   tcase_add_test(tcase, check_Cg_ColorMapShrink);
   tcase_add_test(tcase, check_Cg_GrassHeightScale);
-  tcase_add_test(tcase, check_Cg_VegetationScenarioBoxes);
-  tcase_add_test(tcase, check_Cg_VegetationOccupied);
   tcase_add_test(tcase, check_Cg_ParseTerraces);
+  tcase_add_test(tcase, check_Vegetation_SplitMix);
+  tcase_add_test(tcase, check_Vegetation_KeepsClearOf);
+  tcase_add_test(tcase, check_Vegetation_MaskSample);
+  tcase_add_test(tcase, check_Vegetation_MaskCovered);
+  tcase_add_test(tcase, check_Vegetation_ScenarioBoxes);
+  tcase_add_test(tcase, check_Vegetation_Occupied);
+  tcase_add_test(tcase, check_Vegetation_Place);
+  tcase_add_test(tcase, check_Vegetation_Near);
+  tcase_add_test(tcase, check_Vegetation_Slope);
+  tcase_add_test(tcase, check_Vegetation_KeepsClearOfModels);
 
   Suite *suite = suite_create("check_aces_placement");
   suite_add_tcase(suite, tcase);

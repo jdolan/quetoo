@@ -25,6 +25,7 @@
 #include "g_aces_flight.h"
 #include "bg_clouds.h"
 #include "bg_vehicle.h"
+#include "bg_vegetation.h"
 
 /**
  * @file
@@ -1875,6 +1876,29 @@ void G_GroundGun_Blast(GameEntity *inflictor, GameEntity *attacker, int32_t dama
  * the level is configured, once its entity teams are chained.
  */
 void G_InitArtillery(void);
+
+/**
+ * @brief Places the level's trees, for aircraft to strike, as the client game places those that it draws. Called as the
+ * level is configured.
+ */
+void G_InitVegetation(void);
+
+/**
+ * @return True if the level has trees for aircraft to strike.
+ */
+bool G_HasTrees(void);
+
+/**
+ * @brief Calls the function for each of the level's trees that stands near the point, within the radius and a
+ * crown's reach, for the caller to test exactly.
+ */
+void G_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *data);
+
+/**
+ * @brief The least of its airframe that a mishap on the ground, or a crown of leaves, leaves an aircraft: it takes
+ * its damage, and a bullet or a crash is what breaks it up.
+ */
+#define G_MISHAP_AIRFRAME_FLOOR .15f
 
 /**
  * @brief Gives the artillery piece's entity its box, which does not turn, about the piece turned to the

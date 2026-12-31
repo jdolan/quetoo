@@ -316,6 +316,7 @@ static void Sv_PostResults(const GameResult *results, size_t resultsLen) {
   Sv_PostEvents("results", &properties, results, resultsLen);
 }
 
+
 /**
  * @brief Initializes the game module by exposing a subset of server functionality
  * through function pointers. In return, the game module allocates memory for
@@ -358,6 +359,8 @@ void Sv_InitGame(void) {
   import.FileExists = Fs_Exists;
   import.LoadFile = Fs_Load;
   import.FreeFile = Fs_Free;
+  import.LoadSurface = Img_LoadSurface;
+  import.FreeSurface = SDL_DestroySurface;
   import.Mkdir = Fs_Mkdir;
   import.RealPath = Fs_RealPath;
   import.EnumerateFiles = Fs_Enumerate;

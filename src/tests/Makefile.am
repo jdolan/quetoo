@@ -59,6 +59,7 @@ TESTS = \
 	check_r_instance \
 	check_r_media \
 	check_shared \
+	check_sv_connect \
 	check_vector \
 	check_weather \
 	check_winding
@@ -126,10 +127,12 @@ check_aces_menu_LDADD = \
 
 check_aces_placement_SOURCES = \
 	check_aces_placement.c \
-	$(top_srcdir)/src/cgame/aces/cg_aces_placement.c
+	$(top_srcdir)/src/cgame/aces/cg_aces_placement.c \
+	$(top_srcdir)/src/game/aces/bg_vegetation.c
 check_aces_placement_CFLAGS = \
 	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/src/cgame/aces \
+	-I$(top_srcdir)/src/game/aces \
 	$(TESTS_CFLAGS)
 check_aces_placement_LDADD = \
 	$(TESTS_LIBS) \
@@ -247,6 +250,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/bg_clouds.c \
 	$(top_srcdir)/src/game/aces/bg_flight.c \
 	$(top_srcdir)/src/game/aces/bg_pmove.c \
+	$(top_srcdir)/src/game/aces/bg_vegetation.c \
 	$(top_srcdir)/src/game/aces/bg_vehicle.c \
 	$(top_srcdir)/src/game/common/bg_weather.c \
 	$(top_srcdir)/src/game/aces/g_aces_aerodrome.c \
@@ -262,6 +266,7 @@ check_g_aces_SOURCES = \
 	$(top_srcdir)/src/game/aces/g_aces_objective.c \
 	$(top_srcdir)/src/game/aces/g_aces_scenario.c \
 	$(top_srcdir)/src/game/aces/g_aces_searchlight.c \
+	$(top_srcdir)/src/game/aces/g_aces_vegetation.c \
 	$(top_srcdir)/src/game/aces/g_aces_road.c \
 	$(top_srcdir)/src/game/aces/g_aces_vehicle.c \
 	$(top_srcdir)/src/game/aces/g_aces_weapon.c \
@@ -423,6 +428,17 @@ check_shared_CFLAGS = \
 	$(TESTS_CFLAGS)
 check_shared_LDADD = \
 	$(TESTS_LIBS)
+
+check_sv_connect_SOURCES = \
+	check_sv_connect.c \
+	$(top_srcdir)/src/server/sv_main.c \
+	$(top_srcdir)/src/server/sv_send.c
+check_sv_connect_CFLAGS = \
+	-I$(top_srcdir)/src \
+	$(TESTS_CFLAGS)
+check_sv_connect_LDADD = \
+	$(TESTS_LIBS) \
+	$(top_builddir)/src/net/libnet.la
 
 check_vector_SOURCES = \
 	check_vector.c

@@ -2912,6 +2912,21 @@ class ChartTest(unittest.TestCase):
     self.assertGreater(float(green[:, :60].mean()), 15.0)
     self.assertLess(float(green[:, 110:146].mean()), 5.0)
 
+  def test_a_viaduct_carries_its_road_over_and_a_long_bridge_has_piers(self):
+    from terrainfu.bridges import Bridge
+    # 4 units to a pixel, over ground without roads: north up, the deck runs west to east through the middle of 512
+    def draw(length, kind="road"):
+      return chart.chart(self.heights, np.zeros_like(self.terrain), [], 2048, (0, 100), 512, 1, decks=[Bridge("b", kind, 0.0, 0.0, 0.0, length, 8.0)]).astype(int)
+
+    plain = chart.chart(self.heights, np.zeros_like(self.terrain), [], 2048, (0, 100), 512, 1).astype(int)
+    long, short, rail = draw(800.0), draw(60.0), draw(60.0, "rail")
+    changed = lambda a: np.abs(a - plain).sum(2) > 30
+    self.assertTrue(changed(long)[257:259, 160:352].all(), "the deck is unbroken from end to end")
+    self.assertFalse(changed(long)[:, :150].any() or changed(long)[:, 362:].any(), "and nothing lies beyond its ends")
+    self.assertGreater(changed(long)[247, 170:342].sum(), 20, "its piers stand out from its parapets")
+    self.assertFalse(changed(short)[:, :240].any() or changed(short)[:, 272:].any())
+    self.assertGreater(short[258, 258, 0] - short[258, 258, 2], rail[258, 258, 0] - rail[258, 258, 2] + 20, "a railway's deck is paper, not ochre")
+
   def test_main_writes_a_chart_and_rejects_a_rectangle(self):
     with tempfile.TemporaryDirectory() as d:
       d = Path(d)
@@ -2929,6 +2944,7 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000", "--front", str(d / "f.png")]), 0)
         self.assertFalse(np.array_equal(plain, np.asarray(read_image(d / "c.png"))))
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000", "--front", str(d / "missing.png")]), 1)
+        self.assertEqual(terrainfu.main(args + ["--size", "4000", "4000", "--bridges", str(d / "missing.json")]), 1)
         self.assertEqual(terrainfu.main(args + ["--size", "4000", "2000"]), 1)
       self.assertEqual(read_image(d / "c.png").size, (128, 128))
 
