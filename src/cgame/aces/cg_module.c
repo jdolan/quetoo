@@ -636,6 +636,8 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
   Cg_UpdateMusic();
 
   Cg_AddRaindrops();
+
+  Cg_AddHedges();
 }
 
 /**
@@ -1039,12 +1041,13 @@ static const CGameEntityClass *const *Cg_EntityClasses_Aces(size_t *count) {
 
   if (!numClasses) {
     const CGameEntityClass *const *quetoo = previous.EntityClasses(&numClasses);
-    assert(numClasses + 3 <= lengthof(classes));
+    assert(numClasses + 4 <= lengthof(classes));
 
     memcpy(classes, quetoo, numClasses * sizeof(*classes));
 
     classes[numClasses++] = &cgameMiscGrass;
     classes[numClasses++] = &cgameMiscVegetation;
+    classes[numClasses++] = &cgameMiscHedges;
     classes[numClasses++] = &cgameMiscTerraces;
   }
 
@@ -1135,6 +1138,7 @@ static void Cg_StateDidClear_Aces(void) {
 
   Cg_CloseRespawn();
   Cg_RestoreAircraft();
+  Cg_ClearHedges();
 
   module.died = 0;
   module.respawnOpened = module.respawnShown = module.debriefing = module.intermission = false;

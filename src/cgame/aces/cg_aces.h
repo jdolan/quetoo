@@ -1525,6 +1525,17 @@ const char *Cg_Season(void);
  */
 extern const CGameEntityClass cgameMiscGrass;
 extern const CGameEntityClass cgameMiscVegetation;
+extern const CGameEntityClass cgameMiscHedges;
+
+/**
+ * @brief Adds the hedges and walls along the fields' borders to the view, to their own distance.
+ */
+void Cg_AddHedges(void);
+
+/**
+ * @brief Forgets the level's hedges, as the level is left.
+ */
+void Cg_ClearHedges(void);
 extern const CGameEntityClass cgameMiscTerraces;
 
 /**

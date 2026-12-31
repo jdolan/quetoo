@@ -22,6 +22,7 @@
 #include "tests.h"
 #include "cg_aces_placement.h"
 #include "bg_vegetation.h"
+#include "bg_hedges.h"
 
 Quetoo quetoo;
 
@@ -759,6 +760,79 @@ static void Test_VegetationNear(const VegetationTree *tree, void *data) {
 }
 
 /**
+ * @brief Writes a borders file of the segments.
+ */
+static size_t Test_Borders(byte *out, const HedgeSegment *segments, int32_t count) {
+
+  const uint32_t head[3] = { HEDGES_MAGIC, HEDGES_VERSION, (uint32_t) count };
+  memcpy(out, head, sizeof(head));
+
+  size_t at = sizeof(head);
+  for (int32_t i = 0; i < count; i++) {
+    const float f[4] = { segments[i].a.x, segments[i].a.y, segments[i].b.x, segments[i].b.y };
+    memcpy(out + at, f, sizeof(f));
+    out[at + 16] = (byte) segments[i].kind;
+    at += 17;
+  }
+
+  return at;
+}
+
+/**
+ * @brief A hedge is bushes a metre or so apart along its segment and a wall pieces end to end, all on the ground; a border
+ * of no kind has none; and the same file places the same pieces.
+ */
+START_TEST(check_Hedges_Place) {
+
+  const HedgeSegment segments[] = {
+    { MakeVec2(0.f, 0.f), MakeVec2(100.f, 0.f), HEDGE_BUSHES },
+    { MakeVec2(0.f, 50.f), MakeVec2(80.f, 50.f), HEDGE_WALL },
+    { MakeVec2(0.f, 90.f), MakeVec2(100.f, 90.f), HEDGE_NONE },
+  };
+
+  byte data[128];
+  const size_t size = Test_Borders(data, segments, 3);
+
+  const HedgesImports imports = { .trace = Test_VegetationTrace, .allocate = malloc, .deallocate = free };
+
+  Hedges *hedges = Hedges_Load(data, size, &imports);
+  ck_assert_ptr_nonnull(hedges);
+
+  int32_t bushes = 0, walls = 0, ends = 0;
+  for (int32_t i = 0; i < hedges->numPieces; i++) {
+    const HedgePiece *p = &hedges->pieces[i];
+    ck_assert_float_eq(0.f, p->origin.z);
+    ck_assert_msg(p->origin.y < 1.f || fabsf(p->origin.y - 50.f) < .1f, "piece off its line at %.2f", p->origin.y);
+    if (p->model <= HEDGE_MODEL_BUSH4) {
+      bushes++;
+    } else if (p->model == HEDGE_MODEL_WALL_END) {
+      ends++;
+    } else {
+      walls++;
+    }
+  }
+
+  // 100 m at 1.0 to 1.4 m: between 71 and 100
+  ck_assert_int_ge(bushes, 71);
+  ck_assert_int_le(bushes, 101);
+  // 80 m less two ends of 2 m, in pieces of 8 m: 9 or 10 of them
+  ck_assert_int_ge(walls, 9);
+  ck_assert_int_le(walls, 10);
+  ck_assert_int_eq(ends, 2);
+
+  const uint64_t hash = Hedges_Hash(hedges);
+  Hedges *again = Hedges_Load(data, size, &imports);
+  ck_assert_uint_eq(hash, Hedges_Hash(again));
+
+  Hedges_Free(hedges, &imports);
+  Hedges_Free(again, &imports);
+
+  // a file of another version has none
+  data[4] = 2;
+  ck_assert_ptr_null(Hedges_Load(data, size, &imports));
+} END_TEST
+
+/**
  * @brief The grid finds the trees about a point, and those a crown's reach from it, and none that stand
  * further off, by the cell: a tree in each corner of a wide world, and the point by one of them.
  */
@@ -824,6 +898,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Vegetation_Near);
   tcase_add_test(tcase, check_Vegetation_Slope);
   tcase_add_test(tcase, check_Vegetation_KeepsClearOfModels);
+  tcase_add_test(tcase, check_Hedges_Place);
 
   Suite *suite = suite_create("check_aces_placement");
   suite_add_tcase(suite, tcase);
