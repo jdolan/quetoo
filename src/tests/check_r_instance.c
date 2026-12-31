@@ -495,6 +495,27 @@ START_TEST(check_R_AddEntityLodParts) {
   ck_assert_ptr_eq(&skinA, entry->skins[0]);
   ck_assert_ptr_eq(&skinB, entry->skins[1]);
 
+  // across the fade from one version to the next, the next's skins come from the entity's, and not from the first version's
+  RenderMeshModel farMesh = { .numFrames = 1, .faces = lodFaces, .numFaces = 2 };
+  RenderModel *bodyFar = Test_ModelNamed(&farMesh, "models/check_r_lod/body-lod2.obj");
+  int32_t farFaceOf[2] = { 1, 0 };
+  meshes[0].numLods = 2;
+  meshes[0].lods[1] = (RenderMeshLod) { .model = bodyFar, .distance = 400.f, .faces = farFaceOf };
+  faceOf[0] = -1;
+  faceOf[1] = 0;
+  view.numEntities = 0;
+  view.origin = MakeVec3(380.f, 0.f, 0.f);
+  entry = R_AddEntity(&view, &ent);
+  ck_assert_int_eq(2, view.numEntities);
+  ck_assert_ptr_eq(bodyLod, entry->model);
+  ck_assert_ptr_eq(&matB, entry->skins[0]);
+  ck_assert_ptr_eq(&skinA, entry->skins[1]);
+  ck_assert_ptr_eq(bodyFar, view.entities[1].model);
+  ck_assert_ptr_eq(&skinB, view.entities[1].skins[0]);
+  ck_assert_ptr_eq(&skinA, view.entities[1].skins[1]);
+  meshes[0].numLods = 1;
+  view.origin = MakeVec3(300.f, 0.f, 0.f);
+
   // an aircraft with no distant versions, and what belongs to it, are drawn as they were, however far
   view.numEntities = 0;
   view.origin = MakeVec3(5000.f, 0.f, 0.f);

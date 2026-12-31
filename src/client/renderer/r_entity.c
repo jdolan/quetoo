@@ -92,22 +92,22 @@ static bool R_EntityHasLod(const RenderView *view, const RenderEntity *ent) {
 /**
  * @brief Draws the entry as a level of its model: 0 is the model itself, and the rest are its distant
  * versions, which have one frame, the first. An entity that wears skins wears them on the version's faces.
+ * @param ent The entity as it was added, whose skins are in the order of its own model's faces. The entry's may
+ * be in the order of another version's already.
  */
-static void R_EntityUseLod(RenderEntity *e, const RenderModel *model, int32_t level) {
+static void R_EntityUseLod(RenderEntity *e, const RenderEntity *ent, int32_t level) {
 
   if (level == 0) {
     return;
   }
 
-  const RenderMeshLod *lod = &model->mesh->lods[level - 1];
+  const RenderMeshLod *lod = &ent->model->mesh->lods[level - 1];
 
-  if (e->hasSkins) {
-    RenderMaterial *skins[MAX_MESH_FACES];
+  if (ent->hasSkins) {
     const RenderMeshFace *face = lod->model->mesh->faces;
     for (int32_t i = 0; i < Mini(lod->model->mesh->numFaces, MAX_MESH_FACES); i++, face++) {
-      skins[i] = lod->faces[i] == -1 ? face->material : e->skins[lod->faces[i]];
+      e->skins[i] = lod->faces[i] == -1 ? face->material : ent->skins[lod->faces[i]];
     }
-    memcpy(e->skins, skins, sizeof(skins));
   }
 
   e->model = lod->model;
@@ -318,7 +318,7 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
     e->dissolve = Maxf(e->dissolve, ent->parent->dissolve);
   }
 
-  R_EntityUseLod(e, ent->model, drawn);
+  R_EntityUseLod(e, ent, drawn);
 
   if (lod > 0.f && (swaps || !numLods)) {
     // the level fades out as the next fades in, by the pixels that it leaves, and casts no shadow
@@ -354,7 +354,7 @@ RenderEntity *R_AddEntity(RenderView *view, const RenderEntity *ent) {
     RenderEntity *d = &view->entities[view->numEntities];
     *d = *e;
 
-    R_EntityUseLod(d, ent->model, next);
+    R_EntityUseLod(d, ent, next);
     d->effects = ent->effects;
     d->dissolve = lod - 1.f;
     R_SetEntityBounds(d);
