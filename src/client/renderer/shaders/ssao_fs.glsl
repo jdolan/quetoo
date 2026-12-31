@@ -57,12 +57,21 @@ const int PASS_BLUR_Y  = 2;
 #define BLUR_TAPS 3
 
 /**
+ * @return The depth of the reversed projection that a depth written to the target is of. The first-person weapon is
+ * drawn into the nearest tenth of the range (1 to 0.9), so that it is never cut by the world, and is spread
+ * back over the whole of it here: what is nearer than that to the eye, in the world, is not seen.
+ */
+float weaponDepth(in float d) {
+  return d >= 0.9 ? (d - 0.9) * 10.0 : d;
+}
+
+/**
  * @return The distance along the view axis of the surface that depth `d` of the reversed projection is
  * of, or the far distance where nothing was drawn.
  */
 float eyeDepth(in float d) {
   const float n = projection.z, f = projection.w;
-  return n * f / (d * (f - n) + n);
+  return n * f / (weaponDepth(d) * (f - n) + n);
 }
 
 /**
@@ -93,7 +102,9 @@ float noise(in vec2 pixel) {
  */
 vec2 occlude(in vec2 uv) {
 
-  const float radius = pass.z;
+  // a weapon in the hand fills the near view, and the detail to bring out in it is small
+  const bool weapon = textureLod(textureInput, uv, 0.0).r >= 0.9;
+  const float radius = weapon ? pass.z * 0.125 : pass.z;
   const float e0 = sampleEye(uv);
 
   // nothing was drawn here, or it is too far for the occlusion to show

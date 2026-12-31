@@ -50,7 +50,9 @@ float ssaoFactor(in vec3 position) {
   }
 
   const float n = depthRange.x, f = depthRange.y;
-  const float e = n * f / (gl_FragCoord.z * (f - n) + n);
+  // the first-person weapon is drawn into the nearest tenth of the depth range (see ssao_fs)
+  const float d = gl_FragCoord.z >= 0.9 ? (gl_FragCoord.z - 0.9) * 10.0 : gl_FragCoord.z;
+  const float e = n * f / (d * (f - n) + n);
 
   const vec2 s = textureLod(textureSsao, gl_FragCoord.xy / vec2(viewport.zw), 0.0).rg;
   if (abs(s.g - e) < 0.03 * e + 0.05) {
