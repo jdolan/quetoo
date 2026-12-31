@@ -1545,6 +1545,11 @@ void Cg_AddHedges(void);
 void Cg_AddOrchards(void);
 
 /**
+ * @brief The allocator that the level's trees and hedges use for what they place: the level's.
+ */
+void *Cg_VegetationAlloc(size_t size);
+
+/**
  * @brief Forgets the orchards as a level ends.
  */
 void Cg_ClearOrchards(void);

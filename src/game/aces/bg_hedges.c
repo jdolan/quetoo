@@ -355,12 +355,12 @@ int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t c
  */
 uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY) {
 
-  HedgePiece *pieces = imports->allocate(4096 * sizeof(HedgePiece));
+  HedgePiece *pieces = imports->allocate(HEDGES_MAX_PIECES * sizeof(HedgePiece));
   uint64_t h = 0;
 
   for (int32_t y = loY; y <= hiY; y++) {
     for (int32_t x = loX; x <= hiX; x++) {
-      const int32_t n = Hedges_PlaceCell(hedges, imports, x, y, pieces, 4096);
+      const int32_t n = Hedges_PlaceCell(hedges, imports, x, y, pieces, HEDGES_MAX_PIECES);
       for (int32_t i = 0; i < n; i++) {
         uint32_t bits[3];
         memcpy(&bits[0], &pieces[i].origin.x, 4), memcpy(&bits[1], &pieces[i].origin.y, 4), memcpy(&bits[2], &pieces[i].origin.z, 4);

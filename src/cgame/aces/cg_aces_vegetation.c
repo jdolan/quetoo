@@ -175,9 +175,9 @@ typedef struct {
 static Vegetation *woods;
 
 /**
- * @brief The allocator that the level's trees use: the level's.
+ * @see cg_aces.h
  */
-static void *Cg_misc_vegetation_alloc(size_t size) {
+void *Cg_VegetationAlloc(size_t size) {
   return cgi.Malloc(size, MEM_TAG_CGAME_LEVEL);
 }
 
@@ -370,7 +370,7 @@ static void Cg_misc_vegetation_PostInit(void) {
     .borders = borders,
     .loadFile = cgi.LoadFile,
     .freeFile = cgi.FreeFile,
-    .allocate = Cg_misc_vegetation_alloc,
+    .allocate = Cg_VegetationAlloc,
     .deallocate = cgi.Free,
     .warn = Cg_misc_vegetation_warn,
   });
