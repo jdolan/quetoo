@@ -79,6 +79,11 @@ static struct {
   int32_t bloomWidth, bloomHeight;
 
   /**
+   * @brief The size of the scene that the bloom's framebuffers were made for.
+   */
+  int32_t sceneWidth, sceneHeight;
+
+  /**
    * @brief Bloom pipeline.
    */
   GraphicsPipeline *bloomPipeline;
@@ -104,6 +109,9 @@ static struct {
  * @brief Creates the bloom's framebuffers: half the scene's size, and two of a quarter of it.
  */
 static void R_CreateBloomFramebuffers(int32_t width, int32_t height) {
+
+  module.sceneWidth = width;
+  module.sceneHeight = height;
 
   module.bloomWidth  = Maxi(width  / 2, 1);
   module.bloomHeight = Maxi(height / 2, 1);
@@ -189,7 +197,7 @@ void R_DrawPost(const RenderView *view) {
 
   Texture *sceneColor = $(scene, resolveColorTexture, 0);
 
-  if (scene->size.w != module.bloomWidth * 2 || scene->size.h != module.bloomHeight * 2) {
+  if (scene->size.w != module.sceneWidth || scene->size.h != module.sceneHeight || !module.bloomFramebuffers[0]) {
     R_CreateBloomFramebuffers((int32_t) scene->size.w, (int32_t) scene->size.h);
   }
 

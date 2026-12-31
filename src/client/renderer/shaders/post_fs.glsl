@@ -67,13 +67,16 @@ const int R_TONEMAP_AGX     = 2;
 const int R_TONEMAP_NEUTRAL = 3;
 
 /**
- * @return The scene's color at this fragment, exposed. The exposure is in stops of linear light, and the
+ * @return The scene's color at a texture coordinate, exposed. The exposure is in stops of linear light, and the
  * scene is drawn gamma-encoded, as the display takes it.
  */
 vec3 exposedColorAt(in vec2 texcoord) {
   return texture(textureColorAttachment, texcoord).rgb * exp2(exposure / GAMMA);
 }
 
+/**
+ * @return The scene's color at this fragment, exposed.
+ */
 vec3 exposedColor(void) {
   return exposedColorAt(vertex.texcoord);
 }
