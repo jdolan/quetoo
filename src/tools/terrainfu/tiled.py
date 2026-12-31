@@ -251,9 +251,9 @@ def prepare_group(argl, notes=None, allocate: bool = True):
   if (borders_args or detail_args) and not getattr(first, "edge_map", None):
     from . import borders
     began = time.time()
-    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], g.WALL_SHARE)
+    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], g.WALL_SHARE, preset=first_pic.preset)
     if segments is not None and borders_args:
-      borders.write_borders_dat(borders_args.borders_dat, *segments[:5])
+      borders.write_borders_dat(borders_args.borders_dat, *segments[:5], segments[7])
     if notes:
       notes("borders", time.time() - began, first.output)
   if detail_args is not None:
@@ -263,7 +263,8 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     near = None
     if segments is not None and len(segments[0]):
       from . import borders
-      near = borders.distance_to_borders(*segments[:4], inp.size[0], pixels_out)
+      hedged = segments[4] != borders.ORCHARD  # a row of orchard trees has no foot of its own to darken
+      near = borders.distance_to_borders(*(a[hedged] for a in segments[:4]), inp.size[0], pixels_out)
     from . import borders
     land = borders.land_of_inputs(inp, inp.size[0], pixels_out)
     detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near, grp.plan.road_width,

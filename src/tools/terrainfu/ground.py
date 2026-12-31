@@ -1650,12 +1650,12 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   wall_colour, wall_half, wall_tall = WALL
   wall = smoothstep(wall_half, 0.45 * wall_half, edges) * walled
   del walled
-  paint(hedge * 0.9, hedge_colour)
-  paint(trees * 0.92, np.asarray(hedge_colour) * 0.85)
+  paint(hedge * 0.9 * country.STANDING_PAINT, hedge_colour)
+  paint(trees * 0.92 * country.STANDING_PAINT, np.asarray(hedge_colour) * 0.85)
   paint(wall * 0.95, wall_colour)
   if fine is not None:
     colour *= (1.0 + 0.3 * np.maximum(hedge, trees) * fine)[..., None]
-  crops += hedge * tall + trees * 2.0 * tall + wall * wall_tall
+  crops += (hedge * tall + trees * 2.0 * tall) * 1.0 + wall * wall_tall
   hedged = np.maximum(np.maximum(hedge, trees), wall) if snow else None
   del edges, hedge, trees, wall
 
