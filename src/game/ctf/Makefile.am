@@ -15,7 +15,8 @@ AM_CFLAGS = \
 	-Wno-microsoft-anon-tag \
 	@SO_CFLAGS@ \
 	@BASE_CFLAGS@ \
-	@OBJECTIVELY_CFLAGS@
+	@OBJECTIVELY_CFLAGS@ \
+	@SDL3_CFLAGS@
 
 gamelibdir = \
 	@PKGLIBDIR@/ctf
