@@ -118,22 +118,39 @@ static bool R_LoadMeshConfigInternal(RenderModel *mod, const char *file, Parser 
 }
 
 /**
- * @brief Parses a `lod` block, which has a `distance`.
+ * @brief A `lod` block of a `model.cfg`: the name of the model to draw from a distance on, if it gives one,
+ * and the distance.
+ */
+typedef struct {
+  char model[MAX_QPATH];
+  float distance;
+} RenderMeshLodBlock;
+
+/**
+ * @brief Parses a `lod` block, which has a `distance` and may have a `model`.
  * @return True if the block was parsed to its end, and has a distance.
  */
-static bool R_LoadMeshConfigLod(Parser *parser, float *distance) {
+static bool R_LoadMeshConfigLod(Parser *parser, RenderMeshLodBlock *block) {
   char token[MAX_STRING_CHARS];
 
-  *distance = 0.f;
+  memset(block, 0, sizeof(*block));
 
   while (Parse_Token(parser, PARSE_DEFAULT, token, sizeof(token))) {
 
     if (!Str_Compare(token, "}")) {
-      return *distance > 0.f;
+      return block->distance > 0.f;
     }
 
-    if (Str_Compare(token, "distance") ||
-        Parse_Primitive(parser, PARSE_DEFAULT | PARSE_WITHIN_QUOTES | PARSE_NO_WRAP, PARSE_FLOAT, distance, 1) != 1) {
+    if (!Str_Compare(token, "model")) {
+      if (!Parse_Token(parser, PARSE_DEFAULT, token, sizeof(token)) || !*token) {
+        return false;
+      }
+      Str_Copy(block->model, token, sizeof(block->model));
+    } else if (!Str_Compare(token, "distance")) {
+      if (Parse_Primitive(parser, PARSE_DEFAULT | PARSE_WITHIN_QUOTES | PARSE_NO_WRAP, PARSE_FLOAT, &block->distance, 1) != 1) {
+        return false;
+      }
+    } else {
       return false;
     }
   }
@@ -167,15 +184,19 @@ static bool R_MeshNameIsLod(const char *name) {
 /**
  * @brief Loads the distant versions of a model that the `lod` blocks of its `model.cfg` give distances
  * for, in the order of the file, which MUST be that of the distances, nearest first: a block that is
- * too near the one before it is refused. The nearest version is the model's `<model>-lod`, the next
- * `<model>-lod2`, and so on, and a block whose file is not there is no fault, as most models have none.
- * A `model.cfg` holds for every model in its folder, so that a distant version is not given distant
+ * too near the one before it is refused. A block's `model` is relative to the folder, and where it
+ * has none the name is `<model>-lod`, and for the next such block `<model>-lod2`, and so on; a
+ * block that names none, and whose file is not there, is no fault, as most models have none. A
+ * `model.cfg` holds for every model in its folder, so that a distant version is not given distant
  * versions of its own.
  * @remarks The distant versions are drawn in place of the model, by `R_AddEntity`, so each MUST be a mesh of
  * one frame, and the model MUST have no tags, which they would lack, for another entity that is linked to
  * it to find.
  */
-static void R_LoadMeshLods(RenderModel *mod, const char *file, const float *distances, int32_t numDistances) {
+static void R_LoadMeshLods(RenderModel *mod, const char *file, const RenderMeshLodBlock *blocks, int32_t numBlocks) {
+
+  char path[MAX_QPATH];
+  Dirname(mod->media.name, path);
 
   if (R_MeshNameIsLod(mod->media.name)) {
     return;
@@ -186,17 +207,29 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, const float *dist
     return;
   }
 
-  for (int32_t i = 0; i < numDistances; i++) {
+  int32_t unnamed = 0;
+  for (int32_t i = 0; i < numBlocks; i++) {
 
     char name[MAX_QPATH];
-    if (i == 0) {
-      Str_Format(name, sizeof(name), "%s-lod", mod->media.name);
-    } else {
-      Str_Format(name, sizeof(name), "%s-lod%d", mod->media.name, i + 1);
-    }
+    if (*blocks[i].model) {
+      Str_Format(name, sizeof(name), "%s/%s", path, blocks[i].model);
+      StripExtension(name, name, sizeof(name));
 
-    if (!R_ModelExists(name)) {
-      continue;
+      // a model that a block names is a distant version itself
+      if (!Str_Compare(name, mod->media.name)) {
+        return;
+      }
+    } else {
+      unnamed++;
+      if (unnamed == 1) {
+        Str_Format(name, sizeof(name), "%s-lod", mod->media.name);
+      } else {
+        Str_Format(name, sizeof(name), "%s-lod%d", mod->media.name, unnamed);
+      }
+
+      if (!R_ModelExists(name)) {
+        continue;
+      }
     }
 
     RenderModel *lod = R_LoadModel(name);
@@ -211,7 +244,7 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, const float *dist
 
     // the fade to a version is over the last eighth of its distance, and must end before the next begins
     const int32_t n = mod->mesh->numLods;
-    if (n && distances[i] * (1.f - R_ENTITY_DISSOLVE) < mod->mesh->lods[n - 1].distance) {
+    if (n && blocks[i].distance * (1.f - R_ENTITY_DISSOLVE) < mod->mesh->lods[n - 1].distance) {
       Com_Warn("%s: the distant version %s is too near the one before it\n", file, lod->media.name);
       continue;
     }
@@ -232,7 +265,7 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, const float *dist
       }
     }
 
-    mod->mesh->lods[n] = (RenderMeshLod) { .model = lod, .distance = distances[i], .faces = faces };
+    mod->mesh->lods[n] = (RenderMeshLod) { .model = lod, .distance = blocks[i].distance, .faces = faces };
     mod->mesh->numLods++;
   }
 }
@@ -264,7 +297,7 @@ void R_LoadMeshConfigs(RenderModel *mod) {
   bool seen[lengthof(names)] = { false };
   bool valid = true;
   Vec3 muzzle = Vec3_Zero(), eye = Vec3_Zero();
-  float lods[R_MAX_MESH_LODS];
+  RenderMeshLodBlock lods[R_MAX_MESH_LODS];
   int32_t numLods = 0;
   while (Parse_Token(&parser, PARSE_DEFAULT, token, sizeof(token))) {
     if (Str_Compare(token, "{") ||
@@ -289,12 +322,12 @@ void R_LoadMeshConfigs(RenderModel *mod) {
     } else if (!Str_Compare(names[i], "internal")) {
       valid = R_LoadMeshConfigInternal(mod, file, &parser);
     } else if (!Str_Compare(names[i], "lod")) {
-      float distance;
-      valid = R_LoadMeshConfigLod(&parser, &distance);
+      RenderMeshLodBlock block;
+      valid = R_LoadMeshConfigLod(&parser, &block);
       if (valid && numLods == R_MAX_MESH_LODS) {
         Com_Warn("%s: only the first %d distant versions of %s are used\n", file, R_MAX_MESH_LODS, mod->media.name);
       } else if (valid) {
-        lods[numLods++] = distance;
+        lods[numLods++] = block;
       }
     } else {
       Vec3 *origin = !Str_Compare(names[i], "eye") ? &eye : &muzzle;
