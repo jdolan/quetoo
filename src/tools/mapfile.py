@@ -342,8 +342,21 @@ class Plane:
   texture: str
 
 
+_PLANES = {}
+
+
 def brush_planes(lines) -> list:
-  """The planes of a brush's face lines; a patch, which has none, gives an empty list."""
+  """The planes of a brush's face lines; a patch, which has none, gives an empty list.
+
+  The stages of one run read the same brushes again and again: the planes are kept by the lines, and shared (a Plane is not changed), in a list of the caller's own."""
+  key = tuple(lines)
+  planes = _PLANES.get(key)
+  if planes is None:
+    planes = _PLANES[key] = _brush_planes(lines)
+  return list(planes)
+
+
+def _brush_planes(lines) -> list:
   planes = []
   for line in lines:
     match = FACE_LINE.match(line)
@@ -364,13 +377,20 @@ def brush_planes(lines) -> list:
 def brush_vertices(planes, epsilon: float = 1e-3) -> list:
   """The corners of a convex brush, where three of its planes meet inside all of the others."""
   corners = []
-  for p, q, r in combinations(planes, 3):
-    det = dot3(p.normal, cross3(q.normal, r.normal))
+  normals = [(p.normal, p.dist) for p in planes]
+  for (pn, pd), (qn, qd), (rn, rd) in combinations(normals, 3):
+    # the three cross products are those of the planes' own order, each made once
+    qr, rp, pq = cross3(qn, rn), cross3(rn, pn), cross3(pn, qn)
+    det = pn[0] * qr[0] + pn[1] * qr[1] + pn[2] * qr[2]
     if abs(det) < 1e-9:
       continue
-    v = tuple((p.dist * cross3(q.normal, r.normal)[k] + q.dist * cross3(r.normal, p.normal)[k] +
-               r.dist * cross3(p.normal, q.normal)[k]) / det for k in range(3))
-    if all(dot3(s.normal, v) <= s.dist + epsilon for s in planes):
+    v = tuple((pd * qr[k] + qd * rp[k] + rd * pq[k]) / det for k in range(3))
+    x, y, z = v
+    limit = epsilon
+    for sn, sd in normals:
+      if sn[0] * x + sn[1] * y + sn[2] * z > sd + limit:
+        break
+    else:
       corners.append(v)
   return corners
 
