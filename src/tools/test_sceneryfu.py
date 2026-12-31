@@ -314,6 +314,36 @@ class BuildingsTest(unittest.TestCase):
     (vx, vy), = self.terrain.villages(220)
     self.assertLess(math.hypot(vx, vy), 10)
 
+  def test_buildings_stay_put_when_a_pond_is_dug_in_one_village(self):
+    # two villages, a square each at x -600 and 600, their centers given, as a pond's bite of the square would move a center that is found; a pond dug in the west one's frontage leaves every building beyond its reach where it was, to the bit
+    rgb = road_map()
+    half, pixels = 1000, rgb.shape[0]
+    ys = half - np.arange(pixels) / (pixels - 1) * 2 * half
+    xs = -half + np.arange(pixels) / (pixels - 1) * 2 * half
+    x, y = np.meshgrid(xs, ys)
+    rgb[..., 0] = ((np.abs(y) <= 6) | (np.hypot(x + 600, y) <= 50) | (np.hypot(x - 600, y) <= 50)).astype(float)
+    pond = rgb.copy()
+    pond[..., 2] = (np.hypot(x + 640, y - 40) <= 18).astype(float)
+    pond[..., 0] = pond[..., 0] * (1 - pond[..., 2])
+
+    def stand(image):
+      entities = world(flat(-1000, -1000, 1000, 1000))
+      ground = Ground(entities)
+      placed, counts = sceneryfu.build(entities, ground, RoadMap(image, ground.bounds),
+                                       sceneryfu.Buildings(self.manifest, farm_density=4.0, seed=3, village_radius=220.0,
+                                                              villages=[(-600.0, 0.0), (600.0, 0.0)]))
+      return {(e.keys["origin"], e.keys["angles"], e.keys["model"]) for e in placed}
+
+    before, after = stand(rgb), stand(pond)
+    self.assertGreater(len(before), 40)
+    self.assertNotEqual(before, after)
+    reach = 150
+
+    def far(entries):
+      return {e for e in entries if math.hypot(float(e[0].split()[0]) + 640, float(e[0].split()[1]) - 40) > reach}
+
+    self.assertEqual(far(before), far(after))
+
   def test_a_short_dead_end_makes_no_village_with_a_spur_given(self):
     # a lane 150 long north from the road at x 600, widening at its end as a gun's position does, and a road on
     # through from it at x -600, both 6 wide
