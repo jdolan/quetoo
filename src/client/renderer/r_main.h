@@ -456,6 +456,7 @@ extern Cvar *r_drawBspVoxels;
 extern Cvar *r_drawEntityBounds;
 extern Cvar *r_drawLightBounds;
 extern Cvar *r_drawMaterialStages;
+extern Cvar *r_foldStages;
 extern Cvar *r_drawWireframe;
 extern Cvar *r_drawBspLod;
 extern Cvar *r_bspLodDistance;

@@ -83,10 +83,18 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform samp
 
 #include "light.glsl"
 
+#ifdef DETAIL
+/**
+ * @brief The texture that the ground's folded stages darken it by, in the place of the warp texture, which the detail variant does not read: its
+ * stages are the detail stage, or the ground's own, and neither warps.
+ */
+layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_WARP) uniform sampler2D textureFold;
+#else
 /**
  * @brief Warp texture for STAGE_WARP liquid surfaces.
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_WARP) uniform sampler2D textureWarp;
+#endif
 
 /**
  * @brief The views rendered for the faces that show them, one layer per subview.
@@ -185,6 +193,71 @@ void parallaxOcclusionMapping(in CommonVertex vertex, inout CommonFragment fragm
   fragment.parallax = mix(prevTexcoord, texcoord, clamp(above / max(above - below, 1e-5), 0.0, 1.0));
 }
 
+#ifdef DETAIL
+/**
+ * @brief Applies the stages that the material folds into its base pass, to the base's color, which is lit, fogged and hazed already, in the order that they
+ * blend over it, and as each does: a stage that darkens the ground multiplies it by one minus its texture, and the detail stage covers it by its alpha, lit as
+ * the ground is, by the light that the base has worked out. The parallax and the light are taken once, for all of them. The fog and the horizon take their part of
+ * each by approaching what leaves the ground as it is, as they do a stage of a pass of its own (`fogMaterialStage`).
+ * @details The texture of each is read before its weight is known, for the derivatives' sake: a block wholly past a stage's fade is without it in `material.fold`.
+ */
+void foldStages(in float fog, in float horizon) {
+
+  const float haze = (1.0 - fog) * (1.0 - horizon);
+
+  for (int i = 0; i < 2; i++) {
+
+    if ((material.fold & (FOLD_DARKEN_0 << i)) == 0) {
+      continue;
+    }
+
+    const vec4 darken = material.foldDarken[i];
+
+    const vec3 color = texture(textureFold, vertex.diffusemap * darken.xy).rgb * vertex.color.rgb;
+
+    float fade = 1.0;
+    if (darken.w > 0.0) {
+      fade = 1.0 - smoothstep(darken.z, darken.w, fragment.viewDist);
+    }
+
+    outColor.rgb *= 1.0 - color * (haze * fade);
+  }
+
+  if ((material.fold & FOLD_DETAIL) == 0) {
+    return;
+  }
+
+  // beyond its fade the stage changes nothing, and is dropped before it pays for what it would take
+  if (material.fadeFar > 0.0 && fragment.viewDist >= material.fadeFar) {
+    return;
+  }
+
+  vec4 detail = detailStage(vertex.modelPosition, vertex.modelNormal);
+
+  // the stage's color is its own, or else the surface's
+  detail *= (material.fold & FOLD_DETAIL_COLOR) != 0 ? material.color : vertex.color;
+
+  if (material.fadeFar > 0.0) {
+    detail.a *= 1.0 - smoothstep(material.fadeNear, material.fadeFar, fragment.viewDist);
+  }
+
+  // not `<`, which a NaN from the derivatives of a lane that took no part would pass
+  if (!(detail.a >= 0.004)) {
+    return;
+  }
+
+  const vec3 light = mix(vec3(1.0), fragment.ambient + fragment.diffuse, material.lighting);
+  vec3 lit = litColor(detail.rgb, light, fragment.specular * material.lighting);
+
+  lit = mix(lit, fogColor.rgb, fog);
+  if (horizon > 0.0) {
+    lit = mix(lit, skyColor(vertex.modelPosition), horizon);
+  }
+
+  outColor.rgb = mix(outColor.rgb, lit, detail.a);
+}
+#endif
+
 /**
  * @brief Shades BSP base surfaces and material stages.
  */
@@ -255,13 +328,20 @@ void main(void) {
 
     outColor.rgb = litColor(outColor.rgb, fragment.ambient + fragment.diffuse, fragment.specular);
 
-    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
+    const float fog = fogFactor(fragment.viewDist, vertex.modelPosition);
+    outColor.rgb = mix(outColor.rgb, fogColor.rgb, fog);
 
     // the sky is sought only where the world fades into it, which most of what is seen does not
     const float horizon = horizonFactor(vertex.modelPosition);
     if (horizon > 0.0) {
       outColor.rgb = mix(outColor.rgb, skyColor(vertex.modelPosition), horizon);
     }
+
+#ifdef DETAIL
+    if (material.fold != 0) {
+      foldStages(fog, horizon);
+    }
+#endif
 
   } else {
 
@@ -297,6 +377,7 @@ void main(void) {
       st += offset;
     }
 
+#ifndef DETAIL
     if ((material.flags & STAGE_WARP) == STAGE_WARP) {
 
       // the ripple is sampled, and its amplitude given, in the face's own texture coordinates,
@@ -329,6 +410,7 @@ void main(void) {
         st += offset;
       }
     }
+#endif
 
     if (subview) {
       fragment.diffuseSample = vec4(texture(textureSubviews, vec3(st, subviewLayer)).rgb, 1.0);

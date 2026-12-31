@@ -71,6 +71,12 @@
 #define STAGE_DETAIL        (1 << 26)
 #define STAGE_DRAW          (1 << 30)
 
+// The stages that a material folds into its base pass (MATERIAL_FOLD_*), as `material.fold` has them.
+#define FOLD_DARKEN_0       (1 << 0)
+#define FOLD_DARKEN_1       (1 << 1)
+#define FOLD_DETAIL         (1 << 2)
+#define FOLD_DETAIL_COLOR   (1 << 3)
+
 const float PI = 3.141592653589793115997963468544185161590576171875;
 const float TWO_PI = PI * 2.0;
 
@@ -326,6 +332,13 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
    * @brief A detail stage's map: the world position of its north-west corner, and the share of the map that a world unit is.
    */
   float detailX, detailY, detailScale;
+
+  /**
+   * @brief The folded stages that draw (FOLD_*), and for each of the two that darken the ground, the scale of its texture in
+   * xy, and its fade in zw, which is none where far is not past zero. A detail stage's own are above.
+   */
+  int fold;
+  vec4 foldDarken[2];
 
 #if defined(MATERIAL_TINTS)
   /**

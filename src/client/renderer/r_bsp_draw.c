@@ -104,6 +104,11 @@ static struct {
   Sampler *clampSampler;
 
   /**
+   * @brief Whether a folded draw has bound its textures in the warp texture's sampler slot, which the draws that follow it expect to hold the warp's.
+   */
+  bool foldBound;
+
+  /**
    * @brief Procedural warp texture.
    */
   Texture *warpTexture;
@@ -206,11 +211,11 @@ static inline void R_BindBspDrawElements(const RenderView *view,
  * @brief Returns the cached BSP material-stage pipeline for the given blend state. A detail stage draws with
  * its own variant of the fragment shader, which holds what it needs, and no other surface carries.
  */
-static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, MaterialBlend dest, bool depthWrite, bool detail) {
+static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, MaterialBlend dest, bool depthWrite, bool detail, bool fold) {
 
   const RenderStagePipeline *p = module.stagePipelines;
   for (int32_t i = 0; i < module.numStagePipelines; i++, p++) {
-    if (p->src == src && p->dest == dest && p->depthWrite == depthWrite && p->detail == detail) {
+    if (p->src == src && p->dest == dest && p->depthWrite == depthWrite && p->detail == detail && p->fold == fold) {
       return p->pipeline;
     }
   }
@@ -226,7 +231,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
     .num_uniform_buffers = BSP_NUM_UNIFORMS,
   });
 
-  Shader *fragmentShader = $(renderContext.device, loadShader, detail ? "shaders/bsp_fs_detail" : "shaders/bsp_fs", &(SDL_GPUShaderCreateInfo) {
+  Shader *fragmentShader = $(renderContext.device, loadShader, detail || fold ? "shaders/bsp_fs_detail" : "shaders/bsp_fs", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
     .num_samplers = BSP_NUM_SAMPLERS,
     .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
@@ -266,7 +271,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
 
   info.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
     .color_target_descriptions = (SDL_GPUColorTargetDescription[]) {
-      R_ViewColorTarget((SDL_GPUColorTargetBlendState) {
+      R_ViewColorTarget(fold ? GPU_BlendStateOpaque : (SDL_GPUColorTargetBlendState) {
         .enable_blend = true,
         .src_color_blendfactor = s,
         .dst_color_blendfactor = d,
@@ -277,7 +282,8 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
       }),
       {
         .format = SDL_GPU_TEXTUREFORMAT_R32_FLOAT,
-        .blend_state = { .enable_color_write_mask = true, .color_write_mask = 0 },
+        // a folded draw is the base pass, and writes the depth that the sprites read
+        .blend_state = fold ? GPU_BlendStateOpaque : (SDL_GPUColorTargetBlendState) { .enable_color_write_mask = true, .color_write_mask = 0 },
       },
     },
     .num_color_targets = 2,
@@ -296,6 +302,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
   out->dest = dest;
   out->depthWrite = depthWrite;
   out->detail = detail;
+  out->fold = fold;
   out->pipeline = pipeline;
 
   return out->pipeline;
@@ -363,7 +370,7 @@ static void R_DrawBspDrawElementsMaterialStage(const RenderView *view,
   }
 
   GraphicsPipeline *pipeline = R_DrawBspMaterialStagePipeline(stage->def->blend.src, stage->def->blend.dest, depthWrite,
-                                                               (stage->flags & STAGE_DETAIL) != 0);
+                                                               (stage->flags & STAGE_DETAIL) != 0, false);
   $(pass, bindPipeline, pipeline);
 
   $(pass, bindFragmentSamplers, R_SAMPLER_STAGE, (SDL_GPUTextureSamplerBinding[]) {
@@ -377,6 +384,73 @@ static void R_DrawBspDrawElementsMaterialStage(const RenderView *view,
   $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
 
   renderDiagnostics->bspTriangles += draw->numElements / 3;
+}
+
+/**
+ * @return True if the base pass draws the stages of @p draw in its own fragment, and they have no pass of their own. That is the
+ * ground's, which is opaque, and not a subview or an inline model's, and whose material's stages all fold.
+ */
+static bool R_BspFolds(const RenderBspDrawElements *draw, SDL_GPUTexture *textures[3]) {
+
+  if (!r_foldStages->integer || !draw->material->fold.flags || !r_drawMaterialStages->integer) {
+    return false;
+  }
+
+  if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_ALPHA_TEST | SURF_MASK_SUBVIEW | SURF_MATERIAL)) {
+    return false;
+  }
+
+  return R_MaterialFolds(draw->material, textures);
+}
+
+/**
+ * @brief Draws the opaque draw elements of a worldspawn block with their stages folded into the base pass, if the material's stages
+ * fold and the block lies within some of them.
+ * @return True if the draw was drawn, with its stages, so that nothing else draws it. False leaves it to the base pass as it is.
+ */
+static bool R_DrawFoldedBspDrawElements(const RenderView *view, const RenderBspBlock *block, const RenderBspDrawElements *draw, RenderPass *pass) {
+
+  SDL_GPUTexture *textures[3];
+  if (!R_BspFolds(draw, textures)) {
+    return false;
+  }
+
+  const Vec3 closest = Box3_ClampPoint(block->visibleBounds, view->origin);
+
+  RenderMaterialUniforms uniforms;
+  if (!R_FoldUniforms(draw->material, draw->surface, Vec3_Distance(closest, view->origin), &uniforms)) {
+    return false;
+  }
+
+  $(pass, bindPipeline, R_DrawBspMaterialStagePipeline(BLEND_ONE, BLEND_ZERO, true, false, true));
+
+  $(pass, bindFragmentSamplers, R_SAMPLER_MATERIAL, &(SDL_GPUTextureSamplerBinding) {
+    .texture = draw->material->texture->texture->texture,
+    .sampler = draw->clamp ? module.clampSampler->sampler : module.repeatSampler->sampler,
+  }, 1);
+
+  // the detail stage's texture and map, and the texture of those that darken, which are in the stage slots and the warp's
+  $(pass, bindFragmentSamplers, R_SAMPLER_STAGE, (SDL_GPUTextureSamplerBinding[]) {
+    { .texture = textures[0], .sampler = module.repeatSampler->sampler },
+    { .texture = textures[1], .sampler = module.repeatSampler->sampler },
+    { .texture = textures[2], .sampler = module.repeatSampler->sampler },
+  }, 3);
+
+  $(pass->commands, pushUniformData, BSP_UNIFORMS_MATERIAL, &uniforms, sizeof(uniforms));
+
+  R_PushBspSubviewLayer(view, draw, pass);
+
+  const Uint32 firstIndex = (Uint32) ((uintptr_t) draw->elements / sizeof(uint32_t));
+  $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
+
+  renderDiagnostics->bspTriangles += draw->numElements / 3;
+
+  // the state that the next draw finds bound is not the one that it would have had
+  module.material = NULL;
+
+  module.foldBound = true;
+
+  return true;
 }
 
 /**
@@ -394,6 +468,14 @@ static void R_DrawBspDrawElementsMaterialStages(const RenderView *view,
   const RenderMaterial *material = draw->material;
   if (!(material->def->stageFlags & STAGE_DRAW)) {
     return;
+  }
+
+  // the base pass drew the stages that fold, or left out those that the block is past
+  if (block) {
+    SDL_GPUTexture *textures[3];
+    if (R_BspFolds(draw, textures)) {
+      return;
+    }
   }
 
   if (draw->material != module.material || draw->surface != module.surface || draw->clamp != module.clamp) {
@@ -483,7 +565,7 @@ static void R_DrawBspEntityMaterialStages(const RenderView *view, const RenderEn
 /**
  * @brief Draws the opaque draw elements in a BSP block.
  */
-static void R_DrawOpaqueBspBlock(const RenderView *view, const RenderBspBlock *block, RenderPass *pass) {
+static void R_DrawOpaqueBspBlock(const RenderView *view, const RenderBspBlock *block, bool world, RenderPass *pass) {
 
   const int32_t lod = R_BspBlockLod(view, block);
 
@@ -495,6 +577,11 @@ static void R_DrawOpaqueBspBlock(const RenderView *view, const RenderBspBlock *b
     }
 
     if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_ALPHA_TEST)) {
+      continue;
+    }
+
+    if (world && R_DrawFoldedBspDrawElements(view, block, draw, pass)) {
+      renderDiagnostics->bspDrawElements++;
       continue;
     }
 
@@ -574,7 +661,7 @@ static void R_DrawOpaqueBspEntity(const RenderView *view, const RenderEntity *en
       R_PushBspUniformLocals(&locals, pass);
     }
 
-    R_DrawOpaqueBspBlock(view, block, pass);
+    R_DrawOpaqueBspBlock(view, block, IS_WORLDSPAWN(entity->model), pass);
   }
 
   renderDiagnostics->bspInlineModels++;
@@ -716,6 +803,16 @@ void R_DrawOpaqueBspEntities(const RenderView *view, RenderPass *pass) {
     }
 
     R_DrawOpaqueBspEntity(view, e, pass);
+  }
+
+  // the draws after the folded ones, whose stages warp, read the warp texture where they left the ground's
+  if (module.foldBound) {
+    module.foldBound = false;
+
+    $(pass, bindFragmentSamplers, BSP_SAMPLER_WARP, &(SDL_GPUTextureSamplerBinding) {
+      .texture = module.warpTexture->texture,
+      .sampler = module.repeatSampler->sampler,
+    }, 1);
   }
 
   module.material = NULL;

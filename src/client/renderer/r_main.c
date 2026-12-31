@@ -36,6 +36,7 @@ Cvar *r_drawBspVoxels;
 Cvar *r_drawEntityBounds;
 Cvar *r_drawLightBounds;
 Cvar *r_drawMaterialStages;
+Cvar *r_foldStages;
 Cvar *r_drawWireframe;
 Cvar *r_drawBspLod;
 Cvar *r_bspLodDistance;
@@ -699,6 +700,7 @@ static void R_InitLocal(void) {
   r_drawBspVoxels = Cvar_Add("r_drawBspVoxels", "0", CVAR_DEVELOPER, "Draws a heatmap of the lights affecting each voxel: 1 flat shades, 2 tints the diffuse color (developer tool).");
   r_drawEntityBounds = Cvar_Add("r_drawEntityBounds", "0", CVAR_DEVELOPER, "Controls the rendering of entity bounding boxes (developer tool).");
   r_drawLightBounds = Cvar_Add("r_drawLightBounds", "0", CVAR_DEVELOPER, "Controls the rendering of light source bounding boxes (developer tool).");
+  r_foldStages = Cvar_Add("r_foldStages", "1", CVAR_DEVELOPER, "Draws the ground's material stages in the fragment of its base pass, where its stages are of kinds that fold (developer tool).");
   r_drawMaterialStages = Cvar_Add("r_drawMaterialStages", "1", CVAR_DEVELOPER, "Controls the rendering of material stage effects (developer tool).");
   r_depthPass = Cvar_Add("r_depthPass", "1", CVAR_DEVELOPER, "Controls the rendering of the depth pass (developer tool).");
   r_drawBspLod = Cvar_Add("r_drawBspLod", "1", CVAR_DEVELOPER, "Controls the drawing of distant land with fewer triangles (developer tool).");
