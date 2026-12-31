@@ -150,7 +150,7 @@ void R_SsaoUniforms(const RenderView *view, struct RenderUniformBlock *out) {
   out->prevViewProjection = Mat4_Identity();
   out->ssao = Vec4_Zero();
 
-  if (view->type != VIEW_MAIN) {
+  if (view->type != VIEW_MAIN || !view->framebuffer) {
     return;
   }
 
