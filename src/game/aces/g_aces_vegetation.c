@@ -66,6 +66,9 @@ void G_InitVegetation(void) {
   char terrain[MAX_QPATH];
   Str_Format(terrain, sizeof(terrain), "charts/%s/terrain", gameLevel.name);
 
+  char borders[MAX_QPATH];
+  Str_Format(borders, sizeof(borders), "charts/%s/borders.dat", gameLevel.name);
+
   const clock_t start = clock();
 
   woods = Vegetation_Load(&(const VegetationImports) {
@@ -75,6 +78,9 @@ void G_InitVegetation(void) {
     .freeSurface = gi.FreeSurface,
     .loadSurface = gi.LoadSurface,
     .terrainMask = terrain,
+    .borders = borders,
+    .loadFile = gi.LoadFile,
+    .freeFile = gi.FreeFile,
     .allocate = G_Vegetation_alloc,
     .deallocate = gi.Free,
     .warn = G_Vegetation_warn,

@@ -20,6 +20,7 @@
  */
 
 #include "bg_hedges.h"
+#include "bg_borders.h"
 #include "bg_vegetation.h"
 
 const char *const hedgeModels[HEDGE_NUM_MODELS] = {
@@ -42,33 +43,9 @@ bool Hedges_IsPlant(HedgeModel model) {
 }
 
 /**
- * @brief How high above the ground the world's highest point may be, from which a piece's foot is traced down, and how
- * far below.
- */
-#define HEDGE_TRACE_TOP 4096.f
-#define HEDGE_TRACE_BOTTOM -4096.f
-
-/**
  * @brief The cosine of the steepest ground that a hedge stands on.
  */
 #define HEDGE_STEEPEST .6f
-
-/**
- * @return The little-endian 32-bit value at `p`.
- */
-static uint32_t Hedges_ReadU32(const byte *p) {
-  return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t) p[3] << 24);
-}
-
-/**
- * @return The little-endian float at `p`.
- */
-static float Hedges_ReadFloat(const byte *p) {
-  const uint32_t bits = Hedges_ReadU32(p);
-  float f;
-  memcpy(&f, &bits, sizeof(f));
-  return f;
-}
 
 /**
  * @brief The state of a hash from a segment's ends and an index along it, so that a piece is placed the same wherever
@@ -85,44 +62,12 @@ static uint64_t Hedges_Seed(const HedgeSegment *s, int32_t i) {
 }
 
 /**
- * @brief The most that a map's sky is thick, in metres, which the ground's trace looks for the underside of.
- */
-#define HEDGE_SKY_THICKEST 1024.f
-
-/**
- * @brief Traces down to the ground at a point. A map's sky is a box of brushes, which a trace from above the world meets first, so
- * that it stands on the sky and not the ground: the first to meet it steps down through the sky to its underside, and the
- * hedges keep that height as the one to trace from, which is as high as the map says its air goes.
- */
-static CollisionTrace Hedges_Ground(Hedges *hedges, const HedgesImports *imports, Vec2 point) {
-
-  const Vec3 bottom = MakeVec3(point.x, point.y, HEDGE_TRACE_BOTTOM);
-
-  CollisionTrace tr = imports->trace(MakeVec3(point.x, point.y, hedges->top), bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-
-  if (tr.fraction < 1.f && (tr.surface & SURF_SKY)) {
-
-    const float roof = tr.end.z;
-
-    for (float depth = 4.f; depth <= HEDGE_SKY_THICKEST; depth *= 2.f) {
-      const CollisionTrace under = imports->trace(MakeVec3(point.x, point.y, roof - depth), bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-      if (!under.startSolid) {
-        hedges->top = roof - depth;
-        return under;
-      }
-    }
-  }
-
-  return tr;
-}
-
-/**
  * @brief Stands a piece on the ground at the point, if the ground there is one that it may stand on.
  */
 static bool Hedges_Stand(Hedges *hedges, const HedgesImports *imports, Vec2 point, float yaw, float scale, HedgeModel model,
                          HedgePiece *out) {
 
-  const CollisionTrace tr = Hedges_Ground(hedges, imports, point);
+  const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &hedges->top);
   if (tr.fraction >= 1.f || tr.startSolid || tr.plane.normal.z < HEDGE_STEEPEST || (tr.surface & SURF_SKY)) {
     return false;
   }
@@ -320,28 +265,23 @@ int64_t Hedges_CellKey(int32_t cx, int32_t cy) {
  */
 Hedges *Hedges_Load(const void *data, size_t size, const HedgesImports *imports) {
 
-  const byte *p = data;
-  if (size < 8 || Hedges_ReadU32(p) != HEDGES_VERSION) {
+  BordersFile file;
+  if (!Borders_Open(data, size, &file)) {
     return NULL;
   }
 
-  const int32_t count = (int32_t) Hedges_ReadU32(p + 4);
-  if (count <= 0 || size < 8 + (size_t) count * 17) {
-    return NULL;
-  }
+  const int32_t count = file.count;
 
   Hedges *hedges = imports->allocate(sizeof(Hedges));
-  *hedges = (Hedges) { .numSegments = count, .top = HEDGE_TRACE_TOP };
+  *hedges = (Hedges) { .numSegments = count, .top = VEGETATION_TRACE_TOP };
   hedges->segments = imports->allocate(count * sizeof(HedgeSegment));
 
   int64_t runs = 0;
   for (int32_t i = 0; i < count; i++) {
-    const byte *q = p + 8 + (size_t) i * 17;
-    hedges->segments[i] = (HedgeSegment) {
-      .a = MakeVec2(Hedges_ReadFloat(q), Hedges_ReadFloat(q + 4)),
-      .b = MakeVec2(Hedges_ReadFloat(q + 8), Hedges_ReadFloat(q + 12)),
-      .kind = (HedgeKind) q[16],
-    };
+    Vec2 a, b;
+    int32_t kind;
+    Borders_Segment(&file, i, &a, &b, &kind);
+    hedges->segments[i] = (HedgeSegment) { .a = a, .b = b, .kind = (HedgeKind) kind };
     const HedgeSegment *s = &hedges->segments[i];
     const int32_t n = Hedges_NumRuns(s);
     runs += n;

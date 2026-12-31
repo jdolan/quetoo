@@ -55,6 +55,21 @@
 #define VEGETATION_FIELD_RUNOUT 250.f
 
 /**
+ * @brief The orchards' trees, which each row of a `borders.dat` is planted with: the model, and the heights, in metres, that
+ * they stand, of a small round fruit tree, from the first to the last.
+ */
+#define VEGETATION_ORCHARD_MODEL "models/mapobjects/trees/oak1/oak1.obj"
+#define VEGETATION_ORCHARD_HEIGHT_MIN 4.f
+#define VEGETATION_ORCHARD_HEIGHT_MAX 5.f
+
+/**
+ * @brief How far, in metres, a planted tree strays from its place in the row, each way, and the cell, in metres, that the
+ * client game draws the orchard in.
+ */
+#define VEGETATION_ORCHARD_STRAY .3f
+#define VEGETATION_ORCHARD_CELL 256.f
+
+/**
  * @return The finished value of the splitmix64 generator for `z`, which is a good hash of it.
  */
 uint64_t Vegetation_Mix64(uint64_t z);
@@ -242,6 +257,14 @@ typedef struct {
    */
   VegetationTree *trees;
   int32_t numTrees, capacity;
+
+  /**
+   * @brief For the orchards' trees alone, which no entity defines: the rows that they are planted along, as `x1 y1 x2 y2`
+   * in the plan, and the count of trees that they hold. Such a species is placed whole, by `Vegetation_Place`, and takes no mask.
+   */
+  Vec4 *rows;
+  int32_t numRows, numPlanted;
+  float spacing;
   uint64_t state;
   int64_t tries;
 } VegetationSpecies;
@@ -274,6 +297,14 @@ typedef struct {
    */
   const char *terrainMask;
 
+  /**
+   * @brief The level's `borders.dat`, whose orchard rows are planted with trees, as `LoadFile` reads it, and the `FreeFile`
+   * that frees it. A level with none, or imports with none of these, has no orchards.
+   */
+  const char *borders;
+  int64_t (*loadFile)(const char *name, void **buffer);
+  void (*freeFile)(void *buffer);
+
   void *(*allocate)(size_t size);
   void (*deallocate)(void *p);
 
@@ -305,6 +336,19 @@ typedef struct {
    */
   struct VegetationGrid *grid;
 } Vegetation;
+
+/**
+ * @brief Traces down to the ground at a point, from `*top`, which a map's sky is not in the way of: a trace from above the world
+ * meets the sky box's ceiling first, whose top faces up, so the first to hit a sky surface steps down through it to its
+ * underside, which is as high as the map's air goes, and `*top` keeps that height for the traces after.
+ * @param top The height to trace from, which starts as one above the world and is lowered as a sky is found.
+ */
+CollisionTrace Vegetation_TraceGround(CollisionTrace (*trace)(const Vec3, const Vec3, const Box3, int32_t, int32_t), Vec2 point, float *top);
+
+/**
+ * @brief The height that a trace to the ground starts from before a sky is found.
+ */
+#define VEGETATION_TRACE_TOP 4096.f
 
 /**
  * @brief Reads the level's `misc_vegetation`s, and the models that they keep clear of. It places no tree.

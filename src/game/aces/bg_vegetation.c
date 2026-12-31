@@ -20,6 +20,7 @@
  */
 
 #include "bg_vegetation.h"
+#include "bg_borders.h"
 
 /**
  * @see bg_vegetation.h
@@ -571,6 +572,92 @@ static void Vegetation_LoadOccupants(Vegetation *vegetation) {
 }
 
 /**
+ * @brief The most that a map's sky is thick, in metres, which a trace to the ground looks for the underside of.
+ */
+#define VEGETATION_SKY_THICKEST 1024.f
+
+/**
+ * @see bg_vegetation.h
+ */
+CollisionTrace Vegetation_TraceGround(CollisionTrace (*trace)(const Vec3, const Vec3, const Box3, int32_t, int32_t), Vec2 point, float *top) {
+
+  const Vec3 bottom = MakeVec3(point.x, point.y, -VEGETATION_TRACE_TOP);
+
+  CollisionTrace tr = trace(MakeVec3(point.x, point.y, *top), bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+
+  if (tr.fraction < 1.f && (tr.surface & SURF_SKY)) {
+
+    const float roof = tr.end.z;
+
+    for (float depth = 4.f; depth <= VEGETATION_SKY_THICKEST; depth *= 2.f) {
+      const CollisionTrace under = trace(MakeVec3(point.x, point.y, roof - depth), bottom, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+      if (!under.startSolid) {
+        *top = roof - depth;
+        return under;
+      }
+    }
+  }
+
+  return tr;
+}
+
+/**
+ * @brief Reads the orchard rows of the level's borders file into a species of their own, which no entity defines, and counts
+ * the trees that the rows hold: a row from the middle of its first tree to the last's, `spacing` apart, evenly.
+ */
+static void Vegetation_LoadOrchards(Vegetation *vegetation, VegetationSpecies *species) {
+
+  const VegetationImports *imports = &vegetation->imports;
+
+  void *data = NULL;
+  const int64_t size = imports->loadFile(imports->borders, &data);
+  if (size <= 0 || !data) {
+    return;
+  }
+
+  BordersFile file;
+  if (Borders_Open(data, (size_t) size, &file) && file.orchardSpacing > 0.f) {
+
+    int32_t rows = 0;
+    for (int32_t i = 0; i < file.count; i++) {
+      Vec2 a, b;
+      int32_t kind;
+      Borders_Segment(&file, i, &a, &b, &kind);
+      rows += kind == BORDER_ORCHARD;
+    }
+
+    if (rows) {
+      *species = (VegetationSpecies) {
+        .perHectare = 0.f,
+        .forest = 1.f,
+        .heights = MakeVec2(VEGETATION_ORCHARD_HEIGHT_MIN, VEGETATION_ORCHARD_HEIGHT_MAX),
+        .steepest = .8f,
+        .cell = VEGETATION_ORCHARD_CELL,
+        .seed = 0x6f726368ull,
+        .rows = Vegetation_Alloc(vegetation, rows * sizeof(Vec4)),
+        .spacing = file.orchardSpacing,
+        .origin = MakeVec3(0.f, 0.f, VEGETATION_TRACE_TOP), // the height that the ground is traced from, lowered under a sky
+      };
+
+      Str_Copy(species->model, VEGETATION_ORCHARD_MODEL, sizeof(species->model));
+
+      for (int32_t i = 0; i < file.count; i++) {
+        Vec2 a, b;
+        int32_t kind;
+        Borders_Segment(&file, i, &a, &b, &kind);
+        if (kind == BORDER_ORCHARD) {
+          species->rows[species->numRows++] = MakeVec4(a.x, a.y, b.x, b.y);
+          species->numPlanted += (int32_t) lroundf(Vec2_Distance(a, b) / file.orchardSpacing) + 1;
+        }
+      }
+
+    }
+  }
+
+  imports->freeFile(data);
+}
+
+/**
  * @see bg_vegetation.h
  */
 Vegetation *Vegetation_Load(const VegetationImports *imports) {
@@ -590,13 +677,22 @@ Vegetation *Vegetation_Load(const VegetationImports *imports) {
     count += !strcmp(imports->value(bsp->entities[i], "classname")->string, "misc_vegetation");
   }
 
-  if (count) {
-    vegetation->species = Vegetation_Alloc(vegetation, count * sizeof(VegetationSpecies));
+  // one species more, if the level's orchards are to be planted
+  const bool orchards = imports->borders && imports->loadFile && imports->freeFile;
+
+  if (count || orchards) {
+    vegetation->species = Vegetation_Alloc(vegetation, (count + orchards) * sizeof(VegetationSpecies));
 
     for (int32_t i = 0; i < bsp->numEntities; i++) {
       if (!strcmp(imports->value(bsp->entities[i], "classname")->string, "misc_vegetation")) {
         Vegetation_Parse(vegetation, &vegetation->species[vegetation->numSpecies++], bsp->entities[i]);
       }
+    }
+
+    if (orchards) {
+      VegetationSpecies *species = &vegetation->species[vegetation->numSpecies];
+      Vegetation_LoadOrchards(vegetation, species);
+      vegetation->numSpecies += species->rows != NULL;
     }
 
     Vegetation_LoadOccupants(vegetation);
@@ -678,10 +774,69 @@ int32_t Vegetation_Count(const VegetationSpecies *species, float density) {
     return 0;
   }
 
+  if (species->rows) {
+    return species->numPlanted;
+  }
+
   // the trees that the forest holds at this density: so many to the hectare of it, whatever the map's size
   const float hectares = species->size.x * species->size.y * species->forest / 10000.f;
 
   return (int32_t) lroundf(species->perHectare * hectares * Maxf(density, 0.f));
+}
+
+/**
+ * @brief Plants the orchard's rows, all of them, once: the trees of a row evenly from its first to its last, each strayed a
+ * little from its place by a hash of its row and number, so that a tree stands where it did for every player. A tree is left
+ * out where the ground is no place for one.
+ */
+static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *species) {
+
+  const VegetationImports *imports = &vegetation->imports;
+
+  if (species->numTrees) {
+    return;
+  }
+
+  species->trees = Vegetation_Alloc(vegetation, Maxi(species->numPlanted, 1) * sizeof(VegetationTree));
+  species->capacity = species->numPlanted;
+
+  float top = species->origin.z;
+
+  for (int32_t r = 0; r < species->numRows; r++) {
+
+    const Vec2 a = MakeVec2(species->rows[r].x, species->rows[r].y), b = MakeVec2(species->rows[r].z, species->rows[r].w);
+    const int32_t n = (int32_t) lroundf(Vec2_Distance(a, b) / species->spacing) + 1;
+
+    uint32_t bits[4];
+    memcpy(&bits[0], &a.x, 4), memcpy(&bits[1], &a.y, 4), memcpy(&bits[2], &b.x, 4), memcpy(&bits[3], &b.y, 4);
+    uint64_t seed = Vegetation_Mix64(species->seed);
+    for (int32_t k = 0; k < 4; k++) {
+      seed = Vegetation_Mix64(seed ^ bits[k]) + 0x9e3779b97f4a7c15ull;
+    }
+
+    for (int32_t k = 0; k < n; k++) {
+
+      uint64_t state = Vegetation_Mix64(seed ^ (uint64_t) k);
+      const float dx = (2.f * Vegetation_SplitMix(&state) - 1.f) * VEGETATION_ORCHARD_STRAY;
+      const float dy = (2.f * Vegetation_SplitMix(&state) - 1.f) * VEGETATION_ORCHARD_STRAY;
+      const float yaw = Vegetation_SplitMix(&state) * 360.f;
+      const float height = Mixf(species->heights.x, species->heights.y, Vegetation_SplitMix(&state));
+
+      const Vec2 point = n > 1 ? Vec2_Add(Vec2_Mix(a, b, k / (float) (n - 1)), MakeVec2(dx, dy)) : Vec2_Add(a, MakeVec2(dx, dy));
+
+      const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &top);
+
+      if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < species->steepest || (tr.surface & (SURF_NO_DRAW | SURF_SKY))) {
+        continue;
+      }
+
+      if (Vegetation_Occupied(&vegetation->occupants, tr.end, VEGETATION_CLEARANCE)) {
+        continue;
+      }
+
+      species->trees[species->numTrees++] = (VegetationTree) { .origin = tr.end, .yaw = yaw, .height = height };
+    }
+  }
 }
 
 /**
@@ -692,6 +847,11 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
   const VegetationImports *imports = &vegetation->imports;
 
   if (!species->model[0]) {
+    return;
+  }
+
+  if (species->rows) {
+    Vegetation_PlaceRows(vegetation, species);
     return;
   }
 

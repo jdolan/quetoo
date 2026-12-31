@@ -23,6 +23,7 @@
 #include "cg_aces_placement.h"
 #include "bg_vegetation.h"
 #include "bg_hedges.h"
+#include "bg_borders.h"
 #include <sys/resource.h>
 
 Quetoo quetoo;
@@ -765,7 +766,7 @@ static void Test_VegetationNear(const VegetationTree *tree, void *data) {
  */
 static size_t Test_Borders(byte *out, const HedgeSegment *segments, int32_t count) {
 
-  const uint32_t head[2] = { HEDGES_VERSION, (uint32_t) count };
+  const uint32_t head[2] = { 1, (uint32_t) count };
   memcpy(out, head, sizeof(head));
 
   size_t at = sizeof(head);
@@ -852,6 +853,132 @@ static CollisionTrace Test_HedgesBendTrace(const Vec3 start, const Vec3 end, con
     .plane = { .normal = Vec3_Normalize(MakeVec3(-rise, 0.f, 1.f)) },
   };
 }
+
+static byte testOrchardFile[256];
+static size_t testOrchardSize;
+
+static int64_t Test_OrchardLoadFile(const char *name, void **buffer) {
+  *buffer = malloc(testOrchardSize);
+  memcpy(*buffer, testOrchardFile, testOrchardSize);
+  return (int64_t) testOrchardSize;
+}
+
+/**
+ * @brief The rows of an orchard, kind 3 of a version 2 borders file, are planted with trees from the first to the last, the
+ * spacing apart, a few decimetres off the row, 4 to 5 m tall, the same for every load, and none by a version 1 file; and the
+ * hedges' reader skips the rows.
+ */
+START_TEST(check_Vegetation_Orchards) {
+
+  // two rows: 40 m at 10 m, which is 5 trees, and 25 m, which is round(2.5) + 1 = 4; and a hedge, which is no orchard
+  const HedgeSegment rows[] = {
+    { MakeVec2(0.f, 0.f), MakeVec2(40.f, 0.f), (HedgeKind) 3 },
+    { MakeVec2(0.f, 30.f), MakeVec2(0.f, 55.f), (HedgeKind) 3 },
+    { MakeVec2(0.f, 100.f), MakeVec2(50.f, 100.f), HEDGE_BUSHES },
+  };
+
+  const uint32_t head[2] = { 2, 3 };
+  const float spacing = 10.f;
+  memcpy(testOrchardFile, head, 8);
+  memcpy(testOrchardFile + 8, &spacing, 4);
+  size_t at = 12;
+  for (int32_t i = 0; i < 3; i++) {
+    const float f[4] = { rows[i].a.x, rows[i].a.y, rows[i].b.x, rows[i].b.y };
+    memcpy(testOrchardFile + at, f, 16);
+    testOrchardFile[at + 16] = (byte) rows[i].kind;
+    at += 17;
+  }
+  testOrchardSize = at;
+
+  uint64_t hashes[2] = { 0, 0 };
+  for (int32_t pass = 0; pass < 2; pass++) {
+
+    List *defs = Entity_LoadAll("{ \"classname\" \"worldspawn\" }\n");
+    CollisionBsp bsp = { .entities = calloc(4, sizeof(Entity *)) };
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      bsp.entities[bsp.numEntities++] = node->element;
+    }
+
+    Vegetation *woods = Vegetation_Load(&(const VegetationImports) {
+      .bsp = &bsp,
+      .value = Entity_Value,
+      .trace = Test_VegetationTrace,
+      .terrainMask = "",
+      .borders = "charts/test/borders.dat",
+      .loadFile = Test_OrchardLoadFile,
+      .freeFile = free,
+      .allocate = Test_VegetationAllocate,
+      .deallocate = free,
+    });
+
+    ck_assert_int_eq(woods->numSpecies, 1);
+    VegetationSpecies *species = &woods->species[0];
+    ck_assert_int_eq(Vegetation_Count(species, VEGETATION_DENSITY), 9);
+
+    Vegetation_Place(woods, species, Vegetation_Count(species, VEGETATION_DENSITY));
+    ck_assert_int_eq(species->numTrees, 9);
+
+    for (int32_t i = 0; i < species->numTrees; i++) {
+      const VegetationTree *tree = &species->trees[i];
+      ck_assert_float_eq(0.f, tree->origin.z);
+      ck_assert_float_ge(tree->height, VEGETATION_ORCHARD_HEIGHT_MIN);
+      ck_assert_float_le(tree->height, VEGETATION_ORCHARD_HEIGHT_MAX);
+      // a tree stands within its stray of a row's line
+      const bool onFirst = fabsf(tree->origin.y) <= VEGETATION_ORCHARD_STRAY + .001f;
+      const bool onSecond = fabsf(tree->origin.x) <= VEGETATION_ORCHARD_STRAY + .001f;
+      ck_assert_msg(onFirst || onSecond, "a tree at %.2f %.2f stands off the rows", tree->origin.x, tree->origin.y);
+    }
+
+    // the first row's trees run from its first to its last, 10 m apart
+    ck_assert_float_le(fabsf(species->trees[0].origin.x), VEGETATION_ORCHARD_STRAY + .001f);
+    ck_assert_float_le(fabsf(species->trees[4].origin.x - 40.f), VEGETATION_ORCHARD_STRAY + .001f);
+
+    // placing again adds none
+    Vegetation_Place(woods, species, 9);
+    ck_assert_int_eq(species->numTrees, 9);
+
+    hashes[pass] = Vegetation_Hash(woods);
+
+    Vegetation_Free(woods);
+    for (const ListNode *node = defs->head; node; node = node->next) {
+      Entity_Free(node->element);
+    }
+    release(defs);
+    free(bsp.entities);
+  }
+
+  ck_assert_uint_eq(hashes[0], hashes[1]);
+  ck_assert_uint_ne(hashes[0], 0);
+
+  // the hedges' reader takes the file, and its hedge, and none of the rows
+  const HedgesImports imports = { .trace = Test_VegetationTrace, .allocate = malloc, .deallocate = free };
+  Hedges *hedges = Hedges_Load(testOrchardFile, testOrchardSize, &imports);
+  ck_assert_ptr_nonnull(hedges);
+  ck_assert_float_eq_tol(hedges->metres, 50.f, .01f);
+  Hedges_Free(hedges, &imports);
+
+  // a version 1 file has no orchard spacing, and so no orchard
+  testOrchardFile[0] = 1;
+  memmove(testOrchardFile + 8, testOrchardFile + 12, testOrchardSize - 12);
+  testOrchardSize -= 4;
+
+  List *defs = Entity_LoadAll("{ \"classname\" \"worldspawn\" }\n");
+  CollisionBsp bsp = { .entities = calloc(4, sizeof(Entity *)) };
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    bsp.entities[bsp.numEntities++] = node->element;
+  }
+  Vegetation *woods = Vegetation_Load(&(const VegetationImports) {
+    .bsp = &bsp, .value = Entity_Value, .trace = Test_VegetationTrace, .terrainMask = "", .borders = "x",
+    .loadFile = Test_OrchardLoadFile, .freeFile = free, .allocate = Test_VegetationAllocate, .deallocate = free,
+  });
+  ck_assert_int_eq(woods->numSpecies, 0);
+  Vegetation_Free(woods);
+  for (const ListNode *node = defs->head; node; node = node->next) {
+    Entity_Free(node->element);
+  }
+  release(defs);
+  free(bsp.entities);
+} END_TEST
 
 START_TEST(check_Hedges_Plants) {
 
@@ -1097,7 +1224,7 @@ START_TEST(check_Hedges_Bench) {
   const float half = 8112.f;
   const int32_t count = 1400;
   byte *data = malloc(8 + count * 17);
-  const uint32_t head[2] = { HEDGES_VERSION, (uint32_t) count };
+  const uint32_t head[2] = { 1, (uint32_t) count };
   memcpy(data, head, 8);
   srand(1);
   for (int32_t i = 0; i < count; i++) {
@@ -1207,6 +1334,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Hedges_WallSlope);
   tcase_add_test(tcase, check_Hedges_WallBend);
   tcase_add_test(tcase, check_Hedges_Plants);
+  tcase_add_test(tcase, check_Vegetation_Orchards);
   tcase_add_test(tcase, check_Hedges_Bench);
 
   Suite *suite = suite_create("check_aces_placement");

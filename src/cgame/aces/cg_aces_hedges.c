@@ -26,7 +26,7 @@
  * @file
  * @brief The hedges and dry stone walls along the fields' borders, which the client game alone draws, from the map's
  * `charts/<map>/borders.dat`: the bushes and pieces of wall that `Hedges_Load` places, drawn instanced, an entity for each
- * model in each cell of the ground near the camera, which the renderer culls by its bounds and fades out at `CG_HEDGE_DISTANCE`.
+ * model in each cell of the ground near the camera, which the renderer culls by its bounds and fades out at `cg_hedgeDistance`.
  * A cell is placed as the camera comes near it, and let go as it leaves, so that the map's 470,000 bushes are not placed at its
  * start.
  */
@@ -35,13 +35,14 @@
  * @brief How far, in metres, the hedges and walls are drawn, which is as near as a cell is placed, and how far beyond that a
  * cell is kept before it is let go. Beyond the first the painted ground carries on.
  */
-#define CG_HEDGE_DISTANCE 400.f
-#define CG_HEDGE_KEEP 480.f
+#define CG_HEDGE_DISTANCE_MIN 100.f
+#define CG_HEDGE_DISTANCE_MAX 1500.f
+#define CG_HEDGE_KEEP_MORE 80.f
 
 /**
  * @brief The cells placed in a frame at most, which spreads a flight over a new cell's worth of hedges over a few.
  */
-#define CG_HEDGE_PER_FRAME 6
+#define CG_HEDGE_PER_FRAME 12
 
 /**
  * @brief The most pieces a cell holds, and the cells held.
@@ -56,7 +57,6 @@
  */
 #define CG_HEDGE_LEAN .005f
 #define CG_HEDGE_SHIVER 3.f
-#define CG_HEDGE_MAX_CELLS 384
 
 /**
  * @brief One model's pieces in one cell, as the instances of one entity.
@@ -79,7 +79,11 @@ static struct {
   Hedges *hedges;
   HedgesImports imports;
   const RenderModel *models[HEDGE_NUM_MODELS];
-  CGameHedgeCell cells[CG_HEDGE_MAX_CELLS];
+  CGameHedgeCell *cells;
+  int32_t numCells; // the room for them, from the distance that they are drawn to
+  int32_t *table; // the index of a cell in `cells`, by a hash of where it is, or -1; made afresh each frame
+  int32_t tableSize;
+  float distance; // `cg_hedgeDistance` when the room was made
   HedgePiece *pieces;
   RenderInstance *instances;
 } module;
@@ -127,10 +131,16 @@ static void Cg_hedges_release(CGameHedgeCell *cell) {
  */
 void Cg_ClearHedges(void) {
 
-  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
+  for (int32_t i = 0; i < module.numCells; i++) {
     if (module.cells[i].used) {
       Cg_hedges_release(&module.cells[i]);
     }
+  }
+
+  // the cells are the client game's, and not the level's, so that they are here to be let go of
+  if (module.cells) {
+    cgi.Free(module.cells);
+    cgi.Free(module.table);
   }
 
   memset(&module, 0, sizeof(module));
@@ -172,20 +182,61 @@ static void Cg_hedges_group(CGameHedgeGroup *group, const RenderModel *model, He
 }
 
 /**
+ * @return The slot in the table that a cell's hash starts at.
+ */
+static int32_t Cg_hedges_slot(int32_t cx, int32_t cy) {
+  return (int32_t) (((uint32_t) cx * 73856093u ^ (uint32_t) cy * 19349663u) & (uint32_t) (module.tableSize - 1));
+}
+
+/**
+ * @return The cell at the place, or -1 if none is placed there.
+ */
+static int32_t Cg_hedges_find(int32_t cx, int32_t cy) {
+
+  for (int32_t slot = Cg_hedges_slot(cx, cy); module.table[slot] >= 0; slot = (slot + 1) & (module.tableSize - 1)) {
+    const CGameHedgeCell *cell = &module.cells[module.table[slot]];
+    if (cell->cx == cx && cell->cy == cy) {
+      return module.table[slot];
+    }
+  }
+
+  return -1;
+}
+
+/**
+ * @brief Files a cell in the table.
+ */
+static void Cg_hedges_file(int32_t index) {
+
+  int32_t slot = Cg_hedges_slot(module.cells[index].cx, module.cells[index].cy);
+  while (module.table[slot] >= 0) {
+    slot = (slot + 1) & (module.tableSize - 1);
+  }
+
+  module.table[slot] = index;
+}
+
+/**
  * @brief Places a cell's hedges and walls, and makes an entity of each model that stands in it.
  * @return False if there is no room for it among the cells held.
  */
 static bool Cg_hedges_place(int32_t cx, int32_t cy) {
 
-  CGameHedgeCell *cell = NULL;
-  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS && !cell; i++) {
-    cell = module.cells[i].used ? NULL : &module.cells[i];
+  static int32_t next;
+
+  int32_t index = -1;
+  for (int32_t n = 0; n < module.numCells && index < 0; n++) {
+    const int32_t i = (next + n) % module.numCells;
+    index = module.cells[i].used ? -1 : i;
   }
 
-  if (!cell) {
+  if (index < 0) {
     return false;
   }
 
+  next = index + 1;
+
+  CGameHedgeCell *cell = &module.cells[index];
   *cell = (CGameHedgeCell) { .used = true, .cx = cx, .cy = cy };
 
   const int32_t count = Hedges_PlaceCell(module.hedges, &module.imports, cx, cy, module.pieces, CG_HEDGE_MAX_PIECES);
@@ -193,6 +244,8 @@ static bool Cg_hedges_place(int32_t cx, int32_t cy) {
   for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
     Cg_hedges_group(&cell->groups[m], module.models[m], (HedgeModel) m, module.pieces, count);
   }
+
+  Cg_hedges_file(index);
 
   return true;
 }
@@ -252,25 +305,59 @@ void Cg_AddHedges(void) {
     return;
   }
 
+  const float metres = Clampf(cg_hedgeDistance->value, CG_HEDGE_DISTANCE_MIN, CG_HEDGE_DISTANCE_MAX);
+
+  // the room for the cells that a distance draws is made again when it changes, and the cells with it
+  if (!module.cells || metres != module.distance) {
+
+    for (int32_t i = 0; i < module.numCells; i++) {
+      if (module.cells[i].used) {
+        Cg_hedges_release(&module.cells[i]);
+      }
+    }
+
+    if (module.cells) {
+      cgi.Free(module.cells);
+      cgi.Free(module.table);
+    }
+
+    const int32_t across = (int32_t) ceilf(2.f * (metres + CG_HEDGE_KEEP_MORE) / HEDGE_CELL) + 2;
+
+    module.distance = metres;
+    module.numCells = across * across;
+    module.cells = cgi.Malloc(module.numCells * sizeof(CGameHedgeCell), MEM_TAG_CGAME);
+    memset(module.cells, 0, module.numCells * sizeof(CGameHedgeCell));
+
+    for (module.tableSize = 1; module.tableSize < module.numCells * 2; module.tableSize *= 2) {}
+    module.table = cgi.Malloc(module.tableSize * sizeof(int32_t), MEM_TAG_CGAME);
+  }
+
   const Vec3 eye = cgi.view->origin;
   const float units = cgameUnitsPerMetre;
+  const float reach = metres * units;
 
   // let go the cells that are far behind, as the aircraft leaves them
-  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
+  for (int32_t i = 0; i < module.numCells; i++) {
     CGameHedgeCell *cell = &module.cells[i];
     if (!cell->used) {
       continue;
     }
     const float dx = Maxf(0.f, Maxf(cell->cx * HEDGE_CELL * units - eye.x, eye.x - (cell->cx + 1) * HEDGE_CELL * units));
     const float dy = Maxf(0.f, Maxf(cell->cy * HEDGE_CELL * units - eye.y, eye.y - (cell->cy + 1) * HEDGE_CELL * units));
-    const float distance = hypotf(dx, dy);
-    if (distance > CG_HEDGE_KEEP * units) {
+    if (hypotf(dx, dy) > reach + CG_HEDGE_KEEP_MORE * units) {
       Cg_hedges_release(cell);
     }
   }
 
+  // the cells that are held, found by place
+  memset(module.table, 0xff, module.tableSize * sizeof(int32_t));
+  for (int32_t i = 0; i < module.numCells; i++) {
+    if (module.cells[i].used) {
+      Cg_hedges_file(i);
+    }
+  }
+
   // place the cells that come within the distance, a few to a frame
-  const float reach = CG_HEDGE_DISTANCE * units;
   const int32_t x0 = (int32_t) floorf((eye.x - reach) / (HEDGE_CELL * units)), x1 = (int32_t) floorf((eye.x + reach) / (HEDGE_CELL * units));
   const int32_t y0 = (int32_t) floorf((eye.y - reach) / (HEDGE_CELL * units)), y1 = (int32_t) floorf((eye.y + reach) / (HEDGE_CELL * units));
 
@@ -284,18 +371,13 @@ void Cg_AddHedges(void) {
         continue;
       }
 
-      bool held = false;
-      for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS && !held; i++) {
-        held = module.cells[i].used && module.cells[i].cx == x && module.cells[i].cy == y;
-      }
-
-      if (!held && Cg_hedges_place(x, y)) {
+      if (Cg_hedges_find(x, y) < 0 && Cg_hedges_place(x, y)) {
         placed++;
       }
     }
   }
 
-  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
+  for (int32_t i = 0; i < module.numCells; i++) {
     for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
       CGameHedgeGroup *group = &module.cells[i].groups[m];
       if (group->buffer) {
