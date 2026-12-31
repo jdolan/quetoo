@@ -51,11 +51,11 @@ static VegetationTree testTree;
  */
 static GameEntity testWorld;
 
-static float Test_TreeTop(void) {
+float Test_TreeTop(void) {
   return testTree.origin.z + testTree.height;
 }
 
-static void Test_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *data) {
+void Test_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *data) {
   func(&testTree, data);
 }
 
