@@ -24,32 +24,17 @@
 RenderDepthPipeline renderDepthPipeline;
 
 /**
- * @brief Draws world geometry into the view depth buffer.
+ * @brief Draws the world's opaque geometry into the pass, with the pipeline, which must be of its target's samples.
  */
-void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
-
-  if (!r_depthPass->integer) {
-    return;
-  }
+static void R_DrawWorldDepth(const RenderView *view, RenderPass *pass, GraphicsPipeline *pipeline) {
 
   const RenderBspModel *bsp = renderModels.world->bsp;
-  Framebuffer *framebuffer = view->framebuffer;
-
-  const SDL_GPUDepthStencilTargetInfo depth = $(framebuffer, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
-
-  RenderPass *pass = $(commands, beginRenderPass, NULL, 0, &depth);
-
-  $(pass, setViewport, &(SDL_GPUViewport) {
-    .x = 0.f, .y = 0.f,
-    .w = (float) framebuffer->size.w, .h = (float) framebuffer->size.h,
-    .min_depth = 0.f, .max_depth = 1.f,
-  });
 
   const Mat4 model = Mat4_Identity();
-  $(commands, pushVertexUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
-  $(commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, model.array, sizeof(model));
+  $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
+  $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, model.array, sizeof(model));
 
-  $(pass, bindPipeline, renderDepthPipeline.pipeline);
+  $(pass, bindPipeline, pipeline);
   $(pass, bindVertexBuffers, 0, &(SDL_GPUBufferBinding) { .buffer = bsp->vertexBuffer->buffer }, 1);
   $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) { .buffer = bsp->elementsBuffer->buffer }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 
@@ -88,7 +73,6 @@ void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
       }
     }
 
-    pass = release(pass);
     return;
   }
 
@@ -104,6 +88,57 @@ void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
     const Uint32 firstIndex = (Uint32) ((uintptr_t) draw->elements / sizeof(uint32_t));
     $(pass, drawIndexedPrimitives, draw->numElements, 1, firstIndex, 0, 0);
   }
+
+}
+
+
+/**
+ * @brief Draws world geometry into the view depth buffer.
+ */
+void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
+
+  if (!r_depthPass->integer) {
+    return;
+  }
+
+  Framebuffer *framebuffer = view->framebuffer;
+
+  const SDL_GPUDepthStencilTargetInfo depth = $(framebuffer, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+
+  RenderPass *pass = $(commands, beginRenderPass, NULL, 0, &depth);
+
+  $(pass, setViewport, &(SDL_GPUViewport) {
+    .x = 0.f, .y = 0.f,
+    .w = (float) framebuffer->size.w, .h = (float) framebuffer->size.h,
+    .min_depth = 0.f, .max_depth = 1.f,
+  });
+
+  R_DrawWorldDepth(view, pass, renderDepthPipeline.pipeline);
+
+  pass = release(pass);
+}
+
+/**
+ * @brief Draws what the main view will draw opaque, world and meshes, into a depth target of one sample, at the
+ * target's size: the map that the ambient occlusion is made from, of this frame.
+ * @details The first-person weapon keeps the depth range that the main pass draws it into. Meshes of instances,
+ * and faces that blend or are cut out by their alpha, are left out.
+ */
+void R_DrawSsaoDepth(const RenderView *view, CommandBuffer *commands, Framebuffer *target) {
+
+  const SDL_GPUDepthStencilTargetInfo depth = $(target, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+
+  RenderPass *pass = $(commands, beginRenderPass, NULL, 0, &depth);
+
+  $(pass, setViewport, &(SDL_GPUViewport) {
+    .x = 0.f, .y = 0.f,
+    .w = (float) target->size.w, .h = (float) target->size.h,
+    .min_depth = 0.f, .max_depth = 1.f,
+  });
+
+  R_DrawWorldDepth(view, pass, renderDepthPipeline.ssaoPipeline);
+
+  R_DrawMeshEntitiesDepth(view, pass);
 
   pass = release(pass);
 }
@@ -158,6 +193,11 @@ void R_InitDepthPass(void) {
 
   renderDepthPipeline.pipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
+  // the ambient occlusion's map is of one sample, and of the geometry itself, which is not pulled nearer
+  info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+  info.rasterizer_state.enable_depth_bias = false;
+  renderDepthPipeline.ssaoPipeline = $(renderContext.device, createGraphicsPipeline, &info);
+
   release(vertexShader);
   release(fragmentShader);
 }
@@ -167,6 +207,7 @@ void R_InitDepthPass(void) {
  */
 void R_ShutdownDepthPass(void) {
   renderDepthPipeline.pipeline = release(renderDepthPipeline.pipeline);
+  renderDepthPipeline.ssaoPipeline = release(renderDepthPipeline.ssaoPipeline);
   renderDepthPipeline.fence = release(renderDepthPipeline.fence);
 }
 

@@ -70,7 +70,7 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_DIRECTIONAL_SHADOWS) unifor
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_CLOUD_SHADOWS) uniform sampler2D textureCloudShadows;
 
 /**
- * @brief The ambient occlusion map, of the last frame's depth (`ssao_fs`), which `ssao.x` of the uniforms leaves unread when it is 0.
+ * @brief The ambient occlusion map, of this frame's depth (`ssao_fs`), which `ssao.x` of the uniforms leaves unread when it is 0.
  */
 layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SSAO) uniform sampler2D textureSsao;
 
@@ -99,7 +99,7 @@ CommonFragment fragment;
 void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment) {
   fragmentLightingLod(vertex, fragment);
   fragment.ambient *= 1.0 - inOcclusion * ambientOcclusion;
-  fragment.ambient *= ssaoFactor(vertex.modelPosition);
+  fragment.ambient *= ssaoFactor();
 }
 
 /**
@@ -166,7 +166,7 @@ void main(void) {
 
     // r_ssao 2 shows the occlusion alone
     if (ssao.z > 0.0) {
-      outColor.rgb = vec3(ssaoFactor(vertex.modelPosition));
+      outColor.rgb = vec3(ssaoFactor());
     }
 
     // the sky is sought only where the world fades into it, which most of what is seen does not

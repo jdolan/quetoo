@@ -358,12 +358,6 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
   vec4 cloudShadowProjection;
 
   /**
-   * @brief The previous frame's view and projection, in one: where a point of the world was on the
-   * screen that the ambient occlusion map was made from.
-   */
-  mat4 prevViewProjection;
-
-  /**
    * @brief The ambient occlusion: its strength, or 0 where it is left out (x), and the distance beyond
    * which it has faded out (y).
    */

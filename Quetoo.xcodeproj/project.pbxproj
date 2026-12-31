@@ -1179,6 +1179,7 @@
 		CE1643672FF5A23300863996 /* bsp_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643512FF5A1E400863996 /* bsp_vs.metal */; };
 		CE16436D2FF5A23300863996 /* depth_pass_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643532FF5A1E400863996 /* depth_pass_fs.metal */; };
 		CE1643702FF5A23300863996 /* depth_pass_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643552FF5A1E400863996 /* depth_pass_vs.metal */; };
+		CE1643702FF5A23300863A01 /* depth_pass_vs_mesh.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE1643552FF5A1E400863A02 /* depth_pass_vs_mesh.metal */; };
 		CE16437A2FF5A23300863996 /* draw_3d_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16435B2FF5A1E400863996 /* draw_3d_fs.metal */; };
 		CE16437D2FF5A23300863996 /* draw_3d_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16435D2FF5A1E400863996 /* draw_3d_vs.metal */; };
 		CE1643842FF5A23300863996 /* post_fs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE16435F2FF5A1E400863996 /* post_fs.metal */; };
@@ -3126,6 +3127,7 @@
 				CE1643CB2FF7EEA100863996 /* decal_vs.metal in CopyFiles */,
 				CE16436D2FF5A23300863996 /* depth_pass_fs.metal in CopyFiles */,
 				CE1643702FF5A23300863996 /* depth_pass_vs.metal in CopyFiles */,
+				CE1643702FF5A23300863A01 /* depth_pass_vs_mesh.metal in CopyFiles */,
 				CE16437A2FF5A23300863996 /* draw_3d_fs.metal in CopyFiles */,
 				CE16437D2FF5A23300863996 /* draw_3d_vs.metal in CopyFiles */,
 				CE1643A32FF69B3C00863996 /* mesh_fs.metal in CopyFiles */,
@@ -4154,6 +4156,7 @@
 		CE1643512FF5A1E400863996 /* bsp_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = bsp_vs.metal; sourceTree = "<group>"; };
 		CE1643532FF5A1E400863996 /* depth_pass_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = depth_pass_fs.metal; sourceTree = "<group>"; };
 		CE1643552FF5A1E400863996 /* depth_pass_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = depth_pass_vs.metal; sourceTree = "<group>"; };
+		CE1643552FF5A1E400863A02 /* depth_pass_vs_mesh.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = depth_pass_vs_mesh.metal; sourceTree = "<group>"; };
 		CE16435B2FF5A1E400863996 /* draw_3d_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = draw_3d_fs.metal; sourceTree = "<group>"; };
 		CE16435D2FF5A1E400863996 /* draw_3d_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = draw_3d_vs.metal; sourceTree = "<group>"; };
 		CE16435F2FF5A1E400863996 /* post_fs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = post_fs.metal; sourceTree = "<group>"; };
@@ -6143,6 +6146,7 @@
 				CE1643532FF5A1E400863996 /* depth_pass_fs.metal */,
 				CE2CEC1C25852FA20001E599 /* depth_pass_vs.glsl */,
 				CE1643552FF5A1E400863996 /* depth_pass_vs.metal */,
+				CE1643552FF5A1E400863A02 /* depth_pass_vs_mesh.metal */,
 				CED5BB182406B74300784D93 /* draw_3d_fs.glsl */,
 				CE16435B2FF5A1E400863996 /* draw_3d_fs.metal */,
 				CED5BB172406B72E00784D93 /* draw_3d_vs.glsl */,

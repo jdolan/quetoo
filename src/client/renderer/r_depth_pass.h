@@ -35,6 +35,11 @@ typedef struct {
   GraphicsPipeline *pipeline;
 
   /**
+   * @brief The same, for a target of one sample and without a bias: the ambient occlusion's map.
+   */
+  GraphicsPipeline *ssaoPipeline;
+
+  /**
    * @brief Fence used to query depth-pass completion.
    */
   Fence *fence;
@@ -43,6 +48,7 @@ typedef struct {
 extern RenderDepthPipeline renderDepthPipeline;
 
 void R_DrawDepthPass(RenderView *view, CommandBuffer *commands);
+void R_DrawSsaoDepth(const RenderView *view, CommandBuffer *commands, Framebuffer *target);
 void R_InitDepthPass(void);
 void R_ShutdownDepthPass(void);
 void R_UpdateDepthPass(void);

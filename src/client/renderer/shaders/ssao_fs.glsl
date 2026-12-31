@@ -22,8 +22,8 @@
 #version 450
 
 /*
- * The screen-space ambient occlusion: from the last frame's depth, which every lit surface writes
- * (`gl_FragCoord.z` of the main pass, resolved), a map at half the scene's size of how much of the
+ * The screen-space ambient occlusion: from this frame's depth, which a pass of its own draws at half the scene's
+ * size (`gl_FragCoord.z`), a map at half the scene's size of how much of the
  * hemisphere over each point the near geometry covers, and then two passes that blur it along each
  * axis without crossing an edge of depth. The map holds the occlusion in red, and the point's
  * distance from the eye in green, by which a lit surface finds that the map is of it.
@@ -82,9 +82,8 @@ vec3 viewPosition(in vec2 uv, in float e) {
 }
 
 /**
- * @return The depth that the last frame holds at `uv`, from the full-size texel that it falls in. The map is of
- * half the size, so that the centre of one of its texels is the corner of four of the depth's: a filtered or
- * rounded fetch there takes now one of them and now another, by the rounding alone, which is rows.
+ * @return The depth that the map's own depth holds at `uv`, from the texel that it falls in. The depth is of the
+ * map's size, so that a texel of one is a texel of the other.
  */
 float sampleRaw(in vec2 uv) {
   const ivec2 s = textureSize(textureInput, 0);
@@ -92,15 +91,14 @@ float sampleRaw(in vec2 uv) {
 }
 
 /**
- * @return The eye depth of the last frame at `uv`.
+ * @return The eye depth at `uv`.
  */
 float sampleEye(in vec2 uv) {
   return eyeDepth(sampleRaw(uv));
 }
 
 /**
- * @return The point in view space of what the last frame holds at `uv`, placed at the centre of the texel that it
- * was read from.
+ * @return The point in view space of what the depth holds at `uv`, placed at the centre of the texel that it was read from.
  */
 vec3 samplePosition(in vec2 uv) {
   const vec2 s = vec2(textureSize(textureInput, 0));
