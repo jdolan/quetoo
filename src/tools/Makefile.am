@@ -38,6 +38,8 @@ EXTRA_DIST = \
 	terrainfu/dem.py \
 	terrainfu/detail.py \
 	terrainfu/front.py \
+	terrainfu/landcover.py \
+	terrainfu/ringvalleys.py \
 	terrainfu/grade.py \
 	terrainfu/ground.py \
 	terrainfu/heights.py \
@@ -76,6 +78,7 @@ EXTRA_DIST = \
 	test_railshift.py \
 	test_railnet.py \
 	test_ring.py \
+	test_ringvalleys.py \
 	test_rails.py \
 	test_bridges.py \
 	test_par.py \
