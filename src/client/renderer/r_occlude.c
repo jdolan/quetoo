@@ -191,6 +191,9 @@ void R_FreeOcclusionQueries(void) {
 
   renderOcclusion.numQueries = 0;
 
+  // results still on their way are of the last level's queries, and are read by index
+  renderOcclusion.numQueriesDownloaded = 0;
+
   if (renderOcclusion.boxes) {
     $(renderOcclusion.boxes, removeAll);
   }
