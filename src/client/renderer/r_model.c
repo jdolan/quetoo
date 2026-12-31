@@ -24,6 +24,34 @@
 RenderModels renderModels;
 
 /**
+ * @return True if a model of the name is loaded, or its file is in a format that `R_LoadModel` reads, so that it may be asked for without a warning.
+ */
+bool R_ModelExists(const char *name) {
+  char key[MAX_QPATH];
+
+  if (!name || !name[0] || Str_Length(name) >= MAX_QPATH) {
+    return false;
+  }
+
+  StripExtension(name, key, sizeof(key));
+
+  if (R_FindMedia(key, R_MEDIA_MODEL)) {
+    return true;
+  }
+
+  const char *extensions[] = { renderObjModelFormat.extension, renderMd3ModelFormat.extension, renderBspModelFormat.extension };
+  for (size_t i = 0; i < lengthof(extensions); i++) {
+    char path[MAX_QPATH];
+    Str_Format(path, sizeof(path), "%s.%s", key, extensions[i]);
+    if (Fs_Exists(path)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Loads the model by the specified name.
  */
 RenderModel *R_LoadModel(const char *name) {

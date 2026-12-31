@@ -246,6 +246,11 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, RenderMeshLodBloc
       break;
     }
 
+    // a block that names no model is for the version that the model's name gives, which most models have none of, and is no fault where the file is not there
+    if (!*blocks[i].model && !R_ModelExists(names[i])) {
+      continue;
+    }
+
     RenderModel *lod = R_LoadModel(names[i]);
     if (!lod) {
       continue;
