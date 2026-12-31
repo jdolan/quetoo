@@ -253,7 +253,7 @@ static int32_t Cg_FindVehicles(const CGameVehicleMark *vehicles, int32_t numVehi
 
       CGameMarker *marker = &markers[count++];
       *marker = (CGameMarker) { .kind = pass == PM_VEHICLE_RAIL ? CG_MARKER_TRAIN : CG_MARKER_CONVOY };
-      Str_Copy(marker->name, pass == PM_VEHICLE_RAIL ? "Train" : members[i] > 1 ? "Convoy" : "Truck", sizeof(marker->name));
+      Str_Copy(marker->name, pass == PM_VEHICLE_RAIL ? "Train" : members[i] > 1 ? "Convoy" : "Lorry", sizeof(marker->name));
       marker->center = Vec3_Add(middle, MakeVec3(0.f, 0.f, 2.f));
       marker->radius = radius;
       marker->team = teamById(keys[i] - 1);

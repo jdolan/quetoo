@@ -1078,7 +1078,7 @@ What each is, is a type: a directory `models/vehicles/<name>/` of aces-data, whi
 The game stands a vehicle on the ground under each of its wheels, the `wheelbase` and `track` apart: its origin at their
 mean height, pitched and rolled to the slope, turned to its `angle`. A vessel floats on the water's surface, level.
 It is solid to bullets and bombs and in no one's way: an aircraft taxis and flies through it. Each entity wears its type's
-model and its team's skin. A truck is one team's, and has its own model: the Entente's are on the Entente's side of the front and
+model and its team's skin. A lorry is one team's, and has its own model: the Entente's are on the Entente's side of the front and
 the Central Powers' on theirs, so a pilot knows them by their shape; a civilian's are in the towns and the villages, with models of
 their own.
 
