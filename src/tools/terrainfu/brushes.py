@@ -1314,6 +1314,8 @@ def add_arguments(p):
   p.add_argument("--water-depth", type=float, default=None, metavar="UNITS",
                  help="takes the water from the painting's layers, with nothing planned: its surface is the heightmap's where the terrain map is blue, in whole "
                       "quarters of a unit, and its bed lies this deep under it where the water is densest, less where its opacity is lower")
+  p.add_argument("--water-depth-map", metavar="FILE", help="with --water-depth, the picture of the water's depth (`terrainfu xcf --water-depth` makes it), where --water's blue is the coverage "
+                                                           "(default: the depth is --water's blue above its threshold)")
   p.add_argument("--water-river-depth", type=float, default=WATER_RIVER_DEPTH,
                  help=f"how far a river's bed lies below its water where the blue is densest, away from its shores "
                       f"(default {WATER_RIVER_DEPTH:g})")
@@ -1382,7 +1384,8 @@ def run(args) -> int:
       except ImportError as e:
         raise MapError(f"--water needs numpy, scipy and scikit-image: {e}") from e
       spec = WaterSpec(read_blue(args.water), args.water_threshold, args.water_depth or args.water_river_depth, args.water_pond_depth,
-                       args.water_freeboard, args.water_max_below, getattr(args, "water_streams", False), layered=bool(args.water_depth))
+                       args.water_freeboard, args.water_max_below, getattr(args, "water_streams", False), layered=bool(args.water_depth),
+                       depth_map=read_blue(args.water_depth_map) if args.water_depth_map else None)
     terrain = build_terrain(load_image(args.heightmap), args.size, args.cell, args.z_range, args.base, spec,
                             args.water_refine, args.water_margin, args.tolerance, args.finest, args.shore,
                             args.shore_width, zones=zones, zone_finest=zone_finest)

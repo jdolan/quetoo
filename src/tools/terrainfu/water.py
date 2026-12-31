@@ -138,6 +138,8 @@ class WaterSpec:
   # the water's surface is the heightmap's, where there is water, and its depth is `river_depth` times the opacity that the terrain map's blue holds above its
   # threshold: the painting's layers are the truth, and nothing is planned (`plan_layers`)
   layered: bool = False
+  # in a layered map, the terrain map's blue is the water's coverage, soft at its banks, and the depth is a picture of its own, from 0 to 1 as blue_depth reads it
+  depth_map: np.ndarray = None
 
 
 def read_blue(path: str) -> np.ndarray:
@@ -271,7 +273,7 @@ def plan_layers(spec: WaterSpec, height, x_range, y_range, fine: float) -> Water
   wet = blue > threshold
   labels, count = ndimage.label(wet, structure=np.ones((3, 3)))
   surface = np.where(wet, np.floor(ground / RESOLUTION + 0.5) * RESOLUTION, np.nan)
-  taper = blue_depth(blue, threshold)
+  taper = blue_depth(blue if spec.depth_map is None else spec.depth_map, threshold)
   carve = np.where(wet, surface - depth * taper, np.inf)
   bed = ndimage.minimum_filter(carve, size=2 * pool + 1, mode="constant", cval=np.inf).astype(np.float32)
   level = np.full((h, w), np.nan)
