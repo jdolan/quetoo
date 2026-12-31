@@ -160,6 +160,11 @@ void main(void) {
 
     outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
 
+    // r_ssao 2 shows the occlusion alone
+    if (ssao.z > 0.0) {
+      outColor.rgb = vec3(ssaoFactor(vertex.modelPosition));
+    }
+
     // the sky is sought only where the world fades into it, which most of what is seen does not
     const float horizon = horizonFactor(vertex.modelPosition);
     if (horizon > 0.0) {

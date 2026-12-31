@@ -159,7 +159,7 @@ void R_SsaoUniforms(const RenderView *view, struct RenderUniformBlock *out) {
   module.origin = view->origin;
 
   module.radius = r_ssaoRadius->value > 0.f ? r_ssaoRadius->value : (view->ssaoRadius > 0.f ? view->ssaoRadius : R_SSAO_RADIUS);
-  module.strength = Clampf01(r_ssaoStrength->value);
+  module.strength = Clampf(r_ssaoStrength->value, 0.f, 4.f);
 
   // a frame that was of another world, another size or somewhere else is not one to follow
   const Framebuffer *framebuffer = view->framebuffer;
@@ -173,7 +173,7 @@ void R_SsaoUniforms(const RenderView *view, struct RenderUniformBlock *out) {
   module.active = r_ssao->integer && module.strength > 0.f && module.previous;
 
   if (module.active) {
-    out->ssao = MakeVec4(module.strength, module.radius * R_SSAO_FADE_FAR, 0.f, 0.f);
+    out->ssao = MakeVec4(module.strength, module.radius * R_SSAO_FADE_FAR, r_ssao->integer == 2 ? 1.f : 0.f, 0.f);
   }
 }
 

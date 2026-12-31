@@ -161,7 +161,7 @@ vec2 occlude(in vec2 uv) {
   // faded out with distance, where it is small, and is not worth its taps
   const float fade = 1.0 - smoothstep(0.5 * pass.w, pass.w, e0);
 
-  return vec2(1.0 - pass.y * occlusion * fade, min(e0, 60000.0));
+  return vec2(max(1.0 - pass.y * occlusion * fade, 0.0), min(e0, 60000.0));
 }
 
 /**
