@@ -205,6 +205,13 @@ void Material_FinalizeStage(MaterialStage *s) {
       s->flags |= STAGE_LIGHTING;
     }
 
+    // a detail stage is the ground's own surface, and takes the light, shadow and fog that the ground
+    // under it does, or its pale gravel would glow over the lit land
+    if ((s->flags & STAGE_DETAIL) && !(s->flags & STAGE_LIGHTING)) {
+      s->flags |= STAGE_LIGHTING;
+      s->lighting.intensity = 1.f;
+    }
+
     if (s->flags & STAGE_ENVMAP) {
       s->flags |= STAGE_LIGHTING_FLAT;
       s->lighting.mode = STAGE_LIGHTING_MODE_FLAT;

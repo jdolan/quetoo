@@ -30,10 +30,11 @@ def at_pixels(a, pixels: int):
   return a[index][:, index]
 
 
-def make_detail(road_edge, size, pixels: int, hedge_distance=None, road_width=None):
+def make_detail(road_edge, size, pixels: int, hedge_distance=None, road_width=None, built=None):
   """The detail map's four channels as an array of bytes, `pixels` square. `road_edge` is the painter's signed distance to the road's edge, in units, over the
   whole ground (negative within a road), or None for a map without roads. `road_width` is not used: the half width is
-  read from the distance itself, which is what the painter painted."""
+  read from the distance itself, which is what the painter painted. `built` is true, at `pixels` across, where the land is a village's or a city's, whose
+  streets have a paving of their own: the stage draws no road there."""
   out = np.zeros((pixels, pixels, 4), dtype=np.uint8)
   out[..., 2] = ZERO
   out[..., 3] = 255
@@ -65,14 +66,19 @@ def make_detail(road_edge, size, pixels: int, hedge_distance=None, road_width=No
     south, east = np.gradient(edge)
     along = np.arctan2(-south, east) + np.pi / 2  # turned a quarter, and `south` is down the picture, so north is minus
     out[..., 1] = (np.floor((along % np.pi) / np.pi * 256.0).astype(np.int64) % 256).astype(np.uint8) * near
+  if built is not None:
+    # no road at all, so that the stage's gravel stays off the paved streets, and off the pavement beside them
+    out[built, 0] = 0
+    out[built, 1] = 0
+    out[built, 2] = 0
   if hedge_distance is not None:
     h = at_pixels(np.asarray(hedge_distance, dtype=np.float32), pixels)
     out[..., 3] = np.clip(np.round(h / STEP), 0, 255).astype(np.uint8)
   return out
 
 
-def write_detail(path: str, road_edge, size, pixels: int, hedge_distance=None, road_width=None):
+def write_detail(path: str, road_edge, size, pixels: int, hedge_distance=None, road_width=None, built=None):
   """Writes `make_detail` as the PNG at `path`, renamed into place."""
   from PIL import Image
   from toolcommon import save_image
-  save_image(Image.fromarray(make_detail(road_edge, size, pixels, hedge_distance, road_width), "RGBA"), path, compress_level=6)
+  save_image(Image.fromarray(make_detail(road_edge, size, pixels, hedge_distance, road_width, built), "RGBA"), path, compress_level=6)

@@ -3418,6 +3418,27 @@ class PackTest(unittest.TestCase):
 
 
 @unittest.skipUnless(Image and water, "Pillow, numpy, scipy and scikit-image are needed")
+class DetailMapTest(unittest.TestCase):
+  """The detail map's road channels, which the stage draws gravel by."""
+
+  def test_no_road_in_built_land(self):
+    from terrainfu import detailmap
+    n, size = 64, 256.0
+    texel = size / n
+    cols = (np.arange(n) + 0.5) * texel
+    edge = np.tile(np.abs(cols - size / 2)[:, None] - 6.0, (1, n)).T.astype(np.float32)  # a road, 12 units wide, from north to south
+    built = np.zeros((n, n), bool)
+    built[:, :n // 4] = True
+    plain = detailmap.make_detail(edge, (size, size), n)
+    paved = detailmap.make_detail(edge, (size, size), n, built=built)
+    road = n // 2
+    self.assertGreater(plain[10, road, 0], 0)
+    self.assertTrue(np.array_equal(plain[:, n // 4:], paved[:, n // 4:]))
+    # where the land is built, there is no road: no half width, and an edge that lies far outside
+    self.assertTrue((paved[:, :n // 4, 0] == 0).all())
+    self.assertTrue((paved[:, :n // 4, 2] == 0).all())
+
+
 class DetailTest(unittest.TestCase):
   """The finer detail laid over a map of 512 pixels over 4000 units, about Cappy's 8 units a pixel: two roads that meet
   at a village, a river with soft banks, a wood, a city and a band of front. GIMP writes the layers, which no test can
