@@ -62,7 +62,7 @@ typedef enum {
   CHART_ICON_AA_GUN,
   CHART_ICON_MACHINE_GUN,
   CHART_ICON_TRAIN,
-  CHART_ICON_TRUCK,
+  CHART_ICON_LORRY,
   CHART_ICON_COUNT
 } ChartIcon;
 
@@ -81,7 +81,7 @@ static const char *chartIcons[] = {
   [CHART_ICON_AA_GUN] = "pics/chart/aaa",
   [CHART_ICON_MACHINE_GUN] = "pics/chart/machine-gun",
   [CHART_ICON_TRAIN] = "pics/chart/train",
-  [CHART_ICON_TRUCK] = "pics/chart/truck"
+  [CHART_ICON_LORRY] = "pics/chart/lorry"
 };
 
 /**
@@ -614,7 +614,7 @@ static void render(View *self, Renderer *renderer) {
       case CG_MARKER_CONVOY:
         if (things) {
           // a train, or a convoy of lorries, in the color of friend or foe: one icon for the cars together
-          const ChartIcon kind = marker->kind == CG_MARKER_TRAIN ? CHART_ICON_TRAIN : CHART_ICON_TRUCK;
+          const ChartIcon kind = marker->kind == CG_MARKER_TRAIN ? CHART_ICON_TRAIN : CHART_ICON_LORRY;
           ImageView *icon = nextIcon(this, kind, "thing", &color, 0.f);
           if (icon) {
             placeView((View *) icon, px, py, false);
