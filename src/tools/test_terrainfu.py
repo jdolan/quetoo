@@ -3780,3 +3780,70 @@ class SubTexelNoiseTest(unittest.TestCase):
         # the deviation is measured on the lattice, sampled once a texel at least, and not on the field: the same to a few parts in a hundred
         got = ground.noise(rng, 64, 1000.0, 40.0)
         self.assertLess(float(np.abs(got - want).max()), 0.03 * float(np.abs(want).max()))
+
+
+class BordersTest(unittest.TestCase):
+  """`borders.parcel_borders`: the parcels' borders that `detail` hedges, as segments with a kind, for what places models along them."""
+
+  SIZE, SEED, SPACING, N = 4000.0, 1915, 520.0, 128
+
+  def setUp(self):
+    from terrainfu import borders, detail
+    self.borders, self.detail = borders, detail
+    self.share = detail.hedge_share(self.N, self.SIZE, self.SEED, 0.3, np.zeros((self.N, self.N), np.float32))
+
+  def test_segments_lie_in_the_map_with_a_kind(self):
+    x1, y1, x2, y2, kind, a, b = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
+    self.assertGreater(len(x1), 10)
+    for v in (x1, y1, x2, y2):
+      self.assertLessEqual(float(np.abs(v).max()), self.SIZE / 2 + 1e-3)
+    self.assertTrue(set(np.unique(kind)) <= {self.borders.HEDGE, self.borders.WALL})
+
+  def test_a_border_is_one_kind_for_the_same_parcels(self):
+    one = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
+    two = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
+    for p, q in zip(one, two):
+      np.testing.assert_array_equal(p, q)
+
+  def test_the_gate_cuts_borders_where_it_is_false(self):
+    full = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
+    gate = np.ones((self.N, self.N), bool)
+    gate[:, self.N // 2 - 4:self.N // 2 + 4] = False
+    cut = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2, gate=gate)
+    self.assertGreater(len(cut[0]), 0)
+    mid_x = (cut[0] + cut[2]) / 2
+    self.assertFalse(((mid_x > -self.SIZE / self.N * 3) & (mid_x < self.SIZE / self.N * 3)).all())
+    self.assertGreaterEqual(float(np.hypot(full[2] - full[0], full[3] - full[1]).sum()), float(np.hypot(cut[2] - cut[0], cut[3] - cut[1]).sum()))
+
+  def test_the_file_reads_back(self):
+    import struct, tempfile, os
+    x1, y1, x2, y2, kind, a, b = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
+    with tempfile.TemporaryDirectory() as d:
+      path = os.path.join(d, "borders.dat")
+      self.borders.write_borders_dat(path, x1, y1, x2, y2, kind)
+      with open(path, "rb") as f:
+        data = f.read()
+    version, count = struct.unpack_from("<II", data)
+    self.assertEqual((version, count), (1, len(x1)))
+    self.assertEqual(len(data), 8 + 17 * count)
+    f = struct.unpack_from("<ffffB", data, 8)
+    self.assertEqual(f[4], int(kind[0]))
+    self.assertAlmostEqual(f[0], float(x1[0]), places=3)
+
+  def test_hedged_borders_are_where_the_hedge_layer_is(self):
+    detail = self.detail
+    # the layer's hedges are the same borders: a hedge's middle pixel has trees, a border that is not one has none
+    terrain = np.zeros((self.N, self.N, 3), np.float32)
+    city = np.zeros((self.N, self.N), bool)
+    front = np.zeros((self.N, self.N), np.float32)
+    preset = {"parcel": self.SPACING}
+    layers, _ = detail.detail(terrain, city, front, self.SIZE, self.SEED, preset, hedges=0.3, roadside=0.0, riverside=0.0, copses=0.0, orchards=0.0)
+    x1, y1, x2, y2, kind, a, b = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.0)
+    texel = self.SIZE / self.N
+    r = np.clip(((self.SIZE / 2 - (y1 + y2) / 2) / texel).astype(int), 0, self.N - 1)
+    c = np.clip((((x1 + x2) / 2 + self.SIZE / 2) / texel).astype(int), 0, self.N - 1)
+    near = layers["forest-hedges"]
+    # around each hedge's middle, within two texels, the layer is set
+    from scipy.ndimage import maximum_filter
+    grown = maximum_filter(near, size=5)
+    self.assertGreater(float((grown[r, c] > 0.0).mean()), 0.9)
