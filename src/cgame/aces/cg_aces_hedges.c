@@ -39,11 +39,6 @@
 #define CG_HEDGE_KEEP 480.f
 
 /**
- * @brief How far beyond `HEDGE_NEAR_DISTANCE` a cell keeps its near pieces, so that one at the edge does not flicker.
- */
-#define CG_HEDGE_NEAR_KEEP (HEDGE_NEAR_DISTANCE + 32.f)
-
-/**
  * @brief The cells placed in a frame at most, which spreads a flight over a new cell's worth of hedges over a few.
  */
 #define CG_HEDGE_PER_FRAME 6
@@ -69,16 +64,12 @@ typedef struct {
   bool used;
   int32_t cx, cy;
   CGameHedgeGroup groups[HEDGE_NUM_MODELS];
-  CGameHedgeGroup near[HEDGE_NUM_MODELS]; // the models in `hedgeNearModels`, while the cell is within `HEDGE_NEAR_DISTANCE`
-  HedgePiece *pieces; // kept for the near groups, which are made as the camera comes near
-  int32_t numPieces;
 } CGameHedgeCell;
 
 static struct {
   Hedges *hedges;
   HedgesImports imports;
   const RenderModel *models[HEDGE_NUM_MODELS];
-  const RenderModel *nearModels[HEDGE_NUM_MODELS];
   CGameHedgeCell cells[CG_HEDGE_MAX_CELLS];
   HedgePiece *pieces;
   RenderInstance *instances;
@@ -117,10 +108,8 @@ static void Cg_hedges_release(CGameHedgeCell *cell) {
 
   for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
     Cg_hedges_releaseGroup(&cell->groups[m]);
-    Cg_hedges_releaseGroup(&cell->near[m]);
   }
 
-  cgi.Free(cell->pieces);
   memset(cell, 0, sizeof(*cell));
 }
 
@@ -139,11 +128,10 @@ void Cg_ClearHedges(void) {
 }
 
 /**
- * @brief Makes the instances of one model's pieces among those of a cell, as an entity. The near model is not to cast shadows,
- * which the far model beneath it does.
+ * @brief Makes the instances of one model's pieces among those of a cell, as an entity. 
  */
 static void Cg_hedges_group(CGameHedgeGroup *group, const RenderModel *model, HedgeModel which, const HedgePiece *pieces,
-                            int32_t count, int32_t effects) {
+                            int32_t count) {
 
   int32_t n = 0;
   for (int32_t i = 0; i < count; i++) {
@@ -170,7 +158,6 @@ static void Cg_hedges_group(CGameHedgeGroup *group, const RenderModel *model, He
     .lerp = 1.f,
     .color = Vec4_One(),
     .instances = group->buffer,
-    .effects = effects,
   };
 }
 
@@ -191,17 +178,10 @@ static bool Cg_hedges_place(int32_t cx, int32_t cy) {
 
   *cell = (CGameHedgeCell) { .used = true, .cx = cx, .cy = cy };
 
-  const HedgeStyle style = (HedgeStyle) Mini(Maxi(cg_hedgeStyle->integer, HEDGE_STYLE_BUSHES), HEDGE_STYLE_PIECES);
-  const int32_t count = Hedges_PlaceCell(module.hedges, &module.imports, cx, cy, style, module.pieces, CG_HEDGE_MAX_PIECES);
-
-  if (count) {
-    cell->pieces = cgi.Malloc(count * sizeof(HedgePiece), MEM_TAG_CGAME_LEVEL);
-    memcpy(cell->pieces, module.pieces, count * sizeof(HedgePiece));
-    cell->numPieces = count;
-  }
+  const int32_t count = Hedges_PlaceCell(module.hedges, &module.imports, cx, cy, module.pieces, CG_HEDGE_MAX_PIECES);
 
   for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
-    Cg_hedges_group(&cell->groups[m], module.models[m], (HedgeModel) m, cell->pieces, count, 0);
+    Cg_hedges_group(&cell->groups[m], module.models[m], (HedgeModel) m, module.pieces, count);
   }
 
   return true;
@@ -245,9 +225,6 @@ static void Cg_misc_hedges_PostInit(void) {
     if (!module.models[m]) {
       Cg_Warn("Failed to load %s\n", hedgeModels[m]);
     }
-    if (hedgeNearModels[m]) {
-      module.nearModels[m] = cgi.LoadModel(hedgeNearModels[m]);
-    }
   }
 
   module.pieces = cgi.Malloc(CG_HEDGE_MAX_PIECES * sizeof(HedgePiece), MEM_TAG_CGAME_LEVEL);
@@ -268,16 +245,6 @@ void Cg_AddHedges(void) {
   const Vec3 eye = cgi.view->origin;
   const float units = cgameUnitsPerMetre;
 
-  // a change of style places everything again
-  if (cg_hedgeStyle->modified) {
-    cg_hedgeStyle->modified = false;
-    for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
-      if (module.cells[i].used) {
-        Cg_hedges_release(&module.cells[i]);
-      }
-    }
-  }
-
   // let go the cells that are far behind, as the aircraft leaves them
   for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
     CGameHedgeCell *cell = &module.cells[i];
@@ -289,19 +256,6 @@ void Cg_AddHedges(void) {
     const float distance = hypotf(dx, dy);
     if (distance > CG_HEDGE_KEEP * units) {
       Cg_hedges_release(cell);
-      continue;
-    }
-
-    // the near pieces, within their distance only
-    for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
-      if (!module.nearModels[m]) {
-        continue;
-      }
-      if (distance > CG_HEDGE_NEAR_KEEP * units) {
-        Cg_hedges_releaseGroup(&cell->near[m]);
-      } else if (distance <= HEDGE_NEAR_DISTANCE * units && !cell->near[m].buffer) {
-        Cg_hedges_group(&cell->near[m], module.nearModels[m], (HedgeModel) m, cell->pieces, cell->numPieces, EF_NO_SHADOW);
-      }
     }
   }
 
@@ -336,11 +290,6 @@ void Cg_AddHedges(void) {
       CGameHedgeGroup *group = &module.cells[i].groups[m];
       if (group->buffer) {
         group->entity.fadeDistance = reach;
-        cgi.AddEntity(cgi.view, &group->entity);
-      }
-      group = &module.cells[i].near[m];
-      if (group->buffer) {
-        group->entity.fadeDistance = HEDGE_NEAR_DISTANCE * units;
         cgi.AddEntity(cgi.view, &group->entity);
       }
     }

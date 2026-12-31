@@ -58,16 +58,12 @@ typedef struct {
  * pieces of wall and its end.
  */
 typedef enum {
-  HEDGE_MODEL_BUSH1,
-  HEDGE_MODEL_BUSH2,
-  HEDGE_MODEL_BUSH3,
-  HEDGE_MODEL_BUSH4,
   HEDGE_MODEL_WALL1,
   HEDGE_MODEL_WALL2,
   HEDGE_MODEL_WALL3,
   HEDGE_MODEL_WALL4,
   HEDGE_MODEL_WALL_END,
-  HEDGE_MODEL_HEDGE1, // the three variants of a piece of hedge: drawn far, and near by the model `hedgeNearModels` names
+  HEDGE_MODEL_HEDGE1, // the three variants of a piece of hedge: the renderer picks the distant version of each from its model.cfg
   HEDGE_MODEL_HEDGE2,
   HEDGE_MODEL_HEDGE3,
   HEDGE_NUM_MODELS
@@ -79,41 +75,12 @@ typedef enum {
 extern const char *const hedgeModels[HEDGE_NUM_MODELS];
 
 /**
- * @brief The model that a model is drawn as within `HEDGE_NEAR_DISTANCE` of the camera, over its own, which holds the
- * same core, or `NULL` for a model with none.
- */
-extern const char *const hedgeNearModels[HEDGE_NUM_MODELS];
-
-/**
- * @brief How a hedge is made: of bushes, or of the pieces of hedge, each upright, 2.3 m high.
- */
-typedef enum {
-  HEDGE_STYLE_BUSHES,
-  HEDGE_STYLE_PIECES,
-} HedgeStyle;
-
-/**
- * @brief The distance, in metres, within which a piece of hedge is drawn as its near model.
- */
-#define HEDGE_NEAR_DISTANCE 60.f
-
-/**
  * @brief The spacing of the pieces of a hedge, in metres, for a piece standing upright 1.65 m wide and 2.3 m high, and how much
  * taller or shorter than its model one may be, as a share.
  */
 #define HEDGE_PIECE_SPACING_MIN 1.0f
 #define HEDGE_PIECE_SPACING_MAX 1.2f
 #define HEDGE_PIECE_SIZE .15f
-
-/**
- * @brief The spacing of a row of bushes, in metres, from the least to the most, and the most that one is set to either side
- * of the line and may vary in size, as the share of its model's.
- */
-#define HEDGE_SPACING_MIN 1.f
-#define HEDGE_SPACING_MAX 1.4f
-#define HEDGE_OFFSET .2f
-#define HEDGE_SIZE_MIN .8f
-#define HEDGE_SIZE_MAX 1.3f
 
 /**
  * @brief The length of a piece of wall, in metres, and of its end.
@@ -133,8 +100,7 @@ typedef struct {
 
 /**
  * @brief The edge, in metres, of the cells that the hedges are placed and drawn in, as the player comes near them: a map of
- * Cappy's size holds some 470,000 bushes, whose placing, a trace to the ground for each, is not done all at once. The cell is
- * small, so that a hedge's near pieces are drawn in the few cells within `HEDGE_NEAR_DISTANCE`.
+ * Cappy's size holds some 470,000 bushes, whose placing, a trace to the ground for each, is not done all at once.
  */
 #define HEDGE_CELL 64.f
 
@@ -202,9 +168,9 @@ int64_t Hedges_CellKey(int32_t cx, int32_t cy);
  * @param out Room for `max` pieces.
  * @return The number placed.
  */
-int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgeStyle style, HedgePiece *out, int32_t max);
+int32_t Hedges_PlaceCell(Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgePiece *out, int32_t max);
 
 /**
  * @return A hash of the pieces placed in the cells from `lo` to `hi` inclusive, which a client and a server compare.
  */
-uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY, HedgeStyle style);
+uint64_t Hedges_Hash(Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY);
