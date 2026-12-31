@@ -251,7 +251,7 @@ def prepare_group(argl, notes=None, allocate: bool = True):
   if (borders_args or detail_args) and not getattr(first, "edge_map", None):
     from . import borders
     began = time.time()
-    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], (borders_args or detail_args).walls)
+    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], g.WALL_SHARE)
     if segments is not None and borders_args:
       borders.write_borders_dat(borders_args.borders_dat, *segments[:5])
     if notes:
