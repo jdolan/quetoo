@@ -123,7 +123,8 @@ vec2 occlude(in vec2 uv) {
   const vec3 dx = abs(el - e0) < abs(er - e0) ? p - viewPosition(uv - vec2(t.x, 0.0), el) : viewPosition(uv + vec2(t.x, 0.0), er) - p;
   const vec3 dy = abs(eu - e0) < abs(ed - e0) ? p - viewPosition(uv - vec2(0.0, t.y), eu) : viewPosition(uv + vec2(0.0, t.y), ed) - p;
 
-  vec3 normal = cross(dy, dx);
+  // dx runs right and dy down the screen, in a view that looks along +z: this faces the eye
+  vec3 normal = cross(dx, dy);
   if (dot(normal, normal) < 1.0e-12) {
     return vec2(1.0, min(e0, 60000.0));
   }
@@ -153,7 +154,9 @@ vec2 occlude(in vec2 uv) {
     // what stands in the hemisphere above the surface, near enough to cover it, and not so far off that
     // it is another surface altogether: the depth of a silhouette is the mean of what is on both sides
     const float range = 1.0 - smoothstep(radius, 2.0 * radius, sqrt(len2));
-    sum += max(dot(normal, v) - 0.05 * radius, 0.0) / (len2 + 0.01 * radius * radius) * radius * range;
+    // and above it by an angle, so that a surface's own curve is not an occluder of it
+    const float height = dot(normal, v) - 0.1 * sqrt(len2);
+    sum += max(height - 0.05 * radius, 0.0) / (len2 + 0.01 * radius * radius) * radius * range;
   }
 
   const float occlusion = clamp(sum * 2.0 / float(TAPS), 0.0, 1.0);
