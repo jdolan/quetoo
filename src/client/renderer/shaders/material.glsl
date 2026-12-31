@@ -524,37 +524,83 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
 }
 
 /**
+ * @brief A hash of a lattice point, from PCG: the same on every GPU, and in the offline look's numpy.
+ */
+uint detailHash(in ivec2 cell) {
+  uvec2 q = uvec2(cell) * 1664525u + 1013904223u;
+  q.x += q.y * 1664525u;
+  q.y += q.x * 1664525u;
+  q ^= q >> 16u;
+  q.x += q.y * 1664525u;
+  q.y += q.x * 1664525u;
+  q ^= q >> 16u;
+  return q.x ^ q.y;
+}
+
+/**
+ * @brief Value noise from 0 to 1, smooth, with features about a unit across, and no repeat.
+ */
+float detailNoise(in vec2 p) {
+  const vec2 f = fract(p);
+  const ivec2 c = ivec2(floor(p));
+  const vec2 u = f * f * (3.0 - 2.0 * f);
+  const float a = float(detailHash(c) >> 8u) * (1.0 / 16777216.0);
+  const float b = float(detailHash(c + ivec2(1, 0)) >> 8u) * (1.0 / 16777216.0);
+  const float d = float(detailHash(c + ivec2(0, 1)) >> 8u) * (1.0 / 16777216.0);
+  const float e = float(detailHash(c + ivec2(1, 1)) >> 8u) * (1.0 / 16777216.0);
+  return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
+}
+
+/**
  * @brief The ground's detail near the eye, from the painter's detail map (`terrainfu detailmap`): road edges, a worn verge, ruts.
- * @details The map's red is the type, its green the direction, its blue the road's edge as a signed distance (128 at the edge, a quarter of a unit a step,
- * more inside the road), and its alpha the distance to the nearest hedge or wall. The distance is filtered, which a signed one survives where an unsigned
- * one would round off its kink; type and direction are never blended, and are read where the map's texel is.
- * @return The stage's color, with its coverage in alpha, to be blended over the ground by `src_alpha one_minus_src_alpha`.
+ * @details The map's red is the road's half width, a sixteenth of a unit a step (the widest road in reach of the pixel, so that it is plain at the road's
+ * edge, and large at a square or a junction), its green the direction, its blue the road's edge as a signed distance (128 at the edge, a quarter of a unit a
+ * step, more inside the road), and its alpha the distance to the nearest hedge or wall. The distance is filtered, which a signed one survives where an
+ * unsigned one would round off its kink. The road is the stage's own texture, whose colors the season's material chooses; it is modulated, never tinted.
+ * @return The stage's color, with its cover in alpha, to be blended over the ground by `src_alpha one_minus_src_alpha`.
  */
 vec4 detailStage(in vec3 modelPosition) {
 
   const vec2 uv = vec2(modelPosition.x - material.detailX, material.detailY - modelPosition.y) * material.detailScale;
+  const vec2 p = modelPosition.xy;
 
   // every sample is taken before the map's edge is tested, for the derivatives' sake
   const vec2 inside = clamp(uv, vec2(0.0), vec2(1.0));
   const vec4 filtered = texture(textureStageNext, inside);
-  const vec4 grain = texture(textureStage, modelPosition.xy * 0.25);
-  const vec4 fine = texture(textureStage, modelPosition.xy * 1.7 + 0.37);
 
-  // 0.25 units a step, the edge itself at 128 of 255
-  const float edge = (filtered.b * 255.0 - 128.0) * 0.25;
+  // the edge is not a ruler's: moved by a noise of a few decimeters at two scales, which also hides the stair of the painting
+  const float wander = (detailNoise(p * 1.7) - 0.5) * 0.5 + (detailNoise(p * 0.45 + 17.0) - 0.5) * 0.9;
+  const float painted = (filtered.b * 255.0 - 128.0) * 0.25;
+  const float edge = painted + wander;
   const float width = max(fwidth(edge), 0.02);
+  const float half_width = filtered.r * 255.0 / 16.0;
 
   const float road = smoothstep(-width, width, edge);
-  const float verge = smoothstep(-2.4, -0.4, edge) * (1.0 - road);
-  // the tracks that the wheels wear, a meter and a half in from either edge of the road
-  const float ruts = smoothstep(0.7, 1.1, edge) * (1.0 - smoothstep(1.9, 2.3, edge)) * smoothstep(0.35, 0.65, grain.r + 0.2 * fine.r);
 
-  const vec3 dirt = vec3(0.47, 0.41, 0.32);
-  vec3 color = dirt * (0.78 + 0.5 * grain.r) * (0.9 + 0.2 * fine.r);
-  color = mix(color, color * 0.62, ruts * road);
-  color = mix(color, vec3(0.33, 0.29, 0.20), verge);
+  // tufts of the verge bite into the road's edge, and the verge itself is patchy
+  const float tufts = detailNoise(p * 3.1 + 5.0);
+  const float verge = smoothstep(-2.4 + 1.6 * tufts, -0.2 + 0.6 * tufts, edge) * (1.0 - road) * (0.3 + 0.7 * detailNoise(p * 0.9 + 9.0));
 
-  float alpha = max(road * 0.92, verge * 0.38);
+  // the stage's texture, at two scales that do not divide each other, the second turned, so that it does not repeat in any way that the eye can find
+  const vec3 gravel = texture(textureStage, p * 0.233).rgb;
+  const vec3 broad = texture(textureStage, vec2(p.y, -p.x) * 0.0617 + 0.31).rgb;
+  const float light = 0.65 + 0.7 * dot(broad, vec3(0.333));
+  vec3 color = gravel * light;
+
+  // two ruts, a meter and a half apart about the road's middle, broken and wandering by a slow noise, and none where the road is a square or a junction,
+  // whose half width is large; a side road has a greener strip between them
+  const float across = abs(half_width - painted + 0.35 * (detailNoise(p * 0.21 + 3.0) - 0.5));
+  const float lane = 1.0 - smoothstep(3.6, 5.0, half_width);
+  const float worn = smoothstep(0.2, 0.4, detailNoise(p * 0.09 + 41.0));
+  const float ruts = smoothstep(0.5, 0.62, across) * (1.0 - smoothstep(0.9, 1.02, across)) * worn * lane * road;
+  const float strip = (1.0 - smoothstep(0.2, 0.5, across)) * (1.0 - smoothstep(3.4, 3.8, half_width)) * lane * road * smoothstep(0.35, 0.7, detailNoise(p * 0.3 + 71.0));
+  color *= 1.0 - 0.3 * ruts;
+  color = mix(color, color * vec3(0.78, 0.86, 0.55), 0.7 * strip);
+
+  // the verge is the same ground, worn and darker, with the grass coming up through it
+  color = mix(color, color * vec3(0.72, 0.8, 0.5), verge * 0.9);
+
+  float alpha = max(road * 0.95, verge * 0.55);
   alpha *= step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
 
   return vec4(color, alpha);

@@ -233,8 +233,8 @@ struct bspLocalsBlock
     int subviewMirrored;
 };
 
-constant spvUnsafeArray<float2, 16> _2468 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
-constant spvUnsafeArray<float, 8> _4247 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float2, 16> _2714 = spvUnsafeArray<float2, 16>({ float2(0.2770744860172271728515625, 0.69514548778533935546875), float2(-0.59327852725982666015625, -0.1203283965587615966796875), float2(0.449474990367889404296875, 0.246909797191619873046875), float2(-0.1460638940334320068359375, -0.5679666996002197265625), float2(0.64004981517791748046875, -0.407194793224334716796875), float2(-0.3631913959980010986328125, 0.79357779026031494140625), float2(0.124885700643062591552734375, -0.897523820400238037109375), float2(-0.7720317840576171875, 0.443845808506011962890625), float2(0.88518059253692626953125, 0.1653372943401336669921875), float2(-0.52380120754241943359375, -0.726029574871063232421875), float2(0.3642682135105133056640625, 0.596805393695831298828125), float2(-0.833170115947723388671875, -0.33283460140228271484375), float2(0.552725970745086669921875, -0.698580920696258544921875), float2(-0.24071229994297027587890625, 0.3153156936168670654296875), float2(0.72694051265716552734375, -0.14306400716304779052734375), float2(-0.64446747303009033203125, 0.64446747303009033203125) });
+constant spvUnsafeArray<float, 8> _4491 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -259,9 +259,9 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float parallaxRelief(thread const CommonFragment& f, constant uniformsBlock& _339)
+float parallaxRelief(thread const CommonFragment& f, constant uniformsBlock& _348)
 {
-    return 1.0 - fast::clamp((f.viewDist - _339.lightingDistance) / 512.0, 0.0, 1.0);
+    return 1.0 - fast::clamp((f.viewDist - _348.lightingDistance) / 512.0, 0.0, 1.0);
 }
 
 static inline __attribute__((always_inline))
@@ -273,8 +273,8 @@ float linearstep(thread const float& a, thread const float& b, thread const floa
 static inline __attribute__((always_inline))
 float sampleMaterialHeightmap(thread const float2& texcoord, thread const float& lod, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr)
 {
-    float3 _1118 = float3(texcoord, 1.0);
-    return textureMaterial.sample(textureMaterialSmplr, _1118.xy, uint(rint(_1118.z)), level(lod)).w;
+    float3 _1127 = float3(texcoord, 1.0);
+    return textureMaterial.sample(textureMaterialSmplr, _1127.xy, uint(rint(_1127.z)), level(lod)).w;
 }
 
 static inline __attribute__((always_inline))
@@ -286,7 +286,7 @@ float sampleMaterialDisplacement(thread const float2& texcoord, thread const flo
 }
 
 static inline __attribute__((always_inline))
-void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonFragment& fragment0, constant uniformsBlock& _339, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
+void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonFragment& fragment0, constant uniformsBlock& _348, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
 {
     fragment0.parallax = vertex0.diffusemap;
     if (material.parallax == 0.0)
@@ -294,7 +294,7 @@ void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonF
         return;
     }
     CommonFragment param = fragment0;
-    float relief = parallaxRelief(param, _339);
+    float relief = parallaxRelief(param, _348);
     if (relief <= 0.0)
     {
         return;
@@ -312,7 +312,7 @@ void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonF
     }
     offset *= fade;
     sweep *= fade;
-    float numSamples = fast::clamp(ceil((sweep * 2.0) * _339.parallaxSamples), 1.0, 64.0 * _339.parallaxSamples);
+    float numSamples = fast::clamp(ceil((sweep * 2.0) * _348.parallaxSamples), 1.0, 64.0 * _348.parallaxSamples);
     float2 texel = float2(1.0) / float2(int3(textureMaterial.get_width(), textureMaterial.get_height(), textureMaterial.get_array_size()).xy);
     float2 delta = (offset * texel) / float2(numSamples);
     float layer = 1.0 / numSamples;
@@ -335,7 +335,7 @@ void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonF
         float param_7 = fragment0.texLod;
         displacement = sampleMaterialDisplacement(param_6, param_7, textureMaterial, textureMaterialSmplr);
     }
-    for (int i_1 = 0; i_1 < _339.parallaxRefineSteps; i_1++)
+    for (int i_1 = 0; i_1 < _348.parallaxRefineSteps; i_1++)
     {
         float2 midTexcoord = (prevTexcoord + texcoord) * 0.5;
         float midDepth = (prevDepth + depth) * 0.5;
@@ -363,31 +363,31 @@ void parallaxOcclusionMapping(thread const CommonVertex& vertex0, thread CommonF
 static inline __attribute__((always_inline))
 float4 sampleMaterialDiffuse(thread const float2& texcoord, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr)
 {
-    float3 _993 = float3(texcoord, 0.0);
-    return textureMaterial.sample(textureMaterialSmplr, _993.xy, uint(rint(_993.z)));
+    float3 _1002 = float3(texcoord, 0.0);
+    return textureMaterial.sample(textureMaterialSmplr, _1002.xy, uint(rint(_1002.z)));
 }
 
 static inline __attribute__((always_inline))
-int3 voxelXyz(thread const float3& position, constant uniformsBlock& _339)
+int3 voxelXyz(thread const float3& position, constant uniformsBlock& _348)
 {
-    float3 pos = position - _339.voxels.mins.xyz;
+    float3 pos = position - _348.voxels.mins.xyz;
     int3 voxel = int3(floor((pos / float3(32.0)) + float3(0.001000000047497451305389404296875)));
-    return clamp(voxel, int3(0), int3(_339.voxels.size.xyz) - int3(1));
+    return clamp(voxel, int3(0), int3(_348.voxels.size.xyz) - int3(1));
 }
 
 static inline __attribute__((always_inline))
-int2 voxelLightData(thread const int3& voxel, constant uniformsBlock& _339, const device voxelLightDataBlock& _1455)
+int2 voxelLightData(thread const int3& voxel, constant uniformsBlock& _348, const device voxelLightDataBlock& _1708)
 {
-    int index = (((voxel.z * int(_339.voxels.size.y)) + voxel.y) * int(_339.voxels.size.x)) + voxel.x;
-    return int2(_1455.voxelLightDataElements[(index * 2) + 0], _1455.voxelLightDataElements[(index * 2) + 1]);
+    int index = (((voxel.z * int(_348.voxels.size.y)) + voxel.y) * int(_348.voxels.size.x)) + voxel.x;
+    return int2(_1708.voxelLightDataElements[(index * 2) + 0], _1708.voxelLightDataElements[(index * 2) + 1]);
 }
 
 static inline __attribute__((always_inline))
-float3 voxelHeat(thread const float3& position, constant uniformsBlock& _339, const device voxelLightDataBlock& _1455)
+float3 voxelHeat(thread const float3& position, constant uniformsBlock& _348, const device voxelLightDataBlock& _1708)
 {
     float3 param = position;
-    int3 param_1 = voxelXyz(param, _339);
-    int lights = voxelLightData(param_1, _339, _1455).y;
+    int3 param_1 = voxelXyz(param, _348);
+    int lights = voxelLightData(param_1, _348, _1708).y;
     if (lights < 3)
     {
         return float3(0.0, 0.20000000298023223876953125, 1.0);
@@ -410,17 +410,17 @@ float3 voxelHeat(thread const float3& position, constant uniformsBlock& _339, co
 }
 
 static inline __attribute__((always_inline))
-float3 voxelHeatTint(thread const float3& position, thread const float3& diffuse, constant uniformsBlock& _339, const device voxelLightDataBlock& _1455)
+float3 voxelHeatTint(thread const float3& position, thread const float3& diffuse, constant uniformsBlock& _348, const device voxelLightDataBlock& _1708)
 {
     float3 param = position;
-    return voxelHeat(param, _339, _1455) * (0.5 + dot(diffuse, float3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625)));
+    return voxelHeat(param, _348, _1708) * (0.5 + dot(diffuse, float3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625)));
 }
 
 static inline __attribute__((always_inline))
 float3 sampleMaterialNormal(thread const float2& texcoord, thread const float3x3& tbn, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
 {
-    float3 _1002 = float3(texcoord, 1.0);
-    float3 normalmap = (textureMaterial.sample(textureMaterialSmplr, _1002.xy, uint(rint(_1002.z))).xyz * 2.0) - float3(1.0);
+    float3 _1011 = float3(texcoord, 1.0);
+    float3 normalmap = (textureMaterial.sample(textureMaterialSmplr, _1011.xy, uint(rint(_1011.z))).xyz * 2.0) - float3(1.0);
     float3 roughness = float3(float2(material.roughness), 1.0);
     return fast::normalize(tbn * (normalmap * roughness));
 }
@@ -442,22 +442,22 @@ float toksvigGloss(thread const float3& normal, thread const float& power)
 static inline __attribute__((always_inline))
 float4 sampleMaterialSpecular(thread const float2& texcoord, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
 {
-    float3 _1032 = float3(texcoord, 2.0);
-    float4 texel = textureMaterial.sample(textureMaterialSmplr, _1032.xy, uint(rint(_1032.z)));
-    float3 _1040 = texel.xyz * material.hardness;
+    float3 _1041 = float3(texcoord, 2.0);
+    float4 texel = textureMaterial.sample(textureMaterialSmplr, _1041.xy, uint(rint(_1041.z)));
+    float3 _1049 = texel.xyz * material.hardness;
     float4 specularmap;
-    specularmap.x = _1040.x;
-    specularmap.y = _1040.y;
-    specularmap.z = _1040.z;
+    specularmap.x = _1049.x;
+    specularmap.y = _1049.y;
+    specularmap.z = _1049.z;
     float3 roughness = float3(float2(material.roughness), 1.0);
-    float3 _1059 = float3(texcoord, 1.0);
-    float3 normalmap0 = ((textureMaterial.sample(textureMaterialSmplr, _1059.xy, uint(rint(_1059.z)), level(0.0)).xyz * 2.0) - float3(1.0)) * roughness;
-    float2 _1070;
-    _1070.x = textureMaterial.calculate_clamped_lod(textureMaterialSmplr, texcoord);
-    _1070.y = textureMaterial.calculate_unclamped_lod(textureMaterialSmplr, texcoord);
-    float lod = fast::max(1.0, _1070.x);
-    float3 _1078 = float3(texcoord, 1.0);
-    float3 normalmap1 = ((textureMaterial.sample(textureMaterialSmplr, _1078.xy, uint(rint(_1078.z)), level(lod)).xyz * 2.0) - float3(1.0)) * roughness;
+    float3 _1068 = float3(texcoord, 1.0);
+    float3 normalmap0 = ((textureMaterial.sample(textureMaterialSmplr, _1068.xy, uint(rint(_1068.z)), level(0.0)).xyz * 2.0) - float3(1.0)) * roughness;
+    float2 _1079;
+    _1079.x = textureMaterial.calculate_clamped_lod(textureMaterialSmplr, texcoord);
+    _1079.y = textureMaterial.calculate_unclamped_lod(textureMaterialSmplr, texcoord);
+    float lod = fast::max(1.0, _1079.x);
+    float3 _1087 = float3(texcoord, 1.0);
+    float3 normalmap1 = ((textureMaterial.sample(textureMaterialSmplr, _1087.xy, uint(rint(_1087.z)), level(lod)).xyz * 2.0) - float3(1.0)) * roughness;
     float power = powr(1.0 + (material.specularity * texel.w), 4.0);
     float3 param = normalmap0;
     float param_1 = power;
@@ -490,10 +490,10 @@ void sampleFragmentMaterial(thread const CommonVertex& v, thread CommonFragment&
         f.specularSample = sampleMaterialSpecular(param_2, textureMaterial, textureMaterialSmplr, material);
     }
     float3 param_3 = f.specularSample.xyz;
-    float3 _3326 = toLinear(param_3);
-    f.specularSample.x = _3326.x;
-    f.specularSample.y = _3326.y;
-    f.specularSample.z = _3326.z;
+    float3 _3570 = toLinear(param_3);
+    f.specularSample.x = _3570.x;
+    f.specularSample.y = _3570.y;
+    f.specularSample.z = _3570.z;
 }
 
 static inline __attribute__((always_inline))
@@ -515,67 +515,67 @@ float voxelOcclusion(thread const float3& texcoord, texture3d<float> textureVoxe
 }
 
 static inline __attribute__((always_inline))
-float3 lightColor(thread const float4& light, constant uniformsBlock& _339)
+float3 lightColor(thread const float4& light, constant uniformsBlock& _348)
 {
-    float3 color = (light.xyz * light.w) * _339.modulate;
-    return mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_339.saturation));
+    float3 color = (light.xyz * light.w) * _348.modulate;
+    return mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_348.saturation));
 }
 
 static inline __attribute__((always_inline))
-float3 directionalLightColor(thread const int& i, constant uniformsBlock& _339)
+float3 directionalLightColor(thread const int& i, constant uniformsBlock& _348)
 {
-    float4 param = _339.directionalLights[i].color;
-    float3 param_1 = lightColor(param, _339);
+    float4 param = _348.directionalLights[i].color;
+    float3 param_1 = lightColor(param, _348);
     return toLinear(param_1);
 }
 
 static inline __attribute__((always_inline))
-float3 groundLight(constant uniformsBlock& _339)
+float3 groundLight(constant uniformsBlock& _348)
 {
     float3 light = float3(0.0);
-    for (int i = 0; i < _339.numDirectionalLights; i++)
+    for (int i = 0; i < _348.numDirectionalLights; i++)
     {
         int param = i;
-        light += (directionalLightColor(param, _339) * fast::max(_339.directionalLights[i].direction.z, 0.0));
+        light += (directionalLightColor(param, _348) * fast::max(_348.directionalLights[i].direction.z, 0.0));
     }
     return light * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375);
 }
 
 static inline __attribute__((always_inline))
-float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _339, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
+float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _348, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
 {
     float above = 0.5 + (0.5 * up);
     float3 param = voxel;
     float3 param_1 = voxel;
-    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _339.ambientOcclusion));
-    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_339.ambient)) * scale;
+    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _348.ambientOcclusion));
+    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_348.ambient)) * scale;
     float3 skyLight = toLinear(param_2);
     float3 param_3 = float3(scale);
-    float3 ground = groundLight(_339) * toLinear(param_3);
+    float3 ground = groundLight(_348) * toLinear(param_3);
     return (skyLight * mix(0.5, 1.0, above)) + (ground * (1.0 - above));
 }
 
 static inline __attribute__((always_inline))
-float3 ambientLight(thread const CommonVertex& v, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
+float3 ambientLight(thread const CommonVertex& v, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
 {
     float3 normal = fast::normalize(v.modelNormal);
     float3 param = textureSky.sample(textureSkySmplr, normal, level(6.0)).xyz;
     float param_1 = normal.z;
     float3 param_2 = v.voxel;
-    return hemisphereAmbient(param, param_1, param_2, _339, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
+    return hemisphereAmbient(param, param_1, param_2, _348, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
 }
 
 static inline __attribute__((always_inline))
-int voxelLightIndex(thread const int& index, const device voxelLightIndicesBlock& _1472)
+int voxelLightIndex(thread const int& index, const device voxelLightIndicesBlock& _1725)
 {
-    return _1472.voxelLightIndices[index];
+    return _1725.voxelLightIndices[index];
 }
 
 static inline __attribute__((always_inline))
-float3 linearLightColor(thread const Light& l, thread const float& atten, constant uniformsBlock& _339)
+float3 linearLightColor(thread const Light& l, thread const float& atten, constant uniformsBlock& _348)
 {
     float4 param = l.color;
-    float3 param_1 = lightColor(param, _339) * atten;
+    float3 param_1 = lightColor(param, _348) * atten;
     return toLinear(param_1);
 }
 
@@ -583,19 +583,19 @@ static inline __attribute__((always_inline))
 void cubemapFaceUv(thread const float3& dir, thread int& face, thread float2& faceUv, thread float& ma)
 {
     float3 ad = abs(dir);
-    bool _2072 = ad.x >= ad.y;
-    bool _2080;
-    if (_2072)
+    bool _2320 = ad.x >= ad.y;
+    bool _2328;
+    if (_2320)
     {
-        _2080 = ad.x >= ad.z;
+        _2328 = ad.x >= ad.z;
     }
     else
     {
-        _2080 = _2072;
+        _2328 = _2320;
     }
     float sc;
     float tc;
-    if (_2080)
+    if (_2328)
     {
         ma = ad.x;
         if (dir.x > 0.0)
@@ -613,17 +613,17 @@ void cubemapFaceUv(thread const float3& dir, thread int& face, thread float2& fa
     }
     else
     {
-        bool _2109 = ad.y >= ad.x;
-        bool _2117;
-        if (_2109)
+        bool _2357 = ad.y >= ad.x;
+        bool _2365;
+        if (_2357)
         {
-            _2117 = ad.y >= ad.z;
+            _2365 = ad.y >= ad.z;
         }
         else
         {
-            _2117 = _2109;
+            _2365 = _2357;
         }
-        if (_2117)
+        if (_2365)
         {
             ma = ad.y;
             if (dir.y > 0.0)
@@ -748,7 +748,7 @@ float sampleShadowFace(thread const int& face, thread const float3& uvw, depth2d
 }
 
 static inline __attribute__((always_inline))
-float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v, thread const CommonFragment& f, thread const float& atten, constant uniformsBlock& _339, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr)
+float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v, thread const CommonFragment& f, thread const float& atten, constant uniformsBlock& _348, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr)
 {
     if (light.tile.x < 0.0)
     {
@@ -785,16 +785,16 @@ float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v,
     float2 tileMin = tileOrigin + halfTexel;
     float2 tileMax = (tileOrigin + float2(tileUv)) - halfTexel;
     float importance = atten * fast::clamp(1.0 - (f.viewDist / 2048.0), 0.0, 1.0);
-    int _2390;
+    int _2637;
     if (importance > 0.300000011920928955078125)
     {
-        _2390 = 1;
+        _2637 = 1;
     }
     else
     {
-        _2390 = (importance > 0.100000001490116119384765625) ? 2 : 4;
+        _2637 = (importance > 0.100000001490116119384765625) ? 2 : 4;
     }
-    int numSamples = max(1, (_339.shadowSamples / _2390));
+    int numSamples = max(1, (_348.shadowSamples / _2637));
     float s = f.shadowSinCos.x;
     float c = f.shadowSinCos.y;
     float shadow = 0.0;
@@ -803,7 +803,7 @@ float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v,
     float param_10;
     for (int i = 0; i < numSamples; i++)
     {
-        float2 rotated = float2((c * _2468[i].x) - (s * _2468[i].y), (s * _2468[i].x) + (c * _2468[i].y));
+        float2 rotated = float2((c * _2714[i].x) - (s * _2714[i].y), (s * _2714[i].x) + (c * _2714[i].y));
         float3 sampleDir = lightToFrag + (((sAxis * rotated.x) - (tAxis * rotated.y)) * filterRadius);
         float3 param_7 = sampleDir;
         cubemapFaceUv(param_7, param_8, param_9, param_10);
@@ -821,7 +821,7 @@ float sampleShadowAtlas(thread const Light& light, thread const CommonVertex& v,
 }
 
 static inline __attribute__((always_inline))
-float parallaxSelfShadow(thread const float3& lightDir, thread const CommonVertex& v, thread const CommonFragment& f, constant uniformsBlock& _339, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
+float parallaxSelfShadow(thread const float3& lightDir, thread const CommonVertex& v, thread const CommonFragment& f, constant uniformsBlock& _348, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material)
 {
     float3 dir = fast::normalize(float3(dot(lightDir, v.tangent), dot(lightDir, v.bitangent), dot(lightDir, v.normal)));
     float2 offset = ((dir.xy / float2(fast::max(dir.z, 0.100000001490116119384765625))) * material.parallax) * material.parallax;
@@ -840,7 +840,7 @@ float parallaxSelfShadow(thread const float3& lightDir, thread const CommonVerte
     float rise = 1.0 - height;
     offset *= (fade * rise);
     sweep *= (fade * rise);
-    float numSamples = fast::clamp(ceil((sweep * 2.0) * _339.parallaxShadowSamples), 1.0, 16.0 * _339.parallaxShadowSamples);
+    float numSamples = fast::clamp(ceil((sweep * 2.0) * _348.parallaxShadowSamples), 1.0, 16.0 * _348.parallaxShadowSamples);
     float2 texel = float2(1.0) / float2(int3(textureMaterial.get_width(), textureMaterial.get_height(), textureMaterial.get_array_size()).xy);
     float3 delta = float3(offset * texel, rise) / float3(numSamples);
     float3 texcoord = float3(f.parallax, height);
@@ -848,17 +848,17 @@ float parallaxSelfShadow(thread const float3& lightDir, thread const CommonVerte
     int i = 0;
     for (;;)
     {
-        bool _2805 = i < int(numSamples);
-        bool _2811;
-        if (_2805)
+        bool _3050 = i < int(numSamples);
+        bool _3056;
+        if (_3050)
         {
-            _2811 = (occlusion * 32.0) < 1.0;
+            _3056 = (occlusion * 32.0) < 1.0;
         }
         else
         {
-            _2811 = _2805;
+            _3056 = _3050;
         }
-        if (_2811)
+        if (_3056)
         {
             texcoord += delta;
             float2 param_5 = texcoord.xy;
@@ -890,7 +890,7 @@ float3 blinnPhong(thread const float3& lightColor_1, thread const float3& lightD
 }
 
 static inline __attribute__((always_inline))
-void fragmentLight(thread const CommonVertex& v, thread CommonFragment& f, thread const Light& light, constant uniformsBlock& _339, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr)
+void fragmentLight(thread const CommonVertex& v, thread CommonFragment& f, thread const Light& light, constant uniformsBlock& _348, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr)
 {
     float3 dir = light.origin.xyz - v.modelPosition;
     float dist = length(dir);
@@ -900,53 +900,53 @@ void fragmentLight(thread const CommonVertex& v, thread CommonFragment& f, threa
     {
         return;
     }
-    dir = fast::normalize(_339.view * float4(dir, 0.0)).xyz;
+    dir = fast::normalize(_348.view * float4(dir, 0.0)).xyz;
     bool isBlend = (material.surface & 112) != int(0u);
     bool isLiquid = (material.surface & 8) != int(0u);
     bool isStage = material.flags != 0;
     float lambert = dot(dir, f.normalSample);
-    float _2895;
+    float _3140;
     if ((isBlend || isLiquid) || isStage)
     {
-        _2895 = abs(lambert);
+        _3140 = abs(lambert);
     }
     else
     {
-        _2895 = fast::max(0.0, lambert);
+        _3140 = fast::max(0.0, lambert);
     }
-    lambert = _2895;
+    lambert = _3140;
     if ((atten * lambert) <= 0.0)
     {
         return;
     }
     Light param = light;
     float param_1 = atten;
-    float3 color = linearLightColor(param, param_1, _339);
+    float3 color = linearLightColor(param, param_1, _348);
     Light param_2 = light;
     CommonVertex param_3 = v;
     CommonFragment param_4 = f;
     float param_5 = atten;
-    float shadow = sampleShadowAtlas(param_2, param_3, param_4, param_5, _339, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr);
+    float shadow = sampleShadowAtlas(param_2, param_3, param_4, param_5, _348, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr);
     if (shadow <= 0.0)
     {
         return;
     }
-    bool _2933 = !isStage;
-    bool _2940;
-    if (_2933)
+    bool _3178 = !isStage;
+    bool _3185;
+    if (_3178)
     {
-        _2940 = _339.parallaxShadow != 0;
+        _3185 = _348.parallaxShadow != 0;
     }
     else
     {
-        _2940 = _2933;
+        _3185 = _3178;
     }
-    if (_2940)
+    if (_3185)
     {
         float3 param_6 = dir;
         CommonVertex param_7 = v;
         CommonFragment param_8 = f;
-        shadow *= parallaxSelfShadow(param_6, param_7, param_8, _339, textureMaterial, textureMaterialSmplr, material);
+        shadow *= parallaxSelfShadow(param_6, param_7, param_8, _348, textureMaterial, textureMaterialSmplr, material);
         if (shadow <= 0.0)
         {
             return;
@@ -966,10 +966,10 @@ bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread cons
 }
 
 static inline __attribute__((always_inline))
-float3 voxelCaustics(thread const float3& texcoord, constant uniformsBlock& _339, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
+float3 voxelCaustics(thread const float3& texcoord, constant uniformsBlock& _348, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
 {
     float3 encoded = textureVoxelCaustics.sample(textureVoxelCausticsSmplr, texcoord).xyz;
-    return ((encoded * 2.0) - float3(1.0)) * _339.caustics;
+    return ((encoded * 2.0) - float3(1.0)) * _348.caustics;
 }
 
 static inline __attribute__((always_inline))
@@ -987,35 +987,35 @@ float noise3d(thread const float3& p)
     float3 pf = p - pi;
     float3 w = (pf * pf) * (float3(3.0) - (pf * 2.0));
     float3 param = pi + float3(0.0);
-    float3 _812 = hash33(param);
+    float3 _821 = hash33(param);
     float3 param_1 = pi + float3(1.0, 0.0, 0.0);
-    float3 _820 = hash33(param_1);
+    float3 _829 = hash33(param_1);
     float3 param_2 = pi + float3(0.0, 0.0, 1.0);
-    float3 _831 = hash33(param_2);
+    float3 _840 = hash33(param_2);
     float3 param_3 = pi + float3(1.0, 0.0, 1.0);
-    float3 _839 = hash33(param_3);
+    float3 _848 = hash33(param_3);
     float3 param_4 = pi + float3(0.0, 1.0, 0.0);
-    float3 _853 = hash33(param_4);
+    float3 _862 = hash33(param_4);
     float3 param_5 = pi + float3(1.0, 1.0, 0.0);
-    float3 _861 = hash33(param_5);
+    float3 _870 = hash33(param_5);
     float3 param_6 = pi + float3(0.0, 1.0, 1.0);
-    float3 _872 = hash33(param_6);
+    float3 _881 = hash33(param_6);
     float3 param_7 = pi + float3(1.0);
-    float3 _880 = hash33(param_7);
-    return mix(mix(mix(dot(pf - float3(0.0), _812), dot(pf - float3(1.0, 0.0, 0.0), _820), w.x), mix(dot(pf - float3(0.0, 0.0, 1.0), _831), dot(pf - float3(1.0, 0.0, 1.0), _839), w.x), w.z), mix(mix(dot(pf - float3(0.0, 1.0, 0.0), _853), dot(pf - float3(1.0, 1.0, 0.0), _861), w.x), mix(dot(pf - float3(0.0, 1.0, 1.0), _872), dot(pf - float3(1.0), _880), w.x), w.z), w.y);
+    float3 _889 = hash33(param_7);
+    return mix(mix(mix(dot(pf - float3(0.0), _821), dot(pf - float3(1.0, 0.0, 0.0), _829), w.x), mix(dot(pf - float3(0.0, 0.0, 1.0), _840), dot(pf - float3(1.0, 0.0, 1.0), _848), w.x), w.z), mix(mix(dot(pf - float3(0.0, 1.0, 0.0), _862), dot(pf - float3(1.0, 1.0, 0.0), _870), w.x), mix(dot(pf - float3(0.0, 1.0, 1.0), _881), dot(pf - float3(1.0), _889), w.x), w.z), w.y);
 }
 
 static inline __attribute__((always_inline))
-void fragmentCaustics(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _339, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
+void fragmentCaustics(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _348, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
 {
     float3 param = v.voxel;
-    float3 causticsSample = voxelCaustics(param, _339, textureVoxelCaustics, textureVoxelCausticsSmplr);
+    float3 causticsSample = voxelCaustics(param, _348, textureVoxelCaustics, textureVoxelCausticsSmplr);
     float causticsStrength = length(causticsSample);
     if (causticsStrength == 0.0)
     {
         return;
     }
-    float3 causticsDir = fast::normalize(float3x3(_339.view[0].xyz, _339.view[1].xyz, _339.view[2].xyz) * causticsSample);
+    float3 causticsDir = fast::normalize(float3x3(_348.view[0].xyz, _348.view[1].xyz, _348.view[2].xyz) * causticsSample);
     float facing = dot(v.normal, causticsDir);
     float backface = (facing < (-0.25)) ? 0.25 : 1.0;
     f.caustics = causticsStrength * backface;
@@ -1023,7 +1023,7 @@ void fragmentCaustics(thread const CommonVertex& v, thread CommonFragment& f, co
     {
         return;
     }
-    float3 param_1 = (v.modelPosition * 0.0500000007450580596923828125) + float3((float(_339.ticks) / 1000.0) * 0.5);
+    float3 param_1 = (v.modelPosition * 0.0500000007450580596923828125) + float3((float(_348.ticks) / 1000.0) * 0.5);
     float _noise = noise3d(param_1);
     float thickness = 0.0199999995529651641845703125;
     float glow = 5.0;
@@ -1033,103 +1033,103 @@ void fragmentCaustics(thread const CommonVertex& v, thread CommonFragment& f, co
 }
 
 static inline __attribute__((always_inline))
-void fragmentLighting(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, const device voxelLightDataBlock& _1455, const device voxelLightIndicesBlock& _1472, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr, const device bspLightsBlock& _3022, const device dynamicLightsBlock& _3052, constant bspLocalsBlock& _3059)
+void fragmentLighting(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, const device voxelLightDataBlock& _1708, const device voxelLightIndicesBlock& _1725, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr, const device bspLightsBlock& _3266, const device dynamicLightsBlock& _3296, constant bspLocalsBlock& _3303)
 {
     CommonVertex param = v;
-    f.ambient = ambientLight(param, _339, textureSky, textureSkySmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
+    f.ambient = ambientLight(param, _348, textureSky, textureSkySmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
     f.diffuse = float3(0.0);
     f.specular = float3(0.0);
-    if (_339.editor == 0)
+    if (_348.editor == 0)
     {
         float3 param_1 = v.modelPosition;
-        int3 voxelCoord = voxelXyz(param_1, _339);
+        int3 voxelCoord = voxelXyz(param_1, _348);
         int3 param_2 = voxelCoord;
-        int2 data = voxelLightData(param_2, _339, _1455);
+        int2 data = voxelLightData(param_2, _348, _1708);
         Light param_6;
         for (int i = 0; i < data.y; i++)
         {
             int param_3 = data.x + i;
-            int index = voxelLightIndex(param_3, _1472);
+            int index = voxelLightIndex(param_3, _1725);
             CommonVertex param_4 = v;
             CommonFragment param_5 = f;
-            param_6.origin = _3022.bspLights[index].origin;
-            param_6.color = _3022.bspLights[index].color;
-            param_6.tile = _3022.bspLights[index].tile;
-            fragmentLight(param_4, param_5, param_6, _339, textureMaterial, textureMaterialSmplr, material, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr);
+            param_6.origin = _3266.bspLights[index].origin;
+            param_6.color = _3266.bspLights[index].color;
+            param_6.tile = _3266.bspLights[index].tile;
+            fragmentLight(param_4, param_5, param_6, _348, textureMaterial, textureMaterialSmplr, material, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr);
             f = param_5;
         }
     }
     spvUnsafeArray<uint4, 4> param_7;
     Light param_11;
-    for (int j = 0; j < _3052.numDynamicLights; j++)
+    for (int j = 0; j < _3296.numDynamicLights; j++)
     {
-        param_7[0] = _3059.activeDynamicLights[0];
-        param_7[1] = _3059.activeDynamicLights[1];
-        param_7[2] = _3059.activeDynamicLights[2];
-        param_7[3] = _3059.activeDynamicLights[3];
+        param_7[0] = _3303.activeDynamicLights[0];
+        param_7[1] = _3303.activeDynamicLights[1];
+        param_7[2] = _3303.activeDynamicLights[2];
+        param_7[3] = _3303.activeDynamicLights[3];
         int param_8 = j;
         if (dynamicLightActive(param_7, param_8))
         {
             CommonVertex param_9 = v;
             CommonFragment param_10 = f;
-            param_11.origin = _3052.dynamicLights[j].origin;
-            param_11.color = _3052.dynamicLights[j].color;
-            param_11.tile = _3052.dynamicLights[j].tile;
-            fragmentLight(param_9, param_10, param_11, _339, textureMaterial, textureMaterialSmplr, material, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr);
+            param_11.origin = _3296.dynamicLights[j].origin;
+            param_11.color = _3296.dynamicLights[j].color;
+            param_11.tile = _3296.dynamicLights[j].tile;
+            fragmentLight(param_9, param_10, param_11, _348, textureMaterial, textureMaterialSmplr, material, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr);
             f = param_10;
         }
     }
     CommonVertex param_12 = v;
     CommonFragment param_13 = f;
-    fragmentCaustics(param_12, param_13, _339, textureVoxelCaustics, textureVoxelCausticsSmplr);
+    fragmentCaustics(param_12, param_13, _348, textureVoxelCaustics, textureVoxelCausticsSmplr);
     f = param_13;
 }
 
 static inline __attribute__((always_inline))
-float sampleCloudShadow(thread const float3& position, thread const float& strength, constant uniformsBlock& _339, texture2d<float> textureCloudShadows, sampler textureCloudShadowsSmplr)
+float sampleCloudShadow(thread const float3& position, thread const float& strength, constant uniformsBlock& _348, texture2d<float> textureCloudShadows, sampler textureCloudShadowsSmplr)
 {
-    float2 plane = position.xy + (_339.cloudShadowProjection.xy * (_339.cloudShadowProjection.z - position.z));
-    float lit = textureCloudShadows.sample(textureCloudShadowsSmplr, ((plane - _339.cloudShadowMap.xy) * _339.cloudShadowMap.zw), level(0.0)).x;
-    float beneath = fast::clamp(1.0 - ((position.z - _339.cloudShadowProjection.z) * _339.cloudShadowProjection.w), 0.0, 1.0);
+    float2 plane = position.xy + (_348.cloudShadowProjection.xy * (_348.cloudShadowProjection.z - position.z));
+    float lit = textureCloudShadows.sample(textureCloudShadowsSmplr, ((plane - _348.cloudShadowMap.xy) * _348.cloudShadowMap.zw), level(0.0)).x;
+    float beneath = fast::clamp(1.0 - ((position.z - _348.cloudShadowProjection.z) * _348.cloudShadowProjection.w), 0.0, 1.0);
     return mix(1.0, lit, strength * beneath);
 }
 
 static inline __attribute__((always_inline))
-bool directionalShadowCascade(thread const int& index, thread const int& c, thread const float3& position, thread const float3& normal, thread const float2& size, thread float3& coord, thread float& edge, constant uniformsBlock& _339)
+bool directionalShadowCascade(thread const int& index, thread const int& c, thread const float3& position, thread const float3& normal, thread const float2& size, thread float3& coord, thread float& edge, constant uniformsBlock& _348)
 {
-    float texel = _339.directionalLights[index].texels[c / 4][spvSMod(c, 4)];
-    float4 clip = _339.directionalLights[index].shadows[c] * float4(position + (normal * texel), 1.0);
+    float texel = _348.directionalLights[index].texels[c / 4][spvSMod(c, 4)];
+    float4 clip = _348.directionalLights[index].shadows[c] * float4(position + (normal * texel), 1.0);
     coord = float3((clip.x * 0.5) + 0.5, 0.5 - (clip.y * 0.5), clip.z);
     edge = fast::min(fast::min(coord.x, coord.y), fast::min(1.0 - coord.x, 1.0 - coord.y)) - (size.x * 2.0);
     return edge >= 0.0;
 }
 
 static inline __attribute__((always_inline))
-float sampleDirectionalCascade(thread const int& index, thread const int& c, thread const float3& coord, thread const float2& size, constant uniformsBlock& _339, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
+float sampleDirectionalCascade(thread const int& index, thread const int& c, thread const float3& coord, thread const float2& size, constant uniformsBlock& _348, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
 {
-    float layer = float(_339.directionalLights[index].layer + c);
+    float layer = float(_348.directionalLights[index].layer + c);
     float lit = 0.0;
     for (int x = -1; x <= 1; x++)
     {
         for (int y = -1; y <= 1; y++)
         {
-            float4 _1852 = float4(coord.xy + (float2(float(x), float(y)) * size), layer, coord.z);
-            lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _1852.xy, uint(rint(_1852.z)), _1852.w);
+            float4 _2102 = float4(coord.xy + (float2(float(x), float(y)) * size), layer, coord.z);
+            lit += textureDirectionalShadows.sample_compare(textureDirectionalShadowsSmplr, _2102.xy, uint(rint(_2102.z)), _2102.w);
         }
     }
     return lit / 9.0;
 }
 
 static inline __attribute__((always_inline))
-float sampleDirectionalCascadeFaded(thread const int& index, thread const int& c, thread const float3& coord, thread const float& edge, thread const float2& size, constant uniformsBlock& _339, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
+float sampleDirectionalCascadeFaded(thread const int& index, thread const int& c, thread const float3& coord, thread const float& edge, thread const float2& size, constant uniformsBlock& _348, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
 {
     int param = index;
     int param_1 = c;
     float3 param_2 = coord;
     float2 param_3 = size;
-    float lit = sampleDirectionalCascade(param, param_1, param_2, param_3, _339, textureDirectionalShadows, textureDirectionalShadowsSmplr);
-    float fade = _339.directionalLights[index].fade;
-    if (((c + 1) == _339.directionalLights[index].cascades) && (fade > 0.0))
+    float lit = sampleDirectionalCascade(param, param_1, param_2, param_3, _348, textureDirectionalShadows, textureDirectionalShadowsSmplr);
+    float fade = _348.directionalLights[index].fade;
+    if (((c + 1) == _348.directionalLights[index].cascades) && (fade > 0.0))
     {
         lit = mix(1.0, lit, fast::clamp(edge / fade, 0.0, 1.0));
     }
@@ -1137,9 +1137,9 @@ float sampleDirectionalCascadeFaded(thread const int& index, thread const int& c
 }
 
 static inline __attribute__((always_inline))
-float sampleDirectionalShadow(thread const int& index, thread const float3& position, thread const float3& normal, constant uniformsBlock& _339, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
+float sampleDirectionalShadow(thread const int& index, thread const float3& position, thread const float3& normal, constant uniformsBlock& _348, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
 {
-    int cascades = _339.directionalLights[index].cascades;
+    int cascades = _348.directionalLights[index].cascades;
     if (cascades == 0)
     {
         return 1.0;
@@ -1156,10 +1156,10 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
         float3 param_2 = position;
         float3 param_3 = normal;
         float2 param_4 = size;
-        bool _1940 = directionalShadowCascade(param, param_1, param_2, param_3, param_4, param_5, param_6, _339);
+        bool _2189 = directionalShadowCascade(param, param_1, param_2, param_3, param_4, param_5, param_6, _348);
         float3 coord = param_5;
         float edge = param_6;
-        if (!_1940)
+        if (!_2189)
         {
             continue;
         }
@@ -1168,40 +1168,40 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
         float3 param_9 = coord;
         float param_10 = edge;
         float2 param_11 = size;
-        float lit = sampleDirectionalCascadeFaded(param_7, param_8, param_9, param_10, param_11, _339, textureDirectionalShadows, textureDirectionalShadowsSmplr);
+        float lit = sampleDirectionalCascadeFaded(param_7, param_8, param_9, param_10, param_11, _348, textureDirectionalShadows, textureDirectionalShadowsSmplr);
         float blend = edge / 0.100000001490116119384765625;
-        bool _1963 = blend < 1.0;
-        bool _1970;
-        if (_1963)
+        bool _2212 = blend < 1.0;
+        bool _2219;
+        if (_2212)
         {
-            _1970 = (c + 1) < cascades;
+            _2219 = (c + 1) < cascades;
         }
         else
         {
-            _1970 = _1963;
+            _2219 = _2212;
         }
-        if (_1970)
+        if (_2219)
         {
             int param_12 = index;
             int param_13 = c + 1;
             float3 param_14 = position;
             float3 param_15 = normal;
             float2 param_16 = size;
-            bool _1988 = directionalShadowCascade(param_12, param_13, param_14, param_15, param_16, param_17, param_18, _339);
+            bool _2237 = directionalShadowCascade(param_12, param_13, param_14, param_15, param_16, param_17, param_18, _348);
             float3 next = param_17;
             float nextEdge = param_18;
-            if (_1988)
+            if (_2237)
             {
                 int param_19 = index;
                 int param_20 = c + 1;
                 float3 param_21 = next;
                 float param_22 = nextEdge;
                 float2 param_23 = size;
-                lit = mix(sampleDirectionalCascadeFaded(param_19, param_20, param_21, param_22, param_23, _339, textureDirectionalShadows, textureDirectionalShadowsSmplr), lit, blend);
+                lit = mix(sampleDirectionalCascadeFaded(param_19, param_20, param_21, param_22, param_23, _348, textureDirectionalShadows, textureDirectionalShadowsSmplr), lit, blend);
             }
             else
             {
-                if (_339.directionalLights[index].fade > 0.0)
+                if (_348.directionalLights[index].fade > 0.0)
                 {
                     lit = mix(1.0, lit, blend);
                 }
@@ -1213,37 +1213,37 @@ float sampleDirectionalShadow(thread const int& index, thread const float3& posi
 }
 
 static inline __attribute__((always_inline))
-void fragmentDirectionalLighting(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _339, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, texture2d<float> textureCloudShadows, sampler textureCloudShadowsSmplr, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
+void fragmentDirectionalLighting(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _348, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, texture2d<float> textureCloudShadows, sampler textureCloudShadowsSmplr, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr)
 {
     bool isBlend = (material.surface & 112) != int(0u);
     bool isLiquid = (material.surface & 8) != int(0u);
     bool isStage = material.flags != 0;
     CommonFragment param = f;
-    float relief = parallaxRelief(param, _339);
-    float _3154;
-    for (int i = 0; i < _339.numDirectionalLights; i++)
+    float relief = parallaxRelief(param, _348);
+    float _3398;
+    for (int i = 0; i < _348.numDirectionalLights; i++)
     {
-        float3 dir = fast::normalize(_339.view * float4(_339.directionalLights[i].direction.xyz, 0.0)).xyz;
+        float3 dir = fast::normalize(_348.view * float4(_348.directionalLights[i].direction.xyz, 0.0)).xyz;
         float lambert = dot(dir, f.normalSample);
         if ((isBlend || isLiquid) || isStage)
         {
-            _3154 = abs(lambert);
+            _3398 = abs(lambert);
         }
         else
         {
-            _3154 = fast::max(0.0, lambert);
+            _3398 = fast::max(0.0, lambert);
         }
-        lambert = _3154;
+        lambert = _3398;
         if (lambert <= 0.0)
         {
             continue;
         }
         float shadow = 1.0;
-        if (_339.directionalLights[i].clouds > 0.0)
+        if (_348.directionalLights[i].clouds > 0.0)
         {
             float3 param_1 = v.modelPosition;
-            float param_2 = _339.directionalLights[i].clouds;
-            shadow = sampleCloudShadow(param_1, param_2, _339, textureCloudShadows, textureCloudShadowsSmplr);
+            float param_2 = _348.directionalLights[i].clouds;
+            shadow = sampleCloudShadow(param_1, param_2, _348, textureCloudShadows, textureCloudShadowsSmplr);
             if (shadow <= 0.0)
             {
                 continue;
@@ -1252,43 +1252,43 @@ void fragmentDirectionalLighting(thread const CommonVertex& v, thread CommonFrag
         int param_3 = i;
         float3 param_4 = v.modelPosition;
         float3 param_5 = fast::normalize(v.modelNormal);
-        shadow *= sampleDirectionalShadow(param_3, param_4, param_5, _339, textureDirectionalShadows, textureDirectionalShadowsSmplr);
+        shadow *= sampleDirectionalShadow(param_3, param_4, param_5, _348, textureDirectionalShadows, textureDirectionalShadowsSmplr);
         if (shadow <= 0.0)
         {
             continue;
         }
-        bool _3206 = !isStage;
-        bool _3212;
-        if (_3206)
+        bool _3450 = !isStage;
+        bool _3456;
+        if (_3450)
         {
-            _3212 = _339.parallaxShadow != 0;
+            _3456 = _348.parallaxShadow != 0;
         }
         else
         {
-            _3212 = _3206;
+            _3456 = _3450;
         }
-        bool _3218;
-        if (_3212)
+        bool _3462;
+        if (_3456)
         {
-            _3218 = material.parallax != 0.0;
+            _3462 = material.parallax != 0.0;
         }
         else
         {
-            _3218 = _3212;
+            _3462 = _3456;
         }
-        if (_3218 && (relief > 0.0))
+        if (_3462 && (relief > 0.0))
         {
             float3 param_6 = dir;
             CommonVertex param_7 = v;
             CommonFragment param_8 = f;
-            shadow *= mix(1.0, parallaxSelfShadow(param_6, param_7, param_8, _339, textureMaterial, textureMaterialSmplr, material), relief);
+            shadow *= mix(1.0, parallaxSelfShadow(param_6, param_7, param_8, _348, textureMaterial, textureMaterialSmplr, material), relief);
             if (shadow <= 0.0)
             {
                 continue;
             }
         }
         int param_9 = i;
-        float3 color = directionalLightColor(param_9, _339);
+        float3 color = directionalLightColor(param_9, _348);
         f.diffuse += ((color * lambert) * shadow);
         float3 param_10 = color * shadow;
         float3 param_11 = dir;
@@ -1298,10 +1298,10 @@ void fragmentDirectionalLighting(thread const CommonVertex& v, thread CommonFrag
 }
 
 static inline __attribute__((always_inline))
-void fragmentLightingLod(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, const device voxelLightDataBlock& _1455, const device voxelLightIndicesBlock& _1472, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texture2d<float> textureCloudShadows, sampler textureCloudShadowsSmplr, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr, const device bspLightsBlock& _3022, const device dynamicLightsBlock& _3052, constant bspLocalsBlock& _3059)
+void fragmentLightingLod(thread const CommonVertex& v, thread CommonFragment& f, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr, texture2d_array<float> textureMaterial, sampler textureMaterialSmplr, constant materialBlock& material, const device voxelLightDataBlock& _1708, const device voxelLightIndicesBlock& _1725, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texture2d<float> textureCloudShadows, sampler textureCloudShadowsSmplr, depth2d_array<float> textureDirectionalShadows, sampler textureDirectionalShadowsSmplr, depth2d<float> textureShadowAtlas0, sampler textureShadowAtlas0Smplr, depth2d<float> textureShadowAtlas1, sampler textureShadowAtlas1Smplr, depth2d<float> textureShadowAtlas2, sampler textureShadowAtlas2Smplr, depth2d<float> textureShadowAtlas3, sampler textureShadowAtlas3Smplr, depth2d<float> textureShadowAtlas4, sampler textureShadowAtlas4Smplr, depth2d<float> textureShadowAtlas5, sampler textureShadowAtlas5Smplr, const device bspLightsBlock& _3266, const device dynamicLightsBlock& _3296, constant bspLocalsBlock& _3303)
 {
-    float lightingLod = fast::clamp((f.viewDist - _339.lightingDistance) / 128.0, 0.0, 1.0);
-    if ((_339.numDirectionalLights > 0) || (lightingLod < 1.0))
+    float lightingLod = fast::clamp((f.viewDist - _348.lightingDistance) / 128.0, 0.0, 1.0);
+    if ((_348.numDirectionalLights > 0) || (lightingLod < 1.0))
     {
         CommonVertex param = v;
         CommonFragment param_1 = f;
@@ -1315,7 +1315,7 @@ void fragmentLightingLod(thread const CommonVertex& v, thread CommonFragment& f,
         f.shadowSinCos = float2(sin(angle), cos(angle));
         CommonVertex param_3 = v;
         CommonFragment param_4 = f;
-        fragmentLighting(param_3, param_4, _339, textureSky, textureSkySmplr, textureMaterial, textureMaterialSmplr, material, _1455, _1472, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, _3022, _3052, _3059);
+        fragmentLighting(param_3, param_4, _348, textureSky, textureSkySmplr, textureMaterial, textureMaterialSmplr, material, _1708, _1725, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, _3266, _3296, _3303);
         f = param_4;
         f.ambient = mix(f.ambient, v.ambient, float3(lightingLod));
         f.diffuse = mix(f.diffuse, v.diffuse, float3(lightingLod));
@@ -1329,7 +1329,7 @@ void fragmentLightingLod(thread const CommonVertex& v, thread CommonFragment& f,
     }
     CommonVertex param_5 = v;
     CommonFragment param_6 = f;
-    fragmentDirectionalLighting(param_5, param_6, _339, textureMaterial, textureMaterialSmplr, material, textureCloudShadows, textureCloudShadowsSmplr, textureDirectionalShadows, textureDirectionalShadowsSmplr);
+    fragmentDirectionalLighting(param_5, param_6, _348, textureMaterial, textureMaterialSmplr, material, textureCloudShadows, textureCloudShadowsSmplr, textureDirectionalShadows, textureDirectionalShadowsSmplr);
     f = param_6;
 }
 
@@ -1348,71 +1348,71 @@ float3 litColor(thread const float3& color, thread const float3& light, thread c
 }
 
 static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _339)
+float3 viewOrigin(constant uniformsBlock& _348)
 {
-    return -(transpose(float3x3(_339.view[0].xyz, _339.view[1].xyz, _339.view[2].xyz)) * _339.view[3].xyz);
+    return -(transpose(float3x3(_348.view[0].xyz, _348.view[1].xyz, _348.view[2].xyz)) * _348.view[3].xyz);
 }
 
 static inline __attribute__((always_inline))
-float fogDensity(thread const float& z, constant uniformsBlock& _339)
+float fogDensity(thread const float& z, constant uniformsBlock& _348)
 {
-    return exp((-fast::max(z - _339.fogCeiling, 0.0)) / _339.fogFalloff);
+    return exp((-fast::max(z - _348.fogCeiling, 0.0)) / _348.fogFalloff);
 }
 
 static inline __attribute__((always_inline))
-float fogColumn(thread const float& low, thread const float& high, constant uniformsBlock& _339)
+float fogColumn(thread const float& low, thread const float& high, constant uniformsBlock& _348)
 {
-    float beneath = fast::min(high, _339.fogCeiling) - fast::min(low, _339.fogCeiling);
-    float param = fast::max(low, _339.fogCeiling);
-    float param_1 = fast::max(high, _339.fogCeiling);
-    float above = _339.fogFalloff * (fogDensity(param, _339) - fogDensity(param_1, _339));
+    float beneath = fast::min(high, _348.fogCeiling) - fast::min(low, _348.fogCeiling);
+    float param = fast::max(low, _348.fogCeiling);
+    float param_1 = fast::max(high, _348.fogCeiling);
+    float above = _348.fogFalloff * (fogDensity(param, _348) - fogDensity(param_1, _348));
     return beneath + above;
 }
 
 static inline __attribute__((always_inline))
-float fogLayer(thread const float3& position, constant uniformsBlock& _339)
+float fogLayer(thread const float3& position, constant uniformsBlock& _348)
 {
-    float eye = viewOrigin(_339).z;
+    float eye = viewOrigin(_348).z;
     float low = fast::min(eye, position.z);
     float high = fast::max(eye, position.z);
     float span = high - low;
-    float _557;
+    float _566;
     if (span > 1.0)
     {
         float param = low;
         float param_1 = high;
-        _557 = fogColumn(param, param_1, _339) / span;
+        _566 = fogColumn(param, param_1, _348) / span;
     }
     else
     {
         float param_2 = 0.5 * (low + high);
-        _557 = fogDensity(param_2, _339);
+        _566 = fogDensity(param_2, _348);
     }
-    float mean = _557;
-    return mix(mean, 1.0, _339.fogAbove);
+    float mean = _566;
+    return mix(mean, 1.0, _348.fogAbove);
 }
 
 static inline __attribute__((always_inline))
-float fogFactor(thread const float& dist, thread const float3& position, constant uniformsBlock& _339)
+float fogFactor(thread const float& dist, thread const float3& position, constant uniformsBlock& _348)
 {
     float3 param = position;
-    return (_339.fogColor.w * _339.fogOpacity) * smoothstep(_339.fogParams.x, fast::max(_339.fogParams.y, _339.fogParams.x + 1.0), dist * fogLayer(param, _339));
+    return (_348.fogColor.w * _348.fogOpacity) * smoothstep(_348.fogParams.x, fast::max(_348.fogParams.y, _348.fogParams.x + 1.0), dist * fogLayer(param, _348));
 }
 
 static inline __attribute__((always_inline))
-float distanceFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _339)
+float distanceFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _348)
 {
-    if (_339.fogHorizon.y <= 0.0)
+    if (_348.fogHorizon.y <= 0.0)
     {
         return 0.0;
     }
-    return smoothstep(_339.fogHorizon.x, fast::max(_339.fogHorizon.y, _339.fogHorizon.x + 1.0), distance(eye, position));
+    return smoothstep(_348.fogHorizon.x, fast::max(_348.fogHorizon.y, _348.fogHorizon.x + 1.0), distance(eye, position));
 }
 
 static inline __attribute__((always_inline))
-float edgeFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _339)
+float edgeFactor(thread const float3& eye, thread const float3& position, constant uniformsBlock& _348)
 {
-    if (_339.fogParams.w <= 0.0)
+    if (_348.fogParams.w <= 0.0)
     {
         return 0.0;
     }
@@ -1420,42 +1420,42 @@ float edgeFactor(thread const float3& eye, thread const float3& position, consta
     for (int i = 0; i < 16; i++)
     {
         float2 p = mix(eye.xy, position.xy, float2((float(i) + 0.5) / 16.0));
-        float2 inside = fast::min(p - _339.fogBounds.xy, _339.fogBounds.zw - p);
-        density += (1.0 - smoothstep(0.0, _339.fogParams.w, fast::min(inside.x, inside.y)));
+        float2 inside = fast::min(p - _348.fogBounds.xy, _348.fogBounds.zw - p);
+        density += (1.0 - smoothstep(0.0, _348.fogParams.w, fast::min(inside.x, inside.y)));
     }
-    float depth = (((6.0 * density) / 16.0) * distance(eye.xy, position.xy)) / _339.fogParams.w;
+    float depth = (((6.0 * density) / 16.0) * distance(eye.xy, position.xy)) / _348.fogParams.w;
     return 1.0 - exp(-depth);
 }
 
 static inline __attribute__((always_inline))
-float horizonFactor(thread const float3& position, constant uniformsBlock& _339)
+float horizonFactor(thread const float3& position, constant uniformsBlock& _348)
 {
-    if (_339.fogColor.w <= 0.0)
+    if (_348.fogColor.w <= 0.0)
     {
         return 0.0;
     }
-    float3 eye = viewOrigin(_339);
+    float3 eye = viewOrigin(_348);
     float3 param = eye;
     float3 param_1 = position;
     float3 param_2 = eye;
     float3 param_3 = position;
-    return _339.fogColor.w * fast::max(distanceFactor(param, param_1, _339), edgeFactor(param_2, param_3, _339));
+    return _348.fogColor.w * fast::max(distanceFactor(param, param_1, _348), edgeFactor(param_2, param_3, _348));
 }
 
 static inline __attribute__((always_inline))
-float3 skyLight(thread const float3& color, thread const float3& dir, constant uniformsBlock& _339)
+float3 skyLight(thread const float3& color, thread const float3& dir, constant uniformsBlock& _348)
 {
-    float c = fast::max(dot(dir, _339.sunDirection.xyz), 0.0);
+    float c = fast::max(dot(dir, _348.sunDirection.xyz), 0.0);
     float horizon = 1.0 - abs(dir.z);
     float c4 = ((c * c) * c) * c;
     float c64 = powr(c, 64.0);
-    return (color * _339.skyTint.xyz) + (_339.sunGlow.xyz * (((c4 * horizon) * horizon) + (0.5 * c64)));
+    return (color * _348.skyTint.xyz) + (_348.sunGlow.xyz * (((c4 * horizon) * horizon) + (0.5 * c64)));
 }
 
 static inline __attribute__((always_inline))
-float hazeFactor(thread const float3& dir, constant uniformsBlock& _339)
+float hazeFactor(thread const float3& dir, constant uniformsBlock& _348)
 {
-    if (_339.fogParams.z <= 0.0)
+    if (_348.fogParams.z <= 0.0)
     {
         return 0.0;
     }
@@ -1463,66 +1463,114 @@ float hazeFactor(thread const float3& dir, constant uniformsBlock& _339)
     float layer = 1.0;
     if (d.z > 0.0)
     {
-        float eye = viewOrigin(_339).z;
-        float param = fast::max(eye, _339.fogCeiling);
-        float column = fast::max(_339.fogCeiling - eye, 0.0) + (_339.fogFalloff * fogDensity(param, _339));
-        layer = fast::clamp(column / (d.z * _339.fogParams.y), 0.0, 1.0);
+        float eye = viewOrigin(_348).z;
+        float param = fast::max(eye, _348.fogCeiling);
+        float column = fast::max(_348.fogCeiling - eye, 0.0) + (_348.fogFalloff * fogDensity(param, _348));
+        layer = fast::clamp(column / (d.z * _348.fogParams.y), 0.0, 1.0);
     }
-    layer = mix(layer, 1.0, _339.fogAbove);
-    return ((_339.fogColor.w * _339.fogOpacity) * (1.0 - smoothstep(0.0, _339.fogParams.z, d.z))) * layer;
+    layer = mix(layer, 1.0, _348.fogAbove);
+    return ((_348.fogColor.w * _348.fogOpacity) * (1.0 - smoothstep(0.0, _348.fogParams.z, d.z))) * layer;
 }
 
 static inline __attribute__((always_inline))
-float skyFogFactor(thread const float3& dir, constant uniformsBlock& _339)
+float skyFogFactor(thread const float3& dir, constant uniformsBlock& _348)
 {
     float3 param = dir;
-    return fast::max(hazeFactor(param, _339), _339.fogColor.w * _339.skyTint.w);
+    return fast::max(hazeFactor(param, _348), _348.fogColor.w * _348.skyTint.w);
 }
 
 static inline __attribute__((always_inline))
-float3 skyColorToward(thread const float3& dir, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr)
+float3 skyColorToward(thread const float3& dir, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr)
 {
     float3 param = textureSky.sample(textureSkySmplr, float3(-dir.x, dir.y, dir.z)).xyz;
     float3 param_1 = dir;
-    float3 sky = skyLight(param, param_1, _339);
+    float3 sky = skyLight(param, param_1, _348);
     float3 param_2 = dir;
-    return mix(sky, _339.fogColor.xyz, float3(skyFogFactor(param_2, _339)));
+    return mix(sky, _348.fogColor.xyz, float3(skyFogFactor(param_2, _348)));
 }
 
 static inline __attribute__((always_inline))
-float3 skyColor(thread const float3& position, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr)
+float3 skyColor(thread const float3& position, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr)
 {
-    float3 param = fast::normalize(position - viewOrigin(_339));
-    return skyColorToward(param, _339, textureSky, textureSkySmplr);
+    float3 param = fast::normalize(position - viewOrigin(_348));
+    return skyColorToward(param, _348, textureSky, textureSkySmplr);
 }
 
 static inline __attribute__((always_inline))
-float4 skyReflection(thread const float3& position, thread const float3& normal, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr)
+float4 skyReflection(thread const float3& position, thread const float3& normal, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr)
 {
-    float3 dir = fast::normalize(position - viewOrigin(_339));
+    float3 dir = fast::normalize(position - viewOrigin(_348));
     float3 n = faceforward(fast::normalize(normal), dir, normal);
     float c = fast::clamp(1.0 + dot(n, dir), 0.0, 1.0);
     float3 param = reflect(dir, n);
-    return float4(skyColorToward(param, _339, textureSky, textureSkySmplr), mix(0.07999999821186065673828125, 1.0, (((c * c) * c) * c) * c));
+    return float4(skyColorToward(param, _348, textureSky, textureSkySmplr), mix(0.07999999821186065673828125, 1.0, (((c * c) * c) * c) * c));
+}
+
+static inline __attribute__((always_inline))
+uint detailHash(thread const int2& cell)
+{
+    uint2 q = (uint2(cell) * uint2(1664525u)) + uint2(1013904223u);
+    q.x += (q.y * 1664525u);
+    q.y += (q.x * 1664525u);
+    q ^= (q >> uint2(16u));
+    q.x += (q.y * 1664525u);
+    q.y += (q.x * 1664525u);
+    q ^= (q >> uint2(16u));
+    return q.x ^ q.y;
+}
+
+static inline __attribute__((always_inline))
+float detailNoise(thread const float2& p)
+{
+    float2 f = fract(p);
+    int2 c = int2(floor(p));
+    float2 u = (f * f) * (float2(3.0) - (f * 2.0));
+    int2 param = c;
+    float a = float(detailHash(param) >> 8u) * 5.9604644775390625e-08;
+    int2 param_1 = c + int2(1, 0);
+    float b = float(detailHash(param_1) >> 8u) * 5.9604644775390625e-08;
+    int2 param_2 = c + int2(0, 1);
+    float d = float(detailHash(param_2) >> 8u) * 5.9604644775390625e-08;
+    int2 param_3 = c + int2(1);
+    float e = float(detailHash(param_3) >> 8u) * 5.9604644775390625e-08;
+    return mix(mix(a, b, u.x), mix(d, e, u.x), u.y);
 }
 
 static inline __attribute__((always_inline))
 float4 detailStage(thread const float3& modelPosition, constant materialBlock& material, texture2d<float> textureStage, sampler textureStageSmplr, texture2d<float> textureStageNext, sampler textureStageNextSmplr)
 {
     float2 uv = float2(modelPosition.x - material.detailX, material.detailY - modelPosition.y) * material.detailScale;
+    float2 p = modelPosition.xy;
     float2 inside = fast::clamp(uv, float2(0.0), float2(1.0));
     float4 filtered = textureStageNext.sample(textureStageNextSmplr, inside);
-    float4 grain = textureStage.sample(textureStageSmplr, (modelPosition.xy * 0.25));
-    float4 fine = textureStage.sample(textureStageSmplr, ((modelPosition.xy * 1.7000000476837158203125) + float2(0.37000000476837158203125)));
-    float edge = ((filtered.z * 255.0) - 128.0) * 0.25;
+    float2 param = p * 1.7000000476837158203125;
+    float2 param_1 = (p * 0.449999988079071044921875) + float2(17.0);
+    float wander = ((detailNoise(param) - 0.5) * 0.5) + ((detailNoise(param_1) - 0.5) * 0.89999997615814208984375);
+    float painted = ((filtered.z * 255.0) - 128.0) * 0.25;
+    float edge = painted + wander;
     float width = fast::max(fwidth(edge), 0.0199999995529651641845703125);
+    float half_width = (filtered.x * 255.0) / 16.0;
     float road = smoothstep(-width, width, edge);
-    float verge = smoothstep(-2.400000095367431640625, -0.4000000059604644775390625, edge) * (1.0 - road);
-    float ruts = (smoothstep(0.699999988079071044921875, 1.10000002384185791015625, edge) * (1.0 - smoothstep(1.89999997615814208984375, 2.2999999523162841796875, edge))) * smoothstep(0.3499999940395355224609375, 0.64999997615814208984375, grain.x + (0.20000000298023223876953125 * fine.x));
-    float3 color = (float3(0.4699999988079071044921875, 0.4099999964237213134765625, 0.319999992847442626953125) * (0.7799999713897705078125 + (0.5 * grain.x))) * (0.89999997615814208984375 + (0.20000000298023223876953125 * fine.x));
-    color = mix(color, color * 0.62000000476837158203125, float3(ruts * road));
-    color = mix(color, float3(0.3300000131130218505859375, 0.2899999916553497314453125, 0.20000000298023223876953125), float3(verge));
-    float alpha = fast::max(road * 0.920000016689300537109375, verge * 0.37999999523162841796875);
+    float2 param_2 = (p * 3.099999904632568359375) + float2(5.0);
+    float tufts = detailNoise(param_2);
+    float2 param_3 = (p * 0.89999997615814208984375) + float2(9.0);
+    float verge = (smoothstep((-2.400000095367431640625) + (1.60000002384185791015625 * tufts), (-0.20000000298023223876953125) + (0.60000002384185791015625 * tufts), edge) * (1.0 - road)) * (0.300000011920928955078125 + (0.699999988079071044921875 * detailNoise(param_3)));
+    float3 gravel = textureStage.sample(textureStageSmplr, (p * 0.23299999535083770751953125)).xyz;
+    float3 broad = textureStage.sample(textureStageSmplr, ((float2(p.y, -p.x) * 0.06170000135898590087890625) + float2(0.310000002384185791015625))).xyz;
+    float light = 0.64999997615814208984375 + (0.699999988079071044921875 * dot(broad, float3(0.333000004291534423828125)));
+    float3 color = gravel * light;
+    float2 param_4 = (p * 0.20999999344348907470703125) + float2(3.0);
+    float across = abs((half_width - painted) + (0.3499999940395355224609375 * (detailNoise(param_4) - 0.5)));
+    float lane = 1.0 - smoothstep(3.599999904632568359375, 5.0, half_width);
+    float2 param_5 = (p * 0.0900000035762786865234375) + float2(41.0);
+    float worn = smoothstep(0.20000000298023223876953125, 0.4000000059604644775390625, detailNoise(param_5));
+    float ruts = (((smoothstep(0.5, 0.62000000476837158203125, across) * (1.0 - smoothstep(0.89999997615814208984375, 1.019999980926513671875, across))) * worn) * lane) * road;
+    float2 param_6 = (p * 0.300000011920928955078125) + float2(71.0);
+    float strip = ((((1.0 - smoothstep(0.20000000298023223876953125, 0.5, across)) * (1.0 - smoothstep(3.400000095367431640625, 3.7999999523162841796875, half_width))) * lane) * road) * smoothstep(0.3499999940395355224609375, 0.699999988079071044921875, detailNoise(param_6));
+    color *= (1.0 - (0.300000011920928955078125 * ruts));
+    color = mix(color, color * float3(0.7799999713897705078125, 0.86000001430511474609375, 0.550000011920928955078125), float3(0.699999988079071044921875 * strip));
+    color = mix(color, color * float3(0.7200000286102294921875, 0.800000011920928955078125, 0.5), float3(verge * 0.89999997615814208984375));
+    float alpha = fast::max(road * 0.949999988079071044921875, verge * 0.550000011920928955078125);
     alpha *= (((step(0.0, uv.x) * step(uv.x, 1.0)) * step(0.0, uv.y)) * step(uv.y, 1.0));
     return float4(color, alpha);
 }
@@ -1538,13 +1586,13 @@ float4 sampleMaterialStage(thread const float2& texcoord, constant materialBlock
 }
 
 static inline __attribute__((always_inline))
-void fogMaterialStage(thread float4& color, thread const float& viewDist, thread const float3& modelPosition, constant uniformsBlock& _339, texturecube<float> textureSky, sampler textureSkySmplr, constant materialBlock& material)
+void fogMaterialStage(thread float4& color, thread const float& viewDist, thread const float3& modelPosition, constant uniformsBlock& _348, texturecube<float> textureSky, sampler textureSkySmplr, constant materialBlock& material)
 {
     float param = viewDist;
     float3 param_1 = modelPosition;
-    float fog = fogFactor(param, param_1, _339);
+    float fog = fogFactor(param, param_1, _348);
     float3 param_2 = modelPosition;
-    float horizon = horizonFactor(param_2, _339);
+    float horizon = horizonFactor(param_2, _348);
     float fade = 1.0;
     if ((material.flags & 16777216) == 16777216)
     {
@@ -1556,17 +1604,17 @@ void fogMaterialStage(thread float4& color, thread const float& viewDist, thread
         {
             discard_fragment();
         }
-        float4 _1358 = color;
-        float3 _1365 = mix(_1358.xyz, _339.fogColor.xyz, float3(fog));
-        color.x = _1365.x;
-        color.y = _1365.y;
-        color.z = _1365.z;
-        float4 _1372 = color;
+        float4 _1611 = color;
+        float3 _1618 = mix(_1611.xyz, _348.fogColor.xyz, float3(fog));
+        color.x = _1618.x;
+        color.y = _1618.y;
+        color.z = _1618.z;
+        float4 _1625 = color;
         float3 param_3 = modelPosition;
-        float3 _1379 = mix(_1372.xyz, skyColor(param_3, _339, textureSky, textureSkySmplr), float3(horizon));
-        color.x = _1379.x;
-        color.y = _1379.y;
-        color.z = _1379.z;
+        float3 _1632 = mix(_1625.xyz, skyColor(param_3, _348, textureSky, textureSkySmplr), float3(horizon));
+        color.x = _1632.x;
+        color.y = _1632.y;
+        color.z = _1632.z;
     }
     else
     {
@@ -1574,7 +1622,7 @@ void fogMaterialStage(thread float4& color, thread const float& viewDist, thread
     }
 }
 
-fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 [[buffer(0)]], constant bspLocalsBlock& _3059 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _3022 [[buffer(3)]], const device dynamicLightsBlock& _3052 [[buffer(4)]], const device voxelLightDataBlock& _1455 [[buffer(5)]], const device voxelLightIndicesBlock& _1472 [[buffer(6)]], texture2d_array<float> textureMaterial [[texture(0)]], depth2d<float> textureShadowAtlas0 [[texture(1)]], depth2d<float> textureShadowAtlas1 [[texture(2)]], depth2d<float> textureShadowAtlas2 [[texture(3)]], depth2d<float> textureShadowAtlas3 [[texture(4)]], depth2d<float> textureShadowAtlas4 [[texture(5)]], depth2d<float> textureShadowAtlas5 [[texture(6)]], texture3d<float> textureVoxelCaustics [[texture(7)]], texture3d<float> textureVoxelOcclusion [[texture(8)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], texture2d<float> textureWarp [[texture(12)]], texture2d_array<float> textureSubviews [[texture(13)]], depth2d_array<float> textureDirectionalShadows [[texture(14)]], texture2d<float> textureCloudShadows [[texture(15)]], sampler textureMaterialSmplr [[sampler(0)]], sampler textureShadowAtlas0Smplr [[sampler(1)]], sampler textureShadowAtlas1Smplr [[sampler(2)]], sampler textureShadowAtlas2Smplr [[sampler(3)]], sampler textureShadowAtlas3Smplr [[sampler(4)]], sampler textureShadowAtlas4Smplr [[sampler(5)]], sampler textureShadowAtlas5Smplr [[sampler(6)]], sampler textureVoxelCausticsSmplr [[sampler(7)]], sampler textureVoxelOcclusionSmplr [[sampler(8)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]], sampler textureWarpSmplr [[sampler(12)]], sampler textureSubviewsSmplr [[sampler(13)]], sampler textureDirectionalShadowsSmplr [[sampler(14)]], sampler textureCloudShadowsSmplr [[sampler(15)]], float4 gl_FragCoord [[position]])
+fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _348 [[buffer(0)]], constant bspLocalsBlock& _3303 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _3266 [[buffer(3)]], const device dynamicLightsBlock& _3296 [[buffer(4)]], const device voxelLightDataBlock& _1708 [[buffer(5)]], const device voxelLightIndicesBlock& _1725 [[buffer(6)]], texture2d_array<float> textureMaterial [[texture(0)]], depth2d<float> textureShadowAtlas0 [[texture(1)]], depth2d<float> textureShadowAtlas1 [[texture(2)]], depth2d<float> textureShadowAtlas2 [[texture(3)]], depth2d<float> textureShadowAtlas3 [[texture(4)]], depth2d<float> textureShadowAtlas4 [[texture(5)]], depth2d<float> textureShadowAtlas5 [[texture(6)]], texture3d<float> textureVoxelCaustics [[texture(7)]], texture3d<float> textureVoxelOcclusion [[texture(8)]], texturecube<float> textureSky [[texture(9)]], texture2d<float> textureStage [[texture(10)]], texture2d<float> textureStageNext [[texture(11)]], texture2d<float> textureWarp [[texture(12)]], texture2d_array<float> textureSubviews [[texture(13)]], depth2d_array<float> textureDirectionalShadows [[texture(14)]], texture2d<float> textureCloudShadows [[texture(15)]], sampler textureMaterialSmplr [[sampler(0)]], sampler textureShadowAtlas0Smplr [[sampler(1)]], sampler textureShadowAtlas1Smplr [[sampler(2)]], sampler textureShadowAtlas2Smplr [[sampler(3)]], sampler textureShadowAtlas3Smplr [[sampler(4)]], sampler textureShadowAtlas4Smplr [[sampler(5)]], sampler textureShadowAtlas5Smplr [[sampler(6)]], sampler textureVoxelCausticsSmplr [[sampler(7)]], sampler textureVoxelOcclusionSmplr [[sampler(8)]], sampler textureSkySmplr [[sampler(9)]], sampler textureStageSmplr [[sampler(10)]], sampler textureStageNextSmplr [[sampler(11)]], sampler textureWarpSmplr [[sampler(12)]], sampler textureSubviewsSmplr [[sampler(13)]], sampler textureDirectionalShadowsSmplr [[sampler(14)]], sampler textureCloudShadowsSmplr [[sampler(15)]], float4 gl_FragCoord [[position]])
 {
     main0_out out = {};
     CommonVertex vertex0 = {};
@@ -1592,152 +1640,152 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 
     vertex0.caustics = in.vertex0_caustics;
     out.outDepth = gl_FragCoord.z;
     CommonFragment fragment0;
-    if (_339.wireframe != 0)
+    if (_348.wireframe != 0)
     {
         out.outColor = float4(1.0);
         return out;
     }
-    bool _3661 = material.flags == 0;
-    bool _3669;
-    if (_3661)
+    bool _3905 = material.flags == 0;
+    bool _3913;
+    if (_3905)
     {
-        _3669 = (material.surface & 24576) != 0;
+        _3913 = (material.surface & 24576) != 0;
     }
     else
     {
-        _3669 = _3661;
+        _3913 = _3905;
     }
-    bool _3676;
-    if (_3669)
+    bool _3920;
+    if (_3913)
     {
-        _3676 = (material.surface & 112) == 0;
-    }
-    else
-    {
-        _3676 = _3669;
-    }
-    bool _3682;
-    if (_3676)
-    {
-        _3682 = _3059.subviewLayer >= 0;
+        _3920 = (material.surface & 112) == 0;
     }
     else
     {
-        _3682 = _3676;
+        _3920 = _3913;
     }
-    if (_3682)
+    bool _3926;
+    if (_3920)
     {
-        float2 st = gl_FragCoord.xy / float2(_339.viewport.zw);
-        if (_3059.subviewMirrored != 0)
+        _3926 = _3303.subviewLayer >= 0;
+    }
+    else
+    {
+        _3926 = _3920;
+    }
+    if (_3926)
+    {
+        float2 st = gl_FragCoord.xy / float2(_348.viewport.zw);
+        if (_3303.subviewMirrored != 0)
         {
             st.x = 1.0 - st.x;
         }
-        float3 _3711 = float3(st, float(_3059.subviewLayer));
-        out.outColor = float4(textureSubviews.sample(textureSubviewsSmplr, _3711.xy, uint(rint(_3711.z))).xyz, 1.0);
+        float3 _3955 = float3(st, float(_3303.subviewLayer));
+        out.outColor = float4(textureSubviews.sample(textureSubviewsSmplr, _3955.xy, uint(rint(_3955.z))).xyz, 1.0);
         return out;
     }
     fragment0.viewDir = fast::normalize(-vertex0.position);
     fragment0.viewDist = length(vertex0.position);
-    float2 _3739;
-    _3739.x = textureMaterial.calculate_clamped_lod(textureMaterialSmplr, vertex0.diffusemap);
-    _3739.y = textureMaterial.calculate_unclamped_lod(textureMaterialSmplr, vertex0.diffusemap);
-    fragment0.texLod = _3739.y;
+    float2 _3983;
+    _3983.x = textureMaterial.calculate_clamped_lod(textureMaterialSmplr, vertex0.diffusemap);
+    _3983.y = textureMaterial.calculate_unclamped_lod(textureMaterialSmplr, vertex0.diffusemap);
+    fragment0.texLod = _3983.y;
     CommonVertex param = vertex0;
     CommonFragment param_1 = fragment0;
-    parallaxOcclusionMapping(param, param_1, _339, textureMaterial, textureMaterialSmplr, material);
+    parallaxOcclusionMapping(param, param_1, _348, textureMaterial, textureMaterialSmplr, material);
     fragment0 = param_1;
     if (material.flags == 0)
     {
         float2 param_2 = fragment0.parallax;
         fragment0.diffuseSample = sampleMaterialDiffuse(param_2, textureMaterial, textureMaterialSmplr);
-        if (_339.drawVoxels == 2)
+        if (_348.drawVoxels == 2)
         {
             float3 param_3 = vertex0.modelPosition;
             float3 param_4 = fragment0.diffuseSample.xyz;
-            float3 _3772 = voxelHeatTint(param_3, param_4, _339, _1455);
-            fragment0.diffuseSample.x = _3772.x;
-            fragment0.diffuseSample.y = _3772.y;
-            fragment0.diffuseSample.z = _3772.z;
+            float3 _4016 = voxelHeatTint(param_3, param_4, _348, _1708);
+            fragment0.diffuseSample.x = _4016.x;
+            fragment0.diffuseSample.y = _4016.y;
+            fragment0.diffuseSample.z = _4016.z;
         }
         out.outColor = fragment0.diffuseSample;
         out.outColor *= vertex0.color;
         CommonVertex param_5 = vertex0;
         CommonFragment param_6 = fragment0;
-        fragmentLightingLod(param_5, param_6, _339, textureSky, textureSkySmplr, textureMaterial, textureMaterialSmplr, material, _1455, _1472, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureCloudShadows, textureCloudShadowsSmplr, textureDirectionalShadows, textureDirectionalShadowsSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, _3022, _3052, _3059);
+        fragmentLightingLod(param_5, param_6, _348, textureSky, textureSkySmplr, textureMaterial, textureMaterialSmplr, material, _1708, _1725, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureCloudShadows, textureCloudShadowsSmplr, textureDirectionalShadows, textureDirectionalShadowsSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, _3266, _3296, _3303);
         fragment0 = param_6;
         float3 param_7 = out.outColor.xyz;
         float3 param_8 = fragment0.ambient + fragment0.diffuse;
         float3 param_9 = fragment0.specular;
-        float3 _3803 = litColor(param_7, param_8, param_9);
-        out.outColor.x = _3803.x;
-        out.outColor.y = _3803.y;
-        out.outColor.z = _3803.z;
-        float4 _3810 = out.outColor;
+        float3 _4047 = litColor(param_7, param_8, param_9);
+        out.outColor.x = _4047.x;
+        out.outColor.y = _4047.y;
+        out.outColor.z = _4047.z;
+        float4 _4054 = out.outColor;
         float param_10 = fragment0.viewDist;
         float3 param_11 = vertex0.modelPosition;
-        float3 _3823 = mix(_3810.xyz, _339.fogColor.xyz, float3(fogFactor(param_10, param_11, _339)));
-        out.outColor.x = _3823.x;
-        out.outColor.y = _3823.y;
-        out.outColor.z = _3823.z;
+        float3 _4067 = mix(_4054.xyz, _348.fogColor.xyz, float3(fogFactor(param_10, param_11, _348)));
+        out.outColor.x = _4067.x;
+        out.outColor.y = _4067.y;
+        out.outColor.z = _4067.z;
         float3 param_12 = vertex0.modelPosition;
-        float horizon = horizonFactor(param_12, _339);
+        float horizon = horizonFactor(param_12, _348);
         if (horizon > 0.0)
         {
-            float4 _3839 = out.outColor;
+            float4 _4083 = out.outColor;
             float3 param_13 = vertex0.modelPosition;
-            float3 _3847 = mix(_3839.xyz, skyColor(param_13, _339, textureSky, textureSkySmplr), float3(horizon));
-            out.outColor.x = _3847.x;
-            out.outColor.y = _3847.y;
-            out.outColor.z = _3847.z;
+            float3 _4091 = mix(_4083.xyz, skyColor(param_13, _348, textureSky, textureSkySmplr), float3(horizon));
+            out.outColor.x = _4091.x;
+            out.outColor.y = _4091.y;
+            out.outColor.z = _4091.z;
         }
     }
     else
     {
-        bool _3860 = (material.flags & 6291456) != 0;
-        bool _3866;
-        if (_3860)
+        bool _4104 = (material.flags & 6291456) != 0;
+        bool _4110;
+        if (_4104)
         {
-            _3866 = _3059.subviewLayer >= 0;
+            _4110 = _3303.subviewLayer >= 0;
         }
         else
         {
-            _3866 = _3860;
+            _4110 = _4104;
         }
-        bool subview = _3866;
-        bool _3874;
+        bool subview = _4110;
+        bool _4118;
         if (subview)
         {
-            _3874 = _3059.subviewMirrored != 0;
+            _4118 = _3303.subviewMirrored != 0;
         }
         else
         {
-            _3874 = subview;
+            _4118 = subview;
         }
-        bool mirrored = _3874;
-        float2 _3877;
+        bool mirrored = _4118;
+        float2 _4121;
         if (subview)
         {
-            _3877 = gl_FragCoord.xy / float2(_339.viewport.zw);
+            _4121 = gl_FragCoord.xy / float2(_348.viewport.zw);
         }
         else
         {
-            _3877 = fragment0.parallax;
+            _4121 = fragment0.parallax;
         }
-        float2 st_1 = _3877;
+        float2 st_1 = _4121;
         if (mirrored)
         {
             st_1.x = 1.0 - st_1.x;
         }
-        bool _3906;
+        bool _4150;
         if (subview)
         {
-            _3906 = (material.flags & 16384) == 16384;
+            _4150 = (material.flags & 16384) == 16384;
         }
         else
         {
-            _3906 = subview;
+            _4150 = subview;
         }
-        if (_3906)
+        if (_4150)
         {
             float3 normal = fast::normalize(vertex0.normal);
             float2 param_14 = fragment0.parallax;
@@ -1753,17 +1801,17 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 
         }
         if ((material.flags & 32768) == 32768)
         {
-            float2 _3968;
+            float2 _4212;
             if (subview)
             {
-                _3968 = vertex0.diffusemap;
+                _4212 = vertex0.diffusemap;
             }
             else
             {
-                _3968 = st_1;
+                _4212 = st_1;
             }
-            float2 texcoord = _3968;
-            float2 offset_1 = (textureWarp.sample(textureWarpSmplr, (texcoord + float2((float(_339.ticks) * material.warp.x) * 0.00012500000593718141317367553710938))).xy - float2(0.5)) * material.warp.y;
+            float2 texcoord = _4212;
+            float2 offset_1 = (textureWarp.sample(textureWarpSmplr, (texcoord + float2((float(_348.ticks) * material.warp.x) * 0.00012500000593718141317367553710938))).xy - float2(0.5)) * material.warp.y;
             if (subview)
             {
                 float2 dx = dfdx(vertex0.diffusemap);
@@ -1776,7 +1824,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 
                     {
                         pixels.x = -pixels.x;
                     }
-                    st_1 += (pixels / float2(_339.viewport.zw));
+                    st_1 += (pixels / float2(_348.viewport.zw));
                 }
             }
             else
@@ -1786,8 +1834,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 
         }
         if (subview)
         {
-            float3 _4082 = float3(st_1, float(_3059.subviewLayer));
-            fragment0.diffuseSample = float4(textureSubviews.sample(textureSubviewsSmplr, _4082.xy, uint(rint(_4082.z))).xyz, 1.0);
+            float3 _4326 = float3(st_1, float(_3303.subviewLayer));
+            fragment0.diffuseSample = float4(textureSubviews.sample(textureSubviewsSmplr, _4326.xy, uint(rint(_4326.z))).xyz, 1.0);
         }
         else
         {
@@ -1795,7 +1843,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 
             {
                 float3 param_16 = vertex0.modelPosition;
                 float3 param_17 = vertex0.modelNormal;
-                fragment0.diffuseSample = skyReflection(param_16, param_17, _339, textureSky, textureSkySmplr);
+                fragment0.diffuseSample = skyReflection(param_16, param_17, _348, textureSky, textureSkySmplr);
             }
             else
             {
@@ -1812,52 +1860,52 @@ fragment main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _339 
             }
         }
         fragment0.diffuseSample *= vertex0.color;
-        if (_339.drawVoxels == 2)
+        if (_348.drawVoxels == 2)
         {
             float3 param_20 = vertex0.modelPosition;
             float3 param_21 = fragment0.diffuseSample.xyz;
-            float3 _4142 = voxelHeatTint(param_20, param_21, _339, _1455);
-            fragment0.diffuseSample.x = _4142.x;
-            fragment0.diffuseSample.y = _4142.y;
-            fragment0.diffuseSample.z = _4142.z;
+            float3 _4386 = voxelHeatTint(param_20, param_21, _348, _1708);
+            fragment0.diffuseSample.x = _4386.x;
+            fragment0.diffuseSample.y = _4386.y;
+            fragment0.diffuseSample.z = _4386.z;
         }
         out.outColor = fragment0.diffuseSample;
         if ((material.flags & 65536) == 65536)
         {
             CommonVertex param_22 = vertex0;
             CommonFragment param_23 = fragment0;
-            fragmentLightingLod(param_22, param_23, _339, textureSky, textureSkySmplr, textureMaterial, textureMaterialSmplr, material, _1455, _1472, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureCloudShadows, textureCloudShadowsSmplr, textureDirectionalShadows, textureDirectionalShadowsSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, _3022, _3052, _3059);
+            fragmentLightingLod(param_22, param_23, _348, textureSky, textureSkySmplr, textureMaterial, textureMaterialSmplr, material, _1708, _1725, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureCloudShadows, textureCloudShadowsSmplr, textureDirectionalShadows, textureDirectionalShadowsSmplr, textureShadowAtlas0, textureShadowAtlas0Smplr, textureShadowAtlas1, textureShadowAtlas1Smplr, textureShadowAtlas2, textureShadowAtlas2Smplr, textureShadowAtlas3, textureShadowAtlas3Smplr, textureShadowAtlas4, textureShadowAtlas4Smplr, textureShadowAtlas5, textureShadowAtlas5Smplr, _3266, _3296, _3303);
             fragment0 = param_23;
             float3 light = mix(float3(1.0), fragment0.ambient + fragment0.diffuse, float3(material.lighting));
             float3 param_24 = out.outColor.xyz;
             float3 param_25 = light;
             float3 param_26 = fragment0.specular * material.lighting;
-            float3 _4185 = litColor(param_24, param_25, param_26);
-            out.outColor.x = _4185.x;
-            out.outColor.y = _4185.y;
-            out.outColor.z = _4185.z;
+            float3 _4429 = litColor(param_24, param_25, param_26);
+            out.outColor.x = _4429.x;
+            out.outColor.y = _4429.y;
+            out.outColor.z = _4429.z;
         }
         if ((material.flags & 262144) == 262144)
         {
-            float4 _4205 = out.outColor;
-            float3 _4207 = _4205.xyz + (fragment0.diffuseSample.xyz * material.emissive);
-            out.outColor.x = _4207.x;
-            out.outColor.y = _4207.y;
-            out.outColor.z = _4207.z;
+            float4 _4449 = out.outColor;
+            float3 _4451 = _4449.xyz + (fragment0.diffuseSample.xyz * material.emissive);
+            out.outColor.x = _4451.x;
+            out.outColor.y = _4451.y;
+            out.outColor.z = _4451.z;
         }
         float4 param_27 = out.outColor;
         float param_28 = fragment0.viewDist;
         float3 param_29 = vertex0.modelPosition;
-        fogMaterialStage(param_27, param_28, param_29, _339, textureSky, textureSkySmplr, material);
+        fogMaterialStage(param_27, param_28, param_29, _348, textureSky, textureSkySmplr, material);
         out.outColor = param_27;
     }
-    if (_339.drawVoxels == 1)
+    if (_348.drawVoxels == 1)
     {
         float3 param_30 = vertex0.modelPosition;
-        float3 _4232 = voxelHeat(param_30, _339, _1455);
-        out.outColor.x = _4232.x;
-        out.outColor.y = _4232.y;
-        out.outColor.z = _4232.z;
+        float3 _4476 = voxelHeat(param_30, _348, _1708);
+        out.outColor.x = _4476.x;
+        out.outColor.y = _4476.y;
+        out.outColor.z = _4476.z;
     }
     return out;
 }

@@ -264,7 +264,7 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     if segments is not None and len(segments[0]):
       from . import borders
       near = borders.distance_to_borders(*segments[:4], inp.size[0], pixels_out)
-    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near)
+    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near, grp.plan.road_width)
     if notes:
       notes("detail map", time.time() - began, first.output)
   return grp
