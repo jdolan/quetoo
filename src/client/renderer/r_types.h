@@ -392,6 +392,17 @@ typedef struct {
   Color color;
 
   /**
+   * @brief The stages that the ground's base pass draws in its own fragment, in the order they blend: up to two that darken it by
+   * a texture, and a detail stage, which `R_ResolveMaterialFold` decides at load. `flags` is empty for a material whose stages do not
+   * all fold, and every one of them draws as a pass of its own.
+   */
+  struct {
+    int32_t flags;
+    const RenderStage *darken[2];
+    const RenderStage *detail;
+  } fold;
+
+  /**
    * @brief The variant its textures were resolved in, or empty for none. A material kept for a
    * load pass in another resolves them again in that one.
    */
@@ -3071,6 +3082,11 @@ typedef struct {
    * @brief Whether the pipeline draws a detail stage, with its variant of the fragment shader.
    */
   bool detail;
+
+  /**
+   * @brief Whether the pipeline draws the ground's base pass with its folded stages, which opaque does not blend, and writes the depth that the sprites read.
+   */
+  bool fold;
 
   /**
    * @brief The cached pipeline.
