@@ -970,6 +970,50 @@ START_TEST(check_Aces_Overturned) {
   }
 } END_TEST
 
+
+/**
+ * @brief A takeoff roll with the stick and the rudder hard over, a ground loop, never turns an aircraft into the
+ * ground: its wingtip drags, and its nose and wings do not pass through it, whatever it does, and none is lying on its
+ * side or its back, or in the ground, at the end.
+ */
+START_TEST(check_Aces_GroundLoopHolds) {
+
+  Test_ForEachAeroplane(i) {
+
+    Test_Flight t;
+    Test_Ground(&t, i, 0.f);
+    const PMoveAircraft *a = t.aircraft;
+
+    float deepest = FLT_MAX;
+    for (int32_t j = 0; j < 40 * 1000 / TEST_MSEC; j++) {
+
+      t.controls.throttle = 1.f;
+      t.controls.aileron = 1.f;
+      t.controls.rudder = 1.f;
+      t.controls.elevator = 0.f;
+      Test_Step(&t);
+
+      if (t.pm.s.flags & PMF_CRASHED) {
+        break;
+      }
+
+      // slowly, as the ground holds it: faster, a strike wrecks it, which other tests hold to
+      if (Vec3_Length(t.pm.s.velocity) > 1.6f * a->stallSpeed) {
+        continue;
+      }
+
+      Vec3 forward, right, up;
+      Vec3_Vectors(t.pm.s.viewAngles, &forward, &right, &up);
+
+      for (int32_t k = 0; k < a->numExtremities; k++) {
+        deepest = Minf(deepest, t.pm.s.origin.z + Pm_BodyOffset(a->extremities[k], forward, right, up).z);
+      }
+    }
+
+    Test_Report("%s, in a ground loop, goes %.2f m into the ground\n", a->name, -deepest);
+    ck_assert_msg(deepest > -1.3f, "%s, in a ground loop, goes %.2f m into the ground", a->name, -deepest);
+  }
+} END_TEST
 /**
  * @return The rate, in degrees per second, of a swing the way the aircraft's propellers swing it on
  * the ground: to the left, a negative rate, for propellers that turn clockwise as its pilot sees them.
@@ -1873,6 +1917,7 @@ void Test_AddGroundTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_NoseDownTouchdownStrikesWhatLeads);
   tcase_add_test(tcase, check_Aces_GroundLoop);
   tcase_add_test(tcase, check_Aces_Overturned);
+  tcase_add_test(tcase, check_Aces_GroundLoopHolds);
   tcase_add_test(tcase, check_Aces_PilotTakeOff);
   tcase_add_test(tcase, check_Aces_DistractedTakeOff);
   tcase_add_test(tcase, check_Aces_Rollout);

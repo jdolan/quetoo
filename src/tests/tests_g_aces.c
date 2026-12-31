@@ -181,6 +181,9 @@ void G_ForgetTouches(const GameClient *cl) {
  */
 int32_t testAircraftHits;
 
+void G_AircraftBreakWing(GameAircraftState *s, bool right) {
+}
+
 void G_AircraftHit(const GameEntity *inflictor, const Vec3 point, const Vec3 normal) {
   testAircraftHits++;
 }
