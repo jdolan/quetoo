@@ -2150,6 +2150,10 @@ def add_arguments(p):
   p.add_argument("--quality", type=int, default=90, help="the JPEG's quality (default 90)")
   p.add_argument("--normalmap", metavar="JPEG", help="also write the mega-map's normal map")
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
+  p.add_argument("--detail-image", metavar="PNG",
+                 help="also write the detail map the engine's detail stage reads (see `detailmap`): one for all the seasons, beside the ground's pictures")
+  p.add_argument("--detail-pixels", type=int, metavar="N", default=0,
+                 help="the detail map's size in pixels, or 0 for the ground's, at most 4096")
   p.add_argument("--height-image", metavar="IMAGE",
                  help="also write the relief's height, a grayscale image that the engine writes into the normal map's "
                       "alpha, where parallax reads it: name it for the ground's diffusemap, as `ground_height.jpg` for "

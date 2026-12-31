@@ -94,6 +94,10 @@ def main(argv=None) -> int:
   if argv[0] in ("-h", "--help"):
     print(usage())
     return 0
+  if argv[0] == "tiles":
+    # the grounds in tiles, a program of its own: it cuts its own arguments at each `--`
+    from . import tiled
+    return tiled.main(argv[1:])
   if argv[0] not in COMMANDS:
     print(f"terrainfu: unknown subcommand {argv[0]!r}, one of {', '.join(COMMANDS)}", file=sys.stderr)
     return 2

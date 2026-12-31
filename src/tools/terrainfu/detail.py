@@ -147,6 +147,38 @@ def rings(centers, shape, size: float, radius: float):
   return out
 
 
+def land_layers(terrain, city, front, size: float, centers=()):
+  """What a map's land is, from its terrain map (roads R, woods G, water B), city and front masks over `size` units: the distances from the roads', the
+  water's and the woods' edges, the villages' streets, the open land where trees and hedges may stand, and how near a village each pixel is."""
+  from types import SimpleNamespace
+  n = terrain.shape[0]
+  texel = size / n
+  roads, woods, water = terrain[..., 0], terrain[..., 1], terrain[..., 2]
+
+  def away(mask):
+    return distance_outside(mask, texel)
+
+  # the water's from the outer edge of its paint, which a river painted with a soft brush fades to
+  road_d, water_d, woods_d = away(roads >= 0.3), away(water >= 0.05), away(woods >= 0.5)
+  # the villages' streets, where their houses stand, and the land about them
+  streets = rings(centers, roads.shape, size, VILLAGE_RADIUS)
+  built = city | (streets & (road_d < 60.0))
+  # the open land: off the woods, the city, the villages and the front
+  open_land = (woods < 0.5) & ~built & (front < 0.2)
+  # how near a village, 1 in its streets and fading over a few hundred units beyond them
+  near_village = np.exp(-away(streets) / 400.0) if len(centers) else np.zeros((n, n), np.float32)
+  return SimpleNamespace(road_d=road_d, water_d=water_d, woods_d=woods_d, streets=streets, built=built, open_land=open_land, near_village=near_village,
+                         hedge_gate=open_land & (road_d > 4.0) & (water_d > 4.0))
+
+
+def hedge_share(n: int, size: float, seed: int, hedges: float, near_village):
+  """The share of the parcels' edges that are hedged, at each pixel of a map `n` across: it wanders over the country, from open field to close hedged
+  pasture, and is the more about the villages, whose closes are hedged. `near_village` is 1 in a village's streets and fades beyond them (zeros for none).
+  The painter's hedgerows (`detail`) and `borders.parcel_borders`, which places the models, both decide from it."""
+  region = noise(np.random.default_rng([seed, 83, 6]), n, size, 2500.0)
+  return np.clip(hedges * (0.3 + 1.4 * np.clip(region + 0.5, 0.0, 1.0)) + 0.5 * near_village, 0.0, 0.95)
+
+
 def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: float = 0.3, roadside: float = 0.55,
            riverside: float = 0.7, copses: float = 0.25, orchards: float = 0.55, edge_cell: float = 0.0,
            centers=()) -> dict:
@@ -172,15 +204,8 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   def away(mask):
     return distance_outside(mask, texel)
 
-  # the water's from the outer edge of its paint, which a river painted with a soft brush fades to
-  road_d, water_d, woods_d = away(roads >= 0.3), away(water >= 0.05), away(woods >= 0.5)
-  # the villages' streets, where their houses stand, and the land about them
-  streets = rings(centers, roads.shape, size, VILLAGE_RADIUS)
-  built = city | (streets & (road_d < 60.0))
-  # the open land: off the woods, the city, the villages and the front
-  open_land = (woods < 0.5) & ~built & (front < 0.2)
-  # how near a village, 1 in its streets and fading over a few hundred units beyond them
-  near_village = np.exp(-away(streets) / 400.0) if len(centers) else np.zeros((n, n), np.float32)
+  land = land_layers(terrain, city, front, size, centers)
+  road_d, water_d, woods_d, streets, open_land, near_village = (land.road_d, land.water_d, land.woods_d, land.streets, land.open_land, land.near_village)
 
   def own(k: int):
     return np.random.default_rng([seed, 83, k])
@@ -215,8 +240,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
   # trees in the hedgerows along a share of the parcels' edges, each edge whole or not at all, by a hash of the two
   # parcels it parts. The share wanders over the country, from open field to close hedged pasture, and is the more
   # about the villages, whose closes are hedged
-  region = noise(own(6), n, size, 2500.0)
-  share = np.clip(hedges * (0.3 + 1.4 * np.clip(region + 0.5, 0.0, 1.0)) + 0.5 * near_village, 0.0, 0.95)
+  share = hedge_share(n, size, seed, hedges, near_village)
   parcels = Parcels(np.random.default_rng(seed), (size, size), preset["parcel"])
   hedge = np.zeros((n, n), np.float32)
   for row in range(0, n, 256):
@@ -227,7 +251,7 @@ def detail(terrain, city, front, size: float, seed: int, preset: dict, hedges: f
     kept = hash_keys(np.minimum(a, b), np.maximum(a, b), np.full(a.shape, seed)) < share[mr, mc]
     hedge[row:row + 256] = cover(edge, row_half(3.5), texel) * kept
   out["forest-hedges"] = hedge * (open_land & (road_d > 4.0) & (water_d > 4.0))
-  del hedge, share, region
+  del hedge, share
 
   # trees lining a share of the roads at their edges, in long stretches, outside the villages
   out["forest-roadside"], _ = roadside_layer(road_d, water_d, open_land, streets, roadside_noise(seed, n, size), texel, roadside)

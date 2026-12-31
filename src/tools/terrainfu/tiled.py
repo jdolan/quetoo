@@ -229,6 +229,13 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     return grp
   first_pic = pics[0]
   grp.plan = planmod.make_plan(inp, first_pic.preset, first_pic.seed, inp.coarse_front, notes=(lambda n, s: notes(n, s, first.output)) if notes else None)
+  detail_args = next((a for a in argl if getattr(a, "detail_image", None)), None)
+  if detail_args is not None:
+    from . import detailmap
+    began = time.time()
+    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, detail_args.detail_pixels or min(inp.pixels, 4096))
+    if notes:
+      notes("detail map", time.time() - began, first.output)
   texel = inp.size[0] / inp.pixels
   want_relief = any(p.relief for p in pics)
   if want_relief:
@@ -247,34 +254,41 @@ def prepare_group(argl, notes=None, allocate: bool = True):
   return grp
 
 
+def _plan_main(argl, folder: str, index: int, send):
+  """What the planning child does: plans the group, spills what its tiles read, and sends the group, the lattices and the measures, and what it timed."""
+  from . import ground as g
+  from . import country
+  heard = []
+  try:
+    grp = prepare_group(argl, lambda name, seconds, output=None: heard.append((name, seconds, output)), allocate=False)
+    if not grp.whole:
+      spill_group(grp, folder, index)
+    send.send((None, grp, dict(g.LATTICES), dict(country._GLOBAL), heard))
+  except BaseException:
+    import traceback
+    send.send((traceback.format_exc(), None, None, None, heard))
+  finally:
+    send.close()
+
+
 def plan_in_child(argl, notes, folder: str, index: int):
   """A group, planned by a process of its own that writes what the tiles read to files under `folder` and ends: the process that forks the workers holds the
   names of the files and maps them, and none of the planning's memory, which is gigabytes of what the allocator will not give back. Returns the group,
-  and sets the lattices and measures that its tiles draw on."""
+  and sets the lattices and measures that its tiles draw on.
+
+  The child is started afresh, not forked: a fork of a process with other threads running (quemap's, or the encoders') may inherit a lock held for ever."""
   from . import ground as g
   from . import country
-  ctx = multiprocessing.get_context("fork")
+  ctx = multiprocessing.get_context("spawn")
   receive, send = ctx.Pipe(duplex=False)
-
-  def work():
-    receive.close()
-    heard = []
-    try:
-      grp = prepare_group(argl, lambda name, seconds, output=None: heard.append((name, seconds, output)), allocate=False)
-      if not grp.whole:
-        spill_group(grp, folder, index)
-      send.send((None, grp, dict(g.LATTICES), dict(country._GLOBAL), heard))
-    except BaseException as e:
-      import traceback
-      send.send((traceback.format_exc(), None, None, None, heard))
-    finally:
-      send.close()
-    os._exit(0)
-
-  child = ctx.Process(target=work)
+  child = ctx.Process(target=_plan_main, args=(argl, folder, index, send))
   child.start()
   send.close()
-  error, grp, lattices, measures, heard = receive.recv()
+  try:
+    error, grp, lattices, measures, heard = receive.recv()
+  except EOFError:
+    child.join()
+    raise RuntimeError(f"terrainfu tiles: the planning process ended without a word (exit {child.exitcode})")
   child.join()
   for name, seconds, output in heard:
     notes(name, seconds, output)
@@ -450,7 +464,7 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
     times[name] = times.get(name, 0.0) + seconds
 
   folder = tempfile.mkdtemp(prefix="terrainfu-")
-  encoders = ThreadPoolExecutor(2, thread_name_prefix="encode")
+  encoders = None
   futures = []
   maps = {}  # the map's pictures, as arrays, for the moat's
   try:
@@ -458,14 +472,20 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
     ordered = sorted(group_jobs(jobs), key=lambda argl: bool(getattr(argl[0], "edge_map", None)))
     for index, argl in enumerate(ordered):
       mark = time.time()
+      # no thread of this process is alive when it forks the workers: a fork of a threaded process may inherit a lock held for ever. The last group's
+      # pictures are written first
+      mark_wait = time.time()
+      for f in futures:
+        f.result()
+      futures.clear()
+      if encoders is not None:
+        encoders.shutdown()
+        encoders = None
+      times["encoding"] += time.time() - mark_wait
       from . import ground as g
       if any(g.unwindowed(g.PRESETS[a.preset]) for a in argl):
         grp = prepare_group(argl, notes)  # painted whole, in this process
       else:
-        # a process forked while a thread of this one is encoding may inherit a lock that is held for ever: the pictures are let be written first
-        for f in futures:
-          f.result()
-        futures.clear()
         grp = plan_in_child(argl, notes, folder, index)
       GROUPS = [grp]
       times["planning"] += time.time() - mark
@@ -487,6 +507,7 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
       else:
         for pic in grp.pics:
           maps[os.path.abspath(pic.args.output)] = pic.rgb.array
+      encoders = ThreadPoolExecutor(2, thread_name_prefix="encode")
       for pic in grp.pics:
         futures.append(encoders.submit(encode, pic, written))
       times["encoding"] += time.time() - mark
@@ -501,7 +522,8 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
       f.result()
     times["encoding"] += time.time() - mark
   finally:
-    encoders.shutdown()
+    if encoders is not None:
+      encoders.shutdown()
     shutil.rmtree(folder, ignore_errors=True)
   times["total"] = time.time() - began
   return times
@@ -533,3 +555,41 @@ def report_heights(grp, log):
     log(f"terrainfu ground: the height is the relief less its {args.height_detail:g} m blur, from {depth[0]:+g} m (black, {100 * pic.black / texels:.1f}% of it) "
         f"to {depth[1]:+g} m (white, {100 * pic.white / texels:.1f}%): `parallax {g.true_parallax(depth, texel):.2f}` shifts the ground as deep, at {texel:.2f} m a texel; "
         f"flat ground lies at {g.flat_height(depth):.3f} of it, `parallax_plane {g.flat_height(depth):.3f}`")
+
+
+def main(argv):
+  """`terrainfu tiles [--tile N] [--workers N] -- <ground arguments> -- <ground arguments> ...`: the grounds, in tiles, by a program of its own, as acemap runs them.
+  It prints a line, `written PATH`, to its standard output as each picture is in place, which is what quemap's early start waits for."""
+  import argparse
+  from . import ground as g
+
+  parser = argparse.ArgumentParser(prog="terrainfu tiles", description=main.__doc__)
+  parser.add_argument("--tile", type=int, default=512, help="the tile's size in texels (default 512)")
+  parser.add_argument("--workers", type=int, default=0, help="the workers painting a group's tiles (default: the cores, less two for quemap)")
+  head, *chunks = _split(argv)
+  options = parser.parse_args(head)
+  jobs = []
+  for chunk in chunks:
+    sub = argparse.ArgumentParser()
+    g.add_arguments(sub)
+    jobs.append(sub.parse_args(chunk))
+  if not jobs:
+    parser.error("no pictures: put each picture's `terrainfu ground` arguments after a `--`")
+  workers = options.workers or max(1, (os.cpu_count() or 4) - 2)
+
+  def written(path):
+    print(f"written {path}", flush=True)
+
+  run(jobs, workers=workers, tile=options.tile, written=written)
+  return 0
+
+
+def _split(words):
+  """`words` cut at each `--`: what comes before the first, and each command after one."""
+  parts = [[]]
+  for w in words:
+    if w == "--":
+      parts.append([])
+    else:
+      parts[-1].append(w)
+  return parts
