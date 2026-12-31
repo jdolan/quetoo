@@ -17,7 +17,7 @@ import sys
 
 from .brushes import TerrainError
 from .ringheights import SEED, coarse_land
-from .ringlines import DEPTH, LEVEL, RIVER_LENGTH, add_river_arguments, describe, exits, lay_courses, profile_of_heightmap, river_rules, river_shape, world_courses  # noqa: F401
+from .ringlines import DEPTH, add_river_arguments, describe, exits, lay_courses, profile_of_heightmap, river_rules, river_shape, world_courses  # noqa: F401
 
 WAVELENGTHS = (4000.0, 1600.0, 700.0, 300.0)
 WOODS = 0.12

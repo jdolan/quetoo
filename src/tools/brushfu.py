@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from itertools import combinations
 from math import atan2, cos, gcd, hypot, radians, sin
 
-from mapfile import CAULK, SCALE, Brush, Entity, Face, cross3, dot3, face_line, sub3, write_map
+from mapfile import SCALE, Brush, Entity, Face, cross3, dot3, face_line, sub3, write_map
 
 
 class BrushError(ValueError):

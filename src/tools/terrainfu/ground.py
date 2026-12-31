@@ -1451,7 +1451,7 @@ def unwindowed(preset: dict):
 
 def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int, front=None, city=None,
            garden_city=None, snowline=None, buildings=None, boxes=(), survey=None, houses=None, roughness=1.0, road_widths=None,
-           rails=None, coarse_front=False, fields_size=None, win=None, plan=None):
+           rails=None, coarse_front=False, fields_size=None, win=None, plan=None, measures=None):
   """The mega-map, `pixels` square, as an array of RGB from 0 to 1; the height of the crops, their rows
   and the hedges at its texels, in units; and the terrain map's roads, woods and rivers at them, as the
   woods are painted, or None without a terrain map.
@@ -1613,7 +1613,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
 
   # the chalk on the rises, the damp in the hollows, and a crop's blotches
   if "lie" in preset:
-    country.lie(colour, heights, size, z_range, preset, seed, win, None if plan is None else plan.lie_std)
+    country.lie(colour, heights, size, z_range, preset, seed, win, None if plan is None else plan.lie_std, measures)
   if tracks:
     paint(track * 0.85, tracks[0])
     crops *= 1.0 - 0.6 * track
@@ -1700,13 +1700,13 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     del strata, pasture
   high_water = None
   if "terraces" in preset or "summits" in preset or "planted" in preset:
-    land_ = country._land(heights, size, z_range, pixels, win=win)
+    land_ = country._land(heights, size, z_range, pixels, win=win, measures=measures)
     if "planted" in preset:
-      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm, roughness, win)
+      country.planted(colour, crops, heights, size, z_range, preset, seed, land_, farm, roughness, win, measures)
     if "terraces" in preset:
-      country.terraces(colour, crops, heights, size, z_range, preset, seed, land_, win)
+      country.terraces(colour, crops, heights, size, z_range, preset, seed, land_, win, measures)
     if "summits" in preset:
-      high_water = country.summits(colour, crops, heights, size, z_range, preset, seed, land_, win, None if plan is None else plan.summit_ponds)
+      high_water = country.summits(colour, crops, heights, size, z_range, preset, seed, land_, win, None if plan is None else plan.summit_ponds, measures)
     del land_
   if rise is not None:
     s = snowline + rise
@@ -1754,7 +1754,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
                    kept_mask(airfields, size, 2048) if airfields else None, through, win,
                    None if plan is None else plan.girdle)
   if ruins:
-    country.rubble(colour, crops, ruins, size, preset, seed, through, win)
+    country.rubble(colour, crops, ruins, size, preset, seed, through, win, measures)
   if "scatter" in preset and front is not None:
     if plan is not None:
       country.holes(colour, crops, front, None, size, preset, seed, through, win, plan.holes)
@@ -1824,10 +1824,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     if high_water is not None:
       standing_water = high_water if standing_water is None else np.maximum(standing_water, high_water)
     if "flood" in preset:
-      under = country.flood(colour, heights, rivers, size, z_range, preset, seed, win)
+      under = country.flood(colour, heights, rivers, size, z_range, preset, seed, win, measures)
       standing_water = under if standing_water is None else np.maximum(standing_water, under)
     if "ponds" in preset and whole:
-      pond = country.ponds(colour, crops, whole, size, preset, seed, win)
+      pond = country.ponds(colour, crops, whole, size, preset, seed, win, measures)
       standing_water = pond if standing_water is None else np.maximum(standing_water, pond)
     # the terrain map keeps its woods off the roads and rivers that cross them, but the forest floor runs
     # on under their edges, so that the water and the roads, painted over it, meet it without a seam
@@ -2232,12 +2232,13 @@ class Inputs:
     return dict(heights=self.heights, terrain=self.terrain, size=self.size, z_range=self.z_range, pixels=self.pixels, preset=preset, seed=seed,
                 front=self.front, city=self.city, garden_city=self.garden_city, snowline=self.snowline, buildings=self.built, boxes=self.boxes,
                 survey=self.survey, houses=self.houses, roughness=self.roughness, road_widths=self.road_widths, rails=self.rails,
-                coarse_front=self.coarse_front, fields_size=self.fields_size, **more)
+                coarse_front=self.coarse_front, fields_size=self.fields_size, measures=self.measures, **more)
 
 
 def load_inputs(args) -> Inputs:
   """Reads what `ground` is painted from, as `terrainfu ground`'s arguments name it. Raises `GroundError` for what is wrong with them."""
   inp = Inputs()
+  inp.measures = {}  # what the tiles' pieces measure of the whole picture, once: see `country._global`
   inp.size, inp.z_range, inp.pixels = args.size, args.z_range, args.pixels
   # float32 holds an 8 or 16 bit image to a part in 10 million, and halves the memory of the moat's world-sized maps
   inp.heights = load_gray(args.heightmap, GroundError).astype(np.float32)

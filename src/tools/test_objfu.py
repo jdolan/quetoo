@@ -9,7 +9,7 @@ import pygame
 from md3 import Md3Model, Md3Surface
 from md3fu import Animation
 from objfu import (ConfigPreview, FlyCamera, ITEM_MAXS, ITEM_MINS, default_config, find_models, ground_config, item_layout,
-                   load_muzzle, model_config, parse_model_config, replace_model_section, save_muzzle,
+                   load_muzzle, parse_model_config, replace_model_section, save_muzzle,
                    load_player, main, model_bounds, orbit_offset, pan_delta, parse_mesh_config, pick_box, resolve_obj_args, transform_vertices, view_coverage, view_guide, view_reference, view_reference_models, view_references, view_silhouette, view_transform, view_vertical_fov)
 
 

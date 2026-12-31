@@ -15,7 +15,9 @@
   ring-heights makes the heights of the land beyond a map's edge, the ring, over the whole world square
   ring-world  makes the world's heightmap and terrain map, for ground to paint the ring from
   ring        stands that land as coarse brushes of its own, beyond the map's, and the sky box about it
+  treeline    makes the mask of a belt of trees that straddles a map's edge, over the seam between its ground and its ring's
   ground      paints the ground's texture, and its normal and specular maps, from the heightmap and terrain map
+  tiles       paints the ground's pictures in tiles, with the detail map and the borders' lines: what acemap runs, `terrainfu tiles -- ground ARGS -- ground ARGS`
   front       draws no man's land's mask, from a few points, for `ground`, `mask` and `chart --front`, and the woods
   roadnet     writes a map's roads between its hubs as path_corner chains for the vehicles that drive on them
   bridges     finds where those roads go over rivers, and lists the decks that carry them, for bridgefu and roadnet
@@ -79,10 +81,17 @@ COMMANDS = {
 }
 
 
+# `tiles` is no module's `run` here: it cuts its own arguments at each `--`, so `main` hands it over before the parser, and `usage` names it
+TILES = "Paint the ground's pictures in tiles, with the detail map and the borders' lines, as acemap runs them: `terrainfu tiles --tile N -- ground ARGS -- ground ARGS`."
+
+
 def usage() -> str:
+  names = [*COMMANDS, "tiles"]
+  width = max(len(name) for name in names) + 2
   lines = ["usage: terrainfu SUBCOMMAND [OPTIONS]", "", "subcommands:"]
   for name, (_, summary) in COMMANDS.items():
-    lines.append(f"  {name:<8}{summary}")
+    lines.append(f"  {name:<{width}}{summary}")
+  lines.append(f"  {'tiles':<{width}}{TILES}")
   return "\n".join(lines)
 
 
@@ -99,7 +108,7 @@ def main(argv=None) -> int:
     from . import tiled
     return tiled.main(argv[1:])
   if argv[0] not in COMMANDS:
-    print(f"terrainfu: unknown subcommand {argv[0]!r}, one of {', '.join(COMMANDS)}", file=sys.stderr)
+    print(f"terrainfu: unknown subcommand {argv[0]!r}, one of {', '.join([*COMMANDS, 'tiles'])}", file=sys.stderr)
     return 2
 
   name, (module, summary) = argv[0], COMMANDS[argv[0]]

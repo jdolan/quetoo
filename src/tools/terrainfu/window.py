@@ -87,11 +87,6 @@ class Wrapped:
     return ("wrapped", self.pixels, self.r0, self.r1, self.c0, self.c1)
 
 
-def whole_of(pixels_or_window):
-  """A window of the whole picture, from its width, or the window given."""
-  return pixels_or_window if isinstance(pixels_or_window, Window) else Window(int(pixels_or_window))
-
-
 def keyed_normal(words, win: Window, dtype=np.float32):
   """Standard normal numbers at the window's texels, each from its place in the picture and the `words` that name the detail, alone: the same
   texel has the same number in any window. They are drawn in blocks of `KEY_BLOCK` texels square, each block from a stream of its own."""

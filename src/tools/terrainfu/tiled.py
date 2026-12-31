@@ -16,17 +16,13 @@ import os
 import sys
 import shutil
 import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from types import SimpleNamespace
 
 import numpy as np
 
 from . import par
 from .window import Window, MEMO
-
-PREPARE_NOTES = {}
 
 
 def _reopen(path, dtype, shape):
@@ -134,7 +130,6 @@ def spill_group(grp, folder: str, index: int):
           setattr(plan, name, (tuple(once(v, f"plan-{name}-{k}") for k, v in enumerate(value[0])), value[1]))
   if grp.broad is not None:
     grp.broad = once(grp.broad, "broad")
-  from . import country
 
   def spilled(value, name):
     if isinstance(value, np.ndarray) and value.nbytes >= SPILL_MIN:
@@ -143,9 +138,9 @@ def spill_group(grp, folder: str, index: int):
       return tuple(spilled(v, f"{name}-{k}") for k, v in enumerate(value))
     return value
 
-  # what the pieces measured of the whole picture, once, for every tile
-  for n, (key, value) in enumerate(list(country._GLOBAL.items())):
-    country._GLOBAL[key] = spilled(value, f"global-{index}-{n}")
+  # what the pieces measured of the whole picture, once, for every tile: the inputs' own, which travel with the group
+  for n, (key, value) in enumerate(list(inp.measures.items())):
+    inp.measures[key] = spilled(value, f"measure-{index}-{n}")
   for key, hit in list(g.LATTICES.items()):
     if isinstance(hit[0], np.ndarray) and hit[0].nbytes >= SPILL_MIN:
       g.LATTICES[key] = (spill(hit[0], folder, f"lattice-{abs(hash(key))}"), hit[1], hit[2])
@@ -178,16 +173,14 @@ class Picture:
 class Group:
   """The pictures that are painted over one heightmap and one terrain, the seasons of it, with what they share."""
 
-  def __init__(self, key, pics, inp):
-    self.key, self.pics, self.inp = key, pics, inp
+  def __init__(self, pics, inp):
+    self.pics, self.inp = pics, inp
     self.plan = self.broad = None
     self.halo = 0
-    self.done = 0
-    self.count = 0
     self.whole = []  # what in its presets is not yet painted in tiles, if it is painted whole
 
 
-GROUPS = []  # inherited by the workers, which are forked after they are made
+GROUP = None  # the group being painted: inherited by the workers, which are forked after it is made
 
 
 def group_key(args):
@@ -223,7 +216,7 @@ def prepare_group(argl, notes=None, allocate: bool = True):
       preset = {**preset, "front_earth": tuple(args.front_earth)}
     seed = preset["seed"] if args.seed is None else args.seed
     pics.append(Picture(args, preset, seed, inp.pixels, allocate))
-  grp = Group(group_key(first), pics, inp)
+  grp = Group(pics, inp)
   grp.whole = sorted({k for p in pics for k in g.unwindowed(p.preset)})
   if grp.whole:
     return grp
@@ -245,11 +238,11 @@ def prepare_group(argl, notes=None, allocate: bool = True):
   if notes:
     notes("lattices", time.time() - began, first.output)
   # (after the lattices, one of which holds where the hedges stand) the models' lines, the parcels' borders that carry a hedge or a wall, and the detail map, which holds their distance
+  from . import borders
   borders_args = next((a for a in argl if getattr(a, "borders_dat", None)), None)
   detail_args = next((a for a in argl if getattr(a, "detail_image", None)), None)
   segments = None
   if (borders_args or detail_args) and not getattr(first, "edge_map", None):
-    from . import borders
     began = time.time()
     segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], g.WALL_SHARE, preset=first_pic.preset)
     if segments is not None and borders_args:
@@ -262,10 +255,8 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     pixels_out = detail_args.detail_pixels or min(inp.pixels, 4096)
     near = None
     if segments is not None and len(segments[0]):
-      from . import borders
       hedged = segments[4] != borders.ORCHARD  # a row of orchard trees has no foot of its own to darken
       near = borders.distance_to_borders(*(a[hedged] for a in segments[:4]), inp.size[0], pixels_out)
-    from . import borders
     land = borders.land_of_inputs(inp, inp.size[0], pixels_out)
     detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near, grp.plan.road_width,
                            None if land is None else land.built)
@@ -275,18 +266,17 @@ def prepare_group(argl, notes=None, allocate: bool = True):
 
 
 def _plan_main(argl, folder: str, index: int, send):
-  """What the planning child does: plans the group, spills what its tiles read, and sends the group, the lattices and the measures, and what it timed."""
+  """What the planning child does: plans the group, spills what its tiles read, and sends the group, the lattices, and what it timed."""
   from . import ground as g
-  from . import country
   heard = []
   try:
     grp = prepare_group(argl, lambda name, seconds, output=None: heard.append((name, seconds, output)), allocate=False)
     if not grp.whole:
       spill_group(grp, folder, index)
-    send.send((None, grp, dict(g.LATTICES), dict(country._GLOBAL), heard))
+    send.send((None, grp, dict(g.LATTICES), heard))
   except BaseException:
     import traceback
-    send.send((traceback.format_exc(), None, None, None, heard))
+    send.send((traceback.format_exc(), None, None, heard))
   finally:
     send.close()
 
@@ -294,18 +284,17 @@ def _plan_main(argl, folder: str, index: int, send):
 def plan_in_child(argl, notes, folder: str, index: int):
   """A group, planned by a process of its own that writes what the tiles read to files under `folder` and ends: the process that forks the workers holds the
   names of the files and maps them, and none of the planning's memory, which is gigabytes of what the allocator will not give back. Returns the group,
-  and sets the lattices and measures that its tiles draw on.
+  and sets the lattices that its tiles draw on; the measures are the group's own (`inp.measures`).
 
   The child is started afresh, not forked: a fork of a process with other threads running (quemap's, or the encoders') may inherit a lock held for ever."""
   from . import ground as g
-  from . import country
   ctx = multiprocessing.get_context("spawn")
   receive, send = ctx.Pipe(duplex=False)
   child = ctx.Process(target=_plan_main, args=(argl, folder, index, send))
   child.start()
   send.close()
   try:
-    error, grp, lattices, measures, heard = receive.recv()
+    error, grp, lattices, heard = receive.recv()
   except EOFError:
     child.join()
     raise RuntimeError(f"terrainfu tiles: the planning process ended without a word (exit {child.exitcode})")
@@ -315,23 +304,17 @@ def plan_in_child(argl, notes, folder: str, index: int):
   if error:
     raise RuntimeError("terrainfu tiles: planning failed:\n" + error)
   g.LATTICES.update(lattices)
-  country._GLOBAL.update(measures)
   for pic in grp.pics:
     pic.allocate()
   return grp
 
 
-def prepare(jobs, notes=None):
-  """The groups of `jobs`, each prepared: for a look at the planning alone."""
-  return [prepare_group(argl, notes) for argl in group_jobs(jobs)]
-
-
-def paint_tile(task):
-  """One tile of one group in all its seasons: written to the shared arrays. Returns the group and the height image's black and white texels, by season."""
+def paint_tile(tile):
+  """One tile of the group in all its seasons: written to the shared arrays. Returns the height image's black and white texels, by season."""
   from . import ground as g
   from .ringedge import soften_at_edge
-  gi, (r0, r1, c0, c1) = task
-  grp = GROUPS[gi]
+  r0, r1, c0, c1 = tile
+  grp = GROUP
   inp = grp.inp
   pixels = inp.pixels
   win = Window.around(pixels, (r0, r1), (c0, c1), grp.halo)
@@ -361,7 +344,7 @@ def paint_tile(task):
     counts.append((black, white))
     del crops, masks
   MEMO.clear()
-  return gi, counts
+  return counts
 
 
 def paint_whole(grp):
@@ -439,7 +422,7 @@ def encode(pic, written=None, rgb=True):
       written(path)
 
 
-def carry_moat(grp, maps, log):
+def carry_moat(grp, maps):
   """The moat's ground carries the map's own colours past the map's edge (`--edge-map`), as `terrainfu ground` does after it has painted: from the map's picture
   of the same season, the arrays that the tiles wrote."""
   from . import ground as g
@@ -488,7 +471,8 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
   futures = []
   maps = {}  # the map's pictures, as arrays, for the moat's
   try:
-    global GROUPS
+    global GROUP
+    from . import ground as g
     ordered = sorted(group_jobs(jobs), key=lambda argl: bool(getattr(argl[0], "edge_map", None)))
     for index, argl in enumerate(ordered):
       mark = time.time()
@@ -502,12 +486,11 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
         encoders.shutdown()
         encoders = None
       times["encoding"] += time.time() - mark_wait
-      from . import ground as g
       if any(g.unwindowed(g.PRESETS[a.preset]) for a in argl):
         grp = prepare_group(argl, notes)  # painted whole, in this process
       else:
         grp = plan_in_child(argl, notes, folder, index)
-      GROUPS = [grp]
+      GROUP = grp
       times["planning"] += time.time() - mark
       name = os.path.basename(argl[0].output)
       mark = time.time()
@@ -523,7 +506,7 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
       mark = time.time()
       moat = any(getattr(p.args, "edge_map", None) for p in grp.pics)
       if moat:
-        carry_moat(grp, maps, log)
+        carry_moat(grp, maps)
       else:
         for pic in grp.pics:
           maps[os.path.abspath(pic.args.output)] = pic.rgb.array
@@ -534,7 +517,7 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
       report_heights(grp, log)
       # what the group planned is let go before the next is planned
       grp.plan = grp.broad = None
-      from . import ground as g
+      grp.inp.measures.clear()
       g.LATTICES.clear()
       release_memory()
     mark = time.time()
@@ -552,11 +535,9 @@ def run(jobs, workers: int = None, tile: int = 512, log=None, written=None):
 def paint_tiles(grp, workers: int, tile: int, log):
   """A group's tiles, on `workers` processes forked now, so that they read its plan as it stands."""
   tl = tiles_of(grp.inp.pixels, tile)
-  grp.count = len(tl)
   ctx = multiprocessing.get_context("fork")
   with ctx.Pool(workers, initializer=_worker_start, maxtasksperchild=5) as pool:
-    for gi, counts in pool.imap_unordered(paint_tile, [(0, t) for t in tl], chunksize=1):
-      grp.done += 1
+    for counts in pool.imap_unordered(paint_tile, tl, chunksize=1):
       for pic, (b, w) in zip(grp.pics, counts):
         pic.black += b
         pic.white += w

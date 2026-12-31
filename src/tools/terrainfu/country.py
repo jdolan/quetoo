@@ -48,18 +48,15 @@ def _enlarge(image, pixels, win=None, origin=(0, 0, None)):
   return par.map_grid(image, k_r, k_c, 1, "nearest").astype(np.float32, copy=False)
 
 
-_GLOBAL = {}  # what is the same for every tile of a process, small, made once: keyed by the arrays it is made from
-
-
-def _global(key, make):
-  hit = _GLOBAL.get(key)
+def _global(measures, key, make):
+  """What is the same for every tile of a picture, made once: in `measures`, the dict that the picture's inputs own (`ground.Inputs.measures`), under a key that
+  names the measure and what it depends on besides the inputs, which are the store's. Without `measures`, it is made each time."""
+  if measures is None:
+    return make()
+  hit = measures.get(key)
   if hit is None:
-    hit = _GLOBAL[key] = make()
+    hit = measures[key] = make()
   return hit
-
-
-def _array_key(a):
-  return (a.__array_interface__["data"][0], a.shape, float(a.sum()))
 
 
 def half_window(win, half: int, margin: int):
@@ -78,7 +75,7 @@ def lie_margin(size, half: int) -> int:
   return int(np.ceil(2.0 * 16.0 / (size[0] / half))) + 3
 
 
-def lie_pattern(heights, size, z_range, preset: dict, seed: int, hwin, half: int):
+def lie_pattern(heights, size, z_range, preset: dict, seed: int, hwin, half: int, measures=None):
   """What `lie` measures: the chalk's pattern, before it is divided by its own deviation, over the window `hwin` of a picture `half` texels square, the
   convexity there, from the lie of the land, and the stream that it drew from, in the state that `lie` goes on from."""
   from .par import gaussian_filter, map_coordinates
@@ -87,7 +84,7 @@ def lie_pattern(heights, size, z_range, preset: dict, seed: int, hwin, half: int
   lo, hi = z_range
   texel = size[0] / half
 
-  def measures():
+  def made():
     land = (lo + (hi - lo) * heights).astype(np.float32)
     spacing = size[0] / (land.shape[1] - 1)
     near = gaussian_filter(land, 24.0 / spacing)
@@ -95,7 +92,7 @@ def lie_pattern(heights, size, z_range, preset: dict, seed: int, hwin, half: int
     gy, gx = np.gradient(near, spacing)
     return land.shape, gx, gy, relief
 
-  shape, gx, gy, relief = _global(("lie", _array_key(heights), tuple(z_range), settings["span"], tuple(size)), measures)
+  shape, gx, gy, relief = _global(measures, ("lie", tuple(z_range), settings["span"], tuple(size)), made)
   rows = ((hwin.rows() + 0.5) / half * (shape[0] - 1)).astype(np.float32)
   cols = ((hwin.cols() + 0.5) / half * (shape[1] - 1)).astype(np.float32)
   east, south, convex = (par.map_grid(a, rows, cols, 1, "nearest") for a in (gx, gy, relief))
@@ -116,7 +113,7 @@ def lie_pattern(heights, size, z_range, preset: dict, seed: int, hwin, half: int
   return pattern, convex, rng
 
 
-def lie(colour, heights, size, z_range, preset: dict, seed: int, win=None, stats=None):
+def lie(colour, heights, size, z_range, preset: dict, seed: int, win=None, stats=None, measures=None):
   """Paints what the lie of the land shows in the fields, from a heightmap whose corner pixels lie on the terrain's
   corners: convex ground, the rises and the shoulders of slopes, shows its chalk, and concave ground stays damp.
   The patches are drawn at half the texture's texels, over the window and the margin that the pattern reads; `stats`, the pattern's deviation over the
@@ -130,7 +127,7 @@ def lie(colour, heights, size, z_range, preset: dict, seed: int, win=None, stats
   # the patches are drawn at half the texture's texels, which holds what is ten units and more across
   half = max(pixels // 2, 16)
   hwin = half_window(win, half, lie_margin(size, half))
-  pattern, convex, rng = lie_pattern(heights, size, z_range, preset, seed, hwin, half)
+  pattern, convex, rng = lie_pattern(heights, size, z_range, preset, seed, hwin, half, measures)
   deviation = stats if stats is not None else float(pattern.std())
   pattern /= np.float32(2.0 * deviation + 1e-6)
 
@@ -595,7 +592,7 @@ def ditches(colour, crops, edges, gaps, size, preset: dict, seed: int, through=N
   return water
 
 
-def ponds(colour, crops, buildings, size, preset: dict, seed: int, win=None):
+def ponds(colour, crops, buildings, size, preset: dict, seed: int, win=None, measures=None):
   """Paints a pond beside some of the knots of buildings, the farms: muddy water in a trodden bank, clear of every
   building. Returns how much of each texel is the water."""
   from .window import Window
@@ -610,7 +607,7 @@ def ponds(colour, crops, buildings, size, preset: dict, seed: int, win=None):
   farms = {}
   for building in buildings:
     farms.setdefault((int(building[1] // settings["farm"]), int(building[2] // settings["farm"])), building)
-  built = _global(("built", id(buildings), tuple(size), 4096), lambda: footprints(buildings, size, 4096))
+  built = _global(measures, ("built", tuple(size), 4096), lambda: footprints(buildings, size, 4096))
   step = size[0] / 4096
   rng = _stream(seed, 7)
   pond = np.array(settings["water"], dtype=np.float32) / 255.0
@@ -645,7 +642,7 @@ def ponds(colour, crops, buildings, size, preset: dict, seed: int, win=None):
   return water
 
 
-def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None, win=None):
+def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None, win=None, measures=None):
   """Paints what a ruin stands in: its own walls' and roof's fall, pale and speckled with brick, trodden about."""
   from scipy.ndimage import distance_transform_edt
   if not ruins:
@@ -668,7 +665,7 @@ def rubble(colour, crops, ruins, size, preset: dict, seed: int, through=None, wi
     zone = np.clip((settings["reach"] * (1.0 + 0.8 * ragged) - distance) / (3.0 * step) + 0.5, 0.0, 1.0)
     return zone.astype(np.float32)
 
-  zone = _global(("rubble", id(ruins), tuple(size), pixels, seed), made)
+  zone = _global(measures, ("rubble", tuple(size), pixels, seed), made)
   if zone is None:
     return
   # the stream goes on as it did after the lattice that made the zone
@@ -766,7 +763,7 @@ def half_of(win):
   return Window(half, (-(-win.r0 // 2), (win.r1 - 1) // 2 + 1), (-(-win.c0 // 2), (win.c1 - 1) // 2 + 1))
 
 
-def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=None):
+def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=None, measures=None):
   """Paints the water that stands over the low ground by the becks in a wet season. `rivers` are the terrain map's at
   the texels. Returns how much of each texel is under it. The water reaches `reach` units from a beck, and a window's halo holds that much of it."""
   from scipy.ndimage import distance_transform_edt
@@ -779,12 +776,12 @@ def flood(colour, heights, rivers, size, z_range, preset: dict, seed: int, win=N
   half = pixels // 2
   hwin = half_of(win)
 
-  def measures():
+  def made():
     land = (lo + (hi - lo) * heights).astype(np.float32)
     spacing = size[0] / (land.shape[1] - 1)
     return gaussian_filter(land, settings["span"] / spacing) - gaussian_filter(land, 20.0 / spacing)
 
-  low = _global(("flood", _array_key(heights), tuple(z_range), tuple(size), settings["span"]), measures)
+  low = _global(measures, ("flood", tuple(z_range), tuple(size), settings["span"]), made)
   k_r = ((hwin.rows() + 0.5) / half * (low.shape[0] - 1)).astype(np.float32)
   k_c = ((hwin.cols() + 0.5) / half * (low.shape[1] - 1)).astype(np.float32)
   low = par.map_grid(low, k_r, k_c, 1, "nearest").astype(np.float32, copy=False)
@@ -868,27 +865,27 @@ def reeds(colour, water_edge, size, preset: dict, seed: int, win=None):
   colour += (tone - colour) * np.clip(amount, 0.0, 1.0)[..., None]
 
 
-def _land(heights, size, z_range, pixels: int, smooth: float = 8.0, win=None):
+def _land(heights, size, z_range, pixels: int, smooth: float = 8.0, win=None, measures=None):
   """The ground's height at a texture's texels (or a window's), in metres, smoothed over `smooth` units, and its fall to the east and
   to the south, a metre's drop to the metre."""
   from .window import Window
   win = win if win is not None else Window(pixels)
   lo, hi = z_range
 
-  def measures():
+  def made():
     land = (lo + (hi - lo) * heights).astype(np.float32)
     spacing = size[0] / (land.shape[1] - 1)
     land = par.gaussian_filter(land, smooth / spacing)
     gy, gx = np.gradient(land, spacing)
     return land, gx, gy
 
-  land, gx, gy = _global(("land", _array_key(heights), tuple(z_range), tuple(size), smooth), measures)
+  land, gx, gy = _global(measures, ("land", tuple(z_range), tuple(size), smooth), made)
   k_r = ((win.rows() + 0.5) / pixels * (land.shape[0] - 1)).astype(np.float32)
   k_c = ((win.cols() + 0.5) / pixels * (land.shape[1] - 1)).astype(np.float32)
   return [par.map_grid(image, k_r, k_c, 1, "nearest").astype(np.float32, copy=False) for image in (land, gx, gy)]
 
 
-def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, win=None):
+def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, win=None, measures=None):
   """Paints terraced slopes within a band of heights that face the sun: small parcels, each its own crop, whose benches
   are parted by dry stone walls along the contour, their tops pale and their feet in shadow. Not every parcel is
   terraced, each steps at its own height, and the walls are broken, so that they do not read as a map's contours."""
@@ -897,7 +894,7 @@ def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, lan
   win = win if win is not None else Window(colour.shape[0])
   pixels = win.pixels
   texel = size[0] / pixels
-  level, east, south = land or _land(heights, size, z_range, pixels, win=win)
+  level, east, south = land or _land(heights, size, z_range, pixels, win=win, measures=measures)
   steep = np.hypot(east, south)
   lo, hi = settings["band"]
   # downhill is the way the slope faces: south, or east
@@ -946,7 +943,7 @@ def terraces(colour, crops, heights, size, z_range, preset: dict, seed: int, lan
     crops[band][r, c] += lip * 0.6 - foot * 0.8
 
 
-def summit_ponds(heights, size, z_range, preset: dict, seed: int, pixels: int):
+def summit_ponds(heights, size, z_range, preset: dict, seed: int, pixels: int, measures=None):
   """The round cattle ponds of the high pasture, dealt over the whole picture: each one's row and column in texels, and its radius; or None. Where they lie
   depends on the flat high ground in all of it, and each is drawn from the stream after the noise that the summits draw, so they are dealt once, with the
   stream brought to where the summits' noise leaves it."""
@@ -961,7 +958,7 @@ def summit_ponds(heights, size, z_range, preset: dict, seed: int, pixels: int):
   total, count, flat, any_high = 0.0, 0, [], False
   for r in range(0, pixels, 1024):
     strip = Window(pixels, (r, min(pixels, r + 1024)))
-    level, east, south = _land(heights, size, z_range, pixels, win=strip)
+    level, east, south = _land(heights, size, z_range, pixels, win=strip, measures=measures)
     high = smoothstep(settings["above"] - 90.0, settings["above"] + 90.0, level).astype(np.float32)
     any_high |= bool((high > 0.01).any())
     steep = np.hypot(east, south)
@@ -988,7 +985,7 @@ def summit_ponds(heights, size, z_range, preset: dict, seed: int, pixels: int):
   return dealt
 
 
-def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, win=None, ponds=None):
+def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, win=None, ponds=None, measures=None):
   """Paints the high pasture as it is, not one green: dry blotches, patches of heath, bare white or grey stone in
   patches and strewn lumps, and round stone-rimmed cattle ponds where it lies flat. Returns the ponds' water. `ponds` is `summit_ponds`' list, made
   once for a picture."""
@@ -997,7 +994,7 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   win = win if win is not None else Window(colour.shape[0])
   pixels = win.pixels
   texel = size[0] / pixels
-  level, east, south = land or _land(heights, size, z_range, pixels, win=win)
+  level, east, south = land or _land(heights, size, z_range, pixels, win=win, measures=measures)
   high = smoothstep(settings["above"] - 90.0, settings["above"] + 90.0, level).astype(np.float32)
   water = np.zeros(win.shape, dtype=np.float32)
   if not (high > 0.01).any():
@@ -1033,7 +1030,7 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
     del amount, grit, lumps, bands
   if "ponds" in settings:
     if ponds is None:
-      ponds = summit_ponds(heights, size, z_range, preset, seed, pixels)
+      ponds = summit_ponds(heights, size, z_range, preset, seed, pixels, measures)
     if ponds:
       ring = np.array(settings["ponds"]["ring"], dtype=np.float32) / 255.0
       wet = np.array(settings["ponds"]["water"], dtype=np.float32) / 255.0
@@ -1052,7 +1049,7 @@ def summits(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   return water
 
 
-def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None, roughness: float = 1.0, win=None):
+def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land=None, farm=None, roughness: float = 1.0, win=None, measures=None):
   """Paints the planted fields of a low plain: in a share of the fields, rows of pollarded trees that carry vines along
   the field's own strips, a row each few strides, a crown each few paces along it. `farm` is the fields that the ground
   is cut into, so that the rows run as their strips do.
@@ -1068,7 +1065,7 @@ def planted(colour, crops, heights, size, z_range, preset: dict, seed: int, land
   win = win if win is not None else Window(colour.shape[0])
   pixels = win.pixels
   texel = size[0] / pixels
-  level = (land or _land(heights, size, z_range, pixels, win=win))[0]
+  level = (land or _land(heights, size, z_range, pixels, win=win, measures=measures))[0]
   low = 1.0 - smoothstep(settings["below"] - 30.0, settings["below"] + 30.0, level).astype(np.float32)
   if not (low > 0.01).any():
     return

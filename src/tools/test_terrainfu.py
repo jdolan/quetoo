@@ -6,7 +6,6 @@ import re
 import tempfile
 import argparse
 import unittest
-from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
 
@@ -2301,6 +2300,20 @@ class CountryTest(unittest.TestCase):
 
   def flat(self, value=(0.3, 0.4, 0.15)):
     return np.full((self.PIXELS, self.PIXELS, 3), value, dtype=np.float32)
+
+  def test_what_is_measured_of_the_whole_picture_is_kept_by_name_in_the_inputs_store(self):
+    """A copy of the heights, at another address, finds the measure that the first call made: the store is the inputs', and its keys name the measure."""
+    heights = np.random.default_rng(1).random((65, 65)).astype(np.float32)
+    store = {}
+    first = self.country._land(heights, self.SIZE, (0, 60), 256, measures=store)
+    (key,) = store
+    held = store[key]
+    again = self.country._land(heights.copy(), self.SIZE, (0, 60), 256, measures=store)
+    self.assertEqual(len(store), 1)
+    self.assertIs(store[key], held, "made once")
+    self.assertTrue(all((a == b).all() for a, b in zip(first, again)))
+    self.country._land(heights, self.SIZE, (0, 60), 256)
+    self.assertEqual(len(store), 1, "without a store nothing is kept")
 
   def test_chalk_shows_on_a_rise_and_damp_in_a_hollow(self):
     y, x = np.mgrid[0:129, 0:129]

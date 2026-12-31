@@ -17,7 +17,6 @@ windsocks. The manifest's "aerodrome" kind is drawn nowhere here.
 
 import argparse
 import math
-import random
 import sys
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -301,6 +300,7 @@ def aerodrome_fields(paths) -> list:
       origin, mins, maxs = ([float(v) for v in entity.keys[k].split()] for k in ("origin", "mins", "maxs"))
       fields.append((origin[0] + mins[0], origin[1] + mins[1], origin[0] + maxs[0], origin[1] + maxs[1]))
   return fields
+
 
 def graded_footprint(path):
   """The earthworks of a graded railway, `NAME-grade.png` that `terrainfu xcf --grade-rails` writes, as a boolean mask: True where the heightmap was moved."""

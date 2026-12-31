@@ -14,7 +14,7 @@ from .window import Window
 def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=None) -> SimpleNamespace:
   """The plan for painting `inp` (`ground.Inputs`) in `preset`. `notes`, if given, is called with each measure's name and its seconds."""
   import time
-  from .ground import (at_texels, painted_road_edges, river_edge_distance, scatter_keep, kept_mask, smoothstep)
+  from .ground import (at_texels, painted_road_edges, river_edge_distance, scatter_keep, kept_mask)
 
   def timed(name, make):
     began = time.time()
@@ -53,7 +53,6 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
     plan.craters = DEAL
 
     def deal():
-      from .ground import ground
       Front(inp.front, size, pixels, preset, seed, None, rivers, coarse_front, Window(pixels, (0, 8), (0, 8)), plan)
     timed("craters", deal)
     del rivers
@@ -75,7 +74,7 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
     plan.paths = timed("paths", lambda: country.paths_drawn(inp.front, size, preset, seed, pixels)) or False
 
   if "summits" in preset:
-    plan.summit_ponds = timed("summits' ponds", lambda: country.summit_ponds(inp.heights, size, inp.z_range, preset, seed, pixels)) or False
+    plan.summit_ponds = timed("summits' ponds", lambda: country.summit_ponds(inp.heights, size, inp.z_range, preset, seed, pixels, inp.measures)) or False
 
   if "braids" in preset:
     plan.braids = timed("braids' deviation", lambda: country.braids_deviation(size, preset, seed, pixels))
@@ -95,7 +94,7 @@ def lie_deviation(inp, preset: dict, seed: int) -> float:
   margin = country.lie_margin(inp.size, half)
   for r in range(0, half, band):
     hwin = Window(half, (max(0, r - margin), min(half, r + band + margin)))
-    pattern, _, _ = country.lie_pattern(inp.heights, inp.size, inp.z_range, preset, seed, hwin, half)
+    pattern, _, _ = country.lie_pattern(inp.heights, inp.size, inp.z_range, preset, seed, hwin, half, inp.measures)
     inner = pattern[r - hwin.r0:r - hwin.r0 + band]
     total += float(inner.sum(dtype=np.float64))
     total_sq += float(np.square(inner, dtype=np.float32).sum(dtype=np.float64))
