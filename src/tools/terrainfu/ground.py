@@ -1618,7 +1618,11 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   width = half
   if shows(12.0, texel) > 0:
     width = half * (1.0 + 0.25 * np.float32(shows(12.0, texel)) * noise(own(3), pixels, big, 6.0, win))
+  standing_key = (state_key(rng), pixels, big, 300.0)
   standing = smoothstep(-0.6, 0.0, noise(rng, pixels, big, 300.0, win))
+  if plan is not None and plan.hedge is None:
+    # where the hedges stand is this noise, which `borders` reads for the models: its lattice, and its measure, are the plan's
+    plan.hedge = LATTICES[standing_key][:2]
   hedge = smoothstep(width, 0.45 * width, edges) * standing
   hedge *= 0.8 + 0.2 * noise(rng, pixels, big, 20.0, win)
   del width
@@ -2152,6 +2156,10 @@ def add_arguments(p):
   p.add_argument("--specularmap", metavar="JPEG", help="also write the mega-map's specular map")
   p.add_argument("--detail-image", metavar="PNG",
                  help="also write the detail map the engine's detail stage reads (see `detailmap`): one for all the seasons, beside the ground's pictures")
+  p.add_argument("--borders-dat", metavar="FILE",
+                 help="also write the parcels' borders that carry a hedge or a wall (see `borders`), the models' lines, from the painter's own hedges")
+  p.add_argument("--walls", type=float, metavar="SHARE", default=0.25,
+                 help="the share of the parcels' borders that are walls where the painter put no hedge (default 0.25)")
   p.add_argument("--detail-pixels", type=int, metavar="N", default=0,
                  help="the detail map's size in pixels, or 0 for the ground's, at most 4096")
   p.add_argument("--height-image", metavar="IMAGE",

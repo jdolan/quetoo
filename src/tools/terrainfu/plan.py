@@ -27,7 +27,7 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
   sx = size[0]
   texel = sx / pixels
   plan = SimpleNamespace(road_edge=None, road_width=None, river_edge=None, front=None, craters=None, craters_state=None, girdle=None, holes=None,
-                         paths=None, summit_ponds=None, braids=None, lie_std=None)
+                         paths=None, summit_ponds=None, braids=None, hedge=None, lie_std=None)
   terrain = inp.terrain
   if terrain is None and inp.front is not None:
     terrain = np.zeros((2, 2, 3), dtype=np.float32)

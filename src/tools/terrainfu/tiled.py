@@ -229,13 +229,6 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     return grp
   first_pic = pics[0]
   grp.plan = planmod.make_plan(inp, first_pic.preset, first_pic.seed, inp.coarse_front, notes=(lambda n, s: notes(n, s, first.output)) if notes else None)
-  detail_args = next((a for a in argl if getattr(a, "detail_image", None)), None)
-  if detail_args is not None:
-    from . import detailmap
-    began = time.time()
-    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, detail_args.detail_pixels or min(inp.pixels, 4096))
-    if notes:
-      notes("detail map", time.time() - began, first.output)
   texel = inp.size[0] / inp.pixels
   want_relief = any(p.relief for p in pics)
   if want_relief:
@@ -251,6 +244,29 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     MEMO.clear()
   if notes:
     notes("lattices", time.time() - began, first.output)
+  # (after the lattices, one of which holds where the hedges stand) the models' lines, the parcels' borders that carry a hedge or a wall, and the detail map, which holds their distance
+  borders_args = next((a for a in argl if getattr(a, "borders_dat", None)), None)
+  detail_args = next((a for a in argl if getattr(a, "detail_image", None)), None)
+  segments = None
+  if (borders_args or detail_args) and not getattr(first, "edge_map", None):
+    from . import borders
+    began = time.time()
+    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], (borders_args or detail_args).walls)
+    if segments is not None and borders_args:
+      borders.write_borders_dat(borders_args.borders_dat, *segments[:5])
+    if notes:
+      notes("borders", time.time() - began, first.output)
+  if detail_args is not None:
+    from . import detailmap
+    began = time.time()
+    pixels_out = detail_args.detail_pixels or min(inp.pixels, 4096)
+    near = None
+    if segments is not None and len(segments[0]):
+      from . import borders
+      near = borders.distance_to_borders(*segments[:4], inp.size[0], pixels_out)
+    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near)
+    if notes:
+      notes("detail map", time.time() - began, first.output)
   return grp
 
 

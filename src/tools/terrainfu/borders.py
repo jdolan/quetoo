@@ -1,12 +1,12 @@
-"""The borders between the parcels of land, as line segments with a kind: hedge, wall or none.
+"""The borders between the parcels of land, as line segments with a kind: hedge or wall.
 
-The painter cuts the country into parcels (`ground.Parcels`, whose points come first from a generator seeded with the map's seed), and `detail` hedges a share
-of their borders, each whole or not at all, by a hash of the two parcels it parts. This is the same decision, as segments, for whoever places something along
-them: the models of a hedge's bushes and a wall, and the detail map's distance to them (`detailmap`).
+The painter cuts the country into parcels (`ground.Parcels`, whose points come first from a generator seeded with the map's seed), and hedges every border of
+them where its noise, `standing`, is a half or more: a hedge with gaps. The models of a hedge's bushes and of a wall are placed along the same lines, from
+the same noise, which the painter keeps in its plan, and the detail map's distance to them (`detailmap`) is of the same segments.
 
-Kinds: 0 none, 1 hedge, 2 wall. A border is one kind, whole, and where it crosses a road, water, a village or the front it is cut, so a kind's segments leave a gap
-there. A segment's ends are clipped to the map. The file is little-endian: a version (uint32, 1), a count (uint32), and for each segment float32 x1, y1, x2, y2 and
-a uint8 kind, in the world's units with y to the north, as the painter's.
+Kinds: 1 hedge, where the painter's hedge stands; 2 wall, along stretches of some borders where it does not. A stretch is cut where it crosses a road, water, a
+village or the front. A segment's ends are clipped to the map. The file is little-endian: a version (uint32, 1), a count (uint32), and for each segment float32 x1,
+y1, x2, y2 and a uint8 kind, in the world's units with y to the north, as the painter's.
 """
 
 import struct
@@ -44,17 +44,29 @@ def _clip(p, q, half: float):
   return p + d * t0, p + d * t1
 
 
-def parcel_borders(size: float, seed: int, spacing: float, share, wall: float = 0.0, gate=None):
-  """The parcels' borders over a map `size` units across, as arrays: x1, y1, x2, y2 (float32), kind (uint8) and the two parcels' cells (int64, a < b).
+def hedge_standing(hedge, pixels: int, n: int):
+  """Where the painter's hedges stand, as an array of `n` across: its `standing`, from 0 to 1, which the painter multiplies into the parcels' edges, so that
+  a hedge has gaps. `hedge` is the plan's: the lattice that the painter's noise is drawn on, and its measure (see `ground.ground`)."""
+  from toolcommon import smoothstep
+  from . import par
+  lattice, measure = hedge
+  at = ((np.arange(n) + 0.5) * pixels / n).astype(np.int64)
+  field = par.lattice_window(lattice, pixels, at, at) / np.float32(2.5 * measure)
+  return smoothstep(-0.6, 0.0, field).astype(np.float32)
 
-  The parcels are `Parcels(default_rng(seed), (size, size), spacing)`, those of `detail`, and a border is hedged if its hash is below `share`, an array of
-  the map's pixels (see `detail.hedge_share`) read at the border's middle. Of the borders that are not, a share `wall` are walls, by a hash of its own.
-  `gate`, an array of the map's pixels that is true where a hedge or a wall may stand (open land, off the roads and the water), cuts each border where it is false."""
+
+def parcel_borders(size: float, seed: int, spacing: float, standing, wall: float = 0.0, gate=None):
+  """The parcels' borders over a map `size` units across, as arrays: x1, y1, x2, y2 (float32), kind (uint8) and the two parcels' cells (int64).
+
+  The parcels are `Parcels(default_rng(seed), (size, size), spacing)`, which `terrainfu ground` cuts its fields from. The painter hedges every border, and a
+  hedge stands where `standing` (see `hedge_standing`) is a half or more: a border is a hedge along those stretches of it. Of the stretches where it is
+  not, a share `wall`, by a hash of the two parcels, are a wall: so a wall stands only where the painter put no hedge. `gate`, an array of the map's pixels,
+  is true where a hedge or a wall may stand (open land, off the roads and the water): each stretch is cut where it is false."""
   from scipy.spatial import Voronoi
   from .ground import Parcels
 
   parcels = Parcels(np.random.default_rng(seed), (size, size), spacing)
-  n = share.shape[0]
+  n = standing.shape[0]
   texel = size / n
   lo, span = parcels.lo, parcels.span
   reach = int(np.ceil(size / 2 / spacing)) + 2
@@ -68,61 +80,54 @@ def parcel_borders(size: float, seed: int, spacing: float, share, wall: float = 
   cells = np.array(cells, dtype=np.int64)
   vor = Voronoi(points)
   half = size / 2
-  out = []
+  out = [[], [], [], [], [], [], []]
   for (i, j), verts in zip(vor.ridge_points, vor.ridge_vertices):
     if -1 in verts:
       continue
-    p, q = vor.vertices[verts[0]], vor.vertices[verts[1]]
-    clipped = _clip(p, q, half)
+    clipped = _clip(vor.vertices[verts[0]], vor.vertices[verts[1]], half)
     if clipped is None:
       continue
+    p, q = clipped
     a, b = int(cells[i]), int(cells[j])
-    out.append((clipped[0], clipped[1], a, b))
-  count = len(out)
-  x1 = np.array([o[0][0] for o in out], dtype=np.float32)
-  y1 = np.array([o[0][1] for o in out], dtype=np.float32)
-  x2 = np.array([o[1][0] for o in out], dtype=np.float32)
-  y2 = np.array([o[1][1] for o in out], dtype=np.float32)
-  a = np.array([o[2] for o in out], dtype=np.int64)
-  b = np.array([o[3] for o in out], dtype=np.int64)
-  mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-  col = np.clip(((mx + half) / texel).astype(np.int64), 0, n - 1)
-  row = np.clip(((half - my) / texel).astype(np.int64), 0, n - 1)
-  kind = np.zeros(count, dtype=np.uint8)
-  hedged = _hash(a, b, seed) < share[row, col]
-  walled = ~hedged & (_hash(a, b, seed + 7) < wall)
-  kind[hedged], kind[walled] = HEDGE, WALL
-  kept = (kind != NONE)
-  x1, y1, x2, y2, kind, a, b = x1[kept], y1[kept], x2[kept], y2[kept], kind[kept], a[kept], b[kept]
-  if gate is not None:
-    x1, y1, x2, y2, kind, a, b = cut(x1, y1, x2, y2, kind, a, b, gate, size)
-  return x1, y1, x2, y2, kind, a, b
-
-
-def cut(x1, y1, x2, y2, kind, a, b, gate, size: float):
-  """The segments with the stretches where `gate` (an array of the map's pixels) is false taken out: each becomes the runs of it that stand, sampled a texel apart."""
-  n = gate.shape[0]
-  texel = size / n
-  half = size / 2
-  out = [[], [], [], [], [], [], []]
-  for k in range(len(x1)):
-    length = float(np.hypot(x2[k] - x1[k], y2[k] - y1[k]))
+    walled = bool(_hash(np.array([a]), np.array([b]), seed + 7)[0] < wall)
+    length = float(np.hypot(*(q - p)))
     steps = max(2, int(np.ceil(length / texel)) + 1)
     t = np.linspace(0.0, 1.0, steps)
-    x, y = x1[k] + (x2[k] - x1[k]) * t, y1[k] + (y2[k] - y1[k]) * t
+    x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
     c = np.clip(((x + half) / texel).astype(np.int64), 0, n - 1)
     r = np.clip(((half - y) / texel).astype(np.int64), 0, n - 1)
-    on = gate[r, c]
-    if not on.any():
-      continue
-    edges = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(np.int8), [0]))))
-    for s, e in zip(edges[::2], edges[1::2]):
-      if e - 1 <= s:
+    open_ = np.ones(steps, bool) if gate is None else gate[r, c]
+    stands = standing[r, c] >= 0.5
+    for kind, on in ((HEDGE, stands & open_), (WALL, open_ & ~stands if walled else np.zeros(steps, bool))):
+      if not on.any():
         continue
-      for lst, v in zip(out, (x[s], y[s], x[e - 1], y[e - 1], kind[k], a[k], b[k])):
-        lst.append(v)
+      edges = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(np.int8), [0]))))
+      for s, e in zip(edges[::2], edges[1::2]):
+        if e - 1 <= s:
+          continue
+        for lst, v in zip(out, (x[s], y[s], x[e - 1], y[e - 1], kind, a, b)):
+          lst.append(v)
   dtypes = (np.float32, np.float32, np.float32, np.float32, np.uint8, np.int64, np.int64)
   return tuple(np.array(lst, dtype=dt) for lst, dt in zip(out, dtypes))
+
+
+def borders_of_plan(plan, inp, size: float, pixels: int, seed: int, spacing: float, wall: float = 0.25, n: int = 0):
+  """The borders of a painted ground, from its plan (which holds where its hedges stand) and its inputs (whose roads, water, woods, village and front keep
+  hedges and walls off): the segments of `parcel_borders`, or None if the plan has no hedges or the map no terrain."""
+  from .detail import land_layers, villages
+  from .ground import at_texels
+  if plan.hedge is None or inp.terrain is None:
+    return None
+  terrain = inp.terrain
+  n = n or terrain.shape[0]
+  shape = (n, n)
+  if terrain.shape[0] != n:
+    terrain = np.stack([at_texels(terrain[..., k], n) for k in range(3)], axis=-1)
+  city = np.zeros(shape, bool) if inp.city is None else at_texels(np.asarray(inp.city, dtype=np.float32), n) >= 0.5
+  front = np.zeros(shape, np.float32) if inp.front is None else at_texels(np.asarray(inp.front, dtype=np.float32), n)
+  land = land_layers(terrain, city, front, size, villages(terrain, size, 0.0))
+  standing = hedge_standing(plan.hedge, pixels, n)
+  return parcel_borders(size, seed, spacing, standing, wall, land.hedge_gate)
 
 
 def write_borders_dat(path: str, x1, y1, x2, y2, kind):
