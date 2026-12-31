@@ -344,6 +344,47 @@ class BuildingsTest(unittest.TestCase):
 
     self.assertEqual(far(before), far(after))
 
+  YARD_MANIFEST = MANIFEST + [
+    {"name": "farmhouse", "model": "models/farm.obj", "category": "farm", "footprint": [14, 10], "height": 8},
+    {"name": "farmshed", "model": "models/shed.obj", "category": "shed", "footprint": [10, 6], "height": 5},
+  ]
+
+  def yard_world(self, water=False):
+    """The road, a lane north from it at x 600, and at the lane's end, 150 up, a round yard 15 units in radius, with the village at the origin given."""
+    rgb = road_map()
+    half, pixels = 1000, rgb.shape[0]
+    ys = half - np.arange(pixels) / (pixels - 1) * 2 * half
+    xs = -half + np.arange(pixels) / (pixels - 1) * 2 * half
+    x, y = np.meshgrid(xs, ys)
+    rgb[..., 0] = np.maximum(rgb[..., 0], ((np.abs(x - 600) <= 3) & (y >= 0) & (y <= 150)) | (np.hypot(x - 600, y - 150) <= 15))
+    if water:
+      rgb[..., 2] = ((np.hypot(x - 600, y - 150) <= 90) & (rgb[..., 0] == 0)).astype(float)
+    manifest = [sceneryfu.Building(e["name"], e["model"], e["category"], *(e["footprint"] if isinstance(e["footprint"], list)
+                                   else (e["footprint"]["x"], e["footprint"]["y"])), e["height"]) for e in self.YARD_MANIFEST]
+    entities = world(flat(-1000, -1000, 1000, 1000))
+    ground = Ground(entities)
+    terrain = RoadMap(rgb, ground.bounds)
+    b = sceneryfu.Buildings(manifest, villages=[(0.0, 0.0)], farm_density=0.0, seed=3)
+    placed, counts = sceneryfu.build(entities, ground, terrain, b)
+    return placed, counts, manifest
+
+  def test_a_yard_at_a_lanes_end_gets_a_farmhouse_and_two_to_four_outbuildings_facing_it(self):
+    placed, counts, manifest = self.yard_world()
+    self.assertEqual((counts["yards"], counts["steads"], counts["bare"]), (1, 1, 0))
+    near = [(lot, b) for lot, b in lots(placed, manifest) if math.hypot(lot.x - 600, lot.y - 150) < 60]
+    self.assertEqual([b.name for _, b in near].count("farmhouse"), 1)
+    self.assertTrue(3 <= len(near) <= 5, len(near))
+    for lot, _ in near:
+      toward = (600 - lot.x, 150 - lot.y)
+      d = math.hypot(*toward)
+      self.assertGreater((math.cos(lot.yaw) * toward[0] + math.sin(lot.yaw) * toward[1]) / d, 0.5, "it faces the yard")
+
+  def test_a_yard_with_no_room_is_bare_and_named(self):
+    placed, counts, manifest = self.yard_world(water=True)
+    self.assertEqual((counts["yards"], counts["steads"], counts["bare"]), (1, 0, 1))
+    self.assertEqual(counts["bare_yards"], [(600, 150)])
+    self.assertEqual([lot for lot, _ in lots(placed, manifest) if math.hypot(lot.x - 600, lot.y - 150) < 60], [])
+
   def test_a_short_dead_end_makes_no_village_with_a_spur_given(self):
     # a lane 150 long north from the road at x 600, widening at its end as a gun's position does, and a road on
     # through from it at x -600, both 6 wide

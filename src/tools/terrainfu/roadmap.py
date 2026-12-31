@@ -60,6 +60,7 @@ class RoadMap:
 
     # villages: where a road widens into a square, and where roads meet
     inside = distance_transform_edt(road)
+    self.inside = inside
     typical = float(np.median(inside[road]))
     squares = (inside == maximum_filter(inside, size=5)) & (inside >= max(3.0, 2.5 * typical))
     skeleton = skeletonize(road)
@@ -71,6 +72,20 @@ class RoadMap:
     junctions = skeleton & (degree >= 3)
     self.squares = [self.world(c, r) + (float(inside[r, c]),) for r, c in zip(*np.nonzero(squares))]
     self.junctions = [self.world(c, r) for r, c in zip(*np.nonzero(junctions))]
+
+  def yards(self, least: float = 2.5, apart: float = 60.0, most: float = 4.5):
+    """The roads' round gravel yards, where a lane ends in a blob wider than a road: (x, y, radius) in units, widest first, one to a blob.
+
+    A yard is the middle of a blob of road from `least` to `most` cells in radius (a wider one is a square or an apron), no nearer than `apart` units to a wider one. Where the blob is a village's square, the caller
+    leaves it to the village."""
+    from scipy.ndimage import maximum_filter
+    peak = (self.inside == maximum_filter(self.inside, size=5)) & (self.inside >= least) & (self.inside <= most)
+    found = []
+    for r, c in sorted(zip(*np.nonzero(peak)), key=lambda rc: -self.inside[rc]):
+      x, y = self.world(c, r)
+      if all(math.hypot(x - fx, y - fy) >= apart for fx, fy, _ in found):
+        found.append((x, y, float(self.inside[r, c]) * self.unit))
+    return found
 
   def in_city(self, x, y):
     """True if (x, y) lies inside the city, whose roads are built up as villages' are."""
