@@ -156,6 +156,13 @@ static void G_AircraftBreak(GameAircraftState *s, int32_t structures) {
 }
 
 /**
+ * @see g_aces.h
+ */
+void G_AircraftBreakWing(GameAircraftState *s, bool right) {
+  G_AircraftBreak(s, right ? PM_LOST_WING_RIGHT : PM_LOST_WING_LEFT);
+}
+
+/**
  * @brief Gives the client's aircraft its parts' boxes in the world.
  */
 static void G_AircraftBoxes(GameClient *cl, GameAircraftBoxes *b) {

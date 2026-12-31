@@ -412,7 +412,8 @@ static void G_Wreck_Crash(GameEntity *ent, const Vec3 velocity) {
 
   // its engine stops where it struck, and burns, unless it came down in water: its propeller no
   // longer turns, nor is it heard, over the respawn menu its pilot watches it from
-  const int32_t fire = G_Wreck_InWater(ent) ? 0 : EF_ENGINE_FIRE;
+  const bool burns = (ent->s.effects & EF_ENGINE_FIRE) || Vec3_Length(velocity) >= PM_CRASH_BURN_SPEED;
+  const int32_t fire = G_Wreck_InWater(ent) || !burns ? 0 : EF_ENGINE_FIRE;
   ent->s.effects = (ent->s.effects & ~(EF_ENGINE_SMOKE | EF_ENGINE_STATE)) | fire | EF_ENGINE_OUT;
 
   PMoveControls controls;

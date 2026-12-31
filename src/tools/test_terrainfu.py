@@ -3145,14 +3145,32 @@ class XcfTest(unittest.TestCase):
     terrain = np.asarray(terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE)["terrain"])
     self.assertEqual(tuple(terrain[1, 2]), (255, 255, 0))
 
-  def test_a_water_layers_opacity_is_its_depth_over_a_half_of_blue_and_nowhere_else(self):
+  def test_a_water_layers_opacity_is_its_depth_in_a_picture_of_its_own_and_nowhere_else(self):
     import numpy as np
     made = terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE, water_depth=True)
-    terrain = np.asarray(made["terrain"])
-    self.assertEqual(terrain[5, 5, 2], 255)               # the deepest
-    self.assertEqual(terrain[6, 6, 2], round((0.5 + 0.5 * 100 / 255) * 255))
-    self.assertEqual(terrain[7, 7, 2], 0)                 # none painted
-    self.assertGreater(terrain[6, 6, 2], 127)             # a faint river is water for every reader that tests a half
+    depth = np.asarray(made["water-depth"])
+    self.assertEqual(depth[5, 5], 255)               # the deepest
+    self.assertEqual(depth[6, 6], round((0.5 + 0.5 * 100 / 255) * 255))
+    self.assertEqual(depth[7, 7], 0)                 # none painted
+    self.assertGreater(depth[6, 6], 127)             # a faint river is water for every reader that tests a half
+
+  def test_the_terrain_maps_blue_is_the_waters_coverage_soft_at_a_bank_and_wet_where_the_layer_is(self):
+    import numpy as np
+    groups = self.groups()
+    water = np.zeros((16, 16, 4), np.uint8)
+    water[:, 8:] = (0, 0, 255, 200)   # a bank down the middle; a stream a pixel wide at column 3
+    water[:, 3] = (0, 0, 255, 30)
+    groups = {k: np.zeros((16, 16, 4), np.uint8) for k in self.groups()}
+    groups["water"] = water
+    groups["heightmap"][..., :] = 128
+    made = terrainfu.xcf.images(groups, 0, 0, 16 * 8, water_depth=True)
+    blue = np.asarray(made["terrain"])[..., 2].astype(int)
+    row = blue[8]
+    self.assertTrue(((row > 0) & (row < 128)).any(), "dry pixels at the bank have a coverage between dry and wet")
+    self.assertTrue(((row >= 128) & (row < 255)).any(), "and so have wet ones")
+    wet = np.asarray(water[..., 3]) > 0
+    self.assertTrue(((blue > 127) == wet).all(), "the wet set is the layer's, to the pixel")
+    self.assertTrue((blue[:, 3] > 127).all(), "a stream a pixel wide stays")
 
   def test_the_layer_of_the_rails_earthworks_clears_the_woods_and_is_the_grade_footprint(self):
     import numpy as np

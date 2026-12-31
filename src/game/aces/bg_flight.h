@@ -1172,6 +1172,12 @@ PMoveControls Pm_FlownControls(void);
 float Pm_LoadFactor(void);
 
 /**
+ * @brief The speed, in metres a second, of a crash above which the wreck burns and the fuel goes up in a fireball: about
+ * 70 miles an hour. A slower one breaks the aircraft up, and throws dust, and burns only what was burning already.
+ */
+#define PM_CRASH_BURN_SPEED 31.f
+
+/**
  * @return True if the last `Pm_Move` crashed the aircraft, which had not crashed as it began: the
  * move in which it struck the ground or the world. The game and the client game set off its crash by
  * it, where the move left it.

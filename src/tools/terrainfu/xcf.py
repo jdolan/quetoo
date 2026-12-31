@@ -303,6 +303,9 @@ def smooth(values, sigma: float):
   return np.apply_along_axis(lambda col: np.convolve(col, kernel, mode="valid"), 0, padded)[:values.shape[0], :values.shape[1]]
 
 
+SHORE_SIGMA = 0.9  # the pixels over which a layered map's water softens at its banks
+
+
 def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade: float = 450.0, rails=None, grade=None, water_depth: bool = False) -> dict:
   """Makes the sources' images from the rendered groups, each an RGBA array of 8 or 16 bits: {file suffix: PIL
   image}. `size` is the terrain's extent, square, in units, over which the front fades by `fade` units. `rails`, the lines of the
@@ -323,12 +326,19 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # the terrain map's channels are as opaque as their layers, so that thin woods, and a road's soft edge, keep their
   # levels; the city and the front are where they are painted over half
   terrain = np.stack([np.round(opacity(g) * 255) for g in ("roads", "forest", "water")], axis=-1).astype(np.uint8)
+  depth_picture = None
   if water_depth:
-    # the layer `water`'s opacity is the water's depth, as a fraction of the map's, wherever there is water: the terrain map's blue is half and that much more, so that
-    # every tool that tests it against a half reads the water where it is painted, and `terrainfu brushes --water-depth` reads the depth back from it
-    wet = opacity("water")
+    # the layer `water`'s opacity is the water's depth, as a fraction of the map's, wherever there is water. The terrain map's blue is the water's coverage: the wet pixels,
+    # those with any opacity, smoothed a little so that a bank is soft, as it is painted in the old files, and held to half or more on a wet pixel and under half on a dry one,
+    # so that the wet set is the layers' to the pixel, and a stream a pixel wide stays. The depth is a picture of its own, in the blue that the depth formula gives
+    # (`toolcommon.depth_blue`), which `terrainfu brushes --water-depth-map` reads back
+    from scipy.ndimage import gaussian_filter
     from toolcommon import depth_blue
-    terrain[..., 2] = np.round(depth_blue(wet) * 255).astype(np.uint8)
+    wet = opacity("water") > 0
+    soft = gaussian_filter(wet.astype(np.float64), SHORE_SIGMA)
+    coverage = np.where(wet, np.maximum(soft, 129 / 255), np.minimum(soft, 126 / 255))
+    terrain[..., 2] = np.round(coverage * 255).astype(np.uint8)
+    depth_picture = Image.fromarray(np.round(depth_blue(opacity("water")) * 255).astype(np.uint8), "L")
   houses = None
   roads, forest = (group + APART for group in APART_OF)
   if roads in groups or forest in groups:
@@ -406,6 +416,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
     "city": Image.fromarray(np.where(city, 255, 0).astype(np.uint8), "L"),
     "front": Image.fromarray(np.round(front * 255).astype(np.uint8), "L"),
   }
+  if depth_picture is not None:
+    made["water-depth"] = depth_picture
   if houses is not None:
     made["houses"] = Image.fromarray(houses, "RGB")
   if drawn is not None:
@@ -424,8 +436,8 @@ def add_arguments(p):
   p.add_argument("xcf", help="the layered GIMP file")
   p.add_argument("output", help="the directory to write the images into")
   p.add_argument("--water-depth", action="store_true",
-                 help="the layer `water`'s opacity is the depth of the water, as a fraction of the map's `terrainfu brushes --water-depth`: the terrain map's blue is then half, and "
-                      "that fraction of the other half, wherever the water is painted at all")
+                 help="the layer `water`'s opacity is the depth of the water, as a fraction of the map's `terrainfu brushes --water-depth`: the terrain map's blue is then the water's "
+                      "coverage, soft at its banks, and the depth is the picture `water-depth`")
   p.add_argument("--size", type=float, required=True, help="the terrain's extent, square, in units, over which the "
                                                            "front's mask fades")
   p.add_argument("--name", help="the map's name, which starts each image's (default: the file's)")
