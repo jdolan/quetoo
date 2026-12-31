@@ -783,6 +783,57 @@ static size_t Test_Borders(byte *out, const HedgeSegment *segments, int32_t coun
  * @brief A hedge is bushes a metre or so apart along its segment and a wall pieces end to end, all on the ground; a border
  * of no kind has none; and the same file places the same pieces.
  */
+/**
+ * @brief A ground at 0 under a sky box's ceiling, as terrainfu makes it: a brush of 16 m from 3000, with a trace from above it
+ * stopping on its top, and one from inside it starting solid.
+ */
+static CollisionTrace Test_HedgesSkyTrace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
+
+  if (start.z >= 3016.f) {
+    return (CollisionTrace) { .fraction = (start.z - 3016.f) / (start.z - end.z), .end = MakeVec3(start.x, start.y, 3016.f),
+                              .plane = { .normal = MakeVec3(0.f, 0.f, 1.f) }, .surface = SURF_SKY };
+  }
+
+  if (start.z >= 3000.f) {
+    return (CollisionTrace) { .startSolid = true, .allSolid = true, .end = start };
+  }
+
+  return Test_VegetationTrace(start, end, bounds, headNode, contents);
+}
+
+START_TEST(check_Hedges_Sky) {
+
+  const HedgeSegment segments[] = {
+    { MakeVec2(0.f, 0.f), MakeVec2(40.f, 0.f), HEDGE_BUSHES },
+    { MakeVec2(0.f, 20.f), MakeVec2(40.f, 20.f), HEDGE_WALL },
+  };
+
+  byte data[64];
+  const size_t size = Test_Borders(data, segments, 2);
+  const HedgesImports imports = { .trace = Test_HedgesSkyTrace, .allocate = malloc, .deallocate = free };
+
+  Hedges *hedges = Hedges_Load(data, size, &imports);
+  HedgePiece *pieces = malloc(4096 * sizeof(HedgePiece));
+
+  int32_t placed = 0;
+  for (HedgeStyle style = HEDGE_STYLE_BUSHES; style <= HEDGE_STYLE_PIECES; style++) {
+    for (int32_t cy = -1; cy <= 0; cy++) {
+      for (int32_t cx = 0; cx <= 0; cx++) {
+        const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, style, pieces, 4096);
+        for (int32_t i = 0; i < n; i++) {
+          ck_assert_msg(pieces[i].origin.z == 0.f, "a piece stands at %.1f, on the sky and not the ground", pieces[i].origin.z);
+        }
+        placed += n;
+      }
+    }
+  }
+
+  ck_assert_int_gt(placed, 40);
+
+  free(pieces);
+  Hedges_Free(hedges, &imports);
+} END_TEST
+
 START_TEST(check_Hedges_Place) {
 
   const HedgeSegment segments[] = {
@@ -802,10 +853,10 @@ START_TEST(check_Hedges_Place) {
   int32_t bushes = 0, walls = 0, ends = 0;
   HedgePiece *pieces = malloc(4096 * sizeof(HedgePiece));
 
-  // the cell that the origin is a corner of, and its three neighbours
-  for (int32_t cy = -1; cy <= 0; cy++) {
-    for (int32_t cx = -1; cx <= 0; cx++) {
-      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, pieces, 4096);
+  // the cells that hold the lines
+  for (int32_t cy = -1; cy <= 1; cy++) {
+    for (int32_t cx = -1; cx <= 1; cx++) {
+      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, HEDGE_STYLE_BUSHES, pieces, 4096);
       for (int32_t i = 0; i < n; i++) {
         const HedgePiece *p = &pieces[i];
         ck_assert_float_eq(0.f, p->origin.z);
@@ -830,10 +881,30 @@ START_TEST(check_Hedges_Place) {
   ck_assert_int_eq(ends, 2);
 
   // the same file places the same pieces, and a cell places the same whatever else is placed
-  const uint64_t hash = Hedges_Hash(hedges, &imports, -1, -1, 0, 0);
+  const uint64_t hash = Hedges_Hash(hedges, &imports, -1, -1, 1, 1, HEDGE_STYLE_BUSHES);
   Hedges *again = Hedges_Load(data, size, &imports);
-  ck_assert_uint_eq(hash, Hedges_Hash(again, &imports, -1, -1, 0, 0));
+  ck_assert_uint_eq(hash, Hedges_Hash(again, &imports, -1, -1, 1, 1, HEDGE_STYLE_BUSHES));
   ck_assert_uint_ne(hash, 0);
+
+  // a hedge of pieces: 1.0 to 1.2 m apart, upright, of a size within 15%
+  int32_t made = 0;
+  for (int32_t cy = -1; cy <= 1; cy++) {
+    for (int32_t cx = -1; cx <= 1; cx++) {
+      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, HEDGE_STYLE_PIECES, pieces, 4096);
+      for (int32_t i = 0; i < n; i++) {
+        if (pieces[i].model >= HEDGE_MODEL_HEDGE1 && pieces[i].model <= HEDGE_MODEL_HEDGE3) {
+          made++;
+          ck_assert_float_eq(0.f, pieces[i].pitch);
+          ck_assert_float_ge(pieces[i].scale, .85f - .001f);
+          ck_assert_float_le(pieces[i].scale, 1.15f + .001f);
+        }
+      }
+    }
+  }
+  // 100 m at 1.0 to 1.2 m
+  ck_assert_int_ge(made, 83);
+  ck_assert_int_le(made, 101);
+  ck_assert_uint_ne(Hedges_Hash(hedges, &imports, -1, -1, 1, 1, HEDGE_STYLE_PIECES), hash);
 
   free(pieces);
   Hedges_Free(hedges, &imports);
@@ -885,7 +956,7 @@ START_TEST(check_Hedges_Bench) {
   const uint64_t placing = SDL_GetTicksNS();
   for (int32_t cy = -32; cy < 32; cy++) {
     for (int32_t cx = -32; cx < 32; cx++) {
-      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, pieces, 4096);
+      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, HEDGE_STYLE_BUSHES, pieces, 4096);
       total += n;
       most = Maxi(most, n);
     }
@@ -963,6 +1034,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Vegetation_Slope);
   tcase_add_test(tcase, check_Vegetation_KeepsClearOfModels);
   tcase_add_test(tcase, check_Hedges_Place);
+  tcase_add_test(tcase, check_Hedges_Sky);
   tcase_add_test(tcase, check_Hedges_Bench);
 
   Suite *suite = suite_create("check_aces_placement");
