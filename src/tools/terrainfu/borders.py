@@ -144,16 +144,24 @@ def write_borders_dat(path: str, x1, y1, x2, y2, kind):
 
 
 def distance_to_borders(x1, y1, x2, y2, size: float, pixels: int, reach: float = 63.0):
-  """For each pixel of a map `pixels` across, the distance in units to the nearest of the segments, or `reach` where none is within it (the detail map's A)."""
-  from scipy.ndimage import distance_transform_edt
-  from PIL import Image, ImageDraw
-  texel = size / pixels
-  image = Image.new("L", (pixels, pixels), 0)
-  draw = ImageDraw.Draw(image)
-  half = size / 2
-  for k in range(len(x1)):
-    draw.line([((x1[k] + half) / texel, (half - y1[k]) / texel), ((x2[k] + half) / texel, (half - y2[k]) / texel)], fill=255, width=1)
-  line = np.asarray(image) > 0
-  if not line.any():
+  """For each pixel of a map `pixels` across, the distance in units to the nearest of the segments, or `reach` where none is within it (the detail map's A).
+  It is measured to points laid along the segments, a quarter of a unit apart at most, so that it is smooth and not stepped by the texels."""
+  from scipy.spatial import cKDTree
+  if len(x1) == 0:
     return np.full((pixels, pixels), reach, dtype=np.float32)
-  return np.minimum(distance_transform_edt(~line).astype(np.float32) * texel, reach)
+  texel = size / pixels
+  half = size / 2
+  points = []
+  for k in range(len(x1)):
+    n = max(2, int(np.ceil(np.hypot(x2[k] - x1[k], y2[k] - y1[k]) / 0.25)) + 1)
+    t = np.linspace(0.0, 1.0, n)
+    points.append(np.stack((x1[k] + (x2[k] - x1[k]) * t, y1[k] + (y2[k] - y1[k]) * t), axis=-1))
+  tree = cKDTree(np.concatenate(points))
+  out = np.empty((pixels, pixels), dtype=np.float32)
+  xs = -half + (np.arange(pixels) + 0.5) * texel
+  for row in range(0, pixels, 256):
+    ys = half - (np.arange(row, min(row + 256, pixels)) + 0.5) * texel
+    gx, gy = np.meshgrid(xs, ys)
+    d, _ = tree.query(np.stack((gx.ravel(), gy.ravel()), axis=-1), distance_upper_bound=reach)
+    out[row:row + len(ys)] = np.minimum(d, reach).reshape(len(ys), pixels)
+  return out
