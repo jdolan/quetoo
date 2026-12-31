@@ -645,7 +645,7 @@ START_TEST(check_Material_detail_stage_is_lit) {
 
 	Test_WriteFile("check_roads.png", "x");
 	Test_WriteFile("check_gravel.png", "x");
-	Test_WriteFile("check_roads_detail.png", "x");
+	Test_WriteFile("textures/check_roads_detail.png", "x");
 
 	Material *m = Material_Load("check_roads", ASSET_CONTEXT_NONE);
 	ck_assert_ptr_nonnull(m);
