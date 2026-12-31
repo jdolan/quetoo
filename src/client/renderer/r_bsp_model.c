@@ -587,9 +587,10 @@ static void R_LoadBspOcclusionQueries(RenderBspModel *bsp) {
 
     R_AppendOcclusionQueryVoxels(block->query, voxels, file->blockVoxels + inBlock->firstVoxel, inBlock->numVoxels);
 
-    if (!block->query->numBoxes) {
-      R_AppendOcclusionQueryBox(block->query, block->node->bounds);
-    }
+    // a block without voxel coverage, as every block of Aces' maps, has no boxes, and so no answer: a query
+    // of its node's bounds would hold the sky over it, which is never hidden, and a result of no samples
+    // from the box of a whole block, seen at an angle from beside it, would hide everything within it
+    // (`R_OccludeBox`), the ground of the neighbouring block included
   }
 
   RenderBspLight *light = bsp->lights;
