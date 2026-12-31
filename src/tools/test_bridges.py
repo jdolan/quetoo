@@ -319,6 +319,34 @@ class BuildTest(unittest.TestCase):
 
 
 @unittest.skipUnless(roadnet, "roadnet needs numpy, scipy and scikit-image")
+class DeckEdgeTest(unittest.TestCase):
+
+  def graph(self, west=-300.0, east=300.0):
+    g = roadnet.Graph()
+    a, b = g.add_node((west, 0.0)), g.add_node((-150.0, 0.0))
+    c, d = g.add_node((150.0, 0.0)), g.add_node((east, 0.0))
+    g.add_edge(a, b, np.array([(x, 0.0) for x in np.arange(west, -149.9, 4.0)]))
+    g.add_edge(c, d, np.array([(x, 0.0) for x in np.arange(150.0, east + 0.1, 4.0)]))
+    return g
+
+  def test_the_dead_ends_at_the_two_ends_of_a_long_deck_are_joined_along_it(self):
+    g = self.graph()
+    (b,) = [bridge(length=300.0, heading=0.0)]
+    self.assertEqual(roadnet.join_decks(g, [b]), ["b1"])
+    self.assertEqual(len(g.edges), 3)
+    joined = g.edges[2].pts
+    self.assertAlmostEqual(float(joined[0][0]), -150.0)
+    self.assertAlmostEqual(float(joined[-1][0]), 150.0)
+    self.assertLess(float(np.abs(joined[:, 1]).max()), 0.01)
+
+  def test_a_deck_with_no_road_near_one_end_is_left_alone(self):
+    g = self.graph(west=-300.0)
+    far = bridge(length=300.0, heading=0.0, x=2000.0)
+    self.assertEqual(roadnet.join_decks(g, [far]), [])
+    self.assertEqual(len(g.edges), 2)
+
+
+@unittest.skipUnless(roadnet, "roadnet needs numpy, scipy and scikit-image")
 class DecksTest(unittest.TestCase):
 
   def corners(self, xs):

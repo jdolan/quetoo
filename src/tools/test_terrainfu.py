@@ -1417,6 +1417,16 @@ class TerrainMapTest(unittest.TestCase):
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class GroundWritesNothingForTilesTest(unittest.TestCase):
+
+  def test_the_whole_painter_refuses_the_files_that_only_the_tiled_painter_writes(self):
+    for flag in ("--detail-image", "--borders-dat"):
+      with self.assertRaises(SystemExit) as caught:
+        terrainfu.main(["ground", "h.png", "o.jpg", "--size", "100", "100", "--z-range", "0", "10", flag, "x"])
+      self.assertIn("terrainfu tiles", str(caught.exception))
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
 class FieldLayoutTest(unittest.TestCase):
   """The fields' layout is frozen: a map's ground is committed, and the land beyond its edge (#1368) is to go on from it without a
   pixel of it changing. The layout is what a seed draws, in this order, for a size: the tables of `Fields`. Whoever changes what is

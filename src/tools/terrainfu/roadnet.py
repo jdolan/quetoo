@@ -513,6 +513,33 @@ def centre_edges(g: Graph, fields: Distances, reach: float = 15.0, taper: float 
     edge.pts = P + normal * (shift * ramp * ramp * (3 - 2 * ramp))[:, None]
 
 
+def join_decks(g: Graph, bridges, reach: float = 60.0) -> list:
+  """A road bridge's deck replaces the road under it, which the painting leaves out where the deck is long (a viaduct): the road is two
+  dead ends at the deck's two ends, and no hub's road crosses. Joins the dead end nearest each end of a road bridge, within `reach`
+  of it, to the other's by an edge along the deck. Returns the names of the bridges that it joined."""
+  joined = []
+  for b in bridges:
+    ends = [np.array(b.world(-b.half)), np.array(b.world(b.half))]
+    inc = g.incident()
+    dead = [n for n, ends_ in inc.items() if len(ends_) == 1]
+    picks = []
+    for end in ends:
+      near = sorted(((float(np.hypot(*(g.nodes[n] - end))), n) for n in dead), key=lambda t: t[0])
+      picks.append(near[0][1] if near and near[0][0] <= reach else None)
+    if None in picks or picks[0] == picks[1]:
+      continue
+    a, c = picks
+    pts = np.vstack([g.nodes[a], ends[0], ends[1], g.nodes[c]])
+    seg = np.hypot(*np.diff(pts, axis=0).T)
+    s = np.concatenate(([0.0], np.cumsum(seg)))
+    t = np.arange(0.0, s[-1], STEP)
+    t = np.append(t, s[-1])
+    line = np.stack([np.interp(t, s, pts[:, 0]), np.interp(t, s, pts[:, 1])], axis=1)
+    g.add_edge(a, c, line)
+    joined.append(b.name)
+  return joined
+
+
 def cut_water(g: Graph, fields: Distances, bank: float = BANK, minimum: float = SPUR, bridges=()):
   """Cuts each edge where it comes within `bank` of the water, the road there left off, and returns the crossings:
   each a dict of where the road enters the water's bank, and where it leaves, the points between, the water's own, how far the
@@ -1576,7 +1603,8 @@ def verify(corners, fields: Distances, margin: float = MARGIN, gap: float = GAP,
             and ground_deviation(ground, (c.x, c.y), (t.x, t.y), c.z, t.z) > ZEPS + ZSLACK:
           off_ground.append(c.name)
     depth = fields.road(c.x, c.y)
-    if depth < margin and not (c.name in decks and fields.wet(c.x, c.y) < BANK):
+    # a deck's corner stands where the road is not painted: over water, or over a valley that the deck spans, whose road is painted out
+    if depth < margin and c.name not in decks:
       (off_corner if depth < margin - SLACK else pinched).append(c.name)
   for name, group in by_name.items():
     for c in group[1:]:
@@ -1715,6 +1743,7 @@ def build(fields: Distances, spec: dict, heights=None, z_range=(0.0, 0.0), whole
   smooth_edges(g)
   centre_edges(g, fields)
   railed = cut_railways(g, rails) if rails else 0
+  join_decks(g, [d.bridge for d in decks])
   hubs = spec["hubs"]
   needed = None
   if not whole and hubs and not fords:
