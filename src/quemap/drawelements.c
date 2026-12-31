@@ -520,9 +520,9 @@ static bool IsSolidNode_r(const BspNode *node) {
 
 /**
  * @brief The most, in units, that the land may move in each of its distant versions. The renderer draws them from
- * `BSP_LOD_DISTANCES`, where this is about a pixel.
+ * `r_bspLodDistance`, where this is about a pixel.
  */
-static const float lodErrors[] = BSP_LOD_ERRORS;
+static const float lodErrors[BSP_LOD_LEVELS] = BSP_LOD_ERRORS;
 
 /**
  * @brief Emits one distant version of the draw elements, unless it is hardly smaller than the last.

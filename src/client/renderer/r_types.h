@@ -1394,6 +1394,12 @@ typedef struct {
    */
   Box3 shadowBounds;
 
+  /**
+   * @brief The worldspawn's `lod_distance`, from which its land is drawn with fewer triangles, or 0 where the world
+   * leaves it to `r_bspLodDistance`.
+   */
+  float lodDistance;
+
 } RenderBspModel;
 
 /**

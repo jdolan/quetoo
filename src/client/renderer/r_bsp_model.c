@@ -867,6 +867,24 @@ static void R_LoadBspSky(RenderModel *mod) {
 }
 
 /**
+ * @brief Resolves the worldspawn's `lod_distance`.
+ */
+static void R_LoadBspLodDistance(RenderModel *mod) {
+
+  const Entity *pair = Entity_Value(Cm_Worldspawn(), "lod_distance");
+  if (!pair->nullableString) {
+    return;
+  }
+
+  if (!(pair->parsed & ENTITY_FLOAT) || pair->value <= 0.f) {
+    Com_Warn("Invalid lod_distance \"%s\": it must be a distance greater than 0\n", pair->string);
+    return;
+  }
+
+  mod->bsp->lodDistance = pair->value;
+}
+
+/**
  * @brief Resolves the worldspawn's `shadow_bounds`: the rectangle of the world, min x, min y, max x,
  * max y, to which the sun's farthest shadow cascade is fit, rather than to the whole world, so that
  * coarse land drawn beyond it to the horizon, which needs no shadows, spreads none of its texels. It
@@ -995,6 +1013,7 @@ static void R_RegisterBspModel(RenderMedia *self) {
 
   // and another part of the world to shadow to the horizon
   R_LoadBspShadowBounds(mod);
+  R_LoadBspLodDistance(mod);
 
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.caustics);
   R_RegisterDependency(self, (RenderMedia *) mod->bsp->voxels.occlusion);

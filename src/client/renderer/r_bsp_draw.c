@@ -307,16 +307,17 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
  */
 int32_t R_BspBlockLod(const RenderView *view, const RenderBspBlock *block) {
 
-  static const float distances[] = BSP_LOD_DISTANCES;
-
   if (!(block->surface & SURF_LOD) || !r_drawBspLod->integer) {
     return 0;
   }
 
   const float distance = Vec3_Distance(view->origin, Box3_ClampPoint(block->visibleBounds, view->origin)) * R_LodScale(view);
 
+  float start = renderModels.world->bsp->lodDistance ?: Maxf(1.f, r_bspLodDistance->value);
+
   int32_t lod = 0;
-  while (lod < (int32_t) lengthof(distances) && distance >= distances[lod]) {
+  while (lod < BSP_LOD_LEVELS && distance >= start) {
+    start *= BSP_LOD_SCALE;
     lod++;
   }
 

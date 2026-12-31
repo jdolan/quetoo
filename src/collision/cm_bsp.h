@@ -64,10 +64,12 @@
 
 /**
  * @brief The distant versions of a block's `SURF_LOD` draw elements: the most, in units, that each may move the land,
- * and the distance from which each is drawn, where that is about a pixel of a wide view.
+ * each `BSP_LOD_SCALE` times the last. The renderer draws them from distances that grow alike, so that each version's
+ * error is as large on the screen where it begins.
  */
 #define BSP_LOD_ERRORS { 1.f, 4.f }
-#define BSP_LOD_DISTANCES { 1024.f, 4096.f }
+#define BSP_LOD_SCALE 4.f
+#define BSP_LOD_LEVELS 2
 
 /**
  * @brief Voxel size in world units.
