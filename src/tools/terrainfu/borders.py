@@ -112,12 +112,12 @@ def parcel_borders(size: float, seed: int, spacing: float, standing, wall: float
   return tuple(np.array(lst, dtype=dt) for lst, dt in zip(out, dtypes))
 
 
-def borders_of_plan(plan, inp, size: float, pixels: int, seed: int, spacing: float, wall: float = 0.25, n: int = 0):
-  """The borders of a painted ground, from its plan (which holds where its hedges stand) and its inputs (whose roads, water, woods, village and front keep
-  hedges and walls off): the segments of `parcel_borders`, or None if the plan has no hedges or the map no terrain."""
+def land_of_inputs(inp, size: float, n: int):
+  """The land layers (`detail.land_layers`) of a ground's inputs at `n` pixels across: where the roads, water, woods, villages and front are, or None if
+  the map has no terrain."""
   from .detail import land_layers, villages
   from .ground import at_texels
-  if plan.hedge is None or inp.terrain is None:
+  if inp.terrain is None:
     return None
   terrain = inp.terrain
   n = n or terrain.shape[0]
@@ -126,7 +126,16 @@ def borders_of_plan(plan, inp, size: float, pixels: int, seed: int, spacing: flo
     terrain = np.stack([at_texels(terrain[..., k], n) for k in range(3)], axis=-1)
   city = np.zeros(shape, bool) if inp.city is None else at_texels(np.asarray(inp.city, dtype=np.float32), n) >= 0.5
   front = np.zeros(shape, np.float32) if inp.front is None else at_texels(np.asarray(inp.front, dtype=np.float32), n)
-  land = land_layers(terrain, city, front, size, villages(terrain, size, 0.0))
+  return land_layers(terrain, city, front, size, villages(terrain, size, 0.0))
+
+
+def borders_of_plan(plan, inp, size: float, pixels: int, seed: int, spacing: float, wall: float = 0.25, n: int = 0):
+  """The borders of a painted ground, from its plan (which holds where its hedges stand) and its inputs (whose roads, water, woods, village and front keep
+  hedges and walls off): the segments of `parcel_borders`, or None if the plan has no hedges or the map no terrain."""
+  if plan.hedge is None or inp.terrain is None:
+    return None
+  n = n or inp.terrain.shape[0]
+  land = land_of_inputs(inp, size, n)
   standing = hedge_standing(plan.hedge, pixels, n)
   return parcel_borders(size, seed, spacing, standing, wall, land.hedge_gate)
 
