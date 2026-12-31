@@ -47,6 +47,9 @@
 #include "common.glsl"
 #include "material.glsl"
 #include "voxel.glsl"
+#ifdef DETAIL
+#include "detail.glsl"
+#endif
 
 layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform bspLocalsBlock {
 
@@ -331,6 +334,7 @@ void main(void) {
       fragment.diffuseSample = vec4(texture(textureSubviews, vec3(st, subviewLayer)).rgb, 1.0);
     } else if ((material.flags & STAGE_ENVMAP_SKY) == STAGE_ENVMAP_SKY) {
       fragment.diffuseSample = skyReflection(vertex.modelPosition, vertex.modelNormal);
+#ifdef DETAIL
     } else if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
 
       // beyond its fade, and where the detail map leaves the ground as it is, the stage changes nothing,
@@ -344,6 +348,7 @@ void main(void) {
       if (fragment.diffuseSample.a * vertex.color.a < 0.004) {
         discard;
       }
+#endif
     } else {
       fragment.diffuseSample = sampleMaterialStage(st);
     }

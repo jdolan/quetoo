@@ -948,6 +948,12 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
 
   const MaterialStage *def = stage->def;
 
+  // a detail stage whose map did not resolve or load has lost STAGE_DETAIL, and is not an ordinary stage: its
+  // texture would cover the ground to the end of its fade, which is far worse than no stage
+  if (def->detail.size > 0.f && !(stage->flags & STAGE_DETAIL)) {
+    return false;
+  }
+
   out->lerp = 0.f;
 
   out->flags = stage->flags;

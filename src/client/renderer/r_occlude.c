@@ -40,9 +40,11 @@ RenderOcclusion renderOcclusion;
  * frames after it is drawn. A turn does not change it, for a block outside the frustum that drew
  * it reads as visible, but a cut of the camera does: the blocks that the old place could not see
  * would stay hidden from the new one until its own results came back, a few frames, and the
- * ground between would not be drawn.
+ * ground between would not be drawn. A block is the size of what a result describes, and a move
+ * of less than one, even a fast player's at a low frame rate, leaves most of it standing, while a
+ * teleporter or a cut moves far more.
  */
-#define OCCLUSION_RESULT_RANGE (BSP_VOXEL_SIZE * 4.f)
+#define OCCLUSION_RESULT_RANGE BSP_BLOCK_SIZE
 
 /**
  * @brief Compacts this frame's world block query bounds by visibility, so that
@@ -191,6 +193,9 @@ void R_FreeOcclusionQueries(void) {
 
   renderOcclusion.numQueries = 0;
 
+  // results still on their way are of the last level's queries, and are read by index
+  renderOcclusion.numQueriesDownloaded = 0;
+
   if (renderOcclusion.boxes) {
     $(renderOcclusion.boxes, removeAll);
   }
@@ -241,10 +246,10 @@ static void R_DrawOcclusionQueries_(const RenderView *view, CommandBuffer *comma
 
   RenderOcclusionQuery *q = renderOcclusion.queries;
   for (int32_t i = 0; i < renderOcclusion.numQueries; i++, q++) {
-    q->drawnCulled = R_CullBox(view, q->bounds);
+    q->drawnCulled = !q->numBoxes || R_CullBox(view, q->bounds);
 
     $(pass, beginQuery, renderOcclusion.pool, i);
-    if (!q->drawnCulled && q->numBoxes) {
+    if (!q->drawnCulled) {
       $(pass, drawIndexedPrimitives, 36, q->numBoxes, 0, 0, q->firstBox);
     }
     $(pass, endQuery, renderOcclusion.pool, i);
@@ -266,7 +271,7 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
 
       const int32_t numResults = Mini(renderOcclusion.numQueriesDownloaded, renderOcclusion.numQueries);
       for (int32_t i = 0; i < numResults; i++) {
-        renderOcclusion.queries[i].result = results[i] > 0 || renderOcclusion.queries[i].drawnCulled || !renderOcclusion.queries[i].numBoxes;
+        renderOcclusion.queries[i].result = results[i] > 0 || renderOcclusion.queries[i].drawnCulled;
       }
 
       $(renderOcclusion.transfer, unmap);

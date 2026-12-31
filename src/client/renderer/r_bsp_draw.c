@@ -203,13 +203,14 @@ static inline void R_BindBspDrawElements(const RenderView *view,
 }
 
 /**
- * @brief Returns the cached BSP material-stage pipeline for the given blend state.
+ * @brief Returns the cached BSP material-stage pipeline for the given blend state. A detail stage draws with
+ * its own variant of the fragment shader, which holds what it needs, and no other surface carries.
  */
-static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, MaterialBlend dest, bool depthWrite) {
+static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, MaterialBlend dest, bool depthWrite, bool detail) {
 
   const RenderStagePipeline *p = module.stagePipelines;
   for (int32_t i = 0; i < module.numStagePipelines; i++, p++) {
-    if (p->src == src && p->dest == dest && p->depthWrite == depthWrite) {
+    if (p->src == src && p->dest == dest && p->depthWrite == depthWrite && p->detail == detail) {
       return p->pipeline;
     }
   }
@@ -225,7 +226,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
     .num_uniform_buffers = BSP_NUM_UNIFORMS,
   });
 
-  Shader *fragmentShader = $(renderContext.device, loadShader, "shaders/bsp_fs", &(SDL_GPUShaderCreateInfo) {
+  Shader *fragmentShader = $(renderContext.device, loadShader, detail ? "shaders/bsp_fs_detail" : "shaders/bsp_fs", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
     .num_samplers = BSP_NUM_SAMPLERS,
     .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
@@ -294,6 +295,7 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
   out->src = src;
   out->dest = dest;
   out->depthWrite = depthWrite;
+  out->detail = detail;
   out->pipeline = pipeline;
 
   return out->pipeline;
@@ -337,7 +339,8 @@ static void R_DrawBspDrawElementsMaterialStage(const RenderView *view,
     return;
   }
 
-  GraphicsPipeline *pipeline = R_DrawBspMaterialStagePipeline(stage->def->blend.src, stage->def->blend.dest, depthWrite);
+  GraphicsPipeline *pipeline = R_DrawBspMaterialStagePipeline(stage->def->blend.src, stage->def->blend.dest, depthWrite,
+                                                               (stage->flags & STAGE_DETAIL) != 0);
   $(pass, bindPipeline, pipeline);
 
   $(pass, bindFragmentSamplers, R_SAMPLER_STAGE, (SDL_GPUTextureSamplerBinding[]) {
