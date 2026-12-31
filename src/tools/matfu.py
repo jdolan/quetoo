@@ -20,7 +20,6 @@ as a single RGBA PNG. The specularmap is saved as JPG.
 
 import concurrent.futures
 import json
-import os
 import re
 import sys
 from pathlib import Path

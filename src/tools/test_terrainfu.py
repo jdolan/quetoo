@@ -6,7 +6,6 @@ import re
 import tempfile
 import argparse
 import unittest
-from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
 

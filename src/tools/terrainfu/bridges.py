@@ -22,7 +22,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # a deck reaches this far beyond the water's painted edge onto each bank, sunk into it
 EXTRA = 8.0

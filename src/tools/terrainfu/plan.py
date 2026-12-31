@@ -14,7 +14,7 @@ from .window import Window
 def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=None) -> SimpleNamespace:
   """The plan for painting `inp` (`ground.Inputs`) in `preset`. `notes`, if given, is called with each measure's name and its seconds."""
   import time
-  from .ground import (at_texels, painted_road_edges, river_edge_distance, scatter_keep, kept_mask, smoothstep)
+  from .ground import (at_texels, painted_road_edges, river_edge_distance, scatter_keep, kept_mask)
 
   def timed(name, make):
     began = time.time()
@@ -53,7 +53,6 @@ def make_plan(inp, preset: dict, seed: int, coarse_front: bool = False, notes=No
     plan.craters = DEAL
 
     def deal():
-      from .ground import ground
       Front(inp.front, size, pixels, preset, seed, None, rivers, coarse_front, Window(pixels, (0, 8), (0, 8)), plan)
     timed("craters", deal)
     del rivers

@@ -25,7 +25,6 @@ The footprint that it returns, the pixels that the grading changed and one more,
 slopes as well as from the bed. `terrainfu xcf --grade-rails` does all of this as the heightmap is made, for a map that has the switch.
 """
 
-import math
 import sys
 
 import numpy as np
