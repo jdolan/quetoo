@@ -560,9 +560,12 @@ static Vec3 wingWakes[2];
  * @brief How far over its back an aircraft is turned, as its up axis's height, when it lies on the ground as an
  * aircraft turned over does: it lies on the top of what it has, and does not move.
  */
-#define PM_TIP_REACH .1f   // how far, in metres, a wingtip or a nose may turn into the ground
-
 #define PM_OVERTURNED -.25f
+
+/**
+ * @brief How far, in metres, a wingtip or a nose may turn into the ground at a slow speed.
+ */
+#define PM_TIP_REACH .1f
 
 /**
  * @brief The fraction of the sideslip that a wind adds, on the ground, which turns an aircraft's nose
