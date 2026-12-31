@@ -890,6 +890,95 @@ START_TEST(check_Hedges_WallBend) {
   Hedges_Free(hedges, &imports);
 } END_TEST
 
+static CollisionTrace Test_HedgesWorldTrace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
+  return Cm_BoxTrace(start, end, bounds, headNode, contents);
+}
+
+/**
+ * @brief What the placing costs on a real map: `HEDGES_BENCH_ROOT` is a folder holding maps/<name>.bsp, `HEDGES_BENCH_MAP` its
+ * name, and `HEDGES_BENCH_BORDERS` the map's borders.dat. Prints the time to place every cell, the dearest cell, and the time
+ * to place the 7 by 7 cells (448 m, as the client places within 400 m) around the busiest one, as a respawn would.
+ */
+START_TEST(check_Hedges_BenchReal) {
+
+  const char *root = getenv("HEDGES_BENCH_ROOT"), *map = getenv("HEDGES_BENCH_MAP"), *borders = getenv("HEDGES_BENCH_BORDERS");
+  if (!root || !map || !borders) {
+    return;
+  }
+
+  Fs_Init(FS_AUTO_LOAD_ARCHIVES);
+  Fs_AddToSearchPath(root);
+  const char *folders = getenv("HEDGES_BENCH_DATA"); // the game's folders, for the materials, colon apart
+  if (folders) {
+    char *copy = strdup(folders);
+    for (char *p = strtok(copy, ":"); p; p = strtok(NULL, ":")) {
+      Fs_AddToSearchPath(p);
+    }
+    free(copy);
+  }
+  char name[MAX_QPATH];
+  Str_Format(name, sizeof(name), "maps/%s.bsp", map);
+  Cm_LoadModel(name, NULL);
+
+  FILE *f = fopen(borders, "rb");
+  ck_assert_ptr_nonnull(f);
+  fseek(f, 0, SEEK_END);
+  const long size = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  byte *data = malloc(size);
+  ck_assert_int_eq(1, fread(data, size, 1, f));
+  fclose(f);
+
+  const HedgesImports imports = { .trace = Test_HedgesWorldTrace, .allocate = malloc, .deallocate = free };
+  Hedges *hedges = Hedges_Load(data, size, &imports);
+  ck_assert_ptr_nonnull(hedges);
+
+  HedgePiece *pieces = malloc(4096 * sizeof(HedgePiece));
+  int64_t total = 0;
+  double worst = 0.0, sum = 0.0;
+  int32_t cells = 0, busiest = 0, bx = 0, by = 0;
+  float zmin = 1e9f, zmax = -1e9f;
+
+  const uint64_t start = SDL_GetTicksNS();
+  for (int32_t cy = -128; cy < 128; cy++) {
+    for (int32_t cx = -128; cx < 128; cx++) {
+      const uint64_t t0 = SDL_GetTicksNS();
+      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, pieces, 4096);
+      const double ms = (SDL_GetTicksNS() - t0) / 1e6;
+      if (n) {
+        cells++;
+        total += n;
+        sum += ms;
+        worst = Maxf(worst, ms);
+        for (int32_t i = 0; i < n; i++) {
+          zmin = Minf(zmin, pieces[i].origin.z), zmax = Maxf(zmax, pieces[i].origin.z);
+        }
+        if (n > busiest) {
+          busiest = n, bx = cx, by = cy;
+        }
+      }
+    }
+  }
+  const double all = (SDL_GetTicksNS() - start) / 1e6;
+
+  const uint64_t burst = SDL_GetTicksNS();
+  int32_t around = 0;
+  for (int32_t cy = by - 3; cy <= by + 3; cy++) {
+    for (int32_t cx = bx - 3; cx <= bx + 3; cx++) {
+      around += Hedges_PlaceCell(hedges, &imports, cx, cy, pieces, 4096);
+    }
+  }
+
+  printf("HEDGES BENCH %s: %" PRId64 " pieces in %d cells, all placed in %.0f ms (%.2f ms a cell, worst %.1f ms); "
+         "the 49 cells around the busiest (%d pieces) place %d pieces in %.1f ms; pieces stand from z %.1f to %.1f\n",
+         map, total, cells, sum, sum / Maxi(cells, 1), worst, busiest, around, (SDL_GetTicksNS() - burst) / 1e6, zmin, zmax);
+  (void) all;
+
+  free(pieces);
+  free(data);
+  Hedges_Free(hedges, &imports);
+} END_TEST
+
 START_TEST(check_Hedges_Sky) {
 
   const HedgeSegment segments[] = {
@@ -1105,6 +1194,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Vegetation_KeepsClearOfModels);
   tcase_add_test(tcase, check_Hedges_Place);
   tcase_add_test(tcase, check_Hedges_Sky);
+  tcase_add_test(tcase, check_Hedges_BenchReal);
   tcase_add_test(tcase, check_Hedges_WallSlope);
   tcase_add_test(tcase, check_Hedges_WallBend);
   tcase_add_test(tcase, check_Hedges_Bench);
