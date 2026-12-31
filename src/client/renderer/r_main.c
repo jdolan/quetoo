@@ -643,8 +643,6 @@ void R_DrawMainView(RenderView *view) {
   }
   R_PopDebugGroup(commands);
 
-  R_EndSsao(view);
-
   $(framebuffer, swap);
 }
 

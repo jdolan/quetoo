@@ -25,6 +25,7 @@
 
 #if defined(__R_LOCAL_H__)
 void R_DrawMeshEntities(const RenderView *view, RenderPass *pass);
+void R_DrawMeshEntitiesDepth(const RenderView *view, RenderPass *pass);
 void R_InitMeshPipeline(void);
 void R_ShutdownMeshPipeline(void);
 void R_UpdateMeshPipeline(void);

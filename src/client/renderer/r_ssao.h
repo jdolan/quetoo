@@ -29,7 +29,6 @@ void R_InitSsao(void);
 void R_ShutdownSsao(void);
 void R_SsaoUniforms(const RenderView *view, struct RenderUniformBlock *out);
 void R_DrawSsao(const RenderView *view);
-void R_EndSsao(const RenderView *view);
 Texture *R_SsaoTexture(void);
 Sampler *R_SsaoSampler(void);
 

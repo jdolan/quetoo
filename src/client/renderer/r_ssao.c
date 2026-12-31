@@ -34,11 +34,6 @@
 #define R_SSAO_FADE_FAR 48.f
 
 /**
- * @brief The distance that the eye may move between two frames before the last one is not trusted.
- */
-#define R_SSAO_CUT BSP_BLOCK_SIZE
-
-/**
  * @brief The pass that a fullscreen draw makes, mirrored in ssao_fs.
  */
 typedef enum {
@@ -104,20 +99,16 @@ static struct {
   Framebuffer *framebuffers[2];
 
   /**
+   * @brief The depth of this frame, at half the scene's size and of one sample, which the map is made from.
+   */
+  Framebuffer *depth;
+
+  /**
    * @brief Whether the map is drawn this frame, and the frame's radius and strength.
    */
   bool active;
   float radius, strength;
 
-  /**
-   * @brief Whether the last frame is one to make the map from: its depth, and the view and
-   * projection that drew it.
-   */
-  bool previous;
-  Mat4 previousViewProjection, viewProjection;
-  Vec3 previousOrigin, origin;
-  const void *previousWorld;
-  SDL_Size previousSize;
 } module;
 
 /**
@@ -141,36 +132,20 @@ Sampler *R_SsaoSampler(void) {
 }
 
 /**
- * @brief Fills the ambient occlusion's part of the global uniforms of a view, and keeps what the next frame
- * will have of it. The map is made from the last frame's depth, and read where the shaders find a surface's
- * place in that frame, so it is of the main view alone, and of one that has a frame before it to follow.
+ * @brief Fills the ambient occlusion's part of the global uniforms of a view. The map is of the main view alone.
  */
 void R_SsaoUniforms(const RenderView *view, struct RenderUniformBlock *out) {
 
-  out->prevViewProjection = Mat4_Identity();
   out->ssao = Vec4_Zero();
 
   if (view->type != VIEW_MAIN || !view->framebuffer) {
     return;
   }
 
-  out->prevViewProjection = module.previousViewProjection;
-  module.viewProjection = Mat4_Concat(out->projection3D, out->view);
-  module.origin = view->origin;
-
   module.radius = r_ssaoRadius->value > 0.f ? r_ssaoRadius->value : (view->ssaoRadius > 0.f ? view->ssaoRadius : R_SSAO_RADIUS);
   module.strength = Clampf(r_ssaoStrength->value, 0.f, 4.f);
 
-  // a frame that was of another world, another size or somewhere else is not one to follow
-  const Framebuffer *framebuffer = view->framebuffer;
-  if (module.previous &&
-      (module.previousWorld != renderModels.world ||
-       module.previousSize.w != framebuffer->size.w || module.previousSize.h != framebuffer->size.h ||
-       Vec3_Distance(module.previousOrigin, view->origin) > R_SSAO_CUT)) {
-    module.previous = false;
-  }
-
-  module.active = r_ssao->integer && module.strength > 0.f && module.previous;
+  module.active = r_ssao->integer && module.strength > 0.f;
 
   if (module.active) {
     out->ssao = MakeVec4(module.strength, module.radius * R_SSAO_FADE_FAR, r_ssao->integer == 2 ? 1.f : 0.f, 0.f);
@@ -211,8 +186,8 @@ static void R_SsaoPass(Framebuffer *target, Texture *input, RenderSsaoPass pass,
 }
 
 /**
- * @brief Makes the ambient occlusion map of the main view from the last frame's depth, which the frame's lit
- * surfaces then read. It is half the size of the scene, and blurred where its depth does not change.
+ * @brief Makes the ambient occlusion map of the main view from the depth of this frame, drawn for it at half the
+ * scene's size, which the frame's lit surfaces then read. It is blurred where its depth does not change.
  */
 void R_DrawSsao(const RenderView *view) {
 
@@ -230,6 +205,13 @@ void R_DrawSsao(const RenderView *view) {
   const SDL_Size size = MakeSize(Maxi((int32_t) scene->size.w / 2, 1), Maxi((int32_t) scene->size.h / 2, 1));
 
   if (!module.framebuffers[0] || module.framebuffers[0]->size.w != size.w || module.framebuffers[0]->size.h != size.h) {
+
+    module.depth = release(module.depth);
+    module.depth = $(renderContext.device, createFramebuffer, &(GPU_FramebufferCreateInfo) {
+      .size = size,
+      .depthAttachment = { .format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT, .clearDepth = DEPTH_FAR },
+      .sampleCount = SDL_GPU_SAMPLECOUNT_1,
+    });
 
     for (int32_t i = 0; i < 2; i++) {
       module.framebuffers[i] = release(module.framebuffers[i]);
@@ -252,27 +234,14 @@ void R_DrawSsao(const RenderView *view) {
 
   R_PushDebugGroup(commands, "Ambient occlusion");
 
-  R_SsaoPass(module.framebuffers[0], $(scene, previousColorTexture, 1), R_SSAO_OCCLUDE, &locals);
+  R_DrawSsaoDepth(view, commands, module.depth);
+
+  R_SsaoPass(module.framebuffers[0], $(module.depth, resolveDepthTexture), R_SSAO_OCCLUDE, &locals);
   R_SsaoPass(module.framebuffers[1], $(module.framebuffers[0], resolveColorTexture, 0), R_SSAO_BLUR_X, &locals);
   R_SsaoPass(module.framebuffers[0], $(module.framebuffers[1], resolveColorTexture, 0), R_SSAO_BLUR_Y, &locals);
 
   R_PopDebugGroup(commands);
-}
 
-/**
- * @brief Called after the main view is drawn, whose depth is the next frame's to make its map from.
- */
-void R_EndSsao(const RenderView *view) {
-
-  if (view->type != VIEW_MAIN) {
-    return;
-  }
-
-  module.previousViewProjection = module.viewProjection;
-  module.previousOrigin = module.origin;
-  module.previousWorld = renderModels.world;
-  module.previousSize = view->framebuffer->size;
-  module.previous = true;
   module.active = false;
 }
 
@@ -348,9 +317,10 @@ void R_ShutdownSsao(void) {
   module.sampler = release(module.sampler);
   module.linearSampler = release(module.linearSampler);
 
+  module.depth = release(module.depth);
+
   for (int32_t i = 0; i < 2; i++) {
     module.framebuffers[i] = release(module.framebuffers[i]);
   }
 
-  module.previous = false;
 }

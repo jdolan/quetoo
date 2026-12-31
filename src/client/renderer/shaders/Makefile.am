@@ -68,6 +68,9 @@ INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS = mesh_fs
 # Fragment shaders with a DETAIL variant, which holds the ground's detail stage and is drawn by the stages that have one.
 DETAIL_FRAGMENT_SHADERS = bsp_fs
 
+# Vertex shaders with a MESH variant, which draws a mesh entity's depth for the ambient occlusion's map.
+MESH_VERTEX_SHADERS = depth_pass_vs
+
 # Fragment shaders with a DARKEN variant, whose output multiplies the scene rather than adding to it.
 DARKEN_FRAGMENT_SHADERS = sprite_fs
 
@@ -94,6 +97,8 @@ shaders_DATA += \
 	$(INSTANCED_ALPHA_TEST_FRAGMENT_SHADERS:=_alpha_test_instanced.metal) \
 	$(DETAIL_FRAGMENT_SHADERS:=_detail.spv) \
 	$(DETAIL_FRAGMENT_SHADERS:=_detail.metal) \
+	$(MESH_VERTEX_SHADERS:=_mesh.spv) \
+	$(MESH_VERTEX_SHADERS:=_mesh.metal) \
 	$(DARKEN_FRAGMENT_SHADERS:=_darken.spv) \
 	$(DARKEN_FRAGMENT_SHADERS:=_darken.metal) \
 	$(BLEND_FRAGMENT_SHADERS:=_blend.spv) \
@@ -140,6 +145,10 @@ shaders:
 	for s in $(DETAIL_FRAGMENT_SHADERS); do \
 		$(GLSLC) -O -DFRAGMENT_SHADER -DDETAIL -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_detail.spv || exit 1; \
 		$(SHADERCROSS) $${s}_detail.spv -s SPIRV -d MSL -t fragment --msl-version 2.2.0 -o $${s}_detail.metal || exit 1; \
+	done
+	for s in $(MESH_VERTEX_SHADERS); do \
+		$(GLSLC) -O -DVERTEX_SHADER -DMESH -I$(srcdir) -fshader-stage=vertex $(srcdir)/$$s.glsl -o $${s}_mesh.spv || exit 1; \
+		$(SHADERCROSS) $${s}_mesh.spv -s SPIRV -d MSL -t vertex --msl-version 2.2.0 -o $${s}_mesh.metal || exit 1; \
 	done
 	for s in $(DARKEN_FRAGMENT_SHADERS); do \
 		$(GLSLC) -O -DFRAGMENT_SHADER -DDARKEN -I$(srcdir) -fshader-stage=fragment $(srcdir)/$$s.glsl -o $${s}_darken.spv || exit 1; \
