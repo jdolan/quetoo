@@ -559,7 +559,7 @@ float detailNoise(in vec2 p) {
  * unsigned one would round off its kink. The road is the stage's own texture, whose colors the season's material chooses; it is modulated, never tinted.
  * @return The stage's color, with its cover in alpha, to be blended over the ground by `src_alpha one_minus_src_alpha`.
  */
-vec4 detailStage(in vec3 modelPosition) {
+vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
 
   const vec2 uv = vec2(modelPosition.x - material.detailX, material.detailY - modelPosition.y) * material.detailScale;
   const vec2 p = modelPosition.xy;
@@ -612,6 +612,26 @@ vec4 detailStage(in vec3 modelPosition) {
 
   float alpha = max(road * 0.95, verge * 0.55);
   alpha *= step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+
+  // the foot of a hedge or a wall, from the map's alpha, its distance to the line: shadowed earth under the bushes, and long grass in a patchy fringe beside it, in the
+  // stage's texture, darkened and shifted green, so that the hedge's models stand on ground that is theirs
+  const float line = filtered.a * 255.0 * 0.25;
+  const float near = 1.0 - step(60.0, line);
+  const float lean = (detailNoise(p * 0.7 + 83.0) - 0.5) * 1.4;
+  const float foot = (1.0 - smoothstep(1.4 + lean, 3.0 + lean, line)) * near;
+  const float fringe = smoothstep(2.2, 3.2, line + lean) * (1.0 - smoothstep(4.4, 6.2, line + lean)) * smoothstep(0.35, 0.65, detailNoise(p * 1.9 + 7.0)) * near;
+  color = mix(color, gravel * vec3(0.3, 0.27, 0.19), foot);
+  color = mix(color, gravel * vec3(0.62, 0.74, 0.36), fringe * (1.0 - foot));
+  alpha = max(alpha, max(foot * 0.55, fringe * 0.4));
+
+  // bare rock on the steep face, from the geometry's own slope (so it keeps to the face and is as crisp as the ground's triangles): from about 31 degrees,
+  // wholly by 47. Its strata run level, by height, and its colors are the stage's texture, greyed and darkened by the layer.
+  const float level = normalize(modelNormal).z;
+  const float steep = smoothstep(0.857, 0.68, level + 0.06 * (detailNoise(p * 0.6 + 23.0) - 0.5));
+  const float layer = detailNoise(vec2(modelPosition.z * 1.1, 0.0) + 0.45 * vec2(detailNoise(p * 0.25 + 11.0), 0.0) * 4.0);
+  vec3 rock = gravel * mix(vec3(0.62, 0.6, 0.56), vec3(0.95, 0.92, 0.85), layer) * (0.8 + 0.4 * detailNoise(p * 1.3 + 61.0));
+  color = mix(color, rock, steep);
+  alpha = max(alpha, steep * 0.92);
 
   return vec4(color, alpha);
 }
