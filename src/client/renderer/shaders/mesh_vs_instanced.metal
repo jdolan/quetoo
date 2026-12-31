@@ -284,9 +284,10 @@ struct localsBlock
     float4 wind;
     float4 gusts;
     InstanceWake_1 wakes[4];
+    float4 lod;
 };
 
-constant spvUnsafeArray<float, 8> _571 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
+constant spvUnsafeArray<float, 8> _577 = spvUnsafeArray<float, 8>({ 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0 });
 
 struct main0_out
 {
@@ -325,19 +326,35 @@ struct main0_in
 };
 
 static inline __attribute__((always_inline))
-float3 viewOrigin(constant uniformsBlock& _163)
+float3 viewOrigin(constant uniformsBlock& _169)
 {
-    return -(transpose(float3x3(_163.view[0].xyz, _163.view[1].xyz, _163.view[2].xyz)) * _163.view[3].xyz);
+    return -(transpose(float3x3(_169.view[0].xyz, _169.view[1].xyz, _169.view[2].xyz)) * _169.view[3].xyz);
 }
 
 static inline __attribute__((always_inline))
-float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _163)
+float instanceDissolve(thread const float4& fade, thread const float3& origin, constant uniformsBlock& _169)
 {
     if (fade.x <= 0.0)
     {
         return 0.0;
     }
-    return fast::clamp((distance(origin, viewOrigin(_163)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
+    return fast::clamp((distance(origin, viewOrigin(_169)) - (fade.x - fade.y)) / fade.y, 0.0, 1.0);
+}
+
+static inline __attribute__((always_inline))
+float instanceDissolve(thread const float4& fade, thread const float4& lod, thread const float3& origin, constant uniformsBlock& _169)
+{
+    if (lod.x > 0.0)
+    {
+        float d = distance(origin, viewOrigin(_169));
+        if (d < lod.x)
+        {
+            return -(1.0 - fast::clamp((d - (lod.x - lod.y)) / lod.y, 0.0, 1.0));
+        }
+    }
+    float4 param = fade;
+    float3 param_1 = origin;
+    return instanceDissolve(param, param_1, _169);
 }
 
 static inline __attribute__((always_inline))
@@ -400,7 +417,7 @@ float2 instanceWake(thread const float3& point, thread const spvUnsafeArray<Inst
 }
 
 static inline __attribute__((always_inline))
-float3 instanceSway(thread const float3& position, thread const float4& wind, thread const float4& gusts, thread const spvUnsafeArray<InstanceWake, 4>& wakes, thread const float& rate, constant uniformsBlock& _163, thread float4& inInstanceOrigin)
+float3 instanceSway(thread const float3& position, thread const float4& wind, thread const float4& gusts, thread const spvUnsafeArray<InstanceWake, 4>& wakes, thread const float& rate, constant uniformsBlock& _169, thread float4& inInstanceOrigin)
 {
     float height = position.z - inInstanceOrigin.z;
     if ((gusts.w <= 0.0) || (height <= 0.0))
@@ -412,7 +429,7 @@ float3 instanceSway(thread const float3& position, thread const float4& wind, th
     float across = dot(origin, float2(-wind.y, wind.x)) * gusts.x;
     float age = gusts.z;
     float gust = ((sin((along + (0.300000011920928955078125 * across)) + age) + sin((((0.430000007152557373046875 * along) - (0.699999988079071044921875 * across)) + (0.589999973773956298828125 * age)) + 1.0)) + sin((((1.89999997615814208984375 * along) + (0.20000000298023223876953125 * across)) - (1.60000002384185791015625 * age)) + 2.0)) / 3.0;
-    float seconds = float(_163.ticks) * 0.001000000047497451305389404296875;
+    float seconds = float(_169.ticks) * 0.001000000047497451305389404296875;
     float shiver = sin((seconds * rate) + dot(origin, float2(0.709999978542327880859375, 1.12999999523162841796875)));
     float beat = sin(((seconds * 4.0) * rate) + dot(origin, float2(2.2999999523162841796875, 1.7000000476837158203125)));
     float3 param = position;
@@ -429,9 +446,9 @@ float3 instanceSway(thread const float3& position, thread const float4& wind, th
 }
 
 static inline __attribute__((always_inline))
-float3 voxelUvw(thread const float3& position, constant uniformsBlock& _163)
+float3 voxelUvw(thread const float3& position, constant uniformsBlock& _169)
 {
-    return (position - _163.voxels.mins.xyz) / (_163.voxels.maxs.xyz - _163.voxels.mins.xyz);
+    return (position - _169.voxels.mins.xyz) / (_169.voxels.maxs.xyz - _169.voxels.mins.xyz);
 }
 
 static inline __attribute__((always_inline))
@@ -445,19 +462,19 @@ float surfaceAlpha(thread const int& surface)
 }
 
 static inline __attribute__((always_inline))
-void stageVertex(thread const float3& inPosition, thread const float3& position, thread const float3& normal, thread const float4x4& viewModel, thread CommonVertex& vertex0, constant uniformsBlock& _163, constant materialBlock& material)
+void stageVertex(thread const float3& inPosition, thread const float3& position, thread const float3& normal, thread const float4x4& viewModel, thread CommonVertex& vertex0, constant uniformsBlock& _169, constant materialBlock& material)
 {
-    bool _229 = (material.flags & 16384) == 16384;
-    bool _238;
-    if (_229)
+    bool _235 = (material.flags & 16384) == 16384;
+    bool _244;
+    if (_235)
     {
-        _238 = (material.flags & 6291456) == 0;
+        _244 = (material.flags & 6291456) == 0;
     }
     else
     {
-        _238 = _229;
+        _244 = _235;
     }
-    bool envmap = _238;
+    bool envmap = _244;
     if (envmap)
     {
         float3 eye = spvInverse4x4(viewModel)[3].xyz;
@@ -468,7 +485,7 @@ void stageVertex(thread const float3& inPosition, thread const float3& position,
     }
     if ((material.flags & 256) == 256)
     {
-        float p = 1.0 + ((sin(((float(_163.ticks) * 0.001000000047497451305389404296875) * material.stretch.y) * 3.1415927410125732421875) * material.stretch.x) * 0.5);
+        float p = 1.0 + ((sin(((float(_169.ticks) * 0.001000000047497451305389404296875) * material.stretch.y) * 3.1415927410125732421875) * material.stretch.x) * 0.5);
         float2x2 matrix;
         matrix[0].x = p;
         matrix[1].x = 0.0;
@@ -482,28 +499,28 @@ void stageVertex(thread const float3& inPosition, thread const float3& position,
     }
     if ((material.flags & 128) == 128)
     {
-        float theta = ((float(_163.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
-        float2 _383;
+        float theta = ((float(_169.ticks) * 0.001000000047497451305389404296875) * material.rotate) * 6.283185482025146484375;
+        float2 _389;
         if (envmap)
         {
-            _383 = float2(0.5);
+            _389 = float2(0.5);
         }
         else
         {
-            _383 = material.stOrigin;
+            _389 = material.stOrigin;
         }
-        float2 stOrigin = _383;
+        float2 stOrigin = _389;
         vertex0.diffusemap -= stOrigin;
         vertex0.diffusemap = float2x2(float2(cos(theta), -sin(theta)), float2(sin(theta), cos(theta))) * vertex0.diffusemap;
         vertex0.diffusemap += stOrigin;
     }
     if ((material.flags & 8) == 8)
     {
-        vertex0.diffusemap.x += ((material.scroll.x * float(_163.ticks)) * 0.001000000047497451305389404296875);
+        vertex0.diffusemap.x += ((material.scroll.x * float(_169.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 16) == 16)
     {
-        vertex0.diffusemap.y += ((material.scroll.y * float(_163.ticks)) * 0.001000000047497451305389404296875);
+        vertex0.diffusemap.y += ((material.scroll.y * float(_169.ticks)) * 0.001000000047497451305389404296875);
     }
     if ((material.flags & 32) == 32)
     {
@@ -519,7 +536,7 @@ void stageVertex(thread const float3& inPosition, thread const float3& position,
     }
     if ((material.flags & 512) == 512)
     {
-        vertex0.color.w *= ((sin((((float(_163.ticks) * 0.001000000047497451305389404296875) + material.drift) * material.pulse) * 3.1415927410125732421875) + 1.0) * 0.5);
+        vertex0.color.w *= ((sin((((float(_169.ticks) * 0.001000000047497451305389404296875) + material.drift) * material.pulse) * 3.1415927410125732421875) + 1.0) * 0.5);
     }
     if ((material.flags & 4096) == 4096)
     {
@@ -529,7 +546,7 @@ void stageVertex(thread const float3& inPosition, thread const float3& position,
     if ((material.flags & 8192) == 8192)
     {
         int index = (int(inPosition.x) + int(inPosition.y)) + int(inPosition.z);
-        vertex0.color.w *= (_571[spvSMod(index, 8)] * material.dirtmap);
+        vertex0.color.w *= (_577[spvSMod(index, 8)] * material.dirtmap);
     }
 }
 
@@ -552,87 +569,87 @@ float3 toLinear(thread const float3& color)
 }
 
 static inline __attribute__((always_inline))
-float3 lightColor(thread const float4& light, constant uniformsBlock& _163)
+float3 lightColor(thread const float4& light, constant uniformsBlock& _169)
 {
-    float3 color = (light.xyz * light.w) * _163.modulate;
-    return mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_163.saturation));
+    float3 color = (light.xyz * light.w) * _169.modulate;
+    return mix(float3(dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875))), color, float3(_169.saturation));
 }
 
 static inline __attribute__((always_inline))
-float3 directionalLightColor(thread const int& i, constant uniformsBlock& _163)
+float3 directionalLightColor(thread const int& i, constant uniformsBlock& _169)
 {
-    float4 param = _163.directionalLights[i].color;
-    float3 param_1 = lightColor(param, _163);
+    float4 param = _169.directionalLights[i].color;
+    float3 param_1 = lightColor(param, _169);
     return toLinear(param_1);
 }
 
 static inline __attribute__((always_inline))
-float3 groundLight(constant uniformsBlock& _163)
+float3 groundLight(constant uniformsBlock& _169)
 {
     float3 light = float3(0.0);
-    for (int i = 0; i < _163.numDirectionalLights; i++)
+    for (int i = 0; i < _169.numDirectionalLights; i++)
     {
         int param = i;
-        light += (directionalLightColor(param, _163) * fast::max(_163.directionalLights[i].direction.z, 0.0));
+        light += (directionalLightColor(param, _169) * fast::max(_169.directionalLights[i].direction.z, 0.0));
     }
     return light * float3(0.1500000059604644775390625, 0.1599999964237213134765625, 0.0900000035762786865234375);
 }
 
 static inline __attribute__((always_inline))
-float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _163, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
+float3 hemisphereAmbient(thread const float3& sky, thread const float& up, thread const float3& voxel, constant uniformsBlock& _169, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr)
 {
     float above = 0.5 + (0.5 * up);
     float3 param = voxel;
     float3 param_1 = voxel;
-    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _163.ambientOcclusion));
-    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_163.ambient)) * scale;
+    float scale = voxelExposure(param, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * (1.0 - (voxelOcclusion(param_1, textureVoxelOcclusion, textureVoxelOcclusionSmplr) * _169.ambientOcclusion));
+    float3 param_2 = (powr(float3(2.0) + sky, float3(2.0)) * float3(_169.ambient)) * scale;
     float3 skyLight = toLinear(param_2);
     float3 param_3 = float3(scale);
-    float3 ground = groundLight(_163) * toLinear(param_3);
+    float3 ground = groundLight(_169) * toLinear(param_3);
     return (skyLight * mix(0.5, 1.0, above)) + (ground * (1.0 - above));
 }
 
 static inline __attribute__((always_inline))
-float3 ambientLight(thread const CommonVertex& v, constant uniformsBlock& _163, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr)
+float3 ambientLight(thread const CommonVertex& v, constant uniformsBlock& _169, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr)
 {
     float3 normal = fast::normalize(v.modelNormal);
     float3 param = textureSky.sample(textureSkySmplr, normal, level(6.0)).xyz;
     float param_1 = normal.z;
     float3 param_2 = v.voxel;
-    return hemisphereAmbient(param, param_1, param_2, _163, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
+    return hemisphereAmbient(param, param_1, param_2, _169, textureVoxelOcclusion, textureVoxelOcclusionSmplr);
 }
 
 static inline __attribute__((always_inline))
-int3 voxelXyz(thread const float3& position, constant uniformsBlock& _163)
+int3 voxelXyz(thread const float3& position, constant uniformsBlock& _169)
 {
-    float3 pos = position - _163.voxels.mins.xyz;
+    float3 pos = position - _169.voxels.mins.xyz;
     int3 voxel = int3(floor((pos / float3(32.0)) + float3(0.001000000047497451305389404296875)));
-    return clamp(voxel, int3(0), int3(_163.voxels.size.xyz) - int3(1));
+    return clamp(voxel, int3(0), int3(_169.voxels.size.xyz) - int3(1));
 }
 
 static inline __attribute__((always_inline))
-int2 voxelLightData(thread const int3& voxel, constant uniformsBlock& _163, const device voxelLightDataBlock& _647)
+int2 voxelLightData(thread const int3& voxel, constant uniformsBlock& _169, const device voxelLightDataBlock& _653)
 {
-    int index = (((voxel.z * int(_163.voxels.size.y)) + voxel.y) * int(_163.voxels.size.x)) + voxel.x;
-    return int2(_647.voxelLightDataElements[(index * 2) + 0], _647.voxelLightDataElements[(index * 2) + 1]);
+    int index = (((voxel.z * int(_169.voxels.size.y)) + voxel.y) * int(_169.voxels.size.x)) + voxel.x;
+    return int2(_653.voxelLightDataElements[(index * 2) + 0], _653.voxelLightDataElements[(index * 2) + 1]);
 }
 
 static inline __attribute__((always_inline))
-int voxelLightIndex(thread const int& index, const device voxelLightIndicesBlock& _664)
+int voxelLightIndex(thread const int& index, const device voxelLightIndicesBlock& _670)
 {
-    return _664.voxelLightIndices[index];
+    return _670.voxelLightIndices[index];
 }
 
 static inline __attribute__((always_inline))
-float3 linearLightColor(thread const Light& l, thread const float& atten, constant uniformsBlock& _163)
+float3 linearLightColor(thread const Light& l, thread const float& atten, constant uniformsBlock& _169)
 {
     float4 param = l.color;
-    float3 param_1 = lightColor(param, _163) * atten;
+    float3 param_1 = lightColor(param, _169) * atten;
     return toLinear(param_1);
 }
 
 static inline __attribute__((always_inline))
-float3 vertexLight(thread const CommonVertex& v, thread const Light& light, constant uniformsBlock& _163, constant materialBlock& material)
+float3 vertexLight(thread const CommonVertex& v, thread const Light& light, constant uniformsBlock& _169, constant materialBlock& material)
 {
     float3 lightDir = light.origin.xyz - v.modelPosition;
     float dist = length(lightDir);
@@ -644,19 +661,19 @@ float3 vertexLight(thread const CommonVertex& v, thread const Light& light, cons
     }
     lightDir = fast::normalize(lightDir);
     float lambert = dot(v.modelNormal, lightDir);
-    float _1394;
+    float _1436;
     if ((material.surface & 120) != int(0u))
     {
-        _1394 = abs(lambert);
+        _1436 = abs(lambert);
     }
     else
     {
-        _1394 = fast::max(0.0, lambert);
+        _1436 = fast::max(0.0, lambert);
     }
-    lambert = _1394;
+    lambert = _1436;
     Light param = light;
     float param_1 = atten;
-    return linearLightColor(param, param_1, _163) * lambert;
+    return linearLightColor(param, param_1, _169) * lambert;
 }
 
 static inline __attribute__((always_inline))
@@ -666,74 +683,85 @@ bool dynamicLightActive(thread const spvUnsafeArray<uint4, 4>& mask, thread cons
 }
 
 static inline __attribute__((always_inline))
-float3 voxelCaustics(thread const float3& texcoord, constant uniformsBlock& _163, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
+float3 voxelCaustics(thread const float3& texcoord, constant uniformsBlock& _169, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
 {
     float3 encoded = textureVoxelCaustics.sample(textureVoxelCausticsSmplr, texcoord, level(0.0)).xyz;
-    return ((encoded * 2.0) - float3(1.0)) * _163.caustics;
+    return ((encoded * 2.0) - float3(1.0)) * _169.caustics;
 }
 
 static inline __attribute__((always_inline))
-void vertexCaustics(thread CommonVertex& v, constant uniformsBlock& _163, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
+void vertexCaustics(thread CommonVertex& v, constant uniformsBlock& _169, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr)
 {
     float3 param = v.voxel;
-    v.caustics = length(voxelCaustics(param, _163, textureVoxelCaustics, textureVoxelCausticsSmplr));
+    v.caustics = length(voxelCaustics(param, _169, textureVoxelCaustics, textureVoxelCausticsSmplr));
 }
 
 static inline __attribute__((always_inline))
-void vertexLighting(thread CommonVertex& v, constant uniformsBlock& _163, constant materialBlock& material, const device voxelLightDataBlock& _647, const device voxelLightIndicesBlock& _664, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr, const device bspLightsBlock& _1462, const device dynamicLightsBlock& _1493, constant localsBlock& _1502)
+void vertexLighting(thread CommonVertex& v, constant uniformsBlock& _169, constant materialBlock& material, const device voxelLightDataBlock& _653, const device voxelLightIndicesBlock& _670, texture3d<float> textureVoxelCaustics, sampler textureVoxelCausticsSmplr, texture3d<float> textureVoxelOcclusion, sampler textureVoxelOcclusionSmplr, texturecube<float> textureSky, sampler textureSkySmplr, const device bspLightsBlock& _1504, const device dynamicLightsBlock& _1535, constant localsBlock& _1544)
 {
     CommonVertex param = v;
-    v.ambient = ambientLight(param, _163, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr);
+    v.ambient = ambientLight(param, _169, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr);
     v.diffuse = float3(0.0);
-    if (_163.editor == 0)
+    if (_169.editor == 0)
     {
         float3 param_1 = v.modelPosition;
-        int3 voxelCoord = voxelXyz(param_1, _163);
+        int3 voxelCoord = voxelXyz(param_1, _169);
         int3 param_2 = voxelCoord;
-        int2 data = voxelLightData(param_2, _163, _647);
+        int2 data = voxelLightData(param_2, _169, _653);
         Light param_5;
         for (int i = 0; i < data.y; i++)
         {
             int param_3 = data.x + i;
-            int index = voxelLightIndex(param_3, _664);
+            int index = voxelLightIndex(param_3, _670);
             CommonVertex param_4 = v;
-            param_5.origin = _1462.bspLights[index].origin;
-            param_5.color = _1462.bspLights[index].color;
-            param_5.tile = _1462.bspLights[index].tile;
-            v.diffuse += vertexLight(param_4, param_5, _163, material);
+            param_5.origin = _1504.bspLights[index].origin;
+            param_5.color = _1504.bspLights[index].color;
+            param_5.tile = _1504.bspLights[index].tile;
+            v.diffuse += vertexLight(param_4, param_5, _169, material);
         }
     }
     spvUnsafeArray<uint4, 4> param_6;
     Light param_9;
-    for (int j = 0; j < _1493.numDynamicLights; j++)
+    for (int j = 0; j < _1535.numDynamicLights; j++)
     {
-        param_6[0] = _1502.activeDynamicLights[0];
-        param_6[1] = _1502.activeDynamicLights[1];
-        param_6[2] = _1502.activeDynamicLights[2];
-        param_6[3] = _1502.activeDynamicLights[3];
+        param_6[0] = _1544.activeDynamicLights[0];
+        param_6[1] = _1544.activeDynamicLights[1];
+        param_6[2] = _1544.activeDynamicLights[2];
+        param_6[3] = _1544.activeDynamicLights[3];
         int param_7 = j;
         if (dynamicLightActive(param_6, param_7))
         {
             CommonVertex param_8 = v;
-            param_9.origin = _1493.dynamicLights[j].origin;
-            param_9.color = _1493.dynamicLights[j].color;
-            param_9.tile = _1493.dynamicLights[j].tile;
-            v.diffuse += vertexLight(param_8, param_9, _163, material);
+            param_9.origin = _1535.dynamicLights[j].origin;
+            param_9.color = _1535.dynamicLights[j].color;
+            param_9.tile = _1535.dynamicLights[j].tile;
+            v.diffuse += vertexLight(param_8, param_9, _169, material);
         }
     }
     CommonVertex param_10 = v;
-    vertexCaustics(param_10, _163, textureVoxelCaustics, textureVoxelCausticsSmplr);
+    vertexCaustics(param_10, _169, textureVoxelCaustics, textureVoxelCausticsSmplr);
     v = param_10;
 }
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _163 [[buffer(0)]], constant localsBlock& _1502 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _1462 [[buffer(3)]], const device dynamicLightsBlock& _1493 [[buffer(4)]], const device voxelLightDataBlock& _647 [[buffer(5)]], const device voxelLightIndicesBlock& _664 [[buffer(6)]], texture3d<float> textureVoxelCaustics [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], sampler textureVoxelCausticsSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _169 [[buffer(0)]], constant localsBlock& _1544 [[buffer(1)]], constant materialBlock& material [[buffer(2)]], const device bspLightsBlock& _1504 [[buffer(3)]], const device dynamicLightsBlock& _1535 [[buffer(4)]], const device voxelLightDataBlock& _653 [[buffer(5)]], const device voxelLightIndicesBlock& _670 [[buffer(6)]], texture3d<float> textureVoxelCaustics [[texture(0)]], texture3d<float> textureVoxelOcclusion [[texture(1)]], texturecube<float> textureSky [[texture(2)]], sampler textureVoxelCausticsSmplr [[sampler(0)]], sampler textureVoxelOcclusionSmplr [[sampler(1)]], sampler textureSkySmplr [[sampler(2)]])
 {
     main0_out out = {};
     CommonVertex vertex0 = {};
-    float4 param = _1502.fade;
-    float3 param_1 = in.inInstanceOrigin.xyz;
-    out.outDissolve = instanceDissolve(param, param_1, _163);
-    if (out.outDissolve >= 1.0)
+    float4 param = _1544.fade;
+    float4 param_1 = _1544.lod;
+    float3 param_2 = in.inInstanceOrigin.xyz;
+    out.outDissolve = instanceDissolve(param, param_1, param_2, _169);
+    bool _1599 = out.outDissolve >= 1.0;
+    bool _1606;
+    if (!_1599)
+    {
+        _1606 = out.outDissolve <= (-1.0);
+    }
+    else
+    {
+        _1606 = _1599;
+    }
+    if (_1606)
     {
         out.gl_Position = float4(2.0, 2.0, 2.0, 1.0);
         out.vertex0_modelPosition = vertex0.modelPosition;
@@ -750,56 +778,56 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _163 [[
         out.vertex0_caustics = vertex0.caustics;
         return out;
     }
-    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _1502.entityModel;
-    float4x4 viewModel = _163.view * model;
-    float4 position = float4(mix(in.inPosition, in.inNextPosition, float3(_1502.lerp)), 1.0);
-    float4 normal = float4(mix(in.inNormal, in.inNextNormal, float3(_1502.lerp)), 0.0);
-    float4 tangent = float4(mix(in.inTangent, in.inNextTangent, float3(_1502.lerp)), 0.0);
-    float4 bitangent = float4(mix(in.inBitangent, in.inNextBitangent, float3(_1502.lerp)), 0.0);
-    float3 param_2 = position.xyz;
-    float3 param_3 = normal.xyz;
-    float3 param_4 = tangent.xyz;
-    float3 param_5 = bitangent.xyz;
-    stageTransform(param_2, param_3, param_4, param_5, material);
-    position.x = param_2.x;
-    position.y = param_2.y;
-    position.z = param_2.z;
-    normal.x = param_3.x;
-    normal.y = param_3.y;
-    normal.z = param_3.z;
-    tangent.x = param_4.x;
-    tangent.y = param_4.y;
-    tangent.z = param_4.z;
-    bitangent.x = param_5.x;
-    bitangent.y = param_5.y;
-    bitangent.z = param_5.z;
-    float3 param_6 = float3((model * position).xyz);
-    float4 param_7 = _1502.wind;
-    float4 param_8 = _1502.gusts;
-    spvUnsafeArray<InstanceWake, 4> param_9;
-    param_9[0].start = _1502.wakes[0].start;
-    param_9[0].end = _1502.wakes[0].end;
-    param_9[0].direction = _1502.wakes[0].direction;
-    param_9[0].speed = _1502.wakes[0].speed;
-    param_9[1].start = _1502.wakes[1].start;
-    param_9[1].end = _1502.wakes[1].end;
-    param_9[1].direction = _1502.wakes[1].direction;
-    param_9[1].speed = _1502.wakes[1].speed;
-    param_9[2].start = _1502.wakes[2].start;
-    param_9[2].end = _1502.wakes[2].end;
-    param_9[2].direction = _1502.wakes[2].direction;
-    param_9[2].speed = _1502.wakes[2].speed;
-    param_9[3].start = _1502.wakes[3].start;
-    param_9[3].end = _1502.wakes[3].end;
-    param_9[3].direction = _1502.wakes[3].direction;
-    param_9[3].speed = _1502.wakes[3].speed;
-    float param_10 = _1502.fade.w;
-    float3 sway = instanceSway(param_6, param_7, param_8, param_9, param_10, _163, in.inInstanceOrigin);
-    float4 _1752 = position;
-    float3 _1754 = _1752.xyz + ((transpose(float3x3(model[0].xyz, model[1].xyz, model[2].xyz)) * sway) / float3(dot(model[0].xyz, model[0].xyz)));
-    position.x = _1754.x;
-    position.y = _1754.y;
-    position.z = _1754.z;
+    float4x4 model = instanceMatrix(in.inInstanceAngles, in.inInstanceOrigin) * _1544.entityModel;
+    float4x4 viewModel = _169.view * model;
+    float4 position = float4(mix(in.inPosition, in.inNextPosition, float3(_1544.lerp)), 1.0);
+    float4 normal = float4(mix(in.inNormal, in.inNextNormal, float3(_1544.lerp)), 0.0);
+    float4 tangent = float4(mix(in.inTangent, in.inNextTangent, float3(_1544.lerp)), 0.0);
+    float4 bitangent = float4(mix(in.inBitangent, in.inNextBitangent, float3(_1544.lerp)), 0.0);
+    float3 param_3 = position.xyz;
+    float3 param_4 = normal.xyz;
+    float3 param_5 = tangent.xyz;
+    float3 param_6 = bitangent.xyz;
+    stageTransform(param_3, param_4, param_5, param_6, material);
+    position.x = param_3.x;
+    position.y = param_3.y;
+    position.z = param_3.z;
+    normal.x = param_4.x;
+    normal.y = param_4.y;
+    normal.z = param_4.z;
+    tangent.x = param_5.x;
+    tangent.y = param_5.y;
+    tangent.z = param_5.z;
+    bitangent.x = param_6.x;
+    bitangent.y = param_6.y;
+    bitangent.z = param_6.z;
+    float3 param_7 = float3((model * position).xyz);
+    float4 param_8 = _1544.wind;
+    float4 param_9 = _1544.gusts;
+    spvUnsafeArray<InstanceWake, 4> param_10;
+    param_10[0].start = _1544.wakes[0].start;
+    param_10[0].end = _1544.wakes[0].end;
+    param_10[0].direction = _1544.wakes[0].direction;
+    param_10[0].speed = _1544.wakes[0].speed;
+    param_10[1].start = _1544.wakes[1].start;
+    param_10[1].end = _1544.wakes[1].end;
+    param_10[1].direction = _1544.wakes[1].direction;
+    param_10[1].speed = _1544.wakes[1].speed;
+    param_10[2].start = _1544.wakes[2].start;
+    param_10[2].end = _1544.wakes[2].end;
+    param_10[2].direction = _1544.wakes[2].direction;
+    param_10[2].speed = _1544.wakes[2].speed;
+    param_10[3].start = _1544.wakes[3].start;
+    param_10[3].end = _1544.wakes[3].end;
+    param_10[3].direction = _1544.wakes[3].direction;
+    param_10[3].speed = _1544.wakes[3].speed;
+    float param_11 = _1544.fade.w;
+    float3 sway = instanceSway(param_7, param_8, param_9, param_10, param_11, _169, in.inInstanceOrigin);
+    float4 _1804 = position;
+    float3 _1806 = _1804.xyz + ((transpose(float3x3(model[0].xyz, model[1].xyz, model[2].xyz)) * sway) / float3(dot(model[0].xyz, model[0].xyz)));
+    position.x = _1806.x;
+    position.y = _1806.y;
+    position.z = _1806.z;
     vertex0.modelPosition = float3((model * position).xyz);
     vertex0.modelNormal = fast::normalize(float3((model * normal).xyz));
     vertex0.position = float3((viewModel * position).xyz);
@@ -808,24 +836,24 @@ vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _163 [[
     vertex0.bitangent = fast::normalize(float3((viewModel * bitangent).xyz));
     vertex0.diffusemap = in.inDiffusemap;
     out.outOcclusion = in.inOcclusion;
-    float3 param_11 = float3((model * position).xyz);
-    vertex0.voxel = voxelUvw(param_11, _163);
-    vertex0.color = _1502.color * in.inInstanceColor;
-    int param_12 = material.surface;
-    vertex0.color.w *= surfaceAlpha(param_12);
-    float3 param_13 = in.inPosition;
-    float3 param_14 = position.xyz;
-    float3 param_15 = normal.xyz;
-    float4x4 param_16 = viewModel;
-    CommonVertex param_17 = vertex0;
-    stageVertex(param_13, param_14, param_15, param_16, param_17, _163, material);
-    vertex0 = param_17;
+    float3 param_12 = float3((model * position).xyz);
+    vertex0.voxel = voxelUvw(param_12, _169);
+    vertex0.color = _1544.color * in.inInstanceColor;
+    int param_13 = material.surface;
+    vertex0.color.w *= surfaceAlpha(param_13);
+    float3 param_14 = in.inPosition;
+    float3 param_15 = position.xyz;
+    float3 param_16 = normal.xyz;
+    float4x4 param_17 = viewModel;
     CommonVertex param_18 = vertex0;
-    vertexLighting(param_18, _163, material, _647, _664, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _1462, _1493, _1502);
+    stageVertex(param_14, param_15, param_16, param_17, param_18, _169, material);
     vertex0 = param_18;
-    float4x4 _1869 = _163.projection3D * viewModel;
-    float4 _1871 = _1869 * position;
-    out.gl_Position = _1871;
+    CommonVertex param_19 = vertex0;
+    vertexLighting(param_19, _169, material, _653, _670, textureVoxelCaustics, textureVoxelCausticsSmplr, textureVoxelOcclusion, textureVoxelOcclusionSmplr, textureSky, textureSkySmplr, _1504, _1535, _1544);
+    vertex0 = param_19;
+    float4x4 _1921 = _169.projection3D * viewModel;
+    float4 _1923 = _1921 * position;
+    out.gl_Position = _1923;
     out.vertex0_modelPosition = vertex0.modelPosition;
     out.vertex0_modelNormal = vertex0.modelNormal;
     out.vertex0_position = vertex0.position;

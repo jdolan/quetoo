@@ -1583,6 +1583,21 @@ typedef enum {
 } RenderMeshModelFlags;
 
 /**
+ * @brief The most distant versions that a model has.
+ */
+#define R_MAX_MESH_LODS 4
+
+/**
+ * @brief A distant version of a mesh model, and the distance, in world units, beyond which it is drawn in
+ * place of the one before it, at the reference field of view: a narrower one counts as nearer. The two
+ * cross-fade over the last eighth of it.
+ */
+typedef struct {
+  struct RenderModel *model;
+  float distance;
+} RenderMeshLod;
+
+/**
  * @brief The mesh model type.
  */
 typedef struct {
@@ -1695,6 +1710,15 @@ typedef struct {
    * model's own space, from the `eye` block of its `model.cfg`; or zero if it has none.
    */
   Vec3 eye;
+
+  /**
+   * @brief The model's distant versions, nearest first, which `R_AddEntity` draws in its place beyond
+   * each one's distance, and the count of them. Each is a mesh of one frame, as the model has no tags,
+   * and the model's own media registration keeps them. Set by the `lod` blocks of the model's
+   * `model.cfg`.
+   */
+  RenderMeshLod lods[R_MAX_MESH_LODS];
+  int32_t numLods;
 
   /**
    * @brief The GPU vertex buffer holding all frames of all faces.
@@ -2257,6 +2281,14 @@ typedef struct RenderEntity {
    * `fadeDistance`. Set as the entity is added.
    */
   float dissolve;
+
+  /**
+   * @brief Set as the entity is added, on an entry that draws a model's distant version across the
+   * band in which it fades in, for an entity of instances: the distance within which an instance is
+   * not yet drawn, and across the last eighth of which it fades in. An entity of one placement has a
+   * negative `dissolve` for this, which discards the pixels that the near version keeps. 0 otherwise.
+   */
+  float lodDistance;
 
   /**
    * @brief The entity shade color.
