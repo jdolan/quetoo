@@ -3197,6 +3197,14 @@ class XcfTest(unittest.TestCase):
     self.assertEqual(int(footprint[4, 2]), 255, "the rails' too")
     self.assertEqual(int(footprint[0, 7]), 0)
 
+  def test_an_earthworks_layer_with_nothing_in_it_still_gives_an_empty_footprint(self):
+    import numpy as np
+    groups = self.groups()
+    groups["heightmap-roads"] = np.zeros((8, 8, 4), np.uint8)
+    footprint = np.asarray(terrainfu.xcf.images(groups, 0, 0, self.SIZE)["grade"])
+    self.assertEqual(int(footprint.max()), 0)
+    self.assertNotIn("grade", terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE), "no layer, no picture")
+
   def test_without_aerodromes_layers_there_is_no_houses_image(self):
     self.assertNotIn("houses", terrainfu.xcf.images(self.groups(), 0, 0, self.SIZE))
 

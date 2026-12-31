@@ -401,7 +401,8 @@ def images(groups: dict, heightmap_pixels: int, sigma: float, size: float, fade:
   # `railgrade` makes it, and the woods are cleared from it
   touched = None
   for earthworks in ("heightmap-rails", "heightmap-roads"):
-    if earthworks in groups and (opacity(earthworks) > 0).any():
+    # a layer that holds nothing still gives a footprint, empty: the map's build asks for the picture where the layer is in the file
+    if earthworks in groups:
       touched = opacity(earthworks) > 0 if touched is None else touched | (opacity(earthworks) > 0)
   if touched is not None:
     from scipy.ndimage import binary_dilation
