@@ -63,6 +63,13 @@
 #define BSP_BLOCK_SIZE 512.f
 
 /**
+ * @brief The distant versions of a block's `SURF_LOD` draw elements: the most, in units, that each may move the land,
+ * and the distance from which each is drawn, where that is about a pixel of a wide view.
+ */
+#define BSP_LOD_ERRORS { 1.f, 4.f }
+#define BSP_LOD_DISTANCES { 1024.f, 4096.f }
+
+/**
  * @brief Voxel size in world units.
  */
 #define BSP_VOXEL_SIZE 32.f

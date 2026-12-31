@@ -37,6 +37,8 @@ Cvar *r_drawEntityBounds;
 Cvar *r_drawLightBounds;
 Cvar *r_drawMaterialStages;
 Cvar *r_drawWireframe;
+Cvar *r_drawBspLod;
+Cvar *r_drawMeshLod;
 Cvar *r_occlude;
 Cvar *r_portals;
 Cvar *r_reflections;
@@ -689,6 +691,8 @@ static void R_InitLocal(void) {
   r_drawLightBounds = Cvar_Add("r_drawLightBounds", "0", CVAR_DEVELOPER, "Controls the rendering of light source bounding boxes (developer tool).");
   r_drawMaterialStages = Cvar_Add("r_drawMaterialStages", "1", CVAR_DEVELOPER, "Controls the rendering of material stage effects (developer tool).");
   r_depthPass = Cvar_Add("r_depthPass", "1", CVAR_DEVELOPER, "Controls the rendering of the depth pass (developer tool).");
+  r_drawBspLod = Cvar_Add("r_drawBspLod", "1", CVAR_DEVELOPER, "Controls the drawing of distant land with fewer triangles (developer tool).");
+  r_drawMeshLod = Cvar_Add("r_drawMeshLod", "1", CVAR_DEVELOPER, "Controls the drawing of distant models with fewer triangles (developer tool).");
   r_occlude = Cvar_Add("r_occlude", "1", CVAR_DEVELOPER, "Controls the rendering of occlusion queries (developer tool).");
   r_drawWireframe = Cvar_Add("r_drawWireframe", "0", CVAR_DEVELOPER, "Draws world geometry as wireframe (developer tool).");
   r_portals = Cvar_Add("r_portals", "1", CVAR_ARCHIVE, "Controls rendering the view through portal surfaces.");

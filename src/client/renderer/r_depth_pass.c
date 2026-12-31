@@ -60,7 +60,8 @@ void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
   // are drawn a block at a time, culled as the passes that test against them cull them. The lumped entry
   // also leaves out the faces of CONTENTS_MIST, which a block's draw elements do not mark: no map with a
   // horizon has mist today, but one that does will have its mist in the depth until they are marked
-  if (r_cull->value && R_HorizonDistance(view) < FLT_MAX) {
+  // and where the land has distant versions, a block at a time draws the version that they test against
+  if (world->hasLods || (r_cull->value && R_HorizonDistance(view) < FLT_MAX)) {
 
     const RenderBspBlock *block = world->blocks;
     for (int32_t i = 0; i < world->numBlocks; i++, block++) {
@@ -69,8 +70,14 @@ void R_DrawDepthPass(RenderView *view, CommandBuffer *commands) {
         continue;
       }
 
+      const int32_t lod = R_BspBlockLod(view, block);
+
       const RenderBspDrawElements *draw = block->drawElements;
       for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+        if (!R_IsBspLod(draw, lod)) {
+          continue;
+        }
 
         if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_ALPHA_TEST | SURF_LIQUID | SURF_MATERIAL)) {
           continue;

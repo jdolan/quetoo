@@ -391,7 +391,8 @@ static bool R_LightShadowDirty(const RenderLight *l, int32_t index) {
  */
 static GraphicsPipeline *R_DrawBspDrawElementsShadow(RenderPass *pass, const RenderBspDrawElements *draw, GraphicsPipeline *pipeline) {
 
-  if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_MATERIAL | SURF_LIQUID | SURF_MASK_NO_DRAW_ELEMENTS)) {
+  // the light's shadows are kept from frame to frame, and are of the full land
+  if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_MATERIAL | SURF_LIQUID | SURF_LOD | SURF_MASK_NO_DRAW_ELEMENTS)) {
     return pipeline;
   }
 
@@ -1025,7 +1026,7 @@ static bool R_IsDirectionalCascadeBox(const RenderDirectionalCascades *cascades,
  * it: a near cascade draws the few that the view stands among, and not the world.
  * @return The pipeline now bound, so the caller can avoid redundant re-binds across calls.
  */
-static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectionalCascades *cascades, int32_t cascade,
+static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderView *view, const RenderDirectionalCascades *cascades, int32_t cascade,
                                                           const RenderEntity *e, RenderPass *pass, GraphicsPipeline *pipeline) {
 
   const RenderBspInlineModel *in = e->model->bspInline;
@@ -1046,8 +1047,14 @@ static GraphicsPipeline *R_DrawDirectionalBspEntityShadow(const RenderDirectiona
       continue;
     }
 
+    const int32_t lod = R_BspBlockLod(view, block);
+
     const RenderBspDrawElements *draw = block->drawElements;
     for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+      if (!R_IsBspLod(draw, lod)) {
+        continue;
+      }
 
       if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_MATERIAL | SURF_LIQUID | SURF_MASK_NO_DRAW_ELEMENTS)) {
         continue;
@@ -1272,7 +1279,7 @@ static void R_DrawDirectionalShadows(const RenderView *view) {
         const RenderEntity *e = view->entities;
         for (int32_t j = 0; j < view->numEntities; j++, e++) {
           if (R_IsDirectionalShadowCaster(e) && IS_BSP_INLINE_MODEL(e->model) && R_IsDirectionalCascadeBox(cascades, c, cascades->view, e->absModelBounds)) {
-            pipeline = R_DrawDirectionalBspEntityShadow(cascades, c, e, pass, pipeline);
+            pipeline = R_DrawDirectionalBspEntityShadow(view, cascades, c, e, pass, pipeline);
           }
         }
       }

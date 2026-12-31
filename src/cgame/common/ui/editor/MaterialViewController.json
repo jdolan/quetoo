@@ -630,6 +630,22 @@
                             "class": "Checkbox",
                             "identifier": "surfaceReflect"
                           }
+                        },
+                        {
+                          "class": "Input",
+                          "classNames": [
+                            "flag"
+                          ],
+                          "orientation": "InputOrientationRight",
+                          "label": {
+                            "text": {
+                              "text": "lod"
+                            }
+                          },
+                          "control": {
+                            "class": "Checkbox",
+                            "identifier": "surfaceLod"
+                          }
                         }
                       ]
                     }

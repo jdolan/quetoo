@@ -302,6 +302,28 @@ static GraphicsPipeline *R_DrawBspMaterialStagePipeline(MaterialBlend src, Mater
 }
 
 /**
+ * @return The level of detail at which the view draws the block's land: 0 for the full one, and 1 for the nearest of its
+ * distant versions. Every pass of the view asks the same, so that its depth, its shadows and its surfaces are of one.
+ */
+int32_t R_BspBlockLod(const RenderView *view, const RenderBspBlock *block) {
+
+  static const float distances[] = BSP_LOD_DISTANCES;
+
+  if (!(block->surface & SURF_LOD) || !r_drawBspLod->integer) {
+    return 0;
+  }
+
+  const float distance = Vec3_Distance(view->origin, Box3_ClampPoint(block->visibleBounds, view->origin)) * R_LodScale(view);
+
+  int32_t lod = 0;
+  while (lod < (int32_t) lengthof(distances) && distance >= distances[lod]) {
+    lod++;
+  }
+
+  return lod;
+}
+
+/**
  * @return Whether @p block is visible, culled or occluded when drawing @p view.
  * @details The main view has hardware occlusion queries, which subsume frustum culling. A
  * subview cannot use them at all -- they were resolved for a camera somewhere else
@@ -439,8 +461,14 @@ static void R_DrawBspEntityMaterialStages(const RenderView *view, const RenderEn
       R_PushBspUniformLocals(&locals, pass);
     }
 
+    const int32_t lod = R_BspBlockLod(view, block);
+
     const RenderBspDrawElements *draw = block->drawElements;
     for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+      if (!R_IsBspLod(draw, lod)) {
+        continue;
+      }
 
       if (draw->surface & (SURF_SKY | SURF_MASK_BLEND)) {
         continue;
@@ -456,8 +484,14 @@ static void R_DrawBspEntityMaterialStages(const RenderView *view, const RenderEn
  */
 static void R_DrawOpaqueBspBlock(const RenderView *view, const RenderBspBlock *block, RenderPass *pass) {
 
+  const int32_t lod = R_BspBlockLod(view, block);
+
   const RenderBspDrawElements *draw = block->drawElements;
   for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+    if (!R_IsBspLod(draw, lod)) {
+      continue;
+    }
 
     if (draw->surface & (SURF_SKY | SURF_MASK_BLEND | SURF_ALPHA_TEST)) {
       continue;
@@ -481,8 +515,14 @@ static void R_DrawOpaqueBspBlock(const RenderView *view, const RenderBspBlock *b
  */
 static void R_DrawAlphaTestBspBlock(const RenderView *view, const RenderBspBlock *block, RenderPass *pass) {
 
+  const int32_t lod = R_BspBlockLod(view, block);
+
   const RenderBspDrawElements *draw = block->drawElements;
   for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+    if (!R_IsBspLod(draw, lod)) {
+      continue;
+    }
 
     if (!(draw->surface & SURF_ALPHA_TEST) || (draw->surface & SURF_MASK_BLEND)) {
       continue;
@@ -728,8 +768,14 @@ void R_DrawOpaqueBspEntities(const RenderView *view, RenderPass *pass) {
  */
 static void R_DrawBlendBspBlock(const RenderView *view, const RenderEntity *entity, const RenderBspBlock *block, RenderPass *pass) {
 
+  const int32_t lod = R_BspBlockLod(view, block);
+
   const RenderBspDrawElements *draw = block->drawElements;
   for (int32_t j = 0; j < block->numDrawElements; j++, draw++) {
+
+    if (!R_IsBspLod(draw, lod)) {
+      continue;
+    }
 
     if (!(draw->surface & SURF_MASK_BLEND) || (draw->surface & SURF_SKY)) {
       continue;

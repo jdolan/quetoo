@@ -659,6 +659,16 @@ typedef struct {
   int32_t numElements;
 
   /**
+   * @brief Which version of the land these elements are: 0 for the full one, and 1 for its nearest distant version.
+   */
+  int32_t lod;
+
+  /**
+   * @brief The count of distant versions of these elements, or, for one of them, of the full one's.
+   */
+  int32_t numLods;
+
+  /**
    * @brief Texture coordinate origin for stage transforms (scale, stretch, rotate).
    */
   Vec2 stOrigin;
@@ -910,6 +920,11 @@ typedef struct RenderBspInlineModel {
    * @brief The count of blocks.
    */
   int32_t numBlocks;
+
+  /**
+   * @brief True if any of the blocks has distant versions of its land.
+   */
+  bool hasLods;
 
 } RenderBspInlineModel;
 

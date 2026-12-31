@@ -243,6 +243,7 @@ typedef enum {
 #define SURF_MATERIAL   0x1000 // skip diffuse pass, draw material stages only
 #define SURF_PORTAL     0x2000 // shows the view through the entity's paired portal
 #define SURF_REFLECT    0x4000 // shows the world mirrored about the face's own plane
+#define SURF_LOD        0x8000 // gets distant versions of fewer triangles at compile time, for land
 #define SURF_BEVEL      0x20000000 // brush side is a bevel with approximate material
 #define SURF_NODE       0x40000000 // brush side is a node splitter with no material
 

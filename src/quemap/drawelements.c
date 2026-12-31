@@ -24,6 +24,7 @@
 #include "bsp.h"
 #include "drawelements.h"
 #include "face.h"
+#include "lod.h"
 #include "map.h"
 #include "material.h"
 #include "patch.h"
@@ -398,7 +399,7 @@ static int32_t EmitDrawFaceElements(Vector *drawFaces) {
     bspFile.numDrawElements++;
 
     out->material = FaceMaterial(a->face);
-    out->surface = aSurface & SURF_MASK_DRAW_ELEMENTS_CMP;
+    out->surface = aSurface & SURF_MASK_DRAW_ELEMENTS_CMP & ~SURF_LOD;
     out->reflection = -1;
 
     if (out->surface & SURF_REFLECT) {
@@ -518,6 +519,67 @@ static bool IsSolidNode_r(const BspNode *node) {
 }
 
 /**
+ * @brief The most, in units, that the land may move in each of its distant versions. The renderer draws them from
+ * `BSP_LOD_DISTANCES`, where this is about a pixel.
+ */
+static const float lodErrors[] = BSP_LOD_ERRORS;
+
+/**
+ * @brief Emits one distant version of the draw elements, unless it is hardly smaller than the last.
+ */
+static void EmitLodDrawElements_level(int32_t level, const int32_t *elements, int32_t numElements, void *data) {
+
+  int32_t *in = data;
+
+  const BspDrawElements *last = bspFile.drawElements + (level ? bspFile.numDrawElements - 1 : *in);
+  if (*in == -1 || numElements == 0 || numElements > last->numElements * 3 / 4) {
+    *in = -1; // nor any after it, as the renderer counts them
+    return;
+  }
+
+  if (bspFile.numDrawElements == MAX_BSP_DRAW_ELEMENTS) {
+    Com_Error(ERROR_FATAL, "MAX_BSP_DRAW_ELEMENTS\n");
+  }
+
+  if (bspFile.numElements + numElements >= MAX_BSP_ELEMENTS) {
+    Com_Error(ERROR_FATAL, "MAX_BSP_ELEMENTS\n");
+  }
+
+  BspDrawElements *out = bspFile.drawElements + bspFile.numDrawElements++;
+
+  *out = bspFile.drawElements[*in];
+  out->surface |= SURF_LOD;
+  out->firstElement = bspFile.numElements;
+  out->numElements = numElements;
+
+  memcpy(bspFile.elements + bspFile.numElements, elements, numElements * sizeof(int32_t));
+  bspFile.numElements += numElements;
+}
+
+/**
+ * @brief Emits the distant versions of a block's draw elements whose material has `SURF_LOD`, after them all: each
+ * has its own's material and surface, and `SURF_LOD`, the nearest version first.
+ */
+static void EmitLodDrawElements(BspBlock *block) {
+
+  const int32_t numDrawElements = block->numDrawElements;
+  for (int32_t i = 0; i < numDrawElements; i++) {
+
+    int32_t in = block->firstDrawElement + i;
+    const BspDrawElements *draw = bspFile.drawElements + in;
+
+    if (!(materials[draw->material].def->surface & SURF_LOD) || (draw->surface & SURF_MASK_SUBVIEW)) {
+      continue;
+    }
+
+    SimplifyElements(bspFile.elements + draw->firstElement, draw->numElements, lodErrors, lengthof(lodErrors),
+                     EmitLodDrawElements_level, &in);
+  }
+
+  block->numDrawElements = bspFile.numDrawElements - block->firstDrawElement;
+}
+
+/**
  * @brief Recursively emits block draw-element groups for all `CONTENTS_BLOCK` nodes in the BSP tree.
  */
 static void EmitBlocks_r(BspModel *mod, BspNode *node) {
@@ -565,6 +627,10 @@ static void EmitBlocks_r(BspModel *mod, BspNode *node) {
 
     out->firstDrawElement = bspFile.numDrawElements;
     out->numDrawElements = EmitDrawFaceElements(blockDrawFaces);
+
+    if (mod == bspFile.models) {
+      EmitLodDrawElements(out);
+    }
 
     release(blockDrawFaces);
     return;

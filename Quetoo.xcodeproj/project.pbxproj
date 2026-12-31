@@ -2210,6 +2210,7 @@
 		E70AD75417615E311748DB70 /* ScoreboardView.c in Sources */ = {isa = PBXBuildFile; fileRef = 45969B731C08AA84C8D318F6 /* ScoreboardView.c */; };
 		E7A9F8759B856BBB62D69C03 /* PowerupView.c in Sources */ = {isa = PBXBuildFile; fileRef = 755F8C8CBA7F7C48E79A578C /* PowerupView.c */; };
 		E8C4BDED96CEB68BD78AA055 /* drawelements.c in Sources */ = {isa = PBXBuildFile; fileRef = 798D1D350CCC161F92103924 /* drawelements.c */; };
+		10D0C0DE10D0C0DE10D0C001 /* lod.c in Sources */ = {isa = PBXBuildFile; fileRef = 10D0C0DE10D0C0DE10D0C002 /* lod.c */; };
 		E8D9E1C5A8CC18B58746E1D6 /* RespawnTimerView.json in CopyFiles */ = {isa = PBXBuildFile; fileRef = 54D4BB07F3BA5B046C09D974 /* RespawnTimerView.json */; };
 		E8E576F4F02CD6018C8D7B7C /* MapList.c in Sources */ = {isa = PBXBuildFile; fileRef = 90D8067392DE8E9D0A68FFBF /* MapList.c */; };
 		E937CDDABD9E664EDD139955 /* CameraControlsView.c in Sources */ = {isa = PBXBuildFile; fileRef = C22C8B9ED966181A40EEE5A3 /* CameraControlsView.c */; };
@@ -3473,6 +3474,7 @@
 		7773870519E25AD88B29F618 /* WeaponBarView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = WeaponBarView.c; sourceTree = "<group>"; };
 		7966EA6596003F9303BC00FA /* bg_item.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_item.c; sourceTree = "<group>"; };
 		798D1D350CCC161F92103924 /* drawelements.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = drawelements.c; sourceTree = "<group>"; };
+		10D0C0DE10D0C0DE10D0C002 /* lod.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = lod.c; sourceTree = "<group>"; };
 		7BAA84C3F169633FB1587357 /* DemoControlsView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DemoControlsView.h; sourceTree = "<group>"; };
 		7BC864F2F7EB0F4254F1ABAA /* DemoControlsView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DemoControlsView.c; sourceTree = "<group>"; };
 		7CA4AFDFB126DE79B22EACEE /* dither.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = dither.glsl; sourceTree = "<group>"; };
@@ -4674,6 +4676,7 @@
 		E106ACFB28FF47443FB3C9FE /* PickupView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = PickupView.c; sourceTree = "<group>"; };
 		E18F7AF0A808DC8CC42C99AD /* RespawnTimerView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RespawnTimerView.h; sourceTree = "<group>"; };
 		E642B6640D82AE6F5A36526A /* drawelements.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = drawelements.h; sourceTree = "<group>"; };
+		10D0C0DE10D0C0DE10D0C003 /* lod.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = lod.h; sourceTree = "<group>"; };
 		E6ACB2EEAD95B3757AE36A7A /* TargetNameView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = TargetNameView.c; sourceTree = "<group>"; };
 		E960839170EAFC21DD702B32 /* cg_portal.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_portal.c; sourceTree = "<group>"; };
 		EA8FE4E62B47061B1ADBD908 /* FpsView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = FpsView.c; sourceTree = "<group>"; };
@@ -6459,7 +6462,9 @@
 				CE42657621C3EF0500F768DD /* csg.h */,
 				CE12D6E91C5C58C300CD0B13 /* csg.c */,
 				E642B6640D82AE6F5A36526A /* drawelements.h */,
+				10D0C0DE10D0C0DE10D0C003 /* lod.h */,
 				798D1D350CCC161F92103924 /* drawelements.c */,
+				10D0C0DE10D0C0DE10D0C002 /* lod.c */,
 				EDF1F957220B1D1A54279F71 /* drawface.h */,
 				63028DABFA92B00587C5A881 /* drawface.c */,
 				CE34098E21C2D52500989FC9 /* entity.h */,
@@ -10267,6 +10272,7 @@
 				CE80FFE41C5E4D1800A21A51 /* bsp.c in Sources */,
 				CE80FFE51C5E4D1800A21A51 /* csg.c in Sources */,
 				E8C4BDED96CEB68BD78AA055 /* drawelements.c in Sources */,
+				10D0C0DE10D0C0DE10D0C001 /* lod.c in Sources */,
 				1A738CDBE93FEE02891748C6 /* drawface.c in Sources */,
 				CE34099021C2D52500989FC9 /* entity.c in Sources */,
 				CE80FFE61C5E4D1800A21A51 /* face.c in Sources */,

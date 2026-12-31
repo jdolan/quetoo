@@ -28,6 +28,7 @@
     <ClCompile Include="..\src\quemap\face.c" />
     <ClCompile Include="..\src\quemap\leakfile.c" />
     <ClCompile Include="..\src\quemap\light.c" />
+    <ClCompile Include="..\src\quemap\lod.c" />
     <ClCompile Include="..\src\quemap\main.c" />
     <ClCompile Include="..\src\quemap\manifest.c" />
     <ClCompile Include="..\src\quemap\map.c" />
@@ -57,6 +58,7 @@
     <ClInclude Include="..\src\quemap\face.h" />
     <ClInclude Include="..\src\quemap\leakfile.h" />
     <ClInclude Include="..\src\quemap\light.h" />
+    <ClInclude Include="..\src\quemap\lod.h" />
     <ClInclude Include="..\src\quemap\map.h" />
     <ClInclude Include="..\src\quemap\material.h" />
     <ClInclude Include="..\src\quemap\patch.h" />

@@ -300,6 +300,40 @@ static void R_LoadBspDrawElements(RenderBspModel *bsp) {
 }
 
 /**
+ * @brief Matches the block's `SURF_LOD` draw elements, the distant versions of others of the block, with their own. The
+ * compiler emits them after all of the others, with the material and the other flags of the one that each is of.
+ */
+static void R_LoadBspBlockLods(RenderBspBlock *block) {
+
+  if (!(block->surface & SURF_LOD)) {
+    return;
+  }
+
+  RenderBspDrawElements *full = block->drawElements;
+  for (int32_t i = 0; i < block->numDrawElements; i++, full++) {
+
+    if (full->surface & SURF_LOD) {
+      continue;
+    }
+
+    for (int32_t pass = 0; pass < 2; pass++) {
+
+      RenderBspDrawElements *lod = full + 1;
+      for (int32_t j = i + 1; j < block->numDrawElements; j++, lod++) {
+
+        if (lod->material == full->material && lod->surface == (full->surface | SURF_LOD)) {
+          if (pass == 0) {
+            lod->lod = ++full->numLods;
+          } else {
+            lod->numLods = full->numLods;
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
  * @brief Loads BSP blocks and their decal state.
  */
 static void R_LoadBspBlocks(RenderBspModel *bsp) {
@@ -319,6 +353,8 @@ static void R_LoadBspBlocks(RenderBspModel *bsp) {
     for (int32_t j = 0; j < out->numDrawElements; j++) {
       out->surface |= out->drawElements[j].surface;
     }
+
+    R_LoadBspBlockLods(out);
 
     RenderBspBlockDecals *decals = &out->decals;
 
@@ -364,6 +400,10 @@ static void R_LoadBspInlineModels(RenderBspModel *bsp) {
 
     out->blocks = bsp->blocks + in->firstBlock;
     out->numBlocks = in->numBlocks;
+
+    for (int32_t j = 0; j < out->numBlocks; j++) {
+      out->hasLods |= !!(out->blocks[j].surface & SURF_LOD);
+    }
 
     R_SetupBspNode(out, NULL, out->headNode);
   }

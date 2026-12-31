@@ -105,6 +105,7 @@ static MaterialHint surfaceHints[] = {
   { .keyword = "material", .flag = SURF_MATERIAL },
   { .keyword = "portal", .flag = SURF_PORTAL },
   { .keyword = "reflect", .flag = SURF_REFLECT },
+  { .keyword = "lod", .flag = SURF_LOD },
 };
 
 /**
