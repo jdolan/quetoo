@@ -587,15 +587,25 @@ vec4 detailStage(in vec3 modelPosition) {
   const float light = 0.65 + 0.7 * dot(broad, vec3(0.333));
   vec3 color = gravel * light;
 
-  // two ruts, a meter and a half apart about the road's middle, broken and wandering by a slow noise, and none where the road is a square or a junction,
-  // whose half width is large; a side road has a greener strip between them
-  const float across = abs(half_width - painted + 0.35 * (detailNoise(p * 0.21 + 3.0) - 0.5));
+  // two ruts, a meter and a half apart about the road's middle, and always that far apart: the pair wanders together, by one slow noise. The coordinate across
+  // the road is signed by the edge's gradient against the road's normal, which the map's direction gives. Each rut is a soft band, faintly darker than the
+  // gravel and strong here and gone there; none where the road is a square or a junction, whose half width is large. A side road has patchy grass between
+  // them, in the verge's own muted green.
+  const vec2 texel = 1.0 / vec2(textureSize(textureStageNext, 0));
+  const float rise = texture(textureStageNext, inside + vec2(texel.x, 0.0)).b - texture(textureStageNext, inside - vec2(texel.x, 0.0)).b;
+  const float run = texture(textureStageNext, inside - vec2(0.0, texel.y)).b - texture(textureStageNext, inside + vec2(0.0, texel.y)).b;
+  const float bearing = float(floor(filtered.g * 255.0 + 0.5)) * (3.14159265 / 256.0);
+  const vec2 normal = vec2(-sin(bearing), cos(bearing));
+  const float across = (half_width - painted) * (dot(vec2(rise, run), normal) > 0.0 ? -1.0 : 1.0) - 0.4 * (detailNoise(p * 0.11 + 3.0) - 0.5);
   const float lane = 1.0 - smoothstep(3.6, 5.0, half_width);
-  const float worn = smoothstep(0.2, 0.4, detailNoise(p * 0.09 + 41.0));
-  const float ruts = smoothstep(0.5, 0.62, across) * (1.0 - smoothstep(0.9, 1.02, across)) * worn * lane * road;
-  const float strip = (1.0 - smoothstep(0.2, 0.5, across)) * (1.0 - smoothstep(3.4, 3.8, half_width)) * lane * road * smoothstep(0.35, 0.7, detailNoise(p * 0.3 + 71.0));
-  color *= 1.0 - 0.3 * ruts;
-  color = mix(color, color * vec3(0.78, 0.86, 0.55), 0.7 * strip);
+  const float rutsLeft = 1.0 - smoothstep(0.0, 0.3, abs(across + 0.75));
+  const float rutsRight = 1.0 - smoothstep(0.0, 0.3, abs(across - 0.75));
+  const float use = smoothstep(0.25, 0.65, detailNoise(p * 0.07 + 41.0));
+  const float ruts = max(rutsLeft, rutsRight) * use * lane * road;
+  const float patches = smoothstep(0.45, 0.7, detailNoise(p * 0.8 + 71.0)) * smoothstep(0.3, 0.6, detailNoise(p * 0.13 + 5.0));
+  const float strip = (1.0 - smoothstep(0.25, 0.65, abs(across))) * (1.0 - smoothstep(3.4, 3.8, half_width)) * lane * road * patches;
+  color *= 1.0 - 0.13 * ruts;
+  color = mix(color, color * vec3(0.72, 0.8, 0.5), 0.6 * strip);
 
   // the verge is the same ground, worn and darker, with the grass coming up through it
   color = mix(color, color * vec3(0.72, 0.8, 0.5), verge * 0.9);
