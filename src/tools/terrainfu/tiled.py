@@ -134,7 +134,6 @@ def spill_group(grp, folder: str, index: int):
           setattr(plan, name, (tuple(once(v, f"plan-{name}-{k}") for k, v in enumerate(value[0])), value[1]))
   if grp.broad is not None:
     grp.broad = once(grp.broad, "broad")
-  from . import country
 
   def spilled(value, name):
     if isinstance(value, np.ndarray) and value.nbytes >= SPILL_MIN:
@@ -143,9 +142,9 @@ def spill_group(grp, folder: str, index: int):
       return tuple(spilled(v, f"{name}-{k}") for k, v in enumerate(value))
     return value
 
-  # what the pieces measured of the whole picture, once, for every tile
-  for n, (key, value) in enumerate(list(country._GLOBAL.items())):
-    country._GLOBAL[key] = spilled(value, f"global-{index}-{n}")
+  # what the pieces measured of the whole picture, once, for every tile: the inputs' own, which travel with the group
+  for n, (key, value) in enumerate(list(inp.measures.items())):
+    inp.measures[key] = spilled(value, f"measure-{index}-{n}")
   for key, hit in list(g.LATTICES.items()):
     if isinstance(hit[0], np.ndarray) and hit[0].nbytes >= SPILL_MIN:
       g.LATTICES[key] = (spill(hit[0], folder, f"lattice-{abs(hash(key))}"), hit[1], hit[2])
@@ -275,18 +274,17 @@ def prepare_group(argl, notes=None, allocate: bool = True):
 
 
 def _plan_main(argl, folder: str, index: int, send):
-  """What the planning child does: plans the group, spills what its tiles read, and sends the group, the lattices and the measures, and what it timed."""
+  """What the planning child does: plans the group, spills what its tiles read, and sends the group, the lattices, and what it timed."""
   from . import ground as g
-  from . import country
   heard = []
   try:
     grp = prepare_group(argl, lambda name, seconds, output=None: heard.append((name, seconds, output)), allocate=False)
     if not grp.whole:
       spill_group(grp, folder, index)
-    send.send((None, grp, dict(g.LATTICES), dict(country._GLOBAL), heard))
+    send.send((None, grp, dict(g.LATTICES), heard))
   except BaseException:
     import traceback
-    send.send((traceback.format_exc(), None, None, None, heard))
+    send.send((traceback.format_exc(), None, None, heard))
   finally:
     send.close()
 
@@ -294,18 +292,17 @@ def _plan_main(argl, folder: str, index: int, send):
 def plan_in_child(argl, notes, folder: str, index: int):
   """A group, planned by a process of its own that writes what the tiles read to files under `folder` and ends: the process that forks the workers holds the
   names of the files and maps them, and none of the planning's memory, which is gigabytes of what the allocator will not give back. Returns the group,
-  and sets the lattices and measures that its tiles draw on.
+  and sets the lattices that its tiles draw on; the measures are the group's own (`inp.measures`).
 
   The child is started afresh, not forked: a fork of a process with other threads running (quemap's, or the encoders') may inherit a lock held for ever."""
   from . import ground as g
-  from . import country
   ctx = multiprocessing.get_context("spawn")
   receive, send = ctx.Pipe(duplex=False)
   child = ctx.Process(target=_plan_main, args=(argl, folder, index, send))
   child.start()
   send.close()
   try:
-    error, grp, lattices, measures, heard = receive.recv()
+    error, grp, lattices, heard = receive.recv()
   except EOFError:
     child.join()
     raise RuntimeError(f"terrainfu tiles: the planning process ended without a word (exit {child.exitcode})")
@@ -315,7 +312,6 @@ def plan_in_child(argl, notes, folder: str, index: int):
   if error:
     raise RuntimeError("terrainfu tiles: planning failed:\n" + error)
   g.LATTICES.update(lattices)
-  country._GLOBAL.update(measures)
   for pic in grp.pics:
     pic.allocate()
   return grp
