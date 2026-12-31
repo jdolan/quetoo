@@ -326,7 +326,14 @@ void Cl_Disconnect(void) {
 
   if (timed) {
     const float s = (quetoo.ticks - cl.timeDemoStart) / 1000.f;
-    Com_Print("%u frames, %3.2f seconds: %4.2f fps\n", cl.timeDemoFrames, s, cl.timeDemoFrames / s);
+
+    // the time that all but a hundredth of the frames took less than
+    int32_t slowest = lengthof(cl.timeDemoFrameTimes) - 1;
+    for (uint32_t count = cl.timeDemoFrameTimes[slowest]; slowest > 1 && count < cl.timeDemoFrames / 100; ) {
+      count += cl.timeDemoFrameTimes[--slowest];
+    }
+
+    Com_Print("%u frames, %3.2f seconds: %4.2f fps, slowest 1%% %4.2f fps\n", cl.timeDemoFrames, s, cl.timeDemoFrames / s, 8000.f / slowest);
   }
 
   Cl_ClearState();
@@ -968,7 +975,11 @@ void Cl_Frame(const uint32_t msec) {
     if (cls.state == CL_ACTIVE && cl.timeDemo) {
       if (!cl.timeDemoStart) {
         cl.timeDemoStart = quetoo.ticks;
+      } else {
+        const uint64_t eighths = (SDL_GetTicksNS() - cl.timeDemoFrameStart) / (SDL_NS_PER_MS / 8);
+        cl.timeDemoFrameTimes[Minui64(eighths, lengthof(cl.timeDemoFrameTimes) - 1)]++;
       }
+      cl.timeDemoFrameStart = SDL_GetTicksNS();
       cl.timeDemoFrames++;
     }
   } else {
