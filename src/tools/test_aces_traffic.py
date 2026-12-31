@@ -225,6 +225,20 @@ class MatchesTest(Fixture):
         self.assertEqual(text.count(traffic.BEGIN), 1)
 
 
+    def test_a_part_that_is_taken_out_leaves_each_match_as_it_was_and_the_part_file_gone(self):
+        data = self.data()
+        folder = data / 'scenarios' / 'm'
+        original = '{\n\t"classname" "worldspawn"\n}\n'
+        for name in ('multiplayer-summer-1915.ent', 'sortie-template.ent'):
+            (folder / name).write_text(original)
+        traffic.put(data, 'm', self.PART)
+        self.assertEqual(traffic.take_out(data, 'm'), 3)
+        for name in ('multiplayer-summer-1915.ent', 'sortie-template.ent'):
+            self.assertEqual((folder / name).read_text(), original)
+        self.assertFalse((folder / '_traffic.ent').exists())
+        self.assertEqual(traffic.take_out(data, 'm'), 0, "nothing left to take out")
+
+
 class MakeTest(Fixture):
 
     def test_a_map_with_neither_rails_nor_roads_has_no_part(self):

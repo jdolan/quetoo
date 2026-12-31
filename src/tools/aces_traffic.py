@@ -217,6 +217,24 @@ def put(data, name, text):
     return done
 
 
+def take_out(data, name):
+    """Takes a map's part, and the block that it put into each of the map's matches and its sortie template, out again: for a map that has no rails and no roads
+    any longer. Returns the number of files that held it."""
+    folder = Path(data) / 'scenarios' / name
+    gone = 0
+    part = folder / PART
+    if part.exists():
+        part.unlink()
+        gone += 1
+    for path in sorted(folder.glob('*.ent')):
+        old = path.read_text()
+        new = re.sub(r'\n*' + MARKED.pattern, '\n', old, count=1, flags=re.S) if MARKED.search(old) else old
+        if new != old:
+            path.write_text(new.rstrip('\n') + '\n')
+            gone += 1
+    return gone
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     p.add_argument('maps', nargs='*')
@@ -233,7 +251,7 @@ def main(argv=None):
             matches = put(data, name, text)
             print(f'{name}: {text.count("func_train_team")} trains, {text.count("func_vehicle_team")} lorries, into {matches} matches')
         else:
-            print(f'{name}: no rails and no roads to drive')
+            print(f'{name}: no rails and no roads to drive' + (f', and {taken} files had its trucks and trains taken out' if (taken := take_out(data, name)) else ''))
         for note in notes:
             print(note)
 
