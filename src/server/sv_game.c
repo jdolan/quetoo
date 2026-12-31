@@ -316,7 +316,6 @@ static void Sv_PostResults(const GameResult *results, size_t resultsLen) {
   Sv_PostEvents("results", &properties, results, resultsLen);
 }
 
-
 /**
  * @brief Initializes the game module by exposing a subset of server functionality
  * through function pointers. In return, the game module allocates memory for

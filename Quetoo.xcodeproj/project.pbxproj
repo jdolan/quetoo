@@ -3651,6 +3651,7 @@
 		ACE5D8000000000000000101 /* bg_aircraft.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_aircraft.c; sourceTree = "<group>"; };
 		ACA4C123B1612DD272D1371C /* bg_hedges.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_hedges.c; sourceTree = "<group>"; };
 		AC17149D439536B3216FDAEE /* bg_hedges.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_hedges.h; sourceTree = "<group>"; };
+		AC17149D439536B3216FDAF0 /* bg_borders.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_borders.h; sourceTree = "<group>"; };
 		ACB975729FAE923D5A4FD12A /* cg_aces_hedges.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cg_aces_hedges.c; sourceTree = "<group>"; };
 		ACE95D592DB263A9E7253C4E /* bg_vegetation.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bg_vegetation.c; sourceTree = "<group>"; };
 		ACE91960754A23CBCB94EF15 /* bg_vegetation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bg_vegetation.h; sourceTree = "<group>"; };
@@ -5500,6 +5501,7 @@
 			children = (
 				ACE5D4000000000000000101 /* bg_aircraft.h */,
 				ACE94B8D51F51D7BE0591F3C /* bg_vehicle.h */,
+				AC17149D439536B3216FDAF0 /* bg_borders.h */,
 				AC17149D439536B3216FDAEE /* bg_hedges.h */,
 				ACE91960754A23CBCB94EF15 /* bg_vegetation.h */,
 				ACE5D4000000000000000001 /* bg_flight.h */,

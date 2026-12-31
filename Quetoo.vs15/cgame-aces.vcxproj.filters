@@ -567,6 +567,9 @@
     <ClInclude Include="..\src\game\aces\bg_clouds.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\game\aces\bg_borders.h">
+      <Filter>src\game\aces</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\game\aces\bg_hedges.h">
       <Filter>src\game\aces</Filter>
     </ClInclude>

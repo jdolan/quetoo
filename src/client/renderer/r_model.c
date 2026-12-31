@@ -24,10 +24,32 @@
 RenderModels renderModels;
 
 /**
+ * @brief Finds the format that a model's file is in, among those that `R_LoadModel` reads.
+ * @param key The model's name, without its extension.
+ * @param path Receives the path of its file.
+ * @return The format, or NULL if there is no such file.
+ */
+static const RenderModelFormat *R_ModelFormat(const char *key, char *path, size_t size) {
+
+  const RenderModelFormat *formats[] = { &renderObjModelFormat, &renderMd3ModelFormat, &renderBspModelFormat };
+
+  for (size_t i = 0; i < lengthof(formats); i++) {
+
+    Str_Format(path, size, "%s.%s", key, formats[i]->extension);
+
+    if (Fs_Exists(path)) {
+      return formats[i];
+    }
+  }
+
+  return NULL;
+}
+
+/**
  * @return True if a model of the name is loaded, or its file is in a format that `R_LoadModel` reads, so that it may be asked for without a warning.
  */
 bool R_ModelExists(const char *name) {
-  char key[MAX_QPATH];
+  char key[MAX_QPATH], path[MAX_QPATH];
 
   if (!name || !name[0] || Str_Length(name) >= MAX_QPATH) {
     return false;
@@ -35,20 +57,7 @@ bool R_ModelExists(const char *name) {
 
   StripExtension(name, key, sizeof(key));
 
-  if (R_FindMedia(key, R_MEDIA_MODEL)) {
-    return true;
-  }
-
-  const char *extensions[] = { renderObjModelFormat.extension, renderMd3ModelFormat.extension, renderBspModelFormat.extension };
-  for (size_t i = 0; i < lengthof(extensions); i++) {
-    char path[MAX_QPATH];
-    Str_Format(path, sizeof(path), "%s.%s", key, extensions[i]);
-    if (Fs_Exists(path)) {
-      return true;
-    }
-  }
-
-  return false;
+  return R_FindMedia(key, R_MEDIA_MODEL) || R_ModelFormat(key, path, sizeof(path));
 }
 
 /**
@@ -76,26 +85,10 @@ RenderModel *R_LoadModel(const char *name) {
   RenderModel *mod = (RenderModel *) R_FindMedia(key, R_MEDIA_MODEL);
   if (mod == NULL) {
 
-    const RenderModelFormat formats[] = {
-      renderObjModelFormat,
-      renderMd3ModelFormat,
-      renderBspModelFormat
-    };
-
-    const RenderModelFormat *format = formats;
     char path[MAX_QPATH];
+    const RenderModelFormat *format = R_ModelFormat(key, path, sizeof(path));
 
-    size_t i;
-    for (i = 0; i < lengthof(formats); i++, format++) {
-
-      Str_Format(path, sizeof(path), "%s.%s", key, format->extension);
-
-      if (Fs_Exists(path)) {
-        break;
-      }
-    }
-
-    if (i == lengthof(formats)) {
+    if (format == NULL) {
       static HashTable *warned;
       if (!warned) {
         warned = $(alloc(HashTable), init, HashTableHashStr, HashTableEqualStr);

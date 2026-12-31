@@ -588,9 +588,12 @@ static void R_LoadBspOcclusionQueries(RenderBspModel *bsp) {
     R_AppendOcclusionQueryVoxels(block->query, voxels, file->blockVoxels + inBlock->firstVoxel, inBlock->numVoxels);
 
     // a block without voxel coverage, as every block of Aces' maps, has no boxes, and so no answer: a query
-    // of its node's bounds would hold the sky over it, which is never hidden, and a result of no samples
-    // from the box of a whole block, seen at an angle from beside it, would hide everything within it
-    // (`R_OccludeBox`), the ground of the neighbouring block included
+    // of its node's bounds would hold the sky over it, which is never hidden, so that it bought nothing.
+    // It was also seen to answer no samples, every frame, from 184 units outside the box of a 4 km block
+    // with ground on the screen inside it, and the ground was not drawn (`R_OccludeBox` reads what such a
+    // box contains as hidden). That is not explained: a ray to ground inside a convex box crosses a
+    // near face first, which passes the depth test. The cause is not known, and a light below still
+    // falls back on its bounds
   }
 
   RenderBspLight *light = bsp->lights;
