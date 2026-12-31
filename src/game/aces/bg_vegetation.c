@@ -711,7 +711,7 @@ Vegetation *Vegetation_Load(const VegetationImports *imports) {
 struct VegetationGrid {
   Vec2 origin;
   int32_t width, height;
-  float reach;
+  float reach, top;
   uint32_t *starts;
   uint32_t *trees;
 };
@@ -992,7 +992,7 @@ void Vegetation_Index(Vegetation *vegetation) {
   }
 
   Vec2 mins = MakeVec2(INFINITY, INFINITY), maxs = MakeVec2(-INFINITY, -INFINITY);
-  float reach = 0.f;
+  float reach = 0.f, top = -INFINITY;
   int64_t total = 0;
 
   for (int32_t i = 0; i < vegetation->numSpecies; i++) {
@@ -1002,6 +1002,7 @@ void Vegetation_Index(Vegetation *vegetation) {
       mins = MakeVec2(Minf(mins.x, tree->origin.x), Minf(mins.y, tree->origin.y));
       maxs = MakeVec2(Maxf(maxs.x, tree->origin.x), Maxf(maxs.y, tree->origin.y));
       reach = Maxf(reach, tree->height * VEGETATION_CROWN_RADIUS);
+      top = Maxf(top, tree->origin.z + tree->height);
       total++;
     }
   }
@@ -1017,6 +1018,7 @@ void Vegetation_Index(Vegetation *vegetation) {
   grid->width = (int32_t) ((maxs.x - mins.x) / VEGETATION_GRID_CELL) + 1;
   grid->height = (int32_t) ((maxs.y - mins.y) / VEGETATION_GRID_CELL) + 1;
   grid->reach = reach;
+  grid->top = top;
 
   const int64_t cells = (int64_t) grid->width * grid->height;
 
@@ -1059,10 +1061,22 @@ void Vegetation_Index(Vegetation *vegetation) {
 /**
  * @see bg_vegetation.h
  */
+float Vegetation_Top(const Vegetation *vegetation) {
+  return vegetation && vegetation->grid ? vegetation->grid->top : -INFINITY;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
 void Vegetation_Near(const Vegetation *vegetation, const Vec3 point, float radius, VegetationNearFunc func, void *data) {
 
   const struct VegetationGrid *grid = vegetation ? vegetation->grid : NULL;
   if (!grid) {
+    return;
+  }
+
+  // an aircraft above the highest treetop in the level meets none, and neither do those that ask for it
+  if (point.z - radius > grid->top) {
     return;
   }
 

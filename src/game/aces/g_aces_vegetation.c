@@ -115,6 +115,13 @@ bool G_HasTrees(void) {
 /**
  * @see g_aces.h
  */
+float G_TreeTop(void) {
+  return Vegetation_Top(woods);
+}
+
+/**
+ * @see g_aces.h
+ */
 void G_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *data) {
   Vegetation_Near(woods, point, radius, func, data);
 }

@@ -406,6 +406,12 @@ typedef void (*VegetationNearFunc)(const VegetationTree *tree, void *data);
 void Vegetation_Index(Vegetation *vegetation);
 
 /**
+ * @return The height of the highest treetop of the indexed trees, or negative infinity where there are none: nothing
+ * above it meets a tree, and `Vegetation_Near` finds none for a point and radius that are wholly above it.
+ */
+float Vegetation_Top(const Vegetation *vegetation);
+
+/**
  * @brief Frees the grid that `Vegetation_Index` made, and no more.
  */
 void Vegetation_Unindex(Vegetation *vegetation);

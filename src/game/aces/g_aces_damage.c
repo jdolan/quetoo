@@ -706,8 +706,9 @@ static void G_AircraftCollideTree(const VegetationTree *tree, void *data) {
   }
 
   const float crown = VEGETATION_CROWN_RADIUS * height;
-  const float plan = hypotf(position.x - tree->origin.x, position.y - tree->origin.y);
-  if (plan > a->aircraft->radius + crown) {
+  const float dx = position.x - tree->origin.x, dy = position.y - tree->origin.y;
+  const float span = a->aircraft->radius + crown;
+  if (dx * dx + dy * dy > span * span) {
     return;
   }
 
@@ -901,8 +902,8 @@ void G_CollideAircraft(GameClient *cl) {
     G_AircraftCollideBalloon(&boxes, balloon);
   }
 
-  // and with the trees, which stand on the ground and so are met only low
-  if (G_HasTrees()) {
+  // and with the trees, which stand on the ground and so are met only low: above the highest, no box is made
+  if (cl->ps.pmState.origin.z - a->radius <= G_TreeTop()) {
     if (!boxed) {
       G_AircraftBoxes(cl, &boxes);
     }

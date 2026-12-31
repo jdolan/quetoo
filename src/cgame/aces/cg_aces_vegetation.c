@@ -150,7 +150,7 @@ static Box3 *Cg_ModelBounds(const CollisionBsp *bsp) {
  * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
  * as sceneryfu scatters misc_models, but as the level loads, so that a map holds one entity rather
  * than thousands. The game places the same trees, by the same code (`Vegetation_Place`), for aircraft
- * to strike. The models are placed by a seeded sequence of tries, the same for every player, so that a
+ * to strike, and so does the client, whether or not it can draw them. The models are placed by a seeded sequence of tries, the same for every player, so that a
  * lower density places the first of the same models. They are drawn instanced, an entity for each BSP
  * block they stand in, which is one draw for the many.
  */
@@ -261,24 +261,17 @@ static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
 }
 
 /**
- * @brief Places the trees that the density asks of the species, `VEGETATION_DENSITY` times the map's, if its model is loaded, and finds how
- * many of them are drawn.
+ * @brief Finds how many of the species' placed trees are drawn: all of them if its model is loaded, and none if it is not, which
+ * leaves the trees in the level, as they are in the game's, for aircraft to strike.
  */
-static void Cg_misc_vegetation_place(CGameEntity *self) {
+static void Cg_misc_vegetation_drawn(CGameEntity *self) {
 
   CGameMiscVegetation *vegetation = self->data;
 
-  const uint64_t start = SDL_GetTicksNS();
+  vegetation->active = vegetation->model ? vegetation->species->numTrees : 0;
 
-  const int32_t count = vegetation->model ? Vegetation_Count(vegetation->species, VEGETATION_DENSITY) : 0;
-  if (count > 0) {
-    Vegetation_Place(woods, vegetation->species, count);
-  }
-
-  vegetation->active = vegetation->model ? Mini(count, vegetation->species->numTrees) : 0;
-
-  Cg_Debug("%s @ %s: %d of %d placed in %.1f ms\n", self->clazz->classname, vtos(self->origin),
-           vegetation->active, vegetation->species->numTrees, (SDL_GetTicksNS() - start) / 1e6);
+  Cg_Debug("%s @ %s: %d of %d drawn\n", self->clazz->classname, vtos(self->origin), vegetation->active,
+           vegetation->species->numTrees);
 }
 
 /**
@@ -400,7 +393,7 @@ static void Cg_PlantOrchards(void) {
 
     vegetation->modelHeight = vegetation->model->bounds.maxs.z;
 
-    Cg_misc_vegetation_place(&orchardSelf);
+    Cg_misc_vegetation_drawn(&orchardSelf);
     Cg_misc_vegetation_instanced_fill(&orchardSelf);
   }
 }
@@ -451,6 +444,12 @@ static void Cg_misc_vegetation_PostInit(void) {
     .warn = Cg_misc_vegetation_warn,
   });
 
+  // every species is placed as the game places it, whether or not its model loads or an entity of this game draws it
+  for (int32_t s = 0; s < woods->numSpecies; s++) {
+    VegetationSpecies *species = &woods->species[s];
+    Vegetation_Place(woods, species, Vegetation_Count(species, VEGETATION_DENSITY));
+  }
+
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
 
     CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
@@ -478,11 +477,24 @@ static void Cg_misc_vegetation_PostInit(void) {
       vegetation->modelHeight = vegetation->model->bounds.maxs.z;
     }
 
-    Cg_misc_vegetation_place(self);
+    Cg_misc_vegetation_drawn(self);
     Cg_misc_vegetation_instanced_fill(self);
   }
 
   Cg_PlantOrchards();
+
+  // trees that the server has, which nothing here draws, are struck all the same: it is said of each species, by its model
+  for (int32_t s = 0; s < woods->numSpecies; s++) {
+    const VegetationSpecies *species = &woods->species[s];
+    bool drawn = species->rows != NULL;
+    for (uint32_t i = 0; i < cgameEntities->count && !drawn; i++) {
+      const CGameEntity *self = VectorElement(cgameEntities, CGameEntity, i);
+      drawn = self->clazz == &cgameMiscVegetation && self->def == species->def;
+    }
+    if (species->numTrees && !drawn) {
+      Cg_Warn("%d trees of %s are placed, and no misc_vegetation of this game draws them\n", species->numTrees, species->model);
+    }
+  }
 
   const int64_t numTrees = Vegetation_NumTrees(woods);
   const uint64_t hash = Vegetation_Hash(woods);
