@@ -150,8 +150,7 @@ static Box3 *Cg_ModelBounds(const CollisionBsp *bsp) {
  * @brief The `misc_vegetation` type: a species of tree, or another plant, scattered over the ground
  * as sceneryfu scatters misc_models, but as the level loads, so that a map holds one entity rather
  * than thousands. The game places the same trees, by the same code (`Vegetation_Place`), for aircraft
- * to strike, and so does the client, whether or not it can draw them. The models are placed by a seeded sequence of tries, the same for every player, so that a
- * lower density places the first of the same models. They are drawn instanced, an entity for each BSP
+ * to strike, and so does the client, whether or not it can draw them. They are drawn instanced, an entity for each BSP
  * block they stand in, which is one draw for the many.
  */
 typedef struct {
@@ -164,27 +163,10 @@ typedef struct {
   float modelHeight;
 
   /**
-   * @brief The instanced entity of each tree placed, for those that `keyed` counts, and the room the
-   * array has.
-   */
-  int32_t *instancedOf;
-  int32_t keyed, instancedOfCapacity;
-
-  /**
    * @brief The instanced entities, by the blocks the trees stand in.
    */
   CGameVegetationInstanced *instanced;
-  int32_t numInstanced, numInstancedCapacity;
-
-  /**
-   * @brief The count of the placed trees, which are those drawn.
-   */
-  int32_t active;
-
-  /**
-   * @brief The count of models the instanced entities hold, or a negative one before they are filled.
-   */
-  int32_t instancedModels;
+  int32_t numInstanced;
 } CGameMiscVegetation;
 
 /**
@@ -207,112 +189,59 @@ static void Cg_misc_vegetation_warn(const char *message) {
 }
 
 /**
- * @brief Grows an array owned by the entity, keeping what it held.
+ * @brief Instances the species' trees, if its model is loaded: an entity for each block they stand in, whose buffer holds the
+ * trees of it. A model that is not loaded leaves the trees where the game has them, for aircraft to strike, and none to be seen.
  */
-static void *Cg_misc_vegetation_grow(CGameEntity *self, void *array, size_t size, size_t newSize) {
+static void Cg_misc_vegetation_instance(CGameMiscVegetation *vegetation, const CGameEntity *self) {
 
-  void *grown = cgi.LinkMalloc(newSize, self->data);
-
-  if (array) {
-    memcpy(grown, array, size);
-    cgi.Free(array);
-  }
-
-  return grown;
-}
-
-/**
- * @return The instanced entity of the models that stand in the block, or cell, of the key, made if
- * the vegetation has none yet.
- */
-static int32_t Cg_misc_vegetation_instanced(CGameEntity *self, int64_t key) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  for (int32_t i = 0; i < vegetation->numInstanced; i++) {
-    if (vegetation->instanced[i].key == key) {
-      return i;
-    }
-  }
-
-  if (vegetation->numInstanced == vegetation->numInstancedCapacity) {
-    const int32_t capacity = Maxi(vegetation->numInstancedCapacity * 2, 16);
-
-    vegetation->instanced = Cg_misc_vegetation_grow(self, vegetation->instanced,
-                                                  vegetation->numInstanced * sizeof(CGameVegetationInstanced),
-                                                  capacity * sizeof(CGameVegetationInstanced));
-    vegetation->numInstancedCapacity = capacity;
-  }
-
-  CGameVegetationInstanced *group = &vegetation->instanced[vegetation->numInstanced];
-
-  *group = (CGameVegetationInstanced) {
-    .key = key,
-    .entity = {
-      .model = vegetation->model,
-      .scale = 1.f,
-      .lerp = 1.f,
-      .color = Vec4_One(),
-      .sway = Cg_VegetationSway(CG_TREE_LEAN, CG_TREE_SHIVER),
-    },
-  };
-
-  return vegetation->numInstanced++;
-}
-
-/**
- * @brief Finds how many of the species' placed trees are drawn: all of them if its model is loaded, and none if it is not, which
- * leaves the trees in the level, as they are in the game's, for aircraft to strike.
- */
-static void Cg_misc_vegetation_drawn(CGameEntity *self) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  vegetation->active = vegetation->model ? vegetation->species->numTrees : 0;
-
-  Cg_Debug("%s @ %s: %d of %d drawn\n", self->clazz->classname, vtos(self->origin), vegetation->active,
-           vegetation->species->numTrees);
-}
-
-/**
- * @brief Gives each instanced entity the first `vegetation->active` trees placed that stand in its
- * block, as its instances. Each is made as its first model is, and grows or shrinks with the density,
- * through the renderer's buffer, whose in-flight frames keep what they were given.
- */
-static void Cg_misc_vegetation_instanced_fill(CGameEntity *self) {
-
-  CGameMiscVegetation *vegetation = self->data;
   const VegetationSpecies *species = vegetation->species;
+  const int32_t count = vegetation->model ? species->numTrees : 0;
 
-  // the block of each tree that has none yet
-  if (vegetation->active > vegetation->instancedOfCapacity) {
-    const int32_t capacity = Maxi(vegetation->active, vegetation->instancedOfCapacity + vegetation->instancedOfCapacity / 2);
+  Cg_Debug("%s @ %s: %d of %d drawn\n", self->clazz->classname, vtos(self->origin), count, species->numTrees);
 
-    vegetation->instancedOf = Cg_misc_vegetation_grow(self, vegetation->instancedOf,
-                                                      vegetation->keyed * sizeof(int32_t), capacity * sizeof(int32_t));
-    vegetation->instancedOfCapacity = capacity;
+  if (!count) {
+    return;
   }
 
-  for (; vegetation->keyed < vegetation->active; vegetation->keyed++) {
-    vegetation->instancedOf[vegetation->keyed] = Cg_misc_vegetation_instanced(self, Cg_EntityInstancedKey(species->trees[vegetation->keyed].origin, species->cell));
+  // the block of each tree, and the distinct blocks, each of which an entity draws
+  int32_t *blocks = cgi.Malloc(count * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
+  int64_t *keys = cgi.Malloc(count * sizeof(int64_t), MEM_TAG_CGAME_LEVEL);
+  int32_t numKeys = 0;
+
+  for (int32_t i = 0; i < count; i++) {
+    const int64_t key = Cg_EntityInstancedKey(species->trees[i].origin, species->cell);
+
+    int32_t b = 0;
+    while (b < numKeys && keys[b] != key) {
+      b++;
+    }
+    if (b == numKeys) {
+      keys[numKeys++] = key;
+    }
+
+    blocks[i] = b;
   }
 
-  int32_t *counts = cgi.Malloc(Maxi(vegetation->numInstanced, 1) * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
-  RenderInstance **instances = cgi.Malloc(Maxi(vegetation->numInstanced, 1) * sizeof(RenderInstance *), MEM_TAG_CGAME_LEVEL);
+  vegetation->instanced = cgi.LinkMalloc(numKeys * sizeof(CGameVegetationInstanced), vegetation);
+  vegetation->numInstanced = numKeys;
 
-  for (int32_t i = 0; i < vegetation->active; i++) {
-    counts[vegetation->instancedOf[i]]++;
+  int32_t *counts = cgi.Malloc(numKeys * sizeof(int32_t), MEM_TAG_CGAME_LEVEL);
+  memset(counts, 0, numKeys * sizeof(int32_t));
+
+  for (int32_t i = 0; i < count; i++) {
+    counts[blocks[i]]++;
   }
 
-  for (int32_t b = 0; b < vegetation->numInstanced; b++) {
-    instances[b] = counts[b] ? cgi.Malloc(counts[b] * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL) : NULL;
+  RenderInstance **instances = cgi.Malloc(numKeys * sizeof(RenderInstance *), MEM_TAG_CGAME_LEVEL);
+  for (int32_t b = 0; b < numKeys; b++) {
+    instances[b] = cgi.Malloc(counts[b] * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL);
     counts[b] = 0;
   }
 
-  for (int32_t i = 0; i < vegetation->active; i++) {
+  for (int32_t i = 0; i < count; i++) {
 
     const VegetationTree *tree = &species->trees[i];
-    const int32_t b = vegetation->instancedOf[i];
+    const int32_t b = blocks[i];
 
     instances[b][counts[b]++] = (RenderInstance) {
       .origin = tree->origin,
@@ -322,53 +251,45 @@ static void Cg_misc_vegetation_instanced_fill(CGameEntity *self) {
     };
   }
 
-  for (int32_t b = 0; b < vegetation->numInstanced; b++) {
+  for (int32_t b = 0; b < numKeys; b++) {
 
     CGameVegetationInstanced *group = &vegetation->instanced[b];
 
-    if (!group->buffer && counts[b]) {
-      group->buffer = cgi.CreateInstanceBuffer(instances[b], counts[b]);
-    } else if (group->buffer) {
-      cgi.UpdateInstanceBuffer(group->buffer, instances[b], counts[b]);
-    }
+    *group = (CGameVegetationInstanced) {
+      .key = keys[b],
+      .buffer = cgi.CreateInstanceBuffer(instances[b], counts[b]),
+      .entity = {
+        .id = group,
+        .model = vegetation->model,
+        .scale = 1.f,
+        .lerp = 1.f,
+        .color = Vec4_One(),
+        .sway = Cg_VegetationSway(CG_TREE_LEAN, CG_TREE_SHIVER),
+      },
+    };
 
-    group->entity.id = group;
     group->entity.instances = group->buffer;
 
-    if (instances[b]) {
-      cgi.Free(instances[b]);
-    }
+    cgi.Free(instances[b]);
   }
 
-  cgi.Free(counts);
   cgi.Free(instances);
-
-  vegetation->instancedModels = vegetation->active;
+  cgi.Free(counts);
+  cgi.Free(keys);
+  cgi.Free(blocks);
 }
 
 /**
- * @brief Initializes a `misc_vegetation`. Its trees are placed as the level loads, once the map's models are
- * loaded, by `Cg_misc_vegetation_PostInit`.
+ * @brief The orchards' trees, which the level's borders file plants along its rows, and which no entity of the map defines.
  */
-static void Cg_misc_vegetation_Init(CGameEntity *self) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  vegetation->instancedModels = -1;
-}
-
-/**
- * @brief The orchards' trees, which the level's borders file plants along its rows, and which no entity of the map defines: the
- * state and the entity that stand in for one, so that they are placed, instanced, swayed and drawn as the other trees are.
- */
-static CGameEntity orchardSelf;
+static CGameMiscVegetation *orchards;
 
 /**
  * @brief Plants the level's orchards, as the game does, and instances them. A level with none has no species of the kind.
  */
 static void Cg_PlantOrchards(void) {
 
-  memset(&orchardSelf, 0, sizeof(orchardSelf));
+  orchards = NULL;
 
   for (int32_t s = 0; s < woods->numSpecies; s++) {
 
@@ -381,32 +302,42 @@ static void Cg_PlantOrchards(void) {
     memset(vegetation, 0, sizeof(*vegetation));
 
     vegetation->species = species;
-    vegetation->instancedModels = -1;
     vegetation->model = cgi.LoadModel(species->model);
-
-    orchardSelf = (CGameEntity) { .clazz = &cgameMiscVegetation, .data = vegetation };
 
     if (!vegetation->model) {
       Cg_Warn("orchards: Failed to load %s\n", species->model);
-      continue;
+    } else {
+      vegetation->modelHeight = vegetation->model->bounds.maxs.z;
     }
 
-    vegetation->modelHeight = vegetation->model->bounds.maxs.z;
-
-    Cg_misc_vegetation_drawn(&orchardSelf);
-    Cg_misc_vegetation_instanced_fill(&orchardSelf);
+    Cg_misc_vegetation_instance(vegetation, &(const CGameEntity) { .clazz = &cgameMiscVegetation });
+    orchards = vegetation;
   }
 }
 
-static void Cg_misc_vegetation_Think(CGameEntity *self);
+/**
+ * @brief Adds a species' trees to the view, an instanced entity for each block they stand in, each drawn to
+ * `cg_vegetationDistance`.
+ */
+static void Cg_AddVegetation(const CGameMiscVegetation *vegetation) {
+
+  // no nearer than 512 m, which is the lowest setting; 0 is any distance
+  const float metres = cg_vegetationDistance->value > 0.f ? Maxf(cg_vegetationDistance->value, 512.f) : 0.f;
+  const float distance = metres * cgameUnitsPerMetre;
+
+  for (int32_t i = 0; i < vegetation->numInstanced; i++) {
+    vegetation->instanced[i].entity.fadeDistance = distance;
+    cgi.AddEntity(cgi.view, &vegetation->instanced[i].entity);
+  }
+}
 
 /**
  * @see cg_aces.h
  */
 void Cg_AddOrchards(void) {
 
-  if (orchardSelf.data) {
-    Cg_misc_vegetation_Think(&orchardSelf);
+  if (orchards) {
+    Cg_AddVegetation(orchards);
   }
 }
 
@@ -414,7 +345,7 @@ void Cg_AddOrchards(void) {
  * @see cg_aces.h
  */
 void Cg_ClearOrchards(void) {
-  memset(&orchardSelf, 0, sizeof(orchardSelf));
+  orchards = NULL;
 }
 
 /**
@@ -447,7 +378,7 @@ static void Cg_misc_vegetation_PostInit(void) {
   // every species is placed as the game places it, whether or not its model loads or an entity of this game draws it
   for (int32_t s = 0; s < woods->numSpecies; s++) {
     VegetationSpecies *species = &woods->species[s];
-    Vegetation_Place(woods, species, Vegetation_Count(species, VEGETATION_DENSITY));
+    Vegetation_Place(woods, species);
   }
 
   for (uint32_t i = 0; i < cgameEntities->count; i++) {
@@ -477,8 +408,7 @@ static void Cg_misc_vegetation_PostInit(void) {
       vegetation->modelHeight = vegetation->model->bounds.maxs.z;
     }
 
-    Cg_misc_vegetation_drawn(self);
-    Cg_misc_vegetation_instanced_fill(self);
+    Cg_misc_vegetation_instance(vegetation, self);
   }
 
   Cg_PlantOrchards();
@@ -512,31 +442,10 @@ static void Cg_misc_vegetation_PostInit(void) {
 }
 
 /**
- * @brief Adds the trees to the view, an
- * instanced entity for each block they stand in, each model drawn to `cg_vegetationDistance`.
+ * @brief Adds the trees to the view.
  */
 static void Cg_misc_vegetation_Think(CGameEntity *self) {
-
-  CGameMiscVegetation *vegetation = self->data;
-
-  if (!vegetation->species) {
-    return;
-  }
-
-  if (vegetation->instancedModels != vegetation->active) {
-    Cg_misc_vegetation_instanced_fill(self);
-  }
-
-  // no nearer than 512 m, which is the lowest setting; 0 is any distance
-  const float metres = cg_vegetationDistance->value > 0.f ? Maxf(cg_vegetationDistance->value, 512.f) : 0.f;
-  const float distance = metres * cgameUnitsPerMetre;
-
-  for (int32_t i = 0; i < vegetation->numInstanced; i++) {
-    if (vegetation->instanced[i].buffer) {
-      vegetation->instanced[i].entity.fadeDistance = distance;
-      cgi.AddEntity(cgi.view, &vegetation->instanced[i].entity);
-    }
-  }
+  Cg_AddVegetation(self->data);
 }
 
 /**
@@ -545,7 +454,6 @@ static void Cg_misc_vegetation_Think(CGameEntity *self) {
  */
 const CGameEntityClass cgameMiscVegetation = {
   .classname = "misc_vegetation",
-  .Init = Cg_misc_vegetation_Init,
   .Think = Cg_misc_vegetation_Think,
   .PostInit = Cg_misc_vegetation_PostInit,
   .dataSize = sizeof(CGameMiscVegetation)

@@ -88,7 +88,7 @@ void G_InitVegetation(void) {
 
   for (int32_t i = 0; i < woods->numSpecies; i++) {
     VegetationSpecies *species = &woods->species[i];
-    Vegetation_Place(woods, species, Vegetation_Count(species, VEGETATION_DENSITY));
+    Vegetation_Place(woods, species);
   }
 
   const int64_t numTrees = Vegetation_NumTrees(woods);

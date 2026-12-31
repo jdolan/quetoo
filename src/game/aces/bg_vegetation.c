@@ -507,7 +507,6 @@ static void Vegetation_Parse(Vegetation *vegetation, VegetationSpecies *species,
   species->steepest = cosf(Radians(slope)) - 1e-6f;
 
   species->seed = (uint64_t) imports->value(def, "seed")->integer;
-  species->state = species->seed;
 
   species->cell = imports->value(def, "cell")->value;
 }
@@ -768,7 +767,7 @@ void Vegetation_Free(Vegetation *vegetation) {
 /**
  * @see bg_vegetation.h
  */
-int32_t Vegetation_Count(const VegetationSpecies *species, float density) {
+int32_t Vegetation_Count(const VegetationSpecies *species) {
 
   if (!species->model[0]) {
     return 0;
@@ -781,7 +780,7 @@ int32_t Vegetation_Count(const VegetationSpecies *species, float density) {
   // the trees that the forest holds at this density: so many to the hectare of it, whatever the map's size
   const float hectares = species->size.x * species->size.y * species->forest / 10000.f;
 
-  return (int32_t) lroundf(species->perHectare * hectares * Maxf(density, 0.f));
+  return (int32_t) lroundf(species->perHectare * hectares * VEGETATION_DENSITY);
 }
 
 /**
@@ -798,7 +797,6 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
   }
 
   species->trees = Vegetation_Alloc(vegetation, Maxi(species->numPlanted, 1) * sizeof(VegetationTree));
-  species->capacity = species->numPlanted;
 
   float top = species->origin.z;
 
@@ -842,11 +840,11 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
 /**
  * @see bg_vegetation.h
  */
-void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_t count) {
+void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species) {
 
   const VegetationImports *imports = &vegetation->imports;
 
-  if (!species->model[0]) {
+  if (!species->model[0] || species->numTrees) {
     return;
   }
 
@@ -855,18 +853,8 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
     return;
   }
 
-  if (count > species->capacity) {
-    const int32_t capacity = Maxi(count, species->capacity + species->capacity / 2);
-
-    VegetationTree *grown = Vegetation_Alloc(vegetation, capacity * sizeof(VegetationTree));
-    if (species->trees) {
-      memcpy(grown, species->trees, species->numTrees * sizeof(VegetationTree));
-      imports->deallocate(species->trees);
-    }
-
-    species->trees = grown;
-    species->capacity = capacity;
-  }
+  const int32_t count = Vegetation_Count(species);
+  species->trees = Vegetation_Alloc(vegetation, Maxi(count, 1) * sizeof(VegetationTree));
 
   const Vec2 mins = Vec2_Subtract(Vec3_XY(species->origin), Vec2_Scale(species->size, .5f));
 
@@ -874,17 +862,18 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
   // ground is forest: no map falls short of its density by having too little
   const int64_t tries = (int64_t) ((100.0 * count + 1000.0) / Maxf(species->forest, 1e-4f));
 
-  while (species->numTrees < count && species->tries < tries) {
+  uint64_t state = species->seed;
+  int64_t tried = 0;
 
-    species->tries++;
+  while (species->numTrees < count && tried < tries) {
 
-    uint64_t *state = &species->state;
+    tried++;
 
     // the draws are the same as when a mask gave a chance, so that a map's trees stand where they did
-    const float fx = Vegetation_SplitMix(state), fy = Vegetation_SplitMix(state);
-    Vegetation_SplitMix(state);
-    const float yaw = Vegetation_SplitMix(state) * 360.f;
-    const float height = Mixf(species->heights.x, species->heights.y, Vegetation_SplitMix(state));
+    const float fx = Vegetation_SplitMix(&state), fy = Vegetation_SplitMix(&state);
+    Vegetation_SplitMix(&state);
+    const float yaw = Vegetation_SplitMix(&state) * 360.f;
+    const float height = Mixf(species->heights.x, species->heights.y, Vegetation_SplitMix(&state));
 
     // a tree stands in the forest, and nowhere else
     if (species->mask && Vegetation_MaskSample(species->mask, species->maskWidth, species->maskHeight, fx, fy) < species->threshold) {
@@ -915,7 +904,7 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species, int32_
 
   if (species->numTrees < count) {
     Vegetation_Warn(vegetation, "misc_vegetation @ %s: placed only %d of %d in %" PRId64 " tries\n", vtos(species->origin),
-                    species->numTrees, count, species->tries);
+                    species->numTrees, count, tried);
   }
 }
 

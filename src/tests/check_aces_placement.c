@@ -596,7 +596,7 @@ static void *Test_VegetationAllocate(size_t size) {
  * @brief Loads the trees of a level of the entities, each of a string, and places those that the density asks of
  * them.
  */
-static Vegetation *Test_VegetationLoad(const char *entities, CollisionBsp *bsp, List **defs, float density) {
+static Vegetation *Test_VegetationLoad(const char *entities, CollisionBsp *bsp, List **defs) {
 
   *defs = Entity_LoadAll(entities);
 
@@ -618,7 +618,7 @@ static Vegetation *Test_VegetationLoad(const char *entities, CollisionBsp *bsp, 
   });
 
   for (int32_t i = 0; i < vegetation->numSpecies; i++) {
-    Vegetation_Place(vegetation, &vegetation->species[i], Vegetation_Count(&vegetation->species[i], density));
+    Vegetation_Place(vegetation, &vegetation->species[i]);
   }
 
   return vegetation;
@@ -644,8 +644,8 @@ static void Test_VegetationFree(Vegetation *vegetation, CollisionBsp *bsp, List 
 
 /**
  * @brief The trees stand where the mask grows them, on the ground below the entity's origin, as tall as the entity says,
- * as many as the density asks: a density of 1 to the hectare of the 50 that the mask covers, at twice the map's. A
- * lower count places the first of the trees of a higher one, and the same level places the same trees.
+ * as many as the density asks: a density of 1 to the hectare of the 50 that the mask covers, at twice the map's, and the same
+ * level places the same trees.
  */
 START_TEST(check_Vegetation_Place) {
 
@@ -653,7 +653,7 @@ START_TEST(check_Vegetation_Place) {
 
   CollisionBsp bsp = { 0 };
   List *defs;
-  Vegetation *vegetation = Test_VegetationLoad(va(TEST_TREES, 1.0), &bsp, &defs, VEGETATION_DENSITY);
+  Vegetation *vegetation = Test_VegetationLoad(va(TEST_TREES, 1.0), &bsp, &defs);
 
   ck_assert_int_eq(1, vegetation->numSpecies);
 
@@ -671,23 +671,16 @@ START_TEST(check_Vegetation_Place) {
   // the same level places the same trees
   CollisionBsp again = { 0 };
   List *againDefs;
-  Vegetation *twin = Test_VegetationLoad(va(TEST_TREES, 1.0), &again, &againDefs, VEGETATION_DENSITY);
+  Vegetation *twin = Test_VegetationLoad(va(TEST_TREES, 1.0), &again, &againDefs);
   ck_assert_uint_eq(Vegetation_Hash(vegetation), Vegetation_Hash(twin));
 
-  // and a lower count the first of them
-  CollisionBsp fewer = { 0 };
-  List *fewerDefs;
-  Vegetation *half = Test_VegetationLoad(va(TEST_TREES, 1.0), &fewer, &fewerDefs, 1.f);
-  ck_assert_int_eq(50, half->species[0].numTrees);
-  ck_assert(!memcmp(half->species[0].trees, species->trees, 50 * sizeof(VegetationTree)));
-
-  // a taller count places more from where the last left off, and none twice
-  Vegetation_Place(half, &half->species[0], 100);
-  ck_assert_uint_eq(Vegetation_Hash(vegetation), Vegetation_Hash(half));
+  // and placing again adds none
+  Vegetation_Place(twin, &twin->species[0]);
+  ck_assert_int_eq(100, twin->species[0].numTrees);
+  ck_assert_uint_eq(Vegetation_Hash(vegetation), Vegetation_Hash(twin));
 
   Test_VegetationFree(vegetation, &bsp, defs);
   Test_VegetationFree(twin, &again, againDefs);
-  Test_VegetationFree(half, &fewer, fewerDefs);
 } END_TEST
 
 /**
@@ -699,7 +692,7 @@ START_TEST(check_Vegetation_Slope) {
 
   CollisionBsp bsp = { 0 };
   List *defs;
-  Vegetation *vegetation = Test_VegetationLoad(va(TEST_TREES, 1.0), &bsp, &defs, VEGETATION_DENSITY);
+  Vegetation *vegetation = Test_VegetationLoad(va(TEST_TREES, 1.0), &bsp, &defs);
   ck_assert_int_eq(100, vegetation->species[0].numTrees);
   Test_VegetationFree(vegetation, &bsp, defs);
 
@@ -707,7 +700,7 @@ START_TEST(check_Vegetation_Slope) {
     "{ \"classname\" \"misc_vegetation\" \"origin\" \"0 0 100\" \"size\" \"1000 1000\" \"density\" \"1\" "
     "\"model\" \"m.obj\" \"max_slope\" \"30\" \"mask\" \"charts/test/vegetation\" }\n";
 
-  vegetation = Test_VegetationLoad(steep, &bsp, &defs, VEGETATION_DENSITY);
+  vegetation = Test_VegetationLoad(steep, &bsp, &defs);
   ck_assert_int_eq(0, vegetation->species[0].numTrees);
   Test_VegetationFree(vegetation, &bsp, defs);
 
@@ -732,7 +725,7 @@ START_TEST(check_Vegetation_KeepsClearOfModels) {
 
   CollisionBsp bsp = { 0 };
   List *defs;
-  Vegetation *vegetation = Test_VegetationLoad(level, &bsp, &defs, VEGETATION_DENSITY);
+  Vegetation *vegetation = Test_VegetationLoad(level, &bsp, &defs);
 
   const VegetationSpecies *species = &vegetation->species[0];
   ck_assert_int_gt(species->numTrees, 1000);
@@ -913,9 +906,9 @@ START_TEST(check_Vegetation_Orchards) {
 
     ck_assert_int_eq(woods->numSpecies, 1);
     VegetationSpecies *species = &woods->species[0];
-    ck_assert_int_eq(Vegetation_Count(species, VEGETATION_DENSITY), 9);
+    ck_assert_int_eq(Vegetation_Count(species), 9);
 
-    Vegetation_Place(woods, species, Vegetation_Count(species, VEGETATION_DENSITY));
+    Vegetation_Place(woods, species);
     ck_assert_int_eq(species->numTrees, 9);
 
     for (int32_t i = 0; i < species->numTrees; i++) {
@@ -934,7 +927,7 @@ START_TEST(check_Vegetation_Orchards) {
     ck_assert_float_le(fabsf(species->trees[4].origin.x - 40.f), VEGETATION_ORCHARD_STRAY + .001f);
 
     // placing again adds none
-    Vegetation_Place(woods, species, 9);
+    Vegetation_Place(woods, species);
     ck_assert_int_eq(species->numTrees, 9);
 
     hashes[pass] = Vegetation_Hash(woods);
