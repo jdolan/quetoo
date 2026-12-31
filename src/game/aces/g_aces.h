@@ -1897,6 +1897,11 @@ void G_InitVegetation(void);
 bool G_HasTrees(void);
 
 /**
+ * @return The height of the highest treetop in the level, or negative infinity where there are no trees.
+ */
+float G_TreeTop(void);
+
+/**
  * @brief Calls the function for each of the level's trees that stands near the point, within the radius and a
  * crown's reach, for the caller to test exactly.
  */

@@ -1047,7 +1047,8 @@ static void G_Ai_TreeTop_each(const VegetationTree *tree, void *data) {
   GameAiTreeTop *top = data;
 
   const float reach = VEGETATION_CROWN_RADIUS * tree->height + G_AI_TREE_WING;
-  if (hypotf(top->point.x - tree->origin.x, top->point.y - tree->origin.y) < reach) {
+  const float dx = top->point.x - tree->origin.x, dy = top->point.y - tree->origin.y;
+  if (dx * dx + dy * dy < reach * reach) {
     top->top = Maxf(top->top, tree->origin.z + tree->height);
   }
 }
