@@ -1190,6 +1190,16 @@ def ice_sheet(seed: int, pixels: int, big: float, share: float, win=None):
   return smoothstep(-0.1, 0.2, noise(rng, pixels, big, 90.0, win) + 2.0 * (share - 0.5) + 0.25 * noise(rng, pixels, big, 25.0, win))
 
 
+WALL_SHARE = 0.125  # the share of the parcels' borders that are a stone wall in place of a hedge
+WALL = ((176, 168, 150), 1.8, 1.0)  # a wall's colour, half-width and height, in units
+
+
+def pair_hash(one, two, key: int = 0):
+  """A number from 0 to 1 that two parcels share, whichever is first: what an edge between them is decided by, here and in `borders`."""
+  one, two = np.asarray(one, dtype=np.int64), np.asarray(two, dtype=np.int64)
+  return (((np.minimum(one, two) * 73856093) ^ (np.maximum(one, two) * 19349663) ^ (key * 83492791)) & 0x7fffffff) % 1000 / 1000.0
+
+
 class Parcels:
   """Land cut into parcels about points jittered from a grid `spacing` units apart, over a terrain `size` across.
 
@@ -1363,9 +1373,9 @@ class Fields(Parcels):
     if "lengths" in self.preset:
       gap = self.cut(cx1, cy1, x, y, texel)[1]
     one, two = cy1.astype(np.int64) * self.span[0] + cx1, cy2.astype(np.int64) * self.span[0] + cx2
-    shared = (((np.minimum(one, two) * 73856093) ^ (np.maximum(one, two) * 19349663)) & 0x7fffffff) % 1000 / 1000.0
+    shared = pair_hash(one, two)
     extra = np.stack((edge, across, self.spacings[cy1, cx1], self.tint[cy1, cx1], gap,
-                      np.where(one < two, shared, 2.0)), axis=-1)
+                      np.where(one < two, shared, 2.0), pair_hash(one, two, 1)), axis=-1)
     return np.concatenate((blend, extra.astype(np.float32)), axis=-1)
 
 
@@ -1487,6 +1497,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   crops = np.empty(shape, dtype=np.float32)
   amplitude = np.empty(shape, dtype=np.float32)
   edges = np.empty(shape, dtype=np.float32)
+  pairs = np.empty(shape, dtype=np.float32)  # what the parcels at an edge decide it by: a hedge, or a wall
   furrows = np.empty(shape, dtype=np.float32)
   held = np.empty(shape, dtype=np.float32)  # how cleanly the texels hold the rows' relief
   tramlines = np.empty(shape, dtype=np.float32)
@@ -1518,7 +1529,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     x, y = np.meshgrid(xs, ys[row:stop])
     f = farm.colour(x, y, texel)
     band = slice(row, stop)
-    colour[band], crops[band], edges[band] = f[..., :3], f[..., 3], f[..., 5]
+    colour[band], crops[band], edges[band], pairs[band] = f[..., :3], f[..., 3], f[..., 5], f[..., 11]
     amplitude[band] = 0.7 + 0.5 * f[..., 8]
     # rows run with the strips, a crop's as ridges, a ploughed field's as furrows; the sprayer's
     # tramlines run every eighth row, in the crops that stand
@@ -1623,7 +1634,10 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
   if plan is not None and plan.hedge is None:
     # where the hedges stand is this noise, which `borders` reads for the models: its lattice, and its measure, are the plan's
     plan.hedge = LATTICES[standing_key][:2]
-  hedge = smoothstep(width, 0.45 * width, edges) * standing
+  # a share of the borders are a wall of stone in its place, a pale line with no gaps, by what the two parcels decide (`borders` decides the same)
+  walled = (pairs < WALL_SHARE).astype(np.float32)
+  del pairs
+  hedge = smoothstep(width, 0.45 * width, edges) * standing * (1.0 - walled)
   hedge *= 0.8 + 0.2 * noise(rng, pixels, big, 20.0, win)
   del width
   # and trees grow out of it here and there, crowns darker and a little wider than it, and taller
@@ -1632,13 +1646,18 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     trees += smoothstep(0.35, 0.6, noise(own(4), pixels, big, 9.0, win)) * smoothstep(2.2 * half, 1.0 * half, edges) * standing
     trees *= np.float32(shows(18.0, texel))
   del standing
+  trees *= 1.0 - walled
+  wall_colour, wall_half, wall_tall = WALL
+  wall = smoothstep(wall_half, 0.45 * wall_half, edges) * walled
+  del walled
   paint(hedge * 0.9, hedge_colour)
   paint(trees * 0.92, np.asarray(hedge_colour) * 0.85)
+  paint(wall * 0.95, wall_colour)
   if fine is not None:
     colour *= (1.0 + 0.3 * np.maximum(hedge, trees) * fine)[..., None]
-  crops += hedge * tall + trees * 2.0 * tall
-  hedged = np.maximum(hedge, trees) if snow else None
-  del edges, hedge, trees
+  crops += hedge * tall + trees * 2.0 * tall + wall * wall_tall
+  hedged = np.maximum(np.maximum(hedge, trees), wall) if snow else None
+  del edges, hedge, trees, wall
 
   # the slope of the ground, in degrees
   h, w = heights.shape
@@ -2158,8 +2177,6 @@ def add_arguments(p):
                  help="also write the detail map the engine's detail stage reads (see `detailmap`): one for all the seasons, beside the ground's pictures")
   p.add_argument("--borders-dat", metavar="FILE",
                  help="also write the parcels' borders that carry a hedge or a wall (see `borders`), the models' lines, from the painter's own hedges")
-  p.add_argument("--walls", type=float, metavar="SHARE", default=0.25,
-                 help="the share of the parcels' borders that are walls where the painter put no hedge (default 0.25)")
   p.add_argument("--detail-pixels", type=int, metavar="N", default=0,
                  help="the detail map's size in pixels, or 0 for the ground's, at most 4096")
   p.add_argument("--height-image", metavar="IMAGE",

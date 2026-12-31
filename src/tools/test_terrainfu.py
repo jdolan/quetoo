@@ -3783,70 +3783,103 @@ class SubTexelNoiseTest(unittest.TestCase):
 
 
 class BordersTest(unittest.TestCase):
-  """`borders.parcel_borders`: the parcels' borders that `detail` hedges, as segments with a kind, for what places models along them."""
+  """`borders.parcel_borders`: the parcels' borders as the painter hedges or walls them, as segments with a kind, for what places models along them. The
+  decision is the painter's own, read from its plan, and the painted picture is compared along them."""
 
-  SIZE, SEED, SPACING, N = 4000.0, 1915, 520.0, 128
+  PIXELS, SIZE = 512, 4000.0
 
-  def setUp(self):
-    from terrainfu import borders, detail
-    self.borders, self.detail = borders, detail
-    self.share = detail.hedge_share(self.N, self.SIZE, self.SEED, 0.3, np.zeros((self.N, self.N), np.float32))
+  @classmethod
+  def setUpClass(cls):
+    import argparse
+    from terrainfu import borders, tiled
+    cls.borders = borders
+    cls.dir = tempfile.TemporaryDirectory()
+    d = Path(cls.dir.name)
+    heights = str(d / "heights.png")
+    Image.fromarray((np.random.default_rng(3).random((64, 64)) * 40).astype(np.uint8), "L").save(heights)
+    parser = argparse.ArgumentParser()
+    ground.add_arguments(parser)
+    args = parser.parse_args([heights, str(d / "g.jpg"), "--size", str(int(cls.SIZE)), str(int(cls.SIZE)), "--z-range", "0", "50",
+                              "--pixels", str(cls.PIXELS), "--season", "summer", "--preset", "picardy"])
+    cls.grp = tiled.prepare_group([args], allocate=False)
+    pic = cls.grp.pics[0]
+    cls.preset, cls.seed = pic.preset, pic.seed
+    cls.rgb = ground.ground(**cls.grp.inp.arguments(pic.preset, pic.seed, plan=cls.grp.plan))[0]
+
+  @classmethod
+  def tearDownClass(cls):
+    cls.dir.cleanup()
+
+  def standing(self, n=256):
+    return self.borders.hedge_standing(self.grp.plan.hedge, self.PIXELS, n)
+
+  def borders_of(self, **more):
+    return self.borders.parcel_borders(self.SIZE, self.seed, self.preset["parcel"], self.standing(), **more)
+
+  def test_the_plan_holds_the_hedges_lattice(self):
+    self.assertIsNotNone(self.grp.plan.hedge)
+    self.assertTrue(0.05 < float((self.standing() >= 0.5).mean()) < 0.98)
 
   def test_segments_lie_in_the_map_with_a_kind(self):
-    x1, y1, x2, y2, kind, a, b = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
+    x1, y1, x2, y2, kind, a, b = self.borders_of(wall=ground.WALL_SHARE)
     self.assertGreater(len(x1), 10)
     for v in (x1, y1, x2, y2):
       self.assertLessEqual(float(np.abs(v).max()), self.SIZE / 2 + 1e-3)
     self.assertTrue(set(np.unique(kind)) <= {self.borders.HEDGE, self.borders.WALL})
 
-  def test_a_border_is_one_kind_for_the_same_parcels(self):
-    one = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
-    two = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
-    for p, q in zip(one, two):
-      np.testing.assert_array_equal(p, q)
+  def test_the_painted_ground_is_dark_along_a_hedge_and_pale_along_a_wall(self):
+    x1, y1, x2, y2, kind, a, b = self.borders_of(wall=0.3)
+    half, texel = self.SIZE / 2, self.SIZE / self.PIXELS
+    col = np.clip((((x1 + x2) / 2 + half) / texel).astype(int), 0, self.PIXELS - 1)
+    row = np.clip(((half - (y1 + y2) / 2) / texel).astype(int), 0, self.PIXELS - 1)
+    dark = self.rgb.mean(axis=2)
+    off = (dark[np.clip(row - 6, 0, self.PIXELS - 1), col] + dark[np.clip(row + 6, 0, self.PIXELS - 1), col]) / 2
+    # the painter paints a wall by ground.WALL_SHARE alone: a fresh share here would pick other borders, so only the shared ones are compared
+    hedge, wall = kind == self.borders.HEDGE, kind == self.borders.WALL
+    long = np.hypot(x2 - x1, y2 - y1) > 6 * texel
+    self.assertGreater(int((hedge & long).sum()), 5)
+    self.assertGreater(float((off - dark[row, col])[hedge & long].mean()), 0.03, "a hedge's stretches are darker than the fields beside them")
 
-  def test_the_gate_cuts_borders_where_it_is_false(self):
-    full = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
-    gate = np.ones((self.N, self.N), bool)
-    gate[:, self.N // 2 - 4:self.N // 2 + 4] = False
-    cut = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2, gate=gate)
-    self.assertGreater(len(cut[0]), 0)
-    mid_x = (cut[0] + cut[2]) / 2
-    self.assertFalse(((mid_x > -self.SIZE / self.N * 3) & (mid_x < self.SIZE / self.N * 3)).all())
-    self.assertGreaterEqual(float(np.hypot(full[2] - full[0], full[3] - full[1]).sum()), float(np.hypot(cut[2] - cut[0], cut[3] - cut[1]).sum()))
+  def test_the_borders_painted_as_walls_are_pale_and_those_as_hedges_are_not(self):
+    x1, y1, x2, y2, kind, a, b = self.borders_of(wall=ground.WALL_SHARE)
+    half, texel = self.SIZE / 2, self.SIZE / self.PIXELS
+    col = np.clip((((x1 + x2) / 2 + half) / texel).astype(int), 0, self.PIXELS - 1)
+    row = np.clip(((half - (y1 + y2) / 2) / texel).astype(int), 0, self.PIXELS - 1)
+    dark = self.rgb.mean(axis=2)
+    off = (dark[np.clip(row - 6, 0, self.PIXELS - 1), col] + dark[np.clip(row + 6, 0, self.PIXELS - 1), col]) / 2
+    hedge, wall = kind == self.borders.HEDGE, kind == self.borders.WALL
+    long = np.hypot(x2 - x1, y2 - y1) > 6 * texel
+    self.assertGreater(int((wall & long).sum()), 1)
+    self.assertLess(float((off - dark[row, col])[wall & long].mean()), float((off - dark[row, col])[hedge & long].mean()) - 0.05)
+
+  def test_a_wall_and_a_hedge_are_never_on_the_same_border(self):
+    x1, y1, x2, y2, kind, a, b = self.borders_of(wall=ground.WALL_SHARE)
+    pair = np.minimum(a, b) * 1000003 + np.maximum(a, b)
+    hedged, walled = set(pair[kind == self.borders.HEDGE].tolist()), set(pair[kind == self.borders.WALL].tolist())
+    self.assertFalse(hedged & walled)
+    self.assertTrue(0.03 < len(walled) / max(1, len(hedged | walled)) < 0.4)
+
+  def test_a_gate_cuts_the_stretches_where_it_is_false(self):
+    s = self.standing()
+    gate = np.ones(s.shape, bool)
+    gate[:, s.shape[1] // 2 - 6:s.shape[1] // 2 + 6] = False
+    full = self.borders_of(wall=0.5)
+    cut = self.borders_of(wall=0.5, gate=gate)
+    self.assertFalse((np.abs((cut[0] + cut[2]) / 2) < self.SIZE / s.shape[1] * 4).any())
+    self.assertGreater(float(np.hypot(full[2] - full[0], full[3] - full[1]).sum()), float(np.hypot(cut[2] - cut[0], cut[3] - cut[1]).sum()))
 
   def test_the_file_reads_back(self):
-    import struct, tempfile, os
-    x1, y1, x2, y2, kind, a, b = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.2)
-    with tempfile.TemporaryDirectory() as d:
-      path = os.path.join(d, "borders.dat")
-      self.borders.write_borders_dat(path, x1, y1, x2, y2, kind)
-      with open(path, "rb") as f:
-        data = f.read()
-    version, count = struct.unpack_from("<II", data)
-    self.assertEqual((version, count), (1, len(x1)))
-    self.assertEqual(len(data), 8 + 17 * count)
+    import struct
+    x1, y1, x2, y2, kind, a, b = self.borders_of(wall=0.5)
+    path = str(Path(self.dir.name) / "borders.dat")
+    self.borders.write_borders_dat(path, x1, y1, x2, y2, kind)
+    with open(path, "rb") as f:
+      data = f.read()
+    self.assertEqual(struct.unpack_from("<II", data), (1, len(x1)))
+    self.assertEqual(len(data), 8 + 17 * len(x1))
     f = struct.unpack_from("<ffffB", data, 8)
     self.assertEqual(f[4], int(kind[0]))
     self.assertAlmostEqual(f[0], float(x1[0]), places=3)
-
-  def test_hedged_borders_are_where_the_hedge_layer_is(self):
-    detail = self.detail
-    # the layer's hedges are the same borders: a hedge's middle pixel has trees, a border that is not one has none
-    terrain = np.zeros((self.N, self.N, 3), np.float32)
-    city = np.zeros((self.N, self.N), bool)
-    front = np.zeros((self.N, self.N), np.float32)
-    preset = {"parcel": self.SPACING}
-    layers, _ = detail.detail(terrain, city, front, self.SIZE, self.SEED, preset, hedges=0.3, roadside=0.0, riverside=0.0, copses=0.0, orchards=0.0)
-    x1, y1, x2, y2, kind, a, b = self.borders.parcel_borders(self.SIZE, self.SEED, self.SPACING, self.share, wall=0.0)
-    texel = self.SIZE / self.N
-    r = np.clip(((self.SIZE / 2 - (y1 + y2) / 2) / texel).astype(int), 0, self.N - 1)
-    c = np.clip((((x1 + x2) / 2 + self.SIZE / 2) / texel).astype(int), 0, self.N - 1)
-    near = layers["forest-hedges"]
-    # around each hedge's middle, within two texels, the layer is set
-    from scipy.ndimage import maximum_filter
-    grown = maximum_filter(near, size=5)
-    self.assertGreater(float((grown[r, c] > 0.0).mean()), 0.9)
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy and scipy")

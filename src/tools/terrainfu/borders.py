@@ -4,7 +4,7 @@ The painter cuts the country into parcels (`ground.Parcels`, whose points come f
 them where its noise, `standing`, is a half or more: a hedge with gaps. The models of a hedge's bushes and of a wall are placed along the same lines, from
 the same noise, which the painter keeps in its plan, and the detail map's distance to them (`detailmap`) is of the same segments.
 
-Kinds: 1 hedge, where the painter's hedge stands; 2 wall, along stretches of some borders where it does not. A stretch is cut where it crosses a road, water, a
+Kinds: 1 hedge, where the painter's hedge stands; 2 wall, a share of the borders, the painter's hedge being replaced by a stone wall along the whole of each. A stretch is cut where it crosses a road, water, a
 village or the front. A segment's ends are clipped to the map. The file is little-endian: a version (uint32, 1), a count (uint32), and for each segment float32 x1,
 y1, x2, y2 and a uint8 kind, in the world's units with y to the north, as the painter's.
 """
@@ -59,11 +59,11 @@ def parcel_borders(size: float, seed: int, spacing: float, standing, wall: float
   """The parcels' borders over a map `size` units across, as arrays: x1, y1, x2, y2 (float32), kind (uint8) and the two parcels' cells (int64).
 
   The parcels are `Parcels(default_rng(seed), (size, size), spacing)`, which `terrainfu ground` cuts its fields from. The painter hedges every border, and a
-  hedge stands where `standing` (see `hedge_standing`) is a half or more: a border is a hedge along those stretches of it. Of the stretches where it is
-  not, a share `wall`, by a hash of the two parcels, are a wall: so a wall stands only where the painter put no hedge. `gate`, an array of the map's pixels,
+  hedge stands where `standing` (see `hedge_standing`) is a half or more: a border is a hedge along those stretches of it. A share `wall` of the borders,
+  by what the painter decides them by (`ground.pair_hash`, which it paints a wall by), are a wall in place of the hedge, along the whole border. `gate`, an array of the map's pixels,
   is true where a hedge or a wall may stand (open land, off the roads and the water): each stretch is cut where it is false."""
   from scipy.spatial import Voronoi
-  from .ground import Parcels
+  from .ground import Parcels, pair_hash
 
   parcels = Parcels(np.random.default_rng(seed), (size, size), spacing)
   n = standing.shape[0]
@@ -89,7 +89,7 @@ def parcel_borders(size: float, seed: int, spacing: float, standing, wall: float
       continue
     p, q = clipped
     a, b = int(cells[i]), int(cells[j])
-    walled = bool(_hash(np.array([a]), np.array([b]), seed + 7)[0] < wall)
+    walled = bool(pair_hash(a, b, 1) < wall)
     length = float(np.hypot(*(q - p)))
     steps = max(2, int(np.ceil(length / texel)) + 1)
     t = np.linspace(0.0, 1.0, steps)
@@ -98,7 +98,8 @@ def parcel_borders(size: float, seed: int, spacing: float, standing, wall: float
     r = np.clip(((half - y) / texel).astype(np.int64), 0, n - 1)
     open_ = np.ones(steps, bool) if gate is None else gate[r, c]
     stands = standing[r, c] >= 0.5
-    for kind, on in ((HEDGE, stands & open_), (WALL, open_ & ~stands if walled else np.zeros(steps, bool))):
+    # a wall replaces its border's hedge whole; the others are hedged where the painter's noise stands
+    for kind, on in ((HEDGE, stands & open_ & (not walled)), (WALL, open_ if walled else np.zeros(steps, bool))):
       if not on.any():
         continue
       edges = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(np.int8), [0]))))

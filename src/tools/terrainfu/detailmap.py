@@ -2,7 +2,8 @@
 
 One 8-bit RGBA picture over the map, for all four seasons, lossless and read as data (no mipmaps, no colour conversion):
 
-  R  the type of the ground: 0 none, 1 road or its verge
+  R  the road's half width, a sixteenth of a unit a step: the widest in reach of the texel (8 units), so that it is large at a square or a junction, where
+     a road's rows of ruts do not run; 0 for none
   G  the direction of the road that is nearest, 256 steps over 180 degrees from east, turned towards north
   B  the road's edge as a signed distance: 128 at the edge itself, more inside the road and less outside it, a quarter of a unit a step, so 32 units
      either way. A signed distance passes straight through a filter, where an unsigned one has its kink at the edge and rounds it off
@@ -29,9 +30,10 @@ def at_pixels(a, pixels: int):
   return a[index][:, index]
 
 
-def make_detail(road_edge, size, pixels: int, hedge_distance=None):
+def make_detail(road_edge, size, pixels: int, hedge_distance=None, road_width=None):
   """The detail map's four channels as an array of bytes, `pixels` square. `road_edge` is the painter's signed distance to the road's edge, in units, over the
-  whole ground (negative within a road), or None for a map without roads."""
+  whole ground (negative within a road), or None for a map without roads. `road_width` is not used: the half width is
+  read from the distance itself, which is what the painter painted."""
   out = np.zeros((pixels, pixels, 4), dtype=np.uint8)
   out[..., 2] = ZERO
   out[..., 3] = 255
@@ -40,7 +42,25 @@ def make_detail(road_edge, size, pixels: int, hedge_distance=None):
     edge = at_pixels(np.asarray(road_edge, dtype=np.float32), pixels)
     out[..., 2] = np.clip(np.round(ZERO - edge / STEP), 0, 255).astype(np.uint8)
     near = np.abs(edge) < 32.0
-    out[..., 0] = near.astype(np.uint8)
+    from scipy.ndimage import maximum_filter
+    depth = np.maximum(-edge, 0.0)
+    # a signed distance has slope one: of two neighbours a and b, s apart along the gradient at a, the apex between them lies (a + b + s) / 2 deep, which is
+    # the true half width of a road whose middle falls between the texels (the nearest texel to it is as much as half a texel short)
+    gy, gx = np.gradient(depth, texel)
+    steep = np.hypot(gx, gy) > 0.6
+    nx, ny = np.where(steep, gx / np.maximum(np.hypot(gx, gy), 1e-6), 0.0), np.where(steep, gy / np.maximum(np.hypot(gx, gy), 1e-6), 0.0)
+    apex = depth.copy()
+    h, w = depth.shape
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1), (0, -1), (-1, 0), (-1, -1), (-1, 1)):
+      ys, xs = slice(max(0, -dy), h - max(0, dy)), slice(max(0, -dx), w - max(0, dx))
+      yt, xt = slice(max(0, dy), h - max(0, -dy)), slice(max(0, dx), w - max(0, -dx))
+      a, b = depth[ys, xs], depth[yt, xt]
+      along = np.abs(dx * texel * nx[ys, xs] + dy * texel * ny[ys, xs])
+      q = np.where((a > 0) & (b > 0) & steep[ys, xs], (a + b + along) / 2.0, 0.0).astype(np.float32)
+      np.maximum(apex[ys, xs], q, out=apex[ys, xs])
+    reach = int(np.ceil(8.0 / texel))
+    half = maximum_filter(apex, size=2 * reach + 1, mode="nearest")
+    out[..., 0] = np.clip(np.round(half * 16.0), 0, 255).astype(np.uint8)
     # a road runs along its edge: the gradient of the signed distance points across it
     south, east = np.gradient(edge)
     along = np.arctan2(-south, east) + np.pi / 2  # turned a quarter, and `south` is down the picture, so north is minus
@@ -51,8 +71,8 @@ def make_detail(road_edge, size, pixels: int, hedge_distance=None):
   return out
 
 
-def write_detail(path: str, road_edge, size, pixels: int, hedge_distance=None):
+def write_detail(path: str, road_edge, size, pixels: int, hedge_distance=None, road_width=None):
   """Writes `make_detail` as the PNG at `path`, renamed into place."""
   from PIL import Image
   from toolcommon import save_image
-  save_image(Image.fromarray(make_detail(road_edge, size, pixels, hedge_distance), "RGBA"), path, compress_level=6)
+  save_image(Image.fromarray(make_detail(road_edge, size, pixels, hedge_distance, road_width), "RGBA"), path, compress_level=6)

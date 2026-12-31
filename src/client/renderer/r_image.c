@@ -478,7 +478,7 @@ RenderImage *R_LoadImage(const char *name, RenderImageType type) {
     image->width = surface->w;
     image->height = surface->h;
 
-    image->texture = $(renderContext.device, createTextureFromSurface, surface, SDL_GPU_TEXTUREUSAGE_SAMPLER, true);
+    image->texture = $(renderContext.device, createTextureFromSurface, surface, SDL_GPU_TEXTUREUSAGE_SAMPLER, type != IMG_DATA);
   }
 
   $(image->texture, setName, image->media.name);

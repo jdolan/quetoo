@@ -251,7 +251,7 @@ def prepare_group(argl, notes=None, allocate: bool = True):
   if (borders_args or detail_args) and not getattr(first, "edge_map", None):
     from . import borders
     began = time.time()
-    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], (borders_args or detail_args).walls)
+    segments = borders.borders_of_plan(grp.plan, inp, inp.size[0], inp.pixels, first_pic.seed, first_pic.preset["parcel"], g.WALL_SHARE)
     if segments is not None and borders_args:
       borders.write_borders_dat(borders_args.borders_dat, *segments[:5])
     if notes:
@@ -264,7 +264,7 @@ def prepare_group(argl, notes=None, allocate: bool = True):
     if segments is not None and len(segments[0]):
       from . import borders
       near = borders.distance_to_borders(*segments[:4], inp.size[0], pixels_out)
-    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near)
+    detailmap.write_detail(detail_args.detail_image, grp.plan.road_edge, inp.size, pixels_out, near, grp.plan.road_width)
     if notes:
       notes("detail map", time.time() - began, first.output)
   return grp

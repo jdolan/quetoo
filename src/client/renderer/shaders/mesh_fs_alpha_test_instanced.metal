@@ -191,6 +191,9 @@ struct materialBlock
     float fadeFar;
     float neutralColor;
     float neutralAlpha;
+    float detailX;
+    float detailY;
+    float detailScale;
     float4 tintColors[3];
 };
 
