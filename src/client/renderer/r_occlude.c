@@ -40,9 +40,11 @@ RenderOcclusion renderOcclusion;
  * frames after it is drawn. A turn does not change it, for a block outside the frustum that drew
  * it reads as visible, but a cut of the camera does: the blocks that the old place could not see
  * would stay hidden from the new one until its own results came back, a few frames, and the
- * ground between would not be drawn.
+ * ground between would not be drawn. A block is the size of what a result describes, and a move
+ * of less than one, even a fast player's at a low frame rate, leaves most of it standing, while a
+ * teleporter or a cut moves far more.
  */
-#define OCCLUSION_RESULT_RANGE (BSP_VOXEL_SIZE * 4.f)
+#define OCCLUSION_RESULT_RANGE BSP_BLOCK_SIZE
 
 /**
  * @brief Compacts this frame's world block query bounds by visibility, so that
