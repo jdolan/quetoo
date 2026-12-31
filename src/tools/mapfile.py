@@ -342,8 +342,21 @@ class Plane:
   texture: str
 
 
+_PLANES = {}
+
+
 def brush_planes(lines) -> list:
-  """The planes of a brush's face lines; a patch, which has none, gives an empty list."""
+  """The planes of a brush's face lines; a patch, which has none, gives an empty list.
+
+  The stages of one run read the same brushes again and again: the planes are kept by the lines, and shared (a Plane is not changed), in a list of the caller's own."""
+  key = tuple(lines)
+  planes = _PLANES.get(key)
+  if planes is None:
+    planes = _PLANES[key] = _brush_planes(lines)
+  return list(planes)
+
+
+def _brush_planes(lines) -> list:
   planes = []
   for line in lines:
     match = FACE_LINE.match(line)
