@@ -495,9 +495,9 @@ typedef struct {
   bool culled;
 
   /**
-   * @brief True if the query's bounds were outside the view's frustum when it was last drawn.
-   * @details Its boxes were not drawn then, so its downloaded result says nothing about
-   *   occlusion, and is read as visible.
+   * @brief True if the query's boxes were not drawn when it was last drawn: its bounds were outside
+   *   the view's frustum, or it has no boxes.
+   * @details Its downloaded result says nothing about occlusion, and is read as visible.
    */
   bool drawnCulled;
 } RenderOcclusionQuery;
