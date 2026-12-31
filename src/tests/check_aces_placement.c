@@ -841,6 +841,55 @@ START_TEST(check_Hedges_WallSlope) {
   Hedges_Free(hedges, &imports);
 } END_TEST
 
+/**
+ * @brief A ground that is level to x = 8, and rises one in two beyond it.
+ */
+static CollisionTrace Test_HedgesBendTrace(const Vec3 start, const Vec3 end, const Box3 bounds, int32_t headNode, int32_t contents) {
+  const float rise = start.x > 8.f ? .5f : 0.f;
+  return (CollisionTrace) {
+    .fraction = .5f,
+    .end = MakeVec3(start.x, start.y, rise * (start.x - 8.f > 0.f ? start.x - 8.f : 0.f)),
+    .plane = { .normal = Vec3_Normalize(MakeVec3(-rise, 0.f, 1.f)) },
+  };
+}
+
+START_TEST(check_Hedges_WallBend) {
+
+  // 22 m: two ends and two pieces of 9 m, the first of which spans the bend
+  const HedgeSegment segments[] = { { MakeVec2(0.f, 0.f), MakeVec2(22.f, 0.f), HEDGE_WALL } };
+  byte data[64];
+  const size_t size = Test_Borders(data, segments, 1);
+  const HedgesImports imports = { .trace = Test_HedgesBendTrace, .allocate = malloc, .deallocate = free };
+
+  Hedges *hedges = Hedges_Load(data, size, &imports);
+  HedgePiece *pieces = malloc(4096 * sizeof(HedgePiece));
+
+  int32_t n = 0;
+  for (int32_t cy = -1; cy <= 0; cy++) {
+    n += Hedges_PlaceCell(hedges, &imports, 0, cy, pieces + n, 4096 - n);
+  }
+
+  int32_t halves = 0, whole = 0;
+  for (int32_t i = 0; i < n; i++) {
+    if (pieces[i].model == HEDGE_MODEL_WALL_HALF) {
+      halves++;
+      // near full height: a half is of its own model, and no more than a fifth longer than it
+      ck_assert_float_ge(pieces[i].scale, .95f);
+      ck_assert_float_le(pieces[i].scale, 1.25f);
+    } else if (pieces[i].model != HEDGE_MODEL_WALL_END) {
+      whole++;
+      ck_assert_float_ge(pieces[i].scale, .95f);
+    }
+  }
+
+  // the piece over the bend is two halves, and the one beyond it, on the slope, is whole
+  ck_assert_int_eq(halves, 2);
+  ck_assert_int_eq(whole, 1);
+
+  free(pieces);
+  Hedges_Free(hedges, &imports);
+} END_TEST
+
 START_TEST(check_Hedges_Sky) {
 
   const HedgeSegment segments[] = {
@@ -1057,6 +1106,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Hedges_Place);
   tcase_add_test(tcase, check_Hedges_Sky);
   tcase_add_test(tcase, check_Hedges_WallSlope);
+  tcase_add_test(tcase, check_Hedges_WallBend);
   tcase_add_test(tcase, check_Hedges_Bench);
 
   Suite *suite = suite_create("check_aces_placement");
