@@ -63,6 +63,7 @@ typedef enum {
   HEDGE_MODEL_WALL3,
   HEDGE_MODEL_WALL4,
   HEDGE_MODEL_WALL_END,
+  HEDGE_MODEL_WALL_HALF, // a piece of wall 4 m long, at full height, for where the ground bends
   HEDGE_MODEL_HEDGE1, // the three variants of a piece of hedge: the renderer picks the distant version of each from its model.cfg
   HEDGE_MODEL_HEDGE2,
   HEDGE_MODEL_HEDGE3,
@@ -87,6 +88,7 @@ extern const char *const hedgeModels[HEDGE_NUM_MODELS];
  */
 #define HEDGE_WALL_LENGTH 8.f
 #define HEDGE_WALL_END_LENGTH 2.f
+#define HEDGE_WALL_HALF_LENGTH 4.f
 
 /**
  * @brief One bush or piece of wall as it was placed: where its foot stands, its yaw in degrees, which turns its model about

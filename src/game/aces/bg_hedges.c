@@ -28,6 +28,7 @@ const char *const hedgeModels[HEDGE_NUM_MODELS] = {
   "models/mapobjects/stonewall/wall3",
   "models/mapobjects/stonewall/wall4",
   "models/mapobjects/stonewall/wall-end",
+  "models/mapobjects/stonewall/wall-half",
   "models/mapobjects/hedge/hedge1/hedge1",
   "models/mapobjects/hedge/hedge1/hedge2",
   "models/mapobjects/hedge/hedge1/hedge3",
@@ -219,12 +220,12 @@ static void Hedges_PlacePieces(Hedges *hedges, const HedgesImports *imports, con
  * piece is made two shorter ones, and the shortest piece that is made so, in metres.
  */
 #define HEDGE_WALL_SAG .25f
-#define HEDGE_WALL_SHORTEST 4.f
+#define HEDGE_WALL_SHORTEST HEDGE_WALL_HALF_LENGTH
 
 /**
  * @brief Stands a piece of wall between two points of the ground, tilted to the ground between them, so that it meets the next
  * piece's end. Where the ground between them sags or bulges more than `HEDGE_WALL_SAG` from that line, it is two pieces, each
- * half as long, to `HEDGE_WALL_SHORTEST`.
+ * half as long, of the model `HEDGE_MODEL_WALL_HALF`, which keeps the wall's height.
  */
 static void Hedges_StandWall(Hedges *hedges, const HedgesImports *imports, Vec2 from, Vec2 to, bool flip, HedgeModel model,
                              float modelLength, HedgePiece *pieces, int32_t *count, int32_t capacity) {
@@ -241,8 +242,8 @@ static void Hedges_StandWall(Hedges *hedges, const HedgesImports *imports, Vec2 
   const float sag = fabsf(m.origin.z - (a.origin.z + b.origin.z) * .5f);
 
   if (sag > HEDGE_WALL_SAG && length * .5f >= HEDGE_WALL_SHORTEST) {
-    Hedges_StandWall(hedges, imports, from, middle, flip, model, modelLength, pieces, count, capacity);
-    Hedges_StandWall(hedges, imports, middle, to, flip, model, modelLength, pieces, count, capacity);
+    Hedges_StandWall(hedges, imports, from, middle, flip, HEDGE_MODEL_WALL_HALF, HEDGE_WALL_HALF_LENGTH, pieces, count, capacity);
+    Hedges_StandWall(hedges, imports, middle, to, flip, HEDGE_MODEL_WALL_HALF, HEDGE_WALL_HALF_LENGTH, pieces, count, capacity);
     return;
   }
 
