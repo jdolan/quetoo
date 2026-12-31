@@ -547,17 +547,17 @@ static int64_t Test_RoadsLoadFile(const char *name, void **buffer) {
     return (int64_t) strlen(oddity);
   }
 
-  if (!strcmp(name, "scenarios/test/_roads.ent")) {
+  if (!strcmp(name, "scenarios/fixture/_roads.ent")) {
     *buffer = testRoads;
     return (int64_t) testRoadsLength;
   }
 
-  if (testRails && !strcmp(name, "scenarios/test/_rails.ent")) {
+  if (testRails && !strcmp(name, "scenarios/fixture/_rails.ent")) {
     *buffer = (void *) testRails;
     return (int64_t) strlen(testRails);
   }
 
-  if (!strcmp(name, "charts/test/teams.dat")) {
+  if (!strcmp(name, "charts/fixture/teams.dat")) {
     return Test_LoadGround(name, buffer);
   }
 
@@ -625,7 +625,7 @@ static void Test_DriveSetup(void) {
   memset(testAllocatedEntities, 0, sizeof(testAllocatedEntities));
   testNumAllocatedEntities = 0;
 
-  Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+  Str_Copy(gameLevel.name, "fixture", sizeof(gameLevel.name));
   gameLevel.time = 10000;
   gameLevel.teams = false;
 
@@ -654,7 +654,7 @@ static void Test_DriveGround(void) {
 
   Str_Copy(gameLevel.name, "other", sizeof(gameLevel.name));
   (void) G_GroundTeam(Vec3_Zero());
-  Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+  Str_Copy(gameLevel.name, "fixture", sizeof(gameLevel.name));
 }
 
 /**

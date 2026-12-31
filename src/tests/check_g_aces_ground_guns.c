@@ -727,7 +727,7 @@ START_TEST(machine_gun_nest_fires_across_the_front)
     gi.EntityValue = Test_ChartBounds;
     gi.LoadFile = Test_LoadGround;
     gi.FreeFile = Test_FreeGround;
-    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+    Str_Copy(gameLevel.name, "fixture", sizeof(gameLevel.name));
 
     // the enemy's ground begins 500 m to the east
     for (int32_t i = 0; i < (int32_t) sizeof(testGround); i++) {
@@ -893,7 +893,7 @@ START_TEST(machine_gun_nest_fire_is_a_sign_only_at_an_aircraft)
     gi.Bsp = Test_NoBsp;
     gi.LoadFile = Test_LoadGround;
     gi.FreeFile = Test_FreeGround;
-    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+    Str_Copy(gameLevel.name, "fixture", sizeof(gameLevel.name));
 
     // the enemy's ground begins 500 m to the east, and the nest fires bursts across the front
     for (int32_t i = 0; i < (int32_t) sizeof(testGround); i++) {

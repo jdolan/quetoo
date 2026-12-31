@@ -577,7 +577,7 @@ START_TEST(landing_scores_where_it_ends)
     gi.BroadcastPrint = Test_BroadcastPrint;
     gi.LoadFile = Test_LoadGround;
     gi.FreeFile = Test_FreeGround;
-    Str_Copy(gameLevel.name, "test", sizeof(gameLevel.name));
+    Str_Copy(gameLevel.name, "fixture", sizeof(gameLevel.name));
     gameNumAerodromes = 0;
 
     // chart_bounds runs from -8000 to 8000: the west is team 1's, the east team 2's, and between them no man's land
