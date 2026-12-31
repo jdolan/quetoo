@@ -96,8 +96,8 @@ void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment)
 /**
  * @return The color with the sky's reflection added: along the reflected view, as sharp as the highlight is, and as
  * much as the surface is glossy, by its reflectance and Schlick's law, and as little as the model keeps of the open
- * sky from it. Below the horizon it is the ground's light. It is brought halfway to its own luminance, for steel
- * that is grey and not the sky's blue.
+ * sky from it. Below the horizon it is the ground's light. It is brought most of the way to its own luminance, for
+ * steel that is grey and not the sky's blue.
  * @param color The lit color, encoded.
  * @param occlusion The model's baked occlusion.
  */
@@ -121,7 +121,7 @@ vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
 
   const vec3 sky = toLinear(skyColorTowardLod(reflected, lod));
   vec3 reflection = mix(groundLight(), sky, smoothstep(-0.1, 0.1, reflected.z));
-  reflection = mix(vec3(dot(reflection, vec3(0.2126, 0.7152, 0.0722))), reflection, 0.5);
+  reflection = mix(vec3(dot(reflection, vec3(0.2126, 0.7152, 0.0722))), reflection, 0.15);
 
   const float c = 1.0 - clamp(dot(f.normalSample, f.viewDir), 0.0, 1.0);
   const float c2 = c * c;
