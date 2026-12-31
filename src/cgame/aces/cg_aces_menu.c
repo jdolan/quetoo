@@ -281,64 +281,46 @@ static void Cg_ScenarioWrite(CGameBuffer *out, const Entity *entity, const CGame
 }
 
 /**
- * @return The choice of `scenario` that `entity` stays by, or `NULL` if it stays whatever is chosen.
+ * @brief The choices of a scenario, indexed by `CGameScenarioChoice`: the name that the worldspawn's `without` lists
+ * those left out by, and the classnames that begin the entities that go with it.
  */
-static bool *Cg_ScenarioChoice(CGameScenario *scenario, const Entity *entity, CGameEntityValueFunc value) {
+static const struct {
+  const char *name;
+  const char *classnames[2];
+} scenarioChoices[CGAME_CHOICE_COUNT] = {
+  [CGAME_CHOICE_BALLOONS] = { "balloons", { "func_balloon_team" } },
+  [CGAME_CHOICE_ARTILLERY] = { "artillery", { "func_artillery_team" } },
+  [CGAME_CHOICE_FLAK] = { "flak", { "func_flak_team", "func_searchlight_team" } },
+  [CGAME_CHOICE_NESTS] = { "nests", { "func_machine_gun_nest_team" } },
+  // a lorry, a car of a train and a vessel, of a team or a civilian's: func_vehicle, func_vehicle_team1 and the rest
+  [CGAME_CHOICE_VEHICLES] = { "vehicles", { "func_vehicle" } },
+  [CGAME_CHOICE_TRAINS] = { "trains", { "func_train" } },
+  [CGAME_CHOICE_VESSELS] = { "vessels", { "func_vessel" } },
+};
+
+/**
+ * @return The choice that `entity` stays by, or `CGAME_CHOICE_COUNT` if it stays whatever is chosen.
+ */
+static CGameScenarioChoice Cg_ScenarioChoice(const Entity *entity, CGameEntityValueFunc value) {
 
   const char *classname = value(entity, "classname")->string;
 
-  if (!strncmp(classname, "func_balloon_team", 17)) {
-    return &scenario->balloons;
-  }
-
-  if (!strncmp(classname, "func_artillery_team", 19)) {
-    return &scenario->artillery;
-  }
-
-  if (!strncmp(classname, "func_flak_team", 14) || !strncmp(classname, "func_searchlight_team", 21)) {
-    return &scenario->flak;
-  }
-
-  if (!strncmp(classname, "func_machine_gun_nest_team", 26)) {
-    return &scenario->nests;
-  }
-
-  // a lorry, a car of a train and a vessel, of a team or a civilian's: func_vehicle, func_vehicle_team1 and the rest
-  if (!strncmp(classname, "func_vehicle", 12)) {
-    return &scenario->vehicles;
-  }
-
-  if (!strncmp(classname, "func_train", 10)) {
-    return &scenario->trains;
-  }
-
-  if (!strncmp(classname, "func_vessel", 11)) {
-    return &scenario->vessels;
+  for (CGameScenarioChoice choice = 0; choice < CGAME_CHOICE_COUNT; choice++) {
+    for (size_t i = 0; i < lengthof(scenarioChoices[choice].classnames); i++) {
+      const char *prefix = scenarioChoices[choice].classnames[i];
+      if (prefix && !strncmp(classname, prefix, strlen(prefix))) {
+        return choice;
+      }
+    }
   }
 
   // the points that an artillery piece fires at
   if (!strcmp(classname, "info_notnull") && *value(entity, "team")->string) {
-    return &scenario->artillery;
+    return CGAME_CHOICE_ARTILLERY;
   }
 
-  return NULL;
+  return CGAME_CHOICE_COUNT;
 }
-
-/**
- * @brief The choices of a scenario, by the names that the worldspawn's `without` lists those left out by.
- */
-static const struct {
-  const char *name;
-  size_t offset;
-} scenarioChoices[] = {
-  { "balloons", offsetof(CGameScenario, balloons) },
-  { "artillery", offsetof(CGameScenario, artillery) },
-  { "flak", offsetof(CGameScenario, flak) },
-  { "nests", offsetof(CGameScenario, nests) },
-  { "vehicles", offsetof(CGameScenario, vehicles) },
-  { "trains", offsetof(CGameScenario, trains) },
-  { "vessels", offsetof(CGameScenario, vessels) },
-};
 
 /**
  * @see cg_aces_menu.h
@@ -351,12 +333,10 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
   CGameWorldKey keys[CGAME_SCENARIO_MAX_WORLD + 1];
   size_t numKeys = Cg_ScenarioWorldKeys(scenario->world, keys);
 
-  CGameScenario choices = *scenario;
-
   // what is left out is told of by name, as a scenario that has none of a thing may never have had any
   CGameWorldKey without = { .key = "without" };
-  for (size_t i = 0; i < lengthof(scenarioChoices); i++) {
-    if (!*(const bool *) ((const char *) scenario + scenarioChoices[i].offset)) {
+  for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+    if (!scenario->choices[i]) {
       const size_t length = strlen(without.value);
       snprintf(without.value + length, sizeof(without.value) - length, "%s%s", length ? " " : "", scenarioChoices[i].name);
     }
@@ -402,8 +382,8 @@ char *Cg_ScenarioRewrite(const List *entities, CGameEntityValueFunc value, const
       continue;
     }
 
-    const bool *choice = Cg_ScenarioChoice(&choices, entity, value);
-    if (!choice || *choice) {
+    const CGameScenarioChoice choice = Cg_ScenarioChoice(entity, value);
+    if (choice == CGAME_CHOICE_COUNT || scenario->choices[choice]) {
       Cg_ScenarioWrite(&out, entity, NULL, 0);
     }
   }
@@ -436,8 +416,8 @@ void Cg_ScenarioRead(const List *entities, CGameEntityValueFunc value, CGameScen
 
     if (!strcmp(classname, "worldspawn")) {
       const char *without = value(entity, "without")->string;
-      for (size_t i = 0; i < lengthof(scenarioChoices); i++) {
-        *(bool *) ((char *) scenario + scenarioChoices[i].offset) = !strstr(without, scenarioChoices[i].name);
+      for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+        scenario->choices[i] = !strstr(without, scenarioChoices[i].name);
       }
     } else if (!strcmp(classname, "info_flight") && scenario->numFlights < CGAME_SCENARIO_MAX_FLIGHTS) {
       scenario->flights[scenario->numFlights++] = (CGameScenarioFlight) {

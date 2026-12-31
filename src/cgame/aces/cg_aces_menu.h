@@ -150,15 +150,29 @@ typedef struct {
 #define CGAME_SCENARIO_MAX_FLIGHTS 8
 
 /**
+ * @brief The things of a scenario that the player may leave out: the balloons, the artillery, the anti-aircraft guns, the
+ * machine-gun nests, and the vehicles, the trains and the vessels of either team and of none.
+ */
+typedef enum {
+  CGAME_CHOICE_BALLOONS,
+  CGAME_CHOICE_ARTILLERY,
+  CGAME_CHOICE_FLAK,
+  CGAME_CHOICE_NESTS,
+  CGAME_CHOICE_VEHICLES,
+  CGAME_CHOICE_TRAINS,
+  CGAME_CHOICE_VESSELS,
+  CGAME_CHOICE_COUNT
+} CGameScenarioChoice;
+
+/**
  * @brief What the player asks of a scenario.
  */
 typedef struct {
 
   /**
-   * @brief Whether the balloons, the artillery, the anti-aircraft guns, the machine-gun nests, and the vehicles, the trains
-   * and the vessels of either team and of none stay.
+   * @brief Whether each of the scenario's choices stays, indexed by `CGameScenarioChoice`.
    */
-  bool balloons, artillery, flak, nests, vehicles, trains, vessels;
+  bool choices[CGAME_CHOICE_COUNT];
 
   /**
    * @brief The keys that the world is given: the season, the time and the weather, and the realism, one to a line, as

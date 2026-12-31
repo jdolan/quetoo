@@ -78,6 +78,20 @@ static size_t Test_Aerodromes(const char *text, CGameScenarioAerodrome *aerodrom
   return count;
 }
 
+#define CHOICE_OUT(choice) (1u << (choice))
+
+/**
+ * @return A scenario asked for with every choice staying but those of the bit set `out`.
+ */
+static CGameScenario Test_Ask(unsigned out) {
+
+  CGameScenario ask = { 0 };
+  for (CGameScenarioChoice choice = 0; choice < CGAME_CHOICE_COUNT; choice++) {
+    ask.choices[choice] = !(out & CHOICE_OUT(choice));
+  }
+  return ask;
+}
+
 /**
  * @brief Loads the entities of `text`, and rewrites them.
  */
@@ -138,10 +152,8 @@ END_TEST
  */
 START_TEST(check_Cg_ScenarioRewrite_world)
   {
-    const CGameScenario ask = {
-      .balloons = true, .artillery = true, .flak = true, .nests = true, .vehicles = true, .trains = true, .vessels = true,
-      .world = "\tseason winter\n\tsnow 0.3\n",
-    };
+    CGameScenario ask = Test_Ask(0);
+    ask.world = "\tseason winter\n\tsnow 0.3\n";
 
     char *out = Test_Rewrite(sortie, &ask);
 
@@ -174,13 +186,13 @@ END_TEST
  */
 START_TEST(check_Cg_ScenarioRewrite_classes)
   {
-    CGameScenario ask = { .balloons = false, .artillery = true, .flak = true, .nests = true, .vehicles = true, .trains = true, .vessels = true };
+    CGameScenario ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_BALLOONS));
     char *out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_balloon"));
     ck_assert(Test_Has(out, "func_artillery") && Test_Has(out, "func_flak") && Test_Has(out, "nest"));
     free(out);
 
-    ask = (CGameScenario) { .balloons = true, .artillery = false, .flak = true, .nests = true, .vehicles = true, .trains = true, .vessels = true };
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_ARTILLERY));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_artillery"));
     ck_assert(!Test_Has(out, "bray_1"));
@@ -188,7 +200,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     ck_assert(Test_Has(out, "func_balloon") && Test_Has(out, "func_flak"));
     free(out);
 
-    ask = (CGameScenario) { .balloons = true, .artillery = true, .flak = false, .nests = false, .vehicles = true, .trains = true, .vessels = true };
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_FLAK) | CHOICE_OUT(CGAME_CHOICE_NESTS));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_flak"));
     ck_assert(!Test_Has(out, "func_machine_gun_nest"));
@@ -197,10 +209,7 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     free(out);
 
     // the vehicles of either team and a civilian's go together, and the trains and the vessels stay
-    const CGameScenario guns = { .balloons = true, .artillery = true, .flak = true, .nests = true };
-
-    ask = guns;
-    ask.trains = ask.vessels = true;
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_VEHICLES));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_vehicle"));
     ck_assert(!Test_Has(out, "liberty-truck") && !Test_Has(out, "german-lorry") && !Test_Has(out, "wagon"));
@@ -209,16 +218,14 @@ START_TEST(check_Cg_ScenarioRewrite_classes)
     free(out);
 
     // the trains go, with every car of their consists, and the vehicles and the vessels stay
-    ask = guns;
-    ask.vehicles = ask.vessels = true;
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_TRAINS));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_train") && !Test_Has(out, "jinty"));
     ck_assert(Test_Has(out, "func_vehicle_team1") && Test_Has(out, "func_vehicle_team2") && Test_Has(out, "func_vessel_team1"));
     free(out);
 
     // the vessels go, and the rest stay
-    ask = guns;
-    ask.vehicles = ask.trains = true;
+    ask = Test_Ask(CHOICE_OUT(CGAME_CHOICE_VESSELS));
     out = Test_Rewrite(sortie, &ask);
     ck_assert(!Test_Has(out, "func_vessel") && !Test_Has(out, "motor-pinnace"));
     ck_assert(Test_Has(out, "func_vehicle_team2") && Test_Has(out, "func_train_team1"));
@@ -293,10 +300,8 @@ END_TEST
  */
 START_TEST(check_Cg_ScenarioRead)
   {
-    const CGameScenario ask = {
-      .artillery = true,
-      .nests = true,
-      .trains = true,
+    CGameScenario ask = {
+      .choices = { [CGAME_CHOICE_ARTILLERY] = true, [CGAME_CHOICE_NESTS] = true, [CGAME_CHOICE_TRAINS] = true },
       .world = "\tseason winter\n\ttime 07:30\n",
       .numFlights = 3,
       .flights = {
@@ -313,8 +318,10 @@ START_TEST(check_Cg_ScenarioRead)
     CGameScenario read;
     Cg_ScenarioRead(entities, Entity_Value, &read);
 
-    ck_assert(!read.balloons && read.artillery && !read.flak && read.nests);
-    ck_assert(!read.vehicles && read.trains && !read.vessels);
+    ck_assert(!read.choices[CGAME_CHOICE_BALLOONS] && read.choices[CGAME_CHOICE_ARTILLERY]);
+    ck_assert(!read.choices[CGAME_CHOICE_FLAK] && read.choices[CGAME_CHOICE_NESTS]);
+    ck_assert(!read.choices[CGAME_CHOICE_VEHICLES] && read.choices[CGAME_CHOICE_TRAINS]);
+    ck_assert(!read.choices[CGAME_CHOICE_VESSELS]);
     ck_assert(Test_Has(Entity_Value(entities->head->element, "without")->string, "balloons flak vehicles vessels"));
     ck_assert_ptr_null(read.world);
     ck_assert_int_eq(3, (int32_t) read.numFlights);
@@ -351,16 +358,16 @@ START_TEST(check_Cg_ScenarioRead_older)
 
     CGameScenario read;
     Cg_ScenarioRead(entities, Entity_Value, &read);
-    ck_assert(read.balloons && read.artillery && read.flak && read.nests && read.vehicles && read.trains && read.vessels);
+    for (size_t i = 0; i < CGAME_CHOICE_COUNT; i++) {
+      ck_assert(read.choices[i]);
+    }
 
     for (const ListNode *node = entities->head; node; node = node->next) {
       Entity_Free(node->element);
     }
     release(entities);
 
-    const CGameScenario all = {
-      .balloons = true, .artillery = true, .flak = true, .nests = true, .vehicles = true, .trains = true, .vessels = true,
-    };
+    const CGameScenario all = Test_Ask(0);
     char *out = Test_Rewrite(sortie, &all);
     ck_assert(!Test_Has(out, "without"));
     free(out);
