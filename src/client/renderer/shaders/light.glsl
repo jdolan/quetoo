@@ -526,6 +526,46 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
 }
 
 /**
+ * @return The diffuse light of the directional lights, linear, on a fragment beyond lightingDistance: by the surface's
+ * own normal, without its material's maps or a specular, and with a single sample of the shadow maps.
+ */
+vec3 distantDirectionalLighting(in CommonVertex v) {
+
+  const bool isFacing = material.flags == STAGE_NONE && (material.surface & (SURF_MASK_BLEND | SURF_LIQUID)) == 0;
+  const vec3 normal = normalize(v.modelNormal);
+
+  vec3 diffuse = vec3(0.0);
+
+  for (int i = 0; i < numDirectionalLights; i++) {
+
+    float lambert = dot(directionalLights[i].direction.xyz, normal);
+    lambert = isFacing ? max(0.0, lambert) : abs(lambert);
+
+    if (lambert <= 0.0) {
+      continue;
+    }
+
+    float shadow = 1.0;
+
+#if defined(BINDING_SAMPLER_CLOUD_SHADOWS)
+    if (directionalLights[i].clouds > 0.0) {
+      shadow = sampleCloudShadow(v.modelPosition, directionalLights[i].clouds);
+    }
+#endif
+
+#if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
+    if (shadow > 0.0) {
+      shadow *= sampleDirectionalShadowDistant(i, v.modelPosition, normal);
+    }
+#endif
+
+    diffuse += directionalLightColor(i) * lambert * shadow;
+  }
+
+  return diffuse;
+}
+
+/**
  * @brief Samples the material's normal and specular maps for the fragment, its specular color
  * decoded to linear.
  */
@@ -544,36 +584,33 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 }
 
 /**
- * @brief Computes full fragment lighting, blending down to vertex lighting as
- * fragment.viewDist passes lightingDistance. Directional lights reach every fragment, near
- * or far, so they are never blended down.
+ * @brief Computes full fragment lighting, blending down to vertex lighting, and to the directional lights by the
+ * surface's own normal, as fragment.viewDist passes lightingDistance.
  */
 void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
 
   const float lightingLod = clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
 
-  // The material is sampled here, once, and not on each side of the branch below: a texture's mip level
-  // comes from the neighboring fragments' texcoords, and where they take the other side, it is undefined.
-  // The directional lights then drew that as a thin ring about the viewer.
-  if (numDirectionalLights > 0 || lightingLod < 1.0) {
-    sampleFragmentMaterial(v, f);
-  }
-
+  // The material's maps are sampled only on this side of the branch, where a fragment whose neighbors take the other
+  // has no mip level that is defined. Such a one is at the blend's far end, where what is lit by them has no weight.
   if (lightingLod < 1.0) {
+    sampleFragmentMaterial(v, f);
+
     float angle = randomAngle(v.modelPosition);
     f.shadowSinCos = vec2(sin(angle), cos(angle));
 
     fragmentLighting(v, f);
-
-    f.ambient = mix(f.ambient, v.ambient, lightingLod);
-    f.diffuse = mix(f.diffuse, v.diffuse, lightingLod);
-    f.specular *= 1.0 - lightingLod;
+    fragmentDirectionalLighting(v, f);
   } else {
-    f.ambient = v.ambient;
-    f.diffuse = v.diffuse;
+    f.ambient = vec3(0.0);
+    f.diffuse = vec3(0.0);
     f.specular = vec3(0.0);
   }
 
-  fragmentDirectionalLighting(v, f);
+  if (lightingLod > 0.0) {
+    f.ambient = mix(f.ambient, v.ambient, lightingLod);
+    f.diffuse = mix(f.diffuse, v.diffuse + distantDirectionalLighting(v), lightingLod);
+    f.specular *= 1.0 - lightingLod;
+  }
 }
 #endif
