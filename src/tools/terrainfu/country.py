@@ -186,6 +186,11 @@ def footprints(buildings, size, pixels: int):
   return np.asarray(image) > 0
 
 
+# the share of the paint of a tree or a hedge that stays where models stand: what is under them is their shadow and their foot, not a bush's crown seen
+# from above, but beyond the distance that the models are drawn at, the paint is all that there is of them, so it is not taken away
+STANDING_PAINT = 0.5
+
+
 def girdle_zones(buildings, size, preset: dict, seed: int, pixels: int, keep=None):
   """The yards, gardens and paddocks about the buildings, each as how much of a texel it covers, from 0 to 1, over the whole picture at `coarse`
   texels square (at most 4096): the distances and the villages' extent reach farther than a tile's halo, so they are made once. (zones, coarse), or None."""
@@ -276,17 +281,17 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
       across = np.hypot(du, dv)
       radius = 2.6 + 1.6 * ((jitter % 97) / 96.0)
       tree = np.clip((radius - across) / texel + 0.5, 0.0, 1.0) * (planted & (jitter % 11 > 0) & (edge > 4.0))
-      tone += (crown - tone) * tree[:, None]
+      tone += (crown - tone) * (tree * STANDING_PAINT)[:, None]
       # a hedge between most closes, and a trodden path along some
       hedged = (pair % 100) < settings["hedged"] * 100
       line = np.clip((2.0 - edge) / texel + 0.5, 0.0, 1.0) * hedged
-      tone += (hedge - tone) * (line * 0.92)[:, None]
+      tone += (hedge - tone) * (line * 0.92 * STANDING_PAINT)[:, None]
       walked = ((pair // 100) % 100) < settings["paths"] * 100
       way = np.clip((1.1 - np.abs(edge - 4.0)) / texel + 0.5, 0.0, 1.0) * walked
       tone += (path - tone) * (way * 0.8)[:, None]
       here += (tone - here) * share
       colour[band][y_index, x_index] = here
-      crops[band][y_index, x_index] += (tree * 1.5 + line * 0.8) * share[:, 0]
+      crops[band][y_index, x_index] += (tree * 1.5 + line * 0.8) * STANDING_PAINT * share[:, 0]
       if through is not None:
         shows = np.maximum.reduce([line * 0.8, tree * 0.85, way * 0.45]) * share[:, 0]
         through[band][y_index, x_index] = np.maximum(through[band][y_index, x_index], shows)
@@ -306,6 +311,116 @@ def girdle(colour, crops, buildings, size, preset: dict, seed: int, plots, keep=
       colour[band] += (trodden - colour[band]) * (worn * 0.85)[..., None]
       if through is not None:
         through[band] = np.maximum(through[band], worn * 0.45)
+
+
+def girdle_lines(zones, buildings, size, preset: dict, seed: int, gate=None, wall: float = 0.125):
+  """What stands about a village that the paint of `girdle` shows, as lines for the models, from the same closes, and the same hashes: the closes' hedged edges
+  within the paddocks, as hedges and, a share `wall` of them, walls, and the orchards' rows of trees. `zones` is `girdle_zones`' result, `buildings` as the
+  painter reads them, and `gate`, if given, a mask of the places where a hedge or a row may stand at all (open land, off the roads and the water), at any size.
+
+  Returns (x1, y1, x2, y2, kind, spacing): arrays, kind 1 for a hedge, 2 for a wall and 3 for an orchard row (each end a tree's middle, which stand `spacing`
+  units apart along it), and the trees' spacing; or None. A hedge is cut where a yard or a garden, a building, or a road lies, and has a gate's gap now and then."""
+  from scipy.spatial import Voronoi
+  from .borders import _clip
+  if not zones:
+    return None
+  (yard, garden, paddock), coarse = zones
+  settings = preset["girdle"]
+  step = size[0] / coarse
+  half = size[0] / 2.0
+  built = footprints(buildings, size, coarse)
+  from scipy.ndimage import binary_dilation
+  built = binary_dilation(built, iterations=max(1, int(round(3.0 / step))))
+  room = (paddock >= 0.5) & (yard < 0.5) & (garden < 0.5) & ~built
+  if gate is not None:
+    at = ((np.arange(coarse) + 0.5) / coarse * gate.shape[0]).astype(np.int64)
+    room &= gate[at][:, at]
+  if not room.any():
+    return None
+
+  def inside(x, y):
+    c = np.clip(((np.asarray(x) + half) / step).astype(np.int64), 0, coarse - 1)
+    r = np.clip(((half - np.asarray(y)) / step).astype(np.int64), 0, coarse - 1)
+    return room[r, c]
+
+  closes = _Closes(_stream(seed, 3), size, settings["close"])
+  spacing = closes.spacing
+  points, idents = [], []
+  for j in range(closes.span[1]):
+    for i in range(closes.span[0]):
+      points.append(((closes.lo[0] + i + closes.jitter[0, j, i]) * spacing, (closes.lo[1] + j + closes.jitter[1, j, i]) * spacing))
+      idents.append(j * closes.span[0] + i)
+  points = np.array(points, dtype=np.float64)
+  idents = np.array(idents, dtype=np.int64)
+  vor = Voronoi(points)
+  out = [[], [], [], [], []]
+
+  def add(x1, y1, x2, y2, kind):
+    for lst, v in zip(out, (x1, y1, x2, y2, kind)):
+      lst.append(v)
+
+  for (i, j), verts in zip(vor.ridge_points, vor.ridge_vertices):
+    if -1 in verts:
+      continue
+    clipped = _clip(vor.vertices[verts[0]], vor.vertices[verts[1]], half)
+    if clipped is None:
+      continue
+    low, high = min(int(idents[i]), int(idents[j])), max(int(idents[i]), int(idents[j]))
+    pair = ((low * 73856093) ^ (high * 19349663)) & 0x7fffffff
+    if (pair % 100) >= settings["hedged"] * 100:
+      continue
+    p, q = clipped
+    length = float(np.hypot(*(q - p)))
+    steps = max(2, int(np.ceil(length / step)) + 1)
+    t = np.linspace(0.0, 1.0, steps)
+    x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+    on = inside(x, y)
+    # a gate in some of them: a few units' gap at a place along the edge
+    if (pair >> 7) % 3 == 0 and length > 20.0:
+      at = length * (0.2 + 0.6 * (((pair >> 11) % 100) / 100.0))
+      on &= np.abs(t * length - at) > 2.5
+    kind = 2 if ((pair // 10000) % 100) < wall * 100 else 1
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(np.int8), [0]))))
+    for s, e in zip(edges[::2], edges[1::2]):
+      if e - 1 <= s or (e - 1 - s) * length / (steps - 1) < 5.0:
+        continue
+      add(x[s], y[s], x[e - 1], y[e - 1], kind)
+
+  # the orchards' rows: the trees of `girdle`, on its grid, a little askew, kept where it keeps them, each row's runs from tree to tree
+  tree_spacing = settings["trees"]
+  rows, cols = np.nonzero(room)
+  gx = -half + (cols + 0.5) * step
+  gy = half - (rows + 0.5) * step
+  us, vs = (gx * 0.96 + gy * 0.28) / tree_spacing, (gy * 0.96 - gx * 0.28) / tree_spacing
+  u0, u1, v0, v1 = int(np.floor(us.min())) - 1, int(np.ceil(us.max())) + 1, int(np.floor(vs.min())) - 1, int(np.ceil(vs.max())) + 1
+  for v_start in range(v0, v1 + 1, 256):
+    cv, cu = np.meshgrid(np.arange(v_start, min(v_start + 256, v1 + 1)), np.arange(u0, u1 + 1), indexing="ij")
+    cv, cu = cv.astype(np.int64), cu.astype(np.int64)
+    jitter = ((cu * 73856093) ^ (cv * 19349663)) & 0xffff
+    u = cu + 0.5 + ((jitter & 0xff) / 255.0 - 0.5) * 0.3
+    v = cv + 0.5 + ((jitter >> 8) / 255.0 - 0.5) * 0.3
+    x = (0.96 * u - 0.28 * v) * tree_spacing
+    y = (0.28 * u + 0.96 * v) * tree_spacing
+    near = (np.abs(x) < half) & (np.abs(y) < half) & (jitter % 11 > 0)
+    standing = np.zeros(x.shape, bool)
+    standing[near] = inside(x[near], y[near])
+    if not standing.any():
+      continue
+    edge = np.zeros(x.shape, np.float32)
+    which = np.zeros(x.shape, np.int64)
+    edge[standing], which[standing], _ = closes.nearest_edge(x[standing], y[standing])
+    standing &= (which % 100) < settings["orchards"] * 100
+    standing &= edge > 4.0
+    for k in np.flatnonzero(standing.any(axis=1)):
+      on = standing[k]
+      runs = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(np.int8), [0]))))
+      for s, e in zip(runs[::2], runs[1::2]):
+        if e - 1 > s:
+          add(x[k, s], y[k, s], x[k, e - 1], y[k, e - 1], 3)
+  if not out[0]:
+    return None
+  return (np.array(out[0], np.float32), np.array(out[1], np.float32), np.array(out[2], np.float32), np.array(out[3], np.float32),
+          np.array(out[4], np.uint8), float(tree_spacing))
 
 
 class _Closes:

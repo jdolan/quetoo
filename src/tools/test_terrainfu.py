@@ -3919,11 +3919,67 @@ class BordersTest(unittest.TestCase):
     self.borders.write_borders_dat(path, x1, y1, x2, y2, kind)
     with open(path, "rb") as f:
       data = f.read()
-    self.assertEqual(struct.unpack_from("<II", data), (1, len(x1)))
-    self.assertEqual(len(data), 8 + 17 * len(x1))
-    f = struct.unpack_from("<ffffB", data, 8)
+    self.assertEqual(struct.unpack_from("<IIf", data), (2, len(x1), 0.0))
+    self.assertEqual(len(data), 12 + 17 * len(x1))
+    f = struct.unpack_from("<ffffB", data, 12)
     self.assertEqual(f[4], int(kind[0]))
     self.assertAlmostEqual(f[0], float(x1[0]), places=3)
+
+  def test_the_file_holds_the_orchards_spacing_only_with_a_row(self):
+    import struct
+    path = str(Path(self.dir.name) / "orchard.dat")
+    one = np.array([0.0], np.float32)
+    for kind, spacing in ((3, 10.0), (1, 0.0)):
+      self.borders.write_borders_dat(path, one, one, one + 20, one, np.array([kind], np.uint8), 10.0)
+      with open(path, "rb") as f:
+        self.assertEqual(struct.unpack_from("<IIf", f.read()), (2, 1, spacing))
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy and scipy")
+class GirdleLinesTest(unittest.TestCase):
+  """`country.girdle_lines`: the hedges, walls and orchard rows about a village, from the closes that `girdle` paints."""
+
+  SIZE = 1024.0
+
+  def setUp(self):
+    from terrainfu import country, ground as g
+    self.country = country
+    self.preset = g.PRESETS["picardy"]
+    # a village: a cross of houses in the middle
+    self.buildings = [(f"house_{k}", x, y, 0.0, 0.0, (10.0, 8.0)) for k, (x, y) in enumerate(
+      [(i * 18.0, 0.0) for i in range(-6, 7) if i] + [(0.0, j * 18.0) for j in range(-6, 7) if j])]
+    self.size = (self.SIZE, self.SIZE)
+    self.zones = country.girdle_zones(self.buildings, self.size, self.preset, 7, 1024)
+
+  def lines(self, **more):
+    return self.country.girdle_lines(self.zones, self.buildings, self.size, self.preset, 7, **more)
+
+  def test_it_hedges_the_paddocks_and_plants_rows(self):
+    x1, y1, x2, y2, kind, spacing = self.lines()
+    self.assertTrue(set(np.unique(kind)) <= {1, 2, 3})
+    self.assertIn(3, set(kind.tolist()))
+    self.assertTrue(set(kind.tolist()) & {1, 2})
+    self.assertEqual(spacing, self.preset["girdle"]["trees"])
+
+  def test_nothing_stands_on_a_building_or_the_gate(self):
+    x1, y1, x2, y2, kind, spacing = self.lines()
+    from terrainfu.country import footprints
+    built = footprints(self.buildings, self.size, 1024)
+    for k in range(len(x1)):
+      for t in (0.0, 1.0):
+        x, y = x1[k] + (x2[k] - x1[k]) * t, y1[k] + (y2[k] - y1[k]) * t
+        self.assertFalse(built[int((self.SIZE / 2 - y)), int(x + self.SIZE / 2)], (kind[k], x, y))
+    closed = np.zeros((64, 64), bool)
+    self.assertIsNone(self.lines(gate=closed))
+
+  def test_a_row_runs_from_tree_to_tree_along_the_grid(self):
+    x1, y1, x2, y2, kind, spacing = self.lines()
+    rows = kind == 3
+    length = np.hypot(x2 - x1, y2 - y1)[rows]
+    self.assertTrue((length >= spacing * 0.7).all())
+    # its trees stand on the painter's grid, whose rows lie at (0.96, 0.28) turned: the row's direction is that
+    d = np.stack((x2 - x1, y2 - y1), axis=-1)[rows] / length[:, None]
+    self.assertTrue((np.abs(d @ np.array([0.96, 0.28])) > 0.97).all())
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy and scipy")

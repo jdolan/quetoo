@@ -5,16 +5,18 @@ them where its noise, `standing`, is a half or more: a hedge with gaps. The mode
 the same noise, which the painter keeps in its plan, and the detail map's distance to them (`detailmap`) is of the same segments.
 
 Kinds: 1 hedge, where the painter's hedge stands; 2 wall, a share of the borders, the painter's hedge being replaced by a stone wall along the whole of each. A stretch is cut where it crosses a road, water, a
-village or the front. A segment's ends are clipped to the map. The file is little-endian: a version (uint32, 1), a count (uint32), and for each segment float32 x1,
-y1, x2, y2 and a uint8 kind, in the world's units with y to the north, as the painter's.
+village or the front. A segment's ends are clipped to the map. Hedges and walls also stand about the villages, on the edges of their paddocks that the painter hedges (`country.girdle_lines`), cut
+where a yard, a garden, a building or a road lies and by a gate's gap now and then; and 3 is a row of an orchard's trees, one segment a run of the painter's trees in a row, from the first to the last,
+each end a tree's middle, the trees `spacing` units apart along it. The file is little-endian: a version (uint32, 2), a count (uint32), the orchards' tree spacing (float32, 0 if no segment is
+kind 3), and for each segment float32 x1, y1, x2, y2 and a uint8 kind, in the world's units with y to the north, as the painter's. Version 1, which a reader may still take, has no spacing.
 """
 
 import struct
 
 import numpy as np
 
-NONE, HEDGE, WALL = 0, 1, 2
-VERSION = 1
+NONE, HEDGE, WALL, ORCHARD = 0, 1, 2, 3
+VERSION = 2
 
 
 def _hash(a, b, key: int):
@@ -129,21 +131,32 @@ def land_of_inputs(inp, size: float, n: int):
   return land_layers(terrain, city, front, size, villages(terrain, size, 0.0))
 
 
-def borders_of_plan(plan, inp, size: float, pixels: int, seed: int, spacing: float, wall: float = 0.25, n: int = 0):
+def borders_of_plan(plan, inp, size: float, pixels: int, seed: int, spacing: float, wall: float = 0.25, n: int = 0, preset=None):
   """The borders of a painted ground, from its plan (which holds where its hedges stand) and its inputs (whose roads, water, woods, village and front keep
-  hedges and walls off): the segments of `parcel_borders`, or None if the plan has no hedges or the map no terrain."""
+  hedges and walls off): the segments of `parcel_borders`, then those of the villages' paddocks and orchards (`country.girdle_lines`) if the preset has a girdle,
+  and, last, the orchards' tree spacing; or None if the plan has no hedges or the map no terrain."""
   if plan.hedge is None or inp.terrain is None:
     return None
   n = n or inp.terrain.shape[0]
   land = land_of_inputs(inp, size, n)
   standing = hedge_standing(plan.hedge, pixels, n)
-  return parcel_borders(size, seed, spacing, standing, wall, land.hedge_gate)
+  x1, y1, x2, y2, kind, a, b = parcel_borders(size, seed, spacing, standing, wall, land.hedge_gate)
+  tree_spacing = 0.0
+  if preset is not None and "girdle" in preset and getattr(plan, "girdle", None) and inp.built:
+    from . import country
+    lines = country.girdle_lines(plan.girdle, inp.built, (size, size), preset, seed, (land.road_d > 4.0) & (land.water_d > 4.0) & (land.woods_d > 0.0), wall)
+    if lines is not None:
+      lx1, ly1, lx2, ly2, lkind, tree_spacing = lines
+      none = np.full(len(lx1), -1, np.int64)
+      x1, y1, x2, y2 = (np.concatenate((u, w)) for u, w in ((x1, lx1), (y1, ly1), (x2, lx2), (y2, ly2)))
+      kind, a, b = np.concatenate((kind, lkind)), np.concatenate((a, none)), np.concatenate((b, none))
+  return x1, y1, x2, y2, kind, a, b, tree_spacing
 
 
-def write_borders_dat(path: str, x1, y1, x2, y2, kind):
-  """Writes the segments as the file that the client reads (see the module's description), renamed into place."""
+def write_borders_dat(path: str, x1, y1, x2, y2, kind, spacing: float = 0.0):
+  """Writes the segments as the file that the client reads (see the module's description), renamed into place. `spacing` is the orchards' trees' (0 for none)."""
   import os
-  data = bytearray(struct.pack("<II", VERSION, len(x1)))
+  data = bytearray(struct.pack("<IIf", VERSION, len(x1), spacing if (np.asarray(kind) == ORCHARD).any() else 0.0))
   for k in range(len(x1)):
     data += struct.pack("<ffffB", float(x1[k]), float(y1[k]), float(x2[k]), float(y2[k]), int(kind[k]))
   part = path + ".part"
