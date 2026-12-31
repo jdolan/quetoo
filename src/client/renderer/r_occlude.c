@@ -297,6 +297,9 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
     }
   }
 
+  // without queries drawn, no block is occluded, and yet those out of the view are culled
+  const bool enabled = r_depthPass->integer && r_occlude->integer;
+
   // results drawn from somewhere the view has left read every block as visible, until its own return
   const bool moved = Vec3_Distance(view->origin, renderOcclusion.resultOrigin) > OCCLUSION_RESULT_RANGE;
 
@@ -306,24 +309,22 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
     const bool wasCulled = q->culled;
     q->culled = false;
 
-    if (!r_depthPass->integer || !r_occlude->integer) {
+    if (Box3_Intersects(q->bounds, Box3_FromCenterRadius(view->origin, BSP_VOXEL_SIZE))) {
       q->result = true;
-    } else {
-      if (Box3_Intersects(q->bounds, Box3_FromCenterRadius(view->origin, BSP_VOXEL_SIZE))) {
-        q->result = true;
-      } else if (R_CullBox(view, q->bounds)) {
-        q->result = false;
-        q->culled = true;
-      } else if (wasCulled || moved) {
-        q->result = true;
-      }
+    } else if (R_CullBox(view, q->bounds)) {
+      q->result = false;
+      q->culled = true;
+    } else if (wasCulled || moved || !enabled) {
+      q->result = true;
     }
 
     renderDiagnostics->queriesAllocated++;
     renderDiagnostics->queries[R_OcclusionQueryVisibility(q)]++;
   }
 
-  R_UpdateOcclusionBounds();
+  if (enabled) {
+    R_UpdateOcclusionBounds();
+  }
 }
 
 /**

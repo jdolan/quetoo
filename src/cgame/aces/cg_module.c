@@ -117,6 +117,8 @@ static struct {
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
   { .name = "cg_fovZoomMin", .value = "30" },
+  // over open country hardly a block hides another, and the queries that would find it are work for nothing
+  { .name = "r_occlude", .value = "0" },
   { .name = "r_shadowDirectionalCascades", .value = "6" },
   { .name = "r_shadowDirectionalDistance", .value = "2048" },
   // the sun on the fields and the clouds runs past what the display shows, where Quetoo's lights
