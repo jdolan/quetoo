@@ -39,24 +39,38 @@ class SceneryError(ValueError):
   pass
 
 
+# a brush's planes and the box of its corners, by its face lines: sceneryfu, standinfu and bridgefu each read the ground of the same map in one run
+GROUND_SHAPES = {}
+
+
+def ground_shape(lines):
+  """A brush's planes and the box (x0, y0, x1, y1) of its corners, or False if it shows no ground: no plane, only tool textures, or no corner."""
+  planes = brush_planes(lines)
+  if not planes or all(p.texture.startswith("common/") for p in planes):
+    return False
+  corners = brush_vertices(planes)
+  if not corners:
+    return False
+  return planes, (min(c[0] for c in corners), min(c[1] for c in corners), max(c[0] for c in corners), max(c[1] for c in corners))
+
+
 class Ground:
   """The ground of a map: the highest top of its world brushes, under any point."""
 
   def __init__(self, entities):
     self.cells = {}
     self.bounds = None
+    shapes = GROUND_SHAPES
     for entity in entities:
       if entity.classname not in ("worldspawn", "func_group"):
         continue
       for lines in entity.brushes:
-        planes = brush_planes(lines)
-        if not planes or all(p.texture.startswith("common/") for p in planes):
+        shape = shapes.get(key := tuple(lines))
+        if shape is None:
+          shape = shapes[key] = ground_shape(lines)
+        if shape is False:
           continue
-        corners = brush_vertices(planes)
-        if not corners:
-          continue
-        x0, y0 = min(c[0] for c in corners), min(c[1] for c in corners)
-        x1, y1 = max(c[0] for c in corners), max(c[1] for c in corners)
+        planes, (x0, y0, x1, y1) = shape
         if self.bounds is None:
           self.bounds = [x0, y0, x1, y1]
         else:
