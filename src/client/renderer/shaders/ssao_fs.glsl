@@ -54,7 +54,6 @@ const int PASS_BLUR_X  = 1;
 const int PASS_BLUR_Y  = 2;
 
 #define TAPS 8
-#define BLUR_TAPS 3
 
 /**
  * @return The depth of the reversed projection that a depth written to the target is of. The first-person weapon is
@@ -83,10 +82,29 @@ vec3 viewPosition(in vec2 uv, in float e) {
 }
 
 /**
+ * @return The depth that the last frame holds at `uv`, from the full-size texel that it falls in. The map is of
+ * half the size, so that the centre of one of its texels is the corner of four of the depth's: a filtered or
+ * rounded fetch there takes now one of them and now another, by the rounding alone, which is rows.
+ */
+float sampleRaw(in vec2 uv) {
+  const ivec2 s = textureSize(textureInput, 0);
+  return texelFetch(textureInput, clamp(ivec2(uv * vec2(s)), ivec2(0), s - 1), 0).r;
+}
+
+/**
  * @return The eye depth of the last frame at `uv`.
  */
 float sampleEye(in vec2 uv) {
-  return eyeDepth(textureLod(textureInput, uv, 0.0).r);
+  return eyeDepth(sampleRaw(uv));
+}
+
+/**
+ * @return The point in view space of what the last frame holds at `uv`, placed at the centre of the texel that it
+ * was read from.
+ */
+vec3 samplePosition(in vec2 uv) {
+  const vec2 s = vec2(textureSize(textureInput, 0));
+  return viewPosition((floor(uv * s) + 0.5) / s, sampleEye(uv));
 }
 
 /**
@@ -94,7 +112,10 @@ float sampleEye(in vec2 uv) {
  * blur of four by four takes out.
  */
 float noise(in vec2 pixel) {
-  return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+  // a 4 by 4 ordered pattern, which a blur of exactly four texels each way takes out
+  const ivec2 c = ivec2(pixel) & 3;
+  const int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(bayer[c.y * 4 + c.x]) + 0.5) / 16.0;
 }
 
 /**
@@ -103,7 +124,7 @@ float noise(in vec2 pixel) {
 vec2 occlude(in vec2 uv) {
 
   // a weapon in the hand fills the near view, and the detail to bring out in it is small
-  const bool weapon = textureLod(textureInput, uv, 0.0).r >= 0.9;
+  const bool weapon = sampleRaw(uv) >= 0.9;
   const float radius = weapon ? pass.z * 0.125 : pass.z;
   const float e0 = sampleEye(uv);
 
@@ -112,7 +133,7 @@ vec2 occlude(in vec2 uv) {
     return vec2(1.0, min(e0, 60000.0));
   }
 
-  const vec3 p = viewPosition(uv, e0);
+  const vec3 p = samplePosition(uv);
 
   // the surface's normal, from the neighbor on each axis that is nearer in depth: across an edge, it is
   // that of the surface and not of the gap
@@ -120,8 +141,8 @@ vec2 occlude(in vec2 uv) {
   const float el = sampleEye(uv - vec2(t.x, 0.0)), er = sampleEye(uv + vec2(t.x, 0.0));
   const float eu = sampleEye(uv - vec2(0.0, t.y)), ed = sampleEye(uv + vec2(0.0, t.y));
 
-  const vec3 dx = abs(el - e0) < abs(er - e0) ? p - viewPosition(uv - vec2(t.x, 0.0), el) : viewPosition(uv + vec2(t.x, 0.0), er) - p;
-  const vec3 dy = abs(eu - e0) < abs(ed - e0) ? p - viewPosition(uv - vec2(0.0, t.y), eu) : viewPosition(uv + vec2(0.0, t.y), ed) - p;
+  const vec3 dx = abs(el - e0) < abs(er - e0) ? p - samplePosition(uv - vec2(t.x, 0.0)) : samplePosition(uv + vec2(t.x, 0.0)) - p;
+  const vec3 dy = abs(eu - e0) < abs(ed - e0) ? p - samplePosition(uv - vec2(0.0, t.y)) : samplePosition(uv + vec2(0.0, t.y)) - p;
 
   // dx runs right and dy down the screen, in a view that looks along +z: this faces the eye
   vec3 normal = cross(dx, dy);
@@ -148,7 +169,7 @@ vec2 occlude(in vec2 uv) {
       continue;
     }
 
-    const vec3 v = viewPosition(st, es) - p;
+    const vec3 v = samplePosition(st) - p;
     const float len2 = dot(v, v);
 
     // what stands in the hemisphere above the surface, near enough to cover it, and not so far off that
@@ -174,14 +195,17 @@ vec2 blur(in vec2 uv, in vec2 axis) {
 
   const vec2 center = textureLod(textureInput, uv, 0.0).rg;
 
+  // the four texels from two before to one after, which are every phase of the pattern once; the tolerance of
+  // depth grows with the distance, as a surface seen at a grazing angle runs away
   float sum = center.r, weights = 1.0;
-  for (int i = 1; i <= BLUR_TAPS; i++) {
-    for (int s = -1; s <= 1; s += 2) {
-      const vec2 tap = textureLod(textureInput, uv + axis * float(i * s), 0.0).rg;
-      const float w = float(BLUR_TAPS + 1 - i) * (1.0 - smoothstep(0.0, 0.03 * center.g + 0.25 * pass.z, abs(tap.g - center.g)));
-      sum += tap.r * w;
-      weights += w;
+  for (int i = -2; i <= 1; i++) {
+    if (i == 0) {
+      continue;
     }
+    const vec2 tap = textureLod(textureInput, uv + axis * float(i), 0.0).rg;
+    const float w = 1.0 - smoothstep(0.0, float(abs(i)) * (0.03 * center.g + 0.25 * pass.z), abs(tap.g - center.g));
+    sum += tap.r * w;
+    weights += w;
   }
 
   return vec2(sum / weights, center.g);
