@@ -594,17 +594,17 @@ typedef struct {
   float builtDensity;
 
   /**
-   * @brief The tile being built, the try it has reached, the height of the ground at its center, the
-   * clumps found so far, and the bounds of the map's models that stand in it, which the clumps keep
-   * clear of. They hold a tile only while it is built.
+   * @brief The room for the clumps that a tile finds, before they go to its buffer.
    */
-  CGameGrassTile *building;
-  int32_t cursor;
-  float groundZ;
   RenderInstance *placed;
-  int32_t count;
+
+  /**
+   * @brief The bounds of the map's models that the clumps keep clear of, each grown by the clearance, which are gathered
+   * once as the level loads, and the room for those that stand in the tile built.
+   */
   Box3 *occluders;
-  int32_t numOccluders, occludersCapacity;
+  int32_t numOccluders;
+  const Box3 **near;
 
   /**
    * @brief Where the camera was the frame before, for the way it is going.
@@ -642,53 +642,62 @@ static CGameGrassTile *Cg_misc_grass_acquire(CGameMiscGrass *grass) {
 }
 
 /**
- * @brief Gathers the bounds of the map's models that stand in or near the tile, which are buildings,
- * so that no grass grows through them.
+ * @brief Gathers the bounds of the map's models that the clumps keep clear of, which are buildings, so that no grass grows through
+ * them. The models are all loaded as the level is, and do not move.
  */
-static void Cg_misc_grass_occluders(CGameMiscGrass *grass, const CGameGrassTile *tile) {
+static void Cg_misc_grass_PostInit(void) {
 
-  const float clearance = 1.5f * grass->unitsPerMetre;
+  for (uint32_t g = 0; g < cgameEntities->count; g++) {
 
-  const Box3 area = Box3_Expand(MakeBox3(
-    MakeVec3(tile->tx * grass->tileSize, tile->ty * grass->tileSize, -MAX_WORLD_COORD),
-    MakeVec3((tile->tx + 1) * grass->tileSize, (tile->ty + 1) * grass->tileSize, MAX_WORLD_COORD)), clearance);
-
-  grass->numOccluders = 0;
-
-  for (uint32_t i = 0; i < cgameEntities->count; i++) {
-    const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
-    if (ent->clazz != &cgameMiscModel) {
+    CGameEntity *self = VectorElement(cgameEntities, CGameEntity, g);
+    if (self->clazz != &cgameMiscGrass) {
       continue;
     }
 
-    const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
-    if (!e->model || !Vegetation_KeepsClearOf(e->model->media.name) || !Box3_Intersects(area, e->absBounds)) {
-      continue;
-    }
+    CGameMiscGrass *grass = self->data;
+    const float clearance = 1.5f * grass->unitsPerMetre;
 
-    if (grass->numOccluders == grass->occludersCapacity) {
-      const int32_t capacity = Maxi(grass->occludersCapacity * 2, 16);
-
-      Box3 *grown = cgi.Malloc(capacity * sizeof(Box3), MEM_TAG_CGAME_LEVEL);
-      if (grass->occluders) {
-        memcpy(grown, grass->occluders, grass->numOccluders * sizeof(Box3));
-        cgi.Free(grass->occluders);
+    for (uint32_t i = 0; i < cgameEntities->count; i++) {
+      const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+      if (ent->clazz != &cgameMiscModel) {
+        continue;
       }
 
-      grass->occluders = grown;
-      grass->occludersCapacity = capacity;
+      const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
+      if (e->model && Vegetation_KeepsClearOf(e->model->media.name)) {
+        grass->numOccluders++;
+      }
     }
 
-    grass->occluders[grass->numOccluders++] = Box3_Expand(e->absBounds, clearance);
+    if (!grass->numOccluders) {
+      continue;
+    }
+
+    grass->occluders = cgi.LinkMalloc(grass->numOccluders * sizeof(Box3), grass);
+    grass->near = cgi.LinkMalloc(grass->numOccluders * sizeof(Box3 *), grass);
+
+    int32_t n = 0;
+    for (uint32_t i = 0; i < cgameEntities->count; i++) {
+      const CGameEntity *ent = VectorElement(cgameEntities, CGameEntity, i);
+      if (ent->clazz != &cgameMiscModel) {
+        continue;
+      }
+
+      const RenderEntity *e = &((const CGameMiscModel *) ent->data)->entity;
+      if (e->model && Vegetation_KeepsClearOf(e->model->media.name)) {
+        grass->occluders[n++] = Box3_Expand(e->absBounds, clearance);
+      }
+    }
   }
 }
 
 /**
- * @brief Sets the slot to build the tile at `tx`, `ty`, whose clumps the steps that follow find. Each
- * is stood on the ground within reach of the height of the tile's center, which is found here by a
- * trace through the whole world, so that the many traces that follow are short.
+ * @brief Builds the tile at `tx`, `ty` in the slot, whole, and gives it its clumps, to its buffer. A try finds its clump by the
+ * mask and the density, outside the buildings, and then stands it on the ground beneath it, by a trace from above to below the
+ * height of the ground at the tile's center, which is found by a trace through the whole world, so that the many that follow are
+ * short.
  */
-static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int32_t tx, int32_t ty) {
+static void Cg_misc_grass_build(CGameMiscGrass *grass, CGameGrassTile *tile, int32_t tx, int32_t ty, float density) {
 
   tile->tx = tx;
   tile->ty = ty;
@@ -696,10 +705,10 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
   tile->ready = false;
   tile->frame = grass->frame;
 
-  const int32_t capacity = grass->cells * grass->cells;
+  const int32_t total = grass->cells * grass->cells;
 
   if (!tile->buffer) {
-    tile->buffer = cgi.CreateInstanceBuffer(NULL, capacity);
+    tile->buffer = cgi.CreateInstanceBuffer(NULL, total);
 
     tile->entity = (RenderEntity) {
       .id = &tile->entity,
@@ -713,116 +722,102 @@ static void Cg_misc_grass_start(CGameMiscGrass *grass, CGameGrassTile *tile, int
     };
   }
 
-  grass->count = 0;
-
   // sought from the entity's height, not the top of the world: a map enclosed in sky would give
   // every tile the roof of its sky box for its ground, and grow its grass above the sky
   const Vec3 center = MakeVec3((tx + .5f) * grass->tileSize, (ty + .5f) * grass->tileSize, grass->top);
-  const Vec3 below = MakeVec3(center.x, center.y, -MAX_WORLD_COORD);
+  const Vec3 under = MakeVec3(center.x, center.y, -MAX_WORLD_COORD);
 
   // the world alone: the frame's entities are not what grass stands on
-  const CollisionTrace tr = cgi.BoxTrace(center, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+  const CollisionTrace ground = cgi.BoxTrace(center, under, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
 
-  // a tile over no ground has no grass, and is done at once
-  grass->cursor = (tr.startSolid || tr.fraction == 1.f) ? capacity : 0;
-  grass->groundZ = tr.end.z;
-  grass->building = tile;
+  int32_t count = 0;
 
-  Cg_misc_grass_occluders(grass, tile);
-}
+  // a tile over no ground has no grass
+  if (!ground.startSolid && ground.fraction < 1.f) {
 
-/**
- * @brief Gives the tile its clumps, to its buffer, once all its tries are made.
- */
-static void Cg_misc_grass_finish(CGameMiscGrass *grass) {
+    const float groundZ = ground.end.z;
 
-  CGameGrassTile *tile = grass->building;
+    // the models that stand in the tile, or within the clearance of it
+    const Box3 area = MakeBox3(MakeVec3(tx * grass->tileSize, ty * grass->tileSize, -MAX_WORLD_COORD),
+                               MakeVec3((tx + 1) * grass->tileSize, (ty + 1) * grass->tileSize, MAX_WORLD_COORD));
+    int32_t numNear = 0;
+    for (int32_t i = 0; i < grass->numOccluders; i++) {
+      if (Box3_Intersects(area, grass->occluders[i])) {
+        grass->near[numNear++] = &grass->occluders[i];
+      }
+    }
 
-  cgi.UpdateInstanceBuffer(tile->buffer, grass->placed, grass->count);
-
-  tile->ready = true;
-  grass->building = NULL;
-}
-
-/**
- * @brief Makes all the building tile's tries, and gives it its clumps. A try finds its clump by the
- * mask and the density, outside the buildings, and then stands it on the ground beneath it, by a trace
- * from above to below the height of the tile's center.
- */
-static void Cg_misc_grass_step(CGameMiscGrass *grass, float density) {
-
-  const CGameGrassTile *tile = grass->building;
-
-  const int32_t total = grass->cells * grass->cells;
-
-  const float reach = 0.75f * grass->tileSize;
-  const Vec2 mins = Vec2_Subtract(grass->origin, Vec2_Scale(grass->size, .5f));
-
-  for (; grass->cursor < total; grass->cursor++) {
-
-    const CGameGrassSample s = Cg_GrassSample(grass->seed, tile->tx, tile->ty, grass->cursor, grass->cells, grass->tileSize);
+    const float reach = 0.75f * grass->tileSize;
+    const Vec2 mins = Vec2_Subtract(grass->origin, Vec2_Scale(grass->size, .5f));
 
     // above 1, the density has packed the tries closer, and each stands as at 1
-    float chance = Minf(density, 1.f);
+    const float chance = Minf(density, 1.f);
 
-    if (grass->mask) {
-      const float fx = (s.point.x - mins.x) / grass->size.x, fy = (s.point.y - mins.y) / grass->size.y;
-      if (fx < 0.f || fx > 1.f || fy < 0.f || fy > 1.f) {
+    for (int32_t cursor = 0; cursor < total; cursor++) {
+
+      const CGameGrassSample s = Cg_GrassSample(grass->seed, tx, ty, cursor, grass->cells, grass->tileSize);
+
+      if (grass->mask) {
+        const float fx = (s.point.x - mins.x) / grass->size.x, fy = (s.point.y - mins.y) / grass->size.y;
+        if (fx < 0.f || fx > 1.f || fy < 0.f || fy > 1.f) {
+          continue;
+        }
+
+        // grass grows where the mask says it does, and not by the faint values that a painting leaves
+        if (Vegetation_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy) < grass->threshold) {
+          continue;
+        }
+      }
+
+      if (s.chance >= chance) {
         continue;
       }
 
-      // grass grows where the mask says it does, and not by the faint values that a painting leaves
-      if (Vegetation_MaskSample(grass->mask, grass->maskWidth, grass->maskHeight, fx, fy) < grass->threshold) {
+      bool occupied = false;
+      for (int32_t i = 0; i < numNear && !occupied; i++) {
+        const Box3 box = *grass->near[i];
+        occupied = s.point.x > box.mins.x && s.point.x < box.maxs.x && s.point.y > box.mins.y && s.point.y < box.maxs.y;
+      }
+      if (occupied) {
         continue;
       }
+
+      const Vec3 above = MakeVec3(s.point.x, s.point.y, groundZ + reach);
+      const Vec3 below = MakeVec3(s.point.x, s.point.y, groundZ - reach);
+
+      const CollisionTrace tr = cgi.BoxTrace(above, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+
+      // nor on what is not drawn, as the hull that a building stands in is not
+      if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < grass->steepest || (tr.surface & SURF_NO_DRAW)) {
+        continue;
+      }
+
+      const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre
+                           * Cg_GrassHeightScale(grass->fields, grass->numFields, s.point);
+
+      // the ground's colour beneath the clump, if there is a map of it, by the clump's own brightness
+      Vec3 tint = grass->color;
+      if (grass->colormap) {
+        tint = Cg_ColorMapSample(grass->colormap, grass->colormapWidth, grass->colormapHeight,
+                                 (s.point.x - mins.x) / grass->size.x, (s.point.y - mins.y) / grass->size.y);
+        tint = Vec3_Scale(tint, GRASS_COLORMAP_GAIN);
+      }
+
+      const Vec4 color = Vec3_ToVec4(Vec3_Scale(tint, Mixf(.8f, 1.f, s.tint)), 1.f);
+
+      // sunk a little, so that the foot of a clump does not show on a slope
+      grass->placed[count++] = (RenderInstance) {
+        .origin = Vec3_Fmaf(tr.end, -.04f * height, Vec3_Up()),
+        .angles = MakeVec3(0.f, s.yaw, 0.f),
+        .scale = grass->modelHeight > 0.f ? height / grass->modelHeight : 1.f,
+        .color = color,
+      };
     }
-
-    if (s.chance >= chance) {
-      continue;
-    }
-
-    bool occupied = false;
-    for (int32_t i = 0; i < grass->numOccluders && !occupied; i++) {
-      const Box3 box = grass->occluders[i];
-      occupied = s.point.x > box.mins.x && s.point.x < box.maxs.x && s.point.y > box.mins.y && s.point.y < box.maxs.y;
-    }
-    if (occupied) {
-      continue;
-    }
-
-    const Vec3 above = MakeVec3(s.point.x, s.point.y, grass->groundZ + reach);
-    const Vec3 below = MakeVec3(s.point.x, s.point.y, grass->groundZ - reach);
-
-    const CollisionTrace tr = cgi.BoxTrace(above, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
-
-    // nor on what is not drawn, as the hull that a building stands in is not
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < grass->steepest || (tr.surface & SURF_NO_DRAW)) {
-      continue;
-    }
-
-    const float height = Mixf(grass->heights.x, grass->heights.y, s.height) * grass->unitsPerMetre
-                         * Cg_GrassHeightScale(grass->fields, grass->numFields, s.point);
-
-    // the ground's colour beneath the clump, if there is a map of it, by the clump's own brightness
-    Vec3 tint = grass->color;
-    if (grass->colormap) {
-      tint = Cg_ColorMapSample(grass->colormap, grass->colormapWidth, grass->colormapHeight,
-                               (s.point.x - mins.x) / grass->size.x, (s.point.y - mins.y) / grass->size.y);
-      tint = Vec3_Scale(tint, GRASS_COLORMAP_GAIN);
-    }
-
-    const Vec4 color = Vec3_ToVec4(Vec3_Scale(tint, Mixf(.8f, 1.f, s.tint)), 1.f);
-
-    // sunk a little, so that the foot of a clump does not show on a slope
-    grass->placed[grass->count++] = (RenderInstance) {
-      .origin = Vec3_Fmaf(tr.end, -.04f * height, Vec3_Up()),
-      .angles = MakeVec3(0.f, s.yaw, 0.f),
-      .scale = grass->modelHeight > 0.f ? height / grass->modelHeight : 1.f,
-      .color = color,
-    };
   }
 
-  Cg_misc_grass_finish(grass);
+  cgi.UpdateInstanceBuffer(tile->buffer, grass->placed, count);
+
+  tile->ready = true;
 }
 
 /**
@@ -892,15 +887,11 @@ static void Cg_misc_grass_distance(CGameEntity *self) {
   if (grass->tiles) {
     memcpy(tiles, grass->tiles, grass->numTiles * sizeof(CGameGrassTile));
 
-    // each tile's entity is known to the renderer by its address, and the one being built by ours
+    // each tile's entity is known to the renderer by its address
     for (int32_t i = 0; i < grass->numTiles; i++) {
       if (tiles[i].buffer) {
         tiles[i].entity.id = &tiles[i].entity;
       }
-    }
-
-    if (grass->building) {
-      grass->building = tiles + (grass->building - grass->tiles);
     }
 
     cgi.Free(grass->tiles);
@@ -1025,10 +1016,8 @@ static void Cg_misc_grass_Think(CGameEntity *self) {
       break;
     }
 
-    Cg_misc_grass_start(grass, tile, missing[next].tx, missing[next].ty);
+    Cg_misc_grass_build(grass, tile, missing[next].tx, missing[next].ty, density);
     missing[next].distance = -1.f;
-
-    Cg_misc_grass_step(grass, density);
   }
 }
 
@@ -1165,5 +1154,6 @@ const CGameEntityClass cgameMiscGrass = {
   .classname = "misc_grass",
   .Init = Cg_misc_grass_Init,
   .Think = Cg_misc_grass_Think,
+  .PostInit = Cg_misc_grass_PostInit,
   .dataSize = sizeof(CGameMiscGrass)
 };
