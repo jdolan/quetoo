@@ -128,6 +128,7 @@ check_aces_menu_LDADD = \
 check_aces_placement_SOURCES = \
 	check_aces_placement.c \
 	$(top_srcdir)/src/cgame/aces/cg_aces_placement.c \
+	$(top_srcdir)/src/game/aces/bg_hedges.c \
 	$(top_srcdir)/src/game/aces/bg_vegetation.c
 check_aces_placement_CFLAGS = \
 	-I$(top_srcdir)/src \
