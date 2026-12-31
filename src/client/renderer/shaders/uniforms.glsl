@@ -356,12 +356,6 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS) uniform uniformsB
    * clouds' depth, from their bases to their tops (w).
    */
   vec4 cloudShadowProjection;
-
-  /**
-   * @brief The ambient occlusion: its strength, or 0 where it is left out (x), and the distance beyond
-   * which it has faded out (y).
-   */
-  vec4 ssao;
 };
 
 /**

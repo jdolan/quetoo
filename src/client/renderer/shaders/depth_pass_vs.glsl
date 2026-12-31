@@ -25,33 +25,6 @@
 
 layout (location = 0) in vec3 inPosition;
 
-#ifdef MESH
-/**
- * @brief Compiled with -DMESH, it draws a mesh entity's depth, for the ambient occlusion's map: the two animation
- * frames at locations 0 and 5, as mesh_vs has them, and its locals, from which it needs the lerp and the model's
- * transform to the view.
- */
-layout (location = 5) in vec3 inNextPosition;
-
-layout (std140, set = UNIFORM_SET, binding = BINDING_LOCALS) uniform localsBlock {
-  mat4 model;
-  float lerp;
-  float padding0, padding1, padding2;
-  vec4 color;
-  uvec4 activeDynamicLights[MAX_DYNAMIC_LIGHTS / 128];
-  mat4 viewModel;
-};
-
-invariant gl_Position;
-
-/**
- * @brief Transforms vertices of a mesh for the map.
- */
-void main(void) {
-  gl_Position = projection3D * viewModel * vec4(mix(inPosition, inNextPosition, lerp), 1.0);
-}
-#else
-
 /**
  * @brief Per-draw model transform.
  */
@@ -70,4 +43,3 @@ void main(void) {
 
   gl_Position = projection3D * viewModel * vec4(inPosition, 1.0);
 }
-#endif

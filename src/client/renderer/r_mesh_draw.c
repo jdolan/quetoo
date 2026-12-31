@@ -23,8 +23,7 @@
  */
 #define MESH_SAMPLER_DIRECTIONAL_SHADOWS R_SAMPLER_MATERIAL_TOTAL
 #define MESH_SAMPLER_CLOUD_SHADOWS (MESH_SAMPLER_DIRECTIONAL_SHADOWS + 1)
-#define MESH_SAMPLER_SSAO (MESH_SAMPLER_CLOUD_SHADOWS + 1)
-#define MESH_NUM_SAMPLERS (MESH_SAMPLER_SSAO + 1)
+#define MESH_NUM_SAMPLERS (MESH_SAMPLER_CLOUD_SHADOWS + 1)
 
 /**
  * @brief mesh_vs only samples the voxel caustics/occlusion and sky textures
@@ -58,11 +57,6 @@ static struct {
    * @brief The opaque mesh pipeline.
    */
   GraphicsPipeline *opaquePipeline;
-
-  /**
-   * @brief The pipeline of the ambient occlusion's map: depth alone, of one sample.
-   */
-  GraphicsPipeline *depthPipeline;
 
   /**
    * @brief The opaque pipeline for an entity that dissolves, whose shader discards the share of its pixels that are gone. The opaque one's
@@ -836,11 +830,6 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
     .sampler = renderShadowAtlas.cloudSampler->sampler,
   }, 1);
 
-  $(pass, bindFragmentSamplers, MESH_SAMPLER_SSAO, &(SDL_GPUTextureSamplerBinding) {
-    .texture = R_SsaoTexture()->texture,
-    .sampler = R_SsaoSampler()->sampler,
-  }, 1);
-
   SDL_GPUBuffer *storage[] = {
     renderLights.bspBuffer->buffer,
     renderLights.dynamicBuffer->buffer,
@@ -899,73 +888,6 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   for (int32_t i = 0; i < numBlended; i++) {
     R_DrawMeshEntity(view, blended[i].entity, pass, true);
   }
-}
-
-/**
- * @brief Draws the depth of the mesh entities that the main view draws opaque, into the ambient occlusion's map.
- * @details Entities of instances, which sway and fade by their own shader, and faces that blend or are cut out
- * by their alpha, are left out: they are not in the map, and so take no occlusion, and give none.
- */
-void R_DrawMeshEntitiesDepth(const RenderView *view, RenderPass *pass) {
-
-  $(pass, bindPipeline, module.depthPipeline);
-  $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_GLOBALS, &renderUniforms.block, sizeof(renderUniforms.block));
-
-  bool weapon = false;
-
-  const RenderEntity *e = view->entities;
-  for (int32_t i = 0; i < view->numEntities; i++, e++) {
-
-    if (!IS_MESH_MODEL(e->model) || (e->effects & EF_NO_DRAW) || e->instances) {
-      continue;
-    }
-
-    const RenderMeshModel *mesh = e->model->mesh;
-    if (!mesh->vertexBuffer || R_CullEntity(view, e) != VISIBILITY_VISIBLE) {
-      continue;
-    }
-
-    if (weapon != ((e->effects & EF_WEAPON) != 0)) {
-      weapon = !weapon;
-      $(pass, setViewport, &(SDL_GPUViewport) {
-        .x = 0.f, .y = 0.f,
-        .w = (float) view->framebuffer->size.w, .h = (float) view->framebuffer->size.h,
-        .min_depth = weapon ? .9f : 0.f, .max_depth = 1.f,
-      });
-    }
-
-    const RenderMeshLocals locals = { .model = e->matrix, .lerp = e->lerp };
-    const RenderMeshEntityLocals entityLocals = { .locals = locals, .viewModel = R_ModelViewMatrix(view, e->matrix) };
-    $(pass->commands, pushVertexUniformData, SLOT_UNIFORMS_LOCALS, &entityLocals, sizeof(entityLocals));
-
-    $(pass, bindIndexBuffer, &(SDL_GPUBufferBinding) { .buffer = mesh->elementsBuffer->buffer }, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-
-    const RenderMeshFace *face = mesh->faces;
-    for (int32_t j = 0; j < mesh->numFaces; j++, face++) {
-
-      const RenderMaterial *material = R_MeshEntityFaceMaterial(e, face, j);
-      if (!material || R_MeshEntityFaceBlends(e, material)) {
-        continue;
-      }
-
-      if (!material->texture || !material->texture->texture || (material->def->surface & SURF_ALPHA_TEST)) {
-        continue;
-      }
-
-      const uint32_t stride = sizeof(RenderMeshVertex);
-      const uint32_t oldOffset = (uint32_t) (face->baseVertex + e->oldFrame * face->numVertexes) * stride;
-      const uint32_t curOffset = (uint32_t) (face->baseVertex + e->frame * face->numVertexes) * stride;
-
-      $(pass, bindVertexBuffers, 0, (SDL_GPUBufferBinding[]) {
-        { .buffer = mesh->vertexBuffer->buffer, .offset = oldOffset },
-        { .buffer = mesh->vertexBuffer->buffer, .offset = curOffset },
-      }, 2);
-
-      const uint32_t firstIndex = (uint32_t) ((uintptr_t) face->indices / sizeof(uint32_t));
-      $(pass, drawIndexedPrimitives, face->numElements, 1, firstIndex, 0, 0);
-    }
-  }
-
 }
 
 /**
@@ -1031,38 +953,6 @@ void R_InitMeshPipeline(void) {
   };
 
   module.opaquePipeline = $(renderContext.device, createGraphicsPipeline, &info);
-
-  // the ambient occlusion's map: the same two frames, drawn to depth alone, of one sample
-  {
-    Shader *depthVertexShader = $(renderContext.device, loadShader, "shaders/depth_pass_vs_mesh", &(SDL_GPUShaderCreateInfo) {
-      .stage = SDL_GPU_SHADERSTAGE_VERTEX,
-      .num_uniform_buffers = 2,
-    });
-
-    Shader *depthFragmentShader = $(renderContext.device, loadShader, "shaders/depth_pass_fs", &(SDL_GPUShaderCreateInfo) {
-      .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
-    });
-
-    SDL_GPUGraphicsPipelineCreateInfo depthInfo = info;
-    depthInfo.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
-    depthInfo.vertex_shader = depthVertexShader->shader;
-    depthInfo.fragment_shader = depthFragmentShader->shader;
-    depthInfo.vertex_input_state.vertex_attributes = (SDL_GPUVertexAttribute[]) {
-      { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
-      { .location = 5, .buffer_slot = 1, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = offsetof(RenderMeshVertex, position) },
-    };
-    depthInfo.vertex_input_state.num_vertex_attributes = 2;
-    depthInfo.target_info = (SDL_GPUGraphicsPipelineTargetInfo) {
-      .num_color_targets = 0,
-      .depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
-      .has_depth_stencil_target = true,
-    };
-
-    module.depthPipeline = $(renderContext.device, createGraphicsPipeline, &depthInfo);
-
-    release(depthVertexShader);
-    release(depthFragmentShader);
-  }
 
   Shader *alphaTestFragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs_alpha_test", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
@@ -1203,7 +1093,6 @@ void R_InitMeshPipeline(void) {
  */
 void R_ShutdownMeshPipeline(void) {
   module.opaquePipeline = release(module.opaquePipeline);
-  module.depthPipeline = release(module.depthPipeline);
   module.dissolvePipeline = release(module.dissolvePipeline);
   module.alphaTestPipeline = release(module.alphaTestPipeline);
   module.blendPipeline = release(module.blendPipeline);
