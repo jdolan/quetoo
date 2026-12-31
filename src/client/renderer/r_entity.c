@@ -22,6 +22,51 @@
 #include "r_local.h"
 
 /**
+ * @brief The tangent of the vertical half of the field of view at which a model's distances to its distant versions are
+ * measured: a horizontal field of 110 degrees, the default, at 16:9.
+ */
+#define R_LOD_FOV_TAN .8033f
+
+/**
+ * @return The share of its distance at which an entity counts as seen, for choosing its model's distant version: a
+ * narrower field of view, zoomed in, makes it as large on the screen as it is nearer. A wider field of view than the
+ * reference counts for nothing, so that a distance is as the model's author gave it for the widest.
+ */
+static float R_LodScale(const RenderView *view) {
+  return Clampf(tanf(Radians(view->fov.y)) / R_LOD_FOV_TAN, .05f, 1.f);
+}
+
+/**
+ * @brief Finds which of a model and its distant versions an entity at a distance is drawn as.
+ * @param distance The distance from the view, scaled by `R_LodScale`.
+ * @param level Set to the level drawn: 0 for the model, and 1 for its nearest distant version.
+ * @return How far across the fade from the level to the next the entity is, from 0, where it is the level alone,
+ * to 1, which it never is: the next is then the level.
+ */
+static float R_MeshLodLevel(const RenderMeshModel *mesh, float distance, int32_t *level) {
+
+  *level = 0;
+
+  for (int32_t i = 0; i < mesh->numLods; i++) {
+
+    const float start = mesh->lods[i].distance, band = start * R_ENTITY_DISSOLVE;
+
+    if (distance >= start) {
+      *level = i + 1;
+      continue;
+    }
+
+    if (distance > start - band) {
+      return (distance - (start - band)) / band;
+    }
+
+    break;
+  }
+
+  return 0.f;
+}
+
+/**
  * @brief Updates the entity's world-space bounds.
  */
 static void R_SetEntityBounds(RenderEntity *e) {
