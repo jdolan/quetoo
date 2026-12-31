@@ -6751,6 +6751,10 @@ void G_Ai_PrepareCommand_Aces(GameClient *cl, PMoveCmd *cmd) {
 
   G_Ai_ProfileRoll(cl, p, &controls, direction, wind);
 
+  // its hand and foot move the controls across their travel, and do not flick them
+  Pm_SlewControls(&controls, &gameAircraft[cl->ps.client].controls, cmd->msec / 1000.f);
+
+
   Pm_EncodeControls(&controls, cmd);
 
   // it looks at an enemy close by, or else at what it attacks, which its head shows

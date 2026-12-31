@@ -406,6 +406,21 @@ PMoveControls Pm_Slump(const PMoveControls *held, const float dice[4]);
 void Pm_SlumpCreep(PMoveControls *controls, float dt);
 
 /**
+ * @brief The seconds that a computer pilot takes to move a control from one end of its travel to the other: a hand moves a stick
+ * across in about a third of a second, and a foot a rudder bar in a little more, and neither flicks it in a single frame.
+ */
+#define PM_STICK_TRAVEL_AILERON .3f
+#define PM_STICK_TRAVEL_ELEVATOR .35f
+#define PM_STICK_TRAVEL_RUDDER .4f
+
+/**
+ * @brief Moves the ailerons, elevator and rudder that a computer pilot asks for no further from the controls that the aircraft
+ * has than its pilot's hand and foot move in `dt` seconds, so that a pilot's inputs are movements and not steps.
+ * @param previous The controls that the aircraft has.
+ */
+void Pm_SlewControls(PMoveControls *controls, const PMoveControls *previous, float dt);
+
+/**
  * @return The engine's speed, in revolutions per minute, after `dt` seconds of turning from `rpm`
  * toward the speed that Pm_EngineRpm settles it to. The engine, its propeller and a rotary's
  * spinning cylinders have their inertia, which the propeller's drag and the engine's friction turn:

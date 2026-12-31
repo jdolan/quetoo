@@ -1074,6 +1074,44 @@ static float Test_Recovery(const PMoveAircraft *a, float rpm) {
 }
 
 /**
+ * @brief A computer pilot's controls move across their travel in the time that a hand takes, whatever it asks for, and no further
+ * than it asks: a full roll asked in a single frame is a third of a second of aileron, and a small one is made in one frame.
+ */
+START_TEST(check_Aces_SlewControls) {
+
+  const float dt = TEST_MSEC / 1000.f;
+
+  PMoveControls has = { 0 };
+
+  // full left aileron, asked at once, arrives in 0.3 s for the whole of its travel from the other end
+  has.aileron = 1.f;
+  float seconds = 0.f;
+  while (has.aileron > -1.f && seconds < 2.f) {
+    PMoveControls asks = { .aileron = -1.f };
+    Pm_SlewControls(&asks, &has, dt);
+    ck_assert_float_ge(has.aileron - asks.aileron, 0.f);
+    ck_assert_float_le(has.aileron - asks.aileron, 2.f * dt / PM_STICK_TRAVEL_AILERON + .0001f);
+    has.aileron = asks.aileron;
+    seconds += dt;
+  }
+  ck_assert_float_eq_tol(seconds, PM_STICK_TRAVEL_AILERON, 2.f * dt);
+
+  // a small movement is made at once, and in the other axes alike
+  PMoveControls small = { .elevator = .03f, .rudder = -.02f, .aileron = .01f };
+  PMoveControls now = { 0 };
+  Pm_SlewControls(&small, &now, dt);
+  ck_assert_float_eq(small.elevator, .03f);
+  ck_assert_float_eq(small.rudder, -.02f);
+  ck_assert_float_eq(small.aileron, .01f);
+
+  // and the engine's levers are not the hand's to slew
+  PMoveControls levers = { .throttle = 1.f, .mixture = .7f };
+  Pm_SlewControls(&levers, &now, dt);
+  ck_assert_float_eq(levers.throttle, 1.f);
+  ck_assert_float_eq(levers.mixture, .7f);
+} END_TEST
+
+/**
  * @brief An engine that is stopped, with its ignition cut, stands still in a breeze and is turned over by the air from a
  * speed on, which is much below its aircraft's maximum, and as fast as the air drives it in a dive: it does at its maximum
  * speed what it always has, and at three times that, as a dive at 300 mph is to a Camel, it turns faster than its rated speed. One that
@@ -1433,6 +1471,7 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WoundedPilot);
   tcase_add_test(tcase, check_Aces_EngineOff);
   tcase_add_test(tcase, check_Aces_Blip);
+  tcase_add_test(tcase, check_Aces_SlewControls);
   tcase_add_test(tcase, check_Aces_Windmill);
   tcase_add_test(tcase, check_Aces_BlipSpool);
   tcase_add_test(tcase, check_Aces_ThrustFollowsRpm);
