@@ -67,7 +67,9 @@ typedef enum {
   HEDGE_MODEL_WALL3,
   HEDGE_MODEL_WALL4,
   HEDGE_MODEL_WALL_END,
-  HEDGE_MODEL_HEDGE, // a piece of hedge, 2 m long: drawn far, and near by the model `hedgeNearModels` names
+  HEDGE_MODEL_HEDGE1, // the three variants of a piece of hedge: drawn far, and near by the model `hedgeNearModels` names
+  HEDGE_MODEL_HEDGE2,
+  HEDGE_MODEL_HEDGE3,
   HEDGE_NUM_MODELS
 } HedgeModel;
 

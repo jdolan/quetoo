@@ -841,7 +841,7 @@ START_TEST(check_Hedges_Place) {
     for (int32_t cx = -1; cx <= 1; cx++) {
       const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, HEDGE_STYLE_PIECES, pieces, 4096);
       for (int32_t i = 0; i < n; i++) {
-        if (pieces[i].model == HEDGE_MODEL_HEDGE) {
+        if (pieces[i].model >= HEDGE_MODEL_HEDGE1 && pieces[i].model <= HEDGE_MODEL_HEDGE3) {
           made++;
           ck_assert_float_eq(0.f, pieces[i].pitch);
           ck_assert_float_ge(pieces[i].scale, .85f - .001f);

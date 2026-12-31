@@ -1221,7 +1221,7 @@ void Cg_Module_Init(void) {
   cg_buildingDistance = cgi.AddCvar("cg_buildingDistance", "512", CVAR_ARCHIVE, "The distance, in metres, to which a map's buildings are drawn, dissolving over the last eighth of it, or 0 to draw them to the horizon.");
   cg_objectDistance = cgi.AddCvar("cg_objectDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which hangars, artillery, anti-aircraft guns and machine-gun nests are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance. Balloons are drawn four times as far. Aircraft that fly are drawn at any distance.");
   cg_shadowDistance = cgi.AddCvar("cg_shadowDistance", "2048", CVAR_ARCHIVE, "The distance, in metres, to which aircraft, wrecks, hangars, guns and balloons cast shadows, or 0 for any distance. Your own aircraft, and the one you follow, always casts its own; the land and its buildings keep theirs.");
-  cg_hedgeStyle = cgi.AddCvar("cg_hedgeStyle", "0", CVAR_ARCHIVE, "How the hedges along the fields are made: 0, of bushes, or 1, of pieces of hedge, each with a near model and a far one.");
+  cg_hedgeStyle = cgi.AddCvar("cg_hedgeStyle", "1", CVAR_ARCHIVE, "How the hedges along the fields are made: 0, of bushes, or 1, of pieces of hedge, each with a near model and a far one.");
   cg_vegetationDistance = cgi.AddCvar("cg_vegetationDistance", "1024", CVAR_ARCHIVE, "The distance, in metres, to which the trees and plants a map scatters (misc_vegetation) are drawn, dissolving over the last eighth of it, or 0 to draw them at any distance.");
   cg_grassDistance = cgi.AddCvar("cg_grassDistance", "128", CVAR_ARCHIVE, "The distance, in metres, to which the grass a map grows around the camera (misc_grass) is drawn, dissolving over the last eighth of it, or 0 for none.");
 

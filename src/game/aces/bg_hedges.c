@@ -32,11 +32,15 @@ const char *const hedgeModels[HEDGE_NUM_MODELS] = {
   "models/mapobjects/stonewall/wall3",
   "models/mapobjects/stonewall/wall4",
   "models/mapobjects/stonewall/wall-end",
-  "models/mapobjects/hedge/hedge-far",
+  "models/mapobjects/hedge/hedge1/hedge1-far",
+  "models/mapobjects/hedge/hedge1/hedge2-far",
+  "models/mapobjects/hedge/hedge1/hedge3-far",
 };
 
 const char *const hedgeNearModels[HEDGE_NUM_MODELS] = {
-  [HEDGE_MODEL_HEDGE] = "models/mapobjects/hedge/hedge-near",
+  [HEDGE_MODEL_HEDGE1] = "models/mapobjects/hedge/hedge1/hedge1",
+  [HEDGE_MODEL_HEDGE2] = "models/mapobjects/hedge/hedge1/hedge2",
+  [HEDGE_MODEL_HEDGE3] = "models/mapobjects/hedge/hedge1/hedge3",
 };
 
 /**
@@ -179,9 +183,10 @@ static void Hedges_PlacePieces(const HedgesImports *imports, const HedgeSegment 
     const float spacing = HEDGE_PIECE_SPACING_MIN + (HEDGE_PIECE_SPACING_MAX - HEDGE_PIECE_SPACING_MIN) * Vegetation_SplitMix(&state);
     const float yaw = 360.f * Vegetation_SplitMix(&state);
     const float scale = 1.f + HEDGE_PIECE_SIZE * (2.f * Vegetation_SplitMix(&state) - 1.f);
+    const HedgeModel model = (HedgeModel) (HEDGE_MODEL_HEDGE1 + Mini((int32_t) (3.f * Vegetation_SplitMix(&state)), 2));
 
     if (*count < capacity
-        && Hedges_Stand(imports, Vec2_Add(s->a, Vec2_Scale(dir, at)), yaw, scale, HEDGE_MODEL_HEDGE, &pieces[*count])) {
+        && Hedges_Stand(imports, Vec2_Add(s->a, Vec2_Scale(dir, at)), yaw, scale, model, &pieces[*count])) {
       (*count)++;
     }
 
