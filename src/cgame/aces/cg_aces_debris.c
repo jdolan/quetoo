@@ -127,11 +127,11 @@ static int32_t nextFire;
 static SoundSample *crashSample, *fireSample, *splashSample;
 
 /**
- * @brief An aircraft's meeting a tree, of recordings: a trunk struck, and the boughs and leaves of a crown, a few of each, one of which
- * is heard at random. See `sounds/aircraft/tree/SOURCES.md` in the game's data.
+ * @brief An aircraft's meeting a tree, of recordings: a trunk struck, and the boughs and leaves of a crown, of which there are a few,
+ * one of which is heard at random. See `sounds/aircraft/tree/SOURCES.md` in the game's data.
  */
-#define CG_TREE_SAMPLES 3
-static SoundSample *trunkSamples[CG_TREE_SAMPLES], *crownSamples[CG_TREE_SAMPLES];
+#define CG_TREE_CROWN_SAMPLES 3
+static SoundSample *trunkSample, *crownSamples[CG_TREE_CROWN_SAMPLES];
 
 /**
  * @brief The gain of a fire of spilled fuel, as it roars at its height, which dies down with it.
@@ -173,8 +173,9 @@ void Cg_LoadDebris(void) {
   fireSample = cgi.LoadSample(CG_FIRE_SAMPLE, ASSET_CONTEXT_SOUNDS);
   splashSample = cgi.LoadSample(CG_SPLASH_SAMPLE, ASSET_CONTEXT_SOUNDS);
 
-  for (int32_t i = 0; i < CG_TREE_SAMPLES; i++) {
-    trunkSamples[i] = cgi.LoadSample(va("aircraft/tree/trunk-%d", i + 1), ASSET_CONTEXT_SOUNDS);
+  trunkSample = cgi.LoadSample("aircraft/tree/trunk", ASSET_CONTEXT_SOUNDS);
+
+  for (int32_t i = 0; i < CG_TREE_CROWN_SAMPLES; i++) {
     crownSamples[i] = cgi.LoadSample(va("aircraft/tree/crown-%d", i + 1), ASSET_CONTEXT_SOUNDS);
   }
 }
@@ -184,7 +185,7 @@ void Cg_LoadDebris(void) {
  */
 void Cg_TreeStruck(const Vec3 point, bool trunk, float speed) {
 
-  SoundSample *sample = (trunk ? trunkSamples : crownSamples)[Randomu() % CG_TREE_SAMPLES];
+  SoundSample *sample = trunk ? trunkSample : crownSamples[Randomu() % CG_TREE_CROWN_SAMPLES];
   if (!sample) {
     return;
   }
