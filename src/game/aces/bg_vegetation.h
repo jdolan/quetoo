@@ -58,7 +58,7 @@
  * @brief The orchards' trees, which each row of a `borders.dat` is planted with: the model, and the heights, in metres, that
  * they stand, of a small round fruit tree, from the first to the last.
  */
-#define VEGETATION_ORCHARD_MODEL "models/mapobjects/trees/oak1/oak1.obj"
+#define VEGETATION_ORCHARD_MODEL "models/mapobjects/trees/apple1/apple1.obj"
 #define VEGETATION_ORCHARD_HEIGHT_MIN 4.f
 #define VEGETATION_ORCHARD_HEIGHT_MAX 5.f
 
