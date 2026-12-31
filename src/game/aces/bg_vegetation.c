@@ -36,6 +36,29 @@ uint64_t Vegetation_Mix64(uint64_t z) {
 /**
  * @see bg_vegetation.h
  */
+uint64_t Vegetation_Mix(uint64_t h, uint64_t bits) {
+  return Vegetation_Mix64(h ^ bits) + 0x9e3779b97f4a7c15ull;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
+uint64_t Vegetation_SegmentSeed(uint64_t h, Vec2 a, Vec2 b) {
+
+  const float ends[4] = { a.x, a.y, b.x, b.y };
+
+  for (int32_t k = 0; k < 4; k++) {
+    uint32_t bits;
+    memcpy(&bits, &ends[k], sizeof(bits));
+    h = Vegetation_Mix(h, bits);
+  }
+
+  return h;
+}
+
+/**
+ * @see bg_vegetation.h
+ */
 float Vegetation_SplitMix(uint64_t *state) {
   return (float) (Vegetation_Mix64(*state += 0x9e3779b97f4a7c15ull) >> 40) / (float) (1ull << 24);
 }
@@ -805,12 +828,7 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
     const Vec2 a = MakeVec2(species->rows[r].x, species->rows[r].y), b = MakeVec2(species->rows[r].z, species->rows[r].w);
     const int32_t n = (int32_t) lroundf(Vec2_Distance(a, b) / species->spacing) + 1;
 
-    uint32_t bits[4];
-    memcpy(&bits[0], &a.x, 4), memcpy(&bits[1], &a.y, 4), memcpy(&bits[2], &b.x, 4), memcpy(&bits[3], &b.y, 4);
-    uint64_t seed = Vegetation_Mix64(species->seed);
-    for (int32_t k = 0; k < 4; k++) {
-      seed = Vegetation_Mix64(seed ^ bits[k]) + 0x9e3779b97f4a7c15ull;
-    }
+    const uint64_t seed = Vegetation_SegmentSeed(Vegetation_Mix64(species->seed), a, b);
 
     for (int32_t k = 0; k < n; k++) {
 
@@ -929,7 +947,7 @@ static uint64_t Vegetation_HashFloat(uint64_t h, float f) {
   uint32_t bits;
   memcpy(&bits, &f, sizeof(bits));
 
-  return Vegetation_Mix64(h ^ bits) + 0x9e3779b97f4a7c15ull;
+  return Vegetation_Mix(h, bits);
 }
 
 /**
@@ -944,7 +962,7 @@ uint64_t Vegetation_Hash(const Vegetation *vegetation) {
     const VegetationSpecies *species = &vegetation->species[i];
 
     for (const char *c = species->model; *c; c++) {
-      h = Vegetation_Mix64(h ^ (uint8_t) *c) + 0x9e3779b97f4a7c15ull;
+      h = Vegetation_Mix(h, (uint8_t) *c);
     }
 
     h = Vegetation_Mix64(h ^ (uint64_t) species->numTrees);

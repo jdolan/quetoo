@@ -74,6 +74,17 @@
 uint64_t Vegetation_Mix64(uint64_t z);
 
 /**
+ * @return The hash `h` mixed with `bits`: the step of every hash here, of a tree, a row or a hedge.
+ */
+uint64_t Vegetation_Mix(uint64_t h, uint64_t bits);
+
+/**
+ * @return The hash of a segment from `a` to `b`, from the hash `h` that tells the kind of thing placed along it, by the bits of its
+ * ends, so that what is placed stands the same wherever the segment is found in the borders file.
+ */
+uint64_t Vegetation_SegmentSeed(uint64_t h, Vec2 a, Vec2 b);
+
+/**
  * @return The next number of the sequence `state`, from 0 to 1, by splitmix64.
  */
 float Vegetation_SplitMix(uint64_t *state);
