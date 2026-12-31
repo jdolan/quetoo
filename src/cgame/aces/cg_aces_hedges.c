@@ -47,6 +47,15 @@
  * @brief The most pieces a cell holds, and the cells held.
  */
 #define CG_HEDGE_MAX_PIECES 4096
+
+/**
+ * @brief How far a hedge leans, as a tree and grass do, and how fast its leaves shiver. A hedge is a dense, clipped bush 2.3 m
+ * high, stiffer than a tree is tall: in a breeze of 3 m/s its top moves by 3 cm or so, and in a strong wind of 10 m/s by a
+ * dozen. The wind and the propellers' wakes are read for each vertex where it stands, so that neighbours lean alike and
+ * leave no gap, and the distant version of a piece leans as the near one does.
+ */
+#define CG_HEDGE_LEAN .005f
+#define CG_HEDGE_SHIVER 3.f
 #define CG_HEDGE_MAX_CELLS 384
 
 /**
@@ -158,6 +167,7 @@ static void Cg_hedges_group(CGameHedgeGroup *group, const RenderModel *model, He
     .lerp = 1.f,
     .color = Vec4_One(),
     .instances = group->buffer,
+    .sway = Hedges_IsPlant(which) ? Cg_VegetationSway(CG_HEDGE_LEAN, CG_HEDGE_SHIVER) : Vec2_Zero(),
   };
 }
 

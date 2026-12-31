@@ -35,6 +35,13 @@ const char *const hedgeModels[HEDGE_NUM_MODELS] = {
 };
 
 /**
+ * @see bg_hedges.h
+ */
+bool Hedges_IsPlant(HedgeModel model) {
+  return model >= HEDGE_MODEL_HEDGE1 && model <= HEDGE_MODEL_HEDGE3;
+}
+
+/**
  * @brief How high above the ground the world's highest point may be, from which a piece's foot is traced down, and how
  * far below.
  */

@@ -46,7 +46,7 @@
 /**
  * @return The `sway` of an entity of plants that lean and shiver so.
  */
-static Vec2 Cg_VegetationSway(float lean, float shiver) {
+Vec2 Cg_VegetationSway(float lean, float shiver) {
   return MakeVec2(lean / cgameUnitsPerMetre, shiver);
 }
 
