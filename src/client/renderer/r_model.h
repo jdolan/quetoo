@@ -23,6 +23,7 @@
 
 #include "r_types.h"
 
+bool R_ModelExists(const char *name);
 RenderModel *R_LoadModel(const char *name);
 RenderModel *R_WorldModel(void);
 
