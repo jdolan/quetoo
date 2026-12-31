@@ -332,7 +332,18 @@ void main(void) {
     } else if ((material.flags & STAGE_ENVMAP_SKY) == STAGE_ENVMAP_SKY) {
       fragment.diffuseSample = skyReflection(vertex.modelPosition, vertex.modelNormal);
     } else if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
+
+      // beyond its fade, and where the detail map leaves the ground as it is, the stage changes nothing,
+      // and is dropped before it pays for the light that it would take. It blends by its alpha.
+      if ((material.flags & STAGE_FADE) == STAGE_FADE && fragment.viewDist >= material.fadeFar) {
+        discard;
+      }
+
       fragment.diffuseSample = detailStage(vertex.modelPosition, vertex.modelNormal);
+
+      if (fragment.diffuseSample.a * vertex.color.a < 0.004) {
+        discard;
+      }
     } else {
       fragment.diffuseSample = sampleMaterialStage(st);
     }

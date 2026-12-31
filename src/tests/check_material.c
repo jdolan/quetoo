@@ -630,6 +630,35 @@ START_TEST(check_Material_ResolveVariant_named) {
 
 } END_TEST
 
+START_TEST(check_Material_detail_stage_is_lit) {
+
+	Test_WriteFile("check_roads.mat",
+		"{\n"
+		"	diffusemap check_roads\n"
+		"	{\n"
+		"		texture check_gravel\n"
+		"		detail check_roads_detail 1000\n"
+		"		blend src_alpha one_minus_src_alpha\n"
+		"	}\n"
+		"}\n"
+	);
+
+	Test_WriteFile("check_roads.png", "x");
+	Test_WriteFile("check_gravel.png", "x");
+
+	Material *m = Material_Load("check_roads", ASSET_CONTEXT_NONE);
+	ck_assert_ptr_nonnull(m);
+	ck_assert_ptr_nonnull(m->stages);
+
+	// the stage is the ground's surface, and takes the light and shadow that the ground does
+	ck_assert(m->stages->flags & STAGE_DETAIL);
+	ck_assert(m->stages->flags & STAGE_LIGHTING);
+	ck_assert_float_eq(1.f, m->stages->lighting.intensity);
+
+	Material_Free(m);
+
+} END_TEST
+
 START_TEST(check_Material_ResolveVariant_own) {
 
 	Test_WriteFile("check_terrain.mat",
@@ -773,6 +802,7 @@ int32_t main(int32_t argc, char **argv) {
 	tcase_add_test(tcase, check_Material_ResolveVariant_none);
 	tcase_add_test(tcase, check_Material_ResolveVariant_named);
 	tcase_add_test(tcase, check_Material_ResolveVariant_own);
+	tcase_add_test(tcase, check_Material_detail_stage_is_lit);
 
 	Suite *suite = suite_create("check_material");
 	suite_add_tcase(suite, tcase);
