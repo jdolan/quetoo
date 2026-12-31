@@ -23,6 +23,7 @@
     <ClInclude Include="..\src\game\aces\bg_aircraft.h" />
     <ClInclude Include="..\src\game\aces\bg_flight.h" />
     <ClInclude Include="..\src\game\aces\bg_clouds.h" />
+    <ClInclude Include="..\src\game\aces\bg_borders.h" />
     <ClInclude Include="..\src\game\aces\bg_hedges.h" />
     <ClInclude Include="..\src\game\aces\bg_vegetation.h" />
     <ClInclude Include="..\src\game\common\bg_weather.h" />

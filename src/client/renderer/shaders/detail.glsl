@@ -62,8 +62,9 @@ float detailNoise(in vec2 p) {
 vec3 detailTile(in vec2 q, in float row) {
   // the inset is half a texel of the mip that the filter reads, or the filter, which blurs over more than a texel in the distance, reaches the other tile
   const vec2 dx = dFdx(q), dy = dFdy(q);
-  const float level = log2(max(max(length(dx), length(dy)) * 1024.0, 1.0));
-  const float inset = 0.5 * exp2(level) / 1024.0;
+  const float size = float(textureSize(textureStage, 0).x);
+  const float level = log2(max(max(length(dx), length(dy)) * size, 1.0));
+  const float inset = 0.5 * exp2(level) / size;
   const vec2 f = clamp(fract(q), vec2(inset), vec2(1.0 - inset));
   return textureGrad(textureStage, vec2(f.x, (f.y + row) * 0.5), dx * vec2(1.0, 0.5), dy * vec2(1.0, 0.5)).rgb;
 }
@@ -90,7 +91,7 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   const float painted = (filtered.b * 255.0 - 128.0) * 0.25;
   const float edge = painted + wander;
   const float width = max(fwidth(edge), 0.02);
-  const float half_width = filtered.r * 255.0 / 16.0;
+  const float halfWidth = filtered.r * 255.0 / 16.0;
 
   const float road = smoothstep(-width, width, edge);
 
@@ -113,14 +114,14 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   const float run = texture(textureStageNext, inside - vec2(0.0, texel.y)).b - texture(textureStageNext, inside + vec2(0.0, texel.y)).b;
   const float bearing = float(floor(filtered.g * 255.0 + 0.5)) * (3.14159265 / 256.0);
   const vec2 normal = vec2(-sin(bearing), cos(bearing));
-  const float across = (half_width - painted) * (dot(vec2(rise, run), normal) > 0.0 ? -1.0 : 1.0) - 0.4 * (detailNoise(p * 0.11 + 3.0) - 0.5);
-  const float lane = 1.0 - smoothstep(3.6, 5.0, half_width);
+  const float across = (halfWidth - painted) * (dot(vec2(rise, run), normal) > 0.0 ? -1.0 : 1.0) - 0.4 * (detailNoise(p * 0.11 + 3.0) - 0.5);
+  const float lane = 1.0 - smoothstep(3.6, 5.0, halfWidth);
   const float rutsLeft = 1.0 - smoothstep(0.0, 0.3, abs(across + 0.75));
   const float rutsRight = 1.0 - smoothstep(0.0, 0.3, abs(across - 0.75));
   const float use = smoothstep(0.25, 0.65, detailNoise(p * 0.07 + 41.0));
   const float ruts = max(rutsLeft, rutsRight) * use * lane * road;
   const float patches = smoothstep(0.45, 0.7, detailNoise(p * 0.8 + 71.0)) * smoothstep(0.3, 0.6, detailNoise(p * 0.13 + 5.0));
-  const float strip = (1.0 - smoothstep(0.25, 0.65, abs(across))) * (1.0 - smoothstep(3.4, 3.8, half_width)) * lane * road * patches;
+  const float strip = (1.0 - smoothstep(0.25, 0.65, abs(across))) * (1.0 - smoothstep(3.4, 3.8, halfWidth)) * lane * road * patches;
   color *= 1.0 - 0.13 * ruts;
   color = mix(color, color * vec3(0.72, 0.8, 0.5), 0.6 * strip);
 
