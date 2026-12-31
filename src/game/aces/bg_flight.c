@@ -1514,12 +1514,75 @@ float Pm_OutputAtRpm(const PMoveAircraft *a, float rpm, float speed) {
 /**
  * @see bg_flight.h
  */
+float Pm_EngineFriction(float w) {
+
+  const float share = Minf(Maxf(w, 0.f) / PM_ENGINE_FRICTION_SPEED, 1.f);
+
+  return PM_ENGINE_FRICTION_STATIC + (PM_ENGINE_FRICTION - PM_ENGINE_FRICTION_STATIC) * share * share;
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_PropellerFreeSpeed(float air) {
+
+  const float friction = Pm_EngineFriction(PM_RPM_WINDMILL);
+
+  return (PM_RPM_WINDMILL * PM_RPM_WINDMILL + friction) / (PM_RPM_WINDMILL + friction) * Maxf(air, 0.f);
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_PropellerStiffness(float air) {
+
+  const float standing = 1.f / (PM_RPM_STATIC * PM_RPM_STATIC);
+
+  // at the maximum speed it absorbs the rated torque at the rated speed
+  const float flying = 1.f / (1.f - Pm_PropellerFreeSpeed(1.f));
+
+  return Mixf(standing, flying, Clampf01(air));
+}
+
+/**
+ * @see bg_flight.h
+ */
+float Pm_WindmillSpeed(float air) {
+
+  const float w0 = Pm_PropellerFreeSpeed(air);
+  const float k = Pm_PropellerStiffness(air);
+
+  // k w (w0 - w) is the engine's friction. At the speeds from PM_ENGINE_FRICTION_SPEED up, that is a constant, and the larger root
+  // of the quadratic is the speed that the propeller settles at, if it has one
+  const float full = w0 * w0 - 4.f * PM_ENGINE_FRICTION / k;
+  if (full >= 0.f) {
+
+    const float w = .5f * (w0 + sqrtf(full));
+    if (w >= PM_ENGINE_FRICTION_SPEED) {
+      return w;
+    }
+  }
+
+  // and below them it is the static friction and a part that grows as the square of the speed, which is again a quadratic
+  const float c = (PM_ENGINE_FRICTION - PM_ENGINE_FRICTION_STATIC) / (PM_ENGINE_FRICTION_SPEED * PM_ENGINE_FRICTION_SPEED);
+
+  const float discriminant = k * k * w0 * w0 - 4.f * (k + c) * PM_ENGINE_FRICTION_STATIC;
+  if (discriminant < 0.f) {
+    return 0.f;
+  }
+
+  return Minf((k * w0 + sqrtf(discriminant)) / (2.f * (k + c)), PM_ENGINE_FRICTION_SPEED);
+}
+
+/**
+ * @see bg_flight.h
+ */
 float Pm_EngineRpm(const PMoveAircraft *a, bool running, float output, float speed) {
 
   const float air = Maxf(0.f, speed) / a->maxSpeed;
 
   if (!running) {
-    return PM_RPM_WINDMILL * a->rpm * air;
+    return Pm_WindmillSpeed(air) * a->rpm;
   }
 
   const float idle = PM_RPM_IDLE * a->rpm, standing = PM_RPM_STATIC * a->rpm;

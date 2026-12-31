@@ -1736,6 +1736,53 @@ float Pm_Thrust(const PMoveAircraft *aircraft, float output, float speed);
 #define PM_RPM_WINDMILL .3f
 
 /**
+ * @brief The friction and compression that hold an engine, as a fraction of its rated torque. The Pup's Le Rhone, its ignition cut
+ * on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its propeller's blades: its inertia, against its propeller's
+ * drag, leaves `PM_ENGINE_FRICTION` of its torque to friction, at the speeds that it ran down through, which are those from
+ * `PM_ENGINE_FRICTION_SPEED` of its rated speed up. Slower, as a piston lifts less of the charge it compresses, and its oil is
+ * churned less, friction falls with the square of the speed, to `PM_ENGINE_FRICTION_STATIC` standing, which a breeze can overcome:
+ * a stopped propeller is turned over by air at about 0.15 of the aircraft's maximum speed, 7 m/s in a Camel's, and not by less,
+ * which is as a light wind leaves it still.
+ */
+#define PM_ENGINE_FRICTION .07f
+#define PM_ENGINE_FRICTION_SPEED .3f
+#define PM_ENGINE_FRICTION_STATIC .0009f
+
+/**
+ * @brief The speed, as a fraction of its rated speed, below which an engine whose ignition is cut and whom the air does not turn
+ * over stops: the compression of its cylinders brings a coasting engine to rest, as an engine stalls on a compression stroke below about 150 rpm.
+ */
+#define PM_RPM_STOPPED .12f
+
+/**
+ * @return The friction of the engine at `w`, a fraction of its rated speed, as a fraction of its rated torque.
+ */
+float Pm_EngineFriction(float w);
+
+/**
+ * @return The stiffness `k` of the propeller's torque `k w (w - w0)`, in rated torques per square of its rated speed, at an
+ * airspeed that is `air` of the aircraft's maximum: its blades stall standing still, where it absorbs the rated torque at
+ * `PM_RPM_STATIC` of its rated speed, and pass to absorbing it at the rated speed at the maximum speed.
+ */
+float Pm_PropellerStiffness(float air);
+
+/**
+ * @return The speed `w0`, as a fraction of the engine's rated speed, at which the air alone would turn the propeller, at an
+ * airspeed that is `air` of the aircraft's maximum: in proportion to the airspeed, and such that the air turns a propeller
+ * that the engine's friction holds at `PM_RPM_WINDMILL` of it at the maximum speed.
+ */
+float Pm_PropellerFreeSpeed(float air);
+
+/**
+ * @return The speed, as a fraction of its rated speed, that a stopped engine's propeller is turned over at by the air alone, at an
+ * airspeed that is `air` of the aircraft's maximum, or 0 if the air does not turn it over: where the propeller's torque
+ * `k w (w0 - w)`, with `w0` the speed at which the air alone would turn it, in proportion to the airspeed, is the engine's friction.
+ * It is `PM_RPM_WINDMILL` at the maximum speed, and grows without bound as the airspeed does: a dive turns it faster than the
+ * engine runs.
+ */
+float Pm_WindmillSpeed(float air);
+
+/**
  * @return The fraction of its full output, from none to all, at which the engine's speed settles to
  * `rpm` at the airspeed: Pm_EngineRpm's inverse. An engine whose speed lags its throttle, as one
  * does that was cut, or is only catching, delivers no more than this of what the throttle asks.

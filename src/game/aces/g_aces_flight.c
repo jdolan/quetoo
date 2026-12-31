@@ -943,13 +943,6 @@ void Pm_SlumpCreep(PMoveControls *controls, float dt) {
 }
 
 /**
- * @brief The engine's friction and compression, as a fraction of its rated torque. The Pup's Le
- * Rhone, its ignition cut on the ground, ran down from 530 to 300 rpm in 2 s, by the swish of its
- * propeller's blades: its inertia, against its propeller's drag, leaves this much to friction.
- */
-#define PM_ENGINE_FRICTION .07f
-
-/**
  * @brief How much more torque an engine has, firing again below the speed it settles to, than the
  * load's difference alone leaves it: its torque is greater at low speeds, where its cylinders fill
  * best. A Gnome-engined Camel caught at 190 to 340 rpm/s, after a blip, where the engine without
@@ -1001,29 +994,23 @@ static float Pm_EngineLoad(const PMoveAircraft *a, float omega, float speed) {
   const float rated = a->rpm * 2.f * (float) M_PI / 60.f;
   const float torque = a->power * 1000.f / rated;
 
-  // the propeller's torque is k w (w - w0): it absorbs torque turning faster than w0, at which the
-  // air alone would turn it, and drives the engine turning slower. At the aircraft's maximum speed,
-  // it absorbs the engine's rated torque at its rated speed, and the air windmilling it overcomes
-  // the engine's friction at PM_RPM_WINDMILL of it, which puts w0 there. Standing still, w0 is
-  // nothing, and it absorbs the rated torque at PM_RPM_STATIC of its rated speed. Its blades stall
-  // standing still, so that k is the less there, and it passes from the one to the other
-  const float windmill = (PM_RPM_WINDMILL * PM_RPM_WINDMILL + PM_ENGINE_FRICTION) / (PM_RPM_WINDMILL + PM_ENGINE_FRICTION);
+  // in the engine's rated torque and rated speed, as bg_flight.h gives them. The propeller's torque is k w (w - w0): it absorbs
+  // torque turning faster than w0, at which the air alone would turn it, and drives the engine turning slower
   const float air = Maxf(0.f, speed) / a->maxSpeed;
-
-  const float standing = torque / (PM_RPM_STATIC * rated * PM_RPM_STATIC * rated);
-  const float flying = torque / ((1.f - windmill) * rated * rated);
-  const float k = Mixf(standing, flying, Minf(air, 1.f));
-  const float w0 = windmill * rated * air;
+  const float w = omega / rated;
+  const float w0 = Pm_PropellerFreeSpeed(air);
 
   // k w (w - w0) is k (w - w0 / 2)^2, less that constant; mirrored below w0 / 2, where the air would
   // drive a slower propeller less, so that the engine always turns toward the speed it settles to
-  const float slip = omega - .5f * w0;
-  float load = k * slip * fabsf(slip);
+  const float slip = w - .5f * w0;
+  float load = Pm_PropellerStiffness(air) * slip * fabsf(slip);
 
   // the engine's friction and compression hold it still once it stops
   if (omega > 0.f) {
-    load += torque * PM_ENGINE_FRICTION;
+    load += Pm_EngineFriction(w);
   }
+
+  load *= torque;
 
   return load;
 }
@@ -1046,6 +1033,11 @@ float Pm_EngineSpool(const PMoveAircraft *a, float rpm, bool running, float outp
   }
 
   const float next = rpm + torque / Pm_EngineInertia(a) * dt / radians;
+
+  // an engine that nothing turns over stops once it is slow enough for its compression to hold it
+  if (settled <= 0.f && next < PM_RPM_STOPPED * a->rpm) {
+    return 0.f;
+  }
 
   // it turns toward that speed, and not past it, where a long command's step would carry it
   return rpm < settled ? Minf(next, settled) : Maxf(next, settled);
