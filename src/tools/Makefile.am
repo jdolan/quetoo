@@ -44,6 +44,7 @@ EXTRA_DIST = \
 	terrainfu/mask.py \
 	terrainfu/pack.py \
 	terrainfu/par.py \
+	terrainfu/plan.py \
 	terrainfu/railgrade.py \
 	terrainfu/railshift.py \
 	terrainfu/raillayer.py \
@@ -54,17 +55,18 @@ EXTRA_DIST = \
 	terrainfu/ringheights.py \
 	terrainfu/ringlines.py \
 	terrainfu/ringworld.py \
+	terrainfu/tiled.py \
 	terrainfu/treeline.py \
 	terrainfu/rails.py \
 	terrainfu/roadnet.py \
 	terrainfu/roads.py \
 	terrainfu/roadwidths.py \
-	terrainfu/share.py \
 	terrainfu/streets.py \
 	terrainfu/teams.py \
 	terrainfu/terrainmap.py \
 	terrainfu/town.py \
 	terrainfu/water.py \
+	terrainfu/window.py \
 	terrainfu/xcf.py \
 	test_terrainfu.py \
 	test_roadnet.py \

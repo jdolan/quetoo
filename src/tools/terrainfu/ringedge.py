@@ -22,15 +22,15 @@ def ramp(pixels: int, texel: float, ease: float) -> np.ndarray:
   return (t * t * (3.0 - 2.0 * t)).astype(np.float32)
 
 
-def soften_at_edge(rgb, size: float, ring_size: float, ring_pixels: int, ease: float, soften: float):
+def soften_at_edge(rgb, size: float, ring_size: float, ring_pixels: int, ease: float, soften: float, win=None):
   """`rgb`, the map's ground over `size` units as floats from 0 to 1, softened near its edge: over the outermost `ease` units, a ramp from
   nothing inside to one at the edge takes the share `soften` of the way to a texel of the ring's, `ring_size` units over `ring_pixels`
-  texels (a box of its width is a Gaussian of a third of it)."""
+  texels (a box of its width is a Gaussian of a third of it). `win`, a window of the picture that `rgb` holds the part of, softens that part as the whole is."""
   from .par import gaussian_filter
-  pixels = rgb.shape[0]
+  pixels = rgb.shape[0] if win is None else win.pixels
   texel = size / pixels
   wx = ramp(pixels, texel, ease)
-  weight = np.maximum(wx[None, :], wx[:, None])
+  weight = np.maximum(wx[None, :], wx[:, None]) if win is None else np.maximum(wx[None, win.c0:win.c1], wx[win.r0:win.r1, None])
   soft_sigma = max(0.5, (ring_size / ring_pixels) / texel / 3.0)
   softer = gaussian_filter(rgb, (soft_sigma, soft_sigma, 0))
   share = (soften * weight)[..., None]
@@ -60,7 +60,7 @@ def steepness(heights, z_range, ring_size: float, pixels: int, slope=CARRY_SLOPE
 def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, blur: float = 24.0, likeness: float = 0.10, keep=None, steep=None,
                     narrow: float = 4.0, share: float = 0.12):
   """`rgb`, the ring's ground over `ring_size` units as floats from 0 to 1 (changed in place, and returned), with the colours of the map's own
-  `ground`, an image over `size` units in the middle of it, carried out past the map's edge.
+  `ground`, a path or an array of bytes, an image over `size` units in the middle of it, carried out past the map's edge.
 
   A texel beyond the edge belongs to the parcel that the nearest point of the edge does, if its colour, at the scale of `blur` units, is within
   `likeness` of that point's: a field that goes on, the same on both sides. The ring's painting of that point and the map's differ by a ratio,
@@ -87,8 +87,11 @@ def carry_onto_ring(rgb, ring_size: float, ground, size: float, reach: float, bl
   span = int(math.ceil(reach / texel)) + 1
   w0, w1 = max(r0 - span, 0), min(r1 + span, pixels)
   window = rgb[w0:w1, w0:w1]
-  with Image.open(ground) as image:
-    there = np.asarray(image.convert("RGB").resize((n, n), Image.BOX), dtype=np.float32) / 255.0
+  if isinstance(ground, np.ndarray):
+    there = np.asarray(Image.fromarray(ground, "RGB").resize((n, n), Image.BOX), dtype=np.float32) / 255.0
+  else:
+    with Image.open(ground) as image:
+      there = np.asarray(image.convert("RGB").resize((n, n), Image.BOX), dtype=np.float32) / 255.0
   sigma = blur / texel
   own = gaussian_filter(window, (sigma, sigma, 0))
   mine = gaussian_filter(there, (sigma, sigma, 0))

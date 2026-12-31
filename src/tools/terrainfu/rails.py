@@ -216,6 +216,15 @@ class Rails:
   def __bool__(self):
     return bool(self.lines)
 
+  def window(self, win):
+    """The railway at a window's texels alone: views of its arrays, which are the whole picture's."""
+    if win.whole:
+      return self
+    view = Rails.__new__(Rails)
+    view.lines = self.lines
+    view.bed, view.sleepers, view.raised = win.of(self.bed), win.of(self.sleepers), win.of(self.raised)
+    return view
+
 
 def paint(rails: Rails, colour, snow: float = 0.0, white=(1.0, 1.0, 1.0)):
   """Lays the bed and the sleepers over `colour`, in place: an array of RGB from 0 to 1. `snow`, from 0 to 1, whitens the bed."""
