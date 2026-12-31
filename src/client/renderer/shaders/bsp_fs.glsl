@@ -332,7 +332,7 @@ void main(void) {
     } else if ((material.flags & STAGE_ENVMAP_SKY) == STAGE_ENVMAP_SKY) {
       fragment.diffuseSample = skyReflection(vertex.modelPosition, vertex.modelNormal);
     } else if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
-      fragment.diffuseSample = detailStage(vertex.modelPosition);
+      fragment.diffuseSample = detailStage(vertex.modelPosition, vertex.modelNormal);
     } else {
       fragment.diffuseSample = sampleMaterialStage(st);
     }
