@@ -1595,6 +1595,12 @@ typedef enum {
 typedef struct {
   struct RenderModel *model;
   float distance;
+
+  /**
+   * @brief For each face of the version, the index of the face of the model that has its material, whose skin an entity
+   * that wears one gives it, or -1 for a material that the model lacks, which the face keeps. Linked to the model's mesh.
+   */
+  int32_t *faces;
 } RenderMeshLod;
 
 /**
@@ -2178,7 +2184,11 @@ typedef struct RenderEntity {
   const void *id;
 
   /**
-   * @brief The parent entity, if any, for linked mesh models.
+   * @brief The parent entity, if any: the entry that `R_AddEntity` returned for it. With a `tag`, the entity is a mesh model
+   * linked to the parent's, and takes its place from it. Without, it only belongs to the parent, as an aircraft's parts
+   * and its crew do: it is placed as it is given, in the world, but is drawn as its parent is, by the parent's distance
+   * and the field of view, from the parent's model or, if it has distant versions of its own, from the same level of
+   * those; one that has none is not drawn where the parent is swapped for a distant version. The parent MUST be added.
    */
   const struct RenderEntity *parent;
 
@@ -2289,6 +2299,14 @@ typedef struct RenderEntity {
    * negative `dissolve` for this, which discards the pixels that the near version keeps. 0 otherwise.
    */
   float lodDistance;
+
+  /**
+   * @brief Set as the entity is added: which of its model and its distant versions it is, from 0 for the model, and, from 0
+   * to 1 across the fade to the next, how far across it is. An entity that has this one as its `parent` goes by them, and
+   * not by its own distance.
+   */
+  int32_t lodLevel;
+  float lodShare;
 
   /**
    * @brief The entity shade color.
@@ -3029,3 +3047,54 @@ typedef struct {
 } RenderStagePipeline;
 
 #endif
+
+/**
+ * @brief The share of a map model's distance limit, at its end, over which it dissolves; and the same share of a
+ * model's distant version's distance, over which it fades in.
+ */
+#define R_ENTITY_DISSOLVE .125f
+
+/**
+ * @brief The tangent of the vertical half of the field of view at which a model's distances to its distant versions are
+ * measured: a horizontal field of 110 degrees, the default, at 16:9.
+ */
+#define R_LOD_FOV_TAN .8033f
+
+/**
+ * @return The share of its distance at which an entity counts as seen, for choosing its model's distant version: a
+ * narrower field of view, zoomed in, makes it as large on the screen as it is nearer. A wider field of view than the
+ * reference counts for nothing, so that a distance is as the model's author gave it for the widest.
+ */
+static inline float R_LodScale(const RenderView *view) {
+  return Clampf(tanf(Radians(view->fov.y)) / R_LOD_FOV_TAN, .05f, 1.f);
+}
+
+/**
+ * @brief Finds which of a model and its distant versions an entity at a distance is drawn as.
+ * @param distance The distance from the view, scaled by `R_LodScale`.
+ * @param level Set to the level drawn: 0 for the model, and 1 for its nearest distant version.
+ * @return How far across the fade from the level to the next the entity is, from 0, where it is the level alone,
+ * to 1, which it never is: the next is then the level.
+ */
+static inline float R_MeshLodLevel(const RenderMeshModel *mesh, float distance, int32_t *level) {
+
+  *level = 0;
+
+  for (int32_t i = 0; i < mesh->numLods; i++) {
+
+    const float start = mesh->lods[i].distance, band = start * R_ENTITY_DISSOLVE;
+
+    if (distance >= start) {
+      *level = i + 1;
+      continue;
+    }
+
+    if (distance > start - band) {
+      return (distance - (start - band)) / band;
+    }
+
+    break;
+  }
+
+  return 0.f;
+}

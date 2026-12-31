@@ -263,7 +263,23 @@ static void R_LoadMeshLods(RenderModel *mod, const char *file, RenderMeshLodBloc
       continue;
     }
 
-    mod->mesh->lods[n] = (RenderMeshLod) { .model = lod, .distance = blocks[i].distance };
+    // each face of the version wears what the model's face with its material wears, and keeps its own where the model has none
+    int32_t *faces = Mem_LinkMalloc(Maxi(lod->mesh->numFaces, 1) * sizeof(int32_t), mod->mesh);
+    for (int32_t j = 0; j < lod->mesh->numFaces; j++) {
+      faces[j] = -1;
+      for (int32_t k = 0; k < mod->mesh->numFaces; k++) {
+        if (mod->mesh->faces[k].material == lod->mesh->faces[j].material) {
+          faces[j] = k;
+          break;
+        }
+      }
+      if (faces[j] == -1) {
+        Com_Warn("%s: the face %s of %s has a material that %s lacks, and is not given its skin\n", file,
+                 lod->mesh->faces[j].name, lod->media.name, mod->media.name);
+      }
+    }
+
+    mod->mesh->lods[n] = (RenderMeshLod) { .model = lod, .distance = blocks[i].distance, .faces = faces };
     mod->mesh->numLods++;
   }
 }
