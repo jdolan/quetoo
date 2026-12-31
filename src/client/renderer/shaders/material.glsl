@@ -559,9 +559,12 @@ float detailNoise(in vec2 p) {
  * @param row 0 for the gravel, 1 for the rock.
  */
 vec3 detailTile(in vec2 q, in float row) {
-  const float inset = 0.5 / 1024.0;
+  // the inset is half a texel of the mip that the filter reads, or the filter, which blurs over more than a texel in the distance, reaches the other tile
+  const vec2 dx = dFdx(q), dy = dFdy(q);
+  const float level = log2(max(max(length(dx), length(dy)) * 1024.0, 1.0));
+  const float inset = 0.5 * exp2(level) / 1024.0;
   const vec2 f = clamp(fract(q), vec2(inset), vec2(1.0 - inset));
-  return textureGrad(textureStage, vec2(f.x, (f.y + row) * 0.5), dFdx(q) * vec2(1.0, 0.5), dFdy(q) * vec2(1.0, 0.5)).rgb;
+  return textureGrad(textureStage, vec2(f.x, (f.y + row) * 0.5), dx * vec2(1.0, 0.5), dy * vec2(1.0, 0.5)).rgb;
 }
 
 /**
@@ -639,16 +642,37 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   // face, in the two upright planes, each by how squarely the face stands to it, so that it is not stretched down a steep face as it is from above. Its
   // layers run level. A broad pass of it at another scale, and a patchy darkening, keep it from being even.
   const vec3 n = normalize(modelNormal);
-  const float steep = smoothstep(0.89, 0.74, n.z + 0.06 * (detailNoise(p * 0.6 + 23.0) - 0.5));
+  const float ragged = (detailNoise(p * 0.6 + 23.0) - 0.5) * 0.12 + (detailNoise(p * 2.7 + 5.0) - 0.5) * 0.08 + (detailNoise(p * 9.0 + 71.0) - 0.5) * 0.05;
+  const float steep = smoothstep(0.89, 0.74, n.z + ragged);
   vec2 side = pow(abs(n.xy), vec2(4.0));
   side /= side.x + side.y + 0.0001;
   const float tile = 0.2, wide = 0.043;
-  const vec3 rockFine = mix(detailTile(vec2(p.x, modelPosition.z) * tile, 1.0), detailTile(vec2(p.y, modelPosition.z) * tile, 1.0), side.x);
-  const vec3 rockWide = mix(detailTile(vec2(p.x, modelPosition.z) * wide + 0.37, 1.0), detailTile(vec2(p.y, modelPosition.z) * wide + 0.37, 1.0), side.x);
+  const vec2 along = vec2(mix(p.y, p.x, side.x), modelPosition.z);
+  // laid from above where the face is gently sloped, as stone is on a hillside, and from the side as it steepens
+  const float above = smoothstep(0.5, 0.8, n.z);
+  const vec3 rockFine = mix(mix(detailTile(vec2(p.x, modelPosition.z) * tile, 1.0), detailTile(vec2(p.y, modelPosition.z) * tile, 1.0), side.x), detailTile(p * tile, 1.0), above);
+  const vec3 rockWide = mix(mix(detailTile(vec2(p.x, modelPosition.z) * wide + 0.37, 1.0), detailTile(vec2(p.y, modelPosition.z) * wide + 0.37, 1.0), side.x), detailTile(p * wide + 0.37, 1.0), above);
   const float patchy = 0.6 * detailNoise(p * 0.35 + 61.0) + 0.4 * detailNoise(vec2(p.x + p.y, modelPosition.z) * 0.9 + 37.0);
-  const vec3 rock = rockFine * (0.55 + 0.9 * dot(rockWide, vec3(0.333))) * (0.62 + 0.5 * patchy);
-  color = mix(color, rock, steep);
-  alpha = max(alpha, steep * 0.97);
+
+  // the texture's grain, stretched in contrast, in a warm gray, as the chalk country's stone
+  const float grain = dot(rockFine, vec3(0.333));
+  vec3 rock = vec3(0.62, 0.57, 0.5) * (0.3 + 1.5 * grain) * (0.65 + 0.7 * dot(rockWide, vec3(0.333)));
+
+  // ledges: level strata, warped along the face, each darkest at its foot under a lighter lip; and cracks, thin dark lines that wander down it
+  const float warp = 2.0 * detailNoise(vec2(along.x * 0.17, modelPosition.z * 0.05) + 13.0);
+  const float strata = fract(modelPosition.z * 0.2 + warp + 0.5 * detailNoise(vec2(along.x * 0.3, 3.0)));
+  const float broken = smoothstep(0.4, 0.62, detailNoise(vec2(along.x * 0.33, modelPosition.z * 0.27) + 29.0));
+  const float ledge = (smoothstep(0.0, 0.05, strata) * (1.0 - smoothstep(0.05, 0.12, strata)) * 0.55 + smoothstep(0.9, 1.0, strata) * 0.4) * broken;
+  const float c1 = 1.0 - smoothstep(0.0, 0.012, abs(detailNoise(vec2(along.x * 0.8 + 0.3 * modelPosition.z, modelPosition.z * 0.35) + 91.0) - 0.5));
+  const float c2 = 1.0 - smoothstep(0.0, 0.018, abs(detailNoise(vec2(along.x * 2.1, modelPosition.z * 1.3) + 47.0) - 0.5));
+  rock *= 1.0 - 0.5 * ledge;
+  rock *= 1.0 - 0.55 * max(c1, 0.6 * c2);
+  rock *= 0.8 + 0.4 * patchy;
+
+  // its edge breaks up: the rock takes over from the ground early, so that the ground's own shade does not show at the edge
+  // the stage's color, which sets the road's tone to the ground's, is not the rock's
+  color = mix(color, rock / max(material.color.rgb, vec3(0.05)), steep);
+  alpha = max(alpha, smoothstep(0.0, 0.45, steep));
 
   return vec4(color, alpha);
 }
@@ -685,8 +709,8 @@ void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition
   }
 
   if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
-    // a detail stage is blended by its alpha, which alone gives way to the fade: its color is fogged as the ground under it is, and not taken toward
-    // the neutral color, which would darken it twice over in the fade, by the alpha it blends with and by the color it blends in
+    // a detail stage is blended by its alpha, which alone gives way to the fade: its color is fogged as the ground under it is, so that it keeps the ground's tone
+    // at any distance, and not taken toward the neutral color, which would darken it twice over in the fade, by the alpha it blends with and by the color it blends in
     color.rgb = mix(color.rgb, fogColor.rgb, fog);
     color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
     color.a *= fade;
