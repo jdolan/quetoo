@@ -387,6 +387,10 @@ static void G_AircraftMishap(const GameClient *cl) {
   G_Ai_Profile_Event(cl->ps.client, "MISHAP", "kinds=%d landing=%.2f scrape=%.2f", mishaps, landing, scrape);
 
   if (mishaps & (PM_MISHAP_WINGTIP | PM_MISHAP_FUSELAGE | PM_MISHAP_PROPELLER)) {
+    if (gameLevel.time - s->mishapTime > 3000) {
+      s->scraped = 0.f;
+    }
+    s->scraped += scrape;
     s->mishapTime = gameLevel.time;
   }
 
@@ -402,6 +406,13 @@ static void G_AircraftMishap(const GameClient *cl) {
 
   if (mishaps & PM_MISHAP_WINGTIP) {
     s->ailerons = Maxf(0.f, s->ailerons - .02f * scrape);
+
+    // a wing dragged along the ground far enough, as in a ground loop, is torn off
+    if (!s->broken && s->scraped > G_MISHAP_WING_SCRAPE) {
+      Vec3 right;
+      Vec3_Vectors(cl->ps.pmState.viewAngles, NULL, &right, NULL);
+      G_AircraftBreakWing(s, right.z < 0.f);
+    }
   }
 
   // a pilot is told once that the engine is gone for good: it will not turn over, and, with no health left, it

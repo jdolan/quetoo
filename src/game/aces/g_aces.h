@@ -172,6 +172,9 @@ typedef struct {
    */
   uint32_t mishapTime;
 
+  /** @brief How far, in metres, a wingtip, the fuselage or a propeller has dragged along the ground in this mishap. */
+  float scraped;
+
   /**
    * @brief How far the engine is starved of fuel, from 0, fed, to 1, out of it: how much of what its
    * carburettor holds negative g has carried away from its jet, by `Pm_FuelStarvation`.
@@ -1618,6 +1621,11 @@ int32_t G_AircraftZones(const GameEntity *target, const Vec3 point, const Vec3 d
 void G_AircraftHit(const GameEntity *bullet, const Vec3 point, const Vec3 normal);
 
 /**
+ * @brief Tears off the aircraft's right or left wing, as a long drag along the ground does.
+ */
+void G_AircraftBreakWing(GameAircraftState *s, bool right);
+
+/**
  * @brief An aircraft crashing: a burst of flame and smoke, where it struck, as violent as the velocity
  * it struck at, and the wreck that it leaves, or -1 for two that struck each other, which scatters its
  * wings and its tail. It is sent as it strikes, with the first frame that carries its wreck there.
@@ -1899,6 +1907,11 @@ void G_NearTrees(const Vec3 point, float radius, VegetationNearFunc func, void *
  * its damage, and a bullet or a crash is what breaks it up.
  */
 #define G_MISHAP_AIRFRAME_FLOOR .15f
+
+/**
+ * @brief The distance, in metres, that a wingtip drags along the ground before the wing is torn off.
+ */
+#define G_MISHAP_WING_SCRAPE 12.f
 
 /**
  * @brief Gives the artillery piece's entity its box, which does not turn, about the piece turned to the

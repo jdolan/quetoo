@@ -560,6 +560,8 @@ static Vec3 wingWakes[2];
  * @brief How far over its back an aircraft is turned, as its up axis's height, when it lies on the ground as an
  * aircraft turned over does: it lies on the top of what it has, and does not move.
  */
+#define PM_TIP_REACH .1f   // how far, in metres, a wingtip or a nose may turn into the ground
+
 #define PM_OVERTURNED -.25f
 
 /**
@@ -981,6 +983,29 @@ static bool Pm_IsGround(const PMoveAircraft *a, const CollisionTrace trace, cons
   }
 
   return trace.plane.normal.z > PM_STEP_NORMAL;
+}
+
+/**
+ * @return How far, in metres, the aircraft's extremities reach into the world at an attitude, the deepest of them, traced
+ * from its middle. The ground it may stand on level, on its wheels and its skid, is not counted.
+ */
+static float Pm_Penetration(const PMoveAircraft *a, const Vec3 forward, const Vec3 right, const Vec3 up) {
+
+  const Vec3 origin = pm->s.origin;
+  float deepest = 0.f;
+
+  for (int32_t i = 0; i < a->numExtremities; i++) {
+    const Vec3 offset = Pm_BodyOffset(a->extremities[i], forward, right, up);
+    const CollisionTrace trace = pm->Trace(origin, Vec3_Add(origin, offset), Box3_Zero());
+    if (trace.fraction < 1.f && !Pm_IsGround(a, trace, Vec3_Add(origin, offset))) {
+      continue;
+    }
+    if (trace.fraction < 1.f || trace.startSolid) {
+      deepest = Maxf(deepest, (trace.startSolid ? 1.f : 1.f - trace.fraction) * Vec3_Length(offset));
+    }
+  }
+
+  return deepest;
 }
 
 /**
@@ -2244,6 +2269,24 @@ static void Pm_FlightStep(void) {
     drive = hypotf(ahead, abeam * PM_GEAR_STATIC * rolling / Maxf(grips, FLT_EPSILON)) / mass;
 
     Pm_RestOnGear(a, forward, right, up);
+  }
+
+  // slowly, below the speed that a strike wrecks it at, the ground holds it: a wingtip, its nose or its propeller does
+  // not turn deeper into the ground, and the aircraft stops turning where it touches and rests there, the stick working
+  // against it as it will, and the drag of what touches is its damage
+  if (!(pm->s.flags & PMF_CRASHED) && Vec3_Length(pm->s.velocity) <= PM_SCRAPE_WRECK * a->stallSpeed) {
+
+    Vec3 f, r, u;
+    Vec3_Vectors(pm->s.viewAngles, &f, &r, &u);
+
+    // not as it lands on its wheels and its skid, wings level, with its nose up
+    const bool tipped = fabsf(Pm_Roll(right, up)) > 20.f || forward.z < -sinf(Radians(15.f));
+
+    if (tipped && Pm_Penetration(a, forward, right, up) > PM_TIP_REACH && Pm_Penetration(a, forward, right, up) > Pm_Penetration(a, f, r, u)) {
+      forward = f, right = r, up = u;
+      pm->s.angularVelocity = Vec3_Zero();
+      mishaps |= fabsf(Pm_Roll(right, up)) > 20.f ? PM_MISHAP_WINGTIP : PM_MISHAP_FUSELAGE;
+    }
   }
 
   pm->s.viewAngles = Pm_Angles(forward, right, up);
