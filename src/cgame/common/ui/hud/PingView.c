@@ -61,10 +61,12 @@ static void updateBindings(View *self, ident data) {
 
     View *value = (View *) this->counterView.value;
 
-    if (lagging) {
-      $(value, addClassName, "lagging");
-    } else {
-      $(value, removeClassName, "lagging");
+    if (lagging != $(value, hasClassName, "lagging")) {
+      if (lagging) {
+        $(value, addClassName, "lagging");
+      } else {
+        $(value, removeClassName, "lagging");
+      }
     }
   }
 
