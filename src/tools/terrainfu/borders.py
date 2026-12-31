@@ -19,11 +19,6 @@ NONE, HEDGE, WALL, ORCHARD = 0, 1, 2, 3
 VERSION = 2
 
 
-def _hash(a, b, key: int):
-  from .detail import hash_keys
-  return hash_keys(np.minimum(a, b), np.maximum(a, b), np.full(np.shape(a), key))
-
-
 def _clip(p, q, half: float):
   """The part of segment p-q inside the square of half-size `half` about the origin (Liang-Barsky), as (p, q), or None."""
   t0, t1 = 0.0, 1.0
