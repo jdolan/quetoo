@@ -838,7 +838,7 @@ int32_t testGroundLoads;
  * @see tests_g_aces.h
  */
 int64_t Test_LoadGround(const char *filename, void **buffer) {
-  if (strcmp(filename, "charts/test/teams.dat")) {
+  if (strcmp(filename, "charts/fixture/teams.dat")) {
     return -1;
   }
 
