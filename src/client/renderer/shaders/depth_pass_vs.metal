@@ -3,75 +3,75 @@
 
 using namespace metal;
 
-struct Voxels
+struct _13
 {
-    float4 mins;
-    float4 maxs;
-    float4 viewCoordinate;
-    float4 size;
+    float4 _m0;
+    float4 _m1;
+    float4 _m2;
+    float4 _m3;
 };
 
-struct DirectionalLight
+struct _21
 {
-    float4 direction;
-    float4 color;
-    float4 texels[2];
-    int cascades;
-    int layer;
-    float clouds;
-    float fade;
-    float4x4 shadows[8];
+    float4 _m0;
+    float4 _m1;
+    float4 _m2[2];
+    int _m3;
+    int _m4;
+    float _m5;
+    float _m6;
+    float4x4 _m7[8];
 };
 
-struct uniformsBlock
+struct _23
 {
-    int4 viewport;
-    float4x4 projection3D;
-    float4x4 view;
-    float4x4 skyProjection;
-    float4x4 lightProjection;
-    Voxels voxels;
-    float4 fogColor;
-    float4 fogParams;
-    float4 fogBounds;
-    float2 depthRange;
-    int viewType;
-    int ticks;
-    packed_float3 ambient;
-    float modulate;
-    float saturation;
-    float caustics;
-    float ambientOcclusion;
-    float lightingDistance;
-    int shadowSamples;
-    int parallaxShadow;
-    float parallaxSamples;
-    float parallaxShadowSamples;
-    int parallaxRefineSteps;
-    int editor;
-    int developer;
-    int wireframe;
-    int drawVoxels;
-    int numDirectionalLights;
-    float2 fogHorizon;
-    DirectionalLight directionalLights[2];
-    float4 skyTint;
-    float4 sunDirection;
-    float4 sunColor;
-    float4 sunGlow;
-    float fogOpacity;
-    float fogCeiling;
-    float fogAbove;
-    float fogFalloff;
-    float4 moonDirection;
-    float4 moonColor;
-    float4 cloudShadowMap;
-    float4 cloudShadowProjection;
+    int4 _m0;
+    float4x4 _m1;
+    float4x4 _m2;
+    float4x4 _m3;
+    float4x4 _m4;
+    _13 _m5;
+    float4 _m6;
+    float4 _m7;
+    float4 _m8;
+    float2 _m9;
+    int _m10;
+    int _m11;
+    packed_float3 _m12;
+    float _m13;
+    float _m14;
+    float _m15;
+    float _m16;
+    float _m17;
+    int _m18;
+    int _m19;
+    float _m20;
+    float _m21;
+    int _m22;
+    int _m23;
+    int _m24;
+    int _m25;
+    int _m26;
+    int _m27;
+    float2 _m28;
+    _21 _m29[2];
+    float4 _m30;
+    float4 _m31;
+    float4 _m32;
+    float4 _m33;
+    float _m34;
+    float _m35;
+    float _m36;
+    float _m37;
+    float4 _m38;
+    float4 _m39;
+    float4 _m40;
+    float4 _m41;
 };
 
-struct localsBlock
+struct _30
 {
-    float4x4 model;
+    float4x4 _m0;
 };
 
 struct main0_out
@@ -81,15 +81,15 @@ struct main0_out
 
 struct main0_in
 {
-    float3 inPosition [[attribute(0)]];
+    float3 m_48 [[attribute(0)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant uniformsBlock& _25 [[buffer(0)]], constant localsBlock& _32 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant _23& _25 [[buffer(0)]], constant _30& _32 [[buffer(1)]])
 {
     main0_out out = {};
-    float4x4 viewModel = _25.view * _32.model;
-    float4x4 _46 = _25.projection3D * viewModel;
-    float4 _54 = float4(in.inPosition, 1.0);
+    float4x4 _36 = _25._m2 * _32._m0;
+    float4x4 _46 = _25._m1 * _36;
+    float4 _54 = float4(in.m_48, 1.0);
     float4 _55 = _46 * _54;
     out.gl_Position = _55;
     return out;
