@@ -23,6 +23,7 @@
 #include "cg_aces_placement.h"
 #include "bg_vegetation.h"
 #include "bg_hedges.h"
+#include <sys/resource.h>
 
 Quetoo quetoo;
 
@@ -799,16 +800,24 @@ START_TEST(check_Hedges_Place) {
   ck_assert_ptr_nonnull(hedges);
 
   int32_t bushes = 0, walls = 0, ends = 0;
-  for (int32_t i = 0; i < hedges->numPieces; i++) {
-    const HedgePiece *p = &hedges->pieces[i];
-    ck_assert_float_eq(0.f, p->origin.z);
-    ck_assert_msg(p->origin.y < 1.f || fabsf(p->origin.y - 50.f) < .1f, "piece off its line at %.2f", p->origin.y);
-    if (p->model <= HEDGE_MODEL_BUSH4) {
-      bushes++;
-    } else if (p->model == HEDGE_MODEL_WALL_END) {
-      ends++;
-    } else {
-      walls++;
+  HedgePiece *pieces = malloc(4096 * sizeof(HedgePiece));
+
+  // the cell that the origin is a corner of, and its three neighbours
+  for (int32_t cy = -1; cy <= 0; cy++) {
+    for (int32_t cx = -1; cx <= 0; cx++) {
+      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, pieces, 4096);
+      for (int32_t i = 0; i < n; i++) {
+        const HedgePiece *p = &pieces[i];
+        ck_assert_float_eq(0.f, p->origin.z);
+        ck_assert_msg(p->origin.y < 1.f || fabsf(p->origin.y - 50.f) < .1f, "piece off its line at %.2f", p->origin.y);
+        if (p->model <= HEDGE_MODEL_BUSH4) {
+          bushes++;
+        } else if (p->model == HEDGE_MODEL_WALL_END) {
+          ends++;
+        } else {
+          walls++;
+        }
+      }
     }
   }
 
@@ -820,16 +829,71 @@ START_TEST(check_Hedges_Place) {
   ck_assert_int_le(walls, 10);
   ck_assert_int_eq(ends, 2);
 
-  const uint64_t hash = Hedges_Hash(hedges);
+  // the same file places the same pieces, and a cell places the same whatever else is placed
+  const uint64_t hash = Hedges_Hash(hedges, &imports, -1, -1, 0, 0);
   Hedges *again = Hedges_Load(data, size, &imports);
-  ck_assert_uint_eq(hash, Hedges_Hash(again));
+  ck_assert_uint_eq(hash, Hedges_Hash(again, &imports, -1, -1, 0, 0));
+  ck_assert_uint_ne(hash, 0);
 
+  free(pieces);
   Hedges_Free(hedges, &imports);
   Hedges_Free(again, &imports);
 
   // a file of another version has none
   data[0] = 2;
   ck_assert_ptr_null(Hedges_Load(data, size, &imports));
+} END_TEST
+
+/**
+ * @brief The time and the memory of placing the hedges of a map as large as Cappy's, against a real map's collision
+ * model, when `HEDGES_BENCH_BSP` names a BSP file: 560 km of hedge in segments of 400 m, some 470,000 bushes.
+ */
+START_TEST(check_Hedges_Bench) {
+
+  const bool mock = getenv("HEDGES_BENCH_MOCK") != NULL;
+  if (!mock) {
+    return;
+  }
+
+  const float half = 8112.f;
+  const int32_t count = 1400;
+  byte *data = malloc(8 + count * 17);
+  const uint32_t head[2] = { HEDGES_VERSION, (uint32_t) count };
+  memcpy(data, head, 8);
+  srand(1);
+  for (int32_t i = 0; i < count; i++) {
+    const float x = (rand() / (float) RAND_MAX * 2.f - 1.f) * half, y = (rand() / (float) RAND_MAX * 2.f - 1.f) * half;
+    const float a = rand() / (float) RAND_MAX * 6.28f;
+    const float v[4] = { x, y, x + 400.f * cosf(a), y + 400.f * sinf(a) };
+    memcpy(data + 8 + i * 17, v, 16);
+    data[8 + i * 17 + 16] = HEDGE_BUSHES;
+  }
+
+  const HedgesImports imports = { .trace = Test_VegetationTrace, .allocate = malloc, .deallocate = free };
+
+  struct rusage before, after;
+  getrusage(RUSAGE_SELF, &before);
+  const uint64_t start = SDL_GetTicksNS();
+  Hedges *hedges = Hedges_Load(data, 8 + count * 17, &imports);
+  const uint64_t loaded = SDL_GetTicksNS() - start;
+  getrusage(RUSAGE_SELF, &after);
+
+  // every cell of the map, as a flight over all of it would place them
+  HedgePiece *pieces = malloc(4096 * sizeof(HedgePiece));
+  int64_t total = 0;
+  int32_t most = 0;
+  const uint64_t placing = SDL_GetTicksNS();
+  for (int32_t cy = -32; cy < 32; cy++) {
+    for (int32_t cx = -32; cx < 32; cx++) {
+      const int32_t n = Hedges_PlaceCell(hedges, &imports, cx, cy, pieces, 4096);
+      total += n;
+      most = Maxi(most, n);
+    }
+  }
+  const uint64_t ns = SDL_GetTicksNS() - placing;
+
+  printf("HEDGES BENCH: %d runs read in %.1f ms, peak resident grew %.1f MB; %" PRId64 " pieces placed in %.1f ms, at most %d to a cell\n",
+         hedges->numRuns, loaded / 1e6, (after.ru_maxrss - before.ru_maxrss) / 1048576.0, total, ns / 1e6, most);
 } END_TEST
 
 /**
@@ -899,6 +963,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Vegetation_Slope);
   tcase_add_test(tcase, check_Vegetation_KeepsClearOfModels);
   tcase_add_test(tcase, check_Hedges_Place);
+  tcase_add_test(tcase, check_Hedges_Bench);
 
   Suite *suite = suite_create("check_aces_placement");
   suite_add_tcase(suite, tcase);

@@ -26,15 +26,28 @@
  * @file
  * @brief The hedges and dry stone walls along the fields' borders, which the client game alone draws, from the map's
  * `charts/<map>/borders.dat`: the bushes and pieces of wall that `Hedges_Load` places, drawn instanced, an entity for each
- * model in each cell of the ground, which the renderer culls by its bounds and fades out at `CG_HEDGE_DISTANCE`.
+ * model in each cell of the ground near the camera, which the renderer culls by its bounds and fades out at `CG_HEDGE_DISTANCE`.
+ * A cell is placed as the camera comes near it, and let go as it leaves, so that the map's 470,000 bushes are not placed at its
+ * start.
  */
 
 /**
- * @brief How far, in metres, the hedges and walls are drawn, and the edge of the cells that they are drawn in. Beyond that
- * the painted ground carries on.
+ * @brief How far, in metres, the hedges and walls are drawn, which is as near as a cell is placed, and how far beyond that a
+ * cell is kept before it is let go. Beyond the first the painted ground carries on.
  */
 #define CG_HEDGE_DISTANCE 400.f
-#define CG_HEDGE_CELL 128.f
+#define CG_HEDGE_KEEP 560.f
+
+/**
+ * @brief The cells placed in a frame at most, which spreads a flight over a new cell's worth of hedges over a few.
+ */
+#define CG_HEDGE_PER_FRAME 2
+
+/**
+ * @brief The most pieces a cell holds, and the cells held.
+ */
+#define CG_HEDGE_MAX_PIECES 4096
+#define CG_HEDGE_MAX_CELLS 128
 
 /**
  * @brief One model's pieces in one cell, as the instances of one entity.
@@ -44,12 +57,22 @@ typedef struct {
   RenderEntity entity;
 } CGameHedgeGroup;
 
+/**
+ * @brief A cell that is placed, with the groups drawn in it.
+ */
+typedef struct {
+  bool used;
+  int32_t cx, cy;
+  CGameHedgeGroup groups[HEDGE_NUM_MODELS];
+} CGameHedgeCell;
+
 static struct {
   Hedges *hedges;
+  HedgesImports imports;
   const RenderModel *models[HEDGE_NUM_MODELS];
-  CGameHedgeGroup *groups;
-  int32_t numGroups;
-  int64_t numPieces;
+  CGameHedgeCell cells[CG_HEDGE_MAX_CELLS];
+  HedgePiece *pieces;
+  RenderInstance *instances;
 } module;
 
 /**
@@ -67,19 +90,17 @@ static CollisionTrace Cg_hedges_trace(const Vec3 start, const Vec3 end, const Bo
 }
 
 /**
- * @brief A piece, with the group that it stands in, for sorting.
+ * @brief Lets go of a cell's instances.
  */
-typedef struct {
-  int64_t key;
-  int32_t index;
-} CGameHedgeKey;
+static void Cg_hedges_release(CGameHedgeCell *cell) {
 
-/**
- * @brief Orders pieces by the cell and the model that they stand in, which a group is made of.
- */
-static int Cg_hedges_compare(const void *a, const void *b) {
-  const CGameHedgeKey *ka = a, *kb = b;
-  return ka->key < kb->key ? -1 : ka->key > kb->key ? 1 : 0;
+  for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
+    if (cell->groups[m].buffer) {
+      cgi.FreeInstanceBuffer(cell->groups[m].buffer);
+    }
+  }
+
+  memset(cell, 0, sizeof(*cell));
 }
 
 /**
@@ -87,9 +108,9 @@ static int Cg_hedges_compare(const void *a, const void *b) {
  */
 void Cg_ClearHedges(void) {
 
-  for (int32_t i = 0; i < module.numGroups; i++) {
-    if (module.groups[i].buffer) {
-      cgi.FreeInstanceBuffer(module.groups[i].buffer);
+  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
+    if (module.cells[i].used) {
+      Cg_hedges_release(&module.cells[i]);
     }
   }
 
@@ -97,7 +118,60 @@ void Cg_ClearHedges(void) {
 }
 
 /**
- * @brief Places the level's hedges and builds their instances, as the level loads, once its models are.
+ * @brief Places a cell's hedges and walls, and makes an entity of each model that stands in it.
+ * @return False if there is no room for it among the cells held.
+ */
+static bool Cg_hedges_place(int32_t cx, int32_t cy) {
+
+  CGameHedgeCell *cell = NULL;
+  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS && !cell; i++) {
+    cell = module.cells[i].used ? NULL : &module.cells[i];
+  }
+
+  if (!cell) {
+    return false;
+  }
+
+  *cell = (CGameHedgeCell) { .used = true, .cx = cx, .cy = cy };
+
+  const int32_t count = Hedges_PlaceCell(module.hedges, &module.imports, cx, cy, module.pieces, CG_HEDGE_MAX_PIECES);
+
+  for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
+
+    int32_t n = 0;
+    for (int32_t i = 0; i < count; i++) {
+      const HedgePiece *piece = &module.pieces[i];
+      if (piece->model == (HedgeModel) m) {
+        module.instances[n++] = (RenderInstance) {
+          .origin = piece->origin,
+          .angles = MakeVec3(0.f, piece->yaw, 0.f),
+          .scale = piece->scale,
+          .color = Vec4_One(),
+        };
+      }
+    }
+
+    if (!n || !module.models[m]) {
+      continue;
+    }
+
+    CGameHedgeGroup *group = &cell->groups[m];
+    group->buffer = cgi.CreateInstanceBuffer(module.instances, n);
+    group->entity = (RenderEntity) {
+      .id = group,
+      .model = module.models[m],
+      .scale = 1.f,
+      .lerp = 1.f,
+      .color = Vec4_One(),
+      .instances = group->buffer,
+    };
+  }
+
+  return true;
+}
+
+/**
+ * @brief Prepares the level's hedges as it loads, once its models are: reads the borders file, which places nothing yet.
  */
 static void Cg_misc_hedges_PostInit(void) {
 
@@ -115,17 +189,13 @@ static void Cg_misc_hedges_PostInit(void) {
     return;
   }
 
-  cgi.LoadingProgress(-1, "hedges");
-
-  const uint64_t start = SDL_GetTicksNS();
-
-  const HedgesImports imports = {
+  module.imports = (HedgesImports) {
     .trace = Cg_hedges_trace,
     .allocate = Cg_hedges_alloc,
     .deallocate = cgi.Free,
   };
 
-  module.hedges = Hedges_Load(data, (size_t) size, &imports);
+  module.hedges = Hedges_Load(data, (size_t) size, &module.imports);
   cgi.FreeFile(data);
 
   if (!module.hedges) {
@@ -140,64 +210,10 @@ static void Cg_misc_hedges_PostInit(void) {
     }
   }
 
-  const int32_t count = module.hedges->numPieces;
-  module.numPieces = count;
+  module.pieces = cgi.Malloc(CG_HEDGE_MAX_PIECES * sizeof(HedgePiece), MEM_TAG_CGAME_LEVEL);
+  module.instances = cgi.Malloc(CG_HEDGE_MAX_PIECES * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL);
 
-  CGameHedgeKey *keys = cgi.Malloc(Maxi(count, 1) * sizeof(CGameHedgeKey), MEM_TAG_CGAME_LEVEL);
-  for (int32_t i = 0; i < count; i++) {
-    const HedgePiece *piece = &module.hedges->pieces[i];
-    const int64_t cell = Cg_EntityInstancedKey(piece->origin, CG_HEDGE_CELL);
-    keys[i] = (CGameHedgeKey) { .key = cell * HEDGE_NUM_MODELS + piece->model, .index = i };
-  }
-  qsort(keys, count, sizeof(CGameHedgeKey), Cg_hedges_compare);
-
-  int32_t groups = 0;
-  for (int32_t i = 0; i < count; i++) {
-    groups += !i || keys[i].key != keys[i - 1].key;
-  }
-
-  module.groups = cgi.Malloc(Maxi(groups, 1) * sizeof(CGameHedgeGroup), MEM_TAG_CGAME_LEVEL);
-
-  RenderInstance *instances = cgi.Malloc(Maxi(count, 1) * sizeof(RenderInstance), MEM_TAG_CGAME_LEVEL);
-
-  for (int32_t i = 0; i < count; ) {
-
-    int32_t n = 0;
-    const int64_t key = keys[i].key;
-    HedgeModel model = HEDGE_NUM_MODELS;
-
-    for (; i < count && keys[i].key == key; i++) {
-      const HedgePiece *piece = &module.hedges->pieces[keys[i].index];
-      model = piece->model;
-      instances[n++] = (RenderInstance) {
-        .origin = piece->origin,
-        .angles = MakeVec3(0.f, piece->yaw, 0.f),
-        .scale = piece->scale,
-        .color = Vec4_One(),
-      };
-    }
-
-    if (!module.models[model]) {
-      continue;
-    }
-
-    CGameHedgeGroup *group = &module.groups[module.numGroups++];
-    group->buffer = cgi.CreateInstanceBuffer(instances, n);
-    group->entity = (RenderEntity) {
-      .id = group,
-      .model = module.models[model],
-      .scale = 1.f,
-      .lerp = 1.f,
-      .color = Vec4_One(),
-      .instances = group->buffer,
-    };
-  }
-
-  cgi.Free(instances);
-  cgi.Free(keys);
-
-  Cg_Debug("hedges: %d segments, %.0f m, %d pieces in %d groups, in %.1f ms\n", module.hedges->numSegments,
-           module.hedges->metres, count, module.numGroups, (SDL_GetTicksNS() - start) / 1e6);
+  Cg_Debug("hedges: %d segments, %d runs, %.0f m\n", module.hedges->numSegments, module.hedges->numRuns, module.hedges->metres);
 }
 
 /**
@@ -205,11 +221,60 @@ static void Cg_misc_hedges_PostInit(void) {
  */
 void Cg_AddHedges(void) {
 
-  const float distance = CG_HEDGE_DISTANCE * cgameUnitsPerMetre;
+  if (!module.hedges) {
+    return;
+  }
 
-  for (int32_t i = 0; i < module.numGroups; i++) {
-    module.groups[i].entity.fadeDistance = distance;
-    cgi.AddEntity(cgi.view, &module.groups[i].entity);
+  const Vec3 eye = cgi.view->origin;
+  const float units = cgameUnitsPerMetre;
+
+  // let go the cells that are far behind, as the aircraft leaves them
+  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
+    CGameHedgeCell *cell = &module.cells[i];
+    if (!cell->used) {
+      continue;
+    }
+    const float dx = Maxf(0.f, Maxf(cell->cx * HEDGE_CELL * units - eye.x, eye.x - (cell->cx + 1) * HEDGE_CELL * units));
+    const float dy = Maxf(0.f, Maxf(cell->cy * HEDGE_CELL * units - eye.y, eye.y - (cell->cy + 1) * HEDGE_CELL * units));
+    if (hypotf(dx, dy) > CG_HEDGE_KEEP * units) {
+      Cg_hedges_release(cell);
+    }
+  }
+
+  // place the cells that come within the distance, a few to a frame
+  const float reach = CG_HEDGE_DISTANCE * units;
+  const int32_t x0 = (int32_t) floorf((eye.x - reach) / (HEDGE_CELL * units)), x1 = (int32_t) floorf((eye.x + reach) / (HEDGE_CELL * units));
+  const int32_t y0 = (int32_t) floorf((eye.y - reach) / (HEDGE_CELL * units)), y1 = (int32_t) floorf((eye.y + reach) / (HEDGE_CELL * units));
+
+  int32_t placed = 0;
+  for (int32_t y = y0; y <= y1 && placed < CG_HEDGE_PER_FRAME; y++) {
+    for (int32_t x = x0; x <= x1 && placed < CG_HEDGE_PER_FRAME; x++) {
+
+      const float dx = Maxf(0.f, Maxf(x * HEDGE_CELL * units - eye.x, eye.x - (x + 1) * HEDGE_CELL * units));
+      const float dy = Maxf(0.f, Maxf(y * HEDGE_CELL * units - eye.y, eye.y - (y + 1) * HEDGE_CELL * units));
+      if (hypotf(dx, dy) > reach) {
+        continue;
+      }
+
+      bool held = false;
+      for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS && !held; i++) {
+        held = module.cells[i].used && module.cells[i].cx == x && module.cells[i].cy == y;
+      }
+
+      if (!held && Cg_hedges_place(x, y)) {
+        placed++;
+      }
+    }
+  }
+
+  for (int32_t i = 0; i < CG_HEDGE_MAX_CELLS; i++) {
+    for (int32_t m = 0; m < HEDGE_NUM_MODELS; m++) {
+      CGameHedgeGroup *group = &module.cells[i].groups[m];
+      if (group->buffer) {
+        group->entity.fadeDistance = reach;
+        cgi.AddEntity(cgi.view, &group->entity);
+      }
+    }
   }
 }
 

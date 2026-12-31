@@ -102,12 +102,34 @@ typedef struct {
 } HedgePiece;
 
 /**
- * @brief The level's hedges.
+ * @brief The edge, in metres, of the cells that the hedges are placed and drawn in, as the player comes near them: a map of
+ * Cappy's size holds some 470,000 bushes, whose placing, a trace to the ground for each, is not done all at once.
+ */
+#define HEDGE_CELL 256.f
+
+/**
+ * @brief The length, in metres, of a run of a hedge, which is placed whole by a hash of its own, so that a cell places
+ * the same bushes whatever else is placed.
+ */
+#define HEDGE_RUN 16.f
+
+/**
+ * @brief A part of a segment that is placed as one: a run of bushes, or a piece of wall.
  */
 typedef struct {
-  HedgePiece *pieces;
-  int32_t numPieces;
+  int64_t key; // the cell that the run's middle stands in
+  int32_t segment;
+  int32_t run;
+} HedgeRun;
+
+/**
+ * @brief The level's hedges: the segments, and their runs sorted by the cell they stand in.
+ */
+typedef struct {
+  HedgeSegment *segments;
   int32_t numSegments;
+  HedgeRun *runs;
+  int32_t numRuns;
   float metres; // the length of hedge and wall, for the report
 } Hedges;
 
@@ -125,8 +147,8 @@ typedef struct {
 } HedgesImports;
 
 /**
- * @brief Reads a borders file's segments, and places along them every bush and piece of wall, standing on the ground
- * beneath them. A segment with no ground beneath it, or on a slope too steep to hold a hedge, places none there.
+ * @brief Reads a borders file's segments, and sorts what is to be placed along them into the cells that it stands in.
+ * Nothing is placed yet.
  * @return The hedges, or `NULL` if the data is not a borders file of this version, or empty. Freed by `Hedges_Free`.
  */
 Hedges *Hedges_Load(const void *data, size_t size, const HedgesImports *imports);
@@ -137,6 +159,20 @@ Hedges *Hedges_Load(const void *data, size_t size, const HedgesImports *imports)
 void Hedges_Free(Hedges *hedges, const HedgesImports *imports);
 
 /**
- * @return A hash of the placed pieces, which a client and a server compare.
+ * @return The key of the cell that the point stands in.
  */
-uint64_t Hedges_Hash(const Hedges *hedges);
+int64_t Hedges_CellKey(int32_t cx, int32_t cy);
+
+/**
+ * @brief Places the bushes and the pieces of wall that stand in a cell, on the ground beneath them. A place with no ground, or
+ * on a slope too steep to hold a hedge, has none.
+ * @param cx The cell's index east, a multiple of `HEDGE_CELL` from the origin, and `cy` its index north.
+ * @param out Room for `max` pieces.
+ * @return The number placed.
+ */
+int32_t Hedges_PlaceCell(const Hedges *hedges, const HedgesImports *imports, int32_t cx, int32_t cy, HedgePiece *out, int32_t max);
+
+/**
+ * @return A hash of the pieces placed in the cells from `lo` to `hi` inclusive, which a client and a server compare.
+ */
+uint64_t Hedges_Hash(const Hedges *hedges, const HedgesImports *imports, int32_t loX, int32_t loY, int32_t hiX, int32_t hiY);
