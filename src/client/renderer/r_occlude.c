@@ -35,6 +35,16 @@
 RenderOcclusion renderOcclusion;
 
 /**
+ * @brief How far the view may move from where its occlusion results were drawn before they are
+ * not trusted, in units. A result is a block's visibility from one point, and it is read some
+ * frames after it is drawn. A turn does not change it, for a block outside the frustum that drew
+ * it reads as visible, but a cut of the camera does: the blocks that the old place could not see
+ * would stay hidden from the new one until its own results came back, a few frames, and the
+ * ground between would not be drawn.
+ */
+#define OCCLUSION_RESULT_RANGE (BSP_VOXEL_SIZE * 4.f)
+
+/**
  * @brief Compacts this frame's world block query bounds by visibility, so that
  * `R_OccludeBox` visits only the blocks each of its passes cares about.
  */
@@ -265,8 +275,11 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
 
       renderOcclusion.numQueriesDownloaded = 0;
 
+      renderOcclusion.resultOrigin = renderOcclusion.drawOrigin;
+
       if (r_occlude->integer && renderOcclusion.numQueries) {
         R_DrawOcclusionQueries_(view, commands);
+        renderOcclusion.drawOrigin = view->origin;
 
         CopyPass *pass = $(commands, beginCopyPass);
         $(pass, downloadQueryResults, renderOcclusion.pool, 0, renderOcclusion.numQueries, &(SDL_GPUTransferBufferLocation) {
@@ -278,6 +291,9 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
       }
     }
   }
+
+  // results drawn from somewhere the view has left read every block as visible, until its own return
+  const bool moved = Vec3_Distance(view->origin, renderOcclusion.resultOrigin) > OCCLUSION_RESULT_RANGE;
 
   RenderOcclusionQuery *q = renderOcclusion.queries;
   for (int32_t i = 0; i < renderOcclusion.numQueries; i++, q++) {
@@ -293,7 +309,7 @@ void R_DrawOcclusionQueries(const RenderView *view, CommandBuffer *commands) {
       } else if (R_CullBox(view, q->bounds)) {
         q->result = false;
         q->culled = true;
-      } else if (wasCulled) {
+      } else if (wasCulled || moved) {
         q->result = true;
       }
     }
