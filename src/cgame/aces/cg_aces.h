@@ -154,6 +154,7 @@ extern Cvar *cg_grassDensity;
  */
 extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
+extern Cvar *cg_hedgeDistance;
 
 /**
  * @return The `sway` of an entity of plants that lean downwind by the share `lean` of their height for each metre per second
@@ -1537,6 +1538,16 @@ extern const CGameEntityClass cgameMiscHedges;
  * @brief Adds the hedges and walls along the fields' borders to the view, to their own distance.
  */
 void Cg_AddHedges(void);
+
+/**
+ * @brief Adds the orchards' trees, which the level's borders file plants, to the view: they are trees, drawn as the others are.
+ */
+void Cg_AddOrchards(void);
+
+/**
+ * @brief Forgets the orchards as a level ends.
+ */
+void Cg_ClearOrchards(void);
 
 /**
  * @brief Forgets the level's hedges, as the level is left.

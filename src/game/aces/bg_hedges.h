@@ -33,13 +33,6 @@
  */
 
 /**
- * @brief The file's version and its layout, as `terrainfu`'s `borders.write_borders_dat` writes it: the version and then the
- * count of segments as 32-bit integers, then each segment's four 32-bit floats, `x1 y1 x2 y2`, in world units with y to
- * the north, and its kind as a byte, all little endian.
- */
-#define HEDGES_VERSION 1
-
-/**
  * @brief What a segment is: a border that has none, a hedge of bushes, or a dry stone wall.
  */
 typedef enum {

@@ -365,6 +365,66 @@ static void Cg_misc_vegetation_Init(CGameEntity *self) {
 }
 
 /**
+ * @brief The orchards' trees, which the level's borders file plants along its rows, and which no entity of the map defines: the
+ * state and the entity that stand in for one, so that they are placed, instanced, swayed and drawn as the other trees are.
+ */
+static CGameEntity orchardSelf;
+
+/**
+ * @brief Plants the level's orchards, as the game does, and instances them. A level with none has no species of the kind.
+ */
+static void Cg_PlantOrchards(void) {
+
+  memset(&orchardSelf, 0, sizeof(orchardSelf));
+
+  for (int32_t s = 0; s < woods->numSpecies; s++) {
+
+    VegetationSpecies *species = &woods->species[s];
+    if (!species->rows) {
+      continue;
+    }
+
+    CGameMiscVegetation *vegetation = cgi.Malloc(sizeof(CGameMiscVegetation), MEM_TAG_CGAME_LEVEL);
+    memset(vegetation, 0, sizeof(*vegetation));
+
+    vegetation->species = species;
+    vegetation->instancedModels = -1;
+    vegetation->model = cgi.LoadModel(species->model);
+
+    orchardSelf = (CGameEntity) { .clazz = &cgameMiscVegetation, .data = vegetation };
+
+    if (!vegetation->model) {
+      Cg_Warn("orchards: Failed to load %s\n", species->model);
+      continue;
+    }
+
+    vegetation->modelHeight = vegetation->model->bounds.maxs.z;
+
+    Cg_misc_vegetation_place(&orchardSelf);
+    Cg_misc_vegetation_instanced_fill(&orchardSelf);
+  }
+}
+
+static void Cg_misc_vegetation_Think(CGameEntity *self);
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_AddOrchards(void) {
+
+  if (orchardSelf.data) {
+    Cg_misc_vegetation_Think(&orchardSelf);
+  }
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_ClearOrchards(void) {
+  memset(&orchardSelf, 0, sizeof(orchardSelf));
+}
+
+/**
  * @brief Places the trees as the level loads, as the game does, and instances them, once the map's models are
  * all loaded, so that the loading screen hides the traces.
  */
@@ -372,8 +432,9 @@ static void Cg_misc_vegetation_PostInit(void) {
 
   cgi.LoadingProgress(-1, "vegetation");
 
-  char terrain[MAX_QPATH];
+  char terrain[MAX_QPATH], borders[MAX_QPATH];
   Cg_LevelFile(terrain, sizeof(terrain), "charts", "terrain");
+  Cg_LevelFile(borders, sizeof(borders), "charts", "borders.dat");
 
   woods = Vegetation_Load(&(const VegetationImports) {
     .bsp = cgi.Bsp(),
@@ -382,6 +443,9 @@ static void Cg_misc_vegetation_PostInit(void) {
     .loadSurface = cgi.LoadSurface,
     .freeSurface = SDL_DestroySurface,
     .terrainMask = terrain,
+    .borders = borders,
+    .loadFile = cgi.LoadFile,
+    .freeFile = cgi.FreeFile,
     .allocate = Cg_misc_vegetation_alloc,
     .deallocate = cgi.Free,
     .warn = Cg_misc_vegetation_warn,
@@ -417,6 +481,8 @@ static void Cg_misc_vegetation_PostInit(void) {
     Cg_misc_vegetation_place(self);
     Cg_misc_vegetation_instanced_fill(self);
   }
+
+  Cg_PlantOrchards();
 
   const int64_t numTrees = Vegetation_NumTrees(woods);
   const uint64_t hash = Vegetation_Hash(woods);
