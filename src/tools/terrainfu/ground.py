@@ -2217,6 +2217,10 @@ def save(rgb, path: str, quality: int):
 
 
 def run(args) -> int:
+  # the detail map and the borders' lines are made from the plan that `terrainfu tiles` draws; this painter has no use for them and would leave the old ones standing
+  for flag, value in (("--detail-image", getattr(args, "detail_image", None)), ("--borders-dat", getattr(args, "borders_dat", None))):
+    if value:
+      raise SystemExit(f"terrainfu ground: {flag} is written by `terrainfu tiles` alone (acemap's step `grounds`), and not by this painter: paint the grounds with that")
   return _run(args)
 
 
