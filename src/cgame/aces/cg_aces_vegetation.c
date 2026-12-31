@@ -121,7 +121,7 @@ static byte *Cg_LoadColorMap(const char *name, void *owner, int32_t *width, int3
  */
 typedef struct {
   /**
-   * @brief The block's index, or a negative key for a grid cell (see `Cg_EntityInstancedKey`).
+   * @brief The block's index, or a negative key for a tree that stands in none (see `Cg_EntityInstancedKey`).
    */
   int64_t key;
 
@@ -209,7 +209,7 @@ static void Cg_misc_vegetation_instance(CGameMiscVegetation *vegetation, const C
   int32_t numKeys = 0;
 
   for (int32_t i = 0; i < count; i++) {
-    const int64_t key = Cg_EntityInstancedKey(species->trees[i].origin, species->cell);
+    const int64_t key = Cg_EntityInstancedKey(species->trees[i].origin, 0.f);
 
     int32_t b = 0;
     while (b < numKeys && keys[b] != key) {
