@@ -566,11 +566,11 @@ static void R_DrawSubview(const RenderSubview *subview, const SDL_Rect *scissor,
   const SDL_GPUColorTargetInfo color[] = {
     $(target, colorTargetInfoForLayer, 0, (Uint32) subview->layer,
       SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE),
-    $(target, colorTargetInfo, 1, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE),
+    $(target, colorTargetInfo, 1, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE),
   };
 
   const SDL_GPUDepthStencilTargetInfo depth =
-    $(target, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+    $(target, depthTargetInfo, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_DONT_CARE);
 
   RenderPass *pass = $(commands, beginRenderPass, color, 2, &depth);
 
