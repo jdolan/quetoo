@@ -642,8 +642,10 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   // face, in the two upright planes, each by how squarely the face stands to it, so that it is not stretched down a steep face as it is from above. Its
   // layers run level. A broad pass of it at another scale, and a patchy darkening, keep it from being even.
   const vec3 n = normalize(modelNormal);
-  const float ragged = (detailNoise(p * 0.6 + 23.0) - 0.5) * 0.12 + (detailNoise(p * 2.7 + 5.0) - 0.5) * 0.08 + (detailNoise(p * 9.0 + 71.0) - 0.5) * 0.05;
-  const float steep = smoothstep(0.89, 0.74, n.z + ragged);
+  // the edge is ragged, but only as far as a narrow band about the rock's own border: the noise is held to a few hundredths of the slope, so that no fleck of it
+  // reaches down a plain hillside, whose field is not rock at any slope that a plow works. From about 35 degrees, wholly by 45
+  const float ragged = clamp((detailNoise(p * 0.6 + 23.0) - 0.5) * 0.05 + (detailNoise(p * 2.7 + 5.0) - 0.5) * 0.04 + (detailNoise(p * 9.0 + 71.0) - 0.5) * 0.03, -0.035, 0.035);
+  const float steep = smoothstep(0.82, 0.70, n.z + ragged);
   vec2 side = pow(abs(n.xy), vec2(4.0));
   side /= side.x + side.y + 0.0001;
   const float tile = 0.2, wide = 0.043;
@@ -672,7 +674,7 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   // its edge breaks up: the rock takes over from the ground early, so that the ground's own shade does not show at the edge
   // the stage's color, which sets the road's tone to the ground's, is not the rock's
   color = mix(color, rock / max(material.color.rgb, vec3(0.05)), steep);
-  alpha = max(alpha, smoothstep(0.0, 0.45, steep));
+  alpha = max(alpha, smoothstep(0.05, 0.5, steep));
 
   return vec4(color, alpha);
 }
