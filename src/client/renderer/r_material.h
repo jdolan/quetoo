@@ -94,6 +94,7 @@ typedef struct {
   float fadeNear, fadeFar;
   float neutralColor, neutralAlpha;
   float detailX, detailY, detailScale;
+  float skyReflection;
 
   /**
    * @brief The folded stages that draw (`MATERIAL_FOLD_*`), and for each of the two that darken, its texture's scale and its fade.

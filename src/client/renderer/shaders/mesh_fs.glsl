@@ -94,6 +94,46 @@ void meshFragmentLighting(in CommonVertex vertex, inout CommonFragment fragment)
 }
 
 /**
+ * @return The color with the sky's reflection added: along the reflected view, as sharp as the highlight is, and as
+ * much as the surface is glossy, by its reflectance and Schlick's law, and as little as the model keeps of the open
+ * sky from it. Below the horizon it is the ground's light. It is brought halfway to its own luminance, for steel
+ * that is grey and not the sky's blue.
+ * @param color The lit color, encoded.
+ * @param occlusion The model's baked occlusion.
+ */
+vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
+
+  const float weight = 1.0 - clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
+  if (weight <= 0.0) {
+    return color;
+  }
+
+  // the specularmap's color and its gloss, which is its alpha; the hardness scales a highlight's peak, and a reflectance is
+  // not one, so that it is left out here
+  const vec4 texel = texture(textureMaterial, vec3(f.parallax, 2));
+  const float gloss = pow(texel.a, 4.0);
+
+  // the normal and the view are in the eye's space; the sky is addressed in the world's, which the view's rotation carries
+  const vec3 reflected = transpose(mat3(view)) * reflect(-f.viewDir, f.normalSample);
+
+  // a sharp highlight is a sharp mirror, and a dull one a blur of the whole sky, at the sixth mip level
+  const float lod = clamp(7.0 - log2(f.specularSample.w + 1.0), 0.0, 6.0);
+
+  const vec3 sky = toLinear(skyColorTowardLod(reflected, lod));
+  vec3 reflection = mix(groundLight(), sky, smoothstep(-0.1, 0.1, reflected.z));
+  reflection = mix(vec3(dot(reflection, vec3(0.2126, 0.7152, 0.0722))), reflection, 0.5);
+
+  const float c = 1.0 - clamp(dot(f.normalSample, f.viewDir), 0.0, 1.0);
+  const float c2 = c * c;
+  const vec3 f0 = clamp(toLinear(texel.rgb) * material.skyReflection, vec3(0.0), vec3(1.0));
+  const vec3 fresnel = f0 + (vec3(1.0) - f0) * (c2 * c2 * c);
+
+  const vec3 added = fresnel * reflection * gloss * (1.0 - occlusion * ambientOcclusion) * weight;
+
+  return toGamma(toLinear(color) + added);
+}
+
+/**
  * @brief Shades either the base mesh material pass or a material stage overlay.
  */
 void main(void) {
@@ -152,6 +192,11 @@ void main(void) {
     meshFragmentLighting(vertex, fragment);
 
     outColor.rgb = litColor(outColor.rgb, fragment.ambient + fragment.diffuse, fragment.specular);
+
+    // a surface that mirrors the sky, which a material asks for, within the distance that it is lit by its maps
+    if (material.skyReflection > 0.0) {
+      outColor.rgb = skyReflected(outColor.rgb, fragment, inOcclusion);
+    }
 
     outColor.rgb = mix(outColor.rgb, fogColor.rgb, fogFactor(fragment.viewDist, vertex.modelPosition));
 

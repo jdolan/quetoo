@@ -162,6 +162,15 @@ vec3 skyColorToward(in vec3 dir) {
 }
 
 /**
+ * @return The sky's color in the direction, from the mip level that is a blur of it, for a surface that mirrors the
+ * sky less sharply the duller it is. It is not hazed toward the fog beyond the horizon: the sky is.
+ */
+vec3 skyColorTowardLod(in vec3 dir, in float lod) {
+  const vec3 sky = skyLight(textureLod(textureSky, vec3(-dir.x, dir.y, dir.z), lod).rgb, dir);
+  return mix(sky, fogColor.rgb, skyFogFactor(dir));
+}
+
+/**
  * @return The sky's color behind a point, along the line of sight from the eye. The world fades into
  * it at the horizon, so it must be hazed as sky_fs hazes it, or the far land stands out against the
  * sky behind it.
@@ -332,6 +341,11 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
    * @brief A detail stage's map: the world position of its north-west corner, and the share of the map that a world unit is.
    */
   float detailX, detailY, detailScale;
+
+  /**
+   * @brief How much of the sky the surface mirrors, by its specular color (mesh only): 0 is none.
+   */
+  float skyReflection;
 
   /**
    * @brief The folded stages that draw (FOLD_*), and for each of the two that darken the ground, the scale of its texture in
@@ -506,7 +520,13 @@ vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
   vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
 
+  // The peak of a highlight is what the exponent gathers: (p + 8) of the normalized Blinn lobe. A gloss that
+  // lowers it under the material's own would widen the highlight and keep its height, which dulls nothing, so
+  // the color follows it, relative to the exponent that the material gives at gloss 1, where the factor is 1. It
+  // is applied to the encoded color, as its power, for the decoding to give it back whole.
   float power = pow(1.0 + material.specularity * texel.a, 4.0);
+  const float powerRef = pow(1.0 + material.specularity, 4.0);
+  specularmap.rgb *= pow((power + 8.0) / (powerRef + 8.0), 1.0 / 2.2);
   specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
 
   return specularmap;
