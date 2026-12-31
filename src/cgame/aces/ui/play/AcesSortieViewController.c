@@ -349,8 +349,13 @@ static void loadPlayed(AcesSortieViewController *self, const char *map) {
     }
   }
 
-  // each of these fills the Selects that follow from it, as it does when the player chooses
+  // selecting an option does not tell the delegate, which only a click does: the aerodromes of each flight, and so its
+  // aircraft, follow from the team as they do when the player chooses it
   $(self->team, selectOptionWithValue, (ident) (intptr_t) team);
+
+  for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
+    fillAerodromes(self, i, i % SORTIE_FLIGHTS_PER_TEAM);
+  }
 
   for (size_t i = 0; i < CGAME_SCENARIO_MAX_FLIGHTS; i++) {
     const CGameScenarioFlight *flight = flights[i];
