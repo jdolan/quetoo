@@ -161,8 +161,8 @@ static Vec2 Hedges_RunMiddle(const HedgeSegment *s, int32_t run) {
 }
 
 /**
- * @brief Places a run of pieces of hedge, 1.6 to 1.8 m apart along the line, each turned to it with either end forward and
- * tilted to the ground along it: the ground is traced at each end of the piece, and the piece stands between them.
+ * @brief Places a run of pieces of hedge, which stand upright, 1.0 to 1.2 m apart along the line, each turned at random about
+ * its up axis and a little taller or shorter than its model.
  */
 static void Hedges_PlacePieces(const HedgesImports *imports, const HedgeSegment *s, int32_t run, HedgePiece *pieces, int32_t *count,
                                int32_t capacity) {
@@ -177,27 +177,12 @@ static void Hedges_PlacePieces(const HedgesImports *imports, const HedgeSegment 
   for (float at = run * HEDGE_RUN + HEDGE_PIECE_SPACING_MAX * Vegetation_SplitMix(&state); at < end; ) {
 
     const float spacing = HEDGE_PIECE_SPACING_MIN + (HEDGE_PIECE_SPACING_MAX - HEDGE_PIECE_SPACING_MIN) * Vegetation_SplitMix(&state);
-    const bool flip = Vegetation_SplitMix(&state) < .5f;
+    const float yaw = 360.f * Vegetation_SplitMix(&state);
+    const float scale = 1.f + HEDGE_PIECE_SIZE * (2.f * Vegetation_SplitMix(&state) - 1.f);
 
-    const Vec2 middle = Vec2_Add(s->a, Vec2_Scale(dir, at));
-    const Vec2 tail = Vec2_Subtract(middle, Vec2_Scale(dir, HEDGE_PIECE_HALF));
-    const Vec2 head = Vec2_Add(middle, Vec2_Scale(dir, HEDGE_PIECE_HALF));
-
-    HedgePiece a, b;
     if (*count < capacity
-        && Hedges_Stand(imports, tail, 0.f, 1.f, HEDGE_MODEL_HEDGE, &a)
-        && Hedges_Stand(imports, head, 0.f, 1.f, HEDGE_MODEL_HEDGE, &b)) {
-
-      const float rise = b.origin.z - a.origin.z;
-      const float yaw = Degrees(atan2f(dir.y, dir.x));
-
-      pieces[(*count)++] = (HedgePiece) {
-        .origin = Vec3_Scale(Vec3_Add(a.origin, b.origin), .5f),
-        .yaw = flip ? yaw + 180.f : yaw,
-        .pitch = Degrees(atan2f(flip ? rise : -rise, 2.f * HEDGE_PIECE_HALF)),
-        .scale = 1.f,
-        .model = HEDGE_MODEL_HEDGE,
-      };
+        && Hedges_Stand(imports, Vec2_Add(s->a, Vec2_Scale(dir, at)), yaw, scale, HEDGE_MODEL_HEDGE, &pieces[*count])) {
+      (*count)++;
     }
 
     at += spacing;

@@ -83,7 +83,7 @@ extern const char *const hedgeModels[HEDGE_NUM_MODELS];
 extern const char *const hedgeNearModels[HEDGE_NUM_MODELS];
 
 /**
- * @brief How a hedge is made: of bushes, or of the pieces of hedge, each 2 m long.
+ * @brief How a hedge is made: of bushes, or of the pieces of hedge, each upright, 2.3 m high.
  */
 typedef enum {
   HEDGE_STYLE_BUSHES,
@@ -93,14 +93,15 @@ typedef enum {
 /**
  * @brief The distance, in metres, within which a piece of hedge is drawn as its near model.
  */
-#define HEDGE_NEAR_DISTANCE 80.f
+#define HEDGE_NEAR_DISTANCE 60.f
 
 /**
- * @brief The spacing of the pieces of a hedge, in metres, for a piece 2 m long, and half its length.
+ * @brief The spacing of the pieces of a hedge, in metres, for a piece standing upright 1.65 m wide and 2.3 m high, and how much
+ * taller or shorter than its model one may be, as a share.
  */
-#define HEDGE_PIECE_SPACING_MIN 1.6f
-#define HEDGE_PIECE_SPACING_MAX 1.8f
-#define HEDGE_PIECE_HALF 1.f
+#define HEDGE_PIECE_SPACING_MIN 1.0f
+#define HEDGE_PIECE_SPACING_MAX 1.2f
+#define HEDGE_PIECE_SIZE .15f
 
 /**
  * @brief The spacing of a row of bushes, in metres, from the least to the most, and the most that one is set to either side
@@ -124,7 +125,7 @@ typedef enum {
  */
 typedef struct {
   Vec3 origin;
-  float yaw, pitch, scale; // the pitch is that of the ground along the piece, in degrees, nose down positive
+  float yaw, pitch, scale; // the pitch is 0 for a hedge, which stands upright
   HedgeModel model;
 } HedgePiece;
 

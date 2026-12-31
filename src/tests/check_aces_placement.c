@@ -835,7 +835,7 @@ START_TEST(check_Hedges_Place) {
   ck_assert_uint_eq(hash, Hedges_Hash(again, &imports, -1, -1, 1, 1, HEDGE_STYLE_BUSHES));
   ck_assert_uint_ne(hash, 0);
 
-  // a hedge of pieces: 1.6 to 1.8 m apart, on the line, either end forward, and the same for the same file
+  // a hedge of pieces: 1.0 to 1.2 m apart, upright, of a size within 15%
   int32_t made = 0;
   for (int32_t cy = -1; cy <= 1; cy++) {
     for (int32_t cx = -1; cx <= 1; cx++) {
@@ -844,15 +844,15 @@ START_TEST(check_Hedges_Place) {
         if (pieces[i].model == HEDGE_MODEL_HEDGE) {
           made++;
           ck_assert_float_eq(0.f, pieces[i].pitch);
-          const float yaw = fmodf(pieces[i].yaw, 180.f);
-          ck_assert_msg(fabsf(yaw) < .01f, "piece not turned to its line: %f", pieces[i].yaw);
+          ck_assert_float_ge(pieces[i].scale, .85f - .001f);
+          ck_assert_float_le(pieces[i].scale, 1.15f + .001f);
         }
       }
     }
   }
-  // 100 m at 1.6 to 1.8 m
-  ck_assert_int_ge(made, 55);
-  ck_assert_int_le(made, 63);
+  // 100 m at 1.0 to 1.2 m
+  ck_assert_int_ge(made, 83);
+  ck_assert_int_le(made, 101);
   ck_assert_uint_ne(Hedges_Hash(hedges, &imports, -1, -1, 1, 1, HEDGE_STYLE_PIECES), hash);
 
   free(pieces);
