@@ -376,6 +376,18 @@ void R_UpdateUniforms(const RenderView *view) {
 }
 
 /**
+ * @brief Whether this frame's present framebuffer has been cleared, or drawn over whole (see `R_ClearPresent`).
+ */
+static bool presentCleared;
+
+/**
+ * @brief Notes that the scene's composite has drawn over the present framebuffer, whole.
+ */
+void R_PresentComposited(void) {
+  presentCleared = true;
+}
+
+/**
  * @brief The times that `r_frameStats` collects, in milliseconds.
  */
 static struct {
@@ -483,12 +495,9 @@ void R_BeginFrame(void) {
     r_swapInterval->modified = false;
   }
 
-  CommandBuffer *commands = $(renderContext.device, beginFrame);
-  if (commands) {
-    const Framebuffer *fb = renderContext.device->framebuffer;
-    RenderPass *pass = $(commands, beginRenderPassWithFramebuffer, fb, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
-    pass = release(pass);
-  }
+  $(renderContext.device, beginFrame);
+
+  presentCleared = false;
 
   frameStats.begin = SDL_GetPerformanceCounter();
 }
@@ -688,9 +697,30 @@ void R_DrawPlayerModelView(RenderView *view) {
 }
 
 /**
+ * @brief Clears the framebuffer that the frame is presented from, unless something has covered it already. The scene's composite does,
+ * entirely, and what draws over it, the interface, loads it, so that a frame with a scene has no clear pass for the whole screen to store and
+ * then overwrite. A frame without one, the menus and the console, clears it before the first thing draws.
+ */
+void R_ClearPresent(void) {
+
+  CommandBuffer *commands = renderContext.device->commands;
+  if (!commands || presentCleared) {
+    return;
+  }
+
+  const Framebuffer *fb = renderContext.device->framebuffer;
+  RenderPass *pass = $(commands, beginRenderPassWithFramebuffer, fb, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+  pass = release(pass);
+
+  presentCleared = true;
+}
+
+/**
  * @brief Called at the end of each render frame.
  */
 void R_EndFrame(void) {
+
+  R_ClearPresent();
 
   if (renderContext.device->commands) {
 

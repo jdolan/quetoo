@@ -236,6 +236,8 @@ void R_DrawPost(const RenderView *view) {
              (int32_t) present->size.w, (int32_t) present->size.h,
              &locals);
 
+  R_PresentComposited();
+
   R_PopDebugGroup(commands);
 }
 

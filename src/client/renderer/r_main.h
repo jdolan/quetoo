@@ -79,6 +79,8 @@ void R_InitView(RenderView *view);
 void R_DrawViewDepth(RenderView *view);
 void R_DrawMainView(RenderView *view);
 void R_DrawPlayerModelView(RenderView *view);
+void R_ClearPresent(void);
+void R_PresentComposited(void);
 void R_EndFrame(void);
 Vec2 R_ViewHorizon(const RenderView *view);
 void R_UpdateUniforms(const RenderView *view);
