@@ -76,6 +76,11 @@ typedef enum {
 extern const char *const hedgeModels[HEDGE_NUM_MODELS];
 
 /**
+ * @return True for a model that is a plant, which sways in the wind: the pieces of hedge, and not the stone walls.
+ */
+bool Hedges_IsPlant(HedgeModel model);
+
+/**
  * @brief The spacing of the pieces of a hedge, in metres, for a piece standing upright 1.65 m wide and 2.3 m high, and how much
  * taller or shorter than its model one may be, as a share.
  */

@@ -853,6 +853,15 @@ static CollisionTrace Test_HedgesBendTrace(const Vec3 start, const Vec3 end, con
   };
 }
 
+START_TEST(check_Hedges_Plants) {
+
+  for (HedgeModel model = 0; model < HEDGE_NUM_MODELS; model++) {
+    const bool wall = model == HEDGE_MODEL_WALL1 || model == HEDGE_MODEL_WALL2 || model == HEDGE_MODEL_WALL3 ||
+                      model == HEDGE_MODEL_WALL4 || model == HEDGE_MODEL_WALL_END || model == HEDGE_MODEL_WALL_HALF;
+    ck_assert_msg(Hedges_IsPlant(model) == !wall, "model %d: a hedge sways, and a stone wall stands still", model);
+  }
+} END_TEST
+
 START_TEST(check_Hedges_WallBend) {
 
   // 22 m: two ends and two pieces of 9 m, the first of which spans the bend
@@ -1197,6 +1206,7 @@ int32_t main(int32_t argc, char **argv) {
   tcase_add_test(tcase, check_Hedges_BenchReal);
   tcase_add_test(tcase, check_Hedges_WallSlope);
   tcase_add_test(tcase, check_Hedges_WallBend);
+  tcase_add_test(tcase, check_Hedges_Plants);
   tcase_add_test(tcase, check_Hedges_Bench);
 
   Suite *suite = suite_create("check_aces_placement");

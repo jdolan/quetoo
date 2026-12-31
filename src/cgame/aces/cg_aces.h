@@ -154,6 +154,12 @@ extern Cvar *cg_grassDensity;
  */
 extern Cvar *cg_buildingDistance;
 extern Cvar *cg_vegetationDistance;
+
+/**
+ * @return The `sway` of an entity of plants that lean downwind by the share `lean` of their height for each metre per second
+ * of a light wind, and shiver at `shiver` radians per second. The wind, and the propellers' wakes, are the renderer's to read.
+ */
+Vec2 Cg_VegetationSway(float lean, float shiver);
 extern Cvar *cg_grassDistance;
 extern Cvar *cg_objectDistance;
 extern Cvar *cg_shadowDistance;
