@@ -1262,6 +1262,7 @@
 		CE3CFBFB25A10D9B003D6148 /* cl_capture.c in Sources */ = {isa = PBXBuildFile; fileRef = CE3CFBFD25A10D9B003D6148 /* cl_capture.c */; };
 		CE4898D11D8B9DE100EEACA5 /* libnet.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE80FE661C5E431000A21A51 /* libnet.a */; };
 		CE49FD4730083ADD00B90D43 /* bsp_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE49FD4230083A4500B90D43 /* bsp_fs_alpha_test.metal */; };
+		CE49FD4B30083DD100B90D45 /* bsp_fs_detail.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE49FD4A30083DD100B90D44 /* bsp_fs_detail.metal */; };
 		CE49FD4830083B0000B90D43 /* mesh_fs_alpha_test.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE49FD4330083A4500B90D43 /* mesh_fs_alpha_test.metal */; };
 		CE49FD4930083B0D00B90D43 /* occlude_vs.metal in CopyFiles */ = {isa = PBXBuildFile; fileRef = CE49FD4530083A4500B90D43 /* occlude_vs.metal */; };
 		CE4DCF06256DCCA100FECAFC /* cg_weapon.h in Headers */ = {isa = PBXBuildFile; fileRef = CE4DCF04256DCCA100FECAFC /* cg_weapon.h */; };
@@ -3114,6 +3115,7 @@
 			files = (
 				CE1643642FF5A23300863996 /* bsp_fs.metal in CopyFiles */,
 				CE49FD4730083ADD00B90D43 /* bsp_fs_alpha_test.metal in CopyFiles */,
+				CE49FD4B30083DD100B90D45 /* bsp_fs_detail.metal in CopyFiles */,
 				CE1643672FF5A23300863996 /* bsp_vs.metal in CopyFiles */,
 				CE1643CA2FF7EE9900863996 /* decal_fs.metal in CopyFiles */,
 				CE1643CB2FF7EEA100863996 /* decal_vs.metal in CopyFiles */,
@@ -3473,6 +3475,7 @@
 		7BAA84C3F169633FB1587357 /* DemoControlsView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = DemoControlsView.h; sourceTree = "<group>"; };
 		7BC864F2F7EB0F4254F1ABAA /* DemoControlsView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DemoControlsView.c; sourceTree = "<group>"; };
 		7CA4AFDFB126DE79B22EACEE /* dither.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = dither.glsl; sourceTree = "<group>"; };
+		7CA4AFDFB126DE79B22EAD01 /* detail.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = detail.glsl; sourceTree = "<group>"; };
 		7CE0633BA281A5303C6F4A6C /* ChatView.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = ChatView.json; sourceTree = "<group>"; };
 		7F6A5E1D6B8246A7B4EAD906 /* ConsoleView.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ConsoleView.c; sourceTree = "<group>"; };
 		8238DE2CC5A406DE6DF84E71 /* OverlayText.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = OverlayText.c; sourceTree = "<group>"; };
@@ -4277,6 +4280,7 @@
 		CE42657721C3EF7500F768DD /* portal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = portal.h; sourceTree = "<group>"; };
 		CE45F4C625728264004DEFED /* uniforms.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = uniforms.glsl; sourceTree = "<group>"; };
 		CE49FD4230083A4500B90D43 /* bsp_fs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = bsp_fs_alpha_test.metal; sourceTree = "<group>"; };
+		CE49FD4A30083DD100B90D44 /* bsp_fs_detail.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = bsp_fs_detail.metal; sourceTree = "<group>"; };
 		CE49FD4330083A4500B90D43 /* mesh_fs_alpha_test.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = mesh_fs_alpha_test.metal; sourceTree = "<group>"; };
 		CE49FD4430083A4500B90D43 /* occlude_vs.glsl */ = {isa = PBXFileReference; lastKnownFileType = text; path = occlude_vs.glsl; sourceTree = "<group>"; };
 		CE49FD4530083A4500B90D43 /* occlude_vs.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = occlude_vs.metal; sourceTree = "<group>"; };
@@ -6107,9 +6111,11 @@
 				CEFD07F72B671DE700642169 /* bsp_fs.glsl */,
 				CE16434F2FF5A1E400863996 /* bsp_fs.metal */,
 				CE49FD4230083A4500B90D43 /* bsp_fs_alpha_test.metal */,
+				CE49FD4A30083DD100B90D44 /* bsp_fs_detail.metal */,
 				CEFD07F62B671DE600642169 /* bsp_vs.glsl */,
 				CE1643512FF5A1E400863996 /* bsp_vs.metal */,
 				CE3CFD3525A29932003D6148 /* common.glsl */,
+				7CA4AFDFB126DE79B22EAD01 /* detail.glsl */,
 				7CA4AFDFB126DE79B22EACEE /* dither.glsl */,
 				CE5ABAD42F32D84000D05D09 /* decal_fs.glsl */,
 				CE1643C62FF7EE8B00863996 /* decal_fs.metal */,

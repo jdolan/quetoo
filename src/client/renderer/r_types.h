@@ -3041,6 +3041,11 @@ typedef struct {
   bool twoSided;
 
   /**
+   * @brief Whether the pipeline draws a detail stage, with its variant of the fragment shader.
+   */
+  bool detail;
+
+  /**
    * @brief The cached pipeline.
    */
   GraphicsPipeline *pipeline;
