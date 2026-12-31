@@ -37,6 +37,7 @@ Cvar *r_drawEntityBounds;
 Cvar *r_drawLightBounds;
 Cvar *r_drawMaterialStages;
 Cvar *r_foldStages;
+Cvar *r_frameStats;
 Cvar *r_drawWireframe;
 Cvar *r_drawBspLod;
 Cvar *r_bspLodDistance;
@@ -375,6 +376,15 @@ void R_UpdateUniforms(const RenderView *view) {
 }
 
 /**
+ * @brief The times that `r_frameStats` collects, in milliseconds.
+ */
+static struct {
+  uint64_t begin;
+  int32_t frames, slow;
+  double all[3], slowSum[3];
+} frameStats;
+
+/**
  * @brief Applies @c r_swapInterval to the device's swapchain present mode.
  */
 static void R_UpdateSwapInterval(void) {
@@ -479,6 +489,8 @@ void R_BeginFrame(void) {
     RenderPass *pass = $(commands, beginRenderPassWithFramebuffer, fb, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
     pass = release(pass);
   }
+
+  frameStats.begin = SDL_GetPerformanceCounter();
 }
 
 /**
@@ -681,7 +693,39 @@ void R_DrawPlayerModelView(RenderView *view) {
 void R_EndFrame(void) {
 
   if (renderContext.device->commands) {
-    $(renderContext.device, endFrame);
+
+    if (r_frameStats->integer) {
+      const double ms = 1000.0 / SDL_GetPerformanceFrequency();
+
+      // the fence that the swapchain's acquire would wait on, waited on here to tell it from the drawable, which `endFrame` then waits for
+      const uint64_t a = SDL_GetPerformanceCounter();
+      $(renderContext.device, waitForSwapchain);
+      const uint64_t b = SDL_GetPerformanceCounter();
+      $(renderContext.device, endFrame);
+      const uint64_t c = SDL_GetPerformanceCounter();
+
+      const double encode = (a - frameStats.begin) * ms, fence = (b - a) * ms, present = (c - b) * ms;
+
+      frameStats.frames++;
+      frameStats.all[0] += encode, frameStats.all[1] += fence, frameStats.all[2] += present;
+
+      if (encode + fence + present > 9.0) {
+        frameStats.slow++;
+        frameStats.slowSum[0] += encode, frameStats.slowSum[1] += fence, frameStats.slowSum[2] += present;
+      }
+
+      if (frameStats.frames == 600) {
+        const double n = frameStats.frames, s = Maxf(frameStats.slow, 1);
+        Com_Print("frames %d: %d over 9 ms\n  all:  encode %.2f fence %.2f present %.2f ms\n  slow: encode %.2f fence %.2f present %.2f ms\n",
+                  frameStats.frames, frameStats.slow,
+                  frameStats.all[0] / n, frameStats.all[1] / n, frameStats.all[2] / n,
+                  frameStats.slowSum[0] / s, frameStats.slowSum[1] / s, frameStats.slowSum[2] / s);
+        memset(&frameStats, 0, sizeof(frameStats));
+      }
+    } else {
+      $(renderContext.device, endFrame);
+    }
+
     R_ReadVideoFrame();
   }
 }
@@ -700,6 +744,7 @@ static void R_InitLocal(void) {
   r_drawBspVoxels = Cvar_Add("r_drawBspVoxels", "0", CVAR_DEVELOPER, "Draws a heatmap of the lights affecting each voxel: 1 flat shades, 2 tints the diffuse color (developer tool).");
   r_drawEntityBounds = Cvar_Add("r_drawEntityBounds", "0", CVAR_DEVELOPER, "Controls the rendering of entity bounding boxes (developer tool).");
   r_drawLightBounds = Cvar_Add("r_drawLightBounds", "0", CVAR_DEVELOPER, "Controls the rendering of light source bounding boxes (developer tool).");
+  r_frameStats = Cvar_Add("r_frameStats", "0", CVAR_DEVELOPER, "Prints, every 600 frames, where the frames over 9 ms spent their time: encoding, waiting on the swapchain's fence, and presenting (developer tool).");
   r_foldStages = Cvar_Add("r_foldStages", "1", CVAR_DEVELOPER, "Draws the ground's material stages in the fragment of its base pass, where its stages are of kinds that fold (developer tool).");
   r_drawMaterialStages = Cvar_Add("r_drawMaterialStages", "1", CVAR_DEVELOPER, "Controls the rendering of material stage effects (developer tool).");
   r_depthPass = Cvar_Add("r_depthPass", "1", CVAR_DEVELOPER, "Controls the rendering of the depth pass (developer tool).");
