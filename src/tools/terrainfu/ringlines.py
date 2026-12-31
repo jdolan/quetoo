@@ -42,7 +42,6 @@ def exits(front, texel: float, depth: float = DEPTH, level: float = LEVEL, local
   the border at an angle is a band that runs along it for as long as the road is wide), so with `local` the point is where the straight run of the band's
   middle, from `LOCAL_FROM` units inside the border (or one band's width, if that is more) to `LOCAL` units farther, reaches the border, and the heading is that run's. A band that goes no farther in
   than that is a stub, and leaves by its middle over the whole of it."""
-  import numpy as np
   n = front.shape[0]
   half = n * texel / 2.0
   centre = (np.arange(n) + 0.5) * texel - half
@@ -356,7 +355,6 @@ def cut_roads(roads, rivers, step: float = 25.0):
     hit = np.zeros(outs.shape, bool)
     for river in rivers:
       hit |= river.inside(xs, ys, margin=0.5 * road.width + ROAD_CLEAR)
-    road.cut = bool(hit.any())
     if hit.any():
       road.length = float(outs[int(np.argmax(hit))]) - ROAD_CLEAR
       if road.length < ROAD_SHORTEST:
@@ -393,13 +391,12 @@ def thin_roads(roads, half: float, belt: float = ROAD_BELT, apart: float = ROAD_
     inside = (np.abs(x) <= half) & (np.abs(y) <= half)
     return np.stack([x[inside], y[inside]], axis=1)
 
-  going, spines = [], []
+  spines = []
   for road in sorted(roads, key=lambda road: (-road.width, road.k)):
     mine = spine(road)
     clear = len(mine) > 0 and all(len(other) == 0 or float(np.min(np.hypot(mine[:, None, 0] - other[None, :, 0], mine[:, None, 1] - other[None, :, 1]))) >= apart
                                   for other in spines)
     if clear:
-      going.append(road)
       spines.append(mine)
     else:
       road.length = min(road.length, belt)
