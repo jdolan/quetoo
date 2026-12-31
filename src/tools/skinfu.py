@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 import terracefu
+from toolcommon import smoothstep
 from mapfile import PLACES, Entity, add_pipe_arguments, fmt, read_piped_map, write_map
 from terracefu import SQUARE, Facets, clip, ground_tops, lift
 
@@ -351,11 +352,6 @@ def cells(rng, cell: float):
   return (nearest[:, 0] % len(seeds)).reshape(HEIGHT, HALF), d[:, 0].reshape(HEIGHT, HALF), d[:, 1].reshape(HEIGHT, HALF), seeds
 
 
-def smooth(edge0, edge1, x):
-  t = np.clip((x - edge0) / (edge1 - edge0), 0.0, 1.0)
-  return t * t * (3 - 2 * t)
-
-
 def paint_half(rng, kind: str):
   """One half of the texture, HEIGHT by HALF texels: the colour (RGB), the alpha, the height in metres, and the shine, how brightly and
   how sharply it shines, and how much of it snow lies on in winter."""
@@ -381,10 +377,10 @@ def paint_half(rng, kind: str):
     reach = BED + 22 * rng.random(len(seeds)) - 10
     kept = out < reach
     colour[:] = tone[stone] * (1.0 - 0.5 * crevice[..., None])
-    colour *= (1.0 - 0.18 * smooth(130, 240, np.abs(across)))[..., None]
+    colour *= (1.0 - 0.18 * smoothstep(130, 240, np.abs(across)))[..., None]
     alpha[:] = kept[stone]
     dome = np.clip(1.0 - (near / 4.2) ** 2, 0.0, 1.0)
-    height[:] = 0.03 * dome * (1.0 - 0.6 * smooth(120, 240, np.abs(across)))
+    height[:] = 0.03 * dome * (1.0 - 0.6 * smoothstep(120, 240, np.abs(across)))
     shine[..., 0], shine[..., 1] = 0.12, 0.25
     snow[:] = np.clip(0.85 - 0.7 * crevice, 0.0, 1.0)
     for i, y in enumerate(sleepers):
@@ -398,7 +394,7 @@ def paint_half(rng, kind: str):
       grain = ndimage.gaussian_filter(rng.standard_normal((HEIGHT, HALF)).astype(np.float32), (0.7, 14.0))
       grain /= grain.std() + 1e-6
       wood = np.array((60, 52, 44), np.float32) * (0.82 + 0.3 * rng.random()) * (1.0 + 0.09 * grain[..., None])
-      end = smooth(long / 2 - 14, long / 2 - 2, np.abs(across - shift))[..., None]
+      end = smoothstep(long / 2 - 14, long / 2 - 2, np.abs(across - shift))[..., None]
       wood = wood * (1 - 0.5 * end) + np.array((86, 72, 58), np.float32) * 0.5 * end
       colour[inside] = wood[inside]
       alpha[inside] = 1.0
@@ -452,7 +448,7 @@ def paint_half(rng, kind: str):
     head = np.clip(HEAD / 2 + 0.5 - d, 0.0, 1.0)
     wear = 1.0 + 0.10 * ndimage.gaussian_filter(rng.standard_normal((HEIGHT, 1)).astype(np.float32), (6.0, 0.0), mode="wrap")
     rust = np.array((88, 64, 50), np.float32) * (0.85 + 0.3 * rng.random((HEIGHT, HALF, 1)).astype(np.float32))
-    steel = (np.array((158, 156, 154), np.float32) + 50 * smooth(2.4, 0.0, d)[..., None]) * wear[..., None]
+    steel = (np.array((158, 156, 154), np.float32) + 50 * smoothstep(2.4, 0.0, d)[..., None]) * wear[..., None]
     colour[:] = colour * (1 - foot[..., None]) + rust * foot[..., None]
     colour[:] = colour * (1 - head[..., None]) + steel * head[..., None]
     alpha[:] = np.maximum(alpha, foot)
