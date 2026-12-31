@@ -62,7 +62,7 @@ static bool Hedges_Stand(Hedges *hedges, const HedgesImports *imports, Vec2 poin
                          HedgePiece *out) {
 
   const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &hedges->top);
-  if (tr.fraction >= 1.f || tr.startSolid || tr.plane.normal.z < HEDGE_STEEPEST || (tr.surface & SURF_SKY)) {
+  if (!Vegetation_Stands(&tr, HEDGE_STEEPEST, SURF_SKY)) {
     return false;
   }
 

@@ -353,6 +353,12 @@ typedef struct {
 CollisionTrace Vegetation_TraceGround(CollisionTrace (*trace)(const Vec3, const Vec3, const Box3, int32_t, int32_t), Vec2 point, float *top);
 
 /**
+ * @return True if a trace from `Vegetation_TraceGround` found a place for a plant to stand: ground that it does not start in, whose
+ * slope is no steeper than `steepest`, a cosine, and whose surface has none of the `refuse` flags.
+ */
+bool Vegetation_Stands(const CollisionTrace *tr, float steepest, int32_t refuse);
+
+/**
  * @brief The height that a trace to the ground starts from before a sky is found.
  */
 #define VEGETATION_TRACE_TOP 4096.f

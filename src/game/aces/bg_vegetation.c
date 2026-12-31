@@ -624,6 +624,13 @@ CollisionTrace Vegetation_TraceGround(CollisionTrace (*trace)(const Vec3, const 
 }
 
 /**
+ * @see bg_vegetation.h
+ */
+bool Vegetation_Stands(const CollisionTrace *tr, float steepest, int32_t refuse) {
+  return !tr->startSolid && tr->fraction < 1.f && tr->plane.normal.z >= steepest && !(tr->surface & refuse);
+}
+
+/**
  * @brief Reads the orchard rows of the level's borders file into a species of their own, which no entity defines, and counts
  * the trees that the rows hold: a row from the middle of its first tree to the last's, `spacing` apart, evenly.
  */
@@ -842,7 +849,7 @@ static void Vegetation_PlaceRows(Vegetation *vegetation, VegetationSpecies *spec
 
       const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &top);
 
-      if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < species->steepest || (tr.surface & (SURF_NO_DRAW | SURF_SKY))) {
+      if (!Vegetation_Stands(&tr, species->steepest, SURF_NO_DRAW | SURF_SKY)) {
         continue;
       }
 
@@ -883,6 +890,9 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species) {
   uint64_t state = species->seed;
   int64_t tried = 0;
 
+  // the height that the ground is traced from, lowered under a sky
+  float top = species->origin.z;
+
   while (species->numTrees < count && tried < tries) {
 
     tried++;
@@ -898,14 +908,13 @@ void Vegetation_Place(Vegetation *vegetation, VegetationSpecies *species) {
       continue;
     }
 
-    const Vec3 point = MakeVec3(mins.x + fx * species->size.x, mins.y + fy * species->size.y, species->origin.z);
+    const Vec2 point = MakeVec2(mins.x + fx * species->size.x, mins.y + fy * species->size.y);
 
     // the world alone: this runs as the level loads, when the frame has no entities to trace
-    const Vec3 below = MakeVec3(point.x, point.y, -MAX_WORLD_COORD);
-    const CollisionTrace tr = imports->trace(point, below, Box3_Zero(), 0, CONTENTS_MASK_SOLID);
+    const CollisionTrace tr = Vegetation_TraceGround(imports->trace, point, &top);
 
-    // nor on what is not drawn, as the hull that a building stands in is not
-    if (tr.startSolid || tr.fraction == 1.f || tr.plane.normal.z < species->steepest || (tr.surface & SURF_NO_DRAW)) {
+    // nor on the sky, or on what is not drawn, as the hull that a building stands in is not
+    if (!Vegetation_Stands(&tr, species->steepest, SURF_NO_DRAW | SURF_SKY)) {
       continue;
     }
 
