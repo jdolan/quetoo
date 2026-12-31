@@ -68,6 +68,7 @@
 
 #define STAGE_FADE          (1 << 24)
 #define STAGE_ENVMAP_SKY    (1 << 25)
+#define STAGE_DETAIL        (1 << 26)
 #define STAGE_DRAW          (1 << 30)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
@@ -321,6 +322,11 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
    */
   float neutralColor, neutralAlpha;
 
+  /**
+   * @brief A detail stage's map: the world position of its north-west corner, and the share of the map that a world unit is.
+   */
+  float detailX, detailY, detailScale;
+
 #if defined(MATERIAL_TINTS)
   /**
    * @brief Per-entity tint colors for player-skin colorization (mesh only).
@@ -515,6 +521,43 @@ vec4 sampleMaterialStage(in vec2 texcoord) {
     return mix(texture(textureStage, texcoord), texture(textureStageNext, texcoord), material.lerp);
   }
   return texture(textureStage, texcoord);
+}
+
+/**
+ * @brief The ground's detail near the eye, from the painter's detail map (`terrainfu detailmap`): road edges, a worn verge, ruts.
+ * @details The map's red is the type, its green the direction, its blue the road's edge as a signed distance (128 at the edge, a quarter of a unit a step,
+ * more inside the road), and its alpha the distance to the nearest hedge or wall. The distance is filtered, which a signed one survives where an unsigned
+ * one would round off its kink; type and direction are never blended, and are read where the map's texel is.
+ * @return The stage's color, with its coverage in alpha, to be blended over the ground by `src_alpha one_minus_src_alpha`.
+ */
+vec4 detailStage(in vec3 modelPosition) {
+
+  const vec2 uv = vec2(modelPosition.x - material.detailX, material.detailY - modelPosition.y) * material.detailScale;
+
+  // every sample is taken before the map's edge is tested, for the derivatives' sake
+  const vec2 inside = clamp(uv, vec2(0.0), vec2(1.0));
+  const vec4 filtered = texture(textureStageNext, inside);
+  const vec4 grain = texture(textureStage, modelPosition.xy * 0.25);
+  const vec4 fine = texture(textureStage, modelPosition.xy * 1.7 + 0.37);
+
+  // 0.25 units a step, the edge itself at 128 of 255
+  const float edge = (filtered.b * 255.0 - 128.0) * 0.25;
+  const float width = max(fwidth(edge), 0.02);
+
+  const float road = smoothstep(-width, width, edge);
+  const float verge = smoothstep(-2.4, -0.4, edge) * (1.0 - road);
+  // the tracks that the wheels wear, a meter and a half in from either edge of the road
+  const float ruts = smoothstep(0.7, 1.1, edge) * (1.0 - smoothstep(1.9, 2.3, edge)) * smoothstep(0.35, 0.65, grain.r + 0.2 * fine.r);
+
+  const vec3 dirt = vec3(0.47, 0.41, 0.32);
+  vec3 color = dirt * (0.78 + 0.5 * grain.r) * (0.9 + 0.2 * fine.r);
+  color = mix(color, color * 0.62, ruts * road);
+  color = mix(color, vec3(0.33, 0.29, 0.20), verge);
+
+  float alpha = max(road * 0.92, verge * 0.38);
+  alpha *= step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+
+  return vec4(color, alpha);
 }
 
 /**

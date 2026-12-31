@@ -308,6 +308,11 @@ typedef enum {
    */
   STAGE_ENVMAP_SKY    = (1 << 25),
 
+  /**
+   * @brief A stage that draws the ground sharper than its picture, close to the eye, from a detail map the painter writes beside it.
+   */
+  STAGE_DETAIL        = (1 << 26),
+
   STAGE_DRAW          = (1 << 30),
 } MaterialStageFlags;
 
@@ -325,6 +330,21 @@ typedef struct {
    */
   float end;
 } MaterialStageFade;
+
+/**
+ * @brief A detail stage's detail map and the extent that it covers.
+ */
+typedef struct {
+  /**
+   * @brief The detail map: an RGBA8 image of data, over a square of `size` world units centered on the origin.
+   */
+  Asset map;
+
+  /**
+   * @brief The width of the square that the map covers, in world units.
+   */
+  float size;
+} MaterialStageDetail;
 
 /**
  * @brief The stage keywords that draw a subview, rather than an asset of their own.
@@ -429,6 +449,11 @@ typedef struct MaterialStage {
    * @brief The stage distance fade parameters.
    */
   MaterialStageFade fade;
+
+  /**
+   * @brief The stage detail map, for a `STAGE_DETAIL` stage.
+   */
+  MaterialStageDetail detail;
 
   /**
    * @brief The next stage, or `NULL`.

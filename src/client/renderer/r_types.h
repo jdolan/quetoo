@@ -223,6 +223,11 @@ typedef enum {
   IMG_VOXELS,
 
   /**
+   * @brief Data that is read as it is written: no mipmaps, and no colors in it. A detail map.
+   */
+  IMG_DATA,
+
+  /**
    * @brief A layer of a sky family: a cubemap, as `IMG_CUBEMAP`, which only the blend of its family
    * samples, texel for texel, and so has no mipmaps.
    */
@@ -340,6 +345,11 @@ typedef struct RenderStage {
    * @brief Stages with a render pass will reference an image, atlas image, material, animation, etc.
    */
   RenderMedia *media;
+
+  /**
+   * @brief A detail stage's detail map, an `IMG_DATA` image.
+   */
+  RenderMedia *detail;
 
   /**
    * @brief The next stage in the material.

@@ -331,6 +331,8 @@ void main(void) {
       fragment.diffuseSample = vec4(texture(textureSubviews, vec3(st, subviewLayer)).rgb, 1.0);
     } else if ((material.flags & STAGE_ENVMAP_SKY) == STAGE_ENVMAP_SKY) {
       fragment.diffuseSample = skyReflection(vertex.modelPosition, vertex.modelNormal);
+    } else if ((material.flags & STAGE_DETAIL) == STAGE_DETAIL) {
+      fragment.diffuseSample = detailStage(vertex.modelPosition);
     } else {
       fragment.diffuseSample = sampleMaterialStage(st);
     }
