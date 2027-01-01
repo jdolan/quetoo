@@ -3488,9 +3488,17 @@ class DetailMapTest(unittest.TestCase):
     road = n // 2
     self.assertGreater(plain[10, road, 0], 0)
     self.assertTrue(np.array_equal(plain[:, n // 4:], paved[:, n // 4:]))
-    # where the land is built, there is no road: no half width, and an edge that lies far outside
+    # where the land is built, there is no road, and the map says so by its marker: blue 255 with red below it, and red 0 where no street is near
+    self.assertTrue((paved[:, :n // 4, 2] == 255).all())
+    self.assertTrue((paved[:, :n // 4, 0] < 255).all())
     self.assertTrue((paved[:, :n // 4, 0] == 0).all())
-    self.assertTrue((paved[:, :n // 4, 2] == 0).all())
+    # a street in built land has its signed distance in red, as a road has it in blue
+    built = np.zeros((n, n), bool)
+    built[:, n // 4:] = True
+    street = detailmap.make_detail(edge, (size, size), n, built=built)
+    self.assertEqual(street[10, road, 2], 255)
+    self.assertEqual(street[10, road, 0], plain[10, road, 2])
+    self.assertTrue((street[:, :n // 4] == plain[:, :n // 4]).all())
 
 
 class DetailTest(unittest.TestCase):
