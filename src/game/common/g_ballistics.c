@@ -482,6 +482,12 @@ void G_NailProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 star
 }
 
 /**
+ * @brief The distance, in units, at which a bullet strays by its weapon's spread. Every weapon's spread is given for it,
+ * so it must not follow the size of the world.
+ */
+#define BULLET_SPREAD_DIST 11586.f
+
+/**
  * @brief Fires a single bullet projectile with randomized spread, dealing damage and emitting impact effects.
  */
 void G_BulletProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 start, const Vec3 dir, int32_t damage, int32_t knockback, int32_t hspread, int32_t vspread, int32_t mod) {
@@ -493,9 +499,11 @@ void G_BulletProjectile(GameEntity *emitter, GameEntity *attacker, const Vec3 st
     angles = Vec3_Euler(dir);
     Vec3_Vectors(angles, &forward, &right, &up);
 
-    end = Vec3_Fmaf(start, MAX_WORLD_DIST, forward);
-    end = Vec3_Fmaf(end, RandomRangef(-hspread, hspread), right);
-    end = Vec3_Fmaf(end, RandomRangef(-vspread, vspread), up);
+    Vec3 path = Vec3_Scale(forward, BULLET_SPREAD_DIST);
+    path = Vec3_Fmaf(path, RandomRangef(-hspread, hspread), right);
+    path = Vec3_Fmaf(path, RandomRangef(-vspread, vspread), up);
+
+    end = Vec3_Fmaf(start, MAX_WORLD_DIST / BULLET_SPREAD_DIST, path);
 
     tr = gi.Trace(start, end, Box3_Zero(), emitter, CONTENTS_MASK_CLIP_PROJECTILE);
 
