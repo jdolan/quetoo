@@ -346,7 +346,7 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
 
   paint_cobbles(os.path.join(directory, "cobbles.jpg"), seed)
   with open(os.path.join(directory, "cobbles.mat"), "w") as f:
-    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\thardness 1\n\tspecularity 0.3\n}}\n")
+    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\tspecularity 0.3\n}}\n")
   return entities
 
 

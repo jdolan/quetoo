@@ -345,7 +345,7 @@ def paint(directory: str, seed: int = 1916):
   save_picture(np.dstack([shine] * 3), os.path.join(directory, "bridge-road_spec.jpg"))
   for name, specularity in (("bridge-stone", 0.2), ("bridge-road", 0.12)):
     with open(os.path.join(directory, name + ".mat"), "w", encoding="utf-8") as f:
-      f.write(f"{{\n\tdiffusemap aces/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity {specularity}\n}}\n")
+      f.write(f"{{\n\tdiffusemap aces/{name}\n\troughness 1.3\n\tspecularity {specularity}\n}}\n")
 
 
 def add_arguments(p):

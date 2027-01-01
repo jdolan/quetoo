@@ -498,7 +498,7 @@ def paint(directory: str, seed: int = 1914):
   save(join("rails-winter_norm.jpg"), normal_map(height * (1 - 0.6 * white[..., 0]), 100.0) * 255)
   spec(join("rails-winter_spec.png"), 1.0 - white[..., 0])
   with open(join("rails.mat"), "w") as f:
-    f.write("{\n\tdiffusemap mapobjects/rails/rails\n\troughness 1\n\thardness 1\n\tspecularity 1.5\n\tsurface \"alpha_test\"\n\talpha_test 0.5\n}\n")
+    f.write("{\n\tdiffusemap mapobjects/rails/rails\n\troughness 1\n\tspecularity 1.5\n\tsurface \"alpha_test\"\n\talpha_test 0.5\n}\n")
 
 
 def add_arguments(p):

@@ -72,7 +72,7 @@ static struct {
     char path[MAX_QPATH];       // its `.mat`
     char basename[MAX_QPATH];
     char diffuse[MAX_QPATH];    // its diffusemap's file, beside which a `.mat` that there is not is made
-    float roughness, hardness, specularity;
+    float roughness, specularity;
   } unsaved[MAX_VIEWER_MATERIALS];
   int32_t numUnsaved;
 } materials;
@@ -139,7 +139,6 @@ static void loadFinish(AircraftViewerViewController *self) {
 
       materials.loading = true;
       $(self->roughness, setValue, (double) def->roughness);
-      $(self->hardness, setValue, (double) def->hardness);
       $(self->specularity, setValue, (double) def->specularity);
       materials.loading = false;
       return;
@@ -169,7 +168,6 @@ static void recordFinish(const Material *def) {
   }
 
   materials.unsaved[i].roughness = def->roughness;
-  materials.unsaved[i].hardness = def->hardness;
   materials.unsaved[i].specularity = def->specularity;
 }
 
@@ -246,7 +244,6 @@ static void saveMaterials(void) {
     }
 
     setMaterialKey(text, "roughness", materials.unsaved[i].roughness);
-    setMaterialKey(text, "hardness", materials.unsaved[i].hardness);
     setMaterialKey(text, "specularity", materials.unsaved[i].specularity);
 
     const char *dir = cgi.RealDir(path) ?: cgi.RealDir(materials.unsaved[i].diffuse);
@@ -358,8 +355,6 @@ static void didSetFinish(Slider *slider, double value) {
 
     if (slider == this->roughness) {
       def->roughness = (float) value;
-    } else if (slider == this->hardness) {
-      def->hardness = (float) value;
     } else {
       def->specularity = (float) value;
     }
@@ -572,7 +567,6 @@ static void loadView(ViewController *self) {
     MakeOutlet("time", &this->time),
     MakeOutlet("material", &this->material),
     MakeOutlet("roughness", &this->roughness),
-    MakeOutlet("hardness", &this->hardness),
     MakeOutlet("specularity", &this->specularity),
     MakeOutlet("save", &this->save),
     MakeOutlet("pilot", &this->pilot),
@@ -622,7 +616,7 @@ static void loadView(ViewController *self) {
   this->material->delegate.didSelectOption = didSelectMaterial;
   this->material->delegate.self = this;
 
-  Slider *finish[] = { this->roughness, this->hardness, this->specularity };
+  Slider *finish[] = { this->roughness, this->specularity };
   for (size_t i = 0; i < lengthof(finish); i++) {
     finish[i]->delegate.didSetValue = didSetFinish;
     finish[i]->delegate.self = this;

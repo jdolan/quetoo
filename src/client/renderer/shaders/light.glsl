@@ -235,17 +235,30 @@ float sampleShadowAtlas(in Light light, in CommonVertex v, in CommonFragment f, 
 }
 
 /**
- * @brief Evaluates the Blinn specular term.
+ * @brief Evaluates the normalized Blinn-Phong specular contribution for a light, linear.
+ * @details The lobe is scaled by `(p + 8) / 8`, so that it reflects the same energy however sharp it is: a
+ * sharp highlight is small and bright, and a dull one wide and dim. The pi of the normalization is in
+ * the light's color, as it is for the diffuse. The reflectance rises toward 1 at grazing angles, by
+ * Schlick's law, but not for a surface whose own is under 0.02, which no real material's is: a
+ * black specularmap has no highlight at any angle.
+ * @param lightColor The light's color, linear, with its attenuation and shadow.
+ * @param lightDir The direction to the light.
+ * @param lambert The cosine between the light and the normal.
  */
-float blinn(in vec3 lightDir, in CommonFragment f) {
-  return pow(max(0.0, dot(normalize(lightDir + f.viewDir), f.normalSample)), f.specularSample.w);
-}
+vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in float lambert, in CommonFragment f) {
 
-/**
- * @brief Evaluates the Blinn-Phong specular contribution for a light.
- */
-vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in CommonFragment f) {
-  return lightColor * f.specularSample.rgb * blinn(lightDir, f);
+  const vec3 halfDir = normalize(lightDir + f.viewDir);
+  const float power = f.specularSample.w;
+  const vec3 f0 = f.specularSample.rgb;
+
+  const float c = 1.0 - clamp(dot(halfDir, f.viewDir), 0.0, 1.0);
+  const float c2 = c * c;
+  const float f90 = clamp(50.0 * max(f0.r, max(f0.g, f0.b)), 0.0, 1.0);
+  const vec3 fresnel = f0 + max(vec3(0.0), vec3(f90) - f0) * (c2 * c2 * c);
+
+  const float lobe = (power + 8.0) / 8.0 * pow(max(0.0, dot(halfDir, f.normalSample)), power);
+
+  return lightColor * fresnel * (lobe * lambert);
 }
 #endif
 
@@ -432,7 +445,7 @@ void fragmentLight(in CommonVertex v, inout CommonFragment f, in Light light) {
 #endif
 
   f.diffuse += color * lambert * shadow;
-  f.specular += blinnPhong(color * shadow, dir, f);
+  f.specular += blinnPhong(color * shadow, dir, lambert, f);
 }
 
 /**
@@ -521,7 +534,7 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
     const vec3 color = directionalLightColor(i);
 
     f.diffuse += color * lambert * shadow;
-    f.specular += blinnPhong(color * shadow, dir, f);
+    f.specular += blinnPhong(color * shadow, dir, lambert, f);
   }
 }
 
@@ -585,11 +598,6 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 
 #if defined(FRAGMENT_SHADER)
 /**
- * @brief What a metal's specular color, linear, is raised by to be its reflectance, as specularmaps are painted darker than metal is.
- */
-#define METAL_REFLECTANCE 2.0
-
-/**
  * @return The color with the sky's reflection added: along the reflected view, as sharp as the highlight is, and as
  * much as the surface is glossy, by its reflectance and Schlick's law, and as little as it is shut from the open
  * sky. Below the horizon it is the ground's light. It is brought most of the way to its own luminance, for
@@ -604,10 +612,8 @@ vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
     return color;
   }
 
-  // the specularmap's color and its gloss, which is its alpha; the hardness scales a highlight's peak, and a reflectance is
-  // not one, so that it is left out here
-  const vec4 texel = texture(textureMaterial, vec3(f.parallax, 2));
-  const float gloss = pow(texel.a, 4.0);
+  // the gloss is the specularmap's alpha
+  const float gloss = pow(texture(textureMaterial, vec3(f.parallax, 2)).a, 4.0);
 
   // the normal and the view are in the eye's space; the sky is addressed in the world's, which the view's rotation carries
   const vec3 reflected = transpose(mat3(view)) * reflect(-f.viewDir, f.normalSample);
@@ -621,7 +627,7 @@ vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
 
   const float c = 1.0 - clamp(dot(f.normalSample, f.viewDir), 0.0, 1.0);
   const float c2 = c * c;
-  const vec3 f0 = clamp(toLinear(texel.rgb) * METAL_REFLECTANCE, vec3(0.0), vec3(1.0));
+  const vec3 f0 = f.specularSample.rgb;
   const vec3 fresnel = f0 + (vec3(1.0) - f0) * (c2 * c2 * c);
 
   const vec3 added = fresnel * reflection * gloss * (1.0 - occlusion * ambientOcclusion) * weight;

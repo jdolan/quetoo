@@ -79,7 +79,7 @@ struct AircraftViewerViewController {
    * @brief The finish of the selected material, which is changed where it stands in memory, and written to its
    * `.mat` by the Save Button alone.
    */
-  Slider *roughness, *hardness, *specularity;
+  Slider *roughness, *specularity;
 
   /**
    * @brief The Buttons that save the materials changed; that take the pilot out of the cockpit, or seat them; that

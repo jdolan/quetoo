@@ -75,23 +75,6 @@
                   "class": "Input",
                   "label": {
                     "text": {
-                      "text": "Hardness"
-                    }
-                  },
-                  "control": {
-                    "class": "Slider",
-                    "identifier": "hardness",
-                    "min": 0,
-                    "max": 8,
-                    "step": 0.1,
-                    "labelFormat": "%.1f",
-                    "snapToStep": true
-                  }
-                },
-                {
-                  "class": "Input",
-                  "label": {
-                    "text": {
                       "text": "Specularity"
                     }
                   },

@@ -77,7 +77,6 @@ typedef struct {
   int32_t surface;
   float alphaTest;
   float roughness;
-  float hardness;
   float specularity;
   float parallax;
   float parallaxPlane;

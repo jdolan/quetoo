@@ -39,8 +39,6 @@ static void didSetValue(Slider *slider, double value) {
   }
   if (slider == this->roughness) {
     this->material->def->roughness = slider->value;
-  } else if (slider == this->hardness) {
-    this->material->def->hardness = slider->value;
   } else if (slider == this->specularity) {
     this->material->def->specularity = slider->value;
   } else if (slider == this->parallax) {
@@ -185,7 +183,6 @@ static void loadView(ViewController *self) {
     MakeOutlet("normalmap", &this->normalmap),
     MakeOutlet("specularmap", &this->specularmap),
     MakeOutlet("roughness", &this->roughness),
-    MakeOutlet("hardness", &this->hardness),
     MakeOutlet("specularity", &this->specularity),
     MakeOutlet("parallax", &this->parallax),
     MakeOutlet("parallaxPlane", &this->parallaxPlane),
@@ -200,9 +197,6 @@ static void loadView(ViewController *self) {
 
   this->roughness->delegate.self = self;
   this->roughness->delegate.didSetValue = didSetValue;
-
-  this->hardness->delegate.self = self;
-  this->hardness->delegate.didSetValue = didSetValue;
 
   this->specularity->delegate.self = self;
   this->specularity->delegate.didSetValue = didSetValue;
@@ -260,7 +254,6 @@ static void setMaterial(MaterialViewController *self, RenderMaterial *material) 
     $(self->specularmap, setDefaultText, self->material->def->specularmap.name);
 
     $(self->roughness, setValue, (double) self->material->def->roughness);
-    $(self->hardness, setValue, (double) self->material->def->hardness);
     $(self->specularity, setValue, (double) self->material->def->specularity);
     $(self->parallax, setValue, (double) self->material->def->parallax);
     $(self->parallaxPlane, setValue, (double) self->material->def->parallaxPlane);
@@ -273,7 +266,6 @@ static void setMaterial(MaterialViewController *self, RenderMaterial *material) 
     $(self->specularmap, setDefaultText, NULL);
 
     $(self->roughness, setValue, MATERIAL_ROUGHNESS);
-    $(self->hardness, setValue, MATERIAL_HARDNESS);
     $(self->specularity, setValue, MATERIAL_SPECULARITY);
     $(self->parallax, setValue, MATERIAL_PARALLAX);
     $(self->parallaxPlane, setValue, MATERIAL_PARALLAX_PLANE);

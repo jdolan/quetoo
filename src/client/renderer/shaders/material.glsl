@@ -256,11 +256,6 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float roughness;
 
   /**
-   * @brief The material hardness.
-   */
-  float hardness;
-
-  /**
    * @brief The material specularity: the sharpness of its highlight, which the specularmap's
    * alpha scales per texel (see sampleMaterialSpecular).
    */
@@ -493,42 +488,30 @@ vec3 sampleMaterialNormal(in vec2 texcoord, in mat3 tbn) {
 
 /**
  * @brief Samples the specular map with Toksvig filtering.
- * @return The specular color in rgb, and the Blinn exponent in w.
- * @details The map's rgb is the specular color, scaled by the material's hardness. Its alpha is the
+ * @return The specular reflectance in rgb, encoded, and the Blinn exponent in w.
+ * @details The map's rgb is how much of the light that meets it head on the surface reflects: about
+ * 0.04, linear, for paint, cloth, wood and stone, and 0.5 and more for bare metal. Its alpha is the
  * gloss: it scales the material's specularity, so that the exponent is
  * `(1 + specularity * alpha)^4`, and one texture can hold metal, lacquer, linen and rubber, each
  * with a highlight of its own sharpness. The material's specularity is the sharpest, at alpha 1.
  * An opaque map, a JPEG's or one that the renderer derives from the diffusemap, shines at the
- * material's specularity throughout, as every map did before the alpha was read. The alpha is in
- * the sample that the color is, so the gloss costs no fetch: it is filtered and mipmapped with
- * the color, and Toksvig then lowers the exponent it gives where the normalmap varies, as far as it does
- * in the mip level that is on the screen: the ripples of water that a pixel far below spans average to a
- * normal that hardly tilts, and under a sharp highlight it flips the pixel from bright to dark each frame.
+ * material's specularity throughout. The alpha is in the sample that the color is, so the gloss
+ * costs no fetch: it is filtered and mipmapped with the color, and Toksvig then lowers the exponent
+ * it gives where the normalmap varies, as far as it does in the mip level that is on the screen: the
+ * ripples of water that a pixel far below spans average to a normal that hardly tilts, and under a
+ * sharp highlight it flips the pixel from bright to dark each frame.
  */
 vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
-
-  vec4 specularmap;
-  specularmap.rgb = texel.rgb * material.hardness;
 
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
   vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
   const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
   vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
 
-  float power = pow(1.0 + material.specularity * texel.a, 4.0);
+  const float power = pow(1.0 + material.specularity * texel.a, 4.0);
 
-  // A metal's highlight keeps its energy: where the gloss is low it is dim as well as wide, by the (p + 8) of the normalized
-  // Blinn lobe, relative to the exponent that the material gives at gloss 1. It is applied to the encoded color, as its power.
-  // Any other material's keeps the peak that its hardness was set for.
-  if (bool(material.surface & SURF_METAL)) {
-    const float powerRef = pow(1.0 + material.specularity, 4.0);
-    specularmap.rgb *= pow((power + 8.0) / (powerRef + 8.0), 1.0 / 2.2);
-  }
-
-  specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
-
-  return specularmap;
+  return vec4(texel.rgb, power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power)));
 }
 
 /**

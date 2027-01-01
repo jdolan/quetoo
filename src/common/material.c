@@ -823,7 +823,6 @@ static Material *Material_Alloc(const char *name, AssetContext context) {
   mat->context = context;
 
   mat->roughness = MATERIAL_ROUGHNESS;
-  mat->hardness = MATERIAL_HARDNESS;
   mat->specularity = MATERIAL_SPECULARITY;
   mat->parallax = MATERIAL_PARALLAX;
   mat->parallaxPlane = MATERIAL_PARALLAX_PLANE;
@@ -929,15 +928,6 @@ Material *Material_Load(const char *name, AssetContext context) {
       } else if (m->roughness < 0.f) {
         Material_Warn(m, &parser, "Invalid roughness value, must be >= 0.0");
         m->roughness = MATERIAL_ROUGHNESS;
-      }
-
-    } else if (!Str_Compare(token, "hardness")) {
-
-      if (Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, &m->hardness, 1) != 1) {
-        Material_Warn(m, &parser, "No hardness specified");
-      } else if (m->hardness < 0.f) {
-        Material_Warn(m, &parser, "Invalid hardness value, must be >= 0.0");
-        m->hardness = MATERIAL_HARDNESS;
       }
 
     } else if (!Str_Compare(token, "specularity")) {
@@ -1640,9 +1630,6 @@ static void Material_Write(const Material *material, File *file) {
 
   if (material->roughness != MATERIAL_ROUGHNESS) {
     Fs_Print(file, "\troughness %0.2f\n", material->roughness);
-  }
-  if (material->hardness != MATERIAL_HARDNESS) {
-    Fs_Print(file, "\thardness %0.2f\n", material->hardness);
   }
   if (material->specularity != MATERIAL_SPECULARITY) {
     Fs_Print(file, "\tspecularity %0.2f\n", material->specularity);

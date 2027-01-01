@@ -517,7 +517,7 @@ def write_models(directory: str, seed: int = 1916):
   paint_details(os.path.join(directory, "details.jpg"), seed)
   for name in ("terraces", "details"):
     with open(os.path.join(directory, f"{name}.mat"), "w") as f:
-      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity {SPECULARITY:g}\n}}\n")
+      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\tspecularity {SPECULARITY:g}\n}}\n")
   return [f"{root}/{name}.obj" for name in model_names()]
 
 
