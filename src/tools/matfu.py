@@ -738,7 +738,9 @@ def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np
   # `s_tint` of that hue is kept, at the same luminance, where a set's look depends on it
   plain = DIELECTRIC_REFLECTANCE * ((1.0 - get("s_tint", 0.0)) + get("s_tint", 0.0) * hue)
   reflectance = plain * (1.0 - m[:, :, None]) + metal_rgb * m[:, :, None]
-  reflectance *= cavity[:, :, None]
+  # `s_reflect` scales it all: a floor or a ceiling is seen at a shallow angle with a lamp beyond it, where
+  # a highlight is at its strongest and longest, and is cooled by it
+  reflectance *= cavity[:, :, None] * get("s_reflect", 1.0)
   gloss = np.clip(gloss * cavity, 0.0, 1.0)
 
   rgba = np.empty((h, w, 4), dtype=np.uint8)
