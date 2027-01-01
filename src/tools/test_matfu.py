@@ -185,13 +185,28 @@ class MatfuGlossTest(unittest.TestCase):
     self.assertIs(matfu.darken_metal(d, None, {"material": "stone"}), d)
     self.assertIs(matfu.darken_metal(d, None, {"material": "steel", "d_metal": 0.0}), d)
 
-  def test_a_texel_painted_nearly_black_reflects_little(self):
-    dark = np.full((8, 8, 3), 16, np.uint8)
-    s = matfu.compose_specular(dark, None, None, None, {"material": "steel"})
-    bright = matfu.compose_specular(np.full((8, 8, 3), 128, np.uint8), None, None, None, {"material": "steel"})
-    self.assertLess(int(s[0, 0, 0]), int(bright[0, 0, 0]) // 2)
-    off = matfu.compose_specular(dark, None, None, None, {"material": "steel", "s_shade_ref": 0})
-    self.assertEqual(int(off[0, 0, 0]), int(bright[0, 0, 0]))
+  def test_a_dark_set_is_brightened_by_one_gain_and_a_material_corrects_it(self):
+    dark = np.full((16, 16, 3), 20, np.uint8)  # about 0.0037 linear
+    self.assertEqual(matfu.brighten_gain(dark, {"material": "stone"}), 1.0)  # no set gain: as it is
+    g = matfu.brighten_gain(dark, {"material": "stone", "d_gain": 12.0})
+    self.assertAlmostEqual(g, 12.0 * 1.4 ** 0.5, delta=0.05)  # far under stone's albedo: the most it may be corrected
+    out = matfu.brighten(dark, 12.0)
+    lin = lambda a: float(matfu.srgb_to_linear(a / 255.0).mean())
+    self.assertAlmostEqual(lin(out) / lin(dark), 12.0, delta=0.5)
+    self.assertGreater(len(np.unique(out)), 1)  # dithered
+    self.assertTrue((matfu.brighten(dark, 12.0, seed=3) == matfu.brighten(dark, 12.0, seed=3)).all())
+
+  def test_glowing_texels_stay_and_white_is_eased(self):
+    d = np.full((8, 8, 3), 40, np.uint8)
+    d[0, 0] = 250
+    glow = np.zeros((8, 8), np.float32)
+    glow[0, 0] = 1.0
+    out = matfu.brighten(d, 10.0, glow)
+    self.assertLessEqual(abs(int(out[0, 0, 0]) - 250), 1)
+    self.assertGreater(int(out[4, 4, 0]), 100)
+    bright = matfu.brighten(np.full((4, 4, 3), 200, np.uint8), 10.0)
+    self.assertLess(int(bright.max()), 256)
+    self.assertGreater(int(bright.min()), 240)
 
   def test_a_texture_overrides_its_material(self):
     p = matfu.material_params({"material": "steel", "s_gloss": 0.2})
@@ -221,6 +236,25 @@ class MatfuGlossTest(unittest.TestCase):
   def test_exponent_is_the_renderer_s(self):
     self.assertAlmostEqual(matfu.gloss_exponent(1.0, 1.8), 2.8 ** 4)
     self.assertAlmostEqual(matfu.gloss_exponent(0.0, 1.8), 1.0)
+
+
+class MatfuBorrowTest(unittest.TestCase):
+  def test_a_variant_goes_on_borrowing_its_specularmap(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      folder = Path(tmp) / "textures" / "q"
+      folder.mkdir(parents=True)
+      for name in ("crate_blue", "crate_red"):
+        Image.fromarray(np.full((16, 16, 3), 90, np.uint8)).save(folder / f"{name}.png")
+      (folder / "crate_red.mat").write_text("{\n\tdiffusemap q/crate_red\n\tspecularmap q/crate_blue_spec\n}\n")
+      preset = Path(tmp) / "preset.json"
+      preset.write_text(json.dumps({"gloss": True, "params": {"material": "paint"}}))
+      args = SimpleNamespace(preset=str(preset), save="spec", directory=str(folder), files=None, filter=None,
+                             from_diffuse=False, dry_run=False, no_tiling=False, replace=True, mat=True)
+      with contextlib.redirect_stdout(io.StringIO()):
+        self.assertEqual(matfu.cmd_batch(args), 0)
+      self.assertTrue((folder / "crate_blue_spec.png").exists())
+      self.assertFalse((folder / "crate_red_spec.png").exists())
+      self.assertIn("specularmap q/crate_blue_spec", (folder / "crate_red.mat").read_text())
 
 
 class MatfuMatTest(unittest.TestCase):
