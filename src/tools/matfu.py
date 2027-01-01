@@ -2260,10 +2260,12 @@ def cmd_batch(args) -> int:
       if not stem:
         continue
       if stem.startswith(mat_path.stem):
+        # the renderer looks for the name with the map's suffix before the bare name (material.c): a .mat
+        # that says "specularmap quake/cop4_5_own" wears cop4_5_own_spec
         if key == "specularmap":
-          spec_path = parent / (stem + spec_path.suffix)
+          spec_path = parent / (stem + ("" if stem.endswith(SPEC_SUFFIX) else SPEC_SUFFIX) + spec_path.suffix)
         else:
-          normal_path = parent / (stem + NORMAL_EXT)
+          normal_path = parent / (stem + ("" if stem.endswith(NORMAL_SUFFIX) else NORMAL_SUFFIX) + NORMAL_EXT)
       else:
         save_set = save_set - ({"normal", "height"} if target == "normal" else {"spec"})
 
