@@ -3,7 +3,7 @@
 jxlfu.py - convert a directory of textures to JPEG-XL
 
 Usage:
-    jxlfu.py [--dry-run] [--all] SOURCE OUTPUT
+    jxlfu.py [--dry-run] [--all | --trenchbroom] SOURCE OUTPUT
 
 for example `jxlfu.py target/default/textures/quake ~/jxl/textures/quake`. Each .png, .jpg and .tga beneath SOURCE is
 written to the same path beneath OUTPUT, as a .jxl. Nothing in SOURCE is changed: keep it, as the masters. The engine
@@ -14,13 +14,19 @@ Only the textures of materials are converted, which are those in a game's textur
 them as BC7 when they first load. It saves no sprite, sky, decal or picture, so one of those is decoded at every load,
 which takes longer from a JPEG-XL: they are left out, unless --all is given.
 
+With --trenchbroom, only what TrenchBroom never loads is converted. It can't read a .jxl, and mappers pick their textures from
+the game's own directory, so a diffusemap there must stay a .png, a .jpg or a .tga. TrenchBroom passes over some names, which
+Quetoo's GameConfig.cfg for it, in quetoo-data, excludes: *_norm, *_spec, *_glow, *_luma and *_fx. Of these only the first
+two are converted, the normalmaps and the specularmaps. The others are pictures of a material's stages, which the game decodes at
+every load. A file of any other name is left alone, even if a .mat names it as data, for a mapper may see it in the browser.
+
 What a texture holds says how it is kept:
 
 - a JPEG is repacked, with the same coefficients. One that holds data, as below, can be turned back into the same file,
   byte for byte: each is, and is compared. The game does so too, for the same pixels, and that takes it about twice as long
   as the JPEG alone did. A diffusemap or a specularmap leaves out what that needs, and the game decodes it at once, in less
   than half the JPEG's time. Its pixels are then libjxl's, a fraction of a step of 255 from the JPEG's on average, and only
-  the master in SOURCE is the JPEG as it was.
+  the master in SOURCE is the JPEG as it was. The few that come out more than a step away are kept as data is.
 - a normalmap, with the height in its alpha, a heightmap, a tintmap or a detail map is data, and every pixel comes back
   as it was. Each is decoded again and compared, and there is no option to do otherwise. They are known by their
   suffixes, and by any .mat beneath SOURCE, or beneath --materials, that names one.
@@ -54,6 +60,7 @@ DATA = ("normalmaps", "heightmaps", "tintmaps", "detail maps")
 NAMES_DATA = re.compile(r"^\s*(normalmap|heightmap|tintmap|detail)\s+\"?([^\s\"]+)", re.MULTILINE)
 MATERIALS = ("textures", "models", "players")
 PICTURES = ("sprites", "sky", "decals", "pics", "icons", "ui", "mapshots", "charts")
+TRENCHBROOM = ("_norm", "_spec")  # the suffixes that TrenchBroom passes over, by its GameConfig.cfg, and that the game saves as BC7
 EXTENSIONS = (".png", ".jpg", ".tga")  # in the order that the engine tries them
 
 
@@ -115,17 +122,18 @@ def convert(source, output, kind, dry_run=False):
   with tempfile.TemporaryDirectory(dir=None if dry_run else output.parent) as directory:
     made, plain, back = (Path(directory) / name for name in ("made.jxl", "plain.png", "back.png"))
 
-    if source.suffix.lower() == ".jpg" and kind not in DATA:
-      run("cjxl", source, made, "--lossless_jpeg=1", "--allow_jpeg_reconstruction=0")
-      run("djxl", made, back)
-      if (error := mean_error(pixels(back), pixels(source))) > MAX_ERROR:
-        raise JxlError(f"{source}: the pixels came back {error:.2f} steps of 255 different")
-    elif source.suffix.lower() == ".jpg":
-      back = back.with_suffix(".jpg")
-      run("cjxl", source, made, "--lossless_jpeg=1")
-      run("djxl", made, back)
-      if back.read_bytes() != source.read_bytes():
-        raise JxlError(f"{source}: the JPEG did not come back as it was")
+    if source.suffix.lower() == ".jpg":
+      close = False
+      if kind not in DATA:
+        run("cjxl", source, made, "--lossless_jpeg=1", "--allow_jpeg_reconstruction=0")
+        run("djxl", made, back)
+        close = mean_error(pixels(back), pixels(source)) <= MAX_ERROR
+      if not close:
+        back = back.with_suffix(".jpg")
+        run("cjxl", source, made, "--lossless_jpeg=1")
+        run("djxl", made, back)
+        if back.read_bytes() != source.read_bytes():
+          raise JxlError(f"{source}: the JPEG did not come back as it was")
     else:
       # without the color profile or gamma that a .png may carry, which the engine does not read
       image = pixels(source)
@@ -145,9 +153,10 @@ def convert(source, output, kind, dry_run=False):
     return size
 
 
-def convert_directory(source, output, materials=(), dry_run=False, game=None, everything=False):
+def convert_directory(source, output, materials=(), dry_run=False, game=None, everything=False, trenchbroom=False):
   """Converts the materials' textures beneath `source`, or with `everything` the pictures as well. `game` is the game directory
-  that holds it. Returns each file, with its kind and the size of its JPEG-XL."""
+  that holds it. With `trenchbroom`, only what TrenchBroom never loads is converted. Returns each file, with its kind and the
+  size of its JPEG-XL."""
   source, output = Path(source), Path(output)
   if output.resolve() == source.resolve():
     raise JxlError("OUTPUT must be another directory than SOURCE: the engine would go on loading the files there")
@@ -170,6 +179,8 @@ def convert_directory(source, output, materials=(), dry_run=False, game=None, ev
       print(f"Skipping {path}: the engine loads {seen[made].name}", file=sys.stderr)
       continue
     seen[made] = path
+    if trenchbroom and not path.stem.lower().endswith(TRENCHBROOM):
+      continue
     files.append((path, made, kind_of(path, names)))
 
   with ThreadPoolExecutor(os.cpu_count()) as pool:
@@ -195,7 +206,9 @@ def main():
   parser.add_argument("source", help="the directory of textures, which is not changed")
   parser.add_argument("output", help="the directory for the .jxl files, made if need be")
   parser.add_argument("--dry-run", action="store_true", help="make each file to check and to measure it, and keep none")
-  parser.add_argument("--all", action="store_true", help="convert sprites, skies, decals and pictures as well, which then take longer at every load")
+  which = parser.add_mutually_exclusive_group()
+  which.add_argument("--all", action="store_true", help="convert sprites, skies, decals and pictures as well, which then take longer at every load")
+  which.add_argument("--trenchbroom", action="store_true", help="convert normalmaps and specularmaps alone, by their suffixes, which TrenchBroom never loads")
   parser.add_argument("--materials", action="append", default=[], metavar="DIR", help="more .mat files that say which textures are data")
   parser.add_argument("--game", metavar="DIR", help="the game directory whose maps to look through, instead of the one that holds SOURCE")
   args = parser.parse_args()
@@ -206,7 +219,7 @@ def main():
 
   game = args.game or find_game(args.source)
   try:
-    files = convert_directory(args.source, args.output, args.materials, args.dry_run, game, args.all)
+    files = convert_directory(args.source, args.output, args.materials, args.dry_run, game, args.all, args.trenchbroom)
   except (JxlError, OSError) as error:
     sys.exit(f"jxlfu: {error}")
 

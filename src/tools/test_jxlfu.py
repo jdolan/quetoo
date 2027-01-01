@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 try:
   from PIL import Image
@@ -78,6 +79,15 @@ class JxlfuTest(unittest.TestCase):
     self.assertLess(jxlfu.mean_error(self.decoded("wall/a.jxl"), jxlfu.pixels(self.source / "wall" / "a.jpg")), 1)
     self.assertNotIn(b"jbrd", (self.output / "wall" / "a.jxl").read_bytes())
 
+  def test_a_jpeg_of_color_that_would_drift_comes_back_byte_for_byte(self):
+    path = self.source / "wall" / "a_spec.jpg"
+    noise("RGB").save(path)
+    with mock.patch.object(jxlfu, "MAX_ERROR", 0):
+      jxlfu.convert_directory(self.source, self.output)
+    back = self.output / "back.jpg"
+    jxlfu.run("djxl", self.output / "wall" / "a_spec.jxl", back)
+    self.assertEqual(back.read_bytes(), path.read_bytes())
+
   def test_of_two_files_of_one_name_the_engines_is_taken(self):
     for extension in "tga", "jpg", "png":
       noise("RGB").save(self.source / f"a.{extension}")
@@ -105,6 +115,16 @@ class JxlfuTest(unittest.TestCase):
     self.assertEqual(converted(self.source / "textures" / "decals", game=self.source), ["a"])
     self.assertEqual(converted(self.source / "sprites", game=self.source), [])
     self.assertEqual(converted(self.source / "sprites"), [])
+
+  def test_what_trenchbroom_may_load_is_left_alone(self):
+    (self.source / "wall" / "a.mat").write_text("{\n\tmaterial a\n\tnormalmap wall/bumps\n\theightmap wall/a_height\n}\n")
+    for name in "a", "a_norm", "a-autumn_norm", "a_spec", "bumps", "a_height", "a_tint", "a_glow", "a_luma", "a_fx", "norm", "spec_a":
+      noise("RGB").save(self.source / "wall" / f"{name}.png")
+
+    files = jxlfu.convert_directory(self.source, self.output, trenchbroom=True)
+    self.assertEqual({f[0].stem: f[1] for f in files},
+                     {"a_norm": "normalmaps", "a-autumn_norm": "normalmaps", "a_spec": "specularmaps"})
+    self.assertEqual(sorted(p.stem for p in self.output.rglob("*.jxl")), ["a-autumn_norm", "a_norm", "a_spec"])
 
   def test_refusals(self):
     with self.assertRaises(jxlfu.JxlError):
