@@ -23,6 +23,13 @@ class BuildingfuTest(unittest.TestCase):
     (corners, normal, uvs), = mesh.faces
     self.assertAlmostEqual(uvs[1][0] - uvs[0][0], 0.5 / 64)
 
+  def test_a_wall_ends_where_it_ends_whatever_the_bay(self):
+    mesh = buildingfu.Mesh()
+    mesh.wall((-24.0, 0.0), (24.0, 0.0), 0, 0.9, "stone")
+    xs = [p[0] for corners, normal, uvs in mesh.faces for p in corners]
+    self.assertAlmostEqual(min(xs), -24.0)
+    self.assertAlmostEqual(max(xs), 24.0)
+
   def test_the_models_and_the_atlas_are_written(self):
     with tempfile.TemporaryDirectory() as tmp:
       directory = os.path.join(tmp, "models", "mapobjects", "streets", "buildings")

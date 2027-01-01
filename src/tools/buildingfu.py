@@ -92,7 +92,7 @@ class Mesh:
     cut to the 32 m of a column, each piece beginning at a bay."""
     bay = BANDS[band][3]
     length = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-    bays = int(round(length / bay))
+    bays = int(math.ceil(length / bay - 1e-6))
     per = max(int(COLUMN / bay + 1e-6), 1)
     if bays == 0:  # thinner than a bay: cropped, not squeezed
       bay, bays, per = length, 1, 1
@@ -102,10 +102,10 @@ class Mesh:
     done = 0
     while done < bays:
       take = min(per, bays - done)
-      a, b = done * bay / length, (done + take) * bay / length
+      a, b = done * bay / length, min((done + take) * bay / length, 1.0)
       q0 = (p0[0] + (p1[0] - p0[0]) * a, p0[1] + (p1[1] - p0[1]) * a)
       q1 = (p0[0] + (p1[0] - p0[0]) * b, p0[1] + (p1[1] - p0[1]) * b)
-      span = take * bay
+      span = (b - a) * length
       v0, v1 = skip, skip + (z1 - z0)
       self.quad([(q0[0], q0[1], z0), (q1[0], q1[1], z0), (q1[0], q1[1], z1), (q0[0], q0[1], z1)],
                 [uv(band, 0, v0), uv(band, span, v0), uv(band, span, v1), uv(band, 0, v1)], n)
