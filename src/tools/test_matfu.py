@@ -161,7 +161,7 @@ class MatfuGlossTest(unittest.TestCase):
     s = matfu.compose_specular(d, None, None, None, {"material": "stone"})
     self.assertEqual(s.shape, (8, 8, 4))
     self.assertTrue((s[..., :3] == 59).all())  # 0.04 linear, encoded as the renderer decodes it
-    self.assertTrue((np.abs(s[..., 3].astype(int) - 64) <= 1).all())  # stone's gloss, 0.25
+    self.assertTrue((np.abs(s[..., 3].astype(int) - 128) <= 1).all())  # stone's gloss, 0.5
 
   def test_level_is_the_material_s_and_the_estimate_varies_it(self):
     # a model says 0.5 for everything, stone or steel: only where it differs within the texture does it count

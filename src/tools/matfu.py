@@ -578,11 +578,13 @@ MATERIALS = {
   "copper":   {"s_metal": 0.50, "s_metal_tint": 1.00, "s_gloss": 0.55, "specularity": 2.8, "albedo": 0.12},
   "rust":     {"s_metal": 0.12, "s_metal_tint": 0.50, "s_gloss": 0.40, "specularity": 2.4, "albedo": 0.10},
   "paint":    {"s_metal": 0.05, "s_metal_tint": 0.15, "s_gloss": 0.55, "specularity": 2.5},
-  # no part of these is metal, whatever the estimate makes of a dark seam. Rough stone, brick and concrete
-  # have exponents of about 1 to 4: at 10 to 30, which is doped cloth, a low light gives a pale sheen over
-  # the whole surface. A worn or polished floor names a higher gloss and specularity of its own
+  # no part of these is metal, whatever the estimate makes of a dark seam. Stone and brick have exponents
+  # of about 10 to 15: at 1 to 4 a torch beside a wall gives no glint at all, and a room reads as matt
+  # card (Jay, on cistern). That holds for textures of a true albedo: on ones painted ten times too dark
+  # the same highlight is a pale sheen over the whole surface. A worn or wet floor names a higher gloss
+  # and specularity of its own, for an exponent of 40 or so
   "concrete": {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.30, "specularity": 1.2, "albedo": 0.25},
-  "stone":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.25, "specularity": 1.0, "albedo": 0.15},
+  "stone":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.50, "specularity": 1.8, "albedo": 0.15},
   "wood":     {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.40, "specularity": 1.6, "albedo": 0.10},
   "earth":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.20, "specularity": 1.0, "albedo": 0.12},
 }
