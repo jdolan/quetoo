@@ -2112,6 +2112,26 @@ static const GameClient *G_Ai_Strafable(const GameClient *cl, const GameEntity *
 }
 
 /**
+ * @return The vehicle, car or vessel that the entity is, if the bot may strafe it, or NULL: one of the enemy's that is
+ * not destroyed. A civilian's is no one's to attack, and one that the player's mission keeps is left to the player. The
+ * bot strafes it with its guns alone, and not where a machine gun nest reaches it.
+ */
+static const GameVehicle *G_Ai_StrafableVehicle(const GameClient *cl, const GameEntity *ent) {
+
+  const GameVehicle *v = ent && ent->inUse ? G_Vehicle(ent) : NULL;
+  if (!v || v->destroyed || !v->team || v->team == cl->persistent.team || G_MissionKeeps(cl->persistent.team, v->objective)) {
+    return NULL;
+  }
+
+  if (cl->inventory[AMMO_BOMBS] > 0 || G_Ai_Aircraft(cl)->numGuns < 1 || cl->inventory[AMMO_BULLETS] < 1 ||
+      G_Ai_Nest(cl, ent->s.origin, 0.f)) {
+    return NULL;
+  }
+
+  return v;
+}
+
+/**
  * @brief A target that is not an aircraft in flight, as a bot attacks it.
  */
 typedef struct {
@@ -2146,6 +2166,14 @@ static bool G_Ai_Mark(const GameClient *cl, const GameEntity *ent, GameAiMark *m
     return true;
   }
 
+  // a vehicle moves along its road, which the bot leads as it does an aircraft that rolls
+  const GameVehicle *vehicle = G_Ai_StrafableVehicle(cl, ent);
+  if (vehicle) {
+    *mark = (GameAiMark) { .point = Box3_Center(ent->absBounds), .velocity = Vec3_Scale(vehicle->dir, vehicle->speed),
+                           .ground = ent->s.origin.z, .piece = -1, .attack = &doctrine.gunAttack };
+    return true;
+  }
+
   const GameGroundGun *gun = G_Ai_StrikePiece(cl, ent);
   if (gun) {
     *mark = (GameAiMark) { .point = Box3_Center(gun->ent->absBounds), .ground = gun->ent->s.origin.z,
@@ -2157,13 +2185,13 @@ static bool G_Ai_Mark(const GameClient *cl, const GameEntity *ent, GameAiMark *m
 }
 
 /**
- * @return True if the bot sees the artillery piece, as it would an aircraft there, or farther, if it
- * fires: near enough, by day or by the light of the night, through the weather, with nothing but the
- * piece itself between them.
+ * @return True if the bot sees the point on the ground, as it would an aircraft there, or farther, if what is there
+ * fires: near enough, by day or by the light of the night, through the weather, with nothing but `ent` itself between
+ * them.
  */
-static bool G_Ai_SeesPiece(const GameClient *cl, const GameGroundGun *a) {
+static bool G_Ai_SeesGround(const GameClient *cl, const Vec3 point, bool firing, const GameEntity *ent) {
 
-  const Vec3 eye = cl->entity->s.origin, point = Box3_Center(a->ent->absBounds);
+  const Vec3 eye = cl->entity->s.origin;
 
   if (G_CloudDensity(eye) > doctrine.cloudInside) {
     return false;
@@ -2171,15 +2199,22 @@ static bool G_Ai_SeesPiece(const GameClient *cl, const GameGroundGun *a) {
 
   // one that fires gives itself away, by day or night, by its flashes and its smoke, as far off across
   // the ground as an aircraft is seen by day
-  const float distance = a->firing ? Vec2_Distance(Vec3_XY(eye), Vec3_XY(point)) : Vec3_Distance(eye, point);
-  const float sight = a->firing ? doctrine.sight : doctrine.sight * Mixf(doctrine.nightSight, 1.f, G_Light());
+  const float distance = firing ? Vec2_Distance(Vec3_XY(eye), Vec3_XY(point)) : Vec3_Distance(eye, point);
+  const float sight = firing ? doctrine.sight : doctrine.sight * Mixf(doctrine.nightSight, 1.f, G_Light());
 
   if ((distance > sight && !G_Ai_FlareLit(point)) || !G_WeatherClear(eye, point)) {
     return false;
   }
 
   const CollisionTrace tr = gi.Trace(eye, point, Box3_Zero(), cl->entity, CONTENTS_MASK_SOLID);
-  return tr.fraction == 1.f || tr.ent == a->ent;
+  return tr.fraction == 1.f || tr.ent == ent;
+}
+
+/**
+ * @return True if the bot sees the artillery piece.
+ */
+static bool G_Ai_SeesPiece(const GameClient *cl, const GameGroundGun *a) {
+  return G_Ai_SeesGround(cl, Box3_Center(a->ent->absBounds), a->firing, a->ent);
 }
 
 /**
@@ -3071,11 +3106,73 @@ static const GameEntity *G_Ai_Strafe(const GameClient *cl, GameAiPilot *p) {
 }
 
 /**
+ * @return How many of the bot's teammates attack an enemy vehicle about the point.
+ */
+static int32_t G_Ai_VehicleStrafers(const GameClient *cl, const Vec3 point) {
+  int32_t count = 0;
+
+  G_ForEachClient(other, {
+    if (other == cl || !other->ai || !G_OnSameTeam(cl, other) || !G_Ai_IsAirborne(other)) {
+      continue;
+    }
+
+    const GameEntity *target = gamePilots[other->ps.client].target;
+    if (target && G_Vehicle(target) && Vec2_Distance(Vec3_XY(point), Vec3_XY(target->s.origin)) < doctrine.groundField) {
+      count++;
+    }
+  });
+
+  return count;
+}
+
+/**
+ * @return The enemy's vehicle, car or vessel that the bot strafes, or NULL: the one that it strafes already, while it
+ * may, or else the nearest that it sees, unless enough of its team attack the convoy. It is what a bot does with no
+ * enemy in the air to fight, no aircraft on the ground to strafe and no gun to strike: a vehicle is never a reason to
+ * leave a fight. Like a strafe, it is for a leader, or a bot on its own, and not for an escort.
+ */
+static const GameEntity *G_Ai_StrafeVehicle(const GameClient *cl, GameAiPilot *p) {
+
+  if (p->leader || p->escort) {
+    return NULL;
+  }
+
+  const Vec3 origin = cl->entity->s.origin;
+
+  if (G_Ai_StrafableVehicle(cl, p->target) && Vec3_Distance(origin, p->target->s.origin) < 2.f * doctrine.groundRange) {
+    return p->target;
+  }
+
+  const GameEntity *best = NULL;
+  float nearest = doctrine.groundRange;
+
+  for (int32_t i = 0; i < PM_MAX_VEHICLES; i++) {
+    const GameEntity *ent = gameVehicles[i].ent;
+
+    const float distance = ent ? Vec3_Distance(origin, ent->s.origin) : FLT_MAX;
+    if (distance < nearest && G_Ai_StrafableVehicle(cl, ent) &&
+        G_Ai_SeesGround(cl, Box3_Center(ent->absBounds), false, ent) &&
+        G_Ai_VehicleStrafers(cl, ent->s.origin) < doctrine.groundMax) {
+      nearest = distance;
+      best = ent;
+    }
+  }
+
+  if (best && best != p->target) {
+    p->away = false;
+    G_Ai_StrikeAim(cl, p);
+    G_Ai_Profile_Event(cl->ps.client, "STRAFE", "vehicle=%d distance=%d", best->s.number, (int32_t) nearest);
+  }
+
+  return best;
+}
+
+/**
  * @return The enemy the bot attacks, or NULL. An observer attacks nothing. A bomber with its bombs aboard
  * bombs the enemy's artillery. A teammate's pursuer comes first, and is cleared. A wingman attacks what
  * its leader does, or an enemy near it, as its nature bids, and a leader, or a bot on its own, hunts what
  * its flight is best to, and with no enemy in the air, strafes the enemy's aircraft on the ground that it
- * comes upon, or strikes the enemy's artillery. A bot that has found
+ * comes upon, or strikes the enemy's artillery, or else strafes the enemy's vehicles. A bot that has found
  * no flight, and has company that it waits for, fights only in its own defence until it has waited long
  * enough.
  */
@@ -3202,13 +3299,13 @@ static const GameEntity *G_Ai_ChooseTarget(const GameClient *cl, GameAiPilot *p)
   const bool ready = G_Ai_Wingmen(cl, wingmen) > 0 || gameLevel.time - p->spawned > doctrine.formMillis || !G_Ai_HasCompany(cl);
 
   // with no enemy in the air to fight, it goes for what is on the ground, once its flight is ready: an
-  // aircraft that it comes upon, or else a gun
+  // aircraft that it comes upon, or else a gun, or else a vehicle
   if (!target) {
     if (!ready) {
       return NULL;
     }
 
-    return G_Ai_Strafe(cl, p) ?: G_Ai_Strike(cl, p);
+    return G_Ai_Strafe(cl, p) ?: G_Ai_Strike(cl, p) ?: G_Ai_StrafeVehicle(cl, p);
   }
 
   if (ready) {

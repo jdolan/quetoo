@@ -930,6 +930,91 @@ START_TEST(bot_strafes_an_aircraft_on_the_ground)
 END_TEST
 
 /**
+ * @brief A bot with no enemy in the air to fight, and none on the ground nor any gun to strike, strafes the enemy's
+ * vehicles that it sees: a lorry, a car of a train or a vessel of the enemy's team, that is not destroyed. It leaves a
+ * civilian's and its own team's alone, and does not leave a fight in the air for one, nor strafe one where three of its
+ * team already do, nor with bombs aboard.
+ */
+START_TEST(bot_strafes_an_enemy_vehicle)
+  {
+    gi.Worldspawn = Test_NoWorldspawn;
+    gi.EntityValue = Test_ChartBounds;
+    gi.Bsp = Test_NoBsp;
+
+    static GameEntity lorry;
+    lorry = (GameEntity) { .inUse = true, .Think = G_Vehicle_Think };
+    lorry.s.origin = MakeVec3(0.f, 0.f, 1.f);
+    lorry.absBounds = Box3_FromCenterSize(lorry.s.origin, MakeVec3(6.f, 6.f, 6.f));
+
+    memset(gameVehicles, 0, sizeof(gameVehicles));
+    gameVehicles[0] = (GameVehicle) {
+      .ent = &lorry,
+      .team = &gameTeamList[TEAM_RED],
+      .dir = MakeVec3(1.f, 0.f, 0.f),
+      .speed = 8.f,
+    };
+
+    GameAiPilot *p = Test_FlightBot(0, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(900.f, 0.f, 250.f));
+    p->flying = p->departed = true;
+    testClients[0].inventory[AMMO_BULLETS] = 100;
+    testClients[0].angles = testClients[0].ps.pmState.viewAngles = MakeVec3(0.f, 180.f, 0.f);
+    testClients[0].ps.pmState.velocity = MakeVec3(-40.f, 0.f, 0.f);
+    gameAircraft[0].elevator = gameAircraft[0].ailerons = gameAircraft[0].rudder = 1.f;
+
+    PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
+    gameLevel.time = 90000;
+
+    // the enemy's lorry is strafed, in a dive, by a bot with nothing else to do
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &lorry);
+    ck_assert(p->diving);
+
+    // a civilian's, its own team's and a wreck are let alone
+    p->target = NULL;
+    gameVehicles[0].team = NULL;
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+
+    gameVehicles[0].team = &gameTeamList[TEAM_BLUE];
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+
+    gameVehicles[0].team = &gameTeamList[TEAM_RED];
+    gameVehicles[0].destroyed = true;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    gameVehicles[0].destroyed = false;
+
+    // with bombs aboard, it keeps them for the guns
+    testClients[0].inventory[AMMO_BOMBS] = 2;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    testClients[0].inventory[AMMO_BOMBS] = 0;
+
+    // three of its team on that road are enough
+    for (int32_t i = 2; i < 5; i++) {
+      Test_FlightBot(i, &gameTeamList[TEAM_BLUE], Test_ArmedAircraft(), MakeVec3(-6000.f, i * 1000.f, 1000.f))->target = &lorry;
+    }
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_null(p->target);
+    for (int32_t i = 2; i < 5; i++) {
+      gamePilots[i].target = NULL;
+      testClients[i].inUse = false;
+    }
+
+    // and it leaves no fight in the air for it: an enemy aircraft that flies is its target, and the lorry is not
+    Test_CloudBot(1, &gameTeamList[TEAM_RED], Test_ArmedAircraft(), MakeVec3(700.f, 0.f, 300.f));
+    gameLevel.time += 1000;
+    G_Ai_PrepareCommand_Aces(&testClients[0], &cmd);
+    ck_assert_ptr_eq(p->target, &testEntities[1]);
+
+    memset(gameVehicles, 0, sizeof(gameVehicles));
+  }
+END_TEST
+
+/**
  * @brief A fighter bot with bombs aboard that an enemy attacks, by hitting it or by firing from its tail, lets
  * them go; it holds them over its own side of the lines, and near the ground; and a two-seater keeps its own.
  */
@@ -2775,6 +2860,7 @@ void Test_AddGameAiTests(TCase *tcase) {
   tcase_add_test(tcase, bot_strafes_a_field_gun_in_passes);
   tcase_add_test(tcase, bot_holds_the_gun_that_it_strikes);
   tcase_add_test(tcase, bot_strafes_an_aircraft_on_the_ground);
+  tcase_add_test(tcase, bot_strafes_an_enemy_vehicle);
   tcase_add_test(tcase, bot_drops_its_bombs_when_attacked);
   tcase_add_test(tcase, bots_share_out_the_balloons);
   tcase_add_test(tcase, bot_flies_to_a_sign_in_the_sky);
