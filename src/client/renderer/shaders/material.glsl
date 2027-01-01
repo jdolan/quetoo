@@ -343,7 +343,7 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float detailX, detailY, detailScale;
 
   /**
-   * @brief How much of the sky the surface mirrors, by its specular color (mesh only): 0 is none.
+   * @brief How much of the sky the surface mirrors, by its specular color: 0 is none.
    */
   float skyReflection;
 
