@@ -108,6 +108,7 @@ extern Cvar *cg_drawCrosshairScale;
 #if G_PICKUPS
 extern Cvar *cg_drawBlendPickup;
 extern Cvar *cg_drawBlendPowerup;
+extern Cvar *cg_drawItemPickupEffect;
 extern Cvar *cg_drawItemTimers;
 extern Cvar *cg_drawVitalsPulse;
 extern Cvar *cg_entityBob;
