@@ -519,12 +519,6 @@ static bool IsSolidNode_r(const BspNode *node) {
 }
 
 /**
- * @brief The most, in units, that the land may move in each of its distant versions. The renderer draws them from
- * `r_bspLodDistance`, where this is about a pixel.
- */
-static const float lodErrors[BSP_LOD_LEVELS] = BSP_LOD_ERRORS;
-
-/**
  * @brief Emits one distant version of the draw elements, unless it is hardly smaller than the last.
  */
 static void EmitLodDrawElements_level(int32_t level, const int32_t *elements, int32_t numElements, void *data) {
@@ -562,6 +556,12 @@ static void EmitLodDrawElements_level(int32_t level, const int32_t *elements, in
  */
 static void EmitLodDrawElements(BspBlock *block) {
 
+  // the most that the land may move in each version, which is about a pixel where the renderer begins to draw it
+  float errors[BSP_LOD_LEVELS] = { BSP_LOD_ERROR };
+  for (int32_t i = 1; i < BSP_LOD_LEVELS; i++) {
+    errors[i] = errors[i - 1] * BSP_LOD_SCALE;
+  }
+
   const int32_t numDrawElements = block->numDrawElements;
   for (int32_t i = 0; i < numDrawElements; i++) {
 
@@ -572,7 +572,7 @@ static void EmitLodDrawElements(BspBlock *block) {
       continue;
     }
 
-    SimplifyElements(bspFile.elements + draw->firstElement, draw->numElements, lodErrors, lengthof(lodErrors),
+    SimplifyElements(bspFile.elements + draw->firstElement, draw->numElements, errors, lengthof(errors),
                      EmitLodDrawElements_level, &in);
   }
 

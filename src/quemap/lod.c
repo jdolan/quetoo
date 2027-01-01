@@ -218,10 +218,10 @@ static void CreateMesh(const int32_t *elements, int32_t numElements) {
 
   for (int32_t i = 0; i < numElements; i++) {
 
-    LodPoint *point = mesh.points + mesh.numPoints - 1;
+    LodPoint *point = i ? mesh.points + mesh.numPoints - 1 : NULL;
     const MapVertex *v = vertexes + sorted[i];
 
-    if (i == 0 || memcmp(&v->position, &vertexes[point->vertex].position, sizeof(Vec3))) {
+    if (point == NULL || memcmp(&v->position, &vertexes[point->vertex].position, sizeof(Vec3))) {
       point = mesh.points + mesh.numPoints++;
       point->vertex = sorted[i];
       point->corner = -1;

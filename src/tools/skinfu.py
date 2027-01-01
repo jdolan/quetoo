@@ -487,8 +487,8 @@ def paint(directory: str, seed: int = 1914):
       Image.fromarray(np.dstack((pixels, (a * 255).astype(np.uint8))), "RGBA").save(path, optimize=True)
 
   def spec(path, share):
-    lit = np.dstack((reflectance(shine[..., 0], SPECULARITY, shine[..., 1]), shine[..., 1]))
-    layers = [Image.fromarray(np.round(np.clip(lit[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
+    bright, gloss = (np.clip(shine[..., i] * share, 0, 1) for i in (0, 1))
+    layers = [Image.fromarray(np.round(x * 255).astype(np.uint8)) for x in (reflectance(bright, SPECULARITY, gloss), gloss)]
     Image.merge("RGBA", (layers[0], layers[0], layers[0], layers[1])).save(path, optimize=True)
 
   join = lambda name: os.path.join(directory, name)

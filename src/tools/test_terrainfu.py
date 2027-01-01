@@ -1455,6 +1455,7 @@ class SampledArraysTest(unittest.TestCase):
     self.assertTrue((first == second).all())
 
 
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
 class FieldLayoutTest(unittest.TestCase):
   """The fields' layout is frozen: a map's ground is committed, and the land beyond its edge (#1368) is to go on from it without a
   pixel of it changing. The layout is what a seed draws, in this order, for a size: the tables of `Fields`. Whoever changes what is

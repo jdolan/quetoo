@@ -327,13 +327,22 @@ void Cl_Disconnect(void) {
   if (timed) {
     const float s = (quetoo.ticks - cl.timeDemoStart) / 1000.f;
 
-    // the time that all but a hundredth of the frames took less than
-    int32_t slowest = lengthof(cl.timeDemoFrameTimes) - 1;
-    for (uint32_t count = cl.timeDemoFrameTimes[slowest]; slowest > 1 && count < cl.timeDemoFrames / 100; ) {
-      count += cl.timeDemoFrameTimes[--slowest];
+    Com_Print("%u frames, %3.2f seconds: %4.2f fps", cl.timeDemoFrames, s, cl.timeDemoFrames / s);
+
+    // a shorter run has no hundredth to speak of
+    if (cl.timeDemoFrames >= 100) {
+
+      // the time that all but a hundredth of the frames took less than
+      const int32_t longest = lengthof(cl.timeDemoFrameTimes) - 1;
+      int32_t slowest = longest;
+      for (uint32_t count = cl.timeDemoFrameTimes[slowest]; slowest > 1 && count < cl.timeDemoFrames / 100; ) {
+        count += cl.timeDemoFrameTimes[--slowest];
+      }
+
+      Com_Print(", slowest 1%% %s%4.2f fps", slowest == longest ? "under " : "", 8000.f / slowest);
     }
 
-    Com_Print("%u frames, %3.2f seconds: %4.2f fps, slowest 1%% %4.2f fps\n", cl.timeDemoFrames, s, cl.timeDemoFrames / s, 8000.f / slowest);
+    Com_Print("\n");
   }
 
   Cl_ClearState();

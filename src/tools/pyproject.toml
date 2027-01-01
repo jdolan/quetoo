@@ -13,7 +13,7 @@ dependencies = [
   "pillow",
   "pygame-ce",
   "PyOpenGL",
-  "scikit-image",
+  "scikit-image>=0.21",
   "scipy",
 ]
 

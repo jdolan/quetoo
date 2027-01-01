@@ -63,13 +63,13 @@
 #define BSP_BLOCK_SIZE 512.f
 
 /**
- * @brief The distant versions of a block's `SURF_LOD` draw elements: the most, in units, that each may move the land,
- * each `BSP_LOD_SCALE` times the last. The renderer draws them from distances that grow alike, so that each version's
- * error is as large on the screen where it begins.
+ * @brief The distant versions of a block's `SURF_LOD` draw elements: how many there are, the most, in units, that the
+ * first may move the land, and how many times more each next one may. The renderer draws them from distances that grow
+ * alike, so that each version's error is as large on the screen where it begins.
  */
-#define BSP_LOD_ERRORS { 1.f, 4.f }
-#define BSP_LOD_SCALE 4.f
 #define BSP_LOD_LEVELS 2
+#define BSP_LOD_ERROR 1.f
+#define BSP_LOD_SCALE 4.f
 
 /**
  * @brief Voxel size in world units.
