@@ -171,11 +171,30 @@ def prism(mesh, points, z0, z1, band, skip=0.0):
     mesh.wall(points[i], points[(i + 1) % len(points)], z0, z1, band, skip=skip)
 
 
+def _clip(points, axis, limit, keep_below):
+  """A convex polygon cut by the line `axis` = `limit`, keeping the side below it or above it."""
+  inside = (lambda p: p[axis] <= limit) if keep_below else (lambda p: p[axis] >= limit)
+  out = []
+  for i, p in enumerate(points):
+    q = points[(i + 1) % len(points)]
+    if inside(p):
+      out.append(p)
+    if inside(p) != inside(q):
+      t = (limit - p[axis]) / (q[axis] - p[axis])
+      out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+  return out
+
+
 def cap(mesh, points, z, band, scale=1.0):
-  span = min(max(p[0] for p in points) - min(p[0] for p in points), COLUMN)
-  high = min(max(p[1] for p in points) - min(p[1] for p in points), BANDS[band][2])
+  """A convex cap at height `z`, cut into strips the height of the band so that its texture never wraps inside a face, and 32 m across at most."""
+  high = BANDS[band][2]
   x0, y0 = min(p[0] for p in points), min(p[1] for p in points)
-  mesh.quad([(x, y, z) for x, y in points], [uv(band, (x - x0) % COLUMN, (y - y0) % BANDS[band][2]) for x, y in points], (0.0, 0.0, 1.0))
+  y1 = max(p[1] for p in points)
+  for k in range(int(math.ceil((y1 - y0) / high))):
+    ya, yb = y0 + k * high, y0 + (k + 1) * high
+    piece = _clip(_clip(list(points), 1, ya, False), 1, yb, True)
+    if len(piece) >= 3:
+      mesh.quad([(x, y, z) for x, y in piece], [uv(band, min(x - x0, COLUMN), y - ya) for x, y in piece], (0.0, 0.0, 1.0))
 
 
 def cylinder(mesh, cx, cy, r0, r1, z0, z1, n, band, v0=0.0, v1=None):
@@ -930,10 +949,10 @@ def bank():
   corniced(near, x0, y0, x1, y1, H, 0.7)
   # the portico: six columns on a platform, and a pediment over them
   zb = 0.9
-  near.box(-10.5, y0 - 5.4, 10.5, y0, 0, zb, "stone")
+  beam(near, -10.5, y0 - 5.4, 10.5, y0, 0, zb)
   for i in range(6):
     cylinder(near, -9.6 + i * 3.84, y0 - 3.4, 0.55, 0.5, zb, zb + 11.0, 12, "stone", 0.0, 10.0)
-  near.box(-10.2, y0 - 4.6, 10.2, y0, zb + 11.0, zb + 12.2, "stone")
+  beam(near, -10.2, y0 - 4.6, 10.2, y0, zb + 11.0, zb + 12.2)
   pediment(near, -10.2, 10.2, y0 - 4.6, zb + 12.2, 2.8, 4.6)
   return far, near, [(x0, y0 - 5.4, x1, y1)]
 
@@ -973,10 +992,10 @@ def museum():
   dome(far, 0.0, 0.0, 6.4, H + 5.0, 16, 6, "slate")
   corniced(near, x0, y0, x1, y1, H, 0.6)
   zb = 0.9
-  near.box(-24.0, y0 - 4.6, 24.0, y0, 0, zb, "stone")
+  beam(near, -24.0, y0 - 4.6, 24.0, y0, 0, zb)
   for i in range(13):
     cylinder(near, -22.4 + i * 3.73, y0 - 2.8, 0.45, 0.4, zb, zb + 10.0, 12, "stone", 0.0, 10.0)
-  near.box(-23.4, y0 - 3.4, 23.4, y0, zb + 10.0, zb + 11.0, "stone")
+  beam(near, -23.4, y0 - 3.4, 23.4, y0, zb + 10.0, zb + 11.0)
   return far, near, [(x0, y0 - 4.6, x1, y1)]
 
 
