@@ -402,6 +402,7 @@ class Grid:
     col, row = extent.pixel(gx, gy)
     at = np.meshgrid(row, col, indexing="ij")
     sample = lambda image: ndimage.map_coordinates(image, at, order=1, mode="nearest")
+    self._sample = sample
     self.blocked = sample(city.astype(np.float32)) < 0.5
     for channel, level in ((0, 0.5), (1, 0.5), (2, 0.35)):
       self.blocked |= sample(terrain[..., channel].astype(np.float32) / 255) > level
@@ -420,6 +421,11 @@ class Grid:
     if i.min() < 0 or j.min() < 0 or i.max() >= self.blocked.shape[0] or j.max() >= self.blocked.shape[1]:
       return None
     return i, j
+
+  def field(self, image):
+    """An image over the city's extent, sampled on the grid's cells, bilinearly."""
+    import numpy as np
+    return self._sample(np.asarray(image, dtype=np.float32))
 
   def bar(self, x0, y0, x1, y1):
     """Takes what of the grid lies in the box, which may reach beyond it."""

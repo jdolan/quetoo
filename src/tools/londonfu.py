@@ -21,6 +21,8 @@ import random
 import struct
 import sys
 
+import blockfu
+import docksfu
 import sceneryfu
 import terracefu
 from mapfile import CAULK, Entity, add_pipe_arguments, brush_planes, brush_vertices, read_piped_map, write_map
@@ -213,8 +215,8 @@ def turn_of(along, away):
   return int(round(way / (2 * math.pi) * 65536)) % 65536
 
 
-def records(rows, shed_list):
-  """The list's records of the rows and sheds."""
+def records(rows, shed_list, stood=()):
+  """The list's records of the rows and sheds, and of the docks' buildings after them."""
   out = []
   for row in rows:
     design = DESIGNS.index((row["houses"], row["storeys"]))
@@ -224,6 +226,9 @@ def records(rows, shed_list):
   shed = model_names().index("shed")
   for x, y, z, along in shed_list:
     out.append((x, y, z, turn_of(along, (-along[1], along[0])), shed, NONE))
+  names = model_names() + docksfu.model_names()
+  for kind, x, y, z, turn, _, _ in stood:
+    out.append((x, y, z, turn, names.index(docksfu.models()[kind]["far"]), names.index(docksfu.models()[kind]["near"])))
   return out
 
 
@@ -284,7 +289,7 @@ shared = None  # the images, the ground and what stands, which the workers that 
 def build_tile(tile):
   """The rows and sheds of one tile of the city."""
   import numpy as np
-  terrain, city, ground, barred, laid, within, seed, extent = shared
+  terrain, city, ground, barred, laid, within, seed, extent, docks = shared
   i, j = tile
   x0, y0 = max(i * TILE, within[0]), max(j * TILE, within[1])
   x1, y1 = min((i + 1) * TILE, within[2]), min((j + 1) * TILE, within[3])
@@ -293,12 +298,12 @@ def build_tile(tile):
   inside = np.zeros_like(city)
   cols, lines = np.arange(max(c0, 0), min(c1 + 1, city.shape[1])), np.arange(max(r0, 0), min(r1 + 1, city.shape[0]))
   if not len(cols) or not len(lines):
-    return [], []
+    return [], [], []
   xs, ys = extent.world(cols[None, :], lines[:, None])
   within_tile = (xs >= x0) & (xs < x1) & (ys >= y0) & (ys < y1)
   part = city[lines[0]:lines[-1] + 1, cols[0]:cols[-1] + 1] & within_tile
   if not part.any():
-    return [], []
+    return [], [], []
   inside[lines[0]:lines[-1] + 1, cols[0]:cols[-1] + 1] = part
   grid = terracefu.Grid(terrain, inside, ground.bounds)
   for bx0, by0, bx1, by1 in barred:
@@ -310,12 +315,27 @@ def build_tile(tile):
   roads = (terrain[..., 0] > 127) & inside
   segments = terracefu.streets(roads, ground.bounds) if roads.any() else []
   rng = random.Random(f"{seed} {i} {j}")
+  dock_tile = docks and docks["square"][0] < x1 and docks["square"][2] > x0 and docks["square"][1] < y1 and docks["square"][3] > y0
+  if dock_tile:  # no terrace, yard or shed on ground by the water, where the docks stand
+    zone = docksfu.zone(grid, docks["fields"], docks["square"])
+    kept = grid.blocked[zone].copy()
+    grid.blocked[zone] = True
   rows = lay(grid, segments, ground, rng)
   fill(grid, rows, ground, rng)
-  return rows, sheds(grid, rows, ground, rng)
+  stood, held = [], None
+  if dock_tile:
+    grid.blocked[zone] = kept
+    stood = docksfu.stand(grid, ground, random.Random(f"docks {seed} {i} {j}"), docks["fields"], docks["square"], docks["strips"])
+    held = sheds(grid, rows, ground, rng)
+    sq = docks["square"]
+    keeper = random.Random(f"kept {seed} {i} {j}")
+    held = [s for s in held if not (sq[0] <= s[0] < sq[2] and sq[1] <= s[1] < sq[3]) or keeper.random() < docks["shed_share"]]
+  else:
+    held = sheds(grid, rows, ground, rng)
+  return rows, held, stood
 
 
-def place(entities, terrain, city, within=None, seed=1916, jobs=1, rails=()):
+def place(entities, terrain, city, within=None, seed=1916, jobs=1, rails=(), docks=None):
   """The rows of houses and the sheds of the city, within the rectangle `within` or all of it, none within the strips `rails` (a, b, half) of a railway."""
   global shared
   import multiprocessing
@@ -327,14 +347,14 @@ def place(entities, terrain, city, within=None, seed=1916, jobs=1, rails=()):
   xs, ys = extent.world(cols, rows_)
   keep = (xs >= within[0]) & (xs < within[2]) & (ys >= within[1]) & (ys < within[3])
   tiles = sorted({(int(a), int(b)) for a, b in zip(np.floor(xs[keep] / TILE), np.floor(ys[keep] / TILE))})
-  shared = terrain, city, ground, list(standing(entities)), list(rails), within, seed, extent
+  shared = terrain, city, ground, list(standing(entities)), list(rails), within, seed, extent, docks
   if jobs > 1 and len(tiles) > 1:
     with multiprocessing.get_context("fork").Pool(jobs) as pool:
       built = pool.map(build_tile, tiles, chunksize=1)
   else:
     built = [build_tile(tile) for tile in tiles]
   shared = None
-  return [row for rows, _ in built for row in rows], [shed for _, held in built for shed in held]
+  return [row for rows, _, _ in built for row in rows], [shed for _, held, _ in built for shed in held], [d for _, _, stood in built for d in stood]
 
 
 # the designs' models
@@ -811,9 +831,42 @@ def paint_details(path: str, seed: int = 1916):
 # the command
 
 
-def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None):
+def lane_strips(path, half):
+  """A strip, as (a, b, half), along each link of the chains of `path_corner`s that the .ent at `path` holds: the lorries' lanes."""
+  from mapfile import read_map
+  corners = {e.keys.get("targetname"): e for e in read_map(path) if e.classname == "path_corner"}
+  strips = []
+  for e in corners.values():
+    follow = corners.get(e.keys.get("target"))
+    if follow:
+      a, b = (tuple(float(v) for v in c.keys["origin"].split()[:2]) for c in (e, follow))
+      strips.append((a, b, half))
+  return strips
+
+
+def water_of(terrain, entities):
+  """The fields of the distance to the water and the way to it, over the terrain map's pixels, for the extent of the ground."""
+  ground = sceneryfu.Ground(entities)
+  return docksfu.water_fields(terrain, ground.bounds[2] - ground.bounds[0])
+
+
+def solids(stood, ground_level=0.0):
+  """One func_wall whose brushes are the undrawn solids of the docks' buildings' rectangles."""
+  import numpy as np
+  rng = random.Random(1916)
+  wall = Entity({"classname": "func_wall"})
+  wall.brushes = []
+  for kind, ox, oy, z, _, _, rects in stood:
+    top = z + docksfu.models()[kind]["top"]
+    for corners in rects:
+      wall.brushes.append(blockfu.block([(float(x), float(y)) for x, y in corners], math.floor(z - 1), top, rng, hidden=True))
+  return wall
+
+
+def build(entities, terrain, city, list_path, models, within=None, seed=1916, jobs=1, rails=None, docks=None, lanes=None, shed_share=0.25):
   """Places the city's terraces, writes their models under `models` and their list to `list_path`, and names the list in
-  the map, none within KEEP_OFF of the straights of the `rails` file. Returns (terraces, houses, sheds)."""
+  the map, none within KEEP_OFF of the straights of the `rails` file. With `docks`, a rectangle, its free ground by the water holds the docks
+  of the building set, and only a `shed_share` of its sheds. Returns (terraces, houses, sheds), and the docks' buildings as a fourth, a list."""
   if entities[0].classname != "worldspawn":
     raise LondonError("the map does not begin with its worldspawn")
   if terrain.shape[:2] != city.shape:
@@ -822,11 +875,16 @@ def build(entities, terrain, city, list_path, models, within=None, seed=1916, jo
   if "/charts/" not in full:
     raise LondonError(f"{list_path} is not under a game data's charts/")
   from terrainfu import rails as railways
-  rows, held = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, LondonError) if rails else ())
-  names = write_models(models, seed)
-  write_list(list_path, names, records(rows, held))
+  trial = None
+  if docks:
+    trial = {"square": tuple(docks), "fields": water_of(terrain, entities), "strips": lane_strips(lanes, 6.0) if lanes else [], "shed_share": shed_share}
+  rows, held, stood = place(entities, terrain, city, within, seed, jobs, railways.strips(rails, LondonError) if rails else (), trial)
+  names = write_models(models, seed) + (docksfu.model_names() if docks else [])
+  write_list(list_path, names, records(rows, held, stood))
   entities.append(Entity({"classname": "misc_terraces", "list": full[full.index("/charts/") + 1:], "origin": "0 0 1000"}))
-  return len(rows), sum(r["houses"] for r in rows), len(held)
+  if stood:
+    entities.append(solids(stood))
+  return len(rows), sum(r["houses"] for r in rows), len(held), stood
 
 
 def add_arguments(p):
@@ -841,6 +899,9 @@ def add_arguments(p):
   p.add_argument("--rails", metavar="RAILS", help="no terrace or shed within the half width of a bed of the path_corner chains of this .ent, as `terrainfu railnet` writes it")
   p.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many tiles to build at once")
   p.add_argument("--seed", type=int, default=1916)
+  p.add_argument("--docks", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="stand docks and works of the building set on the free ground by the water within this rectangle, as a trial")
+  p.add_argument("--lanes", metavar="ENT", help="the .ent whose chains of path_corners are the lorries' lanes, which the docks keep clear")
+  p.add_argument("--shed-share", type=float, default=0.25, help="the share of the sheds that stay in the docks' rectangle")
 
 
 def parse_args(argv=None):
@@ -854,12 +915,12 @@ def main(argv=None) -> int:
   try:
     terrain, city = load_city_images(args.terrain, args.city, LondonError)
     entities = read_piped_map(args.input, LondonError)
-    stood, houses, held = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails)
+    stood, houses, held, docks = build(entities, terrain, city, args.list, args.models, args.within, args.seed, args.jobs, args.rails, args.docks, args.lanes, args.shed_share)
     write_map(entities, args.output)
   except (LondonError, terracefu.TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"londonfu: {e}", file=sys.stderr)
     return 1
-  print(f"londonfu: stood {stood} terraces of {houses} houses, and {held} sheds", file=sys.stderr)
+  print(f"londonfu: stood {stood} terraces of {houses} houses, and {held} sheds" + (f", and {len(docks)} docks' buildings" if args.docks else ""), file=sys.stderr)
   return 0
 
 
