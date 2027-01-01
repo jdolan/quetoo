@@ -183,6 +183,24 @@ mat4 lookAt(vec3 eye, vec3 pos, vec3 up) {
 }
 
 /**
+ * @brief The most that a normalmap's 8 bits, and BC7 as it compresses them, shorten a normal by rounding it.
+ */
+#define NORMALMAP_STEP (1.0 / 127.5)
+
+/**
+ * @brief Returns a normal of a normalmap with the length that rounding may have taken from it, up to 1.
+ * @details A normal that is shorter than 1 is the average of normals that differ, and `toksvigGloss` takes it to be as
+ * rough as they do. But rounding alone leaves a normal as much as a step short where nothing differs, and under a sharp
+ * highlight that step halves the gloss, in some texels and not in those beside them.
+ * @param lod The mip level on the screen. By the first the map's own texels are not seen, and a normal a step short is a
+ * true average, as of distant ripples, which shimmer without it.
+ */
+vec3 unroundNormal(in vec3 normal, in float lod) {
+  float len = length(normal);
+  return normal * (min(len + NORMALMAP_STEP * saturate(1.0 - lod), max(len, 1.0)) / len);
+}
+
+/**
  * @brief Returns a Toksvig-adjusted gloss factor.
  */
 float toksvigGloss(in vec3 normal, in float power) {

@@ -505,9 +505,11 @@ vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
 
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
-  vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
-  const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
-  vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
+  const float lod = textureQueryLod(textureMaterial, texcoord).x;
+  vec3 normalmap0 = textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0;
+  vec3 normalmap1 = textureLod(textureMaterial, vec3(texcoord, 1), max(1.0, lod)).xyz * 2.0 - 1.0;
+  normalmap0 = unroundNormal(normalmap0, lod) * roughness;
+  normalmap1 = unroundNormal(normalmap1, lod) * roughness;
 
   const float power = pow(1.0 + material.specularity * texel.a, 4.0);
 
