@@ -6,6 +6,7 @@ import re
 import tempfile
 import argparse
 import unittest
+import unittest.mock
 from fractions import Fraction
 from pathlib import Path
 
@@ -1426,6 +1427,34 @@ class GroundWritesNothingForTilesTest(unittest.TestCase):
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class SampledArraysTest(unittest.TestCase):
+  """A tile's seasons share what they sample of an input, but never what another array held that lay at the same address."""
+
+  def setUp(self):
+    from terrainfu.window import MEMO
+    MEMO.clear()
+    self.addCleanup(MEMO.clear)
+
+  def test_a_freed_array_is_not_taken_for_the_next(self):
+    import numpy as np
+    from terrainfu.ground import at_texels
+    from terrainfu.window import Window
+    win = Window(64, (8, 40), (8, 40))
+    for k in range(50):  # each is freed as the next is made, and is often laid where it was
+      self.assertTrue((at_texels(np.full((257, 257), k, dtype=np.float32), win) == k).all())
+
+  def test_an_array_that_stands_is_sampled_once(self):
+    import numpy as np
+    from terrainfu import par
+    from terrainfu.ground import at_texels
+    from terrainfu.window import Window
+    image, win = np.random.default_rng(1).random((65, 65)).astype(np.float32), Window(64, (8, 40), (8, 40))
+    with unittest.mock.patch.object(par, "map_grid", wraps=par.map_grid) as sampled:
+      first, second = at_texels(image, win), at_texels(image, win)
+    self.assertEqual(1, sampled.call_count)
+    self.assertTrue((first == second).all())
+
+
 class FieldLayoutTest(unittest.TestCase):
   """The fields' layout is frozen: a map's ground is committed, and the land beyond its edge (#1368) is to go on from it without a
   pixel of it changing. The layout is what a seed draws, in this order, for a size: the tables of `Fields`. Whoever changes what is

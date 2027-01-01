@@ -44,7 +44,7 @@ from toolcommon import load_gray, load_rgb, open_image, reflectance, save_image,
 
 from . import country, par
 from .front import FRONT, Front
-from .window import Window, keyed_normal, remembered
+from .window import Window, keyed_normal, remembered, remembered_of
 from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, from_arguments, narrowed_roads
 
 PRESETS = {
@@ -959,7 +959,7 @@ def at_texels(image, pixels, order: int = 1):
   # the seasons of a tile read the same image at the same texels: an input is not changed, so it is sampled once for the four
   if win.whole:
     return sample()
-  return remembered(("texels", image.__array_interface__["data"][0], image.shape, image.strides, order, win.key()), sample)
+  return remembered_of(image, ("texels", order, win.key()), sample)
 
 
 LATTICES = {}  # what a generator drew for a lattice, by the generator's state: the lattice, its measure, and the state it left the generator in
