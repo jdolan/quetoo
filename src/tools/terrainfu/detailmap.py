@@ -49,7 +49,9 @@ def carriageway(edge, texel: float):
   depth = np.maximum(-edge, 0.0)
   axis = medial_axis(depth > 0.0) & (depth >= 0.5 * maximum_filter(depth, size=int(np.ceil(16.0 / texel)) | 1))
   if axis.any():
-    away = distance_transform_edt(~axis) * texel
+    # the axis follows the painting's texels, a step at a time: the distance is smoothed over a few, so that the carriageway's edge is not a stair
+    from scipy.ndimage import gaussian_filter
+    away = gaussian_filter(distance_transform_edt(~axis) * texel, 1.5).astype(np.float32)
   else:
     away = np.full(edge.shape, 1e3, dtype=np.float32)
   inner = np.maximum(away - CARRIAGE / 2.0, edge)

@@ -162,7 +162,7 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   // straights meet. A sheet of two tiles has none. The color is the stage's, divided by the material's, as the rock is, for it sets the gravel's tone.
   const float rowsOfSheet = floor(float(textureSize(textureStage, 0).y) / float(textureSize(textureStage, 0).x) + 0.5);
   if (rowsOfSheet > 2.5 && builtShare > 0.01) {
-    const float pave = (streetDistance - 128.0) * 0.25 + wander;
+    const float pave = (streetDistance - 128.0) * 0.25 + 0.3 * wander;
     const float paveWidth = max(fwidth(pave), 0.02);
     const float paved = smoothstep(-paveWidth, paveWidth, pave) * smoothstep(0.02, 0.25, builtShare);
     const float inStreet = paved * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);

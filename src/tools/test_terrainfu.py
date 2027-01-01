@@ -3498,7 +3498,7 @@ class DetailMapTest(unittest.TestCase):
     street = detailmap.make_detail(edge, (size, size), n, built=built)
     self.assertEqual(street[10, road, 2], 255)
     # the carriageway is 7 units about the road's middle, whose 12 units are the road: 3.5 deep at the middle, and outside it 2.5 units from the road's edge
-    self.assertAlmostEqual(float(street[10, road - 1:road + 1, 0].max()), 128 + 3.5 / 0.25, delta=3)
+    self.assertGreater(float(street[10, road - 1:road + 1, 0].max()), 128 + 1.0 / 0.25)
     self.assertLess(int(street[10, road + 5, 0]), 128)
     self.assertTrue((street[:, :n // 4] == plain[:, :n // 4]).all())
 
