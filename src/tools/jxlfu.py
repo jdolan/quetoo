@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""
+jxlfu.py - convert a directory of textures to JPEG-XL
+
+Usage:
+    jxlfu.py [--dry-run] SOURCE OUTPUT
+
+for example `jxlfu.py target/default/textures/quake ~/jxl/textures/quake`. Each .png, .jpg and .tga beneath SOURCE is
+written to the same path beneath OUTPUT, as a .jxl. Nothing in SOURCE is changed: keep it, as the masters. The engine
+takes a .png, a .jpg or a .tga of the same name before a .jxl, so OUTPUT must be another directory. With --dry-run
+nothing is kept, and the sizes are those that the files would have.
+
+What a texture holds says how it is kept:
+
+- a JPEG, whatever it holds, is repacked, and can be turned back into the same file, byte for byte. Each is, and is
+  compared.
+- a normalmap, with the height in its alpha, a heightmap, a tintmap or a detail map is data, and every pixel comes back
+  as it was. Each is decoded again and compared, and there is no option to do otherwise. They are known by their
+  suffixes, and by any .mat beneath SOURCE, or beneath --materials, that names one.
+- a diffusemap or a specularmap loses a little of its color, about as much as the BC7 that it is drawn from does. Its
+  alpha, coverage or gloss, is kept exactly, and so is the color beneath an alpha of 0.
+
+A map's manifest names its textures with their extensions, so each map that names one of these must be packaged again in
+the release that converts them. They are listed, from the map-*.pk3 of the game directory that holds SOURCE, or of
+--game. check_manifests.py fails for as long as any is left.
+
+It needs Pillow, and libjxl's `cjxl` and `djxl`: Homebrew's jpeg-xl, or a distribution's libjxl-tools.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from check_manifests import manifests
+
+DISTANCE = 0.5  # the loss of color, in Butteraugli's units: by RMS error, what BC7 loses of the same textures
+EFFORT, FASTER = 5, 2  # of cjxl, for data: the slower settings save up to twice as much, and take several times as long to load
+KINDS = {"norm": "normalmaps", "height": "heightmaps", "tint": "tintmaps", "spec": "specularmaps"}
+DATA = ("normalmaps", "heightmaps", "tintmaps", "detail maps")
+NAMES_DATA = re.compile(r"^\s*(normalmap|heightmap|tintmap|detail)\s+\"?([^\s\"]+)", re.MULTILINE)
+EXTENSIONS = (".png", ".jpg", ".tga")  # in the order that the engine tries them
+
+
+class JxlError(ValueError):
+  pass
+
+
+def named_data(directories):
+  """The textures that the .mat files beneath `directories` name as data: what each is, by its file name without an extension."""
+  names = {}
+  for directory in directories:
+    for mat in Path(directory).rglob("*.mat"):
+      for keyword, name in NAMES_DATA.findall(mat.read_text(errors="replace")):
+        stem = re.sub(r"\.(png|jpg|tga|jxl)$", "", name.lower()).rsplit("/", 1)[-1]
+        names[stem] = "detail maps" if keyword == "detail" else keyword + "s"
+  return names
+
+
+def kind_of(path, names):
+  """What the texture holds. Its suffix says, or else the .mat that names it; any other is a diffusemap."""
+  stem = path.stem.lower()
+  _, _, suffix = stem.rpartition("_")
+  return KINDS.get(suffix) or names.get(stem, "diffusemaps")
+
+
+def pixels(path):
+  """The image as the engine reads it: 8 bit RGB or RGBA."""
+  from PIL import Image
+  Image.MAX_IMAGE_PIXELS = None
+  with Image.open(path) as image:
+    if image.mode.startswith(("I", "F")):
+      raise JxlError(f"{path}: more than 8 bits a channel")
+    alpha = image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
+    return image.convert("RGBA" if alpha else "RGB")
+
+
+def run(*command):
+  result = subprocess.run([str(c) for c in command], capture_output=True, text=True)
+  if result.returncode:
+    raise JxlError(f"{command[0]} failed: {result.stderr.strip()}")
+
+
+def convert(source, output, kind, dry_run=False):
+  """Writes `source` as the JPEG-XL `output`, or only makes it, and returns its size."""
+  if not dry_run:
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+  with tempfile.TemporaryDirectory(dir=None if dry_run else output.parent) as directory:
+    made, plain, back = (Path(directory) / name for name in ("made.jxl", "plain.png", "back.png"))
+
+    if source.suffix.lower() == ".jpg":
+      back = back.with_suffix(".jpg")
+      run("cjxl", source, made, "--lossless_jpeg=1")
+      run("djxl", made, back)
+      if back.read_bytes() != source.read_bytes():
+        raise JxlError(f"{source}: the JPEG did not come back as it was")
+    else:
+      # without the color profile or gamma that a .png may carry, which the engine does not read
+      image = pixels(source)
+      image.info.clear()
+      image.save(plain, compress_level=1)
+      if kind in DATA:
+        run("cjxl", plain, made, "-d", "0", "-e", EFFORT, f"--faster_decoding={FASTER}")
+        run("djxl", made, back)
+        if pixels(back).convert("RGBA").tobytes() != image.convert("RGBA").tobytes():
+          raise JxlError(f"{source}: the pixels did not come back as they were")
+      else:
+        run("cjxl", plain, made, "-d", DISTANCE, "-a", "0", "--keep_invisible=1", "-e", "7")
+
+    size = made.stat().st_size
+    if not dry_run:
+      os.replace(made, output)
+    return size
+
+
+def convert_directory(source, output, materials=(), dry_run=False):
+  """Converts every texture beneath `source`. Returns each file, with its kind and the size of its JPEG-XL."""
+  source, output = Path(source), Path(output)
+  if output.resolve() == source.resolve():
+    raise JxlError("OUTPUT must be another directory than SOURCE: the engine would go on loading the files there")
+
+  names = named_data([source, *materials])
+  textures = sorted((p for p in source.rglob("*") if p.suffix.lower() in EXTENSIONS),
+                    key=lambda p: (EXTENSIONS.index(p.suffix.lower()), p))
+  files, seen = [], {}
+  for path in textures:
+    made = (output / path.relative_to(source)).with_suffix(".jxl")
+    if made in seen:
+      print(f"Skipping {path}: the engine loads {seen[made].name}", file=sys.stderr)
+      continue
+    seen[made] = path
+    files.append((path, made, kind_of(path, names)))
+
+  with ThreadPoolExecutor(os.cpu_count()) as pool:
+    sizes = list(pool.map(lambda f: convert(*f, dry_run), files))
+  return [(path, kind, size) for (path, _, kind), size in zip(files, sizes)]
+
+
+def find_game(source):
+  """The game directory that holds `source`: the nearest above it with a map-*.pk3, or None."""
+  return next((d for d in Path(source).resolve().parents if any(d.glob("map-*.pk3"))), None)
+
+
+def maps_to_package(game, files):
+  """The maps of the directory `game` that name any of the files, each with how many."""
+  game = Path(game).resolve()
+  converted = {p.resolve().relative_to(game).as_posix() for p in files if p.resolve().is_relative_to(game)}
+  counts = {name: len(converted.intersection(paths)) for name, paths in manifests(game).items()}
+  return {name: count for name, count in counts.items() if count}
+
+
+def main():
+  parser = argparse.ArgumentParser(description="Convert a directory of textures to JPEG-XL.")
+  parser.add_argument("source", help="the directory of textures, which is not changed")
+  parser.add_argument("output", help="the directory for the .jxl files, made if need be")
+  parser.add_argument("--dry-run", action="store_true", help="make each file to check and to measure it, and keep none")
+  parser.add_argument("--materials", action="append", default=[], metavar="DIR", help="more .mat files that say which textures are data")
+  parser.add_argument("--game", metavar="DIR", help="the game directory whose maps to look through, instead of the one that holds SOURCE")
+  args = parser.parse_args()
+
+  for tool in ("cjxl", "djxl"):
+    if not shutil.which(tool):
+      sys.exit(f"jxlfu: no {tool}: install Homebrew's jpeg-xl, or your distribution's libjxl-tools")
+
+  try:
+    files = convert_directory(args.source, args.output, args.materials, args.dry_run)
+  except (JxlError, OSError) as error:
+    sys.exit(f"jxlfu: {error}")
+
+  for kind in ("diffusemaps", "specularmaps", *DATA):
+    for jpeg in False, True:
+      some = [(p.stat().st_size, size) for p, k, size in files if k == kind and (p.suffix.lower() == ".jpg") == jpeg]
+      if some:
+        before, after = (sum(s) / 1e6 for s in zip(*some))
+        kept = "each turned back into the same JPEG, byte for byte" if jpeg else \
+          "each pixel compared, and the same" if kind in DATA else f"color at distance {DISTANCE}, and alpha exact"
+        print(f"{len(some):5} {kind}, {'JPEG' if jpeg else 'PNG or TGA'}: {before:.1f} MB to {after:.1f} MB ({kept})")
+
+  game = args.game or find_game(args.source)
+  if game:
+    for name, count in maps_to_package(game, [f[0] for f in files]).items():
+      print(f"Package {name} again: it names {count} of these")
+  else:
+    print("No map-*.pk3 above SOURCE: give --game to list the maps to package again")
+
+  if args.dry_run:
+    print("Nothing was written")
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())

@@ -32,6 +32,8 @@ Run any of the installed commands:
 - `tintfu`
 - `objfu`
 - `aofu`
+- `jxlfu`
+- `check-manifests`
 - `skyfu`
 - `symbolicate-dmp`
 - `verify-projects`
@@ -84,6 +86,8 @@ what they cannot find there.
   `players/<name>/` layout
 - `objfu.py`: OBJ viewer, muzzle helper and world/link/view configuration editor
 - `aofu.py`: Bake a model's ambient occlusion into its vertices
+- `jxlfu.py`: Convert a directory of textures to JPEG-XL
+- `check_manifests.py`: Check that each map's manifest names only files that are there
 - `skyfu.py`: Skybox cubemap packer
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
@@ -1808,6 +1812,31 @@ aofu.py target/default/models/weapons/*/tris.obj
 - Glass, a material whose `surface` is a `blend_`, casts nothing. An `alpha_test` one casts where its picture is solid.
 - Bounced light reaches everywhere: no vertex is darker than `BOUNCED`, 33%, or an open cockpit's gauges could not be read.
 - The shade is by vertex, so a large flat face with no vertex near a corner shows none there.
+
+## jxlfu
+
+Converts each texture beneath a directory to JPEG-XL, beneath another.
+
+```sh
+jxlfu.py target/default/textures/quake ~/jxl/textures/quake
+```
+
+- A JPEG, whatever it holds, is repacked, and can be turned back into the same file, byte for byte. Each is, to check.
+- A normalmap, a heightmap, a tintmap and a detail map come back pixel for pixel, height and all. Each is decoded and
+  compared as it is made, and no option makes one lossy. They are known by suffix, and by the `.mat` files beneath the
+  directory or beneath `--materials DIR`.
+- A diffusemap or a specularmap loses about as much color as the BC7 that the game draws it from. Its alpha is exact.
+- The directory converted is not changed. Keep it: it holds the masters. The engine loads a `.png`, a `.jpg` or a `.tga`
+  before a `.jxl` of the same name, so the `.jxl` files must go where the others are not.
+- Convert the textures of materials alone. The game saves those as BC7 when they first load, and reads no more than that
+  afterwards. It saves no sprite, sky, decal or picture, so one of those costs its decoding at every load, and a JPEG-XL
+  takes longer than a PNG or a JPEG.
+- `--dry-run` makes each file, to check and measure it, and keeps none.
+- It lists the maps to package again. A map's manifest names its textures with their extensions, and a client asks its
+  server at every load for one that it does not have. `check_manifests.py GAME [BASE ...]` names each map whose manifest
+  lists a file that is gone, and fails if there is one.
+
+It needs `cjxl` and `djxl`, from Homebrew's `jpeg-xl` or a distribution's `libjxl-tools`.
 
 ## objfu
 
