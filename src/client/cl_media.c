@@ -270,9 +270,7 @@ static void Cl_LoadMusics(void) {
 /**
  * @brief Load all game media through the relevant subsystems.
  */
-#include <sys/resource.h>
 void Cl_LoadMedia(void) {
-  const uint64_t t0 = SDL_GetTicksNS();
 
   if (cls.state != CL_ACTIVE) {
     Cl_AnalyticsMap();
@@ -323,9 +321,6 @@ void Cl_LoadMedia(void) {
   R_EndLoading();
 
   S_EndLoading();
-  struct rusage ru;
-  getrusage(RUSAGE_SELF, &ru);
-  Com_Print("TIMING %s %.0f ms, peak %.0f MB\n", cl.configStrings[CS_BSP], (SDL_GetTicksNS() - t0) / 1e6, ru.ru_maxrss / 1e6);
 
   Ui_UpdateBindings();
 }
