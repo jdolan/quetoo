@@ -3497,9 +3497,12 @@ class DetailMapTest(unittest.TestCase):
     built[:, n // 4:] = True
     street = detailmap.make_detail(edge, (size, size), n, built=built)
     self.assertEqual(street[10, road, 2], 255)
-    # the carriageway is 7 units about the road's middle, whose 12 units are the road: 3.5 deep at the middle, and outside it 2.5 units from the road's edge
-    self.assertGreater(float(street[10, road - 1:road + 1, 0].max()), 128 + 1.0 / 0.25)
-    self.assertLess(int(street[10, road + 5, 0]), 128)
+    # the carriageway is 7 units about the road's middle, whose 12 units are the road (drawn at a unit a texel, as the smoothing is of a few texels)
+    fine = np.tile(np.abs(np.arange(96) + 0.5 - 48.0)[None, :] - 6.0, (96, 1)).astype(np.float32)
+    lane = detailmap.carriageway(fine, 1.0)
+    self.assertGreaterEqual(int(lane[48, 48]), 128 + 2.0 / 0.25)
+    self.assertLess(int(lane[48, 48 + 5]), 128)
+    self.assertEqual(int(lane[48, 48 + 30]), 0)
     self.assertTrue((street[:, :n // 4] == plain[:, :n // 4]).all())
 
 
