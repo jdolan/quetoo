@@ -516,13 +516,16 @@ vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
   vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
 
-  // The peak of a highlight is what the exponent gathers: (p + 8) of the normalized Blinn lobe. A gloss that
-  // lowers it under the material's own would widen the highlight and keep its height, which dulls nothing, so
-  // the color follows it, relative to the exponent that the material gives at gloss 1, where the factor is 1. It
-  // is applied to the encoded color, as its power, for the decoding to give it back whole.
   float power = pow(1.0 + material.specularity * texel.a, 4.0);
-  const float powerRef = pow(1.0 + material.specularity, 4.0);
-  specularmap.rgb *= pow((power + 8.0) / (powerRef + 8.0), 1.0 / 2.2);
+
+  // A metal's highlight keeps its energy: where the gloss is low it is dim as well as wide, by the (p + 8) of the normalized
+  // Blinn lobe, relative to the exponent that the material gives at gloss 1. It is applied to the encoded color, as its power.
+  // Any other material's keeps the peak that its hardness was set for.
+  if (bool(material.surface & SURF_METAL)) {
+    const float powerRef = pow(1.0 + material.specularity, 4.0);
+    specularmap.rgb *= pow((power + 8.0) / (powerRef + 8.0), 1.0 / 2.2);
+  }
+
   specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
 
   return specularmap;

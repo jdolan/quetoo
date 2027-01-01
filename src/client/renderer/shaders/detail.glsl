@@ -164,7 +164,7 @@ vec4 detailStage(in vec3 modelPosition, in vec3 modelNormal) {
   if (rowsOfSheet > 2.5 && builtShare > 0.01) {
     const float pave = (streetDistance - 128.0) * 0.25 + wander;
     const float paveWidth = max(fwidth(pave), 0.02);
-    const float paved = smoothstep(-paveWidth, paveWidth, pave) * smoothstep(0.3, 0.7, builtShare);
+    const float paved = smoothstep(-paveWidth, paveWidth, pave) * smoothstep(0.02, 0.25, builtShare);
     const float inStreet = paved * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
     const vec3 cobble = detailTile(p * 0.85 + 0.13, 2.0);
     const vec3 cobbleBroad = detailTile(vec2(p.y, -p.x) * 0.2309 + 0.41, 2.0);
