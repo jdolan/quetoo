@@ -16,12 +16,15 @@ which takes longer from a JPEG-XL: they are left out, unless --all is given.
 
 What a texture holds says how it is kept:
 
-- a JPEG, whatever it holds, is repacked, and can be turned back into the same file, byte for byte. Each is, and is
-  compared.
+- a JPEG is repacked, with the same coefficients. One that holds data, as below, can be turned back into the same file,
+  byte for byte: each is, and is compared. The game does so too, for the same pixels, and that takes it about twice as long
+  as the JPEG alone did. A diffusemap or a specularmap leaves out what that needs, and the game decodes it at once, in less
+  than half the JPEG's time. Its pixels are then libjxl's, a fraction of a step of 255 from the JPEG's on average, and only
+  the master in SOURCE is the JPEG as it was.
 - a normalmap, with the height in its alpha, a heightmap, a tintmap or a detail map is data, and every pixel comes back
   as it was. Each is decoded again and compared, and there is no option to do otherwise. They are known by their
   suffixes, and by any .mat beneath SOURCE, or beneath --materials, that names one.
-- a diffusemap or a specularmap loses a little of its color, about as much as the BC7 that it is drawn from does. Its
+- any other diffusemap or specularmap loses a little of its color, about as much as the BC7 that it is drawn from does. Its
   alpha, coverage or gloss, is kept exactly, and so is the color beneath an alpha of 0.
 
 A map's manifest names its textures with their extensions, so each map that names one of these must be packaged again in
@@ -45,6 +48,7 @@ from check_manifests import manifests
 
 DISTANCE = 0.5  # the loss of color, in Butteraugli's units: by RMS error, what BC7 loses of the same textures
 EFFORT, FASTER = 5, 2  # of cjxl, for data: the slower settings save up to twice as much, and take several times as long to load
+MAX_ERROR = 1.0  # the mean difference, in steps of 255, that is allowed between a repacked JPEG's pixels and the JPEG's own
 KINDS = {"norm": "normalmaps", "height": "heightmaps", "tint": "tintmaps", "spec": "specularmaps"}
 DATA = ("normalmaps", "heightmaps", "tintmaps", "detail maps")
 NAMES_DATA = re.compile(r"^\s*(normalmap|heightmap|tintmap|detail)\s+\"?([^\s\"]+)", re.MULTILINE)
@@ -91,6 +95,12 @@ def pixels(path):
     return image.convert("RGBA" if alpha else "RGB")
 
 
+def mean_error(a, b):
+  """The mean difference of two images' colors, in steps of 255."""
+  from PIL import ImageChops, ImageStat
+  return sum(ImageStat.Stat(ImageChops.difference(a.convert("RGB"), b.convert("RGB"))).mean) / 3
+
+
 def run(*command):
   result = subprocess.run([str(c) for c in command], capture_output=True, text=True)
   if result.returncode:
@@ -105,7 +115,12 @@ def convert(source, output, kind, dry_run=False):
   with tempfile.TemporaryDirectory(dir=None if dry_run else output.parent) as directory:
     made, plain, back = (Path(directory) / name for name in ("made.jxl", "plain.png", "back.png"))
 
-    if source.suffix.lower() == ".jpg":
+    if source.suffix.lower() == ".jpg" and kind not in DATA:
+      run("cjxl", source, made, "--lossless_jpeg=1", "--allow_jpeg_reconstruction=0")
+      run("djxl", made, back)
+      if (error := mean_error(pixels(back), pixels(source))) > MAX_ERROR:
+        raise JxlError(f"{source}: the pixels came back {error:.2f} steps of 255 different")
+    elif source.suffix.lower() == ".jpg":
       back = back.with_suffix(".jpg")
       run("cjxl", source, made, "--lossless_jpeg=1")
       run("djxl", made, back)
@@ -200,7 +215,8 @@ def main():
       some = [(p.stat().st_size, size) for p, k, size in files if k == kind and (p.suffix.lower() == ".jpg") == jpeg]
       if some:
         before, after = (sum(s) / 1e6 for s in zip(*some))
-        kept = "each turned back into the same JPEG, byte for byte" if jpeg else \
+        kept = "each turned back into the same JPEG, byte for byte" if jpeg and kind in DATA else \
+          f"the same coefficients, and pixels within {MAX_ERROR:g} of 255 on average" if jpeg else \
           "each pixel compared, and the same" if kind in DATA else f"color at distance {DISTANCE}, and alpha exact"
         print(f"{len(some):5} {kind}, {'JPEG' if jpeg else 'PNG or TGA'}: {before:.1f} MB to {after:.1f} MB ({kept})")
 

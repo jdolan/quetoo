@@ -63,13 +63,20 @@ class JxlfuTest(unittest.TestCase):
     self.assertEqual(back.getchannel("A").tobytes(), image.getchannel("A").tobytes())
     self.assertLess(max(abs(a - b) for a, b in zip(back.convert("RGB").tobytes(), image.convert("RGB").tobytes())), 12)
 
-  def test_a_jpeg_is_repacked_whatever_it_holds(self):
+  def test_a_jpeg_of_data_comes_back_byte_for_byte(self):
     path = self.source / "wall" / "a_norm.jpg"
     noise("RGB").save(path)
     jxlfu.convert_directory(self.source, self.output)
     back = self.output / "back.jpg"
     jxlfu.run("djxl", self.output / "wall" / "a_norm.jxl", back)
     self.assertEqual(back.read_bytes(), path.read_bytes())
+
+  def test_a_jpeg_of_color_keeps_its_pixels_and_not_the_file(self):
+    image = Image.linear_gradient("L").resize((64, 64)).convert("RGB")
+    image.save(self.source / "wall" / "a.jpg")
+    jxlfu.convert_directory(self.source, self.output)
+    self.assertLess(jxlfu.mean_error(self.decoded("wall/a.jxl"), jxlfu.pixels(self.source / "wall" / "a.jpg")), 1)
+    self.assertNotIn(b"jbrd", (self.output / "wall" / "a.jxl").read_bytes())
 
   def test_of_two_files_of_one_name_the_engines_is_taken(self):
     for extension in "tga", "jpg", "png":

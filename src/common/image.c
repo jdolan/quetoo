@@ -94,8 +94,8 @@ static bool Img_GrowJXLBuffer(JxlDecoder *decoder, uint8_t **jpeg, size_t *size)
 
 /**
  * @brief Decodes a JPEG-XL image, the first frame if it is animated.
- * @details One that was repacked from a JPEG is turned back into that JPEG, which is decoded as any other is, so that
- * the image is the same, pixel for pixel. libjxl's own pixels of a JPEG are not: it enlarges the colors of one that holds
+ * @details One that was repacked from a JPEG, and kept what it takes, is turned back into that JPEG, which is decoded as
+ * any other is, so that the image is the same, pixel for pixel. jxlfu.py keeps it for data, and not for color. libjxl's own pixels of a JPEG are not: it enlarges the colors of one that holds
  * them at half the size in another way, and a normalmap of that kind came out as much as 78 of 255 different.
  * @return The surface, or NULL, with the error that `SDL_GetError` gives.
  */
