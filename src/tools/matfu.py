@@ -2231,6 +2231,8 @@ def cmd_batch(args) -> int:
     # is not a factory's
     kind = (preset.get("materials") or {}).get(str(own.get("material", folder_params.get("material", ""))), {})
     params = material_params({**folder_params, **kind, **own})
+    if "specularity" in own and "specularity_mean" not in own:
+      params.pop("specularity_mean", None)  # a texture's own specularity is the one written
     tiling = bool(params.get("tiling", folder_tiling)) and not getattr(args, "no_tiling", False)
     params["tiling"] = tiling
     # the diffusemap is read from the originals, where they are given: a pass never reads its own output
