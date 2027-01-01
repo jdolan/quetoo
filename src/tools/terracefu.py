@@ -36,6 +36,7 @@ SPAN = 56.0  # the metres that its width, and height, cover
 # and the gable ends
 BANDS = (("front3", 10.0), ("front2", 7.2), ("rear", 10.0), ("tile", 6.5), ("slate", 6.5), ("gable", 15.8))
 PLINTH = 1.0  # the stone below a wall's ground floor, which the slope of the ground shows more of or less
+SKIRT = 4.0  # how far below a design's ground floor its walls go, of which the PLINTH is the stone of the texture and the rest is stretched
 STOREYS = {3: 9.0, 2: 6.2}  # a house's wall, up to its eaves, by its storeys
 PITCH = math.radians(38)
 DEPTH = (8.0, 10.0)  # no deeper than its roof's band covers
@@ -76,10 +77,11 @@ def band(name: str):
   raise KeyError(name)
 
 
-def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE):
+def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE, drawn=True):
   """A terrace's brush. `origin` is the middle of one end, `along` the unit vector down its length, `out` the one that
   its front faces; `base` and `eave` are heights, `faces` names the bands of its front, back and roof, and `offset` is
-  where its pattern starts along the texture, in texels."""
+  where its pattern starts along the texture, in texels. A brush that is not `drawn` is caulk all over: a solid for aircraft
+  to strike, under a model that is drawn instead."""
   import numpy as np
   o = np.array([origin[0], origin[1], 0.0])
   a = np.array([along[0], along[1], 0.0])
@@ -94,7 +96,7 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
 
   def face(normal, through, u=None, v=None, su=0.0, sv=0.0):
     at = centre - (normal @ centre - normal @ through) * normal  # the point of the face's plane abreast of the middle
-    lines.append(caulked(normal, at) if u is None else textured_face(normal, at, texture, u, v, su, sv, texel))
+    lines.append(caulked(normal, at) if u is None or not drawn else textured_face(normal, at, texture, u, v, su, sv, texel))
 
   # a wall's eaves lie at the top of its band, but that a back of two storeys takes the lower part of a band of three
   def wall(normal, name, height, start):
@@ -524,9 +526,13 @@ def street_sites(grid, segments, rng, *, setbacks, shortest, miss, draw, sizes, 
         t += long + gap()
 
 
-def lay(grid, segments, ground, rng, stood=None):
+def lay(grid, segments, ground, rng, stood=None, designs=None):
   """Stands terraces along the segments, the longest first; returns their brushes. Each one's place is added to
-  `stood`: the middle and the run of its front, the way to its back, its length and its depth."""
+  `stood`: the middle and the run of its front, the way to its back, its length and its depth.
+
+  With `designs`, a list, each terrace is one of the designs of `terraced` (its houses, storeys and roof), built to fit
+  them, and its brush is a solid that is not drawn: the design's model, which the client game draws where the list that
+  is made from `designs` says, is its look. Each one's record, (x, y, z, along, away, design), is added to `designs`."""
   brushes = []
 
   def draw():
@@ -534,6 +540,11 @@ def lay(grid, segments, ground, rng, stood=None):
 
   def sizes(wish):
     depth, long = wish
+    if designs is not None:
+      import terraced
+      return [(h * terraced.HOUSE, terraced.DEPTH, None)
+              for h in dict.fromkeys(min(max(round(v / terraced.HOUSE), terraced.HOUSES[0]), terraced.HOUSES[1])
+                                     for v in (long, long * 0.6, SHORTEST))]
     return [(max(SHORTEST, v), depth, None) for v in (long, long * 0.6, SHORTEST)]
 
   def gap():  # mostly wall to wall, at times a way through to the yards
@@ -548,12 +559,19 @@ def lay(grid, segments, ground, rng, stood=None):
     low = ground.lowest([(round(x, 3), round(y, 3)) for x, y in corners])
     under = [ground.at(*c) for c in corners]
     under = [hit[0] for hit in under if hit]
+    if designs is not None and under and max(under) - low > SKIRT - PLINTH - 0.2:
+      continue  # on ground too steep for a design's skirt to reach
     if low is not None and under:
       storeys = 3 if rng.random() < 0.4 else 2
       middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
-      faces = (f"front{storeys}", "rear", "tile" if rng.random() < 0.65 else "slate", storeys)
+      roof = "tile" if rng.random() < 0.65 else "slate"
+      faces = (f"front{storeys}", "rear", roof, storeys)
+      offset = rng.randrange(PIXELS)
       brushes.append(terrace(middle, along, (-away[0], -away[1]), long, depth, math.floor(low - 1),
-                             max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS)))
+                             max(under) + STOREYS[storeys], faces, offset, drawn=designs is None))
+      if designs is not None:
+        import terraced
+        designs.append((middle[0], middle[1], max(under), along, away, terraced.design(round(long / terraced.HOUSE), storeys, roof, rng.randrange(terraced.VARIANTS))))
       grid.take(start, along, away, long, depth)
       if stood is not None:
         stood.append((start, along, away, long, depth))
@@ -561,10 +579,12 @@ def lay(grid, segments, ground, rng, stood=None):
 
 
 def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(), margin=FIELD_MARGIN,
-          keep_out=(), cobbles=False, walls=False, trees=None, models=None):
+          keep_out=(), cobbles=False, walls=False, trees=None, models=None, terrace_list=None):
   """Takes the city's buildings out of the map and stands its terraces, cobbles its streets if `cobbles`, walls its
   back yards if `walls`, both as models that it writes under `models`, and writes to `trees` the mask of its clumps of
-  trees. Returns (buildings removed, terraces, the street's length)."""
+  trees. With `terrace_list`, a path under the game data's charts/, the terraces are designs that the client game draws from that
+  list, their models written under `models`, and the map's brushes for them are solids that are not drawn. Returns
+  (buildings removed, terraces, the street's length)."""
   world = entities[0]
   if world.classname != "worldspawn":
     raise TerraceError("the map does not begin with its worldspawn, which holds the terraces")
@@ -628,9 +648,10 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
     raise TerraceError("the city mask and the terrain map differ in size")
   segments = streets(across & mask, bounds)
   stood = []
-  brushes = lay(grid, segments, ground, random.Random(seed), stood)
-  if (cobbles or walls) and not models:
-    raise TerraceError("cobbles and walls are models, which need a directory to be written to")
+  designs = [] if terrace_list else None
+  brushes = lay(grid, segments, ground, random.Random(seed), stood, designs)
+  if (cobbles or walls or terrace_list) and not models:
+    raise TerraceError("cobbles, walls and designs are models, which need a directory to be written to")
   # the walls and the cobbles go by the ground's own tops, which the terraces are not among
   paved = pave(segments, list(ground_tops(world))) if cobbles else []
   # the clumps before the walls take the yards, where trees grow too
@@ -649,6 +670,14 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
     entities.append(wall)
   if models:
     entities += write_models(models, paved, yards, seed)
+  if terrace_list:
+    import terraced
+    full = os.path.abspath(terrace_list).replace(os.sep, "/")
+    if "/charts/" not in full:
+      raise TerraceError(f"{terrace_list} is not under a game data's charts/")
+    names = terraced.write_designs(models, seed)
+    terraced.write_list(terrace_list, names, terraced.records(designs))
+    entities.append(Entity({"classname": "misc_terraces", "list": full[full.index("/charts/") + 1:], "origin": "0 0 1000"}))
   return removed, len(brushes), sum(math.dist(*s) for s in segments)
 
 
@@ -931,6 +960,8 @@ def parse_args(argv=None):
   p.add_argument("--walls", action="store_true", help="wall in a back yard behind each terrace that has room for one")
   p.add_argument("--models", metavar="DIR", help="where to write the models of the cobbles and the walls, a directory "
                                                  "under the game data's models/")
+  p.add_argument("--list", metavar="FILE", help="draw the terraces as designs of a few models, from this list, which is written under the game "
+                                                "data's charts/, and stand solids that are not drawn for them: the models are written under --models")
   p.add_argument("--trees", metavar="IMAGE", help="write the mask of the clumps of trees in the city's open ground here, "
                                                   "over the ground's extent")
   p.add_argument("--seed", type=int, default=1916)
@@ -956,7 +987,7 @@ def main(argv=None) -> int:
     entities = read_piped_map(args.input, TerraceError)
     removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.landmark,
                                    sceneryfu.aerodrome_fields(args.fields), args.field_margin, args.keep_out,
-                                   args.cobbles, args.walls, args.trees, args.models)
+                                   args.cobbles, args.walls, args.trees, args.models, args.list)
     write_map(entities, args.output)
   except (TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"terracefu: {e}", file=sys.stderr)
