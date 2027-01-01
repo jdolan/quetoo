@@ -10,14 +10,16 @@ import buildingfu
 
 MODELS = "models/mapobjects/streets/buildings"
 QUAY = 9.0  # the apron between the water and a building's front, in metres
-SIDE = 2.0  # the room about a building, that a lorry may pass it
+SIDE = 2.5  # the room about a building: two of them leave 5 m, a cart's width, between
 ROAD_MARGIN = 5.0  # how far from a painted road's edge a building stands
 REACH = 150.0  # how far from the water ground is dockland, where no terrace stands
 LEAST = 2500.0  # the least stretch of free ground that a building stands in, in square metres
 # what stands at what distance from the water: name -> (from, to, weight)
 KINDS = {
-  "warehouse": (0.0, 90.0, 0.44),
-  "warehouse-low": (0.0, 110.0, 0.30),
+  "warehouse": (0.0, 90.0, 0.22),
+  "warehouse-red": (0.0, 90.0, 0.22),
+  "warehouse-low": (0.0, 110.0, 0.16),
+  "warehouse-low-y": (0.0, 110.0, 0.16),
   "goods-shed": (0.0, 120.0, 0.08),
   "mill": (0.0, 160.0, 0.14),
   "factory": (40.0, REACH, 0.30),
@@ -26,6 +28,7 @@ KINDS = {
   "mill-inland": (60.0, REACH, 0.10),
 }
 NAMES = {"mill-inland": "mill"}
+NEIGHBOUR = 45.0  # a kind is the less likely the more of it stands within this many metres
 CAPS = {"mill": 0.08, "mill-inland": 0.08, "boiler-house": 0.06, "gasholder": 0.03, "goods-shed": 0.08}  # the most of what stands that a kind may be, of all
 
 catalog = None
@@ -108,6 +111,7 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None):
   kinds = models()
   out = []
   counts = {}
+  placed = []
   candidates = np.argwhere(eligible[::3, ::3]) * 3
   order = np.argsort(distance[candidates[:, 0], candidates[:, 1]] + np.array([rng.random() * 6 for _ in range(len(candidates))]))
   for i, j in candidates[order]:
@@ -124,7 +128,8 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None):
     if not pool:
       continue
     for _ in range(3):
-      name = rng.choices([n for n, _ in pool], [w for _, w in pool])[0]
+      near = [k for (nx, ny, k) in placed if abs(nx - px) < NEIGHBOUR and abs(ny - py) < NEIGHBOUR]
+      name = rng.choices([n for n, _ in pool], [w * 0.2 ** near.count(NAMES.get(n, n)) for n, w in pool])[0]
       made = counts.get(NAMES.get(name, name), 0)
       if made > CAPS.get(name, 1.0) * (len(out) + 6):
         continue
@@ -155,6 +160,7 @@ def stand(grid, ground, rng, fields, square, strips=(), roads=None):
       grid.take(start, (ex, ey), (fx, fy), length, depth)
       rects = [[world(r[0], r[1]), world(r[2], r[1]), world(r[2], r[3]), world(r[0], r[3])] for r in kind["rects"]]
       out.append((NAMES.get(name, name), ox, oy, low, turn, way, rects))
+      placed.append((px, py, NAMES.get(name, name)))
       counts[NAMES.get(name, name)] = counts.get(NAMES.get(name, name), 0) + 1
       break
   return out

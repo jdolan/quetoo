@@ -793,40 +793,40 @@ def chimney(near, x, y, z, width=1.2, tall=4.0, band="plain"):
   near.flat(x - width / 2 - 0.1, y - width / 2 - 0.1, x + width / 2 + 0.1, y + width / 2 + 0.1, z + tall)
 
 
-def warehouse():
+def warehouse(tone=""):
   far, near = Mesh(), Mesh()
   L, D, H = 64.0, 16.0, 18.0
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
-  far.wall((x0, y0), (x1, y0), 0, H, "door")
-  far.wall((x1, y1), (x0, y1), 0, H, "arch")
-  far.wall((x1, y0), (x1, y1), 0, H, "plain")
-  far.wall((x0, y1), (x0, y0), 0, H, "plain")
+  far.wall((x0, y0), (x1, y0), 0, H, f"door{tone}")
+  far.wall((x1, y1), (x0, y1), 0, H, f"arch{tone}")
+  far.wall((x1, y0), (x1, y1), 0, H, f"plain{tone}")
+  far.wall((x0, y1), (x0, y0), 0, H, f"plain{tone}")
   far.roof(x0, y0, x1, y1, H, 5.0)
   for x in range(-28, 29, 8):
     chimney(near, x, 0, H + 4.9, 1.2, 2.2)
   corniced(near, x0, y0, x1, y1, H, 0.35)
   for x in (-24, -8, 8, 24):
-    near.box(x - 0.2, y0 - 1.6, x + 0.2, y0, H - 0.6, H + 1.2, "plain")
-    near.box(x - 0.2, y0 - 1.6, x + 0.2, y0 - 1.3, H - 0.3, H + 0.1, "plain")
+    near.box(x - 0.2, y0 - 1.6, x + 0.2, y0, H - 0.6, H + 1.2, f"plain{tone}")
+    near.box(x - 0.2, y0 - 1.6, x + 0.2, y0 - 1.3, H - 0.3, H + 0.1, f"plain{tone}")
   return far, near, [(x0, y0, x1, y1)]
 
 
-def warehouse_low():
+def warehouse_low(tone="_r"):
   far, near = Mesh(), Mesh()
   L, D, H = 48.0, 16.0, 10.8
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
-  far.wall((x0, y0), (x1, y0), 0, H, "door_r")
-  far.wall((x1, y1), (x0, y1), 0, H, "arch_r")
-  far.wall((x1, y0), (x1, y1), 0, H, "plain_r")
-  far.wall((x0, y1), (x0, y0), 0, H, "plain_r")
+  far.wall((x0, y0), (x1, y0), 0, H, f"door{tone}")
+  far.wall((x1, y1), (x0, y1), 0, H, f"arch{tone}")
+  far.wall((x1, y0), (x1, y1), 0, H, f"plain{tone}")
+  far.wall((x0, y1), (x0, y0), 0, H, f"plain{tone}")
   for i in range(3):
     xa = x0 + i * 16.0
 
     def gable(m, xa=xa, i=i):
-      m.roof(y0, xa, y1, xa + 16.0, H, 4.5, "tile", "plain_r", 0.0, (True, True))
+      m.roof(y0, xa, y1, xa + 16.0, H, 4.5, "tile", f"plain{tone}", 0.0, (True, True))
     add_swapped(far, gable)
   for i in range(3):
-    chimney(near, x0 + 8 + i * 16, 0, H + 4.4, 1.2, 2.4, "plain_r")
+    chimney(near, x0 + 8 + i * 16, 0, H + 4.4, 1.2, 2.4, f"plain{tone}")
   corniced(near, x0, y0, x1, y1, H, 0.3)
   return far, near, [(x0, y0, x1, y1)]
 
@@ -1101,13 +1101,13 @@ def cathedral():
   return far, near, [(x0, y0, x1, y1), (tx0, wy0, tx1, wy1)]
 
 
-BUILDINGS = {"warehouse": warehouse, "warehouse-low": warehouse_low, "factory": factory, "mill": mill, "boiler-house": boiler_house, "gasholder": gasholder,
+BUILDINGS = {"warehouse": warehouse, "warehouse-red": lambda: warehouse("_r"), "warehouse-low": warehouse_low, "warehouse-low-y": lambda: warehouse_low(""), "factory": factory, "mill": mill, "boiler-house": boiler_house, "gasholder": gasholder,
              "goods-shed": goods_shed, "barracks": barracks, "bank": bank, "government": government, "museum": museum, "gothic-block": gothic_block,
              "hotel-de-ville": hotel_de_ville, "cathedral": cathedral}
 
 
 
-INDUSTRIAL = ["warehouse", "warehouse-low", "factory", "mill", "boiler-house", "gasholder", "goods-shed"]
+INDUSTRIAL = ["warehouse", "warehouse-red", "warehouse-low", "warehouse-low-y", "factory", "mill", "boiler-house", "gasholder", "goods-shed"]
 CIVIC = ["barracks", "bank", "government", "museum", "gothic-block", "hotel-de-ville", "cathedral"]
 MATERIAL = f"{SHARED}/atlas"
 
