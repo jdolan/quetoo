@@ -2251,7 +2251,10 @@ def cmd_batch(args) -> int:
     # A material may borrow another's normalmap or specularmap: the color variants of one texture share
     # them. It goes on borrowing, and the map is made with the texture that owns it, not here. A map of
     # the material's own under another name (wizmet1_2_own) is written under that name.
-    named = _parse_mat(mat_path) if mat_path.is_file() else {}
+    # "own_maps": true ends the borrowing: the texture gets a normalmap and a specularmap of its own, by its
+    # own name, and its .mat no longer names another's
+    own_maps = bool(params.get("own_maps", False))
+    named = _parse_mat(mat_path) if mat_path.is_file() and not own_maps else {}
     for key, target in (("normalmap", "normal"), ("specularmap", "spec")):
       stem = named.get(key, "").split("/")[-1]
       if not stem:
@@ -2421,7 +2424,8 @@ def cmd_batch(args) -> int:
         rel = (parent.relative_to(textures).as_posix() + "/") if textures else ""
         if "normal" not in save_set:
           values.pop("roughness", None)  # it scales the slopes of the normalmap, which is kept or borrowed
-        update_mat(mat_path, rel + base, values, drop=("hardness",))
+        update_mat(mat_path, rel + base, values,
+                   drop=("hardness", "normalmap", "specularmap") if own_maps else ("hardness",))
 
     if actions:
       print(f"  + {base}  {' '.join(actions)}")
