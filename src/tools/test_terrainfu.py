@@ -3505,6 +3505,16 @@ class DetailMapTest(unittest.TestCase):
     self.assertLess(int(lane[48, 48 + 30]), 40)
     self.assertTrue((street[:, :n // 4] == plain[:, :n // 4]).all())
 
+  def test_a_street_keeps_its_carriageway_at_the_texels_of_a_large_map(self):
+    from terrainfu import detailmap
+    for half in (3.0, 4.0, 10.0):
+      for offset in (0.0, 1.0, 2.0):
+        across = np.abs((np.arange(96) + 0.5 - 48.0) * 4.0 + offset) - half
+        lane = detailmap.carriageway(np.tile(across[None, :], (96, 1)).astype(np.float32), 4.0)[48].astype(float)
+        wide = (np.interp(np.arange(0.0, 95.0, 0.05), np.arange(96), lane) > 128).sum() * 0.05 * 4.0
+        self.assertGreater(wide, 4.5, f"a road of {half * 2:g} units, {offset:g} off the texels")
+        self.assertLess(wide, 9.5)
+
 
 class DetailTest(unittest.TestCase):
   """The finer detail laid over a map of 512 pixels over 4000 units, about Cappy's 8 units a pixel: two roads that meet

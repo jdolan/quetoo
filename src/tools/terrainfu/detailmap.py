@@ -38,6 +38,15 @@ def at_pixels(a, pixels: int):
 CARRIAGE = 7.0  # a street's cobbled width, as `terracefu` has it
 
 
+def unsmoothed(away, sigma: float):
+  """The distance to a line that a Gaussian of `sigma` has made into `away`: smoothing lifts the distance on the line itself, by 0.8 of `sigma`, which at texels of
+  4 units is more than half a street's width, so that no street of a large map would have any carriageway."""
+  from scipy.special import erf
+  true = np.linspace(0.0, 6.0 * sigma, 256)
+  lifted = sigma * np.sqrt(2.0 / np.pi) * np.exp(-true ** 2 / (2.0 * sigma ** 2)) + true * erf(true / (sigma * np.sqrt(2.0)))
+  return np.where(away >= lifted[-1], away, np.interp(away, lifted, true))
+
+
 def carriageway(edge, texel: float):
   """The street's cobbled carriageway, as `CARRIAGE` wide about the road's middle, in the red's encoding: the signed distance to its edge, 128 at the edge, a
   quarter of a unit a step and more inside, and 0 far outside. The painter's streets in a village are as wide as the land they pave, 20 units or so, with a
@@ -51,10 +60,13 @@ def carriageway(edge, texel: float):
   if axis.any():
     # the axis follows the painting's texels, a step at a time: the distance is smoothed over a few, so that the carriageway's edge is not a stair
     from scipy.ndimage import gaussian_filter
-    away = gaussian_filter(distance_transform_edt(~axis) * texel, 1.5).astype(np.float32)
+    away = unsmoothed(gaussian_filter(distance_transform_edt(~axis), 1.5), 1.5).astype(np.float32) * texel
   else:
     away = np.full(edge.shape, 1e3, dtype=np.float32)
   inner = np.maximum(away - CARRIAGE / 2.0, edge)
+  # a road that is hardly wider than the carriageway is paved from edge to edge: its middle falls between the texels
+  narrow = maximum_filter(depth, size=int(np.ceil(24.0 / texel)) | 1) <= CARRIAGE / 2.0 + texel / 2.0
+  inner = np.where(narrow, edge, inner)
   out = np.clip(np.round(ZERO - inner / STEP), 0, 254).astype(np.uint8)
   out[np.abs(inner) >= 32.0] = np.where(inner[np.abs(inner) >= 32.0] < 0.0, 254, 0).astype(np.uint8)
   return out
