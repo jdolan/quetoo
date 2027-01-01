@@ -20,21 +20,25 @@ from toolcommon import write_texture
 import londonfu
 
 K = 64  # texels to the metre
-WIDTH, TALL = 4096, 8192  # the atlas, 64 m by 128 m: two columns of 32 m
+WIDTH, TALL = 4096, 10240  # the atlas, 64 m by 160 m: two columns of 32 m
 COLUMN = 32.0
 SHARED = "mapobjects/streets/buildings"
 STOREY = {"arch": 3.6, "door": 3.6, "mill": 4.0, "plain": 4.0, "barracks": 3.8, "bank": 4.0, "gothic": 4.0, "cathedral": 24.0, "frame": 4.0}
 
 # the bands: the column (0 or 1) and the top, in metres from the atlas's top; the height is the band's
 BANDS = {
-  "arch": (0, 0.0, 18.0, 4.0),  # name: (column, top, height, bay)
-  "door": (0, 18.0, 18.0, 4.0),
-  "mill": (0, 36.0, 16.0, 3.2),
-  "plain": (0, 52.0, 20.0, 8.0),
-  "cornice": (0, 72.0, 2.0, 4.0),
-  "glass": (0, 74.0, 6.0, 4.0),  # a saw-tooth roof's glazed face
-  "slate": (0, 80.0, 12.0, 0.3),
-  "mansard": (0, 92.0, 10.0, 3.2),
+  "arch": (0, 0.0, 18.0, 4.0),  # name: (column, top, height, bay); _r is the same in red brick
+  "arch_r": (0, 18.0, 18.0, 4.0),
+  "door": (0, 36.0, 18.0, 4.0),
+  "door_r": (0, 54.0, 18.0, 4.0),
+  "mill": (0, 72.0, 16.0, 3.2),
+  "plain": (0, 88.0, 10.0, 8.0),  # plain brick, with a door and small windows: yellow, red (_r) and brown (_b)
+  "plain_r": (0, 98.0, 10.0, 8.0),
+  "plain_b": (0, 108.0, 10.0, 8.0),
+  "cornice": (0, 118.0, 2.0, 4.0),
+  "glass": (0, 120.0, 6.0, 4.0),  # a saw-tooth roof's glazed face
+  "slate": (0, 126.0, 12.0, 0.3),
+  "mansard": (0, 138.0, 10.0, 3.2),
   "bank": (1, 0.0, 16.0, 6.4),
   "gothic": (1, 16.0, 16.0, 4.0),
   "barracks": (1, 32.0, 12.0, 3.2),
@@ -42,6 +46,11 @@ BANDS = {
   "frame": (1, 70.0, 16.0, 4.0),
   "stone": (1, 86.0, 10.0, 6.4),
   "clock": (1, 96.0, 4.0, 6.4),
+  "gable": (1, 100.0, 12.0, 19.2),  # plain ashlar with a rose window, for a gable 19.2 m across
+  "lead": (1, 112.0, 8.0, 1.0),
+  "iron": (1, 120.0, 8.0, 1.0),
+  "dormer": (1, 128.0, 4.0, 3.2),
+  "tile": (1, 132.0, 12.0, 0.3),
 }
 
 
@@ -65,6 +74,18 @@ class Mesh:
     length = math.sqrt(sum(x * x for x in cross)) or 1.0
     n = normal or tuple(x / length for x in cross)
     self.faces.append((list(corners), n, list(uvs)))
+
+  def face(self, corners, uvs, normal):
+    """A polygon of any number of corners, turned to face the way `normal` points."""
+    nx = ny = nz = 0.0
+    for i, p in enumerate(corners):
+      q = corners[(i + 1) % len(corners)]
+      nx += (p[1] - q[1]) * (p[2] + q[2])
+      ny += (p[2] - q[2]) * (p[0] + q[0])
+      nz += (p[0] - q[0]) * (p[1] + q[1])
+    if nx * normal[0] + ny * normal[1] + nz * normal[2] < 0:
+      corners, uvs = corners[::-1], uvs[::-1]
+    self.faces.append((list(corners), normal, list(uvs)))
 
   def wall(self, p0, p1, z0, z1, band, tall=None, skip=0.0):
     """A wall from `p0` to `p1`, the interior on its left, from `z0` to `z1`, in the texture of `band`, its storeys counted from the ground up;
@@ -97,7 +118,7 @@ class Mesh:
       if side in sides:
         self.wall(corners[i], corners[j], z0, z1, band, skip=skip)
 
-  def roof(self, x0, y0, x1, y1, z, rise, band="slate", ends="plain", ground=0.0, closed=(True, True)):
+  def roof(self, x0, y0, x1, y1, z, rise, band="slate", ends="plain", ground=0.0, closed=(True, True), skip=0.0, gable=False):
     """A pitched roof over the rectangle, its ridge along x, from the eaves at `z` up `rise` metres, and the triangles at its two ends in the texture
     of `ends`, which goes on up from the walls below (`ground` is the height of their bottom)."""
     ym = (y0 + y1) / 2
@@ -112,11 +133,13 @@ class Mesh:
                   [uv(band, 0, 0), uv(band, span, 0), uv(band, span, high), uv(band, 0, high)], normal)
     for (xa, sign), draw in zip(((x0, -1.0), (x1, 1.0)), closed):
       if draw:
+        if gable:
+          self.quad([(xa, y0, z), (xa, y1, z), (xa, ym, z + rise)], [uv(ends, 0, 0), uv(ends, y1 - y0, 0), uv(ends, (y1 - y0) / 2, rise)], (sign, 0.0, 0.0))
+          continue
         self.quad([(xa, y0, z), (xa, y1, z), (xa, ym, z + rise)],
-                  [uv(ends, 0, min(z - ground, BANDS[ends][2])), uv(ends, y1 - y0, min(z - ground, BANDS[ends][2])),
-                   uv(ends, (y1 - y0) / 2, min(z + rise - ground, BANDS[ends][2]))], (sign, 0.0, 0.0))
+                  [uv(ends, 0, 2.0), uv(ends, y1 - y0, 2.0), uv(ends, (y1 - y0) / 2, 2.0 + rise)], (sign, 0.0, 0.0))
 
-  def flat(self, x0, y0, x1, y1, z, band="slate"):
+  def flat(self, x0, y0, x1, y1, z, band="lead"):
     """A flat roof: a rectangle facing up, in the band's texture at its metres."""
     self.quad([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)],
               [uv(band, 0, 0), uv(band, min(x1 - x0, COLUMN), 0), uv(band, min(x1 - x0, COLUMN), min(y1 - y0, BANDS[band][2])),
@@ -426,34 +449,35 @@ def pointed(atlas, band, x, y, w, h, surround, tracery=True):
     atlas.shape(band, x + w / 2 - 0.16, y + h * 0.7, 0.32, 0.32, lambda d, k, _: d.ellipse([0, 0, 0.32 * k, 0.32 * k], fill=255), colour=surround, lift=0.0)
 
 
-def paint_arch(a):
+def paint_arch(a, band="arch", brick="yellow"):
   bay, storey = 4.0, STOREY["arch"]
-  a.bricks("arch", 0, 0, COLUMN, 18.0, BRICK["yellow"])
+  a.bricks(band, 0, 0, COLUMN, 18.0, BRICK[brick])
+  ring = tuple(min(c * 1.08 + 4, 255) for c in BRICK[brick])
   for s in range(5):
     y0 = s * storey
     for b in range(8):
-      arched(a, "arch", b * bay + bay / 2 - 0.65, y0 + 0.7, 1.3, 2.2, (186, 156, 104) if s else (176, 146, 96))
-    a.rect("arch", 0, y0, COLUMN, 0.12, (196, 190, 176), 0.04, snow=0.95, gloss=londonfu.STONE)
+      arched(a, band, b * bay + bay / 2 - 0.65, y0 + 0.7, 1.3, 2.2, ring)
+    a.rect(band, 0, y0, COLUMN, 0.12, (196, 190, 176), 0.04, snow=0.95, gloss=londonfu.STONE)
   for b in range(0, 9):
-    a.rect("arch", b * bay - 0.05, 0, 0.1, 18.0, (150, 120, 76), 0.01)
+    a.rect(band, b * bay - 0.05, 0, 0.1, 18.0, tuple(c * 0.86 for c in BRICK[brick]), 0.01)
 
 
-def paint_door(a):
+def paint_door(a, band="door", brick="yellow"):
   bay, storey = 4.0, STOREY["door"]
-  a.bricks("door", 0, 0, COLUMN, 18.0, BRICK["red"])
+  a.bricks(band, 0, 0, COLUMN, 18.0, BRICK[brick])
   for s in range(5):
     y0 = s * storey
     for b in range(8):
       cx = b * bay + bay / 2
-      a.rect("door", cx - 1.2, y0 + 0.12, 2.4, 0.22, (186, 172, 150), 0.04, gloss=londonfu.STONE)
-      a.rect("door", cx - 0.95, y0 + 0.34, 1.9, 2.5, (82, 62, 44), -0.08, gloss=londonfu.PAINT)
+      a.rect(band, cx - 1.2, y0 + 0.12, 2.4, 0.22, (186, 172, 150), 0.04, gloss=londonfu.STONE)
+      a.rect(band, cx - 0.95, y0 + 0.34, 1.9, 2.5, (82, 62, 44), -0.08, gloss=londonfu.PAINT)
       for plank in range(8):
-        a.rect("door", cx - 0.95 + plank * 0.2375, y0 + 0.34, 0.012, 2.5, (46, 34, 24), -0.1)
-      a.rect("door", cx - 0.95, y0 + 2.7, 1.9, 0.1, IRON, 0.02)
-      a.rect("door", cx - 0.95, y0 + 1.4, 1.9, 0.1, IRON, 0.02)
-      a.rect("door", cx - 1.1, y0 + 2.86, 2.2, 0.24, (188, 172, 150), 0.07, snow=0.9, gloss=londonfu.STONE)
+        a.rect(band, cx - 0.95 + plank * 0.2375, y0 + 0.34, 0.012, 2.5, (46, 34, 24), -0.1)
+      a.rect(band, cx - 0.95, y0 + 2.7, 1.9, 0.1, IRON, 0.02)
+      a.rect(band, cx - 0.95, y0 + 1.4, 1.9, 0.1, IRON, 0.02)
+      a.rect(band, cx - 1.1, y0 + 2.86, 2.2, 0.24, (188, 172, 150), 0.07, snow=0.9, gloss=londonfu.STONE)
       if s == 4:
-        a.rect("door", cx - 0.06, y0 + 3.2, 0.12, 0.4, IRON, 0.05)
+        a.rect(band, cx - 0.06, y0 + 3.2, 0.12, 0.4, IRON, 0.05)
 
 
 def paint_mill(a):
@@ -469,13 +493,14 @@ def paint_mill(a):
     a.rect("mill", 0, y0, COLUMN, 0.1, (196, 190, 176), 0.03, gloss=londonfu.STONE)
 
 
-def paint_plain(a):
-  a.bricks("plain", 0, 0, COLUMN, 20.0, BRICK["yellow"], spread=0.2)
+def paint_plain(a, band="plain", brick="yellow"):
+  a.bricks(band, 0, 0, COLUMN, 10.0, BRICK[brick], spread=0.2)
   for b in range(4):
     cx = b * 8.0 + 4.0
-    for s in range(4):
-      glass(a, "plain", cx - 0.5, s * 4.0 + 1.0, 1.0, 1.4, rows=3, cols=2)
-    a.rect("plain", cx - 1.2, 0, 2.4, 3.2, (78, 58, 42), -0.08, gloss=londonfu.PAINT)
+    glass(a, band, cx - 0.5, 4.6, 1.0, 1.4, rows=3, cols=2)
+    glass(a, band, cx - 0.5, 7.2, 1.0, 1.4, rows=3, cols=2)
+    a.rect(band, cx - 1.2, 0, 2.4, 3.2, (78, 58, 42), -0.08, gloss=londonfu.PAINT)
+    a.rect(band, cx - 1.3, 3.2, 2.6, 0.2, (188, 172, 150), 0.06, snow=0.9, gloss=londonfu.STONE)
 
 
 def paint_cornice(a):
@@ -486,15 +511,17 @@ def paint_cornice(a):
 
 
 def paint_glass(a):
-  a.rect("glass", 0, 0, COLUMN, 6.0, (60, 70, 86), -0.02, gloss=londonfu.GLASS)
-  for r in range(24):
-    a.rect("glass", 0, r * 0.25, COLUMN, 0.03, (206, 204, 196), 0.02, gloss=londonfu.PAINT)
-  for c in range(int(COLUMN / 0.8)):
-    a.rect("glass", c * 0.8, 0, 0.04, 6.0, (206, 204, 196), 0.02, gloss=londonfu.PAINT)
+  """A saw-tooth's north light: panes of pale sky-grey glass between white-painted bars, brighter up the face, with a gutter along its foot."""
+  a.rect("glass", 0, 0, COLUMN, 6.0, (170, 190, 206), -0.02, gloss=londonfu.GLASS)
   for c in range(int(COLUMN / 0.8)):
     for r in range(24):
-      tone = 1 + a.rng.uniform(-0.12, 0.1)
+      tone = 0.78 + 0.22 * r / 23 + a.rng.uniform(-0.05, 0.05)
       a.shade("glass", c * 0.8 + 0.05, r * 0.25 + 0.04, 0.72, 0.2, tone)
+  for r in range(0, 25):
+    a.rect("glass", 0, r * 0.25 - 0.02 if r else 0, COLUMN, 0.05, (226, 224, 216), 0.03, gloss=londonfu.PAINT)
+  for c in range(int(COLUMN / 0.8) + 1):
+    a.rect("glass", c * 0.8 - 0.025, 0, 0.05, 6.0, (226, 224, 216), 0.03, gloss=londonfu.PAINT)
+  a.rect("glass", 0, 0, COLUMN, 0.3, (84, 88, 88), 0.06, gloss=londonfu.LEAD)
 
 
 def paint_slate(a):
@@ -503,12 +530,23 @@ def paint_slate(a):
 
 def paint_mansard(a):
   a.slates("mansard", 0, 0, COLUMN, 10.0, (70, 76, 88), course=0.2, length=0.26)
-  for b in range(10):
+  for b in range(0):
     cx = b * 3.2 + 1.6
     a.rect("mansard", cx - 0.95, 2.2, 1.9, 2.6, (210, 204, 188), 0.06, snow=0.9, gloss=londonfu.STONE)
     glass(a, "mansard", cx - 0.6, 2.4, 1.2, 1.7, rows=5, cols=2)
     a.shape("mansard", cx - 0.95, 4.8, 1.9, 0.8, lambda d, k, _: d.polygon([(0, 0.8 * k), (0.95 * k, 0), (1.9 * k, 0.8 * k)], fill=255), colour=(210, 204, 188), lift=0.05,
             snow=0.9)
+
+
+def paint_tile(a):
+  a.slates("tile", 0, 0, COLUMN, 12.0, (158, 88, 62), course=0.3, length=0.22)
+
+
+def paint_dormer(a):
+  """One dormer front, 1.9 m wide and 3.4 high, at 0.65 m: stone, a window and a pediment."""
+  a.rect("dormer", 0, 0, COLUMN, 4.0, (210, 204, 188), 0.0, snow=0.9, gloss=londonfu.STONE)
+  glass(a, "dormer", 0.95, 0.4, 1.3, 1.9, rows=5, cols=2)
+  a.rect("dormer", 0.65, 2.4, 1.9, 0.12, (196, 190, 176), 0.04, gloss=londonfu.STONE)
 
 
 def paint_bank(a):
@@ -606,22 +644,78 @@ def paint_stone(a):
 
 
 def paint_clock(a):
-  a.ashlar("clock", 0, 0, COLUMN, 4.0, STONE["pale"], course=0.3, length=0.6)
+  """A clock face to each 6.4 m, a dial of 3 m with twelve hour marks, the quarters heavier, and two hands at ten past ten."""
   for b in range(5):
     cx = b * 6.4 + 3.2
 
-    def dial(d, k, _):
+    def dial(d, k, _, b=b):
       d.ellipse([0, 0, 3.0 * k, 3.0 * k], fill=255)
-    a.shape("clock", cx - 1.5, 0.5, 3.0, 3.0, dial, colour=(236, 232, 220), lift=-0.02, gloss=londonfu.PAINT)
-    a.shape("clock", cx - 1.3, 0.7, 2.6, 2.6, lambda d, k, _: d.ellipse([0, 0, 2.6 * k, 2.6 * k], fill=255), colour=(244, 240, 230))
-    a.rect("clock", cx - 0.05, 2.0, 0.1, 1.0, (28, 28, 30), 0.03)
-    a.rect("clock", cx - 0.05, 2.0, 0.8, 0.1, (28, 28, 30), 0.03)
+    a.shape("clock", cx - 1.5, 0.5, 3.0, 3.0, dial, colour=(60, 56, 50), lift=0.03, gloss=londonfu.PAINT)
+    a.shape("clock", cx - 1.38, 0.62, 2.76, 2.76, lambda d, k, _: d.ellipse([0, 0, 2.76 * k, 2.76 * k], fill=255), colour=(244, 240, 228), lift=-0.01)
+
+    def marks(d, k, _):
+      c = 1.5 * k
+      for h in range(12):
+        ang = h * math.pi / 6
+        r0, r1 = (1.08, 1.32) if h % 3 == 0 else (1.16, 1.32)
+        d.line([(c + r0 * k * math.sin(ang), c - r0 * k * math.cos(ang)), (c + r1 * k * math.sin(ang), c - r1 * k * math.cos(ang))], fill=255,
+               width=max(int(k * (0.08 if h % 3 == 0 else 0.05)), 2))
+      for ang, length, width in ((math.radians(305), 0.78, 0.09), (math.radians(60), 1.08, 0.06)):
+        d.line([(c, c), (c + length * k * math.sin(ang), c - length * k * math.cos(ang))], fill=255, width=max(int(k * width), 2))
+    a.shape("clock", cx - 1.5, 0.5, 3.0, 3.0, marks, colour=(26, 26, 28), lift=0.03)
+
+
+
+def paint_lead(a):
+  """Lead sheet and asphalt: dull grey-green, with a seam every 0.6 m and a roll at each, streaked a little by weather."""
+  a.rect("lead", 0, 0, COLUMN, 8.0, (104, 110, 104), 0.0, gloss=londonfu.LEAD)
+  for i in range(int(COLUMN / 0.6)):
+    a.rect("lead", i * 0.6, 0, 0.05, 8.0, (82, 88, 84), 0.025)
+    a.shade("lead", i * 0.6 + 0.06, 0, 0.54, 8.0, a.rng.uniform(0.88, 1.08))
+  for j in range(int(8.0 / 1.8)):
+    a.rect("lead", 0, j * 1.8, COLUMN, 0.04, (90, 96, 92), 0.01)
+  rows, cols = a.cells("lead", 0, 0, COLUMN, 8.0)
+  a.snow[rows, cols] = 0.9
+
+
+def paint_iron(a):
+  """Riveted sheet iron, painted dull green-grey: plates 1.2 by 2.4 m with a row of rivets down each edge, rust at the seams."""
+  a.rect("iron", 0, 0, COLUMN, 8.0, (82, 92, 84), 0.0, gloss=londonfu.LEAD)
+  for i in range(int(COLUMN / 1.2) + 1):
+    a.rect("iron", i * 1.2 - 0.02, 0, 0.04, 8.0, (60, 64, 58), 0.015)
+    for j in range(40):
+      a.rect("iron", i * 1.2 + 0.07, j * 0.2 + 0.05, 0.05, 0.05, (104, 112, 104), 0.02)
+      a.rect("iron", i * 1.2 - 0.12, j * 0.2 + 0.05, 0.05, 0.05, (104, 112, 104), 0.02)
+  for j in range(int(8.0 / 2.4) + 1):
+    a.rect("iron", 0, j * 2.4 - 0.02, COLUMN, 0.04, (110, 70, 48), 0.015)
+  for i in range(int(COLUMN / 1.2)):
+    a.shade("iron", i * 1.2 + 0.08, 0, 1.04, 8.0, a.rng.uniform(0.86, 1.1))
+  rows, cols = a.cells("iron", 0, 0, COLUMN, 8.0)
+  a.snow[rows, cols] = 0.9
+
+
+def paint_gable(a):
+  """Plain ashlar for a gable 19.2 m across and 12 m high, with a rose window centred 6.6 m up: a ring of stone, twelve spokes and a circle of small lights."""
+  a.ashlar("gable", 0, 0, COLUMN, 12.0, STONE["grey"], course=0.42, length=0.9, spread=0.09)
+  cx, cy, r = 9.6, 3.3, 1.9
+
+  def disc(rad):
+    return lambda d, k, _: d.ellipse([0, 0, 2 * rad * k, 2 * rad * k], fill=255)
+  a.shape("gable", cx - r - 0.3, cy - r - 0.3, 2 * r + 0.6, 2 * r + 0.6, disc(r + 0.3), colour=(196, 190, 174), lift=0.05, gloss=londonfu.STONE)
+  a.shape("gable", cx - r, cy - r, 2 * r, 2 * r, disc(r), colour=(36, 42, 58), lift=-0.14, gloss=londonfu.GLASS)
+
+  def spokes(d, k, _):
+    c = (r + 0.3) * k
     for h in range(12):
       ang = h * math.pi / 6
-      a.rect("clock", cx + 1.1 * math.sin(ang) - 0.05, 2.0 + 1.1 * math.cos(ang) - 0.05, 0.1, 0.1, (28, 28, 30), 0.02)
+      d.line([(c, c), (c + r * k * math.sin(ang), c - r * k * math.cos(ang))], fill=255, width=max(int(0.12 * k), 2))
+    for rad in (0.55, r):
+      d.ellipse([c - rad * k, c - rad * k, c + rad * k, c + rad * k], outline=255, width=max(int(0.14 * k), 2))
+  a.shape("gable", cx - r - 0.3, cy - r - 0.3, 2 * r + 0.6, 2 * r + 0.6, spokes, colour=(196, 190, 174), lift=0.04)
 
 
-PAINTERS = [paint_arch, paint_door, paint_mill, paint_plain, paint_cornice, paint_glass, paint_slate, paint_mansard, paint_bank, paint_gothic,
+PAINTERS = [paint_arch, lambda a: paint_arch(a, "arch_r", "red"), paint_door, lambda a: paint_door(a, "door_r", "red"), paint_mill, paint_plain,
+            lambda a: paint_plain(a, "plain_r", "red"), lambda a: paint_plain(a, "plain_b", "brown"), paint_lead, paint_iron, paint_gable, paint_tile, paint_dormer, paint_cornice, paint_glass, paint_slate, paint_mansard, paint_bank, paint_gothic,
             paint_barracks, paint_cathedral, paint_frame, paint_stone, paint_clock]
 
 
@@ -649,7 +743,7 @@ def pediment(near, x0, x1, y, z, rise, depth=1.2):
   for sign, xa in ((-1, x0), (1, x1)):
     nx = sign * rise / slope
     near.quad([(xa, y, z), ((x0 + x1) / 2, y, z + rise), ((x0 + x1) / 2, y + depth, z + rise), (xa, y + depth, z)],
-              [uv("slate", 0, 0), uv("slate", 0, 0), uv("slate", 0, 0), uv("slate", 0, 0)], (nx, 0.0, (x1 - x0) / 2 / slope))
+              [uv("slate", 2, 6)] * 4, (nx, 0.0, (x1 - x0) / 2 / slope))
 
 
 def beam(near, x0, y0, x1, y1, z0, z1, band="stone"):
@@ -694,18 +788,18 @@ def warehouse_low():
   far, near = Mesh(), Mesh()
   L, D, H = 48.0, 16.0, 10.8
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
-  far.wall((x0, y0), (x1, y0), 0, H, "door")
-  far.wall((x1, y1), (x0, y1), 0, H, "arch")
-  far.wall((x1, y0), (x1, y1), 0, H, "plain")
-  far.wall((x0, y1), (x0, y0), 0, H, "plain")
+  far.wall((x0, y0), (x1, y0), 0, H, "door_r")
+  far.wall((x1, y1), (x0, y1), 0, H, "arch_r")
+  far.wall((x1, y0), (x1, y1), 0, H, "plain_r")
+  far.wall((x0, y1), (x0, y0), 0, H, "plain_r")
   for i in range(3):
     xa = x0 + i * 16.0
 
     def gable(m, xa=xa, i=i):
-      m.roof(y0, xa, y1, xa + 16.0, H, 4.5, "slate", "door", 0.0, (True, True))
+      m.roof(y0, xa, y1, xa + 16.0, H, 4.5, "tile", "plain_r", 0.0, (True, True))
     add_swapped(far, gable)
   for i in range(3):
-    chimney(near, x0 + 8 + i * 16, 0, H + 4.4, 1.2, 2.4)
+    chimney(near, x0 + 8 + i * 16, 0, H + 4.4, 1.2, 2.4, "plain_r")
   corniced(near, x0, y0, x1, y1, H, 0.3)
   return far, near, [(x0, y0, x1, y1)]
 
@@ -714,7 +808,7 @@ def factory():
   far, near = Mesh(), Mesh()
   L, D, H = 48.0, 32.0, 6.0
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
-  far.box(x0, y0, x1, y1, 0, H, "plain")
+  far.box(x0, y0, x1, y1, 0, H, "plain_b")
   rise = 3.0
   for i in range(4):
     ya = y0 + i * 8.0
@@ -727,8 +821,8 @@ def factory():
       far.quad([(xa, ya + 8.0, H + rise), (xb, ya + 8.0, H + rise), (xb, ya + 8.0, H), (xa, ya + 8.0, H)],
                [uv("glass", 0, rise), uv("glass", span, rise), uv("glass", span, 0), uv("glass", 0, 0)], (0.0, 1.0, 0.0))
     for xa, sign in ((x0, -1.0), (x1, 1.0)):
-      far.quad([(xa, ya, H), (xa, ya + 8.0, H), (xa, ya + 8.0, H + rise)], [uv("plain", 0, H), uv("plain", 8.0, H), uv("plain", 8.0, H + rise)], (sign, 0.0, 0.0))
-  cylinder(near, x1 - 6, y1 - 4, 1.0, 0.8, H + 3.0, H + 26.0, 12, "plain", 0.0, 17.0)
+      far.quad([(xa, ya, H), (xa, ya + 8.0, H), (xa, ya + 8.0, H + rise)], [uv("plain_b", 0, H), uv("plain_b", 8.0, H), uv("plain_b", 8.0, H + rise)], (sign, 0.0, 0.0))
+  cylinder(near, x1 - 6, y1 - 4, 1.0, 0.8, H + 3.0, H + 26.0, 12, "plain_b", 0.0, 10.0)
   near.flat(x1 - 7.2, y1 - 5.2, x1 - 4.8, y1 - 2.8, H + 26.2)
   return far, near, [(x0, y0, x1, y1)]
 
@@ -739,13 +833,13 @@ def mill():
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
   far.wall((x0, y0), (x1, y0), 0, H, "mill")
   far.wall((x1, y1), (x0, y1), 0, H, "mill")
-  far.wall((x1, y0), (x1, y1), 0, H, "plain")
-  far.wall((x0, y1), (x0, y0), 0, H, "plain")
-  far.roof(x0, y0, x1, y1, H, 4.0)
+  far.wall((x1, y0), (x1, y1), 0, H, "plain_b")
+  far.wall((x0, y1), (x0, y0), 0, H, "plain_b")
+  far.roof(x0, y0, x1, y1, H, 4.0, "slate", "plain_b")
   corniced(near, x0, y0, x1, y1, H, 0.3)
-  near.box(-1.6, -1.6, 1.6, 1.6, H + 3.9, H + 6.0, "plain")
-  chimney(near, -10, 0, H + 3.8, 1.4, 3.0)
-  chimney(near, 10, 0, H + 3.8, 1.4, 3.0)
+  near.box(-1.6, -1.6, 1.6, 1.6, H + 3.9, H + 6.0, "plain_b")
+  chimney(near, -10, 0, H + 3.8, 1.4, 3.0, "plain_b")
+  chimney(near, 10, 0, H + 3.8, 1.4, 3.0, "plain_b")
   return far, near, [(x0, y0, x1, y1)]
 
 
@@ -753,49 +847,56 @@ def boiler_house():
   far, near = Mesh(), Mesh()
   L, D, H = 24.0, 16.0, 9.0
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
-  far.box(x0, y0, x1, y1, 0, H, "plain")
-  far.roof(x0, y0, x1, y1, H, 3.0)
+  far.box(x0, y0, x1, y1, 0, H, "plain_r")
+  far.roof(x0, y0, x1, y1, H, 3.0, "slate", "plain_r")
   cx, cy = x1 + 4.0, 0.0
   section = 15.625
   base, top = 2.4, 1.3
   for i in range(3):
     ra = base + (top - base) * i / 3
     rb = base + (top - base) * (i + 1) / 3
-    cylinder(far, cx, cy, ra, rb, i * section, (i + 1) * section, 12, "plain", 0.0, section)
+    cylinder(far, cx, cy, ra, rb, i * section, (i + 1) * section, 12, "plain_r", 0.0, 10.0)
   cylinder(near, cx, cy, 1.45, 1.55, 45.0, 46.0, 12, "stone", 0.0, 1.0)
   near.flat(cx - 1.2, cy - 1.2, cx + 1.2, cy + 1.2, 46.0)
-  near.box(cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0, 0, 3.0, "plain")
+  near.box(cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0, 0, 3.0, "plain_r")
   return far, near, [(x0, y0, x1, y1), (cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0)]
 
 
 def gasholder():
+  """A drum of riveted iron standing in a lattice frame: sixteen guide columns stand clear of it, higher than its cap, and are tied by girders."""
   far, near = Mesh(), Mesh()
   n, side, H = 16, 8.0, 16.0
   r = side / (2 * math.sin(math.pi / n))
-  pts = ring(0.0, 0.0, r, n, math.pi / n)
-  prism(far, pts, 0, H, "frame")
-  cap(far, pts, H + 2.5, "slate")
+  drum = ring(0.0, 0.0, r * 0.84, n, math.pi / n)
+  prism(far, drum, 0, H, "iron")
+  cap(far, drum, H + 1.6, "iron")
   for i in range(n):
-    p, q = pts[i], pts[(i + 1) % n]
-    far.quad([(p[0], p[1], H), (q[0], q[1], H), (q[0] * 0.92, q[1] * 0.92, H + 2.5), (p[0] * 0.92, p[1] * 0.92, H + 2.5)],
-             [uv("frame", 0, 0), uv("frame", side, 0), uv("frame", side, 2.5), uv("frame", 0, 2.5)],
-             (math.cos(math.pi * (2 * i + 2) / n) * 0.2, math.sin(math.pi * (2 * i + 2) / n) * 0.2, 0.95))
-  for p in pts:
-    near.box(p[0] - 0.4, p[1] - 0.4, p[0] + 0.4, p[1] + 0.4, H, H + 3.0, "frame")
-  return far, near, [(-r, -r, r, r)]
+    p, q = drum[i], drum[(i + 1) % n]
+    far.quad([(p[0], p[1], H), (q[0], q[1], H), (q[0] * 0.9, q[1] * 0.9, H + 1.6), (p[0] * 0.9, p[1] * 0.9, H + 1.6)],
+             [uv("iron", 0, 0), uv("iron", 6.0, 0), uv("iron", 6.0, 1.6), uv("iron", 0, 1.6)],
+             (math.cos(math.pi * (2 * i + 1) / n) * 0.3, math.sin(math.pi * (2 * i + 1) / n) * 0.3, 0.95))
+  columns = ring(0.0, 0.0, r, n, math.pi / n)
+  top = H + 7.0
+  for p in columns:
+    far.box(p[0] - 0.35, p[1] - 0.35, p[0] + 0.35, p[1] + 0.35, 0, top, "frame")
+  for z in (top - 0.4, H * 0.5):
+    for i in range(n):
+      p, q = columns[i], columns[(i + 1) % n]
+      near.box(min(p[0], q[0]) - 0.15, min(p[1], q[1]) - 0.15, max(p[0], q[0]) + 0.15, max(p[1], q[1]) + 0.15, z, z + 0.5, "frame")
+  return far, near, [(-r - 0.4, -r - 0.4, r + 0.4, r + 0.4)]
 
 
 def goods_shed():
   far, near = Mesh(), Mesh()
   L, D, H = 48.0, 16.0, 5.6
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
-  far.box(x0, y0, x1, y1, 0, H, "plain", sides="sewn")
-  far.roof(x0, y0, x1, y1, H, 3.0)
-  near.box(x0 - 0.2, y0 - 4.0, x1 + 0.2, y0, H - 0.8, H - 0.4, "plain")
-  near.quad([(x0 - 0.2, y0 - 4.0, H - 0.4), (x1 + 0.2, y0 - 4.0, H - 0.4), (x1 + 0.2, y0, H - 0.4), (x0 - 0.2, y0, H - 0.4)], [uv("slate", 0, 0), uv("slate", COLUMN, 0),
-            uv("slate", COLUMN, 4), uv("slate", 0, 4)], (0.0, 0.0, 1.0))
+  far.box(x0, y0, x1, y1, 0, H, "plain_b", sides="sewn")
+  far.roof(x0, y0, x1, y1, H, 3.0, "tile", "plain_b")
+  near.box(x0 - 0.2, y0 - 4.0, x1 + 0.2, y0, H - 0.8, H - 0.4, "plain_b")
+  near.quad([(x0 - 0.2, y0 - 4.0, H - 0.4), (x1 + 0.2, y0 - 4.0, H - 0.4), (x1 + 0.2, y0, H - 0.4), (x0 - 0.2, y0, H - 0.4)], [uv("tile", 0, 0), uv("tile", COLUMN, 0),
+            uv("tile", COLUMN, 4), uv("tile", 0, 4)], (0.0, 0.0, 1.0))
   for x in range(-22, 23, 8):
-    near.box(x - 0.15, y0 - 3.8, x + 0.15, y0 - 3.5, 0, H - 0.8, "plain")
+    near.box(x - 0.15, y0 - 3.8, x + 0.15, y0 - 3.5, 0, H - 0.8, "plain_b")
   return far, near, [(x0, y0 - 4.0, x1, y1)]
 
 
@@ -809,8 +910,8 @@ def barracks():
   far.wall((x0, y1), (x0, y0), 0, H, "barracks")
   far.roof(x0, y0, x1, y1, H, 4.5, "slate", "barracks")
   px0, px1 = -9.6, 9.6
-  far.box(px0, y0 - 2.0, px1, y0, 0, H + 1.0, "barracks", sides="senw")
-  far.roof(px0, y0 - 2.0, px1, y0 + 1.0, H + 1.0, 3.0, "slate", "barracks", closed=(True, True))
+  far.box(px0, y0 - 2.0, px1, y0, 0, H, "barracks", sides="senw")
+  far.roof(px0, y0 - 2.0, px1, y0 + 1.0, H, 3.0, "slate", "barracks", closed=(True, True))
   for x in range(-28, 29, 8):
     chimney(near, x, 0, H + 4.4, 1.2, 2.2, "plain")
   corniced(near, x0, y0, x1, y1, H, 0.3)
@@ -825,7 +926,7 @@ def bank():
   far.wall((x1, y1), (x0, y1), 0, H, "bank")
   far.wall((x1, y0), (x1, y1), 0, H, "bank")
   far.wall((x0, y1), (x0, y0), 0, H, "bank")
-  far.flat(x0, y0, x1, y1, H + 0.6)
+  far.flat(x0, y0, x1, y1, H)
   corniced(near, x0, y0, x1, y1, H, 0.7)
   # the portico: six columns on a platform, and a pediment over them
   zb = 0.9
@@ -845,14 +946,14 @@ def government():
   far.wall((x1, y1), (x0, y1), 0, H, "bank")
   far.wall((x1, y0), (x1, y1), 0, H, "bank")
   far.wall((x0, y1), (x0, y0), 0, H, "bank")
-  far.roof(x0, y0, x1, y1, H + 0.6, 3.5, "slate", "bank")
+  far.roof(x0, y0, x1, y1, H, 3.5, "slate", "bank")
   px0, px1 = -6.4, 6.4
   far.box(px0, y0 - 2.4, px1, y0, 0, H, "bank", sides="sew")
   far.box(px0, y0 - 2.4, px1, y0, H, H + 3.0, "stone", sides="sew")
-  corniced(near, x0, y0, x1, y1, H + 0.6, 0.6)
+  corniced(near, x0, y0, x1, y1, H, 0.6)
   pediment(near, px0 - 0.6, px1 + 0.6, y0 - 2.4, H + 3.0, 3.2, 3.0)
-  far.quad([(px0, y0 - 2.4, H + 3.0), (px1, y0 - 2.4, H + 3.0), (px1, y0, H + 3.0), (px0, y0, H + 3.0)], [uv("plain", 0, 0), uv("plain", 12.8, 0), uv("plain", 12.8, 2.4),
-           uv("plain", 0, 2.4)], (0.0, 0.0, 1.0))
+  far.quad([(px0, y0 - 2.4, H + 3.0), (px1, y0 - 2.4, H + 3.0), (px1, y0, H + 3.0), (px0, y0, H + 3.0)], [uv("lead", 0, 0), uv("lead", 12.8, 0), uv("lead", 12.8, 2.4),
+           uv("lead", 0, 2.4)], (0.0, 0.0, 1.0))
   for x in range(-22, 23, 11):
     chimney(near, x, 0, H + 3.5, 1.4, 2.4, "stone")
   return far, near, [(x0, y0 - 2.4, x1, y1)]
@@ -866,10 +967,10 @@ def museum():
   far.wall((x1, y1), (x0, y1), 0, H, "bank")
   far.wall((x1, y0), (x1, y1), 0, H, "bank")
   far.wall((x0, y1), (x0, y0), 0, H, "bank")
-  far.flat(x0, y0, x1, y1, H + 0.6)
+  far.flat(x0, y0, x1, y1, H)
   drum = ring(0.0, 0.0, 6.4, 16)
-  prism(far, drum, H + 0.6, H + 5.6, "stone")
-  dome(far, 0.0, 0.0, 6.4, H + 5.6, 16, 6, "slate")
+  prism(far, drum, H, H + 5.0, "stone")
+  dome(far, 0.0, 0.0, 6.4, H + 5.0, 16, 6, "slate")
   corniced(near, x0, y0, x1, y1, H, 0.6)
   zb = 0.9
   near.box(-24.0, y0 - 4.6, 24.0, y0, 0, zb, "stone")
@@ -885,9 +986,9 @@ def gothic_block():
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
   far.wall((x0, y0), (x1, y0), 0, H, "gothic")
   far.wall((x1, y1), (x0, y1), 0, H, "gothic")
-  far.wall((x1, y0), (x1, y1), 0, H, "plain")
-  far.wall((x0, y1), (x0, y0), 0, H, "plain")
-  far.roof(x0, y0, x1, y1, H, 6.0, "slate", "plain")
+  far.wall((x1, y0), (x1, y1), 0, H, "plain_r")
+  far.wall((x0, y1), (x0, y0), 0, H, "plain_r")
+  far.roof(x0, y0, x1, y1, H, 6.0, "slate", "plain_r")
   tx, ty = x0 - 6.4, y0
   far.box(tx, ty, tx + 6.4, ty + 6.4, 0, 16.0, "gothic", sides="sewn")
   far.box(tx, ty, tx + 6.4, ty + 6.4, 16.0, 26.0, "stone")
@@ -900,6 +1001,21 @@ def gothic_block():
   return far, near, [(tx, y0, x1, y1)]
 
 
+def dormer(near, cx, y, z, sign):
+  """A dormer window standing on a roof slope facing `sign` (-1 south, +1 north): a stone front with its window, a pitched roof of slate, cheeks of slate,
+  its front at `y` and at height `z` where it meets the slope, which rises 7 m in 8."""
+  back = -sign
+  w, h, ridge = 0.95, 2.6, 3.4
+  cut_eave, cut_ridge = h / 0.875, ridge / 0.875
+  front = [(cx - w, y, z), (cx + w, y, z), (cx + w, y, z + h), (cx, y, z + ridge), (cx - w, y, z + h)]
+  near.face(front, [uv("dormer", 0.65, 0), uv("dormer", 2.55, 0), uv("dormer", 2.55, h), uv("dormer", 1.6, ridge), uv("dormer", 0.65, h)], (0.0, sign, 0.0))
+  for side in (-1, 1):
+    x = cx + side * w
+    near.face([(x, y, z), (x, y + back * cut_eave, z + h), (x, y, z + h)], [uv("slate", 2, 6)] * 3, (float(side), 0.0, 0.0))
+    near.face([(x, y, z + h), (cx, y, z + ridge), (cx, y + back * cut_ridge, z + ridge), (x, y + back * cut_eave, z + h)],
+              [uv("slate", 2, 5), uv("slate", 3, 5), uv("slate", 3, 8), uv("slate", 2, 8)], (side * 0.5, sign * 0.1, 0.85))
+
+
 def hotel_de_ville():
   far, near = Mesh(), Mesh()
   L, D, H = 38.4, 16.0, 12.2
@@ -908,32 +1024,39 @@ def hotel_de_ville():
   far.wall((x1, y1), (x0, y1), 0, H, "bank")
   far.wall((x1, y0), (x1, y1), 0, H, "bank")
   far.wall((x0, y1), (x0, y0), 0, H, "bank")
-  far.roof(x0, y0, x1, y1, H + 0.4, 7.0, "mansard", "bank")
+  far.roof(x0, y0, x1, y1, H, 7.0, "mansard", "bank")
   tx, ty = -3.2, y0 + 3.2
   far.box(tx, ty, tx + 6.4, ty + 6.4, H, H + 10.0, "stone", sides="sewn")
   far.box(tx, ty, tx + 6.4, ty + 6.4, H + 10.0, H + 14.0, "clock")
   far.flat(tx - 0.3, ty - 0.3, tx + 6.7, ty + 6.7, H + 14.0, "stone")
   dome(far, tx + 3.2, ty + 3.2, 3.4, H + 14.0, 12, 5, "mansard")
-  corniced(near, x0, y0, x1, y1, H + 0.4, 0.6)
-  pediment(near, -6.4, 6.4, y0 - 0.0, H + 0.4, 2.6, 1.4)
+  corniced(near, x0, y0, x1, y1, H, 0.6)
+  pediment(near, -6.4, 6.4, y0 - 0.0, H, 2.6, 1.4)
+  inset, rise = 8.0 / math.hypot(8.0, 7.0), 7.0 / math.hypot(8.0, 7.0)
+  for i in range(12):
+    cx = x0 + 1.6 + i * 3.2
+    s = 2.4
+    dormer(near, cx, y1 - s * inset, H + s * rise, 1)
+    if abs(cx) > 4.8:
+      dormer(near, cx, y0 + s * inset, H + s * rise, -1)
   return far, near, [(x0, y0, x1, y1)]
 
 
 def cathedral():
   far, near = Mesh(), Mesh()
+  tx0, tx1 = 6.4, 25.6
+  wy0, wy1 = -22.4, 22.4
   L, D, H = 51.2, 19.2, 26.0
   x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
   far.wall((x0, y0), (x1, y0), 0, H, "cathedral")
   far.wall((x1, y1), (x0, y1), 0, H, "cathedral")
   far.wall((x1, y0), (x1, y1), 0, H, "cathedral")
   far.wall((x0, y1), (x0, y0), 0, H, "cathedral")
-  far.roof(x0, y0, x1, y1, H, 8.0, "slate", "cathedral", closed=(True, False))
-  tx0, tx1 = 6.4, 25.6
-  wy0, wy1 = -22.4, 22.4
+  far.roof(x0, y0, (tx0 + tx1) / 2, y1, H, 8.0, "slate", "gable", closed=(True, True), gable=True)
   far.wall((tx0, wy1), (tx0, y1), 0, H, "cathedral")
   far.wall((tx0, y0), (tx0, wy0), 0, H, "cathedral")
   def cross(m):
-    m.roof(wy0, tx0, wy1, tx1, H, 8.0, "slate", "cathedral")
+    m.roof(wy0, tx0, wy1, tx1, H, 8.0, "slate", "gable", gable=True)
   add_swapped(far, cross)
   far.wall((tx1, wy0), (tx1, y0), 0, H, "cathedral")
   far.wall((tx1, y1), (tx1, wy1), 0, H, "cathedral")
@@ -954,6 +1077,7 @@ def cathedral():
 BUILDINGS = {"warehouse": warehouse, "warehouse-low": warehouse_low, "factory": factory, "mill": mill, "boiler-house": boiler_house, "gasholder": gasholder,
              "goods-shed": goods_shed, "barracks": barracks, "bank": bank, "government": government, "museum": museum, "gothic-block": gothic_block,
              "hotel-de-ville": hotel_de_ville, "cathedral": cathedral}
+
 
 
 INDUSTRIAL = ["warehouse", "warehouse-low", "factory", "mill", "boiler-house", "gasholder", "goods-shed"]
