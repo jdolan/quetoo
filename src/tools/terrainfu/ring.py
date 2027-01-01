@@ -301,7 +301,9 @@ def run(args) -> int:
       world.keys[key] = value
     low, high = terrain.bounds()
     # the map and its trees in blocks of a kilometre: quemap leaves the sparse land about it in larger ones
-    world.keys["block_size"] = "1024"
+    # (unless the map's settings give one: a tall map, Grappa's, splits into more blocks than a BSP holds at a kilometre)
+    if not any(key == "block_size" for key, _ in args.key):
+      world.keys["block_size"] = "1024"
     write_map(entities, args.output)
   except (TerrainError, MapError, OSError, ImportError) as e:
     print(f"terrainfu ring: {e}", file=sys.stderr)
