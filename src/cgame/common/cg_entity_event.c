@@ -202,7 +202,7 @@ static void Cg_ItemRespawnEffect(const Vec3 org, const Color color) {
 static void Cg_ItemPickupEffect(const Vec3 org, const Color color) {
 
 #if G_PICKUPS
-  if (!cg_addPickupEffects->value) {
+  if (!cg_drawItemPickupEffect->value) {
     return;
   }
 #endif
