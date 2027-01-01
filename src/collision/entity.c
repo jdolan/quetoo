@@ -535,53 +535,192 @@ Entity *Entity_FromInfoString(const char *str) {
 }
 
 /**
+ * @brief An entity of a .map file, as it is written there.
+ */
+typedef struct {
+  /**
+   * @brief The entity's text, from its opening brace to past its closing one.
+   */
+  const char *start, *end;
+
+  /**
+   * @brief The text of its first brush or patch, or `NULL` if it has none.
+   */
+  const char *brushes;
+
+  /**
+   * @brief TrenchBroom's keys: the type and the number of a layer or a group, and the layer and the
+   * group that contain the entity.
+   */
+  char type[MAX_QPATH], id[MAX_QPATH], layer[MAX_QPATH], group[MAX_QPATH];
+
+  /**
+   * @brief True if the entity is a layer that TrenchBroom omits from export.
+   */
+  bool omit;
+} EntityText;
+
+/**
+ * @return The entities of the .map file text, as `EntityText`.
+ */
+static Vector *Entity_ParseText(const char *mapText) {
+
+  Vector *texts = $(alloc(Vector), initWithSize, sizeof(EntityText));
+
+  Parser parser = Parse_Init(mapText, PARSER_DEFAULT);
+  const int32_t flags = PARSE_DEFAULT | PARSE_ALLOW_OVERRUN;
+
+  char token[MAX_TOKEN_CHARS] = "", value[MAX_TOKEN_CHARS] = "";
+
+  while (Parse_Token(&parser, flags, token, sizeof(token))) {
+
+    if (Str_Compare(token, "{")) {
+      continue;
+    }
+
+    EntityText text = { .start = parser.position.ptr - 1 };
+    int32_t brushDepth = 0;
+
+    while (Parse_Token(&parser, flags, token, sizeof(token))) {
+
+      if (!Str_Compare(token, "{")) {
+        if (brushDepth++ == 0 && !text.brushes) {
+          text.brushes = parser.position.ptr - 1;
+        }
+      } else if (!Str_Compare(token, "}")) {
+        if (brushDepth-- == 0) {
+          text.end = parser.position.ptr;
+          break;
+        }
+      } else if (brushDepth == 0) {
+
+        if (!Parse_Token(&parser, flags, value, sizeof(value))) {
+          break;
+        }
+
+        if (!Str_Compare(token, "_tb_type")) {
+          Str_Copy(text.type, value, sizeof(text.type));
+        } else if (!Str_Compare(token, "_tb_id")) {
+          Str_Copy(text.id, value, sizeof(text.id));
+        } else if (!Str_Compare(token, "_tb_layer")) {
+          Str_Copy(text.layer, value, sizeof(text.layer));
+        } else if (!Str_Compare(token, "_tb_group")) {
+          Str_Copy(text.group, value, sizeof(text.group));
+        } else if (!Str_Compare(token, "_tb_layer_omit_from_export")) {
+          text.omit = !Str_Compare(value, "1");
+        }
+      }
+    }
+
+    if (text.end == NULL) {
+      break;
+    }
+
+    $(texts, add, &text);
+  }
+
+  return texts;
+}
+
+/**
+ * @return True if the .bsp lacks the entity, because TrenchBroom omits it, or a layer or group that
+ * contains it, from export. This MUST agree with `IsOmitted` in quemap.
+ */
+static bool Entity_IsOmitted(const Vector *texts, const EntityText *entity) {
+
+  const EntityText *all = texts->elements, *worldspawn = all;
+  const EntityText *text = entity;
+
+  if (entity == worldspawn) {
+    return false; // whose keys are kept, if nothing else
+  }
+
+  for (size_t depth = 0; depth <= texts->count; depth++) {
+
+    if (text->omit) {
+      return true;
+    }
+
+    if (text == worldspawn) {
+      return false;
+    }
+
+    const char *id = *text->group ? text->group : text->layer;
+    if (!*id && !Str_Compare(text->type, "_tb_layer")) {
+      return false;
+    }
+
+    text = worldspawn; // which is the default layer
+
+    for (size_t i = 1; *id && i < texts->count; i++) {
+      if (*all[i].type && !Str_Compare(all[i].id, id)) {
+        text = &all[i];
+        break;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
  * @brief Parses .map file text and assigns brush/patch text to entities.
- * @details Iterates sequentially through the .map text, capturing the raw brush
- * definitions (including patchDef2 blocks) for each entity. Entity ordering in
- * the map text must match the entities array.
+ * @details The raw brush definitions, patchDef2 blocks included, are those of the entity in the same
+ * place in the map text, not counting the entities that the compiler omits.
  */
 void Entity_ParseBrushes(const char *mapText, Entity **entities, int32_t numEntities) {
 
-  Parser parser = Parse_Init(mapText, PARSER_DEFAULT);
+  Vector *texts = Entity_ParseText(mapText);
 
-  for (int32_t i = 0; i < numEntities; i++) {
-    Entity *e = entities[i];
+  int32_t number = 0;
+  for (size_t i = 0; i < texts->count && number < numEntities; i++) {
 
-    const char *brushes = NULL;
-    bool inEntity = false;
-    int32_t brushDepth = 0;
-    char token[MAX_TOKEN_CHARS] = "";
-
-    while (Parse_Token(&parser, PARSE_DEFAULT | PARSE_ALLOW_OVERRUN, token, sizeof(token))) {
-
-      if (!Str_Compare(token, "{")) {
-        if (!inEntity) {
-          inEntity = true;
-        } else {
-          brushDepth++;
-          if (brushDepth == 1 && !brushes) {
-            brushes = parser.position.ptr - 1;
-          }
-        }
-      }
-
-      if (!Str_Compare(token, "}")) {
-        if (brushDepth > 0) {
-          brushDepth--;
-        } else if (inEntity) {
-          inEntity = false;
-          break;
-        }
-      }
+    const EntityText *text = VectorElement(texts, EntityText, i);
+    if (Entity_IsOmitted(texts, text)) {
+      continue;
     }
 
-    if (brushes) {
-      const size_t len = parser.position.ptr - brushes - 1;
+    Entity *e = entities[number++];
+
+    if (text->brushes) {
+      const size_t len = text->end - text->brushes - 1;
       e->brushes = Mem_TagMalloc(len + Str_Length("// brush 0\n") + 1, MEM_TAG_COLLISION);
       strcpy(e->brushes, "// brush 0\n");
-      memcpy(e->brushes + Str_Length(e->brushes), brushes, len);
+      memcpy(e->brushes + Str_Length(e->brushes), text->brushes, len);
     }
   }
+
+  release(texts);
+}
+
+/**
+ * @brief Finds the entities that the .map file text has and its .bsp lacks.
+ */
+Vector *Entity_ParseOmitted(const char *mapText) {
+
+  Vector *omitted = $(alloc(Vector), initWithSize, sizeof(EntityOmitted));
+  Vector *texts = Entity_ParseText(mapText);
+
+  int32_t number = 0;
+  for (size_t i = 0; i < texts->count; i++) {
+
+    const EntityText *text = VectorElement(texts, EntityText, i);
+    if (!Entity_IsOmitted(texts, text)) {
+      number++;
+      continue;
+    }
+
+    const size_t len = text->end - text->start;
+
+    EntityOmitted entity = { .number = number, .text = Mem_Malloc(len + 1) };
+    memcpy(entity.text, text->start, len);
+
+    $(omitted, add, &entity);
+  }
+
+  release(texts);
+
+  return omitted;
 }
 
 /**

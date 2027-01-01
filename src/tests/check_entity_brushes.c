@@ -386,6 +386,71 @@ START_TEST(check_parse_fewer_bsp_entities) {
 } END_TEST
 
 // ============================================================================
+// Test: Entities omitted from export, which the compiler leaves out of the BSP
+// ============================================================================
+
+START_TEST(check_parse_omitted_layer) {
+
+  const char *layer =
+    "{\n"
+    "\"classname\" \"func_group\"\n"
+    "\"_tb_type\" \"_tb_layer\"\n"
+    "\"_tb_id\" \"7\"\n"
+    "\"_tb_layer_hidden\" \"1\"\n"
+    "\"_tb_layer_omit_from_export\" \"1\"\n"
+    "}";
+
+  const char *group =
+    "{\n"
+    "\"classname\" \"func_group\"\n"
+    "\"_tb_type\" \"_tb_group\"\n"
+    "\"_tb_id\" \"8\"\n"
+    "\"_tb_layer\" \"7\"\n"
+    "// brush 0\n"
+    "{\n"
+    "( 0 0 0 ) ( 1 0 0 ) ( 0 1 0 ) arches 0 0 0 0.5 0.5 0 0 0\n"
+    "}\n"
+    "}";
+
+  const char *grouped =
+    "{\n"
+    "\"classname\" \"light\"\n"
+    "\"_tb_group\" \"8\"\n"
+    "}";
+
+  // the omitted are in the middle, and the group precedes its layer; a hidden layer is not omitted
+  const char *mapText = va(
+    "// entity 0\n{\n\"classname\" \"worldspawn\"\n{\n( 0 0 0 ) ( 1 0 0 ) ( 0 1 0 ) floor 0 0 0 1 1 0 0 0\n}\n}\n"
+    "// entity 1\n%s\n// entity 2\n%s\n// entity 3\n%s\n"
+    "{\n\"classname\" \"func_group\"\n\"_tb_type\" \"_tb_layer\"\n\"_tb_id\" \"9\"\n\"_tb_layer_hidden\" \"1\"\n}\n"
+    "{\n\"classname\" \"func_door\"\n\"_tb_layer\" \"9\"\n{\n( 0 0 0 ) ( 1 0 0 ) ( 0 1 0 ) door 0 0 0 1 1 0 0 0\n}\n}\n",
+    group, layer, grouped);
+
+  Entity *entities[] = { Entity_Alloc(), Entity_Alloc(), Entity_Alloc() };
+  Entity_ParseBrushes(mapText, entities, 3);
+
+  ck_assert(strstr(entities[0]->brushes, "floor") != NULL);
+  ck_assert_ptr_null(entities[1]->brushes);
+  ck_assert_ptr_nonnull(entities[2]->brushes);
+  ck_assert(strstr(entities[2]->brushes, "door") != NULL);
+
+  Vector *omitted = Entity_ParseOmitted(mapText);
+  ck_assert_uint_eq(omitted->count, 3);
+
+  const char *expected[] = { group, layer, grouped };
+  for (size_t i = 0; i < omitted->count; i++) {
+    const EntityOmitted *o = VectorElement(omitted, EntityOmitted, i);
+    ck_assert_int_eq(o->number, 1);
+    ck_assert_str_eq(o->text, expected[i]);
+    Mem_Free(o->text);
+  }
+
+  release(omitted);
+  Mem_FreeTag(MEM_TAG_COLLISION);
+
+} END_TEST
+
+// ============================================================================
 // Test entry point
 // ============================================================================
 
@@ -407,6 +472,7 @@ int32_t main(int32_t argc, char **argv) {
     tcase_add_test(tcase, check_parse_long_token_value);
     tcase_add_test(tcase, check_parse_preserves_comments);
     tcase_add_test(tcase, check_parse_fewer_bsp_entities);
+    tcase_add_test(tcase, check_parse_omitted_layer);
 
     suite_add_tcase(suite, tcase);
   }
