@@ -701,7 +701,7 @@ def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np
   `s_metal` is how much of the texture is bare metal, and `s_gloss` how glossy it is, as its material
   says (MATERIALS). `metal` and `rough` are a model's estimates in [0, 1], or None: `s_metal_vary` and
   `s_gloss_vary` of their variation about their means is added. What is not metal reflects
-  DIELECTRIC_REFLECTANCE, without color. `s_gloss_detail` makes the darker fine shades duller. Metal reflects `s_metal_reflectance` in the hue of the
+  DIELECTRIC_REFLECTANCE, in `s_tint` of the diffusemap's hue. `s_gloss_detail` makes the darker fine shades duller. Metal reflects `s_metal_reflectance` in the hue of the
   diffusemap, as much as `s_metal_tint` says: steel hardly has one, and brass and copper have. Where
   there is more metal the texture is glossier too, by `s_gloss_metal`, as rust and dirt are dull.
   Cavities, by the heightmap, reflect less and are duller.
@@ -733,7 +733,11 @@ def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np
   hue = np.minimum(lin / lum[:, :, None], 3.0)
   tint = get("s_metal_tint", 0.5)
   metal_rgb = get("s_metal_reflectance", METAL_REFLECTANCE) * ((1.0 - tint) + tint * hue)
-  reflectance = DIELECTRIC_REFLECTANCE * (1.0 - m[:, :, None]) + metal_rgb * m[:, :, None]
+  # what is not metal reflects without color, in the world. The sets that were painted before this had
+  # specularmaps in the diffusemap's own hue, and their glints were golden on brick and green on moss:
+  # `s_tint` of that hue is kept, at the same luminance, where a set's look depends on it
+  plain = DIELECTRIC_REFLECTANCE * ((1.0 - get("s_tint", 0.0)) + get("s_tint", 0.0) * hue)
+  reflectance = plain * (1.0 - m[:, :, None]) + metal_rgb * m[:, :, None]
   reflectance *= cavity[:, :, None]
   gloss = np.clip(gloss * cavity, 0.0, 1.0)
 
@@ -2222,7 +2226,11 @@ def cmd_batch(args) -> int:
   skipped = 0
   folder_params, folder_tiling, all_saves = params, tiling, save_set
   for base, parent in sorted(bases):
-    params = material_params({**folder_params, **(per_texture.get(base) or {})})
+    own = per_texture.get(base) or {}
+    # a folder's own version of a material, {"materials": {"metal": {"s_metal_tint": 0.8}}}: Quake's metal
+    # is not a factory's
+    kind = (preset.get("materials") or {}).get(str(own.get("material", folder_params.get("material", ""))), {})
+    params = material_params({**folder_params, **kind, **own})
     tiling = bool(params.get("tiling", folder_tiling)) and not getattr(args, "no_tiling", False)
     params["tiling"] = tiling
     # the diffusemap is read from the originals, where they are given: a pass never reads its own output
@@ -2391,6 +2399,20 @@ def cmd_batch(args) -> int:
     if getattr(args, "mat", False) and actions:
       # the material reads the maps beside it, by its own name, and takes what was chosen for it
       values = {k: f"{float(params[k]):.2f}" for k in ("roughness", "specularity", "parallax") if k in params}
+      if "specularity_mean" in params and gloss:
+        # a specularity that was chosen by eye on a specularmap without gloss, which reads as 1: the
+        # texture's average gloss gives the same highlight. A material that borrows its specularmap
+        # reads the one on disk, which is this run's if its owner's name sorts before its own
+        mean = None
+        if proc_spec is not None and spec_path.is_file():
+          mean = float(proc_spec[:, :, 3].mean()) / 255.0
+        else:
+          borrowed = _resolve_mat_assets(parent, mat_path.stem).get("specularmap")
+          if borrowed is not None and borrowed.is_file():
+            alpha = Image.open(borrowed).convert("RGBA").getchannel("A")
+            mean = float(np.asarray(alpha).mean()) / 255.0
+        if mean is not None:
+          values["specularity"] = f"{float(params['specularity_mean']) / max(mean, 0.05):.2f}"
       actions.append(f"-> {mat_path.name}")
       if not args.dry_run:
         textures = _textures_root(parent)
