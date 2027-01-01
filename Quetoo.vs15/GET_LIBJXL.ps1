@@ -35,9 +35,10 @@ try {
 
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work
   New-Item -ItemType Directory -Force $work | Out-Null
-  # by .NET, and not tar, which cannot read the Deflate64 that the release is packed with
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
-  [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $work)
+  # by the shell, as Explorer does: the release is packed with Deflate64, which neither tar nor .NET Framework reads.
+  # 0x614 shows no window and asks nothing
+  $shell = New-Object -ComObject Shell.Application
+  $shell.NameSpace($work).CopyHere($shell.NameSpace($zip).Items(), 0x614)
 
   # what the engine links and ships, and not the tools, nor the libraries that they alone use
   New-Item -ItemType Directory -Force "$work\keep\bin", "$work\keep\include", "$work\keep\lib" | Out-Null
