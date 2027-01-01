@@ -68,7 +68,8 @@ def shell(number):
   long = houses * HOUSE
   eave = terracefu.STOREYS[storeys] + londonfu.EAVE_OVER
   texel = terracefu.SPAN / terracefu.PIXELS
-  offset = rng.randrange(terracefu.PIXELS)
+  # a whole number of the texture's houses in, so that a roof's tone changes at a party wall
+  offset = int(round(rng.randrange(10) * terracefu.PIXELS / 10))
   faces = (f"front{storeys}", "rear", roof, storeys)
   lines = terracefu.terrace((-long / 2, 0.0), (1.0, 0.0), (0.0, -1.0), long, DEPTH, -terracefu.PLINTH, eave, faces, offset, "shell")
   planes = brush_planes(lines)

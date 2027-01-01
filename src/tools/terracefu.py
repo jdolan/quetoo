@@ -682,6 +682,10 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
 # what the texture is painted in: a house front's plaster, stone and brick, and its shutters
 WALLS = ((214, 198, 165), (196, 160, 108), (190, 172, 156), (168, 160, 146), (150, 92, 70), (205, 188, 170), (178, 140, 112),
          (222, 212, 188), (160, 148, 128))
+# a roof's tones, from house to house, before RICHNESS turns them up: (colour, weight). Tiles are fired clay, paler and rosier in
+# the west of Lorraine and redder in the east; slates are blue grey, or darker, or weathered
+TILES = (((156, 108, 94), 0.12), ((170, 106, 60), 0.30), ((140, 80, 60), 0.10), ((116, 82, 60), 0.30), ((108, 98, 86), 0.18))
+SLATES = (((82, 88, 100), 0.45), ((60, 66, 78), 0.30), ((110, 114, 120), 0.25))
 SHUTTERS = ((92, 112, 92), (120, 124, 128), (110, 80, 60), (86, 100, 126), (150, 150, 138))
 
 
@@ -830,8 +834,11 @@ def paint(path: str, seed: int = 1916):
       rect(x + 0.02, ground - wall, 0.11, wall, (84, 80, 74), 0.1)
       x += width
 
-  def roof(name, base, spread):
+  def roof(name, tones, spread):
     top, rows = (v / k for v in band(name))
+    # a tone to each house of the texture's ten, so that it changes at a party wall and not within a house
+    houses = [np.array(rng.choices([t for t, _ in tones], [w for _, w in tones])[0], np.float32) for _ in range(10)]
+    base_at = lambda j: houses[int((j % SPAN) // (SPAN / 10))]
     course, tile = 0.3, 0.24
     for i in range(int(rows / course) + 1):
       y = top + i * course
@@ -840,7 +847,7 @@ def paint(path: str, seed: int = 1916):
       tall = min(course, top + rows - y)
       j = -(i % 2) * tile / 2
       while j < SPAN - tile / 4:
-        tone = np.array(base, np.float32) * (1 + rng.uniform(-spread, spread))
+        tone = base_at(j + tile / 2) * (1 + rng.uniform(-spread, spread))
         rect(j, y, tile + 0.01, tall, tone, 0.0)
         j += tile
       r0, r1 = int(round(y * k)), int(round((y + tall) * k))
@@ -851,9 +858,9 @@ def paint(path: str, seed: int = 1916):
     for _ in range(260):
       j, i = rng.uniform(0, SPAN), rng.randrange(int(rows / course))
       rect(j, top + i * course + 0.05, tile * rng.uniform(0.8, 2.2), course - 0.05,
-           np.array(base, np.float32) * rng.uniform(1.18, 1.4), 0.06)
+           base_at(j) * rng.uniform(1.18, 1.4), 0.06)
     for j in np.arange(0, SPAN - 0.01, 0.42):
-      rect(j, top, 0.4, 0.24, np.array(base, np.float32) * rng.uniform(0.95, 1.3), 0.14)
+      rect(j, top, 0.4, 0.24, base_at(j) * rng.uniform(0.95, 1.3), 0.14)
       shade(j + 0.38, top, 0.04, 0.24, 0.55)
     shade(0, top + 0.24, SPAN, 0.08, 0.6)
     r0, r1 = int(top * k), int((top + rows) * k)
@@ -865,8 +872,8 @@ def paint(path: str, seed: int = 1916):
   front("front3", 3, False)
   front("front2", 2, False)
   front("rear", 3, True)
-  roof("tile", (150, 84, 62), 0.16)
-  roof("slate", (82, 88, 100), 0.12)
+  roof("tile", TILES, 0.12)
+  roof("slate", SLATES, 0.10)
   top, rows = (v / k for v in band("gable"))
   x = 0.0
   while x < SPAN - 0.01:
