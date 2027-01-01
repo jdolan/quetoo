@@ -249,10 +249,11 @@ vec3 fresnelSchlick(in vec3 f0, in float cosine) {
 
 /**
  * @brief Evaluates the normalized Blinn-Phong specular contribution for a light, linear.
- * @details The Blinn lobe as a distribution of microfacets, with Schlick's Fresnel and Kelemen's visibility term,
- * `1 / (L.H)^2`. Scaled by `(p + 2) / 8`, it reflects the same energy however sharp it is: a sharp highlight is small
- * and bright, and a dull one wide and dim. What is reflected in all is the Fresnel reflectance, at any angle, and never
- * more than what arrives. The pi of the normalization is in the light's color, as it is for the diffuse.
+ * @details The Blinn lobe as a distribution of microfacets, scaled by `(p + 2) / 2`, with Schlick's Fresnel and Smith's
+ * visibility term, by which the facets of a rough surface shadow and hide one another at a grazing angle. It reflects the
+ * same energy however sharp it is: a sharp highlight is small and bright, and a dull one wide and dim. The roughness that
+ * the visibility takes is the one whose lobe is as wide as the power's. The pi of the normalization is in the light's
+ * color, as it is for the diffuse.
  * @param lightColor The light's color, linear, with its attenuation and shadow.
  * @param lightDir The direction to the light.
  */
@@ -265,8 +266,15 @@ vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in CommonFragment f) {
   const float cosine = max(0.0, dot(halfDir, f.viewDir));
   const float power = f.specularSample.w;
 
-  // the visibility is bounded for a normal that the normalmap turns away from the eye
-  const float lobe = (power + 2.0) / 8.0 * pow(max(0.0, dot(halfDir, f.normalSample)), power) / max(cosine * cosine, 0.02);
+  // a normal that the normalmap turns away from the eye is seen edge on
+  const float viewCosine = max(0.0, dot(f.viewDir, f.normalSample));
+
+  const float a2 = 2.0 / (power + 2.0);
+  const float shadowing = viewCosine * sqrt(lambert * lambert * (1.0 - a2) + a2);
+  const float masking = lambert * sqrt(viewCosine * viewCosine * (1.0 - a2) + a2);
+  const float visibility = 0.5 / max(shadowing + masking, 0.0001);
+
+  const float lobe = (power + 2.0) / 2.0 * pow(max(0.0, dot(halfDir, f.normalSample)), power) * visibility;
 
   return lightColor * fresnelSchlick(f.specularSample.rgb, cosine) * (lobe * lambert);
 }
