@@ -60,6 +60,9 @@ def uv(band, along, up):
   return ((column * COLUMN + along) / (WIDTH / K), (top + high - up) / (TALL / K))
 
 
+REPEAT = {"plain": 3.4, "plain_r": 3.4, "plain_b": 3.4}  # where a tall wall's next piece starts in its band: above the door
+
+
 # the mesh
 
 
@@ -106,9 +109,14 @@ class Mesh:
       q0 = (p0[0] + (p1[0] - p0[0]) * a, p0[1] + (p1[1] - p0[1]) * a)
       q1 = (p0[0] + (p1[0] - p0[0]) * b, p0[1] + (p1[1] - p0[1]) * b)
       span = (b - a) * length
-      v0, v1 = skip, skip + (z1 - z0)
-      self.quad([(q0[0], q0[1], z0), (q1[0], q1[1], z0), (q1[0], q1[1], z1), (q0[0], q0[1], z1)],
-                [uv(band, 0, v0), uv(band, span, v0), uv(band, span, v1), uv(band, 0, v1)], n)
+      high = BANDS[band][2]
+      v0, z = skip, z0
+      while z < z1 - 1e-9:  # a wall taller than its band goes up in pieces, each above the ground floor's door after the first
+        step = min(z1 - z, high - v0)
+        self.quad([(q0[0], q0[1], z), (q1[0], q1[1], z), (q1[0], q1[1], z + step), (q0[0], q0[1], z + step)],
+                  [uv(band, 0, v0), uv(band, span, v0), uv(band, span, v0 + step), uv(band, 0, v0 + step)], n)
+        z += step
+        v0 = REPEAT.get(band, 0.0)
       done += take
 
   def box(self, x0, y0, x1, y1, z0, z1, band, skip=0.0, sides="sewn"):
@@ -877,7 +885,7 @@ def boiler_house():
     cylinder(far, cx, cy, ra, rb, i * section, (i + 1) * section, 12, "plain_r", 0.0, 10.0)
   cylinder(near, cx, cy, 1.45, 1.55, 45.0, 46.0, 12, "stone", 0.0, 1.0)
   near.flat(cx - 1.2, cy - 1.2, cx + 1.2, cy + 1.2, 46.0)
-  near.box(cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0, 0, 3.0, "plain_r")
+  beam(near, cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0, 0, 3.0, "plain_r")
   return far, near, [(x0, y0, x1, y1), (cx - 3.0, cy - 3.0, cx + 3.0, cy + 3.0)]
 
 
