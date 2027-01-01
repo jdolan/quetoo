@@ -737,7 +737,7 @@ def paint(path: str, seed: int = 1916):
     colour[int(top * k):int((top + rows) * k)] = np.clip(mean + (part - mean) * gain, 0, 255)
   height = ndimage.gaussian_filter(height, (1.2, 1.2), mode="wrap") * 1.8
   height += 0.0022 * ndimage.gaussian_filter(fine, 0.8) + 0.005 * ndimage.gaussian_filter(patchy, 2.0)
-  write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k, canvas.shine)
+  write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k, canvas.shine, SPECULARITY)
 
 
 def material(name: str, seed: int = 1916):
@@ -796,7 +796,7 @@ def paint_details(path: str, seed: int = 1916):
                         for c in range(bands.shape[2])], axis=-1)
       tiled = np.tile(small, (int(QUARTER / span), int(QUARTER / span), 1))
       sheet[qv * half:(qv + 1) * half, qu * half:(qu + 1) * half] = tiled[..., 0] if part.ndim == 2 else tiled
-  write_texture(path, sheets[0], sheets[1], sheets[2], per_metre, sheets[3])
+  write_texture(path, sheets[0], sheets[1], sheets[2], per_metre, sheets[3], SPECULARITY)
 
 
 # the command

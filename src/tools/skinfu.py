@@ -331,6 +331,7 @@ def skin_lines(rail_paths, road_paths, skin: Skin = RAILS):
 
 
 # the texture, its normal and specular maps and winter's: what `paint` writes, and its material
+SPECULARITY = 1.5  # how sharp the highlight of a polished rail is
 PAINTED = ("rails.png", "rails_norm.jpg", "rails_spec.png", "rails-winter.png", "rails-winter_norm.jpg", "rails-winter_spec.png", "rails.mat")
 HEIGHT, HALF = 256, 512  # texels, of a centimetre each, of the texture's height, which tiles along the rails, and of each half's width
 SLEEPER_STEP, SLEEPER_THICK, SLEEPER_LONG = 64, 24, 260  # sleepers, 0.64 m apart, 0.24 thick and 2.6 m long
@@ -471,7 +472,7 @@ def paint(directory: str, seed: int = 1914):
   of a centimetre each, the left half the rails, 512 wide, and the right half a level crossing's, all but its rails and boards clear
   so that the road shows. It tiles along. With its normal map and specular map, and all three for winter, and its material."""
   from PIL import Image
-  from toolcommon import normal_map
+  from toolcommon import normal_map, reflectance
   os.makedirs(directory, exist_ok=True)
   rng = np.random.default_rng(seed)
   halves = [paint_half(rng, kind) for kind in ("rails", "crossing")]
@@ -486,7 +487,8 @@ def paint(directory: str, seed: int = 1914):
       Image.fromarray(np.dstack((pixels, (a * 255).astype(np.uint8))), "RGBA").save(path, optimize=True)
 
   def spec(path, share):
-    layers = [Image.fromarray(np.round(np.clip(shine[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
+    lit = np.dstack((reflectance(shine[..., 0], SPECULARITY, shine[..., 1]), shine[..., 1]))
+    layers = [Image.fromarray(np.round(np.clip(lit[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
     Image.merge("RGBA", (layers[0], layers[0], layers[0], layers[1])).save(path, optimize=True)
 
   join = lambda name: os.path.join(directory, name)
@@ -498,7 +500,7 @@ def paint(directory: str, seed: int = 1914):
   save(join("rails-winter_norm.jpg"), normal_map(height * (1 - 0.6 * white[..., 0]), 100.0) * 255)
   spec(join("rails-winter_spec.png"), 1.0 - white[..., 0])
   with open(join("rails.mat"), "w") as f:
-    f.write("{\n\tdiffusemap mapobjects/rails/rails\n\troughness 1\n\tspecularity 1.5\n\tsurface \"alpha_test\"\n\talpha_test 0.5\n}\n")
+    f.write("{\n\tdiffusemap mapobjects/rails/rails\n\troughness 1\n\tspecularity %g\n\tsurface \"alpha_test\"\n\talpha_test 0.5\n}\n" % SPECULARITY)
 
 
 def add_arguments(p):

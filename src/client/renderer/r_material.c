@@ -218,12 +218,11 @@ static void R_NormalizeMaterialHeightmap(SDL_Surface *normalmap) {
 /**
  * @brief Derives a grayscale specular map from a diffuse map.
  * @details What a surface scatters says nothing of what it reflects, but its cracks and its dirt are dark in both. So it
- * is the diffuse's luminance, scaled to a third of it, linear: the (p + 8) / 8 by which the lobe of the default
- * specularity is normalized.
+ * is the diffuse's luminance, less the (p + 2) / 8 by which the shader scales a highlight of the material's specularity.
  */
-static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
+static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap, float specularity) {
 
-  const float scale = powf(1.f / 3.f, 1.f / 2.2f);
+  const float scale = powf(8.f / (powf(1.f + specularity, 4.f) + 2.f), 1.f / 2.2f);
 
   const Color32 *in = diffusemap->pixels;
 
@@ -232,7 +231,7 @@ static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
 
   for (int32_t i = 0; i < diffusemap->w; i++) {
     for (int32_t j = 0; j < diffusemap->h; j++, in++, out++) {
-      out->r = out->g = out->b = (byte) ((in->r + in->g + in->b) / 3.f * scale);
+      out->r = out->g = out->b = (byte) Clampf((in->r + in->g + in->b) / 3.f * scale + .5f, 0.f, 255.f);
       out->a = 255;
     }
   }
@@ -431,6 +430,11 @@ static bool R_MaterialTextureKey(const Material *def, byte key[16]) {
     Md5_Update(&md5, maps[i]->path, strlen(maps[i]->path) + 1);
     Md5_Update(&md5, &size, sizeof(size));
     Md5_Update(&md5, &modified, sizeof(modified));
+  }
+
+  // a specularmap that is derived from the diffusemap is the specularity's too
+  if (!*def->specularmap.path) {
+    Md5_Update(&md5, &def->specularity, sizeof(def->specularity));
   }
 
   Md5_Finalize(&md5, key);
@@ -666,12 +670,12 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
       specularmap = surfaces[2].surface;
       if (specularmap == NULL) {
         Com_Warn("Failed to load specularmap %s for %s\n", def->specularmap.path, def->basename);
-        specularmap = R_CreateSpecularmap(diffusemap);
+        specularmap = R_CreateSpecularmap(diffusemap, def->specularity);
       } else {
         specularmap = R_ResizeMaterialSurface(specularmap, w, h, def->specularmap.path);
       }
     } else {
-      specularmap = R_CreateSpecularmap(diffusemap);
+      specularmap = R_CreateSpecularmap(diffusemap, def->specularity);
     }
 
     // few materials have a tintmap, and the rest go without its layer, which would be as large as any other

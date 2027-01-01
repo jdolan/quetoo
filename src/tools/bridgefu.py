@@ -32,7 +32,7 @@ import sys
 import sceneryfu
 from mapfile import Entity, add_pipe_arguments, read_piped_map, textured_face, write_map
 from terrainfu import bridges as bridges_module
-from toolcommon import normal_map, save_picture, tiling_noise
+from toolcommon import normal_map, reflectance, save_picture, tiling_noise
 
 STONE = "aces/bridge-stone"
 ROAD = "aces/bridge-road"
@@ -58,6 +58,7 @@ RAMP_SINK = 2.0  # and a ramp's foot this far below the ground, so that no gap s
 # roads are of one earth (every map but London, whose streets are darker, (119, 111, 100) in summer to (97, 91, 86) in winter), by season,
 # sampled along their middles, as `aces-sources/tools/maps/road_colours.py` does. Summer's is as it was drawn first, (178, 160, 126), a
 # little paler and warmer than the summer roads' (165, 161, 131), and the texture of the maps that are baked.
+STONE_SPECULARITY, ROAD_SPECULARITY = 0.2, 0.12  # how sharp the highlights of a bridge's stone and its road are
 ROAD_SEASONS = {"autumn": (136.3, 122.7, 93.2), "spring": (143.1, 138.7, 103.9), "winter": (89.0, 83.5, 75.6)}
 
 
@@ -322,6 +323,7 @@ def paint(directory: str, seed: int = 1916):
   save_picture(colour, os.path.join(directory, "bridge-stone.jpg"))
   save_picture(normal_map(ndimage.gaussian_filter(height, 0.7, mode="wrap"), k) * 255, os.path.join(directory, "bridge-stone_norm.jpg"))
   shine = np.clip(0.22 + 0.1 * mid - 0.2 * joint, 0.04, 0.5) * 255
+  shine = reflectance(shine, STONE_SPECULARITY)
   save_picture(np.dstack([shine] * 3), os.path.join(directory, "bridge-stone_spec.jpg"))
 
   # the road's metal: crushed stone and gravel, a tone of the roads' own, lighter pebbles in it and dark flecks
@@ -342,8 +344,9 @@ def paint(directory: str, seed: int = 1916):
     save_picture(colour * (np.array(tone, np.float32) / mean), os.path.join(directory, f"bridge-road-{season}.jpg"))
   save_picture(normal_map(ndimage.gaussian_filter(height, 0.6, mode="wrap"), k) * 255, os.path.join(directory, "bridge-road_norm.jpg"))
   shine = np.clip(0.12 + 0.05 * mid + 0.15 * np.clip(pebbles, 0, 1), 0.03, 0.4) * 255
+  shine = reflectance(shine, ROAD_SPECULARITY)
   save_picture(np.dstack([shine] * 3), os.path.join(directory, "bridge-road_spec.jpg"))
-  for name, specularity in (("bridge-stone", 0.2), ("bridge-road", 0.12)):
+  for name, specularity in (("bridge-stone", STONE_SPECULARITY), ("bridge-road", ROAD_SPECULARITY)):
     with open(os.path.join(directory, name + ".mat"), "w", encoding="utf-8") as f:
       f.write(f"{{\n\tdiffusemap aces/{name}\n\troughness 1.3\n\tspecularity {specularity}\n}}\n")
 

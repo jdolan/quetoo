@@ -235,30 +235,40 @@ float sampleShadowAtlas(in Light light, in CommonVertex v, in CommonFragment f, 
 }
 
 /**
- * @brief Evaluates the normalized Blinn-Phong specular contribution for a light, linear.
- * @details The lobe is scaled by `(p + 8) / 8`, so that it reflects the same energy however sharp it is: a
- * sharp highlight is small and bright, and a dull one wide and dim. The pi of the normalization is in
- * the light's color, as it is for the diffuse. The reflectance rises toward 1 at grazing angles, by
- * Schlick's law, but not for a surface whose own is under 0.02, which no real material's is: a
- * black specularmap has no highlight at any angle.
- * @param lightColor The light's color, linear, with its attenuation and shadow.
- * @param lightDir The direction to the light.
- * @param lambert The cosine between the light and the normal.
+ * @return The reflectance at an angle, by Schlick's law: it rises toward 1 at a grazing one, but not for a surface whose
+ * own is under 0.02, which no real material's is, so that a black specularmap reflects nothing at any angle.
+ * @param f0 The reflectance at normal incidence, linear.
+ * @param cosine The cosine between the view and the normal that mirrors it.
  */
-vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in float lambert, in CommonFragment f) {
-
-  const vec3 halfDir = normalize(lightDir + f.viewDir);
-  const float power = f.specularSample.w;
-  const vec3 f0 = f.specularSample.rgb;
-
-  const float c = 1.0 - clamp(dot(halfDir, f.viewDir), 0.0, 1.0);
+vec3 fresnelSchlick(in vec3 f0, in float cosine) {
+  const float c = 1.0 - clamp(cosine, 0.0, 1.0);
   const float c2 = c * c;
   const float f90 = clamp(50.0 * max(f0.r, max(f0.g, f0.b)), 0.0, 1.0);
-  const vec3 fresnel = f0 + max(vec3(0.0), vec3(f90) - f0) * (c2 * c2 * c);
+  return f0 + max(vec3(0.0), vec3(f90) - f0) * (c2 * c2 * c);
+}
 
-  const float lobe = (power + 8.0) / 8.0 * pow(max(0.0, dot(halfDir, f.normalSample)), power);
+/**
+ * @brief Evaluates the normalized Blinn-Phong specular contribution for a light, linear.
+ * @details The Blinn lobe as a distribution of microfacets, with Schlick's Fresnel and Kelemen's visibility term,
+ * `1 / (L.H)^2`. Scaled by `(p + 2) / 8`, it reflects the same energy however sharp it is: a sharp highlight is small
+ * and bright, and a dull one wide and dim. What is reflected in all is the Fresnel reflectance, at any angle, and never
+ * more than what arrives. The pi of the normalization is in the light's color, as it is for the diffuse.
+ * @param lightColor The light's color, linear, with its attenuation and shadow.
+ * @param lightDir The direction to the light.
+ */
+vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in CommonFragment f) {
 
-  return lightColor * fresnel * (lobe * lambert);
+  // no highlight of a light behind the surface, even for one that is lit from both sides
+  const float lambert = max(0.0, dot(lightDir, f.normalSample));
+
+  const vec3 halfDir = normalize(lightDir + f.viewDir);
+  const float cosine = max(0.0, dot(halfDir, f.viewDir));
+  const float power = f.specularSample.w;
+
+  // the visibility is bounded for a normal that the normalmap turns away from the eye
+  const float lobe = (power + 2.0) / 8.0 * pow(max(0.0, dot(halfDir, f.normalSample)), power) / max(cosine * cosine, 0.02);
+
+  return lightColor * fresnelSchlick(f.specularSample.rgb, cosine) * (lobe * lambert);
 }
 #endif
 
@@ -445,7 +455,7 @@ void fragmentLight(in CommonVertex v, inout CommonFragment f, in Light light) {
 #endif
 
   f.diffuse += color * lambert * shadow;
-  f.specular += blinnPhong(color * shadow, dir, lambert, f);
+  f.specular += blinnPhong(color * shadow, dir, f);
 }
 
 /**
@@ -534,7 +544,7 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
     const vec3 color = directionalLightColor(i);
 
     f.diffuse += color * lambert * shadow;
-    f.specular += blinnPhong(color * shadow, dir, lambert, f);
+    f.specular += blinnPhong(color * shadow, dir, f);
   }
 }
 
@@ -586,7 +596,9 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 
   if ((material.flags & STAGE_LIGHTING_FLAT) == STAGE_LIGHTING_FLAT) {
     f.normalSample = normalize(v.normal);
-    f.specularSample = vec4(f.diffuseSample.rgb, pow(1.0 + material.specularity, 4.0));
+    // the reflectance that R_CreateSpecularmap derives from a diffusemap
+    const float power = pow(1.0 + material.specularity, 4.0);
+    f.specularSample = vec4(f.diffuseSample.rgb * pow(8.0 / (power + 2.0), 1.0 / 2.2), power);
   } else {
     f.normalSample = sampleMaterialNormal(f.parallax, mat3(v.tangent, v.bitangent, v.normal));
     f.specularSample = sampleMaterialSpecular(f.parallax);
@@ -625,10 +637,7 @@ vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
   vec3 reflection = mix(groundLight(), sky, smoothstep(-0.1, 0.1, reflected.z));
   reflection = mix(vec3(dot(reflection, vec3(0.2126, 0.7152, 0.0722))), reflection, 0.15);
 
-  const float c = 1.0 - clamp(dot(f.normalSample, f.viewDir), 0.0, 1.0);
-  const float c2 = c * c;
-  const vec3 f0 = f.specularSample.rgb;
-  const vec3 fresnel = f0 + (vec3(1.0) - f0) * (c2 * c2 * c);
+  const vec3 fresnel = fresnelSchlick(f.specularSample.rgb, dot(f.normalSample, f.viewDir));
 
   const vec3 added = fresnel * reflection * gloss * (1.0 - occlusion * ambientOcclusion) * weight;
 

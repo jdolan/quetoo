@@ -40,7 +40,7 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import load_gray, load_rgb, open_image, save_image, smoothstep
+from toolcommon import load_gray, load_rgb, open_image, reflectance, save_image, smoothstep
 
 from . import country, par
 from .front import FRONT, Front
@@ -2340,7 +2340,7 @@ def _run(args) -> int:
       if args.normalmap:
         save(normal, args.normalmap, args.quality)
       if args.specularmap:
-        save(specular, args.specularmap, args.quality)
+        save(reflectance(specular), args.specularmap, args.quality)
       del normal, specular
       if args.height_image:
         save_height(height, args.height_image, args.height_quality)
