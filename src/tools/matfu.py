@@ -610,7 +610,9 @@ def brighten_gain(diffuse_u8: np.ndarray, params: dict, glow: np.ndarray | None 
   """The gain, in linear light, that brings a texture painted too dark to what it shows. `d_gain` is its
   set's, one for all of a folder, so that the textures stay in the proportion that their painters gave
   them. `d_albedo_pull` of the way from there to its material's `albedo` it is corrected, by at most
-  `d_albedo_limit` times either way. 1 with no `d_gain`: a set that is as bright as it should be."""
+  `d_albedo_limit` times either way. Nothing reflects more light than falls on it: the gain is no more
+  than brings the texture's brightest fiftieth to `d_peak`, which holds a pale panel among dark ones.
+  1 with no `d_gain`: a set that is as bright as it should be."""
   params = material_params(params)
   gain = float(params.get("d_gain", 1.0))
   target = float(params.get("albedo", 0.0))
@@ -621,7 +623,9 @@ def brighten_gain(diffuse_u8: np.ndarray, params: dict, glow: np.ndarray | None 
     lum = lum[glow < 0.1] if bool((glow < 0.1).any()) else lum
   limit = float(params.get("d_albedo_limit", 1.4))
   correct = np.clip(target / max(gain * float(lum.mean()), 1e-5), 1.0 / limit, limit)
-  return gain * float(correct) ** float(params.get("d_albedo_pull", 0.5))
+  gain *= float(correct) ** float(params.get("d_albedo_pull", 0.5))
+  peak = float(np.percentile(lum, 98))
+  return max(1.0, min(gain, float(params.get("d_peak", 0.8)) / max(peak, 1e-5)))
 
 
 def brighten(diffuse_u8: np.ndarray, gain: float, glow: np.ndarray | None = None,
@@ -648,7 +652,10 @@ def brighten(diffuse_u8: np.ndarray, gain: float, glow: np.ndarray | None = None
 GLOW_SUFFIXES = ("_luma", "_glow", "_fx", "fx")
 
 
-def _load_glow(parent: Path, base: str) -> np.ndarray | None:
+def _load_glow(parent: Path, base: str, diffuse_u8: np.ndarray | None = None,
+               above: float = 0.0) -> np.ndarray | None:
+  """Where a texture glows, in [0, 1]: its glow stage's texture, by name. A lamp with none is found by
+  `above`, a linear luminance that no surface of a set painted dark has: what is brighter is light."""
   for suffix in GLOW_SUFFIXES:
     for ext in DIFFUSE_EXTS:
       path = parent / (base + suffix + ext)
@@ -656,6 +663,11 @@ def _load_glow(parent: Path, base: str) -> np.ndarray | None:
         glow = np.array(Image.open(path).convert("L")).astype(np.float32) / 255.0
         glow = cv2.GaussianBlur(glow, (0, 0), 1.5)
         return np.clip(glow * 4.0, 0.0, 1.0)
+  if diffuse_u8 is not None and above > 0.0:
+    lum = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0) @ LUMA
+    glow = cv2.GaussianBlur((lum > above).astype(np.float32), (0, 0), 1.5)
+    if float(glow.max()) > 0.1:
+      return np.clip(glow * 4.0, 0.0, 1.0)
   return None
 
 
@@ -2312,7 +2324,7 @@ def cmd_batch(args) -> int:
     gain = 1.0
     glow = None
     if diffuse is not None and gloss:
-      glow = _load_glow(source_parent, base)
+      glow = _load_glow(source_parent, base, diffuse, float(params.get("d_glow_above", 0.0)))
       if glow is not None:
         glow = _as_size(glow, diffuse)
       gain = brighten_gain(diffuse, params, glow)

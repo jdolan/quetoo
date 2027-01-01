@@ -238,6 +238,27 @@ class MatfuGlossTest(unittest.TestCase):
     self.assertAlmostEqual(matfu.gloss_exponent(0.0, 1.8), 1.0)
 
 
+class MatfuPeakTest(unittest.TestCase):
+  def test_a_pale_panel_is_not_brightened_past_white(self):
+    dark = np.full((16, 16, 3), 30, np.uint8)
+    pale = dark.copy()
+    pale[:8] = 120
+    params = {"d_gain": 12.0, "material": "metal"}
+    self.assertGreater(matfu.brighten_gain(dark, params), 8.0)
+    gain = matfu.brighten_gain(pale, params)
+    peak = float(matfu.srgb_to_linear(np.float32(120 / 255.0))) * gain
+    self.assertLessEqual(peak, 0.81)
+
+  def test_a_lamp_without_a_glow_map_is_found_by_its_brightness(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      lamp = np.full((32, 32, 3), 30, np.uint8)
+      lamp[12:20, 12:20] = 250
+      glow = matfu._load_glow(Path(tmp), "lamp", lamp, 0.3)
+      self.assertGreater(float(glow[16, 16]), 0.9)
+      self.assertLess(float(glow[2, 2]), 0.05)
+      self.assertIsNone(matfu._load_glow(Path(tmp), "wall", np.full((32, 32, 3), 30, np.uint8), 0.3))
+
+
 class MatfuBorrowTest(unittest.TestCase):
   def test_a_variant_goes_on_borrowing_its_specularmap(self):
     with tempfile.TemporaryDirectory() as tmp:
