@@ -167,6 +167,7 @@ static void AddMaterial(const Material *material) {
 
 		for (const MaterialStage *stage = material->stages; stage; stage = stage->next) {
 			Add(stage->asset.path);
+			Add(stage->detail.map.path);
 			for (int32_t i = 0; i < stage->animation.numFrames; i++) {
 				Add(stage->animation.frames[i].path);
 			}
