@@ -3544,6 +3544,20 @@ class DetailMapTest(unittest.TestCase):
         self.assertGreater(wide, 4.5, f"a road of {half * 2:g} units, {offset:g} off the texels")
         self.assertLess(wide, 7.0 + 4.0)  # an axis between two texels takes both
 
+  def test_a_narrow_lane_across_the_texels_is_cobbled_unbroken(self):
+    from scipy.ndimage import map_coordinates
+    from terrainfu import detailmap
+    texel, n = 18000 / 4096, 160
+    y, x = np.mgrid[:n, :n]
+    along = np.linspace(-50.0, 50.0, 800)
+    for half in (1.6, 2.5):
+      for degrees in (5, 17, 33, 45):
+        up, right = math.sin(math.radians(degrees)), math.cos(math.radians(degrees))
+        edge = (np.abs((y - 80.3) * right - (x - 80.3) * up) * texel - half).astype(np.float32)
+        lane = detailmap.carriageway(edge, texel).astype(float)
+        middle = map_coordinates(lane, [80.3 + along * up, 80.3 + along * right], order=1)
+        self.assertGreater(middle.min(), 128 + 3, f"a lane {half * 2:g} units wide at {degrees} degrees")
+
 
 class DetailTest(unittest.TestCase):
   """The finer detail laid over a map of 512 pixels over 4000 units, about Cappy's 8 units a pixel: two roads that meet

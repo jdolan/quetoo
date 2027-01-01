@@ -68,7 +68,11 @@ def carriageway(edge, texel: float):
   else:
     away = np.full(edge.shape, 1e3, dtype=np.float32)
   inner = np.maximum(away - CARRIAGE / 2.0, edge)
-  inner = np.where(narrow, edge, inner)
+  # and where it is so narrow that its middle is lost between two texels, it is paved as wide as the texels can hold: else its cobbles are a row of beads
+  # (the narrowest may have no texel within them at all, and go by the nearest)
+  deepest = maximum_filter(-edge, size=int(np.ceil(12.0 / texel)) | 1)
+  wider = np.where(deepest > -0.75 * texel, np.maximum(min(CARRIAGE / 2.0, 0.8 * texel) - deepest, 0.0), 0.0)
+  inner = np.where(narrow, edge - wider, inner)
   out = np.clip(np.round(ZERO - inner / STEP), 0, 254).astype(np.uint8)
   out[np.abs(inner) >= 32.0] = np.where(inner[np.abs(inner) >= 32.0] < 0.0, 254, 0).astype(np.uint8)
   return out
