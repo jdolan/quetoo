@@ -583,6 +583,49 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
   f.specularSample.rgb = toLinear(f.specularSample.rgb);
 }
 
+#if defined(FRAGMENT_SHADER)
+/**
+ * @return The color with the sky's reflection added: along the reflected view, as sharp as the highlight is, and as
+ * much as the surface is glossy, by its reflectance and Schlick's law, and as little as it is shut from the open
+ * sky. Below the horizon it is the ground's light. It is brought most of the way to its own luminance, for
+ * steel that is grey and not the sky's blue.
+ * @param color The lit color, encoded.
+ * @param occlusion How much of the open sky the surface is shut from, from 0 to 1: a model's baked occlusion, or the world's voxel's.
+ */
+vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
+
+  const float weight = 1.0 - clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
+  if (weight <= 0.0) {
+    return color;
+  }
+
+  // the specularmap's color and its gloss, which is its alpha; the hardness scales a highlight's peak, and a reflectance is
+  // not one, so that it is left out here
+  const vec4 texel = texture(textureMaterial, vec3(f.parallax, 2));
+  const float gloss = pow(texel.a, 4.0);
+
+  // the normal and the view are in the eye's space; the sky is addressed in the world's, which the view's rotation carries
+  const vec3 reflected = transpose(mat3(view)) * reflect(-f.viewDir, f.normalSample);
+
+  // a sharp highlight is a sharp mirror, and a dull one a blur of the whole sky, at the sixth mip level
+  const float lod = clamp(7.0 - log2(f.specularSample.w + 1.0), 0.0, 6.0);
+
+  const vec3 sky = toLinear(skyColorTowardLod(reflected, lod));
+  vec3 reflection = mix(groundLight(), sky, smoothstep(-0.1, 0.1, reflected.z));
+  reflection = mix(vec3(dot(reflection, vec3(0.2126, 0.7152, 0.0722))), reflection, 0.15);
+
+  const float c = 1.0 - clamp(dot(f.normalSample, f.viewDir), 0.0, 1.0);
+  const float c2 = c * c;
+  const vec3 f0 = clamp(toLinear(texel.rgb) * material.skyReflection, vec3(0.0), vec3(1.0));
+  const vec3 fresnel = f0 + (vec3(1.0) - f0) * (c2 * c2 * c);
+
+  const vec3 added = fresnel * reflection * gloss * (1.0 - occlusion * ambientOcclusion) * weight;
+
+  return toGamma(toLinear(color) + added);
+}
+
+#endif
+
 /**
  * @brief Computes full fragment lighting, blending down to vertex lighting, and to the directional lights by the
  * surface's own normal, as fragment.viewDist passes lightingDistance.

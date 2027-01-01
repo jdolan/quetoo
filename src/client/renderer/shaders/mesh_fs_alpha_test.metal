@@ -235,7 +235,7 @@ struct main0_in
     float3 m_3492_m9 [[user(locn9)]];
     float3 m_3492_m10 [[user(locn10)]];
     float m_3492_m11 [[user(locn11)]];
-    float m_3300 [[user(locn13)]];
+    float m_3431 [[user(locn13)]];
 };
 
 fragment main0_out main0(main0_in in [[stage_in]], constant _334& _336 [[buffer(0)]], constant _2887& _2889 [[buffer(1)]], constant _1037& _1039 [[buffer(2)]], const device _2850& _2852 [[buffer(3)]], const device _2880& _2882 [[buffer(4)]], const device _1387& _1389 [[buffer(5)]], const device _1404& _1406 [[buffer(6)]], texture2d_array<float> _1014 [[texture(0)]], depth2d<float> _2200 [[texture(1)]], depth2d<float> _2211 [[texture(2)]], depth2d<float> _2222 [[texture(3)]], depth2d<float> _2233 [[texture(4)]], depth2d<float> _2244 [[texture(5)]], depth2d<float> _2251 [[texture(6)]], texture3d<float> _1463 [[texture(7)]], texture3d<float> _1478 [[texture(8)]], texturecube<float> _909 [[texture(9)]], texture2d<float> _1176 [[texture(10)]], texture2d<float> _1180 [[texture(11)]], depth2d_array<float> _1770 [[texture(12)]], texture2d<float> _1655 [[texture(13)]], sampler _1014Smplr [[sampler(0)]], sampler _2200Smplr [[sampler(1)]], sampler _2211Smplr [[sampler(2)]], sampler _2222Smplr [[sampler(3)]], sampler _2233Smplr [[sampler(4)]], sampler _2244Smplr [[sampler(5)]], sampler _2251Smplr [[sampler(6)]], sampler _1463Smplr [[sampler(7)]], sampler _1478Smplr [[sampler(8)]], sampler _909Smplr [[sampler(9)]], sampler _1176Smplr [[sampler(10)]], sampler _1180Smplr [[sampler(11)]], sampler _1770Smplr [[sampler(12)]], sampler _1655Smplr [[sampler(13)]], float4 gl_FragCoord [[position]])
@@ -1500,7 +1500,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _334& _336 [[buffer(
                 _16651 = _16636;
                 _16650 = _16641;
             }
-            float _4090 = 1.0 - (in.m_3300 * _336._m16);
+            float _4090 = 1.0 - (in.m_3431 * _336._m16);
             float4 _3647 = out.m_3486;
             float3 _7661 = powr(fast::max((powr(fast::max(_3647.xyz, float3(0.0)), float3(2.2000000476837158203125)) * ((_16652 * _4090) + _16651)) + _16650, float3(0.0)), float3(0.4545454680919647216796875));
             out.m_3486.x = _7661.x;
@@ -2884,7 +2884,7 @@ fragment main0_out main0(main0_in in [[stage_in]], constant _334& _336 [[buffer(
                     _15914 = _15905;
                 }
                 float4 _3802 = out.m_3486;
-                float3 _12476 = powr(fast::max((powr(fast::max(_3802.xyz, float3(0.0)), float3(2.2000000476837158203125)) * mix(float3(1.0), (_15916 * (1.0 - (in.m_3300 * _336._m16))) + _15915, float3(_1039._m19))) + (_15914 * _1039._m19), float3(0.0)), float3(0.4545454680919647216796875));
+                float3 _12476 = powr(fast::max((powr(fast::max(_3802.xyz, float3(0.0)), float3(2.2000000476837158203125)) * mix(float3(1.0), (_15916 * (1.0 - (in.m_3431 * _336._m16))) + _15915, float3(_1039._m19))) + (_15914 * _1039._m19), float3(0.0)), float3(0.4545454680919647216796875));
                 out.m_3486.x = _12476.x;
                 out.m_3486.y = _12476.y;
                 out.m_3486.z = _12476.z;

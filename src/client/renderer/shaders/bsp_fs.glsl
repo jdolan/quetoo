@@ -328,6 +328,11 @@ void main(void) {
 
     outColor.rgb = litColor(outColor.rgb, fragment.ambient + fragment.diffuse, fragment.specular);
 
+    // a surface that mirrors the sky, which a material asks for
+    if (material.skyReflection > 0.0) {
+      outColor.rgb = skyReflected(outColor.rgb, fragment, voxelOcclusion(vertex.voxel));
+    }
+
     const float fog = fogFactor(fragment.viewDist, vertex.modelPosition);
     outColor.rgb = mix(outColor.rgb, fogColor.rgb, fog);
 
