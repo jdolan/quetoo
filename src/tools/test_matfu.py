@@ -152,3 +152,114 @@ class MatfuBatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class MatfuGlossTest(unittest.TestCase):
+  def test_dielectric_reflects_four_percent_without_color(self):
+    d = np.zeros((8, 8, 3), np.uint8)
+    d[...] = (200, 40, 40)
+    s = matfu.compose_specular(d, np.zeros((8, 8), np.float32), np.full((8, 8), 0.5, np.float32), None, {})
+    self.assertEqual(s.shape, (8, 8, 4))
+    self.assertTrue((s[..., :3] == 59).all())  # 0.04 linear, encoded as the renderer decodes it
+    self.assertTrue((np.abs(s[..., 3].astype(int) - 128) <= 1).all())
+
+  def test_metal_reflects_far_more_and_rust_on_it_does_not(self):
+    d = np.full((4, 8, 3), 128, np.uint8)
+    metal = np.zeros((4, 8), np.float32)
+    metal[:, :4] = 1.0
+    s = matfu.compose_specular(d, metal, np.full((4, 8), 0.4, np.float32), None, {"s_gloss_metal": 0.2})
+    steel = matfu.srgb_to_linear(s[0, 0, :3] / 255.0)
+    self.assertAlmostEqual(float(steel.mean()), 0.55, delta=0.01)
+    self.assertEqual(int(s[0, 7, 0]), 59)
+    self.assertGreater(int(s[0, 0, 3]), int(s[0, 7, 3]))
+
+  def test_cavity_is_duller_and_reflects_less(self):
+    d = np.full((4, 4, 3), 128, np.uint8)
+    height = np.full((4, 4), 255, np.uint8)
+    height[0, 0] = 0
+    s = matfu.compose_specular(d, None, np.full((4, 4), 0.2, np.float32), height, {"s_cavity_strength": 0.5})
+    self.assertLess(int(s[0, 0, 0]), int(s[1, 1, 0]))
+    self.assertLess(int(s[0, 0, 3]), int(s[1, 1, 3]))
+
+  def test_an_estimate_of_another_size_is_brought_to_the_diffusemap(self):
+    d = np.full((16, 32, 3), 128, np.uint8)
+    s = matfu.compose_specular(d, np.ones((48, 96), np.float32), np.zeros((48, 96), np.float32), None, {})
+    self.assertEqual(s.shape, (16, 32, 4))
+
+  def test_exponent_is_the_renderer_s(self):
+    self.assertAlmostEqual(matfu.gloss_exponent(1.0, 1.8), 2.8 ** 4)
+    self.assertAlmostEqual(matfu.gloss_exponent(0.0, 1.8), 1.0)
+
+
+class MatfuDelightTest(unittest.TestCase):
+  def _lit(self):
+    # a flat grey wall with a dark seam, under a light that falls off from left to right
+    albedo = np.full((32, 64, 3), 150, np.uint8)
+    albedo[:, 30:32] = 40
+    fall = np.linspace(1.3, 0.5, 64, dtype=np.float32)[None, :, None]
+    lit = np.clip(matfu.linear_to_srgb(matfu.srgb_to_linear(albedo / 255.0) * fall) * 255, 0, 255).astype(np.uint8)
+    return albedo, lit
+
+  def test_gradient_goes_and_average_stays(self):
+    albedo, lit = self._lit()
+    out = matfu.delight_diffuse(lit, albedo, low=1.0, high=1.0, tiling=False)
+    before = abs(float(lit[:, :8].mean()) - float(lit[:, -8:].mean()))
+    after = abs(float(out[:, :8].mean()) - float(out[:, -8:].mean()))
+    self.assertGreater(before, 40)
+    self.assertLess(after, 4)
+    mean = lambda i: matfu.srgb_to_linear(i / 255.0).mean()
+    self.assertAlmostEqual(float(mean(out)), float(mean(lit)), delta=0.004)
+
+  def test_seam_is_kept_when_the_estimate_loses_it(self):
+    albedo, lit = self._lit()
+    smooth = np.full_like(albedo, 150)  # a model that smoothed the seam away
+    out = matfu.delight_diffuse(lit, smooth, low=1.0, high=0.0, cutoff=0.1, tiling=False)
+    self.assertLess(int(out[16, 30, 0]), int(out[16, 26, 0]) - 40)
+
+  def test_strength_zero_changes_nothing(self):
+    albedo, lit = self._lit()
+    out = matfu.delight_diffuse(lit, albedo, low=0.0, high=0.0)
+    self.assertLessEqual(int(np.abs(out.astype(int) - lit.astype(int)).max()), 1)
+
+
+class MatfuBatchEstimatesTest(unittest.TestCase):
+  def test_batch_writes_the_three_maps_from_the_originals_and_the_estimates(self):
+    with tempfile.TemporaryDirectory() as tmp:
+      tmp = Path(tmp)
+      folder = tmp / "target" / "textures" / "base"
+      originals = tmp / "originals" / "base"
+      estimates = tmp / "estimates" / "base"
+      for d in (folder, originals, estimates):
+        d.mkdir(parents=True)
+      rng = np.random.RandomState(5)
+      original = (rng.rand(32, 32, 3) * 120 + 60).astype(np.uint8)
+      for name in ("crate", "wall"):
+        Image.fromarray(original).save(originals / f"{name}.png")
+        # what an earlier pass left beside the outputs: it must not be read
+        Image.fromarray(np.zeros((32, 32, 3), np.uint8)).save(folder / f"{name}.jpg")
+        Image.fromarray(np.zeros((32, 32, 3), np.uint8)).save(folder / f"{name}_spec.jpg")
+        Image.fromarray(np.full((64, 64, 3), 128, np.uint8)).save(estimates / f"{name}.albedo.png")
+        Image.fromarray(np.full((64, 64), 255, np.uint8)).save(estimates / f"{name}.metal.png")
+        Image.fromarray(np.full((64, 64), 128, np.uint8)).save(estimates / f"{name}.rough.png")
+        flat = np.zeros((64, 64, 3), np.uint8)
+        flat[...] = (128, 128, 255)
+        Image.fromarray(flat).save(estimates / f"{name}.normal.png")
+      preset = tmp / "preset.json"
+      # the model took the wall for metal, and it is painted
+      preset.write_text(json.dumps({"params": {"s_cavity_strength": 0.0}, "textures": {"wall": {"s_metal_gain": 0.0}}}))
+      args = SimpleNamespace(preset=str(preset), save="diffuse,normal,height,spec", directory=str(folder), files=None,
+                             filter=None, from_diffuse=False, dry_run=False, no_tiling=False,
+                             estimates=str(tmp / "estimates"), originals=str(tmp / "originals"), replace=True)
+      with contextlib.redirect_stdout(io.StringIO()):
+        self.assertEqual(matfu.cmd_batch(args), 0)
+      for name in ("crate", "wall"):
+        self.assertFalse((folder / f"{name}.jpg").exists())
+        self.assertFalse((folder / f"{name}_spec.jpg").exists())
+        self.assertEqual(Image.open(folder / f"{name}.png").size, (32, 32))
+        self.assertEqual(Image.open(folder / f"{name}_norm.png").mode, "RGBA")
+        self.assertGreater(float(np.array(Image.open(folder / f"{name}.png")).mean()), 60)
+      crate = np.array(Image.open(folder / "crate_spec.png"))
+      wall = np.array(Image.open(folder / "wall_spec.png"))
+      self.assertEqual(crate.shape, (32, 32, 4))
+      self.assertGreater(int(crate[..., :3].mean()), 150)
+      self.assertTrue((wall[..., :3] == 59).all())

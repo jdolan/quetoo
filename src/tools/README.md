@@ -2097,7 +2097,7 @@ matfu batch \
 ```
 
 `--save` controls which outputs to write (any combination of
-`normal`, `height`, `spec`). `--filter SUBSTR` restricts processing to
+`diffuse`, `normal`, `height`, `spec`). `--filter SUBSTR` restricts processing to
 bases whose name contains `SUBSTR`.
 
 By default batch mode reprocesses each existing `*_norm.png`. With
@@ -2109,4 +2109,43 @@ of normalmaps without compounding:
 ```bash
 matfu batch --preset preset.json --from-diffuse --save normal \
     --files models/weapons/quake2_*/*_norm.png
+```
+
+### A model's estimates
+
+matfu's own arithmetic can't tell metal from paint, nor a painted shadow from
+a dark material. A trained model can estimate both, and `--estimates DIR`
+gives the batch its estimates as files, in a folder that mirrors the
+textures': for `textures/quake2/crate.jpg`, `DIR/quake2/crate.albedo.png`
+(unlit color), `crate.metal.png`, `crate.rough.png` (grey, white is metal and
+rough) and `crate.normal.png` (the engine's convention). Any may be missing.
+
+```bash
+matfu batch --preset textures/quake2/.mat-fu.json -d textures/quake2 \
+    --estimates ~/estimates --originals ~/originals \
+    --save diffuse,normal,height,spec --replace
+```
+
+With estimates:
+
+- `diffuse` writes `<base>.png`, the diffusemap with the painted light
+  divided out, at its own average color. `d_low` and `d_high` say how much of
+  the broad and of the fine light goes, split at `d_cutoff`; `d_high` is 0
+  unless a texture needs it, as seams and painted lines are fine too.
+- `spec` writes `<base>_spec.png`: rgb is the reflectance at normal incidence
+  (0.04 where it is not metal, `s_metal_reflectance` in the diffusemap's hue
+  where it is), and alpha is gloss, from the roughness. The renderer's
+  exponent is `(1 + specularity * gloss)^4`.
+- `normal` starts from the estimate, and the heightmap is integrated from it.
+
+`--originals DIR` mirrors the textures' too, and holds the diffusemaps to
+read, so that a pass never reads what an earlier one wrote. `--replace`
+removes a written map's sibling in another format.
+
+What was chosen for one texture goes in the preset, over the folder's
+parameters, so that the whole set can be made again:
+
+```json
+{ "params": { "s_cavity_strength": 0.5 },
+  "textures": { "crate": { "s_metal_gain": 0.0 } } }
 ```
