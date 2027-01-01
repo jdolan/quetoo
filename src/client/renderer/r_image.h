@@ -54,6 +54,7 @@ typedef void (*RenderVideoFrameCallback)(SDL_Surface *surface, uint64_t timestam
 RenderImage *R_LoadImage(const char *name, RenderImageType type);
 RenderScreenshotType R_PendingScreenshot(void);
 void R_Screenshot(void);
+bool R_SaveScreenshot(const char *path);
 void R_SetVideoFrameCallback(RenderVideoFrameCallback callback, RenderVideoFrameFilter filter, void *data);
 
 #if defined(__R_LOCAL_H__)
@@ -63,6 +64,7 @@ void R_Screenshot_f(void);
 void R_DumpImages_f(void);
 void R_InitImages(void);
 void R_FreeImage(RenderMedia *media);
+void R_ReloadImage(RenderImage *image);
 bool R_RetainImage(RenderMedia *self);
 
 #endif

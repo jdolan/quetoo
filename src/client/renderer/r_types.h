@@ -2706,7 +2706,7 @@ typedef struct RenderView {
   Framebuffer *framebuffer;
 
   /**
-   * @brief For a player model view, the framebuffer of a color attachment in `R_VIEW_COLOR_FORMAT`
+   * @brief For a player model view or a material's, the framebuffer of a color attachment in `R_VIEW_COLOR_FORMAT`
    * that its scene is exposed and tone mapped into, as the world's view's is to the display; or
    * `NULL` to leave the scene as it is drawn. It has no depth attachment, so that it is made with
    * one sample, as the full-screen pass that draws it is, and the size of `framebuffer`.

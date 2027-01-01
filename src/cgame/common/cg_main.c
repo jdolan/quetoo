@@ -100,6 +100,12 @@ Cvar *cg_pants;
 Cvar *cg_shirt;
 Cvar *cg_skin;
 
+Cvar *cg_viewMaterialAmbient;
+Cvar *cg_viewMaterialLightIntensity;
+Cvar *cg_viewMaterialLightPitch;
+Cvar *cg_viewMaterialLightYaw;
+Cvar *cg_viewMaterialScale;
+Cvar *cg_viewMaterialSky;
 Cvar *editor;
 
 CGameImport cgi;
@@ -257,6 +263,15 @@ static void Cg_Init(void) {
   cgi.AddCvar("team", "", CVAR_USER_INFO, "The team you play for, by its name, in team play, this session. Empty, the server assigns you one, or you spectate until you choose.");
 
   editor = cgi.GetCvar("editor");
+
+  cg_viewMaterialAmbient = cgi.AddCvar("cg_viewMaterialAmbient", ".1", CVAR_DEVELOPER, "The ambient light of viewMaterial, as a map's ambient key.");
+  cg_viewMaterialLightIntensity = cgi.AddCvar("cg_viewMaterialLightIntensity", "2", CVAR_DEVELOPER, "The intensity of viewMaterial's light.");
+  cg_viewMaterialLightPitch = cgi.AddCvar("cg_viewMaterialLightPitch", "30", CVAR_DEVELOPER, "How far above the square's middle viewMaterial's light is, in degrees.");
+  cg_viewMaterialLightYaw = cgi.AddCvar("cg_viewMaterialLightYaw", "30", CVAR_DEVELOPER, "How far to the right of the square's middle viewMaterial's light is, in degrees.");
+  cg_viewMaterialScale = cgi.AddCvar("cg_viewMaterialScale", ".25", CVAR_DEVELOPER, "The texture scale of viewMaterial's square, as a map's.");
+  cg_viewMaterialSky = cgi.AddCvar("cg_viewMaterialSky", "", CVAR_DEVELOPER, "The sky that metal mirrors in viewMaterial, and that tints its ambient light, in place of a grey one.");
+
+  Cg_InitViewer();
 
   // add forward to server commands for tab completion
 

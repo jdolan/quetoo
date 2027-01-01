@@ -109,7 +109,7 @@
    darker linen, framed in brown, which the preview clears to, as its view's background: a mid tone, so
    that a clear-doped wing and an olive one both stand out from it */
 
-#respawn AircraftModelView {
+#respawn ModelView {
   autoresizing-mask: none;
   border-color: #7a6649;
   border-width: 1;
@@ -118,7 +118,7 @@
   height: 338;
 }
 
-#respawn AircraftModelView > .modelView {
+#respawn ModelView > .asset {
   autoresizing-mask: fill;
   background-color: #c4b797;
 }

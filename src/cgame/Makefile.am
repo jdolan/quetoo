@@ -172,6 +172,13 @@ cguiteams_DATA = \
 	$(CGUI_DIR)/teams/TeamsViewController.css \
 	$(CGUI_DIR)/teams/TeamsViewController.json
 
+cguiviewerdir = \
+	@PKGLIBDIR@/default/ui/viewer
+
+cguiviewer_DATA = \
+	$(CGUI_DIR)/viewer/ViewerViewController.css \
+	$(CGUI_DIR)/viewer/ViewerViewController.json
+
 cguivotedir = \
 	@PKGLIBDIR@/default/ui/vote
 

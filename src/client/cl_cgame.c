@@ -433,6 +433,7 @@ void Cl_InitCgame(void) {
   import.CompileAtlas = R_CompileAtlas;
   import.CreateAnimation = R_CreateAnimation;
   import.LoadMaterial = R_LoadMaterial;
+  import.ReloadMaterial = R_ReloadMaterial;
   import.MaterialLightStage = Material_LightStage;
   import.MaterialLights = Material_Lights;
   import.MaterialLightColor = Material_LightColor;
@@ -454,6 +455,8 @@ void Cl_InitCgame(void) {
   import.AddDecal = R_AddDecal;
   import.AddPortal = R_AddPortal;
   import.DrawPlayerModelView = R_DrawPlayerModelView;
+  import.DrawMaterialView = R_DrawMaterialView;
+  import.SaveScreenshot = R_SaveScreenshot;
   import.Draw3DLines = R_Draw3DLines;
   import.Draw3DBox = R_Draw3DBox;
 

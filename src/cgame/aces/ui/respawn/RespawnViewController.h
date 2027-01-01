@@ -25,7 +25,7 @@
 
 #include <ObjectivelyMVC.h>
 
-#include "AircraftModelView.h"
+#include "ModelView.h"
 #include "ChartView.h"
 
 /**
@@ -104,7 +104,7 @@ struct RespawnViewController {
   /**
    * @brief The turning preview of the aircraft selected.
    */
-  AircraftModelView *preview;
+  ModelView *preview;
 
   /**
    * @brief Leaves the pilot's team to watch, hidden while they already do.

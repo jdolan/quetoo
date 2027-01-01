@@ -23,7 +23,7 @@
 #include "bg_flight.h"
 #include "cg_aces.h"
 
-#include "AircraftModelView.h"
+#include "cg_aces_preview.h"
 #include "RespawnViewController.h"
 
 #define _Class _RespawnViewController
@@ -55,6 +55,11 @@ static char chosenSettings[MAX_TEAMS + 1][MAX_QPATH];
  * menu offers again as they choose that aircraft again.
  */
 static char chosenLiveries[MAX_AIRCRAFT][MAX_QPATH];
+
+/**
+ * @brief The aircraft that the preview shows.
+ */
+static CGameAircraftPreview previewed;
 
 /**
  * @return The team the `team` setting names, as the server finds it, by its name, which outside team
@@ -372,7 +377,7 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
   $(self->livery, removeAllOptions);
 
   if (aircraft < 0) {
-    $(self->preview, setAircraft, NULL);
+    Cg_PreviewAircraft(self->preview, &previewed, NULL);
     return;
   }
 
@@ -398,7 +403,7 @@ static void reloadLiveries(RespawnViewController *self, int32_t aircraft, int32_
   rememberChosen(self->livery, chosenSettings[slot]);
 
   const Option *option = $(self->livery, selectedOption);
-  $(self->preview, setAircraft, option ? (const char *) option->value : NULL);
+  Cg_PreviewAircraft(self->preview, &previewed, option ? option->value : NULL);
 }
 
 /**
@@ -537,7 +542,7 @@ static void didSelectLivery(Select *select, Option *option) {
     Str_Copy(chosenLiveries[optionAircraft(aircraft)], strchr(setting, '/') ? strchr(setting, '/') + 1 : "", MAX_QPATH);
   }
 
-  $(this->preview, setAircraft, setting);
+  Cg_PreviewAircraft(this->preview, &previewed, setting);
 }
 
 #pragma mark - ViewController
@@ -548,19 +553,6 @@ static void didSelectLivery(Select *select, Option *option) {
  */
 static void didClickSpectate(Button *button) {
   cgi.Cbuf("spectate\n");
-}
-
-/**
- * @brief AircraftModelViewDelegate for the preview, a click on which opens it in the aircraft viewer.
- */
-static void didClickPreview(AircraftModelView *view) {
-
-  if (view->aircraft < 0) {
-    return;
-  }
-
-  const char *name = Pm_Aircraft(view->aircraft)->name;
-  cgi.Cbuf(va("viewAircraft %s%s%s\n", name, *view->livery ? "/" : "", view->livery));
 }
 
 /**
@@ -597,9 +589,6 @@ static void loadView(ViewController *self) {
 
   this->spectate->delegate.didClick = didClickSpectate;
   this->spectate->delegate.self = self;
-
-  this->preview->delegate.didClick = didClickPreview;
-  this->preview->delegate.self = self;
 
   $(self, setView, view);
   release(view);

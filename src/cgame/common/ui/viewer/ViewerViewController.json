@@ -1,0 +1,92 @@
+{
+  "class": "View",
+  "identifier": "viewer",
+  "subviews": [
+    {
+      "class": "Panel",
+      "identifier": "viewerPanel",
+      "contentView": {
+        "subviews": [
+          {
+            "class": "Input",
+            "label": {
+              "text": {
+                "text": "Asset"
+              }
+            },
+            "control": {
+              "class": "Select",
+              "identifier": "asset"
+            }
+          },
+          {
+            "class": "Input",
+            "classNames": [
+              "skins"
+            ],
+            "label": {
+              "text": {
+                "text": "Skin"
+              }
+            },
+            "control": {
+              "class": "Select",
+              "identifier": "skin"
+            }
+          },
+          {
+            "class": "Input",
+            "classNames": [
+              "daylight"
+            ],
+            "label": {
+              "text": {
+                "text": "Time of day"
+              }
+            },
+            "control": {
+              "class": "Slider",
+              "identifier": "time"
+            }
+          },
+          {
+            "class": "StackView",
+            "identifier": "controls"
+          }
+        ]
+      },
+      "accessoryView": {
+        "subviews": [
+          {
+            "class": "Button",
+            "identifier": "reload",
+            "title": {
+              "text": "Reload"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "reset",
+            "title": {
+              "text": "Reset"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "turn",
+            "title": {
+              "text": "Turn"
+            }
+          },
+          {
+            "class": "Button",
+            "identifier": "close",
+            "title": {
+              "text": "Close"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

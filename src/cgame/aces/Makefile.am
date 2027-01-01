@@ -18,6 +18,7 @@ AM_CPPFLAGS = \
 	-I$(CGAME_COMMON_DIR)/ui/play \
 	-I$(CGAME_COMMON_DIR)/ui/settings \
 	-I$(CGAME_COMMON_DIR)/ui/teams \
+	-I$(CGAME_COMMON_DIR)/ui/viewer \
 	-I$(CGAME_COMMON_DIR)/ui/vote \
 	-I$(srcdir)/ui/controls \
 	-I$(srcdir)/ui/hud \
@@ -91,8 +92,6 @@ cguirespawndir = \
 	@PKGLIBDIR@/aces/ui/respawn
 
 cguirespawn_DATA = \
-	ui/respawn/AircraftViewerViewController.css \
-	ui/respawn/AircraftViewerViewController.json \
 	ui/respawn/DebriefViewController.css \
 	ui/respawn/DebriefViewController.json \
 	ui/respawn/RespawnViewController.css \
@@ -147,6 +146,8 @@ cgame_la_SOURCES = \
 	cg_aces_menu.h \
 	cg_aces_placement.c \
 	cg_aces_placement.h \
+	cg_aces_preview.c \
+	cg_aces_preview.h \
 	cg_aces_terraces.c \
 	cg_aces_units.c \
 	cg_aces_units.h \
@@ -190,6 +191,7 @@ cgame_la_SOURCES = \
 	cg_temp_entity.c \
 	cg_ui.c \
 	cg_view.c \
+	cg_viewer.c \
 	cg_vote.c \
 	cg_weather.c \
 	ui/BindTextView.c \
@@ -310,14 +312,14 @@ cgame_la_SOURCES = \
 	ui/settings/AcesSettingsViewController.c \
 	ui/settings/AcesSettingsViewController.h \
 	ui/settings/SettingsViewController.c \
-	ui/respawn/AircraftModelView.c \
-	ui/respawn/AircraftModelView.h \
-	ui/respawn/AircraftViewerViewController.c \
-	ui/respawn/AircraftViewerViewController.h \
 	ui/respawn/DebriefViewController.c \
 	ui/respawn/DebriefViewController.h \
 	ui/respawn/RespawnViewController.c \
 	ui/respawn/RespawnViewController.h \
+	ui/viewer/AssetView.c \
+	ui/viewer/MaterialView.c \
+	ui/viewer/ModelView.c \
+	ui/viewer/ViewerViewController.c \
 	ui/vote/VoteViewController.c
 
 cgame_la_LDFLAGS = \
