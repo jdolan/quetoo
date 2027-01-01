@@ -161,7 +161,7 @@ class MatfuGlossTest(unittest.TestCase):
     s = matfu.compose_specular(d, None, None, None, {"material": "stone"})
     self.assertEqual(s.shape, (8, 8, 4))
     self.assertTrue((s[..., :3] == 59).all())  # 0.04 linear, encoded as the renderer decodes it
-    self.assertTrue((np.abs(s[..., 3].astype(int) - 115) <= 1).all())  # stone's gloss, 0.45
+    self.assertTrue((np.abs(s[..., 3].astype(int) - 64) <= 1).all())  # stone's gloss, 0.25
 
   def test_level_is_the_material_s_and_the_estimate_varies_it(self):
     # a model says 0.5 for everything, stone or steel: only where it differs within the texture does it count
@@ -176,6 +176,22 @@ class MatfuGlossTest(unittest.TestCase):
     self.assertGreater(int(steel[0, 0, 3]), int(steel[0, 7, 3]))  # and the bare rivet is glossier than the rust
     stone = matfu.compose_specular(d, np.full((4, 8), 0.5, np.float32), None, None, {"material": "stone"})
     self.assertTrue((stone[..., :3] == 59).all())
+
+  def test_metal_s_diffuse_gives_up_what_it_reflects(self):
+    d = np.full((4, 4, 3), 128, np.uint8)
+    steel = matfu.darken_metal(d, None, {"material": "steel"})
+    lin = lambda v: float(matfu.srgb_to_linear(v / 255.0))
+    self.assertAlmostEqual(lin(steel[0, 0, 0]) / lin(128), 1 - 0.7 * 0.55, delta=0.02)
+    self.assertIs(matfu.darken_metal(d, None, {"material": "stone"}), d)
+    self.assertIs(matfu.darken_metal(d, None, {"material": "steel", "d_metal": 0.0}), d)
+
+  def test_a_texel_painted_nearly_black_reflects_little(self):
+    dark = np.full((8, 8, 3), 16, np.uint8)
+    s = matfu.compose_specular(dark, None, None, None, {"material": "steel"})
+    bright = matfu.compose_specular(np.full((8, 8, 3), 128, np.uint8), None, None, None, {"material": "steel"})
+    self.assertLess(int(s[0, 0, 0]), int(bright[0, 0, 0]) // 2)
+    off = matfu.compose_specular(dark, None, None, None, {"material": "steel", "s_shade_ref": 0})
+    self.assertEqual(int(off[0, 0, 0]), int(bright[0, 0, 0]))
 
   def test_a_texture_overrides_its_material(self):
     p = matfu.material_params({"material": "steel", "s_gloss": 0.2})

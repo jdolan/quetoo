@@ -575,12 +575,12 @@ MATERIALS = {
   "copper":   {"s_metal": 0.50, "s_metal_tint": 1.00, "s_gloss": 0.55, "specularity": 2.8},
   "rust":     {"s_metal": 0.12, "s_metal_tint": 0.50, "s_gloss": 0.40, "specularity": 2.4},
   "paint":    {"s_metal": 0.05, "s_metal_tint": 0.15, "s_gloss": 0.55, "specularity": 2.5},
-  # no part of these is metal, whatever the estimate makes of a dark seam. Their gloss is not as low as
-  # their roughness would have it: under an exponent of about 15 the highlight is a pale sheen over the
-  # whole surface at a low angle, as the renderer's Fresnel term does not fall with roughness
-  "concrete": {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.45, "specularity": 2.2},
-  "stone":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.45, "specularity": 2.2},
-  "wood":     {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.50, "specularity": 2.4},
+  # no part of these is metal, whatever the estimate makes of a dark seam. Rough stone, brick and concrete
+  # have exponents of about 1 to 4: at 10 to 30, which is doped cloth, a low light gives a pale sheen over
+  # the whole surface. A worn or polished floor names a higher gloss and specularity of its own
+  "concrete": {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.30, "specularity": 1.2},
+  "stone":    {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.25, "specularity": 1.0},
+  "wood":     {"s_metal": 0.00, "s_metal_vary": 0.0, "s_gloss": 0.40, "specularity": 1.6},
 }
 
 
@@ -595,6 +595,43 @@ def _about_mean(a: np.ndarray | None, like: np.ndarray) -> np.ndarray:
     return np.zeros(like.shape[:2], dtype=np.float32)
   a = _as_size(a.astype(np.float32), like)
   return a - float(a.mean())
+
+
+def shade_factor(diffuse_u8: np.ndarray, params: dict) -> np.ndarray:
+  """How much of its material's reflectance a texel keeps, by how dark it is painted: 1 at a linear
+  luminance of `s_shade_ref` and above, down to `s_shade_floor`. A texel painted nearly black is soot,
+  oxide or a pit, whatever it lies on, and a texture painted ten times darker than the thing it shows, as
+  Quake's are, is lit by lamps ten times too bright for it: a true reflectance then swamps its color.
+  `s_shade_ref` 0 turns it off."""
+  ref = float(params.get("s_shade_ref", 0.06))
+  if ref < 1e-4:
+    return np.ones(diffuse_u8.shape[:2], dtype=np.float32)
+  lin = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0)
+  lum = cv2.GaussianBlur(lin @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32), (0, 0), 1.5)
+  return np.clip(lum / ref, float(params.get("s_shade_floor", 0.15)), 1.0).astype(np.float32)
+
+
+def metal_mask(like: np.ndarray, metal: np.ndarray | None, params: dict) -> tuple[np.ndarray, np.ndarray]:
+  """How much of each texel is bare metal, in [0, 1], and the estimate's variation that made it so."""
+  params = material_params(params)
+  vary = _about_mean(metal, like) * float(params.get("s_metal_vary", 1.0))
+  return np.clip(float(params.get("s_metal", 0.0)) + vary, 0.0, 1.0), vary
+
+
+def darken_metal(diffuse_u8: np.ndarray, metal: np.ndarray | None, params: dict) -> np.ndarray:
+  """The diffusemap with what its metal reflects taken out of it. These textures paint metal in the color
+  that it is seen in, and the renderer adds the reflection to that: a steel panel under a lamp is then
+  lit twice. Metal's linear color is multiplied by 1 - `d_metal` * its reflectance, and not to black, as
+  a strict metal would be: indoors there is little for it to mirror."""
+  params = material_params(params)
+  amount = float(params.get("d_metal", 1.0))
+  m, _ = metal_mask(diffuse_u8, metal, params)
+  if amount < 1e-3 or float(m.max()) < 1e-3:
+    return diffuse_u8
+  keep = 1.0 - amount * float(params.get("s_metal_reflectance", METAL_REFLECTANCE)) * m \
+    * shade_factor(diffuse_u8, params)
+  lin = srgb_to_linear(diffuse_u8[:, :, :3].astype(np.float32) / 255.0) * keep[:, :, None]
+  return np.clip(linear_to_srgb(lin) * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
 def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np.ndarray | None,
@@ -613,8 +650,7 @@ def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np
   params = material_params(params)
   h, w = diffuse_u8.shape[:2]
   get = lambda k, d: float(params.get(k, d))
-  vary = _about_mean(metal, diffuse_u8) * get("s_metal_vary", 1.0)
-  m = np.clip(get("s_metal", 0.0) + vary, 0.0, 1.0)
+  m, vary = metal_mask(diffuse_u8, metal, params)
   gloss = get("s_gloss", 0.5) - _about_mean(rough, diffuse_u8) * get("s_gloss_vary", 1.0) \
     + vary * get("s_gloss_metal", 0.5)
   detail = get("s_gloss_detail", 0.0)
@@ -639,7 +675,7 @@ def compose_specular(diffuse_u8: np.ndarray, metal: np.ndarray | None, rough: np
   tint = get("s_metal_tint", 0.5)
   metal_rgb = get("s_metal_reflectance", METAL_REFLECTANCE) * ((1.0 - tint) + tint * hue)
   reflectance = DIELECTRIC_REFLECTANCE * (1.0 - m[:, :, None]) + metal_rgb * m[:, :, None]
-  reflectance *= cavity[:, :, None]
+  reflectance *= (cavity * shade_factor(diffuse_u8, params))[:, :, None]
   gloss = np.clip(gloss * cavity, 0.0, 1.0)
 
   rgba = np.empty((h, w, 4), dtype=np.uint8)
@@ -2225,7 +2261,7 @@ def cmd_batch(args) -> int:
       if generate_height:
         height_for_spec = proc_height if proc_height is not None else norm_alpha
       if gloss:
-        # a texel is judged by its unlit color, where there is one
+        # a texel is judged by its unlit color, where there is one, before its metal is darkened
         proc_spec = compose_specular(proc_diffuse if proc_diffuse is not None else diffuse,
                                      estimates.get("metal"), estimates.get("rough"),
                                      height_for_spec, params)
@@ -2254,11 +2290,16 @@ def cmd_batch(args) -> int:
         if replace:
           _replace_siblings(spec_path)
 
-    if "diffuse" in save_set and proc_diffuse is not None:
-      out_diffuse = parent / (base + ".png")
+    if "diffuse" in save_set and (proc_diffuse is not None or (gloss and diffuse is not None)):
+      out_diffuse = parent / (base + "." + getattr(args, "diffuse_format", "png"))
       actions.append(f"-> {out_diffuse.name}")
       if not args.dry_run:
-        _save_rgba_png(out_diffuse, proc_diffuse)
+        out = darken_metal(proc_diffuse if proc_diffuse is not None else diffuse, estimates.get("metal"), params)
+        if out_diffuse.suffix == ".jpg":
+          # no chroma subsampling: a rust stain's edge stays where it is
+          Image.fromarray(out, mode="RGB").save(out_diffuse, quality=95, subsampling=0, optimize=True)
+        else:
+          _save_rgba_png(out_diffuse, out)
         if replace:
           _replace_siblings(out_diffuse)
 
@@ -2338,6 +2379,8 @@ def main() -> int:
   batch.add_argument("--originals",
                      help="A folder that mirrors the textures', of the diffusemaps to read in place of those "
                           "beside the outputs, so that a pass never reads what an earlier one wrote.")
+  batch.add_argument("--diffuse-format", choices=("png", "jpg"), default="png",
+                     help="The format that a diffusemap is written in: jpg is quality 95 without chroma subsampling.")
   batch.add_argument("--mat", action="store_true",
                      help="Write each texture's .mat: the roughness, specularity and parallax chosen for it, and "
                           "no normalmap or specularmap of another texture's, as it now has its own.")
