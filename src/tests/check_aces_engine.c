@@ -324,7 +324,7 @@ START_TEST(check_Aces_Exhaust) {
 START_TEST(check_Aces_AutoMixtureAircraft) {
 
   const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5", "halberstadt-d3" };
-  const char *manual[] = { "fokker-dr1", "fokker-d8", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
+  const char *manual[] = { "fokker-dr1", "fokker-d8", "fokker-e3", "siemens-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
 
   for (size_t i = 0; i < lengthof(automatic); i++) {
     ck_assert_msg(Test_Aircraft(automatic[i])->autoMixture, "%s has a mixture lever", automatic[i]);
