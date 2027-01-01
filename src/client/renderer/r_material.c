@@ -217,8 +217,13 @@ static void R_NormalizeMaterialHeightmap(SDL_Surface *normalmap) {
 
 /**
  * @brief Derives a grayscale specular map from a diffuse map.
+ * @details What a surface scatters says nothing of what it reflects, but its cracks and its dirt are dark in both. So it
+ * is the diffuse's luminance, scaled to a third of it, linear: the (p + 8) / 8 by which the lobe of the default
+ * specularity is normalized.
  */
 static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
+
+  const float scale = powf(1.f / 3.f, 1.f / 2.2f);
 
   const Color32 *in = diffusemap->pixels;
 
@@ -227,7 +232,7 @@ static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
 
   for (int32_t i = 0; i < diffusemap->w; i++) {
     for (int32_t j = 0; j < diffusemap->h; j++, in++, out++) {
-      out->r = out->g = out->b = (byte) ((in->r + in->g + in->b) / 3.f);
+      out->r = out->g = out->b = (byte) ((in->r + in->g + in->b) / 3.f * scale);
       out->a = 255;
     }
   }
@@ -355,7 +360,7 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
  * @brief The version of the compressed textures that `R_LoadMaterialTexture` saves. Raise it when the
  * fix-ups it makes to the layers, or the encoder, change, and every saved file is made again.
  */
-#define MATERIAL_TEXTURE_VERSION 2
+#define MATERIAL_TEXTURE_VERSION 3
 
 /**
  * @brief A saved texture is a DDS file, whose header has 44 unused bytes at offset 32: the key of
