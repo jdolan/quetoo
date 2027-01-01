@@ -36,6 +36,7 @@ SPAN = 56.0  # the metres that its width, and height, cover
 # and the gable ends
 BANDS = (("front3", 10.0), ("front2", 7.2), ("rear", 10.0), ("tile", 6.5), ("slate", 6.5), ("gable", 15.8))
 PLINTH = 1.0  # the stone below a wall's ground floor, which the slope of the ground shows more of or less
+SKIRT = 14.0  # how far below a design's ground floor its walls go, of which the PLINTH is the stone of the texture and the rest is stretched
 STOREYS = {3: 9.0, 2: 6.2}  # a house's wall, up to its eaves, by its storeys
 PITCH = math.radians(38)
 DEPTH = (8.0, 10.0)  # no deeper than its roof's band covers
@@ -59,7 +60,12 @@ TREE_PIXELS = 4096  # the trees' mask's width and height, over the ground's exte
 SQUARE_MODEL = re.compile(r"m?\d+_m?\d+\.obj")  # a square's model, named by its column and row
 # the terraces' colours' saturation, and their contrast about the texture's mean, over how the fronts and roofs are
 # drawn (Jay's choice)
-RICHNESS = (1.55, 1.2)
+RICHNESS = (1.3, 1.15)
+# what the atlas's specular maps hold: the reflectance of stone, clay, slate, plaster and paint alike, 0.04 linear as 8 bits, and a
+# gloss to each surface, which the material's SPECULARITY turns into the sharpness of its highlight
+REFLECTANCE = 56
+SPECULARITY = 2.0
+GLOSS = {"wall": 0.12, "tile": 0.15, "slate": 0.3, "frame": 0.35, "glass": 0.9, "cobbles": 0.1}
 
 
 class TerraceError(ValueError):
@@ -76,10 +82,11 @@ def band(name: str):
   raise KeyError(name)
 
 
-def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE):
+def terrace(origin, along, out, length, depth, base, eave, faces, offset, texture=TEXTURE, drawn=True):
   """A terrace's brush. `origin` is the middle of one end, `along` the unit vector down its length, `out` the one that
   its front faces; `base` and `eave` are heights, `faces` names the bands of its front, back and roof, and `offset` is
-  where its pattern starts along the texture, in texels."""
+  where its pattern starts along the texture, in texels. A brush that is not `drawn` is caulk all over: a solid for aircraft
+  to strike, under a model that is drawn instead."""
   import numpy as np
   o = np.array([origin[0], origin[1], 0.0])
   a = np.array([along[0], along[1], 0.0])
@@ -94,7 +101,7 @@ def terrace(origin, along, out, length, depth, base, eave, faces, offset, textur
 
   def face(normal, through, u=None, v=None, su=0.0, sv=0.0):
     at = centre - (normal @ centre - normal @ through) * normal  # the point of the face's plane abreast of the middle
-    lines.append(caulked(normal, at) if u is None else textured_face(normal, at, texture, u, v, su, sv, texel))
+    lines.append(caulked(normal, at) if u is None or not drawn else textured_face(normal, at, texture, u, v, su, sv, texel))
 
   # a wall's eaves lie at the top of its band, but that a back of two storeys takes the lower part of a band of three
   def wall(normal, name, height, start):
@@ -346,7 +353,7 @@ def write_models(directory: str, pieces, walls, seed: int = 1916):
 
   paint_cobbles(os.path.join(directory, "cobbles.jpg"), seed)
   with open(os.path.join(directory, "cobbles.mat"), "w") as f:
-    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\tspecularity 0.3\n}}\n")
+    f.write(f"{{\n\tdiffusemap {name[len('models/'):]}/cobbles\n\troughness 1.5\n\tspecularity {SPECULARITY:g}\n}}\n")
   return entities
 
 
@@ -524,9 +531,13 @@ def street_sites(grid, segments, rng, *, setbacks, shortest, miss, draw, sizes, 
         t += long + gap()
 
 
-def lay(grid, segments, ground, rng, stood=None):
+def lay(grid, segments, ground, rng, stood=None, designs=None):
   """Stands terraces along the segments, the longest first; returns their brushes. Each one's place is added to
-  `stood`: the middle and the run of its front, the way to its back, its length and its depth."""
+  `stood`: the middle and the run of its front, the way to its back, its length and its depth.
+
+  With `designs`, a list, each terrace is one of the designs of `terraced` (its houses, storeys and roof), built to fit
+  them, and its brush is a solid that is not drawn: the design's model, which the client game draws where the list that
+  is made from `designs` says, is its look. Each one's record, (x, y, z, along, away, design), is added to `designs`."""
   brushes = []
 
   def draw():
@@ -534,6 +545,11 @@ def lay(grid, segments, ground, rng, stood=None):
 
   def sizes(wish):
     depth, long = wish
+    if designs is not None:
+      import terraced
+      # every whole number of houses from the wish's down to one, the best first: a length that fits none is no gap
+      most = min(max(round(long / terraced.HOUSE), terraced.HOUSES[0]), terraced.HOUSES[1])
+      return [(h * terraced.HOUSE, terraced.DEPTH, None) for h in range(most, terraced.HOUSES[0] - 1, -1)]
     return [(max(SHORTEST, v), depth, None) for v in (long, long * 0.6, SHORTEST)]
 
   def gap():  # mostly wall to wall, at times a way through to the yards
@@ -551,9 +567,14 @@ def lay(grid, segments, ground, rng, stood=None):
     if low is not None and under:
       storeys = 3 if rng.random() < 0.4 else 2
       middle = (start[0] + away[0] * depth / 2, start[1] + away[1] * depth / 2)
-      faces = (f"front{storeys}", "rear", "tile" if rng.random() < 0.65 else "slate", storeys)
+      roof = "tile" if rng.random() < 0.65 else "slate"
+      faces = (f"front{storeys}", "rear", roof, storeys)
+      offset = rng.randrange(PIXELS)
       brushes.append(terrace(middle, along, (-away[0], -away[1]), long, depth, math.floor(low - 1),
-                             max(under) + STOREYS[storeys], faces, rng.randrange(PIXELS)))
+                             max(under) + STOREYS[storeys], faces, offset, drawn=designs is None))
+      if designs is not None:
+        import terraced
+        designs.append((middle[0] + along[0] * long / 2, middle[1] + along[1] * long / 2, max(under), along, away, terraced.design(round(long / terraced.HOUSE), storeys, roof, rng.randrange(terraced.VARIANTS))))
       grid.take(start, along, away, long, depth)
       if stood is not None:
         stood.append((start, along, away, long, depth))
@@ -561,10 +582,12 @@ def lay(grid, segments, ground, rng, stood=None):
 
 
 def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(), margin=FIELD_MARGIN,
-          keep_out=(), cobbles=False, walls=False, trees=None, models=None):
+          keep_out=(), cobbles=False, walls=False, trees=None, models=None, terrace_list=None):
   """Takes the city's buildings out of the map and stands its terraces, cobbles its streets if `cobbles`, walls its
   back yards if `walls`, both as models that it writes under `models`, and writes to `trees` the mask of its clumps of
-  trees. Returns (buildings removed, terraces, the street's length)."""
+  trees. With `terrace_list`, a path under the game data's charts/, the terraces are designs that the client game draws from that
+  list, their models written under `models`, and the map's brushes for them are solids that are not drawn. Returns
+  (buildings removed, terraces, the street's length)."""
   world = entities[0]
   if world.classname != "worldspawn":
     raise TerraceError("the map does not begin with its worldspawn, which holds the terraces")
@@ -628,9 +651,10 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
     raise TerraceError("the city mask and the terrain map differ in size")
   segments = streets(across & mask, bounds)
   stood = []
-  brushes = lay(grid, segments, ground, random.Random(seed), stood)
-  if (cobbles or walls) and not models:
-    raise TerraceError("cobbles and walls are models, which need a directory to be written to")
+  designs = [] if terrace_list else None
+  brushes = lay(grid, segments, ground, random.Random(seed), stood, designs)
+  if (cobbles or walls or terrace_list) and not models:
+    raise TerraceError("cobbles, walls and designs are models, which need a directory to be written to")
   # the walls and the cobbles go by the ground's own tops, which the terraces are not among
   paved = pave(segments, list(ground_tops(world))) if cobbles else []
   # the clumps before the walls take the yards, where trees grow too
@@ -649,12 +673,24 @@ def build(entities, terrain, city, manifest, seed=1916, landmarks=(), fields=(),
     entities.append(wall)
   if models:
     entities += write_models(models, paved, yards, seed)
+  if terrace_list:
+    import terraced
+    full = os.path.abspath(terrace_list).replace(os.sep, "/")
+    if "/charts/" not in full:
+      raise TerraceError(f"{terrace_list} is not under a game data's charts/")
+    names = terraced.write_designs(models, seed)
+    terraced.write_list(terrace_list, names, terraced.records(designs))
+    entities.append(Entity({"classname": "misc_terraces", "list": full[full.index("/charts/") + 1:], "origin": "0 0 1000"}))
   return removed, len(brushes), sum(math.dist(*s) for s in segments)
 
 
 # what the texture is painted in: a house front's plaster, stone and brick, and its shutters
 WALLS = ((214, 198, 165), (196, 160, 108), (190, 172, 156), (168, 160, 146), (150, 92, 70), (205, 188, 170), (178, 140, 112),
          (222, 212, 188), (160, 148, 128))
+# a roof's tones, from house to house, before RICHNESS turns them up: (colour, weight). Tiles are fired clay, paler and rosier in
+# the west of Lorraine and redder in the east; slates are blue grey, or darker, or weathered
+TILES = (((150, 108, 92), 0.12), ((158, 104, 66), 0.30), ((138, 82, 62), 0.10), ((116, 84, 64), 0.30), ((108, 98, 86), 0.18))
+SLATES = (((82, 88, 100), 0.45), ((60, 66, 78), 0.30), ((110, 114, 120), 0.25))
 SHUTTERS = ((92, 112, 92), (120, 124, 128), (110, 80, 60), (86, 100, 126), (150, 150, 138))
 
 
@@ -666,6 +702,18 @@ def richer(colour, saturation: float, contrast: float):
   mean = colour.reshape(-1, 3).mean(axis=0)
   light = (colour * np.array((0.299, 0.587, 0.114), np.float32)).sum(axis=2, keepdims=True)
   return (mean + (light + (colour - light) * saturation - mean) * contrast).astype(np.float32)
+
+
+def write_specular(path, gloss, white=None):
+  """Writes the specular maps beside the texture at `path`, as `_spec.png` and `-winter_spec.png`: the reflectance in their red, green
+  and blue, alike everywhere, and the gloss in their alpha, which snow takes from winter's."""
+  import numpy as np
+  from PIL import Image
+  stem = os.path.splitext(path)[0]
+  colour = np.full(gloss.shape, REFLECTANCE, np.uint8)
+  for name, share in ((f"{stem}_spec.png", 1.0), (f"{stem}-winter_spec.png", 1.0 if white is None else 1.0 - white)):
+    alpha = np.round(np.clip(gloss * share, 0, 1) * 255).astype(np.uint8)
+    Image.merge("RGBA", tuple(Image.fromarray(x) for x in (colour, colour, colour, alpha))).save(name, optimize=True)
 
 
 def paint(path: str, seed: int = 1916):
@@ -682,7 +730,9 @@ def paint(path: str, seed: int = 1916):
 
   fine, broad, patchy = (tiling_noise(noise_rng, PIXELS, scale) for scale in (3, 90, 24))
 
-  def rect(left, top, width, tall, value=None, lift=None):
+  gloss = np.full((PIXELS, PIXELS), GLOSS["wall"], np.float32)
+
+  def rect(left, top, width, tall, value=None, lift=None, shine=None):
     """A rectangle in metres from the texture's top left, wrapping round in its width."""
     r0, r1 = max(int(round(top * k)), 0), min(int(round((top + tall) * k)), PIXELS)
     c0, c1 = int(round(left * k)), int(round((left + width) * k))
@@ -694,6 +744,8 @@ def paint(path: str, seed: int = 1916):
           colour[r0:r1, a:b] = value
         if lift is not None:
           height[r0:r1, a:b] = lift
+        if shine is not None:
+          gloss[r0:r1, a:b] = shine
 
   def shade(left, top, width, tall, factor):
     r0, r1 = max(int(round(top * k)), 0), min(int(round((top + tall) * k)), PIXELS)
@@ -705,10 +757,10 @@ def paint(path: str, seed: int = 1916):
     rect(x - 0.12, y - 0.14, w + 0.24, h + 0.22, stone, 0.04)
     for row in range(8):
       tone = 34 + 26 * row / 7 + rng.uniform(-4, 4)
-      rect(x, y + row * h / 8, w, h / 8 + 0.01, (tone * 0.85, tone * 0.98, tone * 1.18), -0.13)
+      rect(x, y + row * h / 8, w, h / 8 + 0.01, (tone * 0.85, tone * 0.98, tone * 1.18), -0.13, GLOSS["glass"])
     for part in ((x + w / 2 - 0.035, y, 0.07, h), (x, y + h * 0.3, w, 0.06), (x, y, w, 0.06), (x, y + h - 0.06, w, 0.06),
                  (x, y, 0.06, h), (x + w - 0.06, y, 0.06, h)):
-      rect(*part, (212, 208, 198), -0.08)
+      rect(*part, (212, 208, 198), -0.08, GLOSS["frame"])
     rect(x - 0.2, y - 0.34, w + 0.4, 0.2, (190, 180, 160), 0.09)
     rect(x + w / 2 - 0.09, y - 0.36, 0.18, 0.24, (204, 196, 178), 0.12)
     shade(x - 0.14, y - 0.14, w + 0.28, 0.09, 0.78)
@@ -803,8 +855,11 @@ def paint(path: str, seed: int = 1916):
       rect(x + 0.02, ground - wall, 0.11, wall, (84, 80, 74), 0.1)
       x += width
 
-  def roof(name, base, spread):
+  def roof(name, tones, spread):
     top, rows = (v / k for v in band(name))
+    # a tone to each house of the texture's ten, so that it changes at a party wall and not within a house
+    houses = [np.array(rng.choices([t for t, _ in tones], [w for _, w in tones])[0], np.float32) for _ in range(10)]
+    base_at = lambda j: houses[int((j % SPAN) // (SPAN / 10))]
     course, tile = 0.3, 0.24
     for i in range(int(rows / course) + 1):
       y = top + i * course
@@ -813,7 +868,7 @@ def paint(path: str, seed: int = 1916):
       tall = min(course, top + rows - y)
       j = -(i % 2) * tile / 2
       while j < SPAN - tile / 4:
-        tone = np.array(base, np.float32) * (1 + rng.uniform(-spread, spread))
+        tone = base_at(j + tile / 2) * (1 + rng.uniform(-spread, spread))
         rect(j, y, tile + 0.01, tall, tone, 0.0)
         j += tile
       r0, r1 = int(round(y * k)), int(round((y + tall) * k))
@@ -824,22 +879,24 @@ def paint(path: str, seed: int = 1916):
     for _ in range(260):
       j, i = rng.uniform(0, SPAN), rng.randrange(int(rows / course))
       rect(j, top + i * course + 0.05, tile * rng.uniform(0.8, 2.2), course - 0.05,
-           np.array(base, np.float32) * rng.uniform(1.18, 1.4), 0.06)
+           base_at(j) * rng.uniform(1.18, 1.4), 0.06)
     for j in np.arange(0, SPAN - 0.01, 0.42):
-      rect(j, top, 0.4, 0.24, np.array(base, np.float32) * rng.uniform(0.95, 1.3), 0.14)
+      rect(j, top, 0.4, 0.24, base_at(j) * rng.uniform(0.95, 1.3), 0.14)
       shade(j + 0.38, top, 0.04, 0.24, 0.55)
     shade(0, top + 0.24, SPAN, 0.08, 0.6)
     r0, r1 = int(top * k), int((top + rows) * k)
+    gloss[r0:r1] = GLOSS[name]
     snow[r0:r1] = 0.86
-    colour[r0:r1] *= (1 + 0.14 * broad[r0:r1] + 0.07 * patchy[r0:r1])[..., None]
-    moss = np.clip((patchy[r0:r1] + 0.6 * fine[r0:r1] - 1.0) * 0.9, 0, 0.7)[..., None]
+    # the large-scale mottle of a roof is a third of what it was: it ran over the party walls as camouflage from the air
+    colour[r0:r1] *= (1 + 0.047 * broad[r0:r1] + 0.023 * patchy[r0:r1])[..., None]
+    moss = np.clip((0.33 * patchy[r0:r1] + 0.6 * fine[r0:r1] - 0.6) * 0.9, 0, 0.7)[..., None]
     colour[r0:r1] += (np.array((104, 108, 66), np.float32) - colour[r0:r1]) * moss
 
   front("front3", 3, False)
   front("front2", 2, False)
   front("rear", 3, True)
-  roof("tile", (150, 84, 62), 0.16)
-  roof("slate", (82, 88, 100), 0.12)
+  roof("tile", TILES, 0.12)
+  roof("slate", SLATES, 0.10)
   top, rows = (v / k for v in band("gable"))
   x = 0.0
   while x < SPAN - 0.01:
@@ -858,7 +915,9 @@ def paint(path: str, seed: int = 1916):
   height = ndimage.gaussian_filter(height, (1.3, 1.3), mode="wrap") * 1.8
   height += 0.0025 * ndimage.gaussian_filter(fine, 0.8) + 0.006 * ndimage.gaussian_filter(patchy, 2.0)
 
-  write_texture(path, colour, height, snow * (1 + 0.1 * broad), k)
+  snow = snow * (1 + 0.1 * broad)
+  write_texture(path, colour, height, snow, k)
+  write_specular(path, gloss, np.clip(snow, 0, 0.96))
 
 
 def paint_cobbles(path: str, seed: int = 1916):
@@ -914,6 +973,7 @@ def paint_cobbles(path: str, seed: int = 1916):
   white = np.clip(lying, 0, 0.94)[..., None]
   save_picture(colour * (1 - white) + np.array((214, 220, 230), np.float32) * white, f"{stem}-winter{extension}")
   save_picture(normal_map(height * (1 - 0.6 * white[..., 0]), k) * 255, f"{stem}-winter_norm{extension}")
+  write_specular(path, np.full(height.shape, GLOSS["cobbles"], np.float32), white[..., 0])
 
 
 def parse_args(argv=None):
@@ -931,6 +991,8 @@ def parse_args(argv=None):
   p.add_argument("--walls", action="store_true", help="wall in a back yard behind each terrace that has room for one")
   p.add_argument("--models", metavar="DIR", help="where to write the models of the cobbles and the walls, a directory "
                                                  "under the game data's models/")
+  p.add_argument("--list", metavar="FILE", help="draw the terraces as designs of a few models, from this list, which is written under the game "
+                                                "data's charts/, and stand solids that are not drawn for them: the models are written under --models")
   p.add_argument("--trees", metavar="IMAGE", help="write the mask of the clumps of trees in the city's open ground here, "
                                                   "over the ground's extent")
   p.add_argument("--seed", type=int, default=1916)
@@ -956,7 +1018,7 @@ def main(argv=None) -> int:
     entities = read_piped_map(args.input, TerraceError)
     removed, stood, length = build(entities, terrain, city, manifest, args.seed, args.landmark,
                                    sceneryfu.aerodrome_fields(args.fields), args.field_margin, args.keep_out,
-                                   args.cobbles, args.walls, args.trees, args.models)
+                                   args.cobbles, args.walls, args.trees, args.models, args.list)
     write_map(entities, args.output)
   except (TerraceError, sceneryfu.SceneryError, OSError) as e:
     print(f"terracefu: {e}", file=sys.stderr)
