@@ -33,6 +33,7 @@
 #define SURF_MATERIAL   0x1000
 #define SURF_PORTAL     0x2000
 #define SURF_REFLECT    0x4000
+#define SURF_METAL      0x10000
 
 #define SURF_MASK_SUBVIEW     (SURF_PORTAL | SURF_REFLECT)
 #define SURF_MASK_BLEND       (SURF_BLEND_33 | SURF_BLEND_66 | SURF_BLEND_100)
@@ -70,6 +71,12 @@
 #define STAGE_ENVMAP_SKY    (1 << 25)
 #define STAGE_DETAIL        (1 << 26)
 #define STAGE_DRAW          (1 << 30)
+
+// The stages that a material folds into its base pass (MATERIAL_FOLD_*), as `material.fold` has them.
+#define FOLD_DARKEN_0       (1 << 0)
+#define FOLD_DARKEN_1       (1 << 1)
+#define FOLD_DETAIL         (1 << 2)
+#define FOLD_DETAIL_COLOR   (1 << 3)
 
 const float PI = 3.141592653589793115997963468544185161590576171875;
 const float TWO_PI = PI * 2.0;
@@ -152,6 +159,15 @@ layout (set = SAMPLER_SET, binding = BINDING_SAMPLER_SKY) uniform samplerCube te
  */
 vec3 skyColorToward(in vec3 dir) {
   const vec3 sky = skyLight(texture(textureSky, vec3(-dir.x, dir.y, dir.z)).rgb, dir);
+  return mix(sky, fogColor.rgb, skyFogFactor(dir));
+}
+
+/**
+ * @return The sky's color in the direction, from the mip level that is a blur of it, for a surface that mirrors the
+ * sky less sharply the duller it is. It is not hazed toward the fog beyond the horizon: the sky is.
+ */
+vec3 skyColorTowardLod(in vec3 dir, in float lod) {
+  const vec3 sky = skyLight(textureLod(textureSky, vec3(-dir.x, dir.y, dir.z), lod).rgb, dir);
   return mix(sky, fogColor.rgb, skyFogFactor(dir));
 }
 
@@ -240,11 +256,6 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
   float roughness;
 
   /**
-   * @brief The material hardness.
-   */
-  float hardness;
-
-  /**
    * @brief The material specularity: the sharpness of its highlight, which the specularmap's
    * alpha scales per texel (see sampleMaterialSpecular).
    */
@@ -326,6 +337,13 @@ layout (std140, set = UNIFORM_SET, binding = BINDING_UNIFORMS_MATERIAL) uniform 
    * @brief A detail stage's map: the world position of its north-west corner, and the share of the map that a world unit is.
    */
   float detailX, detailY, detailScale;
+
+  /**
+   * @brief The folded stages that draw (FOLD_*), and for each of the two that darken the ground, the scale of its texture in
+   * xy, and its fade in zw, which is none where far is not past zero. A detail stage's own are above.
+   */
+  int fold;
+  vec4 foldDarken[2];
 
 #if defined(MATERIAL_TINTS)
   /**
@@ -470,33 +488,32 @@ vec3 sampleMaterialNormal(in vec2 texcoord, in mat3 tbn) {
 
 /**
  * @brief Samples the specular map with Toksvig filtering.
- * @return The specular color in rgb, and the Blinn exponent in w.
- * @details The map's rgb is the specular color, scaled by the material's hardness. Its alpha is the
+ * @return The specular reflectance in rgb, encoded, and the Blinn exponent in w.
+ * @details The map's rgb is how much of the light that meets it head on the surface reflects: about
+ * 0.04, linear, for paint, cloth, wood and stone, and 0.5 and more for bare metal. Its alpha is the
  * gloss: it scales the material's specularity, so that the exponent is
  * `(1 + specularity * alpha)^4`, and one texture can hold metal, lacquer, linen and rubber, each
  * with a highlight of its own sharpness. The material's specularity is the sharpest, at alpha 1.
  * An opaque map, a JPEG's or one that the renderer derives from the diffusemap, shines at the
- * material's specularity throughout, as every map did before the alpha was read. The alpha is in
- * the sample that the color is, so the gloss costs no fetch: it is filtered and mipmapped with
- * the color, and Toksvig then lowers the exponent it gives where the normalmap varies, as far as it does
- * in the mip level that is on the screen: the ripples of water that a pixel far below spans average to a
- * normal that hardly tilts, and under a sharp highlight it flips the pixel from bright to dark each frame.
+ * material's specularity throughout. The alpha is in the sample that the color is, so the gloss
+ * costs no fetch: it is filtered and mipmapped with the color, and Toksvig then lowers the exponent
+ * it gives where the normalmap varies, as far as it does in the mip level that is on the screen: the
+ * ripples of water that a pixel far below spans average to a normal that hardly tilts, and under a
+ * sharp highlight it flips the pixel from bright to dark each frame.
  */
 vec4 sampleMaterialSpecular(in vec2 texcoord) {
   const vec4 texel = texture(textureMaterial, vec3(texcoord, 2));
 
-  vec4 specularmap;
-  specularmap.rgb = texel.rgb * material.hardness;
-
   vec3 roughness = vec3(vec2(material.roughness), 1.0);
-  vec3 normalmap0 = (textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0) * roughness;
-  const float lod = max(1.0, textureQueryLod(textureMaterial, texcoord).x);
-  vec3 normalmap1 = (textureLod(textureMaterial, vec3(texcoord, 1), lod).xyz * 2.0 - 1.0) * roughness;
+  const float lod = textureQueryLod(textureMaterial, texcoord).x;
+  vec3 normalmap0 = textureLod(textureMaterial, vec3(texcoord, 1), 0.0).xyz * 2.0 - 1.0;
+  vec3 normalmap1 = textureLod(textureMaterial, vec3(texcoord, 1), max(1.0, lod)).xyz * 2.0 - 1.0;
+  normalmap0 = unroundNormal(normalmap0, lod) * roughness;
+  normalmap1 = unroundNormal(normalmap1, lod) * roughness;
 
-  float power = pow(1.0 + material.specularity * texel.a, 4.0);
-  specularmap.w = power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power));
+  const float power = pow(1.0 + material.specularity * texel.a, 4.0);
 
-  return specularmap;
+  return vec4(texel.rgb, power * min(toksvigGloss(normalmap0, power), toksvigGloss(normalmap1, power)));
 }
 
 /**
@@ -565,10 +582,12 @@ void fogMaterialStage(inout vec4 color, in float viewDist, in vec3 modelPosition
 
   if (material.neutralColor < 0.0) {
     // an opaque stage replaces the base, so it is fogged as the base is, and fading, which it
-    // can not, it drops out
+    // can not, it drops out, in the variant that the stages are drawn with (see mesh_fs)
+#ifdef ALPHA_TEST
     if (fade < 0.5) {
       discard;
     }
+#endif
     color.rgb = mix(color.rgb, fogColor.rgb, fog);
     color.rgb = mix(color.rgb, skyColor(modelPosition), horizon);
   } else {

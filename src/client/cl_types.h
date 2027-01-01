@@ -480,6 +480,13 @@ typedef struct {
   uint32_t timeDemoStart;
 
   /**
+   * @brief When the last frame of a timedemo run began, in nanoseconds, and how many of its frames took
+   * each eighth of a millisecond, the last of them any longer time: for the slowest hundredth.
+   */
+  uint64_t timeDemoFrameStart;
+  uint32_t timeDemoFrameTimes[512];
+
+  /**
    * @brief Packets sent since the diagnostics last read and cleared it.
    */
   uint32_t packets;

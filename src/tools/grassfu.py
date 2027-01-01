@@ -79,7 +79,7 @@ def card_obj(name, height):
 
 
 def card_material(name, alpha_test):
-  return (f"{{\n\tdiffusemap {name}\n\troughness 1\n\thardness 0\n\tspecularity 0\n\tsurface \"alpha_test\"\n"
+  return (f"{{\n\tdiffusemap {name}\n\tspecularmap models/mapobjects/black\n\troughness 1\n\tspecularity 0\n\tsurface \"alpha_test\"\n"
           f"\talpha_test {alpha_test:g}\n}}\n")
 
 

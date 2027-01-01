@@ -32,7 +32,7 @@
  * narrower field of view, zoomed in, makes it as large on the screen as it is nearer. A wider field of view than the
  * reference counts for nothing, so that a distance is as the model's author gave it for the widest.
  */
-static float R_LodScale(const RenderView *view) {
+float R_LodScale(const RenderView *view) {
   return Clampf(tanf(Radians(view->fov.y)) / R_LOD_FOV_TAN, .05f, 1.f);
 }
 
@@ -130,7 +130,7 @@ static bool R_EntityBeyondHorizon(const RenderView *view, const RenderEntity *e)
  * the world, the view's own, or a view model does not.
  */
 static bool R_EntityHasLod(const RenderView *view, const RenderEntity *ent) {
-  return IS_MESH_MODEL(ent->model) && ent->model->mesh->numLods && view->type != VIEW_PLAYER_MODEL &&
+  return r_drawMeshLod->integer && IS_MESH_MODEL(ent->model) && ent->model->mesh->numLods && view->type != VIEW_PLAYER_MODEL &&
          !(ent->effects & (EF_WORLD | EF_SELF | EF_WEAPON));
 }
 

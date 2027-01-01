@@ -40,11 +40,11 @@ import sys
 import numpy as np
 
 import mapfile
-from toolcommon import load_gray, load_rgb, open_image, save_image, smoothstep
+from toolcommon import load_gray, load_rgb, open_image, reflectance, save_image, smoothstep
 
 from . import country, par
 from .front import FRONT, Front
-from .window import Window, keyed_normal, remembered
+from .window import Window, keyed_normal, remembered, remembered_of
 from .roadwidths import ROAD_MAIN_OVER, ROAD_NOMINAL, ROAD_SQUARE, RoadWidths, from_arguments, narrowed_roads
 
 PRESETS = {
@@ -959,7 +959,7 @@ def at_texels(image, pixels, order: int = 1):
   # the seasons of a tile read the same image at the same texels: an input is not changed, so it is sampled once for the four
   if win.whole:
     return sample()
-  return remembered(("texels", image.__array_interface__["data"][0], image.shape, image.strides, order, win.key()), sample)
+  return remembered_of(image, ("texels", order, win.key()), sample)
 
 
 LATTICES = {}  # what a generator drew for a lattice, by the generator's state: the lattice, its measure, and the state it left the generator in
@@ -1775,7 +1775,7 @@ def ground(heights, terrain, size, z_range, pixels: int, preset: dict, seed: int
     paint(banks * 0.8, preset["wet_meadow"])
     del banks
     if "meadows" in preset:
-      country.meadows(colour, heights, rivers, size, z_range, preset, seed, win)
+      country.meadows(colour, heights, rivers, size, z_range, preset, seed, win, measures)
     if "shingle" in preset:
       bed = smoothstep(0.1, 0.2, rivers) * (1.0 - smoothstep(0.42, 0.55, rivers))
       paint(bed * (0.82 + 0.18 * noise(np.random.default_rng(seed + 59), pixels, big, 14.0, win)), preset["shingle"])
@@ -2340,7 +2340,7 @@ def _run(args) -> int:
       if args.normalmap:
         save(normal, args.normalmap, args.quality)
       if args.specularmap:
-        save(specular, args.specularmap, args.quality)
+        save(reflectance(specular), args.specularmap, args.quality)
       del normal, specular
       if args.height_image:
         save_height(height, args.height_image, args.height_quality)

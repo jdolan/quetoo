@@ -23,7 +23,7 @@
 #include "cg_aces_menu.h"
 
 #include "AcesMainViewController.h"
-#include "AircraftViewerViewController.h"
+#include "cg_aces_preview.h"
 #include "HomeViewController.h"
 #include "PlayerModelView.h"
 #include "DebriefViewController.h"
@@ -78,7 +78,7 @@ static bool installed;
 
 /**
  * @brief The main menu, between whose menus the respawn menu shows; the respawn menu; the debrief, which
- * shows before it once a flight is over, and whether it is to; the aircraft viewer; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
+ * shows before it once a flight is over, and whether it is to; when the pilot died, or began to wait to join, or 0 while they fly; whether the menu was opened for this wait; whether
  * it has been seen since it was opened, after which Escape may hide it; and whether the match is over, and
  * the debrief is its.
  */
@@ -87,7 +87,6 @@ static struct {
   RespawnViewController *respawn;
   DebriefViewController *debrief;
   bool debriefing;
-  AircraftViewerViewController *viewer;
   uint32_t died, rested;
   bool respawnOpened, respawnShown;
   bool intermission;
@@ -117,6 +116,8 @@ static struct {
   { .name = "cg_thirdPersonY", .value = "0" },
   { .name = "cg_thirdPersonZ", .value = "3.5" },
   { .name = "cg_fovZoomMin", .value = "30" },
+  // over open country hardly a block hides another, and the queries that would find it are work for nothing
+  { .name = "r_occlude", .value = "0" },
   { .name = "r_shadowDirectionalCascades", .value = "6" },
   { .name = "r_shadowDirectionalDistance", .value = "2048" },
   // the sun on the fields and the clouds runs past what the display shows, where Quetoo's lights
@@ -171,72 +172,6 @@ RespawnViewController *Cg_Respawn(void) {
   }
 
   return module.respawn;
-}
-
-/**
- * @brief Closes the aircraft viewer, if it is open, and so shows the menus that it stands over.
- */
-static void Cg_CloseAircraftViewer(void) {
-
-  if (module.viewer && cgi.TopViewController() == (ViewController *) module.viewer) {
-    cgi.PopViewController();
-  }
-}
-
-/**
- * @brief Opens the aircraft viewer over the menus: `viewAircraft [aircraft[/livery] [yaw [pitch [zoom]]]]`; or
- * closes it: `viewAircraft exit`.
- * The aircraft is the pilot's own, as their `aircraft` setting names it, if none is named. A yaw
- * stands it at that yaw, as a drag does, and a pitch and a zoom place the camera.
- */
-static void Cg_ViewAircraft_f(void) {
-
-  if (!Str_CaseCompare(cgi.Argv(1), "exit")) {
-    Cg_CloseAircraftViewer();
-    cgi.SetKeyDest(KEY_UI);
-    return;
-  }
-
-  if (!module.viewer) {
-    module.viewer = (AircraftViewerViewController *) $((ViewController *) alloc(AircraftViewerViewController), init);
-  }
-
-  const char *aircraft = cgi.Argv(1);
-  $(module.viewer, setAircraft, *aircraft ? aircraft : cgi.GetCvar("aircraft")->string);
-
-  AircraftModelView *model = module.viewer->model;
-
-  if (*cgi.Argv(2)) {
-    model->turning = false;
-    model->yaw = strtof(cgi.Argv(2), NULL);
-  }
-
-  // as far as a drag pitches it, and as near and far as the mouse wheel brings it
-  if (*cgi.Argv(3)) {
-    model->pitch = Clampf(strtof(cgi.Argv(3), NULL), -AIRCRAFT_MODEL_VIEW_MAX_PITCH, AIRCRAFT_MODEL_VIEW_MAX_PITCH);
-  }
-
-  if (*cgi.Argv(4)) {
-    model->zoom = Clampf(strtof(cgi.Argv(4), NULL), AIRCRAFT_MODEL_VIEW_MIN_ZOOM, AIRCRAFT_MODEL_VIEW_MAX_ZOOM);
-  }
-
-  if (cgi.TopViewController() != (ViewController *) module.viewer) {
-    cgi.PushViewController((ViewController *) module.viewer);
-  }
-
-  cgi.SetKeyDest(KEY_UI);
-}
-
-/**
- * @brief Closes the aircraft viewer as the game takes the keys back: it
- * shows over the menus, which Escape hides, and would else be left among them. The console, which a
- * pilot tuning the picture types in, leaves it open.
- */
-static void Cg_UpdateAircraftViewer(void) {
-
-  if (cgi.GetKeyDest() == KEY_GAME) {
-    Cg_CloseAircraftViewer();
-  }
 }
 
 /**
@@ -630,8 +565,6 @@ static void Cg_SceneWillPopulate_Aces(const ClientFrame *frame) {
 
   Cg_UpdateRespawn();
 
-  Cg_UpdateAircraftViewer();
-
   Cg_UpdateSecondaryMenu();
 
   Cg_UpdateMusic();
@@ -720,6 +653,11 @@ static bool Cg_ParseServerCommand_Aces(int32_t cmd) {
     case AE_SPLASH:
       Cg_BulletSplash(cgi.ReadPosition());
       break;
+    case AE_TREE: {
+      const Vec3 point = cgi.ReadPosition();
+      Cg_TreeStruck(point, cgi.ReadByte());
+      break;
+    }
     case AE_BURST: {
       const Vec3 origin = cgi.ReadPosition();
       const float scale = Pm_BombScale(Pm_Bomb(cgi.ReadByte()));
@@ -1212,7 +1150,6 @@ void Cg_Module_Init(void) {
   cgi.AddCmd("wakes", Cg_Wakes_f, CMD_CGAME, "Reports the propeller wakes that are held, and the nearest to the view.");
   cgi.AddCmd("nextAircraft", Cg_NextAircraft_f, CMD_CGAME, "Choose the next aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
   cgi.AddCmd("prevAircraft", Cg_PrevAircraft_f, CMD_CGAME, "Choose the previous aircraft that your team flew. With cheats enabled, you fly it at once, in place.");
-  cgi.AddCmd("viewAircraft", Cg_ViewAircraft_f, CMD_CGAME, "Open the aircraft viewer, which shows an aircraft in a light of its own, to turn and look about: viewAircraft [aircraft[/livery] [yaw [pitch [zoom]]]]. Your own aircraft if none is named. viewAircraft exit closes it.");
   cgi.AddCmd("nextLivery", Cg_NextLivery_f, CMD_CGAME, "Choose the next livery of your aircraft, which you wear at once.");
   cgi.AddCmd("prevLivery", Cg_PrevLivery_f, CMD_CGAME, "Choose the previous livery of your aircraft, which you wear at once.");
 
@@ -1284,6 +1221,7 @@ void Cg_Module_Init(void) {
     Cg_InstallControls();
     Cg_InstallEntities();
     Cg_InstallView();
+    Cg_InstallPreview();
 
     Cg_ClientBounds = Cg_ClientBounds_Aces;
     Cg_OffersPlayerModel = Cg_OffersPlayerModel_Aces;
@@ -1359,12 +1297,11 @@ void Cg_Module_Shutdown(void) {
   module.respawn = release(module.respawn);
   module.debrief = release(module.debrief);
   module.debriefing = module.intermission = false;
-  module.viewer = release(module.viewer);
   module.respawnOpened = module.respawnShown = false;
   module.died = 0;
 
   // the renderer may free the aircraft's media before a level loads them anew, as `r_restart` does at the menus, and
-  // the viewer would draw what was freed
+  // a view would draw what was freed
   Cg_ClearAircraft();
 
   for (size_t i = 0; i < lengthof(defaults); i++) {

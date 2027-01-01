@@ -161,6 +161,32 @@ static TableCellView *cellForColumnAndRow(const TableView *tableView, const Tabl
   return cell;
 }
 
+/**
+ * @brief Shows the rows. While their count holds, the cells are kept, and only their texts are set: new cells are all
+ * styled anew, which takes long enough to drop a frame, on the view that is there to show the frame rate.
+ */
+static void showRows(DiagnosticsView *self) {
+
+  TableView *table = (TableView *) self;
+
+  if (table->rows->count != self->numRows) {
+    $(table, reloadData);
+    return;
+  }
+
+  for (size_t i = 0; i < self->numRows; i++) {
+
+    const TableRowView *row = $(table->rows, objectAtIndex, i);
+    const TableCellView *name = $(row->cells, objectAtIndex, 0);
+    const TableCellView *value = $(row->cells, objectAtIndex, 1);
+
+    $(name->text, setText, self->rows[i].name);
+    $(value->text, setText, self->rows[i].value);
+  }
+
+  $((View *) self, setNeedsLayout);
+}
+
 #pragma mark - View
 
 /**
@@ -231,7 +257,7 @@ static void updateBindings(View *self, ident data) {
       this->refreshTime = now;
 
       refresh(this, (const ClientFrame *) data);
-      $((TableView *) self, reloadData);
+      showRows(this);
     }
   }
 

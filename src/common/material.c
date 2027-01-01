@@ -105,6 +105,8 @@ static MaterialHint surfaceHints[] = {
   { .keyword = "material", .flag = SURF_MATERIAL },
   { .keyword = "portal", .flag = SURF_PORTAL },
   { .keyword = "reflect", .flag = SURF_REFLECT },
+  { .keyword = "lod", .flag = SURF_LOD },
+  { .keyword = "metal", .flag = SURF_METAL },
 };
 
 /**
@@ -821,7 +823,6 @@ static Material *Material_Alloc(const char *name, AssetContext context) {
   mat->context = context;
 
   mat->roughness = MATERIAL_ROUGHNESS;
-  mat->hardness = MATERIAL_HARDNESS;
   mat->specularity = MATERIAL_SPECULARITY;
   mat->parallax = MATERIAL_PARALLAX;
   mat->parallaxPlane = MATERIAL_PARALLAX_PLANE;
@@ -927,15 +928,6 @@ Material *Material_Load(const char *name, AssetContext context) {
       } else if (m->roughness < 0.f) {
         Material_Warn(m, &parser, "Invalid roughness value, must be >= 0.0");
         m->roughness = MATERIAL_ROUGHNESS;
-      }
-
-    } else if (!Str_Compare(token, "hardness")) {
-
-      if (Parse_Primitive(&parser, PARSE_NO_WRAP, PARSE_FLOAT, &m->hardness, 1) != 1) {
-        Material_Warn(m, &parser, "No hardness specified");
-      } else if (m->hardness < 0.f) {
-        Material_Warn(m, &parser, "Invalid hardness value, must be >= 0.0");
-        m->hardness = MATERIAL_HARDNESS;
       }
 
     } else if (!Str_Compare(token, "specularity")) {
@@ -1048,7 +1040,7 @@ void Material_Path(const char *name, char *path, size_t len, AssetContext contex
  * @brief Resolves the path of the specified asset by name within the given context.
  */
 static bool Material_ResolveAsset(Asset *asset, AssetContext context) {
-  const char *extensions[] = { "png", "jpg", "tga" };
+  const char *extensions[] = { "png", "jpg", "tga", "jxl" };
   char name[MAX_QPATH];
 
   Asset_Path(asset->name, name, sizeof(name), context);
@@ -1638,9 +1630,6 @@ static void Material_Write(const Material *material, File *file) {
 
   if (material->roughness != MATERIAL_ROUGHNESS) {
     Fs_Print(file, "\troughness %0.2f\n", material->roughness);
-  }
-  if (material->hardness != MATERIAL_HARDNESS) {
-    Fs_Print(file, "\thardness %0.2f\n", material->hardness);
   }
   if (material->specularity != MATERIAL_SPECULARITY) {
     Fs_Print(file, "\tspecularity %0.2f\n", material->specularity);

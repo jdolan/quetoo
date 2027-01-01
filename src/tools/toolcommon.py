@@ -136,6 +136,12 @@ def normal_map(height, texels_per_metre: float):
   return n * 0.5 + 0.5
 
 
+def reflectance(shine, specularity: float = 1.0, gloss=1.0):
+  """What a specularmap holds for a surface that is to shine by `shine`, from 0 to 1, at the peak of its highlight: the engine scales a
+  highlight by `(p + 2) / 8`, where its exponent p is `(1 + specularity * gloss)^4`, so that the map holds that much less, encoded."""
+  return shine * (8.0 / ((1.0 + specularity * gloss) ** 4 + 2.0)) ** (1.0 / 2.2)
+
+
 def save_image(image, path, **options):
   """Saves the PIL `image` as `path`, in the format that its extension says, under a name of its own first and then renamed, so that no one who reads `path`
   while it is being written reads half of it: quemap, which sizes a map's textures, runs beside the painter."""
@@ -154,12 +160,12 @@ def save_picture(array, path):
   save_image(Image.fromarray((np.clip(array, 0, 255)).astype(np.uint8)), path, quality=90)
 
 
-def write_texture(path, colour, height, snow, texels_per_metre, shine=None):
+def write_texture(path, colour, height, snow, texels_per_metre, shine=None, specularity=1.0):
   """Writes a texture, its normal map, and both again for winter, to `path`, `_norm` beside it, `-winter` and
   `-winter_norm`. `colour` is from 0 to 255, `height` in metres, and `snow` how much of each texel winter whitens, from 0
   to 1: where it lies the relief is softened too. With `shine`, an array whose first two layers say how brightly and how
   sharply each texel shines, from 0 to 1, also the specular maps `_spec.png` and `-winter_spec.png`: brightness in
-  their red, green and blue, and gloss in their alpha."""
+  their red, green and blue, as its `reflectance` by the material's `specularity`, and gloss in their alpha."""
   import os
   import numpy as np
   stem, extension = os.path.splitext(path)
@@ -172,7 +178,8 @@ def write_texture(path, colour, height, snow, texels_per_metre, shine=None):
   if shine is not None:
     from PIL import Image
     for name, share in ((f"{stem}_spec.png", 1.0), (f"{stem}-winter_spec.png", 1.0 - white[..., 0])):
-      layers = [Image.fromarray(np.round(np.clip(shine[..., i] * share, 0, 1) * 255).astype(np.uint8)) for i in (0, 1)]
+      bright, gloss = (np.clip(shine[..., i] * share, 0, 1) for i in (0, 1))
+      layers = [Image.fromarray(np.round(x * 255).astype(np.uint8)) for x in (reflectance(bright, specularity, gloss), gloss)]
       Image.merge("RGBA", (layers[0], layers[0], layers[0], layers[1])).save(name, optimize=True)
 
 

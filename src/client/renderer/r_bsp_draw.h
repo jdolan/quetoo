@@ -24,6 +24,15 @@
 #include "r_types.h"
 
 #if defined(__R_LOCAL_H__)
+int32_t R_BspBlockLod(const RenderView *view, const RenderBspBlock *block);
+
+/**
+ * @return True if the draw elements are those to draw of their block, where the view has it at the level.
+ */
+static inline bool R_IsBspLod(const RenderBspDrawElements *draw, int32_t lod) {
+  return draw->lod == Mini(lod, draw->numLods);
+}
+
 void R_InitBspPipeline(void);
 void R_ShutdownBspPipeline(void);
 void R_UpdateBspPipeline(void);

@@ -38,7 +38,7 @@
 #include <Objectively/RESTClient.h>
 #include <Objectively/Vector.h>
 
-#define CGAME_API_VERSION 82
+#define CGAME_API_VERSION 84
 
 /**
  * @brief The client game import struct imports engine functionailty to the client game.
@@ -1077,6 +1077,14 @@ typedef struct {
   RenderMaterial *(*LoadMaterial)(const char *name, AssetContext context);
 
   /**
+   * @brief Loads the material as `LoadMaterial` does, or, if it is loaded, reads its file and its textures again.
+   * @param name The material name.
+   * @param context The asset context.
+   * @return The material, which is the one that was loaded, and that models hold, but whose `def` is replaced.
+   */
+  RenderMaterial *(*ReloadMaterial)(const char *name, AssetContext context);
+
+  /**
    * @brief Returns the first `STAGE_LIGHT` stage of the material, or `NULL`.
    * @param material The material.
    * @return The light stage, or `NULL`.
@@ -1217,6 +1225,21 @@ typedef struct {
    * @brief Draws the player model view.
    */
   void (*DrawPlayerModelView)(RenderView *view);
+
+  /**
+   * @brief Draws a material as the world is drawn, on a square of 256 units in the XZ plane about the origin, which faces -Y, and
+   * exposes and tone maps it into the view's `postFramebuffer`.
+   * @param view The view, whose lights MUST have `R_LIGHT_NO_SHADOW`.
+   * @param scale The world units that a texel of the diffusemap covers, as a map's texture scale.
+   * @param sky The name of the sky that lights the square and that metal mirrors, or empty for a grey one.
+   */
+  void (*DrawMaterialView)(RenderView *view, RenderMaterial *material, float scale, const char *sky);
+
+  /**
+   * @brief Writes the frame last rendered to the path, a `.png` in the write directory, before it returns.
+   * @return True if it was written.
+   */
+  bool (*SaveScreenshot)(const char *path);
 
   /**
    * @brief Draw 3D lines between the given point pairs.

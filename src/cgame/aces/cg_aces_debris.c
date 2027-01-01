@@ -127,6 +127,12 @@ static int32_t nextFire;
 static SoundSample *crashSample, *fireSample, *splashSample;
 
 /**
+ * @brief An aircraft's meeting a tree, a trunk's or a crown's, which is a recording of a tree falling, from its crack. See
+ * `sounds/aircraft/tree/SOURCES.md` in the game's data.
+ */
+static SoundSample *treeSample;
+
+/**
  * @brief The gain of a fire of spilled fuel, as it roars at its height, which dies down with it.
  */
 #define CG_FIRE_GAIN .8f
@@ -165,6 +171,27 @@ void Cg_LoadDebris(void) {
   crashSample = cgi.LoadSample(CG_CRASH_SAMPLE, ASSET_CONTEXT_SOUNDS);
   fireSample = cgi.LoadSample(CG_FIRE_SAMPLE, ASSET_CONTEXT_SOUNDS);
   splashSample = cgi.LoadSample(CG_SPLASH_SAMPLE, ASSET_CONTEXT_SOUNDS);
+
+  treeSample = cgi.LoadSample("aircraft/tree/crash", ASSET_CONTEXT_SOUNDS);
+}
+
+/**
+ * @see cg_aces.h
+ */
+void Cg_TreeStruck(const Vec3 point, float speed) {
+
+  SoundSample *sample = treeSample;
+  if (!sample) {
+    return;
+  }
+
+  // a touch is quiet, and a fighter at speed through the crown of an oak is loud
+  Cg_AddSample(cgi.stage, &(const SoundPlaySample) {
+    .origin = point,
+    .sample = sample,
+    .pitch = RandomRangef(.94f, 1.06f),
+    .gain = Clampf(.35f + speed / 70.f, .4f, 1.f),
+  });
 }
 
 /**

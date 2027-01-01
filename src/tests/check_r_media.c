@@ -291,7 +291,7 @@ static Cvar **uniformVariables[] = {
   &r_ambient, &r_modulate, &r_saturation, &r_caustics, &r_ambientOcclusion,
   &r_lightingDistance, &r_drawWireframe, &r_parallaxShadow, &r_shadowQuality,
   &r_parallaxQuality, &r_parallaxShadowQuality, &r_parallax, &r_alphaTest,
-  &r_roughness, &r_hardness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
+  &r_roughness, &r_specularity, &r_fog, &r_fogNear, &r_fogFar,
   &r_horizonDistance, &r_cloudShadows,
 };
 static TestCvarStub uniformStubs[lengthof(uniformVariables)];

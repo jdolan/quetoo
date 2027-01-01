@@ -21,7 +21,7 @@ fades the land into the sky over the last stretch before the walls. Needs numpy,
 
 import sys
 
-from mapfile import FACE_LINE, MapError, SKY, add_pipe_arguments, block_size, brush_planes, brush_vertices, read_piped_map, write_map
+from mapfile import FACE_LINE, MapError, SKY, add_pipe_arguments, brush_planes, brush_vertices, read_piped_map, write_map
 
 from .brushes import TerrainError, WALL, build_terrain, grid_lines, sky_box, terrain_brushes, texture_axes
 
@@ -299,9 +299,11 @@ def run(args) -> int:
       if key == "classname":
         raise TerrainError("the worldspawn's classname is not a key to set")
       world.keys[key] = value
-    x0, x1 = terrain.xs[0], terrain.xs[-1]
     low, high = terrain.bounds()
-    world.keys["block_size"] = str(block_size((x0 - args.wall, x0 - args.wall, base), (x1 + args.wall, x1 + args.wall, args.sky_box + args.wall)))
+    # the map and its trees in blocks of a kilometre: quemap leaves the sparse land about it in larger ones
+    # (unless the map's settings give one: a tall map, Grappa's, splits into more blocks than a BSP holds at a kilometre)
+    if not any(key == "block_size" for key, _ in args.key):
+      world.keys["block_size"] = "1024"
     write_map(entities, args.output)
   except (TerrainError, MapError, OSError, ImportError) as e:
     print(f"terrainfu ring: {e}", file=sys.stderr)

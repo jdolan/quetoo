@@ -11,6 +11,7 @@ noinst_HEADERS = \
 	face.h \
 	leakfile.h \
 	light.h \
+	lod.h \
 	manifest.h \
 	material.h \
 	patch.h \
@@ -38,6 +39,7 @@ quemap_SOURCES = \
 	face.c \
 	leakfile.c \
 	light.c \
+	lod.c \
 	main.c \
 	manifest.c \
 	map.c \

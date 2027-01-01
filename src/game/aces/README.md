@@ -74,7 +74,7 @@ There are eight maps, from 12 to 20 km across: **cappy**, on the Somme, **verdun
 **flanders**, **st-mihiel**, **grappa**, in Italy, and **london**, by night. Each team's pilots start at an
 aerodrome that it holds, on the field or in the air above it, according to their `spawn` setting. Between them
 the maps have thirty [scenarios](#scenarios) for a match, from the spring of 1915 to the autumn of 1918, and
-the sixteen missions of the British campaign.
+the nineteen missions of the British campaign.
 
 Bots fly too. They hunt enemies, defend teammates on their tails, and form flights behind a leader.
 A leader with nothing to fight takes a bomber or an observation plane of its team's bots that no other
@@ -134,7 +134,10 @@ guns, it strafes no field gun within a machine gun nest's reach, and comes in ac
 beyond it, not over the nest, as it does to a balloon that hangs low within a nest's reach; and it never
 strafes the anti-aircraft guns or the machine guns, which fire back, the one from 400 m to 4 km, all of a
 run in, and the other from 20 to 700 m, all of a pass, which seldom puts as many bullets into a gun as it
-takes to destroy it. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
+takes to destroy it. With none of those to go for, a bot with its guns strafes the enemy's lorries, cars of trains and
+vessels that it sees within 1.5 km, leading them as they move, as it does an aircraft that rolls: no more than three of a
+team at one road, none within a machine gun nest's reach, none of a civilian's, and none that a mission keeps for its
+player. A vehicle is never a reason to leave a fight. A bomber, with no guns of its own, as the Gotha G.V and the Handley Page O/400 are,
 flies with its bombs aboard to bomb the nearest of the enemy's guns, whatever flies about it, and its
 gunners defend it. A novice reckons where its bombs will fall by tens of metres, and an ace by a
 few. They look ahead for a collision, with a friend or an enemy, and break away from one, each to its
@@ -237,7 +240,7 @@ of `quetoo.cfg`. Change them under Controls, or with the `bind` command.
 | `camera` | | Cycles the camera |
 | `nextAircraft`, `prevAircraft` | | Step `aircraft` through your team's aircraft, by name, in their default liveries; with cheats enabled, you fly each at once |
 | `nextLivery`, `prevLivery` | | Step `aircraft` through your aircraft's liveries, which you wear at once |
-| `viewAircraft` | | Opens the aircraft viewer on your aircraft, or on one that you name; `viewAircraft exit` or Escape closes it |
+| `viewModel` | | Opens the model viewer, offline, on a model that you name, as `aircraft/fokker-dr1/voss`, or on all that a glob matches, as `aircraft/fokker*`. An aircraft is shown whole, and its Animate button moves its propellers, wheels and control surfaces; `viewModel exit` or Escape closes it |
 
 The auto-level is only ever engaged by you. Pulling a mixture or radiator lever takes it from its
 automatic setting for the rest of the flight.
@@ -1263,7 +1266,7 @@ holds a train, and the Entente's two convoys start from two of its fields on the
 
 Every match and the template hold the same traffic, whatever their year: each type serves from 1914 to 1918. The Liberty
 truck was in service in 1917 and 1918 alone, so until 1917 it stands in for the Entente's earlier lorries, the closest we
-have, as a stand-in aircraft does before its debut. The bots do not attack a vehicle.
+have, as a stand-in aircraft does before its debut. The bots strafe the enemy's vehicles when they have nothing else to do.
 
 A train is one marker, and a convoy one, on the screen and on the chart, as an artillery battery is, in the colour of
 friend or foe. The markers' view groups the cars and the lorries that stand within 30 and 50 metres of one another

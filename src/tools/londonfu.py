@@ -76,15 +76,24 @@ REARS = {"yellow": ((140, 116, 84), (150, 128, 92)), "red": ((132, 92, 70), (120
          "brown": ((108, 90, 70), (96, 82, 66)), "stucco": ((150, 128, 92), (126, 106, 82))}
 # what each surface shines with, as its specular map says it: how brightly, and how sharply, from 0 to 1 of the
 # material's specularity
-WALL = (0.45, 0.02)  # a broad, soft sheen, which the moon shows a city by
-STONE = (0.45, 0.1)
-PAINT = (0.4, 0.3)
-GLASS = (0.9, 1.0)
-SLATE = (0.65, 0.12)
-TILES = (0.45, 0.05)
-LEAD = (0.55, 0.2)
-SOIL = (0.25, 0.0)
-SPECULARITY = 8.0  # the sharpest highlight, at a gloss of 1
+SPECULARITY = 2.0  # the sharpest highlight, at a gloss of 1
+REFLECTANCE = 56 / 255  # what every surface reflects, 0.04 linear as 8 bits: stone, brick, slate, clay, plaster, paint and glass alike
+
+
+def shine(gloss):
+  """What a surface of this gloss shines with: the reflectance that is the same for every one, as the brightness that `reflectance` turns back into it at the
+  material's specularity, and its gloss."""
+  return (REFLECTANCE / (8.0 / ((1.0 + SPECULARITY * gloss) ** 4 + 2.0)) ** (1.0 / 2.2), gloss)
+
+
+WALL = shine(0.02)  # a broad, soft sheen, which the moon shows a city by
+STONE = shine(0.1)
+PAINT = shine(0.3)
+GLASS = shine(1.0)
+SLATE = shine(0.12)
+TILES = shine(0.05)
+LEAD = shine(0.2)
+SOIL = shine(0.0)
 
 
 class LondonError(ValueError):
@@ -517,7 +526,7 @@ def write_models(directory: str, seed: int = 1916):
   paint_details(os.path.join(directory, "details.jpg"), seed)
   for name in ("terraces", "details"):
     with open(os.path.join(directory, f"{name}.mat"), "w") as f:
-      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\thardness 1\n\tspecularity {SPECULARITY:g}\n}}\n")
+      f.write(f"{{\n\tdiffusemap {material}/{name}\n\troughness 1.3\n\tspecularity {SPECULARITY:g}\n}}\n")
   return [f"{root}/{name}.obj" for name in model_names()]
 
 
@@ -737,7 +746,7 @@ def paint(path: str, seed: int = 1916):
     colour[int(top * k):int((top + rows) * k)] = np.clip(mean + (part - mean) * gain, 0, 255)
   height = ndimage.gaussian_filter(height, (1.2, 1.2), mode="wrap") * 1.8
   height += 0.0022 * ndimage.gaussian_filter(fine, 0.8) + 0.005 * ndimage.gaussian_filter(patchy, 2.0)
-  write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k, canvas.shine)
+  write_texture(path, colour, height, canvas.snow * (1 + 0.1 * broad), k, canvas.shine, SPECULARITY)
 
 
 def material(name: str, seed: int = 1916):
@@ -796,7 +805,7 @@ def paint_details(path: str, seed: int = 1916):
                         for c in range(bands.shape[2])], axis=-1)
       tiled = np.tile(small, (int(QUARTER / span), int(QUARTER / span), 1))
       sheet[qv * half:(qv + 1) * half, qu * half:(qu + 1) * half] = tiled[..., 0] if part.ndim == 2 else tiled
-  write_texture(path, sheets[0], sheets[1], sheets[2], per_metre, sheets[3])
+  write_texture(path, sheets[0], sheets[1], sheets[2], per_metre, sheets[3], SPECULARITY)
 
 
 # the command

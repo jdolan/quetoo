@@ -62,11 +62,9 @@
 #define VEGETATION_ORCHARD_HEIGHT_MAX 5.f
 
 /**
- * @brief How far, in metres, a planted tree strays from its place in the row, each way, and the cell, in metres, that the
- * client game draws the orchard in.
+ * @brief How far, in metres, a planted tree strays from its place in the row, each way.
  */
 #define VEGETATION_ORCHARD_STRAY .3f
-#define VEGETATION_ORCHARD_CELL 256.f
 
 /**
  * @return The finished value of the splitmix64 generator for `z`, which is a good hash of it.
@@ -256,10 +254,9 @@ typedef struct {
   float steepest;
 
   /**
-   * @brief The seed of the tries, and the edge of the grid cells that the client game draws the trees together in.
+   * @brief The seed of the tries.
    */
   uint64_t seed;
-  float cell;
 
   /**
    * @brief Every tree placed, in the order of the tries.

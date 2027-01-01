@@ -179,6 +179,7 @@ typedef enum {
   AE_GROUND_GUNFIRE, // [position] muzzle, [short] bullet, [position] the bullet's velocity: a machine gun on the ground firing
   AE_HANGAR_DESTROYED, // [position] its middle, [byte] half its extent east to west in metres, [byte] half its extent north to south: a hangar blown up
   AE_VEHICLE_DESTROYED, // [position] its middle, [byte] half its extent east to west in metres, [byte] half its extent north to south: a vehicle, a train car or a vessel destroyed
+  AE_TREE, // [position] point, [byte] the speed in metres a second, to 255: an aircraft in a tree, a trunk's or a crown's, once for each meeting
 } GameAircraftEffect;
 
 /**

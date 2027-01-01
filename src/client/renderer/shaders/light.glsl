@@ -235,17 +235,48 @@ float sampleShadowAtlas(in Light light, in CommonVertex v, in CommonFragment f, 
 }
 
 /**
- * @brief Evaluates the Blinn specular term.
+ * @return The reflectance at an angle, by Schlick's law: it rises toward 1 at a grazing one, but not for a surface whose
+ * own is under 0.02, which no real material's is, so that a black specularmap reflects nothing at any angle.
+ * @param f0 The reflectance at normal incidence, linear.
+ * @param cosine The cosine between the view and the normal that mirrors it.
  */
-float blinn(in vec3 lightDir, in CommonFragment f) {
-  return pow(max(0.0, dot(normalize(lightDir + f.viewDir), f.normalSample)), f.specularSample.w);
+vec3 fresnelSchlick(in vec3 f0, in float cosine) {
+  const float c = 1.0 - clamp(cosine, 0.0, 1.0);
+  const float c2 = c * c;
+  const float f90 = clamp(50.0 * max(f0.r, max(f0.g, f0.b)), 0.0, 1.0);
+  return f0 + max(vec3(0.0), vec3(f90) - f0) * (c2 * c2 * c);
 }
 
 /**
- * @brief Evaluates the Blinn-Phong specular contribution for a light.
+ * @brief Evaluates the normalized Blinn-Phong specular contribution for a light, linear.
+ * @details The Blinn lobe as a distribution of microfacets, scaled by `(p + 2) / 2`, with Schlick's Fresnel and Smith's
+ * visibility term, by which the facets of a rough surface shadow and hide one another at a grazing angle. It reflects the
+ * same energy however sharp it is: a sharp highlight is small and bright, and a dull one wide and dim. The roughness that
+ * the visibility takes is the one whose lobe is as wide as the power's. The pi of the normalization is in the light's
+ * color, as it is for the diffuse.
+ * @param lightColor The light's color, linear, with its attenuation and shadow.
+ * @param lightDir The direction to the light.
  */
 vec3 blinnPhong(in vec3 lightColor, in vec3 lightDir, in CommonFragment f) {
-  return lightColor * f.specularSample.rgb * blinn(lightDir, f);
+
+  // no highlight of a light behind the surface, even for one that is lit from both sides
+  const float lambert = max(0.0, dot(lightDir, f.normalSample));
+
+  const vec3 halfDir = normalize(lightDir + f.viewDir);
+  const float cosine = max(0.0, dot(halfDir, f.viewDir));
+  const float power = f.specularSample.w;
+
+  // a normal that the normalmap turns away from the eye is seen edge on
+  const float viewCosine = max(0.0, dot(f.viewDir, f.normalSample));
+
+  const float a2 = 2.0 / (power + 2.0);
+  const float shadowing = viewCosine * sqrt(lambert * lambert * (1.0 - a2) + a2);
+  const float masking = lambert * sqrt(viewCosine * viewCosine * (1.0 - a2) + a2);
+  const float visibility = 0.5 / max(shadowing + masking, 0.0001);
+
+  const float lobe = (power + 2.0) / 2.0 * pow(max(0.0, dot(halfDir, f.normalSample)), power) * visibility;
+
+  return lightColor * fresnelSchlick(f.specularSample.rgb, cosine) * (lobe * lambert);
 }
 #endif
 
@@ -526,6 +557,46 @@ void fragmentDirectionalLighting(in CommonVertex v, inout CommonFragment f) {
 }
 
 /**
+ * @return The diffuse light of the directional lights, linear, on a fragment beyond lightingDistance: by the surface's
+ * own normal, without its material's maps or a specular, and with a single sample of the shadow maps.
+ */
+vec3 distantDirectionalLighting(in CommonVertex v) {
+
+  const bool isFacing = material.flags == STAGE_NONE && (material.surface & (SURF_MASK_BLEND | SURF_LIQUID)) == 0;
+  const vec3 normal = normalize(v.modelNormal);
+
+  vec3 diffuse = vec3(0.0);
+
+  for (int i = 0; i < numDirectionalLights; i++) {
+
+    float lambert = dot(directionalLights[i].direction.xyz, normal);
+    lambert = isFacing ? max(0.0, lambert) : abs(lambert);
+
+    if (lambert <= 0.0) {
+      continue;
+    }
+
+    float shadow = 1.0;
+
+#if defined(BINDING_SAMPLER_CLOUD_SHADOWS)
+    if (directionalLights[i].clouds > 0.0) {
+      shadow = sampleCloudShadow(v.modelPosition, directionalLights[i].clouds);
+    }
+#endif
+
+#if defined(BINDING_SAMPLER_DIRECTIONAL_SHADOWS)
+    if (shadow > 0.0) {
+      shadow *= sampleDirectionalShadowDistant(i, v.modelPosition, normal);
+    }
+#endif
+
+    diffuse += directionalLightColor(i) * lambert * shadow;
+  }
+
+  return diffuse;
+}
+
+/**
  * @brief Samples the material's normal and specular maps for the fragment, its specular color
  * decoded to linear.
  */
@@ -533,7 +604,9 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
 
   if ((material.flags & STAGE_LIGHTING_FLAT) == STAGE_LIGHTING_FLAT) {
     f.normalSample = normalize(v.normal);
-    f.specularSample = vec4(f.diffuseSample.rgb, pow(1.0 + material.specularity, 4.0));
+    // the reflectance that R_CreateSpecularmap derives from a diffusemap
+    const float power = pow(1.0 + material.specularity, 4.0);
+    f.specularSample = vec4(f.diffuseSample.rgb * pow(8.0 / (power + 2.0), 1.0 / 2.2), power);
   } else {
     f.normalSample = sampleMaterialNormal(f.parallax, mat3(v.tangent, v.bitangent, v.normal));
     f.specularSample = sampleMaterialSpecular(f.parallax);
@@ -543,37 +616,72 @@ void sampleFragmentMaterial(in CommonVertex v, inout CommonFragment f) {
   f.specularSample.rgb = toLinear(f.specularSample.rgb);
 }
 
+#if defined(FRAGMENT_SHADER)
 /**
- * @brief Computes full fragment lighting, blending down to vertex lighting as
- * fragment.viewDist passes lightingDistance. Directional lights reach every fragment, near
- * or far, so they are never blended down.
+ * @return The color with the sky's reflection added: along the reflected view, as sharp as the highlight is, and as
+ * much as the surface is glossy, by its reflectance and Schlick's law, and as little as it is shut from the open
+ * sky. Below the horizon it is the ground's light. It is brought most of the way to its own luminance, for
+ * steel that is grey and not the sky's blue.
+ * @param color The lit color, encoded.
+ * @param occlusion How much of the open sky the surface is shut from, from 0 to 1: a model's baked occlusion, or the world's voxel's.
+ */
+vec3 skyReflected(in vec3 color, in CommonFragment f, in float occlusion) {
+
+  const float weight = 1.0 - clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
+  if (weight <= 0.0) {
+    return color;
+  }
+
+  // the gloss is the specularmap's alpha
+  const float gloss = pow(texture(textureMaterial, vec3(f.parallax, 2)).a, 4.0);
+
+  // the normal and the view are in the eye's space; the sky is addressed in the world's, which the view's rotation carries
+  const vec3 reflected = transpose(mat3(view)) * reflect(-f.viewDir, f.normalSample);
+
+  // a sharp highlight is a sharp mirror, and a dull one a blur of the whole sky, at the sixth mip level
+  const float lod = clamp(7.0 - log2(f.specularSample.w + 1.0), 0.0, 6.0);
+
+  const vec3 sky = toLinear(skyColorTowardLod(reflected, lod));
+  vec3 reflection = mix(groundLight(), sky, smoothstep(-0.1, 0.1, reflected.z));
+  reflection = mix(vec3(dot(reflection, vec3(0.2126, 0.7152, 0.0722))), reflection, 0.15);
+
+  const vec3 fresnel = fresnelSchlick(f.specularSample.rgb, dot(f.normalSample, f.viewDir));
+
+  const vec3 added = fresnel * reflection * gloss * (1.0 - occlusion * ambientOcclusion) * weight;
+
+  return toGamma(toLinear(color) + added);
+}
+
+#endif
+
+/**
+ * @brief Computes full fragment lighting, blending down to vertex lighting, and to the directional lights by the
+ * surface's own normal, as fragment.viewDist passes lightingDistance.
  */
 void fragmentLightingLod(in CommonVertex v, inout CommonFragment f) {
 
   const float lightingLod = clamp((f.viewDist - lightingDistance) / LIGHTING_LOD_BLEND_DIST, 0.0, 1.0);
 
-  // The material is sampled here, once, and not on each side of the branch below: a texture's mip level
-  // comes from the neighboring fragments' texcoords, and where they take the other side, it is undefined.
-  // The directional lights then drew that as a thin ring about the viewer.
-  if (numDirectionalLights > 0 || lightingLod < 1.0) {
-    sampleFragmentMaterial(v, f);
-  }
-
+  // The material's maps are sampled only on this side of the branch, where a fragment whose neighbors take the other
+  // has no mip level that is defined. Such a one is at the blend's far end, where what is lit by them has no weight.
   if (lightingLod < 1.0) {
+    sampleFragmentMaterial(v, f);
+
     float angle = randomAngle(v.modelPosition);
     f.shadowSinCos = vec2(sin(angle), cos(angle));
 
     fragmentLighting(v, f);
-
-    f.ambient = mix(f.ambient, v.ambient, lightingLod);
-    f.diffuse = mix(f.diffuse, v.diffuse, lightingLod);
-    f.specular *= 1.0 - lightingLod;
+    fragmentDirectionalLighting(v, f);
   } else {
-    f.ambient = v.ambient;
-    f.diffuse = v.diffuse;
+    f.ambient = vec3(0.0);
+    f.diffuse = vec3(0.0);
     f.specular = vec3(0.0);
   }
 
-  fragmentDirectionalLighting(v, f);
+  if (lightingLod > 0.0) {
+    f.ambient = mix(f.ambient, v.ambient, lightingLod);
+    f.diffuse = mix(f.diffuse, v.diffuse + distantDirectionalLighting(v), lightingLod);
+    f.specular *= 1.0 - lightingLod;
+  }
 }
 #endif

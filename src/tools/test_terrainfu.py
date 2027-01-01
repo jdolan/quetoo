@@ -6,6 +6,7 @@ import re
 import tempfile
 import argparse
 import unittest
+import unittest.mock
 from fractions import Fraction
 from pathlib import Path
 
@@ -1423,6 +1424,35 @@ class GroundWritesNothingForTilesTest(unittest.TestCase):
       with self.assertRaises(SystemExit) as caught:
         terrainfu.main(["ground", "h.png", "o.jpg", "--size", "100", "100", "--z-range", "0", "10", flag, "x"])
       self.assertIn("terrainfu tiles", str(caught.exception))
+
+
+@unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
+class SampledArraysTest(unittest.TestCase):
+  """A tile's seasons share what they sample of an input, but never what another array held that lay at the same address."""
+
+  def setUp(self):
+    from terrainfu.window import MEMO
+    MEMO.clear()
+    self.addCleanup(MEMO.clear)
+
+  def test_a_freed_array_is_not_taken_for_the_next(self):
+    import numpy as np
+    from terrainfu.ground import at_texels
+    from terrainfu.window import Window
+    win = Window(64, (8, 40), (8, 40))
+    for k in range(50):  # each is freed as the next is made, and is often laid where it was
+      self.assertTrue((at_texels(np.full((257, 257), k, dtype=np.float32), win) == k).all())
+
+  def test_an_array_that_stands_is_sampled_once(self):
+    import numpy as np
+    from terrainfu import par
+    from terrainfu.ground import at_texels
+    from terrainfu.window import Window
+    image, win = np.random.default_rng(1).random((65, 65)).astype(np.float32), Window(64, (8, 40), (8, 40))
+    with unittest.mock.patch.object(par, "map_grid", wraps=par.map_grid) as sampled:
+      first, second = at_texels(image, win), at_texels(image, win)
+    self.assertEqual(1, sampled.call_count)
+    self.assertTrue((first == second).all())
 
 
 @unittest.skipUnless(ground, "terrainfu ground needs numpy, scipy and Pillow")
@@ -3488,9 +3518,46 @@ class DetailMapTest(unittest.TestCase):
     road = n // 2
     self.assertGreater(plain[10, road, 0], 0)
     self.assertTrue(np.array_equal(plain[:, n // 4:], paved[:, n // 4:]))
-    # where the land is built, there is no road: no half width, and an edge that lies far outside
+    # where the land is built, there is no road, and the map says so by its marker: blue 255 with red below it, and red 0 where no street is near
+    self.assertTrue((paved[:, :n // 4, 2] == 255).all())
+    self.assertTrue((paved[:, :n // 4, 0] < 255).all())
     self.assertTrue((paved[:, :n // 4, 0] == 0).all())
-    self.assertTrue((paved[:, :n // 4, 2] == 0).all())
+    # a street in built land has its signed distance in red, as a road has it in blue
+    built = np.zeros((n, n), bool)
+    built[:, n // 4:] = True
+    street = detailmap.make_detail(edge, (size, size), n, built=built)
+    self.assertEqual(street[10, road, 2], 255)
+    # the carriageway is 7 units about the road's middle, whose 12 units are the road (drawn at a unit a texel, as the smoothing is of a few texels)
+    fine = np.tile(np.abs(np.arange(96) + 0.5 - 48.0)[None, :] - 6.0, (96, 1)).astype(np.float32)
+    lane = detailmap.carriageway(fine, 1.0)
+    self.assertGreaterEqual(int(lane[48, 48]), 128 + 2.0 / 0.25)
+    self.assertLess(int(lane[48, 48 + 5]), 128)
+    self.assertLess(int(lane[48, 48 + 30]), 40)
+    self.assertTrue((street[:, :n // 4] == plain[:, :n // 4]).all())
+
+  def test_a_street_keeps_its_carriageway_at_the_texels_of_a_large_map(self):
+    from terrainfu import detailmap
+    for half in (3.0, 4.0, 10.0):
+      for offset in (0.0, 1.0, 2.0):
+        across = np.abs((np.arange(96) + 0.5 - 48.0) * 4.0 + offset) - half
+        lane = detailmap.carriageway(np.tile(across[None, :], (96, 1)).astype(np.float32), 4.0)[48].astype(float)
+        wide = (np.interp(np.arange(0.0, 95.0, 0.05), np.arange(96), lane) > 128).sum() * 0.05 * 4.0
+        self.assertGreater(wide, 4.5, f"a road of {half * 2:g} units, {offset:g} off the texels")
+        self.assertLess(wide, 7.0 + 4.0)  # an axis between two texels takes both
+
+  def test_a_narrow_lane_across_the_texels_is_cobbled_unbroken(self):
+    from scipy.ndimage import map_coordinates
+    from terrainfu import detailmap
+    texel, n = 18000 / 4096, 160
+    y, x = np.mgrid[:n, :n]
+    along = np.linspace(-50.0, 50.0, 800)
+    for half in (1.6, 2.5):
+      for degrees in (5, 17, 33, 45):
+        up, right = math.sin(math.radians(degrees)), math.cos(math.radians(degrees))
+        edge = (np.abs((y - 80.3) * right - (x - 80.3) * up) * texel - half).astype(np.float32)
+        lane = detailmap.carriageway(edge, texel).astype(float)
+        middle = map_coordinates(lane, [80.3 + along * up, 80.3 + along * right], order=1)
+        self.assertGreater(middle.min(), 128 + 3, f"a lane {half * 2:g} units wide at {degrees} degrees")
 
 
 class DetailTest(unittest.TestCase):

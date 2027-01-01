@@ -26,6 +26,7 @@
 
 RenderMaterial *R_LoadMaterial(const char *name, AssetContext context);
 void R_ReloadMaterialStages(RenderMaterial *material);
+RenderMaterial *R_ReloadMaterial(const char *name, AssetContext context);
 void R_SetMaterialVariant(const char *variant);
 
 #if defined(__R_LOCAL_H__)
@@ -77,7 +78,6 @@ typedef struct {
   int32_t surface;
   float alphaTest;
   float roughness;
-  float hardness;
   float specularity;
   float parallax;
   float parallaxPlane;
@@ -94,9 +94,28 @@ typedef struct {
   float fadeNear, fadeFar;
   float neutralColor, neutralAlpha;
   float detailX, detailY, detailScale;
+
+  /**
+   * @brief The folded stages that draw (`MATERIAL_FOLD_*`), and for each of the two that darken, its texture's scale and its fade.
+   * @details A detail stage's own are in `color`, `fadeNear`, `fadeFar`, `lighting` and `detailX` to `detailScale`.
+   */
+  int32_t fold;
+  alignas(16) Vec4 foldDarken[2];
 } RenderMaterialUniforms;
 
 void R_MaterialUniforms(const RenderMaterial *material, int32_t surface, RenderMaterialUniforms *out);
+
+/**
+ * @brief The stages that fold into a material's base pass (`RenderMaterial::fold`), and which of them a draw has. The shader's
+ * `FOLD_*` are the same.
+ */
+#define MATERIAL_FOLD_DARKEN_0  (1 << 0)
+#define MATERIAL_FOLD_DARKEN_1  (1 << 1)
+#define MATERIAL_FOLD_DETAIL    (1 << 2)
+#define MATERIAL_FOLD_DETAIL_COLOR (1 << 3)
+
+bool R_MaterialFolds(const RenderMaterial *material, SDL_GPUTexture *textures[3]);
+int32_t R_FoldUniforms(const RenderMaterial *material, int32_t surface, float distance, RenderMaterialUniforms *out);
 
 float R_StageDriftHash(const void *a, const void *b);
 

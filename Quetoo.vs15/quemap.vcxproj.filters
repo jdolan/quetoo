@@ -30,6 +30,9 @@
     <ClCompile Include="..\src\quemap\light.c">
       <Filter>src\quemap</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\quemap\lod.c">
+      <Filter>src\quemap</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\quemap\main.c">
       <Filter>src\quemap</Filter>
     </ClCompile>
@@ -108,6 +111,9 @@
       <Filter>src\quemap</Filter>
     </ClInclude>
     <ClInclude Include="..\src\quemap\light.h">
+      <Filter>src\quemap</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\quemap\lod.h">
       <Filter>src\quemap</Filter>
     </ClInclude>
     <ClInclude Include="..\src\quemap\map.h">

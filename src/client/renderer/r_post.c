@@ -37,6 +37,7 @@ typedef enum {
   R_POST_BLOOM_BLUR_X,
   R_POST_BLOOM_BLUR_Y,
   R_POST_TONEMAP,
+  R_POST_BLOOM_DOWNSAMPLE,
 } RenderPostStage;
 
 /**
@@ -71,10 +72,16 @@ static struct {
   Buffer *vertexBuffer;
 
   /**
-   * @brief Half-resolution bloom ping-pong framebuffers.
+   * @brief The bloom's framebuffers: the bright part of the scene at half its size, and the pair of a quarter of it, which the blur
+   * ping-pongs between, and the glow is left in the second of.
    */
-  Framebuffer *bloomFramebuffers[2];
+  Framebuffer *bloomFramebuffers[3];
   int32_t bloomWidth, bloomHeight;
+
+  /**
+   * @brief The size of the scene that the bloom's framebuffers were made for.
+   */
+  int32_t sceneWidth, sceneHeight;
 
   /**
    * @brief Bloom pipeline.
@@ -99,22 +106,24 @@ static struct {
 } module;
 
 /**
- * @brief Creates the bloom ping-pong framebuffers.
+ * @brief Creates the bloom's framebuffers: half the scene's size, and two of a quarter of it.
  */
 static void R_CreateBloomFramebuffers(int32_t width, int32_t height) {
 
-  module.bloomWidth  = width  / 2;
-  module.bloomHeight = height / 2;
+  module.sceneWidth = width;
+  module.sceneHeight = height;
 
-  if (module.bloomWidth  < 1) { module.bloomWidth  = 1; }
-  if (module.bloomHeight < 1) { module.bloomHeight = 1; }
+  module.bloomWidth  = Maxi(width  / 2, 1);
+  module.bloomHeight = Maxi(height / 2, 1);
 
-  for (int32_t i = 0; i < 2; i++) {
+  for (int32_t i = 0; i < 3; i++) {
+
+    const int32_t divisor = i ? 2 : 1;
 
     module.bloomFramebuffers[i] = release(module.bloomFramebuffers[i]);
 
     module.bloomFramebuffers[i] = $(renderContext.device, createFramebuffer, &(GPU_FramebufferCreateInfo) {
-      .size = MakeSize(module.bloomWidth, module.bloomHeight),
+      .size = MakeSize(Maxi(module.bloomWidth / divisor, 1), Maxi(module.bloomHeight / divisor, 1)),
       .colorAttachments = { { .format = SDL_GPU_TEXTUREFORMAT_R11G11B10_UFLOAT } },
       .numColorTargets = 1,
       .sampleCount = SDL_GPU_SAMPLECOUNT_1,
@@ -170,7 +179,7 @@ static RenderPostLocals R_TonemapLocals(float bloom) {
 }
 
 /**
- * @brief Applies bloom and tonemapping to the rendered scene.
+ * @brief Applies bloom and tonemapping to the rendered scene, to the display, or to the view's `postFramebuffer` if it has one.
  */
 void R_DrawPost(const RenderView *view) {
 
@@ -184,11 +193,11 @@ void R_DrawPost(const RenderView *view) {
   }
 
   Framebuffer *scene = view->framebuffer;
-  Framebuffer *present = renderContext.device->framebuffer;
+  Framebuffer *target = view->postFramebuffer ?: renderContext.device->framebuffer;
 
   Texture *sceneColor = $(scene, resolveColorTexture, 0);
 
-  if (scene->size.w != module.bloomWidth * 2 || scene->size.h != module.bloomHeight * 2) {
+  if (scene->size.w != module.sceneWidth || scene->size.h != module.sceneHeight || !module.bloomFramebuffers[0]) {
     R_CreateBloomFramebuffers((int32_t) scene->size.w, (int32_t) scene->size.h);
   }
 
@@ -198,7 +207,12 @@ void R_DrawPost(const RenderView *view) {
 
     R_PushDebugGroup(commands, "Bloom");
 
-    R_PostPass(module.bloomFramebuffers[0], module.bloomPipeline,
+    Framebuffer *half = module.bloomFramebuffers[0], *quarter[2] = { module.bloomFramebuffers[1], module.bloomFramebuffers[2] };
+
+    const int32_t quarterWidth = (int32_t) quarter[0]->size.w, quarterHeight = (int32_t) quarter[0]->size.h;
+
+    // the scene's bright part, at half its size
+    R_PostPass(half, module.bloomPipeline,
                sceneColor, sceneColor,
                module.bloomWidth, module.bloomHeight,
                &(RenderPostLocals) {
@@ -207,19 +221,20 @@ void R_DrawPost(const RenderView *view) {
                  .exposure = r_exposure->value,
                });
 
-    const int32_t iterations = Clampf(r_bloomIterations->integer, 1, 8);
+    // which is then a quarter of it, where it is blurred, a pass at that size reaching as far as two of the half size did
+    Texture *halfColor = $(half, resolveColorTexture, 0);
+    R_PostPass(quarter[1], module.bloomPipeline, halfColor, halfColor, quarterWidth, quarterHeight,
+               &(RenderPostLocals) { .postStage = R_POST_BLOOM_DOWNSAMPLE });
+
+    const int32_t iterations = Clampf((Clampf(r_bloomIterations->integer, 1, 8) + 3) / 4, 1, 2);
     for (int32_t i = 0; i < iterations; i++) {
 
-      R_PostPass(module.bloomFramebuffers[1], module.bloomPipeline,
-                 module.bloomFramebuffers[0]->colorAttachments[0].textures[0],
-                 module.bloomFramebuffers[0]->colorAttachments[0].textures[0],
-                 module.bloomWidth, module.bloomHeight,
+      Texture *from = $(quarter[1], resolveColorTexture, 0);
+      R_PostPass(quarter[0], module.bloomPipeline, from, from, quarterWidth, quarterHeight,
                  &(RenderPostLocals) { .postStage = R_POST_BLOOM_BLUR_X });
 
-      R_PostPass(module.bloomFramebuffers[0], module.bloomPipeline,
-                 module.bloomFramebuffers[1]->colorAttachments[0].textures[0],
-                 module.bloomFramebuffers[1]->colorAttachments[0].textures[0],
-                 module.bloomWidth, module.bloomHeight,
+      from = $(quarter[0], resolveColorTexture, 0);
+      R_PostPass(quarter[1], module.bloomPipeline, from, from, quarterWidth, quarterHeight,
                  &(RenderPostLocals) { .postStage = R_POST_BLOOM_BLUR_Y });
     }
 
@@ -230,11 +245,15 @@ void R_DrawPost(const RenderView *view) {
 
   R_PushDebugGroup(commands, "Tonemap");
 
-  R_PostPass(present, module.compositePipeline,
+  R_PostPass(target, view->postFramebuffer ? module.playerModelPipeline : module.compositePipeline,
              sceneColor,
-             bloom ? module.bloomFramebuffers[0]->colorAttachments[0].textures[0] : sceneColor,
-             (int32_t) present->size.w, (int32_t) present->size.h,
+             bloom ? $(module.bloomFramebuffers[2], resolveColorTexture, 0) : sceneColor,
+             (int32_t) target->size.w, (int32_t) target->size.h,
              &locals);
+
+  if (!view->postFramebuffer) {
+    R_PresentComposited();
+  }
 
   R_PopDebugGroup(commands);
 }
@@ -358,7 +377,7 @@ void R_ShutdownPost(void) {
 
   module.vertexBuffer = release(module.vertexBuffer);
 
-  for (int32_t i = 0; i < 2; i++) {
+  for (int32_t i = 0; i < 3; i++) {
     module.bloomFramebuffers[i] = release(module.bloomFramebuffers[i]);
   }
 

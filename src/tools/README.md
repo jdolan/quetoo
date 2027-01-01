@@ -32,6 +32,8 @@ Run any of the installed commands:
 - `tintfu`
 - `objfu`
 - `aofu`
+- `jxlfu`
+- `check-manifests`
 - `skyfu`
 - `symbolicate-dmp`
 - `verify-projects`
@@ -84,6 +86,8 @@ what they cannot find there.
   `players/<name>/` layout
 - `objfu.py`: OBJ viewer, muzzle helper and world/link/view configuration editor
 - `aofu.py`: Bake a model's ambient occlusion into its vertices
+- `jxlfu.py`: Convert a directory of textures to JPEG-XL
+- `check_manifests.py`: Check that each map's manifest names only files that are there
 - `skyfu.py`: Skybox cubemap packer
 - `symbolicate_dmp.py`: Symbolicate a Windows crash dump
 - `verify_projects.py`: Check that the three build systems agree
@@ -1809,6 +1813,36 @@ aofu.py target/default/models/weapons/*/tris.obj
 - Bounced light reaches everywhere: no vertex is darker than `BOUNCED`, 33%, or an open cockpit's gauges could not be read.
 - The shade is by vertex, so a large flat face with no vertex near a corner shows none there.
 
+## jxlfu
+
+Converts each texture beneath a directory to JPEG-XL, beneath another.
+
+```sh
+jxlfu.py target/default/textures/quake ~/jxl/textures/quake
+```
+
+- A JPEG of data, as below, is repacked, and can be turned back into the same file, byte for byte. Each is, to check.
+  The game turns it back as well, and decodes that, so the image is the same, pixel for pixel.
+- A JPEG diffusemap or specularmap is repacked without what that needs, which loads much faster. Its pixels are a fraction
+  of a step of 255 from the JPEG's, on average. One that would be more than a step away is kept as data is.
+- A normalmap, a heightmap, a tintmap and a detail map come back pixel for pixel, height and all. Each is decoded and
+  compared as it is made, and no option makes one lossy. They are known by suffix, and by the `.mat` files beneath the
+  directory or beneath `--materials DIR`.
+- Any other diffusemap or specularmap loses about as much color as the BC7 that the game draws it from. Its alpha is exact.
+- The directory converted is not changed. Keep it: it holds the masters. The engine loads a `.png`, a `.jpg` or a `.tga`
+  before a `.jxl` of the same name, so the `.jxl` files must go where the others are not.
+- Only the textures of materials are converted, in `textures`, `models` and `players`. The game saves those as BC7 when they first load, and reads no more than that
+  afterwards. It saves no sprite, sky, decal or picture, so one of those costs its decoding at every load, and a JPEG-XL
+  takes longer than a PNG or a JPEG. `--all` converts them too.
+- `--trenchbroom` converts `*_norm` and `*_spec` alone, for Quetoo's data. TrenchBroom can't read a `.jxl`, and mappers load
+  their textures from the game's own directory, so what it may show stays as it is. Its `GameConfig.cfg` excludes those two suffixes.
+- `--dry-run` makes each file, to check and measure it, and keeps none.
+- It lists the maps to package again. A map's manifest names its textures with their extensions, and a client asks its
+  server at every load for one that it does not have. `check_manifests.py GAME [BASE ...]` names each map whose manifest
+  lists a file that is gone, and fails if there is one.
+
+It needs `cjxl` and `djxl`, from Homebrew's `jpeg-xl` or a distribution's `libjxl-tools`.
+
 ## objfu
 
 Preview a static OBJ and edit its `model.cfg` in a companion text window:
@@ -2097,7 +2131,7 @@ matfu batch \
 ```
 
 `--save` controls which outputs to write (any combination of
-`normal`, `height`, `spec`). `--filter SUBSTR` restricts processing to
+`diffuse`, `normal`, `height`, `spec`). `--filter SUBSTR` restricts processing to
 bases whose name contains `SUBSTR`.
 
 By default batch mode reprocesses each existing `*_norm.png`. With
@@ -2110,3 +2144,84 @@ of normalmaps without compounding:
 matfu batch --preset preset.json --from-diffuse --save normal \
     --files models/weapons/quake2_*/*_norm.png
 ```
+
+### A model's estimates
+
+matfu's own arithmetic can't tell metal from paint, nor a painted shadow from
+a dark material. A trained model can estimate both, and `--estimates DIR`
+gives the batch its estimates as files, in a folder that mirrors the
+textures': for `textures/quake2/crate.jpg`, `DIR/quake2/crate.albedo.png`
+(unlit color), `crate.metal.png`, `crate.rough.png` (grey, white is metal and
+rough) and `crate.normal.png` (the engine's convention). Any may be missing.
+
+```bash
+matfu batch --preset textures/quake2/.mat-fu.json -d textures/quake2 \
+    --estimates ~/estimates --originals ~/originals \
+    --save diffuse,normal,height,spec --replace
+```
+
+With estimates:
+
+- `diffuse` writes `<base>.png`, the diffusemap with the painted light
+  divided out, at its own average color. `d_low` and `d_high` say how much of
+  the broad and of the fine light goes, split at `d_cutoff`; `d_high` is 0
+  unless a texture needs it, as seams and painted lines are fine too.
+- `spec` writes `<base>_spec.png`: rgb is the reflectance at normal incidence
+  (0.04 where it is not metal, `s_metal_reflectance` in the diffusemap's hue
+  where it is), and alpha is gloss, from the roughness. The renderer's
+  exponent is `(1 + specularity * gloss)^4`.
+- `normal` starts from the estimate, and the heightmap is integrated from it.
+
+`--originals DIR` mirrors the textures' too, and holds the diffusemaps to
+read, so that a pass never reads what an earlier one wrote. `--replace`
+removes a written map's sibling in another format.
+
+What was chosen for one texture goes in the preset, over the folder's
+parameters, so that the whole set can be made again:
+
+```json
+{ "params": { "s_cavity_strength": 0.5 },
+  "textures": { "crate": { "s_metal_gain": 0.0 } } }
+```
+
+### A material for each texture
+
+A folder's preset may name what each texture is made of, by eye, and say once
+what that means for the folder:
+
+```json
+{ "params": { "d_gain": 8.0, "s_tint": 0.8 },
+  "materials": { "steel": { "s_metal": 0.4, "specularity_mean": 3.5 },
+                 "stone": { "specularity_mean": 3.0 } },
+  "textures": { "crate": { "material": "steel" },
+                "floor1": { "material": "stone", "s_reflect": 0.25 } } }
+```
+
+A texture's parameters are the folder's `params`, then its material's in
+`materials`, then its own. The material names are matfu's classes (`steel`,
+`metal`, `copper`, `rust`, `paint`, `concrete`, `stone`, `wood`, `earth`), each
+with its albedo, and `materials` holds the folder's own version of a class.
+
+- `d_gain` brightens a set that was painted too dark, in linear light, toward
+  its material's albedo, and no further than brings a texture's brightest
+  fiftieth to `d_peak` (0.8). `d_glow_above` leaves texels brighter than it
+  alone: they are lamps.
+- `s_tint` (0 to 1) gives what is not metal a reflectance in the diffusemap's
+  hue, at the same luminance, as the old specularmaps did. 0 is a white
+  highlight.
+- `s_reflect` scales all that a texture reflects. A floor or a ceiling is
+  seen at a shallow angle with a lamp beyond it, where a highlight is at its
+  strongest; 0.25 cools one, and 0.5 a wall that clips under a lamp.
+- `specularity_mean` writes the material's `specularity` as this value over
+  the specularmap's mean gloss, so that textures of one class have highlights
+  of one sharpness whatever their maps. For a texture that borrows another's
+  specularmap, the mean is the borrowed map's. A texture's own `specularity`
+  is written as it is.
+- `own_maps: true` ends a texture's borrowing: it gets a normalmap and a
+  specularmap by its own name, and its material's `normalmap` and
+  `specularmap` lines go. With `n_source: "estimate"` the normalmap is the
+  model's; `"keep"` leaves a texture's normalmap as it is.
+
+A folder's batch is run twice after a change to gloss: a borrower reads the
+specularmap that the first run wrote. A diffusemap with an alpha channel stays
+a PNG and keeps it.

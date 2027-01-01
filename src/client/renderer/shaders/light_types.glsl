@@ -258,6 +258,32 @@ float sampleDirectionalShadow(in int index, in vec3 position, in vec3 normal) {
 
   return 1.0;
 }
+
+/**
+ * @brief Samples a directional light's shadow maps for a distant fragment: once, in the last of its cascades, which
+ * alone spans the world.
+ * @return The fraction of the fragment that the light reaches.
+ */
+float sampleDirectionalShadowDistant(in int index, in vec3 position, in vec3 normal) {
+
+  const int c = directionalLights[index].cascades - 1;
+  if (c < 0) {
+    return 1.0;
+  }
+
+  const vec2 size = 1.0 / vec2(textureSize(textureDirectionalShadows, 0).xy);
+
+  vec3 coord;
+  float edge;
+  if (!directionalShadowCascade(index, c, position, normal, size, coord, edge)) {
+    return 1.0;
+  }
+
+  const float lit = texture(textureDirectionalShadows, vec4(coord.xy, float(directionalLights[index].layer + c), coord.z));
+
+  const float fade = directionalLights[index].fade;
+  return fade > 0.0 ? mix(1.0, lit, clamp(edge / fade, 0.0, 1.0)) : lit;
+}
 #endif
 
 /**

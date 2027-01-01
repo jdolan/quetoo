@@ -59,6 +59,12 @@ static struct {
   GraphicsPipeline *opaquePipeline;
 
   /**
+   * @brief The opaque pipeline for an entity that dissolves, whose shader discards the share of its pixels that are gone. The opaque one's
+   * never discards, so that the GPU need not shade what is hidden.
+   */
+  GraphicsPipeline *dissolvePipeline;
+
+  /**
    * @brief The alpha-test mesh pipeline.
    */
   GraphicsPipeline *alphaTestPipeline;
@@ -218,7 +224,7 @@ static GraphicsPipeline *R_MeshStagePipeline(MaterialBlend src, MaterialBlend de
     .num_uniform_buffers = MESH_NUM_UNIFORMS,
   });
 
-  Shader *fragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs", &(SDL_GPUShaderCreateInfo) {
+  Shader *fragmentShader = $(renderContext.device, loadShader, "shaders/mesh_fs_alpha_test", &(SDL_GPUShaderCreateInfo) {
     .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
     .num_samplers = MESH_NUM_SAMPLERS,
     .num_storage_buffers = R_STORAGE_MATERIAL_TOTAL,
@@ -616,7 +622,7 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
       continue;
     }
 
-    $(pass, bindPipeline, instanced ? module.opaqueInstancedPipeline : module.opaquePipeline);
+    $(pass, bindPipeline, instanced ? module.opaqueInstancedPipeline : e->dissolve ? module.dissolvePipeline : module.opaquePipeline);
 
     module.material = material;
     module.drawStages = false;
@@ -722,20 +728,37 @@ static bool R_DrawMeshEntity(const RenderView *view, const RenderEntity *e, Rend
 }
 
 /**
- * @brief A mesh entity with blended faces, and its distance from the view, so that the farthest
- * are blended first.
+ * @brief A mesh entity to draw, and its distance from the view, by which they are sorted.
  */
 typedef struct {
   const RenderEntity *entity;
   float distance;
-} RenderMeshBlend;
+} RenderMeshDraw;
+
+/**
+ * @brief Sorts opaque mesh entities nearest first, so that they hide what is behind them before it is shaded, and those of instances last:
+ * the grass and leaves, which discard, and which the GPU must shade to learn what they hide.
+ */
+static int32_t R_DrawMeshEntities_nearest(const void *a, const void *b) {
+
+  const RenderMeshDraw *x = a, *y = b;
+
+  const bool xi = x->entity->instances != NULL, yi = y->entity->instances != NULL;
+  if (xi != yi) {
+    return xi ? 1 : -1;
+  }
+
+  return (x->distance > y->distance) - (x->distance < y->distance);
+}
 
 /**
  * @brief Sorts blended mesh entities farthest first.
  */
-static int32_t R_DrawMeshEntities_comparator(const void *a, const void *b) {
-  const float da = ((const RenderMeshBlend *) a)->distance, db = ((const RenderMeshBlend *) b)->distance;
-  return (da < db) - (da > db);
+static int32_t R_DrawMeshEntities_farthest(const void *a, const void *b) {
+
+  const RenderMeshDraw *x = a, *y = b;
+
+  return (x->distance < y->distance) - (x->distance > y->distance);
 }
 
 /**
@@ -816,8 +839,8 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   $(pass, bindFragmentStorageBuffers, R_STORAGE_BSP_LIGHTS, storage, R_STORAGE_MATERIAL_TOTAL);
   $(pass, bindVertexStorageBuffers, R_STORAGE_BSP_LIGHTS, storage, R_STORAGE_MATERIAL_TOTAL);
 
-  static RenderMeshBlend blended[MAX_VIEW_ENTITIES];
-  int32_t numBlended = 0;
+  static RenderMeshDraw opaque[MAX_VIEW_ENTITIES], blended[MAX_VIEW_ENTITIES];
+  int32_t numOpaque = 0, numBlended = 0;
 
   const RenderEntity *e = view->entities;
   for (int32_t i = 0; i < view->numEntities; i++, e++) {
@@ -837,8 +860,22 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
       continue;
     }
 
+    const Vec3 nearest = Box3_IsNull(e->absModelBounds) ? e->origin : Box3_ClampPoint(e->absModelBounds, view->origin);
+
+    opaque[numOpaque++] = (RenderMeshDraw) {
+      .entity = e,
+      .distance = Vec3_DistanceSquared(nearest, view->origin),
+    };
+  }
+
+  qsort(opaque, numOpaque, sizeof(RenderMeshDraw), R_DrawMeshEntities_nearest);
+
+  for (int32_t i = 0; i < numOpaque; i++) {
+
+    e = opaque[i].entity;
+
     if (R_DrawMeshEntity(view, e, pass, false)) {
-      blended[numBlended++] = (RenderMeshBlend) {
+      blended[numBlended++] = (RenderMeshDraw) {
         .entity = e,
         .distance = Vec3_DistanceSquared(e->origin, view->origin),
       };
@@ -846,7 +883,7 @@ void R_DrawMeshEntities(const RenderView *view, RenderPass *pass) {
   }
 
   // blended faces are drawn after every mesh's opaque faces, which they must not hide, farthest first
-  qsort(blended, numBlended, sizeof(RenderMeshBlend), R_DrawMeshEntities_comparator);
+  qsort(blended, numBlended, sizeof(RenderMeshDraw), R_DrawMeshEntities_farthest);
 
   for (int32_t i = 0; i < numBlended; i++) {
     R_DrawMeshEntity(view, blended[i].entity, pass, true);
@@ -924,13 +961,11 @@ void R_InitMeshPipeline(void) {
     .num_uniform_buffers = MESH_NUM_UNIFORMS,
   });
 
-  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-
   info.fragment_shader = alphaTestFragmentShader->shader;
-  module.alphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &info);
-  release(alphaTestFragmentShader);
+  module.dissolvePipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
-  info.fragment_shader = fragmentShader->shader;
+  info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+  module.alphaTestPipeline = $(renderContext.device, createGraphicsPipeline, &info);
 
   // an entity of instances reads their origin, angles, scale and color from a third vertex buffer,
   // at the instance rate
@@ -999,7 +1034,7 @@ void R_InitMeshPipeline(void) {
   info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
   info.vertex_shader = vertexShader->shader;
   info.vertex_input_state = vertexInput;
-  info.fragment_shader = fragmentShader->shader;
+  info.fragment_shader = alphaTestFragmentShader->shader;
 
   // blended faces test the depth of what is behind them, but neither write it nor hide what is
   // drawn after them, and leave the linear depth to the opaque surface behind them
@@ -1014,6 +1049,7 @@ void R_InitMeshPipeline(void) {
 
   release(vertexShader);
   release(fragmentShader);
+  release(alphaTestFragmentShader);
 
   module.repeatSampler = $(renderContext.device, createSamplerLinearRepeat);
   module.clampSampler = $(renderContext.device, createSamplerLinearClamp);
@@ -1057,6 +1093,7 @@ void R_InitMeshPipeline(void) {
  */
 void R_ShutdownMeshPipeline(void) {
   module.opaquePipeline = release(module.opaquePipeline);
+  module.dissolvePipeline = release(module.dissolvePipeline);
   module.alphaTestPipeline = release(module.alphaTestPipeline);
   module.blendPipeline = release(module.blendPipeline);
   module.entityBlendPipeline = release(module.entityBlendPipeline);

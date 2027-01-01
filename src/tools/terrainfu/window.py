@@ -8,6 +8,8 @@ Random detail has two kinds. A coarse lattice is drawn from a generator, in orde
 is a texel's own (grain, the finest crowns) is drawn from the texel's place alone, `keyed_normal`, so that no tile and no number of workers moves it.
 """
 
+import weakref
+
 import numpy as np
 
 KEY_BLOCK = 64  # the texels of a keyed detail are drawn in blocks this wide, each from a stream of its own
@@ -129,6 +131,16 @@ def remembered(key, make):
   if hit is None:
     hit = MEMO[key] = make()
   return _copy(hit)
+
+
+def remembered_of(image, key, make):
+  """`remembered`, for what is made of `image`, by `key` and the array itself. An address is not enough to name an array by: that of a temporary one is
+  another's as soon as it is freed, so the memo holds a weak reference, and what it made counts only while that is still `image`."""
+  key = ("of", id(image)) + key
+  hit = MEMO.get(key)
+  if hit is None or hit[0]() is not image:
+    hit = MEMO[key] = (weakref.ref(image), make())
+  return _copy(hit[1])
 
 
 def _copy(value):

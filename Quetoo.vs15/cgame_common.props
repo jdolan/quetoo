@@ -77,6 +77,8 @@
     <ClInclude Include="..\src\cgame\common\cg_view.h" />
     <ClCompile Include="..\src\cgame\common\cg_intermission.c" />
     <ClInclude Include="..\src\cgame\common\cg_intermission.h" />
+    <ClCompile Include="..\src\cgame\common\cg_viewer.c" />
+    <ClInclude Include="..\src\cgame\common\cg_viewer.h" />
     <ClCompile Include="..\src\cgame\common\cg_vote.c" />
     <ClCompile Include="..\src\cgame\common\cg_weather.c" />
     <ClInclude Include="..\src\cgame\common\cg_vote.h" />
@@ -257,6 +259,14 @@
     <ClInclude Include="..\src\cgame\common\ui\teams\TeamView.h" />
     <ClCompile Include="..\src\cgame\common\ui\teams\TeamsViewController.c" />
     <ClInclude Include="..\src\cgame\common\ui\teams\TeamsViewController.h" />
+    <ClCompile Include="..\src\cgame\common\ui\viewer\AssetView.c" />
+    <ClInclude Include="..\src\cgame\common\ui\viewer\AssetView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\viewer\MaterialView.c" />
+    <ClInclude Include="..\src\cgame\common\ui\viewer\MaterialView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\viewer\ModelView.c" />
+    <ClInclude Include="..\src\cgame\common\ui\viewer\ModelView.h" />
+    <ClCompile Include="..\src\cgame\common\ui\viewer\ViewerViewController.c" />
+    <ClInclude Include="..\src\cgame\common\ui\viewer\ViewerViewController.h" />
     <ClCompile Include="..\src\cgame\common\ui\vote\VoteViewController.c" />
     <ClInclude Include="..\src\cgame\common\ui\vote\VoteViewController.h" />
   </ItemGroup>

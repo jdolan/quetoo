@@ -325,6 +325,9 @@ static bool Test_BotComesDown(const PMoveAircraft *a) {
     PMoveCmd cmd = { .msec = QUETOO_TICK_MILLIS };
     G_Ai_PrepareCommand_Aces(cl, &cmd);
 
+    // the server takes the controls from the command, which the next one moves on from
+    gameAircraft[cl->ps.client].controls = Pm_Controls(&cmd);
+
     PMove pm = {
       .s = cl->ps.pmState,
       .cmd = cmd,

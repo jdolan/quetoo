@@ -530,8 +530,6 @@ static void Vegetation_Parse(Vegetation *vegetation, VegetationSpecies *species,
   species->steepest = cosf(Radians(slope)) - 1e-6f;
 
   species->seed = (uint64_t) imports->value(def, "seed")->integer;
-
-  species->cell = imports->value(def, "cell")->value;
 }
 
 /**
@@ -661,7 +659,6 @@ static void Vegetation_LoadOrchards(Vegetation *vegetation, VegetationSpecies *s
         .forest = 1.f,
         .heights = MakeVec2(VEGETATION_ORCHARD_HEIGHT_MIN, VEGETATION_ORCHARD_HEIGHT_MAX),
         .steepest = .8f,
-        .cell = VEGETATION_ORCHARD_CELL,
         .seed = 0x6f726368ull,
         .rows = Vegetation_Alloc(vegetation, rows * sizeof(Vec4)),
         .spacing = file.orchardSpacing,

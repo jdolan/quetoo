@@ -76,11 +76,14 @@ The following dependencies are required:
  * [PhysicsFS](https://icculus.org/physfs/)
  * [OpenAL](https://www.openal.org/)
  * [Opus](https://opus-codec.org/)
+ * [libjxl](https://github.com/libjxl/libjxl) 0.7 or later, or configure `--without-jxl`
  * [libsndfile](https://libsndfile.github.io/libsndfile/)
  * [ncurses](https://www.gnu.org/software/ncurses/)
  * [Check](https://libcheck.github.io/check/), for the unit tests only
 
 _Quetoo_ requires a fork of SDL3 that adds the SDL_gpu query API. Stock SDL3 builds, but occlusion queries silently do nothing. SDL3_image and SDL3_ttf must be built from source against the fork. See ObjectivelyGPU's [installation guide](https://github.com/jdolan/ObjectivelyGPU/blob/main/Documentation/install.md) for the full procedure.
+
+_Quetoo_ loads JPEG-XL textures with libjxl. Homebrew has it as `jpeg-xl`, Debian 12 and Ubuntu 24.04 and later as `libjxl-dev`, Fedora as `libjxl-devel`, and Arch as `libjxl`. Where there is no package, `deps/build-libjxl.sh PREFIX` builds the version that the releases use. Built `--without-jxl`, the game cannot show a texture that exists only as JPEG-XL. The Visual Studio projects download it.
 
 Quetoo builds with GNU Autotools. To build it, run the following:
 

@@ -392,6 +392,17 @@ typedef struct {
   Color color;
 
   /**
+   * @brief The stages that the ground's base pass draws in its own fragment, in the order they blend: up to two that darken it by
+   * a texture, and a detail stage, which `R_ResolveMaterialFold` decides at load. `flags` is empty for a material whose stages do not
+   * all fold, and every one of them draws as a pass of its own.
+   */
+  struct {
+    int32_t flags;
+    const RenderStage *darken[2];
+    const RenderStage *detail;
+  } fold;
+
+  /**
    * @brief The variant its textures were resolved in, or empty for none. A material kept for a
    * load pass in another resolves them again in that one.
    */
@@ -659,6 +670,16 @@ typedef struct {
   int32_t numElements;
 
   /**
+   * @brief Which version of the land these elements are: 0 for the full one, and 1 for its nearest distant version.
+   */
+  int32_t lod;
+
+  /**
+   * @brief The count of distant versions of these elements, or, for one of them, of the full one's.
+   */
+  int32_t numLods;
+
+  /**
    * @brief Texture coordinate origin for stage transforms (scale, stretch, rotate).
    */
   Vec2 stOrigin;
@@ -910,6 +931,11 @@ typedef struct RenderBspInlineModel {
    * @brief The count of blocks.
    */
   int32_t numBlocks;
+
+  /**
+   * @brief True if any of the blocks has distant versions of its land.
+   */
+  bool hasLods;
 
 } RenderBspInlineModel;
 
@@ -1378,6 +1404,12 @@ typedef struct {
    * whole world.
    */
   Box3 shadowBounds;
+
+  /**
+   * @brief The worldspawn's `lod_distance`, from which its land is drawn with fewer triangles, or 0 where the world
+   * leaves it to `r_bspLodDistance`.
+   */
+  float lodDistance;
 
 } RenderBspModel;
 
@@ -2674,7 +2706,7 @@ typedef struct RenderView {
   Framebuffer *framebuffer;
 
   /**
-   * @brief For a player model view, the framebuffer of a color attachment in `R_VIEW_COLOR_FORMAT`
+   * @brief For a player model view or a material's, the framebuffer of a color attachment in `R_VIEW_COLOR_FORMAT`
    * that its scene is exposed and tone mapped into, as the world's view's is to the display; or
    * `NULL` to leave the scene as it is drawn. It has no depth attachment, so that it is made with
    * one sample, as the full-screen pass that draws it is, and the size of `framebuffer`.
@@ -3044,6 +3076,11 @@ typedef struct {
    * @brief Whether the pipeline draws a detail stage, with its variant of the fragment shader.
    */
   bool detail;
+
+  /**
+   * @brief Whether the pipeline draws the ground's base pass with its folded stages, which opaque does not blend, and writes the depth that the sprites read.
+   */
+  bool fold;
 
   /**
    * @brief The cached pipeline.

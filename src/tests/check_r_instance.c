@@ -27,7 +27,7 @@ Quetoo quetoo;
 Cvar *developer;
 Cvar *editor;
 
-static TestCvarStub alphaTest, lightingDistance, shadows, fog, horizonDistance;
+static TestCvarStub alphaTest, lightingDistance, shadows, fog, horizonDistance, drawMeshLod;
 
 /**
  * @brief Setup fixture.
@@ -45,6 +45,7 @@ void setup(void) {
   Test_StubCvar(&shadows, &r_shadows, 1.f);
   Test_StubCvar(&fog, &r_fog, 1.f);
   Test_StubCvar(&horizonDistance, &r_horizonDistance, -1.f);
+  Test_StubCvar(&drawMeshLod, &r_drawMeshLod, 1.f);
 
   R_InitMedia();
 }
@@ -61,6 +62,7 @@ void teardown(void) {
   Test_RestoreCvar(&shadows);
   Test_RestoreCvar(&fog);
   Test_RestoreCvar(&horizonDistance);
+  Test_RestoreCvar(&drawMeshLod);
 
   Mem_Shutdown();
 }
@@ -334,6 +336,13 @@ START_TEST(check_R_AddEntityLod) {
   e = R_AddEntity(&view, &ent);
   ck_assert_ptr_eq(model, e->model);
   view.fov = MakeVec2(60.f, 45.f);
+
+  // and with the versions off, the model is drawn at any distance
+  view.numEntities = 0;
+  view.origin = MakeVec3(1000.f, 0.f, 0.f);
+  r_drawMeshLod->integer = 0;
+  ck_assert_ptr_eq(model, R_AddEntity(&view, &ent)->model);
+  r_drawMeshLod->integer = 1;
 
   // the view's own keeps its model
   view.numEntities = 0;

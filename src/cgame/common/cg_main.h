@@ -132,6 +132,12 @@ extern Cvar *cg_hookStyle;
 extern Cvar *cg_pants;
 extern Cvar *cg_shirt;
 extern Cvar *cg_skin;
+extern Cvar *cg_viewMaterialAmbient;
+extern Cvar *cg_viewMaterialLightIntensity;
+extern Cvar *cg_viewMaterialLightPitch;
+extern Cvar *cg_viewMaterialLightYaw;
+extern Cvar *cg_viewMaterialScale;
+extern Cvar *cg_viewMaterialSky;
 
 extern CGameImport cgi;
 

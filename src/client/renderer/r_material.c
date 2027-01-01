@@ -217,8 +217,12 @@ static void R_NormalizeMaterialHeightmap(SDL_Surface *normalmap) {
 
 /**
  * @brief Derives a grayscale specular map from a diffuse map.
+ * @details What a surface scatters says nothing of what it reflects, but its cracks and its dirt are dark in both. So it
+ * is the diffuse's luminance, less the (p + 2) / 8 by which the shader scales a highlight of the material's specularity.
  */
-static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
+static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap, float specularity) {
+
+  const float scale = powf(8.f / (powf(1.f + specularity, 4.f) + 2.f), 1.f / 2.2f);
 
   const Color32 *in = diffusemap->pixels;
 
@@ -227,12 +231,74 @@ static SDL_Surface *R_CreateSpecularmap(const SDL_Surface *diffusemap) {
 
   for (int32_t i = 0; i < diffusemap->w; i++) {
     for (int32_t j = 0; j < diffusemap->h; j++, in++, out++) {
-      out->r = out->g = out->b = (byte) ((in->r + in->g + in->b) / 3.f);
+      out->r = out->g = out->b = (byte) Clampf((in->r + in->g + in->b) / 3.f * scale + .5f, 0.f, 255.f);
       out->a = 255;
     }
   }
 
   return specularmap;
+}
+
+/**
+ * @brief Decides whether a material's stages fold into its base pass, which is so only when every one of them is of a kind
+ * that the base fragment applies in the order that they blend: up to two that darken the ground by one texture, as the ground's
+ * grass does (`zero one_minus_src_color`), and then a detail stage, which blends by its alpha. A stage of any other kind --
+ * scrolling, warped, animated, lit, envmapped, a subview, emissive, pulsed or of another blend -- keeps its own pass, and with it
+ * all the rest. Nothing is written into a `.mat` for it.
+ */
+static void R_ResolveMaterialFold(RenderMaterial *material) {
+
+  material->fold.flags = 0;
+  material->fold.darken[0] = material->fold.darken[1] = material->fold.detail = NULL;
+
+  int32_t flags = 0;
+  const RenderMedia *darkenMedia = NULL;
+
+  for (const RenderStage *stage = material->stages; stage; stage = stage->next) {
+
+    const MaterialStage *def = stage->def;
+
+    // a stage that draws nothing, or the detail stage not last, is not one that the base pass can stand for
+    if (!(stage->flags & STAGE_DRAW) || stage->media == NULL || stage->media->type != R_MEDIA_IMAGE || (flags & MATERIAL_FOLD_DETAIL)) {
+      return;
+    }
+
+    if (stage->flags & STAGE_DETAIL) {
+
+      const int32_t allowed = STAGE_TEXTURE | STAGE_BLEND | STAGE_COLOR | STAGE_FADE | STAGE_LIGHTING | STAGE_DETAIL | STAGE_DRAW;
+
+      if ((stage->flags & ~allowed) || stage->detail == NULL ||
+          def->blend.src != BLEND_SRC_ALPHA || def->blend.dest != BLEND_ONE_MINUS_SRC_ALPHA) {
+        return;
+      }
+
+      material->fold.detail = stage;
+      flags |= MATERIAL_FOLD_DETAIL | ((stage->flags & STAGE_COLOR) ? MATERIAL_FOLD_DETAIL_COLOR : 0);
+      continue;
+    }
+
+    const int32_t allowed = STAGE_TEXTURE | STAGE_BLEND | STAGE_SCALE_S | STAGE_SCALE_T | STAGE_FADE | STAGE_DRAW;
+
+    if ((stage->flags & ~allowed) || def->blend.src != BLEND_ZERO || def->blend.dest != BLEND_ONE_MINUS_SRC_COLOR) {
+      return;
+    }
+
+    // the two share the one sampler that the base pass has to spare
+    if (darkenMedia && darkenMedia != stage->media) {
+      return;
+    }
+
+    const int32_t n = (flags & MATERIAL_FOLD_DARKEN_0) ? 1 : 0;
+    if (n == 1 && (flags & MATERIAL_FOLD_DARKEN_1)) {
+      return;
+    }
+
+    darkenMedia = stage->media;
+    material->fold.darken[n] = stage;
+    flags |= MATERIAL_FOLD_DARKEN_0 << n;
+  }
+
+  material->fold.flags = flags;
 }
 
 /**
@@ -284,6 +350,8 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
     R_AppendStage(material, stage);
   }
 
+  R_ResolveMaterialFold(material);
+
   Com_Debug(DEBUG_RENDERER, "Resolved material %s with %d stages\n", material->def->name, numStages);
 }
 
@@ -291,7 +359,7 @@ static void R_ResolveMaterialStages(RenderMaterial *material) {
  * @brief The version of the compressed textures that `R_LoadMaterialTexture` saves. Raise it when the
  * fix-ups it makes to the layers, or the encoder, change, and every saved file is made again.
  */
-#define MATERIAL_TEXTURE_VERSION 2
+#define MATERIAL_TEXTURE_VERSION 3
 
 /**
  * @brief A saved texture is a DDS file, whose header has 44 unused bytes at offset 32: the key of
@@ -362,6 +430,11 @@ static bool R_MaterialTextureKey(const Material *def, byte key[16]) {
     Md5_Update(&md5, maps[i]->path, strlen(maps[i]->path) + 1);
     Md5_Update(&md5, &size, sizeof(size));
     Md5_Update(&md5, &modified, sizeof(modified));
+  }
+
+  // a specularmap that is derived from the diffusemap is the specularity's too
+  if (!*def->specularmap.path) {
+    Md5_Update(&md5, &def->specularity, sizeof(def->specularity));
   }
 
   Md5_Finalize(&md5, key);
@@ -597,12 +670,12 @@ static void R_LoadMaterialTexture(RenderMaterial *material) {
       specularmap = surfaces[2].surface;
       if (specularmap == NULL) {
         Com_Warn("Failed to load specularmap %s for %s\n", def->specularmap.path, def->basename);
-        specularmap = R_CreateSpecularmap(diffusemap);
+        specularmap = R_CreateSpecularmap(diffusemap, def->specularity);
       } else {
         specularmap = R_ResizeMaterialSurface(specularmap, w, h, def->specularmap.path);
       }
     } else {
-      specularmap = R_CreateSpecularmap(diffusemap);
+      specularmap = R_CreateSpecularmap(diffusemap, def->specularity);
     }
 
     // few materials have a tintmap, and the rest go without its layer, which would be as large as any other
@@ -783,6 +856,21 @@ static void R_RegisterMaterial(RenderMedia *self) {
 }
 
 /**
+ * @brief Resolves the textures that a renderer material's collision material names, in the load pass's variant.
+ */
+static void R_ResolveMaterialAssets(RenderMaterial *material) {
+
+  Material_Resolve(material->def);
+
+  if (*module.variant) {
+    const int32_t count = Material_ResolveVariant(material->def, module.variant);
+    if (count) {
+      Com_Debug(DEBUG_RENDERER, "Resolved %d texture(s) of %s in %s\n", count, material->def->name, module.variant);
+    }
+  }
+}
+
+/**
  * @brief Creates a renderer material from a collision material, its textures resolved in the load
  * pass's variant.
  */
@@ -808,14 +896,7 @@ static RenderMaterial *R_ResolveMaterial(Material *def) {
 
   R_RegisterDependency((RenderMedia *) material, (RenderMedia *) material->texture);
 
-  Material_Resolve(def);
-
-  if (*module.variant) {
-    const int32_t count = Material_ResolveVariant(def, module.variant);
-    if (count) {
-      Com_Debug(DEBUG_RENDERER, "Resolved %d texture(s) of %s in %s\n", count, def->name, module.variant);
-    }
-  }
+  R_ResolveMaterialAssets(material);
 
   R_LoadMaterialTexture(material);
 
@@ -856,6 +937,49 @@ void R_ReloadMaterialStages(RenderMaterial *material) {
 }
 
 /**
+ * @brief Loads the material, or, if it is loaded, reads its file, its textures and its stages' images again. The material is kept, as
+ * are the images, and so are the models that hold them, but what it was made from is freed.
+ */
+RenderMaterial *R_ReloadMaterial(const char *name, AssetContext context) {
+
+  RenderMaterial *material = R_FindMaterial(name, context);
+  if (material == NULL) {
+    return R_LoadMaterial(name, context);
+  }
+
+  Material *def = material->def;
+
+  material->def = Material_Load(def->name, def->context);
+  Str_Copy(material->variant, module.variant, sizeof(material->variant));
+
+  R_ResolveMaterialAssets(material);
+
+  R_LoadMaterialTexture(material);
+
+  R_ReloadMaterialStages(material);
+
+  for (const RenderStage *stage = material->stages; stage; stage = stage->next) {
+
+    if (stage->media && stage->media->type == R_MEDIA_ANIMATION) {
+      const RenderAnimation *animation = (const RenderAnimation *) stage->media;
+      for (int32_t i = 0; i < animation->numFrames; i++) {
+        R_ReloadImage((RenderImage *) animation->frames[i]);
+      }
+    } else if (stage->media) {
+      R_ReloadImage((RenderImage *) stage->media);
+    }
+
+    if (stage->detail) {
+      R_ReloadImage((RenderImage *) stage->detail);
+    }
+  }
+
+  Material_Free(def);
+
+  return material;
+}
+
+/**
  * @brief Populates per-draw material uniforms.
  */
 void R_MaterialUniforms(const RenderMaterial *material, int32_t surface, RenderMaterialUniforms *out) {
@@ -864,10 +988,10 @@ void R_MaterialUniforms(const RenderMaterial *material, int32_t surface, RenderM
 
   memset(out, 0, sizeof(*out));
 
-  out->surface = surface;
+  // the metal flag is the material's own, so that a map need not be baked again for it
+  out->surface = surface | (def->surface & SURF_METAL);
   out->alphaTest = def->alphaTest * r_alphaTest->value;
   out->roughness = def->roughness * r_roughness->value;
-  out->hardness = def->hardness * r_hardness->value;
   out->specularity = def->specularity * r_specularity->value;
   // The ray offset squares parallax, so scale its square root to reduce relief linearly.
   const float relief = .25f * (R_QualityLevel(r_parallaxQuality) + 1);
@@ -1078,6 +1202,104 @@ bool R_StageUniforms(const RenderView *view, const RenderEntity *entity, const R
   }
 
   return *texture != NULL && *textureNext != NULL;
+}
+
+/**
+ * @brief The textures that a material's folded stages are drawn with: the detail stage's, its map, and the darkening stages'.
+ * @return True if the material folds, and each of them has loaded.
+ */
+bool R_MaterialFolds(const RenderMaterial *material, SDL_GPUTexture *textures[3]) {
+
+  if (!material->fold.flags) {
+    return false;
+  }
+
+  textures[0] = textures[1] = textures[2] = renderContext.nullTexture->texture;
+
+  if (material->fold.detail) {
+    const RenderImage *tile = (const RenderImage *) material->fold.detail->media;
+    const RenderImage *map = (const RenderImage *) material->fold.detail->detail;
+
+    if (!tile->texture || !map->texture) {
+      return false;
+    }
+
+    textures[0] = tile->texture->texture;
+    textures[1] = map->texture->texture;
+  }
+
+  const RenderStage *darken = material->fold.darken[0];
+  if (darken) {
+    const RenderImage *image = (const RenderImage *) darken->media;
+
+    if (!image->texture) {
+      return false;
+    }
+
+    textures[2] = image->texture->texture;
+  }
+
+  return true;
+}
+
+/**
+ * @brief Populates the uniforms of a draw whose material's stages are folded into its base pass.
+ * @param distance The distance from the eye to the block that holds the draw, by which a stage that fades is left out where the
+ * block lies wholly beyond it.
+ * @return The folded stages that the draw has (`MATERIAL_FOLD_*`), which are none if the block is past all of them.
+ */
+int32_t R_FoldUniforms(const RenderMaterial *material, int32_t surface, float distance, RenderMaterialUniforms *out) {
+
+  R_MaterialUniforms(material, surface, out);
+
+  int32_t fold = 0;
+
+  for (int32_t i = 0; i < 2; i++) {
+
+    const RenderStage *stage = material->fold.darken[i];
+    if (stage == NULL) {
+      continue;
+    }
+
+    const MaterialStage *def = stage->def;
+    const bool fades = (stage->flags & STAGE_FADE) != 0;
+
+    if (fades && distance > def->fade.end) {
+      continue;
+    }
+
+    out->foldDarken[i] = MakeVec4(
+      (stage->flags & STAGE_SCALE_S) ? def->scale.s : 1.f,
+      (stage->flags & STAGE_SCALE_T) ? def->scale.t : 1.f,
+      fades ? def->fade.start : 0.f,
+      fades ? def->fade.end : 0.f);
+
+    fold |= MATERIAL_FOLD_DARKEN_0 << i;
+  }
+
+  const RenderStage *detail = material->fold.detail;
+  if (detail) {
+
+    const MaterialStage *def = detail->def;
+
+    if (!(detail->flags & STAGE_FADE) || distance <= def->fade.end) {
+
+      out->color = def->color.vec4;
+      out->lighting = def->lighting.intensity;
+      out->fadeNear = def->fade.start;
+      out->fadeFar = (detail->flags & STAGE_FADE) ? def->fade.end : 0.f;
+
+      out->detailX = -def->detail.size * 0.5f;
+      out->detailY = def->detail.size * 0.5f;
+      out->detailScale = 1.f / def->detail.size;
+
+      fold |= MATERIAL_FOLD_DETAIL | (material->fold.flags & MATERIAL_FOLD_DETAIL_COLOR);
+    }
+  }
+
+  out->fold = fold;
+
+  return fold & (MATERIAL_FOLD_DARKEN_0 | MATERIAL_FOLD_DARKEN_1 | MATERIAL_FOLD_DETAIL);
 }
 
 /**

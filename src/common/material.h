@@ -484,7 +484,6 @@ typedef struct {
 } MaterialFootsteps;
 
 #define MATERIAL_ROUGHNESS 1.f
-#define MATERIAL_HARDNESS 1.f
 #define MATERIAL_SPECULARITY 1.f
 #define MATERIAL_PARALLAX 1.f
 #define MATERIAL_PARALLAX_PLANE 1.f
@@ -540,7 +539,7 @@ typedef struct Material {
   Asset heightmap;
 
   /**
-   * @brief The specularmap asset: the specular color in its rgb, which hardness scales, and the
+   * @brief The specularmap asset: the reflectance in its rgb, and the
    * gloss in its alpha, which scales specularity per texel. An opaque map (a JPEG) shines at the
    * material's specularity throughout.
    */
@@ -580,11 +579,6 @@ typedef struct Material {
    * @brief The roughness factor to use for the normalmap.
    */
   float roughness;
-
-  /**
-   * @brief The hardness factor to use for the specularmap.
-   */
-  float hardness;
 
   /**
    * @brief The specular factor to use for the specularmap: the sharpness of the highlight, the

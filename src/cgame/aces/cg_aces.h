@@ -255,12 +255,16 @@ const RenderModel *Cg_LoadAircraftModel(int32_t index);
 Box3 Cg_AircraftPreviewBounds(int32_t index);
 
 /**
- * @brief Adds an aircraft to a view as it is at rest: its crew, its control surfaces undeflected,
- * and its propellers turned to the angle, which are drawn whole, without the blur of speed. It wears
- * the livery, by its name, or the default if it has no such livery.
+ * @brief Adds an aircraft to a view: its crew, its control surfaces at the deflections, and its
+ * propellers and wheels turned to the angles. The propellers are drawn whole, without the blur of
+ * speed. It wears the livery, by its name, or the default if it has no such livery.
  * @param cockpit Whether its pilot is out of it, and its cockpit is drawn as they see it.
+ * @param propeller The degrees that the propellers have turned.
+ * @param wheels The degrees that the wheels have rolled.
+ * @param deflections The deflection of each driver, from -1 to 1.
  */
-void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller);
+void Cg_AddAircraftPreview(RenderView *view, int32_t index, const char *liveryName, bool cockpit, const Vec3 origin, const Vec3 angles, float propeller,
+                           float wheels, const float deflections[CG_NUM_DEFLECTIONS]);
 
 /**
  * @brief Loads the aircraft that a client's or a corpse's info names, if it names one, and its
@@ -916,6 +920,12 @@ bool Cg_Crash(const Vec3 origin, const Vec3 velocity);
  * @param entity The wreck, or -1 for two aircraft that struck each other.
  */
 void Cg_AircraftCrash(const Vec3 origin, const Vec3 velocity, int32_t entity);
+
+/**
+ * @brief An aircraft in a tree, a trunk's or a crown's: the crash of its boughs, heard from `point`, the louder the faster it flies,
+ * at `speed` metres a second. The game tells of it once for each meeting.
+ */
+void Cg_TreeStruck(const Vec3 point, float speed);
 
 /**
  * @brief Sees our own crash as our prediction strikes, where it strikes, ahead of the server's word of

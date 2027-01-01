@@ -28,6 +28,8 @@
  */
 void Cl_UpdateScreen(void) {
 
+  R_ClearPresent();
+
   static ClientKeyDest previousKeyDest = KEY_UI;
   static bool previousActive = false;
 

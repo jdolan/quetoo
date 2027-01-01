@@ -83,11 +83,6 @@ struct MaterialViewController {
   Slider *roughness;
 
   /**
-   * @brief The hardness slider.
-   */
-  Slider *hardness;
-
-  /**
    * @brief The specularity slider.
    */
   Slider *specularity;

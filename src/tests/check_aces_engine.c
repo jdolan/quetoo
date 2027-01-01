@@ -324,7 +324,7 @@ START_TEST(check_Aces_Exhaust) {
 START_TEST(check_Aces_AutoMixtureAircraft) {
 
   const char *automatic[] = { "fokker-d7", "pfalz-d3", "albatros-d5", "albatros-b2", "gotha-g5", "halberstadt-d3" };
-  const char *manual[] = { "fokker-dr1", "fokker-d8", "fokker-e3", "siemens-schuckert-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
+  const char *manual[] = { "fokker-dr1", "fokker-d8", "fokker-e3", "siemens-d4", "sopwith-camel", "nieuport-17", "spad-s7", "raf-se5a" };
 
   for (size_t i = 0; i < lengthof(automatic); i++) {
     ck_assert_msg(Test_Aircraft(automatic[i])->autoMixture, "%s has a mixture lever", automatic[i]);
@@ -1074,6 +1074,107 @@ static float Test_Recovery(const PMoveAircraft *a, float rpm) {
 }
 
 /**
+ * @brief A computer pilot's controls move across their travel in the time that a hand takes, whatever it asks for, and no further
+ * than it asks: a full roll asked in a single frame is a third of a second of aileron, and a small one is made in one frame.
+ */
+START_TEST(check_Aces_SlewControls) {
+
+  const float dt = TEST_MSEC / 1000.f;
+
+  PMoveControls has = { 0 };
+
+  // full left aileron, asked at once, arrives in 0.3 s for the whole of its travel from the other end
+  has.aileron = 1.f;
+  float seconds = 0.f;
+  while (has.aileron > -1.f && seconds < 2.f) {
+    PMoveControls asks = { .aileron = -1.f };
+    Pm_SlewControls(&asks, &has, dt);
+    ck_assert_float_ge(has.aileron - asks.aileron, 0.f);
+    ck_assert_float_le(has.aileron - asks.aileron, 2.f * dt / PM_STICK_TRAVEL_AILERON + .0001f);
+    has.aileron = asks.aileron;
+    seconds += dt;
+  }
+  ck_assert_float_eq_tol(seconds, PM_STICK_TRAVEL_AILERON, 2.f * dt);
+
+  // a small movement is made at once, and in the other axes alike
+  PMoveControls small = { .elevator = .03f, .rudder = -.02f, .aileron = .01f };
+  PMoveControls now = { 0 };
+  Pm_SlewControls(&small, &now, dt);
+  ck_assert_float_eq(small.elevator, .03f);
+  ck_assert_float_eq(small.rudder, -.02f);
+  ck_assert_float_eq(small.aileron, .01f);
+
+  // and the engine's levers are not the hand's to slew
+  PMoveControls levers = { .throttle = 1.f, .mixture = .7f };
+  Pm_SlewControls(&levers, &now, dt);
+  ck_assert_float_eq(levers.throttle, 1.f);
+  ck_assert_float_eq(levers.mixture, .7f);
+} END_TEST
+
+/**
+ * @brief An engine that is stopped, with its ignition cut, stands still in a breeze and is turned over by the air from a
+ * speed on, which is much below its aircraft's maximum, and as fast as the air drives it in a dive: it does at its maximum
+ * speed what it always has, and at three times that, as a dive at 300 mph is to a Camel, it turns faster than its rated speed. One that
+ * runs down on the ground stops, and one that is standing, caught, runs up again.
+ */
+START_TEST(check_Aces_Windmill) {
+
+  Test_ForEachAeroplane(i) {
+
+    const PMoveAircraft *a = Pm_Aircraft(i);
+
+    ck_assert_float_eq(0.f, Pm_EngineRpm(a, false, 0.f, 0.f));
+
+    // a breeze, which a light wind on the ground is, leaves it still
+    ck_assert_float_eq(0.f, Pm_EngineRpm(a, false, 0.f, .08f * a->maxSpeed));
+    ck_assert_float_eq(0.f, Test_Spool(a, 0.f, false, 0, .08f * a->maxSpeed, 120.f));
+
+    // the air turns it over from a speed that is the greater the more it must overcome
+    float breakaway = 0.f;
+    float last = 0.f;
+    for (float air = .01f; air < 4.f; air += .01f) {
+      const float rpm = Pm_EngineRpm(a, false, 0.f, air * a->maxSpeed);
+      ck_assert_msg(rpm >= last - .01f, "%s windmills slower at %.2f of its maximum speed than slower: %.0f, %.0f", a->name, air, rpm, last);
+      if (rpm > 0.f && breakaway == 0.f) {
+        breakaway = air;
+      }
+      last = rpm;
+    }
+
+    Test_Report("windmill, %s: turned over by the air from %.2f of its maximum speed, %.0f rpm at it, %.0f at twice, %.0f at three times\n", a->name,
+                breakaway, Pm_EngineRpm(a, false, 0.f, a->maxSpeed), Pm_EngineRpm(a, false, 0.f, 2.f * a->maxSpeed),
+                Pm_EngineRpm(a, false, 0.f, 3.f * a->maxSpeed));
+
+    ck_assert_float_ge(breakaway, .1f);
+    ck_assert_float_le(breakaway, .25f);
+
+    ck_assert_float_eq_tol(Pm_EngineRpm(a, false, 0.f, a->maxSpeed), PM_RPM_WINDMILL * a->rpm, .01f * a->rpm);
+    ck_assert_float_gt(Pm_EngineRpm(a, false, 0.f, 3.f * a->maxSpeed), .8f * a->rpm);
+    ck_assert_float_gt(Pm_EngineRpm(a, false, 0.f, 4.f * a->maxSpeed), a->rpm);
+
+    // a stopped propeller that the air turns over, comes to it
+    const float half = Pm_EngineRpm(a, false, 0.f, .5f * a->maxSpeed);
+    ck_assert_float_gt(half, 0.f);
+    ck_assert_float_eq_tol(Test_Spool(a, 0.f, false, 0, .5f * a->maxSpeed, 120.f), half, .05f * a->rpm);
+
+    // running down on the ground, an engine whose ignition is cut stops, and the faster the more it turns
+    float rpm = a->rpm;
+    float seconds = 0.f;
+    while (rpm > 0.f && seconds < 120.f) {
+      const float next = Test_Spool(a, rpm, false, 0, 0.f, TEST_MSEC / 1000.f);
+      ck_assert_float_le(next, rpm);
+      rpm = next;
+      seconds += TEST_MSEC / 1000.f;
+    }
+    ck_assert_msg(rpm == 0.f, "%s still turns at %.0f rpm, its ignition cut 120 s", a->name, rpm);
+
+    // and a stopped engine, its magnetos on, catches
+    const float caught = Test_Spool(a, 0.f, true, 0, 0.f, 10.f);
+    ck_assert_msg(caught > .8f * Pm_EngineRpm(a, true, 1.f, 0.f), "%s turns at %.0f rpm, caught from stopped", a->name, caught);
+  }
+} END_TEST
+
+/**
  * @brief Blipped at its maximum speed, each rotary slows over seconds, its cylinders and propeller
  * spinning on, toward the speed at which the air windmills it, and let go, it catches again and
  * spools back up; on the ground, it runs down to a stop. Standing at full throttle, it runs up to
@@ -1370,6 +1471,8 @@ void Test_AddEngineTests(TCase *tcase) {
   tcase_add_test(tcase, check_Aces_WoundedPilot);
   tcase_add_test(tcase, check_Aces_EngineOff);
   tcase_add_test(tcase, check_Aces_Blip);
+  tcase_add_test(tcase, check_Aces_SlewControls);
+  tcase_add_test(tcase, check_Aces_Windmill);
   tcase_add_test(tcase, check_Aces_BlipSpool);
   tcase_add_test(tcase, check_Aces_ThrustFollowsRpm);
   tcase_add_test(tcase, check_Aces_RotaryInertia);

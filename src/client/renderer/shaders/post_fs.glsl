@@ -56,6 +56,7 @@ const int R_POST_BLOOM_EXTRACT = 0;
 const int R_POST_BLOOM_BLUR_X  = 1;
 const int R_POST_BLOOM_BLUR_Y  = 2;
 const int R_POST_TONEMAP       = 3;
+const int R_POST_BLOOM_DOWNSAMPLE = 4;
 
 /**
  * @brief Tone mapping operator selector, mirroring the RenderTonemap C enum.
@@ -66,11 +67,18 @@ const int R_TONEMAP_AGX     = 2;
 const int R_TONEMAP_NEUTRAL = 3;
 
 /**
- * @return The scene's color at this fragment, exposed. The exposure is in stops of linear light, and the
+ * @return The scene's color at a texture coordinate, exposed. The exposure is in stops of linear light, and the
  * scene is drawn gamma-encoded, as the display takes it.
  */
+vec3 exposedColorAt(in vec2 texcoord) {
+  return texture(textureColorAttachment, texcoord).rgb * exp2(exposure / GAMMA);
+}
+
+/**
+ * @return The scene's color at this fragment, exposed.
+ */
 vec3 exposedColor(void) {
-  return texture(textureColorAttachment, vertex.texcoord).rgb * exp2(exposure / GAMMA);
+  return exposedColorAt(vertex.texcoord);
 }
 
 /**
@@ -78,7 +86,31 @@ vec3 exposedColor(void) {
  * so that a threshold of 1 is the display's white, whatever the exposure.
  */
 void bloomExtract(void) {
-  outColor = vec4(max(exposedColor() - bloomThreshold, 0.0), 1.0);
+
+  // the four pixels of the scene that this one of half its size covers, each past the threshold on its own, and then averaged: a single pixel
+  // of a glint or a tracer would otherwise flicker in and out of the sample that is taken of it as it moves
+  const vec2 texel = 0.5 / textureSize(textureColorAttachment, 0);
+
+  vec3 sum = max(exposedColorAt(vertex.texcoord + vec2(-texel.x, -texel.y)) - bloomThreshold, 0.0);
+  sum += max(exposedColorAt(vertex.texcoord + vec2( texel.x, -texel.y)) - bloomThreshold, 0.0);
+  sum += max(exposedColorAt(vertex.texcoord + vec2(-texel.x,  texel.y)) - bloomThreshold, 0.0);
+  sum += max(exposedColorAt(vertex.texcoord + vec2( texel.x,  texel.y)) - bloomThreshold, 0.0);
+
+  outColor = vec4(sum * 0.25, 1.0);
+}
+
+/**
+ * @brief Halves the bloom's image again, from four taps that each average four pixels, so that the pixels it covers overlap those of its neighbors and
+ * a bright point does not flicker as it crosses them.
+ */
+void bloomDownsample(void) {
+
+  const vec2 texel = 1.0 / textureSize(textureBloomAttachment, 0);
+
+  outColor = vec4((texture(textureBloomAttachment, vertex.texcoord + vec2(-texel.x, -texel.y)).rgb +
+                   texture(textureBloomAttachment, vertex.texcoord + vec2( texel.x, -texel.y)).rgb +
+                   texture(textureBloomAttachment, vertex.texcoord + vec2(-texel.x,  texel.y)).rgb +
+                   texture(textureBloomAttachment, vertex.texcoord + vec2( texel.x,  texel.y)).rgb) * 0.25, 1.0);
 }
 
 /**
@@ -204,6 +236,8 @@ void main(void) {
 
   if (postStage == R_POST_BLOOM_EXTRACT) {
     bloomExtract();
+  } else if (postStage == R_POST_BLOOM_DOWNSAMPLE) {
+    bloomDownsample();
   } else if (postStage == R_POST_BLOOM_BLUR_X || postStage == R_POST_BLOOM_BLUR_Y) {
     bloomBlur();
   } else {

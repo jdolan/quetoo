@@ -36,7 +36,12 @@ Cvar *r_drawBspVoxels;
 Cvar *r_drawEntityBounds;
 Cvar *r_drawLightBounds;
 Cvar *r_drawMaterialStages;
+Cvar *r_foldStages;
+Cvar *r_frameStats;
 Cvar *r_drawWireframe;
+Cvar *r_drawBspLod;
+Cvar *r_bspLodDistance;
+Cvar *r_drawMeshLod;
 Cvar *r_occlude;
 Cvar *r_portals;
 Cvar *r_reflections;
@@ -59,7 +64,6 @@ Cvar *r_horizonDistance;
 Cvar *r_framebufferScale;
 Cvar *r_fullscreen;
 Cvar *r_gpuDriver;
-Cvar *r_hardness;
 Cvar *r_lightingDistance;
 Cvar *r_modulate;
 Cvar *r_modulateMesh;
@@ -75,6 +79,7 @@ Cvar *r_shadowQuality;
 Cvar *r_shadowTileSize;
 Cvar *r_shadowDirectionalCascades;
 Cvar *r_shadowDirectionalDistance;
+Cvar *r_shadowDirectionalKeep;
 Cvar *r_shadowDirectionalSize;
 Cvar *r_specularity;
 Cvar *r_swapInterval;
@@ -366,6 +371,27 @@ void R_UpdateUniforms(const RenderView *view) {
 }
 
 /**
+ * @brief Whether this frame's present framebuffer has been cleared, or drawn over whole (see `R_ClearPresent`).
+ */
+static bool presentCleared;
+
+/**
+ * @brief Notes that the scene's composite has drawn over the present framebuffer, whole.
+ */
+void R_PresentComposited(void) {
+  presentCleared = true;
+}
+
+/**
+ * @brief The times that `r_frameStats` collects, in milliseconds.
+ */
+static struct {
+  uint64_t begin;
+  int32_t frames, slow;
+  double all[3], slowSum[3];
+} frameStats;
+
+/**
  * @brief Applies @c r_swapInterval to the device's swapchain present mode.
  */
 static void R_UpdateSwapInterval(void) {
@@ -464,12 +490,11 @@ void R_BeginFrame(void) {
     r_swapInterval->modified = false;
   }
 
-  CommandBuffer *commands = $(renderContext.device, beginFrame);
-  if (commands) {
-    const Framebuffer *fb = renderContext.device->framebuffer;
-    RenderPass *pass = $(commands, beginRenderPassWithFramebuffer, fb, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
-    pass = release(pass);
-  }
+  $(renderContext.device, beginFrame);
+
+  presentCleared = false;
+
+  frameStats.begin = SDL_GetPerformanceCounter();
 }
 
 /**
@@ -663,12 +688,65 @@ void R_DrawPlayerModelView(RenderView *view) {
 }
 
 /**
+ * @brief Clears the framebuffer that the frame is presented from, unless something has covered it already. The scene's composite does,
+ * entirely, and what draws over it, the interface, loads it, so that a frame with a scene has no clear pass for the whole screen to store and
+ * then overwrite. A frame without one, the menus and the console, clears it before the first thing draws.
+ */
+void R_ClearPresent(void) {
+
+  CommandBuffer *commands = renderContext.device->commands;
+  if (!commands || presentCleared) {
+    return;
+  }
+
+  const Framebuffer *fb = renderContext.device->framebuffer;
+  RenderPass *pass = $(commands, beginRenderPassWithFramebuffer, fb, SDL_GPU_LOADOP_CLEAR, SDL_GPU_STOREOP_STORE);
+  pass = release(pass);
+
+  presentCleared = true;
+}
+
+/**
  * @brief Called at the end of each render frame.
  */
 void R_EndFrame(void) {
 
+  R_ClearPresent();
+
   if (renderContext.device->commands) {
-    $(renderContext.device, endFrame);
+
+    if (r_frameStats->integer) {
+      const double ms = 1000.0 / SDL_GetPerformanceFrequency();
+
+      // the fence that the swapchain's acquire would wait on, waited on here to tell it from the drawable, which `endFrame` then waits for
+      const uint64_t a = SDL_GetPerformanceCounter();
+      $(renderContext.device, waitForSwapchain);
+      const uint64_t b = SDL_GetPerformanceCounter();
+      $(renderContext.device, endFrame);
+      const uint64_t c = SDL_GetPerformanceCounter();
+
+      const double encode = (a - frameStats.begin) * ms, fence = (b - a) * ms, present = (c - b) * ms;
+
+      frameStats.frames++;
+      frameStats.all[0] += encode, frameStats.all[1] += fence, frameStats.all[2] += present;
+
+      if (encode + fence + present > 9.0) {
+        frameStats.slow++;
+        frameStats.slowSum[0] += encode, frameStats.slowSum[1] += fence, frameStats.slowSum[2] += present;
+      }
+
+      if (frameStats.frames == 600) {
+        const double n = frameStats.frames, s = Maxf(frameStats.slow, 1);
+        Com_Print("frames %d: %d over 9 ms\n  all:  encode %.2f fence %.2f present %.2f ms\n  slow: encode %.2f fence %.2f present %.2f ms\n",
+                  frameStats.frames, frameStats.slow,
+                  frameStats.all[0] / n, frameStats.all[1] / n, frameStats.all[2] / n,
+                  frameStats.slowSum[0] / s, frameStats.slowSum[1] / s, frameStats.slowSum[2] / s);
+        memset(&frameStats, 0, sizeof(frameStats));
+      }
+    } else {
+      $(renderContext.device, endFrame);
+    }
+
     R_ReadVideoFrame();
   }
 }
@@ -687,8 +765,13 @@ static void R_InitLocal(void) {
   r_drawBspVoxels = Cvar_Add("r_drawBspVoxels", "0", CVAR_DEVELOPER, "Draws a heatmap of the lights affecting each voxel: 1 flat shades, 2 tints the diffuse color (developer tool).");
   r_drawEntityBounds = Cvar_Add("r_drawEntityBounds", "0", CVAR_DEVELOPER, "Controls the rendering of entity bounding boxes (developer tool).");
   r_drawLightBounds = Cvar_Add("r_drawLightBounds", "0", CVAR_DEVELOPER, "Controls the rendering of light source bounding boxes (developer tool).");
+  r_frameStats = Cvar_Add("r_frameStats", "0", CVAR_DEVELOPER, "Prints, every 600 frames, where the frames over 9 ms spent their time: encoding, waiting on the swapchain's fence, and presenting (developer tool).");
+  r_foldStages = Cvar_Add("r_foldStages", "1", CVAR_DEVELOPER, "Draws the ground's material stages in the fragment of its base pass, where its stages are of kinds that fold (developer tool).");
   r_drawMaterialStages = Cvar_Add("r_drawMaterialStages", "1", CVAR_DEVELOPER, "Controls the rendering of material stage effects (developer tool).");
   r_depthPass = Cvar_Add("r_depthPass", "1", CVAR_DEVELOPER, "Controls the rendering of the depth pass (developer tool).");
+  r_drawBspLod = Cvar_Add("r_drawBspLod", "1", CVAR_DEVELOPER, "Controls the drawing of distant land with fewer triangles (developer tool).");
+  r_bspLodDistance = Cvar_Add("r_bspLodDistance", "1024", CVAR_ARCHIVE, "Controls the distance, in world units, from which land is drawn with fewer triangles. The next version begins at four times as far.");
+  r_drawMeshLod = Cvar_Add("r_drawMeshLod", "1", CVAR_DEVELOPER, "Controls the drawing of distant models with fewer triangles (developer tool).");
   r_occlude = Cvar_Add("r_occlude", "1", CVAR_DEVELOPER, "Controls the rendering of occlusion queries (developer tool).");
   r_drawWireframe = Cvar_Add("r_drawWireframe", "0", CVAR_DEVELOPER, "Draws world geometry as wireframe (developer tool).");
   r_portals = Cvar_Add("r_portals", "1", CVAR_ARCHIVE, "Controls rendering the view through portal surfaces.");
@@ -712,7 +795,6 @@ static void R_InitLocal(void) {
   r_framebufferScale = Cvar_Add("r_framebufferScale", "1", CVAR_ARCHIVE, "Controls the render scale of 3D elements.");
   r_fullscreen = Cvar_Add("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls fullscreen mode. 1 = borderless, 2 = exclusive.");
   r_gpuDriver = Cvar_Add("r_gpuDriver", "", CVAR_NO_SET, "Forces the SDL_gpu backend driver: \"vulkan\", \"direct3d12\" or \"metal\". Empty lets SDL choose. Set via +set at the command line.");
-  r_hardness = Cvar_Add("r_hardness", "1", CVAR_ARCHIVE, "Controls the hardness of bump-mapping effects.");
   r_lightingDistance = Cvar_Add("r_lightingDistance", "2048", CVAR_ARCHIVE, "Distance threshold for vertex lighting.");
   r_modulate = Cvar_Add("r_modulate", "1", CVAR_ARCHIVE, "Controls the brightness of static lighting.");
   r_modulateMesh = Cvar_Add("r_modulateMesh", "1", CVAR_ARCHIVE, "Controls the brightness of players and items, to increase their visibility.");
@@ -728,6 +810,7 @@ static void R_InitLocal(void) {
   r_shadowTileSize = Cvar_Add("r_shadowTileSize", "256", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls shadow atlas tile resolution (128-512).");
   r_shadowDirectionalCascades = Cvar_Add("r_shadowDirectionalCascades", "4", CVAR_ARCHIVE, "The count of a directional light's shadow cascades, such as the sun's (2-8): squares about the view, each a quarter the size of the next, and the last the whole world, or the part of it that the map's shadow_bounds names. More reach nearer the view, and sharpen its shadows there.");
   r_shadowDirectionalDistance = Cvar_Add("r_shadowDirectionalDistance", "1024", CVAR_ARCHIVE, "The distance from the view, across the light, to which a directional light's shadow cascades about the view reach. Beyond it, one shadow map covers the whole world.");
+  r_shadowDirectionalKeep = Cvar_Add("r_shadowDirectionalKeep", "1", CVAR_DEVELOPER, "Controls whether a directional light's two farthest shadow cascades are kept for some frames, not drawn every frame, in a large world (developer tool).");
   r_shadowDirectionalSize = Cvar_Add("r_shadowDirectionalSize", "4096", CVAR_ARCHIVE | CVAR_R_CONTEXT, "Controls the resolution of each of a directional light's shadow cascades, such as the sun's (1024-8192).");
   r_specularity = Cvar_Add("r_specularity", "1", CVAR_ARCHIVE, "Controls the specularity of bump-mapping effects.");
   r_swapInterval = Cvar_Add("r_swapInterval", "1", CVAR_ARCHIVE, "Controls vertical refresh synchronization. 0 disables, 1 enables, -1 enables mailbox (low latency, no tearing).");
@@ -839,6 +922,8 @@ void R_Shutdown(void) {
   R_ShutdownDraw3D();
   R_ShutdownPost();
   R_ShutdownDepthPass();
+
+  R_ShutdownMaterialView();
 
   R_ShutdownModels();
 

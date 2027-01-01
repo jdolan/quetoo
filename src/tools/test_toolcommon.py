@@ -128,10 +128,10 @@ class WriteTextureTest(unittest.TestCase):
                                  "wall_norm.jpg", "wall_spec.png"])
       with Image.open(path / "wall_spec.png") as image:
         self.assertEqual(image.mode, "RGBA")
-        self.assertEqual((image.getpixel((0, 0))[0], image.getpixel((0, 0))[3]), (128, 64),
-                         "how brightly in its colour, how sharply in its alpha")
+        self.assertEqual((image.getpixel((0, 0))[0], image.getpixel((0, 0))[3]), (167, 64),
+                         "how much it reflects in its colour, 128 by the 1.31 that the engine makes up for, and how sharply in its alpha")
       with Image.open(path / "wall-winter_spec.png") as image:
-        self.assertEqual(image.getpixel((0, 0))[0], 64, "snow dulls what it covers")
+        self.assertEqual(image.getpixel((0, 0))[0], 92, "snow dulls what it covers")
       with Image.open(path / "wall-winter.jpg") as winter, Image.open(path / "wall.jpg") as summer:
         self.assertGreater(winter.getpixel((0, 0))[0], summer.getpixel((0, 0))[0], "snow whitens it")
 

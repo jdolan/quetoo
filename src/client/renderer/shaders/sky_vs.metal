@@ -69,7 +69,7 @@ struct _33
     float4 _m41;
 };
 
-struct _49
+struct _50
 {
     float4 _m0;
     float2 _m1;
@@ -84,8 +84,8 @@ struct _49
     float _m10;
     float _m11;
     float _m12;
-    float _m13;
-    int _m14;
+    int _m13;
+    float _m14;
     float _m15;
     float _m16;
     float _m17;
@@ -101,7 +101,8 @@ struct _49
     float _m27;
     float _m28;
     float _m29;
-    float _m30;
+    int _m30;
+    float4 _m31[2];
 };
 
 struct main0_out
@@ -116,23 +117,23 @@ struct main0_in
     float3 m_12 [[attribute(0)]];
 };
 
-vertex main0_out main0(main0_in in [[stage_in]], constant _33& _35 [[buffer(0)]], constant _49& _51 [[buffer(1)]])
+vertex main0_out main0(main0_in in [[stage_in]], constant _33& _35 [[buffer(0)]], constant _50& _52 [[buffer(1)]])
 {
     main0_out out = {};
     float4 _18 = float4(in.m_12, 1.0);
     out.m_20 = float3((_35._m3 * _18).xyz);
     out.m_47 = float4(1.0);
-    if ((_51._m14 & 4) == 4)
+    if ((_52._m13 & 4) == 4)
     {
-        out.m_47 = _51._m0;
+        out.m_47 = _52._m0;
     }
-    if ((_51._m14 & 512) == 512)
+    if ((_52._m13 & 512) == 512)
     {
-        out.m_47.w *= ((sin((((float(_35._m11) * 0.001000000047497451305389404296875) + _51._m16) * _51._m15) * 3.1415927410125732421875) + 1.0) * 0.5);
+        out.m_47.w *= ((sin((((float(_35._m11) * 0.001000000047497451305389404296875) + _52._m15) * _52._m14) * 3.1415927410125732421875) + 1.0) * 0.5);
     }
-    float4x4 _111 = _35._m1 * _35._m2;
-    float4 _113 = _111 * _18;
-    out.gl_Position = _113;
+    float4x4 _112 = _35._m1 * _35._m2;
+    float4 _114 = _112 * _18;
+    out.gl_Position = _114;
     return out;
 }
 

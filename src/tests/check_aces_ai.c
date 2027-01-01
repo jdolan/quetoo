@@ -401,7 +401,7 @@ static const struct {
   { "sopwith-dolphin", "raf-se5a" },
   { "sopwith-pup", "nieuport-17" },
   { "sopwith-snipe", "sopwith-camel" },
-  { "fokker-d7f", "siemens-schuckert-d4" },
+  { "fokker-d7f", "siemens-d4" },
   { "ansaldo-sva5", "raf-se5a" },
   { "sopwith-camel", "fokker-dr1" },
   { "spad-s13", "fokker-d7" },

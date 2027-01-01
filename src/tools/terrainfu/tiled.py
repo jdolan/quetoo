@@ -21,6 +21,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from toolcommon import reflectance
+
 from . import par
 from .window import Window, MEMO
 
@@ -335,7 +337,7 @@ def paint_tile(tile):
       if pic.normal is not None:
         pic.normal.array[r0:r1, c0:c1] = to_u8(normal[inner])
       if pic.spec is not None:
-        pic.spec.array[r0:r1, c0:c1] = to_u8(specular[..., 0][inner])
+        pic.spec.array[r0:r1, c0:c1] = to_u8(reflectance(specular[..., 0][inner]))
       if pic.height is not None:
         h = height[inner]
         pic.height.array[r0:r1, c0:c1] = to_u8(h)
@@ -366,7 +368,7 @@ def paint_whole(grp):
       if pic.normal is not None:
         pic.normal.array[...] = to_u8(normal)
       if pic.spec is not None:
-        pic.spec.array[...] = to_u8(specular[..., 0])
+        pic.spec.array[...] = to_u8(reflectance(specular[..., 0]))
       if pic.height is not None:
         pic.height.array[...] = to_u8(height)
         pic.black, pic.white = int((height <= 0).sum()), int((height >= 1).sum())
