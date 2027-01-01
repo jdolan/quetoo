@@ -3513,7 +3513,7 @@ class DetailMapTest(unittest.TestCase):
         lane = detailmap.carriageway(np.tile(across[None, :], (96, 1)).astype(np.float32), 4.0)[48].astype(float)
         wide = (np.interp(np.arange(0.0, 95.0, 0.05), np.arange(96), lane) > 128).sum() * 0.05 * 4.0
         self.assertGreater(wide, 4.5, f"a road of {half * 2:g} units, {offset:g} off the texels")
-        self.assertLess(wide, 9.5)
+        self.assertLess(wide, 7.0 + 4.0)  # an axis between two texels takes both
 
 
 class DetailTest(unittest.TestCase):

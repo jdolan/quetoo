@@ -56,7 +56,11 @@ def carriageway(edge, texel: float):
   from scipy.ndimage import distance_transform_edt, maximum_filter
   from skimage.morphology import medial_axis
   depth = np.maximum(-edge, 0.0)
-  axis = medial_axis(depth > 0.0) & (depth >= 0.5 * maximum_filter(depth, size=int(np.ceil(16.0 / texel)) | 1))
+  # a road that is hardly wider than the carriageway is paved from edge to edge: its middle falls between the texels
+  narrow = maximum_filter(depth, size=int(np.ceil(24.0 / texel)) | 1) <= CARRIAGE / 2.0 + texel / 2.0
+  # (the axis breaks its ties at random, so its seed is fixed: a map painted again is the same). Where a road opens into a square, whose depth would hide its own middle, the middle is kept until the two meet
+  mouth = maximum_filter(narrow & (depth > 0.0), size=int(np.ceil(40.0 / texel)) | 1)
+  axis = medial_axis(depth > 0.0, rng=0) & (mouth | (depth >= 0.5 * maximum_filter(depth, size=int(np.ceil(16.0 / texel)) | 1)))
   if axis.any():
     # the axis follows the painting's texels, a step at a time: the distance is smoothed over a few, so that the carriageway's edge is not a stair
     from scipy.ndimage import gaussian_filter
@@ -64,8 +68,6 @@ def carriageway(edge, texel: float):
   else:
     away = np.full(edge.shape, 1e3, dtype=np.float32)
   inner = np.maximum(away - CARRIAGE / 2.0, edge)
-  # a road that is hardly wider than the carriageway is paved from edge to edge: its middle falls between the texels
-  narrow = maximum_filter(depth, size=int(np.ceil(24.0 / texel)) | 1) <= CARRIAGE / 2.0 + texel / 2.0
   inner = np.where(narrow, edge, inner)
   out = np.clip(np.round(ZERO - inner / STEP), 0, 254).astype(np.uint8)
   out[np.abs(inner) >= 32.0] = np.where(inner[np.abs(inner) >= 32.0] < 0.0, 254, 0).astype(np.uint8)
