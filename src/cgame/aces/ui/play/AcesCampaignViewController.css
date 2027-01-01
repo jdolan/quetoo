@@ -2,7 +2,7 @@
 
 .practiceTier CollectionView {
   axis: vertical;
-  item-size: 224 140;
+  item-size: 216 135;
   item-spacing: 8 8;
   width: 920;
   height: 600;
@@ -10,5 +10,11 @@
 
 .practiceTier MapListCollectionItemView Text {
   font-size: 13;
-  max-width: 220;
+  max-width: 212;
+}
+
+/* A long campaign scrolls, and shows that it does */
+
+.practiceTier ScrollView {
+  scrollbar: auto;
 }
