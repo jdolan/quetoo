@@ -41,7 +41,7 @@
               ],
               "subviews": [
                 {
-                  "class": "AircraftModelView",
+                  "class": "ModelView",
                   "identifier": "preview"
                 },
                 {

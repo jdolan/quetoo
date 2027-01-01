@@ -28,6 +28,9 @@
     <Filter Include="src\common\ui\hud">
       <UniqueIdentifier>{8e7da167-44d7-4f29-bba7-ca9c1ee0d00d}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\common\ui\viewer">
+      <UniqueIdentifier>{99bbfd22-d084-0ded-7080-0fd7d42f798a}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\common\ui\editor">
       <UniqueIdentifier>{894c890d-6146-56aa-8673-8d5007257b9d}</UniqueIdentifier>
     </Filter>
@@ -137,6 +140,21 @@
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_intermission.h">
       <Filter>src\common</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\cg_viewer.h">
+      <Filter>src\common</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\viewer\AssetView.h">
+      <Filter>src\common\ui\viewer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\viewer\MaterialView.h">
+      <Filter>src\common\ui\viewer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\viewer\ModelView.h">
+      <Filter>src\common\ui\viewer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\cgame\common\ui\viewer\ViewerViewController.h">
+      <Filter>src\common\ui\viewer</Filter>
     </ClInclude>
     <ClInclude Include="..\src\cgame\common\cg_vote.h">
       <Filter>src\common</Filter>
@@ -569,6 +587,9 @@
     <ClCompile Include="..\src\cgame\common\cg_intermission.c">
       <Filter>src\common</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\cgame\common\cg_viewer.c">
+      <Filter>src\common</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\cgame\common\cg_vote.c">
       <Filter>src\common</Filter>
     </ClCompile>
@@ -832,6 +853,18 @@
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\teams\TeamsViewController.c">
       <Filter>src\common\ui\teams</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\viewer\AssetView.c">
+      <Filter>src\common\ui\viewer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\viewer\MaterialView.c">
+      <Filter>src\common\ui\viewer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\viewer\ModelView.c">
+      <Filter>src\common\ui\viewer</Filter>
+    </ClCompile>
+    <ClCompile Include="..\src\cgame\common\ui\viewer\ViewerViewController.c">
+      <Filter>src\common\ui\viewer</Filter>
     </ClCompile>
     <ClCompile Include="..\src\cgame\common\ui\vote\VoteViewController.c">
       <Filter>src\common\ui\vote</Filter>

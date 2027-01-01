@@ -1137,10 +1137,16 @@ void R_InitBspPipeline(void) {
 
   #define WARP_IMAGE_SIZE 16
   byte data[WARP_IMAGE_SIZE][WARP_IMAGE_SIZE][4];
+
+  // from a seed of its own, so that liquids ripple alike each time the game runs, and pictures of them compare
+  uint32_t seed = 1;
+
   for (int32_t i = 0; i < WARP_IMAGE_SIZE; i++) {
     for (int32_t j = 0; j < WARP_IMAGE_SIZE; j++) {
-      data[i][j][0] = (byte) RandomRangeu(0, 48);
-      data[i][j][1] = (byte) RandomRangeu(0, 48);
+      seed = seed * 1664525u + 1013904223u;
+      data[i][j][0] = (byte) ((seed >> 16) % 48);
+      seed = seed * 1664525u + 1013904223u;
+      data[i][j][1] = (byte) ((seed >> 16) % 48);
       data[i][j][2] = 0;
       data[i][j][3] = 255;
     }

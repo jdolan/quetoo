@@ -19,6 +19,7 @@ noinst_HEADERS = \
 	r_local.h \
 	r_main.h \
 	r_material.h \
+	r_material_view.h \
 	r_media.h \
 	r_mesh_draw.h \
 	r_mesh_model.h \
@@ -54,6 +55,7 @@ librenderer_la_SOURCES = \
 	r_light.c \
 	r_main.c \
 	r_material.c \
+	r_material_view.c \
 	r_media.c \
 	r_mesh_draw.c \
 	r_mesh_model.c \
